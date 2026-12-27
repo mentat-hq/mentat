@@ -104,6 +104,29 @@ def test_an_agent_that_dies_in_a_run_starts_again_in_the_same_mode(host):
     assert next(m for m in host.page if m["type"] == "ready")["mode"] == "ask"
 
 
+@pytest.mark.parametrize("code", [75, 1])
+def test_a_message_sent_before_mentat_is_ready_goes_back_into_the_box(tmp_path, code):
+    page = []
+    h = webhost.Host([tmp_path], page.append, [sys.executable, "-c", f"import sys; sys.exit(print('Getting ready.', file=sys.stderr) or {code})"], State(tmp_path / "state"))
+
+    def says(text, back):
+        if code == 75:  # it stands beside the line about the download
+            return {"type": "notice", "notice": "not-ready", "level": "warn" if back else "info", "text": text}
+        return {"type": "info", "gone": True, "text": f"mentat did not start: {text}"}
+    try:
+        h.on_message({"type": "webview_ready"})
+        until(lambda: says("Getting ready.", False) in page)
+        assert any(m.get("gone") for m in page)  # the line "Starting mentat" goes
+        page.clear()
+        h.on_message({"type": "task", "text": "hi", "images": ["x"]})
+        until(lambda: says("Getting ready. Your message is in the box.", True) in page)
+        assert {"type": "cancelled", "back": True, "text": "hi", "gone": True} in page and not h.running and h.draft == "hi"
+        h.on_message({"type": "list_sessions"})  # what the page asks after each run
+        assert h.proc is None and [m["type"] for m in page].count("starting") == 1  # it is not started over and over
+    finally:
+        h.close()
+
+
 def test_a_warning_ends_nothing_and_your_own_programs_are_found(host, monkeypatch):
     host.page.clear()
     host.on_message({"type": "task", "text": "warn"})
@@ -150,7 +173,7 @@ def test_the_next_message_runs_on_after_the_answer_to_the_first(host):
 def test_a_message_waits_for_the_update(host):
     host.engine.work["update"] = None
     host.on_message({"type": "task", "text": "go on"})
-    assert not host.busy() and {"type": "insert_input", "text": "go on"} in host.page
+    assert not host.busy() and {"type": "cancelled", "back": True, "text": "go on"} in host.page and host.draft == "go on"
 
 
 def test_stop_ends_an_agent_that_does_not_answer(host, monkeypatch):
@@ -216,6 +239,7 @@ def test_the_page_has_every_file_it_names_and_only_scripts_with_its_nonce():
     names = webhost.re.findall(r'(?:src|href)="/media/([^"]+)"', html)
     assert set(names) == set(files) and "{{" not in html
     scripts = webhost.re.findall(r"<script[^>]*>", html)
+    assert ' data-theme="dark">' in html  # the first drawing has it already: no flash
     assert len(scripts) == 5 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[0]
 
 
@@ -385,7 +409,7 @@ def test_without_a_project_a_message_waits_in_the_box(tmp_path, monkeypatch):
     page = []
     h = webhost.Host([], page.append, ["true"], State(tmp_path / "state"))
     h.on_message({"type": "task", "text": "hello"})
-    assert {"type": "insert_input", "text": "hello"} in page and page[-1] == {"type": "project_needed"} and not h.running
+    assert {"type": "cancelled", "back": True, "text": "hello"} in page and h.draft == "hello" and page[-1] == {"type": "project_needed"} and not h.running
     h.close()
 
 

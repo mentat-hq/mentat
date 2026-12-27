@@ -63,6 +63,16 @@ def test_the_rows_are_in_plain_words(host):  # noqa: F811
         assert not re.search(r"(?<!\.\.)\.$", row.get("description") or "") or ". " in row["description"], row  # one line: no full stop
 
 
+def test_settings_opens_before_the_editors_are_found(host, monkeypatch):  # noqa: F811
+    """In WSL the search goes through Windows' folders, which took seconds on the first opening."""
+    go = threading.Event()
+    monkeypatch.setattr(websettings, "_editors", lambda: go.wait(10) and [("kate", "Kate")])
+    ask(host, {"type": "ready"})
+    assert [o["value"] for o in rows(host)["editor"]["options"]] == ["auto"]
+    go.set()
+    until(lambda: [o["value"] for o in rows(host)["editor"]["options"]] == ["auto", "kate"])
+
+
 def test_every_setting_and_every_choice_has_its_words():
     assert set(websettings.LABELS) - {"boot"} == set(settings.TABLE)
     assert {k: list(v) for k, v in websettings.ABOUT.items()} == {k: list(s.choices) for k, s in settings.TABLE.items() if s.choices}
@@ -81,6 +91,8 @@ def test_a_change_is_saved_and_reaches_what_uses_it(host, around):  # noqa: F811
     until(lambda: {"type": "set_history_days", "days": 30} in host.got())
     ask(host, {"type": "set", "key": "railStyle", "value": "dots"}, "saved")
     assert {"type": "rail_style", "value": "dots"} in host.page
+    ask(host, {"type": "set", "key": "theme", "value": "light"}, "saved")
+    assert {"type": "theme", "value": "light"} in host.page
     ask(host, {"type": "set", "key": "webPort", "value": "7000"}, "saved")
     assert settings.load()["webPort"] == 7000 and rows(host)["webPort"]["value"] == "7000"
     ask(host, {"type": "set", "key": "webPort", "value": ""}, "saved")
@@ -94,7 +106,7 @@ def test_a_change_is_saved_and_reaches_what_uses_it(host, around):  # noqa: F811
 
 
 @pytest.mark.parametrize("key, value", [
-    ("autoEdit", "yes"), ("autoEdit", 1), ("model", ["x"]), ("model", "x" * 201), ("otherAgents", "always"), ("railStyle", ""), ("webPort", "80"),
+    ("autoEdit", "yes"), ("autoEdit", 1), ("model", ["x"]), ("model", "x" * 201), ("otherAgents", "always"), ("railStyle", ""), ("theme", "vscode-light"), ("webPort", "80"),
     ("webPort", True), ("webPort", "7000; rm"), ("editor", "/tmp/evil.sh"), ("editor", ["code"]), ("allowCommands", "rm"), ("allowCommands", ["ls", 3])])
 def test_a_value_that_makes_no_sense_is_not_saved(host, key, value):  # noqa: F811
     ask(host, {"type": "ready"})

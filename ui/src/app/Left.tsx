@@ -82,7 +82,7 @@ const Chat = (p: { c: ChatRow }) => {
     <span>{p.c.title}</span>
     <Show when={p.c.on}><b class="state"><Show when={got().waiting}><i role="img" aria-label="Waiting for you" /></Show>
       <Show when={got().busy && !got().waiting}><svg class="work" role="img" aria-label="Working" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6" /></svg></Show></b></Show>
-    <Show when={!p.c.on}><button class="l-x" data-tip="Delete chat" aria-label={"Delete " + p.c.title}><LineIcon d="M4 4l8 8M12 4l-8 8" w={1.8} /></button></Show>
+    <Show when={!p.c.on && p.c.id}><button class="l-x" data-tip="Delete chat" aria-label={"Delete " + p.c.title}><LineIcon d="M4 4l8 8M12 4l-8 8" w={1.8} /></button></Show>
   </div>;
 };
 
@@ -137,7 +137,7 @@ export function mountLeft(): void {
 
   mountProjects(onProject);
   count();
-  for (const end of ["done", "cancelled", "error"]) hear(end, count);
+  for (const end of ["done", "cancelled", "error", "restored", "cleared"]) hear(end, count);  // another chat can have its own copy
   window.addEventListener("focus", count);  // back from the editor, or from a commit
   hear("sessions", () => { old = false; });  // the panel hears it after this, and then sends the rows
   local("chats", (m) => {

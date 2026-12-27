@@ -12466,13 +12466,12 @@
   var _tmpl$320 = /* @__PURE__ */ template(`<svg viewBox="0 0 12 12"fill=currentColor stroke=currentColor stroke-width=1.8 stroke-linejoin=round><path d="M4.2 5h3.6L6 7.2z">`);
   var _tmpl$419 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path d="M3.5 8.5 6.5 11.5 12.5 4.5">`);
   var FOLDER2 = '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/>';
-  var BRANCH = '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 3.8"/>';
   var P = {
     agent: '<path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/><rect x="4" y="4" width="8" height="8" rx="2"/>',
     project: FOLDER2,
     security: '<path d="M8 1.8 13 3.8v4c0 3-2.2 5.2-5 6.4-2.8-1.2-5-3.4-5-6.4v-4z"/>',
-    models: '<ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>',
-    build: BRANCH,
+    models: '<path d="M8 1.9 13.2 4.9v6.2L8 14.1 2.8 11.1V4.9z"/><path d="M8 5.2 10.4 8 8 10.8 5.6 8z" fill="currentColor" stroke="none"/>',
+    build: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6h12"/>',
     list: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5"/>',
     folder: FOLDER2 + '<path d="M8 7.5v4M6 9.5h4"/>',
     key: '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.7 8.3 13.5 2.5M11.5 4.5l1.5 1.5"/>',
@@ -12491,7 +12490,10 @@
     // the positions of a sliding switch
     reject: '<circle cx="8" cy="8" r="5.6"/><path d="M4.2 11.8 11.8 4.2"/>',
     ask: '<path d="M5.3 6a2.75 2.75 0 1 1 4.3 2.25c-1 .7-1.6 1.15-1.6 2.15M8 13v.01"/>',
-    allow: '<path d="M3.2 8.6 6.4 11.7 12.8 4.8"/>'
+    allow: '<path d="M3.2 8.6 6.4 11.7 12.8 4.8"/>',
+    dark: '<path d="M13.4 9.6A5.7 5.7 0 1 1 6.4 2.6a4.6 4.6 0 0 0 7 7z"/>',
+    light: '<circle cx="8" cy="8" r="2.7"/><path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1"/>',
+    computer: '<rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 13.6h4M8 11v2.6"/>'
   };
   var Icon2 = (p) => (() => {
     var _el$ = _tmpl$101();
@@ -14685,17 +14687,18 @@
   function listChats() {
     const first2 = all("user")[0];
     const now3 = s.incognito || !first2 ? null : s.chatNow || { ts: Date.now() / 1e3, title: first2.said.replace(/\s+/g, " ").trim().slice(0, 80) };
+    const last2 = !s.incognito && !first2 && s.chatNow ? [{ id: "", title: s.chatNow.title, ts: s.chatNow.ts, on: s.log.length > 0 }] : [];
     const day = /* @__PURE__ */ new Date();
     day.setHours(0, 0, 0, 0);
     const today = day.getTime() / 1e3;
     day.setDate(day.getDate() - 1);
     const yesterday = day.getTime() / 1e3;
     const group2 = (t) => t >= today ? "Today" : t >= yesterday ? "Yesterday" : "Earlier";
-    const rows = [...now3 ? [{ id: "", title: now3.title, ts: now3.ts, on: true }] : [], ...s.pastChats.map((x) => ({ id: x.id, title: x.title, ts: x.ts, on: false }))].sort((a, b) => b.ts - a.ts);
-    let last2 = "";
+    const rows = [...now3 ? [{ id: "", title: now3.title, ts: now3.ts, on: true }] : last2, ...s.pastChats.map((x) => ({ id: x.id, title: x.title, ts: x.ts, on: false }))].sort((a, b) => b.ts - a.ts);
+    let shown6 = "";
     setChats(rows.map((x) => {
-      const g2 = group2(x.ts), head = g2 === last2 ? "" : g2;
-      last2 = g2;
+      const g2 = group2(x.ts), head = g2 === shown6 ? "" : g2;
+      shown6 = g2;
       return { id: x.id, title: x.title || "Untitled chat", on: x.on, head };
     }));
     flush();
@@ -16231,7 +16234,7 @@
         return;
     }
     v.lastEventAt = Date.now();
-    if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && ev.gone) v.clearsDrawn = 0;
+    if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && (ev.gone || ev.type === "cancelled" && ev.back)) v.clearsDrawn = 0;
     if (v.clearsDrawn && OF_A_RUN.has(ev.type)) return;
     switch (ev.type) {
       case "ready":
@@ -16483,7 +16486,7 @@
       x.hasOrchestrator = ev.orchestrator === true;
     });
     if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
-    if (s.welcome) post({ type: "list_sessions" });
+    if (!s.busy) post({ type: "list_sessions" });
     setModel(ev.model || "");
     save({ model: s.modelName });
     put2((x) => {
@@ -16636,8 +16639,30 @@
     if (!s.queuePaused && s.queuedTasks.length && !s.queuedTasks.some((t) => t.sent)) sendNextQueued();
     else queueChanged();
   }
+  function takeBack(text2) {
+    const at2 = s.log.findIndex((i) => i.id === v.runAsk), tail = at2 < 0 ? [] : s.log.slice(at2), back2 = tail.filter((i) => i.k === "user");
+    const images = back2.flatMap((i) => i.images), words = back2.map((i) => i.text).join("\n") || (back2.length ? "" : text2);
+    for (const i of tail) drop(i.id);
+    resetAssistant();
+    setBusy(false);
+    put2((x) => {
+      x.pendingImages.unshift(...images);
+      for (const t of x.queuedTasks) t.sent = false;
+      x.queuePaused = x.queuedTasks.length > 0;
+    });
+    flush();
+    if (!s.log.length) showWelcome(false);
+    chat.sync();
+    listChats();
+    if (words) setInput(words, true);
+    input.focus();
+  }
   function onCancelled(ev) {
     if (ev.idle && !s.busy) return;
+    if (ev.back) {
+      takeBack(ev.text || "");
+      return;
+    }
     keepSaid();
     chat.still(() => {
       put2((x) => {

@@ -1,0 +1,23 @@
+{
+  "name": "message-back-in-box",
+  "about": "A message that nothing works on (mentat's model still downloads, an update runs, no project is open) goes back into the box as it was typed. The chat above it stays, and its messages can still be edited.",
+  "model": {"model": "fake:1b", "turns": [{"when": "Fix \\*this\\*", "steps": [{"hold": "never"}]}], "default": "Fresh answer."},
+  "steps": [
+    {"wait": "document.getElementById('ovBtn')", "timeout": 8000},
+    {"js": "window.typed = 'Fix *this* and `that_one`:\\n- one\\n- two\\n\\n```py\\nx = 1\\n```'; window.texts = () => document.getElementById('log').textContent; window.back = (more) => window.postMessage({type: 'cancelled', back: true, ...more}, '*'); 1"},
+    {"send": "Earlier question"},
+    {"wait": "!s.busy && texts().includes('Fresh answer.')", "timeout": 8000},
+    {"js": "__mentat.send(typed); 1"},
+    {"wait": "s.busy && texts().includes('that_one')", "timeout": 5000},
+    {"js": "back({text: typed}); 1", "allowShift": true},
+    {"wait": "!s.busy && s.input === typed", "timeout": 3000, "msg": "the box has the message as it was typed, not as it was drawn"},
+    {"assert": "texts().includes('Earlier question') && texts().includes('Fresh answer.') && !texts().includes('that_one')", "msg": "only that message left the chat"},
+    {"js": "const i = document.getElementById('input'); i.value = ''; i.dispatchEvent(new Event('input', {bubbles: true})); back({text: 'from mentat'}); 1", "allowShift": true},
+    {"wait": "s.input === 'from mentat'", "timeout": 3000, "msg": "a page that no longer has the message takes it from mentat"},
+    {"hover": ".msg.user"},
+    {"click": ".msg.user .msg-edit"},
+    {"wait": "document.querySelector('.msg-edit-input')", "timeout": 3000},
+    {"js": "const e = document.querySelector('.msg-edit-input'); e.value = 'Edited question'; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true})); 1"},
+    {"wait": "!s.busy && /Edited question[^]*Fresh answer/.test(texts()) && !texts().includes('Earlier question')", "timeout": 10000, "msg": "a message above it can still be edited"}
+  ]
+}

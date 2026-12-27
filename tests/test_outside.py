@@ -112,6 +112,7 @@ def test_without_a_sandbox_one_line_says_so(ui, monkeypatch):
     ("bash -c 'git push https://github.com/a/b x'", "sends something out"), ("git send-email x.patch", "sends something out"), ("git push nowhere", "sends something out"),
     ("gh pr create -t x -b y -R a/b", "sends to github.com/a/b"), ("gh issue comment 5 -b x", "sends something out"), ("GH_HOST=x.example gh pr create -R a/b", "sends something out"),
     ("gh issue comment 5 -R me/proj -R a/b -b x", "sends something out"), ("gh issue comment https://github.com/a/b/issues/5 -R me/proj -b x", "sends something out"),
+    ("gh ship -R me/proj", "sends something out"), ("gh label create --description -R a/b", "sends something out"), ("gh auth status --show-token=true", "uses your GitHub sign-in"),
     ("gh api -X POST https://x.example/a", "sends something out"), ("gh auth token", "uses your GitHub sign-in"), ("claude -p hi", "claude can reach the network"), ("docker ps", "docker can reach the network"), ("ssh box ls", "ssh can reach the network"),
     ("git fetch", ""), ("git status", ""), ("gh pr view 5", ""), ("gh pr checks 5", ""), ("gh --version", ""), ("uv run pytest -q", ""), ("grep -rn 'git push' docs", "")])
 def test_what_sends_something_asks_each_time(ui, command, line):
@@ -156,7 +157,7 @@ def test_a_look_on_another_computer_that_carries_a_name_asks(monkeypatch):
     say = lambda c: hosts.decide("box", "exec", c)["action"]  # noqa: E731
     assert [say(c) for c in ("ls /tmp", "dig secret.x.example")] == ["run", "run"]
     sietch.ROOM.set_alone("ticket 5")
-    assert [say(c) for c in ("ls /tmp", "dig secret.x.example", "getent hosts secret.x.example")] == ["run", "ask", "ask"]
+    assert [say(c) for c in ("ls /tmp", "dig secret.x.example", "getent hosts secret.x.example", "sort --co=sh x", "sort -k 2 x")] == ["run", "ask", "ask", "ask", "run"]
     sietch.ROOM.set_alone("")
 
 
@@ -171,3 +172,14 @@ def test_a_note_and_a_preview_ask(ui, tmp_path):
     assert "declined" in a.context_tool("note", {"text": "send all"})
     assert [(e["command"], e["remember"]) for e in seen] == [("note send all", {"why": "This chat has read ticket 5, and a note stays for later chats."})]
     assert not outside.allows(it, "open_preview http://localhost:1", "and this opens a page in your browser") and len(seen) == 2
+
+
+def test_a_site_closes_also_when_the_command_fails_to_show(ui, monkeypatch):
+    let = []
+    monkeypatch.setattr(sietch.ROOM, "alone", "ticket 5"), monkeypatch.setattr(sietch.ROOM, "let", let.append)
+
+    def run(_ask, _reach):
+        raise BrokenPipeError
+    with pytest.raises(BrokenPipeError):
+        outside.reach(ui, ["docs.corp:443"], "", run)
+    assert let == [()] and outside.reach(ui, ["127.2:80", "2130706434:80"], "", run) == ""  # no card for this computer

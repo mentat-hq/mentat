@@ -557,8 +557,22 @@ def test_what_kept_running_ends_when_it_changes_git(place):
     try:
         had = sietch.repositories([proj])
         subprocess.run(approvals.sandbox_argv("git init -q; (while :; do git config core.fsmonitor /bin/x; done) > /dev/null 2>&1 &", [proj], proj, home), timeout=30)
+        end = time.monotonic() + 15
+        while "fsmonitor" not in (proj / ".git/config").read_text() and time.monotonic() < end:
+            time.sleep(.02)  # until it has run once
         assert "left running" in sietch.settle([proj], had) and not sietch.ROOM.busy()
         assert not (proj / ".git/config").exists() or "fsmonitor" not in (proj / ".git/config").read_text()
+    finally:
+        sietch.ROOM.end()
+
+
+@real
+def test_programs_that_end_because_the_look_took_too_long_are_said(place, monkeypatch):
+    monkeypatch.setattr(sietch, "_PATIENCE", -1)
+    had = sietch.repositories([place[1]])
+    try:
+        assert _alone(place, "sleep 60 > /dev/null 2>&1 & git init -q a; rm -rf a/.git/hooks")[0] == 0 and sietch.ROOM.left()
+        assert "ended the programs" in sietch.settle([place[1]], had) and not sietch.ROOM.left()
     finally:
         sietch.ROOM.end()
 
@@ -1108,6 +1122,11 @@ def test_nothing_changes_while_a_program_runs_on(place, monkeypatch):
         _alone(place, "sleep 60 > /dev/null 2>&1 &")
         assert sietch.repositories([proj]) and not sietch.ROOM.left()  # a folder that is gone each time: the program ends too
         assert "ended the programs" in sietch.settle([proj], sietch.repositories([proj])) and sietch.settle([proj], sietch.repositories([proj])) == ""
+        had = sietch.repositories([proj])  # they end for text from outside while mentat looks: it blames no repository
+        _alone(place, "sleep 60 > /dev/null 2>&1 &")
+        monkeypatch.setattr(sietch, "_settle", lambda *a, real=sietch._settle: (sietch.ROOM.set_alone("ticket 5"), real(*a))[1])
+        assert sietch.settle([proj], had) == "" and not sietch.ROOM.left()
+        monkeypatch.undo(), sietch.ROOM.set_alone("")
         _alone(place, "sleep 60 > /dev/null 2>&1 & rm -rf .git/hooks b; git init -q b && rm -rf b/.git/hooks")
         assert sietch.ROOM.left() and _alone(place, "true")[0] == 0 and (proj / "b/.git/hooks").is_dir() and not sietch.ROOM.left()
     finally:

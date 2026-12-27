@@ -30,7 +30,7 @@ async function main() {
   const url = await fakeModel({ model: "fake:1b", turns: [
     { when: "ship free", steps: [tool("replace_in_file", { path: "checkout.py", old: "amount > FREE", new: "amount >= FREE" }), tool("write_file", { path: evil, content: "print(1)\n" })] },
     { when: "slow", steps: [{ hold: "h" }, { say: "Held." }] }], default: "Hello there." });
-  const env = pageHome(ROOT, home, shop, { orchestrator: false, workerWorktrees: false, autoChecks: false }, url);
+  const env = pageHome(ROOT, home, shop, { theme: undefined, orchestrator: false, workerWorktrees: false, autoChecks: false }, url);
   const web = start(python(ROOT), anyPort(shop), env), b = await browser(), page = await b.open(await address(web));
   const { run, cdp } = page, str = JSON.stringify;
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -119,6 +119,20 @@ async function main() {
     ok(await run(`[...document.querySelectorAll("#settingsPage *")].every((e) => !e.checkVisibility() || !/auto|scroll/.test(getComputedStyle(e).overflowY) || e.scrollHeight <= e.clientHeight + 1)`), `Settings, ${tab}: nothing to scroll`);
     await shot("settings-" + tab);
   }
+  // The theme: dark until light is chosen, whatever the computer has
+  const system = (value) => cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
+  const looks = () => run(`(() => { const c = getComputedStyle(document.documentElement); return (c.getPropertyValue("--vscode-foreground") === "#202020" && document.body.matches(".vscode-light") ? "light " : "dark ") + c.colorScheme; })()`);
+  const choose = async (name) => { await click("#set-theme button", { dark: "Dark", light: "Light", computer: "Same" }[name]); await until(name + " chosen", () => run(`document.body.dataset.theme === "${name}"`)); };
+  await system("light");
+  ok(await looks() === "dark dark", "mentat is dark on a light computer");
+  await click("#settingsPage .tab", "App");
+  await choose("light"); await system("dark");
+  ok(await looks() === "light light", "light, once chosen, also on a dark computer");
+  await shot("theme-row");
+  await choose("computer");
+  for (const now of ["dark", "light"]) { await system(now); await until("the computer's " + now, async () => (await looks()) === `${now} ${now}`); }
+  ok(true, "or as the computer is");
+  await choose("dark"); await shot("theme-row-dark");
   await key("Escape"); await gone("#settingsPage");
 
   await click("#serverBtn"); await shot("menu");
@@ -149,6 +163,9 @@ async function main() {
   await key("Tab"); await key("Enter");
   await until("the other project", async () => (await text("#left .l-project .row")) === "wafer-maps");
   await until("its empty chat", async () => trusted() && !(await text("#log")).includes("ship free please") && !(await text("#left .l-n")) && !(await text("#left .l-list")).includes("A question"));
+  await until("both saved chats", () => run(`(() => { window.dispatchEvent(new MessageEvent("message", { data: { type: "sessions", sessions: [{ id: "1", title: "Older", ts: 1, turns: 1 }], current: { ts: 2, title: "Open last" } } }));
+    return [...document.querySelectorAll("#left .chat")].map((e) => e.innerText.trim() + (e.querySelector(".l-x") ? " x" : "")).join() === "Open last,Older x"; })()`));
+  ok(true, "while mentat starts, the list has every saved chat, also the one it will open again");
   await say("hello");
   await shows("#log", "Hello there.");
   await idle();

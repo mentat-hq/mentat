@@ -58,6 +58,7 @@ SECTIONS = (
         {"card": "llama.cpp", "action": "remove_model", "label": "Remove model", "description": "Delete a model to free disk", "button": "Remove", "icon": "trash", "danger": True},
     )),
     ("build", "App", (
+        {"card": "mentat", "key": "theme", "label": "Theme", "control": "slide", "description": ""},
         {"card": "mentat", "key": "editor", "label": "My editor", "control": "segmented", "description": "Opens your files"},
         {"card": "mentat", "key": "boot", "label": "Start with the computer", "control": "toggle", "description": "Loads no model until you write"},
         {"card": "mentat", "key": "webPort", "label": "Port", "control": "text", "placeholder": "6767", "description": "From the next start"},
@@ -68,6 +69,7 @@ LABELS = {r["key"]: r["label"] for _, _, rows in SECTIONS for r in rows if "key"
 ABOUT = {  # what each choice means
     "otherAgents": {"reject": "Reject, list it at the end", "ask": "Ask, wait 15 seconds", "allow": "Allow without asking"},
     "historyKeep": {"forever": "Never delete", "90 days": "Older deleted", "30 days": "Older deleted", "7 days": "Older deleted"},
+    "theme": {"dark": "Dark", "light": "Light", "computer": "Same as the computer"},
     "railStyle": {"line": "Thin line, older parts fade", "dots": "Dots, older ones stretch tall", "stars": "Threaded stars that grow toward now",
                   "resonance": "Echoing bars, older ones fade", "stitch": "Slanted stitches, older ones fade"},
 }
@@ -88,6 +90,7 @@ class Settings:
         self.until = 0.0  # and until when sites can be added
         self.engine: dict = {"known": False, "running": False, "loaded": []}
         self.models: list[str] = []
+        self.editors: list[tuple[str, str]] = []  # looked for after the first drawing: in WSL that goes through Windows' folders
         self.saving = threading.Lock()
         self.telling = threading.Lock()  # read and told in one go: what was read before a save must not arrive after it
 
@@ -139,6 +142,8 @@ class Settings:
             self.asked = True
             self.state()
             self.host.send({"type": "sites"})
+            self.editors = _editors()
+            self.state()
             self.look()
         elif kind == "sites" and act in ("add", "remove"):
             names = m.get("names") if isinstance(m.get("names"), list) else []
@@ -205,7 +210,7 @@ class Settings:
             value, default = str(value or ""), ""
         elif key == "editor":
             value, default = value or ANY_EDITOR, ANY_EDITOR
-            more["options"] = [{"value": ANY_EDITOR, "about": "Picks one for you"}, *({"value": i, "about": label} for i, label in _editors())]
+            more["options"] = [{"value": ANY_EDITOR, "about": "Picks one for you"}, *({"value": i, "about": label} for i, label in self.editors or [(value, "")] if i != ANY_EDITOR)]
         elif key in ABOUT:
             more["options"] = [{"value": v, "about": ABOUT[key][v]} for v in TABLE[key].choices]
         return {**spec, **more, "value": value, "defaultValue": default, "userSet": value != default, "workspaceSet": False}
@@ -241,6 +246,8 @@ class Settings:
             self.host.send({"type": "set_history_days", "days": int(days[0]) if days else 0})
         elif key == "railStyle":
             self.host.publish({"type": "rail_style", "value": now})
+        elif key == "theme":
+            self.host.publish({"type": "theme", "value": now})
 
     def allowed(self) -> None:
         with self.telling:

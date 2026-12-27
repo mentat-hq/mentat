@@ -16,7 +16,7 @@ export function pageHome(root, home, project, settings, modelUrl, real = false) 
   const config = path.join(home, ".config", "mentat");
   fs.mkdirSync(config, { recursive: true });
   fs.writeFileSync(path.join(config, "access.json"), JSON.stringify({ trusted_folders: [fs.realpathSync(project)] }));
-  fs.writeFileSync(path.join(config, "settings.json"), JSON.stringify(settings));
+  fs.writeFileSync(path.join(config, "settings.json"), JSON.stringify({ theme: "computer", ...settings }));  // the checks draw both themes as the browser asks
   return env;
 }
 

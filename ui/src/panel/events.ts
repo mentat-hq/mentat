@@ -51,7 +51,7 @@ export interface Shapes {
   ask: { id: string; question?: string };
   attach_image: { b64?: string };
   auto_menu: { items?: AutoPreset[]; current?: string };
-  cancelled: { idle?: boolean; text?: string; actions?: Action[]; waited?: number; gone?: boolean };  // gone: the agent itself ended
+  cancelled: { idle?: boolean; text?: string; actions?: Action[]; waited?: number; gone?: boolean; back?: boolean };  // gone: the agent itself ended. back: the message goes back into the box
   checklist: { steps?: string[]; done?: number };
   checkpoint: { sha?: string; label?: string; n?: number; branch?: string };
   close_settings: object;

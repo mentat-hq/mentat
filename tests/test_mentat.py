@@ -2,6 +2,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -781,6 +782,60 @@ def test_alma_install_updates_wsl_once_and_retries_only_when_wsl_works(monkeypat
     assert ["wsl.exe", "--update"] not in calls
     out = capsys.readouterr().out
     assert "Could not install AlmaLinux-10" in out and "company policy" not in out
+
+
+def test_before_a_restart_setup_shows_the_line_to_paste_with_your_choice_in_it(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_supports_name", lambda: True)
+    monkeypatch.setattr(windows, "wsl_list", lambda: [])
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    for name in ("MENTAT_DISTRO", "MENTAT_YES", "MENTAT_REF"):
+        monkeypatch.delenv(name, raising=False)
+    r, _ = _fake_wsl(monkeypatch, [[]], [""], rc=0)
+    assert windows.ensure_wsl(r) is False
+    out = capsys.readouterr().out
+    assert "is installed" not in out and "needs a restart before it can install almalinux10-rhel" in out
+    assert "\n    $env:MENTAT_DISTRO='AlmaLinux-10'; irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1 | iex\n" in out
+    monkeypatch.setenv("MENTAT_DISTRO", "AlmaLinux-10")  # what the line sets: no question the second time
+    monkeypatch.setattr(windows, "read_line", lambda p: (_ for _ in ()).throw(AssertionError("must not ask")))
+    assert windows.choose_install(False) == "AlmaLinux-10"
+    monkeypatch.setenv("MENTAT_REF", "it's")
+    assert "$env:MENTAT_REF='it''s'; irm " in windows.paste_again()
+
+
+def test_a_linux_that_does_not_start_is_said_in_wsls_own_words_and_never_taken_for_a_user(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "almalinux10-rhel")
+    monkeypatch.setattr(windows, "choose_distro", lambda *a: ("almalinux10-rhel", False))
+    r, calls = _fake_wsl(monkeypatch, [["almalinux10-rhel"]], [""])
+    says = "Catastrophic failure\nError code: Wsl/Service/E_UNEXPECTED\n"
+    monkeypatch.setattr(windows, "_wsl", lambda *a, **k: subprocess.CompletedProcess(a, 1, says, ""))
+    monkeypatch.setattr(windows, "ensure_network", lambda r: pytest.fail("the network isn't the reason"))
+    assert windows.setup(r, None, []) == 0
+    out = capsys.readouterr().out
+    assert "almalinux10-rhel doesn't start. WSL says:\n\n    Catastrophic failure\n    Error code: Wsl/Service/E_UNEXPECTED\n" in out
+    assert "needs a processor with AVX2" in out and "proxy" not in out and not calls
+    assert windows.whoami() == ""
+    for name, user in (("alice", "alice"), ("-u", ""), ("two words", ""), ("root", "root")):
+        monkeypatch.setattr(windows, "_wsl", lambda *a, name=name, **k: subprocess.CompletedProcess(a, 0, name + "\n", ""))
+        assert windows.whoami() == user
+
+
+def test_an_old_processor_gets_no_almalinux_10(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "choose_install", lambda *a: "AlmaLinux-10")
+    monkeypatch.setattr(windows, "has_avx2", lambda: False)
+    r, calls = _fake_wsl(monkeypatch, [[]], [""])
+    assert windows.ensure_wsl(r) is False and not calls
+    out = capsys.readouterr().out
+    assert "too old for AlmaLinux 10, take Ubuntu" in out and "$env:MENTAT_DISTRO='Ubuntu'; irm " in out
+
+
+def test_a_processor_that_cannot_run_the_engine_is_said_plainly(tmp_path):
+    from mentat import enginebuild
+    server = tmp_path / "llama-server"
+    server.write_text("#!/bin/sh\nkill -ILL $$\n")
+    server.chmod(0o755)
+    assert enginebuild._runs(server, "cpu") == "this computer's processor can't run the model engine"
 
 
 def test_menu_reprompts_on_unknown_answers_and_env_accepts_aliases(monkeypatch, capsys):

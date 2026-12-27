@@ -108,7 +108,11 @@ async function main() {
   await sleep(300);
   ok(await page.run("posted.length === 0"), "a tab that is over sends nothing more");
 
+  await next.run("dispatchEvent(new Event('beforeunload'))");  // Firefox: a reload breaks the stream between this and "pagehide"
   mentat.kill("SIGTERM");
+  await until("mentat's end", () => mentat.exitCode !== null);
+  await sleep(300);
+  ok(await next.run("!!sessionStorage.getItem('mentat-key') && !document.querySelector('.page-over')"), "a page that is being left keeps its key for the reload");
   await until("the page's end", async () => (await next.run("document.body?.innerText || ''")).includes("mentat stopped"));
   ok(!(await next.run("sessionStorage.getItem('mentat-key')")), "when mentat stops, the page forgets its key and doesn't come back by itself");
   await until("mentat's end", () => mentat.exitCode !== null);

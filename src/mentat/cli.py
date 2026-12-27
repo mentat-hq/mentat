@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import functools
 import json
 import os
@@ -15,7 +16,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, windows
+from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, windows
 from .erg import duck
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect, detect_os
@@ -162,6 +163,13 @@ def _missing(defaults: list[str]) -> list[str]:
     return [x for x in defaults if x not in have and f"{x}:latest" not in have]
 
 
+def _waits_for() -> str:
+    """What llama.cpp can't start without on a new computer, for someone in the page. '' if it isn't that."""
+    if os.environ.get("MENTAT_LLAMACPP_API") or engine.binary() and engine.models():
+        return ""
+    return enginebuild.missing_libraries() or "mentat is getting ready. It can answer as soon as its model is downloaded."
+
+
 def cmd_engine(args) -> int:
     if args.force and args.what != "unload":
         bad("--force goes with `mentat engine unload`")
@@ -248,7 +256,11 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     print("\n[1/5] llama.cpp")
     _sandbox(r, question=not getattr(args, "yes", False))  # first, so that one password does for both
     enginebuild.system_libraries(r)
-    ok("would install it" if r.dry_run else engine.install())
+    try:
+        ok("would install it" if r.dry_run else engine.install())
+    except RuntimeError as e:
+        bad(str(e))
+        return 1
     print(f"\n[2/5] Settings: {hardware.detect().context // 1024}k context, this computer only")
 
     print(f"\n[3/5] Model {tier.model}")
@@ -821,6 +833,9 @@ def cmd_agent(args: argparse.Namespace) -> int:
             intro.step("connecting to llama.cpp" if llamacpp.running() else "starting llama.cpp")
         elif not llamacpp.running():
             print(json.dumps({"type": "starting", "text": "Starting llama.cpp"}), flush=True)  # the page shows it until `ready`
+            if not getattr(args, "incognito", False):  # that can take as long as a download
+                with contextlib.suppress(Exception):  # a file nobody can read must not keep mentat from starting
+                    print(json.dumps(chatdates.before_start(agent.session_path(root), agent.Agent._chat_tokens, max(0, int(args.history_days or 0)))), flush=True)
         try:
             engine.start()  # when needed; it refuses a stranger on its port
             up = True
@@ -835,8 +850,12 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if not up:
         if intro:
             intro.done()
-        bad(why)
-        return 1
+        if chat:
+            bad(why)
+            return 1
+        waits = _waits_for()  # the page says it, beside its line about the download
+        print(waits or why, file=sys.stderr)
+        return engine.NOT_READY if waits else 1
     ctx = hardware.max_ctx(args.context or hardware.detect().context)
     allow = agent.split_allow(args.allow, sysops=sysops)
     for extra in agent.split_allow(getattr(args, "allow_add", None) or "", sysops=sysops):

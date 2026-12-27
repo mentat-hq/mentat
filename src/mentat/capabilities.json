@@ -594,10 +594,11 @@
    "id": "rail-style",
    "cli": [],
    "ui": [
+    "setting:theme",
     "setting:railStyle"
    ],
    "exempt": "ui-only",
-   "reason": "how the page's progress rail looks; a terminal has no rail"
+   "reason": "how the page and its progress rail look; a terminal has its own colors and no rail"
   },
   {
    "id": "web",

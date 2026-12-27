@@ -604,6 +604,12 @@ def _alone() -> None:
         raise _Runs
 
 
+def _end() -> None:
+    """End what commands left running, for a repository's sake: `settle` says so."""
+    ROOM.ended = True
+    ROOM.end()
+
+
 def _surely(change):
     """What `change` returns. When a program still ran, it is ended and `change` starts over: it has changed nothing yet.
     The same when a folder is gone while mentat looks at it, for the second time."""
@@ -615,8 +621,7 @@ def _surely(change):
         except OSError:
             if not ROOM.left():
                 raise
-    ROOM.ended = True
-    ROOM.end()
+    _end()
     return change()
 
 
@@ -862,7 +867,7 @@ def _undo(git: Path, state: str, zones: list[Path]) -> list[str]:
     changed = own2.get(str(at)) != own.get(str(at)) and os.path.lexists(at) and (
         at.is_symlink() or not at.is_file() or at.stat().st_nlink > 1 or at.stat().st_size > 99_999 or not _values(config2) <= _values(config))
     if (names2 != names or trees2 != trees or other or changed or os.path.lexists(git / "commondir")) and ROOM.left():
-        ROOM.end()  # what still runs could put a link in the place of a folder while mentat works in it
+        _end()  # what still runs could put a link in the place of a folder while mentat works in it
         return _undo(git, state, zones)
     off = ["a file that sends git to other settings"] if _own_folder(git) else []
     off += _own_settings(more) if other else []
@@ -950,7 +955,8 @@ def settle(zones: list[Path], before: set) -> str:
         ROOM.pending[key] = before
     else:
         ROOM.pending.pop(key, None)
-    said, ROOM.ended = ended or ROOM.ended, False
+    mine, ROOM.ended = ROOM.ended, False
+    said = mine or ended and off  # without either, they ended for something else, such as text from outside that the chat read
     if not off:
         return ("mentat ended the programs that commands left running: one could have changed a repository while mentat looked after it. "
                 "Start them again if they are needed.") if said else ""
@@ -981,7 +987,7 @@ def _settle(zones: list[Path], before: set) -> list[str]:
         rounds += 1
         for g in sorted(new):
             if time.monotonic() > end and ROOM.left():  # a program that ran on may never stop making them, and each is work here
-                ROOM.end()
+                _end()
             try:
                 if rounds > 10:  # each showed only when the one above it was dealt with: not by chance
                     raise ValueError

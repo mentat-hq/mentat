@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="me
 
 
 def git(at, *args):
-    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", *args], cwd=at, check=True, capture_output=True)
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", *args], cwd=at, check=True, capture_output=True, text=True).stdout
 
 
 @pytest.fixture
@@ -192,6 +192,29 @@ def test_a_chats_own_copy_comes_first(host, home):
     assert ask(host, "file", path="a.py")["text"] == "one\n2\n"
     host.work = home / ".ssh"  # not a copy of this project
     assert ask(host, "changes")["where"] == "" and "why" in ask(host, "file", path="id_rsa")
+
+
+def test_what_mentat_committed_in_its_own_copy_still_counts_as_changed(host):
+    tree = host.project / ".mentat" / "worktrees" / "fix-it"
+    git(host.project, "worktree", "add", "-q", "-b", "mentat/fix-it", str(tree))
+    began = git(host.project, "rev-parse", "HEAD").strip()
+    host._from_agent({"type": "worktree", "path": str(tree), "base": began})
+    (tree / "tips.txt").write_text("a\nb\n")
+    git(tree, "add", ".")
+    git(tree, "commit", "-qm", "mentat checkpoint: step 1")
+    (tree / "a.py").write_text("one\n")
+    listed = [{"path": "a.py", "state": "edited", "added": 0, "removed": 1}, {"path": "tips.txt", "state": "new", "added": 2, "removed": 0}]
+    assert ask(host, "changes")["files"] == listed and "+b" in ask(host, "change", path="tips.txt")["diff"]
+    head = git(tree, "rev-parse", "HEAD").strip()
+    host._from_agent({"type": "worktree", "path": str(tree), "base": head, "adopted": True})  # the next worker goes on from there
+    assert ask(host, "changes")["files"] == listed
+    host.began_at = {}
+    host._from_agent({"type": "restored", "messages": [], "chat": {"worktree": {"path": str(tree), "base": began}}})  # opened again
+    assert ask(host, "changes")["files"] == listed
+    host.began_at = {"": "--output=x"}
+    assert [f["path"] for f in ask(host, "changes")["files"]] == ["a.py"]
+    host._from_agent({"type": "cleared"})
+    assert ask(host, "changes")["files"] == []
 
 
 def test_several_projects_are_named_by_their_link(host, home):

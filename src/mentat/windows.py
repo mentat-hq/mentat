@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -17,6 +19,7 @@ from .system import Runner
 DISTRO = "Ubuntu"
 MAIN_SOURCE = "git+https://github.com/mentat-hq/mentat"
 RELEASES = "https://github.com/mentat-hq/mentat/releases/download/"
+INSTALLER = "irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1 | iex"
 
 
 def own_source() -> str | None:
@@ -146,6 +149,19 @@ def has_user(distro_users_out: str) -> bool:
     return bool(name) and name != "root"
 
 
+def whoami(out: subprocess.CompletedProcess | None = None) -> str:
+    """The Linux user that WSL starts with, or '' when the Linux doesn't answer: wsl.exe prints its own errors where the name would be."""
+    out = out or _wsl("--", "id", "-un")
+    name = out.stdout.strip()
+    return name if out.returncode == 0 and re.fullmatch(r"[^\s:/-][^\s:/]*", name) else ""
+
+
+def has_avx2() -> bool:
+    """AlmaLinux 10 doesn't start without it. True where Windows can't tell."""
+    kernel = getattr(getattr(ctypes, "windll", None), "kernel32", None)
+    return not kernel or platform.machine() != "AMD64" or bool(kernel.IsProcessorFeaturePresent(40))  # PF_AVX2_INSTRUCTIONS_AVAILABLE
+
+
 # Not networkingMode=mirrored: it changes how localhost services reach WSL and broke a working setup. Try the light keys first.
 WSL_NET_KEYS = {"dnsTunneling": "true"}  # same as the known-working setup; no mirrored, no autoProxy
 NET_PROBE = """\
@@ -166,7 +182,7 @@ NET_HINTS = (
     "  - Pages hang on a VPN: lower the MTU (sudo ip link set dev eth0 mtu 1350).\n"
 )
 WSL_BLOCKED = (
-    "\n  If Windows asked for a restart, restart and run the same command again. Otherwise Windows would not install WSL. That is usually a company policy or a Windows feature that is switched off.\n"
+    "\n  If Windows asked for a restart, restart first. Otherwise Windows would not install WSL. That is usually a company policy or a Windows feature that is switched off.\n"
     "  Ask your IT team to allow WSL 2 (the 'Windows Subsystem for Linux' and 'Virtual Machine Platform' features),\n"
     "  or run mentat on a Linux machine. Details: https://learn.microsoft.com/windows/wsl/install\n"
 )
@@ -406,7 +422,7 @@ def create_user(r: Runner) -> bool:
     r.run(root + ["sh", "-c", "sed -i '/^default=/d' /etc/wsl.conf 2>/dev/null; grep -qs '^\\[user\\]' /etc/wsl.conf || "
                   f"printf '\\n[user]\\n' >> /etc/wsl.conf; sed -i '/^\\[user\\]/a default={name}' /etc/wsl.conf"], check=False)
     r.run(["wsl.exe", "--terminate", DISTRO], check=False)
-    if not has_user(_wsl("--", "id", "-un").stdout):
+    if not has_user(whoami()):
         return False
     finish_first_run(r)
     return True
@@ -604,6 +620,13 @@ def choose_distro(rows: list[tuple[str, bool, int]], assume_yes: bool, dry_run: 
     return default, False
 
 
+def paste_again(pick: str = "") -> str:
+    """The line that starts setup once more. After a restart nothing in the window shows it, and nothing knows what was set."""
+    keep = {"MENTAT_REF": os.environ.get("MENTAT_REF", ""), "MENTAT_YES": "1" if os.environ.get("MENTAT_YES") == "1" else "", "MENTAT_DISTRO": pick}
+    env = "".join(f"$env:{name}='{value.replace(chr(39), chr(39) * 2)}'; " for name, value in keep.items() if value)
+    return f"open PowerShell and paste this line:\n\n    {env}{INSTALLER}\n"
+
+
 def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
     """Returns True when the distro is ready to use; False when the person must finish a step first.
 
@@ -617,6 +640,9 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
         DISTRO = target
     if needs_install:
         image = target
+        if image == INSTALLABLE[1] and not has_avx2():
+            print(f"\n  This processor is too old for AlmaLinux 10, take Ubuntu: {paste_again(INSTALLABLE[0])}")
+            return False
         use_name = image in DISTRO_NAMES and wsl_supports_name()
         DISTRO = DISTRO_NAMES[image] if use_name else image
         install_cmd = ["wsl.exe", "--install", "-d", image, *(["--name", DISTRO] if use_name else []), "--no-launch"]
@@ -636,22 +662,29 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
             register_with_launcher()
         if DISTRO not in distros():
             if res.returncode == 0:
-                print(f"\n  {DISTRO} is installed, but Windows needs a restart first. Restart, then run the same mentat setup command again.\n")
+                print(f"\n  Windows needs a restart before it can install {DISTRO}. Restart, then {paste_again(image)}")
             elif DISTRO == "Ubuntu":
-                print(WSL_BLOCKED)
+                print(f"{WSL_BLOCKED}\n  To try again, {paste_again(image)}")
             else:
-                print(f"\n  Could not install {DISTRO}. If Windows asked for a restart, restart and run the same command again.\n"
-                      "  Otherwise run 'wsl --update' in PowerShell and try again, or run again and press Enter for Ubuntu.\n")
+                print(f"\n  Could not install {DISTRO}. If Windows asked for a restart, restart first. Otherwise run 'wsl --update' in PowerShell.\n"
+                      f"  Then {paste_again(image)}\n  For Ubuntu instead, write 'Ubuntu' in place of '{image}'.\n")
             return False
     if next((v for n, _, v in wsl_list() if n == DISTRO), 2) == 1:  # covers an existing distro and the one just installed
         print(f"\n  {DISTRO} runs on WSL 1, which mentat can't use. Run: wsl --set-version {DISTRO} 2")
-        print("  then run the same mentat setup command again.\n")
+        print(f"  Then {paste_again()}")
         return False
     if r.dry_run:
         return True
-    if not has_user(_wsl("--", "id", "-un").stdout):
+    first = _wsl("--", "id", "-un")
+    if first.returncode and first.stdout.strip():  # what wsl.exe itself says; without a word, making the user shows what is wrong
+        print(f"\n  {DISTRO} doesn't start. WSL says:\n\n    " + "\n    ".join(first.stdout.split("\n")).strip() + "\n")
+        if DISTRO.lower() in ALMA10_NAMES:
+            print("  AlmaLinux 10 needs a processor with AVX2. Ubuntu runs without it.\n")
+        print(f"  Once it's fixed, {paste_again()}")
+        return False
+    if not has_user(whoami(first)):
         if not create_user(r):
-            print("\n  Could not set up the Linux user. Run the same mentat setup command again.\n")
+            print(f"\n  Could not set up the Linux user. To try again, {paste_again()}")
             return False
         print(f"  {DISTRO} is ready.")
     return True
@@ -698,7 +731,7 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
         "export PATH=\"$HOME/.local/bin:$PATH\"; "
         + setup_command(src, forward)
     )
-    user = [] if r.dry_run else ["-u", _wsl("--", "id", "-un").stdout.strip() or "root"]  # the configured user, explicitly
+    user = [] if r.dry_run else ["-u", whoami() or "root"]  # the configured user, explicitly
     if user == ["-u", "root"]:
         user = []
     res = r.run(["wsl.exe", "-d", DISTRO, *user, "--cd", "~", "--exec", "bash", "-lc", script]  # --exec: no outer shell expands the $ in the script

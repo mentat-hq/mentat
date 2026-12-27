@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import demo, devchannel, settings, starter, tui, web, webnotify
+from . import demo, devchannel, engine, settings, starter, tui, web, webnotify
 from .system import detect_os
 from .webengine import Engine
 from .webfiles import Files
@@ -55,6 +55,7 @@ class Host:
         self._out: queue.SimpleQueue[str | None] = queue.SimpleQueue()  # what the agent still has to read
         self._stop: threading.Timer | None = None
         self.closed = self.stale = False  # stale: the agent runs with older settings
+        self.failed = False  # the agent ended before it was ready
         self._work_in(folders)
         self.engine = Engine(self)
         self.parts = [Projects(self), Settings(self), self.engine, Files(self)]
@@ -76,7 +77,9 @@ class Host:
         mode, self.preset = self.state.mode(folders[0])
         self.mode: dict | None = self._mode(mode) if mode != "edit" else None  # for an agent that starts
         self.work: Path | None = None  # the chat's own copy of the project, while it has one
+        self.began_at: dict[str, str] = {}  # {project: the commit that copy started from}, "" for the only one
         self.draft = ""
+        self.early: dict = {}  # a message that came before the agent was ready
         self.queue: dict = {"items": [], "paused": False}
 
     def _mode(self, mode: str) -> dict:
@@ -134,7 +137,7 @@ class Host:
             if self.closed or self.proc:
                 return
             self.publish({"type": "starting", "text": "Restarting with new settings" if self.stale else "Starting mentat"})  # until `ready`
-            self.stale = False
+            self.stale = self.failed = False
             env = {**os.environ, "MENTAT_PAGE_PORT": str(self.port)}
             env["PATH"] = os.pathsep.join([str(Path.home() / ".local" / "bin"), env.get("PATH") or "/usr/local/bin:/usr/bin:/bin"])
             self.proc = proc = subprocess.Popen([*self.command, *(["--incognito"] if self.ghost else [])], cwd=self.folders[0], env=env, text=True, encoding="utf-8", errors="replace",
@@ -150,6 +153,8 @@ class Host:
 
     def send(self, message: dict) -> None:
         with self.lock:
+            if self.failed and message.get("type") == "list_sessions":
+                return  # the page asks by itself, and gets the chats when mentat is ready
             self.start()
             self._out.put(json.dumps(message) + "\n")
 
@@ -189,14 +194,39 @@ class Host:
                 return  # we stopped it ourselves
             was_up, self.proc, self.up = self.up, None, False
             self.sent, self.live = set(), False
-            if self.running:
+            self.failed = bool(code) and not was_up
+            if self.running and was_up:
                 self.running = False
                 self.publish({"type": "cancelled", "gone": True, "text": f"mentat's agent stopped unexpectedly (exit code {code}{why}) in the "
                               "middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped."})
                 self.start()
-            elif code:
-                ended = "stopped" if was_up else "didn't start"
-                self.publish({"type": "info", "gone": True, "text": f"mentat {ended}: {said[0] if said else f'it ended with code {code}'}"})
+            elif code or self.running:
+                text = (said[0] if said else f"it ended with code {code}").rstrip(".") + "."
+                if back := self.running:  # your message came before it was ready, and a new start would end again
+                    self.running = False
+                    self._stopped()
+                    self._give_back(self.early, gone=True)
+                    self.early = {}
+                    text += " Your message is in the box."
+                if code == engine.NOT_READY:  # beside the line about the download, not in the chat: that one comes with the agent
+                    self.publish({"type": "cancelled", "gone": True, "idle": True})
+                    self.notice("not-ready", "warn" if back else "info", text)
+                else:
+                    self.publish({"type": "info", "gone": True, "text": f"mentat {'stopped' if was_up else 'did not start'}: {text}"})
+
+    def _give_back(self, message: dict, **more) -> None:
+        """A message that nothing works on goes from the chat back into the box."""
+        self.draft = _text(message)  # for a page that loads again
+        self.publish({"type": "cancelled", "back": True, "text": self.draft, **more})
+
+    def _works_at(self, tree) -> None:
+        if not isinstance(tree, dict) or not (at := _copy(tree)):
+            return
+        if isinstance(tree.get("trees"), dict):
+            self.began_at = {n: str(t.get("base") or "") for n, t in tree["trees"].items() if isinstance(t, dict)}
+        elif at != self.work or not tree.get("adopted"):  # adopted: "base" is where the next worker goes on, not where the copy began
+            self.began_at = {"": str(tree.get("base") or "")}
+        self.work = at
 
     def _kill(self) -> None:
         proc, self.proc = self.proc, None
@@ -263,6 +293,7 @@ class Host:
             if self.mode:
                 event = {**event, "mode": self.mode["mode"], "plan": self.mode["mode"] == "ask"}
             self.ready, self.up = event, True
+            self.notice("not-ready", "info", "", gone=True)
         elif kind == "mode" and event.get("mode"):
             if self.mode:  # what the agent took, not what was asked: a refused folder must not come back
                 self.mode = {"type": "set_mode", "mode": event["mode"], **({"folders": event.get("folders") or []} if event["mode"] == "hands-off" else
@@ -274,15 +305,15 @@ class Host:
             if self.ready:
                 self.ready = {**self.ready, "incognito": self.ghost}
         elif kind == "worktree":
-            self.work = _copy(event)
+            self._works_at(event)
             if event.get("adopted"):  # the page drew it when it was made
                 event = {"type": "worktree", "base": event.get("base")}
         elif kind == "cleared":
             event = {**event, "first": self.first()}
             if not event.get("idle"):
-                self.work = None
+                self.work, self.began_at = None, {}
         elif kind == "restored":
-            self.work = _copy((event.get("chat") or {}).get("worktree")) or self.work
+            self._works_at((event.get("chat") or {}).get("worktree"))
             if "run" in event:  # an empty one too: messages can wait without a run
                 event = {**event, "queue": self.queue["items"], "paused": self.queue["paused"]}
         elif kind == "edit":
@@ -335,8 +366,7 @@ class Host:
             elif kind == "task" and not _text(message).strip() and not _pictures(message):
                 pass  # the agent wouldn't answer
             elif kind == "task" and (self.empty or not self.running and "update" in self.engine.work):  # it waits in the box
-                self.publish({"type": "cancelled", "text": ""})
-                self.publish({"type": "insert_input", "text": _text(message)})
+                self._give_back(message)
                 if self.empty:
                     self.publish({"type": "project_needed"})
                 else:
@@ -348,6 +378,8 @@ class Host:
                     if not self.running:
                         self.began = time.monotonic()
                     self.draft, self.running = "", True
+                    if not self.up:
+                        self.early = message
                     if isinstance(mid := allowed.get("mid"), str):
                         self.sent.add(mid)
                 self.send(allowed)
@@ -490,11 +522,12 @@ def page_and_files(first: Callable[[], str] = str) -> tuple[Callable[[str, str],
     html = (media / "panel.html").read_text(encoding="utf-8")
     html = html.replace("<head>", f'<head>\n<title>mentat</title>\n{tab_icon()}\n<link rel="stylesheet" href="/media/theme.css">', 1)
     html = html.replace("</head>", styles + "</head>", 1)  # after the panel's own
-    html = re.sub(r"<body[^>]*>", lambda m: m.group(0) + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
+    html = re.sub(r"<body[^>]*>", lambda m: m.group(0)[:-1] + ' data-theme="{{theme}}">' + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
     fixed = {**{slot: f"/media/{name}" for slot, name in SLOTS.items()}}
 
     def page(nonce: str, policy: str) -> str:
-        values = {**fixed, "nonce": nonce, "csp": policy, "first": escape(first(), quote=False), "railCls": f"rail-{settings.load()['railStyle']}"}
+        now = settings.load()
+        values = {**fixed, "nonce": nonce, "csp": policy, "first": escape(first(), quote=False), "railCls": f"rail-{now['railStyle']}", "theme": now["theme"]}
         return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], html)
     return page, files
 

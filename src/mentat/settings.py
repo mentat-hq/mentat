@@ -40,6 +40,7 @@ TABLE = {s.key: s for s in (
     Setting("notify", True, "desktop notification when mentat needs you or finishes", "notify"),
     Setting("otherAgents", other_agents.CHOICES[0], "when Hands-off wants to start another AI agent", "other_agents", tuple(other_agents.CHOICES)),
     Setting("historyKeep", "forever", "delete older chats", "history_days", ("forever", "90 days", "30 days", "7 days")),
+    Setting("theme", "dark", "how the page looks, computer follows your desktop", "", ("dark", "light", "computer")),
     Setting("railStyle", "line", "the turn rail beside the chat", "", ("line", "dots", "stars", "resonance", "stitch")),
     Setting("webPort", 0, "the page's port, 0 takes 6767 or else 7676"),
     Setting("editor", "", "the program that opens your files from the page, empty picks one"),
