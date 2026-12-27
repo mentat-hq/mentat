@@ -108,10 +108,11 @@ class Runner:
     def __init__(self, dry_run: bool = False):
         self.dry_run = dry_run
 
-    def run(self, cmd: list[str] | str, *, check: bool = True, capture: bool = False,
+    def run(self, cmd: list[str] | str, *, check: bool = True, capture: bool = False, quiet: bool = False,
             input: str | None = None, shell: bool = False, env: dict | None = None) -> subprocess.CompletedProcess:
         shown = cmd if isinstance(cmd, str) else " ".join(cmd)
-        print(f"  $ {shown}", flush=True)
+        if self.dry_run or not quiet:
+            print(f"  $ {shown}", flush=True)
         if self.dry_run:
             return subprocess.CompletedProcess(cmd, 0, "", "")
         full_env = {**os.environ, **env} if env else None

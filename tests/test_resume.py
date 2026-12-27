@@ -65,6 +65,15 @@ def test_opening_an_older_chat_keeps_the_others(folder, monkeypatch, ghost):
     assert not any("secret" in f.read_text() for f in folder.rglob("*.json"))
 
 
+def test_the_end_leaves_out_the_line_about_an_undo(tmp_path, monkeypatch):
+    a = _agent(tmp_path)
+    a.messages += [{"role": "user", "content": "fix the cart"}, {"role": "assistant", "content": "The cart adds up."},
+                   {"role": "assistant", "content": "(the person undid the last edit: reverted cart.py)", "undone": True}]
+    a.save_session()
+    said = _type(_agent(tmp_path), monkeypatch, "/resume")[0]
+    assert said.endswith("┃ fix the cart\nThe cart adds up.\n")
+
+
 def test_plain_resume_is_the_last_chat_and_no_match_changes_nothing(folder, monkeypatch):
     a = _agent(folder)
     assert _type(a, monkeypatch, "/resume nothing like it") == ["no saved chat has 'nothing like it' in its title"]
