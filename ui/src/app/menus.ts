@@ -60,7 +60,7 @@ async function removeModel(): Promise<void> {
   if (why) { notice({ level: "error", text: why }); return; }
   const items = recs(models).map((m) => ({ value: str(m.name), icon: "models", label: str(m.name), about: str(m.size) }));
   const name = await one({ title: "Remove a model", hint: "The one to delete from this computer", items, empty: "No local models installed." });
-  if (name && await confirm(`Delete local model ${name}?`, "Delete", true)) post({ type: "engine", act: "remove", name });
+  if (name && await confirm(`Delete local model ${name}?`, "Delete", "trash")) post({ type: "engine", act: "remove", name });
 }
 
 // ---- past chats ----
@@ -84,7 +84,7 @@ async function history(ticking = false): Promise<void> {
   else if (!stays()) { tell({ type: "close_settings" }); post({ type: "load_session", id: got[0] }); }
 }
 async function clearHistory(): Promise<void> {
-  if (!past().length || !await confirm(`Delete all ${n(past().length, "past chat")}?`, "Delete", true)) return;
+  if (!past().length || !await confirm(`Delete all ${n(past().length, "past chat")}?`, "Delete", "trash")) return;
   post({ type: "clear_history" });
   notice({ notice: "chats", text: "Chat history cleared" });
 }
@@ -108,7 +108,7 @@ async function agentRules(): Promise<void> {
     { value: "open_rules", icon: "edit", label: "Edit rules", about: "opens your rules file" },
     { value: "reset_rules", icon: "reset", label: "Reset to defaults", about: "back to the built-in list" },
   ] });
-  if (what === "reset_rules" && !await confirm("Replace your rules file with the built-in list?", "Reset", true)) return;
+  if (what === "reset_rules" && !await confirm("Replace your rules file with the built-in list?", "Reset", "reset")) return;
   if (what) post({ type: what });
 }
 

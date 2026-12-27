@@ -4,6 +4,7 @@ import type { Ask, Confirm, Item, Pick, PickFolder } from "./Dialogs";
 import { Icon } from "./dialogIcons";
 import { Filter, inside, List, More, room, useRows } from "./dialogList";
 import { ask } from "./host";
+import { saysYes, YesNo } from "./YesNo";
 
 type Done<T> = (v: T | null) => void;
 const inButton = (e: Event): boolean => e.target instanceof HTMLButtonElement;
@@ -41,12 +42,15 @@ export function PickBox(p: { o: Pick; done: Done<string[]> }) {
   </div>;
 }
 
-export const ConfirmBox = (p: { o: Confirm; done: Done<true> }) =>
-  <div class="dl-box dl-ask" role="alertdialog" aria-modal="true" aria-label={p.o.yes} aria-describedby="dlText">
+/** Something is lost after the yes. */
+export const ConfirmBox = (p: { o: Confirm; done: Done<true> }) => {
+  const since = performance.now();
+  return <div class="dl-box dl-ask" role="alertdialog" aria-modal="true" aria-label={p.o.yes} aria-describedby="dlText" tabindex="-1" autofocus
+    onKeyDown={(e) => { if (!inButton(e) && saysYes(e, since)) p.done(true); }}>
     <p id="dlText">{p.o.text}</p>
-    <div class="dl-foot"><span class="dl-more" /><button class="dl-btn" autofocus={p.o.danger} onClick={() => p.done(null)}>Cancel</button>
-      <button class={["dl-btn main", { danger: p.o.danger }]} autofocus={!p.o.danger} onClick={() => p.done(true)}>{p.o.yes}</button></div>
+    <div class="dl-foot"><span class="dl-more" /><YesNo yes={p.o.yes} icon={p.o.icon} danger answer={(yes) => p.done(yes || null)} /></div>
   </div>;
+};
 
 export function AskBox(p: { o: Ask; done: Done<string> }) {
   const [why, setWhy] = createSignal("");
@@ -61,7 +65,7 @@ export function AskBox(p: { o: Ask; done: Done<string> }) {
     <div class="dl-find"><input type="text" ref={(el) => { input = el; }} aria-label={p.o.title} aria-invalid={why() ? "true" : undefined} aria-describedby="dlWhy" placeholder={p.o.hint} spellcheck="false" autocomplete="off"
       onInput={(e) => { setWhy(e.currentTarget.value.trim() ? p.o.check?.(e.currentTarget.value.trim()) ?? "" : ""); flush(); }}
       onKeyDown={(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send(); } }} /></div>
-    <div class="dl-foot"><span class="dl-more why" id="dlWhy" role="status">{why()}</span><button class="dl-btn" onClick={() => p.done(null)}>Cancel</button><button class="dl-btn main" onClick={send}>{p.o.yes || "OK"}</button></div>
+    <div class="dl-foot"><span class="dl-more why" id="dlWhy" role="status">{why()}</span><YesNo yes={p.o.yes || "OK"} answer={(yes) => { if (yes) send(); else p.done(null); }} /></div>
   </div>;
 }
 

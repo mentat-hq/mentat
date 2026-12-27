@@ -21,10 +21,24 @@
   & button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 }
 
+/* Yes and no (YesNo.tsx): an icon and its key. */
+:is(#dialogs, .l-box) button.yn { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; height: 30px; margin: 0; padding: 0 8px 0 10px; border: 1px solid color-mix(in srgb, var(--mode-soft) 45%, transparent); border-radius: 7px;
+  background: none; color: var(--vscode-foreground); font: 13px/1 var(--vscode-font-family); opacity: 1; transition: none;
+  & svg { width: 16px; height: 16px; }
+  & kbd { padding: 3px 5px; border-radius: 4px; background: color-mix(in srgb, currentColor 12%, transparent); font: 11px/1 var(--vscode-font-family); }
+  &:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
+  &.yes { color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 16%, transparent); border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); }
+  &.yes:hover { background: color-mix(in srgb, var(--mode-accent) 28%, transparent); }
+  &.yes.danger { color: var(--m-danger); background: color-mix(in srgb, var(--m-danger) 12%, transparent); border-color: color-mix(in srgb, var(--m-danger) 55%, transparent); }
+  &.yes.danger:hover { background: color-mix(in srgb, var(--m-danger) 22%, transparent); }
+  &:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+}
+
 #dialogs {
   .dl-over { position: fixed; inset: 0; z-index: 200; overflow: clip; background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent); backdrop-filter: blur(2px); }
   .dl-box { position: absolute; top: clamp(8px, 14vh, 140px); left: 50%; box-sizing: border-box; width: min(560px, 100vw - 16px); translate: -50%; border-radius: 12px;
     background: var(--vscode-sideBar-background); border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border, transparent)); box-shadow: 0 8px 32px var(--m-shadow); }
+  .dl-box:focus { outline: none; }
   .dl-ask { width: min(400px, 100vw - 16px); }
   .dl-ask > p { margin: 0; padding: 20px 18px 6px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
 
