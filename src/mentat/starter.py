@@ -256,7 +256,17 @@ try { Start-Process msedge -ArgumentList ('--app=' + $v.address), ('--user-data-
 catch { Start-Process $v.address -ErrorAction Stop }
 """
 SCHEMES = {"computer": 0, "light": 1, "dark": 2}  # as Edge numbers them
-LINK = "$a = [Console]::In.ReadLine(); Start-Process $a -ErrorAction Stop"
+# Windows lets a program take the front only if it had the last input: hence an empty mouse event, which moves and clicks nothing.
+# Without it the browser stayed behind mentat's window in 8 of 12 tries, with it in 0 of 15.
+LINK = r"""
+$a = [Console]::In.ReadLine();
+try {
+  $c = '[DllImport(~user32.dll~)] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e); [DllImport(~user32.dll~)] public static extern bool AllowSetForegroundWindow(int id);' -replace '~', [string][char]34;
+  $u = Add-Type -PassThru -Name Front -Namespace Mentat -MemberDefinition $c;
+  $u::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero); [void]$u::AllowSetForegroundWindow(-1)
+} catch { };
+Start-Process $a -ErrorAction Stop
+"""
 LISTENS = """
 Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 |
 ForEach-Object {{ 'by ' + (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName }}
