@@ -20,7 +20,7 @@ import shlex
 import subprocess
 from pathlib import Path
 
-from . import sietch
+from . import bigfile, sietch
 
 # ---------------------------------------------------------------- searches
 
@@ -292,6 +292,8 @@ class RereadGuard:
     @staticmethod
     def _hash(p: Path | None) -> str:
         try:
+            if p is not None and (st := p.stat()).st_size > bigfile.READ:
+                return f"{st.st_size} {st.st_mtime_ns}"
             return hashlib.sha256(p.read_bytes()).hexdigest() if p is not None else ""
         except OSError:
             return ""

@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import bigfile
 from . import outline as outline_mod
 
 HUGE_FILE = 1500      # lines; a plan touching a file this big runs one step per worker
@@ -105,7 +106,9 @@ def check(plan: Plan, resolve) -> tuple[bool, str]:
         except (OSError, ValueError, PermissionError) as e:
             problems.append(f"{f}: {e}")
             continue
-        if p.is_file():
+        if bigfile.size(p) > bigfile.EDIT:
+            problems.append(f"{f} is {bigfile.says(bigfile.size(p))}, too big for the edit tools: leave it out")
+        elif p.is_file():
             t = p.read_text(errors="replace")
             texts[f] = t
             plan.sizes[f] = t.count("\n") + 1
@@ -171,7 +174,7 @@ def needs_plan(path: Path, tool: str = "", args: dict | None = None) -> bool:
     """Edits to an existing file over BIG_FILE lines need an accepted plan first, except small localized
     hunks on files up to HUGE_FILE lines (so a 1-line edit to a 527-line file doesn't require submit_plan)."""
     try:
-        if not path.is_file():
+        if not path.is_file() or bigfile.size(path) > bigfile.EDIT:   # the edit tool says no by itself
             return False
         with path.open("rb") as fh:
             lines = sum(1 for _ in fh)

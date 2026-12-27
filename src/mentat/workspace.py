@@ -22,7 +22,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
-from . import outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
+from . import bigfile, outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
 from . import private, secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -856,6 +856,10 @@ class Workspace:
 
     def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
+        if bigfile.size(p) > bigfile.READ:
+            shown, text = bigfile.read(p, path, max(1, int(start or 1)), None if end is None else int(end), self._stopped)
+            private.read(self.seen, p, text)
+            return shown
         lines = lineends.shown(p).splitlines()
         if not lines:
             self.unread.discard(p)
@@ -874,16 +878,23 @@ class Workspace:
 
     def outline(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
+        if (n := bigfile.size(p)) > bigfile.READ:
+            return (f"error: [fix-arg] {path} is {bigfile.says(n)}, too big for an outline. Use search(pattern, path='{path}') "
+                    "to find lines, or read_file with start and end.")
         return outline_mod.outline(self.rel(p), lineends.shown(p), start, end)
 
     def search(self, pattern: str, path: str = ".", glob: str | None = None) -> str:
         start = self.path(path)
         rg = shutil.which("rg")
         if rg:
-            cmd = [rg, "-n", "--no-heading", "--max-count", "50", "-e", pattern, *map(str, (start, *self._linked(start)))]
+            # A line longer than the whole answer is cut by rg: one line can be a file of gigabytes.
+            cmd = [rg, "-n", "--no-heading", "--max-count", "50", "--max-columns", str(MAX_TOOL_OUTPUT), "--max-columns-preview", "-e", pattern, *map(str, (start, *self._linked(start)))]
             if glob:
                 cmd[1:1] = ["-g", glob]
-            out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=60).stdout
+            try:
+                out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=60).stdout
+            except subprocess.TimeoutExpired:
+                return "error: [fix-arg] the search took over 60 seconds and was stopped. Search one file or a smaller folder."
             out = "".join(ln for ln in out.splitlines(True) if start.is_file() or not self._env_elsewhere(ln.split(":", 1)[0]))
             return out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)"
         rx, hits = re.compile(pattern), []
@@ -904,9 +915,14 @@ class Workspace:
                 if not glob_match(f.name, rel_start, rel_root):
                     continue
             try:
-                for n, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
-                    if rx.search(line):
-                        hits.append(f"{self.rel(f)}:{n}: {line.strip()[:200]}")
+                with f.open("rb") as fh:   # line by line, and a very long line in parts: the file may be gigabytes
+                    n, found = 1, 0
+                    while found < 50 and (part := fh.readline(1 << 20)) and not self._stopped():
+                        line = part.decode(errors="ignore").rstrip("\r\n")
+                        if rx.search(line):
+                            hits.append(f"{self.rel(f)}:{n}: {line.strip()[:200]}")
+                            found += 1
+                        n += part.endswith(b"\n")
             except OSError:
                 continue
             if len(hits) >= 200:
@@ -1060,6 +1076,8 @@ class Workspace:
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
         p = self.path(path, write=True)
+        if why := bigfile.no_edit(p, path):
+            return why
         old, _ = strip_line_numbers(old)
         new, _ = strip_line_numbers(new)
         text = lineends.text(p)
@@ -1103,6 +1121,8 @@ class Workspace:
 
     def replace_lines(self, path: str, start: int, end: int, first_line: str, new: str) -> str:
         p = self.path(path, write=True)
+        if why := bigfile.no_edit(p, path):
+            return why
         text = lineends.text(p)
         lines = text.splitlines(keepends=True)
         try:
@@ -1165,6 +1185,9 @@ class Workspace:
 
     def write_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True, new=True)
+        if why := bigfile.no_edit(p, path):
+            self.stash = None
+            return why
         if p in self.unread and p.is_file():
             return f"error: nothing written. {self.rel(p)} was changed by someone else. Read it with read_file first."
         created_here = any(up == p and old is None for up, old in self.undo)
@@ -1186,6 +1209,8 @@ class Workspace:
 
     def append_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True)
+        if why := bigfile.no_edit(p, path):
+            return why
         content, note = self._content(content)
         old = lineends.text(p) if p.exists() else ""
         sep = "" if not old or old.endswith("\n") else "\n"
