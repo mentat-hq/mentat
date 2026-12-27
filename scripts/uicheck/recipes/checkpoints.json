@@ -141,10 +141,7 @@
       "js": "window.__mentat.hoverJob(0)"
     },
     {
-      "sleep": 200
-    },
-    {
-      "assert": "s.pop.includes('Checkpoints') && s.pop.includes('Before the worker started') && s.pop.includes('step 1: Set x to 2')",
+      "wait": "s.pop.includes('Checkpoints') && s.pop.includes('Before the worker started') && s.pop.includes('step 1: Set x to 2')",
       "msg": "the popover lists the checkpoints"
     },
     {
@@ -164,9 +161,7 @@
     {
       "js": "window.__mentat.hoverJob(0)"
     },
-    {
-      "sleep": 200
-    },
+    {"settle": true},
     {
       "shot": "after-undo"
     }

@@ -1,0 +1,24 @@
+{
+ "name": "ssh-activity",
+ "about": "While mentat runs a command on a host the Overview's icon says where, and the host's row shows the command with a Stop that asks mentat to stop that run. The events are played; real/ssh-activity.json ends it on a real host.",
+ "mute": ["hosts"],
+ "model": {"model": "fake:1b", "turns": [], "default": "Done."},
+ "steps": [
+  {"host": {"type": "hosts", "hosts": [{"alias": "test-plain", "hostname": "127.0.0.1", "user": "mentat", "port": 22, "mode": "normal", "connected": true}]}},
+  {"wait": "document.getElementById('ovBtn').classList.contains('on')", "timeout": 5000},
+  {"host": {"type": "ssh_activity", "seq": 900, "active": [{"id": "abcd1234", "host": "test-plain", "what": "sleep 20; uptime", "kind": "cmd", "since": 1}]}},
+  {"wait": "document.getElementById('ovBtn').classList.contains('running')", "timeout": 5000},
+  {"assert": "document.getElementById('ovBtn').dataset.tip === 'Running on test-plain'", "msg": "the icon's tip says where"},
+  {"click": "#ovBtn"},
+  {"wait": "!!document.querySelector('#ovTabs [data-tab=hosts]')"},
+  {"click": "#ovTabs [data-tab=hosts]"},
+  {"wait": "!!document.querySelector('#ovHosts li.busy[data-alias=\"test-plain\"] .w.run')"},
+  {"assert": "document.querySelector('#ovHosts li.busy .w.run').textContent === '$ sleep 20; uptime'", "msg": "row shows the command"},
+  {"shot": "running"},
+  {"mouse": "#ovHosts li.busy[data-alias=\"test-plain\"] .hs"},
+  {"wait": "window.__sent.some((m) => m.type === 'host_stop' && m.id === 'abcd1234')", "timeout": 5000},
+  {"host": {"type": "ssh_activity", "seq": 901, "active": []}},
+  {"wait": "!document.getElementById('ovBtn').classList.contains('running')", "timeout": 5000},
+  {"assert": "!document.querySelector('#ovHosts li.busy')", "msg": "row back to normal"}
+ ]
+}

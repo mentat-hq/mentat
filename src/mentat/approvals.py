@@ -466,6 +466,10 @@ def remember_options(ui, command: str) -> dict:
     cmd = command.strip()
     acc = getattr(ui, "access", None)
     why = always_ask_reason(cmd, acc)
+    from . import outside, sietch
+    if sietch.ROOM.alone:  # no rule either: what is remembered now would hold in the next chats too
+        forced = getattr(ui, "force_card", False)
+        return {"why": outside.why(ui, cmd, forced if isinstance(forced, str) and forced else f"Asks every time: {why}" if why else hands_off_card_why(ui, cmd))}
     if why:
         return {"why": f"Asks every time: {why}"}
     if _destroys(ui, cmd):
@@ -590,8 +594,9 @@ def _assign_why(ui, val: str, zones: list[Path]) -> str:
 
 def hands_off_card_why(ui, command: str) -> str:
     """The line on a Hands-off approval card that says why this command still asks (#302): only the reason."""
-    why = hands_off_asks(ui, command)
-    return "I" + why[1:] if why.startswith("it") else why
+    from . import outside
+    why = hands_off_asks(ui, command) if getattr(ui, "hands_off", None) else ""
+    return outside.why(ui, command, "I" + why[1:] if why.startswith("it") else why)
 
 # Programs that hand the work to something outside the sandbox: another computer, root, a service or Windows.
 _LEAVES_SANDBOX = {"docker", "docker-compose", "podman", "kubectl", "ssh", "scp", "sftp", "slogin", "sshpass", "autossh",
@@ -1693,6 +1698,15 @@ def _destroys(ui, command: str, here: Path | None = None) -> str:
         return databases.UNSEEN
 
 def runs_unasked(ui, command: str) -> str:
+    """_unasked, but in a chat that has read text from outside what no sandbox holds asks each time (outside.py)."""
+    from . import outside
+    why = _unasked(ui, command)
+    if why and outside.unheld(ui, command):
+        ui.sandbox = None
+        return ""
+    return why
+
+def _unasked(ui, command: str) -> str:
     """Why this command runs without a card: "list", "hands-off", "preset", "calc", or "" when it asks. Sets
     ui.sandbox, the folders it may write to (ReadOnly: read); None runs it as is."""
     ui.sandbox = None

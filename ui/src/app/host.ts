@@ -3,25 +3,26 @@
 // Only this file uses "as": it is where untyped messages come in.
 export interface Msg { type: string; [field: string]: unknown }
 type On = (m: Msg) => void;
+type Take = (m: Msg) => void | boolean;
 
 const api = acquireVsCodeApi();
-const locals = new Map<string, On>(), heard = new Map<string, On[]>();
+const locals = new Map<string, Take[]>(), heard = new Map<string, On[]>();
 const waiting = new Map<string, (m: Msg) => void>();
+const load = Date.now().toString(36);  // an answer to a question from before a reload fits none of the new ones
 let ids = 0;
 
 window.mentatPage = { take(m) {
-  const on = locals.get((m as Msg).type);
-  on?.(m as Msg);
-  return Boolean(on);
+  return (locals.get((m as Msg).type) ?? []).some((on) => on(m as Msg) !== false);
 } };
-/** Takes over a message that the panel meant for VS Code. */
-export function local(type: string, on: On): void { locals.set(type, on); }
+/** Takes over a message that the panel meant for VS Code. false from on: not this one, it goes to
+ *  the taker before it, then to mentat: the last to ask comes first. */
+export function local(type: string, on: Take): void { locals.set(type, [on, ...(locals.get(type) ?? [])]); }
 
 /** To mentat (webhost.py), as the panel's own messages go. */
 export function post(m: Msg): void { api.postMessage(m); }
 /** As post, and gives back the answer: the message with the same id. Its `why` says in one sentence what went wrong. */
 export function ask<T extends object>(m: Msg): Promise<T & { why?: string }> {
-  const id = "p" + ++ids;  // a card's id is never like this
+  const id = `p-${load}-${++ids}`;  // a card's id is never like this
   return new Promise((done) => { waiting.set(id, (got) => done(got as unknown as T & { why?: string })); post({ ...m, id }); });
 }
 /** To the panel, as if mentat had said it. The parts here hear it too. */

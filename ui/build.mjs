@@ -20,8 +20,7 @@ import { build } from "esbuild";
 
 const UI = path.dirname(fileURLToPath(import.meta.url));
 const EXT = path.join(UI, "..", "vscode-extension");
-const PAGES = { panel: path.join(EXT, "media", "views.js"), "worker-page": path.join(EXT, "media", "worker", "views.js"), chats: path.join(EXT, "media", "chats", "views.js"),
-  app: path.join(UI, "..", "src", "mentat", "page", "app.js") };
+const PAGES = { panel: path.join(EXT, "media", "views.js"), "worker-page": path.join(EXT, "media", "worker", "views.js"), chats: path.join(EXT, "media", "chats", "views.js"), app: path.join(UI, "..", "src", "mentat", "page", "app.js") };
 const at = process.argv.indexOf("--dev"), dev = at > 0 ? process.argv[at + 1] : "", check = process.argv.includes("--check");
 
 const jsx = { name: "solid-tsx", setup(b) {

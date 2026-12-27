@@ -15,7 +15,7 @@ import { steady } from "./StepPop";
 // The live line: phase and detail from the agent's progress events, with the elapsed time, and the bar that says when
 // a run looks stuck.
 
-const PHASES: Record<string, string> = { reading: "Reading context", loading: "Loading model", thinking: "Thinking", writing: "Writing",
+const PHASES: Record<string, string> = { reading: "Reading context", thinking: "Thinking", writing: "Writing",
   drafting: "Drafting tool call", compacting: "Compacting" };
 export const TOOL_LABELS: Record<string, string> = { run_command: "Running command", read_file: "Reading file", list_files: "Listing files", search: "Searching",
   write_file: "Writing file", append_file: "Appending to file", replace_in_file: "Editing file", ask_specialist: "Asking specialist" };
@@ -117,7 +117,7 @@ export function renderLive(): void {
   // One steady line (issue 310): a model phase keeps its numbers until the phase changes, a tool shows what it runs.
   else if (lastProgress && v.curPhase !== "tool" && !needs) {
     // Streaming a reply to the person reads "Answering"; a worker streaming its own text is "Writing" (issue 305).
-    action = lastProgress.phase === "writing" && !job ? "Answering" : PHASES[lastProgress.phase] || "Working";
+    action = lastProgress.phase === "writing" && !job ? "Answering" : lastProgress.phase === "loading" ? `Loading ${s.modelName || "the model"}` : PHASES[lastProgress.phase] || "Working";
     say(detailFor(lastProgress));
   } else {
     const what = v.curPhase === "tool" && !needs ? firstLine(v.toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";

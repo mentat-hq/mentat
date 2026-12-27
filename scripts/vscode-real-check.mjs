@@ -619,6 +619,8 @@ async function runOne(recipe, theme) {
       }
       else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: timed out after ${ms} ms; state ${JSON.stringify(await c.inPanel("window.__mentat ? window.__mentat.state() : null")).slice(0, 400)}`); }
       else if ("assert" in step) { if (!(await c.inPanel(state(step.assert)))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
+      // as in uicheck/run.mjs: two drawn frames and no animation left to end
+      else if ("settle" in step) { if (!(await waitFor(`new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => r(document.getAnimations().every((a) => a.playState !== "running" || a.effect.getComputedTiming().endTime === Infinity))))))`, ms))) failures.push(`${label}: the panel did not come to rest`); }
       else if ("sleep" in step) await sleep(step.sleep);
       else if ("reloadWindow" in step) {  // by VS Code's own command: after a reload from outside, new webviews stay blank
         await palette(c, "Developer: Reload Window"); await sleep(2000);
