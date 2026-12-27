@@ -41,7 +41,7 @@ _ENV_SAFE_SUFFIXES = (".example", ".sample", ".template", ".dist", ".defaults")
 
 
 def is_env_file(p: Path) -> bool:
-    n = p.name
+    n = p.name.lower()  # some disks and programs take .ENV for .env
     if n == ".envrc" or n == ".env":
         return True
     return n.startswith(".env.") and not n.endswith(_ENV_SAFE_SUFFIXES)
@@ -263,13 +263,13 @@ class Access:
         return any(self.is_secret(p) or is_env_file(p) for p in self._named(command))
 
     def saw_envs(self, command: str) -> None:
-        """Before a command runs: the values of a .env elsewhere that it names, also after a `cd`, are masked in what it prints."""
+        """Before a command runs: the values of a .env that it names, also after a `cd`, are masked in what it prints. The project's top ones always are."""
         command, folders = os.path.expandvars(command), [self.root]
         for m in re.finditer(r"""\bcd\s+(?:-\S*\s+)*(?:'([^']+)'|"([^"]+)"|([^\s;&|()'"]+))""", command):
             to = Path(os.path.expanduser(m[1] or m[2] or m[3]))
             folders += [self.root / to, folders[-1] / to]
         for p in self._named(command, dict.fromkeys(folders)):
-            if is_env_file(p) and self.where(p) != "project":
+            if is_env_file(p) and p.parent != self.root:
                 self.saw_env(p)
 
     def _named(self, command: str, after_cd: Iterable[Path] = ()) -> Iterator[Path]:
@@ -311,7 +311,7 @@ class Access:
     def is_secret(self, p: Path) -> bool:
         if any(_under(p, self.home / d) for d in _SECRET_DIRS):
             return True
-        if p.parent == self.home and p.name in _SECRET_FILES:
+        if p.parent == self.home and p.name.lower() in _SECRET_FILES:
             return True
         return bool(_SECRET_NAMES.match(p.name))
 
@@ -468,8 +468,10 @@ class Access:
     def secret_values(self) -> list[str]:
         if self._secrets is not None:
             return self._secrets
+        from . import sietch
         vals: set[str] = set()
-        for f in [self.root / ".env", self.root / ".envrc", *sorted(self.root.glob(".env.*")), *sorted(self.env_seen)]:
+        deeper = [f for p in self.folders for f in sietch.secrets_in(p) or ()]
+        for f in dict.fromkeys([*sorted(self.root.glob(".[eE][nN][vV]*")), *deeper, *sorted(self.env_seen)]):
             if not f.is_file() or not is_env_file(f):
                 continue
             try:

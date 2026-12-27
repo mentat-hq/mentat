@@ -369,7 +369,7 @@ _REMOTE_SECRET = re.compile(
     r"|\S*\bid_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?\b"
     r"|\S*\.(?:pem|key|p12|pfx|kdbx|keystore|jks)\b"
     r"|\S*/?\.(?:env|envrc|netrc|git-credentials|pgpass|pypirc|npmrc)\b"
-    r"|\S*authorized_keys\b)")
+    r"|\S*authorized_keys\b)", re.I)
 
 
 def remote_secret(text: str) -> bool:

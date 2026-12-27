@@ -77,7 +77,7 @@ def test_an_unknown_hidden_place_stays_closed_every_way(place, monkeypatch):
         out = run((home, zone), f"cat {proj}/data/x {proj}/cfg/x " + " ".join(f"~/{f}" for f in closed) + " 2>/dev/null")[1]
         assert out == "", (zone, out)
     subprocess.run(["git", "init", "-q", str(home)], check=True)
-    assert run((home, home), "git status --short >/dev/null && touch ~/new.txt && ! echo x > ~/.aws.bak/x")[0] == 0 and (home / ".aws.bak/x").read_text() == "path = .aws.bak/x"
+    assert run((home, home), "git status --short >/dev/null && ! echo x > ~/.aws.bak/x")[0] == 0 and (home / ".aws.bak/x").read_text() == "path = .aws.bak/x"
 
 
 @real
@@ -122,9 +122,27 @@ def test_mentats_own_tools_can_be_read_not_changed(place):
 @real
 def test_private_files_stay_hidden_when_home_is_the_project(place):
     home = place[0]
-    argv = approvals.sandbox_argv("cat ~/.bash_history ~/.claude/x; touch ~/new.txt && cat ~/dev/other/plan.csv", [home], home, home)
+    argv = approvals.sandbox_argv("cat ~/.bash_history ~/.claude/x; cat ~/dev/other/plan.csv", [home], home, home)
     r = subprocess.run(argv, capture_output=True, text=True, timeout=30)
     assert (r.returncode, r.stdout) == (0, "42")
+
+
+@real
+def test_what_is_written_in_the_home_folder_asks(place, monkeypatch):
+    """Where it is the project: too much in there runs later. A project in there that was picked too stays writable."""
+    home, proj = place
+    for f in ("bin/x", "tools/bin/x", "Documents/a.txt", "dotfiles/bash/bashrc"):
+        (home / f).parent.mkdir(exist_ok=True, parents=True), (home / f).write_text("")
+    (home / ".bashrc").symlink_to(home / "dotfiles/bash/bashrc"), monkeypatch.setenv("PATH", f"{home}/tools/bin:{os.environ['PATH']}")
+    for command in ("echo x >> ~/.bashrc", "echo x > ~/.zshenv", "echo x > ~/tools/bin/git", "mv ~/dotfiles/bash ~/dotfiles/b2", "echo x >> ~/Documents/a.txt"):
+        code, out = run((home, home), command)
+        assert code and "read-only file system" in out.lower(), out  # then run_command asks
+    argv = approvals.sandbox_argv("touch ~/dev/proj/new.py ~/.cache/x", [home, proj], home, home)
+    assert subprocess.run(argv, timeout=30).returncode == 0 and (proj / "new.py").exists()
+    for f in (".bashrc", ".zshenv", "bin/x", "go/bin/new", "tools/bin/git", "tools/lib/x", "dev/other/.git/hooks/x", "dotfiles/bash/bashrc", ".config/autostart/a.desktop"):
+        assert sietch.sets_up(home / f, [home], home) and not sietch.sets_up(home / f, [proj], home), f
+    for f in ("notes.txt", "Documents/a.txt", "dev/proj/new.py"):
+        assert not sietch.sets_up(home / f, [home, proj], home), f
 
 
 @real
@@ -180,7 +198,7 @@ def test_what_only_root_reads_is_closed_but_for_what_is_opened(place, tmp_path, 
     for f in ("a/x", "b/y"):
         (own / f).parent.mkdir(parents=True), (own / f).write_text(f)
     own.chmod(0o700)
-    monkeypatch.setattr(sietch, "_roots_own", lambda minute: [own])
+    monkeypatch.setattr(sietch, "_roots_own", lambda minute: [own, tmp_path / "gone"])
     assert run(place, f"cat {own}/a/x", keep=[own / "a"]) == (0, "a/x")
     assert run(place, f"cat {own}/b/y", keep=[own / "a"])[0] and run(place, f"touch {own}/a/z", keep=[own / "a"])[0]
     assert "Permission denied" in run(place, f"ls {own}")[1]
@@ -618,7 +636,7 @@ def test_sockets_deep_in_an_opened_folder_do_not_answer(place, monkeypatch, scra
 @real
 def test_a_folder_too_big_to_look_through_says_so(place, monkeypatch):
     home, proj = place
-    monkeypatch.setattr(sietch, "_inside", lambda folder, but=(): sietch._TOO_BIG.add(folder))
+    monkeypatch.setattr(sietch, "secrets_in", lambda folder, but=(): sietch._TOO_BIG.add(folder))
     code, out = run(place, "cat ~/dev/other/plan.csv", [home / "dev/other"])
     assert code and "too big" in sietch.note(out, home)
     sietch._TOO_BIG.clear()
@@ -1100,7 +1118,7 @@ def test_work_in_the_home_folder_with_linked_settings(place):
     home, _ = place
     (home / ".config/gh/hosts.yml").write_text("k3y"), (home / "store").mkdir()
     (home / ".config").rename(home / "store/.config"), (home / ".config").symlink_to(home / "store/.config")
-    code, out = run((home, home), "cat ~/.config/gh/hosts.yml ~/store/.config/gh/hosts.yml; touch ok")
+    code, out = run((home, home), "cat ~/.config/gh/hosts.yml ~/store/.config/gh/hosts.yml; true")
     assert code == 0 and "k3y" not in out, out
 
 
@@ -1471,3 +1489,18 @@ def test_a_git_file_reads_as_git_reads_it(tmp_path, text, to):
         assert r.returncode or "\0" in text  # git stops reading there
     else:
         assert sietch.leads_to(tmp_path / ".git") == tmp_path / to and r.stdout == f"{tmp_path / to}\n".encode()
+
+
+def test_names_that_hold_a_secret():
+    yes = ".ENV .env~ .env-prod .dev.vars a.PEM x.tfvars terraform.tfstate.backup secrets.toml credentials client_secret_1.json service-account.json auth.json _netrc .htpasswd key.p8 kubeconfig"
+    no = ".env.example secrets.py credentials.go secrets_test.ts id_rsa.pub token.py authors.json environment.yml service_account.py tokens.css"
+    assert not [n for n in yes.split() if not sietch.secret_name(n)] and not [n for n in no.split() if sietch.secret_name(n)]
+
+
+def test_a_calculation_in_a_hidden_folder_of_home_asks(place, monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(approvals, "_read_only_works", lambda: True)
+    home, proj = place
+    def ok(root):
+        return approvals.is_calculation(SimpleNamespace(access=access_mod.Access(root, home=home)), "awk 'BEGIN{print 1}'")
+    assert ok(proj) and not ok(home / ".config") and not ok(home)

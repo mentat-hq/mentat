@@ -525,7 +525,9 @@ def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
         p = (root / Path(str(path)).expanduser()).resolve()
     except (OSError, RuntimeError):
         return False
-    return any(p == z or z in p.parents for z in zones) or (
+    from . import sietch
+    home = acc.home if acc is not None else Path.home().resolve()
+    return any(p == z or z in p.parents for z in zones) and not sietch.sets_up(p, zones, home) or (
         zones == getattr(ui, "hands_off", None) and _in_scratch(ui, scratch_path(ui, p)))
 
 def _text_ok(ui, text: str, zones: list[Path], depth: int, runs: bool = True) -> bool:
@@ -1388,15 +1390,17 @@ _CALC_SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc/alternatives", 
 
 def _read_only_argv(command: str, folders: list[Path], cwd: Path) -> list[str]:
     """A calculation sees the system's programs and `folders`, nothing else: no network, no other files (home,
-    /run and its sockets), no .env, no environment, and every write fails. Never None, so it can't run outside."""
+    /run and its sockets), no .env and no key file, no environment, and every write fails. Never None, so it can't run outside."""
+    from . import sietch
     argv = ["/usr/bin/env", "-i", f"PATH={_CALC_PATH}", "LC_ALL=C.UTF-8", shutil.which("bwrap") or "bwrap",
             "--unshare-all", "--cap-drop", "ALL", "--die-with-parent", "--dev", "/dev", "--proc", "/proc",
             "--tmpfs", "/tmp"]
     folders = list(dict.fromkeys(map(str, [*folders, cwd])))
     for d in [*_CALC_SYSTEM, *folders]:
         argv += ["--ro-bind-try", d, d]
-    for f in sorted(f for d in folders for f in Path(d).glob(".env*") if f.is_file() and access_mod.is_env_file(f)):
-        argv += ["--ro-bind", "/dev/null", str(f)]  # code could respell the values, which masking can't catch
+    for d in folders:  # code could respell the values, which masking can't catch
+        secrets = sietch.secrets_in(Path(d))
+        argv += ["--tmpfs", d, "--dir", str(cwd)] if secrets is None else [w for f in sorted(secrets) for w in ("--ro-bind", "/dev/null", str(f))]
     # As root /proc/sys would be writable; /dev and /tmp are memory, where a write would seem to work.
     for d in ("/proc", "/dev", "/tmp", "/"):
         argv += ["--remount-ro", d]
@@ -1410,15 +1414,19 @@ _QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
 def is_calculation(ui, command: str) -> bool:
     """awk, bc or inline python on files in the project, that can run in the read-only sandbox. These words only
     decide what skips the card; what the code can reach is up to the sandbox."""
+    from . import sietch
     acc = getattr(ui, "access", None)
     # A newline inside quotes is part of the code; anywhere else it starts another command.
     parts = split_chain(_QUOTED.sub(lambda m: m.group(0).replace("\n", "\v"), command.strip()))
     if acc is None or acc.home.is_relative_to(acc.root):
         return False  # a project that holds the home folder would show its credentials
+    if any(p.is_relative_to(acc.home) and p.relative_to(acc.home).parts[0].startswith(".") for p in links.projects(acc.root) if p != acc.home):
+        return False  # so would one in a hidden folder there, such as ~/.config
     if not parts or any(_names_other_folder(acc, p) for p in parts) or not any(_auto_allowed(ui, p, list(_CALC)) for p in parts):
         return False
     return (all(_auto_allowed(ui, p, [*_CALC, *_CALC_HELPERS]) and shutil.which(p.split(None, 1)[0], path=_CALC_PATH)
-                and _stdlib_only(p) for p in parts) and _read_only_works())
+                and _stdlib_only(p) for p in parts) and _read_only_works()
+            and all(sietch.secrets_in(f) is not None for f in dict.fromkeys((acc.root, *acc.folders))))  # else too big to look through
 
 def _names_other_folder(acc, part: str) -> bool:
     """Names an existing path outside the project, like a folder the person allowed: this sandbox can't see it."""

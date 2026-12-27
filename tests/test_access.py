@@ -157,6 +157,17 @@ def test_writes_outside_always_ask_even_in_auto_mode(dirs):
     assert "created" in a.call("write_file", {"path": "inside.txt", "content": "x"})  # inside: auto
 
 
+@pytest.mark.parametrize("hands_off", [False, True])
+def test_an_edit_that_runs_later_asks_where_home_is_the_project(dirs, hands_off):
+    home, _, _ = dirs
+    ui = UI(auto_edit=True, approve_edits=False)
+    a = _agent(home, ui)
+    ui.hands_off = [home] if hands_off else []
+    assert "rejected" in a.call("write_file", {"path": ".zshenv", "content": "x"}) and not (home / ".zshenv").exists()
+    assert not approvals.in_hands_off(ui, ".zshenv") and approvals.in_hands_off(ui, "notes.txt") == hands_off
+    assert "created" in a.call("write_file", {"path": "notes.txt", "content": "x"})
+
+
 # ---------- credentials ----------
 
 def test_credentials_ask_every_time_even_after_yes(dirs):
@@ -199,6 +210,18 @@ def test_env_read_asks_once_per_project_and_values_are_masked(dirs):
     a2 = _agent(proj, ui2)
     a2.call("read_file", {"path": ".env"})
     assert ui2.asked == []  # remembered for this project
+
+
+@pytest.mark.parametrize("name", [".ENV", ".Env.local", "api/.env"])
+def test_a_differently_written_env_is_masked_too(dirs, name):
+    home, proj, etl = dirs
+    (proj / "api").mkdir(), (proj / name).write_text("TOKEN=hunter2-very-secret\n")
+    a = _agent(proj, UI(answers=["once"]))
+    assert "TOKEN=••••" in a.access.mask(a.call("read_file", {"path": name}), proj / name)
+    b = _agent(proj, UI(answers=["once"]))
+    assert "hunter2" not in b.access.mask(b.ws.run_command("grep -rs TOKEN ."))
+    assert "hunter2" not in b.access.mask(b.ws.run_command(f"cat {name}"))
+    assert not access.is_env_file(Path(".ENV.EXAMPLE")) and access.Access(proj, home=home).is_secret(home / ".NETRC")
 
 
 def test_env_example_is_not_treated_as_secret(dirs):

@@ -334,7 +334,9 @@ def named(command: str, cwd: Path, home: Path, secret=lambda p: False) -> list[P
 
 
 _TOO_BIG: set[Path] = set()  # folders that stayed hidden for it
-_KEYS = re.compile(r"(?!.*\.pub$)(id_(rsa|dsa|ecdsa|ed25519).*|.+\.(env|ppk)|credentials\.json)")
+_KEYS = re.compile(r"(?!.*\.pub$)(id_(rsa|dsa|ecdsa|ed25519).*|.+\.(env|ppk|p8)|.+\.(tfvars|tfstate|ovpn)(\..+)?|\.?kubeconfig(\..+)?|\.env[~_-](?!example|sample|template|dist|defaults).*|\.dev\.vars|\.flaskenv"
+                   r"|(credentials|secrets|client[-_]?secret[\w-]*)(\.(json|ya?ml|toml|ini|cfg|conf|txt))?|(auth|service[-_]?account[\w-]*|token|local\.settings)\.json"
+                   r"|\.htpasswd|_netrc|\.vault-token|\.boto|\.s3cfg|\.my\.cnf|\.dockercfg)")
 
 
 def secret_name(name: str) -> bool:
@@ -343,7 +345,7 @@ def secret_name(name: str) -> bool:
     return is_env_file(Path(low)) or low in _SECRET_FILES or bool(_SECRET_NAMES.match(low) or _KEYS.fullmatch(low))
 
 
-def _inside(folder: Path, but: list[Path] = ()) -> list[Path] | None:
+def secrets_in(folder: Path, but: list[Path] = ()) -> list[Path] | None:
     """What stays hidden in an opened folder, however deep: files with passwords or keys, and sockets. Not in `but`, which
     are open anyway. None: too big to look through in time."""
     out: list[Path] = []
@@ -374,7 +376,7 @@ def _inside(folder: Path, but: list[Path] = ()) -> list[Path] | None:
 
 
 def masks_in(folder: Path, but: list[Path] = ()) -> list[str] | None:
-    found, empty = _inside(folder, but), _empty()
+    found, empty = secrets_in(folder, but), _empty()
     return None if found is None else [w for f in found for w in ("--ro-bind-try", empty, str(f))]
 
 
@@ -557,7 +559,7 @@ def roots_own(home: Path, zones: list[Path], opened: list[Path]) -> list[str]:
     out: list[str] = []
     for p in _roots_own(int(time.monotonic() // 60)) if os.getuid() == 0 else ():
         inside = [x for x in dict.fromkeys(map(_real, [*zones, *opened])) if _in(x, p) and _exists(x)]
-        if _in(home, p) or p in inside:
+        if _in(home, p) or p in inside or not os.path.lexists(p):  # the list is up to a minute old, and /var/tmp changes
             continue
         if inside:
             out += ["--tmpfs", str(p), *(w for x in sorted(inside) for w in ("--bind" if x in map(_real, zones) else "--ro-bind", str(x), str(x))), "--remount-ro", str(p)]
@@ -651,7 +653,8 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         if _exists(p) and os.access(p, os.R_OK):
             front += ["--ro-bind-try", str(p), str(p)]
     whole = any(_in(home, z) for z in own)  # the person works in the home folder itself
-    back: list[str] = _caches(home, own, list(map(Path, zones))) if whole else []  # once more, over that folder
+    back = _home_itself(home, list(map(Path, zones))) if any(_in(home, z) for z in map(Path, zones)) else []
+    back += _caches(home, own, list(map(Path, zones))) if whole else []  # once more, over that folder
     for x in _PRIVATE:
         p = home / x
         if not _exists(p) or p in own or "/" not in x and not whole and not any(_in(z, p) for z in own):  # not there at all
@@ -678,6 +681,26 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
     for b in bases:  # a write there must fail, not vanish
         back += ["--remount-ro", b] if not any(_in(Path(b), z) for z in own) else []
     return front, [*roots_own(home, list(map(Path, zones)), [*own, *(p for p, _ in (*_tools(home), *looked))]), *masks, *back]
+
+
+def sets_up(p: Path, folders: list[Path], home: Path) -> bool:
+    """`folders` hold the home folder, and p is hidden in it, a program of its own, or where a hidden link leads (~/.bashrc to
+    ~/dotfiles/bashrc): what is written there runs or counts later, outside the sandbox, so an edit asks. Not in a project in there."""
+    if not _in(p, home) or p == home or not any(_in(home, z) for z in folders) or any(_in(p, z) and z != home and _in(z, home) for z in folders):
+        return False
+    parts = p.relative_to(home).parts
+    if parts[0].startswith(".") or ".git" in parts:
+        return True
+    links = (x for at in (".*", ".config/*", ".config/*/*", ".local/*", ".ssh/*") for x in home.glob(at) if x.is_symlink())
+    programs = [home / "bin", home / "go/bin", *map(Path, filter(None, os.environ.get("PATH", "").split(os.pathsep)))]
+    beside = (x.parent for x in programs if x.name == "bin")  # what the programs load, as in ~/miniconda3/lib
+    return any(_in(p, at) for at in map(_real, (*links, *programs, *beside)) if _in(at, home) and at != home)
+
+
+def _home_itself(home: Path, zones: list[Path]) -> list[str]:
+    """bwrap's options for a home folder that is the project. Too much in there runs later (.bashrc, ~/tools/bin, a link's target), so
+    a command that writes there asks. Writable are npm's folder and the projects in there that were picked too."""
+    return ["--ro-bind", str(home), str(home), *(w for p in (home / ".npm", *(z for z in zones if _in(z, home) and z != home)) for w in ("--bind-try", str(p), str(p)))]
 
 
 def _seen_at(p: Path, shown: list[Path], home: Path) -> list[Path]:
