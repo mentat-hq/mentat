@@ -17,8 +17,10 @@ cards at once (CARD is one of addon.py's), the sides next to each other and taki
    step 3 is the add-on against today, with the same margins, since round 1 never compared it with a mentat without the file. Seed 43 runs
    the add-on alone (NAME has -alone), paired with step 2's rows of today. They lean lucky for today, which is why this branch opens, so
    seed 43 ends the add-on only when it has fewer right. A task whose two cards differ by over 25% in their median probe speed counts for
-   nobody (single probes differ that much on one card). Seeds 44 and 45 run both sides on one card (NAME has -versus); today then has
+   nobody (single probes differ that much on one card; a probe over 100 tokens/s, which no 4060 Ti reaches, is left out). Seeds 44 and 45 run both sides on one card (NAME has -versus); today then has
    the file loaded, switched off, which cost it 5% of its speed in step 1. `judge(rows, "today")`.
+   Step 2's result, Dec 27, 12:30 PM ET, read by Fable: thinking off is deleted (today 5 of 9 right, off 3). pr342 ran on neither side and
+   counts for nobody: three of its four outcomes delete too, and the fourth asks for a seed that the $3 can't pay. So the lines above apply.
 Out means deleted, with a line in docs/switch-graveyard.md. Fable reads every verdict before it is told as one. Real spend for all steps:
 $3 at most, checked before each seed; when the next one doesn't fit, the add-on is out.
 A task without a result on one side is made up once, or counts for nobody. A try at mentat's own bugs that looked outside its copy counts
@@ -32,7 +34,7 @@ import sys
 from pathlib import Path
 
 MODEL = "qwen3.8:27b-q3"
-HOURS = 2.5
+HOURS = 1.25  # seed 43's add-on alone, two runs of 30 minutes at most a card; 2.5 for both sides
 DOWNLOAD_GB = 0.4
 BASE = runpy.run_path("bench/ladder/addon.py")
 CARDS = BASE["CARDS"]
