@@ -1216,7 +1216,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     net = sietch.ROOM.net if room else None  # once: another chat can end the room meanwhile
     if net:
         from . import roomnet
-        argv += roomnet.hosts()
+        argv += [*roomnet.hosts(), *sietch.without_lookups()]
         argv += ["--unsetenv", "all_proxy", "--unsetenv", "ALL_PROXY", *(w for k, v in net.variables.items() for w in ("--setenv", k, v))]
     if tmp:
         argv += _scratch_binds(boxed=True) if scratch else []
