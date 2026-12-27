@@ -148,7 +148,6 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
         from mentat import starter, takeout, webnotify
         monkeypatch.setattr(webnotify, "send", lambda *a: False)  # nor their notifications
         monkeypatch.setattr(takeout, "_sides", lambda wsl: [])  # nor the real VS Code (tests/test_takeout.py has its own)
-        monkeypatch.setattr(takeout, "_phone", lambda dry: [])  # nor its page on the phone, which `mentat uninstall` ends
         for name, nothing in {"program": lambda: None, "ask": lambda folders=(): None, "remove": lambda wsl: [], "renew": lambda: None}.items():
             monkeypatch.setattr(starter, name, nothing)
 
