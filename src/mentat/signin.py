@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -214,10 +215,10 @@ def _tail(step: list[tuple[str, bool]]) -> tuple[list[str], str] | None:
     return [w for w, _ in step[:end]], (" 2>&1" if rest.startswith(">&") else "") + (" " + rest[rest.index("|"):] if "|" in rest else "")
 
 
-# git runs this hook before a push and starts the project's own checks from it: here, in the sandbox.
-_HOOK = ('h=$(git rev-parse --git-path hooks/pre-push); [ -x "$h" ] || exit 0; b=$(git symbolic-ref -q HEAD || echo HEAD); s=$(git rev-parse HEAD); '
+# git runs this hook before a push and starts the project's own checks from it: here, in the sandbox. Not with `git hook run`, which older versions lack.
+_HOOK = ('h=$(git rev-parse --path-format=absolute --git-path hooks/pre-push); [ -x "$h" ] || exit 0; b=$(git symbolic-ref -q HEAD || echo HEAD); s=$(git rev-parse HEAD); '
          'printf "%s %s %s %s\\n" "$b" "$s" "$b" "$(printf %s "$s" | tr 0-9a-f 0)" > "$TMPDIR/push"; '
-         'git hook run --to-stdin="$TMPDIR/push" pre-push -- "$0" "$(git remote get-url --push "$0")"')
+         'u=$(git remote get-url --push "$0"); cd "$(git rev-parse --show-toplevel)" && "$h" "$0" "$u" < "$TMPDIR/push"')
 
 
 def _body(words: list[str]) -> str:
@@ -227,6 +228,16 @@ def _body(words: list[str]) -> str:
             words[i + 1], name = "-", words[i + 1]
             return name
     return ""
+
+
+def _listens(git: str, at: Path) -> bool:
+    """Whether the git of this folder takes settings from its surroundings, as the ones that _env gives it. Versions before 2.31 pass over them."""
+    word = secrets.token_hex(8)  # one that no settings file has
+    env = {**os.environ, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "mentat.listens", "GIT_CONFIG_VALUE_0": word}
+    try:
+        return bool(git) and subprocess.run([git, "config", "mentat.listens"], cwd=at, env=env, capture_output=True, text=True, timeout=10).stdout == word + "\n"
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, str] | None = None, **box) -> list[str] | None:
@@ -261,6 +272,8 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
                 return None
             if not _held(top, zones):
                 return _no("the repository here isn't the project's own, or commands could change its settings, so git and gh get no sign-in in it.")
+            if not _listens(shutil.which("git", path=_path(zones)) or "", at):
+                return _no("git is older than 2.31 here, so git and gh get no sign-in. The person can update git.")
             around = _env(top, zones, env)
             if around is None:
                 return None
