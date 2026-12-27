@@ -46,6 +46,37 @@ def test_other_folders_and_private_files_are_not_there(place):
 
 
 @real
+@pytest.mark.parametrize("where", ["project", "home", "linked"])
+def test_only_known_caches_are_shared(place, where, monkeypatch):
+    home, proj = place
+    monkeypatch.setenv("UV_CACHE_DIR", str(home / ".cache/uv2")), monkeypatch.setenv("HF_HOME", str(home / ".cache"))
+    at = home / ".cache"
+    for f in ("uv/x", "zsh/zcompdump", "ms-playwright/x", "huggingface/token", "tool/history", "uv2/x"):
+        (at / f).parent.mkdir(parents=True, exist_ok=True), (at / f).write_text("old")
+    if where == "linked":
+        at.rename(home / "elsewhere"), at.symlink_to(home / "elsewhere")
+    zone = home if where == "home" else proj
+    def go(command):
+        return subprocess.run(approvals.sandbox_argv(command, [zone], zone, home), capture_output=True, text=True, timeout=30)
+    assert go("echo new > ~/.cache/uv/x && mkdir ~/.cache/uv/y && cat ~/.cache/ms-playwright/x").stdout == "old" and (at / "uv/x").read_text() == "new\n"
+    assert go("echo new > ~/.cache/start.zsh; mkdir -p ~/.cache/zsh && echo new > ~/.cache/zsh/zcompdump").returncode == 0
+    assert go("cat ~/.cache/start.zsh ~/.cache/zsh/zcompdump").stdout == "new\nnew\n"  # for the next command, not for the person
+    assert not (at / "start.zsh").exists() and (at / "zsh/zcompdump").read_text() == "old"
+    assert go("echo new > ~/.cache/ms-playwright/x").returncode and go("cat ~/.cache/*/history ~/.cache/huggingface/token").stdout == ""
+    assert go("echo new > ~/.cache/uv2/x").returncode == 0 and (at / "uv2/x").read_text() == "new\n"
+    assert not Path(approvals._sandbox_cache()).is_relative_to(approvals._sandbox_tmp()) and go(f"touch {approvals._sandbox_cache()}/z").returncode  # out of a command's reach
+    assert (at / "pip").is_dir() and not (at / "bazel").exists()
+
+
+@real
+def test_a_project_in_the_caches_stays_open(place):
+    home = place[0]
+    proj = home / ".cache/tool/proj"
+    proj.mkdir(parents=True), (proj.parent / "other").write_text("o")
+    assert run((home, proj), "touch new && cat ../other")[0] and (proj / "new").exists()
+
+
+@real
 def test_mentats_own_tools_can_be_read_not_changed(place):
     assert run(place, "cat ~/.cache/mentat/gpu-run.sh") == (0, "g")
     assert run(place, "echo x >> ~/.cache/mentat/gpu-run.sh")[0]
@@ -1213,7 +1244,7 @@ def _alone(place, command):
     ("", "cp $T s && ln -sf ../../s .git/hooks/post-index-change", "cp $P a/x/s"), ("", "true", "cp /bin/touch a/x/.git/hooks/post-index-change && chmod 100 a/x/.git/hooks/post-index-change"),
     (".later", "true", "mkdir a/x/.later && cp $P a/x/.later/post-index-change"), (".git/own", "mkdir .git/own", "cp $P a/x/.git/own/post-index-change"),
     ("", "true", "cp $P a/x/.git/hooks/post-index-change && chmod 300 a/x/.git/hooks"), ("$PWD", "true", "cp $P a/x/post-index-change"),
-    ("", "touch ~/.cache/s && chmod +x ~/.cache/s && ln -s ~/.cache/s .git/hooks/post-index-change", "cp $P ~/.cache/s")],
+    ("", "mkdir -p ~/.cache/pip && cd ~/.cache/pip && touch s && chmod +x s && cd - >/dev/null && ln -s ~/.cache/pip/s .git/hooks/post-index-change", "cp $P ~/.cache/pip/s")],
     ids=["husky", "linked folder", "shared", "linked", "unreadable", "not there yet", "inside .git", "closed folder", "the top", "in the cache"])
 def test_a_hook_of_the_person_deeper_down_is_not_replaced(place, hooks, make, change):
     home, proj = place
