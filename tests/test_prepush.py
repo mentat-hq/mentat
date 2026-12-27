@@ -24,7 +24,7 @@ def test_verdict_ok_warn_fail():
 
 
 def test_ui_and_docs_detection():
-    assert p.ui_changed(["README.md", "vscode-extension/panel.js"])
+    assert p.ui_changed(["README.md", "src/mentat/page/media/panel.css"])
     assert not p.ui_changed(["src/mentat/agent.py"])
     assert p.docs_only(["README.md", "docs/a.png"]) and not p.docs_only(["README.md", "src/x.py"])
     assert not p.docs_only([])
@@ -98,34 +98,6 @@ def test_prepush_failure_reports_failed_lines_and_rerun_hint(tmp_path: Path):
     assert "uv run --group dev pytest -q -n 8" in r.stderr
 
 
-def test_real_recipes_filters_manual_and_skipped(tmp_path: Path):
-    normal = tmp_path / "a.json"
-    manual = tmp_path / "b.json"
-    skipped = tmp_path / "c.json"
-    ssh_fake = tmp_path / "d.json"
-    normal.write_text('{"name": "a"}')
-    manual.write_text('{"name": "b", "real": true, "sshHosts": "/tmp/manual-only"}')
-    skipped.write_text('{"name": "c", "realSkip": "run.mjs only"}')
-    ssh_fake.write_text('{"name": "d", "sshHosts": "/tmp/mentat-ssh-hosts"}')
-
-    all_paths = [str(normal), str(manual), str(skipped), str(ssh_fake)]
-    kept = p.real_recipes(all_paths)
-    assert kept == [str(normal), str(ssh_fake)]
-    assert p.ssh_host_dirs(kept) == ["/tmp/mentat-ssh-hosts"]
-
-    cli = subprocess.run(
-        [sys.executable, "-I", str(ROOT / "scripts/prepush_lib.py"), "real-recipes", *all_paths],
-        text=True, capture_output=True, check=True,
-    )
-    assert cli.stdout.splitlines() == kept
-
-    repo_real = sorted(str(f) for f in (ROOT / "scripts/uicheck/real").glob("*.json"))
-    repo_kept = [Path(f).name for f in p.real_recipes(repo_real)]
-    assert "rail-end-dot.json" in repo_kept
-    assert "gemma-ssh-tmux.json" not in repo_kept
-    assert "short-reply-gemma.json" not in repo_kept
-
-
 @pytest.mark.parametrize("script", ["prepush.sh", "gpu-run.sh"])
 def test_heavy_scripts_move_into_their_own_scope_once(tmp_path: Path, script):
     """A fake systemd-run notes its arguments, then runs the command: the second start must not ask again."""
@@ -187,34 +159,3 @@ def test_a_stopped_push_leaves_no_test_run_or_place_in_the_queue(tmp_path: Path)
 def _running(pid: str) -> bool:
     out = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True).stdout.strip()
     return bool(out) and not out.startswith("Z")
-
-
-@pytest.mark.parametrize("setting, override, runs", [("true", "", True), ("yes", "", True), (None, "", False), ("false", "", False),
-                                                     ("nonsense", "", False), ("true", "0", False), (None, "1", True)])
-def test_real_check_runs_where_the_clone_asks_for_it(tmp_path: Path, setting, override, runs):
-    """Run as a push hook does from a linked worktree: the setting sits in the main clone."""
-    repo, bin_, calls = tmp_path / "repo", tmp_path / "bin", tmp_path / "calls"
-    (repo / "scripts").mkdir(parents=True)
-    bin_.mkdir()
-    shutil.copy(ROOT / "scripts" / "prepush.sh", repo / "scripts" / "prepush.sh")
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
-    git = ["git", "-c", "user.name=t", "-c", "user.email=t@local"]
-    subprocess.run([*git, "add", "."], cwd=repo, check=True)
-    subprocess.run([*git, "commit", "-qm", "x"], cwd=repo, check=True)
-    tree = tmp_path / "tree"
-    subprocess.run(["git", "worktree", "add", "-q", str(tree)], cwd=repo, check=True)
-    if setting:
-        subprocess.run(["git", "config", "mentat.realCheck", setting], cwd=repo, check=True)
-    fakes = {"python3": 'case "$*" in *docs_only*) exit 1;; *verdict*) echo ok fine;; *real-recipes*) echo a.json;; *min\\(8*) echo 1;; esac',
-             "node": f'echo "$*" >>{calls}', "uv": "exit 0"}
-    for name, body in fakes.items():
-        (bin_ / name).write_text(f"#!/bin/bash\n{body}\n")
-        (bin_ / name).chmod(0o755)
-    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "XDG_CACHE_HOME": str(tmp_path / "cache"), "MENTAT_PREPUSH_SCOPE": "1",
-           "MENTAT_PREPUSH_REAL": override, "GIT_CONFIG_GLOBAL": "/dev/null",
-           "GIT_CONFIG_SYSTEM": "/dev/null", "GIT_DIR": str(repo / ".git/worktrees/tree")}
-    r = subprocess.run(["bash", "scripts/prepush.sh"], cwd=tree, env=env, capture_output=True, text=True, timeout=30)
-    assert r.returncode == 0, r.stderr
-    assert ("vscode-real-check.mjs --regions a.json" in calls.read_text()) == runs
-    assert ("real VS Code check skipped" in r.stdout) != runs
-    assert ("WARNING: mentat.realCheck" in r.stderr) == (setting == "nonsense")

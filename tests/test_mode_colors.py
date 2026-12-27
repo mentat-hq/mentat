@@ -4,7 +4,7 @@ import re
 from itertools import combinations
 from pathlib import Path
 
-MEDIA = Path(__file__).resolve().parents[1] / "vscode-extension" / "media"
+MEDIA = Path(__file__).resolve().parents[1] / "src/mentat/page/media"
 CSS = (MEDIA / "panel.css").read_text()
 PALETTE = (MEDIA / "palette.css").read_text()  # the --m-* tokens
 MIN_DELTA_E = 35  # CIE76 between any two mode accents

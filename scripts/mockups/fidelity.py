@@ -3,7 +3,7 @@
     python3 scripts/mockups/fidelity.py MOCK_DIR REAL_DIR [--out scores.json] [--md summary.md] [--gate 90]
 
 MOCK_DIR has <state>.png + <state>.regions.json from scripts/uicheck/run.mjs --regions (the approved mockup);
-REAL_DIR has <state>.panel.png + <state>.regions.json from scripts/vscode-real-check.mjs --regions.
+REAL_DIR has the same from the code under test.
 <state> is <recipe>-<theme>-<shot>. The formula is jander's (PR 27, docs/FIDELITY.md there), on DOM regions
 instead of pixels; docs/mockups.md explains it. In short, regions are paired by name and
 
@@ -227,7 +227,7 @@ def score_row(st: str, mock_dir: Path, real_dir: Path) -> dict:
     mj, aj = mock_dir / f"{st}.regions.json", real_dir / f"{st}.regions.json"
     if not mj.exists() or not aj.exists():
         return {"state": st, "score": 0, "error": "no mockup" if not mj.exists() else "no real render"}
-    return {"state": st, **score_state(json.loads(mj.read_text()), json.loads(aj.read_text()), mock_dir / f"{st}.png", real_dir / f"{st}.panel.png")}
+    return {"state": st, **score_state(json.loads(mj.read_text()), json.loads(aj.read_text()), mock_dir / f"{st}.png", real_dir / f"{st}.png")}
 
 
 def main() -> int:

@@ -72,7 +72,7 @@ def test_start_is_private_and_stop_ends_it(home, monkeypatch):
     assert len(key) > 30 and key not in " ".join(args) and llamacpp.headers()["Authorization"] == f"Bearer {key}"
     assert all(stat.S_IMODE((home / f).stat().st_mode) == 0o600 for f in ("key", "models.ini", "server.log"))
     assert "already runs" in engine.start() and "  gemma4:12b  (loaded)" in engine.status()
-    assert "\nllama.cpp: running on http" in engine.status()  # the panel reads both lines (vscode-extension/engine.js)
+    assert "\nllama.cpp: running on http" in engine.status()  # the page reads both lines (webengine.py)
     assert engine.stop() == "llama.cpp stopped" and not llamacpp.running()
     assert engine.stop() == "llama.cpp is not running"
 
@@ -327,7 +327,7 @@ def test_setup_on_llamacpp_never_touches_ollama(home, monkeypatch, capsys):
     monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
     for name in ("api", "installed"):
         monkeypatch.setattr(cli.ollama, name, lambda *a, **k: pytest.fail("Ollama isn't needed"))
-    assert cli.main(["setup", "--dry-run", "--tier", "medium", "--skip-vscode"]) == 0
+    assert cli.main(["setup", "--dry-run", "--tier", "medium"]) == 0
     assert "[1/5] llama.cpp" in capsys.readouterr().out
 
 

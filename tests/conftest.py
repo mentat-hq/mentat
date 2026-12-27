@@ -58,7 +58,6 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
         enginebuild,
         gpuqueue,
         llamacpp,
-        newfolders,
         offline,
         ollama,
         ownfolders,
@@ -92,11 +91,10 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
     shutil.rmtree(none / "config", ignore_errors=True)
     monkeypatch.setattr(gpuqueue, "LOCK", str(none / "gpu.lock"))  # not this machine's real GPU queue
     monkeypatch.setattr(ownfolders, "close", lambda: None)  # nor close this person's folders: a program that a test starts does
-    monkeypatch.setattr(newfolders, "STEP", 1e-6)  # no VS Code watches the tests' folders
     monkeypatch.setattr(dockerhub, "token", no_download)
     monkeypatch.setattr(enginebuild, "URL", "http://127.0.0.1:9/")
     monkeypatch.setattr(duck, "URL", "http://127.0.0.1:9/")
-    # The extension's activate() (node tests) and `mentat models ensure` never start a real download (#437)
+    # `mentat models ensure` never starts a real download (#437)
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
 
 

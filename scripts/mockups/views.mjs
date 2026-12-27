@@ -1,5 +1,5 @@
 // Reads the panel's sources for the guards (webcheck.mjs, fidelity.mjs): the Solid views in ui/src, never the compiled
-// views.js, beside the plain files in vscode-extension/media.
+// views.js, beside the plain files in src/mentat/page/media.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -33,7 +33,7 @@ export function attrStrings(src, name) {
 // Ids of the chat panel's elements: id="x" and .id = "x"; in the views also id={open() ? "x" : "y"} and any id: "x".
 // One too many costs a line in catalog.json; one too few hides a screen from the picture gate.
 export function idsIn(root) {
-  const ids = new Set(), media = path.join(root, "vscode-extension", "media");
+  const ids = new Set(), media = path.join(root, "src", "mentat", "page", "media");
   const add = (id) => { if (/^[A-Za-z][\w-]*$/.test(id)) ids.add(id); };
   const views = viewSources(root).filter((f) => !f.includes(`${path.sep}settings${path.sep}`));
   for (const f of [...["panel.html", "rail.js"].map((n) => path.join(media, n)), ...views]) {

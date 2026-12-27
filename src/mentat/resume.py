@@ -1,4 +1,4 @@
-"""The terminal's /resume: the same past chats as VS Code's Chat History, newest first, and what the open chat holds."""
+"""The terminal's /resume: the same past chats as the page's, newest first, and what the open chat holds."""
 from __future__ import annotations
 
 import time

@@ -36,8 +36,10 @@ def main(old: str, new: str) -> None:
         chat = home / ".local/share/mentat/sessions/before.json"
         chat.parent.mkdir(parents=True)
         chat.write_text(CHAT)
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "UV_TOOL", "MENTAT_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-        env |= {"HOME": str(home), "PATH": f"{home}/bin:{home}/.local/bin:{Path(uv).parent}:/usr/bin:/bin", "MENTAT_MODEL_ENSURE": "off",
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "UV_TOOL", "MENTAT_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS")}
+        (home / "run").mkdir(mode=0o700)
+        env |= {"HOME": str(home), "XDG_RUNTIME_DIR": str(home / "run"),  # never the real services of this computer
+                "PATH": f"{home}/bin:{home}/.local/bin:{Path(uv).parent}:/usr/bin:/bin", "MENTAT_MODEL_ENSURE": "off",
                 "UV_CACHE_DIR": subprocess.run([uv, "cache", "dir"], capture_output=True, text=True, check=True).stdout.strip()}
 
         def run(*cmd: str, ok: bool = True) -> str:
@@ -69,8 +71,16 @@ def main(old: str, new: str) -> None:
         if "old VS Code extension" in run("mentat", "doctor", ok=False):
             sys.exit("FAILED: doctor still sees the extension")
         run("mentat", "setup", "--skip-vscode", "--dry-run", "--yes")
-        page(run, env, home)
-        print(run("mentat", "uninstall", "--yes", "--chats"))
+        server = subprocess.Popen(["mentat", "web", "--serve"], cwd=home, env=env, start_new_session=True, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # as after a start of the computer
+        try:
+            page(run, home)
+            print(run("mentat", "uninstall", "--yes", "--chats"))
+            server.wait(20)
+        finally:
+            if server.poll() is None:
+                os.killpg(server.pid, signal.SIGKILL)
+                server.wait()
         left = [str(p.relative_to(home)) for p in (home / ".local/bin/mentat", home / ".local/share/uv/tools/mentat", chat,
                 home / ".config/systemd/user/mentat.service", home / ".local/share/applications/mentat.desktop") if os.path.lexists(p)]
         if left or not (home / ".config/mentat/settings.json").exists():
@@ -80,9 +90,8 @@ def main(old: str, new: str) -> None:
     print("OK: everything moved, the page loads, and the uninstall took mentat away")
 
 
-def page(run, env: dict, home: Path) -> None:
-    """In the background, as after a start of the computer. Loads it and every file it names."""
-    subprocess.Popen(["mentat", "web", "--serve"], cwd=home, env=env, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def page(run, home: Path) -> None:
+    """Loads it and every file it names."""
     python = str(home / ".local/share/uv/tools/mentat/bin/python")
     found, end = None, time.monotonic() + 30
     while not found and time.monotonic() < end:

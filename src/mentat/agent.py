@@ -33,7 +33,7 @@ from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
 from . import blocked, gpuqueue, hardware, msgcmds, outside, sietch, skipped, stopping, switches, typedanswer
-from . import version as version_mod
+from . import __version__, version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, STEER_FROM, UNFINISHED_NUDGE, empty_answer, sums_note)
 from . import context as context_mod
@@ -296,7 +296,7 @@ PLAN_TOOL = _tool(
     "functions/methods you list are checked against the code, so wrong names are caught before any edit. "
     "Edits to big files are refused until a plan is accepted.",
     files="files you will change or create, comma-separated",
-    symbols_="existing functions/methods you will change, e.g. extension.js:_onWebviewMessage (not new ones)",
+    symbols_="existing functions/methods you will change, e.g. store.py:Store.save (not new ones)",
     steps="short numbered steps, one change each, one per line",
 )
 CHECKLIST_TOOL = _tool(
@@ -335,7 +335,7 @@ SPECIALIST_TOOL = _tool(
 )
 PREVIEW_TOOL = _tool(
     "open_preview",
-    "Open a local URL (127.0.0.1 / localhost only) in VS Code's Simple Browser so the person can view the app live.",
+    "Open a local URL (127.0.0.1 / localhost only) in the browser so the person can view the app live.",
     url="local URL, e.g. http://127.0.0.1:3000",
 )
 SSH_READ_TOOLS = [
@@ -573,7 +573,7 @@ def drop_typed_ahead() -> None:
 
 
 class TerminalUI:
-    """Approvals and output in a terminal. A VS Code panel can provide the same methods."""
+    """Approvals and output in a terminal. The page provides the same methods (webhost.py)."""
 
     # Told what the person answered on each approval prompt. Agent.run points it at the run's trace (#509),
     # and the next run points it on. Both lines count on one run asking at a time, as the orchestrator does.
@@ -2317,7 +2317,7 @@ class Agent:
 
 
 class JsonUI(TerminalUI):
-    """Line-delimited JSON protocol over stdin/stdout for the VS Code side panel."""
+    """Line-delimited JSON protocol over stdin/stdout for mentat's page."""
 
     def __init__(self, allow: list[str] | None = None, auto_edit: bool = False,
                  inp=None, out=None):
@@ -2403,7 +2403,7 @@ class JsonUI(TerminalUI):
                             q.put({"type": "task", "text": item["text"], "_stopped": True, "_answered": item.get("_answered")})  # kept in the chat
                     elif orchestrator is None or not orchestrator.add_steer(item):
                         agent.add_steer(item)
-                elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
+                elif kind in ("hosts", "host_rule", "host_disconnect", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
                 elif kind in ("sites", "blocked"):  # at once, during a run too
                     blocked.message(self, agent.access, msg)
@@ -2640,9 +2640,6 @@ def hosts_message(ui, agent: "Agent", msg: dict) -> None:
             ssh.disconnect(alias)
         elif kind == "host_stop":
             ssh_mod.ACTIVITY.stop(str(msg.get("id") or ""))
-        elif kind == "host_terminal":
-            ui.emit({"type": "host_terminal", "alias": alias, "argv": ssh.terminal_argv(alias)})  # the extension opens it
-            return
         seq = ssh_mod.ACTIVITY.seq  # read before the snapshot: the list is at least this new
         ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot(), "activitySeq": seq})
     except (OSError, ValueError) as e:
@@ -2690,7 +2687,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
              "incognito": agent.incognito, "orchestrator": orchestrator is not None, "hardware": getattr(agent, "hardware", None),
-             **version_mod.versions()})
+             "version": __version__})
     if not agent.incognito and not terminal:  # a ghost chat shows no other chat
         agent.load_session()
     interrupted = None if terminal else agent.recover_inflight()
@@ -2726,10 +2723,6 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             ui.emit({"type": "info", "text": agent.access.add_read_folder(str(msg.get("path") or ""))})
         elif kind == "trust_env":
             ui.emit({"type": "info", "text": agent.access.set_env_trusted(bool(msg.get("on")))})
-        elif kind == "access_status":
-            folders = [str(f) for f in agent.access.read_folders()]
-            ui.emit({"type": "access", "read_folders": folders, "env_trusted": agent.access.env_trusted(),
-                     "env_read_allowed": agent.access.env_allowed()})
         elif kind == "undo":
             ui.emit({"type": "info", "text": rewind_mod.undo(agent, orchestrator)})
         elif kind == "rollback":
@@ -2755,8 +2748,6 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             else:
                 ui.emit({"type": "info", "text": "No worker log yet. Logs are saved in orchestrator mode, "
                                                  "after a worker runs (not in incognito)."})
-        elif kind == "reload_rules":
-            agent._system()
         elif kind == "context":
             ui.emit(context_reply(agent, msg))
         elif kind == "list_rules":
