@@ -24,6 +24,12 @@ $env:Path += ";$bin"
 function Code($words) { (cmd /c "`"$bin\code.cmd`" $words 2>&1") -join "`n" }
 Code "--install-extension ms-vscode-remote.remote-wsl --force"
 
+# What the person set there, before the old mentat looks
+$user = "$env:APPDATA\Code\User"
+New-Item -ItemType Directory -Force $user | Out-Null
+$settings = "{`n  // mine`n  `"mentat.model`": `"qwen3.5:9b`",`n  `"mentat.autoEdit`": true,`n  `"mentat.allowCommands`": [`"make test`"],`n  `"editor.fontSize`": 14`n}`n"
+[IO.File]::WriteAllText("$user\settings.json", $settings)
+
 # mentat as it was, in WSL and once more on Windows itself
 Linux "uv tool install --quiet --force git+file:///home/t/mentat@$old"
 Linux "mentat --version; mentat update --ext-only"
@@ -32,11 +38,7 @@ $vsix = (Linux "cp `$(find ~/.local/share/uv/tools/mentat -name '*.vsix' | head 
 Code "--install-extension C:\Users\Public\mentat.vsix --force"
 Check ((Code "--list-extensions") -match "mentat\.mentat-agent") "and into the one on Windows"
 
-# What the person set there
-$user = "$env:APPDATA\Code\User"
-New-Item -ItemType Directory -Force $user | Out-Null
-$settings = "{`n  // mine`n  `"mentat.model`": `"qwen3.5:9b`",`n  `"mentat.autoEdit`": true,`n  `"mentat.allowCommands`": [`"make test`"],`n  `"editor.fontSize`": 14`n}`n"
-[IO.File]::WriteAllText("$user\settings.json", $settings)
+# What the extension keeps there
 $fill = @'
 import json, sys
 from pathlib import Path

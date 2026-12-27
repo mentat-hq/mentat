@@ -38,7 +38,7 @@ def _db(file: Path, rows: dict[str, dict], wal: bool = False) -> None:
         con.commit()
         for made in Path(tmp).glob(f"{file.name}*"):
             if not made.name.endswith("-shm"):
-                shutil.copy(made, file.parent)
+                shutil.copyfile(made, file.parent / made.name)  # Windows' folders in WSL take no file rights
         con.close()
 
 
