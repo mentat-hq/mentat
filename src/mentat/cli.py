@@ -243,9 +243,9 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
 # ---------- setup ----------
 
 def _sandbox(r: Runner, asked: bool = True, question: bool = True) -> int:
-    from . import boxsetup
+    from . import boxsetup, sietch
     if why := boxsetup.install(r, asked, question):
-        warn(f"Sandbox off. {why}")
+        warn(f"Sandbox off. {why}" if sietch.missing() else why)
     elif asked and not r.dry_run:
         ok(boxsetup.ON)
     return int(bool(why))
@@ -253,7 +253,9 @@ def _sandbox(r: Runner, asked: bool = True, question: bool = True) -> int:
 
 def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> int:
     print("\n[1/5] llama.cpp")
-    _sandbox(r, question=not getattr(args, "yes", False))  # first, so that one password does for both
+    if _sandbox(r, question=not getattr(args, "yes", False)):  # first, so that one password does for both
+        bad("Setup stopped, since mentat runs commands only where Sietch protects this computer. Fix the line above, then run mentat setup again.")
+        return 1
     enginebuild.system_libraries(r)
     try:
         ok("would install it" if r.dry_run else engine.install())
@@ -590,7 +592,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     problems += _doctor_engine(args)
     from . import boxsetup, sietch
     why = sietch.missing()
-    (warn if why else ok)(f"Sandbox off. {why}" if why else boxsetup.ON)
+    gap = why or sietch.gap()
+    (warn if gap else ok)(f"Sandbox off. {why}" if why else gap or boxsetup.ON)
     if Path(new := f"{sietch.PROFILE}.dpkg-dist").exists():  # after an upgrade to a release that has its own
         warn(f"Ubuntu has a newer rule for the sandbox. To take it: sudo mv {new} {sietch.PROFILE} && sudo apparmor_parser -r {sietch.PROFILE}")
 

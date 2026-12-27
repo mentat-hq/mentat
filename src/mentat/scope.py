@@ -3,6 +3,7 @@ could hide. Linux does it from 6.12 on (Landlock). With its own network (MENTAT_
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import functools
 import os
@@ -45,6 +46,39 @@ def _bus() -> bool:
             return bool(re.search(r"(?m)\s@/tmp/dbus-\S+$", f.read()))
     except OSError:
         return False
+
+
+def others() -> bool:
+    """A command in the sandbox could reach a socket of the person's own programs: the screen's (X11), an input method's, the bus.
+    A service of the system doesn't count: any user's program may talk to it."""
+    from .sietch import ROOM
+    if not sys.platform.startswith("linux") or words() or ROOM.cut() and not ROOM.failed:
+        return False
+    try:
+        with open("/proc/net/unix", errors="replace") as f:
+            lines = [w for w in map(str.split, f) if len(w) > 7 and w[7].startswith("@") and int(w[3], 16) & 0x10000]  # it listens
+        here = os.readlink("/proc/self/ns/pid")
+    except OSError:
+        return _bus()
+    wsl = "microsoft" in os.uname().release.lower()  # its screen is Windows' own program, and only a pre-release of WSL has Linux 6.18
+    if not wsl and any(re.fullmatch(r"@/tmp/\.X11-unix/X\d+", w[7]) for w in lines):  # the screen, also when root started it
+        return True
+    found = {f"socket:[{w[6]}]" for w in lines}
+    return _bus() or bool(found) and any(found & _open_files(p, here) for p in os.listdir("/proc") if p.isdigit())
+
+
+def _open_files(pid: str, here: str) -> set[str]:
+    """What a program of this user has open. Not one in a room of its own, such as a command's server."""
+    out = set()
+    try:
+        if os.stat(f"/proc/{pid}").st_uid != os.getuid() or os.readlink(f"/proc/{pid}/ns/pid") != here:
+            return set()
+        for n in os.listdir(f"/proc/{pid}/fd"):
+            with contextlib.suppress(OSError):  # closed since
+                out.add(os.readlink(f"/proc/{pid}/fd/{n}"))
+    except OSError:
+        pass  # it ended, or it isn't to be seen
+    return out
 
 
 def open_bus() -> bool:

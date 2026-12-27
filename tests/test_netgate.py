@@ -156,3 +156,9 @@ def test_this_computer_by_any_number(monkeypatch):
     monkeypatch.setattr(netgate, "getproxies", lambda: {"https": "http://127.0.0.1:9"})  # its own proxy isn't asked for it either
     with pytest.raises(OSError, match="it is this computer"):
         netgate._connect("127.2", 443, far=True)
+
+
+def test_after_outside_text_only_places_that_take_nothing_stay_open():
+    for host in ("github.com", "registry.npmjs.org", "registry.yarnpkg.com", "plugins.gradle.org", "huggingface.co", "objects.githubusercontent.com", "harbor.corp"):
+        assert not netgate.allowed(host, 443, None), host
+    assert netgate.allowed("registry.npmjs.org", 443, []) and netgate.allowed("files.pythonhosted.org", 443, None)

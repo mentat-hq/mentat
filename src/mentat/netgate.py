@@ -23,7 +23,9 @@ from . import sites
 PACKAGES = tuple(json.loads(Path(__file__).with_name("packagehosts.json").read_text())["hosts"])
 _HEAD = 32_768  # a request's first lines
 _WAIT, _IDLE, _LAST, _MOST = 20, 600, 60, 64  # seconds to connect, without a byte, for the answer once the client has said all; connections at a time
-_TAKES = ("github.com", "huggingface.co", "proxy.golang.org", "sum.golang.org")  # package places that take a push from any account
+# Package places that take something from any account: a push, a published package, a file for a link made before
+_TAKES = ("github.com", "github-cloud.githubusercontent.com", "objects.githubusercontent.com", "huggingface.co", "proxy.golang.org", "sum.golang.org",
+          "registry.npmjs.org", "registry.yarnpkg.com", "plugins.gradle.org")
 _NAMES = 500  # hosts to count
 _KEYS = ("100.100.100.200", "fd00:ec2::254")  # a cloud computer gives out its keys there, and on link-local addresses
 
