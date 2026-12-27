@@ -264,6 +264,10 @@ export function mountMenus(): void {
     go();
   });
   local("hide_starter", () => { notice({ text: "Starter hidden. It's under Starters in mentat's menu." }); return false; });
+  hear("open_preview", (m) => {  // the browser opens a tab only after a click
+    const url = URL.parse(str(m.url));
+    if (url && /^https?:$/.test(url.protocol)) notice({ notice: "preview", text: `Preview at ${url.host}`, act: { label: "Open", press: () => { window.open(url.href, "_blank", "noopener,noreferrer"); } } });
+  });
   local("run_in_terminal", (m) => { void copy(str(m.command)); });
   local("host_terminal", (m) => { if (HOST.test(str(m.alias))) void copy("ssh " + str(m.alias)); });
   // What only VS Code had: its open file, its sections and tabs. dialogs.css hides the buttons that did nothing else.

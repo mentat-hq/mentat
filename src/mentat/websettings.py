@@ -89,6 +89,7 @@ class Settings:
         self.engine: dict = {"known": False, "running": False, "loaded": []}
         self.models: list[str] = []
         self.saving = threading.Lock()
+        self.telling = threading.Lock()  # read and told in one go: what was read before a save must not arrive after it
 
     def hear(self, event: dict) -> bool:
         kind = event.get("type")
@@ -177,7 +178,9 @@ class Settings:
         self.state()
 
     def state(self) -> None:
-        if self.asked:
+        if not self.asked:
+            return
+        with self.telling:
             now = settings.load()
             sections = [{"id": i, "title": title, "rows": [row for spec in rows if (row := self.row(spec, now))]} for i, title, rows in SECTIONS]
             self.tell({"type": "state", "sections": sections, "models": self.models})
@@ -240,7 +243,8 @@ class Settings:
             self.host.publish({"type": "rail_style", "value": now})
 
     def allowed(self) -> None:
-        self.host.publish({"type": "allow_list", "items": settings.load()[ALLOW], "pending": self.host.stale})
+        with self.telling:
+            self.host.publish({"type": "allow_list", "items": settings.load()[ALLOW], "pending": self.host.stale})
 
     # ---------- starters: prompts of your own, a markdown file each ----------
 

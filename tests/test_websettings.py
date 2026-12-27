@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -101,6 +102,26 @@ def test_a_value_that_makes_no_sense_is_not_saved(host, key, value):  # noqa: F8
     ask(host, {"type": "set", "key": key, "value": value})
     assert settings.load() == before and host.proc is proc and not said(host, "saved")
     assert "not saved" in next(m for m in host.page if m["type"] == "notice")["text"]
+
+
+def test_what_was_read_before_a_save_never_arrives_after_it(host, monkeypatch):  # noqa: F811
+    ask(host, {"type": "ready"})
+    part, row = next(p for p in host.parts if isinstance(p, websettings.Settings)), websettings.Settings.row
+    began, go = threading.Event(), threading.Event()
+
+    def slow(self, spec, now):
+        if threading.current_thread() is old and not began.is_set():
+            began.set()
+            go.wait(5)
+        return row(self, spec, now)
+    monkeypatch.setattr(websettings.Settings, "row", slow)
+    old = threading.Thread(target=part.state)
+    old.start()
+    assert began.wait(5)
+    threading.Timer(0.3, go.set).start()
+    ask(host, {"type": "set", "key": "webPort", "value": "7000"}, "saved")
+    old.join()
+    assert rows(host)["webPort"]["value"] == "7000"
 
 
 def test_an_unknown_setting_is_nothing(host):  # noqa: F811
