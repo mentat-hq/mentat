@@ -16,6 +16,7 @@ def rows(seed, *sides, tasks=10):
 
 @pytest.mark.parametrize(("name", "seed", "card", "sides"), [
     ("gh-round2-s44-hard-c", 44, "hard-c", ("off", "addon")), ("gh-round2-today-s43-easy-b", 43, "easy-b", ("today", "off")),
+    ("gh-round2-alone-s43-hard-a", 43, "hard-a", ("addon",)), ("gh-round2-versus-s44-hard-a", 44, "hard-a", ("today", "addon")),
     ("gh-round2-easy-b", 0, "", ("off", "addon"))])
 def test_a_name_says_what_runs(monkeypatch, name, seed, card, sides):
     p = plan(monkeypatch, name)
@@ -41,6 +42,17 @@ def test_the_add_on_must_be_clearly_ahead(monkeypatch):
     assert after((6, 7), (6, 7)).startswith("open")
     assert after((6, 7), (6, 7), (6, 8)).startswith("the add-on is out")
     assert after((6, 7), (6, 7), (6, 9)).startswith("build in")
+
+
+def test_the_add_on_against_today_may_tie_once(monkeypatch):
+    judge = plan(monkeypatch, "t-alone-s43-easy-a")["judge"]
+
+    def after(*seeds):
+        return judge([r for s, (was, now) in zip((43, 44), seeds, strict=False) for r in rows(s, ("today", was, 1), ("addon", now, 1))], "today")
+    assert after((6, 5)).startswith("the add-on is out")
+    assert after((6, 6)).startswith("open")
+    assert after((3, 8)).startswith("build in")
+    assert after((6, 6), (6, 7)).startswith("the add-on is out")
 
 
 def test_a_seed_that_still_runs_is_not_judged(monkeypatch):

@@ -13,6 +13,12 @@ cards at once (CARD is one of addon.py's), the sides next to each other and taki
 3. Add-on against off, only if step 1 passed and off is built in: seeds 43, 44, 45. The add-on wins once it has 5 more right. It is out when
    it isn't ahead after one seed, is less than 2 ahead after two, or less than 5 after three (`judge`). A useless one wins 5% of the time,
    one that solves 3 more of ten 66%.
+   Added Dec 27, 9:20 AM ET, with six of step 2's ten pairs read (today 3 right, off 1) and no add-on run on seed 43: if step 2 deletes off,
+   step 3 is the add-on against today, with the same margins, since round 1 never compared it with a mentat without the file. Seed 43 runs
+   the add-on alone (NAME has -alone), paired with step 2's rows of today. They lean lucky for today, which is why this branch opens, so
+   seed 43 ends the add-on only when it has fewer right. A task whose two cards differ by over 25% in their median probe speed counts for
+   nobody (single probes differ that much on one card). Seeds 44 and 45 run both sides on one card (NAME has -versus); today then has
+   the file loaded, switched off, which cost it 5% of its speed in step 1. `judge(rows, "today")`.
 Out means deleted, with a line in docs/switch-graveyard.md. Fable reads every verdict before it is told as one. Real spend for all steps:
 $3 at most, checked before each seed; when the next one doesn't fit, the add-on is out.
 A task without a result on one side is made up once, or counts for nobody. A try at mentat's own bugs that looked outside its copy counts
@@ -31,7 +37,8 @@ DOWNLOAD_GB = 0.4
 BASE = runpy.run_path("bench/ladder/addon.py")
 CARDS = BASE["CARDS"]
 OUT = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else Path()
-SIDES = ("today", "off") if "-today" in OUT.name else ("off", "addon")
+SIDES = next((sides for name, sides in (("-today-", ("today", "off")), ("-alone-", ("addon",)), ("-versus-", ("today", "addon")))
+              if name in OUT.name), ("off", "addon"))
 ARMS = {a: BASE["ARMS"][a] for a in SIDES}
 NAMED = re.search(rf"-s(4[345])-({'|'.join(CARDS)})$", OUT.name)
 SEED, CARD = (int(NAMED[1]), NAMED[2]) if NAMED else (0, "")
@@ -41,7 +48,7 @@ FOUND = {}
 
 def order(card, seed):
     first = list(CARDS).index(card) + seed
-    return [(SIDES[(first + i + j) % 2], t, seed) for i, t in enumerate(CARDS[card]) for j in range(2)]
+    return [(SIDES[(first + i + j) % len(SIDES)], t, seed) for i, t in enumerate(CARDS[card]) for j in range(len(SIDES))]
 
 
 def pairs(rows, old, new):
@@ -54,14 +61,15 @@ def pairs(rows, old, new):
     return got, len(seeds)
 
 
-def judge(rows):
+def judge(rows, old="off"):
     """Step 3, from all cards' valid rows of the seeds run so far."""
-    got, seeds = pairs(rows, "off", "addon")
+    got, seeds = pairs(rows, old, "addon")
     was, now = (sum(p[i]["pass"] for p in got) for i in (0, 1))
-    count = f"of {len(got)}: off {was}, addon {now}"
+    count = f"of {len(got)}: {old} {was}, addon {now}"
+    stay = 0 if (old, seeds) == ("today", 1) else STAY[seeds]
     if now - was >= WIN:
         return f"build in the add-on, {count}"
-    return f"the add-on is out, {count}" if now - was < STAY[seeds] else f"open, run another seed, {count}"
+    return f"the add-on is out, {count}" if now - was < stay else f"open, run another seed, {count}"
 
 
 def judge_off(rows):
