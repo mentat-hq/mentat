@@ -1,6 +1,7 @@
 """Starting and stopping llama.cpp's server (docs/plans/llama-server.md)."""
 import argparse
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -156,12 +157,76 @@ def test_never_replaces_a_server_it_cant_reach_or_trusts_a_stranger(home, monkey
         with pytest.raises(RuntimeError, match="not answering"):
             engine.start()
     assert (home / "key").read_text() == key
+
+
+@pytest.mark.parametrize("late", [False, True])
+def test_two_mentats_on_one_computer_each_get_a_port(home, tmp_path, monkeypatch, late):
+    """Two distros in WSL share one network, and so do two accounts. The second one said "another program answers"."""
+    first = int(llamacpp.api().rsplit(":", 1)[1])
+    monkeypatch.delenv("MENTAT_LLAMACPP_API")
+    monkeypatch.setattr(llamacpp, "API", f"http://127.0.0.1:{first}")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        monkeypatch.setattr(engine, "PORTS", (first, s.getsockname()[1]))
+    engine.start()
+    theirs, key = engine._pid(), (home / "key").read_text()
+    other = tmp_path / "other"
+    other.mkdir()
+    (home / "llama.cpp").rename(other / "llama.cpp")
     with monkeypatch.context() as m:
-        m.setattr(llamacpp, "API", llamacpp.api())
-        m.delenv("MENTAT_LLAMACPP_API")
-        m.setattr(engine, "_pid", lambda: 0)
-        with pytest.raises(RuntimeError, match="another program"):
+        m.setattr(engine, "DIR", other)
+        m.setattr(llamacpp, "KEY_FILE", other / "key")
+        m.setattr(engine, "_free", lambda port, real=engine._free, seen=[]: late and not seen and not seen.append(1) or real(port))
+        assert not llm.running()  # an answer from the other one's server doesn't count
+        assert f":{engine.PORTS[1]}: " in engine.start() and (other / "key").read_text() != key
+        assert llm.running() and "already runs" in engine.start() and engine._pid() != theirs
+        assert engine.stop() == "llama.cpp stopped"
+        m.setattr(engine, "_free", lambda port: False)
+        with pytest.raises(RuntimeError, match="every port"):
             engine.start()
+    assert engine._pid() == theirs and llamacpp.running() and llamacpp.api().endswith(f":{first}")
+    (home / "port").unlink()  # an engine from before mentat wrote it down
+    assert "already runs" in engine.start() and engine.ours()
+
+
+def test_a_stranger_on_the_port_gets_no_chat_and_no_key(home, monkeypatch):
+    """mentat talks only to its own engine."""
+    got = []
+
+    class Stranger(Handler):
+        def do_GET(self):  # noqa: N802
+            got.append((self.path, self.headers["Authorization"]))
+            super().do_GET()
+
+        def do_POST(self):  # noqa: N802
+            got.append((self.path, self.headers["Authorization"]))
+            self.send_error(500)
+
+    srv = serve(monkeypatch, Stranger)
+    monkeypatch.delenv("MENTAT_LLAMACPP_API")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        monkeypatch.setattr(engine, "PORTS", (s.getsockname()[1],))
+    home.mkdir(exist_ok=True)
+    for name, text in (("port", srv.server_port), ("key", "secret"), ("pid", 2**22 + 1)):
+        (home / name).write_text(f"{text}\n")
+    try:
+        assert llamacpp.running() and not engine.up() and "not running" in engine.status()
+        assert "Authorization" not in llamacpp.headers() and not any(m["loaded"] for m in engine.models())
+        monkeypatch.setenv("HOME", str(home))
+        (home / ".local/share/mentat").mkdir(parents=True)
+        (home / ".local/share/mentat/engine").symlink_to(home)
+        assert not gpuqueue.engine()["up"]
+        with pytest.raises(RuntimeError, match="HTTP 501"):  # mentat's own, started again on another port
+            llm.chat(llm.body("gemma4:12b", [{"role": "user", "content": "hi"}], 8192), 10)
+        assert {path for path, _ in got} == {"/health"} and not any(key for _, key in got)
+        waited = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=10)  # opened before the engine moved
+        with pytest.raises(RuntimeError, match="HTTP 501"):
+            list(llm._send(waited, "/v1/chat/completions", b"{}", []))
+        assert {path for path, _ in got} == {"/health"}
+        assert engine.up() and gpuqueue._llamacpp("/models")["data"]
+    finally:
+        srv.shutdown()
 
 
 def test_stop_leaves_a_reused_pid_alone(home):
