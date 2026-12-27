@@ -233,6 +233,8 @@ def tools(home, monkeypatch):
         (at / name).chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_}:/usr/bin:/bin")
     monkeypatch.setenv("MENTAT_SETTINGS", "on")
+    real = webfiles._which  # the computer's own editors stay closed: a test never opens a window
+    monkeypatch.setattr(webfiles, "_which", lambda name, *a: exe if (exe := real(name, *a)).startswith(f"{home}/") or name == "git" else "")
     fake = types.SimpleNamespace(screen=lambda: {**os.environ, "DISPLAY": ":7"})
     monkeypatch.setitem(sys.modules, "mentat.starter", fake)
     monkeypatch.setattr(mentat, "starter", fake, raising=False)
