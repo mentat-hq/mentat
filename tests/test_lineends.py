@@ -237,6 +237,31 @@ def test_a_saved_file_of_a_linked_project_is_read_again_too(tmp_path: Path, monk
     assert "Read it with read_file first" in ws.write_file("etl/a.txt", "two\n")
 
 
+@pytest.mark.parametrize("kind", ["repo", "subfolder", "links"])
+def test_a_file_saved_before_the_worktree_is_made_is_read_again_in_it(tmp_path: Path, monkeypatch, kind):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    for name in ("etl", "front"):
+        (at := tmp_path / name / ("sub" if kind == "subfolder" else "")).mkdir(parents=True)
+        (at / "a.txt").write_text("one\n")
+        (at / "b.txt").write_text("b\n")
+        for args in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-qm", "x"]):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *args], cwd=tmp_path / name, check=True, capture_output=True)
+    etl, front = (tmp_path / "etl").resolve(), (tmp_path / "front").resolve()
+    root, pre = {"repo": (etl, ""), "subfolder": (etl / "sub", ""), "links": (links.folder([etl, front]), "etl/")}[kind]
+    f = root / pre / "a.txt"
+    ws = agent.Workspace(root, _UI(), use_worktree=True)
+    ws.read_file(pre + "a.txt")
+    f.write_text("mine\n")
+    ws.person_saved(str(f.resolve()))
+    assert ws.write_file(pre + "b.txt", "c\n").startswith("updated") and ws.worktree is not None
+    assert "Read it with read_file first" in ws.write_file(pre + "a.txt", "two\n")
+    assert "mine" in ws.read_file(pre + "a.txt")
+    assert ws.write_file(pre + "a.txt", "two\n").startswith("updated") and f.read_text() == "mine\n"
+    if kind == "links":   # another project moves later: what mentat wrote itself isn't somebody else's by that
+        assert ws.write_file("front/b.txt", "c\n").startswith("updated") and set(ws.worktree.trees) == {"etl", "front"}
+        assert ws.write_file("etl/a.txt", "three\n").startswith("updated")
+
+
 def test_going_back_says_that_the_persons_own_change_goes_too(tmp_path: Path):
     git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *a], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()  # noqa: E731
     git("init", "-q", "-b", "main")
