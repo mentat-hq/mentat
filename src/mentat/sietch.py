@@ -1,7 +1,7 @@
 """Sietch: what a command in the sandbox can see. approvals.sandbox_argv decides what it may write.
 
-A script, a test or an installed package gets the project, the system's programs, and the tools and settings in the home
-folder. It doesn't get the person's other folders, browsers, chats, other running programs, or Docker (the person, Dec 25
+A script, a test or an installed package gets the project, the system's programs, and the known tools and settings in
+the home folder (_OPEN). It doesn't get the person's other folders, browsers, chats, other running programs, or Docker (the person, Dec 25
 2026). A folder the person opened to mentat is there, and one that the command names in its own words, which are checked
 before it runs. What git, gh and ssh sign in with is hidden too: a plain push or `gh` command runs beside the sandbox instead
 (signin.py). So are the sign-ins of cloud tools, package registries and databases, and variables that hold a key. On WSL, Windows programs don't start in here (/run/WSL and
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import atexit
 import contextlib
+import fnmatch
 import functools
 import glob
 import hashlib
@@ -38,6 +39,28 @@ _CACHES = {"pip": "python3", "uv": "uv", "huggingface": "python3", "torch": "pyt
                              "deno", "node-gyp", "typescript", "turbo", "prisma", "gopls", "golangci-lint", "ccache", "sccache", "zig", "bazel", "bazelisk", "coursier", "composer", "helm", "R")}}
 _CACHED_PROGRAMS = ("ms-playwright", "puppeteer", "Cypress", "selenium", "electron", "node")  # to read only
 _CACHE_VARS = ("UV_CACHE_DIR", "PIP_CACHE_DIR", "HF_HOME", "HF_HUB_CACHE", "TORCH_HOME", "GOCACHE", "DENO_DIR", "CCACHE_DIR", "SCCACHE_DIR", "npm_config_cache", "YARN_CACHE_FOLDER")
+
+# What a command sees of the hidden files and folders in the home folder: tools, and settings that change how a tool works. No other
+# one, since any can hold a sign-in, and nobody knows them all. What these hold of one is in the lists below.
+_OPEN = frozenset("""
+.bash_aliases .bash_login .bash_logout .bash_profile .bashrc .profile .zlogin .zlogout .zprofile .zshenv .zshrc .config/fish/config.fish
+.inputrc .dircolors .terminfo .editorconfig .tool-versions .python-version .node-version .nvmrc .ruby-version .ignore .rgignore .fdignore .ripgreprc .config/ripgrep .config/fd .config/bat .config/user-dirs.dirs
+.ssh .gnupg .gitconfig .gitignore .gitignore_global .gitattributes .gitmessage .config/git/config .config/git/ignore .config/git/attributes .config/git/hooks .config/git/template .config/gh/config.yml .config/gh/hosts.yml .config/jj .jjconfig.toml
+.clang-format .clang-tidy .rustfmt.toml .config/rustfmt .flake8 .pylintrc .isort.cfg .style.yapf .mypy.ini .pydocstyle .yamllint .config/yamllint .shellcheckrc .config/shellcheckrc .rubocop.yml .config/rubocop .rspec .sqlfluff .codespellrc
+.golangci.yml .config/ruff .config/flake8 .config/pycodestyle .config/pylintrc .config/black .config/yapf .config/mypy .config/clangd .ctags.d
+.local/bin .local/lib .local/include .local/share/man .local/share/fonts .fonts .fonts.conf .config/fontconfig .nv
+.pyenv .pip .config/pip .config/uv .local/share/uv .local/pipx .local/share/pipx .virtualenvs .local/share/virtualenv .local/share/virtualenvs .config/pypoetry .local/share/pypoetry .config/pdm .local/share/pdm .config/hatch/config.toml .local/share/hatch
+.conda .condarc .config/conda .mamba .micromamba .local/share/mamba .pixi .config/pixi .rye .matplotlib .config/matplotlib .keras .local/share/jupyter/kernels .local/share/jupyter/nbconvert
+.npm .npmrc .nvm .volta .nodenv .local/share/fnm .config/pnpm/rc .local/share/pnpm .yarn .yarnrc .yarnrc.yml .config/yarn .bun .bunfig.toml .deno .node-gyp
+.cargo .rustup .config/go .goenv .gvm .sdkman .jenv .m2 .gradle .ivy2/cache .ivy2/local .sbt/boot .lein/self-installs .clojure .konan .rbenv .rvm .gem .gemrc .bundle .local/share/gem .phpenv .composer .config/composer .dotnet .nuget
+.ghcup .cabal .stack .opam .mix .hex .elan .elm .julia .juliaup .nimble .luarocks .perl5 .perlbrew .cpan .cpanm .swiftpm .pub-cache .cmake .platformio .arduino15 .espressif .android .wasmtime .wasmer .foundry/bin
+.asdf .proto .local/share/mise .local/state/mise .config/mise .linuxbrew .nix-profile .nix-defexpr .local/state/nix .config/nix .tfenv .krew .terraform.d .pulumi/bin .pulumi/plugins .config/helm .local/share/helm .ansible/collections .ansible/roles
+.ollama/models .lmstudio/models .local/share/mentat/models .duckdb .sqliterc .psqlrc .pg_service.conf .my.cnf
+""".split())
+_OPEN_LIKE = (".prettierrc*", ".eslintrc*", ".stylelintrc*", ".markdownlint*", ".texlive*", ".venv*")
+_REPOSITORYS = (".git", ".github", ".gitmodules", ".pre-commit-config.yaml", ".dockerignore")  # these belong to a project, also when that is the home folder
+_XDG = {".config": "XDG_CONFIG_HOME", ".local/share": "XDG_DATA_HOME", ".local/state": "XDG_STATE_HOME"}
+_MANY = (".cache", *sorted({str(up) for x in _OPEN for up in Path(x).parents} - {"."}))  # what holds listed ones, such as .config: never opened as a whole
 
 # In the home folder: browsers and mail, passwords, editors, other AI agents, mentat's own files, shell histories,
 # and the folders where Docker and others listen.
@@ -70,7 +93,9 @@ _ACCOUNTS = (".aws", ".azure", ".azure-devops", ".IdentityService", ".local/shar
              ".gem/credentials", ".local/share/gem/credentials", ".bundle/config", ".composer/auth.json", ".config/composer/auth.json", ".m2/settings-security.xml",
              ".cache/huggingface/token", ".cache/huggingface/stored_tokens", ".huggingface", ".kaggle", ".config/kaggle",
              ".pgpass", ".mylogin.cnf", ".databrickscfg", ".databricks", ".snowflake", ".config/snowflake", ".snowsql", ".config/sops", ".config/fish/fish_variables",
-             ".Azure", ".azd", ".mc", ".config/configstore", ".subversion/auth", ".ollama/id_ed25519",
+             ".gradle/init.gradle", ".gradle/init.gradle.kts", ".gradle/init.d", ".julia/logs", ".stack/upload", ".pub-cache/credentials.json", ".android/adbkey", ".duckdb/stored_secrets", ".rye/credentials", ".mamba/auth", ".julia/servers", ".luarocks/upload_config.lua",
+             ".wasmer/wasmer.toml", ".dotnet/corefx", ".config/nix/netrc", ".config/pnpm/auth.ini",
+             ".hex/hex.config", ".Azure", ".azd", ".mc", ".config/configstore", ".subversion/auth", ".ollama/id_ed25519",
              ".gnupg/private-keys-v1.d", ".gnupg/openpgp-revocs.d", ".gnupg/secring.gpg")  # gpg signs through its agent (_agent_sockets)
 _ACCOUNT_FILES = (".env", ".secrets")  # as a folder it is something else, such as a Python environment
 # The same places when a variable names them.
@@ -82,11 +107,11 @@ _ACCOUNTS_IN = {"HF_HOME": ("token", "stored_tokens"), "CARGO_HOME": ("credentia
 # a private package's name would be looked up in the public registry.
 _MIXED = (".npmrc", ".yarnrc", ".yarnrc.yml", ".bunfig.toml", ".config/pnpm/rc", ".config/pip/pip.conf", ".pip/pip.conf", ".config/uv/uv.toml", ".condarc",
           ".cargo/config.toml", ".m2/settings.xml", ".gradle/gradle.properties", ".nuget/NuGet/NuGet.Config", ".config/helm/repositories.yaml", ".my.cnf",
-          ".gitconfig", ".config/git/config")
+          ".gitconfig", ".config/git/config", ".gemrc", ".pg_service.conf", ".cabal/config", ".config/pdm/config.toml", ".config/hatch/config.toml", ".config/nix/nix.conf", ".config/go/env", ".config/mise/config.toml")
 # What a shell reads when it starts: `bash -l` in a script would set the left out variables again.
-_STARTUP = (".bashrc", ".bash_profile", ".bash_login", ".bash_aliases", ".profile", ".zshrc", ".zshenv", ".zprofile", ".zlogin", ".config/fish/config.fish")
+_STARTUP = (".bash_logout", ".zlogout", ".bashrc", ".bash_profile", ".bash_login", ".bash_aliases", ".profile", ".zshrc", ".zshenv", ".zprofile", ".zlogin", ".config/fish/config.fish")
 _MIXED_VARS = ("NPM_CONFIG_USERCONFIG", "npm_config_userconfig", "PIP_CONFIG_FILE", "UV_CONFIG_FILE", "CONDARC")
-_WORDS = r"token(?!s|iz)|secret|passw|passphrase|api_?key|access_?key|credential(?!-provider|s_all)"
+_WORDS = r"token(?!s|iz)|access-tokens|gpr\.key|secret|passw|passphrase|api_?key|access_?key|credential(?!-provider|s_all)"
 _SECRET_VAR = re.compile(rf"(?i){_WORDS}|signingkey|connection_?string|auth_config|_auth$|_pass$|sshpass|_pwd$|_pat$|_key\d*$|[bo][wp]_session|webhook_url")
 _QUOTED = r"\"(?:\\.|[^\"\\\n])*\"|'[^'\n]*'"
 # In a settings file, the value beside such a name: `name=x`, `name: x`, `{name = "x", ...}`, <name>x</name>, key="name" value="x"
@@ -100,7 +125,7 @@ _LOGIN = re.compile(rf"(?i)(?:(?<=https://)|(?<=http://))[^/\s@\"'?#]+@{_FAR}|(?
 _TOOLS = ("PATH", "GOPATH", "GOROOT", "GOMODCACHE", "JAVA_HOME", "CONDA_PREFIX", "CONDA_EXE", "MAMBA_ROOT_PREFIX", "VIRTUAL_ENV", "PYTHONPATH",
           "PYTHONHOME", "NODE_PATH", "LD_LIBRARY_PATH", "LIBRARY_PATH", "CPATH", "PKG_CONFIG_PATH", "CMAKE_PREFIX_PATH", "CUDA_HOME", "CUDA_PATH",
           "ANDROID_HOME", "ANDROID_SDK_ROOT", "FLUTTER_ROOT", "RUSTUP_HOME", "CARGO_HOME", "PYENV_ROOT", "NVM_DIR", "NVM_BIN", "VOLTA_HOME",
-          "PNPM_HOME", "BUN_INSTALL", "DENO_INSTALL", "DENO_DIR", "SDKMAN_DIR", "GEM_HOME", "GEM_PATH", "PERL5LIB", "HOMEBREW_PREFIX", "MAVEN_HOME",
+          "PNPM_HOME", "BUN_INSTALL", "DENO_INSTALL", "DENO_DIR", "SDKMAN_DIR", "GEM_HOME", "GEM_PATH", "RBENV_ROOT", "ASDF_DIR", "ASDF_DATA_DIR", "MISE_DATA_DIR", "PIPX_HOME", "R_LIBS_USER", "PERL5LIB", "HOMEBREW_PREFIX", "MAVEN_HOME",
           "GRADLE_HOME", "GRADLE_USER_HOME", "DOTNET_ROOT", "UV_CACHE_DIR", "PIP_CACHE_DIR", "HF_HOME", "HF_HUB_CACHE", "TORCH_HOME", "OLLAMA_MODELS",
           "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO", *_MIXED_VARS)
 # Tools that stand in the home folder itself, also when no variable names them.
@@ -145,9 +170,41 @@ def _private(p: Path, home: Path) -> bool:
     return rel.startswith((".claude", *_PRIVATE_PREFIX)) and not rel.startswith(tuple(x + "/" for x in _READABLE))
 
 
+def _homes(x: str, home: Path) -> list[Path]:
+    """Where this file or folder of the home folder is: XDG_CONFIG_HOME and the like can move a part of it."""
+    moved = [Path(at, x.removeprefix(own + "/")) for own, v in _XDG.items() if x.startswith(own + "/") and os.path.isabs(at := os.environ.get(v, ""))]
+    return list(dict.fromkeys((home / x, *moved)))
+
+
+def _shared(home: Path) -> list[Path]:
+    """The folders that hold listed ones and others: they never open as a whole."""
+    return [*(p for x in _MANY for p in _homes(x, home)), *(Path(at) for v in _XDG.values() if (at := os.environ.get(v)))]
+
+
+def _listed(p: Path, home: Path) -> bool:
+    ways = [(*Path(own).parts, *p.relative_to(at).parts) for own, at in (("", home), *((own, Path(os.environ.get(v) or "/nope")) for own, v in _XDG.items())) if _in(p, at)]
+    return any("/".join(w[:n]) in _OPEN for w in ways for n in range(1, 5)) or any(fnmatch.fnmatchcase(w[0], x) for w in ways if w for x in _OPEN_LIKE)
+
+
+def unlisted(p: Path, home: Path) -> bool:
+    """A hidden file or folder in the home folder that isn't on the list: it may hold a sign-in, so a command that names it asks first."""
+    parts = p.relative_to(home).parts if _in(p, home) else ()
+    return bool(parts) and parts[0].startswith(".") and parts[0] != ".cache" and p not in _shared(home) and not _listed(p, home) and not _private(p, home)
+
+
+def asks(p: Path, home: Path) -> bool:
+    """mentat's own file tools ask before they read this: an unlisted place, or a private one but for mentat's own scratch files."""
+    return unlisted(p, home) or _private(p, home) and not _in(p, home / ".cache/mentat")
+
+
+def opens(folder: Path, p: Path, home: Path) -> bool:
+    """A folder that the person opened opens this too. A place that asks only when they opened that one itself."""
+    return _in(p, folder) and (not asks(p, home) or asks(folder, home))
+
+
 def _refused(p: Path, home: Path) -> bool:
-    """Nothing opens these: the whole home folder, what is private, and places where other programs listen."""
-    return p in (home, *home.parents) or any(p == Path(b) for b in _BASES) or _private(p, home) or _in(p, Path("/run")) or p.is_socket()
+    """Nothing opens these: the whole home folder, the folders that all programs share in there, what is private, and places where other programs listen."""
+    return p in (home, *home.parents, *_shared(home)) or any(p == Path(b) for b in _BASES) or _private(p, home) or _in(p, Path("/run")) or p.is_socket()
 
 
 def _said(home: Path) -> list[Path]:
@@ -162,7 +219,7 @@ def _hidden_at(p: Path, home: Path) -> bool:
         parts = p.relative_to(home).parts
         if parts[:1] == (".cache",) and len(parts) > 1 and parts[1] not in (*_CACHES, *_CACHED_PROGRAMS):
             return not any(_in(p, x) for x in _said(home))
-        return bool(parts) and (not parts[0].startswith(".") or _private(p, home))
+        return bool(parts) and p not in _shared(home) and (not _listed(p, home) and parts[0] != ".cache" or _private(p, home))
     return any(_in(p, Path(b)) for b in _BASES)
 
 
@@ -170,18 +227,21 @@ def _tools(home: Path) -> list[tuple[Path, bool]]:
     """Tools in a place that would be hidden: ~/miniconda3 for ~/miniconda3/bin in PATH, and a certificate's file. Each with
     whether to look for passwords in it: not in an installed tool, which is big and holds none of the person's."""
     out = [(home / x, False) for x in _TOOL_HOMES]
-    for x in (x for name in _TOOLS for x in os.environ.get(name, "").split(os.pathsep)):
-        if x.startswith("/") and len(x) < 1000 and os.path.exists(x):
-            p = Path(x).resolve()
-            top = p.parent if p.name in ("bin", "Scripts") else p
+    named = dict.fromkeys(x for name in _TOOLS for x in os.environ.get(name, "").split(os.pathsep) if x.startswith("/") and len(x) < 1000 and os.path.exists(x))
+    for p in dict.fromkeys(p for x in named for p in (Path(x).resolve(), Path(os.path.normpath(x)))):  # by both ways, when a link leads there
+        if not p.is_socket():
+            top = p.parent if p.name in ("bin", "Scripts", "shims") else p
+            if p != top and _in(top, home) and not _refused(top, home) and top.name.startswith(".") and not (top / "pyvenv.cfg").exists():
+                out += [(x, True) for x in top.iterdir() if x.is_dir()]  # ~/.tool/bin leads to what lies beside it. Loose files there can be settings with a sign-in
+                continue
             installed = top != home and not (top / ".git").exists() and any((top / y).exists() for y in ("lib", "pyvenv.cfg", "conda-meta")) and not any(map(secret_name, os.listdir(top)))
             out.append((top, False) if installed else (p, True))
     return [(p, look) for p, look in out if _in(p, home) or not any(_in(p, Path(b)) for b in _BASES)]
 
 
-def _links(folder: Path) -> list[Path]:
+def _links(folder: Path, real: bool = True) -> list[Path]:
     try:
-        return [p.resolve() for p in folder.iterdir() if p.is_symlink()]
+        return [p.resolve() if real else p for p in folder.iterdir() if p.is_symlink()]
     except (OSError, RuntimeError):
         return []
 
@@ -226,7 +286,7 @@ def _project_needs(folder: Path, home: Path) -> list[Path]:
             _NEEDS[folder] = [Path(x) for x in json.loads(at[folder].read_text())["needs"]]
         except (OSError, ValueError, TypeError, KeyError):
             _NEEDS[folder] = []
-    return [p for p in _NEEDS[folder] if p == p.resolve()]
+    return [p for p in _NEEDS[folder] if p == p.resolve() and not unlisted(p, home)]
 
 
 def _points_at(folder: Path) -> list[Path]:
@@ -268,7 +328,7 @@ def named(command: str, cwd: Path, home: Path, secret=lambda p: False) -> list[P
                 continue
         except (OSError, RuntimeError, ValueError):
             continue
-        if _hidden_at(p, home) and _exists(p) and not _refused(p, home) and not secret(p) and not is_env_file(p):
+        if _hidden_at(p, home) and _exists(p) and not _refused(p, home) and not secret(p) and not is_env_file(p) and not any(unlisted(x, home) for x in (p, Path(os.path.normpath(said)))):
             out.append(p)
     return out
 
@@ -370,8 +430,14 @@ def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
         except (OSError, RuntimeError):
             continue
     xdg = os.environ.get("XDG_CONFIG_HOME") or home / ".config"
+    beside: dict[Path, list[str]] = {}
+    for p in (p for x in (*_SIGNINS, *_ACCOUNTS, *_MIXED) for p in _homes(x, home) if _listed(p.parent, home)):
+        beside.setdefault(p.parent, []).append(p.name)
+    for at, names in beside.items():  # a copy of one, such as credentials.toml.bak
+        with contextlib.suppress(OSError):
+            found += [at / n for n in os.listdir(at) if n not in names and n.startswith(tuple(names))]
     found += [Path(os.environ.get("GH_CONFIG_DIR") or Path(xdg, "gh"), "hosts.yml"), Path(xdg, "git/credentials")]
-    accounts = [home / x for x in _ACCOUNTS] + [home / x for x in _ACCOUNT_FILES if (home / x).is_file()] + [Path(xdg, x.removeprefix(".config/")) for x in _ACCOUNTS if x.startswith(".config/")]
+    accounts = [p for x in _ACCOUNTS for p in _homes(x, home)] + [home / x for x in _ACCOUNT_FILES if (home / x).is_file()]
     found += [p for x in accounts for p in (x, *_links(x))]
     named = [Path(x) for v in _ACCOUNT_VARS for x in os.environ.get(v, "").split(os.pathsep) if os.path.isabs(x)] + [Path(os.environ.get(v) or "/nope", n) for v, ns in _ACCOUNTS_IN.items() for n in ns]
     found += [p for p in map(_real, named) if not _of_project(p, home, zones) and _can_hide(p, home)]
@@ -391,8 +457,7 @@ def _of_project(p: Path, home: Path, zones: list[Path]) -> bool:
 
 def _mixed(home: Path, zones: list[Path] = ()) -> list[tuple[Path, str]]:
     """Package tools' settings that hold a sign-in, where they really are, each with a copy that has none."""
-    xdg = os.environ.get("XDG_CONFIG_HOME") or home / ".config"
-    places = {_real(f): x in _STARTUP for x in (*_MIXED, *_STARTUP) for f in (home / x, *([Path(xdg, x.removeprefix(".config/"))] if x.startswith(".config/") else []))}
+    places = {_real(f): x in _STARTUP for x in (*_MIXED, *_STARTUP) for f in _homes(x, home)}
     places |= {_real(p): False for v in _MIXED_VARS if not _of_project(p := Path(os.environ.get(v) or "/nope"), home, zones)}
     places |= {_real(p): False for p in _git_includes(home)}
     out = []
@@ -568,12 +633,9 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         for p in _real_tmp(command) if b == "/tmp" else []:
             if (hide := masks_in(p, own) if p.is_dir() else []) is not None:
                 front += ["--ro-bind-try", str(p), str(p), *hide]
-    try:
-        opened = sorted(p for p in home.iterdir() if p.name.startswith(".") and p.name != ".cache" and not _private(p, home))
-    except OSError:
-        opened = []
+    opened = [p for p in (*(p for x in sorted(_OPEN) for p in _homes(x, home)), *(p for x in _OPEN_LIKE for p in home.glob(x))) if _exists(p) and not _private(p, home)]
     masks: list[str] = []
-    linked = [*(p for x in _DOTFILES for p in _links(home / x)), *_git_includes(home)]
+    linked = [*(_real(p) for x in _DOTFILES for p in _links(home / x, real=False) if x != ".config" or _listed(p, home)), *_git_includes(home)]
     looked = [(p, True) for p in (*keep, *linked, *(n for z in dict.fromkeys(own) for n in (*_project_needs(z, home), *_repository(z, home))))]
     for p, look in [*((p, False) for p in own), *_tools(home), *looked]:
         if p not in own and any(_in(p, z) for z in own):
@@ -600,8 +662,13 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         twice = [p] if top.is_symlink() and not any(_in(p, z) for z in own) and p.resolve() == top.resolve() / rest else []
         for p in [*twice, p.resolve()]:
             back += _cover(x, p, home, tmp, own, list(map(Path, zones)))
+    if whole:
+        mine = [*map(Path, zones), Path(cwd), *(p for p, _ in (*_tools(home), *looked))]
+        for p in dict.fromkeys(_real(x) for at in (home, *_shared(home)) if at.is_dir() for x in at.iterdir() if x.name not in _REPOSITORYS and unlisted(x, home)):
+            if _in(p, home) and p != home and not any(_in(z, p) and z != home for z in mine) and not any(p == m or p in m.parents for m in _shared(home)):
+                back += ["--ro-bind", _closed(p.is_dir()), str(p)]
     shown = [Path(front[i + 2]) for i, w in enumerate(front) if w == "--ro-bind-try"]
-    seen = [*(home / ".cache" / n for n in (*_CACHES, *_CACHED_PROGRAMS)), *(s for s in shown if not (s.is_symlink() and any(_in(s, z) for z in own))), *own]
+    seen = [*(home / ".cache" / n for n in (*_CACHES, *_CACHED_PROGRAMS)), *(s for s in shown if not any(_in(s, z) for z in own)), *own]
     for p in _signins(home, own):
         for at in _seen_at(p, seen, home):  # nowhere: it isn't there, and bwrap can't make a place for it
             back += ["--tmpfs", str(at)] if p.is_dir() else ["--ro-bind", _empty(), str(at)]
@@ -1419,7 +1486,7 @@ def note(out: str, home: Path | None = None) -> str:
                     return f"\nnote: {str(p)[:80]} is in a folder too big to check for passwords. Name a smaller folder or the file in the command itself."
                 shown = "~/" + str(p.relative_to(home)) if _in(p, home) else str(p)
                 return f"\nnote: {shown[:80]} exists, but scripts here only see the project." + (
-                    " It is private." if _private(p, home) or _in(p, Path("/run")) else " Give the path in the command itself to use it.")
+                    " It is private." if _private(p, home) or _in(p, Path("/run")) else " It may hold a sign-in, so it stays hidden. Tell the person if this needs it." if unlisted(p, home) else " Give the path in the command itself to use it.")
     if os.getuid() == 0 and re.search(r"(bwrap|unshare|newuidmap|podman).*(Operation not permitted|Permission denied)", out):
         return "\nnote: mentat runs as root here, so commands can't make a sandbox or container of their own."
     if _NO_ACCOUNT.search(out):
