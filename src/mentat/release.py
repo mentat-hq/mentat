@@ -73,7 +73,8 @@ def wheel(version: str, sha256: str) -> Path:
 # ---------- the way back ----------
 
 def _note() -> Path:
-    """back: the release before this one, sha256: its wheel's, where known. left: the one that was gone back from."""
+    """now: the version that it is about. back: the release before that one, sha256: its wheel's, where known. left: the one
+    that was gone back from."""
     return folder() / "before.json"
 
 
@@ -98,14 +99,15 @@ def replaced(was: str, version: str) -> None:
     if not m:
         _write()
     elif newer(version, m[1]):
-        _write(back=m[1], sha256=m[2] or "")
+        known = before(version) or ("", "")
+        _write(now=version, back=m[1], sha256=m[2] or (known[1] if known[0] == m[1] else ""))
 
 
 def before(version: str) -> tuple[str, str] | None:
-    """The release that `version` replaced, and its wheel's SHA256 or ""."""
+    """The release that `version` replaced, and its wheel's SHA256 or "". None if `version` came another way than by an update."""
     try:
         note = json.loads(_note().read_text())
-        back, sha256 = str(note["back"]), str(note.get("sha256") or "")
+        back, sha256 = str(note["back"]) if note["now"] == version else "", str(note.get("sha256") or "")
     except (OSError, ValueError, LookupError, TypeError, AttributeError):
         return None
     return (back, sha256) if re.fullmatch(r"\d+(?:\.\d+)*", back) and newer(version, back) and not newer(OLDEST, back) else None

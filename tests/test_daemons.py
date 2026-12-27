@@ -308,6 +308,7 @@ def test_update_on_the_newest_release(tmp_path, monkeypatch, capsys, newest, dry
     monkeypatch.setattr(cli, "__version__", "0.2.9")
     monkeypatch.setattr(cli, "detect", lambda: SimpleNamespace(os="linux"))
     monkeypatch.setattr("shutil.which", lambda name: name)
+    monkeypatch.setattr(cli.offline, "is_on", lambda: False)
     monkeypatch.setattr(cli.release, "newest", lambda: (newest, "0" * 64))
     monkeypatch.setattr(cli, "_models_after_update", lambda r: None)
     monkeypatch.setattr(cli, "setup_app", lambda r, m, quiet: repaired.append(r.dry_run))

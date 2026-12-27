@@ -145,9 +145,9 @@ def test_offline_mode_asks_nobody(github, monkeypatch, capsys):
     ("0.2.9", None, "0.2.9"), (None, {"version": "0.2.9", "commit": "", "channel": "prod"}, "0.2.9"),  # the second: from a version that doesn't say it
     ("-", {"version": "0.2.9", "commit": "", "channel": "prod"}, None), (None, {"version": "0.2.9", "commit": "abc", "channel": "prod"}, None),
     (None, {"version": "0.2.9", "commit": "", "channel": "editable"}, None),
-    ("0.2.10", None, "0.2.8"), ("0.2.11", None, "0.2.8"), (None, None, "0.2.8"), ("0.2.7", None, None)])  # the same again or a step back: as before. Too old: none
+    ("0.2.10", None, None), ("0.2.11", None, None), (None, None, None), ("0.2.7", None, None)])  # nothing older is known, or it is too old
 def test_what_an_update_replaced(github, monkeypatch, said, stamp, want):
-    release.replaced("0.2.8", "0.2.9")
+    release.replaced("0.2.8", "0.2.9")  # 0.2.9's note says nothing about 0.2.10
     monkeypatch.setattr(cli, "__version__", "0.2.10")
     monkeypatch.setattr(cli.daemons, "read_installed_stamp", lambda: stamp)
     if said:
@@ -156,7 +156,14 @@ def test_what_an_update_replaced(github, monkeypatch, said, stamp, want):
     assert (release.before("0.2.10") or [None])[0] == want and release.FROM not in cli.os.environ
 
 
-@pytest.mark.parametrize("note", ["", "[]", "{}", '{"back": 9}', '{"back": "../0.2.9"}', '{"back": "0.2.10"}'])
+def test_the_same_version_again_keeps_what_is_known(github):
+    release.replaced(f"0.2.9 {'a' * 64}", "0.2.10")
+    for again in ("0.2.10", "0.2.11", "0.2.9"):  # itself, a step back, and the stamp after a killed update
+        release.replaced(again, "0.2.10")
+        assert release.before("0.2.10") == ("0.2.9", "a" * 64)
+
+
+@pytest.mark.parametrize("note", ["", "[]", "{}", '{"now": "0.2.10", "back": 9}', '{"now": "0.2.10", "back": "../0.2.9"}', '{"now": "0.2.10", "back": "0.2.10"}'])
 def test_a_broken_note_is_no_way_back(github, note):
     release.folder().mkdir(parents=True)
     (release.folder() / "before.json").write_text(note)

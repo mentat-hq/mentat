@@ -61,8 +61,8 @@ other models.
 Setup also installs the `mentat` command (with `uv tool install`), so afterwards `mentat doctor`,
 `mentat demo` and the rest work in a new terminal. `mentat update` installs the
 newest release, after checking it against its published SHA256. `mentat update --back` goes back to the release you had
-before, with your chats and settings as they are. In offline mode neither looks for a release. If a release doesn't start
-at all, put the one before in place yourself, here 0.2.1184:
+before, with your chats and settings as they are. In offline mode neither looks for a release. If mentat doesn't know
+the release before, or doesn't start at all, put it in place yourself, here 0.2.1184:
 `uv tool install --force https://github.com/mentat-hq/mentat/releases/download/v0.2.1184/mentat-0.2.1184-py3-none-any.whl`.
 Newer code that isn't released yet:
 `uv tool install --force git+https://github.com/mentat-hq/mentat`.

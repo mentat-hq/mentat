@@ -645,7 +645,7 @@ def _install_release(r: Runner, version: str, sha256: str, back: bool) -> int:
         why = "uv could not install the new mentat (see above)" if isinstance(e, subprocess.CalledProcessError) else e
         bad(f"Stopped: {why}. mentat {__version__} stays. Run this again; if it stops again, report it: https://github.com/mentat-hq/mentat/issues")
         return 1
-    env = dict(os.environ)
+    env = {k: v for k, v in os.environ.items() if k != release.FROM}
     if back:
         release.left(__version__)
     else:
