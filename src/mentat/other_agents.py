@@ -30,7 +30,7 @@ AGENTS = {"claude", "agy", "kiro-cli", "codex", "gemini", "copilot", "cursor-age
 _PACKAGES = {"claude-code": "claude", "gemini-cli": "gemini", "opencode-ai": "opencode", "aider-chat": "aider", "qwen-code": "qwen"}
 _ONLY_ASKS = {"--version", "-V", "--help", "-h"}  # starts nothing (aider's -v is "verbose")
 # Options that switch an agent's own rules off or load others from a file
-_UNCHECKED = re.compile(r"-.*(dangerous|bypass|yolo|full-auto|mcp-config|settings|allow-all|trust-all|trust-tools|yes-always|permission|"
+_UNCHECKED = re.compile(r"-.*(danger|bypass|yolo|auto|config|settings|allow-all|allow-tool|trust-all|trust-tools|yes|permission|sandbox|force|"
                         r"allowed-?tools|approval|[*?\[])", re.I | re.S)  # a file's name can stand in for * ? [
 _UNCHECKED_SHORT = {"kiro-cli": "a", "codex": "asc", "gemini": "y", "qwen": "y", "crush": "y", "cline": "y", "cursor-agent": "f"}
 _WRAPPERS = _BLIND - {"cd", "pushd", "popd", "source", ".", "eval", "function", "alias", "trap",

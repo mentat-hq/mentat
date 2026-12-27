@@ -31,6 +31,16 @@ $s = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
 Check ((Test-Path $s.TargetPath) -and (Test-Path ($s.IconLocation -replace ",\d+$", ""))) "its program and its icon exist"
 Check ((Mentat doctor) -match "mentat in your apps: yes") "doctor sees it"
 
+# mentat in a second Linux, played by the same one under another name: both entries get their Linux's name
+$said = (wsl -d $distro -u t --cd ~ -- bash -lc "WSL_DISTRO_NAME=Other-1 mentat setup --app-only < /dev/null 2>&1") -join "`n"
+$both = "mentat ($distro).lnk", "mentat (Other-1).lnk"
+$menu = Split-Path $link
+Check (-not (Test-Path $link) -and -not ($both | Where-Object { -not (Test-Path (Join-Path $menu $_)) })) "with a second Linux both entries carry a name"
+$names = (Get-ChildItem $menu -Filter "mentat*.lnk").Name -join ", "
+"     $names"
+$link = Join-Path $menu $both[0]
+Check ((Mentat doctor) -match "mentat in your apps: yes" -and (New-Object -ComObject WScript.Shell).CreateShortcut($link).Arguments -eq $s.Arguments) "the renamed one is still this Linux's"
+
 # Another account in WSL looks at every command line while the icon starts mentat
 $spy = Start-Process wsl -PassThru -NoNewWindow -RedirectStandardOutput "$env:TEMP\spy.txt" -ArgumentList "-d", $distro, "-u", "other", "--exec", "bash", "-c",
   "`"for i in `$(seq 600); do cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ' | grep -ao 'localhost:[0-9]*/#[^ ]*'; sleep 0.05; done`""

@@ -276,7 +276,8 @@ def test_an_agent_that_never_asks_gets_no_free_pass(run, fake_agent, tmp_path: P
     for no in ("kiro-cli chat -a x", "kiro-cli chat --no-interactive --trust-tools=* x", "kiro-cli chat --trust-all-tools x", "codex -a never x",
                "cat a.txt | codex -a=never x",
                "kiro-cli chat \"--trust-tools=*\" x", "kiro-cli chat '-a' x", "kiro-cli chat -\\a x", "kiro-cli chat -na x", "kiro-cli chat -[a] x",
-               "codex exec -s danger-full-access x", "codex --ask-for-approval never x", "aider --permission-mode bypassPermissions x"):
+               "codex exec -s danger-full-access x", "codex --ask-for-approval never x", "aider --permission-mode bypassPermissions x",
+               "codex --sandbox danger-full-access x", "codex --config approval_policy=never x", "aider --yes -m x"):
         assert not other_agents.allowed(a.ui, no), no
 
 
