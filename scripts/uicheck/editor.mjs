@@ -14,7 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = (yes, what) => { if (!yes) throw new Error("FAILED: " + what); console.log("ok   " + what); };
 
 const policy = execFileSync(process.env.PYTHON || "python3", ["-c", "from mentat import web; print(web.policy('n'))"], { encoding: "utf8", env: { ...process.env, PYTHONPATH: path.join(ROOT, "src") } }).trim();
-const css = [path.join(PAGE, "theme.css"), path.join(ROOT, "vscode-extension/media/palette.css"), ...more, path.join(PAGE, "editor.css")];
+const css = [path.join(PAGE, "theme.css"), path.join(ROOT, "src/mentat/page/media/palette.css"), ...more, path.join(PAGE, "editor.css")];
 const server = http.createServer((q, a) => {
   if (q.url === "/e.js") return a.setHeader("content-type", "text/javascript").end(fs.readFileSync(path.join(PAGE, "editor.min.js")));
   if (/^\/\d+\.css$/.test(q.url)) return a.setHeader("content-type", "text/css").end(fs.readFileSync(css[parseInt(q.url.slice(1))]));

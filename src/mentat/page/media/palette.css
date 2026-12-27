@@ -11,11 +11,14 @@ body.vscode-light { --m-spice: #b0500c; --m-sand: #756c2e; --m-ember: #a63d16; -
    --mode-soft    quiet grey for icons, labels, borders and hovers; the mode's colour in those same places
    --mode-ink     accent text on its own tint (darkened on light themes to keep 4.5:1) */
 /* Meaning colours, the same in every mode: warn (amber), danger (red: errors, Stop, rejected), hot (a risky preset),
-   on-accent (text on a solid accent fill), diff-del (the light theme's count of removed lines). */
-body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-on-accent: #fffbf4; --m-shadow: rgba(0, 0, 0, 0.35); }
-body.vscode-light { --m-warn: #8a5a00; --m-danger: #b3261e; --m-diff-del: #9a2f15; }
+   edited (the name of a changed file), on-accent (text on a solid accent fill), diff-del (the light theme's count of removed lines). */
+body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-edited: var(--m-sand); --m-on-accent: #fffbf4; --m-shadow: rgba(0, 0, 0, 0.35); }
+body.vscode-light { --m-warn: #8a5a00; --m-danger: #b3261e; --m-edited: #5f5622; --m-diff-del: #9a2f15; }
+/* File icons by type (ui/src/app/filetypes.tsx): Seti's colours, as VS Code has them; darker on light themes for 3:1. */
+body { --m-file-blue: #519aba; --m-file-red: #cc3e44; --m-file-purple: #a074c4; --m-file-yellow: #cbcb41; --m-file-green: #8dc149; --m-file-orange: #e37933; --m-file-grey: #6d8086; --m-file-pink: #f55385; --m-file-folder: #c98d55; }
+body.vscode-light { --m-file-blue: #3a7d9a; --m-file-red: #b8383d; --m-file-purple: #8459a6; --m-file-yellow: #857a12; --m-file-green: #577f24; --m-file-orange: #b85a1f; --m-file-grey: #627379; --m-file-pink: #c93a68; --m-file-folder: #b47a1c; }
 /* Code in the editor: keywords, functions, numbers (strings are sand). Text, so at least 4.5:1 on the page. */
-body { --m-code-key: #b48ead; --m-code-fn: #6cb0d6; --m-code-num: #e39a5b; }
+body { --m-code-key: #b48ead; --m-code-fn: #6cb0d6; --m-code-num: #e39a5b; --m-code-str: color-mix(in srgb, var(--m-sand) 65%, var(--vscode-foreground)); }
 body.vscode-light { --m-code-key: #7a4a9e; --m-code-fn: #1f6389; --m-code-num: #9a4d12; }
 /* Registered as colours so a mode change cross-fades them once, here: border, tint and icon mixed from them move in
    lockstep. A rule that also transitions such a colour lags behind this fade, so don't add one. */

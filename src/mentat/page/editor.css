@@ -16,7 +16,7 @@
 .ed .k { color: var(--m-code-key); }
 .ed .f { color: var(--m-code-fn); }
 .ed .n { color: var(--m-code-num); }
-.ed .s { color: color-mix(in srgb, var(--m-sand) 65%, var(--vscode-foreground)); }
+.ed .s { color: var(--m-code-str); }
 .ed .c { color: var(--dim); }
 
 /* Numbers and marks: as wide as the lines of a change have them (files.css). */
