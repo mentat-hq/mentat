@@ -92,7 +92,3 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 .l-box p { margin: 10px 0 0; }
 .l-box .l-path { margin-top: 6px; font: 12px/1.5 var(--vscode-editor-font-family); color: var(--vscode-descriptionForeground); overflow-wrap: anywhere; }
 .l-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-.l-btns button { height: 30px; padding: 0 14px; border: 1px solid var(--vscode-panel-border); border-radius: 7px; font-size: 13px; opacity: 1; }
-.l-btns .l-yes { color: var(--mode-ink); border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); background: color-mix(in srgb, var(--mode-accent) 18%, transparent); font-weight: 600; }
-.l-btns .l-yes:hover { background: color-mix(in srgb, var(--mode-accent) 30%, transparent); }
-.l-btns button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }

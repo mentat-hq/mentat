@@ -93,7 +93,7 @@
   {"click": "#handsOffModeBtn", "allowShift": true},
   {"wait": "!!document.querySelector('#modePop.open .mp-go')", "timeout": 8000, "allowShift": true},
   {"assert": "T(() => C('#modePop .mp-add')).then((t) => t === \"[{\\\"type\\\":\\\"hands_off_add_folder\\\"}]\")", "msg": "Add folder", "allowShift": true},
-  {"wait": "D('Add a folder for Hands-off')?.querySelector('.dl-btn.main:not(:disabled)')?.textContent === 'Allow Hands-off here'", "msg": "the page's folder browser opens", "timeout": 8000, "allowShift": true},
+  {"wait": "D('Add a folder for Hands-off')?.querySelector('.yn.yes:not(:disabled) .yn-word')?.textContent === 'Allow Hands-off here'", "msg": "the page's folder browser opens", "timeout": 8000, "allowShift": true},
   {"js": "K('#dialogs input', 'Escape')", "allowShift": true},
   {"wait": "!D('Add a folder for Hands-off') && !!document.querySelector('#modePop.open .mp-go')", "msg": "Esc closes it and leaves the popover open", "timeout": 8000, "allowShift": true},
   {"host": {"type": "hands_off_added", "items": [{"path": "/tmp/other-folder", "kind": "dir", "why": "Picked by hand", "on": true}], "refused": ["/ (whole disk)"]}, "allowShift": true},

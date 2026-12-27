@@ -3947,17 +3947,195 @@
     for (const on of heard.get(m.type) ?? []) on(m);
   });
 
+  // src/app/YesNo.tsx
+  var YesNo_exports = {};
+  __export(YesNo_exports, {
+    No: () => No,
+    Yes: () => Yes,
+    YesNo: () => YesNo,
+    keySays: () => keySays
+  });
+
+  // src/app/Keycap.tsx
+  var Keycap_exports = {};
+  __export(Keycap_exports, {
+    Keycap: () => Keycap,
+    MAC: () => MAC
+  });
+  var _tmpl$10 = /* @__PURE__ */ template(`<kbd class=keys aria-hidden=true>`);
+  var _tmpl$24 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round>`);
+  var _tmpl$33 = /* @__PURE__ */ template(`<span>`);
+  var MAC = navigator.platform.startsWith("Mac");
+  var DRAWN = {
+    Enter: '<path d="M12.6 4v2.6a2 2 0 0 1-2 2H4"/><path d="M6.4 6C5.8 7.4 5 8.2 3.6 8.6 5 9 5.8 9.8 6.4 11.2"/>',
+    Shift: '<path d="M8 3 3.4 8h2.4v4.4h4.4V8h2.4z"/>'
+  };
+  var Keycap = (p) => (() => {
+    var _el$ = _tmpl$10();
+    insert(_el$, createComponent(For, {
+      get each() {
+        return p.keys.split(" ");
+      },
+      keyed: false,
+      children: (k) => memo(() => {
+        return memo(() => {
+          return k() in DRAWN;
+        })() ? (() => {
+          var _el$2 = _tmpl$24();
+          effect2(() => DRAWN[k()], (_v$) => {
+            _el$2.innerHTML = _v$;
+          });
+          return _el$2;
+        })() : (() => {
+          var _el$3 = _tmpl$33();
+          insert(_el$3, k);
+          return _el$3;
+        })();
+      })
+    }));
+    return _el$;
+  })();
+
+  // src/app/YesNo.tsx
+  var _tmpl$11 = /* @__PURE__ */ template(`<button class="yn yes"><!><!><!>`);
+  var _tmpl$25 = /* @__PURE__ */ template(`<span class=yn-word>`);
+  var _tmpl$34 = /* @__PURE__ */ template(`<button class=yn aria-keyshortcuts=Escape><!><!>`);
+  var _tmpl$43 = /* @__PURE__ */ template(`<span class=yns><!><!>`);
+  var WAIT = 600;
+  var SLIP = 300;
+  var MOVES = /* @__PURE__ */ new Set([
+    "Enter",
+    "Escape",
+    "Tab",
+    "ArrowLeft",
+    "ArrowRight",
+    "Shift",
+    "Control",
+    "Alt",
+    "Meta"
+  ]);
+  var typed = 0;
+  window.addEventListener("keydown", (e) => {
+    if (!MOVES.has(e.key)) typed = e.timeStamp;
+  }, true);
+  function keySays(e, box4, since) {
+    const yes = box4?.querySelector(".yn.yes"), on = document.activeElement;
+    if (!yes || e.isComposing || e.key !== "Enter" && !(e.key === " " && on === yes)) return false;
+    if (on instanceof HTMLElement && on.matches(".yn:not(.yes)") && !e.repeat) return false;
+    e.preventDefault();
+    const red = yes.matches(".danger"), chord = e.ctrlKey || e.metaKey;
+    if (e.repeat || e.shiftKey || e.altKey || chord && !red) return false;
+    if (e.timeStamp - since > WAIT && e.timeStamp - typed > WAIT && (!red || chord || on === yes)) return true;
+    if (!red) yes.focus();
+    return false;
+  }
+  var Yes = (p) => {
+    const keys = () => p.chord ? MAC ? "Cmd Enter" : "Ctrl Enter" : "Enter";
+    var _el$ = _tmpl$11();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    var _el$4 = _el$3.nextSibling;
+    _el$.addEventListener("click", (e) => p.press(e));
+    insert(_el$, createComponent(Icon2, { get name() {
+      return p.icon;
+    } }), _el$2);
+    insert(_el$, (() => {
+      var _c$ = memo(() => {
+        return !!p.word;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$5 = _tmpl$25();
+          insert(_el$5, () => {
+            return p.word;
+          });
+          return _el$5;
+        })() : void 0;
+      };
+    })(), _el$3);
+    insert(_el$, createComponent(Keycap, { get keys() {
+      return keys();
+    } }), _el$4);
+    effect2(() => {
+      return {
+        e: !!(p.danger === true),
+        t: p.disabled,
+        a: `${p.tip} (${keys().replace(" ", "+")})`,
+        o: p.tip,
+        i: p.chord ? MAC ? "Meta+Enter" : "Control+Enter" : "Enter"
+      };
+    }, ({ e, t, a, o, i }, _p$) => {
+      e !== _p$?.e && _el$.classList.toggle("danger", e);
+      t !== _p$?.t && setAttribute(_el$, "disabled", t);
+      a !== _p$?.a && setAttribute(_el$, "data-tip", a);
+      o !== _p$?.o && setAttribute(_el$, "aria-label", o);
+      i !== _p$?.i && setAttribute(_el$, "aria-keyshortcuts", i);
+    });
+    return _el$;
+  };
+  var No = (p) => (() => {
+    var _el$6 = _tmpl$34();
+    var _el$7 = _el$6.firstChild;
+    var _el$8 = _el$7.nextSibling;
+    _el$6.addEventListener("click", () => p.press());
+    insert(_el$6, createComponent(Icon2, { name: "close" }), _el$7);
+    insert(_el$6, createComponent(Keycap, { keys: "Esc" }), _el$8);
+    effect2(() => {
+      return {
+        e: `${p.tip ?? "Cancel"} (Esc)`,
+        t: p.tip ?? "Cancel"
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$6, "data-tip", e);
+      t !== _p$?.t && setAttribute(_el$6, "aria-label", t);
+    });
+    return _el$6;
+  })();
+  var YesNo = (p) => {
+    const since = performance.now();
+    const yes = (e) => {
+      if (!e.detail || e.detail === 1 && performance.now() - since > SLIP) p.answer(true);
+    };
+    var _el$9 = _tmpl$43();
+    var _el$10 = _el$9.firstChild;
+    var _el$11 = _el$10.nextSibling;
+    _el$9.addEventListener("keyup", (e) => {
+      if (e.key === " " && e.target instanceof Element && e.target.matches(".yes")) e.preventDefault();
+    });
+    insert(_el$9, createComponent(No, {
+      get tip() {
+        return p.no;
+      },
+      press: () => p.answer(false)
+    }), _el$10);
+    insert(_el$9, createComponent(Yes, {
+      get tip() {
+        return p.yes;
+      },
+      get icon() {
+        return p.icon ?? "tick";
+      },
+      get danger() {
+        return p.danger;
+      },
+      get chord() {
+        return p.danger;
+      },
+      press: yes
+    }), _el$11);
+    return _el$9;
+  };
+
   // src/app/dialogBoxes.tsx
-  var _tmpl$10 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><!><!><!>`);
-  var _tmpl$24 = /* @__PURE__ */ template(`<button class=dl-ib>`);
-  var _tmpl$33 = /* @__PURE__ */ template(`<div class=dl-foot><!><!>`);
-  var _tmpl$43 = /* @__PURE__ */ template(`<div class=dl-end>`);
-  var _tmpl$53 = /* @__PURE__ */ template(`<button class="dl-btn main"><span class=dl-n>`);
-  var _tmpl$62 = /* @__PURE__ */ template(`<div class="dl-box dl-ask"role=alertdialog aria-modal=true aria-describedby=dlText><p id=dlText></p><div class=dl-foot><span class=dl-more></span><button class=dl-btn>Cancel</button><button class="dl-btn main">`);
-  var _tmpl$72 = /* @__PURE__ */ template(`<div class="dl-box dl-ask"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-find><input type=text aria-describedby=dlWhy spellcheck=false autocomplete=off></div><div class=dl-foot><span class="dl-more why"id=dlWhy role=status></span><button class=dl-btn>Cancel</button><button class="dl-btn main">`);
-  var _tmpl$82 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-path></div><!><div class=dl-foot><button class=dl-btn>Cancel</button><button class="dl-btn main">`);
-  var _tmpl$92 = /* @__PURE__ */ template(`<button class=dl-crumb>`);
-  var _tmpl$102 = /* @__PURE__ */ template(`<span class=dl-by aria-hidden=true>/`);
+  var _tmpl$12 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><!><!><!>`);
+  var _tmpl$26 = /* @__PURE__ */ template(`<button class=dl-ib>`);
+  var _tmpl$35 = /* @__PURE__ */ template(`<div class=dl-foot><!><!>`);
+  var _tmpl$44 = /* @__PURE__ */ template(`<div class=dl-end>`);
+  var _tmpl$53 = /* @__PURE__ */ template(`<div class="dl-box dl-ask"role=alertdialog aria-modal=true aria-describedby=dlText tabindex=-1 autofocus><p id=dlText></p><div class=dl-foot><span class=dl-more>`);
+  var _tmpl$62 = /* @__PURE__ */ template(`<div class="dl-box dl-ask"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-find><input type=text aria-describedby=dlWhy spellcheck=false autocomplete=off></div><div class=dl-foot><span class="dl-more why"id=dlWhy role=status>`);
+  var _tmpl$72 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-path></div><!><div class=dl-foot><!><!><!>`);
+  var _tmpl$82 = /* @__PURE__ */ template(`<button class=dl-crumb>`);
+  var _tmpl$92 = /* @__PURE__ */ template(`<span class=dl-by aria-hidden=true>/`);
   var inButton = (e) => e.target instanceof HTMLButtonElement;
   function PickBox(p) {
     const o = p.o, [turn3, setTurn] = createSignal2(0), given = o.items;
@@ -3992,7 +4170,7 @@
       if (o.many && (e.ctrlKey || e.metaKey)) takeAll();
       else take3(rows2.now());
     };
-    var _el$ = _tmpl$10();
+    var _el$ = _tmpl$12();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$2.nextSibling;
@@ -4012,7 +4190,7 @@
         return o.tools ?? [];
       },
       children: (b) => (() => {
-        var _el$7 = _tmpl$24();
+        var _el$7 = _tmpl$26();
         _el$7.addEventListener("click", () => {
           void b.press();
         });
@@ -4071,7 +4249,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$8 = _tmpl$33();
+          var _el$8 = _tmpl$35();
           var _el$9 = _el$8.firstChild;
           var _el$10 = _el$9.nextSibling;
           insert(_el$8, createComponent(More, { rows: rows2 }), _el$9);
@@ -4079,28 +4257,28 @@
             get when() {
               return o.many;
             },
-            children: (verb) => (() => {
-              var _el$12 = _tmpl$53();
-              var _el$13 = _el$12.firstChild;
-              _el$12.addEventListener("click", takeAll);
-              insert(_el$12, verb, _el$13);
-              insert(_el$13, () => {
-                return ticked().length || "";
-              });
-              effect2(() => {
-                return {
-                  e: !!(o.danger === true),
-                  t: !ticked().length
-                };
-              }, ({ e, t }, _p$) => {
-                e !== _p$?.e && _el$12.classList.toggle("danger", e);
-                t !== _p$?.t && setAttribute(_el$12, "disabled", t);
-              });
-              return _el$12;
-            })()
+            children: (verb) => createComponent(Yes, {
+              get tip() {
+                return `${verb()} ${ticked().length || "nothing"}`;
+              },
+              get icon() {
+                return o.danger ? "trash" : "tick";
+              },
+              get word() {
+                return String(ticked().length);
+              },
+              get danger() {
+                return o.danger;
+              },
+              chord: true,
+              get disabled() {
+                return !ticked().length;
+              },
+              press: takeAll
+            })
           }), _el$10);
           return _el$8;
-        })() : _tmpl$43();
+        })() : _tmpl$44();
       };
     })(), _el$6);
     effect2(() => o.title, (_v$, _$p) => {
@@ -4108,36 +4286,32 @@
     });
     return _el$;
   }
-  var ConfirmBox = (p) => (() => {
-    var _el$14 = _tmpl$62();
-    var _el$15 = _el$14.firstChild;
-    var _el$16 = _el$15.nextSibling;
-    var _el$17 = _el$16.firstChild;
-    var _el$18 = _el$17.nextSibling;
-    var _el$19 = _el$18.nextSibling;
-    insert(_el$15, () => {
+  var ConfirmBox = (p) => {
+    const since = performance.now();
+    var _el$12 = _tmpl$53();
+    var _el$13 = _el$12.firstChild;
+    var _el$14 = _el$13.nextSibling;
+    _el$12.addEventListener("keydown", (e) => {
+      if (keySays(e, e.currentTarget, since)) p.done(true);
+    });
+    insert(_el$13, () => {
       return p.o.text;
     });
-    _el$18.addEventListener("click", () => p.done(null));
-    _el$19.addEventListener("click", () => p.done(true));
-    insert(_el$19, () => {
-      return p.o.yes;
+    insert(_el$14, createComponent(YesNo, {
+      get yes() {
+        return p.o.yes;
+      },
+      get icon() {
+        return p.o.icon;
+      },
+      danger: true,
+      answer: (yes) => p.done(yes || null)
+    }), null);
+    effect2(() => p.o.yes, (_v$, _$p) => {
+      _v$ !== _$p && setAttribute(_el$12, "aria-label", _v$);
     });
-    effect2(() => {
-      return {
-        e: p.o.yes,
-        t: p.o.danger,
-        a: !!p.o.danger,
-        o: !p.o.danger
-      };
-    }, ({ e, t, a, o }, _p$) => {
-      e !== _p$?.e && setAttribute(_el$14, "aria-label", e);
-      t !== _p$?.t && setAttribute(_el$18, "autofocus", t);
-      a !== _p$?.a && _el$19.classList.toggle("danger", a);
-      o !== _p$?.o && setAttribute(_el$19, "autofocus", o);
-    });
-    return _el$14;
-  })();
+    return _el$12;
+  };
   function AskBox(p) {
     const [why2, setWhy2] = createSignal2("");
     let input2;
@@ -4151,25 +4325,23 @@
       flush();
       input2?.focus();
     };
-    var _el$20 = _tmpl$72();
-    var _el$21 = _el$20.firstChild;
+    var _el$16 = _tmpl$62();
+    var _el$17 = _el$16.firstChild;
+    var _el$18 = _el$17.firstChild;
+    var _el$19 = _el$17.nextSibling;
+    var _el$20 = _el$19.firstChild;
+    var _el$21 = _el$19.nextSibling;
     var _el$22 = _el$21.firstChild;
-    var _el$23 = _el$21.nextSibling;
-    var _el$24 = _el$23.firstChild;
-    var _el$25 = _el$23.nextSibling;
-    var _el$26 = _el$25.firstChild;
-    var _el$27 = _el$26.nextSibling;
-    var _el$28 = _el$27.nextSibling;
-    insert(_el$22, () => {
+    insert(_el$18, () => {
       return p.o.title;
     });
-    _el$24.addEventListener("keydown", (e) => {
+    _el$20.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.isComposing) {
         e.preventDefault();
-        send();
+        if (!e.repeat) send();
       }
     });
-    _el$24.addEventListener("input", (e) => {
+    _el$20.addEventListener("input", (e) => {
       setWhy2(e.currentTarget.value.trim() ? p.o.check?.(e.currentTarget.value.trim()) ?? "" : "");
       flush();
     });
@@ -4177,13 +4349,17 @@
       return (el) => {
         input2 = el;
       };
-    }, _el$24);
-    insert(_el$26, why2);
-    _el$27.addEventListener("click", () => p.done(null));
-    _el$28.addEventListener("click", send);
-    insert(_el$28, () => {
-      return p.o.yes || "OK";
-    });
+    }, _el$20);
+    insert(_el$22, why2);
+    insert(_el$21, createComponent(YesNo, {
+      get yes() {
+        return p.o.yes || "OK";
+      },
+      answer: (yes) => {
+        if (yes) send();
+        else p.done(null);
+      }
+    }), null);
     effect2(() => {
       return {
         e: p.o.title,
@@ -4192,12 +4368,12 @@
         o: p.o.hint
       };
     }, ({ e, t, a, o }, _p$) => {
-      e !== _p$?.e && setAttribute(_el$20, "aria-label", e);
-      t !== _p$?.t && setAttribute(_el$24, "aria-label", t);
-      a !== _p$?.a && setAttribute(_el$24, "aria-invalid", a);
-      o !== _p$?.o && setAttribute(_el$24, "placeholder", o);
+      e !== _p$?.e && setAttribute(_el$16, "aria-label", e);
+      t !== _p$?.t && setAttribute(_el$20, "aria-label", t);
+      a !== _p$?.a && setAttribute(_el$20, "aria-invalid", a);
+      o !== _p$?.o && setAttribute(_el$20, "placeholder", o);
     });
-    return _el$20;
+    return _el$16;
   }
   function crumbs(path, chars) {
     const by = path.includes("\\") ? "\\" : "/", names2 = path.split(by).filter(Boolean), root5 = path.startsWith("/") ? "/" : "";
@@ -4273,24 +4449,25 @@
       }
     };
     void open2(p.o.from);
-    var _el$29 = _tmpl$82();
-    var _el$30 = _el$29.firstChild;
-    var _el$31 = _el$30.firstChild;
-    var _el$32 = _el$30.nextSibling;
-    var _el$33 = _el$32.nextSibling;
-    var _el$34 = _el$33.nextSibling;
-    var _el$35 = _el$34.firstChild;
-    var _el$36 = _el$35.nextSibling;
-    _el$29.addEventListener("keydown", key3);
+    var _el$23 = _tmpl$72();
+    var _el$24 = _el$23.firstChild;
+    var _el$25 = _el$24.firstChild;
+    var _el$26 = _el$24.nextSibling;
+    var _el$27 = _el$26.nextSibling;
+    var _el$28 = _el$27.nextSibling;
+    var _el$29 = _el$28.firstChild;
+    var _el$30 = _el$29.nextSibling;
+    var _el$31 = _el$30.nextSibling;
+    _el$23.addEventListener("keydown", key3);
     ref(() => {
       return (el) => {
         box4 = el;
       };
-    }, _el$29);
-    insert(_el$31, () => {
+    }, _el$23);
+    insert(_el$25, () => {
       return p.o.title;
     });
-    insert(_el$32, createComponent(For, {
+    insert(_el$26, createComponent(For, {
       get each() {
         return parts();
       },
@@ -4298,27 +4475,27 @@
       children: (c, i) => [memo(() => {
         return memo(() => {
           return !!(i > 1 || i === 1 && parts()[0]?.name !== "/");
-        })() ? _tmpl$102() : void 0;
+        })() ? _tmpl$92() : void 0;
       }), (() => {
-        var _el$37 = _tmpl$92();
-        _el$37.addEventListener("click", () => {
+        var _el$32 = _tmpl$82();
+        _el$32.addEventListener("click", () => {
           void open2(c().path);
         });
-        insert(_el$37, () => {
+        insert(_el$32, () => {
           return c().name;
         });
         effect2(() => c().path, (_v$, _$p) => {
-          _v$ !== _$p && setAttribute(_el$37, "aria-label", _v$);
+          _v$ !== _$p && setAttribute(_el$32, "aria-label", _v$);
         });
-        return _el$37;
+        return _el$32;
       })()]
     }));
-    insert(_el$29, createComponent(Filter, {
+    insert(_el$23, createComponent(Filter, {
       rows: rows2,
       name: "Find a folder",
       hint: "Type to find a folder"
-    }), _el$33);
-    insert(_el$29, createComponent(List, {
+    }), _el$27);
+    insert(_el$23, createComponent(List, {
       rows: rows2,
       get slots() {
         return slots();
@@ -4330,26 +4507,34 @@
         })() ? "" : at4().names.length ? "Nothing found" : "No folders in here";
       },
       take: into
-    }), _el$34);
-    insert(_el$34, createComponent(More, {
+    }), _el$28);
+    insert(_el$28, createComponent(More, {
       rows: rows2,
       get why() {
         return why2();
       }
-    }), _el$35);
-    _el$35.addEventListener("click", () => p.done(null));
-    _el$36.addEventListener("click", () => p.done(at4().path));
-    insert(_el$36, yes);
-    effect2(() => {
-      return {
-        e: p.o.title,
-        t: !at4().path
-      };
-    }, ({ e, t }, _p$) => {
-      e !== _p$?.e && setAttribute(_el$29, "aria-label", e);
-      t !== _p$?.t && setAttribute(_el$36, "disabled", t);
+    }), _el$29);
+    insert(_el$28, createComponent(No, { press: () => p.done(null) }), _el$30);
+    insert(_el$28, createComponent(Yes, {
+      get tip() {
+        return yes();
+      },
+      icon: "project",
+      get word() {
+        return memo(() => {
+          return !!p.o.yes.includes(" ");
+        })() ? p.o.yes : at4().path.split(/[\\/]/).pop();
+      },
+      chord: true,
+      get disabled() {
+        return !at4().path;
+      },
+      press: () => p.done(at4().path)
+    }), _el$31);
+    effect2(() => p.o.title, (_v$, _$p) => {
+      _v$ !== _$p && setAttribute(_el$23, "aria-label", _v$);
     });
-    return _el$29;
+    return _el$23;
   }
 
   // src/app/dialogNotices.tsx
@@ -4358,10 +4543,10 @@
     Notices: () => Notices,
     notice: () => notice
   });
-  var _tmpl$11 = /* @__PURE__ */ template(`<span class=dn-bar role=progressbar aria-valuemin=0 aria-valuemax=100><i>`);
-  var _tmpl$25 = /* @__PURE__ */ template(`<div class=dn aria-live=polite>`);
-  var _tmpl$34 = /* @__PURE__ */ template(`<div><span class=dn-text></span><!><!><button class=dl-ib data-tip=Close aria-label=Close></button><!>`);
-  var _tmpl$44 = /* @__PURE__ */ template(`<span class=dn-pct>%`);
+  var _tmpl$13 = /* @__PURE__ */ template(`<span class=dn-bar role=progressbar aria-valuemin=0 aria-valuemax=100><i>`);
+  var _tmpl$27 = /* @__PURE__ */ template(`<div class=dn aria-live=polite>`);
+  var _tmpl$36 = /* @__PURE__ */ template(`<div><span class=dn-text></span><!><!><button class=dl-ib data-tip=Close aria-label=Close></button><!>`);
+  var _tmpl$45 = /* @__PURE__ */ template(`<span class=dn-pct>%`);
   var _tmpl$54 = /* @__PURE__ */ template(`<button class="dl-btn main">`);
   var _tmpl$63 = /* @__PURE__ */ template(`<button class=dl-ib data-tip=Stop aria-label=Stop>`);
   var STAY = 4e3;
@@ -4415,7 +4600,7 @@
     if (goes(n2)) wait(id);
   }
   var Bar = (p) => (() => {
-    var _el$ = _tmpl$11();
+    var _el$ = _tmpl$13();
     var _el$2 = _el$.firstChild;
     effect2(() => {
       return {
@@ -4431,7 +4616,7 @@
     return _el$;
   })();
   var Notices = () => (() => {
-    var _el$3 = _tmpl$25();
+    var _el$3 = _tmpl$27();
     _el$3.addEventListener("pointerleave", () => {
       held = false;
     });
@@ -4449,7 +4634,7 @@
       },
       keyed: (n2) => n2.notice,
       children: (n2) => (() => {
-        var _el$4 = _tmpl$34();
+        var _el$4 = _tmpl$36();
         var _el$5 = _el$4.firstChild;
         var _el$6 = _el$5.nextSibling;
         var _el$7 = _el$6.nextSibling;
@@ -4467,7 +4652,7 @@
           });
           return () => {
             return _c$() ? (() => {
-              var _el$10 = _tmpl$44();
+              var _el$10 = _tmpl$45();
               var _el$11 = _el$10.firstChild;
               insert(_el$10, () => {
                 return Math.round(n2().percent ?? 0);
@@ -4542,7 +4727,7 @@
   });
 
   // src/app/Dialogs.tsx
-  var _tmpl$12 = /* @__PURE__ */ template(`<div class=dl-over>`);
+  var _tmpl$14 = /* @__PURE__ */ template(`<div class=dl-over>`);
   var root2 = document.createElement("div");
   var news = document.createElement("div");
   var [now, setNow] = createSignal2(null);
@@ -4586,11 +4771,11 @@
     o,
     done
   }));
-  var confirm = async (text, yes, danger = false) => await show((done) => createComponent(ConfirmBox, {
+  var confirm = async (text, yes, icon) => await show((done) => createComponent(ConfirmBox, {
     o: {
       text,
       yes,
-      danger
+      icon
     },
     done
   })) === true;
@@ -4619,7 +4804,7 @@
       },
       keyed: true,
       children: (d) => (() => {
-        var _el$ = _tmpl$12();
+        var _el$ = _tmpl$14();
         insert(_el$, () => {
           return d.draw();
         });
@@ -4699,10 +4884,10 @@
     savesOf: () => savesOf,
     typedIn: () => typedIn
   });
-  var _tmpl$13 = /* @__PURE__ */ template(`<div class=ed>`);
-  var _tmpl$26 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"role=alert><span>This file changed while you typed.</span><button type=button>Keep mine</button><button type=button>Take theirs`);
-  var _tmpl$35 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"><span></span><button type=button>Open in my editor`);
-  var _tmpl$45 = /* @__PURE__ */ template(`<p class=fv-foot>`);
+  var _tmpl$15 = /* @__PURE__ */ template(`<div class=ed>`);
+  var _tmpl$28 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"role=alert><span>This file changed while you typed.</span><button type=button>Keep mine</button><button type=button>Take theirs`);
+  var _tmpl$37 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"><span></span><button type=button>Open in my editor`);
+  var _tmpl$46 = /* @__PURE__ */ template(`<p class=fv-foot>`);
   var PAUSE = 1e3;
   var PATIENCE = 2e3;
   var docs = /* @__PURE__ */ new Map();
@@ -4811,7 +4996,7 @@
   async function mayLeave() {
     await Promise.race([saveAll(), late()]);
     const left3 = unsaved().map((d) => d.path.split(/[\\/]/).pop());
-    return !left3.length || await confirm(`${left3.slice(0, 3).join(", ")}${left3.length > 3 ? " and more" : ""} can't be saved. What you typed there is lost when another project opens.`, "Open anyway", true);
+    return !left3.length || await confirm(`${left3.slice(0, 3).join(", ")}${left3.length > 3 ? " and more" : ""} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
   }
   var late = () => new Promise((done) => {
     window.setTimeout(done, PATIENCE);
@@ -4950,7 +5135,7 @@
       });
     });
     return [(() => {
-      var _el$ = _tmpl$13();
+      var _el$ = _tmpl$15();
       ref(() => {
         return (el) => {
           box4 = el;
@@ -4961,7 +5146,7 @@
       return memo(() => {
         return !!seen().clash;
       })() ? (() => {
-        var _el$2 = _tmpl$26();
+        var _el$2 = _tmpl$28();
         var _el$3 = _el$2.firstChild;
         var _el$4 = _el$3.nextSibling;
         var _el$5 = _el$4.nextSibling;
@@ -4976,7 +5161,7 @@
           return memo(() => {
             return !!seen().away;
           })() ? (() => {
-            var _el$6 = _tmpl$35();
+            var _el$6 = _tmpl$37();
             var _el$7 = _el$6.firstChild;
             var _el$8 = _el$7.nextSibling;
             insert(_el$7, foot);
@@ -4986,7 +5171,7 @@
             }));
             return _el$6;
           })() : (() => {
-            var _el$9 = _tmpl$45();
+            var _el$9 = _tmpl$46();
             insert(_el$9, foot);
             return _el$9;
           })();
@@ -5217,11 +5402,11 @@
   }
 
   // src/app/FileText.tsx
-  var _tmpl$14 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$27 = /* @__PURE__ */ template(`<div><span class=fv-g><b></b><b></b><i class=fv-s></i></span><span class=fv-t>
+  var _tmpl$16 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$29 = /* @__PURE__ */ template(`<div><span class=fv-g><b></b><b></b><i class=fv-s></i></span><span class=fv-t>
 `);
-  var _tmpl$36 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
-  var _tmpl$46 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in this file"><span data-tip="Enter: next, Shift+Enter: back"aria-live=polite>`);
+  var _tmpl$38 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
+  var _tmpl$47 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in this file"><span data-tip="Enter: next, Shift+Enter: back"aria-live=polite>`);
   var ROW2 = 19;
   var MORE = 25;
   var STEP = 500;
@@ -5283,7 +5468,7 @@
       return p.of;
     },
     children: ([text, look2]) => look2 ? (() => {
-      var _el$ = _tmpl$14();
+      var _el$ = _tmpl$16();
       insert(_el$, text);
       effect2(() => readShallow(look2), (_v$, _$p) => {
         className(_el$, _v$, _$p);
@@ -5300,7 +5485,7 @@
       const base2 = l.text.length > LONG ? [[l.text.slice(a, b), ""]] : l.pieces;
       return over(over(over(base2, cut2(l.words), "w"), cut2(p.hits), "f"), p.now ? cut2([p.now]) : [], "f-now");
     });
-    var _el$2 = _tmpl$27();
+    var _el$2 = _tmpl$29();
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.firstChild;
     var _el$5 = _el$4.nextSibling;
@@ -5389,7 +5574,7 @@
       const x = h.span[0] * box().ch, seen2 = x >= left2() && x < left2() + box().w - 160;
       scrollTo(inView(h.row) ? area?.scrollTop ?? 0 : h.row * ROW2 - Math.round(box().h / 3), seen2 ? void 0 : Math.max(0, x - box().w / 3));
     }
-    function typed2(q) {
+    function typed3(q) {
       setQuery(q);
       flush();
       const from4 = Math.floor(top2() / ROW2), i = hits().findIndex((h) => h.row >= from4);
@@ -5423,7 +5608,7 @@
       area = void 0;
     });
     return [(() => {
-      var _el$9 = _tmpl$36();
+      var _el$9 = _tmpl$38();
       var _el$10 = _el$9.firstChild;
       var _el$11 = _el$10.nextSibling;
       var _el$12 = _el$11.firstChild;
@@ -5493,7 +5678,7 @@
       return memo(() => {
         return query() !== null;
       })() ? (() => {
-        var _el$13 = _tmpl$46();
+        var _el$13 = _tmpl$47();
         var _el$14 = _el$13.firstChild;
         var _el$15 = _el$14.nextSibling;
         _el$14.addEventListener("keydown", (e) => {
@@ -5502,7 +5687,7 @@
             go2(picked() + (e.shiftKey ? -1 : 1));
           }
         });
-        _el$14.addEventListener("input", (e) => typed2(e.currentTarget.value));
+        _el$14.addEventListener("input", (e) => typed3(e.currentTarget.value));
         insert(_el$15, (() => {
           var _c$3 = memo(() => {
             return !!query();
@@ -5658,7 +5843,7 @@
   __export(fileicons_exports, {
     FileIcon: () => FileIcon
   });
-  var _tmpl$15 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path>`);
+  var _tmpl$17 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path>`);
   var PAGE = "M4 1.8h5.5L12 4.3v9.9H4z";
   var ICON2 = {
     whole: PAGE + "M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2",
@@ -5668,7 +5853,7 @@
     close: "M4 4l8 8M12 4l-8 8"
   };
   var FileIcon = (p) => (() => {
-    var _el$ = _tmpl$15();
+    var _el$ = _tmpl$17();
     var _el$2 = _el$.firstChild;
     effect2(() => ICON2[p.name], (_v$, _$p) => {
       _v$ !== _$p && setAttribute(_el$2, "d", _v$);
@@ -5691,8 +5876,8 @@
     takeBack: () => takeBack,
     usedBefore: () => usedBefore
   });
-  var _tmpl$16 = /* @__PURE__ */ template(`<div class=fv-head><div class=fv-tabs role=tablist aria-label="Open files"></div><button type=button class="fv-btn fv-more"data-tip="All open files">`);
-  var _tmpl$28 = /* @__PURE__ */ template(`<div class=fv-tab role=tab><span><bdi></bdi></span><button type=button tabindex=-1><i class=ed-dot>`);
+  var _tmpl$18 = /* @__PURE__ */ template(`<div class=fv-head><div class=fv-tabs role=tablist aria-label="Open files"></div><button type=button class="fv-btn fv-more"data-tip="All open files">`);
+  var _tmpl$210 = /* @__PURE__ */ template(`<div class=fv-tab role=tab><span><bdi></bdi></span><button type=button tabindex=-1><i class=ed-dot>`);
   var MOST3 = 10;
   var [tabs, setTabs] = createSignal2([]);
   var openTabs = tabs;
@@ -5821,7 +6006,7 @@
       p.go(to);
       if (step2) row2?.querySelector("[aria-selected=true]")?.focus();
     };
-    var _el$ = _tmpl$16();
+    var _el$ = _tmpl$18();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     ref(() => {
@@ -5835,7 +6020,7 @@
       },
       children: (t) => {
         const on = () => t.path === p.on;
-        var _el$4 = _tmpl$28();
+        var _el$4 = _tmpl$210();
         var _el$5 = _el$4.firstChild;
         var _el$6 = _el$5.firstChild;
         var _el$7 = _el$5.nextSibling;
@@ -5917,10 +6102,10 @@
   };
 
   // src/app/Files.tsx
-  var _tmpl$17 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
-  var _tmpl$29 = /* @__PURE__ */ template(`<button type=button><!><!>`);
-  var _tmpl$37 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$47 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b>`);
+  var _tmpl$19 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
+  var _tmpl$211 = /* @__PURE__ */ template(`<button type=button><!><!>`);
+  var _tmpl$39 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$48 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b>`);
   var _tmpl$55 = /* @__PURE__ */ template(`<span><bdi> /`);
   var _tmpl$64 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
   var _tmpl$73 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><!><!><!><!>`);
@@ -6229,7 +6414,7 @@
   var nameOf2 = (path) => path.split(/[\\/]/).pop() || path;
   var folderOf = (path) => path.split(/[\\/]/).slice(0, -1).join("/") || (path.startsWith("/") ? "/" : "");
   var Stats = (p) => (() => {
-    var _el$ = _tmpl$17();
+    var _el$ = _tmpl$19();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     insert(_el$2, (() => {
@@ -6251,7 +6436,7 @@
     return _el$;
   })();
   var Button = (p) => (() => {
-    var _el$4 = _tmpl$29();
+    var _el$4 = _tmpl$211();
     var _el$5 = _el$4.firstChild;
     var _el$6 = _el$5.nextSibling;
     _el$4.addEventListener("click", () => p.press());
@@ -6264,7 +6449,7 @@
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$7 = _tmpl$37();
+          var _el$7 = _tmpl$39();
           insert(_el$7, () => {
             return p.word;
           });
@@ -6299,7 +6484,7 @@
       };
     };
     const folders2 = () => folderOf(short(p.at.path)).split("/").filter(Boolean).join(" / ");
-    var _el$8 = _tmpl$47();
+    var _el$8 = _tmpl$48();
     var _el$9 = _el$8.firstChild;
     var _el$10 = _el$9.firstChild;
     insert(_el$9, (() => {
@@ -6766,13 +6951,13 @@
     projectName: () => projectName,
     step: () => step
   });
-  var _tmpl$18 = /* @__PURE__ */ template(`<div class=l-project><button class=row aria-haspopup=menu><span>`);
-  var _tmpl$210 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
-  var _tmpl$38 = /* @__PURE__ */ template(`<div class=row role=menuitem tabindex=-1><span></span><small></small><!>`);
-  var _tmpl$48 = /* @__PURE__ */ template(`<i class=l-none>`);
+  var _tmpl$20 = /* @__PURE__ */ template(`<div class=l-project><button class=row aria-haspopup=menu><span>`);
+  var _tmpl$212 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
+  var _tmpl$310 = /* @__PURE__ */ template(`<div class=row role=menuitem tabindex=-1><span></span><small></small><!>`);
+  var _tmpl$49 = /* @__PURE__ */ template(`<i class=l-none>`);
   var _tmpl$56 = /* @__PURE__ */ template(`<button class=l-x tabindex=-1 data-tip="Forget this project">`);
   var _tmpl$65 = /* @__PURE__ */ template(`<button class=row role=menuitem tabindex=-1><span>`);
-  var _tmpl$74 = /* @__PURE__ */ template(`<div class=l-trust><div class=l-box role=alertdialog aria-modal=true aria-labelledby=lTrustT aria-describedby="lTrustP lTrustA"tabindex=-1><h2 id=lTrustT>Do you trust this folder?</h2><p id=lTrustP class=l-path></p><p id=lTrustA>mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p><div class=l-btns><button class=l-no>No</button><button class=l-yes>Yes, open it`);
+  var _tmpl$74 = /* @__PURE__ */ template(`<div class=l-trust><div class=l-box role=alertdialog aria-modal=true aria-labelledby=lTrustT aria-describedby="lTrustP lTrustA"tabindex=-1><h2 id=lTrustT>Do you trust this folder?</h2><p id=lTrustP class=l-path></p><p id=lTrustA>mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p><div class=l-btns>`);
   var BUSY = "Stop the run first";
   var TICK = "M3.5 8.6 6.6 11.5 12.6 5";
   var CROSS = "M4 4l8 8M12 4l-8 8";
@@ -6926,7 +7111,7 @@
   }
   var ProjectRow = (p) => {
     const off = () => p.busy ? "true" : void 0, why2 = () => p.busy ? BUSY : void 0;
-    var _el$ = _tmpl$18();
+    var _el$ = _tmpl$20();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     _el$2.addEventListener("click", () => {
@@ -6948,7 +7133,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$4 = _tmpl$210();
+          var _el$4 = _tmpl$212();
           var _el$5 = _el$4.firstChild;
           var _el$6 = _el$5.nextSibling;
           var _el$7 = _el$6.firstChild;
@@ -6964,7 +7149,7 @@
             keyed: (x) => x.path,
             children: (x) => {
               const on = () => x().path === now3().path;
-              var _el$8 = _tmpl$38();
+              var _el$8 = _tmpl$310();
               var _el$9 = _el$8.firstChild;
               var _el$10 = _el$9.nextSibling;
               var _el$11 = _el$10.nextSibling;
@@ -6987,7 +7172,7 @@
                   return _c$3() ? createComponent(LineIcon, {
                     d: TICK,
                     w: 1.4
-                  }) : _tmpl$48();
+                  }) : _tmpl$49();
                 };
               })(), _el$9);
               insert(_el$9, () => {
@@ -7107,8 +7292,6 @@
       var _el$19 = _el$18.nextSibling;
       var _el$20 = _el$19.nextSibling;
       var _el$21 = _el$20.nextSibling;
-      var _el$22 = _el$21.firstChild;
-      var _el$23 = _el$22.nextSibling;
       _el$16.addEventListener("click", (e) => {
         if (e.target === e.currentTarget) trust().answer(false);
       });
@@ -7120,19 +7303,23 @@
       insert(_el$19, () => {
         return trust().path;
       });
-      _el$22.addEventListener("click", () => trust().answer(false));
-      _el$23.addEventListener("click", (e) => {
-        if (!e.detail || e.detail === 1 && performance.now() - asked2 > 300) trust().answer(true);
-      });
+      insert(_el$21, createComponent(YesNo, {
+        yes: "Yes, open it",
+        no: "No",
+        answer: (yes) => trust().answer(yes)
+      }));
       return _el$16;
     })() : void 0;
   });
   function projectKey(e) {
-    const asked3 = trust();
-    if (asked3) {
+    const open2 = trust();
+    if (open2) {
       const buttons = [...box2?.querySelectorAll("button") ?? []], at4 = buttons.findIndex((b) => b === document.activeElement);
-      if (e.key === "Escape") asked3.answer(false);
-      else if (e.key === "Tab" || e.key === "ArrowLeft" || e.key === "ArrowRight") buttons[at4 < 0 ? 1 : 1 - at4]?.focus();
+      if (e.key === "Escape") open2.answer(false);
+      else if (e.key === "Enter" || e.key === " " && at4 === 1) {
+        if (at4 === 0 && !e.repeat) open2.answer(false);
+        else if (keySays(e, box2, asked2)) open2.answer(true);
+      } else if (e.key === "Tab" || e.key === "ArrowLeft" || e.key === "ArrowRight") buttons[at4 < 0 ? 1 : 1 - at4]?.focus();
       else return false;
       return true;
     }
@@ -7221,8 +7408,8 @@
     add(folders(paths), 0, -1);
     return rows2;
   }
-  function matching(paths, typed2) {
-    const words = typed2.toLowerCase().split(/\s+/).filter(Boolean);
+  function matching(paths, typed3) {
+    const words = typed3.toLowerCase().split(/\s+/).filter(Boolean);
     return words.length ? paths.filter((p) => {
       const low = p.toLowerCase();
       return words.every((w) => low.includes(w));
@@ -7239,10 +7426,10 @@
   }
 
   // src/app/Tree.tsx
-  var _tmpl$19 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
-  var _tmpl$211 = /* @__PURE__ */ template(`<div class=tree><label class=t-find><input type=text spellcheck=false autocomplete=off><!></label><div class=t-rows tabindex=-1><div role=tree><!><!></div><!><!>`);
-  var _tmpl$39 = /* @__PURE__ */ template(`<small data-tip="mentat's own copy">`);
-  var _tmpl$49 = /* @__PURE__ */ template(`<p>`);
+  var _tmpl$21 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
+  var _tmpl$213 = /* @__PURE__ */ template(`<div class=tree><label class=t-find><input type=text spellcheck=false autocomplete=off><!></label><div class=t-rows tabindex=-1><div role=tree><!><!></div><!><!>`);
+  var _tmpl$311 = /* @__PURE__ */ template(`<small data-tip="mentat's own copy">`);
+  var _tmpl$410 = /* @__PURE__ */ template(`<p>`);
   var _tmpl$57 = /* @__PURE__ */ template(`<p>First 5,000 files only`);
   var ROW4 = matchMedia("(pointer: coarse)").matches ? 30 : 24;
   var DEEP = 5;
@@ -7261,7 +7448,7 @@
   var [where, setWhere] = createSignal2("");
   var [why, setWhy] = createSignal2("");
   var [turned, setTurned] = createSignal2(/* @__PURE__ */ new Map());
-  var [typed, setTyped] = createSignal2("");
+  var [typed2, setTyped] = createSignal2("");
   var [from3, setFrom] = createSignal2(0);
   var [high3, setHigh3] = createSignal2(0);
   var [at2, setAt2] = createSignal2("");
@@ -7280,7 +7467,7 @@
   var rowsOf = (l) => {
     if (!mode()) return [];
     const hand = turned(), usual = mode() === "changes";
-    return typed().trim() ? treeRows(matching(pathsOf(l), typed()), () => true) : treeRows(pathsOf(l), (p) => hand.get(p) ?? usual);
+    return typed2().trim() ? treeRows(matching(pathsOf(l), typed2()), () => true) : treeRows(pathsOf(l), (p) => hand.get(p) ?? usual);
   };
   var rows = createMemo2(() => rowsOf(listing()));
   var marked = createMemo2(() => mode() === "files" ? above(states().keys()) : /* @__PURE__ */ new Set());
@@ -7311,7 +7498,7 @@
     sessionStorage.setItem(KEEP2, JSON.stringify({
       mode: mode(),
       folders: [...turned()],
-      from: typed() ? before2 : from3()
+      from: typed2() ? before2 : from3()
     }));
   };
   function scroll(to) {
@@ -7363,7 +7550,7 @@
     scroll(from3());
   }
   function type(text) {
-    if (text && !typed()) before2 = from3();
+    if (text && !typed2()) before2 = from3();
     setTyped(text);
     flush();
     setFrom(text ? 0 : Math.min(before2, most()));
@@ -7386,7 +7573,7 @@
   }
   function press2(r) {
     if (r.folder) {
-      if (!typed()) turn2(r);
+      if (!typed2()) turn2(r);
       return;
     }
     setAt2(r.path);
@@ -7397,7 +7584,7 @@
   }
   function reveal(path) {
     want = "";
-    if (!mode() || typed() || !path || !pathsOf(listing()).includes(path)) return;
+    if (!mode() || typed2() || !path || !pathsOf(listing()).includes(path)) return;
     if (under()) {
       if (path !== at2()) want = path;
       return;
@@ -7420,7 +7607,7 @@
       return true;
     };
     if (e.target === find) {
-      if (e.key === "Escape" && typed()) {
+      if (e.key === "Escape" && typed2()) {
         type("");
         if (find) find.value = "";
         return true;
@@ -7429,10 +7616,10 @@
         document.querySelector("#left .l-acts [aria-pressed=true]")?.focus();
         return true;
       }
-      if (e.key === "ArrowDown") return go2(typed() ? list3.findIndex((r) => !r.folder) : top3());
+      if (e.key === "ArrowDown") return go2(typed2() ? list3.findIndex((r) => !r.folder) : top3());
       if (e.key === "Enter") {
         const r = list3.find((x) => !x.folder);
-        if (typed() && r) press2(r);
+        if (typed2() && r) press2(r);
         return true;
       }
       return false;
@@ -7461,7 +7648,7 @@
         }
         return now4.folder ? go2(i + 1) : true;
       case "ArrowLeft":
-        if (now4.folder && now4.open && !typed()) {
+        if (now4.folder && now4.open && !typed2()) {
           press2(now4);
           return go2(i);
         }
@@ -7476,7 +7663,7 @@
     }
     if (e.key.length !== 1 || !find) return false;
     find.focus();
-    find.value = typed() + e.key;
+    find.value = typed2() + e.key;
     type(find.value);
     return true;
   }
@@ -7542,7 +7729,7 @@
       const f = near();
       return f && !p.roof && f.depth < DEEP && p.r.path.startsWith(f.path + "/") ? 15 + f.depth * STEP2 : -9;
     };
-    var _el$ = _tmpl$19();
+    var _el$ = _tmpl$21();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$2.nextSibling;
@@ -7592,7 +7779,7 @@
           state(),
           {
             roof: p.roof,
-            pick: Boolean(typed()) && p.r.path === first()
+            pick: Boolean(typed2()) && p.r.path === first()
           }
         ]),
         t: p.roof ? "true" : void 0,
@@ -7643,7 +7830,7 @@
     };
     const count = () => mode() === "changes" ? changedCount() : pathsOf(listing()).length;
     const hint = () => listing() === null ? "Reading files" : mode() === "changes" ? `${count()} changed ${count() === 1 ? "file" : "files"}` : `Filter ${count().toLocaleString("en")} ${count() === 1 ? "file" : "files"}`;
-    const empty = () => listing() === null || rows().length ? "" : why() || (typed() ? "No file has that name." : mode() === "changes" ? "No changes." : "No files in this project yet.");
+    const empty = () => listing() === null || rows().length ? "" : why() || (typed2() ? "No file has that name." : mode() === "changes" ? "No changes." : "No files in this project yet.");
     onSettled(() => {
       if (!box3) return;
       const el = box3, size = new ResizeObserver(() => {
@@ -7653,7 +7840,7 @@
       size.observe(el);
       return () => size.disconnect();
     });
-    var _el$5 = _tmpl$211();
+    var _el$5 = _tmpl$213();
     var _el$6 = _el$5.firstChild;
     var _el$7 = _el$6.firstChild;
     var _el$8 = _el$7.nextSibling;
@@ -7679,7 +7866,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$15 = _tmpl$39();
+          var _el$15 = _tmpl$311();
           insert(_el$15, where);
           return _el$15;
         })() : void 0;
@@ -7745,7 +7932,7 @@
       });
       return () => {
         return _c$4() ? (() => {
-          var _el$16 = _tmpl$49();
+          var _el$16 = _tmpl$410();
           insert(_el$16, empty);
           return _el$16;
         })() : void 0;
@@ -7764,7 +7951,7 @@
         e: !!Boolean(mode()),
         t: hint(),
         a: mode() === "changes" ? "Find a changed file" : "Find a file",
-        o: typed(),
+        o: typed2(),
         i: !!(from3() < most()),
         n: fits() * ROW4 + "px",
         s: mode() === "changes" ? "Changed files" : "Files",
@@ -7824,20 +8011,20 @@
   }
 
   // src/app/Left.tsx
-  var _tmpl$20 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
-  var _tmpl$212 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
-  var _tmpl$310 = /* @__PURE__ */ template(`<b class=state><!><!>`);
-  var _tmpl$410 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
+  var _tmpl$30 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
+  var _tmpl$214 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
+  var _tmpl$312 = /* @__PURE__ */ template(`<b class=state><!><!>`);
+  var _tmpl$411 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
   var _tmpl$58 = /* @__PURE__ */ template(`<svg class=work role=img aria-label=Working viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6">`);
   var _tmpl$66 = /* @__PURE__ */ template(`<button class=l-x data-tip="Delete chat">`);
   var _tmpl$75 = /* @__PURE__ */ template(`<div class=l-back>`);
   var _tmpl$84 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linejoin=round><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"></path><g fill=currentColor stroke=none><circle cx=6.2 cy=7.8 r=.9></circle><circle cx=9.8 cy=7.8 r=.9>`);
   var _tmpl$94 = /* @__PURE__ */ template(`<nav id=left aria-label=mentat><div class=l-acts><!><!><!><!><!><!></div><div class=l-list role=group aria-label=Chats></div><!><!>`);
-  var _tmpl$103 = /* @__PURE__ */ template(`<small class=l-n>`);
+  var _tmpl$102 = /* @__PURE__ */ template(`<small class=l-n>`);
   var _tmpl$112 = /* @__PURE__ */ template(`<div class=day>`);
   var ROW5 = 30;
   var SWAP = "mentat-swapped";
-  var MAC = navigator.platform.startsWith("Mac");
+  var MAC2 = navigator.platform.startsWith("Mac");
   var wide2 = matchMedia("(min-width: 900px)");
   var body2 = document.body.classList;
   var [got, setGot] = createSignal2(asRows({ type: "chats" }));
@@ -7910,7 +8097,7 @@
   }
   var Act = (p) => {
     const off = () => Boolean(p.leaves && got().busy);
-    var _el$ = _tmpl$20();
+    var _el$ = _tmpl$30();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     _el$.addEventListener("click", () => act(p.act));
@@ -7940,7 +8127,7 @@
   };
   var Chat = (p) => {
     const off = () => got().busy && !p.c.on;
-    var _el$4 = _tmpl$212();
+    var _el$4 = _tmpl$214();
     var _el$5 = _el$4.firstChild;
     var _el$6 = _el$5.nextSibling;
     var _el$7 = _el$6.nextSibling;
@@ -7958,7 +8145,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$8 = _tmpl$310();
+          var _el$8 = _tmpl$312();
           var _el$9 = _el$8.firstChild;
           var _el$10 = _el$9.nextSibling;
           insert(_el$8, (() => {
@@ -7966,7 +8153,7 @@
               return !!got().waiting;
             });
             return () => {
-              return _c$3() ? _tmpl$410() : void 0;
+              return _c$3() ? _tmpl$411() : void 0;
             };
           })(), _el$9);
           insert(_el$8, (() => {
@@ -8093,7 +8280,7 @@
           act: "files",
           name: "Files",
           get tip() {
-            return withKey("All files", "files", MAC);
+            return withKey("All files", "files", MAC2);
           },
           get on() {
             return treeMode() === "files";
@@ -8109,13 +8296,13 @@
           act: "changes",
           name: "Changes",
           get tip() {
-            return withKey("Changed files", "changes", MAC);
+            return withKey("Changed files", "changes", MAC2);
           },
           get on() {
             return treeMode() === "changes";
           },
           get end() {
-            var _el$27 = _tmpl$103();
+            var _el$27 = _tmpl$102();
             insert(_el$27, (() => {
               var _c$5 = memo(() => {
                 return changedCount() > 999;
@@ -8162,7 +8349,7 @@
           act: "settings",
           name: "Settings",
           get tip() {
-            return withKey("Settings", "settings", MAC);
+            return withKey("Settings", "settings", MAC2);
           },
           get children() {
             return createComponent(LineIcon, {
@@ -8248,7 +8435,7 @@
   var main_exports = {};
 
   // src/app/keys.ts
-  var MAC2 = navigator.platform.startsWith("Mac");
+  var MAC3 = navigator.platform.startsWith("Mac");
   var page2 = document.body.classList;
   var at3 = (sel) => document.querySelector(sel);
   var inside2 = (el) => Boolean(el?.contains(document.activeElement));
@@ -8303,7 +8490,7 @@
   };
   function mountKeys() {
     window.addEventListener("keydown", (e) => {
-      const what = e.isComposing ? "" : actOf(e, document.activeElement?.id === "input", MAC2);
+      const what = e.isComposing ? "" : actOf(e, document.activeElement?.id === "input", MAC3);
       if (!what) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -8388,7 +8575,7 @@
     }
     const items2 = recs(models).map((m) => ({ value: str2(m.name), icon: "models", label: str2(m.name), about: str2(m.size) }));
     const name = await one({ title: "Remove a model", hint: "The one to delete from this computer", items: items2, empty: "No local models installed." });
-    if (name && await confirm(`Delete local model ${name}?`, "Delete", true)) post({ type: "engine", act: "remove", name });
+    if (name && await confirm(`Delete local model ${name}?`, "Delete", "trash")) post({ type: "engine", act: "remove", name });
   }
   async function history(ticking = false) {
     if (!ticking) post({ type: "list_sessions" });
@@ -8418,7 +8605,7 @@
     }
   }
   async function clearHistory() {
-    if (!past().length || !await confirm(`Delete all ${n(past().length, "past chat")}?`, "Delete", true)) return;
+    if (!past().length || !await confirm(`Delete all ${n(past().length, "past chat")}?`, "Delete", "trash")) return;
     post({ type: "clear_history" });
     notice({ notice: "chats", text: "Chat history cleared" });
   }
@@ -8447,7 +8634,7 @@
       { value: "open_rules", icon: "edit", label: "Edit rules", about: "opens your rules file" },
       { value: "reset_rules", icon: "reset", label: "Reset to defaults", about: "back to the built-in list" }
     ] });
-    if (what === "reset_rules" && !await confirm("Replace your rules file with the built-in list?", "Reset", true)) return;
+    if (what === "reset_rules" && !await confirm("Replace your rules file with the built-in list?", "Reset", "reset")) return;
     if (what) post({ type: what });
   }
   var editFile = (path) => {
@@ -8734,7 +8921,7 @@
   ]) mount();
 
   // src/app/app.js
-  window.mentatApp = { Dialogs: Dialogs_exports, Editor: Editor_exports, FileText: FileText_exports, Files: Files_exports, Left: Left_exports, Tabs: Tabs_exports, Tree: Tree_exports, dialogBoxes: dialogBoxes_exports, dialogIcons: dialogIcons_exports, dialogList: dialogList_exports, dialogNotices: dialogNotices_exports, fileicons: fileicons_exports, filetypes: filetypes_exports, leftProjects: leftProjects_exports, main: main_exports };
+  window.mentatApp = { Dialogs: Dialogs_exports, Editor: Editor_exports, FileText: FileText_exports, Files: Files_exports, Keycap: Keycap_exports, Left: Left_exports, Tabs: Tabs_exports, Tree: Tree_exports, YesNo: YesNo_exports, dialogBoxes: dialogBoxes_exports, dialogIcons: dialogIcons_exports, dialogList: dialogList_exports, dialogNotices: dialogNotices_exports, fileicons: fileicons_exports, filetypes: filetypes_exports, leftProjects: leftProjects_exports, main: main_exports };
 })();
 /*! The file icons come from Seti UI (https://github.com/jesseweed/seti-ui), the ones VS Code shows. MIT License.
 Copyright (c) 2014 Jesse Weed
