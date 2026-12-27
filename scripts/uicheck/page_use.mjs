@@ -71,7 +71,7 @@ async function main() {
   await shows("#fileView", "amount >= FREE");
   await shot("card");
   ok(read("checkout.py").includes("amount > FREE"), "a change shows beside the chat before the yes");
-  await cdp("Page.reload");
+  await page.reload();
   await gone("#fileView");
   await click(".card button", "Open diff");
   await shows("#fileView", "amount >= FREE");
@@ -175,7 +175,7 @@ async function main() {
   await until("the first project", async () => (await text("#left .l-project .row")) === "shop");
   await click("#left .chat", "ship free");
   await shows("#log", "ship free please");
-  await cdp("Page.reload");
+  await page.reload();
   await shows("#log", "ship free please");
   ok(true, "back in the first project its chat opens, also after a reload");
 
@@ -193,6 +193,7 @@ async function main() {
   await shot("search");
   await key("Enter");
   await shows("#log", "Hello there.");
+  await until("its row", () => spot("#left .chat[aria-current]", "A question"));  // the rows move up to here
   ok(true, "Search finds a chat and opens it");
   await hover("#left .chat:not([aria-current])", "ship free"); await click("#left .chat .l-x", "ship free");
   await until("one chat less", async () => !(await text("#left .l-list")).includes("ship free"));
