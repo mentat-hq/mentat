@@ -17,6 +17,7 @@ import glob
 import hashlib
 import json
 import os
+import platform
 import re
 import secrets
 import shlex
@@ -1438,12 +1439,21 @@ def gap() -> str:
     if scope.others():
         kernel = os.uname().release
         how = ("Switch on its Landlock protection" if tuple(map(int, re.findall(r"\d+", kernel)[:2])) >= (6, 12) else
-               "In Windows, run: wsl --update" if "microsoft" in kernel.lower() else "Update its kernel or the system")
+               "In Windows, run: wsl --update" if "microsoft" in kernel.lower() else
+               "Run: sudo apt install linux-generic-hwe-24.04" if _ubuntu_2404(kernel) else "Update its kernel or the system")
         return f"A command could reach your screen or other programs. Sietch needs Linux 6.12 or later with Landlock for that, and this is {kernel.split('-')[0]}. {how}, then restart"
     try:
         return "" if _holds() else "Sietch doesn't hold on this computer: a test command read or changed something outside its folder"
     except (OSError, subprocess.SubprocessError):
         return "Sietch didn't start a test command on this computer"
+
+
+def _ubuntu_2404(kernel: str) -> bool:
+    """With a kernel for PCs (not a cloud's or a small board's): Ubuntu offers a newer one there."""
+    with contextlib.suppress(OSError):
+        about = platform.freedesktop_os_release()
+        return (about.get("ID"), about.get("VERSION_ID")) == ("ubuntu", "24.04") and bool(re.fullmatch(r"6\.(8|11)\..*-generic", kernel))
+    return False
 
 
 def _holds() -> bool:

@@ -125,6 +125,33 @@ def test_setup_tries_the_sandbox_for_real(monkeypatch):
         sietch.ROOM.end()
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux only")
+def test_a_program_that_hides_what_it_has_open_counts_too(old, monkeypatch):
+    name = f"mentat-hidden-{os.getpid()}"
+    monkeypatch.setattr(scope, "_bus", lambda: False)
+    code = f"import ctypes, socket; s = socket.socket(socket.AF_UNIX); s.bind(chr(0) + '{name}'); s.listen(); ctypes.CDLL(None).prctl(4, 0); print(1, flush=True); input()"
+    with subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
+        p.stdout.readline()
+        with open("/proc/net/unix") as f:
+            mine = f"socket:[{next(x.split()[6] for x in f if name in x)}]"
+        assert mine in scope._own_sockets()
+        monkeypatch.setattr(scope, "_open_files", lambda *a: None)  # as another user than root sees it
+        assert scope.others()
+        monkeypatch.setattr(scope, "_open_files", lambda pid, here, files: files[False].add(mine))
+        monkeypatch.setattr(scope, "_own_sockets", lambda: {mine})
+        assert not scope.others()  # a command's own server
+        p.communicate(b"\n")
+
+
+def test_setup_names_the_newer_kernel_that_ubuntu_offers(old, monkeypatch):
+    monkeypatch.setattr(sietch, "missing", lambda: ""), monkeypatch.setattr(scope, "others", lambda: True)
+    newer, other = "linux-generic-hwe-24.04, then restart", "Update its kernel or the system, then restart"
+    for version, kernel, said in (("24.04", "6.8.0-155-generic", newer), ("24.04", "6.8.0-1021-aws", other), ("24.04", "5.15.0-130-generic", other), ("22.04", "6.8.0-155-generic", other)):
+        monkeypatch.setattr(sietch.os, "uname", lambda k=kernel: SimpleNamespace(release=k))
+        monkeypatch.setattr(sietch.platform, "freedesktop_os_release", lambda v=version: {"ID": "ubuntu", "VERSION_ID": v})
+        assert said in sietch.gap()
+
+
 @real
 def test_when_the_network_cut_fails_too_it_asks(place, old, monkeypatch):  # noqa: F811
     monkeypatch.setenv("MENTAT_NETGATE", "1")
