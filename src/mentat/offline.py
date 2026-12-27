@@ -37,8 +37,12 @@ def turn_on(r: Runner) -> None:
     r.write(FLAG, "on\n")
 
 
-def turn_off(r: Runner) -> None:
-    if not r.dry_run:
+def turn_off(r: Runner, keep: bool = False) -> None:
+    """keep: only Ollama's firewall rule goes. Offline mode stays on, for a mentat that is installed again."""
+    if keep:
+        if not FLAG.exists() and was_enabled():
+            turn_on(r)
+    elif not r.dry_run:
         FLAG.unlink(missing_ok=True)
     if not RULES_PATH.exists() and not was_enabled():
         return  # no rule left from Ollama, so nothing needs sudo

@@ -134,7 +134,7 @@ def test_a_folder_that_only_has_the_demos_name_is_not_trusted(window, capsys, tm
 
 
 def test_uninstall_takes_the_app_out(pc, monkeypatch, capsys):
-    monkeypatch.setattr(cli.offline, "turn_off", lambda r: None)
+    monkeypatch.setattr(cli.offline, "turn_off", lambda r, keep: None)
     monkeypatch.setattr(engine, "uninstall", lambda: None)
     assert cli.main(["uninstall", "--yes", "--dry-run"]) == 0 and "out of your apps" not in capsys.readouterr().out
     assert cli.main(["uninstall", "--yes"]) == 0 and "out of your apps" in capsys.readouterr().out
