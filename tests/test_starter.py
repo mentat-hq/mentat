@@ -344,6 +344,22 @@ def test_start_gives_up_when_the_page_ends(pc, monkeypatch):
     assert starter.start() is False
 
 
+@pytest.mark.parametrize("written", [False, True])
+def test_a_start_killed_while_it_is_turned_on_doesnt_look_turned_off(pc, monkeypatch, written):
+    real = starter._put
+
+    def killed(file, text):
+        if written:
+            real(file, text)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(starter, "_put", killed)
+    with pytest.raises(KeyboardInterrupt):
+        starter.boot(True)
+    assert not starter.declined()
+    monkeypatch.setattr(starter, "_put", real)
+    assert starter.boot(True) and starter.boot() and not starter.declined()
+
+
 # ---------- the window ----------
 
 def test_the_browser_gets_the_address_and_the_command_line_does_not(pc):

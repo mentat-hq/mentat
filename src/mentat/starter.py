@@ -339,6 +339,10 @@ def boot(on: bool | None = None) -> bool:
         raise ValueError(SUDO if _sudo() else "The mentat command isn't installed")
     before = _unit().read_text(encoding="utf-8") if boot() else None
     try:
+        if before is None and not _unit().exists():  # its link first: killed between the two, it would look turned off for good
+            wants.parent.mkdir(parents=True, exist_ok=True)
+            wants.unlink(missing_ok=True)
+            wants.symlink_to(_unit())
         _put(_unit(), _service(mentat))
     except OSError as e:
         raise ValueError(str(e)) from None
