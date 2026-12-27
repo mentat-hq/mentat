@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, access, engine, other_agents, settings, webengine
+from . import __version__, access, engine, other_agents, release, settings, webengine
 from .settings import ALLOW, TABLE
 
 if TYPE_CHECKING:
@@ -167,8 +167,6 @@ class Settings:
         if action in ("start", "stop", "unload"):
             webengine.power(self.host, action)
             self.look()
-        elif action == "update":
-            self.host.on_message({"type": "update"})
         elif action == "auto_presets":
             self.host.send({"type": "edit_presets"})
         elif action == "init":
@@ -198,7 +196,7 @@ class Settings:
         if "action" in spec:
             return {"control": "action", **spec, "key": f"action:{spec['action']}", "ollama": self.engine, "model": now["model"]}
         if spec.get("info") == "version":
-            return {**spec, "control": "version", "key": "info:version", "value": __version__, "agentVersion": self.agent,
+            return {**spec, "control": "version", "key": "info:version", "value": __version__, "agentVersion": self.agent, "back": (release.before(__version__) or ("",))[0],
                     "description": "Agent differs" if self.agent and self.agent != __version__ else "Agent and page"}
         if "info" in spec:
             left = {**self.sites, "open": max(0.0, self.until - time.monotonic())} if self.sites else None

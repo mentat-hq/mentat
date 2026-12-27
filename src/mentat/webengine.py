@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, engine, llamacpp, sources, tui
+from . import __version__, engine, llamacpp, release, sources, tui
 from .system import Runner
 from .webfiles import _which
 
@@ -41,7 +41,7 @@ def power(host: Host, act: str) -> None:
 
 
 class Engine:
-    KINDS = frozenset({"engine", "engine_models", "update", "notice_stop"})
+    KINDS = frozenset({"engine", "engine_models", "update", "update_back", "notice_stop"})
 
     def __init__(self, host: Host):
         self.host = host
@@ -66,6 +66,9 @@ class Engine:
             self.models(m)
         elif kind == "update":
             self.start("update", "Updating mentat", ["update"], self.updated, stop=False)
+        elif kind == "update_back":
+            if found := release.before(__version__):
+                self.start("update", f"Going back to mentat {found[0]}", ["update", "--back"], lambda code, said: self.updated(code, said, found[0]), stop=False)
         elif kind == "notice_stop":
             self.stop(m.get("notice"))
         elif act in FAILED:
@@ -127,13 +130,15 @@ class Engine:
         self.host.settings_changed()
         self.host.start()  # it had ended without a model
 
-    def updated(self, code: int, said: str) -> None:
+    def updated(self, code: int, said: str, back: str = "") -> None:
         if code:
-            self.host.notice("update", "error", f"mentat wasn't updated: {_last(said)}")
+            self.host.notice("update", "error", (f"mentat didn't go back to {back}" if back else "mentat wasn't updated") + f": {_last(said)}")
         elif "already up to date" in said:
             self.host.notice("update", "info", "mentat is up to date.")
         else:
-            self.host.notice("update", "info", "mentat is updated. The new version counts once this page starts again.")
+            self.host.notice("update", "info", f"mentat {back} is back. It counts once this page starts again." if back else
+                             "mentat is updated. The new version counts once this page starts again.")
+            self.host.settings.state()  # its way back is another one now
 
     def start(self, at: str, title: str, words: list[str], done, stop: bool = True) -> None:
         with self.lock:

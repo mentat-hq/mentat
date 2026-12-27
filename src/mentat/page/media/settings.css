@@ -259,6 +259,7 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .act.danger { color: var(--m-danger); }
 .act.danger:hover { color: var(--m-danger); border-color: var(--m-danger); background: color-mix(in srgb, var(--m-danger) 12%, transparent); }
 .act.danger.armed { color: var(--vscode-editor-background); border-color: var(--m-danger); background: var(--m-danger); }  /* filled: one more press does it */
+.act.armed:not(.danger) { color: var(--vscode-editor-background); border-color: var(--vscode-foreground); background: var(--vscode-foreground); }
 .act[hidden] { display: none; }
 .act[aria-expanded="true"] { color: var(--vscode-foreground); border-color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 

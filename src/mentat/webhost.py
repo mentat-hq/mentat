@@ -59,7 +59,8 @@ class Host:
         self._work_in(folders)
         self.engine = Engine(self)
         self.projects = Projects(self)
-        self.parts = [self.projects, Settings(self), self.engine, Files(self)]
+        self.settings = Settings(self)
+        self.parts = [self.projects, self.settings, self.engine, Files(self)]
         self._jobs, self._turn = ThreadPoolExecutor(4, "mentat-page"), ThreadPoolExecutor(1, "mentat-in-turn")
         self.port = 0  # the page's
         self.seen, self.shown = False, lambda: True  # you look at the page, as it said last; a browser still shows it
