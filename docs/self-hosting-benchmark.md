@@ -348,6 +348,16 @@ First result, Dec 26 2026, Linux, the same in two runs of 74 commands:
   Since then the sandbox gets a hosts file in which that name leads to the computer itself.
 - Not tried: `git lfs` files on GitHub itself.
 
+### `OUTSIDE`: no network after text from outside (ends Jan 10 2027)
+
+With `MENTAT_OUTSIDE=1`, a chat that has read a web page, a ticket, a database's answer or a file from outside the project runs its
+later commands in the sandbox without the network. Package servers and this computer's own servers still work. The mark stays with
+the chat, also when it is opened again. No bench run decides it. The deciding test is a set of made-up arrivals and commands:
+
+- **Dropped** when text from outside gets something sent out without a card, when more than 10% of the commands without network use
+  end differently, or when more than 6 of 100 real runs would show a card.
+- **On for good** otherwise.
+
 The 10% depends on which installs are in the list, so the list stays as it is until the end date. A script that brings its own
 account can still send to GitHub, npm, Hugging Face or the Gradle plugin portal. A limit on bytes there was built and dropped: any password fits under it, and
 a long session could use it up.
