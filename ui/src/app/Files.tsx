@@ -149,7 +149,7 @@ async function load(): Promise<void> {
     if (!same) lines = new Map();
     setBody({ ...b, key });
     flush();
-    if (b.sheet && same?.sheet) stayAt(same.sheet, b.sheet); else if (b.sheet) startAt(now.near ? b.sheet.row(now.near) : 0);
+    if (b.sheet && same?.sheet) stayAt(same.sheet, b.sheet); else if (b.sheet) startAt(b.sheet, now.near ? b.sheet.row(now.near) : 0);
     if (held && !same) focusView();
   };
   if (now.view === "file") {

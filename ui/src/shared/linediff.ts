@@ -4,15 +4,16 @@
 /** A piece of the line: in both, only in the old one, only in the new one, or old spaces that are gone and aren't drawn. */
 export interface Bit { as: "same" | "old" | "now" | "cut"; text: string }
 export interface Pair { gone: number; come: number; bits: Bit[] | null; share: number; old: Span[]; now: Span[] }  // bits: null when it stays two lines
-type Span = [from: number, to: number];
+export type Span = [from: number, to: number];
 interface Place { old: string; now: string }
 
-const PLACES = 3, PIECE = 24, STRUCK = 40, NEW = 40;  // changed places in a line, letters of one old piece, of all, of the new ones when they are spread
+const PLACES = 3, PIECE = 24, STRUCK = 40, NEW = 40, ALL = 80;  // changed places in a line, letters of one old piece, of all; when they are spread, of the new ones that replace something, of all new ones
 const WORDS = 200, AHEAD = 6, RUN = 100, LEFT = 3;  // words compared on each side, new lines looked through for an old one's new self, lines of one change, lines left between two pairs
 const WORK = 2e7;  // words held against words in one file, about 0.2 s: what comes after stays as it is
 
 // An operator is one word, so is a number with its decimals: `>` that became `>=` is a changed sign, not a sign more.
-const TOKEN = /===|!==|\*\*=|\/\/=|\?\?=|\.\.\.|==|!=|<=|>=|=>|->|&&|\|\||\?\?|\?\.|\+=|-=|\*=|\/=|\*\*|\/\/|<<|>>|:=|::|\+\+|--|\d+(?:\.\d+)+|[\p{L}\p{M}\p{N}_]+|\s+|[^\p{L}\p{M}\p{N}_\s]/gu;
+// A mark belongs to what stands before it: an accent to its letter, the sign that makes ✔ an emoji to the ✔.
+const TOKEN = /(?:===|!==|\*\*=|\/\/=|\?\?=|\.\.\.|==|!=|<=|>=|=>|->|&&|\|\||\?\?|\?\.|\+=|-=|\*=|\/=|\*\*|\/\/|<<|>>|:=|::|\+\+|--|\d+(?:\.\d+)+|[\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*|\s+|[^\p{L}\p{N}_\s])\p{M}*/gu;
 const split = (s: string): string[] => s.match(TOKEN) ?? [];
 const letters = (s: string): number => s.replace(/[^\p{L}\p{M}\p{N}_]/gu, "").length;
 const solid = (all: string[]): number => all.filter((w) => w.trim()).length;
@@ -42,14 +43,20 @@ function places(a: string[], b: string[], spent: { work: number }): (string | Pl
     else if (j >= y.length || (i < x.length && at(i + 1, j) >= at(i, j + 1))) differ(x[i++] ?? "", ""); else differ("", y[j++] ?? "");
   }
   same(a.slice(a.length - end).join(""));
-  return withMinus(out);
+  return settled(out);
 }
 /** A minus that belongs to a number or a name takes it along: a sign that flipped must not be missed. */
-function withMinus(all: (string | Place)[]): (string | Place)[] {
+function settled(all: (string | Place)[]): (string | Place)[] {
   const out: (string | Place)[] = [];
   all.forEach((c, i) => {
     const before = all[i - 1], after = all[i + 1];
     if (c === "") return;
+    if (typeof c !== "string" && !(c.old + c.now).trim()) {  // more or fewer spaces: only those are the change
+      let n = 0;
+      while (n < c.old.length && c.old[n] === c.now[n]) n++;
+      if (n) out.push(c.now.slice(0, n));
+      c.old = c.old.slice(n); c.now = c.now.slice(n);
+    }
     out.push(c);
     if (typeof c === "string" || typeof after !== "string" || !((c.old === "-" && !c.now) || (c.now === "-" && !c.old)) || /[\p{L}\p{N}_)\]]$/u.test(typeof before === "string" ? before : "")) return;
     const its = /^[\p{L}\p{N}_]+(?:\.\d+)*/u.exec(after)?.[0] ?? "";
@@ -74,9 +81,12 @@ function tidy(bits: Bit[]): Bit[] {
   return out;
 }
 
+/** A change of characters that nobody sees, such as a space without width, stays two lines: in one it would look like no change. */
+const shown = (bits: Bit[]): Bit[] | null => (bits.some((b) => b.as !== "same" && /^\p{M}|[^\P{C}\t]|[^\P{Z} ]/u.test(b.text)) ? null : bits);
+
 function small(all: (string | Place)[]): boolean {
   const its = all.filter((c) => typeof c !== "string"), sum = (of: "old" | "now"): number => its.reduce((n, c) => n + c[of].length, 0);
-  return its.length > 0 && its.length <= PLACES && its.every((c) => c.old.length <= PIECE) && sum("old") <= STRUCK && (its.length === 1 || sum("now") <= NEW);
+  return its.length > 0 && its.length <= PLACES && its.every((c) => c.old.length <= PIECE) && sum("old") <= STRUCK && (its.length === 1 || (sum("now") <= ALL && its.reduce((n, c) => n + (c.old ? c.now.length : 0), 0) <= NEW));
 }
 /** Where the changed pieces are in one of the two lines. */
 function spans(all: (string | Place)[], of: "old" | "now"): Span[] {
@@ -89,7 +99,7 @@ function spans(all: (string | Place)[], of: "old" | "now"): Span[] {
 /** The two as an old line and its new self; null when they have too little in common. alone: the only two left between their neighbours. */
 function compare(old: string, now: string, spent: { work: number }, alone: boolean): Omit<Pair, "gone" | "come"> | null {
   const text = old.trim();
-  if (text && old !== now && text === now.trim()) return { bits: spacing(old, now), share: 1, old: [], now: [] };
+  if (text && old !== now && text === now.trim()) return { bits: shown(spacing(old, now)), share: 1, old: [], now: [] };
   const a = split(old), b = split(now), all = places(a, b, spent);
   if (!all) return null;
   const kept = all.filter((c) => typeof c === "string").join(""), n = letters(kept), least = Math.min(letters(old), letters(now));
@@ -98,7 +108,7 @@ function compare(old: string, now: string, spent: { work: number }, alone: boole
   // can only have become the other one, so there a sign is enough: `limit = 100` that is now `rows = 250`.
   const like = least > 0 && (n * 5 >= least * 2 || (n >= 2 && signs * 5 >= Math.max(solid(a), solid(b)) * 3));
   if (!like && !(alone && few && signs)) return null;
-  const bits = few ? tidy(all.flatMap((c): Bit[] => (typeof c === "string" ? [{ as: "same", text: c }] : [{ as: "old", text: c.old }, { as: "now", text: c.now }]))) : null;
+  const bits = few ? shown(tidy(all.flatMap((c): Bit[] => (typeof c === "string" ? [{ as: "same", text: c }] : [{ as: "old", text: c.old }, { as: "now", text: c.now }])))) : null;
   return { bits, share: n / Math.max(1, letters(old), letters(now)), old: spans(all, "old"), now: spans(all, "now") };
 }
 

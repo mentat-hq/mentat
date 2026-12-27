@@ -13,7 +13,7 @@ pytestmark = pytest.mark.skipif(not shutil.which("node") or not (UI / "node_modu
 
 RUN = """
 import { build } from "esbuild";
-const code = 'export * from "./src/shared/linediff"; export * from "./src/app/filediff"; export * from "./src/app/filesheet";';
+const code = 'export * from "./src/shared/linediff"; export * from "./src/app/filediff"; export * from "./src/app/filesheet"; export * from "./src/app/filewrap";';
 const r = await build({ stdin: { contents: code, resolveDir: ".", loader: "ts" }, bundle: true, write: false, format: "esm" });
 const m = await import("data:text/javascript;base64," + Buffer.from(r.outputFiles[0].text).toString("base64"));
 const given = JSON.parse(process.argv[1]);
@@ -80,3 +80,30 @@ def test_a_huge_change_opens_at_once():
               " const d = []; for (let i = 0; i < 20000; i += 50) d.push('@@ -1,50 +1,50 @@', ...o.slice(i, i + 50), ...n.slice(i, i + 50));"
               " const rows = m.parseDiff(d.join('\\n')), t = performance.now(); m.drawn(rows); return performance.now() - t; })()", 0)
     assert ms < 5000  # about 0.3 s; without its limit about 4 times that
+
+
+def wrapped(fit, *lines):
+    """Which rows take more lines when `fit` letters have room: the pieces of each, where the rows begin, the row at line 2."""
+    diff = "\n".join(["@@ -1,9 +1,9 @@", *lines]) + "\n"
+    return node(f"(() => {{ const s = m.diffSheet(m.parseDiff(given), 'a.py'), f = m.flow(s, {fit});"
+                " return { rows: [...f.breaks].map(([i, b]) => [i, [0, ...b].map((a, n) => s.texts[i].slice(a, b[n]))]), tops: f.tops, wide: f.wide, at2: m.rowAt(f, 2) }; })()", diff)
+
+
+def test_only_a_line_with_an_edit_past_the_edge_wraps():
+    call = "    total = add(first_number, second_number, third_number, "
+    plain = " " + "a_long_line_that_nobody_changed " * 3
+    got = wrapped(60, plain, f"-{call}limit=100)", f"+{call}max_rows=250)", "-size = 1  # " + "why " * 20, "+size = 2  # " + "why " * 20)
+    row, lines = got["rows"][0]
+    assert len(got["rows"]) == 1, "the unchanged line and the edit in view stay one line"
+    assert "".join(lines).count("limit") == 1 and "limitmax_rows=100250)" in lines[1], "the edit isn't cut in two"
+    assert got["tops"][row + 1] - got["tops"][row] == len(lines) == 2 and got["at2"] == row
+    assert wrapped(200, plain, f"-{call}limit=100)", f"+{call}max_rows=250)")["rows"] == [], "with room for it nothing wraps"
+    assert wrapped(0, f"-{call}limit=100)", f"+{call}max_rows=250)")["rows"] == [], "nor before the width is known"
+    tail = wrapped(60, f"-{call}limit=100)  # {'why ' * 40}", f"+{call}max_rows=250)  # {'why ' * 40}")
+    assert len(tail["rows"][0][1]) == 2 and tail["wide"] > 160, "what follows the last edit runs on"
+    deep = wrapped(60, f"-{' ' * 20}limit=100, {call}limit=100)", f"+{' ' * 20}limit=100, {call}max_rows=250)")["rows"][0][1]
+    assert deep[0].strip() and node("m.inset(given, 60)", " " * 20 + "x") == 22, "later lines never stand left of the first"
+    rewritten = wrapped(60, f"-{call}one, two, three, four, five)", f"+{call}six(two), seven(one, 3), eight[4], nine.ten)")
+    assert len(rewritten["rows"]) == 2, "two rows wrap too when a marked word is past the edge"
+    far = "word " * 100
+    assert wrapped(60, f"-{far}limit=100)", f"+{far}max_rows=250)")["rows"] == [], "nor over four lines"
