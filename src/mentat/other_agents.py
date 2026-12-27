@@ -30,7 +30,9 @@ AGENTS = {"claude", "agy", "kiro-cli", "codex", "gemini", "copilot", "cursor-age
 _PACKAGES = {"claude-code": "claude", "gemini-cli": "gemini", "opencode-ai": "opencode", "aider-chat": "aider", "qwen-code": "qwen"}
 _ONLY_ASKS = {"--version", "-V", "--help", "-h"}  # starts nothing (aider's -v is "verbose")
 # Options that switch an agent's own rules off or load others from a file
-_UNCHECKED = re.compile(r"\s-\S*(dangerous|bypass|yolo|full-auto|mcp-config|settings|allow-all|trust-all|yes-always)", re.I)
+_UNCHECKED = re.compile(r"-.*(dangerous|bypass|yolo|full-auto|mcp-config|settings|allow-all|trust-all|trust-tools|yes-always|permission|"
+                        r"allowed-?tools|approval|[*?\[])", re.I | re.S)  # a file's name can stand in for * ? [
+_UNCHECKED_SHORT = {"kiro-cli": "a", "codex": "asc", "gemini": "y", "qwen": "y", "crush": "y", "cline": "y", "cursor-agent": "f"}
 _WRAPPERS = _BLIND - {"cd", "pushd", "popd", "source", ".", "eval", "function", "alias", "trap",
                       # another computer, container or user: the next word is a host, a file or an image
                       "ssh", "slogin", "mosh", "sshfs", "ssh-copy-id", "scp", "rsync", "sftp", "docker", "docker-compose", "podman",
@@ -43,11 +45,23 @@ _RUNNERS = {"npx": (), "bunx": (), "uvx": (), "npm": ("exec", "x"), "pnpm": ("dl
             "bun": ("x",), "uv": ("run", "tool"), "pipx": ("run",)}
 
 
+def _unchecked(text: str) -> bool:
+    """Does an option of this agent's command switch its own rules off? Quotes don't hide it, and a prompt isn't one."""
+    try:
+        name, *rest = (word for word, _ in _tokenize(text))
+    except ValueError:
+        return True
+    short = _UNCHECKED_SHORT.get(name)
+    return any(_UNCHECKED.match(w) or short and re.match(rf"-\w*[{short}]", w) for w in rest)
+
+
 def _agent(prog: str, rest: list[str]) -> str:
     if prog in AGENTS:
         return "" if len(rest) == 1 and rest[0] in _ONLY_ASKS else prog
     if prog == "gh" and rest[:1] == ["copilot"]:
         return "copilot"
+    if prog == "kiro" and rest[:1] == ["chat"]:  # without it, it opens the editor
+        return "kiro"
     return "aider" if prog.startswith("python") and rest[:2] == ["-m", "aider"] else ""
 
 
@@ -120,13 +134,15 @@ def allowed(ui, command: str) -> bool:
     """Runs without a card and outside the write sandbox, because an agent keeps its sign-in and chats in the home folder.
     So nothing else may ride along: only the installed agent by its bare name, with its own rules on, and commands that
     just read. For the check of files and redirects the agent counts as an echo. The rest goes the usual way."""
-    if choice(ui) != "allow" or not getattr(ui, "hands_off", None) or _UNCHECKED.search(command):
+    if choice(ui) != "allow" or not getattr(ui, "hands_off", None):
         return False
     agents = 0
     for text, _ in each_command(command):
         if not (words := text.split()):
             continue
         if words[0] in AGENTS and _installed(ui, words[0]):
+            if _unchecked(text):
+                return False
             agents, text = agents + 1, text.replace(words[0], "echo", 1)
         elif words[0] not in _ONLY_READS:
             return False

@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -263,6 +264,20 @@ def test_allow_covers_only_the_agent(run, fake_agent, tmp_path: Path, monkeypatc
     monkeypatch.setenv("PATH", f"{run.proj / 'bin'}:{os.environ['PATH']}")
     a.ui.other_agents = "allow"
     assert not other_agents.allowed(a.ui, "aider -m x")
+
+
+def test_an_agent_that_never_asks_gets_no_free_pass(run, fake_agent, tmp_path: Path):
+    a = run([_say("hi")])[1]
+    a.ui.other_agents = "allow"
+    for name in ("kiro-cli", "codex"):
+        shutil.copy(tmp_path / "bin/aider", tmp_path / "bin" / name)
+    for ok in ("kiro-cli chat --no-interactive 'look at a.txt'", "codex exec 'fix the -a option'", "cat -A a.txt | codex exec x", "aider -m 'what --yolo does'"):
+        assert other_agents.allowed(a.ui, ok), ok
+    for no in ("kiro-cli chat -a x", "kiro-cli chat --no-interactive --trust-tools=* x", "kiro-cli chat --trust-all-tools x", "codex -a never x",
+               "cat a.txt | codex -a=never x",
+               "kiro-cli chat \"--trust-tools=*\" x", "kiro-cli chat '-a' x", "kiro-cli chat -\\a x", "kiro-cli chat -na x", "kiro-cli chat -[a] x",
+               "codex exec -s danger-full-access x", "codex --ask-for-approval never x", "aider --permission-mode bypassPermissions x"):
+        assert not other_agents.allowed(a.ui, no), no
 
 
 def test_a_push_beside_an_allowed_agent_still_asks(run, fake_agent):
