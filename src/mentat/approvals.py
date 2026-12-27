@@ -786,14 +786,21 @@ def _folders_after_cd(ui, command: str, here: Path) -> dict[tuple, dict[Path, No
 
 def free_read(ui, path: str, kind: str) -> bool:
     """Hands-off shows no card to read this: it is in the folders, or it is a plain file elsewhere and commands could
-    read it too (they run in the write sandbox). Credentials always ask, and a .env outside the folders."""
+    read it too (they run in the write sandbox). Credentials always ask, a .env outside the folders, and a hidden folder that
+    is private or that mentat doesn't know."""
+    from . import sietch
+    acc = getattr(ui, "access", None)
+    if not in_hands_off(ui, path) and any(sietch.asks(x, acc.home if acc else Path.home()) for x in (Path(os.path.normpath(path)), Path(path).resolve())):
+        return False
     return kind != "credentials" and (in_hands_off(ui, path) or (
         kind == "outside" and not access_mod.is_env_file(Path(path)) and bool(getattr(ui, "hands_off", None)) and sandbox_ready()))
 
 def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool, heres: list[Path]) -> str:
     """Why these words of a command ask although it runs in the sandbox: they name credentials, a .env outside the
     folders (not for `ls` or `test`, which don't open it), or (unless it only `reads`) a folder the sandbox leaves writable for
-    npm, uv and pip, or one that holds such a folder, like `rm -rf ~`. A .env counts from `heres`, where the command runs."""
+    npm, uv and pip, or one that holds such a folder, like `rm -rf ~`, or a hidden folder that mentat doesn't know.
+    A .env counts from `heres`, where the command runs."""
+    from . import sietch
     acc = getattr(ui, "access", None)
     if acc is None:
         return ""
@@ -828,13 +835,16 @@ def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool, heres
             if not ("/" in bare or bare.startswith(("~", ".."))) or (code and not shell and not bare.strip("/~") and piece not in whole):
                 continue  # a lone / or ~ in code is an operator
             try:
-                p = (acc.root / Path(bare).expanduser()).resolve()
+                said = acc.root / Path(bare).expanduser()
+                p = said.resolve()
             except (OSError, RuntimeError, ValueError):
                 continue
             if in_hands_off(ui, p, zones):
                 continue
             if acc.is_secret(p):
                 return f"{piece} holds credentials"
+            if any(sietch.unlisted(x, acc.home) for x in (p, Path(os.path.normpath(said)))) and os.path.lexists(p) and not any(sietch.opens(x, p, acc.home) for x in (*acc.read_folders(), *acc.folders, *acc.session_ok)):
+                return f"{piece} may hold a sign-in"
             if not reads and not (at == 0 and "/.cache/" in str(p)) and any(p == c or p in c.parents or c in p.parents for c in open_to_all):
                 return f"{piece} is outside your folders"
     return ""
@@ -1178,8 +1188,10 @@ _HOME_CACHES = (".cache", ".npm")
 _GUARD = Path(__file__).parent / "guard"
 
 def _guard_ready() -> bool:
-    """False when the install lost the files' execute bit: then Hands-off asks for what it can't read."""
-    return all(os.access(_GUARD / x, os.X_OK) for x in ("git", "gh"))
+    """False when the install lost the files' execute bit, or when mentat runs as root from another person's closed folder, which
+    a command can't enter (sietch.powerless): then Hands-off asks for what it can't read."""
+    closed = getattr(os, "getuid", lambda: 1)() == 0 and any(p.stat().st_uid and not p.stat().st_mode & 1 for p in _GUARD.parents)
+    return not closed and all(os.access(_GUARD / x, os.X_OK) for x in ("git", "gh"))
 
 def guard_log() -> str:
     """A new file name in the sandbox's own folder, for $MENTAT_GUARD_LOG: the guard writes there what it stopped."""

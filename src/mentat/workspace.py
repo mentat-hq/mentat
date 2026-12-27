@@ -851,7 +851,7 @@ class Workspace:
             return self.rel(start)
         out, tops = [], [start, *self._linked(start)]
         for top in tops:
-            found, most = [self.rel(p) for p in self._walk(top)], 400 // max(1, len(tops) - 1)
+            found, most = [self.rel(p) for p in self._walk(top) if not self._closed_elsewhere(p, start)], 400 // max(1, len(tops) - 1)
             out += found[:most]
             if len(found) > most:
                 out.append(f"... and {len(found) - most} more files" + (f" in {top.name}" if len(tops) > 1 else "") + " (list a subfolder)")
@@ -897,13 +897,15 @@ class Workspace:
                 out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=60).stdout
             except subprocess.TimeoutExpired:
                 return "error: [fix-arg] the search took over 60 seconds and was stopped. Search one file or a smaller folder."
-            out = "".join(ln for ln in out.splitlines(True) if start.is_file() or not self._env_elsewhere(ln.split(":", 1)[0]))
+            lines = out.splitlines(True)
+            closed = {f for f in {ln.split(":", 1)[0] for ln in lines} if not start.is_file() and self._closed_elsewhere(f, start)}
+            out = "".join(ln for ln in lines if ln.split(":", 1)[0] not in closed)
             return out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)"
         rx, hits = re.compile(pattern), []
         glob_match = _compile_glob(glob) if glob else None
         files = [start] if start.is_file() else self.walk(start)
         for f in files:
-            if f != start and self._env_elsewhere(f):
+            if f != start and self._closed_elsewhere(f, start):
                 continue
             if glob_match is not None:
                 rel_root = self.rel(f).replace(os.sep, "/")
@@ -931,9 +933,13 @@ class Workspace:
                 break
         return "\n".join(hits) or "(no matches)"
 
-    def _env_elsewhere(self, f: str | Path) -> bool:
-        """A .env outside the project: searching its folder doesn't show it, only naming the file, which asks."""
-        return access_mod.is_env_file(Path(f)) and self.access.where(Path(f).resolve()) != "project" and not in_hands_off(self.ui, f)
+    def _closed_elsewhere(self, f: str | Path, start: Path) -> bool:
+        """Outside the project, a .env, a credentials file, or a private or unknown hidden place: searching or listing the
+        folder above doesn't show it, only naming it, which asks."""
+        p = Path(f).resolve()
+        if self.access is None or self.access.where(p) == "project" or in_hands_off(self.ui, f):
+            return False
+        return access_mod.is_env_file(Path(f)) or self.access.is_secret(p) and not self.access.is_secret(start) or not sietch.opens(start, p, self.access.home) and sietch.asks(p, self.access.home)
 
     def _syntax_note(self, p: Path, content: str) -> str:
         """Instant stdlib syntax check after edits so local models fix typos immediately."""

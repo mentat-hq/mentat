@@ -18,7 +18,7 @@ real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap
 def place(tmp_path, monkeypatch):
     home = tmp_path / "home"
     for f, text in {"dev/proj/a.py": "", "dev/other/.env": "K=1", "dev/other/plan.csv": "42", "Documents/yield.csv": "93.4", ".ssh/id_test": "k",
-                    ".config/gh/hosts.yml": "oauth_token: t", ".config/tool.toml": "x", ".aws/credentials": "k", ".bash_history": "h", ".local/bin/tool": "",
+                    ".config/gh/hosts.yml": "oauth_token: t", ".config/ruff/ruff.toml": "x", ".aws/credentials": "k", ".bash_history": "h", ".local/bin/tool": "",
                     ".cargo/bin/x": "", ".cache/x": "", ".cache/mentat/chat.json": "c", ".cache/mentat/gpu-run.sh": "g", ".local/share/mentat-web/x": "w",
                     ".config/Code/User/x": "e", ".claude/x": "c", "dev/other/deep/.env": "K=2"}.items():
         (home / f).parent.mkdir(parents=True, exist_ok=True)
@@ -42,7 +42,42 @@ def test_other_folders_and_private_files_are_not_there(place):
     for f in ("dev/other/plan.csv", "Documents/yield.csv", ".bash_history", ".cache/mentat/chat.json", ".local/share/mentat-web/x", ".config/Code/User/x", ".claude/x"):
         code, out = run(place, f"python3 -c \"print(open('{place[0]}/{f}').read() or 1/0)\"")
         assert code, (f, out)
-    assert run(place, "cat ~/.config/tool.toml && ls ~/.local/bin/tool ~/.cargo/bin/x && touch b.py ~/.cache/y")[0] == 0
+    assert run(place, "cat ~/.config/ruff/ruff.toml && ls ~/.local/bin/tool ~/.cargo/bin/x && touch b.py ~/.cache/y")[0] == 0
+
+
+@real
+def test_only_known_tools_and_settings_are_there(place, monkeypatch):
+    home, proj = place
+    hidden = (".tool.bak/x", ".tool/config.yml", ".config/git/credentials.bak", ".config/gh/hosts.yml.bak", ".config/tool/x", ".config/tool.toml", ".local/share/tool/x", ".local/state/tool/x", ".duckdb/stored_secrets/x", ".gradle/init.gradle", ".linked/x")
+    shown = (".pyenv/version", ".config/mypy/config", ".local/share/uv/x", ".prettierrc.json", ".tool/releases/run", ".duckdb/extensions/x", ".nix/profile/bin/x")
+    for f in (*hidden, *shown):
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text(f + "\n")
+    (home / ".tool/bin").mkdir(), (home / ".tool/bin/run").symlink_to("../releases/run"), (home / ".config/other").symlink_to(home / ".linked")
+    (home / ".profile-link").symlink_to(home / ".nix/profile")
+    monkeypatch.setenv("PATH", f"{home}/.tool/bin:{home}/.profile-link/bin:{os.environ['PATH']}")
+    for v, x in (("GOPATH", ".config"), ("GEM_HOME", ".local/share"), ("NODE_PATH", ".local")):
+        monkeypatch.setenv(v, str(home / x))
+    assert run(place, "cat " + " ".join(f"~/{x}" for x in (*shown, ".tool/bin/run", ".profile-link/bin/x"))) == (0, "\n".join((*shown, ".tool/releases/run", ".nix/profile/bin/x")) + "\n")
+    assert ".linked/x" not in run(place, "cat ~/.config/other/x")[1]
+    for f in hidden:
+        assert f not in run(place, f"cat ~/{f} 2>/dev/null")[1], f
+
+
+@real
+def test_an_unknown_hidden_place_stays_closed_every_way(place, monkeypatch):
+    home, proj = place
+    closed = (".aws.bak/x", ".config/filezilla/x", ".xdg/tool/x", ".cargo/credentials.toml.bak", ".m2/settings.xml.old", ".julia/servers/a/auth.toml", ".pulumi/stacks/a.json")
+    for f in (*closed, ".xdg/git/config", ".cargo/config.toml", ".pulumi/bin/x"):
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text(f"path = {f}")
+    (home / ".gradle").mkdir(), (home / ".gradle/gradle.properties").write_text("gpr.key=k3y\na=1\n")
+    (proj / "data").symlink_to(home / ".aws.bak"), (proj / "cfg").symlink_to("../../.config/filezilla")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".xdg"))
+    assert run(place, "cat ~/.xdg/git/config ~/.cargo/config.toml ~/.pulumi/bin/x ~/.gradle/gradle.properties") == (0, "path = .xdg/git/configpath = .cargo/config.tomlpath = .pulumi/bin/xgpr.key=\na=1\n")
+    for zone in (proj, home):
+        out = run((home, zone), f"cat {proj}/data/x {proj}/cfg/x " + " ".join(f"~/{f}" for f in closed) + " 2>/dev/null")[1]
+        assert out == "", (zone, out)
+    subprocess.run(["git", "init", "-q", str(home)], check=True)
+    assert run((home, home), "git status --short >/dev/null && touch ~/new.txt && ! echo x > ~/.aws.bak/x")[0] == 0 and (home / ".aws.bak/x").read_text() == "path = .aws.bak/x"
 
 
 @real
@@ -250,7 +285,7 @@ def test_no_sign_in_for_cloud_tools_registries_and_databases(place, monkeypatch)
         f.parent.mkdir(parents=True, exist_ok=True), f.write_text(VALUE)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".xdg")), monkeypatch.setenv("KUBECONFIG", f"{home}/work/kube:{home}/work/kube2")
     monkeypatch.setenv("HF_HOME", str(home / ".hf")), monkeypatch.setenv("CARGO_HOME", str(home / ".cargo2"))
-    code, out = run(place, f"ls -a ~ | grep aws && ! grep -rs {VALUE} ~")
+    code, out = run(place, f"ls -a ~ | grep .cargo && ! grep -rs {VALUE} ~")
     assert not code, [ln.partition(":")[0] for ln in out.splitlines()]
 
 
@@ -343,8 +378,9 @@ def test_only_what_a_variable_names_is_hidden(place, monkeypatch):
     for v in (*sietch._ACCOUNT_VARS, *sietch._MIXED_VARS):
         monkeypatch.delenv(v, raising=False)
     (home / ".env/bin").mkdir(parents=True), (home / ".env/bin/tool").write_text("t")
+    monkeypatch.setenv("PATH", f"{home}/.env/bin:{os.environ['PATH']}")
     monkeypatch.chdir(home / ".config")  # mentat's own folder, which "" would stand for
-    assert run(place, "cat ~/.config/tool.toml ~/.env/bin/tool") == (0, "xt")
+    assert run(place, "cat ~/.config/ruff/ruff.toml ~/.env/bin/tool") == (0, "xt")
 
 
 @real
@@ -903,7 +939,7 @@ def test_a_linked_settings_folder_hides_the_same(place):
     for f in (".config/Code/User/x", ".cache/mentat/chat.json", "store/.config/Code/User/x"):
         assert run(place, f"cat ~/{f}")[0], f
     assert run(place, "echo x >> ~/.cache/mentat/gpu-run.sh")[0] and (home / ".cache/mentat/gpu-run.sh").read_text() == "g"
-    assert run(place, "cat ~/.config/tool.toml ~/.cache/mentat/gpu-run.sh && touch ~/.cache/y") == (0, "xg")
+    assert run(place, "cat ~/.config/ruff/ruff.toml ~/.cache/mentat/gpu-run.sh && touch ~/.cache/y") == (0, "xg")
 
 
 # x lists a/b, that lists c, and git can't read the settings of the first two while they are looked at
@@ -970,8 +1006,8 @@ def test_a_dotfiles_folder_changes_nothing(place, tmp_path):
         there = to / Path(x).name
         (home / x).rename(there), (home / x).symlink_to(there)
     (home / ".all").symlink_to(home / "store"), (home / ".ssh/big").symlink_to("/usr/bin")
-    code, out = run(place, f"cat ~/.netrc ~/.git-credentials ~/.config/gh/hosts.yml ~/.ssh/id_rsa ~/.ssh/more/key ~/.all/.ssh/id_rsa ~/.all/.netrc {away}/more/key {away}/.git-credentials; cat ~/store/.ssh/id_rsa 2>/dev/null; cat ~/.ssh/config ~/.config/tool.toml")
-    assert code == 0 and "k3y" not in out and out.endswith("Host x\nx"), out
+    code, out = run(place, f"cat ~/.netrc ~/.git-credentials ~/.config/gh/hosts.yml ~/.ssh/id_rsa ~/.ssh/more/key ~/.all/.ssh/id_rsa ~/.all/.netrc {away}/more/key {away}/.git-credentials; cat ~/store/.ssh/id_rsa 2>/dev/null; cat ~/.ssh/config ~/.config/ruff/ruff.toml")
+    assert code == 0 and "k3y" not in out and "Host x\nx" in out, out
     assert not [p for p in sietch._signins(home) if str(p).startswith("/usr")]
 
 

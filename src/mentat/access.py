@@ -350,9 +350,10 @@ class Access:
         if write:
             # Outside the project: approve_edit always asks (Workspace forces it); nothing more here.
             return
-        if place == "extra" or any(_under(p, f) for f in self.session_ok):
+        from . import sietch
+        if any(sietch.opens(f, p, self.home) for f in (*self.read_folders(), *self.session_ok)):
             return
-        folder = p if p.is_dir() else p.parent
+        folder = p if p.is_dir() or sietch.asks(p, self.home) else p.parent
         ans = ui.approve_access(str(p), "outside", ["once", "always"])
         if ans == "always":
             self._add("read_folders", str(folder))
