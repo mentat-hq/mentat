@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import shlex
 import shutil
 import sys
 import tempfile
@@ -13,6 +14,10 @@ import pytest
 
 _COUNT = itertools.count()
 _which = shutil.which  # tests put their own in its place
+# Programs that show something on the person's screen, or change the computer. A test makes up its own, in a folder of its own.
+_SHOWS = {"code", "code-insiders", "codium", "cursor", "xdg-open", "gio", "gtk-launch", "wslview", "open", "notify-send", "firefox", "explorer.exe", "cmd.exe", "powershell.exe"}
+_CHANGE = {"sudo", "pkexec", "systemctl", "loginctl", "tailscale", "crontab", "apt-get", "apt", "dnf", "snap", "vastai"}
+_LOOKS = {"show", "status", "is-active", "is-enabled", "cat", "list-units"}
 
 
 def _made_up_home() -> tuple[Path, Path | None]:
@@ -21,7 +26,15 @@ def _made_up_home() -> tuple[Path, Path | None]:
     real = Path(os.environ.setdefault("MENTAT_TESTS_REAL_HOME", str(Path.home())))
     if os.environ.get("MENTAT_TESTS_HOME") == str(Path.home()):  # a worker of pytest-xdist: the first process made it
         return real, None
-    home = Path(tempfile.mkdtemp(prefix="mentat-tests-home-"))
+    made = Path(tempfile.mkdtemp(prefix="mentat-tests-home-"))
+    home, bin_, run = (made / x for x in ("home", "bin", "run"))  # `run` is empty: mentat names the real one itself where the variable is missing
+    home.mkdir(), bin_.mkdir(), run.mkdir(0o700)
+    for name in _SHOWS | _CHANGE:  # for the shells and programs that a test starts, where the guard below doesn't see it
+        if at := _which(name):
+            looks = "|".join(f'*" {w} "*' for w in sorted(_LOOKS))
+            look = f'case " $* " in {looks}) exec {shlex.quote(at)} "$@";; esac\n' if name == "systemctl" else ""
+            (bin_ / name).write_text(f'#!/bin/sh\n{look}echo "start a program of this computer: {name} $*" >> "${{TESTS_TRIED:-/dev/null}}"\necho "a test tried to start {name}" >&2\nexit 97\n')
+            (bin_ / name).chmod(0o755)
     os.environ.setdefault("UV_CACHE_DIR", str(real / ".cache/uv"))
     os.environ.setdefault("UV_PYTHON_INSTALL_DIR", str(real / ".local/share/uv/python"))
     os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(real / ".cache/ms-playwright"))
@@ -29,26 +42,26 @@ def _made_up_home() -> tuple[Path, Path | None]:
         if name in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "BROWSER", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK") or name.startswith(("XDG_", "VSCODE_")):
             del os.environ[name]
     os.environ["HOME"] = os.environ["USERPROFILE"] = os.environ["MENTAT_TESTS_HOME"] = str(home)
-    return real, home
+    os.environ.update(XDG_RUNTIME_DIR=str(run), PATH=f"{bin_}{os.pathsep}{os.environ['PATH']}")
+    return real, made
 
 
 REAL_HOME, _MADE = _made_up_home()
 _REPO = Path(__file__).resolve().parents[1]
+_BIN = str(Path(os.environ["HOME"]).parent / "bin")
+_SAID = Path(_BIN).parent / f"tried-{os.getpid()}"  # by the programs in there
+os.environ["TESTS_TRIED"] = str(_SAID)
 
 
 def _may_change() -> tuple[str, ...]:
-    """What tests may change in the person's home: this repository, with the checkout that a worktree belongs to, and uv's cache."""
+    """What tests may change in the person's home: this checkout, with its own git folder when it is a worktree, and uv's cache."""
     git = _REPO / ".git"
-    main = Path(git.read_text().split("gitdir:")[-1].strip()).parents[2] if git.is_file() else _REPO
-    return tuple({f(p) + os.sep for p in (_REPO, main, os.environ["UV_CACHE_DIR"], tempfile.gettempdir()) for f in (os.path.abspath, os.path.realpath)})
+    own = git.read_text().split("gitdir:")[-1].strip() if git.is_file() else git
+    return tuple({f(p) + os.sep for p in (_REPO, own, os.environ["UV_CACHE_DIR"], tempfile.gettempdir()) for f in (os.path.abspath, os.path.realpath)})
 
 
 _REAL, _FREE = tuple({f(REAL_HOME) + os.sep for f in (os.path.abspath, os.path.realpath)}), _may_change()
 _CHANGES = {"os.remove": 1, "os.rename": 2, "os.mkdir": 1, "os.rmdir": 1, "os.truncate": 1, "os.symlink": 2, "os.link": 2, "shutil.rmtree": 1, "os.chmod": 1}  # how many paths
-# Programs that show something on the person's screen, or change the computer. A test makes up its own, in a folder of its own.
-_SHOWS = {"code", "code-insiders", "codium", "cursor", "xdg-open", "gio", "gtk-launch", "wslview", "open", "notify-send", "firefox", "explorer.exe", "cmd.exe", "powershell.exe"}
-_CHANGE = {"sudo", "pkexec", "systemctl", "loginctl", "tailscale", "crontab", "apt-get", "apt", "dnf", "snap", "vastai"}
-_LOOKS = {"show", "status", "is-active", "is-enabled", "cat", "list-units", "--version"}
 TRIED: list[str] = []  # also when the code under test caught the error
 
 
@@ -60,11 +73,12 @@ def _stop(what: str) -> None:
 def _program(words, env) -> None:
     words = [os.fsdecode(w) for w in words] if isinstance(words, (list, tuple)) else os.fsdecode(words).split()
     name = os.path.basename(words[0]) if words else ""
-    tool = name == "uv" and words[1:2] == ["tool"] and not {"list", "dir"} & set(words)
-    if not (name in _SHOWS or name in _CHANGE and not _LOOKS & set(words) or tool):
+    tool = name == "uv" and "tool" in words[1:4] and not {"list", "dir"} & set(words)
+    if not (name in _SHOWS or name in _CHANGE and not (name == "systemctl" and _LOOKS & set(words)) or tool):
         return
-    at = _which(words[0], path=(env or os.environ).get("PATH"))
-    if at and not os.path.realpath(at).startswith(os.path.realpath(tempfile.gettempdir()) + os.sep):
+    env = os.environ if env is None else {os.fsdecode(k): os.fsdecode(v) for k, v in env.items()}
+    at = _which(words[0], path=env.get("PATH", os.defpath))
+    if at and (os.path.dirname(at) == _BIN or not os.path.realpath(at).startswith(os.path.realpath(tempfile.gettempdir()) + os.sep)):
         _stop(f"start a program of this computer: {' '.join(words)[:200]}")
 
 
@@ -95,7 +109,10 @@ sys.addaudithook(_guard)
 @pytest.fixture(autouse=True)
 def _nothing_real():
     TRIED.clear()
+    _SAID.unlink(missing_ok=True)
     yield
+    if _SAID.exists():
+        TRIED.extend(_SAID.read_text().splitlines())
     assert not TRIED, f"a test tried to {TRIED[0]}"
 
 

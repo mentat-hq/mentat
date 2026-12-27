@@ -1,6 +1,7 @@
 """conftest.py keeps every test away from the person's own computer. One once replaced their settings with its values, one opened
 their editor, and one ended a service of theirs."""
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -25,10 +26,10 @@ def _refused(event, *args):
 
 def test_the_home_is_made_up_also_for_programs():
     home = Path.home()
-    assert home != HOME and not (home / ".config/mentat").exists()
-    said = subprocess.run([sys.executable, "-c", "import os, pathlib; print(pathlib.Path.home(), *map(os.environ.get, ('DISPLAY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS')))"],
+    assert home != HOME and not (home / ".config/mentat").exists() and not list(Path(os.environ["XDG_RUNTIME_DIR"]).iterdir())
+    said = subprocess.run([sys.executable, "-c", "import os, pathlib; print(pathlib.Path.home(), *map(os.environ.get, ('DISPLAY', 'DBUS_SESSION_BUS_ADDRESS')))"],
                           capture_output=True, text=True).stdout
-    assert said.split() == [str(home), "None", "None", "None"]
+    assert said.split() == [str(home), "None", "None"]
 
 
 def test_settings_are_the_tests_own(tmp_path):
@@ -52,6 +53,18 @@ def test_starting_a_real_program_that_shows_or_changes_something_fails(words, mo
     monkeypatch.setattr(conftest, "_which", lambda name, path=None: "/usr/bin/" + name)  # also where it isn't installed
     _refused("subprocess.Popen", words.split()[0], words.split(), None, None)
     _refused("os.system", words.encode())
+
+
+def test_also_from_a_shell_or_another_program(tmp_path):
+    """The programs that this computer has. What a test starts there only says that it was started."""
+    names = [n for n in ("systemctl", "sudo", "xdg-open", "apt-get") if shutil.which(n)]
+    for n in names:
+        for line in (f"{n} a", f"env {n} a", f"true && nice {n} a"):
+            r = subprocess.run(line, shell=True, capture_output=True, text=True)
+            assert r.returncode == 97 and f"tried to start {n}" in r.stderr
+    said = conftest._SAID.read_text().splitlines() if names else []
+    conftest._SAID.unlink(missing_ok=True)
+    assert len(said) == 3 * len(names)
 
 
 def test_reading_and_what_is_made_up_are_fine(tmp_path, monkeypatch):
