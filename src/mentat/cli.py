@@ -162,6 +162,13 @@ def _missing(defaults: list[str]) -> list[str]:
     return [x for x in defaults if x not in have and f"{x}:latest" not in have]
 
 
+def _waits_for() -> str:
+    """What llama.cpp can't start without on a new computer, for someone in the page. '' if it isn't that."""
+    if os.environ.get("MENTAT_LLAMACPP_API") or engine.binary() and engine.models():
+        return ""
+    return enginebuild.missing_libraries() or "mentat is getting ready. It can answer as soon as its model is downloaded."
+
+
 def cmd_engine(args) -> int:
     if args.force and args.what != "unload":
         bad("--force goes with `mentat engine unload`")
@@ -835,8 +842,12 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if not up:
         if intro:
             intro.done()
-        bad(why)
-        return 1
+        if chat:
+            bad(why)
+            return 1
+        waits = _waits_for()  # the page says it, beside its line about the download
+        print(waits or why, file=sys.stderr)
+        return engine.NOT_READY if waits else 1
     ctx = hardware.max_ctx(args.context or hardware.detect().context)
     allow = agent.split_allow(args.allow, sysops=sysops)
     for extra in agent.split_allow(getattr(args, "allow_add", None) or "", sysops=sysops):

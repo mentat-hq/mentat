@@ -248,6 +248,26 @@ def test_agent_without_an_engine_says_so(tmp_path):
     assert "[fail] llama-server not found. Run `mentat engine install`" in r.stdout + r.stderr
 
 
+def test_the_page_says_that_mentat_gets_ready_while_the_model_downloads(tmp_path, monkeypatch, capsys):
+    from mentat import cli, engine, enginebuild
+    monkeypatch.delenv("MENTAT_LLAMACPP_API", raising=False)
+    monkeypatch.setattr(engine, "binary", lambda: None)
+    monkeypatch.setattr(engine, "start", lambda: (_ for _ in ()).throw(RuntimeError("llama-server not found")))
+    monkeypatch.setattr(cli.llamacpp, "running", lambda: False)
+    monkeypatch.setattr(enginebuild, "missing_libraries", lambda: "")
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["agent", "--json"]) == engine.NOT_READY
+    said = capsys.readouterr()
+    assert "as soon as its model is downloaded" in said.err and "[fail]" not in said.out + said.err
+    monkeypatch.setattr(enginebuild, "missing_libraries", lambda: "Install with: sudo apt-get install libgomp1")
+    assert cli.main(["agent", "--json"]) == engine.NOT_READY
+    assert capsys.readouterr().err.strip() == "Install with: sudo apt-get install libgomp1"
+    monkeypatch.setattr(engine, "binary", lambda: "llama-server")
+    monkeypatch.setattr(engine, "models", lambda: [{"name": "m"}])
+    assert cli.main(["agent", "--json"]) == 1  # it is all there: the real reason counts
+    assert "llama-server not found" in capsys.readouterr().err
+
+
 # ---------- banner ----------
 
 def test_banner_without_terminal_is_plain_text_with_version(fake, proj):
