@@ -216,6 +216,7 @@ def test_the_page_has_every_file_it_names_and_only_scripts_with_its_nonce():
     names = webhost.re.findall(r'(?:src|href)="/media/([^"]+)"', html)
     assert set(names) == set(files) and "{{" not in html
     scripts = webhost.re.findall(r"<script[^>]*>", html)
+    assert ' data-theme="dark">' in html  # the first drawing has it already: no flash
     assert len(scripts) == 5 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[0]
 
 
