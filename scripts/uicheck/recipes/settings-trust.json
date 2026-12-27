@@ -8,7 +8,7 @@
   {"js": "window.postMessage({type: 'open_settings'}, '*')"},
   {"wait": "document.querySelectorAll('#secNav .tab').length === 5", "timeout": 8000},
   {"click": "#secNav [data-sec=sec-security]"},
-  {"click": ".parts button:nth-child(2)"},
+  {"click": ".parts button:last-child"},
   {"wait": "!!document.querySelector('.trust .toggle')", "timeout": 8000},
   {"sleep": 1500},
   {"js": "window.__open = (open, id) => window.postMessage({type: 'settings', msg: {type: 'state', sections: [{id: 'security', title: 'Security', rows: ['sandbox', 'trust', 'sites'].map((x) => ({key: 'info:' + x, value: {type: 'sites', project: [], every: [], sandbox: '', open, refused: [], id}}))}]}}, '*'); window.__left = () => document.querySelector('.trust .left')?.textContent || 'off'; __open(61, 'a'); 1"},
@@ -19,7 +19,7 @@
   {"wait": "__left() === '2 min'", "timeout": 3000},
   {"click": ".parts button:nth-child(1)"},
   {"sleep": 3000},
-  {"click": ".parts button:nth-child(2)"},
+  {"click": ".parts button:last-child"},
   {"wait": "!!document.querySelector('.trust .toggle')", "timeout": 3000},
   {"sleep": 300},
   {"assert": "__left() === '1 min'", "msg": "after 3 s on another part, 58 s left should show 1 min"},
@@ -27,7 +27,7 @@
   {"wait": "__left() === '1 min'", "timeout": 3000},
   {"click": ".parts button:nth-child(1)"},
   {"sleep": 4000},
-  {"click": ".parts button:nth-child(2)"},
+  {"click": ".parts button:last-child"},
   {"sleep": 300},
   {"assert": "__left() === 'off' && document.querySelector('.sites input').disabled", "msg": "3 s were left, 4 s passed on another part: should be off and the field closed"}
  ]

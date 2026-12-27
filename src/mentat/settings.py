@@ -38,7 +38,7 @@ TABLE = {s.key: s for s in (
     Setting("autoChecks", True, "run tests after edits, fix failures", "checks"),
     Setting("attribution", True, "add mentat as co-author", "attribution"),
     Setting("notify", True, "desktop notification when mentat needs you or finishes", "notify"),
-    Setting("otherAgents", other_agents.CHOICES[0], "when Hands-off wants to start another AI agent", "other_agents", tuple(other_agents.CHOICES)),
+    Setting("otherAgents", {}, "AI agents that Hands-off may start: AGENT=reject, ask or allow", "other_agents"),
     Setting("historyKeep", "forever", "delete older chats", "history_days", ("forever", "90 days", "30 days", "7 days")),
     Setting("theme", "dark", "how the page looks, computer follows your desktop", "", ("dark", "light", "computer")),
     Setting("railStyle", "line", "the turn rail beside the chat", "", ("line", "dots", "stars", "resonance", "stitch")),
@@ -74,6 +74,8 @@ def _read(file: Path) -> dict:
 
 
 def _valid(s: Setting, value) -> bool:
+    if s.key == "otherAgents":
+        return other_agents.valid(value)
     if isinstance(s.default, list):
         return isinstance(value, list) and all(isinstance(x, str) for x in value)
     if s.key == "webPort" and type(value) is int and value and not 1024 <= value < 65536:
@@ -176,6 +178,8 @@ def fill(args, saved: dict | None) -> None:
 
 
 def _text(value) -> str:
+    if isinstance(value, dict):
+        return ", ".join(f"{k}={v}" for k, v in value.items()) or "none"
     return ", ".join(value) or "none" if isinstance(value, list) else {True: "on", False: "off", "": "automatic"}.get(value, str(value))
 
 
@@ -215,6 +219,8 @@ def command(words: list[str]) -> tuple[bool, str]:
             if not value or gone and value not in now[key]:
                 return False, f"{value or 'nothing'} isn't one of your allowed commands"
             save({key: [c for c in now[key] if c != value] + ([] if gone else [value])})
+        elif key == "otherAgents" and rest[0] != "--remove":
+            save({key: {**now[key], **other_agents.parse(value)}})  # the others stay
         elif rest[0] == "--remove":
             return False, f"--remove is for {ALLOW}; --reset takes {key} back to its default"
         else:

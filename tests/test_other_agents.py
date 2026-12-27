@@ -17,7 +17,7 @@ def test_finds_claude(command: str):
 @pytest.mark.parametrize("command, name", [
     ("agy -p x", "agy"), ("kiro-cli chat --no-interactive x", "kiro-cli"), ("npx @openai/codex exec x", "codex"),
     ("uvx --from aider-chat aider x", "aider"), ("uv tool run --from aider-chat aider", "aider"), ("aider -v --message fix", "aider"), ("python3 -m aider", "aider"), ("gh copilot suggest x", "copilot"),
-    ("kiro chat x", "kiro")])
+    ("kiro chat x", "kiro-cli")])
 def test_finds_the_others(command: str, name: str):
     assert other_agents.started(command) == name
 

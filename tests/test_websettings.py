@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 import mentat
-from mentat import engine, settings, system, websettings
+from mentat import engine, other_agents, settings, system, websettings
 from test_webhost import answer, host, until  # noqa: F401  (host is a fixture)
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -33,6 +33,7 @@ def around(tmp_path, monkeypatch):
         monkeypatch.setitem(sys.modules, f"mentat.{name}", fake)
         monkeypatch.setattr(mentat, name, fake, raising=False)
     monkeypatch.setattr(websettings.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(other_agents, "installed", lambda name: name == "claude")
     monkeypatch.setattr(system, "detect_os", lambda: "linux")
     return fakes["starter"]
 
@@ -55,7 +56,7 @@ def test_the_rows_are_in_plain_words(host):  # noqa: F811
     ask(host, {"type": "ready"})
     sections = said(host, "state")[0]["sections"]
     rows = [r for s in sections for r in s["rows"]]
-    assert set(settings.TABLE) - {settings.ALLOW} <= {r["key"] for r in rows}
+    assert set(settings.TABLE) - {settings.ALLOW} <= {r["key"].partition(".")[0] for r in rows}
     for row in rows:
         label = row["label"]
         assert not re.search(r"[a-z][A-Z]", label) and (label[0].isupper() or label.startswith(("mentat ", ".", "llama.cpp"))), label
@@ -74,7 +75,8 @@ def test_settings_opens_before_the_editors_are_found(host, monkeypatch):  # noqa
 
 
 def test_every_setting_and_every_choice_has_its_words():
-    assert set(websettings.LABELS) - {"boot"} == set(settings.TABLE)
+    assert {k.partition(".")[0] for k in websettings.LABELS} - {"boot"} == set(settings.TABLE)
+    assert {k.partition(".")[2] for k in websettings.LABELS} - {""} == set(other_agents.AGENTS) and list(websettings.MAY_START) == list(other_agents.CHOICES)
     assert {k: list(v) for k, v in websettings.ABOUT.items()} == {k: list(s.choices) for k, s in settings.TABLE.items() if s.choices}
 
 
@@ -106,7 +108,7 @@ def test_a_change_is_saved_and_reaches_what_uses_it(host, around):  # noqa: F811
 
 
 @pytest.mark.parametrize("key, value", [
-    ("autoEdit", "yes"), ("autoEdit", 1), ("model", ["x"]), ("model", "x" * 201), ("otherAgents", "always"), ("railStyle", ""), ("theme", "vscode-light"), ("webPort", "80"),
+    ("autoEdit", "yes"), ("autoEdit", 1), ("model", ["x"]), ("model", "x" * 201), ("otherAgents.claude", "always"), ("railStyle", ""), ("theme", "vscode-light"), ("webPort", "80"),
     ("webPort", True), ("webPort", "7000; rm"), ("editor", "/tmp/evil.sh"), ("editor", ["code"]), ("allowCommands", "rm"), ("allowCommands", ["ls", 3])])
 def test_a_value_that_makes_no_sense_is_not_saved(host, key, value):  # noqa: F811
     ask(host, {"type": "ready"})
@@ -137,11 +139,11 @@ def test_what_was_read_before_a_save_never_arrives_after_it(host, monkeypatch): 
 
 
 def test_an_unknown_setting_is_nothing(host):  # noqa: F811
-    for key in ("command", "_fromVSCode", "trusted_folders", None, ["model"]):
+    for key in ("command", "_fromVSCode", "trusted_folders", "otherAgents", "otherAgents.skynet", None, ["model"]):
         host.on_message({"type": "settings", "msg": {"type": "set", "key": key, "value": "x"}})
     host.on_message({"type": "settings", "msg": "x"})
     ask(host, {"type": "ready"})
-    assert not said(host, "saved") and not (settings.path().exists() and {"command", "trusted_folders"} & set(json.loads(settings.path().read_text())))
+    assert not said(host, "saved") and not (settings.path().exists() and {"command", "trusted_folders", "otherAgents"} & set(json.loads(settings.path().read_text())))
 
 
 def test_a_project_cannot_grant_a_right(host, tmp_path):  # noqa: F811
@@ -153,7 +155,21 @@ def test_a_project_cannot_grant_a_right(host, tmp_path):  # noqa: F811
     (tmp_path / ".vscode" / "settings.json").write_text(json.dumps({f"mentat.{k}": v for k, v in want.items()}))
     ask(host, {"type": "ready"})
     got = rows(host)
-    assert [got[k]["value"] for k in ("allowCommands", "autoEdit", "otherAgents", "editor")] == [[], False, "reject", "auto"]
+    assert [got[k]["value"] for k in ("allowCommands", "autoEdit", "editor")] == [[], False, "auto"]
+    assert settings.load()["otherAgents"] == {} and not any(k.startswith("otherAgents.") and r["value"] != "reject" for k, r in got.items())
+
+
+def test_a_row_for_each_ai_agent_on_this_computer(host, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(other_agents, "installed", lambda name: name in ("claude", "kiro-cli"))
+    settings.save({"otherAgents": {"codex": "ask"}})  # chosen before, no longer installed: still there to take back
+    ask(host, {"type": "ready"})
+    assert {k: r["value"] for k, r in rows(host).items() if k.startswith("otherAgents.")} == {
+        "otherAgents.claude": "reject", "otherAgents.codex": "ask", "otherAgents.kiro-cli": "reject"}
+    ask(host, {"type": "set", "key": "otherAgents.kiro-cli", "value": "allow"})
+    assert settings.load()["otherAgents"] == {"codex": "ask", "kiro-cli": "allow"}
+    ask(host, {"type": "set", "key": "otherAgents.codex", "value": "reject"})
+    ask(host, {"type": "reset", "key": "otherAgents.kiro-cli"})
+    assert settings.load()["otherAgents"] == {}
 
 
 def test_a_command_that_mentat_runs_changes_nothing(host, monkeypatch, around):  # noqa: F811

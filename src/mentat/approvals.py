@@ -616,7 +616,7 @@ def hands_off_asks(ui, command: str, _depth: int = 0, _here: Path | None = None)
     if why := push_overwrites(command):
         return f"it {why}"
     from . import other_agents
-    if other_agents.choice(ui) != "allow" and (name := other_agents.started(command)):
+    if name := other_agents.held(ui, command)[0]:
         return f"it starts another AI agent, {name}"
     if to := _uploads(ui, command):
         return f"it sends data to {to}"
@@ -1662,9 +1662,9 @@ def preset_runs(ui, command: str) -> bool:
     if always_ask_reason(cmd, acc):
         return False
     from . import other_agents
-    ai = other_agents.started(cmd)  # `allow: ["npx"]` doesn't name the agent that npx starts
+    ai = other_agents.every_started(cmd)  # `allow: ["npx"]` doesn't name the agent that npx starts
     if p.get("allow") and all(_auto_allowed(ui, x) or _auto_allowed(ui, x, p["allow"]) for x in parts):
-        if not ai or any(other_agents.started(a) == ai for a in p["allow"]):
+        if set(ai) <= {other_agents.started(a) for a in p["allow"]}:
             return True
     if p.get("aggressive") and acc is not None and not ai:
         return hands_off_ok(ui, cmd, acc.folders)

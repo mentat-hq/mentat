@@ -1,12 +1,13 @@
 """Hands-off doesn't start another AI agent (claude, codex, ...): the step is rejected at once and listed at the end.
 
 Such an agent reads the project by itself, sends what it picks to its maker and uses up the person's plan, and none of
-that can be undone (the person, Dec 25 2026). The setting mentat.otherAgents (terminal: --other-agents) can make it ask
-or allow instead. This finds the program a command starts, not a word in it, because
-`uv run pytest tests/gemini` is ordinary work. A name hidden in a variable or a script isn't seen.
+that can be undone (the person, Dec 25 2026). The setting otherAgents (terminal: --other-agents) can make it ask or allow
+instead, for each agent by itself: one that the person never chose, or that mentat learns later, stays rejected.
+This finds the program a command starts, not a word in it, because `uv run pytest tests/gemini` is ordinary work. A name hidden in a variable or a script isn't seen.
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from pathlib import Path
@@ -25,8 +26,9 @@ from .approvals import (
 )
 
 CHOICES = ("reject", "ask", "allow")
-AGENTS = {"claude", "agy", "kiro-cli", "codex", "gemini", "copilot", "cursor-agent", "opencode", "aider", "qwen",
-          "amp", "crush", "droid", "cline"}
+AGENTS = {"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity (agy)", "kiro-cli": "Kiro", "gemini": "Gemini CLI", "copilot": "GitHub Copilot",
+          "cursor-agent": "Cursor", "opencode": "OpenCode", "aider": "Aider", "qwen": "Qwen Code", "amp": "Amp", "crush": "Crush",
+          "droid": "Droid", "cline": "Cline"}  # the program, and its name in Settings
 _PACKAGES = {"claude-code": "claude", "gemini-cli": "gemini", "opencode-ai": "opencode", "aider-chat": "aider", "qwen-code": "qwen"}
 _ONLY_ASKS = {"--version", "-V", "--help", "-h"}  # starts nothing (aider's -v is "verbose")
 # Options that switch an agent's own rules off or load others from a file
@@ -61,7 +63,7 @@ def _agent(prog: str, rest: list[str]) -> str:
     if prog == "gh" and rest[:1] == ["copilot"]:
         return "copilot"
     if prog == "kiro" and rest[:1] == ["chat"]:  # without it, it opens the editor
-        return "kiro"
+        return "kiro-cli"
     return "aider" if prog.startswith("python") and rest[:2] == ["-m", "aider"] else ""
 
 
@@ -79,6 +81,19 @@ def started(command: str, _depth: int = 0, hit=_agent) -> str:
         if name := _program(words, _depth, hit):
             return name
     return ""
+
+
+def every_started(command: str) -> list[str]:
+    """All AI agents that this command starts, each once."""
+    found: dict[str, None] = {}
+
+    def look(prog: str, rest: list[str]) -> str:
+        if name := _agent(prog, rest):
+            found[name] = None
+        return ""  # so that it looks on
+
+    started(command, hit=look)
+    return list(found)
 
 
 def _program(words: list[str], depth: int, hit) -> str:
@@ -124,23 +139,50 @@ def _after_options(prog: str, words: list[str]) -> list[str]:
     return words
 
 
-def choice(ui) -> str:
-    """What Hands-off does with another AI agent: reject, ask or allow. Only the person's own settings say so."""
+def valid(value) -> bool:
+    return isinstance(value, dict) and all(isinstance(k, str) and v in CHOICES for k, v in value.items())
+
+
+def parse(text: str) -> dict[str, str]:
+    """`claude=allow,codex=ask` as the terminal takes it."""
+    found = {}
+    for part in filter(None, re.split(r"[\s,]+", text)):
+        name, _, what = part.partition("=")
+        if name not in AGENTS or what not in CHOICES:
+            raise ValueError(f"{part!r} isn't AGENT=CHOICE, such as claude=ask. Agents: {', '.join(AGENTS)}. Choices: {', '.join(CHOICES)}")
+        found[name] = what
+    return found
+
+
+def choice(ui, name: str) -> str:
+    """What Hands-off does with this AI agent: reject, ask or allow. Only the person's own settings say so."""
     told = getattr(ui, "other_agents", None)
-    return told if told in CHOICES else CHOICES[0]
+    return told.get(name, CHOICES[0]) if valid(told) else CHOICES[0]
+
+
+def held(ui, command: str) -> tuple[str, str]:
+    """The AI agent in this command that is held back the most, and its choice. ("", "allow") when none is."""
+    return min(((n, c) for n in every_started(command) if (c := choice(ui, n)) != "allow"), key=lambda x: CHOICES.index(x[1]), default=("", "allow"))
+
+
+def installed(name: str) -> bool:
+    """For the list in Settings, looked up as the page starts mentat (webhost.py): ~/.local/bin counts too. Windows' folders
+    in WSL are left out: looking there takes seconds."""
+    path = [str(Path.home() / ".local" / "bin"), *(os.environ.get("PATH") or os.defpath).split(os.pathsep)]
+    return bool(shutil.which(name, path=os.pathsep.join(p for p in path if not re.match(r"/mnt/[a-z](/|$)", p))))
 
 
 def allowed(ui, command: str) -> bool:
     """Runs without a card and outside the write sandbox, because an agent keeps its sign-in and chats in the home folder.
     So nothing else may ride along: only the installed agent by its bare name, with its own rules on, and commands that
     just read. For the check of files and redirects the agent counts as an echo. The rest goes the usual way."""
-    if choice(ui) != "allow" or not getattr(ui, "hands_off", None):
+    if not getattr(ui, "hands_off", None):
         return False
     agents = 0
     for text, _ in each_command(command):
         if not (words := text.split()):
             continue
-        if words[0] in AGENTS and _installed(ui, words[0]):
+        if words[0] in AGENTS and choice(ui, words[0]) == "allow" and _installed(ui, words[0]):
             if _unchecked(text):
                 return False
             agents, text = agents + 1, text.replace(words[0], "echo", 1)
