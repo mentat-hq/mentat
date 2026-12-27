@@ -349,6 +349,7 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
   .tabs .tab { padding: 0 6px; }
   .section { gap: 12px; }
   .section:has(> .parts) { gap: 8px; }
+  .parts button { padding: 0 5px; }  /* clear of the heading, also in a wider font */
   .row { column-gap: 8px; }
   .label { flex-wrap: nowrap; }
   .combo { width: 170px; }
