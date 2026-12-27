@@ -278,8 +278,7 @@ def file(ui, path: Path, prog: str = "cat") -> str:
             return "" if hidden or path == access.home or path in access.root.parents else f"the {'folder' if path.is_dir() else 'file'} {_plain(path.name)}"
         if here.st_ctime > of(ui).since or path.is_relative_to(access.root) and _BUILT & set(path.relative_to(access.root).parts) or not path.is_file() or not private._DATA.fullmatch(path.name) or private._NO_DATA.fullmatch(path.name):
             return ""
-        r = subprocess.run(["git", *sietch._QUIET, "-C", str(path.parent), "ls-files", "--sparse", "--error-unmatch", "--", path.name], capture_output=True, timeout=10,
-                           env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"})  # a program can have made this repository just now
+        r = sietch.listed(path.parent, "--error-unmatch", "--", path.name)
         return f"the file {_plain(path.name)}" if r.returncode == 1 else ""  # 128: the folder has no git
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         return ""
