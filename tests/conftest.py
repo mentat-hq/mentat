@@ -88,6 +88,8 @@ def _guard(event: str, args: tuple) -> None:
         return _program(args[1], args[3])
     if event in ("os.system", "os.posix_spawn", "os.exec"):
         return _program(args[0] if event == "os.system" else args[1], None if event == "os.system" else args[2])
+    if event == "urllib.Request" and args[0].startswith("https://github.com/"):
+        _stop(f"ask GitHub: {args[0]}")
     if event == "open":
         path, mode, flags = args
         changes = isinstance(mode, str) and set(mode) & set("wax+") or isinstance(flags, int) and flags & (

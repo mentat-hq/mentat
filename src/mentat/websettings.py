@@ -65,6 +65,7 @@ SECTIONS = (
         {"card": "mentat", "key": "editor", "label": "My editor", "control": "segmented", "description": "Opens your files"},
         {"card": "mentat", "key": "boot", "label": "Start with the computer", "control": "toggle", "description": "Loads no model until you write"},
         {"card": "mentat", "key": "webPort", "label": "Port", "control": "text", "placeholder": "6767", "description": "From the next start"},
+        {"card": "mentat", "key": "updateCheck", "label": "Check for updates", "control": "toggle", "description": "Asks GitHub every 6 hours"},
         {"card": "mentat", "info": "version", "label": "Version"},
     )),
 )

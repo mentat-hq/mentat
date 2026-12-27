@@ -121,6 +121,25 @@ def published(version: str, sha256: str) -> str:
     return now
 
 
+def number(text) -> str:
+    """`text` if it is a version that can be shown and compared, else ""."""
+    return text if isinstance(text, str) and re.fullmatch(r"\d{1,6}(?:\.\d{1,6}){1,3}", text, re.ASCII) else ""
+
+
+def installed() -> bool:
+    """Whether this mentat came from a release."""
+    from . import windows
+    return str(windows.own_source()).startswith(f"{RELEASES}/")
+
+
+def gone_back_from() -> str:
+    """The version that `left` noted, or ""."""
+    try:
+        return number(json.loads(_note().read_text())["left"])
+    except (OSError, ValueError, LookupError, TypeError, RecursionError):
+        return ""
+
+
 def left(version: str) -> None:
     """`version` was gone back from."""
     _write(left=version)
