@@ -57,7 +57,7 @@ async function main() {
   await page.run(`document.head.append(Object.assign(document.createElement("script"), { textContent: "window.pwned=1" }))`);
   ok(await page.run("(() => { try { Function('window.pwned=1')(); } catch {} return true; })()") && !(await sleep(300)) && !(await page.run("window.pwned")), "text from the model doesn't run as code");
 
-  await page.cdp("Page.reload");
+  await page.reload();
   await until("the chat after a reload", async () => (await log()).includes("Here you are"));
   ok(true, "a reload shows the same chat");
 

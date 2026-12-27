@@ -51,7 +51,12 @@ export async function browser() {
     };
     await cdp("Page.enable"); await cdp("Runtime.enable");
     await cdp("Page.navigate", { url: address });
-    return { cdp, run, targetId };
+    const reload = async () => {  // the old page still answers for a moment after the command
+      await run("window.oldPage = true");
+      await cdp("Page.reload");
+      await until("the page again", () => run("!window.oldPage && document.readyState === 'complete'").catch(() => false));
+    };
+    return { cdp, run, reload, targetId };
   };
   return { open, errors, close: () => call("Browser.close") };
 }
