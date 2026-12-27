@@ -15,7 +15,7 @@
   "steps": [
     { "send": "go" },
     { "wait": "!s.busy && s.jobs.length === 1", "timeout": 20000 },
-    { "js": "for (let i = 0; i < 100; i++) { const u = document.createElement('div'); u.className = 'msg user'; u.textContent = 'turn ' + i; document.getElementById('log').appendChild(u); } window.dispatchEvent(new Event('resize')); window.__left = document.getElementById('left').getBoundingClientRect().right; window.__fits = () => { const l = document.getElementById('log').getBoundingClientRect(), t = document.getElementById('turnRail').getBoundingClientRect(), m = [...document.querySelectorAll('#log .msg')].map((e) => e.getBoundingClientRect().left); return t.width > 0 && t.left >= l.left && t.top >= l.top && t.bottom <= l.bottom && Math.abs(t.top + t.bottom - l.top - l.bottom) <= 2 && t.right <= Math.min(...m); };" },
+    { "js": "for (let i = 0; i < 100; i++) { const u = document.createElement('div'); u.className = 'msg user'; u.textContent = 'turn ' + i; document.getElementById('log').appendChild(u); } window.dispatchEvent(new Event('resize')); window.__left = document.getElementById('left')?.getBoundingClientRect().right ?? 0; window.__fits = () => { const l = document.getElementById('log').getBoundingClientRect(), t = document.getElementById('turnRail').getBoundingClientRect(), m = [...document.querySelectorAll('#log .msg')].map((e) => e.getBoundingClientRect().left); return t.width > 0 && t.left >= l.left && t.top >= l.top && t.bottom <= l.bottom && Math.abs(t.top + t.bottom - l.top - l.bottom) <= 2 && t.right <= Math.min(...m); };" },
     { "wait": "window.__fits()" },
     { "js": "window.__wide = document.getElementById('turnRail').getBoundingClientRect().left" },
     { "click": ".wc-title", "allowShift": true },
