@@ -1,0 +1,21 @@
+{
+ "name": "worktree-files",
+ "about": "A worker edits its own copy of the project (issue 801): the diff an edit asks about starts from that copy, not from the project's file, and the report names both files as links. Opening them waits for mentat's file answer to read the copy.",
+ "files": {"app.py": "x = 1\n"},
+ "model": {"model": "fake:1b", "default": "OK.", "turns": [{"when": "^change x twice$", "steps": [{"say": "On it."}, {"tool": {"name": "dispatch_worker", "arguments": {"notes": "x-notes", "title": "Change x twice"}}}]}, {"when": "x-notes", "steps": [{"tool": {"name": "write_file", "arguments": {"path": "app.py", "content": "x = 2\n"}}}]}, {"when": "x-notes", "steps": [{"tool": {"name": "write_file", "arguments": {"path": "app.py", "content": "x = 3\n"}}}]}, {"when": "x-notes", "steps": [{"tool": {"name": "write_file", "arguments": {"path": "extra.py", "content": "y = 9\n"}}}]}, {"when": "x-notes", "steps": [{"say": "Changed app.py:1 and added extra.py:1 today."}]}]},
+ "git": true,
+ "orchestrator": true,
+ "worktrees": true,
+ "steps": [
+  {"send": "change x twice"},
+  {"wait": "s.cards.length === 1 && s.cards[0].buttons.includes('Accept')", "timeout": 20000},
+  {"assert": "(() => { const c = [...document.querySelectorAll('.card')].at(-1); const at = (q) => [...c.querySelectorAll(q)].map((e) => e.textContent.replace(/\\u00a0/g, ' ').replace(/^[-+]/, '').trim()).join(); return at('.diff-del') === 'x = 1' && at('.diff-add') === 'x = 2'; })()", "msg": "the diff goes from x = 1 to x = 2"},
+  {"clickCard": "Accept"},
+  {"wait": "s.cards.length === 2 && s.cards[1].buttons.includes('Accept')", "timeout": 20000},
+  {"assert": "(() => { const c = [...document.querySelectorAll('.card')].at(-1); const at = (q) => [...c.querySelectorAll(q)].map((e) => e.textContent.replace(/\\u00a0/g, ' ').replace(/^[-+]/, '').trim()).join(); return at('.diff-del') === 'x = 2' && at('.diff-add') === 'x = 3'; })()", "msg": "the diff goes from x = 2 to x = 3"},
+  {"clickCard": "Accept"},
+  {"wait": "s.cards.length === 3 && s.cards[2].buttons.includes('Accept')", "timeout": 20000},
+  {"clickCard": "Accept"},
+  {"wait": "!s.busy && document.querySelectorAll('#log .file-link').length >= 2", "timeout": 20000}
+ ]
+}

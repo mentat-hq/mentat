@@ -61,9 +61,7 @@
       "wait": "!s.busy && s.messages.some((m) => /not finished/i.test(m.text))",
       "timeout": 25000
     },
-    {
-      "sleep": 300
-    },
+    {"settle": true},
     {
       "js": "window.__reply = () => [...document.querySelectorAll('.msg.assistant')].filter((m) => /not finished/i.test(m.textContent)).pop(); window.__body = () => { const r = window.__reply(); return (r.querySelector('.li') || r).parentElement; }; window.__body().id = 'shortReply'; 1"
     },

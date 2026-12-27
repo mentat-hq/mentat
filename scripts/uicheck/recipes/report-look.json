@@ -76,9 +76,7 @@
     {
       "js": "document.querySelector('.wk-log').lastElementChild.scrollIntoView()"
     },
-    {
-      "sleep": 500
-    },
+    {"settle": true},
     {
       "assert": "/^Done \u00b7 \\d+s \u00b7 \\d+:\\d+ [AP]M$/.test(document.querySelector('.wk-end').textContent)",
       "msg": "the worker's end line reads like the chat's Done footer"

@@ -1,4 +1,5 @@
 {
+  "mute": ["hosts", "host_rule", "host_disconnect", "host_stop"],
   "name": "hosts-view",
   "about": "Hosts tab of the Overview: each host with a 3-icon rule switch (looks run / read-only / asks), a terminal and a disconnect button. The tab shows only with hosts. Approval cards for a remote command name the host.",
   "model": {

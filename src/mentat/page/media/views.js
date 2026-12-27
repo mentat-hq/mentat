@@ -6985,7 +6985,6 @@
   // src/panel/views/LiveLine.tsx
   var PHASES = {
     reading: "Reading context",
-    loading: "Loading model",
     thinking: "Thinking",
     writing: "Writing",
     drafting: "Drafting tool call",
@@ -7153,7 +7152,7 @@
       action2 = "Stopping";
       say2("cancelling the current step");
     } else if (lastProgress && v.curPhase !== "tool" && !needs2) {
-      action2 = lastProgress.phase === "writing" && !job ? "Answering" : PHASES[lastProgress.phase] || "Working";
+      action2 = lastProgress.phase === "writing" && !job ? "Answering" : lastProgress.phase === "loading" ? `Loading ${s.modelName || "the model"}` : PHASES[lastProgress.phase] || "Working";
       say2(detailFor(lastProgress));
     } else {
       const what = v.curPhase === "tool" && !needs2 ? firstLine(v.toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";
@@ -10515,7 +10514,7 @@
   }
 
   // src/panel/views/Hosts.tsx
-  var _tmpl$80 = /* @__PURE__ */ template(`<li><span class=hd></span><span class=n></span><button class=ht data-tip="Open terminal"></button><span class=hm role=radiogroup></span><!>`);
+  var _tmpl$80 = /* @__PURE__ */ template(`<li><span class=hd></span><span class=n></span><button class=ht data-tip="Copy ssh command"></button><span class=hm role=radiogroup></span><!>`);
   var _tmpl$221 = /* @__PURE__ */ template(`<span class=w>`);
   var _tmpl$316 = /* @__PURE__ */ template(`<span class="w run"><span class=wt>`);
   var _tmpl$415 = /* @__PURE__ */ template(`<button role=radio>`);
@@ -10709,7 +10708,7 @@
         a: p.host.alias,
         o: run2()?.id,
         i: run2() ? "Running now" : p.host.connected ? "Connected" : "Not connected",
-        n: "Open terminal on " + p.host.alias,
+        n: "Copy the ssh command for " + p.host.alias,
         s: "Rule for " + p.host.alias
       };
     }, ({ e, t, a, o, i, n, s: s3 }, _p$) => {
@@ -12322,7 +12321,7 @@
     } });
   });
   var ovIsOpen = () => document.body.classList.contains("ov-open");
-  var tabsOpen = () => ovIsOpen() || cxIsOpen();
+  var tabsOpen = () => (ovIsOpen() || cxIsOpen()) && !document.body.classList.contains("fv-open");
   function ovBadge() {
     flush();
   }
@@ -12517,13 +12516,11 @@
     security: '<path d="M8 1.8 13 3.8v4c0 3-2.2 5.2-5 6.4-2.8-1.2-5-3.4-5-6.4v-4z"/>',
     models: '<ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>',
     build: BRANCH,
-    json: '<path d="M5.5 2.5c-1.5 0-2 .7-2 2v1.5c0 1-.5 1.5-1.5 2 1 .5 1.5 1 1.5 2v1.5c0 1.3.5 2 2 2M10.5 2.5c1.5 0 2 .7 2 2v1.5c0 1 .5 1.5 1.5 2-1 .5-1.5 1-1.5 2v1.5c0 1.3-.5 2-2 2"/>',
     list: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5"/>',
     folder: FOLDER2 + '<path d="M8 7.5v4M6 9.5h4"/>',
     key: '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.7 8.3 13.5 2.5M11.5 4.5l1.5 1.5"/>',
     edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
     out: '<path d="M9.5 2.8h3.7v3.7M13.2 2.8 7.8 8.2M11.5 9.8v3.4H2.8V4.5h3.4"/>',
-    away: '<path d="M5 11l6-6M6 5h5v5"/>',
     person: '<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3"/>',
     spark: '<path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8 6.6 6.6z"/>',
     eject: '<path d="M8 3 13 9H3z"/><path d="M3 12.5h10"/>',
@@ -14187,8 +14184,7 @@
   var _tmpl$1111 = /* @__PURE__ */ template(`<button>`);
   var _tmpl$1210 = /* @__PURE__ */ template(`<section class=section role=tabpanel><!><!>`);
   var _tmpl$138 = /* @__PURE__ */ template(`<button class=tab role=tab><span>`);
-  var _tmpl$147 = /* @__PURE__ */ template(`<button class=bar-btn><span></span><!>`);
-  var _tmpl$157 = /* @__PURE__ */ template(`<i>`);
+  var _tmpl$147 = /* @__PURE__ */ template(`<button class=bar-btn><span>`);
   var PR_ROW = "action:try_pr";
   var root;
   var piece = (id) => {
@@ -14286,7 +14282,7 @@
         } }), null);
         insert(_el$10, (() => {
           var _c$3 = memo(() => {
-            return !!live();
+            return !!(is3("service") || live() && status(p.spec));
           });
           return () => {
             return _c$3() ? (() => {
@@ -14503,7 +14499,6 @@
   var BarBtn = (p) => (() => {
     var _el$32 = _tmpl$147();
     var _el$33 = _el$32.firstChild;
-    var _el$34 = _el$33.nextSibling;
     _el$32.addEventListener("click", () => p.onGo());
     insert(_el$32, createComponent(Icon2, { get name() {
       return p.icon;
@@ -14511,18 +14506,6 @@
     insert(_el$33, () => {
       return p.name;
     });
-    insert(_el$32, (() => {
-      var _c$10 = memo(() => {
-        return !p.here;
-      });
-      return () => {
-        return _c$10() ? (() => {
-          var _el$35 = _tmpl$157();
-          insert(_el$35, createComponent(Icon2, { name: "away" }));
-          return _el$35;
-        })() : void 0;
-      };
-    })(), _el$34);
     effect2(() => {
       return {
         e: p.id,
@@ -14539,23 +14522,16 @@
   var BarEnd = () => memo(() => {
     return memo(() => {
       return !!layout().length;
-    })() ? [createComponent(BarBtn, {
-      id: "openJson",
-      icon: "json",
-      name: "settings.json",
-      tip: "settings.json in the editor",
-      onGo: () => send({ type: "open_json" })
-    }), createComponent(BarBtn, {
+    })() ? createComponent(BarBtn, {
       id: "navUpdate",
       icon: "download",
       name: "Update",
       tip: "Update mentat",
-      here: true,
       onGo: () => send({
         type: "action",
         action: "update"
       })
-    })] : void 0;
+    }) : void 0;
   });
   function showTab(want) {
     const [tab2, sub2] = want.replace("sec-access", "sec-security").split("/");
@@ -14768,12 +14744,13 @@
 
   // src/panel/views/Side.ts
   var NARROW = 600;
-  var RIGHT2 = ["wv-open", "ov-open", "cx-open"];
+  var RIGHT2 = ["wv-open", "ov-open", "cx-open", "fv-open"];
   var body2 = document.body.classList;
   var [faded, setFaded] = createSignal2(false);
   var [chats2, setChats] = createSignal2(null);
   var rightHas = () => RIGHT2.some((c) => body2.contains(c));
   function showRight(page2) {
+    body2.remove("fv-open");
     body2.add(page2);
   }
   var escFor = (id, e) => window.innerWidth < NARROW || e.target instanceof Node && byId(id).contains(e.target) || e.target === document.body || e.target === document;
@@ -14823,7 +14800,10 @@
     if (late && (had || document.hasFocus())) return;
     finding = false;
     window.focus();
-    if (free()) input.focus();
+    if (free()) {
+      focusFirst();
+      input.focus();
+    }
   }
   var newChat = () => {
     if (s.busy) return;
@@ -14862,6 +14842,7 @@
     else if (act2 === "open") openChat(id);
   }
   function mountSide() {
+    window.addEventListener("mentat-side", sideSync);
     if (!isDetails) watch(() => ({ rows: chats2(), waiting: waiting() > 0, busy: s.busy, ghost: s.incognito, faded: faded() }), (all2) => {
       if (all2.rows) post({ type: "chats", ...all2 });
     });
@@ -15850,7 +15831,7 @@
       sendTask();
     }
     if (e.key === "Escape") {
-      if (s.splitJob && document.body.classList.contains("side-open")) closeSplit();
+      if (s.splitJob && document.body.matches(".side-open:not(.fv-open)")) closeSplit();
       else stopRun();
     }
     if (e.key === "ArrowUp" || e.key === "ArrowDown") recallPrompt(e);
@@ -16365,11 +16346,11 @@
         if (!ev.fresh && v.clearsDrawn) {
           v.clearsDrawn--;
           if (s.welcome) {
-            setFirst(ev.first ?? "");
+            if (ev.first !== void 0) setFirst(ev.first);
             offerFirst();
           }
         } else {
-          setFirst(ev.first ?? "");
+          if (ev.first !== void 0) setFirst(ev.first);
           emptyChat(!!ev.fresh);
           if (ev.fresh) closeSettings();
         }
@@ -16531,8 +16512,10 @@
       }
       case "run_start":
         dropOpen();
-        if (s.busy) jobEvent(ensureJob(), ev);
+        if (!s.busy) setBusy(true);
+        jobEvent(ensureJob(), ev);
         break;
+      // not busy: a second message, whose run begins after the first one's answer
       case "heartbeat":
         if (ev.what === "person" && v.curPhase !== "person") waitingOnPerson();
         renderLive();

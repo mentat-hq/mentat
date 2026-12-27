@@ -80,9 +80,7 @@
       "wait": "s.jobs.length === 1 && s.busy",
       "timeout": 15000
     },
-    {
-      "sleep": 300
-    },
+    {"settle": true},
     {
       "send": "is the readme involved?"
     },
@@ -98,9 +96,7 @@
       "wait": "!s.busy && s.messages.some((m) => m.text.includes('times out after 5 minutes'))",
       "timeout": 20000
     },
-    {
-      "sleep": 300
-    },
+    {"settle": true},
     {
       "assert": "s.reHeads.length === 1 && s.reHeads[0].text === 'Fix the command hang'",
       "msg": "the late report carries a header with the job title"
@@ -120,10 +116,7 @@
       "js": "window.__mentat.clickReHead(0)"
     },
     {
-      "sleep": 700
-    },
-    {
-      "assert": "s.flash.includes('fix the command hang')",
+      "wait": "s.flash.includes('fix the command hang')",
       "msg": "clicking the header jumps to and marks the original ask"
     },
     {
@@ -148,9 +141,7 @@
       "wait": "s.messages.some((m) => m.text.includes('running locally'))",
       "timeout": 10000
     },
-    {
-      "sleep": 300
-    },
+    {"settle": true},
     {
       "assert": "s.reHeads.length === 1 && s.reHeads[0].text === 'Fix the command hang' && s.reHeads[0].below.includes('times out after 5 minutes')",
       "msg": "a reload keeps the header on the late report only"
@@ -159,10 +150,7 @@
       "js": "window.__mentat.clickReHead(0)"
     },
     {
-      "sleep": 700
-    },
-    {
-      "assert": "s.flash.includes('fix the command hang')",
+      "wait": "s.flash.includes('fix the command hang')",
       "msg": "after a reload the header still jumps to the ask"
     },
     {
