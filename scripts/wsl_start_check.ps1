@@ -44,7 +44,7 @@ if (-not $up) {  # why: wslg.exe says nothing, wsl.exe with the same words does
   if ($p.WaitForExit(40000)) { "exit $($p.ExitCode): $($said.Result) $($err.Result)" } else { "it runs"; $p.Kill() }
   (wsl --version) -join "; "
 }
-$own = Until { (Windows).Count -gt 0 }
+$own = Until { @(Windows).Count -gt 0 }  # @: PowerShell 5 gives a single process no Count
 Check $own "Edge opens it in a window of its own"
 if (-not $own) {  # what runs instead, without the code
   Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -notmatch "--type=" } | ForEach-Object { "$($_.ProcessId): $($_.CommandLine -replace '#\S+', '#...')" }
