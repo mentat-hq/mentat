@@ -104,18 +104,25 @@ def test_an_agent_that_dies_in_a_run_starts_again_in_the_same_mode(host):
     assert next(m for m in host.page if m["type"] == "ready")["mode"] == "ask"
 
 
-@pytest.mark.parametrize(("code", "says"), [(75, "Getting ready."), (1, "mentat did not start: Getting ready.")])
-def test_an_agent_that_never_got_ready_says_why_and_is_not_started_over_and_over(tmp_path, code, says):
+@pytest.mark.parametrize("code", [75, 1])
+def test_a_message_sent_before_mentat_is_ready_goes_back_into_the_box(tmp_path, code):
     page = []
     h = webhost.Host([tmp_path], page.append, [sys.executable, "-c", f"import sys; sys.exit(print('Getting ready.', file=sys.stderr) or {code})"], State(tmp_path / "state"))
+
+    def says(text, back):
+        if code == 75:  # it stands beside the line about the download
+            return {"type": "notice", "notice": "not-ready", "level": "warn" if back else "info", "text": text}
+        return {"type": "info", "gone": True, "text": f"mentat did not start: {text}"}
     try:
         h.on_message({"type": "webview_ready"})
-        assert until(lambda: [m for m in page if m.get("gone")]) == [{"type": "info", "gone": True, "text": says}]
+        until(lambda: says("Getting ready.", False) in page)
+        assert any(m.get("gone") for m in page)  # the line "Starting mentat" goes
         page.clear()
-        h.on_message({"type": "task", "text": "hi"})
-        assert until(lambda: [m for m in page if m.get("gone")]) == [{"type": "cancelled", "gone": True, "text": f"{says} Send your message again then."}]
-        until(lambda: h.proc is None)
-        assert not h.running and [m["type"] for m in page].count("starting") == 1
+        h.on_message({"type": "task", "text": "hi", "images": ["x"]})
+        until(lambda: says("Getting ready. Your message is in the box.", True) in page)
+        assert {"type": "cancelled", "back": True, "text": "hi", "gone": True} in page and not h.running and h.draft == "hi"
+        h.on_message({"type": "list_sessions"})  # what the page asks after each run
+        assert h.proc is None and [m["type"] for m in page].count("starting") == 1  # it is not started over and over
     finally:
         h.close()
 
@@ -166,7 +173,7 @@ def test_the_next_message_runs_on_after_the_answer_to_the_first(host):
 def test_a_message_waits_for_the_update(host):
     host.engine.work["update"] = None
     host.on_message({"type": "task", "text": "go on"})
-    assert not host.busy() and {"type": "insert_input", "text": "go on"} in host.page
+    assert not host.busy() and {"type": "cancelled", "back": True, "text": "go on"} in host.page and host.draft == "go on"
 
 
 def test_stop_ends_an_agent_that_does_not_answer(host, monkeypatch):
@@ -402,7 +409,7 @@ def test_without_a_project_a_message_waits_in_the_box(tmp_path, monkeypatch):
     page = []
     h = webhost.Host([], page.append, ["true"], State(tmp_path / "state"))
     h.on_message({"type": "task", "text": "hello"})
-    assert {"type": "insert_input", "text": "hello"} in page and page[-1] == {"type": "project_needed"} and not h.running
+    assert {"type": "cancelled", "back": True, "text": "hello"} in page and h.draft == "hello" and page[-1] == {"type": "project_needed"} and not h.running
     h.close()
 
 
