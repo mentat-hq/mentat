@@ -780,7 +780,9 @@ def test_a_worktrees_own_settings_come_later(place, at):
     subprocess.run(["git", "status", "--short"], cwd=proj / at, capture_output=True, timeout=20)
     assert not (home / "STARTED").exists()
     had = sietch.repositories([proj])
-    run(place, "git worktree add -q v; git -C v sparse-checkout set --cone --sparse-index src")
+    code, said = run(place, "git worktree add -q v; git -C v sparse-checkout set --cone --sparse-index src")
+    if code and "could not write config file" in said:
+        pytest.skip("an older git, as in Ubuntu 22.04, writes the shared settings for this, and they stay closed")
     assert sietch.settle([proj], had) == "" and "sparse = true" in (proj / ".git/worktrees/v/config.worktree").read_text()
 
 
@@ -934,6 +936,12 @@ def test_a_git_folder_that_git_passes_over_is_still_asked_about(nested, spoil):
             (nested / ".git/objects").chmod(0)
         else:
             (nested / ".git" / spoil[3:]).rename(nested / "away")
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
+def test_an_older_git_is_asked_without_a_word_it_does_not_know(nested, monkeypatch):
+    real = subprocess.run
+    monkeypatch.setattr(sietch.subprocess, "run", lambda a, *r, **k: subprocess.CompletedProcess(a, 129, "", "usage") if "--sparse" in a else real(a, *r, **k))
     assert sietch._linked([nested]) == [nested / "sub"]
 
 

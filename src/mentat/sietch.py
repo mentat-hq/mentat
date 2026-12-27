@@ -1048,6 +1048,16 @@ def git_words(args: tuple, cwd: Path | str, scratch: Path | None = None) -> list
 _LISTED: dict[Path, tuple[tuple, list[str]]] = {}
 
 
+def listed(at: Path, *words: str) -> subprocess.CompletedProcess:
+    """`git ls-files` here. A command can have written this repository's settings: no way to fetch what is missing in it, which can start a program."""
+    for more in (["--sparse"], []):  # git before 2.36 doesn't know the word, and says so with 129
+        r = subprocess.run(["git", *_QUIET, "-C", str(at), "ls-files", *more, *words], capture_output=True, text=True, errors="replace", timeout=10,
+                           env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"})
+        if r.returncode != 129:
+            break
+    return r
+
+
 def _index(top: Path) -> tuple:
     """Changes with each change of git's list of files here, also when a command sets its time back. (): not known, or it has a second part."""
     try:
@@ -1081,9 +1091,7 @@ def _linked(tops: list[Path]) -> list[Path]:
             names = []
         elif not now or now != then:
             try:
-                # a command can have written this repository's settings: no way to fetch what is missing in it, which can start a program
-                r = subprocess.run(["git", *_QUIET, "-C", str(top), "ls-files", "-s", "-z", "--sparse"], capture_output=True, text=True, errors="replace", timeout=10,
-                                   env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"})
+                r = listed(top, "-s", "-z")
             except (OSError, subprocess.SubprocessError):
                 continue
             names = [x.partition("\t")[2] for x in r.stdout.split("\0") if x.startswith("160000 ")]
