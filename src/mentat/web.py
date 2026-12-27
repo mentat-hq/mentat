@@ -360,6 +360,12 @@ class _Request(BaseHTTPRequestHandler):
         self._answer(200 if key else 403, json.dumps({"key": key}).encode() if key else b"", "application/json")
 
 
+def told(answer: str | None) -> tuple[str, str, str]:
+    """What the mentat that runs said on a bell: an address, its folders, and why it hasn't opened the asked ones, each "" without one."""
+    address, where, waits = (*(answer or "").split("\n"), "", "")[:3]
+    return address, where, waits
+
+
 class Bell:
     """Only one mentat has it. `held` is False when another one does; `ask` gets an address from that one, and may name
     the folders it should show. The caller has made sure that the person trusts them."""

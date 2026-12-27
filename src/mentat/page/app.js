@@ -4990,10 +4990,13 @@
       }
     });
   }
-  async function mayLeave() {
+  async function mayLeave(asks = () => {
+  }) {
     await Promise.race([saveAll(), late()]);
     const left3 = unsaved().map((d) => d.path.split(/[\\/]/).pop());
-    return !left3.length || await confirm(`${left3.slice(0, 3).join(", ")}${left3.length > 3 ? " and more" : ""} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
+    if (!left3.length) return true;
+    asks();
+    return confirm(`${left3.slice(0, 3).join(", ")}${left3.length > 3 ? " and more" : ""} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
   }
   var late = () => new Promise((done) => {
     window.setTimeout(done, PATIENCE);
@@ -5208,8 +5211,14 @@
       "answer",
       "approval",
       "retry",
+      "edit_message",
       "project_open",
-      "project_trust"
+      "project_trust",
+      "load_session",
+      "clear",
+      "set_incognito",
+      "delete_sessions",
+      "clear_history"
     ]) local(type2, (m) => {
       if (held2.has(m) || !before3 && !unsaved().some((d) => !d.clash && !d.locked && !d.why)) return false;
       held2.add(m);
@@ -5219,6 +5228,25 @@
       });
       before3 = mine;
       return true;
+    });
+    let asking = false;
+    const says = (say) => post({
+      type: "project_leave",
+      say
+    });
+    hear("project_leave", (m) => {
+      if (m.again) return;
+      if (asking) {
+        says("asks");
+        return;
+      }
+      void mayLeave(() => {
+        asking = true;
+        says("asks");
+      }).then((yes) => {
+        asking = false;
+        says(yes ? "yes" : "no");
+      });
     });
     for (const type2 of ["blur", "pagehide"]) window.addEventListener(type2, () => void saveAll());
     document.addEventListener("visibilitychange", () => {
