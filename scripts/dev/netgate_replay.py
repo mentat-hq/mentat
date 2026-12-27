@@ -33,11 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
-import conftest  # noqa: E402, F401  - from here on, a change to the person's own mentat settings stops this script
-atexit.register(shutil.rmtree, conftest._MADE, ignore_errors=True)  # the empty home folder that this gets like a test
-os.environ.pop("UV_CACHE_DIR", None)  # it points the tests to the real cache, where Sietch lets no command write: here uv takes its usual place
-if (conftest.REAL_HOME / ".rustup").is_dir():  # and cargo finds its toolchain
-    os.environ.setdefault("RUSTUP_HOME", str(conftest.REAL_HOME / ".rustup"))
+import conftest  # noqa: E402  - from here on, a change to the person's own mentat settings stops this script
 from mentat import access, agent, approvals, netgate, sietch, sites  # noqa: E402
 
 GROUPS = ("plain", "install", "closed")
@@ -168,6 +164,11 @@ def verdict(shapes: dict, off: list[dict], on: list[dict], real: bool = False, a
 
 
 def main() -> int:
+    if conftest._MADE:
+        atexit.register(shutil.rmtree, conftest._MADE, ignore_errors=True)  # the empty home folder that this gets like a test
+    os.environ.pop("UV_CACHE_DIR", None)  # it points the tests to the real cache, where Sietch lets no command write: here uv takes its usual place
+    if (conftest.REAL_HOME / ".rustup").is_dir():  # and cargo finds its toolchain
+        os.environ.setdefault("RUSTUP_HOME", str(conftest.REAL_HOME / ".rustup"))
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--json"), ap.add_argument("--only", default=""), ap.add_argument("--real", action="store_true"), ap.add_argument("--more", action="store_true")
     ap.add_argument("--any-speed", action="store_true", help="the time counts for nothing: on a shared computer it says little")
