@@ -16233,7 +16233,7 @@
         return;
     }
     v.lastEventAt = Date.now();
-    if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && ev.gone) v.clearsDrawn = 0;
+    if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && (ev.gone || ev.type === "cancelled" && ev.back)) v.clearsDrawn = 0;
     if (v.clearsDrawn && OF_A_RUN.has(ev.type)) return;
     switch (ev.type) {
       case "ready":
@@ -16638,23 +16638,28 @@
     if (!s.queuePaused && s.queuedTasks.length && !s.queuedTasks.some((t) => t.sent)) sendNextQueued();
     else queueChanged();
   }
-  function takeBack() {
-    const at2 = s.log.findIndex((i) => i.id === v.runAsk);
-    const back2 = at2 < 0 ? [] : s.log.slice(at2).filter((i) => i.k === "user");
-    if (at2 >= 0) setLog(s.log.slice(0, at2));
+  function takeBack(text2) {
+    const at2 = s.log.findIndex((i) => i.id === v.runAsk), tail = at2 < 0 ? [] : s.log.slice(at2), back2 = tail.filter((i) => i.k === "user");
+    const images = back2.flatMap((i) => i.images), words = back2.map((i) => i.text).join("\n") || (back2.length ? "" : text2);
+    for (const i of tail) drop(i.id);
     resetAssistant();
     setBusy(false);
-    if (!s.log.length) showWelcome(false);
     put2((x) => {
-      x.pendingImages.unshift(...back2.flatMap((i) => i.images));
+      x.pendingImages.unshift(...images);
+      for (const t of x.queuedTasks) t.sent = false;
+      x.queuePaused = x.queuedTasks.length > 0;
     });
-    if (back2.length) setInput(back2.map((i) => i.said).join("\n"), true);
+    flush();
+    if (!s.log.length) showWelcome(false);
+    chat.sync();
+    listChats();
+    if (words) setInput(words, true);
     input.focus();
   }
   function onCancelled(ev) {
     if (ev.idle && !s.busy) return;
     if (ev.back) {
-      takeBack();
+      takeBack(ev.text || "");
       return;
     }
     keepSaid();

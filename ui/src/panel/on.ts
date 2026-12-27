@@ -6,14 +6,14 @@ import type { ChatRecord, Ev, Msg } from "./events";
 import { post, save } from "./host";
 import { closeDone, closeSplit, ensureJob, finishJob, jobChanged, jobEvent, startJob, stepWaiting, workerView } from "./jobs";
 import { emptyChat, ensureWork, keepSaid, renderStable, resetAssistant, setBusy, settleReply, submitTask } from "./run";
-import { add, all, curJob, drop, jobEvents, put, putItem, putJob, s, setLog, v } from "./store";
+import { add, all, curJob, drop, jobEvents, put, putItem, putJob, s, v } from "./store";
 import { onAllowList, openAllow } from "./views/Allowed";
 import { addPendingImage, onRepoHints, onStarters, onStartersMenuRequest } from "./views/Attach";
 import { addCard, dropOpen, skipCard, typedAnswer } from "./views/Cards";
 import { forgetPrompts, input, remember, sendTask, setInput, setReplyQuote, syncHint } from "./views/Composer";
 import { cxOpen, onContext } from "./views/Context";
 import { onDetails, onDetailsAct, ovNewChat, ovOpen } from "./views/Overview";
-import { chatsAct, onSessions, takeKeyboard } from "./views/Side";
+import { chatsAct, listChats, onSessions, takeKeyboard } from "./views/Side";
 import { onHosts, onSshActivity } from "./views/Hosts";
 import { onProgress, renderLive, TOOL_LABELS, waitingOnPerson } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
@@ -61,7 +61,7 @@ export function on(ev: Msg): void {
     case "notify": notify(ev.title, ev.text, ev.ended); return;
   }
   v.lastEventAt = Date.now();
-  if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && ev.gone) v.clearsDrawn = 0;  // no "cleared" comes any more
+  if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && (ev.gone || ev.type === "cancelled" && ev.back)) v.clearsDrawn = 0;  // no "cleared" comes any more
   if (v.clearsDrawn && OF_A_RUN.has(ev.type)) return;
   switch (ev.type) {
     case "ready": onReady(ev); break;
@@ -293,21 +293,29 @@ function nextInQueue(): void {
   if (!s.queuePaused && s.queuedTasks.length && !s.queuedTasks.some((t) => t.sent)) sendNextQueued();
   else queueChanged();
 }
-/** Nothing works on the message just sent: it goes back into the box, with its pictures, as if it was never sent. */
-function takeBack(): void {
-  const at = s.log.findIndex((i) => i.id === v.runAsk);
-  const back = at < 0 ? [] : s.log.slice(at).filter((i) => i.k === "user");
-  if (at >= 0) setLog(s.log.slice(0, at));
+/** Nothing works on the message just sent: it goes back into the box, with its pictures, as if it was never sent.
+ *  text: the message as mentat has it, for a page that loaded since then. */
+function takeBack(text: string): void {
+  const at = s.log.findIndex((i) => i.id === v.runAsk), tail = at < 0 ? [] : s.log.slice(at), back = tail.filter((i) => i.k === "user");
+  const images = back.flatMap((i) => i.images), words = back.map((i) => i.text).join("\n") || (back.length ? "" : text);
+  for (const i of tail) drop(i.id);  // one by one: the messages above stay as they are drawn
   resetAssistant();
   setBusy(false);
+  put((x) => {
+    x.pendingImages.unshift(...images);
+    for (const t of x.queuedTasks) t.sent = false;  // nobody has them
+    x.queuePaused = x.queuedTasks.length > 0;
+  });
+  flush();
   if (!s.log.length) showWelcome(false);
-  put((x) => { x.pendingImages.unshift(...back.flatMap((i) => i.images)); });
-  if (back.length) setInput(back.map((i) => i.said).join("\n"), true);
+  chat.sync();
+  listChats();
+  if (words) setInput(words, true);
   input.focus();
 }
 function onCancelled(ev: Ev<"cancelled">): void {
   if (ev.idle && !s.busy) return;
-  if (ev.back) { takeBack(); return; }
+  if (ev.back) { takeBack(ev.text || ""); return; }
   keepSaid();
   chat.still(() => {
     put((x) => {

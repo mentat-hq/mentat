@@ -120,7 +120,7 @@ def test_a_message_sent_before_mentat_is_ready_goes_back_into_the_box(tmp_path, 
         page.clear()
         h.on_message({"type": "task", "text": "hi", "images": ["x"]})
         until(lambda: says("Getting ready. Your message is in the box.", True) in page)
-        assert {"type": "cancelled", "back": True, "gone": True} in page and not h.running and h.draft == "hi"
+        assert {"type": "cancelled", "back": True, "text": "hi", "gone": True} in page and not h.running and h.draft == "hi"
         h.on_message({"type": "list_sessions"})  # what the page asks after each run
         assert h.proc is None and [m["type"] for m in page].count("starting") == 1  # it is not started over and over
     finally:
@@ -173,7 +173,7 @@ def test_the_next_message_runs_on_after_the_answer_to_the_first(host):
 def test_a_message_waits_for_the_update(host):
     host.engine.work["update"] = None
     host.on_message({"type": "task", "text": "go on"})
-    assert not host.busy() and {"type": "cancelled", "back": True} in host.page and host.draft == "go on"
+    assert not host.busy() and {"type": "cancelled", "back": True, "text": "go on"} in host.page and host.draft == "go on"
 
 
 def test_stop_ends_an_agent_that_does_not_answer(host, monkeypatch):
@@ -409,7 +409,7 @@ def test_without_a_project_a_message_waits_in_the_box(tmp_path, monkeypatch):
     page = []
     h = webhost.Host([], page.append, ["true"], State(tmp_path / "state"))
     h.on_message({"type": "task", "text": "hello"})
-    assert {"type": "cancelled", "back": True} in page and h.draft == "hello" and page[-1] == {"type": "project_needed"} and not h.running
+    assert {"type": "cancelled", "back": True, "text": "hello"} in page and h.draft == "hello" and page[-1] == {"type": "project_needed"} and not h.running
     h.close()
 
 

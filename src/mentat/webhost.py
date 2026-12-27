@@ -203,7 +203,9 @@ class Host:
                 text = (said[0] if said else f"it ended with code {code}").rstrip(".") + "."
                 if back := self.running:  # your message came before it was ready, and a new start would end again
                     self.running = False
+                    self._stopped()
                     self._give_back(self.early, gone=True)
+                    self.early = {}
                     text += " Your message is in the box."
                 if code == engine.NOT_READY:  # beside the line about the download, not in the chat: that one comes with the agent
                     self.publish({"type": "cancelled", "gone": True, "idle": True})
@@ -214,7 +216,7 @@ class Host:
     def _give_back(self, message: dict, **more) -> None:
         """A message that nothing works on goes from the chat back into the box."""
         self.draft = _text(message)  # for a page that loads again
-        self.publish({"type": "cancelled", "back": True, **more})
+        self.publish({"type": "cancelled", "back": True, "text": self.draft, **more})
 
     def _kill(self) -> None:
         proc, self.proc = self.proc, None
