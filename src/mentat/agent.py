@@ -2699,6 +2699,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
     chatswitch.attach(agent, orchestrator, agent.chat_record.data["worktree"] or (None if terminal else chatswitch.old_note(agent, orchestrator)))
     if interrupted:
         ui.emit({"type": "interrupted", "text": interrupted})
+    if not terminal:  # not when the page asks: a message that is waiting already runs first
+        ui.emit({"type": "sessions", "sessions": agent.list_sessions(), "current": chatdates.current(agent)})
     ui.start_reader(agent, inp, orchestrator=orchestrator)
     my_build, poll_s = daemons.current_build(), None if terminal else daemons.poll_interval()
     terminal or daemons.register(agent.ws.root, my_build)

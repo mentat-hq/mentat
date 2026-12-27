@@ -64,7 +64,7 @@ class Repo:
     DIFF = ("diff", "--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short", "--ignore-submodules=dirty", "--relative", "-M",
             "--src-prefix=a/", "--dst-prefix=b/")
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, began: str = ""):
         self.folder, self.quiet, self.git = folder, [*sietch._QUIET], _which("git", [folder])
         top = Path(os.fsdecode(self.run("rev-parse", "--show-toplevel").removesuffix(b"\n")) or "/nope")
         # its settings can say that it is about another folder
@@ -78,6 +78,8 @@ class Repo:
                     self.there = False
                 self.quiet += ["-c", f"filter.{name}.clean=", "-c", f"filter.{name}.process=", "-c", f"filter.{name}.required=false"]
         self.base = (self.run("rev-parse", "--verify", "-q", "HEAD") or self.run("hash-object", "-t", "tree", "--stdin")).decode().strip()
+        if re.fullmatch(r"[0-9a-f]{40,64}", began):  # mentat commits its steps in its own copy: what it changed is all since then
+            self.base = self.run("merge-base", began, "HEAD").decode().strip() or self.base
 
     def _own(self, top: Path) -> bool:
         """Whether what git reads is this project's. A .git can name any other repository, and its files would show here.
@@ -134,7 +136,8 @@ class Repo:
                 if not p.endswith("/") and os.path.lexists(self.folder / p)]
 
     def changed(self) -> list[dict]:
-        """{path, old, state, added, removed} of each file that differs from the last commit. A new one's lines aren't counted."""
+        """{path, old, state, added, removed} of each file that differs from the last commit, in mentat's own copy from the one it began at.
+        A new one's lines aren't counted."""
         words, rows = iter(_names(self.run(*self.DIFF, "--raw", "--numstat", "-z", self.base, "--"))), {}
         for word in words:
             if word.startswith(":"):
@@ -444,9 +447,9 @@ class Files:
 
     # ---------- changes ----------
 
-    @staticmethod
-    def _repos(folders: dict[str, Path]) -> list[tuple[str, Repo]]:
-        got = [(name, repo) for name, folder in folders.items() if (repo := Repo(folder)).there]
+    def _repos(self, folders: dict[str, Path]) -> list[tuple[str, Repo]]:
+        began = self.host.began_at
+        got = [(name, repo) for name, folder in folders.items() if (repo := Repo(folder, began.get(name, "") if self._where(folder) else "")).there]
         if not got:
             raise Nope("This project has no git, so mentat can't tell what changed.")
         return got

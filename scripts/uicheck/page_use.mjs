@@ -163,6 +163,9 @@ async function main() {
   await key("Tab"); await key("Enter");
   await until("the other project", async () => (await text("#left .l-project .row")) === "wafer-maps");
   await until("its empty chat", async () => trusted() && !(await text("#log")).includes("ship free please") && !(await text("#left .l-n")) && !(await text("#left .l-list")).includes("A question"));
+  await until("both saved chats", () => run(`(() => { window.dispatchEvent(new MessageEvent("message", { data: { type: "sessions", sessions: [{ id: "1", title: "Older", ts: 1, turns: 1 }], current: { ts: 2, title: "Open last" } } }));
+    return [...document.querySelectorAll("#left .chat")].map((e) => e.innerText.trim() + (e.querySelector(".l-x") ? " x" : "")).join() === "Open last,Older x"; })()`));
+  ok(true, "while mentat starts, the list has every saved chat, also the one it will open again");
   await say("hello");
   await shows("#log", "Hello there.");
   await idle();

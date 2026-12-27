@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import functools
 import json
 import os
@@ -15,7 +16,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, windows
+from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, windows
 from .erg import duck
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect, detect_os
@@ -832,6 +833,9 @@ def cmd_agent(args: argparse.Namespace) -> int:
             intro.step("connecting to llama.cpp" if llamacpp.running() else "starting llama.cpp")
         elif not llamacpp.running():
             print(json.dumps({"type": "starting", "text": "Starting llama.cpp"}), flush=True)  # the page shows it until `ready`
+            if not getattr(args, "incognito", False):  # that can take as long as a download
+                with contextlib.suppress(Exception):  # a file nobody can read must not keep mentat from starting
+                    print(json.dumps(chatdates.before_start(agent.session_path(root), agent.Agent._chat_tokens, max(0, int(args.history_days or 0)))), flush=True)
         try:
             engine.start()  # when needed; it refuses a stranger on its port
             up = True

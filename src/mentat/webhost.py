@@ -77,6 +77,7 @@ class Host:
         mode, self.preset = self.state.mode(folders[0])
         self.mode: dict | None = self._mode(mode) if mode != "edit" else None  # for an agent that starts
         self.work: Path | None = None  # the chat's own copy of the project, while it has one
+        self.began_at: dict[str, str] = {}  # {project: the commit that copy started from}, "" for the only one
         self.draft = ""
         self.early: dict = {}  # a message that came before the agent was ready
         self.queue: dict = {"items": [], "paused": False}
@@ -218,6 +219,15 @@ class Host:
         self.draft = _text(message)  # for a page that loads again
         self.publish({"type": "cancelled", "back": True, "text": self.draft, **more})
 
+    def _works_at(self, tree) -> None:
+        if not isinstance(tree, dict) or not (at := _copy(tree)):
+            return
+        if isinstance(tree.get("trees"), dict):
+            self.began_at = {n: str(t.get("base") or "") for n, t in tree["trees"].items() if isinstance(t, dict)}
+        elif at != self.work or not tree.get("adopted"):  # adopted: "base" is where the next worker goes on, not where the copy began
+            self.began_at = {"": str(tree.get("base") or "")}
+        self.work = at
+
     def _kill(self) -> None:
         proc, self.proc = self.proc, None
         self.up = self.running = self.live = False
@@ -295,15 +305,15 @@ class Host:
             if self.ready:
                 self.ready = {**self.ready, "incognito": self.ghost}
         elif kind == "worktree":
-            self.work = _copy(event)
+            self._works_at(event)
             if event.get("adopted"):  # the page drew it when it was made
                 event = {"type": "worktree", "base": event.get("base")}
         elif kind == "cleared":
             event = {**event, "first": self.first()}
             if not event.get("idle"):
-                self.work = None
+                self.work, self.began_at = None, {}
         elif kind == "restored":
-            self.work = _copy((event.get("chat") or {}).get("worktree")) or self.work
+            self._works_at((event.get("chat") or {}).get("worktree"))
             if "run" in event:  # an empty one too: messages can wait without a run
                 event = {**event, "queue": self.queue["items"], "paused": self.queue["paused"]}
         elif kind == "edit":

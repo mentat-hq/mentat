@@ -1492,3 +1492,13 @@ def test_the_chat_hears_who_stopped_a_run():
         agent = SimpleNamespace(messages=[], save_session=lambda: None, clear_inflight=lambda: None, ui=SimpleNamespace(emit=sent.append))
         requestchat.RequestInChat(agent, SimpleNamespace(stop_reason=why, finished=False), {"content": "go"}).done("over", cancelled, [])
         assert sent[-1].get("by") == by
+
+
+def test_the_list_of_chats_comes_before_a_message_that_already_waits(tmp_path, monkeypatch):
+    """The page asks for it only between runs, and one sent while mentat started begins at once."""
+    ui = agent.JsonUI(out=io.StringIO())
+    a = agent.Agent(root=tmp_path, model="m", ui=ui, session_file=tmp_path / "s.json")
+    monkeypatch.setattr(a, "run", lambda *_, **__: ui.emit({"type": "say", "text": "hi"}))
+    agent.json_repl(a, inp=io.StringIO('{"type":"task","text":"hi"}\n{"type":"quit"}\n'))
+    kinds = [json.loads(line)["type"] for line in ui._out.getvalue().splitlines()]
+    assert kinds.index("ready") < kinds.index("sessions") < kinds.index("say")

@@ -38,3 +38,15 @@ def current(agent) -> dict | None:
     if agent.incognito or not title:
         return None
     return {**record, "ts": last_active_ms(agent.session_file) // 1000, "title": title}
+
+
+def before_start(session_file: Path, size, days: int = 0) -> dict:
+    """The list of chats of a folder whose agent doesn't run yet, from what is on disk. size: see chatrecord.filed.
+    Chats older than `days` are left out: the agent deletes them when it starts."""
+    record, messages = chatrecord._read(session_file.with_suffix(".chat.json")), chatrecord._read(session_file)
+    record = record if isinstance(record, dict) else {}
+    title = chatrecord.title(record, messages) if isinstance(messages, list) else ""
+    now = {**record, "ts": last_active_ms(session_file) // 1000, "title": title} if title else None
+    past = [{k: c[k] for k in ("id", "ts", "title", "turns")} for c in chatrecord.filed(session_file.parent / f"{session_file.stem}.history", size)
+            if not (now and c["id"] == record.get("id")) and (not days or c["ms"] >= (time.time() - days * 86400) * 1000)]
+    return {"type": "sessions", "sessions": past, "current": now}
