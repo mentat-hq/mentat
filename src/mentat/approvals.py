@@ -1209,6 +1209,8 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     tmp = _sandbox_tmp()  # TMPDIR is writable. Without `scratch`, /tmp is read-only like the rest: a write there asks
     from . import scope, sietch
     front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
+    repos = [g for z in zones for g in sietch.git_folders(Path(z), home)]
+    settings = sietch._surely(lambda: sietch.git_settings(zones, repos, home))  # before the room: this can end the one there is
     room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
     if not room and (sietch.ROOM.closed or sietch.ROOM.alone or not sandbox_ready()):
         return None  # its network was closed before, or should be: not open all at once
@@ -1227,12 +1229,11 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         argv += _scratch_binds(boxed=True) if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
     extra = [home / c for c in _HOME_CACHES]
-    repos = [g for z in zones for g in sietch.git_folders(Path(z), home)]
     extra += repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
     for z in [*zones, *extra]:
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
-    argv += [*back, *sietch.git_settings(zones, repos, home), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    argv += [*back, *settings, "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
     first = 'PATH="$0:$PATH"; export PATH; ' if _guard_ready() else ""
     if net:
         first += roomnet.java(net.port)

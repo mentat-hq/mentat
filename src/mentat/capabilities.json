@@ -376,16 +376,16 @@
    "id": "setup",
    "cli": [
     "setup",
+    "setup --app-only",
     "setup --dry-run",
     "setup --fresh",
-    "setup --keep-copilot",
     "setup --model",
     "setup --skip-vscode",
     "setup --source",
     "setup --tier",
-    "setup --update-vscode",
     "setup --yes",
     "uninstall",
+    "uninstall --chats",
     "uninstall --dry-run",
     "uninstall --models",
     "uninstall --yes"
@@ -643,8 +643,11 @@
    "id": "web",
    "cli": [
     "web",
+    "web --app",
+    "web --boot",
     "web --dir",
-    "web --no-open"
+    "web --no-open",
+    "web --serve"
    ],
    "ui": [],
    "exempt": "cli-only",

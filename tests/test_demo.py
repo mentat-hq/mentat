@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, cli, demo, hardware, vscode
+from mentat import agent, cli, demo, hardware
 
 # One right change per report: file, before, after.
 FIXES = {
@@ -24,6 +24,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(demo, "_prefill_file", lambda: tmp_path / "share" / "prefill.json")
     monkeypatch.setattr(demo, "DEFAULT_PATH", tmp_path / "mentat-demo")
     monkeypatch.setenv("MENTAT_HW", "full")
+    monkeypatch.setenv("HOME", str(tmp_path))  # it trusts the demo folder
     return tmp_path
 
 
@@ -136,8 +137,8 @@ def test_try_md_fits_the_hardware_and_holds_the_message(tier, has, lacks):
     assert has in text and lacks not in text and demo.PROMPT in text
 
 
-def test_demo_without_vs_code(home, monkeypatch, capsys):
-    monkeypatch.setattr(vscode, "find_code", lambda _os: None)
+def test_demo_without_a_browser(home, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "_open_page", lambda folders: False)
     assert cli.main(["demo"]) == 0  # not a terminal: says how
     assert f"cd {demo.DEFAULT_PATH} && mentat" in capsys.readouterr().out
     chats = []

@@ -1,0 +1,38 @@
+// The door between the page's own parts (this folder), the panel (../panel) and mentat behind them. The panel posts the same
+// messages as in VS Code; page/host.js offers each one here first. What a part takes with local() never reaches mentat.
+// Only this file uses "as": it is where untyped messages come in.
+export interface Msg { type: string; [field: string]: unknown }
+type On = (m: Msg) => void;
+
+const api = acquireVsCodeApi();
+const locals = new Map<string, On>(), heard = new Map<string, On[]>();
+const waiting = new Map<string, (m: Msg) => void>();
+let ids = 0;
+
+window.mentatPage = { take(m) {
+  const on = locals.get((m as Msg).type);
+  on?.(m as Msg);
+  return Boolean(on);
+} };
+/** Takes over a message that the panel meant for VS Code. */
+export function local(type: string, on: On): void { locals.set(type, on); }
+
+/** To mentat (webhost.py), as the panel's own messages go. */
+export function post(m: Msg): void { api.postMessage(m); }
+/** As post, and gives back the answer: the message with the same id. Its `why` says in one sentence what went wrong. */
+export function ask<T extends object>(m: Msg): Promise<T & { why?: string }> {
+  const id = "p" + ++ids;  // a card's id is never like this
+  return new Promise((done) => { waiting.set(id, (got) => done(got as unknown as T & { why?: string })); post({ ...m, id }); });
+}
+/** To the panel, as if mentat had said it. The parts here hear it too. */
+export function tell(m: Msg): void { window.dispatchEvent(new MessageEvent("message", { data: m })); }
+/** Every message of this type from mentat, answers to ask() aside. The panel gets them as well. */
+export function hear(type: string, on: On): void { heard.set(type, [...(heard.get(type) ?? []), on]); }
+
+window.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
+  const m = data as Msg | null;
+  if (typeof m?.type !== "string") return;
+  const answer = typeof m.id === "string" ? waiting.get(m.id) : undefined;
+  if (answer) { waiting.delete(m.id as string); answer(m); return; }
+  for (const on of heard.get(m.type) ?? []) on(m);
+});

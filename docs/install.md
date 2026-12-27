@@ -33,8 +33,7 @@ install git, download it from https://git-scm.com/download/win. The installer ch
 starts setup on Windows, and stops if it differs. The Linux side then downloads the same release over HTTPS. Setup still installs git, tar and curl inside WSL if
 they are missing.
 
-On Windows this sets up WSL, VS Code and its WSL extension, then runs the Linux setup
-inside WSL. Setup always asks which WSL distro to use, defaulting to an Ubuntu or RHEL-family distro you already have
+On Windows this sets up WSL, then runs the Linux setup inside it and puts mentat in the Start menu. Setup always asks which WSL distro to use, defaulting to an Ubuntu or RHEL-family distro you already have
 (Enter keeps it), while still letting you install RHEL (AlmaLinux 10, free and compatible) or Ubuntu alongside it
 (`MENTAT_DISTRO=AlmaLinux-10` or an installed distro name picks without asking; `--yes` only skips the question when there is no terminal). If Windows asks for a restart after installing WSL, restart and run the same command again.
 
@@ -72,12 +71,17 @@ newest release, after checking it against its published SHA256. Newer code that 
 
 1. Downloads [llama.cpp](https://github.com/ggml-org/llama.cpp)'s server into your home folder, checked against a pinned checksum. It listens on localhost only, with a `32k` context window on 12 GB+ GPUs (`16k` on smaller/CPU tiers). It asks for sudo only when a common system library is missing.
 2. Picks the best model that fits your GPU (`qwen3.8:27b-q3` on GPUs with 16 GB or more, `gemma4:12b` on 12–15 GB, both with Vision) and downloads it.
-3. Installs VS Code if needed (Linux), checks it's new enough, and installs Mentat's bundled local-only
-   VS Code extension from disk (zero network calls).
-4. Privacy and safety defaults: VS Code telemetry, experiments, update checks, and extension auto-updates
-   off, optional Copilot disable (`[Y/n]`, or `--keep-copilot`), and `mentat` starts in safe **Edit** mode
-   (asks before editing files or running non-test commands).
-5. Loads the model once and reports speed and how much of it fits on the GPU.
+3. Loads the model once and reports its speed.
+4. Puts mentat in your apps: search for "mentat". It opens in a window of its own with Chromium, Chrome or Edge, and as a tab
+   in other browsers.
+5. Checks the page's port, 6767. If another program has it, setup suggests a free one.
+6. On Linux with systemd, starts mentat with the computer, without loading a model. To turn that off: `mentat web --boot off`.
+   Windows starts WSL only when it's used, so there the icon starts mentat. WSL then runs until you shut
+   Windows down or run `wsl --shutdown`.
+
+After an update mentat's page starts again by itself, unless a chat is busy. Open it from your apps again then.
+
+mentat starts in **Edit** mode: it asks before it edits files or runs commands other than tests. It needs no VS Code.
 
 Setup also writes a small demo project with bugs to `~/mentat-demo`.
 

@@ -23,8 +23,7 @@ for root, run the `sudo tailscale serve ...` line it prints once (or
 On the phone, the first time: tap **Restricted Mode** > **Manage** > **Trust Parent**. The trusted
 list lives in the phone's browser, so this is once per phone.
 
-The page keeps its own copy of the mentat extension. `mentat update` updates that one too
-(`mentat update --ext-only` if mentat itself is already up to date). Reload the page afterwards if it's open.
+The page keeps its own copy of the mentat extension, which `mentat update` no longer updates.
 
 Settings, all optional: `MENTAT_PHONE_LOGIN` (who may come in, default your own tailnet login),
 `MENTAT_PHONE_HTTPS_PORT` (8765), `MENTAT_PHONE_LOCAL_PORT` (8766), `MENTAT_PHONE_FOLDER` (this

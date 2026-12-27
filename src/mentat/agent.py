@@ -2817,6 +2817,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             if stopping.overtaken(msg, agent, orchestrator) and msg.get("steer_id") is not None:
                 continue  # sent to a run that a Stop ended: it stays in the panel's queue
             demo.received(agent.ws.root, msg)
+            ui.emit({"type": "taken", "mid": msg.get("mid"), "run": not msg.get("_stopped")})
             ui.run_log.started(msg, ui, agent)
             try:
                 if orchestrator is not None:

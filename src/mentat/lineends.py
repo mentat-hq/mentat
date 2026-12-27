@@ -36,6 +36,23 @@ def encode(text: str, form: tuple[bytes, str]) -> bytes:
         raise ValueError(f"the file is saved as {codec}, which has no {text[e.start]!r} (line {text.count(chr(10), 0, e.start) + 1})") from None
 
 
+def exact(data: bytes) -> bool:
+    """Whether an edit can write it back as it is."""
+    try:
+        return encode(*decode(data)) == data
+    except ValueError:
+        return False
+
+
+def kind(data: bytes) -> str:
+    """Its line endings: lf, crlf or mixed."""
+    raw = data.decode(errors="replace") if b"\0" not in data else exact(data) and decode(data)[0] or ""
+    windows, all_of_them = raw.count("\r\n"), raw.count("\n")
+    if "\r" in raw.replace("\r\n", "") or 0 < windows < all_of_them:
+        return "mixed"
+    return "crlf" if windows else "lf"
+
+
 def text(p: Path) -> str:
     """The file as an edit sees it."""
     return plain(decode(p.read_bytes())[0])

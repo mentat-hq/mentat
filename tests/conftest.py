@@ -67,6 +67,12 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
     )
     from mentat.erg import duck
     monkeypatch.setattr(boxsetup, "install", lambda r, asked=True, question=True: "")
+    if sys.platform.startswith("linux"):  # not the person's own app menu, service or running page (tests/test_starter.py makes them up)
+        from mentat import starter, takeout, webnotify
+        monkeypatch.setattr(webnotify, "send", lambda *a: False)  # nor their notifications
+        monkeypatch.setattr(takeout, "_sides", lambda wsl: [])  # nor the real VS Code (tests/test_takeout.py has its own)
+        for name, nothing in {"program": lambda: None, "ask": lambda folders=(): None, "remove": lambda wsl: [], "renew": lambda: None}.items():
+            monkeypatch.setattr(starter, name, nothing)
 
     def no_download(repo):
         raise OSError(f"a test tried to download {repo}")
@@ -78,6 +84,7 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(llamacpp, "KEY_FILE", none / "key")
     monkeypatch.setattr(llamacpp, "CONFIG", none / "choice")
     monkeypatch.setattr(offline, "FLAG", none / "offline")
+    monkeypatch.setattr(demo, "DEFAULT_PATH", none / "mentat-demo")
     monkeypatch.setattr(demo, "_prefill_file", lambda: none / "prefill.json")  # the message typed into the person's panel
     monkeypatch.setattr(presets, "path", lambda: none / "auto-presets.json")  # not the person's own presets
     monkeypatch.setattr(settings, "folder", lambda: none / "config")  # nor their settings, here and in VS Code
@@ -110,7 +117,7 @@ def duckdb(monkeypatch, tmp_path_factory):
 def _not_the_persons_own_settings(monkeypatch, tmp_path_factory):
     """Tests must never write to this person's own allowed commands, folders and SSH hosts. A home that a test
     makes up is fine. Other files of mentat's in the real home have no place of their own here: changing one fails, see above."""
-    from mentat import access, ssh
+    from mentat import access, ssh, tui
 
     real, own, start = Path.home().resolve(), tmp_path_factory.getbasetemp() / f"settings-{next(_COUNT)}", access.Access.__init__
 
@@ -119,6 +126,8 @@ def _not_the_persons_own_settings(monkeypatch, tmp_path_factory):
         if self.home == real:
             self.store = own / "access.json"
     monkeypatch.setattr(access.Access, "__init__", init)
+    store = tui._store
+    monkeypatch.setattr(tui, "_store", lambda: own / "access.json" if Path.home().resolve() == real else store())
     monkeypatch.setattr(ssh, "DEFAULT_SSH_USERS_PATH", own / "ssh_users.json")
     monkeypatch.setattr(ssh, "DEFAULT_HOST_RULES_PATH", own / "hosts.json")
     monkeypatch.setattr(ssh, "DEFAULT_KNOWN_HOSTS_PATH", own / "known_hosts")

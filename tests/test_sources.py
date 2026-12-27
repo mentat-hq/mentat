@@ -23,7 +23,6 @@ def _machine(monkeypatch, tmp_path, vram):
     monkeypatch.setattr(cli.engine, "binary", lambda: "llama-server")
     monkeypatch.setattr(cli.engine, "complete", lambda m: True)  # weights, vision file and drafter
     monkeypatch.setattr(Path, "home", lambda: tmp_path)  # the install lock
-    monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: tmp_path / "none.json")
 
 
 def test_default_models_follow_the_tier_and_the_panel_settings(monkeypatch, tmp_path):
@@ -91,22 +90,11 @@ def test_fresh_machine_update_installs_the_missing_default_model(monkeypatch, tm
     """The person's second machine (Dec 19): 16 GB GPU and only another model.
     `mentat update` (the re-exec'd new CLI runs `update --ext-only`) installs the default without asking."""
     _machine(monkeypatch, tmp_path, 16)
-    path = tmp_path / "settings.json"
-    path.write_text("{}")
-    monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: path)
     monkeypatch.setattr(cli.llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
-    vsix = tmp_path / "m.vsix"
-    vsix.write_text("x")
-    monkeypatch.setattr(cli.vscode, "bundled_vsix", lambda: vsix)
     got = []
     monkeypatch.setattr(cli, "download_model", lambda r, m, source="auto": got.append(m) or m)
-    for code in (None, "/usr/bin/code"):  # with VS Code, and a terminal-only machine
-        got.clear()
-        monkeypatch.setattr(cli.vscode, "find_code", lambda os_name, c=code: c)
-        monkeypatch.setattr(cli.vscode, "install_extension", lambda *a, **k: None)
-        monkeypatch.setattr(cli.vscode, "merge_json_file", lambda *a, **k: None)
-        assert cli.main(["update", "--ext-only"]) == 0
-        assert got == ["qwen3.8:27b-q3"]
+    assert cli.main(["update", "--ext-only"]) == 0
+    assert got == ["qwen3.8:27b-q3"]
 
 
 def test_ensure_never_downloads_in_sandboxes_or_offline(monkeypatch, tmp_path):
