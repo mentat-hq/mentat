@@ -161,7 +161,7 @@ def test_a_link_in_the_download_is_not_followed(ubuntu, tmp_path):
 def test_an_update_is_not_a_question(pc, monkeypatch):
     seen = []
     monkeypatch.setattr(boxsetup, "install", lambda r, asked=True, question=True: seen.append((asked, question)) or "")
-    monkeypatch.setattr(cli, "ensure_defaults", lambda r: 1)
+    monkeypatch.setattr(cli, "ensure_defaults", lambda r, quiet: 1)
     cli._models_after_update(pc)
     assert seen == [(False, True)]
     monkeypatch.setattr(cli.enginebuild, "system_libraries", lambda r: 1 / 0)

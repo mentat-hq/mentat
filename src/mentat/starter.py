@@ -97,29 +97,36 @@ def _browser() -> str | None:
     return next((b for b in BROWSERS if shutil.which(b)), None)
 
 
-def _window() -> str:
-    """What the browser names the window that `open_window` makes: the dock finds mentat's icon by it."""
+def _windows() -> tuple[str, str]:
+    """What the browser names the window that `open_window` makes, by which the dock finds mentat's icon: on this desktop, and
+    the other name, since a browser can be set to run under X11 on a Wayland desktop."""
+    x11, wayland = "127.0.0.1__mentat", ("msedge" if "edge" in (_browser() or "") else "chrome") + "-127.0.0.1__mentat-Default"
     env = screen()
-    if env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY"):
-        return "127.0.0.1__mentat"
-    return ("msedge" if "edge" in (_browser() or "") else "chrome") + "-127.0.0.1__mentat-Default"
+    return (x11, wayland) if env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY") else (wayland, x11)
+
+
+def _hidden() -> list[Path]:
+    return [_desktop().with_name(f"mentat-window{n}.desktop") for n in ("", "-2")]
 
 
 def _entries(mentat: Path) -> dict[Path, str]:
-    """The entry in the app menu. With Chromium as a snap also a hidden one: for that window Ubuntu's dock only takes the
-    icon of an entry that starts the snap itself, and a visible entry with the same name would come first."""
-    hidden, main = _desktop().with_name("mentat-window.desktop"), _entry(mentat)
-    if not (SNAP.exists() and (_browser() or "").startswith("chromium")):
-        return {_desktop(): main + f"StartupWMClass={_window()}\n"}
-    return {_desktop(): main, hidden: f"""{MARK}
+    """The entry in the app menu, and hidden ones for the names of the window that it can't hold. With Chromium as a snap that
+    is both: for that window Ubuntu's dock only takes the icon of an entry that starts the snap itself, and a visible entry
+    with the same name would come first."""
+    main, names, start = _entry(mentat), _windows(), f'"{_plain(mentat)}" web --app'
+    if SNAP.exists() and (_browser() or "").startswith("chromium"):
+        start = str(SNAP)
+    else:
+        main, names = main + f"StartupWMClass={names[0]}\n", names[1:]
+    return {_desktop(): main} | {file: f"""{MARK}
 [Desktop Entry]
 Type=Application
 Name=mentat
-Exec={SNAP}
+Exec={start}
 Icon={_plain(_icon())}
 NoDisplay=true
-StartupWMClass={_window()}
-"""}
+StartupWMClass={name}
+""" for file, name in zip(_hidden(), names)}
 
 
 def _entry(mentat: Path) -> str:
@@ -178,7 +185,7 @@ def remove(wsl: bool) -> list[str]:
             said.append("Your own services may still start before you log in. To end that: loginctl disable-linger")
     if (pid := _page()) and _stop(pid):
         said.append("mentat's page is stopped")
-    if _ours(hidden := _desktop().with_name("mentat-window.desktop")):
+    for hidden in filter(_ours, _hidden()):
         hidden.unlink()
     if _ours(_desktop()):
         _desktop().unlink()

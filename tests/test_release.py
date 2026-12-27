@@ -61,10 +61,11 @@ def test_without_one_clear_release_nothing_changes(github, capsys, sums):
 
 def test_a_failed_install_says_so_without_a_traceback(github, monkeypatch, capsys):
     def fails(self, cmd, **kw):
-        raise subprocess.CalledProcessError(2, cmd)
+        raise subprocess.CalledProcessError(2, cmd, stderr="error: disk full\n")
     monkeypatch.setattr(cli.Runner, "run", fails)
     assert update() == 1 and github[1] == []
-    assert "uv could not install the new mentat" in "".join(capsys.readouterr())
+    said = "".join(capsys.readouterr())
+    assert said.index("disk full") < said.index("uv could not install the new mentat")
 
 
 def test_an_endless_answer_is_refused(github, monkeypatch, capsys):

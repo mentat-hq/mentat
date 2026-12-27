@@ -70,13 +70,13 @@ def test_no_is_the_default_and_is_not_asked_again(pc, monkeypatch, text):
 
 def test_update_offers_only_where_mentat_set_ollama_up(pc, monkeypatch):
     asked = []
-    monkeypatch.setattr(cli, "ensure_defaults", lambda r: 0)
+    monkeypatch.setattr(cli, "ensure_defaults", lambda r, quiet=False: 0)
     monkeypatch.setattr(cli, "remove_ollama", lambda r, offer: asked.append(offer))
     cli._models_after_update(Runner())
     assert asked == [True]
     rem.ollama.DROPIN.unlink()
     cli._models_after_update(Runner())
-    monkeypatch.setattr(cli, "ensure_defaults", lambda r: 1)  # the models didn't arrive
+    monkeypatch.setattr(cli, "ensure_defaults", lambda r, quiet=False: 1)  # the models didn't arrive
     cli._models_after_update(Runner())
     assert asked == [True]
 

@@ -5,7 +5,7 @@ import { createMemo, createSignal, For, flush, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
 import type { ChatRow } from "../shared/chats";
-import { LineIcon } from "../shared/chat/icons";
+import { COG, LineIcon } from "../shared/chat/icons";
 import { closest, watch } from "../shared/dom";
 import { openChanges } from "./Files";
 import { ask, hear, local, post, tell } from "./host";
@@ -103,7 +103,7 @@ const Left = () => {
       <div ref={(e) => { list = e; }} class="l-list" role="group" aria-label="Chats">
         <For each={rows()} keyed={(c) => c.id}>{(c) => <><Show when={c().head}><div class="day">{c().head}</div></Show><Chat c={c()} /></>}</For>
       </div>
-      <Act act="settings" name="Settings"><LineIcon d="M2 5h7M12.5 5H14M2 11h1.5M7 11h7M12.4 5A1.7 1.7 0 1 1 9 5a1.7 1.7 0 0 1 3.4 0zM6.9 11a1.7 1.7 0 1 1-3.4 0 1.7 1.7 0 0 1 3.4 0z" w={1.4} /></Act>
+      <Act act="settings" name="Settings"><LineIcon d={COG} w={1.3} /></Act>
     </nav>
     <TrustBox />
   </>;

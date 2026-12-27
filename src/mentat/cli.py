@@ -190,7 +190,7 @@ def cmd_engine(args) -> int:
     return 0
 
 
-def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str | None = None) -> int:
+def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str | None = None, quiet: bool = False) -> int:
     """Install any missing default model and mentat's newer llama.cpp, without asking. A local check
     comes first, so nothing touches the network when all is there. One install at a time across windows (lock, then check again)."""
     def say(obj: dict) -> None:
@@ -211,7 +211,7 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
             warn(f"{x} is set in mentat's settings but isn't downloaded. It's not a default, so it won't download "
                  f"by itself: run `mentat use {x}` to download it.")
     if not missing and not behind:
-        if not emit and not ask:
+        if not emit and not ask and not quiet:
             ok("default models are downloaded")
         return 0
     if check_only:
@@ -247,7 +247,7 @@ def _sandbox(r: Runner, asked: bool = True, question: bool = True) -> int:
     from . import boxsetup
     if why := boxsetup.install(r, asked, question):
         warn(f"Sandbox off. {why}")
-    elif not r.dry_run:
+    elif asked and not r.dry_run:
         ok(boxsetup.ON)
     return int(bool(why))
 
@@ -293,9 +293,9 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     return 0
 
 
-def setup_app(r: Runner, m: Machine, ask: bool = False) -> bool:
+def setup_app(r: Runner, m: Machine, ask: bool = False, quiet: bool = False) -> bool:
     """mentat's page without a terminal: its entry in the app menu, a free port, its start with the computer.
-    `ask`: somebody can answer. Setup and every update run this. True when it took the extension out of VS Code."""
+    `ask`: somebody can answer. `quiet`: an update, which says only what is new or wrong. True when it took the extension out of VS Code."""
     if m.os not in ("linux", "wsl"):
         return False
     from . import starter, takeout
@@ -308,13 +308,17 @@ def setup_app(r: Runner, m: Machine, ask: bool = False) -> bool:
         print("  (would add mentat to your apps" + ("" if wsl else ", start it with the computer") + " and check its port)")
         return False
     for line in starter.install(wsl):
-        (ok if starter.installed(wsl) else warn)(line)
+        if not starter.installed(wsl):
+            warn(line)
+        elif not quiet:
+            ok(line)
     _page_port(wsl, ask)
     if wsl or starter.declined():
         return out
     try:
+        already = quiet and starter.boot()
         starter.boot(True)
-        ok("mentat starts by itself from now on, without loading a model. To turn that off: mentat web --boot off")
+        already or ok("mentat starts by itself from now on, without loading a model. To turn that off: mentat web --boot off")
     except ValueError as e:
         warn(str(e))
     return out
@@ -623,8 +627,15 @@ def _warn_stale_daemons(*, write_stamp: bool) -> None:
 def _models_after_update(r: Runner) -> None:
     """A release can change the default models, the engine or what the sandbox needs. A failure here doesn't fail the update."""
     _sandbox(r, asked=False)
-    if ensure_defaults(r) == 0 and sys.stdin.isatty() and ollama_removal.offered():
+    if ensure_defaults(r, quiet=True) == 0 and sys.stdin.isatty() and ollama_removal.offered():
         remove_ollama(r, offer=True)
+
+
+def _where(m: Machine) -> str:
+    from . import starter
+    if m.os not in ("linux", "wsl") or not starter.installed(m.os == "wsl"):
+        return ""
+    return f' To open it, search for "mentat" in {"the Windows Start menu" if m.os == "wsl" else "your apps"}.'
 
 
 def cmd_update(args: argparse.Namespace) -> int:
@@ -652,9 +663,12 @@ def cmd_update(args: argparse.Namespace) -> int:
         if r.dry_run:
             r.run([*install, "mentat-NEWEST-py3-none-any.whl"])
         else:
+            print(f"  Updating mentat {__version__} to {latest}", flush=True)
             try:
-                r.run([*install, str(release.wheel(latest, sha256))])
+                r.run([*install, str(release.wheel(latest, sha256))], capture=True, quiet=True)
             except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
+                if said := getattr(e, "stderr", None):
+                    print(said.rstrip())
                 why = "uv could not install the new mentat (see above)" if isinstance(e, subprocess.CalledProcessError) else e
                 bad(f"Stopped: {why}. mentat {__version__} stays. Run this again; if it stops again, report it: https://github.com/mentat-hq/mentat/issues")
                 return 1
@@ -662,9 +676,10 @@ def cmd_update(args: argparse.Namespace) -> int:
         if not r.dry_run:
             mentat_bin = shutil.which("mentat") or "mentat"
             return subprocess.run([mentat_bin, "update", "--ext-only"]).returncode
-    out = setup_app(r, detect())
+    m = detect()
+    out = setup_app(r, m, quiet=True)
     if not newest:
-        ok(f"mentat {__version__} is installed")
+        ok(f"mentat {__version__} is installed.{_where(m)}")
     if not r.dry_run:
         other = daemons.read_installed_stamp() != daemons.current_build()
         _warn_stale_daemons(write_stamp=True)  # idle backends of an older build restart
