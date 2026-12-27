@@ -3960,9 +3960,9 @@
     Keycap: () => Keycap,
     MAC: () => MAC
   });
-  var _tmpl$10 = /* @__PURE__ */ template(`<span class=keys aria-hidden=true>`);
-  var _tmpl$24 = /* @__PURE__ */ template(`<kbd><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round>`);
-  var _tmpl$33 = /* @__PURE__ */ template(`<kbd>`);
+  var _tmpl$10 = /* @__PURE__ */ template(`<kbd class=keys aria-hidden=true>`);
+  var _tmpl$24 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round>`);
+  var _tmpl$33 = /* @__PURE__ */ template(`<span>`);
   var MAC = navigator.platform.startsWith("Mac");
   var DRAWN = {
     Enter: '<path d="M12.6 4v2.6a2 2 0 0 1-2 2H4"/><path d="M6.4 6C5.8 7.4 5 8.2 3.6 8.6 5 9 5.8 9.8 6.4 11.2"/>',
@@ -3977,18 +3977,14 @@
       keyed: false,
       children: (k) => k() in DRAWN ? (() => {
         var _el$2 = _tmpl$24();
-        var _el$3 = _el$2.firstChild;
         effect2(() => DRAWN[k()], (_v$) => {
-          _el$3.innerHTML = _v$;
+          _el$2.innerHTML = _v$;
         });
         return _el$2;
       })() : (() => {
-        var _el$4 = _tmpl$33();
-        insert(_el$4, k);
-        effect2(() => !!(k().length > 1), (_v$, _$p) => {
-          _v$ !== _$p && _el$4.classList.toggle("word", _v$);
-        });
-        return _el$4;
+        var _el$3 = _tmpl$33();
+        insert(_el$3, k);
+        return _el$3;
       })()
     }));
     return _el$;

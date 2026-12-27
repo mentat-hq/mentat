@@ -21,11 +21,9 @@
   & button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 }
 
-/* Keys (Keycap.tsx): all of one height, a drawn one and a letter square, the words of one width. */
-.keys { display: inline-flex; gap: 2px;
-  & kbd { box-sizing: border-box; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; background: color-mix(in srgb, currentColor 12%, transparent); font: 11px/1 var(--vscode-font-family); }
-  & kbd.word { width: 30px; }
-  & kbd svg { width: 12px; height: 12px; stroke-width: 1.8; }
+/* Keys (Keycap.tsx): the ones of a button in one inset. */
+.keys { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 22px; height: 18px; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, currentColor 12%, transparent); font: 11px/1 var(--vscode-font-family);
+  & svg { width: 12px; height: 12px; }
 }
 /* Yes and no (YesNo.tsx): an icon and its key, both as wide as the wider one. */
 .yns { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; flex-shrink: 0; }
