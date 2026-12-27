@@ -133,11 +133,12 @@ def chat(payload: dict, timeout: float) -> dict:
 
 
 def chat_streamed(payload: dict, timeout: float, silent: bool = False,
-                  idle: Callable[[], bool] = lambda: True, stopped: Callable[[], bool] = lambda: False) -> dict:
+                  idle: Callable[[], bool] = lambda: True, stopped: Callable[[], bool] = lambda: False,
+                  piece: Callable[[str], object] = lambda _: None) -> dict:
     """`chat`, streamed: the same reply shape, but a warm model that sends nothing for silent_limit() seconds while
     `idle()` says the GPU is idle raises Silent instead of holding the caller for `timeout` (#429). `silent` turns
     the check on; `silence_limit` leaves out cold and CPU-run models. Once `stopped()` is true the call ends at once, so
-    the engine is free for the next one."""
+    the engine is free for the next one. `piece` hears what each piece is: thinking, writing or drafting (a tool call)."""
     limit = silence_limit(str(payload.get("model"))) if silent else 0.0
     conn, path = open_stream(timeout)
     lines: queue.Queue = queue.Queue()
@@ -179,6 +180,8 @@ def chat_streamed(payload: dict, timeout: float, silent: bool = False,
             if chunk.get("error"):
                 raise RuntimeError(chunk["error"])
             msg = chunk.get("message") or {}
+            if kind := "drafting" if "drafting" in chunk else "thinking" if msg.get("thinking") else "writing" if msg.get("content") else "":
+                piece(kind)
             content += msg.get("content") or ""
             thinking += msg.get("thinking") or ""
             calls += msg.get("tool_calls") or []

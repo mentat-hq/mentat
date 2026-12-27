@@ -51,6 +51,12 @@ def test_streamed_reply_has_the_non_streamed_shape(base):
     assert data["message"]["tool_calls"][0]["function"]["name"] == "react"
 
 
+def test_a_streamed_call_says_what_each_piece_is(base):
+    kinds = []
+    llm.chat_streamed(_body(), 10, piece=kinds.append)
+    assert [k for i, k in enumerate(kinds) if k not in kinds[:i]] == ["thinking", "writing", "drafting"]
+
+
 def test_silent_warm_model_with_idle_gpu_is_aborted(base):
     _Fake.pause = 5
     t0 = time.monotonic()
@@ -135,7 +141,7 @@ def test_worker_asks_once_more_then_gives_up(tmp_path):
 def test_orchestrator_asks_once_more(monkeypatch):
     calls = []
 
-    def fake(payload, timeout, silent=False, idle=None, stopped=None):
+    def fake(payload, timeout, silent=False, idle=None, stopped=None, piece=None):
         calls.append(payload["stream"])
         if len(calls) == 1:
             raise llm.Silent("the model sent nothing for 60 s")
