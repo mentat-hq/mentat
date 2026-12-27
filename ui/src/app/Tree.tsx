@@ -246,6 +246,5 @@ export function mountTree(): void {
   for (const type of ["edit", "file_saved"]) hear(type, () => { if (mode()) again(); });
   window.addEventListener("focus", again);
   hear("project", () => { ++turnNo; clearTimeout(soon); soon = 0; busy = Promise.resolve(); late = null; over = want = ""; start = 0; setListing(null); setStates(new Map()); setTurned(new Map()); setTyped(""); setAt(""); setFrom(0); flush(); keep(); again(); });
-  hear("tree", (m) => { showTree(m.mode === "changes" ? "changes" : "files"); tell({ type: "left_open" }); });
   hear("file_shown", (m) => { if (typeof m.path === "string") reveal(m.path); });
 }

@@ -7817,10 +7817,6 @@
       keep2();
       again2();
     });
-    hear("tree", (m) => {
-      showTree(m.mode === "changes" ? "changes" : "files");
-      tell({ type: "left_open" });
-    });
     hear("file_shown", (m) => {
       if (typeof m.path === "string") reveal(m.path);
     });

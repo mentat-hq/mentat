@@ -75,6 +75,14 @@ def person_saved(wt: Worktree, path: str) -> None:
             t.person.add(Path(path).relative_to(top).as_posix())
 
 
+def tell_saved(agent, orchestrator, path: str) -> None:
+    """The person changed this file on the page: everyone who may write it next hears of it."""
+    for at in {id(a): a for a in (agent, orchestrator and orchestrator.active_worker) if a}.values():
+        at.ws.person_saved(path)
+    if orchestrator is not None and orchestrator.worktree is not None:
+        person_saved(orchestrator.worktree, path)
+
+
 def toplevel(root: Path) -> Path | None:
     code, out = git(root, "rev-parse", "--show-toplevel")
     return Path(out).resolve() if code == 0 and out else None
