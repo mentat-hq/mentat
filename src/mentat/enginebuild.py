@@ -11,6 +11,7 @@ import hashlib
 import os
 import platform
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -24,6 +25,7 @@ from . import offline, system
 from .system import Runner, sudo_prefix
 
 BUILD = "b13638"
+CANT = "this computer's processor can't run the model engine"
 URL = f"https://github.com/ggml-org/llama.cpp/releases/download/{BUILD}/"
 _BIN = f"llama-{BUILD}-bin-ubuntu-"
 # Kind -> archives (name, sha256, bytes). The second CUDA one holds NVIDIA's libraries, so no CUDA install is needed.
@@ -101,6 +103,8 @@ def _runs(server: Path, what: str) -> str:
         out = subprocess.run([server, "--list-devices"], capture_output=True, text=True, timeout=60, env=env)
     except (OSError, subprocess.TimeoutExpired) as e:
         return str(e)
+    if out.returncode == -signal.SIGILL:
+        return CANT
     if out.returncode:
         return ((out.stderr or out.stdout).strip().splitlines() or [f"exit code {out.returncode}"])[-1]
     name = {"cuda": "CUDA0:", "vulkan": "Vulkan0:"}.get(what, "")  # the log on stderr names CUDA with no GPU too
@@ -139,7 +143,7 @@ def install(root: Path, what: str = "") -> str:
             print(f"  {why} Using the CPU build.")
             return install(root, "cpu")
         if why:
-            raise RuntimeError(f"the llama.cpp build doesn't run here: {why}")
+            raise RuntimeError(why if why == CANT else f"the llama.cpp build doesn't run here: {why}")
         if dest.exists():
             dest.rename(Path(tmp, "old"))
         build.rename(dest)

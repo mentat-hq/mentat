@@ -783,6 +783,33 @@ def test_alma_install_updates_wsl_once_and_retries_only_when_wsl_works(monkeypat
     assert "Could not install AlmaLinux-10" in out and "company policy" not in out
 
 
+def test_before_a_restart_setup_shows_the_line_to_paste_with_your_choice_in_it(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_supports_name", lambda: True)
+    monkeypatch.setattr(windows, "wsl_list", lambda: [])
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    for name in ("MENTAT_DISTRO", "MENTAT_YES", "MENTAT_REF"):
+        monkeypatch.delenv(name, raising=False)
+    r, _ = _fake_wsl(monkeypatch, [[]], [""], rc=0)
+    assert windows.ensure_wsl(r) is False
+    out = capsys.readouterr().out
+    assert "is installed" not in out and "needs a restart before it can install almalinux10-rhel" in out
+    assert "\n    $env:MENTAT_DISTRO='AlmaLinux-10'; irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1 | iex\n" in out
+    monkeypatch.setenv("MENTAT_DISTRO", "AlmaLinux-10")  # what the line sets: no question the second time
+    monkeypatch.setattr(windows, "read_line", lambda p: (_ for _ in ()).throw(AssertionError("must not ask")))
+    assert windows.choose_install(False) == "AlmaLinux-10"
+    monkeypatch.setenv("MENTAT_REF", "it's")
+    assert "$env:MENTAT_REF='it''s'; irm " in windows.paste_again()
+
+
+def test_a_processor_that_cannot_run_the_engine_is_said_plainly(tmp_path):
+    from mentat import enginebuild
+    server = tmp_path / "llama-server"
+    server.write_text("#!/bin/sh\nkill -ILL $$\n")
+    server.chmod(0o755)
+    assert enginebuild._runs(server, "cpu") == "this computer's processor can't run the model engine"
+
+
 def test_menu_reprompts_on_unknown_answers_and_env_accepts_aliases(monkeypatch, capsys):
     monkeypatch.delenv("MENTAT_DISTRO", raising=False)
     answers = iter(["q", "alma"])

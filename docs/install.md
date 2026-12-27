@@ -35,7 +35,7 @@ they are missing.
 
 On Windows this sets up WSL, then runs the Linux setup inside it and puts mentat in the Start menu. Setup always asks which WSL distro to use, defaulting to an Ubuntu or RHEL-family distro you already have
 (Enter keeps it), while still letting you install RHEL (AlmaLinux 10, free and compatible) or Ubuntu alongside it
-(`MENTAT_DISTRO=AlmaLinux-10` or an installed distro name picks without asking; `--yes` only skips the question when there is no terminal). If Windows asks for a restart after installing WSL, restart and run the same command again.
+(`MENTAT_DISTRO=AlmaLinux-10` or an installed distro name picks without asking; `--yes` only skips the question when there is no terminal). If Windows asks for a restart after installing WSL, restart and paste the line that setup shows: it keeps your choice of Linux.
 
 **Check the installer before you run it.** Each release lists the SHA256 of its files. Download the installer, read
 it, and run it only if the two hashes are the same:
