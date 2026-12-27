@@ -823,6 +823,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
     try:
         if chat:
             intro.step("connecting to llama.cpp" if llamacpp.running() else "starting llama.cpp")
+        elif not llamacpp.running():
+            print(json.dumps({"type": "starting", "text": "Starting llama.cpp"}), flush=True)  # the page shows it until `ready`
         try:
             engine.start()  # when needed; it refuses a stranger on its port
             up = True
