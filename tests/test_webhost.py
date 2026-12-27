@@ -426,7 +426,16 @@ def test_no_project_changes_during_a_run(host, store, tmp_path):
 
 
 def says(host, say, after=0.0):
-    threading.Timer(after, host.on_message, [{"type": "project_leave", "say": say}]).start()
+    """The page's answer: at once, or `after` seconds after the question, however late that comes on a busy machine."""
+    asked = host.kinds().count("project_leave")
+
+    def answer():
+        if after:
+            until(lambda: host.kinds().count("project_leave") > asked)
+            time.sleep(after)
+        host.on_message({"type": "project_leave", "say": say})
+
+    threading.Thread(target=answer, daemon=True).start()
 
 
 def test_a_terminals_project_opens_only_once_the_page_lets_go_of_what_is_typed(host, tmp_path):
