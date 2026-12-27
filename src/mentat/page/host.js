@@ -11,10 +11,12 @@
   theme();
   light.addEventListener("change", theme);
 
-  let over = false;
+  let over = false, leaving = false;  // a reload breaks the stream too, and must keep the key
+  addEventListener("pagehide", () => { leaving = true; });
+  addEventListener("pageshow", () => { leaving = false; });
   // It never connects again by itself: once mentat has stopped, another program could stand at its address.
   const end = async () => {
-    if (over) return;
+    if (over || leaving) return;
     over = true;
     sessionStorage.removeItem(KEY);
     if (document.readyState !== "complete") await new Promise((r) => window.addEventListener("load", r, { once: true }));  // the panel starts on a whole page
@@ -50,6 +52,14 @@
   };
   let chain = enter();  // one message at a time, in order, and none before the answers have a way back
   chain.catch(end);
+  const post = (body) => {
+    chain = chain.then(async (key) => { await ask("/send", body, key); return key; });
+    chain.catch(end);
+  };
+  // mentat notifies you on the desktop only while you aren't here. Not "visibilitychange": that comes during a reload too.
+  const seen = () => { if (!over && !leaving) post(JSON.stringify({ type: "seen", on: document.hasFocus() })); };
+  for (const kind of ["focus", "blur"]) addEventListener(kind, seen);
+  seen();
 
   window.acquireVsCodeApi = () => ({
     postMessage(msg) {
@@ -59,8 +69,7 @@
         tell({ type: "error", text: "That message is too big. Attach fewer or smaller pictures." });
         return;
       }
-      chain = chain.then(async (key) => { await ask("/send", body, key); return key; });
-      chain.catch(end);
+      post(body);
     },
     getState() { try { return JSON.parse(sessionStorage.getItem(STATE) || "null"); } catch { return null; } },
     setState(s) { sessionStorage.setItem(STATE, JSON.stringify(s)); return s; },

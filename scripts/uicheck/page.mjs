@@ -104,6 +104,10 @@ async function main() {
   await press("Once");
   await until("the answer", async () => (await log()).includes("All done."));
   ok(given || fs.readFileSync(path.join(project, "made.txt"), "utf8") === "yes", "a message, a yes on the command's card, and the answer");
+  await page.run(`(() => { const real = fetch; window.posted = []; window.fetch = (at, o) => { posted.push(o.body); return real(at, o); };
+    dispatchEvent(new Event("blur")); })()`);
+  await until("word that you left", () => page.run(`posted.some((b) => String(b).includes('"seen"'))`));
+  ok(true, "mentat hears when you leave the page, so it can notify you");
   if (shot) {
     await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1100, height: 760, deviceScaleFactor: 1, mobile: false });
     fs.writeFileSync(shot, Buffer.from((await page.cdp("Page.captureScreenshot")).result.data, "base64"));
