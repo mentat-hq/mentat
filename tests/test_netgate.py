@@ -137,3 +137,28 @@ def test_the_list_of_refused_names_stays_short(gate):
     for i in range(600):
         gate._count(gate.refused, f"h{i}", 1)
     assert len(gate.refused) == 501 and gate.refused["others"] == 100
+
+
+def test_what_a_yes_opened_ends_with_the_command(gate, monkeypatch):
+    with socket.create_server(("127.0.0.1", 0)) as there:
+        monkeypatch.setattr(netgate, "_connect", lambda *a: socket.create_connection(there.getsockname()))
+        gate.open(("docs.corp:443",))
+        with socket.create_connection(gate.listener.getsockname(), 5) as s:
+            s.sendall(b"CONNECT docs.corp:443 HTTP/1.1\r\n\r\n")
+            assert b"200" in s.recv(100)
+            gate.open(())
+            assert s.recv(100) == b"" and gate.let == ()
+
+
+def test_this_computer_by_any_number(monkeypatch):
+    assert all(map(netgate.here, ("127.2", "2130706434", "0", "[::1]", "::ffff:127.0.0.1", socket.gethostname())))
+    assert not any(map(netgate.here, ("docs.corp", "198.51.100.7", "")))
+    monkeypatch.setattr(netgate, "getproxies", lambda: {"https": "http://127.0.0.1:9"})  # its own proxy isn't asked for it either
+    with pytest.raises(OSError, match="it is this computer"):
+        netgate._connect("127.2", 443, far=True)
+
+
+def test_after_outside_text_only_places_that_take_nothing_stay_open():
+    for host in ("github.com", "registry.npmjs.org", "registry.yarnpkg.com", "plugins.gradle.org", "huggingface.co", "objects.githubusercontent.com", "harbor.corp"):
+        assert not netgate.allowed(host, 443, None), host
+    assert netgate.allowed("registry.npmjs.org", 443, []) and netgate.allowed("files.pythonhosted.org", 443, None)

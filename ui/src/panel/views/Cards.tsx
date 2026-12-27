@@ -1,12 +1,15 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, flush, For, Match, onSettled, Show, Switch } from "solid-js";
+import { ENTER, LineIcon } from "../../shared/chat/icons";
 import { nodes } from "../../shared/dom";
+import { CHORD, CHORD_NAME, isChord, Keycap } from "../../shared/Keycap";
 import { cancelEdit, submitEdit, type EditCode } from "../edit";
 import type { Ev } from "../events";
 import { post } from "../host";
 import { finishWork, resetAssistant } from "../run";
 import type { CardEvent, Item, Waits } from "../store";
 import { add, drop, itemEl, ovPending, putItem, s } from "../store";
+import { READ_MS } from "./Composer";
 import { personAnswered, waitingOnPerson } from "./LiveLine";
 import { chat, scroll } from "./Log";
 import { clearWelcome } from "./Welcome";
@@ -71,17 +74,43 @@ const Buttons = (p: { item: Card; children: JSX.Element }) => (
 );
 const Cancelled = () => <span style="font-size:11px;opacity:0.6;">Cancelled by Stop</span>;
 
-// ---- An edit: its diff, and Accept, Reject or Open diff.
-// VS Code's own codicons (check, close, diff; CC BY 4.0), as its inline chat and diff editor use them.
-const CODICON = {
-  check: "M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z",
-  close: "M13.85 13.1502C14.05 13.3502 14.05 13.6602 13.85 13.8602C13.75 13.9602 13.62 14.0102 13.5 14.0102C13.38 14.0102 13.24 13.9602 13.15 13.8602L8 8.71023L2.85 13.8602C2.75 13.9602 2.62 14.0102 2.5 14.0102C2.38 14.0102 2.24 13.9602 2.15 13.8602C1.95 13.6602 1.95 13.3502 2.15 13.1502L7.3 8.00023L2.15 2.85023C1.95 2.65023 1.95 2.34023 2.15 2.14023C2.35 1.94023 2.66 1.94023 2.86 2.14023L8.01 7.29023L13.16 2.14023C13.36 1.94023 13.67 1.94023 13.87 2.14023C14.07 2.34023 14.07 2.65023 13.87 2.85023L8.72 8.00023L13.87 13.1502H13.85Z",
-  diff: "M5.5 2H2.5C1.673 2 1 2.673 1 3.5V12.5C1 13.327 1.673 14 2.5 14H5.5C6.327 14 7 13.327 7 12.5V3.5C7 2.673 6.327 2 5.5 2ZM2.5 3H5.5C5.775 3 6 3.224 6 3.5V5H2V3.5C2 3.224 2.225 3 2.5 3ZM5.5 13H2.5C2.225 13 2 12.776 2 12.5V6H6V12.5C6 12.776 5.775 13 5.5 13ZM13.5 2H10.5C9.673 2 9 2.673 9 3.5V12.5C9 13.327 9.673 14 10.5 14H13.5C14.327 14 15 13.327 15 12.5V3.5C15 2.673 14.327 2 13.5 2ZM10.5 3H13.5C13.775 3 14 3.224 14 3.5V8H10V3.5C10 3.224 10.225 3 10.5 3ZM13.5 13H10.5C10.225 13 10 12.776 10 12.5V10H14V12.5C14 12.776 13.775 13 13.5 13Z",
+// ---- The buttons: a tick and a cross; words only where a button says how far a yes goes.
+const DRAWN = {
+  tick: "M4.4 8.3 6.9 10.8 11.6 5.4", close: "M4 4l8 8M12 4l-8 8", stopped: "M3.5 8h9",
+  diff: "M3.5 2.5h2a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM10.5 2.5h2a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM2.5 6h4M9.5 9.5h4",
 };
-const IconButton = (p: { kind: "primary" | "outline"; name: string; path: string; onPress: () => void }) => (
-  <button class={[p.kind, "ic"]} aria-label={p.name} data-tip={p.name} onClick={() => p.onPress()}>
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d={p.path} /></svg></button>
-);
+/** Ctrl+Enter goes to a card: the only one that waits, and with nothing in the input box, which it would send. */
+const keyCounts = () => ovPending().length === 1 && !s.drafting;
+/** accept: `acceptKey` presses this one, and its key is drawn on it, faint while it doesn't count. enter: Enter in the field beside it does. */
+const IconButton = (p: { kind: "primary" | "outline"; name: string; icon: "tick" | "close" | "diff"; tip?: string; accept?: boolean; enter?: boolean; onPress: () => void }) => {
+  const keys = () => (p.enter ? "Enter" : p.accept && keyCounts() ? CHORD : "");
+  return <button class={[p.kind, "ic", { accept: p.accept === true }]} aria-label={p.name} data-tip={(p.tip ?? p.name) + (keys() ? ` (${keys().replace(" ", "+")})` : "")}
+    aria-keyshortcuts={keys() === CHORD ? CHORD_NAME : keys() || undefined} onClick={() => p.onPress()}>
+    <LineIcon d={DRAWN[p.icon]} w={1.4} /><Show when={p.accept || p.enter}><span class={["key", { off: !keys() }]}><Keycap keys={p.enter ? "Enter" : CHORD} /></span></Show></button>;
+};
+const PAUSE = 600;
+let pressed = 0, brought = { id: 0, at: 0 };
+/** Ctrl+Enter, VS Code's key for the same: yes, this once, to the only card that waits. Its button must be in sight, and
+ *  the card there for a second: a key meant for something else says yes to nothing. */
+export function acceptKey(e: KeyboardEvent): void {
+  if (["Control", "Meta", "Shift", "Alt"].includes(e.key)) return;
+  const rest = e.timeStamp - pressed;  // since the last key: a second press of the one that sent a message is no yes
+  pressed = e.timeStamp;
+  if (!isChord(e) || e.defaultPrevented || !keyCounts()) return;
+  const on = document.activeElement;
+  if (on?.id !== "input" && on?.closest("button, a, input, textarea, select, [contenteditable]")) return;
+  const card = ovPending()[0], yes = card && itemEl.get(card.id)?.querySelector<HTMLElement>("button.accept");
+  if (!card || !yes || yes.closest("[inert]")) return;
+  e.preventDefault();
+  if (e.repeat || rest < PAUSE) return;
+  const r = yes.getBoundingClientRect();
+  if (!yes.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) {
+    yes.scrollIntoView({ block: "nearest" });
+    brought = { id: card.id, at: e.timeStamp };
+  } else if (e.timeStamp - Math.max(card.waits.shown, brought.id === card.id ? brought.at : 0) > READ_MS) yes.click();
+}
+
+// ---- An edit: its diff, and Accept, Reject or Open diff.
 /** A diff's lines with their looks. "---" and "+++" are the header only before the first "@@": later a file's own line. */
 function diffLines(diff: string): { text: string; cls: string }[] {
   let inside = false;
@@ -132,7 +161,7 @@ const pieces = (text: string) => text.split(/(?<=[([{,])(?![)\]}])|(?=\.[a-z_])/
 const Verdict = (p: { state: Card["state"] }) => {
   const word = () => (p.state === "accepted" ? "Accepted" : p.state === "rejected" ? "Rejected" : "Cancelled by Stop");
   return <span class={["verdict", p.state]} role="img" aria-label={word()} data-tip={word()}>
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d={p.state === "accepted" ? CODICON.check : p.state === "rejected" ? CODICON.close : "M3 7.5h10v1H3z"} /></svg></span>;
+    <LineIcon d={p.state === "accepted" ? DRAWN.tick : p.state === "rejected" ? DRAWN.close : DRAWN.stopped} w={1.8} /></span>;
 };
 const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
   const lines = createMemo(() => diffLines(p.ev.diff || ""));
@@ -154,9 +183,9 @@ const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
         <Show when={shown().more}><button type="button" class="more-lines" disabled={!waits()} onClick={showDiff}>{shown().more}</button></Show>
       </Show>
       <Show when={waits()}><div class="card-actions">
-        <IconButton kind="primary" name="Accept" path={CODICON.check} onPress={() => resolve(true)} />
-        <IconButton kind="outline" name="Reject" path={CODICON.close} onPress={() => resolve(false)} />
-        <Show when={s.shownDiff !== p.ev.id}><IconButton kind="outline" name="Open diff" path={CODICON.diff} onPress={showDiff} /></Show>
+        <IconButton kind="primary" name="Accept" icon="tick" accept onPress={() => resolve(true)} />
+        <IconButton kind="outline" name="Reject" icon="close" onPress={() => resolve(false)} />
+        <Show when={s.shownDiff !== p.ev.id}><IconButton kind="outline" name="Open diff" icon="diff" onPress={showDiff} /></Show>
       </div></Show>
     </div>
   );
@@ -177,6 +206,7 @@ const here = () => {
   post({ type: "here" });
 };
 for (const what of ["pointerdown", "keydown", "wheel"]) window.addEventListener(what, here, { passive: true });
+window.addEventListener("keydown", acceptKey);
 window.addEventListener("pointermove", (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) here(); });  // not a mouse at rest
 
 /** Hands-off went on without an answer: the step is in the list under the report. */
@@ -215,18 +245,18 @@ const CommandCard = (p: { item: Card; ev: Ev<"approve_command"> }) => {
       <Show when={p.ev.remember?.why}><div class="cmd-why">{p.ev.remember?.why}</div></Show>
       <Show when={p.ev.remember?.site}><div class="cmd-site">{p.ev.remember?.site}</div></Show>
       <Buttons item={p.item}>
-        <button class="primary" onClick={() => resolve(true)}>Once</button>
+        <IconButton kind="primary" name="Once" icon="tick" accept onPress={() => resolve(true)} />
         <Show when={p.ev.remember?.site}><button class="outline" data-tip="Always send there, this project" onClick={() => resolve(true, "site")}>Trust site</button></Show>
         <Show when={p.ev.remember?.chat}><button class="outline" data-tip={chatTip()} onClick={() => resolve(true, "chat")}>Session</button></Show>
         <Show when={rule()}><button class="outline" data-tip={alwaysTip()} onClick={() => resolve(true, "project")}>Always</button></Show>
-        <button class="outline" onClick={() => resolve(false)}>Decline</button>
+        <IconButton kind="outline" name="Decline" icon="close" onPress={() => resolve(false)} />
       </Buttons>
     </div>
   );
 };
 
 // ---- Access outside the project, to a secrets file or to credentials.
-const ACCESS_NAME: Record<string, string> = { once: "Once", always: "Always" };
+const ACCESS_NAME: Record<string, string> = { always: "Always" };
 const AccessCard = (p: { item: Card; ev: Ev<"approve_access"> }) => {
   const resolve = (choice: string) => answered(p.item.id, { id: p.ev.id, approved: choice !== "no", choice });
   const tip = (c: string) => (c === "once" ? "Allow this access once" : c !== "always" ? undefined : p.ev.kind === "env" ? "Always allow .env files here" : "Always allow this folder");
@@ -235,8 +265,9 @@ const AccessCard = (p: { item: Card; ev: Ev<"approve_access"> }) => {
       <div class="cmd-label">{accessKind(p.ev)}</div>
       <div>{p.ev.question || "Allow access?"}</div>
       <Buttons item={p.item}>
-        <For each={p.ev.choices ?? ["once"]} keyed={false}>{(c, i) => <button class={i === 0 ? "primary" : "outline"} data-tip={tip(c())} onClick={() => resolve(c())}>{ACCESS_NAME[c()] || c()}</button>}</For>
-        <button class="outline" onClick={() => resolve("no")}>Decline</button>
+        <For each={p.ev.choices ?? ["once"]} keyed={false}>{(c, i) => <Show when={c() === "once"} fallback={<button class={i === 0 ? "primary" : "outline"} data-tip={tip(c())} onClick={() => resolve(c())}>{ACCESS_NAME[c()] || c()}</button>}>
+          <IconButton kind="primary" name="Once" icon="tick" tip={tip("once")} accept={p.ev.kind !== "credentials"} onPress={() => resolve("once")} /></Show>}</For>
+        <IconButton kind="outline" name="Decline" icon="close" onPress={() => resolve("no")} />
       </Buttons>
     </div>
   );
@@ -247,6 +278,7 @@ const AskCard = (p: { item: Card; ev: Ev<"ask"> }) => {
   let ans: HTMLInputElement | undefined;
   const submit = () => {
     const text = ans?.value.trim() ?? "";
+    if (!text) { ans?.focus(); return; }
     putItem(p.item.id, "card", (c) => { c.state = "replied"; c.answer = text; });
     resetAssistant();
     personAnswered();
@@ -258,8 +290,8 @@ const AskCard = (p: { item: Card; ev: Ev<"ask"> }) => {
       <div class="ask-label">Question</div>
       <div class="ask-q">{nodes(renderMarkdown(p.ev.question || "", false))}</div>
       <Buttons item={p.item}>
-        <input ref={(e) => { ans = e; }} class="ask-input" placeholder="Type your reply and press Enter..." onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }} />
-        <button class="ask-reply-btn" onClick={submit}>Reply</button>
+        <input ref={(e) => { ans = e; }} class="ask-input" placeholder="Your reply" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }} />
+        <IconButton kind="primary" name="Reply" icon="tick" enter onPress={submit} />
       </Buttons>
     </div>
   );
@@ -290,13 +322,13 @@ const SshCard = (p: { item: Card; ev: Ev<"ssh_prompt"> }) => {
       <Show when={!isKey()}>
         <div class="ssh-pw">
           <input ref={(e) => { pw = e; }} type="password" autocomplete="off" spellcheck="false" aria-label={sshTitle(p.ev)} onKeyDown={(e) => { if (e.key === "Enter" && pw?.value) { e.preventDefault(); send(); } }} />
-          <button class="icon-btn ssh-go" data-tip="Send once, never saved" aria-label="Send password" onClick={send}>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h9.5M8.5 4l4 4-4 4" /></svg></button>
+          <button class="icon-btn ssh-go" data-tip="Send once, never saved (Enter)" aria-label="Send password" onClick={send}>
+            <LineIcon d={ENTER} w={1.4} /></button>
         </div>
       </Show>
       <Buttons item={p.item}>
-        <Show when={isKey()}><button class="primary" data-tip={"Save this key for " + (p.ev.host || "host")} onClick={() => resolve(true)}>Trust</button></Show>
-        <button class="outline" onClick={() => resolve(false)}>Decline</button>
+        <Show when={isKey()}><IconButton kind="primary" name="Trust" icon="tick" tip={"Save this key for " + (p.ev.host || "host")} onPress={() => resolve(true)} /></Show>
+        <IconButton kind="outline" name="Decline" icon="close" onPress={() => resolve(false)} />
       </Buttons>
     </div>
   );
@@ -326,7 +358,7 @@ export const EditConfirm = (p: { item: Extract<Item, { k: "confirm" }> }) => {
         <Show when={!p.item.cancelled} fallback={<Cancelled />}>
           <Show when={!p.item.ev.keep_only}><button class="primary" data-tip="Saved first, can be undone" onClick={() => choose("rollback")}>Roll back</button></Show>
           <button class="outline" data-tip="Rewind the chat only" onClick={() => choose("keep")}>Keep files</button>
-          <button class="outline" onClick={() => cancelEdit()}>Cancel</button>
+          <IconButton kind="outline" name="Cancel" icon="close" onPress={() => cancelEdit()} />
         </Show>
       </div>
     </div>

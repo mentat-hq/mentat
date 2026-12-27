@@ -1,0 +1,698 @@
+"""Starting mentat's page (webhost.py) without a terminal: the entry in the app menu, the start with the computer, the window.
+
+Everything belongs to the person's own account, nothing needs root. On Linux that is a .desktop file with its icon and a
+systemd user service, which runs the page without a browser. On Windows mentat runs in WSL, and the entry is a Start menu
+shortcut that PowerShell makes from in here. Files that mentat didn't make are left alone.
+"""
+
+from __future__ import annotations
+
+import base64
+import errno
+import fcntl
+import json
+import os
+import pwd
+import re
+import secrets
+import select
+import shlex
+import shutil
+import signal
+import socket
+import socketserver
+import struct
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Sequence
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import settings, tui, web
+from .system import detect_os
+
+ICONS = Path(__file__).resolve().parent / "page" / "icons"
+MARK = "# Made by mentat, which writes it again"  # the first line of each file of ours
+UNIT = "mentat.service"
+BOOTED = Path("/run/systemd/system")  # there when systemd runs this computer
+LINGER = Path("/var/lib/systemd/linger")  # a file for each account whose services start before its login
+PATIENCE = 15  # seconds for the page to answer
+BROWSER_PATIENCE = 30  # seconds for a browser to fetch the page: the first start of one can be slow
+SNAP = Path("/snap/bin/chromium")  # Ubuntu's Chromium
+BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable")
+SUDO = "Run this without sudo: mentat's app entry and its start belong to your own account"
+
+
+def program() -> Path | None:
+    """The lasting `mentat` command. None in a checkout that isn't installed."""
+    from .cli import _installed_mentat
+    found = _installed_mentat()
+    return found and found.absolute()
+
+
+def _plain(text: object) -> str:
+    """As it is, for a file or a command line where these characters mean something else."""
+    if odd := re.search(r"[\"'\\$`%\n\r]", str(text)):
+        raise ValueError(f"{str(text)!r} has a {odd[0]!r} in it, which can't be in the path of an app")
+    return str(text)
+
+
+def _sudo() -> bool:
+    return os.geteuid() == 0 and bool(os.environ.get("SUDO_USER"))
+
+
+def _ours(file: Path) -> bool:
+    try:
+        return file.read_text(encoding="utf-8").startswith(MARK)
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def _put(file: Path, text: str) -> None:
+    if file.exists() and not _ours(file):
+        raise FileExistsError(f"{file} isn't mentat's, so it stays as it is")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    new = file.with_name(f"{file.name}.new")  # in one step: half a file would never count as ours again
+    new.write_text(text, encoding="utf-8")
+    os.replace(new, file)
+
+
+# ---------- the app menu ----------
+
+def _data() -> Path:
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+
+
+def _desktop() -> Path:
+    return _data() / "applications" / "mentat.desktop"
+
+
+def _icon() -> Path:
+    return _data() / "icons" / "hicolor" / "scalable" / "apps" / "mentat.svg"
+
+
+def _browser() -> str | None:
+    return next((b for b in BROWSERS if shutil.which(b)), None)
+
+
+def _windows() -> tuple[str, str]:
+    """What the browser names the window that `open_window` makes, by which the dock finds mentat's icon: on this desktop, and
+    the other name, since a browser can be set to run under X11 on a Wayland desktop."""
+    x11, wayland = "127.0.0.1__mentat", ("msedge" if "edge" in (_browser() or "") else "chrome") + "-127.0.0.1__mentat-Default"
+    env = screen()
+    return (x11, wayland) if env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY") else (wayland, x11)
+
+
+def _hidden() -> list[Path]:
+    return [_desktop().with_name(f"mentat-window{n}.desktop") for n in ("", "-2")]
+
+
+def _entries(mentat: Path) -> dict[Path, str]:
+    """The entry in the app menu, and hidden ones for the names of the window that it can't hold. With Chromium as a snap that
+    is both: for that window Ubuntu's dock only takes the icon of an entry that starts the snap itself, and a visible entry
+    with the same name would come first."""
+    main, names, start = _entry(mentat), _windows(), f'"{_plain(mentat)}" web --app'
+    if SNAP.exists() and (_browser() or "").startswith("chromium"):
+        start = str(SNAP)
+    else:
+        main, names = main + f"StartupWMClass={names[0]}\n", names[1:]
+    return {_desktop(): main} | {file: f"""{MARK}
+[Desktop Entry]
+Type=Application
+Name=mentat
+Exec={start}
+Icon={_plain(_icon())}
+NoDisplay=true
+StartupWMClass={name}
+""" for file, name in zip(_hidden(), names)}
+
+
+def _entry(mentat: Path) -> str:
+    return f"""{MARK}
+[Desktop Entry]
+Type=Application
+Name=mentat
+Comment=Code and data with a model on your own computer
+Exec="{_plain(mentat)}" web --app
+Icon={_plain(_icon())}
+Terminal=false
+Categories=Development;
+Keywords=AI;agent;code;chat;
+"""
+
+
+def install(wsl: bool) -> list[str]:
+    """Put the entry in place, or repair it. Says what happened, never raises."""
+    mentat = program()
+    if _sudo() or not mentat:
+        return [SUDO if _sudo() else "No app entry: the mentat command isn't installed"]
+    try:
+        if wsl:
+            icon = base64.b64encode((ICONS / "mentat.ico").read_bytes()).decode()
+            _shortcut("put", _arguments(mentat), icon=icon)
+            return ['mentat is in the Windows Start menu: search for "mentat"']
+        for file, text in _entries(mentat).items():
+            _put(file, text)
+        _icon().parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ICONS / "mentat.svg", _icon())
+    except (OSError, ValueError) as e:
+        return [f"No app entry: {e}. `mentat web` in a terminal opens the page too"]
+    return ['mentat is in your app menu: search for "mentat"']
+
+
+def installed(wsl: bool) -> bool:
+    """Whether the entry is there and starts today's mentat."""
+    mentat = program()
+    try:
+        if wsl:
+            return bool(mentat) and _shortcut("same", _arguments(mentat)) == "yes"
+        return bool(mentat) and _icon().is_file() and all(f.read_text(encoding="utf-8") == text for f, text in _entries(mentat).items())
+    except (OSError, ValueError):
+        return False
+
+
+def remove(wsl: bool) -> list[str]:
+    """Take away what `install` and `boot` made."""
+    said = []
+    if _ours(_unit()):
+        _user("disable", "--now", UNIT)
+        _unit().unlink(missing_ok=True)
+        _user("daemon-reload")
+        said.append("mentat no longer starts with the computer")
+        if (LINGER / _name()).exists():  # other services of theirs may count on it by now
+            said.append("Your own services may still start before you log in. To end that: loginctl disable-linger")
+    if (pid := _page()) and _stop(pid):
+        said.append("mentat's page is stopped")
+    for hidden in filter(_ours, _hidden()):
+        hidden.unlink()
+    if _ours(_desktop()):
+        _desktop().unlink()
+        _icon().unlink(missing_ok=True)
+        said.append("mentat is out of your app menu")
+    if wsl:
+        try:
+            did = _shortcut("remove").splitlines()
+            if "removed" in did:
+                said.append("mentat is out of the Windows Start menu")
+            said += [f"A folder of mentat's window is still there, since the window is open: {x[5:]}" for x in did if x.startswith("left ")]
+        except (OSError, ValueError) as e:
+            said.append(f"The entry in the Windows Start menu is still there: {e}")
+    return said
+
+
+# ---------- Windows, from inside WSL ----------
+
+# One Linux's entry is "mentat". With mentat in two, each carries its Linux's name, and keeps it when the other goes.
+# What it needs comes in on stdin as JSON: other accounts can read a command line. No double quotes in here, they get lost on the way.
+# Each Linux has its own entry: ours is the one whose arguments start with this Linux. The first is called mentat, the next mentat (Debian).
+SHORTCUT = r"""
+$ErrorActionPreference = 'Stop'; $v = [Console]::In.ReadLine() | ConvertFrom-Json;
+$menu = [Environment]::GetFolderPath('Programs'); $dir = Join-Path $env:LOCALAPPDATA 'mentat'; $icon = Join-Path $dir ($v.distro + '.ico');
+$shell = New-Object -ComObject WScript.Shell; $plain = Join-Path $menu 'mentat.lnk'; $s = $null; $others = @(); $rename = @{};
+function Named($distro) { Join-Path $menu ('mentat (' + $distro + ').lnk') };
+foreach ($file in @(Get-ChildItem -LiteralPath $menu -Filter 'mentat*.lnk')) {
+  if ($file.FullName -ne $plain -and $file.Name -notlike 'mentat (*).lnk') { continue };
+  $one = $shell.CreateShortcut($file.FullName);
+  if ($one.Arguments -notmatch '^-d ([\w.-]+) -u ' -or -not $one.Arguments.Contains(' web --app')) { continue };
+  $to = Named $Matches[1]; if ($file.FullName -eq $plain -and -not (Test-Path -LiteralPath $to)) { $rename[$plain] = $to };
+  if ($Matches[1] -ne $v.distro) { $others += $one } elseif (-not $s) { $s = $one }
+};
+if (-not $others) { $rename = @{} };
+if ($v.do -eq 'same' -and $s -and -not $rename.Count -and $s.Arguments -eq $v.arguments -and (Test-Path -LiteralPath $icon)) { 'yes' };
+if ($v.do -eq 'remove' -and $s) { Remove-Item -LiteralPath $s.FullName; Remove-Item -LiteralPath $icon -ErrorAction SilentlyContinue; 'removed' };
+if ($v.do -eq 'remove' -and -not $others) {
+  $window = Join-Path $dir 'window'; Remove-Item -LiteralPath $window -Recurse -Force -ErrorAction SilentlyContinue;
+  if (Test-Path -LiteralPath $window) { 'left ' + $window }
+};
+if ($v.do -eq 'put') {
+  if ($rename.Count) { Move-Item -LiteralPath $plain -Destination $rename[$plain]; if ($s -and $s.FullName -eq $plain) { $s = $shell.CreateShortcut($rename[$plain]) } };
+  if (-not $s) {
+    $names = @($plain, (Named $v.distro)); if ($others) { [array]::Reverse($names) };
+    $free = $names | Where-Object { -not (Test-Path -LiteralPath $_) } | Select-Object -First 1;
+    if (-not $free) { throw 'another mentat.lnk is in the Start menu' }; $s = $shell.CreateShortcut($free)
+  };
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null; [IO.File]::WriteAllBytes($icon, [Convert]::FromBase64String($v.icon));
+  $quiet = @((Join-Path $env:ProgramFiles 'WSL\wslg.exe'), (Join-Path $env:SystemRoot 'System32\wslg.exe')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1;
+  if ($quiet) { $s.TargetPath = $quiet } else { $s.TargetPath = Join-Path $env:SystemRoot 'System32\wsl.exe'; $s.WindowStyle = 7 };
+  $s.Arguments = $v.arguments; $s.IconLocation = $icon; $s.Description = 'mentat'; $s.Save()
+}
+"""
+# Edge comes with Windows. Its command line holds the address, which only this Windows account and administrators can read.
+# The window's title bar follows Edge's own setting, not the page (tried: theme-color, a manifest). So mentat's window has a folder
+# of its own for Edge, with mentat's theme in it, and the person's Edge stays as it is. Edge reads it when its first window opens:
+# a change of theme shows in the bar once all of mentat's windows, also another Linux's, were closed.
+WINDOW = r"""
+$v = [Console]::In.ReadLine() | ConvertFrom-Json; $dir = Join-Path $env:LOCALAPPDATA 'mentat\window'; $file = Join-Path $dir 'Default\Preferences';
+try {
+  New-Item -ItemType Directory -Force -Path (Join-Path $dir 'Default') | Out-Null; $old = '';
+  if (Test-Path -LiteralPath $file) { $old = [IO.File]::ReadAllText($file) };
+  $new = $old -replace '(\x22color_scheme2?\x22:)\d', ('${1}' + $v.scheme); if ($new -notmatch '\x22color_scheme2?\x22:\d') { $new = $v.fresh };
+  if ($new -cne $old) { [IO.File]::WriteAllText($file, $new) }
+} catch { };
+$q = [string][char]34;
+try { Start-Process msedge -ArgumentList ('--app=' + $v.address), ('--user-data-dir=' + $q + $dir + $q), '--no-first-run', '--no-default-browser-check' -ErrorAction Stop }
+catch { Start-Process $v.address -ErrorAction Stop }
+"""
+SCHEMES = {"computer": 0, "light": 1, "dark": 2}  # as Edge numbers them
+LINK = "$a = [Console]::In.ReadLine(); Start-Process $a -ErrorAction Stop"
+LISTENS = """
+Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 |
+ForEach-Object {{ 'by ' + (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName }}
+"""
+
+
+def _powershell(script: str, line: str = "") -> str:
+    """What the script prints. ValueError when it fails or Windows can't be reached."""
+    exe = shutil.which("powershell.exe") or "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+    cwd = "/mnt/c" if os.path.isdir("/mnt/c") else "/"  # a Linux folder makes Windows programs complain
+    try:
+        done = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command", " ".join(script.split())], input=line + "\n",
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, cwd=cwd, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise ValueError(f"Windows' PowerShell doesn't answer ({type(e).__name__})") from None
+    if done.returncode:
+        raise ValueError((done.stderr.strip().splitlines() or ["PowerShell stopped with an error"])[0][:200])
+    return done.stdout.strip()
+
+
+def _distro() -> str:
+    if not re.fullmatch(r"[\w.-]+", name := os.environ.get("WSL_DISTRO_NAME", "")):
+        raise ValueError("WSL doesn't say which Linux this is")
+    return name
+
+
+def _shortcut(do: str, arguments: str = "", **more: str) -> str:
+    return _powershell(SHORTCUT, json.dumps({"do": do, "distro": _distro(), "arguments": arguments, **more}))
+
+
+def _arguments(mentat: Path) -> str:
+    """For wslg.exe, which starts a program in WSL without a console window. It takes quotes around a name for a part of
+    the name (WSL 3.0.5: "no distribution with the supplied name"). bash -l: with the person's PATH."""
+    if re.search(r"\s", _name()):
+        raise ValueError(f"{_name()!r} has a space in it, which WSL can't take")
+    return f'-d {_distro()} -u {_plain(_name())} --cd ~ -- bash -lc "exec {shlex.quote(_plain(mentat))} web --app"'
+
+
+# ---------- the start with the computer ----------
+
+def _name() -> str:
+    return pwd.getpwuid(os.getuid()).pw_name
+
+
+def _unit() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd" / "user" / UNIT
+
+
+def _user(*args: str) -> subprocess.CompletedProcess:
+    """`systemctl --user`, also where the login didn't say how to reach it."""
+    env = {"XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}", **os.environ}
+    try:
+        return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, timeout=30, env=env, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return subprocess.CompletedProcess(args, 1, "", str(e))
+
+
+def _path() -> str:
+    """The folders where the page finds programs such as node: those of the terminal that turned the start on, from then on.
+    Without what is gone tomorrow (uv's own, a venv), and never a project's: its files don't choose what mentat runs."""
+    if _ours(_unit()) and (had := re.search(r'^Environment="PATH=([^"\n]*)"$', _unit().read_text(encoding="utf-8"), re.M)):
+        return had[1]
+    home = Path.home()
+    projects = [Path(f) for f in (*tui.trusted_folders(), os.environ.get("VIRTUAL_ENV")) if f and Path(f) != home]
+
+    def lasts(entry: str) -> bool:
+        path = Path(entry)
+        real = path.resolve()
+        if not path.is_absolute() or "uv" in path.parts or re.search(r"[\"'\\$`%\n\r]", entry):
+            return False
+        # A tool in a hidden folder of the home folder, such as ~/.nvm, can be a git clone and is still no project
+        hidden = path.is_relative_to(home) and path != home and path.relative_to(home).parts[0].startswith(".")
+        return not any(p.is_relative_to(f) for p in (path, real) for f in projects) and (
+            hidden or not any((f / ".git").exists() for p in (path, real) for f in (p, *p.parents) if f != home))
+    return os.pathsep.join(dict.fromkeys(filter(lasts, os.environ.get("PATH", "").split(os.pathsep))))
+
+
+def _service(mentat: Path) -> str:
+    """KillMode and OOMPolicy: the model server that a chat starts also serves the chats in terminals, and its end isn't ours."""
+    return f"""{MARK}
+[Unit]
+Description=mentat's page, on this computer only
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Environment="PATH={_path()}"
+ExecStart="{_plain(mentat)}" web --serve
+Restart=on-failure
+RestartSec=2
+KillMode=process
+OOMPolicy=continue
+
+[Install]
+WantedBy=default.target
+"""
+
+
+def boot(on: bool | None = None) -> bool:
+    """Whether the page starts with the computer. True or False sets it, from the next start on. ValueError: it can't be."""
+    wants = _unit().parent / "default.target.wants" / UNIT
+    if on is None:
+        return _ours(_unit()) and wants.is_symlink()
+    if not on:
+        if boot() and (done := _user("disable", UNIT)).returncode:
+            raise ValueError(f"systemd didn't turn it off: {done.stderr.strip()}")
+        if not _unit().exists() and BOOTED.is_dir() and (mentat := program()):
+            _put(_unit(), _service(mentat))  # so that setup and updates know
+        return False
+    if detect_os() == "wsl":
+        raise ValueError("Windows starts WSL only when something uses it, so mentat can't start with the computer there. Its icon starts it")
+    if not BOOTED.is_dir() or not shutil.which("systemctl"):
+        raise ValueError("This Linux doesn't use systemd, so mentat can't start with the computer. Its icon starts it")
+    mentat = program()
+    if _sudo() or not mentat:
+        raise ValueError(SUDO if _sudo() else "The mentat command isn't installed")
+    before, unit = _unit().read_text(encoding="utf-8") if boot() else None, _service(mentat)
+    try:
+        if before is None and not _unit().exists():  # its link first: killed between the two, it would look turned off for good
+            wants.parent.mkdir(parents=True, exist_ok=True)
+            wants.unlink(missing_ok=True)
+            wants.symlink_to(_unit())
+        _put(_unit(), unit)
+    except OSError as e:
+        raise ValueError(str(e)) from None
+    taken = False
+    try:
+        for args in (("daemon-reload",), ("enable", UNIT)):
+            if (done := _user(*args)).returncode:
+                raise ValueError(f"systemd didn't take it: {done.stderr.strip()}")
+        taken = True
+    finally:  # also after Ctrl+C
+        if not taken and before is None:  # left here it would look as if the person had turned it off
+            _unit().unlink()
+            wants.unlink(missing_ok=True)
+        elif not taken:
+            _unit().write_text(before, encoding="utf-8")
+    if before is not None or (LINGER / _name()).exists():  # they may have turned the start before the login off
+        return True
+    try:
+        early = not subprocess.run(["loginctl", "--no-ask-password", "enable-linger", _name()], capture_output=True, timeout=30, check=False).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        early = False
+    if early:
+        print("  Your own services now start before you log in, mentat's page with them. To end that: loginctl disable-linger")
+    else:
+        print(f"  mentat starts when you log in. For a start before that, run: sudo loginctl enable-linger {_name()}")
+    return True
+
+
+def declined() -> bool:
+    """The person turned the start with the computer off: setup and updates leave it off."""
+    return _ours(_unit()) and not boot()
+
+
+def screen() -> dict[str, str]:
+    """The environment for a program with a window. A service that started before the login has no screen in its own."""
+    names = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_CURRENT_DESKTOP", "DBUS_SESSION_BUS_ADDRESS")
+    now = {} if has_screen(dict(os.environ)) else dict(
+        line.split("=", 1) for line in _user("show-environment").stdout.splitlines() if line.partition("=")[0] in names)
+    return {**os.environ, **now}
+
+
+# ---------- the page that runs ----------
+
+def ask(folders: Sequence[Path] = ()) -> str | None:
+    """An address from the page that runs, and its folders on the line after it. None when none runs. `folders`: what it
+    should show, which the person trusts."""
+    at = Path.home() / ".local" / "share" / "mentat"
+    if not (at / "web.sock").exists():
+        return None  # a Bell takes the lock for a moment, and a page that is just starting would give up
+    bell = web.Bell(at)
+    try:
+        if bell.held:  # nobody is behind the socket: a killed mentat left it
+            bell.path.unlink(missing_ok=True)
+        return None if bell.held else bell.ask(folders)
+    finally:
+        bell._lock.close()
+
+
+def running() -> int | None:
+    """The port of the page that runs."""
+    found = re.match(r"\w+://[^/]*:(\d+)/", ask() or "")
+    return int(found[1]) if found else None
+
+
+def _page() -> int | None:
+    """The process of the page that runs, if it runs in the background. One in a terminal is the person's to stop."""
+    folder = None
+    try:
+        folder = os.open(Path.home() / ".local" / "share" / "mentat", os.O_PATH)
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(5)
+            s.connect(f"/proc/self/fd/{folder}/web.sock")  # as in web.Bell, for a long path
+            pid, uid, _gid = struct.unpack("3i", s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        return pid if uid == os.getuid() and b"--serve" in Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") else None
+    except OSError:
+        return None
+    finally:
+        if folder is not None:
+            os.close(folder)
+
+
+def _ended(pid: int, seconds: float | None = None) -> bool:
+    """Wait until that process is gone."""
+    try:
+        fd = os.pidfd_open(pid)
+    except OSError:
+        return True
+    try:
+        return bool(select.select([fd], [], [], seconds)[0])
+    finally:
+        os.close(fd)
+
+
+def _stop(pid: int) -> bool:
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return True
+    return _ended(pid, PATIENCE)
+
+
+def start() -> bool:
+    """Start the page in the background if it isn't running. True once it answers."""
+    if ask():
+        return True
+    proc = None
+    if _ours(_unit()):
+        _user("reset-failed", UNIT)
+    if not _ours(_unit()) or _user("start", UNIT).returncode:
+        proc = subprocess.Popen([sys.executable, "-P", "-m", "mentat", "web", "--serve"], cwd=Path.home(), start_new_session=True,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    end = time.monotonic() + PATIENCE
+    while time.monotonic() < end:
+        if ask():
+            return True
+        if proc and proc.poll():
+            return False
+        time.sleep(0.05)
+    return False
+
+
+def _agents(page: int) -> bool:
+    """Whether an agent of that page still runs. After an update an idle one ends by itself (daemons.should_exit_for_update)."""
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            if int(stat.read_text(errors="replace").rpartition(")")[2].split()[1]) == page and b"--json" in stat.with_name("cmdline").read_bytes().split(b"\0"):
+                return True
+        except OSError:
+            continue  # it ended meanwhile
+    return False
+
+
+def renew() -> None:
+    """After an update: a page in the background starts again, unless a chat is busy. The very last step of an update, which
+    may run below that page: nothing here waits for its end."""
+    if not (page := _page()):
+        return
+    end = time.monotonic() + PATIENCE
+    while _agents(page):
+        if time.monotonic() > end:
+            print("  mentat's page is busy, so it stays on the older version until " +
+                  ("you run: wsl --shutdown" if detect_os() == "wsl" else "the computer or `systemctl --user restart mentat` starts it again"))
+            return
+        time.sleep(0.05)
+    print("  mentat's page starts again with the new version. Open it from your apps, or run: mentat web", flush=True)
+    if _user("show", "--property=MainPID", "--value", UNIT).stdout.strip() == str(page):
+        _user("--no-block", "try-restart", UNIT)
+    else:
+        subprocess.Popen([sys.executable, "-P", "-c", f"from mentat import starter; starter._stop({page}) and starter.start()"], cwd=Path.home(),
+                         start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def stay() -> None:
+    """In WSL: Windows ends a Linux that no Windows program uses, whatever still runs in it. The program behind the icon, which
+    has no window, stays for as long as the page runs. One of them is enough."""
+    with open(Path.home() / ".local" / "share" / "mentat" / "web.stay", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return
+        end = time.monotonic() + PATIENCE
+        while time.monotonic() < end:  # after an update another page follows
+            if page := _page():
+                _ended(page)
+                end = time.monotonic() + PATIENCE
+            time.sleep(0.05)
+
+
+# ---------- the window ----------
+
+class _Once(ThreadingHTTPServer):
+    """Sends the browser on to the page, one time. A command line is open to every account, so the browser gets this
+    server's address there and never the page's. It answers only a browser of this account (the kernel says whose it is)
+    that has the token, which keeps out a command in mentat's sandbox. No file: the page refuses to be opened from one."""
+
+    daemon_threads = True
+
+    def __init__(self, address: str):
+        self.address, self.token, self.opened = address, secrets.token_urlsafe(16), threading.Event()
+        super().__init__((web.HOST, 0), _Forward)
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)  # HTTPServer's asks the DNS for this computer's name
+        self.server_name, self.server_port = self.server_address[:2]
+
+    def verify_request(self, request, client_address) -> bool:
+        return web.owner(client_address, self.server_address[:2]) == os.getuid()
+
+
+class _Forward(BaseHTTPRequestHandler):
+    server: _Once
+    timeout = 5
+
+    def do_GET(self) -> None:
+        address, right = self.server.address, secrets.compare_digest(self.path.encode(), f"/mentat?{self.server.token}".encode())
+        self.send_response(303 if right and address else 403)
+        if right and address:
+            self.server.address = ""
+            self.send_header("Location", address)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        if right and address:
+            self.server.opened.set()
+
+    def log_message(self, *args) -> None:
+        pass
+
+
+def has_screen(env: dict[str, str]) -> bool:
+    return bool(env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"))
+
+
+def open_window(address: str, wsl: bool) -> bool:
+    """Open the page in a window of its own, or as a tab where there is only another browser. True once a browser has
+    fetched it (on Windows: once one was started)."""
+    if wsl:
+        try:
+            scheme = SCHEMES.get(settings.load()["theme"], 2)
+            fresh = {"browser": {"theme": {"color_scheme": scheme, "color_scheme2": scheme}}}
+            _powershell(WINDOW, json.dumps({"address": address, "scheme": scheme, "fresh": json.dumps(fresh, separators=(",", ":"))}))
+        except ValueError:
+            return False
+        return True
+    env = screen()
+    if not has_screen(env):
+        return False
+    if _ours(_desktop()) and not installed(False):
+        install(False)  # another browser or kind of desktop since: the dock knows the window by another name
+    app = _browser()
+    with _Once(address) as once:
+        threading.Thread(target=once.serve_forever, args=(0.05,), daemon=True).start()
+        here = f"http://127.0.0.1:{once.server_port}/mentat?{once.token}"
+        try:
+            for cmd in ([app, f"--app={here}"] if app else [], ["xdg-open", here]):
+                if cmd and shutil.which(cmd[0]) and _fetched(cmd, env, once):
+                    return True
+        finally:
+            once.shutdown()
+    return False
+
+
+def open_link(url: object) -> None:
+    """A link of the page in Windows' own browser: mentat's window has none of the person's sign-ins."""
+    if not isinstance(url, str) or len(url) >= 8000 or not re.fullmatch(r"(?i)https?://[!#-;=?-~]+", url):
+        raise ValueError("that is no web address")
+    _powershell(LINK, url)
+
+
+def _fetched(cmd: list[str], env: dict[str, str], once: _Once) -> bool:
+    proc = subprocess.Popen(cmd, cwd="/", env=env, start_new_session=True, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    end = time.monotonic() + BROWSER_PATIENCE
+    while time.monotonic() < end:
+        if once.opened.wait(0.05):
+            return True
+        if proc.poll():
+            return False  # it couldn't start
+    return False
+
+
+# ---------- the port ----------
+
+def _free(port: int) -> bool:
+    """As the page needs it (web.Door): on both of this computer's own addresses."""
+    for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            with socket.socket(family) as s:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                s.bind((host, port))
+        except OSError as e:
+            if e.errno == errno.EADDRINUSE:
+                return False
+    return True
+
+
+def _listener(port: int, proc: Path = Path("/proc")) -> str:
+    """The program that listens there. "" when it belongs to another account: then only root may know."""
+    sockets = set()
+    for name in ("tcp", "tcp6"):
+        try:
+            rows = [row.split() for row in (proc / "net" / name).read_text().splitlines()[1:]]
+        except OSError:
+            continue
+        sockets |= {f"socket:[{row[9]}]" for row in rows if row[3] == "0A" and int(row[1].rpartition(":")[2], 16) == port}
+    for fd in proc.glob("[0-9]*/fd/*") if sockets else ():
+        try:
+            if os.readlink(fd) not in sockets:
+                continue
+            words = (fd.parents[1] / "cmdline").read_text(errors="replace").split("\0")
+            name = Path(words[0]).name
+            if name.startswith("python"):  # what it runs says more
+                name = next((Path(w).name for w in words[1:] if w and not w.startswith("-")), name)
+            return name
+        except OSError:
+            continue  # it ended, or isn't ours to look at
+    return ""
+
+
+def who_has(port: int, wsl: bool) -> str | None:
+    """The name of the program that listens on this port, "" when that can't be told, None when the port is free."""
+    if not _free(port):
+        return _listener(port)
+    if wsl:
+        try:
+            said = _powershell(LISTENS.format(port=port))
+        except ValueError:
+            return None  # Windows doesn't say
+        if said.startswith("by") and said != "by wslrelay":  # that one is WSL's own, on its way out
+            return said[2:].strip()
+    return None
+
+
+def suggest() -> int:
+    """The first free port: the page's own two, else one after them. None of those that the system hands out by itself."""
+    wsl = detect_os() == "wsl"
+    return next(port for port in (*web.PORTS, *range(7677, 32768)) if who_has(port, wsl) is None)

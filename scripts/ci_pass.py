@@ -22,7 +22,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pr_watch as pw  # noqa: E402
-import ui_pass  # noqa: E402
 
 WORKFLOW = pw.WORKFLOW_FILES["CI"]
 FRESH = timedelta(hours=6)
@@ -36,11 +35,29 @@ def find(api: pw.Api, ref: str, want: str, now: datetime | None = None) -> int |
     if not re.fullmatch(r"[0-9a-f]{40}", want):
         return None
     now = now or datetime.now(timezone.utc)
-    for r in ui_pass.queued(api, ref, WORKFLOW):
+    for r in queued(api, ref):
         began = datetime.fromisoformat(r["run_started_at"].replace("Z", "+00:00"))
-        if r["run_attempt"] == 1 and began.date() == now.date() and timedelta(0) <= now - began < FRESH and ui_pass.left(api, r, f"ci-pass-{want}"):
+        if r["run_attempt"] == 1 and began.date() == now.date() and timedelta(0) <= now - began < FRESH and left(api, r, f"ci-pass-{want}"):
             return r["id"]
     return None
+
+
+def queued(api: pw.Api, ref: str) -> list[dict]:
+    """This repo's own runs that passed on the head commit of the pull request behind this queue branch, never a fork's."""
+    m = re.fullmatch(r"(?:refs/heads/)?gh-readonly-queue/main/pr-(\d+)-[0-9a-f]{40}", ref)
+    if not m:
+        return []
+    sha = api.get(f"/repos/{api.repo}/pulls/{m[1]}")["head"]["sha"]
+    runs = api.get(f"/repos/{api.repo}/actions/workflows/{WORKFLOW.rsplit('/', 1)[1]}/runs?head_sha={sha}&event=pull_request&status=success&per_page=20")
+    return [r for r in runs["workflow_runs"]
+            if (r["head_sha"], r["event"], r["conclusion"], r["path"].split("@")[0]) == (sha, "pull_request", "success", WORKFLOW)
+            and (r.get("head_repository") or {}).get("full_name") == api.repo]
+
+
+def left(api: pw.Api, run: dict, name: str) -> bool:
+    """Did this run leave this artifact?"""
+    found = api.get(f"/repos/{api.repo}/actions/runs/{run['id']}/artifacts?name={name}")["artifacts"]
+    return any(a["name"] == name and not a["expired"] for a in found)
 
 
 def main(argv: list[str]) -> int:

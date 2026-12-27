@@ -1,5 +1,5 @@
 {
- "vscode-extension/media/panel.css": {
+ "src/mentat/page/media/panel.css": {
   "#000": 2,
   "#fff": 3,
   "rgba(0,0,0,0.22)": 1,
@@ -22,15 +22,15 @@
   "rgba(255,255,255,0.28)": 1,
   "rgba(78,201,176,0.1)": 1
  },
- "vscode-extension/media/rail.css": {
+ "src/mentat/page/media/rail.css": {
   "#000": 4,
   "rgba(0,0,0,0.28)": 1
  },
- "vscode-extension/media/settings.css": {
+ "src/mentat/page/media/settings.css": {
   "#d9773a": 1,
   "rgba(0,0,0,0.25)": 1
  },
- "vscode-extension/media/worker.css": {
+ "src/mentat/page/media/worker.css": {
   "rgba(0,0,0,0.28)": 1,
   "rgba(127,127,127,0.14)": 1
  }

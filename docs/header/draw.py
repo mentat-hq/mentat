@@ -1,7 +1,7 @@
 """Draws the README header, mentat's wordmark and line, for dark and light pages: python3 docs/header/draw.py
 
 The letters are paths, so the picture needs no font. Drawing needs fonttools and the Inter font files (FONTS below).
-Spice comes from vscode-extension/media/palette.css, the greys from the logo.
+Spice comes from src/mentat/page/media/palette.css, the greys from the app's text. The logo is icon.svg, in the amber of the app icon.
 """
 from pathlib import Path
 

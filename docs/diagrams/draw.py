@@ -1,9 +1,9 @@
-"""Draws mentat's three diagrams, each for dark and light pages: privacy, architecture, states.
+"""Draws mentat's four diagrams, each for dark and light pages: privacy, architecture, command, states.
 
   python3 docs/diagrams/draw.py           write the SVG files next to this script
   python3 docs/diagrams/draw.py --check   exit 1 if a file differs from what the script draws
 
-Edit the picture here, never in the SVG. Accent colours come from vscode-extension/media/palette.css.
+Edit the picture here, never in the SVG. Accent colours come from src/mentat/page/media/palette.css.
 """
 import re
 import sys
@@ -11,8 +11,8 @@ from html import escape
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PALETTE = HERE.parents[1] / "vscode-extension" / "media" / "palette.css"
-# palette.css tints VS Code's own surfaces, which a page outside VS Code doesn't have: these stand in for them.
+PALETTE = HERE.parents[1] / "src" / "mentat" / "page" / "media" / "palette.css"
+# palette.css tints the surfaces of theme.css: these stand in for them.
 SURFACES = {
     "dark": {"page": "#1f1e1c", "box": "#2b2926", "line": "#57524a", "text": "#e6e1d8", "quiet": "#b3aca0", "arrow": "#a39c90"},
     "light": {"page": "#fbf7ee", "box": "#fffdf8", "line": "#cdbf9f", "text": "#3d2810", "quiet": "#6a5434", "arrow": "#7d6a4a"},
@@ -116,40 +116,46 @@ def privacy(theme: str) -> Picture:
 
 
 def architecture(theme: str) -> Picture:
-    p = Picture(theme, 970, 610, "How mentat is built",
-                "The VS Code extension and the CLI start one Python process, the mentat agent. It holds the orchestrator, "
-                "the worker, the tools and the approvals, and talks to a llama.cpp server on the same computer.")
-    p.frame(12, 44, 946, 444, "your computer")
-    p.frame(12, 504, 946, 94, "outside", dashed=True)
+    p = Picture(theme, 1000, 654, "How mentat is built",
+                "The page in your browser talks to mentat's page server, which starts the agent, a second Python process. The "
+                "agent holds the orchestrator, the worker, the approvals and the tools, and talks to a llama.cpp server on the same "
+                "computer. Commands run in Sietch's sandbox, a plain git push or gh beside it, and approved ones outside it.")
+    p.frame(12, 44, 976, 486, "your computer")
+    p.frame(12, 546, 976, 94, "outside", dashed=True)
     p.box(26, 74, 176, 60, "chats and settings", ["~/.local/share/mentat,", "~/.config/mentat"])
     p.box(330, 74, 290, 60, "llama.cpp server", ["runs the model, only on 127.0.0.1"], "model")
     p.box(772, 74, 160, 60, "model files", ["on disk"])
-    p.frame(26, 172, 164, 186, "VS Code")
-    p.box(36, 200, 144, 56, "chat panel", ["no network access"], "you")
-    p.box(36, 290, 144, 56, "extension host", ["starts the agent"])
-    p.box(36, 408, 144, 62, "mentat CLI", ["terminal chat,", "setup, update"], "you")
-    p.frame(276, 172, 394, 298)
-    p.labels.append(p.text(471, 193, "mentat agent, one Python process", weight=600))
+    p.box(26, 180, 160, 60, "the page", ["in your browser"], "you")
+    p.box(26, 300, 160, 76, "page server", ["lets in one tab,", "starts the agent"])
+    p.box(26, 436, 160, 62, "terminal", ["chat, setup, update"], "you")
+    p.frame(276, 172, 394, 326)
+    p.labels.append(p.text(471, 193, "mentat agent", weight=600))
     p.box(290, 206, 128, 78, "orchestrator", ["answers, or", "hands work on"])
     p.box(520, 206, 136, 78, "worker", ["fresh context", "for each job"])
-    p.box(290, 362, 128, 92, "approvals", ["modes, allow-list,", "secrets, sandbox"])
-    p.box(520, 362, 136, 92, "tools", ["files, search,", "commands, SSH"])
-    p.box(772, 196, 160, 60, "project files", ["your folder or", "a git worktree"])
-    p.box(772, 292, 160, 60, "shell commands", ["unasked ones: write", "sandbox on Linux"])
-    p.box(26, 530, 164, 56, "GitHub, Docker Hub", ["downloads, PR lists"])
-    p.box(500, 530, 176, 56, "SSH hosts", ["from ~/.ssh/config"])
-    p.box(772, 530, 160, 56, "the internet", ["whatever they reach"])
-    p.arrow((108, 256), (108, 290), both=True)
-    p.label(118, 277, "messages", anchor="start")
-    p.arrow((180, 318), (276, 318), both=True)
-    p.label(233, 309, "JSON lines")
-    p.arrow((108, 346), (108, 408))
-    p.label(118, 380, "update, downloads", anchor="start")
-    p.arrow((180, 439), (276, 439), both=True)
-    p.label(228, 430, "chat")
-    p.arrow((108, 470), (108, 530), dashed=True, colour="out")
+    p.box(290, 384, 128, 96, "approvals", ["modes, allowed", "commands, secrets"])
+    p.box(520, 384, 136, 96, "tools", ["files, search,", "commands, SSH"])
+    p.box(772, 180, 160, 60, "project files", ["your folder or", "a git worktree"])
+    p.frame(758, 262, 188, 104, "Sietch's sandbox")
+    p.box(772, 292, 160, 62, "commands", ["see the project,", "not your other projects"])
+    p.box(772, 384, 160, 50, "git push, gh", ["beside the sandbox"])
+    p.box(772, 450, 160, 54, "what you approved", ["runs with your rights"], "you")
+    p.box(26, 572, 160, 56, "GitHub, Docker Hub", ["downloads, PR lists"])
+    p.box(500, 572, 176, 56, "SSH hosts", ["from ~/.ssh/config"])
+    p.box(772, 572, 160, 56, "the internet", ["whatever they reach"])
+    p.arrow((106, 240), (106, 300), both=True)
+    p.label(116, 274, "messages", anchor="start")
+    p.arrow((186, 344), (276, 344), both=True)
+    p.label(238, 335, "JSON lines")
+    p.arrow((186, 467), (276, 467), both=True)
+    p.label(231, 457, "chat")
+    p.arrow((106, 498), (106, 572), dashed=True, colour="out")
     p.arrow((302, 172), (302, 104), (202, 104))
     p.label(252, 95, "saves")
+    p.arrow((186, 312), (212, 312), (212, 152), (150, 152), (150, 134))
+    p.label(222, 200, "settings", anchor="start")
+    p.arrow((186, 366), (252, 366), (252, 508), (738, 508), (738, 228), (772, 228))
+    p.label(471, 512, "your edits in the page's editor")
+    p.arrow((26, 338), (20, 338), (20, 600), (26, 600), dashed=True, colour="out")
     p.arrow((354, 206), (354, 134), both=True)
     p.arrow((588, 206), (588, 134), both=True)
     p.label(471, 157, "requests, answers")
@@ -158,17 +164,55 @@ def architecture(theme: str) -> Picture:
     p.arrow((418, 245), (520, 245), both=True)
     p.label(469, 235, "job, steer")
     p.label(469, 263, "report")
-    p.arrow((588, 284), (588, 362), both=True)
-    p.label(578, 328, "call, result", anchor="end")
-    p.arrow((520, 408), (418, 408), both=True)
-    p.label(469, 398, "may I?")
-    p.label(469, 426, "yes, no")
-    p.arrow((656, 384), (694, 384), (694, 226), (772, 226))
-    p.label(733, 202, "reads,", "edits")
-    p.arrow((656, 404), (708, 404), (708, 322), (772, 322))
-    p.label(740, 313, "runs")
-    p.arrow((588, 454), (588, 530), dashed=True, colour="out")
-    p.arrow((852, 352), (852, 530), dashed=True, colour="out")
+    p.arrow((588, 284), (588, 384), both=True)
+    p.label(578, 338, "call, result", anchor="end")
+    p.arrow((520, 432), (418, 432), both=True)
+    p.label(469, 422, "may I?")
+    p.label(469, 450, "yes, no")
+    p.arrow((656, 400), (692, 400), (692, 210), (772, 210))
+    p.label(724, 187, "reads,", "edits")
+    p.arrow((656, 440), (712, 440), (712, 323), (758, 323))
+    p.arrow((712, 440), (712, 409), (772, 409))
+    p.arrow((656, 440), (712, 440), (712, 477), (772, 477))
+    p.label(712, 496, "runs")
+    p.arrow((588, 480), (588, 572), dashed=True, colour="out")
+    p.arrow((946, 330), (968, 330), (968, 614), (932, 614), dashed=True, colour="out")
+    p.arrow((932, 409), (956, 409), (956, 594), (932, 594), dashed=True, colour="out")
+    p.arrow((852, 504), (852, 572), dashed=True, colour="out")
+    return p
+
+
+def command(theme: str) -> Picture:
+    p = Picture(theme, 970, 440, "A command's way",
+                "A command that the model wants to run is checked for secrets and private data. Then the approvals decide whether "
+                "you are asked. Without a card it runs in Sietch's sandbox. A plain git push or gh command to a trusted "
+                "repository runs beside it. A command that you approved runs outside it, with your rights.")
+    p.box(24, 176, 136, 64, "the model", ["wants to run", "a command"], "model")
+    p.box(222, 176, 160, 64, "secrets", ["a key, or private", "data, going out?"])
+    p.box(466, 176, 160, 64, "approvals", ["mode, allowed", "commands, rules"])
+    p.box(466, 326, 160, 64, "card", ["you say yes or no"], "you")
+    p.box(222, 326, 160, 64, "doesn't run", ["the model is told why"], "bad")
+    p.box(724, 62, 226, 88, "in Sietch's sandbox", ["sees the project and tools,", "not your other projects,", "writes only where allowed"])
+    p.box(724, 176, 226, 64, "beside it", ["plain git push or gh, to", "repositories you trust"])
+    p.box(724, 326, 226, 64, "outside it", ["with your rights"], "you")
+    p.arrow((160, 208), (222, 208))
+    p.arrow((382, 208), (466, 208))
+    p.label(424, 199, "no")
+    p.arrow((302, 240), (302, 326))
+    p.label(312, 288, "yes", anchor="start")
+    p.arrow((546, 176), (546, 106), (724, 106))
+    p.label(635, 97, "no card needed")
+    p.arrow((626, 196), (724, 196))
+    p.label(675, 172, "the push or", "gh call itself")
+    p.arrow((626, 224), (674, 224), (674, 344), (724, 344))
+    p.label(684, 280, "once you allowed them: docker, ssh,", "AI agents, exact commands", anchor="start")
+    p.arrow((546, 240), (546, 326))
+    p.label(536, 288, "asks", anchor="end")
+    p.arrow((626, 370), (724, 370))
+    p.label(675, 388, "yes")
+    p.arrow((466, 358), (382, 358))
+    p.label(424, 349, "no")
+    p.label(24, 422, "The sandbox doesn't limit the network yet: a command in any of the three places on the right can reach the internet.", anchor="start")
     return p
 
 
@@ -239,7 +283,7 @@ def states(theme: str) -> Picture:
 
 def main() -> int:
     stale = []
-    for draw in (privacy, architecture, states):
+    for draw in (privacy, architecture, command, states):
         for theme in SURFACES:
             file, svg = HERE / f"{draw.__name__}-{theme}.svg", draw(theme).svg()
             if "--check" not in sys.argv:

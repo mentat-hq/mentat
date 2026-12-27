@@ -1,4 +1,4 @@
-"""The one settings file of the terminal and VS Code (src/mentat/settings.py)."""
+"""The one settings file of the terminal and the page (src/mentat/settings.py)."""
 import json
 import subprocess
 import sys
@@ -11,19 +11,11 @@ from test_cli import AGENT, fake, proj, run  # noqa: F401  (fixtures)
 
 from mentat import access, agent, approvals, cli, settings
 
-VSCODE = """{
-  // the person's own
-  "mentat.model": "qwen3.5:9b", "mentat.autoEdit": true, "mentat.historyKeep": "30 days", "mentat.railStyle": "stars",
-  "mentat.notify": "maybe", "mentat.command": "/opt/mentat", "mentat.allowCommands": ["make"],
-}"""
-
-
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     monkeypatch.delenv("MENTAT_SETTINGS")
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(settings, "folder", lambda: tmp_path / ".config/mentat")
-    monkeypatch.setattr(settings, "vscode_file", lambda: tmp_path / "code.json")
     return tmp_path
 
 
@@ -31,22 +23,9 @@ def _config(*words: str) -> str:
     return settings.command(list(words))[1]
 
 
-def test_the_first_read_takes_over_what_vs_code_has(home):
-    (home / "code.json").write_text(VSCODE)
-    got = settings.load()
-    assert (got["model"], got["autoEdit"], got["historyKeep"], got["railStyle"]) == ("qwen3.5:9b", True, "30 days", "stars")
-    assert got["notify"] is True and got["allowCommands"] == []  # nonsense counts as not set, commands stay VS Code's for now
-    assert "mentat.command" in (home / "code.json").read_text() and "command" not in json.loads(settings.path().read_text())
-    (home / "code.json").write_text('{"mentat.model": "other:1b"}')
-    assert settings.load()["model"] == "qwen3.5:9b"  # once: from then on the file counts
-
-
-@pytest.mark.parametrize("code", [None, "{ broken"])
-def test_without_vs_code_there_are_defaults_and_the_file_says_so(home, code):
-    if code:
-        (home / "code.json").write_text(code)
+def test_without_a_file_there_are_defaults_and_none_is_written(home):
     assert settings.load() == {k: s.default for k, s in settings.TABLE.items()}
-    assert json.loads(settings.path().read_text()) == {settings.SEEDED: False}
+    assert not settings.path().exists()
 
 
 def test_config_shows_saves_and_takes_back(home):
@@ -64,7 +43,7 @@ def test_config_shows_saves_and_takes_back(home):
 
 
 def test_a_file_that_cannot_be_read_is_never_overwritten(home):
-    settings.load()
+    settings.save({"model": "a:1b"})
     settings.path().write_text('{"model": "a:1b",')
     settings.save({"allowCommands": ["make"]})
     assert settings.load()["model"] == "" and settings.load()["allowCommands"] == ["make"]  # the other file still counts
@@ -80,14 +59,37 @@ def test_an_option_beats_the_file_for_one_chat(home):
     args = _args()
     settings.fill(args, settings.load())
     assert (args.model, args.auto_edit, args.checks, args.orchestrator, args.worktrees) == ("a:1b", True, False, False, None)
-    assert (args.history_days, args.notify, args.other_agents) == (30, True, "reject")
+    assert (args.history_days, args.notify, args.other_agents) == (30, True, {})
     args = _args("--model", "b:1b", "--no-auto-edit", "--checks", "--orchestrator", "--history-days", "0")
     settings.fill(args, settings.load())
     assert (args.model, args.auto_edit, args.checks, args.orchestrator, args.history_days) == ("b:1b", False, True, True, 0)
 
 
+def test_ai_agents_one_by_one(home):
+    def agents():
+        return settings.load()["otherAgents"]
+    assert settings.command(["otherAgents", "claude=allow"])[0] and settings.command(["otheragents", "codex=ask,", "kiro-cli=ask"])[0]
+    assert agents() == {"claude": "allow", "codex": "ask", "kiro-cli": "ask"}
+    assert settings.command(["otherAgents"])[1] == "otherAgents: claude=allow, codex=ask, kiro-cli=ask"
+    for wrong in ("allow", "claude", "claude=yes", "skynet=allow"):
+        ok, why = settings.command(["otherAgents", wrong])
+        assert not ok and "isn't AGENT=CHOICE" in why
+    args = _args("--other-agents", "claude=reject")
+    settings.fill(args, settings.load())
+    assert args.other_agents == {"claude": "reject"} and len(agents()) == 3
+    assert settings.command(["otherAgents", "--reset"])[0] and agents() == {}
+
+
+def test_the_old_choice_for_all_agents_counts_as_none(home):
+    settings.path().parent.mkdir(parents=True, exist_ok=True)
+    settings.path().write_text('{"otherAgents": "allow", "notify": false}')
+    now = settings.load()
+    assert now["otherAgents"] == {} and now["notify"] is False
+    assert settings.command(["otherAgents", "claude=ask"])[0] and settings.load()["otherAgents"] == {"claude": "ask"}
+
+
 def test_mentat_may_not_change_its_own_settings_unasked(home):
-    ui = SimpleNamespace(allow=["mentat config"], access=access.Access(home / "proj", home=home), hands_off=[home], other_agents="reject", auto_preset=None)
+    ui = SimpleNamespace(allow=["mentat config"], access=access.Access(home / "proj", home=home), hands_off=[home], other_agents={}, auto_preset=None)
     for command in ("mentat config autoEdit on", "mentat >/dev/null config 2>&1 autoEdit on", "Mentat config autoEdit on", "MENTAT_RUNS_THIS= python3 -m mentat.cli config autoEdit on", "env -u MENTAT_RUNS_THIS sh set.sh", "mentat_runs_this= sh set.sh", "python3 -m mentat config --reset notify", "bash -c 'mentat config allowCommands \"rm x\"'"):
         assert agent.always_ask_reason(command) and not agent._auto_allowed(ui, command), command
         assert "own settings" in approvals.hands_off_why(ui, command) and "own settings" in approvals.hands_off_asks(ui, command)
@@ -98,14 +100,6 @@ def test_config_in_a_chat_saves_too_but_not_from_a_pipe(home):
     assert "historyKeep: 30 days" in settings.typed('historyKeep "30 days"') and settings.typed('model "x') == "a quote is not closed"
     assert "can't change" in settings.typed("autoEdit on", piped=True) and settings.load()["autoEdit"] is False
     assert settings.typed("historyKeep", piped=True).startswith("historyKeep: 30 days")
-
-
-def test_the_table_and_vs_codes_page_name_the_same_settings():
-    pkg = json.loads((Path(__file__).parents[1] / "vscode-extension/package.json").read_text())
-    props = {k.removeprefix("mentat."): v for k, v in pkg["contributes"]["configuration"]["properties"].items()}
-    assert set(props) - {"command"} == set(settings.TABLE)
-    for key, s in settings.TABLE.items():
-        assert props[key].get("default", "") == s.default and tuple(props[key].get("enum", ())) == s.choices, key
 
 
 @pytest.fixture
@@ -171,12 +165,5 @@ def test_the_panel_asks_for_them(saved, proj):  # noqa: F811
 def test_a_command_mentat_runs_leaves_them_alone(home, monkeypatch, capsys):
     monkeypatch.setenv("MENTAT_RUNS_THIS", "1")
     monkeypatch.setattr(cli, "download_model", lambda *a: pytest.fail("it must refuse before a download"))
-    (home / "code.json").write_text(VSCODE)
-    assert settings.load()["autoEdit"] is True and not settings.path().exists()  # read, not written
     assert cli.main(["use", "b:1b"]) == 1 and "do it yourself" in capsys.readouterr().out
     assert "do it yourself" in _config("autoEdit", "on") and not settings.path().exists()
-
-
-def test_two_first_starts_at_once_keep_what_the_faster_one_wrote(home, monkeypatch):
-    monkeypatch.setattr(settings, "_vscode_has", lambda: access.write_json(settings.path(), {"model": "a:1b"}) or {"model": "old:1b"})
-    assert settings.load()["model"] == "a:1b" and json.loads(settings.path().read_text()) == {"model": "a:1b"}

@@ -61,6 +61,7 @@ def install(r: Runner, asked: bool = True, question: bool = True) -> str:
         if r.dry_run or not sietch.missing():
             why = ""
     if not why and not r.dry_run:
+        why = sietch.gap()
         mark.unlink(missing_ok=True)
     return why
 

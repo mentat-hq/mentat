@@ -41,7 +41,7 @@ _ENV_SAFE_SUFFIXES = (".example", ".sample", ".template", ".dist", ".defaults")
 
 
 def is_env_file(p: Path) -> bool:
-    n = p.name
+    n = p.name.lower()  # some disks and programs take .ENV for .env
     if n == ".envrc" or n == ".env":
         return True
     return n.startswith(".env.") and not n.endswith(_ENV_SAFE_SUFFIXES)
@@ -137,7 +137,7 @@ def hands_off_folder_refusal(folder: str | Path, home: Path | None = None) -> st
 
 
 def hands_off_folders(root: Path, saved: list[str] | None = None, home: Path | None = None) -> list[dict]:
-    """The folders the Hands-off menu offers, in the terminal and in VS Code: {path, kind, why, on}, ticked ones first.
+    """The folders the Hands-off menu offers, in the terminal and on the page: {path, kind, why, on}, ticked ones first.
     Only a git project starts ticked, since deletes elsewhere can't be undone, and none in a folder of links: commands there
     still run in the person's own checkouts. `saved` (the last pick) wins over that."""
     home, out = (home or Path.home()).resolve(), {}
@@ -263,13 +263,13 @@ class Access:
         return any(self.is_secret(p) or is_env_file(p) for p in self._named(command))
 
     def saw_envs(self, command: str) -> None:
-        """Before a command runs: the values of a .env elsewhere that it names, also after a `cd`, are masked in what it prints."""
+        """Before a command runs: the values of a .env that it names, also after a `cd`, are masked in what it prints. The project's top ones always are."""
         command, folders = os.path.expandvars(command), [self.root]
         for m in re.finditer(r"""\bcd\s+(?:-\S*\s+)*(?:'([^']+)'|"([^"]+)"|([^\s;&|()'"]+))""", command):
             to = Path(os.path.expanduser(m[1] or m[2] or m[3]))
             folders += [self.root / to, folders[-1] / to]
         for p in self._named(command, dict.fromkeys(folders)):
-            if is_env_file(p) and self.where(p) != "project":
+            if is_env_file(p) and p.parent != self.root:
                 self.saw_env(p)
 
     def _named(self, command: str, after_cd: Iterable[Path] = ()) -> Iterator[Path]:
@@ -311,7 +311,7 @@ class Access:
     def is_secret(self, p: Path) -> bool:
         if any(_under(p, self.home / d) for d in _SECRET_DIRS):
             return True
-        if p.parent == self.home and p.name in _SECRET_FILES:
+        if p.parent == self.home and p.name.lower() in _SECRET_FILES:
             return True
         return bool(_SECRET_NAMES.match(p.name))
 
@@ -350,9 +350,10 @@ class Access:
         if write:
             # Outside the project: approve_edit always asks (Workspace forces it); nothing more here.
             return
-        if place == "extra" or any(_under(p, f) for f in self.session_ok):
+        from . import sietch
+        if any(sietch.opens(f, p, self.home) for f in (*self.read_folders(), *self.session_ok)):
             return
-        folder = p if p.is_dir() else p.parent
+        folder = p if p.is_dir() or sietch.asks(p, self.home) else p.parent
         ans = ui.approve_access(str(p), "outside", ["once", "always"])
         if ans == "always":
             self._add("read_folders", str(folder))
@@ -454,13 +455,23 @@ class Access:
                 self._direnv = None
         return self._direnv
 
+    def own_vars(self) -> frozenset[str]:
+        """The variables that the project's own .envrc sets. One in a folder above can hold the person's keys for everything."""
+        env = self.direnv_env()
+        at = Path(self._direnv_key[0]).parent if env else self.root
+        if not env or at != self.root and not (at / ".git").exists():
+            return frozenset()
+        return frozenset(k for k, v in env.items() if os.environ.get(k) != v)
+
     # ---------- masking ----------
 
     def secret_values(self) -> list[str]:
         if self._secrets is not None:
             return self._secrets
+        from . import sietch
         vals: set[str] = set()
-        for f in [self.root / ".env", self.root / ".envrc", *sorted(self.root.glob(".env.*")), *sorted(self.env_seen)]:
+        deeper = [f for p in self.folders for f in sietch.secrets_in(p) or ()]
+        for f in dict.fromkeys([*sorted(self.root.glob(".[eE][nN][vV]*")), *deeper, *sorted(self.env_seen)]):
             if not f.is_file() or not is_env_file(f):
                 continue
             try:

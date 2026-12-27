@@ -17,7 +17,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
-from . import access as access_mod, links
+from . import access as access_mod, databases, links
 from .cmdrules import GIT, command_prefix, covers
 
 
@@ -298,10 +298,28 @@ _OWN_SETTINGS = [(re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(
                  (re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(?:\s+>\s+\S+)*\s+sietch(?:\s+(?:>\s+\S+|-\S*))*\s+(?:trust|sites)(?:\s+>\s+\S+)*\s+(?!list\b|off\b)[^\s;>]"), "changes the sites you trust"),
                  (re.compile("(?i)MENTAT_RUNS_THIS"), "changes mentat's own settings")]
 
+# Commands that print a password or key which a store keeps for the person: the output goes to the model.
+_ON = r"[^\n;|&]*"
+_FIRST = (r"(?:^|(?<=[;(`])|\s-exec\s)\s*(?:(?:[A-Za-z_]\w*=[^\s;]*|if|then|elif|else|do|while|until|!|\{|env|command|exec|time|timeout\s+\S+|nohup|uvx|uv\s+run|xargs|sudo|-[^\s;]+)\s+)*"
+          r"(?:[^\s;=]*/)?")
+_SHOWS_PASSWORD = [(re.compile(
+    r"(?<![\w.-])(?:secret-tool\s+(?:lookup|search)\b"
+    r"|kwallet-query\b(?=" + _ON + r"\s-(?:[a-zA-Z]*r|-read-password)\b)|kwalletcli\b(?=" + _ON + r"\s-\w*e\b)"
+    r"|keyctl\s+(?:print|pipe|read)\b"
+    r"|security\s+(?:find-(?:generic|internet)-password\b(?=" + _ON + r"\s-[a-zA-Z]*[wg][a-zA-Z]*\b)|dump-keychain\b(?=" + _ON + r"\s-[a-zA-Z]*d[a-zA-Z]*\b))"
+    r"|gpg2?\b(?=" + _ON + r"\s--export-secret-(?:sub)?keys?\b)"
+    r"|gh\s+auth\s+(?:token\b(?!\s+(?:-h|--help)\s*(?:$|;))|status\b(?=" + _ON + r"\s(?:-\w*t|--show-token)\b))"
+    r"|git(?:\s+-[cC]\s+\S+)*\s+credential(?:-[\w-]+)?\s+(?:fill|get)\b|git-credential-[\w-]+\s(?=" + _ON + r"\bget\b))"
+    r"|" + _FIRST + r"(?:(?:go)?pass\s+(?!(?:ls|list|insert|add|edit|generate|rm|remove|delete|mv|move|rename|cp|copy|git|init|help|version|find|search|-h|--help|--version)(?:\s|$)|[#;>|&]|"
+    + _ON + r"(?<=\s)(?:-c|--clip)\b)|keyring\s(?=" + _ON + r"\bget\s)|op\s+(?:read\b|item\s+get\b(?=" + _ON + r"\s--reveal\b))|bw\s+(?:get\s+(?:password|totp|notes|item)|list\s+items|export)\b)"
+    # inline Python, not a search for these words in files
+    r"|\A(?=[\s\S]*?(?<![\w.-])python[\d.]*\s)(?=[\s\S]*?(?:keyring|secretstorage|\bSecret\b))(?=[\s\S]*?(?:get_(?:password|credential|secret)\b|-m\s+keyring\s[^\n;|&]*\bget\s|password_lookup))"),
+    "prints a saved password into this chat")]
+
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 
 def push_overwrites(command: str, depth: int = 0) -> str:
-    """Why this push (or gh command) loses something on the remote, or a command changes mentat's settings, or "". Reads the words as the shell does, so quotes,
+    """Why this push (or gh command) loses something on the remote, or a command changes mentat's settings or prints a password, or "". Reads the words as the shell does, so quotes,
     `X=1 git` and `if ...; then git` hide nothing. Not seen: a git alias, a $VAR or a script that does it. In the write
     sandbox guard/git and guard/gh see those."""
     try:
@@ -312,7 +330,7 @@ def push_overwrites(command: str, depth: int = 0) -> str:
     words = [re.sub(r"[\s;&|'\"\\]|^$", "_", w) if not op else ";" if set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n") else ">"
              for w, op in tokens]
     text = " ".join(words)
-    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS) if rx.search(text)), ""):
+    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS, *_SHOWS_PASSWORD) if rx.search(text)), ""):
         return why
     if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w, op in tokens if not op):
         return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(w, depth + 1))), "")
@@ -448,8 +466,14 @@ def remember_options(ui, command: str) -> dict:
     cmd = command.strip()
     acc = getattr(ui, "access", None)
     why = always_ask_reason(cmd, acc)
+    from . import outside, sietch
+    if sietch.ROOM.alone:  # no rule either: what is remembered now would hold in the next chats too
+        forced = getattr(ui, "force_card", False)
+        return {"why": outside.why(ui, cmd, forced if isinstance(forced, str) and forced else f"Asks every time: {why}" if why else hands_off_card_why(ui, cmd))}
     if why:
         return {"why": f"Asks every time: {why}"}
+    if _destroys(ui, cmd):
+        return {"why": hands_off_card_why(ui, cmd)}
     if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     if to := _uploads(ui, cmd):
@@ -501,7 +525,9 @@ def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
         p = (root / Path(str(path)).expanduser()).resolve()
     except (OSError, RuntimeError):
         return False
-    return any(p == z or z in p.parents for z in zones) or (
+    from . import sietch
+    home = acc.home if acc is not None else Path.home().resolve()
+    return any(p == z or z in p.parents for z in zones) and not sietch.sets_up(p, zones, home) or (
         zones == getattr(ui, "hands_off", None) and _in_scratch(ui, scratch_path(ui, p)))
 
 def _text_ok(ui, text: str, zones: list[Path], depth: int, runs: bool = True) -> bool:
@@ -570,8 +596,9 @@ def _assign_why(ui, val: str, zones: list[Path]) -> str:
 
 def hands_off_card_why(ui, command: str) -> str:
     """The line on a Hands-off approval card that says why this command still asks (#302): only the reason."""
-    why = hands_off_asks(ui, command)
-    return "I" + why[1:] if why.startswith("it") else why
+    from . import outside
+    why = hands_off_asks(ui, command) if getattr(ui, "hands_off", None) else ""
+    return outside.why(ui, command, "I" + why[1:] if why.startswith("it") else why)
 
 # Programs that hand the work to something outside the sandbox: another computer, root, a service or Windows.
 _LEAVES_SANDBOX = {"docker", "docker-compose", "podman", "kubectl", "ssh", "scp", "sftp", "slogin", "sshpass", "autossh",
@@ -591,10 +618,12 @@ def hands_off_asks(ui, command: str, _depth: int = 0, _here: Path | None = None)
     if why := push_overwrites(command):
         return f"it {why}"
     from . import other_agents
-    if other_agents.choice(ui) != "allow" and (name := other_agents.started(command)):
+    if name := other_agents.held(ui, command)[0]:
         return f"it starts another AI agent, {name}"
     if to := _uploads(ui, command):
         return f"it sends data to {to}"
+    if why := _destroys(ui, command, _here):
+        return why
     acc = getattr(ui, "access", None)
     _here = _here or (acc.root if acc is not None else Path.cwd())
     parts = _parts_and_folders(ui, command, _here)
@@ -759,14 +788,21 @@ def _folders_after_cd(ui, command: str, here: Path) -> dict[tuple, dict[Path, No
 
 def free_read(ui, path: str, kind: str) -> bool:
     """Hands-off shows no card to read this: it is in the folders, or it is a plain file elsewhere and commands could
-    read it too (they run in the write sandbox). Credentials always ask, and a .env outside the folders."""
+    read it too (they run in the write sandbox). Credentials always ask, a .env outside the folders, and a hidden folder that
+    is private or that mentat doesn't know."""
+    from . import sietch
+    acc = getattr(ui, "access", None)
+    if not in_hands_off(ui, path) and any(sietch.asks(x, acc.home if acc else Path.home()) for x in (Path(os.path.normpath(path)), Path(path).resolve())):
+        return False
     return kind != "credentials" and (in_hands_off(ui, path) or (
         kind == "outside" and not access_mod.is_env_file(Path(path)) and bool(getattr(ui, "hands_off", None)) and sandbox_ready()))
 
 def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool, heres: list[Path]) -> str:
     """Why these words of a command ask although it runs in the sandbox: they name credentials, a .env outside the
     folders (not for `ls` or `test`, which don't open it), or (unless it only `reads`) a folder the sandbox leaves writable for
-    npm, uv and pip, or one that holds such a folder, like `rm -rf ~`. A .env counts from `heres`, where the command runs."""
+    npm, uv and pip, or one that holds such a folder, like `rm -rf ~`, or a hidden folder that mentat doesn't know.
+    A .env counts from `heres`, where the command runs."""
+    from . import sietch
     acc = getattr(ui, "access", None)
     if acc is None:
         return ""
@@ -801,13 +837,16 @@ def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool, heres
             if not ("/" in bare or bare.startswith(("~", ".."))) or (code and not shell and not bare.strip("/~") and piece not in whole):
                 continue  # a lone / or ~ in code is an operator
             try:
-                p = (acc.root / Path(bare).expanduser()).resolve()
+                said = acc.root / Path(bare).expanduser()
+                p = said.resolve()
             except (OSError, RuntimeError, ValueError):
                 continue
             if in_hands_off(ui, p, zones):
                 continue
             if acc.is_secret(p):
                 return f"{piece} holds credentials"
+            if any(sietch.unlisted(x, acc.home) for x in (p, Path(os.path.normpath(said)))) and os.path.lexists(p) and not any(sietch.opens(x, p, acc.home) for x in (*acc.read_folders(), *acc.folders, *acc.session_ok)):
+                return f"{piece} may hold a sign-in"
             if not reads and not (at == 0 and "/.cache/" in str(p)) and any(p == c or p in c.parents or c in p.parents for c in open_to_all):
                 return f"{piece} is outside your folders"
     return ""
@@ -1151,8 +1190,10 @@ _HOME_CACHES = (".cache", ".npm")
 _GUARD = Path(__file__).parent / "guard"
 
 def _guard_ready() -> bool:
-    """False when the install lost the files' execute bit: then Hands-off asks for what it can't read."""
-    return all(os.access(_GUARD / x, os.X_OK) for x in ("git", "gh"))
+    """False when the install lost the files' execute bit, or when mentat runs as root from another person's closed folder, which
+    a command can't enter (sietch.powerless): then Hands-off asks for what it can't read."""
+    closed = getattr(os, "getuid", lambda: 1)() == 0 and any(p.stat().st_uid and not p.stat().st_mode & 1 for p in _GUARD.parents)
+    return not closed and all(os.access(_GUARD / x, os.X_OK) for x in ("git", "gh"))
 
 def guard_log() -> str:
     """A new file name in the sandbox's own folder, for $MENTAT_GUARD_LOG: the guard writes there what it stopped."""
@@ -1168,11 +1209,12 @@ def read_guard_log(path: str) -> str:
         return ""
 
 def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None, scratch: bool = False,
-                 keep: list[Path] = ()) -> list[str] | None:
+                 keep: list[Path] = (), env: dict[str, str] | None = None, own: frozenset[str] = frozenset()) -> list[str] | None:
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
     folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
     script the model just wrote. It doesn't see the person's other folders or programs (sietch.py), except the
-    folders in `keep`. None when bwrap isn't installed or can't make namespaces here."""
+    folders in `keep`. `env`: what it starts with, and `own`
+    the names that the project sets in it. None when bwrap isn't installed or can't make namespaces here."""
     if isinstance(zones, ReadOnly):
         return _read_only_argv(command, zones, cwd)
     if not sandbox_ready():
@@ -1180,13 +1222,16 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     exe = shutil.which("bwrap") or "bwrap"
     home = (home or Path.home()).resolve()
     tmp = _sandbox_tmp()  # TMPDIR is writable. Without `scratch`, /tmp is read-only like the rest: a write there asks
-    from . import sietch
+    from . import scope, sietch
     front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
+    repos = [g for z in zones for g in sietch.git_folders(Path(z), home)]
+    settings = sietch._surely(lambda: sietch.git_settings(zones, repos, home))  # before the room: this can end the one there is
     room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
-    if not room and sietch.ROOM.closed:
-        return None  # its network was closed before: not open all at once
+    if not room and (sietch.ROOM.closed or sietch.ROOM.alone or not sandbox_ready()):
+        return None  # its network was closed before, or should be: not open all at once
     # `env` first, so that no program in there starts with a sign-in that others could read from its environment
-    argv = ["/usr/bin/env", *(w for v in sietch.SIGNIN_VARS for w in ("-u", v)), *room, exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
+    argv = [*sietch.without_signins(env, own), *room, *([] if "-n" in room else scope.words()), exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", *sietch.powerless(), "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc",
+            "--ro-bind", "/proc/sys", "/proc/sys"]
     for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
@@ -1194,18 +1239,17 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     net = sietch.ROOM.net if room else None  # once: another chat can end the room meanwhile
     if net:
         from . import roomnet
-        argv += roomnet.hosts()
+        argv += [*roomnet.hosts(), *sietch.without_lookups()]
         argv += ["--unsetenv", "all_proxy", "--unsetenv", "ALL_PROXY", *(w for k, v in net.variables.items() for w in ("--setenv", k, v))]
     if tmp:
         argv += _scratch_binds(boxed=True) if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
-    extra = [home / c for c in _HOME_CACHES]
-    repos = [g for z in zones for g in sietch.git_folders(Path(z), home)]
+    extra = [home / ".npm"]  # ~/.cache is sietch.view's
     extra += repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
     for z in [*zones, *extra]:
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
-    argv += [*back, *sietch.git_settings(zones, repos, home), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    argv += [*back, *settings, "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
     first = 'PATH="$0:$PATH"; export PATH; ' if _guard_ready() else ""
     if net:
         first += roomnet.java(net.port)
@@ -1216,19 +1260,28 @@ _GPU_DEVICES = ("/dev/nvidia*", "/dev/dri", "/dev/kfd", "/dev/dxg")
 
 def sandbox_ready() -> bool:
     """Whether commands can run in the write sandbox here."""
+    from . import scope
     exe = shutil.which("bwrap")
-    return bool(exe) and os.name != "nt" and _bwrap_works(exe)
+    return bool(exe) and os.name != "nt" and _bwrap_works(exe) and not scope.open_bus()
 
 _BWRAP_OK: dict[str, bool] = {}
 
 _SANDBOX_TMP: list[str] = []
+_SANDBOX_CACHE: list[str] = []
 
 def _sandbox_tmp() -> str:
     """mentat's scratch folder: $TMPDIR in the sandbox, and /tmp too in Hands-off (scratch_on). On disk, one per mentat,
     because /tmp is memory on many machines and filled up. It goes when mentat ends."""
-    if _SANDBOX_TMP and not os.path.isdir(_SANDBOX_TMP[0]):
-        _SANDBOX_TMP.clear()
-    if not _SANDBOX_TMP:
+    return _own_folder(_SANDBOX_TMP)
+
+def _sandbox_cache() -> str:
+    """The same for ~/.cache. Never inside a folder that a command can write: it could put a link in its place."""
+    return _own_folder(_SANDBOX_CACHE)
+
+def _own_folder(kept: list[str]) -> str:
+    if kept and not os.path.isdir(kept[0]):
+        kept.clear()
+    if not kept:
         try:
             home = Path.home() / ".cache" / "mentat" / "scratch"
             home.mkdir(parents=True, exist_ok=True)
@@ -1242,9 +1295,9 @@ def _sandbox_tmp() -> str:
                 path = tempfile.mkdtemp(prefix="mentat-sandbox-")
             except OSError:
                 return ""
-        _SANDBOX_TMP.append(path)
+        kept.append(path)
         atexit.register(shutil.rmtree, path, True)
-    return _SANDBOX_TMP[0]
+    return kept[0]
 
 def _hold(folder: str | Path, keep: bool = True) -> bool:
     """Lock the folder for as long as this process lives, or (not `keep`) only see whether nobody else holds it."""
@@ -1317,9 +1370,10 @@ def approved_argv(command: str, cwd: Path) -> list[str] | None:
             "--chdir", str(cwd), "--", "/bin/sh", "-c", command]
 
 def _bwrap_works(exe: str) -> bool:
+    from . import sietch
     if exe not in _BWRAP_OK:
         try:
-            _BWRAP_OK[exe] = subprocess.run([exe, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--",
+            _BWRAP_OK[exe] = subprocess.run([exe, *sietch.powerless(), "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--",
                                             "/bin/true"],
                                             capture_output=True, timeout=10).returncode == 0
         except (OSError, subprocess.SubprocessError):
@@ -1336,15 +1390,17 @@ _CALC_SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc/alternatives", 
 
 def _read_only_argv(command: str, folders: list[Path], cwd: Path) -> list[str]:
     """A calculation sees the system's programs and `folders`, nothing else: no network, no other files (home,
-    /run and its sockets), no .env, no environment, and every write fails. Never None, so it can't run outside."""
+    /run and its sockets), no .env and no key file, no environment, and every write fails. Never None, so it can't run outside."""
+    from . import sietch
     argv = ["/usr/bin/env", "-i", f"PATH={_CALC_PATH}", "LC_ALL=C.UTF-8", shutil.which("bwrap") or "bwrap",
             "--unshare-all", "--cap-drop", "ALL", "--die-with-parent", "--dev", "/dev", "--proc", "/proc",
             "--tmpfs", "/tmp"]
     folders = list(dict.fromkeys(map(str, [*folders, cwd])))
     for d in [*_CALC_SYSTEM, *folders]:
         argv += ["--ro-bind-try", d, d]
-    for f in sorted(f for d in folders for f in Path(d).glob(".env*") if f.is_file() and access_mod.is_env_file(f)):
-        argv += ["--ro-bind", "/dev/null", str(f)]  # code could respell the values, which masking can't catch
+    for d in folders:  # code could respell the values, which masking can't catch
+        secrets = sietch.secrets_in(Path(d))
+        argv += ["--tmpfs", d, "--dir", str(cwd)] if secrets is None else [w for f in sorted(secrets) for w in ("--ro-bind", "/dev/null", str(f))]
     # As root /proc/sys would be writable; /dev and /tmp are memory, where a write would seem to work.
     for d in ("/proc", "/dev", "/tmp", "/"):
         argv += ["--remount-ro", d]
@@ -1358,15 +1414,19 @@ _QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
 def is_calculation(ui, command: str) -> bool:
     """awk, bc or inline python on files in the project, that can run in the read-only sandbox. These words only
     decide what skips the card; what the code can reach is up to the sandbox."""
+    from . import sietch
     acc = getattr(ui, "access", None)
     # A newline inside quotes is part of the code; anywhere else it starts another command.
     parts = split_chain(_QUOTED.sub(lambda m: m.group(0).replace("\n", "\v"), command.strip()))
     if acc is None or acc.home.is_relative_to(acc.root):
         return False  # a project that holds the home folder would show its credentials
+    if any(p.is_relative_to(acc.home) and p.relative_to(acc.home).parts[0].startswith(".") for p in links.projects(acc.root) if p != acc.home):
+        return False  # so would one in a hidden folder there, such as ~/.config
     if not parts or any(_names_other_folder(acc, p) for p in parts) or not any(_auto_allowed(ui, p, list(_CALC)) for p in parts):
         return False
     return (all(_auto_allowed(ui, p, [*_CALC, *_CALC_HELPERS]) and shutil.which(p.split(None, 1)[0], path=_CALC_PATH)
-                and _stdlib_only(p) for p in parts) and _read_only_works())
+                and _stdlib_only(p) for p in parts) and _read_only_works()
+            and all(sietch.secrets_in(f) is not None for f in dict.fromkeys((acc.root, *acc.folders))))  # else too big to look through
 
 def _names_other_folder(acc, part: str) -> bool:
     """Names an existing path outside the project, like a folder the person allowed: this sandbox can't see it."""
@@ -1395,7 +1455,8 @@ def _stdlib_only(part: str) -> bool:
 
 def _read_only_works() -> bool:
     """Some machines can make the write sandbox but not one without a network."""
-    if not sandbox_ready():
+    exe = shutil.which("bwrap")  # not sandbox_ready: this one has a network of its own on any Linux
+    if not exe or os.name == "nt" or not _bwrap_works(exe):
         return False
     if "read-only" not in _BWRAP_OK:
         try:
@@ -1632,9 +1693,9 @@ def preset_runs(ui, command: str) -> bool:
     if always_ask_reason(cmd, acc):
         return False
     from . import other_agents
-    ai = other_agents.started(cmd)  # `allow: ["npx"]` doesn't name the agent that npx starts
+    ai = other_agents.every_started(cmd)  # `allow: ["npx"]` doesn't name the agent that npx starts
     if p.get("allow") and all(_auto_allowed(ui, x) or _auto_allowed(ui, x, p["allow"]) for x in parts):
-        if not ai or any(other_agents.started(a) == ai for a in p["allow"]):
+        if set(ai) <= {other_agents.started(a) for a in p["allow"]}:
             return True
     if p.get("aggressive") and acc is not None and not ai:
         return hands_off_ok(ui, cmd, acc.folders)
@@ -1656,7 +1717,27 @@ def _uploads(ui, command: str) -> str:
     from . import uploads
     return uploads.sends_to(ui, command) if getattr(ui, "hands_off", None) else ""
 
+def _destroys(ui, command: str, here: Path | None = None) -> str:
+    """Why a command in Hands-off would delete data in a database, or "". No remembered rule but its exact text covers that."""
+    acc = getattr(ui, "access", None)
+    if not getattr(ui, "hands_off", None):
+        return ""
+    here = here or (acc.root if acc is not None else Path.cwd())
+    try:
+        return databases.destroys(command, list(dict.fromkeys([here, *(d for ds in _folders_after_cd(ui, command, here).values() for d in ds)])))
+    except Exception:  # a command this can't take apart gets a card, not a crash
+        return databases.UNSEEN
+
 def runs_unasked(ui, command: str) -> str:
+    """_unasked, but in a chat that has read text from outside what no sandbox holds asks each time (outside.py)."""
+    from . import outside
+    why = _unasked(ui, command)
+    if why and outside.unheld(ui, command):
+        ui.sandbox = None
+        return ""
+    return why
+
+def _unasked(ui, command: str) -> str:
     """Why this command runs without a card: "list", "hands-off", "preset", "calc", or "" when it asks. Sets
     ui.sandbox, the folders it may write to (ReadOnly: read); None runs it as is."""
     ui.sandbox = None
@@ -1667,7 +1748,7 @@ def runs_unasked(ui, command: str) -> str:
         acc = getattr(ui, "access", None)
         if getattr(ui, "hands_off", None) and acc is not None and _opens_key(ui, _parts_and_folders(ui, command, acc.root)):
             return ""
-        if not _uploads(ui, command) and (_auto_allowed(ui, command) or remembered(ui, command)):
+        if not _uploads(ui, command) and not _destroys(ui, command) and (_auto_allowed(ui, command) or remembered(ui, command)):
             progs = {p.split(None, 1)[0] for p in split_chain(command.strip()) or [command.strip()]}
             # docker and ssh do their work outside any sandbox and keep state in the home folder.
             if not (progs & _ELSEWHERE and progs <= _ELSEWHERE | _FILTERS):

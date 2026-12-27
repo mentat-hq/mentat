@@ -2,7 +2,7 @@
 
 Architecture (see ARCHITECTURE.md):
 - orchestrator: small, persistent context (~1-2k tokens) that handles direct chat, status questions,
-  routing, and mid-run steering. Has only 2 tools: dispatch_worker and steer_worker.
+  routing, and mid-run steering. No file or command tools, only ORCHESTRATOR_TOOLS.
 - worker: fresh, disposable Agent context spawned per subtask (depth = 1 flat; workers cannot spawn
   sub-workers). Always receives the user's original request verbatim alongside orchestrator notes.
 - Same loaded model by default (front_model == worker_model) for zero VRAM swapping.
@@ -39,7 +39,7 @@ _CAL = ctxguard.Calibration()
 ADDED = "\n\nAdded by the person while it ran:"
 MAX_KEPT_IMAGES = 4   # pictures that a "continue" passes on, the newest ones: they never make room for anything else
 COLD_AFTER_SECONDS = 3.0  # a call this slow may be loading its model: ask the engine, as the worker does
-FRONT_BEAT_SECONDS = 2.0  # how often a slow front-model call says it is still reading the prompt
+FRONT_BEAT_SECONDS = 2.0  # how often a slow front-model call says what it is doing
 
 
 def _dirty_stop(summary: str, worker) -> bool:
@@ -50,7 +50,7 @@ def _dirty_stop(summary: str, worker) -> bool:
 
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
                   num_ctx: int = llm.DEFAULT_NUM_CTX, stopped: Callable[[], bool] = lambda: False, beside: bool = False,
-                  think_off: bool = False) -> dict:
+                  think_off: bool = False, piece: Callable[[str], object] = lambda _: None) -> dict:
     """beside: a worker is running, so with a second slot this call takes that one and doesn't wait for the worker's."""
     opts, slot, thinks = llm.chat_options(num_ctx), {}, {"think": False} if think_off else {}
     if beside and (small := hardware.conductor_ctx()):
@@ -67,11 +67,12 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     except ctxguard.ContextOverflow:
         if not slot:
             raise
-        return _default_chat(model, whole, tools, stopped=stopped, think_off=think_off)  # too long for the small slot: wait for the big one
+        return _default_chat(model, whole, tools, stopped=stopped, think_off=think_off, piece=piece)  # too long for the small slot: wait for the big one
     payload = llm.body(model, messages, num_ctx, tools=tools, options=opts, **slot, **thinks)
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
     data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), True,
-                                                       silence.gpu_idle(agent_mod._gpu_util), stopped))
+                                                       silence.gpu_idle(agent_mod._gpu_util), stopped, piece),
+                             lambda _: piece("reading"))
     ctxguard.verify_reply(sent_chars, sent_est, data, num_ctx, _CAL,
                           lambda w: agent_mod._log_overflow("orchestrator: " + w))
     ctxguard.note_sent(data, sent_chars, fitted)
@@ -546,8 +547,8 @@ class Orchestrator:
                 ws.adopt_worktree(self.worktree)
                 emit = getattr(self.ui, "emit", None)
                 if callable(emit):  # a reloaded window doesn't know it yet, and file links open its copy (#801)
-                    # base: where this worker starts. "start" is before the first undo point of several projects, which is no commit.
-                    emit({"type": "worktree", **self.worktree.to_dict(), "adopted": True, "base": "start" if (at := rewind.code_mark(self)) == "" else at or ""})
+                    # began: where the copy began. base: where this worker starts. "start" is before the first undo point of several projects, which is no commit.
+                    emit({"type": "worktree", **(tree := self.worktree.to_dict()), "adopted": True, "began": tree.get("base", ""), "base": "start" if (at := rewind.code_mark(self)) == "" else at or ""})
             ws.on_worktree = self._remember_worktree
         if hasattr(worker, "_system") and hasattr(worker, "messages"):
             worker.role_note = agent_mod.WORKER_ROLE
@@ -857,9 +858,9 @@ class Orchestrator:
             out += f" This request's worker has been restarted {self.restarts} time{'s' if self.restarts != 1 else ''}."
         return out
 
-    def _wait_reading(self, th: threading.Thread, prompt_est: int) -> None:
-        """Wait for a model call on th, Stop still working. The call isn't streamed, so nothing shows while
-        the model reads the prompt, which takes minutes on a CPU. Say it's still reading, as the worker does, so the
+    def _wait_reading(self, th: threading.Thread, prompt_est: int, pieces: list[tuple[float, str]]) -> None:
+        """Wait for a model call on th, Stop still working. Its words don't show before it ends, and reading the prompt
+        takes minutes on a CPU. Say it's still reading, then thinking or writing (`pieces`), as the worker does, so the
         panel and the bench's silence check don't take it for a hang. The request's own timeout bounds a real one."""
         progress = getattr(self.ui, "progress", None)
         start = next_beat = time.monotonic()
@@ -873,7 +874,13 @@ class Orchestrator:
                 next_beat = now + FRONT_BEAT_SECONDS
                 if now - start > COLD_AFTER_SECONDS and there[-1] is not True:
                     threading.Thread(target=lambda: there.append(llm.in_memory(self.front_model)), daemon=True).start()
-                progress({"phase": "loading" if there[-1] is False else "reading", "who": "orchestrator", "tokens": 0, "tok_s": 0,
+                phase = "loading" if there[-1] is False else "reading"
+                # Beside a worker they would count as the worker's activity and hide that it is stuck.
+                got = pieces[:] if self.active_worker is None else []
+                if got:
+                    phase = got[-1][1]
+                spent = got[-1][0] - got[0][0] if len(got) > 20 else 0.0
+                progress({"phase": phase, "who": "orchestrator", "tokens": len(got), "tok_s": round(len(got) / spent, 1) if spent > 1 else 0,
                           "silent": round(now - start, 1), "elapsed": round(now - start, 1), "draft_est": 0,
                           "prompt_est": prompt_est, "gpu": None})
 
@@ -894,7 +901,16 @@ class Orchestrator:
         """Call the front model on a thread so Stop works while it thinks (it can take minutes)."""
         box: dict = {}
         gone = threading.Event()  # nobody waits for the reply any more
-        more = {"stopped": gone.is_set, "beside": self.active_worker is not None, "think_off": think_off} if self._chat_fn is _default_chat else {}
+        pieces: list[tuple[float, str]] = []  # when each piece of the reply came, and what it was
+
+        def piece(kind: str) -> None:
+            if kind == "reading":  # asked once more: the first try's pieces don't count
+                pieces.clear()
+            else:
+                pieces.append((time.monotonic(), kind))
+
+        more = {"stopped": gone.is_set, "beside": self.active_worker is not None, "think_off": think_off,
+                "piece": piece} if self._chat_fn is _default_chat else {}
 
         def call() -> None:
             try:
@@ -905,7 +921,7 @@ class Orchestrator:
         th = threading.Thread(target=call, daemon=True)
         th.start()
         try:
-            self._wait_reading(th, sum(map(ctxguard.message_chars, messages)) // 3)
+            self._wait_reading(th, sum(map(ctxguard.message_chars, messages)) // 3, pieces)
             if self._stop_seen():
                 raise agent_mod.Cancelled()
         finally:

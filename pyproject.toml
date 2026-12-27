@@ -1,28 +1,27 @@
 [project]
 name = "mentat"
 dynamic = ["version"]
-description = "Local AI coding agent for VS Code and the terminal, on Linux and Windows. The model runs on your own computer with llama.cpp."
+description = "Local AI coding agent for the browser and the terminal, on Linux and Windows. The model runs on your own computer with llama.cpp."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
     "prompt-toolkit>=3.0.53",
+    "python-tds==1.17.1",  # SQL Server, pure Python. erg/sqltls.py replaces its TLS, so a new version needs its tests
 ]
 
 [project.scripts]
 mentat = "mentat.cli:main"
 
 [dependency-groups]
-dev = ["duckdb-cli==2.0.1", "pillow>=11", "pytest>=8", "pytest-xdist>=3.6", "ruff>=0.9"]
+dev = ["duckdb-cli==2.0.1", "pytest>=8", "pytest-xdist>=3.6", "ruff>=0.9"]
 
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
-# The version and the bundled VS Code extension are made at build time (hatch_build.py, src/mentat/vsix.py).
+# The version is made at build time (hatch_build.py, src/mentat/version.py).
 [tool.hatch.metadata.hooks.custom]
-
-[tool.hatch.build.hooks.custom]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mentat"]

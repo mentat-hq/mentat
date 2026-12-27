@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import functools
 import json
 import os
@@ -16,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, plain, settings, vscode, windows
+from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, windows
 from .erg import duck
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect, detect_os
@@ -49,28 +50,6 @@ def confirm(question: str, assume_yes: bool) -> bool:
     return input(f"{question} [Y/n] ").strip().lower() in ("", "y", "yes")
 
 
-def make_ask(args: argparse.Namespace):
-    """Yes/no for optional changes like updating VS Code: --update-vscode says yes; otherwise ask
-    in a terminal, and say no when nobody can answer. --yes does not cover it."""
-    def ask(question: str) -> bool:
-        if getattr(args, "update_vscode", False):
-            return True
-        if not sys.stdin.isatty():
-            print("         (not a terminal; pass --update-vscode to allow this)")
-            return False
-        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
-    return ask
-
-
-def should_disable_copilot(args: argparse.Namespace) -> bool:
-    if getattr(args, "keep_copilot", False):
-        return False
-    if getattr(args, "yes", False) or not sys.stdin.isatty():
-        return True
-    ans = input("  Disable VS Code Copilot / built-in AI features? [Y/n] ").strip().lower()
-    return ans in ("", "y", "yes")
-
-
 # ---------- models ----------
 
 def cmd_models(args: argparse.Namespace) -> int:
@@ -100,7 +79,7 @@ def cmd_models(args: argparse.Namespace) -> int:
 # ---------- use ----------
 
 def cmd_use(args: argparse.Namespace) -> int:
-    """Download a model if needed and save it as your model, for the terminal and VS Code."""
+    """Download a model if needed and save it as your model, for the terminal and the page."""
     r = Runner(dry_run=args.dry_run)
     model = args.model
     try:
@@ -118,13 +97,12 @@ def cmd_use(args: argparse.Namespace) -> int:
             return 1
     if not r.dry_run and not _keep_model(model):
         return 1
-    ok(f"mentat {'would use' if r.dry_run else 'now uses'} {model}, in the terminal and in VS Code.")
+    ok(f"mentat {'would use' if r.dry_run else 'now uses'} {model}, in the terminal and on the page.")
     return 0
 
 
 def _keep_model(model: str) -> bool:
-    """Save it as the model of the terminal and VS Code."""
-    settings.load()  # the first time it takes over what VS Code has
+    """Save it as the model of the terminal and the page."""
     try:
         settings.save({"model": model})
     except (OSError, ValueError) as e:
@@ -160,13 +138,13 @@ def download_model(r: Runner, model: str) -> str | None:
 def mentat_defaults(m: Machine | None = None) -> set[str]:
     """mentat's own default for this machine: its tier's model.
     Only it installs without asking (#437). Anything else (another tier's 30B model, a name typed
-    into Settings, a typo) asks first: a Download button in VS Code, `mentat use NAME` in a terminal."""
+    into Settings, a typo) asks first: a Download button on the page, `mentat use NAME` in a terminal."""
     m = m or detect()
     return {pick_tier(m.vram_gb).model}
 
 
 def models_in_use(m: Machine | None = None, model: str | None = None) -> list[str]:
-    """The model this machine runs: the saved one (else the tier's). `model` comes from the extension."""
+    """The model this machine runs: the saved one (else the tier's). `model` comes from the page."""
     m = m or detect()
     return [(settings.load()["model"] if model is None else model).strip() or pick_tier(m.vram_gb).model]
 
@@ -183,6 +161,13 @@ def _missing(defaults: list[str]) -> list[str]:
     if not engine.binary():
         have = set()  # download_model() gets the engine first
     return [x for x in defaults if x not in have and f"{x}:latest" not in have]
+
+
+def _waits_for() -> str:
+    """What llama.cpp can't start without on a new computer, for someone in the page. '' if it isn't that."""
+    if os.environ.get("MENTAT_LLAMACPP_API") or engine.binary() and engine.models():
+        return ""
+    return enginebuild.missing_libraries() or "mentat is getting ready. It can answer as soon as its model is downloaded."
 
 
 def cmd_engine(args) -> int:
@@ -205,7 +190,7 @@ def cmd_engine(args) -> int:
     return 0
 
 
-def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str | None = None) -> int:
+def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str | None = None, quiet: bool = False) -> int:
     """Install any missing default model and mentat's newer llama.cpp, without asking. A local check
     comes first, so nothing touches the network when all is there. One install at a time across windows (lock, then check again)."""
     def say(obj: dict) -> None:
@@ -226,7 +211,7 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
             warn(f"{x} is set in mentat's settings but isn't downloaded. It's not a default, so it won't download "
                  f"by itself: run `mentat use {x}` to download it.")
     if not missing and not behind:
-        if not emit and not ask:
+        if not emit and not ask and not quiet:
             ok("default models are downloaded")
         return 0
     if check_only:
@@ -259,23 +244,28 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
 # ---------- setup ----------
 
 def _sandbox(r: Runner, asked: bool = True, question: bool = True) -> int:
-    from . import boxsetup
+    from . import boxsetup, sietch
     if why := boxsetup.install(r, asked, question):
-        warn(f"Sandbox off. {why}")
-    elif not r.dry_run:
+        warn(f"Sandbox off. {why}" if sietch.missing() else why)
+    elif asked and not r.dry_run:
         ok(boxsetup.ON)
     return int(bool(why))
 
 
 def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> int:
-    steps = 4 if args.skip_vscode else 5
-    print(f"\n[1/{steps}] llama.cpp")
-    _sandbox(r, question=not getattr(args, "yes", False))  # first, so that one password does for both
+    print("\n[1/5] llama.cpp")
+    if _sandbox(r, question=not getattr(args, "yes", False)):  # first, so that one password does for both
+        bad("Setup stopped, since mentat runs commands only where Sietch protects this computer. Fix the line above, then run mentat setup again.")
+        return 1
     enginebuild.system_libraries(r)
-    ok("would install it" if r.dry_run else engine.install())
-    print(f"\n[2/{steps}] Settings: {hardware.detect().context // 1024}k context, this computer only")
+    try:
+        ok("would install it" if r.dry_run else engine.install())
+    except RuntimeError as e:
+        bad(str(e))
+        return 1
+    print(f"\n[2/5] Settings: {hardware.detect().context // 1024}k context, this computer only")
 
-    print(f"\n[3/{steps}] Model {tier.model}")
+    print(f"\n[3/5] Model {tier.model}")
     model = download_model(r, tier.model)
     if model is None:
         return 1
@@ -284,51 +274,69 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     if (args.model or args.tier != "auto" and not args.from_windows) and not r.dry_run and not _keep_model(model):
         return 1
 
-    if not args.skip_vscode:
-        print(f"\n[4/{steps}] VS Code and Mentat extension")
-        code = vscode.find_code(m.os)
-        if not code and m.os == "linux":
-            vscode.install_linux(r)
-            code = vscode.find_code(m.os) or ("code" if r.dry_run else None)
-        elif code and not args.from_windows:  # the Windows side already checked
-            vscode.check_version(r, code, m.os, make_ask(args))
-        if code:
-            vsix = vscode.bundled_vsix()
-            if vsix.is_file():
-                vscode.install_extension(r, code, str(vsix))
-                ok("would install the Mentat extension from disk" if r.dry_run else
-                   "Mentat local-only VS Code extension installed from disk")
-            settings = vscode.user_settings_path(m.os)
-            if settings and not args.from_windows:  # the Windows side already wrote them
-                merged = dict(vscode.PRIVACY_SETTINGS)
-                if should_disable_copilot(args):
-                    merged.update(vscode.COPILOT_DISABLE_SETTINGS)
-                vscode.merge_json_file(settings, merged, r)
-        else:
-            warn("VS Code not found. On WSL, install VS Code on Windows (or run setup from Windows), then "
-                 "run setup again.")
-
-    print(f"\n[{steps}/{steps}] Check")
+    print("\n[4/5] Check")
     if r.dry_run:
+        print("\n[5/5] The app")
+        setup_app(r, m)
         return 0
     engine.start()
     res = engine.check(tier.model)
     (ok if res["tools"] else warn)(f"{tier.model} answered at {res['tok_s']} tokens/sec" + ("" if res["tools"] else
                                    ", but didn't call a tool when asked to"))
-    if not args.skip_vscode and demo.create():
+    if _demo_folder():
         ok(f"demo project written to {demo.DEFAULT_PATH}")
     if not install_self(r, source=getattr(args, "source", None)):
         return 1
-    me = "mentat" if not r.dry_run else demo.self_cmd()
-    print("\nDone. Try it:")
-    print(f"  {me} demo")
-    print("  That opens a small project with bugs in VS Code. Then:")
-    print("  1. If VS Code says Restricted Mode, click Trust (extensions stay off")
-    print("     in folders you haven't trusted).")
-    print("  2. mentat opens on the right (Ctrl+Alt+B shows or hides it). Follow TRY.md.")
-    print("  If VS Code was already open: Ctrl+Shift+P > Developer: Reload Window first.")
-    print(f"Check everything any time: {me} doctor --speed")
+    print("\n[5/5] The app")
+    setup_app(r, m, ask=sys.stdin.isatty() and not getattr(args, "yes", False))
+    print("\nDone. Open it: search for \"mentat\" in your apps, or run: mentat web")
+    print("A small project with bugs to try it on: mentat demo")
+    print("Check everything any time: mentat doctor --speed")
     return 0
+
+
+def setup_app(r: Runner, m: Machine, ask: bool = False, quiet: bool = False) -> None:
+    """mentat's page without a terminal: its entry in the app menu, a free port, its start with the computer.
+    `ask`: somebody can answer. `quiet`: an update, which says only what is new or wrong."""
+    if m.os not in ("linux", "wsl"):
+        return
+    from . import starter
+    wsl = m.os == "wsl"
+    if r.dry_run:
+        print("  (would add mentat to your apps" + ("" if wsl else ", start it with the computer") + " and check its port)")
+        return
+    for line in starter.install(wsl):
+        if not starter.installed(wsl):
+            warn(line)
+        elif not quiet:
+            ok(line)
+    _page_port(wsl, ask)
+    if wsl or starter.declined():
+        return
+    try:
+        already = quiet and starter.boot()
+        starter.boot(True)
+        already or ok("mentat starts by itself from now on, without loading a model. To turn that off: mentat web --boot off")
+    except ValueError as e:
+        warn(str(e))
+
+
+def _page_port(wsl: bool, ask: bool) -> None:
+    """Another program on the page's port? Then a free one is suggested and saved."""
+    from . import starter, web
+    port = settings.load().get("webPort") or web.PORTS[0]
+    if starter.running() or (who := starter.who_has(port, wsl)) is None:
+        return
+    free = starter.suggest()
+    print(f"  {who or 'Another program'} uses port {port}, which mentat's page wants.")
+    said = input(f"  Port for mentat [{free}]: ").strip() if ask else ""
+    while said and not (said.isdigit() and 1024 <= int(said) < 65536 and starter.who_has(int(said), wsl) is None):
+        said = input(f"  That one can't be used. Port for mentat [{free}]: ").strip()
+    try:
+        settings.save({"webPort": int(said or free)})
+        ok(f"mentat's page uses port {said or free}")
+    except (OSError, ValueError) as e:
+        warn(f"That could not be saved: {e}")
 
 
 def _is_ephemeral_uvx(path: str | Path) -> bool:
@@ -400,6 +408,15 @@ def install_self(r: Runner, source: str | None = None) -> bool:
     return True
 
 
+def _demo_folder(reset: bool = False) -> bool:
+    """Write the demo, if it isn't there. The person needn't trust what mentat itself wrote."""
+    made = demo.create(demo.DEFAULT_PATH, reset=reset)
+    if made:
+        from . import tui
+        tui.remember_trust(demo.DEFAULT_PATH.resolve())
+    return made
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     path = demo.DEFAULT_PATH
     if args.test:
@@ -409,24 +426,37 @@ def cmd_demo(args: argparse.Namespace) -> int:
             bad(f"no demo in {path} (mentat demo --reset writes it)")
             return 2
         return 0 if demo.report(*demo.check(path)) else 1
-    if demo.create(path, reset=args.reset):
+    if _demo_folder(args.reset):
         ok(f"{'reset' if args.reset else 'created'} {path}")
     else:
         ok(f"using {path} (start over with --reset)")
-    code = None if args.no_open else vscode.find_code(detect().os)
-    if code:
-        print(f"  In VS Code: click Trust, click the mentat icon, and follow {path / 'TRY.md'}")
-        subprocess.Popen(vscode.code_cmd(code, str(path), str(path / "TRY.md")),
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    elif not args.no_open and banner.is_tty() and sys.stdin.isatty():  # no VS Code: try it right here
-        return cmd_agent(build_parser().parse_args([CHAT, "--no-worktrees", "--dir", str(path)]))
+    if not args.no_open and sys.platform.startswith("linux"):
+        from . import tui
+        there = banner.is_tty() and sys.stdin.isatty()
+        if (tui.trust_check if there else tui.is_trusted)(path.resolve()):
+            print(f"  What to try: {path / 'TRY.md'}", flush=True)
+            if _open_page([path.resolve()]):
+                return 0
+            if there:  # no browser: try it right here
+                return cmd_agent(build_parser().parse_args([CHAT, "--no-worktrees", "--dir", str(path)]))
     print(f"  In a terminal: cd {path} && mentat")
     return 0
 
 
+def _tried(command: str) -> bool:
+    if tried := devchannel.is_me():
+        bad(f"this is a mentat you are trying, and `{command}` would change your own. Use that one: ~/.local/bin/mentat {command}")
+    return tried
+
+
 def cmd_setup(args: argparse.Namespace) -> int:
+    if _tried("setup"):
+        return 1
     r = Runner(dry_run=args.dry_run)
     m = detect()
+    if getattr(args, "app_only", False):
+        setup_app(r, m, ask=sys.stdin.isatty() and not args.yes)
+        return 0
     try:
         tier = get_tier(args.tier, m.vram_gb)
     except ValueError as e:
@@ -450,9 +480,9 @@ def cmd_setup(args: argparse.Namespace) -> int:
         warn(f"{tier.name} wants {tier.min_vram_gb:g} GB of GPU memory; you have {m.vram_gb:g} GB. "
              "It will run partly on the CPU (slower).")
     if m.os == "windows":
-        print("Plan:    WSL + Linux (Ubuntu unless you pick another), VS Code + WSL extension, then the model engine and the model inside WSL")
+        print("Plan:    WSL + Linux (Ubuntu unless you pick another), then the model engine, the model and the app inside WSL")
     else:
-        print("Plan:    llama.cpp, the model, VS Code, privacy settings")
+        print("Plan:    llama.cpp, the model, mentat in your apps")
     fresh_here = args.fresh and m.os != "windows"  # the word is typed where the removal happens, even from WSL
     if fresh_here:
         if not confirm_fresh(tier.model, args.dry_run):
@@ -466,9 +496,8 @@ def cmd_setup(args: argparse.Namespace) -> int:
             forward = ["--tier", tier.name, "--yes"]
             if args.model or args.tier != "auto":  # picked: the Linux side keeps it
                 forward += ["--model", tier.model]
-            forward += (["--skip-vscode"] if args.skip_vscode else [])
             forward += (["--fresh"] if args.fresh else [])
-            return windows.setup(r, args.source, forward, make_ask(args), assume_yes=args.yes)
+            return windows.setup(r, args.source, forward, assume_yes=args.yes)
         was_offline = fresh_reset(r, tier.model) if fresh_here else False
         rc = setup_linux(r, tier, m, args)
         if was_offline and rc == 0:
@@ -483,19 +512,6 @@ def cmd_setup(args: argparse.Namespace) -> int:
         if was_offline:
             warn("offline mode is off now, turn it back on with 'mentat offline on'")
         return 1
-
-
-def wait_for_vscode_closed(r: Runner, os_name: str, args: argparse.Namespace) -> bool:
-    """Wait until VS Code is closed, so settings written now are not overwritten by an open window."""
-    if r.dry_run or not vscode.vscode_running(os_name):
-        return True
-    interactive = sys.stdin.isatty() and not getattr(args, "yes", False)
-    for _ in range(5 if interactive else 0):
-        input("  VS Code is open. Close every VS Code window, then press Enter: ")
-        if not vscode.vscode_running(os_name):
-            return True
-    warn("VS Code is still open: it may overwrite these settings. Close it, then run the command again.")
-    return False
 
 
 # ---------- doctor ----------
@@ -533,6 +549,31 @@ def _doctor_engine(args: argparse.Namespace) -> int:
     return 0
 
 
+def _doctor_app(wsl: bool, fix: bool) -> int:
+    from . import starter, web
+    entry = starter.installed(wsl)
+    if fix and not entry:
+        for line in starter.install(wsl):
+            print(f"  {line}")
+        entry = starter.installed(wsl)
+    (ok if entry else bad)("mentat in your apps: " + ("yes" if entry else "missing or out of date (run: mentat doctor --fix)"))
+    ports = dict.fromkeys([settings.load().get("webPort") or web.PORTS[0], *web.PORTS])
+    taken = {}
+    if port := starter.running():
+        ok(f"mentat's page answers on port {port}")
+    else:
+        for port in ports:
+            if (who := starter.who_has(port, wsl)) is None:
+                ok(f"port {port} is free for mentat's page")
+                break
+            taken[port] = who or "another program"
+        else:
+            bad("no port for mentat's page: " + ", ".join(f"{who} uses {port}" for port, who in taken.items()) + " (run: mentat setup --app-only)")
+    if not wsl:
+        print("  [info] starts with the computer: " + ("yes" if starter.boot() else "no (mentat web --boot on)"))
+    return (not entry) + (len(taken) == len(ports))
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     m = detect()
     problems = 0
@@ -542,13 +583,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         dist = windows.distros()
         problems += windows.DISTRO not in dist
         (ok if windows.DISTRO in dist else bad)(f"WSL distro {windows.DISTRO}: {'found' if windows.DISTRO in dist else 'missing'}")
-        code = vscode.find_code()
-        problems += not code
-        (ok if code else bad)(f"VS Code: {code or 'missing'}")
-        if code:
-            has = vscode.REMOTE_WSL in vscode.extensions(code)
-            problems += not has
-            (ok if has else bad)("WSL extension " + ("installed" if has else "missing"))
         if windows.DISTRO in dist:
             why = windows.wsl_probe()
             problems += bool(why)
@@ -559,23 +593,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     problems += _doctor_engine(args)
     from . import boxsetup, sietch
     why = sietch.missing()
-    (warn if why else ok)(f"Sandbox off. {why}" if why else boxsetup.ON)
+    gap = why or sietch.gap()
+    (warn if gap else ok)(f"Sandbox off. {why}" if why else gap or boxsetup.ON)
     if Path(new := f"{sietch.PROFILE}.dpkg-dist").exists():  # after an upgrade to a release that has its own
         warn(f"Ubuntu has a newer rule for the sandbox. To take it: sudo mv {new} {sietch.PROFILE} && sudo apparmor_parser -r {sietch.PROFILE}")
 
-    code = vscode.find_code(m.os)
-    if code:
-        exts = vscode.extensions(code)
-        has_mentat = vscode.MENTAT_EXT in exts
-        if not has_mentat and args.fix and vscode.bundled_vsix().is_file():
-            vscode.install_extension(Runner(), code, str(vscode.bundled_vsix()))
-            has_mentat = vscode.MENTAT_EXT in vscode.extensions(code)
-        (ok if has_mentat else bad)(
-            "mentat VS Code extension " + ("installed" if has_mentat else "missing (run: mentat update --ext-only)")
-        )
-        problems += 0 if has_mentat else 1
-    else:
-        warn("VS Code command 'code' not found")
+    problems += _doctor_app(m.os == "wsl", args.fix)
 
     print(f"  [info] offline mode: {'on' if offline.is_on() else 'off'}")
     print(f"  [info] DuckDB, for data files: {duck.state()}")
@@ -584,10 +607,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 
 # ---------- update ----------
-
-def _installed_commit() -> str | None:
-    return daemons.installed_commit()
-
 
 def _warn_stale_daemons(*, write_stamp: bool) -> None:
     build = daemons.current_build()
@@ -598,98 +617,79 @@ def _warn_stale_daemons(*, write_stamp: bool) -> None:
         warn(daemons.format_stale_warning(stale))
 
 
-def _remote_commit() -> str | None:
-    try:
-        out = subprocess.run(
-            ["git", "ls-remote", "https://github.com/mentat-hq/mentat.git", "HEAD"],
-            capture_output=True, text=True, timeout=8,
-        ).stdout.strip()
-        return out.split()[0] if out else None
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-
-
-def _extension_behind() -> bool:
-    """VS Code is here, and its mentat extension is missing or not the bundled version."""
-    code = vscode.find_code(detect_os())
-    have = vscode.extension_versions(code) if code else None
-    return have is not None and have.get(vscode.MENTAT_EXT) != __version__
 
 
 def _models_after_update(r: Runner) -> None:
     """A release can change the default models, the engine or what the sandbox needs. A failure here doesn't fail the update."""
     _sandbox(r, asked=False)
-    if ensure_defaults(r) == 0 and sys.stdin.isatty() and ollama_removal.offered():
+    if ensure_defaults(r, quiet=True) == 0 and sys.stdin.isatty() and ollama_removal.offered():
         remove_ollama(r, offer=True)
 
 
+def _where(m: Machine) -> str:
+    from . import starter
+    if m.os not in ("linux", "wsl") or not starter.installed(m.os == "wsl"):
+        return ""
+    return f' To open it, search for "mentat" in {"the Windows Start menu" if m.os == "wsl" else "your apps"}.'
+
+
 def cmd_update(args: argparse.Namespace) -> int:
-    """Update the mentat CLI from GitHub and reinstall the bundled VS Code extension."""
+    """Update mentat to the newest release. The new one then repairs its app entry and starts the page again."""
     import shutil
     r = Runner(dry_run=args.dry_run)
-    if Path(sys.prefix).resolve().is_relative_to(devchannel.dev_dir().resolve()):
-        # This is the dev channel's CLI: Update means "back to main" there, never touching prod.
-        print("  dev channel: installing latest main into the 'mentat dev' profile")
-        if r.dry_run:
-            return 0
+    if _tried("update"):
+        return 1
+    newest = False
+    if not args.ext_only and not r.dry_run:
         try:
-            st = devchannel.install("main", os_name=detect().os)
-        except devchannel.Offline as e:
-            bad(str(e))
+            latest, sha256 = release.newest()
+        except RuntimeError as e:
+            bad(f"{e}. Nothing was changed; try again later.")
             return 1
-        ok(f"dev profile now runs main ({st['sha'][:7]}). Reload the window.")
-        return 0
-    ext_only = args.ext_only
-    if not ext_only and not r.dry_run:
-        cur, latest = _installed_commit(), _remote_commit()
-        if cur and latest and cur == latest:
-            if not _extension_behind():
-                ok("mentat is already up to date.")  # the panel's Update button reads this: no reload
-                _warn_stale_daemons(write_stamp=True)  # idle backends of an older build restart
-                _models_after_update(r)
-                return 0
-            ext_only = True  # the CLI is the newest; only the extension isn't
-    if not ext_only:
+        newest = not release.newer(latest, __version__)
+    if newest:
+        kept = f" This one, {__version__}, is newer than the last release, {latest}." if release.newer(__version__, latest) else ""
+        ok(f"mentat is already up to date.{kept}")  # Update in Settings reads this
+    elif not args.ext_only:
         if not shutil.which("uv"):
             bad("uv not found; install uv first")
             return 1
-        r.run(["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy", demo.SOURCE])
-        # Re-exec the newly installed mentat binary so it installs the newly bundled .vsix
+        install = ["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"]
+        if r.dry_run:
+            r.run([*install, "mentat-NEWEST-py3-none-any.whl"])
+        else:
+            print(f"  Updating mentat {__version__} to {latest}", flush=True)
+            try:
+                r.run([*install, str(release.wheel(latest, sha256))], capture=True, quiet=True)
+            except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
+                if said := getattr(e, "stderr", None):
+                    print(said.rstrip())
+                why = "uv could not install the new mentat (see above)" if isinstance(e, subprocess.CalledProcessError) else e
+                bad(f"Stopped: {why}. mentat {__version__} stays. Run this again; if it stops again, report it: https://github.com/mentat-hq/mentat/issues")
+                return 1
+        # The new mentat does the rest, under the name that older versions call it by
         if not r.dry_run:
             mentat_bin = shutil.which("mentat") or "mentat"
             return subprocess.run([mentat_bin, "update", "--ext-only"]).returncode
-    os_name = detect().os
-    code = vscode.find_code(os_name)
-    vsix = vscode.bundled_vsix()
-    if not vsix.is_file():
-        bad(f"bundled extension not found at {vsix}")
-        return 1
-    if not code:
-        warn("VS Code not found; updated CLI only")
-        if not r.dry_run:
-            _warn_stale_daemons(write_stamp=True)
-            _models_after_update(r)  # terminal-only machines get the default models too
-        return 0
-    vscode.install_extension(r, code, str(vsix))
-    settings = vscode.user_settings_path(os_name)
-    if settings:
-        vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
-    phone = vscode.update_phone_copy(r, str(vsix))
-    if phone:
-        ok("The phone's copy is updated too. Reload the page if it's open there.")
-    elif phone is False:
-        warn("The phone's copy wasn't updated. Open its page once so VS Code is ready there, then run: mentat update --ext-only")
-    ok("Mentat updated (CLI + VS Code extension). Reload VS Code: Ctrl+Shift+P > Developer: Reload Window.")
+    m = detect()
+    setup_app(r, m, quiet=True)
+    if not newest:
+        ok(f"mentat {__version__} is installed.{_where(m)}")
     if not r.dry_run:
-        _warn_stale_daemons(write_stamp=True)
+        other = daemons.read_installed_stamp() != daemons.current_build()
+        _warn_stale_daemons(write_stamp=True)  # idle backends of an older build restart
         _models_after_update(r)
+        if sys.platform.startswith("linux"):
+            from . import starter
+            if other:
+                starter.renew()
     return 0
 
 
 # ---------- try (dev channel) ----------
 
 def cmd_try(args: argparse.Namespace) -> int:
-    """Try an open PR, or main, in the "mentat dev" VS Code profile. Prod stays as it is."""
+    """Try an open PR, or main, in a page of its own until Ctrl+C. Your mentat stays as it is."""
     emit = (lambda obj: print(json.dumps(obj), flush=True)) if args.json else None
     try:
         if args.list:
@@ -710,10 +710,10 @@ def cmd_try(args: argparse.Namespace) -> int:
             if emit:
                 emit({"current": st})
             else:
-                print(f"dev: {st.get('label')} {st.get('sha', '')[:7]} {st.get('title', '')}" if st else "dev: not installed")
+                print(f"tried last: {st.get('label')} {st.get('sha', '')[:7]} {st.get('title', '')}" if st else "nothing tried yet")
             return 0
         log = (lambda m: None) if emit else (lambda m: print(f"  {m}"))
-        st = devchannel.install(args.ref, open_dir=args.open, os_name=detect().os, log=log)
+        st = devchannel.install(args.ref, log=log)
     except Exception as e:  # noqa: BLE001 - reported to the panel as one line
         detail = getattr(e, "stderr", None) or str(e)
         if emit:
@@ -723,24 +723,80 @@ def cmd_try(args: argparse.Namespace) -> int:
         return 1
     if emit:
         emit({"current": st})
-    else:
-        ok(f"dev profile now runs {st['label']} ({st['sha'][:7]}). Open it: code --profile \"{devchannel.PROFILE}\"")
-    return 0
+        return 0
+    ok(f"{st['label']} ({st['sha'][:7]}) is ready. Its page opens now; Ctrl+C ends it")
+    with subprocess.Popen([st["cli"], "web", *(["--dir", args.dir] if args.dir else [])]) as page:
+        while True:
+            try:
+                return page.wait()
+            except KeyboardInterrupt:  # it got the same Ctrl+C and is saving
+                pass
 
 
 # ---------- agent ----------
 
 def cmd_config(args: argparse.Namespace) -> int:
-    if args.words[:1] in (["take-over"], ["save"]):
-        try:
-            print(settings.exchange(args.words))
-        except (OSError, ValueError) as e:
-            print(e, file=sys.stderr)
-            return 1
-        return 0
     done, said = settings.command(args.words)
     print(said) if done else bad(said)
     return 0 if done else 1
+
+
+def _open_page(folders: list[Path]) -> bool:
+    """The page in a window of its own, for these folders, which the person trusts. It asks nothing: there may be no terminal."""
+    from . import starter, web, webprojects
+    wsl = detect_os() == "wsl"
+    if not wsl and not starter.has_screen(starter.screen()):
+        bad("There is no screen for a window here")
+        return False
+    if not starter.start():
+        bad("mentat's page doesn't start. This says why: mentat web")
+        return False
+    address, where, waits = web.told(starter.ask(folders))
+    if waits:
+        warn(waits)
+        if waits == webprojects.ASKS:
+            return True  # a new window would end the page with the question
+    elif folders and where != ", ".join(map(str, folders)):
+        warn(f"mentat is busy in {where}. Stop that run, then try again")
+    if not address or not starter.open_window(address, wsl):
+        bad("No browser opened mentat's page. This prints its address: mentat web")
+        return False
+    if wsl:
+        if sys.stdout.isatty():
+            print("  Leave this terminal open while you use the page, or open mentat from the Windows Start menu.", flush=True)
+        starter.stay()
+    return True
+
+
+def cmd_web(args: argparse.Namespace) -> int:
+    if not sys.platform.startswith("linux"):
+        bad("mentat's page runs on Linux, and on Windows inside WSL")
+        return 1
+    from . import starter, tui, webhost
+    if args.boot:
+        try:
+            settings.may_change()
+            starter.boot(args.boot == "on")
+        except (OSError, ValueError) as e:
+            bad(str(e))
+            return 1
+        ok("mentat starts with the computer" if args.boot == "on" else "mentat no longer starts with the computer. A page that runs goes on")
+        return 0
+    if args.serve:  # nobody can answer a question here
+        return webhost.run(webhost.last_project(), detect_os() == "wsl", quiet=True)
+    folders = [Path(d).expanduser().resolve() for d in args.dir or ([] if args.app else ["."])]
+    if missing := next((d for d in folders if not d.is_dir()), None):
+        bad(f"not a folder: {missing}")
+        return 1
+    if not args.app and sys.stdin.isatty() and sys.stdout.isatty():
+        if not all(tui.trust_check(f) for f in folders):
+            return 1
+    elif unknown := next((f for f in folders if f == Path.home().resolve() or not tui.is_trusted(f)), None):
+        bad(f"mentat hasn't been told to trust {unknown} yet. Run `mentat web` there in a terminal once.")
+        return 1
+    if args.app:
+        return 0 if _open_page(folders) else 1
+    return webhost.run(folders, detect_os() == "wsl", browser=not args.no_open)
 
 
 def cmd_agent(args: argparse.Namespace) -> int:
@@ -784,9 +840,14 @@ def cmd_agent(args: argparse.Namespace) -> int:
     intro = banner.Intro(__version__, stream=None if sys.stdout.isatty() else sys.stderr) if chat else None
     try:
         if chat:
-            intro.step("connecting to llama.cpp")
+            intro.step("connecting to llama.cpp" if engine.up() else "starting llama.cpp")
+        elif not engine.up():
+            print(json.dumps({"type": "starting", "text": "Starting llama.cpp"}), flush=True)  # the page shows it until `ready`
+            if not getattr(args, "incognito", False):  # that can take as long as a download
+                with contextlib.suppress(Exception):  # a file nobody can read must not keep mentat from starting
+                    print(json.dumps(chatdates.before_start(agent.session_path(root), agent.Agent._chat_tokens, max(0, int(args.history_days or 0)))), flush=True)
         try:
-            engine.start()  # when needed; it refuses a stranger on its port
+            engine.start()  # when needed; it keeps away from a stranger on its port
             up = True
         except (OSError, RuntimeError) as e:
             up, why = False, str(e)
@@ -799,8 +860,12 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if not up:
         if intro:
             intro.done()
-        bad(why)
-        return 1
+        if chat:
+            bad(why)
+            return 1
+        waits = _waits_for()  # the page says it, beside its line about the download
+        print(waits or why, file=sys.stderr)
+        return engine.NOT_READY if waits else 1
     ctx = hardware.max_ctx(args.context or hardware.detect().context)
     allow = agent.split_allow(args.allow, sysops=sysops)
     for extra in agent.split_allow(getattr(args, "allow_add", None) or "", sysops=sysops):
@@ -846,7 +911,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                 return 0
             print(orch.run(line))
     try:
-        intro.step("reading project")
+        intro.step("starting mentat")
         a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
                         read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
                         attribution=getattr(args, "attribution", True),
@@ -1007,6 +1072,8 @@ def remove_ollama(r: Runner, yes: bool = False, offer: bool = False) -> int:
 
 
 def cmd_uninstall(args: argparse.Namespace) -> int:
+    if _tried("uninstall"):
+        return 1
     r = Runner(dry_run=args.dry_run)
     if args.keep_ollama:
         ollama_removal.keep()
@@ -1019,19 +1086,59 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         return remove_ollama(r, args.yes)
     if ollama.installed():
         print("Ollama is still here too, and this leaves it. To remove both, run `mentat uninstall --ollama` first.")
-    if not confirm("Remove llama.cpp, its settings and offline mode" +
-                   (" and the downloaded models" if args.models else "") + "?", args.yes):
+    if not confirm("Remove mentat from this computer: the program, its engine, its icon and its start with the computer?", args.yes):
         return 1
+    share, wsl = engine.DIR.parent, detect_os() == "wsl"
+    models = engine.models()
+    chats = [p for name in CHATS if (p := share / name).exists()]
+    if not args.yes and not r.dry_run:  # with --yes only what a flag names
+        args.models = args.models or bool(models) and _yes(f"Delete the {len(models)} downloaded models too?")
+        args.chats = args.chats or bool(chats) and _yes("Delete your chats, notes and logs too? They can't be brought back.")
+        args.settings = args.settings or settings.folder().exists() and _yes("Delete your settings, rules and approvals too?")
+    if sys.platform.startswith("linux"):
+        from . import starter
+        for line in [] if r.dry_run else starter.remove(wsl):
+            print(f"  {line}")
     offline.turn_off(r)
-    for m in engine.models() if args.models else []:
+    for m in models if args.models else []:
         print("  would remove " + m["name"] if r.dry_run else "  " + engine.remove(m["name"]))
     if not r.dry_run:
         engine.uninstall()
     if ollama.DROPIN.exists():
         ollama.remove_config(r)
-    print("Done. VS Code stays installed" + ("." if args.models else f", and so do the models in {engine.MODELS}.") +
-          (" So does Ollama." if ollama.installed() else ""))
+    for p in [*(chats if args.chats else []), *([settings.folder()] if args.settings and settings.folder().exists() else [])]:
+        print(f"  {'would delete' if r.dry_run else 'deleted'} {p}")
+        if not r.dry_run:
+            shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
+    left = ([f"your settings and rules ({settings.folder()})"] if settings.folder().exists() and not args.settings else []) + (
+        [f"your chats ({share})"] if chats and not args.chats else []) + ([f"the models ({engine.MODELS})"] if models and not args.models else []) + (
+        ["Ollama"] if ollama.installed() else [])
+    gone = _remove_program(r)
+    print("Done." + (f" Still here: {', '.join(left)}." if left else "") + ("" if gone else " " + PROGRAM_STAYS))
     return 0
+
+
+CHATS = ("sessions", "context", "traces", "cli-history", "scratch", "data", "workspaces", "no-folder", "page.json", "prefill.json", "stats.json", "context-overflow.log")
+PROGRAM_STAYS = "The mentat command itself wasn't installed with uv, so remove it the way you installed it."
+
+
+def _yes(question: str) -> bool:
+    return sys.stdin.isatty() and input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+
+
+def _remove_program(r: Runner) -> bool:
+    """The command, last: this process still runs from it. False when uv doesn't have it, as in a clone or with pip."""
+    where = Path(sys.prefix)
+    if where.name != "mentat" or not (where / "uv-receipt.toml").is_file():
+        return False
+    uv = shutil.which("uv") or str(Path.home() / ".local/bin/uv")
+    if r.dry_run:
+        print("  would remove the mentat command")
+        return True
+    done = subprocess.run([uv, "tool", "uninstall", "mentat"], capture_output=True, text=True, check=False)
+    if done.returncode:
+        warn(f"uv didn't remove the mentat command: {done.stderr.strip()[-300:]}. Run: uv tool uninstall mentat")
+    return True
 
 
 def confirm_fresh(model: str, dry_run: bool) -> bool:
@@ -1040,7 +1147,7 @@ def confirm_fresh(model: str, dry_run: bool) -> bool:
         print(f"\n(dry run) Fresh start would turn offline mode off, remove the downloaded model {model}, then set up again.")
         return True
     print(f"\nFresh start: offline mode is turned off, the downloaded model {model} is removed, then setup runs again.")
-    print(f"{llm.engine_name()}, VS Code, WSL, your projects, your Linux user and every other model stay as they are.")
+    print(f"{llm.engine_name()}, WSL, your projects, your Linux user and every other model stay as they are.")
     if not sys.stdin.isatty():
         print("  Not a terminal: --fresh needs you to type the word, so run it in a terminal window.")
         return False
@@ -1077,6 +1184,13 @@ def _sampling(kind):
     return parse
 
 
+def _other_agents(text: str) -> dict[str, str]:
+    try:
+        return other_agents.parse(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+
+
 def _auto_preset(name: str) -> str:
     from . import presets
     every, wrong = presets.load()
@@ -1087,7 +1201,7 @@ def _auto_preset(name: str) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="mentat",
-                                description="Private local-only AI coding: llama.cpp + open model + VS Code extension.")
+                                description="Private local-only AI coding: llama.cpp + open model, in a page of its own or the terminal.")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
@@ -1096,10 +1210,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--model", help="use this model instead of the tier's (e.g. qwen3.8:27b-q3)")
     s.add_argument("--yes", "-y", action="store_true", help="don't ask before starting")
     s.add_argument("--dry-run", action="store_true", help="show what would run, change nothing")
-    s.add_argument("--skip-vscode", action="store_true", help="only the engine and the model")
-    s.add_argument("--keep-copilot", action="store_true", help="leave VS Code Copilot / built-in AI features enabled")
-    s.add_argument("--update-vscode", action="store_true",
-                   help="update VS Code without asking if it's too old for the extensions")
+    s.add_argument("--app-only", action="store_true", help="only mentat's entry in your apps, its port and its start with the computer")
+    s.add_argument("--skip-vscode", action="store_true", help="does nothing any more: mentat needs no VS Code")  # install.sh knows ours by it
     s.add_argument("--fresh", action="store_true",
                    help="remove mentat's settings and downloaded models first, then set up again (asks you to type 'fresh')")
     s.add_argument("--source", help="(Windows) where WSL installs mentat from: git URL or local path")
@@ -1149,10 +1261,18 @@ def build_parser() -> argparse.ArgumentParser:
     pw.add_argument("number", help="the pull request's number, in this folder's GitHub project")
     pw.set_defaults(func=cmd_pr)
 
-    co = sub.add_parser("config", help="show or save your settings, for the terminal and VS Code")
+    co = sub.add_parser("config", help="show or save your settings, for the terminal and the page")
     co.add_argument("words", nargs=argparse.REMAINDER, metavar="NAME [VALUE | --reset | --remove COMMAND]",
                     help="one setting, its new value (for allowCommands: one more command), or --reset for the default")
     co.set_defaults(func=cmd_config)
+
+    wb = sub.add_parser("web", help="the chat as a page in your browser, on this computer only")
+    wb.add_argument("--dir", action="append", metavar="FOLDER", help="the project (default: this folder)")
+    wb.add_argument("--no-open", action="store_true", help="only print the address")
+    wb.add_argument("--app", action="store_true", help="in a window of its own, with the page in the background: what mentat's icon does")
+    wb.add_argument("--boot", choices=["on", "off"], help="whether the page starts with the computer")
+    wb.add_argument("--serve", action="store_true", help="run without a browser, as mentat's own start with the computer does")
+    wb.set_defaults(func=cmd_web)
 
     us = sub.add_parser("use", help="download a model if needed")
     us.add_argument("model", help="model name, e.g. qwen3.5:9b (`mentat models` lists them)")
@@ -1161,7 +1281,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     de = sub.add_parser("demo", help="open a small project with bugs to try the agent on")
     de.add_argument("--reset", action="store_true", help="put the demo files back to the start")
-    de.add_argument("--no-open", action="store_true", help="don't open VS Code")
+    de.add_argument("--no-open", action="store_true", help="don't open the page")
     de.add_argument("--check", action="store_true", help="tell which of the demo's three bugs are fixed")
     de.add_argument("--test", action="store_true",
                     help="let mentat fix a fresh copy alone, then check it (exit code 0 = all fixed)")
@@ -1170,22 +1290,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     d = sub.add_parser("doctor", help="check that everything works")
     d.add_argument("--speed", action="store_true", help="also load the model and measure speed")
-    d.add_argument("--fix", action="store_true", help="reinstall the mentat extension if it is missing")
+    d.add_argument("--fix", action="store_true", help="put mentat back in your apps if it is missing")
     d.set_defaults(func=cmd_doctor)
 
-    up = sub.add_parser("update", help="update mentat CLI and reinstall the bundled VS Code extension")
-    up.add_argument("--ext-only", action="store_true", help="only reinstall the bundled VS Code extension")
+    up = sub.add_parser("update", help="update mentat to the newest release")
+    up.add_argument("--ext-only", action="store_true", help="only what follows a new version: the app entry, the models")
     up.add_argument("--dry-run", action="store_true")
     up.set_defaults(func=cmd_update)
 
-    tr = sub.add_parser("try", help="try an open PR (or main) in the 'mentat dev' VS Code profile")
-    tr.add_argument("ref", nargs="?", help="PR number, or main to go back to main")
+    tr = sub.add_parser("try", help="try an open PR (or main) in a page of its own, beside your mentat")
+    tr.add_argument("ref", nargs="?", help="PR number, or main")
     tr.add_argument("--list", action="store_true", help="list open PRs with green CI")
     tr.add_argument("--all", action="store_true", help="with --list, include PRs whose CI isn't green")
-    tr.add_argument("--status", action="store_true", help="show what the dev profile runs")
-    tr.add_argument("--open", metavar="DIR", nargs="?", const="",
-                    help="open a 'mentat dev' window afterwards, on DIR or a demo project")
-    tr.add_argument("--json", action="store_true", help="one JSON line (for the VS Code panel)")
+    tr.add_argument("--status", action="store_true", help="show which one you tried last")
+    tr.add_argument("--dir", metavar="FOLDER", help="the project to open in it (default: this folder)")
+    tr.add_argument("--json", action="store_true", help="one JSON line, and no page")
     tr.set_defaults(func=cmd_try)
 
     # The chat: plain `mentat [options] [TASK]`. main() routes it here; "agent" is its old name, kept hidden
@@ -1207,14 +1326,14 @@ def build_parser() -> argparse.ArgumentParser:
                     help="auto-delete past chats older than N days (0 keeps them)")
     ag.add_argument("--allow", help="comma-separated command prefixes allowed without asking (empty to ask for all)")
     ag.add_argument("--allow-add", metavar="PREFIXES",
-                    help="comma-separated command prefixes added to the default allowlist (the panel's mentat.allowCommands)")
+                    help="comma-separated command prefixes added to the default allowlist for this chat (`mentat config allowCommands` keeps one)")
     ag.add_argument("--read-dir", action="append", default=[], metavar="PATH",
                     help="extra folder mentat may read without asking (repeatable), e.g. a sibling ETL repo")
     ag.add_argument("--auto-edit", action=argparse.BooleanOptionalAction, help="apply file edits without asking")
     ag.add_argument("--hands-off", action="append", default=[], metavar="PATH",
                     help="start in Hands-off mode: edits, deletes and runs commands inside PATH without asking (repeatable)")
-    ag.add_argument("--other-agents", choices=other_agents.CHOICES,
-                    help="what Hands-off does when mentat wants to start claude, codex or another AI agent (default: reject)")
+    ag.add_argument("--other-agents", type=_other_agents, metavar="AGENT=CHOICE,...",
+                    help="AI agents that Hands-off may start in this chat, e.g. claude=allow,codex=ask; all others are rejected")
     ag.add_argument("--auto-preset", type=_auto_preset, metavar="NAME",
                     help="start in auto mode with this preset: default, aggressive, or one of your own")
     ag.add_argument("--attribution", action=argparse.BooleanOptionalAction,
@@ -1239,7 +1358,7 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--hardware", default="auto", choices=["auto", "full", "small", "cpu"],
                     help="hardware tier: model and limits for this machine (default: auto, from VRAM; "
                          "MENTAT_VRAM_GB=N simulates a smaller GPU)")
-    ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
+    ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for mentat's page)")
     ag.add_argument("--saved", action="store_true", help="with --json: start with your saved settings, as the terminal chat does")
     ag.set_defaults(func=cmd_agent)
 
@@ -1248,13 +1367,15 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("--dry-run", action="store_true")
     o.set_defaults(func=cmd_offline)
 
-    u = sub.add_parser("uninstall", help="remove llama.cpp and its settings; --ollama removes Ollama")
-    u.add_argument("--models", action="store_true", help="also delete the tier models")
+    u = sub.add_parser("uninstall", help="remove mentat; it asks before it deletes chats, models or settings. --ollama removes only Ollama")
+    u.add_argument("--models", action="store_true", help="also delete the downloaded models")
+    u.add_argument("--chats", action="store_true", help="also delete your chats, notes and logs")
+    u.add_argument("--settings", action="store_true", help="also delete your settings, rules and approvals (~/.config/mentat)")
     u.add_argument("--yes", "-y", action="store_true")
     u.add_argument("--dry-run", action="store_true")
     u.add_argument("--ollama", action="store_true", help="remove Ollama itself and its models from this computer; mentat stays")
     u.add_argument("--keep-ollama", action="store_true", help="keep Ollama and don't offer to remove it again")
-    u.add_argument("--json", action="store_true", help="with --ollama: only say whether removing it can be offered (for the VS Code panel)")
+    u.add_argument("--json", action="store_true", help="with --ollama: only say whether removing it can be offered")
     u.set_defaults(func=cmd_uninstall)
     return p
 
@@ -1373,6 +1494,8 @@ def main(argv: list[str] | None = None) -> int:
     if not argv or (argv[0] not in commands and argv[0] != "--version"):
         argv = [CHAT, *argv]  # bare `mentat`, `mentat "fix the test"`, `mentat --json ...` open the chat
     args = p.parse_args(argv)
+    if not getattr(args, "dry_run", False):  # that one changes nothing
+        ownfolders.close()
     prev_term = None
     if hasattr(signal, "SIGTERM"):
         try:

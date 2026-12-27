@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import facts, rewind
+from . import facts, outside, rewind
 
 _last_id = 0
 
@@ -30,7 +30,7 @@ def _new(sid: str = "") -> dict:
     if not is_id(sid):
         _last_id = max(_last_id + 1, int(time.time() * 1000))
         sid = str(_last_id)
-    return {"id": sid, "title": "", "worktree": None, "pr": "", "request": None, "jobs": [], "saved": [], "pictures": []}
+    return {"id": sid, "title": "", "worktree": None, "pr": "", "request": None, "jobs": [], "saved": [], "pictures": [], "outside": ""}
 
 
 # What an entry must have and what else is read of it. An id may be a number: the terminal counts its messages.
@@ -157,6 +157,8 @@ class ChatRecord:
         self.stamp = None  # the messages file as this window last read or wrote it
         self.known = _gathered(None)  # and what the record next to it had then
         self.start()
+        it = outside.of(agent.ui)
+        it.keep = it.keep or self.outside  # the chat's own agent comes before its workers
 
     def start(self) -> None:
         self.data = _new()
@@ -180,6 +182,7 @@ class ChatRecord:
         for j in self.data["jobs"]:
             if j.get("state") == "running":  # mentat was closed under it
                 j["state"] = "stopped"
+        outside.follow(self.agent)
 
     def view(self) -> dict:
         with self.lock:
@@ -291,6 +294,12 @@ class ChatRecord:
     def pr(self, url: str) -> None:
         with self.lock:
             self.data["pr"] = url
+            self._changed()
+
+    def outside(self, name: str) -> None:
+        """What the chat read from outside first (outside.py): it stays so when the chat is opened again."""
+        with self.lock:
+            self.data["outside"] = name
             self._changed()
 
     def saved(self, name: str) -> None:

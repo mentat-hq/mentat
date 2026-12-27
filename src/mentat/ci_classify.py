@@ -7,7 +7,7 @@ Kinds (the `kind` field):
   stale-approval  the states under 90 have no mockup yet, or fail the same way on main: the approval is
                   old, not this PR's fault. Only the person approves a new look (docs/mockups.md).
   conflict        the PR has a merge conflict with main, so checks can't run and auto-merge waits silently.
-  test-fail       a test, syntax check or real VS Code recipe failed.
+  test-fail       a test, syntax check or UI recipe failed.
   infra           the runner, network or a download broke (GitHub, CDN, apt). The only kind that may be
                   retried, at most once per commit (see may_retry).
   superseded      cancelled because a newer push replaced the run. Not a failure: say nothing.
@@ -58,7 +58,7 @@ INFRA_RE = re.compile("|".join(f"(?:{p})" for p in INFRA_PATTERNS), re.I)
 ERROR_LINE_PATTERNS = [
     re.compile(r"^FAILED \S+"),                                # pytest summary line: test name + reason
     re.compile(r"^E\s+\S"),                                    # pytest assertion detail
-    re.compile(r"^FAIL \S"),                                   # vscode-real-check / uicheck recipe
+    re.compile(r"^FAIL \S"),                                   # uicheck recipe
     re.compile(r"^UI fidelity vs approved mockups: .*"),
     re.compile(r"\b(?:SyntaxError|TypeError|ReferenceError|ImportError|ModuleNotFoundError|NameError)\b"),
     re.compile(r"^\s*File \".*\", line \d+"),

@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -192,7 +193,7 @@ def test_another_ai_agent_is_rejected_at_once(run):
     assert run.waits == [] and not [e for e in events if e["type"] == "approve_command"]
     assert _tools(a)[0] == _tools(a)[1] == skipped.AGENT.format(name="claude") and (run.proj / "d.txt").exists()
     told = text if approvals.sandbox_ready() else text.rpartition("\n\n")[0]  # without bubblewrap, one more line says so
-    assert told.endswith("- `claude -p review` (also tried: `claude -p 'review it'`)\n\nYou can change this in Settings under Security, or with `--other-agents` in the terminal.")
+    assert told.endswith("- `claude -p review` (also tried: `claude -p 'review it'`)\n\nYou can change this in Settings under Security, or with `mentat config otherAgents NAME=ask` in the terminal.")
     assert "need your yes" not in text
 
 
@@ -228,7 +229,7 @@ def fake_agent(tmp_path: Path, monkeypatch):
 
 def test_ask_shows_a_card_for_one(run, fake_agent):
     a = run([_say("hi")])[1]
-    a.ui.other_agents = "ask"
+    a.ui.other_agents = {"aider": "ask"}
     text, _, events = run([_call("run_command", command="aider -m review"), _say("Done.")])
     card = next(e for e in events if e["type"] == "approve_command")
     assert run.waits == [15] and "another AI agent, aider" in card["remember"]["why"]
@@ -239,7 +240,7 @@ def test_ask_shows_a_card_for_one(run, fake_agent):
 
 def test_allow_runs_one_and_names_it_at_the_end(run, fake_agent):
     a = run([_say("hi")])[1]
-    a.ui.other_agents = "allow"
+    a.ui.other_agents = {"aider": "allow"}
     text, _, events = run([_call("run_command", command="cat a.txt | aider -m review"), _say("Done.")])
     assert run.waits == [] and "reviewed" in _tools(a)[-1] and fake_agent.exists()
     assert text == "Done.\n\n**Other AI agents I started**\n\n- `cat a.txt | aider -m review`"
@@ -247,7 +248,7 @@ def test_allow_runs_one_and_names_it_at_the_end(run, fake_agent):
 
 def test_allow_covers_only_the_agent(run, fake_agent, tmp_path: Path, monkeypatch):
     a = run([_say("hi")])[1]
-    a.ui.other_agents = "allow"
+    a.ui.other_agents = {"aider": "allow"}
     (run.proj / "x.sh").write_text("echo x")
     for ok in ("aider -m x", "cat a.txt | aider -m x", "aider -m x > out.txt"):
         assert other_agents.allowed(a.ui, ok), ok
@@ -255,27 +256,53 @@ def test_allow_covers_only_the_agent(run, fake_agent, tmp_path: Path, monkeypatc
                "bash -c 'aider -m x'", "./aider -m x", "PATH=. aider -m x", "export PATH=.\naider -m x", "aider -m $(cat a.txt)",
                "aider --yes-always -m x", "aider --mcp-config ./m.json", "cat a.txt"):
         assert not other_agents.allowed(a.ui, no), no
-    a.ui.other_agents = "ask"
+    a.ui.other_agents = {"aider": "ask"}
     assert not other_agents.allowed(a.ui, "aider -m x")
     (run.proj / "bin").mkdir()
     (run.proj / "bin/aider").write_text("#!/bin/sh\n")
     (run.proj / "bin/aider").chmod(0o755)
     monkeypatch.setenv("PATH", f"{run.proj / 'bin'}:{os.environ['PATH']}")
-    a.ui.other_agents = "allow"
+    a.ui.other_agents = {"aider": "allow"}
     assert not other_agents.allowed(a.ui, "aider -m x")
+
+
+def test_an_agent_that_never_asks_gets_no_free_pass(run, fake_agent, tmp_path: Path):
+    a = run([_say("hi")])[1]
+    a.ui.other_agents = dict.fromkeys(("aider", "kiro-cli", "codex"), "allow")
+    for name in ("kiro-cli", "codex"):
+        shutil.copy(tmp_path / "bin/aider", tmp_path / "bin" / name)
+    for ok in ("kiro-cli chat --no-interactive 'look at a.txt'", "codex exec 'fix the -a option'", "cat -A a.txt | codex exec x", "aider -m 'what --yolo does'"):
+        assert other_agents.allowed(a.ui, ok), ok
+    for no in ("kiro-cli chat -a x", "kiro-cli chat --no-interactive --trust-tools=* x", "kiro-cli chat --trust-all-tools x", "codex -a never x",
+               "cat a.txt | codex -a=never x",
+               "kiro-cli chat \"--trust-tools=*\" x", "kiro-cli chat '-a' x", "kiro-cli chat -\\a x", "kiro-cli chat -na x", "kiro-cli chat -[a] x",
+               "codex exec -s danger-full-access x", "codex --ask-for-approval never x", "aider --permission-mode bypassPermissions x",
+               "codex --sandbox danger-full-access x", "codex --config approval_policy=never x", "aider --yes -m x"):
+        assert not other_agents.allowed(a.ui, no), no
 
 
 def test_a_push_beside_an_allowed_agent_still_asks(run, fake_agent):
     a = run([_say("hi")])[1]
-    a.ui.other_agents = "allow"
+    a.ui.other_agents = {"aider": "allow"}
     run([_call("run_command", command="aider -m x && git push --force origin topic"), _say("ok")])
     assert run.waits == [15] and not fake_agent.exists()
 
 
 def test_an_unknown_value_rejects(run):
     a = run([_say("hi")])[1]
-    a.ui.other_agents = "sometimes"
-    assert other_agents.choice(a.ui) == "reject"
+    for told in ("allow", {"aider": "sometimes"}, {"codex": "allow"}, None):  # the first: how it was saved before Dec 27 2026
+        a.ui.other_agents = told
+        assert other_agents.choice(a.ui, "aider") == "reject"
+
+
+def test_each_agent_has_its_own_choice(run, fake_agent):
+    a = run([_say("hi")])[1]
+    a.ui.other_agents = {"aider": "allow", "codex": "ask"}
+    for command, held in (("aider -m x", ("", "allow")), ("codex exec x", ("codex", "ask")), ("aider -m x; codex exec x", ("codex", "ask")),
+                          ("codex exec x | claude -p y", ("claude", "reject")), ("bash -c 'aider -m x && npx @google/gemini-cli y'", ("gemini", "reject"))):
+        assert other_agents.held(a.ui, command) == held, command
+    run([_call("run_command", command="aider -m x; claude -p y"), _say("ok")])  # an allowed one brings no other along
+    assert run.waits == [] and "NOT RUN" in _tools(a)[-1] and "(claude)" in _tools(a)[-1] and not fake_agent.exists()
 
 
 def test_a_password_waits_for_enter(tmp_path: Path, monkeypatch):

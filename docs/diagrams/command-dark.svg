@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 970 440" width="970" height="440" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif">
+<title id="t">A command&#x27;s way</title>
+<desc id="d">A command that the model wants to run is checked for secrets and private data. Then the approvals decide whether you are asked. Without a card it runs in Sietch&#x27;s sandbox. A plain git push or gh command to a trusted repository runs beside it. A command that you approved runs outside it, with your rights.</desc>
+<rect width="970" height="440" rx="16" fill="#1f1e1c"/>
+<text x="20" y="30" font-size="17" font-weight="600" fill="#e6e1d8" text-anchor="start">A command's way</text>
+<path d="M160 208L222 208" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M219 208L213.5 205L213.5 211Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M382 208L466 208" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M463 208L457.5 205L457.5 211Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M302 240L302 326" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M302 323L305 317.5L299 317.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M546 176L546 116Q546 106 556 106L724 106" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M721 106L715.5 103L715.5 109Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M626 196L724 196" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M721 196L715.5 193L715.5 199Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M626 224L664 224Q674 224 674 234L674 334Q674 344 684 344L724 344" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M721 344L715.5 341L715.5 347Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M546 240L546 326" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M546 323L549 317.5L543 317.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M626 370L724 370" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M721 370L715.5 367L715.5 373Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M466 358L382 358" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M385 358L390.5 361L390.5 355Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<text x="424" y="199" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">no</text>
+<text x="312" y="288" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="start" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">yes</text>
+<text x="635" y="97" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">no card needed</text>
+<text x="675" y="172" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">the push or</text>
+<text x="675" y="187" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">gh call itself</text>
+<text x="684" y="280" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="start" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">once you allowed them: docker, ssh,</text>
+<text x="684" y="295" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="start" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">AI agents, exact commands</text>
+<text x="536" y="288" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="end" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">asks</text>
+<text x="675" y="388" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">yes</text>
+<text x="424" y="349" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">no</text>
+<text x="24" y="422" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="start" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">The sandbox doesn't limit the network yet: a command in any of the three places on the right can reach the internet.</text>
+<rect x="24" y="176" width="136" height="64" rx="10" fill="#2b2926" stroke="#4ec9b0" stroke-width="2"/>
+<text x="92" y="197.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">the model</text>
+<text x="92" y="214" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">wants to run</text>
+<text x="92" y="229.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">a command</text>
+<rect x="222" y="176" width="160" height="64" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="302" y="197.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">secrets</text>
+<text x="302" y="214" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">a key, or private</text>
+<text x="302" y="229.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">data, going out?</text>
+<rect x="466" y="176" width="160" height="64" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="546" y="197.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">approvals</text>
+<text x="546" y="214" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">mode, allowed</text>
+<text x="546" y="229.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">commands, rules</text>
+<rect x="466" y="326" width="160" height="64" rx="10" fill="#2b2926" stroke="#e8913a" stroke-width="2"/>
+<text x="546" y="355.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">card</text>
+<text x="546" y="371.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">you say yes or no</text>
+<rect x="222" y="326" width="160" height="64" rx="10" fill="#2b2926" stroke="#f48771" stroke-width="2"/>
+<text x="302" y="355.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">doesn't run</text>
+<text x="302" y="371.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">the model is told why</text>
+<rect x="724" y="62" width="226" height="88" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="837" y="87.75" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">in Sietch's sandbox</text>
+<text x="837" y="104.25" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">sees the project and tools,</text>
+<text x="837" y="119.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">not your other projects,</text>
+<text x="837" y="135.25" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">writes only where allowed</text>
+<rect x="724" y="176" width="226" height="64" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="837" y="197.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">beside it</text>
+<text x="837" y="214" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">plain git push or gh, to</text>
+<text x="837" y="229.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">repositories you trust</text>
+<rect x="724" y="326" width="226" height="64" rx="10" fill="#2b2926" stroke="#e8913a" stroke-width="2"/>
+<text x="837" y="355.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">outside it</text>
+<text x="837" y="371.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">with your rights</text>
+</svg>

@@ -272,6 +272,46 @@ def test_slow_front_call_says_it_is_still_reading(tmp_path, monkeypatch):
     assert seen[-1]["elapsed"] >= seen[0]["elapsed"]
 
 
+def test_the_conductors_label_follows_the_model(tmp_path, monkeypatch):
+    """It said "Reading context" for a whole 15-minute reply. Once a worker runs it goes back to that, or a stuck
+    worker looks alive, and so does a call that is asked once more."""
+    import time
+
+    import mentat.orchestrator as orch_mod
+    from mentat import llm
+
+    seen: list[dict] = []
+    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker)
+    orch.ui.progress = seen.append
+    tries = []
+
+    def until(phase, speed=False):
+        end, n = time.monotonic() + 10, len(seen)
+        while not any(s["phase"] == phase and bool(s["tok_s"]) == speed for s in seen[n + 1:]):  # + 1: one may be on its way
+            assert time.monotonic() < end, (phase, seen[-1:])
+            time.sleep(0.01)
+
+    def reply(payload, timeout, silent, idle, stopped, piece):
+        tries.append(1)
+        until("reading")
+        piece("thinking")
+        until("thinking")
+        if len(tries) == 1:
+            raise llm.Silent("nothing for 60 s")
+        time.sleep(1.1)
+        for _ in range(30):
+            piece("writing")
+        until("writing", speed=True)
+        orch.active_worker = object()  # it started while this call was on
+        until("reading")
+        return {"message": {"role": "assistant", "content": "ok"}, "prompt_eval_count": 5}
+
+    monkeypatch.setattr(orch_mod, "FRONT_BEAT_SECONDS", 0.05)
+    monkeypatch.setattr(orch_mod.llm, "chat_streamed", reply)
+    orch._front_call([{"role": "user", "content": "hi"}])
+    assert len(tries) == 2
+
+
 def test_the_conductor_model_can_differ_from_the_worker(tmp_path, monkeypatch):
     monkeypatch.setenv("MENTAT_CONDUCTOR_MODEL", "qwen3.5:4b")
     orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=lambda *a, **k: {})

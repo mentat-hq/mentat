@@ -10,13 +10,14 @@ import http.client
 import json
 import os
 import queue
+import re
 import socket
 import threading
 import time
 import urllib.parse
 from collections.abc import Callable, Iterator
 
-from . import gputurn, hardware, llamacpp, nudges
+from . import gputurn, hardware, llamacpp, nudges, requestlog
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 DEFAULT_NUM_CTX = 32768
@@ -71,7 +72,7 @@ def running() -> bool:
     """Does the engine answer? A llama.cpp server that died is started again: mentat owns it, nothing else would. One
     that was stopped on purpose stays stopped, and one that hangs gets time. Raises RuntimeError when it can't start."""
     from . import engine
-    if llamacpp.running():
+    if engine.up():
         return True
     if engine._pid() or not (engine.DIR / "pid").exists():  # stop() deletes the file, a crash leaves it
         return False
@@ -109,7 +110,7 @@ def silence_limit(model: str) -> float:
 def local_only(url: str) -> str:
     """Every request the agent makes goes through here: refuse anything that isn't this machine."""
     host = urllib.parse.urlparse(url).hostname or ""
-    if host not in LOCAL_HOSTS:
+    if host not in LOCAL_HOSTS or re.search(r"[\\\s\x00-\x1f]", url):  # a browser reads a backslash as a slash: another host
         raise PermissionError(f"refusing to connect to {host!r}: mentat agent only talks to this machine")
     return url
 
@@ -132,11 +133,12 @@ def chat(payload: dict, timeout: float) -> dict:
 
 
 def chat_streamed(payload: dict, timeout: float, silent: bool = False,
-                  idle: Callable[[], bool] = lambda: True, stopped: Callable[[], bool] = lambda: False) -> dict:
+                  idle: Callable[[], bool] = lambda: True, stopped: Callable[[], bool] = lambda: False,
+                  piece: Callable[[str], object] = lambda _: None) -> dict:
     """`chat`, streamed: the same reply shape, but a warm model that sends nothing for silent_limit() seconds while
     `idle()` says the GPU is idle raises Silent instead of holding the caller for `timeout` (#429). `silent` turns
     the check on; `silence_limit` leaves out cold and CPU-run models. Once `stopped()` is true the call ends at once, so
-    the engine is free for the next one."""
+    the engine is free for the next one. `piece` hears what each piece is: thinking, writing or drafting (a tool call)."""
     limit = silence_limit(str(payload.get("model"))) if silent else 0.0
     conn, path = open_stream(timeout)
     lines: queue.Queue = queue.Queue()
@@ -178,6 +180,8 @@ def chat_streamed(payload: dict, timeout: float, silent: bool = False,
             if chunk.get("error"):
                 raise RuntimeError(chunk["error"])
             msg = chunk.get("message") or {}
+            if kind := "drafting" if "drafting" in chunk else "thinking" if msg.get("thinking") else "writing" if msg.get("content") else "":
+                piece(kind)
             content += msg.get("content") or ""
             thinking += msg.get("thinking") or ""
             calls += msg.get("tool_calls") or []
@@ -195,7 +199,10 @@ def chat_streamed(payload: dict, timeout: float, silent: bool = False,
 
 def wire(payload: dict) -> bytes:
     """The bytes to send for a payload from `body`, in the server's own format."""
-    return json.dumps(llamacpp.request(payload)).encode()
+    sent = llamacpp.request(payload)
+    if (path := os.environ.get("MENTAT_REQUESTS")) and os.environ.get("MENTAT_TRACE_SOURCE") == "bench":
+        requestlog.record(path, sent)
+    return json.dumps(sent).encode()
 
 
 def stream(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list) -> Iterator[dict]:
@@ -205,12 +212,16 @@ def stream(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list
 
 
 def _send(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list) -> Iterator[dict]:
+    from . import engine
     try:
+        if not engine.ours():
+            raise ConnectionRefusedError
+        conn.port = urllib.parse.urlparse(llamacpp.api()).port  # it may have moved since this call was opened
         conn.request("POST", path, body=data, headers=llamacpp.headers())
     except ConnectionRefusedError:
-        from . import engine
         engine.start()  # it died or was stopped since the last chat, and mentat is what starts it
         conn.close()  # forget the half-sent request; after an abort() it can't connect again
+        conn.port = urllib.parse.urlparse(llamacpp.api()).port
         conn.request("POST", path, body=data, headers=llamacpp.headers())  # with the new server's key
     socks.append(conn.sock)  # getresponse() may hand the socket to the response object
     resp = conn.getresponse()

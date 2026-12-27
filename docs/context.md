@@ -1,6 +1,6 @@
 # Context page
 
-**Context** is a tab beside the Overview (the inbox icon above the message box, or in mentat's tab the section "mentat" of VS Code's Explorer): what
+**Context** is a tab beside the Overview (the inbox icon above the message box): what
 mentat gets with every message in this folder, and what it has saved. Every chat in the folder shares it.
 
 | Section | What it is | Sent to the model |
@@ -16,7 +16,7 @@ doesn't fit is named, not inlined.
 
 ## Store
 
-One store per folder, next to the chat sessions, read by the panel and the CLI alike (no other setting):
+One store per folder, next to the chat sessions, read by the page and the CLI alike (no other setting):
 
 ```
 ~/.local/share/mentat/context/<sha256(folder)[:16]>/context.json   pins, notes, saved index
@@ -24,7 +24,7 @@ One store per folder, next to the chat sessions, read by the panel and the CLI a
 ```
 
 `XDG_DATA_HOME` moves it (the UI checks use this to keep it in their sandbox). Code: `src/mentat/context.py`,
-`context_reply` in `src/mentat/agent.py`, `_contextMsg` in `vscode-extension/extension.js`. Ghost chats can
+`context_reply` in `src/mentat/agent.py`, `_context` in `src/mentat/webhost.py`. Ghost chats can
 read the store but mentat's `note` and `save_item` are off there.
 
-Tests: `tests/test_context.py`, `scripts/uicheck/real/context-pane.json`.
+Tests: `tests/test_context.py`.

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, approvals, sietch, signin, skipped
+from mentat import access as access_mod, agent, approvals, sietch, signin, skipped
 
 real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
 
@@ -18,7 +18,7 @@ real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap
 def place(tmp_path, monkeypatch):
     home = tmp_path / "home"
     for f, text in {"dev/proj/a.py": "", "dev/other/.env": "K=1", "dev/other/plan.csv": "42", "Documents/yield.csv": "93.4", ".ssh/id_test": "k",
-                    ".config/gh/hosts.yml": "oauth_token: t", ".config/tool.toml": "x", ".aws/credentials": "k", ".bash_history": "h", ".local/bin/tool": "",
+                    ".config/gh/hosts.yml": "oauth_token: t", ".config/ruff/ruff.toml": "x", ".aws/credentials": "k", ".bash_history": "h", ".local/bin/tool": "",
                     ".cargo/bin/x": "", ".cache/x": "", ".cache/mentat/chat.json": "c", ".cache/mentat/gpu-run.sh": "g", ".local/share/mentat-web/x": "w",
                     ".config/Code/User/x": "e", ".claude/x": "c", "dev/other/deep/.env": "K=2"}.items():
         (home / f).parent.mkdir(parents=True, exist_ok=True)
@@ -42,7 +42,73 @@ def test_other_folders_and_private_files_are_not_there(place):
     for f in ("dev/other/plan.csv", "Documents/yield.csv", ".bash_history", ".cache/mentat/chat.json", ".local/share/mentat-web/x", ".config/Code/User/x", ".claude/x"):
         code, out = run(place, f"python3 -c \"print(open('{place[0]}/{f}').read() or 1/0)\"")
         assert code, (f, out)
-    assert run(place, "cat ~/.config/tool.toml && ls ~/.local/bin/tool ~/.cargo/bin/x && touch b.py ~/.cache/y")[0] == 0
+    assert run(place, "cat ~/.config/ruff/ruff.toml && ls ~/.local/bin/tool ~/.cargo/bin/x && touch b.py ~/.cache/y")[0] == 0
+
+
+@real
+def test_only_known_tools_and_settings_are_there(place, monkeypatch):
+    home, proj = place
+    hidden = (".tool.bak/x", ".tool/config.yml", ".config/git/credentials.bak", ".config/gh/hosts.yml.bak", ".config/tool/x", ".config/tool.toml", ".local/share/tool/x", ".local/state/tool/x", ".duckdb/stored_secrets/x", ".gradle/init.gradle", ".linked/x")
+    shown = (".pyenv/version", ".config/mypy/config", ".local/share/uv/x", ".prettierrc.json", ".tool/releases/run", ".duckdb/extensions/x", ".nix/profile/bin/x")
+    for f in (*hidden, *shown):
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text(f + "\n")
+    (home / ".tool/bin").mkdir(), (home / ".tool/bin/run").symlink_to("../releases/run"), (home / ".config/other").symlink_to(home / ".linked")
+    (home / ".profile-link").symlink_to(home / ".nix/profile")
+    monkeypatch.setenv("PATH", f"{home}/.tool/bin:{home}/.profile-link/bin:{os.environ['PATH']}")
+    for v, x in (("GOPATH", ".config"), ("GEM_HOME", ".local/share"), ("NODE_PATH", ".local")):
+        monkeypatch.setenv(v, str(home / x))
+    assert run(place, "cat " + " ".join(f"~/{x}" for x in (*shown, ".tool/bin/run", ".profile-link/bin/x"))) == (0, "\n".join((*shown, ".tool/releases/run", ".nix/profile/bin/x")) + "\n")
+    assert ".linked/x" not in run(place, "cat ~/.config/other/x")[1]
+    for f in hidden:
+        assert f not in run(place, f"cat ~/{f} 2>/dev/null")[1], f
+
+
+@real
+def test_an_unknown_hidden_place_stays_closed_every_way(place, monkeypatch):
+    home, proj = place
+    closed = (".aws.bak/x", ".config/filezilla/x", ".xdg/tool/x", ".cargo/credentials.toml.bak", ".m2/settings.xml.old", ".julia/servers/a/auth.toml", ".pulumi/stacks/a.json")
+    for f in (*closed, ".xdg/git/config", ".cargo/config.toml", ".pulumi/bin/x"):
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text(f"path = {f}")
+    (home / ".gradle").mkdir(), (home / ".gradle/gradle.properties").write_text("gpr.key=k3y\na=1\n")
+    (proj / "data").symlink_to(home / ".aws.bak"), (proj / "cfg").symlink_to("../../.config/filezilla")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".xdg"))
+    assert run(place, "cat ~/.xdg/git/config ~/.cargo/config.toml ~/.pulumi/bin/x ~/.gradle/gradle.properties") == (0, "path = .xdg/git/configpath = .cargo/config.tomlpath = .pulumi/bin/xgpr.key=\na=1\n")
+    for zone in (proj, home):
+        out = run((home, zone), f"cat {proj}/data/x {proj}/cfg/x " + " ".join(f"~/{f}" for f in closed) + " 2>/dev/null")[1]
+        assert out == "", (zone, out)
+    subprocess.run(["git", "init", "-q", str(home)], check=True)
+    assert run((home, home), "git status --short >/dev/null && ! echo x > ~/.aws.bak/x")[0] == 0 and (home / ".aws.bak/x").read_text() == "path = .aws.bak/x"
+
+
+@real
+@pytest.mark.parametrize("where", ["project", "home", "linked"])
+def test_only_known_caches_are_shared(place, where, monkeypatch):
+    home, proj = place
+    monkeypatch.setenv("UV_CACHE_DIR", str(home / ".cache/uv2")), monkeypatch.setenv("HF_HOME", str(home / ".cache")), monkeypatch.setitem(sietch._CACHES, "absent", "no-such-program")
+    at = home / ".cache"
+    for f in ("uv/x", "zsh/zcompdump", "ms-playwright/x", "huggingface/token", "tool/history", "uv2/x"):
+        (at / f).parent.mkdir(parents=True, exist_ok=True), (at / f).write_text("old")
+    if where == "linked":
+        at.rename(home / "elsewhere"), at.symlink_to(home / "elsewhere")
+    zone = home if where == "home" else proj
+    def go(command):
+        return subprocess.run(approvals.sandbox_argv(command, [zone], zone, home), capture_output=True, text=True, timeout=30)
+    assert go("echo new > ~/.cache/uv/x && mkdir ~/.cache/uv/y && cat ~/.cache/ms-playwright/x").stdout == "old" and (at / "uv/x").read_text() == "new\n"
+    assert go("echo new > ~/.cache/start.zsh; mkdir -p ~/.cache/zsh && echo new > ~/.cache/zsh/zcompdump").returncode == 0
+    assert go("cat ~/.cache/start.zsh ~/.cache/zsh/zcompdump").stdout == "new\nnew\n"  # for the next command, not for the person
+    assert not (at / "start.zsh").exists() and (at / "zsh/zcompdump").read_text() == "old"
+    assert go("echo new > ~/.cache/ms-playwright/x").returncode and go("cat ~/.cache/*/history ~/.cache/huggingface/token").stdout == ""
+    assert go("echo new > ~/.cache/uv2/x").returncode == 0 and (at / "uv2/x").read_text() == "new\n"
+    assert not Path(approvals._sandbox_cache()).is_relative_to(approvals._sandbox_tmp()) and go(f"touch {approvals._sandbox_cache()}/z").returncode  # out of a command's reach
+    assert (at / "pip").is_dir() and not (at / "absent").exists()
+
+
+@real
+def test_a_project_in_the_caches_stays_open(place):
+    home = place[0]
+    proj = home / ".cache/tool/proj"
+    proj.mkdir(parents=True), (proj.parent / "other").write_text("o")
+    assert run((home, proj), "touch new && cat ../other")[0] and (proj / "new").exists()
 
 
 @real
@@ -56,9 +122,27 @@ def test_mentats_own_tools_can_be_read_not_changed(place):
 @real
 def test_private_files_stay_hidden_when_home_is_the_project(place):
     home = place[0]
-    argv = approvals.sandbox_argv("cat ~/.bash_history ~/.claude/x; touch ~/new.txt && cat ~/dev/other/plan.csv", [home], home, home)
+    argv = approvals.sandbox_argv("cat ~/.bash_history ~/.claude/x; cat ~/dev/other/plan.csv", [home], home, home)
     r = subprocess.run(argv, capture_output=True, text=True, timeout=30)
     assert (r.returncode, r.stdout) == (0, "42")
+
+
+@real
+def test_what_is_written_in_the_home_folder_asks(place, monkeypatch):
+    """Where it is the project: too much in there runs later. A project in there that was picked too stays writable."""
+    home, proj = place
+    for f in ("bin/x", "tools/bin/x", "Documents/a.txt", "dotfiles/bash/bashrc"):
+        (home / f).parent.mkdir(exist_ok=True, parents=True), (home / f).write_text("")
+    (home / ".bashrc").symlink_to(home / "dotfiles/bash/bashrc"), monkeypatch.setenv("PATH", f"{home}/tools/bin:{os.environ['PATH']}")
+    for command in ("echo x >> ~/.bashrc", "echo x > ~/.zshenv", "echo x > ~/tools/bin/git", "mv ~/dotfiles/bash ~/dotfiles/b2", "echo x >> ~/Documents/a.txt"):
+        code, out = run((home, home), command)
+        assert code and "read-only file system" in out.lower(), out  # then run_command asks
+    argv = approvals.sandbox_argv("touch ~/dev/proj/new.py ~/.cache/x", [home, proj], home, home)
+    assert subprocess.run(argv, timeout=30).returncode == 0 and (proj / "new.py").exists()
+    for f in (".bashrc", ".zshenv", "bin/x", "go/bin/new", "tools/bin/git", "tools/lib/x", "dev/other/.git/hooks/x", "dotfiles/bash/bashrc", ".config/autostart/a.desktop"):
+        assert sietch.sets_up(home / f, [home], home) and not sietch.sets_up(home / f, [proj], home), f
+    for f in ("notes.txt", "Documents/a.txt", "dev/proj/new.py"):
+        assert not sietch.sets_up(home / f, [home, proj], home), f
 
 
 @real
@@ -91,6 +175,48 @@ def test_a_write_outside_fails_as_before(place):
     for where in ("~/new.txt", "~/dev/other2", "/run/x"):
         code, out = run(place, f"touch {where}")
         assert code and "read-only file system" in out.lower(), out
+
+
+@real
+@pytest.mark.parametrize("room", [True, False])
+def test_a_command_has_no_rights_over_its_sandbox(place, tmp_path, monkeypatch, room):
+    """Whoever runs mentat."""
+    if not room:
+        monkeypatch.setattr(sietch.ROOM, "enter", lambda: [])
+    assert "k" not in run(place, "umount ~/.aws; cat ~/.aws/credentials /proc/[0-9]*/root$HOME/.aws/credentials")[1].splitlines()
+    assert run(place, "unshare -rm sh -c 'umount ~/.aws; cat ~/.aws/credentials' | grep -x k; mount -o remount,rw,bind /")[0]
+    run(place, f"mount -o remount,rw,bind /; mount -o remount,rw {tmp_path}; touch {tmp_path}/new")
+    assert "000001ff" not in run(place, "grep Cap /proc/self/status")[1] and not (tmp_path / "new").exists()
+    assert run(place, "f=/proc/sys/kernel/core_pattern; v=$(cat $f) && printf %s \"$v\" > $f")[0]
+    assert run(place, "cat /etc/shadow")[0]
+
+
+@real
+@pytest.mark.skipif(os.getuid() != 0, reason="only for root")
+def test_what_only_root_reads_is_closed_but_for_what_is_opened(place, tmp_path, monkeypatch):
+    own = tmp_path / "own"
+    for f in ("a/x", "b/y"):
+        (own / f).parent.mkdir(parents=True), (own / f).write_text(f)
+    own.chmod(0o700)
+    monkeypatch.setattr(sietch, "_roots_own", lambda minute: [own, tmp_path / "gone"])
+    assert run(place, f"cat {own}/a/x", keep=[own / "a"]) == (0, "a/x")
+    assert run(place, f"cat {own}/b/y", keep=[own / "a"])[0] and run(place, f"touch {own}/a/z", keep=[own / "a"])[0]
+    assert "Permission denied" in run(place, f"ls {own}")[1]
+    monkeypatch.undo()
+    assert not {p for p in sietch._roots_own(-1) if p.stat().st_uid}
+
+
+@real
+def test_a_server_of_an_earlier_command_can_still_be_ended(place):
+    assert run(place, "(sleep 44 >/dev/null 2>&1 & echo $! > pid)")[0] == 0
+    assert run(place, "kill $(cat pid)")[0] == 0 or not sietch.ROOM.enter()
+
+
+def test_a_settings_file_that_cannot_be_looked_at_stops_nothing(place, monkeypatch):
+    def refuse(p, **kw):
+        raise PermissionError(13, "Permission denied")
+    monkeypatch.setenv("NPM_CONFIG_USERCONFIG", "/root/.npmrc"), monkeypatch.setattr(Path, "is_file", refuse)
+    assert all(str(p) != "/root/.npmrc" for p, _ in sietch._mixed(place[0]))
 
 
 @real
@@ -163,6 +289,167 @@ def test_no_sign_in_for_git_gh_and_ssh(place, monkeypatch):
         (proj / "c.py").write_text("import os, socket\nos.chdir(os.path.expanduser('~'))\nsocket.socket(socket.AF_UNIX).connect('.agent.sock')")
         assert run(place, "python3 c.py")[0]
     assert "SSH_AUTH_SOCK" in os.environ and (home / ".ssh/mykey").read_text() == VALUE
+
+
+VALUE = "made-up-sign-in"
+
+
+@real
+def test_no_sign_in_for_cloud_tools_registries_and_databases(place, monkeypatch):
+    home, _ = place
+    folders = {".aws", ".azure", ".kube", ".docker", ".config/gcloud", ".snowflake", ".kaggle"}
+    for x in (*sietch._ACCOUNTS, ".xdg/gcloud", "work/kube", "work/kube2", ".hf/token", ".cargo2/credentials.toml"):
+        f = home / x / "sso/cache/x.json" if x in folders or x == ".xdg/gcloud" else home / x
+        f.parent.mkdir(parents=True, exist_ok=True), f.write_text(VALUE)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".xdg")), monkeypatch.setenv("KUBECONFIG", f"{home}/work/kube:{home}/work/kube2")
+    monkeypatch.setenv("HF_HOME", str(home / ".hf")), monkeypatch.setenv("CARGO_HOME", str(home / ".cargo2"))
+    code, out = run(place, f"ls -a ~ | grep .cargo && ! grep -rs {VALUE} ~")
+    assert not code, [ln.partition(":")[0] for ln in out.splitlines()]
+
+
+@real
+def test_the_projects_own_cluster_file_stays(place, monkeypatch):
+    (place[1] / "kube").write_text("test cluster")
+    monkeypatch.setenv("KUBECONFIG", str(place[1] / "kube"))
+    assert run(place, 'cat "$KUBECONFIG"') == (0, "test cluster")
+
+
+@real
+def test_where_packages_come_from_stays_without_the_sign_in(place):
+    home = place[0]
+    for f, text in {".npmrc": f"registry=https://npm.work.example/\n//npm.work.example/:_authToken={VALUE}\n//b.example/:_authToken=${{NPM_TOKEN}}\nprefix=~/.n\n",
+                    ".config/pip/pip.conf": f"[global]\nindex-url =\n    https://me:{VALUE}@pip.work.example/simple\n",
+                    ".condarc": f"channels:\n  - https://conda.work.example/t/{VALUE}/main\n",
+                    ".m2/settings.xml": f"<server>\n<id>w</id>\n<password>{VALUE}</password></server>\n",
+                    ".bashrc": f"export NPM_TOKEN={VALUE}\nif true; then export A=1 DB_PASSWORD='{VALUE}'; fi\n", ".yarnrc": "x" * 120_000 + f"\n_authToken {VALUE}"}.items():
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text(text)
+    assert run(place, "cat ~/.npmrc") == (0, "registry=https://npm.work.example/\n//npm.work.example/:_authToken=\n//b.example/:_authToken=${NPM_TOKEN}\nprefix=~/.n\n")
+    assert run(place, "cat ~/.config/pip/pip.conf")[1].endswith("    https://pip.work.example/simple\n")
+    assert "https://conda.work.example/main" in run(place, "cat ~/.condarc")[1] and "<id>w</id>" in run(place, "cat ~/.m2/settings.xml")[1]
+    assert run(place, "bash -ic 'echo $A$NPM_TOKEN$DB_PASSWORD' 2>/dev/null") == (0, "1\n")
+    assert not [f for f in (home / ".cache/mentat").glob("clean-*") if f.stat().st_mode & 0o77]
+    assert VALUE not in run(place, f"grep -rs {VALUE} ~")[1] and VALUE in (home / ".npmrc").read_text()
+
+
+HOLDS = ("AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "AWS_SESSION_TOKEN", "AZURE_CLIENT_SECRET", "AZURE_STORAGE_CONNECTION_STRING", "NPM_TOKEN", "HF_TOKEN", "OPENAI_API_KEY",
+         "PGPASSWORD", "MYSQL_PWD", "SSHPASS", "DOCKER_AUTH_CONFIG", "TWINE_PASSWORD", "UV_INDEX_WORK_PASSWORD", "npm_config_//r.example/:_authToken", "STRIPE_KEY", "OPENAI_API_KEY_2")
+
+
+@real
+def test_no_variable_brings_a_sign_in(place, monkeypatch):
+    for v in HOLDS:
+        monkeypatch.setenv(v, VALUE)
+    keeps = {"TOKENIZERS_PARALLELISM": "false", "MAX_OUTPUT_TOKENS": "9", "AWS_REGION": "eu-west-1", "AWS_PROFILE": "work", "HTTPS_PROXY": "http://u:p@proxy.example:1",
+             "TEST_DB": "postgres://u:p@localhost/x", "REPO": "ssh://git@github.com/a/b"}
+    for k, v in keeps.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("PIP_INDEX_URL", f"https://{VALUE}@pip.work.example/simple"), monkeypatch.setenv("DATABASE_URL", f"postgres://me:{VALUE}@db.example/x")
+    sietch.ROOM.end()
+    out = run(place, "env; cat /proc/*/environ | tr '\\0' '\\n'")[1]
+    assert not [ln.partition("=")[0][:60] for ln in out.splitlines() if VALUE in ln]
+    assert {f"{k}={v}" for k, v in keeps.items()} | {"PIP_INDEX_URL=https://pip.work.example/simple", "DATABASE_URL=postgres://db.example/x"} <= set(out.splitlines())
+    sietch.ROOM.end()
+
+
+def test_what_the_project_sets_itself_stays(tmp_path, monkeypatch):
+    env = {"OPENAI_API_KEY": "the project's", "HF_TOKEN": "x", "DATABASE_URL": "postgres://c:d@test.example/x"}
+    words = sietch.without_signins(env, frozenset({"OPENAI_API_KEY", "DATABASE_URL"}))
+    assert "HF_TOKEN" in words and "OPENAI_API_KEY" not in words and not [w for w in words if w.startswith("DATABASE_URL")]
+    (tmp_path / "p").mkdir()
+    a = access_mod.Access(tmp_path / "p", home=tmp_path)
+    monkeypatch.setattr(a, "direnv_env", lambda: env)
+    for at, own in ((tmp_path / "p", True), (tmp_path, False)):  # one above the project is the person's
+        a._direnv_key = (str(at / ".envrc"), 0)
+        assert ("OPENAI_API_KEY" in a.own_vars()) == own
+
+
+@pytest.mark.parametrize("text, startup, clean", [
+    ('"@work" = { token = "V", url = "https://r.example" }\n', False, '"@work" = { token = "", url = "https://r.example" }\n'),
+    ("npmAuthToken: V\nnpmScopes:\n  w:\n", False, 'npmAuthToken: ""\nnpmScopes:\n  w:\n'),
+    ('<add key="ClearTextPassword" value="V" />', False, '<add key="ClearTextPassword" value="" />'),
+    ("password = V and V\nuser = me\n", False, "password = \nuser = me\n"),
+    ('[[index]]\nauthenticate = "always"\nmax_tokens = 9\n', False, '[[index]]\nauthenticate = "always"\nmax_tokens = 9\n'),
+    ('[url "https://me:V@github.com/"]\n\tinsteadOf = gh:\n', False, '[url "https://github.com/"]\n\tinsteadOf = gh:\n'),
+    ('credential-provider = "cargo:token"\nglobal-credential-providers = ["cargo:token"]\n', False, 'credential-provider = "cargo:token"\nglobal-credential-providers = ["cargo:token"]\n'),
+    ("pass_credentials_all: false\npassword: V\n", False, 'pass_credentials_all: false\npassword: ""\n'),
+    ("w: { npmAuthToken: V, npmRegistryServer: x }\n", False, 'w: { npmAuthToken: "", npmRegistryServer: x }\n'),
+    ("<!-- password: see the vault -->\n", False, '<!-- password: "" -->\n'),
+    ("[user]\n\tsigningkey = ABC\n[sendemail]\n\tsmtppass = V\n", False, "[user]\n\tsigningkey = ABC\n[sendemail]\n\tsmtppass = \n"),
+    ("export A_TOKEN=$(pass show V)\n[ -f ~/.token ] && . ~/.token\n", True, "export A_TOKEN=$(pass show V)\n[ -f ~/.token ] && . ~/.token\n"),
+    ("set -gx A_TOKEN V\nset -gx PATH /x\n", True, 'set -gx A_TOKEN ""\nset -gx PATH /x\n')])
+def test_a_cleaned_file_stays_valid(text, startup, clean):
+    assert sietch._cleaned(text, startup) == clean
+
+
+@real
+@pytest.mark.parametrize("var", ["KUBECONFIG", "AWS_CONFIG_FILE", "PIP_CONFIG_FILE", "NETRC", "AZURE_CONFIG_DIR"])
+def test_a_variable_can_name_no_file_or_a_folder_that_is_needed(place, monkeypatch, var):
+    home, _ = place
+    for x in ("/dev/null", str(home), "/etc", "/usr/lib"):
+        monkeypatch.setenv(var, x)
+        assert run(place, "echo hi > /dev/null && ls /etc/passwd /usr/lib > /dev/null && cat a.py") == (0, "")
+
+
+@real
+def test_only_what_a_variable_names_is_hidden(place, monkeypatch):
+    home, _ = place
+    for v in (*sietch._ACCOUNT_VARS, *sietch._MIXED_VARS):
+        monkeypatch.delenv(v, raising=False)
+    (home / ".env/bin").mkdir(parents=True), (home / ".env/bin/tool").write_text("t")
+    monkeypatch.setenv("PATH", f"{home}/.env/bin:{os.environ['PATH']}")
+    monkeypatch.chdir(home / ".config")  # mentat's own folder, which "" would stand for
+    assert run(place, "cat ~/.config/ruff/ruff.toml ~/.env/bin/tool") == (0, "xt")
+
+
+@real
+def test_a_project_in_such_a_folder_works(place):
+    at = place[0] / ".kube/charts"
+    at.mkdir(parents=True), (at.parent / "config").write_text(VALUE)
+    assert run((place[0], at), "echo 1 > new && ls .. && ! cat ../config 2>/dev/null") == (0, "charts\n") and (at / "new").exists()
+
+
+@real
+def test_a_link_that_leads_to_itself_stops_nothing(place):
+    (place[0] / ".azure").symlink_to(place[0] / ".azure"), (place[0] / ".npmrc").symlink_to(place[0] / ".npmrc")
+    assert run(place, "echo hi") == (0, "hi\n")
+
+
+def test_a_missing_account_asks_for_the_tool_and_only_tells_for_a_script():
+    miss = "Unable to locate credentials. You can configure credentials by running \"aws configure\"."
+    assert sietch.misses_account("cd etl && aws s3 ls", miss) == "aws" and sietch.misses_account("npm ci", "npm error code E401") == "npm"
+    assert sietch.misses_account("AWS_PROFILE=prod /usr/local/bin/aws s3 ls", miss) == "aws"
+    assert sietch.misses_account("aws s3 ls | head", miss) == "aws"
+    for c in ("python load.py", "make deploy", "npm test", "uv run load.py", "npm ci && npm test", "python load.py && aws s3 ls", "X=$(cat k) aws s3 ls"):
+        assert not sietch.misses_account(c, miss)
+    assert not sietch.misses_account("npm ci", "401 Unauthorized\n" + "ok\n" * 40) and not sietch.note("AssertionError: 401 Unauthorized")
+    assert not sietch.misses_account("aws s3 ls", "NoSuchBucket") and "in a terminal" in sietch.note(miss)
+
+
+def test_a_variable_that_is_missing_is_named(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", VALUE)
+    note = sietch.note("KeyError: 'OPENAI_API_KEY'")
+    assert "OPENAI_API_KEY is set" in note and VALUE not in note
+
+
+@real
+@pytest.mark.parametrize("yes", [True, False])
+def test_a_cloud_tool_gets_its_sign_in_after_a_yes(place, monkeypatch, yes):
+    home, proj = place
+    (home / ".local/bin/aws").write_text('#!/bin/sh\n[ -s ~/.aws/credentials ] && echo "found $AWS_SECRET_ACCESS_KEY" || { echo Unable to locate credentials; exit 255; }\n')
+    (home / ".local/bin/aws").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{home}/.local/bin:" + os.environ["PATH"]), monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "too")
+    ui, asked = agent.TerminalUI(allow=["aws s3"], color=False), []
+
+    def approve(command):
+        if ui.force_card:
+            ui.sandbox = asked.append(ui.force_card)
+            return yes
+        return bool(approvals.runs_unasked(ui, command))
+    ui.approve_command = approve
+    a = agent.Agent(proj, "m", ui)
+    a.ws.use_worktree = False
+    out = a.ws.run_command("aws s3 ls")
+    assert asked == ["It needs your sign-in for aws"] and ("found too" in out) == yes and ("NOT RUN" in out) != yes
 
 
 def test_a_missing_sign_in_says_what_to_run():
@@ -349,7 +636,7 @@ def test_sockets_deep_in_an_opened_folder_do_not_answer(place, monkeypatch, scra
 @real
 def test_a_folder_too_big_to_look_through_says_so(place, monkeypatch):
     home, proj = place
-    monkeypatch.setattr(sietch, "_inside", lambda folder, but=(): sietch._TOO_BIG.add(folder))
+    monkeypatch.setattr(sietch, "secrets_in", lambda folder, but=(): sietch._TOO_BIG.add(folder))
     code, out = run(place, "cat ~/dev/other/plan.csv", [home / "dev/other"])
     assert code and "too big" in sietch.note(out, home)
     sietch._TOO_BIG.clear()
@@ -366,11 +653,12 @@ def test_mentats_models_and_shared_folders_are_there(place):
 
 
 @real
-def test_dotfiles_elsewhere_still_sign_in(place):
+@pytest.mark.parametrize("folder", ["dotfiles", ".config/dot"])
+def test_dotfiles_elsewhere_hold_no_sign_in(place, folder):
     home = place[0]
-    (home / "dotfiles").mkdir(), (home / "dotfiles/creds").write_text("k2")
-    (home / ".aws/credentials").unlink(), (home / ".aws/credentials").symlink_to(home / "dotfiles/creds")
-    assert run(place, "cat ~/.aws/credentials") == (0, "k2")
+    (home / folder).mkdir(), (home / folder / "creds").write_text("k2"), (home / folder / "npm").write_text("a=b\n_auth=k2\n")
+    (home / ".aws/credentials").unlink(), (home / ".aws/credentials").symlink_to(home / folder / "creds"), (home / ".npmrc").symlink_to(home / folder / "npm")
+    assert "k2" not in run(place, f"cat ~/.aws/credentials ~/{folder}/creds ~/.npmrc ~/{folder}/npm")[1]
 
 
 def test_a_hidden_folder_in_tmp_is_not_taken_for_gone(tmp_path):
@@ -557,8 +845,22 @@ def test_what_kept_running_ends_when_it_changes_git(place):
     try:
         had = sietch.repositories([proj])
         subprocess.run(approvals.sandbox_argv("git init -q; (while :; do git config core.fsmonitor /bin/x; done) > /dev/null 2>&1 &", [proj], proj, home), timeout=30)
+        end = time.monotonic() + 15
+        while "fsmonitor" not in (proj / ".git/config").read_text() and time.monotonic() < end:
+            time.sleep(.02)  # until it has run once
         assert "left running" in sietch.settle([proj], had) and not sietch.ROOM.busy()
         assert not (proj / ".git/config").exists() or "fsmonitor" not in (proj / ".git/config").read_text()
+    finally:
+        sietch.ROOM.end()
+
+
+@real
+def test_programs_that_end_because_the_look_took_too_long_are_said(place, monkeypatch):
+    monkeypatch.setattr(sietch, "_PATIENCE", -1)
+    had = sietch.repositories([place[1]])
+    try:
+        assert _alone(place, "sleep 60 > /dev/null 2>&1 & git init -q a; rm -rf a/.git/hooks")[0] == 0 and sietch.ROOM.left()
+        assert "ended the programs" in sietch.settle([place[1]], had) and not sietch.ROOM.left()
     finally:
         sietch.ROOM.end()
 
@@ -655,7 +957,7 @@ def test_a_linked_settings_folder_hides_the_same(place):
     for f in (".config/Code/User/x", ".cache/mentat/chat.json", "store/.config/Code/User/x"):
         assert run(place, f"cat ~/{f}")[0], f
     assert run(place, "echo x >> ~/.cache/mentat/gpu-run.sh")[0] and (home / ".cache/mentat/gpu-run.sh").read_text() == "g"
-    assert run(place, "cat ~/.config/tool.toml ~/.cache/mentat/gpu-run.sh && touch ~/.cache/y") == (0, "xg")
+    assert run(place, "cat ~/.config/ruff/ruff.toml ~/.cache/mentat/gpu-run.sh && touch ~/.cache/y") == (0, "xg")
 
 
 # x lists a/b, that lists c, and git can't read the settings of the first two while they are looked at
@@ -722,8 +1024,8 @@ def test_a_dotfiles_folder_changes_nothing(place, tmp_path):
         there = to / Path(x).name
         (home / x).rename(there), (home / x).symlink_to(there)
     (home / ".all").symlink_to(home / "store"), (home / ".ssh/big").symlink_to("/usr/bin")
-    code, out = run(place, f"cat ~/.netrc ~/.git-credentials ~/.config/gh/hosts.yml ~/.ssh/id_rsa ~/.ssh/more/key ~/.all/.ssh/id_rsa ~/.all/.netrc {away}/more/key {away}/.git-credentials; cat ~/store/.ssh/id_rsa 2>/dev/null; cat ~/.ssh/config ~/.config/tool.toml")
-    assert code == 0 and "k3y" not in out and out.endswith("Host x\nx"), out
+    code, out = run(place, f"cat ~/.netrc ~/.git-credentials ~/.config/gh/hosts.yml ~/.ssh/id_rsa ~/.ssh/more/key ~/.all/.ssh/id_rsa ~/.all/.netrc {away}/more/key {away}/.git-credentials; cat ~/store/.ssh/id_rsa 2>/dev/null; cat ~/.ssh/config ~/.config/ruff/ruff.toml")
+    assert code == 0 and "k3y" not in out and "Host x\nx" in out, out
     assert not [p for p in sietch._signins(home) if str(p).startswith("/usr")]
 
 
@@ -757,7 +1059,7 @@ def test_a_long_file_of_plain_settings_hides_nothing_behind_them(tmp_path):
 
 
 @real
-def test_a_long_chain_of_repositories_is_cut(place):
+def test_a_long_chain_of_repositories_starts_nothing(place):
     home, proj = place
     (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
     had = sietch.repositories([proj])
@@ -766,7 +1068,7 @@ def test_a_long_chain_of_repositories_is_cut(place):
     assert code == 0, out
     sietch.settle([proj], had)
     subprocess.run(["git", "status", "--short"], cwd=proj / "x", capture_output=True, timeout=20)
-    assert not (home / "STARTED").exists() and len(list((proj / "x").rglob(".git.off-*"))) == 1
+    assert not (home / "STARTED").exists() and not [c for c in (proj / "x").rglob(".git/config") if "include" in c.read_text()]
 
 
 @real
@@ -780,7 +1082,9 @@ def test_a_worktrees_own_settings_come_later(place, at):
     subprocess.run(["git", "status", "--short"], cwd=proj / at, capture_output=True, timeout=20)
     assert not (home / "STARTED").exists()
     had = sietch.repositories([proj])
-    run(place, "git worktree add -q v; git -C v sparse-checkout set --cone --sparse-index src")
+    code, said = run(place, "git worktree add -q v; git -C v sparse-checkout set --cone --sparse-index src")
+    if code and "could not write config file" in said:
+        pytest.skip("an older git, as in Ubuntu 22.04, writes the shared settings for this, and they stay closed")
     assert sietch.settle([proj], had) == "" and "sparse = true" in (proj / ".git/worktrees/v/config.worktree").read_text()
 
 
@@ -814,7 +1118,7 @@ def test_work_in_the_home_folder_with_linked_settings(place):
     home, _ = place
     (home / ".config/gh/hosts.yml").write_text("k3y"), (home / "store").mkdir()
     (home / ".config").rename(home / "store/.config"), (home / ".config").symlink_to(home / "store/.config")
-    code, out = run((home, home), "cat ~/.config/gh/hosts.yml ~/store/.config/gh/hosts.yml; touch ok")
+    code, out = run((home, home), "cat ~/.config/gh/hosts.yml ~/store/.config/gh/hosts.yml; true")
     assert code == 0 and "k3y" not in out, out
 
 
@@ -871,3 +1175,332 @@ def test_sign_ins_that_settings_put_elsewhere(place, monkeypatch):
     (home / ".ssh/work.conf").write_text("Host w\n  IdentityFile ~/.keys/work\n")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".xdg"))
     assert "k3y" not in run(place, "cat ~/.xdg/gh/hosts.yml ~/.xdg/git/credentials ~/.keys/work ~/.local/share/chezmoi/dot_netrc")[1]
+
+
+def _git(at, *a):
+    subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "-C", str(at), *a], check=True, capture_output=True,
+                   env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
+
+
+@pytest.fixture
+def nested(tmp_path):
+    """A repository that lists another one, sub."""
+    top = tmp_path / "a"
+    (top / "sub").mkdir(parents=True)
+    _git(top, "init", "-q"), _git(top / "sub", "init", "-q"), _git(top / "sub", "commit", "-q", "--allow-empty", "-m", "x"), _git(top, "add", "sub")
+    return top
+
+
+def test_a_new_repository_with_nothing_added_starts_no_git(nested, tmp_path, monkeypatch):
+    _git(tmp_path, "init", "-q", "new"), _git(tmp_path / "new", "init", "-q", "inner")
+    asked, real = [], subprocess.run
+    monkeypatch.setattr(sietch.subprocess, "run", lambda a, *r, **k: asked.append(a[a.index("-C") + 1]) or real(a, *r, **k))
+    assert sietch._linked([tmp_path / "new"]) == [] == asked
+    assert sietch._linked([nested]) == [nested / "sub"] and str(nested) in asked
+    # Added later, also while a command still runs: seen at the next look.
+    _git(tmp_path / "new/inner", "commit", "-q", "--allow-empty", "-m", "x"), _git(tmp_path / "new", "add", "inner")
+    assert sietch._linked([tmp_path / "new"]) == [tmp_path / "new/inner"]
+    # Another folder moved to its place, then an empty one: neither keeps what was read before.
+    (tmp_path / "new").rename(tmp_path / "old"), nested.rename(tmp_path / "new")
+    assert sietch._linked([tmp_path / "new"]) == [tmp_path / "new/sub"]
+    (tmp_path / "new/.git").rename(tmp_path / "kept"), _git(tmp_path / "new", "init", "-q")
+    assert sietch._linked([tmp_path / "new"]) == []
+    (tmp_path / "new/.git").rename(tmp_path / "gone"), (tmp_path / "kept").rename(tmp_path / "new/.git")
+    assert sietch._linked([tmp_path / "new"]) == [tmp_path / "new/sub"]
+
+
+@pytest.mark.parametrize("says", ["gitdir:  g\n", "gitdir: g \n", "gitdir: g\t\n"])
+def test_a_way_that_git_reads_otherwise_is_still_asked_about(nested, says):
+    """The folder that mentat reads in this line is new and empty, the one git reads lists sub."""
+    line = says[len("gitdir: "):].rstrip("\n")
+    (nested / ".git").rename(nested / line), _git(nested, "init", "-q")
+    (nested / ".git").rename(nested / "g"), (nested / ".git").write_text(says)
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
+@pytest.mark.parametrize("spoil", ["empty", "HEAD", "no objects", "no refs", "linked HEAD", "closed objects"])
+def test_a_git_folder_that_git_passes_over_is_still_asked_about(nested, spoil):
+    """git then takes the folder itself, which is a repository's own folder too, and lists sub."""
+    for f in (nested / ".git").iterdir():
+        f.rename(nested / f.name)
+    _git(nested, "config", "-f", "config", "core.bare", "false"), _git(nested, "config", "-f", "config", "core.worktree", str(nested))
+    if spoil == "empty":
+        (nested / ".git").rmdir(), (nested / ".git").mkdir()
+    else:
+        (nested / ".git").rmdir(), _git(nested.parent, "init", "-q", "n"), (nested.parent / "n/.git").rename(nested / ".git")
+        if spoil == "HEAD":
+            (nested / ".git/HEAD").write_text("nothing\n")
+        elif spoil == "linked HEAD":
+            (nested / ".git/HEAD").unlink(), (nested / ".git/HEAD").symlink_to("nowhere")
+        elif spoil == "closed objects":
+            if os.geteuid() == 0:
+                pytest.skip("root can open it all the same")
+            (nested / ".git/objects").chmod(0)
+        else:
+            (nested / ".git" / spoil[3:]).rename(nested / "away")
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
+def test_an_older_git_is_asked_without_a_word_it_does_not_know(nested, monkeypatch):
+    real = subprocess.run
+    monkeypatch.setattr(sietch.subprocess, "run", lambda a, *r, **k: subprocess.CompletedProcess(a, 129, "", "usage") if "--sparse" in a else real(a, *r, **k))
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
+def test_a_list_named_in_the_surroundings_is_still_asked_about(nested, tmp_path, monkeypatch):
+    (nested / ".git/index").rename(tmp_path / "list")
+    monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "list"))
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
+_SET = "git config core.fsmonitor $P"
+
+
+@real
+@pytest.mark.parametrize("first, second, at", [
+    ("mkdir -p a/b && git init -q a/b/x && cd a/b/x && " + _SET, "", "a/b/x"),
+    ("mkdir -p a/b && git init -q a/b/x", "cd a/b/x && " + _SET, "a/b/x"),
+    ("mkdir -p a/b && git init -q a/b/x", "cp $P a/b/x/.git/hooks/post-index-change", "a/b/x"),
+    ("mkdir -p a && git init -q a/x && cd a/x && git config core.hooksPath .h && mkdir .h", "cp $P a/x/.h/post-index-change; cd a/x && git config core.hooksPath .h", "a/x"),
+    ("git init -q x && rm x/.git/config", "git config -f x/.git/config core.fsmonitor $P", "x"),
+    ("mkdir x && git init -q --bare x && cd x && git config core.bare false && git config core.worktree $PWD && " + _SET, "", "x"),
+    ("mkdir x && git init -q --bare x && git -C x config core.bare false", "cd x && " + _SET, "x"),
+    ("mkdir -p a && git init -q a/x && cd a/x && " + _SET + " && chmod 300 ..", "", "a/x"),
+    ("mkdir -p a && git init -q a/x && cd a/x && " + _SET + " && chmod 0 ..", "chmod 700 a", "a/x")],
+    ids=["new", "settings later", "hook later", "own hooks", "no settings", "without .git", "without .git, later", "unlisted", "closed"])
+def test_a_repository_at_any_depth_starts_nothing(place, first, second, at):
+    home, proj = place
+    (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
+    _repo(proj)
+    for command in filter(None, (first, second)):
+        had = sietch.repositories([proj])
+        run(place, command.replace("$P", f"{proj}/p.sh"))
+        sietch.settle([proj], had)
+    if second.startswith("cp"):
+        assert (proj / at / ".git").is_dir()
+    for words in (["status", "--short"], ["add", "-A"]):
+        r = subprocess.run(["git", *words], cwd=proj / at, capture_output=True, text=True, timeout=20)
+    assert not (home / "STARTED").exists(), r
+
+
+def _alone(place, command):
+    """run() without the look afterwards."""
+    home, proj = place
+    r = subprocess.run(approvals.sandbox_argv(command, [proj], proj, home), capture_output=True, text=True, timeout=30)
+    return r.returncode, r.stdout + r.stderr
+
+
+@real
+@pytest.mark.parametrize("hooks, make, change", [
+    (".husky/_", "mkdir -p .husky/_ && cp $T .husky/_/post-index-change", "cp $P a/x/.husky/_/post-index-change"),
+    ("", "mkdir h && cp $T h/post-index-change && rm -rf .git/hooks && ln -s ../h .git/hooks", "cp $P a/x/h/post-index-change"),
+    ("../../tools", "mkdir ../../tools && cp $T ../../tools/post-index-change", "cp $P tools/post-index-change"),
+    ("", "cp $T s && ln -sf ../../s .git/hooks/post-index-change", "cp $P a/x/s"), ("", "true", "cp /bin/touch a/x/.git/hooks/post-index-change && chmod 100 a/x/.git/hooks/post-index-change"),
+    (".later", "true", "mkdir a/x/.later && cp $P a/x/.later/post-index-change"), (".git/own", "mkdir .git/own", "cp $P a/x/.git/own/post-index-change"),
+    ("", "true", "cp $P a/x/.git/hooks/post-index-change && chmod 300 a/x/.git/hooks"), ("$PWD", "true", "cp $P a/x/post-index-change"),
+    ("", "mkdir -p ~/.cache/pip && cd ~/.cache/pip && touch s && chmod +x s && cd - >/dev/null && ln -s ~/.cache/pip/s .git/hooks/post-index-change", "cp $P ~/.cache/pip/s")],
+    ids=["husky", "linked folder", "shared", "linked", "unreadable", "not there yet", "inside .git", "closed folder", "the top", "in the cache"])
+def test_a_hook_of_the_person_deeper_down_is_not_replaced(place, hooks, make, change):
+    home, proj = place
+    (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
+    _repo(proj), _repo(proj / "a/x", *([["core.hooksPath", hooks.replace("$PWD", str(proj / "a/x"))]] if hooks else []))
+    fill = lambda c: c.replace("$P", f"{proj}/p.sh").replace("$T", "/bin/true")
+    subprocess.run(["sh", "-ec", fill(make)], cwd=proj / "a/x", check=True, env={**os.environ, "HOME": str(home)})
+    had = sietch.repositories([proj])
+    assert _alone(place, "true")[0] == 0 and sietch.settle([proj], had) == ""
+    assert _alone(place, fill(change))[0] == 0
+    assert "the hook " in sietch.settle([proj], had)
+    subprocess.run(["git", "add", "-A"], cwd=proj / "a/x", capture_output=True)
+    assert not (home / "STARTED").exists()
+
+
+@real
+@pytest.mark.parametrize("hooks, command, note", [
+    ("", "git -C a/x config core.hooksPath $PWD/tools", "as before"), ("", "git -C a/x config core.hooksPath $PWD/.git", "as before"), ("", "git -C a/x config core.hooksPath $PWD", "as before"),
+    (".", "cd a/x && echo 2 >> f && echo 3 > update.txt && git add -A && git -c user.name=a -c user.email=a@b.c commit -qm b", ""),
+    ("../../tools", "echo 2 >> tools/build.sh && mkdir tools/lib && echo 1 > tools/lib/update", "")])
+def test_only_hooks_are_put_away(place, hooks, command, note):
+    home, proj = place
+    (proj / "tools").mkdir(), (proj / "tools/build.sh").write_text("1\n"), (proj / "tools/pre-push").write_text("1\n")
+    _repo(proj), _repo(proj / "a/x", *([["core.hooksPath", hooks]] if hooks else []))
+    had = sietch.repositories([proj])
+    code, out = _alone(place, command)
+    assert code == 0, out
+    said = sietch.settle([proj], had)
+    assert note in said if note else said == ""
+    assert not [f for f in proj.rglob("*.off-*") if not f.name.startswith("config.off-")] and (proj / "tools/build.sh").exists()
+    assert subprocess.run(["git", "status"], cwd=proj / "a/x", capture_output=True).returncode == 0
+
+
+@real
+def test_a_repository_of_the_person_deeper_down_stays_as_it_is(place):
+    home, proj = place
+    (proj / "a/x").mkdir(parents=True)
+    _repo(proj), _repo(proj / "a/x", ["core.fsmonitor", "false"], ["alias.s", "status"])
+    text = (proj / "a/x/.git/config").read_text()
+    had = sietch.repositories([proj])
+    code, out = _alone(place, "cd a/x && echo 1 > f && git add f && git -c user.name=a -c user.email=a@b.c commit -qm f && git switch -qc more && cd ../.. && mv a b && mv b a")
+    assert code == 0, out
+    assert sietch.settle([proj], had) == "" and (proj / "a/x/.git/config").read_text() == text
+    had = sietch.repositories([proj])
+    assert _alone(place, "mkdir -p c/d && mv a/x c/d/y")[0] == 0
+    assert sietch.settle([proj], had) == "" and (proj / "c/d/y/.git/config").read_text() == text
+    had = sietch.repositories([proj])
+    assert _alone(place, "git -C c/d/y config core.fsmonitor /bin/x; mv c/d/y c/z; mkdir -p k; git init -q k/n")[0] == 0
+    assert "core.fsmonitor" in sietch.settle([proj], had) and "/bin/x" not in (proj / "c/z/.git/config").read_text()
+    had = sietch.repositories([proj])
+    assert _alone(place, "rm -rf c k")[0] == 0 and sietch.settle([proj], had) == ""
+
+
+@real
+def test_what_a_command_changes_deeper_down_goes_back(place):
+    home, proj = place
+    (proj / "a/x").mkdir(parents=True)
+    _repo(proj), _repo(proj / "a/x", ["core.hooksPath", ".hooks"], ["alias.s", "status"])
+    x = proj / "a/x"
+    (x / ".hooks").mkdir(), (x / ".hooks/pre-commit").write_text("#!/bin/sh\n")
+    had, text = sietch.repositories([proj]), (x / ".git/config").read_text()
+    assert _alone(place, "cd a/x && git config alias.s '!/bin/x' && echo > .hooks/pre-push")[0] == 0
+    note = sietch.settle([proj], had)
+    assert "as before" in note and "pre-push" in note and (x / ".git/config").read_text() == text
+    assert (x / ".hooks/pre-commit").exists() and not (x / ".hooks/pre-push").exists()
+    had = sietch.repositories([proj])
+    assert _alone(place, "cd a/x && git remote add o https://example.com/x && git config --unset alias.s")[0] == 0
+    assert sietch.settle([proj], had) == "" and "example.com" in (x / ".git/config").read_text()
+
+
+@real
+@pytest.mark.parametrize("swap", ["rm -rf a && ln -s $H a", "rm -rf a/x/.git/worktrees && ln -s $H/x/.git/worktrees a/x/.git/worktrees", "rm -rf a/x/.git/hooks && ln -s $H/x/.git/hooks a/x/.git/hooks",
+                                  "rm a/x/.git/config && ln -s $H/x/.git/config a/x/.git/config", "(while :; do mv a b; ln -s $H a; rm a; mv b a; done) > /dev/null 2>&1 & sleep 0.3; echo > a/x/.git/hooks/post-merge"])
+def test_a_link_leads_mentat_to_no_other_repository(place, swap):
+    home, proj = place
+    _repo(proj), _repo(home / "x", ["alias.s", "status"])
+    subprocess.run(["git", "worktree", "add", "-q", "../w"], cwd=home / "x", check=True, capture_output=True)
+    (home / "x/.git/hooks/pre-push").write_text("#!/bin/sh\n")
+    now = lambda: {p: (p.stat().st_mode, p.stat().st_ctime_ns) for p in (home / "x").rglob("*")}
+    was = now()
+    had = sietch.repositories([proj])
+    assert _alone(place, "mkdir -p a && git init -q a/x && cp /bin/true a/x/.git/hooks/pre-push && mkdir a/x/.git/worktrees")[0] == 0
+    sietch.settle([proj], had)
+    try:
+        for _ in range(3 if "while" in swap else 1):
+            had = sietch.repositories([proj])
+            _alone(place, swap.replace("$H", str(home)))
+            sietch.settle([proj], had)
+    finally:
+        sietch.ROOM.end()
+    assert now() == was
+
+
+@real
+def test_nothing_changes_while_a_program_runs_on(place, monkeypatch):
+    """A program that a command left could put a link in the place of a folder at that moment."""
+    home, proj = place
+    _repo(proj)
+    seen, away = [], os.replace
+    monkeypatch.setattr(sietch.os, "replace", lambda *a: seen.append(sietch.ROOM.left()) or away(*a))
+    try:
+        for more in ("cp /bin/true a/x/.git/hooks/pre-push", "echo ../../y > a/x/.git/commondir", "git -C a/x config core.fsmonitor /bin/x"):
+            had = sietch.repositories([proj])
+            assert _alone(place, f"rm -rf a; sleep 60 > /dev/null 2>&1 & mkdir -p a && git init -q a/x && {more}")[0] == 0
+            assert sietch.ROOM.left() and "turned off" in sietch.settle([proj], had) and not sietch.ROOM.left()
+        assert seen and not any(seen)
+        tries, found = [OSError(), OSError()], sietch._found
+        monkeypatch.setattr(sietch, "_found", lambda zones: (_ for _ in ()).throw(tries.pop()) if tries else found(zones))
+        _alone(place, "sleep 60 > /dev/null 2>&1 &")
+        assert sietch.repositories([proj]) and not sietch.ROOM.left()  # a folder that is gone each time: the program ends too
+        assert "ended the programs" in sietch.settle([proj], sietch.repositories([proj])) and sietch.settle([proj], sietch.repositories([proj])) == ""
+        had = sietch.repositories([proj])  # they end for text from outside while mentat looks: it blames no repository
+        _alone(place, "sleep 60 > /dev/null 2>&1 &")
+        monkeypatch.setattr(sietch, "_settle", lambda *a, real=sietch._settle: (sietch.ROOM.set_alone("ticket 5"), real(*a))[1])
+        assert sietch.settle([proj], had) == "" and not sietch.ROOM.left()
+        monkeypatch.undo(), sietch.ROOM.set_alone("")
+        _alone(place, "sleep 60 > /dev/null 2>&1 & rm -rf .git/hooks b; git init -q b && rm -rf b/.git/hooks")
+        assert sietch.ROOM.left() and _alone(place, "true")[0] == 0 and (proj / "b/.git/hooks").is_dir() and not sietch.ROOM.left()
+    finally:
+        sietch.ROOM.end()
+
+
+def test_a_look_leaves_the_rights_of_a_folder(tmp_path):
+    for n, mode in (("shut", 0), ("unlisted", 0o300)):
+        (tmp_path / n / ".git").mkdir(parents=True), (tmp_path / n).chmod(mode)
+    assert sietch._walk(tmp_path)[0] == ([tmp_path / "unlisted"] if os.geteuid() else [tmp_path / "unlisted", tmp_path / "shut"])
+    assert [(tmp_path / n).stat().st_mode & 0o777 for n in ("shut", "unlisted")] == [0, 0o300]
+    (tmp_path / "shut").chmod(0o700)
+
+
+def test_a_folder_is_read_again_when_it_changed(tmp_path):
+    top = tmp_path / "a/b/c"
+    top.mkdir(parents=True)
+    assert sietch._walk(tmp_path) == ([], [])
+    (top / ".git").mkdir()
+    assert sietch._walk(tmp_path) == ([top], [])
+    os.utime(top, (1, 1)), (top / ".git").rmdir(), os.utime(top, (1, 1))
+    assert sietch._walk(tmp_path) == ([], [])
+    top.rename(tmp_path / "a/d"), (tmp_path / "a/d/.git").mkdir()
+    assert sietch._walk(tmp_path) == ([tmp_path / "a/d"], [])
+
+
+@pytest.mark.parametrize("line", ["\tworktree = ../t", "\tWorkTree = ../t", '\tworktree = "../t"', "\tworktree = ../o\n\tworktree = ../t # more", "\tworktree = ../\\\nt"])
+def test_a_submodules_folder_reads_as_git_reads_it(line):
+    assert sietch._worktree("[core]\n" + line + "\n") == "../t"
+
+
+_EVIL = "git config -f \"$at/config\" core.fsmonitor ~/dev/proj/p.sh"
+
+
+@real
+@pytest.mark.parametrize("commands", [
+    # Each says one folder to a reader that is lenient with blanks, and another one, with a program in its settings, to git.
+    ["git init -q n && mkdir -p p n/.git/modules && git init -q --bare n/.git/modules/m && at='p/ ../n/.git/modules/m' && git init -q --bare \"$at\" && git config -f \"$at/config\" --unset core.bare; "
+     + _EVIL + "; printf 'gitdir:  ../n/.git/modules/m\\n' > p/.git"],
+    ["git init -q n && mkdir -p p n/.git/modules && git init -q --bare n/.git/modules/m && at='n/.git/modules/m ' && git init -q --bare \"$PWD/x\" && git config -f x/config --unset core.bare; mkdir -p y/z && mv x 'y/z/m ' && at='y/z/m '; "
+     + _EVIL + "; ln -s '../../../y/z/m ' 'n/.git/modules/m '; printf 'gitdir: ../n/.git/modules/m \\n' > p/.git"],
+    ["git init -q n && git -C n -c user.name=x -c user.email=x@example.com commit -q --allow-empty -m x && git -C n worktree add -q ../w && at='n/.git/worktrees/.. ' && cp -r n/.git x && mv x \"$at\"; "
+     + _EVIL + "; echo '../.. ' > n/.git/worktrees/w/commondir"],
+    # A link on the way, which leads somewhere else later while the .git file stays the same.
+    ["git init -q n && mkdir -p p n/.git/modules && git init -q --bare n/.git/modules/m && git config -f n/.git/modules/m/config --unset core.bare; ln -s ../n/.git p/way && echo 'gitdir: way/modules/m' > p/.git",
+     "mkdir -p q/r/modules && git init -q --bare q/r/modules/m && at=q/r/modules/m && git config -f $at/config --unset core.bare; " + _EVIL + "; ln -sfn ../q/r p/way"]],
+    ids=["blank before", "blank after", "commondir", "link"])
+def test_a_git_file_leads_mentat_where_it_leads_git(place, commands):
+    home, proj = place
+    (proj / "p.sh").write_text(_PROGRAM.format(mark=home / "ran")), (proj / "p.sh").chmod(0o755)
+    for c in commands:
+        assert not (home / "ran").exists()
+        code, out = run(place, c)
+        assert code == 0, out
+        for at in (proj / "p", proj / "w"):
+            if at.is_dir():
+                _outside(at)
+    assert not (home / "ran").exists()
+
+
+@pytest.mark.parametrize("text, to", [
+    ("gitdir: g\n", "g"), ("gitdir: g\r\n\n", "g"), ("gitdir: g", "g"), ("gitdir:  g\n", " g"), ("gitdir: g \n", "g "), ("gitdir: g\u00a0\n", "g\u00a0"), ("gitdir: g\nh\n", "g\nh"),
+    ("gitdir:g\n", None), ("gitdir: \n", None), (" gitdir: g\n", None), ("Gitdir: g\n", None), ("gitdir: g\udcff\n", None), ("gitdir: g\0h\n", None)])
+def test_a_git_file_reads_as_git_reads_it(tmp_path, text, to):
+    (tmp_path / ".git").write_bytes(text.encode(errors="surrogateescape"))
+    for d in {to or "g", "g"}:
+        _git(tmp_path.parent, "init", "-q", "--bare", str(tmp_path / d))
+    r = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "--absolute-git-dir"], capture_output=True)
+    if to is None:
+        with pytest.raises(ValueError):
+            sietch.leads_to(tmp_path / ".git")
+        assert r.returncode or "\0" in text  # git stops reading there
+    else:
+        assert sietch.leads_to(tmp_path / ".git") == tmp_path / to and r.stdout == f"{tmp_path / to}\n".encode()
+
+
+def test_names_that_hold_a_secret():
+    yes = ".ENV .env~ .env-prod .dev.vars a.PEM x.tfvars terraform.tfstate.backup secrets.toml credentials client_secret_1.json service-account.json auth.json _netrc .htpasswd key.p8 kubeconfig"
+    no = ".env.example secrets.py credentials.go secrets_test.ts id_rsa.pub token.py authors.json environment.yml service_account.py tokens.css"
+    assert not [n for n in yes.split() if not sietch.secret_name(n)] and not [n for n in no.split() if sietch.secret_name(n)]
+
+
+def test_a_calculation_in_a_hidden_folder_of_home_asks(place, monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(approvals, "_read_only_works", lambda: True)
+    home, proj = place
+    def ok(root):
+        return approvals.is_calculation(SimpleNamespace(access=access_mod.Access(root, home=home)), "awk 'BEGIN{print 1}'")
+    assert ok(proj) and not ok(home / ".config") and not ok(home)

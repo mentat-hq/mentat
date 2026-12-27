@@ -3,7 +3,7 @@
 Only used on a real terminal. The box is one input line between two rules, with a placeholder, and a status
 line under it: the mode in its colour (shift+tab cycles Ask, Edit, Auto) on the left, the model on
 the right. /mode turns the input line into a menu (menu.py). prompt_toolkit is imported here, after the banner is
-on screen, so startup stays fast. Pipes, TERM=dumb and the VS Code panel never get here.
+on screen, so startup stays fast. Pipes, TERM=dumb and the page never get here.
 """
 
 from __future__ import annotations
@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
+
+from . import access
 
 MODES = ("ask", "edit", "auto")  # Shift+Tab never reaches Hands-off, it only leaves it
 READING = "reading the clipboard"
@@ -30,21 +32,21 @@ def _load(store: Path) -> dict:
         return {}
 
 
+def trusted_folders(store: Path | None = None) -> list[str]:
+    return [x for x in _load(store or _store()).get("trusted_folders", []) if isinstance(x, str)]
+
+
 def is_trusted(root: Path, store: Path | None = None) -> bool:
-    store = store or _store()
-    return str(root) in [x for x in _load(store).get("trusted_folders", []) if isinstance(x, str)]
+    return str(root) in trusted_folders(store)
 
 
 def remember_trust(root: Path, store: Path | None = None) -> None:
     store = store or _store()
-    data = _load(store)
-    items = [x for x in data.get("trusted_folders", []) if isinstance(x, str)]
-    if str(root) not in items:
-        items.append(str(root))
-    data["trusted_folders"] = items
     try:
-        store.parent.mkdir(parents=True, exist_ok=True)
-        store.write_text(json.dumps(data, indent=2))
+        with access.one_writer(store.parent / "settings.lock"):  # Settings writes this file too
+            data = _load(store)
+            items = [x for x in data.get("trusted_folders", []) if isinstance(x, str)]
+            access.write_json(store, {**data, "trusted_folders": items if str(root) in items else [*items, str(root)]})
     except OSError:
         pass
 

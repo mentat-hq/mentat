@@ -169,7 +169,7 @@ export const Prs = (p: { spec: Spec }) => <><p class="pr-about">{p.spec.descript
     <Show when={g.view === "error"}>
       <Show when={!g.offline} fallback={<Note text="Unavailable: offline mode is on" tip="Run mentat offline off first" />}>
         <Note text="Couldn't list PRs" tip={lastLine(g.error)} danger />
-        <button class="pr-retry" onClick={() => load()}>Retry</button>
+        <button class="pr-retry" aria-label="Try again" data-tip="Try again" onClick={() => load()}><Icon name="reset" /></button>
       </Show>
     </Show>
     <Show when={g.view === "list"}>

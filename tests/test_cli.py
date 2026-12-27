@@ -180,10 +180,11 @@ SMOKE = {
     "pr": None,  # asks GitHub; covered by test_prwatch.py
     "use": (["use", "fake:1b", "--dry-run"], "mentat would use fake:1b"),
     "config": (["config", "model"], "model: "),
+    "web": None,  # runs until Ctrl+C; covered by test_webhost.py and scripts/uicheck/page.mjs
     "demo": None,  # writes ~/mentat-demo; covered by test_demo.py
     "doctor": (["doctor"], "Machine:"),
     "update": (["update", "--dry-run"], "uv tool install"),
-    "try": (["try", "--status"], "dev:"),
+    "try": (["try", "--status"], "nothing tried yet"),
     "agent": (["agent", *AGENT, "say hello"], "Hi from the fake model."),  # hidden old name of the chat
     "offline": (["offline", "status"], "offline mode is"),
     "uninstall": (["uninstall", "--dry-run", "--yes"], "Done."),
@@ -248,6 +249,44 @@ def test_agent_without_an_engine_says_so(tmp_path):
     assert "[fail] llama-server not found. Run `mentat engine install`" in r.stdout + r.stderr
 
 
+def test_the_page_says_that_mentat_gets_ready_while_the_model_downloads(tmp_path, monkeypatch, capsys):
+    from mentat import agent, chatdates, cli, engine, enginebuild
+    monkeypatch.delenv("MENTAT_LLAMACPP_API", raising=False)
+    monkeypatch.setattr(engine, "binary", lambda: None)
+    monkeypatch.setattr(engine, "start", lambda: (_ for _ in ()).throw(RuntimeError("llama-server not found")))
+    monkeypatch.setattr(cli.llamacpp, "running", lambda: False)
+    monkeypatch.setattr(enginebuild, "missing_libraries", lambda: "")
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["agent", "--json"]) == engine.NOT_READY
+    said = capsys.readouterr()
+    assert "as soon as its model is downloaded" in said.err and "[fail]" not in said.out + said.err
+    monkeypatch.setattr(enginebuild, "missing_libraries", lambda: "Install with: sudo apt-get install libgomp1")
+    assert cli.main(["agent", "--json"]) == engine.NOT_READY
+    assert capsys.readouterr().err.strip() == "Install with: sudo apt-get install libgomp1"
+    a = agent.Agent(root=tmp_path, model="m", ui=agent.JsonUI(), session_file=agent.session_path(tmp_path))
+    for text in ("the older chat", "the open chat"):
+        a.reset()
+        a.messages.append({"role": "user", "content": text})
+        a.save_session()
+        if text == "the older chat":
+            a.archive_session()
+    assert cli.main(["agent", "--json"]) == engine.NOT_READY  # the saved chats are listed all the same
+    listed = next(e for e in map(json.loads, capsys.readouterr().out.splitlines()) if e["type"] == "sessions")
+    assert [c["title"] for c in listed["sessions"]] == ["the older chat"]
+    assert listed["current"]["title"] == "the open chat" and listed["current"]["id"] == a.chat_record.data["id"]
+    session = agent.session_path(tmp_path)
+    old = next((session.parent / f"{session.stem}.history").glob("*.json"))
+    old.write_text(json.dumps({**json.loads(old.read_text()), "ms": 1000}))
+    assert not chatdates.before_start(session, len, 30)["sessions"] and len(chatdates.before_start(session, len)["sessions"]) == 1
+    session.write_text("{broken")
+    session.with_suffix(".chat.json").write_text("[]")
+    assert chatdates.before_start(session, len)["current"] is None
+    monkeypatch.setattr(engine, "binary", lambda: "llama-server")
+    monkeypatch.setattr(engine, "models", lambda: [{"name": "m"}])
+    assert cli.main(["agent", "--json"]) == 1  # it is all there: the real reason counts
+    assert "llama-server not found" in capsys.readouterr().err
+
+
 # ---------- banner ----------
 
 def test_banner_without_terminal_is_plain_text_with_version(fake, proj):
@@ -265,6 +304,25 @@ def _trust(env: dict, folder: Path) -> None:
     store = Path(env["HOME"]) / ".config" / "mentat" / "access.json"
     store.parent.mkdir(parents=True, exist_ok=True)
     store.write_text(json.dumps({"trusted_folders": [str(folder.resolve())]}))
+
+
+def test_no_other_user_can_read_what_a_chat_saves(fake, proj, tmp_path):
+    env = fake({"turns": [{"content": "Hi."}]})
+    env |= {"XDG_DATA_HOME": str(tmp_path / "data"), "XDG_CACHE_HOME": str(tmp_path / "cache"), "MENTAT_TRACE": "1"}
+    home = Path(env["HOME"])
+    old = home / ".local/share/mentat/sessions"
+    old.mkdir(parents=True)     # from an older mentat
+    (home / ".mentat").mkdir()  # your own starters
+    old.parent.chmod(0o755)
+    r = run(["--model", "fake:1b", "--no-checks", "say hi"], env, proj)
+    assert r.returncode == 0, r.stderr
+    assert list(old.glob("*.json")) and list((tmp_path / "data/mentat/traces").iterdir())     # a chat and its trace were saved
+    for base in (home / ".local/share", home / ".cache", home / ".config", tmp_path / "data", tmp_path / "cache"):
+        assert (base / "mentat").stat().st_mode & 0o777 == 0o700
+    assert (home / ".mentat").stat().st_mode & 0o777 == 0o700
+    seen = [f for top in (home, tmp_path / "data", tmp_path / "cache") for at, dirs, files in os.walk(top)
+            if not {"mentat", ".mentat"} & set(Path(at).relative_to(tmp_path).parts) for f in files]
+    assert not seen     # nothing of mentat's lies outside those folders
 
 
 def _xterm(env: dict) -> dict:

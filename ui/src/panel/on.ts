@@ -13,7 +13,7 @@ import { addCard, dropOpen, skipCard, typedAnswer } from "./views/Cards";
 import { forgetPrompts, input, remember, sendTask, setInput, setReplyQuote, syncHint } from "./views/Composer";
 import { cxOpen, onContext } from "./views/Context";
 import { onDetails, onDetailsAct, ovNewChat, ovOpen } from "./views/Overview";
-import { chatsAct, onSessions, takeKeyboard } from "./views/Side";
+import { chatsAct, listChats, onSessions, takeKeyboard } from "./views/Side";
 import { onHosts, onSshActivity } from "./views/Hosts";
 import { onProgress, renderLive, TOOL_LABELS, waitingOnPerson } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
@@ -26,7 +26,7 @@ import { closeSettings, onSettings, openSettings } from "./views/Settings";
 import { onSecret } from "./views/Secret";
 import { hidePop } from "./views/StepPop";
 import { onStats, setRing } from "./views/Usage";
-import { clearWelcome, flashWelcomeNote } from "./views/Welcome";
+import { clearWelcome, flashWelcomeNote, showWelcome } from "./views/Welcome";
 import { dropFirst, offerFirst, setFirst } from "./first";
 import { look, newLine, replay } from "./fresh";
 import { notify, seen } from "./notify";
@@ -61,7 +61,7 @@ export function on(ev: Msg): void {
     case "notify": notify(ev.title, ev.text, ev.ended); return;
   }
   v.lastEventAt = Date.now();
-  if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && ev.gone) v.clearsDrawn = 0;  // no "cleared" comes any more
+  if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && (ev.gone || ev.type === "cancelled" && ev.back)) v.clearsDrawn = 0;  // no "cleared" comes any more
   if (v.clearsDrawn && OF_A_RUN.has(ev.type)) return;
   switch (ev.type) {
     case "ready": onReady(ev); break;
@@ -79,8 +79,8 @@ export function on(ev: Msg): void {
       ovNewChat();
       if (!ev.fresh && v.clearsDrawn) {  // already emptied: a message sent since then stays
         v.clearsDrawn--;
-        if (s.welcome) { setFirst(ev.first ?? ""); offerFirst(); }
-      } else { setFirst(ev.first ?? ""); emptyChat(!!ev.fresh); if (ev.fresh) closeSettings(); }
+        if (s.welcome) { if (ev.first !== undefined) setFirst(ev.first); offerFirst(); }
+      } else { if (ev.first !== undefined) setFirst(ev.first); emptyChat(!!ev.fresh); if (ev.fresh) closeSettings(); }
       break;
     case "chats_act": chatsAct(ev.act, ev.id); return;
     case "sides": document.body.classList.toggle("split", ev.split); document.body.classList.toggle("swapped", ev.swapped); return;
@@ -153,7 +153,7 @@ export function on(ev: Msg): void {
       break;
     case "tool_end": v.cmdOpen = false; jobEvent(s.curJob, ev); break;
     case "tool_output": { const text = cleanOut(ev.text); if (text) jobEvent(s.curJob, { type: "tool_output", text }); break; }
-    case "run_start": dropOpen(); if (s.busy) jobEvent(ensureJob(), ev); break;
+    case "run_start": dropOpen(); if (!s.busy) setBusy(true); jobEvent(ensureJob(), ev); break;  // not busy: a second message, whose run begins after the first one's answer
     case "heartbeat":
       if (ev.what === "person" && v.curPhase !== "person") waitingOnPerson();
       renderLive();
@@ -181,7 +181,7 @@ function onReady(ev: Ev<"ready">): void {
   v.clearsDrawn = 0;  // a restarted agent never answers the old one's clears
   if (typeof ev.orchestrator === "boolean") put((x) => { x.hasOrchestrator = ev.orchestrator === true; });
   if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
-  if (s.welcome) post({ type: "list_sessions" });
+  if (!s.busy) post({ type: "list_sessions" });  // for a page that opens again: a starting agent sends the list by itself
   setModel(ev.model || "");
   save({ model: s.modelName });
   // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.
@@ -293,8 +293,29 @@ function nextInQueue(): void {
   if (!s.queuePaused && s.queuedTasks.length && !s.queuedTasks.some((t) => t.sent)) sendNextQueued();
   else queueChanged();
 }
+/** Nothing works on the message just sent: it goes back into the box, with its pictures, as if it was never sent.
+ *  text: the message as mentat has it, for a page that loaded since then. */
+function takeBack(text: string): void {
+  const at = s.log.findIndex((i) => i.id === v.runAsk), tail = at < 0 ? [] : s.log.slice(at), back = tail.filter((i) => i.k === "user");
+  const images = back.flatMap((i) => i.images), words = back.map((i) => i.text).join("\n") || (back.length ? "" : text);
+  for (const i of tail) drop(i.id);  // one by one: the messages above stay as they are drawn
+  resetAssistant();
+  setBusy(false);
+  put((x) => {
+    x.pendingImages.unshift(...images);
+    for (const t of x.queuedTasks) t.sent = false;  // nobody has them
+    x.queuePaused = x.queuedTasks.length > 0;
+  });
+  flush();
+  if (!s.log.length) showWelcome(false);
+  chat.sync();
+  listChats();
+  if (words) setInput(words, true);
+  input.focus();
+}
 function onCancelled(ev: Ev<"cancelled">): void {
   if (ev.idle && !s.busy) return;
+  if (ev.back) { takeBack(ev.text || ""); return; }
   keepSaid();
   chat.still(() => {
     put((x) => {

@@ -1,6 +1,7 @@
 """Starting and stopping llama.cpp's server (docs/plans/llama-server.md)."""
 import argparse
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -72,7 +73,7 @@ def test_start_is_private_and_stop_ends_it(home, monkeypatch):
     assert len(key) > 30 and key not in " ".join(args) and llamacpp.headers()["Authorization"] == f"Bearer {key}"
     assert all(stat.S_IMODE((home / f).stat().st_mode) == 0o600 for f in ("key", "models.ini", "server.log"))
     assert "already runs" in engine.start() and "  gemma4:12b  (loaded)" in engine.status()
-    assert "\nllama.cpp: running on http" in engine.status()  # the panel reads both lines (vscode-extension/engine.js)
+    assert "\nllama.cpp: running on http" in engine.status()  # the page reads both lines (webengine.py)
     assert engine.stop() == "llama.cpp stopped" and not llamacpp.running()
     assert engine.stop() == "llama.cpp is not running"
 
@@ -156,12 +157,76 @@ def test_never_replaces_a_server_it_cant_reach_or_trusts_a_stranger(home, monkey
         with pytest.raises(RuntimeError, match="not answering"):
             engine.start()
     assert (home / "key").read_text() == key
+
+
+@pytest.mark.parametrize("late", [False, True])
+def test_two_mentats_on_one_computer_each_get_a_port(home, tmp_path, monkeypatch, late):
+    """Two distros in WSL share one network, and so do two accounts. The second one said "another program answers"."""
+    first = int(llamacpp.api().rsplit(":", 1)[1])
+    monkeypatch.delenv("MENTAT_LLAMACPP_API")
+    monkeypatch.setattr(llamacpp, "API", f"http://127.0.0.1:{first}")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        monkeypatch.setattr(engine, "PORTS", (first, s.getsockname()[1]))
+    engine.start()
+    theirs, key = engine._pid(), (home / "key").read_text()
+    other = tmp_path / "other"
+    other.mkdir()
+    (home / "llama.cpp").rename(other / "llama.cpp")
     with monkeypatch.context() as m:
-        m.setattr(llamacpp, "API", llamacpp.api())
-        m.delenv("MENTAT_LLAMACPP_API")
-        m.setattr(engine, "_pid", lambda: 0)
-        with pytest.raises(RuntimeError, match="another program"):
+        m.setattr(engine, "DIR", other)
+        m.setattr(llamacpp, "KEY_FILE", other / "key")
+        m.setattr(engine, "_free", lambda port, real=engine._free, seen=[]: late and not seen and not seen.append(1) or real(port))
+        assert not llm.running()  # an answer from the other one's server doesn't count
+        assert f":{engine.PORTS[1]}: " in engine.start() and (other / "key").read_text() != key
+        assert llm.running() and "already runs" in engine.start() and engine._pid() != theirs
+        assert engine.stop() == "llama.cpp stopped"
+        m.setattr(engine, "_free", lambda port: False)
+        with pytest.raises(RuntimeError, match="every port"):
             engine.start()
+    assert engine._pid() == theirs and llamacpp.running() and llamacpp.api().endswith(f":{first}")
+    (home / "port").unlink()  # an engine from before mentat wrote it down
+    assert "already runs" in engine.start() and engine.ours()
+
+
+def test_a_stranger_on_the_port_gets_no_chat_and_no_key(home, monkeypatch):
+    """mentat talks only to its own engine."""
+    got = []
+
+    class Stranger(Handler):
+        def do_GET(self):  # noqa: N802
+            got.append((self.path, self.headers["Authorization"]))
+            super().do_GET()
+
+        def do_POST(self):  # noqa: N802
+            got.append((self.path, self.headers["Authorization"]))
+            self.send_error(500)
+
+    srv = serve(monkeypatch, Stranger)
+    monkeypatch.delenv("MENTAT_LLAMACPP_API")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        monkeypatch.setattr(engine, "PORTS", (s.getsockname()[1],))
+    home.mkdir(exist_ok=True)
+    for name, text in (("port", srv.server_port), ("key", "secret"), ("pid", 2**22 + 1)):
+        (home / name).write_text(f"{text}\n")
+    try:
+        assert llamacpp.running() and not engine.up() and "not running" in engine.status()
+        assert "Authorization" not in llamacpp.headers() and not any(m["loaded"] for m in engine.models())
+        monkeypatch.setenv("HOME", str(home))
+        (home / ".local/share/mentat").mkdir(parents=True)
+        (home / ".local/share/mentat/engine").symlink_to(home)
+        assert not gpuqueue.engine()["up"]
+        with pytest.raises(RuntimeError, match="HTTP 501"):  # mentat's own, started again on another port
+            llm.chat(llm.body("gemma4:12b", [{"role": "user", "content": "hi"}], 8192), 10)
+        assert {path for path, _ in got} == {"/health"} and not any(key for _, key in got)
+        waited = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=10)  # opened before the engine moved
+        with pytest.raises(RuntimeError, match="HTTP 501"):
+            list(llm._send(waited, "/v1/chat/completions", b"{}", []))
+        assert {path for path, _ in got} == {"/health"}
+        assert engine.up() and gpuqueue._llamacpp("/models")["data"]
+    finally:
+        srv.shutdown()
 
 
 def test_stop_leaves_a_reused_pid_alone(home):
@@ -327,8 +392,8 @@ def test_setup_on_llamacpp_never_touches_ollama(home, monkeypatch, capsys):
     monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
     for name in ("api", "installed"):
         monkeypatch.setattr(cli.ollama, name, lambda *a, **k: pytest.fail("Ollama isn't needed"))
-    assert cli.main(["setup", "--dry-run", "--tier", "medium", "--skip-vscode"]) == 0
-    assert "[1/4] llama.cpp" in capsys.readouterr().out
+    assert cli.main(["setup", "--dry-run", "--tier", "medium"]) == 0
+    assert "[1/5] llama.cpp" in capsys.readouterr().out
 
 
 def test_callers_find_models_and_restart_a_dead_server(home, monkeypatch):
@@ -375,6 +440,31 @@ def test_offline_uninstall_and_fresh_without_ollama(home, monkeypatch, tmp_path,
     assert cli.main(["uninstall", "--yes"]) == 0 and not llamacpp.running()
     assert not home.exists() and not llamacpp.CONFIG.exists()
     assert (tmp_path / "models" / "gemma4-12b").exists()  # only `--models` deletes those
+
+
+def test_uninstall_takes_the_program_and_asks_before_what_is_yours(home, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cli.ollama, "installed", lambda: False)
+    monkeypatch.setattr(offline, "turn_off", lambda r: None)
+    share, tool, asked = home.parent, tmp_path / "tools" / "mentat", []
+    (share / "sessions").mkdir(parents=True, exist_ok=True)
+    (share / "sessions" / "a.json").write_text("{}")
+    mine = tmp_path / "settings"
+    mine.mkdir(), (mine / "rules.md").write_text("mine")
+    monkeypatch.setattr(cli.settings, "folder", lambda: mine)
+    tool.mkdir(parents=True)
+    (tool / "uv-receipt.toml").write_text("")
+    monkeypatch.setattr(cli.sys, "prefix", str(tool))
+    ran, real = [], subprocess.run
+    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: ran.append(cmd[1:]) or subprocess.CompletedProcess(cmd, 0, "", "")
+                        if cmd[1:3] == ["tool", "uninstall"] else real(cmd, **kw))
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda q: asked.append(q) or ("y" if len(asked) == 1 else ""))
+    assert cli.main(["uninstall"]) == 0 and ran == [["tool", "uninstall", "mentat"]]
+    assert len(asked) == 4 and (mine / "rules.md").exists() and (share / "sessions" / "a.json").exists() and (tmp_path / "models" / "gemma4-12b").exists()
+    assert "your settings and rules" in (said := capsys.readouterr().out) and "your chats" in said
+    assert cli.main(["uninstall", "--yes", "--chats", "--models"]) == 0 and mine.exists()  # a second time does no harm
+    assert cli.main(["uninstall", "--yes", "--settings"]) == 0 and not mine.exists() and "your settings" not in capsys.readouterr().out.split("Done.")[-1]
+    assert not (share / "sessions").exists() and not (tmp_path / "models" / "gemma4-12b").exists()
 
 
 def test_offline_mode_from_ollama_survives_the_move(monkeypatch, tmp_path):

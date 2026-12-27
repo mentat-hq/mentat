@@ -50,7 +50,7 @@ _ENV_SKIP = (
     " or test_no_experiment_is_past_its_end_date"  # reads today's date: an old commit fails it for good
 )
 REGRESSION = [f'uv run --group dev pytest -q -p no:cacheprovider -k "not ({_ENV_SKIP})"',
-              "node --check vscode-extension/extension.js"]
+              "[ ! -f vscode-extension/extension.js ] || node --check vscode-extension/extension.js"]  # commits before Dec 28 2026 have it
 DENY = re.compile(r"(^|[;&|]\s*|\s)(sudo|ssh|scp|rsync|curl|wget|pip install|npm (install|i)\b|git push|git reset --hard|"
                   r"rm -rf /|rm -rf ~|gh |code |systemctl|ollama (rm|pull))")
 STALL_S = 90
@@ -207,6 +207,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
            "--auto-edit", "--incognito"] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
            "MENTAT_TRACE_SOURCE": "bench", "MENTAT_TASK_ID": task["id"],
+           "MENTAT_REQUESTS": str(events_path.with_name("requests.jsonl").resolve()),
            "MENTAT_DEADLINE": str(int(time.time() + limit)), **(switches or {})}  # #649: no late retry worker
     p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, bufsize=1)

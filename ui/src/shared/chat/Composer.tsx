@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { LineIcon } from "./icons";
+import { ENTER, LineIcon } from "./icons";
 
 /** What the owner of a composer can do with it from outside. */
 export interface ComposerHandle {
@@ -53,7 +53,7 @@ export function Composer(p: ComposerProps): JSX.Element {
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }} />
       <div class="composer-bar">
         <button class={["icon-btn send-btn", p.cls.send, { ready: !p.disabled && !!text().trim() }]} data-tip="Send (Enter)" aria-label="Send" onClick={submit}>
-          <LineIcon d="M3 8h9.5M8.5 4l4 4-4 4" w={2} />
+          <LineIcon d={ENTER} w={1.4} />
         </button>
       </div>
     </div>

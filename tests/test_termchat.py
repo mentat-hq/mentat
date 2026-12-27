@@ -134,6 +134,15 @@ def test_the_box_stays_while_an_answer_streams_and_the_window_changes(talk):
     assert [int(n) for n in re.findall(r"line (\d+) 日本 (?:long )*\|", talk.term.all())] == list(range(60))
 
 
+def test_the_model_that_loads_is_named_until_it_reads(talk):
+    talk.inp.send_text("go\r")
+    talk.until(lambda: talk.chat.doing)
+    talk.event("progress", phase="loading")
+    talk.until(lambda: talk.chat.doing == talk.chat.loading and talk.chat.loading.startswith("loading "))
+    talk.event("progress", phase="reading")
+    talk.until(lambda: talk.chat.doing == "thinking")
+
+
 def test_a_stop_typed_during_a_run_stops_it(talk):
     talk.inp.send_text("tidy the tests\r")
     talk.until(lambda: len(talk.got) == 1)

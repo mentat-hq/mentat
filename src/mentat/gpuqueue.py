@@ -185,10 +185,19 @@ def under_lock(pid):
 
 def _llamacpp(path, body=None, timeout=30):
     """Ask mentat's llama.cpp server on this machine. Raises OSError or ValueError when there is none."""
-    with open(os.path.expanduser("~/.local/share/mentat/engine/key")) as f:
+    home = os.path.expanduser("~/.local/share/mentat/engine/")
+    with open(home + "key") as f:
         key = f.read().strip()
     api = os.environ.get("MENTAT_LLAMACPP_API", "").rstrip("/")
-    api = api if api.startswith("http://127.0.0.1:") and api[17:].isdigit() else "http://127.0.0.1:11435"
+    if not (api.startswith("http://127.0.0.1:") and api[17:].isdigit()):
+        with open(home + "pid") as f, open(f"/proc/{int(f.read())}/cmdline") as cmd:
+            if "/engine/models.ini" not in cmd.read():
+                raise OSError("mentat's llama.cpp isn't running")  # whatever answers there now is another program
+        try:  # as llamacpp.api(): the port that engine.start() found free
+            with open(home + "port") as f:
+                api = f"http://127.0.0.1:{int(f.read())}"
+        except (OSError, ValueError):
+            api = "http://127.0.0.1:11435"
     req = urllib.request.Request(api + path, data=body and json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:

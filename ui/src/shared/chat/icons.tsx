@@ -2,11 +2,16 @@ import { Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
 type IconProps = { d: string; w: number };
+/** The cog for Settings: eight teeth and the hole. */
+export const COG = "M6.8 3.4L7 1.8L9 1.8L9.2 3.4L10.4 4L11.7 2.9L13.1 4.3L12 5.6L12.6 6.8L14.2 7L14.2 9L12.6 9.2L12 10.4L13.1 11.7L11.7 13.1L10.4 12L9.2 12.6L9 14.2L7 14.2L6.8 12.6L5.6 12L4.3 13.1L2.9 11.7L4 10.4L3.4 9.2L1.8 9L1.8 7L3.4 6.8L4 5.6L2.9 4.3L4.3 2.9L5.6 4zM10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0z";
 /** A folded group: three dots say that more is in it. An open one shows nothing in their place. */
 export const MORE = "M4 8h.01M8 8h.01M12 8h.01";
 /** An arrow takes you somewhere. Its head is curved and thin, never a chevron. */
 export const DOWN = "M8 3v9.6M4.7 9.2c1.7.7 2.8 1.8 3.3 3.4.5-1.6 1.6-2.7 3.3-3.4";
 export const RIGHT = "M3.4 8h9.2M9.2 4.7c.7 1.7 1.8 2.8 3.4 3.3-1.6.5-2.7 1.6-3.4 3.3";
+export const UP = "M8 12.6V3M4.7 6.4c1.7-.7 2.8-1.8 3.3-3.4.5 1.6 1.6 2.7 3.3 3.4";
+/** The Enter key as it is drawn on a keyboard: on key signs, and on every button that Enter presses to send. */
+export const ENTER = "M12.6 4v2.6a2 2 0 0 1-2 2H4M6.4 6C5.8 7.4 5 8.2 3.6 8.6 5 9 5.8 9.8 6.4 11.2";
 export const LEFT = "M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3";
 /** One 16 px line icon: a path and its stroke width. */
 export const LineIcon = (p: IconProps): JSX.Element =>

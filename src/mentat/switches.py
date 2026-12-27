@@ -15,6 +15,7 @@ import re
 # Past that day scripts/ci_guards.py and the tests fail until the switch is on for good or deleted.
 ENDS: dict[str, str] = {
     "NETGATE": "2027-01-09",
+    "OUTSIDE": "2027-01-10",
     "CHART_TOOL": "2027-01-09",  # the search and the charts as a tool; test: "why is this going bad" on seven files of bench/ladder/data-demo.py, 6 right
 }
 NAMES = list(ENDS)

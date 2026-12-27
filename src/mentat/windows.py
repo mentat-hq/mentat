@@ -1,9 +1,11 @@
-"""Windows side: get WSL + VS Code ready, then run the Linux setup inside WSL."""
+"""Windows side: get WSL ready, then run the Linux setup inside WSL."""
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -11,12 +13,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import vscode
+from . import release
 from .system import Runner
 
 DISTRO = "Ubuntu"
 MAIN_SOURCE = "git+https://github.com/mentat-hq/mentat"
 RELEASES = "https://github.com/mentat-hq/mentat/releases/download/"
+INSTALLER = "irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1 | iex"
 
 
 def own_source() -> str | None:
@@ -29,6 +32,8 @@ def own_source() -> str | None:
         return None
     if str(info.get("url")).startswith(RELEASES) and info["url"].endswith(".whl"):
         return info["url"]
+    if url := release.own_url(str(info.get("url"))):
+        return url
     vcs = info.get("vcs_info") or {}
     if vcs.get("vcs") != "git" or not info.get("url"):
         return None
@@ -144,6 +149,19 @@ def has_user(distro_users_out: str) -> bool:
     return bool(name) and name != "root"
 
 
+def whoami(out: subprocess.CompletedProcess | None = None) -> str:
+    """The Linux user that WSL starts with, or '' when the Linux doesn't answer: wsl.exe prints its own errors where the name would be."""
+    out = out or _wsl("--", "id", "-un")
+    name = out.stdout.strip()
+    return name if out.returncode == 0 and re.fullmatch(r"[^\s:/-][^\s:/]*", name) else ""
+
+
+def has_avx2() -> bool:
+    """AlmaLinux 10 doesn't start without it. True where Windows can't tell."""
+    kernel = getattr(getattr(ctypes, "windll", None), "kernel32", None)
+    return not kernel or platform.machine() != "AMD64" or bool(kernel.IsProcessorFeaturePresent(40))  # PF_AVX2_INSTRUCTIONS_AVAILABLE
+
+
 # Not networkingMode=mirrored: it changes how localhost services reach WSL and broke a working setup. Try the light keys first.
 WSL_NET_KEYS = {"dnsTunneling": "true"}  # same as the known-working setup; no mirrored, no autoProxy
 NET_PROBE = """\
@@ -164,7 +182,8 @@ NET_HINTS = (
     "  - Pages hang on a VPN: lower the MTU (sudo ip link set dev eth0 mtu 1350).\n"
 )
 WSL_BLOCKED = (
-    "\n  If Windows asked for a restart, restart and run the same command again. Otherwise Windows would not install WSL. That is usually a company policy or a Windows feature that is switched off.\n"
+    "\n  WSL is not installed yet. If Windows asked for permission and nobody clicked Yes in time, try again. If it asked for a restart, restart first.\n"
+    "  Otherwise it is usually a company policy or a Windows feature that is switched off.\n"
     "  Ask your IT team to allow WSL 2 (the 'Windows Subsystem for Linux' and 'Virtual Machine Platform' features),\n"
     "  or run mentat on a Linux machine. Details: https://learn.microsoft.com/windows/wsl/install\n"
 )
@@ -404,7 +423,7 @@ def create_user(r: Runner) -> bool:
     r.run(root + ["sh", "-c", "sed -i '/^default=/d' /etc/wsl.conf 2>/dev/null; grep -qs '^\\[user\\]' /etc/wsl.conf || "
                   f"printf '\\n[user]\\n' >> /etc/wsl.conf; sed -i '/^\\[user\\]/a default={name}' /etc/wsl.conf"], check=False)
     r.run(["wsl.exe", "--terminate", DISTRO], check=False)
-    if not has_user(_wsl("--", "id", "-un").stdout):
+    if not has_user(whoami()):
         return False
     finish_first_run(r)
     return True
@@ -602,6 +621,13 @@ def choose_distro(rows: list[tuple[str, bool, int]], assume_yes: bool, dry_run: 
     return default, False
 
 
+def paste_again(pick: str = "") -> str:
+    """The line that starts setup once more. After a restart nothing in the window shows it, and nothing knows what was set."""
+    keep = {"MENTAT_REF": os.environ.get("MENTAT_REF", ""), "MENTAT_YES": "1" if os.environ.get("MENTAT_YES") == "1" else "", "MENTAT_DISTRO": pick}
+    env = "".join(f"$env:{name}='{value.replace(chr(39), chr(39) * 2)}'; " for name, value in keep.items() if value)
+    return f"open PowerShell and paste this line:\n\n    {env}{INSTALLER}\n"
+
+
 def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
     """Returns True when the distro is ready to use; False when the person must finish a step first.
 
@@ -615,10 +641,13 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
         DISTRO = target
     if needs_install:
         image = target
+        if image == INSTALLABLE[1] and not has_avx2():
+            print(f"\n  This processor is too old for AlmaLinux 10, take Ubuntu: {paste_again(INSTALLABLE[0])}")
+            return False
         use_name = image in DISTRO_NAMES and wsl_supports_name()
         DISTRO = DISTRO_NAMES[image] if use_name else image
         install_cmd = ["wsl.exe", "--install", "-d", image, *(["--name", DISTRO] if use_name else []), "--no-launch"]
-        print(f"\n[1/4] Installing WSL with {DISTRO} (Windows may ask for permission)")
+        print(f"\n[1/3] Installing WSL with {DISTRO} (Windows may ask for permission)")
         res = r.run(install_cmd, check=False)  # never opens a Linux shell
         if r.dry_run:
             return True
@@ -634,88 +663,32 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
             register_with_launcher()
         if DISTRO not in distros():
             if res.returncode == 0:
-                print(f"\n  {DISTRO} is installed, but Windows needs a restart first. Restart, then run the same mentat setup command again.\n")
+                print(f"\n  Windows needs a restart before it can install {DISTRO}. Restart, then {paste_again(image)}")
             elif DISTRO == "Ubuntu":
-                print(WSL_BLOCKED)
+                print(f"{WSL_BLOCKED}\n  To try again, {paste_again(image)}")
             else:
-                print(f"\n  Could not install {DISTRO}. If Windows asked for a restart, restart and run the same command again.\n"
-                      "  Otherwise run 'wsl --update' in PowerShell and try again, or run again and press Enter for Ubuntu.\n")
+                print(f"\n  Could not install {DISTRO}. If Windows asked for a restart, restart first. Otherwise run 'wsl --update' in PowerShell.\n"
+                      f"  Then {paste_again(image)}\n  For Ubuntu instead, write 'Ubuntu' in place of '{image}'.\n")
             return False
     if next((v for n, _, v in wsl_list() if n == DISTRO), 2) == 1:  # covers an existing distro and the one just installed
         print(f"\n  {DISTRO} runs on WSL 1, which mentat can't use. Run: wsl --set-version {DISTRO} 2")
-        print("  then run the same mentat setup command again.\n")
+        print(f"  Then {paste_again()}")
         return False
     if r.dry_run:
         return True
-    if not has_user(_wsl("--", "id", "-un").stdout):
+    first = _wsl("--", "id", "-un")
+    if first.returncode and first.stdout.strip():  # what wsl.exe itself says; without a word, making the user shows what is wrong
+        print(f"\n  {DISTRO} doesn't start. WSL says:\n\n    " + "\n    ".join(first.stdout.split("\n")).strip() + "\n")
+        if DISTRO.lower() in ALMA10_NAMES:
+            print("  AlmaLinux 10 needs a processor with AVX2. Ubuntu runs without it.\n")
+        print(f"  Once it's fixed, {paste_again()}")
+        return False
+    if not has_user(whoami(first)):
         if not create_user(r):
-            print("\n  Could not set up the Linux user. Run the same mentat setup command again.\n")
+            print(f"\n  Could not set up the Linux user. To try again, {paste_again()}")
             return False
         print(f"  {DISTRO} is ready.")
     return True
-
-
-VSCODE_INSTALL_TIMEOUT = 600
-VSCODE_URL = "https://code.visualstudio.com/download"
-
-
-def run_with_progress(cmd: list[str], what: str, timeout: int, tick: int = 30) -> int | None:
-    """Run a slow command with a "still working" line every `tick` seconds. None = timed out (and killed)."""
-    import time
-    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    start = time.monotonic()
-    while True:
-        try:
-            return proc.wait(timeout=tick)
-        except subprocess.TimeoutExpired:
-            waited = int(time.monotonic() - start)
-            if waited >= timeout:
-                proc.kill()
-                return None
-            print(f"  still {what}... {waited // 60}m{waited % 60:02d}s", flush=True)
-
-
-def install_vscode(r: Runner) -> None:
-    """winget can hang behind a hidden prompt or a slow VPN: show progress, give it ten minutes, then say what to do."""
-    cmd = ["winget", "install", "-e", "--id", "Microsoft.VisualStudioCode", "--source", "winget", "--scope", "user",
-           "--silent", "--accept-package-agreements", "--accept-source-agreements",
-           # the Inno Setup installer otherwise launches Code at the end and waits for it
-           "--override", "/VERYSILENT /NORESTART /MERGETASKS=!runcode"]
-    if r.dry_run:
-        r.run(cmd)
-        return
-    print("  Installing VS Code (usually 2-5 minutes)...", flush=True)
-    try:
-        rc = run_with_progress(cmd, "installing VS Code", VSCODE_INSTALL_TIMEOUT)
-    except OSError as e:
-        print(f"  ! Could not run winget ({e}). Install VS Code from {VSCODE_URL} and run setup again.")
-        return
-    if rc is None:
-        print(f"  ! The VS Code install took over {VSCODE_INSTALL_TIMEOUT // 60} minutes, so setup stopped waiting. "
-              f"Install it from {VSCODE_URL} and run setup again.")
-    elif rc != 0:
-        print(f"  ! winget exited with code {rc}. Install VS Code from {VSCODE_URL} if it is still missing.")
-
-
-def ensure_vscode(r: Runner, ask) -> str | None:
-    print("\n[2/4] VS Code")
-    code = vscode.find_code("windows")
-    if not code:
-        install_vscode(r)
-        code = vscode.find_code("windows")
-    elif code:
-        vscode.check_version(r, code, "windows", ask)
-    if code:
-        if not r.dry_run and vscode.REMOTE_WSL in vscode.extensions(code):
-            print("  [ok]   WSL extension already installed")
-        else:
-            vscode.install_extension(r, code, vscode.REMOTE_WSL)
-        settings = vscode.user_settings_path("windows")
-        if settings:
-            vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
-    elif not r.dry_run:
-        print("  ! VS Code was not found after install; open a new terminal and run setup again.")
-    return code
 
 
 def inner_source(source: str) -> str:
@@ -728,7 +701,7 @@ def inner_source(source: str) -> str:
 
 
 def setup_command(src: str, forward: list[str]) -> str:
-    """Run setup from `src` with uvx. A release can be older than what `mentat update` installed from main, so when
+    """Run setup from `src` with uvx. A release can be older than a mentat installed from main, so when
     `src` is a release wheel and the mentat in Linux is newer, that one runs setup and is kept."""
     args = "".join(" " + shlex.quote(a) for a in forward)
     fetch = f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows{args} --source {shlex.quote(src)}"
@@ -749,7 +722,7 @@ def setup_command(src: str, forward: list[str]) -> str:
 
 
 def run_inside(r: Runner, source: str, forward: list[str]) -> int:
-    print(f"\n[3/4] Running setup inside WSL ({DISTRO})")
+    print(f"\n[2/3] Running setup inside WSL ({DISTRO})")
     src = inner_source(source) if not r.dry_run else source
     yes = "export MENTAT_YES=1; " if "--yes" in forward else ""
     script = (
@@ -759,7 +732,7 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
         "export PATH=\"$HOME/.local/bin:$PATH\"; "
         + setup_command(src, forward)
     )
-    user = [] if r.dry_run else ["-u", _wsl("--", "id", "-un").stdout.strip() or "root"]  # the configured user, explicitly
+    user = [] if r.dry_run else ["-u", whoami() or "root"]  # the configured user, explicitly
     if user == ["-u", "root"]:
         user = []
     res = r.run(["wsl.exe", "-d", DISTRO, *user, "--cd", "~", "--exec", "bash", "-lc", script]  # --exec: no outer shell expands the $ in the script
@@ -767,20 +740,17 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     return res.returncode
 
 
-def setup(r: Runner, source: str | None, forward: list[str], ask=lambda q: False, assume_yes: bool = False) -> int:
+def setup(r: Runner, source: str | None, forward: list[str], assume_yes: bool = False) -> int:
     select_distro()
     if not ensure_wsl(r, assume_yes):
         return 0
     ensure_network(r)
-    ensure_vscode(r, ask)
     rc = run_inside(r, source or DEFAULT_SOURCE, forward)
     if rc != 0:
         print("\n  Setup inside WSL failed; see the messages above.")
         return rc
-    print(f"\n[4/4] Done. Try it: open {DISTRO} from the Start menu (or run: wsl -d {DISTRO}) and run")
-    print("  mentat demo")
-    print("  It opens a small project with bugs in VS Code (connected to WSL).")
-    print("  Then open the project and follow TRY.md.")
+    print("\n[3/3] Done. Open it: search for \"mentat\" in the Start menu.")
+    print(f"  In a terminal: open {DISTRO} from the Start menu (or run: wsl -d {DISTRO}), then run mentat")
     if DISTRO == "almalinux10-rhel":
         print(ALMA_NOTE)
     return 0

@@ -40,7 +40,7 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
 - `scripts/pr_watch.py` closes an agent's PR (a branch of this repo named `claude/*`, `agy/*` or `mentat/*`, or with the attribution line) open 15
   minutes that is a draft, un-armed, conflicting, or has a check that failed over 10 minutes ago. `needs-review`
   exempts it, and a drop from the merge queue starts the 15 minutes again. Anyone else's PR is never closed: a conflict or failed check gets one friendly comment.
-- At most 3 open Claude PRs that change mentat itself: at most 1 for the extension UI and 1 for CI/release (`scripts/`
+- At most 3 open Claude PRs that change mentat itself: at most 1 for the page and 1 for CI/release (`scripts/`
   counts as CI/release). UI pieces that passed together on the maintainer's PC may stack inside the 3.
 - Agent core (`src/mentat/`) may use every place left in the 3, when for each pair of open PRs:
   - they share no file, tests included;
@@ -59,8 +59,8 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
 ## Reviews before commit
 
 - Agent core, steering prompts, architecture, CI, security, or any diff over 150 lines: one `review-high` pass.
-- UI: `review-high` on the mockup. UI code of 150 lines or fewer then relies on the real VS Code check and the
-  fidelity gate.
+- UI: `review-high` on the mockup. UI code of 150 lines or fewer then relies on its recipes, and on
+  the fidelity gate once it runs again (docs/mockups.md).
 - Docs, dev scripts and mechanical diffs: `review-low`, optional. A review the person asks for is always `review-high`.
 
 ## Which rule wins

@@ -1,13 +1,14 @@
-"""src/mentat/capabilities.json is the CLI/VS Code parity registry (issue 415).
+"""src/mentat/capabilities.json is the parity registry of the CLI and the page (issue 415).
 
-Anything a user can do in the CLI must also be possible in the VS Code UI, and the other way round. Each row lists
+Anything a user can do in the CLI must also be possible on the page, and the other way round. Each row lists
 the CLI side and the UI side of one capability. A row missing a side needs `exempt` (cli-only, ui-only or backlog)
 and a reason. This test fails when a row lacks a side without that, when an exemption is inconsistent, when a
-CLI subcommand/flag, slash command, package.json command/setting or panel event is claimed by no row, or when a row
+CLI subcommand/flag, slash command, setting or message of the page is claimed by no row, or when a row
 claims something that no longer exists. Add the row first, then the code. `backlog` rows are known gaps: the list
 only shrinks. Like test_events.py it checks names, not behaviour.
 """
 import argparse
+import functools
 import json
 import re
 import sys
@@ -16,9 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 ROWS = json.loads((ROOT / "src" / "mentat" / "capabilities.json").read_text())["capabilities"]
-# panel events that are plumbing, not something a user does
-PLUMBING = {"queue", "webview_ready", "details", "details_act", "details_show", "draft", "worker_event", "chats", "sides", "settings", "access_status", "quit", "open_file", "open_output",
-            "run_in_terminal", "hosts", "panel_focus", "here", "show_chat"}
+# messages of the page that are plumbing, not something a user does
+PLUMBING = {"queue", "webview_ready", "seen", "draft", "project_leave", "hosts", "here", "open_link"}
 KEYS = {"key:Ctrl-C", "key:y/N prompt"}  # terminal keys: named, not discoverable
 # Known gaps (issue 415). Closing one removes its row's `exempt`; nothing may be added here.
 BACKLOG = {"chat-context-window", "chat-sampling", "chat-hardware", "doctor", "offline",
@@ -27,6 +27,7 @@ BACKLOG = {"chat-context-window", "chat-sampling", "chat-hardware", "doctor", "o
 EMPTY_SIDE = {"cli-only": "ui", "ui-only": "cli"}
 
 
+@functools.cache
 def cli_surfaces() -> set[str]:
     from mentat import cli, commands
     out = {c for c, _a, _d in commands.COMMANDS}
@@ -46,21 +47,27 @@ def cli_surfaces() -> set[str]:
     return out
 
 
+@functools.cache
 def ui_surfaces() -> set[str]:
-    ext = ROOT / "vscode-extension"
-    pkg = json.loads((ext / "package.json").read_text())["contributes"]
-    out = {"command:" + c["command"] for c in pkg["commands"]}
-    out |= {"setting:" + k for k in pkg["configuration"]["properties"]}
-    # Settings page rows that show or change something outside VS Code settings (`info: "x"` in SECTIONS).
-    out |= {"settings:" + k for k in re.findall(r'\binfo: "([a-z_]+)"', (ext / "settings" / "panel.js").read_text())}
-    types = set(re.findall(r'msg\.type === "([a-z_]+)"', (ext / "extension.js").read_text()))
-    src = (ROOT / "src" / "mentat" / "agent.py").read_text()
-    body = src[src.index("def json_repl"):].split("\ndef ", 1)[0]
-    types |= set(re.findall(r'\bkind == "([a-z_]+)"', body))
-    for tup in re.findall(r"\bkind in \(([^)]*)\)", body):
-        types |= set(re.findall(r'"([a-z_]+)"', tup))
-    return out | {"event:" + t for t in types - PLUMBING}
+    """What the page can ask for: the settings, the rows about mentat itself, and each message that webhost.py takes from it."""
+    from mentat import settings, webhost
+    from mentat.websettings import SECTIONS
+    out = {"setting:" + k for k in settings.TABLE}
+    out |= {"settings:" + row["info"] for _, _, rows in SECTIONS for row in rows if "info" in row}
+    return out | {"event:" + t for t in _messages(webhost) - PLUMBING}
 
+
+def _messages(webhost) -> set[str]:
+    src = Path(webhost.__file__).read_text()
+    types = set(webhost.PLAIN)
+    for part in (webhost.Projects, webhost.Settings, webhost.Engine, webhost.Files):
+        types |= part.KINDS
+    for name in ("on_message", "_from_page"):
+        body = re.search(rf"\n    def {name}\b.*?(?=\n    def |\n\n\n)", src, re.S).group()
+        types |= set(re.findall(r'\bkind == "([a-z_]+)"', body))
+        for several in re.findall(r"\bkind in [({]([^)}]*)[)}]", body):
+            types |= set(re.findall(r'"([a-z_]+)"', several))
+    return types
 
 
 def _claims(side: str) -> list[str]:
@@ -96,8 +103,8 @@ def test_keys_and_plumbing_are_known():
     for r in ROWS:
         for c in r["cli"] + r["ui"]:
             assert not c.startswith("key:") or c in KEYS, f"{r['id']}: unknown key claim {c}"
-    code = "".join(f.read_text() for f in [ROOT / "vscode-extension" / "extension.js", ROOT / "src" / "mentat" / "agent.py"])
-    stale = sorted(t for t in PLUMBING if f'"{t}"' not in code)
+    from mentat import webhost
+    stale = sorted(PLUMBING - _messages(webhost))
     assert not stale, f"PLUMBING lists names that no longer exist: {stale}"
 
 

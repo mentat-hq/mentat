@@ -12,6 +12,7 @@ import os
 import secrets
 import shutil
 import signal
+import socket
 import subprocess
 import time
 import urllib.error
@@ -23,6 +24,8 @@ DIR = llamacpp.KEY_FILE.parent
 MODELS = Path(os.environ.get("MENTAT_MODELS_DIR") or DIR.parent / "models")  # one folder per model, "gemma4:12b" -> gemma4-12b/
 IDLE_SECONDS = 600              # then a model leaves the GPU; the next request loads it again
 MARGIN_MB = 1024                # GPU memory kept free; the server doesn't count a model's vision file (~0.2-1 GB)
+PORTS = range(11435, 11455)      # the first free one: distros in WSL share one network, and accounts share a computer
+NOT_READY = 75                  # the agent's exit code when llama.cpp or the model isn't downloaded yet
 IMAGE_TOKENS = 512              # gemma's default shows a 300 px panel at ~100 tokens and misreads it; 512 enlarges it and fits one batch
 CACHE_MB, CACHE_MB_CPU = 2048, 512  # RAM per model for earlier prompts. The server's own default is 8 GB
 
@@ -132,12 +135,9 @@ def start(wait: float = 20) -> str:
     with _lock():
         with contextlib.suppress(OSError):  # an old choice of Ollama no longer counts
             llamacpp.CONFIG.unlink(missing_ok=True)
-        up, ours = llamacpp.running(), _pid()
-        if up and (ours or os.environ.get("MENTAT_LLAMACPP_API")):  # the variable names a server started by hand
+        if up():
             return f"llama.cpp already runs on {llamacpp.api()}"
-        if up:
-            raise RuntimeError(f"another program answers on {llamacpp.api()}; mentat won't send your chats to it")
-        if ours:  # a new key would lock everyone out of it, and its models would stay in GPU memory
+        if _pid():  # a new key would lock everyone out of it, and its models would stay in GPU memory
             raise RuntimeError("llama.cpp is running but not answering; run `mentat engine stop`, then try again")
         server = binary()
         if not server:
@@ -145,27 +145,62 @@ def start(wait: float = 20) -> str:
         names = _write_preset()
         if not names:
             raise RuntimeError(f"no model files in {MODELS}; run `mentat engine get {hardware.detect().model}`")
-        key = secrets.token_urlsafe(32)
-        _private(DIR / "key", key + "\n")
         with contextlib.suppress(FileNotFoundError):  # the last run's log says why it died
             (DIR / "server.log").replace(DIR / "server.log.1")
         _private(DIR / "server.log", "")
         # LLAMA_* and AIP_* variables set the server's flags too, so one left in the shell could open it up.
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_", "AIP_", "MENTAT_"))}
-        env["LLAMA_API_KEY"] = key  # each loaded model is a server of its own, which gets the key only this way
-        with open(DIR / "server.log", "a") as log:
-            proc = subprocess.Popen(command(server), stdout=log, stderr=log, stdin=subprocess.DEVNULL, env=env, cwd=DIR,
-                                    start_new_session=True)
-        _private(DIR / "pid", f"{proc.pid}\n")
-        end = time.monotonic() + wait
-        while time.monotonic() < end and proc.poll() is None:
-            if llamacpp.running():
-                return f"llama.cpp started on {llamacpp.api()}: {', '.join(names)}"
-            time.sleep(0.2)
-        if proc.poll() is None:
-            proc.terminate()
-        tail = (DIR / "server.log").read_text(errors="replace").strip().splitlines()[-3:]
-        raise RuntimeError("llama-server did not start: " + (" / ".join(tail) or f"exit code {proc.returncode}"))
+        fixed = bool(os.environ.get("MENTAT_LLAMACPP_API"))  # it names a server started by hand
+        last = int(llamacpp.api().rsplit(":", 1)[1])
+        for port in [last] if fixed else dict.fromkeys([last, *PORTS]):
+            if not fixed:
+                if not _free(port):  # whatever answers there never gets a chat
+                    continue
+                _private(DIR / "port", f"{port}\n")
+            key = secrets.token_urlsafe(32)
+            _private(DIR / "key", key + "\n")
+            env["LLAMA_API_KEY"] = key  # each loaded model is a server of its own, which gets the key only this way
+            with open(DIR / "server.log", "a") as log:
+                proc = subprocess.Popen(command(server), stdout=log, stderr=log, stdin=subprocess.DEVNULL, env=env, cwd=DIR,
+                                        start_new_session=True)
+            _private(DIR / "pid", f"{proc.pid}\n")
+            end = time.monotonic() + wait
+            while time.monotonic() < end and proc.poll() is None:
+                if llamacpp.running() and _listens(proc.pid, port):
+                    return f"llama.cpp started on {llamacpp.api()}: {', '.join(names)}"
+                time.sleep(0.2)
+            if proc.poll() is None:
+                proc.terminate()
+            elif not fixed and not _free(port):  # another one took the port in that moment
+                continue
+            tail = (DIR / "server.log").read_text(errors="replace").strip().splitlines()[-3:]
+            raise RuntimeError("llama.cpp didn't start: " + (" / ".join(tail) or f"exit code {proc.returncode}"))
+        raise RuntimeError(f"other programs use every port from {PORTS[0]} to {PORTS[-1]}; close one of them, then try again")
+
+
+def _free(port: int) -> bool:
+    """Nobody listens there. (Connections that just ended don't count.)"""
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
+def _listens(pid: int, port: int) -> bool:
+    """Is it this process that listens there, and not one that was faster? A Mac can't tell."""
+    try:
+        rows = [row.split() for row in Path("/proc/net/tcp").read_text().splitlines()[1:]]
+    except OSError:
+        return True
+    sockets = {f"socket:[{row[9]}]" for row in rows if row[3] == "0A" and int(row[1].rpartition(":")[2], 16) == port}
+    for fd in Path(f"/proc/{pid}/fd").glob("*"):
+        with contextlib.suppress(OSError):  # closed meanwhile
+            if os.readlink(fd) in sockets:
+                return True
+    return False
 
 
 def _pid() -> int:
@@ -176,6 +211,19 @@ def _pid() -> int:
     except (OSError, ValueError):
         return 0
     return pid if str(DIR / "models.ini").encode() in cmd else 0
+
+
+def ours() -> bool:
+    """Is it mentat's own server that listens where chats go, or one the person started and named? Another program there
+    gets neither a chat nor the key."""
+    if os.environ.get("MENTAT_LLAMACPP_API"):
+        return True
+    pid = _pid()
+    return bool(pid) and _listens(pid, int(llamacpp.api().rsplit(":", 1)[1]))
+
+
+def up() -> bool:
+    return ours() and llamacpp.running()
 
 
 def without_key() -> str:
@@ -232,7 +280,7 @@ def stop(wait: float = 15) -> str:
 
 def status() -> str:
     lines = ["engine: llamacpp", f"build: {binary() or 'not installed'}"]
-    if not llamacpp.running():
+    if not up():
         return "\n".join([*lines, "llama.cpp: not running"])
     lines.append(f"llama.cpp: running on {llamacpp.api()}")
     try:
@@ -245,7 +293,7 @@ def models() -> list[dict]:
     """The models on disk: {"name", "bytes", "loaded", "files" (name to sha256)}. A stopped server has none loaded.
     A server started by hand (MENTAT_LLAMACPP_API) can have more."""
     try:
-        served = {m["name"]: m["loaded"] for m in llamacpp.models()}
+        served = {m["name"]: m["loaded"] for m in llamacpp.models()} if ours() else {}
     except (OSError, ValueError):
         served = {}
     here = [n for n in sources.catalog() if files(n)]

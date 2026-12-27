@@ -1,4 +1,4 @@
-"""The terminal's /resume: the same past chats as VS Code's Chat History, newest first, and what the open chat holds."""
+"""The terminal's /resume: the same past chats as the page's, newest first, and what the open chat holds."""
 from __future__ import annotations
 
 import time
@@ -69,7 +69,7 @@ class Chats:
 
     def _end(self) -> str:
         """The last question and the end of its answer, to see where the chat stood."""
-        said = [m for m in self.agent.messages[1:] if m.get("role") in ("user", "assistant") and str(m.get("content") or "").strip()]
+        said = [m for m in self.agent.messages[1:] if m.get("role") in ("user", "assistant") and not m.get("undone") and str(m.get("content") or "").strip()]
         at = max((i for i, m in enumerate(said) if m["role"] == "user"), default=len(said))
         if at == len(said):
             return ""
