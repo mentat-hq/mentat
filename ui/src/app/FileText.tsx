@@ -118,7 +118,7 @@ export const FileText = (p: Props): JSX.Element => {
   });
   onCleanup(() => { area = undefined; });
   return <>
-    <div class="fv-text diff" tabindex="0" role="region" aria-label={p.name} ref={(el) => { area = el; }} onScroll={() => { if (area) { setTop(area.scrollTop); setLeft(area.scrollLeft); } }}
+    <div class="fv-text" tabindex="0" role="region" aria-label={p.name} ref={(el) => { area = el; }} onScroll={() => { if (area) { setTop(area.scrollTop); setLeft(area.scrollLeft); } }}
       onKeyDown={key} onCopy={copy} onPointerDown={() => { all = false; }} style={{ "--digits": p.sheet.digits + "ch" }}>
       <span class="fv-zeros" aria-hidden="true" ref={(el) => { zeros = el; }}>{"0".repeat(100)}</span>
       <div class="fv-all" style={{ height: p.sheet.texts.length * ROW + "px", width: `calc(${2 * p.sheet.digits + p.sheet.wide}ch + ${GAP * 2 + 20}px)` }}>

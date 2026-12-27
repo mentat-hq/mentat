@@ -1,5 +1,5 @@
 // The rows of the file tree, from the project's paths. No page in here: only what to show, in which order.
-import type { Change } from "./FileList";
+import type { Change } from "./filediff";
 
 export type State = Change["state"];
 export interface TreeRow {

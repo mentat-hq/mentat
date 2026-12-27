@@ -7,25 +7,23 @@ import { notice } from "./Dialogs";
 import { asked, calm, Dot, drop, editing, give, gone, mark, savesOf, Text } from "./Editor";
 import type { Got, Mark } from "./Editor";
 import { parseDiff } from "./filediff";
-import type { DiffRow } from "./filediff";
+import type { Change, DiffRow } from "./filediff";
 import { FileIcon } from "./fileicons";
 import type { FileIconName } from "./fileicons";
-import { clearList, FileFind, FileList, focusList, folderOf, keepPick, nameOf, startList, Stats } from "./FileList";
-import type { Change } from "./FileList";
 import { diffSheet } from "./filesheet";
 import type { Sheet } from "./filesheet";
 import { closeFind, FileText, focusText, inView, openFind, startAt, stayAt, topLine } from "./FileText";
 import { ask, hear, local, post, tell } from "./host";
 import type { Msg } from "./host";
 
-type View = "file" | "change" | "list";
-/** line: the asked one, marked. near: only where to look. card: the approval whose change this is, still to be allowed. listed: opened from the list. */
-interface At { view: View; path: string; line: number; near: number; card: string; listed: boolean }
+type View = "file" | "change";
+/** line: the asked one, marked. near: only where to look. card: the approval whose change this is, still to be allowed. */
+interface At { view: View; path: string; line: number; near: number; card: string }
 /** What is drawn: it stays until the next one is here, so nothing flashes. */
 interface Body { key: string; file?: { path: string; got: Got }; sheet?: Sheet; picture?: string; why?: string; more?: boolean }
 
 const [at, setAt] = createSignal<At | null>(null), [body, setBody] = createSignal<Body | null>(null);
-const [changes, setChanges] = createSignal<readonly Change[]>([]), [where, setWhere] = createSignal("");
+const [changes, setChanges] = createSignal<readonly Change[]>([]);
 const waiting = new Set<string>();  // cards without an answer yet
 const cards = new Map<string, { id: unknown; path: string; diff: string }>();  // the last changes that asked first
 const root = document.createElement("div"), page = document.body.classList;
@@ -54,15 +52,14 @@ function go(next: Partial<At> & { view: View }): void {
   }
   if (page.contains("set-open")) tell({ type: "chats_act", act: "open", id: "" });  // Settings lies over everything
   if ((at()?.card ?? "") !== (next.card ?? "")) tell({ type: "diff_shown", id: cards.get(next.card ?? "")?.id ?? "" });  // the card hides its own button
-  setAt({ path: "", line: 0, near: 0, card: "", listed: false, ...next });
-  if (next.view === "list") { setBody(null); startList(changes().findIndex((c) => c.path === short(next.path ?? ""))); }
+  setAt({ path: "", line: 0, near: 0, card: "", ...next });
   flush();
   if (body()?.file && body()?.key === "file " + next.path && (next.line || next.near)) editing()?.show(next.line || next.near || 0, Boolean(next.line));
   focusView();
   void load();
   if (next.path) tell({ type: "file_shown", path: short(next.path) });
 }
-const focusView = (): void => { if (at()?.view === "list") focusList(); else if (body()?.file) editing()?.focus(); else if (body()?.sheet) focusText(); else root.querySelector<HTMLElement>(".fv-body")?.focus(); };
+const focusView = (): void => { if (body()?.file) editing()?.focus(); else if (body()?.sheet) focusText(); else root.querySelector<HTMLElement>(".fv-body")?.focus(); };
 /** back: false when the panel has put something else here, which has the keyboard then. */
 function close(back = true): void {
   if (!at()) return;
@@ -78,9 +75,8 @@ function close(back = true): void {
 export function openFile(path: string, line = 0): void { if (path) go({ view: "file", path, line, near: line }); }
 export function openChange(path: string): void { go({ view: "change", path }); }
 /** The open file, as the project names it. "" when there is none. */
-export const openPath = (): string => (at() && at()?.view !== "list" ? short(at()?.path ?? "") : "");
+export const openPath = (): string => { const now = at(); return now ? short(now.path) : ""; };
 /** One line back: from a file to the list it came from, from there to the chat. */
-function back(): void { const now = at(); if (now?.listed && now.view !== "list") go({ view: "list", path: now.path }); else close(); }
 /** The change of the open file, or all of it, at the same place. */
 function turnTo(view: "file" | "change", line = 0): void {
   const now = at(), sheet = body()?.sheet;
@@ -93,7 +89,6 @@ function toEditor(): void { const now = at(); if (now) post({ type: "editor_open
 async function load(): Promise<void> {
   const now = at(), mine = ++turn;
   if (!now) return;
-  if (now.view === "list") { await loadChanges(); return; }
   const key = now.view + " " + now.path;
   const show = (b: Omit<Body, "key">): void => {
     if (mine !== turn) return;
@@ -134,10 +129,9 @@ async function loadMarks(): Promise<void> {
 let lines: ReadonlyMap<number, Mark> = new Map();
 let listed = 0;
 async function loadChanges(): Promise<void> {
-  const mine = ++listed, got = await ask<{ files?: Change[]; where?: string }>({ type: "changes" });
+  const mine = ++listed, got = await ask<{ files?: Change[] }>({ type: "changes" });
   if (mine !== listed) return;  // a newer answer came first
-  keepPick(changes(), got.files ?? []);
-  setChanges(got.files ?? []); setWhere(got.where ?? "");
+  setChanges(got.files ?? []);
   flush();
 }
 /** The lines of the file that are new, and those that something was taken out before. */
@@ -152,11 +146,14 @@ function marksOf(rows: readonly DiffRow[]): Map<number, Mark> {
 
 // ---- The page ----
 
+const nameOf = (path: string): string => path.split(/[\\/]/).pop() || path;
+const folderOf = (path: string): string => path.split(/[\\/]/).slice(0, -1).join("/") || (path.startsWith("/") ? "/" : "");
+const Stats = (p: { added: number; removed: number }): JSX.Element =>
+  <span class="fv-stats"><span class="stat-add">{p.added ? "+" + p.added : ""}</span><span class="stat-del">{p.removed ? "−" + p.removed : ""}</span></span>;
+
 const Button = (p: { icon: FileIconName; tip: string; on?: boolean; word?: string; cls?: string; press: () => void }): JSX.Element =>
   <button type="button" class={["fv-btn", p.cls]} aria-label={p.word ?? p.tip.split(/\n| \(/)[0]} aria-pressed={p.on === undefined ? undefined : p.on ? "true" : "false"} data-tip={p.tip} onClick={() => p.press()}>
     <FileIcon name={p.icon} /><Show when={p.word}><span>{p.word}</span></Show></button>;
-
-const Total = (): JSX.Element => <Stats added={changes().reduce((n, c) => n + c.added, 0)} removed={changes().reduce((n, c) => n + c.removed, 0)} />;
 
 function FileHead(p: { at: At }): JSX.Element {
   const change = () => {
@@ -175,31 +172,26 @@ function FileHead(p: { at: At }): JSX.Element {
 
 const Page = (): JSX.Element => <Show when={at()}>{(now) => <>
   <div class="fv-head">
-    <Show when={now().view !== "list"} fallback={<><FileFind files={changes()} onOpen={openListed} /><Show when={where()}><span class="fv-where" data-tip="mentat's own copy">{where()}</span></Show><Total /></>}>
-      <Button icon="list" tip="All changes" press={() => tell({ type: "tree", mode: "changes" })} />
-      <FileHead at={now()} />
-    </Show>
+    <Button icon="list" tip="All changes" press={() => tell({ type: "tree", mode: "changes" })} />
+    <FileHead at={now()} />
     <Button icon="close" tip={now().view === "file" ? "Close" : "Close (Esc)"} press={close} />
   </div>
   <div class="fv-body" tabindex="-1">
-    <Show when={now().view !== "list"} fallback={<FileList files={changes()} onOpen={openListed} />}>
-      <Show when={body()?.file} keyed>{(file) => <Text path={file.path} got={file.got} line={now().line} near={now().near} more={body()?.more ?? false}
-        ready={() => { mark(file.path, lines); hold(); if (root.contains(document.activeElement) || document.activeElement === document.body) focusView(); }} onMark={(line) => turnTo("change", line)} />}</Show>
-      <Show when={body()?.sheet}>{(sheet) => <FileText sheet={sheet()} name={nameOf(now().path)} />}</Show>
-      <Show when={body()?.picture}>{(src) => <div class="fv-picture"><img src={src()} alt={nameOf(now().path)} /></div>}</Show>
-      <Show when={body()?.why}>{(why) => <div class="fv-why"><p>{why()}</p><Show when={!body()?.sheet}><Button icon="editor" tip="Opens this file there" word="Open in my editor" cls="fv-edit" press={toEditor} /></Show></div>}</Show>
-    </Show>
+    <Show when={body()?.file} keyed>{(file) => <Text path={file.path} got={file.got} line={now().line} near={now().near} more={body()?.more ?? false}
+      ready={() => { mark(file.path, lines); hold(); if (root.contains(document.activeElement) || document.activeElement === document.body) focusView(); }} onMark={(line) => turnTo("change", line)} />}</Show>
+    <Show when={body()?.sheet}>{(sheet) => <FileText sheet={sheet()} name={nameOf(now().path)} />}</Show>
+    <Show when={body()?.picture}>{(src) => <div class="fv-picture"><img src={src()} alt={nameOf(now().path)} /></div>}</Show>
+    <Show when={body()?.why}>{(why) => <div class="fv-why"><p>{why()}</p><Show when={!body()?.sheet}><Button icon="editor" tip="Opens this file there" word="Open in my editor" cls="fv-edit" press={toEditor} /></Show></div>}</Show>
   </div></>}</Show>;
-const openListed = (path: string): void => go({ view: "change", path, listed: true });
 
 function key(e: KeyboardEvent): void {
   const now = at(), mine = e.target instanceof Node && root.contains(e.target);
   if (!now || e.defaultPrevented || page.contains("set-open") || !(mine || e.target === document.body)) return;
   let used = true;
   // In a file Esc closes only what lies over the text: hands that know vi press it all the time.
-  if (e.key === "Escape") { if (now.view === "file") used = editing()?.escape() || mine; else if (closeFind()) { /* it did it */ } else if (!(now.view === "list" && clearList())) back(); }
+  if (e.key === "Escape") { if (now.view === "file") used = editing()?.escape() || mine; else if (closeFind()) { /* it did it */ } else close(); }
   else if (!mine) used = false;
-  else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") { if (now.view === "list") focusList(); else if (body()?.sheet) openFind(); else if (editing()) editing()?.find(); else used = false; }
+  else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") { if (body()?.sheet) openFind(); else if (editing()) editing()?.find(); else used = false; }
   else used = false;
   if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
 }
