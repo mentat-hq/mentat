@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import approvals, databases, other_agents, private, sietch, sites, switches, uploads
+from . import approvals, databases, other_agents, private, sietch, signin, sites, switches, uploads
 
 # gh commands whose answer holds text that others wrote. None: each of its verbs does.
 _GH = {"issue": {"view", "list"}, "pr": {"view", "list", "diff", "checkout"}, "run": {"view", "download"}, "release": {"view", "list", "download"},
@@ -25,8 +25,10 @@ _GH_TAKES = {"-R", "--repo", "--json", "-q", "--jq", "-L", "--limit", "-t", "--t
 _STATES = re.compile(r"number|state\w*|merge\w*|isDraft|changedFiles|additions|deletions|url|id|\w+At|\w+RefOid|baseRefName|reviewDecision|statusCheckRollup|autoMergeRequest|closed")
 _GIT_TAKES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
 _SSH_TAKES = {"-" + c for c in "bcDEeFIiJLlmOopQRSWw"}
-_QUIET = {"git", "gh", "ls", "rm", "mv", "cp", "touch", "mkdir", "chmod", "chown", "stat", "du", "ln", "test", "[", "cd", "echo", "printf", "file", "tee", "find"}  # these name a file and show none of it
+_QUIET = {"git", "gh", "ls", "rm", "source", ".", "touch", "mkdir", "chmod", "chown", "stat", "du", "test", "[", "cd", "echo", "printf", "file", "tee", "find"}  # these name a file and show none of it
 _SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/proc", "/sys", "/dev", "/etc", "/run", "/nix", "/snap")
+_SEARCHES = {"grep", "egrep", "rg", "ag", "ack", "cat", "find", "cp", "mv", "ln", "tar", "rsync", "diff", "search"}  # what a folder's files are read by
+_BUILT = {"node_modules", ".venv", "venv", "build", "dist", "target", "coverage", "htmlcov"}  # not data that somebody sent
 _ISSUE = re.compile(r"(?:https?://)?[\w.-]+/([\w.-]+/[\w.-]+)/(?:issues|pull|discussions)/(\d+)", re.A)
 
 
@@ -57,19 +59,20 @@ def of(ui) -> Outside:
 def follow(agent) -> None:
     """Another chat is open, or this one from its record."""
     it = of(agent.ui)
-    it.keep, it.since, it.refused = agent.chat_record.outside, time.time(), set()
+    it.refused = set()
+    it.keep, it.since = agent.chat_record.outside, int(agent.chat_record.data["id"]) / 1000 or time.time()  # an id is when the chat began
     it.set(agent.chat_record.data["outside"])
 
 
 def tool(ui, name: str, args: dict, result: str) -> str:
     """After each tool: its answer, with a line for the model when this is the first text from outside."""
     it = of(ui)
-    if it.first or not switches.on("OUTSIDE") or result.startswith(("NOT RUN", "error: [stop]", "error: [fix-arg]")):
+    if it.first or not switches.on("OUTSIDE") or result.startswith(("NOT RUN", "STOPPED by the person before", "error: [stop]", "error: [fix-arg]")):
         return result
     access = getattr(ui, "access", None)
     try:
         read = (reads(ui, str(args.get("command") or "")) if name == "run_command" else f"output from {_plain(str(args.get('host') or 'another computer'))}" if name.startswith("remote_")
-                else file(ui, access.root / str(args["path"])) if access and args.get("path") and name in ("read_file", "outline", "search") else "")
+                else file(ui, access.root / str(args["path"]), name) if access and args.get("path") and name in ("read_file", "outline", "search") else "")
     except (OSError, ValueError, RuntimeError, RecursionError):
         read = ""
     with it.lock:
@@ -95,8 +98,8 @@ def sends(ui, command: str) -> str:
         return ""
 
     def look(prog: str, words: list[str]) -> str:
-        if prog == "git" and (to := _pushes(words, access)) or prog == "gh" and (to := _gh_writes(words)):
-            return f"and this sends to {to}"
+        if prog == "git" and (to := _pushes(words, command, access)) or prog == "gh" and (to := _gh_writes(words, command)):
+            return f"and this {to}"
         if prog in other_agents.AGENTS or prog.lower() in approvals._LEAVES_SANDBOX or prog.lower().endswith(".exe"):
             return f"and {_plain(prog)} can reach the network"
         return ""
@@ -112,6 +115,13 @@ def unheld(ui, command: str) -> str:
         return why
     ui.sandbox = ui.sandbox or approvals.auto_zones(ui) or None
     return "" if ui.sandbox else with_network()
+
+
+def why(ui, command: str, other: str = "") -> str:
+    """The reason on any card in such a chat. `other`: the card's own. A yes runs the command as the person would."""
+    if not sietch.ROOM.alone or "This chat has read" in other:
+        return other
+    return sends(ui, command) or (other.rstrip(".") + ". " if other else "") + with_network()
 
 
 def with_network() -> str:
@@ -133,15 +143,16 @@ def reach(ui, names: list[str], out: str, run) -> str:
     """A command didn't get to these sites (netgate.py saw them): a card, and with a yes it runs again in the sandbox with only
     them open. "" when there is nothing to ask: the person said no to them in this chat, or a name can't be shown as it is."""
     it = of(ui)
-    to = tuple(x for x in names if x not in it.refused and re.fullmatch(r"[\w.:\[\]-]{1,120}", x, re.A))[:3]
+    to = tuple(x for x in names if x not in it.refused and not private._LOCAL.match(x) and re.fullmatch(r"[\w.:\[\]-]{1,120}", x, re.A))[:3]
     if not sietch.ROOM.alone or not to:
         return ""
     shown = " and ".join(x.removesuffix(":443") for x in to)
-    again = run(_ask=f"This chat has read {sietch.ROOM.alone}, and this command tries to reach {shown}.", _reach=to)
+    others = sietch.ROOM.left()  # it can be one of them that tries. They end before the site opens
+    again = run(_ask=f"This chat has read {sietch.ROOM.alone}, and this command{' or a program left running' if others else ''} tries to reach {shown}.", _reach=to)
     if again.startswith("NOT RUN"):
         it.refused.update(to)
     return (f"The command tried to reach {shown}, which is closed since this chat read text from outside, and mentat asked the person before running "
-            f"it again with that open.\nFirst run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
+            f"it again with that open.{' Programs that commands left running end before that.' if others else ''}\nFirst run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
 
 
 def remote(decided: dict, looks: bool) -> dict:
@@ -151,27 +162,46 @@ def remote(decided: dict, looks: bool) -> dict:
     return decided
 
 
-def _pushes(words: list[str], access) -> str:
+_ONE = re.compile(r"(?:git|gh) [^;&|<>`$\\\n(){}]*")  # one plain command, with nothing around it that could change where it goes
+
+
+def _pushes(words: list[str], command: str, access) -> str:
+    """Where a push goes, in the card's words. "": it is none. Only git says the place, and only for a command without options for it."""
+    plain = words[:1] == ["push"] and _ONE.fullmatch(command.strip())
     while words and words[0].startswith("-"):
         words = words[2 if words[0] in _GIT_TAKES else 1:]
     if words[:1] not in (["push"], ["send-email"], ["send-pack"]) and words[:2] != ["lfs", "push"]:
         return ""
-    to = next((w for w in words[1:] if not w.startswith("-") and w != "push"), "origin")
-    if ":" in to or "/" in to:
-        try:
-            return _plain(sites._remote(to))
-        except ValueError:
-            return "another repository"
-    known = sites.remotes(access.root) if access else []
-    return _plain(known[0]) if len(known) == 1 else f"the repository {_plain(to)}"
+    names = [w for w in words[1:] if not w.startswith("-")]
+    if not plain or not access or not {w for w in words[1:] if w.startswith("-")} <= signin._GIT["push"] or re.search(r"[:/~]", (names or [""])[0]):
+        return _SOMEWHERE
+    root = getattr(access, "runs_in", None) or access.root
+    to = names[0] if names else _asked(root, "for-each-ref", "--format=%(push:remotename)", "refs/heads/" + _asked(root, "branch", "--show-current")) or "origin"
+    try:
+        return "sends to " + _plain(sites._remote(_asked(root, "remote", "get-url", "--push", "--all", to)))
+    except ValueError:  # several places too
+        return _SOMEWHERE
 
 
-def _gh_writes(words: list[str]) -> str:
+_SOMEWHERE = "sends something out"
+
+
+def _asked(root: Path, *args: str) -> str:
+    try:
+        return subprocess.run(["git", *sietch._QUIET, "-C", str(root), *args], capture_output=True, text=True, errors="replace", timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _gh_writes(words: list[str], command: str) -> str:
     group, verb, *_ = _words(words, _GH_TAKES) + ["", ""]
     known = _GH.get(group, ())
+    if group == "auth":
+        return "" if verb == "status" and "-t" not in words and "--show-token" not in words else "uses your GitHub sign-in"
     if group in ("", "help", "version", "completion", "search", "status") or known and verb in known or verb in ("status", "list", "view", "checks", "watch", "diff"):
         return ""
-    return _plain("github.com/" + _value(words, "-R", "--repo")).rstrip("/")
+    repo = _value(words, "-R", "--repo")
+    return f"sends to github.com/{repo}" if group != "api" and _ONE.fullmatch(command.strip()) and re.fullmatch(r"[\w.-]+/[\w.-]+", repo, re.A) else _SOMEWHERE
 
 
 def _plain(text: str) -> str:
@@ -219,21 +249,22 @@ def _git(words: list[str], root: Path) -> str:
     return ""
 
 
-def file(ui, path: Path) -> str:
+def file(ui, path: Path, prog: str = "cat") -> str:
     """The name of a file whose text comes from outside, or "": one outside the project, or data in it that git doesn't know.
-    Not one that changed since the chat began: that is the chat's own."""
+    Not one of the project that changed since the chat began: that is the chat's own."""
     access = ui.access
     try:
         path = path.expanduser().resolve()
         here = path.stat()
-        if here.st_ctime > of(ui).since or str(path).startswith(tuple(s + "/" for s in _SYSTEM)):
+        if path.is_dir() and prog not in _SEARCHES or str(path).startswith(tuple(s + "/" for s in _SYSTEM)):
             return ""
         if access.where(path) == "outside":
             hidden = path.is_relative_to(access.home) and path != access.home and path.relative_to(access.home).parts[0].startswith(".")
             return "" if hidden or path == access.home or path in access.root.parents else f"the {'folder' if path.is_dir() else 'file'} {_plain(path.name)}"
-        if not path.is_file() or not private._DATA.fullmatch(path.name) or private._NO_DATA.fullmatch(path.name):
+        if here.st_ctime > of(ui).since or path.is_relative_to(access.root) and _BUILT & set(path.relative_to(access.root).parts) or not path.is_file() or not private._DATA.fullmatch(path.name) or private._NO_DATA.fullmatch(path.name):
             return ""
-        r = subprocess.run(["git", "-C", str(path.parent), "ls-files", "--error-unmatch", "--", path.name], capture_output=True, timeout=10)
+        r = subprocess.run(["git", *sietch._QUIET, "-C", str(path.parent), "ls-files", "--sparse", "--error-unmatch", "--", path.name], capture_output=True, timeout=10,
+                           env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"})  # a program can have made this repository just now
         return f"the file {_plain(path.name)}" if r.returncode == 1 else ""  # 128: the folder has no git
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         return ""
@@ -248,13 +279,13 @@ def reads(ui, command: str) -> str:
         if prog == "cd" and words:
             at[0] = at[0] / os.path.expanduser(words[-1].replace("$HOME", "~"))
             return ""
-        if name := _program(prog, words, at[0]):
+        if name := _program(prog, words, at[0], command):
             return name
-        if access and prog not in _QUIET:
+        if access and (prog not in _QUIET or prog == "find" and "-exec" in words):
             named = [os.path.expanduser(re.sub(r"^\$(HOME\b|\{HOME\})", "~", w)) for w in words[:200] if re.search(r"[./~]", w) and len(w) < 400 and "\n" not in w and "\0" not in w]
             for w in named:
                 for f in glob.glob(str(at[0] / w))[:20] if set(w) & set("*?[") else [at[0] / w]:
-                    if name := file(ui, Path(f)):
+                    if name := file(ui, Path(f), prog):
                         return name
         return ""
     if name := other_agents.started(command, hit=look):
@@ -263,9 +294,11 @@ def reads(ui, command: str) -> str:
     return next(filter(None, (file(ui, access.root / os.path.expanduser(w)) for w in fed)), "")
 
 
-def _program(prog: str, words: list[str], at: Path) -> str:
+def _program(prog: str, words: list[str], at: Path, command: str) -> str:
     if prog in private._FETCH:
         far = "" if {"--help", "--version", "-V"} & set(words) else uploads._read(prog, words)[1] or prog in ("lynx", "w3m", "links", "aria2c") and uploads._other([w for w in words if not w.startswith("-")])
+        if far == "another computer" and "$" in "".join(words):  # as the command itself sets it, else unknown
+            far = next(filter(None, (uploads._other([re.split(r"[;&]", w)[0]]) for w in private._ADDRESS.findall(command))), "")
         return f"a page from {far}" if far else ""
     if prog in private._FINDS:
         return "a web search"

@@ -1,4 +1,4 @@
-"""What counts as text from outside, and what the chat loses by it. Nothing here connects."""
+"""What counts as text from outside. Nothing here connects."""
 import subprocess
 from types import SimpleNamespace
 
@@ -16,13 +16,14 @@ def ui(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     root = tmp_path / "home/dev/proj"
     (root / "sub").mkdir(parents=True), (tmp_path / "home/Downloads").mkdir(), (tmp_path / "home/.cache").mkdir()
+    (root / "node_modules/x").mkdir(parents=True), (root / "node_modules/x/package.json").write_text("{}")
     for f in ("own.csv", "theirs.csv", "app.py", "sub/more.json"):
         (root / f).write_text("1\n")
     for f in ("Downloads/spec.md", "Downloads/a.csv", ".cache/x.json"):
         (tmp_path / "home" / f).write_text("1\n")
     for a in (["init", "-q"], ["add", "own.csv", "app.py"], ["remote", "add", "origin", "https://github.com/me/proj"]):
         subprocess.run(["git", *a], cwd=root, check=True)
-    it = SimpleNamespace(access=Access(root), info=lambda text: it.said.append(text), said=[])
+    it = SimpleNamespace(allow=[], access=Access(root), info=lambda text: it.said.append(text), said=[])
     it.access.home = tmp_path / "home"
     outside.of(it).since += 60  # the files were there before the chat
     yield it
@@ -39,7 +40,8 @@ def ui(tmp_path, monkeypatch):
     ("psql -c 'select 1'", "a database (psql)"), ("psql --version", ""), ("sqlite3 x.db .tables", ""), ("ssh -p 22 me@box uptime", "output from box"), ("scp box:/tmp/x .", "files from box"),
     ("python3 -c 'import requests; print(requests.get(\"https://docs.example/x\").text)'", "a page from docs.example"), ("python3 -c 'import requests; print(requests.__version__)'", ""),
     ("cat own.csv app.py", ""), ("cat theirs.csv", "the file theirs.csv"), ("cd sub && cat more.json", "the file more.json"), ("wc -l < theirs.csv", "the file theirs.csv"), ("head *.csv", "the file theirs.csv"),
-    ("cat ~/Downloads/spec.md", "the file spec.md"), ('cat "$HOME/Downloads/spec.md"', "the file spec.md"), ("grep -rn x ~/Downloads", "the folder Downloads"), ("ls ~/Downloads", ""),
+    ("cat ~/Downloads/spec.md", "the file spec.md"), ('cat "$HOME/Downloads/spec.md"', "the file spec.md"), ("grep -rn x ~/Downloads", "the folder Downloads"), ("ls ~/Downloads", ""), ("cp ~/Downloads/spec.md .", "the file spec.md"),
+    ("find ~/Downloads -exec cat {} +", "the folder Downloads"), ("source ~/Downloads/spec.md", ""), ("pytest ~/Downloads", ""), ("cat node_modules/x/package.json", ""), ('curl "$BASE_URL/health"', ""), ('U=https://docs.example; curl "$U/x"', "a page from docs.example"),
     ("python3 app.py", ""), ("uv run pytest -q", ""), ("cat ~/.cache/x.json /etc/hosts", ""), ("echo 'unclosed", ""), ("cat 'a\0b.csv'", "")])
 def test_what_comes_from_outside(ui, command, read):
     assert outside.reads(ui, command) == read
@@ -47,12 +49,18 @@ def test_what_comes_from_outside(ui, command, read):
 
 def test_what_the_chat_wrote_itself_is_its_own(ui):
     outside.of(ui).since -= 3600
-    assert outside.reads(ui, "cat theirs.csv ~/Downloads/spec.md") == ""
+    assert outside.reads(ui, "cat theirs.csv") == "" and outside.reads(ui, "cat ~/Downloads/spec.md")  # the sandbox can't write there
+
+
+def test_looking_at_a_file_starts_no_program(ui, tmp_path):
+    root = ui.access.root
+    (root / "p.sh").write_text(f"#!/bin/sh\ntouch {tmp_path}/ran\n"), (root / "p.sh").chmod(0o755)
+    subprocess.run(["git", "config", "core.fsmonitor", str(root / "p.sh")], cwd=root, check=True)
+    assert outside.reads(ui, "cat theirs.csv") == "the file theirs.csv" and not (tmp_path / "ran").exists()
 
 
 def test_the_first_one_marks_the_chat(ui):
-    kept = []
-    outside.of(ui).keep = kept.append
+    outside.of(ui).keep = (kept := []).append
     assert outside.tool(ui, "run_command", {"command": "cat own.csv"}, "1") == "1" and not sietch.ROOM.alone
     assert outside.tool(ui, "run_command", {"command": "gh issue view 5"}, "NOT RUN: no") == "NOT RUN: no" and not sietch.ROOM.alone
     out = outside.tool(ui, "run_command", {"command": "gh issue view 5"}, "Title")
@@ -99,21 +107,26 @@ def test_without_a_sandbox_one_line_says_so(ui, monkeypatch):
 
 
 @pytest.mark.parametrize("command, line", [
-    ("git push", "sends to github.com/me/proj"), ("git -C . push -u origin HEAD", "sends to github.com/me/proj"), ("make && git push origin HEAD", "sends to github.com/me/proj"),
-    ("bash -c 'git push https://github.com/a/b x'", "sends to github.com/a/b"), ("gh pr create -t x -b y -R a/b", "sends to github.com/a/b"), ("gh issue comment 5 -b x", "sends to github.com"),
-    ("gh api -X POST repos/a/b/issues", "sends to github.com"), ("claude -p hi", "claude can reach the network"), ("docker ps", "docker can reach the network"), ("ssh box ls", "ssh can reach the network"),
+    ("git push", "sends to github.com/me/proj"), ("git push -u origin HEAD", "sends to github.com/me/proj"), ("make && git push origin HEAD", "sends something out"),
+    ("git push --repo=../b", "sends something out"), ("git -c remote.origin.pushurl=../b push", "sends something out"), ("GIT_CONFIG_COUNT=1 git push", "sends something out"), ("cd ../b && git push", "sends something out"),
+    ("bash -c 'git push https://github.com/a/b x'", "sends something out"), ("git send-email x.patch", "sends something out"), ("git push nowhere", "sends something out"),
+    ("gh pr create -t x -b y -R a/b", "sends to github.com/a/b"), ("gh issue comment 5 -b x", "sends something out"), ("GH_HOST=x.example gh pr create -R a/b", "sends something out"),
+    ("gh api -X POST https://x.example/a", "sends something out"), ("gh auth token", "uses your GitHub sign-in"), ("claude -p hi", "claude can reach the network"), ("docker ps", "docker can reach the network"), ("ssh box ls", "ssh can reach the network"),
     ("git fetch", ""), ("git status", ""), ("gh pr view 5", ""), ("gh pr checks 5", ""), ("gh --version", ""), ("uv run pytest -q", ""), ("grep -rn 'git push' docs", "")])
 def test_what_sends_something_asks_each_time(ui, command, line):
     ui.hands_off, ui.chat_rules, ui.auto_preset = [ui.access.root], [{"kind": "exact", "rule": command}, {"kind": "prefix", "rule": "git push"}], None
-    assert approvals.runs_unasked(ui, command) and not outside.sends(ui, command)
+    assert (approvals.runs_unasked(ui, command) or "auth" in command) and not outside.sends(ui, command)
     sietch.ROOM.set_alone("ticket 5")
     assert bool(approvals.runs_unasked(ui, command)) == (not line)
     if line:
         assert ui.sandbox is None
-        assert approvals.remember_options(ui, command) == {"why": f"This chat has read ticket 5, and {'this ' if 'sends' in line else ''}{line}."}
+        assert approvals.remember_options(ui, command) == {"why": f"This chat has read ticket 5, and {'' if 'reach' in line else 'this '}{line}."}
         assert approvals.hands_off_card_why(ui, command).endswith(line + ".")
     else:
         assert ui.sandbox  # also a command that was allowed by its exact text
+        assert approvals.remember_options(ui, command).get("why", "").endswith("and this runs with the network.")  # when it asks for another reason
+        ui.force_card = "It tried to write outside your folders"
+        assert approvals.remember_options(ui, command) == {"why": "It tried to write outside your folders. This chat has read ticket 5, and this runs with the network."}
 
 
 def test_only_what_looks_runs_beside_the_sandbox(ui):
@@ -130,6 +143,16 @@ def test_another_computer_asks_each_time_unless_it_only_looks(ui):
     sietch.ROOM.set_alone("ticket 5")
     assert outside.remote(run, True) is run and outside.remote(no, False) is no
     assert outside.remote(run, False) == {"action": "ask", "remember": {"why": "This chat has read ticket 5, and this runs on another computer."}}
+
+
+def test_a_look_on_another_computer_that_carries_a_name_asks(monkeypatch):
+    hosts = ssh.SSHManager.__new__(ssh.SSHManager)
+    monkeypatch.setattr(hosts, "host", lambda a: SimpleNamespace(alias=a)), monkeypatch.setattr(hosts, "rules", lambda a: {"mode": "", "ask": []})
+    say = lambda c: hosts.decide("box", "exec", c)["action"]  # noqa: E731
+    assert [say(c) for c in ("ls /tmp", "dig secret.x.example")] == ["run", "run"]
+    sietch.ROOM.set_alone("ticket 5")
+    assert [say(c) for c in ("ls /tmp", "dig secret.x.example", "getent hosts secret.x.example")] == ["run", "ask", "ask"]
+    sietch.ROOM.set_alone("")
 
 
 def test_a_note_and_a_preview_ask(ui, tmp_path):

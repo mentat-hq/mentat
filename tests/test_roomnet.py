@@ -116,6 +116,7 @@ def test_a_chat_that_read_something_runs_nothing_without_a_room(room, monkeypatc
     sietch.ROOM.set_alone("ticket 5")
     try:
         assert approvals.sandbox_argv("true", [room.at], room.at) is None
+        assert sietch.stopped_working()  # so run_command asks
     finally:
         sietch.ROOM.set_alone("")
         sietch.ROOM.failed = False
@@ -223,7 +224,7 @@ def test_a_blocked_site_is_named_once(chat):
 
 def test_a_command_that_hangs_on_a_blocked_site_counts_too(chat):
     run = chat[0]
-    assert "TIMED OUT" in run("curl -s http://slow.corp:81/; sleep 30", timeout=2)
+    assert "TIMED OUT" in run("curl -s http://slow.corp:81/; sleep 60", timeout=8)
     run("curl -s http://fine.corp:81/; true")
     from mentat import blocked
     assert list(blocked.of(run.__self__.ui).now) == ["slow.corp:81"]
@@ -299,8 +300,11 @@ def test_a_closed_site_asks_and_opens_for_that_command_only(room, server, monkey
     from mentat.agent import Agent, JsonUI
     monkeypatch.setenv("MENTAT_NETGATE", "0")
     port, got = server
-    monkeypatch.setattr(netgate, "_connect", lambda host, at: socket.create_connection(("127.0.0.1", port)))
-    ui, seen, yes = JsonUI(), [], [True, True, False]
+    at = types.SimpleNamespace(getpeername=lambda *a: ("192.0.2.1", 80), getsockname=lambda *a: ("192.0.2.2", 1))
+    class Far(socket.socket):  # as if it were another computer
+        getpeername, getsockname = at.getpeername, at.getsockname
+    monkeypatch.setattr(netgate, "_connect", lambda host, at: (s := Far(), s.connect(("127.0.0.1", port)))[0])
+    ui, seen, yes = JsonUI(), [], [True, True, False, True, True]
     ui.emit = lambda ev: None
     ui._card = lambda ev, what: seen.append(ev["remember"]) or {"approved": yes.pop(0)}
     a = Agent(room.at, "m", ui=ui)
@@ -314,5 +318,13 @@ def test_a_closed_site_asks_and_opens_for_that_command_only(room, server, monkey
         assert "NOT RUN" in a.ws.run_command(ask) and len(got) == 2
         assert "is closed" in a.ws.run_command(ask) and len(seen) == 3  # a no holds for the chat
         assert not outside.of(ui).refused - {"docs.corp:80"} and sietch.ROOM.net.gate.let == ()
+        # A program left running that tries the site: it is named as one that may, and ends before the site opens.
+        a.ws.run_command("(while :; do curl -s -m 2 http://old.corp:80/OLD; sleep 0.1; done) > /dev/null 2>&1 & sleep 0.5; echo ok")
+        out = a.ws.run_command("sleep 0.5; false")
+        assert "or a program left running tries to reach old.corp:80" in seen[-1]["why"] and "end before that" in out and not [x for x in got if "OLD" in str(x)], out
+        monkeypatch.setattr(netgate, "_connect", lambda host, at: socket.create_connection(("127.0.0.1", port)))
+        n = len(got)
+        assert "it is this computer" in a.ws.run_command("curl -sS -m 5 http://mine.corp:80/x") and len(got) == n
+        assert "asked the person" not in a.ws.run_command("curl -sS -m 5 -x $HTTP_PROXY http://127.0.0.1:1/x")
     finally:
         sietch.ROOM.set_alone("")

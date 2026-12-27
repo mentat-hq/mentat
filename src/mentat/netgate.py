@@ -23,7 +23,7 @@ from . import sites
 PACKAGES = tuple(json.loads(Path(__file__).with_name("packagehosts.json").read_text())["hosts"])
 _HEAD = 32_768  # a request's first lines
 _WAIT, _IDLE, _LAST, _MOST = 20, 600, 60, 64  # seconds to connect, without a byte, for the answer once the client has said all; connections at a time
-_TAKES = ("github.com", "huggingface.co")  # package places that take a push from any account
+_TAKES = ("github.com", "huggingface.co", "proxy.golang.org", "sum.golang.org")  # package places that take a push from any account
 _NAMES = 500  # hosts to count
 _KEYS = ("100.100.100.200", "fd00:ec2::254")  # a cloud computer gives out its keys there, and on link-local addresses
 
@@ -40,7 +40,7 @@ def allowed(host: str, port: int, trusted: list[str] | None) -> bool:
     """A site that names one repository opens its host: the proxy can't see more than the host. None: only places that packages
     come from and that nobody can send something to, for a chat that has read something from outside."""
     if trusted is None:
-        return packages(host) and host not in _TAKES and port == 443
+        return packages(host) and host not in _TAKES and not host.startswith("cas-server.") and port == 443
     if packages(host):
         return port == 443
     for site in trusted:
@@ -175,6 +175,9 @@ class Gate:
             return _answer(client, "403 Forbidden", str(e))
         try:
             server = _connect(host, port)
+            if name in self.let and server.getpeername()[0] == server.getsockname()[0]:  # a server of this computer can lead anywhere
+                server.close()
+                raise OSError("it is this computer")
         except (OSError, ValueError) as e:  # ValueError: a name or an answer that can't be read
             return _answer(client, "502 Bad Gateway", f"mentat: {host} can't be reached: {e}")
         most = None  # bytes still to come from the client

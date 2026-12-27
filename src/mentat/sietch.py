@@ -1075,7 +1075,7 @@ def _modules(folder: Path) -> list[Path]:
 def stopped_working() -> bool:
     """The sandbox worked before in this mentat and is gone now: then a command asks, instead of running without it."""
     from . import approvals
-    return any(approvals._BWRAP_OK.values()) and not approvals.sandbox_ready() or ROOM.failed and ROOM.closed
+    return any(approvals._BWRAP_OK.values()) and not approvals.sandbox_ready() or ROOM.failed and bool(ROOM.closed or ROOM.alone)
 
 
 def stopped_why() -> str:
@@ -1219,7 +1219,7 @@ class _Room:
         for it, so all of them end. Whether one did."""
         with self.lock:
             if bool(read) != bool(self.alone):
-                ran, self.closed = self.left(), self.closed and switches.on("NETGATE")
+                ran, self.closed, self.alone = self.left(), self.closed and switches.on("NETGATE"), read  # before what runs ends: its note reads it
                 self.close()
             else:
                 ran = False

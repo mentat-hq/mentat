@@ -645,7 +645,7 @@ class TerminalUI:
         if not forced and (line := hands_off_card_why(self, command)):
             print(self._c("2", line), file=self._side())
         elif isinstance(forced, str) and forced:
-            print(self._c("2", forced), file=self._side())
+            print(self._c("2", outside.why(self, command, forced)), file=self._side())
         if not self._yes("Allow this command?"):
             if sys.stdin.isatty():  # else nobody was asked
                 self.answered("command", "deny")

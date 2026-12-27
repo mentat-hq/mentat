@@ -335,6 +335,9 @@ def _simple_read_only(words: list[str]) -> bool:
     return False
 
 
+_ASKS_OTHERS = re.compile(r"\b(?:dig|host|nslookup|getent|ping|whois|traceroute)\b")  # a name they look up can carry text
+
+
 def is_read_only(command: str) -> bool:
     """True when every part of the command only looks (status, logs, listing files): safe to run on a host
     without a card. Anything mentat can't see through (redirects to files, $(...), background) is not."""
@@ -667,7 +670,7 @@ class SSHManager:
         alias = h.alias
         r = self.rules(alias)
         from . import outside
-        d = outside.remote(self._decide(alias, action, text, r), action == "read" or action == "exec" and is_read_only(text))
+        d = outside.remote(self._decide(alias, action, text, r), action == "read" or action == "exec" and is_read_only(text) and not _ASKS_OTHERS.search(text))
         if r.get("damaged"):
             d["remember"]["why"] += f". The file with your host rules has to be repaired: {r['damaged']}"
         return d

@@ -1344,6 +1344,8 @@ class Workspace:
                     env[k] = os.pathsep.join(x for x in (dirs, env.get(k)) if x)
                 if self.access:
                     self.access.saw_envs(command)
+                if _reach and sietch.ROOM.left():
+                    sietch.ROOM.end()
                 zones = auto_zones(self.ui) if _reach else None if _ask else getattr(self.ui, "sandbox", None)
                 if self.access and zones:
                     sietch.ROOM.sites[str(self.access.root)] = lambda access=self.access: sites.trusted(access)
@@ -1501,6 +1503,8 @@ class Workspace:
             if boxed and rc == 0 and "could not write config file" in out:  # `git checkout -b x origin/main` goes on without it
                 out += sietch.note(out)
             net_note = sietch.network(self.ui, out, rc != 0) if boxed and not isinstance(zones, ReadOnly) else ""
+            if rc == -9 and boxed and sietch.ROOM.alone:
+                out += "\nnote: mentat ended every running command when this chat read text from outside. Run it again if you still need it."
             if rc != 0:
                 if boxed and isinstance(zones, ReadOnly):
                     out += ("\nnote: it ran in a read-only sandbox: only this project's files (no .env) and the "
