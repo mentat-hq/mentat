@@ -845,14 +845,14 @@ def cmd_agent(args: argparse.Namespace) -> int:
     intro = banner.Intro(__version__, stream=None if sys.stdout.isatty() else sys.stderr) if chat else None
     try:
         if chat:
-            intro.step("connecting to llama.cpp" if llamacpp.running() else "starting llama.cpp")
-        elif not llamacpp.running():
+            intro.step("connecting to llama.cpp" if engine.up() else "starting llama.cpp")
+        elif not engine.up():
             print(json.dumps({"type": "starting", "text": "Starting llama.cpp"}), flush=True)  # the page shows it until `ready`
             if not getattr(args, "incognito", False):  # that can take as long as a download
                 with contextlib.suppress(Exception):  # a file nobody can read must not keep mentat from starting
                     print(json.dumps(chatdates.before_start(agent.session_path(root), agent.Agent._chat_tokens, max(0, int(args.history_days or 0)))), flush=True)
         try:
-            engine.start()  # when needed; it refuses a stranger on its port
+            engine.start()  # when needed; it keeps away from a stranger on its port
             up = True
         except (OSError, RuntimeError) as e:
             up, why = False, str(e)
@@ -1325,7 +1325,7 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--hands-off", action="append", default=[], metavar="PATH",
                     help="start in Hands-off mode: edits, deletes and runs commands inside PATH without asking (repeatable)")
     ag.add_argument("--other-agents", choices=other_agents.CHOICES,
-                    help="what Hands-off does when mentat wants to start claude, codex or another AI agent (default: reject)")
+                    help="what Hands-off does when mentat wants to start another AI agent: claude, codex, kiro and others (default: reject)")
     ag.add_argument("--auto-preset", type=_auto_preset, metavar="NAME",
                     help="start in auto mode with this preset: default, aggressive, or one of your own")
     ag.add_argument("--attribution", action=argparse.BooleanOptionalAction,

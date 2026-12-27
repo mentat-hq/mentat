@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import getproxies
 
-from . import web
+from . import engine, web
 from .netgate import Gate, passing
 
 
@@ -124,7 +124,7 @@ class RoomNet:
         """Both sides see each other's servers, and none that has ended. Before each command, and while programs run on."""
         with self.lock:
             here = listening(Path("/proc/self")) - set(self.outside) - _FORWARDERS - _own_proxies() - web.own_ports()  # mentat's own page
-            there = listening(self.proc) - set(self.inside) - {self.port} - web.own_ports()  # nobody stands in for it
+            there = listening(self.proc) - set(self.inside) - {self.port} - web.own_ports() - set(engine.PORTS)  # nobody stands in for it or its engine
             for held, still in ((self.inside, here), (self.outside, there)):
                 for port in set(held) - still:
                     for s in held.pop(port):

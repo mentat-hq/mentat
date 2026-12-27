@@ -72,7 +72,7 @@ def running() -> bool:
     """Does the engine answer? A llama.cpp server that died is started again: mentat owns it, nothing else would. One
     that was stopped on purpose stays stopped, and one that hangs gets time. Raises RuntimeError when it can't start."""
     from . import engine
-    if llamacpp.running():
+    if engine.up():
         return True
     if engine._pid() or not (engine.DIR / "pid").exists():  # stop() deletes the file, a crash leaves it
         return False
@@ -212,12 +212,16 @@ def stream(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list
 
 
 def _send(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list) -> Iterator[dict]:
+    from . import engine
     try:
+        if not engine.ours():
+            raise ConnectionRefusedError
+        conn.port = urllib.parse.urlparse(llamacpp.api()).port  # it may have moved since this call was opened
         conn.request("POST", path, body=data, headers=llamacpp.headers())
     except ConnectionRefusedError:
-        from . import engine
         engine.start()  # it died or was stopped since the last chat, and mentat is what starts it
         conn.close()  # forget the half-sent request; after an abort() it can't connect again
+        conn.port = urllib.parse.urlparse(llamacpp.api()).port
         conn.request("POST", path, body=data, headers=llamacpp.headers())  # with the new server's key
     socks.append(conn.sock)  # getresponse() may hand the socket to the response object
     resp = conn.getresponse()

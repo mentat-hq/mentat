@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, access, engine, llamacpp, settings, webengine
+from . import __version__, access, engine, settings, webengine
 from .settings import ALLOW, TABLE
 
 if TYPE_CHECKING:
@@ -38,7 +38,7 @@ SECTIONS = (
         {"card": "Reach", "action": "add_folder", "label": "Readable folders", "description": "Folders outside the project to read", "button": "Add", "icon": "folder"},
         {"card": "Reach", "action": "trust_env", "label": ".env values", "description": "Values mentat may see unmasked", "button": "Choose", "icon": "key"},
         {"card": "Reach", "action": "auto_presets", "label": "Auto presets", "description": "Your own Auto modes", "button": "Edit", "icon": "edit"},
-        {"card": "Hands-off", "key": "otherAgents", "label": "Start other AI agents", "control": "slide", "description": "mentat running claude, codex or agy"},
+        {"card": "Hands-off", "key": "otherAgents", "label": "Start other AI agents", "control": "slide", "description": "claude, codex, kiro and others"},
         {"part": "Sietch", "card": "Sietch", "info": "sandbox", "label": "Sandbox", "control": "state", "description": "The closed box commands run in"},
         {"part": "Sietch", "card": "Sietch", "info": "trust", "label": "Allow trusting new sites", "control": "trust", "description": "Turns itself off after 10 minutes"},
         {"part": "Sietch", "card": "Sietch", "info": "sites", "label": "Trusted sites", "control": "sites", "placeholder": "e.g. harbor.corp:8443",
@@ -179,7 +179,7 @@ class Settings:
         """Is the engine up, and which models are there and in memory?"""
         have = engine.models()
         self.models = [m["name"] for m in have]
-        self.engine = {"known": True, "running": llamacpp.running(), "loaded": [m["name"] for m in have if m["loaded"]]}
+        self.engine = {"known": True, "running": engine.up(), "loaded": [m["name"] for m in have if m["loaded"]]}
         self.state()
 
     def state(self) -> None:
