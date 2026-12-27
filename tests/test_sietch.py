@@ -780,7 +780,9 @@ def test_a_worktrees_own_settings_come_later(place, at):
     subprocess.run(["git", "status", "--short"], cwd=proj / at, capture_output=True, timeout=20)
     assert not (home / "STARTED").exists()
     had = sietch.repositories([proj])
-    run(place, "git worktree add -q v; git -C v sparse-checkout set --cone --sparse-index src")
+    code, said = run(place, "git worktree add -q v; git -C v sparse-checkout set --cone --sparse-index src")
+    if code and "could not write config file" in said:
+        pytest.skip("an older git, as in Ubuntu 22.04, writes the shared settings for this, and they stay closed")
     assert sietch.settle([proj], had) == "" and "sparse = true" in (proj / ".git/worktrees/v/config.worktree").read_text()
 
 
