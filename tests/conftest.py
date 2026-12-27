@@ -6,18 +6,74 @@ import itertools
 import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
 
 _COUNT = itertools.count()
-_OWN = [Path.home() / x for x in (".config/mentat", ".local/share/mentat")]
-_REAL = tuple({f(p) + os.sep for p in _OWN for f in (os.path.abspath, os.path.realpath)})
+_which = shutil.which  # tests put their own in its place
+
+
+def _made_up_home() -> tuple[Path, Path | None]:
+    """The person's home, and the empty one that every test and every program it starts gets instead (HOME), before mentat is
+    imported. There is no screen, no session bus and no sign-in either: nothing can show a window or change a service."""
+    real = Path(os.environ.setdefault("MENTAT_TESTS_REAL_HOME", str(Path.home())))
+    if os.environ.get("MENTAT_TESTS_HOME") == str(Path.home()):  # a worker of pytest-xdist: the first process made it
+        return real, None
+    home = Path(tempfile.mkdtemp(prefix="mentat-tests-home-"))
+    os.environ.setdefault("UV_CACHE_DIR", str(real / ".cache/uv"))
+    os.environ.setdefault("UV_PYTHON_INSTALL_DIR", str(real / ".local/share/uv/python"))
+    os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(real / ".cache/ms-playwright"))
+    for name in list(os.environ):
+        if name in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "BROWSER", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK") or name.startswith(("XDG_", "VSCODE_")):
+            del os.environ[name]
+    os.environ["HOME"] = os.environ["USERPROFILE"] = os.environ["MENTAT_TESTS_HOME"] = str(home)
+    return real, home
+
+
+REAL_HOME, _MADE = _made_up_home()
+_REPO = Path(__file__).resolve().parents[1]
+
+
+def _may_change() -> tuple[str, ...]:
+    """What tests may change in the person's home: this repository, with the checkout that a worktree belongs to, and uv's cache."""
+    git = _REPO / ".git"
+    main = Path(git.read_text().split("gitdir:")[-1].strip()).parents[2] if git.is_file() else _REPO
+    return tuple({f(p) + os.sep for p in (_REPO, main, os.environ["UV_CACHE_DIR"], tempfile.gettempdir()) for f in (os.path.abspath, os.path.realpath)})
+
+
+_REAL, _FREE = tuple({f(REAL_HOME) + os.sep for f in (os.path.abspath, os.path.realpath)}), _may_change()
 _CHANGES = {"os.remove": 1, "os.rename": 2, "os.mkdir": 1, "os.rmdir": 1, "os.truncate": 1, "os.symlink": 2, "os.link": 2, "shutil.rmtree": 1, "os.chmod": 1}  # how many paths
+# Programs that show something on the person's screen, or change the computer. A test makes up its own, in a folder of its own.
+_SHOWS = {"code", "code-insiders", "codium", "cursor", "xdg-open", "gio", "gtk-launch", "wslview", "open", "notify-send", "firefox", "explorer.exe", "cmd.exe", "powershell.exe"}
+_CHANGE = {"sudo", "pkexec", "systemctl", "loginctl", "tailscale", "crontab", "apt-get", "apt", "dnf", "snap", "vastai"}
+_LOOKS = {"show", "status", "is-active", "is-enabled", "cat", "list-units", "--version"}
+TRIED: list[str] = []  # also when the code under test caught the error
 
 
-def _stop_real_writes(event: str, args: tuple) -> None:
-    """A test that changes this person's own mentat settings or chats fails. Not seen: a program that the test starts."""
+def _stop(what: str) -> None:
+    TRIED.append(what)
+    raise RuntimeError(f"a test tried to {what}")
+
+
+def _program(words, env) -> None:
+    words = [os.fsdecode(w) for w in words] if isinstance(words, (list, tuple)) else os.fsdecode(words).split()
+    name = os.path.basename(words[0]) if words else ""
+    tool = name == "uv" and words[1:2] == ["tool"] and not {"list", "dir"} & set(words)
+    if not (name in _SHOWS or name in _CHANGE and not _LOOKS & set(words) or tool):
+        return
+    at = _which(words[0], path=(env or os.environ).get("PATH"))
+    if at and not os.path.realpath(at).startswith(os.path.realpath(tempfile.gettempdir()) + os.sep):
+        _stop(f"start a program of this computer: {' '.join(words)[:200]}")
+
+
+def _guard(event: str, args: tuple) -> None:
+    """A test that would change the person's own files, services or screen fails. HOME covers what the programs do that a test starts."""
+    if event == "subprocess.Popen":
+        return _program(args[1], args[3])
+    if event in ("os.system", "os.posix_spawn", "os.exec"):
+        return _program(args[0] if event == "os.system" else args[1], None if event == "os.system" else args[2])
     if event == "open":
         path, mode, flags = args
         changes = isinstance(mode, str) and set(mode) & set("wax+") or isinstance(flags, int) and flags & (
@@ -29,21 +85,26 @@ def _stop_real_writes(event: str, args: tuple) -> None:
         if isinstance(p, (str, bytes, os.PathLike)):
             for at in {f(os.fsdecode(p)) + os.sep for f in (os.path.abspath, os.path.realpath)}:
                 above = event in ("os.rename", "shutil.rmtree", "os.rmdir") and any(real.startswith(at) for real in _REAL)
-                if above or at.startswith(_REAL):
-                    raise RuntimeError(f"a test tried to change this person's own {os.fsdecode(p)}")
+                if above or at.startswith(_REAL) and not at.startswith(_FREE) and "/__pycache__/" not in at:
+                    _stop(f"change this person's own {os.fsdecode(p)}")
 
 
-sys.addaudithook(_stop_real_writes)
+sys.addaudithook(_guard)
+
+
+@pytest.fixture(autouse=True)
+def _nothing_real():
+    TRIED.clear()
+    yield
+    assert not TRIED, f"a test tried to {TRIED[0]}"
 
 
 def pytest_configure(config):
     """The sandbox keeps a list per project, already while the tests are collected. For a made-up home it stays there."""
-    import tempfile
-
     from mentat import sietch
 
     real, store, own = Path.home().resolve(), sietch._store, Path(tempfile.mkdtemp(prefix="mentat-tests-"))
-    config.add_cleanup(lambda: shutil.rmtree(own, ignore_errors=True))
+    config.add_cleanup(lambda: [shutil.rmtree(p, ignore_errors=True) for p in (own, _MADE) if p])
     sietch._store = lambda home: own if home == real else store(home)
 
 
@@ -70,6 +131,7 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
         from mentat import starter, takeout, webnotify
         monkeypatch.setattr(webnotify, "send", lambda *a: False)  # nor their notifications
         monkeypatch.setattr(takeout, "_sides", lambda wsl: [])  # nor the real VS Code (tests/test_takeout.py has its own)
+        monkeypatch.setattr(takeout, "_phone", lambda dry: [])  # nor its page on the phone, which `mentat uninstall` ends
         for name, nothing in {"program": lambda: None, "ask": lambda folders=(): None, "remove": lambda wsl: [], "renew": lambda: None}.items():
             monkeypatch.setattr(starter, name, nothing)
 

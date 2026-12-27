@@ -17,7 +17,7 @@ spec.loader.exec_module(homes)
 KINDS = ["linux", "wsl", "code-server"]
 
 
-SIDES = takeout._sides
+SIDES, PHONE = takeout._sides, takeout._phone
 
 
 @pytest.fixture
@@ -25,6 +25,7 @@ def home(tmp_path, monkeypatch):
     for name in ("WSL_DISTRO_NAME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "MENTAT_SETTINGS", "MENTAT_RUNS_THIS"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(takeout, "_sides", SIDES)
+    monkeypatch.setattr(takeout, "_phone", PHONE)
     home = tmp_path.resolve() / "h"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
