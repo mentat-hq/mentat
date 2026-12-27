@@ -66,45 +66,43 @@ def test_a_miss_ends_the_card(monkeypatch):
     assert p["step"]([]).startswith("the add-on is out")
 
 
-def test_what_a_card_must_show(monkeypatch):
+def test_what_the_cards_must_show(monkeypatch):
     p = plan(monkeypatch, "fit-1", "addon-fit")
-    assert p["misses"](6, False, False, 1500, 1100) == ""
-    assert p["misses"](5, True, True, 1500, 1000) == "tool calls, it thinks, it changes nothing, only 1000 MB free"
-    assert p["misses"](8, False, False, 900, 600) == ""  # mentat itself is under 1 GB there
-    assert p["misses"](8, False, False, 900, 500) == "only 500 MB free"
-    assert p["slow"]([(100, 79)]) and not p["slow"]([(100, 60), (100, 120)])
+    assert p["misses"](6, False, False) == ""
+    assert p["misses"](5, True, True) == "tool calls, it thinks, it changes nothing"
+    good = {"free": [1000, 700], "speed": [100, 90]}
+    assert p["over_all"]([good, good, {"free": [900, 400], "speed": [100, 60]}]) == ""  # one low card alone ends nothing
+    assert p["over_all"]([{"free": [900, 500], "speed": [100, 79]}] * 3) == "only 500 MB free, speed"
 
 
 class Card:
-    """An engine that breaks with the file, without it, or never."""
-    def __init__(self, tmp, breaks):
-        self.file, self.breaks = tmp / "adapter.lora", breaks
+    """An engine that breaks: with the file `breaks` times, or from then on also without it."""
+    def __init__(self, tmp, breaks, dies=False):
+        self.file, self.left, self.dies, self.dead = tmp / "adapter.lora", breaks, dies, False
 
-    def ask(self, text, adapter, tools=None, most=160):
-        if self.breaks == "with" and self.file.exists() or self.breaks == "after" and self.seen:
+    def ask(self, _text, adapter, tools=None, most=160):
+        if self.dead or (self.file.exists() and self.left):
+            self.left, self.dead = max(self.left - 1, 0), self.dies
             raise RuntimeError("out of memory")
-        self.seen = self.seen or self.file.exists()
-        path = text.rsplit(" ", 1)[-1].rstrip(".")
-        calls = [{"function": {"name": "read_file", "arguments": {"path": path}}}] if tools else []
-        return {"prompt_eval_count": 25000, "eval_count": 100, "eval_duration": 1e9, "message": {"content": "" if tools else str(adapter), "tool_calls": calls}}
+        message = {"content": f"answer {adapter}"}
+        return {"prompt_eval_count": 25000, "eval_count": 100, "eval_duration": 1e9, "message": message}
 
 
-@pytest.mark.parametrize("breaks", ["never", "with", "after"])
-def test_a_broken_card_is_not_the_add_ons_miss(monkeypatch, tmp_path, breaks):
+@pytest.mark.parametrize(("breaks", "dies", "missed"), [(0, False, ""), (1, False, ""), (2, False, "it broke the engine twice"), (1, True, None)])
+def test_only_a_card_that_works_without_it_can_end_the_add_on(monkeypatch, tmp_path, breaks, dies, missed):
     from mentat import engine
-    p, card = plan(monkeypatch, "fit-1", "addon-fit"), Card(tmp_path, breaks)
-    card.seen = False
+    p, card = plan(monkeypatch, "fit-1", "addon-fit"), Card(tmp_path, breaks, dies)
+    inside = p["fit"].__globals__
+    for name in ("start", "stop"):
+        monkeypatch.setattr(engine, name, lambda: "")
     monkeypatch.setattr(engine, "_folder", lambda _m: tmp_path)
-    monkeypatch.setattr(engine, "start", lambda: "")
-    monkeypatch.setattr(engine, "stop", lambda: "")
     monkeypatch.setitem(p["BASE"], "ask", card.ask)
-    monkeypatch.setitem(p["fit"].__globals__, "fetch", lambda f: f.write_text("x"))
-    monkeypatch.setattr(p["subprocess"], "run", lambda *_a, **_k: type("R", (), {"stdout": "2000\n"}))
-    monkeypatch.setitem(p["fit"].__globals__, "misses", lambda *a: p["misses"](*a[:3], 2000, 2000))
-    if breaks == "after":
-        with pytest.raises(RuntimeError):
+    monkeypatch.setitem(p["BASE"], "clean_call", lambda _o, _f: True)
+    monkeypatch.setitem(inside, "fetch", lambda f: f.write_text("x"))
+    monkeypatch.setattr(p["Free"], "watch", lambda self: setattr(self, "least", 900))
+    if missed is None:
+        with pytest.raises(ValueError, match="without the add-on too"):
             p["fit"]()
         return
-    got = p["fit"]()
-    assert got["missed"] == ("" if breaks == "never" else "it broke the engine")
-    assert card.file.exists() == (breaks == "never")
+    assert p["fit"]()["missed"] == missed
+    assert card.file.exists() == (not missed)

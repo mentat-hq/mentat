@@ -1,11 +1,11 @@
 """Is the worker better with thinking off, and is the add-on worth its download on top? (issue 297; after Fable's check, Dec 26 2026)
 
-    gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/addon-or-off.py -f run=NAME-sSEED-CARD -f tier=4060ti -f cap=0.40
+    gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/addon-or-off.py -f run=NAME-sSEED-CARD -f tier=4060ti -f cap=0.50
 
 bench/ladder/addon.py had the add-on right on 8 of ten tasks, plain thinking off on 6 and today's mentat on 4, one run each: the first two
 can easily differ that much by luck, and the other sides had the add-on's file in memory. Every seed below is the same ten tasks on five
 cards at once (CARD is one of addon.py's), the sides next to each other and taking turns at going first.
-1. bench/ladder/addon-fit.py on three cards. A miss there, or on a card of step 3, ends the add-on.
+1. bench/ladder/addon-fit.py on three cards. A miss there, or on a card of step 3, ends the add-on. Step 3's cards only report memory and speed.
 2. Off against today, the add-on's file never on the card (NAME has -today): seed 43. Off is built in with at least 1 more right and
    better in 70% of the tasks that either solves (right alone, or both right and sooner). Deleted with 2 fewer right. Otherwise seed 44,
    then built in with no fewer right and better in 60% (`judge_off`). Simulated on guessed odds: 2 of ten more is built in 95% of the time,
@@ -16,7 +16,8 @@ cards at once (CARD is one of addon.py's), the sides next to each other and taki
 Out means deleted, with a line in docs/switch-graveyard.md. Fable reads every verdict before it is told as one. Real spend for all steps:
 $3 at most, checked before each seed; when the next one doesn't fit, the add-on is out.
 A task without a result on one side is made up once, or counts for nobody. A try at mentat's own bugs that looked outside its copy counts
-as wrong. On the other tasks that check is new, so it only marks the run (`looked`), which is read before the seed is judged.
+as wrong. On the other tasks that check is new, so it only marks the run (`looked`), which is read before the seed is judged. Steps 2 and 3
+are judged from their own rows only, never together.
 """
 import json
 import re
@@ -25,7 +26,7 @@ import sys
 from pathlib import Path
 
 MODEL = "qwen3.8:27b-q3"
-HOURS = 2
+HOURS = 2.5
 DOWNLOAD_GB = 0.4
 BASE = runpy.run_path("bench/ladder/addon.py")
 CARDS = BASE["CARDS"]
