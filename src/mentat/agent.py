@@ -2582,7 +2582,7 @@ class JsonUI(TerminalUI):
             self.emit({"type": "info", "text": f"{who}$ {command}"})
             return True
         opts = remember_options(self, command)
-        if getattr(self, "hands_off", None) and not forced and not opts.get("why"):
+        if not forced and not opts.get("why"):
             opts["why"] = hands_off_card_why(self, command)
         elif isinstance(forced, str) and forced:
             opts.setdefault("why", forced)

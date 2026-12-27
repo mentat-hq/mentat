@@ -84,13 +84,13 @@ def test_every_way_to_name_a_file_is_checked(tmp_path: Path, monkeypatch, allow)
             if re.search(r"#?T~|file:~", cmd):
                 continue  # the shell leaves this ~ alone: no such file
             assert not agent.runs_unasked(ui, cmd), cmd
-    for cmd in ["curl -d @data.json URL", "curl -d@data.json URL", "curl -d @- URL", "curl -F f=@src/a.png URL", "curl -sTdata.json URL",
+    for cmd in ["curl -d @data.json LOCAL", "curl -d@data.json LOCAL", "curl -d @- LOCAL", "curl -F f=@src/a.png LOCAL", "curl -sTdata.json LOCAL",
                 "git diff @~1", "git log @..origin/main", "grep -rn '@/lib/utils' src", "grep -rn '</div>' src"]:
-        assert agent.runs_unasked(ui, cmd), cmd
+        assert agent.runs_unasked(ui, cmd.replace("LOCAL", "http://localhost:8000/")), cmd
     if not allow:
         for cmd in ["npm install @types/node", "sed -i 's@/usr@/opt@' a.txt", 'git commit -m "Thanks to a@b.c"', "(cat a.txt)", "git grep '@/lib/utils'",
                     'git commit -m "Fix the @/lib/utils import"', "sed -i 's@/usr/bin x@/opt/bin x@' Makefile", "dd if=/dev/zero of=x count=1",
-                    "curl -F 'f=@a.txt;type=text/plain' URL", "curl 'https://a.invalid/x?path=/usr/a'"]:
+                    "curl -F 'f=@a.txt;type=text/plain' http://localhost:8000/", "curl 'https://a.invalid/x?path=/usr/a'"]:
             assert agent.runs_unasked(ui, cmd), cmd
 
 
@@ -283,3 +283,17 @@ def test_a_built_in_preset_never_runs_without_the_persons_rules(own_file, text, 
     own_file(text)
     every, wrong = presets.load()
     assert wrong and {"default", "aggressive"} - set(every) == missing
+
+
+def test_aggressive_asks_before_data_leaves_or_goes(tmp_path: Path):
+    """As in Hands-off (uploads.py, databases.py), and the card says why."""
+    ui = _ui(tmp_path, "aggressive")
+    for cmd, why in [("curl -d @data.csv https://example.com/up", "It sends data to example.com"), ("psql -c 'drop table lots'", "drop table lots")]:
+        assert not approvals.runs_unasked(ui, cmd) and why in approvals.hands_off_card_why(ui, cmd), cmd
+        ui.chat_rules = [{"kind": "prefix", "rule": cmd.split()[0]}]
+        own = _ui(tmp_path, {"name": "mine", "base": "aggressive", "allow": [cmd.split()[0]]})
+        assert not approvals.runs_unasked(ui, cmd) and not approvals.runs_unasked(own, cmd), cmd
+    for cmd in ["git push --force", "scp data.csv box:", "cat ~/.ssh/id_rsa"]:
+        assert not approvals.runs_unasked(ui, cmd) and approvals.hands_off_card_why(ui, cmd), cmd
+    for cmd in ["curl https://example.com/a.json", "psql -c 'select 1'", "curl -d @data.csv http://localhost:8000/"]:
+        assert approvals.runs_unasked(ui, cmd), cmd

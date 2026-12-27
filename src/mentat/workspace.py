@@ -31,8 +31,8 @@ if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
 from .cmdrules import GIT
-from .approvals import (auto_zones, ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, in_hands_off, read_guard_log,
-                        runs_unasked, sandbox_argv, scratch_for, scratch_note, scratch_path)
+from .approvals import (auto_zones, ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, in_hands_off, outside_path, read_guard_log,
+                        runs_most, runs_unasked, sandbox_argv, scratch_for, scratch_note, scratch_path)
 
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -1277,7 +1277,7 @@ class Workspace:
         leaks = self._secrets_in(command)
         if leaks:
             return leaks
-        if getattr(self.ui, "hands_off", None) and (why := private.stops(self.seen, self.access, command, self.stopped_sends, self.root)):
+        if runs_most(self.ui) and (why := private.stops(self.seen, self.access, command, self.stopped_sends, self.root)):
             self.stopped_sends += 1
             self.ui.info("Not run: " + why.partition("NOT RUN: ")[2].partition(". ")[0] + ".")
             return why
@@ -1388,6 +1388,10 @@ class Workspace:
                 if _reach and sietch.ROOM.left():
                     sietch.ROOM.end()
                 zones = auto_zones(self.ui) if _reach else None if _ask else getattr(self.ui, "sandbox", None)
+                if not zones and not _ask and runs_unasked(self.ui, command) and not self.ui.sandbox:  # by a rule, not by a yes
+                    for k in ("PATH", "PYTHONPATH", "NODE_PATH", "LD_LIBRARY_PATH"):
+                        if k in env and (kept := outside_path(self.ui, env.pop(k))):
+                            env[k] = kept
                 if self.access and zones:
                     sietch.ROOM.sites[str(self.access.root)] = lambda access=self.access: sites.trusted(access)
                 scratch = scratch_for(self.ui, command)
