@@ -26,12 +26,23 @@ def github(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "__version__", "0.2.9")
     monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}")
     monkeypatch.setattr(cli.Runner, "run", lambda self, cmd, **kw: ran.append((cmd[:-1], Path(cmd[-1]).name, Path(cmd[-1]).read_bytes())))
-    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: ran.append(cmd) or argparse.Namespace(returncode=0))
+    monkeypatch.setattr(cli.offline, "is_on", lambda: False)
+    monkeypatch.setattr(cli.windows, "own_source", lambda: f"{release.RELEASES}/download/v{cli.__version__}/mentat-{cli.__version__}-py3-none-any.whl")
+
+    def new_half(cmd, env, **kw):  # what the new version notes about the one that it replaced
+        ran.append(cmd)
+        monkeypatch.setattr(cli, "__version__", ran[-2][1].split("-")[1])
+        monkeypatch.setattr(cli.os, "environ", dict(env))
+        cli._replaced()
+        return argparse.Namespace(returncode=0)
+    monkeypatch.setattr(cli.subprocess, "run", new_half)
+    monkeypatch.setattr(cli.daemons, "read_installed_stamp", lambda: None)
+    monkeypatch.setattr(release, "OLDEST", "0.2.8")
     return tmp_path, ran
 
 
-def update():
-    return cli.cmd_update(argparse.Namespace(dry_run=False, ext_only=False))
+def update(back=False, dry_run=False):
+    return cli.cmd_update(argparse.Namespace(dry_run=dry_run, ext_only=False, back=back))
 
 
 def test_update_installs_the_newest_release(github):
@@ -83,3 +94,89 @@ def test_an_updated_mentat_names_its_release_as_its_source(monkeypatch, tmp_path
 
 def test_versions_are_compared_as_numbers():
     assert release.newer("0.2.1000", "0.2.999") and release.newer("0.3", "0.2.999") and not release.newer("0.2.9", "0.2.9") and not release.newer("0.2.9", "0.2.10")
+
+
+# ---------- the way back ----------
+
+def publish(page: Path, version: str, wheel: bytes, newest: bool = False) -> None:
+    name = f"mentat-{version}-py3-none-any.whl"
+    for at in [f"download/v{version}", *(["latest/download"] if newest else [])]:
+        (page / at).mkdir(parents=True, exist_ok=True)
+        (page / at / "SHA256SUMS").write_text(f"{hashlib.sha256(wheel).hexdigest()}  {name}\n")
+    (page / f"download/v{version}" / name).write_bytes(wheel)
+
+
+def test_back_installs_the_release_that_was_here_before(github, capsys):
+    page, ran = github
+    publish(page, "0.2.9", b"PK the one before")
+    assert update() == 0 and release.before("0.2.10") == ("0.2.9", "")  # installed by install.sh: its SHA256 isn't known
+    del ran[:]
+    assert update(back=True) == 0
+    assert ran == [(["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"], "mentat-0.2.9-py3-none-any.whl", b"PK the one before"),
+                   ["/bin/mentat", "update", "--ext-only"]]
+    assert json.loads((release.folder() / "before.json").read_text()) == {"left": "0.2.10"}  # so nothing offers it again
+    del ran[:]
+    assert update(back=True) == 1 and ran == [] and "doesn't know of a version before it" in "".join(capsys.readouterr())
+
+
+def test_a_release_that_changed_since_is_not_gone_back_to(github, capsys):
+    page, ran = github
+    publish(page, "0.2.10", WHEEL, newest=True)
+    assert update() == 0
+    publish(page, "0.2.11", b"PK newer", newest=True)
+    assert update() == 0 and release.before("0.2.11") == ("0.2.10", hashlib.sha256(WHEEL).hexdigest())
+    publish(page, "0.2.10", b"PK another one under the same version")
+    del ran[:]
+    assert update(back=True) == 1 and ran == [] and "is not the one you had" in "".join(capsys.readouterr())
+    publish(page, "0.2.10", WHEEL)
+    assert update(back=True) == 0 and ran[0][1:] == (NAME, WHEEL)
+
+
+def test_offline_mode_asks_nobody(github, monkeypatch, capsys):
+    monkeypatch.setattr(cli.offline, "is_on", lambda: True)
+    monkeypatch.setattr(release, "_get", lambda *a: pytest.fail("a request left"))
+    release.replaced("0.2.9", "0.2.10")
+    for back in (False, True):
+        assert update(back) == 1 and github[1] == []
+        assert "mentat offline off" in "".join(capsys.readouterr())
+
+
+@pytest.mark.parametrize("said, stamp, want", [
+    ("0.2.9", None, "0.2.9"), (None, {"version": "0.2.9", "commit": "", "channel": "prod"}, "0.2.9"),  # the second: from a version that doesn't say it
+    ("-", {"version": "0.2.9", "commit": "", "channel": "prod"}, None), (None, {"version": "0.2.9", "commit": "abc", "channel": "prod"}, None),
+    (None, {"version": "0.2.9", "commit": "", "channel": "editable"}, None),
+    ("0.2.10", None, None), ("0.2.11", None, None), (None, None, None), ("0.2.7", None, None)])  # nothing older is known, or it is too old
+def test_what_an_update_replaced(github, monkeypatch, said, stamp, want):
+    release.replaced("0.2.8", "0.2.9")  # 0.2.9's note says nothing about 0.2.10
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    monkeypatch.setattr(cli.daemons, "read_installed_stamp", lambda: stamp)
+    if said:
+        monkeypatch.setenv(release.FROM, said)
+    cli._replaced()
+    assert (release.before("0.2.10") or [None])[0] == want and release.FROM not in cli.os.environ
+
+
+def test_the_same_version_again_keeps_what_is_known(github):
+    release.replaced(f"0.2.9 {'a' * 64}", "0.2.10")
+    for again in ("0.2.10", "0.2.11", "0.2.9"):  # itself, a step back, and the stamp after a killed update
+        release.replaced(again, "0.2.10")
+        assert release.before("0.2.10") == ("0.2.9", "a" * 64)
+
+
+@pytest.mark.parametrize("note", ["", "[]", "{}", '{"now": "0.2.10", "back": 9}', '{"now": "0.2.10", "back": "../0.2.9"}', '{"now": "0.2.10", "back": "0.2.10"}'])
+def test_a_broken_note_is_no_way_back(github, note):
+    release.folder().mkdir(parents=True)
+    (release.folder() / "before.json").write_text(note)
+    assert release.before("0.2.10") is None
+
+
+def test_a_dry_run_changes_nothing(github, monkeypatch):
+    release.replaced("0.2.9", "0.2.10")
+    note, would = (release.folder() / "before.json").read_text(), []
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    monkeypatch.setattr(cli, "detect", lambda: argparse.Namespace(os="other"))
+    monkeypatch.setattr(cli, "setup_app", lambda r, m, quiet: None)
+    monkeypatch.setattr(cli.Runner, "run", lambda self, cmd, **kw: would.append(cmd[-1]))
+    monkeypatch.setattr(release, "_get", lambda *a: pytest.fail("a request left"))
+    assert update(back=True, dry_run=True) == 0 and would == ["mentat-0.2.9-py3-none-any.whl"]
+    assert (release.folder() / "before.json").read_text() == note

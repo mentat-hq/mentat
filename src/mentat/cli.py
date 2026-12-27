@@ -632,49 +632,77 @@ def _where(m: Machine) -> str:
     return f' To open it, search for "mentat" in {"the Windows Start menu" if m.os == "wsl" else "your apps"}.'
 
 
+def _install_release(r: Runner, version: str, sha256: str, back: bool) -> int:
+    """Put this release in place of the running mentat. The new one then does the rest, under the name that older versions call it by."""
+    install = ["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"]
+    if r.dry_run:
+        r.run([*install, f"mentat-{version}-py3-none-any.whl"])
+        return 0
+    was = release.mark(__version__) if str(windows.own_source()).startswith(f"{release.RELEASES}/") else "-"
+    print(f"  {'Going back from' if back else 'Updating'} mentat {__version__} to {version}", flush=True)
+    try:
+        r.run([*install, str(release.wheel(version, sha256))], capture=True, quiet=True)
+    except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
+        if said := getattr(e, "stderr", None):
+            print(said.rstrip())
+        why = "uv could not install the new mentat (see above)" if isinstance(e, subprocess.CalledProcessError) else e
+        bad(f"Stopped: {why}. mentat {__version__} stays. Run this again; if it stops again, report it: https://github.com/mentat-hq/mentat/issues")
+        return 1
+    env = {k: v for k, v in os.environ.items() if k != release.FROM}
+    if back:
+        release.left(__version__)
+    else:
+        env[release.FROM] = was
+    return subprocess.run([shutil.which("mentat") or "mentat", "update", "--ext-only"], env=env).returncode
+
+
+def _replaced() -> None:
+    """Note which release this one took the place of. Older versions don't say it: then it is what the last update left."""
+    was = os.environ.pop(release.FROM, None)  # the page that starts next must not hand it to a later update
+    if was is None and (last := daemons.read_installed_stamp()):
+        was = "-" if last["commit"] or last["channel"] != "prod" else last["version"]
+    if was is not None:
+        release.replaced(was, __version__)
+
+
 def cmd_update(args: argparse.Namespace) -> int:
-    """Update mentat to the newest release. The new one then repairs its app entry and starts the page again."""
-    import shutil
+    """Update mentat to the newest release, or go back to the one before. The new one then repairs its app entry and starts the page again."""
     r = Runner(dry_run=args.dry_run)
     if _tried("update"):
         return 1
     newest = False
-    if not args.ext_only and not r.dry_run:
-        try:
-            latest, sha256 = release.newest()
-        except RuntimeError as e:
-            bad(f"{e}. Nothing was changed; try again later.")
+    if not args.ext_only:
+        if offline.is_on():
+            bad("offline mode is on, so mentat doesn't look for a release. Nothing was changed. To allow it: mentat offline off")
             return 1
-        newest = not release.newer(latest, __version__)
-    if newest:
-        kept = f" This one, {__version__}, is newer than the last release, {latest}." if release.newer(__version__, latest) else ""
-        ok(f"mentat is already up to date.{kept}")  # Update in Settings reads this
-    elif not args.ext_only:
-        if not shutil.which("uv"):
-            bad("uv not found; install uv first")
+        found = release.before(__version__) if args.back else ("NEWEST", "")
+        if not found:
+            bad(f"mentat {__version__} doesn't know of a version before it to go back to. Nothing was changed.")
             return 1
-        install = ["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"]
-        if r.dry_run:
-            r.run([*install, "mentat-NEWEST-py3-none-any.whl"])
-        else:
-            print(f"  Updating mentat {__version__} to {latest}", flush=True)
-            try:
-                r.run([*install, str(release.wheel(latest, sha256))], capture=True, quiet=True)
-            except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
-                if said := getattr(e, "stderr", None):
-                    print(said.rstrip())
-                why = "uv could not install the new mentat (see above)" if isinstance(e, subprocess.CalledProcessError) else e
-                bad(f"Stopped: {why}. mentat {__version__} stays. Run this again; if it stops again, report it: https://github.com/mentat-hq/mentat/issues")
-                return 1
-        # The new mentat does the rest, under the name that older versions call it by
+        version, sha256 = found
         if not r.dry_run:
-            mentat_bin = shutil.which("mentat") or "mentat"
-            return subprocess.run([mentat_bin, "update", "--ext-only"]).returncode
+            try:
+                version, sha256 = (version, release.published(version, sha256)) if args.back else release.newest()
+            except RuntimeError as e:
+                bad(f"{e}. Nothing was changed; try again later.")
+                return 1
+            newest = not args.back and not release.newer(version, __version__)
+        if newest:
+            kept = f" This one, {__version__}, is newer than the last release, {version}." if release.newer(__version__, version) else ""
+            ok(f"mentat is already up to date.{kept}")  # Update in Settings reads this
+        else:
+            if not shutil.which("uv"):
+                bad("uv not found; install uv first")
+                return 1
+            done = _install_release(r, version, sha256, args.back)
+            if done or not r.dry_run:
+                return done
     m = detect()
     setup_app(r, m, quiet=True)
     if not newest:
         ok(f"mentat {__version__} is installed.{_where(m)}")
     if not r.dry_run:
+        _replaced()  # before the stamp, which it may read
         other = daemons.read_installed_stamp() != daemons.current_build()
         _warn_stale_daemons(write_stamp=True)  # idle backends of an older build restart
         _models_after_update(r)
@@ -1289,6 +1317,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     up = sub.add_parser("update", help="update mentat to the newest release")
     up.add_argument("--ext-only", action="store_true", help="only what follows a new version: the app entry, the models")
+    up.add_argument("--back", action="store_true", help="go back to the release that was here before the last update")
     up.add_argument("--dry-run", action="store_true")
     up.set_defaults(func=cmd_update)
 

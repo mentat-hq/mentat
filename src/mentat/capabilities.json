@@ -219,6 +219,15 @@
    ]
   },
   {
+   "id": "update-back",
+   "cli": [
+    "update --back"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "the page's button is the third slice of issue 1443"
+  },
+  {
    "id": "gpu-queue",
    "cli": [
     "gpu",
