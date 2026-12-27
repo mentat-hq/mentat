@@ -8,7 +8,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { engineEnv, homeEnv } from "./engine_env.mjs";
+import { ADDRESS, MENTAT_WEB, pageHome, python } from "./page_start.mjs";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname), ROOT = path.join(HERE, "..", "..");
 const word = (name) => process.argv[process.argv.indexOf(name) + 1 || Infinity];
@@ -64,16 +64,11 @@ async function browser() {
 
 let look = async () => "", failed = 0;  // look: what the chat says, for a failure
 const evil = "<img src=x onerror='window.pwned=1'><script>window.pwned=1</script>", project = path.join(temp, "project");
-const address = async (p) => (await until("mentat's address", () => { if (p.exitCode) throw new Error(p.said); return p.said.match(/http:\S+#\S+/); }))[0];
+const address = async (p) => (await until("mentat's address", () => { if (p.exitCode) throw new Error(p.said); return p.said.match(ADDRESS); }))[0];
 
 // Starts the fake model. Gives back what starts `mentat web`.
 async function setup() {
-  const home = path.join(temp, "home");
   fs.mkdirSync(project);
-  const env = { ...homeEnv(home, false), PYTHONPATH: path.join(ROOT, "src"), MENTAT_NO_GPU_PROBE: "1", MENTAT_HW: "full" };
-  fs.mkdirSync(path.join(home, ".config", "mentat"), { recursive: true });
-  fs.writeFileSync(path.join(home, ".config", "mentat", "access.json"), JSON.stringify({ trusted_folders: [fs.realpathSync(project)] }));
-  fs.writeFileSync(path.join(home, ".config", "mentat", "settings.json"), JSON.stringify({ orchestrator: false, workerWorktrees: false }));
   fs.writeFileSync(path.join(temp, "model.json"), JSON.stringify({ model: "fake:1b", turns: [
     { when: "make it", steps: [{ tool: { name: "run_command", arguments: { command: "python3 -c \"open('made.txt','w').write('yes')\"" } } }] },
     { when: "say it", steps: [{ say: "Here you are: " + evil + " [link](javascript:window.pwned=1) and `code`" }] }], default: "All done." }));
@@ -82,9 +77,8 @@ async function setup() {
   probe.close();
   const model = start("python3", [path.join(HERE, "fake_ollama.py"), path.join(temp, "model.json"), "--port", String(modelPort)], {});
   await until("the fake model", () => model.said.includes("fake model on"));
-  Object.assign(env, engineEnv(ROOT, `http://127.0.0.1:${modelPort}`, false));
-  const python = fs.existsSync(path.join(ROOT, ".venv", "bin", "python")) ? path.join(ROOT, ".venv", "bin", "python") : "python3";
-  return () => start(python, ["-m", "mentat", "web", "--no-open", "--dir", project], env);
+  const env = pageHome(ROOT, path.join(temp, "home"), project, { orchestrator: false, workerWorktrees: false }, `http://127.0.0.1:${modelPort}`);
+  return () => start(python(ROOT), [...MENTAT_WEB, "--no-open", "--dir", project], env);
 }
 
 async function main() {

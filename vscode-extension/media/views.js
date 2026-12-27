@@ -6985,7 +6985,6 @@
   // src/panel/views/LiveLine.tsx
   var PHASES = {
     reading: "Reading context",
-    loading: "Loading model",
     thinking: "Thinking",
     writing: "Writing",
     drafting: "Drafting tool call",
@@ -7153,7 +7152,7 @@
       action2 = "Stopping";
       say2("cancelling the current step");
     } else if (lastProgress && v.curPhase !== "tool" && !needs2) {
-      action2 = lastProgress.phase === "writing" && !job ? "Answering" : PHASES[lastProgress.phase] || "Working";
+      action2 = lastProgress.phase === "writing" && !job ? "Answering" : lastProgress.phase === "loading" ? `Loading ${s.modelName || "the model"}` : PHASES[lastProgress.phase] || "Working";
       say2(detailFor(lastProgress));
     } else {
       const what = v.curPhase === "tool" && !needs2 ? firstLine(v.toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";
@@ -12322,7 +12321,7 @@
     } });
   });
   var ovIsOpen = () => document.body.classList.contains("ov-open");
-  var tabsOpen = () => ovIsOpen() || cxIsOpen();
+  var tabsOpen = () => (ovIsOpen() || cxIsOpen()) && !document.body.classList.contains("fv-open");
   function ovBadge() {
     flush();
   }
@@ -14286,7 +14285,7 @@
         } }), null);
         insert(_el$10, (() => {
           var _c$3 = memo(() => {
-            return !!live();
+            return !!(is3("service") || live() && status(p.spec));
           });
           return () => {
             return _c$3() ? (() => {
@@ -14768,12 +14767,13 @@
 
   // src/panel/views/Side.ts
   var NARROW = 600;
-  var RIGHT2 = ["wv-open", "ov-open", "cx-open"];
+  var RIGHT2 = ["wv-open", "ov-open", "cx-open", "fv-open"];
   var body2 = document.body.classList;
   var [faded, setFaded] = createSignal2(false);
   var [chats2, setChats] = createSignal2(null);
   var rightHas = () => RIGHT2.some((c) => body2.contains(c));
   function showRight(page2) {
+    body2.remove("fv-open");
     body2.add(page2);
   }
   var escFor = (id, e) => window.innerWidth < NARROW || e.target instanceof Node && byId(id).contains(e.target) || e.target === document.body || e.target === document;
@@ -14862,6 +14862,7 @@
     else if (act2 === "open") openChat(id);
   }
   function mountSide() {
+    window.addEventListener("mentat-side", sideSync);
     if (!isDetails) watch(() => ({ rows: chats2(), waiting: waiting() > 0, busy: s.busy, ghost: s.incognito, faded: faded() }), (all2) => {
       if (all2.rows) post({ type: "chats", ...all2 });
     });
@@ -15850,7 +15851,7 @@
       sendTask();
     }
     if (e.key === "Escape") {
-      if (s.splitJob && document.body.classList.contains("side-open")) closeSplit();
+      if (s.splitJob && document.body.matches(".side-open:not(.fv-open)")) closeSplit();
       else stopRun();
     }
     if (e.key === "ArrowUp" || e.key === "ArrowDown") recallPrompt(e);
@@ -16531,8 +16532,10 @@
       }
       case "run_start":
         dropOpen();
-        if (s.busy) jobEvent(ensureJob(), ev);
+        if (!s.busy) setBusy(true);
+        jobEvent(ensureJob(), ev);
         break;
+      // not busy: a second message, whose run begins after the first one's answer
       case "heartbeat":
         if (ev.what === "person" && v.curPhase !== "person") waitingOnPerson();
         renderLive();

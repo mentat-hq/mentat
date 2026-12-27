@@ -2,6 +2,15 @@
 // Headless only, 127.0.0.1 only, no npm packages.
 //
 //   node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json [--theme dark,light] [--out DIR] [--keep]
+// --page runs the recipes on mentat's own page (`mentat web`, page_start.mjs) and not on serve.py's stand-in for VS Code.
+//   node scripts/uicheck/run.mjs --page scripts/uicheck/recipes/*.json [--jobs N]
+// --rest-in-panel (with --page) runs the recipes with "pageSkip" on serve.py instead of leaving them out, as CI does.
+// Recipe "page": true runs on the page also without --page, and may not {"sleep"}: it waits for a state the page reports.
+// On the page the theme is the browser's light or dark, motion is reduced (recipe "motion": true keeps it), {"host"}
+// messages (also window.postMessage) reach the page as mentat's do (host.js) and {"reload"} reloads the tab. "pageSkip": "why" leaves a recipe out.
+// Recipe "mute": ["hosts"] keeps these messages of the panel from mentat on the page (serve.py drops them), for a recipe
+// that plays the answer itself with {"host"}: mentat's own answer would replace it.
+// Recipe "sizes": ["1440x900", "700x800"] runs it in a window of each size.
 //
 // Recipe: { "name", "model": {fake_ollama script}, "steps": [...], "fixed": ["#composerCard"] }
 // Steps (one key each, plus optional "timeout" ms):
@@ -13,7 +22,8 @@
 //   {"wait": "expr"}            wait until expr is true (default 10 s). expr sees s = __mentat.state()
 //   {"assert": "expr", "msg"}   fail the recipe if expr is false
 //   {"shot": "name"}            screenshot -> OUT/<recipe>-<theme>-<name>.png
-//   {"sleep": ms}
+//   {"settle": true}            wait until what is under way has run: two frames drawn, no animation or transition left to end
+//   {"sleep": ms}                only to check that nothing changes meanwhile, or for a time rule of mentat's own; not in a page recipe
 //   {"release": "name"}         let a fake model reply go on that waits at {"hold": "name"} (fake_ollama.py)
 //   {"attachImage": {"name": "a.png", "b64": "..."}}  attach an image via attach_image message
 //   {"reload": true}            reload the webview page and wait for it to reconnect
@@ -39,6 +49,7 @@ import path from "node:path";
 import { engineEnv, homeEnv, writePrefill, REAL_MODEL } from "./engine_env.mjs";
 import { mouseStep } from "./mouse.mjs";
 import net from "node:net";
+import { ADDRESS, anyPort, pageHome, python } from "./page_start.mjs";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const argv = process.argv.slice(2);
@@ -50,6 +61,8 @@ const baselineDir = opt("--baseline", "");
 const updateBaselines = flag("--update-baselines");
 const diffThreshold = Number(opt("--threshold", "1.5"));
 const keep = flag("--keep");
+const pageFlag = flag("--page");
+const restInPanel = flag("--rest-in-panel");
 const widthOpt = opt("--width", "");
 const widths = widthOpt ? widthOpt.split(",").map(Number) : [0];
 const pageHeight = Number(opt("--height", "720"));
@@ -105,7 +118,14 @@ for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) 
     process.exit(code);
   });
 }
-const start = (cmd, args, opts = {}) => { const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], ...opts }); children.push(p); return p; };
+// said: what it printed, read so that a full pipe never stops it
+const start = (cmd, args, opts = {}) => {
+  const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], ...opts });
+  p.said = "";
+  for (const s of [p.stdout, p.stderr]) s.on("data", (d) => { p.said = (p.said + d).slice(-4000); });
+  children.push(p);
+  return p;
+};
 const waitHttp = async (url, ms = 15000) => { const t = Date.now() + ms; while (Date.now() < t) { try { const r = await fetch(url); await r.arrayBuffer().catch(() => {}); if (r.ok) return r; } catch {} await sleep(150); } throw new Error("no answer from " + url); };
 
 // ---------- a tiny CDP client ----------
@@ -325,10 +345,35 @@ function checkBaseline(shotFile, tag, shotName, failures) {
   }
 }
 
+// What the page has in a check and not in use, added by the browser before any of the page's scripts (its own policy
+// refuses inline ones). __sent: what the panel sent, as serve.py's shim keeps it, by wrapping what host.js gives the panel.
+// window.postMessage: host.js drops the browser's own messages, so a recipe's arrive as host.js hands on mentat's.
+const sentScript = (mute) => `(() => {
+  const mute = ${JSON.stringify(mute)};
+  let make;
+  window.__sent = [];
+  window.__mentatTest = { console: [] };
+  addEventListener("error", (e) => window.__mentatTest.console.push("error: " + e.message));
+  window.postMessage = (data) => { const copy = structuredClone(data); setTimeout(() => dispatchEvent(new MessageEvent("message", { data: copy }))); };
+  Object.defineProperty(window, "acquireVsCodeApi", { configurable: true, get: () => make, set: (f) => {
+    make = () => { const api = f(); return { ...api, postMessage(msg) {
+      const m = JSON.parse(JSON.stringify(msg));
+      if (m.type !== "chats") window.__sent.push(m);
+      if (!mute.includes(m.type)) api.postMessage(msg);
+    } }; };
+  } });
+})()`;
+
+// What a step started has run: messages the page posted to itself, two drawn frames (scroll, resize observers), and every
+// animation or transition that has an end.
+const SETTLED = `new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() =>
+  r(document.getAnimations().every((a) => a.playState !== "running" || a.effect.getComputedTiming().endTime === Infinity))))))`;
+
 // ---------- one recipe in one theme ----------
-async function runOne(recipe, theme, browser, width = 0) {
-  const panelW = recipe.width || width || 300;
-  const tag = `${recipe.name}-${theme}` + (widths.length > 1 ? `-w${panelW}` : "");
+async function runOne(recipe, theme, browser, { w: width, h }) {
+  const page = (pageFlag && !recipe.pageSkip) || !!recipe.page;
+  const panelW = width || recipe.width || 300, panelH = h || pageHeight;
+  const tag = `${recipe.name}-${theme}` + (recipe.sizes?.length > 1 ? `-${panelW}x${panelH}` : widths.length > 1 ? `-w${panelW}` : "");
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "mentat-uicheck-ws-"));
   const workData = path.resolve(work) + "-data";
   if (!keep) {
@@ -354,25 +399,37 @@ async function runOne(recipe, theme, browser, width = 0) {
     g("add", "-A");
     g("commit", "-q", "-m", "init");
   }
-  const oport = await freePort(), wport = await freePort();
+  const oport = await freePort(), wport = page ? 0 : await freePort();
   // Recipe "real": true talks to this machine's real llama.cpp (127.0.0.1:11435) with recipe.model.model, e.g. gemma4:12b.
   // Only for manual runs on a machine with the model (scripts/uicheck/real/); CI has no model.
   const model = recipe.real ? { kill() {} } : start("python3", [path.join(HERE, "fake_ollama.py"), path.join(work, ".fake-model.json"), "--port", String(oport),
     "--log", path.join(work, ".fake-requests.jsonl")]);
   const modelUrl = recipe.real ? REAL_MODEL : `http://127.0.0.1:${oport}`;
   await waitHttp(`${modelUrl}/health`);
-  if (recipe.prefill) writePrefill(path.join(workData, "home"), work, recipe.prefill);
-  const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
-    "--model", (recipe.model && recipe.model.model) || "fake:1b"]
-    .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []),
-    { env: { ...process.env, ...homeEnv(path.join(workData, "home"), recipe.real), ...engineEnv(process.env.MENTAT_UICHECK_ROOT || path.join(HERE, "..", ".."), modelUrl, recipe.real), ...(recipe.real ? {} : { MENTAT_NO_GPU_PROBE: "1" }), ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
-  const pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (panelW !== 300 ? "&wide=1" : "");
-  await waitHttp(pageUrl);
+  const root = process.env.MENTAT_UICHECK_ROOT || path.join(HERE, "..", ".."), home = path.join(workData, "home");
+  if (recipe.prefill) writePrefill(home, work, recipe.prefill);
+  const name = (recipe.model && recipe.model.model) || "fake:1b";
+  let panel, pageUrl;
+  if (page) {
+    fs.mkdirSync(workData, { recursive: true });
+    const env = pageHome(root, home, work, { model: name, orchestrator: !!recipe.orchestrator, workerWorktrees: !!recipe.worktrees }, modelUrl, recipe.real);
+    // not started in the workspace: a recipe's files must not be read as Python modules
+    // serve.py's Hands-off menu offers the workspace alone, and recipes count on that
+    fs.rmSync(path.join(home, "Downloads"), { recursive: true, force: true });
+    panel = start(python(root), anyPort(work), { cwd: workData, env: { ...process.env, ...env, ...(recipe.env || {}) } });
+  } else {
+    panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work, "--model", name]
+      .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []),
+      { env: { ...process.env, ...homeEnv(home, recipe.real), ...engineEnv(root, modelUrl, recipe.real), ...(recipe.real ? {} : { MENTAT_NO_GPU_PROBE: "1" }), ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
+    pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (panelW !== 300 ? "&wide=1" : "");
+    await waitHttp(pageUrl);
+  }
   const { cdp, evaluate, events } = browser;
   events.splice(0);
-  await cdp("Emulation.setDeviceMetricsOverride", { width: panelW, height: pageHeight, deviceScaleFactor: 1, mobile: false });
-  await cdp("Page.navigate", { url: pageUrl });
+  let added;
+  await cdp("Emulation.setDeviceMetricsOverride", { width: panelW, height: panelH, deviceScaleFactor: 1, mobile: false });
   const failures = [], shots = [];
+  let label = "start";
   const fixed = recipe.fixed || ["#composerCard"];
   const QS = "((x) => document.querySelector(x))";
   // The box is in the middle of the new chat screen and at the bottom of a chat. That one move is by design (issue 721): the
@@ -381,23 +438,41 @@ async function runOne(recipe, theme, browser, width = 0) {
   const rects = () => evaluate(`(async () => { const w = ${QS}("body > .composer-wrap"); await Promise.all((w ? w.getAnimations() : []).map((a) => a.finished.catch(() => 0)));
     return JSON.stringify({ start: !!${QS}("#log > .welcome"), boxes: ${JSON.stringify(fixed)}.map((q) => { const e = ${QS}(q); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }) }); })()`).then(JSON.parse);
   const state = (expr) => `(() => { const s = window.__mentat.state(); return (${expr}); })()`;
+  let thrown = "";  // what the last try of a wait threw, for its failure
   const waitFor = async (expr, ms) => {
     const t = Date.now() + ms;
-    while (Date.now() < t) { try { if (await evaluate(state(expr))) return true; } catch {} await sleep(100); }
+    thrown = "";
+    while (Date.now() < t) { try { if (await evaluate(state(expr))) return true; thrown = ""; } catch (e) { thrown = String(e.message || e).split("\n")[0]; } await sleep(100); }
     return false;
   };
-  try {
-    if (!(await waitFor("s.messages !== undefined", 15000))) throw new Error("panel did not load (no window.__mentat)");
+  // The panel is there, knows mentat's model and, on the page, stands still.
+  const loaded = async (ms) => {
+    if (!(await waitFor(page ? "!window.__old && !document.body.classList.contains('boot') && s.messages !== undefined" : "s.messages !== undefined", ms))) return false;
     await waitFor(`${QS}('#modelBadge').textContent.length > 0`, 8000);
     await evaluate("window.__mentat.pin && window.__mentat.pin()");
+    if (page) await waitFor("window.__mentat.quiet(300)", 8000);
+    return true;
+  };
+  try {
+    if (page) {
+      await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: recipe.motion ? "no-preference" : "reduce" }] });
+      added = (await cdp("Page.addScriptToEvaluateOnNewDocument", { source: sentScript(recipe.mute || []) })).result.identifier;
+      pageUrl = (await (async () => {
+        for (const end = Date.now() + 30000; Date.now() < end && !hasExited(panel); await sleep(50)) { const m = panel.said.match(ADDRESS); if (m) return m; }
+        throw new Error("mentat gave no address: " + panel.said.slice(-800));
+      })())[0];
+    }
+    await cdp("Page.navigate", { url: pageUrl });
+    if (!(await loaded(15000))) throw new Error("panel did not load (no window.__mentat)");
     for (const f of recipe.inject || []) {
       const src = fs.readFileSync(path.resolve(recipe.__dir || ".", f), "utf8");
       const tagName = f.endsWith(".css") ? "style" : "script";
-      await evaluate(`(() => { const e = document.createElement(${JSON.stringify(tagName)}); e.textContent = ${JSON.stringify(src)}; document.head.appendChild(e); })()`);
+      // The page's policy refuses a script element, so there the browser runs the text itself.
+      await evaluate(page && tagName === "script" ? src : `(() => { const e = document.createElement(${JSON.stringify(tagName)}); e.textContent = ${JSON.stringify(src)}; document.head.appendChild(e); })()`);
     }
     let base = await rects();
     for (const [i, step] of (recipe.steps || []).entries()) {
-      const label = `step ${i + 1} ${JSON.stringify(step).slice(0, 80)}`;
+      label = `step ${i + 1} ${JSON.stringify(step).slice(0, 80)}`;
       const ms = step.timeout || 10000;
       if ("send" in step) await evaluate(`window.__mentat.send(${JSON.stringify(step.send)})`);
       else if ("stop" in step) await evaluate("window.__mentat.stop()");
@@ -427,19 +502,23 @@ async function runOne(recipe, theme, browser, width = 0) {
         const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;
         if (!(await waitFor(js, ms))) failures.push(`${label}: no visible button "${step.press}"`);
       }
-      else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: timed out after ${ms} ms; state ${JSON.stringify(await evaluate("window.__mentat.state()")).slice(0, 400)}`); }
+      else if ("settle" in step) { if (!(await waitFor(SETTLED, ms))) failures.push(`${label}: the panel did not come to rest in ${ms} ms`); }
+      else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: ${step.msg ? step.msg + "; " : ""}${thrown ? thrown + "; " : ""}timed out after ${ms} ms; state ${JSON.stringify(await evaluate("window.__mentat.state()")).slice(0, 400)}`); }
       else if ("assert" in step) { if (!(await evaluate(state(step.assert)))) failures.push(`${label}: ${step.msg || "assert failed"}; state ${JSON.stringify(await evaluate("window.__mentat.state()")).slice(0, 400)}`); }
-      else if ("sleep" in step) await sleep(step.sleep);
+      else if ("sleep" in step) {
+        if (recipe.page) failures.push(`${label}: a page recipe waits for a state the page reports, never for a fixed time`);
+        else await sleep(step.sleep);
+      }
       else if ("attachImage" in step) {
         const img = step.attachImage;
         await evaluate(`window.postMessage({ type: "attach_image", b64: ${JSON.stringify(img.b64)}, name: ${JSON.stringify(img.name || "image.png")} }, "*")`);
       }
       else if ("reload" in step) {
-        await fetch(`http://127.0.0.1:${wport}/restart`, { method: "POST" });
+        // the stand-in restarts its agent to send the chat again; `mentat web` sends it to a reloaded tab as it is
+        if (page) await evaluate("window.__old = 1");
+        else await fetch(`http://127.0.0.1:${wport}/restart`, { method: "POST" });
         await cdp("Page.reload");
-        if (!(await waitFor("s.messages !== undefined", ms))) failures.push(`${label}: panel did not reload`);
-        await evaluate("window.__mentat.pin && window.__mentat.pin()");
-        await waitFor(`${QS}('#modelBadge').textContent.length > 0`, 8000);
+        if (!(await loaded(ms))) failures.push(`${label}: panel did not reload`);
       }
       else if ("shot" in step) {
         // Same settle as the real-VS-Code driver: still panel, Overview badge in step with the cards.
@@ -462,15 +541,23 @@ async function runOne(recipe, theme, browser, width = 0) {
       base = now;
     }
   } catch (e) {
-    failures.push(String(e.message || e));
+    failures.push(`${label}: ${String(e.message || e)}`);
   } finally {
     model.kill(); panel.kill();
+    if (page) {
+      // mentat writes into its home while it closes, so wait for its end before the folders go
+      if (!hasExited(panel)) await Promise.race([new Promise((r) => panel.once("exit", r)), sleep(10000)]);
+      if (!hasExited(panel)) panel.kill("SIGKILL");
+      if (added) await cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier: added });
+      await cdp("Page.navigate", { url: "about:blank" });
+      await cdp("Emulation.setEmulatedMedia", { features: [] });
+    }
     if (!keep) {
       rmTemp(work);
       rmTemp(workData);
     }
   }
-  return { recipe: recipe.name, theme, width: panelW, height: pageHeight, ok: failures.length === 0, failures, shots, workspace: keep ? work : undefined };
+  return { recipe: recipe.name, theme, width: panelW, height: panelH, ok: failures.length === 0, failures, shots, workspace: keep ? work : undefined };
 }
 
 // Whether mentat's write sandbox can run here (src/mentat/approvals.py, _bwrap_works).
@@ -489,9 +576,13 @@ for (const file of recipes) {
     console.log(`SKIP ${recipe.name}: needs a working bwrap (apt install bubblewrap)`);
     continue;
   }
-  for (const theme of recipe.themes || themes) for (const w of recipe.width ? [recipe.width] : !widthOpt && recipe.widths || widths) {
-    queue.push({ recipe, theme, w, idx: queue.length });
+  if (pageFlag && recipe.pageSkip) {
+    console.log(`${restInPanel ? "PANEL" : "SKIP"} ${recipe.name}, not on the page: ${recipe.pageSkip}`);
+    if (!restInPanel) continue;
   }
+  const sizes = recipe.sizes ? recipe.sizes.map((t) => { const [w, h] = t.split("x").map(Number); return { w, h }; })
+    : (recipe.width ? [recipe.width] : !widthOpt && recipe.widths || widths).map((w) => ({ w, h: recipe.height || 0 }));
+  for (const theme of recipe.themes || themes) for (const size of sizes) queue.push({ recipe, theme, size, idx: queue.length });
 }
 // Start slow recipes first (longest-job-first) so they overlap with fast ones instead of tail-dragging.
 queue.sort((a, b) => (b.recipe.slowSeconds || 0) - (a.recipe.slowSeconds || 0) || a.idx - b.idx);
@@ -517,10 +608,10 @@ try {
     while (true) {
       const q = runQueue[nextIdx++];
       if (!q) break;
-      const { recipe, theme, w, idx } = q;
-      const r = await runOne(recipe, theme, browser, w);
+      const { recipe, theme, size, idx } = q;
+      const r = await runOne(recipe, theme, browser, size);
       results[idx] = r;
-      console.log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${theme}${widthOpt ? `, ${r.width} px` : ""})`);
+      console.log(`${r.ok ? "PASS" : "FAIL"} ${r.recipe} (${theme}${widthOpt || q.recipe.sizes ? `, ${r.width}x${r.height}` : ""})`);
       for (const f of r.failures) console.log("   - " + f);
     }
   }));

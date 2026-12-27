@@ -157,9 +157,7 @@
       "wait": "s.split === 1 && s.worker && s.worker.steps.length >= 3",
       "timeout": 10000
     },
-    {
-      "sleep": 400
-    },
+    {"settle": true},
     {
       "assert": "s.workerRect[0] === 450 && s.workerRect[1] === 450 && s.logRect[0] + s.logRect[1] <= 451",
       "msg": "wide: chat on the left half, transcript on the right half"
@@ -173,10 +171,7 @@
       "allowShift": true
     },
     {
-      "sleep": 300
-    },
-    {
-      "assert": "s.split === 0 && s.logRect[1] > 800",
+      "wait": "s.split === 0 && s.logRect[1] > 800",
       "msg": "the finished worker's view closes and the chat gets the full width"
     },
     {
@@ -184,10 +179,7 @@
       "allowShift": true
     },
     {
-      "sleep": 300
-    },
-    {
-      "assert": "s.split === 1 && s.worker.status === 'done' && s.jobs[0].status === 'done'",
+      "wait": "s.split === 1 && s.worker.status === 'done' && s.jobs[0].status === 'done'",
       "msg": "both columns show the finished worker"
     },
     {

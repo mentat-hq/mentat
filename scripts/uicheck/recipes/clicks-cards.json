@@ -1,4 +1,5 @@
 {
+ "mute": ["hosts", "host_rule", "host_disconnect", "host_stop"],
  "name": "clicks-cards",
  "realSkip": "reads what the panel sent from uicheck's stand-in host (window.__sent)",
  "fixed": [],
@@ -61,7 +62,7 @@
   {"host": {"type": "hosts", "hosts": [{"alias": "loki", "hostname": "10.0.0.2", "user": "me", "port": 22, "mode": "normal", "connected": true}, {"alias": "nas", "hostname": "10.0.0.3", "user": "me", "port": 22, "mode": "ask", "connected": true}]}, "allowShift": true},
   {"js": "K('#ovBtn', 'Enter')", "allowShift": true},
   {"wait": "document.body.classList.contains('ov-open')", "timeout": 8000, "allowShift": true},
-  {"sleep": 300},
+  {"settle": true},
   {"host": {"type": "hosts", "hosts": [{"alias": "loki", "hostname": "10.0.0.2", "user": "me", "port": 22, "mode": "normal", "connected": true}, {"alias": "nas", "hostname": "10.0.0.3", "user": "me", "port": 22, "mode": "ask", "connected": true}]}, "allowShift": true},
   {"host": {"type": "ssh_activity", "active": [{"id": "r1", "host": "nas", "what": "zpool scrub", "kind": "job", "since": 1797600000}]}, "allowShift": true},
   {"click": "#ovTabs [data-tab=hosts]", "allowShift": true},
@@ -106,7 +107,7 @@
   {"wait": "s.editing === 'read it'", "timeout": 8000, "allowShift": true},
   {"click": ".msg-edit-btn:not(.go)", "allowShift": true},
   {"wait": "s.editing === null", "timeout": 8000, "allowShift": true},
-  {"js": "window.__fetch = window.fetch; window.fetch = () => Promise.resolve()", "allowShift": true},
+  {"js": "window.__fetch = window.fetch; window.fetch = () => Promise.resolve(new Response())", "allowShift": true},
   {"click": ".msg.user .msg-edit", "allowShift": true},
   {"type": [".msg-edit-input", "read that"], "allowShift": true},
   {"assert": "One(() => K('.msg-edit-input', 'Enter'), { type: 'edit_message', index: 0, text: 'read that', code: 'ask' })", "msg": "edit, ask", "allowShift": true},

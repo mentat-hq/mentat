@@ -1,0 +1,28 @@
+{
+ "name": "new-chat-line",
+ "about": "mentat's line stands beside the wordmark on every new chat, always the same one, and a new chat or a mode notice moves nothing.",
+ "sizes": ["1600x900"],
+ "motion": true,
+ "page": true,
+ "files": {"calc.py": "def add(a, b):\n    return a + b\n"},
+ "model": {"model": "fake:1b", "turns": [], "default": "OK."},
+ "git": true,
+ "steps": [
+  {"wait": "document.activeElement.id === 'input'", "timeout": 15000},
+  {"wait": "document.getAnimations().every((a) => a.effect.getTiming().iterations === Infinity || a.playState === 'finished') && window.__mentat.quiet(500)", "timeout": 8000},
+  {"assert": "document.querySelector('.welcome-sub').textContent === 'I compute. You command.'", "msg": "a new chat shows mentat's line"},
+  {"js": "window.__line = (() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return [r('.w-sigil-slot').left, r('.welcome-title').left, r('.welcome-sub').left, r('.welcome-title').top, r('#composerCard').top].map(Math.round).join(); })(); 1"},
+  {"shot": "new-chat"},
+  {"send": "Hello"},
+  {"wait": "!s.busy && !document.querySelector('#log > .welcome')", "timeout": 20000},
+  {"js": "window.__mentat.send('/clear'); 1"},
+  {"wait": "!!document.querySelector('#log > .welcome')", "timeout": 10000},
+  {"wait": "document.getAnimations().every((a) => a.effect.getTiming().iterations === Infinity || a.playState === 'finished') && window.__mentat.quiet(500)", "timeout": 8000},
+  {"assert": "document.querySelector('.welcome-sub').textContent === 'I compute. You command.' && (() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return [r('.w-sigil-slot').left, r('.welcome-title').left, r('.welcome-sub').left, r('.welcome-title').top, r('#composerCard').top].map(Math.round).join(); })() === window.__line", "msg": "the next new chat shows the same line, and nothing moved"},
+  {"host": {"type": "mode_note", "mode": "hands-off", "text": "Hands-off in 1 folder"}},
+  {"wait": "!!document.querySelector('.welcome-sub.note')", "timeout": 5000},
+  {"assert": "(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return [r('.w-sigil-slot').left, r('.welcome-title').left, r('.welcome-sub').left, r('.welcome-title').top, r('#composerCard').top].map(Math.round).join(); })() === window.__line", "msg": "a mode notice moves nothing"},
+  {"wait": "!document.querySelector('.welcome-sub.note')", "timeout": 8000},
+  {"assert": "document.querySelector('.welcome-sub').textContent === 'I compute. You command.' && (() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return [r('.w-sigil-slot').left, r('.welcome-title').left, r('.welcome-sub').left, r('.welcome-title').top, r('#composerCard').top].map(Math.round).join(); })() === window.__line", "msg": "the line comes back after a mode notice"}
+ ]
+}

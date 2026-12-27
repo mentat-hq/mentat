@@ -1,0 +1,98 @@
+/* mentat's own page: the left side (ui/src/app/Left.tsx), and where that puts the panel. The panel was made for a narrow
+   view: its column beside the chat is fixed to the window and takes half of it. Here the left side comes first and the
+   rest is split in half, by three widths that every part may use:
+   --left    the left side's width, 0 below 900px
+   --half    half of what is left of the window
+   --chat-x  where the chat begins;  --col-x, --col-r  the column's place, as left and right */
+body { --left: 0px; --half: round(down, calc((100vw - var(--left)) / 2), 1px); --chat-x: var(--left); --col-x: calc(100vw - var(--half)); --col-r: 0px; }
+#leftRoot { display: contents; }
+@media (min-width: 900px) {
+  body:has(> #leftRoot) { --left: 250px; }
+  body:has(> #leftRoot) :is(.ghost-bar, #ovBtn) { display: none !important; }  /* both stand on the left */
+}
+@media (min-width: 600px) { body.swapped.side-open { --chat-x: calc(100vw - var(--half)); --col-x: var(--left); --col-r: var(--half); } }
+body { padding-left: var(--chat-x); }
+
+/* The column beside the chat (panel.css .side-open, from 600px). */
+@media (min-width: 600px) {
+  body.side-open { padding-right: var(--half); }
+  body.side-open.swapped { padding-right: 0; }
+  .worker-view, body.side-open .ov { left: var(--col-x); right: var(--col-r); }
+  body.swapped :is(.worker-view, .ov) { border-left: 0; border-right: 1px solid color-mix(in srgb, var(--mode-soft) 28%, var(--vscode-panel-border)); }
+  body.side-open .ghost-bar.ghost-bar { right: calc(100vw - var(--chat-x) - var(--half)); }  /* in the chat's corner, not under the column */
+}
+body > .turn-rail { left: calc(var(--chat-x) + 5px); }
+#settingsPage .wrap { left: var(--cx); top: var(--cy); }  /* this window is ours: its middle is the page's middle */
+
+/* Swaps the two: in the chat's corner at the column, over the log's empty edge, so it covers no text. */
+@media (min-width: 600px) {
+  body.side-open #swapSides { display: grid; top: 7px; right: calc(100vw - var(--chat-x) - var(--half) + 1px); }
+  body.side-open.swapped #swapSides { right: auto; left: calc(var(--chat-x) + 1px); }
+  body.side-open:not(.swapped) .ghost-bar { padding-right: 26px; }
+}
+@media (min-width: 600px) and (max-width: 1279px) { body.side-open #log { padding-right: 22px; } }  /* as on its left */
+
+/* ---------- the left side ---------- */
+#left { position: fixed; inset: 0 auto 0 0; z-index: 48; display: flex; flex-direction: column; box-sizing: border-box; width: 250px; padding: 0 8px 8px; user-select: none;
+  border-right: 1px solid var(--vscode-panel-border); background: color-mix(in srgb, var(--mode-soft) 6%, var(--vscode-sideBar-background)); color: var(--vscode-foreground); font-size: 13px; line-height: 1; }
+#left button { margin: 0; border: 0; background: none; color: inherit; font: inherit; opacity: 1; transition: none; }
+#left .row { position: relative; display: flex; align-items: center; gap: 10px; flex-shrink: 0; box-sizing: border-box; width: 100%; height: 30px; padding: 0 8px; border-radius: 7px; text-align: left; cursor: pointer; }
+#left .row > span { min-width: 0; overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+#left .row svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .8; }
+#left .row:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
+#left .row:is(.on, .open, [aria-current]) { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+#left :is(button, .row):focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+#left .row[aria-disabled] { cursor: default; background: none; }  /* not during a run */
+#left .row[aria-disabled] > * { opacity: .5; }
+#left .row > small { flex-shrink: 0; margin-left: auto; font-size: 11px; line-height: 20px; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; }
+
+.l-mark { display: flex; align-items: center; gap: 9px; flex-shrink: 0; height: 46px; padding: 2px 8px 0 7px; font-size: 15px; letter-spacing: .14em; }
+.l-mark svg { width: 17px; height: 17px; flex-shrink: 0; }
+.l-project { position: relative; flex-shrink: 0; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--vscode-panel-border); }
+.l-acts { flex-shrink: 0; }
+.l-list { flex: 1 1 0; min-height: 0; margin-bottom: 8px; overflow: hidden; }
+#left .day { height: 30px; padding-left: 8px; font-size: 11px; line-height: 38px; color: var(--vscode-descriptionForeground); }
+#left .state { display: grid; place-items: center; flex-shrink: 0; width: 14px; height: 14px; margin-left: auto; }  /* one spot for every state, kept when empty */
+#left .state .work { width: 12px; height: 12px; animation: l-spin 1.1s linear infinite; }
+@keyframes l-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #left .state .work { animation: none; } }
+#left .state i { width: 7px; height: 7px; border-radius: 50%; background: var(--mode-accent); }
+#left .l-x { position: absolute; right: 6px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 4px; visibility: hidden; }
+#left .l-x svg { width: 11px; height: 11px; }
+#left .row:not([aria-disabled]):is(:hover, :focus-within) .l-x { visibility: visible; }
+#left .chat:not(.on, [aria-disabled]):is(:hover, :focus-within) > span { margin-right: 20px; }
+#left .l-x:is(:hover, :focus-visible) { color: var(--m-danger); }
+
+.l-pop { position: absolute; top: 34px; left: 0; z-index: 1; box-sizing: border-box; width: 300px; padding: 6px; border-radius: 12px; background: var(--vscode-sideBar-background);
+  border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border)); box-shadow: 0 8px 32px var(--m-shadow); }
+.l-pop .l-none { flex: none; width: 15px; }
+.l-pop .row > small { min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#left .l-pop [aria-current] > small { color: color-mix(in srgb, var(--vscode-foreground) 40%, var(--vscode-descriptionForeground)); }  /* 4.5:1 on its tint */
+#left .l-pop .row:has(.l-x):not([aria-disabled]):is(:hover, :focus-within) > small { visibility: hidden; }  /* the x takes its place */
+
+/* Below 900px it lies over the chat and is opened by #showChats, in a strip of its own over the chat. */
+.l-back { display: none; }
+@media (max-width: 899px) {
+  #left { visibility: hidden; box-shadow: 0 8px 32px var(--m-shadow); }
+  body.left-open #left { visibility: inherit; }
+  body.left-open .l-back { display: block; position: fixed; inset: 0; z-index: 47; background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent); }
+  body:not(:has(#log > .welcome)) { padding-top: 34px; }
+  .ghost-bar.ghost-bar { position: absolute; top: 0; right: 0; }  /* beside the button, so that both stand in one strip */
+  #showChats { display: inline-flex; top: 4px; left: calc(var(--chat-x) + 8px); z-index: 46; color: var(--vscode-foreground); opacity: .6; }
+  #showChats:is(:hover, :focus-visible) { opacity: 1; }
+  body.swapped.side-open #showChats { left: calc(var(--chat-x) + 28px); }
+}
+@media (max-width: 599px) { body.side-open #showChats { display: none; } }  /* the column covers the chat, and has its own way back */
+
+/* ---------- "Do you trust this folder?" ---------- */
+.l-trust { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 8px; background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent); backdrop-filter: blur(2px); }
+.l-box { box-sizing: border-box; width: min(420px, 100%); padding: 20px; border-radius: 12px; background: var(--vscode-sideBar-background); color: var(--vscode-foreground); font-size: 13px; line-height: 1.5; outline: none;
+  border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border)); box-shadow: 0 8px 32px var(--m-shadow); }
+.l-box h2 { margin: 0; font-size: 14px; font-weight: 600; line-height: 20px; }
+.l-box p { margin: 10px 0 0; }
+.l-box .l-path { margin-top: 6px; font: 12px/1.5 var(--vscode-editor-font-family); color: var(--vscode-descriptionForeground); overflow-wrap: anywhere; }
+.l-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.l-btns button { height: 30px; padding: 0 14px; border: 1px solid var(--vscode-panel-border); border-radius: 7px; font-size: 13px; opacity: 1; }
+.l-btns .l-yes { color: var(--mode-ink); border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); background: color-mix(in srgb, var(--mode-accent) 18%, transparent); font-weight: 600; }
+.l-btns .l-yes:hover { background: color-mix(in srgb, var(--mode-accent) 30%, transparent); }
+.l-btns button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }

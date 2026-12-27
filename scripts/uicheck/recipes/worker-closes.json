@@ -193,10 +193,7 @@
    "allowShift": true
   },
   {
-   "sleep": 400
-  },
-  {
-   "assert": "s.split === 0 && !s.workerShown && !document.body.classList.contains('wv-open')",
+   "wait": "s.split === 0 && !s.workerShown && !document.body.classList.contains('wv-open')",
    "msg": "the view closes when its worker finishes"
   },
   {
