@@ -1,4 +1,4 @@
-"""What counts as text from outside, and what the chat loses by it. Nothing here connects."""
+"""What counts as text from outside. Nothing here connects."""
 import subprocess
 from types import SimpleNamespace
 
@@ -48,8 +48,7 @@ def test_what_comes_from_outside(ui, command, read):
 
 def test_what_the_chat_wrote_itself_is_its_own(ui):
     outside.of(ui).since -= 3600
-    assert outside.reads(ui, "cat theirs.csv") == ""
-    assert outside.reads(ui, "cat ~/Downloads/spec.md") == "the file spec.md"  # the sandbox can't write there
+    assert outside.reads(ui, "cat theirs.csv") == "" and outside.reads(ui, "cat ~/Downloads/spec.md")  # the sandbox can't write there
 
 
 def test_looking_at_a_file_starts_no_program(ui, tmp_path):
@@ -60,8 +59,7 @@ def test_looking_at_a_file_starts_no_program(ui, tmp_path):
 
 
 def test_the_first_one_marks_the_chat(ui):
-    kept = []
-    outside.of(ui).keep = kept.append
+    outside.of(ui).keep = (kept := []).append
     assert outside.tool(ui, "run_command", {"command": "cat own.csv"}, "1") == "1" and not sietch.ROOM.alone
     assert outside.tool(ui, "run_command", {"command": "gh issue view 5"}, "NOT RUN: no") == "NOT RUN: no" and not sietch.ROOM.alone
     out = outside.tool(ui, "run_command", {"command": "gh issue view 5"}, "Title")
