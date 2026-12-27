@@ -67,9 +67,15 @@ def heard(msg: dict, ui, orchestrator) -> bool:
     return True
 
 
+def ways_on(ui) -> tuple[str, str]:
+    """What the person can do about an open question where they are: answer it, stop the run."""
+    return getattr(ui, "ways_on", ("answer the card in the chat", "press Stop"))
+
+
 def still_waiting(ui, waiting: dict) -> str:
     what = " ".join(str(waiting.get("what") or "answer a question").split())[:200]
-    how = "Answer the card in the chat, or press Stop."
+    answer, stop = ways_on(ui)
+    how = f"{answer[0].upper()}{answer[1:]}, or {stop}."
     if getattr(ui, "types_answers", False) and len(cards := ui.run_log.cards()) == 1 and not _card_only(cards[0]):
         how = f"Type {'your answer' if waiting.get('kind') == 'answer' else 'yes or no'}, or use the card."
     return f"The worker waits for you to {what}{'' if what.endswith('?') else '.'} {how}"

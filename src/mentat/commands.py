@@ -6,7 +6,7 @@ and plain.py for pipes.
 
 from __future__ import annotations
 
-from . import llm, modes, rewind, settings
+from . import blocked, llm, modes, rewind, settings
 
 # One name each (shown by /help, completed with Tab).
 COMMANDS = [
@@ -26,6 +26,7 @@ COMMANDS = [
     ("/paste", "[prompt]", "attach the clipboard screenshot"),
     ("/add-folder", "path", "let mentat read another folder"),
     ("/trust-env", "on|off", "let mentat read .env values"),
+    ("/trust", "[on|off|number|site]", "trust a site that was blocked"),
     ("/config", "[name] [value]", "show or save a setting, also for VS Code"),
     ("/profile", "name", "coder, sysops, ux or stats"),
     ("/exit", "", "leave (also /quit, Ctrl-D)"),
@@ -88,6 +89,8 @@ def answer(agent, line: str, switch, chats, piped: bool = False, conductor=None)
         return agent.access.add_read_folder(rest)
     if name == "/trust-env" and rest.lower() in ("on", "off"):
         return agent.access.set_env_trusted(rest.lower() == "on")
+    if name == "/trust":
+        return blocked.typed(agent.ui, rest)
     if name == "/config":
         return settings.typed(rest, piped)
     if name == "/undo" and not rest:

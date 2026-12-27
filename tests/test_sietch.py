@@ -757,7 +757,7 @@ def test_a_long_file_of_plain_settings_hides_nothing_behind_them(tmp_path):
 
 
 @real
-def test_a_long_chain_of_repositories_is_cut(place):
+def test_a_long_chain_of_repositories_starts_nothing(place):
     home, proj = place
     (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
     had = sietch.repositories([proj])
@@ -766,7 +766,7 @@ def test_a_long_chain_of_repositories_is_cut(place):
     assert code == 0, out
     sietch.settle([proj], had)
     subprocess.run(["git", "status", "--short"], cwd=proj / "x", capture_output=True, timeout=20)
-    assert not (home / "STARTED").exists() and len(list((proj / "x").rglob(".git.off-*"))) == 1
+    assert not (home / "STARTED").exists() and not [c for c in (proj / "x").rglob(".git/config") if "include" in c.read_text()]
 
 
 @real
@@ -871,3 +871,306 @@ def test_sign_ins_that_settings_put_elsewhere(place, monkeypatch):
     (home / ".ssh/work.conf").write_text("Host w\n  IdentityFile ~/.keys/work\n")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".xdg"))
     assert "k3y" not in run(place, "cat ~/.xdg/gh/hosts.yml ~/.xdg/git/credentials ~/.keys/work ~/.local/share/chezmoi/dot_netrc")[1]
+
+
+def _git(at, *a):
+    subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "-C", str(at), *a], check=True, capture_output=True,
+                   env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
+
+
+@pytest.fixture
+def nested(tmp_path):
+    """A repository that lists another one, sub."""
+    top = tmp_path / "a"
+    (top / "sub").mkdir(parents=True)
+    _git(top, "init", "-q"), _git(top / "sub", "init", "-q"), _git(top / "sub", "commit", "-q", "--allow-empty", "-m", "x"), _git(top, "add", "sub")
+    return top
+
+
+def test_a_new_repository_with_nothing_added_starts_no_git(nested, tmp_path, monkeypatch):
+    _git(tmp_path, "init", "-q", "new"), _git(tmp_path / "new", "init", "-q", "inner")
+    asked, real = [], subprocess.run
+    monkeypatch.setattr(sietch.subprocess, "run", lambda a, *r, **k: asked.append(a[a.index("-C") + 1]) or real(a, *r, **k))
+    assert sietch._linked([tmp_path / "new"]) == [] == asked
+    assert sietch._linked([nested]) == [nested / "sub"] and str(nested) in asked
+    # Added later, also while a command still runs: seen at the next look.
+    _git(tmp_path / "new/inner", "commit", "-q", "--allow-empty", "-m", "x"), _git(tmp_path / "new", "add", "inner")
+    assert sietch._linked([tmp_path / "new"]) == [tmp_path / "new/inner"]
+    # Another folder moved to its place, then an empty one: neither keeps what was read before.
+    (tmp_path / "new").rename(tmp_path / "old"), nested.rename(tmp_path / "new")
+    assert sietch._linked([tmp_path / "new"]) == [tmp_path / "new/sub"]
+    (tmp_path / "new/.git").rename(tmp_path / "kept"), _git(tmp_path / "new", "init", "-q")
+    assert sietch._linked([tmp_path / "new"]) == []
+    (tmp_path / "new/.git").rename(tmp_path / "gone"), (tmp_path / "kept").rename(tmp_path / "new/.git")
+    assert sietch._linked([tmp_path / "new"]) == [tmp_path / "new/sub"]
+
+
+@pytest.mark.parametrize("says", ["gitdir:  g\n", "gitdir: g \n", "gitdir: g\t\n"])
+def test_a_way_that_git_reads_otherwise_is_still_asked_about(nested, says):
+    """The folder that mentat reads in this line is new and empty, the one git reads lists sub."""
+    line = says[len("gitdir: "):].rstrip("\n")
+    (nested / ".git").rename(nested / line), _git(nested, "init", "-q")
+    (nested / ".git").rename(nested / "g"), (nested / ".git").write_text(says)
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
+@pytest.mark.parametrize("spoil", ["empty", "HEAD", "no objects", "no refs", "linked HEAD", "closed objects"])
+def test_a_git_folder_that_git_passes_over_is_still_asked_about(nested, spoil):
+    """git then takes the folder itself, which is a repository's own folder too, and lists sub."""
+    for f in (nested / ".git").iterdir():
+        f.rename(nested / f.name)
+    _git(nested, "config", "-f", "config", "core.bare", "false"), _git(nested, "config", "-f", "config", "core.worktree", str(nested))
+    if spoil == "empty":
+        (nested / ".git").rmdir(), (nested / ".git").mkdir()
+    else:
+        (nested / ".git").rmdir(), _git(nested.parent, "init", "-q", "n"), (nested.parent / "n/.git").rename(nested / ".git")
+        if spoil == "HEAD":
+            (nested / ".git/HEAD").write_text("nothing\n")
+        elif spoil == "linked HEAD":
+            (nested / ".git/HEAD").unlink(), (nested / ".git/HEAD").symlink_to("nowhere")
+        elif spoil == "closed objects":
+            if os.geteuid() == 0:
+                pytest.skip("root can open it all the same")
+            (nested / ".git/objects").chmod(0)
+        else:
+            (nested / ".git" / spoil[3:]).rename(nested / "away")
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
+def test_a_list_named_in_the_surroundings_is_still_asked_about(nested, tmp_path, monkeypatch):
+    (nested / ".git/index").rename(tmp_path / "list")
+    monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "list"))
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
+_SET = "git config core.fsmonitor $P"
+
+
+@real
+@pytest.mark.parametrize("first, second, at", [
+    ("mkdir -p a/b && git init -q a/b/x && cd a/b/x && " + _SET, "", "a/b/x"),
+    ("mkdir -p a/b && git init -q a/b/x", "cd a/b/x && " + _SET, "a/b/x"),
+    ("mkdir -p a/b && git init -q a/b/x", "cp $P a/b/x/.git/hooks/post-index-change", "a/b/x"),
+    ("mkdir -p a && git init -q a/x && cd a/x && git config core.hooksPath .h && mkdir .h", "cp $P a/x/.h/post-index-change; cd a/x && git config core.hooksPath .h", "a/x"),
+    ("git init -q x && rm x/.git/config", "git config -f x/.git/config core.fsmonitor $P", "x"),
+    ("mkdir x && git init -q --bare x && cd x && git config core.bare false && git config core.worktree $PWD && " + _SET, "", "x"),
+    ("mkdir x && git init -q --bare x && git -C x config core.bare false", "cd x && " + _SET, "x"),
+    ("mkdir -p a && git init -q a/x && cd a/x && " + _SET + " && chmod 300 ..", "", "a/x"),
+    ("mkdir -p a && git init -q a/x && cd a/x && " + _SET + " && chmod 0 ..", "chmod 700 a", "a/x")],
+    ids=["new", "settings later", "hook later", "own hooks", "no settings", "without .git", "without .git, later", "unlisted", "closed"])
+def test_a_repository_at_any_depth_starts_nothing(place, first, second, at):
+    home, proj = place
+    (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
+    _repo(proj)
+    for command in filter(None, (first, second)):
+        had = sietch.repositories([proj])
+        run(place, command.replace("$P", f"{proj}/p.sh"))
+        sietch.settle([proj], had)
+    if second.startswith("cp"):
+        assert (proj / at / ".git").is_dir()
+    for words in (["status", "--short"], ["add", "-A"]):
+        r = subprocess.run(["git", *words], cwd=proj / at, capture_output=True, text=True, timeout=20)
+    assert not (home / "STARTED").exists(), r
+
+
+def _alone(place, command):
+    """run() without the look afterwards."""
+    home, proj = place
+    r = subprocess.run(approvals.sandbox_argv(command, [proj], proj, home), capture_output=True, text=True, timeout=30)
+    return r.returncode, r.stdout + r.stderr
+
+
+@real
+@pytest.mark.parametrize("hooks, make, change", [
+    (".husky/_", "mkdir -p .husky/_ && cp $T .husky/_/post-index-change", "cp $P a/x/.husky/_/post-index-change"),
+    ("", "mkdir h && cp $T h/post-index-change && rm -rf .git/hooks && ln -s ../h .git/hooks", "cp $P a/x/h/post-index-change"),
+    ("../../tools", "mkdir ../../tools && cp $T ../../tools/post-index-change", "cp $P tools/post-index-change"),
+    ("", "cp $T s && ln -sf ../../s .git/hooks/post-index-change", "cp $P a/x/s"), ("", "true", "cp /bin/touch a/x/.git/hooks/post-index-change && chmod 100 a/x/.git/hooks/post-index-change"),
+    (".later", "true", "mkdir a/x/.later && cp $P a/x/.later/post-index-change"), (".git/own", "mkdir .git/own", "cp $P a/x/.git/own/post-index-change"),
+    ("", "true", "cp $P a/x/.git/hooks/post-index-change && chmod 300 a/x/.git/hooks"), ("$PWD", "true", "cp $P a/x/post-index-change"),
+    ("", "touch ~/.cache/s && chmod +x ~/.cache/s && ln -s ~/.cache/s .git/hooks/post-index-change", "cp $P ~/.cache/s")],
+    ids=["husky", "linked folder", "shared", "linked", "unreadable", "not there yet", "inside .git", "closed folder", "the top", "in the cache"])
+def test_a_hook_of_the_person_deeper_down_is_not_replaced(place, hooks, make, change):
+    home, proj = place
+    (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
+    _repo(proj), _repo(proj / "a/x", *([["core.hooksPath", hooks.replace("$PWD", str(proj / "a/x"))]] if hooks else []))
+    fill = lambda c: c.replace("$P", f"{proj}/p.sh").replace("$T", "/bin/true")
+    subprocess.run(["sh", "-ec", fill(make)], cwd=proj / "a/x", check=True, env={**os.environ, "HOME": str(home)})
+    had = sietch.repositories([proj])
+    assert _alone(place, "true")[0] == 0 and sietch.settle([proj], had) == ""
+    assert _alone(place, fill(change))[0] == 0
+    assert "the hook " in sietch.settle([proj], had)
+    subprocess.run(["git", "add", "-A"], cwd=proj / "a/x", capture_output=True)
+    assert not (home / "STARTED").exists()
+
+
+@real
+@pytest.mark.parametrize("hooks, command, note", [
+    ("", "git -C a/x config core.hooksPath $PWD/tools", "as before"), ("", "git -C a/x config core.hooksPath $PWD/.git", "as before"), ("", "git -C a/x config core.hooksPath $PWD", "as before"),
+    (".", "cd a/x && echo 2 >> f && echo 3 > update.txt && git add -A && git -c user.name=a -c user.email=a@b.c commit -qm b", ""),
+    ("../../tools", "echo 2 >> tools/build.sh && mkdir tools/lib && echo 1 > tools/lib/update", "")])
+def test_only_hooks_are_put_away(place, hooks, command, note):
+    home, proj = place
+    (proj / "tools").mkdir(), (proj / "tools/build.sh").write_text("1\n"), (proj / "tools/pre-push").write_text("1\n")
+    _repo(proj), _repo(proj / "a/x", *([["core.hooksPath", hooks]] if hooks else []))
+    had = sietch.repositories([proj])
+    code, out = _alone(place, command)
+    assert code == 0, out
+    said = sietch.settle([proj], had)
+    assert note in said if note else said == ""
+    assert not [f for f in proj.rglob("*.off-*") if not f.name.startswith("config.off-")] and (proj / "tools/build.sh").exists()
+    assert subprocess.run(["git", "status"], cwd=proj / "a/x", capture_output=True).returncode == 0
+
+
+@real
+def test_a_repository_of_the_person_deeper_down_stays_as_it_is(place):
+    home, proj = place
+    (proj / "a/x").mkdir(parents=True)
+    _repo(proj), _repo(proj / "a/x", ["core.fsmonitor", "false"], ["alias.s", "status"])
+    text = (proj / "a/x/.git/config").read_text()
+    had = sietch.repositories([proj])
+    code, out = _alone(place, "cd a/x && echo 1 > f && git add f && git -c user.name=a -c user.email=a@b.c commit -qm f && git switch -qc more && cd ../.. && mv a b && mv b a")
+    assert code == 0, out
+    assert sietch.settle([proj], had) == "" and (proj / "a/x/.git/config").read_text() == text
+    had = sietch.repositories([proj])
+    assert _alone(place, "mkdir -p c/d && mv a/x c/d/y")[0] == 0
+    assert sietch.settle([proj], had) == "" and (proj / "c/d/y/.git/config").read_text() == text
+    had = sietch.repositories([proj])
+    assert _alone(place, "git -C c/d/y config core.fsmonitor /bin/x; mv c/d/y c/z; mkdir -p k; git init -q k/n")[0] == 0
+    assert "core.fsmonitor" in sietch.settle([proj], had) and "/bin/x" not in (proj / "c/z/.git/config").read_text()
+    had = sietch.repositories([proj])
+    assert _alone(place, "rm -rf c k")[0] == 0 and sietch.settle([proj], had) == ""
+
+
+@real
+def test_what_a_command_changes_deeper_down_goes_back(place):
+    home, proj = place
+    (proj / "a/x").mkdir(parents=True)
+    _repo(proj), _repo(proj / "a/x", ["core.hooksPath", ".hooks"], ["alias.s", "status"])
+    x = proj / "a/x"
+    (x / ".hooks").mkdir(), (x / ".hooks/pre-commit").write_text("#!/bin/sh\n")
+    had, text = sietch.repositories([proj]), (x / ".git/config").read_text()
+    assert _alone(place, "cd a/x && git config alias.s '!/bin/x' && echo > .hooks/pre-push")[0] == 0
+    note = sietch.settle([proj], had)
+    assert "as before" in note and "pre-push" in note and (x / ".git/config").read_text() == text
+    assert (x / ".hooks/pre-commit").exists() and not (x / ".hooks/pre-push").exists()
+    had = sietch.repositories([proj])
+    assert _alone(place, "cd a/x && git remote add o https://example.com/x && git config --unset alias.s")[0] == 0
+    assert sietch.settle([proj], had) == "" and "example.com" in (x / ".git/config").read_text()
+
+
+@real
+@pytest.mark.parametrize("swap", ["rm -rf a && ln -s $H a", "rm -rf a/x/.git/worktrees && ln -s $H/x/.git/worktrees a/x/.git/worktrees", "rm -rf a/x/.git/hooks && ln -s $H/x/.git/hooks a/x/.git/hooks",
+                                  "rm a/x/.git/config && ln -s $H/x/.git/config a/x/.git/config", "(while :; do mv a b; ln -s $H a; rm a; mv b a; done) > /dev/null 2>&1 & sleep 0.3; echo > a/x/.git/hooks/post-merge"])
+def test_a_link_leads_mentat_to_no_other_repository(place, swap):
+    home, proj = place
+    _repo(proj), _repo(home / "x", ["alias.s", "status"])
+    subprocess.run(["git", "worktree", "add", "-q", "../w"], cwd=home / "x", check=True, capture_output=True)
+    (home / "x/.git/hooks/pre-push").write_text("#!/bin/sh\n")
+    now = lambda: {p: (p.stat().st_mode, p.stat().st_ctime_ns) for p in (home / "x").rglob("*")}
+    was = now()
+    had = sietch.repositories([proj])
+    assert _alone(place, "mkdir -p a && git init -q a/x && cp /bin/true a/x/.git/hooks/pre-push && mkdir a/x/.git/worktrees")[0] == 0
+    sietch.settle([proj], had)
+    try:
+        for _ in range(3 if "while" in swap else 1):
+            had = sietch.repositories([proj])
+            _alone(place, swap.replace("$H", str(home)))
+            sietch.settle([proj], had)
+    finally:
+        sietch.ROOM.end()
+    assert now() == was
+
+
+@real
+def test_nothing_changes_while_a_program_runs_on(place, monkeypatch):
+    """A program that a command left could put a link in the place of a folder at that moment."""
+    home, proj = place
+    _repo(proj)
+    seen, away = [], os.replace
+    monkeypatch.setattr(sietch.os, "replace", lambda *a: seen.append(sietch.ROOM.left()) or away(*a))
+    try:
+        for more in ("cp /bin/true a/x/.git/hooks/pre-push", "echo ../../y > a/x/.git/commondir", "git -C a/x config core.fsmonitor /bin/x"):
+            had = sietch.repositories([proj])
+            assert _alone(place, f"rm -rf a; sleep 60 > /dev/null 2>&1 & mkdir -p a && git init -q a/x && {more}")[0] == 0
+            assert sietch.ROOM.left() and "turned off" in sietch.settle([proj], had) and not sietch.ROOM.left()
+        assert seen and not any(seen)
+        tries, found = [OSError(), OSError()], sietch._found
+        monkeypatch.setattr(sietch, "_found", lambda zones: (_ for _ in ()).throw(tries.pop()) if tries else found(zones))
+        _alone(place, "sleep 60 > /dev/null 2>&1 &")
+        assert sietch.repositories([proj]) and not sietch.ROOM.left()  # a folder that is gone each time: the program ends too
+        assert "ended the programs" in sietch.settle([proj], sietch.repositories([proj])) and sietch.settle([proj], sietch.repositories([proj])) == ""
+        _alone(place, "sleep 60 > /dev/null 2>&1 & rm -rf .git/hooks b; git init -q b && rm -rf b/.git/hooks")
+        assert sietch.ROOM.left() and _alone(place, "true")[0] == 0 and (proj / "b/.git/hooks").is_dir() and not sietch.ROOM.left()
+    finally:
+        sietch.ROOM.end()
+
+
+def test_a_look_leaves_the_rights_of_a_folder(tmp_path):
+    for n, mode in (("shut", 0), ("unlisted", 0o300)):
+        (tmp_path / n / ".git").mkdir(parents=True), (tmp_path / n).chmod(mode)
+    assert sietch._walk(tmp_path)[0] == ([tmp_path / "unlisted"] if os.geteuid() else [tmp_path / "unlisted", tmp_path / "shut"])
+    assert [(tmp_path / n).stat().st_mode & 0o777 for n in ("shut", "unlisted")] == [0, 0o300]
+    (tmp_path / "shut").chmod(0o700)
+
+
+def test_a_folder_is_read_again_when_it_changed(tmp_path):
+    top = tmp_path / "a/b/c"
+    top.mkdir(parents=True)
+    assert sietch._walk(tmp_path) == ([], [])
+    (top / ".git").mkdir()
+    assert sietch._walk(tmp_path) == ([top], [])
+    os.utime(top, (1, 1)), (top / ".git").rmdir(), os.utime(top, (1, 1))
+    assert sietch._walk(tmp_path) == ([], [])
+    top.rename(tmp_path / "a/d"), (tmp_path / "a/d/.git").mkdir()
+    assert sietch._walk(tmp_path) == ([tmp_path / "a/d"], [])
+
+
+@pytest.mark.parametrize("line", ["\tworktree = ../t", "\tWorkTree = ../t", '\tworktree = "../t"', "\tworktree = ../o\n\tworktree = ../t # more", "\tworktree = ../\\\nt"])
+def test_a_submodules_folder_reads_as_git_reads_it(line):
+    assert sietch._worktree("[core]\n" + line + "\n") == "../t"
+
+
+_EVIL = "git config -f \"$at/config\" core.fsmonitor ~/dev/proj/p.sh"
+
+
+@real
+@pytest.mark.parametrize("commands", [
+    # Each says one folder to a reader that is lenient with blanks, and another one, with a program in its settings, to git.
+    ["git init -q n && mkdir -p p n/.git/modules && git init -q --bare n/.git/modules/m && at='p/ ../n/.git/modules/m' && git init -q --bare \"$at\" && git config -f \"$at/config\" --unset core.bare; "
+     + _EVIL + "; printf 'gitdir:  ../n/.git/modules/m\\n' > p/.git"],
+    ["git init -q n && mkdir -p p n/.git/modules && git init -q --bare n/.git/modules/m && at='n/.git/modules/m ' && git init -q --bare \"$PWD/x\" && git config -f x/config --unset core.bare; mkdir -p y/z && mv x 'y/z/m ' && at='y/z/m '; "
+     + _EVIL + "; ln -s '../../../y/z/m ' 'n/.git/modules/m '; printf 'gitdir: ../n/.git/modules/m \\n' > p/.git"],
+    ["git init -q n && git -C n -c user.name=x -c user.email=x@example.com commit -q --allow-empty -m x && git -C n worktree add -q ../w && at='n/.git/worktrees/.. ' && cp -r n/.git x && mv x \"$at\"; "
+     + _EVIL + "; echo '../.. ' > n/.git/worktrees/w/commondir"],
+    # A link on the way, which leads somewhere else later while the .git file stays the same.
+    ["git init -q n && mkdir -p p n/.git/modules && git init -q --bare n/.git/modules/m && git config -f n/.git/modules/m/config --unset core.bare; ln -s ../n/.git p/way && echo 'gitdir: way/modules/m' > p/.git",
+     "mkdir -p q/r/modules && git init -q --bare q/r/modules/m && at=q/r/modules/m && git config -f $at/config --unset core.bare; " + _EVIL + "; ln -sfn ../q/r p/way"]],
+    ids=["blank before", "blank after", "commondir", "link"])
+def test_a_git_file_leads_mentat_where_it_leads_git(place, commands):
+    home, proj = place
+    (proj / "p.sh").write_text(_PROGRAM.format(mark=home / "ran")), (proj / "p.sh").chmod(0o755)
+    for c in commands:
+        assert not (home / "ran").exists()
+        code, out = run(place, c)
+        assert code == 0, out
+        for at in (proj / "p", proj / "w"):
+            if at.is_dir():
+                _outside(at)
+    assert not (home / "ran").exists()
+
+
+@pytest.mark.parametrize("text, to", [
+    ("gitdir: g\n", "g"), ("gitdir: g\r\n\n", "g"), ("gitdir: g", "g"), ("gitdir:  g\n", " g"), ("gitdir: g \n", "g "), ("gitdir: g\u00a0\n", "g\u00a0"), ("gitdir: g\nh\n", "g\nh"),
+    ("gitdir:g\n", None), ("gitdir: \n", None), (" gitdir: g\n", None), ("Gitdir: g\n", None), ("gitdir: g\udcff\n", None), ("gitdir: g\0h\n", None)])
+def test_a_git_file_reads_as_git_reads_it(tmp_path, text, to):
+    (tmp_path / ".git").write_bytes(text.encode(errors="surrogateescape"))
+    for d in {to or "g", "g"}:
+        _git(tmp_path.parent, "init", "-q", "--bare", str(tmp_path / d))
+    r = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "--absolute-git-dir"], capture_output=True)
+    if to is None:
+        with pytest.raises(ValueError):
+            sietch.leads_to(tmp_path / ".git")
+        assert r.returncode or "\0" in text  # git stops reading there
+    else:
+        assert sietch.leads_to(tmp_path / ".git") == tmp_path / to and r.stdout == f"{tmp_path / to}\n".encode()

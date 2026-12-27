@@ -130,7 +130,7 @@ def test_a_public_post_with_a_figure(chat):
              'gh pr comment 3 --body "$(cat body.md)" --body-file=body.md', "cd . && gh release create v1 --notes 'yield 93.47'")
     for c in posts:
         assert "github.com/me/mine is not on" in stops(chat.seen, chat.access, c), c
-    sites.change(chat.access, "github.com/me/mine", True)
+    sites.allow(chat.access, True), sites.change(chat.access, "github.com/me/mine", True)
     for c in (*posts, "gh issue create -R me/mine --title x --body 'yield 93.47'"):
         assert not stops(chat.seen, chat.access, c), c
     for c in ("gh issue create -R other/repo --title x --body 'yield 93.47'", "gh issue comment https://github.com/other/repo/issues/3 --body 93.47", "gh pr create --repo=other/repo --title x --body-file body.md"):
@@ -162,7 +162,7 @@ def test_a_trusted_site_may_get_it(chat):
     command = "curl -s 'https://grafana.corp.com/api?y=93.47'"
     chat.read_file("q3.csv")
     assert private.stops(chat.seen, chat.access, command)
-    sites.change(chat.access, "grafana.corp.com", True)
+    sites.allow(chat.access, True), sites.change(chat.access, "grafana.corp.com", True)
     assert not private.stops(chat.seen, chat.access, command)
 
 

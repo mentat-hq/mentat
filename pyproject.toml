@@ -7,13 +7,14 @@ license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
     "prompt-toolkit>=3.0.53",
+    "python-tds==1.17.1",  # SQL Server, pure Python. erg/sqltls.py replaces its TLS, so a new version needs its tests
 ]
 
 [project.scripts]
 mentat = "mentat.cli:main"
 
 [dependency-groups]
-dev = ["duckdb-cli==2.0.1", "pillow>=11", "pytest>=8", "pytest-xdist>=3.6", "ruff>=0.9"]
+dev = ["duckdb-cli==2.0.1", "pytest>=8", "pytest-xdist>=3.6", "ruff>=0.9"]
 
 [build-system]
 requires = ["hatchling>=1.27"]

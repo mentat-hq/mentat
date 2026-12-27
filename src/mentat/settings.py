@@ -6,7 +6,6 @@ Code has; after that this file is what counts. Not here: mentat.command, which V
 """
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import re
@@ -42,6 +41,8 @@ TABLE = {s.key: s for s in (
     Setting("otherAgents", other_agents.CHOICES[0], "when Hands-off wants to start another AI agent", "other_agents", tuple(other_agents.CHOICES)),
     Setting("historyKeep", "forever", "delete older chats", "history_days", ("forever", "90 days", "30 days", "7 days")),
     Setting("railStyle", "line", "the turn rail in VS Code's panel", "", ("line", "dots", "stars", "resonance", "stitch")),
+    Setting("webPort", 0, "the page's port, 0 takes 6767 or else 7676"),
+    Setting("editor", "", "the program that opens your files from the page, empty picks one"),
     Setting(ALLOW, [], "commands that run without asking"),
 )}
 
@@ -74,6 +75,8 @@ def _read(file: Path) -> dict:
 def _valid(s: Setting, value) -> bool:
     if isinstance(s.default, list):
         return isinstance(value, list) and all(isinstance(x, str) for x in value)
+    if s.key == "webPort" and type(value) is int and value and not 1024 <= value < 65536:
+        return False
     return type(value) is type(s.default) and (not s.choices or value in s.choices)
 
 
@@ -90,19 +93,8 @@ def load() -> dict:
     return {k: data[k] if k in data and _valid(s, data[k]) else s.default for k, s in TABLE.items()}
 
 
-@contextlib.contextmanager
 def _lock():
-    """One writer at a time: reading, changing and writing back must not lose what a second window saves."""
-    folder().mkdir(parents=True, exist_ok=True)
-    with open(folder() / "settings.lock", "a") as f:
-        try:
-            import fcntl
-            fcntl.flock(f, fcntl.LOCK_EX)
-        except ImportError:  # native Windows; closing the file lets go
-            import msvcrt
-            f.seek(0)
-            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
-        yield
+    return access.one_writer(folder() / "settings.lock")
 
 
 def may_change() -> None:
@@ -208,6 +200,10 @@ def _parse(s: Setting, text: str):
         if value is None:
             raise ValueError(f"{s.key} is on or off")
         return value
+    if isinstance(s.default, int):
+        if text != "0" and not (text.isdigit() and 1024 <= int(text) < 65536):
+            raise ValueError(f"{s.key} is a number from 1024 to 65535, or 0")
+        return int(text)
     if s.choices and text not in s.choices:
         raise ValueError(f"{s.key} is one of: {', '.join(s.choices)}")
     return text

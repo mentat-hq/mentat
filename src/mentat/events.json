@@ -12,10 +12,12 @@
    "extension"
   ],
   "allow_list": [
+   "agent",
    "extension",
    "panel"
   ],
   "answer": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -23,6 +25,7 @@
    "agent"
   ],
   "approval": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -54,6 +57,7 @@
    "panel"
   ],
   "attach": [
+   "agent",
    "extension"
   ],
   "attach_context": [
@@ -73,13 +77,22 @@
    "extension",
    "panel"
   ],
+  "blocked": [
+   "agent"
+  ],
   "boolean": [
    "extension"
   ],
   "cancel": [
+   "agent",
    "extension"
   ],
   "cancelled": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "card_answered": [
    "agent",
    "extension",
    "panel"
@@ -109,7 +122,8 @@
    "panel"
   ],
   "clear": [
-   "extension"
+   "extension",
+   "panel"
   ],
   "clear_history": [
    "extension"
@@ -152,6 +166,7 @@
    "panel"
   ],
   "diagnostics": [
+   "agent",
    "extension"
   ],
   "diff_shown": [
@@ -180,10 +195,14 @@
    "panel"
   ],
   "edit_presets": [
+   "agent",
    "extension"
   ],
   "end": [
    "panel"
+  ],
+  "engine_models": [
+   "agent"
   ],
   "error": [
    "agent",
@@ -205,6 +224,22 @@
    "extension"
   ],
   "get_starters": [
+   "extension",
+   "panel"
+  ],
+  "hands_off_add": [
+   "extension"
+  ],
+  "hands_off_add_folder": [
+   "extension",
+   "panel"
+  ],
+  "hands_off_added": [
+   "agent",
+   "panel"
+  ],
+  "hands_off_menu": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -253,6 +288,7 @@
    "panel"
   ],
   "insert_input": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -299,6 +335,18 @@
    "extension",
    "panel"
   ],
+  "note": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "notice": [
+   "agent"
+  ],
+  "notify": [
+   "extension",
+   "panel"
+  ],
   "open_allow": [
    "extension",
    "panel"
@@ -308,8 +356,7 @@
    "panel"
   ],
   "open_json": [
-   "extension",
-   "panel"
+   "extension"
   ],
   "open_output": [
    "extension"
@@ -323,6 +370,7 @@
    "extension"
   ],
   "open_rules": [
+   "agent",
    "extension"
   ],
   "open_settings": [
@@ -335,15 +383,6 @@
   ],
   "open_worker_log": [
    "extension"
-  ],
-  "notify": [
-   "extension",
-   "panel"
-  ],
-  "note": [
-   "agent",
-   "extension",
-   "panel"
   ],
   "orch_reply": [
    "agent",
@@ -389,20 +428,33 @@
    "agent",
    "panel"
   ],
+  "project": [
+   "agent"
+  ],
+  "project_ask": [
+   "agent"
+  ],
+  "project_needed": [
+   "agent"
+  ],
+  "projects": [
+   "agent"
+  ],
   "prs": [
    "extension",
    "panel"
   ],
+  "queue": [
+   "extension",
+   "panel"
+  ],
   "rail_style": [
+   "agent",
    "extension",
    "panel"
   ],
   "reaction": [
    "agent",
-   "panel"
-  ],
-  "queue": [
-   "extension",
    "panel"
   ],
   "ready": [
@@ -421,6 +473,7 @@
    "panel"
   ],
   "repo_hints": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -434,6 +487,7 @@
   ],
   "restored": [
    "agent",
+   "extension",
    "panel"
   ],
   "retry": [
@@ -463,6 +517,7 @@
    "panel"
   ],
   "run_init": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -472,6 +527,7 @@
    "panel"
   ],
   "saved": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -504,6 +560,7 @@
    "panel"
   ],
   "set_history_days": [
+   "agent",
    "extension"
   ],
   "set_incognito": [
@@ -511,6 +568,7 @@
    "panel"
   ],
   "set_mode": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -518,18 +576,7 @@
    "extension"
   ],
   "settings": [
-   "extension",
-   "panel"
-  ],
-  "show_chats": [
-   "extension",
-   "panel"
-  ],
-  "sides": [
-   "extension",
-   "panel"
-  ],
-  "show_diff": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -537,14 +584,22 @@
    "extension",
    "panel"
   ],
+  "show_chats": [
+   "extension",
+   "panel"
+  ],
+  "show_diff": [
+   "extension",
+   "panel"
+  ],
   "show_history": [
-   "extension"
+   "extension",
+   "panel"
   ],
   "show_rules": [
    "extension"
   ],
-  "card_answered": [
-   "agent",
+  "sides": [
    "extension",
    "panel"
   ],
@@ -573,9 +628,11 @@
   ],
   "ssh_prompt": [
    "agent",
+   "extension",
    "panel"
   ],
   "starters": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -584,10 +641,15 @@
    "panel"
   ],
   "starters_menu_request": [
+   "agent",
    "extension",
    "panel"
   ],
+  "starting": [
+   "agent"
+  ],
   "state": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -597,11 +659,13 @@
    "panel"
   ],
   "steer": [
+   "agent",
    "extension",
    "panel"
   ],
   "steered": [
    "agent",
+   "extension",
    "panel"
   ],
   "stop": [
@@ -611,6 +675,9 @@
   "swap_sides": [
    "extension",
    "panel"
+  ],
+  "taken": [
+   "agent"
   ],
   "task": [
    "agent",
@@ -649,6 +716,7 @@
    "panel"
   ],
   "update": [
+   "agent",
    "extension"
   ],
   "usage": [
@@ -668,6 +736,7 @@
    "panel"
   ],
   "worker_reply": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -676,22 +745,6 @@
    "panel"
   ],
   "worktree": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "hands_off_add": [
-   "extension"
-  ],
-  "hands_off_add_folder": [
-   "extension",
-   "panel"
-  ],
-  "hands_off_added": [
-   "agent",
-   "panel"
-  ],
-  "hands_off_menu": [
    "agent",
    "extension",
    "panel"

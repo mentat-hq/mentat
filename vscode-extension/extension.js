@@ -180,7 +180,16 @@ class MentatViewProvider {
    *  only shows a loose file (a commit message, `code notes.txt`) is left alone. (MENTAT_START=side: the real VS Code check.) */
   start() {
     if (process.env.MENTAT_START === "side" || Tab.loose()) this._chats.wait().then(() => showOnce(this._context));
-    else (this._again() ? this._openTab("replace") : Tab.returns() ? Promise.resolve() : this._startBig()).then(() => this._chats.place()).then((moved) => { if (moved && this._tab.on) this._tab.open(); });
+    else {
+      // Our section gets its place first: that takes the keyboard to the Explorer and Search, and the chat should get it once,
+      // for good. The side bar stays empty meanwhile, and the tab opens even if VS Code never answers.
+      const again = this._again(), returns = Tab.returns();
+      this._starting = true;
+      Promise.race([this._chats.place(), new Promise((r) => setTimeout(r, 5000))]).then((moved) => {
+        this._starting = false;
+        return again ? this._openTab("replace") : !returns ? this._startBig() : moved && this._tab.on && this._tab.open();
+      });
+    }
   }
   /** Did this window already start mentat? VS Code keeps a window's id when it only starts the extensions again, and gives a
    *  new one with every reload. Kept for all windows: a window's own storage starts empty once a folder is added. */
@@ -243,7 +252,7 @@ class MentatViewProvider {
       if (this._tab.taken) this._toTab();
     });
     webviewView.onDidDispose(() => { this._side = null; this._drop(webviewView); });
-    if (this._tab.taken) { this._emptySide(); this._toTab(); } else this._show(webviewView);
+    if (this._starting) this._emptySide(); else if (this._tab.taken) { this._emptySide(); this._toTab(); } else this._show(webviewView);
   }
 
   _listen(view) { view.webview.onDidReceiveMessage((msg) => { if (this._view === view) this._onWebviewMessage(msg); }); }

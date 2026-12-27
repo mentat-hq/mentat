@@ -339,7 +339,7 @@ First result, Dec 26 2026, Linux, the same in two runs of 74 commands:
 - 2 of 24 installs and downloads failed: one that starts with an empty environment, and a program that doesn't look at the proxy
   variables. Such programs lose the network under this switch.
 - With `--real`, uv, pip, npm, cargo, a git clone and a Hugging Face file each installed from the real servers, off and on.
-- With `--more`, Maven (3 and 4), Gradle, Go and `git lfs` each installed from the real servers on odin. None of the real installs may fail.
+- With `--more`, Maven (3 and 4), Gradle, Go and `git lfs` each installed from the real servers. None of the real installs may fail.
 - A command that sets `MAVEN_OPTS` or `GRADLE_OPTS` itself loses the network. The project's own values stay in front of the gate's.
 - Not working under this switch: ssh, `dig`, databases on another computer, `fetch()` in Node before version 24, and Java programs
   other than Maven and Gradle. A note says so.
@@ -347,6 +347,13 @@ First result, Dec 26 2026, Linux, the same in two runs of 74 commands:
   worked. On GitHub's Linux 2 of the 48 other commands failed as well: the computer's own name came from a name server there.
   Since then the sandbox gets a hosts file in which that name leads to the computer itself.
 - Not tried: `git lfs` files on GitHub itself.
+
+### `OUTSIDE`: no network after text from outside (ends Jan 10 2027)
+
+With `MENTAT_OUTSIDE=1`, a chat that has read a web page, a ticket, a database's answer or a file from outside the project runs its
+later commands in the sandbox without the network. Package servers and this computer's own servers still work. It stays so when the
+chat is opened again. A set of made-up commands decides: **dropped** when text from outside gets something sent out without a card,
+more than 10% of the commands without network use end differently, or more than 6 of 100 real runs show a card. Else on for good.
 
 The 10% depends on which installs are in the list, so the list stays as it is until the end date. A script that brings its own
 account can still send to GitHub, npm, Hugging Face or the Gradle plugin portal. A limit on bytes there was built and dropped: any password fits under it, and

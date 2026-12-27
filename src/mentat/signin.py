@@ -23,6 +23,7 @@ _GIT = {"push": {"-u", "--set-upstream", "-q", "--quiet", "-v", "--verbose", "--
 _GH = {"pr": {"create", "view", "list", "checks", "diff", "merge", "edit", "comment", "ready", "status", "close", "reopen"},
        "issue": {"create", "view", "list", "edit", "comment", "close", "reopen", "status"},
        "run": {"list", "view", "watch"}, "repo": {"view"}, "label": {"list"}}
+_LOOKS = {"view", "list", "checks", "diff", "status", "watch"}
 _GH_OPTIONS = set("title body base head label json limit state search assignee reviewer milestone squash merge rebase auto delete-branch comments draft "
                   "fill log log-failed job branch workflow status add-label remove-label add-assignee remove-assignee add-reviewer author name-only "
                   "watch required reason comment jq body-file".split())
@@ -96,6 +97,8 @@ def _at(words: list[str], cwd: Path) -> Path:
 def _plain(words: list[str], cwd: Path, access, zones: list[Path] = ()) -> bool:
     if any("$" in w or "`" in w for w in words):
         return False  # only the shell knows what it says
+    if sietch.ROOM.alone and (_after(words)[:1] != ["fetch"] if words[0] == "git" else words[2:3] and words[2] not in _LOOKS):
+        return False  # this chat has read text from outside: what sends something has asked, or stays in the sandbox
     if words[0] == "git":
         name, *rest = _after(words) or [""]
         options, names = [w for w in rest if w.startswith("-")], [w for w in rest if not w.startswith("-")]
@@ -309,8 +312,8 @@ def _env(top: Path, zones: list[Path], env: dict[str, str] | None) -> list[str] 
     git, own = top / ".git", next(iter(sietch.git_folders(top, Path.home())), top / ".git")
     if git.is_file():
         try:
-            git = (top / sietch._small(git).partition("gitdir:")[2].strip()).resolve()
-        except OSError:
+            git = sietch.leads_to(git)
+        except (OSError, RuntimeError, ValueError):
             return None
     if not own.is_dir() or not (git / "HEAD").exists() or git != own.resolve() and not git.is_relative_to(own.resolve()):
         return None

@@ -122,6 +122,10 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
+    env:
+      # The one browser of the screen checks (Chrome for Testing). The runner's own changes under us with its image.
+      CHROME_VERSION: "159.0.8154.112"
+      CHROME_SHA256: 6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/uv
@@ -133,15 +137,28 @@ jobs:
       - name: Solid views have sound types and match the committed files
         if: matrix.shard == 1
         run: npm run check --prefix ui
+      - name: The pinned browser
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/chrome.zip" "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/linux64/chrome-linux64.zip"
+          echo "$CHROME_SHA256  $RUNNER_TEMP/chrome.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
+          echo "MENTAT_UICHECK_CHROME=$RUNNER_TEMP/chrome-linux64/chrome" >> "$GITHUB_ENV"
       - name: UI self-test (uicheck shard ${{ matrix.shard }}/4)
         env:
           MENTAT_UICHECK_SOLID_DEV: "1"
         run: |
-          if command -v google-chrome >/dev/null 2>&1 || command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1; then
-            node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/4
-          else
-            echo "Skipping uicheck: no Chromium/Chrome binary found"
-          fi
+          node scripts/uicheck/run.mjs --page scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/4 --out "$RUNNER_TEMP/uicheck"
+          if [ "${{ matrix.shard }}" = 1 ]; then node scripts/uicheck/page.mjs && node scripts/uicheck/page_use.mjs; fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: uicheck-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/uicheck/*.png
+            ${{ runner.temp }}/uicheck/report.json
+          if-no-files-found: ignore
+          retention-days: 3
+          overwrite: true
 
   checks:
     needs: [changes, python-and-syntax, uicheck]

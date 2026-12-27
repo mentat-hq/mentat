@@ -42,9 +42,7 @@
     {
       "wait": "!!document.querySelector('.welcome')"
     },
-    {
-      "sleep": 500
-    },
+    {"settle": true},
     {
       "assert": "(() => { const w = innerWidth, R = (q) => document.querySelector(q).getBoundingClientRect(), t = R('.welcome-title'), l = R('.welcome-sub'), c = R('#composerCard'); const beside = l.left >= t.right && Math.abs((l.top + l.bottom) / 2 - (t.top + t.bottom) / 2) <= 4; return beside === (w >= 640) && c.width <= 726 && Math.abs((c.left + c.right) / 2 - w / 2) <= 2 && Math.abs((c.top + c.bottom) / 2 - innerHeight / 2) <= 1; })()",
       "msg": "the box is in the middle of the panel, with the welcome line beside the logo at >= 640px and under it below that"
@@ -92,9 +90,7 @@
       "wait": "s.cards.some((c) => c.buttons.includes('Accept')) && document.querySelectorAll('#turnDots .turn-dot').length === 3",
       "timeout": 8000
     },
-    {
-      "sleep": 250
-    },
+    {"settle": true},
     {
       "assert": "(() => { const w = window.innerWidth; const log = document.getElementById('log'); const lr = log.getBoundingClientRect(); const padL = parseFloat(getComputedStyle(log).paddingLeft) || 0; const rail = document.getElementById('turnRail').getBoundingClientRect(); const cc = document.getElementById('composerCard').getBoundingClientRect(); const users = [...document.querySelectorAll('.msg.user')]; const maxU = Math.max(...users.map((u) => u.getBoundingClientRect().width)); const noOverflow = document.documentElement.scrollWidth <= w + 1; if (!noOverflow) return false; if (w < 640) return Math.abs(Math.round(rail.left) - Math.round(lr.left + 5)) <= 1 && Math.round(padL) === 22; const colLeft = lr.left + padL, padR = parseFloat(getComputedStyle(log).paddingRight); const expectedRail = Math.round(Math.max(lr.left + 5, colLeft - 20)); return padL === padR && Math.abs(colLeft - cc.left) <= (w < 768 ? 12 : 2) && rail.left >= 0 && rail.right <= colLeft - 6 && Math.abs(lr.width - w) <= 1 && Math.abs(Math.round(rail.left) - expectedRail) <= 1 && maxU <= 521 && cc.width <= 726 && Math.abs((cc.left + cc.right) / 2 - w / 2) <= 2; })()",
       "msg": "wide layout preserves full-bleed #log, 720px column, centered composer, capped user bubbles, and column-docked #turnRail"

@@ -17,31 +17,31 @@ def test_parse_ssh_config_skips_wildcards(tmp_path):
         "Host *\n"
         "  ServerAliveInterval 60\n\n"
         "Host loki\n"
-        "  HostName 192.168.50.243\n"
-        "  User reshdesu\n"
+        "  HostName 192.0.2.243\n"
+        "  User dev\n"
         "  Port 2222\n"
         "  IdentityFile ~/.ssh/id_ed25519\n"
     )
     hosts = parse_ssh_config(cfg)
     assert len(hosts) == 1
     assert hosts[0].alias == "loki"
-    assert hosts[0].hostname == "192.168.50.243"
-    assert hosts[0].user == "reshdesu"
+    assert hosts[0].hostname == "192.0.2.243"
+    assert hosts[0].user == "dev"
     assert hosts[0].port == 2222
 
 
 def test_refuses_self_ssh(tmp_path):
     cfg = tmp_path / "config"
-    cfg.write_text("Host odin\n  HostName 192.168.50.10\n")
-    mgr = SSHManager(config_path=cfg, local_hosts={"odin", "192.168.50.10"}, control_dir=tmp_path / "sock")
+    cfg.write_text("Host desk\n  HostName 192.0.2.10\n")
+    mgr = SSHManager(config_path=cfg, local_hosts={"desk", "192.0.2.10"}, control_dir=tmp_path / "sock")
     with pytest.raises(ValueError, match="Refusing to SSH into this machine"):
-        mgr.build_ssh_cmd("odin", "uptime")
+        mgr.build_ssh_cmd("desk", "uptime")
     with pytest.raises(ValueError, match="Refusing to SSH into this machine"):
         mgr.build_ssh_cmd("localhost", "uptime")
 
 
 def test_controlmaster_and_remote_tools(tmp_path):
-    mgr = SSHManager(config_path=tmp_path / "none", local_hosts={"odin"}, control_dir=tmp_path / "sock")
+    mgr = SSHManager(config_path=tmp_path / "none", local_hosts={"desk"}, control_dir=tmp_path / "sock")
     cmd = mgr.build_ssh_cmd("loki", "uptime")
     assert "ControlMaster=auto" in cmd
     assert "BatchMode=yes" in cmd
@@ -61,12 +61,12 @@ def test_controlmaster_and_remote_tools(tmp_path):
 def test_agent_exposes_and_calls_ssh_tools(tmp_path):
     from mentat import agent as agent_mod
     cfg = tmp_path / "ssh_config"
-    cfg.write_text("Host loki\n  HostName 192.168.50.243\n")
+    cfg.write_text("Host loki\n  HostName 192.0.2.243\n")
     ui = agent_mod.TerminalUI()
     approved = []
     ui.approve_remote = lambda host, text, remember: (approved.append(f"{host}$ {text}") or True, None)
     a = agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, attribution=False)
-    a.ssh = SSHManager(config_path=cfg, local_hosts={"odin"}, control_dir=tmp_path / "sock",
+    a.ssh = SSHManager(config_path=cfg, local_hosts={"desk"}, control_dir=tmp_path / "sock",
                        rules_path=tmp_path / "hosts.json")
     names = {t["function"]["name"] for t in a.tools()}
     assert {"remote_read", "remote_write", "remote_exec"}.issubset(names)
@@ -83,15 +83,15 @@ def test_agent_exposes_and_calls_ssh_tools(tmp_path):
 def test_remember_ssh_users_and_format(tmp_path):
     from mentat import ssh
     store = tmp_path / "ssh_users.json"
-    assert ssh.extract_ssh_user_host("ssh -o BatchMode=yes reshdesu@192.168.50.243 uptime") == (
-        "reshdesu",
-        "192.168.50.243",
+    assert ssh.extract_ssh_user_host("ssh -o BatchMode=yes dev@192.0.2.243 uptime") == (
+        "dev",
+        "192.0.2.243",
     )
-    ssh.remember_ssh_user("192.168.50.243", "reshdesu", path=store)
-    assert ssh.load_ssh_users(store) == {"192.168.50.243": ["reshdesu"]}
-    assert "192.168.50.243=reshdesu" in ssh.format_ssh_users(store)
+    ssh.remember_ssh_user("192.0.2.243", "dev", path=store)
+    assert ssh.load_ssh_users(store) == {"192.0.2.243": ["dev"]}
+    assert "192.0.2.243=dev" in ssh.format_ssh_users(store)
 
     # Adding a second username promotes it to default while keeping the previous one
-    ssh.remember_ssh_user("192.168.50.243", "admin", path=store)
-    assert ssh.load_ssh_users(store) == {"192.168.50.243": ["admin", "reshdesu"]}
-    assert "192.168.50.243=admin (default) | reshdesu" in ssh.format_ssh_users(store)
+    ssh.remember_ssh_user("192.0.2.243", "admin", path=store)
+    assert ssh.load_ssh_users(store) == {"192.0.2.243": ["admin", "dev"]}
+    assert "192.0.2.243=admin (default) | dev" in ssh.format_ssh_users(store)

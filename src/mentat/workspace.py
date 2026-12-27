@@ -22,7 +22,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
-from . import sietch, signin, sites, difftext, edittx, lineends, links, main_guard, newfolders
+from . import outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard, newfolders
 from . import private, secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
 from .cmdrules import GIT
-from .approvals import (ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, in_hands_off, read_guard_log,
+from .approvals import (auto_zones, ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, in_hands_off, read_guard_log,
                         runs_unasked, sandbox_argv, scratch_for, scratch_note, scratch_path)
 
 
@@ -1186,9 +1186,10 @@ class Workspace:
         sep = "" if not old or old.endswith("\n") else "\n"
         return self._write(p, old + sep + content) + note
 
-    def run_command(self, command: str, timeout: int | None = None, _ask: str = "") -> str:
+    def run_command(self, command: str, timeout: int | None = None, _ask: str = "", _reach: tuple[str, ...] = ()) -> str:
         """Run a shell command after approval. `_ask`, the reason, forces the approval card (after a command that ran
-        without one, in the write-sandbox, tried to write outside the allowed folders)."""
+        without one, in the write-sandbox, tried to write outside the allowed folders). `_reach`: it still runs in the
+        sandbox, with these sites open."""
         orig, command = command, command.strip()
         # First, so every check below sees the command itself. home, the person's checkout, means the worktree too.
         for folder in dict.fromkeys((self.root, self.home or self.root)):
@@ -1343,20 +1344,25 @@ class Workspace:
                     env[k] = os.pathsep.join(x for x in (dirs, env.get(k)) if x)
                 if self.access:
                     self.access.saw_envs(command)
-                zones = None if _ask else getattr(self.ui, "sandbox", None)
+                if _reach and sietch.ROOM.left():
+                    sietch.ROOM.end()
+                zones = auto_zones(self.ui) if _reach else None if _ask else getattr(self.ui, "sandbox", None)
                 if self.access and zones:
                     sietch.ROOM.sites[str(self.access.root)] = lambda access=self.access: sites.trusted(access)
                 scratch = scratch_for(self.ui, command)
                 box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root)} if zones else {}
                 signin.LAST.why = ""
+                had = sietch.repositories(zones) if zones and not isinstance(zones, ReadOnly) else None  # first: it can end the room
                 argv = (None if not zones else (None if isinstance(zones, ReadOnly) else signin.beside(command, zones, self.root, self.access, env, **box))
                         or sandbox_argv(command, zones, self.root, **box))
+                if zones and argv is None and sietch.ROOM.alone:
+                    return self.run_command(orig, timeout, _ask=outside.with_network())
                 if zones and argv is None and not isinstance(zones, ReadOnly):
                     if sietch.stopped_working():
-                        return self.run_command(orig, timeout, _ask="mentat's sandbox stopped working")
+                        return self.run_command(orig, timeout, _ask=sietch.stopped_why())
                     from .skipped import unboxed
                     unboxed(self.ui)
-                had = sietch.repositories(zones) if argv and not isinstance(zones, ReadOnly) else None
+                had = had if argv else None
                 stopped = guard_log() if argv else ""
                 if stopped:
                     env["MENTAT_GUARD_LOG"] = stopped
@@ -1367,6 +1373,7 @@ class Workspace:
                 if self.retry is not None:
                     self.retry.clear()   # asked for before this command started, so it was not about this command
                 mine = self._as_mentat_left()
+                sietch.ROOM.let(_reach)
                 proc = subprocess.Popen(
                     argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, errors="replace", stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
@@ -1427,6 +1434,8 @@ class Workspace:
                 rc = proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 rc = -9
+            sietch.ROOM.let(())
+            missed = sietch.kept_from(self.ui, bool(why) or rc != 0) if boxed and not isinstance(zones, ReadOnly) else []
             if had is not None and (turned_off := sietch.settle(zones, had)):
                 self.ui.info(turned_off)
                 chunks.append(f"\n{turned_off}\n")
@@ -1459,7 +1468,9 @@ class Workspace:
                 again = self.run_command(orig, timeout, _ask=held[:1].upper() + held[1:])
                 return (f"mentat stopped part of it, since {held}, which needs the person's yes, and asked them "
                         f"before running the whole command again.\nFirst run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
-            if boxed and rc != 0 and "read-only file system" in out.lower():
+            if missed and not _ask and (rc != 0 or not out or "mentat: " in out) and (asked := outside.reach(self.ui, missed, out, lambda **k: self.run_command(orig, timeout, **k))):
+                return asked
+            if boxed and rc != 0 and not _reach and "read-only file system" in out.lower():
                 # Outside the allowed folders always asks, even when the words of the command looked inside.
                 self.ui.info("This command tried to write where it may not without asking. Asking before running it again.")
                 again = self.run_command(orig, timeout, _ask="It tried to write outside your folders")
@@ -1493,6 +1504,8 @@ class Workspace:
             if boxed and rc == 0 and "could not write config file" in out:  # `git checkout -b x origin/main` goes on without it
                 out += sietch.note(out)
             net_note = sietch.network(self.ui, out, rc != 0) if boxed and not isinstance(zones, ReadOnly) else ""
+            if rc == -9 and boxed and sietch.ROOM.alone:
+                out += "\nnote: mentat ended every running command when this chat read text from outside. Run it again if you still need it."
             if rc != 0:
                 if boxed and isinstance(zones, ReadOnly):
                     out += ("\nnote: it ran in a read-only sandbox: only this project's files (no .env) and the "

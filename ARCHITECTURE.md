@@ -42,7 +42,7 @@ the end. The dotted line is your next message: after any end but done, "continue
 
 ## Decisions
 
-- **100% local, almost no dependencies:** Python's standard library plus `prompt-toolkit` for the terminal chat; the VS Code extension needs no packages. Model requests go only to its own llama.cpp server (`127.0.0.1`).
+- **100% local, almost no dependencies:** Python's standard library plus `prompt-toolkit` for the terminal chat and `python-tds` (pure Python) for data in a SQL Server; the VS Code extension needs no packages. Model requests go only to its own llama.cpp server (`127.0.0.1`). A database is asked only when the person names it and signs in.
 - **Single-model `orchestrator` + disposable `worker` (depth=1 flat):** same loaded model serves both roles via two contexts — avoids VRAM swapping and beats mixed `4b`/`12b` pairings on routing (`6/6`) and total latency (measured with gemma4:12b). Workers cannot spawn sub-workers.
 - **Verbatim user request passthrough:** when `orchestrator` dispatches a `worker`, Python always includes the user's original message verbatim alongside orchestrator notes so edge-case requirements are never lost to paraphrasing.
 - **Compact repo map:** `repo_map()` in `src/mentat/repomap.py` injects file paths and top symbols into `project_context()` up front (~500 tokens) to save exploratory turns.

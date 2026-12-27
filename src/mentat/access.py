@@ -15,6 +15,7 @@ Rules (agreed with the person, Dec 2026):
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import os
@@ -83,6 +84,21 @@ def _alone(f):
         with CHANGING:
             return f(*args, **kwargs)
     return g
+
+
+@contextlib.contextmanager
+def one_writer(lock: Path):
+    """One writer at a time: reading, changing and writing back must not lose what a second window saves."""
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock, "a") as f:
+        try:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+        except ImportError:  # native Windows; closing the file lets go
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+        yield
 
 
 def write_json(path: Path, data: dict) -> None:

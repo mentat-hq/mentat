@@ -235,7 +235,7 @@ def format_stale_warning(stale: list[dict]) -> str:
     joined = ", ".join(parts)
     return (
         f"{len(stale)} running mentat --json backend(s) are still on an older version ({joined}). "
-        "Idle backends will restart automatically; reload VS Code once active turns finish."
+        "Idle backends will restart automatically; the others do once their turn ends."
     )
 
 

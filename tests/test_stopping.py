@@ -248,7 +248,7 @@ def test_stop_ends_a_remote_command_here_and_on_the_host(tmp_path: Path, monkeyp
 
     out, late = _stop_after(call)
     assert out.startswith("STOPPED by the person on box") and late < 3
-    assert _wait_for(lambda: len(sent) == 2) and "kill -TERM" in sent[1]
+    assert _wait_for(lambda: len(sent) == 2) and "kill -s TERM" in sent[1]
     assert sent[1].split("run-")[1].split(".pid")[0] == sent[0].split("run-")[1].split(".pid")[0]
 
 

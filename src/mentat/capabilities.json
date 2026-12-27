@@ -376,16 +376,16 @@
    "id": "setup",
    "cli": [
     "setup",
+    "setup --app-only",
     "setup --dry-run",
     "setup --fresh",
-    "setup --keep-copilot",
     "setup --model",
     "setup --skip-vscode",
     "setup --source",
     "setup --tier",
-    "setup --update-vscode",
     "setup --yes",
     "uninstall",
+    "uninstall --chats",
     "uninstall --dry-run",
     "uninstall --models",
     "uninstall --yes"
@@ -600,11 +600,13 @@
    "id": "sietch",
    "cli": [
     "sietch",
-    "sietch --every"
+    "sietch --every",
+    "/trust"
    ],
    "ui": [
     "settings:sandbox",
-    "settings:sites"
+    "settings:sites",
+    "settings:trust"
    ]
   },
   {
@@ -636,6 +638,20 @@
    ],
    "exempt": "ui-only",
    "reason": "how the panel's progress rail looks; a terminal has no rail"
+  },
+  {
+   "id": "web",
+   "cli": [
+    "web",
+    "web --app",
+    "web --boot",
+    "web --dir",
+    "web --no-open",
+    "web --serve"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "it opens mentat's screens in a browser: VS Code already shows them"
   }
  ]
 }

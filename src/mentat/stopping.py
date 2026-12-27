@@ -84,7 +84,6 @@ def overtaken(msg: dict, agent, orchestrator) -> bool:
 
 class Stopped(subprocess.SubprocessError):
     """The person pressed Stop while a command ran; it and everything it started was killed."""
-    stdin: str | None = None  # what ssh.py had sent it: the sudo password, to end the root part on the host
 
 
 def _feed(pipe, text: str) -> None:

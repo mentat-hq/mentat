@@ -25,7 +25,6 @@ from pathlib import Path
 
 from . import plan as plan_mod
 from . import modes as modes_mod
-from . import sites
 from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, runlog
 from . import steer as steer_mod
@@ -33,7 +32,7 @@ from .requestchat import RequestInChat, ask, saved_message
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import gpuqueue, hardware, msgcmds, sietch, skipped, stopping, switches, typedanswer
+from . import blocked, gpuqueue, hardware, msgcmds, outside, sietch, skipped, stopping, switches, typedanswer
 from . import version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, STEER_FROM, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -643,10 +642,9 @@ class TerminalUI:
         forced = getattr(self, "force_card", False)
         if not forced and runs_unasked(self, command):
             return True
-        if getattr(self, "hands_off", None) and not forced:
-            print(self._c("2", hands_off_card_why(self, command)), file=self._side())
-        elif isinstance(forced, str) and forced:
-            print(self._c("2", forced), file=self._side())
+        line = outside.why(self, command, forced if isinstance(forced, str) else "") if forced else hands_off_card_why(self, command)
+        if line:
+            print(self._c("2", line), file=self._side())
         if not self._yes("Allow this command?"):
             if sys.stdin.isatty():  # else nobody was asked
                 self.answered("command", "deny")
@@ -1322,6 +1320,8 @@ class Agent:
             return "not saved: this is a ghost chat, nothing is kept"
         try:
             if name == "note":
+                if not outside.allows(self.ui, f"note {args.get('text') or ''}", "and a note stays for later chats"):
+                    return "not saved: the person declined this note"
                 item = store.add_note(str(args.get("text") or ""), by="mentat")
                 msg = f"noted: {item['text']}"
             else:
@@ -1456,7 +1456,7 @@ class Agent:
                 if attempt == 2:
                     raise ctxguard.ContextOverflow(str(e)) from None
                 # llama-server says how many tokens it was: "request (87977 tokens) exceeds the available context
-                # size". The next try goes by that exact count (measured on odin: number-dense text is ~1.9 chars/token).
+                # size". The next try goes by that exact count (measured: number-dense text is ~1.9 chars/token).
                 m = re.search(r"\((\d+) tokens\)", str(e))
                 self.ctx_cal.refused(self.messages, self.tools(), int(m.group(1)) if m else 0)
                 self.ui.info("(the request was too long for the context window; shortening it and asking again)")
@@ -1650,15 +1650,17 @@ class Agent:
                 url = local_only(str(args.get("url", "")))
             except PermissionError as e:
                 return f"error: [stop] {e}"
+            if not outside.allows(self.ui, f"open_preview {url}", "and this opens a page in your browser"):
+                return "NOT RUN: the person declined the preview."
             if isinstance(self.ui, JsonUI):
                 self.ui.emit({"type": "open_preview", "url": url})
             else:
                 self.ui.info(f"preview: {url}")
             return f"opened preview at {url}"
         if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
-            return self._remote(name, args)
+            return outside.tool(self.ui, name, args, self._remote(name, args))
         try:
-            return str(getattr(self.ws, name)(**args))
+            return outside.tool(self.ui, name, args, str(getattr(self.ws, name)(**args)))
         except TypeError as e:
             return f"error: [fix-arg] wrong arguments for {name}: {e}"
         except PermissionError as e:
@@ -2403,8 +2405,8 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
-                elif kind == "sites":  # at once, for Settings
-                    sites.message(self, agent.access, msg)
+                elif kind in ("sites", "blocked"):  # at once, during a run too
+                    blocked.message(self, agent.access, msg)
                 elif kind in modes_mod.POPOVERS:  # at once: a run must not hold up a popover
                     threading.Thread(target=modes_mod.popover_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
@@ -2477,6 +2479,7 @@ class JsonUI(TerminalUI):
     def emit(self, event: dict) -> None:
         if _is_activity(event):
             self.last_activity = time.monotonic()
+        event = blocked.ends(self, event)
         try:
             with self.run_log.lock:
                 self.run_log.add(event)
@@ -2813,6 +2816,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             if stopping.overtaken(msg, agent, orchestrator) and msg.get("steer_id") is not None:
                 continue  # sent to a run that a Stop ended: it stays in the panel's queue
             demo.received(agent.ws.root, msg)
+            ui.emit({"type": "taken", "mid": msg.get("mid"), "run": not msg.get("_stopped")})
             ui.run_log.started(msg, ui, agent)
             try:
                 if orchestrator is not None:

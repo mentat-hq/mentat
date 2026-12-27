@@ -71,7 +71,6 @@ def test_offline_says_what_to_copy(package, monkeypatch):
 
 def test_doctor_names_it(capsys, monkeypatch):
     monkeypatch.setattr(cli, "_doctor_engine", lambda args: 0)
-    monkeypatch.setattr(cli.vscode, "find_code", lambda *a: None)
     cli.main(["doctor"])
     assert "DuckDB, for data files: comes with the first data file" in capsys.readouterr().out
 

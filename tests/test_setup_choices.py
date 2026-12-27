@@ -119,15 +119,13 @@ def test_a_llama_server_of_the_persons_own_is_left_alone(builds, monkeypatch):
     assert engine.binary() == "/usr/bin/llama-server" and not engine.behind()
 
 
-@pytest.mark.parametrize("broken", ["", "distro", "code", "extension", "internet"])
+@pytest.mark.parametrize("broken", ["", "distro", "internet"])
 def test_doctor_on_windows_fails_when_a_check_fails(pc, monkeypatch, capsys, broken):
     pc.os = "windows"
     monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
     monkeypatch.setattr(windows, "select_distro", lambda: None)
     monkeypatch.setattr(windows, "distros", lambda: [] if broken == "distro" else ["Ubuntu"])
     monkeypatch.setattr(windows, "wsl_probe", lambda: "timed out" if broken == "internet" else None)
-    monkeypatch.setattr(cli.vscode, "find_code", lambda *a: None if broken == "code" else "code.cmd")
-    monkeypatch.setattr(cli.vscode, "extensions", lambda code: [] if broken == "extension" else [cli.vscode.REMOTE_WSL])
     assert cli.main(["doctor"]) == int(bool(broken))
     assert "wsl -d Ubuntu -- ~/.local/bin/mentat doctor" in capsys.readouterr().out
 

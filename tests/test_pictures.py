@@ -227,6 +227,25 @@ def test_clipboard_text(desktop, monkeypatch):
     assert pictures.clipboard_text() == "windows"
 
 
+@pytest.mark.parametrize("note", ["/clear  /compact  /context  /demo  /diff  /edit  /help  /history  /mode  /model  /new  /notes  /open",
+                                  "設定ファイルを開く  新しいチャットを始める  作業を元に戻す  設定を変更する  終了する", ""])
+@pytest.mark.parametrize("label", ["Edit", "Hands-off in ~/work/a-long-project-name, ~/work/データ分析の共有フォルダ"])
+@pytest.mark.parametrize("keys", ["", "enter sends, empty refuses"])
+@pytest.mark.parametrize("width", [80, 40, 20])
+def test_the_line_under_the_box_never_exceeds_the_window(monkeypatch, note, label, keys, width):
+    from prompt_toolkit.utils import get_cwidth
+    from mentat import tui
+    box = tui.InputBox(SimpleNamespace(mode="edit", label=lambda: label), "モデル:27b", None)
+    monkeypatch.setattr(box, "_width", lambda: width)
+    box.note = note
+    rule, *line = [t for _, t in box._toolbar(keys)]
+    assert get_cwidth(rule.rstrip("\n")) == width and sum(map(get_cwidth, line)) == width
+    if note and label == "Edit":
+        assert "".join(line).startswith(f" Edit · {note[:3]}") and line[1].endswith("…")
+    if note or keys:
+        assert not line[1].endswith("…") or get_cwidth(line[1]) >= width // 2 - 1, "a long mode name leaves half to the note"
+
+
 def test_a_long_note_takes_the_place_of_the_model_name(monkeypatch):
     from mentat import tui
     box = tui.InputBox(EDIT, "gemma4:12b", None)

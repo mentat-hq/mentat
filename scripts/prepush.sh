@@ -95,7 +95,8 @@ if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib a
   if command -v google-chrome chromium chromium-browser >/dev/null 2>&1; then
     # They mostly wait: on 4 cores 166 recipes took 167 s with 8 at a time, 320 s with 4. A bigger PC keeps run.mjs's 6.
     pages=$(python3 -c 'import os; n = os.cpu_count() or 1; print(6 if n >= 6 else min(8, 2 * n))')
-    MENTAT_UICHECK_SOLID_DEV=1 node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json --jobs "${pages:-4}" || fail "uicheck"
+    MENTAT_UICHECK_SOLID_DEV=1 node scripts/uicheck/run.mjs --page scripts/uicheck/recipes/*.json --jobs "${pages:-4}" || fail "uicheck"
+    node scripts/uicheck/page.mjs && node scripts/uicheck/page_use.mjs || fail "the page"
   else
     echo "prepush: no Chromium here, skipped uicheck"
   fi
@@ -113,7 +114,7 @@ if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib a
       [ $real_rc -eq 0 ] || fail "real VS Code check"
     fi
   else
-    echo "prepush: real VS Code check skipped (MENTAT_PREPUSH_REAL=1 runs it once, 'git config mentat.realCheck true' always). CI real-vscode still runs."
+    echo "prepush: real VS Code check skipped (MENTAT_PREPUSH_REAL=1 runs it once, 'git config mentat.realCheck true' always). CI doesn't run it for a PR."
   fi
 fi
 echo "prepush: ok"

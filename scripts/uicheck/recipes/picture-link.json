@@ -1,0 +1,27 @@
+{
+ "name": "picture-link",
+ "about": "A picture named in an answer is a link and a click opens it beside the chat. Links work in a worker's view too. The drawing of the picture itself waits for mentat's file answer with a picture.",
+ "page": true,
+ "files": {"charts/yield.gif": "GIF89a\u0001\u0000\u0001\u0000\u0000\u0000\u0000,\u0000\u0000\u0000\u0000\u0001\u0000\u0001\u0000\u0000\u0002\u0000;", "a.py": "x = 1\n", "b.py": "y = 1\n"},
+ "model": {"model": "fake:1b", "default": "OK.", "turns": [{"when": "^draw$", "steps": [{"say": "The chart is saved as `charts/yield.gif`, drawn by `plot.py` from `*.gif`."}]}, {"when": "^look$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "look-notes", "title": "Look"}}}]}, {"when": "look-notes", "steps": [{"say": "It is in a.py:1 and b.py:1."}]}]},
+ "orchestrator": true,
+ "steps": [
+  {"send": "draw"},
+  {"wait": "!s.busy && !!document.querySelector('#log .file-link')", "timeout": 15000},
+  {"assert": "document.querySelectorAll('#log .file-link').length === 1", "msg": "only the picture is a link"},
+  {"click": "#log .file-link"},
+  {"wait": "document.querySelector('.fv-title b')?.textContent === 'yield.gif'", "timeout": 8000},
+  {"click": ".fv-btn[aria-label=Close]"},
+  {"wait": "!document.body.classList.contains('fv-open')", "timeout": 3000},
+  {"send": "look"},
+  {"wait": "!s.busy && s.jobs.length === 1", "timeout": 20000},
+  {"click": ".wc-title"},
+  {"wait": "s.split === 1 && !!document.querySelector('.wk-log .file-link')", "timeout": 10000},
+  {"click": ".wk-log .file-link[data-path='a.py']"},
+  {"wait": "document.querySelector('.fv-title b')?.textContent === 'a.py'", "timeout": 8000},
+  {"wait": "/x = 1/.test(document.querySelector('.fv-body').textContent)", "timeout": 8000},
+  {"click": ".fv-btn[aria-label=Close]"},
+  {"wait": "!document.body.classList.contains('fv-open')", "timeout": 3000},
+  {"assert": "s.split === 1", "msg": "closing the file brings the worker's view back"}
+ ]
+}

@@ -109,9 +109,11 @@ A model can be wrong, and text it reads can try to trick it. Sietch, named after
 - It can't use your GitHub sign-in or SSH keys. A plain `git push`, `git fetch` or `gh` command to a repository you trust still works, because mentat runs that one step outside the box.
 - It can't change git's hooks and settings, which could start a program later, outside the box.
 - A force push, and deleting a repository, release or branch on GitHub, ask every time in every mode that runs commands, where mentat can see them in the command. "Always allow" doesn't skip them.
+- In Hands-off, a command that deletes data in a database asks every time: `DROP`, `TRUNCATE` or a `DELETE` without `WHERE` in `psql`, `sqlcmd`, `snow`, `mysql` and similar tools, also when it stands in a SQL file or a pipe. Reading, adding and changing rows doesn't ask, nor do sqlite and duckdb files. A script that connects by itself isn't seen.
 - Values from your project's `.env` files are masked in what the model reads. mentat asks before it opens a credentials file itself, such as an SSH key.
+- A command that prints a saved password, such as `gh auth token` or `pass show`, asks every time in every mode. A script that reads one isn't seen.
 - A git commit or push holding what looks like an API key, a private key or a long random password is stopped. mentat names the file and line, never the value.
-- In Hands-off, `curl`, `wget` and similar tools ask before they send data to another computer in the usual ways. A script that sends isn't seen. A plain `curl` to a site you trust doesn't ask: your project's own repositories, taken from its git remotes the first time, and those you add on the card, in Settings or with `mentat sietch sites add harbor.corp:8443`. It can send your project's files, but `.env` and key files still ask.
+- In Hands-off, `curl`, `wget` and similar tools ask before they send data to another computer in the usual ways. A script that sends isn't seen. A plain `curl` to a site you trust doesn't ask: your project's own repositories, taken from its git remotes the first time, and those you add on the card, in Settings or with `mentat sietch sites add harbor.corp:8443`. Adding one is off until you allow it, in Settings under Security or with `mentat sietch trust on`, and that ends after 10 minutes. It can send your project's files, but `.env` and key files still ask.
 - In Hands-off, a search, an address or a public post with `gh` that holds a number or an email address from the data mentat read in this chat doesn't run, unless you trust the site or repository. A gist never counts as trusted. It finds exact figures in data files and in what your scripts print, not rounded ones, and not what a script sends itself.
 
 **Doesn't yet**
@@ -155,7 +157,7 @@ mentat demo            open the practice project
 mentat doctor          check that everything works
 mentat models          what fits your machine, what's downloaded
 mentat use MODEL       download a model and make it VS Code's model
-mentat update          install the newest code from GitHub (needs git)
+mentat update          install the newest release
 mentat offline on|off  download no models and no engine
 mentat uninstall       remove llama.cpp and its settings
 ```

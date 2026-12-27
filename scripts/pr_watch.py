@@ -32,6 +32,7 @@ from mentat import ci_classify as cc  # noqa: E402
 
 MARK = "<!-- mentat-pr-watch "
 WATCHED = ("CI", "real-vscode")
+BY_HAND = re.compile(r"real-vscode( changes)?|draw \d+/\d+")  # jobs of real-vscode.yml, run by hand and not required: a red one closes no PR
 LOG_TAIL = 2_000_000  # bytes of each job log to keep (the end)
 LOG_MAX = 50_000_000  # stop downloading a log past this
 BODY_MAX = 60_000     # GitHub's comment limit is 65,536
@@ -434,6 +435,8 @@ def stale_sla_reason(api: Api, pr: dict, now: datetime | None = None,
         fails = FAIL_CONCLUSIONS if own else FAIL_CONCLUSIONS - {"action_required"}  # a first-time contributor's run waits for approval
         for r in cc.latest_check_runs(raw_runs):
             if r.get("status") != "completed" or r.get("conclusion") not in fails:
+                continue
+            if BY_HAND.fullmatch(r.get("name", "")):
                 continue
             fail_age = _age_minutes(r.get("completed_at"), now=cur)
             if fail_age is None or fail_age >= fail_grace_min:

@@ -4,11 +4,12 @@ edits gemma made in the PR-task benchmark (bad indent, `import ssh_mod`, a broad
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
 
-from mentat import agent
+from mentat import agent, edittx
 from test_agent import FakeUI
 
 
@@ -170,3 +171,8 @@ def test_off_switch_keeps_the_old_behaviour(tmp_path, monkeypatch):
     a = _agent(root)
     tools = _run(a, [_edit("pkg/calc.py", "    return a + b", "    return a - b")])
     assert tools[0].startswith("updated pkg/calc.py")
+
+
+def test_compiled_files_come_from_a_folder_that_no_other_user_can_write():
+    folder = Path(edittx._env()["PYTHONPYCACHEPREFIX"])
+    assert folder.stat().st_mode & 0o077 == 0 and folder.stat().st_uid == os.getuid() and folder.name != "mentat-tx-nocache"

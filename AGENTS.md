@@ -13,7 +13,7 @@ Max 3000 characters (all mentat reads).
 - **No version bumps, no .vsix:** built, never committed.
 - **Minimal, themed UI:** icons over text, tips max 6 words, no native controls/title= (webcheck).
   Colours: palette.css tokens only; accents var(--mode-accent).
-- **UI flow (mockup-first):** New/changed UI states need a `scripts/mockups/proposals/` mockup by Opus/Neon, Fable/Carbon review & user approval BEFORE `vscode-extension/` edits. Pass `node scripts/vscode-real-check.mjs <recipe.json>` + `--my-profile` (quote both); CI gate 90 (docs/mockups.md). mentat: bugfixes inside existing mockups only (`needs-review`, unarmed).
+- **UI flow (mockup-first):** New/changed UI states need a `scripts/mockups/proposals/` mockup by Opus/Neon, Fable/Carbon review & user approval BEFORE `vscode-extension/` edits. Pass `node scripts/vscode-real-check.mjs <recipe.json>` + `--my-profile` (quote both); gate 90 by hand (docs/mockups.md). mentat: bugfixes inside existing mockups only (`needs-review`, unarmed).
 - **Spare the PC:** max 2 real VS Code checks; `stop` each sandbox; kill no other job.
 - **Verify before claiming:** say it ran, merged or is fixed only if output shows it. Say what's unchecked.
 - **Commits:** one change, end with `Co-Authored-By: <agent> (<model>) <...>`.

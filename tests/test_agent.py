@@ -74,7 +74,7 @@ def test_agent_source_has_no_non_localhost_urls():
     # Installer/download/docs modules allowed to name external URLs; core runtime modules must stay localhost-only.
     allow_external = {
         "sources.py", "vscode.py", "windows.py", "devchannel.py", "demo.py", "vsix.py",
-        "ollama.py", "model_sources.py", "models.py", "dockerhub.py", "enginebuild.py", "facts.py", "cli.py", "doctor.py", "setup.py",
+        "ollama.py", "model_sources.py", "models.py", "dockerhub.py", "enginebuild.py", "release.py", "facts.py", "cli.py", "doctor.py", "setup.py",
     }
     src_dir = Path(agent.__file__).resolve().parent
     for py in sorted(src_dir.glob("*.py")):
@@ -532,10 +532,10 @@ def test_extension_allow_commands_list_and_migration():
 
 
 def test_cli_update_ext_only_dry_run(monkeypatch, capsys):
-    monkeypatch.setattr(cli.vscode, "find_code", lambda *a: "/usr/bin/code")
+    monkeypatch.setattr(cli.Runner, "run", lambda *a, **k: pytest.fail("nothing goes into VS Code"))
     assert cli.main(["update", "--ext-only", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "mentat-agent.vsix" in out
+    assert "would add mentat to your apps" in out
 
 
 def test_sysops_mode_defaults_to_plan_and_readonly_allowlist(tmp_path: Path):

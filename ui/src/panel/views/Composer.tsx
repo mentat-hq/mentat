@@ -56,14 +56,15 @@ export function fitInput(): void {
   log.scrollTop = atEnd ? log.scrollHeight : logTop;
 }
 // Typed words move along when mentat's tab closes or opens: the extension gives them to the next page.
-let told = "", telling = 0;
+// At once, not on a timer: a page of VS Code gets its timers up to a second late, and what the tab knew went with it.
+let told = "", telling = false;
 function tellDraft(): void {
-  telling = 0;
+  telling = false;
   const text = isFirst() ? "" : input.value;
   if (text !== told) post({ type: "draft", text: told = text });
 }
 export function syncSendState(): void {
-  telling ||= window.setTimeout(tellDraft, 150);
+  if (!telling) { telling = true; queueMicrotask(tellDraft); }  // after the caller is done with the box
   sendBtn.classList.toggle("ready", input.value.trim().length > 0 || s.pendingImages.length > 0);
   fitInput();
 }
@@ -244,7 +245,7 @@ function onKey(e: KeyboardEvent): void {
   if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); setMode(NEXT[s.curMode]); return; }
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTask(); }
   if (e.key === "Escape") {
-    if (s.splitJob && document.body.classList.contains("side-open")) closeSplit(); else stopRun();
+    if (s.splitJob && document.body.matches(".side-open:not(.fv-open)")) closeSplit(); else stopRun();
   }
   if (e.key === "ArrowUp" || e.key === "ArrowDown") recallPrompt(e);
 }

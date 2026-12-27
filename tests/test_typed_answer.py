@@ -123,6 +123,19 @@ def test_words_not_typed_for_a_card_answer_none(chat):
     assert c.ui.waiting and not c.got
 
 
+def test_the_terminal_speaks_of_no_card(tmp_path):
+    from mentat import termchat
+    waiting = {"kind": "approval", "what": "approve the command: rm -rf build", "since": 0}
+    orch = Orchestrator(tmp_path, "m", ui=termchat.UI())
+    orch.busy, orch.ui.waiting = True, waiting
+    assert typedanswer.still_waiting(orch.ui, waiting) == ("The worker waits for you to approve the command: rm -rf build. "
+                                                          "Answer it in the input row, or press Ctrl-C.")
+    assert orch.status_line().endswith("Nothing happens until they answer it in the input row or press Ctrl-C.")
+    orch.ui = agent.JsonUI()
+    orch.ui.waiting = waiting
+    assert orch.status_line().endswith("Nothing happens until they answer the card in the chat or press Stop.")
+
+
 def test_two_open_cards_take_no_typed_answer(chat):
     c = chat("command", {"message": {"content": ""}})
     t = threading.Thread(target=c.ui.ask, args=("And which name?",), daemon=True)

@@ -50,6 +50,7 @@ import path from "node:path";
 import { engineEnv, homeEnv, writePrefill, REAL_MODEL } from "./uicheck/engine_env.mjs";
 import { mouseStep } from "./uicheck/mouse.mjs";
 import { pacer } from "./uicheck/pace.mjs";
+import { crop, enlarge, readPng, writePng } from "./uicheck/png.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -473,10 +474,8 @@ async function shot(c, file, crop, pad = 8, zoom = 0) {
   const files = [file];
   if (zoom > 1) {
     const zf = file.replace(/\.png$/, `-x${zoom}.png`);
-    try {
-      execFileSync("python3", ["-c", "import sys; from PIL import Image; im=Image.open(sys.argv[1]); z=int(sys.argv[3]); im.resize((im.width*z, im.height*z), Image.NEAREST).save(sys.argv[2])", file, zf, String(zoom)]);
-      files.push(zf);
-    } catch { log(`   (zoom skipped: python3 Pillow not available)`); }
+    try { fs.writeFileSync(zf, writePng(enlarge(readPng(fs.readFileSync(file)), zoom))); files.push(zf); }
+    catch (e) { log(`   (zoom skipped: ${e.message})`); }
   }
   return { files, clip };
 }
@@ -620,6 +619,8 @@ async function runOne(recipe, theme) {
       }
       else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: timed out after ${ms} ms; state ${JSON.stringify(await c.inPanel("window.__mentat ? window.__mentat.state() : null")).slice(0, 400)}`); }
       else if ("assert" in step) { if (!(await c.inPanel(state(step.assert)))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
+      // as in uicheck/run.mjs: two drawn frames and no animation left to end
+      else if ("settle" in step) { if (!(await waitFor(`new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => r(document.getAnimations().every((a) => a.playState !== "running" || a.effect.getComputedTiming().endTime === Infinity))))))`, ms))) failures.push(`${label}: the panel did not come to rest`); }
       else if ("sleep" in step) await sleep(step.sleep);
       else if ("reloadWindow" in step) {  // by VS Code's own command: after a reload from outside, new webviews stay blank
         await palette(c, "Developer: Reload Window"); await sleep(2000);
@@ -649,16 +650,12 @@ async function runOne(recipe, theme) {
           const base = path.join(outDir, `${tag}-${step.shot}`);
           const off = await c.panelOffset();
           if (off) {
-            // A full capture cropped with Pillow: a clipped Page.captureScreenshot leaves Electron's hit testing off,
+            // A full capture cropped here: a clipped Page.captureScreenshot leaves Electron's hit testing off,
             // so a later hover step stops reaching the panel (the reactions recipe's tooltip check failed).
             const p = await c.cdp("Page.captureScreenshot", { format: "png" });
             if (p.result) {
-              fs.writeFileSync(base + ".full.png", Buffer.from(p.result.data, "base64"));
-              const box = off.map((v) => Math.round(v));
-              const py = spawnSync("python3", ["-c", "import sys; from PIL import Image; x, y, w, h = map(int, sys.argv[3:]); Image.open(sys.argv[1]).crop((x, y, x + w, y + h)).save(sys.argv[2])",
-                base + ".full.png", base + ".panel.png", ...box.map(String)], { encoding: "utf8" });
-              if (py.status !== 0) failures.push(`${label}: panel crop failed (needs Pillow): ${(py.stderr || "").trim().split("\n").pop()}`);
-              fs.rmSync(base + ".full.png", { force: true });
+              try { fs.writeFileSync(base + ".panel.png", writePng(crop(readPng(Buffer.from(p.result.data, "base64")), ...off.map((v) => Math.round(v))))); }
+              catch (e) { failures.push(`${label}: panel crop failed: ${e.message}`); }
             }
           }
           fs.writeFileSync(base + ".regions.json", JSON.stringify(await c.inPanel(regionsJS())));

@@ -828,7 +828,7 @@ class Orchestrator:
         if waiting:
             what = str(waiting.get("what") or "answer a question").strip()
             return (f"The worker is paused, waiting for the person to {what} (asked {ago(waiting.get('since'))} ago). "
-                    "Nothing happens until they answer the card in the chat or press Stop.")
+                    "Nothing happens until they {} or {}.".format(*typedanswer.ways_on(self.ui)))
         run = ""
         if self.run_started:
             n = int(getattr(self.ui, "tool_calls", 0) or 0)

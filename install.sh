@@ -25,7 +25,7 @@ install_mentat() {
         command -v uv >/dev/null || stop "uv did not install; see the messages above. Then run this again."
     fi
 
-    # `mentat update` installs from main, which can be newer than the release: that one is kept and runs setup.
+    # A mentat installed from main can be newer than the release: that one is kept and runs setup.
     file=${wheel##*/}
     new=${file#mentat-}; new=${new%%-*}
     have=$("$bin/mentat" --version 2>/dev/null) || have=

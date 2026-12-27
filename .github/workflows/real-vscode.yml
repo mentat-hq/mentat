@@ -1,12 +1,13 @@
 name: real-vscode
 
 # The real VS Code check (scripts/vscode-real-check.mjs, docs/real-vscode-testing.md) on a GitHub runner:
-# real VS Code, headless, with the fake model (scripts/uicheck/fake_ollama.py). Required on main.
-# A PR that changes no UI file passes in a few seconds, so only UI PRs wait for it. All of src/mentat counts as UI: the
-# pictures show what the agent answers, and #1276 changed that unseen (issue 1280).
+# real VS Code, headless, with the fake model (scripts/uicheck/fake_ollama.py).
+# By hand only since Dec 26 2026: Actions, "real-vscode", Run workflow. The extension leaves with the web app, so no PR, merge queue
+# or push to main waits for it or uses the shared runners for it (the person's choice). The parts below for those events do
+# nothing now and go with the extension.
 # A UI run draws ALL recipes and scores ALL states, split across 12 parallel "draw i/12" jobs (each runs its
-# share of the recipes in real VS Code, two side by side and dealt out by measured time, then draws those states'
-# approved mockups). The job named "real-vscode" (the required check) merges their folders, scores every state against its mockup (gate 90) and checks coverage,
+# share of the recipes in real VS Code, dealt out by measured time, then draws those states'
+# approved mockups). The job named "real-vscode" merges their folders, scores every state against its mockup (gate 90) and checks coverage,
 # exactly as one job would, and fails if any shard failed or did not finish.
 # The merge queue doesn't draw again what the PR already passed: if the queue commit has exactly the inputs of a run
 # that passed for that PR (scripts/ui_pass.py), that pass counts. If main changed any input since, it draws everything,
@@ -15,10 +16,6 @@ name: real-vscode
 # for the fidelity-history branch and the mockup cache that every PR starts from.
 
 on:
-  pull_request:
-  merge_group:  # GitHub merge queue (docs/merge-queue.md): required checks must also run here
-  push:
-    branches: [main]  # only to add the merged UI's fidelity scores to the fidelity-history branch
   workflow_dispatch:
 
 permissions:
@@ -32,6 +29,7 @@ concurrency:
 
 jobs:
   changes:
+    name: real-vscode changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -141,7 +139,7 @@ jobs:
           path: ~/vscode-deb
           key: vscode-deb-${{ needs.changes.outputs.vscode }}
           restore-keys: vscode-deb-
-      - name: Install VS Code and Pillow
+      - name: Install VS Code
         run: |
           mkdir -p ~/vscode-deb; deb=~/vscode-deb/code.deb; v="${{ needs.changes.outputs.vscode }}"
           if [ "$v" != unknown ] && [ "$(cat ~/vscode-deb/version 2>/dev/null)" != "$v" ]; then
@@ -153,10 +151,10 @@ jobs:
           fi
           [ -f "$deb" ] || { echo "No VS Code .deb (download failed and nothing cached)"; exit 1; }
           echo "Installing VS Code $(cat ~/vscode-deb/version)"
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" python3-pil || {
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" || {
             sudo apt-get update -q || true
-            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" python3-pil
-          }  # Pillow: the -x8.png zoom copies
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb"
+          }
           /usr/share/code/code --version || true
       - name: Real VS Code check (dark and light), this shard's recipes
         id: real
@@ -164,7 +162,6 @@ jobs:
         env:
           MENTAT_VSCODE: /usr/share/code/code
           MENTAT_REAL_NO_GUARD: "1"
-          MENTAT_REAL_LANES: "2"  # recipes side by side: they mostly wait, and a runner has 4 cores
           MENTAT_KEEP_SSH_HOSTS: "1"  # the mockup step below draws the same SSH recipes; the runner is thrown away
         run: |
           scripts/real-vscode-ci.sh --shard ${{ matrix.shard }}/12 --regions --out "$RUNNER_TEMP/real-vscode"
@@ -266,7 +263,6 @@ jobs:
       - name: Merge the shards
         if: needs.changes.outputs.score == 'true'
         run: |
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-pil > /dev/null  # Pillow: side-by-side pictures
           node scripts/mockups/merge-shards.mjs "$RUNNER_TEMP/real-vscode" "$RUNNER_TEMP"/shards/shard-*
       # Every state the real check drew is scored 0-100 against its approved mockup (docs/mockups.md); under 90
       # fails. The per-state table goes to the job summary on the PR.
