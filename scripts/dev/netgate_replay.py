@@ -33,6 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
 import conftest  # noqa: E402, F401  - from here on, a change to the person's own mentat settings stops this script
+os.environ.pop("UV_CACHE_DIR", None)  # it points the tests to the real cache, where Sietch lets no command write: here uv takes its usual place
 from mentat import access, agent, approvals, netgate, sietch, sites  # noqa: E402
 
 GROUPS = ("plain", "install", "closed")
