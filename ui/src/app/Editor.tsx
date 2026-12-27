@@ -24,12 +24,12 @@ interface Doc {
 const PAUSE = 1000, PATIENCE = 2000;  // ms after the last key; ms that a message to mentat waits for a save at most
 
 const docs = new Map<string, Doc>();
-const [seen, setSeen] = createSignal({ path: "", dot: false, clash: false, foot: "" });  // of the open one
+const [seen, setSeen] = createSignal({ path: "", dot: false, clash: false, foot: "", away: false });  // away: to be changed only in the person's own editor; of the open one
 let now: Doc | null = null, loading: Promise<void> | null = null;
 
 function show(): void {
   const d = now;
-  setSeen({ path: d?.path ?? "", dot: Boolean(d?.ed?.unsaved()), clash: Boolean(d?.clash), foot: d ? d.clash ? "" : d.why || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "" });
+  setSeen({ path: d?.path ?? "", dot: Boolean(d?.ed?.unsaved()), clash: Boolean(d?.clash), foot: d ? d.clash ? "" : d.why || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "", away: Boolean(d?.locked && !d.clash && !d.why) });
   flush();
 }
 const locks = (d: Doc): void => d.ed?.lock(Boolean(d.locked) || d.asks);
@@ -158,10 +158,11 @@ export const Text = (p: { path: string; got: Got; line: number; near: number; mo
     d.ed?.close();
     if (docs.get(path) !== d) return;  // another project is open
     if (waits(d)) void save(d); else docs.delete(path);
-    show();
+    queueMicrotask(show);  // Solid takes no writes while it clears a part away
   });
   return <><div class="ed" ref={(el) => { box = el; }} />
-    <Show when={seen().clash} fallback={<Show when={seen().foot || (p.more ? "Only the first part is shown: this file is too big." : "")}>{(foot) => <p class="fv-foot">{foot()}</p>}</Show>}>
+    <Show when={seen().clash} fallback={<Show when={seen().foot || (p.more ? "Only the first part is shown: this file is too big." : "")}>{(foot) => <Show when={seen().away} fallback={<p class="fv-foot">{foot()}</p>}>
+      <div class="fv-foot fv-clash"><span>{foot()}</span><button type="button" onClick={() => post({ type: "editor_open", path: seen().path })}>Open in my editor</button></div></Show>}</Show>}>
       <div class="fv-foot fv-clash" role="alert"><span>This file changed while you typed.</span><button type="button" onClick={() => pick(true)}>Keep mine</button><button type="button" onClick={() => pick(false)}>Take theirs</button></div>
     </Show></>;
 };

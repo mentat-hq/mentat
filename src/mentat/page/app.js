@@ -4692,7 +4692,8 @@
   var _tmpl$13 = /* @__PURE__ */ template(`<i class=ed-dot>`);
   var _tmpl$26 = /* @__PURE__ */ template(`<div class=ed>`);
   var _tmpl$35 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"role=alert><span>This file changed while you typed.</span><button type=button>Keep mine</button><button type=button>Take theirs`);
-  var _tmpl$45 = /* @__PURE__ */ template(`<p class=fv-foot>`);
+  var _tmpl$45 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"><span></span><button type=button>Open in my editor`);
+  var _tmpl$55 = /* @__PURE__ */ template(`<p class=fv-foot>`);
   var PAUSE = 1e3;
   var PATIENCE = 2e3;
   var docs = /* @__PURE__ */ new Map();
@@ -4700,7 +4701,8 @@
     path: "",
     dot: false,
     clash: false,
-    foot: ""
+    foot: "",
+    away: false
   });
   var now2 = null;
   var loading = null;
@@ -4710,7 +4712,8 @@
       path: d?.path ?? "",
       dot: Boolean(d?.ed?.unsaved()),
       clash: Boolean(d?.clash),
-      foot: d ? d.clash ? "" : d.why || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : ""
+      foot: d ? d.clash ? "" : d.why || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "",
+      away: Boolean(d?.locked && !d.clash && !d.why)
     });
     flush();
   }
@@ -4927,7 +4930,7 @@
       if (docs.get(path) !== d) return;
       if (waits(d)) void save(d);
       else docs.delete(path);
-      show2();
+      queueMicrotask(show2);
     });
     return [(() => {
       var _el$2 = _tmpl$26();
@@ -4952,11 +4955,25 @@
         get when() {
           return seen().foot || (p.more ? "Only the first part is shown: this file is too big." : "");
         },
-        children: (foot) => (() => {
-          var _el$7 = _tmpl$45();
-          insert(_el$7, foot);
-          return _el$7;
-        })()
+        children: (foot) => memo(() => {
+          return memo(() => {
+            return !!seen().away;
+          })() ? (() => {
+            var _el$7 = _tmpl$45();
+            var _el$8 = _el$7.firstChild;
+            var _el$9 = _el$8.nextSibling;
+            insert(_el$8, foot);
+            _el$9.addEventListener("click", () => post({
+              type: "editor_open",
+              path: seen().path
+            }));
+            return _el$7;
+          })() : (() => {
+            var _el$10 = _tmpl$55();
+            insert(_el$10, foot);
+            return _el$10;
+          })();
+        })
       });
     })];
   };
@@ -5642,7 +5659,7 @@
   var _tmpl$28 = /* @__PURE__ */ template(`<button type=button><!><!>`);
   var _tmpl$37 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$47 = /* @__PURE__ */ template(`<span class=fv-title><b></b><span>`);
-  var _tmpl$55 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
+  var _tmpl$56 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
   var _tmpl$64 = /* @__PURE__ */ template(`<div class=fv-head><!><!><!><!>`);
   var _tmpl$73 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><!><!><!><!>`);
   var _tmpl$83 = /* @__PURE__ */ template(`<div class=fv-picture><img>`);
@@ -5954,7 +5971,7 @@
         return memo(() => {
           return !!(c().state !== "deleted" && !(p.at.card && c().state === "new"));
         })() ? (() => {
-          var _el$11 = _tmpl$55();
+          var _el$11 = _tmpl$56();
           var _el$12 = _el$11.firstChild;
           var _el$13 = _el$12.nextSibling;
           insert(_el$11, createComponent(Button, {
@@ -6369,7 +6386,7 @@
   var _tmpl$29 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
   var _tmpl$38 = /* @__PURE__ */ template(`<div class=row role=menuitem tabindex=-1><span></span><small></small><!>`);
   var _tmpl$48 = /* @__PURE__ */ template(`<i class=l-none>`);
-  var _tmpl$56 = /* @__PURE__ */ template(`<button class=l-x tabindex=-1 data-tip="Forget this project">`);
+  var _tmpl$57 = /* @__PURE__ */ template(`<button class=l-x tabindex=-1 data-tip="Forget this project">`);
   var _tmpl$65 = /* @__PURE__ */ template(`<button class=row role=menuitem tabindex=-1><span>`);
   var _tmpl$74 = /* @__PURE__ */ template(`<div class=l-trust><div class=l-box role=alertdialog aria-modal=true aria-labelledby=lTrustT aria-describedby="lTrustP lTrustA"tabindex=-1><h2 id=lTrustT>Do you trust this folder?</h2><p id=lTrustP class=l-path></p><p id=lTrustA>mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p><div class=l-btns><button class=l-no>No</button><button class=l-yes>Yes, open it`);
   var BUSY = "Stop the run first";
@@ -6601,7 +6618,7 @@
                 });
                 return () => {
                   return _c$4() ? (() => {
-                    var _el$13 = _tmpl$56();
+                    var _el$13 = _tmpl$57();
                     insert(_el$13, createComponent(LineIcon, {
                       d: CROSS,
                       w: 1.8
@@ -6842,7 +6859,7 @@
   var _tmpl$210 = /* @__PURE__ */ template(`<div class=tree><label class=t-find><input type=text spellcheck=false autocomplete=off><!></label><div class=t-rows tabindex=-1><div role=tree><!><!></div><!><!>`);
   var _tmpl$39 = /* @__PURE__ */ template(`<small data-tip="mentat's own copy">`);
   var _tmpl$49 = /* @__PURE__ */ template(`<p>`);
-  var _tmpl$57 = /* @__PURE__ */ template(`<p>First 5,000 files only`);
+  var _tmpl$58 = /* @__PURE__ */ template(`<p>First 5,000 files only`);
   var ROW4 = matchMedia("(pointer: coarse)").matches ? 30 : 24;
   var DEEP = 5;
   var STEP2 = 12;
@@ -7352,7 +7369,7 @@
         return !!(cut() && mode() === "files" && from3() >= most());
       });
       return () => {
-        return _c$5() ? _tmpl$57() : void 0;
+        return _c$5() ? _tmpl$58() : void 0;
       };
     })(), _el$14);
     effect2(() => {
@@ -7428,7 +7445,7 @@
   var _tmpl$211 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
   var _tmpl$310 = /* @__PURE__ */ template(`<b class=state><!><!>`);
   var _tmpl$410 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
-  var _tmpl$58 = /* @__PURE__ */ template(`<svg class=work role=img aria-label=Working viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6">`);
+  var _tmpl$59 = /* @__PURE__ */ template(`<svg class=work role=img aria-label=Working viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6">`);
   var _tmpl$66 = /* @__PURE__ */ template(`<button class=l-x data-tip="Delete chat">`);
   var _tmpl$75 = /* @__PURE__ */ template(`<div class=l-back>`);
   var _tmpl$84 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linejoin=round><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"></path><g fill=currentColor stroke=none><circle cx=6.2 cy=7.8 r=.9></circle><circle cx=9.8 cy=7.8 r=.9>`);
@@ -7574,7 +7591,7 @@
               return !!(got().busy && !got().waiting);
             });
             return () => {
-              return _c$4() ? _tmpl$58() : void 0;
+              return _c$4() ? _tmpl$59() : void 0;
             };
           })(), _el$10);
           return _el$8;
