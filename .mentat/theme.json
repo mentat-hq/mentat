@@ -1,15 +1,17 @@
 {
   "files": [
-    "vscode-extension/media/*.css",
-    "vscode-extension/media/[!v]*.js",
-    "vscode-extension/media/*.html",
-    "vscode-extension/settings/[!v]*.js",
+    "src/mentat/page/media/*.css",
+    "src/mentat/page/media/[!v]*.js",
+    "src/mentat/page/media/*.html",
+    "src/mentat/page/*.css",
+    "src/mentat/page/host.js",
     "ui/src/*.ts*",
     "ui/src/*/*.ts*",
     "ui/src/*/*/*.ts*"
   ],
   "palette": [
-    "vscode-extension/media/palette.css"
+    "src/mentat/page/media/palette.css",
+    "src/mentat/page/theme.css"
   ],
   "pinned": {
     "--m-spice": "--mode-accent",

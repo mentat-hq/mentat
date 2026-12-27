@@ -137,7 +137,7 @@ def hands_off_folder_refusal(folder: str | Path, home: Path | None = None) -> st
 
 
 def hands_off_folders(root: Path, saved: list[str] | None = None, home: Path | None = None) -> list[dict]:
-    """The folders the Hands-off menu offers, in the terminal and in VS Code: {path, kind, why, on}, ticked ones first.
+    """The folders the Hands-off menu offers, in the terminal and on the page: {path, kind, why, on}, ticked ones first.
     Only a git project starts ticked, since deletes elsewhere can't be undone, and none in a folder of links: commands there
     still run in the person's own checkouts. `saved` (the last pick) wins over that."""
     home, out = (home or Path.home()).resolve(), {}

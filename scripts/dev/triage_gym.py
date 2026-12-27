@@ -35,7 +35,7 @@ GITHUB = {
     "fields": {"Type": ["Bug", "Feature", "Task"], "Priority": ["P1", "P2", "P3"], "Effort": ["S", "M", "L"],
                "Agent": ["claude", "agy", "mentat"]},
     "ordinal": ["Priority", "Effort"],
-    "rules": """You triage GitHub issues for mentat, a local-only coding agent for VS Code (orchestrator + worker on a 12B model).
+    "rules": """You triage GitHub issues for mentat, a local-only coding agent (orchestrator + worker on a 12B model).
 Pick one value for each:
 Type: Bug (something is broken or wrong), Feature (new capability or UX), Task (chore, docs, cleanup, benchmark, maintenance).
 Priority: P1 (do first: breaks the main flow, data loss, blocks other work, or the person asked for it soon), P2 (soon: real annoyance or planned feature), P3 (whenever: polish, ideas, research).
@@ -57,7 +57,7 @@ kind: bug (something is broken), feature (new capability), chore (maintenance, C
 # Prompt v2 (#403 plan step 5): one question per field, with definitions, made-up examples (never items from
 # a gym set, so nothing leaks) and an "unsure" way out. "unsure" counts as a miss in accuracy, and lowers coverage.
 FIELD_PROMPTS = {
-    "Type": """Classify this GitHub issue for mentat (a local coding agent for VS Code) as exactly one Type.
+    "Type": """Classify this GitHub issue for mentat (a local coding agent) as exactly one Type.
 Bug: something that exists behaves wrongly: a crash, a wrong result, a race, a broken layout, a regression, a test or CI check that fails.
 Feature: a new capability or a visible change to how mentat looks or behaves for its user (new setting, new panel, new command, a UX redesign).
 Task: work that changes no user-facing behaviour: refactors, cleanup, tooling, CI or hooks, dependencies, docs, benchmarks, evals, experiments, measurements, budgets.
@@ -70,7 +70,7 @@ Examples (made up):
 - "Compare qwen and gemma on the bench set" -> Task
 - "Add a lint step to CI" -> Task
 If the issue really fits none, answer unsure.""",
-    "Priority": """Give this GitHub issue for mentat (a local coding agent for VS Code) exactly one Priority.
+    "Priority": """Give this GitHub issue for mentat (a local coding agent) exactly one Priority.
 P1: do first: the main flow is broken for users, data loss, security, or it blocks other planned work.
 P2: soon: a real annoyance with a workaround, or a planned feature.
 P3: whenever: polish, ideas, research, nice to have.
@@ -79,7 +79,7 @@ Examples (made up):
 - "Sidebar flickers when a run starts" -> P2
 - "Try a softer colour for the rail" -> P3
 If you can't tell, answer unsure.""",
-    "Effort": """Estimate the Effort of this GitHub issue for mentat (a local coding agent for VS Code) as exactly one value.
+    "Effort": """Estimate the Effort of this GitHub issue for mentat (a local coding agent) as exactly one value.
 S: under an hour: one small change in one file.
 M: about half a day: a few files plus tests.
 L: several days, or it needs design first or splits into several PRs.

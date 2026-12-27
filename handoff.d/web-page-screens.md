@@ -4,7 +4,7 @@ The second half of `mentat web`: the left side (project, chats, Settings), menus
 changes beside the chat, notices. In `ui/src/app/`, styles in `src/mentat/page/`.
 
 - `ui/src/app/host.ts` is the door: `local()` takes a panel message before mentat sees it, `ask()` waits for the answer with its id.
-- Checks: `node scripts/uicheck/run.mjs --page scripts/uicheck/recipes/*.json` (all recipes on the real `mentat web`),
+- Checks: `node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json` (all recipes on the real `mentat web`),
   `scripts/uicheck/page.mjs` (security), `scripts/uicheck/page_use.mjs --shots DIR` (an everyday hour, with pictures).
 - `openFile(path, line)` in `Files.tsx` is the only way to open a file: the built-in editor goes there.
 

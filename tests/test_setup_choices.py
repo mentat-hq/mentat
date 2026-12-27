@@ -27,7 +27,7 @@ def pc(monkeypatch):
 
 
 def setup(*words) -> int:
-    return cli.main(["setup", "--yes", "--skip-vscode", *words])
+    return cli.main(["setup", "--yes", *words])
 
 
 @pytest.mark.parametrize("words, model", [(["--tier", "small"], "qwen3.5:4b"), (["--model", "gemma4:12b"], "gemma4:12b")])

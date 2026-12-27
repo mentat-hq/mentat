@@ -1,14 +1,12 @@
-// mentat UI check: run JSON recipes against the real webview + real agent + scripted fake model.
+// mentat UI check: run JSON recipes against mentat's own page (`mentat web`, page_start.mjs) with a scripted fake model.
 // Headless only, 127.0.0.1 only, no npm packages.
 //
-//   node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json [--theme dark,light] [--out DIR] [--keep]
-// --page runs the recipes on mentat's own page (`mentat web`, page_start.mjs) and not on serve.py's stand-in for VS Code.
-//   node scripts/uicheck/run.mjs --page scripts/uicheck/recipes/*.json [--jobs N]
-// Recipe "page": true runs on the page also without --page, and may not {"sleep"}: it waits for a state the page reports.
-// On the page the theme is the browser's light or dark, motion is reduced (recipe "motion": true keeps it), {"host"}
-// messages (also window.postMessage) reach the page as mentat's do (host.js) and {"reload"} reloads the tab.
-// Recipe "mute": ["hosts"] keeps these messages of the panel from mentat on the page (serve.py drops them), for a recipe
-// that plays the answer itself with {"host"}: mentat's own answer would replace it.
+//   node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json [--theme dark,light] [--out DIR] [--jobs N] [--keep]
+// The theme is the browser's light or dark, motion is reduced (recipe "motion": true keeps it), {"host"} messages (also
+// window.postMessage) reach the page as mentat's do (host.js) and {"reload"} reloads the tab.
+// Recipe "page": true may not {"sleep"}: it waits for a state the page reports.
+// Recipe "mute": ["hosts"] keeps these messages of the panel from mentat, for a recipe that plays the answer itself with
+// {"host"}: mentat's own answer would replace it.
 // Recipe "sizes": ["1440x900", "700x800"] runs it in a window of each size.
 //
 // Recipe: { "name", "model": {fake_ollama script}, "steps": [...], "fixed": ["#composerCard"] }
@@ -25,8 +23,8 @@
 //   {"sleep": ms}                only to check that nothing changes meanwhile, or for a time rule of mentat's own; not in a page recipe
 //   {"release": "name"}         let a fake model reply go on that waits at {"hold": "name"} (fake_ollama.py)
 //   {"attachImage": {"name": "a.png", "b64": "..."}}  attach an image via attach_image message
-//   {"reload": true}            reload the webview page and wait for it to reconnect
-//   {"host": {...}}             deliver a message to the webview as if the extension host sent it
+//   {"reload": true}            reload the page and wait for it to reconnect
+//   {"host": {...}}             deliver a message to the page as if mentat sent it
 //   {"key": "ArrowUp"}          a real key press on the focused element (ArrowUp, ArrowDown; "shift": true holds Shift)
 //   {"mouse": "#sel"}           a real mouse click; "times": 2 double-clicks, "to": "#b" drags there
 //   {"type": ["#sel", "text"]}  set an input's value (then use click/press to submit)
@@ -38,14 +36,14 @@
 // proposal mockup drawn on top of the real panel (scripts/mockups/proposals/, docs/mockups.md).
 // Mockup options: --width 300,420,640 runs each recipe at each panel width (a recipe "width" wins), tagged
 // -wNNN when there are several; --height N; --regions saves the named regions at every shot (OUT/<tag>-<shot>.regions.json, for
-// scripts/mockups/fidelity.py); --root DIR serves the panel and agent from another checkout.
+// scripts/mockups/fidelity.py); --root DIR runs the page and agent of another checkout.
 // Built-in checks after every step: page errors, and "fixed" elements (default: the composer) must not
 // move or resize (layout shift). Exit code 1 if anything failed. Report: OUT/report.json.
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { engineEnv, homeEnv, writePrefill, REAL_MODEL } from "./engine_env.mjs";
+import { writePrefill, REAL_MODEL } from "./engine_env.mjs";
 import { mouseStep } from "./mouse.mjs";
 import net from "node:net";
 import { ADDRESS, anyPort, pageHome, python } from "./page_start.mjs";
@@ -60,7 +58,6 @@ const baselineDir = opt("--baseline", "");
 const updateBaselines = flag("--update-baselines");
 const diffThreshold = Number(opt("--threshold", "1.5"));
 const keep = flag("--keep");
-const pageFlag = flag("--page");
 const widthOpt = opt("--width", "");
 const widths = widthOpt ? widthOpt.split(",").map(Number) : [0];
 const pageHeight = Number(opt("--height", "720"));
@@ -344,7 +341,7 @@ function checkBaseline(shotFile, tag, shotName, failures) {
 }
 
 // What the page has in a check and not in use, added by the browser before any of the page's scripts (its own policy
-// refuses inline ones). __sent: what the panel sent, as serve.py's shim keeps it, by wrapping what host.js gives the panel.
+// refuses inline ones). __sent: what the panel sent, by wrapping what host.js gives the panel.
 // window.postMessage: host.js drops the browser's own messages, so a recipe's arrive as host.js hands on mentat's.
 const sentScript = (mute) => `(() => {
   const mute = ${JSON.stringify(mute)};
@@ -369,7 +366,6 @@ const SETTLED = `new Promise((r) => setTimeout(() => requestAnimationFrame(() =>
 
 // ---------- one recipe in one theme ----------
 async function runOne(recipe, theme, browser, { w: width, h }) {
-  const page = pageFlag || !!recipe.page;
   const panelW = width || recipe.width || 300, panelH = h || pageHeight;
   const tag = `${recipe.name}-${theme}` + (recipe.sizes?.length > 1 ? `-${panelW}x${panelH}` : widths.length > 1 ? `-w${panelW}` : "");
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "mentat-uicheck-ws-"));
@@ -397,9 +393,9 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
     g("add", "-A");
     g("commit", "-q", "-m", "init");
   }
-  const oport = await freePort(), wport = page ? 0 : await freePort();
+  const oport = await freePort();
   // Recipe "real": true talks to this machine's real llama.cpp (127.0.0.1:11435) with recipe.model.model, e.g. gemma4:12b.
-  // Only for manual runs on a machine with the model (scripts/uicheck/real/); CI has no model.
+  // Only for manual runs on a machine with the model; CI has no model.
   const model = recipe.real ? { kill() {} } : start("python3", [path.join(HERE, "fake_ollama.py"), path.join(work, ".fake-model.json"), "--port", String(oport),
     "--log", path.join(work, ".fake-requests.jsonl")]);
   const modelUrl = recipe.real ? REAL_MODEL : `http://127.0.0.1:${oport}`;
@@ -407,21 +403,12 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
   const root = process.env.MENTAT_UICHECK_ROOT || path.join(HERE, "..", ".."), home = path.join(workData, "home");
   if (recipe.prefill) writePrefill(home, work, recipe.prefill);
   const name = (recipe.model && recipe.model.model) || "fake:1b";
-  let panel, pageUrl;
-  if (page) {
-    fs.mkdirSync(workData, { recursive: true });
-    const env = pageHome(root, home, work, { model: name, orchestrator: !!recipe.orchestrator, workerWorktrees: !!recipe.worktrees }, modelUrl, recipe.real);
-    // not started in the workspace: a recipe's files must not be read as Python modules
-    // serve.py's Hands-off menu offers the workspace alone, and recipes count on that
-    fs.rmSync(path.join(home, "Downloads"), { recursive: true, force: true });
-    panel = start(python(root), anyPort(work), { cwd: workData, env: { ...process.env, ...env, ...(recipe.env || {}) } });
-  } else {
-    panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work, "--model", name]
-      .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []),
-      { env: { ...process.env, ...homeEnv(home, recipe.real), ...engineEnv(root, modelUrl, recipe.real), ...(recipe.real ? {} : { MENTAT_NO_GPU_PROBE: "1" }), ...(recipe.env || {}) } });  // recipe "env": e.g. MENTAT_HW=cpu to show a hardware tier
-    pageUrl = `http://127.0.0.1:${wport}/?theme=${theme}` + (panelW !== 300 ? "&wide=1" : "");
-    await waitHttp(pageUrl);
-  }
+  fs.mkdirSync(workData, { recursive: true });
+  const env = pageHome(root, home, work, { model: name, orchestrator: !!recipe.orchestrator, workerWorktrees: !!recipe.worktrees }, modelUrl, recipe.real);
+  // not started in the workspace: a recipe's files must not be read as Python modules
+  // recipes count on a Hands-off menu that offers the workspace alone
+  fs.rmSync(path.join(home, "Downloads"), { recursive: true, force: true });
+  const panel = start(python(root), anyPort(work), { cwd: workData, env: { ...process.env, ...env, ...(recipe.env || {}) } });
   const { cdp, evaluate, events } = browser;
   events.splice(0);
   let added;
@@ -445,28 +432,26 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
   };
   // The panel is there, knows mentat's model and, on the page, stands still.
   const loaded = async (ms) => {
-    if (!(await waitFor(page ? "!window.__old && !document.body.classList.contains('boot') && s.messages !== undefined" : "s.messages !== undefined", ms))) return false;
+    if (!(await waitFor("!window.__old && !document.body.classList.contains('boot') && s.messages !== undefined", ms))) return false;
     await waitFor(`${QS}('#modelBadge').textContent.length > 0`, 8000);
     await evaluate("window.__mentat.pin && window.__mentat.pin()");
-    if (page) await waitFor("window.__mentat.quiet(300)", 8000);
+    await waitFor("window.__mentat.quiet(300)", 8000);
     return true;
   };
   try {
-    if (page) {
-      await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: recipe.motion ? "no-preference" : "reduce" }] });
-      added = (await cdp("Page.addScriptToEvaluateOnNewDocument", { source: sentScript(recipe.mute || []) })).result.identifier;
-      pageUrl = (await (async () => {
-        for (const end = Date.now() + 30000; Date.now() < end && !hasExited(panel); await sleep(50)) { const m = panel.said.match(ADDRESS); if (m) return m; }
-        throw new Error("mentat gave no address: " + panel.said.slice(-800));
-      })())[0];
-    }
+    await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: recipe.motion ? "no-preference" : "reduce" }] });
+    added = (await cdp("Page.addScriptToEvaluateOnNewDocument", { source: sentScript(recipe.mute || []) })).result.identifier;
+    const pageUrl = (await (async () => {
+      for (const end = Date.now() + 30000; Date.now() < end && !hasExited(panel); await sleep(50)) { const m = panel.said.match(ADDRESS); if (m) return m; }
+      throw new Error("mentat gave no address: " + panel.said.slice(-800));
+    })())[0];
     await cdp("Page.navigate", { url: pageUrl });
     if (!(await loaded(15000))) throw new Error("panel did not load (no window.__mentat)");
     for (const f of recipe.inject || []) {
       const src = fs.readFileSync(path.resolve(recipe.__dir || ".", f), "utf8");
       const tagName = f.endsWith(".css") ? "style" : "script";
       // The page's policy refuses a script element, so there the browser runs the text itself.
-      await evaluate(page && tagName === "script" ? src : `(() => { const e = document.createElement(${JSON.stringify(tagName)}); e.textContent = ${JSON.stringify(src)}; document.head.appendChild(e); })()`);
+      await evaluate(tagName === "script" ? src : `(() => { const e = document.createElement(${JSON.stringify(tagName)}); e.textContent = ${JSON.stringify(src)}; document.head.appendChild(e); })()`);
     }
     let base = await rects();
     for (const [i, step] of (recipe.steps || []).entries()) {
@@ -512,18 +497,12 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
         await evaluate(`window.postMessage({ type: "attach_image", b64: ${JSON.stringify(img.b64)}, name: ${JSON.stringify(img.name || "image.png")} }, "*")`);
       }
       else if ("reload" in step) {
-        // the stand-in restarts its agent to send the chat again; `mentat web` sends it to a reloaded tab as it is
-        if (page) await evaluate("window.__old = 1");
-        else await fetch(`http://127.0.0.1:${wport}/restart`, { method: "POST" });
+        await evaluate("window.__old = 1");
         await cdp("Page.reload");
         if (!(await loaded(ms))) failures.push(`${label}: panel did not reload`);
       }
       else if ("shot" in step) {
-        // Same settle as the real-VS-Code driver: still panel, Overview badge in step with the cards.
-        // An older panel (a mockup drawn from an approved commit) has no quiet(); its Overview badge catches up
-        // on a 1 s timer, so give it one full period.
-        if (await evaluate("!!window.__mentat && typeof window.__mentat.quiet === 'function'")) await waitFor("window.__mentat.quiet(300)", 1500);
-        else await sleep(1100);
+        await waitFor("window.__mentat.quiet(300)", 1500);  // a still panel, Overview's badge in step with the cards
         const r = await cdp("Page.captureScreenshot", { format: "png" });
         const f = path.join(outDir, `${tag}-${step.shot}.png`);
         fs.writeFileSync(f, Buffer.from(r.result.data, "base64")); shots.push(f);
@@ -542,14 +521,12 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
     failures.push(`${label}: ${String(e.message || e)}`);
   } finally {
     model.kill(); panel.kill();
-    if (page) {
-      // mentat writes into its home while it closes, so wait for its end before the folders go
-      if (!hasExited(panel)) await Promise.race([new Promise((r) => panel.once("exit", r)), sleep(10000)]);
-      if (!hasExited(panel)) panel.kill("SIGKILL");
-      if (added) await cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier: added });
-      await cdp("Page.navigate", { url: "about:blank" });
-      await cdp("Emulation.setEmulatedMedia", { features: [] });
-    }
+    // mentat writes into its home while it closes, so wait for its end before the folders go
+    if (!hasExited(panel)) await Promise.race([new Promise((r) => panel.once("exit", r)), sleep(10000)]);
+    if (!hasExited(panel)) panel.kill("SIGKILL");
+    if (added) await cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier: added });
+    await cdp("Page.navigate", { url: "about:blank" });
+    await cdp("Emulation.setEmulatedMedia", { features: [] });
     if (!keep) {
       rmTemp(work);
       rmTemp(workData);

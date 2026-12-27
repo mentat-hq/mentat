@@ -94,7 +94,7 @@ def test_tooltips_stay_short():
     """Hover text is a hint, not a manual: the mode buttons' tooltips fit on one line."""
     import re
     from pathlib import Path
-    html = (Path(__file__).resolve().parents[1] / "vscode-extension/media/panel.html").read_text()
+    html = (Path(__file__).resolve().parents[1] / "src/mentat/page/media/panel.html").read_text()
     long = [t for t in re.findall(r'title="([^"]*)"', html) if len(t) > 90]
     assert not long, long
     from mentat import agent

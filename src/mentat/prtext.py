@@ -31,7 +31,7 @@ TITLE_MAX = 72
 
 EXAMPLE = """Example (title, then body):
 --title "Dots rail: round active dot instead of a square"
---body "The active dot looked square at 1x in VS Code. It is now an 8px circle in the spice colour.
+--body "The active dot looked square at 1x in Firefox. It is now an 8px circle in the spice colour.
 
 - panel.css: active dot is an 8px circle, no box-shadow ring
 - uicheck recipe rail-styles asserts the width, height and radius
@@ -267,9 +267,9 @@ _ANCHORED_CHECK = re.compile(
     r"^(?:(?:[A-Z_][A-Z0-9_]*=\S+\s+)*)"
     r"(?:(?:timeout\s+(?:-\S+\s+)*\S+\s+)*)"
     r"(?:(?:(?:\S*/)?uv\s+run\s+(?:--\S+(?:\s+\S+)?\s+)*|(?:\S*/)?python(?:\d+(?:\.\d+)*)?\s+-m\s+|(?:\S*/)?npx\s+)*)"
-    r"(?:(?:\S*/)?(?:pytest|unittest|ruff|mypy|tsc|eslint|webcheck|vscode-real-check|uicheck)|"
+    r"(?:(?:\S*/)?(?:pytest|unittest|ruff|mypy|tsc|eslint|webcheck|uicheck)|"
     r"npm\s+(?:run\s+)?(?:test|lint|typecheck|build)|yarn\s+test|pnpm\s+test|"
-    r"(?:\S*/)?node\s+(?:--check|\S*(?:webcheck|vscode-real-check|uicheck)\S*)|"
+    r"(?:\S*/)?node\s+(?:--check|\S*(?:webcheck|uicheck)\S*)|"
     r"go\s+test|cargo\s+(?:test|check)|compileall|py_compile|"
     r"make\s+(?:test|check)|(?:bash\s+|sh\s+|\./)?scripts/prepush\.sh)\b"
 )

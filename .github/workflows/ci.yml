@@ -32,7 +32,7 @@ jobs:
       - id: filter
         shell: bash
         run: |
-          regex='^(src/mentat/|vscode-extension/|ui/|scripts/uicheck/|scripts/mockups/|scripts/webcheck\.mjs|\.github/workflows/ci\.yml|\.github/actions/)'
+          regex='^(src/mentat/|ui/|scripts/uicheck/|scripts/mockups/|scripts/webcheck\.mjs|\.github/workflows/ci\.yml|\.github/actions/)'
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "run_uicheck=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -106,12 +106,8 @@ jobs:
         run: python3 -m compileall -q src tests scripts
       - name: Python tests
         run: scripts/ci_pytest.sh
-      - name: Extension syntax
-        run: node --check vscode-extension/extension.js
-      - name: Webview script syntax
-        run: node scripts/webcheck.mjs vscode-extension/extension.js
-      - name: Real VS Code check script syntax
-        run: node --check scripts/vscode-real-check.mjs
+      - name: The page's scripts and controls
+        run: node scripts/webcheck.mjs
 
   uicheck:
     needs: changes
@@ -147,7 +143,7 @@ jobs:
         env:
           MENTAT_UICHECK_SOLID_DEV: "1"
         run: |
-          node scripts/uicheck/run.mjs --page scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/4 --out "$RUNNER_TEMP/uicheck"
+          node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/4 --out "$RUNNER_TEMP/uicheck"
           if [ "${{ matrix.shard }}" = 1 ]; then node scripts/uicheck/page.mjs && node scripts/uicheck/page_use.mjs; fi
       - uses: actions/upload-artifact@v4
         if: failure()

@@ -269,9 +269,9 @@ def test_final_checks_epochs_and_compose_not_run(tmp_path):
         {"files": [("panel.css", 2, 0)], "added": 2, "removed": 0},
         a.ws.final_checks(),
         [134],
-        not_run=["vscode-real-check"],
+        not_run=["the fidelity gate"],
     )
-    assert "- Not run: vscode-real-check" in body
+    assert "- Not run: the fidelity gate" in body
 
 
 def _gh_cmd(title="Dots rail: round dots", body=PR127, extra=""):

@@ -1,4 +1,4 @@
-"""Auto's presets: the two built-in ones and the person's own, kept in one file that the terminal and VS Code both read."""
+"""Auto's presets: the two built-in ones and the person's own, kept in one file that the terminal and the page both read."""
 import json
 import re
 from pathlib import Path

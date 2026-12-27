@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Flake ledger (#416). Run by .github/workflows/flake-ledger.yml after "CI" or "real-vscode" finishes.
+"""Flake ledger (#416). Run by .github/workflows/flake-ledger.yml after "CI" finishes.
 
 Appends to ledger.jsonl on the `flake-ledger` branch: one line per failed job (kind, step, error, signature) or one
 `pass` line, for that run attempt. Then rewrites the branch's README.md with the last 7 days. A commit with both a

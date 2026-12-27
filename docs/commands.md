@@ -31,7 +31,7 @@ This is not every option: `mentat --help` and `mentat COMMAND -h` print the curr
 `mentat uninstall` takes mentat out of your apps and ends its start with the computer. It keeps the `mentat` command, your
 chats and rules, and the downloaded models (`--models` deletes those too). To remove the command as well, run `uv tool uninstall mentat` afterwards.
 
-Your settings are in `~/.config/mentat/settings.json`. The first time, mentat takes over what VS Code has. An option such as
+Your settings are in `~/.config/mentat/settings.json`. An option such as
 `--model` or `--no-auto-edit` counts for that chat only. mentat always asks before it changes this folder itself.
 
 ## In a terminal chat
@@ -44,7 +44,7 @@ edits at once, like `/rollback`, and puts your message back in the input to chan
 
 You can ask mentat things while it works. An orchestrator answers at once, and its worker goes on in the background. A change
 to the task reaches the worker at its next step. In a git repository the worker changes files in its own worktree and branch, so
-your files stay as they are, as in VS Code. `mentat --no-worktrees` lets it work in the folder itself. With
+your files stay as they are, as on the page. `mentat --no-worktrees` lets it work in the folder itself. With
 `mentat --no-orchestrator` one agent does everything: a message then waits as "queued" until its next step, and Up takes it back.
 
 `/mode`, `/status`, `/help` and `/thoughts` also work during a run, the other commands after it. Ctrl-C stops the run.

@@ -71,6 +71,11 @@ async function main() {
   await shows("#fileView", "amount >= FREE");
   await shot("card");
   ok(read("checkout.py").includes("amount > FREE"), "a change shows beside the chat before the yes");
+  await cdp("Page.reload");
+  await gone("#fileView");
+  await click(".card button", "Open diff");
+  await shows("#fileView", "amount >= FREE");
+  ok(true, "also after a reload while it waits");
   await click(".card button", "Accept");
   await until("the second card", () => read("checkout.py").includes(">= FREE") && spot(".card button", "Accept"));
   await click(".card button", "Accept");
@@ -133,6 +138,10 @@ async function main() {
   await shot("trust");
   await key("Enter"); await sleep(200);
   ok(await spot(".l-yes"), "Enter alone is not a yes to a new folder");
+  await sleep(200);  // past the first moment, where no click counts
+  const yes = await spot(".l-yes");
+  for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, yes, { button: "left", clickCount: 2 });
+  ok(await spot(".l-yes"), "nor is the second half of a double-click");
   await key("Escape"); await gone(".l-box");
   const trusted = () => fs.readFileSync(path.join(home, ".config", "mentat", "access.json"), "utf8").includes("wafer-maps");
   ok(await text("#left .l-project .row") === "shop" && !trusted(), "Esc is a no: the old project stays, the folder is not trusted");

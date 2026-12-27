@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Keep ONE sticky comment on a PR that says why its checks failed (#357). Run by .github/workflows/pr-watch.yml.
 
-Called after a "CI" or "real-vscode" run completes. It reads that run's jobs, annotations and logs through
+Called after a "CI" run completes. It reads that run's jobs, annotations and logs through
 the GitHub API (never the PR's code), sorts each failure with src/mentat/ci_classify.py, and upserts one comment:
 failing job, first error line, kind, whether a retry can help, ~40 log lines, and other open PRs with the same
 error. Infra failures are re-run once per commit, in code; nothing else is retried. `--scan` (run by
@@ -31,13 +31,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # workflow
 from mentat import ci_classify as cc  # noqa: E402
 
 MARK = "<!-- mentat-pr-watch "
-WATCHED = ("CI", "real-vscode")
-BY_HAND = re.compile(r"real-vscode( changes)?|draw \d+/\d+")  # jobs of real-vscode.yml, run by hand and not required: a red one closes no PR
+WATCHED = ("CI",)
 LOG_TAIL = 2_000_000  # bytes of each job log to keep (the end)
 LOG_MAX = 50_000_000  # stop downloading a log past this
 BODY_MAX = 60_000     # GitHub's comment limit is 65,536
 BOT = "github-actions[bot]"
-WORKFLOW_FILES = {"CI": ".github/workflows/ci.yml", "real-vscode": ".github/workflows/real-vscode.yml"}
+WORKFLOW_FILES = {"CI": ".github/workflows/ci.yml"}
 MAX_RESULTS = 5
 API = "https://api.github.com"
 
@@ -194,43 +193,19 @@ def _render(state: dict, now: str) -> str:
 
 # ---------- GitHub reads ----------
 
-def main_failing_states(api: Api) -> set[str]:
-    """States under the gate on main's latest scored real-vscode run: those approvals are stale, not the PR's fault."""
-    runs = api.get(f"/repos/{api.repo}/actions/runs?branch=main&event=push&status=completed&per_page=20") or {}
-    for run in runs.get("workflow_runs", []):
-        if run.get("name") != "real-vscode":
-            continue
-        jobs = api.get(f"/repos/{api.repo}/actions/runs/{run['id']}/jobs?per_page=100").get("jobs", [])
-        agg = next((j for j in jobs if j.get("name") == "real-vscode"), None)
-        if not agg:
-            continue
-        fid = next((s for s in agg.get("steps") or [] if "fidelity" in s.get("name", "").lower()), None)
-        if not fid or fid.get("conclusion") == "skipped":
-            continue  # that main commit changed no UI: look further back
-        if fid.get("conclusion") == "success":
-            return set()
-        return set(cc.fidelity_states(cc.clean_lines(api.log(agg["id"]))))
-    return set()
-
-
 def classify_run(api: Api, run: dict, attempt: int | None = None) -> list[dict]:
     at = f"/attempts/{attempt}" if attempt else ""  # default: the latest attempt
     jobs = api.get(f"/repos/{api.repo}/actions/runs/{run['id']}{at}/jobs?per_page=100").get("jobs", [])
     bad = [j for j in jobs if j.get("conclusion") in ("failure", "cancelled", "timed_out")]
-    main_states: set[str] | None = None
     results = []
     for j in bad:
         step = cc.failed_step(j)
-        if j.get("name") == "real-vscode" and step == "Every shard passed" and len(bad) > 1:
-            continue  # only echoes a failed draw job, which is reported itself
         if j.get("name") == "checks" and step == "Verify required checks passed" and len(bad) > 1:
             continue  # only echoes a failed python-and-syntax / uicheck / changes job
         notes = [a.get("message", "") for a in api.get(f"/repos/{api.repo}/check-runs/{j['id']}/annotations") or []]
         log = api.log(j["id"])
-        if "fidelity" in step.lower() and main_states is None:
-            main_states = main_failing_states(api)
         r = cc.classify_job(job=j.get("name", "?"), conclusion=j["conclusion"], log=log, failed_step=step,
-                            annotations=notes, minutes=cc.minutes(j), main_failing_states=main_states)
+                            annotations=notes, minutes=cc.minutes(j))
         if r.kind == "superseded":
             continue
         d = r.to_dict()
@@ -435,8 +410,6 @@ def stale_sla_reason(api: Api, pr: dict, now: datetime | None = None,
         fails = FAIL_CONCLUSIONS if own else FAIL_CONCLUSIONS - {"action_required"}  # a first-time contributor's run waits for approval
         for r in cc.latest_check_runs(raw_runs):
             if r.get("status") != "completed" or r.get("conclusion") not in fails:
-                continue
-            if BY_HAND.fullmatch(r.get("name", "")):
                 continue
             fail_age = _age_minutes(r.get("completed_at"), now=cur)
             if fail_age is None or fail_age >= fail_grace_min:
