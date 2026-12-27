@@ -4,12 +4,11 @@ One append-only file, `<root>/.mentat/loops.jsonl`. The latest line for an id is
 the records; the model only supplies `why`. Standard library only.
 
     id, kind (tmux|ssh|gpu|ci|worker|promise), opened_at, session, why, probe, on_done, deadline (mandatory),
-    state (open|done|failed|stale|collected), result_path, prs (PR numbers, read by `mentat loops done`)
+    state (open|done|failed|stale|collected), prs (PR numbers, read by `mentat loops done`)
 
 A probe is a small dict, run by `poll()`:
     {"probe": "file", "path": P}   done when P exists; a file holding a non-zero number means failed
     {"probe": "pid", "pid": N}     done when process N is gone
-    {"probe": "cmd", "cmd": C}     C exits 0 = done, 1 = still running, anything else = failed
     None                          nothing to probe (a promise): stays open until the deadline, then stale
 
 done is not collected: a finished loop stays "uncollected" in `block()` until `collect()` or `dismiss()`.
@@ -18,8 +17,6 @@ Anything past its deadline, or that cannot be probed, becomes stale and is shown
 import json
 import os
 import secrets
-import shutil
-import subprocess
 import time
 from pathlib import Path
 
@@ -43,7 +40,7 @@ def load(root: Path) -> dict[str, dict]:
     """Replay the file: id -> latest record. Unreadable lines are skipped, not fatal."""
     out: dict[str, dict] = {}
     p = path_for(root)
-    if not p.exists():
+    if not p.is_file() or p.resolve() != path_for(Path(root).resolve()):  # a link isn't mentat's own file
         return out
     for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
@@ -56,7 +53,7 @@ def load(root: Path) -> dict[str, dict]:
 
 
 def open_loop(root: Path, kind: str, why: str, deadline: float, probe: dict | None = None,
-              on_done: str = "", session: str = "", result_path: str = "", now: float | None = None,
+              on_done: str = "", session: str = "", now: float | None = None,
               prs: list[int] | None = None) -> str:
     """Record a new loop and return its id. A deadline (epoch seconds, in the future) is mandatory."""
     if kind not in KINDS:
@@ -69,7 +66,7 @@ def open_loop(root: Path, kind: str, why: str, deadline: float, probe: dict | No
     lid = secrets.token_hex(4)
     _append(root, {"id": lid, "kind": kind, "opened_at": now, "session": session, "why": why.strip()[:200],
                    "probe": probe, "on_done": on_done, "deadline": deadline, "state": "open",
-                   "result_path": result_path, "prs": [int(x) for x in prs or []]})
+                   "prs": [int(x) for x in prs or []]})
     return lid
 
 
@@ -85,7 +82,7 @@ def run_probe(probe: dict | None) -> str:
     try:
         if t == "file":
             p = Path(probe["path"])
-            if not p.exists():
+            if not p.is_file():
                 return "open"
             txt = p.read_text(errors="replace").strip()
             return "failed" if txt.lstrip("-").isdigit() and int(txt) != 0 else "done"
@@ -97,17 +94,13 @@ def run_probe(probe: dict | None) -> str:
             except PermissionError:
                 pass
             return "open"
-        if t == "cmd":
-            rc = subprocess.run(probe["cmd"], shell=True, capture_output=True, timeout=30).returncode
-            return "done" if rc == 0 else "open" if rc == 1 else "failed"
-    except (KeyError, ValueError, OSError, subprocess.SubprocessError):
+    except (KeyError, TypeError, ValueError, OSError):
         return "stale"
     return "stale"
 
 
 def poll(root: Path, now: float | None = None) -> list[dict]:
-    """Probe every open loop once. Returns the loops whose state changed. On completion the result is copied
-    to result_path (when the probe names a file) before anything else runs."""
+    """Probe every open loop once. Returns the loops whose state changed."""
     now = time.time() if now is None else now
     changed = []
     for rec in load(root).values():
@@ -118,22 +111,10 @@ def poll(root: Path, now: float | None = None) -> list[dict]:
             st = "stale"
         if st == "open":
             continue
-        if st in ("done", "failed"):
-            _save_result(rec)
         _set(root, rec["id"], state=st, closed_at=now)
         changed.append({**rec, "state": st})
     return changed
 
-
-def _save_result(rec: dict) -> None:
-    src = (rec.get("probe") or {}).get("path")
-    dst = rec.get("result_path")
-    if src and dst and Path(src).exists() and Path(src) != Path(dst):
-        try:
-            Path(dst).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dst)
-        except OSError:
-            pass
 
 
 def collect(root: Path, lid: str) -> bool:
