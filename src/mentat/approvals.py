@@ -1216,7 +1216,8 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     if not room and (sietch.ROOM.closed or sietch.ROOM.alone or not sandbox_ready()):
         return None  # its network was closed before, or should be: not open all at once
     # `env` first, so that no program in there starts with a sign-in that others could read from its environment
-    argv = [*sietch.without_signins(env, own), *room, *([] if "-n" in room else scope.words()), exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
+    argv = [*sietch.without_signins(env, own), *room, *([] if "-n" in room else scope.words()), exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", *sietch.powerless(), "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc",
+            "--ro-bind", "/proc/sys", "/proc/sys"]
     for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
@@ -1347,9 +1348,10 @@ def approved_argv(command: str, cwd: Path) -> list[str] | None:
             "--chdir", str(cwd), "--", "/bin/sh", "-c", command]
 
 def _bwrap_works(exe: str) -> bool:
+    from . import sietch
     if exe not in _BWRAP_OK:
         try:
-            _BWRAP_OK[exe] = subprocess.run([exe, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--",
+            _BWRAP_OK[exe] = subprocess.run([exe, *sietch.powerless(), "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--",
                                             "/bin/true"],
                                             capture_output=True, timeout=10).returncode == 0
         except (OSError, subprocess.SubprocessError):
