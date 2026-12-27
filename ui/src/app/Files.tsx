@@ -81,12 +81,6 @@ function turnTo(view: "file" | "change", line = 0): void {
   const now = at(), sheet = body()?.sheet;
   if (now && now.view !== view) go({ ...now, view, line: 0, near: line || (sheet ? topLine(sheet) : 0) });
 }
-function step(by: number): void {
-  const all = changes(), now = at();
-  if (!all.length || !now || now.view === "list") return;
-  const i = all.findIndex((c) => c.path === short(now.path)), next = all[i < 0 ? 0 : (i + by + all.length) % all.length];
-  if (next) go({ view: "change", path: next.path, listed: now.listed });
-}
 function toEditor(): void {
   const now = at(), sheet = body()?.sheet;
   if (!now) return;
@@ -171,7 +165,7 @@ function FileHead(p: { at: At }): JSX.Element {
 const Page = (): JSX.Element => <Show when={at()}>{(now) => <>
   <div class="fv-head">
     <Show when={now().view !== "list"} fallback={<><FileFind files={changes()} onOpen={openListed} /><Show when={where()}><span class="fv-where" data-tip="mentat's own copy">{where()}</span></Show><Total /></>}>
-      <Button icon="list" tip={"All changes\nAlt+Up, Alt+Down: other files"} press={() => go({ view: "list", path: now().path })} />
+      <Button icon="list" tip="All changes" press={() => go({ view: "list", path: now().path })} />
       <FileHead at={now()} />
     </Show>
     <Button icon="close" tip={now().view === "file" ? "Close" : "Close (Esc)"} press={close} />
@@ -206,11 +200,10 @@ function key(e: KeyboardEvent): void {
   const now = at(), mine = e.target instanceof Node && root.contains(e.target);
   if (!now || e.defaultPrevented || page.contains("set-open") || !(mine || e.target === document.body)) return;
   let used = true;
-  // Esc and Alt with the arrows belong to the list and the change. In a whole file they are left for the editor to come.
+  // Esc belongs to the list and the change. In a whole file it is left for the editor to come.
   if (e.key === "Escape") { if (closeFind()) { /* it did it */ } else if (now.view === "file") used = false; else if (!(now.view === "list" && clearList())) back(); }
   else if (!mine) used = false;
   else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") { if (now.view === "list") focusList(); else if (body()?.sheet) openFind(); else used = false; }
-  else if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp") && now.view === "change") step(e.key === "ArrowDown" ? 1 : -1);
   else used = false;
   if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
 }

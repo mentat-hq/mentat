@@ -3554,15 +3554,15 @@
       },
       /** True: the key was for the list. */
       key: (e) => {
-        const step3 = {
+        const step2 = {
           ArrowDown: 1,
           ArrowUp: -1,
           PageDown: slots(),
           PageUp: -slots()
         }[e.key];
-        if (!step3) return false;
+        if (!step2) return false;
         e.preventDefault();
-        go2(Math.abs(step3) === 1 ? at2() + step3 : Math.max(0, Math.min(at2() + step3, found().length - 1)));
+        go2(Math.abs(step2) === 1 ? at2() + step2 : Math.max(0, Math.min(at2() + step2, found().length - 1)));
         return true;
       }
     };
@@ -5528,16 +5528,6 @@
       near: line || (sheet ? topLine(sheet) : 0)
     });
   }
-  function step(by) {
-    const all2 = changes(), now3 = at();
-    if (!all2.length || !now3 || now3.view === "list") return;
-    const i = all2.findIndex((c) => c.path === short(now3.path)), next2 = all2[i < 0 ? 0 : (i + by + all2.length) % all2.length];
-    if (next2) go({
-      view: "change",
-      path: next2.path,
-      listed: now3.listed
-    });
-  }
   function toEditor() {
     const now3 = at(), sheet = body()?.sheet;
     if (!now3) return;
@@ -5765,7 +5755,7 @@
         return () => {
           return _c$2() ? [createComponent(Button, {
             icon: "list",
-            tip: "All changes\nAlt+Up, Alt+Down: other files",
+            tip: "All changes",
             press: () => go({
               view: "list",
               path: at().path
@@ -5928,8 +5918,7 @@
       if (now3.view === "list") focusList();
       else if (body()?.sheet) openFind();
       else used = false;
-    } else if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp") && now3.view === "change") step(e.key === "ArrowDown" ? 1 : -1);
-    else used = false;
+    } else used = false;
     if (used) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -6105,7 +6094,7 @@
     popupOpen: () => popupOpen,
     projectKey: () => projectKey,
     projectName: () => projectName,
-    step: () => step2
+    step: () => step
   });
   var _tmpl$18 = /* @__PURE__ */ template(`<div class=l-project><button class=row aria-haspopup=menu><span>`);
   var _tmpl$29 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
@@ -6482,11 +6471,11 @@
     }
     if (!popupOpen()) return false;
     if (e.key === "Escape" || e.key === "Tab") closePopup(true);
-    else if (e.key === "ArrowDown" || e.key === "ArrowUp") step2(popup, e.key === "ArrowDown" ? 1 : -1);
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") step(popup, e.key === "ArrowDown" ? 1 : -1);
     else return false;
     return true;
   }
-  function step2(where2, by) {
+  function step(where2, by) {
     const rows = [...where2?.querySelectorAll(".row") ?? []];
     const at2 = rows.findIndex((r) => r === document.activeElement);
     rows[(at2 < 0 ? by > 0 ? 0 : -1 : at2 + by + rows.length) % rows.length]?.focus();
@@ -6921,7 +6910,7 @@
       if (projectKey(e)) {
       } else if (e.key === "Escape" && over2()) hide();
       else if (e.key === "Escape" && inside2) toChat();
-      else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && inside2 && !popupOpen()) step2(side, e.key === "ArrowDown" ? 1 : -1);
+      else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && inside2 && !popupOpen()) step(side, e.key === "ArrowDown" ? 1 : -1);
       else return;
       e.preventDefault();
       e.stopImmediatePropagation();
