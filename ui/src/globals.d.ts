@@ -19,6 +19,7 @@ declare const mentatMd: MentatMd;
 interface Window {
   /** src/app, on mentat's own page only: page/host.js offers it each message first, and asks for what isn't saved when mentat has stopped. */
   mentatPage?: { take(m: unknown): boolean; unsaved?: () => { path: string; text: string }[] };
+  mentatLink?: (url: string) => void;  // page/host.js: a web page beside mentat
   mentatMd: MentatMd;
   __mentat: unknown;  // for scripts/uicheck: the chat, and the worker's own page
   __worker: unknown;

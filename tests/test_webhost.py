@@ -251,6 +251,18 @@ def test_a_second_start_shows_the_page_that_runs(home, capsys):
     assert asked == [str(home / "project")] and "already runs, for /work" in out and "http://m1.localhost:6767/#code" in out
 
 
+@pytest.mark.parametrize("wsl", [True, False])
+def test_only_in_wsl_windows_opens_the_links(host, monkeypatch, wsl):
+    opened = []
+    monkeypatch.setattr(webhost, "detect_os", lambda: "wsl" if wsl else "linux")
+    monkeypatch.setattr(webhost.starter, "open_link", opened.append)
+    host.on_message({"type": "open_link", "url": "https://x.example/"})
+    host._jobs.submit(int).result()
+    host._jobs.shutdown()
+    assert opened == ["https://x.example/"] * wsl
+    assert ('data-links="windows"' in webhost.page_and_files()[0]("n", "p")) == wsl
+
+
 def test_the_page_has_every_file_it_names_and_only_scripts_with_its_nonce():
     page, files = webhost.page_and_files()
     html = page("N0", "default-src 'none'")

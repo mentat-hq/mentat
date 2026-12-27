@@ -266,7 +266,7 @@ export function mountMenus(): void {
   local("hide_starter", () => { notice({ text: "Starter hidden. It's under Starters in mentat's menu." }); return false; });
   const preview = (m: Rec): void => {  // the browser opens a tab only after a click
     const url = URL.parse(str(m.url));
-    if (url && /^https?:$/.test(url.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) notice({ notice: "preview", text: `Preview at ${url.host}`, act: { label: "Open", press: () => { window.open(url.href, "_blank", "noopener,noreferrer"); } } });
+    if (url && /^https?:$/.test(url.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) notice({ notice: "preview", text: `Preview at ${url.host}`, act: { label: "Open", press: () => { window.mentatLink?.(url.href); } } });
   };
   hear("open_preview", preview);
   hear("restored", (m) => { const last = recs(m.run).findLast((e) => e.type === "open_preview"); if (last) preview(last); });

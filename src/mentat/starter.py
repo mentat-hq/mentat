@@ -30,7 +30,7 @@ from collections.abc import Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import tui, web
+from . import settings, tui, web
 from .system import detect_os
 
 ICONS = Path(__file__).resolve().parent / "page" / "icons"
@@ -193,8 +193,10 @@ def remove(wsl: bool) -> list[str]:
         said.append("mentat is out of your app menu")
     if wsl:
         try:
-            if _shortcut("remove"):
+            did = _shortcut("remove").splitlines()
+            if "removed" in did:
                 said.append("mentat is out of the Windows Start menu")
+            said += [f"A folder of mentat's window is still there, since the window is open: {x[5:]}" for x in did if x.startswith("left ")]
         except (OSError, ValueError) as e:
             said.append(f"The entry in the Windows Start menu is still there: {e}")
     return said
@@ -220,6 +222,10 @@ foreach ($file in @(Get-ChildItem -LiteralPath $menu -Filter 'mentat*.lnk')) {
 if (-not $others) { $rename = @{} };
 if ($v.do -eq 'same' -and $s -and -not $rename.Count -and $s.Arguments -eq $v.arguments -and (Test-Path -LiteralPath $icon)) { 'yes' };
 if ($v.do -eq 'remove' -and $s) { Remove-Item -LiteralPath $s.FullName; Remove-Item -LiteralPath $icon -ErrorAction SilentlyContinue; 'removed' };
+if ($v.do -eq 'remove' -and -not $others) {
+  $window = Join-Path $dir 'window'; Remove-Item -LiteralPath $window -Recurse -Force -ErrorAction SilentlyContinue;
+  if (Test-Path -LiteralPath $window) { 'left ' + $window }
+};
 if ($v.do -eq 'put') {
   if ($rename.Count) { Move-Item -LiteralPath $plain -Destination $rename[$plain]; if ($s -and $s.FullName -eq $plain) { $s = $shell.CreateShortcut($rename[$plain]) } };
   if (-not $s) {
@@ -234,9 +240,23 @@ if ($v.do -eq 'put') {
 }
 """
 # Edge comes with Windows. Its command line holds the address, which only this Windows account and administrators can read.
-WINDOW = """
-$a = [Console]::In.ReadLine(); try { Start-Process msedge -ArgumentList ('--app=' + $a) -ErrorAction Stop } catch { Start-Process $a -ErrorAction Stop }
+# The window's title bar follows Edge's own setting, not the page (tried: theme-color, a manifest). So mentat's window has a folder
+# of its own for Edge, with mentat's theme in it, and the person's Edge stays as it is. Edge reads it when its first window opens:
+# a change of theme shows in the bar once all of mentat's windows, also another Linux's, were closed.
+WINDOW = r"""
+$v = [Console]::In.ReadLine() | ConvertFrom-Json; $dir = Join-Path $env:LOCALAPPDATA 'mentat\window'; $file = Join-Path $dir 'Default\Preferences';
+try {
+  New-Item -ItemType Directory -Force -Path (Join-Path $dir 'Default') | Out-Null; $old = '';
+  if (Test-Path -LiteralPath $file) { $old = [IO.File]::ReadAllText($file) };
+  $new = $old -replace '(\x22color_scheme2?\x22:)\d', ('${1}' + $v.scheme); if ($new -notmatch '\x22color_scheme2?\x22:\d') { $new = $v.fresh };
+  if ($new -cne $old) { [IO.File]::WriteAllText($file, $new) }
+} catch { };
+$q = [string][char]34;
+try { Start-Process msedge -ArgumentList ('--app=' + $v.address), ('--user-data-dir=' + $q + $dir + $q), '--no-first-run', '--no-default-browser-check' -ErrorAction Stop }
+catch { Start-Process $v.address -ErrorAction Stop }
 """
+SCHEMES = {"computer": 0, "light": 1, "dark": 2}  # as Edge numbers them
+LINK = "$a = [Console]::In.ReadLine(); Start-Process $a -ErrorAction Stop"
 LISTENS = """
 Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 |
 ForEach-Object {{ 'by ' + (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName }}
@@ -577,7 +597,9 @@ def open_window(address: str, wsl: bool) -> bool:
     fetched it (on Windows: once one was started)."""
     if wsl:
         try:
-            _powershell(WINDOW, address)
+            scheme = SCHEMES.get(settings.load()["theme"], 2)
+            fresh = {"browser": {"theme": {"color_scheme": scheme, "color_scheme2": scheme}}}
+            _powershell(WINDOW, json.dumps({"address": address, "scheme": scheme, "fresh": json.dumps(fresh, separators=(",", ":"))}))
         except ValueError:
             return False
         return True
@@ -597,6 +619,13 @@ def open_window(address: str, wsl: bool) -> bool:
         finally:
             once.shutdown()
     return False
+
+
+def open_link(url: object) -> None:
+    """A link of the page in Windows' own browser: mentat's window has none of the person's sign-ins."""
+    if not isinstance(url, str) or len(url) >= 8000 or not re.fullmatch(r"(?i)https?://[!#-;=?-~]+", url):
+        raise ValueError("that is no web address")
+    _powershell(LINK, url)
 
 
 def _fetched(cmd: list[str], env: dict[str, str], once: _Once) -> bool:

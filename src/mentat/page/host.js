@@ -94,11 +94,13 @@
   });
 
   // Links open beside mentat, and the site behind one learns nothing about this page.
-  document.addEventListener("click", (e) => {
+  for (const kind of ["click", "auxclick"]) document.addEventListener(kind, (e) => {  // the second: the middle button
     const a = e.target instanceof Element && e.target.closest("a[href]");
-    if (!a) return;
+    if (!a || e.button === 2) return;
     e.preventDefault();
-    if (/^https?:$/.test(a.protocol)) window.open(a.href, "_blank", "noopener,noreferrer");
+    if (/^https?:$/.test(a.protocol)) window.mentatLink(a.href);
   });
+  // In WSL this window is an Edge of mentat's own, without your sign-ins (starter.py): Windows opens links in your browser.
+  window.mentatLink = (url) => { if (document.body.dataset.links) post(JSON.stringify({ type: "open_link", url })); else window.open(url, "_blank", "noopener,noreferrer"); };
   for (const kind of ["dragover", "drop"]) window.addEventListener(kind, (e) => e.preventDefault());  // a dropped file would replace the page
 })();
