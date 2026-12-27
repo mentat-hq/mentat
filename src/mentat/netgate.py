@@ -68,10 +68,28 @@ def _target(line: str) -> tuple[str, int, str]:
     return host, port, "" if method == "CONNECT" else f"{method} {path} {version}"
 
 
+def here(host: str) -> bool:
+    """Whether this leads to this computer: its name, or one of its addresses, however the number is written. It asks no name server."""
+    if host.lower() == socket.gethostname().lower():
+        return True
+    try:
+        ip = ipaddress.ip_address(socket.inet_aton(host)) if ":" not in host else ipaddress.ip_address(host.strip("[]"))
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if ip.is_loopback or ip.is_unspecified:
+            return True
+        with socket.socket(socket.AF_INET6 if ip.version == 6 else socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind((str(ip), 0))  # only an address of this computer can be taken
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def _connect(host: str, port: int, far: bool = False) -> socket.socket:
     """To the server, or through the proxy that the person's own network needs. `far`: never to this computer, whose servers can lead anywhere."""
     shown = f"[{host}]" if ":" in host else host
     own = getproxies().get("https" if port != 80 else "http", "")
+    if far and here(host):
+        raise OSError("it is this computer")
     if own and not proxy_bypass(host):
         url = urlsplit(own if "://" in own else "http://" + own)
         s = socket.create_connection((url.hostname, url.port or 80), _WAIT)

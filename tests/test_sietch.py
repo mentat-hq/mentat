@@ -1108,6 +1108,11 @@ def test_nothing_changes_while_a_program_runs_on(place, monkeypatch):
         _alone(place, "sleep 60 > /dev/null 2>&1 &")
         assert sietch.repositories([proj]) and not sietch.ROOM.left()  # a folder that is gone each time: the program ends too
         assert "ended the programs" in sietch.settle([proj], sietch.repositories([proj])) and sietch.settle([proj], sietch.repositories([proj])) == ""
+        had = sietch.repositories([proj])  # they end for text from outside while mentat looks: it blames no repository
+        _alone(place, "sleep 60 > /dev/null 2>&1 &")
+        monkeypatch.setattr(sietch, "_settle", lambda *a, real=sietch._settle: (sietch.ROOM.set_alone("ticket 5"), real(*a))[1])
+        assert sietch.settle([proj], had) == "" and not sietch.ROOM.left()
+        monkeypatch.undo(), sietch.ROOM.set_alone("")
         _alone(place, "sleep 60 > /dev/null 2>&1 & rm -rf .git/hooks b; git init -q b && rm -rf b/.git/hooks")
         assert sietch.ROOM.left() and _alone(place, "true")[0] == 0 and (proj / "b/.git/hooks").is_dir() and not sietch.ROOM.left()
     finally:
