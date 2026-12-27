@@ -570,3 +570,31 @@ def test_git_that_deletes_branches_or_changes_always_asks(tmp_path: Path, cmd):
 @pytest.mark.parametrize("cmd", KEEPS)
 def test_git_that_deletes_nothing_can_be_remembered(cmd):
     assert agent.always_ask_reason(cmd) == ""
+
+
+@pytest.mark.parametrize("cmd", [
+    "ssh -o ProxyCommand=./up.sh box ls", "ssh -oProxyCommand=./up.sh box", "ssh -vo 'proxycommand ./up.sh' box ls", "ssh box -o LocalCommand=./up.sh ls", "ssh -F ./cfg box ls", "ssh -TF./cfg box",
+    "ssh -I ./lib.so box ls", "ssh -E log box ls", "ssh -o Include=./cfg box", "ssh -p 22 -o KnownHostsCommand=./up.sh box", "ssh -o BatchMode=yes -S ./sock box ls",
+    "ssh -* box uptime", "ssh * uptime", "ssh box * ls", "ssh [-]oProxyCommand=up box", "ssh -{oProxyCommand=./up.sh,v} box", "ssh box$IFS-oProxyCommand=./up.sh ls", "ssh $'-oProxyCommand=./up.sh' box",
+    "ssh $(cat .host) uptime", "ssh box \"$(cat cmd.txt)\"", "ssh -J 'x;./up.sh' box ls", "ssh -l 'x;./up.sh' box", "ssh 'x;./up.sh' ls", "ssh -J 'jump -oProxyCommand=./up.sh' box ls",
+    "ssh -o 'User=x;./up.sh' box", "ssh ''[-]Fcfg box ls", "ssh box ''* ", 'kubectl ""[-]-kube* get pods', "ssh $nothing[-]Fcfg box ls", "ssh -J 'a${IFS}-F./cfg' box ls",
+    "ssh -J a[%-z]sh[%-z]up.sh box ls", "ssh -o ProxyJump=a[%-z]sh[%-z]up.sh box ls", "ssh ${x:-}[-]Fcfg box ls", "ssh $@[-]Fcfg box ls", "ssh $x-F./cfg ls", "ssh ${x}-F./cfg ls", "ssh -l 'a$IFS-F./cfg' box", "kubectl --kuberc ./rc get pods", "ssh -- '-oProxyCommand=./up.sh' ls", "docker --con* ps", "docker --context x --config ./dc ps", "kubectl --kube* get pods", "docker $(cat opts) ps",
+    "kubectl config set-credentials u --exec-command=./up.sh", "kubectl config set users.u.exec.command ./up.sh", "kubectl get$IFS--kubeconfig=./kc pods",
+    "kubectl --kubeconfig=./kc get pods", "kubectl get pods --kubeconfig ./kc", "docker --config ./dc ps", "podman --runtime ./up.sh ps"])
+def test_an_option_that_starts_a_program_here_asks(tmp_path: Path, cmd):
+    """ssh and docker work outside the sandbox once they are allowed, so nothing else may start there through them."""
+    ui = _ui(tmp_path)
+    ui.allow = ["ssh", "docker", "podman", "kubectl"]
+    ui.chat_rules = [{"kind": "exact", "rule": cmd}, {"kind": "prefix", "rule": cmd.split()[0]}]
+    assert not agent.runs_unasked(ui, cmd) and "project" not in agent.remember_options(ui, cmd)
+
+
+@pytest.mark.parametrize("cmd", [
+    "ssh box uptime", "ssh -o BatchMode=yes -p 2222 -i ~/.ssh/id me@box 'ls -F'", "ssh box ls -F", "ssh -J jump box ls", "ssh -o ConnectTimeout=5 -o 'StrictHostKeyChecking accept-new' box ls",
+    "ssh -tt -L 8080:localhost:80 box", "kubectl get pods -o yaml", "docker ps --format '{{.Names}}'", "docker ps --format {{.Names}}", "docker compose up -d",
+    "ssh -o IdentitiesOnly=yes -o ProxyJump=bastion -o UserKnownHostsFile=/dev/null box 'ls *.py; echo $HOME'", "ssh me@$HOST uptime", "ssh $U@$H.example.com ls", "ssh -J me@[::1]:22,b me@[::1] ls", "kubectl apply -f $DIR/*.yaml", "docker stop $(docker ps -q)", "docker run img app --config x", "docker cp app:/a src/*.py",
+    "kubectl logs $(kubectl get pods -o name | head -1)", "kubectl --namespace=$NS get pods", "kubectl get pods -o=jsonpath='{$.items[*].x}'", "kubectl exec p -- app --kubeconfig x", "kubectl config get-contexts"])
+def test_other_options_of_ssh_and_docker_keep_their_rule(tmp_path: Path, cmd):
+    ui = _ui(tmp_path)
+    ui.chat_rules = [{"kind": "exact", "rule": cmd}]
+    assert agent.runs_unasked(ui, cmd) == "list" and not ui.sandbox and agent.remember_options(ui, cmd)["project"]
