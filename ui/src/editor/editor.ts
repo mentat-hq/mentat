@@ -27,8 +27,11 @@ export interface Spot { start: number; end: number; text: string }
 const KEPT = 8, SPOT = 2000;  // files whose cursor and undo steps stay, letters of a spot at most
 
 const look = HighlightStyle.define([
-  { tag: [tags.keyword, tags.heading, tags.strong, tags.tagName, tags.propertyName, tags.meta], class: "k" },
-  { tag: [tags.string, tags.number, tags.bool, tags.null, tags.regexp, tags.url, tags.monospace], class: "s" },
+  { tag: [tags.heading, tags.strong], class: "h" },
+  { tag: [tags.keyword, tags.tagName, tags.propertyName, tags.meta], class: "k" },
+  { tag: [tags.function(tags.variableName), tags.function(tags.definition(tags.variableName)), tags.function(tags.definition(tags.propertyName)), tags.className], class: "f" },
+  { tag: [tags.number, tags.bool, tags.null], class: "n" },
+  { tag: [tags.string, tags.regexp, tags.url, tags.monospace], class: "s" },
   { tag: [tags.comment, tags.quote], class: "c" },
 ]);
 /** A property has a colour only where it is a key, as in JSON. In code it is a name like others. */

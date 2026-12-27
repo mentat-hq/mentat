@@ -12,7 +12,10 @@
 .ed.ed .ed-asked { background: color-mix(in srgb, var(--vscode-foreground) 11%, transparent); }
 .ed.ed .cm-editor .cm-matchingBracket { background: none; outline: 1px solid color-mix(in srgb, var(--vscode-foreground) 40%, transparent); }
 .ed.ed .cm-editor .cm-nonmatchingBracket { background: none; color: var(--m-danger); }
-.ed .k { font-weight: 600; }
+.ed .h { font-weight: 600; }
+.ed .k { color: var(--m-code-key); }
+.ed .f { color: var(--m-code-fn); }
+.ed .n { color: var(--m-code-num); }
 .ed .s { color: color-mix(in srgb, var(--m-sand) 65%, var(--vscode-foreground)); }
 .ed .c { color: var(--dim); }
 

@@ -14,6 +14,9 @@ body.vscode-light { --m-spice: #b0500c; --m-sand: #756c2e; --m-ember: #a63d16; -
    on-accent (text on a solid accent fill), diff-del (the light theme's count of removed lines). */
 body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-on-accent: #fffbf4; --m-shadow: rgba(0, 0, 0, 0.35); }
 body.vscode-light { --m-warn: #8a5a00; --m-danger: #b3261e; --m-diff-del: #9a2f15; }
+/* Code in the editor: keywords, functions, numbers (strings are sand). Text, so at least 4.5:1 on the page. */
+body { --m-code-key: #b48ead; --m-code-fn: #6cb0d6; --m-code-num: #e39a5b; }
+body.vscode-light { --m-code-key: #7a4a9e; --m-code-fn: #1f6389; --m-code-num: #9a4d12; }
 /* Registered as colours so a mode change cross-fades them once, here: border, tint and icon mixed from them move in
    lockstep. A rule that also transitions such a colour lags behind this fade, so don't add one. */
 @property --mode-accent { syntax: "<color>"; inherits: true; initial-value: transparent; }
