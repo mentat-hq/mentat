@@ -43,7 +43,7 @@ def test_only_the_compiled_views_do_not_count():
     built = ["/".join([*(["vscode-extension"] if at == "EXT" else []), *(w for w in re.findall(r'"([^"]+)"', p) if w != "..")]) for at, p in re.findall(r"path\.join\((EXT|UI), ([^)]+)\)", pages)]
     assert sorted(built) == sorted(p for p in ps.EXCLUDE if p.endswith(("/views.js", "/app.js")))
     assert ps.measure([f(b, 900) for b in built]) == (0, 0)
-    assert ps.measure([f("ui/src/panel/views/Log.tsx", 7), f("vscode-extension/media/rail.js", 3), f("src/views.js", 2)]) == (12, 3)
+    assert ps.measure([f("ui/src/panel/views/Log.tsx", 7), f("src/mentat/page/media/rail.js", 3), f("src/views.js", 2)]) == (12, 3)
 
 
 def test_claude_pr_over_the_limit_fails_and_small_one_passes():

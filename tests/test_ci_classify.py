@@ -102,9 +102,9 @@ def test_real_vscode_recipe_failure_is_test_fail():
 
 def test_download_failure_is_infra_and_retryable():
     text = ("2026-12-19T03:42:14.0Z curl: (56) Recv failure: Connection reset by peer\n"
-            "2026-12-19T03:42:15.0Z No VS Code .deb (download failed and nothing cached)\n"
+            "2026-12-19T03:42:15.0Z No package (download failed and nothing cached)\n"
             "2026-12-19T03:42:15.1Z ##[error]Process completed with exit code 1.\n")
-    r = cc.classify_job(job="draw 1/6", conclusion="failure", log=text, failed_step="Install VS Code")
+    r = cc.classify_job(job="draw 1/6", conclusion="failure", log=text, failed_step="Install a package")
     assert r.kind == "infra"
     assert r.may_retry
     assert "curl: (56)" in r.error_line
@@ -600,16 +600,7 @@ def test_sla_ignores_retried_check_and_fresh_failure():
     assert pw.enforce_sla(api, pr, dry=False, now=now) is True
     assert ("PATCH", "/repos/o/r/pulls/5", {"state": "closed"}) in api.calls
 
-    # 3. The real VS Code check runs by hand and isn't required: red only there never closes, another red check beside it does.
-    by_hand = [{"id": n, "name": name, "status": "completed", "conclusion": "failure", "completed_at": _ts(12)}
-               for n, name in ((4, "draw 3/12"), (5, "real-vscode"), (7, "real-vscode changes"))]
-    api.data[f"/repos/o/r/commits/{SHA}/check-runs"] = {"check_runs": by_hand}
-    assert pw.stale_sla_reason(api, pr, now=now) is None
-    api.data[f"/repos/o/r/commits/{SHA}/check-runs"] = {
-        "check_runs": by_hand + [{"id": 6, "name": "checks", "status": "completed", "conclusion": "failure", "completed_at": _ts(12)}]}
-    assert (pw.stale_sla_reason(api, pr, now=now) or "").endswith("(checks)")
-
-    # 4. Workflow permission check.
+    # 3. Workflow permission check.
     wf = (ROOT / ".github" / "workflows" / "conflict-poll.yml").read_text()
     assert "checks: read" in wf
 
