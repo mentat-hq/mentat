@@ -22,7 +22,8 @@ cards at once (CARD is one of addon.py's), the sides next to each other and taki
    Step 2's result, Dec 27, 12:30 PM ET, read by Fable: thinking off is deleted (today 5 of 9 right, off 3). pr342 ran on neither side and
    counts for nobody: three of its four outcomes delete too, and the fourth asks for a seed that the $3 can't pay. So the lines above apply.
 Out means deleted, with a line in docs/switch-graveyard.md. Fable reads every verdict before it is told as one. Real spend for all steps:
-$3 at most, checked before each seed; when the next one doesn't fit, the add-on is out.
+$3 at most, since Dec 27, 12:24 PM ET $6 together with addon.py's round (raised before any add-on run on seed 43 had ended), checked before
+each seed; when the next one doesn't fit, the add-on is out.
 A task without a result on one side is made up once, or counts for nobody. A try at mentat's own bugs that looked outside its copy counts
 as wrong. On the other tasks that check is new, so it only marks the run (`looked`), which is read before the seed is judged. Steps 2 and 3
 are judged from their own rows only, never together.
@@ -34,7 +35,7 @@ import sys
 from pathlib import Path
 
 MODEL = "qwen3.8:27b-q3"
-HOURS = 1.25  # seed 43's add-on alone, two runs of 30 minutes at most a card; 2.5 for both sides
+HOURS = 2.5  # seed 43's add-on alone ran with 1.25, two runs a card
 DOWNLOAD_GB = 0.4
 BASE = runpy.run_path("bench/ladder/addon.py")
 CARDS = BASE["CARDS"]
