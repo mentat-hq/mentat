@@ -36,7 +36,7 @@ body.fv-open #fileView { display: flex; z-index: 46; }
 .fv-in { position: absolute; left: 0; width: 100%; }
 .fv-zeros { position: absolute; visibility: hidden; }
 .fv-l { --row: var(--back); display: flex; height: 19px; white-space: pre; background: var(--row); }
-.fv-l.add { --row: color-mix(in srgb, var(--m-teal) 12%, var(--back)); --sign: var(--m-teal); }
+.fv-l.add { --row: color-mix(in srgb, var(--m-added) 12%, var(--back)); --sign: var(--m-teal); }
 .fv-l.del { --row: color-mix(in srgb, var(--m-danger) 12%, var(--back)); --sign: var(--m-danger); }
 .fv-l.gap { --row: color-mix(in srgb, var(--mode-soft) 7%, var(--back)); }
 .fv-g { position: sticky; left: 0; z-index: 1; display: flex; flex: none; width: calc(var(--digits) * 2 + 40px); background: var(--row); user-select: none; }

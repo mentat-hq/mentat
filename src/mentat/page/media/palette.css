@@ -1,8 +1,8 @@
 /* mentat's Dune palette, shared by the chat panel, the worker page and Settings (loaded first in each).
-   Dark: spice and sand on the theme's own surfaces. Light ("linen"): the theme's surfaces, borders and text are
-   warmed toward sand so the panel reads as desert, not stock grey, and nothing is glaring pure white; accents keep at least 4.5:1 on them. */
+   Dark: spice and sand on the theme's own surfaces. Light ("pearl", the person's choice): warm surfaces
+   (theme.css), none of them white; accents are darker for it, at least 4.5:1 on the chat and the left side. */
 body { --m-spice: #e8913a; --m-sand: #c8c088; --m-ember: #d46b2e; --m-teal: #4ec9b0; --m-ibad: #4a8cff; --m-oasis: #6bbfb0; --m-bene: #c39bd3; }
-body.vscode-light { --m-spice: #b0500c; --m-sand: #756c2e; --m-ember: #a63d16; --m-teal: #0f7462; --m-ibad: #2250c8; --m-oasis: #1c6d5f; --m-bene: #8a3d8f; }
+body.vscode-light { --m-spice: #98450b; --m-sand: #665e28; --m-ember: #a33c16; --m-teal: #0c5a4c; --m-ibad: #2250c8; --m-oasis: #1b695c; --m-bene: #8a3d8f; }
 /* What a colour says: the mode's colour is what the next message may do, so only the mode switch and the input
    boxes have it (MODE COLOURS below: Ask Bene Gesserit violet, Edit oasis teal, Auto sand, Hands-off Fremen blue). Spice is
    "your move": what waits on the person, the main button, focus. Red is failed. The rest is neutral, also switches that are on.
@@ -11,15 +11,16 @@ body.vscode-light { --m-spice: #b0500c; --m-sand: #756c2e; --m-ember: #a63d16; -
    --mode-soft    quiet grey for icons, labels, borders and hovers; the mode's colour in those same places
    --mode-ink     accent text on its own tint (darkened on light themes to keep 4.5:1) */
 /* Meaning colours, the same in every mode: warn (amber), danger (red: errors, Stop, rejected), hot (a risky preset),
-   edited (the name of a changed file), on-accent (text on a solid accent fill), diff-del (the light theme's count of removed lines). */
-body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-edited: var(--m-sand); --m-on-accent: #fffbf4; --m-shadow: rgba(0, 0, 0, 0.35); }
-body.vscode-light { --m-warn: #8a5a00; --m-danger: #b3261e; --m-edited: #5f5622; --m-diff-del: #9a2f15; }
+   edited (the name of a changed file), added (the tint of new lines), on-accent (text on a solid accent fill), diff-del (the light theme's count of removed lines). */
+body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-edited: var(--m-sand); --m-added: var(--m-teal); --m-on-accent: #fffbf4; --m-shadow: rgba(0, 0, 0, 0.35); }
+body.vscode-light { --m-warn: #815400; --m-danger: #9a211a; --m-edited: #554d1f; --m-diff-del: #9a2f15; --m-added: #1f7a34;
+  --m-inset: #dfd7c8; }  /* inset: sunken wells, code and diffs inside cards, darker than the card as in dark */
 /* File icons by type (ui/src/app/filetypes.tsx): Seti's colours, as VS Code has them; darker on light themes for 3:1. */
 body { --m-file-blue: #519aba; --m-file-red: #cc3e44; --m-file-purple: #a074c4; --m-file-yellow: #cbcb41; --m-file-green: #8dc149; --m-file-orange: #e37933; --m-file-grey: #6d8086; --m-file-pink: #f55385; --m-file-folder: #c98d55; }
-body.vscode-light { --m-file-blue: #3a7d9a; --m-file-red: #b8383d; --m-file-purple: #8459a6; --m-file-yellow: #857a12; --m-file-green: #577f24; --m-file-orange: #b85a1f; --m-file-grey: #627379; --m-file-pink: #c93a68; --m-file-folder: #b47a1c; }
+body.vscode-light { --m-file-blue: #3a7d9a; --m-file-red: #b8383d; --m-file-purple: #8459a6; --m-file-yellow: #857a12; --m-file-green: #577f24; --m-file-orange: #b85a1f; --m-file-grey: #627379; --m-file-pink: #c93a68; --m-file-folder: #a8721a; }
 /* Code in the editor: keywords, functions, numbers (strings are sand). Text, so at least 4.5:1 on the page. */
 body { --m-code-key: #b48ead; --m-code-fn: #6cb0d6; --m-code-num: #e39a5b; --m-code-str: color-mix(in srgb, var(--m-sand) 65%, var(--vscode-foreground)); }
-body.vscode-light { --m-code-key: #7a4a9e; --m-code-fn: #1f6389; --m-code-num: #9a4d12; }
+body.vscode-light { --m-code-key: #78499b; --m-code-fn: #1f6389; --m-code-num: #934a11; }
 /* Registered as colours so a mode change cross-fades them once, here: border, tint and icon mixed from them move in
    lockstep. A rule that also transitions such a colour lags behind this fade, so don't add one. */
 @property --mode-accent { syntax: "<color>"; inherits: true; initial-value: transparent; }
@@ -38,29 +39,3 @@ body.m-hands-off :is(.mode-seg, .composer-card) { --mode-accent: var(--m-ibad); 
 :is(.mode-seg, .composer-card) { --mode-soft: color-mix(in srgb, var(--mode-accent) 70%, var(--vscode-foreground)); --mode-ink: var(--mode-accent); }
 body.vscode-light :is(.mode-seg, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 65%, var(--m-ink)); }
 body.m-hands-off:not(.vscode-light) :is(.mode-seg, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 70%, #fff); }
-
-/* The theme's values, read on <html> (where VS Code sets them) so body can mix them without a cycle. */
-html {
-  --m-base-side: var(--vscode-sideBar-background); --m-base-ed: var(--vscode-editor-background);
-  --m-base-widget: var(--vscode-editorWidget-background); --m-base-menu: var(--vscode-menu-background);
-  --m-base-input: var(--vscode-input-background); --m-base-border: var(--vscode-panel-border);
-  --m-base-fg: var(--vscode-foreground); --m-base-wfg: var(--vscode-editorWidget-foreground);
-  --m-base-ifg: var(--vscode-input-foreground); --m-base-desc: var(--vscode-descriptionForeground);
-  --m-base-code: var(--vscode-textCodeBlock-background);
-}
-body.vscode-light:not(.vscode-high-contrast) {
-  --vscode-sideBar-background: color-mix(in srgb, var(--m-base-side) 70%, #f0dfbf);
-  --vscode-editor-background: color-mix(in srgb, var(--m-base-ed) 80%, #f0dfbf);
-  --vscode-editorWidget-background: color-mix(in srgb, var(--m-base-widget) 76%, #f0dfbf);
-  --vscode-menu-background: color-mix(in srgb, var(--m-base-menu, var(--m-base-widget)) 80%, #f0dfbf);
-  --vscode-input-background: color-mix(in srgb, var(--m-base-input) 80%, #f0dfbf);
-  --vscode-panel-border: color-mix(in srgb, var(--m-base-border) 60%, #d9c7a4);
-  --vscode-foreground: color-mix(in srgb, var(--m-base-fg) 80%, #3d2810);
-  --vscode-editorWidget-foreground: color-mix(in srgb, var(--m-base-wfg) 80%, #3d2810);
-  --vscode-input-foreground: color-mix(in srgb, var(--m-base-ifg) 80%, #3d2810);
-  --vscode-descriptionForeground: color-mix(in srgb, var(--m-base-desc) 75%, #5a3f1c);
-  --vscode-textCodeBlock-background: color-mix(in srgb, var(--m-base-code) 70%, #e8d9bb);
-  --vscode-toolbar-hoverBackground: rgba(140, 101, 38, 0.13);
-  /* Sunken wells (code and diffs inside cards): a clearly darker sand tone, like dark mode's inset boxes. */
-  --m-inset: color-mix(in srgb, var(--m-base-side) 55%, #d9c3a0);
-}
