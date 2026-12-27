@@ -239,7 +239,7 @@ class Store:
                         break
                 return "list", ", ".join(files)
             st = full.stat()
-            if st.st_size > bigfile.READ:
+            if st.st_size > bigfile.LIMIT:
                 return _big_pin(full, st.st_size, st.st_mtime_ns, pin.get("start"), pin.get("end"))
             text = full.read_text(errors="replace")
         except OSError:

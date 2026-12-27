@@ -856,7 +856,7 @@ class Workspace:
 
     def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
-        if bigfile.size(p) > bigfile.READ:
+        if bigfile.size(p) > bigfile.LIMIT:
             shown, text = bigfile.read(p, path, max(1, int(start or 1)), None if end is None else int(end), self._stopped)
             private.read(self.seen, p, text)
             return shown
@@ -878,9 +878,8 @@ class Workspace:
 
     def outline(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
-        if (n := bigfile.size(p)) > bigfile.READ:
-            return (f"error: [fix-arg] {path} is {bigfile.says(n)}, too big for an outline. Use search(pattern, path='{path}') "
-                    "to find lines, or read_file with start and end.")
+        if bigfile.size(p) > bigfile.LIMIT:
+            return bigfile.outline(p, path)
         return outline_mod.outline(self.rel(p), lineends.shown(p), start, end)
 
     def search(self, pattern: str, path: str = ".", glob: str | None = None) -> str:
@@ -1210,6 +1209,7 @@ class Workspace:
     def append_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True)
         if why := bigfile.no_edit(p, path):
+            self.stash = None
             return why
         content, note = self._content(content)
         old = lineends.text(p) if p.exists() else ""

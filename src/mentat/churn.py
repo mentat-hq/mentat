@@ -292,7 +292,7 @@ class RereadGuard:
     @staticmethod
     def _hash(p: Path | None) -> str:
         try:
-            if p is not None and (st := p.stat()).st_size > bigfile.READ:
+            if p is not None and (st := p.stat()).st_size > bigfile.LIMIT:
                 return f"{st.st_size} {st.st_mtime_ns}"
             return hashlib.sha256(p.read_bytes()).hexdigest() if p is not None else ""
         except OSError:
@@ -305,7 +305,7 @@ class RereadGuard:
             b = int(args["end"]) if args.get("end") is not None else None
         except (TypeError, ValueError):
             return None
-        return (a, b) if b is not None and b >= a else None   # open-ended paging is ReadBudget's job
+        return (a, min(b, a + 9999)) if b is not None and b >= a else None   # open-ended paging is ReadBudget's job
 
     def _rec(self, path: str, p: Path | None) -> dict:
         h = self._hash(p)
@@ -337,6 +337,9 @@ class RereadGuard:
         path, r = str(args.get("path") or ""), self._range(args)
         if r is None or not path or not result or result.startswith(("error", "NOT ", "Already")):
             return
+        shown = [int(m[1]) for ln in result.splitlines() if (m := re.match(r"\s*(\d+) ", ln))]
+        if shown and r[0] <= shown[-1] < r[1]:
+            r = (r[0], shown[-1])   # of a huge file only what fits is shown, and the next lines are still unread
         self.pointed.pop(path, None)
         rec = self._rec(path, p)
         rec["reads"].append((r[0], r[1], skeleton(result)))

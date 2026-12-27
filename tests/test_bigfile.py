@@ -1,5 +1,6 @@
 """Files of gigabytes: the tools load only the part they show (bigfile.py)."""
 import shutil
+import subprocess
 import tracemalloc
 
 import pytest
@@ -13,8 +14,7 @@ CSV = "".join(f"{i},{i * 7}.5,name {i}\n" for i in range(1, 5001))
 
 @pytest.fixture
 def ws(tmp_path, monkeypatch):
-    monkeypatch.setattr(bigfile, "READ", 1000)
-    monkeypatch.setattr(bigfile, "EDIT", 2000)
+    monkeypatch.setattr(bigfile, "LIMIT", 1000)
     monkeypatch.setattr(bigfile, "_CHUNK", 256)   # so lines and line ends fall across two of them
     return Workspace(tmp_path.resolve(), FakeUI())
 
@@ -23,16 +23,21 @@ def _numbered(out: str) -> list[str]:
     return [ln for ln in out.splitlines() if not ln.startswith("...")]
 
 
-@pytest.mark.parametrize("codec", ["utf-8", "utf-8-sig", "cp1252", "utf-16", "utf-32"])
+@pytest.mark.parametrize("codec", ["utf-8", "utf-8-sig", "utf-16", "utf-32"])
 @pytest.mark.parametrize("end", ["\n", "\r\n"])
 def test_a_part_far_down_is_the_same_as_in_a_small_file(ws, monkeypatch, codec, end):
-    text = "".join(f"é line {i}\n" if i % 9 else "\n" for i in range(1, 900))
+    text = "".join(f"é line {i} ઊ一\n" if i % 9 else "\n" for i in range(1, 900))
     (ws.root / "a.txt").write_bytes(text.replace("\n", end).encode(codec))
     for start, stop in ((1, 3), (256, 300), (640, 700), (895, 2000), (899, 899)):
         big = _numbered(ws.read_file("a.txt", start, stop))
-        monkeypatch.setattr(bigfile, "READ", 1 << 30)
+        monkeypatch.setattr(bigfile, "LIMIT", 1 << 30)
         assert big == _numbered(ws.read_file("a.txt", start, stop)) and big
-        monkeypatch.setattr(bigfile, "READ", 1000)
+        monkeypatch.setattr(bigfile, "LIMIT", 1000)
+
+
+def test_windows_letters_are_read(ws):
+    (ws.root / "a.txt").write_bytes("café “x”\n".encode("cp1252") * 300)
+    assert _numbered(ws.read_file("a.txt", 299)) == ["  299 café “x”", "  300 café “x”"]
 
 
 @pytest.mark.parametrize("tail, count", [("", 5000), ("no line end", 5001)])
@@ -79,8 +84,9 @@ def test_stop_ends_a_long_look_for_a_line(ws, monkeypatch):
 
 def test_outline_of_a_big_file_points_to_search(ws, monkeypatch):
     monkeypatch.setattr(outline, "outline", None)
-    (ws.root / "a.csv").write_text(CSV)
-    assert "too big for an outline. Use search(" in ws.outline("a.csv")
+    (ws.root / "a.csv").write_text("lot,yield\n" + CSV)
+    out = ws.outline("a.csv")
+    assert "too big for an outline. Use search(" in out and out.endswith("1 lot,yield")
 
 
 def test_edits_leave_a_big_file_alone(ws, monkeypatch):
@@ -104,7 +110,34 @@ def test_search_in_a_file_that_is_one_long_line(ws, monkeypatch, rg):
         monkeypatch.setattr(shutil, "which", lambda name: None)
     (ws.root / "one.json").write_text("[" + "1, " * 700_000 + "1]\nnext\n")
     assert ws.search("1, 1", "one.json").startswith(("1:[1, 1", "one.json:1:"))
+    if rg:   # rg hands over no more than fits, whatever the line holds
+        real, sizes = subprocess.run, []
+        monkeypatch.setattr(subprocess, "run", lambda *a, **k: (r := real(*a, **k), sizes.append(len(r.stdout)))[0])
+        ws.search("1, 1", "one.json")
+        assert sizes[0] < 2 * MAX_TOOL_OUTPUT
     assert "2:next" in ws.search("next", "one.json").replace(" ", "")
+
+
+def test_a_search_that_takes_too_long_says_so(ws, monkeypatch):
+    def slow(cmd, **k):
+        raise subprocess.TimeoutExpired(cmd, 60)
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/rg")
+    monkeypatch.setattr(subprocess, "run", slow)
+    assert "took over 60 seconds" in ws.search("x")
+
+
+def test_paging_through_wide_rows_is_no_re_read(ws):
+    f = ws.root / "wide.csv"
+    f.write_text((",".join(["12.5"] * 300) + "\n") * 500)
+    guard, start = churn.RereadGuard(), 1
+    for _ in range(5):
+        args = {"path": "wide.csv", "start": start, "end": 150}
+        assert not guard.check(args, f)
+        out = ws.read_file(**args)
+        guard.record(args, f, out)
+        start += len(_numbered(out))
+    assert start == 21
+    guard.check({"path": "wide.csv", "start": 1, "end": 10**12}, f)   # and a huge end is no endless count
 
 
 def test_a_changed_big_file_may_be_read_again(ws):

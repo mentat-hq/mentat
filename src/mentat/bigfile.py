@@ -1,15 +1,15 @@
 """Files too big to load whole: a 5 GB CSV would need about 15 GB beside the model. Reads take only the part they show, and
-the big edits are refused. A line ends in \\n here, as in rg and sed."""
+they aren't edited: an edit holds a file about 12 times (old and new text, their lines, the diff) and the undo keeps it. A line ends in \\n here, as in rg and sed."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import itertools
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from . import lineends
 
-READ = 8 << 20    # over this, only the lines that are shown are read
-EDIT = 50 << 20   # over this no edit: it holds the file about 12 times (old and new text, their lines, the diff, the undo)
+LIMIT = 8 << 20   # bytes; one for reads and edits: a line number read here never reaches an edit that counts lines another way
 ROOM = 7000       # characters shown at once: under MAX_TOOL_OUTPUT, so the note after them is never cut off
 _CHUNK = 1 << 20  # a multiple of 4, so no chunk ends inside a UTF-16 or UTF-32 character
 _HIGH = bytes(range(0x80, 0x100))
@@ -27,10 +27,20 @@ def says(n: int) -> str:
 
 
 def _form(head: bytes) -> tuple[bytes, str]:
+    if marked := next((m for m in lineends._MARKS if head.startswith(m[0])), None):
+        return marked
     try:
-        return lineends.decode(head.rstrip(_HIGH) if not head.startswith((b"\xff\xfe", b"\xfe\xff")) else head)[1]   # it may end inside a character
+        return lineends.decode(head.rstrip(_HIGH))[1]   # it may end inside a character
     except ValueError:
         return lineends.UTF8
+
+
+def _ends(chunk: bytes, newline: bytes) -> Iterator[int]:
+    """Where each line of it ends. In UTF-16 the second half of a character and the first of the next can look like \\n."""
+    at = -1
+    while (at := chunk.find(newline, at + 1)) >= 0:
+        if at % len(newline) == 0:
+            yield at + len(newline)
 
 
 def lines(p: Path, start: int, end: int, room: int = ROOM, stopped: Callable[[], bool] = bool) -> tuple[list[str], int, bool]:
@@ -47,13 +57,11 @@ def lines(p: Path, start: int, end: int, room: int = ROOM, stopped: Callable[[],
                 return [], before + (last not in (b"", newline)), False
             if stopped():
                 raise InterruptedError("STOPPED by the person before the lines were found.")
-            found = chunk.count(newline)
+            found = chunk.count(newline) if len(newline) == 1 else sum(1 for _ in _ends(chunk, newline))
             if before + found < start - 1:
                 before, last = before + found, chunk[-len(newline):]
                 continue
-            to = 0
-            for _ in range(start - 1 - before):
-                to = chunk.index(newline, to) + len(newline)
+            to = next(itertools.islice(_ends(chunk, newline), start - 2 - before, None))
             before = start - 1
             f.seek(at + to)
         want = 4 * room + 4
@@ -83,14 +91,22 @@ def read(p: Path, name: str, start: int, end: int | None, stopped: Callable[[], 
         return f"error: [fix-arg] {name} has only {before} lines.", ""
     body = "\n".join(f"{i:5} {line}" for i, line in enumerate(got, start))
     what = f"only the start of line {start}, which is very long" if cut else f"lines {start}-{start + len(got) - 1}"
-    note = (f"\n...(showing {what}. {name} is {big}, too big to load whole: use search(pattern, path='{name}') to find "
-            "lines, start/end for a part, or a command or script that goes through it line by line)")
+    how = ("for the rest of it use a command such as cut, or a script" if cut else
+           f"use search(pattern, path='{name}') to find lines, start/end for a part, or a script that goes through it line by line")
+    note = f"\n...(showing {what}. {name} is {big}, too big to load whole: {how})"
     return body + note, "\n".join(got)
+
+
+def outline(p: Path, name: str) -> str:
+    """No outline, but its first line: in a table that is the column names."""
+    first = lines(p, 1, 1, room=2000)[0]
+    return (f"{name} is {says(size(p))}, too big for an outline. Use search(pattern, path='{name}') to find lines, or read_file "
+            f"with start and end. It starts with:\n    1 {''.join(first)}")
 
 
 def no_edit(p: Path, name: str) -> str:
     """Why an edit tool leaves this file alone, or ""."""
     n = size(p)
-    return "" if n <= EDIT else (
+    return "" if n <= LIMIT else (
         f"error: [fix-arg] nothing written. {name} is {says(n)}, too big for the edit tools. Write the changed text to a new "
         "file with a command or script that goes through it line by line, and tell the person where it is.")
