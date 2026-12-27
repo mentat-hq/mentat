@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 970 610" width="970" height="610" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif">
 <title id="t">How mentat is built</title>
-<desc id="d">The VS Code extension and the CLI start one Python process, the mentat agent. It holds the orchestrator, the worker, the tools and the approvals, and talks to a llama.cpp server on the same computer.</desc>
+<desc id="d">mentat&#x27;s page and the CLI start one Python process, the mentat agent. It holds the orchestrator, the worker, the tools and the approvals, and talks to a llama.cpp server on the same computer.</desc>
 <rect width="970" height="610" rx="16" fill="#1f1e1c"/>
 <text x="20" y="30" font-size="17" font-weight="600" fill="#e6e1d8" text-anchor="start">How mentat is built</text>
 <rect x="12" y="44" width="946" height="444" rx="14" fill="none" stroke="#57524a" stroke-width="1.3" stroke-linecap="round"/>
@@ -49,7 +49,7 @@
 <path d="M852 527L855 521.5L849 521.5Z" fill="#e8b85a" stroke="#e8b85a" stroke-width="4" stroke-linejoin="round"/>
 <text x="26" y="63" font-size="12.5" font-weight="600" fill="#b3aca0" text-anchor="start">your computer</text>
 <text x="26" y="523" font-size="12.5" font-weight="600" fill="#b3aca0" text-anchor="start">outside</text>
-<text x="40" y="191" font-size="12.5" font-weight="600" fill="#b3aca0" text-anchor="start">VS Code</text>
+<text x="40" y="191" font-size="12.5" font-weight="600" fill="#b3aca0" text-anchor="start">your browser</text>
 <text x="471" y="193" font-size="12.5" font-weight="600" fill="#b3aca0" text-anchor="middle">mentat agent, one Python process</text>
 <text x="118" y="277" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="start" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">messages</text>
 <text x="233" y="309" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">JSON lines</text>
@@ -77,10 +77,10 @@
 <text x="852" y="101.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">model files</text>
 <text x="852" y="117.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">on disk</text>
 <rect x="36" y="200" width="144" height="56" rx="10" fill="#2b2926" stroke="#e8913a" stroke-width="2"/>
-<text x="108" y="225.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">chat panel</text>
-<text x="108" y="241.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">no network access</text>
+<text x="108" y="225.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">mentat's page</text>
+<text x="108" y="241.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">only this account</text>
 <rect x="36" y="290" width="144" height="56" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
-<text x="108" y="315.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">extension host</text>
+<text x="108" y="315.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">mentat web</text>
 <text x="108" y="331.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">starts the agent</text>
 <rect x="36" y="408" width="144" height="62" rx="10" fill="#2b2926" stroke="#e8913a" stroke-width="2"/>
 <text x="108" y="428.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">mentat CLI</text>

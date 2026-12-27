@@ -23,8 +23,8 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
 
 ## Commands
 
-- Try changes without committing: F5 ("Run mentat extension") runs vscode-extension/ and the agent
-  from src/ in ~/mentat-demo (menu says "dev"). Or `python3 scripts/build_vsix.py --try`, then reload the window.
+- Try changes without committing: `uv run mentat web` in a project. Stop the mentat you use first (`systemctl --user stop mentat`),
+  or it opens that one's page.
 - Every change: `uv run --group dev pytest -q`; `node --check vscode-extension/extension.js`;
   `node scripts/webcheck.mjs vscode-extension/extension.js` (evaluates the webview template, catches
   escaping bugs node --check misses). CI runs the same.
@@ -53,9 +53,9 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
 
 - Windows Terminal with WSL (picture paste): CI job `WSL terminal` presses the real keys on a GitHub Windows machine, about 2
   minutes, no laptop. By hand: Actions > WSL terminal > Run workflow. Not covered: dragging a file in, other keyboard layouts.
-- The full setup on a fresh Windows PC: CI job `WSL setup` installs Ubuntu, VS Code, the engine and the smallest model on a GitHub
+- The full setup on a fresh Windows PC: CI job `WSL setup` installs Ubuntu, the engine and the smallest model on a GitHub
   Windows machine, then runs doctor on both sides, about 4 minutes. By hand: Actions > WSL setup > Run workflow.
 
 ## Try a PR
-Menu "Try PR" / `mentat try N|main`: a green PR into VS Code profile "mentat dev" (own venv
-and extension id, devchannel.py); prod untouched. Dev Update = back to main.
+`mentat try N|main` installs a pull request in a venv of its own (devchannel.py) and opens its page beside yours, until Ctrl+C.
+`mentat try --list` shows the green ones. Your own mentat stays as it is.

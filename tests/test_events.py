@@ -1,7 +1,7 @@
-"""src/mentat/events.json is the contract between the agent and the panel (issue 351).
+"""src/mentat/events.json is the contract between mentat and its page (issue 351).
 
-It lists every message `type` that crosses between the agent (python), extension.js and the webview scripts, and
-which side uses each. This test fails when code uses a type the file does not list, when the file lists a side that
+It lists every message `type` that crosses between mentat (python: the agent, and webhost.py, which passes
+them on) and its page (ui/src and the scripts in src/mentat/page), and which side uses each. This test fails when code uses a type the file does not list, when the file lists a side that
 does not use it, or when it lists a type nobody uses. Add the type to events.json first, then use it.
 Only the type names are checked, not the payloads.
 """
@@ -14,6 +14,7 @@ EVENTS = json.loads((ROOT / "src" / "mentat" / "events.json").read_text())["even
 # "type" literals in python that are not events (tool schemas, a private queue marker)
 NOT_EVENTS = {"image_url", "json_object", "text",  # message parts sent to llama-server
               "object", "string", "function", "integer", "array", "boolean", "number", "_wake"}
+BUILT = "/* Built by ui/build.mjs"  # made from ui/src
 PY = re.compile(r'"type": ?"([a-z_]+)"')
 JS = re.compile(r'(?:\btype|\.type) ?(?:===|==|!==|!=) ?"([a-z_]+)"|\btype: ?"([a-z_]+)"|\bcase "([a-z_]+)"')
 
@@ -35,12 +36,9 @@ def _js(paths) -> set[str]:
 
 
 def uses() -> dict[str, set[str]]:
-    ext = ROOT / "vscode-extension"
-    return {
-        "agent": _py(),
-        "extension": _js([ext / "extension.js", ext / "tab.js", ext / "settings/panel.js"]),
-        "panel": _js(sorted((ext / "media").rglob("*.js")) + [ext / "webview.js"]),
-    }
+    page = ROOT / "src" / "mentat" / "page"
+    ours = [f for f in page.rglob("*.js") if not f.read_text().startswith(BUILT)]
+    return {"mentat": _py(), "page": _js([*ours, *(ROOT / "ui" / "src").rglob("*.ts"), *(ROOT / "ui" / "src").rglob("*.tsx")])}
 
 
 def test_every_type_in_the_code_is_listed():

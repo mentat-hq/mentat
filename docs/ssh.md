@@ -46,7 +46,7 @@ on every host, and the card names the file. Looking after a job that mentat star
 
 ## Prompts
 
-ssh's own questions become cards in the panel instead of failures:
+ssh's own questions become cards on the page instead of failures:
 
 - **New host key:** the card shows the strongest fingerprint (others on hover) with Trust / Decline. A
   trusted key goes to `~/.config/mentat/known_hosts`, which is checked along with the host's own known-hosts

@@ -19,11 +19,11 @@
   password / sudo prompts as `ssh_prompt` cards, tmux jobs (`remote_job_start/status`), live activity
   (`ACTIVITY`: what runs now, Stop) and the one-click terminal (`terminal_argv`). docs/ssh.md.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
-- `ui/`: the chat panel with its Settings page and the worker's tab, in Solid 2.0 and TSX. `node ui/build.mjs` (needs `npm ci --ignore-scripts --prefix ui`
-  once; `--watch` while you work) compiles them into `media/views.js`, `media/worker/views.js` and `media/chats/views.js`, which are committed: users need no
+- `ui/`: the page with its Settings, in Solid 2.0 and TSX. `node ui/build.mjs` (needs `npm ci --ignore-scripts --prefix ui`
+  once; `--watch` while you work) compiles them into `page/app.js` and `page/media/views.js`, which are committed: users need no
   Node, and CI checks the types and compares the files with the source. Never edit or merge those by hand; build again.
-  `src/settings/`: the Settings page, shown by `src/panel/views/Settings.tsx`, answered by `vscode-extension/settings/panel.js`.
-  `src/panel/`: `host.ts` (VS Code), `events.ts` (message types), `on.ts` (messages in), `store.ts` (all shared state, changed only
+  `src/settings/`: the Settings page, shown by `src/panel/views/Settings.tsx`, answered by `src/mentat/websettings.py`.
+  `src/panel/`: `host.ts` (the way to mentat), `events.ts` (message types), `on.ts` (messages in), `store.ts` (all shared state, changed only
   with `put()`), `views/`. `put()` sets and flushes: call it from handlers, never in a component body or an effect. Read a value inside the markup, not in the component's
   body, or it never updates: the headless tests fail on it. Call `flush()`
   before you measure or focus. More: `ui/node_modules/solid-js/skills/`.
@@ -33,8 +33,9 @@
   Worker view: fixed progress line under the header (click = full step list overlay), same live line as the chat.
   Worker prompt starts with WORKER_ROLE (it is fedaykin; steers are labelled "(From the person ...)" or "(From
   mentat ...)"); a message typed in the worker view is also copied to the conductor; reports reach the conductor
-  as "fedaykin's report: ...". Real check: scripts/uicheck/real/worker-chat.json.
-- `vscode-extension/extension.js`: extension host (spawns `mentat --json`, `_onAgentEvent`,
-  `_onWebviewMessage`, menus) + `_getHtml`, which fills `media/panel.html`.
+  as "fedaykin's report: ...".
+- `src/mentat/web.py`: the page's door (address, one-time code, key, event stream). `webhost.py`: what stands behind it (runs
+  `mentat --json`, `_from_page` rebuilds each message the page may send) with a module for each part: `webfiles.py`,
+  `webprojects.py`, `websettings.py`, `webengine.py`. `starter.py`: the icon in your apps, the start with the computer.
 - `bench/selfhost/`: self-hosting benchmark (docs/self-hosting-benchmark.md).
-- `scripts/uicheck/`: headless UI tests (see docs/testing.md). `scripts/build_vsix.py`: build/bump/install.
+- `scripts/uicheck/`: headless UI tests (see docs/testing.md).

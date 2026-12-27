@@ -20,7 +20,6 @@ import subprocess
 import sys
 import threading
 import time
-import zipfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
@@ -465,27 +464,15 @@ def _context(m: dict) -> dict | None:
 
 # ---------- the page's files ----------
 
-def media() -> Callable[[str], bytes]:
-    """Reads one of the panel's files: from a checkout, or from the extension that an installed mentat carries."""
-    folder, packed = HERE.parents[1] / "vscode-extension" / "media", HERE / "ext" / "mentat-agent.vsix"
-    if folder.is_dir() and not packed.is_file():
-        return lambda name: (folder / name).read_bytes()
-
-    def read(name: str) -> bytes:
-        with zipfile.ZipFile(packed) as z:
-            return z.read(f"extension/media/{name}")
-    return read
-
-
 SLOTS = {"paletteCssUri": "palette.css", "railCssUri": "rail.css", "cssUri": "panel.css", "settingsCssUri": "settings.css",
          "workerCssUri": "worker.css", "railJsUri": "rail.js", "mdJsUri": "markdown.js", "viewsJsUri": "views.js"}
 
 
 def page_and_files(first: Callable[[], str] = str) -> tuple[Callable[[str, str], str], dict[str, bytes]]:
-    read = media()
-    files = {name: read(name) for name in SLOTS.values()} | {f.name: f.read_bytes() for f in PAGE.iterdir() if f.suffix in (".js", ".css")}
+    media = PAGE / "media"
+    files = {name: (media / name).read_bytes() for name in SLOTS.values()} | {f.name: f.read_bytes() for f in PAGE.iterdir() if f.suffix in (".js", ".css")}
     styles = "".join(f'<link rel="stylesheet" href="/media/{n}">\n' for n in sorted(files) if n.endswith(".css") and n not in SLOTS.values() and n != "theme.css")
-    html = read("panel.html").decode()
+    html = (media / "panel.html").read_text(encoding="utf-8")
     html = html.replace("<head>", '<head>\n<title>mentat</title>\n<link rel="stylesheet" href="/media/theme.css">', 1)
     html = html.replace("</head>", styles + "</head>", 1)  # after the panel's own
     html = re.sub(r"<body[^>]*>", lambda m: m.group(0) + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
