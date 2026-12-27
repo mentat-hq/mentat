@@ -1,6 +1,9 @@
 // One file's unified diff as rows to draw, with the words that changed in lines that have a new self.
 import type { Span } from "./filecode";
 
+/** A changed file, as mentat lists it. */
+export interface Change { path: string; state: "new" | "edited" | "deleted" | "renamed"; added: number; removed: number }
+
 export interface DiffRow { kind: "add" | "del" | "same" | "gap"; old: number; now: number; text: string; words: () => readonly Span[] }
 
 const WORDS = 200, AHEAD = 6, RUN = 100;  // words compared on each side, new lines looked through for an old one's new self, lines of one change
