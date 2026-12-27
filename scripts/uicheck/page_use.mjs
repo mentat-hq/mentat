@@ -57,8 +57,6 @@ async function main() {
   await shot("card");
   ok(read("checkout.py").includes("amount > FREE"), "a change shows beside the chat before the yes");
   await page.reload();
-  await gone("#fileView");
-  await click(".card button", "Open diff");
   await shows("#fileView", "amount >= FREE");
   ok(true, "also after a reload while it waits");
   await click(".card button", "Accept");
@@ -97,7 +95,7 @@ async function main() {
   await until("the file that fits", async () => (await tree()).join() === "src,cart.py");
   await key("Enter");
   await shows("#fileView", "items = []");
-  await click("#fileView button", "Close");
+  await click("#fileView .fv-btn", "Close");
   await gone("#fileView");
   await click("#left button", "Files");
   await shows("#left .chat", "ship free");

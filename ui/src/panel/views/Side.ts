@@ -8,7 +8,7 @@ import { focusFirst } from "../first";
 import { emptyChat } from "../run";
 import { inTab, isDetails } from "../place";
 import { all, put, s } from "../store";
-import { input } from "./Composer";
+import { input, nextMode, stopRun } from "./Composer";
 import { chat } from "./Log";
 import { ovPress, tabsOpen, waiting } from "./Overview";
 import { closeSettings, settingsOpen } from "./Settings";
@@ -96,6 +96,7 @@ function openChat(id: string): void {
 /** A click in mentat's section of VS Code's Explorer. */
 export function chatsAct(act: string, id: string): void {
   if (act === "new") newChat(); else if (act === "find") findChat(); else if (act === "ghost") ghostChat(); else if (act === "overview") overview(); else if (act === "open") openChat(id);
+  else if (act === "mode") nextMode(); else if (act === "stop") stopRun(); else if (act === "last") chat.step(-1); else if (act === "next") chat.step(1);
 }
 
 export function mountSide(): void {

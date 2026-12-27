@@ -15,7 +15,7 @@ interface Doc {
   path: string; rev: string; locked: string;
   asks: boolean;  // mentat waits for a yes to a change of it
   ed: Editor | null;
-  open: boolean;
+  open: boolean; left: boolean;  // left: its tab is closed
   busy: Promise<void> | null;  // a save under way
   timer: number; saves: number;
   clash: Got | null;  // the file as something else made it, while there is typing that isn't saved
@@ -24,12 +24,12 @@ interface Doc {
 const PAUSE = 1000, PATIENCE = 2000;  // ms after the last key; ms that a message to mentat waits for a save at most
 
 const docs = new Map<string, Doc>();
-const [seen, setSeen] = createSignal({ path: "", dot: false, clash: false, foot: "", away: false });  // away: to be changed only in the person's own editor; of the open one
+const [seen, setSeen] = createSignal({ path: "", typed: "", clash: false, foot: "", away: false });  // away: to be changed only in the person's own editor; of the open one
 let now: Doc | null = null, loading: Promise<void> | null = null;
 
 function show(): void {
   const d = now;
-  setSeen({ path: d?.path ?? "", dot: Boolean(d?.ed?.unsaved()), clash: Boolean(d?.clash), foot: d ? d.clash ? "" : d.why || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "", away: Boolean(d?.locked && !d.clash && !d.why) });
+  setSeen({ path: d?.path ?? "", typed: unsaved().map((x) => x.path).join("\n"), clash: Boolean(d?.clash), foot: d ? d.clash ? "" : d.why || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "", away: Boolean(d?.locked && !d.clash && !d.why) });
   flush();
 }
 const locks = (d: Doc): void => d.ed?.lock(Boolean(d.locked) || d.asks);
@@ -79,7 +79,7 @@ function closed(d: Doc): void {
   if (!waits(d)) { hush(d); if (!d.open) docs.delete(d.path); return; }
   if (d.open) return;
   const name = d.path.split(/[\\/]/).pop() ?? d.path;
-  notice({ notice: "unsaved " + d.path, level: "warn", text: `${name} isn't saved. ${d.clash ? "It changed while you typed." : d.why}`, act: { label: "Open it", press: () => tell({ type: "open_path", path: d.path }) } });
+  notice({ notice: "unsaved " + d.path, level: "warn", text: `${name} isn't saved. ${d.clash ? "It changed while you typed." : d.why || d.locked}`, act: { label: "Open it", press: () => tell({ type: "open_path", path: d.path }) } });
 }
 /** Before another project opens: false when the person would rather look after what can't be saved. */
 export async function mayLeave(): Promise<boolean> {
@@ -101,7 +101,8 @@ export function give(path: string, got: Got): void {
   if (!d) return;
   d.locked = got.locked ?? "";
   const { ed } = d, rev = got.rev ?? "";
-  if (ed && ed.text() !== got.text && waits(d)) {
+  if (d.locked && waits(d)) { /* what was typed stays as it is until the file can be written again */ }
+  else if (ed && ed.text() !== got.text && waits(d)) {
     if (rev !== d.rev) d.clash = got;
   } else {
     if (ed && ed.text() === got.text) ed.saved(got.text); else ed?.setText(got.text);
@@ -110,12 +111,22 @@ export function give(path: string, got: Got): void {
   locks(d);
   show();
 }
-/** The text of a file that mentat can't give any more. false: nothing typed would be lost. */
-export function gone(path: string, why: string): boolean {
+/** mentat can't give the file any more, as when it was deleted: its text stays to read. "open": it is on the page. null: there is none here. */
+export function gone(path: string, why: string): Got | "open" | null {
   const d = docs.get(path);
-  if (!d || !waits(d)) return false;
-  d.why = why; show();
-  return true;
+  if (!d?.ed) return null;
+  if (!d.open) return { text: d.ed.text(), rev: d.rev, locked: why };
+  d.why = why;
+  if (!waits(d)) { d.locked = why; locks(d); }
+  show();
+  return "open";
+}
+/** Its tab is closed. A save under way says itself when it fails; what can't even be tried is said here. */
+export function left(path: string): void {
+  const d = docs.get(path);
+  if (!d) return;
+  if (d.open) d.left = true;  // it is drawn until the next one is here
+  else if (waits(d) && (d.clash || d.locked)) closed(d);
 }
 function pick(mine: boolean): void {
   const d = now, theirs = d?.clash;
@@ -128,24 +139,24 @@ function pick(mine: boolean): void {
 // ---------- the open one ----------
 
 export const editing = (): Editor | null => now?.ed ?? null;
-/** A dot that is there while something isn't saved. */
-export const Dot = (): JSX.Element => <i class={["ed-dot", { on: seen().dot }]} role={seen().dot ? "img" : undefined} aria-label={seen().dot ? "Not saved yet" : undefined} />;
+/** Something typed there isn't saved. */
+export const typedIn = (path: string): boolean => seen().typed.split("\n").includes(path);
 
 /** line: marked and brought into view. near: only brought into view. */
-export const Text = (p: { path: string; got: Got; line: number; near: number; more: boolean; ready: () => void; onMark: (line: number) => void }): JSX.Element => {
+export const Text = (p: { path: string; got: Got; line: number; near: number; more: boolean; ready: () => void; onType: () => void; onMark: (line: number) => void }): JSX.Element => {
   let box: HTMLDivElement | undefined;
   const { path } = p;
-  const d: Doc = docs.get(path) ?? { path, rev: "", locked: "", asks: false, ed: null, open: true, busy: null, timer: 0, saves: 0, clash: null, why: "" };
-  docs.set(path, d); d.open = true; now = d;
-  let left = false;
+  const d: Doc = docs.get(path) ?? { path, rev: "", locked: "", asks: false, ed: null, open: true, left: false, busy: null, timer: 0, saves: 0, clash: null, why: "" };
+  docs.set(path, d); d.open = true; d.left = false; now = d;
+  let off = false;
   onSettled(() => {
     void Promise.all([code(), calm(path)]).then(() => {
-      if (left || !box) return;
+      if (off || !box) return;
       if (!window.mentatEditor) { d.why = "The editor didn't load. Open the file again."; show(); return; }
       const { got } = p;
       if (!waits(d)) d.rev = got.rev ?? "";
       d.ed = new window.mentatEditor.Editor(box, { text: got.text, name: path, onSave: () => void save(d), onMark: (line) => p.onMark(line),
-        onType: () => { clearTimeout(d.timer); d.timer = window.setTimeout(() => void save(d), PAUSE); d.why = ""; show(); } });
+        onType: () => { clearTimeout(d.timer); d.timer = window.setTimeout(() => void save(d), PAUSE); d.why = ""; show(); p.onType(); } });
       give(path, got);
       if (p.line || p.near) d.ed.show(p.line || p.near, Boolean(p.line));
       p.ready();
@@ -153,12 +164,12 @@ export const Text = (p: { path: string; got: Got; line: number; near: number; mo
     });
   });
   onCleanup(() => {
-    left = true; d.open = false;
+    off = true; d.open = false;
     if (now === d) now = null;
     d.ed?.close();
     if (docs.get(path) !== d) return;  // another project is open
     if (waits(d)) void save(d); else docs.delete(path);
-    queueMicrotask(show);  // Solid takes no writes while it clears a part away
+    queueMicrotask(() => { if (d.left) left(path); show(); });  // Solid takes no writes while it clears a part away
   });
   return <><div class="ed" ref={(el) => { box = el; }} />
     <Show when={seen().clash} fallback={<Show when={seen().foot || (p.more ? "Only the first part is shown: this file is too big." : "")}>{(foot) => <Show when={seen().away} fallback={<p class="fv-foot">{foot()}</p>}>

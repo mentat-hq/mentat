@@ -4,7 +4,7 @@ import { createSignal, flush, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { notice } from "./Dialogs";
-import { asked, calm, Dot, drop, editing, give, gone, mark, savesOf, Text } from "./Editor";
+import { asked, calm, drop, editing, give, gone, left, mark, savesOf, Text } from "./Editor";
 import type { Got, Mark } from "./Editor";
 import { parseDiff } from "./filediff";
 import type { Change, DiffRow } from "./filediff";
@@ -15,8 +15,9 @@ import type { Sheet } from "./filesheet";
 import { closeFind, FileText, focusText, openFind, startAt, stayAt, topLine } from "./FileText";
 import { ask, hear, local, post, tell } from "./host";
 import type { Msg } from "./host";
+import { beside, keep, lastUsed, openTabs, setAll, show as showTab, tabOf, Tabs, take, takeBack, usedBefore } from "./Tabs";
+import type { Tab, View } from "./Tabs";
 
-type View = "file" | "change";
 /** line: the asked one, marked. near: only where to look. card: the approval whose change this is, still to be allowed. */
 interface At { view: View; path: string; line: number; near: number; card: string }
 /** What is drawn: it stays until the next one is here, so nothing flashes. */
@@ -44,7 +45,10 @@ const changeOf = (path: string): Change | undefined => changes().find((c) => c.p
 
 // ---- What is open ----
 
-function go(next: Partial<At> & { view: View }): void {
+/** still: the keyboard stays where it is. */
+function go(next: Partial<At> & { view: View }, still = false): void {
+  const same = openTabs().find((t) => short(t.path) === short(next.path ?? ""));
+  if (same) next = { ...next, path: same.path };  // by its full path or a short one: one tab
   if (!at()) {
     before = document.activeElement;
     page.add("fv-open");
@@ -53,24 +57,72 @@ function go(next: Partial<At> & { view: View }): void {
   if (page.contains("set-open")) tell({ type: "chats_act", act: "open", id: "" });  // Settings lies over everything
   if ((at()?.card ?? "") !== (next.card ?? "")) tell({ type: "diff_shown", id: cards.get(next.card ?? "")?.id ?? "" });  // the card hides its own button
   setAt({ path: "", line: 0, near: 0, card: "", ...next });
+  if (next.path) showTab(next.path, next.view, next.card ?? "");
   flush();
+  remember();
   if (body()?.file && body()?.key === "file " + next.path && (next.line || next.near)) editing()?.show(next.line || next.near || 0, Boolean(next.line));
-  focusView();
+  if (!still) focusView();
   void load();
   if (next.path) tell({ type: "file_shown", path: short(next.path) });
 }
-const focusView = (): void => { if (body()?.file) editing()?.focus(); else if (body()?.sheet) focusText(); else root.querySelector<HTMLElement>(".fv-body")?.focus(); };
+const focusView = (): void => {
+  const now = at();
+  // What is still drawn may be the file before: its keys would go there.
+  if (!now || body()?.key !== now.view + " " + now.path) root.querySelector<HTMLElement>(".fv-body")?.focus(); else focusBody();
+};
+const focusBody = (): void => { if (body()?.file) editing()?.focus(); else if (body()?.sheet) focusText(); else root.querySelector<HTMLElement>(".fv-body")?.focus(); };
+/** The keyboard is in the file, or nowhere. Not on a tab, where the arrow keys go along. */
+const holds = (): boolean => { const el = document.activeElement; return el === document.body || (root.contains(el) && !el?.closest(".fv-tabs")); };
 /** back: false when the panel has put something else here, which has the keyboard then. */
+export const focusFile = (): void => focusView();
 function close(back = true): void {
-  if (!at()) return;
+  const path = at()?.path;
+  if (path === undefined) return;
   if (at()?.card) tell({ type: "diff_shown", id: "" });
   turn++;
   setAt(null); setBody(null);
   page.remove("fv-open");
   flush();
+  remember();
   window.dispatchEvent(new Event("mentat-side"));
+  left(path);
   if (back) (before instanceof HTMLElement && before !== document.body && before.isConnected && before.offsetParent ? before : document.getElementById("input"))?.focus({ preventScroll: true });
 }
+// ---- Its tabs ----
+
+const toTab = (t: Tab | undefined, still = false): void => { if (t && t.path !== at()?.path) go({ view: t.view, path: t.path, card: its(t) }, still); };
+/** Its card, while that waits. The numbers start again with mentat, so the file counts too. */
+const its = (t: Tab): string => (waiting.has(t.card) && short(cards.get(t.card)?.path ?? "") === short(t.path) ? t.card : "");
+/** Without a path: the shown one. With the last one the column closes. */
+export function closeTab(path = at()?.path ?? ""): void {
+  if (!tabOf(path)) return;
+  const shown = at()?.path === path, next = take(path);
+  if (shown) { if (next) toTab(next); else close(); } else focusView();
+  left(path);
+  remember();
+}
+export const nextTab = (step: number): void => { const now = at(); if (now) toTab(beside(now.path, step)); };
+export const tabAt = (n: number): void => { if (at()) toTab(openTabs()[n]); };
+export const tabBefore = (): void => { if (at()) toTab(usedBefore()); };
+export const tabBack = (): void => toTab(takeBack());
+export const keepTab = (): void => { keep(at()?.path ?? ""); remember(); };
+/** The column away and, with its tabs, back. */
+export const turnColumn = (): void => { if (at()) close(); else toTab(lastUsed()); };
+
+/** For a reload of the page. */
+const TABS = "mentat-tabs";
+let owed: Tab | null = null;  // its card isn't here yet
+function remember(): void { if (folder) sessionStorage.setItem(TABS, JSON.stringify({ folder, on: at()?.path ?? "", tabs: openTabs() })); }
+function backAgain(): void {
+  let was: { folder?: unknown; on?: unknown; tabs?: unknown };
+  try { was = obj(JSON.parse(sessionStorage.getItem(TABS) ?? "")); } catch { return; }
+  if (was.folder !== folder || !Array.isArray(was.tabs) || openTabs().length) return;
+  setAll(was.tabs.map(obj).map((t) => ({ path: str(t.path), view: t.view === "change" ? "change" : "file", card: str(t.card), keep: t.keep === true })));
+  const shown = tabOf(str(was.on));
+  if (!shown || page.contains("side-open")) return;
+  if (shown.card && !its(shown)) owed = shown; else toTab(shown, true);
+}
+
 /** line: marked and brought into view. */
 export function openFile(path: string, line = 0): void { if (path) go({ view: "file", path, line, near: line }); }
 export function openChange(path: string): void { go({ view: "change", path }); }
@@ -91,7 +143,7 @@ async function load(): Promise<void> {
   const key = now.view + " " + now.path;
   const show = (b: Omit<Body, "key">): void => {
     if (mine !== turn) return;
-    const was = body(), same = was?.key === key ? was : undefined, held = root.contains(document.activeElement) || document.activeElement === document.body;
+    const was = body(), same = was?.key === key ? was : undefined, held = holds();
     if (same?.file && b.file) { give(now.path, b.file.got); return; }
     if (same?.sheet && b.sheet && same.sheet.texts.join("\n") === b.sheet.texts.join("\n")) return;
     if (!same) lines = new Map();
@@ -108,7 +160,14 @@ async function load(): Promise<void> {
     if (saves !== savesOf(now.path)) { void load(); return; }  // from before a save
     if (got.text !== undefined) show({ file: { path: now.path, got: { ...got, text: got.text } }, more: got.more ?? false });
     else if (got.picture?.startsWith("data:image/")) show({ picture: got.picture });
-    else if (!gone(now.path, got.why ?? "")) show({ why: got.why || "That file can't be shown here." });
+    else {
+      const kept = gone(now.path, got.why ?? "");
+      await list;
+      if (mine !== turn) return;
+      if (kept && kept !== "open") show({ file: { path: now.path, got: kept } });
+      else if (!kept && changeOf(now.path)?.state === "deleted") { turnTo("change"); return; }  // what it was
+      else if (!kept) show({ why: got.why || "That file can't be shown here." });
+    }
     await list;
     await loadMarks();
   } else {
@@ -146,6 +205,16 @@ function marksOf(rows: readonly DiffRow[]): Map<number, Mark> {
 
 // ---- The page ----
 
+/** Large: the chat beside it is only as wide as it needs (left.css). It lasts for a reload, as the sides do (Left.tsx). */
+const LARGE = "mentat-large";
+const [large, setLarge] = createSignal(false);
+function setSize(on: boolean): void {
+  setLarge(on); flush();
+  page.toggle("fv-large", on);
+  sessionStorage.setItem(LARGE, on ? "1" : "0");
+  window.dispatchEvent(new Event("resize"));  // the rail beside the chat goes along
+}
+
 const nameOf = (path: string): string => path.split(/[\\/]/).pop() || path;
 const folderOf = (path: string): string => path.split(/[\\/]/).slice(0, -1).join("/") || (path.startsWith("/") ? "/" : "");
 const Stats = (p: { added: number; removed: number }): JSX.Element =>
@@ -155,30 +224,32 @@ const Button = (p: { icon: FileIconName; tip: string; on?: boolean; word?: strin
   <button type="button" class={["fv-btn", p.cls]} aria-label={p.word ?? p.tip.split(/\n| \(/)[0]} aria-pressed={p.on === undefined ? undefined : p.on ? "true" : "false"} data-tip={p.tip} onClick={() => p.press()}>
     <FileIcon name={p.icon} /><Show when={p.word}><span>{p.word}</span></Show></button>;
 
-function FileHead(p: { at: At }): JSX.Element {
+/** Where the file is, and which side of it is shown. */
+function PathRow(p: { at: At }): JSX.Element {
   const change = () => {
     const asks = cards.get(p.at.card);
     if (!asks) return changeOf(p.at.path);
     const rows = parseDiff(asks.diff), n = (kind: string) => rows.filter((r) => r.kind === kind).length;
     return { state: /^@@ -0,0 /m.test(asks.diff) ? "new" as const : "edited" as const, added: n("add"), removed: n("del") };
   };
-  return <><span class="fv-title" data-tip={short(p.at.path)}><b>{nameOf(p.at.path)}</b><Dot /><span>{folderOf(short(p.at.path))}</span></span>
+  const folders = () => folderOf(short(p.at.path)).split("/").filter(Boolean).join(" / ");
+  return <div class="fv-path"><span class="fv-title"><Show when={folders()}><span><bdi>{folders()} /</bdi></span></Show><b>{nameOf(p.at.path)}</b></span>
     <Show when={change()}>{(c) => <><Stats added={c().added} removed={c().removed} />
       <Show when={c().state !== "deleted" && !(p.at.card && c().state === "new")}><span class="fv-turn" role="group" aria-label="What to show">
         <Button icon="change" tip="Change" on={p.at.view === "change"} press={() => turnTo("change")} />
         <Button icon="whole" tip="Whole file" on={p.at.view === "file"} press={() => turnTo("file")} /></span></Show></>}</Show>
-  </>;
+  </div>;
 }
 
 const Page = (): JSX.Element => <Show when={at()}>{(now) => <>
-  <div class="fv-head">
-    <Button icon="list" tip="All changes" press={() => tell({ type: "tree", mode: "changes" })} />
-    <FileHead at={now()} />
+  <Tabs on={now().path} gone={(path) => changeOf(path)?.state === "deleted"} tip={short} go={toTab} close={closeTab}>
+    <Button icon="large" tip="More room for the file" on={large()} cls="fv-big" press={() => setSize(!large())} />
     <Button icon="close" tip={now().view === "file" ? "Close" : "Close (Esc)"} press={close} />
-  </div>
+  </Tabs>
+  <PathRow at={now()} />
   <div class="fv-body" tabindex="-1">
-    <Show when={body()?.file} keyed>{(file) => <Text path={file.path} got={file.got} line={now().line} near={now().near} more={body()?.more ?? false}
-      ready={() => { mark(file.path, lines); hold(); if (root.contains(document.activeElement) || document.activeElement === document.body) focusView(); }} onMark={(line) => turnTo("change", line)} />}</Show>
+    <Show when={body()?.file} keyed>{(file) => <Text path={file.path} got={file.got} line={now().line} near={now().near} more={body()?.more ?? false} onType={keepTab}
+      ready={() => { mark(file.path, lines); hold(); if (holds()) focusView(); }} onMark={(line) => turnTo("change", line)} />}</Show>
     <Show when={body()?.sheet}>{(sheet) => <FileText sheet={sheet()} name={nameOf(now().path)} />}</Show>
     <Show when={body()?.picture}>{(src) => <div class="fv-picture"><img src={src()} alt={nameOf(now().path)} /></div>}</Show>
     <Show when={body()?.why}>{(why) => <div class="fv-why"><p>{why()}</p><Show when={!body()?.sheet}><Button icon="editor" tip="Opens this file there" word="Open in my editor" cls="fv-edit" press={toEditor} /></Show></div>}</Show>
@@ -196,14 +267,25 @@ function key(e: KeyboardEvent): void {
   if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
 }
 
+/** The shown card is over without a yes: its change is nothing to go back to. */
+function overCard(): void {
+  const path = at()?.path ?? "";
+  if (tabOf(path)?.keep) { go({ view: "file", path }, true); return; }
+  const next = take(path);
+  if (next) toTab(next, true); else close(false);
+}
 /** The files with a change that waits for a yes. */
 const hold = (): void => { const its = new Set([...waiting].map((id) => short(cards.get(id)?.path ?? ""))); asked((path) => its.has(short(path))); };
 let soon = 0;
 const again = (): void => { clearTimeout(soon); if (at()) soon = window.setTimeout(() => void load(), 120); };
+/** Another project. */
+function leave(): void { cards.clear(); worktree = ""; folder = ""; drop(); close(); drop(); setAll([]); }
 async function askFolder(): Promise<void> {
   const now = str((await ask<{ now?: string }>({ type: "projects" })).now);
-  if (folder && now !== folder) { cards.clear(); worktree = ""; drop(); close(); drop(); }
+  if (folder && now !== folder) leave();
+  const first = !folder;
   folder = now;
+  if (first) backAgain();
 }
 
 export function mountFiles(): void {
@@ -214,6 +296,7 @@ export function mountFiles(): void {
   document.body.append(root);
   render(Page, root);
   document.addEventListener("keydown", key, true);
+  if (sessionStorage.getItem(LARGE) === "1") setSize(true);
   // Whatever the panel opens in the column takes it over (Side.ts, showRight).
   new MutationObserver(() => { if (at() && !page.contains("fv-open")) close(false); }).observe(document.body, { attributeFilter: ["class"] });
   window.addEventListener("focus", again);  // back from the editor, where the file may have changed
@@ -222,7 +305,7 @@ export function mountFiles(): void {
   local("show_diff", (m) => { const c = cards.get(card(m)); if (c) go({ view: "change", path: c.path, card: card(m) }); });
   local("approval", (m) => {  // only looked at: yes, and the change is about to be the file's; no, and it is nothing
     waiting.delete(card(m)); hold();
-    if (at()?.card && at()?.card === card(m)) { if (m.approved) setAt((x) => x && { ...x, card: "" }); else close(false); flush(); }
+    if (at()?.card && at()?.card === card(m)) { if (m.approved) setAt((x) => x && { ...x, card: "" }); else overCard(); flush(); }
     return false;
   });
   const answered = (m: Msg): void => { if (m.id === undefined) waiting.clear(); else waiting.delete(card(m)); hold(); };
@@ -231,12 +314,12 @@ export function mountFiles(): void {
     worktree: (m) => { worktree = str(m.path); again(); },
   };
   for (const [type, on] of Object.entries(keep)) hear(type, on);
-  hear("restored", (m) => { waiting.clear(); hold(); for (const e of Array.isArray(m.run) ? m.run.map(obj) : []) keep[str(e.type)]?.({ ...e, type: str(e.type) }); again(); });  // after a reload the run comes in one piece
+  hear("restored", (m) => { waiting.clear(); hold(); for (const e of Array.isArray(m.run) ? m.run.map(obj) : []) keep[str(e.type)]?.({ ...e, type: str(e.type) }); again(); if (owed && !at()) toTab(owed, true); owed = null; });  // after a reload the run comes in one piece
   for (const type of ["done", "error", "cancelled", "skipped", "card_answered"]) hear(type, answered);
-  for (const type of ["cancelled", "skipped", "card_answered"]) hear(type, (m) => { if (at()?.card && (m.id === undefined || card(m) === at()?.card)) close(false); });
+  for (const type of ["cancelled", "skipped", "card_answered"]) hear(type, (m) => { if (at()?.card && (m.id === undefined || card(m) === at()?.card)) overCard(); });
   for (const type of ["open_path", "rules_file", "presets_file"]) hear(type, (m) => { openFile(str(m.path), num(m.line)); if (m.reset) notice({ text: "mentat's rules are the built-in ones again." }); });
   hear("file_saved", () => void loadChanges().then(loadMarks));
   hear("edit", again); hear("done", again); hear("cancelled", again);
   hear("ready", () => void askFolder());
-  hear("project", (m) => { listed++; cards.clear(); worktree = ""; folder = str(m.path); waiting.clear(); drop(); close(); drop(); });
+  hear("project", (m) => { listed++; waiting.clear(); leave(); folder = str(m.path); });
 }
