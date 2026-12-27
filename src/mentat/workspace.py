@@ -1349,6 +1349,7 @@ class Workspace:
                 scratch = scratch_for(self.ui, command)
                 box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root)} if zones else {}
                 signin.LAST.why = ""
+                had = sietch.repositories(zones) if zones and not isinstance(zones, ReadOnly) else None  # first: it can end the room
                 argv = (None if not zones else (None if isinstance(zones, ReadOnly) else signin.beside(command, zones, self.root, self.access, env, **box))
                         or sandbox_argv(command, zones, self.root, **box))
                 if zones and argv is None and not isinstance(zones, ReadOnly):
@@ -1356,7 +1357,7 @@ class Workspace:
                         return self.run_command(orig, timeout, _ask=sietch.stopped_why())
                     from .skipped import unboxed
                     unboxed(self.ui)
-                had = sietch.repositories(zones) if argv and not isinstance(zones, ReadOnly) else None
+                had = had if argv else None
                 stopped = guard_log() if argv else ""
                 if stopped:
                     env["MENTAT_GUARD_LOG"] = stopped
