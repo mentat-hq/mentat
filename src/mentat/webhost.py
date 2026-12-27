@@ -495,11 +495,12 @@ def page_and_files(first: Callable[[], str] = str) -> tuple[Callable[[str, str],
     html = (media / "panel.html").read_text(encoding="utf-8")
     html = html.replace("<head>", f'<head>\n<title>mentat</title>\n{tab_icon()}\n<link rel="stylesheet" href="/media/theme.css">', 1)
     html = html.replace("</head>", styles + "</head>", 1)  # after the panel's own
-    html = re.sub(r"<body[^>]*>", lambda m: m.group(0) + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
+    html = re.sub(r"<body[^>]*>", lambda m: m.group(0)[:-1] + ' data-theme="{{theme}}">' + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
     fixed = {**{slot: f"/media/{name}" for slot, name in SLOTS.items()}}
 
     def page(nonce: str, policy: str) -> str:
-        values = {**fixed, "nonce": nonce, "csp": policy, "first": escape(first(), quote=False), "railCls": f"rail-{settings.load()['railStyle']}"}
+        now = settings.load()
+        values = {**fixed, "nonce": nonce, "csp": policy, "first": escape(first(), quote=False), "railCls": f"rail-{now['railStyle']}", "theme": now["theme"]}
         return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], html)
     return page, files
 
