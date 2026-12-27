@@ -65,7 +65,7 @@
   {"assert": "document.activeElement !== document.querySelector('.pick-quote') && document.querySelector('.pick-quote').tabIndex === -1", "msg": "it doesn't take the keyboard"},
   {"hover": ".pick-quote"},
   {"wait": "(() => { const c = getComputedStyle(document.querySelector('.pick-quote')); return c.opacity === '1' && !/rgba|\\/ 0?\\./.test(c.backgroundColor) && getSelection().toString().trim() === 'before'; })()", "msg": "under the pointer it stays solid and the text stays selected"},
-  {"assert": "(() => { const [x, y] = __gap(); return Math.abs(x) <= 1 && Math.abs(y + 25) <= 1; })()", "msg": "it stands right above the word"},
+  {"assert": "(() => { const [x, y] = __gap(); return Math.abs(x) <= 1 && Math.abs(y + 29) <= 1; })()", "msg": "it stands right above the word"},
   {"hover": null},
   {"settle": true},
   {"shot": "word"},

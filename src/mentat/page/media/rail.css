@@ -27,7 +27,7 @@
 }
 .jump-latest.on { opacity: 0.75; pointer-events: auto; }
 .jump-latest:hover { opacity: 1; color: var(--vscode-foreground); background: transparent; transform: translateY(1px); }
-.jump-latest svg { width: 10px; height: 10px; }
+.jump-latest svg { width: 10px; height: 10px; }  /* odd: part of the rail */
 .turn-dot {
   /* Minimap track: turns are short segments on one continuous line (no standalone glyphs that read as
      list bullets). Fixed 10x9 hit area; only padding changes between states, so nothing shifts. */

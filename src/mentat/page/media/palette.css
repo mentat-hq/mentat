@@ -22,6 +22,8 @@ body.vscode-light { --m-file-blue: #3a7d9a; --m-file-red: #b8383d; --m-file-purp
 body { --m-code-key: #b48ead; --m-code-fn: #6cb0d6; --m-code-num: #e39a5b; --m-code-str: color-mix(in srgb, var(--m-sand) 65%, var(--vscode-foreground)); }
 body.vscode-light { --m-code-key: #78499b; --m-code-fn: #1f6389; --m-code-num: #934a11; }
 /* Sizes: the only ones an icon or a button may have (scripts/webcheck.mjs). Icons are drawn in a 16 viewBox with --m-line. */
+/* The icons of 16 units have one line width, whatever their drawing says. */
+:where(svg[viewBox="0 0 16 16"][stroke="currentColor"]) { stroke-width: var(--m-line); }
 body { --m-icon: 16px; --m-icon-s: 12px; --m-line: 1.4; --m-line-s: 1.8; --m-btn: 28px; --m-btn-s: 22px; --m-btn-xs: 16px; --m-row: 30px; --m-r: 6px; --m-r-s: 4px; --m-r-pill: 999px; --m-pad: 10px; --m-cell: 30px;
   --m-text: 13px; --m-text-s: 12px; }
 /* Registered as colours so a mode change cross-fades them once, here: border, tint and icon mixed from them move in

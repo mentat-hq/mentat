@@ -9727,8 +9727,8 @@
     tip: "Quote in your message",
     svg: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5 2.8 7.2l3.7 3.7M3 7.2h6.2a4 4 0 0 1 4 4v1"/></svg>'
   };
-  var W = 25;
-  var H = 24;
+  var W = 28;
+  var H = 28;
   function endsIn(range, box2) {
     if (box2.contains(range.endContainer)) return true;
     const rest2 = range.cloneRange();

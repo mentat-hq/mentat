@@ -38,9 +38,9 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 #left { position: fixed; inset: 0 auto 0 0; z-index: 48; display: flex; flex-direction: column; box-sizing: border-box; width: 250px; padding: 8px; user-select: none;
   border-right: 1px solid var(--vscode-panel-border); background: color-mix(in srgb, var(--mode-soft) 6%, var(--vscode-sideBar-background)); color: var(--vscode-foreground); font-size: 13px; line-height: 1; }
 #left button { margin: 0; border: 0; background: none; color: inherit; font: inherit; opacity: 1; transition: none; }
-#left .row { position: relative; display: flex; align-items: center; gap: 10px; flex-shrink: 0; box-sizing: border-box; width: 100%; height: 30px; padding: 0 8px; border-radius: 7px; text-align: left; cursor: pointer; }
+#left .row { position: relative; display: flex; align-items: center; gap: 10px; flex-shrink: 0; box-sizing: border-box; width: 100%; height: var(--m-row); padding: 0 8px; border-radius: var(--m-r); text-align: left; cursor: pointer; }
 #left .row > span { min-width: 0; overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-#left .row svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .8; }
+#left .row svg { width: var(--m-icon); height: var(--m-icon); flex-shrink: 0; opacity: .8; }
 #left .row:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
 #left .row:is(.on, .open, [aria-current]) { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 #left :is(button, .row):focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
@@ -57,8 +57,8 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 @keyframes l-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #left .state .work { animation: none; } }
 #left .state i { width: 7px; height: 7px; border-radius: 50%; background: var(--mode-accent); }
-#left .l-x { position: absolute; right: 6px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 4px; visibility: hidden; }
-#left .l-x svg { width: 11px; height: 11px; }
+#left .l-x { position: absolute; right: 6px; display: grid; place-items: center; width: var(--m-btn-xs); height: var(--m-btn-xs); padding: 0; border-radius: var(--m-r-s); visibility: hidden; }
+#left .l-x svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); }
 #left .row:not([aria-disabled]):is(:hover, :focus-within) .l-x { visibility: visible; }
 #left .chat:not(.on) > span { margin-right: 20px; }  /* the room of its x, always: nothing moves on hover */
 #left .l-x:is(:hover, :focus-visible) { color: var(--m-danger); }

@@ -32,13 +32,16 @@ for (const [dir, abs] of pages) {
   }
 }
 // Icons and buttons have the sizes of palette.css (--m-icon, --m-btn ...), so every screen looks like one family: no px
-// of their own in a rule for a button, .btn, .yn or svg. On purpose odd: say why in the line, /* odd: reason */.
-// The files done so far; the last one to come ends this list.
-const SIZED = [["page", "dialogs.css"], ["media", "settings.css"]];
-for (const [dir, f] of SIZED) fs.readFileSync(path.join(dir === "page" ? page : media, f), "utf8").split("\n").forEach((line, i) => {
-  const rule = /^([^{]*(?:button|btn|-ib|\.yn|svg)[^{]*)\{(.*)/.exec(line), odd = rule && /(?:^|[;{\s])(?:width|height|min-width|min-height|border-radius|font-size)\s*:\s*\d[\d.]*px/.exec(rule[2]);
-  if (odd && !line.includes("/* odd:")) { ok = false; console.log(`FAILED: ${dir}/${f}:${i + 1} a size of its own (${odd[0].trim()}); use one of palette.css, or say why: /* odd: reason */`); }
-});
+// of their own in a rule for a button, .btn, .yn or svg. On purpose odd: say why in the rule, /* odd: reason */.
+for (const [dir, f] of [["page", "dialogs.css"], ["page", "files.css"], ["page", "left.css"], ["page", "tree.css"], ["media", "settings.css"], ["media", "panel.css"], ["media", "worker.css"], ["media", "rail.css"]]) {
+  const t = fs.readFileSync(path.join(dir === "page" ? page : media, f), "utf8");
+  for (const m of t.matchAll(/([^{};]*)\{([^{}]*)\}(?=([^\n]*))/g)) {
+    if (m[2].includes("--m-icon-s)") && !m[2].includes("--m-line-s)")) { ok = false; console.log(`FAILED: ${dir}/${f}: a small icon needs its line, stroke-width: var(--m-line-s): ${m[1].trim().slice(-60)}`); }
+    if (!/button|btn|-ib\b|\.yn\b|svg/.test(m[1].replace(/\/\*[^]*?\*\//g, "")) || /\/\* odd:/.test(m[0] + m[3])) continue;
+    const odd = /(?:^|[;\s])(?:width|height|min-width|min-height|border-radius|font-size)\s*:\s*\d[\d.]*px/.exec(m[2]);
+    if (odd) { ok = false; console.log(`FAILED: ${dir}/${f}:${t.slice(0, m.index + m[1].length).split("\n").length} a size of its own (${odd[0].replace(/^;/, "").trim()}); use one of palette.css, or say why: /* odd: reason */`); }
+  }
+}
 // Tooltips are mentat's themed one (data-tip, shown by rail.js), never the native title attribute: that is the OS's
 // grey box, unthemed and invisible in screenshots. Any title= or .title = / setAttribute("title") on an element in a
 // page fails (the <title> tag and document.title are fine). Tooltips are short too: six words at most per
