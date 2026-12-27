@@ -49,7 +49,7 @@ def test_other_folders_and_private_files_are_not_there(place):
 @pytest.mark.parametrize("where", ["project", "home", "linked"])
 def test_only_known_caches_are_shared(place, where, monkeypatch):
     home, proj = place
-    monkeypatch.setenv("UV_CACHE_DIR", str(home / ".cache/uv2")), monkeypatch.setenv("HF_HOME", str(home / ".cache"))
+    monkeypatch.setenv("UV_CACHE_DIR", str(home / ".cache/uv2")), monkeypatch.setenv("HF_HOME", str(home / ".cache")), monkeypatch.setitem(sietch._CACHES, "absent", "no-such-program")
     at = home / ".cache"
     for f in ("uv/x", "zsh/zcompdump", "ms-playwright/x", "huggingface/token", "tool/history", "uv2/x"):
         (at / f).parent.mkdir(parents=True, exist_ok=True), (at / f).write_text("old")
@@ -65,7 +65,7 @@ def test_only_known_caches_are_shared(place, where, monkeypatch):
     assert go("echo new > ~/.cache/ms-playwright/x").returncode and go("cat ~/.cache/*/history ~/.cache/huggingface/token").stdout == ""
     assert go("echo new > ~/.cache/uv2/x").returncode == 0 and (at / "uv2/x").read_text() == "new\n"
     assert not Path(approvals._sandbox_cache()).is_relative_to(approvals._sandbox_tmp()) and go(f"touch {approvals._sandbox_cache()}/z").returncode  # out of a command's reach
-    assert (at / "pip").is_dir() and not (at / "bazel").exists()
+    assert (at / "pip").is_dir() and not (at / "absent").exists()
 
 
 @real
