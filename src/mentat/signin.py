@@ -211,10 +211,10 @@ def _tail(step: list[tuple[str, bool]]) -> tuple[list[str], str] | None:
     return [w for w, _ in step[:end]], (" 2>&1" if rest.startswith(">&") else "") + (" " + rest[rest.index("|"):] if "|" in rest else "")
 
 
-# git runs this hook before a push and starts the project's own checks from it: here, in the sandbox.
-_HOOK = ('h=$(git rev-parse --git-path hooks/pre-push); [ -x "$h" ] || exit 0; b=$(git symbolic-ref -q HEAD || echo HEAD); s=$(git rev-parse HEAD); '
+# git runs this hook before a push and starts the project's own checks from it: here, in the sandbox. Not with `git hook run`, which older versions lack.
+_HOOK = ('h=$(git rev-parse --path-format=absolute --git-path hooks/pre-push); [ -x "$h" ] || exit 0; b=$(git symbolic-ref -q HEAD || echo HEAD); s=$(git rev-parse HEAD); '
          'printf "%s %s %s %s\\n" "$b" "$s" "$b" "$(printf %s "$s" | tr 0-9a-f 0)" > "$TMPDIR/push"; '
-         'git hook run --to-stdin="$TMPDIR/push" pre-push -- "$0" "$(git remote get-url --push "$0")"')
+         'u=$(git remote get-url --push "$0"); cd "$(git rev-parse --show-toplevel)" && "$h" "$0" "$u" < "$TMPDIR/push"')
 
 
 def _body(words: list[str]) -> str:
