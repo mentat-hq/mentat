@@ -72,6 +72,15 @@ async function main() {
   await click(".fv-clash button", "Keep mine");
   await until("my text on the disk", async () => read("cart.py").includes("mine_too") && !(await dot()));
   ok(!(await spot(".fv-clash")), "Keep mine saves mine");
+  const mine = read("cart.py"), question = () => until("the question", () => spot(".fv-clash button", "Take theirs"));
+  await write("y"); fs.writeFileSync(file("cart.py"), "theirs = 5\n"); await question();
+  fs.writeFileSync(file("cart.py"), mine); await run(`dispatchEvent(new Event("focus"))`);
+  await until("the save", async () => read("cart.py") !== mine && !(await dot()));
+  ok(read("cart.py").includes("mine_too") && !(await spot(".fv-clash")), "once the file is back to what it was, the question goes and the typing is saved");
+  await write("w"); fs.writeFileSync(file("cart.py"), "theirs = 6\n"); await question(); fs.writeFileSync(file("cart.py"), "theirs = 7\n");
+  await click(".fv-clash button", "Take theirs"); await until("the newest text", async () => (await code()).trim() === "theirs = 7");
+  ok(read("cart.py") === "theirs = 7\n", "Take theirs takes what is on the disk now");
+  await key("z", CTRL); await until("mine again", () => read("cart.py").includes("mine_too"));
 
   await open("ship.py", "FREE"); await typing();
   await key("a", CTRL); await write("FREE = 1\n");
@@ -106,6 +115,7 @@ async function main() {
   await shows("#notices", "cart.py isn't saved. It changed while you typed."); await shot("notice");
   await click("#notices button", "Open it"); await shows(".fv-clash", "This file changed while you typed.");
   ok((await code()).trim() === "lost = 1", "a closed file that couldn't be saved says so and opens again with what was typed");
+  await open("ship.py", "FREE"); ok(await spot("#fileView [role=tab]", "cart.py"), "and its tab stays when another file opens"); await open("cart.py", "lost = 1");
   await click("#left button", "shop"); await click(".l-pop .row", "Open a folder"); await shows("#dialogs", "Open a folder");
   await click("#dialogs .yn.yes:not(:disabled)", ""); await shows("#dialogs", "cart.py can't be saved."); await shot("leave");
   await key("Escape"); await gone("#dialogs .dl-over");

@@ -106,6 +106,7 @@ export function give(path: string, got: Got): void {
   if (d.locked && waits(d)) { /* what was typed stays as it is until the file can be written again */ }
   else if (ed && ed.text() !== got.text && waits(d)) {
     if (rev !== d.rev) d.clash = got;
+    else if (d.clash) { d.clash = null; d.timer = window.setTimeout(() => void save(d), PAUSE); }  // it is again what the typing began on
   } else {
     if (ed && ed.text() === got.text) ed.saved(got.text); else ed?.setText(got.text);
     d.rev = rev; d.clash = null; d.why = "";
@@ -130,12 +131,15 @@ export function left(path: string): void {
   if (d.open) d.left = true;  // it is drawn until the next one is here
   else if (waits(d) && (d.clash || d.locked)) closed(d);
 }
-function pick(mine: boolean): void {
-  const d = now, theirs = d?.clash;
-  if (!d?.ed || !theirs) return;
+async function pick(mine: boolean): Promise<void> {
+  const d = now;
+  if (!d?.clash) return;
+  const is = await ask<Partial<Got>>({ type: "file", path: d.path }), theirs = d.clash && is.text !== undefined ? { ...is, text: is.text } : d.clash;  // it may have changed again
+  if (!d.ed || !theirs || docs.get(d.path) !== d) return;
+  d.locked = theirs.locked ?? ""; locks(d);
   d.clash = null; d.rev = theirs.rev ?? "";
   if (mine) { d.ed.saved(theirs.text); void save(d); } else { d.ed.setText(theirs.text, true); hush(d); tell({ type: "file_saved", path: d.path }); }
-  show(); d.ed.focus();
+  show(); if (now === d) d.ed.focus();
 }
 
 // ---------- the open one ----------
@@ -176,7 +180,7 @@ export const Text = (p: { path: string; got: Got; line: number; near: number; mo
   return <><div class="ed" ref={(el) => { box = el; }} />
     <Show when={seen().clash} fallback={<Show when={seen().foot || (p.more ? "Only the first part is shown: this file is too big." : "")}>{(foot) => <Show when={seen().away} fallback={<p class="fv-foot">{foot()}</p>}>
       <div class="fv-foot fv-clash"><span>{foot()}</span><button type="button" onClick={() => post({ type: "editor_open", path: seen().path })}>Open in my editor</button></div></Show>}</Show>}>
-      <div class="fv-foot fv-clash" role="alert"><span>This file changed while you typed.</span><button type="button" onClick={() => pick(true)}>Keep mine</button><button type="button" onClick={() => pick(false)}>Take theirs</button></div>
+      <div class="fv-foot fv-clash" role="alert"><span>This file changed while you typed.</span><button type="button" onClick={() => void pick(true)}>Keep mine</button><button type="button" onClick={() => void pick(false)}>Take theirs</button></div>
     </Show></>;
 };
 export function mark(path: string, lines: ReadonlyMap<number, Mark>): void { docs.get(path)?.ed?.mark(lines); }

@@ -5017,6 +5017,10 @@
     if (d.locked && waits(d)) {
     } else if (ed && ed.text() !== got2.text && waits(d)) {
       if (rev !== d.rev) d.clash = got2;
+      else if (d.clash) {
+        d.clash = null;
+        d.timer = window.setTimeout(() => void save(d), PAUSE);
+      }
     } else {
       if (ed && ed.text() === got2.text) ed.saved(got2.text);
       else ed?.setText(got2.text);
@@ -5049,9 +5053,19 @@
     if (d.open) d.left = true;
     else if (waits(d) && (d.clash || d.locked)) closed(d);
   }
-  function pick2(mine) {
-    const d = now2, theirs = d?.clash;
-    if (!d?.ed || !theirs) return;
+  async function pick2(mine) {
+    const d = now2;
+    if (!d?.clash) return;
+    const is = await ask({
+      type: "file",
+      path: d.path
+    }), theirs = d.clash && is.text !== void 0 ? {
+      ...is,
+      text: is.text
+    } : d.clash;
+    if (!d.ed || !theirs || docs.get(d.path) !== d) return;
+    d.locked = theirs.locked ?? "";
+    locks(d);
     d.clash = null;
     d.rev = theirs.rev ?? "";
     if (mine) {
@@ -5066,7 +5080,7 @@
       });
     }
     show2();
-    d.ed.focus();
+    if (now2 === d) d.ed.focus();
   }
   var editing = () => now2?.ed ?? null;
   var typedIn = (path) => seen().typed.split("\n").includes(path);
@@ -5150,8 +5164,8 @@
         var _el$3 = _el$2.firstChild;
         var _el$4 = _el$3.nextSibling;
         var _el$5 = _el$4.nextSibling;
-        _el$4.addEventListener("click", () => pick2(true));
-        _el$5.addEventListener("click", () => pick2(false));
+        _el$4.addEventListener("click", () => void pick2(true));
+        _el$5.addEventListener("click", () => void pick2(false));
         return _el$2;
       })() : createComponent(Show, {
         get when() {
@@ -6183,7 +6197,7 @@
       card: "",
       ...next2
     });
-    if (next2.path) show3(next2.path, next2.view, next2.card ?? "");
+    if (next2.path) show3(next2.path, next2.view, next2.card ?? "", typedIn(next2.path));
     flush();
     remember();
     if (body()?.file && body()?.key === "file " + next2.path && (next2.line || next2.near)) editing()?.show(next2.line || next2.near || 0, Boolean(next2.line));
