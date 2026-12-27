@@ -4,7 +4,7 @@ import { createMemo, createSignal, flush, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { notice } from "./Dialogs";
-import { asked, calm, drop, editing, give, gone, left, mark, savesOf, Text } from "./Editor";
+import { asked, calm, drop, editing, give, gone, left, mark, savesOf, Text, typedIn } from "./Editor";
 import type { Got, Mark } from "./Editor";
 import { parseDiff } from "./filediff";
 import type { Change, DiffRow } from "./filediff";
@@ -57,7 +57,7 @@ function go(next: Partial<At> & { view: View }, still = false): void {
   if (page.contains("set-open")) tell({ type: "chats_act", act: "open", id: "" });  // Settings lies over everything
   if ((at()?.card ?? "") !== (next.card ?? "")) tell({ type: "diff_shown", id: cards.get(next.card ?? "")?.id ?? "" });  // the card hides its own button
   setAt({ path: "", line: 0, near: 0, card: "", ...next });
-  if (next.path) showTab(next.path, next.view, next.card ?? "");
+  if (next.path) showTab(next.path, next.view, next.card ?? "", typedIn(next.path));  // with typing that waits it stays
   flush();
   remember();
   if (body()?.file && body()?.key === "file " + next.path && (next.line || next.near)) editing()?.show(next.line || next.near || 0, Boolean(next.line));

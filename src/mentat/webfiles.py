@@ -496,7 +496,9 @@ class Files:
         return {"files": files, "more": len(files) >= MOST_CHANGES, "where": next((w for p in now.values() if (w := self._where(p))), "")}
 
     def _change(self, path: str) -> dict:
-        """Only of a file that is in the list of changes."""
+        """Only of a file that is in the list of changes. A full path is taken too."""
+        if os.path.isabs(path):
+            path = next(((Path(name) / Path(path).relative_to(folder)).as_posix() for name, folder in self._now().items() if Path(path).is_relative_to(folder)), path)
         for name, repo in self._repos(self._now()):
             row = next((r for r in repo.changed() if path == (f"{name}/{r['path']}" if name else r["path"])), None)
             if not row:
@@ -542,7 +544,7 @@ class Files:
             self.host.send({"type": "open_rules"})
             return
         if what == "pin":
-            file, line = Path(had["root"], row["path"]), row.get("start") or 0
+            file, line = row["path"], row.get("start") or 0  # as the project names it: in the chat's own copy, if there is one
         else:
             file = Path(row["path"]) if what == "rules" else Path(had["dir"], "saved", Path(row["name"]).name)
             self.named.add(str(file))

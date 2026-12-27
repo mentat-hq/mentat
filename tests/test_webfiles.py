@@ -220,6 +220,19 @@ def test_what_mentat_committed_in_its_own_copy_still_counts_as_changed(host):
     assert ask(host, "changes")["files"] == []
 
 
+def test_a_pinned_file_opens_and_saves_in_the_chats_own_copy(host):
+    tree = host.project / ".mentat" / "worktrees" / "fix-it"
+    git(host.project, "worktree", "add", "-q", "-b", "mentat/fix-it", str(tree))
+    host._from_agent({"type": "worktree", "path": str(tree), "base": git(host.project, "rev-parse", "HEAD").strip()})
+    (tree / "a.py").write_text("one\nTWO\n")
+    host.files.hear({"type": "context", "context": {"root": str(host.project), "dir": "/x", "pins": [{"path": "a.py"}]}})
+    path = ask(host, "context", op="open", what="pin", index=0)["path"]
+    got = ask(host, "file", path=path)
+    assert got["text"] == "one\nTWO\n" and "+TWO" in ask(host, "change", path=path)["diff"] and "+TWO" in ask(host, "change", path=str(tree / "a.py"))["diff"]
+    assert "rev" in ask(host, "file_save", path=path, text="mine\n", rev=got["rev"])
+    assert (tree / "a.py").read_text() == "mine\n" and (host.project / "a.py").read_text() == "one\ntwo\n"
+
+
 def test_several_projects_are_named_by_their_link(host, home):
     other = home / "etl"
     other.mkdir()
@@ -329,7 +342,7 @@ def test_files_that_mentat_named_and_rows_of_the_context_page(host, home, tools)
     assert ask(host, "file", path=str(presets))["text"] == "hi" and "why" in ask(host, "file", path=str(link))
     assert ask(host, "editor_open", path=str(presets)) is None and tools.ran("code")[-1] == str(presets)
     row = lambda **m: ask(host, "context", op="open", **m)
-    assert row(what="pin", index=0) == {"type": "open_path", "path": str(host.project / "a.py"), "line": 2}
+    assert row(what="pin", index=0) == {"type": "open_path", "path": "a.py", "line": 2}
     assert row(what="saved", name="plan.md")["path"] == str(saved) and ask(host, "file", path=str(saved))["text"] == "hi"
     assert "folder" in row(what="pin", index=1)["text"] and row(what="rules", index=0)["type"] == "notice"
     assert row(what="pin", index=-1) is row(what="saved", name="../../x") is row(what="x", index=0) is row(what="pin", index="0") is None
