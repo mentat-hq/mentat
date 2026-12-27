@@ -139,7 +139,7 @@ export const TrustBox = () => <Show when={trust()}>{(t) => <div class="l-trust" 
     <h2 id="lTrustT">Do you trust this folder?</h2>
     <p id="lTrustP" class="l-path">{t().path}</p>
     <p id="lTrustA">mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p>
-    <div class="l-btns"><button class="l-no" onClick={() => t().answer(false)}>No</button><button class="l-yes" onClick={(e) => { if (!e.detail || performance.now() - asked > 300) t().answer(true); }}>Yes, open it</button></div>
+    <div class="l-btns"><button class="l-no" onClick={() => t().answer(false)}>No</button><button class="l-yes" onClick={(e) => { if (!e.detail || (e.detail === 1 && performance.now() - asked > 300)) t().answer(true); }}>Yes, open it</button></div>
   </div></div>}</Show>;
 
 /** Keys while the question or the popup is open. True: it took the key, or nobody else may have it. */

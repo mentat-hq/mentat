@@ -264,10 +264,12 @@ export function mountMenus(): void {
     go();
   });
   local("hide_starter", () => { notice({ text: "Starter hidden. It's under Starters in mentat's menu." }); return false; });
-  hear("open_preview", (m) => {  // the browser opens a tab only after a click
+  const preview = (m: Rec): void => {  // the browser opens a tab only after a click
     const url = URL.parse(str(m.url));
-    if (url && /^https?:$/.test(url.protocol)) notice({ notice: "preview", text: `Preview at ${url.host}`, act: { label: "Open", press: () => { window.open(url.href, "_blank", "noopener,noreferrer"); } } });
-  });
+    if (url && /^https?:$/.test(url.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) notice({ notice: "preview", text: `Preview at ${url.host}`, act: { label: "Open", press: () => { window.open(url.href, "_blank", "noopener,noreferrer"); } } });
+  };
+  hear("open_preview", preview);
+  hear("restored", (m) => { const last = recs(m.run).findLast((e) => e.type === "open_preview"); if (last) preview(last); });
   local("run_in_terminal", (m) => { void copy(str(m.command)); });
   local("host_terminal", (m) => { if (HOST.test(str(m.alias))) void copy("ssh " + str(m.alias)); });
   // What only VS Code had: its open file, its sections and tabs. dialogs.css hides the buttons that did nothing else.

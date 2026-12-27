@@ -310,6 +310,8 @@ def test_files_that_mentat_named_and_rows_of_the_context_page(host, home, tools)
     sent = []
     host.send = sent.append
     assert row(what="rules", index=1) is None and sent == [{"type": "open_rules"}]
+    host.files.hear({"type": "ready"})
+    assert "again" in row(what="pin", index=0)["text"] and sent[1:] == [{"type": "context", "op": "get"}]  # the agent just started again
 
 
 def test_the_host_hands_these_messages_over_and_the_agent_keeps_the_rest(host):

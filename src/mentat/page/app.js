@@ -6447,7 +6447,7 @@
       });
       _el$22.addEventListener("click", () => trust().answer(false));
       _el$23.addEventListener("click", (e) => {
-        if (!e.detail || performance.now() - asked > 300) trust().answer(true);
+        if (!e.detail || e.detail === 1 && performance.now() - asked > 300) trust().answer(true);
       });
       return _el$16;
     })() : void 0;
@@ -7278,11 +7278,16 @@
       notice({ text: "Starter hidden. It's under Starters in mentat's menu." });
       return false;
     });
-    hear("open_preview", (m) => {
+    const preview = (m) => {
       const url = URL.parse(str2(m.url));
-      if (url && /^https?:$/.test(url.protocol)) notice({ notice: "preview", text: `Preview at ${url.host}`, act: { label: "Open", press: () => {
+      if (url && /^https?:$/.test(url.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) notice({ notice: "preview", text: `Preview at ${url.host}`, act: { label: "Open", press: () => {
         window.open(url.href, "_blank", "noopener,noreferrer");
       } } });
+    };
+    hear("open_preview", preview);
+    hear("restored", (m) => {
+      const last2 = recs(m.run).findLast((e) => e.type === "open_preview");
+      if (last2) preview(last2);
     });
     local("run_in_terminal", (m) => {
       void copy(str2(m.command));

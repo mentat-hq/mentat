@@ -63,6 +63,8 @@ def test_local_only_allows_loopback(url: str):
     "http://192.168.1.50:11434/api/chat",
     "http://example.com/",
     "not-a-url",
+    "http://example.com\\@127.0.0.1/",
+    "http://127.0.0.1/\t",
 ])
 def test_local_only_refuses_non_localhost(url: str):
     with pytest.raises(PermissionError):

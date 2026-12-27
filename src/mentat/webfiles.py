@@ -500,6 +500,9 @@ class Files:
 
     def _context(self, m: dict) -> None:
         """A row of the Context page. The path is the agent's own; the page only says which row."""
+        if not self.context:  # the agent has just started again
+            self.host.send({"type": "context", "op": "get"})
+            raise Nope("Open it again in a moment.")
         had, what, index, line = self.context, m.get("what"), m.get("index"), 0
         rows = {"rules": had.get("rules"), "pin": had.get("pins"), "saved": [s for s in had.get("saved") or [] if s.get("name") == m.get("name")]}.get(what) or []
         index = 0 if what == "saved" else index

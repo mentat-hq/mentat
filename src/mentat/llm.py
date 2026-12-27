@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import queue
+import re
 import socket
 import threading
 import time
@@ -109,7 +110,7 @@ def silence_limit(model: str) -> float:
 def local_only(url: str) -> str:
     """Every request the agent makes goes through here: refuse anything that isn't this machine."""
     host = urllib.parse.urlparse(url).hostname or ""
-    if host not in LOCAL_HOSTS:
+    if host not in LOCAL_HOSTS or re.search(r"[\\\s\x00-\x1f]", url):  # a browser reads a backslash as a slash: another host
         raise PermissionError(f"refusing to connect to {host!r}: mentat agent only talks to this machine")
     return url
 
