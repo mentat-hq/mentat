@@ -350,11 +350,10 @@ def test_the_host_hands_these_messages_over_and_the_agent_keeps_the_rest(host):
 
 
 def test_a_file_says_what_a_change_of_it_would_start_from(host, home):
-    import hashlib
     crlf = host.project / "w.txt"
     crlf.write_bytes(b"one\r\ntwo\r\n")
     got = ask(host, "file", path="w.txt")
-    assert (got["text"], got["eol"], got["write"], got["rev"]) == ("one\ntwo\n", "crlf", True, hashlib.sha256(crlf.read_bytes()).hexdigest())
+    assert (got["text"], got["eol"], got["write"], got["rev"]) == ("one\ntwo\n", "crlf", True, host.files._rev(crlf, webfiles.filesave.rev(crlf.read_bytes())))
     crlf.write_bytes(b"one\r\ntwo\n")
     assert ask(host, "file", path="w.txt")["eol"] == "mixed" and ask(host, "file", path="a.py")["eol"] == "lf"
     (host.project / "big.txt").write_text("x\n" * webfiles.TEXT)
@@ -413,3 +412,54 @@ def test_where_windows_vs_code_can_be_seen_from_wsl(tmp_path):
     found = webfiles.wsl_code_candidates(tmp_path / "Users/alice/AppData/Local", tmp_path)
     assert found == [alice / "code", tmp_path / "Program Files/Microsoft VS Code/bin/code"]  # once, though found twice
     assert webfiles.wsl_code_candidates(None, tmp_path)[0] == alice / "code"
+
+
+def test_what_the_person_types_is_saved_and_the_agent_hears_of_it(host):
+    host.up, told = True, []
+    host._out = types.SimpleNamespace(put=told.append)
+    got = ask(host, "file", path="a.py")
+    assert got["write"] and "locked" not in got
+    new = ask(host, "file_save", path="a.py", text="one\nTWO\n", rev=got["rev"])
+    assert (host.project / "a.py").read_text() == "one\nTWO\n" and new["rev"] == ask(host, "file", path="a.py")["rev"] != got["rev"]
+    assert [json.loads(t) for t in told] == [{"type": "person_saved", "path": str(host.project / "a.py")}]
+    late = ask(host, "file_save", path="a.py", text="mine\n", rev=got["rev"])
+    assert late["changed"] and "meanwhile" in late["why"] and (host.project / "a.py").read_text() == "one\nTWO\n" and len(told) == 1
+    for m in ({}, {"text": 1, "rev": new["rev"]}, {"text": "x"}, {"text": "x", "rev": 1}):
+        assert "why" in ask(host, "file_save", path="a.py", **m)
+    assert "why" in ask(host, "file_save", path="new.py", text="x", rev=new["rev"]) and not (host.project / "new.py").exists()
+    assert host.files.saves({"type": "file_save"}) and not host.files.saves({"type": "file"})
+
+
+def test_a_save_never_lands_in_another_copy_with_the_same_bytes(host, home):
+    got = ask(host, "file", path="a.py")
+    tree = host.project / ".mentat" / "worktrees" / "fix-it"
+    git(host.project, "worktree", "add", "-q", str(tree), "-b", "fix")
+    host.work = tree  # the agent's first edit made its own copy
+    assert ask(host, "file_save", path="a.py", text="mine\n", rev=got["rev"])["changed"]
+    host.work = None
+    git(home, "clone", "-q", str(host.project), "q")
+    host._work_in([home / "q"])
+    assert ask(host, "file_save", path="a.py", text="mine\n", rev=got["rev"])["changed"]
+    assert {(at / "a.py").read_text() for at in (host.project, tree, home / "q")} == {"one\ntwo\n"}
+
+
+def test_an_agent_that_does_not_run_is_not_started_by_a_save(host):
+    ask(host, "file_save", path="a.py", text="x\n", rev=ask(host, "file", path="a.py")["rev"])
+    assert host.proc is None and (host.project / "a.py").read_text() == "x\n"
+
+
+def test_a_file_that_cant_be_saved_says_so_before_anyone_types(host, home):
+    (home / "allowed").mkdir()
+    (home / "allowed" / "o.txt").write_text("1\n")
+    (host.project / "two.txt").write_text("1\n")
+    os.link(host.project / "two.txt", host.project / "three.txt")
+    (host.project / ".mentat" / "commands").mkdir(parents=True)
+    (host.project / ".mentat" / "commands" / "c.md").write_text("1\n")
+    (host.project / "fixed.txt").write_text("1\n")
+    (host.project / "fixed.txt").chmod(0o444)
+    names = ["two.txt", ".mentat/commands/c.md", ".git/config", *(["fixed.txt"] if os.getuid() else [])]
+    for name in names:
+        got = ask(host, "file", path=name)
+        assert got["text"] and not got["write"] and got["locked"].endswith(".") and "rev" not in got, name
+        rev = host.files._rev(host.project / name, webfiles.filesave.rev((host.project / name).read_bytes()))
+        assert ask(host, "file_save", path=name, text="2\n", rev=rev)["why"] == got["locked"]
