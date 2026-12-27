@@ -1,9 +1,9 @@
-// The two buttons of a question: icons with their key beside them, the words for a pointer and a screen reader.
+// The two buttons of a question: icons with their key beside them, the words in the tip and for a screen reader.
 import { Icon } from "./dialogIcons";
+import { Keycap, MAC } from "./Keycap";
 
 const WAIT = 600, SLIP = 300;  // ms with the question on screen and nothing typed; ms after which a click is meant
 const MOVES = new Set(["Enter", "Escape", "Tab", "ArrowLeft", "ArrowRight", "Shift", "Control", "Alt", "Meta"]);
-const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 let typed = 0;  // the last key of a text that is being typed
 window.addEventListener("keydown", (e) => { if (!MOVES.has(e.key)) typed = e.timeStamp; }, true);
 
@@ -26,9 +26,9 @@ export const YesNo = (p: { yes: string; no?: string; icon?: string; danger?: boo
   const since = performance.now();
   // Not the second half of a double-click on what stood there before. The keyboard answers through keySays.
   const click = (yes: boolean, e: MouseEvent) => { if (!yes || !e.detail || (e.detail === 1 && performance.now() - since > SLIP)) p.answer(yes); };
-  return <>
-    <button class="yn" data-tip={p.no ?? "Cancel"} aria-label={p.no ?? "Cancel"} aria-keyshortcuts="Escape" onClick={(e) => click(false, e)}><Icon name="close" /><kbd>Esc</kbd></button>
-    <button class={["yn yes", { danger: p.danger === true }]} data-tip={p.yes} aria-label={p.yes} aria-keyshortcuts={p.danger ? (MAC ? "Meta+Enter" : "Control+Enter") : "Enter"} onKeyUp={(e) => { if (e.key === " ") e.preventDefault(); }} onClick={(e) => click(true, e)}>
-      <Icon name={p.icon ?? "tick"} /><kbd>{p.danger ? (MAC ? "Cmd Enter" : "Ctrl Enter") : "Enter"}</kbd></button>
-  </>;
+  return <span class="yns">
+    <button class="yn" data-tip={`${p.no ?? "Cancel"} (Esc)`} aria-label={p.no ?? "Cancel"} aria-keyshortcuts="Escape" onClick={(e) => click(false, e)}><Icon name="close" /><Keycap keys="Esc" /></button>
+    <button class={["yn yes", { danger: p.danger === true }]} data-tip={`${p.yes} (${p.danger ? (MAC ? "Cmd" : "Ctrl") + "+" : ""}Enter)`} aria-label={p.yes} aria-keyshortcuts={p.danger ? (MAC ? "Meta+Enter" : "Control+Enter") : "Enter"} onKeyUp={(e) => { if (e.key === " ") e.preventDefault(); }} onClick={(e) => click(true, e)}>
+      <Icon name={p.icon ?? "tick"} /><Keycap keys={p.danger ? (MAC ? "Cmd Enter" : "Ctrl Enter") : "Enter"} /></button>
+  </span>;
 };

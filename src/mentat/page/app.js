@@ -3953,8 +3953,49 @@
     YesNo: () => YesNo,
     keySays: () => keySays
   });
-  var _tmpl$10 = /* @__PURE__ */ template(`<button class=yn aria-keyshortcuts=Escape><kbd>Esc`);
-  var _tmpl$24 = /* @__PURE__ */ template(`<button class="yn yes"><kbd>`);
+
+  // src/app/Keycap.tsx
+  var Keycap_exports = {};
+  __export(Keycap_exports, {
+    Keycap: () => Keycap,
+    MAC: () => MAC
+  });
+  var _tmpl$10 = /* @__PURE__ */ template(`<span class=keys aria-hidden=true>`);
+  var _tmpl$24 = /* @__PURE__ */ template(`<kbd><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round>`);
+  var _tmpl$33 = /* @__PURE__ */ template(`<kbd>`);
+  var MAC = navigator.platform.startsWith("Mac");
+  var DRAWN = {
+    Enter: '<path d="M12.6 4v2.6a2 2 0 0 1-2 2H4"/><path d="M6.4 6C5.8 7.4 5 8.2 3.6 8.6 5 9 5.8 9.8 6.4 11.2"/>',
+    Shift: '<path d="M8 3 3.4 8h2.4v4.4h4.4V8h2.4z"/>'
+  };
+  var Keycap = (p) => (() => {
+    var _el$ = _tmpl$10();
+    insert(_el$, createComponent(For, {
+      get each() {
+        return p.keys.split(" ");
+      },
+      keyed: false,
+      children: (k) => k() in DRAWN ? (() => {
+        var _el$2 = _tmpl$24();
+        var _el$3 = _el$2.firstChild;
+        effect2(() => DRAWN[k()], (_v$) => {
+          _el$3.innerHTML = _v$;
+        });
+        return _el$2;
+      })() : (() => {
+        var _el$4 = _tmpl$33();
+        insert(_el$4, k);
+        effect2(() => !!(k().length > 1), (_v$, _$p) => {
+          _v$ !== _$p && _el$4.classList.toggle("word", _v$);
+        });
+        return _el$4;
+      })()
+    }));
+    return _el$;
+  })();
+
+  // src/app/YesNo.tsx
+  var _tmpl$11 = /* @__PURE__ */ template(`<span class=yns><button class=yn aria-keyshortcuts=Escape><!><!></button><button class="yn yes"><!><!>`);
   var WAIT = 600;
   var SLIP = 300;
   var MOVES = /* @__PURE__ */ new Set([
@@ -3968,7 +4009,6 @@
     "Alt",
     "Meta"
   ]);
-  var MAC = /Mac|iPhone|iPad/.test(navigator.platform);
   var typed = 0;
   window.addEventListener("keydown", (e) => {
     if (!MOVES.has(e.key)) typed = e.timeStamp;
@@ -3989,55 +4029,50 @@
     const click = (yes, e) => {
       if (!yes || !e.detail || e.detail === 1 && performance.now() - since > SLIP) p.answer(yes);
     };
-    return [(() => {
-      var _el$ = _tmpl$10();
-      var _el$2 = _el$.firstChild;
-      _el$.addEventListener("click", (e) => click(false, e));
-      insert(_el$, createComponent(Icon2, { name: "close" }), _el$2);
-      effect2(() => {
-        return {
-          e: p.no ?? "Cancel",
-          t: p.no ?? "Cancel"
-        };
-      }, ({ e, t }, _p$) => {
-        e !== _p$?.e && setAttribute(_el$, "data-tip", e);
-        t !== _p$?.t && setAttribute(_el$, "aria-label", t);
-      });
-      return _el$;
-    })(), (() => {
-      var _el$3 = _tmpl$24();
-      var _el$4 = _el$3.firstChild;
-      _el$3.addEventListener("click", (e) => click(true, e));
-      _el$3.addEventListener("keyup", (e) => {
-        if (e.key === " ") e.preventDefault();
-      });
-      insert(_el$3, createComponent(Icon2, { get name() {
-        return p.icon ?? "tick";
-      } }), _el$4);
-      insert(_el$4, () => {
-        return p.danger ? MAC ? "Cmd Enter" : "Ctrl Enter" : "Enter";
-      });
-      effect2(() => {
-        return {
-          e: !!(p.danger === true),
-          t: p.yes,
-          a: p.yes,
-          o: p.danger ? MAC ? "Meta+Enter" : "Control+Enter" : "Enter"
-        };
-      }, ({ e, t, a, o }, _p$) => {
-        e !== _p$?.e && _el$3.classList.toggle("danger", e);
-        t !== _p$?.t && setAttribute(_el$3, "data-tip", t);
-        a !== _p$?.a && setAttribute(_el$3, "aria-label", a);
-        o !== _p$?.o && setAttribute(_el$3, "aria-keyshortcuts", o);
-      });
-      return _el$3;
-    })()];
+    var _el$ = _tmpl$11();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.nextSibling;
+    var _el$5 = _el$2.nextSibling;
+    var _el$6 = _el$5.firstChild;
+    var _el$7 = _el$6.nextSibling;
+    _el$2.addEventListener("click", (e) => click(false, e));
+    insert(_el$2, createComponent(Icon2, { name: "close" }), _el$3);
+    insert(_el$2, createComponent(Keycap, { keys: "Esc" }), _el$4);
+    _el$5.addEventListener("click", (e) => click(true, e));
+    _el$5.addEventListener("keyup", (e) => {
+      if (e.key === " ") e.preventDefault();
+    });
+    insert(_el$5, createComponent(Icon2, { get name() {
+      return p.icon ?? "tick";
+    } }), _el$6);
+    insert(_el$5, createComponent(Keycap, { get keys() {
+      return p.danger ? MAC ? "Cmd Enter" : "Ctrl Enter" : "Enter";
+    } }), _el$7);
+    effect2(() => {
+      return {
+        e: `${p.no ?? "Cancel"} (Esc)`,
+        t: p.no ?? "Cancel",
+        a: !!(p.danger === true),
+        o: `${p.yes} (${p.danger ? (MAC ? "Cmd" : "Ctrl") + "+" : ""}Enter)`,
+        i: p.yes,
+        n: p.danger ? MAC ? "Meta+Enter" : "Control+Enter" : "Enter"
+      };
+    }, ({ e, t, a, o, i, n: n2 }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$2, "data-tip", e);
+      t !== _p$?.t && setAttribute(_el$2, "aria-label", t);
+      a !== _p$?.a && _el$5.classList.toggle("danger", a);
+      o !== _p$?.o && setAttribute(_el$5, "data-tip", o);
+      i !== _p$?.i && setAttribute(_el$5, "aria-label", i);
+      n2 !== _p$?.n && setAttribute(_el$5, "aria-keyshortcuts", n2);
+    });
+    return _el$;
   };
 
   // src/app/dialogBoxes.tsx
-  var _tmpl$11 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><!><!><!>`);
+  var _tmpl$12 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><!><!><!>`);
   var _tmpl$25 = /* @__PURE__ */ template(`<button class=dl-ib>`);
-  var _tmpl$33 = /* @__PURE__ */ template(`<div class=dl-foot><!><!>`);
+  var _tmpl$34 = /* @__PURE__ */ template(`<div class=dl-foot><!><!>`);
   var _tmpl$43 = /* @__PURE__ */ template(`<div class=dl-end>`);
   var _tmpl$53 = /* @__PURE__ */ template(`<button class="dl-btn main"><span class=dl-n>`);
   var _tmpl$62 = /* @__PURE__ */ template(`<div class="dl-box dl-ask"role=alertdialog aria-modal=true aria-describedby=dlText tabindex=-1 autofocus><p id=dlText></p><div class=dl-foot><span class=dl-more>`);
@@ -4079,7 +4114,7 @@
       if (o.many && (e.ctrlKey || e.metaKey)) takeAll();
       else take3(rows2.now());
     };
-    var _el$ = _tmpl$11();
+    var _el$ = _tmpl$12();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$2.nextSibling;
@@ -4158,7 +4193,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$8 = _tmpl$33();
+          var _el$8 = _tmpl$34();
           var _el$9 = _el$8.firstChild;
           var _el$10 = _el$9.nextSibling;
           insert(_el$8, createComponent(More, { rows: rows2 }), _el$9);
@@ -4443,9 +4478,9 @@
     Notices: () => Notices,
     notice: () => notice
   });
-  var _tmpl$12 = /* @__PURE__ */ template(`<span class=dn-bar role=progressbar aria-valuemin=0 aria-valuemax=100><i>`);
+  var _tmpl$13 = /* @__PURE__ */ template(`<span class=dn-bar role=progressbar aria-valuemin=0 aria-valuemax=100><i>`);
   var _tmpl$26 = /* @__PURE__ */ template(`<div class=dn aria-live=polite>`);
-  var _tmpl$34 = /* @__PURE__ */ template(`<div><span class=dn-text></span><!><!><button class=dl-ib data-tip=Close aria-label=Close></button><!>`);
+  var _tmpl$35 = /* @__PURE__ */ template(`<div><span class=dn-text></span><!><!><button class=dl-ib data-tip=Close aria-label=Close></button><!>`);
   var _tmpl$44 = /* @__PURE__ */ template(`<span class=dn-pct>%`);
   var _tmpl$54 = /* @__PURE__ */ template(`<button class="dl-btn main">`);
   var _tmpl$63 = /* @__PURE__ */ template(`<button class=dl-ib data-tip=Stop aria-label=Stop>`);
@@ -4500,7 +4535,7 @@
     if (goes(n2)) wait(id);
   }
   var Bar = (p) => (() => {
-    var _el$ = _tmpl$12();
+    var _el$ = _tmpl$13();
     var _el$2 = _el$.firstChild;
     effect2(() => {
       return {
@@ -4534,7 +4569,7 @@
       },
       keyed: (n2) => n2.notice,
       children: (n2) => (() => {
-        var _el$4 = _tmpl$34();
+        var _el$4 = _tmpl$35();
         var _el$5 = _el$4.firstChild;
         var _el$6 = _el$5.nextSibling;
         var _el$7 = _el$6.nextSibling;
@@ -4627,7 +4662,7 @@
   });
 
   // src/app/Dialogs.tsx
-  var _tmpl$13 = /* @__PURE__ */ template(`<div class=dl-over>`);
+  var _tmpl$14 = /* @__PURE__ */ template(`<div class=dl-over>`);
   var root2 = document.createElement("div");
   var news = document.createElement("div");
   var [now, setNow] = createSignal2(null);
@@ -4704,7 +4739,7 @@
       },
       keyed: true,
       children: (d) => (() => {
-        var _el$ = _tmpl$13();
+        var _el$ = _tmpl$14();
         insert(_el$, () => {
           return d.draw();
         });
@@ -4784,9 +4819,9 @@
     savesOf: () => savesOf,
     typedIn: () => typedIn
   });
-  var _tmpl$14 = /* @__PURE__ */ template(`<div class=ed>`);
+  var _tmpl$15 = /* @__PURE__ */ template(`<div class=ed>`);
   var _tmpl$27 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"role=alert><span>This file changed while you typed.</span><button type=button>Keep mine</button><button type=button>Take theirs`);
-  var _tmpl$35 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"><span></span><button type=button>Open in my editor`);
+  var _tmpl$36 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"><span></span><button type=button>Open in my editor`);
   var _tmpl$45 = /* @__PURE__ */ template(`<p class=fv-foot>`);
   var PAUSE = 1e3;
   var PATIENCE = 2e3;
@@ -5035,7 +5070,7 @@
       });
     });
     return [(() => {
-      var _el$ = _tmpl$14();
+      var _el$ = _tmpl$15();
       ref(() => {
         return (el) => {
           box4 = el;
@@ -5061,7 +5096,7 @@
           return memo(() => {
             return !!seen().away;
           })() ? (() => {
-            var _el$6 = _tmpl$35();
+            var _el$6 = _tmpl$36();
             var _el$7 = _el$6.firstChild;
             var _el$8 = _el$7.nextSibling;
             insert(_el$7, foot);
@@ -5302,10 +5337,10 @@
   }
 
   // src/app/FileText.tsx
-  var _tmpl$15 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$16 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$28 = /* @__PURE__ */ template(`<div><span class=fv-g><b></b><b></b><i class=fv-s></i></span><span class=fv-t>
 `);
-  var _tmpl$36 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
+  var _tmpl$37 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
   var _tmpl$46 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in this file"><span data-tip="Enter: next, Shift+Enter: back"aria-live=polite>`);
   var ROW2 = 19;
   var MORE = 25;
@@ -5368,7 +5403,7 @@
       return p.of;
     },
     children: ([text, look2]) => look2 ? (() => {
-      var _el$ = _tmpl$15();
+      var _el$ = _tmpl$16();
       insert(_el$, text);
       effect2(() => readShallow(look2), (_v$, _$p) => {
         className(_el$, _v$, _$p);
@@ -5508,7 +5543,7 @@
       area = void 0;
     });
     return [(() => {
-      var _el$9 = _tmpl$36();
+      var _el$9 = _tmpl$37();
       var _el$10 = _el$9.firstChild;
       var _el$11 = _el$10.nextSibling;
       var _el$12 = _el$11.firstChild;
@@ -5743,7 +5778,7 @@
   __export(fileicons_exports, {
     FileIcon: () => FileIcon
   });
-  var _tmpl$16 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path>`);
+  var _tmpl$17 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path>`);
   var PAGE = "M4 1.8h5.5L12 4.3v9.9H4z";
   var ICON2 = {
     whole: PAGE + "M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2",
@@ -5753,7 +5788,7 @@
     close: "M4 4l8 8M12 4l-8 8"
   };
   var FileIcon = (p) => (() => {
-    var _el$ = _tmpl$16();
+    var _el$ = _tmpl$17();
     var _el$2 = _el$.firstChild;
     effect2(() => ICON2[p.name], (_v$, _$p) => {
       _v$ !== _$p && setAttribute(_el$2, "d", _v$);
@@ -5776,7 +5811,7 @@
     takeBack: () => takeBack,
     usedBefore: () => usedBefore
   });
-  var _tmpl$17 = /* @__PURE__ */ template(`<div class=fv-head><div class=fv-tabs role=tablist aria-label="Open files"></div><button type=button class="fv-btn fv-more"data-tip="All open files">`);
+  var _tmpl$18 = /* @__PURE__ */ template(`<div class=fv-head><div class=fv-tabs role=tablist aria-label="Open files"></div><button type=button class="fv-btn fv-more"data-tip="All open files">`);
   var _tmpl$29 = /* @__PURE__ */ template(`<div class=fv-tab role=tab><span><bdi></bdi></span><button type=button tabindex=-1><i class=ed-dot>`);
   var MOST3 = 10;
   var [tabs, setTabs] = createSignal2([]);
@@ -5906,7 +5941,7 @@
       p.go(to);
       if (step2) row2?.querySelector("[aria-selected=true]")?.focus();
     };
-    var _el$ = _tmpl$17();
+    var _el$ = _tmpl$18();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     ref(() => {
@@ -6002,9 +6037,9 @@
   };
 
   // src/app/Files.tsx
-  var _tmpl$18 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
+  var _tmpl$19 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
   var _tmpl$210 = /* @__PURE__ */ template(`<button type=button><!><!>`);
-  var _tmpl$37 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$38 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$47 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b>`);
   var _tmpl$55 = /* @__PURE__ */ template(`<span><bdi> /`);
   var _tmpl$64 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
@@ -6314,7 +6349,7 @@
   var nameOf2 = (path) => path.split(/[\\/]/).pop() || path;
   var folderOf = (path) => path.split(/[\\/]/).slice(0, -1).join("/") || (path.startsWith("/") ? "/" : "");
   var Stats = (p) => (() => {
-    var _el$ = _tmpl$18();
+    var _el$ = _tmpl$19();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     insert(_el$2, (() => {
@@ -6349,7 +6384,7 @@
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$7 = _tmpl$37();
+          var _el$7 = _tmpl$38();
           insert(_el$7, () => {
             return p.word;
           });
@@ -6851,9 +6886,9 @@
     projectName: () => projectName,
     step: () => step
   });
-  var _tmpl$19 = /* @__PURE__ */ template(`<div class=l-project><button class=row aria-haspopup=menu><span>`);
+  var _tmpl$20 = /* @__PURE__ */ template(`<div class=l-project><button class=row aria-haspopup=menu><span>`);
   var _tmpl$211 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
-  var _tmpl$38 = /* @__PURE__ */ template(`<div class=row role=menuitem tabindex=-1><span></span><small></small><!>`);
+  var _tmpl$39 = /* @__PURE__ */ template(`<div class=row role=menuitem tabindex=-1><span></span><small></small><!>`);
   var _tmpl$48 = /* @__PURE__ */ template(`<i class=l-none>`);
   var _tmpl$56 = /* @__PURE__ */ template(`<button class=l-x tabindex=-1 data-tip="Forget this project">`);
   var _tmpl$65 = /* @__PURE__ */ template(`<button class=row role=menuitem tabindex=-1><span>`);
@@ -7011,7 +7046,7 @@
   }
   var ProjectRow = (p) => {
     const off = () => p.busy ? "true" : void 0, why2 = () => p.busy ? BUSY : void 0;
-    var _el$ = _tmpl$19();
+    var _el$ = _tmpl$20();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     _el$2.addEventListener("click", () => {
@@ -7049,7 +7084,7 @@
             keyed: (x) => x.path,
             children: (x) => {
               const on = () => x().path === now3().path;
-              var _el$8 = _tmpl$38();
+              var _el$8 = _tmpl$39();
               var _el$9 = _el$8.firstChild;
               var _el$10 = _el$9.nextSibling;
               var _el$11 = _el$10.nextSibling;
@@ -7326,9 +7361,9 @@
   }
 
   // src/app/Tree.tsx
-  var _tmpl$20 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
+  var _tmpl$21 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
   var _tmpl$212 = /* @__PURE__ */ template(`<div class=tree><label class=t-find><input type=text spellcheck=false autocomplete=off><!></label><div class=t-rows tabindex=-1><div role=tree><!><!></div><!><!>`);
-  var _tmpl$39 = /* @__PURE__ */ template(`<small data-tip="mentat's own copy">`);
+  var _tmpl$310 = /* @__PURE__ */ template(`<small data-tip="mentat's own copy">`);
   var _tmpl$49 = /* @__PURE__ */ template(`<p>`);
   var _tmpl$57 = /* @__PURE__ */ template(`<p>First 5,000 files only`);
   var ROW4 = matchMedia("(pointer: coarse)").matches ? 30 : 24;
@@ -7629,7 +7664,7 @@
       const f = near();
       return f && !p.roof && f.depth < DEEP && p.r.path.startsWith(f.path + "/") ? 15 + f.depth * STEP2 : -9;
     };
-    var _el$ = _tmpl$20();
+    var _el$ = _tmpl$21();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$2.nextSibling;
@@ -7766,7 +7801,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$15 = _tmpl$39();
+          var _el$15 = _tmpl$310();
           insert(_el$15, where);
           return _el$15;
         })() : void 0;
@@ -7911,9 +7946,9 @@
   }
 
   // src/app/Left.tsx
-  var _tmpl$21 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
+  var _tmpl$30 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
   var _tmpl$213 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
-  var _tmpl$310 = /* @__PURE__ */ template(`<b class=state><!><!>`);
+  var _tmpl$311 = /* @__PURE__ */ template(`<b class=state><!><!>`);
   var _tmpl$410 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
   var _tmpl$58 = /* @__PURE__ */ template(`<svg class=work role=img aria-label=Working viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6">`);
   var _tmpl$66 = /* @__PURE__ */ template(`<button class=l-x data-tip="Delete chat">`);
@@ -7997,7 +8032,7 @@
   }
   var Act = (p) => {
     const off = () => Boolean(p.leaves && got().busy);
-    var _el$ = _tmpl$21();
+    var _el$ = _tmpl$30();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     _el$.addEventListener("click", () => act(p.act));
@@ -8045,7 +8080,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$8 = _tmpl$310();
+          var _el$8 = _tmpl$311();
           var _el$9 = _el$8.firstChild;
           var _el$10 = _el$9.nextSibling;
           insert(_el$8, (() => {
@@ -8821,7 +8856,7 @@
   ]) mount();
 
   // src/app/app.js
-  window.mentatApp = { Dialogs: Dialogs_exports, Editor: Editor_exports, FileText: FileText_exports, Files: Files_exports, Left: Left_exports, Tabs: Tabs_exports, Tree: Tree_exports, YesNo: YesNo_exports, dialogBoxes: dialogBoxes_exports, dialogIcons: dialogIcons_exports, dialogList: dialogList_exports, dialogNotices: dialogNotices_exports, fileicons: fileicons_exports, filetypes: filetypes_exports, leftProjects: leftProjects_exports, main: main_exports };
+  window.mentatApp = { Dialogs: Dialogs_exports, Editor: Editor_exports, FileText: FileText_exports, Files: Files_exports, Keycap: Keycap_exports, Left: Left_exports, Tabs: Tabs_exports, Tree: Tree_exports, YesNo: YesNo_exports, dialogBoxes: dialogBoxes_exports, dialogIcons: dialogIcons_exports, dialogList: dialogList_exports, dialogNotices: dialogNotices_exports, fileicons: fileicons_exports, filetypes: filetypes_exports, leftProjects: leftProjects_exports, main: main_exports };
 })();
 /*! The file icons come from Seti UI (https://github.com/jesseweed/seti-ui), the ones VS Code shows. MIT License.
 Copyright (c) 2014 Jesse Weed

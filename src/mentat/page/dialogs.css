@@ -21,11 +21,17 @@
   & button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 }
 
-/* Yes and no (YesNo.tsx): an icon and its key. */
-:is(#dialogs, .l-box) button.yn { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; height: 30px; margin: 0; padding: 0 8px 0 10px; border: 1px solid color-mix(in srgb, var(--mode-soft) 45%, transparent); border-radius: 7px;
+/* Keys (Keycap.tsx): all of one height, a drawn one and a letter square, the words of one width. */
+.keys { display: inline-flex; gap: 2px;
+  & kbd { box-sizing: border-box; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; background: color-mix(in srgb, currentColor 12%, transparent); font: 11px/1 var(--vscode-font-family); }
+  & kbd.word { width: 30px; }
+  & kbd svg { width: 12px; height: 12px; stroke-width: 1.8; }
+}
+/* Yes and no (YesNo.tsx): an icon and its key, both as wide as the wider one. */
+.yns { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; flex-shrink: 0; }
+:is(#dialogs, .l-box) button.yn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 28px; margin: 0; padding: 0 5px 0 8px; border: 1px solid color-mix(in srgb, var(--mode-soft) 45%, transparent); border-radius: 6px;
   background: none; color: var(--vscode-foreground); font: 13px/1 var(--vscode-font-family); opacity: 1; transition: none;
-  & svg { width: 16px; height: 16px; }
-  & kbd { padding: 3px 5px; border-radius: 4px; background: color-mix(in srgb, currentColor 12%, transparent); font: 11px/1 var(--vscode-font-family); }
+  & > svg { width: 16px; height: 16px; }
   &:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
   &.yes { color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 16%, transparent); border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); }
   &.yes:hover { background: color-mix(in srgb, var(--mode-accent) 28%, transparent); }
