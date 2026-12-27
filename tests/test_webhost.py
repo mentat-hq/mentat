@@ -104,6 +104,22 @@ def test_an_agent_that_dies_in_a_run_starts_again_in_the_same_mode(host):
     assert next(m for m in host.page if m["type"] == "ready")["mode"] == "ask"
 
 
+@pytest.mark.parametrize(("code", "says"), [(75, "Getting ready."), (1, "mentat did not start: Getting ready.")])
+def test_an_agent_that_never_got_ready_says_why_and_is_not_started_over_and_over(tmp_path, code, says):
+    page = []
+    h = webhost.Host([tmp_path], page.append, [sys.executable, "-c", f"import sys; sys.exit(print('Getting ready.', file=sys.stderr) or {code})"], State(tmp_path / "state"))
+    try:
+        h.on_message({"type": "webview_ready"})
+        assert until(lambda: [m for m in page if m.get("gone")]) == [{"type": "info", "gone": True, "text": says}]
+        page.clear()
+        h.on_message({"type": "task", "text": "hi"})
+        assert until(lambda: [m for m in page if m.get("gone")]) == [{"type": "cancelled", "gone": True, "text": f"{says} Send your message again then."}]
+        until(lambda: h.proc is None)
+        assert not h.running and [m["type"] for m in page].count("starting") == 1
+    finally:
+        h.close()
+
+
 def test_a_warning_ends_nothing_and_your_own_programs_are_found(host, monkeypatch):
     host.page.clear()
     host.on_message({"type": "task", "text": "warn"})
