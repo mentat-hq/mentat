@@ -8,13 +8,12 @@ import json
 import re
 import subprocess
 import time
-import zipfile
 from pathlib import Path
 from unittest import mock
 
 import pytest
 
-from mentat import agent, chatdates, cli, vscode
+from mentat import agent, chatdates, cli
 from mentat.chatswitch import STAYS
 
 
@@ -73,7 +72,7 @@ def test_local_only_refuses_non_localhost(url: str):
 def test_agent_source_has_no_non_localhost_urls():
     # Installer/download/docs modules allowed to name external URLs; core runtime modules must stay localhost-only.
     allow_external = {
-        "sources.py", "vscode.py", "windows.py", "devchannel.py", "demo.py", "vsix.py",
+        "sources.py", "vscode.py", "windows.py", "devchannel.py", "demo.py",
         "ollama.py", "model_sources.py", "models.py", "dockerhub.py", "enginebuild.py", "release.py", "facts.py", "cli.py", "doctor.py", "setup.py",
     }
     src_dir = Path(agent.__file__).resolve().parent
@@ -261,7 +260,7 @@ def test_cli_agent_parser_and_defaults(tmp_path: Path):
         assert passed_agent.plan is True
 
 
-# ---------- JSON protocol & bundled .vsix ----------
+# ---------- JSON protocol ----------
 
 def test_json_repl_approval_and_mode_flow(tmp_path: Path):
     f = tmp_path / "calc.py"
@@ -297,238 +296,9 @@ def test_json_repl_approval_and_mode_flow(tmp_path: Path):
     assert f.read_text() == "x = 1\n"  # reverted by undo
 
 
-def test_bundled_vsix_exists_and_has_no_outbound_urls():
-    vsix = vscode.bundled_vsix()
-    assert vsix.is_file()
-    with zipfile.ZipFile(vsix) as zf:
-        names = set(zf.namelist())
-        assert "extension/package.json" in names
-        assert "extension/extension.js" in names
-        js = zf.read("extension/extension.js").decode("utf-8")
-        # Only allowed URL is the repo URL in the error hint message; no fetch/http/https clients.
-        assert "fetch(" not in js
-        assert "require(\"http" not in js
-        assert "require('http" not in js
-
-
-def test_vscode_privacy_settings_disable_updates():
-    assert vscode.PRIVACY_SETTINGS["telemetry.telemetryLevel"] == "off"
-    assert vscode.PRIVACY_SETTINGS["update.mode"] == "none"
-    assert vscode.PRIVACY_SETTINGS["extensions.autoCheckUpdates"] is False
-    assert vscode.PRIVACY_SETTINGS["extensions.autoUpdate"] is False
-    assert "workbench.secondarySideBar.defaultVisibility" not in vscode.PRIVACY_SETTINGS
-
-
-def test_extension_js_badge_behavior():
-    import shutil
-    import subprocess
-    node = shutil.which("node")
-    if not node:
-        pytest.skip("node not installed")
-    ext_path = Path(__file__).resolve().parents[1] / "vscode-extension" / "extension.js"
-    script = f"""
-    const assert = require("assert");
-    const Module = require("module");
-    const origLoad = Module._load;
-    let provider = null, vscode = null;
-    const closedTabs = [];
-    const posted = [];
-    const diffTab = {{ input: {{ modified: {{ toString: () => "mentat-diff:/1/new/calc.py" }} }} }};
-    Module._load = function (req) {{
-      if (req === "vscode") return vscode = vscode || {{
-        EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
-        Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}),
-               joinPath: (b, ...p) => ({{ toString: () => [b.toString(), ...p].join("/"), fsPath: [b.fsPath, ...p].join("/") }}) }},
-        ConfigurationTarget: {{}}, extensions: {{ getExtension: () => undefined }}, workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d, inspect: () => ({{}}) }}), registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidChangeTextDocument: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}), onDidChangeWorkspaceFolders: () => ({{ dispose() {{}} }}), onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
-        window: {{
-          activeTextEditor: {{
-            document: {{ uri: {{ fsPath: "/tmp/calc.py" }}, getText: () => "return a - b" }},
-            selection: {{ isEmpty: false, start: {{ line: 1 }}, end: {{ line: 1 }} }},
-          }},
-          tabGroups: {{ onDidChangeTabs: () => ({{ dispose() {{}} }}), all: [{{ tabs: [diffTab] }}], close: async (t) => {{ closedTabs.push(t); }} }},
-          registerWebviewPanelSerializer: () => ({{ dispose() {{}} }}), registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }},
-        }},
-        commands: {{ registerCommand: () => ({{ dispose() {{}} }}), executeCommand: async () => {{}} }},
-      }};
-      return origLoad.apply(this, arguments);
-    }};
-    process.env.MENTAT_START = "side"; require({json.dumps(str(ext_path))}).activate({{ subscriptions: [], globalState: {{ get: (_, d) => d, update() {{}} }}, workspaceState: {{ get: (_, d) => d }}, extensionUri: {{ toString: () => "file:///ext", fsPath: "/ext" }} }});
-    let visCb = null, dispose = null;
-    const view = {{ visible: false, badge: undefined, webview: {{ options: {{}}, html: "", cspSource: "vscode-resource:", asWebviewUri: (u) => u, onDidReceiveMessage: () => {{}}, postMessage: (m) => {{ posted.push(m); }} }}, onDidChangeVisibility: (cb) => {{ visCb = cb; }}, onDidDispose: (cb) => {{ dispose = cb; }} }};
-    provider._ensureProcess = () => {{}};
-    provider._send = () => {{}};
-    provider.resolveWebviewView(view);
-    const viewsJs = require("fs").readFileSync({json.dumps(str(ext_path.parent / "media" / "views.js"))}, "utf8");
-    assert(view.webview.html.includes('src="file:///ext/media/views.js"'), view.webview.html.slice(0, 600));
-    assert(view.webview.html.includes('href="file:///ext/media/panel.css"'));
-    assert(view.webview.options.localResourceRoots[0].toString() === "file:///ext/media");
-    assert(viewsJs.includes("renderMarkdown"));
-    assert(view.webview.html.includes('src="file:///ext/media/markdown.js"'));
-    assert(viewsJs.includes("diff-hunk"));
-    assert(view.webview.html.includes("addFileBtn"));
-    assert(view.webview.html.includes("addSelBtn"));
-    assert(view.webview.html.includes("serverBtn"));
-    const mdJs = require("fs").readFileSync({json.dumps(str(ext_path.parent / "media" / "markdown.js"))}, "utf8");
-    const m = [null, mdJs];
-    new Function(m[1]);  // syntax-check the webview JS
-    const win = {{}};
-    new Function("window", m[1])(win);
-    const mdFn = win.mentatMd.renderMarkdown;
-    const out = mdFn("## Title\\n\\n| A | B |\\n|---|---|\\n| 1 | 2 |\\n\\n**bold** and *em* and `a * b`\\n```py\\nx = 1\\n```");
-    assert(out.includes("<h2>Title</h2>"), out);
-    assert(out.includes("<table>"), out);
-    assert(out.includes("<strong>bold</strong>"), out);
-    assert(out.includes("<em>em</em>"), out);
-    assert(out.includes("<code>a * b</code>"), out);
-    assert(out.includes('class="code-block"'), out);
-    assert(mdFn("```py\\nx = 1\\n", true).includes('class="code-block"'), "unclosed fence renders styled while streaming");
-    const q = mdFn("> 1. build\\n\\nwhich first?\\n>= 2 runs");
-    assert(q.startsWith('<div class="md-quote"><div class="li"') && q.endsWith("</div>which first?\\n&gt;= 2 runs"), q);
-    provider._onAgentEvent({{ type: "done", text: "ok" }});
-    assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat finished" }});
-    view.visible = true; visCb();
-    assert.strictEqual(view.badge, undefined);
-    provider._onAgentEvent({{ type: "done", text: "ok" }});
-    assert.strictEqual(view.badge, undefined);
-    view.visible = false;
-    provider._onAgentEvent({{ type: "approve_command", id: 1, command: "ls" }});
-    assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat is waiting for your input" }});
-    const notices = [], send = provider._send;  // closed: a notification instead of the badge, and no diff by itself
-    vscode.window.showInformationMessage = async (text) => {{ notices.push(text); }};
-    vscode.commands.executeCommand = async (c) => {{ if (c === "vscode.diff") notices.push(c); }};
-    dispose();
-    provider._onAgentEvent({{ type: "approve_edit", id: 7, path: "calc.py", old: "a", new: "b" }});
-    provider._onAgentEvent({{ type: "error", text: "a check failed" }});  // no run: nothing to tell
-    provider._taskRunning = true;
-    provider._onAgentEvent({{ type: "error", text: "gone" }});
-    provider._onAgentEvent({{ type: "done", text: "ok" }});
-    provider._taskRunning = true;
-    provider._onAgentEvent({{ type: "cancelled", text: "Stopped by the conductor" }});
-    provider._onAgentEvent({{ type: "cancelled", idle: true }});
-    assert.deepStrictEqual(notices, ["mentat is waiting for your answer.", "mentat stopped with an error.", "mentat has finished.", "mentat stopped."]);
-    // another program in front: the desktop says it once, but no short run and no Stop
-    vscode.window.state = {{ focused: false }};
-    provider.resolveWebviewView(view);
-    const told = (ago, ...evs) => {{
-      posted.length = 0; provider._taskRunning = true; provider._began = Date.now() - ago * 1000;
-      evs.forEach((ev) => provider._onAgentEvent(ev));
-      return posted.filter((m) => m.type === "notify").map((m) => [m.text, m.ended]);
-    }};
-    assert.deepStrictEqual(told(1, {{ type: "ask", id: 9 }}, {{ type: "done" }}), [["mentat is waiting for your answer.", false]]);
-    assert.deepStrictEqual(told(31, {{ type: "done" }}), [["mentat has finished.", true]]);
-    assert.deepStrictEqual(told(31, {{ type: "error" }}), [["mentat stopped with an error.", true]]);
-    assert.strictEqual(view.badge.tooltip, "Mentat stopped with an error");
-    assert.deepStrictEqual(told(31, {{ type: "cancelled" }}, {{ type: "error" }}), []);
-    assert.deepStrictEqual(told(31, {{ type: "cancelled", by: "mentat" }}), [["mentat stopped.", true]]);
-    assert.deepStrictEqual(told(31, {{ type: "done" }}, {{ type: "steered" }}, {{ type: "error" }}).map((m) => m[0]), ["mentat has finished.", "mentat stopped with an error."]);
-    const conf = vscode.workspace.getConfiguration;
-    vscode.workspace.getConfiguration = () => ({{ get: (k, d) => (k === "notify" ? false : d), inspect: () => ({{}}) }});
-    assert.deepStrictEqual(told(31, {{ type: "done" }}), []);
-    vscode.workspace.getConfiguration = conf;
-    vscode.window.state = {{ focused: true }};
-    assert.deepStrictEqual(told(31, {{ type: "ask", id: 9 }}, {{ type: "done" }}), []);
-    dispose();
-    const sent = [];  // the next view attaches to the agent, once that has said it is ready
-    provider._send = (m) => sent.push(m.type);
-    provider.resolveWebviewView(view);
-    provider._onWebviewMessage({{ type: "webview_ready" }});
-    assert(!sent.includes("attach"));
-    provider._onAgentEvent({{ type: "ready", model: "m" }});
-    provider._onWebviewMessage({{ type: "webview_ready" }});
-    assert(sent.includes("attach"));
-    const keys = [], exec = vscode.commands.executeCommand;  // nothing leaves a chat while its worker runs
-    vscode.commands.executeCommand = async (c, k, v) => {{ if (k === "mentat.running") keys.push(v); }};
-    posted.length = sent.length = 0;
-    provider._taskRunning = true; provider._workRoot = "/work";
-    provider.newChat(); provider.newGhostChat();
-    provider._onAgentEvent({{ type: "cleared", idle: true }});  // drawn again, not over
-    assert.deepStrictEqual([sent, posted.map((m) => m.text || m.type), provider._workRoot], [[], [{STAYS!r}, {STAYS!r}, "cleared"], "/work"]);
-    provider._onAgentEvent({{ type: "done", text: "ok" }});
-    provider.newChat();
-    assert.deepStrictEqual([sent, keys], [["clear"], [true, false]]);
-    vscode.commands.executeCommand = exec;
-    provider._send = send;
-    provider._attachActiveContext(false);
-    assert(posted[posted.length - 1].text.includes("In calc.py:"));
-    provider._attachActiveContext(true);
-    assert(posted[posted.length - 1].text.includes("lines 2-2"));
-    provider._pendingDiffs.set(1, {{ oldUri: {{ toString: () => "mentat-diff:/1/old/calc.py" }}, newUri: {{ toString: () => "mentat-diff:/1/new/calc.py" }} }});
-    provider._onWebviewMessage({{ type: "approval", id: 1, approved: true }});
-    setTimeout(() => {{ assert.strictEqual(closedTabs.length, 1); }}, 20);
-    let freed = 0;
-    provider._freeGpu = () => {{ freed += 1; }};
-    provider._menuAction("unload").then(() => assert.strictEqual(freed, 1));  // a rejection fails the script
-    const did = [];
-    provider._stopProcess = () => did.push("stop");
-    provider._ensureProcess = () => did.push("start:" + provider._model);
-    const changed = (taskRunning, incognito) => {{
-      Object.assign(provider, {{ _proc: {{}}, _model: "old", _taskRunning: taskRunning, _incognito: incognito, _restartPending: false }});
-      provider._modelChanged();
-      return did.splice(0).join() + (provider._restartPending ? " later" : "") + provider._model;
-    }};
-    assert.strictEqual(changed(false, false), "stop,start: later");  // the setting's model, not the old one
-    assert.strictEqual(changed(true, false), " later");
-    assert.strictEqual(changed(false, true), " later");
-    provider._proc = null;
-    """
-    res = subprocess.run([node, "-e", script], capture_output=True, text=True)
-    assert res.returncode == 0, res.stderr
-
-
 def test_the_panel_says_the_agents_words_when_a_chat_must_stay():
     root = Path(__file__).parent.parent
-    for f in ("vscode-extension/extension.js", "ui/src/panel/views/Composer.tsx"):
-        assert f'"{STAYS}"' in (root / f).read_text()
-
-
-def test_extension_allow_commands_list_and_migration():
-    """mentat.allowCommands is a list; an old single-string value is migrated, and the panel's
-    chip popover reads and writes that same list."""
-    import shutil
-    import subprocess
-    node = shutil.which("node")
-    if not node:
-        pytest.skip("node not installed")
-    ext_path = Path(__file__).resolve().parents[1] / "vscode-extension" / "extension.js"
-    script = f"""
-    const assert = require("assert");
-    const Module = require("module");
-    const origLoad = Module._load;
-    const store = {{ allowCommands: "docker compose ps\\nmake test, make test" }};
-    const updates = [];
-    let provider = null;
-    const cfg = {{
-      get: (k, d) => (k in store ? store[k] : d),
-      inspect: (k) => ({{ globalValue: store[k] }}),
-      update: async (k, v, target) => {{ updates.push([k, v, target]); store[k] = v; }},
-    }};
-    Module._load = function (req) {{
-      if (req === "vscode") return {{
-        ConfigurationTarget: {{ Global: 1, Workspace: 2 }},
-        EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
-        Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}),
-               joinPath: (b, ...p) => ({{ toString: () => [b.toString(), ...p].join("/"), fsPath: [b.fsPath, ...p].join("/") }}) }},
-        extensions: {{ getExtension: () => undefined }}, workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => cfg, registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidChangeTextDocument: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}), onDidChangeWorkspaceFolders: () => ({{ dispose() {{}} }}), onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
-        window: {{ registerWebviewPanelSerializer: () => ({{ dispose() {{}} }}), registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }}, tabGroups: {{ all: [], onDidChangeTabs: () => ({{ dispose() {{}} }}) }} }},
-        commands: {{ registerCommand: () => ({{ dispose() {{}} }}), executeCommand: async () => {{}} }},
-      }};
-      return origLoad.apply(this, arguments);
-    }};
-    process.env.MENTAT_START = "side"; require({json.dumps(str(ext_path))}).activate({{ subscriptions: [] }});
-    (async () => {{
-      await new Promise((r) => setTimeout(r, 10));
-      assert.deepStrictEqual(updates[0], ["allowCommands", ["docker compose ps", "make test"], 1]);
-      const posted = [];
-      provider._view = {{ webview: {{ postMessage: (m) => posted.push(m) }} }};
-      provider._proc = {{ killed: false }};
-      await provider._saveAllowList(["uv  run pytest", "", "make test", "make test"]);
-      assert.deepStrictEqual(store.allowCommands, ["uv run pytest", "make test"]);
-      const last = posted[posted.length - 1];
-      assert.deepStrictEqual(last, {{ type: "allow_list", items: ["uv run pytest", "make test"], pending: false }});
-    }})().catch((e) => {{ console.error(e); process.exit(1); }});
-    """
-    res = subprocess.run([node, "-e", script], capture_output=True, text=True)
-    assert res.returncode == 0, res.stderr
+    assert f'"{STAYS}"' in (root / "ui/src/panel/views/Composer.tsx").read_text()
 
 
 def test_cli_update_ext_only_dry_run(monkeypatch, capsys):

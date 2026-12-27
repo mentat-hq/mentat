@@ -22,7 +22,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
-from . import sietch, signin, sites, difftext, edittx, lineends, links, main_guard, newfolders
+from . import sietch, signin, sites, difftext, edittx, lineends, links, main_guard
 from . import private, secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -994,7 +994,7 @@ class Workspace:
             if self.root != started and (p == started or started in p.parents):
                 p = self.root / p.relative_to(started)  # the write lands in the new worktree
                 p = p if linked else p.resolve()
-        newfolders.make([p.parent])
+        p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
         if self._stopped():
@@ -1040,11 +1040,11 @@ class Workspace:
         note += themecheck.edit_note(self.root, p, old, new)   # a hard-coded colour in themed UI code: say so now
         from .agent import JsonUI  # agent imports this module, so import it here, not at the top
         if isinstance(self.ui, JsonUI) and not self._stopped():
-            # VS Code resolves the path against the person's folder, which holds the worktree too.
+            # An editor resolves the path against the person's folder, which holds the worktree too.
             home = self.home if self.worktree is not None and self.home is not None else self.root
             diag = self.ui.check_diagnostics(os.path.relpath(p, home))
             if diag:
-                note += "\nVS Code diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
+                note += "\nThe editor's diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
         diff_snippet = ""
         if old is not None and diff:
             dlines = [ln for ln in diff.splitlines() if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]

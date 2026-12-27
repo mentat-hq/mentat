@@ -26,6 +26,7 @@ for line in sys.stdin:
     say(type="got", m=m)
     if m.get("text") == "die": print("out of memory", file=sys.stderr); sys.exit(3)
     if m.get("text") == "hang": time.sleep(60)
+    if m.get("text") == "warn": print("SyntaxWarning: invalid escape", file=sys.stderr); time.sleep(0.2); say(type="path", path=os.environ["PATH"])
     if m.get("text") == "check": say(type="check_diagnostics", id="d1", path="a.ts")
     if m["type"] == "cancel": say(type="cancelled")
 """
@@ -101,6 +102,14 @@ def test_an_agent_that_dies_in_a_run_starts_again_in_the_same_mode(host):
     assert said["gone"] and "exit code 3: out of memory" in said["text"]
     until(lambda: {"type": "set_mode", "mode": "ask", "quiet": True} in host.got())
     assert next(m for m in host.page if m["type"] == "ready")["mode"] == "ask"
+
+
+def test_a_warning_ends_nothing_and_your_own_programs_are_found(host, monkeypatch):
+    host.page.clear()
+    host.on_message({"type": "task", "text": "warn"})
+    path = until(lambda: [m for m in host.page if m["type"] == "path"])[0]["path"]
+    assert path.startswith(f"{Path.home()}/.local/bin{os.pathsep}")  # where uv is; the desktop's own PATH lacks it
+    assert host.up and "cancelled" not in host.kinds() and not any("SyntaxWarning" in json.dumps(m) for m in host.page)
 
 
 def test_a_ghost_chat_stays_one_when_its_agent_starts_again(host):
@@ -208,14 +217,6 @@ def test_the_page_has_every_file_it_names_and_only_scripts_with_its_nonce():
     assert set(names) == set(files) and "{{" not in html
     scripts = webhost.re.findall(r"<script[^>]*>", html)
     assert len(scripts) == 5 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[0]
-
-
-def test_an_installed_mentat_reads_the_page_from_its_extension(tmp_path, monkeypatch):
-    from mentat import vsix
-    vsix.build(webhost.HERE.parents[1] / "vscode-extension", tmp_path / "ext" / "mentat-agent.vsix", "1.2.3")
-    want = webhost.media()("panel.html")
-    monkeypatch.setattr(webhost, "HERE", tmp_path)
-    assert webhost.media()("panel.html") == want
 
 
 def test_the_box_sees_nothing_of_the_pages_port_and_cannot_stand_in_for_it(monkeypatch):

@@ -2,8 +2,8 @@
 
 A project opts in with `.mentat/theme.json`:
 
-    {"files": ["vscode-extension/media/*.css", "vscode-extension/media/*.js"],
-     "palette": ["vscode-extension/media/palette.css"],        # the only place literal colours may live
+    {"files": ["src/mentat/page/media/*.css", "src/mentat/page/media/*.js"],
+     "palette": ["src/mentat/page/media/palette.css"],        # the only place literal colours may live
      "pinned": {"--m-spice": "--mode-accent"},                 # a token that must be reached through another
      "hint": "use var(--mode-accent) or a palette token",
      "baseline": ".mentat/theme-baseline.json"}                # colours that were there before the rule

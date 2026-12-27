@@ -17,9 +17,9 @@ from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import unquote, urlsplit
 
-from . import access, devchannel, presets, settings, starter, vscode, webstate
+from . import access, presets, settings, starter, vscode, webfiles, webstate
 
-IDS = (vscode.MENTAT_EXT, devchannel.DEV_EXT)
+IDS = (vscode.MENTAT_EXT, vscode.DEV_EXT)
 APPS = (("Code", ".vscode", "code", "Microsoft VS Code"), ("Code - Insiders", ".vscode-insiders", "code-insiders", "Microsoft VS Code Insiders"))
 STARTERS = {"pinned": "pinnedStarters", "hidden": "hiddenStarters"}
 
@@ -66,7 +66,7 @@ def _server(root: Path) -> list[str] | None:
 
 def _windows(local: Path, program: str, folder: str) -> list[str] | None:
     """`code` typed in WSL means WSL's own extensions, so Windows' code.cmd is started by its path."""
-    for c in vscode.wsl_code_candidates(local):
+    for c in webfiles.wsl_code_candidates(local):
         cmd = Path(str(c).replace("Microsoft VS Code", folder)).with_name(f"{program}.cmd")
         if cmd.is_file():
             return ["code.cmd", subprocess.run(["wslpath", "-w", str(cmd)], capture_output=True, text=True, timeout=10).stdout.strip()]

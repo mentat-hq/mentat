@@ -1,6 +1,6 @@
 """`mentat web`: the chat in a browser page. web.py is the door, this is what stands behind it.
 
-`Host` does for the page what vscode-extension/extension.js does for the panel. It runs `mentat --json`, starts it
+`Host` does for the page what a window needs from its computer. It runs `mentat --json`, starts it
 again when it stops, and passes messages both ways. From the page only what `_from_page` names gets through, each
 rebuilt from the fields it may have: the agent itself trusts what it reads. A yes on a card can be remembered, and
 Hands-off takes the folders the page names, as in the panel.
@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import demo, settings, starter, tui, web, webnotify
+from . import demo, devchannel, settings, starter, tui, web, webnotify
 from .system import detect_os
 from .webengine import Engine
 from .webfiles import Files
@@ -516,7 +516,7 @@ def last_project() -> list[Path]:
 def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = False) -> int:
     """Until Ctrl+C or a signal. The person trusts `folders`; none: the page asks for a project. quiet: started without a
     person (starter.py), so no address is made or printed until somebody rings the bell."""
-    bell = web.Bell(Path.home() / ".local" / "share" / "mentat")
+    bell = web.Bell(devchannel.dev_dir() if devchannel.is_me() else Path.home() / ".local" / "share" / "mentat")
     if not bell.held:
         address, _, where = (bell.ask(folders) or "").partition("\n")
         if not address:

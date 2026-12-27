@@ -20,14 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # the version is the commit count (src/mentat/vsix.py)
+          fetch-depth: 0  # the version is the commit count (src/mentat/version.py)
           persist-credentials: false
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - name: The tag names the version being built
         run: |
-          v="v$(python3 -c 'import sys; sys.path.insert(0, "src"); from pathlib import Path; from mentat.vsix import build_version; print(build_version(Path(".")))')"
+          v="v$(python3 -c 'import sys; sys.path.insert(0, "src"); from pathlib import Path; from mentat.version import build_version; print(build_version(Path(".")))')"
           echo "Tag for this commit: \`$v\`" >>"$GITHUB_STEP_SUMMARY"
           echo "TAG=$v" >>"$GITHUB_ENV"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$v" ]; then

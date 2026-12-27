@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import access, lineends, links, sietch, vscode
+from . import access, lineends, links, sietch
 from .system import detect_os
 
 if TYPE_CHECKING:
@@ -273,12 +273,27 @@ def _for_text(launcher: str) -> str:
     return name
 
 
+def wsl_code_candidates(localappdata: Path | None, mnt: Path = Path("/mnt/c")) -> list[Path]:
+    """Where Windows VS Code's WSL launcher (bin/code, a shell script) can live, best guess first.
+    Used when Windows paths aren't on the WSL PATH (appendWindowsPath=false)."""
+    rel = Path("Programs/Microsoft VS Code/bin/code")
+    cands = [localappdata / rel] if localappdata else []
+    cands += sorted(mnt.glob("Users/*/AppData/Local/Programs/Microsoft VS Code/bin/code"))
+    cands.append(mnt / "Program Files/Microsoft VS Code/bin/code")
+    seen, out = set(), []
+    for c in cands:
+        if c not in seen:
+            seen.add(c)
+            out.append(c)
+    return out
+
+
 def _found(avoid: list[Path]) -> list[tuple]:
     """(id, name, program, the command) of the editors here."""
     home, wsl, out = Path.home(), detect_os() == "wsl", []
     more = [home / ".local/bin", home / ".local/share/JetBrains/Toolbox/scripts", "/usr/local/bin", "/usr/bin", "/snap/bin"]
     if wsl:
-        more += [*(c.parent for c in vscode.wsl_code_candidates(None)), "/mnt/c/Program Files/Sublime Text", "/mnt/c/Windows/System32"]
+        more += [*(c.parent for c in wsl_code_candidates(None)), "/mnt/c/Program Files/Sublime Text", "/mnt/c/Windows/System32"]
     for key, label, programs, command in (*EDITORS, *(WINDOWS if wsl else ())):
         exe = next((e for p in programs if (e := _which(p, avoid, more))), "")
         if exe and (key != "system" or Path(exe).with_name("xdg-mime").is_file()):

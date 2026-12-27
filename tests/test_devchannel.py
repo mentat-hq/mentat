@@ -1,14 +1,11 @@
-"""Dev channel (`mentat try`): repacked vsix, VS Code profile registration, dev CLI settings."""
+"""Dev channel (`mentat try`): the list of pull requests, and one of them in a page of its own."""
 
 import json
-import threading
-import zipfile
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from mentat import cli, demo, devchannel, hardware, offline, system, vscode, vsix
+from mentat import cli, devchannel, hardware, offline, system, web, webhost
 
 
 @pytest.fixture(autouse=True)
@@ -21,78 +18,27 @@ def _online_with_tmp_dev_dir(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(hardware, "detect_gpu", lambda: (None, None))
 
 
-def test_repack_vsix_gives_dev_identity_and_channel(tmp_path):
-    out = devchannel.repack_vsix(vscode.bundled_vsix(), tmp_path / "dev.vsix",
-                                 {"channel": "dev", "label": "PR 7", "cli": "/x/mentat"})
-    with zipfile.ZipFile(out) as zf:
-        pkg = json.loads(zf.read("extension/package.json"))
-        manifest = zf.read("extension.vsixmanifest").decode()
-        channel = json.loads(zf.read("extension/channel.json"))
-        assert zf.read("extension/extension.js") == (Path(vscode.__file__).parents[2] / "vscode-extension/extension.js").read_bytes()
-    assert pkg["name"] == devchannel.DEV_NAME and pkg["displayName"] == "mentat dev"
-    assert f'Id="{devchannel.DEV_NAME}"' in manifest and 'Id="mentat-agent"' not in manifest
-    assert channel["label"] == "PR 7"
+def test_a_tried_one_is_installed_beside_yours_and_opens_its_page(tmp_path, monkeypatch, capsys):
+    ran = []
+    (old := devchannel.dev_dir() / "0123456789ab").mkdir(parents=True)
+    monkeypatch.setattr(devchannel, "resolve", lambda ref: {"pr": 7, "title": "T", "sha": "abc" * 13 + "a"})
+    monkeypatch.setattr(devchannel.shutil, "which", lambda name: name)
+    monkeypatch.setattr(devchannel.subprocess, "run", lambda cmd, **k: ran.append(cmd) or SimpleNamespace(returncode=0))
+    assert cli.main(["try", "7", "--json"]) == 0
+    venv = devchannel.dev_dir() / "abcabcabcabc" / "venv"
+    assert ran[0] == ["uv", "venv", "-q", str(venv)] and ran[1][-1].endswith("mentat-hq/mentat@" + "abc" * 13 + "a") and len(ran) == 2
+    assert devchannel.load_state()["label"] == "PR 7" and not old.exists()
+    assert cli.main(["try", "7", "--dir", str(tmp_path)]) == 0  # not a word of --json: its page runs here
+    assert ran[-1] == [str(venv / "bin" / "mentat"), "web", "--dir", str(tmp_path)]
 
 
-def test_profile_registration_and_cli_setting(tmp_path):
-    user = tmp_path / "User"
-    assert not devchannel.profile_exists(user)
-    devchannel.add_profile(user)
-    devchannel.add_profile(user)  # idempotent
-    data = json.loads((user / "globalStorage/storage.json").read_text())
-    assert [p["name"] for p in data["userDataProfiles"]] == [devchannel.PROFILE]
-    devchannel.set_profile_cli(user, Path("/dev/venv/bin/mentat"))
-    s = json.loads((user / "profiles/mentat-dev/settings.json").read_text())
-    assert s["mentat.command"] == "/dev/venv/bin/mentat"
-    assert s["telemetry.telemetryLevel"] == "off"
-    assert not (user / "settings.json").exists()  # prod settings untouched
-
-
-def test_extension_reads_channel_and_uses_prod_cli_for_try():
-    js = (Path(vscode.__file__).parents[2] / "vscode-extension/extension.js").read_text()
-    assert 'path.join(__dirname, "channel.json")' in js
-    assert 'cp.execFile(prodMentat(), ["try"' in js
-
-
-def test_running_vscode_creates_profile_from_a_demo_window(tmp_path, monkeypatch):
-    # A folder already open in prod only focuses that window and never makes the profile (the
-    # "Profile 'mentat dev' not found" bug), so the profile window opens on the demo project.
-    user = tmp_path / "User"
-    opened = []
-    monkeypatch.setattr(vscode, "vscode_running", lambda os_name: True)
-    monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: (opened.append(folder), devchannel.add_profile(user)))
-    assert devchannel.ensure_profile("code", user, "linux") is True
-    folder = devchannel.dev_dir().parent / "mentat-dev-demo"
-    assert opened == [str(folder)] and folder.name != demo.DEFAULT_PATH.name and (folder / "cart.py").is_file()
-    assert "demo --reset" not in (folder / "TRY.md").read_text(encoding="utf-8")  # that resets ~/mentat-demo
-    assert devchannel.profile_exists(user)
-    assert devchannel.ensure_profile("code", user, "linux") is False  # already there: no new window
-    assert len(opened) == 1
-
-
-@pytest.mark.parametrize("arg, folder", [([], None), (["--open"], "demo"), (["--open", "/work/x"], "/work/x")])
-def test_install_opens_the_demo_folder_or_the_given_one(tmp_path, monkeypatch, arg, folder):
-    user, opened, seen = tmp_path / "User", [], []
-    own = devchannel.dev_dir().parent / "mentat-dev-demo"
-    own.mkdir()
-    (own / "cart.py").write_text("mine")  # the user's own work is never overwritten
-    monkeypatch.setattr(devchannel, "resolve", lambda ref: {"pr": 7, "title": "T", "sha": "abc"})
-    monkeypatch.setattr(devchannel, "install_cli", lambda sha, log: tmp_path / "venv")
-    monkeypatch.setattr(devchannel, "bundled_vsix_in", lambda venv: vscode.bundled_vsix())
-    monkeypatch.setattr(devchannel, "code_user_dir", lambda os_name: user)
-    monkeypatch.setattr(vscode, "find_code", lambda os_name: "code")
-    monkeypatch.setattr(vscode, "vscode_running", lambda os_name: True)
-    monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: (
-        opened.append(folder), seen.append(devchannel.load_state().get("sha")), devchannel.add_profile(user)))
-    monkeypatch.setattr(devchannel.subprocess, "run", lambda *a, **k: None)
-    assert cli.main(["try", "7", *arg, "--json"]) == 0
-    first = str(own)  # the window that makes the profile
-    assert opened == [first] + ([first if folder == "demo" else folder] if folder else [])
-    assert (own / "cart.py").read_text() == "mine"
-    opened.clear()
-    assert cli.main(["try", "7", *arg, "--json"]) == 0  # profile already there: only the asked-for window
-    assert opened == ([first if folder == "demo" else folder] if folder else [])
-    assert not opened or seen[-1] == "abc"  # state.json is written first: an open dev window reloads from it
+def test_a_tried_one_has_a_bell_of_its_own_and_leaves_your_mentat_alone(monkeypatch, capsys):
+    """With yours open, `mentat web` of the tried one would only open yours."""
+    monkeypatch.setattr(devchannel.sys, "prefix", str(devchannel.dev_dir() / "abc" / "venv"))
+    at = []
+    monkeypatch.setattr(web, "Bell", lambda folder: at.append(folder) or SimpleNamespace(held=False, ask=lambda folders: None))
+    assert webhost.run([], False) == 1 and at == [devchannel.dev_dir()]
+    assert cli.main(["update"]) == 1 and "would change your own" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("enabled, on", [(0, True), (1, False)])
@@ -112,29 +58,12 @@ def test_offline_mode_makes_no_call(monkeypatch, capsys):
     monkeypatch.setattr(devchannel.subprocess, "run", boom)
     monkeypatch.setattr(devchannel.subprocess, "Popen", boom)
     monkeypatch.setattr(devchannel.urllib.request, "urlopen", boom)
-    for argv in (["try", "--list", "--json"], ["try", "7", "--json"], ["try", "main", "--open", "--json"]):
+    for argv in (["try", "--list", "--json"], ["try", "7", "--json"], ["try", "main"]):
         assert cli.main(argv) == 1
-        out = json.loads(capsys.readouterr().out)
-        assert out == {"error": "offline mode is on; run 'mentat offline off' first", "offline": True}
-    monkeypatch.setattr(cli.sys, "prefix", str(devchannel.dev_dir() / "abc" / "venv"))  # Update in the dev window
-    assert cli.main(["update"]) == 1
-    assert "offline mode is on" in capsys.readouterr().out
+        said = "offline mode is on; run 'mentat offline off' first"
+        out = capsys.readouterr().out
+        assert json.loads(out) == {"error": said, "offline": True} if "--json" in argv else said in out
     assert cli.main(["try", "--status", "--json"]) == 0
-
-
-def test_profile_that_never_appears_gives_a_clear_error(tmp_path, monkeypatch):
-    import pytest
-    monkeypatch.setattr(vscode, "vscode_running", lambda os_name: True)
-    monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: None)
-    with pytest.raises(RuntimeError, match="did not create the profile"):
-        devchannel.ensure_profile("code", tmp_path / "User", "linux", wait_s=0.5)
-
-
-def test_closed_vscode_registers_profile_directly(tmp_path, monkeypatch):
-    monkeypatch.setattr(vscode, "vscode_running", lambda os_name: False)
-    monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: (_ for _ in ()).throw(AssertionError("no window")))
-    assert devchannel.ensure_profile("code", tmp_path / "User", "linux") is False
-    assert devchannel.profile_exists(tmp_path / "User")
 
 
 def _fake_api(pulls, single=None, ci="pass"):
@@ -175,41 +104,3 @@ def test_current_pr_reports_merged_and_new_commits(monkeypatch):
     assert (cur["status"], cur["head"], cur["sha"]) == ("open", "new", "old")
     monkeypatch.setattr(devchannel, "load_state", lambda: {"label": "main"})
     assert devchannel.current_with_status([]) == {"label": "main"}
-
-
-def test_vsix_build_is_atomic_under_concurrent_readers(tmp_path):
-    ext_dir = Path(vscode.__file__).parents[2] / "vscode-extension"
-    out = tmp_path / "mentat-agent.vsix"
-    vsix.build(ext_dir, out, "0.1.0")
-
-    errors: list[BaseException] = []
-    barrier = threading.Barrier(8)
-
-    def writer():
-        try:
-            barrier.wait(timeout=10)
-            for i in range(20):
-                vsix.build(ext_dir, out, f"0.1.{i}")
-        except Exception as exc:  # noqa: BLE001
-            errors.append(exc)
-
-    def reader():
-        try:
-            barrier.wait(timeout=10)
-            for _ in range(20):
-                with zipfile.ZipFile(out) as zf:
-                    assert zf.testzip() is None
-        except Exception as exc:  # noqa: BLE001
-            errors.append(exc)
-
-    threads = [threading.Thread(target=writer) for _ in range(4)] + [
-        threading.Thread(target=reader) for _ in range(4)
-    ]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(timeout=30)
-        assert not t.is_alive()
-
-    assert errors == []
-    assert [p.name for p in tmp_path.iterdir()] == ["mentat-agent.vsix"]

@@ -21,7 +21,7 @@ if [ -z "${MENTAT_PREPUSH_SCOPE:-}" ] && command -v systemd-run >/dev/null; then
   echo "prepush: no systemd scope here, so no memory cap" >&2
 fi
 for d in /tmp "${TMPDIR:-/tmp}" "$HOME/snap/chromium/common"; do
-  [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -user "$(id -u)" \( -name 'mentat-sandbox-*' -o -name 'mentat-uicheck-*' -o -name 'mentat-pr-*.md' -o -name 'mentat-vsix-*' \) -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
+  [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -user "$(id -u)" \( -name 'mentat-sandbox-*' -o -name 'mentat-uicheck-*' -o -name 'mentat-pr-*.md' \) -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
 done
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/mentat"; mkdir -p "$CACHE"
 TIMEOUT_S=900  # ci.yml "checks" timeout-minutes: 15

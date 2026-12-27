@@ -95,12 +95,12 @@ def cmd_use(args: argparse.Namespace) -> int:
             return 1
     if not r.dry_run and not _keep_model(model):
         return 1
-    ok(f"mentat {'would use' if r.dry_run else 'now uses'} {model}, in the terminal and in VS Code.")
+    ok(f"mentat {'would use' if r.dry_run else 'now uses'} {model}, in the terminal and on the page.")
     return 0
 
 
 def _keep_model(model: str) -> bool:
-    """Save it as the model of the terminal and VS Code."""
+    """Save it as the model of the terminal and the page."""
     settings.load()  # the first time it takes over what VS Code has
     try:
         settings.save({"model": model})
@@ -137,13 +137,13 @@ def download_model(r: Runner, model: str) -> str | None:
 def mentat_defaults(m: Machine | None = None) -> set[str]:
     """mentat's own default for this machine: its tier's model.
     Only it installs without asking (#437). Anything else (another tier's 30B model, a name typed
-    into Settings, a typo) asks first: a Download button in VS Code, `mentat use NAME` in a terminal."""
+    into Settings, a typo) asks first: a Download button on the page, `mentat use NAME` in a terminal."""
     m = m or detect()
     return {pick_tier(m.vram_gb).model}
 
 
 def models_in_use(m: Machine | None = None, model: str | None = None) -> list[str]:
-    """The model this machine runs: the saved one (else the tier's). `model` comes from the extension."""
+    """The model this machine runs: the saved one (else the tier's). `model` comes from the page."""
     m = m or detect()
     return [(settings.load()["model"] if model is None else model).strip() or pick_tier(m.vram_gb).model]
 
@@ -611,18 +611,9 @@ def cmd_update(args: argparse.Namespace) -> int:
     """Update mentat to the newest release. The new one then repairs its app entry and starts the page again."""
     import shutil
     r = Runner(dry_run=args.dry_run)
-    if Path(sys.prefix).resolve().is_relative_to(devchannel.dev_dir().resolve()):
-        # This is the dev channel's CLI: Update means "back to main" there, never touching prod.
-        print("  dev channel: installing latest main into the 'mentat dev' profile")
-        if r.dry_run:
-            return 0
-        try:
-            st = devchannel.install("main", os_name=detect().os)
-        except devchannel.Offline as e:
-            bad(str(e))
-            return 1
-        ok(f"dev profile now runs main ({st['sha'][:7]}). Reload the window.")
-        return 0
+    if devchannel.is_me():
+        bad("this is a mentat you are trying, and Update would change your own. Update that one: ~/.local/bin/mentat update")
+        return 1
     newest = False
     if not args.ext_only and not r.dry_run:
         try:
@@ -664,7 +655,7 @@ def cmd_update(args: argparse.Namespace) -> int:
             runs = starter.running()
             if other:
                 starter.renew()
-            # Update in VS Code started this, and mentat is gone from there now
+            # The old extension's Update button started this, and mentat is gone from there now
             if out and not runs and not sys.stdout.isatty() and (detect_os() == "wsl" or starter.has_screen(starter.screen())):
                 _open_page([], stay=False)
     return 0
@@ -673,7 +664,7 @@ def cmd_update(args: argparse.Namespace) -> int:
 # ---------- try (dev channel) ----------
 
 def cmd_try(args: argparse.Namespace) -> int:
-    """Try an open PR, or main, in the "mentat dev" VS Code profile. Prod stays as it is."""
+    """Try an open PR, or main, in a page of its own until Ctrl+C. Your mentat stays as it is."""
     emit = (lambda obj: print(json.dumps(obj), flush=True)) if args.json else None
     try:
         if args.list:
@@ -694,10 +685,10 @@ def cmd_try(args: argparse.Namespace) -> int:
             if emit:
                 emit({"current": st})
             else:
-                print(f"dev: {st.get('label')} {st.get('sha', '')[:7]} {st.get('title', '')}" if st else "dev: not installed")
+                print(f"tried last: {st.get('label')} {st.get('sha', '')[:7]} {st.get('title', '')}" if st else "nothing tried yet")
             return 0
         log = (lambda m: None) if emit else (lambda m: print(f"  {m}"))
-        st = devchannel.install(args.ref, open_dir=args.open, os_name=detect().os, log=log)
+        st = devchannel.install(args.ref, log=log)
     except Exception as e:  # noqa: BLE001 - reported to the panel as one line
         detail = getattr(e, "stderr", None) or str(e)
         if emit:
@@ -707,9 +698,9 @@ def cmd_try(args: argparse.Namespace) -> int:
         return 1
     if emit:
         emit({"current": st})
-    else:
-        ok(f"dev profile now runs {st['label']} ({st['sha'][:7]}). Open it: code --profile \"{devchannel.PROFILE}\"")
-    return 0
+        return 0
+    ok(f"{st['label']} ({st['sha'][:7]}) is ready. Its page opens now; Ctrl+C ends it")
+    return subprocess.run([st["cli"], "web", *(["--dir", args.dir] if args.dir else [])]).returncode
 
 
 # ---------- agent ----------
@@ -1221,7 +1212,7 @@ def build_parser() -> argparse.ArgumentParser:
     pw.add_argument("number", help="the pull request's number, in this folder's GitHub project")
     pw.set_defaults(func=cmd_pr)
 
-    co = sub.add_parser("config", help="show or save your settings, for the terminal and VS Code")
+    co = sub.add_parser("config", help="show or save your settings, for the terminal and the page")
     co.add_argument("words", nargs=argparse.REMAINDER, metavar="NAME [VALUE | --reset | --remove COMMAND]",
                     help="one setting, its new value (for allowCommands: one more command), or --reset for the default")
     co.set_defaults(func=cmd_config)
@@ -1241,7 +1232,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     de = sub.add_parser("demo", help="open a small project with bugs to try the agent on")
     de.add_argument("--reset", action="store_true", help="put the demo files back to the start")
-    de.add_argument("--no-open", action="store_true", help="don't open VS Code")
+    de.add_argument("--no-open", action="store_true", help="don't open the page")
     de.add_argument("--check", action="store_true", help="tell which of the demo's three bugs are fixed")
     de.add_argument("--test", action="store_true",
                     help="let mentat fix a fresh copy alone, then check it (exit code 0 = all fixed)")
@@ -1258,14 +1249,13 @@ def build_parser() -> argparse.ArgumentParser:
     up.add_argument("--dry-run", action="store_true")
     up.set_defaults(func=cmd_update)
 
-    tr = sub.add_parser("try", help="try an open PR (or main) in the 'mentat dev' VS Code profile")
-    tr.add_argument("ref", nargs="?", help="PR number, or main to go back to main")
+    tr = sub.add_parser("try", help="try an open PR (or main) in a page of its own, beside your mentat")
+    tr.add_argument("ref", nargs="?", help="PR number, or main")
     tr.add_argument("--list", action="store_true", help="list open PRs with green CI")
     tr.add_argument("--all", action="store_true", help="with --list, include PRs whose CI isn't green")
-    tr.add_argument("--status", action="store_true", help="show what the dev profile runs")
-    tr.add_argument("--open", metavar="DIR", nargs="?", const="",
-                    help="open a 'mentat dev' window afterwards, on DIR or a demo project")
-    tr.add_argument("--json", action="store_true", help="one JSON line (for the VS Code panel)")
+    tr.add_argument("--status", action="store_true", help="show which one you tried last")
+    tr.add_argument("--dir", metavar="FOLDER", help="the project to open in it (default: this folder)")
+    tr.add_argument("--json", action="store_true", help="one JSON line, and no page")
     tr.set_defaults(func=cmd_try)
 
     # The chat: plain `mentat [options] [TASK]`. main() routes it here; "agent" is its old name, kept hidden
