@@ -1075,7 +1075,7 @@ def _modules(folder: Path) -> list[Path]:
 def stopped_working() -> bool:
     """The sandbox worked before in this mentat and is gone now: then a command asks, instead of running without it."""
     from . import approvals
-    return any(approvals._BWRAP_OK.values()) and not approvals.sandbox_ready() or ROOM.failed and ROOM.closed
+    return any(approvals._BWRAP_OK.values()) and not approvals.sandbox_ready() or ROOM.failed and bool(ROOM.closed or ROOM.alone)
 
 
 def stopped_why() -> str:

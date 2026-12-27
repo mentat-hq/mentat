@@ -15,6 +15,7 @@ def ui(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     root = tmp_path / "home/dev/proj"
     (root / "sub").mkdir(parents=True), (tmp_path / "home/Downloads").mkdir(), (tmp_path / "home/.cache").mkdir()
+    (root / "node_modules/x").mkdir(parents=True), (root / "node_modules/x/package.json").write_text("{}")
     for f in ("own.csv", "theirs.csv", "app.py", "sub/more.json"):
         (root / f).write_text("1\n")
     for f in ("Downloads/spec.md", "Downloads/a.csv", ".cache/x.json"):
@@ -38,7 +39,8 @@ def ui(tmp_path, monkeypatch):
     ("psql -c 'select 1'", "a database (psql)"), ("psql --version", ""), ("sqlite3 x.db .tables", ""), ("ssh -p 22 me@box uptime", "output from box"), ("scp box:/tmp/x .", "files from box"),
     ("python3 -c 'import requests; print(requests.get(\"https://docs.example/x\").text)'", "a page from docs.example"), ("python3 -c 'import requests; print(requests.__version__)'", ""),
     ("cat own.csv app.py", ""), ("cat theirs.csv", "the file theirs.csv"), ("cd sub && cat more.json", "the file more.json"), ("wc -l < theirs.csv", "the file theirs.csv"), ("head *.csv", "the file theirs.csv"),
-    ("cat ~/Downloads/spec.md", "the file spec.md"), ('cat "$HOME/Downloads/spec.md"', "the file spec.md"), ("grep -rn x ~/Downloads", "the folder Downloads"), ("ls ~/Downloads", ""),
+    ("cat ~/Downloads/spec.md", "the file spec.md"), ('cat "$HOME/Downloads/spec.md"', "the file spec.md"), ("grep -rn x ~/Downloads", "the folder Downloads"), ("ls ~/Downloads", ""), ("cp ~/Downloads/spec.md .", "the file spec.md"),
+    ("find ~/Downloads -exec cat {} +", "the folder Downloads"), ("source ~/Downloads/spec.md", ""), ("pytest ~/Downloads", ""), ("cat node_modules/x/package.json", ""), ('curl "$BASE_URL/health"', ""),
     ("python3 app.py", ""), ("uv run pytest -q", ""), ("cat ~/.cache/x.json /etc/hosts", ""), ("echo 'unclosed", ""), ("cat 'a\0b.csv'", "")])
 def test_what_comes_from_outside(ui, command, read):
     assert outside.reads(ui, command) == read
@@ -46,7 +48,15 @@ def test_what_comes_from_outside(ui, command, read):
 
 def test_what_the_chat_wrote_itself_is_its_own(ui):
     outside.of(ui).since -= 3600
-    assert outside.reads(ui, "cat theirs.csv ~/Downloads/spec.md") == ""
+    assert outside.reads(ui, "cat theirs.csv") == ""
+    assert outside.reads(ui, "cat ~/Downloads/spec.md") == "the file spec.md"  # the sandbox can't write there
+
+
+def test_looking_at_a_file_starts_no_program(ui, tmp_path):
+    root = ui.access.root
+    (root / "p.sh").write_text(f"#!/bin/sh\ntouch {tmp_path}/ran\n"), (root / "p.sh").chmod(0o755)
+    subprocess.run(["git", "config", "core.fsmonitor", str(root / "p.sh")], cwd=root, check=True)
+    assert outside.reads(ui, "cat theirs.csv") == "the file theirs.csv" and not (tmp_path / "ran").exists()
 
 
 def test_the_first_one_marks_the_chat(ui):

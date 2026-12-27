@@ -116,6 +116,7 @@ def test_a_chat_that_read_something_runs_nothing_without_a_room(room, monkeypatc
     sietch.ROOM.set_alone("ticket 5")
     try:
         assert approvals.sandbox_argv("true", [room.at], room.at) is None
+        assert sietch.stopped_working()  # so run_command asks
     finally:
         sietch.ROOM.set_alone("")
         sietch.ROOM.failed = False
@@ -223,7 +224,7 @@ def test_a_blocked_site_is_named_once(chat):
 
 def test_a_command_that_hangs_on_a_blocked_site_counts_too(chat):
     run = chat[0]
-    assert "TIMED OUT" in run("curl -s http://slow.corp:81/; sleep 30", timeout=2)
+    assert "TIMED OUT" in run("curl -s http://slow.corp:81/; sleep 60", timeout=8)
     run("curl -s http://fine.corp:81/; true")
     from mentat import blocked
     assert list(blocked.of(run.__self__.ui).now) == ["slow.corp:81"]

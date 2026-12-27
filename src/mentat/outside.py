@@ -25,8 +25,10 @@ _GH_TAKES = {"-R", "--repo", "--json", "-q", "--jq", "-L", "--limit", "-t", "--t
 _STATES = re.compile(r"number|state\w*|merge\w*|isDraft|changedFiles|additions|deletions|url|id|\w+At|\w+RefOid|baseRefName|reviewDecision|statusCheckRollup|autoMergeRequest|closed")
 _GIT_TAKES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
 _SSH_TAKES = {"-" + c for c in "bcDEeFIiJLlmOopQRSWw"}
-_QUIET = {"git", "gh", "ls", "rm", "mv", "cp", "touch", "mkdir", "chmod", "chown", "stat", "du", "ln", "test", "[", "cd", "echo", "printf", "file", "tee", "find"}  # these name a file and show none of it
+_QUIET = {"git", "gh", "ls", "rm", "source", ".", "touch", "mkdir", "chmod", "chown", "stat", "du", "test", "[", "cd", "echo", "printf", "file", "tee", "find"}  # these name a file and show none of it
 _SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/proc", "/sys", "/dev", "/etc", "/run", "/nix", "/snap")
+_SEARCHES = {"grep", "egrep", "rg", "ag", "ack", "cat", "find", "cp", "mv", "ln", "tar", "search"}  # what a folder's files are read by
+_BUILT = {"node_modules", ".venv", "venv", "build", "dist", "target", "coverage", "htmlcov"}  # not data that somebody sent
 _ISSUE = re.compile(r"(?:https?://)?[\w.-]+/([\w.-]+/[\w.-]+)/(?:issues|pull|discussions)/(\d+)", re.A)
 
 
@@ -51,19 +53,19 @@ def of(ui) -> Outside:
 def follow(agent) -> None:
     """Another chat is open, or this one from its record."""
     it = of(agent.ui)
-    it.keep, it.since = agent.chat_record.outside, time.time()
+    it.keep, it.since = agent.chat_record.outside, int(agent.chat_record.data["id"]) / 1000 or time.time()  # an id is when the chat began
     it.set(agent.chat_record.data["outside"])
 
 
 def tool(ui, name: str, args: dict, result: str) -> str:
     """After each tool: its answer, with a line for the model when this is the first text from outside."""
     it = of(ui)
-    if it.first or not switches.on("OUTSIDE") or result.startswith(("NOT RUN", "error: [stop]", "error: [fix-arg]")):
+    if it.first or not switches.on("OUTSIDE") or result.startswith(("NOT RUN", "STOPPED by the person before", "error: [stop]", "error: [fix-arg]")):
         return result
     access = getattr(ui, "access", None)
     try:
         read = (reads(ui, str(args.get("command") or "")) if name == "run_command" else f"output from {_plain(str(args.get('host') or 'another computer'))}" if name.startswith("remote_")
-                else file(ui, access.root / str(args["path"])) if access and args.get("path") and name in ("read_file", "outline", "search") else "")
+                else file(ui, access.root / str(args["path"]), name) if access and args.get("path") and name in ("read_file", "outline", "search") else "")
     except (OSError, ValueError, RuntimeError, RecursionError):
         read = ""
     with it.lock:
@@ -122,21 +124,22 @@ def _git(words: list[str], root: Path) -> str:
     return ""
 
 
-def file(ui, path: Path) -> str:
+def file(ui, path: Path, prog: str = "cat") -> str:
     """The name of a file whose text comes from outside, or "": one outside the project, or data in it that git doesn't know.
-    Not one that changed since the chat began: that is the chat's own."""
+    Not one of the project that changed since the chat began: that is the chat's own."""
     access = ui.access
     try:
         path = path.expanduser().resolve()
         here = path.stat()
-        if here.st_ctime > of(ui).since or str(path).startswith(tuple(s + "/" for s in _SYSTEM)):
+        if path.is_dir() and prog not in _SEARCHES or str(path).startswith(tuple(s + "/" for s in _SYSTEM)):
             return ""
         if access.where(path) == "outside":
             hidden = path.is_relative_to(access.home) and path != access.home and path.relative_to(access.home).parts[0].startswith(".")
             return "" if hidden or path == access.home or path in access.root.parents else f"the {'folder' if path.is_dir() else 'file'} {_plain(path.name)}"
-        if not path.is_file() or not private._DATA.fullmatch(path.name) or private._NO_DATA.fullmatch(path.name):
+        if here.st_ctime > of(ui).since or _BUILT & set(path.parts) or not path.is_file() or not private._DATA.fullmatch(path.name) or private._NO_DATA.fullmatch(path.name):
             return ""
-        r = subprocess.run(["git", "-C", str(path.parent), "ls-files", "--error-unmatch", "--", path.name], capture_output=True, timeout=10)
+        r = subprocess.run(["git", *sietch._QUIET, "-C", str(path.parent), "ls-files", "--sparse", "--error-unmatch", "--", path.name], capture_output=True, timeout=10,
+                           env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"})  # a program can have made this repository just now
         return f"the file {_plain(path.name)}" if r.returncode == 1 else ""  # 128: the folder has no git
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         return ""
@@ -153,11 +156,11 @@ def reads(ui, command: str) -> str:
             return ""
         if name := _program(prog, words, at[0]):
             return name
-        if access and prog not in _QUIET:
+        if access and (prog not in _QUIET or prog == "find" and "-exec" in words):
             named = [os.path.expanduser(re.sub(r"^\$(HOME\b|\{HOME\})", "~", w)) for w in words[:200] if re.search(r"[./~]", w) and len(w) < 400 and "\n" not in w and "\0" not in w]
             for w in named:
                 for f in glob.glob(str(at[0] / w))[:20] if set(w) & set("*?[") else [at[0] / w]:
-                    if name := file(ui, Path(f)):
+                    if name := file(ui, Path(f), prog):
                         return name
         return ""
     if name := other_agents.started(command, hit=look):
@@ -169,7 +172,7 @@ def reads(ui, command: str) -> str:
 def _program(prog: str, words: list[str], at: Path) -> str:
     if prog in private._FETCH:
         far = "" if {"--help", "--version", "-V"} & set(words) else uploads._read(prog, words)[1] or prog in ("lynx", "w3m", "links", "aria2c") and uploads._other([w for w in words if not w.startswith("-")])
-        return f"a page from {far}" if far else ""
+        return f"a page from {far}" if far and not (far == "another computer" and "$" in "".join(words)) else ""
     if prog in private._FINDS:
         return "a web search"
     if prog == "gh":
