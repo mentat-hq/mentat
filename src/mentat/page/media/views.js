@@ -12473,7 +12473,7 @@
 
   // src/settings/icons.tsx
   var _tmpl$101 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true>`);
-  var _tmpl$228 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$228 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var _tmpl$320 = /* @__PURE__ */ template(`<svg viewBox="0 0 12 12"fill=currentColor stroke=currentColor stroke-width=1.8 stroke-linejoin=round><path d="M4.2 5h3.6L6 7.2z">`);
   var _tmpl$419 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path d="M3.5 8.5 6.5 11.5 12.5 4.5">`);
   var FOLDER2 = '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/>';
@@ -14005,7 +14005,7 @@
   };
   function ActBtn(p) {
     const [asks, setAsks] = createSignal2(false);
-    let timer2;
+    let timer2, since3 = 0;
     const arm = (on2) => {
       clearTimeout(timer2);
       setAsks(on2);
@@ -14015,30 +14015,28 @@
     _el$48.addEventListener("click", () => {
       if (p.danger && !asks()) {
         arm(true);
+        since3 = performance.now();
         timer2 = window.setTimeout(() => arm(false), 3e3);
         return;
       }
+      if (asks() && performance.now() - since3 < 300) return;
       if (asks()) arm(false);
       p.onGo();
     });
-    insert(_el$48, (() => {
-      var _c$6 = memo(() => {
-        return !!asks();
-      });
-      return () => {
-        return _c$6() ? "Sure?" : createComponent(Icon2, { get name() {
-          return p.icon;
-        } });
-      };
-    })());
+    _el$48.addEventListener("keydown", (e) => {
+      if (e.repeat && p.danger) e.preventDefault();
+    });
+    insert(_el$48, createComponent(Icon2, { get name() {
+      return p.icon;
+    } }));
     effect2(() => {
       return {
         e: !!Boolean(p.danger),
         t: !!asks(),
         a: p.disabled,
         o: p.hidden,
-        i: asks() ? void 0 : p.tip,
-        n: p.tip
+        i: asks() ? "Press again: " + p.tip : p.tip,
+        n: asks() ? "Press again" : p.tip
       };
     }, ({ e, t, a, o, i, n }, _p$) => {
       e !== _p$?.e && _el$48.classList.toggle("danger", e);
@@ -14077,11 +14075,11 @@
   var Service = (p) => (() => {
     var _el$50 = _tmpl$264();
     insert(_el$50, (() => {
-      var _c$7 = memo(() => {
+      var _c$6 = memo(() => {
         return !!p.spec.ollama?.running;
       });
       return () => {
-        return _c$7() ? createComponent(ActBtn, {
+        return _c$6() ? createComponent(ActBtn, {
           tip: "Stop",
           icon: "stop",
           danger: true,
@@ -14124,11 +14122,11 @@
     var _el$52 = _tmpl$274();
     var _el$53 = _el$52.firstChild;
     insert(_el$53, (() => {
-      var _c$8 = memo(() => {
+      var _c$7 = memo(() => {
         return !!differs();
       });
       return () => {
-        return _c$8() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value);
+        return _c$7() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value);
       };
     })());
     insert(_el$52, createComponent(ActBtn, {

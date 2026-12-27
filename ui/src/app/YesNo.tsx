@@ -1,7 +1,7 @@
 // The two buttons of a question: icons with their key beside them, the words in the tip and for a screen reader.
 import { Show } from "solid-js";
 import { Icon } from "./dialogIcons";
-import { Keycap, MAC } from "./Keycap";
+import { CHORD, CHORD_NAME, isChord, Keycap } from "../shared/Keycap";
 
 const WAIT = 600, SLIP = 300;  // ms with the question on screen and nothing typed; ms after which a click is meant
 const MOVES = new Set(["Enter", "Escape", "Tab", "ArrowLeft", "ArrowRight", "Shift", "Control", "Alt", "Meta"]);
@@ -16,8 +16,8 @@ export function keySays(e: KeyboardEvent, box: HTMLElement | undefined, since: n
   if (!yes || e.isComposing || (e.key !== "Enter" && !(e.key === " " && on === yes))) return false;
   if (on instanceof HTMLElement && on.matches(".yn:not(.yes)") && !e.repeat) return false;
   e.preventDefault();
-  const red = yes.matches(".danger"), chord = e.ctrlKey || e.metaKey;
-  if (e.repeat || e.shiftKey || e.altKey || (chord && !red)) return false;
+  const red = yes.matches(".danger"), chord = isChord(e);
+  if (e.repeat || e.shiftKey || e.altKey || ((e.ctrlKey || e.metaKey) && !(red && chord))) return false;
   if (e.timeStamp - since > WAIT && e.timeStamp - typed > WAIT && (!red || chord || on === yes)) return true;
   if (!red) yes.focus();
   return false;
@@ -26,8 +26,8 @@ export function keySays(e: KeyboardEvent, box: HTMLElement | undefined, since: n
 interface Answer { tip: string; icon: string; press: (e: MouseEvent) => void; word?: string; danger?: boolean; chord?: boolean; disabled?: boolean }
 /** The yes: its icon, a word only where it names a thing (a folder, a count), and the key that counts. */
 export const Yes = (p: Answer) => {
-  const keys = () => (p.chord ? (MAC ? "Cmd Enter" : "Ctrl Enter") : "Enter");
-  return <button class={["yn yes", { danger: p.danger === true }]} disabled={p.disabled} data-tip={`${p.tip} (${keys().replace(" ", "+")})`} aria-label={p.tip} aria-keyshortcuts={p.chord ? (MAC ? "Meta+Enter" : "Control+Enter") : "Enter"}
+  const keys = () => (p.chord ? CHORD : "Enter");
+  return <button class={["yn yes", { danger: p.danger === true }]} disabled={p.disabled} data-tip={`${p.tip} (${keys().replace(" ", "+")})`} aria-label={p.tip} aria-keyshortcuts={p.chord ? CHORD_NAME : "Enter"}
     onClick={(e) => p.press(e)}><Icon name={p.icon} /><Show when={p.word}><span class="yn-word">{p.word}</span></Show><Keycap keys={keys()} /></button>;
 };
 export const No = (p: { tip?: string; press: () => void }) => <button class="yn" data-tip={`${p.tip ?? "Cancel"} (Esc)`} aria-label={p.tip ?? "Cancel"} aria-keyshortcuts="Escape" onClick={() => p.press()}><Icon name="close" /><Keycap keys="Esc" /></button>;

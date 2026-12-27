@@ -40,7 +40,7 @@ const P: Record<string, string> = {
 };
 
 export const Icon = (p: { name: string }) => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" innerHTML={P[p.name] || ""} />;
-export const XIcon = () => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>;
+export const XIcon = () => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>;
 export const Turn = (p: { back: boolean }) => <LineIcon d={p.back ? LEFT : RIGHT} w={1.2} />;
 export const ComboArrow = () => <svg viewBox="0 0 12 12" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4.2 5h3.6L6 7.2z" /></svg>;
 export const Check = () => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>;

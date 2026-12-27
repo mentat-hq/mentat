@@ -251,18 +251,21 @@ const TrustedSites: Control = (p) => {
 // A destructive one is in the danger tone and asks once in place before it acts (issue 323).
 function ActBtn(p: { tip: string; icon: string; danger?: boolean; disabled?: boolean; hidden?: boolean; onGo: () => void }) {
   const [asks, setAsks] = createSignal(false);
-  let timer: number | undefined;
+  let timer: number | undefined, since = 0;
   const arm = (on: boolean) => { clearTimeout(timer); setAsks(on); flush(); };
-  return <button class={["act", { danger: Boolean(p.danger), armed: asks() }]} disabled={p.disabled} hidden={p.hidden} aria-label={asks() ? undefined : p.tip} data-tip={p.tip}
+  return <button class={["act", { danger: Boolean(p.danger), armed: asks() }]} disabled={p.disabled} hidden={p.hidden} aria-label={asks() ? "Press again: " + p.tip : p.tip} data-tip={asks() ? "Press again" : p.tip}
+    onKeyDown={(e) => { if (e.repeat && p.danger) e.preventDefault(); }}
     onClick={() => {
       if (p.danger && !asks()) {
         arm(true);
+        since = performance.now();
         timer = window.setTimeout(() => arm(false), 3000);
         return;
       }
+      if (asks() && performance.now() - since < 300) return;  // the second half of a double-click
       if (asks()) arm(false);
       p.onGo();
-    }}><Show when={asks()} fallback={<Icon name={p.icon} />}>Sure?</Show></button>;
+    }}><Icon name={p.icon} /></button>;
 }
 const act = (action: string) => () => send({ type: "action", action });
 

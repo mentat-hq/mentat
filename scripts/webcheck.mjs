@@ -34,7 +34,7 @@ for (const [dir, abs] of pages) {
 // Icons and buttons have the sizes of palette.css (--m-icon, --m-btn ...), so every screen looks like one family: no px
 // of their own in a rule for a button, .btn, .yn or svg. On purpose odd: say why in the line, /* odd: reason */.
 // The files done so far; the last one to come ends this list.
-const SIZED = [["page", "dialogs.css"]];
+const SIZED = [["page", "dialogs.css"], ["media", "settings.css"]];
 for (const [dir, f] of SIZED) fs.readFileSync(path.join(dir === "page" ? page : media, f), "utf8").split("\n").forEach((line, i) => {
   const rule = /^([^{]*(?:button|btn|-ib|\.yn|svg)[^{]*)\{(.*)/.exec(line), odd = rule && /(?:^|[;{\s])(?:width|height|min-width|min-height|border-radius|font-size)\s*:\s*\d[\d.]*px/.exec(rule[2]);
   if (odd && !line.includes("/* odd:")) { ok = false; console.log(`FAILED: ${dir}/${f}:${i + 1} a size of its own (${odd[0].trim()}); use one of palette.css, or say why: /* odd: reason */`); }
