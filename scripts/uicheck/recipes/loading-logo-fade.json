@@ -27,7 +27,7 @@
   "steps": [
     {"js": "document.body.classList.add('vscode-reduce-motion')"},
     {"send": "load it"},
-    {"wait": "/Loading model/.test(s.live) && document.querySelector('#liveStatus .work-icon')?.dataset.play === 'still'", "timeout": 15000},
+    {"wait": "/^Loading /.test(s.live) && document.querySelector('#liveStatus .work-icon')?.dataset.play === 'still'", "timeout": 15000},
     {"assert": "document.querySelector('#liveStatus .work-icon').getAnimations({ subtree: true }).length === 0 && getComputedStyle(document.querySelector('#liveStatus .lg-code')).opacity === '1' && getComputedStyle(document.querySelector('#liveStatus .lg-turn')).opacity === '0'", "msg": "</> stands still"},
     {"js": "document.addEventListener('animationstart', (e) => { const svg = e.target.closest?.('#liveStatus .work-icon'); if (!svg || window.__a) return; window.__a = svg.getAnimations({ subtree: true }); window.__a.forEach((a) => { a.pause(); a.currentTime = 360; }); }, true)"},
     {"release": "ready"},

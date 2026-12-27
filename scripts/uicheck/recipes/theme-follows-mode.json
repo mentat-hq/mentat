@@ -1,4 +1,5 @@
 {
+  "mute": ["hosts"],
   "name": "theme-follows-mode",
   "about": "The theme rule, checked live (the person's choice, Dec 24 2026): switching Ask, Edit and Auto, only the mode button and the composer border change colour, and the button is exactly that mode's accent. Everything else (Overview icon, wordmark, logo, starter icons, left side, model name) computes to the same colour in every mode. No screenshots: colours are read from the page. Add each new coloured element here. Hard-coded colours in the source are caught by tests/test_themecheck.py.",
   "model": {
@@ -48,9 +49,7 @@
       "wait": "s.mode === 'ask'",
       "timeout": 8000
     },
-    {
-      "sleep": 350
-    },
+    {"settle": true},
     {
       "js": "(() => { const col = (box, c) => { const a = document.createElement('i'); a.style.color = c; document.querySelector(box).appendChild(a); const v = getComputedStyle(a).color; a.remove(); return v; }; const acc = col('.mode-seg', 'var(--mode-accent)'); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : {}; }; const seg = cs('.mode-seg button.active'); const exact = { 'active mode button': document.body.classList.contains('vscode-light') ? seg.backgroundColor : seg.color }; const mode = { 'composer border': cs('#composerCard').borderTopColor }; const still = { 'your move': col('body', 'var(--mode-accent)'), 'quiet grey': col('body', 'var(--mode-soft)'), 'Overview icon (running)': cs('#ovBtn').color, 'logo': cs('.w-sigil-slot svg').color, 'wordmark': cs('.welcome-title').color, 'starter icon': cs('#startersMenu svg').color, 'model name': cs('.model-name').color }; const off = Object.keys(exact).filter((x) => exact[x] !== acc); (window.__theme = window.__theme || {})['ask'] = { acc, mode, still, off }; return 'ask accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
     },
@@ -65,9 +64,7 @@
       "wait": "s.mode === 'edit'",
       "timeout": 8000
     },
-    {
-      "sleep": 350
-    },
+    {"settle": true},
     {
       "js": "(() => { const col = (box, c) => { const a = document.createElement('i'); a.style.color = c; document.querySelector(box).appendChild(a); const v = getComputedStyle(a).color; a.remove(); return v; }; const acc = col('.mode-seg', 'var(--mode-accent)'); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : {}; }; const seg = cs('.mode-seg button.active'); const exact = { 'active mode button': document.body.classList.contains('vscode-light') ? seg.backgroundColor : seg.color }; const mode = { 'composer border': cs('#composerCard').borderTopColor }; const still = { 'your move': col('body', 'var(--mode-accent)'), 'quiet grey': col('body', 'var(--mode-soft)'), 'Overview icon (running)': cs('#ovBtn').color, 'logo': cs('.w-sigil-slot svg').color, 'wordmark': cs('.welcome-title').color, 'starter icon': cs('#startersMenu svg').color, 'model name': cs('.model-name').color }; const off = Object.keys(exact).filter((x) => exact[x] !== acc); (window.__theme = window.__theme || {})['edit'] = { acc, mode, still, off }; return 'edit accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
     },
@@ -82,9 +79,7 @@
       "wait": "s.mode === 'auto'",
       "timeout": 8000
     },
-    {
-      "sleep": 350
-    },
+    {"settle": true},
     {
       "js": "(() => { const col = (box, c) => { const a = document.createElement('i'); a.style.color = c; document.querySelector(box).appendChild(a); const v = getComputedStyle(a).color; a.remove(); return v; }; const acc = col('.mode-seg', 'var(--mode-accent)'); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : {}; }; const seg = cs('.mode-seg button.active'); const exact = { 'active mode button': document.body.classList.contains('vscode-light') ? seg.backgroundColor : seg.color }; const mode = { 'composer border': cs('#composerCard').borderTopColor }; const still = { 'your move': col('body', 'var(--mode-accent)'), 'quiet grey': col('body', 'var(--mode-soft)'), 'Overview icon (running)': cs('#ovBtn').color, 'logo': cs('.w-sigil-slot svg').color, 'wordmark': cs('.welcome-title').color, 'starter icon': cs('#startersMenu svg').color, 'model name': cs('.model-name').color }; const off = Object.keys(exact).filter((x) => exact[x] !== acc); (window.__theme = window.__theme || {})['auto'] = { acc, mode, still, off }; return 'auto accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
     },

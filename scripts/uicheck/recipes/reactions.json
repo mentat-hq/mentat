@@ -155,9 +155,7 @@
     {
       "hover": null
     },
-    {
-      "sleep": 400
-    },
+    {"settle": true},
     {
       "send": "tidy the readme"
     },
