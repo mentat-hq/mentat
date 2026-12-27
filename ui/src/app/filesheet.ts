@@ -30,7 +30,7 @@ export function diffSheet(rows: readonly DiffRow[], path: string): Sheet {
   };
   const texts = rows.map((r) => r.text);
   return { texts, wide: widest(texts), digits: Math.max(3, String(Math.max(last?.old ?? 0, last?.now ?? 0)).length),
-    line: (i) => { const r = rows[i]; return r ? { ...r, pieces: pieces(r), words: r.words() } : { kind: "", old: 0, now: 0, text: "", pieces: [], words: [] }; },
+    line: (i) => { const r = rows[i]; return r ? { ...r, pieces: pieces(r), words: r.words } : { kind: "", old: 0, now: 0, text: "", pieces: [], words: [] }; },
     row: (line) => { const i = rows.findIndex((r) => r.now >= line && r.kind !== "gap"); return i < 0 ? Math.max(0, rows.length - 1) : i; } };
 }
 

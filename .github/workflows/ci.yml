@@ -133,6 +133,9 @@ jobs:
       - name: Solid views have sound types and match the committed files
         if: matrix.shard == 1
         run: npm run check --prefix ui
+      - name: Tests that need the Solid tools (skipped in the Python job)
+        if: matrix.shard == 1
+        run: uv run --group dev pytest -q tests/test_line_diff.py tests/test_worker_model.py tests/test_solid_views.py
       - name: The pinned browser
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/chrome.zip" "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/linux64/chrome-linux64.zip"

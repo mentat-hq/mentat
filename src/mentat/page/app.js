@@ -5392,14 +5392,14 @@
       return look2(i);
     };
   }
-  function over(pieces, spans, look2) {
-    if (!spans.length) return pieces;
+  function over(pieces, spans2, look2) {
+    if (!spans2.length) return pieces;
     const out = [];
     let at4 = 0, k = 0;
     for (const [text, was] of pieces) {
       for (let from4 = 0; from4 < text.length; ) {
-        while (k < spans.length && (spans[k]?.[1] ?? 0) <= at4 + from4) k++;
-        const [a, b] = spans[k] ?? [Infinity, Infinity], inside3 = a <= at4 + from4, to = Math.min(text.length, (inside3 ? b : a) - at4);
+        while (k < spans2.length && (spans2[k]?.[1] ?? 0) <= at4 + from4) k++;
+        const [a, b] = spans2[k] ?? [Infinity, Infinity], inside3 = a <= at4 + from4, to = Math.min(text.length, (inside3 ? b : a) - at4);
         out.push([text.slice(from4, to), inside3 ? (was + " " + look2).trim() : was]);
         from4 = to;
       }
@@ -5434,7 +5434,7 @@
       digits: Math.max(3, String(Math.max(last2?.old ?? 0, last2?.now ?? 0)).length),
       line: (i) => {
         const r = rows2[i];
-        return r ? { ...r, pieces: pieces(r), words: r.words() } : { kind: "", old: 0, now: 0, text: "", pieces: [], words: [] };
+        return r ? { ...r, pieces: pieces(r), words: r.words } : { kind: "", old: 0, now: 0, text: "", pieces: [], words: [] };
       },
       row: (line) => {
         const i = rows2.findIndex((r) => r.now >= line && r.kind !== "gap");
@@ -5773,11 +5773,159 @@
     turnColumn: () => turnColumn
   });
 
-  // src/app/filediff.ts
+  // src/shared/linediff.ts
+  var PLACES = 3;
+  var PIECE = 24;
+  var STRUCK = 40;
+  var NEW = 40;
   var WORDS = 200;
   var AHEAD = 6;
   var RUN = 100;
-  var NONE = () => [];
+  var LEFT2 = 3;
+  var WORK = 2e7;
+  var TOKEN = /===|!==|\*\*=|\/\/=|\?\?=|\.\.\.|==|!=|<=|>=|=>|->|&&|\|\||\?\?|\?\.|\+=|-=|\*=|\/=|\*\*|\/\/|<<|>>|:=|::|\+\+|--|\d+(?:\.\d+)+|[\p{L}\p{M}\p{N}_]+|\s+|[^\p{L}\p{M}\p{N}_\s]/gu;
+  var split = (s) => s.match(TOKEN) ?? [];
+  var letters = (s) => s.replace(/[^\p{L}\p{M}\p{N}_]/gu, "").length;
+  var solid = (all2) => all2.filter((w) => w.trim()).length;
+  function places(a, b, spent) {
+    let top3 = 0, end = 0;
+    while (top3 < a.length && top3 < b.length && a[top3] === b[top3]) top3++;
+    while (end < a.length - top3 && end < b.length - top3 && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+    const x = a.slice(top3, a.length - end), y = b.slice(top3, b.length - end);
+    if (x.length > WORDS || y.length > WORDS) return null;
+    spent.work += x.length * y.length;
+    const best = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
+    const at4 = (i, j) => best[i]?.[j] ?? 0;
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) {
+      const row2 = best[i];
+      if (row2) row2[j] = x[i] === y[j] ? at4(i + 1, j + 1) + 1 : Math.max(at4(i + 1, j), at4(i, j + 1));
+    }
+    const out = [];
+    const same = (s) => {
+      if (s) {
+        if (typeof out.at(-1) === "string") out[out.length - 1] += s;
+        else out.push(s);
+      }
+    };
+    const differ = (old2, now4) => {
+      const between = out.at(-1), last2 = typeof between === "string" ? out.at(-2) : between;
+      if (typeof last2 !== "object" || typeof between === "string" && !/^\s{1,2}$/.test(between)) {
+        out.push({ old: old2, now: now4 });
+        return;
+      }
+      if (typeof between === "string") {
+        last2.old += between;
+        last2.now += between;
+        out.pop();
+      }
+      last2.old += old2;
+      last2.now += now4;
+    };
+    same(a.slice(0, top3).join(""));
+    for (let i = 0, j = 0; i < x.length || j < y.length; ) {
+      if (i < x.length && j < y.length && x[i] === y[j]) {
+        same(x[i++] ?? "");
+        j++;
+      } else if (j >= y.length || i < x.length && at4(i + 1, j) >= at4(i, j + 1)) differ(x[i++] ?? "", "");
+      else differ("", y[j++] ?? "");
+    }
+    same(a.slice(a.length - end).join(""));
+    return withMinus(out);
+  }
+  function withMinus(all2) {
+    const out = [];
+    all2.forEach((c, i) => {
+      const before3 = all2[i - 1], after = all2[i + 1];
+      if (c === "") return;
+      out.push(c);
+      if (typeof c === "string" || typeof after !== "string" || !(c.old === "-" && !c.now || c.now === "-" && !c.old) || /[\p{L}\p{N}_)\]]$/u.test(typeof before3 === "string" ? before3 : "")) return;
+      const its2 = /^[\p{L}\p{N}_]+(?:\.\d+)*/u.exec(after)?.[0] ?? "";
+      c.old += its2;
+      c.now += its2;
+      all2[i + 1] = after.slice(its2.length);
+    });
+    return out;
+  }
+  function spacing(old2, now4) {
+    const text = now4.trim(), [a = "", c = ""] = old2.split(text), [b = "", d = ""] = now4.split(text);
+    const ends2 = (was, is) => {
+      let n2 = 0;
+      while (n2 < was.length && was[n2] === is[n2]) n2++;
+      return [{ as: "same", text: is.slice(0, n2) }, { as: "cut", text: was.slice(n2) }, { as: "now", text: is.slice(n2) }];
+    };
+    return tidy([...ends2(a, b), { as: "same", text }, ...ends2(c, d)]);
+  }
+  function tidy(bits) {
+    const out = [];
+    for (const b of bits) {
+      const last2 = out.at(-1);
+      if (!b.text) continue;
+      if (last2?.as === b.as) last2.text += b.text;
+      else out.push(b);
+    }
+    return out;
+  }
+  function small(all2) {
+    const its2 = all2.filter((c) => typeof c !== "string"), sum = (of) => its2.reduce((n2, c) => n2 + c[of].length, 0);
+    return its2.length > 0 && its2.length <= PLACES && its2.every((c) => c.old.length <= PIECE) && sum("old") <= STRUCK && (its2.length === 1 || sum("now") <= NEW);
+  }
+  function spans(all2, of) {
+    const out = [];
+    let at4 = 0;
+    for (const c of all2) {
+      const n2 = typeof c === "string" ? c.length : c[of].length;
+      if (typeof c !== "string" && n2) out.push([at4, at4 + n2]);
+      at4 += n2;
+    }
+    return out;
+  }
+  function compare2(old2, now4, spent, alone) {
+    const text = old2.trim();
+    if (text && old2 !== now4 && text === now4.trim()) return { bits: spacing(old2, now4), share: 1, old: [], now: [] };
+    const a = split(old2), b = split(now4), all2 = places(a, b, spent);
+    if (!all2) return null;
+    const kept2 = all2.filter((c) => typeof c === "string").join(""), n2 = letters(kept2), least = Math.min(letters(old2), letters(now4));
+    const few = small(all2), signs = solid(split(kept2));
+    const like = least > 0 && (n2 * 5 >= least * 2 || n2 >= 2 && signs * 5 >= Math.max(solid(a), solid(b)) * 3);
+    if (!like && !(alone && few && signs)) return null;
+    const bits = few ? tidy(all2.flatMap((c) => typeof c === "string" ? [{ as: "same", text: c }] : [{ as: "old", text: c.old }, { as: "now", text: c.now }])) : null;
+    return { bits, share: n2 / Math.max(1, letters(old2), letters(now4)), old: spans(all2, "old"), now: spans(all2, "now") };
+  }
+  function pairs(gone2, come, spent = { work: 0 }) {
+    const like = [], out = [];
+    if (gone2.length > RUN || come.length > RUN) return out;
+    let i = 0, j = 0;
+    gone2.forEach((old2, g) => {
+      let best = null;
+      for (let k = j; k < Math.min(come.length, j + AHEAD) && spent.work < WORK; k++) {
+        const got2 = compare2(old2, come[k] ?? "", spent, false);
+        if (got2 && got2.share > (best?.share ?? 0)) best = { ...got2, gone: g, come: k };
+      }
+      if (best) {
+        like.push(best);
+        j = best.come + 1;
+      }
+    });
+    j = 0;
+    for (const p of [...like, null]) {
+      const left3 = (p?.gone ?? gone2.length) - i;
+      if (left3 > 0 && left3 <= LEFT2 && left3 === (p?.come ?? come.length) - j && spent.work < WORK) {
+        const its2 = gone2.slice(i, i + left3).flatMap((old2, k) => {
+          const got2 = compare2(old2, come[j + k] ?? "", spent, true);
+          return got2 ? [{ ...got2, gone: i + k, come: j + k }] : [];
+        });
+        if (its2.length === left3) out.push(...its2);
+      }
+      if (p) {
+        out.push(p);
+        i = p.gone + 1;
+        j = p.come + 1;
+      }
+    }
+    return out;
+  }
+
+  // src/app/filediff.ts
   function parseDiff(diff) {
     const rows2 = [], lines3 = diff.split(/\r?\n/);
     if (lines3.at(-1) === "") lines3.pop();
@@ -5785,8 +5933,15 @@
     const plain = !lines3.some((l) => l.startsWith("@@"));
     let inside3 = plain;
     let gone2 = [], come = [];
+    const spent = { work: 0 };
     const pair = () => {
-      if (gone2.length && come.length) pairUp(gone2, come);
+      for (const p of pairs(gone2.map((r) => r.text), come.map((r) => r.text), spent)) {
+        const old3 = gone2[p.gone], its2 = come[p.come];
+        if (old3 && its2) {
+          old3.words = p.old;
+          its2.words = p.now;
+        }
+      }
       gone2 = [];
       come = [];
     };
@@ -5796,7 +5951,7 @@
         pair();
         old2 = Number(hunk[1]) + (hunk[2] === "0" ? 1 : 0);
         now4 = Number(hunk[3]) + (hunk[4] === "0" ? 1 : 0);
-        if (rows2.length) rows2.push({ kind: "gap", old: 0, now: now4, text: hunk[5] ?? "", words: NONE });
+        if (rows2.length) rows2.push({ kind: "gap", old: 0, now: now4, text: hunk[5] ?? "", words: [] });
         inside3 = true;
         continue;
       }
@@ -5804,88 +5959,20 @@
       const text = line.slice(1);
       if (line[0] === "-") {
         if (come.length) pair();
-        const r = { kind: "del", old: old2++, now: now4, text, words: NONE };
+        const r = { kind: "del", old: old2++, now: now4, text, words: [] };
         gone2.push(r);
         rows2.push(r);
       } else if (line[0] === "+") {
-        const r = { kind: "add", old: old2, now: now4++, text, words: NONE };
+        const r = { kind: "add", old: old2, now: now4++, text, words: [] };
         come.push(r);
         rows2.push(r);
       } else {
         pair();
-        rows2.push({ kind: "same", old: old2++, now: now4++, text, words: NONE });
+        rows2.push({ kind: "same", old: old2++, now: now4++, text, words: [] });
       }
     }
     pair();
     return rows2;
-  }
-  function pairUp(gone2, come) {
-    if (gone2.length > RUN || come.length > RUN) return;
-    let done = false;
-    const spans = /* @__PURE__ */ new Map();
-    const work = () => {
-      done = true;
-      let j = 0;
-      for (const g of gone2) {
-        let hit = -1, best = null;
-        for (let k = j; k < Math.min(come.length, j + AHEAD); k++) {
-          const got2 = compare2(g.text, come[k]?.text ?? "");
-          if (got2 && got2.share > (best?.share ?? 0)) {
-            best = got2;
-            hit = k;
-          }
-        }
-        const c = come[hit];
-        if (!best || !c) continue;
-        spans.set(g, best.old);
-        spans.set(c, best.now);
-        j = hit + 1;
-      }
-    };
-    for (const r of [...gone2, ...come]) r.words = () => {
-      if (!done) work();
-      return spans.get(r) ?? [];
-    };
-  }
-  var split = (s) => s.match(/[\p{L}\p{M}\p{N}_]+|\s+|[^\p{L}\p{M}\p{N}_\s]/gu) ?? [];
-  var letters = (s) => s.replace(/[^\p{L}\p{M}\p{N}_]/gu, "").length;
-  function compare2(old2, now4) {
-    const a = split(old2), b = split(now4);
-    let top3 = 0, end = 0;
-    while (top3 < a.length && top3 < b.length && a[top3] === b[top3]) top3++;
-    while (end < a.length - top3 && end < b.length - top3 && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
-    const x = a.slice(top3, a.length - end), y = b.slice(top3, b.length - end);
-    if (x.length > WORDS || y.length > WORDS) return null;
-    const sameX = x.map(() => false), sameY = y.map(() => false);
-    const best = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
-    const at4 = (i, j) => best[i]?.[j] ?? 0;
-    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) {
-      const row2 = best[i];
-      if (row2) row2[j] = x[i] === y[j] ? at4(i + 1, j + 1) + 1 : Math.max(at4(i + 1, j), at4(i, j + 1));
-    }
-    for (let i = 0, j = 0; i < x.length && j < y.length; ) {
-      if (x[i] === y[j]) {
-        sameX[i++] = true;
-        sameY[j++] = true;
-      } else if (at4(i + 1, j) >= at4(i, j + 1)) i++;
-      else j++;
-    }
-    const kept2 = [...a.slice(0, top3), ...x.filter((_, i) => sameX[i]), ...a.slice(a.length - end)].reduce((n2, w) => n2 + letters(w), 0);
-    const small = Math.min(letters(old2), letters(now4));
-    if (!small || kept2 * 5 < small * 2) return null;
-    return { old: changed(a, top3, sameX), now: changed(b, top3, sameY), share: kept2 / Math.max(letters(old2), letters(now4)) };
-  }
-  function changed(all2, top3, same) {
-    const isNew = (i) => i >= top3 && i < top3 + same.length && !same[i - top3];
-    const out = [];
-    let at4 = 0;
-    all2.forEach((w, i) => {
-      const on = isNew(i) || isNew(i - 1) && isNew(i + 1) && w.length < 3 && !/[\p{L}\p{N}_]/u.test(w), last2 = out.at(-1);
-      if (on && last2 && last2[1] === at4) last2[1] = at4 + w.length;
-      else if (on) out.push([at4, at4 + w.length]);
-      at4 += w.length;
-    });
-    return out;
   }
 
   // src/app/fileicons.tsx
@@ -8765,8 +8852,8 @@
   async function viewFile() {
     const got2 = await files();
     if (!got2) return;
-    const changed2 = new Set(recs((await ask({ type: "changes" })).files).map((c) => str2(c.path)));
-    const items2 = [...got2.items.filter((i) => changed2.has(i.value)), ...got2.items.filter((i) => !changed2.has(i.value))];
+    const changed = new Set(recs((await ask({ type: "changes" })).files).map((c) => str2(c.path)));
+    const items2 = [...got2.items.filter((i) => changed.has(i.value)), ...got2.items.filter((i) => !changed.has(i.value))];
     const path = await one({ title: "Open a file", hint: "Find a file" + first2(got2.more), items: items2, empty: "No files in this project yet." });
     if (path) post({ type: "open_file", path });
   }
