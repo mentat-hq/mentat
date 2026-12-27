@@ -37,18 +37,12 @@ $spy = Start-Process wsl -PassThru -NoNewWindow -RedirectStandardOutput "$env:TE
 Start-Process $link
 $up = Until { Page }
 Check $up "the icon starts the page"
-if (-not $up) {  # why: does the quiet starter run anything here, and what does mentat say when it is started like that?
-  "--- what runs in WSL"; (wsl -d $distro -u root -- ps -eo user,pid,etimes,args) | Select-String "mentat|bash|wslg|weston"
-  (wsl --version) -join "; "; Get-Content "$env:USERPROFILE\.wslconfig" -ErrorAction SilentlyContinue
-  foreach ($try in @("quiet", $s.TargetPath, "-lc"), @("short", $s.TargetPath, "-c"), @("wsl", "$env:SystemRoot\System32\wsl.exe", "-lc")) {
-    $p = Start-Process $try[1] -PassThru -WindowStyle Hidden -ArgumentList "-d `"$distro`" -u `"t`" --cd ~ -- bash $($try[2]) `"id > /tmp/$($try[0]); timeout 40 /home/t/.local/bin/mentat web --app >> /tmp/$($try[0]) 2>&1; echo end `$? >> /tmp/$($try[0])`""
-    $null = $p.Handle; $null = $p.WaitForExit(50000)
-    "--- $($try -join ' '): exit $($p.ExitCode), ended $($p.HasExited)"
-    wsl -d $distro -u root -- cat "/tmp/$($try[0])"
-    if (-not $p.HasExited) { $p.Kill() }
-  }
-  "--- ports"; Get-NetTCPConnection -LocalPort 6767, 7676 -ErrorAction SilentlyContinue | Format-Table | Out-String
-  (wsl -d $distro -u root -- ss -ltnp) -join "`n"
+if (-not $up) {  # why: wslg.exe says nothing, wsl.exe with the same words does
+  $i = New-Object Diagnostics.ProcessStartInfo "$env:SystemRoot\System32\wsl.exe", $s.Arguments
+  $i.UseShellExecute = $false; $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
+  $p = [Diagnostics.Process]::Start($i); $said = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
+  if ($p.WaitForExit(40000)) { "exit $($p.ExitCode): $($said.Result) $($err.Result)" } else { "it runs"; $p.Kill() }
+  (wsl --version) -join "; "
 }
 Check (Until { (Windows).Count -gt 0 }) "Edge opens it in a window of its own"
 Check (-not (Get-Process wsl, wslg, conhost, powershell, WindowsTerminal -ErrorAction SilentlyContinue |
