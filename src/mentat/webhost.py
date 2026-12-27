@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import demo, devchannel, settings, starter, tui, web, webnotify
+from . import demo, devchannel, engine, settings, starter, tui, web, webnotify
 from .system import detect_os
 from .webengine import Engine
 from .webfiles import Files
@@ -189,14 +189,19 @@ class Host:
                 return  # we stopped it ourselves
             was_up, self.proc, self.up = self.up, None, False
             self.sent, self.live = set(), False
-            if self.running:
+            if self.running and was_up:
                 self.running = False
                 self.publish({"type": "cancelled", "gone": True, "text": f"mentat's agent stopped unexpectedly (exit code {code}{why}) in the "
                               "middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped."})
                 self.start()
-            elif code:
-                ended = "stopped" if was_up else "didn't start"
-                self.publish({"type": "info", "gone": True, "text": f"mentat {ended}: {said[0] if said else f'it ended with code {code}'}"})
+            elif code or self.running:
+                text = said[0] if said else f"it ended with code {code}"
+                if code != engine.NOT_READY:
+                    text = f"mentat {'stopped' if was_up else 'did not start'}: {text}"
+                if self.running:  # your message came before it was ready, and it would end again
+                    text = f"{text.rstrip('.')}. Send your message again then."
+                self.publish({"type": "cancelled" if self.running else "info", "gone": True, "text": text})
+                self.running = False
 
     def _kill(self) -> None:
         proc, self.proc = self.proc, None
