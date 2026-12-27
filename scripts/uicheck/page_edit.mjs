@@ -112,6 +112,24 @@ async function main() {
   ok((await code()).trim() === "lost = 1", "another project doesn't open over it without a yes");
   await click(".fv-clash button", "Keep mine"); await until("mine on the disk", () => read("cart.py") === "lost = 1\n"); await gone("#notices .dn > *");
   ok(true, "once it is saved, the notice is gone");
+
+  // `mentat web --dir` in a terminal asks the page first, and opens at once what loses nothing.
+  const other = path.join(home, "other"); fs.mkdirSync(other); fs.writeFileSync(path.join(other, "cart.py"), "other = 1\n");
+  const access = path.join(home, ".config", "mentat", "access.json");
+  fs.writeFileSync(access, JSON.stringify({ ...JSON.parse(fs.readFileSync(access, "utf8")), trusted_folders: [fs.realpathSync(shop), fs.realpathSync(other)] }));
+  const terminal = async (dir) => { const p = start(python(ROOT), anyPort(dir), env); await until("the terminal", () => p.exitCode !== null); return p.said; };
+  const inProject = (name) => until("the project " + name, () => spot("#left button", name));
+  await click(".cm-line", ""); await key("a", CTRL); await write("lost = 3\n"); fs.writeFileSync(file("cart.py"), "theirs = 4\n"); await until("the question", () => spot(".fv-clash button", "Keep mine"));
+  ok(/asks you first/.test(await terminal(other)), "a terminal that wants another project says that the page asks first");
+  await shows("#dialogs", "cart.py can't be saved."); await shot("terminal");
+  await key("Escape"); await gone("#dialogs .dl-over"); await sleep(300);
+  ok((await code()).trim() === "lost = 3" && await spot("#left button", "shop"), "after a no the text and the project stay");
+  await click(".fv-clash button", "Keep mine"); await until("mine on the disk", () => read("cart.py") === "lost = 3\n");
+  await click(".cm-line", ""); await key("a", CTRL); await write("kept = 1\n");
+  ok(!/asks you first|didn't answer/.test(await terminal(other)) && read("cart.py") === "kept = 1\n", "what can be saved is saved before the other project opens");
+  await inProject("other"); await terminal(shop); await inProject("shop");
+  await open("cart.py", "kept = 1");
+
   await click(".cm-line", ""); await key("a", CTRL); await write("lost = 2\n"); fs.writeFileSync(file("cart.py"), "theirs = 3\n"); await spot(".fv-clash button", "Keep mine");
   web.kill();
   await until("the last words", () => run(`document.querySelector(".page-typed")?.value === "lost = 2\\n"`)); await shot("over");
@@ -120,6 +138,39 @@ async function main() {
   b.close();
 }
 
+/** A worker's copy of the project: what is typed there is saved there before another chat, whose files are others, opens. */
+async function copies() {
+  const home = path.join(temp, "home2"), shop = path.join(home, "shop"), copy = () => path.join(shop, ".mentat", "worktrees", fs.readdirSync(path.join(shop, ".mentat", "worktrees"))[0], "cart.py");
+  fs.mkdirSync(shop, { recursive: true }); fs.writeFileSync(path.join(shop, "cart.py"), "items = []\n");
+  const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: shop });
+  git("init", "-q", "-b", "main"); git("add", "."); git("commit", "-qm", "start");
+  const url = await fakeModel({ model: "fake:1b", turns: [
+    { when: "^raise it", steps: [{ tool: { name: "dispatch_worker", arguments: { notes: "cart-notes", title: "Raise it" } } }] },
+    { when: "cart-notes", steps: [{ tool: { name: "read_file", arguments: { path: "cart.py" } } }] },
+    { when: "cart-notes", steps: [{ tool: { name: "replace_in_file", arguments: { path: "cart.py", old: "[]", new: "[1]" } } }] }], default: "All done." });
+  const web = start(python(ROOT), anyPort(shop), pageHome(ROOT, home, shop, { theme: undefined, orchestrator: true, workerWorktrees: true, autoEdit: true, autoChecks: false }, url));
+  const b = await browser(), page = await b.open(await address(web)), { run, cdp } = page, { click, key, write, shows, spot } = hands(page);
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  last = async () => { if (shots) fs.writeFileSync(path.join(shots, "failed.png"), Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64")); };
+  const code = () => run(`document.querySelector("#fileView .cm-content")?.innerText.trim() || ""`), rest = () => until("mentat at rest", () => run(`!document.querySelector("#left .work")`));
+  const say = async (text) => { await run(`document.getElementById("input").focus()`); await write(text); await key("Enter"); await shows("#log", "All done."); await rest(); };
+  await until("the page", () => spot("#left button", "New chat"));  // the box is in the page before its keys work
+  await say("hello there");
+  await click("#left button", "New chat"); await until("the empty chat", () => run(`!document.querySelector("#log")?.innerText.includes("All done.")`));
+  await say("raise it");
+  await until("the worker's change", () => fs.existsSync(path.join(shop, ".mentat", "worktrees")) && fs.readFileSync(copy(), "utf8") === "items = [1]\n");
+  await click("#left button", "Files"); await click("#left .t-rows .row", "cart.py"); await until("the copy", async () => (await code()) === "items = [1]");
+  await click(".cm-line", ""); await key("a", CTRL);
+  // Before it saves by itself, and with the text that the project's own file has: that looked saved.
+  await write("items = []\n");
+  await click("#left button", "Files"); await click("#left .row", "hello there");
+  await until("the older chat", () => run(`document.querySelector("#log")?.innerText.includes("hello there")`));
+  await until("the save", () => fs.readFileSync(copy(), "utf8") === "items = []\n"); await sleep(1500);
+  ok(!(await spot(".fv-clash")) && fs.readFileSync(path.join(shop, "cart.py"), "utf8") === "items = []\n", "what is typed in a worker's copy is saved there before another chat opens");
+  ok(!b.errors.length, "no script errors" + (b.errors.length ? ": " + b.errors[0] : ""));
+  b.close(); web.kill();
+}
+
 let failed = 0, last = async () => {};  // a picture of where it failed
-try { await main(); } catch (e) { failed = 1; console.error("FAIL " + e.message); await last(); } finally { await end(); }
+try { await main(); await copies(); } catch (e) { failed = 1; console.error("FAIL " + e.message); await last(); } finally { await end(); }
 process.exit(failed);

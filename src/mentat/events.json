@@ -393,6 +393,10 @@
   "project_forget": [
    "page"
   ],
+  "project_leave": [
+   "mentat",
+   "page"
+  ],
   "project_needed": [
    "mentat"
   ],
