@@ -351,3 +351,9 @@ def test_a_real_second_account_is_refused(door):
     for uid, status in ((0, "200"), (65534, "403")):
         out = subprocess.run([sys.executable, "-I", "-S", "-c", call, str(door.server_port), door.name], user=uid, cwd="/", env={}, capture_output=True, text=True, check=False)
         assert out.stdout.strip() == status, out.stderr
+
+
+def test_looking_for_the_pages_ports_writes_no_settings():
+    from mentat import settings
+    assert web.own_ports() == set(web.PORTS)
+    assert not settings.folder().exists() or not list(settings.folder().iterdir())

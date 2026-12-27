@@ -53,7 +53,8 @@ def own_ports() -> set[int]:
     """Every port the page may be on: Sietch keeps them out of a command's box, both ways."""
     from . import settings
     now = os.environ.get("MENTAT_PAGE_PORT", "")  # the page that started us keeps its port when the setting changes
-    return {*PORTS, settings.load()["webPort"], int(now) if now.isdigit() else 0} - {0}
+    chosen = settings.load()["webPort"] if settings.path().exists() else 0  # looking must not begin a file, as load() does
+    return {*PORTS, chosen, int(now) if now.isdigit() else 0} - {0}
 
 
 def policy(nonce: str) -> str:
