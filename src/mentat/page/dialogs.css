@@ -6,7 +6,7 @@
   & button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; opacity: 1; transition: none; }
   & svg { display: block; flex-shrink: 0; width: var(--m-icon); height: var(--m-icon); }
 
-  & .dl-ib { display: grid; place-items: center; flex-shrink: 0; width: var(--m-btn-s); height: var(--m-btn-s); border-radius: var(--m-r); color: var(--vscode-descriptionForeground); }
+  & .dl-ib { display: grid; place-items: center; flex-shrink: 0; width: var(--m-btn-s); height: var(--m-btn-s); border-radius: var(--m-r-s); color: var(--vscode-descriptionForeground); }
   & .dl-ib:hover { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
   & .dl-ib.danger:is(:hover, :focus-visible) { color: var(--m-danger); }
   & .dl-ib:disabled { opacity: .4; background: none; }
@@ -20,7 +20,7 @@
 
 /* Keys (Keycap.tsx): the ones of a button in one inset. */
 .keys { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 22px; height: 18px; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, currentColor 12%, transparent); font: 11px/1 var(--vscode-font-family);
-  & svg { width: var(--m-icon-s); height: var(--m-icon-s); }
+  & svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); }
 }
 /* Yes and no (YesNo.tsx): an icon and its key, both as wide as the wider one. */
 .yns { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; flex-shrink: 0; }
@@ -76,7 +76,7 @@
   .dl-end { height: 8px; }
 
   .dl-path { display: flex; align-items: center; height: 28px; margin: 0 12px 6px; overflow: hidden; }
-  .dl-crumb { flex: 0 1 auto; min-width: 12px; height: var(--m-btn-s); padding: 0 5px; overflow: hidden; border-radius: var(--m-r); text-overflow: ellipsis; white-space: nowrap; }
+  .dl-crumb { flex: 0 1 auto; min-width: 12px; height: var(--m-btn-s); padding: 0 5px; overflow: hidden; border-radius: var(--m-r-s); text-overflow: ellipsis; white-space: nowrap; }
   .dl-crumb:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
   .dl-crumb:focus-visible { outline-offset: -1px; }
   .dl-by { color: var(--vscode-descriptionForeground); }

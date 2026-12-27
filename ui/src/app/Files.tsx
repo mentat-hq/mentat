@@ -1,6 +1,6 @@
 // A file, to type in (Editor.tsx), or a change in the column beside the chat.
 // It lies over what is open there (a worker, the Overview, the context), so closing it brings that back.
-import { createSignal, flush, Show } from "solid-js";
+import { createMemo, createSignal, flush, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { notice } from "./Dialogs";
@@ -224,25 +224,31 @@ const Button = (p: { icon: FileIconName; tip: string; on?: boolean; word?: strin
   <button type="button" class={["fv-btn", p.cls]} aria-label={p.word ?? p.tip.split(/\n| \(/)[0]} aria-pressed={p.on === undefined ? undefined : p.on ? "true" : "false"} data-tip={p.tip} onClick={() => p.press()}>
     <FileIcon name={p.icon} /><Show when={p.word}><span>{p.word}</span></Show></button>;
 
-/** Where the file is, and which side of it is shown. */
+/** What is different in the file on screen: what a card asks for, or what git says. */
+function change(at: At) {
+  const asks = cards.get(at.card);
+  if (!asks) return changeOf(at.path);
+  const rows = parseDiff(asks.diff), n = (kind: string) => rows.filter((r) => r.kind === kind).length;
+  return { state: /^@@ -0,0 /m.test(asks.diff) ? "new" as const : "edited" as const, added: n("add"), removed: n("del") };
+}
+/** Its change or the whole file. Without a choice it is out of sight and keeps its place, so the tabs stay where they are. */
+const Turn = (p: { at: At }): JSX.Element => {
+  const choice = createMemo(() => { const c = change(p.at); return Boolean(c && c.state !== "deleted" && !(p.at.card && c.state === "new")); });
+  return <span class={["fv-turn", { none: !choice() }]} inert={!choice()} role="group" aria-label="What to show">
+    <Button icon="change" tip="Change" on={p.at.view === "change"} press={() => turnTo("change")} />
+    <Button icon="whole" tip="Whole file" on={p.at.view === "file"} press={() => turnTo("file")} /></span>;
+};
+/** Where the file is, and how much is different. */
 function PathRow(p: { at: At }): JSX.Element {
-  const change = () => {
-    const asks = cards.get(p.at.card);
-    if (!asks) return changeOf(p.at.path);
-    const rows = parseDiff(asks.diff), n = (kind: string) => rows.filter((r) => r.kind === kind).length;
-    return { state: /^@@ -0,0 /m.test(asks.diff) ? "new" as const : "edited" as const, added: n("add"), removed: n("del") };
-  };
   const folders = () => folderOf(short(p.at.path)).split("/").filter(Boolean).join(" / ");
   return <div class="fv-path"><span class="fv-title"><Show when={folders()}><span><bdi>{folders()} /</bdi></span></Show><b>{nameOf(p.at.path)}</b></span>
-    <Show when={change()}>{(c) => <><Stats added={c().added} removed={c().removed} />
-      <Show when={c().state !== "deleted" && !(p.at.card && c().state === "new")}><span class="fv-turn" role="group" aria-label="What to show">
-        <Button icon="change" tip="Change" on={p.at.view === "change"} press={() => turnTo("change")} />
-        <Button icon="whole" tip="Whole file" on={p.at.view === "file"} press={() => turnTo("file")} /></span></Show></>}</Show>
+    <Show when={change(p.at)}>{(c) => <Stats added={c().added} removed={c().removed} />}</Show>
   </div>;
 }
 
 const Page = (): JSX.Element => <Show when={at()}>{(now) => <>
   <Tabs on={now().path} gone={(path) => changeOf(path)?.state === "deleted"} tip={short} go={toTab} close={closeTab}>
+    <Turn at={now()} />
     <Button icon="large" tip="More room for the file" on={large()} cls="fv-big" press={() => setSize(!large())} />
     <Button icon="close" tip={now().view === "file" ? "Close" : "Close (Esc)"} press={close} />
   </Tabs>

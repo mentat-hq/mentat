@@ -5964,9 +5964,9 @@
     };
     onSettled(() => {
       if (!row2) return void 0;
-      const size = new ResizeObserver(fit2), change = new MutationObserver(fit2);
+      const size = new ResizeObserver(fit2), change2 = new MutationObserver(fit2);
       size.observe(row2);
-      change.observe(row2, {
+      change2.observe(row2, {
         childList: true,
         subtree: true,
         characterData: true,
@@ -5974,7 +5974,7 @@
       });
       return () => {
         size.disconnect();
-        change.disconnect();
+        change2.disconnect();
       };
     });
     const list3 = async () => {
@@ -6102,9 +6102,9 @@
   var _tmpl$18 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
   var _tmpl$211 = /* @__PURE__ */ template(`<button type=button><!><!>`);
   var _tmpl$38 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$48 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b>`);
-  var _tmpl$55 = /* @__PURE__ */ template(`<span><bdi> /`);
-  var _tmpl$65 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
+  var _tmpl$48 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
+  var _tmpl$55 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b>`);
+  var _tmpl$65 = /* @__PURE__ */ template(`<span><bdi> /`);
   var _tmpl$74 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><!><!><!><!>`);
   var _tmpl$83 = /* @__PURE__ */ template(`<div class=fv-picture><img>`);
   var _tmpl$93 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
@@ -6469,77 +6469,87 @@
     });
     return _el$4;
   })();
-  function PathRow(p) {
-    const change = () => {
-      const asks = cards.get(p.at.card);
-      if (!asks) return changeOf(p.at.path);
-      const rows2 = parseDiff(asks.diff), n2 = (kind) => rows2.filter((r) => r.kind === kind).length;
-      return {
-        state: /^@@ -0,0 /m.test(asks.diff) ? "new" : "edited",
-        added: n2("add"),
-        removed: n2("del")
-      };
+  function change(at4) {
+    const asks = cards.get(at4.card);
+    if (!asks) return changeOf(at4.path);
+    const rows2 = parseDiff(asks.diff), n2 = (kind) => rows2.filter((r) => r.kind === kind).length;
+    return {
+      state: /^@@ -0,0 /m.test(asks.diff) ? "new" : "edited",
+      added: n2("add"),
+      removed: n2("del")
     };
-    const folders2 = () => folderOf(short(p.at.path)).split("/").filter(Boolean).join(" / ");
+  }
+  var Turn = (p) => {
+    const choice = createMemo2(() => {
+      const c = change(p.at);
+      return Boolean(c && c.state !== "deleted" && !(p.at.card && c.state === "new"));
+    });
     var _el$8 = _tmpl$48();
     var _el$9 = _el$8.firstChild;
-    var _el$10 = _el$9.firstChild;
-    insert(_el$9, (() => {
+    var _el$10 = _el$9.nextSibling;
+    insert(_el$8, createComponent(Button, {
+      icon: "change",
+      tip: "Change",
+      get on() {
+        return p.at.view === "change";
+      },
+      press: () => turnTo("change")
+    }), _el$9);
+    insert(_el$8, createComponent(Button, {
+      icon: "whole",
+      tip: "Whole file",
+      get on() {
+        return p.at.view === "file";
+      },
+      press: () => turnTo("file")
+    }), _el$10);
+    effect2(() => {
+      return {
+        e: !choice(),
+        t: !choice()
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && _el$8.classList.toggle("none", e);
+      t !== _p$?.t && setAttribute(_el$8, "inert", t);
+    });
+    return _el$8;
+  };
+  function PathRow(p) {
+    const folders2 = () => folderOf(short(p.at.path)).split("/").filter(Boolean).join(" / ");
+    var _el$11 = _tmpl$55();
+    var _el$12 = _el$11.firstChild;
+    var _el$13 = _el$12.firstChild;
+    insert(_el$12, (() => {
       var _c$4 = memo(() => {
         return !!folders2();
       });
       return () => {
         return _c$4() ? (() => {
-          var _el$11 = _tmpl$55();
-          var _el$12 = _el$11.firstChild;
-          var _el$13 = _el$12.firstChild;
-          insert(_el$12, folders2, _el$13);
-          return _el$11;
+          var _el$14 = _tmpl$65();
+          var _el$15 = _el$14.firstChild;
+          var _el$16 = _el$15.firstChild;
+          insert(_el$15, folders2, _el$16);
+          return _el$14;
         })() : void 0;
       };
-    })(), _el$10);
-    insert(_el$10, () => {
+    })(), _el$13);
+    insert(_el$13, () => {
       return nameOf2(p.at.path);
     });
-    insert(_el$8, createComponent(Show, {
+    insert(_el$11, createComponent(Show, {
       get when() {
-        return change();
+        return change(p.at);
       },
-      children: (c) => [createComponent(Stats, {
+      children: (c) => createComponent(Stats, {
         get added() {
           return c().added;
         },
         get removed() {
           return c().removed;
         }
-      }), memo(() => {
-        return memo(() => {
-          return !!(c().state !== "deleted" && !(p.at.card && c().state === "new"));
-        })() ? (() => {
-          var _el$14 = _tmpl$65();
-          var _el$15 = _el$14.firstChild;
-          var _el$16 = _el$15.nextSibling;
-          insert(_el$14, createComponent(Button, {
-            icon: "change",
-            tip: "Change",
-            get on() {
-              return p.at.view === "change";
-            },
-            press: () => turnTo("change")
-          }), _el$15);
-          insert(_el$14, createComponent(Button, {
-            icon: "whole",
-            tip: "Whole file",
-            get on() {
-              return p.at.view === "file";
-            },
-            press: () => turnTo("file")
-          }), _el$16);
-          return _el$14;
-        })() : void 0;
-      })]
+      })
     }), null);
-    return _el$8;
+    return _el$11;
   }
   var Page = () => memo(() => {
     return memo(() => {
@@ -6554,21 +6564,27 @@
         go: toTab,
         close: closeTab,
         get children() {
-          return [createComponent(Button, {
-            icon: "large",
-            tip: "More room for the file",
-            get on() {
-              return large();
-            },
-            cls: "fv-big",
-            press: () => setSize(!large())
-          }), createComponent(Button, {
-            icon: "close",
-            get tip() {
-              return at().view === "file" ? "Close" : "Close (Esc)";
-            },
-            press: close
-          })];
+          return [
+            createComponent(Turn, { get at() {
+              return at();
+            } }),
+            createComponent(Button, {
+              icon: "large",
+              tip: "More room for the file",
+              get on() {
+                return large();
+              },
+              cls: "fv-big",
+              press: () => setSize(!large())
+            }),
+            createComponent(Button, {
+              icon: "close",
+              get tip() {
+                return at().view === "file" ? "Close" : "Close (Esc)";
+              },
+              press: close
+            })
+          ];
         }
       }),
       createComponent(PathRow, { get at() {
@@ -7502,9 +7518,9 @@
     still(() => setFrom(Math.max(0, Math.min(to, most()))));
     keep2();
   }
-  function still(change) {
+  function still(change2) {
     const had = box3?.contains(document.activeElement);
-    change();
+    change2();
     flush();
     if (!had || document.activeElement !== box3 && box3?.contains(document.activeElement)) return;
     (box3?.querySelector(`[data-path="${CSS.escape(at2())}"]`) ?? box3)?.focus({ preventScroll: true });
