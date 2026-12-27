@@ -6,7 +6,7 @@ import type { ChatRecord, Ev, Msg } from "./events";
 import { post, save } from "./host";
 import { closeDone, closeSplit, ensureJob, finishJob, jobChanged, jobEvent, startJob, stepWaiting, workerView } from "./jobs";
 import { emptyChat, ensureWork, keepSaid, renderStable, resetAssistant, setBusy, settleReply, submitTask } from "./run";
-import { add, all, curJob, drop, jobEvents, put, putItem, putJob, s, v } from "./store";
+import { add, all, curJob, drop, jobEvents, put, putItem, putJob, s, setLog, v } from "./store";
 import { onAllowList, openAllow } from "./views/Allowed";
 import { addPendingImage, onRepoHints, onStarters, onStartersMenuRequest } from "./views/Attach";
 import { addCard, dropOpen, skipCard, typedAnswer } from "./views/Cards";
@@ -26,7 +26,7 @@ import { closeSettings, onSettings, openSettings } from "./views/Settings";
 import { onSecret } from "./views/Secret";
 import { hidePop } from "./views/StepPop";
 import { onStats, setRing } from "./views/Usage";
-import { clearWelcome, flashWelcomeNote } from "./views/Welcome";
+import { clearWelcome, flashWelcomeNote, showWelcome } from "./views/Welcome";
 import { dropFirst, offerFirst, setFirst } from "./first";
 import { look, newLine, replay } from "./fresh";
 import { notify, seen } from "./notify";
@@ -181,7 +181,7 @@ function onReady(ev: Ev<"ready">): void {
   v.clearsDrawn = 0;  // a restarted agent never answers the old one's clears
   if (typeof ev.orchestrator === "boolean") put((x) => { x.hasOrchestrator = ev.orchestrator === true; });
   if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
-  if (s.welcome) post({ type: "list_sessions" });
+  if (!s.busy) post({ type: "list_sessions" });  // a run asks at its end
   setModel(ev.model || "");
   save({ model: s.modelName });
   // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.
@@ -293,8 +293,21 @@ function nextInQueue(): void {
   if (!s.queuePaused && s.queuedTasks.length && !s.queuedTasks.some((t) => t.sent)) sendNextQueued();
   else queueChanged();
 }
+/** Nothing works on the message just sent: it goes back into the box, with its pictures, as if it was never sent. */
+function takeBack(): void {
+  const at = s.log.findIndex((i) => i.id === v.runAsk);
+  const back = at < 0 ? [] : s.log.slice(at).filter((i) => i.k === "user");
+  if (at >= 0) setLog(s.log.slice(0, at));
+  resetAssistant();
+  setBusy(false);
+  if (!s.log.length) showWelcome(false);
+  put((x) => { x.pendingImages.unshift(...back.flatMap((i) => i.images)); });
+  if (back.length) setInput(back.map((i) => i.said).join("\n"), true);
+  input.focus();
+}
 function onCancelled(ev: Ev<"cancelled">): void {
   if (ev.idle && !s.busy) return;
+  if (ev.back) { takeBack(); return; }
   keepSaid();
   chat.still(() => {
     put((x) => {

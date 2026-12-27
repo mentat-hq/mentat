@@ -16485,7 +16485,7 @@
       x.hasOrchestrator = ev.orchestrator === true;
     });
     if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
-    if (s.welcome) post({ type: "list_sessions" });
+    if (!s.busy) post({ type: "list_sessions" });
     setModel(ev.model || "");
     save({ model: s.modelName });
     put2((x) => {
@@ -16638,8 +16638,25 @@
     if (!s.queuePaused && s.queuedTasks.length && !s.queuedTasks.some((t) => t.sent)) sendNextQueued();
     else queueChanged();
   }
+  function takeBack() {
+    const at2 = s.log.findIndex((i) => i.id === v.runAsk);
+    const back2 = at2 < 0 ? [] : s.log.slice(at2).filter((i) => i.k === "user");
+    if (at2 >= 0) setLog(s.log.slice(0, at2));
+    resetAssistant();
+    setBusy(false);
+    if (!s.log.length) showWelcome(false);
+    put2((x) => {
+      x.pendingImages.unshift(...back2.flatMap((i) => i.images));
+    });
+    if (back2.length) setInput(back2.map((i) => i.said).join("\n"), true);
+    input.focus();
+  }
   function onCancelled(ev) {
     if (ev.idle && !s.busy) return;
+    if (ev.back) {
+      takeBack();
+      return;
+    }
     keepSaid();
     chat.still(() => {
       put2((x) => {
