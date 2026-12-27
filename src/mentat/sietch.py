@@ -493,6 +493,8 @@ def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None)
         trees = _trees(g, zones)  # each has a .githooks of its own
         for at in [g, *_submodules(g)]:
             hooks = at / "hooks"
+            if not hooks.is_dir() or not os.path.lexists(at / "config"):
+                _alone()
             try:
                 hooks.mkdir(exist_ok=True)  # so a command can't make one
             except OSError:
@@ -564,6 +566,8 @@ def _settings_in(git: Path, places: list[Path], top: Path | None = None, make: b
                 if hooks:
                     p = p.parent if p.name == "_" and p.parent not in places else p  # husky's start the ones in the folder above
                 if hooks and key == "core.hookspath" and make and p not in found and not p.is_file():
+                    if not p.is_dir():
+                        _alone()
                     p.mkdir(parents=True, exist_ok=True)
                 found.append(p)
         return list(dict.fromkeys(found))
@@ -611,6 +615,7 @@ def _surely(change):
         except OSError:
             if not ROOM.left():
                 raise
+    ROOM.ended = True
     ROOM.end()
     return change()
 
@@ -711,7 +716,8 @@ def _near(zones: list[Path]) -> set[tuple[Path, str | None]]:
             for g in (t / ".git" for t in dict.fromkeys([*tops, *_linked(tops)])):
                 found |= _says(g)
         except OSError:
-            continue
+            if ROOM.left():  # it moved a folder at that moment: _surely looks again
+                raise
     return found
 
 
@@ -944,11 +950,13 @@ def settle(zones: list[Path], before: set) -> str:
         ROOM.pending[key] = before
     else:
         ROOM.pending.pop(key, None)
+    said, ROOM.ended = ended or ROOM.ended, False
     if not off:
-        return "mentat ended the programs that commands left running: they made new repositories without end." if ended else ""
+        return ("mentat ended the programs that commands left running: one could have changed a repository while mentat looked after it. "
+                "Start them again if they are needed.") if said else ""
     return ("mentat turned off what could start a program outside the sandbox, in a repository that this command made or changed: "
             + ", ".join(dict.fromkeys(off))[:300] + ". The person can set it again."
-            + (" It also ended the programs that commands left running." if ended else ""))
+            + (" It also ended the programs that commands left running." if said else ""))
 
 
 _PATIENCE = 5  # seconds that a program may go on making repositories while mentat looks at them
@@ -1234,6 +1242,7 @@ class _Room:
         self.lock, self.proc, self.pid, self.failed = threading.Lock(), None, 0, False
         self.pending: dict[tuple, set] = {}  # the repositories there were before a command whose programs ran on
         self.found: list[str] = []  # turned off since, not said yet
+        self.ended = False  # programs were ended, not said yet
         self.net, self.closed = None, False  # roomnet.RoomNet, when the room has no network of its own; whether it ever had one
         self.sites: dict[str, object] = {}  # project folder -> its trusted sites; what programs of one room reach is all of them
 
