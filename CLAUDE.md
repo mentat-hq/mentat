@@ -59,8 +59,8 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
 ## Reviews before commit
 
 - Agent core, steering prompts, architecture, CI, security, or any diff over 150 lines: one `review-high` pass.
-- UI: `review-high` on the mockup. UI code of 150 lines or fewer then relies on its recipes and the
-  fidelity gate.
+- UI: `review-high` on the mockup. UI code of 150 lines or fewer then relies on its recipes, and on
+  the fidelity gate once it runs again (docs/mockups.md).
 - Docs, dev scripts and mechanical diffs: `review-low`, optional. A review the person asks for is always `review-high`.
 
 ## Which rule wins

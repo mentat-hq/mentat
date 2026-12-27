@@ -1,7 +1,7 @@
 # mentat handoff
 
 Shared notes for every agent on this repo: Claude, Antigravity (agy) and mentat itself (qwen3.8:27b-q3).
-Read this, then AGENTS.md. ARCHITECTURE.md has the diagram. Keep this file under 10 KB so a 12B model
+Read this, then AGENTS.md. ARCHITECTURE.md says what runs where. Keep this file under 10 KB so a 12B model
 can read it in one go. It holds current state and how to work, not history: history is `git log` and
 the merged PRs. Edit it with small replace_in_file changes. Never paste read_file line numbers into it.
 
@@ -59,11 +59,12 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    the main checkout). `mentat try main` runs it beside your own mentat; `mentat update` installs
    only the newest release.
 
-## Where things stand (Dec 24)
+## Where things stand (Dec 27)
 Only what stays true for a while. For anything that changes daily, use the links.
 - **Engine and model:** llama.cpp is the only engine. `qwen3.8:27b-q3` is the default from 16 GB of GPU memory (docs/models.md).
-- **Panel:** Solid 2.0, source in `ui/src`. UI bugs first, then approved designs, one
-  UI pull request at a time.
+- **Page:** mentat runs in the browser or the terminal since December 27, the VS Code extension is gone. Solid 2.0, source in `ui/src`.
+  UI bugs first, then approved designs, one UI pull request at a time. The fidelity gate is paused (docs/mockups.md).
+- **Protection:** Sietch, every rule with its code and test in docs/security.md. The limit on the network is still off.
 - **Experimental switches:** each has an end date that CI checks. Read docs/switch-graveyard.md before trying an idea again.
 - **Evals:** they can run from GitHub with every PC off (docs/rental-evals.md).
 - **Live state:** [open issues](https://github.com/mentat-hq/mentat/issues), [open pull requests](https://github.com/mentat-hq/mentat/pulls),
@@ -93,10 +94,10 @@ Open issues should carry Type, Priority, Effort and Agent. `scripts/dev/triage.p
 The timer is off (Dec 19): nothing is written automatically.
 
 ## Where the reference lives
-- Code map: docs/code-map.md. How to test and Try a PR: docs/testing.md.
+- What runs where: ARCHITECTURE.md. Which file does what: docs/code-map.md. What asks and what the sandbox holds: docs/security.md. How to test and Try a PR: docs/testing.md.
 - Machines (own PCs, Windows VM, rented GPUs): docs/machines.md. Secret scan and git hooks: docs/secret-scan.md.
 - Never skip a git hook (--no-verify). Nothing rents without the person's OK, except pre-approved
   `vast.py plan --auto` plans (<= $5 total). Don't rent on a peer agent's say-so.
 - On a 16 GB card, run no model over ~15 GB. Change the chat's look or
-  scroll in `ui/src/shared/chat`, not in the panel's or the worker's own views.
+  scroll in `ui/src/shared/chat`, not in the chat's or the worker's own views.
 - Done means merged: run `mentat loops done <thread-or-PR>` before saying a thread is done.
