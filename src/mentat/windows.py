@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -145,6 +147,19 @@ def has_user(distro_users_out: str) -> bool:
     """True if `id -un` in the distro returns a normal user (Ubuntu's first-run setup is done)."""
     name = distro_users_out.strip()
     return bool(name) and name != "root"
+
+
+def whoami(out: subprocess.CompletedProcess | None = None) -> str:
+    """The Linux user that WSL starts with, or '' when the Linux doesn't answer: wsl.exe prints its own errors where the name would be."""
+    out = out or _wsl("--", "id", "-un")
+    name = out.stdout.strip()
+    return name if out.returncode == 0 and re.fullmatch(r"[^\s:/-][^\s:/]*", name) else ""
+
+
+def has_avx2() -> bool:
+    """AlmaLinux 10 doesn't start without it. True where Windows can't tell."""
+    kernel = getattr(getattr(ctypes, "windll", None), "kernel32", None)
+    return not kernel or platform.machine() != "AMD64" or bool(kernel.IsProcessorFeaturePresent(40))  # PF_AVX2_INSTRUCTIONS_AVAILABLE
 
 
 # Not networkingMode=mirrored: it changes how localhost services reach WSL and broke a working setup. Try the light keys first.
@@ -407,7 +422,7 @@ def create_user(r: Runner) -> bool:
     r.run(root + ["sh", "-c", "sed -i '/^default=/d' /etc/wsl.conf 2>/dev/null; grep -qs '^\\[user\\]' /etc/wsl.conf || "
                   f"printf '\\n[user]\\n' >> /etc/wsl.conf; sed -i '/^\\[user\\]/a default={name}' /etc/wsl.conf"], check=False)
     r.run(["wsl.exe", "--terminate", DISTRO], check=False)
-    if not has_user(_wsl("--", "id", "-un").stdout):
+    if not has_user(whoami()):
         return False
     finish_first_run(r)
     return True
@@ -625,6 +640,9 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
         DISTRO = target
     if needs_install:
         image = target
+        if image == INSTALLABLE[1] and not has_avx2():
+            print(f"\n  This processor is too old for AlmaLinux 10, take Ubuntu: {paste_again(INSTALLABLE[0])}")
+            return False
         use_name = image in DISTRO_NAMES and wsl_supports_name()
         DISTRO = DISTRO_NAMES[image] if use_name else image
         install_cmd = ["wsl.exe", "--install", "-d", image, *(["--name", DISTRO] if use_name else []), "--no-launch"]
@@ -657,7 +675,14 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
         return False
     if r.dry_run:
         return True
-    if not has_user(_wsl("--", "id", "-un").stdout):
+    first = _wsl("--", "id", "-un")
+    if first.returncode and first.stdout.strip():  # what wsl.exe itself says; without a word, making the user shows what is wrong
+        print(f"\n  {DISTRO} doesn't start. WSL says:\n\n    " + "\n    ".join(first.stdout.split("\n")).strip() + "\n")
+        if DISTRO.lower() in ALMA10_NAMES:
+            print("  AlmaLinux 10 needs a processor with AVX2. Ubuntu runs without it.\n")
+        print(f"  Once it's fixed, {paste_again()}")
+        return False
+    if not has_user(whoami(first)):
         if not create_user(r):
             print(f"\n  Could not set up the Linux user. To try again, {paste_again()}")
             return False
@@ -706,7 +731,7 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
         "export PATH=\"$HOME/.local/bin:$PATH\"; "
         + setup_command(src, forward)
     )
-    user = [] if r.dry_run else ["-u", _wsl("--", "id", "-un").stdout.strip() or "root"]  # the configured user, explicitly
+    user = [] if r.dry_run else ["-u", whoami() or "root"]  # the configured user, explicitly
     if user == ["-u", "root"]:
         user = []
     res = r.run(["wsl.exe", "-d", DISTRO, *user, "--cd", "~", "--exec", "bash", "-lc", script]  # --exec: no outer shell expands the $ in the script

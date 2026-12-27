@@ -2,6 +2,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -800,6 +801,33 @@ def test_before_a_restart_setup_shows_the_line_to_paste_with_your_choice_in_it(m
     assert windows.choose_install(False) == "AlmaLinux-10"
     monkeypatch.setenv("MENTAT_REF", "it's")
     assert "$env:MENTAT_REF='it''s'; irm " in windows.paste_again()
+
+
+def test_a_linux_that_does_not_start_is_said_in_wsls_own_words_and_never_taken_for_a_user(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "almalinux10-rhel")
+    monkeypatch.setattr(windows, "choose_distro", lambda *a: ("almalinux10-rhel", False))
+    r, calls = _fake_wsl(monkeypatch, [["almalinux10-rhel"]], [""])
+    says = "Catastrophic failure\nError code: Wsl/Service/E_UNEXPECTED\n"
+    monkeypatch.setattr(windows, "_wsl", lambda *a, **k: subprocess.CompletedProcess(a, 1, says, ""))
+    monkeypatch.setattr(windows, "ensure_network", lambda r: pytest.fail("the network isn't the reason"))
+    assert windows.setup(r, None, []) == 0
+    out = capsys.readouterr().out
+    assert "almalinux10-rhel doesn't start. WSL says:\n\n    Catastrophic failure\n    Error code: Wsl/Service/E_UNEXPECTED\n" in out
+    assert "needs a processor with AVX2" in out and "proxy" not in out and not calls
+    assert windows.whoami() == ""
+    for name, user in (("alice", "alice"), ("-u", ""), ("two words", ""), ("root", "root")):
+        monkeypatch.setattr(windows, "_wsl", lambda *a, name=name, **k: subprocess.CompletedProcess(a, 0, name + "\n", ""))
+        assert windows.whoami() == user
+
+
+def test_an_old_processor_gets_no_almalinux_10(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "choose_install", lambda *a: "AlmaLinux-10")
+    monkeypatch.setattr(windows, "has_avx2", lambda: False)
+    r, calls = _fake_wsl(monkeypatch, [[]], [""])
+    assert windows.ensure_wsl(r) is False and not calls
+    out = capsys.readouterr().out
+    assert "too old for AlmaLinux 10, take Ubuntu" in out and "$env:MENTAT_DISTRO='Ubuntu'; irm " in out
 
 
 def test_a_processor_that_cannot_run_the_engine_is_said_plainly(tmp_path):
