@@ -5369,7 +5369,7 @@
     log2.classList.add("chat-log");
     const dots = part(rail, ".turn-dots"), jump = part(rail, ".jump-latest");
     const turnSel = opts.turns || ".msg.user";
-    let auto = true;
+    let auto = true, active = 0;
     let pinned = null;
     const turns2 = () => Array.from(log2.querySelectorAll(turnSel));
     function turnLabel(t) {
@@ -5431,9 +5431,19 @@
           else break;
         }
       }
+      active = activeIdx;
       const activeDot = Math.floor(activeIdx / per);
       Array.from(dots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
       dots.classList.toggle("no-fade", activeDot < Math.ceil(dots.children.length * 0.2));
+    }
+    function step(by) {
+      const ts = turns2(), here2 = ts[active];
+      const over = pinned === null && here2 !== void 0 && here2.getBoundingClientRect().bottom < log2.getBoundingClientRect().top;
+      const to = by < 0 && over ? active : Math.max(0, Math.min(ts.length - 1, active + by));
+      if (!ts[to]) return;
+      pinned = active = to;
+      ts[to].scrollIntoView({ behavior: "smooth", block: "start" });
+      sync();
     }
     let raf = 0;
     function syncSoon() {
@@ -5548,7 +5558,8 @@
       },
       unpin() {
         pinned = null;
-      }
+      },
+      step
     };
   }
 
@@ -14787,6 +14798,10 @@
     else if (act2 === "ghost") ghostChat();
     else if (act2 === "overview") overview();
     else if (act2 === "open") openChat(id);
+    else if (act2 === "mode") nextMode();
+    else if (act2 === "stop") stopRun();
+    else if (act2 === "last") chat.step(-1);
+    else if (act2 === "next") chat.step(1);
   }
   function mountSide() {
     window.addEventListener("mentat-side", sideSync);
@@ -15767,10 +15782,11 @@
     auto: "ask",
     "hands-off": "ask"
   };
+  var nextMode = () => setMode(NEXT[s.curMode]);
   function onKey2(e) {
     if (e.key === "Tab" && e.shiftKey) {
       e.preventDefault();
-      setMode(NEXT[s.curMode]);
+      nextMode();
       return;
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {

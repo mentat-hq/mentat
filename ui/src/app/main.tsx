@@ -3,8 +3,9 @@
 import { mountDialogs } from "./Dialogs";
 import { mountEditor } from "./Editor";
 import { mountFiles } from "./Files";
+import { mountKeys } from "./keys";
 import { mountLeft } from "./Left";
 import { mountMenus } from "./menus";
 import { mountStarting } from "./starting";
 
-for (const mount of [mountDialogs, mountFiles, mountEditor, mountMenus, mountLeft, mountStarting]) mount();
+for (const mount of [mountKeys, mountDialogs, mountFiles, mountEditor, mountMenus, mountLeft, mountStarting]) mount();

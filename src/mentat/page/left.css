@@ -3,30 +3,32 @@
    rest is split in half, by three widths that every part may use:
    --left    the left side's width, 0 below 900px
    --half    half of what is left of the window
+   --chat-w, --col-w  the chat's width and the column's: half each, or 380px and the rest while a file is large (Files.tsx)
    --chat-x  where the chat begins;  --col-x, --col-r  the column's place, as left and right */
-body { --left: 0px; --half: round(down, calc((100vw - var(--left)) / 2), 1px); --chat-x: var(--left); --col-x: calc(100vw - var(--half)); --col-r: 0px; }
+body { --left: 0px; --half: round(down, calc((100vw - var(--left)) / 2), 1px); --chat-w: var(--half); --col-w: var(--half); --chat-x: var(--left); --col-x: calc(100vw - var(--col-w)); --col-r: 0px; }
+@media (min-width: 1280px) { body.fv-large.fv-open { --chat-w: 380px; --col-w: calc(100vw - var(--left) - var(--chat-w)); } }
 #leftRoot { display: contents; }
 @media (min-width: 900px) {
   body:has(> #leftRoot) { --left: 250px; }
   body:has(> #leftRoot) :is(.ghost-bar, #ovBtn) { display: none !important; }  /* both stand on the left */
 }
-@media (min-width: 600px) { body.swapped.side-open { --chat-x: calc(100vw - var(--half)); --col-x: var(--left); --col-r: var(--half); } }
+@media (min-width: 600px) { body.swapped.side-open { --chat-x: calc(100vw - var(--chat-w)); --col-x: var(--left); --col-r: var(--chat-w); } }
 body { padding-left: var(--chat-x); }
 
 /* The column beside the chat (panel.css .side-open, from 600px). */
 @media (min-width: 600px) {
-  body.side-open { padding-right: var(--half); }
+  body.side-open { padding-right: var(--col-w); }
   body.side-open.swapped { padding-right: 0; }
   .worker-view, body.side-open .ov { left: var(--col-x); right: var(--col-r); }
   body.swapped :is(.worker-view, .ov) { border-left: 0; border-right: 1px solid color-mix(in srgb, var(--mode-soft) 28%, var(--vscode-panel-border)); }
-  body.side-open .ghost-bar.ghost-bar { right: calc(100vw - var(--chat-x) - var(--half)); }  /* in the chat's corner, not under the column */
+  body.side-open .ghost-bar.ghost-bar { right: calc(100vw - var(--chat-x) - var(--chat-w)); }  /* in the chat's corner, not under the column */
 }
 body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 #settingsPage .wrap { left: var(--cx); top: var(--cy); }  /* this window is ours: its middle is the page's middle */
 
 /* Swaps the two: in the chat's corner at the column, over the log's empty edge, so it covers no text. */
 @media (min-width: 600px) {
-  body.side-open #swapSides { display: grid; top: 7px; right: calc(100vw - var(--chat-x) - var(--half) + 1px); }
+  body.side-open #swapSides { display: grid; top: 7px; right: calc(100vw - var(--chat-x) - var(--chat-w) + 1px); }
   body.side-open.swapped #swapSides { right: auto; left: calc(var(--chat-x) + 1px); }
   body.side-open:not(.swapped) .ghost-bar { padding-right: 26px; }
 }

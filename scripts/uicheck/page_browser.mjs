@@ -73,7 +73,7 @@ export function hands({ cdp, run }) {
     await mouse("mouseMoved", at);
     for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, at, { button: "left", clickCount: 1 });
   };
-  const KEYS = { Enter: 13, Escape: 27, Tab: 9, p: 80, a: 65, s: 83, z: 90 };
+  const KEYS = { Enter: 13, Escape: 27, Tab: 9, ArrowUp: 38, ArrowDown: 40, F6: 117, PageUp: 33, PageDown: 34, 1: 49, ",": 188, ".": 190, ...Object.fromEntries([..."abegilpstwz"].map((c) => [c, c.toUpperCase().charCodeAt(0)])) };
   const key = async (name, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: name, code: name, modifiers, windowsVirtualKeyCode: KEYS[name], ...(name === "Enter" && type === "keyDown" ? { text: "\r" } : {}) }); };
   const write = (text) => cdp("Input.insertText", { text });
   const shows = (sel, text, ms) => until(`"${text}" in ${sel}`, () => run(`[...document.querySelectorAll(${str(sel)})].some((e) => e.checkVisibility() && e.innerText.includes(${str(text)}))`), ms);
