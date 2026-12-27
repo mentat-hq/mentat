@@ -32,7 +32,7 @@ from .requestchat import RequestInChat, ask, saved_message
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import blocked, gpuqueue, hardware, msgcmds, sietch, skipped, stopping, switches, typedanswer
+from . import blocked, gpuqueue, hardware, msgcmds, outside, sietch, skipped, stopping, switches, typedanswer
 from . import __version__, version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, STEER_FROM, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -1655,9 +1655,9 @@ class Agent:
                 self.ui.info(f"preview: {url}")
             return f"opened preview at {url}"
         if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
-            return self._remote(name, args)
+            return outside.tool(self.ui, name, args, self._remote(name, args))
         try:
-            return str(getattr(self.ws, name)(**args))
+            return outside.tool(self.ui, name, args, str(getattr(self.ws, name)(**args)))
         except TypeError as e:
             return f"error: [fix-arg] wrong arguments for {name}: {e}"
         except PermissionError as e:

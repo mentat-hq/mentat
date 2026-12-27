@@ -9,7 +9,6 @@ import os
 import re
 import sys
 
-from . import switches
 
 # Runs right before bwrap, never before nsenter: a scoped program can't enter another namespace. 444 and 446 are the same
 # on every processor. The three numbers: no files, no ports, abstract sockets.
@@ -51,4 +50,4 @@ def _bus() -> bool:
 def open_bus() -> bool:
     """A command in the sandbox could reach the session's bus, so the sandbox isn't good enough here."""
     from .sietch import ROOM
-    return sys.platform.startswith("linux") and not words() and (ROOM.failed or not switches.on("NETGATE")) and _bus()
+    return sys.platform.startswith("linux") and not words() and (ROOM.failed or not ROOM.cut()) and _bus()
