@@ -99,7 +99,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 - A command you let mentat run, such as `git push` or `pip install`, can use the internet like any
   command you type.
 - Another AI agent you have installed, such as Claude Code, sends what it reads to its own service. Hands-off doesn't
-  start one unless you allow it in Settings.
+  start one unless you allow that agent in Settings.
 - `mentat offline on` stops mentat's own downloads of models and the engine.
 - mentat has no account and sends no telemetry.
 - mentat's page answers only this computer and only you: another computer, another account on this one and a website you have
@@ -137,7 +137,7 @@ mentat has four modes. `Shift+Tab` cycles Ask, Edit and Auto. Hands-off has its 
 - **Ask**: reads and explains. Changes nothing.
 - **Edit** (the default): asks before it edits a file or runs a command. A built-in list runs without asking: test, lint and type-check commands (such as `pytest` or `npm test`), read-only git commands (such as `git status`) and read-only shell commands (such as `grep` and `ls`), and only inside your project. The list grows when you choose "always allow" for a command. Note that `npm test` and similar run whatever your project defines for them.
 - **Auto**: edits project files without asking and runs the same list; it asks before other commands. An optional preset, Aggressive, runs most commands inside the project and still asks for risky ones and before it starts another AI agent.
-- **Hands-off**: works without asking inside folders you pick. Your home folder and system folders can't be picked, and it still asks before a write outside the picked folders. It also asks before a git push that overwrites or deletes something on the remote, such as `git push --force`, before deleting a repository, a release or a branch on GitHub, and before `curl`, `wget` and similar tools send data to another computer. It doesn't start another AI agent, such as `claude`, because that sends your code out and uses your plan: the step is listed at the end. You can change that in Settings under Security, or with `--other-agents` (`reject`, `ask` or `allow`) in the terminal. A question that nobody answers within 15 seconds is skipped and listed at the end. Where Sietch's box is on, commands can't write outside those folders. Without it, mentat also asks for any command it can't check.
+- **Hands-off**: works without asking inside folders you pick. Your home folder and system folders can't be picked, and it still asks before a write outside the picked folders. It also asks before a git push that overwrites or deletes something on the remote, such as `git push --force`, before deleting a repository, a release or a branch on GitHub, and before `curl`, `wget` and similar tools send data to another computer. It doesn't start another AI agent, such as `claude`, because that sends your code out and uses your plan: the step is listed at the end. You can change that in Settings under Security, for each agent by itself, or with `mentat config otherAgents claude=ask` in the terminal (`reject`, `ask` or `allow`). An agent you allow can start others itself. A question that nobody answers within 15 seconds is skipped and listed at the end. Where Sietch's box is on, commands can't write outside those folders. Without it, mentat also asks for any command it can't check.
 
 `docker` and `ssh` run outside Sietch if you allow them, and so does a command you approve on a card.
 
