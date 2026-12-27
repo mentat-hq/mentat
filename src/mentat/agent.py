@@ -1188,6 +1188,8 @@ class Agent:
                     entry["images"] = m["images"]
                 if m.get("reaction"):
                     entry["reaction"] = m["reaction"]
+                if m.get("undone"):
+                    entry["undone"] = True  # for the model only: the page leaves it out
                 if m.get("mid"):
                     entry["mid"] = m["mid"]  # the panel's id for the bubble, so it can be edited later
                 for k in ("re", "re_ask"):

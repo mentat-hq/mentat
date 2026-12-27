@@ -546,8 +546,8 @@ class Orchestrator:
                 ws.adopt_worktree(self.worktree)
                 emit = getattr(self.ui, "emit", None)
                 if callable(emit):  # a reloaded window doesn't know it yet, and file links open its copy (#801)
-                    # base: where this worker starts. "start" is before the first undo point of several projects, which is no commit.
-                    emit({"type": "worktree", **self.worktree.to_dict(), "adopted": True, "base": "start" if (at := rewind.code_mark(self)) == "" else at or ""})
+                    # began: where the copy began. base: where this worker starts. "start" is before the first undo point of several projects, which is no commit.
+                    emit({"type": "worktree", **(tree := self.worktree.to_dict()), "adopted": True, "began": tree.get("base", ""), "base": "start" if (at := rewind.code_mark(self)) == "" else at or ""})
             ws.on_worktree = self._remember_worktree
         if hasattr(worker, "_system") and hasattr(worker, "messages"):
             worker.role_note = agent_mod.WORKER_ROLE

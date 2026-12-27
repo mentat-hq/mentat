@@ -211,6 +211,9 @@ def test_what_mentat_committed_in_its_own_copy_still_counts_as_changed(host):
     host.began_at = {}
     host._from_agent({"type": "restored", "messages": [], "chat": {"worktree": {"path": str(tree), "base": began}}})  # opened again
     assert ask(host, "changes")["files"] == listed
+    host.work, host.began_at = None, {}
+    host._from_agent({"type": "worktree", "path": str(tree), "began": began, "base": head, "adopted": True})  # all the page hears of it
+    assert ask(host, "changes")["files"] == listed
     host.began_at = {"": "--output=x"}
     assert [f["path"] for f in ask(host, "changes")["files"]] == ["a.py"]
     host._from_agent({"type": "cleared"})
