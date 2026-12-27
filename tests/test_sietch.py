@@ -1082,6 +1082,27 @@ def test_a_link_leads_mentat_to_no_other_repository(place, swap):
     assert now() == was
 
 
+@real
+def test_nothing_changes_while_a_program_runs_on(place, monkeypatch):
+    """A program that a command left could put a link in the place of a folder at that moment."""
+    home, proj = place
+    _repo(proj)
+    seen, away = [], os.replace
+    monkeypatch.setattr(sietch.os, "replace", lambda *a: seen.append(sietch.ROOM.left()) or away(*a))
+    try:
+        for more in ("cp /bin/true a/x/.git/hooks/pre-push", "echo ../../y > a/x/.git/commondir", "git -C a/x config core.fsmonitor /bin/x"):
+            had = sietch.repositories([proj])
+            assert _alone(place, f"rm -rf a; sleep 60 > /dev/null 2>&1 & mkdir -p a && git init -q a/x && {more}")[0] == 0
+            assert sietch.ROOM.left() and "turned off" in sietch.settle([proj], had) and not sietch.ROOM.left()
+        assert seen and not any(seen)
+        tries, found = [OSError(), OSError()], sietch._found
+        monkeypatch.setattr(sietch, "_found", lambda zones: (_ for _ in ()).throw(tries.pop()) if tries else found(zones))
+        _alone(place, "sleep 60 > /dev/null 2>&1 &")
+        assert sietch.repositories([proj]) and not sietch.ROOM.left()  # a folder that is gone each time: the program ends too
+    finally:
+        sietch.ROOM.end()
+
+
 def test_a_look_leaves_the_rights_of_a_folder(tmp_path):
     for n, mode in (("shut", 0), ("unlisted", 0o300)):
         (tmp_path / n / ".git").mkdir(parents=True), (tmp_path / n).chmod(mode)

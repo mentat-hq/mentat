@@ -590,8 +590,34 @@ def _own_folder(git: Path) -> bool:
     return bool(at)
 
 
+class _Runs(Exception):
+    """mentat is about to change something in a repository while a program that a command left still runs."""
+
+
+def _alone() -> None:
+    """Before each such change: that program could put a link in the place of a folder meanwhile, so it ends first."""
+    if ROOM.left():
+        raise _Runs
+
+
+def _surely(change):
+    """What `change` returns. When a program still ran, it is ended and `change` starts over: it has changed nothing yet.
+    The same when a folder is gone while mentat looks at it, for the second time."""
+    for _ in range(2):
+        try:
+            return change()
+        except _Runs:
+            break
+        except OSError:
+            if not ROOM.left():
+                raise
+    ROOM.end()
+    return change()
+
+
 def _away(p: Path) -> None:
     """Out of git's way, also when a command took the right to change the folder. The content stays beside it."""
+    _alone()
     try:
         p.parent.chmod(p.parent.stat().st_mode | 0o700)
         os.replace(p, p.with_name(f"{p.name}.off-{time.time_ns()}"))
@@ -602,6 +628,10 @@ def _away(p: Path) -> None:
 def repositories(zones: list[Path]) -> set[tuple[Path, str | None]]:
     """The repositories in the folders, to compare with after a command. With the number of each folder that stays as it is in
     the sandbox: a command can't change what is in it, but can move the folder above and put another one there."""
+    return _surely(lambda: _repositories(zones))
+
+
+def _repositories(zones: list[Path]) -> set[tuple[Path, str | None]]:
     found = _found(zones)
     near = _near(zones)
     places, marks = _places(zones), {(g, _state(g, zones)) for g, text in found - near if text is None}
@@ -887,6 +917,7 @@ def _plain(at: Path) -> list[str]:
         config.write_bytes(text)
     keys = _keys(config, at) if config.is_file() else []
     for key in keys:
+        _alone()
         subprocess.run(["git", "config", "-f", str(config), "--unset-all", key], capture_output=True, timeout=5)
         off.append(key)
     if keys and config.is_file() and _keys(config, at):  # a lock file or a read-only folder kept them
@@ -901,14 +932,14 @@ def settle(zones: list[Path], before: set) -> str:
     key = tuple(map(str, zones))
     before = ROOM.pending.get(key, before)  # a program that ran on can have made one since then
     room = ROOM.proc
-    off = ROOM.found + _settle(zones, before)
+    off = ROOM.found + _surely(lambda: _settle(zones, before))
     ROOM.found = []
     ended = ROOM.proc is not room
     if off and ROOM.left():
         ended = True
         ROOM.end()
     if ended:  # what ran until now could have set it again
-        off += _settle(zones, before)
+        off += _surely(lambda: _settle(zones, before))
     if ROOM.left():
         ROOM.pending[key] = before
     else:
@@ -984,7 +1015,7 @@ def git_words(args: tuple, cwd: Path | str, scratch: Path | None = None) -> list
     at = Path(os.path.abspath(cwd))
     top = next((p for p in (at, *at.parents) if os.path.lexists(p / ".git")), at)
     for g in (top / ".git", *git_folders(top, Path.home())):
-        _own_folder(g)
+        _surely(lambda g=g: _own_folder(g))
     i = 0
     while args[i:i + 1] == ("-c",):
         i += 2
