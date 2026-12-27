@@ -445,8 +445,8 @@
   #ctxMenu { width: min(300px, calc(100vw - 38px)); }
   #ctxMenu.down { bottom: auto; top: calc(100% - 20px); }
   .menu-cols { display: grid; grid-template-columns: auto auto; gap: 2px; }
-  .menu-cols button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .starter { display: flex; align-items: center; gap: 6px; }
+  .menu-cols button { padding-inline: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .starter { display: flex; align-items: center; gap: 5px; }
   .starter svg { width: var(--m-icon); height: var(--m-icon); flex-shrink: 0; color: var(--mode-soft); }
   .starter:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
   .s-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
