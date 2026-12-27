@@ -10,6 +10,8 @@ broke 23 tests, followed by dozens of re-reads instead of an undo. Asking the mo
 - tests: the nearest test file (`tests/test_<stem>.py`), before and after; a test that passed before and fails
   now is a regression. In an edited test file, only a file that no longer collects counts (a new red test is fine).
 
+What starts the project's own code (import, tests, its own ruff) runs in Sietch, like a command that nobody approved.
+
 Only regressions undo an edit: a file that was already broken, or a test that already failed, is left to the model.
 An undone edit returns "REVERTED: ..." with the facts (what broke, the first error lines), so the model can make a
 smaller, correct edit. MENTAT_EDIT_CHECK=0 turns it off (bench A/B).
@@ -22,6 +24,7 @@ import atexit
 import functools
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -79,6 +82,26 @@ def _has_project_ruff_config(bases: list[Path]) -> bool:
     return False
 
 
+def _start(cmd: list[str], root: Path, env: dict[str, str], timeout: float, cancel: threading.Event | None = None,
+           ui=None, top: Path | None = None, input: str | None = None, writes: bool = True) -> subprocess.CompletedProcess:
+    """Run a check in Sietch. OSError when that worked before and doesn't now: then nothing starts. `top`: mentat's folder."""
+    from . import approvals, sietch, sites
+    top, acc = top or root, getattr(ui, "access", None)
+    zones = list(dict.fromkeys([*map(Path, approvals.auto_zones(ui)), top])) if writes else []
+    if acc is not None:
+        sietch.ROOM.sites[str(acc.root)] = lambda: sites.trusted(acc)
+    line = 'PYTHONPYCACHEPREFIX="$TMPDIR/mentat-tx-nocache" ' + shlex.join(cmd)
+    had = sietch.repositories(zones) if zones and approvals.sandbox_ready() else set()
+    argv = approvals.sandbox_argv(line, zones, root, keep=[top, root, *sietch.opened(ui, line, top), *sietch.named(line, root, Path.home().resolve())])
+    if argv is None and sietch.stopped_working():
+        raise OSError(sietch.stopped_why())
+    try:
+        return stopping.run(argv or cmd, cwd=root, timeout=timeout, cancel=cancel, env=env, input=input)
+    finally:
+        if argv and zones and (said := sietch.settle(zones, had)) and ui is not None:
+            ui.info(said)
+
+
 def ruff_bin(root: Path) -> str | None:
     """Locate ruff binary directly (no `uv run` overhead, stays <20ms). Fail-open None if missing."""
     for base in _worktree_bases(root):
@@ -92,10 +115,11 @@ def ruff_bin(root: Path) -> str | None:
     return shutil.which("ruff")
 
 
-def ruff_findings(root: Path, path: Path, content: str) -> list[tuple[str, str, int]]:
+def ruff_findings(root: Path, path: Path, content: str, ui=None, top: Path | None = None) -> list[tuple[str, str, int]]:
     """Run <20ms `ruff check --select F,E9` on Python content via stdin; returns [(code, msg, line)]."""
     if path.suffix != ".py" or not ruff_enabled():
         return []
+    from .agent import command_env  # late: agent imports this module
     exe = ruff_bin(root)
     if not exe:
         return []
@@ -104,11 +128,10 @@ def ruff_findings(root: Path, path: Path, content: str) -> list[tuple[str, str, 
         cmd.append("--isolated")
     cmd.extend(["--stdin-filename", str(path), "-"])
     try:
-        r = subprocess.run(
-            cmd,
-            input=content, capture_output=True, text=True, timeout=RUFF_TIMEOUT,
-            cwd=root if root.is_dir() else None,
-        )
+        if any(b.resolve() in (Path(exe).absolute(), *Path(exe).absolute().parents) for b in _worktree_bases(root)):  # a command can change it
+            r = _start(cmd, root, command_env(), RUFF_TIMEOUT, ui=ui, top=top, input=content, writes=False)
+        else:
+            r = subprocess.run(cmd, input=content, capture_output=True, text=True, timeout=RUFF_TIMEOUT, cwd=root if root.is_dir() else None)
     except (OSError, subprocess.SubprocessError):
         return []
     if not r.stdout.strip():
@@ -490,14 +513,13 @@ def _env(extra_path: Path | None = None) -> dict[str, str]:
     return env
 
 
-def import_check(root: Path, path: Path, cancel: threading.Event | None = None) -> Result:
+def import_check(root: Path, path: Path, cancel: threading.Event | None = None, ui=None, top: Path | None = None) -> Result:
     mod = module_name(root, path)
     if mod is None:
         return Result(ok=None)
     name, syspath = mod
     try:
-        r = stopping.run([*python_cmd(root), "-c", f"import {name}"], cwd=root, timeout=IMPORT_TIMEOUT, cancel=cancel,
-                         env=_env(syspath))
+        r = _start([*python_cmd(root), "-c", f"import {name}"], root, _env(syspath), IMPORT_TIMEOUT, cancel, ui, top)
     except (OSError, subprocess.SubprocessError):
         return Result(ok=None)
     if r.returncode == 0:
@@ -529,14 +551,15 @@ def pytest_cmd(root: Path) -> list[str]:
     return [*python_cmd(root), "-m", "pytest"]
 
 
-def run_tests(root: Path, test_file: Path, cancel: threading.Event | None = None) -> Result:
+def run_tests(root: Path, test_file: Path, cancel: threading.Event | None = None, ui=None, top: Path | None = None) -> Result:
     """Run one test file; which tests passed and which failed, from pytest's junit XML."""
-    fd, xml = tempfile.mkstemp(prefix="mentat-tx-", suffix=".xml")
+    from . import approvals
+    fd, xml = tempfile.mkstemp(prefix="mentat-tx-", suffix=".xml", dir=approvals._sandbox_tmp() or None)  # a folder that Sietch may write in
     os.close(fd)
     try:
         try:
-            r = stopping.run([*pytest_cmd(root), "-q", "-p", "no:cacheprovider", f"--junitxml={xml}",
-                              str(test_file.relative_to(root))], cwd=root, timeout=TEST_TIMEOUT, cancel=cancel, env=_env())
+            r = _start([*pytest_cmd(root), "-q", "-p", "no:cacheprovider", f"--junitxml={xml}", str(test_file.relative_to(root))],
+                       root, _env(), TEST_TIMEOUT, cancel, ui, top)
         except (OSError, subprocess.SubprocessError):
             return Result(ok=None)
         if r.returncode not in (0, 1, 2):   # 5 = no tests, 3/4 = pytest itself failed: no signal
@@ -597,8 +620,8 @@ class EditCheck:
     """Baselines per file and test file, kept between edits of one run. `generation` is bumped by every kept
     edit, so a baseline is reused only while nothing else changed."""
 
-    def __init__(self, root: Path, info: Callable[[str], None] | None = None, top: Path | None = None):
-        self.root = root
+    def __init__(self, root: Path, info: Callable[[str], None] | None = None, top: Path | None = None, ui=None):
+        self.root, self.ui = root, ui
         self.top = top or root   # mentat's folder, which the paths in messages start from
         self.info = info or (lambda _t: None)
         self.cancel: threading.Event | None = None  # Stop
@@ -613,7 +636,7 @@ class EditCheck:
         if hit and hit[0] == self.generation:
             return hit[1]
         self.info(f"→ edit check: baseline {tf.relative_to(self.top).as_posix()}")
-        res = run_tests(self.root, tf, self.cancel)
+        res = run_tests(self.root, tf, self.cancel, self.ui, self.top)
         if self.cancel is None or not self.cancel.is_set():  # a stopped run says nothing about the file
             self._tests[tf] = (self.generation, res)
         return res
@@ -622,14 +645,14 @@ class EditCheck:
         """A new module must import if its package does (so `import ssh_mod` in a new file is caught too)."""
         if module_name(self.root, path) is None:
             return Result(ok=None)
-        return import_check(self.root, path.parent / "__init__.py", self.cancel)
+        return import_check(self.root, path.parent / "__init__.py", self.cancel, self.ui, self.top)
 
     def before(self, path: Path, old: str | None) -> dict:
         """Measure the file as it is now, before the write."""
         state: dict = {"compile": compile_error(path, old) if old is not None else "",
-                       "import": import_check(self.root, path, self.cancel) if old is not None else self._new_module(path),
+                       "import": import_check(self.root, path, self.cancel, self.ui, self.top) if old is not None else self._new_module(path),
                        "asserts": _count_asserts(old) if (old is not None and is_test_file(path)) else None,
-                       "ruff": {(c, m) for c, m, _ in ruff_findings(self.root, path, old)} if old is not None else set(),
+                       "ruff": {(c, m) for c, m, _ in ruff_findings(self.root, path, old, self.ui, self.top)} if old is not None else set(),
                        "exports": missing_exports(path, old) if old is not None else set(),
                        "tests": None, "test_file": None}
         tf = nearest_tests(self.root, path)   # for an existing test file: itself (does it still collect?)
@@ -654,7 +677,7 @@ class EditCheck:
                 return (f"{rel} dropped {dropped} existing assertion{'s' if dropped > 1 else ''} "
                         f"({state['asserts']} -> {now_asserts}); keep existing test coverage intact")
         if state["import"].ok and not err:
-            now = import_check(self.root, path, self.cancel)
+            now = import_check(self.root, path, self.cancel, self.ui, self.top)
             if now.ok is False:
                 return f"`import {module_name(self.root, path)[0]}` worked before and fails now:\n{now.error}"
         if not err and not state["compile"] and path.suffix == ".py":
@@ -663,7 +686,7 @@ class EditCheck:
                 names = ", ".join(sorted(new_missing)[:5])
                 return f"{rel} lists undefined name(s) in `__all__`: {names}"
             base_ruff = set(state.get("ruff") or set())
-            new_ruff = [(c, m, ln) for c, m, ln in ruff_findings(self.root, path, new) if (c, m) not in base_ruff]
+            new_ruff = [(c, m, ln) for c, m, ln in ruff_findings(self.root, path, new, self.ui, self.top) if (c, m) not in base_ruff]
             hard = [(c, m, ln) for c, m, ln in new_ruff if c.startswith("E9") or c in RUFF_HARD_CODES]
             if hard:
                 detail = "\n".join(f"  line {ln}: {c} {m}" for c, m, ln in hard[:4])
@@ -677,7 +700,7 @@ class EditCheck:
         if tf is not None and not err:
             before = state["tests"] or Result(ok=None)
             self.info(f"→ edit check: {tf.relative_to(self.top).as_posix()}")
-            now = run_tests(self.root, tf, self.cancel)
+            now = run_tests(self.root, tf, self.cancel, self.ui, self.top)
             trel = tf.relative_to(self.top).as_posix()
             if now.ok is not None:
                 if now.collect_error and not before.collect_error:
