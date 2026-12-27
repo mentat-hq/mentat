@@ -5,7 +5,7 @@ import { createMemo, createSignal, flush, For, onSettled, Show, untrack } from "
 import type { JSX } from "@solidjs/web";
 import { LineIcon } from "../shared/chat/icons";
 import type { Change } from "./filediff";
-import { openChange, openFile, openPath } from "./Files";
+import { keepTab, openChange, openFile, openPath } from "./Files";
 import { FolderIcon, TypeIcon } from "./filetypes";
 import { ask, hear, post, tell } from "./host";
 import { above, hold, matching, treeRows } from "./treeRows";
@@ -200,7 +200,7 @@ const Row = (p: { r: TreeRow; i: number; roof?: boolean }): JSX.Element => {
     aria-level={p.r.depth + 1} aria-expanded={p.r.folder ? (p.r.open ? "true" : "false") : undefined} aria-current={on() ? "true" : undefined}
     aria-label={[p.r.name, state() && TIP[state() ?? "new"], dot() && "has changes"].filter(Boolean).join(", ")} style={{ "padding-left": 8 + deep() * STEP + "px", "--deep": deep() * STEP + "px", "--lit": lit() + "px" }}
     onPointerEnter={() => { over = p.roof ? "" : p.r.path; }} onFocus={() => { if (!p.roof) setAt(p.r.path); }}
-    onClick={() => { if (p.roof) { scroll(p.i); focus(p.r.path); } else press(p.r); }}>
+    onClick={() => { if (p.roof) { scroll(p.i); focus(p.r.path); } else press(p.r); }} onDblClick={() => { if (!p.r.folder) keepTab(); }}>
     <Show when={!p.r.folder} fallback={<FolderIcon open={p.r.open} />}><TypeIcon path={p.r.path} /></Show>
     <span class={long() ? "t-long" : undefined}><bdi>{label()}</bdi></span>
     <i class={["t-dot", { on: dot() || state() === "edited" }]}><Show when={MARK[state() ?? "edited"]}>{(d) => <LineIcon d={d()} w={1.8} />}</Show></i>

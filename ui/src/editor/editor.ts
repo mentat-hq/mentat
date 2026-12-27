@@ -24,7 +24,7 @@ export interface Options {
 /** A place in the file. Lines count from 1, both included. */
 export interface Spot { start: number; end: number; text: string }
 
-const KEPT = 8, SPOT = 2000;  // files whose cursor and undo steps stay, letters of a spot at most
+const KEPT = 10, SPOT = 2000;  // files whose cursor and undo steps stay, letters of a spot at most
 
 const look = HighlightStyle.define([
   { tag: [tags.heading, tags.strong], class: "h" },

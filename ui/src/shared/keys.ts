@@ -19,6 +19,12 @@ export const KEYS: readonly Key[] = [
   { act: "last", keys: "ctrl+alt+up", code: "workbench.action.chat.previousUserPrompt" },
   { act: "next", keys: "ctrl+alt+down", code: "workbench.action.chat.nextUserPrompt" },
   { act: "close", keys: "ctrl+w", code: "workbench.action.closeActiveEditor" },  // a browser tab keeps this one for itself
+  { act: "tab-last", keys: "ctrl+pageup", code: "workbench.action.previousEditor" },
+  { act: "tab-next", keys: "ctrl+pagedown", code: "workbench.action.nextEditor" },
+  { act: "tab-used", keys: "ctrl+tab", code: "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup" },
+  { act: "tab-back", keys: "ctrl+shift+t", code: "workbench.action.reopenClosedEditor" },
+  ...Array.from({ length: 9 }, (_, i): Key => ({ act: `tab-${i + 1}`, keys: `alt+${i + 1}`, code: `workbench.action.openEditorAtIndex${i + 1}` })),
+  { act: "column", keys: "ctrl+alt+b", code: "workbench.action.toggleAuxiliaryBar" },
   { act: "part", keys: "f6", code: "workbench.action.focusNextPart" },
 ];
 

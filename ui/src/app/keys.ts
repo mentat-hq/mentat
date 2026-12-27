@@ -1,6 +1,6 @@
 // What mentat's shortcuts do on the page. Which keys they are: shared/keys.ts.
 import { actOf } from "../shared/keys";
-import { closeFile, focusFile } from "./Files";
+import { closeTab, focusFile, nextTab, tabAt, tabBack, tabBefore, turnColumn } from "./Files";
 import { post, tell } from "./host";
 import { act, focusLeft } from "./Left";
 import { closePopup } from "./leftProjects";
@@ -33,7 +33,8 @@ function part(): void {
 const DOES: Record<string, () => void> = {
   find: () => post({ type: "open_file_pick" }), files: () => tree("files"), changes: () => tree("changes"), settings: () => act("settings"),
   new: () => act("new"), box: toBox, mode: () => chat("mode"), models: () => tell({ type: "open_settings", key: "model" }), stop: () => chat("stop"),
-  last: () => chat("last"), next: () => chat("next"), close: () => { if (page.contains("set-open")) chat("open"); else closeFile(); }, part,
+  last: () => chat("last"), next: () => chat("next"), close: () => { if (page.contains("set-open")) chat("open"); else closeTab(); }, part,
+  "tab-last": () => nextTab(-1), "tab-next": () => nextTab(1), "tab-used": tabBefore, "tab-back": tabBack, column: turnColumn,
 };
 
 export function mountKeys(): void {
@@ -45,6 +46,6 @@ export function mountKeys(): void {
     closePopup();
     // Settings lies over all of the page.
     if (page.contains("set-open") && !["settings", "find", "stop", "close"].includes(what)) { if (what === "part") return; chat("open"); }
-    DOES[what]?.();
+    if (/^tab-\d$/.test(what)) tabAt(Number(what.slice(4)) - 1); else DOES[what]?.();
   }, true);
 }
