@@ -4052,13 +4052,13 @@
     })), slots);
     const parts = createMemo2(() => crumbs(at2().path, (inside() - 56) / 8));
     const yes = () => p.o.yes.includes(" ") ? p.o.yes : `${p.o.yes} ${at2().path.split(/[\\/]/).pop() ?? ""}`.trim();
-    let box3, asked2 = 0;
+    let box3, asked3 = 0;
     const open2 = async (path) => {
-      const mine = ++asked2, got2 = await ask({
+      const mine = ++asked3, got2 = await ask({
         type: "folders",
         ...path ? { path } : {}
       });
-      if (mine !== asked2) return;
+      if (mine !== asked3) return;
       if (got2.why || !got2.path) setWhy(got2.why || "That folder can't be opened.");
       else {
         setWhy("");
@@ -5886,25 +5886,6 @@
     path,
     listed: true
   });
-  var ctx = {};
-  function openContextItem(m) {
-    const list3 = (x) => Array.isArray(x) ? x.map(obj) : [];
-    if (m.what === "rules") {
-      const r = list3(ctx.rules)[Number(m.index)];
-      if (r?.path) openFile(str(r.path));
-      else if (r) post({ type: "open_rules" });
-    } else if (m.what === "pin") {
-      const p = list3(ctx.pins)[Number(m.index)], path = str(ctx.root) + "/" + str(p?.path);
-      if (p?.kind === "folder") post({
-        type: "editor_open",
-        path
-      });
-      else if (p) openFile(path, num(p.start));
-    } else if (m.what === "saved") {
-      const it = list3(ctx.saved).find((x) => x.name === m.name);
-      if (it) openFile(str(ctx.dir) + "/saved/" + nameOf(str(it.name)));
-    }
-  }
   function key(e) {
     const now3 = at(), mine = e.target instanceof Node && root3.contains(e.target);
     if (!now3 || e.defaultPrevented || page.contains("set-open") || !(mine || e.target === document.body)) return;
@@ -5959,10 +5940,6 @@
         card: card(m)
       });
     });
-    local("context", (m) => {
-      if (m.op !== "open") return false;
-      openContextItem(m);
-    });
     local("approval", (m) => {
       if (at()?.card && at()?.card === card(m)) {
         if (m.approved) setAt((x) => x && {
@@ -5974,13 +5951,27 @@
       }
       return false;
     });
-    hear("approve_edit", (m) => {
-      cards.set(card(m), {
-        id: m.id,
-        path: str(m.path),
-        diff: str(m.diff)
+    const keep = {
+      approve_edit: (m) => {
+        cards.set(card(m), {
+          id: m.id,
+          path: str(m.path),
+          diff: str(m.diff)
+        });
+        for (const id of [...cards.keys()].slice(0, -20)) cards.delete(id);
+      },
+      worktree: (m) => {
+        worktree = str(m.path);
+        again();
+      }
+    };
+    for (const [type, on] of Object.entries(keep)) hear(type, on);
+    hear("restored", (m) => {
+      for (const e of Array.isArray(m.run) ? m.run.map(obj) : []) keep[str(e.type)]?.({
+        ...e,
+        type: str(e.type)
       });
-      for (const id of [...cards.keys()].slice(0, -20)) cards.delete(id);
+      again();
     });
     for (const type of [
       "cancelled",
@@ -5989,27 +5980,20 @@
     ]) hear(type, (m) => {
       if (at()?.card && (m.id === void 0 || card(m) === at()?.card)) close(false);
     });
-    hear("context", (m) => {
-      if (m.context) ctx = obj(m.context);
-    });
     for (const type of [
       "open_path",
       "rules_file",
       "presets_file"
     ]) hear(type, (m) => {
-      openFile(str(m.path));
+      openFile(str(m.path), num(m.line));
       if (m.reset) notice({ text: "mentat's rules are the built-in ones again." });
-    });
-    hear("worktree", (m) => {
-      worktree = str(m.path);
-      again();
     });
     hear("edit", again);
     hear("done", again);
     hear("cancelled", again);
-    hear("restored", again);
     hear("ready", () => void askFolder());
     hear("project", (m) => {
+      listed++;
       cards.clear();
       worktree = "";
       folder = str(m.path);
@@ -6125,6 +6109,7 @@
   var popup;
   var box2;
   var opening = false;
+  var asked = 0;
   var projectName = () => now2().name;
   function take(got2) {
     if (got2.items) {
@@ -6204,6 +6189,7 @@
   }
   function question2(path, name) {
     return new Promise((done) => {
+      asked = performance.now();
       setTrust({
         path,
         name,
@@ -6456,15 +6442,17 @@
         return trust().path;
       });
       _el$22.addEventListener("click", () => trust().answer(false));
-      _el$23.addEventListener("click", () => trust().answer(true));
+      _el$23.addEventListener("click", (e) => {
+        if (!e.detail || performance.now() - asked > 300) trust().answer(true);
+      });
       return _el$16;
     })() : void 0;
   });
   function projectKey(e) {
-    const asked2 = trust();
-    if (asked2) {
+    const asked3 = trust();
+    if (asked3) {
       const buttons = [...box2?.querySelectorAll("button") ?? []], at2 = buttons.findIndex((b) => b === document.activeElement);
-      if (e.key === "Escape") asked2.answer(false);
+      if (e.key === "Escape") asked3.answer(false);
       else if (e.key === "Tab" || e.key === "ArrowLeft" || e.key === "ArrowRight") buttons[at2 < 0 ? 1 : 1 - at2]?.focus();
       else return false;
       return true;
@@ -6843,11 +6831,11 @@
       createComponent(TrustBox, {})
     ];
   };
-  var asked = 0;
+  var asked2 = 0;
   function count() {
-    const mine = ++asked;
+    const mine = ++asked2;
     void ask({ type: "changes" }).then((m) => {
-      if (mine === asked) setChanged(m.files?.length ?? 0);
+      if (mine === asked2) setChanged(m.files?.length ?? 0);
     });
   }
   function onProject() {
@@ -7285,6 +7273,12 @@
     local("hide_starter", () => {
       notice({ text: "Starter hidden. It's under Starters in mentat's menu." });
       return false;
+    });
+    hear("open_preview", (m) => {
+      const url = URL.parse(str2(m.url));
+      if (url && /^https?:$/.test(url.protocol)) notice({ notice: "preview", text: `Preview at ${url.host}`, act: { label: "Open", press: () => {
+        window.open(url.href, "_blank", "noopener,noreferrer");
+      } } });
     });
     local("run_in_terminal", (m) => {
       void copy(str2(m.command));

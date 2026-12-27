@@ -71,6 +71,11 @@ async function main() {
   await shows("#fileView", "amount >= FREE");
   await shot("card");
   ok(read("checkout.py").includes("amount > FREE"), "a change shows beside the chat before the yes");
+  await cdp("Page.reload");
+  await gone("#fileView");
+  await click(".card button", "Open diff");
+  await shows("#fileView", "amount >= FREE");
+  ok(true, "also after a reload while it waits");
   await click(".card button", "Accept");
   await until("the second card", () => read("checkout.py").includes(">= FREE") && spot(".card button", "Accept"));
   await click(".card button", "Accept");
