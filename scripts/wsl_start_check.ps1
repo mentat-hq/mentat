@@ -35,7 +35,21 @@ Check ((Mentat doctor) -match "mentat in your apps: yes") "doctor sees it"
 $spy = Start-Process wsl -PassThru -NoNewWindow -RedirectStandardOutput "$env:TEMP\spy.txt" -ArgumentList "-d", $distro, "-u", "other", "--exec", "bash", "-c",
   "`"for i in `$(seq 600); do cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ' | grep -ao 'localhost:[0-9]*/#[^ ]*'; sleep 0.05; done`""
 Start-Process $link
-Check (Until { Page }) "the icon starts the page"
+$up = Until { Page }
+Check $up "the icon starts the page"
+if (-not $up) {  # why: does the quiet starter run anything here, and what does mentat say when it is started like that?
+  "--- what runs in WSL"; (wsl -d $distro -u root -- ps -eo user,pid,etimes,args) | Select-String "mentat|bash|wslg|weston"
+  (wsl --version) -join "; "; Get-Content "$env:USERPROFILE\.wslconfig" -ErrorAction SilentlyContinue
+  foreach ($try in @("quiet", $s.TargetPath, "-lc"), @("short", $s.TargetPath, "-c"), @("wsl", "$env:SystemRoot\System32\wsl.exe", "-lc")) {
+    $p = Start-Process $try[1] -PassThru -WindowStyle Hidden -ArgumentList "-d `"$distro`" -u `"t`" --cd ~ -- bash $($try[2]) `"id > /tmp/$($try[0]); timeout 40 /home/t/.local/bin/mentat web --app >> /tmp/$($try[0]) 2>&1; echo end `$? >> /tmp/$($try[0])`""
+    $null = $p.Handle; $null = $p.WaitForExit(50000)
+    "--- $($try -join ' '): exit $($p.ExitCode), ended $($p.HasExited)"
+    wsl -d $distro -u root -- cat "/tmp/$($try[0])"
+    if (-not $p.HasExited) { $p.Kill() }
+  }
+  "--- ports"; Get-NetTCPConnection -LocalPort 6767, 7676 -ErrorAction SilentlyContinue | Format-Table | Out-String
+  (wsl -d $distro -u root -- ss -ltnp) -join "`n"
+}
 Check (Until { (Windows).Count -gt 0 }) "Edge opens it in a window of its own"
 Check (-not (Get-Process wsl, wslg, conhost, powershell, WindowsTerminal -ErrorAction SilentlyContinue |
   Where-Object { $_.Id -ne $PID -and $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -match "wsl|mentat|Ubuntu" })) "no console window stays open"
