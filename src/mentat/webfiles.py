@@ -396,25 +396,36 @@ class Files:
             out += [f"{name}/{p}" if name else p for p in (repo.files() if repo.there else _walk(folder))]
         return {"paths": out[:MOST_FILES], "more": len(out) > MOST_FILES}
 
-    def _look(self, path: str) -> tuple[Path, bytes, bool]:
-        """(the real file, its bytes, whether it is the project's own): every check on a path of the page is in here."""
+    def _look(self, path: str) -> tuple[Path, bytes, str]:
+        """(the real file, its bytes, why it can't be changed or ""): every check on a path of the page is in here."""
         real, acc = self._find(path), access.Access(self.host.root())
         if acc.is_secret(real) and not self._mentats(path):
             raise Nope("That file holds keys or passwords, so it isn't shown here. Your editor can open it.")
         ours = [*self._now().values(), *self._projects().values()]
-        return real, _read(real, TEXT, PICTURE), any(real.is_relative_to(f) for f in ours) and ".git" not in [p.casefold() for p in real.parts]
+        why = "" if any(real.is_relative_to(f) for f in ours) else "It is outside the project, so mentat only shows it."
+        return real, _read(real, TEXT, PICTURE), "It belongs to git." if ".git" in [p.casefold() for p in real.parts] else why
 
     def _file(self, path: str) -> dict:
-        real, data, own = self._look(path)
+        real, data, why = self._look(path)
         if kind := _picture(data):
             if len(data) > PICTURE:
                 raise Nope("That picture is too big to show here.")
             return {"picture": f"data:image/{kind};base64,{base64.b64encode(data).decode()}"}
         text, whole = _text(data), len(data) <= TEXT
-        if hidden := access.is_env_file(real) and not access.Access(self.host.root()).env_trusted():
-            text = _hide_text(text)
-        more = {"rev": hashlib.sha256(data).hexdigest()} if whole and not hidden else {}  # what a change of it starts from
-        return {"text": text, "more": not whole, "eol": lineends.kind(data), "write": bool(more) and own and lineends.exact(data), **more}
+        if access.is_env_file(real) and not access.Access(self.host.root()).env_trusted():
+            text, why = _hide_text(text), "Its values are hidden, so it can't be changed here."
+        elif not whole:
+            why = "It is too long to change here."
+        elif not lineends.exact(data):
+            why = why or "Its bytes aren't clean text, so a change would damage it."
+        enc = "" if not lineends.exact(data) else lineends.decode(data)[1][1]
+        return {"text": text, "more": not whole, "eol": lineends.kind(data), "enc": enc, "where": self._where(real), "write": not why,
+                **({"locked": why} if why else {"rev": hashlib.sha256(data).hexdigest()})}  # rev: what a change of it starts from
+
+    @staticmethod
+    def _where(p: Path) -> str:
+        """The short name of the chat's own copy that it is in, "" in the project itself."""
+        return p.as_posix().partition(TREES)[2].partition("/")[0]
 
     # ---------- changes ----------
 
@@ -438,7 +449,7 @@ class Files:
                     except Nope:
                         pass  # a link, or no text
                 files.append({"path": f"{name}/{row['path']}" if name else row["path"], **{k: row[k] for k in ("state", "added", "removed")}})
-        return {"files": files, "more": len(files) >= MOST_CHANGES, "where": next((p.as_posix().partition(TREES)[2].partition("/")[0] for p in now.values() if TREES in p.as_posix()), "")}
+        return {"files": files, "more": len(files) >= MOST_CHANGES, "where": next((w for p in now.values() if (w := self._where(p))), "")}
 
     def _change(self, path: str) -> dict:
         """Only of a file that is in the list of changes."""

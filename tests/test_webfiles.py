@@ -331,7 +331,7 @@ def test_a_file_says_what_a_change_of_it_would_start_from(host, home):
     (host.project / ".env").write_text("KEY=1\n")
     for path in ("big.txt", ".env", ".git/config"):  # cut, hidden, git's own
         got = ask(host, "file", path=path)
-        assert got.get("write", False) is False, path
+        assert got["write"] is False and got["locked"] and "rev" not in got, path
     assert "rev" not in ask(host, "file", path=".env") and "rev" not in ask(host, "file", path="big.txt")
 
 
