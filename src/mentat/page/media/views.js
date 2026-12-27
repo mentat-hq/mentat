@@ -12636,6 +12636,7 @@
     play: '<path d="M5 3.2v9.6L12.5 8z"/>',
     stop: '<rect x="4" y="4" width="8" height="8" rx="1"/>',
     reset: '<path d="M3 8a5 5 0 1 0 1.5-3.6"/><path d="M3 2.5V5h2.5"/>',
+    undo: '<path d="M6.6 3C5.9 4.7 4.8 5.8 3.2 6.3c1.6.5 2.7 1.6 3.4 3.3"/><path d="M3.4 6.3h5.4a3.5 3.5 0 0 1 0 7H6"/>',
     workspace: FOLDER2,
     // the positions of a sliding switch
     reject: '<circle cx="8" cy="8" r="5.6"/><path d="M4.2 11.8 11.8 4.2"/>',
@@ -13356,7 +13357,7 @@
   var _tmpl$244 = /* @__PURE__ */ template(`<p class=sites-no role=alert>`);
   var _tmpl$254 = /* @__PURE__ */ template(`<button class=act>`);
   var _tmpl$264 = /* @__PURE__ */ template(`<div class=acts>`);
-  var _tmpl$274 = /* @__PURE__ */ template(`<div class=acts><span class=ver>`);
+  var _tmpl$274 = /* @__PURE__ */ template(`<div class=acts><span class=ver></span><!><!>`);
   var Toggle = (p) => (() => {
     var _el$ = _tmpl$110();
     _el$.addEventListener("click", () => setValue(p.spec, !p.spec.value));
@@ -14141,10 +14142,10 @@
       clearTimeout(timer2);
       setAsks(on2);
       flush();
-    };
+    }, careful = () => p.danger || p.twice;
     var _el$48 = _tmpl$254();
     _el$48.addEventListener("click", () => {
-      if (p.danger && !asks()) {
+      if (careful() && !asks()) {
         arm(true);
         since3 = performance.now();
         timer2 = window.setTimeout(() => arm(false), 3e3);
@@ -14155,7 +14156,7 @@
       p.onGo();
     });
     _el$48.addEventListener("keydown", (e) => {
-      if (e.repeat && p.danger) e.preventDefault();
+      if (e.repeat && careful()) e.preventDefault();
     });
     insert(_el$48, createComponent(Icon2, { get name() {
       return p.icon;
@@ -14252,6 +14253,8 @@
     const differs = () => Boolean(p.spec.agentVersion && p.spec.agentVersion !== p.spec.value);
     var _el$52 = _tmpl$274();
     var _el$53 = _el$52.firstChild;
+    var _el$54 = _el$53.nextSibling;
+    var _el$55 = _el$54.nextSibling;
     insert(_el$53, (() => {
       var _c$7 = memo(() => {
         return !!differs();
@@ -14261,6 +14264,19 @@
       };
     })());
     insert(_el$52, createComponent(ActBtn, {
+      get tip() {
+        return "Go back to " + text(p.spec.back);
+      },
+      icon: "undo",
+      twice: true,
+      get hidden() {
+        return !p.spec.back;
+      },
+      get onGo() {
+        return act("update_back");
+      }
+    }), _el$54);
+    insert(_el$52, createComponent(ActBtn, {
       tip: "Update",
       icon: "download",
       get hidden() {
@@ -14269,7 +14285,7 @@
       get onGo() {
         return act("update");
       }
-    }), null);
+    }), _el$55);
     effect2(() => !!differs(), (_v$, _$p) => {
       _v$ !== _$p && _el$53.classList.toggle("off", _v$);
     });

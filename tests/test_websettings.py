@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 import mentat
-from mentat import engine, other_agents, settings, system, websettings
+from mentat import engine, other_agents, release, settings, system, websettings
 from test_webhost import answer, host, until  # noqa: F401  (host is a fixture)
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -211,6 +211,14 @@ def test_the_sites_go_to_the_agent_and_its_answer_to_the_page(host):  # noqa: F8
     until(lambda: said(host, "state") and rows(host)["info:version"]["agentVersion"] == "0.0.1")
     site = rows(host)["info:sites"]["value"]
     assert 590 < site["open"] <= 600 and site["id"] == "7" and "sites" not in host.kinds()
+
+
+def test_the_way_back(host, monkeypatch):  # noqa: F811
+    ask(host, {"type": "ready"})
+    assert rows(host)["info:version"]["back"] == ""
+    monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
+    ask(host, {"type": "ready"})
+    until(lambda: rows(host)["info:version"]["back"] == "0.9")
 
 
 def test_what_the_page_does_not_do_itself(host, monkeypatch):  # noqa: F811

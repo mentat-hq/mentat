@@ -3521,6 +3521,7 @@
     play: '<path d="M5 3.2v9.6L12.5 8z"/>',
     stop: '<rect x="4" y="4" width="8" height="8" rx="1"/>',
     reset: '<path d="M3 8a5 5 0 1 0 1.5-3.6"/><path d="M3 2.5V5h2.5"/>',
+    undo: '<path d="M6.6 3C5.9 4.7 4.8 5.8 3.2 6.3c1.6.5 2.7 1.6 3.4 3.3"/><path d="M3.4 6.3h5.4a3.5 3.5 0 0 1 0 7H6"/>',
     workspace: FOLDER,
     // the positions of a sliding switch
     reject: '<circle cx="8" cy="8" r="5.6"/><path d="M4.2 11.8 11.8 4.2"/>',
@@ -3548,7 +3549,6 @@
     search: '<circle cx="7" cy="7" r="4.4"/><path d="m10.3 10.3 3.2 3.2"/>',
     history: '<circle cx="8" cy="8" r="5.7"/><path d="M8 4.8V8l2.2 1.6"/>',
     ghost: '<path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"/><path d="M6.2 7.6v.4M9.8 7.6v.4"/>',
-    undo: '<path d="M6.6 3C5.9 4.7 4.8 5.8 3.2 6.3c1.6.5 2.7 1.6 3.4 3.3"/><path d="M3.4 6.3h5.4a3.5 3.5 0 0 1 0 7H6"/>',
     stats: '<path d="M1.8 8.5h2.7L6.4 3.4l3 9.2 1.8-4.1h3"/>',
     log: '<path d="M3.5 2.5h9v11h-9z"/><path d="M6 5.5h4M6 8h4M6 10.5h2.5"/>',
     engine: '<rect x="2.5" y="3" width="11" height="4.3" rx="1.2"/><rect x="2.5" y="8.7" width="11" height="4.3" rx="1.2"/><path d="M5 5.2h.01M5 10.9h.01"/>',
@@ -3699,7 +3699,7 @@
     "tf tfvars": ["terraform", "purple"],
     lock: ["lock", "green"]
   };
-  var flat = (all2) => new Map(Object.entries(all2).flatMap(([names2, kind]) => names2.split(" ").map((n2) => [n2, kind])));
+  var flat = (all2) => new Map(Object.entries(all2).flatMap(([names3, kind]) => names3.split(" ").map((n2) => [n2, kind])));
   var names = flat(NAMES);
   var ends = flat(ENDS);
   var kindOf = (path) => {
@@ -4413,10 +4413,10 @@
     return _el$16;
   }
   function crumbs(path, chars) {
-    const by = path.includes("\\") ? "\\" : "/", names2 = path.split(by).filter(Boolean), root5 = path.startsWith("/") ? "/" : "";
-    const all2 = names2.map((name, i) => ({
+    const by = path.includes("\\") ? "\\" : "/", names3 = path.split(by).filter(Boolean), root5 = path.startsWith("/") ? "/" : "";
+    const all2 = names3.map((name, i) => ({
       name,
-      path: root5 + names2.slice(0, i + 1).join(by) + (/:$/.test(name) ? by : "")
+      path: root5 + names3.slice(0, i + 1).join(by) + (/:$/.test(name) ? by : "")
     }));
     if (root5) all2.unshift({
       name: "/",
@@ -5034,10 +5034,14 @@
   async function mayLeave(asks = () => {
   }) {
     await Promise.race([saveAll(), late()]);
-    const left3 = unsaved().map((d) => d.path.split(/[\\/]/).pop());
-    if (!left3.length) return true;
+    const left3 = names2();
+    if (!left3) return true;
     asks();
-    return confirm(`${left3.slice(0, 3).join(", ")}${left3.length > 3 ? " and more" : ""} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
+    return confirm(`${left3} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
+  }
+  function names2() {
+    const left3 = unsaved().map((d) => d.path.split(/[\\/]/).pop());
+    return left3.slice(0, 3).join(", ") + (left3.length > 3 ? " and more" : "");
   }
   var late = () => new Promise((done) => {
     window.setTimeout(done, PATIENCE);
@@ -5292,6 +5296,26 @@
         post(m);
       });
       before3 = mine;
+      return true;
+    });
+    for (const type2 of ["update", "update_back"]) local(type2, (m) => {
+      if (held2.has(m) || !unsaved().length) return false;
+      held2.add(m);
+      void Promise.race([saveAll(), late()]).then(() => {
+        const left3 = names2();
+        if (left3) notice({
+          notice: "update",
+          level: "warn",
+          text: `${left3} can't be saved, so mentat stays as it is.`
+        });
+        else post(m);
+      });
+      return true;
+    });
+    local("settings", ({ msg }) => {
+      const action2 = typeof msg === "object" && msg !== null && "action" in msg ? msg.action : "";
+      if (action2 !== "update" && action2 !== "update_back") return false;
+      post(action2 === "update" ? { type: "update" } : { type: "update_back" });
       return true;
     });
     let asking = false;
@@ -7329,10 +7353,10 @@
     if (e.getModifierState("AltGraph")) return "";
     const [main, other2] = mac ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey];
     if (other2) return "";
-    const names2 = [e.key.toLowerCase().replace(/^arrow/, ""), e.code.toLowerCase().replace(/^key/, "").replace("period", ".").replace("comma", ",")];
+    const names3 = [e.key.toLowerCase().replace(/^arrow/, ""), e.code.toLowerCase().replace(/^key/, "").replace("period", ".").replace("comma", ",")];
     return KEYS.find((k) => {
       const parts = k.keys.split("+"), key3 = parts.at(-1) ?? "";
-      return (names2[0] === key3 || (e.altKey || e.shiftKey) && names2[1] === key3) && (box4 || !k.box) && main === parts.includes("ctrl") && e.altKey === parts.includes("alt") && e.shiftKey === parts.includes("shift");
+      return (names3[0] === key3 || (e.altKey || e.shiftKey) && names3[1] === key3) && (box4 || !k.box) && main === parts.includes("ctrl") && e.altKey === parts.includes("alt") && e.shiftKey === parts.includes("shift");
     })?.act ?? "";
   }
   function withKey(tip, act2, mac) {
