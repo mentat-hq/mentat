@@ -35,11 +35,6 @@ jobs:
           }
           wsl -d Ubuntu-24.04 -u root -- bash scripts/dev/wsl_page.sh throwaway
           exit $LASTEXITCODE
-      - name: Ways to start it
-        shell: powershell
-        run: |
-          $env:WSL_UTF8 = "1"
-          ./scripts/wsl_start_probe.ps1
       - name: The page in Edge
         shell: powershell
         run: |
