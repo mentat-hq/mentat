@@ -27,7 +27,7 @@ const ANY_PORT = `
 import os, runpy, sys
 from mentat import web, webhost
 door, files_of, views = web.Door, webhost.page_and_files, os.environ.get("MENTAT_UICHECK_VIEWS")
-web.Door = lambda *a: door(*a, ports=(0,) * 4)
+web.Door = lambda *a: door(*a[:4], (0,) * 4)
 def with_views(*a):
     page, files = files_of(*a)
     with open(os.path.join(views, "views.js"), "rb") as f:
