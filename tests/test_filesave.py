@@ -100,6 +100,40 @@ def test_where_the_owner_cant_stay_it_is_written_in_place(place, monkeypatch, tm
         assert save(str(p), "x\n", rev(b"a longer one\n"), [place[1]]) == rev(b"x\n") and p.read_bytes() == b"x\n"
 
 
+def test_a_disk_that_fails_in_place_leaves_the_old_text(place, monkeypatch):
+    p, real, calls = put(place[1], "f.txt", b"the old text\n"), filesave._fill, []
+
+    def half(fd, data):
+        calls.append(data)
+        if len(calls) == 1:
+            real(fd, data[:2])
+            raise OSError(28, "No space left on device")
+        real(fd, data)
+    monkeypatch.setattr(filesave, "_replace", lambda *_: False)
+    monkeypatch.setattr(filesave, "_fill", half)
+    with pytest.raises(Refused, match="No space"):
+        save(str(p), "new\n", rev(b"the old text\n"), [place[1]])
+    assert p.read_bytes() == b"the old text\n"
+
+
+@pytest.mark.parametrize("when", ["_folder", "_save"])
+def test_a_folder_that_becomes_a_link_leads_nowhere_else(place, monkeypatch, tmp_path, when):
+    p, out, real = put(place[1], "src/f.txt"), put(tmp_path, "out/f.txt"), getattr(filesave, when)
+
+    def swap(*a):
+        p.parent.rename(place[1] / "moved")
+        p.parent.symlink_to(out.parent)
+        return real(*a)
+    monkeypatch.setattr(filesave, when, swap)
+    if when == "_folder":
+        with pytest.raises(Refused):
+            save(str(p), "x\n", rev(b"a\nb\n"), [place[1]])
+    else:
+        save(str(p), "x\n", rev(b"a\nb\n"), [place[1]])
+        assert (place[1] / "moved/f.txt").read_bytes() == b"x\n"
+    assert out.read_bytes() == b"a\nb\n" and [f.name for f in out.parent.iterdir()] == ["f.txt"]
+
+
 def test_a_file_that_changed_or_went_is_left_alone(place):
     p = put(place[1], "f.txt")
     assert refused(p, place, was=rev(b"older")).changed
@@ -186,6 +220,7 @@ def test_no_new_file_and_only_normal_ones(place, monkeypatch):
 
 def test_what_is_not_text_or_too_big_is_refused(place):
     refused(put(place[1], "a.png", b"\x89PNG\0\0"), place)
+    refused(put(place[1], "n.txt"), place, text="a\0b")
     refused(put(place[1], "u.txt", "a\n".encode("utf-16-le")), place)
     refused(put(place[1], "big.txt", b"a" * (filesave.MOST + 1)), place)
     refused(put(place[1], "f.txt"), place, "a" * (filesave.MOST + 1))

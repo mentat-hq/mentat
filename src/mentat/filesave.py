@@ -62,10 +62,25 @@ def target(path: str, folders: list[Path]) -> Path:
 
 
 @contextlib.contextmanager
-def _open(p: Path, how: int = os.O_RDONLY) -> Iterator[tuple[int, bytes, os.stat_result]]:
-    """The file, what it has and its rights, all of the same file: `p` can become a link to another one at any time."""
+def _folder(p: Path) -> Iterator[int]:
+    """The file's folder. All that follows goes through it, so a folder that becomes a link meanwhile leads nowhere else."""
     try:
-        fd = os.open(p, how | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+        folder = os.open(p.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        raise Refused(MEANWHILE, changed=True) from None
+    try:
+        if os.path.realpath(p) != str(p) or not os.path.samestat(os.fstat(folder), os.stat(p.parent)):
+            raise Refused(MEANWHILE, changed=True)
+        yield folder
+    finally:
+        os.close(folder)
+
+
+@contextlib.contextmanager
+def _open(name: str, folder: int, how: int = os.O_RDONLY) -> Iterator[tuple[int, bytes, os.stat_result]]:
+    """The file, what it has and its rights, all of the same file: it can become a link to another one at any time."""
+    try:
+        fd = os.open(name, how | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
     except FileNotFoundError:
         raise Refused("That file can't be found any more.", changed=True) from None
     except OSError as e:
@@ -76,11 +91,11 @@ def _open(p: Path, how: int = os.O_RDONLY) -> Iterator[tuple[int, bytes, os.stat
             raise Refused("That is not a normal file.")
         if info.st_nlink > 1:   # its other name can be anywhere, .git too
             raise Refused("This file has a second name on the disk, so it can't be saved here.")
-        if info.st_size > MOST:
-            raise Refused("The file is too big to edit here.")
         data = b""
-        while more := os.read(fd, MOST + 1):
+        while len(data) <= MOST and (more := os.read(fd, MOST + 1)):
             data += more
+        if len(data) > MOST:
+            raise Refused("The file is too big to edit here.")
         yield fd, data, info
     finally:
         os.close(fd)
@@ -91,8 +106,15 @@ def save(path: str, text: str, was: str, folders: list[Path]) -> str:
     the page was shown. Gives back rev() of the new one, or raises Refused and has written nothing."""
     if not isinstance(path, str) or not isinstance(text, str):
         raise Refused("That can't be saved.")
+    if "\0" in text:
+        raise Refused("Not saved: the text has a character that text files can't have.")
     p = target(path, folders)
-    with _open(p) as (_, old, info):
+    with _folder(p) as folder:
+        return _save(p.name, folder, text, was)
+
+
+def _save(name: str, folder: int, text: str, was: str) -> str:
+    with _open(name, folder) as (_, old, info):
         pass
     if rev(old) != was:
         raise Refused(MEANWHILE, changed=True)
@@ -107,52 +129,64 @@ def save(path: str, text: str, was: str, folders: list[Path]) -> str:
         raise Refused("The text is too big to save here.")
     if new == old:
         return was
-    if not os.access(p, os.W_OK):
+    if not os.access(name, os.W_OK, dir_fd=folder):
         raise Refused("The file is read-only.")
     try:
-        if not _replace(p, new, old, info):
-            _inside(p, new, old)
+        if not _replace(name, folder, new, old, info):
+            _inside(name, folder, new, old)
     except OSError as e:
         raise Refused(f"The file can't be written: {e.strerror}.") from None
     return rev(new)
 
 
-def _replace(p: Path, new: bytes, old: bytes, info: os.stat_result) -> bool:
+def _replace(name: str, folder: int, new: bytes, old: bytes, info: os.stat_result) -> bool:
     """In one step, so that a crash or a full disk leaves the old file. False, and nothing done, where the new file couldn't
     have the old one's owner and group."""
-    if not os.access(p.parent, os.W_OK):
+    if not os.access(".", os.W_OK, dir_fd=folder):
         return False
-    beside = p.with_name(f".mentat-{secrets.token_hex(6)}.tmp")
+    beside = f".mentat-{secrets.token_hex(6)}.tmp"
     try:
-        with open(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600), "wb") as f:
+        with open(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=folder), "wb") as f:
             now = os.fstat(f.fileno())
             if (now.st_uid, now.st_gid) != (info.st_uid, info.st_gid):
                 try:
-                    os.chown(beside, info.st_uid, info.st_gid)
+                    os.fchown(f.fileno(), info.st_uid, info.st_gid)
                 except OSError:
                     return False
             f.write(new)
             f.flush()
+            with _open(name, folder) as (fd, _, _):
+                shutil.copystat(fd, f.fileno())   # its rights, also those beyond rwx
+            os.utime(f.fileno())
             os.fsync(f.fileno())
-        shutil.copystat(p, beside)   # its rights, also those beyond rwx
-        os.utime(beside)
-        with _open(p) as (_, there, _):
+        with _open(name, folder) as (_, there, _):
             if there != old:   # mentat's agent is another process and may have written since
                 raise Refused(MEANWHILE, changed=True)
-        os.replace(beside, p)
+        os.replace(beside, name, src_dir_fd=folder, dst_dir_fd=folder)
         return True
     finally:
         with contextlib.suppress(OSError):
-            beside.unlink()
+            os.unlink(beside, dir_fd=folder)
 
 
-def _inside(p: Path, new: bytes, old: bytes) -> None:
-    with _open(p, os.O_RDWR) as (fd, there, _):
+def _inside(name: str, folder: int, new: bytes, old: bytes) -> None:
+    with _open(name, folder, os.O_RDWR) as (fd, there, _):
         if there != old:
             raise Refused(MEANWHILE, changed=True)
-        os.lseek(fd, 0, os.SEEK_SET)
-        with open(fd, "wb", closefd=False) as f:
-            f.write(new)
-            f.truncate()
-            f.flush()
-            os.fsync(fd)
+        try:
+            _fill(fd, new)
+        except OSError:
+            try:
+                _fill(fd, old)   # half of it is written: back to what it was
+            except OSError:
+                raise Refused("The disk failed while saving, and the file may be damaged.", changed=True) from None
+            raise
+
+
+def _fill(fd: int, data: bytes) -> None:
+    os.lseek(fd, 0, os.SEEK_SET)
+    with open(fd, "wb", closefd=False) as f:
+        f.write(data)
+        f.truncate()
+        f.flush()
+    os.fsync(fd)
