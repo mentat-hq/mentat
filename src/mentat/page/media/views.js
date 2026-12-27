@@ -14687,17 +14687,18 @@
   function listChats() {
     const first2 = all("user")[0];
     const now3 = s.incognito || !first2 ? null : s.chatNow || { ts: Date.now() / 1e3, title: first2.said.replace(/\s+/g, " ").trim().slice(0, 80) };
+    const last2 = !s.incognito && !first2 && s.chatNow ? [{ id: "", title: s.chatNow.title, ts: s.chatNow.ts, on: s.log.length > 0 }] : [];
     const day = /* @__PURE__ */ new Date();
     day.setHours(0, 0, 0, 0);
     const today = day.getTime() / 1e3;
     day.setDate(day.getDate() - 1);
     const yesterday = day.getTime() / 1e3;
     const group2 = (t) => t >= today ? "Today" : t >= yesterday ? "Yesterday" : "Earlier";
-    const rows = [...now3 ? [{ id: "", title: now3.title, ts: now3.ts, on: true }] : [], ...s.pastChats.map((x) => ({ id: x.id, title: x.title, ts: x.ts, on: false }))].sort((a, b) => b.ts - a.ts);
-    let last2 = "";
+    const rows = [...now3 ? [{ id: "", title: now3.title, ts: now3.ts, on: true }] : last2, ...s.pastChats.map((x) => ({ id: x.id, title: x.title, ts: x.ts, on: false }))].sort((a, b) => b.ts - a.ts);
+    let shown6 = "";
     setChats(rows.map((x) => {
-      const g2 = group2(x.ts), head = g2 === last2 ? "" : g2;
-      last2 = g2;
+      const g2 = group2(x.ts), head = g2 === shown6 ? "" : g2;
+      shown6 = g2;
       return { id: x.id, title: x.title || "Untitled chat", on: x.on, head };
     }));
     flush();

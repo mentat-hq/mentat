@@ -40,15 +40,18 @@ export function sideSync(): void {
 export function listChats(): void {
   const first = all("user")[0];
   const now = s.incognito || !first ? null : s.chatNow || { ts: Date.now() / 1000, title: first.said.replace(/\s+/g, " ").trim().slice(0, 80) };
+  // Without a message of yours on the screen: mentat still starts and will open this chat again (it can't be opened or deleted
+  // yet), or the chat was compacted.
+  const last = !s.incognito && !first && s.chatNow ? [{ id: "", title: s.chatNow.title, ts: s.chatNow.ts, on: s.log.length > 0 }] : [];
   const day = new Date(); day.setHours(0, 0, 0, 0);
   const today = day.getTime() / 1000; day.setDate(day.getDate() - 1);
   const yesterday = day.getTime() / 1000;
   const group = (t: number) => (t >= today ? "Today" : t >= yesterday ? "Yesterday" : "Earlier");
-  const rows = [...(now ? [{ id: "", title: now.title, ts: now.ts, on: true }] : []), ...s.pastChats.map((x) => ({ id: x.id, title: x.title, ts: x.ts, on: false }))].sort((a, b) => b.ts - a.ts);
-  let last = "";
+  const rows = [...(now ? [{ id: "", title: now.title, ts: now.ts, on: true }] : last), ...s.pastChats.map((x) => ({ id: x.id, title: x.title, ts: x.ts, on: false }))].sort((a, b) => b.ts - a.ts);
+  let shown = "";
   setChats(rows.map((x) => {
-    const g = group(x.ts), head = g === last ? "" : g;
-    last = g;
+    const g = group(x.ts), head = g === shown ? "" : g;
+    shown = g;
     return { id: x.id, title: x.title || "Untitled chat", on: x.on, head };
   }));
   flush();

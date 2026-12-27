@@ -16,8 +16,11 @@
   light.addEventListener("change", theme);
 
   let over = false, leaving = false, broke = false;  // a reload breaks the stream too, and must keep the key
-  addEventListener("pagehide", () => { leaving = true; });
-  addEventListener("pageshow", () => { leaving = false; if (broke) end(); });  // back from the browser's cache, and mentat is gone
+  const stays = () => { leaving = false; if (broke) end(); };
+  let still = 0;
+  addEventListener("beforeunload", () => { leaving = true; clearTimeout(still); still = setTimeout(stays, 3000); });  // Firefox breaks the stream before "pagehide"; a link to a download doesn't leave at all
+  addEventListener("pagehide", () => { leaving = true; clearTimeout(still); });
+  addEventListener("pageshow", stays);  // back from the browser's cache, and mentat may be gone
   // It never connects again by itself: once mentat has stopped, another program could stand at its address.
   const end = async () => {
     broke = true;

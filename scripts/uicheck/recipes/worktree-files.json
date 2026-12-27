@@ -16,6 +16,7 @@
   {"clickCard": "Accept"},
   {"wait": "s.cards.length === 3 && s.cards[2].buttons.includes('Accept')", "timeout": 20000},
   {"clickCard": "Accept"},
-  {"wait": "!s.busy && document.querySelectorAll('#log .file-link').length >= 2", "timeout": 20000}
+  {"wait": "!s.busy && document.querySelectorAll('#log .file-link').length >= 2", "timeout": 20000},
+  {"wait": "document.querySelector('#left [class~=l-n]').textContent === '2'", "timeout": 5000, "msg": "Changes counts both files, though mentat has committed them in its copy"}
  ]
 }

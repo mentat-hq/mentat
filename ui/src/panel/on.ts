@@ -181,7 +181,7 @@ function onReady(ev: Ev<"ready">): void {
   v.clearsDrawn = 0;  // a restarted agent never answers the old one's clears
   if (typeof ev.orchestrator === "boolean") put((x) => { x.hasOrchestrator = ev.orchestrator === true; });
   if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
-  if (!s.busy) post({ type: "list_sessions" });  // a run asks at its end
+  if (!s.busy) post({ type: "list_sessions" });  // for a page that opens again: a starting agent sends the list by itself
   setModel(ev.model || "");
   save({ model: s.modelName });
   // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.

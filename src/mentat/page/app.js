@@ -6651,7 +6651,7 @@
     })(), _el$6);
     insert(_el$4, (() => {
       var _c$2 = memo(() => {
-        return !p.c.on;
+        return !!(!p.c.on && p.c.id);
       });
       return () => {
         return _c$2() ? (() => {
@@ -6860,7 +6860,9 @@
     for (const end of [
       "done",
       "cancelled",
-      "error"
+      "error",
+      "restored",
+      "cleared"
     ]) hear(end, count);
     window.addEventListener("focus", count);
     hear("sessions", () => {

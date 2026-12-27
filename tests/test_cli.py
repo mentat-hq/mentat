@@ -249,7 +249,7 @@ def test_agent_without_an_engine_says_so(tmp_path):
 
 
 def test_the_page_says_that_mentat_gets_ready_while_the_model_downloads(tmp_path, monkeypatch, capsys):
-    from mentat import cli, engine, enginebuild
+    from mentat import agent, chatdates, cli, engine, enginebuild
     monkeypatch.delenv("MENTAT_LLAMACPP_API", raising=False)
     monkeypatch.setattr(engine, "binary", lambda: None)
     monkeypatch.setattr(engine, "start", lambda: (_ for _ in ()).throw(RuntimeError("llama-server not found")))
@@ -262,6 +262,24 @@ def test_the_page_says_that_mentat_gets_ready_while_the_model_downloads(tmp_path
     monkeypatch.setattr(enginebuild, "missing_libraries", lambda: "Install with: sudo apt-get install libgomp1")
     assert cli.main(["agent", "--json"]) == engine.NOT_READY
     assert capsys.readouterr().err.strip() == "Install with: sudo apt-get install libgomp1"
+    a = agent.Agent(root=tmp_path, model="m", ui=agent.JsonUI(), session_file=agent.session_path(tmp_path))
+    for text in ("the older chat", "the open chat"):
+        a.reset()
+        a.messages.append({"role": "user", "content": text})
+        a.save_session()
+        if text == "the older chat":
+            a.archive_session()
+    assert cli.main(["agent", "--json"]) == engine.NOT_READY  # the saved chats are listed all the same
+    listed = next(e for e in map(json.loads, capsys.readouterr().out.splitlines()) if e["type"] == "sessions")
+    assert [c["title"] for c in listed["sessions"]] == ["the older chat"]
+    assert listed["current"]["title"] == "the open chat" and listed["current"]["id"] == a.chat_record.data["id"]
+    session = agent.session_path(tmp_path)
+    old = next((session.parent / f"{session.stem}.history").glob("*.json"))
+    old.write_text(json.dumps({**json.loads(old.read_text()), "ms": 1000}))
+    assert not chatdates.before_start(session, len, 30)["sessions"] and len(chatdates.before_start(session, len)["sessions"]) == 1
+    session.write_text("{broken")
+    session.with_suffix(".chat.json").write_text("[]")
+    assert chatdates.before_start(session, len)["current"] is None
     monkeypatch.setattr(engine, "binary", lambda: "llama-server")
     monkeypatch.setattr(engine, "models", lambda: [{"name": "m"}])
     assert cli.main(["agent", "--json"]) == 1  # it is all there: the real reason counts
