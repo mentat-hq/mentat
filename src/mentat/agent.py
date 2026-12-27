@@ -32,7 +32,7 @@ from .requestchat import RequestInChat, ask, saved_message
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import blocked, gpuqueue, hardware, msgcmds, sietch, skipped, stopping, switches, typedanswer
+from . import blocked, gpuqueue, hardware, msgcmds, outside, sietch, skipped, stopping, switches, typedanswer
 from . import version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, STEER_FROM, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -642,10 +642,9 @@ class TerminalUI:
         forced = getattr(self, "force_card", False)
         if not forced and runs_unasked(self, command):
             return True
-        if getattr(self, "hands_off", None) and not forced:
-            print(self._c("2", hands_off_card_why(self, command)), file=self._side())
-        elif isinstance(forced, str) and forced:
-            print(self._c("2", forced), file=self._side())
+        line = outside.why(self, command, forced if isinstance(forced, str) else "") if forced else hands_off_card_why(self, command)
+        if line:
+            print(self._c("2", line), file=self._side())
         if not self._yes("Allow this command?"):
             if sys.stdin.isatty():  # else nobody was asked
                 self.answered("command", "deny")
@@ -1321,6 +1320,8 @@ class Agent:
             return "not saved: this is a ghost chat, nothing is kept"
         try:
             if name == "note":
+                if not outside.allows(self.ui, f"note {args.get('text') or ''}", "and a note stays for later chats"):
+                    return "not saved: the person declined this note"
                 item = store.add_note(str(args.get("text") or ""), by="mentat")
                 msg = f"noted: {item['text']}"
             else:
@@ -1649,15 +1650,17 @@ class Agent:
                 url = local_only(str(args.get("url", "")))
             except PermissionError as e:
                 return f"error: [stop] {e}"
+            if not outside.allows(self.ui, f"open_preview {url}", "and this opens a page in your browser"):
+                return "NOT RUN: the person declined the preview."
             if isinstance(self.ui, JsonUI):
                 self.ui.emit({"type": "open_preview", "url": url})
             else:
                 self.ui.info(f"preview: {url}")
             return f"opened preview at {url}"
         if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
-            return self._remote(name, args)
+            return outside.tool(self.ui, name, args, self._remote(name, args))
         try:
-            return str(getattr(self.ws, name)(**args))
+            return outside.tool(self.ui, name, args, str(getattr(self.ws, name)(**args)))
         except TypeError as e:
             return f"error: [fix-arg] wrong arguments for {name}: {e}"
         except PermissionError as e:

@@ -4,6 +4,7 @@ import type { ChatRow } from "../../shared/chats";
 import { byId, watch } from "../../shared/dom";
 import type { Ev } from "../events";
 import { post } from "../host";
+import { focusFirst } from "../first";
 import { emptyChat } from "../run";
 import { inTab, isDetails } from "../place";
 import { all, put, s } from "../store";
@@ -12,17 +13,17 @@ import { chat } from "./Log";
 import { ovPress, tabsOpen, waiting } from "./Overview";
 import { closeSettings, settingsOpen } from "./Settings";
 
-type RightPage = "wv-open" | "ov-open" | "cx-open";
+type RightPage = "wv-open" | "ov-open" | "cx-open" | "fv-open";  // fv: a file or a change, over one of the others (app/Files.tsx)
 
 const NARROW = 600;
-const RIGHT: readonly RightPage[] = ["wv-open", "ov-open", "cx-open"];
+const RIGHT: readonly RightPage[] = ["wv-open", "ov-open", "cx-open", "fv-open"];
 const body = document.body.classList;
 const [faded, setFaded] = createSignal(false);  // behind Settings, as this page is
 const [chats, setChats] = createSignal<ChatRow[] | null>(null);  // null: the agent hasn't said yet
 
 const rightHas = (): boolean => RIGHT.some((c) => body.contains(c));
 /** Opens the right column on a page. Call sideSync() when the page is ready. */
-export function showRight(page: RightPage): void { body.add(page); }
+export function showRight(page: RightPage): void { body.remove("fv-open"); body.add(page); }
 // Beside the chat, Esc closes the column only when the keyboard is in it; over the chat (narrow), always.
 export const escFor = (id: string, e: KeyboardEvent): boolean =>
   window.innerWidth < NARROW || (e.target instanceof Node && byId(id).contains(e.target)) || e.target === document.body || e.target === document;
@@ -73,7 +74,7 @@ export function takeKeyboard(late = false): void {
   if (late && (had || document.hasFocus())) return;
   finding = false;
   window.focus();
-  if (free()) input.focus();
+  if (free()) { focusFirst(); input.focus(); }
 }
 // Nothing leaves the chat while its worker runs: the list says so on hover (chats/main.tsx), and the agent refuses too.
 const newChat = (): void => { if (s.busy) return; closeSettings(); post({ type: "clear" }); emptyChat(true); input.focus(); };
@@ -95,6 +96,7 @@ export function chatsAct(act: string, id: string): void {
 }
 
 export function mountSide(): void {
+  window.addEventListener("mentat-side", sideSync);  // a file opened or closed
   if (!isDetails) watch(() => ({ rows: chats(), waiting: waiting() > 0, busy: s.busy, ghost: s.incognito, faded: faded() }), (all) => { if (all.rows) post({ type: "chats", ...all }); });
   byId("swapSides").onclick = () => post({ type: "swap_sides" });
   const show = byId("showChats");

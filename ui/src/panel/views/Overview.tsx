@@ -185,7 +185,7 @@ const Page = (p: { m: OvModel }): JSX.Element =>
 
 export const ovIsOpen = (): boolean => document.body.classList.contains("ov-open");
 /** One of the tabs is open: Overview, Context or Hosts. */
-export const tabsOpen = (): boolean => ovIsOpen() || cxIsOpen();
+export const tabsOpen = (): boolean => (ovIsOpen() || cxIsOpen()) && !document.body.classList.contains("fv-open");
 /** Everything the page and the badge show is state, so they follow a change by themselves; this draws what is still due. */
 export function ovBadge(): void { flush(); }
 

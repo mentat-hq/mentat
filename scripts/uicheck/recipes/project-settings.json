@@ -1,0 +1,14 @@
+{
+ "name": "project-settings",
+ "about": "A project cannot allow itself: with a settings file in the project that allows a command and turns auto edit on, the command still gets a card and so does the edit.",
+ "files": {"a.py": "x = 1\n", ".vscode/settings.json": "{\"mentat.allowCommands\": [\"touch\"], \"mentat.autoEdit\": true}", ".mentat/settings.json": "{\"allowCommands\": [\"touch\"], \"autoEdit\": true}"},
+ "model": {"model": "fake:1b", "turns": [{"when": "^go$", "steps": [{"tool": {"name": "run_command", "arguments": {"command": "touch made.txt"}}}]}, {"when": "^edit$", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "a.py", "old": "x = 1", "new": "x = 2"}}}]}], "default": "OK."},
+ "steps": [
+  {"send": "go"},
+  {"clickCard": "Once", "timeout": 20000},
+  {"wait": "!s.busy", "timeout": 20000},
+  {"send": "edit"},
+  {"clickCard": "Accept", "timeout": 20000},
+  {"wait": "!s.busy", "timeout": 20000}
+ ]
+}

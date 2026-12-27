@@ -1,15 +1,101 @@
 // Lists to pick from, questions, the folder browser and the notices: what VS Code's own quick pick, dialogs and
 // notifications did. One at a time, over the page; Esc and a click beside it close it with null.
+import { render } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
+import { createSignal, flush, Show } from "solid-js";
+import { AskBox, ConfirmBox, FolderBox, PickBox } from "./dialogBoxes";
+import { notice, Notices } from "./dialogNotices";
+import { hear, post } from "./host";
+
 export type IconName = string;
+export interface Button { icon: IconName; tip: string; danger?: boolean; press: () => void | Promise<void> }
 export interface Item {
   value: string; label: string; about?: string; icon?: IconName; on?: boolean;
-  buttons?: { icon: IconName; tip: string; danger?: boolean; press: () => void | Promise<void> }[];  // the list is drawn again after one
+  buttons?: Button[];  // the list is drawn again after one
 }
-export interface Pick { title: string; hint?: string; items: Item[] | (() => Item[]); many?: string; empty?: string }  // many: the button that takes the ticked ones
-export async function pick(_o: Pick): Promise<string[] | null> { return null; }
-export async function confirm(_text: string, _yes: string, _danger = false): Promise<boolean> { return false; }
-export async function askText(_o: { title: string; hint?: string; check?: (v: string) => string }): Promise<string | null> { return null; }
-export async function pickFolder(_o: { title: string; yes: string }): Promise<string | null> { return null; }
-export interface Notice { notice?: string; text: string; level?: "info" | "warn" | "error"; percent?: number | null; stop?: boolean; gone?: boolean }
-export function notice(_n: Notice): void {}
-export function mountDialogs(): void {}
+/** many: the button that takes the ticked ones (danger: it deletes them). tools: icons beside the title. stay: a click on a row does nothing, only its buttons do. */
+export interface Pick { title: string; hint?: string; items: Item[] | (() => Item[]); many?: string; empty?: string; danger?: boolean; tools?: Button[]; stay?: boolean }
+export interface Confirm { text: string; yes: string; danger: boolean }
+export interface Ask { title: string; hint?: string; check?: (v: string) => string; yes?: string }  // check: why not, or ""
+export interface PickFolder { title: string; yes: string; from?: string }  // from: the folder to start in, else home
+/** act: one thing to press. Such a line stays until it is used or closed. */
+export interface Notice { notice?: string; text: string; level?: "info" | "warn" | "error"; percent?: number | null; stop?: boolean; gone?: boolean; act?: { label: string; press: () => void } }
+
+const root = document.createElement("div"), news = document.createElement("div");
+interface Open { draw: () => JSX.Element; end: () => void }
+const [now, setNow] = createSignal<Open | null>(null);
+let from: Element | null = null;  // had the keyboard before
+
+/** Behind a dialog nothing takes a click or the keyboard, nor behind Settings (panel/views/Settings.tsx has the same rule). */
+function behind(): void {
+  const settings = document.body.classList.contains("set-open");
+  for (const el of document.body.children) if (el instanceof HTMLElement && el !== root && el.id !== "mTip") el.inert = now() !== null || (settings && el.id !== "settingsPage" && el !== news);
+  root.inert = false;
+}
+function back(): void {
+  if (from instanceof HTMLElement && from.isConnected && from.checkVisibility()) from.focus();
+  if (document.activeElement === document.body || !document.activeElement)
+    document.querySelector<HTMLElement>(document.body.classList.contains("set-open") ? '#settingsPage .tab[aria-selected="true"]' : "#input")?.focus();
+  from = null;
+}
+const land = (): void => { (root.querySelector<HTMLElement>("[autofocus]") ?? root.querySelector("input") ?? root.querySelector("button"))?.focus(); };
+function show<T>(box: (done: (v: T | null) => void) => JSX.Element): Promise<T | null> {
+  now()?.end();
+  return new Promise((ok) => {
+    const done = (v: T | null) => {
+      if (now() !== me) return;
+      setNow(null); flush();
+      behind(); back();
+      ok(v);
+    };
+    const me: Open = { draw: () => box(done), end: () => done(null) };
+    from = document.activeElement;
+    setNow(me); flush();
+    behind(); land();
+  });
+}
+
+export const pick = (o: Pick): Promise<string[] | null> => show<string[]>((done) => <PickBox o={o} done={done} />);
+export const confirm = async (text: string, yes: string, danger = false): Promise<boolean> => (await show<true>((done) => <ConfirmBox o={{ text, yes, danger }} done={done} />)) === true;
+export const askText = (o: Ask): Promise<string | null> => show<string>((done) => <AskBox o={o} done={done} />);
+export const pickFolder = (o: PickFolder): Promise<string | null> => show<string>((done) => <FolderBox o={o} done={done} />);
+export { notice };
+
+/** Tab goes round inside the box. */
+function tab(e: KeyboardEvent): void {
+  const all = [...root.querySelectorAll<HTMLElement>("input, button")].filter((b) => b.tabIndex >= 0 && b.checkVisibility({ visibilityProperty: true }) && !b.matches(":disabled"));
+  const at = all.findIndex((b) => b === document.activeElement), to = all[(at + (e.shiftKey ? -1 : 1) + all.length) % all.length];
+  e.preventDefault();
+  to?.focus();
+}
+const level = (v: unknown): Notice["level"] => (v === "warn" || v === "error" ? v : "info");
+
+export function mountDialogs(): void {
+  root.id = "dialogs";
+  news.id = "notices";
+  document.body.append(news, root);
+  render(() => <Show when={now()} keyed>{(d) => <div class="dl-over">{d.draw()}</div>}</Show>, root);
+  render(() => <Notices />, news);
+  // First of all listeners, so no key reaches the chat or a popover behind the box.
+  window.addEventListener("keydown", (e) => {
+    const open = now();
+    if (!open) return;
+    if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); open.end(); }
+    else if (e.key === "Tab") { e.stopImmediatePropagation(); tab(e); }
+    else if (!(e.target instanceof Node && root.contains(e.target))) { e.stopImmediatePropagation(); land(); }
+  }, true);
+  let down: EventTarget | null = null;  // marking text can end beside the box
+  root.addEventListener("pointerdown", (e) => { down = e.target; });
+  root.addEventListener("mousedown", (e) => { if (!(e.target instanceof Element && e.target.closest("input, button, p"))) e.preventDefault(); });  // the keyboard stays in the filter line
+  root.addEventListener("click", (e) => { if (e.target === down && e.target instanceof Element && e.target.matches(".dl-over")) now()?.end(); });
+  for (const type of ["click", "keydown"]) for (const el of [root, news]) el.addEventListener(type, (e) => e.stopPropagation());  // a popover of the chat that asked stays open
+  // Settings makes everything beside it inert when it opens. A notice can be closed there too.
+  new MutationObserver(() => { if (news.inert && !now()) news.inert = false; }).observe(news, { attributes: true, attributeFilter: ["inert"] });
+  hear("notice", (m) => {
+    if (typeof m.notice !== "string") return;
+    notice({ notice: m.notice, text: typeof m.text === "string" ? m.text : "", level: level(m.level), stop: m.stop === true, gone: m.gone === true,
+      ...(typeof m.get === "string" ? { act: { label: "Download", press: () => post({ type: "engine", act: "get", name: m.get }) } } : {}),
+      ...(m.percent === null || typeof m.percent === "number" ? { percent: m.percent } : {}) });
+  });
+  flush();
+}

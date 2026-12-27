@@ -193,11 +193,11 @@
    "allowShift": true
   },
   {
-   "sleep": 400
+   "wait": "s.split === 0 && !s.workerShown && !document.body.classList.contains('wv-open')",
+   "msg": "the view closes when its worker finishes"
   },
   {
-   "assert": "s.split === 0 && !s.workerShown && !document.body.classList.contains('wv-open')",
-   "msg": "the view closes when its worker finishes"
+   "settle": true
   },
   {
    "js": "cancelAnimationFrame(window.__raf); JSON.stringify(window.__f)"

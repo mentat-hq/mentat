@@ -79,8 +79,8 @@ export function on(ev: Msg): void {
       ovNewChat();
       if (!ev.fresh && v.clearsDrawn) {  // already emptied: a message sent since then stays
         v.clearsDrawn--;
-        if (s.welcome) { setFirst(ev.first ?? ""); offerFirst(); }
-      } else { setFirst(ev.first ?? ""); emptyChat(!!ev.fresh); if (ev.fresh) closeSettings(); }
+        if (s.welcome) { if (ev.first !== undefined) setFirst(ev.first); offerFirst(); }
+      } else { if (ev.first !== undefined) setFirst(ev.first); emptyChat(!!ev.fresh); if (ev.fresh) closeSettings(); }
       break;
     case "chats_act": chatsAct(ev.act, ev.id); return;
     case "sides": document.body.classList.toggle("split", ev.split); document.body.classList.toggle("swapped", ev.swapped); return;
@@ -153,7 +153,7 @@ export function on(ev: Msg): void {
       break;
     case "tool_end": v.cmdOpen = false; jobEvent(s.curJob, ev); break;
     case "tool_output": { const text = cleanOut(ev.text); if (text) jobEvent(s.curJob, { type: "tool_output", text }); break; }
-    case "run_start": dropOpen(); if (s.busy) jobEvent(ensureJob(), ev); break;
+    case "run_start": dropOpen(); if (!s.busy) setBusy(true); jobEvent(ensureJob(), ev); break;  // not busy: a second message, whose run begins after the first one's answer
     case "heartbeat":
       if (ev.what === "person" && v.curPhase !== "person") waitingOnPerson();
       renderLive();
