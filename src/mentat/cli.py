@@ -1090,6 +1090,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     if not args.yes and not r.dry_run:  # with --yes only what a flag names
         args.models = args.models or bool(models) and _yes(f"Delete the {len(models)} downloaded models too?")
         args.chats = args.chats or bool(chats) and _yes("Delete your chats, notes and logs too? They can't be brought back.")
+        args.settings = args.settings or settings.folder().exists() and _yes("Delete your settings, rules and approvals too?")
     if sys.platform.startswith("linux"):
         from . import starter
         for line in [] if r.dry_run else starter.remove(wsl):
@@ -1101,11 +1102,11 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         engine.uninstall()
     if ollama.DROPIN.exists():
         ollama.remove_config(r)
-    for p in chats if args.chats else []:
+    for p in [*(chats if args.chats else []), *([settings.folder()] if args.settings and settings.folder().exists() else [])]:
         print(f"  {'would delete' if r.dry_run else 'deleted'} {p}")
         if not r.dry_run:
             shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
-    left = ([f"your settings and rules ({settings.folder()})"] if settings.folder().exists() else []) + (
+    left = ([f"your settings and rules ({settings.folder()})"] if settings.folder().exists() and not args.settings else []) + (
         [f"your chats ({share})"] if chats and not args.chats else []) + ([f"the models ({engine.MODELS})"] if models and not args.models else []) + (
         ["Ollama"] if ollama.installed() else [])
     gone = _remove_program(r)
@@ -1357,9 +1358,10 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("--dry-run", action="store_true")
     o.set_defaults(func=cmd_offline)
 
-    u = sub.add_parser("uninstall", help="remove mentat; it asks before it deletes chats or models. --ollama removes only Ollama")
+    u = sub.add_parser("uninstall", help="remove mentat; it asks before it deletes chats, models or settings. --ollama removes only Ollama")
     u.add_argument("--models", action="store_true", help="also delete the downloaded models")
     u.add_argument("--chats", action="store_true", help="also delete your chats, notes and logs")
+    u.add_argument("--settings", action="store_true", help="also delete your settings, rules and approvals (~/.config/mentat)")
     u.add_argument("--yes", "-y", action="store_true")
     u.add_argument("--dry-run", action="store_true")
     u.add_argument("--ollama", action="store_true", help="remove Ollama itself and its models from this computer; mentat stays")

@@ -430,6 +430,19 @@ def test_a_terminals_project_opens_only_once_the_page_lets_go_of_what_is_typed(h
     assert host.projects.want([other]) == "" and host.folders == [other]
 
 
+def test_a_late_yes_does_not_answer_the_next_one_who_asks(host, tmp_path, monkeypatch):
+    (other := tmp_path / "b").mkdir()
+    real, asked = host.open, threading.Event()
+    monkeypatch.setattr(host, "open", lambda folders, then=lambda: None: (real(folders, then), asked.wait(5))[0] if folders == [other] else real(folders, then))
+    says(host, "asks", 0.1)
+    assert host.projects.want([other]) == webprojects.ASKS
+    says(host, "yes")
+    until(lambda: host.folders == [other] and "cleared" in host.kinds())
+    threading.Timer(0.2, asked.set).start()   # only now that opening ends, and somebody waits already
+    says(host, "yes", 1)
+    assert host.projects.want([tmp_path]) == "" and host.folders == [tmp_path]
+
+
 def test_after_a_no_or_a_folder_that_went_nothing_opens(host, tmp_path):
     (other := tmp_path / "b").mkdir()
     says(host, "asks", 0.3)

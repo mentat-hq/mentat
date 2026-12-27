@@ -164,7 +164,7 @@ mentat models          what fits your machine, what's downloaded
 mentat use MODEL       download a model and make it your model
 mentat update          install the newest release
 mentat offline on|off  download no models and no engine
-mentat uninstall       remove llama.cpp and its settings
+mentat uninstall       remove mentat; asks about your chats, models and settings
 ```
 
 More commands and options: [Commands](docs/commands.md), or run `mentat --help`.

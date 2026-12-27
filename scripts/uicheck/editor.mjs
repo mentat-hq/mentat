@@ -62,8 +62,7 @@ try {
     window.open1 = (name, text) => { window.ed?.close(); window.ed = new mentatEditor.Editor(document.getElementById("box"), { name, text, onType: () => { typed++; }, onSave: () => { saved++; }, onMark: (n) => { marked = n; } }); ed.focus(); };
     window.py = "# Shipping costs\\nFREE = 50\\n\\ndef shipping(amount, weight):\\n    if amount >= FREE:\\n        return 0\\n    return 4.5 + weight\\n" + "x = 1\\n".repeat(400);
     open1("/p/shop.py", py)`);
-  await until("a Python file's colours", "document.querySelector('.ed .f') && document.querySelector('.ed .c')");  // a busy computer gets them a moment later
-  ok(await run("document.querySelectorAll('.ed .k').length > 3 && document.querySelectorAll('.ed .c').length === 1 && document.querySelector('.ed .f')?.textContent === 'shipping' && new Set(['k', 'f', 'n', 'c'].map((c) => getComputedStyle(document.querySelector('.ed .' + c)).color)).size === 4"), "a Python file has its colours");
+  await until("a Python file's colours", "document.querySelectorAll('.ed .k').length > 3 && document.querySelectorAll('.ed .c').length === 1 && document.querySelector('.ed .f')?.textContent === 'shipping' && new Set(['k', 'f', 'n', 'c'].map((c) => getComputedStyle(document.querySelector('.ed .' + c)).color)).size === 4"); ok(true, "a Python file has its colours");  // a busy computer gets them a moment later
 
   await press("End", 35); await press("Enter", 13, 0, "\r"); await type("wei");
   await until("the suggestions", "document.querySelector('.cm-tooltip-autocomplete li[aria-selected]')?.textContent === 'weight'");

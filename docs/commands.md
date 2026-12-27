@@ -24,7 +24,7 @@ mentat sietch              is the sandbox around commands on? `sietch on` instal
 mentat sietch sites [add|remove SITE]   the sites mentat may send to; `sietch trust on` allows adding some for 10 minutes
 mentat doctor [--speed] [--fix]   check everything; --fix puts mentat back in your apps
 mentat offline on|off|status   download no models and no engine
-mentat uninstall [--models|--ollama]   remove llama.cpp and its settings; --ollama: only Ollama and its models
+mentat uninstall [--models] [--chats] [--settings]   remove mentat; --ollama: only Ollama and its models
 mentat engine [status|start|stop|install|models|get|unload|remove] [NAME]   the model server; unload --force: also mid-reply
 mentat try [NUMBER|main]   open one of mentat's own pull requests, or its newest code, beside your mentat; --list shows them
 mentat pr watch NUMBER     wait for a pull request of this folder's GitHub project and say how it ended
@@ -34,8 +34,8 @@ mentat loops               started jobs whose result nobody has read yet
 
 This is not every option: `mentat --help` and `mentat COMMAND -h` print the current list.
 
-`mentat uninstall` takes mentat out of your apps and ends its start with the computer. It keeps the `mentat` command, your
-chats and rules, and the downloaded models (`--models` deletes those too). To remove the command as well, run `uv tool uninstall mentat` afterwards.
+`mentat uninstall` removes the program, its engine, its icon and its start with the computer. It then asks about the downloaded models,
+your chats and your settings, and keeps what you don't say yes to. With `--yes` it asks nothing and deletes only what an option names.
 
 Your settings are in `~/.config/mentat/settings.json`. An option such as
 `--model` or `--no-auto-edit` counts for that chat only. mentat always asks before it changes this folder itself.
