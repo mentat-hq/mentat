@@ -1,5 +1,6 @@
 """Plain git and gh steps run beside the sandbox (signin.py). The server is a folder behind a made-up ssh that wants a key; gh is a stand-in."""
 import os
+import shutil
 import subprocess
 from types import SimpleNamespace
 
@@ -134,6 +135,14 @@ def test_the_push_hook_runs_in_the_sandbox_and_can_stop_the_push(place):
     (p / "a.py").write_text("ok")
     code, out = run(place, "git push origin HEAD")
     assert code == 0 and not (place.home / "planted").exists() and git(place.server, "rev-parse", "mentat/x"), out
+
+
+@real
+def test_a_git_that_takes_no_settings_from_around_it_gets_no_sign_in(place, monkeypatch):
+    old, git_ = place.home.parent / "old/git", shutil.which("git")
+    old.parent.mkdir(), old.write_text(f'#!/bin/sh\nunset GIT_CONFIG_COUNT\nexec {git_} "$@"\n'), old.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{old.parent}:{os.environ['PATH']}")
+    assert run(place, "git push origin HEAD") is None and "older than 2.31" in signin.why()
 
 
 @real
