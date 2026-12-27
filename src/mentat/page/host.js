@@ -11,11 +11,12 @@
   theme();
   light.addEventListener("change", theme);
 
-  let over = false, leaving = false;  // a reload breaks the stream too, and must keep the key
+  let over = false, leaving = false, broke = false;  // a reload breaks the stream too, and must keep the key
   addEventListener("pagehide", () => { leaving = true; });
-  addEventListener("pageshow", () => { leaving = false; });
+  addEventListener("pageshow", () => { leaving = false; if (broke) end(); });  // back from the browser's cache, and mentat is gone
   // It never connects again by itself: once mentat has stopped, another program could stand at its address.
   const end = async () => {
+    broke = true;
     if (over || leaving) return;
     over = true;
     sessionStorage.removeItem(KEY);
@@ -53,11 +54,11 @@
   let chain = enter();  // one message at a time, in order, and none before the answers have a way back
   chain.catch(end);
   const post = (body) => {
-    chain = chain.then(async (key) => { await ask("/send", body, key); return key; });
+    chain = chain.then(async (key) => { if (!over && !broke) await ask("/send", body, key); return key; });  // never to who comes after mentat
     chain.catch(end);
   };
   // mentat notifies you on the desktop only while you aren't here. Not "visibilitychange": that comes during a reload too.
-  const seen = () => { if (!over && !leaving) post(JSON.stringify({ type: "seen", on: document.hasFocus() })); };
+  const seen = () => { if (!leaving) post(JSON.stringify({ type: "seen", on: document.hasFocus() })); };
   for (const kind of ["focus", "blur"]) addEventListener(kind, seen);
   seen();
 

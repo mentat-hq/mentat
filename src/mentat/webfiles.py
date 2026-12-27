@@ -411,14 +411,14 @@ class Files:
             if len(data) > PICTURE:
                 raise Nope("That picture is too big to show here.")
             return {"picture": f"data:image/{kind};base64,{base64.b64encode(data).decode()}"}
-        text, whole = _text(data), len(data) <= TEXT
+        text, whole, exact = _text(data), len(data) <= TEXT, lineends.exact(data)
         if access.is_env_file(real) and not access.Access(self.host.root()).env_trusted():
             text, why = _hide_text(text), "Its values are hidden, so it can't be changed here."
         elif not whole:
-            why = "It is too long to change here."
-        elif not lineends.exact(data):
+            why = why or "It is too long to change here."
+        elif not exact:
             why = why or "Its bytes aren't clean text, so a change would damage it."
-        enc = "" if not lineends.exact(data) else lineends.decode(data)[1][1]
+        enc = lineends.decode(data)[1][1] if whole and exact else ""
         return {"text": text, "more": not whole, "eol": lineends.kind(data), "enc": enc, "where": self._where(real), "write": not why,
                 **({"locked": why} if why else {"rev": hashlib.sha256(data).hexdigest()})}  # rev: what a change of it starts from
 
