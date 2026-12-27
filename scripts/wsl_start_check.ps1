@@ -44,7 +44,12 @@ if (-not $up) {  # why: wslg.exe says nothing, wsl.exe with the same words does
   if ($p.WaitForExit(40000)) { "exit $($p.ExitCode): $($said.Result) $($err.Result)" } else { "it runs"; $p.Kill() }
   (wsl --version) -join "; "
 }
-Check (Until { (Windows).Count -gt 0 }) "Edge opens it in a window of its own"
+$own = Until { (Windows).Count -gt 0 }
+Check $own "Edge opens it in a window of its own"
+if (-not $own) {  # what runs instead, without the code
+  Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -notmatch "--type=" } | ForEach-Object { "$($_.ProcessId): $($_.CommandLine -replace '#\S+', '#...')" }
+  Get-Process msedge -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | ForEach-Object { "window: $($_.MainWindowTitle)" }
+}
 Check (-not (Get-Process wsl, wslg, conhost, powershell, WindowsTerminal -ErrorAction SilentlyContinue |
   Where-Object { $_.Id -ne $PID -and $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -match "wsl|mentat|Ubuntu" })) "no console window stays open"
 $spy.WaitForExit()
