@@ -248,7 +248,11 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     print("\n[1/5] llama.cpp")
     _sandbox(r, question=not getattr(args, "yes", False))  # first, so that one password does for both
     enginebuild.system_libraries(r)
-    ok("would install it" if r.dry_run else engine.install())
+    try:
+        ok("would install it" if r.dry_run else engine.install())
+    except RuntimeError as e:
+        bad(str(e))
+        return 1
     print(f"\n[2/5] Settings: {hardware.detect().context // 1024}k context, this computer only")
 
     print(f"\n[3/5] Model {tier.model}")

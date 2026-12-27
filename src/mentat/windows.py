@@ -17,6 +17,7 @@ from .system import Runner
 DISTRO = "Ubuntu"
 MAIN_SOURCE = "git+https://github.com/mentat-hq/mentat"
 RELEASES = "https://github.com/mentat-hq/mentat/releases/download/"
+INSTALLER = "irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1 | iex"
 
 
 def own_source() -> str | None:
@@ -166,7 +167,7 @@ NET_HINTS = (
     "  - Pages hang on a VPN: lower the MTU (sudo ip link set dev eth0 mtu 1350).\n"
 )
 WSL_BLOCKED = (
-    "\n  If Windows asked for a restart, restart and run the same command again. Otherwise Windows would not install WSL. That is usually a company policy or a Windows feature that is switched off.\n"
+    "\n  If Windows asked for a restart, restart first. Otherwise Windows would not install WSL. That is usually a company policy or a Windows feature that is switched off.\n"
     "  Ask your IT team to allow WSL 2 (the 'Windows Subsystem for Linux' and 'Virtual Machine Platform' features),\n"
     "  or run mentat on a Linux machine. Details: https://learn.microsoft.com/windows/wsl/install\n"
 )
@@ -604,6 +605,13 @@ def choose_distro(rows: list[tuple[str, bool, int]], assume_yes: bool, dry_run: 
     return default, False
 
 
+def paste_again(pick: str = "") -> str:
+    """The line that starts setup once more. After a restart nothing in the window shows it, and nothing knows what was set."""
+    keep = {"MENTAT_REF": os.environ.get("MENTAT_REF", ""), "MENTAT_YES": "1" if os.environ.get("MENTAT_YES") == "1" else "", "MENTAT_DISTRO": pick}
+    env = "".join(f"$env:{name}='{value.replace(chr(39), chr(39) * 2)}'; " for name, value in keep.items() if value)
+    return f"open PowerShell and paste this line:\n\n    {env}{INSTALLER}\n"
+
+
 def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
     """Returns True when the distro is ready to use; False when the person must finish a step first.
 
@@ -636,22 +644,22 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
             register_with_launcher()
         if DISTRO not in distros():
             if res.returncode == 0:
-                print(f"\n  {DISTRO} is installed, but Windows needs a restart first. Restart, then run the same mentat setup command again.\n")
+                print(f"\n  Windows needs a restart before it can install {DISTRO}. Restart, then {paste_again(image)}")
             elif DISTRO == "Ubuntu":
-                print(WSL_BLOCKED)
+                print(f"{WSL_BLOCKED}\n  To try again, {paste_again(image)}")
             else:
-                print(f"\n  Could not install {DISTRO}. If Windows asked for a restart, restart and run the same command again.\n"
-                      "  Otherwise run 'wsl --update' in PowerShell and try again, or run again and press Enter for Ubuntu.\n")
+                print(f"\n  Could not install {DISTRO}. If Windows asked for a restart, restart first. Otherwise run 'wsl --update' in PowerShell.\n"
+                      f"  Then {paste_again(image)}\n  For Ubuntu instead, write 'Ubuntu' in place of '{image}'.\n")
             return False
     if next((v for n, _, v in wsl_list() if n == DISTRO), 2) == 1:  # covers an existing distro and the one just installed
         print(f"\n  {DISTRO} runs on WSL 1, which mentat can't use. Run: wsl --set-version {DISTRO} 2")
-        print("  then run the same mentat setup command again.\n")
+        print(f"  Then {paste_again()}")
         return False
     if r.dry_run:
         return True
     if not has_user(_wsl("--", "id", "-un").stdout):
         if not create_user(r):
-            print("\n  Could not set up the Linux user. Run the same mentat setup command again.\n")
+            print(f"\n  Could not set up the Linux user. To try again, {paste_again()}")
             return False
         print(f"  {DISTRO} is ready.")
     return True
