@@ -123,8 +123,8 @@ class RoomNet:
     def sync(self) -> None:
         """Both sides see each other's servers, and none that has ended. Before each command, and while programs run on."""
         with self.lock:
-            here = listening(Path("/proc/self")) - set(self.outside) - _FORWARDERS - _own_proxies() - set(web.PORTS)  # mentat's own page
-            there = listening(self.proc) - set(self.inside) - {self.port} - set(web.PORTS)  # nobody stands in for it
+            here = listening(Path("/proc/self")) - set(self.outside) - _FORWARDERS - _own_proxies() - web.own_ports()  # mentat's own page
+            there = listening(self.proc) - set(self.inside) - {self.port} - web.own_ports()  # nobody stands in for it
             for held, still in ((self.inside, here), (self.outside, there)):
                 for port in set(held) - still:
                     for s in held.pop(port):

@@ -142,4 +142,4 @@ def test_a_command_mentat_runs_cannot_change_them(tmp_path):
 def test_both_sides_name_the_same_settings():
     out = subprocess.run(["node", "-e", f'const M=require("module"),l=M._load;M._load=(n,...r)=>n==="vscode"?{{}}:l(n,...r);console.log(JSON.stringify(require({json.dumps(str(EXT / "shared.js"))}).KEYS))'],
                          capture_output=True, text=True, check=True)
-    assert set(json.loads(out.stdout)) == set(settings.TABLE)
+    assert set(json.loads(out.stdout)) == set(settings.TABLE) - {"webPort", "editor"}  # VS Code has no use for these

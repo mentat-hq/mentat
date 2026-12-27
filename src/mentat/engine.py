@@ -165,7 +165,7 @@ def start(wait: float = 20) -> str:
         if proc.poll() is None:
             proc.terminate()
         tail = (DIR / "server.log").read_text(errors="replace").strip().splitlines()[-3:]
-        raise RuntimeError("llama-server did not start: " + (" / ".join(tail) or f"exit code {proc.returncode}"))
+        raise RuntimeError("llama.cpp didn't start: " + (" / ".join(tail) or f"exit code {proc.returncode}"))
 
 
 def _pid() -> int:

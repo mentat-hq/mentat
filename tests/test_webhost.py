@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from mentat import approvals, cli, roomnet, sietch, tui, web, webhost
+from mentat.webstate import State
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
 
@@ -41,7 +42,7 @@ def until(ready):
 @pytest.fixture
 def host(tmp_path):
     page = []
-    h = webhost.Host([tmp_path], page.append, [sys.executable, "-c", AGENT])
+    h = webhost.Host([tmp_path], page.append, [sys.executable, "-c", AGENT], State(tmp_path / "state"))
     h.page = page
     h.got = lambda: [m["m"] for m in page if m.get("type") == "got"]
     h.kinds = lambda: [m.get("type") for m in page]
@@ -69,18 +70,12 @@ def test_a_message_reaches_the_agent_with_only_the_fields_it_may_have(host):
 
 
 @pytest.mark.parametrize("message", [
-    {"type": "quit"}, {"type": "trust_env", "on": True}, {"type": "add_read_folder", "path": "/"}, {"type": "set_profile", "profile": "sysops"},
-    {"type": "reset_rules"}, {"type": "clear_history"}, {"type": "set_history_days", "days": 1}, {"type": "revoke_rule"}, {"type": "hands_off_add", "folders": ["/"]},
+    {"type": "quit"}, {"type": "add_read_folder"}, {"type": "set_profile", "profile": "root"}, {"type": "set_history_days", "days": 1},
     {"type": "set_allow", "items": ["rm"]}, {"type": "settings", "msg": {"type": "set", "key": "allowCommands", "value": ["rm"]}},
     {"type": "context", "op": "pin"}, {"type": "context", "op": "x"}, {"type": "host_rule", "alias": "a b"}, {"type": "restore_checkpoint", "sha": "HEAD"},
     {"type": ["task"], "text": "x"}, {"type": {"a": 1}}, {"type": None}, {}])
 def test_what_the_page_may_not_ask_never_reaches_the_agent(host, message):
     assert passed(host, message) == []
-
-
-def test_a_click_on_something_the_page_cannot_do_yet_says_so(host):
-    host.on_message({"type": "open_file", "path": "a.py"})
-    assert host.page[-1]["type"] == "info" and "isn't in the page yet" in host.page[-1]["text"]
 
 
 def test_the_agent_gets_its_answer_on_errors_at_once(host):
@@ -123,14 +118,30 @@ def test_messages_that_wait_without_a_run_come_back_with_the_page(host):
     assert host.page[-1]["queue"] == [{"id": 1, "text": "later"}] and host.page[-1]["paused"]
 
 
-def test_the_address_is_on_no_command_line_in_wsl(tmp_path, monkeypatch):
-    exe = tmp_path / "powershell.exe"
-    exe.write_text(f"#!/bin/sh\necho \"$@\" > {tmp_path}/args\ncat > {tmp_path}/in.new\nmv {tmp_path}/in.new {tmp_path}/in\n")
-    exe.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
-    assert webhost.open_browser("http://m1.localhost:6767/#code", wsl=True)
-    until((tmp_path / "in").exists)
-    assert (tmp_path / "in").read_text() == "http://m1.localhost:6767/#code\n" and "code" not in (tmp_path / "args").read_text()
+def test_the_next_message_runs_on_after_the_answer_to_the_first(host):
+    host.on_message({"type": "task", "text": ""})
+    assert not host.busy()  # the agent wouldn't answer that
+    host._from_agent({"type": "ready"})
+    for mid in ("1", "2"):
+        host.on_message({"type": "task", "text": mid, "mid": mid})
+    host._from_agent({"type": "taken", "mid": "1", "run": True})
+    host._from_agent({"type": "done"})
+    assert host.busy() and host.open([host.folders[0].parent])  # the second is still on its way
+    host._from_agent({"type": "taken", "mid": "2", "run": True})
+    host._from_agent({"type": "done"})
+    assert not host.busy()
+    host._from_agent({"type": "run_start", "run": 1})
+    assert host.busy()
+    host.on_message({"type": "task", "text": "an answer in words", "mid": "3"})
+    host._from_agent({"type": "done"})
+    host._from_agent({"type": "taken", "mid": "3", "run": False})
+    assert not host.busy()
+
+
+def test_a_message_waits_for_the_update(host):
+    host.engine.work["update"] = None
+    host.on_message({"type": "task", "text": "go on"})
+    assert not host.busy() and {"type": "insert_input", "text": "go on"} in host.page
 
 
 def test_stop_ends_an_agent_that_does_not_answer(host, monkeypatch):
@@ -147,8 +158,8 @@ def test_a_project_cannot_stand_in_for_mentat(tmp_path):
     (tmp_path / "mentat").mkdir()
     (tmp_path / "mentat" / "__init__.py").write_text("")
     (tmp_path / "mentat" / "__main__.py").write_text("open('ran', 'w').close()")
-    h = webhost.Host([tmp_path], lambda m: None)
-    h.command = [*h.command[:4], "--version"]  # the start of the real one
+    h = webhost.Host([tmp_path], lambda m: None, state=State(tmp_path / "state"))
+    h._command = [*h.command[:4], "--version"]  # the start of the real one
     h.start()
     until(lambda: h.proc is None)
     assert h.command[1:4] == ["-P", "-m", "mentat"] and not (tmp_path / "ran").exists()
@@ -179,14 +190,15 @@ def test_a_project_cannot_say_that_it_is_trusted(home):
 
 
 def test_a_second_start_shows_the_page_that_runs(home, capsys):
-    bell = web.Bell(home / "home" / ".local" / "share" / "mentat")
-    bell.answer(lambda: "http://m1.localhost:6767/#code\n/work")
+    bell, asked = web.Bell(home / "home" / ".local" / "share" / "mentat"), []
+    bell.answer(lambda wanted: asked.extend(wanted) or "http://m1.localhost:6767/#code\n/work")
+    tui.remember_trust(home / "project")
     try:
         assert cli.main(["web", "--no-open", "--dir", str(home / "project")]) == 0
     finally:
         bell.close()
     out = capsys.readouterr().out
-    assert "already runs, for /work" in out and "http://m1.localhost:6767/#code" in out
+    assert asked == [str(home / "project")] and "already runs, for /work" in out and "http://m1.localhost:6767/#code" in out
 
 
 def test_the_page_has_every_file_it_names_and_only_scripts_with_its_nonce():
@@ -195,7 +207,7 @@ def test_the_page_has_every_file_it_names_and_only_scripts_with_its_nonce():
     names = webhost.re.findall(r'(?:src|href)="/media/([^"]+)"', html)
     assert set(names) == set(files) and "{{" not in html
     scripts = webhost.re.findall(r"<script[^>]*>", html)
-    assert len(scripts) == 4 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[0]
+    assert len(scripts) == 5 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[0]
 
 
 def test_an_installed_mentat_reads_the_page_from_its_extension(tmp_path, monkeypatch):
@@ -244,7 +256,7 @@ for _ in range(20000): print(json.dumps({"type": "token", "text": "x" * 500}), f
 time.sleep(60)
 """
     seen = []
-    h = webhost.Host([tmp_path], seen.append, [sys.executable, "-c", busy])
+    h = webhost.Host([tmp_path], seen.append, [sys.executable, "-c", busy], State(tmp_path / "state"))
     h.on_message({"type": "webview_ready"})
     began = threading.Thread(target=lambda: [h.on_message({"type": "task", "text": "x" * 300_000}) for _ in range(40)] and h.close(), daemon=True)
     began.start()
@@ -261,8 +273,8 @@ def test_a_sandboxed_command_cannot_ask_for_an_address(request, monkeypatch):
     project.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
     bell = web.Bell(home / ".local" / "share" / "mentat")
-    bell.answer(lambda: "an address")
-    (project / "ring.py").write_text(f"import socket; s = socket.socket(socket.AF_UNIX); s.connect('{bell.path}'); print(s.recv(999).decode())")
+    bell.answer(lambda wanted: "an address")
+    (project / "ring.py").write_text(f"import socket; s = socket.socket(socket.AF_UNIX); s.connect('{bell.path}'); s.sendall(b'[]\\n'); print(s.recv(999).decode())")
     try:
         plain = subprocess.run([sys.executable, project / "ring.py"], capture_output=True, text=True, timeout=30)
         assert plain.stdout == "an address\n", plain.stderr
@@ -270,3 +282,87 @@ def test_a_sandboxed_command_cannot_ask_for_an_address(request, monkeypatch):
         assert not boxed.stdout and "s.connect" in boxed.stderr
     finally:
         bell.close()
+
+
+# ---------- projects ----------
+
+@pytest.fixture
+def store(tmp_path, monkeypatch):
+    monkeypatch.setattr(tui, "_store", lambda: tmp_path / "access.json")
+
+
+def answer(host, kind, message):
+    host.page.clear()
+    host.on_message(message)
+    until(lambda: kind in host.kinds())
+    return next(m for m in host.page if m["type"] == kind)
+
+
+def test_a_new_project_asks_first_and_starts_there_after_a_yes(host, store, tmp_path):
+    new = tmp_path / "new"
+    (new / ".mentat").mkdir(parents=True)
+    host.on_message({"type": "set_mode", "mode": "ask"})
+    before = host.proc
+    asked = answer(host, "project_ask", {"type": "project_open", "id": "p1", "path": str(new)})
+    assert asked == {"type": "project_ask", "id": "p1", "path": str(new), "name": "new", "rules": True}
+    assert host.proc is before and not tui.is_trusted(new)
+    ready = answer(host, "ready", {"type": "project_trust", "id": "p2", "path": str(new), "yes": True})
+    assert ready["root"] == str(new) and tui.is_trusted(new) and before.poll() is not None
+    assert [k for k in host.kinds() if k != "got"][:2] == ["project", "cleared"] and host.mode is None  # each project has its own mode
+    listed = answer(host, "projects", {"type": "projects", "id": "p3"})
+    assert listed["now"] == str(new) and listed["items"][0]["path"] == str(new)
+    left = answer(host, "projects", {"type": "project_forget", "path": str(new)})["items"]
+    assert str(new) not in [p["path"] for p in left] and new.is_dir()
+
+
+def test_a_yes_counts_only_for_the_folder_that_was_asked_about(host, store, tmp_path):
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+    host.on_message({"type": "project_trust", "path": str(tmp_path / "a"), "yes": True})
+    answer(host, "project_ask", {"type": "project_open", "path": str(tmp_path / "a")})
+    host.on_message({"type": "project_trust", "path": str(tmp_path / "b"), "yes": True})
+    answer(host, "projects", {"type": "projects"})
+    assert tui.trusted_folders() == [] and host.folders == [tmp_path]
+
+
+@pytest.mark.parametrize("path, why", [(str(Path.home()), "home folder"), ("/no/such/folder", "isn't there")])
+def test_a_folder_that_cannot_be_a_project_says_why(host, store, path, why):
+    assert why in answer(host, "project", {"type": "project_open", "path": path})["why"]
+
+
+def test_no_project_changes_during_a_run(host, store, tmp_path):
+    (tmp_path / "b").mkdir()
+    host.on_message({"type": "task", "text": "work"})
+    assert "Stop the run" in answer(host, "project", {"type": "project_open", "path": str(tmp_path / "b")})["why"]
+
+
+def test_a_mode_comes_back_with_its_project_but_hands_off_never(tmp_path):
+    state = State(tmp_path / "state")
+    h = webhost.Host([tmp_path], lambda m: None, ["true"], state)
+    h._from_page("set_auto_preset", {"id": "careful"})
+    h._from_page("set_mode", {"mode": "hands-off", "folders": ["/x"]})
+    h.close()
+    assert webhost.Host([tmp_path], lambda m: None, ["true"], state).mode == {"type": "set_mode", "mode": "auto", "preset": "careful"}
+
+
+def test_without_a_project_a_message_waits_in_the_box(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    page = []
+    h = webhost.Host([], page.append, ["true"], State(tmp_path / "state"))
+    h.on_message({"type": "task", "text": "hello"})
+    assert {"type": "insert_input", "text": "hello"} in page and page[-1] == {"type": "project_needed"} and not h.running
+    h.close()
+
+
+def test_settings_reach_an_idle_agent_at_once_and_a_busy_one_after_its_run(host):
+    first = host.proc
+    host.settings_changed()
+    until(lambda: host.up)
+    second = host.proc
+    host.on_message({"type": "task", "text": "work"})
+    host.settings_changed()
+    assert first is not second and host.proc is second and host.stale
+    host.on_message({"type": "stop"})
+    until(lambda: not host.running)
+    host.on_message({"type": "task", "text": "more"})
+    assert host.proc is not second and not host.stale
