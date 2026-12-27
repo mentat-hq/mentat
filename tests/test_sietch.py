@@ -557,8 +557,22 @@ def test_what_kept_running_ends_when_it_changes_git(place):
     try:
         had = sietch.repositories([proj])
         subprocess.run(approvals.sandbox_argv("git init -q; (while :; do git config core.fsmonitor /bin/x; done) > /dev/null 2>&1 &", [proj], proj, home), timeout=30)
+        end = time.monotonic() + 15
+        while "fsmonitor" not in (proj / ".git/config").read_text() and time.monotonic() < end:
+            time.sleep(.02)  # until it has run once
         assert "left running" in sietch.settle([proj], had) and not sietch.ROOM.busy()
         assert not (proj / ".git/config").exists() or "fsmonitor" not in (proj / ".git/config").read_text()
+    finally:
+        sietch.ROOM.end()
+
+
+@real
+def test_programs_that_end_because_the_look_took_too_long_are_said(place, monkeypatch):
+    monkeypatch.setattr(sietch, "_PATIENCE", -1)
+    had = sietch.repositories([place[1]])
+    try:
+        assert _alone(place, "sleep 60 > /dev/null 2>&1 & git init -q a; rm -rf a/.git/hooks")[0] == 0 and sietch.ROOM.left()
+        assert "ended the programs" in sietch.settle([place[1]], had) and not sietch.ROOM.left()
     finally:
         sietch.ROOM.end()
 
