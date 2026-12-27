@@ -4,7 +4,7 @@ A script, a test or an installed package gets the project, the system's programs
 folder. It doesn't get the person's other folders, browsers, chats, other running programs, or Docker (the person, Dec 25
 2026). A folder the person opened to mentat is there, and one that the command names in its own words, which are checked
 before it runs. What git, gh and ssh sign in with is hidden too: a plain push or `gh` command runs beside the sandbox instead
-(signin.py). What npm or a cloud tool signs in with is still there. On WSL, Windows programs don't start in here (/run/WSL and
+(signin.py). So are the sign-ins of cloud tools, package registries and databases, and variables that hold a key. On WSL, Windows programs don't start in here (/run/WSL and
 /mnt/c are hidden), so neither does a Windows credential manager.
 """
 from __future__ import annotations
@@ -22,6 +22,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Iterator
@@ -52,18 +53,52 @@ _SIGNINS = (".config/gh/hosts.yml", ".git-credentials", ".config/git/credentials
 _SSH_OPEN = re.compile(r"config|known_hosts.*|authorized_keys|.*\.(pub|conf|config)")
 SIGNIN_VARS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GIT_ASKPASS", "SSH_ASKPASS", "SSH_AUTH_SOCK",
                "VSCODE_GIT_IPC_HANDLE", "VSCODE_GIT_ASKPASS_NODE", "VSCODE_GIT_ASKPASS_MAIN", "VSCODE_GIT_ASKPASS_EXTRA_ARGS", "VSCODE_IPC_HOOK_CLI")
+# What cloud tools, package registries, databases and others sign in with.
+_ACCOUNTS = (".aws", ".azure", ".azure-devops", ".IdentityService", ".local/share/.IdentityService", ".config/gcloud", ".boto", ".s3cfg", ".oci", ".aliyun", ".bluemix",
+             ".kube", ".docker", ".config/containers/auth.json", ".config/helm/registry", ".config/openstack", ".config/doctl", ".config/hcloud", ".config/rclone",
+             ".terraformrc", ".terraform.d/credentials.tfrc.json", ".pulumi/credentials.json", ".wrangler", ".config/.wrangler", ".fly", ".config/netlify", ".local/share/com.vercel.cli",
+             ".config/ngrok", ".ngrok2", ".config/stripe", ".sentryclirc", ".modal.toml", ".config/vastai", ".vast_api_key", ".config/glab-cli", ".config/hub",
+             ".pypirc", ".local/share/uv/credentials", ".config/pypoetry/auth.toml", ".local/share/python_keyring", ".cargo/credentials", ".cargo/credentials.toml",
+             ".gem/credentials", ".local/share/gem/credentials", ".bundle/config", ".composer/auth.json", ".config/composer/auth.json", ".m2/settings-security.xml",
+             ".cache/huggingface/token", ".cache/huggingface/stored_tokens", ".huggingface", ".kaggle", ".config/kaggle",
+             ".pgpass", ".mylogin.cnf", ".databrickscfg", ".databricks", ".snowflake", ".config/snowflake", ".snowsql", ".config/sops", ".config/fish/fish_variables",
+             ".Azure", ".azd", ".mc", ".config/configstore", ".subversion/auth", ".ollama/id_ed25519",
+             ".gnupg/private-keys-v1.d", ".gnupg/openpgp-revocs.d", ".gnupg/secring.gpg")  # gpg signs through its agent (_agent_sockets)
+_ACCOUNT_FILES = (".env", ".secrets")  # as a folder it is something else, such as a Python environment
+# The same places when a variable names them.
+_ACCOUNT_VARS = ("KUBECONFIG", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "AZURE_CONFIG_DIR", "CLOUDSDK_CONFIG",
+                 "GOOGLE_APPLICATION_CREDENTIALS", "DOCKER_CONFIG", "REGISTRY_AUTH_FILE", "NETRC", "PGPASSFILE", "HF_TOKEN_PATH",
+                 "BOTO_CONFIG", "TF_CLI_CONFIG_FILE", "RCLONE_CONFIG", "DATABRICKS_CONFIG_FILE", "SNOWFLAKE_HOME")
+_ACCOUNTS_IN = {"HF_HOME": ("token", "stored_tokens"), "CARGO_HOME": ("credentials", "credentials.toml")}
+# Settings that say where packages come from, and can hold a sign-in too. A command gets them without it: with none of them,
+# a private package's name would be looked up in the public registry.
+_MIXED = (".npmrc", ".yarnrc", ".yarnrc.yml", ".bunfig.toml", ".config/pnpm/rc", ".config/pip/pip.conf", ".pip/pip.conf", ".config/uv/uv.toml", ".condarc",
+          ".cargo/config.toml", ".m2/settings.xml", ".gradle/gradle.properties", ".nuget/NuGet/NuGet.Config", ".config/helm/repositories.yaml", ".my.cnf",
+          ".gitconfig", ".config/git/config")
+# What a shell reads when it starts: `bash -l` in a script would set the left out variables again.
+_STARTUP = (".bashrc", ".bash_profile", ".bash_login", ".bash_aliases", ".profile", ".zshrc", ".zshenv", ".zprofile", ".zlogin", ".config/fish/config.fish")
+_MIXED_VARS = ("NPM_CONFIG_USERCONFIG", "npm_config_userconfig", "PIP_CONFIG_FILE", "UV_CONFIG_FILE", "CONDARC")
+_WORDS = r"token(?!s|iz)|secret|passw|passphrase|api_?key|access_?key|credential(?!-provider|s_all)"
+_SECRET_VAR = re.compile(rf"(?i){_WORDS}|signingkey|connection_?string|auth_config|_auth$|_pass$|sshpass|_pwd$|_pat$|_key\d*$|[bo][wp]_session|webhook_url")
+_QUOTED = r"\"(?:\\.|[^\"\\\n])*\"|'[^'\n]*'"
+# In a settings file, the value beside such a name: `name=x`, `name: x`, `{name = "x", ...}`, <name>x</name>, key="name" value="x"
+_SETTING = re.compile(rf"(?i)((?:{_WORDS}|_auth\b|authident|extraheader|smtppass)[\w.-]*[\"']?\s*[=:][ \t]*)({_QUOTED}|[^\n]+)")
+_ELEMENT = re.compile(rf"(?i)(<[\w.-]*(?:{_WORDS})[\w.-]*>)[^<]+(?=</)|(key=\"[^\"\n]*(?:{_WORDS})[^\"\n]*\"\s+value=\")[^\"\n]*")
+_ASSIGNED = re.compile(rf"\b(set\s+(?:-\w+\s+)*(\w+)\s+|(\w+)=)({_QUOTED}|[^\s;&|()<>\"'`$]+)")
+# The name and password in an address, except of a server on this computer, as tests use.
+_FAR = r"(?!(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])(?:[:/?#\s\"']|$))"
+_LOGIN = re.compile(rf"(?i)(?:(?<=https://)|(?<=http://))[^/\s@\"'?#]+@{_FAR}|(?<=://)[^/\s:@\"'?#]*:[^/\s@\"'?#]+@{_FAR}")
 # Variables that say where a tool or a certificate is. Any other one opens nothing: NOTES=~/Documents is no tool.
 _TOOLS = ("PATH", "GOPATH", "GOROOT", "GOMODCACHE", "JAVA_HOME", "CONDA_PREFIX", "CONDA_EXE", "MAMBA_ROOT_PREFIX", "VIRTUAL_ENV", "PYTHONPATH",
           "PYTHONHOME", "NODE_PATH", "LD_LIBRARY_PATH", "LIBRARY_PATH", "CPATH", "PKG_CONFIG_PATH", "CMAKE_PREFIX_PATH", "CUDA_HOME", "CUDA_PATH",
           "ANDROID_HOME", "ANDROID_SDK_ROOT", "FLUTTER_ROOT", "RUSTUP_HOME", "CARGO_HOME", "PYENV_ROOT", "NVM_DIR", "NVM_BIN", "VOLTA_HOME",
           "PNPM_HOME", "BUN_INSTALL", "DENO_INSTALL", "DENO_DIR", "SDKMAN_DIR", "GEM_HOME", "GEM_PATH", "PERL5LIB", "HOMEBREW_PREFIX", "MAVEN_HOME",
           "GRADLE_HOME", "GRADLE_USER_HOME", "DOTNET_ROOT", "UV_CACHE_DIR", "PIP_CACHE_DIR", "HF_HOME", "HF_HUB_CACHE", "TORCH_HOME", "OLLAMA_MODELS",
-          "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO", "KUBECONFIG",
-          "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "GOOGLE_APPLICATION_CREDENTIALS", "DOCKER_CONFIG", "NPM_CONFIG_USERCONFIG")
+          "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO", *_MIXED_VARS)
 # Tools that stand in the home folder itself, also when no variable names them.
 _TOOL_HOMES = ("go", "miniconda3", "anaconda3", "miniforge3", "mambaforge", "Android/Sdk", "flutter")
 # Where a link can lead to a dotfiles folder.
-_DOTFILES = (".ssh", ".config", ".config/git", ".config/gh", ".config/gcloud", ".aws", ".azure", ".kube", ".docker", ".gnupg", ".local/bin")
+_DOTFILES = (".ssh", ".config", ".config/git", ".config/gh", ".gnupg", ".local/bin")
 # Folders that open empty. What a command needs from /run is the name server's file and local databases.
 _BASES = ("/run", "/mnt", "/media")
 _RUN = ("/run/systemd/resolve", "/run/NetworkManager/resolv.conf", "/run/resolvconf", "/run/nscd", "/run/postgresql",
@@ -72,6 +107,14 @@ _TMP = Path("/tmp")
 _DATABASE = re.compile(r"\.s\.PGSQL\.\d+|mysql.*\.sock|mongodb-.*\.sock|redis.*\.sock")
 _GONE = re.compile(r"no such file|not found|does not exist|doesn't exist|cannot find|can't open|cannot open|ENOENT", re.I)
 _NO_SIGNIN = re.compile(r"gh auth login|GH_TOKEN|could not read (Username|Password)|Permission denied \([a-z,-]*publickey|terminal prompts disabled|Could not read from remote repository")
+# What tools say that miss one of the other sign-ins, and the tools that a card can run again with it.
+_NO_ACCOUNT = re.compile(r"az login|Unable to locate credentials|NoCredentialProviders|No valid credential sources|config profile .{1,80} could not be found|You must specify a region|gcloud auth|"
+                         r"active account selected|default credentials were not found|ENEEDAUTH|npm (?:login|adduser)|cargo login|cluster unreachable|(?:huggingface-cli|hf auth) login", re.I)
+_TURNED_AWAY = re.compile(r"\bE401\b|\b401 (?:Unauthorized|Client Error|Error)|status code 401|no token found", re.I)
+_NO_PASSWORD = re.compile(r"no password supplied|password authentication failed|Access denied for user|authentication required", re.I)
+_CLOUD_TOOLS = {"az", "aws", "gcloud", "gsutil", "bq", "helm", "terraform", "tofu", "twine", "databricks", "snow"}
+_PACKAGE_TOOLS = {"npm", "pnpm", "yarn", "bun", "pip", "pip3", "uv", "poetry", "cargo"}
+_PACKAGE_STEPS = {"install", "i", "ci", "add", "update", "publish", "sync", "lock", "fetch", "download", "view", "whoami", "pip"}
 _NO_WAY = re.compile(r"Network is unreachable|name resolution|Could not resolve host|Name or service not known|ENETUNREACH|EAI_AGAIN|ENOTFOUND|dns error|no servers could be reached|UnknownHostException|could not translate host name|Unknown (MySQL )?server host|no such host|lookup .{1,200} connection refused", re.I)
 _BIG = ("node_modules", ".git", ".venv", "venv", "__pycache__")
 
@@ -312,8 +355,97 @@ def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
             continue
     xdg = os.environ.get("XDG_CONFIG_HOME") or home / ".config"
     found += [Path(os.environ.get("GH_CONFIG_DIR") or Path(xdg, "gh"), "hosts.yml"), Path(xdg, "git/credentials")]
+    accounts = [home / x for x in _ACCOUNTS] + [home / x for x in _ACCOUNT_FILES if (home / x).is_file()] + [Path(xdg, x.removeprefix(".config/")) for x in _ACCOUNTS if x.startswith(".config/")]
+    found += [p for x in accounts for p in (x, *_links(x))]
+    named = [Path(x) for v in _ACCOUNT_VARS for x in os.environ.get(v, "").split(os.pathsep) if os.path.isabs(x)] + [Path(os.environ.get(v) or "/nope", n) for v, ns in _ACCOUNTS_IN.items() for n in ns]
+    found += [p for p in map(_real, named) if not _of_project(p, home, zones) and _can_hide(p, home)]
     sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), home / ".gnupg/S.gpg-agent.ssh"]
-    return [p for p in dict.fromkeys(p.resolve() for p in (*found, *sockets)) if _exists(p)]
+    return [p for p in dict.fromkeys(_real(p) for p in (*found, *sockets)) if _exists(p)]
+
+
+def _can_hide(p: Path, home: Path) -> bool:
+    """Not /dev/null, which often stands for "no settings", and no folder that programs need."""
+    return p.is_file() or p.is_dir() and not _in(home, p) and len(p.parts) > 2 and not re.match(r"/(etc|usr|s?bin|lib\w*|proc|sys|dev|run|nix|snap|boot)/", f"{p}/")
+
+
+def _of_project(p: Path, home: Path, zones: list[Path]) -> bool:
+    """A variable can name a file of the project itself, such as a test cluster's. That is no sign-in of the person."""
+    return any(_in(_real(p), z) and not _in(home, z) for z in map(_real, zones))
+
+
+def _mixed(home: Path, zones: list[Path] = ()) -> list[tuple[Path, str]]:
+    """Package tools' settings that hold a sign-in, where they really are, each with a copy that has none."""
+    xdg = os.environ.get("XDG_CONFIG_HOME") or home / ".config"
+    places = {_real(f): x in _STARTUP for x in (*_MIXED, *_STARTUP) for f in (home / x, *([Path(xdg, x.removeprefix(".config/"))] if x.startswith(".config/") else []))}
+    places |= {_real(p): False for v in _MIXED_VARS if not _of_project(p := Path(os.environ.get(v) or "/nope"), home, zones)}
+    places |= {_real(p): False for p in _git_includes(home)}
+    out = []
+    for p, startup in places.items():
+        if p.is_file():
+            try:
+                text = _small(p) if p.stat().st_size <= 100_000 else ""
+                clean = _cleaned(text, startup)
+                if clean != text or not text:
+                    out.append((p, _kept(clean)))
+            except OSError:
+                out.append((p, _empty()))
+    return out
+
+
+def _cleaned(text: str, startup: bool = False) -> str:
+    """The text of a settings file without the sign-ins in it. The rest has to stay as valid as it was."""
+    def empty(m: re.Match) -> str:
+        v = m[m.lastindex]
+        if startup and (not _SECRET_VAR.search(m[2] or m[3]) or v[0] != "'" and re.search(r"[$`]", v)) or v.startswith("$"):
+            return m[0]  # `$(pass show x)` and ${TOKEN} are no sign-in by themselves
+        rest = ""
+        if not startup and v[0] not in "\"'":
+            if v.strip().lower() in ("true", "false"):
+                return m[0]
+            inline = "{" in m.string[m.string.rfind("\n", 0, m.start()) + 1:m.start()]
+            rest = v[end.start():] if (end := re.search(r"\s*[,}]" if inline else r"\s*-->", v)) else ""
+        return m[1] + ('""' if v[0] in "\"'" or m[1].endswith((": ", " ")) and "=" not in m[1] else "") + rest
+    text = "".join(ln if startup and re.search(r"(?i)_proxy", ln) else _LOGIN.sub("", ln) for ln in text.splitlines(True))
+    if startup:
+        return _ASSIGNED.sub(empty, text)
+    text = _ELEMENT.sub(lambda m: m[1] or m[2], _SETTING.sub(empty, text))
+    return re.sub(r"/t/[^/\s\"']+", "", text)  # conda's sign-in stands in the path
+
+
+def _kept(text: str) -> str:
+    """A file with this text where no command can write, and which only the person can read."""
+    f = Path(_empty()).with_name("clean-" + hashlib.sha256(text.encode()).hexdigest()[:16])
+    if not f.exists():
+        for old in f.parent.glob("clean-*"):
+            if time.time() - old.stat().st_mtime > 30 * 86400:
+                old.unlink(missing_ok=True)
+        fd, new = tempfile.mkstemp(prefix="clean-", dir=f.parent)
+        with os.fdopen(fd, "w") as out:
+            out.write(text)
+        os.replace(new, f)
+    elif time.time() - f.stat().st_mtime > 86400:
+        os.utime(f)  # it is in use
+    return str(f)
+
+
+def _signin_vars(env: dict[str, str] | None = None, own: frozenset[str] = frozenset()) -> tuple[list[str], dict[str, str]]:
+    """The variables that no command gets, and those that it gets without the sign-in in them. `env`: what it starts with.
+    `own`: the names in it that the project itself sets (direnv). They stay."""
+    drop, clean = list(SIGNIN_VARS), {}
+    for k, v in (os.environ if env is None else env).items():
+        if k in SIGNIN_VARS or k in _ACCOUNT_VARS or k in own:  # those name a file, which is hidden
+            continue
+        if _SECRET_VAR.search(k):
+            drop.append(k)
+        elif not k.lower().endswith("_proxy") and (short := _LOGIN.sub("", v)) != v:  # without a proxy's there is no network
+            clean[k] = short
+    return drop, clean
+
+
+def without_signins(env: dict[str, str] | None = None, own: frozenset[str] = frozenset()) -> list[str]:
+    """The words that start a program without them."""
+    drop, clean = _signin_vars(env, own)
+    return ["/usr/bin/env", *(w for k in drop for w in ("-u", k)), *(f"{k}={v}" for k, v in clean.items())]
 
 
 def _agent_sockets() -> list[str]:
@@ -391,9 +523,13 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         for p in [*twice, p.resolve()]:
             back += _cover(x, p, home, tmp, own, list(map(Path, zones)))
     shown = [Path(front[i + 2]) for i, w in enumerate(front) if w == "--ro-bind-try"]
+    seen = [*(s for s in shown if not (s.is_symlink() and any(_in(s, z) for z in own))), *own]
     for p in _signins(home, own):
-        for at in _seen_at(p, [*(s for s in shown if not (s.is_symlink() and any(_in(s, z) for z in own))), *own], home):  # nowhere: it isn't there, and bwrap can't make a place for it
+        for at in _seen_at(p, seen, home):  # nowhere: it isn't there, and bwrap can't make a place for it
             back += ["--tmpfs", str(at)] if p.is_dir() else ["--ro-bind", _empty(), str(at)]
+            back += [w for z in own if p.is_dir() and _in(z, at) for w in ("--bind" if z in map(Path, zones) else "--ro-bind", str(z), str(z))]
+    for p, copy in _mixed(home, own):
+        back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", copy, str(at))]
     for b in bases:  # a write there must fail, not vanish
         back += ["--remount-ro", b] if not any(_in(Path(b), z) for z in own) else []
     return front, [*masks, *back]
@@ -1206,7 +1342,30 @@ def note(out: str, home: Path | None = None) -> str:
                 shown = "~/" + str(p.relative_to(home)) if _in(p, home) else str(p)
                 return f"\nnote: {shown[:80]} exists, but scripts here only see the project." + (
                     " It is private." if _private(p, home) or _in(p, Path("/run")) else " Give the path in the command itself to use it.")
+    if _NO_ACCOUNT.search(out):
+        return ("\nnote: scripts here have no sign-in for cloud tools, package registries or other services. Tell the person which command needs it, "
+                "so they can run it in a terminal.")
+    drop, clean = _signin_vars()
+    if missing := next((k for k in drop if k in os.environ and re.search(rf"(?<!\w){re.escape(k)}(?!\w)", out)), ""):
+        return f"\nnote: {missing} is set on this computer, but commands here don't get it, since it can hold a key. Tell the person if this needs it."
+    if clean and _NO_PASSWORD.search(out):
+        return f"\nnote: commands here get {', '.join(list(clean)[:3])} without the name and password in it. Tell the person if this needs them."
     return ""
+
+
+def misses_account(command: str, out: str) -> str:
+    """The one tool that a failed command runs, when it missed the person's sign-in, or "". With anything else in the command,
+    a yes would run that outside the sandbox too: then only the note says so."""
+    from .approvals import _FILTERS, split_chain
+    end, tools = "\n".join(out.splitlines()[-30:]), set()
+    if not _NO_ACCOUNT.search(end) and not _TURNED_AWAY.search(end):
+        return ""
+    for part in split_chain(command.strip()) or [command.strip()]:
+        words = re.sub(r"^(\w+=[^\s$`\"']*\s+)+", "", part).split()
+        name = words[0].rsplit("/", 1)[-1] if words else ""
+        if name != "cd" and name not in _FILTERS:
+            tools.add(name if name in _CLOUD_TOOLS or name in _PACKAGE_TOOLS and words[1:2] and words[1] in _PACKAGE_STEPS else "")
+    return tools.pop() if len(tools) == 1 else ""
 
 
 def kept_from(ui, failed: bool) -> list[str]:
@@ -1309,7 +1468,8 @@ class _Room:
         self.nsenter = shutil.which("nsenter") or ""
         if not self.nsenter:
             raise OSError("no nsenter")
-        env = {k: v for k, v in os.environ.items() if k not in SIGNIN_VARS}
+        drop, clean = _signin_vars()
+        env = {k: v for k, v in {**os.environ, **clean}.items() if k not in drop}
         cut = self.cut()
         r, w = os.pipe()
         try:
@@ -1333,7 +1493,7 @@ class _Room:
             raise OSError("bwrap doesn't run in it")
         if cut:
             from .roomnet import RoomNet
-            self.closed, self.net = True, RoomNet(["/usr/bin/env", *(w for v in SIGNIN_VARS for w in ("-u", v)), self.nsenter, "-t", str(self.pid), "-U", "-n", "--preserve-credentials", "--"], self.pid, lambda: None if self.alone else [s for f in list(self.sites.values()) for s in f()])
+            self.closed, self.net = True, RoomNet([*without_signins(), self.nsenter, "-t", str(self.pid), "-U", "-n", "--preserve-credentials", "--"], self.pid, lambda: None if self.alone else [s for f in list(self.sites.values()) for s in f()])
 
     def left(self) -> bool:
         """Whether a program that a command left behind still runs: the room's first program took it over."""

@@ -454,6 +454,14 @@ class Access:
                 self._direnv = None
         return self._direnv
 
+    def own_vars(self) -> frozenset[str]:
+        """The variables that the project's own .envrc sets. One in a folder above can hold the person's keys for everything."""
+        env = self.direnv_env()
+        at = Path(self._direnv_key[0]).parent if env else self.root
+        if not env or at != self.root and not (at / ".git").exists():
+            return frozenset()
+        return frozenset(k for k, v in env.items() if os.environ.get(k) != v)
+
     # ---------- masking ----------
 
     def secret_values(self) -> list[str]:
