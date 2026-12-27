@@ -918,6 +918,8 @@ class Workspace:
                     rel_start = f.name
                 if not glob_match(f.name, rel_start, rel_root):
                     continue
+            if self.access is not None and access_mod.is_env_file(f):
+                self.access.saw_env(f.resolve())  # its values are masked in the answer
             try:
                 with f.open("rb") as fh:   # line by line, and a very long line in parts: the file may be gigabytes
                     n, found = 1, 0
@@ -1004,7 +1006,7 @@ class Workspace:
         diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
         was = p.resolve()
-        self.ui.edit_outside = outside  # always asks, even in Auto; not by changing the mode, which may change while it waits
+        self.ui.edit_outside = outside or sietch.sets_up(p, [self.root], Path.home().resolve())  # always asks, even in Auto; not by changing the mode, which may change while it waits
         try:
             ok = self.ui.approve_edit(self.rel(p), diff or "(no change)", old=old, new=new)
         finally:
@@ -1512,7 +1514,7 @@ class Workspace:
             if boxed and rc != 0 and not _reach and "read-only file system" in out.lower():
                 # Outside the allowed folders always asks, even when the words of the command looked inside.
                 self.ui.info("This command tried to write where it may not without asking. Asking before running it again.")
-                again = self.run_command(orig, timeout, _ask="It tried to write outside your folders")
+                again = self.run_command(orig, timeout, _ask="It writes in your home folder or outside it" if self.root == Path.home().resolve() else "It tried to write outside your folders")
                 return (f"The command tried to write where it may not without asking, so the sandbox stopped that write "
                         f"(exit code {rc}) and mentat asked the person before running it again.\n"
                         f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")

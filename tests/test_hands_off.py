@@ -597,7 +597,9 @@ def test_a_calculation_reaches_nothing_else(tmp_path: Path, monkeypatch):
     (home / ".aws").mkdir()
     (home / ".aws" / "credentials").write_text("hunter2")
     (proj / "link.txt").symlink_to(home / ".aws" / "credentials")
-    (proj / ".env").write_text("TOKEN=hunter2")
+    (proj / "sub").mkdir()
+    for f in (".env", ".ENV.local", "sub/.env", "sub/a.key", "sub/x.tfvars", "sub/secrets.toml"):
+        (proj / f).write_text("TOKEN=hunter2")
     monkeypatch.setenv("SOME_TOKEN", "hunter2")
     with socket.socket() as srv:
         srv.bind(("127.0.0.1", 0))
@@ -607,7 +609,7 @@ def test_a_calculation_reaches_nothing_else(tmp_path: Path, monkeypatch):
                      "import os; print([v for v in os.environ.values() if 'hunter' in v][0])",
                      "import os; print('REA' + 'CHED', os.listdir('/' + 'run'))",
                      "print('REA' + 'CHED', open('li' + 'nk.txt').read())",
-                     "print('REA' + 'CHED', ' '.join(open('.e' + 'nv').read())[4])"]:
+                     *("print('REA' + 'CHED', ' '.join(open('" + "' + '".join(f).replace("/", "' + chr(47) + '") + "').read())[4])" for f in (".env", ".ENV.local", "sub/.env", "sub/a.key", "sub/x.tfvars", "sub/secrets.toml"))]:
             out = a.ws.run_command(f'python3 -c "{code}"')
             assert not asked and "Error" in out and "hunter2" not in out and "REACHED" not in out, out
             assert "read-only sandbox" in out
