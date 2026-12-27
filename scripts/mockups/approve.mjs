@@ -28,11 +28,8 @@ const data = JSON.parse(fs.readFileSync(file, "utf8"));
 const date = new Date().toISOString().slice(0, 10);
 if (setDefault) { data.default = sha; console.log(`default -> ${sha.slice(0, 7)}`); }
 const recipeShots = (name) => {
-  for (const d of ["scripts/uicheck/recipes", "scripts/uicheck/real"]) {
-    const f = path.join(ROOT, d, `${name}.json`);
-    if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, "utf8")).steps.filter((s) => "shot" in s && !s.crop).map((s) => s.shot);
-  }
-  return null;
+  const f = path.join(ROOT, "scripts", "uicheck", "recipes", `${name}.json`);
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")).steps.filter((s) => "shot" in s && !s.crop).map((s) => s.shot) : null;
 };
 for (const a of argv) {
   const keys = a.includes("/") ? [a] : (recipeShots(a) || []).map((s) => `${a}/${s}`);

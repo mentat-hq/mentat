@@ -3,7 +3,7 @@
 Only used on a real terminal. The box is one input line between two rules, with a placeholder, and a status
 line under it: the mode in its colour (shift+tab cycles Ask, Edit, Auto) on the left, the model on
 the right. /mode turns the input line into a menu (menu.py). prompt_toolkit is imported here, after the banner is
-on screen, so startup stays fast. Pipes, TERM=dumb and the VS Code panel never get here.
+on screen, so startup stays fast. Pipes, TERM=dumb and the page never get here.
 """
 
 from __future__ import annotations

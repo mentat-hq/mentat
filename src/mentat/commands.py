@@ -27,7 +27,7 @@ COMMANDS = [
     ("/add-folder", "path", "let mentat read another folder"),
     ("/trust-env", "on|off", "let mentat read .env values"),
     ("/trust", "[on|off|number|site]", "trust a site that was blocked"),
-    ("/config", "[name] [value]", "show or save a setting, also for VS Code"),
+    ("/config", "[name] [value]", "show or save a setting"),
     ("/profile", "name", "coder, sysops, ux or stats"),
     ("/exit", "", "leave (also /quit, Ctrl-D)"),
 ]

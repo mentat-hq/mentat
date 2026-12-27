@@ -50,7 +50,7 @@ _ENV_SKIP = (
     " or test_no_experiment_is_past_its_end_date"  # reads today's date: an old commit fails it for good
 )
 REGRESSION = [f'uv run --group dev pytest -q -p no:cacheprovider -k "not ({_ENV_SKIP})"',
-              "node --check vscode-extension/extension.js"]
+              "[ ! -f vscode-extension/extension.js ] || node --check vscode-extension/extension.js"]  # commits before Dec 28 2026 have it
 DENY = re.compile(r"(^|[;&|]\s*|\s)(sudo|ssh|scp|rsync|curl|wget|pip install|npm (install|i)\b|git push|git reset --hard|"
                   r"rm -rf /|rm -rf ~|gh |code |systemctl|ollama (rm|pull))")
 STALL_S = 90

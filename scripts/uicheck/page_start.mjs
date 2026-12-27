@@ -1,4 +1,4 @@
-// How a check starts mentat's own page, for page.mjs (the page's security checks) and run.mjs --page (the UI recipes):
+// How a check starts mentat's own page, for page.mjs (the page's security checks) and run.mjs (the UI recipes):
 // a home of the check's own with the project trusted, and the environment that points mentat at the fake model.
 import fs from "node:fs";
 import path from "node:path";
@@ -22,7 +22,7 @@ export function pageHome(root, home, project, settings, modelUrl, real = false) 
 
 // Only two pages of one computer fit on mentat's ports (6767, 7676), so recipes side by side take any free port. Only the
 // port is changed, in the check's own process: web.py still lets in this account, this start's name and the key, and
-// nobody else. views: a folder with Solid's development build of views.js, which warns where the shipped one is silent.
+// nobody else. views: a folder with Solid's development build of views.js and app.js, which warns where the shipped one is silent.
 const ANY_PORT = `
 import os, runpy, sys
 from mentat import web, webhost
@@ -30,8 +30,9 @@ door, files_of, views = web.Door, webhost.page_and_files, os.environ.get("MENTAT
 web.Door = lambda *a: door(*a[:4], (0,) * 4)
 def with_views(*a):
     page, files = files_of(*a)
-    with open(os.path.join(views, "views.js"), "rb") as f:
-        files["views.js"] = f.read()
+    for name in ("views.js", "app.js"):
+        with open(os.path.join(views, name), "rb") as f:
+            files[name] = f.read()
     return page, files
 if views:
     webhost.page_and_files = with_views

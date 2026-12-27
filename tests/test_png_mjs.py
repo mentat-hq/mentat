@@ -1,4 +1,4 @@
-"""scripts/uicheck/png.mjs: the pictures the real VS Code check cuts out and enlarges, read back by pngdiff.py."""
+"""scripts/uicheck/png.mjs: cuts out and enlarges pictures, read back by pngdiff.py."""
 import struct
 import subprocess
 import sys
@@ -79,7 +79,7 @@ def test_a_crop_past_the_edge_keeps_its_size_and_is_black_there(tmp_path):
 
 @pytest.mark.parametrize("data, why", [
     (b"GIF89a, not a png", "not a PNG"),
-    ((ROOT / "vscode-extension/media/icon.png").read_bytes(), "not supported: depth 16"),
+    (png([[(1, 2, 3)]]).replace(struct.pack(">2I2B", 1, 1, 8, 2), struct.pack(">2I2B", 1, 1, 16, 2)), "not supported: depth 16"),
     (png([[(1, 2, 3)]], interlace=1), "not supported"),
     (png([[(1, 2, 3)]]).replace(struct.pack(">2I", 1, 1), struct.pack(">2I", 1, 2)), "cut short"),
 ], ids=["no-png", "16-bit", "interlaced", "short"])

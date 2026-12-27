@@ -23,6 +23,7 @@ const [known, setKnown] = createSignal(false);  // mentat has said which project
 const [room, setRoom] = createSignal(0);  // how many projects the open popup shows; 0: it is closed
 const [trust, setTrust] = createSignal<Trust | null>(null);
 let row: HTMLButtonElement | undefined, popup: HTMLDivElement | undefined, box: HTMLDivElement | undefined, opening = false;
+let asked = 0;  // when the question came: the second click of a double-click before it is no yes
 
 export const projectName = (): string => now().name;
 
@@ -62,6 +63,7 @@ async function openOther(): Promise<void> {
 }
 function question(path: string, name: string): Promise<boolean> {
   return new Promise((done) => {
+    asked = performance.now();
     setTrust({ path, name, answer: (yes) => { setTrust(null); flush(); tell({ type: "keyboard" }); done(yes); } });
     flush();
     box?.focus();  // on the box, not on a button: a second Enter from the list must not be the yes
@@ -137,7 +139,7 @@ export const TrustBox = () => <Show when={trust()}>{(t) => <div class="l-trust" 
     <h2 id="lTrustT">Do you trust this folder?</h2>
     <p id="lTrustP" class="l-path">{t().path}</p>
     <p id="lTrustA">mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p>
-    <div class="l-btns"><button class="l-no" onClick={() => t().answer(false)}>No</button><button class="l-yes" onClick={() => t().answer(true)}>Yes, open it</button></div>
+    <div class="l-btns"><button class="l-no" onClick={() => t().answer(false)}>No</button><button class="l-yes" onClick={(e) => { if (!e.detail || (e.detail === 1 && performance.now() - asked > 300)) t().answer(true); }}>Yes, open it</button></div>
   </div></div>}</Show>;
 
 /** Keys while the question or the popup is open. True: it took the key, or nobody else may have it. */

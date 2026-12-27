@@ -58,12 +58,12 @@ def test_cancelled_early_is_superseded():
 def test_fidelity_coverage_gap_is_named_when_every_score_passed():
     text = ("UI fidelity vs approved mockups: 354/354 states at 90.0+\n| a-dark | 100 | 100 | 100 | 100 | 1.0 |  |  |\n"
             "FAIL: shown in no state (add a recipe shot): `#followEye`\n")
-    r = cc.classify_job(job="real-vscode", conclusion="failure", log=text, failed_step="UI fidelity vs approved mockups (gate 90)")
+    r = cc.classify_job(job="uicheck", conclusion="failure", log=text, failed_step="UI fidelity vs approved mockups (gate 90)")
     assert r.kind == "fidelity" and r.error_line.startswith("FAIL: shown in no state") and not r.states
 
 
 def test_fidelity_below_90_names_the_state():
-    r = cc.classify_job(job="real-vscode", conclusion="failure", log=log("fidelity-below.txt"),
+    r = cc.classify_job(job="uicheck", conclusion="failure", log=log("fidelity-below.txt"),
                         failed_step="UI fidelity vs approved mockups (gate 90)")
     assert r.kind == "fidelity"
     assert r.states == ["steer-mid-run-light-steered"]
@@ -73,7 +73,7 @@ def test_fidelity_below_90_names_the_state():
 
 
 def test_state_failing_on_main_too_is_a_stale_approval():
-    r = cc.classify_job(job="real-vscode", conclusion="failure", log=log("fidelity-below.txt"),
+    r = cc.classify_job(job="uicheck", conclusion="failure", log=log("fidelity-below.txt"),
                         failed_step="UI fidelity vs approved mockups (gate 90)",
                         main_failing_states={"steer-mid-run-light-steered"})
     assert r.kind == "stale-approval"
@@ -81,30 +81,30 @@ def test_state_failing_on_main_too_is_a_stale_approval():
 
 
 def test_state_with_no_mockup_is_a_stale_approval():
-    r = cc.classify_job(job="real-vscode", conclusion="failure", log=log("fidelity-no-mockup.txt"),
+    r = cc.classify_job(job="uicheck", conclusion="failure", log=log("fidelity-no-mockup.txt"),
                         failed_step="UI fidelity vs approved mockups (gate 90)")
     assert r.kind == "stale-approval"
     assert r.states == ["settings-version-light-window"]
 
 
 def test_a_mix_of_stale_and_new_drift_is_still_fidelity():
-    r = cc.classify_job(job="real-vscode", conclusion="failure", log=log("fidelity-no-mockup.txt") + "\n" + log("fidelity-below.txt"),
+    r = cc.classify_job(job="uicheck", conclusion="failure", log=log("fidelity-no-mockup.txt") + "\n" + log("fidelity-below.txt"),
                         failed_step="UI fidelity vs approved mockups (gate 90)")
     assert r.kind == "fidelity"
     assert r.states == ["steer-mid-run-light-steered"], "only the states this PR must fix"
 
 
-def test_real_vscode_recipe_failure_is_test_fail():
-    r = cc.classify_job(job="draw 3/6", conclusion="failure", log=log("real-check-fail.txt"), failed_step="Shard result")
+def test_a_failed_recipe_is_test_fail():
+    r = cc.classify_job(job="uicheck (3)", conclusion="failure", log=log("recipe-fail.txt"), failed_step="UI self-test (uicheck shard 3/4)")
     assert r.kind == "test-fail"
     assert r.error_line == "FAIL settings-unified-menu (dark)"
 
 
 def test_download_failure_is_infra_and_retryable():
     text = ("2026-12-19T03:42:14.0Z curl: (56) Recv failure: Connection reset by peer\n"
-            "2026-12-19T03:42:15.0Z No VS Code .deb (download failed and nothing cached)\n"
+            "2026-12-19T03:42:15.0Z No package (download failed and nothing cached)\n"
             "2026-12-19T03:42:15.1Z ##[error]Process completed with exit code 1.\n")
-    r = cc.classify_job(job="draw 1/6", conclusion="failure", log=text, failed_step="Install VS Code")
+    r = cc.classify_job(job="draw 1/6", conclusion="failure", log=text, failed_step="Install a package")
     assert r.kind == "infra"
     assert r.may_retry
     assert "curl: (56)" in r.error_line
@@ -600,16 +600,7 @@ def test_sla_ignores_retried_check_and_fresh_failure():
     assert pw.enforce_sla(api, pr, dry=False, now=now) is True
     assert ("PATCH", "/repos/o/r/pulls/5", {"state": "closed"}) in api.calls
 
-    # 3. The real VS Code check runs by hand and isn't required: red only there never closes, another red check beside it does.
-    by_hand = [{"id": n, "name": name, "status": "completed", "conclusion": "failure", "completed_at": _ts(12)}
-               for n, name in ((4, "draw 3/12"), (5, "real-vscode"), (7, "real-vscode changes"))]
-    api.data[f"/repos/o/r/commits/{SHA}/check-runs"] = {"check_runs": by_hand}
-    assert pw.stale_sla_reason(api, pr, now=now) is None
-    api.data[f"/repos/o/r/commits/{SHA}/check-runs"] = {
-        "check_runs": by_hand + [{"id": 6, "name": "checks", "status": "completed", "conclusion": "failure", "completed_at": _ts(12)}]}
-    assert (pw.stale_sla_reason(api, pr, now=now) or "").endswith("(checks)")
-
-    # 4. Workflow permission check.
+    # 3. Workflow permission check.
     wf = (ROOT / ".github" / "workflows" / "conflict-poll.yml").read_text()
     assert "checks: read" in wf
 
