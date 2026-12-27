@@ -646,6 +646,9 @@
    "extension",
    "panel"
   ],
+  "starting": [
+   "agent"
+  ],
   "state": [
    "agent",
    "extension",

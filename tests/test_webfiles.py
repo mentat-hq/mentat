@@ -356,6 +356,9 @@ def test_a_git_that_names_another_repository_shows_nothing_of_it(host, home):
     git(planted, "init", "-q", "-b", "main")
     (planted / ".git" / "commondir").write_text(str(other / ".git"))
     assert "why" in ask(make([planted], home), "changes")
+    (planted / ".git" / "commondir").unlink()
+    (planted / ".git" / "objects" / "info" / "alternates").write_text(f"{other}/.git/objects\n")
+    assert "why" in ask(make([planted], home), "changes")
     # What git itself makes is fine: a copy of a project beside it, and a submodule
     git(other, "worktree", "add", "-q", str(home / "copy"))
     (home / "copy" / "notes.txt").write_text("new\n")

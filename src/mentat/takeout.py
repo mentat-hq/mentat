@@ -288,6 +288,8 @@ def _take_out(side: Side, ext: str, profile: str | None) -> str:
     try:
         tool = side.tool() if profile != "" else None
         words = [*(["--profile", profile] if profile else []), "--uninstall-extension", ext]
+        if tool and tool[0] == "code.cmd" and re.search(r'[&|<>^%"]', profile or ""):
+            return "Windows can't pass this profile's name on. Remove the extension in VS Code yourself"
         if tool and tool[0] == "code.cmd":  # cmd.exe would take the quotes of two names with spaces apart
             starter._powershell("$v = [Console]::In.ReadLine() | ConvertFrom-Json; $w = @($v.words); & $v.program @w; exit $LASTEXITCODE",
                                 json.dumps({"program": tool[1], "words": words}))

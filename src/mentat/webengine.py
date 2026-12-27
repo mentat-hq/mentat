@@ -33,7 +33,7 @@ def power(host: Host, act: str) -> None:
             raise RuntimeError("a model is answering. Stop that run first, also in other windows")
         said = {"start": engine.start, "stop": engine.stop, "unload": engine.unload}[act]()
     except (OSError, RuntimeError, ValueError) as e:
-        host.notice("engine", "error", f"{FAILED[act]}: {e}")
+        host.notice("engine", "error", str(e) if str(e).startswith(FAILED[act]) else f"{FAILED[act]}: {e}")
         return
     if act == "unload":
         said = "The GPU is free. The model loads again with your next message." if said.startswith("unloaded") else "The GPU was already free."
@@ -184,6 +184,8 @@ class Engine:
             if not select.select([out], [], [], PATIENCE)[0]:
                 if not stop:  # half an update would leave no mentat
                     self.host.notice(at, "warn", f"{title} takes very long. It goes on.", stop=False)
+                    with self.lock:
+                        self.work.pop(at, None)  # it may hang: nothing waits for it any longer
                     continue
                 _end(proc)
                 return "it said nothing for half an hour"

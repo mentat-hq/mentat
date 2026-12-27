@@ -353,7 +353,7 @@ def test_it_works_once_and_only_with_the_token(pc):
     with starter._Once(ADDRESS) as once:
         starter.threading.Thread(target=once.serve_forever, args=(0.05,), daemon=True).start()
         assert get("/mentat") == get("/mentat?x") == (403, None) and not once.opened.is_set()
-        assert get(f"/mentat?{once.token}") == (303, ADDRESS) and once.opened.is_set()
+        assert get(f"/mentat?{once.token}") == (303, ADDRESS) and once.opened.wait(5)
         assert get(f"/mentat?{once.token}") == (403, None)
         once.shutdown()
 

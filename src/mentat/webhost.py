@@ -56,7 +56,8 @@ class Host:
         self._stop: threading.Timer | None = None
         self.closed = self.stale = False  # stale: the agent runs with older settings
         self._work_in(folders)
-        self.parts = [Projects(self), Settings(self), Engine(self), Files(self)]
+        self.engine = Engine(self)
+        self.parts = [Projects(self), Settings(self), self.engine, Files(self)]
         self._jobs, self._turn = ThreadPoolExecutor(4, "mentat-page"), ThreadPoolExecutor(1, "mentat-in-turn")
         self.port = 0  # the page's
         self.seen, self.shown = False, lambda: True  # you look at the page, as it said last; a browser still shows it
@@ -68,6 +69,7 @@ class Host:
             folders[0].mkdir(parents=True, exist_ok=True)
         self.folders = folders
         self.sent: set[str] = set()  # messages that the agent hasn't taken up yet
+        self.live = False  # it works on one
         self.ready: dict | None = None
         self.up = self.running = self.ghost = False  # ghost: a chat that saves nothing, also after its agent starts again
         self.began = 0.0
@@ -131,6 +133,7 @@ class Host:
         with self.lock:
             if self.closed or self.proc:
                 return
+            self.publish({"type": "starting", "text": "Restarting with new settings" if self.stale else "Starting mentat"})  # until `ready`
             self.stale = False
             env = {**os.environ, "MENTAT_PAGE_PORT": str(self.port)}
             env["PATH"] = os.pathsep.join([str(Path.home() / ".local" / "bin"), env.get("PATH") or "/usr/local/bin:/usr/bin:/bin"])
@@ -184,19 +187,20 @@ class Host:
         with self.lock:
             if proc is not self.proc:
                 return  # we stopped it ourselves
-            self.proc, self.up = None, False
-            self.sent = set()
+            was_up, self.proc, self.up = self.up, None, False
+            self.sent, self.live = set(), False
             if self.running:
                 self.running = False
                 self.publish({"type": "cancelled", "gone": True, "text": f"mentat's agent stopped unexpectedly (exit code {code}{why}) in the "
                               "middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped."})
                 self.start()
             elif code:
-                self.publish({"type": "info", "gone": True, "text": f"agent exited (code {code}){why}"})
+                ended = "stopped" if was_up else "didn't start"
+                self.publish({"type": "info", "gone": True, "text": f"mentat {ended}: {said[0] if said else f'it ended with code {code}'}"})
 
     def _kill(self) -> None:
         proc, self.proc = self.proc, None
-        self.up = self.running = False
+        self.up = self.running = self.live = False
         self.sent = set()
         self._stopped()
         if proc:
@@ -235,24 +239,26 @@ class Host:
         for part in self.parts:
             if (hear := getattr(part, "hear", None)) and hear(event):
                 return
+        more = self.sent or not self.queue["paused"] and self.queue["items"]  # another message follows: nothing is over
         news = "mentat is waiting for your answer." if kind in WAITS else ""
         if self.running and not (kind == "cancelled" and event.get("by") != "mentat") and time.monotonic() - self.began >= LONG:
-            news = news or {"done": "mentat has finished.", "error": "mentat stopped with an error.", "cancelled": "mentat stopped."}.get(kind, "")
+            news = news or {"done": "mentat has finished.", "error": "mentat stopped with an error.", "cancelled": "mentat stopped."}.get("" if more and kind == "done" else kind, "")
         if kind == "taken":
             self.sent.discard(event.get("mid"))
-            self.running = self.running or bool(event.get("run"))
+            self.live = self.live or bool(event.get("run"))
+            self.running = self.live or bool(self.sent)
             return
         if kind in ENDS:
             if kind == "cancelled":
                 self.sent.clear()
-            self.running = bool(self.sent)  # the next message is on its way to the agent
+            self.live, self.running = False, bool(self.sent)  # the next message is on its way to the agent
             self._stopped()
         elif kind == "steered":
-            self.running = True  # sent at the very end of a run, it began the next one
+            self.live = self.running = True  # sent at the very end of a run, it began the next one
             taken = event.get("ids") or []
             self.queue["items"] = [t for t in self.queue["items"] if t.get("id") not in taken]
         elif kind == "run_start":  # a second message began it while the first one got its answer
-            self.running = True
+            self.live = self.running = True
         elif kind == "ready":
             if self.mode:
                 event = {**event, "mode": self.mode["mode"], "plan": self.mode["mode"] == "ask"}
@@ -324,12 +330,15 @@ class Host:
                 if self.running and _text(message).strip():
                     self.send({"type": "steer", "id": f"w{time.time_ns()}", "text": _text(message).strip(), "via": "worker"})
                     self.publish({"type": "worker_reply", "job": message.get("job"), "text": _text(message).strip()})
-            elif kind == "task" and not _text(message).strip() and not message.get("images"):
+            elif kind == "task" and not _text(message).strip() and not _pictures(message):
                 pass  # the agent wouldn't answer
-            elif kind == "task" and self.empty:  # it waits in the box until you picked a project
+            elif kind == "task" and (self.empty or not self.running and "update" in self.engine.work):  # it waits in the box
                 self.publish({"type": "cancelled", "text": ""})
                 self.publish({"type": "insert_input", "text": _text(message)})
-                self.publish({"type": "project_needed"})
+                if self.empty:
+                    self.publish({"type": "project_needed"})
+                else:
+                    self.notice("busy", "warn", "Wait for the update first. Your message is in the box.")
             elif allowed := self._from_page(kind, message):
                 if kind == "task":
                     if self.stale and not self.running and not self.ghost:

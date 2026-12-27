@@ -659,11 +659,14 @@ def cmd_update(args: argparse.Namespace) -> int:
         other = daemons.read_installed_stamp() != daemons.current_build()
         _warn_stale_daemons(write_stamp=True)  # idle backends of an older build restart
         _models_after_update(r)
-        if other and sys.platform.startswith("linux"):
+        if sys.platform.startswith("linux"):
             from . import starter
-            starter.renew()
-        if out and not sys.stdout.isatty():  # Update in VS Code started this, and mentat is gone from there now
-            _open_page([], stay=False)
+            runs = starter.running()
+            if other:
+                starter.renew()
+            # Update in VS Code started this, and mentat is gone from there now
+            if out and not runs and not sys.stdout.isatty() and (detect_os() == "wsl" or starter.has_screen(starter.screen())):
+                _open_page([], stay=False)
     return 0
 
 
@@ -819,7 +822,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
     intro = banner.Intro(__version__, stream=None if sys.stdout.isatty() else sys.stderr) if chat else None
     try:
         if chat:
-            intro.step("connecting to llama.cpp")
+            intro.step("connecting to llama.cpp" if llamacpp.running() else "starting llama.cpp")
         try:
             engine.start()  # when needed; it refuses a stranger on its port
             up = True
@@ -881,7 +884,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                 return 0
             print(orch.run(line))
     try:
-        intro.step("reading project")
+        intro.step("starting mentat")
         a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
                         read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
                         attribution=getattr(args, "attribution", True),

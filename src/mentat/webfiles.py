@@ -86,6 +86,11 @@ class Repo:
                       for what in ("--git-dir", "--git-common-dir"))
         if any(not (common / part).resolve().is_relative_to(common) for part in ("objects", "refs", "HEAD", "packed-refs")):
             return False
+        lent = common / "objects/info/alternates"  # another repository's files, and a name of ours that points into it
+        if lent.exists() and any(not (common / "objects" / p).resolve().is_relative_to(common) for p in lent.read_text(errors="replace").splitlines() if p):
+            return False
+        if any(p.is_symlink() for p in (common / "refs").rglob("*")):
+            return False
         if at == common:
             back = os.fsdecode(self.run("config", "--file", str(at / "config"), "core.worktree").removesuffix(b"\n"))
             return at == top / ".git" or bool(back) and (at / back).resolve() == top
@@ -217,7 +222,7 @@ def _hide_diff(diff: str) -> str:
         if line.startswith("@@"):  # git puts a line of the file behind it
             line, body = re.sub(r"^(@@ [^@]*@@).*", r"\1", line), True
         elif body and line[:1] in ("+", "-", " "):
-            line = line[0] + _hide(line[1:])
+            line = line[0] + (_hide(line[1:]) if line.rstrip()[-1:] != "=" else access.MASK)  # a key's last line can look like a name
         out.append(line)
     return "\n".join(out)
 

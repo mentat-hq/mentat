@@ -132,6 +132,16 @@ def test_the_next_message_runs_on_after_the_answer_to_the_first(host):
     assert not host.busy()
     host._from_agent({"type": "run_start", "run": 1})
     assert host.busy()
+    host.on_message({"type": "task", "text": "an answer in words", "mid": "3"})
+    host._from_agent({"type": "done"})
+    host._from_agent({"type": "taken", "mid": "3", "run": False})
+    assert not host.busy()
+
+
+def test_a_message_waits_for_the_update(host):
+    host.engine.work["update"] = None
+    host.on_message({"type": "task", "text": "go on"})
+    assert not host.busy() and {"type": "insert_input", "text": "go on"} in host.page
 
 
 def test_stop_ends_an_agent_that_does_not_answer(host, monkeypatch):

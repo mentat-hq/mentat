@@ -60,7 +60,7 @@ def test_the_rows_are_those_of_the_panel(host):  # noqa: F811
     for section in said(host, "state")[0]["sections"]:
         ours = [r for r in section["rows"] if r["key"] not in new]
         want = [r for r in theirs[section["id"]]["rows"] if r["key"] not in gone]
-        assert section["title"] in ("App", theirs[section["id"]]["title"]) and [r["key"] for r in ours] == [r["key"] for r in want]
+        assert section["title"] == ("App" if section["id"] == "build" else theirs[section["id"]]["title"]) and [r["key"] for r in ours] == [r["key"] for r in want]
         for mine, their in zip(ours, want, strict=True):
             drop = {"ollama", "agentVersion"} | ({"value", "description"} if mine["key"] == "info:version" else set())
             assert {k: v for k, v in mine.items() if k not in drop and v is not None} == {k: v for k, v in their.items() if k not in drop and v is not None}
