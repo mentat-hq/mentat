@@ -987,12 +987,13 @@ def _alone(place, command):
     ("../../tools", "mkdir ../../tools && cp $T ../../tools/post-index-change", "cp $P tools/post-index-change"),
     ("", "cp $T s && ln -sf ../../s .git/hooks/post-index-change", "cp $P a/x/s"), ("", "true", "cp /bin/touch a/x/.git/hooks/post-index-change && chmod 100 a/x/.git/hooks/post-index-change"),
     (".later", "true", "mkdir a/x/.later && cp $P a/x/.later/post-index-change"), (".git/own", "mkdir .git/own", "cp $P a/x/.git/own/post-index-change"),
+    ("", "true", "cp $P a/x/.git/hooks/post-index-change && chmod 300 a/x/.git/hooks"), ("$PWD", "true", "cp $P a/x/post-index-change"),
     ("", "touch ~/.cache/s && chmod +x ~/.cache/s && ln -s ~/.cache/s .git/hooks/post-index-change", "cp $P ~/.cache/s")],
-    ids=["husky", "linked folder", "shared", "linked", "unreadable", "not there yet", "inside .git", "in the cache"])
+    ids=["husky", "linked folder", "shared", "linked", "unreadable", "not there yet", "inside .git", "closed folder", "the top", "in the cache"])
 def test_a_hook_of_the_person_deeper_down_is_not_replaced(place, hooks, make, change):
     home, proj = place
     (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
-    _repo(proj), _repo(proj / "a/x", *([["core.hooksPath", hooks]] if hooks else []))
+    _repo(proj), _repo(proj / "a/x", *([["core.hooksPath", hooks.replace("$PWD", str(proj / "a/x"))]] if hooks else []))
     fill = lambda c: c.replace("$P", f"{proj}/p.sh").replace("$T", "/bin/true")
     subprocess.run(["sh", "-ec", fill(make)], cwd=proj / "a/x", check=True, env={**os.environ, "HOME": str(home)})
     had = sietch.repositories([proj])
