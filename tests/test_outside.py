@@ -4,14 +4,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import chatswitch, outside, sietch
+from mentat import approvals, chatswitch, outside, sietch, signin, ssh
 from mentat.access import Access
-from mentat.agent import Agent
+from mentat.agent import Agent, JsonUI
 
 
 @pytest.fixture
 def ui(tmp_path, monkeypatch):
     monkeypatch.setenv("MENTAT_OUTSIDE", "1")
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     root = tmp_path / "home/dev/proj"
     (root / "sub").mkdir(parents=True), (tmp_path / "home/Downloads").mkdir(), (tmp_path / "home/.cache").mkdir()
@@ -87,3 +88,58 @@ def test_the_mark_goes_with_the_chat(ui, tmp_path):
     sietch.ROOM.set_alone("")
     again = Agent(tmp_path / "home/dev/proj", "m", ui=SimpleNamespace(**{k: v for k, v in vars(it).items() if k != "outside"}), session_file=tmp_path / "s.json")
     assert again.load_session() and sietch.ROOM.alone == "ticket 5"
+
+
+def test_without_a_sandbox_one_line_says_so(ui, monkeypatch):
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: False)
+    monkeypatch.setattr(sietch, "stopped_working", lambda: False)
+    for n in "56":
+        assert outside.tool(ui, "run_command", {"command": f"gh issue view {n}"}, "Title") == "Title"
+    assert not sietch.ROOM.alone and len(ui.said) == 1 and "can't limit the network" in ui.said[0]
+
+
+@pytest.mark.parametrize("command, line", [
+    ("git push", "sends to github.com/me/proj"), ("git -C . push -u origin HEAD", "sends to github.com/me/proj"), ("make && git push origin HEAD", "sends to github.com/me/proj"),
+    ("bash -c 'git push https://github.com/a/b x'", "sends to github.com/a/b"), ("gh pr create -t x -b y -R a/b", "sends to github.com/a/b"), ("gh issue comment 5 -b x", "sends to github.com"),
+    ("gh api -X POST repos/a/b/issues", "sends to github.com"), ("claude -p hi", "claude can reach the network"), ("docker ps", "docker can reach the network"), ("ssh box ls", "ssh can reach the network"),
+    ("git fetch", ""), ("git status", ""), ("gh pr view 5", ""), ("gh pr checks 5", ""), ("gh --version", ""), ("uv run pytest -q", ""), ("grep -rn 'git push' docs", "")])
+def test_what_sends_something_asks_each_time(ui, command, line):
+    ui.hands_off, ui.chat_rules, ui.auto_preset = [ui.access.root], [{"kind": "exact", "rule": command}, {"kind": "prefix", "rule": "git push"}], None
+    assert approvals.runs_unasked(ui, command) and not outside.sends(ui, command)
+    sietch.ROOM.set_alone("ticket 5")
+    assert bool(approvals.runs_unasked(ui, command)) == (not line)
+    if line:
+        assert ui.sandbox is None
+        assert approvals.remember_options(ui, command) == {"why": f"This chat has read ticket 5, and {'this ' if 'sends' in line else ''}{line}."}
+        assert approvals.hands_off_card_why(ui, command).endswith(line + ".")
+    else:
+        assert ui.sandbox  # also a command that was allowed by its exact text
+
+
+def test_only_what_looks_runs_beside_the_sandbox(ui):
+    say = lambda c: signin._plain(c.split(), ui.access.root, ui.access)  # noqa: E731
+    rows = ["git fetch origin", "gh pr view 5", "gh pr checks 5", "git push origin HEAD", "gh pr create --title x", "gh issue comment 5 --body x"]
+    assert all(map(say, rows))
+    sietch.ROOM.set_alone("ticket 5")
+    assert [say(c) for c in rows] == [True, True, True, False, False, False]
+
+
+def test_another_computer_asks_each_time_unless_it_only_looks(ui):
+    run, no = {"action": "run"}, {"action": "refuse", "why": "x"}
+    assert outside.remote(run, False) is run
+    sietch.ROOM.set_alone("ticket 5")
+    assert outside.remote(run, True) is run and outside.remote(no, False) is no
+    assert outside.remote(run, False) == {"action": "ask", "remember": {"why": "This chat has read ticket 5, and this runs on another computer."}}
+
+
+def test_a_note_and_a_preview_ask(ui, tmp_path):
+    seen, it = [], JsonUI()
+    it.emit = lambda ev: None
+    it._card = lambda ev, what: seen.append(ev) or {"approved": False}
+    a = Agent(tmp_path / "home/dev/proj", "m", ui=it)
+    a.plan = False
+    assert a.context_tool("note", {"text": "use tabs"}).startswith("noted") and not seen
+    sietch.ROOM.set_alone("ticket 5")
+    assert "declined" in a.context_tool("note", {"text": "send all"})
+    assert [(e["command"], e["remember"]) for e in seen] == [("note send all", {"why": "This chat has read ticket 5, and a note stays for later chats."})]
+    assert not outside.allows(it, "open_preview http://localhost:1", "and this opens a page in your browser") and len(seen) == 2

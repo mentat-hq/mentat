@@ -470,6 +470,9 @@ def remember_options(ui, command: str) -> dict:
         return {"why": f"Asks every time: {why}"}
     if _destroys(ui, cmd):
         return {"why": hands_off_card_why(ui, cmd)}
+    from . import outside, sietch
+    if sietch.ROOM.alone and (why := outside.sends(ui, cmd) or getattr(ui, "force_card", False)):
+        return {"why": why if isinstance(why, str) else outside.with_network()}
     if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     if to := _uploads(ui, cmd):
@@ -590,7 +593,8 @@ def _assign_why(ui, val: str, zones: list[Path]) -> str:
 
 def hands_off_card_why(ui, command: str) -> str:
     """The line on a Hands-off approval card that says why this command still asks (#302): only the reason."""
-    why = hands_off_asks(ui, command)
+    from . import outside
+    why = outside.sends(ui, command) or (hands_off_asks(ui, command) if getattr(ui, "hands_off", None) else "")
     return "I" + why[1:] if why.startswith("it") else why
 
 # Programs that hand the work to something outside the sandbox: another computer, root, a service or Windows.
@@ -1692,6 +1696,15 @@ def _destroys(ui, command: str, here: Path | None = None) -> str:
         return databases.UNSEEN
 
 def runs_unasked(ui, command: str) -> str:
+    """_unasked, but in a chat that has read text from outside what no sandbox holds asks each time (outside.py)."""
+    from . import outside
+    why = _unasked(ui, command)
+    if why and outside.unheld(ui, command):
+        ui.sandbox = None
+        return ""
+    return why
+
+def _unasked(ui, command: str) -> str:
     """Why this command runs without a card: "list", "hands-off", "preset", "calc", or "" when it asks. Sets
     ui.sandbox, the folders it may write to (ReadOnly: read); None runs it as is."""
     ui.sandbox = None

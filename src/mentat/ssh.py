@@ -666,7 +666,8 @@ class SSHManager:
                     + (", ".join(h.alias for h in self.list_hosts()) or "(none)") + "."}
         alias = h.alias
         r = self.rules(alias)
-        d = self._decide(alias, action, text, r)
+        from . import outside
+        d = outside.remote(self._decide(alias, action, text, r), action == "read" or action == "exec" and is_read_only(text))
         if r.get("damaged"):
             d["remember"]["why"] += f". The file with your host rules has to be repaired: {r['damaged']}"
         return d

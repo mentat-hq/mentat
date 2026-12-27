@@ -22,7 +22,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
-from . import sietch, signin, sites, difftext, edittx, lineends, links, main_guard, newfolders
+from . import outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard, newfolders
 from . import private, secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -1351,6 +1351,8 @@ class Workspace:
                 signin.LAST.why = ""
                 argv = (None if not zones else (None if isinstance(zones, ReadOnly) else signin.beside(command, zones, self.root, self.access, env, **box))
                         or sandbox_argv(command, zones, self.root, **box))
+                if zones and argv is None and sietch.ROOM.alone:
+                    return self.run_command(orig, timeout, _ask=outside.with_network())
                 if zones and argv is None and not isinstance(zones, ReadOnly):
                     if sietch.stopped_working():
                         return self.run_command(orig, timeout, _ask=sietch.stopped_why())
