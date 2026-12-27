@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-27 04:45 UTC: 3027 finished runs, 173 failed jobs, 23 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-27 04:50 UTC: 3028 finished runs, 173 failed jobs, 24 flakes (a commit that failed and also passed).
 
 **Bold** = flaked 3 or more times: worth an issue.
 
@@ -25,3 +25,4 @@ Last 7 days, updated 2026-12-27 04:45 UTC: 3027 finished runs, 173 failed jobs, 
 | 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_sietch.py::test_repositories_without_end_do_not_keep_mentat - assert ((217.880845297 - 217.880458423) ` | [51968942350](https://github.com/mentat-hq/mentat/actions/runs/51968942350) |
 | 1 | `draw 8/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-narrow (light) ` | [51984244114](https://github.com/mentat-hq/mentat/actions/runs/51984244114) |
 | 1 | `uicheck (1) ` | `UI self-test (uicheck shard 1/4) ` | test-fail | `FAIL TypeError: Cannot read properties of null (reading 'innerText') ` | [52024037709](https://github.com/mentat-hq/mentat/actions/runs/52024037709) |
+| 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_sietch.py::test_what_kept_running_ends_when_it_changes_git - AssertionError: assert ('left running' in ` | [52058038954](https://github.com/mentat-hq/mentat/actions/runs/52058038954) |
