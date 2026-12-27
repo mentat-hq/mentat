@@ -343,7 +343,7 @@
     font-family: var(--vscode-editor-font-family); white-space: pre;
   }
   /* A change looks as in VS Code's own diff: the code in its normal colour on the theme's added and removed lines. */
-  .diff-add { background: var(--vscode-diffEditor-insertedLineBackground, color-mix(in srgb, var(--m-teal) 14%, transparent)); display: block; }
+  .diff-add { background: var(--vscode-diffEditor-insertedLineBackground, color-mix(in srgb, var(--m-added) 14%, transparent)); display: block; }
   .diff-del { background: var(--vscode-diffEditor-removedLineBackground, color-mix(in srgb, var(--m-danger) 14%, transparent)); display: block; }
   .diff-hunk { color: var(--mode-soft); display: block; }
   body.vscode-light .card pre:not(.edit), body.vscode-light .code-block { background: var(--m-inset, var(--vscode-sideBar-background)); }
