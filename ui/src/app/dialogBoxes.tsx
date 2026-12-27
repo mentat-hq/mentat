@@ -4,7 +4,7 @@ import type { Ask, Confirm, Item, Pick, PickFolder } from "./Dialogs";
 import { Icon } from "./dialogIcons";
 import { Filter, inside, List, More, room, useRows } from "./dialogList";
 import { ask } from "./host";
-import { saysYes, YesNo } from "./YesNo";
+import { enterSays, YesNo } from "./YesNo";
 
 type Done<T> = (v: T | null) => void;
 const inButton = (e: Event): boolean => e.target instanceof HTMLButtonElement;
@@ -46,7 +46,7 @@ export function PickBox(p: { o: Pick; done: Done<string[]> }) {
 export const ConfirmBox = (p: { o: Confirm; done: Done<true> }) => {
   const since = performance.now();
   return <div class="dl-box dl-ask" role="alertdialog" aria-modal="true" aria-label={p.o.yes} aria-describedby="dlText" tabindex="-1" autofocus
-    onKeyDown={(e) => { if (!inButton(e) && saysYes(e, since)) p.done(true); }}>
+    onKeyDown={(e) => { if (enterSays(e, e.currentTarget, since)) p.done(true); }}>
     <p id="dlText">{p.o.text}</p>
     <div class="dl-foot"><span class="dl-more" /><YesNo yes={p.o.yes} icon={p.o.icon} danger answer={(yes) => p.done(yes || null)} /></div>
   </div>;

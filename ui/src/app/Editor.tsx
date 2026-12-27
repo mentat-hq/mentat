@@ -85,7 +85,7 @@ function closed(d: Doc): void {
 export async function mayLeave(): Promise<boolean> {
   await Promise.race([saveAll(), late()]);
   const left = unsaved().map((d) => d.path.split(/[\\/]/).pop());
-  return !left.length || await confirm(`${left.slice(0, 3).join(", ")}${left.length > 3 ? " and more" : ""} can't be saved. What you typed there is lost when another project opens.`, "Open anyway");
+  return !left.length || await confirm(`${left.slice(0, 3).join(", ")}${left.length > 3 ? " and more" : ""} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
 }
 const late = (): Promise<void> => new Promise((done) => { window.setTimeout(done, PATIENCE); });
 /** Everything typed, now. */

@@ -146,17 +146,16 @@ async function main() {
   };
   await other();
   await shot("trust");
-  await key("Enter"); await sleep(200);
-  ok(await spot(".l-yes"), "Enter alone is not a yes to a new folder");
-  await sleep(200);  // past the first moment, where no click counts
-  const yes = await spot(".l-yes");
+  await key("Enter"); await sleep(400);  // past the first moment, where no click counts
+  ok(await spot(".l-box .yes:focus"), "an Enter that comes too early only marks the yes button");
+  const yes = await spot(".l-box .yes");
   for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, yes, { button: "left", clickCount: 2 });
-  ok(await spot(".l-yes"), "nor is the second half of a double-click");
+  ok(await spot(".l-box .yes"), "nor is the second half of a double-click");
   await key("Escape"); await gone(".l-box");
   const trusted = () => fs.readFileSync(path.join(home, ".config", "mentat", "access.json"), "utf8").includes("wafer-maps");
   ok(await text("#left .l-project .row") === "shop" && !trusted(), "Esc is a no: the old project stays, the folder is not trusted");
   await other();
-  await key("Tab"); await key("Enter");
+  await sleep(700); await key("Enter");
   await until("the other project", async () => (await text("#left .l-project .row")) === "wafer-maps");
   await until("its empty chat", async () => trusted() && !(await text("#log")).includes("ship free please") && !(await text("#left .l-n")) && !(await text("#left .l-list")).includes("A question"));
   await until("both saved chats", () => run(`(() => { window.dispatchEvent(new MessageEvent("message", { data: { type: "sessions", sessions: [{ id: "1", title: "Older", ts: 1, turns: 1 }], current: { ts: 2, title: "Open last" } } }));

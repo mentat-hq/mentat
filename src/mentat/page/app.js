@@ -3300,8 +3300,8 @@
         if (t2 === "string" || t2 === "number") {
           const prev = currentArray ? current[i] : void 0;
           if (prev && prev.nodeType === 3) {
-            const last3 = prev._$d;
-            if (last3 !== item && (last3 !== void 0 || prev.data !== "" + item)) prev.data = prev._$d = item;
+            const last2 = prev._$d;
+            if (last2 !== item && (last2 !== void 0 || prev.data !== "" + item)) prev.data = prev._$d = item;
             value[i] = prev;
           } else value[i] = document.createTextNode(item);
         }
@@ -3951,53 +3951,83 @@
   var YesNo_exports = {};
   __export(YesNo_exports, {
     YesNo: () => YesNo,
-    saysYes: () => saysYes
+    enterSays: () => enterSays
   });
   var _tmpl$10 = /* @__PURE__ */ template(`<button class=yn aria-keyshortcuts=Escape><kbd>Esc`);
   var _tmpl$24 = /* @__PURE__ */ template(`<button class="yn yes"aria-keyshortcuts=Enter><kbd>Enter`);
   var WAIT = 600;
-  var before = 0;
-  var last = 0;
+  var SLIP = 300;
+  var MOVES = /* @__PURE__ */ new Set([
+    "Enter",
+    "Escape",
+    "Tab",
+    "ArrowLeft",
+    "ArrowRight",
+    "Shift",
+    "Control",
+    "Alt",
+    "Meta"
+  ]);
+  var typed = 0;
   window.addEventListener("keydown", (e) => {
-    before = last;
-    last = e.timeStamp;
+    if (!MOVES.has(e.key)) typed = e.timeStamp;
   }, true);
-  var saysYes = (e, since) => e.key === "Enter" && !e.repeat && !e.isComposing && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) && e.timeStamp - since > WAIT && e.timeStamp - before > WAIT;
-  var YesNo = (p) => [(() => {
-    var _el$ = _tmpl$10();
-    var _el$2 = _el$.firstChild;
-    _el$.addEventListener("click", (e) => p.answer(false, e));
-    insert(_el$, createComponent(Icon2, { name: "close" }), _el$2);
-    effect2(() => {
-      return {
-        e: p.no ?? "Cancel",
-        t: p.no ?? "Cancel"
-      };
-    }, ({ e, t }, _p$) => {
-      e !== _p$?.e && setAttribute(_el$, "data-tip", e);
-      t !== _p$?.t && setAttribute(_el$, "aria-label", t);
-    });
-    return _el$;
-  })(), (() => {
-    var _el$3 = _tmpl$24();
-    var _el$4 = _el$3.firstChild;
-    _el$3.addEventListener("click", (e) => p.answer(true, e));
-    insert(_el$3, createComponent(Icon2, { get name() {
-      return p.icon ?? "tick";
-    } }), _el$4);
-    effect2(() => {
-      return {
-        e: !!(p.danger === true),
-        t: p.yes,
-        a: p.yes
-      };
-    }, ({ e, t, a }, _p$) => {
-      e !== _p$?.e && _el$3.classList.toggle("danger", e);
-      t !== _p$?.t && setAttribute(_el$3, "data-tip", t);
-      a !== _p$?.a && setAttribute(_el$3, "aria-label", a);
-    });
-    return _el$3;
-  })()];
+  function enterSays(e, box4, since) {
+    const yes = box4?.querySelector(".yn.yes"), on = document.activeElement;
+    if (e.key !== "Enter" || !yes || e.isComposing) return false;
+    if (on instanceof HTMLElement && on.matches(".yn:not(.yes)") && !e.repeat) return false;
+    e.preventDefault();
+    if (e.repeat || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return false;
+    const ready = e.timeStamp - since > WAIT && e.timeStamp - typed > WAIT;
+    const marked2 = Number(yes.dataset.marked ?? NaN), again3 = on === yes && e.timeStamp - (marked2 || 0) > SLIP;
+    if (ready && (yes.matches(".danger") ? again3 : true)) return true;
+    if (on !== yes) {
+      yes.dataset.marked = String(e.timeStamp);
+      yes.focus({ focusVisible: true });
+    }
+    return false;
+  }
+  var YesNo = (p) => {
+    const since = performance.now();
+    const click = (yes, e) => {
+      if (!yes || !e.detail || e.detail === 1 && performance.now() - since > SLIP) p.answer(yes);
+    };
+    return [(() => {
+      var _el$ = _tmpl$10();
+      var _el$2 = _el$.firstChild;
+      _el$.addEventListener("click", (e) => click(false, e));
+      insert(_el$, createComponent(Icon2, { name: "close" }), _el$2);
+      effect2(() => {
+        return {
+          e: p.no ?? "Cancel",
+          t: p.no ?? "Cancel"
+        };
+      }, ({ e, t }, _p$) => {
+        e !== _p$?.e && setAttribute(_el$, "data-tip", e);
+        t !== _p$?.t && setAttribute(_el$, "aria-label", t);
+      });
+      return _el$;
+    })(), (() => {
+      var _el$3 = _tmpl$24();
+      var _el$4 = _el$3.firstChild;
+      _el$3.addEventListener("click", (e) => click(true, e));
+      insert(_el$3, createComponent(Icon2, { get name() {
+        return p.icon ?? "tick";
+      } }), _el$4);
+      effect2(() => {
+        return {
+          e: !!(p.danger === true),
+          t: p.yes,
+          a: p.yes
+        };
+      }, ({ e, t, a }, _p$) => {
+        e !== _p$?.e && _el$3.classList.toggle("danger", e);
+        t !== _p$?.t && setAttribute(_el$3, "data-tip", t);
+        a !== _p$?.a && setAttribute(_el$3, "aria-label", a);
+      });
+      return _el$3;
+    })()];
+  };
 
   // src/app/dialogBoxes.tsx
   var _tmpl$11 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><!><!><!>`);
@@ -4017,7 +4047,7 @@
       turn3();
       return typeof given === "function" ? given() : given;
     });
-    const most2 = createMemo2((last3) => Math.max(last3 ?? 1, all2().length));
+    const most2 = createMemo2((last2) => Math.max(last2 ?? 1, all2().length));
     const slots = () => Math.min(room(), most2()), rows2 = useRows(all2, slots);
     const [ticks, setTicks] = createSignal2(new Set(untrack(all2).filter((i) => i.on).map((i) => i.value)));
     const ticked = () => all2().filter((i) => ticks().has(i.value)).map((i) => i.value);
@@ -4166,7 +4196,7 @@
     var _el$15 = _el$14.firstChild;
     var _el$16 = _el$15.nextSibling;
     _el$14.addEventListener("keydown", (e) => {
-      if (!inButton(e) && saysYes(e, since)) p.done(true);
+      if (enterSays(e, e.currentTarget, since)) p.done(true);
     });
     insert(_el$15, () => {
       return p.o.text;
@@ -4861,7 +4891,7 @@
   async function mayLeave() {
     await Promise.race([saveAll(), late()]);
     const left3 = unsaved().map((d) => d.path.split(/[\\/]/).pop());
-    return !left3.length || await confirm(`${left3.slice(0, 3).join(", ")}${left3.length > 3 ? " and more" : ""} can't be saved. What you typed there is lost when another project opens.`, "Open anyway");
+    return !left3.length || await confirm(`${left3.slice(0, 3).join(", ")}${left3.length > 3 ? " and more" : ""} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
   }
   var late = () => new Promise((done) => {
     window.setTimeout(done, PATIENCE);
@@ -5069,7 +5099,7 @@
       path: d.path,
       text: d.ed?.text() ?? ""
     }));
-    let before4 = null;
+    let before3 = null;
     for (const type2 of [
       "task",
       "steer",
@@ -5079,13 +5109,13 @@
       "project_open",
       "project_trust"
     ]) local(type2, (m) => {
-      if (held2.has(m) || !before4 && !unsaved().some((d) => !d.clash && !d.locked && !d.why)) return false;
+      if (held2.has(m) || !before3 && !unsaved().some((d) => !d.clash && !d.locked && !d.why)) return false;
       held2.add(m);
-      const mine = Promise.race([Promise.all([before4, saveAll()]), late()]).then(() => {
-        if (before4 === mine) before4 = null;
+      const mine = Promise.race([Promise.all([before3, saveAll()]), late()]).then(() => {
+        if (before3 === mine) before3 = null;
         post(m);
       });
-      before4 = mine;
+      before3 = mine;
       return true;
     });
     for (const type2 of ["blur", "pagehide"]) window.addEventListener(type2, () => void saveAll());
@@ -5161,9 +5191,9 @@
   function colour(line, open2, by) {
     const pieces = [];
     const put = (t, look2) => {
-      const last3 = pieces.at(-1);
+      const last2 = pieces.at(-1);
       if (!t) return;
-      if (last3 && last3[1] === look2) last3[0] += t;
+      if (last2 && last2[1] === look2) last2[0] += t;
       else pieces.push([t, look2]);
     };
     let at4 = 0;
@@ -5197,8 +5227,8 @@
     if (!by) return (i) => [[lines3[i] ?? "", ""]];
     const open2 = [""];
     const look2 = (i) => {
-      const line = lines3[i] ?? "", before4 = fresh3.has(i) ? "" : open2[i] ?? "";
-      const got2 = line.length > LONG ? { pieces: [[line, ""]], open: before4 } : colour(line, before4, by);
+      const line = lines3[i] ?? "", before3 = fresh3.has(i) ? "" : open2[i] ?? "";
+      const got2 = line.length > LONG ? { pieces: [[line, ""]], open: before3 } : colour(line, before3, by);
       open2[i + 1] = got2.open;
       return got2.pieces;
     };
@@ -5236,7 +5266,7 @@
       }
       return { at: at4, look: colours(its2, langOf(path), fresh3) };
     };
-    const old2 = side2("add"), now4 = side2("del"), last3 = rows2.at(-1);
+    const old2 = side2("add"), now4 = side2("del"), last2 = rows2.at(-1);
     const pieces = (r) => {
       if (r.kind === "gap") return [[r.text, "c"]];
       const its2 = r.kind === "del" ? old2 : now4;
@@ -5246,7 +5276,7 @@
     return {
       texts,
       wide: widest(texts),
-      digits: Math.max(3, String(Math.max(last3?.old ?? 0, last3?.now ?? 0)).length),
+      digits: Math.max(3, String(Math.max(last2?.old ?? 0, last2?.now ?? 0)).length),
       line: (i) => {
         const r = rows2[i];
         return r ? { ...r, pieces: pieces(r), words: r.words() } : { kind: "", old: 0, now: 0, text: "", pieces: [], words: [] };
@@ -5393,11 +5423,11 @@
   };
   var FileText = (p) => {
     let zeros;
-    const rows2 = createMemo2((last3) => {
+    const rows2 = createMemo2((last2) => {
       const count = p.sheet.texts.length;
       let from4 = Math.max(0, Math.floor(top2() / ROW2) - MORE), to = Math.min(count, Math.ceil((top2() + box().h) / ROW2) + MORE);
       const chosen = getSelection();
-      const held2 = last3?.length && chosen && !chosen.isCollapsed && area?.contains(chosen.anchorNode) ? last3 : null;
+      const held2 = last2?.length && chosen && !chosen.isCollapsed && area?.contains(chosen.anchorNode) ? last2 : null;
       if (held2 && Math.max(to, (held2.at(-1) ?? 0) + 1) - Math.min(from4, held2[0] ?? 0) < KEEP) {
         from4 = Math.min(from4, held2[0] ?? 0);
         to = Math.min(count, Math.max(to, (held2.at(-1) ?? 0) + 1));
@@ -5439,7 +5469,7 @@
       const x = h.span[0] * box().ch, seen2 = x >= left2() && x < left2() + box().w - 160;
       scrollTo(inView(h.row) ? area?.scrollTop ?? 0 : h.row * ROW2 - Math.round(box().h / 3), seen2 ? void 0 : Math.max(0, x - box().w / 3));
     }
-    function typed2(q) {
+    function typed3(q) {
       setQuery(q);
       flush();
       const from4 = Math.floor(top2() / ROW2), i = hits().findIndex((h) => h.row >= from4);
@@ -5552,7 +5582,7 @@
             go2(picked() + (e.shiftKey ? -1 : 1));
           }
         });
-        _el$14.addEventListener("input", (e) => typed2(e.currentTarget.value));
+        _el$14.addEventListener("input", (e) => typed3(e.currentTarget.value));
         insert(_el$15, (() => {
           var _c$3 = memo(() => {
             return !!query();
@@ -5695,8 +5725,8 @@
     const out = [];
     let at4 = 0;
     all2.forEach((w, i) => {
-      const on = isNew(i) || isNew(i - 1) && isNew(i + 1) && w.length < 3 && !/[\p{L}\p{N}_]/u.test(w), last3 = out.at(-1);
-      if (on && last3 && last3[1] === at4) last3[1] = at4 + w.length;
+      const on = isNew(i) || isNew(i - 1) && isNew(i + 1) && w.length < 3 && !/[\p{L}\p{N}_]/u.test(w), last2 = out.at(-1);
+      if (on && last2 && last2[1] === at4) last2[1] = at4 + w.length;
       else if (on) out.push([at4, at4 + w.length]);
       at4 += w.length;
     });
@@ -5986,7 +6016,7 @@
   var folder = "";
   var worktree = "";
   var turn = 0;
-  var before2 = null;
+  var before = null;
   var str = (x) => typeof x === "string" ? x : "";
   var card = (m) => m.id === void 0 ? "" : String(m.id);
   var num = (x) => typeof x === "number" && x > 0 ? Math.floor(x) : 0;
@@ -6003,7 +6033,7 @@
       path: same.path
     };
     if (!at()) {
-      before2 = document.activeElement;
+      before = document.activeElement;
       page.add("fv-open");
       window.dispatchEvent(new Event("mentat-side"));
     }
@@ -6064,7 +6094,7 @@
     remember();
     window.dispatchEvent(new Event("mentat-side"));
     left(path);
-    if (back2) (before2 instanceof HTMLElement && before2 !== document.body && before2.isConnected && before2.offsetParent ? before2 : document.getElementById("input"))?.focus({ preventScroll: true });
+    if (back2) (before instanceof HTMLElement && before !== document.body && before.isConnected && before.offsetParent ? before : document.getElementById("input"))?.focus({ preventScroll: true });
   }
   var toTab = (t, still2 = false) => {
     if (t && t.path !== at()?.path) go({
@@ -6829,8 +6859,8 @@
   var ROW3 = 30;
   var PAD = 13;
   var MOST4 = 8;
-  var last2 = (path) => path.split("/").filter(Boolean).at(-1) ?? path;
-  var parent = (path) => last2(path.slice(0, path.lastIndexOf("/")) || "/");
+  var last = (path) => path.split("/").filter(Boolean).at(-1) ?? path;
+  var parent = (path) => last(path.slice(0, path.lastIndexOf("/")) || "/");
   var [now3, setNow2] = createSignal2({
     path: "",
     name: ""
@@ -6852,7 +6882,7 @@
     }
     if (got2.now) setNow2({
       path: got2.now,
-      name: got2.items?.find((p) => p.path === got2.now)?.name || last2(got2.now)
+      name: got2.items?.find((p) => p.path === got2.now)?.name || last(got2.now)
     });
   }
   var load3 = () => {
@@ -6868,7 +6898,7 @@
         path
       });
       if (got2.type === "project_ask") {
-        const at4 = got2.path ?? path, yes = await question2(at4, got2.name || last2(at4));
+        const at4 = got2.path ?? path, yes = await question2(at4, got2.name || last(at4));
         if (!yes) {
           post({
             type: "project_trust",
@@ -6891,7 +6921,7 @@
       else tell({
         type: "project",
         path: got2.path ?? path,
-        name: got2.name || last2(got2.path ?? path)
+        name: got2.name || last(got2.path ?? path)
       });
     } finally {
       opening = false;
@@ -7171,9 +7201,7 @@
       insert(_el$21, createComponent(YesNo, {
         yes: "Yes, open it",
         no: "No",
-        answer: (yes, e) => {
-          if (!yes || !e.detail || e.detail === 1 && performance.now() - asked2 > 300) trust().answer(yes);
-        }
+        answer: (yes) => trust().answer(yes)
       }));
       return _el$16;
     })() : void 0;
@@ -7183,8 +7211,10 @@
     if (open2) {
       const buttons = [...box2?.querySelectorAll("button") ?? []], at4 = buttons.findIndex((b) => b === document.activeElement);
       if (e.key === "Escape") open2.answer(false);
-      else if (at4 < 0 && saysYes(e, asked2)) open2.answer(true);
-      else if (e.key === "Tab" || e.key === "ArrowLeft" || e.key === "ArrowRight") buttons[at4 < 0 ? 1 : 1 - at4]?.focus();
+      else if (e.key === "Enter") {
+        if (at4 === 0 && !e.repeat) open2.answer(false);
+        else if (enterSays(e, box2, asked2)) open2.answer(true);
+      } else if (e.key === "Tab" || e.key === "ArrowLeft" || e.key === "ArrowRight") buttons[at4 < 0 ? 1 : 1 - at4]?.focus();
       else return false;
       return true;
     }
@@ -7207,7 +7237,7 @@
     hear("project", (m) => {
       if (typeof m.path === "string") setNow2({
         path: m.path,
-        name: typeof m.name === "string" ? m.name : last2(m.path)
+        name: typeof m.name === "string" ? m.name : last(m.path)
       });
       onNew();
       load3();
@@ -7273,8 +7303,8 @@
     add(folders(paths), 0, -1);
     return rows2;
   }
-  function matching(paths, typed2) {
-    const words = typed2.toLowerCase().split(/\s+/).filter(Boolean);
+  function matching(paths, typed3) {
+    const words = typed3.toLowerCase().split(/\s+/).filter(Boolean);
     return words.length ? paths.filter((p) => {
       const low = p.toLowerCase();
       return words.every((w) => low.includes(w));
@@ -7313,7 +7343,7 @@
   var [where, setWhere] = createSignal2("");
   var [why, setWhy] = createSignal2("");
   var [turned, setTurned] = createSignal2(/* @__PURE__ */ new Map());
-  var [typed, setTyped] = createSignal2("");
+  var [typed2, setTyped] = createSignal2("");
   var [from3, setFrom] = createSignal2(0);
   var [high3, setHigh3] = createSignal2(0);
   var [at2, setAt2] = createSignal2("");
@@ -7323,7 +7353,7 @@
   };
   var start = 0;
   var over2 = "";
-  var before3 = 0;
+  var before2 = 0;
   var late2 = null;
   var want = "";
   var treeMode = mode;
@@ -7332,7 +7362,7 @@
   var rowsOf = (l) => {
     if (!mode()) return [];
     const hand = turned(), usual = mode() === "changes";
-    return typed().trim() ? treeRows(matching(pathsOf(l), typed()), () => true) : treeRows(pathsOf(l), (p) => hand.get(p) ?? usual);
+    return typed2().trim() ? treeRows(matching(pathsOf(l), typed2()), () => true) : treeRows(pathsOf(l), (p) => hand.get(p) ?? usual);
   };
   var rows = createMemo2(() => rowsOf(listing()));
   var marked = createMemo2(() => mode() === "files" ? above(states().keys()) : /* @__PURE__ */ new Set());
@@ -7363,7 +7393,7 @@
     sessionStorage.setItem(KEEP2, JSON.stringify({
       mode: mode(),
       folders: [...turned()],
-      from: typed() ? before3 : from3()
+      from: typed2() ? before2 : from3()
     }));
   };
   function scroll(to) {
@@ -7415,10 +7445,10 @@
     scroll(from3());
   }
   function type(text) {
-    if (text && !typed()) before3 = from3();
+    if (text && !typed2()) before2 = from3();
     setTyped(text);
     flush();
-    setFrom(text ? 0 : Math.min(before3, most()));
+    setFrom(text ? 0 : Math.min(before2, most()));
     flush();
   }
   var focusTree = () => find?.focus();
@@ -7438,7 +7468,7 @@
   }
   function press2(r) {
     if (r.folder) {
-      if (!typed()) turn2(r);
+      if (!typed2()) turn2(r);
       return;
     }
     setAt2(r.path);
@@ -7449,7 +7479,7 @@
   }
   function reveal(path) {
     want = "";
-    if (!mode() || typed() || !path || !pathsOf(listing()).includes(path)) return;
+    if (!mode() || typed2() || !path || !pathsOf(listing()).includes(path)) return;
     if (under()) {
       if (path !== at2()) want = path;
       return;
@@ -7472,7 +7502,7 @@
       return true;
     };
     if (e.target === find) {
-      if (e.key === "Escape" && typed()) {
+      if (e.key === "Escape" && typed2()) {
         type("");
         if (find) find.value = "";
         return true;
@@ -7481,10 +7511,10 @@
         document.querySelector("#left .l-acts [aria-pressed=true]")?.focus();
         return true;
       }
-      if (e.key === "ArrowDown") return go2(typed() ? list3.findIndex((r) => !r.folder) : top3());
+      if (e.key === "ArrowDown") return go2(typed2() ? list3.findIndex((r) => !r.folder) : top3());
       if (e.key === "Enter") {
         const r = list3.find((x) => !x.folder);
-        if (typed() && r) press2(r);
+        if (typed2() && r) press2(r);
         return true;
       }
       return false;
@@ -7513,7 +7543,7 @@
         }
         return now4.folder ? go2(i + 1) : true;
       case "ArrowLeft":
-        if (now4.folder && now4.open && !typed()) {
+        if (now4.folder && now4.open && !typed2()) {
           press2(now4);
           return go2(i);
         }
@@ -7528,7 +7558,7 @@
     }
     if (e.key.length !== 1 || !find) return false;
     find.focus();
-    find.value = typed() + e.key;
+    find.value = typed2() + e.key;
     type(find.value);
     return true;
   }
@@ -7644,7 +7674,7 @@
           state(),
           {
             roof: p.roof,
-            pick: Boolean(typed()) && p.r.path === first()
+            pick: Boolean(typed2()) && p.r.path === first()
           }
         ]),
         t: p.roof ? "true" : void 0,
@@ -7695,7 +7725,7 @@
     };
     const count = () => mode() === "changes" ? changedCount() : pathsOf(listing()).length;
     const hint = () => listing() === null ? "Reading files" : mode() === "changes" ? `${count()} changed ${count() === 1 ? "file" : "files"}` : `Filter ${count().toLocaleString("en")} ${count() === 1 ? "file" : "files"}`;
-    const empty = () => listing() === null || rows().length ? "" : why() || (typed() ? "No file has that name." : mode() === "changes" ? "No changes." : "No files in this project yet.");
+    const empty = () => listing() === null || rows().length ? "" : why() || (typed2() ? "No file has that name." : mode() === "changes" ? "No changes." : "No files in this project yet.");
     onSettled(() => {
       if (!box3) return;
       const el = box3, size = new ResizeObserver(() => {
@@ -7816,7 +7846,7 @@
         e: !!Boolean(mode()),
         t: hint(),
         a: mode() === "changes" ? "Find a changed file" : "Find a file",
-        o: typed(),
+        o: typed2(),
         i: !!(from3() < most()),
         n: fits() * ROW4 + "px",
         s: mode() === "changes" ? "Changed files" : "Files",
@@ -8738,8 +8768,8 @@
     };
     hear("open_preview", preview);
     hear("restored", (m) => {
-      const last3 = recs(m.run).findLast((e) => e.type === "open_preview");
-      if (last3) preview(last3);
+      const last2 = recs(m.run).findLast((e) => e.type === "open_preview");
+      if (last2) preview(last2);
     });
     local("run_in_terminal", (m) => {
       void copy(str2(m.command));

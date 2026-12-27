@@ -6,7 +6,7 @@ import { LineIcon } from "../shared/chat/icons";
 import { notice, pick, pickFolder } from "./Dialogs";
 import { mayLeave } from "./Editor";
 import { ask, hear, post, tell } from "./host";
-import { saysYes, YesNo } from "./YesNo";
+import { enterSays, YesNo } from "./YesNo";
 
 interface Project { path: string; name: string; last: number }
 interface Trust { path: string; name: string; answer: (yes: boolean) => void }
@@ -68,7 +68,7 @@ function question(path: string, name: string): Promise<boolean> {
     asked = performance.now();
     setTrust({ path, name, answer: (yes) => { setTrust(null); flush(); tell({ type: "keyboard" }); done(yes); } });
     flush();
-    box?.focus();  // on the box, not on a button: an Enter meant for the list must not be the yes (saysYes)
+    box?.focus();  // on the box, not on a button: an Enter meant for the list must not be the yes (enterSays)
   });
 }
 
@@ -141,7 +141,7 @@ export const TrustBox = () => <Show when={trust()}>{(t) => <div class="l-trust" 
     <h2 id="lTrustT">Do you trust this folder?</h2>
     <p id="lTrustP" class="l-path">{t().path}</p>
     <p id="lTrustA">mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p>
-    <div class="l-btns"><YesNo yes="Yes, open it" no="No" answer={(yes, e) => { if (!yes || !e.detail || (e.detail === 1 && performance.now() - asked > 300)) t().answer(yes); }} /></div>
+    <div class="l-btns"><YesNo yes="Yes, open it" no="No" answer={(yes) => t().answer(yes)} /></div>
   </div></div>}</Show>;
 
 /** Keys while the question or the popup is open. True: it took the key, or nobody else may have it. */
@@ -150,7 +150,7 @@ export function projectKey(e: KeyboardEvent): boolean {
   if (open) {
     const buttons = [...(box?.querySelectorAll<HTMLElement>("button") ?? [])], at = buttons.findIndex((b) => b === document.activeElement);
     if (e.key === "Escape") open.answer(false);
-    else if (at < 0 && saysYes(e, asked)) open.answer(true);
+    else if (e.key === "Enter") { if (at === 0 && !e.repeat) open.answer(false); else if (enterSays(e, box, asked)) open.answer(true); }
     else if (e.key === "Tab" || e.key === "ArrowLeft" || e.key === "ArrowRight") buttons[at < 0 ? 1 : 1 - at]?.focus();  // Yes first; the keyboard stays inside
     else return false;
     return true;
