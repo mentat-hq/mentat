@@ -6815,7 +6815,8 @@
     setChanged(0);
     tell({
       type: "cleared",
-      fresh: true
+      fresh: true,
+      first: ""
     });
     tell({ type: "context_changed" });
     count();
@@ -7239,11 +7240,6 @@
       setPinned(strs(m.pinned));
       setHidden(strs(m.hidden));
     });
-    hear("rules_file", (m) => {
-      openFile(str2(m.path));
-      if (m.reset) notice({ text: "mentat rules reset to the built-in list." });
-    });
-    for (const type of ["presets_file", "open_path"]) hear(type, (m) => openFile(str2(m.path)));
     hear("host_terminal", (m) => {
       const argv = strs(m.argv);
       if (argv[0] === "ssh" && argv.at(-1) === m.alias && HOST.test(str2(m.alias))) void copy(argv.map(quoted).join(" "));

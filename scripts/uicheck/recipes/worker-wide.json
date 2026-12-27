@@ -1,7 +1,7 @@
 {
   "name": "worker-wide",
   "realSkip": "recipe width is run.mjs-only (use --sidebar)",
-  "about": "Wide view (a maximized sidebar, 900px): the transcript opens as a second column beside the chat; the chat stays on the left with its composer.",
+  "about": "Wide view: the page's left side takes 250px, and the transcript opens as a second column beside the chat, each half of what is left. The chat keeps its composer and gets all of it back when the column closes. At 900px, the narrowest page with a left side, and at 1150px.",
   "orchestrator": true,
   "fixed": [
     "#composerCard",
@@ -159,7 +159,7 @@
     },
     {"settle": true},
     {
-      "assert": "s.workerRect[0] === 450 && s.workerRect[1] === 450 && s.logRect[0] + s.logRect[1] <= 451",
+      "assert": "(() => { const left = document.getElementById('left').getBoundingClientRect().right, half = (innerWidth - left) / 2; return left === 250 && s.workerRect[0] === left + half && s.workerRect[1] === half && s.logRect[0] === left && s.logRect[1] <= half + 1; })()",
       "msg": "wide: chat on the left half, transcript on the right half"
     },
     {
@@ -171,7 +171,7 @@
       "allowShift": true
     },
     {
-      "wait": "s.split === 0 && s.logRect[1] > 800",
+      "wait": "s.split === 0 && s.logRect[0] === 250 && s.logRect[1] === innerWidth - 250",
       "msg": "the finished worker's view closes and the chat gets the full width"
     },
     {
@@ -190,9 +190,9 @@
       "allowShift": true
     },
     {
-      "assert": "s.split === 0 && s.logRect[1] > 800",
+      "assert": "s.split === 0 && s.logRect[0] === 250 && s.logRect[1] === innerWidth - 250",
       "msg": "close gives the chat the full width again"
     }
   ],
-  "width": 900
+  "widths": [900, 1150]
 }

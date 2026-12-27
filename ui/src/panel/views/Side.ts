@@ -4,6 +4,7 @@ import type { ChatRow } from "../../shared/chats";
 import { byId, watch } from "../../shared/dom";
 import type { Ev } from "../events";
 import { post } from "../host";
+import { focusFirst } from "../first";
 import { emptyChat } from "../run";
 import { inTab, isDetails } from "../place";
 import { all, put, s } from "../store";
@@ -73,7 +74,7 @@ export function takeKeyboard(late = false): void {
   if (late && (had || document.hasFocus())) return;
   finding = false;
   window.focus();
-  if (free()) input.focus();
+  if (free()) { focusFirst(); input.focus(); }
 }
 // Nothing leaves the chat while its worker runs: the list says so on hover (chats/main.tsx), and the agent refuses too.
 const newChat = (): void => { if (s.busy) return; closeSettings(); post({ type: "clear" }); emptyChat(true); input.focus(); };

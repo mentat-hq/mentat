@@ -123,7 +123,7 @@ function onProject(): void {
   old = true;
   setGot(asRows({ type: "chats" }));
   setChanged(0);
-  tell({ type: "cleared", fresh: true });
+  tell({ type: "cleared", fresh: true, first: "" });
   tell({ type: "context_changed" });  // an open Context page asks again
   count();
 }

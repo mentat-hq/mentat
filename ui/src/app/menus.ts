@@ -3,7 +3,6 @@
 import { createSignal } from "solid-js";
 import { askText, confirm, notice, pick, pickFolder } from "./Dialogs";
 import type { Button, Item } from "./Dialogs";
-import { openFile } from "./Files";
 import { ask, hear, local, post, tell } from "./host";
 import { base, isRec, recs, str, strs } from "./menuData";
 import type { Rec } from "./menuData";
@@ -249,8 +248,6 @@ export function mountMenus(): void {
   hear("sessions", (m) => { setPast(recs(m.sessions)); });
   hear("rules", (m) => { setRules(recs(m.rules)); });
   hear("starters", (m) => { setPinned(strs(m.pinned)); setHidden(strs(m.hidden)); });
-  hear("rules_file", (m) => { openFile(str(m.path)); if (m.reset) notice({ text: "mentat rules reset to the built-in list." }); });
-  for (const type of ["presets_file", "open_path"]) hear(type, (m) => openFile(str(m.path)));
   hear("host_terminal", (m) => { const argv = strs(m.argv); if (argv[0] === "ssh" && argv.at(-1) === m.alias && HOST.test(str(m.alias))) void copy(argv.map(quoted).join(" ")); });
   window.addEventListener("focus", () => { if (editing) post({ type: "get_starters" }); editing = false; });
 

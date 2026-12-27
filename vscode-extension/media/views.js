@@ -14823,7 +14823,10 @@
     if (late && (had || document.hasFocus())) return;
     finding = false;
     window.focus();
-    if (free()) input.focus();
+    if (free()) {
+      focusFirst();
+      input.focus();
+    }
   }
   var newChat = () => {
     if (s.busy) return;
@@ -16366,11 +16369,11 @@
         if (!ev.fresh && v.clearsDrawn) {
           v.clearsDrawn--;
           if (s.welcome) {
-            setFirst(ev.first ?? "");
+            if (ev.first !== void 0) setFirst(ev.first);
             offerFirst();
           }
         } else {
-          setFirst(ev.first ?? "");
+          if (ev.first !== void 0) setFirst(ev.first);
           emptyChat(!!ev.fresh);
           if (ev.fresh) closeSettings();
         }
