@@ -4,7 +4,7 @@ import type { Ask, Confirm, Item, Pick, PickFolder } from "./Dialogs";
 import { Icon } from "./dialogIcons";
 import { Filter, inside, List, More, room, useRows } from "./dialogList";
 import { ask } from "./host";
-import { keySays, YesNo } from "./YesNo";
+import { keySays, No, Yes, YesNo } from "./YesNo";
 
 type Done<T> = (v: T | null) => void;
 const inButton = (e: Event): boolean => e.target instanceof HTMLButtonElement;
@@ -37,7 +37,7 @@ export function PickBox(p: { o: Pick; done: Done<string[]> }) {
       pressed={() => { setTurn((n) => n + 1); flush(); box?.querySelector("input")?.focus(); }} />
     <Show when={o.many || o.tools?.length || most() > slots()} fallback={<div class="dl-end" />}>
       <div class="dl-foot"><More rows={rows} />
-        <Show when={o.many}>{(verb) => <button class={["dl-btn main", { danger: o.danger === true }]} disabled={!ticked().length} onClick={takeAll}>{verb()}<span class="dl-n">{ticked().length || ""}</span></button>}</Show></div>
+        <Show when={o.many}>{(verb) => <Yes tip={`${verb()} ${ticked().length || "nothing"}`} icon={o.danger ? "trash" : "tick"} word={String(ticked().length)} danger={o.danger} chord disabled={!ticked().length} press={takeAll} />}</Show></div>
     </Show>
   </div>;
 }
@@ -114,6 +114,6 @@ export function FolderBox(p: { o: PickFolder; done: Done<string> }) {
         <button class="dl-crumb" aria-label={c().path} onClick={() => { void open(c().path); }}>{c().name}</button></>}</For></div>
     <Filter rows={rows} name="Find a folder" hint="Type to find a folder" />
     <List rows={rows} slots={slots()} name="Folders" none={!at().path ? "" : at().names.length ? "Nothing found" : "No folders in here"} take={into} />
-    <div class="dl-foot"><More rows={rows} why={why()} /><button class="dl-btn" onClick={() => p.done(null)}>Cancel</button><button class="dl-btn main" disabled={!at().path} onClick={() => p.done(at().path)}>{yes()}</button></div>
+    <div class="dl-foot"><More rows={rows} why={why()} /><No press={() => p.done(null)} /><Yes tip={yes()} icon="project" word={p.o.yes.includes(" ") ? p.o.yes : at().path.split(/[\\/]/).pop()} chord disabled={!at().path} press={() => p.done(at().path)} /></div>
   </div>;
 }

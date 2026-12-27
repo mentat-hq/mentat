@@ -1,4 +1,5 @@
 // The two buttons of a question: icons with their key beside them, the words in the tip and for a screen reader.
+import { Show } from "solid-js";
 import { Icon } from "./dialogIcons";
 import { Keycap, MAC } from "./Keycap";
 
@@ -22,13 +23,18 @@ export function keySays(e: KeyboardEvent, box: HTMLElement | undefined, since: n
   return false;
 }
 
+interface Answer { tip: string; icon: string; press: (e: MouseEvent) => void; word?: string; danger?: boolean; chord?: boolean; disabled?: boolean }
+/** The yes: its icon, a word only where it names a thing (a folder, a count), and the key that counts. */
+export const Yes = (p: Answer) => {
+  const keys = () => (p.chord ? (MAC ? "Cmd Enter" : "Ctrl Enter") : "Enter");
+  return <button class={["yn yes", { danger: p.danger === true }]} disabled={p.disabled} data-tip={`${p.tip} (${keys().replace(" ", "+")})`} aria-label={p.tip} aria-keyshortcuts={p.chord ? (MAC ? "Meta+Enter" : "Control+Enter") : "Enter"}
+    onClick={(e) => p.press(e)}><Icon name={p.icon} /><Show when={p.word}><span class="yn-word">{p.word}</span></Show><Keycap keys={keys()} /></button>;
+};
+export const No = (p: { tip?: string; press: () => void }) => <button class="yn" data-tip={`${p.tip ?? "Cancel"} (Esc)`} aria-label={p.tip ?? "Cancel"} aria-keyshortcuts="Escape" onClick={() => p.press()}><Icon name="close" /><Keycap keys="Esc" /></button>;
+
 export const YesNo = (p: { yes: string; no?: string; icon?: string; danger?: boolean; answer: (yes: boolean) => void }) => {
   const since = performance.now();
   // Not the second half of a double-click on what stood there before. The keyboard answers through keySays.
-  const click = (yes: boolean, e: MouseEvent) => { if (!yes || !e.detail || (e.detail === 1 && performance.now() - since > SLIP)) p.answer(yes); };
-  return <span class="yns">
-    <button class="yn" data-tip={`${p.no ?? "Cancel"} (Esc)`} aria-label={p.no ?? "Cancel"} aria-keyshortcuts="Escape" onClick={(e) => click(false, e)}><Icon name="close" /><Keycap keys="Esc" /></button>
-    <button class={["yn yes", { danger: p.danger === true }]} data-tip={`${p.yes} (${p.danger ? (MAC ? "Cmd" : "Ctrl") + "+" : ""}Enter)`} aria-label={p.yes} aria-keyshortcuts={p.danger ? (MAC ? "Meta+Enter" : "Control+Enter") : "Enter"} onKeyUp={(e) => { if (e.key === " ") e.preventDefault(); }} onClick={(e) => click(true, e)}>
-      <Icon name={p.icon ?? "tick"} /><Keycap keys={p.danger ? (MAC ? "Cmd Enter" : "Ctrl Enter") : "Enter"} /></button>
-  </span>;
+  const yes = (e: MouseEvent) => { if (!e.detail || (e.detail === 1 && performance.now() - since > SLIP)) p.answer(true); };
+  return <span class="yns" onKeyUp={(e) => { if (e.key === " " && e.target instanceof Element && e.target.matches(".yes")) e.preventDefault(); }}><No tip={p.no} press={() => p.answer(false)} /><Yes tip={p.yes} icon={p.icon ?? "tick"} danger={p.danger} chord={p.danger} press={yes} /></span>;
 };

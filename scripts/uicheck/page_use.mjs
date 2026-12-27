@@ -141,7 +141,7 @@ async function main() {
     await click("#left .l-project .row"); await click(".l-pop button", "Open a folder");
     if (!(await spot("#dialogs .dl-label", "development"))) await shows("#dialogs .dl-label", "development");
     await click("#dialogs .dl-label", "development"); await click("#dialogs .dl-label", "wafer-maps");
-    await click("#dialogs .dl-btn.main", "Open wafer-maps");
+    await click("#dialogs .yn.yes", "wafer-maps");
     await shows(".l-box", "Do you trust this folder?");
   };
   await other();
