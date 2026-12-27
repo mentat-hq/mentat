@@ -6011,11 +6011,6 @@
     mountLeft: () => mountLeft
   });
 
-  // src/shared/chat/Logo.tsx
-  var _tmpl$17 = /* @__PURE__ */ template(`<svg><g class=lg-turn><g transform="rotate(-45 12 12)"><path class=lg-a d="M22 7 H10 Q7 7 7 10 V17"></path><path class=lg-b d="M2 17 H14 Q17 17 17 14 V7"></path></g><path class=lg-slash pathLength=1 d="M14 4.5 10 19.5"></svg>`, 2);
-  var _tmpl$28 = /* @__PURE__ */ template(`<svg><g class=lg-code><g transform="rotate(-45 12 12)"stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)"d="M22 7 H10 Q7 7 7 10 V17"></path><path transform="translate(2.1 2.1)"d="M2 17 H14 Q17 17 17 14 V7"></path></g><path d="M14 4.5 10 19.5"></svg>`, 2);
-  var LogoShapes = () => [_tmpl$17(), _tmpl$28()];
-
   // src/shared/dom.ts
   function closest(e, sel) {
     const x = e.target instanceof Element ? e.target.closest(sel) : null;
@@ -6084,8 +6079,8 @@
     projectName: () => projectName,
     step: () => step
   });
-  var _tmpl$18 = /* @__PURE__ */ template(`<div class=l-project><button class=row aria-haspopup=menu><span>`);
-  var _tmpl$29 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
+  var _tmpl$17 = /* @__PURE__ */ template(`<div class=l-project><button class=row aria-haspopup=menu><span>`);
+  var _tmpl$28 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
   var _tmpl$38 = /* @__PURE__ */ template(`<div class=row role=menuitem tabindex=-1><span></span><small></small><!>`);
   var _tmpl$48 = /* @__PURE__ */ template(`<i class=l-none>`);
   var _tmpl$57 = /* @__PURE__ */ template(`<button class=l-x tabindex=-1 data-tip="Forget this project">`);
@@ -6245,7 +6240,7 @@
   }
   var ProjectRow = (p) => {
     const off = () => p.busy ? "true" : void 0, why = () => p.busy ? BUSY : void 0;
-    var _el$ = _tmpl$18();
+    var _el$ = _tmpl$17();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     _el$2.addEventListener("click", () => {
@@ -6270,7 +6265,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$4 = _tmpl$29();
+          var _el$4 = _tmpl$28();
           var _el$5 = _el$4.firstChild;
           var _el$6 = _el$5.nextSibling;
           var _el$7 = _el$6.firstChild;
@@ -6500,15 +6495,15 @@
   }
 
   // src/app/Left.tsx
-  var _tmpl$19 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
-  var _tmpl$210 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
+  var _tmpl$18 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
+  var _tmpl$29 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
   var _tmpl$39 = /* @__PURE__ */ template(`<b class=state><!><!>`);
   var _tmpl$49 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
   var _tmpl$58 = /* @__PURE__ */ template(`<svg class=work role=img aria-label=Working viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6">`);
   var _tmpl$68 = /* @__PURE__ */ template(`<button class=l-x data-tip="Delete chat">`);
   var _tmpl$76 = /* @__PURE__ */ template(`<div class=l-back>`);
   var _tmpl$84 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linejoin=round><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"></path><g fill=currentColor stroke=none><circle cx=6.2 cy=7.8 r=.9></circle><circle cx=9.8 cy=7.8 r=.9>`);
-  var _tmpl$94 = /* @__PURE__ */ template(`<nav id=left aria-label=mentat><div class=l-mark><svg aria-hidden=true viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt></svg><span>mentat</span></div><div class=l-acts><!><!><!><!><!><!></div><div class=l-list role=group aria-label=Chats></div><!>`);
+  var _tmpl$94 = /* @__PURE__ */ template(`<nav id=left aria-label=mentat><div class=l-acts><!><!><!><!><!><!></div><div class=l-list role=group aria-label=Chats></div><!>`);
   var _tmpl$104 = /* @__PURE__ */ template(`<small class=l-n>`);
   var _tmpl$112 = /* @__PURE__ */ template(`<div class=day>`);
   var ROW5 = 30;
@@ -6583,7 +6578,7 @@
   }
   var Act = (p) => {
     const off = () => Boolean(p.leaves && got().busy);
-    var _el$ = _tmpl$19();
+    var _el$ = _tmpl$18();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     _el$.addEventListener("click", () => act(p.act));
@@ -6611,7 +6606,7 @@
   };
   var Chat = (p) => {
     const off = () => got().busy && !p.c.on;
-    var _el$4 = _tmpl$210();
+    var _el$4 = _tmpl$29();
     var _el$5 = _el$4.firstChild;
     var _el$6 = _el$5.nextSibling;
     var _el$7 = _el$6.nextSibling;
@@ -6697,28 +6692,25 @@
         var _el$15 = _tmpl$94();
         var _el$16 = _el$15.firstChild;
         var _el$17 = _el$16.firstChild;
-        var _el$18 = _el$16.nextSibling;
-        var _el$19 = _el$18.firstChild;
-        var _el$20 = _el$19.nextSibling;
-        var _el$22 = _el$20.nextSibling;
+        var _el$18 = _el$17.nextSibling;
+        var _el$20 = _el$18.nextSibling;
+        var _el$21 = _el$20.nextSibling;
+        var _el$22 = _el$21.nextSibling;
         var _el$23 = _el$22.nextSibling;
-        var _el$24 = _el$23.nextSibling;
+        var _el$24 = _el$16.nextSibling;
         var _el$25 = _el$24.nextSibling;
-        var _el$26 = _el$18.nextSibling;
-        var _el$27 = _el$26.nextSibling;
         ref(() => {
           return (e) => {
             side = e;
           };
         }, _el$15);
-        insert(_el$17, createComponent(LogoShapes, {}));
         insert(_el$15, createComponent(ProjectRow, {
           get busy() {
             return got().busy;
           },
           go: hide
-        }), _el$18);
-        insert(_el$18, createComponent(Act, {
+        }), _el$16);
+        insert(_el$16, createComponent(Act, {
           act: "new",
           name: "New chat",
           leaves: true,
@@ -6728,8 +6720,8 @@
               w: 1.4
             });
           }
-        }), _el$19);
-        insert(_el$18, createComponent(Act, {
+        }), _el$17);
+        insert(_el$16, createComponent(Act, {
           act: "find",
           name: "Search",
           tip: "Search chats",
@@ -6739,8 +6731,8 @@
               w: 1.4
             });
           }
-        }), _el$20);
-        insert(_el$18, createComponent(Act, {
+        }), _el$18);
+        insert(_el$16, createComponent(Act, {
           act: "ghost",
           name: "Ghost chat",
           tip: "Ghost chat: saves nothing",
@@ -6751,8 +6743,8 @@
           get children() {
             return _tmpl$84();
           }
-        }), _el$22);
-        insert(_el$18, createComponent(Act, {
+        }), _el$20);
+        insert(_el$16, createComponent(Act, {
           act: "overview",
           name: "Overview",
           get children() {
@@ -6761,8 +6753,8 @@
               w: 1.4
             });
           }
-        }), _el$23);
-        insert(_el$18, createComponent(Act, {
+        }), _el$21);
+        insert(_el$16, createComponent(Act, {
           act: "files",
           name: "Files",
           tip: "Open a file",
@@ -6772,14 +6764,14 @@
               w: 1.4
             });
           }
-        }), _el$24);
-        insert(_el$18, createComponent(Act, {
+        }), _el$22);
+        insert(_el$16, createComponent(Act, {
           act: "changes",
           name: "Changes",
           tip: "Files changed since the commit",
           get end() {
-            var _el$28 = _tmpl$104();
-            insert(_el$28, (() => {
+            var _el$26 = _tmpl$104();
+            insert(_el$26, (() => {
               var _c$5 = memo(() => {
                 return changed2() > 999;
               });
@@ -6787,7 +6779,7 @@
                 return _c$5() ? "999+" : changed2() || "";
               };
             })());
-            return _el$28;
+            return _el$26;
           },
           get children() {
             return createComponent(LineIcon, {
@@ -6795,13 +6787,13 @@
               w: 1.4
             });
           }
-        }), _el$25);
+        }), _el$23);
         ref(() => {
           return (e) => {
             list2 = e;
           };
-        }, _el$26);
-        insert(_el$26, createComponent(For, {
+        }, _el$24);
+        insert(_el$24, createComponent(For, {
           get each() {
             return rows();
           },
@@ -6810,11 +6802,11 @@
             return memo(() => {
               return !!c().head;
             })() ? (() => {
-              var _el$29 = _tmpl$112();
-              insert(_el$29, () => {
+              var _el$27 = _tmpl$112();
+              insert(_el$27, () => {
                 return c().head;
               });
-              return _el$29;
+              return _el$27;
             })() : void 0;
           }), createComponent(Chat, { get c() {
             return c();
@@ -6829,7 +6821,7 @@
               w: 1.4
             });
           }
-        }), _el$27);
+        }), _el$25);
         return _el$15;
       })(),
       createComponent(TrustBox, {})
