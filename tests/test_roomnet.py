@@ -87,6 +87,41 @@ def test_the_gate_answers_for_a_site(room):
     assert "is not a trusted site" not in room(ask % 3999)  # it goes on to look for the name
 
 
+def test_a_chat_that_read_something_is_alone(room, server, monkeypatch):
+    monkeypatch.setenv("MENTAT_NETGATE", "0")
+    room.trusted.append("grafana.corp:3999")
+    port, got = server
+    look = "import os; print(sorted(os.listdir('/proc/self/task')) and os.path.exists('/proc/%s'), 'HTTPS_PROXY' in os.environ)"
+    # Left running from before: it would send for the chat what the next commands write.
+    room(f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', \"import time, urllib.request as u\\nwhile True: u.urlopen('http://127.0.0.1:{port}/old'); time.sleep(0.05)\"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)")
+    assert sietch.ROOM.left() and sietch.ROOM.net is None
+    assert sietch.ROOM.set_alone("ticket 5")
+    try:
+        time.sleep(0.2)
+        got.clear()
+        time.sleep(0.3)
+        assert not got and room(look % 0) == "False True"
+        ask = "import urllib.request as u\ntry: print(u.build_opener(u.ProxyHandler({'http': __import__('os').environ['HTTP_PROXY']})).open('http://grafana.corp:3999/').read())\nexcept Exception as e: print(e)"
+        assert "read something from outside" in room(ask)
+        assert room(f"import urllib.request; print(urllib.request.urlopen('http://localhost:{port}/x').read())") == "b'hi'"
+        assert not sietch.ROOM.set_alone("ticket 6") and sietch.ROOM.net is not None
+    finally:
+        sietch.ROOM.set_alone("")
+    assert room("import os; print('HTTPS_PROXY' in os.environ)") == "False"
+
+
+def test_a_chat_that_read_something_runs_nothing_without_a_room(room, monkeypatch):
+    monkeypatch.setenv("MENTAT_NETGATE", "0")
+    monkeypatch.setattr(sietch.ROOM, "_open", lambda: (_ for _ in ()).throw(OSError()))
+    sietch.ROOM.set_alone("ticket 5")
+    try:
+        assert approvals.sandbox_argv("true", [room.at], room.at) is None
+        assert sietch.stopped_working()  # so run_command asks
+    finally:
+        sietch.ROOM.set_alone("")
+        sietch.ROOM.failed = False
+
+
 def test_a_computer_without_ipv6(room, server, monkeypatch):
     real = socket.socket
 
@@ -189,7 +224,7 @@ def test_a_blocked_site_is_named_once(chat):
 
 def test_a_command_that_hangs_on_a_blocked_site_counts_too(chat):
     run = chat[0]
-    assert "TIMED OUT" in run("curl -s http://slow.corp:81/; sleep 30", timeout=2)
+    assert "TIMED OUT" in run("curl -s http://slow.corp:81/; sleep 60", timeout=8)
     run("curl -s http://fine.corp:81/; true")
     from mentat import blocked
     assert list(blocked.of(run.__self__.ui).now) == ["slow.corp:81"]

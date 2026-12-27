@@ -157,9 +157,7 @@
       "wait": "s.split === 1 && s.worker && s.worker.title === 'Make the rail dots amber' && s.worker.steps.length >= 3",
       "timeout": 10000
     },
-    {
-      "sleep": 400
-    },
+    {"settle": true},
     {
       "assert": "s.workerRect[0] === 0 && s.workerRect[1] === innerWidth",
       "msg": "narrow: the transcript covers the sidebar as a drill-down page"
