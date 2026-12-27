@@ -6,7 +6,6 @@ import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
 import type { ChatRow } from "../shared/chats";
 import { LineIcon } from "../shared/chat/icons";
-import { LogoShapes } from "../shared/chat/Logo";
 import { closest, watch } from "../shared/dom";
 import { openChanges } from "./Files";
 import { ask, hear, local, post, tell } from "./host";
@@ -92,7 +91,6 @@ const Left = () => {
   return <>
     <div class="l-back" onClick={hide} />
     <nav ref={(e) => { side = e; }} id="left" aria-label="mentat">
-      <div class="l-mark"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><LogoShapes /></svg><span>mentat</span></div>
       <ProjectRow busy={got().busy} go={hide} />
       <div class="l-acts">
         <Act act="new" name="New chat" leaves><LineIcon d="M8 3v10M3 8h10" w={1.4} /></Act>
