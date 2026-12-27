@@ -25,6 +25,7 @@ from pathlib import Path
 
 from . import plan as plan_mod
 from . import modes as modes_mod
+from . import worktree as worktree_mod
 from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, runlog
 from . import steer as steer_mod
@@ -2412,6 +2413,8 @@ class JsonUI(TerminalUI):
                 elif kind == "person_saved":  # at once: the run may be about to write the same file
                     for at in {id(a): a for a in (agent, orchestrator and orchestrator.active_worker) if a}.values():
                         at.ws.person_saved(str(msg.get("path") or ""))
+                    if orchestrator is not None and orchestrator.worktree is not None:
+                        worktree_mod.person_saved(orchestrator.worktree, str(msg.get("path") or ""))
                 elif kind == "unsteer":
                     sid = msg.get("id")
                     taken = agent.remove_steer(sid)

@@ -4684,6 +4684,7 @@
     give: () => give,
     gone: () => gone,
     mark: () => mark,
+    mayLeave: () => mayLeave,
     mountEditor: () => mountEditor,
     saveAll: () => saveAll,
     savesOf: () => savesOf
@@ -4763,11 +4764,44 @@
         else d.why = is.why ?? d.why;
       }
       d.busy = null;
-      if (!d.open && !waits(d)) docs.delete(d.path);
+      closed(d);
       show2();
     });
     await d.busy;
   }
+  function closed(d) {
+    if (d.open || docs.get(d.path) !== d) return;
+    const name = d.path.split(/[\\/]/).pop() ?? d.path, id = "unsaved " + d.path;
+    if (!waits(d)) {
+      docs.delete(d.path);
+      notice({
+        notice: id,
+        text: "",
+        gone: true
+      });
+      return;
+    }
+    notice({
+      notice: id,
+      level: "warn",
+      text: `${name} isn't saved. ${d.clash ? "It changed while you typed." : d.why}`,
+      act: {
+        label: "Open it",
+        press: () => tell({
+          type: "open_path",
+          path: d.path
+        })
+      }
+    });
+  }
+  async function mayLeave() {
+    await Promise.race([saveAll(), late()]);
+    const left2 = unsaved().map((d) => d.path.split(/[\\/]/).pop());
+    return !left2.length || await confirm(`${left2.slice(0, 3).join(", ")}${left2.length > 3 ? " and more" : ""} can't be saved. What you typed there is lost when another project opens.`, "Open anyway", true);
+  }
+  var late = () => new Promise((done) => {
+    window.setTimeout(done, PATIENCE);
+  });
   async function saveAll() {
     await Promise.all(unsaved().map(save));
   }
@@ -4940,9 +4974,11 @@
     window.mentatEditor?.forget();
   }
   function mountEditor() {
-    const held2 = /* @__PURE__ */ new WeakSet(), late2 = () => new Promise((done) => {
-      window.setTimeout(done, PATIENCE);
-    });
+    const held2 = /* @__PURE__ */ new WeakSet();
+    if (window.mentatPage) window.mentatPage.unsaved = () => unsaved().map((d) => ({
+      path: d.path,
+      text: d.ed?.text() ?? ""
+    }));
     let before3 = null;
     for (const type2 of [
       "task",
@@ -4955,7 +4991,7 @@
     ]) local(type2, (m) => {
       if (held2.has(m) || !before3 && !unsaved().some((d) => !d.clash && !d.locked && !d.why)) return false;
       held2.add(m);
-      const mine = Promise.race([Promise.all([before3, saveAll()]), late2()]).then(() => {
+      const mine = Promise.race([Promise.all([before3, saveAll()]), late()]).then(() => {
         if (before3 === mine) before3 = null;
         post(m);
       });
@@ -4980,7 +5016,6 @@
     FileText: () => FileText,
     closeFind: () => closeFind,
     focusText: () => focusText,
-    inView: () => inView,
     openFind: () => openFind,
     startAt: () => startAt,
     stayAt: () => stayAt,
@@ -5740,6 +5775,7 @@
         type: "file",
         path: now4.path
       }), list3 = loadChanges(), got2 = await wait2;
+      await calm(now4.path);
       if (mine !== turn) return;
       if (saves !== savesOf(now4.path)) {
         void load2();
@@ -6369,6 +6405,7 @@
     if (opening || path === now3().path) return;
     opening = true;
     try {
+      if (!await mayLeave()) return;
       let got2 = await ask({
         type: "project_open",
         path
@@ -6828,7 +6865,7 @@
   var start = 0;
   var over2 = "";
   var before2 = 0;
-  var late = null;
+  var late2 = null;
   var want = "";
   var treeMode = mode;
   var changedCount = () => states().size;
@@ -6898,10 +6935,10 @@
     const slot = shown2().findIndex(({ r }) => r.path === held2), was = Math.min(from3(), most()), its = untrack(() => rowsOf(next2));
     const to = slot < 0 ? was : hold2(its, held2, slot, fits(), was);
     if (under() && slot >= 0 && its[to + slot]?.path !== held2) {
-      late = next2;
+      late2 = next2;
       return;
     }
-    late = null;
+    late2 = null;
     still(() => {
       setListing(next2);
       setFrom(to);
@@ -6929,8 +6966,8 @@
   function showTree(to) {
     setMode(to);
     setTyped("");
-    if (late) setListing(late);
-    late = null;
+    if (late2) setListing(late2);
+    late2 = null;
     over2 = want = "";
     flush();
     setFrom(0);
@@ -7250,7 +7287,7 @@
     _el$9.addEventListener("wheel", (e) => by(e.deltaMode ? e.deltaY * ROW4 : e.deltaY));
     _el$9.addEventListener("pointerleave", () => {
       over2 = "";
-      if (late) calmly(late);
+      if (late2) calmly(late2);
       if (want) reveal(want);
     });
     ref(() => {
@@ -7358,7 +7395,7 @@
       clearTimeout(soon2);
       soon2 = 0;
       busy = Promise.resolve();
-      late = null;
+      late2 = null;
       over2 = want = "";
       start = 0;
       setListing(null);
@@ -7847,7 +7884,10 @@
     stop: () => chat("stop"),
     last: () => chat("last"),
     next: () => chat("next"),
-    close: closeFile,
+    close: () => {
+      if (page2.contains("set-open")) chat("open");
+      else closeFile();
+    },
     part
   };
   function mountKeys() {
@@ -7856,7 +7896,8 @@
       if (!what) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (at3("#dialogs .dl-over") || e.repeat && what !== "last" && what !== "next") return;
+      if (at3("#dialogs .dl-over, .l-trust") || e.repeat && what !== "last" && what !== "next") return;
+      closePopup();
       if (page2.contains("set-open") && !["settings", "find", "stop", "close"].includes(what)) {
         if (what === "part") return;
         chat("open");

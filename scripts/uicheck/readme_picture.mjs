@@ -58,7 +58,7 @@ async function main() {
   await said("it is >=");
   await rest();
   await press("#left button", "Changes");
-  await press("#fileView .fv-row", "checkout.py");
+  await press("#left .t-rows .row", "checkout.py");
   await until("the change", () => run('document.querySelector("#fileView").innerText.includes(">= FREE")'));
   await run("document.activeElement?.blur()");
   fs.mkdirSync(to, { recursive: true });

@@ -10,6 +10,8 @@ Commits, in the order of their pull requests (each at most 400 lines, 15 files):
 5. The old list of changes goes.
 6. Large size, and the shortcuts (`ui/src/shared/keys.ts`). 17 files: two pull requests.
 
+7. Fixes after Fable's review of 3 to 6 (each goes into the pull request of its commit): a save names the very file it was read from, linked projects, going back names the person's own changes, unsaved text is never dropped in silence.
+
 Checks: `node scripts/uicheck/page_use.mjs`, `page_edit.mjs`, `page_keys.mjs`, `editor.mjs`.
 
 Next: the pearl light theme on every screen; Jan 1 tabs and path row; Jan 2 Python help with ty; Jan 3 CodeMirror's merge view for changes; Jan 5 bottom line with errors; the person's own VS Code keys. Pictures and values are in the project's files, `web-page/`.

@@ -43,6 +43,8 @@ async function main() {
   ok(await mode() === was, "Ctrl+. takes the next mode, all the way round");
   await key(",", CTRL); await until("Settings", () => run(`document.body.classList.contains("set-open")`)); await key("i", CTRL + ALT); await at("#input");
   ok(await run(`!document.body.classList.contains("set-open")`), "Ctrl+, opens Settings");
+  await key(",", CTRL); await key("w", CTRL);
+  ok(await run(`!document.body.classList.contains("set-open") && Boolean(document.querySelector("#fileView .cm-content"))`), "Ctrl+W there closes Settings, not the file under it");
 
   // ---- large ----
   const now = async () => ({ left: await box("#left"), chat: await box(".composer-wrap"), line: await box("#fileView .cm-line"), file: await box("#fileView") });

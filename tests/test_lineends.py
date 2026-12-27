@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, lineends
+from mentat import agent, lineends, links, rewind, worktree
 
 CRLF = b"x = 1\r\ny = 5\r\nz = 6\r\n"
 
@@ -223,3 +223,31 @@ def test_a_file_the_person_saved_is_read_before_it_is_written_over(tmp_path: Pat
     assert "Read it with read_file first" in a.ws.write_file("a.txt", "two\n") and f.read_text() == "mine\n"
     a.ws.read_file("a.txt")
     assert a.ws.write_file("a.txt", "two\n").startswith("updated")
+
+
+def test_a_saved_file_of_a_linked_project_is_read_again_too(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (a := tmp_path / "etl").mkdir()
+    (b := tmp_path / "front").mkdir()
+    (a / "a.txt").write_text("one\n")
+    ws = agent.Workspace(links.folder([a, b]), _UI())
+    ws.read_file("etl/a.txt")
+    (a / "a.txt").write_text("mine\n")
+    ws.person_saved(str((a / "a.txt").resolve()))
+    assert "Read it with read_file first" in ws.write_file("etl/a.txt", "two\n")
+
+
+def test_going_back_says_that_the_persons_own_change_goes_too(tmp_path: Path):
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *a], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()  # noqa: E731
+    git("init", "-q", "-b", "main")
+    for name in ("a.txt", "b.txt"):
+        (tmp_path / name).write_text("one\n")
+    git("add", ".")
+    git("commit", "-qm", "x")
+    wt = worktree.Worktree(tmp_path, "main", start := git("rev-parse", "HEAD"), tmp_path)
+    (tmp_path / "b.txt").write_text("mentat\n")
+    (tmp_path / "a.txt").write_text("mine\n")
+    worktree.person_saved(wt, str(tmp_path / "a.txt"))
+    worktree.person_saved(wt, "/elsewhere/c.txt")
+    worktree.checkpoint(wt, "step 1")
+    assert rewind._risks(wt, start) == ["What you changed yourself in a.txt goes too."] and rewind._risks(wt, git("rev-parse", "HEAD")) is None

@@ -20,7 +20,7 @@ let area: HTMLDivElement | undefined, all = false;  // all: Ctrl+A, also what is
 export const focusText = (): void => area?.focus({ preventScroll: true });
 /** The line of the file at the top of the view. */
 export const topLine = (sheet: Sheet): number => sheet.line(Math.ceil((area?.scrollTop ?? 0) / ROW)).now;
-export const inView = (row: number): boolean => { const y = row * ROW - (area?.scrollTop ?? 0); return y >= 0 && y + ROW <= (area?.clientHeight ?? 0); };
+const inView = (row: number): boolean => { const y = row * ROW - (area?.scrollTop ?? 0); return y >= 0 && y + ROW <= (area?.clientHeight ?? 0); };
 const scrollTo = (y: number, x?: number): void => {
   if (!area) return;
   area.scrollTop = Math.max(0, y);

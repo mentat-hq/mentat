@@ -4,6 +4,7 @@
 import { createSignal, flush, onCleanup, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Editor } from "../editor/editor";
+import { confirm, notice } from "./Dialogs";
 import { ask, local, post, tell } from "./host";
 import type { Msg } from "./host";
 
@@ -66,11 +67,25 @@ async function save(d: Doc): Promise<void> {
       if (is.text !== undefined) give(d.path, { ...is, text: is.text }); else d.why = is.why ?? d.why;
     }
     d.busy = null;
-    if (!d.open && !waits(d)) docs.delete(d.path);
+    closed(d);
     show();
   });
   await d.busy;
 }
+/** After a save of a file that is closed already: what couldn't be saved isn't given up in silence. */
+function closed(d: Doc): void {
+  if (d.open || docs.get(d.path) !== d) return;
+  const name = d.path.split(/[\\/]/).pop() ?? d.path, id = "unsaved " + d.path;
+  if (!waits(d)) { docs.delete(d.path); notice({ notice: id, text: "", gone: true }); return; }
+  notice({ notice: id, level: "warn", text: `${name} isn't saved. ${d.clash ? "It changed while you typed." : d.why}`, act: { label: "Open it", press: () => tell({ type: "open_path", path: d.path }) } });
+}
+/** Before another project opens: false when the person would rather look after what can't be saved. */
+export async function mayLeave(): Promise<boolean> {
+  await Promise.race([saveAll(), late()]);
+  const left = unsaved().map((d) => d.path.split(/[\\/]/).pop());
+  return !left.length || await confirm(`${left.slice(0, 3).join(", ")}${left.length > 3 ? " and more" : ""} can't be saved. What you typed there is lost when another project opens.`, "Open anyway", true);
+}
+const late = (): Promise<void> => new Promise((done) => { window.setTimeout(done, PATIENCE); });
 /** Everything typed, now. */
 export async function saveAll(): Promise<void> { await Promise.all(unsaved().map(save)); }
 /** Before a file is read, so that the answer isn't older than the last save. */
@@ -162,7 +177,8 @@ export function drop(): void {
 }
 
 export function mountEditor(): void {
-  const held = new WeakSet<Msg>(), late = (): Promise<void> => new Promise((done) => { window.setTimeout(done, PATIENCE); });
+  const held = new WeakSet<Msg>();
+  if (window.mentatPage) window.mentatPage.unsaved = () => unsaved().map((d) => ({ path: d.path, text: d.ed?.text() ?? "" }));  // when mentat has stopped (page/host.js)
   let before: Promise<void> | null = null;  // what waits for a save goes out in its order
   for (const type of ["task", "steer", "answer", "approval", "retry", "project_open", "project_trust"]) local(type, (m) => {
     if (held.has(m) || (!before && !unsaved().some((d) => !d.clash && !d.locked && !d.why))) return false;

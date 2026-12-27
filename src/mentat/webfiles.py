@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import base64
 import contextlib
-import hashlib
 import os
 import re
 import shutil
@@ -436,9 +435,19 @@ class Files:
 
     def _save(self, path: str, text, rev) -> str:
         real = self._find(path)
-        new = filesave.save(str(real), text, rev, self._ours())
+        place, _, was = rev.partition("-") if isinstance(rev, str) else ("", "", "")
+        # The same path can mean another file by now: mentat's own copy of it, or another project with the same bytes.
+        new = filesave.save(str(real), text, was if place == self._place(real) else "", self._ours())
         self.host.tell({"type": "person_saved", "path": str(real)})
-        return new
+        return self._rev(real, new)
+
+    @staticmethod
+    def _place(real: Path) -> str:
+        return filesave.rev(os.fsencode(real))[:16]
+
+    def _rev(self, real: Path, version: str) -> str:
+        """What a change of a file starts from: which file, and which version of it."""
+        return f"{self._place(real)}-{version}"
 
     def _file(self, path: str) -> dict:
         real, data, why = self._look(path)
@@ -455,7 +464,7 @@ class Files:
             why = why or "Its bytes aren't clean text, so a change would damage it."
         enc = lineends.decode(data)[1][1] if whole and exact else ""
         return {"text": text, "more": not whole, "eol": lineends.kind(data), "enc": enc, "where": self._where(real), "write": not why,
-                **({"locked": why} if why else {"rev": hashlib.sha256(data).hexdigest()})}  # rev: what a change of it starts from
+                **({"locked": why} if why else {"rev": self._rev(real, filesave.rev(data))})}
 
     @staticmethod
     def _where(p: Path) -> str:

@@ -109,6 +109,9 @@ def _risks(wt: worktree_mod.Worktree, target: str) -> list[str] | None:
         _, out = worktree_mod.git(wt.path, "status", "--porcelain", "--ignore-submodules=dirty")
         n = len([ln for ln in out.splitlines() if ln.strip()])
         risks.append(f"{n} file{'s' if n != 1 else ''} changed outside mentat since its last step.")
+    _, out = worktree_mod.git(wt.path, "diff", "--name-only", "--no-renames", "-z", target)
+    if yours := sorted(wt.person & set(out.split("\0"))):
+        risks.append(f"What you changed yourself in {', '.join(yours[:3])}{' and more' if len(yours) > 3 else ''} goes too.")
     _, log = worktree_mod.git(wt.path, "log", "--format=%s", f"{target}..HEAD")
     own = [s for s in log.splitlines() if s and not s.startswith(worktree_mod.CHECKPOINT_PREFIX)]
     if own:

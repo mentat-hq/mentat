@@ -4,6 +4,7 @@ import { closest } from "../shared/dom";
 import { FolderIcon } from "./filetypes";
 import { LineIcon } from "../shared/chat/icons";
 import { notice, pick, pickFolder } from "./Dialogs";
+import { mayLeave } from "./Editor";
 import { ask, hear, post, tell } from "./host";
 
 interface Project { path: string; name: string; last: number }
@@ -41,6 +42,7 @@ async function open(path: string): Promise<void> {
   if (opening || path === now().path) return;
   opening = true;
   try {
+    if (!(await mayLeave())) return;
     let got = await ask<Opened>({ type: "project_open", path });
     if (got.type === "project_ask") {
       const at = got.path ?? path, yes = await question(at, got.name || last(at));

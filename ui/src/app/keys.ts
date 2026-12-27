@@ -3,6 +3,7 @@ import { actOf } from "../shared/keys";
 import { closeFile, focusFile } from "./Files";
 import { post, tell } from "./host";
 import { act, focusLeft } from "./Left";
+import { closePopup } from "./leftProjects";
 import { focusTree, treeMode } from "./Tree";
 
 const MAC = navigator.platform.startsWith("Mac");
@@ -32,7 +33,7 @@ function part(): void {
 const DOES: Record<string, () => void> = {
   find: () => post({ type: "open_file_pick" }), files: () => tree("files"), changes: () => tree("changes"), settings: () => act("settings"),
   new: () => act("new"), box: toBox, mode: () => chat("mode"), models: () => tell({ type: "open_settings", key: "model" }), stop: () => chat("stop"),
-  last: () => chat("last"), next: () => chat("next"), close: closeFile, part,
+  last: () => chat("last"), next: () => chat("next"), close: () => { if (page.contains("set-open")) chat("open"); else closeFile(); }, part,
 };
 
 export function mountKeys(): void {
@@ -40,7 +41,8 @@ export function mountKeys(): void {
     const what = e.isComposing ? "" : actOf(e, document.activeElement?.id === "input", MAC);
     if (!what) return;
     e.preventDefault(); e.stopImmediatePropagation();  // the browser would print, or close the window
-    if (at("#dialogs .dl-over") || (e.repeat && what !== "last" && what !== "next")) return;
+    if (at("#dialogs .dl-over, .l-trust") || (e.repeat && what !== "last" && what !== "next")) return;
+    closePopup();
     // Settings lies over all of the page.
     if (page.contains("set-open") && !["settings", "find", "stop", "close"].includes(what)) { if (what === "part") return; chat("open"); }
     DOES[what]?.();

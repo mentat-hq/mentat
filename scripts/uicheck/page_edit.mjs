@@ -98,6 +98,21 @@ async function main() {
   ok(!(await code()).includes("secret") && (await text(".fv-foot")).includes("hidden"), "a file that can't be changed says why");
   await shot("env");
   await click("#fileView button", "Close"); await gone("#fileView");
+
+  // What can't be saved is never given up in silence.
+  await open("cart.py", "items"); await typing(); await key("a", CTRL); await write("lost = 1\n");
+  fs.writeFileSync(file("cart.py"), "theirs = 1\n");
+  await click("#fileView button", "Close"); await gone("#fileView");
+  await shows("#notices", "cart.py isn't saved. It changed while you typed."); await shot("notice");
+  await click("#notices button", "Open it"); await shows(".fv-clash", "This file changed while you typed.");
+  ok((await code()).trim() === "lost = 1", "a closed file that couldn't be saved says so and opens again with what was typed");
+  await click("#left button", "shop"); await click(".l-pop .row", "Open a folder"); await shows("#dialogs", "Open a folder");
+  await click("#dialogs button", "Open"); await shows("#dialogs", "cart.py can't be saved."); await shot("leave");
+  await key("Escape"); await gone("#dialogs .dl-over");
+  ok((await code()).trim() === "lost = 1", "another project doesn't open over it without a yes");
+  web.kill();
+  await until("the last words", () => run(`document.querySelector(".page-typed")?.value === "lost = 1\\n"`)); await shot("over");
+  ok(true, "when mentat stops, what isn't saved stays on the page to copy");
   ok(!b.errors.length, "no script errors" + (b.errors.length ? ": " + b.errors[0] : ""));
   b.close();
 }

@@ -12,7 +12,7 @@ import { FileIcon } from "./fileicons";
 import type { FileIconName } from "./fileicons";
 import { diffSheet } from "./filesheet";
 import type { Sheet } from "./filesheet";
-import { closeFind, FileText, focusText, inView, openFind, startAt, stayAt, topLine } from "./FileText";
+import { closeFind, FileText, focusText, openFind, startAt, stayAt, topLine } from "./FileText";
 import { ask, hear, local, post, tell } from "./host";
 import type { Msg } from "./host";
 
@@ -78,7 +78,6 @@ export function openFile(path: string, line = 0): void { if (path) go({ view: "f
 export function openChange(path: string): void { go({ view: "change", path }); }
 /** The open file, as the project names it. "" when there is none. */
 export const openPath = (): string => { const now = at(); return now ? short(now.path) : ""; };
-/** One line back: from a file to the list it came from, from there to the chat. */
 /** The change of the open file, or all of it, at the same place. */
 function turnTo(view: "file" | "change", line = 0): void {
   const now = at(), sheet = body()?.sheet;
@@ -106,6 +105,7 @@ async function load(): Promise<void> {
   if (now.view === "file") {
     await calm(now.path);
     const saves = savesOf(now.path), wait = ask<{ text?: string; more?: boolean; picture?: string; rev?: string; locked?: string }>({ type: "file", path: now.path }), list = loadChanges(), got = await wait;
+    await calm(now.path);  // a save that this answer already shows
     if (mine !== turn) return;
     if (saves !== savesOf(now.path)) { void load(); return; }  // from before a save
     if (got.text !== undefined) show({ file: { path: now.path, got: { ...got, text: got.text } }, more: got.more ?? false });

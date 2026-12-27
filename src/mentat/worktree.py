@@ -51,6 +51,7 @@ class Worktree:
     detached: bool = False  # True when `branch` is checked out elsewhere; push with HEAD:<branch>
     asked: str = ""         # the branch the task named, when there was none of that name and this is a new one
     checkpoints: list[dict] = field(default_factory=list)
+    person: set[str] = field(default_factory=set)  # files that the person saved here in mentat's page, since mentat started
 
     @property
     def root(self) -> Path:
@@ -65,6 +66,13 @@ class Worktree:
         if self.asked:
             d["asked"] = self.asked
         return d
+
+
+def person_saved(wt: Worktree, path: str) -> None:
+    """The person changed this file: going back past it asks first (rewind.py)."""
+    for t in [wt] if isinstance(wt, Worktree) else wt.each().values():
+        if (top := t.path.resolve()) in Path(path).parents:
+            t.person.add(Path(path).relative_to(top).as_posix())
 
 
 def toplevel(root: Path) -> Path | None:

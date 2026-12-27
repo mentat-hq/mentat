@@ -347,11 +347,10 @@ def test_the_host_hands_these_messages_over_and_the_agent_keeps_the_rest(host):
 
 
 def test_a_file_says_what_a_change_of_it_would_start_from(host, home):
-    import hashlib
     crlf = host.project / "w.txt"
     crlf.write_bytes(b"one\r\ntwo\r\n")
     got = ask(host, "file", path="w.txt")
-    assert (got["text"], got["eol"], got["write"], got["rev"]) == ("one\ntwo\n", "crlf", True, hashlib.sha256(crlf.read_bytes()).hexdigest())
+    assert (got["text"], got["eol"], got["write"], got["rev"]) == ("one\ntwo\n", "crlf", True, host.files._rev(crlf, webfiles.filesave.rev(crlf.read_bytes())))
     crlf.write_bytes(b"one\r\ntwo\n")
     assert ask(host, "file", path="w.txt")["eol"] == "mixed" and ask(host, "file", path="a.py")["eol"] == "lf"
     (host.project / "big.txt").write_text("x\n" * webfiles.TEXT)
@@ -428,6 +427,19 @@ def test_what_the_person_types_is_saved_and_the_agent_hears_of_it(host):
     assert host.files.saves({"type": "file_save"}) and not host.files.saves({"type": "file"})
 
 
+def test_a_save_never_lands_in_another_copy_with_the_same_bytes(host, home):
+    got = ask(host, "file", path="a.py")
+    tree = host.project / ".mentat" / "worktrees" / "fix-it"
+    git(host.project, "worktree", "add", "-q", str(tree), "-b", "fix")
+    host.work = tree  # the agent's first edit made its own copy
+    assert ask(host, "file_save", path="a.py", text="mine\n", rev=got["rev"])["changed"]
+    host.work = None
+    git(home, "clone", "-q", str(host.project), "q")
+    host._work_in([home / "q"])
+    assert ask(host, "file_save", path="a.py", text="mine\n", rev=got["rev"])["changed"]
+    assert {(at / "a.py").read_text() for at in (host.project, tree, home / "q")} == {"one\ntwo\n"}
+
+
 def test_an_agent_that_does_not_run_is_not_started_by_a_save(host):
     ask(host, "file_save", path="a.py", text="x\n", rev=ask(host, "file", path="a.py")["rev"])
     assert host.proc is None and (host.project / "a.py").read_text() == "x\n"
@@ -446,5 +458,5 @@ def test_a_file_that_cant_be_saved_says_so_before_anyone_types(host, home):
     for name in names:
         got = ask(host, "file", path=name)
         assert got["text"] and not got["write"] and got["locked"].endswith(".") and "rev" not in got, name
-        rev = webfiles.filesave.rev((host.project / name).read_bytes())
+        rev = host.files._rev(host.project / name, webfiles.filesave.rev((host.project / name).read_bytes()))
         assert ask(host, "file_save", path=name, text="2\n", rev=rev)["why"] == got["locked"]

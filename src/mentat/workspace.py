@@ -840,7 +840,7 @@ class Workspace:
     def person_saved(self, path: str) -> None:
         """The person changed this file in mentat's page: it has to be read again before all of it may be written over."""
         if os.path.isabs(path):
-            self.unread.add(Path(path))
+            self.unread.add(links.back(self.root, Path(path)))
 
     def list_files(self, path: str = ".") -> str:
         start = self.path(path)
