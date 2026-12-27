@@ -108,4 +108,4 @@ def test_a_source_cant_escape_the_types(tmp_path, line, why):
 def test_the_development_build_warns_and_the_shipped_one_is_silent(tmp_path):
     subprocess.run(["node", ROOT / "ui/build.mjs", "--dev", tmp_path], check=True)
     assert "STRICT_READ_UNTRACKED" in (tmp_path / "views.js").read_text() and "STRICT_READ_UNTRACKED" in (tmp_path / "app.js").read_text()
-    assert "STRICT_READ_UNTRACKED" not in (ROOT / "src/mentat/page/media/views.js").read_text()
+    assert "STRICT_READ_UNTRACKED" not in (ROOT / "src/mentat/page/media/views.js").read_text() + (ROOT / "src/mentat/page/app.js").read_text()

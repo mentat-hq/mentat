@@ -43,7 +43,7 @@ import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { engineEnv, homeEnv, writePrefill, REAL_MODEL } from "./engine_env.mjs";
+import { writePrefill, REAL_MODEL } from "./engine_env.mjs";
 import { mouseStep } from "./mouse.mjs";
 import net from "node:net";
 import { ADDRESS, anyPort, pageHome, python } from "./page_start.mjs";

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import approvals, cli, roomnet, sietch, tui, web, webhost
+from mentat import approvals, cli, devchannel, roomnet, sietch, tui, web, webhost
 from mentat.webstate import State
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -324,6 +324,30 @@ def test_a_yes_counts_only_for_the_folder_that_was_asked_about(host, store, tmp_
     host.on_message({"type": "project_trust", "path": str(tmp_path / "b"), "yes": True})
     answer(host, "projects", {"type": "projects"})
     assert tui.trusted_folders() == [] and host.folders == [tmp_path]
+    late = answer(host, "project", {"type": "project_trust", "id": "p9", "path": str(tmp_path / "b"), "yes": True})
+    assert late["id"] == "p9" and "changed" in late["why"]  # the page isn't left waiting
+
+
+def test_a_request_that_breaks_still_gets_its_answer(host, monkeypatch):
+    part = next(p for p in host.parts if "projects" in p.KINDS)
+    monkeypatch.setattr(part, "handle", lambda m: 1 / 0)
+    assert "division" in answer(host, "failed", {"type": "projects", "id": "p7"})["why"]
+
+
+def test_a_tried_mentat_never_takes_the_ports_of_yours(tmp_path, monkeypatch):
+    asked = []
+
+    def door(page, files, take, wsl, ports):
+        asked.append(ports)
+        raise web.PortsTaken("taken")
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(web, "Door", door)
+    monkeypatch.setattr(devchannel, "my_dir", lambda: tmp_path / "tried")
+    for sha in ("", "abc"):
+        monkeypatch.setattr(devchannel, "is_me", lambda sha=sha: sha)
+        webhost.run([tmp_path], wsl=False, browser=False)
+    assert asked == [web.PORTS, (0,)]
 
 
 @pytest.mark.parametrize("path, why", [(str(Path.home()), "home folder"), ("/no/such/folder", "isn't there")])

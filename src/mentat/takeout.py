@@ -313,12 +313,17 @@ def _phone(dry: bool) -> list[str]:
     names = [n for n in ("mentat-web-auth.service", "mentat-web.service") if (units / n).exists()]
     if not names:
         return []
-    if not dry:
-        subprocess.run(["systemctl", "--user", "disable", "--now", *names], capture_output=True, timeout=60)
+    if dry:
+        return ["The phone's page with VS Code would end: it needed the extension."]
+    try:
+        done = subprocess.run(["systemctl", "--user", "disable", "--now", *names], capture_output=True, text=True, timeout=60)
+        if done.returncode:
+            raise OSError(done.stderr.strip()[-200:])
         for n in names:
             (units / n).unlink()
         shutil.rmtree(units / "mentat-web.service.wants", ignore_errors=True)
-        subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        return [f"The phone's page with VS Code still runs: {e}. End it yourself: systemctl --user disable --now {' '.join(names)}"]
     return ["The phone's page with VS Code is off: it needed the extension. To end its address too: sudo tailscale serve --https=8765 off"]
 
 

@@ -13,8 +13,7 @@ background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent
 
 --line: color-mix(in srgb, var(--mode-soft) 18%, transparent);
 /* 700 x 560, or what the tab has room for: it flows with the tab, so a drag never makes a piece jump back. Sections on
-   the left, one plain list on the right. Under 290 x 426 it is laid out for that size and drawn smaller. Nothing scrolls.
-   --box-x, --box-y: where the window's middle is (Settings.tsx centre) */
+   the left, one plain list on the right. Under 290 x 426 it is laid out for that size and drawn smaller. Nothing scrolls. */
 .wrap { --bw: min(700px, max(290px, 100cqw) - 16px); --bh: min(560px, max(426px, 100cqh) - 16px); --cx: calc(50cqw - var(--bw) / 2); --cy: calc(50cqh - var(--bh) / 2);
   position: absolute; left: var(--cx); top: var(--cy);
   box-sizing: border-box; width: var(--bw); height: var(--bh); scale: min(1, 100cqw / 290px, 100cqh / 426px);

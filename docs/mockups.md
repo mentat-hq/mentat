@@ -77,6 +77,9 @@ the tree included), font size and text. Then `scripts/mockups/fidelity.mjs --rea
    mentat's code differs;
 4. scores each state with `scripts/mockups/fidelity.py` and writes the table to `summary.md`.
 
+The commits in `approved.json` are from before the page left VS Code (December 2026) and can't be drawn any more. The gate
+starts again once the person has approved the page's look there, in a pull request of its own.
+
 ### The score
 
 The same formula as the person's other projects, jander (PR 27, `docs/FIDELITY.md` there) and olivaw, so a

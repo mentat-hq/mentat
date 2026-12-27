@@ -47,16 +47,14 @@ for (const f of fs.readdirSync(RECIPES).filter((f) => f.endsWith(".json"))) {
   recipeFile[r.name || path.basename(f, ".json")] = path.join(RECIPES, f);
 }
 
-// States from the real run, and the theme and panel size each theme had.
+// States from the real run.
 const report = JSON.parse(fs.readFileSync(path.join(realDir, "report.json"), "utf8"));
 const states = [];  // { state, recipe, theme, shot, size }
-const themes = {};
 for (const r of report) {
   for (const f of fs.readdirSync(realDir).filter((f) => f.startsWith(`${r.recipe}-${r.theme}-`) && f.endsWith(".regions.json"))) {
     const state = f.slice(0, -".regions.json".length);
     const shot = state.slice(`${r.recipe}-${r.theme}-`.length);
     const reg = JSON.parse(fs.readFileSync(path.join(realDir, f), "utf8"));
-    themes[r.theme] ||= reg.theme;
     states.push({ state, recipe: r.recipe, theme: r.theme, shot, size: [reg.w, reg.h] });
   }
 }
@@ -73,10 +71,6 @@ for (const s of states)
     if (r.name.startsWith("#")) shown.add(r.name.slice(1));
 const uncovered = [...codeIds].filter((id) => !shown.has(id) && !exempt[id] && !/^m-?tip/i.test(id)).sort();
 const staleExempt = Object.keys(exempt).filter((id) => !codeIds.has(id));
-const themeDir = path.join(outDir, "themes");
-fs.mkdirSync(themeDir, { recursive: true });
-for (const [t, th] of Object.entries(themes)) if (th && th.vars && Object.keys(th.vars).length) fs.writeFileSync(path.join(themeDir, `${t}.json`), JSON.stringify(th, null, 1));
-
 // Which commit each state's mockup comes from.
 const approved = JSON.parse(fs.readFileSync(path.join(HERE, "approved.json"), "utf8"));
 const shaOf = (s) => (approved.states[`${s.recipe}/${s.shot}`] || {}).sha || approved.default;

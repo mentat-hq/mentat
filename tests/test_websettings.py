@@ -59,6 +59,7 @@ def test_the_rows_are_in_plain_words(host):  # noqa: F811
         label = row["label"]
         assert not re.search(r"[a-z][A-Z]", label) and (label[0].isupper() or label.startswith(("mentat ", ".", "llama.cpp"))), label
         assert "`" not in (row.get("description") or "") and "*" not in (row.get("description") or ""), row
+        assert not re.search(r"(?<!\.\.)\.$", row.get("description") or "") or ". " in row["description"], row  # one line: no full stop
 
 
 def test_every_setting_and_every_choice_has_its_words():
