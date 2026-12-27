@@ -39,7 +39,7 @@
     pickFolder: () => pickFolder
   });
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/error.js
+  // node_modules/@solidjs/signals/dist/prod/core/error.js
   var NotReadyError = class extends Error {
     constructor(r) {
       const o = Error;
@@ -66,7 +66,7 @@
     return r instanceof StatusError ? r.cause : r;
   }
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/constants.js
+  // node_modules/@solidjs/signals/dist/prod/core/constants.js
   var REACTIVE_NONE = 0;
   var REACTIVE_CHECK = 1 << 0;
   var REACTIVE_DIRTY = 1 << 1;
@@ -136,7 +136,7 @@
   var $REFRESH = /* @__PURE__ */ Symbol("refresh");
   var NewSet = Set;
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/owner.js
+  // node_modules/@solidjs/signals/dist/prod/core/owner.js
   function markDisposal(e) {
     let n2 = e.pe;
     while (n2) {
@@ -292,7 +292,7 @@
     return runWithOwner(r, e, disposeRootSelf.bind(r, true));
   }
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/scheduler.js
+  // node_modules/@solidjs/signals/dist/prod/core/scheduler.js
   var laneReadHook = null;
   var laneStageHook = null;
   var laneOutcomeHook = null;
@@ -814,7 +814,7 @@
     typeof e === "function" ? e(o) : GlobalQueue.q(e, o);
   }
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/heap.js
+  // node_modules/@solidjs/signals/dist/prod/core/heap.js
   function enqueueSub(e) {
     if (dirtyQueue.Fe > e.he) dirtyQueue.Fe = e.he;
     insertIntoHeap(e, dirtyQueue);
@@ -920,7 +920,7 @@
     }
   }
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/graph.js
+  // node_modules/@solidjs/signals/dist/prod/core/graph.js
   var slotUnobservedHook;
   function unlinkSubs(e) {
     const n2 = e.S;
@@ -1003,7 +1003,7 @@
     bumpNotifyEpoch();
   }
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/async.js
+  // node_modules/@solidjs/signals/dist/prod/core/async.js
   function addPendingSource(e, n2) {
     if (e.T?.se?.has(n2)) return false;
     (ext(e).se ??= new NewSet()).add(n2);
@@ -1399,7 +1399,7 @@
     });
   }
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/core.js
+  // node_modules/@solidjs/signals/dist/prod/core/core.js
   GlobalQueue._e = (e) => {
     let t;
     if (e.i === EFFECT_TRACKED) {
@@ -2161,10 +2161,10 @@
     }
   }
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/identities.js
+  // node_modules/@solidjs/signals/dist/prod/core/identities.js
   var signalHook = null;
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/effect.js
+  // node_modules/@solidjs/signals/dist/prod/core/effect.js
   function effect(e, t, E, f) {
     const u = !!f?.user;
     const o = createEffectNode(e, t, E, u ? EFFECT_USER : EFFECT_RENDER, f);
@@ -2293,12 +2293,12 @@
   }
   setEffectStatusNotify(notifyEffectStatus);
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/store/types.js
+  // node_modules/@solidjs/signals/dist/prod/store/types.js
   var $TRACK = /* @__PURE__ */ Symbol(0);
   var $PROXY = /* @__PURE__ */ Symbol(0);
   var OBJECT_PROTO = Object.prototype;
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/signals.js
+  // node_modules/@solidjs/signals/dist/prod/signals.js
   function onCleanup(e) {
     return cleanup(e);
   }
@@ -2337,7 +2337,7 @@
     });
   }
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/map.js
+  // node_modules/@solidjs/signals/dist/prod/map.js
   function mapArray(t, e, i) {
     const s = typeof i?.keyed === "function" ? i.keyed : void 0;
     const n2 = e.length > 1;
@@ -2696,7 +2696,7 @@
     return t ? t(e) === t(i) : true;
   }
 
-  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/flatten.js
+  // node_modules/@solidjs/signals/dist/prod/flatten.js
   function flatten(r, t) {
     if (typeof r === "function" && !r.length) {
       if (t?.doNotUnwrap) return r;
@@ -2750,7 +2750,7 @@
     return f;
   }
 
-  // ../../icon/ui/node_modules/solid-js/dist/solid.js
+  // node_modules/solid-js/dist/solid.js
   var IS_DEV = false;
   var sharedConfig = {
     hydrating: false,
@@ -2805,11 +2805,11 @@
     });
   }
 
-  // ../../icon/ui/node_modules/solid-js/dist/internal.js
+  // node_modules/solid-js/dist/internal.js
   var heldRead2 = heldRead;
   var sharedConfig2 = sharedConfig;
 
-  // ../../icon/ui/node_modules/@solidjs/web/dist/web.js
+  // node_modules/@solidjs/web/dist/web.js
   var $$SLOT = /* @__PURE__ */ Symbol("slot");
   var $$INDEX = /* @__PURE__ */ Symbol("index");
   var transparentOptions = {
