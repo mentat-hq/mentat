@@ -1780,9 +1780,12 @@ def outside_path(ui, path: str) -> str:
 def _works_elsewhere(ui, command: str, names: set[str]) -> bool:
     """Only `names`, and filters after them, so the sandbox would just get in their way."""
     command, progs = command.strip().replace("$(pwd)", "."), set()
-    for part in split_chain(command) or [text for text, _ in each_command(command)]:
-        progs.add((part.split(None, 1) or [""])[0])
-        if _may_start_one(part):
+    chain = split_chain(command)
+    for part, fed in [(x, True) for x in chain] if chain else each_command(command):
+        progs.add(prog := (part.split(None, 1) or [""])[0])
+        if prog in _FILTERS and not fed:  # $(cat x) puts what a file says by now into the command
+            return False
+        if _may_start_one(part) or access_mod.starts_here(part):
             return False
     return bool(progs & names) and progs <= names | _FILTERS and not any(_only_here(ui, x) for x in progs)
 
