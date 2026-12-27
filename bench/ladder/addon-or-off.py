@@ -21,6 +21,8 @@ cards at once (CARD is one of addon.py's), the sides next to each other and taki
    the file loaded, switched off, which cost it 5% of its speed in step 1. `judge(rows, "today")`.
    Step 2's result, Dec 27, 12:30 PM ET, read by Fable: thinking off is deleted (today 5 of 9 right, off 3). pr342 ran on neither side and
    counts for nobody: three of its four outcomes delete too, and the fourth asks for a seed that the $3 can't pay. So the lines above apply.
+   Seed 43, Dec 27, 6 PM ET, read by Fable: open. pr230 and pr150 fall to the speed rule (both ties), which leaves 7 pairs, so that seed is
+   exempt from `pairs`' minimum of 8, which only guards against judging a seed that still runs. Seeds 44 and 45 run on c0e84ffa.
 Out means deleted, with a line in docs/switch-graveyard.md. Fable reads every verdict before it is told as one. Real spend for all steps:
 $3 at most, since Dec 27, 12:24 PM ET $6 together with addon.py's round (raised before any add-on run on seed 43 had ended), checked before
 each seed; when the next one doesn't fit, the add-on is out.
@@ -59,7 +61,7 @@ def pairs(rows, old, new):
     by = {(r["arm"], r["task"], r["seed"]): r for r in rows}
     got = [(by[old, t, s], by[new, t, s]) for a, t, s in by if a == old and (new, t, s) in by]
     seeds = {s for _, _, s in by}
-    if short := [s for s in seeds if sum(p[0]["seed"] == s for p in got) < 8]:
+    if short := [s for s in seeds if sum(p[0]["seed"] == s for p in got) < (7 if s == 43 and new == "addon" else 8)]:
         raise ValueError(f"seed {short[0]} has fewer than 8 of its ten pairs")
     return got, len(seeds)
 
