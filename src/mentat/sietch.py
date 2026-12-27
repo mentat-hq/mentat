@@ -950,7 +950,8 @@ def settle(zones: list[Path], before: set) -> str:
         ROOM.pending[key] = before
     else:
         ROOM.pending.pop(key, None)
-    said, ROOM.ended = ended or ROOM.ended, False
+    mine, ROOM.ended = ROOM.ended, False
+    said = mine or ended and off  # without either, they ended for something else, such as text from outside that the chat read
     if not off:
         return ("mentat ended the programs that commands left running: one could have changed a repository while mentat looked after it. "
                 "Start them again if they are needed.") if said else ""

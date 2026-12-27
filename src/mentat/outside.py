@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import approvals, databases, other_agents, private, sietch, signin, sites, switches, uploads
+from . import approvals, databases, netgate, other_agents, private, sietch, signin, sites, switches, uploads
 
 # gh commands whose answer holds text that others wrote. None: each of its verbs does.
 _GH = {"issue": {"view", "list"}, "pr": {"view", "list", "diff", "checkout"}, "run": {"view", "download"}, "release": {"view", "list", "download"},
@@ -146,14 +146,17 @@ def reach(ui, names: list[str], out: str, run) -> str:
     """A command didn't get to these sites (netgate.py saw them): a card, and with a yes it runs again in the sandbox with only
     them open. "" when there is nothing to ask: the person said no to them in this chat, or a name can't be shown as it is."""
     it = of(ui)
-    to = tuple(x for x in names if x not in it.refused and not private._LOCAL.match(x) and re.fullmatch(r"[\w.:\[\]-]{1,120}", x, re.A))[:3]
+    to = tuple(x for x in names if x not in it.refused and not private._LOCAL.match(x) and not netgate.here(x.rpartition(":")[0]) and re.fullmatch(r"[\w.:\[\]-]{1,120}", x, re.A))[:3]
     if not sietch.ROOM.alone or not to:
         return ""
     shown = " and ".join(x.removesuffix(":443") for x in to)
     others = sietch.ROOM.left()  # it can be one of them that tries. They end before the site opens
     if others and it.quiet is sietch.ROOM.proc:
         return ""
-    again = run(_ask=f"This chat has read {sietch.ROOM.alone}, and this command{' or a program left running' if others else ''} tries to reach {shown}.", _reach=to)
+    try:
+        again = run(_ask=f"This chat has read {sietch.ROOM.alone}, and this command{' or a program left running' if others else ''} tries to reach {shown}.", _reach=to)
+    finally:
+        sietch.ROOM.let(())  # also when showing the command's lines failed
     if again.startswith("NOT RUN"):
         it.refused.update(to)
         it.quiet = sietch.ROOM.proc if others else None  # a program that tries one name after the other gets no more cards
@@ -204,12 +207,15 @@ def _gh_writes(words: list[str], command: str) -> str:
     group, verb, *_ = _words(words, _GH_TAKES) + ["", ""]
     known = _GH.get(group, ())
     if group == "auth":
-        return "" if verb == "status" and "-t" not in words and "--show-token" not in words else "uses your GitHub sign-in"
+        return "" if verb == "status" and not any(w.startswith(("-t", "--show-token")) for w in words) else "uses your GitHub sign-in"
     if group in ("", "help", "version", "completion", "search", "status") or known and verb in known or verb in ("status", "list", "view", "checks", "watch", "diff"):
         return ""
     repo = _value(words, "-R", "--repo")
-    sure = group != "api" and _ONE.fullmatch(command.strip()) and re.fullmatch(r"[\w.-]{1,40}/[\w.-]{1,100}", repo, re.A)
+    # Of any other command, an alias or an extension, mentat doesn't know what the words mean.
+    sure = group in {"issue", "pr", "release", "run", "workflow", "label"} and not any(w == "--org" or w.startswith("--org=") for w in words) and _ONE.fullmatch(command.strip()) and re.fullmatch(r"[\w.-]{1,40}/[\w.-]{1,100}", repo, re.A)
     # gh takes the last -R, and an address among the words before that
+    at = next((i for i, w in enumerate(words) if w.startswith(("-R", "--repo"))), 0)  # it can also be the text of the option before it
+    sure = sure and not (words[at - 1].startswith("-") and "=" not in words[at - 1])
     return f"sends to github.com/{repo}" if sure and sum(w.startswith(("-R", "--repo")) for w in words) == 1 and not any(re.search("[/:]", w) for w in words if w != repo) else _SOMEWHERE
 
 

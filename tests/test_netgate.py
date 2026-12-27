@@ -148,3 +148,11 @@ def test_what_a_yes_opened_ends_with_the_command(gate, monkeypatch):
             assert b"200" in s.recv(100)
             gate.open(())
             assert s.recv(100) == b"" and gate.let == ()
+
+
+def test_this_computer_by_any_number(monkeypatch):
+    assert all(map(netgate.here, ("127.2", "2130706434", "0", "[::1]", "::ffff:127.0.0.1", socket.gethostname())))
+    assert not any(map(netgate.here, ("docs.corp", "198.51.100.7", "")))
+    monkeypatch.setattr(netgate, "getproxies", lambda: {"https": "http://127.0.0.1:9"})  # its own proxy isn't asked for it either
+    with pytest.raises(OSError, match="it is this computer"):
+        netgate._connect("127.2", 443, far=True)
