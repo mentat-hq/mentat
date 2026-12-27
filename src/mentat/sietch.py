@@ -1082,8 +1082,11 @@ def _linked(tops: list[Path]) -> list[Path]:
         elif not now or now != then:
             try:
                 # a command can have written this repository's settings: no way to fetch what is missing in it, which can start a program
-                r = subprocess.run(["git", *_QUIET, "-C", str(top), "ls-files", "-s", "-z", "--sparse"], capture_output=True, text=True, errors="replace", timeout=10,
-                                   env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"})
+                for more in (["--sparse"], []):  # git before 2.36 doesn't know the word, and says so with 129
+                    r = subprocess.run(["git", *_QUIET, "-C", str(top), "ls-files", "-s", "-z", *more], capture_output=True, text=True, errors="replace", timeout=10,
+                                       env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"})
+                    if r.returncode != 129:
+                        break
             except (OSError, subprocess.SubprocessError):
                 continue
             names = [x.partition("\t")[2] for x in r.stdout.split("\0") if x.startswith("160000 ")]

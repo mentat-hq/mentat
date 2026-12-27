@@ -937,6 +937,12 @@ def test_a_git_folder_that_git_passes_over_is_still_asked_about(nested, spoil):
     assert sietch._linked([nested]) == [nested / "sub"]
 
 
+def test_an_older_git_is_asked_without_a_word_it_does_not_know(nested, monkeypatch):
+    real = subprocess.run
+    monkeypatch.setattr(sietch.subprocess, "run", lambda a, *r, **k: subprocess.CompletedProcess(a, 129, "", "usage") if "--sparse" in a else real(a, *r, **k))
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
 def test_a_list_named_in_the_surroundings_is_still_asked_about(nested, tmp_path, monkeypatch):
     (nested / ".git/index").rename(tmp_path / "list")
     monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "list"))
