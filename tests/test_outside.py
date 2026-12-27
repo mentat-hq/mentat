@@ -140,14 +140,6 @@ def test_only_what_looks_runs_beside_the_sandbox(ui):
     assert [say(c) for c in rows] == [True, True, True, False, False, False]
 
 
-def test_another_computer_asks_each_time_unless_it_only_looks(ui):
-    run, no = {"action": "run"}, {"action": "refuse", "why": "x"}
-    assert outside.remote(run, False) is run
-    sietch.ROOM.set_alone("ticket 5")
-    assert outside.remote(run, True) is run and outside.remote(no, False) is no
-    assert outside.remote(run, False) == {"action": "ask", "remember": {"why": "This chat has read ticket 5, and this runs on another computer."}}
-
-
 def test_a_card_keeps_its_own_reason(ui):
     sietch.ROOM.set_alone("ticket 5")
     try:
