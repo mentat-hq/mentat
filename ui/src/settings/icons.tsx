@@ -27,6 +27,9 @@ const P: Record<string, string> = {
   reject: '<circle cx="8" cy="8" r="5.6"/><path d="M4.2 11.8 11.8 4.2"/>',
   ask: '<path d="M5.3 6a2.75 2.75 0 1 1 4.3 2.25c-1 .7-1.6 1.15-1.6 2.15M8 13v.01"/>',
   allow: '<path d="M3.2 8.6 6.4 11.7 12.8 4.8"/>',
+  dark: '<path d="M13.4 9.6A5.7 5.7 0 1 1 6.4 2.6a4.6 4.6 0 0 0 7 7z"/>',
+  light: '<circle cx="8" cy="8" r="2.7"/><path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1"/>',
+  computer: '<rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 13.6h4M8 11v2.6"/>',
 };
 
 export const Icon = (p: { name: string }) => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" innerHTML={P[p.name] || ""} />;

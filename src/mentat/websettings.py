@@ -50,7 +50,6 @@ SECTIONS = (
         {"card": "Rules", "action": "init", "label": "Project rules", "description": "Write .mentat/rules.md from the code", "button": "Generate", "icon": "spark"},
         {"card": "Chat", "action": "starters", "label": "Starters", "description": "Quick prompts in the + menu", "button": "Edit", "icon": "out"},
         {"card": "Chat", "key": "historyKeep", "label": "Keep chats", "control": "segmented", "description": ""},
-        {"card": "Look", "key": "theme", "label": "Theme", "control": "segmented", "description": ""},
         {"card": "Look", "key": "railStyle", "label": "Turn rail", "control": "segmented", "preview": "rail", "description": ""},
     )),
     ("models", "Models", (
@@ -59,6 +58,7 @@ SECTIONS = (
         {"card": "llama.cpp", "action": "remove_model", "label": "Remove model", "description": "Delete a model to free disk", "button": "Remove", "icon": "trash", "danger": True},
     )),
     ("build", "App", (
+        {"card": "mentat", "key": "theme", "label": "Theme", "control": "slide", "description": ""},
         {"card": "mentat", "key": "editor", "label": "My editor", "control": "segmented", "description": "Opens your files"},
         {"card": "mentat", "key": "boot", "label": "Start with the computer", "control": "toggle", "description": "Loads no model until you write"},
         {"card": "mentat", "key": "webPort", "label": "Port", "control": "text", "placeholder": "6767", "description": "From the next start"},
@@ -69,7 +69,7 @@ LABELS = {r["key"]: r["label"] for _, _, rows in SECTIONS for r in rows if "key"
 ABOUT = {  # what each choice means
     "otherAgents": {"reject": "Reject, list it at the end", "ask": "Ask, wait 15 seconds", "allow": "Allow without asking"},
     "historyKeep": {"forever": "Never delete", "90 days": "Older deleted", "30 days": "Older deleted", "7 days": "Older deleted"},
-    "theme": {"dark": "Dark, always", "light": "Light, always", "computer": "Same as the computer"},
+    "theme": {"dark": "Dark", "light": "Light", "computer": "Same as the computer"},
     "railStyle": {"line": "Thin line, older parts fade", "dots": "Dots, older ones stretch tall", "stars": "Threaded stars that grow toward now",
                   "resonance": "Echoing bars, older ones fade", "stitch": "Slanted stitches, older ones fade"},
 }

@@ -49,7 +49,7 @@
     });
   }
 
-  // node_modules/@solidjs/signals/dist/prod/core/error.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/error.js
   var NotReadyError = class extends Error {
     constructor(r) {
       const o = Error;
@@ -76,7 +76,7 @@
     return r instanceof StatusError ? r.cause : r;
   }
 
-  // node_modules/@solidjs/signals/dist/prod/core/constants.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/constants.js
   var REACTIVE_NONE = 0;
   var REACTIVE_CHECK = 1 << 0;
   var REACTIVE_DIRTY = 1 << 1;
@@ -146,7 +146,7 @@
   var $REFRESH = /* @__PURE__ */ Symbol("refresh");
   var NewSet = Set;
 
-  // node_modules/@solidjs/signals/dist/prod/core/owner.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/owner.js
   function markDisposal(e) {
     let n = e.pe;
     while (n) {
@@ -308,7 +308,7 @@
     return runWithOwner(r, e, disposeRootSelf.bind(r, true));
   }
 
-  // node_modules/@solidjs/signals/dist/prod/core/scheduler.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/scheduler.js
   var laneReadHook = null;
   var laneStageHook = null;
   var laneOutcomeHook = null;
@@ -837,7 +837,7 @@
     typeof e === "function" ? e(o) : GlobalQueue.q(e, o);
   }
 
-  // node_modules/@solidjs/signals/dist/prod/core/heap.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/heap.js
   function enqueueSub(e) {
     if (dirtyQueue.Fe > e.he) dirtyQueue.Fe = e.he;
     insertIntoHeap(e, dirtyQueue);
@@ -943,7 +943,7 @@
     }
   }
 
-  // node_modules/@solidjs/signals/dist/prod/core/graph.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/graph.js
   var slotUnobservedHook;
   function setSlotUnobserved(e) {
     slotUnobservedHook = e;
@@ -1029,7 +1029,7 @@
     bumpNotifyEpoch();
   }
 
-  // node_modules/@solidjs/signals/dist/prod/core/async.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/async.js
   function addPendingSource(e, n) {
     if (e.T?.se?.has(n)) return false;
     (ext(e).se ??= new NewSet()).add(n);
@@ -1439,7 +1439,7 @@
     });
   }
 
-  // node_modules/@solidjs/signals/dist/prod/core/core.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/core.js
   GlobalQueue._e = (e) => {
     let t;
     if (e.i === EFFECT_TRACKED) {
@@ -2217,10 +2217,10 @@
     }
   }
 
-  // node_modules/@solidjs/signals/dist/prod/core/identities.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/identities.js
   var signalHook = null;
 
-  // node_modules/@solidjs/signals/dist/prod/core/effect.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/core/effect.js
   function effect(e, t, E, f) {
     const u = !!f?.user;
     const o = createEffectNode(e, t, E, u ? EFFECT_USER : EFFECT_RENDER, f);
@@ -2349,7 +2349,7 @@
   }
   setEffectStatusNotify(notifyEffectStatus);
 
-  // node_modules/@solidjs/signals/dist/prod/store/types.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/store/types.js
   var $TRACK = /* @__PURE__ */ Symbol(0);
   var $TARGET = /* @__PURE__ */ Symbol(0);
   var $PROXY = /* @__PURE__ */ Symbol(0);
@@ -2406,10 +2406,10 @@
     writeOverride = e;
   }
 
-  // node_modules/@solidjs/signals/dist/prod/store/parents.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/store/parents.js
   var storeParents = /* @__PURE__ */ new WeakMap();
 
-  // node_modules/@solidjs/signals/dist/prod/signals.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/signals.js
   function accessor(e) {
     const t = read.bind(null, e);
     t[$REFRESH] = e;
@@ -2445,7 +2445,7 @@
     });
   }
 
-  // node_modules/@solidjs/signals/dist/prod/map.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/map.js
   function mapArray(t, e, i) {
     const s3 = typeof i?.keyed === "function" ? i.keyed : void 0;
     const n = e.length > 1;
@@ -2804,10 +2804,10 @@
     return t ? t(e) === t(i) : true;
   }
 
-  // node_modules/@solidjs/signals/dist/prod/store/hooks.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/store/hooks.js
   var affectsHooks = null;
 
-  // node_modules/@solidjs/signals/dist/prod/store/store.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/store/store.js
   var $S = /* @__PURE__ */ Symbol();
   var $DEEP = /* @__PURE__ */ Symbol();
   setSlotUnobserved(release);
@@ -3891,7 +3891,7 @@
     if (e.c === null && u !== protoNow(e)) put(e, protoNode(e), () => u), e.w = true;
   }
 
-  // node_modules/@solidjs/signals/dist/prod/store/projection.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/store/projection.js
   var storeAsk = null;
   var protoOf2 = Object.getPrototypeOf;
   function wrapDraft(e, t, r, o, n, s3) {
@@ -4113,7 +4113,7 @@
     return (t?.m & STATUS_PENDING) !== 0 && !(t.R & REACTIVE_DISPOSED);
   };
 
-  // node_modules/@solidjs/signals/dist/prod/store/index.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/store/index.js
   function createStore(e, r, t) {
     if (typeof e === "function") {
       return makeDerivedStore(e, r, t);
@@ -4121,7 +4121,7 @@
     return makeStore(e, r?.shallow);
   }
 
-  // node_modules/@solidjs/signals/dist/prod/flatten.js
+  // ../../icon/ui/node_modules/@solidjs/signals/dist/prod/flatten.js
   function flatten(r, t) {
     if (typeof r === "function" && !r.length) {
       if (t?.doNotUnwrap) return r;
@@ -4175,7 +4175,7 @@
     return f;
   }
 
-  // node_modules/solid-js/dist/solid.js
+  // ../../icon/ui/node_modules/solid-js/dist/solid.js
   var IS_DEV = false;
   function children(fn) {
     const c = createMemo(fn, {
@@ -4445,10 +4445,10 @@
   }
   var ovPending = () => ofLog(() => all("card")).filter((c) => c.state === "open");
 
-  // node_modules/solid-js/dist/internal.js
+  // ../../icon/ui/node_modules/solid-js/dist/internal.js
   var sharedConfig2 = sharedConfig;
 
-  // node_modules/@solidjs/web/dist/web.js
+  // ../../icon/ui/node_modules/@solidjs/web/dist/web.js
   var $$SLOT = /* @__PURE__ */ Symbol("slot");
   var $$INDEX = /* @__PURE__ */ Symbol("index");
   var transparentOptions = {
@@ -12491,7 +12491,10 @@
     // the positions of a sliding switch
     reject: '<circle cx="8" cy="8" r="5.6"/><path d="M4.2 11.8 11.8 4.2"/>',
     ask: '<path d="M5.3 6a2.75 2.75 0 1 1 4.3 2.25c-1 .7-1.6 1.15-1.6 2.15M8 13v.01"/>',
-    allow: '<path d="M3.2 8.6 6.4 11.7 12.8 4.8"/>'
+    allow: '<path d="M3.2 8.6 6.4 11.7 12.8 4.8"/>',
+    dark: '<path d="M13.4 9.6A5.7 5.7 0 1 1 6.4 2.6a4.6 4.6 0 0 0 7 7z"/>',
+    light: '<circle cx="8" cy="8" r="2.7"/><path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1"/>',
+    computer: '<rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 13.6h4M8 11v2.6"/>'
   };
   var Icon2 = (p) => (() => {
     var _el$ = _tmpl$101();

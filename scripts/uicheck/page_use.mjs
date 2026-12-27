@@ -122,10 +122,10 @@ async function main() {
   // The theme: dark until light is chosen, whatever the computer has
   const system = (value) => cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
   const looks = () => run(`(() => { const c = getComputedStyle(document.documentElement); return (c.getPropertyValue("--vscode-foreground") === "#202020" && document.body.matches(".vscode-light") ? "light " : "dark ") + c.colorScheme; })()`);
-  const choose = async (name) => { await click("#settingsPage .seg button", name); await until(name + " chosen", () => run(`document.body.dataset.theme === "${name}"`)); };
+  const choose = async (name) => { await click("#set-theme button", { dark: "Dark", light: "Light", computer: "Same" }[name]); await until(name + " chosen", () => run(`document.body.dataset.theme === "${name}"`)); };
   await system("light");
   ok(await looks() === "dark dark", "mentat is dark on a light computer");
-  await click("#settingsPage .tab", "Project");
+  await click("#settingsPage .tab", "App");
   await choose("light"); await system("dark");
   ok(await looks() === "light light", "light, once chosen, also on a dark computer");
   await shot("theme-row");
