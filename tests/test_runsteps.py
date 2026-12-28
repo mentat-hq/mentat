@@ -132,7 +132,7 @@ def test_a_worktree_and_a_ghost_chat_keep_no_states(tmp_path):
 
 @pytest.mark.parametrize("fails", [undostore.Refused("Too big."), OSError(errno.ENOSPC, "No space left on device")])
 def test_without_a_state_the_edits_go_back_and_it_says_so(session, root, monkeypatch, fails):
-    def take(self, label=""):
+    def take(self, label="", within=None):
         raise fails
     monkeypatch.setattr(undostore.Store, "take", take)
     turn(session, edit("a.txt", "1\n"), command("rm gone.txt"))
@@ -252,6 +252,71 @@ def test_after_two_undos_nothing_is_called_kept(session, root):
     session.do("/undo")
     session.do("/undo")
     assert "kept" not in session.do("/rollback") and look(root) == was
+
+
+def test_a_slow_disk_never_holds_a_run_up(session, root, tmp_path, monkeypatch):
+    tries = []
+    monkeypatch.setattr(runsteps, "ONE", 0)
+    monkeypatch.setattr(undostore, "_Scan", lambda *a, real=undostore._Scan: tries.append(1) or real(*a))
+    turn(session, edit("a.txt", "1\n"), command("rm gone.txt"), command("echo 2 > b.txt"))
+    turn(again(root, tmp_path), command("rm data.bin"))     # the next mentat doesn't wait again either
+    assert len(tries) == 1
+    assert session.do("/rollback") == f"rolled back last turn (files rolled back; {GAP})"
+
+
+class Clock:
+    """Each state reads for `cost` seconds, and first waits `wait` for a store in use."""
+    def __init__(self, monkeypatch, cost=0.0, wait=0.0):
+        self.now, self.cost, self.wait = 0.0, cost, wait
+        monkeypatch.setattr(runsteps, "monotonic", lambda: self.now)
+
+        def take(store, label="", within=None, real=undostore.Store.take):
+            n = real(store, label, within)
+            self.now += self.cost + self.wait
+            store.took = self.cost
+            return n
+        monkeypatch.setattr(undostore.Store, "take", take)
+
+    def steps(self, session, root, count: int, work: float) -> list:
+        steps = Steps(pairs := [])
+        ws = agent.Workspace(root, session.agent.ui)
+        for i in range(count):
+            steps.begin(ws)
+            (root / "b.txt").write_text(f"{self.now} {i}")
+            self.now += work
+            steps.end()
+        return [len(p) for p in pairs]
+
+
+def test_states_get_a_small_part_of_a_run(session, root, monkeypatch):
+    clock, slow = Clock(monkeypatch, cost=6), undostore.Store(root)._slow
+    assert clock.steps(session, root, 9, 200) == [2] * 9 and not slow.exists()      # a tenth of a long run is fine
+    assert clock.steps(session, root, 9, 1) == [2, 2, 0] and slow.exists()          # more than that isn't, and the gap is noted
+
+
+def test_waiting_for_another_mentat_ends_with_the_run(session, root, monkeypatch):
+    clock = Clock(monkeypatch, wait=6)
+    assert clock.steps(session, root, 9, 1) == [2, 2, 0] and not undostore.Store(root)._slow.exists()
+    clock.wait = 0
+    assert clock.steps(session, root, 9, 1) == [2] * 9
+
+
+def test_a_store_in_use_after_each_step_counts_too(session, root, monkeypatch):
+    clock = Clock(monkeypatch)
+
+    def changed(store, a, b, wait=30):
+        clock.now += wait
+        raise OSError(errno.EBUSY, "in use")
+    monkeypatch.setattr(undostore.Store, "changed", changed)
+    assert clock.steps(session, root, 9, 0) == [2] * 5 + [0] and clock.now <= 30
+
+
+def test_what_came_after_the_last_state_is_not_called_undone(session, root, monkeypatch):
+    clock = Clock(monkeypatch, cost=runsteps.SOME * 0.6)
+    turn(session, command("rm gone.txt"), edit("a.txt", "1\n"), command("rm data.bin"), edit("a.txt", "2\n"))
+    assert clock.now < 30 and [len(p) for p in session.agent.messages[1]["steps"]] == [2, 0]
+    assert session.do("/rollback") == f"rolled back last turn (files rolled back; {GAP})"
+    assert (root / "gone.txt").exists() and (root / "a.txt").read_text() == "a.txt 0\n" and not (root / "data.bin").exists()
 
 
 def test_a_store_in_use_loses_nothing(session, root, monkeypatch):

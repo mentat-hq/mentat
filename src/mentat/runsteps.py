@@ -13,11 +13,14 @@ import os
 import threading
 from collections.abc import Callable
 from pathlib import Path
+from time import monotonic
 
 from . import links
 from .undostore import Refused, Store
 
 SHOWN = 5
+ONE = 10        # seconds that one state may take
+SOME = 20       # and all states of a run together, or a tenth of the run's time if that is more
 GAP = "mentat could not keep every step, so what a command changed may still be there"
 
 
@@ -30,10 +33,16 @@ class Steps:
         self.pairs, self.save = pairs, save     # a pair with a state missing: it could not be kept
         self.store: Store | None = None
         self.open = self.given_up = False
+        self.began, self.spent, self.reading = monotonic(), 0.0, 0.0
 
     def begin(self, ws) -> None:
         """Right before a step changes files, and after its card: what the person does while one waits is theirs."""
-        if self.open or self.given_up:
+        if self.open:
+            return
+        if self.given_up:
+            if not self.pairs or len(self.pairs[-1]) == 2:
+                self.pairs.append([])       # for `back`: from here on something is missing
+                self._saved()
             return
         if ws.worktree is not None or ws.use_worktree and ws._git("rev-parse", "--git-dir")[0] == 0:
             return      # a worktree has its own undo points
@@ -46,23 +55,38 @@ class Steps:
         self._saved()
 
     def _take(self, root: Path | None = None) -> bool:
+        start = monotonic()
         try:
             if root:
                 self.store = Store(root)
-            self.pairs[-1].append(self.store.take())
+            self.pairs[-1].append(self.store.take(within=ONE))
+            self.reading += self.store.took
+            if self._too_much(self.reading):
+                self.store.rest()       # the next run would only wait as long again
             return True
         except (Refused, OSError) as e:     # too big, or a full disk: each further try would take as long. A busy store is free again soon
-            self.given_up = getattr(e, "errno", None) != errno.EBUSY
+            self.given_up |= getattr(e, "errno", None) != errno.EBUSY
             return False
+        finally:
+            self._count(start)
+
+    def _count(self, start: float) -> None:
+        self.spent += monotonic() - start       # with the waiting for a store in use
+        self.given_up |= self._too_much(self.spent)
+
+    def _too_much(self, seconds: float) -> bool:
+        return seconds > max(SOME, (monotonic() - self.began) / 10)
 
     def end(self) -> None:
         if not self.open:
             return
         self.open, pair = False, self.pairs[-1]
-        if pair and self._take():
+        if pair and not self.given_up and self._take():
+            start = monotonic()
             with contextlib.suppress(Refused, OSError):
-                if not self.store.changed(*pair):
+                if not self.store.changed(*pair, wait=ONE / 2):
                     self.pairs.pop()
+            self._count(start)
         self._saved()
 
     def finish(self) -> None:

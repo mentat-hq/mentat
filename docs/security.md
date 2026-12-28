@@ -151,10 +151,12 @@ SSH hosts have their own rules: [Working on other machines over SSH](ssh.md).
   it start, and it needs Linux or WSL. Where only the package is missing, `mentat sietch on` installs it.
 - **Judge what you approve.** A yes on a card runs that command with your rights.
 
-Undo has limits. `/undo` puts back the files that mentat edited, not what a command did. `/rollback` also takes back what commands
-changed or deleted in the project, but not outside it. In a folder without git, mentat keeps copies of the files for that, for 5 days
-in `~/.local/share/mentat/undo`, which only you can read and Sietch hides. It leaves out `.git`, installed packages (`node_modules`,
-`.venv`), files over 10 MB, home folders, very big projects and ghost chats, and says when something can't be put back. What you
-save yourself while a command runs counts as the command's.
+Undo has limits. `/undo` puts back the files that mentat edited, not what a command did. `/rollback` also takes back what
+commands changed or deleted in the project, but not outside it. In a folder without git, mentat keeps copies of the files for
+that, for 5 days in `~/.local/share/mentat/undo`, which only you can read and Sietch hides. It leaves out `.git`, installed
+packages (`node_modules`, `.venv`), files over 10 MB, home folders, very big projects and ghost chats, and says when something
+can't be put back. Where reading the files takes too long, such as a big project on a Windows drive in WSL, it keeps no copies
+for an hour: then only mentat's own edits go back, and only until you close mentat. What you save yourself while a command runs
+counts as the command's.
 
 Found a way around any of this? [Report it privately](../SECURITY.md), please, not in an issue.

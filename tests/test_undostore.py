@@ -262,6 +262,54 @@ def test_a_project_that_is_no_longer_opened_is_forgotten(at, store, monkeypatch)
     assert not store.file.exists() and store.take() > a     # a chat's old number never means a newer state
 
 
+def test_after_a_state_took_too_long_there_is_a_rest(at, store, monkeypatch):
+    (at / "a").write_text("a")
+    with pytest.raises(Refused, match="too long"):
+        store.take(within=0)
+    with pytest.raises(Refused, match="too long"):
+        store.take(within=60)
+    assert store.states() == [] and store.take()    # without a limit it still works
+    later(monkeypatch, undostore.REST / 86400 + 0.01)
+    assert store.take(within=60)
+    later(monkeypatch, undostore.DAYS + 1)
+    undostore.forget_old(store.file.parent)
+    assert not store._slow.exists()
+
+
+def test_a_state_that_ran_out_of_time_is_a_start_for_the_next(at, store, monkeypatch):
+    for i in range(9):
+        (at / f"f{i}").write_text(f"{i}")
+        os.utime(at / f"f{i}", (1, 1))
+    read = []
+    monkeypatch.setattr(undostore, "_SURE", 0)
+    monkeypatch.setattr(undostore, "_read", lambda fd, name, real=undostore._read: read.append(name) or real(fd, name))
+    monkeypatch.setattr(undostore.time, "monotonic", lambda: len(read) * 1.0)
+    with pytest.raises(Refused, match="too long"):
+        store.take(within=4)
+    assert 0 < len(read) < 9 and store.states() == []
+    (at / "f0").unlink()
+    a = store.take()
+    assert len(read) == len(set(read)) == 9
+    (at / "f1").unlink()
+    assert store.back(a, store.take()).done == ["f1"] and (at / "f1").read_text() == "1"
+
+
+def test_what_a_cut_off_state_read_is_forgotten_too(at, store, monkeypatch):
+    (at / "a").write_text("a")
+    monkeypatch.setattr(undostore, "_read", lambda *a, real=undostore._read: (real(*a), time.sleep(0.2))[0])
+    (at / "b").write_text("b")
+    with pytest.raises(Refused, match="too long"):
+        store.take(within=0.1)
+
+    def pieces():
+        with store._db() as db:
+            return db.execute("SELECT count(*) FROM piece").fetchone()[0]
+    assert pieces() == 1
+    later(monkeypatch, undostore.DAYS + 2)
+    store.tidy()
+    assert pieces() == 0
+
+
 def test_the_oldest_go_when_the_store_gets_too_big(at, store, monkeypatch):
     states = [store.take() for _ in range(4)]
     monkeypatch.setattr(undostore, "MOST_KEPT", 1)
