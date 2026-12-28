@@ -3,7 +3,6 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -26,8 +25,17 @@ def github(tmp_path, monkeypatch):
     monkeypatch.setenv("UV_TOOL_BIN_DIR", str(tmp_path / "bin"))
     monkeypatch.setattr(release, "RELEASES", tmp_path.as_uri())
     monkeypatch.setattr(cli, "__version__", "0.2.9")
-    monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}")
-    monkeypatch.setattr(cli.Runner, "run", lambda self, cmd, **kw: ran.append((cmd[:-1], Path(cmd[-1]).name, Path(cmd[-1]).read_bytes())))
+    monkeypatch.setattr("shutil.which", lambda name, path="/bin": f"{path}/{name}")
+
+    def run(cmd, env, **kw):  # uv and the new mentat's answer. The try in a scratch folder isn't in `ran`
+        if cmd[-1] == "--version":
+            return f"mentat {at[-1].name.split('-')[1]}"
+        at.append(Path(cmd[-1]))
+        if "--offline" in cmd:
+            ran.append((cmd[:-1], at[-1].name, at[-1].read_bytes()))
+        return ""
+    at = []
+    monkeypatch.setattr(release, "_run", run)
     monkeypatch.setattr(cli.offline, "is_on", lambda: False)
     monkeypatch.setattr(cli.windows, "own_source", lambda: f"{release.RELEASES}/download/v{cli.__version__}/mentat-{cli.__version__}-py3-none-any.whl")
 
@@ -50,11 +58,11 @@ def update(back=False, dry_run=False):
 def test_update_installs_the_newest_release(github):
     _, ran = github
     assert update() == 0
-    assert ran == [(["/bin/uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"], NAME, WHEEL), ["/bin/mentat", "update", "--ext-only"]]
+    assert ran == [(["/bin/uv", "tool", "install", "--offline", "--force", "--link-mode=copy"], NAME, WHEEL), ["/bin/mentat", "update", "--ext-only"]]
 
 
 def test_an_update_in_a_terminal_without_uvs_folder_on_its_path(github, monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr("shutil.which", lambda name: None)
+    monkeypatch.setattr("shutil.which", lambda name, path="": None)
     assert update() == 1 and github[1] == [] and "uv not found" in "".join(capsys.readouterr())
     (tmp_path / "bin").mkdir()
     for name in ("uv", "mentat"):
@@ -89,12 +97,67 @@ def test_without_one_clear_release_nothing_changes(github, capsys, sums):
 
 
 def test_a_failed_install_says_so_without_a_traceback(github, monkeypatch, capsys):
-    def fails(self, cmd, **kw):
-        raise subprocess.CalledProcessError(2, cmd, stderr="error: disk full\n")
-    monkeypatch.setattr(cli.Runner, "run", fails)
+    monkeypatch.setattr(release, "_run", lambda cmd, env, **kw: (_ for _ in ()).throw(RuntimeError("error: disk full")))
     assert update() == 1 and github[1] == []
     said = "".join(capsys.readouterr())
-    assert said.index("disk full") < said.index("uv could not install the new mentat")
+    assert "disk full" in said and "mentat 0.2.9 stays" in said and release.before("0.2.10") is None
+
+
+def test_a_real_step_that_fails_twice_says_how_to_finish_it(github, monkeypatch, capsys):
+    run, tries = release._run, []
+
+    def breaks(cmd, env, **kw):
+        if "--offline" in cmd:
+            tries.append(cmd)
+            raise RuntimeError("killed")
+        return run(cmd, env, **kw)
+    monkeypatch.setattr(release, "_run", breaks)
+    assert update() == 1 and len(tries) == 2
+    said = "".join(capsys.readouterr())
+    assert f"uv tool install --force --link-mode=copy {release.folder() / NAME} && mentat update --ext-only" in said and "stays" not in said
+    assert release.before("0.2.10") is None and not list(release.folder().glob("try-*"))
+
+
+def test_a_real_step_that_fails_before_it_changed_anything(github, monkeypatch, capsys):
+    run = release._run
+
+    def refuses(cmd, env, **kw):
+        if "--offline" in cmd:
+            raise RuntimeError("no room")
+        return "mentat 0.2.9" if cmd == ["/bin/mentat", "--version"] else run(cmd, env, **kw)
+    monkeypatch.setattr(release, "_run", refuses)
+    assert update() == 1
+    said = "".join(capsys.readouterr())
+    assert "no room" in said and "mentat 0.2.9 stays" in said and "To finish it" not in said
+
+
+def test_a_step_back_is_finished_and_noted_whatever_breaks_after_it(github, monkeypatch):
+    page, ran = github
+    publish(page, "0.2.9", b"PK the one before")
+    release.replaced("0.2.9", "0.2.10")
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    monkeypatch.setattr("mentat.starter.forget", lambda: (_ for _ in ()).throw(ValueError("broken")))
+    left = release.left
+    monkeypatch.setattr(release, "left", lambda running: (left(running), (_ for _ in ()).throw(OSError("disk full"))))
+    assert update(back=True) == 0 and ran[-1] == ["/bin/mentat", "update", "--ext-only"]
+    assert json.loads(release._note().read_text()) == {"left": "0.2.10"}  # the older one, that finds no sign of an update, doesn't guess
+
+
+def test_a_disk_without_locks_still_updates(github, monkeypatch):
+    monkeypatch.setattr("fcntl.flock", lambda *a: (_ for _ in ()).throw(OSError(37, "No locks available")))
+    assert update() == 0
+
+
+def test_one_that_does_not_start_in_the_scratch_folder_is_not_installed(github, monkeypatch, capsys):
+    run = release._run
+    monkeypatch.setattr(release, "_run", lambda cmd, env, **kw: "Traceback" if cmd[-1] == "--version" else run(cmd, env, **kw))
+    assert update() == 1 and github[1] == [] and "doesn't start as 0.2.10" in "".join(capsys.readouterr())
+
+
+def test_two_updates_at_once(github, capsys):
+    with release._alone():
+        assert update() == 1 and github[1] == [] and "another update of mentat is running" in "".join(capsys.readouterr())
+    assert update() == 0
 
 
 def test_an_endless_answer_is_refused(github, monkeypatch, capsys):
@@ -133,7 +196,7 @@ def test_back_installs_the_release_that_was_here_before(github, monkeypatch, cap
     (entry := starter._file(starter.X11)).parent.mkdir(parents=True)
     entry.write_text(starter.MARK)
     assert update(back=True) == 0 and not entry.exists()  # an older mentat doesn't know this one
-    assert ran == [(["/bin/uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"], "mentat-0.2.9-py3-none-any.whl", b"PK the one before"),
+    assert ran == [(["/bin/uv", "tool", "install", "--offline", "--force", "--link-mode=copy"], "mentat-0.2.9-py3-none-any.whl", b"PK the one before"),
                    ["/bin/mentat", "update", "--ext-only"]]
     assert json.loads((release.folder() / "before.json").read_text()) == {"left": "0.2.10"}  # so nothing offers it again
     del ran[:]
@@ -148,13 +211,14 @@ def test_going_back_loads_nothing_from_the_older_version(github, monkeypatch):
     monkeypatch.setattr(cli, "__version__", "0.2.10")
     monkeypatch.delitem(sys.modules, "mentat.starter")
     monkeypatch.delattr("mentat.starter")
-    install = cli.Runner.run
+    install = release._run
 
-    def swapped(self, cmd, **kw):
-        install(self, cmd, **kw)
-        monkeypatch.setitem(sys.modules, "mentat.starter", None)  # an import from here on fails
-        monkeypatch.delattr("mentat.starter", raising=False)
-    monkeypatch.setattr(cli.Runner, "run", swapped)
+    def swapped(cmd, env, **kw):
+        if "--offline" in cmd:
+            monkeypatch.setitem(sys.modules, "mentat.starter", None)  # an import from here on fails
+            monkeypatch.delattr("mentat.starter", raising=False)
+        return install(cmd, env, **kw)
+    monkeypatch.setattr(release, "_run", swapped)
     assert update(back=True) == 0
 
 
@@ -176,7 +240,9 @@ def test_a_release_that_changed_since_is_not_gone_back_to(github, capsys):
     assert update() == 0
     publish(page, "0.2.11", b"PK newer", newest=True)
     assert update() == 0 and release.before("0.2.11") == ("0.2.10", hashlib.sha256(WHEEL).hexdigest())
+    assert release.published("0.2.10", hashlib.sha256(WHEEL).hexdigest()) and (release.folder() / NAME).is_file()  # kept for the way back
     publish(page, "0.2.10", b"PK another one under the same version")
+    (release.folder() / NAME).unlink()
     del ran[:]
     assert update(back=True) == 1 and ran == [] and "is not the one you had" in "".join(capsys.readouterr())
     publish(page, "0.2.10", WHEEL)

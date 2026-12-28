@@ -51,8 +51,8 @@ SUDO = "Run this without sudo: mentat's app entry and its start belong to your o
 
 def program() -> Path | None:
     """The lasting `mentat` command. None in a checkout that isn't installed."""
-    from .cli import _installed_mentat
-    found = _installed_mentat()
+    from . import release
+    found = release.command()
     return found and found.absolute()
 
 
