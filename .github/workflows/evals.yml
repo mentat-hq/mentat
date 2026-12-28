@@ -116,12 +116,13 @@ jobs:
       - name: The bucket answers, before anything is rented
         env: &store
           BENCH_STORE_URL: ${{ secrets.BENCH_STORE_URL }}
-          BENCH_STORE_PUBLIC: ${{ vars.BENCH_STORE_PUBLIC }}
+          # Who can open a result: the owner's key, and the one Claude's cloud sessions hold (docs/rental-evals.md#from-github).
+          BENCH_STORE_PUBLIC: ${{ vars.BENCH_STORE_PUBLIC }} age1xsay6myu8heqp79rugxq4uhv44plr2v2e4x8n69esr7f00qne4lsudua80
           AWS_ACCESS_KEY_ID: ${{ secrets.BENCH_STORE_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BENCH_STORE_SECRET }}
         run: |
           scripts/bench_store.sh list >/dev/null
-          read -ra to <<<"$BENCH_STORE_PUBLIC";
+          read -ra to <<<"$BENCH_STORE_PUBLIC"; [ ${#to[@]} = 2 ] || { echo "the variable BENCH_STORE_PUBLIC must hold one key, the owner's"; exit 1; }
           age "${to[@]/#/-r=}" </dev/null >/dev/null
       - name: Rent, run, destroy
         env:

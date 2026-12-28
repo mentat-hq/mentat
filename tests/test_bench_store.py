@@ -164,6 +164,7 @@ def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
     assert "environment: evals\n" in text and "MENTAT_LAUNCHER: gh-${{ github.run_id }}" in text
     assert "    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.triggering_actor == 'reshdesu'\n" in text
     assert "pull_request" not in text and "upload-artifact" not in text
+    assert re.search(r"BENCH_STORE_PUBLIC: \$\{\{ vars\.BENCH_STORE_PUBLIC \}\} age1[0-9a-z]{58}\n", text)  # the owner's key, and the cloud sessions'
     assert all(re.search(r"@[0-9a-f]{40}\b", x) for x in text.splitlines() if "uses:" in x)
     steps = text.split("    steps:\n")[1]
     assert set(re.findall(r"\$\{\{ (\w+)", steps)) == {"secrets", "vars", "github"}
