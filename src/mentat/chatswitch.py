@@ -21,6 +21,7 @@ def forget(agent, orchestrator=None) -> None:
     """Drop what the chat being left allowed and, with a conductor, what it remembers."""
     if hasattr(agent.ui, "chat_rules"):
         agent.ui.chat_rules.clear()
+    agent.ui.edit_pending = False   # a question about this chat's message
     agent.ssh.clear_session()   # the list is ui.ssh_rules, which its workers share
     agent.access.session_ok.clear()
     agent.access.named_ok.clear()
@@ -192,6 +193,9 @@ def set_ghost(agent, orchestrator, on: bool) -> None:
 
 
 def open_chat(agent, orchestrator, sid: str) -> None:
+    if agent.filed_chat(sid) is None:   # first: a ghost chat would be dropped for nothing
+        agent.ui.emit({"type": "error", "text": "Could not load selected session."})
+        return
     if _stays(agent, orchestrator):
         return
     if leave_ghost(agent, orchestrator):  # the ghost chat is dropped, as on New chat

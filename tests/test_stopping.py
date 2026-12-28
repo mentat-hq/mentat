@@ -350,3 +350,12 @@ def test_stop_during_the_login_starts_nothing_on_the_host(tmp_path: Path, monkey
     except OSError as e:
         said = str(e)
     assert said.startswith("STOPPED by the person before it ran on box") and len(ran) == 1
+
+
+def test_stop_ends_a_program_with_a_session_of_its_own(tmp_path: Path):
+    a = agent.Agent(tmp_path, "m", agent.TerminalUI())
+    a.ws.use_worktree, a.ui.approve_command = False, lambda command: True
+    out, late = _stop_after(lambda stop: setattr(a.ws, "cancel", stop) or a.ws.run_command(f"setsid sh -c 'sleep 3; touch {tmp_path}/late' & sleep 30"))
+    assert out.startswith("STOPPED by the person") and late < 3
+    time.sleep(3)
+    assert not (tmp_path / "late").exists()

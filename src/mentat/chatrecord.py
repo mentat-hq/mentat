@@ -87,12 +87,20 @@ def put(path: Path, data) -> None:
     tmp.replace(path)
 
 
-def empty(folder: Path | None) -> None:
+def empty(folder: Path | None, but: list[str] = ()) -> None:
     for f in folder.glob("*") if folder else ():
+        if f.name in but:
+            continue
         try:
             shutil.rmtree(f) if f.is_dir() else f.unlink()
         except OSError:
             pass
+
+
+def logs_of(record) -> list[str]:
+    """The names of the transcripts of a chat's workers, oldest first. The record can come from a file."""
+    jobs = _entries("jobs", record["jobs"]) if isinstance(record, dict) and isinstance(record.get("jobs"), list) else []
+    return [n for j in jobs for n in j.get("logs") or [] if isinstance(n, str) and re.fullmatch(r"[\w-]+\.json", n)]
 
 
 def _gathered(record) -> dict:
@@ -152,9 +160,11 @@ _rows: dict[Path, tuple[tuple[int, int], dict | None]] = {}  # each file is read
 
 
 def _row(sid: str, data, size) -> dict | None:
+    if not is_id(sid):
+        return None  # 0123.json would be listed, opened and deleted as 123.json
     try:
         msgs, ts = data["messages"], int(data.get("ts") or 0)
-        return {"id": str(int(sid)), "ts": ts, "ms": int(data.get("ms") or sid), "title": str(data.get("title") or "Untitled chat"),
+        return {"id": sid, "ts": ts, "ms": int(data.get("ms") or sid), "title": str(data.get("title") or "Untitled chat"),
                 "turns": sum(1 for m in msgs if isinstance(m, dict) and m.get("role") == "user"), "tokens": size(msgs)} if msgs else None
     except (TypeError, ValueError, KeyError, AttributeError):
         return None  # not a chat
@@ -299,6 +309,27 @@ class ChatRecord:
     def forget_file(self) -> None:
         if f := self._file():
             f.unlink(missing_ok=True)
+
+    def open_logs(self) -> list[str]:
+        """The transcripts of the open chat, and of the chat that the folder was left in: another window can have that one open."""
+        f = self.agent.session_file
+        return logs_of(self.data) + logs_of(_read(f.with_suffix(".chat.json") if f else None))
+
+    def remove(self, ids: list[str]) -> int:
+        """Delete filed chats, and what their workers wrote down unless another chat names it too: a condensed one shares it."""
+        folder, gone = self.agent._history_dir(), set()
+        chats = [f for i in dict.fromkeys(ids) if is_id(i) and (f := folder / f"{i}.json").is_file()] if folder else []
+        for f in chats:
+            data = _read(f)
+            gone.update(logs_of(data.get("chat") if isinstance(data, dict) else None))
+            f.unlink(missing_ok=True)
+        if gone:
+            for f in folder.glob("*.json"):
+                data = _read(f)
+                gone.difference_update(logs_of(data.get("chat") if isinstance(data, dict) else None))
+        for name in gone.difference(self.open_logs()):
+            (folder.with_suffix(".workers") / name).unlink(missing_ok=True)
+        return len(chats)
 
     def across(self, reset) -> None:
         """Condensing a chat files a full copy of it and goes on in the same chat, with its title: the copy gets the new id."""

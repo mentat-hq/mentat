@@ -170,7 +170,15 @@ def test_roll_back_anyway_keeps_the_persons_edit_in_history(repo, tmp_path):
     h = Harness(repo, tmp_path)
     wt = _two_turns(h)
     (wt.path / "mine.txt").write_text("the person's own edit\n")
-    h.send({"type": "edit_message", "mid": "m2", "text": "please write g.txt", "code": "rollback"})
+    rollback = {"type": "edit_message", "mid": "m2", "text": "please write g.txt", "code": "rollback"}
+    h.send(rollback)   # nobody was asked yet
+    h.wait("edit_confirm")
+    h.send({**rollback, "mid": "m1"})   # nor about this message
+    h.wait("edit_confirm", 2)
+    assert h.events("rewound") == [] and (wt.path / "f2.txt").exists()
+    h.send({**rollback, "code": "ask"})
+    h.wait("edit_confirm", 3)
+    h.send(rollback)
     h.wait("rewound")
     h.close()
     assert not (wt.path / "f2.txt").exists() and not (wt.path / "mine.txt").exists()

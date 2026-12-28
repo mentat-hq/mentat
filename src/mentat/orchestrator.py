@@ -486,10 +486,10 @@ class Orchestrator:
         self.worker_runs = 0
         self.was_cancelled = False
         self.actions = []
-        self.last_plan = None
-        self._undo_all = []
-        self._request = None
-        self._aside = False
+        self.last_plan = self.last_worker_log = None   # not _left: it names its worktree, and that chat can be opened again
+        self._undo_all, self._edit_reverts, self.issues_read = [], [], []
+        self._request, self._request_images, self.asked = None, ("", []), ""
+        self._aside = self._last_worker_dirty = False
         self.reaction = None
         with self.lock:
             self.pending_steer = []

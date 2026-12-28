@@ -127,7 +127,9 @@ def _compile_glob(glob: str):
     return _match
 
 def _kill_tree(proc: subprocess.Popen) -> None:
-    """Kill a command and everything it started (it runs in its own session/process group)."""
+    """Kill a command and everything it started (it runs in its own session/process group). A program that detached itself
+    for good, like a daemon, goes on."""
+    others = _started_by(proc.pid) if proc.returncode is None else []   # first: what is orphaned can't be told apart any more
     try:
         if os.name != "nt":
             os.killpg(proc.pid, 9)
@@ -135,10 +137,29 @@ def _kill_tree(proc: subprocess.Popen) -> None:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         pass
+    for pid in others:
+        try:
+            os.kill(pid, 9)
+        except OSError:
+            pass
     try:
         proc.kill()
     except OSError:
         pass
+
+
+def _started_by(pid: int) -> list[int]:
+    """The programs below this one, also those with a session of their own (`setsid`). Linux only."""
+    found, look = [], [pid]
+    while look:
+        at = look.pop()
+        try:
+            below = [int(p) for f in Path(f"/proc/{at}/task").glob("*/children") for p in f.read_text().split()]
+        except (OSError, ValueError):
+            continue
+        found += below
+        look += below
+    return found
 
 _WARNING_RX = re.compile(r"\bwarn(?:ing)?s?\b|\w+Warning\b", re.I)
 

@@ -817,11 +817,9 @@ def worker_log_dir(session_file: Path | None) -> Path | None:
     return session_file.parent / f"{session_file.stem}.workers" if session_file else None
 
 
-def latest_worker_log(log_dir: Path | None) -> Path | None:
-    if not log_dir or not log_dir.is_dir():
-        return None
-    logs = sorted(log_dir.glob("*.json"))
-    return logs[-1] if logs else None
+def latest_worker_log(log_dir: Path | None, names: list[str]) -> Path | None:
+    """The newest of the open chat's: the folder holds those of all chats."""
+    return next((log_dir / n for n in reversed(names) if (log_dir / n).is_file()), None) if log_dir else None
 
 
 def save_worker_log(log_dir: Path | None, worker, brief: str, summary: str, keep: int = WORKER_LOGS_KEEP) -> Path | None:
@@ -1009,19 +1007,7 @@ class Agent:
 
     def delete_sessions(self, session_ids: list[str]) -> int:
         """Delete chats from history by id. Returns how many were removed."""
-        hdir = self._history_dir()
-        if not hdir:
-            return 0
-        n = 0
-        for sid in session_ids:
-            sid = str(sid)
-            if not self._safe_sid(sid):
-                continue
-            f = hdir / f"{sid}.json"
-            if f.is_file():
-                f.unlink(missing_ok=True)
-                n += 1
-        return n
+        return self.chat_record.remove([str(sid) for sid in session_ids])
 
     def prune_history(self, days: int | None = None) -> int:
         """Delete history chats older than `days` (default self.history_days; 0 keeps all)."""
@@ -1030,12 +1016,7 @@ class Agent:
         if not days or days <= 0 or not hdir or not hdir.is_dir():
             return 0
         cutoff_ms = (time.time() - days * 86400) * 1000
-        n = 0
-        for c in chatrecord.filed(hdir, self._chat_tokens):
-            if c["ms"] < cutoff_ms:
-                (hdir / f"{c['id']}.json").unlink(missing_ok=True)
-                n += 1
-        return n
+        return self.chat_record.remove([c["id"] for c in chatrecord.filed(hdir, self._chat_tokens) if c["ms"] < cutoff_ms])
 
     def list_sessions(self) -> list[dict]:
         """Every past chat, newest first."""
@@ -1044,24 +1025,20 @@ class Agent:
                 for c in chatrecord.filed(self._history_dir(), self._chat_tokens) if c["id"] != self.chat_record.data["id"]]
 
     def clear_history(self) -> None:
-        """Delete every past chat of this workspace and its worker transcripts (the live chat stays)."""
-        for folder in (self._history_dir(), worker_log_dir(self.session_file)):
-            chatrecord.empty(folder)
+        """Delete every past chat of this workspace and its worker transcripts (the live chat stays, and its workers' too)."""
+        chatrecord.empty(self._history_dir())
+        chatrecord.empty(worker_log_dir(self.session_file), self.chat_record.open_logs())
+
+    def filed_chat(self, session_id: str) -> dict | None:
+        hdir = self._history_dir()
+        data = chatrecord._read(hdir / f"{session_id}.json") if hdir and self._safe_sid(session_id) else None
+        msgs = data.get("messages") if isinstance(data, dict) else None
+        return data if isinstance(msgs, list) and msgs else None
 
     def load_history_session(self, session_id: str) -> list[dict] | None:
-        hdir = self._history_dir()
-        if not hdir or not session_id or "/" in session_id or "\\" in session_id or ".." in session_id:
+        if (data := self.filed_chat(session_id)) is None:
             return None
-        path = hdir / f"{session_id}.json"
-        if not path.is_file():
-            return None
-        try:
-            data = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError):
-            return None
-        msgs = data.get("messages") if isinstance(data, dict) else None
-        if not isinstance(msgs, list) or not msgs:
-            return None
+        path, msgs = self._history_dir() / f"{session_id}.json", data["messages"]
         self.archive_session()
         raw_msgs = [m for m in msgs if isinstance(m, dict) and "role" in m]
         self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
@@ -2346,6 +2323,7 @@ class JsonUI(TerminalUI):
         # never reads the main message queue (#62 made that queue shared, and the two readers stole each
         # other's messages: approvals were dropped and the person's questions were held until the run ended).
         self._replies: dict[int, dict] = {}
+        self._open: set[int] = set()  # the questions that wait
         self._reply_cv = threading.Condition()
         self._reader_done = False
         self.waiting: dict | None = None  # what a run is waiting on the person for, for status answers
@@ -2445,8 +2423,9 @@ class JsonUI(TerminalUI):
 
     def file_reply(self, msg: dict) -> None:
         with self._reply_cv:
-            self._replies[msg.get("id")] = msg
-            self._reply_cv.notify_all()
+            if type(msg.get("id")) is int and msg["id"] in self._open:  # an answer sent before its question is none
+                self._replies[msg["id"]] = msg
+                self._reply_cv.notify_all()
 
     def next_message(self, timeout: float | None = None) -> dict | None:
         assert self._q is not None
@@ -2503,6 +2482,7 @@ class JsonUI(TerminalUI):
 
     def _next_id(self) -> int:
         self._seq += 1
+        self._open.add(self._seq)
         return self._seq
 
     def _wait(self, req_id: int, expected_type: str, what: str = "", limit: float | None = None) -> dict:
@@ -2532,6 +2512,7 @@ class JsonUI(TerminalUI):
                                        "detail": what[:300], "elapsed": int(now - start)})
             finally:
                 self.waiting = None
+                self._open.discard(req_id)
                 self.run_log.answered(req_id)  # also after Stop or a time limit
         for line in self._in:
             line = line.strip()
@@ -2664,7 +2645,8 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
     text = str(msg.get("text") or "").strip()
     mid = msg.get("mid") if isinstance(msg.get("mid"), str) else None
     index = msg.get("index") if isinstance(msg.get("index"), int) else None
-    code = str(msg.get("code") or "ask")
+    asked, ui.edit_pending = getattr(ui, "edit_pending", False), False
+    code = str(msg.get("code") or "ask") if asked == [mid, index] else "ask"  # an answer counts for the message it was asked about
     if not text:
         return
     if not rewind_mod.stop(orchestrator, agent):
@@ -2679,11 +2661,10 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
     if code == "ask":
         p = rewind_mod.plan(orchestrator, entry)
         if p["risks"]:
-            ui.edit_pending = True
+            ui.edit_pending = [mid, index]
             ui.emit({"type": "edit_confirm", "mid": mid, "index": index, "text": text, "risks": p["risks"],
                      "keep_only": bool(p.get("keep_only"))})
             return
-    ui.edit_pending = False
     ok, note = rewind_mod.rewind(agent, orchestrator, i, "keep" if code == "keep" else "rollback")
     if not ok:
         ui.emit({"type": "error", "text": f"Couldn't roll the files back, nothing changed: {note}"})
@@ -2754,7 +2735,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             agent._system()
             ui.emit({"type": "rules_file", "path": str(path), "reset": kind == "reset_rules"})
         elif kind == "open_worker_log":
-            log = latest_worker_log(getattr(orchestrator, "transcript_dir", None))
+            log = latest_worker_log(getattr(orchestrator, "transcript_dir", None), chatrecord.logs_of(agent.chat_record.data))
             if log:
                 ui.emit({"type": "open_path", "path": str(log)})
             else:
