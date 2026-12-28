@@ -1,6 +1,6 @@
-// Try a PR (Build tab): a git graph, always open. main is the trunk at the bottom; each open PR with green
-// CI has its own lane that branches off main and points back with a dashed merge arrow. The PR the dev
-// profile runs has a filled head node. The list loads when the tab shows; the card's refresh icon reloads.
+// Try a PR (App, its second part): a git graph. main is the trunk at the bottom; each open PR with green CI has its own
+// lane that branches off main and points back with a dashed merge arrow. The one whose window is open has a filled head
+// node, and a stop icon beside the card's refresh icon ends it, or an install. The list loads when the part shows.
 import { createMemo, createStore, flush, For, Show } from "solid-js";
 import { type PrList, type Running, send, type Spec } from "./messages";
 import { Check, Icon } from "./icons";
@@ -10,15 +10,16 @@ const low = matchMedia("(max-height: 599px)");
 const max = () => (low.matches ? 3 : 6);  // more pull requests would make the tab scroll (rule: Settings never scrolls)
 interface Item {
   ref: string; label: string; on: boolean;
-  num?: string; age?: string; draft?: boolean; update?: boolean; main?: boolean; hint?: boolean; stale?: string;
+  num?: string; age?: string; draft?: boolean; update?: boolean; main?: boolean; stale?: string;
 }
 const [g, set] = createStore<{
+  runs: boolean;                   // the tried one, also when the list is unknown
   view: "" | "loading" | "error" | "list"; items: Item[]; total: number; shown: number; error: string; offline: boolean; spin: boolean;
   waiting?: boolean;               // aria-busy; not there before the first load
   busy: string; clock: string;     // the PR being installed, and for how long
   hot: string;                     // its lane, which stays lit after a failure until the list loads again
   failed: Record<string, string>;  // why an install failed, by PR
-}>({ view: "", items: [], total: 0, shown: 0, error: "", offline: false, spin: false, busy: "", clock: "0:00", hot: "", failed: {} });
+}>({ runs: false, view: "", items: [], total: 0, shown: 0, error: "", offline: false, spin: false, busy: "", clock: "0:00", hot: "", failed: {} });
 
 let last: PrList | null = null, loadedAt = 0, timer: number | undefined;
 
@@ -30,7 +31,7 @@ const ago = (iso: string): string => {
 const lastLine = (e: string): string => (e.split("\n").pop() || "").slice(0, 60);
 
 export function load(): void {
-  if (g.busy) return;
+  if (g.busy || g.spin) return;
   loadedAt = Date.now();
   set((d) => { d.spin = true; d.waiting = true; if (!last) d.view = "loading"; });
   flush();
@@ -40,17 +41,28 @@ export function load(): void {
 /** On tab show: load once, then again only when a minute old (a stale list is refused at install anyway). */
 export function shown(): void { if (!g.busy && Date.now() - loadedAt > 60000) load(); }
 
+/** What runs and what is being installed: every answer says both. */
+function follow(m: PrList): void {
+  if ((m.busy || "") !== g.busy) {
+    clearInterval(timer);
+    if (m.busy) begin(m.busy); else set((d) => { d.busy = ""; });
+  }
+  set((d) => { d.runs = Boolean(m.current?.sha); d.waiting = Boolean(m.busy); });
+  flush();
+}
+
 export function fill(m: PrList): void {
+  follow(m);
   if (m.error) {
     last = null;
     const { error, offline } = m;
-    set((d) => { d.waiting = false; d.spin = false; d.view = "error"; d.error = String(error); d.offline = Boolean(offline); });
+    set((d) => { d.spin = false; d.view = "error"; d.error = String(error); d.offline = Boolean(offline); });
     flush();
     return;
   }
   last = m;
   const cur = m.current || {}, all = m.prs || [];
-  // The PR the dev profile runs may be merged, closed or no longer green: keep it in view, marked, not installable.
+  // The PR that runs may be merged, closed or no longer green: keep it in view, marked, not installable.
   const gone = Boolean(cur.pr) && !all.some((p) => p.number === cur.pr);
   const shown = all.slice(0, gone ? max() - 1 : max());
   const items: Item[] = shown.map((p) => ({
@@ -58,49 +70,48 @@ export function fill(m: PrList): void {
     draft: Boolean(p.draft), on: cur.pr === p.number, update: Boolean(cur.pr === p.number && cur.head && cur.sha && cur.head !== cur.sha),
   }));
   if (gone) items.push({ ref: String(cur.pr), num: "#" + cur.pr, label: cur.title || cur.label || "", age: "", on: true, stale: cur.status || "open" });
-  // main only counts as running inside the dev window: a prod window may sit on any branch.
-  items.push({ ref: "main", main: true, label: "main",
-    on: Boolean(m.dev) && !cur.pr, hint: Boolean(gone && cur.status && cur.status !== "open") });
-  set((d) => { d.waiting = false; d.spin = false; d.view = "list"; d.items = items; d.total = all.length; d.shown = shown.length; d.failed = {}; d.hot = d.busy; });
+  items.push({ ref: "main", main: true, label: "main", on: cur.label === "main" });
+  set((d) => { d.spin = false; d.view = "list"; d.items = items; d.total = all.length; d.shown = shown.length; d.failed = {}; d.hot = d.busy; });
   flush();
 }
 
-function install(it: Item): void {
-  if (g.busy || it.stale) return;
-  const ref = it.ref, t0 = Date.now();
+/** Its row shows a clock until `done`. */
+function begin(ref: string): void {
+  const t0 = Date.now();
   set((d) => { d.busy = d.hot = ref; d.clock = "0:00"; d.waiting = true; delete d.failed[ref]; });
   flush();
   timer = window.setInterval(() => {
     const sec = Math.round((Date.now() - t0) / 1000);
     set((d) => { d.clock = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); });
   }, 1000);
-  send({ type: "pr_try", ref });
 }
 
-export function done(m: { error?: string; current?: Running }): void {
-  const ref = g.busy, { error } = m;
-  clearInterval(timer);
-  set((d) => {
-    d.busy = "";
-    if (!error) return;
-    d.waiting = false;
-    if (ref) d.failed[ref] = lastLine(String(error));
-  });
+function install(it: Item): void {
+  if (g.busy || it.stale) return;
+  begin(it.ref);
+  send({ type: "pr_try", ref: it.ref });
+}
+
+/** An install ended, or the tried one did. The one from before may be gone too, also when this one failed. */
+export function done(m: { ref?: string; error?: string; current?: Running; busy?: string }): void {
+  const { ref, error } = m;
+  if (last) fill({ ...last, busy: m.busy, current: m.current }); else follow(m);
+  if (error && ref) set((d) => { d.failed[ref] = lastLine(String(error)); d.hot = ref; });
   flush();
-  if (!error) fill({ ...last, current: m.current });
 }
 
-export const Refresh = () => <button class={["bar-btn mini pr-refresh", { spin: g.spin }]} data-tip="Refresh PRs" aria-label="Refresh PRs" disabled={Boolean(g.busy)} onClick={() => load()}><Icon name="reset" /></button>;
+export const Stop = () => <Show when={g.busy || g.runs}><button class="bar-btn mini pr-stop" data-tip="Stop the tried one" aria-label="Stop the tried one" onClick={() => send({ type: "pr_stop" })}><Icon name="stop" /></button></Show>;
+export const Refresh = () => <button class={["bar-btn mini pr-refresh", { spin: g.spin }]} data-tip="Refresh PRs" aria-label="Refresh PRs" disabled={Boolean(g.busy) || g.spin} onClick={() => load()}><Icon name="reset" /></button>;
 
 const Note = (p: { text: string; tip?: string; danger?: boolean }) => <span class={["pr-note", { danger: Boolean(p.danger) }]} role="status" data-tip={p.tip}>{p.text}</span>;
 const Tag = (p: { text: string; tip: string; cls?: string }) => <span class={["pr-tag", p.cls]} data-tip={p.tip}>{p.text}</span>;
 
 function Tags(p: { it: Item }) {
   const failed = () => g.failed[p.it.ref];
-  return <Show when={!p.it.stale} fallback={<Tag text={p.it.stale === "open" ? "CI not green" : p.it.stale || ""} tip="Go back to main" cls="warn" />}>
+  return <Show when={!p.it.stale} fallback={<Tag text={p.it.stale === "open" ? "CI not green" : p.it.stale || ""} tip="No longer on the list" cls="warn" />}>
     <Show when={g.busy !== p.it.ref} fallback={<><Tag text={g.clock} tip="Installing" cls="clock" /><span class="pr-prog" /></>}>
       <Show when={failed() === undefined} fallback={<Tag text="Failed" tip={failed() || ""} cls="danger" />}>
-        <Show when={p.it.update} fallback={<Show when={p.it.on}><Tag text="running" tip="The dev profile runs this" /></Show>}>
+        <Show when={p.it.update} fallback={<Show when={p.it.on}><Tag text="running" tip="Runs in its own window" /></Show>}>
           <Tag text="update" tip="New commits since you installed" />
         </Show>
       </Show>
@@ -108,13 +119,13 @@ function Tags(p: { it: Item }) {
   </Show>;
 }
 
-const Opt = (p: { it: Item }) => <button class={["pr-opt", { on: p.it.on, main: Boolean(p.it.main), hint: Boolean(p.it.hint), stale: Boolean(p.it.stale), installing: g.busy === p.it.ref }]}
+const Opt = (p: { it: Item }) => <button class={["pr-opt", { on: p.it.on, main: Boolean(p.it.main), stale: Boolean(p.it.stale), installing: g.busy === p.it.ref }]}
   role="option" aria-selected={tf(p.it.on)} aria-disabled={p.it.stale || (g.busy && g.busy !== p.it.ref) ? "true" : undefined} data-ref={p.it.ref} onClick={() => install(p.it)}>
   <Show when={p.it.main} fallback={<span class="pr-num">{p.it.num}</span>}><span class="pr-num pr-ico"><Icon name="home" /></span></Show>
   <span class="pr-title" data-tip={p.it.main ? undefined : p.it.label}>{p.it.label}</span>
+  <Tags it={p.it} />
   <Show when={!p.it.main && !p.it.stale}><span class="pr-ci" data-tip="CI green"><Check /></span></Show>
   <Show when={p.it.age}><span class="pr-age">{p.it.age}</span></Show>
-  <Tags it={p.it} />
 </button>;
 
 // Lanes: row height H, trunk at X0, one lane per PR; the top row takes the outermost lane.

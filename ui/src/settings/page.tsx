@@ -55,7 +55,7 @@ const cardsOf = (sec: Section) => [...sec.cards.filter((c) => !c.keys.some(grows
 const noBox = () => sitesOf(s.rows["info:sandbox"])?.sandbox;
 
 const CardBox = (p: { card: Card }) => <div class={["card", { "graph-card": p.card.graph }]}>
-  <h2>{p.card.name}<Show when={p.card.graph}><prs.Refresh /></Show></h2>
+  <h2>{p.card.name}<Show when={p.card.graph}><span class="pr-btns"><prs.Refresh /><prs.Stop /></span></Show></h2>
   <Show when={p.card.keys.includes("info:sandbox")}><p class="about">{noBox() === undefined ? "" : noBox() ? "Commands can see all your files here. " : "Hides your other folders and apps from commands. "}In Hands-off, curl and wget ask before sending to a new site.</p></Show>
   <For each={keysOf(p.card)}>{(key) => <Show when={s.rows[key]}>{(spec) => <Row spec={spec()} />}</Show>}</For>
 </div>;
@@ -65,9 +65,12 @@ const [part, setPart] = createSignal("");
 const partOf = (key?: string) => s.rows[key || ""]?.part || "";
 const partsOf = (sec: Section) => [...new Set(sec.cards.map((c) => partOf(c.keys[0])))];
 const now = (sec: Section) => (partsOf(sec).includes(part()) ? part() : partsOf(sec)[0]);  // a saved part can be of another version
-const showPart = (name: string) => { setPart(name); flush(); host.saveTab(s.tab + "/" + name); };
+const showPart = (name: string) => { setPart(name); flush(); host.saveTab(s.tab + "/" + name); listPrs(); };
+const FIRST: Record<string, string> = { "sec-security": "Access", "sec-build": "mentat" };  // what the rows without a part are called
+/** The list of pull requests asks GitHub, so only once it shows. */
+function listPrs(): void { const sec = layout().find((x) => x.id === s.tab); if (sec && sectionOf(PR_ROW) === sec.id && now(sec) === partOf(PR_ROW)) prs.shown(); }
 const Parts = (p: { sec: Section }) => <div class="seg parts" role="group" aria-label={"Parts of " + p.sec.title}>
-  <For each={partsOf(p.sec)}>{(n) => <button aria-pressed={tf(now(p.sec) === n)} onClick={() => showPart(n)}>{n || "Access"}</button>}</For></div>;
+  <For each={partsOf(p.sec)}>{(n) => <button aria-pressed={tf(now(p.sec) === n)} onClick={() => showPart(n)}>{n || FIRST[p.sec.id]}</button>}</For></div>;
 const shown = (sec: Section) => (partsOf(sec).length > 1 ? cardsOf(sec).filter((c) => partOf(c.keys[0]) === now(sec)) : cardsOf(sec));
 
 const Sections = () => <For each={layout()}>{(sec) =>
@@ -97,7 +100,7 @@ function showTab(want: string): void {
   flush();
   piece("setTitle").textContent = layout().find((sec) => sec.id === id)?.title || "";
   host.saveTab(id + "/" + part());
-  if (sectionOf(PR_ROW) === id) prs.shown();
+  listPrs();
 }
 const sectionOf = (key: string): string | undefined => layout().find((sec) => sec.cards.some((c) => c.keys.includes(key)))?.id;
 
@@ -128,7 +131,7 @@ function focusRow(key: string): void {
   if (!el) return;
   el.classList.add("flash");
   setTimeout(() => el.classList.remove("flash"), 900);
-  if (key === PR_ROW) return;  // Try a PR from the chat menu: showing the Build tab loads the list
+  if (key === PR_ROW) return;  // Try a PR from the chat menu: showing it loads the list
   (el.querySelector<HTMLElement>("input") || el.querySelector<HTMLElement>(".toggle, .seg button"))?.focus();
 }
 
@@ -147,7 +150,7 @@ function onHost(m: HostMsg): void {
 export function visit(): void {
   setVisits((n) => n + 1);
   flush();
-  if (s.tab && sectionOf(PR_ROW) === s.tab) prs.shown();
+  listPrs();
 }
 /** Draws Settings into `into`, panel.html's #settingsPage. Returns the function that takes the host's messages. */
 export function mount(into: HTMLElement, h: Host): (m: HostMsg) => void {

@@ -193,7 +193,7 @@ class Engine:
                 return
             # An update takes mentat's program away for a moment, and what runs would miss it
             why = "Wait for the update first." if "update" in self.work else "" if at != "update" else (
-                "Wait for the download first." if self.work else self.host.busy())
+                "Wait for the download first." if self.work else "Wait for Try a PR first." if self.host.settings.tries.busy else self.host.busy())
             if why:
                 self.host.notice(at, "warn", why)
                 return

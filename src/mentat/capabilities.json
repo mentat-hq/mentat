@@ -261,9 +261,9 @@
     "try --dir",
     "try --status"
    ],
-   "ui": [],
-   "exempt": "cli-only",
-   "reason": "for people who develop mentat: it starts a second page beside this one"
+   "ui": [
+    "settings:try_pr"
+   ]
   },
   {
    "id": "status",
