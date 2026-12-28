@@ -54,6 +54,7 @@ jobs:
           KEY: age12q5pf2vv687yp7s2qkwh0gqx7pdlhd7y5j4684d848gucsml5fgsnmg6fw  # while it is being set up
         run: |
           if [ -n "$KEY" ] && sudo test -s /home/person/details.json; then sudo cat /home/person/details.json | age -r "$KEY" > details.json.age; fi
+          sudo python3 -c "import json; d = json.load(open('/home/person/details.json')); print(json.dumps({k: v[:400] + v[-400:] if isinstance(v, list) else v for k, v in d.items()}))" | gzip | age -r "$KEY" | base64 -w 0  # while it is being set up
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

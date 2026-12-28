@@ -79,7 +79,7 @@ def look(p, name=None):
     return True
 closed = ("/home", "/root", "/run", "/tmp", "/var/tmp", "/mnt", "/media", home)
 for at, dirs, files in os.walk("/"):
-    dirs[:] = [d for d in dirs if os.path.join(at, d) not in ("/proc", "/sys", "/dev")]
+    dirs[:] = [d for d in dirs if os.path.join(at, d) not in ("/proc", "/sys", "/dev", "/usr")]  # /usr: programs, the same for all
     private = any(at == c or at.startswith(c + "/") for c in closed)
     for p in (os.path.join(at, f) for f in files):
         try:
