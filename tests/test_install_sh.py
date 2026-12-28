@@ -27,7 +27,7 @@ exit "${UV_RC:-0}"
 """
 CURL = """#!/bin/sh
 case "$*" in
-  *astral.sh*) printf 'cp "%s/uv.off" "%s/uv"\\n' "$FAKE" "$FAKE" ;;
+  *astral.sh*) echo "downloading uv" >&2; printf 'echo "advice about PATH"; cp "%s/uv.off" "%s/uv"\\n' "$FAKE" "$FAKE" ;;
   *) [ -f "$FAKE/wheel" ] && cp "$FAKE/wheel" "$3" ;;
 esac
 """
@@ -98,7 +98,7 @@ def test_uv_is_installed_only_when_missing(box):
     assert "Installing uv" not in run(text, env)[1]
     (home / "fake" / "uv").rename(home / "fake" / "uv.off")
     rc, out = run(text, env)
-    assert rc == 0 and "Installing uv" in out and "ran:" in out
+    assert rc == 0 and "Installing uv" in out and "ran:" in out and "advice" not in out and "downloading uv" not in out
 
 
 OURS = "echo 'usage: mentat setup [--skip-vscode]'"

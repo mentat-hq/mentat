@@ -57,14 +57,16 @@ def git_install() -> str:
     return root_probe() + GIT_INSTALL_TAIL
 
 
-GIT_INSTALL_TAIL = (
+QUIET = "quiet() { f=$(mktemp); \"$@\" >\"$f\" 2>&1 </dev/null || { cat \"$f\"; rm -f \"$f\"; return 1; }; rm -f \"$f\"; }; "  # other programs' lines show only if they fail
+GIT_INSTALL_TAIL = QUIET + (
     "command -v git >/dev/null && command -v tar >/dev/null && command -v curl >/dev/null || { "
     "echo 'mentat needs git, tar and curl, and one of them is not installed in Linux.'; "
     "if command -v apt-get >/dev/null; then PM='apt-get install -y git tar curl'; PRE=\"$ROOT apt-get update -qq\"; "
     "else PM='dnf install -y git-core tar curl'; PRE=true; fi; "
     "if [ \"$MENTAT_YES\" != 1 ]; then read -r -p \"Install them now with ${PM%% *}? [Y/n] \" a || a=n; "
     "case \"$a\" in n|N|no) echo \"OK, not installing. Run: sudo $PM  then run setup again.\"; exit 1;; esac; fi; "
-    "$PRE && $ROOT $PM "
+    "echo '  Installing them...'; $ROOT true && "  # the password, before the lines are held back
+    "quiet sh -c \"$PRE && $ROOT $PM\" "
     "|| { echo \"Could not install git. Run: sudo $PM  and run setup again. (Red Hat: register first with sudo subscription-manager register.)\"; exit 1; }; }; "
 )
 
@@ -369,7 +371,7 @@ def ensure_network(r: Runner) -> None:
         if old:
             cfg.with_name(".wslconfig.mentat-backup").write_text(old, encoding="utf-8")
         cfg.write_text(new, encoding="utf-8")
-        r.run(["wsl.exe", "--shutdown"], check=False)
+        r.run(["wsl.exe", "--shutdown"], check=False, says="", env={"WSL_UTF8": "1"})
     if wsl_online():
         print("  WSL had no DNS; turned on dnsTunneling in .wslconfig and restarted WSL (backup: .wslconfig.mentat-backup).")
         return
@@ -401,28 +403,28 @@ def create_user(r: Runner) -> bool:
     g = "sudo" if _wsl("--", "getent", "group", "sudo", user="root").stdout.strip() else "wheel"  # Red Hat family: wheel
     uid = _wsl("--", "id", "-u", name, user="root").stdout.strip()
     if uid.isdigit() and int(uid) >= 1000:  # an existing name is only reused when it is a normal account
-        r.run(root + ["usermod", "-aG", g, name], check=False)
+        r.run(root + ["usermod", "-aG", g, name], check=False, says="")
     elif not uid.isdigit():
         # UID 1000 when free (getent exit 2 = not found): the distro's first-run script then skips (finish_first_run)
         free = _wsl("--", "getent", "passwd", FIRST_UID, user="root").returncode == 2
         r.run(root + ["useradd", "-m", "-s", "/bin/bash", "-G", g, *(["-u", FIRST_UID] if free else []), "--", name],
-              check=False)
+              check=False, says="")
     if _wsl("--", "id", "-u", name, user="root").stdout.strip() in ("", "0"):
         return False
     if not _wsl("--", "sh", "-c", "command -v passwd", user="root").stdout.strip():
-        r.run(root + ["dnf", "install", "-y", "passwd"], check=False)  # minimal Red Hat images may lack it
+        r.run(root + ["dnf", "install", "-y", "passwd"], check=False, says="Installing what sets a password")  # minimal Red Hat images may lack it
     if not sys.stdin.isatty():
         print("  Setup needs a terminal to ask for the Linux password. Run the same command again in a terminal window.")
         return False
     print(f"  Creating Linux user '{name}'. Choose a password for it (typing is hidden).")
     for _ in range(3):  # passwd reads the password on this console; retry a typo
-        if r.run(root + ["passwd", "--", name], check=False).returncode == 0:
+        if r.run(root + ["passwd", "--", name], check=False, quiet=True).returncode == 0:
             break
     else:
         return False  # no password set: do not make this the default user, a rerun asks again
     r.run(root + ["sh", "-c", "sed -i '/^default=/d' /etc/wsl.conf 2>/dev/null; grep -qs '^\\[user\\]' /etc/wsl.conf || "
-                  f"printf '\\n[user]\\n' >> /etc/wsl.conf; sed -i '/^\\[user\\]/a default={name}' /etc/wsl.conf"], check=False)
-    r.run(["wsl.exe", "--terminate", DISTRO], check=False)
+                  f"printf '\\n[user]\\n' >> /etc/wsl.conf; sed -i '/^\\[user\\]/a default={name}' /etc/wsl.conf"], check=False, says="")
+    r.run(["wsl.exe", "--terminate", DISTRO], check=False, says="", env={"WSL_UTF8": "1"})
     if not has_user(whoami()):
         return False
     finish_first_run(r)
@@ -648,17 +650,18 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
         DISTRO = DISTRO_NAMES[image] if use_name else image
         install_cmd = ["wsl.exe", "--install", "-d", image, *(["--name", DISTRO] if use_name else []), "--no-launch"]
         print(f"\n[1/3] Installing WSL with {DISTRO} (Windows may ask for permission)")
-        res = r.run(install_cmd, check=False)  # never opens a Linux shell
+        fetch = {"says": f"Downloading {DISTRO}, which can take some minutes", "env": {"WSL_UTF8": "1"}}
+        res = r.run(install_cmd, check=False, **fetch)  # never opens a Linux shell
         if r.dry_run:
             return True
         if DISTRO not in distros() and image != "Ubuntu" and res.returncode != 0 and wsl_list():
             # WSL already works but may be too old for this image: update it once and retry (this stops running distros)
-            print("  Updating WSL (AlmaLinux 10 needs a newer one; this stops any running WSL distro)")
-            r.run(["wsl.exe", "--update"], check=False)
+            print("  AlmaLinux 10 needs a newer WSL. The update stops any running WSL distro.")
+            r.run(["wsl.exe", "--update"], check=False, says="Updating WSL", env={"WSL_UTF8": "1"})
             use_name = image in DISTRO_NAMES and wsl_supports_name()
             DISTRO = DISTRO_NAMES[image] if use_name else image
             install_cmd = ["wsl.exe", "--install", "-d", image, *(["--name", DISTRO] if use_name else []), "--no-launch"]
-            res = r.run(install_cmd, check=False)
+            res = r.run(install_cmd, check=False, **fetch)
         if DISTRO not in distros() and image == "Ubuntu":
             register_with_launcher()
         if DISTRO not in distros():
@@ -728,15 +731,16 @@ def run_inside(r: Runner, source: str, forward: list[str]) -> int:
     script = (
         yes + "set -e; "
         f"{git_install()} "
-        "(command -v uv >/dev/null || [ -x \"$HOME/.local/bin/uv\" ]) || curl -LsSf https://astral.sh/uv/install.sh | sh; "
+        "(command -v uv >/dev/null || [ -x \"$HOME/.local/bin/uv\" ]) || { echo '  Installing uv, which fetches mentat...'; "
+        "quiet bash -o pipefail -c 'curl -LsSf https://astral.sh/uv/install.sh | sh' || { echo 'uv did not install, see above. Run setup again.'; exit 1; }; }; "
         "export PATH=\"$HOME/.local/bin:$PATH\"; "
         + setup_command(src, forward)
     )
     user = [] if r.dry_run else ["-u", whoami() or "root"]  # the configured user, explicitly
     if user == ["-u", "root"]:
         user = []
-    res = r.run(["wsl.exe", "-d", DISTRO, *user, "--cd", "~", "--exec", "bash", "-lc", script]  # --exec: no outer shell expands the $ in the script
-, check=False)
+    res = r.run(["wsl.exe", "-d", DISTRO, *user, "--cd", "~", "--exec", "bash", "-lc", script],  # --exec: no outer shell expands the $ in the script
+                check=False, quiet=True)
     return res.returncode
 
 

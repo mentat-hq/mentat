@@ -21,8 +21,9 @@ install_mentat() {
     PATH="$bin:$PATH"; export PATH
     if ! command -v uv >/dev/null; then
         echo "Installing uv..."
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-        command -v uv >/dev/null || stop "uv did not install; see the messages above. Then run this again."
+        said=$({ curl -LsSf https://astral.sh/uv/install.sh | sh; } 2>&1) || :
+        command -v uv >/dev/null || stop "$said
+uv did not install; see the messages above. Then run this again."
     fi
 
     # A mentat installed from main can be newer than the release: that one is kept and runs setup.

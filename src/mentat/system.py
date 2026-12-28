@@ -8,6 +8,9 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -102,22 +105,78 @@ def detect() -> Machine:
     return Machine(detect_os(), name, vram, detect_ram())
 
 
+def log() -> Path:
+    """What the programs that the last setup ran had to say."""
+    return Path.home() / ".local" / "share" / "mentat" / "setup.log"
+
+
 class Runner:
     """Runs commands, or only prints them with dry_run."""
 
     def __init__(self, dry_run: bool = False):
         self.dry_run = dry_run
+        self._logged = False
 
     def run(self, cmd: list[str] | str, *, check: bool = True, capture: bool = False, quiet: bool = False,
-            input: str | None = None, shell: bool = False, env: dict | None = None) -> subprocess.CompletedProcess:
+            input: str | None = None, shell: bool = False, env: dict | None = None, says: str | None = None) -> subprocess.CompletedProcess:
+        """`says`: what the person reads instead of the command and its lines ("": nothing). Those show only if it fails, and
+        stay in `log()`."""
         shown = cmd if isinstance(cmd, str) else " ".join(cmd)
-        if self.dry_run or not quiet:
+        if self.dry_run or not quiet and says is None:
             print(f"  $ {shown}", flush=True)
         if self.dry_run:
             return subprocess.CompletedProcess(cmd, 0, "", "")
         full_env = {**os.environ, **env} if env else None
+        if says is not None:
+            if input is not None or shell or capture:
+                raise ValueError("`says` goes with a plain command")
+            done = self._behind(cmd, shown, says, full_env)
+            if check:
+                done.check_returncode()
+            return done
         return subprocess.run(cmd, check=check, text=True, capture_output=capture, input=input,
                               shell=shell, env=full_env)
+
+    def _behind(self, cmd: list[str], shown: str, says: str, env: dict | None) -> subprocess.CompletedProcess:
+        if cmd[0] == "sudo" and "-n" not in cmd and subprocess.run(["sudo", "-v"], check=False).returncode:
+            return subprocess.CompletedProcess(cmd, 1, "", "")  # the password is asked for here, before the seconds count on that line
+        live, began, count = bool(says) and sys.stdout.isatty(), time.monotonic(), ""
+        with tempfile.TemporaryFile() as out:
+            if says:
+                print(f"  {says}...", end="" if live else "\n", flush=True)
+            try:
+                proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env)
+                while True:
+                    try:
+                        code = proc.wait(1)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if live:
+                            count = f" {time.monotonic() - began:.0f} s"
+                            print(f"\r  {says}...{count}", end="", flush=True)
+                    except KeyboardInterrupt:
+                        with suppress(subprocess.TimeoutExpired):
+                            proc.wait(5)  # Ctrl+C reached it too
+                        proc.kill()
+                        raise
+            finally:
+                if live:
+                    print(flush=True)
+            out.seek(0)
+            raw = out.read()
+        text = raw.decode("utf-16-le" if b"\0" in raw else "utf-8", "replace")  # wsl.exe's own lines
+        try:
+            log().parent.mkdir(parents=True, exist_ok=True)
+            log().touch(0o600)
+            with open(log(), "a" if self._logged else "w", encoding="utf-8") as f:
+                f.write(f"$ {shown}\n{text}\n[exit {code}]\n")
+            self._logged = True
+        except OSError:
+            pass
+        if code:
+            lines = (line.rstrip("\r").rpartition("\r")[2] for line in text.strip().split("\n"))  # of a progress bar only its end
+            print(f"  [fail] {shown if len(shown) < 200 else shown[:200] + '...'}\n" + "".join(f"    {line}\n" for line in lines), end="", flush=True)
+        return subprocess.CompletedProcess(cmd, code, text, "")
 
     def write(self, path: Path, content: str, *, sudo: bool = False) -> None:
         print(f"  write {path}", flush=True)

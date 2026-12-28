@@ -62,9 +62,17 @@ function Install-Mentat {
 
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
         Write-Host "Installing uv..."
-        powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+        # Its lines show only if it fails. "Continue": Windows PowerShell 5.1 stops at a program's first line on stderr otherwise
+        $ErrorActionPreference = "Continue"
+        $said = powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex" 2>&1 | Out-String
+        $ErrorActionPreference = "Stop"
         Update-SessionPath
         $env:Path += ";$HOME\.local\bin"
+        if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
+            Write-Host $said
+            Write-Host "uv did not install; see the messages above. Then run this again."
+            return
+        }
     }
 
     $rest = @($args | Where-Object { $_ -ne "-Yes" -and $_ -ne "-Fresh" })
