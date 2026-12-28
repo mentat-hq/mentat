@@ -12,12 +12,15 @@ _MARKS = ((b"\xff\xfe\0\0", "utf-32-le"), (b"\0\0\xfe\xff", "utf-32-be"), (b"\xe
 
 
 def unmarked(data: bytes) -> str:
-    """Windows programs also write UTF-16 without a mark. Plain letters then have a zero byte as their other half, on one
-    side only. As UTF-8 such a file reads too, with zeros in it, and an added line would break it."""
-    low, high = data[::2], data[1::2]
-    if len(low) == len(high) > 0:
-        for zeros, letters, codec in ((high, low, "utf-16-le"), (low, high, "utf-16-be")):
-            if b"\0" not in letters and 2 * zeros.count(0) > len(zeros) and (b"\n\0" if codec == "utf-16-le" else b"\0\n") in data:
+    """Windows programs also write UTF-16 without a mark. Such a file reads as UTF-8 too, with zeros in it, and an added
+    line would break it. Only what is all text as UTF-16, with a line end or letters whose other half is zero, counts."""
+    if b"\0" in data and len(data) % 2 == 0:
+        for codec, other in (("utf-16-le", data[1::2]), ("utf-16-be", data[::2])):
+            try:
+                text = data.decode(codec)
+            except UnicodeDecodeError:
+                continue
+            if (re.search(r"[\r\n]", text) or 2 * other.count(0) > len(other)) and re.sub(r"\s+", "", text).isprintable():
                 return codec
     return "utf-8"
 
@@ -25,8 +28,10 @@ def unmarked(data: bytes) -> str:
 def decode(data: bytes) -> tuple[str, tuple[bytes, str]]:
     """The text with its line endings as they are, and how encode() makes the same bytes of it again."""
     mark, codec = next((m for m in _MARKS if data.startswith(m[0])), (b"", unmarked(data)))
-    # Windows-1252 is Latin-1 with curly quotes and the euro sign. A zero byte means a picture or a program.
-    for name in (codec,) if mark or b"\0" in data else (codec, "cp1252", "latin-1"):
+    if codec == "utf-8" and not mark and b"\0" in data:   # a picture, a program, or UTF-16 with something odd in it
+        raise ValueError("this is not a text file, so it can't be edited")
+    # Windows-1252 is Latin-1 with curly quotes and the euro sign.
+    for name in (codec,) if mark or codec != "utf-8" else (codec, "cp1252", "latin-1"):
         try:
             return data[len(mark):].decode(name), (mark, name)
         except UnicodeDecodeError:

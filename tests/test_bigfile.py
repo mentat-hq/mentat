@@ -157,6 +157,8 @@ def test_windows_letters_that_come_late_are_read(ws):
     assert _numbered(ws.read_file("a.txt", 300)) == ["  300 plain", *(f"  {n} café “x”" for n in (301, 302, 303))]
     (ws.root / "b.txt").write_bytes(b"plain\n" * 300 + "caf\u00e9 \u4e00\n".encode() * 3)
     assert _numbered(ws.read_file("b.txt", 302)) == ["  302 café 一", "  303 café 一"]
+    (ws.root / "c.txt").write_bytes(b"plain\n" * 300 + "café".encode() + b"\xff\n")   # one stray byte
+    assert _numbered(ws.read_file("c.txt", 301)) == ["  301 café\ufffd"]
 
 
 def test_utf_16_without_a_mark_is_read(ws):

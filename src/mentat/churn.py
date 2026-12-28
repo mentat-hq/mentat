@@ -338,7 +338,7 @@ class RereadGuard:
         path, r = str(args.get("path") or ""), self._range(args)
         if r is None or not path or not result or result.startswith(("error", "NOT ", "Already")):
             return
-        asked, shown = r[1], [int(m[1]) for ln in result.splitlines() if (m := re.match(r"\s*(\d+) ", ln))]
+        asked, shown = r[1], [int(m[1]) for ln in result.split("\n") if (m := re.match(r"\s*(\d+) ", ln))]
         if shown and r[0] <= shown[-1] < r[1]:
             r = (r[0], shown[-1])   # of a huge file only what fits is shown, and the next lines are still unread
         self.pointed.pop(path, None)

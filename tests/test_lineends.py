@@ -287,9 +287,19 @@ def test_utf_16_without_a_mark_is_read_and_edited_as_that(tmp_path: Path, codec)
     assert p.read_bytes() == "[x]\r\nname = é\r\ny = 1\r\n".encode(codec)
 
 
-@pytest.mark.parametrize("data", [b"a\0b\0c", b"one\0two\0\n", b"", "x\ny\n".encode(), b"\0\0\0\0"])
-def test_other_files_with_zeros_are_not_taken_for_utf_16(data):
-    assert lineends.decode(data)[1] == lineends.UTF8
+@pytest.mark.parametrize("text", ["привет\nмир\n", "one line", "a\rb\r", "wide\u3000space\u0100\n", "日本\n"])
+@pytest.mark.parametrize("codec", ["utf-16-le", "utf-16-be"])
+def test_utf_16_without_a_mark_in_other_languages(text, codec):
+    assert lineends.decode(text.encode(codec)) == (text, (b"", codec))
+
+
+@pytest.mark.parametrize("data", [b"a\0b\0c", b"one\0two\0\n", b"ab\0\0cd\n\0", b"\0\0\0\0", b"\1\0\n\0\2\0", b"\x89PNG\r\n\x1a\n\0\0\0\r"])
+def test_other_files_with_zeros_are_not_edited(tmp_path: Path, data):
+    p, ws = tmp_path / "a.bin", _ws(tmp_path)
+    p.write_bytes(data)
+    with pytest.raises(ValueError, match="not a text file"):
+        ws.append_file("a.bin", "x\n")
+    assert p.read_bytes() == data and ws.read_file("a.bin")
 
 
 def test_split_is_splitlines_with_line_feeds_only():
@@ -304,6 +314,8 @@ def test_line_numbers_are_those_of_search_and_git(tmp_path: Path):
     assert "\n    3 def f():\n    4     return 1" in ws.read_file("a.py")
     assert "3" in ws.search("def f", "a.py").split("def")[0]
     assert "3-4" in ws.outline("a.py")
+    line = 'x = "a\u2028b"'
+    assert "replaced lines 1-1 with 1 line(s)" in ws.replace_lines("a.py", 1, 1, line, line + "  # ok")
     assert "replaced lines 4-4 with 1 line(s)" in ws.replace_lines("a.py", 4, 4, "    return 1", "    return 2")
     assert ws.replace_in_file("a.py", "def f(): \n    return 2", "def g():\n    return 3").startswith("updated")   # by its trimmed lines
-    assert p.read_text(encoding="utf-8") == 'x = "a\u2028b"\n\x0c\ndef g():\n    return 3\n'
+    assert p.read_text(encoding="utf-8") == 'x = "a\u2028b"  # ok\n\x0c\ndef g():\n    return 3\n'

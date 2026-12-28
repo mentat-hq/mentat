@@ -980,7 +980,7 @@ class Workspace:
                 import yaml  # type: ignore[import-not-found]
                 yaml.safe_load(content)
             except ImportError:
-                for i, ln in enumerate(content.splitlines(), 1):
+                for i, ln in enumerate(lineends.split(content), 1):
                     if "\t" in ln.split("#", 1)[0]:
                         return f"\nwarning: YAML error on line {i}: tabs are not allowed for indentation"
             except Exception as e:
@@ -1105,7 +1105,7 @@ class Workspace:
                 note += "\nThe editor's diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
         diff_snippet = ""
         if old is not None and diff:
-            dlines = [ln for ln in diff.splitlines() if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
+            dlines = [ln for ln in diff.split("\n") if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
             if dlines:
                 diff_snippet = "\nDiff:\n" + "\n".join(dlines[:12])
         branch_note, self.branch_note = self.branch_note, ""
@@ -1141,7 +1141,7 @@ class Workspace:
                 return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):])) + note
         hint = ""
         if n == 0 and old.strip():
-            first = old.splitlines()[0].strip()
+            first = lineends.plain(old).split("\n")[0].strip()
             lines = lineends.split(text)
             close = difflib.get_close_matches(first, [ln.strip() for ln in lines], n=2, cutoff=0.5)
             if close:
@@ -1169,7 +1169,7 @@ class Workspace:
         if not (1 <= start <= len(lines)) or end < start - 1 or end > len(lines):
             return f"error: {path} has {len(lines)} lines; start={start}, end={end} is out of range."
         want, _ = strip_line_numbers(str(first_line))
-        want = want.splitlines()[0].strip() if want.strip() else ""
+        want = lineends.plain(want).split("\n")[0].strip() if want.strip() else ""
         have = lines[start - 1].strip()
         if want != have and re.sub(r"^\d+ ", "", want).strip() == have:
             want = have  # copied with its read_file line number
@@ -1181,7 +1181,7 @@ class Workspace:
                      " Re-read the range with read_file and retry with the current text.")
             return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
                     f"line numbers are stale.{moved}")
-        first_raw = str(first_line).splitlines()[0] if str(first_line).splitlines() else ""
+        first_raw = lineends.plain(str(first_line)).split("\n")[0]
         if first_raw.strip() != have and re.sub(r"^ *\d+(?: |$)", "", first_raw).strip() == have:
             first_raw = re.sub(r"^ *\d+(?: |$)", "", first_raw, count=1)
         new, _ = strip_line_numbers(str(new))
