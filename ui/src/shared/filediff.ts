@@ -1,7 +1,6 @@
 // One file's unified diff as rows, and the rows to draw: a small edit is one of them, an old line and its new self stand together.
-import { pairs } from "../shared/linediff";
-import type { Bit } from "../shared/linediff";
-import type { Span } from "./filecode";
+import { pairs } from "./linediff";
+import type { Bit, Span } from "./linediff";
 
 /** A changed file, as mentat lists it. */
 export interface Change { path: string; state: "new" | "edited" | "deleted" | "renamed"; added: number; removed: number }
@@ -14,7 +13,7 @@ export function parseDiff(diff: string): DiffRow[] {
   const rows: DiffRow[] = [], lines = diff.split(/\r?\n/);
   if (lines.at(-1) === "") lines.pop();
   let old = 1, now = 1;
-  const plain = !lines.some((l) => l.startsWith("@@"));  // some cards have only the lines
+  const plain = !lines.some((l) => /^(@@|diff --git )/.test(l));  // some cards have only the lines. git has none for an empty file or a new name
   let inside = plain;
   for (const line of lines) {
     const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)/.exec(line);
@@ -25,7 +24,7 @@ export function parseDiff(diff: string): DiffRow[] {
       inside = true;
       continue;
     }
-    if (!inside || line.startsWith("\\") || (plain && !rows.length && /^(--- |\+\+\+ |diff |index )/.test(line))) continue;  // "\ No newline at end of file"
+    if (!inside || line.startsWith("\\") || (plain && !rows.length && /^(--- |\+\+\+ )/.test(line))) continue;  // "\ No newline at end of file"
     const text = line.slice(1);
     if (line[0] === "-") rows.push({ kind: "del", old: old++, now, text });
     else if (line[0] === "+") rows.push({ kind: "add", old, now: now++, text });

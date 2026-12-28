@@ -63,7 +63,7 @@ def violations(cfg: dict, text: str) -> list[tuple[int, str, str]]:
     hint = str(cfg.get("hint") or "use a palette token")
     pinned = _pinned_patterns(cfg)
     out = []
-    for n, line in enumerate(text.splitlines(), 1):
+    for n, line in enumerate(text.split("\n"), 1):
         if "theme-ok" in line:
             continue
         for m in HEX.finditer(line):

@@ -86,10 +86,15 @@ function closed(d: Doc): void {
 /** Before another project opens: false when the person would rather look after what can't be saved. asks: before the question. */
 export async function mayLeave(asks = (): void => {}): Promise<boolean> {
   await Promise.race([saveAll(), late()]);
-  const left = unsaved().map((d) => d.path.split(/[\\/]/).pop());
-  if (!left.length) return true;
+  const left = names();
+  if (!left) return true;
   asks();
-  return confirm(`${left.slice(0, 3).join(", ")}${left.length > 3 ? " and more" : ""} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
+  return confirm(`${left} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
+}
+/** Of the files with something unsaved, "" for none. */
+function names(): string {
+  const left = unsaved().map((d) => d.path.split(/[\\/]/).pop());
+  return left.slice(0, 3).join(", ") + (left.length > 3 ? " and more" : "");
 }
 const late = (): Promise<void> => new Promise((done) => { window.setTimeout(done, PATIENCE); });
 /** Everything typed, now. */
@@ -210,6 +215,22 @@ export function mountEditor(): void {
     held.add(m);
     const mine: Promise<void> = Promise.race([Promise.all([before, saveAll()]), late()]).then(() => { if (before === mine) before = null; post(m); });
     before = mine;
+    return true;
+  });
+  // An update can start the page again: first everything typed is saved, and what can't be stops it.
+  for (const type of ["update", "update_back"]) local(type, (m) => {
+    if (held.has(m) || !unsaved().length) return false;
+    held.add(m);
+    void Promise.race([saveAll(), late()]).then(() => {
+      const left = names();
+      if (left) notice({ notice: "update", level: "warn", text: `${left} can't be saved, so mentat stays as it is.` }); else post(m);
+    });
+    return true;
+  });
+  local("settings", ({ msg }) => {  // Settings' own buttons for it
+    const action = typeof msg === "object" && msg !== null && "action" in msg ? msg.action : "";
+    if (action !== "update" && action !== "update_back") return false;
+    post(action === "update" ? { type: "update" } : { type: "update_back" });
     return true;
   });
   let asking = false;

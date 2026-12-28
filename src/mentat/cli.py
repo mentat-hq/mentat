@@ -16,7 +16,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, windows
+from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, updates, windows
 from .erg import duck
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect, detect_os
@@ -356,6 +356,12 @@ def _tool_bin_dir() -> Path:
     return Path(os.environ.get("UV_TOOL_BIN_DIR") or os.environ.get("XDG_BIN_HOME") or Path.home() / ".local" / "bin")
 
 
+def _uv() -> str | None:
+    """uv lies beside the mentat command by default, so a terminal without that folder on its PATH has neither."""
+    beside = (folder / "uv" for folder in (_tool_bin_dir(), Path.home() / ".local" / "bin"))
+    return shutil.which("uv") or next((str(p) for p in beside if os.access(p, os.X_OK)), None)
+
+
 def _installed_mentat() -> Path | None:
     """Locate a persistent installed `mentat` binary, ignoring ephemeral uvx paths."""
     cand = _tool_bin_dir() / "mentat"
@@ -632,13 +638,13 @@ def _where(m: Machine) -> str:
     return f' To open it, search for "mentat" in {"the Windows Start menu" if m.os == "wsl" else "your apps"}.'
 
 
-def _install_release(r: Runner, version: str, sha256: str, back: bool) -> int:
+def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) -> int:
     """Put this release in place of the running mentat. The new one then does the rest, under the name that older versions call it by."""
-    install = ["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"]
+    install = [uv, "tool", "install", "--force", "--no-cache", "--link-mode=copy"]
     if r.dry_run:
         r.run([*install, f"mentat-{version}-py3-none-any.whl"])
         return 0
-    was = release.mark(__version__) if str(windows.own_source()).startswith(f"{release.RELEASES}/") else "-"
+    was = release.mark(__version__) if release.installed() else "-"
     print(f"  {'Going back from' if back else 'Updating'} mentat {__version__} to {version}", flush=True)
     try:
         r.run([*install, str(release.wheel(version, sha256))], capture=True, quiet=True)
@@ -650,19 +656,39 @@ def _install_release(r: Runner, version: str, sha256: str, back: bool) -> int:
         return 1
     env = {k: v for k, v in os.environ.items() if k != release.FROM}
     if back:
+        from . import starter
         release.left(__version__)
+        starter.forget()  # the older one makes its own, maybe under other names
     else:
         env[release.FROM] = was
-    return subprocess.run([shutil.which("mentat") or "mentat", "update", "--ext-only"], env=env).returncode
+    try:
+        return subprocess.run([str(_installed_mentat() or "mentat"), "update", "--ext-only"], env=env).returncode
+    except OSError as e:
+        bad(f"mentat {version} is installed, but it didn't start ({e}). In a new terminal, run: mentat update --ext-only")
+        return 1
 
 
 def _replaced() -> None:
-    """Note which release this one took the place of. Older versions don't say it: then it is what the last update left."""
+    """Note which release this one took the place of. Older versions don't say it: then it is what the last update left. One that was
+    never updated left nothing. If it downloaded this release's wheel, it was a release: 0.2.1184, the last that doesn't say it."""
     was = os.environ.pop(release.FROM, None)  # the page that starts next must not hand it to a later update
-    if was is None and (last := daemons.read_installed_stamp()):
-        was = "-" if last["commit"] or last["channel"] != "prod" else last["version"]
+    if was is None:
+        if last := daemons.read_installed_stamp():
+            was = "-" if last["commit"] or last["channel"] != "prod" else last["version"]
+        elif (release.folder() / f"mentat-{__version__}-py3-none-any.whl").is_file():
+            was = "0.2.1184"
     if was is not None:
         release.replaced(was, __version__)
+
+
+def _news() -> None:
+    """What this release brings, in a few lines. Only a release has the file (release.yml)."""
+    try:
+        news = [line for line in (Path(__file__).parent / "news.txt").read_text(encoding="utf-8").splitlines() if line.strip() and line.isprintable()]
+        if news:
+            print("\n" + "\n".join(f"  {line}" for line in news) + f"\n  More: {release.notes(__version__)}\n")
+    except (OSError, ValueError):  # no file, or signs that this terminal can't show: the update itself went well
+        return
 
 
 def cmd_update(args: argparse.Namespace) -> int:
@@ -691,10 +717,11 @@ def cmd_update(args: argparse.Namespace) -> int:
             kept = f" This one, {__version__}, is newer than the last release, {version}." if release.newer(__version__, version) else ""
             ok(f"mentat is already up to date.{kept}")  # Update in Settings reads this
         else:
-            if not shutil.which("uv"):
+            uv = _uv()
+            if not uv:
                 bad("uv not found; install uv first")
                 return 1
-            done = _install_release(r, version, sha256, args.back)
+            done = _install_release(r, uv, version, sha256, args.back)
             if done or not r.dry_run:
                 return done
     m = detect()
@@ -704,12 +731,15 @@ def cmd_update(args: argparse.Namespace) -> int:
     if not r.dry_run:
         _replaced()  # before the stamp, which it may read
         other = daemons.read_installed_stamp() != daemons.current_build()
+        updated = other and release.before(__version__)
         _warn_stale_daemons(write_stamp=True)  # idle backends of an older build restart
         _models_after_update(r)
         if sys.platform.startswith("linux"):
             from . import starter
             if other:
                 starter.renew()
+        if updated:
+            _news()  # last, so that nothing pushes it out of sight
     return 0
 
 
@@ -857,14 +887,16 @@ def cmd_agent(args: argparse.Namespace) -> int:
     sysops = profile == "sysops"
     plan = bool(args.plan or sysops)
     model = args.model or hw.model
-    chat = not args.json
+    chat, newer = not args.json, ""
     if chat and banner.is_tty() and sys.stdin.isatty():
         from . import tui
         if not all(tui.trust_check(d) for d in projects):
             return 0
+        newer = updates.out()
+        updates.look_soon()
         print("\033[2J\033[H", end="", flush=True)  # the chat starts on a clean screen, like `claude`
     # piped stdout carries only the answer (#375): the banner goes to stderr
-    intro = banner.Intro(__version__, stream=None if sys.stdout.isatty() else sys.stderr) if chat else None
+    intro = banner.Intro(__version__, stream=None if sys.stdout.isatty() else sys.stderr, newer=newer) if chat else None
     try:
         if chat:
             intro.step("connecting to llama.cpp" if engine.up() else "starting llama.cpp")
@@ -960,7 +992,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
             conductor = _conductor(args, root, model, ui, plan, profile, sfile)
         box = tui.InputBox(modes.Switch(a), model, commands=[n for n, _, _ in commands.COMMANDS] + ["/quit"], root=root,
                            history=None if a.incognito else tui.history_file(), chats=resume.Chats(a, conductor))
-        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan), conductor, args.notify).run(args.task, last, name, said, once=args.once)
+        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan, newer=newer), conductor, args.notify).run(args.task, last, name, said, once=args.once)
     return plain.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
 
 
@@ -1126,7 +1158,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         from . import starter
         for line in [] if r.dry_run else starter.remove(wsl):
             print(f"  {line}")
-    offline.turn_off(r)
+    offline.turn_off(r, keep=not args.settings)
     for m in models if args.models else []:
         print("  would remove " + m["name"] if r.dry_run else "  " + engine.remove(m["name"]))
     if not r.dry_run:
@@ -1158,7 +1190,7 @@ def _remove_program(r: Runner) -> bool:
     where = Path(sys.prefix)
     if where.name != "mentat" or not (where / "uv-receipt.toml").is_file():
         return False
-    uv = shutil.which("uv") or str(Path.home() / ".local/bin/uv")
+    uv = _uv() or "uv"
     if r.dry_run:
         print("  would remove the mentat command")
         return True

@@ -11,6 +11,7 @@ export type IconName = string;
 export interface Button { icon: IconName; tip: string; danger?: boolean; press: () => void | Promise<void> }
 export interface Item {
   value: string; label: string; about?: string; icon?: IconName; on?: boolean;
+  whole?: true;  // about is never cut, the label is: a date tells two chats apart
   buttons?: Button[];  // the list is drawn again after one
 }
 /** many: the button that takes the ticked ones (danger: it deletes them). tools: icons beside the title. stay: a click on a row does nothing, only its buttons do. */
@@ -18,8 +19,9 @@ export interface Pick { title: string; hint?: string; items: Item[] | (() => Ite
 export interface Confirm { text: string; yes: string; icon?: IconName }
 export interface Ask { title: string; hint?: string; check?: (v: string) => string; yes?: string }  // check: why not, or ""
 export interface PickFolder { title: string; yes: string; from?: string }  // from: the folder to start in, else home
-/** act: one thing to press. Such a line stays until it is used or closed. */
-export interface Notice { notice?: string; text: string; level?: "info" | "warn" | "error"; percent?: number | null; stop?: boolean; gone?: boolean; act?: { label: string; press: () => void } }
+/** act: one thing to press, icon: drawn in place of its label. Such a line stays until it is used or closed; stays: mentat takes it away.
+ *  link: a web page about it. Its line stays too; ends: until the link is used. sign: the icon in front, else its level's. */
+export interface Notice { notice?: string; text: string; level?: "info" | "warn" | "error"; sign?: IconName; percent?: number | null; stop?: boolean; gone?: boolean; act?: { label: string; icon?: IconName; press: () => void; stays?: boolean }; link?: { tip: string; to: string; ends?: boolean }; closed?: () => void }
 
 const root = document.createElement("div"), news = document.createElement("div");
 interface Open { draw: () => JSX.Element; end: () => void }
@@ -95,6 +97,8 @@ export function mountDialogs(): void {
     if (typeof m.notice !== "string") return;
     notice({ notice: m.notice, text: typeof m.text === "string" ? m.text : "", level: level(m.level), stop: m.stop === true, gone: m.gone === true,
       ...(typeof m.get === "string" ? { act: { label: "Download", press: () => post({ type: "engine", act: "get", name: m.get }) } } : {}),
+      ...(typeof m.out === "string" && m.out.startsWith("https://") ? { act: { label: "Update", icon: "download", press: () => post({ type: "update" }), stays: true }, link: { tip: "What's new", to: m.out }, closed: () => post({ type: "update_later" }) } : {}),
+      ...(typeof m.notes === "string" && m.notes.startsWith("https://") ? { sign: "tick", link: { tip: "What's new", to: m.notes, ends: true }, closed: () => post({ type: "update_seen" }) } : {}),
       ...(m.percent === null || typeof m.percent === "number" ? { percent: m.percent } : {}) });
   });
   flush();

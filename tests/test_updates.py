@@ -1,0 +1,138 @@
+"""Whether a newer release is out (updates.py). GitHub is made up: conftest.py stops a test that asks the real one."""
+
+import io
+import json
+import sys
+import time
+
+import pytest
+
+from mentat import agent, banner, offline, release, settings, updates, windows
+
+
+@pytest.fixture
+def asked(monkeypatch, tmp_path):
+    """A mentat 1.0 from a release, and 1.1 on GitHub. The list has every address that was asked."""
+    urls = []
+    monkeypatch.setenv("MENTAT_CACHE_DIR", str(tmp_path))
+    monkeypatch.delenv("MENTAT_SETTINGS", raising=False)
+    monkeypatch.setattr(updates, "__version__", "1.0")
+    monkeypatch.setattr(windows, "own_source", lambda: f"{release.RELEASES}/download/v1.0/mentat-1.0-py3-none-any.whl")
+    monkeypatch.setattr(offline, "is_on", lambda: False)
+    monkeypatch.setattr(release, "_get", lambda url, most: urls.append(url) or f"{'a' * 64}  mentat-1.1-py3-none-any.whl\n".encode())
+    return urls
+
+
+def test_it_asks_only_for_the_list_of_the_newest_release_and_once_in_6_hours(asked, monkeypatch):
+    assert updates.out() == ""
+    updates.look()
+    updates.look()
+    assert asked == [f"{release.RELEASES}/latest/download/SHA256SUMS"] and updates.out() == "1.1"
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + updates.EVERY + 1)
+    updates.look()
+    assert len(asked) == 2
+    monkeypatch.setattr(time, "time", lambda: now - 99)  # the clock was wrong before: it doesn't wait for years
+    updates.look()
+    assert len(asked) == 3
+
+
+def test_a_try_that_failed_counts_and_keeps_the_last_answer(asked, monkeypatch):
+    updates.look()
+    data = json.loads(updates._file().read_text())
+    updates._file().write_text(json.dumps({**data, "at": 0}))
+
+    def fails(url, most):
+        asked.append(url)
+        raise RuntimeError("no internet")
+    monkeypatch.setattr(release, "_get", fails)
+    updates.look()
+    updates.look()
+    assert len(asked) == 2 and updates.out() == "1.1"
+
+
+@pytest.mark.parametrize("off", ["offline", "setting", "checkout", "main"])
+def test_it_never_asks_and_says_nothing_when(asked, monkeypatch, off):
+    updates._note("1.1")
+    assert updates.out() == "1.1"
+    if off == "offline":
+        monkeypatch.setattr(offline, "is_on", lambda: True)
+    elif off == "setting":
+        settings.save({"updateCheck": False})
+    else:
+        monkeypatch.setattr(windows, "own_source", lambda: None if off == "checkout" else "git+https://github.com/mentat-hq/mentat@abc")
+    assert updates.out() == ""
+    updates._file().unlink()
+    updates.look()
+    assert asked == [] and not updates._file().exists()
+
+
+def test_only_a_release_has_notes_and_not_offline(asked, monkeypatch):
+    assert updates.notes() == f"{release.RELEASES}/tag/v1.0"
+    monkeypatch.setattr(offline, "is_on", lambda: True)
+    assert updates.notes() == ""
+    monkeypatch.setattr(offline, "is_on", lambda: False)
+    monkeypatch.setattr(windows, "own_source", lambda: None)
+    assert updates.notes() == ""
+
+
+def test_the_release_that_was_gone_back_from_is_not_offered_again(asked):
+    updates.look()
+    release.left("1.1")
+    assert updates.out() == ""
+    updates._note("1.2")
+    assert updates.out() == "1.2"
+
+
+@pytest.mark.parametrize("said", ["", "[]", '{"at": 1}', '{"at": 1, "version": "1.1\\u001b[2J"}', '{"at": "x", "version": "9.1"}',
+                                  '{"at": %s, "version": "9.1"}' % ("9" * 400), "[" * 100_000, '{"at": 1, "version": "%s"}' % ("1." * 3000 + "1")])
+def test_a_broken_answer_is_none(asked, said):
+    updates._file().parent.mkdir(parents=True, exist_ok=True)
+    updates._file().write_text(said)
+    assert updates.out() == ""
+
+
+@pytest.mark.parametrize("version", ["9" * 5000, "1." * 3000 + "1"])
+def test_a_release_with_an_absurd_version_is_none(asked, monkeypatch, version):
+    monkeypatch.setattr(release, "newest", lambda: (version, "a" * 64))
+    updates.look()
+    assert updates.out() == "" and updates._file().exists()
+
+
+def test_the_terminal_chats_banner_tells_it(tmp_path):
+    shown = lambda newer, color=False: banner.banner("1.0", "m", "http://127.0.0.1:1", tmp_path, color=color, newer=newer)
+    assert "is out" not in shown("")
+    assert "mentat 1.1 is out · /quit, then: mentat update\n" in shown("1.1") + "\n"
+    assert banner._c(banner.SPICE, "mentat update", True) in shown("1.1", True)
+
+
+@pytest.mark.parametrize("newer", ["", "1.1"])
+def test_the_name_stays_in_its_row_while_mentat_starts(monkeypatch, tmp_path, newer):
+    out = io.StringIO()
+    out.isatty = lambda: True
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    intro = banner.Intro("1.0", out, newer)
+    row = lambda: next(i for i, line in enumerate(out.getvalue().rsplit("\r\n", 1)[-1].split("\n")) if "1.0" in line)
+    intro._frame(banner.SIGIL)
+    before = row()
+    out.truncate(0), out.seek(0)
+    intro.live = True
+    intro.show("m", "http://127.0.0.1:1", tmp_path)
+    intro._frame(banner.SIGIL, final=True)
+    assert row() == before
+
+
+@pytest.mark.parametrize("argv, tty", [([], True), ([], False), (["--json"], True)])
+def test_only_a_chat_in_a_terminal_asks(monkeypatch, tmp_path, argv, tty):
+    from mentat import cli, tui
+    looked = []
+    monkeypatch.setattr(updates, "look_soon", lambda: looked.append(1))
+    monkeypatch.setattr(tui, "trust_check", lambda d: True)
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.setattr(cli.engine, "start", lambda: (_ for _ in ()).throw(OSError("stop here")))
+    monkeypatch.setattr(agent, "json_repl", lambda a, orchestrator=None: 0)
+    for f in (sys.stdin, sys.stdout):
+        monkeypatch.setattr(f, "isatty", lambda: tty, raising=False)
+    cli.cmd_agent(cli.build_parser().parse_args([cli.CHAT, "--model", "m", "--dir", str(tmp_path), *argv]))
+    assert bool(looked) == (tty and not argv)

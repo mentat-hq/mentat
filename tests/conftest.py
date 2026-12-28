@@ -88,6 +88,8 @@ def _guard(event: str, args: tuple) -> None:
         return _program(args[1], args[3])
     if event in ("os.system", "os.posix_spawn", "os.exec"):
         return _program(args[0] if event == "os.system" else args[1], None if event == "os.system" else args[2])
+    if event == "urllib.Request" and args[0].startswith("https://github.com/"):
+        _stop(f"ask GitHub: {args[0]}")
     if event == "open":
         path, mode, flags = args
         changes = isinstance(mode, str) and set(mode) & set("wax+") or isinstance(flags, int) and flags & (
@@ -220,7 +222,9 @@ def _same_hardware_tier_everywhere(monkeypatch, tmp_path_factory):
     monkeypatch.setenv("MENTAT_HW", "full")
     monkeypatch.setenv("MENTAT_VRAM_GB", "16")  # the full tier has two models, by the card's memory
     monkeypatch.setenv("MENTAT_LLAMACPP_API", "http://127.0.0.1:9")  # nothing listens: never this machine's own server
-    monkeypatch.setenv("MENTAT_MODELS_DIR", str(tmp_path_factory.getbasetemp() / "no-engine" / "models"))
+    models = tmp_path_factory.getbasetemp() / "no-engine" / "models"
+    models.mkdir(parents=True, exist_ok=True)  # else the sandbox opens the folder above: every test's, each secret in it hidden by itself
+    monkeypatch.setenv("MENTAT_MODELS_DIR", str(models))
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
     monkeypatch.setenv("MENTAT_TRACE", "0")
     monkeypatch.setenv("MENTAT_SETTINGS", "off")  # the extension (node tests) must not write this person's settings

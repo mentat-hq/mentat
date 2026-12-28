@@ -16,6 +16,7 @@ Rules (agreed with the person, Dec 2026):
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import functools
 import json
 import os
@@ -378,6 +379,8 @@ class Access:
             words = shlex.split(command)
         except ValueError:
             return False
+        if attached and leaves_by_wildcard(command):
+            return False
         for w in words[1:]:
             if w.count("=") > 50:
                 return False
@@ -528,6 +531,22 @@ def _real_root_path(p: str) -> bool:
     except (OSError, ValueError):
         return True
 
+def shell_match(name: str, pattern: str) -> bool:
+    """Whether a shell can take the wildcard for this name. Shells differ on [^x], and Python doesn't know [[:alpha:]]."""
+    if re.search(r"\[[:.=]", pattern):
+        pattern = re.sub(r"\[.*\]", "*", pattern)
+    return fnmatch.fnmatchcase(name, pattern) or "[^" in pattern and fnmatch.fnmatchcase(name, pattern.replace("[^", "[!"))
+
+
+def leaves_by_wildcard(command: str) -> bool:
+    """A wildcard outside quotes that the shell can turn into `..`, such as .*/x."""
+    for raw in _RAW_WORD.findall(command) if "." in command else ():
+        word = _ANY_QUOTED.sub(lambda m: re.sub(r"[*?\[]", "_", m[0][1:] if m[0][0] == "\\" else m[0][1:-1]), raw)
+        if any(x[:1] == "." and x != ".." and shell_match("..", x) for x in re.split(r"[/=]", word)):
+            return True
+    return False
+
+
 _FIND_DANGER = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
 _GIT_BRANCH_DANGER = {"-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C", "--copy", "-f", "--force",
                       "-u", "--set-upstream-to", "--unset-upstream", "--edit-description", "-t", "--track",
@@ -546,13 +565,73 @@ def _git_listing_only(rest: list[str], danger: set[str]) -> bool:
     return not positional or any(f in _GIT_LISTING for f in flags)
 
 
+# A host or user for ssh, which can paste it into a line for the shell here: no space, no variable, and [...] only as an IPv6 address.
+_SSH_JUMP = r"(?:\w|\[[0-9A-Fa-f:.]+\])(?:[\w.@:,/-]|\[[0-9A-Fa-f:.]+\])*"
+_SSH_HOST = re.compile(r"(?!-)(?:[\w.@:,/-]|\[[0-9A-Fa-f:.]+\]|\$\w|\$\{\w+\})+")
+# Its options that only say how to connect. ProxyCommand, LocalCommand, Include, a library or a config file can start programs here.
+_SSH_PLAIN = re.compile(r"(?i)\s*(?:(?:BatchMode|Compression|Connect(?:ionAttempts|Timeout)|ExitOnForwardFailure|ForwardAgent|IdentitiesOnly|LogLevel|PasswordAuthentication"
+                        r"|Port|PreferredAuthentications|ProxyJump|RequestTTY|ServerAlive(?:CountMax|Interval)|StrictHostKeyChecking|TCPKeepAlive|User)(?:\s+|\s*=\s*)"
+                        + _SSH_JUMP + r"|UserKnownHostsFile(?:\s+|\s*=\s*)/dev/null)\s*")
+_STARTS_HERE = {
+    "docker": ("--config",), "kubectl": ("--kubeconfig", "--kuberc", "--enable-exec", "--enable-alpha-plugins", "--enable-helm", "--helm-command"),
+    "podman": ("--cdi-spec-dir", "--config", "--conmon", "--connection", "--hooks-dir", "--init-path", "--module", "--network-cmd-path", "--runtime", "--storage-opt", "--url")}
+_RAW_WORD = re.compile(r"(?:\\.|'[^']*'|\"(?:\\.|[^\"\\])*\"|[^\s'\"\\])+", re.S)
+_ANY_QUOTED = re.compile(r"\\.|'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
+
+def _may_be_option(raw: str) -> bool:
+    """A word, as written, that the shell can turn into an option: by a file's name (*), {a,b}, $IFS or $'...'."""
+    if re.search(r"\$(?:\{?IFS|['\"])", _ANY_QUOTED.sub(lambda m: "" if m[0][0] == "'" else m[0], raw)) or re.search(r"\$['\"]", raw):
+        return True
+    bare = _ANY_QUOTED.sub(lambda m: "\0" * len(m[0]), raw)
+    at = re.search(r"[*?\[{]" if re.search(r",|\.\.", bare) else r"[*?\[]", bare)
+    before = re.sub(r"['\"\\]|\$\w+|\$\{[^{}]*\}|\$[@*#?!-]", "", raw[:at.start()]) if at else ""  # a variable can be empty
+    return bool(at) and (not before or before.startswith("-"))
+
+def starts_here(command: str) -> bool:
+    """An ssh, docker, podman or kubectl command whose options can start a program on this computer, outside the sandbox."""
+    try:
+        raw = _RAW_WORD.findall(command)
+        w = [" ".join(shlex.split(x)) for x in raw]
+    except ValueError:
+        return True
+    prog = w[0] if w else ""
+    if prog in _STARTS_HERE:
+        end = w.index("--") if prog == "kubectl" and "--" in w else len(w)
+        if prog == "docker":  # its own options stand before the subcommand. What comes later can belong to a program in there
+            end = next((i for i in range(1, len(w)) if not w[i].startswith("-") and not w[i - 1].startswith("-")), end)
+        return (any(map(_may_be_option, raw[1:])) or any(x.split("=")[0] in _STARTS_HERE[prog] for x in w[1:end])
+                or prog == "kubectl" and any(x.startswith(("--exec-", "--auth-provider")) or x.startswith("set") and "config" in w[1:i] for i, x in enumerate(w)))
+    if prog != "ssh":
+        return False
+    i, host = 1, False
+    while i < len(w):
+        if host and not w[i].startswith("-"):
+            return _may_be_option(raw[i])  # what follows runs on the other computer
+        if _may_be_option(raw[i]):
+            return True
+        if w[i] == "--" or not w[i].startswith("-"):
+            i += w[i] == "--"
+            if host or i >= len(w) or not _SSH_HOST.fullmatch(w[i]) or re.sub(r"\$\w+|\$\{\w+\}", "", w[i]).startswith("-") or _may_be_option(raw[i]):
+                return not host and i < len(w)
+            host, i = True, i + 1
+            continue
+        at = next((k for k, c in enumerate(w[i]) if k and c in "BbcDEeFIiJLlmOoPpQRSWw"), 0)
+        own = bool(at) and at == len(w[i]) - 1
+        value = w[i][at + 1:] or " ".join(w[i + 1:i + 2])
+        if "$" in w[i] or "`" in w[i] or own and any(map(_may_be_option, raw[i + 1:i + 2])):
+            return True
+        if at and (w[i][at] in "EFIS" or w[i][at] == "o" and not _SSH_PLAIN.fullmatch(value) or w[i][at] in "Jl" and not re.fullmatch(_SSH_JUMP, value)):
+            return True
+        i += 2 if own else 1
+    return False
+
 def auto_run_ok(command: str) -> bool:
     """Extra argument checks for allowlisted prefixes that can still change things."""
     try:
         w = shlex.split(command)
     except ValueError:
         return False
-    if not w:
+    if not w or starts_here(command):
         return False
     if w[0] == "find" and any(x in _FIND_DANGER for x in w):
         return False

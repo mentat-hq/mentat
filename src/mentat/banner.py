@@ -118,13 +118,14 @@ def _name(version: str, color: bool) -> str:
     return _c(SAND, "mentat", color) + " " + _c(DIM, version + line, color)
 
 
-def _lines(version: str, model: str, api: str, folder: Path, plan: bool, color: bool) -> list[str]:
+def _lines(version: str, model: str, api: str, folder: Path, plan: bool, color: bool, newer: str = "") -> list[str]:
     host = api.split("://", 1)[-1].rstrip("/")
     return [
         _name(version, color),
         model,   # the mode is on the input box's status line
         f"{' + '.join(_short(d) for d in links.projects(folder))} · llama.cpp {host}",
         _c(DIM, HINT, color),
+        *([f"mentat {newer} is out" + _c(DIM, " · /quit, then: ", color) + _c(SPICE, "mentat update", color)] if newer else []),
     ]
 
 
@@ -134,9 +135,10 @@ def _join(art: list[str], lines: list[str]) -> list[str]:
 
 
 def banner(version: str, model: str, api: str, folder: Path, plan: bool = False,
-           color: bool | None = None, auto: bool = False) -> str:
+           color: bool | None = None, auto: bool = False, newer: str = "") -> str:
+    """newer: the version of a newer mentat that is out."""
     color = use_color() if color is None else color
-    return "\n".join(_join(sigil(color=color), _lines(version, model, api, folder, plan, color)))
+    return "\n".join(_join(sigil(color=color), _lines(version, model, api, folder, plan, color, newer)))
 
 
 class Spinner:
@@ -188,9 +190,9 @@ class Intro:
 
     GROW_S, PULSE_S, PULSE_STEPS = 0.06, 0.1, 13
 
-    def __init__(self, version: str, stream=None):
+    def __init__(self, version: str, stream=None, newer: str = ""):
         self.stream = stream or sys.stdout
-        self.version = version
+        self.version, self.newer = version, newer
         self.color = use_color(self.stream)
         size = shutil.get_terminal_size((0, 0))
         self.live = self.color and size.columns >= 48 and size.lines >= len(SIGIL) + 4
@@ -208,7 +210,7 @@ class Intro:
         if self.lines:
             text = list(self.lines)
         else:
-            text = [_name(self.version, True), "", "", ""]
+            text = [_name(self.version, True), "", "", "", *([""] if self.newer else [])]  # as many rows as the banner: nothing jumps
         if not final and self.status:
             text[3] = _c(DIM, self.status + "...", True)
         # no cursor and no line wrap: a line too long for the window is clipped, so the art stays in one piece
@@ -240,7 +242,7 @@ class Intro:
 
     def show(self, model: str, api: str, folder: Path, plan: bool = False) -> None:
         """The banner's text is known: print the banner (plain mode) or put the text beside the worms."""
-        lines = _lines(self.version, model, api, folder, plan, self.color)
+        lines = _lines(self.version, model, api, folder, plan, self.color, self.newer)
         if self.live:
             with self._lock:
                 self.lines = lines

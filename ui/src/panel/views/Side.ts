@@ -2,6 +2,7 @@
 import { createSignal, flush } from "solid-js";
 import type { ChatRow } from "../../shared/chats";
 import { byId, watch } from "../../shared/dom";
+import { isKey } from "../../shared/keys";
 import type { Ev } from "../events";
 import { post } from "../host";
 import { focusFirst } from "../first";
@@ -114,14 +115,14 @@ export function mountSide(): void {
     let clicked = 0;
     window.addEventListener("pointerdown", () => { clicked = Date.now(); finding = false; }, true);
     window.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") finding = true;
+      if ((e.ctrlKey || e.metaKey) && isKey(e, "f")) finding = true;
       else if (e.key === "Escape") finding = false;
     }, true);
     // The page isn't told when the find box closes, so while finding is set typing brings the message box back. Enter doesn't:
     // it can be meant for the next match, and would send.
     window.addEventListener("keydown", (e) => {
       const text = e.key.length === 1 && (!(e.ctrlKey || e.metaKey || e.altKey) || e.getModifierState("AltGraph"));
-      const paste = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v";
+      const paste = (e.ctrlKey || e.metaKey) && isKey(e, "v");
       if (!finding || e.defaultPrevented || !(text || paste) || document.activeElement !== document.body || settingsOpen()) return;
       finding = false;
       input.focus();

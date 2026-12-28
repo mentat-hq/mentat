@@ -384,7 +384,7 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, content);
   }
-  // Recipe "git": true makes the workspace a git repo with one commit (worktrees, checkpoints).
+  // Recipe "git": true makes the workspace a git repo with one commit (worktrees, checkpoints), "remote" gives it an address.
   if (recipe.git) {
     const g = (...a) => execFileSync("git", a, { cwd: work, stdio: "ignore" });
     g("init", "-q", "-b", "main");
@@ -393,6 +393,7 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
     fs.writeFileSync(path.join(work, ".gitignore"), ".fake-model.json\n.fake-requests.jsonl\n.uicheck-agent.log\n__pycache__/\n");
     g("add", "-A");
     g("commit", "-q", "-m", "init");
+    if (recipe.remote) g("remote", "add", "origin", recipe.remote);
   }
   const oport = await freePort();
   // Recipe "real": true talks to this machine's real llama.cpp (127.0.0.1:11435) with recipe.model.model, e.g. gemma4:12b.

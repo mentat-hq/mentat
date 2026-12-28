@@ -215,6 +215,8 @@
    ],
    "ui": [
     "event:update",
+    "event:update_later",
+    "event:update_seen",
     "event:notice_stop"
    ]
   },
@@ -223,9 +225,9 @@
    "cli": [
     "update --back"
    ],
-   "ui": [],
-   "exempt": "cli-only",
-   "reason": "the page's button is the third slice of issue 1443"
+   "ui": [
+    "event:update_back"
+   ]
   },
   {
    "id": "gpu-queue",
@@ -622,6 +624,15 @@
    ],
    "ui": [
     "setting:webPort"
+   ]
+  },
+  {
+   "id": "update-check",
+   "cli": [
+    "config"
+   ],
+   "ui": [
+    "setting:updateCheck"
    ]
   },
   {

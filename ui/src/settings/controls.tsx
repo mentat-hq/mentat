@@ -248,15 +248,15 @@ const TrustedSites: Control = (p) => {
 
 // One-shot actions (pickers, Ollama service): a button, no stored value.
 // Row buttons are neutral, an icon with its word on hover; the accent is kept for what is on or chosen (toggles, segments, Add).
-// A destructive one is in the danger tone and asks once in place before it acts (issue 323).
-function ActBtn(p: { tip: string; icon: string; danger?: boolean; disabled?: boolean; hidden?: boolean; onGo: () => void }) {
+// A destructive one is in the danger tone and asks once in place before it acts (issue 323). twice: it asks too, in the neutral tone.
+function ActBtn(p: { tip: string; icon: string; danger?: boolean; twice?: boolean; disabled?: boolean; hidden?: boolean; onGo: () => void }) {
   const [asks, setAsks] = createSignal(false);
   let timer: number | undefined, since = 0;
-  const arm = (on: boolean) => { clearTimeout(timer); setAsks(on); flush(); };
+  const arm = (on: boolean) => { clearTimeout(timer); setAsks(on); flush(); }, careful = () => p.danger || p.twice;
   return <button class={["act", { danger: Boolean(p.danger), armed: asks() }]} disabled={p.disabled} hidden={p.hidden} aria-label={asks() ? "Press again: " + p.tip : p.tip} data-tip={asks() ? "Press again" : p.tip}
-    onKeyDown={(e) => { if (e.repeat && p.danger) e.preventDefault(); }}
+    onKeyDown={(e) => { if (e.repeat && careful()) e.preventDefault(); }}
     onClick={() => {
-      if (p.danger && !asks()) {
+      if (careful() && !asks()) {
         arm(true);
         since = performance.now();
         timer = window.setTimeout(() => arm(false), 3000);
@@ -290,6 +290,8 @@ const Version: Control = (p) => {
   const differs = () => Boolean(p.spec.agentVersion && p.spec.agentVersion !== p.spec.value);
   return <div class="acts">
     <span class={["ver", { off: differs() }]}>{differs() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value)}</span>
+    <ActBtn tip="What's new" icon="out" hidden={!p.spec.notes} onGo={() => window.mentatLink?.(p.spec.notes || "")} />
+    <ActBtn tip={"Go back to " + text(p.spec.back)} icon="undo" twice hidden={!p.spec.back} onGo={act("update_back")} />
     <ActBtn tip="Update" icon="download" hidden={!differs()} onGo={act("update")} />
   </div>;
 };

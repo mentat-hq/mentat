@@ -1,5 +1,6 @@
 """Plain git and gh steps run beside the sandbox (signin.py). The server is a folder behind a made-up ssh that wants a key; gh is a stand-in."""
 import os
+import shlex
 import shutil
 import subprocess
 from types import SimpleNamespace
@@ -72,7 +73,8 @@ def test_the_commands_that_mentat_uses(place):
               "git fetch origin && git checkout -q -b mentat/y origin/main", "git fetch origin && git branch -a", "echo 2 > b.py && git add -A && git commit -qm z && git push -u origin HEAD"):
         code, out = run(place, c)
         assert code == 0 and (place.home / "beside").exists(), (c, out)
-    code, out = run(place, " && ".join(["true"] * 12 + ["git fetch origin", "false", "echo no"]))  # together too long for one word
+    one = len(shlex.join(signin.sandbox_argv("true", [p], p)))  # it grows with the private files that tests before left beside this home
+    code, out = run(place, " && ".join(["true"] * (signin._WORD // one + 1) + ["git fetch origin", "false", "echo no"]))  # together too long for one word
     assert code == 1 and (place.home / "beside").exists() and "no" not in out, out
     assert git(place.server, "rev-parse", "mentat/y") == git(p, "rev-parse", "HEAD")
     for c in ("gh pr create --base main --head mentat/x --title 'a (b); c' --body 'x && y'", "gh pr view 627 --json files", "gh pr view 627", "gh pr comment 1 --body https://any.example/x", "gh pr merge 273 --squash --auto",
@@ -123,7 +125,9 @@ def test_a_submodule_only_where_its_settings_are_held(place):
     boxed(place, "mkdir -p .git/modules/a deep && echo 'ref: refs/heads/main' > .git/modules/a/HEAD && touch .git/modules/a/config && git init -q --separate-git-dir=.git/modules/a/b deep/sub "
                  "&& git -C deep/sub remote add origin git@git.corp:me/app.git && git -C deep/sub config core.worktree $PWD/deep/sub")
     run(place, f"cd {p} && git -C deep/sub {LEAK[4:]} && git -C deep/sub fetch origin")
-    assert not (place.home / "LEAK").exists() and run(place, "git -C deep/sub fetch origin") is None
+    # a HEAD above it hides nothing: its settings are held, so it may sign in, and nothing it was told runs
+    assert not (place.home / "LEAK").exists() and "LEAK" not in (p / ".git/modules/a/b/config").read_text()
+    assert run(place, "git -C deep/sub fetch origin")[0] == 0 and not (place.home / "LEAK").exists()
 
 
 @real

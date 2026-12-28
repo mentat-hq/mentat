@@ -73,7 +73,7 @@ async function history(ticking = false): Promise<void> {
   };
   const items = (): Item[] => past().map((c) => {
     const id = str(c.id), turns = Number(c.turns) || 1, ts = Number(c.ts);
-    return { value: id, label: str(c.title) || "Untitled chat", about: n(turns, "turn") + (ts ? " · " + new Date(ts * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : ""),
+    return { value: id, whole: true, label: str(c.title) || "Untitled chat", about: n(turns, "turn") + (ts ? " · " + new Date(ts * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : ""),
       ...(ticking ? {} : { buttons: [{ icon: "trash", tip: "Delete chat", danger: true, press: () => drop([id]) }] }) };
   });
   const tools: Button[] = ticking ? [{ icon: "back", tip: "Back to the list", press: () => history() }]

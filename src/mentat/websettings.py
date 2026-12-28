@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, access, engine, other_agents, settings, webengine
+from . import __version__, access, engine, other_agents, release, settings, updates, webengine
 from .settings import ALLOW, TABLE
 
 if TYPE_CHECKING:
@@ -65,6 +65,7 @@ SECTIONS = (
         {"card": "mentat", "key": "editor", "label": "My editor", "control": "segmented", "description": "Opens your files"},
         {"card": "mentat", "key": "boot", "label": "Start with the computer", "control": "toggle", "description": "Loads no model until you write"},
         {"card": "mentat", "key": "webPort", "label": "Port", "control": "text", "placeholder": "6767", "description": "From the next start"},
+        {"card": "mentat", "key": "updateCheck", "label": "Check for updates", "control": "toggle", "description": "Asks GitHub every 6 hours"},
         {"card": "mentat", "info": "version", "label": "Version"},
     )),
 )
@@ -166,8 +167,6 @@ class Settings:
         if action in ("start", "stop", "unload"):
             webengine.power(self.host, action)
             self.look()
-        elif action == "update":
-            self.host.on_message({"type": "update"})
         elif action == "auto_presets":
             self.host.send({"type": "edit_presets"})
         elif action == "init":
@@ -197,7 +196,7 @@ class Settings:
         if "action" in spec:
             return {"control": "action", **spec, "key": f"action:{spec['action']}", "ollama": self.engine, "model": now["model"]}
         if spec.get("info") == "version":
-            return {**spec, "control": "version", "key": "info:version", "value": __version__, "agentVersion": self.agent,
+            return {**spec, "control": "version", "key": "info:version", "value": __version__, "agentVersion": self.agent, "back": (release.before(__version__) or ("",))[0], "notes": updates.notes(),
                     "description": "Agent differs" if self.agent and self.agent != __version__ else "Agent and page"}
         if "info" in spec:
             left = {**self.sites, "open": max(0.0, self.until - time.monotonic())} if self.sites else None
@@ -259,6 +258,8 @@ class Settings:
             self.host.send({"type": "set_history_days", "days": int(days[0]) if days else 0})
         elif key == "railStyle":
             self.host.publish({"type": "rail_style", "value": now})
+        elif key == "updateCheck":
+            self.host._jobs.submit(self.host.engine.look)
         elif key == "theme":
             self.host.publish({"type": "theme", "value": now})
 

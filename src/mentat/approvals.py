@@ -1,12 +1,11 @@
 """Command approvals: prefix rules, Hands-off folder checks, auto presets and the sandbox. Moved out of agent.py unchanged (issue 350)."""
 from __future__ import annotations
 
+import contextlib
 import ast
 import atexit
 import copy
-import fnmatch
 import glob
-import itertools
 import os
 import re
 import shlex
@@ -323,7 +322,7 @@ def push_overwrites(command: str, depth: int = 0) -> str:
     `X=1 git` and `if ...; then git` hide nothing. Not seen: a git alias, a $VAR or a script that does it. In the write
     sandbox guard/git and guard/gh see those."""
     try:
-        tokens = _tokenize(command.replace("\\\n", ""))
+        tokens = _tokenize(command)
     except ValueError:
         return ""
     # Spaces, quotes and ; & | inside a word (a folder's name, a message) don't end it.
@@ -372,17 +371,16 @@ def always_ask_reason(command: str, access=None) -> str:
         command,
     )
     for rx, why in _ALWAYS_ASK:
-        if rx.search(norm):
+        if rx.search(norm) or rx.search(command):  # a comment ends with its line, also after a backslash
             return why
-    try:   # `git push "--delete" origin b`: the shell takes the quotes away, so look at each git command without them too
-        bare = [" ".join(w for w in shlex.split(part) if not re.search(r"\s", w))   # no option holds a space: a message does
-                for part in split_chain(norm) or norm.splitlines() if "git" in part]
-    except ValueError:
-        bare = []
+    bare = []   # `git push "--delete" origin b`: the shell takes the quotes away, so look at each git command without them too
+    for part in [*(split_chain(norm) or norm.splitlines()), *command.splitlines()] if "git" in norm else []:
+        with contextlib.suppress(ValueError):
+            bare.append(" ".join(w for w in shlex.split(part) if not re.search(r"\s", w)))   # no option holds a space: a message does
     for rx, why in _ALWAYS_ASK:
         if any(re.match(r"\S*git\s", b) and rx.search(b) for b in bare):
             return why
-    if "checkout" in norm and _checkout_puts_files_back(norm):
+    if "checkout" in norm and (_checkout_puts_files_back(norm) or _checkout_puts_files_back(command)):
         return "discards changes"
     if why := push_overwrites(command):
         return why
@@ -474,8 +472,10 @@ def remember_options(ui, command: str) -> dict:
         return {"why": f"Asks every time: {why}"}
     if _destroys(ui, cmd):
         return {"why": hands_off_card_why(ui, cmd)}
-    if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
-        return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
+    if acc is not None and (why := _opens_key(ui, _parts_and_folders(ui, cmd, acc.root))):  # asked each time, so no "Always"
+        return {"why": f"Asks every time: {why}"}
+    if getattr(ui, "force_card", False):  # a yes runs it outside the sandbox, once: the files it uses can change later
+        return {}
     if to := _uploads(ui, cmd):
         from . import sites
         site = sites.on_card(ui, cmd)
@@ -490,6 +490,8 @@ def remember_options(ui, command: str) -> dict:
     need = _chain_prefixes(ui, cmd)
     if need:  # `ps aux | grep x`: remember `ps`, so the next ps pipe doesn't ask again (grep is already allowed)
         return {"chat": True, "project": {"kind": "prefix", "rule": ", ".join(need), "parts": need}}
+    if _always_outside(ui, cmd) is None:
+        return {}
     return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
 
 _BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su", "doas", "xargs", "parallel",
@@ -517,7 +519,7 @@ def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
     """True when Hands-off mode is on and the path (relative paths from the project) is inside one of
     the folders the person picked for it (or inside `zones` when given)."""
     zones = (getattr(ui, "hands_off", None) or []) if zones is None else zones
-    if not zones:
+    if not zones or getattr(ui, "edit_held", False):  # an edit of what git runs
         return False
     acc = getattr(ui, "access", None)
     root = acc.root if acc is not None else Path.cwd()
@@ -597,8 +599,16 @@ def _assign_why(ui, val: str, zones: list[Path]) -> str:
 def hands_off_card_why(ui, command: str) -> str:
     """The line on a Hands-off approval card that says why this command still asks (#302): only the reason."""
     from . import outside
-    why = hands_off_asks(ui, command) if getattr(ui, "hands_off", None) else ""
+    why = hands_off_asks(ui, command) if getattr(ui, "hands_off", None) else _preset_why(ui, command)
     return outside.why(ui, command, "I" + why[1:] if why.startswith("it") else why)
+
+def _preset_why(ui, command: str) -> str:
+    """Why an Aggressive preset asks before this command."""
+    acc = getattr(ui, "access", None)
+    if acc is None or not runs_most(ui) or preset_asks(ui, command):
+        return ""
+    return (f"it {why}" if (why := push_overwrites(command)) else f"it sends data to {to}" if (to := _uploads(ui, command))
+            else _destroys(ui, command) or hands_off_why(ui, command, acc.folders))
 
 # Programs that hand the work to something outside the sandbox: another computer, root, a service or Windows.
 _LEAVES_SANDBOX = {"docker", "docker-compose", "podman", "kubectl", "ssh", "scp", "sftp", "slogin", "sshpass", "autossh",
@@ -734,29 +744,63 @@ def _opens_key(ui, parts: list, depth: int = 0) -> str:
         for word in (_fill_text(ui, w) for w in words):
             pieces = re.findall(r"[^\s'\"(){}\[\];|&<>,=`]+", word) if code and not shell else []
             for here in heres:
-                if key := next((x for x in dict.fromkeys([word, *pieces, *acc.path_readings(word)])
-                                if _is_key(acc, here, x, x == word or x in pieces)), ""):
-                    return f"{key} holds credentials"
+                if why := next((f"{x} {is_key}" for x in dict.fromkeys([word, *pieces, *acc.path_readings(word)])
+                                if (is_key := _is_key(acc, here, x, x == word or x in pieces))), ""):
+                    return why
                 if code and shell and depth < 3 and re.search(r"\s", word) and (
                         why := _opens_key(ui, _parts_and_folders(ui, word, here), depth + 1)):
                     return why
     return ""
 
-def _is_key(acc, here: Path, name: str, fill: bool) -> bool:
-    """The name leads to credentials that are there. `fill`: also try a wildcard in its last part."""
+def _is_key(acc, here: Path, name: str, fill: bool) -> str:
+    """Whether the name leads to credentials that are there, in words, or "". `fill`: also try its wildcards, as the shell does."""
+    many = "names more files than mentat can check"
     try:
         p = here / os.path.expanduser(name)
-        found = [p] if name and os.path.lexists(p) else []
-        if fill and not found and re.search(r"[*?\[]", p.name) and not name.startswith("-") and p.parent.is_dir():
-            folder = p.parent.resolve()
-            every = acc.is_secret(folder)
-            with os.scandir(folder) as names:  # only a link or a key's name needs a closer look: there may be thousands
-                found = [folder / e.name for e in itertools.islice(names, 20000)
-                         if fnmatch.fnmatchcase(e.name, p.name) and (e.name[0] != "." or p.name[0] == ".") and (
-                             every or e.is_symlink() or access_mod._SECRET_NAMES.match(e.name) or e.name in access_mod._SECRET_FILES)]
-        return any(x.exists() and acc.is_secret(x.resolve()) for x in found)
+        if name and os.path.lexists(p):
+            return "holds credentials" if p.exists() and acc.is_secret(p.resolve()) else ""
+        if not fill or name.startswith("-") or not re.search(r"[*?\[{]", name):
+            return ""
+        from .workspace import _expand_braces  # imports this module
+        every = _expand_braces(name)
+        if len(every) >= 32:  # it stops there
+            return many
+        for one in every:
+            for x in _filled(acc, here / os.path.expanduser(re.sub(r"\{[^{}/]*\}", "*", one))):  # {a..c}: any name
+                if x.exists() and acc.is_secret(x.resolve()):
+                    return "holds credentials"
+        return ""
+    except _TooMany:
+        return many
     except (OSError, RuntimeError, ValueError):
-        return False
+        return ""
+
+class _TooMany(Exception):
+    """More names than mentat looks through before a command."""
+
+def _filled(acc, path: Path) -> list[Path]:
+    """What the wildcards in any part of a path lead to. In the last part only links and what a key is called: there may be
+    thousands of others."""
+    parts, at, end = path.parts, [Path(path.parts[0])], time.monotonic() + 2
+    for n, part in enumerate(parts[1:], 2):
+        if not re.search(r"[*?\[]", part):
+            at = [d / part for d in at]
+            continue
+        found = [d / ".." for d in at] if n < len(parts) and part[0] == "." and access_mod.shell_match("..", part) else []
+        for d in at:
+            try:
+                every = acc.is_secret(d.resolve())
+                with os.scandir(d) as names:
+                    for e in names:
+                        if time.monotonic() > end:
+                            raise _TooMany
+                        if access_mod.shell_match(e.name, part) and (e.name[0] != "." or part[0] == ".") and (
+                                e.is_dir() if n < len(parts) else every or e.is_symlink() or access_mod._SECRET_NAMES.match(e.name) or e.name in access_mod._SECRET_FILES):
+                            found.append(d / e.name)
+            except OSError:  # no folder, or not to be looked at
+                continue
+        at = found
+    return at
 
 def _folders_after_cd(ui, command: str, here: Path) -> dict[tuple, dict[Path, None]]:
     """The words of each command and the folders it runs in, after `cd FOLDER` with a plain name. One in ( ) counts there."""
@@ -1225,7 +1269,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     from . import scope, sietch
     front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
     repos = [g for z in zones for g in sietch.git_folders(Path(z), home)]
-    settings = sietch._surely(lambda: sietch.git_settings(zones, repos, home))  # before the room: this can end the one there is
+    settings, nested = sietch._surely(lambda: (sietch.git_settings(zones, repos, home), sietch.nested(zones, home)))  # before the room: this can end the one there is
     room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
     if not room and (sietch.ROOM.closed or sietch.ROOM.alone or not sandbox_ready()):
         return None  # its network was closed before, or should be: not open all at once
@@ -1246,7 +1290,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
     extra = [home / ".npm"]  # ~/.cache is sietch.view's
     extra += repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
-    for z in [*zones, *extra]:
+    for z in [*zones, *nested, *extra]:
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
     argv += [*back, *settings, "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
@@ -1690,7 +1734,7 @@ def preset_runs(ui, command: str) -> bool:
     if preset_asks(ui, cmd):
         return False
     acc = getattr(ui, "access", None)
-    if always_ask_reason(cmd, acc):
+    if always_ask_reason(cmd, acc) or _uploads(ui, cmd) or _destroys(ui, cmd):
         return False
     from . import other_agents
     ai = other_agents.every_started(cmd)  # `allow: ["npx"]` doesn't name the agent that npx starts
@@ -1712,15 +1756,19 @@ def list_zones(ui) -> list[Path]:
     acc = getattr(ui, "access", None)
     return list(dict.fromkeys((acc.folders if acc is not None else []) + list(getattr(ui, "hands_off", None) or [])))
 
+def runs_most(ui) -> bool:
+    """Hands-off or an Aggressive preset: most commands run without a card, so what sends or deletes data asks."""
+    return bool(getattr(ui, "hands_off", None) or getattr(ui, "auto_edit", False) and (getattr(ui, "auto_preset", None) or {}).get("aggressive"))
+
 def _uploads(ui, command: str) -> str:
-    """The other computer a command in Hands-off sends data to: a remembered `curl` doesn't cover that, only its exact text."""
+    """The other computer such a command sends data to: a remembered `curl` doesn't cover that, only its exact text."""
     from . import uploads
-    return uploads.sends_to(ui, command) if getattr(ui, "hands_off", None) else ""
+    return uploads.sends_to(ui, command) if runs_most(ui) else ""
 
 def _destroys(ui, command: str, here: Path | None = None) -> str:
-    """Why a command in Hands-off would delete data in a database, or "". No remembered rule but its exact text covers that."""
+    """Why a command would delete data in a database where most run without a card, or "". No remembered rule but its exact text covers that."""
     acc = getattr(ui, "access", None)
-    if not getattr(ui, "hands_off", None):
+    if not runs_most(ui):
         return ""
     here = here or (acc.root if acc is not None else Path.cwd())
     try:
@@ -1737,24 +1785,131 @@ def runs_unasked(ui, command: str) -> str:
         return ""
     return why
 
+# What sort and rg take that starts a program, also shortened.
+_STARTS_ONE = re.compile(r"sort\b.*--co|rg\b.*--(?:pre|hostname-b)", re.S)
+_QUOTED = re.compile(r"\\.|'[^']*'|\"((?:\\.|[^\"\\])*)\"", re.S)
+
+def _may_start_one(part: str) -> bool:
+    """sort or rg that may start another program: by an option, or by words that only the shell knows ($X, *, {a,b})."""
+    if not re.match(r"(?:sort|rg)\b", part):
+        return False
+    return bool(_STARTS_ONE.match(re.sub(r"['\"\\]", "", part)) or re.search(r"[{*?\[]", _QUOTED.sub("", part))
+                or re.search(r"\$['\"]", part) or re.search(r"\$[\w({]|`", _QUOTED.sub(lambda m: m[1] or "", part)))
+
+def _own_places(ui) -> list[Path]:
+    """The folders that mentat may change without a card."""
+    acc = getattr(ui, "access", None)
+    return [] if acc is None else [acc.root, acc.runs_in or acc.root, *list_zones(ui)]
+
+def outside_path(ui, path: str) -> str:
+    """PATH, or a variable like it, for a command that a rule lets run outside the sandbox: without the project's folders,
+    where a file could stand in for this program or for one that it starts."""
+    acc = getattr(ui, "access", None)
+    if acc is None:
+        return path
+    at, places = acc.runs_in or acc.root, _own_places(ui)
+    return os.pathsep.join(x for x in path.split(os.pathsep) if not any(
+        access_mod._under(p, f) for p in (Path(os.path.normpath(at / x)), (at / x).resolve()) for f in places))
+
+def _works_elsewhere(ui, command: str, names: set[str]) -> bool:
+    """Only `names`, and filters of what they print, so the sandbox would just get in their way."""
+    command, progs = command.strip().replace("$(pwd)", "."), set()
+    for part, fed in each_command(command):
+        progs.add(prog := (part.split(None, 1) or [""])[0])
+        if prog in _FILTERS and not (fed and _only_filters(part)):  # it reads a file, which the sandbox may hide
+            return False
+        if _may_start_one(part) or access_mod.starts_here(part):
+            return False
+    return bool(progs & names) and progs <= names | _FILTERS and not any(_only_here(ui, x) for x in progs)
+
+# Per filter: how many words it takes before a file, its options without a value (letters and long ones), and those with one.
+_PURE = {"grep": (1, "abcEFGhHiIlLnoPqsvwxzyZ", "color colour count ignore-case invert-match line-number only-matching extended-regexp fixed-strings perl-regexp quiet word-regexp text line-buffered", "ABCem", "regexp max-count context after-context before-context"),
+         "rg": (1, "cFiIlnNopPqsSUvwx", "count ignore-case invert-match line-number no-line-number only-matching fixed-strings pcre2 quiet word-regexp smart-case no-filename", "ABCem", "color colors regexp max-count context after-context before-context"),
+         "head": (0, "qvz", "quiet verbose", "nc", "lines bytes"), "tail": (0, "qvzf", "quiet verbose follow", "nc", "lines bytes"),
+         "wc": (0, "clmwL", "lines words bytes chars", "", ""), "cat": (0, "AbeEnstTuv", "number show-all", "", ""), "uniq": (0, "cdDiuz", "count repeated unique ignore-case", "fsw", ""),
+         "sort": (0, "bdfghinMRrsuVz", "numeric-sort reverse unique human-numeric-sort version-sort ignore-case", "kt", "key field-separator"),
+         "cut": (0, "sz", "complement only-delimited", "bcdf", "fields delimiter characters bytes output-delimiter"),
+         "jq": (1, "rcMCSseajn", "raw-output raw-input compact-output slurp exit-status sort-keys null-input tab join-output color-output monochrome-output", "", "indent")}
+_JQ_READS = re.compile(r"(?<![\w.])(?:import|include|env|input_filename)\b(?!\s*:)|\$ENV")
+_JQ_TEXT = re.compile(r'"(?:[^"\\]|\\.)*"', re.S)
+
+def _only_filters(part: str) -> bool:
+    """This grep, head or jq reads only what the pipe gives it: it names no file, and nothing that can turn out to be one."""
+    if re.search(r"[{*?\[~]|\$['\"]", _QUOTED.sub(lambda m: m[0][:1] if m[0][0] in "'\"" else "", part)) or re.search(r"\$[\w({'\"]|`", _QUOTED.sub(lambda m: m[1] or "", part)):
+        return False
+    try:
+        tokens = _tokenize(_HARMLESS_REDIRECT.sub(" ", part))
+    except ValueError:
+        return False
+    if any(op for _, op in tokens):
+        return False
+    prog, *rest = [w for w, _ in tokens]
+    takes, flags, longs, values, long_values = _PURE.get(prog, (0, "", "", "", ""))
+    plain, i = [], 0
+    while i < len(rest):
+        w, i = rest[i], i + 1
+        name, eq, _ = w[2:].partition("=")
+        if w == "--":
+            plain, i = plain + rest[i:], len(rest)
+        elif w.startswith("--"):
+            if name in long_values.split():
+                i += not eq
+            elif name not in longs.split():
+                return False
+            takes -= name == "regexp"
+        elif re.fullmatch(r"-\d+", w) and prog in ("grep", "head", "tail"):
+            continue
+        elif w.startswith("-") and len(w) > 1:
+            at = next((n for n, x in enumerate(w[1:], 1) if x not in flags), len(w))
+            if at < len(w):
+                if w[at] not in values:
+                    return False
+                takes -= w[at] == "e"
+                i += at == len(w) - 1
+        elif w != "-" or takes:  # grep's first - is what it looks for
+            plain.append(w)
+    return len(plain) <= max(takes, 0) and not (prog == "jq" and any(_JQ_READS.search(x if re.search(r"\\\(|#", x) else _JQ_TEXT.sub("", x)) for x in plain))
+
+def _only_here(ui, prog: str) -> bool:
+    """This program is a file in the project, which a .envrc can put in PATH, and there is no other: outside_path skips it."""
+    acc = getattr(ui, "access", None)
+    if acc is None:
+        return False
+    at, path = acc.runs_in or acc.root, (acc.direnv_env() or os.environ).get("PATH") or os.defpath
+    if own := shutil.which(prog, path=outside_path(ui, path)):
+        return any(access_mod._under(Path(own).resolve(), f) for f in _own_places(ui))
+    return bool(shutil.which(prog, path=os.pathsep.join(str(at / x) for x in path.split(os.pathsep))))
+
+def _always_outside(ui, command: str) -> bool | None:
+    """Whether an "always" for this exact text runs outside the sandbox. None: it names docker, ssh or an AI agent, which fail
+    in there, with something else that must not run outside. So it asks each time."""
+    from . import other_agents
+    names = _ELSEWHERE | set(other_agents.AGENTS)
+    if _works_elsewhere(ui, command, names):
+        return True
+    named: list[str] = []
+    other_agents.started(command, hit=lambda prog, _: named.append(prog) or "" if prog in names else "")
+    return None if any(not _only_here(ui, x) for x in named) else False
+
 def _unasked(ui, command: str) -> str:
     """Why this command runs without a card: "list", "hands-off", "preset", "calc", or "" when it asks. Sets
     ui.sandbox, the folders it may write to (ReadOnly: read); None runs it as is."""
+    from . import other_agents
     ui.sandbox = None
     # A preset's `ask` list wins over the safe allowlist and remembered approvals: "always asks" means a card.
     if not preset_asks(ui, command):
-        if _remembered_exact(ui, command):
-            return "list"  # the person approved this very text, also when it writes outside
+        if _remembered_exact(ui, command):  # the person approved this text, not what its files say by now: it gets the sandbox too
+            outside = _always_outside(ui, command)
+            ui.sandbox = list_zones(ui) or None if outside is False else None
+            return "" if outside is None else "list"
         acc = getattr(ui, "access", None)
-        if getattr(ui, "hands_off", None) and acc is not None and _opens_key(ui, _parts_and_folders(ui, command, acc.root)):
+        if acc is not None and _opens_key(ui, _parts_and_folders(ui, command, acc.root)):
             return ""
         if not _uploads(ui, command) and not _destroys(ui, command) and (_auto_allowed(ui, command) or remembered(ui, command)):
-            progs = {p.split(None, 1)[0] for p in split_chain(command.strip()) or [command.strip()]}
             # docker and ssh do their work outside any sandbox and keep state in the home folder.
-            if not (progs & _ELSEWHERE and progs <= _ELSEWHERE | _FILTERS):
+            if not _works_elsewhere(ui, command, _ELSEWHERE):
                 ui.sandbox = list_zones(ui) or None
             return "list"
-    from . import other_agents
     if other_agents.allowed(ui, command):
         return "hands-off"
     why = "hands-off" if not hands_off_asks(ui, command) else "preset" if preset_runs(ui, command) else ""

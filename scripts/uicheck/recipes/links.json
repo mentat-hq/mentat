@@ -1,0 +1,116 @@
+{
+ "name": "links",
+ "about": "Files and web addresses in an answer are links, in the chat and in a worker's view. Words over an address show its site, and an address that words could hide stands in full. A click or Enter opens exactly the address shown. The name alone of a file that a worker read is a link to it.",
+ "page": true,
+ "git": true,
+ "remote": "https://github.com/a/shop.git",
+ "files": {
+  "src/shop.py": "x = 1\ny = 2\n"
+ },
+ "model": {
+  "model": "fake:1b",
+  "default": "OK.",
+  "turns": [
+   {
+    "when": "^links$",
+    "steps": [
+     {
+      "say": "It is in `src/shop.py:2`, see [the docs](https://docs.example.org/a) and [more](https://example.org/find?q=1&p=2).\n\nTry http://localhost:8000/x or https://me@evil.example/. PR #12 did it."
+     }
+    ]
+   },
+   {
+    "when": "^look$",
+    "steps": [
+     {
+      "tool": {
+       "name": "dispatch_worker",
+       "arguments": {
+        "notes": "look-notes",
+        "title": "Look"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "^names$",
+    "steps": [
+     {
+      "tool": {
+       "name": "dispatch_worker",
+       "arguments": {
+        "notes": "names-notes",
+        "title": "Names"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "names-notes",
+    "steps": [
+     {
+      "tool": {
+       "name": "read_file",
+       "arguments": {
+        "path": "src/shop.py"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "names-notes",
+    "steps": [
+     {
+      "say": "`shop.py` sets x, `other.py` was not read."
+     }
+    ]
+   },
+   {
+    "when": "look-notes",
+    "steps": [
+     {
+      "say": "Read https://example.org/worker first."
+     }
+    ]
+   }
+  ]
+ },
+ "orchestrator": true,
+ "steps": [
+  {"send": "links"},
+  {"wait": "!s.busy && document.querySelectorAll('#log .web-link').length === 4", "timeout": 15000},
+  {"js": "window.opened = []; window.mentatLink = (u) => window.opened.push(u)"},
+  {"assert": "document.querySelector('#log .link-site').textContent === 'docs.example.org'", "msg": "the site stands behind the words"},
+  {"assert": "[...document.querySelectorAll('#log .web-link')].every((a) => a.querySelector('.link-site') || a.textContent === a.getAttribute('href'))", "msg": "without its site a link shows all of its address"},
+  {"assert": "/me@evil/.test(document.querySelector('#log').textContent) && ![...document.querySelectorAll('#log a')].some((a) => /evil/.test(a.href))", "msg": "a name before the site makes no link"},
+  {"assert": "[...document.querySelectorAll('#log .web-link')].pop().outerHTML.includes('https://github.com/a/shop/pull/12')", "msg": "a PR's number leads to the project's remote"},
+  {"click": "#log .web-link"},
+  {"js": "document.querySelectorAll('#log .web-link')[1].focus()"},
+  {"key": "Enter"},
+  {"wait": "window.opened.length === 2", "timeout": 3000},
+  {"assert": "window.opened.join(' ') === 'https://docs.example.org/a https://example.org/find?q=1&p=2'", "msg": "what opens is what was shown"},
+  {"click": "#log code .file-link"},
+  {"wait": "document.querySelector('.fv-title b')?.textContent === 'shop.py'", "timeout": 8000},
+  {"click": ".fv-btn[aria-label=Close]"},
+  {"wait": "!document.body.classList.contains('fv-open')", "timeout": 3000},
+  {"send": "names"},
+  {"wait": "!s.busy && !!document.querySelector('#log .file-link[data-tip]')", "timeout": 20000},
+  {"assert": "[...document.querySelectorAll('#log code')].some((c) => c.textContent === 'other.py' && !c.querySelector('a'))", "msg": "the name of a file that nobody read stays text"},
+  {"reload": true, "timeout": 10000},
+  {"wait": "!!document.querySelector('#log .file-link[data-tip]')", "timeout": 10000},
+  {"js": "window.opened = ['', '']; window.mentatLink = (u) => window.opened.push(u)"},
+  {"click": "#log .file-link[data-tip]"},
+  {"wait": "document.querySelector('.fv-title b')?.textContent === 'shop.py'", "timeout": 8000},
+  {"click": ".fv-btn[aria-label=Close]"},
+  {"wait": "!document.body.classList.contains('fv-open')", "timeout": 3000},
+  {"send": "look"},
+  {"wait": "!s.busy && s.jobs.length === 1", "timeout": 20000},
+  {"js": "[...document.querySelectorAll('.wc-title')].pop().click()"},
+  {"wait": "s.split > 0 && !!document.querySelector('.wk-log .web-link')", "timeout": 10000},
+  {"click": ".wk-log .web-link"},
+  {"wait": "window.opened[2] === 'https://example.org/worker'", "timeout": 3000}
+ ]
+}

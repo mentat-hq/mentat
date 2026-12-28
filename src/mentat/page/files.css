@@ -1,9 +1,9 @@
 /* A file or a change beside the chat (ui/src/app/Files.tsx): the column's frame is panel.css's .ov, over whatever is open there.
    ROW, GAP: the sizes that FileText.tsx counts with. */
 body.fv-open #fileView { display: flex; z-index: 46; }
+#fileView, .edit-bits { --dim: color-mix(in srgb, var(--vscode-descriptionForeground) 72%, var(--vscode-foreground)); }  /* 4.5:1 on a coloured line too */
 #fileView {
   --back: var(--vscode-sideBar-background); --line: color-mix(in srgb, var(--mode-soft) 18%, var(--vscode-panel-border));
-  --dim: color-mix(in srgb, var(--vscode-descriptionForeground) 72%, var(--vscode-foreground));  /* 4.5:1 on a coloured line too */
   font-size: 13px;
   & button { border: 0; padding: 0; opacity: 1; font-size: inherit; transition: none; }
   & button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
@@ -60,8 +60,8 @@ body.fv-open #fileView { display: flex; z-index: 46; }
 .fv-all { position: relative; min-width: 100%; }
 .fv-in { position: absolute; left: 0; width: 100%; }
 .fv-zeros { position: absolute; visibility: hidden; }
-.fv-text { --line-tint: 8%; --old-tint: 16%; --now-tint: 26%; }
-body.vscode-light .fv-text { --line-tint: 7%; --old-tint: 14%; --now-tint: 18%; }
+.fv-text { --line-tint: 8%; }
+body.vscode-light .fv-text { --line-tint: 7%; }
 .fv-l { --row: var(--back); display: flex; height: 19px; white-space: pre; background: var(--row); }
 .fv-l.add { --row: color-mix(in srgb, var(--m-added) var(--line-tint), var(--back)); --sign: var(--m-teal); }
 .fv-l.del { --row: color-mix(in srgb, var(--m-danger) var(--line-tint), var(--back)); --sign: var(--m-danger); }
@@ -71,6 +71,9 @@ body.vscode-light .fv-text { --line-tint: 7%; --old-tint: 14%; --now-tint: 18%; 
 .fv-l:is(.add, .del) b { color: var(--dim); }
 .fv-t { flex: none; padding-right: 20px; }
 /* + and −, drawn: lines of one thickness, like the icons. */
+/* A row with a changed word past the right edge: its lines are as wide as the view, so the next one goes below (filewrap.ts). */
+.fv-t.wrap { width: calc(var(--text-w) - var(--digits) * 2); padding: 0; white-space: pre-wrap; }
+.fv-t.wrap > span { display: inline-block; vertical-align: top; box-sizing: border-box; width: 100%; height: 19px; white-space: pre; }
 .fv-s { position: relative; flex: none; width: 26px; }
 .fv-l:is(.add, .del) .fv-s::before { content: ""; position: absolute; left: 9px; top: 5px; width: 8px; height: 8px;
   background: linear-gradient(var(--sign) 0 0) 50% 50% / 8px 1.4px no-repeat, linear-gradient(var(--sign) 0 0) 50% 50% / 0 0 no-repeat; }
@@ -83,14 +86,17 @@ body.vscode-light .fv-text { --line-tint: 7%; --old-tint: 14%; --now-tint: 18%; 
 .fv-t .k { font-weight: 600; }
 .fv-t .w { background: color-mix(in srgb, var(--sign) 24%, transparent); border-radius: 2px; color: var(--vscode-foreground); }
 /* A small edit in one line: the old piece struck behind its letters, the new one beside it (filesheet.ts leaves room for the gaps). */
-.fv-t del, .fv-t ins { border-radius: 2px; text-decoration: none; }
-.fv-t del { background: linear-gradient(color-mix(in srgb, var(--m-danger) 60%, transparent) 0 0) 0 54% / 100% 1px no-repeat, color-mix(in srgb, var(--m-danger) var(--old-tint), transparent); user-select: none; }
-.fv-t del, .fv-t del :is(.c, .s, .k) { color: var(--dim); font-weight: normal; }
-.fv-t del.sign, .fv-t del.sign :is(.c, .s, .k) { color: var(--vscode-foreground); font-weight: 600; }
-.fv-t del.sign { padding: 0 4px; }
-.fv-t del.cut { display: inline-block; width: 2px; height: 15px; margin-right: -2px; vertical-align: middle; background: var(--m-danger); }
-.fv-t ins { background: color-mix(in srgb, var(--m-added) var(--now-tint), transparent); text-decoration: underline 1px var(--m-added); text-underline-offset: 3px; }
-.fv-t del + ins { margin-left: 3px; }
+/* An edited line, here and in the chat's cards: the old piece struck, the new one beside it. */
+.edit-bits { --old-tint: 16%; --now-tint: 26%; }
+body.vscode-light .edit-bits { --old-tint: 14%; --now-tint: 18%; }
+.edit-bits del, .edit-bits ins { border-radius: 2px; text-decoration: none; }
+.edit-bits del { background: linear-gradient(color-mix(in srgb, var(--m-danger) 60%, transparent) 0 0) 0 54% / 100% 1px no-repeat, color-mix(in srgb, var(--m-danger) var(--old-tint), transparent); user-select: none; }
+.edit-bits del, .edit-bits del :is(.c, .s, .k) { color: var(--dim); font-weight: normal; }
+.edit-bits del.sign, .edit-bits del.sign :is(.c, .s, .k) { color: var(--vscode-foreground); font-weight: 600; }
+.edit-bits del.sign { padding: 0 4px; }
+.edit-bits del.cut { display: inline-block; width: 2px; height: 15px; margin-right: -2px; vertical-align: middle; background: var(--m-danger); }
+.edit-bits ins { background: color-mix(in srgb, var(--m-added) var(--now-tint), transparent); text-decoration: underline 1px var(--m-added); text-underline-offset: 3px; }
+.edit-bits del + ins { margin-left: 3px; }
 .fv-t .f { background: color-mix(in srgb, var(--vscode-foreground) 22%, transparent); border-radius: 2px; }
 .fv-t .f-now { outline: 1px solid var(--mode-accent); }
 

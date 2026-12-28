@@ -4,7 +4,7 @@
 import { createMemo, createSignal, flush, For, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { LineIcon } from "../shared/chat/icons";
-import type { Change } from "./filediff";
+import type { Change } from "../shared/filediff";
 import { keepTab, openChange, openFile, openPath } from "./Files";
 import { FolderIcon, TypeIcon } from "./filetypes";
 import { ask, hear, post, tell } from "./host";

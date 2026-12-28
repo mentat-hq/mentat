@@ -258,6 +258,13 @@ def test_folders_are_names_only(home):
     assert ask(host, "folders", path="/")["up"] is None and "why" in ask(host, "folders", path=str(home / "file")) and "why" in ask(host, "folders", path="z")
 
 
+def test_a_link_to_itself_does_not_close_the_folder(home):
+    (home / "z").mkdir()
+    (home / "loop").symlink_to("loop")
+    (home / "to-z").symlink_to("z")
+    assert ask(make([home / "z"], home), "folders")["names"] == ["to-z", "z", ".ssh"]
+
+
 # ---------- the editor ----------
 
 @pytest.fixture

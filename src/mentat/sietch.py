@@ -17,6 +17,7 @@ import glob
 import hashlib
 import json
 import os
+import platform
 import re
 import secrets
 import shlex
@@ -118,7 +119,9 @@ _SECRET_VAR = re.compile(rf"(?i){_WORDS}|signingkey|connection_?string|auth_conf
 _QUOTED = r"\"(?:\\.|[^\"\\\n])*\"|'[^'\n]*'"
 # In a settings file, the value beside such a name: `name=x`, `name: x`, `{name = "x", ...}`, <name>x</name>, key="name" value="x"
 _SETTING = re.compile(rf"(?i)((?:{_WORDS}|_auth\b|authident|extraheader|smtppass)[\w.-]*[\"']?\s*[=:][ \t]*)({_QUOTED}|[^\n]+)")
-_ELEMENT = re.compile(rf"(?i)(<[\w.-]*(?:{_WORDS})[\w.-]*>)[^<]+(?=</)|(key=\"[^\"\n]*(?:{_WORDS})[^\"\n]*\"\s+value=\")[^\"\n]*")
+_NAMED = re.compile(rf"(?im)^([ \t]*[\w.-]+(?<!by)(?<!ask)(?:pass|pwd|publish\.key|signing\.key)[ \t]*[=:][ \t]*)({_QUOTED}|\S[^\n]*)")  # nexusPass=x
+_ELEMENT = re.compile(rf"(?i)(<[\w.-]*(?:(?:{_WORDS})[\w.-]*|pass)>)[^<]+(?=</)|(key=\"[^\"\n]*(?:{_WORDS})[^\"\n]*\"\s+value=\")[^\"\n]*"
+                      rf"|(<name>\s*[\w.-]*(?:{_WORDS}|api-key|auth(?!or))[\w.-]*\s*</name>\s*<value>)[^<]+(?=</)")  # Maven's headers
 _ASSIGNED = re.compile(rf"\b(set\s+(?:-\w+\s+)*(\w+)\s+|(\w+)=)({_QUOTED}|[^\s;&|()<>\"'`$]+)")
 # The name and password in an address, except of a server on this computer, as tests use.
 _FAR = r"(?!(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])(?:[:/?#\s\"']|$))"
@@ -206,13 +209,33 @@ def opens(folder: Path, p: Path, home: Path) -> bool:
 
 def _refused(p: Path, home: Path) -> bool:
     """Nothing opens these: the whole home folder, the folders that all programs share in there, what is private, and places where other programs listen."""
-    return p in (home, *home.parents, *_shared(home)) or any(p == Path(b) for b in _BASES) or _private(p, home) or _in(p, Path("/run")) or p.is_socket()
+    return p in (home, *home.parents, *_shared(home)) or any(p == Path(b) for b in (*_BASES, *_other_homes(home))) or _private(p, home) or _in(p, Path("/run")) or p.is_socket()
 
 
 def _said(home: Path) -> list[Path]:
     """Folders in ~/.cache that a variable names for downloads."""
     named = (Path(os.path.normpath(os.environ.get(v) or "/nope")) for v in _CACHE_VARS)
     return [p for p in named if home / ".cache" in p.parents and not _private(p, home) and p.relative_to(home / ".cache").parts[0] not in (*_CACHES, *_CACHED_PROGRAMS)]
+
+
+def _account(folder: Path) -> int:
+    return folder.stat().st_uid
+
+
+@functools.lru_cache(1)
+def _listed_homes(minute: int, at: Path) -> tuple[Path, ...]:
+    out = []
+    with contextlib.suppress(OSError):
+        for d in at.resolve().iterdir():
+            with contextlib.suppress(OSError):  # a folder of the system or of mentat's own account is shared, or holds tools (Linuxbrew)
+                if d.is_dir() and not d.is_symlink() and (uid := _account(d)) >= 1000 and uid != os.getuid() and not _in(Path(sys.prefix), d):
+                    out.append(d)
+    return tuple(out)
+
+
+def _other_homes(home: Path) -> list[Path]:
+    """The home folders of other people on this computer. They open empty."""
+    return [d for d in _listed_homes(int(time.time() // 60), Path("/home")) if not _in(home, d)]
 
 
 def _hidden_at(p: Path, home: Path) -> bool:
@@ -222,7 +245,7 @@ def _hidden_at(p: Path, home: Path) -> bool:
         if parts[:1] == (".cache",) and len(parts) > 1 and parts[1] not in (*_CACHES, *_CACHED_PROGRAMS):
             return not any(_in(p, x) for x in _said(home))
         return bool(parts) and p not in _shared(home) and (not _listed(p, home) and parts[0] != ".cache" or _private(p, home))
-    return any(_in(p, Path(b)) for b in _BASES)
+    return any(_in(p, Path(b)) for b in (*_BASES, *_other_homes(home)))
 
 
 def _tools(home: Path) -> list[tuple[Path, bool]]:
@@ -236,6 +259,8 @@ def _tools(home: Path) -> list[tuple[Path, bool]]:
             if p != top and _in(top, home) and not _refused(top, home) and top.name.startswith(".") and not (top / "pyvenv.cfg").exists():
                 out += [(x, True) for x in top.iterdir() if x.is_dir()]  # ~/.tool/bin leads to what lies beside it. Loose files there can be settings with a sign-in
                 continue
+            if conda := next((x for x in list(top.parents)[:2] if x != home and (x / "conda-meta").is_dir()), None):
+                top = conda  # condabin and CONDA_EXE say only a part of it
             installed = top != home and not (top / ".git").exists() and any((top / y).exists() for y in ("lib", "pyvenv.cfg", "conda-meta")) and not any(map(secret_name, os.listdir(top)))
             out.append((top, False) if installed else (p, True))
     return [(p, look) for p, look in out if _in(p, home) or not any(_in(p, Path(b)) for b in _BASES)]
@@ -330,7 +355,7 @@ def named(command: str, cwd: Path, home: Path, secret=lambda p: False) -> list[P
                 continue
         except (OSError, RuntimeError, ValueError):
             continue
-        if _hidden_at(p, home) and _exists(p) and not _refused(p, home) and not secret(p) and not is_env_file(p) and not any(unlisted(x, home) for x in (p, Path(os.path.normpath(said)))):
+        if _hidden_at(p, home) and _exists(p) and not _refused(p, home) and not secret(p) and not (p.is_file() and secret_name(p.name)) and not is_env_file(p) and not any(unlisted(x, home) for x in (p, Path(os.path.normpath(said)))):
             out.append(p)
     return out
 
@@ -479,9 +504,10 @@ def _mixed(home: Path, zones: list[Path] = ()) -> list[tuple[Path, str]]:
 
 def _cleaned(text: str, startup: bool = False) -> str:
     """The text of a settings file without the sign-ins in it. The rest has to stay as valid as it was."""
+    from . import secretscan  # late: it imports this module
     def empty(m: re.Match) -> str:
         v = m[m.lastindex]
-        if startup and (not _SECRET_VAR.search(m[2] or m[3]) or v[0] != "'" and re.search(r"[$`]", v)) or v.startswith("$"):
+        if startup and (not (_SECRET_VAR.search(m[2] or m[3]) or _key_text(v)) or v[0] != "'" and re.search(r"[$`]", v)) or v.startswith("$"):
             return m[0]  # `$(pass show x)` and ${TOKEN} are no sign-in by themselves
         rest = ""
         if not startup and v[0] not in "\"'":
@@ -493,7 +519,9 @@ def _cleaned(text: str, startup: bool = False) -> str:
     text = "".join(ln if startup and re.search(r"(?i)_proxy", ln) else _LOGIN.sub("", ln) for ln in text.splitlines(True))
     if startup:
         return _ASSIGNED.sub(empty, text)
-    text = _ELEMENT.sub(lambda m: m[1] or m[2], _SETTING.sub(empty, text))
+    text = _ELEMENT.sub(lambda m: m[1] or m[2] or m[3], _NAMED.sub(empty, _SETTING.sub(empty, text)))
+    for rx in secretscan.RULES.values():  # a key says what it is, whatever its name
+        text = "".join(rx.sub("", ln) if len(ln) < 5000 else ln for ln in text.splitlines(True))
     return re.sub(r"/t/[^/\s\"']+", "", text)  # conda's sign-in stands in the path
 
 
@@ -513,6 +541,12 @@ def _kept(text: str) -> str:
     return str(f)
 
 
+def _key_text(value: str) -> bool:
+    """Whether it looks like a key, whatever its name says."""
+    from . import secretscan  # late: it imports this module
+    return any(rx.search(value[:5000]) for rx in (*secretscan.RULES.values(), secretscan.PRIVATE_KEY))
+
+
 def _signin_vars(env: dict[str, str] | None = None, own: frozenset[str] = frozenset()) -> tuple[list[str], dict[str, str]]:
     """The variables that no command gets, and those that it gets without the sign-in in them. `env`: what it starts with.
     `own`: the names in it that the project itself sets (direnv). They stay."""
@@ -520,7 +554,7 @@ def _signin_vars(env: dict[str, str] | None = None, own: frozenset[str] = frozen
     for k, v in (os.environ if env is None else env).items():
         if k in SIGNIN_VARS or k in _ACCOUNT_VARS or k in own:  # those name a file, which is hidden
             continue
-        if _SECRET_VAR.search(k):
+        if _SECRET_VAR.search(k) or _key_text(v):
             drop.append(k)
         elif not k.lower().endswith("_proxy") and (short := _LOGIN.sub("", v)) != v:  # without a proxy's there is no network
             clean[k] = short
@@ -628,7 +662,8 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
     """bwrap's options before and after the ones that open the writable folders. `tmp`: mentat's scratch folder."""
     own = [Path(cwd), *map(Path, zones)]
     real_tmp = not scratch and not any(_in(_TMP, z) for z in own)
-    bases = [b for b in (*(["/tmp"] if real_tmp else []), str(home), *_BASES) if os.path.isdir(b) and not os.path.islink(b)]
+    others = [str(d) for d in _other_homes(home) if not any(_in(z, d) for z in own)]
+    bases = [b for b in (*(["/tmp"] if real_tmp else []), str(home), *_BASES, *others) if os.path.isdir(b) and not os.path.islink(b)]
     bases.sort(key=lambda b: len(Path(b).parts))  # the home folder can be on /mnt
     front: list[str] = []
     for b in dict.fromkeys([*bases, str(home)]):
@@ -785,6 +820,12 @@ def git_folders(folder: Path, home: Path) -> list[Path]:
     return [repo] if back == dotgit.resolve() and (repo / "HEAD").is_file() and not _private(repo, home) and not _in(home, repo) else []
 
 
+def nested(zones: list[Path], home: Path) -> list[Path]:
+    """The repositories in the folders, each mounted by itself: a command can't move one away and put another in its place.
+    Not in a home folder that is the project: that one can't be written to anyway."""
+    return [p for p in _places(zones) if p not in map(Path, zones) and (p / ".git").is_dir() and any(_in(p, z) and not _in(home, z) for z in map(Path, zones))]
+
+
 def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None) -> list[str]:
     """bwrap's options that keep git's hooks and settings as they are: git starts programs from both, also when mentat or
     the person runs it later, outside the sandbox."""
@@ -822,6 +863,25 @@ def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None)
     return out
 
 
+def gits_own(p: Path) -> bool:
+    """A file of git itself, also in a git folder with another name, or one that would make a folder into one."""
+    if {".git", "git~1"} & {x.lower() for x in p.parts}:  # some disks take .GIT for it, and Windows ones git~1
+        return True
+    def has(folder: Path, name: str) -> bool:
+        return p.relative_to(folder).parts[0] == name or os.path.lexists(folder / name)
+    return any(has(d, "HEAD") and (has(d, "commondir") or has(d, "objects") and has(d, "refs")) for d in p.parents)
+
+
+def git_starts(p: Path) -> bool:
+    """Whether git runs this file or reads it as settings: a hook in the project (.githooks), or a file that its settings
+    include. Commands can't change these, so an edit asks."""
+    for top in (d for d in p.parents if os.path.lexists(d / ".git")):
+        git = next(iter(git_folders(top, Path.home())), top / ".git")
+        if git.is_dir() and any(_in(p, x) for x in _settings_in(git, [top], top, make=False)):
+            return True
+    return False
+
+
 def _trees(git: Path, zones: list[Path]) -> list[Path]:
     """This repository's worktrees in the zones."""
     out = []
@@ -832,6 +892,17 @@ def _trees(git: Path, zones: list[Path]) -> list[Path]:
             continue
         out += [top] if top.is_dir() and any(_in(top, Path(z)) for z in zones) else []
     return out
+
+
+_MADE: set[Path] = set()  # empty files that hold a place while commands run
+
+
+def _take_back() -> None:
+    for p in [] if ROOM.left() else list(_MADE):
+        _MADE.discard(p)
+        with contextlib.suppress(OSError):
+            if not p.is_symlink() and p.is_file() and not p.stat().st_size:
+                p.unlink()
 
 
 @functools.lru_cache(1)
@@ -865,6 +936,13 @@ def _settings_in(git: Path, places: list[Path], top: Path | None = None, make: b
         for origin, setting in zip(parts[::2], parts[1::2]):
             key, _, value = setting.partition("\n")
             files = [git / origin.removeprefix("file:")] if origin.startswith("file:") else []
+            more = files[0].parent / os.path.expanduser(value) if files and value and re.fullmatch(r"include(if\..*)?\.path", key, re.S) else None
+            if more and any(_in(_real(more), z) for z in places):  # git names no file that is empty or not there yet, and a command could fill it
+                if make and not os.path.lexists(more) and more.parent.is_dir():
+                    _alone()
+                    more.touch()
+                    _MADE.add(more)
+                files.append(more)
             hooks = [(top or z) / os.path.expanduser(value) for z in places] if key == "core.hookspath" and value else []
             for p in (Path(os.path.normpath(x)).resolve() for x in (*files, *hooks)):
                 if not any(_in(p, z) and p != z for z in places) or make and _in(git, p) or p in (git / "config", git / "config.worktree"):
@@ -1261,6 +1339,7 @@ def settle(zones: list[Path], before: set) -> str:
         ROOM.pending[key] = before
     else:
         ROOM.pending.pop(key, None)
+    _take_back()
     mine, ROOM.ended = ROOM.ended, False
     said = mine or ended and off  # without either, they ended for something else, such as text from outside that the chat read
     if not off:
@@ -1425,10 +1504,20 @@ def _modules(folder: Path) -> list[Path]:
     if folder.is_symlink():  # a command can point it at any folder
         return out
     for at, dirs, files in os.walk(folder):
-        if "HEAD" in files:
-            out.append(Path(at))
-            dirs[:] = [d for d in dirs if d == "modules"]
+        # Look on below it too: a command can put one above another, to hide it. logs and refs/remotes/origin have a HEAD as well
+        git, names = Path(at), {*dirs, *files}
+        if "HEAD" in names and ("commondir" in names and not _own_tree(git, out) or {"objects", "refs"} <= names):
+            out.append(git)
     return out
+
+
+def _own_tree(git: Path, modules: list[Path]) -> bool:
+    """A worktree of one of these modules, which git reads the settings of."""
+    top = git.parent.parent
+    try:
+        return git.parent.name == "worktrees" and top in modules and (git / _path_in(git / "commondir")).resolve() == top.resolve()
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 
 def gap() -> str:
@@ -1438,12 +1527,21 @@ def gap() -> str:
     if scope.others():
         kernel = os.uname().release
         how = ("Switch on its Landlock protection" if tuple(map(int, re.findall(r"\d+", kernel)[:2])) >= (6, 12) else
-               "In Windows, run: wsl --update" if "microsoft" in kernel.lower() else "Update its kernel or the system")
+               "In Windows, run: wsl --update" if "microsoft" in kernel.lower() else
+               "Run: sudo apt install linux-generic-hwe-24.04" if _ubuntu_2404(kernel) else "Update its kernel or the system")
         return f"A command could reach your screen or other programs. Sietch needs Linux 6.12 or later with Landlock for that, and this is {kernel.split('-')[0]}. {how}, then restart"
     try:
         return "" if _holds() else "Sietch doesn't hold on this computer: a test command read or changed something outside its folder"
     except (OSError, subprocess.SubprocessError):
         return "Sietch didn't start a test command on this computer"
+
+
+def _ubuntu_2404(kernel: str) -> bool:
+    """With a kernel for PCs (not a cloud's or a small board's): Ubuntu offers a newer one there."""
+    with contextlib.suppress(OSError):
+        about = platform.freedesktop_os_release()
+        return (about.get("ID"), about.get("VERSION_ID")) == ("ubuntu", "24.04") and bool(re.fullmatch(r"6\.(8|11)\..*-generic", kernel))
+    return False
 
 
 def _holds() -> bool:
@@ -1515,15 +1613,18 @@ def _empty() -> str:
         return "/dev/null"
 
 
-def opened(ui, command: str, cwd: Path) -> list[Path]:
-    """The folders outside the project that this command may read: opened by the person, or named in its words."""
+def opened(ui, command: str, cwd: Path, yes: bool = False) -> list[Path]:
+    """The folders outside the project that this command may read: opened by the person, or named in its words. The words count
+    in Hands-off and with the person's `yes` to them. A command from a list has none outside, whatever its text looks like."""
+    from . import approvals
     acc = getattr(ui, "access", None)
     if acc is None:
         return []
-    return [*acc.read_folders(), *acc.folders, *acc.session_ok, *named(command, cwd, acc.home, acc.is_secret)]
+    return [*acc.read_folders(), *acc.folders, *acc.session_ok,
+            *(named(command, cwd, acc.home, acc.is_secret) if yes or getattr(ui, "hands_off", None) or approvals._remembered_exact(ui, command) else [])]
 
 
-def note(out: str, home: Path | None = None) -> str:
+def note(out: str, home: Path | None = None, project: Path | None = None) -> str:
     """For a failed command: the hidden file that it missed, so the model doesn't take it for gone."""
     home = (home or Path.home()).resolve()
     if re.search(r"docker\.sock|docker daemon|Docker Desktop is", out):
@@ -1540,7 +1641,7 @@ def note(out: str, home: Path | None = None) -> str:
         for w in re.findall(r"/[^\s'\":,()\[\]]+", line) if _GONE.search(line) else ():
             p = Path(w)
             p = p if _exists(p) else p.parent  # a new file in a hidden folder
-            if ".." not in p.parts and p != home and str(p) not in (*_BASES, "/tmp") and (_hidden_at(p, home) or _in(p, _TMP)) and _exists(p):
+            if ".." not in p.parts and p != home and not (project and any(_in(p, d) and _in(project, d) for d in (project, *_other_homes(home)))) and str(p) not in (*_BASES, "/tmp") and (_hidden_at(p, home) or _in(p, _TMP)) and _exists(p):
                 if any(_in(p, big) for big in _TOO_BIG):
                     return f"\nnote: {str(p)[:80]} is in a folder too big to check for passwords. Name a smaller folder or the file in the command itself."
                 shown = "~/" + str(p.relative_to(home)) if _in(p, home) else str(p)

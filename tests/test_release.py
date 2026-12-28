@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import cli, release, windows
+from mentat import cli, release, windows, starter
 
 WHEEL = b"PK the published wheel"
 NAME = "mentat-0.2.10-py3-none-any.whl"
@@ -22,6 +22,7 @@ def github(tmp_path, monkeypatch):
     (tmp_path / "download/v0.2.10" / NAME).write_bytes(WHEEL)
     ran = []
     monkeypatch.setenv("MENTAT_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("UV_TOOL_BIN_DIR", str(tmp_path / "bin"))
     monkeypatch.setattr(release, "RELEASES", tmp_path.as_uri())
     monkeypatch.setattr(cli, "__version__", "0.2.9")
     monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}")
@@ -48,7 +49,23 @@ def update(back=False, dry_run=False):
 def test_update_installs_the_newest_release(github):
     _, ran = github
     assert update() == 0
-    assert ran == [(["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"], NAME, WHEEL), ["/bin/mentat", "update", "--ext-only"]]
+    assert ran == [(["/bin/uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"], NAME, WHEEL), ["/bin/mentat", "update", "--ext-only"]]
+
+
+def test_an_update_in_a_terminal_without_uvs_folder_on_its_path(github, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr("shutil.which", lambda name: None)
+    assert update() == 1 and github[1] == [] and "uv not found" in "".join(capsys.readouterr())
+    (tmp_path / "bin").mkdir()
+    for name in ("uv", "mentat"):
+        (tmp_path / "bin" / name).write_text("#!/bin/sh\n")
+        (tmp_path / "bin" / name).chmod(0o755)
+    assert update() == 0
+    assert github[1][0][0][0] == str(tmp_path / "bin/uv") and github[1][-1] == [str(tmp_path / "bin/mentat"), "update", "--ext-only"]
+
+
+def test_a_new_mentat_that_does_not_start_is_said_without_a_traceback(github, monkeypatch, capsys):
+    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: (_ for _ in ()).throw(FileNotFoundError(cmd[0])))
+    assert update() == 1 and "mentat 0.2.10 is installed, but it didn't start" in "".join(capsys.readouterr())
 
 
 def test_a_wheel_with_one_changed_byte_is_refused_and_the_old_version_stays(github, capsys):
@@ -106,13 +123,16 @@ def publish(page: Path, version: str, wheel: bytes, newest: bool = False) -> Non
     (page / f"download/v{version}" / name).write_bytes(wheel)
 
 
-def test_back_installs_the_release_that_was_here_before(github, capsys):
+def test_back_installs_the_release_that_was_here_before(github, monkeypatch, capsys):
     page, ran = github
+    monkeypatch.setenv("XDG_DATA_HOME", str(page / "data"))
     publish(page, "0.2.9", b"PK the one before")
     assert update() == 0 and release.before("0.2.10") == ("0.2.9", "")  # installed by install.sh: its SHA256 isn't known
     del ran[:]
-    assert update(back=True) == 0
-    assert ran == [(["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"], "mentat-0.2.9-py3-none-any.whl", b"PK the one before"),
+    (entry := starter._file(starter.X11)).parent.mkdir(parents=True)
+    entry.write_text(starter.MARK)
+    assert update(back=True) == 0 and not entry.exists()  # an older mentat doesn't know this one
+    assert ran == [(["/bin/uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"], "mentat-0.2.9-py3-none-any.whl", b"PK the one before"),
                    ["/bin/mentat", "update", "--ext-only"]]
     assert json.loads((release.folder() / "before.json").read_text()) == {"left": "0.2.10"}  # so nothing offers it again
     del ran[:]
@@ -156,6 +176,17 @@ def test_what_an_update_replaced(github, monkeypatch, said, stamp, want):
     assert (release.before("0.2.10") or [None])[0] == want and release.FROM not in cli.os.environ
 
 
+def test_the_first_update_of_0_2_1184_knows_the_way_back(github, monkeypatch):
+    """Its installer left no stamp, so all that tells of it is the wheel that its update downloaded."""
+    monkeypatch.setattr(cli, "__version__", "0.2.1300")
+    cli._replaced()
+    assert release.before("0.2.1300") is None  # `mentat update --ext-only` by hand, after a new install
+    release.folder().mkdir(parents=True)
+    (release.folder() / "mentat-0.2.1300-py3-none-any.whl").write_bytes(WHEEL)
+    cli._replaced()
+    assert release.before("0.2.1300") == ("0.2.1184", "")
+
+
 def test_the_same_version_again_keeps_what_is_known(github):
     release.replaced(f"0.2.9 {'a' * 64}", "0.2.10")
     for again in ("0.2.10", "0.2.11", "0.2.9"):  # itself, a step back, and the stamp after a killed update
@@ -180,3 +211,28 @@ def test_a_dry_run_changes_nothing(github, monkeypatch):
     monkeypatch.setattr(release, "_get", lambda *a: pytest.fail("a request left"))
     assert update(back=True, dry_run=True) == 0 and would == ["mentat-0.2.9-py3-none-any.whl"]
     assert (release.folder() / "before.json").read_text() == note
+
+
+@pytest.mark.parametrize("stamp, was, told", [("old", "0.2.9", True), ("same", "0.2.9", False), ("old", "", False)])
+def test_an_update_ends_with_what_is_new(github, monkeypatch, tmp_path, capsys, stamp, was, told):
+    (tmp_path / "news.txt").write_text("What's new:\n  - Tabs\n")
+    monkeypatch.setattr(cli, "__file__", str(tmp_path / "cli.py"))
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    monkeypatch.setattr(cli.daemons, "current_build", lambda: "same")
+    monkeypatch.setattr(cli.daemons, "read_installed_stamp", lambda: stamp)
+    monkeypatch.setattr(cli, "_where", lambda m: "")
+    for name in ("detect", "setup_app", "_replaced", "_warn_stale_daemons"):
+        monkeypatch.setattr(cli, name, lambda *a, **k: None)
+    monkeypatch.setattr(cli, "_models_after_update", lambda r: print("models"))
+    monkeypatch.setattr("mentat.starter.renew", lambda: None)
+    if was:
+        release.replaced(was, "0.2.10")
+    assert cli.cmd_update(argparse.Namespace(dry_run=False, ext_only=True, back=False)) == 0
+    got = capsys.readouterr().out
+    assert got.endswith(f"models\n\n  What's new:\n    - Tabs\n  More: {release.RELEASES}/tag/v0.2.10\n\n") is told
+    for raw in (b"", b"\xff\xfe", b"\x1b[2J\n", None):  # nothing, not text, only an order to the terminal, not a release
+        (tmp_path / "news.txt").unlink()
+        if raw is not None:
+            (tmp_path / "news.txt").write_bytes(raw)
+        cli._news()
+        assert capsys.readouterr().out == ""

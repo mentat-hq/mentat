@@ -190,6 +190,15 @@ def test_an_answer_the_session_wrote_itself_is_printed_once(talk):
     assert talk.term.all().count("The answer.") == 1
 
 
+def test_a_pull_request_in_an_answer_has_its_address_under_it(talk):
+    talk.event("ready", repo={"site": "github.com/a/shop", "sure": True})
+    talk.inp.send_text("go\r")
+    talk.shows("┃ go")
+    talk.event("say", text="Fixed in PR #12.\n")
+    talk.event("done", text="Fixed in PR #12.")
+    talk.shows("PR #12: https://github.com/a/shop/pull/12")
+
+
 def test_a_crash_of_the_session_ends_the_chat(monkeypatch, tmp_path):
     term = Stream()
     with create_pipe_input() as inp, create_app_session(

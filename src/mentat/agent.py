@@ -33,7 +33,7 @@ from .requestchat import RequestInChat, ask, saved_message
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import blocked, gpuqueue, hardware, msgcmds, outside, sietch, skipped, stopping, switches, typedanswer
+from . import blocked, gpuqueue, hardware, msgcmds, outside, repolinks, sietch, skipped, stopping, switches, typedanswer
 from . import __version__, version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, STEER_FROM, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -67,11 +67,12 @@ from .approvals import (
 from .workspace import (
     HEARTBEAT_SECONDS,
     Identity,
-    MAX_TOOL_OUTPUT,
+    MAX_TOOL_OUTPUT,  # noqa: F401 (re-exported)
     Workspace,
     _OWN_SRC,
     add_commit_trailer,
     command_env,
+    fit_result,
     local_identity,
     nested_run_reason,
     ssh_batch_mode,
@@ -967,6 +968,7 @@ class Agent:
         self.chat_record = chatrecord.ChatRecord(self)
         self.save_lock = threading.RLock()
         self.on_saved = self.chat_record.saved  # an orchestrator's worker reports to the chat it works for
+        self.on_touched = self.chat_record.touched
         self.ctx_cal = ctxguard.Calibration()  # chars per token, learned from Ollama's prompt_eval_count
         self.reset(clear_saved=False)
 
@@ -2250,7 +2252,7 @@ class Agent:
                     # front made a grep that ran read, and get logged, as a failed command).
                     result = with_tip(result, searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1))
                     if name == "read_file":
-                        rereads.record(safe_args, rpath, result)
+                        rereads.record(safe_args, rpath, result[:MAX_TOOL_OUTPUT])  # what the model sees of it
                     if name in plan_mod.EDIT_TOOLS and not result.lower().startswith(("error", "not ")):
                         result = with_tip(result, scope_guard.check(str(safe_args.get("path") or "")))
                     if rkey is not None:
@@ -2261,8 +2263,7 @@ class Agent:
                         reads.edited(safe_args.get("path"))
                 src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name in ("read_file", "search", "outline") else None
                 result = self.access.mask(result, src)
-                if len(result) > MAX_TOOL_OUTPUT:
-                    result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
+                result = fit_result(name, result)
                 if bnote:
                     trip("build_repeat")
                     result = with_tip(result, bnote)
@@ -2270,6 +2271,7 @@ class Agent:
                 rereads.bind(self.messages[-1])
                 reads.bind(self.messages[-1])
                 loops.record(name, safe_args, result, len(self.ws.undo))
+                chatrecord.touch(self, name, safe_args, result, ran)
                 steps_done += 1
                 entry = action_entry(name, safe_args, result)
                 self.trace.tool(name, safe_args, entry, ran)
@@ -2582,7 +2584,7 @@ class JsonUI(TerminalUI):
             self.emit({"type": "info", "text": f"{who}$ {command}"})
             return True
         opts = remember_options(self, command)
-        if getattr(self, "hands_off", None) and not forced and not opts.get("why"):
+        if not forced and not opts.get("why"):
             opts["why"] = hands_off_card_why(self, command)
         elif isinstance(forced, str) and forced:
             opts.setdefault("why", forced)
@@ -2692,7 +2694,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
              "incognito": agent.incognito, "orchestrator": orchestrator is not None, "hardware": getattr(agent, "hardware", None),
-             "version": __version__})
+             "version": __version__, "repo": repolinks.home(agent.access)})
     if not agent.incognito and not terminal:  # a ghost chat shows no other chat
         agent.load_session()
     interrupted = None if terminal else agent.recover_inflight()

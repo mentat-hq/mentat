@@ -178,6 +178,56 @@ def test_stop_wins_over_a_restart_that_is_due(tmp_path: Path, monkeypatch, behav
     assert done["cancelled"] and len(spawned) == n
 
 
+@pytest.mark.parametrize("stop, by", [("stop_pressed", orchestrator.PERSON_STOP), ("stop_worker", "Stopped")])
+def test_a_stop_pressed_as_the_fresh_worker_takes_over_holds(tmp_path: Path, monkeypatch, stop, by):
+    """Between taking the restart's note and clearing `cancel`, a Stop was cleared away with it and the run went on."""
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"])
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)
+    assert _until(lambda: spawned and hasattr(spawned[0][0], "brief"))
+    clear, pressed = orch.cancel.clear, []
+
+    def press_first():  # the latest moment at which a Stop can come: right before `cancel` is cleared
+        if not pressed:
+            pressed.append(threading.Thread(target=getattr(orch, stop)))
+            pressed[0].start()
+            pressed[0].join(0.3)
+        clear()
+
+    monkeypatch.setattr(orch.cancel, "clear", press_first)
+    assert orch.restart_worker("stall").startswith("Restarting")
+    assert _until(lambda: "summary" in done), "the run went on"
+    assert done["cancelled"] and by in done["summary"]
+
+
+def test_a_restart_after_a_stop_does_not_undo_it(tmp_path: Path, monkeypatch):
+    """The watchdog can decide on a restart just before the person presses Stop."""
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"])
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)
+    assert _until(lambda: spawned and hasattr(spawned[0][0], "brief"))
+    held = threading.Event()   # keeps the run from ending in between
+    monkeypatch.setattr(orch, "_factual", lambda s: held.wait(5) and s or s)
+    orch.stop_pressed()
+    said = orch.restart_worker("no progress")
+    held.set()
+    assert said == "The run is ending: it was stopped."
+    assert _until(lambda: "summary" in done) and done["cancelled"] and len(spawned) == 1 and orch.restarts == 0
+
+
+def test_a_stall_long_after_the_last_one_is_retried_first(tmp_path: Path, monkeypatch):
+    """The count of stalls never went back, so a second one hours later restarted the worker at once."""
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"])
+    retries = lambda: out.getvalue().count("retrying the stuck step")  # noqa: E731
+    assert _until(lambda: retries() == 1)
+    end = time.monotonic() + 1.5   # it moves again, for longer than two stalls
+    while time.monotonic() < end:
+        orch.ui.last_activity = time.monotonic()
+        time.sleep(0.01)
+    assert _until(lambda: retries() == 2)
+    assert len(spawned) == 1 and orch.restarts == 0
+    orch.stop_pressed()
+    assert _until(lambda: "summary" in done)
+
+
 def test_tripwire_and_stall_restarts_have_their_own_budgets(tmp_path: Path, monkeypatch):
     orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"])
     monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)  # only the calls below restart it

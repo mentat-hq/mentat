@@ -2,8 +2,8 @@
 import type { Bit } from "../shared/linediff";
 import { colours, langOf, part } from "./filecode";
 import type { Piece, Span } from "./filecode";
-import { drawn } from "./filediff";
-import type { DiffRow, DrawnRow } from "./filediff";
+import { drawn } from "../shared/filediff";
+import type { DiffRow, DrawnRow } from "../shared/filediff";
 
 /** A stretch of an edited line, or where old spaces are gone (from = to). */
 export interface Part { as: Bit["as"]; from: number; to: number }
@@ -12,6 +12,7 @@ export interface Sheet {
   texts: readonly string[];  // as drawn: an edited line has its old pieces in it
   wide: number; digits: number;  // of the longest line and the biggest number, in characters
   line(i: number): Line;
+  changed(i: number): readonly Span[];  // the pieces of a line that are only in the old or the new one
   row(line: number): number;  // where a line of the file stands, or the next one that is there
   copy(): string;  // all of it, an edited line as it is now
   find(what: RegExp, most: number): Hit[];
@@ -19,8 +20,8 @@ export interface Sheet {
 export interface Hit { row: number; span: Span }
 
 /** Columns that a line takes, in a font where every letter is as wide: a tab is 4, a Chinese character or a picture 2. */
-const columns = (s: string): number => (/[\t\u1100-\uffff]/.test(s) ? [...s].reduce((n, c) => n + (c === "\t" ? 4 : c >= "\u1100" ? 2 : 1), 0) : s.length);
-const widest = (all: readonly string[]): number => all.reduce((n, l) => (l.length * 4 <= n ? n : Math.max(n, columns(l))), 0);
+export const columns = (s: string): number => (/[\t\u1100-\uffff]/.test(s) ? [...s].reduce((n, c) => n + (c === "\t" ? 4 : c >= "\u1100" ? 2 : 1), 0) : s.length);
+export const widest = (all: readonly string[]): number => all.reduce((n, l) => (l.length * 4 <= n ? n : Math.max(n, columns(l))), 0);
 
 /** One side of an edited line, and where each of its letters is drawn. */
 function sideOf(bits: readonly Bit[], not: "old" | "now"): { text: string; at: number[] } {
@@ -66,6 +67,7 @@ export function diffSheet(all: readonly DiffRow[], path: string): Sheet {
   return { texts, wide: widest(texts) + (rows.some((r) => r.kind === "edit") ? 5 : 0),  // and the gaps in an edited line (files.css)
     digits: Math.max(3, String(Math.max(last?.old ?? 0, last?.now ?? 0)).length),
     line: (i) => { const r = rows[i]; return r ? { ...r, pieces: pieces(r), words: r.kind === "edit" ? [] : r.words ?? [], parts: r.kind === "edit" ? partsOf(r.bits) : [] } : none; },
+    changed: (i) => { const r = rows[i]; return r?.kind === "edit" ? partsOf(r.bits).flatMap((b): Span[] => (b.as === "old" || b.as === "now" ? [[b.from, b.to]] : [])) : r?.words ?? []; },
     row: (line) => { const i = rows.findIndex((r) => r.now >= line && r.kind !== "gap"); return i < 0 ? Math.max(0, rows.length - 1) : i; },
     copy: () => rows.map((r) => (r.kind === "edit" ? sideOf(r.bits, "old").text : r.text) + "\n").join(""),
     find: (what, most) => {

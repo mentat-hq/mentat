@@ -1198,7 +1198,7 @@
       let s2 = false;
       let u2 = false;
       let f = !r2;
-      const close2 = () => {
+      const close3 = () => {
         if (u2) return;
         u2 = true;
         try {
@@ -1208,8 +1208,8 @@
         } catch {
         }
       };
-      cleanup(close2, r2);
-      ext(e).Se = close2;
+      cleanup(close3, r2);
+      ext(e).Se = close3;
       const iterateOrRelease = () => {
         try {
           if (!settleAutodispose()) iterate();
@@ -2788,14 +2788,14 @@
       equals: (a, b) => !a === !b,
       sync: true
     });
-    let shown3;
+    let shown4;
     return createMemo(() => {
-      const c = condition(), run = shown3 = {};
+      const c = condition(), run = shown4 = {};
       if (c) {
         const child = props.children;
         const fn = typeof child === "function" && child.length > 0;
         return fn ? keyed ? untrack(() => child(c), IS_DEV) : untrack(() => child(() => {
-          verdict && shown3 === run || condition() || narrowedError("Show");
+          verdict && shown4 === run || condition() || narrowedError("Show");
           return conditionValue();
         }), IS_DEV) : child;
       }
@@ -3064,6 +3064,46 @@
       node.classList.add(key3);
     }
     node._$classes = value;
+  }
+  function style(node, value, prev) {
+    if (isHydrating(node)) return;
+    if (!value) {
+      if (prev || node._$styles) {
+        setAttribute(node, "style");
+        node._$styles = void 0;
+      }
+      return;
+    }
+    const nodeStyle = node.style;
+    if (typeof value === "string") {
+      node._$styles = void 0;
+      return nodeStyle.cssText = value;
+    }
+    if (typeof prev === "string") {
+      nodeStyle.cssText = "";
+      prev = void 0;
+    }
+    let applied = node._$styles;
+    if (!applied) {
+      applied = node._$styles = prev ? {
+        ...prev
+      } : {};
+    }
+    let v, s;
+    for (s in applied) {
+      if (!hasOwn.call(value, s) || value[s] == null) {
+        nodeStyle.removeProperty(s);
+        delete applied[s];
+      }
+    }
+    for (s in value) {
+      if (!hasOwn.call(value, s)) continue;
+      v = value[s];
+      if (v != null && v !== applied[s]) {
+        nodeStyle.setProperty(s, v);
+        applied[s] = v;
+      }
+    }
   }
   function readShallow(value) {
     if (value === null || typeof value !== "object") return value;
@@ -3481,6 +3521,7 @@
     play: '<path d="M5 3.2v9.6L12.5 8z"/>',
     stop: '<rect x="4" y="4" width="8" height="8" rx="1"/>',
     reset: '<path d="M3 8a5 5 0 1 0 1.5-3.6"/><path d="M3 2.5V5h2.5"/>',
+    undo: '<path d="M6.6 3C5.9 4.7 4.8 5.8 3.2 6.3c1.6.5 2.7 1.6 3.4 3.3"/><path d="M3.4 6.3h5.4a3.5 3.5 0 0 1 0 7H6"/>',
     workspace: FOLDER,
     // the positions of a sliding switch
     reject: '<circle cx="8" cy="8" r="5.6"/><path d="M4.2 11.8 11.8 4.2"/>',
@@ -3508,7 +3549,6 @@
     search: '<circle cx="7" cy="7" r="4.4"/><path d="m10.3 10.3 3.2 3.2"/>',
     history: '<circle cx="8" cy="8" r="5.7"/><path d="M8 4.8V8l2.2 1.6"/>',
     ghost: '<path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"/><path d="M6.2 7.6v.4M9.8 7.6v.4"/>',
-    undo: '<path d="M6.6 3C5.9 4.7 4.8 5.8 3.2 6.3c1.6.5 2.7 1.6 3.4 3.3"/><path d="M3.4 6.3h5.4a3.5 3.5 0 0 1 0 7H6"/>',
     stats: '<path d="M1.8 8.5h2.7L6.4 3.4l3 9.2 1.8-4.1h3"/>',
     log: '<path d="M3.5 2.5h9v11h-9z"/><path d="M6 5.5h4M6 8h4M6 10.5h2.5"/>',
     engine: '<rect x="2.5" y="3" width="11" height="4.3" rx="1.2"/><rect x="2.5" y="8.7" width="11" height="4.3" rx="1.2"/><path d="M5 5.2h.01M5 10.9h.01"/>',
@@ -3659,7 +3699,7 @@
     "tf tfvars": ["terraform", "purple"],
     lock: ["lock", "green"]
   };
-  var flat = (all2) => new Map(Object.entries(all2).flatMap(([names2, kind]) => names2.split(" ").map((n2) => [n2, kind])));
+  var flat = (all2) => new Map(Object.entries(all2).flatMap(([names4, kind]) => names4.split(" ").map((n2) => [n2, kind])));
   var names = flat(NAMES);
   var ends = flat(ENDS);
   var kindOf = (path) => {
@@ -3727,7 +3767,7 @@
     });
     const at4 = () => Math.max(0, Math.min(want2(), found().length - 1));
     const first3 = () => Math.max(0, Math.min(from4(), found().length - slots()));
-    const shown3 = createMemo2(() => found().slice(first3(), first3() + slots()));
+    const shown4 = createMemo2(() => found().slice(first3(), first3() + slots()));
     const go2 = (to) => {
       const n2 = found().length, on = n2 ? (to + n2) % n2 : 0;
       setFrom2(on < first3() ? on : on >= first3() + slots() ? on - slots() + 1 : first3());
@@ -3737,12 +3777,12 @@
     return {
       find: find2,
       found,
-      shown: shown3,
+      shown: shown4,
       first: first3,
       at: at4,
       go: go2,
       now: () => found()[at4()],
-      more: () => found().length - shown3().length,
+      more: () => found().length - shown4().length,
       type: (text) => {
         setFind(text);
         setAt3(0);
@@ -3910,13 +3950,15 @@
             e: !!on(),
             t: "dl" + at4(),
             a: (p.ticked ? ticked() : on()) ? "true" : "false",
-            o: i().buttons?.length ?? 0
+            o: i().buttons?.length ?? 0,
+            i: !!(i().whole === true)
           };
-        }, ({ e, t, a, o }, _p$) => {
+        }, ({ e, t, a, o, i: i2 }, _p$) => {
           e !== _p$?.e && _el$5.classList.toggle("on", e);
           t !== _p$?.t && setAttribute(_el$5, "id", t);
           a !== _p$?.a && setAttribute(_el$5, "aria-selected", a);
           o !== _p$?.o && setStyleProperty(_el$5, "--btns", o);
+          i2 !== _p$?.i && _el$8.classList.toggle("whole", i2);
         });
         return _el$5;
       }
@@ -4373,10 +4415,10 @@
     return _el$16;
   }
   function crumbs(path, chars) {
-    const by = path.includes("\\") ? "\\" : "/", names2 = path.split(by).filter(Boolean), root5 = path.startsWith("/") ? "/" : "";
-    const all2 = names2.map((name, i) => ({
+    const by = path.includes("\\") ? "\\" : "/", names4 = path.split(by).filter(Boolean), root5 = path.startsWith("/") ? "/" : "";
+    const all2 = names4.map((name, i) => ({
       name,
-      path: root5 + names2.slice(0, i + 1).join(by) + (/:$/.test(name) ? by : "")
+      path: root5 + names4.slice(0, i + 1).join(by) + (/:$/.test(name) ? by : "")
     }));
     if (root5) all2.unshift({
       name: "/",
@@ -4542,10 +4584,11 @@
   });
   var _tmpl$12 = /* @__PURE__ */ template(`<span class=dn-bar role=progressbar aria-valuemin=0 aria-valuemax=100><i>`);
   var _tmpl$27 = /* @__PURE__ */ template(`<div class=dn aria-live=polite>`);
-  var _tmpl$35 = /* @__PURE__ */ template(`<div><span class=dn-text></span><!><!><button class=dl-ib data-tip=Close aria-label=Close></button><!>`);
+  var _tmpl$35 = /* @__PURE__ */ template(`<div><span class=dn-text></span><!><!><!><button class=dl-ib data-tip=Close aria-label=Close></button><!>`);
   var _tmpl$45 = /* @__PURE__ */ template(`<span class=dn-pct>%`);
-  var _tmpl$54 = /* @__PURE__ */ template(`<button class="dl-btn main">`);
-  var _tmpl$64 = /* @__PURE__ */ template(`<button class=dl-ib data-tip=Stop aria-label=Stop>`);
+  var _tmpl$54 = /* @__PURE__ */ template(`<button class=dl-ib>`);
+  var _tmpl$64 = /* @__PURE__ */ template(`<button class="dl-btn main">`);
+  var _tmpl$74 = /* @__PURE__ */ template(`<button class=dl-ib data-tip=Stop aria-label=Stop>`);
   var STAY = 4e3;
   var MOST2 = 4;
   var [lines, setLines] = createSignal2([]);
@@ -4554,13 +4597,17 @@
   var root;
   var held = false;
   var ids2 = 0;
-  var goes = (n2) => (n2.level ?? "info") === "info" && n2.percent === void 0 && !n2.act;
+  var goes = (n2) => (n2.level ?? "info") === "info" && n2.percent === void 0 && !n2.act && !n2.link;
   function drop(id) {
     clearTimeout(timers.get(id));
     timers.delete(id);
     setLines((all2) => all2.filter((n2) => n2.notice !== id));
     flush();
   }
+  var close = (n2) => {
+    n2.closed?.();
+    drop(n2.notice);
+  };
   function wait(id) {
     clearTimeout(timers.get(id));
     timers.set(id, window.setTimeout(() => {
@@ -4637,8 +4684,9 @@
         var _el$7 = _el$6.nextSibling;
         var _el$8 = _el$7.nextSibling;
         var _el$9 = _el$8.nextSibling;
+        var _el$10 = _el$9.nextSibling;
         insert(_el$4, createComponent(Icon2, { get name() {
-          return n2().level ?? "info";
+          return n2().sign ?? n2().level ?? "info";
         } }), _el$5);
         insert(_el$5, () => {
           return n2().text;
@@ -4649,49 +4697,91 @@
           });
           return () => {
             return _c$() ? (() => {
-              var _el$10 = _tmpl$45();
-              var _el$11 = _el$10.firstChild;
-              insert(_el$10, () => {
+              var _el$11 = _tmpl$45();
+              var _el$12 = _el$11.firstChild;
+              insert(_el$11, () => {
                 return Math.round(n2().percent ?? 0);
-              }, _el$11);
-              return _el$10;
+              }, _el$12);
+              return _el$11;
             })() : void 0;
           };
         })(), _el$6);
         insert(_el$4, createComponent(Show, {
           get when() {
+            return n2().link;
+          },
+          children: (l) => (() => {
+            var _el$13 = _tmpl$54();
+            _el$13.addEventListener("click", () => {
+              window.mentatLink?.(l().to);
+              if (l().ends) close(n2());
+            });
+            insert(_el$13, createComponent(Icon2, { name: "out" }));
+            effect2(() => {
+              return {
+                e: l().tip,
+                t: l().tip
+              };
+            }, ({ e, t }, _p$) => {
+              e !== _p$?.e && setAttribute(_el$13, "data-tip", e);
+              t !== _p$?.t && setAttribute(_el$13, "aria-label", t);
+            });
+            return _el$13;
+          })()
+        }), _el$7);
+        insert(_el$4, createComponent(Show, {
+          get when() {
             return n2().act;
           },
           children: (a) => (() => {
-            var _el$12 = _tmpl$54();
-            _el$12.addEventListener("click", () => {
+            var _el$14 = _tmpl$64();
+            _el$14.addEventListener("click", () => {
               a().press();
-              drop(n2().notice);
+              if (!a().stays) drop(n2().notice);
             });
-            insert(_el$12, () => {
-              return a().label;
+            insert(_el$14, createComponent(Show, {
+              get when() {
+                return a().icon;
+              },
+              get fallback() {
+                return a().label;
+              },
+              children: (i) => createComponent(Icon2, { get name() {
+                return i();
+              } })
+            }));
+            effect2(() => {
+              return {
+                e: !!Boolean(a().icon),
+                t: a().icon && a().label,
+                a: a().icon && a().label
+              };
+            }, ({ e, t, a: a2 }, _p$) => {
+              e !== _p$?.e && _el$14.classList.toggle("only", e);
+              t !== _p$?.t && setAttribute(_el$14, "data-tip", t);
+              a2 !== _p$?.a && setAttribute(_el$14, "aria-label", a2);
             });
-            return _el$12;
+            return _el$14;
           })()
-        }), _el$7);
+        }), _el$8);
         insert(_el$4, (() => {
           var _c$2 = memo(() => {
             return !!n2().stop;
           });
           return () => {
             return _c$2() ? (() => {
-              var _el$13 = _tmpl$64();
-              _el$13.addEventListener("click", () => post({
+              var _el$15 = _tmpl$74();
+              _el$15.addEventListener("click", () => post({
                 type: "notice_stop",
                 notice: n2().notice
               }));
-              insert(_el$13, createComponent(Icon2, { name: "stop" }));
-              return _el$13;
+              insert(_el$15, createComponent(Icon2, { name: "stop" }));
+              return _el$15;
             })() : void 0;
           };
-        })(), _el$8);
-        _el$8.addEventListener("click", () => drop(n2().notice));
-        insert(_el$8, createComponent(Icon2, { name: "close" }));
+        })(), _el$9);
+        _el$9.addEventListener("click", () => close(n2()));
+        insert(_el$9, createComponent(Icon2, { name: "close" }));
         insert(_el$4, (() => {
           var _c$3 = memo(() => {
             return n2().percent !== void 0;
@@ -4701,7 +4791,7 @@
               return n2().percent ?? null;
             } }) : void 0;
           };
-        })(), _el$9);
+        })(), _el$10);
         effect2(() => {
           return {
             e: readShallow(["dn-line", n2().level ?? "info"]),
@@ -4857,6 +4947,28 @@
             name: m.get
           })
         } } : {},
+        ...typeof m.out === "string" && m.out.startsWith("https://") ? {
+          act: {
+            label: "Update",
+            icon: "download",
+            press: () => post({ type: "update" }),
+            stays: true
+          },
+          link: {
+            tip: "What's new",
+            to: m.out
+          },
+          closed: () => post({ type: "update_later" })
+        } : {},
+        ...typeof m.notes === "string" && m.notes.startsWith("https://") ? {
+          sign: "tick",
+          link: {
+            tip: "What's new",
+            to: m.notes,
+            ends: true
+          },
+          closed: () => post({ type: "update_seen" })
+        } : {},
         ...m.percent === null || typeof m.percent === "number" ? { percent: m.percent } : {}
       });
     });
@@ -4994,10 +5106,14 @@
   async function mayLeave(asks = () => {
   }) {
     await Promise.race([saveAll(), late()]);
-    const left3 = unsaved().map((d) => d.path.split(/[\\/]/).pop());
-    if (!left3.length) return true;
+    const left3 = names2();
+    if (!left3) return true;
     asks();
-    return confirm(`${left3.slice(0, 3).join(", ")}${left3.length > 3 ? " and more" : ""} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
+    return confirm(`${left3} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
+  }
+  function names2() {
+    const left3 = unsaved().map((d) => d.path.split(/[\\/]/).pop());
+    return left3.slice(0, 3).join(", ") + (left3.length > 3 ? " and more" : "");
   }
   var late = () => new Promise((done) => {
     window.setTimeout(done, PATIENCE);
@@ -5254,6 +5370,26 @@
       before3 = mine;
       return true;
     });
+    for (const type2 of ["update", "update_back"]) local(type2, (m) => {
+      if (held2.has(m) || !unsaved().length) return false;
+      held2.add(m);
+      void Promise.race([saveAll(), late()]).then(() => {
+        const left3 = names2();
+        if (left3) notice({
+          notice: "update",
+          level: "warn",
+          text: `${left3} can't be saved, so mentat stays as it is.`
+        });
+        else post(m);
+      });
+      return true;
+    });
+    local("settings", ({ msg }) => {
+      const action2 = typeof msg === "object" && msg !== null && "action" in msg ? msg.action : "";
+      if (action2 !== "update" && action2 !== "update_back") return false;
+      post(action2 === "update" ? { type: "update" } : { type: "update_back" });
+      return true;
+    });
     let asking = false;
     const says = (say) => post({
       type: "project_leave",
@@ -5296,6 +5432,75 @@
     stayAt: () => stayAt,
     topLine: () => topLine
   });
+
+  // src/shared/keys.ts
+  var KEYS = [
+    { act: "find", keys: "ctrl+p", code: "workbench.action.quickOpen" },
+    { act: "files", keys: "ctrl+shift+e", code: "workbench.view.explorer" },
+    { act: "changes", keys: "ctrl+shift+g", code: "workbench.view.scm" },
+    { act: "settings", keys: "ctrl+,", code: "workbench.action.openSettings" },
+    { act: "new", keys: "ctrl+l", code: "workbench.action.chat.newChat", box: true },
+    { act: "box", keys: "ctrl+alt+i", code: "workbench.action.chat.open" },
+    { act: "mode", keys: "ctrl+.", code: "workbench.action.chat.openModePicker", box: true },
+    { act: "models", keys: "ctrl+alt+.", code: "workbench.action.chat.openModelPicker", box: true },
+    { act: "stop", keys: "ctrl+escape", code: "workbench.action.chat.cancel" },
+    { act: "last", keys: "ctrl+alt+up", code: "workbench.action.chat.previousUserPrompt" },
+    { act: "next", keys: "ctrl+alt+down", code: "workbench.action.chat.nextUserPrompt" },
+    { act: "close", keys: "ctrl+w", code: "workbench.action.closeActiveEditor" },
+    // a browser tab keeps this one for itself
+    { act: "tab-last", keys: "ctrl+pageup", code: "workbench.action.previousEditor" },
+    { act: "tab-next", keys: "ctrl+pagedown", code: "workbench.action.nextEditor" },
+    { act: "tab-used", keys: "ctrl+tab", code: "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup" },
+    { act: "tab-back", keys: "ctrl+shift+t", code: "workbench.action.reopenClosedEditor" },
+    ...Array.from({ length: 9 }, (_, i) => ({ act: `tab-${i + 1}`, keys: `alt+${i + 1}`, code: `workbench.action.openEditorAtIndex${i + 1}` })),
+    { act: "column", keys: "ctrl+alt+b", code: "workbench.action.toggleAuxiliaryBar" },
+    { act: "part", keys: "f6", code: "workbench.action.focusNextPart" }
+  ];
+  function names3(e) {
+    const typed3 = e.key.toLowerCase().replace(/^arrow/, ""), n2 = e.keyCode;
+    const known3 = n2 === 188 ? "," : n2 === 190 ? "." : n2 >= 65 && n2 <= 90 || n2 >= 48 && n2 <= 57 ? String.fromCharCode(n2).toLowerCase() : "";
+    if (known3 || /^[ -~]$/.test(typed3)) return [typed3, known3];
+    return [typed3, e.code.toLowerCase().replace(/^(key|digit)/, "").replace("period", ".").replace("comma", ",")];
+  }
+  var isKey = (e, letter) => names3(e).includes(letter);
+  function actOf(e, box4, mac) {
+    if (e.getModifierState("AltGraph")) return "";
+    const [main, other2] = mac ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey];
+    if (other2) return "";
+    const called = names3(e);
+    return KEYS.find((k) => {
+      const parts = k.keys.split("+"), key3 = parts.at(-1) ?? "";
+      return called.includes(key3) && (box4 || !k.box) && main === parts.includes("ctrl") && e.altKey === parts.includes("alt") && e.shiftKey === parts.includes("shift");
+    })?.act ?? "";
+  }
+  function withKey(tip, act2, mac) {
+    const k = KEYS.find((x) => x.act === act2);
+    if (!k) return tip;
+    const parts = k.keys.split("+").map((p) => p.charAt(0).toUpperCase() + p.slice(1));
+    const signs = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧" };
+    return `${tip} (${mac ? parts.map((p) => signs[p] ?? p).join("") : parts.join("+")})`;
+  }
+
+  // src/shared/Struck.tsx
+  var _tmpl$15 = /* @__PURE__ */ template(`<del>`);
+  var _tmpl$29 = /* @__PURE__ */ template(`<del class=sign>-`);
+  var Struck = (p) => {
+    const minus = () => /^-[\p{L}\p{N}]/u.test(p.text) ? 1 : 0;
+    return [memo(() => {
+      return memo(() => {
+        return !!minus();
+      })() ? _tmpl$29() : void 0;
+    }), (() => {
+      var _el$ = _tmpl$15();
+      insert(_el$, () => {
+        return p.rest(minus());
+      });
+      effect2(() => !/[\p{L}\p{N}]/u.test(p.text), (_v$, _$p) => {
+        _v$ !== _$p && _el$.classList.toggle("sign", _v$);
+      });
+      return _el$;
+    })()];
+  };
 
   // src/app/filecode.ts
   var NUM = String.raw`\b(?:0[xXbBoO][\da-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)n?\b`;
@@ -5423,12 +5628,13 @@
   var PIECE = 24;
   var STRUCK = 40;
   var NEW = 40;
+  var ALL = 80;
   var WORDS = 200;
   var AHEAD = 6;
   var RUN = 100;
   var LEFT2 = 3;
   var WORK = 2e7;
-  var TOKEN = /===|!==|\*\*=|\/\/=|\?\?=|\.\.\.|==|!=|<=|>=|=>|->|&&|\|\||\?\?|\?\.|\+=|-=|\*=|\/=|\*\*|\/\/|<<|>>|:=|::|\+\+|--|\d+(?:\.\d+)+|[\p{L}\p{M}\p{N}_]+|\s+|[^\p{L}\p{M}\p{N}_\s]/gu;
+  var TOKEN = /(?:===|!==|\*\*=|\/\/=|\?\?=|\.\.\.|==|!=|<=|>=|=>|->|&&|\|\||\?\?|\?\.|\+=|-=|\*=|\/=|\*\*|\/\/|<<|>>|:=|::|\+\+|--|\d+(?:\.\d+)+|[\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*|\s+|[^\p{L}\p{N}_\s])\p{M}*/gu;
   var split = (s) => s.match(TOKEN) ?? [];
   var letters = (s) => s.replace(/[^\p{L}\p{M}\p{N}_]/gu, "").length;
   var solid = (all2) => all2.filter((w) => w.trim()).length;
@@ -5475,13 +5681,20 @@
       else differ("", y[j++] ?? "");
     }
     same(a.slice(a.length - end).join(""));
-    return withMinus(out);
+    return out;
   }
-  function withMinus(all2) {
+  function settled(all2) {
     const out = [];
     all2.forEach((c, i) => {
       const before3 = all2[i - 1], after = all2[i + 1];
       if (c === "") return;
+      if (typeof c !== "string" && !(c.old + c.now).trim()) {
+        let n2 = 0;
+        while (n2 < c.old.length && c.old[n2] === c.now[n2]) n2++;
+        if (n2) out.push(c.now.slice(0, n2));
+        c.old = c.old.slice(n2);
+        c.now = c.now.slice(n2);
+      }
       out.push(c);
       if (typeof c === "string" || typeof after !== "string" || !(c.old === "-" && !c.now || c.now === "-" && !c.old) || /[\p{L}\p{N}_)\]]$/u.test(typeof before3 === "string" ? before3 : "")) return;
       const its2 = /^[\p{L}\p{N}_]+(?:\.\d+)*/u.exec(after)?.[0] ?? "";
@@ -5510,9 +5723,10 @@
     }
     return out;
   }
+  var shown = (bits) => bits.some((b) => b.as !== "same" && /^\p{M}|^\p{DI}+$|[^\P{C}\t]|[^\P{Z} ]/u.test(b.text)) ? null : bits;
   function small(all2) {
     const its2 = all2.filter((c) => typeof c !== "string"), sum = (of) => its2.reduce((n2, c) => n2 + c[of].length, 0);
-    return its2.length > 0 && its2.length <= PLACES && its2.every((c) => c.old.length <= PIECE) && sum("old") <= STRUCK && (its2.length === 1 || sum("now") <= NEW);
+    return its2.length > 0 && its2.length <= PLACES && its2.every((c) => c.old.length <= PIECE) && sum("old") <= STRUCK && (its2.length === 1 || sum("now") <= ALL && its2.reduce((n2, c) => n2 + (c.old ? c.now.length : 0), 0) <= NEW);
   }
   function spans(all2, of) {
     const out = [];
@@ -5526,14 +5740,14 @@
   }
   function compare2(old2, now4, spent, alone) {
     const text = old2.trim();
-    if (text && old2 !== now4 && text === now4.trim()) return { bits: spacing(old2, now4), share: 1, old: [], now: [] };
-    const a = split(old2), b = split(now4), all2 = places(a, b, spent);
-    if (!all2) return null;
-    const kept2 = all2.filter((c) => typeof c === "string").join(""), n2 = letters(kept2), least = Math.min(letters(old2), letters(now4));
-    const few = small(all2), signs = solid(split(kept2));
+    if (text && old2 !== now4 && text === now4.trim()) return { bits: shown(spacing(old2, now4)), share: 1, old: [], now: [] };
+    const a = split(old2), b = split(now4), raw = places(a, b, spent);
+    if (!raw) return null;
+    const kept2 = raw.filter((c) => typeof c === "string").join(""), n2 = letters(kept2), least = Math.min(letters(old2), letters(now4));
+    const all2 = settled(raw), few = small(all2), signs = solid(split(kept2));
     const like = least > 0 && (n2 * 5 >= least * 2 || n2 >= 2 && signs * 5 >= Math.max(solid(a), solid(b)) * 3);
     if (!like && !(alone && few && signs)) return null;
-    const bits = few ? tidy(all2.flatMap((c) => typeof c === "string" ? [{ as: "same", text: c }] : [{ as: "old", text: c.old }, { as: "now", text: c.now }])) : null;
+    const bits = few ? shown(tidy(all2.flatMap((c) => typeof c === "string" ? [{ as: "same", text: c }] : [{ as: "old", text: c.old }, { as: "now", text: c.now }]))) : null;
     return { bits, share: n2 / Math.max(1, letters(old2), letters(now4)), old: spans(all2, "old"), now: spans(all2, "now") };
   }
   function pairs(gone2, come, spent = { work: 0 }) {
@@ -5570,12 +5784,12 @@
     return out;
   }
 
-  // src/app/filediff.ts
+  // src/shared/filediff.ts
   function parseDiff(diff) {
     const rows2 = [], lines3 = diff.split(/\r?\n/);
     if (lines3.at(-1) === "") lines3.pop();
     let old2 = 1, now4 = 1;
-    const plain = !lines3.some((l) => l.startsWith("@@"));
+    const plain = !lines3.some((l) => /^(@@|diff --git )/.test(l));
     let inside3 = plain;
     for (const line of lines3) {
       const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)/.exec(line);
@@ -5586,7 +5800,7 @@
         inside3 = true;
         continue;
       }
-      if (!inside3 || line.startsWith("\\") || plain && !rows2.length && /^(--- |\+\+\+ |diff |index )/.test(line)) continue;
+      if (!inside3 || line.startsWith("\\") || plain && !rows2.length && /^(--- |\+\+\+ )/.test(line)) continue;
       const text = line.slice(1);
       if (line[0] === "-") rows2.push({ kind: "del", old: old2++, now: now4, text });
       else if (line[0] === "+") rows2.push({ kind: "add", old: old2, now: now4++, text });
@@ -5690,6 +5904,10 @@
         const r = rows2[i];
         return r ? { ...r, pieces: pieces(r), words: r.kind === "edit" ? [] : r.words ?? [], parts: r.kind === "edit" ? partsOf(r.bits) : [] } : none;
       },
+      changed: (i) => {
+        const r = rows2[i];
+        return r?.kind === "edit" ? partsOf(r.bits).flatMap((b) => b.as === "old" || b.as === "now" ? [[b.from, b.to]] : []) : r?.words ?? [];
+      },
       row: (line) => {
         const i = rows2.findIndex((r) => r.now >= line && r.kind !== "gap");
         return i < 0 ? Math.max(0, rows2.length - 1) : i;
@@ -5721,21 +5939,81 @@
     return a.length - i <= end ? i + b.length - a.length : Math.min(i, Math.max(0, b.length - 1));
   }
 
+  // src/app/filewrap.ts
+  var MOST3 = 4;
+  var SPARE = 5;
+  var LEAST = 30;
+  var indent = (text) => /^\s*/.exec(text)?.[0] ?? "";
+  var inset = (text, fit2) => {
+    const n2 = columns(indent(text)) + 2;
+    return n2 * 2 <= fit2 ? n2 : Math.min(n2, 16);
+  };
+  function reach(text, from4, room3) {
+    let n2 = 0, i = from4;
+    for (const c of text.slice(from4, from4 + room3)) {
+      n2 += columns(c);
+      if (n2 > room3) break;
+      i += c.length;
+    }
+    return i;
+  }
+  function breaksOf(text, edits, fit2) {
+    const end = edits.at(-1)?.[1] ?? 0;
+    if (!end || fit2 < LEAST || text.length > LONG || columns(text.slice(0, end)) + SPARE <= fit2) return null;
+    const out = [], begin = indent(text).length, later = fit2 - SPARE - inset(text, fit2);
+    const whole = [...edits.flatMap(([a, b], i) => edits[i + 1]?.[0] === b ? [[a, edits[i + 1]?.[1] ?? b]] : []), ...edits];
+    for (let from4 = 0, room3 = fit2 - SPARE; ; room3 = later) {
+      let to = reach(text, from4, room3);
+      if (to >= end) return out;
+      if (out.length === MOST3 - 1) return null;
+      const space = text.lastIndexOf(" ", to - 1) + 1;
+      if (space > Math.max(begin, from4 + (to - from4) / 2)) to = space;
+      to = whole.find(([a, b]) => a > Math.max(begin, from4) && a < to && b > to && columns(text.slice(a, b)) <= later)?.[0] ?? to;
+      out.push(to);
+      from4 = to;
+    }
+  }
+  function flow(sheet, fit2) {
+    const breaks = /* @__PURE__ */ new Map(), tops = [0];
+    let wide3 = 0;
+    sheet.texts.forEach((text, i) => {
+      const its2 = text.length + SPARE > fit2 || /[^ -~]/.test(text) ? breaksOf(text, sheet.changed(i), fit2) : null;
+      if (its2) {
+        breaks.set(i, its2);
+        wide3 = Math.max(wide3, inset(text, fit2) + columns(text.slice(its2.at(-1))));
+      }
+      tops.push((tops[i] ?? 0) + 1 + (its2?.length ?? 0));
+    });
+    return { fit: fit2, breaks, tops, wide: breaks.size ? Math.max(wide3, widest(sheet.texts.filter((_, i) => !breaks.has(i)))) + SPARE : sheet.wide };
+  }
+  function across(f, row2, text, at4) {
+    const from4 = f.breaks.get(row2)?.filter((b) => b <= at4).at(-1) ?? 0;
+    return at4 - from4 + (from4 ? inset(text, f.fit) : 0);
+  }
+  function rowAt(f, line) {
+    let a = 0, b = f.tops.length - 1;
+    while (b - a > 1) {
+      const m = a + b >> 1;
+      if ((f.tops[m] ?? 0) <= line) a = m;
+      else b = m;
+    }
+    return a;
+  }
+
   // src/app/FileText.tsx
-  var _tmpl$15 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$29 = /* @__PURE__ */ template(`<del>`);
-  var _tmpl$37 = /* @__PURE__ */ template(`<del class=sign>-`);
-  var _tmpl$47 = /* @__PURE__ */ template(`<del class=cut role=img aria-label="spaces removed">`);
-  var _tmpl$55 = /* @__PURE__ */ template(`<ins>`);
-  var _tmpl$65 = /* @__PURE__ */ template(`<div><span class=fv-g><b></b><b></b><i class=fv-s></i></span><span class=fv-t>
+  var _tmpl$16 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$210 = /* @__PURE__ */ template(`<del class=cut role=img aria-label="spaces removed">`);
+  var _tmpl$37 = /* @__PURE__ */ template(`<ins>`);
+  var _tmpl$47 = /* @__PURE__ */ template(`<div><span class=fv-g><b></b><b></b><i class=fv-s></i></span><span class="fv-t edit-bits">
 `);
-  var _tmpl$74 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
-  var _tmpl$83 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in this file"><span data-tip="Enter: next, Shift+Enter: back"aria-live=polite>`);
+  var _tmpl$55 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
+  var _tmpl$65 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in this file"><span data-tip="Enter: next, Shift+Enter: back"aria-live=polite>`);
   var ROW2 = 19;
   var MORE = 25;
   var STEP = 500;
   var HITS = 5e3;
   var KEEP = 3e3;
+  var NONE = [];
   var GAP = 26;
   var [top2, setTop] = createSignal2(0);
   var [left2, setLeft] = createSignal2(0);
@@ -5749,10 +6027,31 @@
   var area;
   var all = false;
   var focusText = () => area?.focus({ preventScroll: true });
-  var topLine = (sheet) => sheet.line(Math.ceil((area?.scrollTop ?? 0) / ROW2)).now;
-  var inView = (row2) => {
-    const y = row2 * ROW2 - (area?.scrollTop ?? 0);
-    return y >= 0 && y + ROW2 <= (area?.clientHeight ?? 0);
+  var known;
+  function lie(sheet) {
+    const { w, ch } = box(), fit2 = Math.max(0, Math.floor((w - GAP - 14) / ch) - 2 * sheet.digits);
+    if (known?.sheet !== sheet || known.fit !== fit2) known = {
+      sheet,
+      fit: fit2,
+      is: flow(sheet, fit2)
+    };
+    return known.is;
+  }
+  var yOf = (f, row2) => (f.tops[Math.min(row2, f.tops.length - 1)] ?? 0) * ROW2;
+  var atTop = (f) => {
+    const y = area?.scrollTop ?? 0, row2 = rowAt(f, Math.floor(y / ROW2));
+    return {
+      row: row2,
+      past: y - yOf(f, row2)
+    };
+  };
+  var topLine = (sheet) => {
+    const { row: row2, past: past2 } = atTop(lie(sheet));
+    return sheet.line(row2 + (past2 > 0 ? 1 : 0)).now;
+  };
+  var inView = (f, row2) => {
+    const y = area?.scrollTop ?? 0;
+    return yOf(f, row2) >= y && yOf(f, row2 + 1) <= y + (area?.clientHeight ?? 0);
   };
   var scrollTo = (y, x) => {
     if (!area) return;
@@ -5761,15 +6060,15 @@
     setTop(area.scrollTop);
     setLeft(area.scrollLeft);
   };
-  function startAt(row2) {
+  function startAt(sheet, row2) {
     setQuery(null);
     flush();
-    scrollTo(row2 ? row2 * ROW2 - Math.round((area?.clientHeight ?? 0) / 3) : 0, 0);
+    scrollTo(row2 ? yOf(lie(sheet), row2) - Math.round((area?.clientHeight ?? 0) / 3) : 0, 0);
     flush();
   }
   function stayAt(was, is) {
-    const y = area?.scrollTop ?? 0, i = Math.floor(y / ROW2);
-    scrollTo(y + (moved(was, is, i) - i) * ROW2);
+    const { row: row2, past: past2 } = atTop(lie(was));
+    scrollTo(yOf(lie(is), moved(was, is, row2)) + past2);
     flush();
   }
   function openFind() {
@@ -5792,7 +6091,7 @@
       return p.of;
     },
     children: ([text, look2]) => look2 ? (() => {
-      var _el$ = _tmpl$15();
+      var _el$ = _tmpl$16();
       insert(_el$, text);
       effect2(() => readShallow(look2), (_v$, _$p) => {
         className(_el$, _v$, _$p);
@@ -5800,23 +6099,6 @@
       return _el$;
     })() : text
   });
-  var Old = (p) => {
-    const text = () => p.of.map(([t]) => t).join(""), minus = () => /^-[\p{L}\p{N}]/u.test(text()) ? 1 : 0;
-    return [memo(() => {
-      return memo(() => {
-        return !!minus();
-      })() ? _tmpl$37() : void 0;
-    }), (() => {
-      var _el$2 = _tmpl$29();
-      insert(_el$2, createComponent(Pieces, { get of() {
-        return part(p.of, minus(), Infinity);
-      } }));
-      effect2(() => !/[\p{L}\p{N}]/u.test(text()), (_v$, _$p) => {
-        _v$ !== _$p && _el$2.classList.toggle("sign", _v$);
-      });
-      return _el$2;
-    })()];
-  };
   var here = (all2, from4, to) => all2.filter((b) => b.as === "cut" ? b.from >= from4 && b.to <= to : b.to > from4 && b.from < to);
   var Bits = (p) => createComponent(For, {
     get each() {
@@ -5824,14 +6106,19 @@
     },
     children: (b) => {
       const its2 = () => part(p.of, b.from - p.from, b.to - p.from);
-      return b.as === "cut" ? _tmpl$47() : b.as === "old" ? createComponent(Old, { get of() {
-        return its2();
-      } }) : b.as === "now" ? (() => {
-        var _el$5 = _tmpl$55();
-        insert(_el$5, createComponent(Pieces, { get of() {
+      return b.as === "cut" ? _tmpl$210() : b.as === "old" ? createComponent(Struck, {
+        get text() {
+          return its2().map(([t]) => t).join("");
+        },
+        rest: (n2) => createComponent(Pieces, { get of() {
+          return part(its2(), n2, Infinity);
+        } })
+      }) : b.as === "now" ? (() => {
+        var _el$3 = _tmpl$37();
+        insert(_el$3, createComponent(Pieces, { get of() {
           return its2();
         } }));
-        return _el$5;
+        return _el$3;
       })() : createComponent(Pieces, { get of() {
         return its2();
       } });
@@ -5851,14 +6138,31 @@
       const base2 = l.text.length > LONG ? [[l.text.slice(a, b), ""]] : l.pieces;
       return over(over(over(base2, cut2(l.words), "w"), cut2(p.hits), "f"), p.now ? cut2([p.now]) : [], "f-now");
     });
-    var _el$6 = _tmpl$65();
-    var _el$7 = _el$6.firstChild;
-    var _el$8 = _el$7.firstChild;
-    var _el$9 = _el$8.nextSibling;
-    var _el$10 = _el$9.nextSibling;
-    var _el$11 = _el$7.nextSibling;
-    var _el$12 = _el$11.firstChild;
-    insert(_el$8, (() => {
+    const text = (a, b) => memo(() => {
+      return memo(() => {
+        return !!line().parts.length;
+      })() ? createComponent(Bits, {
+        get of() {
+          return part(pieces(), a, b);
+        },
+        get parts() {
+          return line().parts;
+        },
+        get from() {
+          return from4() + a;
+        }
+      }) : createComponent(Pieces, { get of() {
+        return part(pieces(), a, b);
+      } });
+    });
+    var _el$4 = _tmpl$47();
+    var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$5.firstChild;
+    var _el$7 = _el$6.nextSibling;
+    var _el$8 = _el$7.nextSibling;
+    var _el$9 = _el$5.nextSibling;
+    var _el$10 = _el$9.firstChild;
+    insert(_el$6, (() => {
       var _c$ = memo(() => {
         return !!(line().kind === "add" || line().kind === "gap");
       });
@@ -5866,7 +6170,7 @@
         return _c$() ? "" : line().old;
       };
     })());
-    insert(_el$9, (() => {
+    insert(_el$7, (() => {
       var _c$2 = memo(() => {
         return !!(line().kind === "del" || line().kind === "gap");
       });
@@ -5874,46 +6178,53 @@
         return _c$2() ? "" : line().now;
       };
     })());
-    insert(_el$11, (() => {
+    insert(_el$9, (() => {
       var _c$3 = memo(() => {
-        return !!line().parts.length;
+        return !!p.breaks.length;
       });
       return () => {
-        return _c$3() ? createComponent(Bits, {
-          get of() {
-            return pieces();
+        return _c$3() ? createComponent(For, {
+          get each() {
+            return [0, ...p.breaks];
           },
-          get parts() {
-            return line().parts;
-          },
-          get from() {
-            return from4();
-          }
-        }) : createComponent(Pieces, { get of() {
-          return pieces();
-        } });
+          children: (a, n2) => (() => {
+            var _el$11 = _tmpl$16();
+            insert(_el$11, () => {
+              return text(a, p.breaks[n2()] ?? Infinity);
+            });
+            effect2(() => readShallow(n2() ? { "padding-left": inset(line().text, p.fit) + "ch" } : {}), (_v$, _$p) => {
+              style(_el$11, _v$, _$p);
+            });
+            return _el$11;
+          })()
+        }) : text(0, Infinity);
       };
-    })(), _el$12);
+    })(), _el$10);
     effect2(() => {
       return {
         e: readShallow(["fv-l", line().kind]),
-        t: SIGN[line().kind] ? "img" : void 0,
-        a: SIGN[line().kind],
-        o: from4() + "ch"
+        t: readShallow(p.breaks.length ? { height: (p.breaks.length + 1) * ROW2 + "px" } : {}),
+        a: SIGN[line().kind] ? "img" : void 0,
+        o: SIGN[line().kind],
+        i: !!(p.breaks.length > 0),
+        n: from4() + "ch"
       };
-    }, ({ e, t, a, o }, _p$) => {
-      className(_el$6, e, _p$?.e);
-      t !== _p$?.t && setAttribute(_el$10, "role", t);
-      a !== _p$?.a && setAttribute(_el$10, "aria-label", a);
-      o !== _p$?.o && setStyleProperty(_el$11, "margin-left", o);
+    }, ({ e, t, a, o, i, n: n2 }, _p$) => {
+      className(_el$4, e, _p$?.e);
+      style(_el$4, t, _p$?.t);
+      a !== _p$?.a && setAttribute(_el$8, "role", a);
+      o !== _p$?.o && setAttribute(_el$8, "aria-label", o);
+      i !== _p$?.i && _el$9.classList.toggle("wrap", i);
+      n2 !== _p$?.n && setStyleProperty(_el$9, "margin-left", n2);
     });
-    return _el$6;
+    return _el$4;
   };
   var FileText = (p) => {
     let zeros;
+    const lies = createMemo2(() => lie(p.sheet));
     const rows2 = createMemo2((last2) => {
       const count = p.sheet.texts.length;
-      let from4 = Math.max(0, Math.floor(top2() / ROW2) - MORE), to = Math.min(count, Math.ceil((top2() + box().h) / ROW2) + MORE);
+      let from4 = Math.max(0, rowAt(lies(), Math.floor(top2() / ROW2)) - MORE), to = Math.min(count, rowAt(lies(), Math.ceil((top2() + box().h) / ROW2)) + 1 + MORE);
       const chosen = getSelection();
       const held2 = last2?.length && chosen && !chosen.isCollapsed && area?.contains(chosen.anchorNode) ? last2 : null;
       if (held2 && Math.max(to, (held2.at(-1) ?? 0) + 1) - Math.min(from4, held2[0] ?? 0) < KEEP) {
@@ -5943,18 +6254,18 @@
       flush();
       const h = now4();
       if (!h) return;
-      const x = h.span[0] * box().ch, seen2 = x >= left2() && x < left2() + box().w - 160;
-      scrollTo(inView(h.row) ? area?.scrollTop ?? 0 : h.row * ROW2 - Math.round(box().h / 3), seen2 ? void 0 : Math.max(0, x - box().w / 3));
+      const f = lies(), x = across(f, h.row, p.sheet.texts[h.row] ?? "", h.span[0]) * box().ch, seen2 = x >= left2() && x < left2() + box().w - 160;
+      scrollTo(inView(f, h.row) ? area?.scrollTop ?? 0 : yOf(f, h.row) - Math.round(box().h / 3), seen2 ? void 0 : Math.max(0, x - box().w / 3));
     }
     function typed3(q) {
       setQuery(q);
       flush();
-      const from4 = Math.floor(top2() / ROW2), i = hits().findIndex((h) => h.row >= from4);
+      const from4 = rowAt(lies(), Math.floor(top2() / ROW2)), i = hits().findIndex((h) => h.row >= from4);
       go2(Math.max(0, i));
     }
     function key3(e) {
-      all = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" || all && (e.ctrlKey || e.metaKey);
-      if (!all || e.key.toLowerCase() !== "a" || !area) return;
+      all = (e.ctrlKey || e.metaKey) && isKey(e, "a") || all && (e.ctrlKey || e.metaKey);
+      if (!all || !isKey(e, "a") || !area) return;
       e.preventDefault();
       getSelection()?.selectAllChildren(area);
     }
@@ -5966,13 +6277,21 @@
     onSettled(() => {
       const el = area;
       if (!el) return;
-      const size = new ResizeObserver(() => {
+      const measure = () => {
+        const f = untrack(() => p.sheet), { row: row2, past: past2 } = atTop(untrack(() => lie(f)));
         setBox({
           w: el.clientWidth,
           h: el.clientHeight,
           ch: (zeros?.offsetWidth ?? 800) / 100 || 8
         });
-      });
+        flush();
+        const is = untrack(() => lie(f)), y = Math.min(yOf(is, row2) + past2, yOf(is, row2 + 1) - 1);
+        if (y !== el.scrollTop) {
+          scrollTo(y);
+          flush();
+        }
+      };
+      const size = new ResizeObserver(measure);
       size.observe(el);
       return () => size.disconnect();
     });
@@ -5980,16 +6299,16 @@
       area = void 0;
     });
     return [(() => {
-      var _el$13 = _tmpl$74();
-      var _el$14 = _el$13.firstChild;
-      var _el$15 = _el$14.nextSibling;
-      var _el$16 = _el$15.firstChild;
-      _el$13.addEventListener("pointerdown", () => {
+      var _el$12 = _tmpl$55();
+      var _el$13 = _el$12.firstChild;
+      var _el$14 = _el$13.nextSibling;
+      var _el$15 = _el$14.firstChild;
+      _el$12.addEventListener("pointerdown", () => {
         all = false;
       });
-      _el$13.addEventListener("copy", copy2);
-      _el$13.addEventListener("keydown", key3);
-      _el$13.addEventListener("scroll", () => {
+      _el$12.addEventListener("copy", copy2);
+      _el$12.addEventListener("keydown", key3);
+      _el$12.addEventListener("scroll", () => {
         if (area) {
           setTop(area.scrollTop);
           setLeft(area.scrollLeft);
@@ -5999,21 +6318,27 @@
         return (el) => {
           area = el;
         };
-      }, _el$13);
+      }, _el$12);
       ref(() => {
         return (el) => {
           zeros = el;
         };
-      }, _el$14);
-      insert(_el$14, () => {
+      }, _el$13);
+      insert(_el$13, () => {
         return "0".repeat(100);
       });
-      insert(_el$16, createComponent(For, {
+      insert(_el$15, createComponent(For, {
         get each() {
           return rows2();
         },
         children: (i) => createComponent(Row, {
           i,
+          get breaks() {
+            return lies().breaks.get(i) ?? NONE;
+          },
+          get fit() {
+            return lies().fit;
+          },
           get hits() {
             return byRow().get(i) ?? [];
           },
@@ -6034,33 +6359,35 @@
         return {
           e: p.name,
           t: p.sheet.digits + "ch",
-          a: p.sheet.texts.length * ROW2 + "px",
-          o: `calc(${2 * p.sheet.digits + p.sheet.wide}ch + ${GAP * 2 + 20}px)`,
-          i: (rows2()[0] ?? 0) * ROW2 + "px"
+          a: Math.max(0, box().w - GAP - 14) + "px",
+          o: yOf(lies(), Infinity) + "px",
+          i: `calc(${2 * p.sheet.digits + lies().wide}ch + ${GAP * 2 + 20}px)`,
+          n: yOf(lies(), rows2()[0] ?? 0) + "px"
         };
-      }, ({ e, t, a, o, i }, _p$) => {
-        e !== _p$?.e && setAttribute(_el$13, "aria-label", e);
-        t !== _p$?.t && setStyleProperty(_el$13, "--digits", t);
-        a !== _p$?.a && setStyleProperty(_el$15, "height", a);
-        o !== _p$?.o && setStyleProperty(_el$15, "width", o);
-        i !== _p$?.i && setStyleProperty(_el$16, "top", i);
+      }, ({ e, t, a, o, i, n: n2 }, _p$) => {
+        e !== _p$?.e && setAttribute(_el$12, "aria-label", e);
+        t !== _p$?.t && setStyleProperty(_el$12, "--digits", t);
+        a !== _p$?.a && setStyleProperty(_el$12, "--text-w", a);
+        o !== _p$?.o && setStyleProperty(_el$14, "height", o);
+        i !== _p$?.i && setStyleProperty(_el$14, "width", i);
+        n2 !== _p$?.n && setStyleProperty(_el$15, "top", n2);
       });
-      return _el$13;
+      return _el$12;
     })(), memo(() => {
       return memo(() => {
         return query() !== null;
       })() ? (() => {
-        var _el$17 = _tmpl$83();
-        var _el$18 = _el$17.firstChild;
-        var _el$19 = _el$18.nextSibling;
-        _el$18.addEventListener("keydown", (e) => {
+        var _el$16 = _tmpl$65();
+        var _el$17 = _el$16.firstChild;
+        var _el$18 = _el$17.nextSibling;
+        _el$17.addEventListener("keydown", (e) => {
           if (e.key === "Enter") {
             e.preventDefault();
             go2(picked() + (e.shiftKey ? -1 : 1));
           }
         });
-        _el$18.addEventListener("input", (e) => typed3(e.currentTarget.value));
-        insert(_el$19, (() => {
+        _el$17.addEventListener("input", (e) => typed3(e.currentTarget.value));
+        insert(_el$18, (() => {
           var _c$4 = memo(() => {
             return !!query();
           });
@@ -6071,9 +6398,9 @@
           };
         })());
         effect2(() => query() ?? "", (_v$) => {
-          _el$18.value = _v$ ?? "";
+          _el$17.value = _v$ ?? "";
         });
-        return _el$17;
+        return _el$16;
       })() : void 0;
     })];
   };
@@ -6100,7 +6427,7 @@
   __export(fileicons_exports, {
     FileIcon: () => FileIcon
   });
-  var _tmpl$16 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path>`);
+  var _tmpl$17 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path>`);
   var PAGE = "M4 1.8h5.5L12 4.3v9.9H4z";
   var ICON2 = {
     whole: PAGE + "M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2",
@@ -6110,7 +6437,7 @@
     close: "M4 4l8 8M12 4l-8 8"
   };
   var FileIcon = (p) => (() => {
-    var _el$ = _tmpl$16();
+    var _el$ = _tmpl$17();
     var _el$2 = _el$.firstChild;
     effect2(() => ICON2[p.name], (_v$, _$p) => {
       _v$ !== _$p && setAttribute(_el$2, "d", _v$);
@@ -6133,9 +6460,9 @@
     takeBack: () => takeBack,
     usedBefore: () => usedBefore
   });
-  var _tmpl$17 = /* @__PURE__ */ template(`<div class=fv-head><div class=fv-tabs role=tablist aria-label="Open files"></div><button type=button class="fv-btn fv-more"data-tip="All open files">`);
-  var _tmpl$210 = /* @__PURE__ */ template(`<div class=fv-tab role=tab><span><bdi></bdi></span><button type=button tabindex=-1><i class=ed-dot>`);
-  var MOST3 = 10;
+  var _tmpl$18 = /* @__PURE__ */ template(`<div class=fv-head><div class=fv-tabs role=tablist aria-label="Open files"></div><button type=button class="fv-btn fv-more"data-tip="All open files">`);
+  var _tmpl$211 = /* @__PURE__ */ template(`<div class=fv-tab role=tab><span><bdi></bdi></span><button type=button tabindex=-1><i class=ed-dot>`);
+  var MOST4 = 10;
   var [tabs, setTabs] = createSignal2([]);
   var openTabs = tabs;
   var used = [];
@@ -6160,7 +6487,7 @@
         used = used.filter((p) => p !== looked.path);
         setTabs((all2) => all2.map((t) => t === looked ? next2 : t));
       } else {
-        const old2 = tabs().length < MOST3 ? void 0 : used.find((p) => !typedIn(p));
+        const old2 = tabs().length < MOST4 ? void 0 : used.find((p) => !typedIn(p));
         if (old2) take(old2);
         setTabs((all2) => [...all2, next2]);
       }
@@ -6178,7 +6505,7 @@
   }
   function take(path) {
     const t = tabOf(path);
-    if (t) shut = [...shut.filter((s) => s.path !== path), t].slice(-MOST3);
+    if (t) shut = [...shut.filter((s) => s.path !== path), t].slice(-MOST4);
     used = used.filter((p) => p !== path);
     setTabs((all2) => all2.filter((x) => x !== t));
     flush();
@@ -6211,9 +6538,9 @@
     let row2;
     const [more2, setMore] = createSignal2(0);
     const fit2 = () => {
-      const shown3 = row2?.querySelector("[aria-selected=true]");
-      if (!row2 || !shown3) return;
-      const from4 = shown3.offsetLeft, to = from4 + shown3.offsetWidth;
+      const shown4 = row2?.querySelector("[aria-selected=true]");
+      if (!row2 || !shown4) return;
+      const from4 = shown4.offsetLeft, to = from4 + shown4.offsetWidth;
       if (from4 < row2.scrollLeft) row2.scrollLeft = from4;
       else if (to > row2.scrollLeft + row2.clientWidth) row2.scrollLeft = to - row2.clientWidth;
       const { left: left3, right } = row2.getBoundingClientRect();
@@ -6263,7 +6590,7 @@
       p.go(to);
       if (step2) row2?.querySelector("[aria-selected=true]")?.focus();
     };
-    var _el$ = _tmpl$17();
+    var _el$ = _tmpl$18();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     ref(() => {
@@ -6277,7 +6604,7 @@
       },
       children: (t) => {
         const on = () => t.path === p.on;
-        var _el$4 = _tmpl$210();
+        var _el$4 = _tmpl$211();
         var _el$5 = _el$4.firstChild;
         var _el$6 = _el$5.firstChild;
         var _el$7 = _el$5.nextSibling;
@@ -6359,14 +6686,14 @@
   };
 
   // src/app/Files.tsx
-  var _tmpl$18 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
-  var _tmpl$211 = /* @__PURE__ */ template(`<button type=button><!><!>`);
+  var _tmpl$19 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
+  var _tmpl$212 = /* @__PURE__ */ template(`<button type=button><!><!>`);
   var _tmpl$38 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$48 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
   var _tmpl$56 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b>`);
   var _tmpl$66 = /* @__PURE__ */ template(`<span><bdi> /`);
   var _tmpl$75 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><!><!><!><!>`);
-  var _tmpl$84 = /* @__PURE__ */ template(`<div class=fv-picture><img>`);
+  var _tmpl$83 = /* @__PURE__ */ template(`<div class=fv-picture><img>`);
   var _tmpl$93 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
   var [at, setAt] = createSignal2(null);
   var [body, setBody] = createSignal2(null);
@@ -6441,7 +6768,7 @@
     return el === document.body || root3.contains(el) && !el?.closest(".fv-tabs");
   };
   var focusFile = () => focusView();
-  function close(back2 = true) {
+  function close2(back2 = true) {
     const path = at()?.path;
     if (path === void 0) return;
     if (at()?.card) tell({
@@ -6468,10 +6795,10 @@
   var its = (t) => waiting2.has(t.card) && short(cards.get(t.card)?.path ?? "") === short(t.path) ? t.card : "";
   function closeTab(path = at()?.path ?? "") {
     if (!tabOf(path)) return;
-    const shown3 = at()?.path === path, next2 = take(path);
-    if (shown3) {
+    const shown4 = at()?.path === path, next2 = take(path);
+    if (shown4) {
       if (next2) toTab(next2);
-      else close();
+      else close2();
     } else focusView();
     left(path);
     remember();
@@ -6492,7 +6819,7 @@
     remember();
   };
   var turnColumn = () => {
-    if (at()) close();
+    if (at()) close2();
     else toTab(lastUsed());
   };
   var TABS = "mentat-tabs";
@@ -6518,10 +6845,10 @@
       card: str(t.card),
       keep: t.keep === true
     })));
-    const shown3 = tabOf(str(was.on));
-    if (!shown3 || page.contains("side-open")) return;
-    if (shown3.card && !its(shown3)) owed = shown3;
-    else toTab(shown3, true);
+    const shown4 = tabOf(str(was.on));
+    if (!shown4 || page.contains("side-open")) return;
+    if (shown4.card && !its(shown4)) owed = shown4;
+    else toTab(shown4, true);
   }
   function openFile(path, line = 0) {
     if (path) go({
@@ -6576,7 +6903,7 @@
       });
       flush();
       if (b.sheet && same?.sheet) stayAt(same.sheet, b.sheet);
-      else if (b.sheet) startAt(now4.near ? b.sheet.row(now4.near) : 0);
+      else if (b.sheet) startAt(b.sheet, now4.near ? b.sheet.row(now4.near) : 0);
       if (held2 && !same) focusView();
     };
     if (now4.view === "file") {
@@ -6628,7 +6955,7 @@
       void loadChanges();
       const got2 = await wait2;
       const rows2 = parseDiff(got2.diff ?? "");
-      show5(rows2.length ? { sheet: diffSheet(rows2, now4.path) } : { why: got2.why || (/^(Binary files|GIT binary)/m.test(got2.diff ?? "") ? "This change isn't text." : got2.diff ? "No line changed, only the file's name or rights." : "Nothing changed in this file.") });
+      show5(rows2.length ? { sheet: diffSheet(rows2, now4.path) } : { why: got2.why || (/^(Binary files|GIT binary)/m.test(got2.diff ?? "") ? "This change isn't text." : /^((new|deleted) file mode |@@ -0,0 \+1,0 @@)/m.test(got2.diff ?? "") ? "An empty file." : got2.diff ? "No line changed, only the file's name or rights." : "Nothing changed in this file.") });
     }
   }
   async function loadMarks() {
@@ -6671,7 +6998,7 @@
   var nameOf2 = (path) => path.split(/[\\/]/).pop() || path;
   var folderOf = (path) => path.split(/[\\/]/).slice(0, -1).join("/") || (path.startsWith("/") ? "/" : "");
   var Stats = (p) => (() => {
-    var _el$ = _tmpl$18();
+    var _el$ = _tmpl$19();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     insert(_el$2, (() => {
@@ -6693,7 +7020,7 @@
     return _el$;
   })();
   var Button = (p) => (() => {
-    var _el$4 = _tmpl$211();
+    var _el$4 = _tmpl$212();
     var _el$5 = _el$4.firstChild;
     var _el$6 = _el$5.nextSibling;
     _el$4.addEventListener("click", () => p.press());
@@ -6842,7 +7169,7 @@
               get tip() {
                 return at().view === "file" ? "Close" : "Close (Esc)";
               },
-              press: close
+              press: close2
             })
           ];
         }
@@ -6904,7 +7231,7 @@
             return body()?.picture;
           },
           children: (src) => (() => {
-            var _el$22 = _tmpl$84();
+            var _el$22 = _tmpl$83();
             var _el$23 = _el$22.firstChild;
             effect2(() => {
               return {
@@ -6954,9 +7281,9 @@
     if (e.key === "Escape") {
       if (now4.view === "file") used2 = editing()?.escape() || mine;
       else if (closeFind()) {
-      } else close();
+      } else close2();
     } else if (!mine) used2 = false;
-    else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+    else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && isKey(e, "f")) {
       if (body()?.sheet) openFind();
       else if (editing()) editing()?.find();
       else used2 = false;
@@ -6977,7 +7304,7 @@
     }
     const next2 = take(path);
     if (next2) toTab(next2, true);
-    else close(false);
+    else close2(false);
   }
   var hold = () => {
     const its2 = new Set([...waiting2].map((id) => short(cards.get(id)?.path ?? "")));
@@ -6993,7 +7320,7 @@
     worktree = "";
     folder = "";
     drop2();
-    close();
+    close2();
     drop2();
     setAll([]);
   }
@@ -7014,7 +7341,7 @@
     document.addEventListener("keydown", key, true);
     if (sessionStorage.getItem(LARGE) === "1") setSize(true);
     new MutationObserver(() => {
-      if (at() && !page.contains("fv-open")) close(false);
+      if (at() && !page.contains("fv-open")) close2(false);
     }).observe(document.body, { attributeFilter: ["class"] });
     window.addEventListener("focus", again);
     local("open_file", (m) => openFile(str(m.path), num(m.line) > 1 ? num(m.line) : 0));
@@ -7126,47 +7453,6 @@
     }));
   }
 
-  // src/shared/keys.ts
-  var KEYS = [
-    { act: "find", keys: "ctrl+p", code: "workbench.action.quickOpen" },
-    { act: "files", keys: "ctrl+shift+e", code: "workbench.view.explorer" },
-    { act: "changes", keys: "ctrl+shift+g", code: "workbench.view.scm" },
-    { act: "settings", keys: "ctrl+,", code: "workbench.action.openSettings" },
-    { act: "new", keys: "ctrl+l", code: "workbench.action.chat.newChat", box: true },
-    { act: "box", keys: "ctrl+alt+i", code: "workbench.action.chat.open" },
-    { act: "mode", keys: "ctrl+.", code: "workbench.action.chat.openModePicker", box: true },
-    { act: "models", keys: "ctrl+alt+.", code: "workbench.action.chat.openModelPicker", box: true },
-    { act: "stop", keys: "ctrl+escape", code: "workbench.action.chat.cancel" },
-    { act: "last", keys: "ctrl+alt+up", code: "workbench.action.chat.previousUserPrompt" },
-    { act: "next", keys: "ctrl+alt+down", code: "workbench.action.chat.nextUserPrompt" },
-    { act: "close", keys: "ctrl+w", code: "workbench.action.closeActiveEditor" },
-    // a browser tab keeps this one for itself
-    { act: "tab-last", keys: "ctrl+pageup", code: "workbench.action.previousEditor" },
-    { act: "tab-next", keys: "ctrl+pagedown", code: "workbench.action.nextEditor" },
-    { act: "tab-used", keys: "ctrl+tab", code: "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup" },
-    { act: "tab-back", keys: "ctrl+shift+t", code: "workbench.action.reopenClosedEditor" },
-    ...Array.from({ length: 9 }, (_, i) => ({ act: `tab-${i + 1}`, keys: `alt+${i + 1}`, code: `workbench.action.openEditorAtIndex${i + 1}` })),
-    { act: "column", keys: "ctrl+alt+b", code: "workbench.action.toggleAuxiliaryBar" },
-    { act: "part", keys: "f6", code: "workbench.action.focusNextPart" }
-  ];
-  function actOf(e, box4, mac) {
-    if (e.getModifierState("AltGraph")) return "";
-    const [main, other2] = mac ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey];
-    if (other2) return "";
-    const names2 = [e.key.toLowerCase().replace(/^arrow/, ""), e.code.toLowerCase().replace(/^key/, "").replace("period", ".").replace("comma", ",")];
-    return KEYS.find((k) => {
-      const parts = k.keys.split("+"), key3 = parts.at(-1) ?? "";
-      return (names2[0] === key3 || (e.altKey || e.shiftKey) && names2[1] === key3) && (box4 || !k.box) && main === parts.includes("ctrl") && e.altKey === parts.includes("alt") && e.shiftKey === parts.includes("shift");
-    })?.act ?? "";
-  }
-  function withKey(tip, act2, mac) {
-    const k = KEYS.find((x) => x.act === act2);
-    if (!k) return tip;
-    const parts = k.keys.split("+").map((p) => p.charAt(0).toUpperCase() + p.slice(1));
-    const signs = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧" };
-    return `${tip} (${mac ? parts.map((p) => signs[p] ?? p).join("") : parts.join("+")})`;
-  }
-
   // src/app/look.ts
   var LONG2 = 3e4;
   var looking = true;
@@ -7224,8 +7510,8 @@
     projectName: () => projectName,
     step: () => step
   });
-  var _tmpl$19 = /* @__PURE__ */ template(`<div class=l-project><button class=row aria-haspopup=menu><span>`);
-  var _tmpl$212 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
+  var _tmpl$20 = /* @__PURE__ */ template(`<div class=l-project><button class=row aria-haspopup=menu><span>`);
+  var _tmpl$213 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
   var _tmpl$39 = /* @__PURE__ */ template(`<div class=row role=menuitem tabindex=-1><span></span><small></small><!>`);
   var _tmpl$49 = /* @__PURE__ */ template(`<i class=l-none>`);
   var _tmpl$57 = /* @__PURE__ */ template(`<button class=l-x tabindex=-1 data-tip="Forget this project">`);
@@ -7236,7 +7522,7 @@
   var CROSS = "M4 4l8 8M12 4l-8 8";
   var ROW3 = 30;
   var PAD = 13;
-  var MOST4 = 8;
+  var MOST5 = 8;
   var last = (path) => path.split("/").filter(Boolean).at(-1) ?? path;
   var parent = (path) => last(path.slice(0, path.lastIndexOf("/")) || "/");
   var [now3, setNow2] = createSignal2({
@@ -7244,7 +7530,7 @@
     name: ""
   });
   var [items, setItems] = createSignal2([]);
-  var [known, setKnown] = createSignal2(false);
+  var [known2, setKnown] = createSignal2(false);
   var [room2, setRoom] = createSignal2(0);
   var [trust, setTrust] = createSignal2(null);
   var row;
@@ -7356,15 +7642,15 @@
   }
   function openPopup() {
     const top3 = row?.getBoundingClientRect().bottom ?? 0;
-    setRoom(Math.max(2, Math.min(MOST4, Math.floor((innerHeight - top3 - 2 * PAD) / ROW3) - 2)));
+    setRoom(Math.max(2, Math.min(MOST5, Math.floor((innerHeight - top3 - 2 * PAD) / ROW3) - 2)));
     flush();
     (popup?.querySelector("[aria-current]") ?? popup?.querySelector("[role=menuitem]"))?.focus();
   }
-  var shown = () => {
+  var shown2 = () => {
     const all2 = items(), some = all2.slice(0, room2()), on = all2.find((p) => p.path === now3().path);
     return !on || some.includes(on) ? some : [...some.slice(0, -1), on];
   };
-  var more = () => items().length - shown().length;
+  var more = () => items().length - shown2().length;
   async function forget(path) {
     take2(await ask({
       type: "project_forget",
@@ -7384,7 +7670,7 @@
   }
   var ProjectRow = (p) => {
     const off = () => p.busy ? "true" : void 0, why2 = () => p.busy ? BUSY : void 0;
-    var _el$ = _tmpl$19();
+    var _el$ = _tmpl$20();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     _el$2.addEventListener("click", () => {
@@ -7398,7 +7684,7 @@
     }, _el$2);
     insert(_el$2, createComponent(FolderIcon, {}), _el$3);
     insert(_el$3, () => {
-      return now3().name || (known() ? "Open a project" : "");
+      return now3().name || (known2() ? "Open a project" : "");
     });
     insert(_el$, (() => {
       var _c$ = memo(() => {
@@ -7406,7 +7692,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$4 = _tmpl$212();
+          var _el$4 = _tmpl$213();
           var _el$5 = _el$4.firstChild;
           var _el$6 = _el$5.nextSibling;
           var _el$7 = _el$6.firstChild;
@@ -7417,7 +7703,7 @@
           }, _el$4);
           insert(_el$4, createComponent(For, {
             get each() {
-              return shown();
+              return shown2();
             },
             keyed: (x) => x.path,
             children: (x) => {
@@ -7651,13 +7937,13 @@
   var byName = (a, b) => Number(a.startsWith(".")) - Number(b.startsWith(".")) || order.compare(a, b) || (a < b ? -1 : 1);
   var nameOf3 = (path) => path.slice(path.lastIndexOf("/") + 1);
   function folders(paths) {
-    const top3 = { path: "", folders: /* @__PURE__ */ new Map(), files: [] }, known2 = /* @__PURE__ */ new Map([["", top3]]);
+    const top3 = { path: "", folders: /* @__PURE__ */ new Map(), files: [] }, known3 = /* @__PURE__ */ new Map([["", top3]]);
     const at4 = (path) => {
-      const have = known2.get(path);
+      const have = known3.get(path);
       if (have) return have;
       const cut2 = path.lastIndexOf("/"), it = { path, folders: /* @__PURE__ */ new Map(), files: [] };
       at4(path.slice(0, Math.max(0, cut2))).folders.set(path.slice(cut2 + 1), it);
-      known2.set(path, it);
+      known3.set(path, it);
       return it;
     };
     for (const p of paths) at4(p.slice(0, Math.max(0, p.lastIndexOf("/")))).files.push(p);
@@ -7699,8 +7985,8 @@
   }
 
   // src/app/Tree.tsx
-  var _tmpl$20 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
-  var _tmpl$213 = /* @__PURE__ */ template(`<div class=tree><label class=t-find><input type=text spellcheck=false autocomplete=off><!></label><div class=t-rows tabindex=-1><div role=tree><!><!></div><!><!>`);
+  var _tmpl$21 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
+  var _tmpl$214 = /* @__PURE__ */ template(`<div class=tree><label class=t-find><input type=text spellcheck=false autocomplete=off><!></label><div class=t-rows tabindex=-1><div role=tree><!><!></div><!><!>`);
   var _tmpl$310 = /* @__PURE__ */ template(`<small data-tip="mentat's own copy">`);
   var _tmpl$410 = /* @__PURE__ */ template(`<p>`);
   var _tmpl$58 = /* @__PURE__ */ template(`<p>First 5,000 files only`);
@@ -7746,7 +8032,7 @@
   var marked = createMemo2(() => mode() === "files" ? above(states().keys()) : /* @__PURE__ */ new Set());
   var fits = createMemo2(() => Math.max(1, Math.floor(high3() / ROW4) - (cut() && mode() === "files" ? 1 : 0)));
   var most = () => Math.max(0, rows().length - fits());
-  var shown2 = createMemo2(() => {
+  var shown3 = createMemo2(() => {
     const a = Math.min(from3(), most());
     return rows().slice(a, a + fits()).map((r, i) => ({
       r,
@@ -7754,12 +8040,12 @@
     }));
   });
   var roof = createMemo2(() => {
-    const first3 = shown2()[1];
-    if (!first3 || !shown2()[0]?.i || first3.r.parent < 0 || first3.r.parent >= first3.i - 1) return void 0;
+    const first3 = shown3()[1];
+    if (!first3 || !shown3()[0]?.i || first3.r.parent < 0 || first3.r.parent >= first3.i - 1) return void 0;
     return rows()[first3.r.parent];
   });
   var tab2 = createMemo2(() => {
-    const its2 = shown2();
+    const its2 = shown3();
     return (its2.find(({ r }) => r.path === at2()) ?? its2[roof() ? 1 : 0])?.r.path;
   });
   var near = createMemo2(() => {
@@ -7798,8 +8084,8 @@
   }
   var under = () => box3?.matches(":hover") ? over2 : "";
   function calmly(next2) {
-    const held2 = under() || (box3?.contains(document.activeElement) ? at2() : "") || shown2()[0]?.r.path || "";
-    const slot = shown2().findIndex(({ r }) => r.path === held2), was = Math.min(from3(), most()), its2 = untrack(() => rowsOf(next2));
+    const held2 = under() || (box3?.contains(document.activeElement) ? at2() : "") || shown3()[0]?.r.path || "";
+    const slot = shown3().findIndex(({ r }) => r.path === held2), was = Math.min(from3(), most()), its2 = untrack(() => rowsOf(next2));
     const to = slot < 0 ? was : hold2(its2, held2, slot, fits(), was);
     if (under() && slot >= 0 && its2[to + slot]?.path !== held2) {
       late2 = next2;
@@ -8002,7 +8288,7 @@
       const f = near();
       return f && !p.roof && f.depth < DEEP && p.r.path.startsWith(f.path + "/") ? 15 + f.depth * STEP2 : -9;
     };
-    var _el$ = _tmpl$20();
+    var _el$ = _tmpl$21();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$2.nextSibling;
@@ -8113,7 +8399,7 @@
       size.observe(el);
       return () => size.disconnect();
     });
-    var _el$5 = _tmpl$213();
+    var _el$5 = _tmpl$214();
     var _el$6 = _el$5.firstChild;
     var _el$7 = _el$6.firstChild;
     var _el$8 = _el$7.nextSibling;
@@ -8183,7 +8469,7 @@
     })(), _el$11);
     insert(_el$10, createComponent(For, {
       get each() {
-        return shown2();
+        return shown3();
       },
       keyed: (x) => x.r.path,
       children: (x, n2) => memo(() => {
@@ -8284,14 +8570,14 @@
   }
 
   // src/app/Left.tsx
-  var _tmpl$21 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
-  var _tmpl$214 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
+  var _tmpl$30 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
+  var _tmpl$215 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
   var _tmpl$311 = /* @__PURE__ */ template(`<b class=state><!><!>`);
   var _tmpl$411 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
   var _tmpl$59 = /* @__PURE__ */ template(`<svg class=work role=img aria-label=Working viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6">`);
   var _tmpl$68 = /* @__PURE__ */ template(`<button class=l-x data-tip="Delete chat">`);
   var _tmpl$77 = /* @__PURE__ */ template(`<div class=l-back>`);
-  var _tmpl$85 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linejoin=round><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"></path><g fill=currentColor stroke=none><circle cx=6.2 cy=7.8 r=.9></circle><circle cx=9.8 cy=7.8 r=.9>`);
+  var _tmpl$84 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linejoin=round><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"></path><g fill=currentColor stroke=none><circle cx=6.2 cy=7.8 r=.9></circle><circle cx=9.8 cy=7.8 r=.9>`);
   var _tmpl$94 = /* @__PURE__ */ template(`<nav id=left aria-label=mentat><div class=l-acts><!><!><!><!><!><!></div><div class=l-list role=group aria-label=Chats></div><!><!>`);
   var _tmpl$102 = /* @__PURE__ */ template(`<small class=l-n>`);
   var _tmpl$112 = /* @__PURE__ */ template(`<div class=day>`);
@@ -8370,7 +8656,7 @@
   }
   var Act = (p) => {
     const off = () => Boolean(p.leaves && got().busy);
-    var _el$ = _tmpl$21();
+    var _el$ = _tmpl$30();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     _el$.addEventListener("click", () => act(p.act));
@@ -8400,7 +8686,7 @@
   };
   var Chat = (p) => {
     const off = () => got().busy && !p.c.on;
-    var _el$4 = _tmpl$214();
+    var _el$4 = _tmpl$215();
     var _el$5 = _el$4.firstChild;
     var _el$6 = _el$5.nextSibling;
     var _el$7 = _el$6.nextSibling;
@@ -8536,7 +8822,7 @@
             return got().ghost;
           },
           get children() {
-            return _tmpl$85();
+            return _tmpl$84();
           }
         }), _el$20);
         insert(_el$16, createComponent(Act, {
@@ -8788,7 +9074,7 @@
   // src/app/menus.ts
   var ENGINE = "llama.cpp";
   var PICTURES = "image/png,image/jpeg,image/webp,image/gif";
-  var MOST5 = 24 * 1024 * 1024;
+  var MOST6 = 24 * 1024 * 1024;
   var root4 = "";
   var [past, setPast] = createSignal2([]);
   var [rules, setRules] = createSignal2([]);
@@ -8861,6 +9147,7 @@
       const id = str2(c.id), turns = Number(c.turns) || 1, ts = Number(c.ts);
       return {
         value: id,
+        whole: true,
         label: str2(c.title) || "Untitled chat",
         about: n(turns, "turn") + (ts ? " · " + new Date(ts * 1e3).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : ""),
         ...ticking ? {} : { buttons: [{ icon: "trash", tip: "Delete chat", danger: true, press: () => drop3([id]) }] }
@@ -8988,7 +9275,7 @@
         notice({ level: "warn", text: `${file.name} isn't a PNG, JPG, WebP or GIF picture.` });
         continue;
       }
-      if (file.size > MOST5) {
+      if (file.size > MOST6) {
         notice({ level: "warn", text: `${file.name} is too big: 24 MB at most.` });
         continue;
       }

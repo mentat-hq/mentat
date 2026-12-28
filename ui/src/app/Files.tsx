@@ -6,8 +6,9 @@ import type { JSX } from "@solidjs/web";
 import { notice } from "./Dialogs";
 import { asked, calm, drop, editing, give, gone, left, mark, savesOf, Text, typedIn } from "./Editor";
 import type { Got, Mark } from "./Editor";
-import { parseDiff } from "./filediff";
-import type { Change, DiffRow } from "./filediff";
+import { parseDiff } from "../shared/filediff";
+import { isKey } from "../shared/keys";
+import type { Change, DiffRow } from "../shared/filediff";
 import { FileIcon } from "./fileicons";
 import type { FileIconName } from "./fileicons";
 import { diffSheet } from "./filesheet";
@@ -149,7 +150,7 @@ async function load(): Promise<void> {
     if (!same) lines = new Map();
     setBody({ ...b, key });
     flush();
-    if (b.sheet && same?.sheet) stayAt(same.sheet, b.sheet); else if (b.sheet) startAt(now.near ? b.sheet.row(now.near) : 0);
+    if (b.sheet && same?.sheet) stayAt(same.sheet, b.sheet); else if (b.sheet) startAt(b.sheet, now.near ? b.sheet.row(now.near) : 0);
     if (held && !same) focusView();
   };
   if (now.view === "file") {
@@ -175,7 +176,7 @@ async function load(): Promise<void> {
     void loadChanges();
     const got = await wait;
     const rows = parseDiff(got.diff ?? "");
-    show(rows.length ? { sheet: diffSheet(rows, now.path) } : { why: got.why || (/^(Binary files|GIT binary)/m.test(got.diff ?? "") ? "This change isn't text." : got.diff ? "No line changed, only the file's name or rights." : "Nothing changed in this file.") });
+    show(rows.length ? { sheet: diffSheet(rows, now.path) } : { why: got.why || (/^(Binary files|GIT binary)/m.test(got.diff ?? "") ? "This change isn't text." : /^((new|deleted) file mode |@@ -0,0 \+1,0 @@)/m.test(got.diff ?? "") ? "An empty file." : got.diff ? "No line changed, only the file's name or rights." : "Nothing changed in this file.") });
   }
 }
 /** Where the open file differs from the last commit. */
@@ -268,7 +269,7 @@ function key(e: KeyboardEvent): void {
   // In a file Esc closes only what lies over the text: hands that know vi press it all the time.
   if (e.key === "Escape") { if (now.view === "file") used = editing()?.escape() || mine; else if (closeFind()) { /* it did it */ } else close(); }
   else if (!mine) used = false;
-  else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") { if (body()?.sheet) openFind(); else if (editing()) editing()?.find(); else used = false; }
+  else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && isKey(e, "f")) { if (body()?.sheet) openFind(); else if (editing()) editing()?.find(); else used = false; }
   else used = false;
   if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
 }

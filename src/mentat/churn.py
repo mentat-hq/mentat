@@ -311,7 +311,7 @@ class RereadGuard:
         h = self._hash(p)
         rec = self.files.get(path)
         if rec is None or rec["hash"] != h:
-            rec = self.files[path] = {"hash": h, "reads": []}
+            rec = self.files[path] = {"hash": h, "reads": [], "ends": {}}
         return rec
 
     def check(self, args: dict, p: Path | None) -> str:
@@ -324,6 +324,7 @@ class RereadGuard:
         rec = self._rec(path, p)
         if not rec["hash"]:
             return ""
+        b = min(b, rec["ends"].get(a, b))   # a read from here showed no more than that, and wouldn't now
         covered = sum(1 for n in range(a, b + 1)
                       if sum(1 for x, y, _ in rec["reads"] if x <= n <= y) >= self.LIMIT)
         if covered < self.COVER * (b - a + 1):
@@ -337,12 +338,14 @@ class RereadGuard:
         path, r = str(args.get("path") or ""), self._range(args)
         if r is None or not path or not result or result.startswith(("error", "NOT ", "Already")):
             return
-        shown = [int(m[1]) for ln in result.splitlines() if (m := re.match(r"\s*(\d+) ", ln))]
+        asked, shown = r[1], [int(m[1]) for ln in result.split("\n") if (m := re.match(r"\s*(\d+) ", ln))]
         if shown and r[0] <= shown[-1] < r[1]:
             r = (r[0], shown[-1])   # of a huge file only what fits is shown, and the next lines are still unread
         self.pointed.pop(path, None)
         rec = self._rec(path, p)
         rec["reads"].append((r[0], r[1], skeleton(result)))
+        if r[1] < asked:
+            rec["ends"][r[0]] = r[1]
         self._last = (path, r[0], r[1], rec["hash"])
 
     def bind(self, msg: dict) -> None:

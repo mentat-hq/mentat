@@ -58,6 +58,7 @@ _ALONE = re.compile(r"-[AtqXx1bLnSswNBrvHE]*\w")  # psql -tAc: letters that take
 _ASKED_ABOUT = {"which", "type", "man", "whereis", "command"}
 _VALUE = re.compile(r"\$(\w+)|\$\{(\w+)\}")
 _CAT = re.compile(r"\$\(\s*(?:cat\s|<)\s*([^\s()|;&]+)\s*\)")
+_HIDES = re.compile(r"[$`*?{]|\[[^\s\[]")
 _STARTS_UNSEEN = re.compile(r"(?:^|;)\s*[$`]")
 _MOST = 5_000_000
 UNSEEN = "it runs database code that mentat can't read first"
@@ -157,7 +158,8 @@ def _files(name: str, folders: list[Path]) -> list[Path]:
 
 def destroys(command: str, folders: list[Path], _depth: int = 0) -> str:
     """Why this command needs a card, or ""."""
-    if not _TOOL.search(command):
+    bare = re.sub(r"\\\n|['\"\\]", "", command)  # p"s"ql is psql, and what $X or a wildcard starts is only known in _look
+    if not (_TOOL.search(command) or _TOOL.search(bare) or _HIDES.search(bare)):
         return ""
     try:
         return _look(command, folders, _depth)
@@ -258,6 +260,14 @@ def _look(command: str, folders: list[Path], depth: int) -> str:
             continue
         named = [Path(w).name.lower().removesuffix(".exe") for w in words]
         tools = [n for n in named if n in _TOOLS]
+        if not tools:  # P=psql; $P -c ...
+            for at, full in ((n, f.split()) for n, w in enumerate(words) if "$" in w and not re.search(r"\s", w) for f in filled(w)):
+                if tools := [n for w in full if (n := Path(w).name.lower().removesuffix(".exe")) in _TOOLS]:
+                    words = [*words[:at], *full, *words[at + 1:]]
+                    named = [Path(w).name.lower().removesuffix(".exe") for w in words]
+                    break
+        if not tools and words and _HIDES.search(words[0]) and (found := _in(" ".join(words[1:]))):  # it can be any program
+            return f"it may delete data in a database: {found}"
         if not tools:  # bash -c 'psql ...'
             if why := next((y for w in words[1:] if depth < 3 and re.search(r"\s", w) and (y := destroys(w, folders, depth + 1))), ""):
                 return why

@@ -35,6 +35,8 @@ export interface Spec {
   ollama?: Engine;
   model?: string;
   agentVersion?: string;
+  back?: string;  // the release before this one
+  notes?: string;  // the web page about this one
 }
 export interface State { type: "state"; sections: { id: string; title: string; rows: Spec[] }[]; models?: string[] }
 

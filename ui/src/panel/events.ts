@@ -14,7 +14,7 @@ export interface Preset { name: string; label: string; about?: string }
 export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string; note?: string }
 /** What the agent keeps with a chat (src/mentat/chatrecord.py), as far as the panel shows it. Times are in seconds. */
 export interface PastJob { n: number; title: string; mid: string; state: string; ended: number; branch: string; pr: string }
-export interface ChatRecord { jobs: PastJob[] }
+export interface ChatRecord { jobs: PastJob[]; files?: string[] }
 export interface PastChat { id: string; title: string; ts: number }
 export interface Starter { id: string; label: string; hint?: string; icon?: string; prompt: string; pin?: boolean; source?: string; file?: string; ctx?: string }
 export interface Checkpoint { sha: string; label: string; n: number }
@@ -87,7 +87,7 @@ export interface Shapes {
   rail_style: { value?: string };
   note: { id: string; text: string };  // trouble during a run; the same id again rewrites it
   reaction: { emoji?: string; mid?: string };  // mid: the message it goes on, else the last one; no emoji takes it off
-  ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean };
+  ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean; repo?: { site: string; sure: boolean } | null };
   reply: { text: string };
   repo_hints: { dirtyCount?: number };
   /** The chat; with "run" also what its run said so far, each event as it came and when, and the messages that wait. */
@@ -116,6 +116,7 @@ export interface Shapes {
   chats_shown: { on: boolean };
   keyboard: { late?: boolean };
   sides: { split: boolean; swapped: boolean };
+  touched: { path: string };
   tool_end: { name?: string; status?: string; detail?: string };
   tool_output: { text?: string };
   tool_start: { name?: string; detail?: string };

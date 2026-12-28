@@ -3,6 +3,7 @@
 
     python3 bench/remote/public_result.py RESULT_DIR
     python3 bench/remote/public_result.py RESULT_DIR --live   # each card's and each finished run's line, as soon as it is there, until the process that started this ends
+    python3 bench/remote/public_result.py --cost CONCLUSION < JOB_LOG   # the dollars a finished run cost, or nothing when that isn't certain
 
 The files come from a rented machine whose owner could change them, and both people and agents read this output. So
 only known fields are printed, on one line each, short, and without characters that mean something to Markdown or GitHub.
@@ -80,6 +81,21 @@ def follow(folder: Path) -> None:
             time.sleep(5)
 
 
+NO_ANSWER = "no answer to the rent request"
+
+
+def cost(log: str, conclusion: str) -> float | None:
+    """What a finished run cost, from its public log (evals.yml adds these up). None: not certain, so its cap has to count."""
+    said = re.findall(r"^\S+Z Run: (.*?)\r?$", log, re.M)
+    if len(said) != 1 or said[0].startswith("cut off") or conclusion == "cancelled":
+        return None
+    if said[0] == "nothing was rented, $0":  # also what a launcher that was killed leaves behind: its own words decide
+        rented = re.search(r"^\S+Z - card ", log, re.M)  # what showed while it ran
+        return 0.0 if not rented and re.search(r"^\S+Z log: .*(could not rent any offer|no matching offer|refusing)", log, re.M) else None
+    got = re.fullmatch(r".*, \$(\d+(?:\.\d+)?)(?:, and \$(\d+(?:\.\d+)?) for machines that were no use)?", said[0])
+    return round(float(got[1]) + float(got[2] or 0), 4) if got and float(got[1]) else None
+
+
 def public(folder: Path) -> str:
     meta, verdict = load(folder / "vast.json"), load(folder / "verdict.json")
     if (last := load(folder / "status.json")) and last.get("phase") != "ended":  # the launcher was killed before it could sum up
@@ -87,6 +103,9 @@ def public(folder: Path) -> str:
         meta = {"end": f"cut off during {last.get('phase')}, see vast.ai for the cost", "cost": last.get("cost", "?"), **before}
     lines = [f"Run: {clean(meta.get('end', 'nothing was rented'), 160)}, ${clean(meta.get('cost', 0))}"
              + (f", and ${clean(meta['first_try_cost'])} for machines that were no use" if "first_try_cost" in meta else "")]
+    words = read(folder / "launcher.log")  # vast.py's own
+    if NO_ANSWER in words or meta.get("destroyed") is False or ("end" not in meta and "rented instance" in words):
+        lines[0] += ", and a machine whose cost nobody knows"
     if "end" not in meta and (log := folder / "launcher.log").exists():  # nothing ran on a rented machine: the launcher's own words
         lines += [f"log: {clean(x, 200)}" for x in log.read_text(errors="replace").splitlines()[-8:]]
     if (steps := folder / "summary.md").exists() and not any((folder / x).exists() for x in ("summary.json", "rows.jsonl")):  # an install test: its steps, and why one failed
@@ -107,5 +126,8 @@ def public(folder: Path) -> str:
 if __name__ == "__main__":
     if sys.argv[2:3] == ["--live"]:
         follow(Path(sys.argv[1]))
+    elif sys.argv[1] == "--cost":
+        got = cost(sys.stdin.read(), sys.argv[2])
+        print("" if got is None else got)
     else:
         print(public(Path(sys.argv[1])))

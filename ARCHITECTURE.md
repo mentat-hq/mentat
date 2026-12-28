@@ -150,7 +150,7 @@ only `mentat doctor` looks at it.
 
 - Rulings, each with its date and reason: [docs/decisions/](docs/decisions/README.md).
 - What mentat took from other projects and papers, and what it left: [docs/references.md](docs/references.md).
-- Names: `mentat`, `orchestrator` and `worker` are lowercase. The page calls a worker `fedaykin`.
+- Names: `mentat`, `orchestrator` and `worker` are lowercase. The prompts call a worker `fedaykin`, the page calls it Worker.
 
 ## Which test guards what
 

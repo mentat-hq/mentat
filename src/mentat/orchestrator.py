@@ -523,6 +523,7 @@ class Orchestrator:
         worker.incognito = self.ghost
         if self.record is not None:
             worker.on_saved = self.record.saved
+            worker.on_touched = self.record.touched
         ws = getattr(worker, "ws", None)
         if ws is not None:
             ws.ghost = self.ghost
@@ -660,27 +661,32 @@ class Orchestrator:
         worker from the original request (not the last failure), then a stop that says what happened."""
         if not self.busy:
             return "Nothing is running to restart."
-        n = self.restart_counts.get(kind, 0)
-        if n >= MAX_RESTARTS:
-            if self.fresh_started:
-                return self.stop_worker(f"it was restarted {n} times for the same problem, and a fresh start "
-                                        "got stuck too. Say \"start fresh\" to try again")
-            self.fresh_started, self.restart_counts = True, {}
-            self._restart_note = FRESH_NOTE
-            self.cancel.set()
+        with self.lock:
+            n = self.restart_counts.get(kind, 0)
+            if self.cancel.is_set() and self._restart_note is None:  # a Stop came first, and it holds
+                return "The run is ending: it was stopped."
+            if again := n < MAX_RESTARTS or not self.fresh_started:
+                if n < MAX_RESTARTS:
+                    self.restart_counts[kind] = n + 1
+                    told = (note or "it stopped making progress").strip()
+                else:
+                    self.fresh_started, self.restart_counts, told = True, {}, FRESH_NOTE
+                self._restart_note = told
+                self.cancel.set()
+        if not again:
+            return self.stop_worker(f"it was restarted {n} times for the same problem, and a fresh start "
+                                    "got stuck too. Say \"start fresh\" to try again")
+        if told == FRESH_NOTE:
             return (f"Starting one fresh worker from the original request: the last one was restarted {n} times "
                     "for the same problem.")
-        self.restart_counts[kind] = n + 1
-        self._restart_note = (note or "it stopped making progress").strip()
-        self.cancel.set()
-        return f"Restarting the worker with a fresh context ({self._restart_note})."
+        return f"Restarting the worker with a fresh context ({told})."
 
     def stop_worker(self, why: str = "") -> str:
         if not self.busy:
             return "Nothing is running."
-        self._restart_note = None
-        self.stop_reason = why
-        self.cancel.set()
+        with self.lock:
+            self._restart_note, self.stop_reason = None, why
+            self.cancel.set()
         return "Stopping the worker" + (f": {why}." if why else ".")
 
     @property
@@ -757,7 +763,7 @@ class Orchestrator:
         """While a worker runs, step in on its own when it stops moving: first retry the stuck step, on the
         next stall start a fresh worker with a note (at most MAX_RESTARTS), then stop and say why.
         The worker's transcript gets a line per action, the chat a short note (_tell)."""
-        stalls, seen_restarts, told = 0, 0, {}
+        stalls, seen_restarts, told, stalled_at = 0, 0, {}, 0.0
         while self.busy:
             time.sleep(STALL_SECONDS / 60 if STALL_SECONDS < 60 else 1.0)
             act = getattr(self.ui, "last_activity", None)
@@ -781,7 +787,9 @@ class Orchestrator:
             deadline = getattr(self.ui, "command_deadline", None)
             if idle < STALL_SECONDS or (deadline is not None and time.monotonic() < deadline):
                 continue  # a command still inside its own timeout is working, even when it prints nothing (#315)
-            stalls += 1
+            if act - stalled_at > 2 * STALL_SECONDS:  # it worked on for a while since: a new trouble, not the same one
+                stalls = 0
+            stalls, stalled_at = stalls + 1, time.monotonic()
             what = self.status_line() or "no detail"
             if stalls == 1:
                 self.ui.info(f"(conductor: no progress for {int(idle)}s, retrying the stuck step)")
@@ -1664,13 +1672,15 @@ class Orchestrator:
                 stopped = None
             except agent_mod.Cancelled as e:
                 summary, plan, stopped = "", None, e
-            note, self._restart_note = self._restart_note, None
+            with self.lock:  # in one go: a Stop pressed between the two would be cleared away
+                note, self._restart_note = self._restart_note, None
+                if note is not None:
+                    self.cancel.clear()
             if note is None:
                 if stopped is not None:
                     raise stopped  # a Stop
                 break
             self.restarts += 1
-            self.cancel.clear()
             self.was_cancelled = False
             if hasattr(self.ui, "last_activity"):
                 self.ui.last_activity = time.monotonic()

@@ -221,7 +221,7 @@ def test_no_new_file_and_only_normal_ones(place, monkeypatch):
 def test_what_is_not_text_or_too_big_is_refused(place):
     refused(put(place[1], "a.png", b"\x89PNG\0\0"), place)
     refused(put(place[1], "n.txt"), place, text="a\0b")
-    refused(put(place[1], "u.txt", "a\n".encode("utf-16-le")), place)
+    refused(put(place[1], "u.txt", "a\0\n".encode("utf-16-le")), place)
     refused(put(place[1], "big.txt", b"a" * (filesave.MOST + 1)), place)
     refused(put(place[1], "f.txt"), place, "a" * (filesave.MOST + 1))
     assert "line 2" in str(refused(put(place[1], "w.txt", b"caf\xe9\n"), place, "a\n\u4e2d\n"))

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import difflib
 import getpass
 import json
@@ -31,14 +32,15 @@ if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
 from .cmdrules import GIT
-from .approvals import (auto_zones, ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, in_hands_off, read_guard_log,
-                        runs_unasked, sandbox_argv, scratch_for, scratch_note, scratch_path)
+from .approvals import (auto_zones, ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, in_hands_off, outside_path, read_guard_log,
+                        runs_most, runs_unasked, sandbox_argv, scratch_for, scratch_note, scratch_path)
 
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
              "dist", "build", ".next", ".cache", ".tox", ".idea", ".vscode"}
 
 MAX_TOOL_OUTPUT = 8000  # characters of a tool result sent to the model
+COMMAND_NOTES = 2500    # room beside a command's output for its exit code, its notes and the end of a first try
 
 MAX_COMMAND_SECONDS = 1800  # hard ceiling on any run_command timeout, whatever the model asks for
 
@@ -136,6 +138,18 @@ def _kill_tree(proc: subprocess.Popen) -> None:
 
 _WARNING_RX = re.compile(r"\bwarn(?:ing)?s?\b|\w+Warning\b", re.I)
 
+def fit_result(tool: str, result: str) -> str:
+    """A tool's answer as the model gets it. run_command cuts its own output and adds its exit code and its notes to that,
+    so cutting at the same length again took the last lines, often the test result. A command's answer keeps both ends:
+    the exit code is in the first lines, also after a second try."""
+    if tool not in ("run_command", "remote_exec", "remote_job_status"):
+        return result if len(result) <= MAX_TOOL_OUTPUT else result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
+    if len(result) <= MAX_TOOL_OUTPUT + COMMAND_NOTES:
+        return result
+    head = result[:COMMAND_NOTES]
+    return f"{head[:head.rfind(chr(10))] if chr(10) in head else head}\n...(output cut here)...\n{result[-MAX_TOOL_OUTPUT:]}"
+
+
 def warning_note(output: str) -> str:
     """A reminder appended to command output that contains warnings, so small models don't skip them."""
     if not _WARNING_RX.search(output):
@@ -184,7 +198,7 @@ def _reindent_replacement(matched_lines: list[str], old_lines: list[str], new: s
     m0, o0 = _lead_ws(pairs[0][0]), _lead_ws(pairs[0][1])
     if m0 == o0:
         return new
-    new_lines = new.splitlines(keepends=True)
+    new_lines = lineends.split(new, ends=True)
     first_new = next((i for i, ln in enumerate(new_lines) if ln.strip()), None)
     if first_new is None:
         return new
@@ -498,6 +512,7 @@ class Workspace:
     undo: list[tuple[Path, str | None]] = field(default_factory=list)
     # undo's index -> the text before and after that edit, as on disk (None: no file)
     undo_raw: dict[int, tuple[bytes | None, bytes | None]] = field(default_factory=dict)
+    places: dict[Path, Path] = field(default_factory=dict)   # where each edited file really is
     branch_note: str = ""  # the news of a worktree or branch, until an edit's result has told the model
     unread: set[Path] = field(default_factory=set)  # changed under an edit: no write_file over it before a read of all of it
     access: "access_mod.Access | None" = None
@@ -812,6 +827,8 @@ class Workspace:
         if write and CALL_TAGS.search(rel or ""):
             raise PermissionError(f"{rel[:80]!r} is not a file name: it holds tool-call tags")
         p = self.raw_path(rel, new)
+        if write and any(map(sietch.gits_own, (p, Path(os.path.normpath(self.root / Path(rel or ".").expanduser()))))):
+            raise PermissionError(f"{rel} belongs to git itself, so no edit tool writes it. Use a git command, or tell the person what to change")
         inside = p == self.root or self.root in p.parents
         if self.access is None:
             if not inside:
@@ -863,7 +880,7 @@ class Workspace:
             shown, text = bigfile.read(p, path, max(1, int(start or 1)), None if end is None else int(end), self._stopped)
             private.read(self.seen, p, text)
             return shown
-        lines = lineends.shown(p).splitlines()
+        lines = lineends.split(lineends.shown(p))
         if not lines:
             self.unread.discard(p)
             return "(empty file)"
@@ -922,13 +939,15 @@ class Workspace:
                 self.access.saw_env(f.resolve())  # its values are masked in the answer
             try:
                 with f.open("rb") as fh:   # line by line, and a very long line in parts: the file may be gigabytes
-                    n, found = 1, 0
+                    n, found, hit, before = 1, 0, False, b""
                     while found < 50 and (part := fh.readline(1 << 20)) and not self._stopped():
-                        line = part.decode(errors="ignore").rstrip("\r\n")
-                        if rx.search(line):
+                        line = (before + part).decode(errors="ignore").rstrip("\r\n")
+                        if not hit and rx.search(line, 1 if before else 0):   # from 1, ^ is not where a part begins
                             hits.append(f"{self.rel(f)}:{n}: {line.strip()[:200]}")
-                            found += 1
-                        n += part.endswith(b"\n")
+                            found, hit = found + 1, True   # a line counts once, as in rg
+                        # Of a line that goes on, the end of this part comes along: a match can lie across the two.
+                        ends = part.endswith(b"\n")
+                        n, hit, before = n + ends, hit and not ends, b"" if ends else part[-4096:]
             except OSError:
                 continue
             if len(hits) >= 200:
@@ -961,7 +980,7 @@ class Workspace:
                 import yaml  # type: ignore[import-not-found]
                 yaml.safe_load(content)
             except ImportError:
-                for i, ln in enumerate(content.splitlines(), 1):
+                for i, ln in enumerate(lineends.split(content), 1):
                     if "\t" in ln.split("#", 1)[0]:
                         return f"\nwarning: YAML error on line {i}: tabs are not allowed for indentation"
             except Exception as e:
@@ -1006,11 +1025,12 @@ class Workspace:
         diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
         was = p.resolve()
-        self.ui.edit_outside = outside or sietch.sets_up(p, [self.root], Path.home().resolve())  # always asks, even in Auto; not by changing the mode, which may change while it waits
+        self.ui.edit_held = sietch.git_starts(p)
+        self.ui.edit_outside = asks = outside or self.ui.edit_held or sietch.sets_up(p, [self.root], Path.home().resolve())  # always asks, even in Auto; not by changing the mode, which may change while it waits
         try:
             ok = self.ui.approve_edit(self.rel(p), diff or "(no change)", old=old, new=new)
         finally:
-            self.ui.edit_outside = False
+            self.ui.edit_outside = self.ui.edit_held = False
         if not ok:
             return "The person rejected this change. Ask what they want instead, or try another approach."
         if not outside:
@@ -1032,6 +1052,11 @@ class Workspace:
             return "STOPPED by the person, nothing was written."
         # Look again: the person may have saved the file while the card waited, and git may have checked it out into the
         # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
+        place, replaced = p.resolve(), f"error: nothing written. The folder of {self.rel(p)} was replaced meanwhile."
+        lost = self.root not in place.parents and self.access is not None and self.access.where(place) == "outside"   # the root itself moves to a new worktree
+        if sietch.gits_own(place) or place != was and (outside or self.root == started and not linked or lost
+                                                            or not asks and (sietch.git_starts(place) or sietch.sets_up(place, [self.root], Path.home().resolve()))):
+            return replaced
         data = p.read_bytes() if p.exists() else None
         now, form = (None, form) if data is None else lineends.decode(data)
         there = None if now is None else lineends.plain(now)
@@ -1043,8 +1068,10 @@ class Workspace:
             raw = raw if now is None else now
         written = lineends.encode(new if old is None else lineends.keep(raw, new), form)
         before = lineends.encode(raw, form) if data is None and old is not None else data
+        if not _put(place, written):
+            return replaced
         self.undo.append((p, old))
-        p.write_bytes(written)
+        self.places[p] = place
         self.undo_raw[len(self.undo) - 1] = (before, _on_disk(p))
         if old is None:
             self.unread.discard(p)
@@ -1078,7 +1105,7 @@ class Workspace:
                 note += "\nThe editor's diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
         diff_snippet = ""
         if old is not None and diff:
-            dlines = [ln for ln in diff.splitlines() if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
+            dlines = [ln for ln in diff.split("\n") if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
             if dlines:
                 diff_snippet = "\nDiff:\n" + "\n".join(dlines[:12])
         branch_note, self.branch_note = self.branch_note, ""
@@ -1097,8 +1124,8 @@ class Workspace:
             return self._write(p, text.replace(old, new, 1)) + note
         if n == 0 and old.strip():
             # Whitespace-trimmed line fallback for local models that slip on indentation/trailing spaces
-            src_lines = text.splitlines(keepends=True)
-            old_lines = old.splitlines()
+            src_lines = lineends.split(text, ends=True)
+            old_lines = lineends.split(lineends.plain(old))
             old_norm = [ln.strip() for ln in old_lines]
             hits = [
                 i for i in range(len(src_lines) - len(old_norm) + 1)
@@ -1114,8 +1141,8 @@ class Workspace:
                 return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):])) + note
         hint = ""
         if n == 0 and old.strip():
-            first = old.splitlines()[0].strip()
-            lines = text.splitlines()
+            first = lineends.plain(old).split("\n")[0].strip()
+            lines = lineends.split(text)
             close = difflib.get_close_matches(first, [ln.strip() for ln in lines], n=2, cutoff=0.5)
             if close:
                 nums = [i + 1 for i, ln in enumerate(lines) if ln.strip() in close][:3]
@@ -1134,7 +1161,7 @@ class Workspace:
         if why := bigfile.no_edit(p, path):
             return why
         text = lineends.text(p)
-        lines = text.splitlines(keepends=True)
+        lines = lineends.split(text, ends=True)
         try:
             start, end = int(start), int(end)
         except (TypeError, ValueError):
@@ -1142,7 +1169,7 @@ class Workspace:
         if not (1 <= start <= len(lines)) or end < start - 1 or end > len(lines):
             return f"error: {path} has {len(lines)} lines; start={start}, end={end} is out of range."
         want, _ = strip_line_numbers(str(first_line))
-        want = want.splitlines()[0].strip() if want.strip() else ""
+        want = lineends.plain(want).split("\n")[0].strip() if want.strip() else ""
         have = lines[start - 1].strip()
         if want != have and re.sub(r"^\d+ ", "", want).strip() == have:
             want = have  # copied with its read_file line number
@@ -1154,7 +1181,7 @@ class Workspace:
                      " Re-read the range with read_file and retry with the current text.")
             return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
                     f"line numbers are stale.{moved}")
-        first_raw = str(first_line).splitlines()[0] if str(first_line).splitlines() else ""
+        first_raw = lineends.plain(str(first_line)).split("\n")[0]
         if first_raw.strip() != have and re.sub(r"^ *\d+(?: |$)", "", first_raw).strip() == have:
             first_raw = re.sub(r"^ *\d+(?: |$)", "", first_raw, count=1)
         new, _ = strip_line_numbers(str(new))
@@ -1166,7 +1193,7 @@ class Workspace:
         result = self._write(p, "".join(lines[:start - 1]) + repl + "".join(lines[end:]))
         if not result.startswith(("created", "updated")):
             return result
-        added = len(repl.splitlines())
+        added = len(lineends.split(lineends.plain(repl)))
         shift = added - (end - start + 1)
         note = dropped + f"\nreplaced lines {start}-{end} with {added} line(s)"
         if added:
@@ -1203,7 +1230,7 @@ class Workspace:
         created_here = any(up == p and old is None for up, old in self.undo)
         if p.is_file() and not created_here:
             try:
-                existing_lines = len(p.read_text(errors="replace").splitlines())
+                existing_lines = len(lineends.split(lineends.shown(p)))
             except OSError:
                 existing_lines = 0
             limit = self.EXISTING_WRITE_MAX_LINES_TX if edittx.enabled() else self.EXISTING_WRITE_MAX_LINES
@@ -1255,7 +1282,7 @@ class Workspace:
             # Small models sometimes "run" a file path to look at it. That only fails (or, unlisted, waits for
             # an approval nobody expects), so read it instead and say why.
             return (f"error: [fix-arg] NOT RUN: {bare} is a file, not a command. Use read_file to read a file and "
-                    f"the edit tools to change it. Here it is via read_file:\n" + self.read_file(bare))
+                    f"the edit tools to change it. Here it is via read_file:\n" + fit_result("read_file", self.read_file(bare)))
         nested = nested_run_reason(command) if getattr(self, "in_worker", False) else ""
         if nested:
             return "error: [fix-arg] NOT RUN: " + nested
@@ -1277,7 +1304,7 @@ class Workspace:
         leaks = self._secrets_in(command)
         if leaks:
             return leaks
-        if getattr(self.ui, "hands_off", None) and (why := private.stops(self.seen, self.access, command, self.stopped_sends, self.root)):
+        if runs_most(self.ui) and (why := private.stops(self.seen, self.access, command, self.stopped_sends, self.root)):
             self.stopped_sends += 1
             self.ui.info("Not run: " + why.partition("NOT RUN: ")[2].partition(". ")[0] + ".")
             return why
@@ -1388,10 +1415,14 @@ class Workspace:
                 if _reach and sietch.ROOM.left():
                     sietch.ROOM.end()
                 zones = auto_zones(self.ui) if _reach else None if _ask else getattr(self.ui, "sandbox", None)
+                if not zones and not _ask and runs_unasked(self.ui, command) and not self.ui.sandbox:  # by a rule, not by a yes
+                    for k in ("PATH", "PYTHONPATH", "NODE_PATH", "LD_LIBRARY_PATH"):
+                        if k in env and (kept := outside_path(self.ui, env.pop(k))):
+                            env[k] = kept
                 if self.access and zones:
                     sietch.ROOM.sites[str(self.access.root)] = lambda access=self.access: sites.trusted(access)
                 scratch = scratch_for(self.ui, command)
-                box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root), "own": self.access.own_vars() if self.access else frozenset()} if zones else {}
+                box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root, bool(_reach)), "own": self.access.own_vars() if self.access else frozenset()} if zones else {}
                 signin.LAST.why = ""
                 had = sietch.repositories(zones) if zones and not isinstance(zones, ReadOnly) else None  # first: it can end the room
                 argv = (None if not zones else (None if isinstance(zones, ReadOnly) else signin.beside(command, zones, self.root, self.access, env, **box))
@@ -1548,7 +1579,7 @@ class Workspace:
             out += warning_note(out)
             out += worktree_note + uv_note
             if boxed and rc == 0 and "could not write config file" in out:  # `git checkout -b x origin/main` goes on without it
-                out += sietch.note(out)
+                out += sietch.note(out, project=self.root)
             net_note = sietch.network(self.ui, out, rc != 0) if boxed and not isinstance(zones, ReadOnly) else ""
             if rc == -9 and boxed and sietch.ROOM.alone:
                 out += "\nnote: mentat ended every running command when this chat read text from outside. Run it again if you still need it."
@@ -1562,7 +1593,7 @@ class Workspace:
                           or (self.worktree.branch if self.worktree is not None else "") or "<branch>")
                     out += (f"\nnote: branch {br} is checked out in another worktree; don't retry checkout/switch. "
                             f"Commit here and push with `git push origin HEAD:{br}`.")
-                return f"FAILED (exit code {rc})\n{out}{scratch_note(self.ui, command)}{(net_note or sietch.note(out)) if boxed else ''}"
+                return f"FAILED (exit code {rc})\n{out}{scratch_note(self.ui, command)}{(net_note or sietch.note(out, project=self.root)) if boxed else ''}"
             if is_create:
                 br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")
                 if br_code == 0 and br.startswith("mentat/"):
@@ -1695,11 +1726,7 @@ class Workspace:
             self.checks_epoch.clear()
             self.checks_seen.clear()
             return self.rel(p), False
-        if before is None:
-            p.unlink(missing_ok=True)
-        else:
-            p.write_bytes(before)
-        return self.rel(p), True
+        return self.rel(p), _put(self.places.get(p, p.resolve()), before)
 
     def undo_last(self) -> str | None:
         return self._undo_one()[0] if self.undo else None
@@ -1747,6 +1774,31 @@ class Workspace:
         for name in [n for n, at in self.checks_epoch.items() if at > self._last_edit(self._checked(n)[0])]:
             del self.checks_epoch[name]
             self.checks_seen.pop(name, None)
+
+def _put(place: Path, data: bytes | None) -> bool:
+    """Write the file, or remove it (None), in the very folder that was checked. False when another one is in its place by now:
+    a program can put a link there at any moment."""
+    if not os.path.isdir("/proc/self/fd"):  # not Linux
+        place.unlink(missing_ok=True) if data is None else place.write_bytes(data)
+        return True
+    if data is None and not place.parent.is_dir():
+        return True
+    folder = os.open(place.parent, os.O_PATH | os.O_DIRECTORY)
+    try:
+        if os.readlink(f"/proc/self/fd/{folder}") != str(place.parent):
+            return False
+        if data is None:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(place.name, dir_fd=folder)
+        elif os.path.islink(f"/proc/self/fd/{folder}/{place.name}"):
+            return False
+        else:
+            with open(place.name, "wb", opener=lambda name, how: os.open(name, how | os.O_NOFOLLOW, 0o666, dir_fd=folder)) as f:
+                f.write(data)
+        return True
+    finally:
+        os.close(folder)
+
 
 def _on_disk(p: Path) -> bytes | None:
     try:

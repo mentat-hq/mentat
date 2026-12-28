@@ -9,7 +9,7 @@ on:
       run: {description: "Run name: small letters, digits, dashes", required: true}
       what: {description: "What runs", type: choice, options: [install-test, tasks, decision-test], default: install-test}
       code: {description: "Code to test: a branch or full commit, merged or not", default: main}
-      pr: {description: "Pull request the code is on: its evals share $5 in total. Empty: $10 a day for all others"}
+      pr: {description: "Pull request the code is on: its evals share $5 in total. Empty: $20 a day for all others"}
       only: {description: "tasks: ids, comma-separated, at most 7"}
       plan: {description: "decision-test: its plan, bench/ladder/NAME.py in that code"}
       tier: {description: "Card", type: choice, options: [low, 4060ti, "3090", high, "5090", cores], default: low}
@@ -76,13 +76,13 @@ jobs:
           echo "testing $CODE at $commit"
           sudo apt-get update -qq && sudo apt-get install -y -qq age zstd rsync >/dev/null
           uv tool install -q vastai==1.15.1 --exclude-newer 2026-12-20  # the date pins what it depends on, too
-      - name: At most $5 for a pull request, or $10 in 24 hours
+      - name: At most $5 for a pull request, or $20 in 24 hours
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |  # adds up what earlier runs were allowed to cost, not what they did cost; a run without a readable cap counts as $1
+        run: |  # adds up what earlier runs cost, or were allowed to cost while that is not certain; one without a readable cap counts as $1
           [ "$GITHUB_RUN_ATTEMPT" = 1 ] || { echo "a re-run isn't counted: start a new run"; exit 1; }
           sleep 60  # runs started moments ago may not be in GitHub's list yet; if this one still isn't, it can't count
-          limit=10 since=$(date -u -d '24 hours ago' +%FT%TZ)
+          limit=20 since=$(date -u -d '24 hours ago' +%FT%TZ)
           if [ -n "$PR" ]; then  # wrong: refused, since later runs count this one where its title says
             limit=5 since=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open").created_at')
             [ -n "$since" ] || { echo "pull request $PR is not open"; exit 1; }
@@ -90,17 +90,28 @@ jobs:
               { echo "the code under test is not on pull request $PR"; exit 1; }
           fi
           runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/evals.yml/runs?per_page=100&created=%3E%3D$since")
-          free=  # runs that ended without reaching the step that rents, in any attempt: they cost nothing
-          for id in $(jq --argjson me "$GITHUB_RUN_ID" '.workflow_runs[] | select(.id < $me and .status == "completed" and .conclusion != "success") | .id' <<<"$runs"); do
-            rented=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=all&per_page=100" --jq '.total_count == 0 or
-              any(.jobs[]; .conclusion != "skipped" and all(.steps[]?; .name != "Rent, run, destroy" or .conclusion != "skipped"))')
-            [ "$rented" != false ] || free+="$id,"
-          done
-          used=$(jq --argjson me "$GITHUB_RUN_ID" --arg pr "$PR" --argjson free "[${free%,}]" 'if .total_count > 100 or all(.workflow_runs[]; .id != $me) then 100 else
-            [.workflow_runs[] | select(.id < $me and (.id | IN($free[]) | not))
-              | (.display_title | capture("\\((PR (?<pr>[1-9][0-9]*), )?up to \\$(?<cap>[0-9](\\.[0-9]+)?)\\)$")) // {pr: null, cap: "1"}
-              | select((.pr // "") == $pr) | [(.cap | tonumber), 1] | min] | add // 0 end' <<<"$runs")
-          echo "\$$used of \$$limit already allowed for ${PR:+pull request }${PR:-runs without a pull request in 24 hours}, this run asks for up to \$$CAP"
+          [ "$(jq .total_count <<<"$runs")" -le 100 ] || { echo "over 100 eval runs since $since, more than this step can count"; exit 1; }
+          title='((.display_title | capture("\\((PR (?<pr>[1-9][0-9]*), )?up to \\$(?<cap>[0-9](\\.[0-9]+)?)\\)$")) // {pr: null, cap: "1"})'
+          real='{}'  # what ended runs did cost, by id. Any doubt, or no answer from GitHub: left out, so the cap counts
+          while read -r id ended; do
+            # "free": it never reached the step that rents, in any attempt. A number: its only job, whose cards are surely gone.
+            job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=all&per_page=100" --jq 'if .total_count == 0 then "?"
+              elif all(.jobs[]; .conclusion == "skipped" or any(.steps[]?; .name == "Rent, run, destroy" and .conclusion == "skipped")) then "free"
+              elif .total_count == 1 and any(.jobs[0].steps[]?; .name == "No card of this run is left" and .conclusion == "success") then .jobs[0].id else "?" end' | tr -d '"') || continue
+            cost=
+            if [ "$job" = free ] && [ "$ended" != success ]; then
+              cost=0
+            elif [ -z "$PR" ] && [[ $job =~ ^[0-9]+$ ]]; then  # a pull request's $5 stays a sum of caps
+              cost=$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" | python3 bench/remote/public_result.py --cost "$ended") || continue
+            fi
+            [ -z "$cost" ] || real=$(jq -c --arg id "$id" --argjson cost "$cost" '.[$id] = $cost' <<<"$real")
+          done < <(jq -r --argjson me "$GITHUB_RUN_ID" --arg pr "$PR" '.workflow_runs[] | select(.id < $me and .status == "completed" and
+            ('"$title"'.pr // "") == $pr and ($pr == "" or .conclusion != "success")) | "\(.id) \(.conclusion)"' <<<"$runs")
+          used=$(jq --argjson me "$GITHUB_RUN_ID" --arg pr "$PR" --argjson real "$real" 'if all(.workflow_runs[]; .id != $me) then 100 else
+            [.workflow_runs[] | select(.id < $me) | $real[.id | tostring] as $cost
+              | '"$title"'
+              | select((.pr // "") == $pr) | $cost // ([(.cap | tonumber), 1] | min)] | add // 0 | . * 10000 | round / 10000 end' <<<"$runs")
+          echo "\$$used of \$$limit spent or still allowed for ${PR:+pull request }${PR:-runs without a pull request in 24 hours}, this run asks for up to \$$CAP"
           awk -v used="$used" -v cap="$CAP" -v limit="$limit" 'BEGIN {exit !(used + cap <= limit + 0.000001)}'
       - name: The bucket answers, before anything is rented
         env: &store

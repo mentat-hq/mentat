@@ -86,7 +86,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 
 - The model runs on your computer. Model requests go only to your own machine; any other address
   is refused in code, and tests check this.
-- mentat itself uses the internet for setup, downloads and `mentat update`, and for pull requests: `mentat try` and
+- mentat itself uses the internet for setup, downloads and `mentat update`, to ask GitHub whether a new version is out, and for pull requests: `mentat try` and
   `mentat pr watch` ask GitHub.
   If a default model is missing, mentat downloads it when its page opens. On
   Windows, `mentat doctor` tests the connection to GitHub and the model registry.
@@ -97,7 +97,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
   command you type.
 - Another AI agent you have installed, such as Claude Code, sends what it reads to its own service. Hands-off doesn't
   start one unless you allow that agent in Settings.
-- `mentat offline on` stops mentat's own downloads of models and the engine.
+- `mentat offline on` stops mentat's own downloads of models and the engine, and the question whether a new version is out.
 - mentat has no account and sends no telemetry.
 - mentat's page answers only this computer and only you: another computer, another account on this one and a website you have
   open are refused, and tests check this.

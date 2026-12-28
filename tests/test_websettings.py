@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 import mentat
-from mentat import engine, other_agents, settings, system, websettings
+from mentat import engine, other_agents, release, settings, system, updates, websettings
 from test_webhost import answer, host, until  # noqa: F401  (host is a fixture)
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -114,8 +114,8 @@ def test_a_value_that_makes_no_sense_is_not_saved(host, key, value):  # noqa: F8
     ask(host, {"type": "ready"})
     before, proc = settings.load(), host.proc
     ask(host, {"type": "set", "key": key, "value": value})
+    until(lambda: any(m["type"] == "notice" and "not saved" in m["text"] for m in host.page))  # the state can be the late editor search's
     assert settings.load() == before and host.proc is proc and not said(host, "saved")
-    assert "not saved" in next(m for m in host.page if m["type"] == "notice")["text"]
 
 
 def test_what_was_read_before_a_save_never_arrives_after_it(host, monkeypatch):  # noqa: F811
@@ -211,6 +211,19 @@ def test_the_sites_go_to_the_agent_and_its_answer_to_the_page(host):  # noqa: F8
     until(lambda: said(host, "state") and rows(host)["info:version"]["agentVersion"] == "0.0.1")
     site = rows(host)["info:sites"]["value"]
     assert 590 < site["open"] <= 600 and site["id"] == "7" and "sites" not in host.kinds()
+
+
+def test_the_update_check_and_the_way_back(host, monkeypatch):  # noqa: F811
+    looked = []
+    monkeypatch.setattr(host.engine, "look", lambda: looked.append(settings.load()["updateCheck"]))
+    ask(host, {"type": "ready"})
+    assert rows(host)["updateCheck"]["value"] is True and rows(host)["info:version"]["back"] == rows(host)["info:version"]["notes"] == ""
+    ask(host, {"type": "set", "key": "updateCheck", "value": False}, "saved")
+    until(lambda: looked == [False])  # the notice goes at once
+    monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
+    monkeypatch.setattr(updates, "notes", lambda: "https://x/v1")
+    ask(host, {"type": "ready"})
+    until(lambda: rows(host)["info:version"]["back"] == "0.9" and rows(host)["info:version"]["notes"] == "https://x/v1")
 
 
 def test_what_the_page_does_not_do_itself(host, monkeypatch):  # noqa: F811

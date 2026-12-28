@@ -59,7 +59,8 @@ class Host:
         self._work_in(folders)
         self.engine = Engine(self)
         self.projects = Projects(self)
-        self.parts = [self.projects, Settings(self), self.engine, Files(self)]
+        self.settings = Settings(self)
+        self.parts = [self.projects, self.settings, self.engine, Files(self)]
         self._jobs, self._turn = ThreadPoolExecutor(4, "mentat-page"), ThreadPoolExecutor(1, "mentat-in-turn")
         self.port = 0  # the page's
         self.seen, self.shown = False, lambda: True  # you look at the page, as it said last; a browser still shows it
@@ -356,6 +357,8 @@ class Host:
                     self.publish(self.ready)
                     self.send({"type": "attach"})  # the chat, and its run as it stands
                 self.start()
+                self._jobs.submit(self.engine.newer)
+                self._jobs.submit(self.engine.now)
                 if self.projects.wanted:  # by a terminal: in a page that just loaded nothing is typed
                     self.on_message({"type": "project_leave", "say": "yes"})
                 if self.draft:
@@ -608,6 +611,7 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
         if not quiet:
             show(door.address(), wsl, browser)
             print("  Ctrl+C stops mentat. `mentat web` in another terminal opens the page again.", flush=True)
+        threading.Thread(target=host.engine.watch, daemon=True, name="mentat updates").start()
         done = threading.Event()
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(sig, lambda *_: done.set())

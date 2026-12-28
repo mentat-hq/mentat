@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""The notes for people who use mentat: one file per change in notes/ (notes/README.md), put together for each release.
+
+  python3 scripts/release_notes.py new TOPIC "What a user sees"     start a note
+  python3 scripts/release_notes.py need BASE [--labels a,b]         does the change since BASE need one? (pr-note.yml)
+  python3 scripts/release_notes.py text TAG LIST [--no-note 1,2]    the release's text: what is new since TAG, with
+                                                                    GitHub's own LIST of pull requests folded below
+  python3 scripts/release_notes.py short TAG                        their titles, for the terminal after an update
+
+A release has the notes that were added since the one before, or say something new. No model writes at release time.
+"""
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KINDS = {"new": "New", "better": "Better", "fixed": "Fixed", "know": "Good to know", "security": "Security"}
+TOPIC = r"[a-z0-9]+(?:-[a-z0-9]+)*"  # also the file's name
+FIELDS = {"kind", "where", "top", "ready", "covers"}
+SHIPPED = ("src/mentat/", "ui/src/", "install.sh", "install.ps1")  # what reaches a user's computer
+TITLE, TEXT, POINTS, TOP = 90, 220, 3, 3  # most characters of the title and of any other line, bullets, highlights
+ROWS = 8  # most lines under one heading in the terminal
+SAFER = "This release has security fixes."  # no note says more: people who haven't updated yet would be at risk
+NEED = 'This changes what users get. Tell them: python3 scripts/release_notes.py new TOPIC "What a user sees" (notes/README.md). Nothing they would notice? Add the label no-note (here: --label no-note).'
+
+
+@dataclasses.dataclass
+class Note:
+    kind: str
+    title: str = ""
+    text: str = ""
+    points: tuple[str, ...] = ()
+    where: str = ""  # an id in src/mentat/capabilities.json
+    top: bool = False
+    ready: bool = True
+    covers: frozenset[int] = frozenset()  # pull requests from before, which had no note
+
+
+def places() -> dict[str, dict]:
+    return {row["id"]: row for row in json.loads((ROOT / "src/mentat/capabilities.json").read_text(encoding="utf-8"))["capabilities"]}
+
+
+def parse(raw: str) -> Note:
+    """ValueError says what is wrong with it."""
+    head, _, body = raw.strip().partition("\n\n")
+    fields: dict[str, str] = {}
+    for line in head.splitlines():
+        key, colon, value = (x.strip() for x in line.partition(":"))
+        if not colon or key not in FIELDS or key in fields or not value:
+            raise ValueError(f"{line!r} isn't one of the lines `{'`, `'.join(sorted(FIELDS))}: ...`, each at most once")
+        fields[key] = value
+    kind = fields.get("kind", "")
+    if kind not in KINDS:
+        raise ValueError(f"kind is one of {', '.join(KINDS)}")
+    for key in ("top", "ready"):
+        if fields.get(key, "yes") not in ("yes", "no"):
+            raise ValueError(f"{key} is yes or no")
+    if not re.fullmatch(r"(\d+( \d+)*)?", fields.get("covers", "")):
+        raise ValueError("covers is numbers of pull requests with a space between")
+    if fields.get("where") and fields["where"] not in places():
+        raise ValueError(f"where: {fields['where']} is no id in src/mentat/capabilities.json")
+    lines = [line.strip() for line in body.splitlines() if line.strip()]
+    if kind == "security":
+        if lines or fields.keys() - {"kind", "ready", "covers"}:
+            raise ValueError("a security note has no text: the release says one fixed sentence")
+        return Note(kind, ready=fields.get("ready") != "no", covers=_numbers(fields))
+    points = tuple(line[2:] for line in lines if line.startswith("- "))
+    words = [line for line in lines if not line.startswith("- ")]
+    if not 1 <= len(words) <= 2 or lines[:len(words)] != words:
+        raise ValueError("after an empty line: a title, then at most one line of text, then at most 3 lines that start with '- '")
+    if len(points) > POINTS:
+        raise ValueError(f"at most {POINTS} bullets")
+    if len(words[0]) > TITLE or words[0][-1] in ".?!:":
+        raise ValueError(f"the title has at most {TITLE} characters and no full stop or other sign at its end")
+    if long := next((x for x in (*words[1:], *points) if len(x) > TEXT), ""):
+        raise ValueError(f"over {TEXT} characters: {long[:40]}...")
+    if not all(line.isprintable() for line in lines):
+        raise ValueError("a sign that can't be seen: a terminal would obey it")
+    if re.search(r"<|\]\(|//|(?<!\w)@\w", body):
+        raise ValueError("no HTML, links, web addresses or @names")
+    return Note(kind, words[0], words[1] if words[1:] else "", points, fields.get("where", ""), fields.get("top") == "yes", fields.get("ready") != "no", _numbers(fields))
+
+
+def _numbers(fields: dict[str, str]) -> frozenset[int]:
+    return frozenset(int(n) for n in fields.get("covers", "").split())
+
+
+def is_note(path: str) -> bool:
+    return re.fullmatch(rf"notes/{TOPIC}\.md", path) is not None
+
+
+def needs(files: list[str], labels: set[str]) -> bool:
+    return "no-note" not in labels and any(f.startswith(SHIPPED) for f in files) and not any(is_note(f) for f in files)
+
+
+def _git(*args: str, cwd: Path) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout
+
+
+def since(tag: str, root: Path = ROOT) -> tuple[list[Note], dict[int, list[str]]]:
+    """The notes of the release after `tag`, the newest first, and each pull request in it with its files."""
+    paths: dict[str, None] = {}
+    pulls: dict[int, list[str]] = {}
+    for commit in _git("log", "--first-parent", "--no-renames", "--name-only", "--format=%x00%s", f"{tag}..HEAD", cwd=root).split("\0")[1:]:
+        subject, *files = [x for x in commit.splitlines() if x]
+        if m := re.search(r"\(#(\d+)\)$", subject):
+            pulls[int(m[1])] = files
+        paths.update(dict.fromkeys(f for f in files if is_note(f)))
+    old = set(_git("ls-tree", "--name-only", tag, "notes/", cwd=root).splitlines())
+    told = {p: _git("show", f"{tag}:{p}", cwd=root) for p in paths if p in old}
+    now = {p: (root / p).read_text(encoding="utf-8") for p in paths if (root / p).exists()}
+    return [parse(raw) for p, raw in now.items() if p not in told or _said(raw) != _said(told[p])], pulls
+
+
+def _said(raw: str) -> tuple[str, bool]:
+    """What a release prints of it: another `where`, say, isn't news."""
+    head, _, body = raw.strip().partition("\n\n")
+    return " ".join(body.split()), "ready: no" in head
+
+
+def _line(note: Note) -> str:
+    return "\n".join([f"- **{note.title}.**{' ' + note.text if note.text else ''}", *(f"  - {p}" for p in note.points)])
+
+
+def text(notes: list[Note], pulls: dict[int, list[str]], listed: str, unnoticed: set[int]) -> str:
+    ready = [n for n in notes if n.ready]
+    top = [n for n in ready if n.top][:TOP]
+    out = [f"### {n.title}\n" + "\n".join(filter(None, [n.text and n.text + "\n", *(f"- {p}" for p in n.points)])) for n in top]
+    for kind, title in KINDS.items():
+        if kind == "security":
+            continue
+        if some := [_line(n) for n in ready if n.kind == kind and not any(n is t for t in top)]:
+            out.append(f"### {title}\n" + "\n".join(some))
+    # A change without a note keeps its title, so that nothing is missing. An unfinished one's note says nothing yet
+    told = unnoticed.union(*(n.covers for n in notes))
+    rows = {int(m[1]): line for line in listed.splitlines() if (m := re.search(r"/pull/(\d+)$", line.strip()))}
+    if left := [re.sub(r"^\* (.*) by @\S+ in \S+$", r"- \1", rows[n]) + f" (#{n})" for n in rows if n not in told and (n not in pulls or needs(pulls[n], set()))]:
+        out.append(f"### {'Also changed' if out else 'Changed'}\n" + "\n".join(left))
+    if any(n.kind == "security" for n in ready):
+        out.insert(0, SAFER)
+    return "\n\n".join([*(x.rstrip() for x in out), f"<details><summary>All {len(rows)} changes</summary>\n\n{listed.strip()}\n\n</details>"]) + "\n"
+
+
+def short(notes: list[Note]) -> str:
+    """In the wheel as news.txt: `mentat update` prints it (cli.py)."""
+    ready = [n for n in notes if n.ready]
+    rows = {"What's new": [n for n in ready if n.top][:TOP]}
+    for n in ready:
+        if n.title and not any(n is t for t in rows["What's new"]):
+            rows.setdefault("What's new" if n.kind in ("new", "better") else KINDS[n.kind], []).append(n)
+    out = [SAFER] if any(n.kind == "security" for n in ready) else []
+    for title in ("What's new", KINDS["fixed"], KINDS["know"]):
+        if some := rows.get(title):
+            out += [f"{title}:", *(f"  - {n.title}" for n in some[:ROWS])]
+            out += [f"  - and {len(some) - ROWS} more"] if len(some) > ROWS else []
+    return "".join(f"{line}\n" for line in out)
+
+
+def start(topic: str, title: str) -> Path:
+    path = ROOT / "notes" / f"{topic}.md"
+    if not re.fullmatch(TOPIC, topic) or path.exists():
+        raise ValueError(f"{path.name} exists: add to it" if path.exists() else "a topic is small letters, digits and dashes")
+    kind = "fixed" if re.search(r"\b(fix|no longer|stays?|keeps?)", title, re.I) else "new"
+    raw = f"kind: {kind}\n\n{title.rstrip('.')}\n"
+    parse(raw)
+    path.write_text(raw, encoding="utf-8")
+    return path
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="do", required=True)
+    p = sub.add_parser("new")
+    p.add_argument("topic")
+    p.add_argument("title")
+    p = sub.add_parser("need")
+    p.add_argument("base")
+    p.add_argument("--labels", default="")
+    p = sub.add_parser("text")
+    p.add_argument("tag")
+    p.add_argument("list", type=Path)
+    p.add_argument("--no-note", default="", help="pull requests with that label, with commas between")
+    p = sub.add_parser("short")
+    p.add_argument("tag")
+    a = ap.parse_args(argv)
+    if a.do == "new":
+        try:
+            print(f"{start(a.topic, a.title).relative_to(ROOT)}: check its kind ({', '.join(KINDS)}) and add what helps. Rules: notes/README.md")
+        except ValueError as e:
+            print(f"release_notes: {e}", file=sys.stderr)
+            return 1
+    elif a.do == "need":
+        if needs(_git("diff", "--no-renames", "--name-only", a.base, "HEAD", cwd=ROOT).splitlines(), set(a.labels.split(","))):
+            print(f"::error::{NEED}")
+            return 1
+        print("release notes: ok")
+    elif a.do == "short":
+        print(short(since(a.tag)[0]), end="")
+    else:
+        notes, pulls = since(a.tag)
+        print(text(notes, pulls, a.list.read_text(encoding="utf-8"), {int(n) for n in a.no_note.split(",") if n.strip()}), end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
