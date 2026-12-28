@@ -205,9 +205,14 @@ def adopt(info: dict) -> Trees | None:
         for name, t in info["trees"].items():
             if name not in links.of(home):
                 continue
+            kept = worktree.Worktree(Path(t["path"]), t["branch"], t["base"], Path(t["home"]), str(t.get("prefix") or ""))
+            if not worktree.placed(kept) or worktree.toplevel(links.of(home)[name]) != kept.home:
+                continue   # not where mentat put it, or another project's
             wt = worktree.adopt(t)
             if wt is None and links.of(home)[name].is_dir():
                 last = next((p["heads"][name] for p in reversed(got.points) if name in p["heads"]), t["base"])
+                if last.startswith("-"):
+                    continue
                 started = worktree.git(Path(t["home"]), "rev-parse", "--verify", "--quiet", f"worktrees/{Path(t['path']).name}/{worktree.STARTED}")[1]
                 worktree.git(Path(t["home"]), "worktree", "remove", "--force", t["path"])   # only git's note of it is left
                 worktree.git(Path(t["home"]), "worktree", "add", "-q", *(["--detach", t["path"], last] if t.get("detached") else
@@ -219,7 +224,7 @@ def adopt(info: dict) -> Trees | None:
                     wt.detached or worktree.git(wt.path, "symbolic-ref", "--short", "-q", "HEAD")[1] == wt.branch)
                     and worktree.git(wt.path, "merge-base", "--is-ancestor", heads[name], "HEAD")[0] == 0):
                 got.trees[name] = wt
-    except (KeyError, TypeError, AttributeError):
+    except (KeyError, TypeError, AttributeError, ValueError, OSError, RuntimeError):
         return None
     if not got.trees:
         return None
