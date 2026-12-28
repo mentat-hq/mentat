@@ -13,13 +13,14 @@ import shutil
 import subprocess
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
-from . import prtext, sietch, sites
+from . import prtext, sietch, sites, tagpush
 from .approvals import _HOME_CACHES, _tokenize, sandbox_argv
 
 PROTOCOLS = "https:ssh"
 _WORD = 120_000  # Linux takes no longer word on a command line, and each step in the sandbox has some 30,000 characters
-_GIT = {"push": {"-u", "--set-upstream", "-q", "--quiet", "-v", "--verbose", "--tags", "--follow-tags", "-n", "--dry-run", "--porcelain"},
+_GIT = {"push": {"-u", "--set-upstream", "-q", "--quiet", "-v", "--verbose", "--no-follow-tags", "-n", "--dry-run", "--porcelain"},
         "fetch": {"-q", "--quiet", "-v", "--verbose", "--tags", "-t", "-p", "--prune", "--all"}}
 _GH = {"pr": {"create", "view", "list", "checks", "diff", "merge", "edit", "comment", "ready", "status", "close", "reopen"},
        "issue": {"create", "view", "list", "edit", "comment", "close", "reopen", "status"},
@@ -277,6 +278,8 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
                 return _no("the repository here isn't the project's own, or commands could change its settings, so git and gh get no sign-in in it.")
             if not _listens(shutil.which("git", path=_path(zones)) or "", at):
                 return _no("git is older than 2.31 here, so git and gh get no sign-in. The person can update git.")
+            if tag := tagpush.why(text, SimpleNamespace(root=at)):  # it has asked, unless a step before made the tag
+                return _no(f"this {tag}, so it runs only with the person's yes: run the push by itself.")
             around = _env(top, zones, env)
             if around is None:
                 return None
@@ -286,6 +289,7 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
                 return _no("a program that a command left running could change this repository, so git and gh get no sign-in. Stop it first.")
             rest = _after(words) if words[0] == "git" else words[1:]
             if rest[0] == "push":
+                rest = tagpush.only_branches(rest)
                 remote = next((w for w in rest[1:] if not w.startswith("-")), "origin")
                 hook = sandbox_argv(f"sh -c {shlex.quote(_HOOK)} {shlex.quote(remote)}", zones, at, env=env, **box)
                 if hook is None:
@@ -299,7 +303,8 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
                     return None
                 feed = f"b=$({shlex.join(boxed)}; echo .) && printf %s \"${{b%.}}\" | "
             path = f"PATH={shlex.quote(_path(zones))}; export PATH; cd {shlex.quote(str(at))} && "
-            out.append(f"({path}{feed}" + shlex.join([*around, words[0], *rest[:1], *fetch, *rest[1:]]) + tail + ")")
+            line = tagpush.at_run(shlex.join([*around, words[0], *rest[:1], *fetch, *rest[1:]]), shlex.join(around))
+            out.append(f"({path}{feed}" + line + tail + ")")
             found = True
             continue
         ops = {w for w, op in step if op}
@@ -335,7 +340,7 @@ def _env(top: Path, zones: list[Path], env: dict[str, str] | None) -> list[str] 
         return None
     # The project's variables (direnv) name a sign-in at most: another one can start a program.
     changed = [k for k, v in (env or {}).items() if os.environ.get(k) != v and k not in (*sietch.SIGNIN_VARS[:4], "PATH")]
-    settings = {"core.hooksPath": "/dev/null", "core.fsmonitor": "false", "push.recurseSubmodules": "no", "log.showSignature": "false"}
+    settings = {"core.hooksPath": "/dev/null", "core.fsmonitor": "false", "push.recurseSubmodules": "no", "push.followTags": "false", "log.showSignature": "false"}
     config = [f"GIT_CONFIG_COUNT={len(settings)}", *(x for i, (k, v) in enumerate(settings.items()) for x in (f"GIT_CONFIG_KEY_{i}={k}", f"GIT_CONFIG_VALUE_{i}={v}"))]
     return ["/usr/bin/env", *(w for k in changed for w in ("-u", k)), *(f"{k}={os.environ[k]}" for k in changed if k in os.environ),
             f"GIT_ALLOW_PROTOCOL={PROTOCOLS}", "GIT_TERMINAL_PROMPT=0", "GH_PROMPT_DISABLED=1", "GH_PAGER=cat", "GIT_PAGER=cat", "GH_NO_EXTENSION_UPDATE_NOTIFIER=1",

@@ -391,6 +391,8 @@ def test_rules_saved_too_wide_before_ask_again_and_a_narrow_one_can_be_added(tmp
 
 
 DESTROYS = [
+    'git push --tags',
+    'git push --follow-tags',
     'git push --delete origin b',
     'git push origin :b',
     'git push origin --delete b',
@@ -532,8 +534,6 @@ KEEPS = [
     'git status && echo push --force',
     'git checkout -t origin/fix',
     'git commit -m "git reset"',
-    'git push --follow-tags',
-    'git push --tags',
     'git branch --contains d',
     'git checkout main 2>&1',
     'git checkout main 2>/dev/null',
