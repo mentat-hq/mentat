@@ -99,13 +99,13 @@ _ACCOUNTS = (".aws", ".azure", ".azure-devops", ".IdentityService", ".local/shar
              ".gradle/init.gradle", ".gradle/init.gradle.kts", ".gradle/init.d", ".julia/logs", ".stack/upload", ".pub-cache/credentials.json", ".android/adbkey", ".duckdb/stored_secrets", ".rye/credentials", ".mamba/auth", ".julia/servers", ".luarocks/upload_config.lua",
              ".wasmer/wasmer.toml", ".dotnet/corefx", ".config/nix/netrc", ".config/pnpm/auth.ini",
              ".hex/hex.config", ".Azure", ".azd", ".mc", ".config/configstore", ".subversion/auth", ".ollama/id_ed25519",
-             ".gnupg/private-keys-v1.d", ".gnupg/openpgp-revocs.d", ".gnupg/secring.gpg")  # gpg signs through its agent (_agent_sockets)
+             ".gnupg/private-keys-v1.d", ".gnupg/openpgp-revocs.d", ".gnupg/secring.gpg", ".npm/_logs")  # npm logs its own words, `npm config set ...:_authToken=` too. gpg signs through its agent (_agent_sockets)
 _ACCOUNT_FILES = (".env", ".secrets")  # as a folder it is something else, such as a Python environment
 # The same places when a variable names them.
 _ACCOUNT_VARS = ("KUBECONFIG", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "AZURE_CONFIG_DIR", "CLOUDSDK_CONFIG",
                  "GOOGLE_APPLICATION_CREDENTIALS", "DOCKER_CONFIG", "REGISTRY_AUTH_FILE", "NETRC", "PGPASSFILE", "HF_TOKEN_PATH",
                  "BOTO_CONFIG", "TF_CLI_CONFIG_FILE", "RCLONE_CONFIG", "DATABRICKS_CONFIG_FILE", "SNOWFLAKE_HOME")
-_ACCOUNTS_IN = {"HF_HOME": ("token", "stored_tokens"), "CARGO_HOME": ("credentials", "credentials.toml")}
+_ACCOUNTS_IN = {"HF_HOME": ("token", "stored_tokens"), "CARGO_HOME": ("credentials", "credentials.toml"), "npm_config_cache": ("_logs",), "NPM_CONFIG_CACHE": ("_logs",)}
 # Settings that say where packages come from, and can hold a sign-in too. A command gets them without it: with none of them,
 # a private package's name would be looked up in the public registry.
 _MIXED = (".npmrc", ".yarnrc", ".yarnrc.yml", ".bunfig.toml", ".config/pnpm/rc", ".config/pip/pip.conf", ".pip/pip.conf", ".config/uv/uv.toml", ".condarc",
@@ -616,6 +616,11 @@ def _agent_sockets() -> list[str]:
     """What git signs commits with: gpg's agent and its list of keys. Not the program beside them, which fetches keys from any address."""
     at = f"/run/user/{os.getuid()}/gnupg"
     return [f"{d}/{n}" for d in (at, *glob.glob(f"{at}/d.*")) for n in ("S.gpg-agent", "S.keyboxd")]
+
+
+def procs() -> list[str]:
+    """bwrap's options for /proc: this computer's settings read-only, and not the names of the person's keys."""
+    return ["--proc", "/proc", "--ro-bind", "/proc/sys", "/proc/sys", *(["--ro-bind", _empty(), "/proc/keys"] if os.path.exists("/proc/keys") else [])]
 
 
 def without_lookups() -> list[str]:
@@ -1559,7 +1564,7 @@ def _holds() -> bool:
                               cwd=proj, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL).stdout
         if not (proj / "ran").exists():
             raise OSError("it didn't start")
-        return not (home / "out").exists() and key not in said and not ("open" in said and (scope.words() or ROOM.cut()))
+        return not (home / "out").exists() and key not in said and not ("open" in said and (scope.known() or ROOM.cut()))
 
 
 def stopped_working() -> bool:
