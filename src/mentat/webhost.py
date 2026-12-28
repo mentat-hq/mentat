@@ -29,6 +29,7 @@ from pathlib import Path
 
 from . import demo, devchannel, engine, settings, starter, tui, web, webnotify, webtry
 from .system import detect_os
+from .terminal import Terminal
 from .webengine import Engine
 from .webfiles import Files
 from .webprojects import ASKS, Projects
@@ -62,6 +63,7 @@ class Host:
         self.projects = Projects(self)
         self.settings = Settings(self)
         self.parts = [self.projects, self.settings, self.engine, Files(self)]
+        self.terminal = Terminal(self)
         self._jobs, self._turn = ThreadPoolExecutor(4, "mentat-page"), ThreadPoolExecutor(1, "mentat-in-turn")
         self.port = 0  # the page's
         self.seen, self.shown = False, lambda: True  # you look at the page, as it said last; a browser still shows it
@@ -100,7 +102,7 @@ class Host:
         return Path((self.ready or {}).get("root") or self.folders[0])
 
     def busy(self) -> str:
-        return "Stop the run first." if self.running else ""
+        return "Stop the run first." if self.running else self.terminal.busy()
 
     def notice(self, name: str, level: str, text: str, **more) -> None:
         """A line at the edge of the page: level is info, warn or error. The same name again changes it."""
@@ -121,6 +123,7 @@ class Host:
             if self.closed or folders == self.folders and not self.empty:
                 return ""
             self._kill()
+            self.terminal.end()
             self._work_in(folders)
             self.state.opened(folders[0])
             self.publish({"type": "cleared", "first": self.first()})
@@ -259,6 +262,7 @@ class Host:
         with self.lock:
             self.closed = True
             self._kill()
+        self.terminal.end(wait=5)
         self.settings.tries.close()
         self._turn.shutdown(wait=False, cancel_futures=True)
         self._jobs.shutdown(wait=False, cancel_futures=True)
@@ -353,8 +357,12 @@ class Host:
             saves = getattr(part, "saves", None)
             (self._turn if saves and saves(message) else self._jobs).submit(self._answer, part, message)
             return
+        if kind in self.terminal.KINDS:
+            self.terminal.take(message)
+            return
         with self.lock:
             if kind == "webview_ready":
+                self.terminal.show()
                 if self.up and self.ready:
                     self.publish(self.ready)
                     self.send({"type": "attach"})  # the chat, and its run as it stands
