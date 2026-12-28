@@ -121,28 +121,13 @@ def _last_user_idx(messages: list[dict]) -> int:
     return -1
 
 
-def _pop_thinking(m: dict, keep: int = 0) -> int:
-    """Remove `thinking` from an assistant message in place, all but its last `keep` characters; return characters saved."""
-    if m.get("role") != "assistant" or "thinking" not in m or 0 < len(m["thinking"]) <= keep:
+def _pop_thinking(m: dict) -> int:
+    """Remove `thinking` from an assistant message in place; return characters saved."""
+    if m.get("role") != "assistant" or "thinking" not in m:
         return 0
     before = message_chars(m)
-    if keep > 0:
-        m["thinking"] = m["thinking"][-keep:]
-    else:
-        m.pop("thinking")
+    m.pop("thinking", None)
     return max(0, before - message_chars(m))
-
-
-def newest_thinking(messages: list[dict], chars: int) -> dict[int, int]:
-    """How much of each message's thinking belongs to the newest `chars` characters of it: {index: characters}."""
-    out: dict[int, int] = {}
-    for i in range(len(messages) - 1, _last_user_idx(messages), -1):
-        if chars <= 0:
-            break
-        if n := min(chars, len(messages[i].get("thinking") or "")):
-            out[i] = n
-            chars -= n
-    return out
 
 
 def strip_dead_thinking(messages: list[dict]) -> int:
@@ -426,16 +411,13 @@ def swa_block_mask(messages: list[dict], num_ctx: int, tools: list | None = None
                    high_ratio: float = SWA_HIGH_RATIO,
                    target_ratio: float = SWA_TARGET_RATIO,
                    keep_tools: int = SWA_KEEP_RECENT_TOOLS,
-                   keep_thinking: int = 0,
                    fact_fn: Callable[[dict], str] | None = None,
                    on_mask: Callable[[dict], None] | None = None) -> int:
     """Batch-mask old thinking and tool outputs once estimated prompt tokens exceed swa_high_tokens(num_ctx),
     dropping to target_ratio * num_ctx while keeping the last `keep_tools` tool outputs verbatim.
     If still above high after pass 1 (e.g. <5 huge stale tool outputs or long recent thinking),
-    drops remaining older thinking and masks older tools before the last 6 messages as a safety valve.
-    The newest `keep_thinking` characters of thinking go last of all."""
+    drops remaining older thinking and masks older tools before the last 6 messages as a safety valve."""
     strip_dead_thinking(messages)
-    stays = newest_thinking(messages, keep_thinking)
     est = estimate(messages, tools, cal)
     high = swa_high_tokens(num_ctx, high_ratio)
     if est <= high:
@@ -457,7 +439,7 @@ def swa_block_mask(messages: list[dict], num_ctx: int, tools: list | None = None
     for i in range(1, keep_asst_from):
         if est <= target:
             break
-        saved = _pop_thinking(messages[i], stays.get(i, 0))
+        saved = _pop_thinking(messages[i])
         if saved:
             est -= max(1, int(saved / cpt))
             masked += 1
@@ -476,7 +458,7 @@ def swa_block_mask(messages: list[dict], num_ctx: int, tools: list | None = None
         for i in range(1, max(1, len(messages) - 1)):
             if est <= target:
                 break
-            saved = _pop_thinking(messages[i], stays.get(i, 0))
+            saved = _pop_thinking(messages[i])
             if saved:
                 est -= max(1, int(saved / cpt))
                 masked += 1
@@ -499,10 +481,6 @@ def swa_block_mask(messages: list[dict], num_ctx: int, tools: list | None = None
                 if saved:
                     est -= max(1, int(saved / cpt))
                     masked += 1
-            for i in stays if est > high else ():
-                saved = _pop_thinking(messages[i])
-                est -= int(saved / cpt)
-                masked += bool(saved)
     return masked
 
 
