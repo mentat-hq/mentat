@@ -734,13 +734,14 @@ def cmd_update(args: argparse.Namespace) -> int:
         ok(f"mentat {__version__} is installed.{_where(m)}")
     if not r.dry_run:
         _replaced()  # before the stamp, which it may read
-        other = daemons.read_installed_stamp() != daemons.current_build()
+        stamp = daemons.read_installed_stamp()
+        other = stamp != daemons.current_build()
         updated = other and release.before(__version__)
         _warn_stale_daemons(write_stamp=True)  # idle backends of an older build restart
         _models_after_update(r)
         if sys.platform.startswith("linux"):
             from . import starter
-            if other:
+            if other and not (newest and stamp is None):  # the first `mentat update` found nothing newer: the page is this version already
                 starter.renew()
         if updated:
             _news()  # last, so that nothing pushes it out of sight

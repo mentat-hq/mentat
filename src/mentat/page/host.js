@@ -21,17 +21,39 @@
   addEventListener("beforeunload", () => { leaving = true; clearTimeout(still); still = setTimeout(stays, 3000); });  // Firefox breaks the stream before "pagehide"; a link to a download doesn't leave at all
   addEventListener("pagehide", () => { leaving = true; clearTimeout(still); });
   addEventListener("pageshow", stays);  // back from the browser's cache, and mentat may be gone
-  // It never connects again by itself: once mentat has stopped, another program could stand at its address.
+  let again = false, elsewhere = false;  // how it ended (web.py)
+  const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+  // The new version needs a moment, and its port was mentat's all the time. If it didn't start, somebody else may stand there:
+  // so it proves first that it has our key.
+  const back = async () => {
+    const key = sessionStorage.getItem(KEY) || "", enc = new TextEncoder();
+    const by = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    for (const last = Date.now() + 30000; Date.now() < last; await new Promise((r) => setTimeout(r, 300))) {
+      try {
+        const asked = hex(crypto.getRandomValues(new Uint8Array(32)));
+        const { proof } = await (await ask("/proof", JSON.stringify({ asked }), "", 20000)).json();
+        if (proof !== hex(await crypto.subtle.sign("HMAC", by, enc.encode("mentat page " + asked)))) return false;
+        await ask("/send", JSON.stringify({ type: "draft", text: document.getElementById("input")?.value ?? "" }), key, 20000);
+        return true;
+      } catch { /* not there yet */ }
+    }
+    return false;
+  };
+  // It never sends its key again by itself, but after an update: once mentat has stopped, another program could stand at its address.
   const end = async () => {
     broke = true;
     if (over || leaving) return;
     over = true;
-    sessionStorage.removeItem(KEY);
+    await new Promise((r) => setTimeout(r, 200));  // a refused message can be faster than mentat's last word
     if (document.readyState !== "complete") await new Promise((r) => window.addEventListener("load", r, { once: true }));  // the panel starts on a whole page
     const typed = window.mentatPage?.unsaved?.() ?? [];  // files with typing that isn't on the disk (ui/src/app/Editor.tsx)
+    if (again && !typed.length && await back().catch(() => false)) return location.reload();
+    sessionStorage.removeItem(KEY);
+    document.body.inert = false;
     const p = document.createElement("p");
     p.className = "page-over";
-    p.textContent = "mentat stopped or went on in another tab. Open it again to use it here.";
+    p.textContent = again ? "mentat is updated. Open it again from your apps."
+      : elsewhere ? "mentat is open in another window." : "mentat stopped or went on in another window. Open it again to use it here.";
     document.body.replaceChildren(p, ...typed.flatMap(({ path, text }) => {
       const say = document.createElement("p"), area = document.createElement("textarea");
       say.className = "page-over"; say.textContent = `${path} isn't saved. This is what you typed, to copy:`;
@@ -39,8 +61,8 @@
       return [say, area];
     }));
   };
-  const ask = async (path, body, key) => {
-    const r = await fetch(path, { method: "POST", body, headers: key ? { "X-Mentat-Key": key } : {} });
+  const ask = async (path, body, key, patience) => {
+    const r = await fetch(path, { method: "POST", body, headers: key ? { "X-Mentat-Key": key } : {}, signal: patience ? AbortSignal.timeout(patience) : null });
     if (!r.ok) throw new Error(String(r.status));
     return r;
   };
@@ -58,7 +80,9 @@
       for (const line of lines) {
         if (!line) continue;
         const m = JSON.parse(line);
-        if (m.type === "theme") { document.body.dataset.theme = m.value; theme(); } else tell(m);
+        if (m.type === "theme") { document.body.dataset.theme = m.value; theme(); }
+        else if (m.type === "over" && !over) { again = !!m.again; elsewhere = !again; document.body.inert = again; }  // what you typed now would be lost
+        else tell(m);
       }
     }
   };
