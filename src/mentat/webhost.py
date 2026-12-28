@@ -493,7 +493,7 @@ class Host:
         if kind == "unsteer" and "id" in m:
             return {"type": kind, "id": m["id"]}
         if kind == "revoke_rule":
-            return {"type": kind, **_only(m, "scope", "kind", "rule")}
+            return {"type": kind, **_only(m, "scope", "kind", "rule", "host")}
         if kind == "set_profile" and m.get("profile") in ("coder", "ux", "stats", "sysops"):
             return {"type": kind, "profile": m["profile"]}
         if kind == "trust_env":

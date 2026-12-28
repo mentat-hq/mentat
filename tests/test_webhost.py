@@ -71,6 +71,8 @@ def test_a_message_reaches_the_agent_with_only_the_fields_it_may_have(host):
         {"type": "approval", "id": "c1", "approved": False}]
     assert passed(host, {"type": "approval", "id": "c1", "approved": True, "remember": "chat"}) == [
         {"type": "approval", "id": "c1", "approved": True, "remember": "chat"}]
+    rule = {"type": "revoke_rule", "scope": "chat", "kind": "prefix", "rule": "docker restart", "host": "loki"}
+    assert passed(host, {**rule, "all": True}) == [rule]
 
 
 @pytest.mark.parametrize("message", [

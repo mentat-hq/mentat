@@ -80,7 +80,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 |---|---|
 | Every `mentat` command and its options | `cli.py` |
 | The chat, its input box, its menus | `termchat.py`, `tui.py`, `screen.py`, `menu.py` |
-| Slash commands | `commands.py`, `msgcmds.py`, `resume.py` |
+| Slash commands | `commands.py`, `allowed.py`, `msgcmds.py`, `resume.py` |
 | How answers and questions are drawn | `answer.py`, `asking.py`, `replytext.py`, `banner.py` |
 | Pipes and small windows | `plain.py` |
 | `mentat demo` and its tour | `demo.py`, `demo_files.py`, `tour.py` |
