@@ -119,7 +119,9 @@ _SECRET_VAR = re.compile(rf"(?i){_WORDS}|signingkey|connection_?string|auth_conf
 _QUOTED = r"\"(?:\\.|[^\"\\\n])*\"|'[^'\n]*'"
 # In a settings file, the value beside such a name: `name=x`, `name: x`, `{name = "x", ...}`, <name>x</name>, key="name" value="x"
 _SETTING = re.compile(rf"(?i)((?:{_WORDS}|_auth\b|authident|extraheader|smtppass)[\w.-]*[\"']?\s*[=:][ \t]*)({_QUOTED}|[^\n]+)")
-_ELEMENT = re.compile(rf"(?i)(<[\w.-]*(?:{_WORDS})[\w.-]*>)[^<]+(?=</)|(key=\"[^\"\n]*(?:{_WORDS})[^\"\n]*\"\s+value=\")[^\"\n]*")
+_NAMED = re.compile(rf"(?im)^([ \t]*[\w.-]+(?<!by)(?<!ask)(?:pass|pwd|publish\.key|signing\.key)[ \t]*[=:][ \t]*)({_QUOTED}|\S[^\n]*)")  # nexusPass=x
+_ELEMENT = re.compile(rf"(?i)(<[\w.-]*(?:(?:{_WORDS})[\w.-]*|pass)>)[^<]+(?=</)|(key=\"[^\"\n]*(?:{_WORDS})[^\"\n]*\"\s+value=\")[^\"\n]*"
+                      rf"|(<name>\s*[\w.-]*(?:{_WORDS}|api-key|auth(?!or))[\w.-]*\s*</name>\s*<value>)[^<]+(?=</)")  # Maven's headers
 _ASSIGNED = re.compile(rf"\b(set\s+(?:-\w+\s+)*(\w+)\s+|(\w+)=)({_QUOTED}|[^\s;&|()<>\"'`$]+)")
 # The name and password in an address, except of a server on this computer, as tests use.
 _FAR = r"(?!(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])(?:[:/?#\s\"']|$))"
@@ -502,6 +504,7 @@ def _mixed(home: Path, zones: list[Path] = ()) -> list[tuple[Path, str]]:
 
 def _cleaned(text: str, startup: bool = False) -> str:
     """The text of a settings file without the sign-ins in it. The rest has to stay as valid as it was."""
+    from . import secretscan  # late: it imports this module
     def empty(m: re.Match) -> str:
         v = m[m.lastindex]
         if startup and (not (_SECRET_VAR.search(m[2] or m[3]) or _key_text(v)) or v[0] != "'" and re.search(r"[$`]", v)) or v.startswith("$"):
@@ -516,7 +519,9 @@ def _cleaned(text: str, startup: bool = False) -> str:
     text = "".join(ln if startup and re.search(r"(?i)_proxy", ln) else _LOGIN.sub("", ln) for ln in text.splitlines(True))
     if startup:
         return _ASSIGNED.sub(empty, text)
-    text = _ELEMENT.sub(lambda m: m[1] or m[2], _SETTING.sub(empty, text))
+    text = _ELEMENT.sub(lambda m: m[1] or m[2] or m[3], _NAMED.sub(empty, _SETTING.sub(empty, text)))
+    for rx in secretscan.RULES.values():  # a key says what it is, whatever its name
+        text = "".join(rx.sub("", ln) if len(ln) < 5000 else ln for ln in text.splitlines(True))
     return re.sub(r"/t/[^/\s\"']+", "", text)  # conda's sign-in stands in the path
 
 
