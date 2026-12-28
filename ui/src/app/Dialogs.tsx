@@ -16,7 +16,7 @@ export interface Item {
 }
 /** many: the button that takes the ticked ones (danger: it deletes them). tools: icons beside the title. stay: a click on a row does nothing, only its buttons do. */
 export interface Pick { title: string; hint?: string; items: Item[] | (() => Item[]); many?: string; empty?: string; danger?: boolean; tools?: Button[]; stay?: boolean }
-export interface Confirm { text: string; yes: string; icon?: IconName }
+export interface Confirm { text: string; yes: string; icon?: IconName; calm?: boolean }  // calm: nothing is lost, so Enter alone is a yes
 export interface Ask { title: string; hint?: string; check?: (v: string) => string; yes?: string }  // check: why not, or ""
 export interface PickFolder { title: string; yes: string; from?: string }  // from: the folder to start in, else home
 /** act: one thing to press, icon: drawn in place of its label. Such a line stays until it is used or closed; stays: mentat takes it away.
@@ -58,7 +58,7 @@ function show<T>(box: (done: (v: T | null) => void) => JSX.Element): Promise<T |
 }
 
 export const pick = (o: Pick): Promise<string[] | null> => show<string[]>((done) => <PickBox o={o} done={done} />);
-export const confirm = async (text: string, yes: string, icon?: IconName): Promise<boolean> => (await show<true>((done) => <ConfirmBox o={{ text, yes, icon }} done={done} />)) === true;
+export const confirm = async (text: string, yes: string, icon?: IconName, calm = false): Promise<boolean> => (await show<true>((done) => <ConfirmBox o={{ text, yes, icon, calm }} done={done} />)) === true;
 export const askText = (o: Ask): Promise<string | null> => show<string>((done) => <AskBox o={o} done={done} />);
 export const pickFolder = (o: PickFolder): Promise<string | null> => show<string>((done) => <FolderBox o={o} done={done} />);
 export { notice };
