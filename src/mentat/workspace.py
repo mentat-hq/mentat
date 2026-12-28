@@ -27,7 +27,7 @@ from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
 from .cmdoutput import Output
-from . import bigfile, outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
+from . import bigfile, envrc, outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
 from . import private, secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -127,7 +127,9 @@ def _compile_glob(glob: str):
     return _match
 
 def _kill_tree(proc: subprocess.Popen) -> None:
-    """Kill a command and everything it started (it runs in its own session/process group)."""
+    """Kill a command and everything it started (it runs in its own session/process group). A program that detached itself
+    for good, like a daemon, goes on."""
+    others = _started_by(proc.pid) if proc.returncode is None else []   # first: what is orphaned can't be told apart any more
     try:
         if os.name != "nt":
             os.killpg(proc.pid, 9)
@@ -135,10 +137,29 @@ def _kill_tree(proc: subprocess.Popen) -> None:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         pass
+    for pid in others:
+        try:
+            os.kill(pid, 9)
+        except OSError:
+            pass
     try:
         proc.kill()
     except OSError:
         pass
+
+
+def _started_by(pid: int) -> list[int]:
+    """The programs below this one, also those with a session of their own (`setsid`). Linux only."""
+    found, look = [], [pid]
+    while look:
+        at = look.pop()
+        try:
+            below = [int(p) for f in Path(f"/proc/{at}/task").glob("*/children") for p in f.read_text().split()]
+        except (OSError, ValueError):
+            continue
+        found += below
+        look += below
+    return found
 
 _WARNING_RX = re.compile(r"\bwarn(?:ing)?s?\b|\w+Warning\b", re.I)
 
@@ -496,6 +517,7 @@ def nested_run_reason(command: str) -> str:
             "worker. Check the task file and its hidden test instead (bench/selfhost/tasks.py), and say in your "
             "report that the person should run the bench.")
 
+NOT_STARTED = "STOPPED by the person before the command ran. Nothing happened."
 NOT_ON_TARGET = "error: NOT RUN:"  # the task's own branch can't be opened
 GHOST = "ghost chat"  # what git says instead of the request, which must not be saved
 
@@ -1162,6 +1184,9 @@ class Workspace:
                 return msg
         self._tell_edit(p, old, new)
         note = changed + self._syntax_note(p, new)
+        if again := envrc.edited(place, self.root):
+            self.ui.info(again)
+            note += f"\nnote: {again}"
         if tx is not None and tx.last_warning:
             note += tx.last_warning
         if tx is not None and self._stopped():
@@ -1469,9 +1494,9 @@ class Workspace:
                 approved = self.ui.approve_command(command)
             finally:
                 self.ui.force_card = False
+            if self._stopped():
+                return NOT_STARTED
             if not approved:
-                if self.cancel is not None and self.cancel.is_set():
-                    return "STOPPED by the person before the command ran. Nothing happened."
                 return "NOT RUN: the person declined this command. Nothing happened."
             try:
                 limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
@@ -1524,6 +1549,10 @@ class Workspace:
                     self.retry.clear()   # asked for before this command started, so it was not about this command
                 mine = self._as_mentat_left()
                 known, unread = [p for p, mark in self.known.items() if _own_change(command, p) and _mark(p) == mark], set(self.unread)
+                if self._stopped():   # getting the sandbox ready can take seconds
+                    if had is not None:
+                        sietch.settle(zones, had)
+                    return NOT_STARTED
                 sietch.ROOM.let(_reach)
                 if had is not None:
                     sietch.tell(zones, had)

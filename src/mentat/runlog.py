@@ -56,7 +56,7 @@ class RunLog:
                 self._steers[msg.get("id")] = {"text": msg.get("text"), "images": msg.get("images")}
             elif kind == "unsteer":
                 self._steers.pop(msg.get("id"), None)
-            elif kind in ("approval", "answer"):
+            elif kind in ("approval", "answer") and type(msg.get("id")) is int:
                 self.answered(msg.get("id"))
         return kind == "attach"
 

@@ -787,6 +787,8 @@ class SSHManager:
         while True:
             if ACTIVITY.stopping(run_id):  # while a card was open: what was typed there starts nothing
                 return ""
+            if self.cancel is not None and self.cancel.is_set():  # the same for the main Stop, also for what it lets finish once it runs
+                return f"STOPPED by the person before it ran on {host}. Nothing ran."
             try:
                 res = self._run(host, sent, timeout, stdin, cancel)
             except subprocess.TimeoutExpired:
@@ -850,7 +852,7 @@ class SSHManager:
         launch = (f"mkdir -p {d} && chmod 700 {d} && if command -v tmux >/dev/null 2>&1; then tmux new-session -d -s mentat-{job} "
                   f"{shlex.quote('exec ' + inner)}; else nohup setsid {inner} >/dev/null 2>&1 < /dev/null & fi; echo started")
         out = self.remote_exec(host, launch, timeout=30, track=False)
-        if out.startswith(("FAILED", "NOT RUN", "REFUSED", "TIMED OUT")):
+        if out.startswith(("FAILED", "NOT RUN", "REFUSED", "TIMED OUT", "STOPPED")):
             raise OSError(out)
         item = {"id": job, "host": host, "what": " ".join(command.split())[:160], "kind": "job", "since": int(time.time())}
         if "sudo" in command:

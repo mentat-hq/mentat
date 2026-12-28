@@ -250,10 +250,13 @@ def test_leaving_a_ghost_chat_leaves_nothing_of_it(session, tmp_path: Path):
     chatswitch.set_ghost(session.agent, session.conductor, True)
     session.ask("ghost.txt", "x\n")
     assert session.conductor.transcript_dir is None
-    assert not session.chats.open("999")
-    assert "ghost.txt" not in str(session.conductor.messages) and not session.agent.incognito and session.conductor.transcript_dir
-    assert session.do("/undo") == "nothing to undo"
+    assert not session.chats.open("999") and session.agent.incognito   # it is gone, so nothing was left
     assert session.chats.open(next(c["id"] for c in session.chats.rows() if "a.txt" in c["title"]))
+    assert "ghost.txt" not in str(session.conductor.messages) and not session.agent.incognito and session.conductor.transcript_dir
+    chatswitch.set_ghost(session.agent, session.conductor, True)
+    session.ask("ghost.txt", "x\n")
+    chatswitch.set_ghost(session.agent, session.conductor, False)
+    assert "ghost.txt" not in str(session.conductor.messages) and session.do("/undo") == "nothing to undo"
 
 
 def test_model_profile_and_status_reach_the_conductor(session, monkeypatch):

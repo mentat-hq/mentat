@@ -10,12 +10,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import approvals, sietch, terminal, webhost
+from mentat import approvals, settings, sietch, terminal, webhost
 from mentat.webstate import State
 from test_webhost import until
 
 real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
-MARKS = re.compile(r"\x1b\]133;(\w(?:;\d+)?)\x07")
+MARKS = re.compile(r"\x1b\]133;(\w(?:;\d+)?)(?:;mentat)?\x07")
 
 
 class Page:
@@ -256,6 +256,36 @@ def test_opened_while_the_last_one_ends(page):
     assert "for the old one" not in page.text()
 
 
+@real
+def test_what_could_come_next_in_the_shells_own_folder(page, home, monkeypatch):
+    monkeypatch.setenv("MENTAT_SETTINGS", "")
+    rows = lambda line: next((m["rows"] for m in reversed(page.said) if m["type"] == "term_rows" and m["line"] == line), None)
+    (home / "dev/shop/web").mkdir(), (home / "dev/shop/web/Makefile").write_text("build:\n"), (home / "Makefile").write_text("outside:\n")
+    (home / "dev/shop/web/up").symlink_to(home)
+    page.open()
+    assert "\x1b]133;A;mentat\x07" in page.run("cd web; echo EN''D", r"END\r[^$]*mine> ")
+    page.send("ask", line="make "), page.send("ask", line=7), page.send("ask", line="make " + "x" * 600)
+    until(lambda: rows("make "))
+    assert rows("make ") == [("build ", "build", "")]
+    page.run("bash --norc -c 'read -s -p Pass; echo'& fg 2>/dev/null; true", "Pass")
+    until(lambda: page.host.terminal.shell.hides())
+    page.send("ask", line="git ch")
+    time.sleep(0.3)
+    assert rows("git ch") is None
+    page.run("", "mine> ")
+    settings.save({"suggest": False})
+    page.send("ask", line="git ch")
+    time.sleep(0.3)
+    assert rows("git ch") is None
+    settings.save({"suggest": True})
+    marks = r"133;A([^\x07]*)\x07[^$]*$"
+    assert re.search(marks, page.run("set -o vi; echo EN''D", r"END\r[^$]*mine> "))[1] == "" and re.search(marks, page.run("set -o emacs; echo EN''D", r"END\r[^$]*mine> "))[1] == ";mentat"
+    page.run("cd up; echo EN''D", "END")
+    page.send("ask", line="git ch"), page.send("ask", line="make ")
+    until(lambda: rows("make ") is not None)
+    assert "outside" not in str(rows("make "))
+
+
 def test_a_page_that_was_cut_off_hears_that_no_shell_is_left(page):
     page.host.on_message({"type": "webview_ready"})
     assert page.why() == ""
@@ -266,6 +296,14 @@ def test_an_end_before_it_has_started_counts(page):
     page.send("open", rows=24, cols=80), page.send("close")
     until(lambda: not page.on() and not page.host.terminal.shell)
     assert page.why() == "" and not sietch.ROOM.busy()
+
+
+@real
+def test_a_shell_in_vi_mode_says_so_at_its_first_prompt(page, home):
+    (home / ".inputrc").write_text("set editing-mode vi\n")
+    page.open()
+    until(lambda: "mine> " in page.text())
+    assert "133;A\x07" in page.text() and "mentat\x07" not in page.text()
 
 
 @real

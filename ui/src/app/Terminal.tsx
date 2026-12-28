@@ -1,9 +1,9 @@
 // The person's own shell in the column beside the chat (src/mentat/terminal.py), under the open file or as all of the column.
 // Hiding it leaves the shell running, the x ends it. The screen itself is in ../term, loaded with the first shell.
-import { createSignal, flush, onSettled, Show } from "solid-js";
+import { createSignal, flush, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { isKey } from "../shared/keys";
-import type { Mark, Screen } from "../term/term";
+import type { List, Mark, Row, Screen } from "../term/term";
 import { confirm } from "./Dialogs";
 import { FileIcon } from "./fileicons";
 import { column } from "./Files";
@@ -20,6 +20,7 @@ const [says, setSays] = createSignal({ folder: "", own: false, note: "", why: ""
 const [mark, setMark] = createSignal<Mark | null>(null);  // beside a command
 const [copied, setCopied] = createSignal(false);
 const [sought, setSought] = createSignal<string | null>(null);  // null: no find line
+const [list, setList] = createSignal<List | null>(null);  // what could come next in the command that is typed
 const [found, setFound] = createSignal("");
 let pane: HTMLElement | undefined, box: HTMLDivElement | undefined, screen: Screen | null = null;
 let typed = 0, seen = 0, asking = false, ticks = 0;
@@ -52,7 +53,7 @@ async function open(): Promise<void> {
     if (!box || !shown()) return;
     if (!window.mentatTerm) { say({ why: "The terminal didn't load." }); return; }
     screen ??= new window.mentatTerm.Screen(box, { onKeys: type, onSize: (rows, cols) => { if (runs()) post({ type: "term_size", turn: its, rows, cols }); }, onLink: link,
-      onMark: (now) => { setMark(now); flush(); }, onFound: (now) => { setFound(now); flush(); }, onCopied: () => { tick(true); clearTimeout(ticks); ticks = window.setTimeout(() => tick(false), 1200); } });
+      onMark: (now) => { setMark(now); flush(); }, onFound: (now) => { setFound(now); flush(); }, onAsk: (line) => post({ type: "term_ask", turn: its, line }), onList: (now) => { setList(now); flush(); }, onCopied: () => { tick(true); clearTimeout(ticks); ticks = window.setTimeout(() => tick(false), 1200); } });
   } else if (runs()) { screen.fit(); return; }
   say({ why: "" });
   screen.fit();
@@ -132,6 +133,17 @@ function moved(e: PointerEvent): void {
 const Button = (p: { icon: "out" | "close" | "again" | "hide" | "find" | "copy" | "done"; tip: string; cls?: string; press: () => void }): JSX.Element =>
   <button type="button" class={["fv-btn", p.cls]} aria-label={p.tip} data-tip={p.tip} onClick={() => p.press()}><FileIcon name={p.icon} /></button>;
 
+const isRow = (r: unknown): r is Row => Array.isArray(r) && r.length === 3 && r.every((x) => typeof x === "string");
+/** What could come next. Its texts come from the lists of tools and from the project: they are only text here. */
+const Next = (p: { its: List }): JSX.Element =>
+  <div class="tm-next" role="listbox" aria-label="Suggestions" style={{ top: p.its.top + "px", left: `max(8px, min(${p.its.left - 1}px, 100% - 408px))` }} onPointerDown={(e) => e.preventDefault()}>
+    <For each={p.its.rows}>{(row, i) => <div role="option" aria-selected={i() === p.its.lit ? "true" : "false"} onClick={() => { screen?.press(i()); screen?.focus(); }}>
+      <span><Name name={row[1]} word={p.its.word} /></span><i>{row[2]}</i><Show when={i() === p.its.lit}><kbd>Tab</kbd></Show></div>}</For></div>;
+const Name = (p: { name: string; word: string }): JSX.Element => {
+  const at = (): number => p.word ? p.name.indexOf(p.word) : -1;
+  return <Show when={at() >= 0} fallback={p.name}>{p.name.slice(0, at())}<b>{p.word}</b>{p.name.slice(at() + p.word.length)}</Show>;
+};
+
 /** children: what else belongs in its head. */
 export const TerminalPane = (p: { children: JSX.Element }): JSX.Element => {
   onSettled(() => {
@@ -154,6 +166,7 @@ export const TerminalPane = (p: { children: JSX.Element }): JSX.Element => {
       onPointerUp={(e) => { if (e.pointerType === "touch" && !onCopy(e)) screen?.over(e.clientY, true); }}><div class="tm-in" ref={(el) => { box = el; }} />
       <Show when={mark()}>{(its) => <><i class="tm-run" style={{ top: its().top + "px", height: its().height + "px" }} />
         <Show when={its().copies}><div class="tm-copy" style={{ top: its().top + "px" }}><Button icon={copied() ? "done" : "copy"} tip={copied() ? "Copied" : "Copy output"} press={() => { screen?.copy(); screen?.focus(); }} /></div></Show></>}</Show>
+      <Show when={list()}>{(now) => <Next its={now()} />}</Show>
       <Show when={sought() !== null}><div class="fv-find">
         <input type="text" spellcheck="false" autocomplete="off" placeholder="Find" aria-label="Find in the terminal" value={sought() ?? ""} onInput={(e) => seek(e.currentTarget.value)} onKeyDown={findKeys} />
         <span data-tip="Enter: older, Shift+Enter: newer" aria-live="polite">{found()}</span></div></Show>
@@ -175,6 +188,9 @@ export function mountTerminal(): void {
   hear("term_out", (m) => {
     const n = typeof m.n === "number" ? m.n : 0;
     if (screen && typeof m.text === "string") screen.write(m.text, () => drawn(n)); else drawn(n);
+  });
+  hear("term_rows", (m) => {
+    if (typeof m.line === "string" && Array.isArray(m.rows)) screen?.next(m.line, m.rows.filter(isRow));
   });
   hear("term_runs", (m) => {
     if (asking || typeof m.text !== "string") return;

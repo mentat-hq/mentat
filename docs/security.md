@@ -93,6 +93,7 @@ what a command gets hold of, each night and on changes to the sandbox. Its log h
 | doesn't get those of the cloud tools, package registries and databases that mentat knows (`_ACCOUNTS`). Settings that say where packages come from stay, with the passwords and tokens that mentat finds in them taken out. When such a tool misses its sign-in, a card can offer to run that command with it | `test_no_sign_in_for_cloud_tools_registries_and_databases`, `test_where_packages_come_from_stays_without_the_sign_in`, `test_a_cloud_tool_gets_its_sign_in_after_a_yes` |
 | gets no variable whose name or value looks like it holds a key, except the ones your project's `.envrc` sets | `test_no_variable_brings_a_sign_in`, `test_paths_held::test_a_key_is_known_by_its_value` |
 | can't change git's hooks and settings, which could start a program outside later | `test_commands_cannot_change_what_git_starts`, `test_a_repository_that_a_command_makes_starts_nothing` |
+| can't quietly change a script that your `.envrc` names: direnv then asks you to allow the `.envrc` again, as after a change of its own | `test_a_changed_script_needs_a_new_yes`, `test_a_program_left_running` in `test_envrc.py` |
 | has no rights over the sandbox itself, also when mentat runs as root | `test_a_command_has_no_rights_over_its_sandbox`, `test_sietch_inventory::test_nothing_unexpected_in_reach` |
 
 **Git beside the sandbox.** mentat itself runs a plain `git push`, `git fetch` or a `gh` command from a fixed list (`_GH`, which has

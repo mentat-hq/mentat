@@ -29,7 +29,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import links
+from . import envrc as envrc_files, links
 from .cmdrules import covers, started
 from .startopts import starts_program
 
@@ -168,6 +168,7 @@ class Access:
         self.env_seen: set[Path] = set()  # .env files elsewhere that the person let mentat read: masked too
         self._direnv: dict[str, str] | None = None
         self._direnv_key: tuple | None = None
+        self._direnv_ok = False
 
     # ---------- persisted settings ----------
 
@@ -458,8 +459,9 @@ class Access:
         envrc = next((d / ".envrc" for d in [self.root, *self.root.parents] if (d / ".envrc").is_file()), None)
         if not exe or not envrc:
             return None
-        key = (str(envrc), envrc.stat().st_mtime)
-        if key != self._direnv_key:
+        key, before = (str(envrc), envrc.stat().st_mtime), self._direnv_ok
+        self._direnv_ok = envrc_files.allowed(envrc)
+        if key != self._direnv_key or self._direnv_ok and not before:
             self._direnv_key, self._direnv, self._secrets = key, None, None
             try:
                 out = subprocess.run([exe, "exec", str(self.root), "env", "-0"], capture_output=True,

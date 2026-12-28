@@ -306,3 +306,56 @@ def test_stop_during_an_edits_check(tmp_path: Path, monkeypatch, when):
         assert out.startswith("STOPPED") and f.read_text() == "x = 1\n" and not a.ws.undo
     else:
         assert "its check did not finish" in out and f.read_text() == "x = 2\n"
+
+
+@pytest.mark.parametrize("when", ["approval", "sandbox"])
+def test_no_command_starts_after_stop(tmp_path: Path, monkeypatch, when):
+    a = agent.Agent(tmp_path, "m", agent.TerminalUI(allow=["touch"]))
+    a.ws.use_worktree = False
+
+    def then_stop(real):
+        def run(*args, **kw):
+            got = real(*args, **kw)
+            a.cancel.set()
+            return got
+        return run
+
+    if when == "approval":
+        monkeypatch.setattr(a.ui, "approve_command", then_stop(lambda command: True))
+    else:
+        monkeypatch.setattr(a.ws, "_as_mentat_left", then_stop(a.ws._as_mentat_left))
+        monkeypatch.setattr(a.ui, "approve_command", lambda command: True)
+    out = a.call("run_command", {"command": f"touch {tmp_path / 'made'}"})
+    assert out == "STOPPED by the person before the command ran. Nothing happened." and not (tmp_path / "made").exists()
+
+
+def test_no_remote_command_starts_after_stop(tmp_path: Path, monkeypatch):
+    a = agent.Agent(tmp_path, "m", agent.TerminalUI())
+    ran = []
+    monkeypatch.setattr(a, "ssh", type("S", (), {"host": lambda s, h: None, "decide": lambda s, *x: {"action": "ask"}, "remote_exec": lambda s, *x, **k: ran.append(x) or "ran"})())
+    a.ui.approve_remote = lambda host, text, remember: (a.cancel.set() or True, None)
+    assert a._remote("remote_exec", {"host": "box", "command": "reboot"}).startswith("STOPPED by the person before") and not ran
+
+
+@pytest.mark.parametrize("start", [lambda m: m.remote_write("box", "/tmp/x", "made up"), lambda m: m.job_start("box", "make all"), lambda m: m.remote_exec("box", "make all")])
+def test_stop_during_the_login_starts_nothing_on_the_host(tmp_path: Path, monkeypatch, start):
+    m, ran = ssh.SSHManager(config_path=tmp_path / "none"), []
+    m.cancel = threading.Event()
+    m.prompt = lambda *a: "made-up"
+    monkeypatch.setattr(m, "_run", lambda host, cmd, *a: ran.append(cmd) or subprocess.CompletedProcess(cmd, 255, "", "box: Permission denied (publickey,password)."))
+    monkeypatch.setattr(m, "resolved", lambda host: {})
+    monkeypatch.setattr(m, "open_with_password", lambda host, pw: m.cancel.set() or (True, ""))
+    try:
+        said = start(m)
+    except OSError as e:
+        said = str(e)
+    assert said.startswith("STOPPED by the person before it ran on box") and len(ran) == 1
+
+
+def test_stop_ends_a_program_with_a_session_of_its_own(tmp_path: Path):
+    a = agent.Agent(tmp_path, "m", agent.TerminalUI())
+    a.ws.use_worktree, a.ui.approve_command = False, lambda command: True
+    out, late = _stop_after(lambda stop: setattr(a.ws, "cancel", stop) or a.ws.run_command(f"setsid sh -c 'sleep 3; touch {tmp_path}/late' & sleep 30"))
+    assert out.startswith("STOPPED by the person") and late < 3
+    time.sleep(3)
+    assert not (tmp_path / "late").exists()

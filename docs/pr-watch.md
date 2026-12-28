@@ -39,7 +39,8 @@ doesn't compare with main, so an old approval that fails there too shows as `fid
 A flake is a commit that failed and then passed the same workflow. `.github/workflows/flake-ledger.yml` logs every
 finished CI run on the `flake-ledger` branch; its
 [README](https://github.com/mentat-hq/mentat/blob/flake-ledger/README.md) lists the last 7 days, worst first. Bold =
-3 or more times: file one issue for it (the script never does). Try it: `scripts/flake_ledger.py RUN_ID ATTEMPT --dry-run`.
+3 or more times: file one issue for it (the script never does). It also names each test that
+[passed on a second try](merge-queue.md#a-second-try-for-a-chance-failure-trial-until-january-4-2027) in the queue. Try it: `scripts/flake_ledger.py RUN_ID ATTEMPT --dry-run`.
 
 ## Auto-close
 The conflict poll (next section) also closes one of the owner's agents' PRs open 15 minutes that is a draft, has no auto-merge armed,

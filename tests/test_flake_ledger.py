@@ -46,6 +46,32 @@ def test_it_records_the_attempt_it_was_told_about():
     assert fl.rows_for(Api("cancelled"), 9, 1) == [] and fl.rows_for(Api("failure", "Other"), 9, 1) == []
 
 
+def test_a_test_that_passed_on_the_second_try_in_the_queue_is_named():
+    api = Api("success")
+    get, api.run["event"] = api.get, "merge_group"
+    notes = [{"title": fl.ci_retry.TITLE, "message": "tests/test_x.py::test_y[a|b]"}, {"title": "Other", "message": "no"}]
+    jobs = {"jobs": [{"id": 1, "name": "python-and-syntax (2/3)"}, {"id": 2, "name": "uicheck (1)"}]}
+    api.get = lambda path: jobs if "/jobs" in path else notes if "annotations" in path else get(path)
+    rows = fl.rows_for(api, 9, 1)
+    assert [(r["result"], r.get("test")) for r in rows] == [("pass", None), ("retry", "tests/test_x.py::test_y[a|b]")]
+    said = summary([row("a") | r | {"ts": NOW.isoformat()} for r in rows])
+    assert "| 1 | ` tests/test_x.py::test_y[a b] `".replace("` t", "`t") in said and "0 failed jobs, 0 flakes" in said
+    assert fl.parse([json.dumps(rows[1] | {"test": None})]) == []
+    api.run["conclusion"] = "failure"
+    api.log = lambda job_id: ""
+    assert "retry" in [r["result"] for r in fl.rows_for(api, 9, 1)]
+
+    def refuse(path):
+        if "annotations" in path:
+            raise OSError("503")
+        return jobs if "/jobs" in path else get(path)
+    api.run["conclusion"] = "success"
+    works, api.get = api.get, refuse
+    assert [r["result"] for r in fl.rows_for(api, 9, 1)] == ["pass"]
+    api.get, api.run["event"] = works, "pull_request"
+    assert [r["result"] for r in fl.rows_for(api, 9, 1)] == ["pass"]
+
+
 def test_a_flake_is_a_failure_whose_commit_also_passed_the_same_workflow():
     rows = [row("a"), row("a", "pass"), row("b"), row("c", wf="real-vscode"), row("c", "pass")]
     assert [r["sha"] for r in fl.flakes(rows)] == ["a"]

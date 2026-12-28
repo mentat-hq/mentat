@@ -121,7 +121,7 @@ def test_worker_transcript_saved_trimmed_and_pruned(tmp_path):
     orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_LoggingWorker, chat_fn=_dispatch_chat,
                         transcript_dir=logs)
     orch.run("fix x.js")
-    saved = agent.latest_worker_log(logs)
+    saved = agent.latest_worker_log(logs, ["gone.json", *(f.name for f in logs.iterdir()), "gone2.json"])
     assert saved is not None and saved == orch.last_worker_log
     data = json.loads(saved.read_text())
     assert data["brief"] == "fix x.js" and data["summary"] == "Not finished"

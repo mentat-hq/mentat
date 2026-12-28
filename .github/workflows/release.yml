@@ -2,8 +2,9 @@ name: Release
 
 # A tag v<version> publishes the wheel, the offline bundle, install.ps1, install.sh and their SHA256SUMS as a
 # GitHub Release. mentat's page is in the wheel. Those installers install exactly that wheel: its URL and SHA256 are filled
-# in here. Run it by hand to try the build: nothing is published, the files are kept on the run, and its summary names the
-# tag that would release that commit.
+# in here. The jobs that test and build can only read, and those that may write run no test and no build.
+# Run it by hand to try the build: nothing is published, the files are kept on the run, and its summary names the tag that
+# would release that commit.
 
 on:
   push:
@@ -12,50 +13,57 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  issues: read  # which pull requests have the no-note label
-  pull-requests: read
+  contents: read
 
 jobs:
-  release:
+  tests:  # apart from the build, so nothing they install or run can touch its files
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
+        with:
+          enable-cache: false  # nothing that another run left
+      - name: Run tests
+        run: scripts/ci_pytest.sh
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      sums: ${{ steps.bundle.outputs.sums }}  # so that `publish` gets the files built here, whatever else the run holds
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           fetch-depth: 0  # the version is the commit count (src/mentat/version.py)
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
         with:
-          enable-cache: true
+          enable-cache: false
       - name: The tag names the version being built
+        id: version
         run: |
           v="v$(python3 -c 'import sys; sys.path.insert(0, "src"); from pathlib import Path; from mentat.version import build_version; print(build_version(Path(".")))')"
           echo "Tag for this commit: \`$v\`" >>"$GITHUB_STEP_SUMMARY"
-          echo "TAG=$v" >>"$GITHUB_ENV"
+          echo "tag=$v" >>"$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$v" ]; then
             echo "::error::tag $GITHUB_REF_NAME, but this commit builds $v"; exit 1
           fi
           if [ "$GITHUB_REF_TYPE" = tag ] && ! git merge-base --is-ancestor HEAD origin/main; then
             echo "::error::tag $GITHUB_REF_NAME is not on main"; exit 1
           fi
-      - name: Run tests
-        run: scripts/ci_pytest.sh
-      - name: Write the release notes
+      - name: What is new, for mentat update
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |  # since the last published release: GitHub's own choice is the last tag, also one that was never released
+        run: |  # into the wheel. Never put it in .gitignore: hatchling leaves ignored files out
           last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          since=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .published_at)
-          if [ "$last" = "$TAG" ]; then echo "::error::$TAG is already published"; exit 1; fi
-          gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
-            -f target_commitish="$GITHUB_SHA" -f previous_tag_name="$last" --jq .body >list.md
-          [ -s list.md ] || { echo "::error::GitHub wrote no release notes"; exit 1; }
-          skip=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?labels=no-note&state=closed&since=$since&per_page=100" --jq '.[].number' | paste -sd,)
-          python3 scripts/release_notes.py text "$last" list.md --no-note "$skip" >notes.md
-          # Into the wheel, for `mentat update`. Never put it in .gitignore: hatchling leaves ignored files out
           python3 scripts/release_notes.py short "$last" >src/mentat/news.txt || { echo "::warning::mentat update won't say what is new"; rm -f src/mentat/news.txt; }
-          cat notes.md >>"$GITHUB_STEP_SUMMARY"
       - name: Build offline bundle
+        id: bundle
         run: |
           uv lock --check  # the bundle's Python packages are the ones uv.lock names
           python3 scripts/build_offline_bundle.py
@@ -63,11 +71,10 @@ jobs:
             python3 -m zipfile -l "$wheel" | grep -q mentat/news.txt || echo "::warning::$wheel has no news.txt"
           done
           cd dist && sha256sum mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh | tee SHA256SUMS
+          echo "sums=$(sha256sum <SHA256SUMS | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - name: The offline bundle installs with an empty cache and no network
         run: scripts/check_offline_bundle.sh
-      - name: Keep the files of a trial run
-        if: github.event_name != 'push'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: release-files
           path: |
@@ -78,20 +85,86 @@ jobs:
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
-      - name: Publish GitHub Release
-        if: github.event_name == 'push'
-        uses: softprops/action-gh-release@v2
+          overwrite: true  # a second try of the run
+
+  notes:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write  # GitHub asks for it to list the pull requests, though nothing is written
+      issues: read  # which pull requests have the no-note label
+      pull-requests: read
+    outputs:
+      sum: ${{ steps.text.outputs.sum }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
-          fail_on_unmatched_files: true
-          body_path: notes.md
-          files: |
-            dist/mentat-*.whl
-            dist/mentat-offline.tar.gz
-            dist/install.ps1
-            dist/install.sh
-            dist/SHA256SUMS
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Ask GitHub what changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |  # since the last published release: GitHub's own choice is the last tag, also one that was never released
+          last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          since=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .published_at)
+          if [ "$last" = "$TAG" ]; then echo "::error::$TAG is already published"; exit 1; fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
+            -f target_commitish="$GITHUB_SHA" -f previous_tag_name="$last" --jq .body >list.md
+          [ -s list.md ] || { echo "::error::GitHub wrote no release notes"; exit 1; }
+          skip=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?labels=no-note&state=closed&since=$since&per_page=100" --jq '.[].number' | paste -sd,)
+          echo "LAST=$last" >>"$GITHUB_ENV"
+          echo "SKIP=$skip" >>"$GITHUB_ENV"
+      - name: Write the release notes
+        id: text
+        run: |
+          python3 scripts/release_notes.py text "$LAST" list.md --no-note "$SKIP" >notes.md
+          cat notes.md >>"$GITHUB_STEP_SUMMARY"
+          echo "sum=$(sha256sum <notes.md | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: release-notes
+          path: notes.md
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true  # a second try of the run
+
+  publish:
+    needs: [tests, build, notes]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:  # no checkout: nothing of the project runs here
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: release-files
+          path: dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: release-notes
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          SUMS: ${{ needs.build.outputs.sums }}
+          NOTES: ${{ needs.notes.outputs.sum }}
+        run: |
+          printf '%s  %s\n' "$SUMS" dist/SHA256SUMS "$NOTES" notes.md | sha256sum --strict -c
+          cd dist
+          files=(mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh SHA256SUMS)
+          [ "$(ls -A | wc -l)" = 5 ] && [ "${#files[@]}" = 5 ] || { echo "::error::expected five files"; ls -A; exit 1; }
+          sha256sum --strict -c SHA256SUMS
+          [ "$TAG" = "$GITHUB_REF_NAME" ] && [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA" ] || { echo "::error::the tag moved since the build"; exit 1; }
+          # A draft until every file is up (gh does that by itself)
+          gh release create "$TAG" "${files[@]}" --verify-tag --latest --title "$TAG" --notes-file ../notes.md
+
   page:  # a job of its own: the release is out, whatever happens here
-    needs: release
+    needs: publish
     if: github.event_name == 'push'
     permissions:  # all that release-page.yml asks for: with less, no release starts at all
       contents: write

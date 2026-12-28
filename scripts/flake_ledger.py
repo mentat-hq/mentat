@@ -3,7 +3,8 @@
 
 Appends to ledger.jsonl on the `flake-ledger` branch: one line per failed job (kind, step, error, signature) or one
 `pass` line, for that run attempt. Then rewrites the branch's README.md with the last 7 days. A commit with both a
-failed and a green attempt of one workflow is a FLAKE. It files no issues and never runs PR code.
+failed and a green attempt of one workflow is a FLAKE. A test that the merge queue tried twice (scripts/ci_retry.py) gets a
+`retry` line. It files no issues and never runs PR code.
 
   GITHUB_TOKEN=... GITHUB_REPOSITORY=o/r python3 scripts/flake_ledger.py RUN_ID ATTEMPT [--dry-run]
 """
@@ -22,6 +23,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_retry  # noqa: E402
 import pr_watch as pw  # noqa: E402  (Api, classify_run, escaping)
 
 BRANCH, DAYS, REPEAT, TRIES = "flake-ledger", 7, 3, 8
@@ -36,10 +38,23 @@ def rows_for(api, run_id: int, attempt: int) -> list[dict]:
         return []  # cancelled or skipped: says nothing about flakiness
     base = {"ts": run["updated_at"], "workflow": run["name"], "run": run_id, "attempt": attempt, "sha": run["head_sha"],
             "event": run.get("event"), "pr": [p["number"] for p in run.get("pull_requests") or []]}
+    again = second_tries(api, run_id, attempt, base) if base["event"] == "merge_group" else []
     if run["conclusion"] == "success":
-        return [{**base, "result": "pass"}]
-    return [{**base, "result": "fail", "job": r["job"][:80], "step": r.get("step", "")[:80], "kind": r["kind"],
+        return [{**base, "result": "pass"}, *again]
+    return again + [{**base, "result": "fail", "job": r["job"][:80], "step": r.get("step", "")[:80], "kind": r["kind"],
              "error": r["error_line"][:200], "sig": r["sig"]} for r in pw.classify_run(api, run, attempt)]
+
+
+def second_tries(api, run_id: int, attempt: int, base: dict) -> list[dict]:
+    """One line per test that failed and then passed within one job, from the notes that ci_retry.py left on it."""
+    try:
+        jobs = api.get(f"/repos/{api.repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100").get("jobs", [])
+        return [{**base, "result": "retry", "job": j["name"][:80], "test": note["message"][:200]}
+                for j in jobs if j["name"].startswith("python-and-syntax")
+                for note in api.get(f"/repos/{api.repo}/check-runs/{j['id']}/annotations?per_page=100") or [] if note.get("title") == ci_retry.TITLE]
+    except OSError as e:  # the run's own line matters more
+        print(f"::warning::Could not look for second tries: {e}")
+        return []
 
 
 def parse(lines: list[str]) -> list[dict]:
@@ -49,7 +64,7 @@ def parse(lines: list[str]) -> list[dict]:
         try:
             r = json.loads(line)
             r["when"] = datetime.fromisoformat(r["ts"].replace("Z", "+00:00")).astimezone(timezone.utc)
-            need = ("run", "attempt", "sha", "workflow", *(("job", "step", "kind", "error", "sig") if r["result"] == "fail" else ()))
+            need = ("run", "attempt", "sha", "workflow", *{"fail": ("job", "step", "kind", "error", "sig"), "retry": ("job", "test")}.get(r["result"], ()))
             if all(isinstance(r[k], int if k in ("run", "attempt") else str) for k in need):
                 rows.append(r)
         except (ValueError, KeyError, TypeError, AttributeError):
@@ -76,6 +91,15 @@ def summary(rows: list[dict], now: datetime, repo: str) -> str:
     out = ["# Flake ledger", "", f"Last {DAYS} days, updated {now:%Y-%m-%d %H:%M} UTC: "
            f"{len({(r['run'], r['attempt']) for r in rows})} finished runs, {len(failed)} failed jobs, "
            f"{sum(map(len, by.values()))} flakes (a commit that failed and also passed).", ""]
+    twice: dict[str, list[dict]] = {}
+    for r in rows:
+        if r["result"] == "retry":
+            twice.setdefault(r["test"], []).append(r)
+    if twice:
+        out += ["Failed in the merge queue and passed on a second try. Each needs an issue and a repair within 48 hours (docs/merge-queue.md):", "",
+                "| Times | Test | Last run |", "|---|---|---|"]
+        out += [f"| {len(hits)} | {cell(name, 200)} | [{hits[-1]['run']}](https://github.com/{repo}/actions/runs/{hits[-1]['run']}) |"
+                for name, hits in sorted(twice.items(), key=lambda x: -len(x[1]))] + [""]
     if by:
         out += [f"**Bold** = flaked {REPEAT} or more times: worth an issue.", "",
                 "| Flakes | Job | Step | Kind | Last error | Last run |", "|---|---|---|---|---|---|"]
