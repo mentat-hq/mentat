@@ -3424,3 +3424,4 @@
 {"attempt": 1, "event": "pull_request", "pr": [1570], "result": "pass", "run": 52336155084, "sha": "31786decdd169369b9031483644c3056b4488c06", "ts": "2026-12-28T16:27:37Z", "workflow": "CI"}
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 52336888394, "sha": "ad3da8e276ad88a834d6ca114f20dd4a0f359ee2", "ts": "2026-12-28T16:31:58Z", "workflow": "CI"}
 {"attempt": 1, "event": "merge_group", "job": "python-and-syntax (2/3)", "pr": [], "result": "retry", "run": 52336888394, "sha": "ad3da8e276ad88a834d6ca114f20dd4a0f359ee2", "test": "tests/test_holds.py::test_other_changes_end_nothing", "ts": "2026-12-28T16:31:58Z", "workflow": "CI"}
+{"attempt": 1, "event": "pull_request", "pr": [1571], "result": "pass", "run": 52337521861, "sha": "615ea45538d543197e2cc352ce7f4380f6c20fb2", "ts": "2026-12-28T16:35:23Z", "workflow": "CI"}
