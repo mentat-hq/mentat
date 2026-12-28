@@ -412,10 +412,17 @@ named failure uses the after-score below. Every model run here and in the score 
 
 - An idea that only saves time or context skips steps 4 and 5. Keep it if step 6's runs show the saving written down first and
   no solid task is broken, else delete.
-- **Moment tests** (`bench/selfhost/moment.py`) for an idea that changes one kind of reply: about 20 saved requests from right before that
-  reply, each sent again with and without the idea, 3 seeds. The plan writes down first what counts as a hit, which must include being
-  right. Kept with 12 more hits of 60 (a useless idea passes 1 to 2%, simulated). It can't tell whether a task gets solved, so a whole-task
-  run on a few pairs confirms it. Picked requests stand in `bench/moments/`, as plain text; never pick from the human-request runs.
+- **Moment tests** (`bench/selfhost/moment.py`) take the place of steps 3 to 5, never of the guard, for an idea that changes one kind of
+  reply: about 20 saved requests from right before that reply, each sent again with and without the idea, 3 seeds. The proof (Dec 28, plan
+  and rule in `bench/ladder/moment-proof.py`): a push known to work got 14 hits of 60 against 3, with other seeds 13, on four cards
+  at once in 25 minutes for $0.27. Two thirds of its hits came from one of the five tries, so 60 replies aren't 60 separate proofs.
+  - The plan writes down first what counts as a hit, which must include being right.
+  - Pick from at least 5 tries of at least 3 tasks, at most 4 requests a try. They stand in `bench/moments/`, as plain text; never pick from
+    the human-request runs.
+  - Passed with 8 more hits of 60 when today's side has at most 6, else 12; and ahead in at least 2 tries; and still 4 ahead with the best
+    try left out. A useless idea passes at most 2%, simulated with hits bunched by try. One that adds 20 points passes 40 to 90%,
+    less often the more today's side hits; 30 points, 80 to 99%.
+  - A pass counts as one task won in step 6. It can't tell whether a task gets solved, so a whole-task run on a few pairs confirms it.
 - One plan per idea, at most $2.50. Seeds are set with `MENTAT_SEED`. On a shared PC every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`.
 - A new detector that stops runs early needs a replay with no stop in any saved pass. Two have failed that.
 
