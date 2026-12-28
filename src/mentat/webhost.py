@@ -363,6 +363,8 @@ class Host:
             saves = getattr(part, "saves", None)
             (self._turn if saves and saves(message) else self._jobs).submit(self._answer, part, message)
             return
+        if not self.terminal.ON and (kind in self.terminal.KINDS or kind == "term_own"):
+            return
         if kind in self.terminal.KINDS:
             self.terminal.take(message)
             return
