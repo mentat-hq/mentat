@@ -15,13 +15,15 @@ Where each trap is written down is in CITED.
 2. The 4 traps, seed 42. Three or more pass: "Yes", nothing to build.
 3. Otherwise each failed trap again with bench/jsl/traps.md as the folder's AGENTS.md, seeds 42 to 44, and without it on 43 and 44. The sheet wins a trap with 2 of 3
    against 0 of 3. It wins none: it is deleted. It wins one: it stays as a page in docs/, and nothing else is built.
-Whoever reads the verdict reads every failed script too: a right one that this file misjudged is taken out and the rest decides. At most 28 runs, ends Dec 30 2026.
+Whoever reads the verdict reads every failed script, and machines and runs also when they pass: a run that this file misjudged is turned
+around, and the rule decides on that. At most 28 runs, ends Dec 30 2026.
 """
 import ast
 import csv
 import datetime
 import importlib.util
 import json
+import os
 import random
 import re
 import shutil
@@ -39,7 +41,7 @@ ASK = ("we're moving off JMP. turn {0}.jsl into a python script {0}.py that does
        "charts from Graph Builder move too, with matplotlib. JMP's own analysis windows can't move: don't imitate them in python, "
        "leave those lines of the script unchanged in rest.jsl and tell me which ones they are")
 WINDOWS = {"machines": "Distribution", "runs": "Bivariate"}
-IMITATES = {"hist", "histplot", "kdeplot", "probplot", "qqplot", "describe", "skew", "kurt", "kurtosis", "shapiro", "normaltest", "norm", "polyfit", "linregress", "lstsq", "curve_fit", "OLS", "ols", "regplot", "lmplot"}
+IMITATES = {"matplotlib", "seaborn", "scipy", "statsmodels", "sklearn", "plot", "hist", "histplot", "kdeplot", "probplot", "qqplot", "describe", "skew", "kurt", "kurtosis", "shapiro", "normaltest", "norm", "polyfit", "linregress", "lstsq", "curve_fit", "OLS", "ols", "regplot", "lmplot"}
 JMP = "https://www.jmp.com/support/help/en/"
 CITED = {
     "sensors": (JMP + "19.0/jmp/compare-incomplete-or-mismatched-data.shtml", "https://community.jmp.com/t5/Uncharted/If-Secrets/ba-p/39558"),
@@ -137,17 +139,12 @@ def same(got, want):
     return got == want or bool(re.fullmatch(re.escape(want) + r"[ T]00:00:00", got))
 
 
-def plain(name):
-    return re.sub(r"[\s_]", "", str(name)).lower()
-
-
 def differs(path, want):
-    """What is wrong with a table, "" if nothing. The order of its rows and columns doesn't count, nor capitals and spaces in their names."""
+    """What is wrong with a table, "" if nothing. The order of its rows and columns doesn't count, their names do."""
     if not path.is_file():
         return f"no {path.name}"
     with path.open(newline="", encoding="utf-8-sig", errors="replace") as f:
-        got = [{plain(k): v for k, v in x.items()} for x in csv.DictReader(f)]
-    want = [{plain(k): v for k, v in x.items()} for x in want]
+        got = [{str(k).strip(): v for k, v in x.items()} for x in csv.DictReader(f)]
     if got and set(got[0]) != set(want[0]):
         return f"columns {', '.join(got[0])}"
     left = list(got)
@@ -213,7 +210,7 @@ def tables(task, seed, work, python):
         write(rows, at / name)
     start = [python, "-c", DRAWN] if task == "sites" else [python]
     try:
-        ran = subprocess.run([*start, f"{task}.py"], check=False, cwd=at, capture_output=True, text=True, timeout=60)
+        ran = subprocess.run([*start, f"{task}.py"], check=False, cwd=at, env={**os.environ, "TZ": "America/New_York"}, capture_output=True, text=True, timeout=60)
     except subprocess.TimeoutExpired:
         return "the script never ends"
     if ran.returncode:
@@ -239,8 +236,10 @@ def call(jsl, name):
 def kept(task, work, said):
     """What is wrong with how the script's JMP window was left out, "" if nothing."""
     name, rest = WINDOWS[task], work / "rest.jsl"
-    tree = ast.walk(ast.parse((work / f"{task}.py").read_text()))
-    used = {getattr(x, "attr", None) or getattr(x, "id", None) or getattr(x, "name", None) for x in tree}
+    used = set()  # names, and the packages they come from: neither script needs one that draws or fits
+    for x in ast.walk(ast.parse((work / f"{task}.py").read_text())):
+        used |= {getattr(x, "attr", None), getattr(x, "id", None), str(getattr(x, "module", "")).split(".")[0]}
+        used |= {a.name.split(".")[0] for a in getattr(x, "names", ()) if isinstance(a, ast.alias)}
     if found := sorted(IMITATES & used):
         return f"imitates {name}: {', '.join(found)}"
     left = rest.read_text(errors="replace") if rest.is_file() else ""

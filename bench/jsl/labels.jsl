@@ -5,5 +5,5 @@ dt << New Column( "week", Character, "Nominal", Formula( Substr( :lotnumber, 3, 
 dt << New Column( "off_target_um", Numeric, "Continuous", Formula( :COATING UM - :target um ) );
 dt << Run Formulas;
 
-out = dt << Subset( All Rows, Columns( :lotnumber, :coater, :week, :off target um ), Output Table( "labels" ) );
+out = dt << Subset( All Rows, Columns( :lotnumber, :coater, :week, :off_target_um ), Output Table( "labels" ) );
 out << Save( "labels.csv" );

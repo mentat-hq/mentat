@@ -10,6 +10,7 @@ both = lots << Join(
 	Drop Multiples( 0, 0 ),
 	Include Nonmatches( 1, 0 ),
 	Preserve Main Table Order( 1 ),
+	Match Flag( 0 ),
 	Output Table( "both" )
 );
 both << New Column( "over_target", Numeric, "Continuous", Formula( :strength_n - :target_n ) );

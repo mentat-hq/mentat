@@ -90,6 +90,11 @@ def test_a_right_script_passes_and_the_trap_catches_a_wrong_one(plan, tmp_path, 
 
 def test_an_imitated_or_forgotten_window_fails(plan, tmp_path, python):
     assert "imitates" in graded(plan, tmp_path, python, "machines", RIGHT["machines"] + "\nd.yield_pct.describe()")
+    for more in ("from matplotlib import pyplot as plt", "import scipy.stats as x", "slope = np.polyfit([1, 2], [1, 2], 1)"):
+        assert "imitates" in graded(plan, tmp_path, python, "runs", RIGHT["runs"] + "\n" + more)
+    assert "columns" in graded(plan, tmp_path, python, "labels", RIGHT["labels"].replace("d[['Lot", "d.rename(columns={'Lot Number': 'lotnumber'})[['Lot").replace("[['Lot Number', 'coater'", "[['lotnumber', 'coater'"))
+    here = RIGHT["runs"].replace("pd.to_datetime(d.started, unit='s', origin='1904-01-01')", "pd.Series([pd.Timestamp.fromtimestamp(x - 2082844800) for x in d.started])")
+    assert graded(plan, tmp_path, python, "runs", here)  # the PC's own time zone got in
     assert "doesn't tell" in graded(plan, tmp_path, python, "runs", RIGHT["runs"], said="all done")
     (tmp_path / "work/rest.jsl").write_text("Bivariate( Y( :peak_c ) );")
     assert "isn't unchanged" in plan["kept"]("runs", tmp_path / "work", "Bivariate stays")
