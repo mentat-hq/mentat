@@ -2252,7 +2252,7 @@ class Agent:
                     # front made a grep that ran read, and get logged, as a failed command).
                     result = with_tip(result, searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1))
                     if name == "read_file":
-                        rereads.record(safe_args, rpath, result)
+                        rereads.record(safe_args, rpath, result[:MAX_TOOL_OUTPUT])  # what the model sees of it
                     if name in plan_mod.EDIT_TOOLS and not result.lower().startswith(("error", "not ")):
                         result = with_tip(result, scope_guard.check(str(safe_args.get("path") or "")))
                     if rkey is not None:

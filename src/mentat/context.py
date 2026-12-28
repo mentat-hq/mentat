@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 
 from . import bigfile
+from . import lineends
 from . import links
 from . import outline as outline_mod
 from . import worktree as worktree_mod
@@ -244,7 +245,7 @@ class Store:
             text = full.read_text(errors="replace")
         except OSError:
             return "missing", "(missing)"
-        lines = text.splitlines()
+        lines = lineends.split(text)
         if pin.get("start"):
             s, e = int(pin["start"]), int(pin.get("end") or pin["start"])
             body = "\n".join(f"{i}: {lines[i - 1]}" for i in range(s, min(e, len(lines)) + 1))

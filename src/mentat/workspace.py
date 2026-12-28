@@ -198,7 +198,7 @@ def _reindent_replacement(matched_lines: list[str], old_lines: list[str], new: s
     m0, o0 = _lead_ws(pairs[0][0]), _lead_ws(pairs[0][1])
     if m0 == o0:
         return new
-    new_lines = new.splitlines(keepends=True)
+    new_lines = lineends.split(new, ends=True)
     first_new = next((i for i, ln in enumerate(new_lines) if ln.strip()), None)
     if first_new is None:
         return new
@@ -880,7 +880,7 @@ class Workspace:
             shown, text = bigfile.read(p, path, max(1, int(start or 1)), None if end is None else int(end), self._stopped)
             private.read(self.seen, p, text)
             return shown
-        lines = lineends.shown(p).splitlines()
+        lines = lineends.split(lineends.shown(p))
         if not lines:
             self.unread.discard(p)
             return "(empty file)"
@@ -939,13 +939,15 @@ class Workspace:
                 self.access.saw_env(f.resolve())  # its values are masked in the answer
             try:
                 with f.open("rb") as fh:   # line by line, and a very long line in parts: the file may be gigabytes
-                    n, found = 1, 0
+                    n, found, hit, before = 1, 0, False, b""
                     while found < 50 and (part := fh.readline(1 << 20)) and not self._stopped():
-                        line = part.decode(errors="ignore").rstrip("\r\n")
-                        if rx.search(line):
+                        line = (before + part).decode(errors="ignore").rstrip("\r\n")
+                        if not hit and rx.search(line, 1 if before else 0):   # from 1, ^ is not where a part begins
                             hits.append(f"{self.rel(f)}:{n}: {line.strip()[:200]}")
-                            found += 1
-                        n += part.endswith(b"\n")
+                            found, hit = found + 1, True   # a line counts once, as in rg
+                        # Of a line that goes on, the end of this part comes along: a match can lie across the two.
+                        ends = part.endswith(b"\n")
+                        n, hit, before = n + ends, hit and not ends, b"" if ends else part[-4096:]
             except OSError:
                 continue
             if len(hits) >= 200:
@@ -978,7 +980,7 @@ class Workspace:
                 import yaml  # type: ignore[import-not-found]
                 yaml.safe_load(content)
             except ImportError:
-                for i, ln in enumerate(content.splitlines(), 1):
+                for i, ln in enumerate(lineends.split(content), 1):
                     if "\t" in ln.split("#", 1)[0]:
                         return f"\nwarning: YAML error on line {i}: tabs are not allowed for indentation"
             except Exception as e:
@@ -1103,7 +1105,7 @@ class Workspace:
                 note += "\nThe editor's diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
         diff_snippet = ""
         if old is not None and diff:
-            dlines = [ln for ln in diff.splitlines() if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
+            dlines = [ln for ln in diff.split("\n") if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
             if dlines:
                 diff_snippet = "\nDiff:\n" + "\n".join(dlines[:12])
         branch_note, self.branch_note = self.branch_note, ""
@@ -1122,8 +1124,8 @@ class Workspace:
             return self._write(p, text.replace(old, new, 1)) + note
         if n == 0 and old.strip():
             # Whitespace-trimmed line fallback for local models that slip on indentation/trailing spaces
-            src_lines = text.splitlines(keepends=True)
-            old_lines = old.splitlines()
+            src_lines = lineends.split(text, ends=True)
+            old_lines = lineends.split(lineends.plain(old))
             old_norm = [ln.strip() for ln in old_lines]
             hits = [
                 i for i in range(len(src_lines) - len(old_norm) + 1)
@@ -1139,8 +1141,8 @@ class Workspace:
                 return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):])) + note
         hint = ""
         if n == 0 and old.strip():
-            first = old.splitlines()[0].strip()
-            lines = text.splitlines()
+            first = lineends.plain(old).split("\n")[0].strip()
+            lines = lineends.split(text)
             close = difflib.get_close_matches(first, [ln.strip() for ln in lines], n=2, cutoff=0.5)
             if close:
                 nums = [i + 1 for i, ln in enumerate(lines) if ln.strip() in close][:3]
@@ -1159,7 +1161,7 @@ class Workspace:
         if why := bigfile.no_edit(p, path):
             return why
         text = lineends.text(p)
-        lines = text.splitlines(keepends=True)
+        lines = lineends.split(text, ends=True)
         try:
             start, end = int(start), int(end)
         except (TypeError, ValueError):
@@ -1167,7 +1169,7 @@ class Workspace:
         if not (1 <= start <= len(lines)) or end < start - 1 or end > len(lines):
             return f"error: {path} has {len(lines)} lines; start={start}, end={end} is out of range."
         want, _ = strip_line_numbers(str(first_line))
-        want = want.splitlines()[0].strip() if want.strip() else ""
+        want = lineends.plain(want).split("\n")[0].strip() if want.strip() else ""
         have = lines[start - 1].strip()
         if want != have and re.sub(r"^\d+ ", "", want).strip() == have:
             want = have  # copied with its read_file line number
@@ -1179,7 +1181,7 @@ class Workspace:
                      " Re-read the range with read_file and retry with the current text.")
             return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
                     f"line numbers are stale.{moved}")
-        first_raw = str(first_line).splitlines()[0] if str(first_line).splitlines() else ""
+        first_raw = lineends.plain(str(first_line)).split("\n")[0]
         if first_raw.strip() != have and re.sub(r"^ *\d+(?: |$)", "", first_raw).strip() == have:
             first_raw = re.sub(r"^ *\d+(?: |$)", "", first_raw, count=1)
         new, _ = strip_line_numbers(str(new))
@@ -1191,7 +1193,7 @@ class Workspace:
         result = self._write(p, "".join(lines[:start - 1]) + repl + "".join(lines[end:]))
         if not result.startswith(("created", "updated")):
             return result
-        added = len(repl.splitlines())
+        added = len(lineends.split(lineends.plain(repl)))
         shift = added - (end - start + 1)
         note = dropped + f"\nreplaced lines {start}-{end} with {added} line(s)"
         if added:
@@ -1228,7 +1230,7 @@ class Workspace:
         created_here = any(up == p and old is None for up, old in self.undo)
         if p.is_file() and not created_here:
             try:
-                existing_lines = len(p.read_text(errors="replace").splitlines())
+                existing_lines = len(lineends.split(lineends.shown(p)))
             except OSError:
                 existing_lines = 0
             limit = self.EXISTING_WRITE_MAX_LINES_TX if edittx.enabled() else self.EXISTING_WRITE_MAX_LINES
