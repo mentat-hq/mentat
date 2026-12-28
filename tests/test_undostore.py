@@ -294,6 +294,22 @@ def test_a_state_that_ran_out_of_time_is_a_start_for_the_next(at, store, monkeyp
     assert store.back(a, store.take()).done == ["f1"] and (at / "f1").read_text() == "1"
 
 
+def test_what_a_cut_off_state_read_is_forgotten_too(at, store, monkeypatch):
+    (at / "a").write_text("a")
+    monkeypatch.setattr(undostore, "_read", lambda *a, real=undostore._read: (real(*a), time.sleep(0.2))[0])
+    (at / "b").write_text("b")
+    with pytest.raises(Refused, match="too long"):
+        store.take(within=0.1)
+
+    def pieces():
+        with store._db() as db:
+            return db.execute("SELECT count(*) FROM piece").fetchone()[0]
+    assert pieces() == 1
+    later(monkeypatch, undostore.DAYS + 2)
+    store.tidy()
+    assert pieces() == 0
+
+
 def test_the_oldest_go_when_the_store_gets_too_big(at, store, monkeypatch):
     states = [store.take() for _ in range(4)]
     monkeypatch.setattr(undostore, "MOST_KEPT", 1)

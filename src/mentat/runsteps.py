@@ -65,7 +65,7 @@ class Steps:
                 self.store.rest()       # the next run would only wait as long again
             return True
         except (Refused, OSError) as e:     # too big, or a full disk: each further try would take as long. A busy store is free again soon
-            self.given_up = getattr(e, "errno", None) != errno.EBUSY
+            self.given_up |= getattr(e, "errno", None) != errno.EBUSY
             return False
         finally:
             self._count(start)
@@ -81,7 +81,7 @@ class Steps:
         if not self.open:
             return
         self.open, pair = False, self.pairs[-1]
-        if pair and self._take():
+        if pair and not self.given_up and self._take():
             start = monotonic()
             with contextlib.suppress(Refused, OSError):
                 if not self.store.changed(*pair, wait=ONE / 2):

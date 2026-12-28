@@ -126,8 +126,7 @@ class Store:
             top = _Scan(db, self.root, start + within).top
             self.took = time.monotonic() - start
             n = max(int(time.time() * 1000), 1 + (db.execute("SELECT max(n) FROM state").fetchone()[0] or 0))
-            if top:
-                db.execute("INSERT INTO state VALUES(?, ?, ?)", (n, label[:200], top))
+            db.execute("INSERT INTO state VALUES(?, ?, ?)", (n, label[:200], top))      # without a top it only says how old its pieces are
         if not top:
             raise TooSlow
         return n
@@ -144,7 +143,7 @@ class Store:
     def states(self) -> list[tuple[int, str]]:
         """(number, label), oldest first."""
         with self._db() as db:
-            return db.execute("SELECT n, label FROM state ORDER BY n").fetchall()
+            return db.execute("SELECT n, label FROM state WHERE top != '' ORDER BY n").fetchall()
 
     def changed(self, a: int, b: int, wait: float = 30) -> dict[str, tuple[Entry | None, Entry | None]]:
         """Each path that differs between two states, with its entry in both. None: it wasn't there."""
@@ -467,11 +466,11 @@ def _forget(db: sqlite3.Connection, before: int) -> bool:
     size = db.execute("PRAGMA page_count").fetchone()[0] * db.execute("PRAGMA page_size").fetchone()[0]
     if size > MOST_KEPT and len(n) > 3:
         before = max(before, n[len(n) // 2])
-    elif n and n[0] > before - 86_400_000 or not n and size <= MOST_KEPT:
+    elif not n or n[0] > before - 86_400_000:
         return False
     db.execute("DELETE FROM state WHERE n < ?", (before,))
     used: set[str] = set()
-    todo = [h for h, in db.execute("SELECT DISTINCT top FROM state")]
+    todo = [h for h, in db.execute("SELECT DISTINCT top FROM state WHERE top != ''")]
     while todo:
         if (h := todo.pop()) in used:
             continue
