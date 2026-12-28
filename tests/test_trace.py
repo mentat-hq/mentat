@@ -1,7 +1,10 @@
 """#384: every agent run leaves one trace record; its shape is frozen in docs/trace-schema.md."""
 import json
 import re
+import subprocess
 from pathlib import Path
+
+import pytest
 
 from mentat import trace
 
@@ -15,8 +18,8 @@ def _doc_table(heading: str) -> set[str]:
 
 
 def test_fields_match_the_doc():
-    assert _doc_table("## Version 1 fields") | _doc_table("## Version 2") | _doc_table("## Version 3") | _doc_table("## Version 4") == set(trace.FIELDS)
-    assert trace.VERSION == 4, "bump the version only with a new section in docs/trace-schema.md"
+    assert _doc_table("## Version 1 fields") | _doc_table("## Version 2") | _doc_table("## Version 3") | _doc_table("## Version 4") | _doc_table("## Version 5") == set(trace.FIELDS)
+    assert trace.VERSION == 5, "bump the version only with a new section in docs/trace-schema.md"
 
 
 def test_every_guard_trip_in_the_loop_is_documented():
@@ -47,7 +50,7 @@ def test_record_counts_turns_tokens_searches_edits_and_guards(tmp_path, monkeypa
     t.guard("loop_nudge")
     rec = t.finish("done")
     assert list(rec) == list(trace.FIELDS)
-    assert rec["schema"] == "mentat.trace" and rec["version"] == 4 and rec["role"] == "worker"
+    assert rec["schema"] == "mentat.trace" and rec["version"] == 5 and rec["role"] == "worker"
     assert rec["source"] == "bench" and rec["parent_id"] == "req1" and len(rec["run_id"]) == 16
     assert rec["context"] == 32768
     assert rec["turns"] == 2 and rec["prompt_tokens"] == [900, 50] and rec["prompt_eval_ms"] == [2500, 0]
@@ -124,7 +127,7 @@ def test_v3_fields_bench_sink_and_trace_report(tmp_path, monkeypatch):
     t.approval("bad_kind", "deny")  # ignored
     t.fail(trace.classify_error(ctxguard.ContextOverflow("too big")))
     rec = t.finish("error")
-    assert rec["version"] == 4 and rec["task_id"] == "issue-495" and rec["outcome"] == ""
+    assert rec["version"] == 5 and rec["task_id"] == "issue-495" and rec["outcome"] == ""
     assert rec["error_class"] == "context_overflow"
     assert rec["approvals"] == [{"kind": "command", "decision": "once"}, {"kind": "edit", "decision": "always"}]
 
@@ -293,3 +296,36 @@ def test_a_run_saves_its_approvals_without_any_text(tmp_path, monkeypatch):
     a.run("write secret-name.txt")
     rec = [e["trace"] for e in events if e.get("type") == "trace"][-1]
     assert rec["approvals"] == [{"kind": k, "decision": "deny"} for k in ("command", "edit", "command")]
+
+
+def test_a_record_says_how_the_run_started(tmp_path, monkeypatch):
+    from mentat import agent as agent_mod
+    from mentat.orchestrator import Orchestrator
+
+    for args in (["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@localhost"], ["add", "."], ["commit", "-qm", "x"]):
+        (tmp_path / "a.txt").write_text("1\n")
+        subprocess.run(["git", *args], cwd=tmp_path, check=True)
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, capture_output=True, text=True).stdout.strip()
+    monkeypatch.setattr(trace, "via", "page")
+    a = agent_mod.Agent(tmp_path, "m", agent_mod.JsonUI(auto_edit=True), incognito=True)
+    monkeypatch.setattr(agent_mod.Agent, "chat", lambda self: {"role": "assistant", "content": "Fine."})
+    a.run("hello")
+    want = {"via": "page", "chat": a.chat_record.data["id"], "mode": "auto", "commit": head, "changed": False}
+    assert want["chat"] and {k: a.trace.record[k] for k in want} == want
+    (tmp_path / "a.txt").write_text("2\n")
+    orch = Orchestrator(tmp_path, "m", ui=a.ui, chat_fn=lambda *x: {})
+    orch.record, orch.plan_only = a.chat_record, True
+    w = orch._spawn_worker()   # a worker's record names the chat it works for
+    w.run("hello")
+    assert {k: w.trace.record[k] for k in want} == {**want, "mode": "ask", "changed": True}
+
+
+@pytest.mark.parametrize("words, via", [(["--json", "--saved"], "page"), (["--json"], "json"), ([], "terminal")])
+def test_each_way_to_start_mentat_has_its_name(tmp_path, monkeypatch, words, via):
+    from mentat import cli, settings
+
+    monkeypatch.setattr(trace, "via", "")
+    monkeypatch.setattr(settings, "fill", lambda *a: 1 / 0)   # the first thing after it
+    with pytest.raises(ZeroDivisionError):
+        cli.main([*words, "--dir", str(tmp_path)])
+    assert trace.via == via

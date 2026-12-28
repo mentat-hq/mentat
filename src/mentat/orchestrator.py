@@ -467,6 +467,7 @@ class Orchestrator:
         self.bg_thread: threading.Thread | None = None
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
         self.on_note: Callable[[str, str, bool], None] | None = None  # shows a trouble note: its id, text, "keep it"
+        self._left = None      # the last worker's edits stayed uncommitted: its workspace, and worktree.changes() then
         self.finished = False  # the last background run did its work: not stopped, given up, half-edited or asking back
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
@@ -578,6 +579,7 @@ class Orchestrator:
         if hasattr(worker, "auto_checks"):
             worker.auto_checks = self.auto_checks
         worker.trace_parent = self.trace_id  # #384: the worker's trace record names this request
+        worker.trace_chat = self.record.data if self.record is not None else None
         return worker
 
     def add_steer(self, item: dict) -> bool:
@@ -1512,6 +1514,16 @@ class Orchestrator:
             return False, "no worktree in this chat"
         return self._back_to("" if sha == "start" else sha)
 
+    def keep_leftovers(self, text: str) -> None:
+        """A new message comes in: what an unfinished request left uncommitted gets an undo point, so that undoing the new
+        request doesn't take it back too (#1242). A "continue" goes on with it, and finds it in `git status`. What the person
+        changed there since then isn't mentat's to commit: an undo asks first."""
+        if self._left is None or self.busy or self._open_request(text):
+            return
+        (ws, mark), self._left = self._left, None
+        if self.worktree is not None and ws.worktree.path == self.worktree.path and worktree_mod.changes(self.worktree) == mark:
+            ws.checkpoint("what an unfinished request left")
+
     def undo_step(self) -> str:
         """/undo in a chat with a worktree."""
         sha = worktree_mod.before(self.worktree)
@@ -1666,7 +1678,10 @@ class Orchestrator:
             errored = (not worker_ok) or dirty_stop or str(summary or "").startswith(("error:", "NOT finished:"))
             # #575: never checkpoint watchdog-killed, restarted, or errored/unfinished workers; keep their edits
             # uncommitted so a restarted/retry worker sees them in `git status` and `git diff`.
-            if getattr(ws, "worktree", None) is not None and not (restarting or conductor_killed or errored):
+            self._left = None
+            if getattr(ws, "worktree", None) is not None and (restarting or conductor_killed or errored):
+                self._left = ws, worktree_mod.changes(ws.worktree)
+            elif getattr(ws, "worktree", None) is not None:
                 first = next((ln.strip() for ln in str(title or brief).splitlines() if ln.strip()), "")
                 ws.checkpoint(f"{kind}: {first[:80]}")  # whatever the run left unsaved is one more undo point
             with self.lock:
