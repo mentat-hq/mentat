@@ -263,3 +263,17 @@ def test_a_flood_of_output_is_read_in_time(tmp_path: Path, monkeypatch, command,
     start = time.monotonic()
     assert shown in agent.Workspace(tmp_path.resolve(), _UI()).run_command(command)
     assert time.monotonic() - start < 15   # 1 to 3 s
+
+
+def test_an_answer_sent_before_its_question_is_none(tmp_path: Path):
+    feed, out, result, th = _setup(tmp_path)
+    for early in (1, 2, 3, "1", None, 1.0, True):
+        _send(feed, {"type": "approval", "id": early, "approved": True})
+    _send(feed, {"type": "task", "text": "do the thing"})
+    assert _wait_for(lambda: any(e["type"] == "approve_command" for e in _events(out)))
+    time.sleep(0.6)
+    assert "cmd" not in result
+    _send(feed, {"type": "approval", "id": next(e for e in _events(out) if e["type"] == "approve_command")["id"], "approved": True})
+    assert _wait_for(lambda: "cmd" in result) and not result["cmd"].startswith(("NOT RUN", "STOPPED"))
+    _send(feed, {"type": "quit"})
+    th.join(3)
