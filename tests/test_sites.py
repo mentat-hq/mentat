@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import agent, approvals, cli, sietch, sites, uploads
+from mentat import agent, approvals, cli, plaincurl, sietch, sites, uploads
 from mentat.access import Access
 
 
@@ -110,18 +110,45 @@ def test_what_a_site_covers(site, address, yes):
 
 def test_remotes_are_taken_over_once(acc):
     assert sites.record(acc) == ["github.com/me/app", "git.corp:8443/x/y"] == sites.trusted(acc)
-    assert sites.trusts(acc, "https://git.corp:8443/x/y.git/info") and not sites.trusts(acc, "https://git.corp:8443/you/drop")  # others have a place there too
+    assert sites.trusts(acc, "https://git.corp:8443/x/y.git/info", git=True) and not sites.trusts(acc, "https://git.corp:8443/you/drop", git=True)  # others have a place there too
     subprocess.run(["git", "remote", "add", "evil", "https://evil.example/x"], cwd=acc.root, check=True)
     assert sites.record(acc) == [] and len(sites.trusted(acc)) == 2
+
+
+def test_a_remote_is_for_git_and_gh_until_the_person_adds_it(acc):
+    ui, command = SimpleNamespace(access=acc), "curl -d x https://git.corp:8443/x/y/hook"
+    sites.record(acc)
+    assert plaincurl.rest(acc, command) == command and not sites.trusts(acc, "https://github.com/me/app")
+    sites.change(acc, "harbor.corp", True)
+    assert plaincurl.rest(acc, command) == command and "harbor.corp" in sites.named(acc)
+    sites.change(acc, "git.corp:8443/x/y", True)
+    assert plaincurl.rest(acc, command) == ""
+    data = acc._load()  # a list from before
+    acc._save({**{k: v for k, v in data.items() if k != "project_remotes"}, "project_sites": {str(acc.root): ["git.corp:8443/x/y", "loki.corp"]}})
+    assert sites.named(acc) == ["loki.corp"] and sites.trusted(acc) == ["git.corp:8443/x/y", "loki.corp"] and sites.record(acc) == []
+    sites.change(acc, "loki.corp", False)
+    assert sites.trusted(acc) == ["git.corp:8443/x/y"] and sites.named(acc) == []
+
+
+@pytest.mark.parametrize("command, plain", [
+    ("curl -d x https://harbor.corp/ | jq .", True), ("curl -d x https://harbor.corp/ && ls", True), ("curl -T a.csv https://harbor.corp/; ls", True), ("curl -d x https://harbor.corp/ || ls", True),
+    ("curl -d x https://harbor.corp/ & ls", False), ("curl -T a.csv https://harbor.corp/ & ls", False), ("curl -T a.csv https://harbor.corp/ | ls", False), ("curl -d @a.csv https://harbor.corp/ | ls", False),
+    ("curl -F f=@a.csv https://harbor.corp/ | ls", False), ("curl -d @a.csv https://harbor.corp/ |& ls", False), ("curl -d x https://harbor.corp/ |\nls", True), ("curl -T a.csv https://harbor.corp/ && true & ls", False), ("curl -T a.csv https://harbor.corp/ || true & ls", False),
+    ("curl -d @a.csv https://harbor.corp/ | jq . | head -3", True), ("curl -d @a.csv https://harbor.corp/ | jq . && ls 2>&1", True), ("curl -d @a.csv https://harbor.corp/ | jq . & ls", False), ("curl -d @a.csv https://harbor.corp/ | jq . | sh", False),
+    ("curl -d @a.csv https://harbor.corp/ | jq . > a.csv", False), ("curl -d @a.csv https://harbor.corp/ | jqx .", False), ("curl -d mail=a@b.co https://harbor.corp/ | ls", True), ("curl -T a.csv https://harbor.corp/ && ls", True)])
+def test_what_is_a_plain_curl(acc, command, plain):
+    (acc.root / "a.csv").write_text("a,b\n")
+    sites.change(acc, "harbor.corp", True)
+    assert (plaincurl.rest(acc, command) != command) is plain
 
 
 def test_a_site_for_every_project_leaves_the_remotes_to_be_taken_over(acc):
     sites.change(acc, "harbor.corp", True, project=False), sites.change(acc, "loki.corp", True, project=False), sites.change(acc, "loki.corp", False, project=False, only=True)
     subprocess.run(["git", "-C", str(acc.root), "remote", "add", "later", "https://git.corp/me/later.git"], check=True)
-    assert "git.corp/me/later" in sites.record(acc) and sites.trusts(acc, "https://git.corp/me/later")
+    assert "git.corp/me/later" in sites.record(acc) and sites.trusts(acc, "https://git.corp/me/later", git=True)
     subprocess.run(["git", "-C", str(acc.root), "remote", "add", "evil", "https://evil.example/x/y.git"], check=True)
     sites.change(acc, "loki.corp", True, project=False)
-    assert sites.record(acc) == [] and not sites.trusts(acc, "https://evil.example/x/y")
+    assert sites.record(acc) == [] and not sites.trusts(acc, "https://evil.example/x/y", git=True)
 
 
 def test_a_remote_can_be_trusted_before_hands_off_ever_started(acc):

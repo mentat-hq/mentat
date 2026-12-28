@@ -1493,8 +1493,9 @@ def cmd_sietch(args) -> int:
         (warn if why else ok)(f"Sandbox off. {why}" if why else boxsetup.ON)
     mine = sites._names(acc._load().get("sites"))
     print("Trusted sites, where a command may send without asking:")
+    named = sites.named(acc)
     for site in sites.trusted(acc):
-        print(f"  {site}" + ("" if site in mine else "  (this project)"))
+        print(f"  {site}" + ("" if site in mine else "  (this project)" if site in named else "  (this project, git and gh only)"))
     if not sites.trusted(acc):
         print("  none yet")
     left = -(-sites.allowed(acc) // 60)

@@ -49,7 +49,7 @@ def place(tmp_path, monkeypatch):
     for args in (["init", "-q"], ["remote", "add", "origin", "git@git.corp:me/app.git"], ["add", "-A"], ["commit", "-q", "-m", "x"], ["push", "-q", "origin", "main"], ["switch", "-q", "-c", "mentat/x"]):
         git(proj, *args)
     access = SimpleNamespace(root=proj, is_secret=lambda p: p.name == ".env")
-    monkeypatch.setattr(sites, "trusted", lambda a: ["git.corp/me/app"]), monkeypatch.setattr(sites, "trusts", lambda a, x: "git.corp/me/app" in x)
+    monkeypatch.setattr(sites, "trusted", lambda a: ["git.corp/me/app"]), monkeypatch.setattr(sites, "trusts", lambda a, x, git=False: "git.corp/me/app" in x)
     yield SimpleNamespace(home=home, proj=proj, server=server, access=access)
     sietch.ROOM.end()
 

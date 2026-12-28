@@ -34,7 +34,10 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
     agent.ws.ui.auto_edit = m in ("auto", "hands-off")
     agent.ws.ui.hands_off = zones
     if zones and getattr(agent, "access", None) is not None:
-        sites.record(agent.access)
+        if new := sites.record(agent.access):
+            text = f"Hands-off: git and gh may use {', '.join(new[:3])}{f' and {len(new) - 3} more' if len(new) > 3 else ''} without asking. Settings, Security lists them."
+            emit = getattr(agent.ws.ui, "emit", None)
+            emit({"type": "mode_note", "mode": m, "text": text}) if callable(emit) else agent.ws.ui.info(f"({text})")
     if was != (m == "ask", zones):  # else a run under way would read its whole chat again for nothing
         agent.set_plan(m == "ask")  # rebuilds the system prompt, which now names the unlocked folders
     agent.ws.ui.auto_preset = p
