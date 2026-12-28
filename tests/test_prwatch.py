@@ -171,6 +171,17 @@ def test_command_says_why_gh_failed(monkeypatch, capsys, stderr, says):
     assert says in out and out.count("\n") == 1
 
 
+def test_a_log_with_colors_is_read_although_a_newer_gh_refuses_it(monkeypatch):
+    seen = []
+
+    def run(argv, **k):
+        seen.append(argv)
+        ok = argv[-1] == "--allow-escape-sequences"
+        return w.subprocess.CompletedProcess(argv, 0 if ok else 1, "\x1b[31mlog" if ok else "", "" if ok else "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway\n")
+    monkeypatch.setattr(w.subprocess, "run", run)
+    assert w.gh("x/logs") == "\x1b[31mlog" and len(seen) == 2
+
+
 def test_command_without_gh_and_with_a_wrong_number(monkeypatch, capsys):
     monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError("gh")))
     assert cli.main(["pr", "watch", "#12"]) == 2
