@@ -3,7 +3,7 @@
 
 A branch is deleted when its latest PR is merged or closed AND the branch still points at that PR's last commit (so
 nothing pushed after is lost; a closed PR's commits stay reachable at refs/pull/N/head), or when it has no PR and is
-fully contained in main. Never touched: main, fidelity-history, issue-assets, flake-ledger, protected branches, any
+fully contained in main. Never touched: main, fidelity-history, issue-assets, flake-ledger, gh-pages, protected branches, any
 branch with an open PR, any branch with commits no PR carries (e.g. work pushed before its PR is opened).
 Prints each decision, so the workflow log is the record of what was deleted.
 
@@ -22,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pr_watch as pw  # noqa: E402  (Api)
 
-KEEP = {"main", "fidelity-history", "issue-assets", "flake-ledger"}
+KEEP = {"main", "fidelity-history", "issue-assets", "flake-ledger", "gh-pages"}
 QUEUE_PREFIX = "gh-readonly-queue/"  # merge queue's own temporary branches; GitHub creates and deletes them
 
 

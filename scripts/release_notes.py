@@ -40,14 +40,16 @@ class Note:
     top: bool = False
     ready: bool = True
     covers: frozenset[int] = frozenset()  # pull requests from before, which had no note
+    topic: str = ""
+    pull: int = 0  # where its details are (since)
 
 
 def places() -> dict[str, dict]:
     return {row["id"]: row for row in json.loads((ROOT / "src/mentat/capabilities.json").read_text(encoding="utf-8"))["capabilities"]}
 
 
-def parse(raw: str) -> Note:
-    """ValueError says what is wrong with it."""
+def parse(raw: str, released: bool = False) -> Note:
+    """ValueError says what is wrong with it. In a released one, `where` may be an id that has another name by now."""
     head, _, body = raw.strip().partition("\n\n")
     fields: dict[str, str] = {}
     for line in head.splitlines():
@@ -63,7 +65,7 @@ def parse(raw: str) -> Note:
             raise ValueError(f"{key} is yes or no")
     if not re.fullmatch(r"(\d+( \d+)*)?", fields.get("covers", "")):
         raise ValueError("covers is numbers of pull requests with a space between")
-    if fields.get("where") and fields["where"] not in places():
+    if not released and fields.get("where") and fields["where"] not in places():
         raise ValueError(f"where: {fields['where']} is no id in src/mentat/capabilities.json")
     lines = [line.strip() for line in body.splitlines() if line.strip()]
     if kind == "security":
@@ -100,22 +102,33 @@ def needs(files: list[str], labels: set[str]) -> bool:
 
 
 def _git(*args: str, cwd: Path) -> str:
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", check=True).stdout
 
 
-def since(tag: str, root: Path = ROOT) -> tuple[list[Note], dict[int, list[str]]]:
-    """The notes of the release after `tag`, the newest first, and each pull request in it with its files."""
-    paths: dict[str, None] = {}
+def since(tag: str, root: Path = ROOT, to: str = "HEAD") -> tuple[list[Note], dict[int, list[str]]]:
+    """The notes of the release `to` after `tag`, the newest first, and each pull request in it with its files."""
+    paths: dict[str, int] = {}
     pulls: dict[int, list[str]] = {}
-    for commit in _git("log", "--first-parent", "--no-renames", "--name-only", "--format=%x00%s", f"{tag}..HEAD", cwd=root).split("\0")[1:]:
+    for commit in _git("log", "--first-parent", "--no-renames", "--name-only", "--format=%x00%s", f"{tag}..{to}", cwd=root).split("\0")[1:]:
         subject, *files = [x for x in commit.splitlines() if x]
+        mine = [f for f in files if is_note(f)]
+        paths.update({f: paths.get(f, 0) for f in mine})
         if m := re.search(r"\(#(\d+)\)$", subject):
             pulls[int(m[1])] = files
-        paths.update(dict.fromkeys(f for f in files if is_note(f)))
-    old = set(_git("ls-tree", "--name-only", tag, "notes/", cwd=root).splitlines())
-    told = {p: _git("show", f"{tag}:{p}", cwd=root) for p in paths if p in old}
-    now = {p: (root / p).read_text(encoding="utf-8") for p in paths if (root / p).exists()}
-    return [parse(raw) for p, raw in now.items() if p not in told or _said(raw) != _said(told[p])], pulls
+            if any(f.startswith(SHIPPED) for f in files):  # one that only writes notes tells nothing about the change
+                paths.update(dict.fromkeys(mine, int(m[1])))
+    old, now = (set(_git("ls-tree", "--name-only", at, "notes/", cwd=root).splitlines()) for at in (tag, to))
+    notes = []
+    for path, pull in paths.items():
+        if path not in now:
+            continue
+        raw = _git("show", f"{to}:{path}", cwd=root)
+        if path in old and _said(raw) == _said(_git("show", f"{tag}:{path}", cwd=root)):
+            continue
+        note = parse(raw, released=to != "HEAD")
+        notes.append(dataclasses.replace(note, topic=Path(path).stem, pull=pull))
+    hidden = {n for note in notes if note.kind == "security" for n in (note.pull, *note.covers)}  # no details link leads to these
+    return [dataclasses.replace(n, pull=min(n.covers - hidden, default=0 if n.covers or n.pull in hidden else n.pull)) for n in notes], pulls
 
 
 def _said(raw: str) -> tuple[str, bool]:
