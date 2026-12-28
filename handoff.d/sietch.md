@@ -16,5 +16,5 @@ wired in `approvals.sandbox_argv`. Tests: `tests/test_sietch.py`.
   Below Linux 6.12 `scope.others()` looks for programs a command could reach. Ubuntu 24.04's kernel 6.8 stops while a screen
   runs, its `linux-generic-hwe-24.04` passes (both tried in a virtual machine).
 - **What a command may see** is a list (`_OPEN`), and `tests/test_sietch_inventory.py` fails on anything new, also as root.
-- **With real tools:** `sietch-attack.yml`, on trial until January 11. No findings in issues.
+- **With real tools:** `sietch-attack.yml`, on trial until January 11.
 - **Next:** decide on the network limit by January 9; a log of what was blocked, without the text.
