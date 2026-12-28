@@ -1,0 +1,73 @@
+name: Release page
+
+# Puts a published release's notes on the web: its own page and the list of all versions, on the branch gh-pages, which
+# GitHub Pages serves (scripts/release_page.py). A page is written once: a second run renews only the list. From another
+# branch than main it is a trial: everything is built, nothing is pushed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The published release, such as v0.2.1252"
+        required: true
+      first:
+        description: "Start the site: only for its very first page"
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-page  # one after the other, so no run pushes over another
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ inputs.tag }}
+    defaults:
+      run:
+        shell: bash  # with pipefail
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0  # the notes are read at the release's tag
+          persist-credentials: false
+      - name: Get the site as it is
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIRST: ${{ inputs.first }}
+        run: |
+          git init -q -b gh-pages site && cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          # read from the environment, so the token is never on disk or in a process list
+          git config credential.https://github.com.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+          there=$(git ls-remote origin refs/heads/gh-pages)  # a failed look stops here: it must not start the site anew
+          if [ -n "$there" ]; then
+            git fetch -q --depth=1 origin gh-pages
+            git reset -q --hard FETCH_HEAD
+          elif [ "$FIRST" != true ]; then
+            echo "::error::the branch gh-pages is gone, and with it the old pages: bring it back first"; exit 1
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s add >../releases.json
+      - name: Write the page and the list
+        run: |
+          python3 scripts/release_page.py "$TAG" releases.json site | tee -a "$GITHUB_STEP_SUMMARY"
+          cd site && git add -A && git status --short
+          if git diff --cached --no-renames --name-only --diff-filter=a | grep -E '^[0-9]'; then
+            echo "::error::a published page would change"; exit 1
+          fi
+          if [ "$(git diff --cached --numstat -- notes.jsonl | cut -f2)" -gt 0 ] 2>/dev/null; then
+            echo "::error::what a release said would change"; exit 1
+          fi
+      - name: Publish
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd site
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git commit -q -m "$TAG" && git push -q origin HEAD:refs/heads/gh-pages
