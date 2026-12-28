@@ -15,6 +15,7 @@ import ladder
 # Dec 23, "low" against "medium", tokens of the first reply. By hand the verdict was: low is out, on the last pair.
 LOW = {"pr143": (917, 2875), "pr146": (327, 947), "pr201": (208, 477), "pr204": (154, 885), "pr206": (634, 521), "pr210": (597, 2446),
        "pr250": (1008, 751), "pr257": (286, 729), "pr261": (789, 2189), "pr264": (788, 778), "pr326": (580, 964), "pr342": (856, 633)}
+HEAD = '"""\nQuestion: does it help?\nBar: 1 of 1\nBaseline: today\nCode: 9a297461\n"""\n'  # no plan starts without these
 LOW_PLAN = f"""
 ARMS = {{"low": {{"MENTAT_EFFORT": "low"}}, "medium": {{"MENTAT_EFFORT": "medium"}}}}
 HOURS = 1
@@ -29,7 +30,7 @@ def step(rows):
         if longer == 4: return "low is out"
     return "low goes on"
 """
-PAIR_PLAN = """
+PAIR_PLAN = HEAD + """
 ARMS = {"today": {}, "medium": {"MENTAT_EFFORT": "medium"}}
 HOURS = 1
 def check(): pass
@@ -133,7 +134,7 @@ def test_a_run_py_task_gets_only_its_arms_settings(tmp_path, monkeypatch):
 ])
 def test_a_wrong_plan_or_a_moved_checkout_gives_no_verdict(tmp_path, body, text):
     run = "def check(): pass\ndef run(*a): return {'end': 'done'}\n"
-    (tmp_path / "plan.py").write_text(f"ARMS = {{'today': {{}}}}\nHOURS = 1\n{run}{body}\n")
+    (tmp_path / "plan.py").write_text(HEAD + f"ARMS = {{'today': {{}}}}\nHOURS = 1\n{run}{body}\n")
     assert ladder.main([str(tmp_path / "plan.py"), "--out", str(tmp_path / "out")]) == 1
     assert text in json.loads((tmp_path / "out/verdict.json").read_text())["verdict"]
 
@@ -154,3 +155,18 @@ def test_stopping_it_stops_the_run_too(tmp_path):
         while time.time() < end:
             os.kill(int(pid.read_text()), 0)
             time.sleep(0.05)
+
+
+@pytest.mark.parametrize(("old", "new", "gone"), [
+    ("", "", ""), ("Question", "**Question", ""), ("does it help?", "", "Question"), ("1 of 1", "most of them", "Bar"), ("Baseline", "Compared", "Baseline"),
+    ("9a297461", "main", "Code"), ('"""\n', "", "isn't Python"), ('"""\nQ', 'X = """\nQ', "Question, Bar, Baseline, Code")])
+def test_a_plan_without_its_four_lines_does_not_start(tmp_path, old, new, gone):
+    (plan := tmp_path / "plan.py").write_text((HEAD.replace(old, new, 1) if old else HEAD) + "HOURS = 1\n")
+    if not gone:
+        assert ladder.main([str(plan), "--lines"]) == 0
+        return
+    for more in (["--lines"], ["--out", str(tmp_path / "out")]):
+        with pytest.raises(SystemExit) as e:
+            ladder.main([str(plan), *more])
+        assert gone in str(e.value)
+    assert not (tmp_path / "out").exists()

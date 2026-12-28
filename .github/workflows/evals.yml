@@ -72,6 +72,7 @@ jobs:
           if [ "$WHAT" = decision-test ]; then
             git show "$commit:bench/selfhost/ladder.py" >/dev/null  # older code can't score itself
             git show "$commit:$PLAN" >"$RUNNER_TEMP/plan.py"
+            python3 bench/selfhost/ladder.py "$RUNNER_TEMP/plan.py" --lines  # question, bar, baseline, commit: else nothing is rented
           fi
           echo "testing $CODE at $commit"
           sudo apt-get update -qq && sudo apt-get install -y -qq age zstd rsync >/dev/null
