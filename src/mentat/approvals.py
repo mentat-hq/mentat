@@ -1286,7 +1286,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         argv += ["--unsetenv", "all_proxy", "--unsetenv", "ALL_PROXY", *(w for k, v in net.variables.items() for w in ("--setenv", k, v))]
     if tmp:
         argv += _scratch_binds(boxed=True) if scratch else []
-        argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
+        argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp, "--setenv", "npm_config_logs_dir", f"{tmp}/npm-logs"]  # the usual place opens empty
     extra = [home / ".npm"]  # ~/.cache is sietch.view's
     extra += repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
     for z in [*zones, *nested, *extra]:

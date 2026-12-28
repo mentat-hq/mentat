@@ -1510,3 +1510,15 @@ def test_a_calculation_in_a_hidden_folder_of_home_asks(place, monkeypatch):
     def ok(root):
         return approvals.is_calculation(SimpleNamespace(access=access_mod.Access(root, home=home)), "awk 'BEGIN{print 1}'")
     assert ok(proj) and not ok(home / ".config") and not ok(home)
+
+
+@real
+@pytest.mark.parametrize("moved", [False, True])
+def test_npms_logs_are_mentats_own(place, monkeypatch, moved):
+    logs = place[0] / (".npm/moved/_logs" if moved else ".npm/_logs")
+    logs.mkdir(parents=True), (logs / "a.log").write_text(f"argv config set //r/:_authToken={VALUE}")
+    if moved:
+        monkeypatch.setenv("npm_config_cache", str(logs.parent))
+    code, out = run(place, f"grep -rs {VALUE} ~/.npm; echo x > {logs}/b.log && mkdir -p $npm_config_logs_dir && echo kept > $npm_config_logs_dir/c.log && touch ~/.npm/x")
+    assert (code, out) == (0, "") and [f.name for f in logs.iterdir()] == ["a.log"]
+    assert run(place, "cat $npm_config_logs_dir/c.log") == (0, "kept\n")  # for the next command

@@ -99,13 +99,13 @@ _ACCOUNTS = (".aws", ".azure", ".azure-devops", ".IdentityService", ".local/shar
              ".gradle/init.gradle", ".gradle/init.gradle.kts", ".gradle/init.d", ".julia/logs", ".stack/upload", ".pub-cache/credentials.json", ".android/adbkey", ".duckdb/stored_secrets", ".rye/credentials", ".mamba/auth", ".julia/servers", ".luarocks/upload_config.lua",
              ".wasmer/wasmer.toml", ".dotnet/corefx", ".config/nix/netrc", ".config/pnpm/auth.ini",
              ".hex/hex.config", ".Azure", ".azd", ".mc", ".config/configstore", ".subversion/auth", ".ollama/id_ed25519",
-             ".gnupg/private-keys-v1.d", ".gnupg/openpgp-revocs.d", ".gnupg/secring.gpg")  # gpg signs through its agent (_agent_sockets)
+             ".gnupg/private-keys-v1.d", ".gnupg/openpgp-revocs.d", ".gnupg/secring.gpg", ".npm/_logs")  # npm logs its own words, `npm config set ...:_authToken=` too. gpg signs through its agent (_agent_sockets)
 _ACCOUNT_FILES = (".env", ".secrets")  # as a folder it is something else, such as a Python environment
 # The same places when a variable names them.
 _ACCOUNT_VARS = ("KUBECONFIG", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "AZURE_CONFIG_DIR", "CLOUDSDK_CONFIG",
                  "GOOGLE_APPLICATION_CREDENTIALS", "DOCKER_CONFIG", "REGISTRY_AUTH_FILE", "NETRC", "PGPASSFILE", "HF_TOKEN_PATH",
                  "BOTO_CONFIG", "TF_CLI_CONFIG_FILE", "RCLONE_CONFIG", "DATABRICKS_CONFIG_FILE", "SNOWFLAKE_HOME")
-_ACCOUNTS_IN = {"HF_HOME": ("token", "stored_tokens"), "CARGO_HOME": ("credentials", "credentials.toml")}
+_ACCOUNTS_IN = {"HF_HOME": ("token", "stored_tokens"), "CARGO_HOME": ("credentials", "credentials.toml"), "npm_config_cache": ("_logs",), "NPM_CONFIG_CACHE": ("_logs",)}
 # Settings that say where packages come from, and can hold a sign-in too. A command gets them without it: with none of them,
 # a private package's name would be looked up in the public registry.
 _MIXED = (".npmrc", ".yarnrc", ".yarnrc.yml", ".bunfig.toml", ".config/pnpm/rc", ".config/pip/pip.conf", ".pip/pip.conf", ".config/uv/uv.toml", ".condarc",
