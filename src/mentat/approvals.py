@@ -4,9 +4,7 @@ from __future__ import annotations
 import ast
 import atexit
 import copy
-import fnmatch
 import glob
-import itertools
 import os
 import re
 import shlex
@@ -474,6 +472,8 @@ def remember_options(ui, command: str) -> dict:
         return {"why": f"Asks every time: {why}"}
     if _destroys(ui, cmd):
         return {"why": hands_off_card_why(ui, cmd)}
+    if acc is not None and (why := _opens_key(ui, _parts_and_folders(ui, cmd, acc.root))):  # asked each time, so no "Always"
+        return {"why": f"Asks every time: {why}"}
     if getattr(ui, "force_card", False):  # a yes runs it outside the sandbox, once: the files it uses can change later
         return {}
     if to := _uploads(ui, cmd):
@@ -519,7 +519,7 @@ def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
     """True when Hands-off mode is on and the path (relative paths from the project) is inside one of
     the folders the person picked for it (or inside `zones` when given)."""
     zones = (getattr(ui, "hands_off", None) or []) if zones is None else zones
-    if not zones:
+    if not zones or getattr(ui, "edit_held", False):  # an edit of what git runs
         return False
     acc = getattr(ui, "access", None)
     root = acc.root if acc is not None else Path.cwd()
@@ -744,29 +744,63 @@ def _opens_key(ui, parts: list, depth: int = 0) -> str:
         for word in (_fill_text(ui, w) for w in words):
             pieces = re.findall(r"[^\s'\"(){}\[\];|&<>,=`]+", word) if code and not shell else []
             for here in heres:
-                if key := next((x for x in dict.fromkeys([word, *pieces, *acc.path_readings(word)])
-                                if _is_key(acc, here, x, x == word or x in pieces)), ""):
-                    return f"{key} holds credentials"
+                if why := next((f"{x} {is_key}" for x in dict.fromkeys([word, *pieces, *acc.path_readings(word)])
+                                if (is_key := _is_key(acc, here, x, x == word or x in pieces))), ""):
+                    return why
                 if code and shell and depth < 3 and re.search(r"\s", word) and (
                         why := _opens_key(ui, _parts_and_folders(ui, word, here), depth + 1)):
                     return why
     return ""
 
-def _is_key(acc, here: Path, name: str, fill: bool) -> bool:
-    """The name leads to credentials that are there. `fill`: also try a wildcard in its last part."""
+def _is_key(acc, here: Path, name: str, fill: bool) -> str:
+    """Whether the name leads to credentials that are there, in words, or "". `fill`: also try its wildcards, as the shell does."""
+    many = "names more files than mentat can check"
     try:
         p = here / os.path.expanduser(name)
-        found = [p] if name and os.path.lexists(p) else []
-        if fill and not found and re.search(r"[*?\[]", p.name) and not name.startswith("-") and p.parent.is_dir():
-            folder = p.parent.resolve()
-            every = acc.is_secret(folder)
-            with os.scandir(folder) as names:  # only a link or a key's name needs a closer look: there may be thousands
-                found = [folder / e.name for e in itertools.islice(names, 20000)
-                         if fnmatch.fnmatchcase(e.name, p.name) and (e.name[0] != "." or p.name[0] == ".") and (
-                             every or e.is_symlink() or access_mod._SECRET_NAMES.match(e.name) or e.name in access_mod._SECRET_FILES)]
-        return any(x.exists() and acc.is_secret(x.resolve()) for x in found)
+        if name and os.path.lexists(p):
+            return "holds credentials" if p.exists() and acc.is_secret(p.resolve()) else ""
+        if not fill or name.startswith("-") or not re.search(r"[*?\[{]", name):
+            return ""
+        from .workspace import _expand_braces  # imports this module
+        every = _expand_braces(name)
+        if len(every) >= 32:  # it stops there
+            return many
+        for one in every:
+            for x in _filled(acc, here / os.path.expanduser(re.sub(r"\{[^{}/]*\}", "*", one))):  # {a..c}: any name
+                if x.exists() and acc.is_secret(x.resolve()):
+                    return "holds credentials"
+        return ""
+    except _TooMany:
+        return many
     except (OSError, RuntimeError, ValueError):
-        return False
+        return ""
+
+class _TooMany(Exception):
+    """More names than mentat looks through before a command."""
+
+def _filled(acc, path: Path) -> list[Path]:
+    """What the wildcards in any part of a path lead to. In the last part only links and what a key is called: there may be
+    thousands of others."""
+    parts, at, end = path.parts, [Path(path.parts[0])], time.monotonic() + 2
+    for n, part in enumerate(parts[1:], 2):
+        if not re.search(r"[*?\[]", part):
+            at = [d / part for d in at]
+            continue
+        found = [d / ".." for d in at] if n < len(parts) and part[0] == "." and access_mod.shell_match("..", part) else []
+        for d in at:
+            try:
+                every = acc.is_secret(d.resolve())
+                with os.scandir(d) as names:
+                    for e in names:
+                        if time.monotonic() > end:
+                            raise _TooMany
+                        if access_mod.shell_match(e.name, part) and (e.name[0] != "." or part[0] == ".") and (
+                                e.is_dir() if n < len(parts) else every or e.is_symlink() or access_mod._SECRET_NAMES.match(e.name) or e.name in access_mod._SECRET_FILES):
+                            found.append(d / e.name)
+            except OSError:  # no folder, or not to be looked at
+                continue
+        at = found
+    return at
 
 def _folders_after_cd(ui, command: str, here: Path) -> dict[tuple, dict[Path, None]]:
     """The words of each command and the folders it runs in, after `cd FOLDER` with a plain name. One in ( ) counts there."""
@@ -1235,7 +1269,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     from . import scope, sietch
     front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
     repos = [g for z in zones for g in sietch.git_folders(Path(z), home)]
-    settings = sietch._surely(lambda: sietch.git_settings(zones, repos, home))  # before the room: this can end the one there is
+    settings, nested = sietch._surely(lambda: (sietch.git_settings(zones, repos, home), sietch.nested(zones, home)))  # before the room: this can end the one there is
     room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
     if not room and (sietch.ROOM.closed or sietch.ROOM.alone or not sandbox_ready()):
         return None  # its network was closed before, or should be: not open all at once
@@ -1256,7 +1290,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
     extra = [home / ".npm"]  # ~/.cache is sietch.view's
     extra += repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
-    for z in [*zones, *extra]:
+    for z in [*zones, *nested, *extra]:
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
     argv += [*back, *settings, "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
@@ -1822,7 +1856,7 @@ def _unasked(ui, command: str) -> str:
             ui.sandbox = list_zones(ui) or None if outside is False else None
             return "" if outside is None else "list"
         acc = getattr(ui, "access", None)
-        if getattr(ui, "hands_off", None) and acc is not None and _opens_key(ui, _parts_and_folders(ui, command, acc.root)):
+        if acc is not None and _opens_key(ui, _parts_and_folders(ui, command, acc.root)):
             return ""
         if not _uploads(ui, command) and not _destroys(ui, command) and (_auto_allowed(ui, command) or remembered(ui, command)):
             # docker and ssh do their work outside any sandbox and keep state in the home folder.

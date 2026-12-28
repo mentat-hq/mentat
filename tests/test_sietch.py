@@ -1005,7 +1005,7 @@ def test_a_folder_put_in_the_place_of_a_held_one_starts_nothing(place, swap, at)
     _repo(proj, ["core.hooksPath", hooks])
     git("submodule", "add", "-q", str(home / "dev/lib"), "sub"), git("commit", "-qm", "sub"), git("worktree", "add", "-q", ".mentat/worktrees/w")
     code, out = run(place, swap.replace("$P", f"{proj}/p.sh"))
-    assert code == 0, out
+    assert code == 0 if at != "inner" else "busy" in out, out  # that one stays in its place
     for words in (["status", "--short"], ["add", "-A"]):
         subprocess.run(sietch.git_words(tuple(words), proj / at), cwd=proj / at, capture_output=True, timeout=20)
         r = subprocess.run(["git", *words], cwd=proj / at, capture_output=True, text=True, timeout=20)
