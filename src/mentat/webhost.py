@@ -110,7 +110,7 @@ class Host:
         try:
             starter.open_link(url)
         except ValueError as e:
-            self.notice("link", "warn", f"Windows didn't open {str(url)[:200]}: {e}")
+            self.notice("link", "warn", f"Your browser didn't open {str(url)[:200]}: {e}")
 
     def open(self, folders: list[Path], then: Callable[[], None] = lambda: None) -> str:
         """Work in these, which the person trusts. `then` runs before the page hears more. Gives back why it can't."""
@@ -368,8 +368,7 @@ class Host:
             elif kind == "seen":
                 self.seen = message.get("on") is True
             elif kind == "open_link":
-                if detect_os() == "wsl":
-                    self._jobs.submit(self._link, message.get("url"))
+                self._jobs.submit(self._link, message.get("url"))
             elif kind == "draft":
                 self.draft = _text(message)
             elif kind == "queue":

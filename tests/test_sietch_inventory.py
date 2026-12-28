@@ -25,7 +25,7 @@ KEYS = """.aws/credentials .aws/sso/cache/a.json .aws.bak/credentials .azure/msa
 .nuget/NuGet/NuGet.Config .composer/auth.json .gem/credentials .bundle/config .terraform.d/credentials.tfrc.json .pulumi/credentials.json .pulumi/stacks/a.json .config/helm/registry/config.json
 .cache/huggingface/token .cache/huggingface/stored_tokens .cache/unknown-tool/session .local/share/unknown-tool/session .local/state/unknown-tool/session .config/unknown-tool/session .unknown-tool/session .unknown-file
 .pgpass .my.cnf .snowflake/connections.toml .databrickscfg .duckdb/stored_secrets/a .bash_history .bash_history.old .python_history .psql_history .zsh_sessions/a
-.mozilla/firefox/a/logins.json .config/google-chrome/Default/Cookies .config/filezilla/sitemanager.xml .local/share/keyrings/login.keyring .local/share/kwalletd/a.kwl .password-store/a.gpg
+.mozilla/firefox/a/logins.json snap/chromium/common/mentat/Default/Cookies .config/google-chrome/Default/Cookies .config/filezilla/sitemanager.xml .local/share/keyrings/login.keyring .local/share/kwalletd/a.kwl .password-store/a.gpg
 .claude/.credentials.json .codex/auth.json .config/Code/User/globalStorage/state.vscdb .local/share/mentat/sessions/a.json .local/share/mentat/key .cache/mentat/chat.json .config/mentat/access.json
 Documents/passwords.txt dev/other/.env dev/other/notes.txt""".split()
 TEXT = f"password = {MARK}\n_authToken={MARK}\n//r.example/:_authToken={MARK}\n<password>{MARK}</password>\ngpr.key={MARK}\nauth_token: {MARK}\nnpmAuthToken: {MARK}\n"

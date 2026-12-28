@@ -252,14 +252,14 @@ def test_a_second_start_shows_the_page_that_runs(home, capsys):
 
 
 @pytest.mark.parametrize("wsl", [True, False])
-def test_only_in_wsl_windows_opens_the_links(host, monkeypatch, wsl):
+def test_a_link_goes_to_the_usual_browser(host, monkeypatch, wsl):
     opened = []
     monkeypatch.setattr(webhost, "detect_os", lambda: "wsl" if wsl else "linux")
     monkeypatch.setattr(webhost.starter, "open_link", opened.append)
     host.on_message({"type": "open_link", "url": "https://x.example/"})
     host._jobs.submit(int).result()
     host._jobs.shutdown()
-    assert opened == ["https://x.example/"] * wsl
+    assert opened == ["https://x.example/"]
     assert ('data-links="windows"' in webhost.page_and_files()[0]("n", "p")) == wsl
 
 

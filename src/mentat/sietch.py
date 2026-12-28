@@ -67,7 +67,7 @@ _MANY = (".cache", *sorted({str(up) for x in _OPEN for up in Path(x).parents} - 
 
 # In the home folder: browsers and mail, passwords, editors, other AI agents, mentat's own files, shell histories,
 # and the folders where Docker and others listen.
-_PRIVATE = (".mozilla", ".cache/mozilla", ".thunderbird", ".cache/thumbnails", ".local/share/Trash", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".config/microsoft-edge", ".var/app",
+_PRIVATE = (".mozilla", ".cache/mozilla", ".thunderbird", ".cache/thumbnails", ".local/share/Trash", ".config/google-chrome", ".config/chromium", "snap/chromium", ".config/BraveSoftware", ".config/microsoft-edge", ".var/app",
             ".local/share/keyrings", ".config/op", ".local/share/chezmoi", ".vault-token", ".Xauthority", ".config/Code", ".config/Code - Insiders", ".config/VSCodium", ".config/Cursor", ".cursor",
             ".config/Slack", ".config/discord", ".config/Signal", ".local/share/TelegramDesktop", ".config/teams-for-linux", ".config/syncthing", ".local/state/syncthing",
             ".vscode-server/data/User", ".claude", ".claude.json", ".codex", ".gemini", ".kiro", ".config/github-copilot", ".local/share/opencode",

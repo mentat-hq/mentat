@@ -100,7 +100,7 @@
     e.preventDefault();
     if (/^https?:$/.test(a.protocol)) window.mentatLink(a.href);
   });
-  // In WSL this window is an Edge of mentat's own, without your sign-ins (starter.py): Windows opens links in your browser.
-  window.mentatLink = (url) => { if (document.body.dataset.links) post(JSON.stringify({ type: "open_link", url })); else window.open(url, "_blank", "noopener,noreferrer"); };
+  // mentat's window is a browser of its own, without your sign-ins (starter.py): your usual one opens the links. A tab opens them beside it.
+  window.mentatLink = (url) => { if (document.body.dataset.links || matchMedia("(display-mode: standalone)").matches) post(JSON.stringify({ type: "open_link", url })); else window.open(url, "_blank", "noopener,noreferrer"); };
   for (const kind of ["dragover", "drop"]) window.addEventListener(kind, (e) => e.preventDefault());  // a dropped file would replace the page
 })();
