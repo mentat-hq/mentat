@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -365,3 +366,51 @@ def test_allowed_commands_of_another_window_count_at_once_but_not_with_allow(tmp
     ui.saved_allow = False  # --allow
     assert not agent._auto_allowed(ui, "make")
     assert acc.is_secret(file) and agent.always_ask_reason(f"sed -i s/a/b/ {file}", acc)  # mentat's own folder always asks
+
+
+@pytest.mark.parametrize("rg", [True, False])
+def test_a_folder_search_leaves_out_what_read_file_asks_for(tmp_path, monkeypatch, rg):
+    from mentat.agent import JsonUI
+    from mentat.workspace import Workspace
+    if rg and not shutil.which("rg"):
+        pytest.skip("needs rg")
+    if not rg:
+        monkeypatch.setattr(shutil, "which", lambda *a, **k: None)
+    ui = JsonUI(auto_edit=True)
+    ws, asked = Workspace(tmp_path, ui), []
+    ws.access = access.Access(tmp_path)
+    monkeypatch.setattr(ui, "approve_access", lambda path, kind, options: asked.append(kind) or "once")
+    for f in ("a.py", "certs/a.pem", "certs/a:b.pem", ".env", "sub/.env.local", ".env.example", "odd:name.py"):
+        (tmp_path / f).parent.mkdir(exist_ok=True), (tmp_path / f).write_text("K=made-up\n")
+    out = ws.search("made-up")
+    assert "a.py:1:" in out and "odd:name.py:1:" in out and "pem" not in out and "note" not in out and not asked
+    for glob in ("*.pem", ".env", ".env*", "**/.env.local"):
+        for pattern in ("made-up", "not there"):  # the same answer, whatever is in them
+            assert (out := ws.search(pattern, glob=glob)).splitlines()[-1].startswith("note: ") and "pem:" not in out and "env:" not in out and "local:" not in out, out
+    assert "note" not in ws.search("made-up", glob="*.py") and "note" not in ws.search("made-up", glob="!*.pem") and not asked
+    assert "made-up" in ws.search("made-up", "certs/a.pem") and asked == ["credentials"]
+
+
+def test_a_file_of_keys_in_another_open_folder_asks(tmp_path, monkeypatch):
+    acc, asked = access.Access(tmp_path / "proj"), []
+    ui = SimpleNamespace(approve_access=lambda path, kind, options: asked.append(kind) or "once")
+    monkeypatch.setattr(acc, "read_folders", lambda: [tmp_path / "other"])
+    for at in ("proj", "other"):
+        (tmp_path / at).mkdir(), (tmp_path / at / "credentials.json").write_text("{}"), (tmp_path / at / "a.py").write_text("")
+        acc.check(tmp_path / at / "a.py", ui), acc.check(tmp_path / at / "credentials.json", ui)
+        assert asked == ([] if at == "proj" else ["credentials"])
+
+
+@pytest.mark.skipif(not approvals.sandbox_ready(), reason="needs the sandbox")
+def test_the_check_of_a_caddyfile_runs_in_the_sandbox(tmp_path, monkeypatch):
+    from mentat.agent import JsonUI
+    from mentat.workspace import Workspace
+    (home := tmp_path / "home").mkdir(), (proj := home / "proj").mkdir(), (tmp_path / "bin").mkdir()
+    (home / "own").write_text("made-up"), monkeypatch.setenv("HOME", str(home))
+    (caddy := tmp_path / "bin/caddy").write_text(f"#!/bin/sh\ncat {home}/own {proj}/Caddyfile >&2; touch {home}/made {proj}/made; exit 1\n")
+    caddy.chmod(0o755), monkeypatch.setenv("PATH", f"{caddy.parent}:{os.environ['PATH']}")
+    ws = Workspace(proj, ui := JsonUI(auto_edit=True))
+    ws.access = ui.access = access.Access(proj)
+    monkeypatch.setattr(ui, "check_diagnostics", lambda *a: [])
+    out = ws.write_file("Caddyfile", "respnd")
+    assert "Caddyfile error" in out and "made-up" not in out and not (home / "made").exists() and not (proj / "made").exists()

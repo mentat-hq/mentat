@@ -334,7 +334,8 @@ class Access:
         """Raise PermissionError when the person says no. Asks according to the rules above."""
         p = p.resolve()
         place = self.where(p)
-        if self.is_secret(p):
+        from . import approvals, sietch
+        if self.is_secret(p) or place != "project" and not is_env_file(p) and sietch.secret_name(p.name) and not approvals.in_hands_off(ui, p):  # as for a command
             if not ui.approve_access(str(p), "credentials", ["once"]) == "once":
                 raise PermissionError(f"the person did not allow access to {p} (credentials)")
             return
@@ -351,7 +352,6 @@ class Access:
         if write:
             # Outside the project: approve_edit always asks (Workspace forces it); nothing more here.
             return
-        from . import sietch
         if any(sietch.opens(f, p, self.home) for f in (*self.read_folders(), *self.session_ok)):
             return
         folder = p if p.is_dir() or sietch.asks(p, self.home) else p.parent
