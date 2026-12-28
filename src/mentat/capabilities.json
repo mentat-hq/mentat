@@ -209,6 +209,7 @@
     "update",
     "update --dry-run",
     "update --ext-only",
+    "update --notes",
     "uninstall --ollama",
     "uninstall --keep-ollama",
     "uninstall --json"
