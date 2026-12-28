@@ -8,7 +8,6 @@ on:
   workflow_dispatch:
 
 permissions:
-  issues: write
   contents: read
 
 # One run at a time: parallel runs each saw an unflagged issue and posted the same "Missing:" comment 3-6 times.
@@ -20,6 +19,9 @@ jobs:
   triage:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      issues: write
+      contents: read
     steps:
       - name: Type, Priority, Effort and Agent live in issue fields, never in labels
         env:

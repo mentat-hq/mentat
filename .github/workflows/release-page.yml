@@ -35,13 +35,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           fetch-depth: 0  # the notes are read at the release's tag
           persist-credentials: false
       - name: The films show the release, also when an older one is caught up from main
         run: git checkout -q --no-overlay "refs/tags/$TAG" -- src/mentat
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
         with:
           node-version: "22"
       - uses: ./.github/actions/chrome
@@ -60,7 +60,7 @@ jobs:
         run: |
           mkdir clips && echo "$TAG" >clips/tag  # never empty: a release can have no film
           python3 scripts/release_page.py "$TAG" --film clips
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: clips
           path: clips
@@ -76,11 +76,11 @@ jobs:
     concurrency:
       group: release-page  # one after the other, so no run pushes over another
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
         with:
           name: clips
           path: clips

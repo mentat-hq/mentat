@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           persist-credentials: false
       - name: An account of its own, and another person's
@@ -57,7 +57,7 @@ jobs:
           KEY: ${{ vars.BENCH_STORE_PUBLIC }}
         run: |
           if [ -n "$KEY" ] && sudo test -s /home/person/details.json; then sudo cat /home/person/details.json | age -r "$KEY" > details.json.age; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: failure()
         with:
           name: sandbox-inventory
