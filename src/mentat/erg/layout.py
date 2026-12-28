@@ -20,6 +20,7 @@ START = {"in", "start", "started", "begin", "from"}
 END = {"out", "end", "ended", "finish", "finished", "stop", "to"}
 _MEASURED = {"meas", "measure", "measured", "measurement", "test", "tested", "result", "sample", "sampled", "value", "val"}
 _BUSINESS = {"created", "updated", "modified", "inserted", "loaded", "released", "received", "shipped", "packed", "delivered", "planned", "due", "ordered", "expiry", "expires", "expired"}  # dates of the whole row
+_CALENDAR = {"day", "week", "month", "quarter", "year", "hour", "date", "shift"}
 _WORD = re.compile(r"[^\W\d_]+|\d+")
 UNIT = 1.5  # readings per unit at least, else every row is its own
 
@@ -35,6 +36,8 @@ class Layout:
     split: list[str] = field(default_factory=list)  # steps that differ inside one unit, not searched
     coded: list[str] = field(default_factory=list)  # of the numbers: whole ones with few values, such as press 1 to 5, or settings such as 3.3 V. Searched as tools too
     names: list[str] = field(default_factory=list)  # text with more than MANY values, not searched
+    averaged: list[str] = field(default_factory=list)  # whole numbers that differ inside one unit, so their mean is searched
+    repeats: str = ""  # a name that stands on several rows and wasn't taken as the unit
     question: str = ""
 
     def says(self) -> str:
@@ -123,7 +126,10 @@ def read(table: Table, ask: Callable, answered: str = "") -> Layout:
     unit, units, split = _unit(table, steps, coded, ask)
     if unit:
         steps, numbers = [s for s in steps if s != unit], [n for n in numbers if n != unit]
-    coded, split = [n for n in coded if n != unit and n not in split], [s for s in split if s not in coded]
+    averaged = [n for n in coded if n in split]
+    split = [s for s in split if s not in coded]
+    coded = [n for n in coded if n != unit and n not in averaged]
+    many = [c for c, about in of.items() if not unit and about.kind in ("text", "category") and about.different > MANY and table.rows / about.different >= UNIT]
     found, row, question = pair(list(of), steps + coded, [n for n in numbers if n not in coded], dates, answered)
     pairs = list(found.items())
     empty = {}
@@ -133,16 +139,18 @@ def read(table: Table, ask: Callable, answered: str = "") -> Layout:
         without, full = empty[f"p{i}"]
         if without > full / 2:  # most rows have the tool but not the date, so they don't belong together
             del found[c]
-    return Layout(unit, units, steps, numbers, found, row, split, coded, [c for c in names if of[c].kind == "text" and c != unit], question)
+    return Layout(unit, units, steps, numbers, found, row, split, coded, [c for c in names if of[c].kind == "text" and c != unit], averaged, min(many, key=lambda c: -of[c].different, default=""), question)
 
 
 def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tuple[str | None, int, list[str]]:
     """The coarsest name inside which nearly all steps stay the same, and which columns don't. The readings of one unit resemble
     each other, so they count once. Numbers that may be names have no say in it, since a tablet's number differs inside a batch.
-    Only where all tools are numbers they are asked, and then half of them may differ."""
+    Only where all tools are numbers they are asked, and then fewer than half of them may differ. A week isn't a lot."""
     ids = [c for c, about in table.columns.items() if (about.kind != "time" and about.kind != "number" or about.whole)
            and about.different >= 20 and table.rows / about.different >= UNIT]
-    told, part = (steps, 1 / 5) if steps else (coded, 1 / 2)
+    told, part = (steps, 1 / 5) if steps else ([c for c in coded if not _CALENDAR & set(words(c))], 0.49)
+    if not steps:
+        ids = [c for c in ids if not _CALENDAR & set(words(c))]
     for c in sorted(ids, key=lambda c: table.columns[c].different)[:12]:
         few = [s for s in told[::max(1, len(told) // 200)] if s != c]  # 200 steps tell it as well as 5,000
         others = few + [s for s in [*steps, *coded] if s != c and s not in few]

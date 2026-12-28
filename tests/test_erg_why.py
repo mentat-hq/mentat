@@ -27,7 +27,7 @@ def tablets(i, r, bad=2.0, line=0.0):
 
 def test_the_bad_press_is_the_first_sentence(why):
     said = why(tablets, y="hardness").text()
-    assert said.startswith("hardness runs ") and " lower with press P3 than with the others around the same time (p < 0.01*)." in said.split("\n")[0]
+    assert said.startswith("hardness runs ") and " lower with press P3 than with the others close by in the file (p < 0.01*)." in said.split("\n")[0]
     assert "so this is significant*. It counts all 3 columns searched" in said and "| press | P3 |" in said
 
 

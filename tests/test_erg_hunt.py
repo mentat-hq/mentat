@@ -97,7 +97,7 @@ def test_one_wild_reading_does_not_turn_the_direction_of_a_press(find):  # noqa:
 
 def test_what_was_held_fixed_is_said_in_full():
     f = search.Find("rack", 0.01, 4.0, [], behind="coater", held=["press"])
-    found = search.Result(300, 3, 300, [f], [], 1.0, 300, 0, [], [])
+    found = search.Result(300, 3, 300, [f], [], 1.0, 300, 0, [], [], [], False)
     assert "with coater and press held fixed nothing is left of it" in why._doubts("hardness", [], found, "batch")[0]
 
 
@@ -105,3 +105,69 @@ def test_a_number_that_stands_for_no_value_is_named(tmp_path, duckdb):
     r = random.Random(6)
     rows = [f"P{r.randint(1, 2)},{1e300 if i == 9 else r.uniform(5, 15):.2f},{r.gauss(100, 1):.2f}" for i in range(200)]
     assert "count as empty: blend" in _why(tmp_path, ["press,blend,hardness", *rows])
+
+
+def test_a_press_that_mostly_runs_high_and_often_fails_is_low(find):  # noqa: F811
+    """The score and the sentence have to agree, whatever the press's own spread is."""
+    for seed in range(8):
+        q = random.Random(seed)
+
+        def row(i, r, q=q):
+            press = q.choice("1234")
+            return {"press": f"P{press}", "coater": q.choice(["C1", "C2"]), "hardness": 100 if press != "2" else 97.5 if q.random() < 0.35 else 100.3}
+        found = {f.column: f for f in find(row, n=400).finds}
+        p2 = next((t for t in found["press"].tools if t.name == "P2"), None)
+        assert p2 is None or p2.p >= 0.05 or p2.gap < -0.3
+
+
+def _whole(tmp_path, head, rows):
+    f = tmp_path / "t.csv"
+    f.write_text(head + "\n" + "".join(",".join(map(str, r)) + "\n" for r in rows))
+    t = data.table(f, tmp_path / "home")
+    return layout.read(t, lambda sql: duck.query(sql, t.files))
+
+
+def test_no_day_or_operator_is_taken_for_the_lot(tmp_path, duckdb):
+    r = random.Random(1)
+    days = [(i // 5 + 1, i // 35 + 1, i // 150 + 1, r.randint(1, 4), r.randint(1, 3), round(r.gauss(500, 10))) for i in range(600)]
+    assert _whole(tmp_path, "day,week,month,press,coater,hardness", days).unit is None
+    people = [(r.randint(1, 30), r.randint(1, 3), r.randint(1, 4), round(r.gauss(500, 10))) for i in range(600)]
+    assert _whole(tmp_path, "operator,shift,press,hardness", people).unit is None
+
+
+def test_a_press_without_a_date_is_found(tmp_path, duckdb):
+    r = random.Random(2)
+    rows = [f"P{(p := r.randint(1, 4))},C{r.randint(1, 2)},{day(i) if p != 4 else ''},{100 - 1.5 * (p == 4) + r.gauss(0, 1):.2f}" for i in range(400)]
+    assert "lower with press P4" in _why(tmp_path, ["press,coater,made,hardness", *rows]).split("\n")[0]
+
+
+def test_nothing_to_search_is_not_the_same_everywhere(tmp_path, duckdb):
+    r = random.Random(3)
+    rows = [f"{'old' if i < 90 else 'new'},{day(i)},{100 - i / 25 + r.gauss(0, 1):.2f}" for i in range(200)]
+    assert _why(tmp_path, ["press,made,hardness", *rows]).startswith("Nothing could be searched")
+    assert _why(tmp_path, ["press,made,hardness", *(f"P{i % 7 % 2},{day(i)},100" for i in range(200))]).startswith("hardness is the same everywhere")
+
+
+def test_a_number_written_down_more_and_more_often_is_no_slide(tmp_path, duckdb):
+    r = random.Random(4)
+
+    def rows(slide):
+        for i in range(600):
+            x = r.uniform(5, 15)
+            yield f"P{r.randint(1, 4)},{day(i // 3)},{x if r.random() < i / 600 else ''},{100 - 0.4 * x - slide * i / 600 + r.gauss(0, 0.7):.2f}"
+    said = _why(tmp_path, ["press,made,blend,hardness", *rows(0)])
+    assert "over time" not in said and "blend" in said.split("\n")[0]
+    assert "falls over time" in _why(tmp_path, ["press,made,blend,hardness", *rows(3.5)])
+
+
+def test_the_slope_of_a_mostly_empty_count(find):  # noqa: F811
+    best = find(lambda i, r: {"press": r.choice(["P1", "P2"]), "spots": (x := r.randint(1, 20) * (r.random() < 0.15)), "hardness": 100 - 0.5 * x}, n=600).finds[0]
+    assert best.column == "spots" and best.line.slope == pytest.approx(-0.5, abs=0.1)
+
+
+def test_a_file_without_dates_and_a_name_that_repeats_say_so(tmp_path, duckdb):
+    r = random.Random(5)
+    lots = [f"L{i},T{r.randint(1, 3)},Q{r.randint(1, 3)},P{(p := r.randint(1, 3))},{i},{100 - 3 * (p == 3) + r.gauss(0, 1):.2f}".replace("T", f"T{w}") for i in range(80) for w in range(4)]
+    said = _why(tmp_path, ["lot,tester,probe,press,run,hardness", *lots])
+    assert "around the same time" not in said and "goes one way all along: run" in said
+    assert "Each row counted on its own, though lot stands on several" in said

@@ -96,7 +96,8 @@ def _without(y: str, known: list[search.Find] | tuple) -> str:
             continue
         seen |= {f.column, *f.same}
         if f.line and not f.tools:
-            off += f" - coalesce({search.sane(f.column)} * {f.line.slope!r}::DOUBLE, 0)"
+            x = search.sane(f.column)
+            off += f" - coalesce(({x} - avg({x}) OVER ()) * {f.line.slope!r}::DOUBLE, 0)"  # around its mean, since rows without it keep their level
         elif f.test:
             off += f" - CASE coalesce(CAST({name} AS VARCHAR), {duck.text(search.EMPTY)}) {' '.join(f'WHEN {duck.text(t)} THEN {m!r}::DOUBLE' for t, m in f.test.means.items())} ELSE 0 END"
     return f"({search.sane(y)}{off})"
