@@ -444,8 +444,8 @@ def _is_key(p: Path) -> bool:
         return False
 
 
-def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
-    """The files and sockets that git, gh and ssh sign in with, where they really are."""
+def _signins(home: Path, zones: list[Path] = (), later: bool = False) -> list[Path]:
+    """The files and sockets that git, gh and ssh sign in with, where they really are. `later`: also where one can be made."""
     found, seen, links = [home / x for x in _SIGNINS], [], []
     for at, dirs, files in os.walk(_real(home / ".ssh")):  # all of it, however many
         seen.append(Path(at))
@@ -470,8 +470,10 @@ def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
     found += [p for x in accounts for p in (x, *_links(x))]
     named = [Path(x) for v in _ACCOUNT_VARS for x in os.environ.get(v, "").split(os.pathsep) if os.path.isabs(x)] + [Path(os.environ.get(v) or "/nope", n) for v, ns in _ACCOUNTS_IN.items() for n in ns]
     found += [p for p in map(_real, named) if not _of_project(p, home, zones) and _can_hide(p, home)]
+    if later:
+        found += [at / "a new key" for at in seen]
     sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), *(home / ".gnupg" / f"S.{x}" for x in ("gpg-agent.ssh", "gpg-agent.browser", "scdaemon", "dirmngr"))]
-    return [p for p in dict.fromkeys(_real(p) for p in (*found, *sockets)) if _exists(p)]
+    return [p for p in dict.fromkeys(_real(p) for p in (*found, *sockets)) if later or _exists(p)]
 
 
 def _can_hide(p: Path, home: Path) -> bool:
@@ -485,7 +487,7 @@ def _of_project(p: Path, home: Path, zones: list[Path]) -> bool:
 
 
 def _mixed(home: Path, zones: list[Path] = ()) -> list[tuple[Path, str]]:
-    """Package tools' settings that hold a sign-in, where they really are, each with a copy that has none."""
+    """Shells' and package tools' settings, where they really are, each with a copy without sign-ins, also when there is none now."""
     places = {_real(f): x in _STARTUP for x in (*_MIXED, *_STARTUP) for f in _homes(x, home)}
     places |= {_real(p): False for v in _MIXED_VARS if not _of_project(p := Path(os.environ.get(v) or "/nope"), home, zones)}
     places |= {_real(p): False for p in _git_includes(home)}
@@ -494,9 +496,7 @@ def _mixed(home: Path, zones: list[Path] = ()) -> list[tuple[Path, str]]:
         if os.path.isfile(p):  # False for a place that this user can't look at
             try:
                 text = _small(p) if p.stat().st_size <= 100_000 else ""
-                clean = _cleaned(text, startup)
-                if clean != text or not text:
-                    out.append((p, _kept(clean)))
+                out.append((p, _kept(_cleaned(text, startup))))
             except OSError:
                 out.append((p, _empty()))
     return out
@@ -721,7 +721,9 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
                 back += ["--ro-bind", _closed(p.is_dir()), str(p)]
     shown = [Path(front[i + 2]) for i, w in enumerate(front) if w == "--ro-bind-try"]
     seen = [*(home / ".cache" / n for n in (*_CACHES, *_CACHED_PROGRAMS)), *(s for s in shown if not any(_in(s, z) for z in own)), *own]
-    for p in _signins(home, own):
+    seen = [(s, s.resolve()) for s in dict.fromkeys(seen)]
+    signins = _signins(home, own, later=True)
+    for p in filter(_exists, signins):
         for at in _seen_at(p, seen, home):  # nowhere: it isn't there, and bwrap can't make a place for it
             back += ["--tmpfs", str(at)] if p.is_dir() else ["--ro-bind", _empty(), str(at)]
             back += [w for z in own if p.is_dir() and _in(z, at) for w in ("--bind" if z in map(Path, zones) else "--ro-bind", str(z), str(z))]
@@ -729,9 +731,69 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", _agents_door(p), str(at))]
     for p, copy in _mixed(home, own):
         back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", copy, str(at))]
+    if not whole and not (scratch and _in(home, _TMP)):  # a /tmp of its own comes over that one
+        later = [str(at) for p in (*signins, *(p for x in _MIXED for p in _homes(x, home))) for at in _seen_at(p, seen, home)]
+        front, own_folders = _apart(front, {*_targets([*masks, *back]), *later}, home, own)
+        back += own_folders
     for b in bases:  # a write there must fail, not vanish
         back += ["--remount-ro", b] if not any(_in(Path(b), z) for z in own) else []
     return front, [*roots_own(home, list(map(Path, zones)), [*own, *(p for p, _ in (*_tools(home), *looked))]), *masks, *back]
+
+
+def _targets(words: list[str]) -> list[str]:
+    """The places that these options of bwrap put something on."""
+    return [words[i + (1 if w == "--tmpfs" else 2)] for i, w in enumerate(words) if w in ("--tmpfs", "--bind", "--ro-bind", "--bind-try", "--ro-bind-try")]
+
+
+@functools.lru_cache(maxsize=1)
+def _has_modes() -> bool:
+    """Whether this bwrap can give a new folder its mode. One before 0.5 stops at the option."""
+    try:
+        return "--perms" in subprocess.run([shutil.which("bwrap") or "bwrap", "--help"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _apart(front: list[str], covered: set[str], home: Path, own: list[Path]) -> tuple[list[str], list[str]]:
+    """`front`, where a folder of settings in the home folder with a covered place in it is one of the sandbox's own, with the other
+    entries in it one by one. And what makes these folders read-only at the end."""
+    out, shut, shown, left = [], [], set(), [300]  # each mount takes a command a moment
+    def show(p: Path, linked: bool = False) -> list[str]:
+        if str(p) in covered:
+            return []
+        if linked and p.is_symlink():
+            return ["--symlink", os.readlink(p), str(p)]
+        if not any(c.startswith(f"{p}/") for c in covered) or not p.is_dir():
+            return ["--ro-bind-try", str(p), str(p)]
+        entries = [Path(e.path) for e in os.scandir(p) if e.path not in covered]
+        if str(p / "a new key") in covered:  # a folder with keys is never open as a whole: rather some public ones are missing
+            entries = sorted(entries, key=lambda e: (e.suffix == ".pub", e.name))[:300]
+        elif len(entries) > left[0] or (p / ".git").exists():  # git doesn't look for its folder across mounts
+            return ["--ro-bind-try", str(p), str(p)]
+        else:
+            left[0] -= len(entries)
+        words = [*(["--perms", f"{stat.S_IMODE(p.stat().st_mode) | 0o500:o}"] if _has_modes() else []), "--tmpfs", str(p)]
+        shut.extend(("--remount-ro", str(p)))
+        return words + [w for e in entries for w in tried(e, linked=True)]
+    def tried(p: Path, linked: bool = False) -> list[str]:
+        try:
+            return show(p, linked)
+        except OSError:  # gone, or not for this user
+            return []
+    options, i = [], 0
+    while i < len(front):
+        options.append(front[i:i + (2 if front[i] == "--tmpfs" else 3)])
+        i += len(options[-1])
+    start = options.index(["--tmpfs", str(home)]) if ["--tmpfs", str(home)] in options else 0  # before it, only /tmp and the like
+    known = {Path(o[2]) for o in options[start:] if o[0] == "--ro-bind-try" and o[1] == o[2] and o[2].startswith(f"{home}/")}
+    known = {p for p in known if p.relative_to(home).parts[0] not in (".npm", ".cache") and not any(_in(p, z) for z in own)}  # these are opened again later
+    for n, o in enumerate(options):
+        if n < start or o[0] != "--ro-bind-try" or (p := Path(o[2])) not in known:
+            out += o
+        elif p not in shown and not any(q in known for q in p.parents):
+            out += tried(p)
+            shown.add(p)
+    return out, shut
 
 
 def sets_up(p: Path, folders: list[Path], home: Path) -> bool:
@@ -754,12 +816,12 @@ def _home_itself(home: Path, zones: list[Path]) -> list[str]:
     return ["--ro-bind", str(home), str(home), *(w for p in (home / ".npm", *(z for z in zones if _in(z, home) and z != home)) for w in ("--bind-try", str(p), str(p)))]
 
 
-def _seen_at(p: Path, shown: list[Path], home: Path) -> list[Path]:
-    """Where a command sees this file. A folder that is a link is a folder in there, so what is in it has two places."""
+def _seen_at(p: Path, shown: list[tuple[Path, Path]], home: Path) -> list[Path]:
+    """Where a command sees this file. A folder that is a link is a folder in there, so what is in it has two places. `shown`: each
+    place that is open, and what it really is."""
     out = [] if _in(p, home) or any(_in(p, Path(b)) for b in (*_BASES, _TMP)) else [p]
-    for s in shown:
-        real = s.resolve()
-        out += [s / p.relative_to(real)] if _in(p, real) else []
+    for s, real in shown:
+        out += [s / p.relative_to(real)] if f"{p}/".startswith(f"{real}/") else []
     return list(dict.fromkeys(out))
 
 
