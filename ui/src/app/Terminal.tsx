@@ -2,7 +2,8 @@
 // Hiding it leaves the shell running, the x ends it. The screen itself is in ../term, loaded with the first shell.
 import { createSignal, flush, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import type { Screen } from "../term/term";
+import { isKey } from "../shared/keys";
+import type { Mark, Screen } from "../term/term";
 import { confirm } from "./Dialogs";
 import { FileIcon } from "./fileicons";
 import { column } from "./Files";
@@ -16,8 +17,12 @@ const covers = matchMedia("(max-width: 599px), (max-height: 460px)");  // no roo
 const [shown, setShown] = createSignal(false);
 const [runs, setRuns] = createSignal(false);  // a shell, seen or not
 const [says, setSays] = createSignal({ folder: "", own: false, note: "", why: "" });  // note: until the next key. why: no shell is there
+const [mark, setMark] = createSignal<Mark | null>(null);  // beside a command
+const [copied, setCopied] = createSignal(false);
+const [sought, setSought] = createSignal<string | null>(null);  // null: no find line
+const [found, setFound] = createSignal("");
 let pane: HTMLElement | undefined, box: HTMLDivElement | undefined, screen: Screen | null = null;
-let typed = 0, seen = 0, asking = false;
+let typed = 0, seen = 0, asking = false, ticks = 0;
 let its = 0, early = "";  // the number of this shell in this tab, which all messages for it carry; typed before it is known
 
 export const terminalOn = shown, terminalRuns = runs;
@@ -46,7 +51,8 @@ async function open(): Promise<void> {
     await packed("term");
     if (!box || !shown()) return;
     if (!window.mentatTerm) { say({ why: "The terminal didn't load." }); return; }
-    screen ??= new window.mentatTerm.Screen(box, { onKeys: type, onSize: (rows, cols) => { if (runs()) post({ type: "term_size", turn: its, rows, cols }); }, onLink: link });
+    screen ??= new window.mentatTerm.Screen(box, { onKeys: type, onSize: (rows, cols) => { if (runs()) post({ type: "term_size", turn: its, rows, cols }); }, onLink: link,
+      onMark: (now) => { setMark(now); flush(); }, onFound: (now) => { setFound(now); flush(); }, onCopied: () => { tick(true); clearTimeout(ticks); ticks = window.setTimeout(() => tick(false), 1200); } });
   } else if (runs()) { screen.fit(); return; }
   say({ why: "" });
   screen.fit();
@@ -57,6 +63,22 @@ async function open(): Promise<void> {
 function link(url: string, meant: boolean): void {
   if (meant) window.mentatLink?.(url); else say({ note: `${MAC ? "Cmd" : "Ctrl"}+click opens the address.` });
 }
+const tick = (on: boolean): void => { setCopied(on); flush(); };
+
+function seek(text: string): void { setSought(text); flush(); screen?.find(text); }
+function openFind(): void {
+  if (!runs() || !screen) return;
+  if (sought() === null) seek(screen.chosen);
+  const input = pane?.querySelector<HTMLInputElement>(".fv-find input");
+  input?.focus(); input?.select();
+}
+/** What was found last stays chosen, to be copied. */
+function closeFind(): void { if (sought() === null) return; setSought(null); setFound(""); flush(); screen?.stopFind(); screen?.focus(); }
+function findKeys(e: KeyboardEvent): void {
+  if (e.isComposing) return;
+  if (e.key === "Enter") screen?.find(sought() ?? "", e.shiftKey ? 1 : -1); else if (e.key === "Escape") closeFind(); else return;
+  e.preventDefault();
+}
 function type(text: string): void {
   if (says().why) return;  // no shell is there: only one that is still starting gets it later
   if (says().note) say({ note: "" });
@@ -64,6 +86,7 @@ function type(text: string): void {
   for (let at = 0; at < text.length; at += PIECE) post({ type: "term_keys", turn: its, n: ++typed, text: text.slice(at, at + PIECE) });
 }
 async function paste(e: ClipboardEvent): Promise<void> {
+  if (e.target instanceof HTMLInputElement) return;  // the find line's
   const text = e.clipboardData?.getData("text/plain") ?? "";
   e.preventDefault(); e.stopPropagation();
   if (!text || !screen || !runs()) return;
@@ -92,7 +115,7 @@ function ended(said: string): void {
   const why = said.replace(/[^.!?]$/, "$&.");
   early = "";
   if (!why && !runs()) return;
-  setRuns(false);
+  setRuns(false); setSought(null); setFound(""); screen?.stopFind();
   if (why) say({ why, note: "" });  // no new shell by itself: what is being typed was meant for the old one
   else { say({ note: "" }); hideTerminal(); }
 }
@@ -100,22 +123,40 @@ async function end(): Promise<void> {
   if (runs()) post({ type: "term_close", turn: its }); else hideTerminal();
 }
 
-const Button = (p: { icon: "out" | "close" | "again" | "hide"; tip: string; cls?: string; press: () => void }): JSX.Element =>
+const onCopy = (e: Event): boolean => e.target instanceof Element && e.target.closest(".tm-copy") !== null;
+/** On the copy button the line stays, however the mouse moves there: it reaches over the row above, too. */
+function moved(e: PointerEvent): void {
+  if (e.pointerType === "touch") return;
+  if (onCopy(e)) screen?.stay(); else screen?.over(e.buttons ? null : e.clientY);
+}
+const Button = (p: { icon: "out" | "close" | "again" | "hide" | "find" | "copy" | "done"; tip: string; cls?: string; press: () => void }): JSX.Element =>
   <button type="button" class={["fv-btn", p.cls]} aria-label={p.tip} data-tip={p.tip} onClick={() => p.press()}><FileIcon name={p.icon} /></button>;
 
 /** children: what else belongs in its head. */
 export const TerminalPane = (p: { children: JSX.Element }): JSX.Element => {
   onSettled(() => {
     pane?.addEventListener("paste", (e) => void paste(e), true);
+    pane?.addEventListener("keydown", (e) => {
+      if (!isKey(e, "f") || e.altKey || (MAC ? !e.metaKey || e.ctrlKey || e.shiftKey : !e.ctrlKey || !e.shiftKey || e.metaKey)) return;
+      e.preventDefault(); e.stopPropagation();
+      openFind();
+    }, true);
     pane?.addEventListener("keydown", (e) => e.stopPropagation());  // Escape is the shell's: it stops no run
   });
   return <section id="term" class={{ on: shown() }} aria-label="Terminal" ref={(el) => { pane = el; }}>
     <div class="tm-head"><FileIcon name="terminal" /><span class="tm-where">{says().folder}</span>
       {p.children}
+      <Show when={runs()}><Button icon="find" tip={`Find (${MAC ? "⌘F" : "Ctrl+Shift+F"})`} press={openFind} /></Show>
       <Show when={says().own}><Button icon="out" tip="Own terminal, outside Sietch" press={() => post({ type: "term_own" })} /></Show>
       <Button icon="hide" tip="Hide" cls="tm-hide" press={hideTerminal} />
       <Button icon="close" tip={runs() ? "End shell" : "Close"} press={() => void end()} /></div>
-    <div class="tm-body"><div class="tm-in" ref={(el) => { box = el; }} />
+    <div class="tm-body" onPointerMove={moved} onPointerLeave={(e) => { if (e.pointerType !== "touch") screen?.over(null); }}
+      onPointerUp={(e) => { if (e.pointerType === "touch" && !onCopy(e)) screen?.over(e.clientY, true); }}><div class="tm-in" ref={(el) => { box = el; }} />
+      <Show when={mark()}>{(its) => <><i class="tm-run" style={{ top: its().top + "px", height: its().height + "px" }} />
+        <Show when={its().copies}><div class="tm-copy" style={{ top: its().top + "px" }}><Button icon={copied() ? "done" : "copy"} tip={copied() ? "Copied" : "Copy output"} press={() => { screen?.copy(); screen?.focus(); }} /></div></Show></>}</Show>
+      <Show when={sought() !== null}><div class="fv-find">
+        <input type="text" spellcheck="false" autocomplete="off" placeholder="Find" aria-label="Find in the terminal" value={sought() ?? ""} onInput={(e) => seek(e.currentTarget.value)} onKeyDown={findKeys} />
+        <span data-tip="Enter: older, Shift+Enter: newer" aria-live="polite">{found()}</span></div></Show>
       <Show when={says().why}>{(why) => <div class="fv-why"><p>{why()}</p><Button icon="again" tip="New shell" press={() => void open().then(focusTerminal)} /></div>}</Show>
       <Show when={says().note}>{(note) => <p class="fv-foot" role="status">{note()}</p>}</Show></div>
   </section>;

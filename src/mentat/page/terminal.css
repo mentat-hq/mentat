@@ -17,3 +17,8 @@
 .tm-in .xterm .xterm-viewport { background: none; scrollbar-width: none; }
 .tm-in .xterm .xterm-viewport::-webkit-scrollbar, .tm-in .xterm .scrollbar { display: none; }
 #left .state i.calm { background: var(--vscode-descriptionForeground); }  /* a shell runs: nothing to do for you, so no orange */
+/* Beside one command: how far it goes, and a button for its output (8 px: .tm-in's top). */
+.tm-run, .tm-copy { position: absolute; z-index: 1; margin-top: 8px; }
+.tm-run { left: 3px; width: 2px; border-radius: 1px; background: color-mix(in srgb, var(--vscode-descriptionForeground) 70%, transparent); pointer-events: none; }
+.tm-copy { right: 8px; translate: 0 -3px; border-radius: var(--m-r); background: var(--vscode-menu-background); }
+#fileView .tm-copy .fv-btn { min-width: 0; width: var(--m-btn-s); height: var(--m-btn-s); padding: 0; box-sizing: border-box; border: 1px solid var(--line); }
