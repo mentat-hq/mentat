@@ -35,13 +35,18 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
     agent.ws.ui.hands_off = zones
     if zones and getattr(agent, "access", None) is not None:
         if new := sites.record(agent.access):
-            text = f"Hands-off: git and gh may use {', '.join(new[:3])}{f' and {len(new) - 3} more' if len(new) > 3 else ''} without asking. Settings, Security lists them."
-            emit = getattr(agent.ws.ui, "emit", None)
-            emit({"type": "mode_note", "mode": m, "text": text}) if callable(emit) else agent.ws.ui.info(f"({text})")
+            text = f"git and gh may use {', '.join(new[:3])}{f' and {len(new) - 3} more' if len(new) > 3 else ''} without asking. Settings, Security lists them."
+            agent.remotes_note = text
     if was != (m == "ask", zones):  # else a run under way would read its whole chat again for nothing
         agent.set_plan(m == "ask")  # rebuilds the system prompt, which now names the unlocked folders
     agent.ws.ui.auto_preset = p
     return m, zones, refused, p
+
+
+def remotes_note(agent) -> str:
+    """Once, right after the project's remotes were taken over: which ones."""
+    text, agent.remotes_note = getattr(agent, "remotes_note", ""), ""
+    return text
 
 
 def _tell_run(agent, was_ask: bool) -> str:
@@ -113,6 +118,8 @@ class Switch:
             presets.find(self.preset["name"]) or auto_preset("default")
         if said := _tell_run(self.agent, was_ask):
             self.agent.ui.info(f"({said})")
+        if note := remotes_note(self.agent):
+            self.agent.ui.info(f"({note})")
         return self.label()
 
     def command(self, text: str, piped: bool = False) -> str:
@@ -161,14 +168,17 @@ def set_mode_message(ui, agent, msg: dict) -> None:
     if said := _tell_run(agent, was_ask):
         ui.emit({"type": "mode_note", "mode": m, "text": said})
     # quiet: the panel re-applying its mode to a restarted agent, which isn't news or a new pick.
+    note = remotes_note(agent)
     if msg.get("quiet"):
+        if note:
+            ui.emit({"type": "mode_note", "mode": m, "text": note})
         return
     # A mode line in the chat, not a reply: the model learns the folders from its system prompt.
     if zones:
         if not agent.incognito:
             agent.access.hands_off_picked(folders)
         ui.emit({"type": "mode_note", "mode": m, "folders": folders,
-                 "text": f"Hands-off in {len(zones)} folder{'s' if len(zones) != 1 else ''}"})
+                 "text": f"Hands-off in {len(zones)} folder{'s' if len(zones) != 1 else ''}" + (f". {note}" if note else "")})
     elif was_on:
         ui.emit({"type": "mode_note", "mode": m, "text": "Hands-off is off. Approvals as usual."})
 

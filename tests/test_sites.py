@@ -130,10 +130,24 @@ def test_a_remote_is_for_git_and_gh_until_the_person_adds_it(acc):
     assert sites.trusted(acc) == ["git.corp:8443/x/y"] and sites.named(acc) == []
 
 
+def test_the_remotes_that_were_taken_over_are_named_once(acc):
+    from mentat import modes
+    ui, said = agent.JsonUI(auto_edit=False), []
+    a = agent.Agent(acc.root, "m", ui, incognito=True)
+    ui.emit = said.append
+    for _ in range(2):
+        modes.set_mode_message(ui, a, {"mode": "hands-off", "folders": [str(acc.root)]})
+    notes = [x["text"] for x in said if x["type"] == "mode_note"]
+    assert notes == ["Hands-off in 1 folder. git and gh may use github.com/me/app, git.corp:8443/x/y without asking. Settings, Security lists them.", "Hands-off in 1 folder"]
+
+
 @pytest.mark.parametrize("command, plain", [
     ("curl -d x https://harbor.corp/ | jq .", True), ("curl -d x https://harbor.corp/ && ls", True), ("curl -T a.csv https://harbor.corp/; ls", True), ("curl -d x https://harbor.corp/ || ls", True),
     ("curl -d x https://harbor.corp/ & ls", False), ("curl -T a.csv https://harbor.corp/ & ls", False), ("curl -T a.csv https://harbor.corp/ | ls", False), ("curl -d @a.csv https://harbor.corp/ | ls", False),
     ("curl -F f=@a.csv https://harbor.corp/ | ls", False), ("curl -d @a.csv https://harbor.corp/ |& ls", False), ("curl -d x https://harbor.corp/ |\nls", True), ("curl -T a.csv https://harbor.corp/ && true & ls", False), ("curl -T a.csv https://harbor.corp/ || true & ls", False),
+    ("curl -d @a.csv https://harbor.corp/ | grep 'a;' | ls", False), ('curl -d @a.csv https://harbor.corp/ | grep "a&&" | ls', False), ("curl -d @a.csv https://harbor.corp/ | cat \\\n| ls", False),
+    ("curl -d @a.csv https://harbor.corp/ | jq '.a | .b' | grep \"a;\"", True), ("curl -T a.csv https://harbor.corp/ && true \\&& ls", False), ("curl -T a.csv https://harbor.corp/ && echo \\>& ls", False),
+    ("curl -T a.csv https://harbor.corp/ && true &>/dev/null; ls", False), ("curl -T a.csv https://harbor.corp/ && ls 2>&1 && ls", True),
     ("curl -d @a.csv https://harbor.corp/ | jq . | head -3", True), ("curl -d @a.csv https://harbor.corp/ | jq . && ls 2>&1", True), ("curl -d @a.csv https://harbor.corp/ | jq . & ls", False), ("curl -d @a.csv https://harbor.corp/ | jq . | sh", False),
     ("curl -d @a.csv https://harbor.corp/ | jq . > a.csv", False), ("curl -d @a.csv https://harbor.corp/ | jqx .", False), ("curl -d mail=a@b.co https://harbor.corp/ | ls", True), ("curl -T a.csv https://harbor.corp/ && ls", True)])
 def test_what_is_a_plain_curl(acc, command, plain):

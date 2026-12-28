@@ -1081,6 +1081,8 @@ def _start_mode(a, args: argparse.Namespace, say=_to_stderr) -> str | None:
     m, zones, refused, _p = modes_mod.apply_mode(a, "hands-off" if folders else "auto", folders, preset)
     for r in refused:
         say(f"Hands-off won't take {r}")
+    if note := modes_mod.remotes_note(a):
+        say(note)
     if folders and not zones:
         say("No Hands-off folder left: starting in edit mode")
     return m

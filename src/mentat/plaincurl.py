@@ -27,8 +27,9 @@ _CHECKED = {"data-raw", "form-string", "data", "data-ascii", "data-binary", "dat
 _SIGNS_IN = re.compile(r"(?:authorization|[\w-]*(?:token|key|auth)):", re.I)
 _FORM_FILE = re.compile(r"[\w.-]+=[@<]([\w ./-]+)(?:;(?:type=[\w/.+-]+|filename=[\w.-]+))*")
 _SECRET = re.compile(r"\.?kubeconfig.*|.+\.(tfstate|tfvars|jks|ovpn)(\..+)?|.*(service[-_]?account|client[-_]?secret|credentials?|secrets?)\b.*", re.I)
-_ALONE = re.compile(r"(?<![&>])&(?![&>])")
-_READERS = re.compile(r"\s*(?:jq|head|tail|grep|wc|cat)(?=[ \n;]|$)[^;|&<>`$()\n]*(?:\|\s*(?:jq|head|tail|grep|wc|cat)(?=[ \n;]|$)[^;|&<>`$()\n]*)*(?:[;\n]|&&|$)")
+_NOT_ALONE = re.compile(r"(?<![\\&])&&(?!&)|(?<!\\)>&[12](?=[\s;|&]|$)")  # any other & may start something beside it
+_READER = r"\s*(?:jq|head|tail|grep|wc|cat)(?=[ \n;]|$)(?:[^;|&<>`$()\n\\'\"]|'[^'\n]*'|\"[^\"`$\\\n]*\")*"
+_READERS = re.compile(rf"{_READER}(?:\|{_READER})*(?:[;\n]|&&|$)")
 _MOVES = ("CURL_HOME", "HOME", "XDG_CONFIG_HOME", "LD_PRELOAD", "PATH", "SSLKEYLOGFILE")  # and *_proxy: where curl gets its settings
 _FORM_TEXT = re.compile(r"[\w.-]+=(?![@<(\"])[^;]*")
 
@@ -46,7 +47,7 @@ def rest(access, command: str) -> str:
 def _beside(command: str, end: int) -> str:
     """What runs at the same time as the program that ends here: "|" what reads its answer, "&" anything, "" nothing or one that only reads."""
     sign, then = re.search(r"[;|&\n]*\Z", command[:end])[0], command[end:]
-    if _ALONE.search(sign + then if re.match(r"&&|\|", sign) else sign):  # `a && b &` puts both there
+    if "&" in _NOT_ALONE.sub("", sign + then if re.match(r"&&|\|", sign) else sign):  # `a && b &` puts both there
         return "&"
     return "|" if re.match(r"\|(?!\|)", sign) and not _READERS.match(then) else ""
 
