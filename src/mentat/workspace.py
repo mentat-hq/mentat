@@ -496,6 +496,7 @@ def nested_run_reason(command: str) -> str:
             "worker. Check the task file and its hidden test instead (bench/selfhost/tasks.py), and say in your "
             "report that the person should run the bench.")
 
+NOT_STARTED = "STOPPED by the person before the command ran. Nothing happened."
 NOT_ON_TARGET = "error: NOT RUN:"  # the task's own branch can't be opened
 GHOST = "ghost chat"  # what git says instead of the request, which must not be saved
 
@@ -1469,9 +1470,9 @@ class Workspace:
                 approved = self.ui.approve_command(command)
             finally:
                 self.ui.force_card = False
+            if self._stopped():
+                return NOT_STARTED
             if not approved:
-                if self.cancel is not None and self.cancel.is_set():
-                    return "STOPPED by the person before the command ran. Nothing happened."
                 return "NOT RUN: the person declined this command. Nothing happened."
             try:
                 limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
@@ -1524,6 +1525,10 @@ class Workspace:
                     self.retry.clear()   # asked for before this command started, so it was not about this command
                 mine = self._as_mentat_left()
                 known, unread = [p for p, mark in self.known.items() if _own_change(command, p) and _mark(p) == mark], set(self.unread)
+                if self._stopped():   # getting the sandbox ready can take seconds
+                    if had is not None:
+                        sietch.settle(zones, had)
+                    return NOT_STARTED
                 sietch.ROOM.let(_reach)
                 if had is not None:
                     sietch.tell(zones, had)

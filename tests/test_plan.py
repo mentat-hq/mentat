@@ -229,3 +229,14 @@ def test_request_of_finds_the_request_in_a_real_brief():
     brief = Orchestrator.build_worker_brief(asked, asked, "earlier turn")
     assert brief.count(asked) == 1 and "Orchestrator notes" not in brief
     assert plan.request_of(brief) == plan.request_of(Orchestrator.build_worker_brief(asked)) == asked
+
+
+def test_a_stop_while_the_plan_waits_is_no_yes(tmp_path: Path):
+    (tmp_path / "a.py").write_text("def f():\n    pass\n")
+    a = _agent(tmp_path, auto=False)
+    a.ui.ask = lambda question: a.cancel.set() or ""
+    out = a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"})
+    assert "STOPPED by the person" in out and a.work_plan is None
+    a.cancel.clear()
+    a.ui.ask = lambda question: ""   # Enter in the terminal
+    assert a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"}).startswith("plan accepted")

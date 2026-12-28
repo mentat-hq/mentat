@@ -1384,9 +1384,9 @@ class Agent:
         if d["action"] == "ask":
             card = text if action == "exec" else f"{'read' if action == 'read' else 'write'} {text}"
             approved, scope = self.ui.approve_remote(host, card, d.get("remember") or {})
+            if self.cancel.is_set():
+                return "STOPPED by the person before it ran. Nothing happened."
             if not approved:
-                if self.cancel.is_set():
-                    return "STOPPED by the person before it ran. Nothing happened."
                 return f"NOT RUN: the person declined {name} on {host}. Nothing happened."
             note = self.ssh.remember_rule(host, scope, (d.get("remember") or {}).get("project")) if scope else ""
             if note:
@@ -1779,6 +1779,8 @@ class Agent:
         self.ui.info("Plan:\n" + shown)
         if not getattr(self.ui, "auto_edit", False):
             answer = self.ui.ask(f"Plan:\n{shown}\n\nGo ahead? (yes, or say what to change)").strip()
+            if not answer and (self.cancel.is_set() or getattr(self.ui, "_reader_done", False)):   # a Stop is no yes
+                return "NOT ACCEPTED: STOPPED by the person before they answered."
             yes = re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b[\s,.!:;-]*", answer, re.I)
             if answer and not yes:
                 self.plan_needs = plan_mod.points(answer) or plan_mod.clauses(answer)
