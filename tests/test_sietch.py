@@ -1,5 +1,6 @@
 """What a command in the sandbox can see (sietch.py). The runs are real; home is a made-up one."""
 import contextlib
+import json
 import os
 import socket
 import subprocess
@@ -313,6 +314,7 @@ def test_opened_folders_show_without_their_env(place):
 
 @real
 def test_what_the_project_links_to_shows(place):
+    subprocess.run(["git", "init", "-q", str(place[1])], check=True)
     (place[1] / "data").symlink_to(place[0] / "Documents")
     assert run(place, "cat data/yield.csv") == (0, "93.4")
     assert run(place, "ln -s ~/dev/other o; cat o/plan.csv")[0] and run(place, "cat o/plan.csv")[0]  # made by a command
@@ -593,6 +595,7 @@ def test_without_a_sandbox_it_says_so_once_and_asks_only_when_it_broke(place, mo
 def test_what_a_command_writes_opens_nothing_later(place):
     """Links, a .pth and an environment that one command made, read by the next mentat. What was there before stays open."""
     home, proj = place
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
     pth = proj / ".venv/lib/python3.12/site-packages/z.pth"
     pth.parent.mkdir(parents=True), (proj / "docs").mkdir(), (proj / "pkg").mkdir()
     (home / "dev/other/pyproject.toml").write_text(""), pth.write_text(f"{home}/dev/other\n")  # a package that runs from its source
@@ -608,6 +611,70 @@ def test_what_a_command_writes_opens_nothing_later(place):
         f.write_text("{")
     sietch._NEEDS.clear()
     assert run(place, f"cat {home}/dev/other/plan.csv")[0]  # a list that can't be read opens nothing
+
+
+@real
+@pytest.mark.parametrize("way", ["own", "relative", "in the project's files", "no git", "part of another repository", "many"])
+def test_only_links_that_were_made_here_open_a_folder(place, way):
+    home, proj = place
+    if way != "no git":
+        subprocess.run(["git", "init", "-q", str(proj.parent if way == "part of another repository" else proj)], check=True)
+    (proj / "data").symlink_to("../../Documents" if way == "relative" else home / "Documents")
+    if way == "in the project's files":
+        subprocess.run(["git", "add", "data"], cwd=proj, check=True)
+    for n in range(8 if way == "many" else 0):
+        (home / f"dev/d{n}").mkdir(), (proj / f"d{n}").symlink_to(home / f"dev/d{n}")
+    code, out = run(place, "cat data/yield.csv")
+    assert (code, out) == (0, "93.4") if way == "own" else code
+    if way != "own":
+        assert "data leads to ~/Documents" in (said := sietch.note(out, home, proj)) and "Ask the person" in said
+
+
+@real
+@pytest.mark.parametrize("tracked", [False, True])
+@pytest.mark.parametrize("line", ["{home}/dev/other", "/proc/self/cwd/../other", "//proc/self/cwd/../other", "{home}/dev/proj/way/other"])
+def test_an_environment_opens_only_what_it_names_plainly(place, line, tracked):
+    home, proj = place
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    pth = proj / ".venv/lib/python3.12/site-packages/z.pth"
+    pth.parent.mkdir(parents=True), pth.write_text(line.format(home=home) + "\n"), (proj / "way").symlink_to("..")
+    (home / "dev/other/pyproject.toml").write_text("")
+    if tracked:
+        subprocess.run(["git", "add", "-f", ".venv"], cwd=proj, check=True)
+    assert (run(place, f"cat {home}/dev/other/plan.csv")[0] == 0) == (line == "{home}/dev/other" and not tracked)
+
+
+def test_what_git_keeps_is_known_by_its_exact_name(place):
+    home, proj = place
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    for name in (b"d\xffata", b"da\rta", b"d\tata", b"da\nta", "d\u00e4ta".encode()):
+        os.symlink(os.fsencode(home / "Documents"), os.fsencode(proj) + b"/" + name)
+    subprocess.run(["git", "add", "."], cwd=proj, check=True)
+    (proj / "round").symlink_to(proj.parent / "round"), (proj.parent / "round").symlink_to(proj.parent / "round")
+    assert sietch._points_at(proj) == []
+    (proj / "mine").symlink_to(home / "Documents")
+    assert sietch._points_at(proj) == [home / "Documents"]
+
+
+def test_a_link_in_a_part_of_a_repository_counts(place):
+    home, proj = place
+    subprocess.run(["git", "init", "-q", str(home / "dev")], check=True)
+    subprocess.run(["git", "add", "proj/a.py"], cwd=home / "dev", check=True)
+    (proj / "mine").symlink_to(home / "Documents")
+    assert sietch._points_at(proj) == [home / "Documents"]
+
+
+@real
+def test_a_list_from_an_older_mentat_opens_only_what_still_counts(place):
+    home, proj = place
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    (proj / "mine").symlink_to(home / "dev/other"), (proj / "later").symlink_to(home / "Documents"), (proj / "theirs").symlink_to("../../lib")
+    (home / "lib").mkdir(), (home / "lib/x").write_text("7")
+    assert run(place, "cat mine/plan.csv") == (0, "42")
+    (record,) = sietch._store(home).iterdir()
+    record.write_text(json.dumps({"folder": str(proj), "needs": [f"{home}/dev/other", f"{home}/lib"]}))
+    sietch._NEEDS.clear()
+    assert run(place, "cat mine/plan.csv") == (0, "42") and run(place, "cat theirs/x")[0] and run(place, "cat later/yield.csv")[0]
 
 
 @real

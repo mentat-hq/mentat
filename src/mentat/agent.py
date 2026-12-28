@@ -906,6 +906,7 @@ class Agent:
         if attribution:
             self.ws.attribution = f"mentat ({model}) <mentat@local>"
         self.access = access_mod.Access(self.ws.root, extra_read=read_dirs)
+        sietch.look_at([self.ws.root, *self.access.folders])  # before the model can change them
         self.ws.access = self.access
         ui.access = self.access
         self.model, self.ui, self.context, self.plan = model, ui, hardware.max_ctx(context), plan
