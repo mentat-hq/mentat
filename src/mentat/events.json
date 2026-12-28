@@ -350,6 +350,10 @@
    "mentat",
    "page"
   ],
+  "over": [
+   "mentat",
+   "page"
+  ],
   "panel_big": [
    "page"
   ],
@@ -370,9 +374,13 @@
    "page"
   ],
   "pr_done": [
+   "mentat",
    "page"
   ],
   "pr_list": [
+   "page"
+  ],
+  "pr_stop": [
    "page"
   ],
   "pr_try": [
@@ -414,6 +422,7 @@
    "page"
   ],
   "prs": [
+   "mentat",
    "page"
   ],
   "queue": [
@@ -615,6 +624,15 @@
   "task": [
    "mentat",
    "page"
+  ],
+  "term": [
+   "mentat"
+  ],
+  "term_out": [
+   "mentat"
+  ],
+  "term_runs": [
+   "mentat"
   ],
   "theme": [
    "mentat",

@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 LIMIT = 0.05  # below it a result counts as significant
+ALIKE = 0.25  # the usual level for treating gaps, or lots, as the same everywhere: a real change is easily missed with few lots
 FEW = 5  # readings: a group with fewer is no box, and no headline rests on it
 
 

@@ -21,6 +21,7 @@ mentat demo [--reset|--check]   open a small shop with three bugs to try the age
 mentat demo --test [--model NAME]   mentat fixes a fresh copy alone, then the check (exit 0 = all fixed)
 mentat use MODEL           download a model and switch mentat to it
 mentat config [NAME [VALUE]]   show or save your settings; --reset takes one back, `allowCommands --remove COMMAND` one command
+mentat config otherAgents AGENT=ask   may Hands-off start this AI agent, such as claude? reject (the default), ask or allow
 mentat sietch              is the sandbox around commands on? `sietch on` installs what it needs
 mentat sietch sites [add|remove SITE]   the sites mentat may send to; `sietch trust on` allows adding some for 10 minutes
 mentat doctor [--speed] [--fix]   check everything; --fix puts mentat back in your apps
@@ -30,6 +31,7 @@ mentat engine [status|start|stop|install|models|get|unload|remove] [NAME]   the 
 mentat try [NUMBER|main]   open one of mentat's own pull requests, or its newest code, beside your mentat; --list shows them
 mentat pr watch NUMBER     wait for a pull request of this folder's GitHub project and say how it ended
 mentat gpu                 who uses the graphics card now, and what waits
+mentat chart FILE          what is in a CSV, TSV or Parquet file, and how to ask for numbers and tests from it
 mentat loops               started jobs whose result nobody has read yet
 ```
 

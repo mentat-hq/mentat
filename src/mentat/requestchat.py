@@ -13,6 +13,8 @@ def saved_message(msg: dict, text: str, images: list[str] | None, orchestrator=N
     if isinstance(msg.get("mid"), str) and msg["mid"]:
         entry["mid"] = msg["mid"][:64]
     busy = orchestrator is not None and orchestrator.busy   # read first: a run that ends in between has made its last commit by then
+    if not busy and getattr(orchestrator, "worktrees", False):
+        orchestrator.keep_leftovers(text)
     if (cp := rewind.code_mark(orchestrator)) is not None:
         entry["cp"] = cp  # the code as it was: editing this message rolls back to here
         if busy:

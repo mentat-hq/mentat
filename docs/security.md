@@ -75,20 +75,25 @@ read and write, not where it sends.
 
 ## The sandbox
 
-It uses `bwrap` from the `bubblewrap` package. Setup and update install it (`boxsetup.py`). `mentat sietch` says whether it is on. The
-view that a command gets is built in `sietch.py`; most of its tests are in `test_sietch.py`.
+It uses `bwrap` from the `bubblewrap` package. Setup and update install it (`boxsetup.py`). `mentat sietch` says whether it is on.
+Setup also runs a real command in it and stops where it doesn't hold: `gap` in `sietch.py`,
+`test_boxsetup::test_setup_stops_where_sietch_does_not_protect`. `mentat doctor` repeats the test. The view that a command gets is
+built in `sietch.py`; most of its tests are in `test_sietch.py`. `sietch-attack.yml` signs real tools in with made-up keys and lists
+what a command gets hold of, each night and on changes to the sandbox. Its log has counts only, the names are in an encrypted artifact.
 
 | A command nobody approved | Test in `test_sietch` |
 |---|---|
-| writes only in your project, the folders you picked and a few caches | `test_a_write_outside_fails_as_before` |
-| can't see your other projects and ordinary folders in your home folder, unless the command itself names one | `test_other_folders_and_private_files_are_not_there`, `test_words_open_only_what_they_name` |
+| writes only in your project, the folders you picked, `~/.npm`, the download caches of known tools (`_CACHES`, `_CACHE_VARS`) and mentat's own scratch folders | `test_a_write_outside_fails_as_before`, `test_only_known_caches_are_shared`, `test_sietch_inventory::test_nothing_unexpected_in_reach` |
+| can't see your other projects and ordinary folders in your home folder, unless the command itself names one. Of its hidden files and folders it gets known tools and settings from a list (`_OPEN`) | `test_other_folders_and_private_files_are_not_there`, `test_only_known_tools_and_settings_are_there`, `test_words_open_only_what_they_name` |
+| finds the home folders of other people on this computer empty | `test_paths_held::test_other_peoples_home_folders_open_empty` |
+| in a made-up home folder signed in to many tools, reads none of the keys, also under names that no list knows | `test_sietch_inventory::test_nothing_unexpected_in_reach` |
 | is kept away from the common browsers, mail and chat apps (`_PRIVATE` in `sietch.py`), mentat's own chats and settings, and Docker | `test_other_folders_and_private_files_are_not_there`, `test_docker_and_other_programs_are_out_of_reach`, `test_mentats_own_tools_can_be_read_not_changed` |
 | can't see your other programs in its list of programs, or stop them. It can still connect to ones that listen on a port | `test_docker_and_other_programs_are_out_of_reach` |
 | doesn't get the sign-ins of git, `gh` and SSH where these tools usually keep them | `test_no_sign_in_for_git_gh_and_ssh` |
-| doesn't get those of the cloud tools, package registries and databases that mentat knows (`_ACCOUNTS`). When such a tool misses its sign-in, a card can offer to run that command with it | `test_no_sign_in_for_cloud_tools_registries_and_databases`, `test_a_cloud_tool_gets_its_sign_in_after_a_yes` |
-| gets no variable whose name looks like it holds a key, except the ones your project's `.envrc` sets | `test_no_variable_brings_a_sign_in` |
+| doesn't get those of the cloud tools, package registries and databases that mentat knows (`_ACCOUNTS`). Settings that say where packages come from stay, with the passwords and tokens that mentat finds in them taken out. When such a tool misses its sign-in, a card can offer to run that command with it | `test_no_sign_in_for_cloud_tools_registries_and_databases`, `test_where_packages_come_from_stays_without_the_sign_in`, `test_a_cloud_tool_gets_its_sign_in_after_a_yes` |
+| gets no variable whose name or value looks like it holds a key, except the ones your project's `.envrc` sets | `test_no_variable_brings_a_sign_in`, `test_paths_held::test_a_key_is_known_by_its_value` |
 | can't change git's hooks and settings, which could start a program outside later | `test_commands_cannot_change_what_git_starts`, `test_a_repository_that_a_command_makes_starts_nothing` |
-| has no rights over the sandbox itself | `test_a_command_has_no_rights_over_its_sandbox` |
+| has no rights over the sandbox itself, also when mentat runs as root | `test_a_command_has_no_rights_over_its_sandbox`, `test_sietch_inventory::test_nothing_unexpected_in_reach` |
 
 **Git beside the sandbox.** mentat itself runs a plain `git push`, `git fetch` or a `gh` command from a fixed list (`_GH`, which has
 `pr merge` too) when every remote is a repository you trust. A script can't call this, and push hooks still run in the sandbox: `signin.py`,
@@ -129,7 +134,8 @@ SSH hosts have their own rules: [Working on other machines over SSH](ssh.md).
 - **Limit the network.** A command that runs can reach any site, and programs on this computer that listen on a port. `netgate.py`,
   `roomnet.py` and `outside.py` are the start of such a limit and are off.
 - **Work on every Linux computer.** Ubuntu 24.04 outside WSL blocks `bwrap`: setup asks before it adds Ubuntu's own rule that
-  allows it. Some other systems don't let it start, and it needs Linux or WSL. Where only the package is missing, `mentat sietch on` installs it.
+  allows it. On a kernel before Linux 6.12 setup can stop, and it says what to update. Some other systems don't let
+  it start, and it needs Linux or WSL. Where only the package is missing, `mentat sietch on` installs it.
 - **Judge what you approve.** A yes on a card runs that command with your rights.
 
 Undo puts back the files that mentat edited, not what a command did.

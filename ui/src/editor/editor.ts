@@ -163,12 +163,15 @@ export class Editor {
       person typed since the last save too, unless drop: undo then brings that back. */
   setText(text: string, drop = false): void {
     clearTimeout(this.#later);
-    // Letters still being put together (Japanese, accents) would be left half done.
-    if (this.#view.composing) { this.#later = window.setTimeout(() => this.setText(text, drop), 100); return; }
+    // Letters still being put together (Japanese, accents) would be left half done. To drop them is what drop asks for.
+    if (!drop && this.composing()) { this.#later = window.setTimeout(() => this.setText(text, drop), 100); return; }
     const to = plain(text), now = this.text(), changes = drop ? between(now, to) : between(this.#disk, to).map(between(this.#disk, now));
     this.#disk = to;
     if (!changes.empty) this.#view.dispatch({ changes, annotations: [Transaction.addToHistory.of(drop), isolateHistory.of("full"), Transaction.remote.of(true)] });
+    if (this.#kept) { this.#kept.state = this.#view.state; this.#kept.disk = to; }  // closed meanwhile: it opens again as this
   }
+  /** Letters are being put together, as for Japanese or an accent. */
+  composing(): boolean { return !this.#kept && this.#view.composing; }
   /** This text is on disk now; there may be newer typing. */
   saved(text: string): void { this.#disk = text; if (this.#kept) this.#kept.disk = text; }
   unsaved(): boolean { return this.text() !== this.#disk; }

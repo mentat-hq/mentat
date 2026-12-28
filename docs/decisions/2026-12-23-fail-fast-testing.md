@@ -7,7 +7,8 @@ seeds, then the solid tasks are guarded. A quoted score is separate: one full ro
 rest can't change the decision. A stopped test is never quoted as a score.
 
 **Why:** The person asked for all testing to be designed around failing fast, and chose one screen over three. Paired runs of 124 a side
-(248 runs) never showed a difference beyond luck, and on past runs a task that failed its first seed almost never passed later.
+(248 runs) showed one difference beyond likely luck, the short tool list with 12 passes fewer (corrected Dec 27:
+[case study](../studies/one-16gb-card/README.md)), and on past runs a task that failed its first seed almost never passed later.
 
 **Odds** (simulated by Fable and recomputed, from a guessed 3% lucky pass and 85-90% on solid tasks):
 

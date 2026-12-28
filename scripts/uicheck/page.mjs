@@ -5,14 +5,16 @@
 // --open ADDRESS runs the browser's part against it.
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { address, browser, children, end, fakeModel, ok, sleep, start, temp, until } from "./page_browser.mjs";
 import { MENTAT_WEB, pageHome, python } from "./page_start.mjs";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname), ROOT = path.join(HERE, "..", "..");
 const word = (name) => process.argv[process.argv.indexOf(name) + 1 || Infinity];
 const shot = word("--shot"), given = word("--open"), serve = process.argv.includes("--serve");
-let look = async () => "", failed = 0;  // look: what the chat says, for a failure
+let ring, look = async () => "", failed = 0;  // look: what the chat says, for a failure
 const evil = "<img src=x onerror='window.pwned=1'><script>window.pwned=1</script>", project = path.join(temp, "project");
 
 // Starts the fake model. Gives back what starts `mentat web`.
@@ -22,7 +24,8 @@ async function setup() {
     { when: "make it", steps: [{ tool: { name: "run_command", arguments: { command: "python3 -c \"open('made.txt','w').write('yes')\"" } } }] },
     { when: "say it", steps: [{ say: "Here you are: " + evil + " [link](javascript:window.pwned=1) and `code`" }] }], default: "All done." });
   const env = pageHome(ROOT, path.join(temp, "home"), project, { orchestrator: false, workerWorktrees: false }, modelUrl);
-  return () => start(python(ROOT), [...MENTAT_WEB, "--no-open", "--dir", project], env);
+  ring = (code) => { const r = spawnSync(python(ROOT), ["-c", "from mentat import starter; " + code], { env, cwd: temp, encoding: "utf8" }); return (r.stdout + r.stderr).trim(); };
+  return (serve) => start(python(ROOT), [...MENTAT_WEB, ...(serve ? ["--serve"] : ["--no-open", "--dir", project])], env);
 }
 
 async function main() {
@@ -101,7 +104,7 @@ async function main() {
   const second = web();
   const next = await b.open(await address(second));
   await until("the chat in the next tab", () => next.run("(document.getElementById('log')?.innerText || '').includes('Here you are')"));
-  await until("the first tab", async () => (await text()).includes("mentat stopped or went on in another tab"));
+  await until("the first tab", async () => (await text()).includes("mentat is open in another window"));
   ok(true, "a second `mentat web` opens the running chat, and the first tab says so");
   await page.run(`(() => { window.posted = []; window.fetch = async (at) => { posted.push(at); return new Response("{}"); };
     for (const kind of ["focus", "blur"]) dispatchEvent(new Event(kind)); })()`);
@@ -116,8 +119,33 @@ async function main() {
   await until("the page's end", async () => (await next.run("document.body?.innerText || ''")).includes("mentat stopped"));
   ok(!(await next.run("sessionStorage.getItem('mentat-key')")), "when mentat stops, the page forgets its key and doesn't come back by itself");
   await until("mentat's end", () => mentat.exitCode !== null);
-  const third = await address(web());
-  ok(new URL(third).origin !== site && new URL(third).port === new URL(site).port, "the next start has the same port under a new name");
+
+  // An update: the page in the background becomes the new version below the open window (starter.renew).
+  const third = web(true), fresh = await until("the third address", () => ring("print((starter.ask() or '').split(chr(10))[0])"));
+  ok(new URL(fresh).origin !== site && new URL(fresh).port === new URL(site).port, "the next start has the same port under a new name");
+  const last = await b.open(fresh), port = new URL(site).port;
+  const ready = () => last.run("!!document.getElementById('input') && !document.body.classList.contains('boot')").catch(() => false);
+  await until("the chat in the third tab", ready);
+  await last.run(`(() => { window.old = 1; const i = document.getElementById("input"); i.value = "half a mess"; i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await sleep(1500);
+  const had = await last.run("sessionStorage.getItem('mentat-key')");
+  let free = 0, over = false;
+  const thief = (async () => { while (!over) await new Promise((r) => { const s = net.createServer().once("error", () => setTimeout(r, 5)).listen(port, "127.0.0.1", () => { free++; s.close(() => setTimeout(r, 5)); }); }); })();
+  ok(ring("starter._agents = lambda page: False; starter.renew()").includes("comes back in a moment"), "an update says that the window comes back");
+  await until("the same window with the new version", async () => await last.run("!window.old").catch(() => false) && await ready(), 30000);
+  over = true;
+  await thief;
+  await until("the half message", () => last.run("document.getElementById('input').value === 'half a mess'"));
+  ok(third.exitCode === null && await last.run("location.origin") === new URL(fresh).origin && await last.run("sessionStorage.getItem('mentat-key')") === had, "the same window goes on with the new version and your half message");
+  ok(!free, "and nobody could take the port meanwhile");
+
+  // The new version isn't there, and another program stands at its port: it never gets the key.
+  await last.run(`(() => { window.told = []; const real = window.fetch; window.fetch = async (at, how) => { told.push(at + " " + JSON.stringify(how.headers));
+    return at === "/proof" ? new Response(JSON.stringify({ proof: "ab".repeat(32) })) : real(at, how); }; })()`);
+  ring("starter._agents = lambda page: False; starter.renew()");
+  await until("the refusal", async () => (await last.run("document.body?.innerText || ''")).includes("mentat is updated"));
+  ok(await last.run("told.length === 1 && told[0] === '/proof {}' && !sessionStorage.getItem('mentat-key') && !document.body.inert"), "a window sends its key to nobody who can't prove to be mentat");
+  third.kill("SIGTERM");
   ok(!b.errors.length, "no script errors" + (b.errors.length ? ": " + b.errors[0] : ""));
   server.close(); server.closeAllConnections();
   b.close();

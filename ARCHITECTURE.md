@@ -29,7 +29,7 @@ CodeMirror. Its compiled files are committed, so nobody needs Node to run mentat
 
 `web.py` is a small web server on 127.0.0.1. It knows nothing about chats, it only decides who gets in:
 
-- Each start has a new address, `<random>.localhost:6767` (or port 7676, or your own in Settings), so nothing left in the browser by another program can reach the page.
+- Each start has a new address (only an update keeps it, below the open window), `<random>.localhost:6767` (or port 7676, or your own in Settings), so nothing left in the browser by another program can reach the page.
 - A tab gets its key once, for a one-time code. The next tab gets a new key and the old one ends.
 - A second `mentat web` or the app icon asks the running server for an address through a socket file that commands in the sandbox can't see.
 
@@ -143,7 +143,7 @@ A ghost chat is kept in memory only.
 
 ## Data
 
-`src/mentat/erg/` reads CSV and Parquet files with DuckDB, asks SQL Server, and computes statistics and chart points. No command or tool uses it yet,
+`src/mentat/erg/` reads CSV and Parquet files with DuckDB, asks SQL Server, and computes statistics, chart points and the text of a chart for `mentat chart`. No tool in the chat uses it yet,
 only `mentat doctor` looks at it.
 
 ## Decisions

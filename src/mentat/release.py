@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 
 RELEASES = "https://github.com/mentat-hq/mentat/releases"
+NOTES = "https://mentat-hq.github.io/mentat"  # scripts/release_page.py. A version without a page there leads on to its release on GitHub
 _MOST = 200_000_000  # bytes: a wheel is a few MB
 OLDEST = "0.2.1173"  # nothing before it can be gone back to: that was the VS Code extension. Raise it when a saved file's format changes
 FROM = "MENTAT_UPDATED_FROM"  # how an update tells the new mentat what it replaced: `mark`, or "-" for one that is no release
@@ -128,7 +129,7 @@ def number(text) -> str:
 
 def notes(version: str) -> str:
     """The web page that says what's new in that release."""
-    return f"{RELEASES}/tag/v{version}"
+    return f"{NOTES}/{version}/"
 
 
 def installed() -> bool:

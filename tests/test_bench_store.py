@@ -31,11 +31,16 @@ def bucket():
         def do_PUT(self):
             body = self.rfile.read(int(self.headers["Content-Length"]))
             if "AWS4-HMAC-SHA256 Credential=ID/" not in self.headers["Authorization"]:
-                return self.answer(403)
+                return self.answer(403, b"<Error><Code>SignatureDoesNotMatch</Code></Error>" if "/BROKEN" in self.headers["Authorization"].replace("=", "/") else
+                                   b"<Error><Code>AccessDenied</Code></Error>")
             if self.path in files and self.headers["If-None-Match"] == "*":
                 return self.answer(412)
             files[self.path] = body
             return self.answer(200)
+
+        def do_DELETE(self):
+            files.pop(self.path)
+            self.answer(204)
 
         def do_GET(self):
             if "?" in self.path:
@@ -81,11 +86,85 @@ def test_a_result_comes_back_and_is_unreadable_without_the_key(tmp_path, bucket)
     assert store("put", str(run), "b.age").returncode == 1
 
 
+@needs_tools
+def test_a_cloud_session_opens_new_results_and_no_old_ones(tmp_path, bucket):
+    url, files = bucket
+
+    def key():
+        made = subprocess.run(["age-keygen"], check=True, capture_output=True, text=True)
+        return made.stdout.splitlines()[-1], made.stderr.split()[-1]
+
+    (owner, owner_public), (reader, reader_public) = key(), key()
+    conf = tmp_path / ".config/mentat"
+    conf.mkdir(parents=True)
+    (conf / "bench-store.key").write_text(owner + "\n")
+    base = {"HOME": str(tmp_path), "TMPDIR": str(tmp_path), "PATH": os.environ["PATH"], "BENCH_STORE_URL": url}
+    writer = base | {"AWS_ACCESS_KEY_ID": "ID", "AWS_SECRET_ACCESS_KEY": "s"}
+    cloud = base | {"HOME": str(tmp_path / "cloud"), "BENCH_STORE_READ_ID": "READER", "BENCH_STORE_READ_SECRET": "s", "BENCH_STORE_READ_KEY": reader}
+
+    def store(env, *args):
+        return subprocess.run(["bash", str(ROOT / "scripts/bench_store.sh"), *args], check=False, env=env, capture_output=True, text=True, timeout=60)
+
+    run = tmp_path / "gh-a-vast-low"
+    run.mkdir()
+    (run / "summary.json").write_text("{}")
+    os.mkfifo(run / "pipe")
+    assert store(writer | {"BENCH_STORE_PUBLIC": owner_public}, "put", str(run), "old.age").returncode == 0
+    assert store(writer | {"BENCH_STORE_PUBLIC": f"{owner_public} {reader_public}"}, "put", str(run), "new.age").returncode == 0
+    for who, env in (("owner", writer), ("cloud", cloud)):
+        assert store(env, "get", "new.age", str(tmp_path / who)).returncode == 0
+        assert (tmp_path / who / "gh-a-vast-low/summary.json").read_text() == "{}" and not (tmp_path / who / "gh-a-vast-low/pipe").exists()
+    old = store(cloud, "get", "old.age", str(tmp_path / "closed"))
+    assert old.returncode == 1 and "doesn't open old.age" in old.stderr and not (tmp_path / "closed").exists()
+    assert store(cloud | {"BENCH_STORE_PUBLIC": reader_public}, "put", str(run), "forged.age").returncode == 1 and "/evals/forged.age" not in files
+    assert not list(tmp_path.glob("tmp.*"))  # its copy of the key is gone
+
+
+@needs_tools
+def test_the_key_for_cloud_sessions_must_not_write(tmp_path, bucket):
+    url, files = bucket
+    copied = tmp_path / "copied"
+    (tmp_path / "wl-copy").write_text(f'#!/bin/sh\n[ "$1" = --clear ] && echo cleared >>{copied} || cat >{copied}\n')
+    (tmp_path / "wl-copy").chmod(0o755)
+    env = {"HOME": str(tmp_path), "TMPDIR": str(tmp_path), "PATH": f"{tmp_path}:{os.environ['PATH']}", "BENCH_STORE_URL": url, "WAYLAND_DISPLAY": "x"}
+
+    def make(key_id):
+        return subprocess.run(["bash", str(ROOT / "scripts/dev/bench_read_key.sh")], check=False, env=env, input=f"{key_id}\ns3cret\n\n",
+                              capture_output=True, text=True, timeout=60)
+
+    for refused in ("ID", "BROKEN"):  # one that writes, and one whose refusal says nothing about writing
+        made = make(refused)
+        assert made.returncode == 1 and "may be able to write" in made.stderr and not files and not copied.exists()
+    reads = make("READER")
+    assert reads.returncode == 0, reads.stderr
+    assert not files and re.search(r"^age1[0-9a-z]{58}$", reads.stdout.splitlines()[-1])
+    assert "s3cret" not in reads.stdout and "AGE-SECRET" not in reads.stdout and not list(tmp_path.glob("tmp.*"))
+    assert copied.read_text().endswith("\ncleared\n")
+    assert re.findall(r"^(BENCH_STORE_\w+)=\S+$", copied.read_text(), re.M) == ["BENCH_STORE_URL", "BENCH_STORE_READ_ID", "BENCH_STORE_READ_SECRET", "BENCH_STORE_READ_KEY"]
+    del env["WAYLAND_DISPLAY"]
+    piped = make("READER")
+    assert piped.returncode == 1 and "AGE-SECRET" not in piped.stdout + piped.stderr  # never into a log
+
+
+def test_the_vast_key_is_taken_out_of_the_results(tmp_path):
+    text = (ROOT / ".github/workflows/evals.yml").read_text()
+    step = text.split("- name: No card of this run is left")[1].split("run: |\n", 1)[1].split("          for _ in")[0]
+    folder = tmp_path / ".cache/mentat-bench/results/gh-x-vast-low/a b"
+    folder.mkdir(parents=True)
+    for key in ("ab/1.2" * 12, ""):
+        (folder / "launcher.log").write_text("Bearer " + "ab/1.2" * 12 + ", ok\n")
+        (folder / "rows.jsonl").write_text("{}\n")
+        r = subprocess.run(["bash", "-eo", "pipefail", "-c", textwrap.dedent(step)], env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "VAST_API_KEY": key})
+        assert r.returncode == 0 and (folder / "rows.jsonl").read_text() == "{}\n"
+        assert ("(key), ok" in (folder / "launcher.log").read_text()) == bool(key)
+
+
 def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
     text = (ROOT / ".github/workflows/evals.yml").read_text()
     assert "environment: evals\n" in text and "MENTAT_LAUNCHER: gh-${{ github.run_id }}" in text
     assert "    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.triggering_actor == 'reshdesu'\n" in text
     assert "pull_request" not in text and "upload-artifact" not in text
+    assert re.search(r"BENCH_STORE_PUBLIC: \$\{\{ vars\.BENCH_STORE_PUBLIC \}\} age1[0-9a-z]{58}\n", text)  # the owner's key, and the cloud sessions'
     assert all(re.search(r"@[0-9a-f]{40}\b", x) for x in text.splitlines() if "uses:" in x)
     steps = text.split("    steps:\n")[1]
     assert set(re.findall(r"\$\{\{ (\w+)", steps)) == {"secrets", "vars", "github"}
@@ -108,8 +187,12 @@ def test_the_daily_limit_adds_up_what_earlier_runs_cost_or_may_cost(tmp_path):
     script = textwrap.dedent(text.split("- name: At most $5 for a pull request, or $20 in 24 hours")[1].split("run: |")[1].split("\n", 1)[1].split("      - name:")[0])
     assert script.count("limit=20 ") == 1
     script = script.replace("limit=20 ", "limit=10 ")  # counted out below with runs of $1
-    (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *actions/runs/*/jobs?filter=all*) id=${2#*actions/runs/}; jq "$4" "$RUNS-${id%%/*}" ;;\n*actions/jobs/*/logs) id=${2#*actions/jobs/}; cat "$RUNS-log-${id%%/*}" ;;\n*evals.yml/runs*created=%3E%3D"$SINCE"*T*Z) cat "$RUNS" ;;\n*pulls/7) echo 2025-01-02T03:04:05Z ;; *pulls/9) case "$4" in *'"open"'*) ;; *) echo 2025-01-02T03:04:05Z ;; esac ;; --paginate) case "$3" in *pulls/[79]/commits*) echo aaa; echo bbb ;; *) exit 1 ;; esac ;; *) exit 1 ;; esac\n')
+    (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *actions/runs/*/jobs?filter=all*) id=${2#*actions/runs/}; jq "$4" "$RUNS-${id%%/*}" ;;\n*evals.yml/runs*created=%3E%3D"$SINCE"*T*Z) cat "$RUNS" ;;\n*pulls/7) echo 2025-01-02T03:04:05Z ;; *pulls/9) case "$4" in *'"open"'*) ;; *) echo 2025-01-02T03:04:05Z ;; esac ;; --paginate) case "$3" in *pulls/[79]/commits*) echo aaa; echo bbb ;; *) exit 1 ;; esac ;; *) exit 1 ;; esac\n')
     (tmp_path / "gh").chmod(0o755)
+    # A job's log comes through curl: -f, so that an error page is no log. A file "cut" ends it halfway.
+    (tmp_path / "curl").write_text('#!/bin/sh\n[ "$1" = -sSfL ] || exit 9\ncase "$*" in *"Bearer t0ken https://api/repos/o/r/actions/jobs/3/logs") cat "$RUNS-log-3" && [ ! -e "$RUNS-cut" ] ;; *) exit 22 ;; esac\n')
+    (tmp_path / "curl").chmod(0o755)
+    assert "--max-time" in script and "--location-trusted" not in script  # that would hand the token to the log's host
     (tmp_path / "sleep").write_text("#!/bin/sh\n")
     assert "sleep 60" in script.split("runs=")[0]
     (tmp_path / "sleep").chmod(0o755)
@@ -120,7 +203,7 @@ def test_the_daily_limit_adds_up_what_earlier_runs_cost_or_may_cost(tmp_path):
             runs.append({"id": 50, "display_title": "me (up to $1)", "conclusion": None})
         (tmp_path / "runs").write_text(json.dumps({"total_count": total or len(runs), "workflow_runs": runs}))
         env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "RUNS": str(tmp_path / "runs"), "GITHUB_RUN_ID": "50", "CAP": cap,
-               "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REPOSITORY": "o/r", "PR": pr, "COMMIT": commit, "SINCE": "2025-01-02" if pr else "202"}
+               "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REPOSITORY": "o/r", "GITHUB_API_URL": "https://api", "GH_TOKEN": "t0ken", "PR": pr, "COMMIT": commit, "SINCE": "2025-01-02" if pr else "202"}
         return subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=ROOT, env=env, capture_output=True, text=True).returncode == 0
 
     assert allowed([]) and allowed(["a (up to $1)"] * 9) and not allowed(["a (up to $1)"] * 10)
@@ -167,6 +250,11 @@ def test_the_daily_limit_adds_up_what_earlier_runs_cost_or_may_cost(tmp_path):
     assert not cost(spent, gone="failure") and not cost(spent, tries=2) and not cost(spent, status="in_progress")
     assert not cost(spent, pr="7")  # its $5 is a sum of caps
     assert not cost([]) and not cost(spent * 2)
+    assert cost(["\x1b[36;1mcolors\x1b[0m", *spent])
+    (tmp_path / "runs-cut").touch()
+    assert not cost(spent)  # the log broke off: the caps count
+    (tmp_path / "runs-cut").unlink()
+    assert cost(spent)
     (tmp_path / "runs-log-3").unlink()
     assert not allowed(ten)  # no log
     for n in range(1, 11):

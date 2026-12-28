@@ -815,7 +815,7 @@ def test_a_push_that_overwrites_the_remote_always_asks(tmp_path: Path, cmd):
 
 
 @pytest.mark.parametrize("cmd", [
-    "git push", "git push -u origin fix-f", "git push origin main 2>&1", "git push --follow-tags", "git push; tail -f log",
+    "git push", "git push -u origin fix-f", "git push origin main 2>&1", "git push; tail -f log",
     "git commit -m 'push --force' && git push", "git push -o 'a --force b'", "git stash push -m f",
     "gh -R me/x pr close 5", "gh --repo me/x release view v1", "gh -R me/x issue create --title 'repo delete'",
     "git reset --hard", "rm -rf build", "git branch -D x", "gh pr merge 5 --squash --delete-branch", "gh pr close 5",
@@ -1043,12 +1043,12 @@ def _guarded(tmp_path: Path, name: str, args: list[str]) -> subprocess.Completed
 @pytest.mark.skipif(os.name == "nt", reason="sh scripts, only used with bwrap")
 def test_the_guard_stops_what_must_ask_and_passes_the_rest(tmp_path: Path):
     stopped = ["git push --force", "git push -uf origin b", "git -C d push origin +main", "git -c a=b push --delete origin b",
-               "git push origin :b", "git push --mirror", "git send-pack --force x", "gh repo delete me/x", "gh release delete v1",
+               "git push origin :b", "git push --mirror", "git send-pack --force x", "gh repo delete me/x", "gh release delete v1", "git push --follow-tags", "gh release create v1",
                "gh pr close 5 -d", "gh api -X DELETE repos/me/x", "gh api -XDELETE /repos/me/x/git/refs/heads/a/b",
                "gh -R me/x repo delete", "gh --repo=me/x release delete v1", "gh pr --repo me/x close 5 -d", "gh pr -d 5 close", "gh repo --yes me/x delete",
                "gh release --cleanup-tag v1 delete", "gh --silent repos/me/x api -X DELETE", "gh api --hostname h -X DELETE repos/me/x",
                "gh api repos/me/x/releases/3 --method=DELETE", "gh api graphql -f query=mutation{deleteRef(x)}"]
-    passed = ["git", "git push", "git push -u origin fix-f", "git push --follow-tags", "git push -o --force origin b", "git push origin a:b",
+    passed = ["git", "git push", "git push -u origin fix-f", "git push --no-follow-tags", "git push -o --force origin b", "git push origin a:b",
               "git commit -m push -f", "git push --no-verify", "gh", "gh pr merge 5 --delete-branch", "gh release delete-asset v1 a",
               "gh api -X DELETE repos/me/x/issues/1/labels/a", "gh api repos/me/x", "gh pr close 5",
               "gh -R me/x pr close 5", "gh --repo=repo pr list delete"]

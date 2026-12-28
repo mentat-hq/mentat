@@ -1,8 +1,9 @@
 #!/bin/sh
-# `gh` in the write sandbox: stops deleting a repository, release or branch, but not `gh pr merge --delete-branch`.
+# `gh` in the write sandbox: stops deleting a repository, release or branch and changing a release, but not `gh pr merge --delete-branch`.
 stop() {
-  [ -n "$MENTAT_GUARD_LOG" ] && echo "this deletes a $1 on GitHub" >>"$MENTAT_GUARD_LOG"
-  echo "mentat: not run without asking: this deletes a $1 on GitHub" >&2
+  [ -n "$1" ] && say="deletes a $1 on GitHub"
+  [ -n "$MENTAT_GUARD_LOG" ] && echo "this $say" >>"$MENTAT_GUARD_LOG"
+  echo "mentat: not run without asking: this $say" >&2
   exit 77
 }
 here=${0%/*}
@@ -19,6 +20,7 @@ done
 case "$one $two" in
   "repo delete") stop repository ;;
   "release delete") stop release ;;
+  "release create"|"release new"|"release edit"|"release upload") say="publishes or changes a release on GitHub"; stop ;;
   "pr close") for a in "$@"; do case $a in --delete-branch|--delete-branch=[1tT]*|-d*) stop branch ;; esac; done ;;
 esac
 if [ "$one" = api ]; then

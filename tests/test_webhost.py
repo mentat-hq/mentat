@@ -3,6 +3,7 @@ import contextlib
 import json
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -252,14 +253,14 @@ def test_a_second_start_shows_the_page_that_runs(home, capsys):
 
 
 @pytest.mark.parametrize("wsl", [True, False])
-def test_only_in_wsl_windows_opens_the_links(host, monkeypatch, wsl):
+def test_a_link_goes_to_the_usual_browser(host, monkeypatch, wsl):
     opened = []
     monkeypatch.setattr(webhost, "detect_os", lambda: "wsl" if wsl else "linux")
     monkeypatch.setattr(webhost.starter, "open_link", opened.append)
     host.on_message({"type": "open_link", "url": "https://x.example/"})
     host._jobs.submit(int).result()
     host._jobs.shutdown()
-    assert opened == ["https://x.example/"] * wsl
+    assert opened == ["https://x.example/"]
     assert ('data-links="windows"' in webhost.page_and_files()[0]("n", "p")) == wsl
 
 
@@ -401,7 +402,7 @@ def test_a_request_that_breaks_still_gets_its_answer(host, monkeypatch):
 def test_a_tried_mentat_never_takes_the_ports_of_yours(tmp_path, monkeypatch):
     asked = []
 
-    def door(page, files, take, wsl, ports):
+    def door(page, files, take, wsl, ports, left):
         asked.append(ports)
         raise web.PortsTaken("taken")
 
@@ -412,6 +413,40 @@ def test_a_tried_mentat_never_takes_the_ports_of_yours(tmp_path, monkeypatch):
         monkeypatch.setattr(devchannel, "is_me", lambda sha=sha: sha)
         webhost.run([tmp_path], wsl=False, browser=False)
     assert asked == [web.PORTS, (0,)]
+
+
+@pytest.mark.parametrize("stop, code", [(False, 1), (True, 0)])
+def test_an_update_becomes_the_new_version_unless_mentat_is_stopped(tmp_path, monkeypatch, stop, code):
+    became, handed, hand = [], [], web.Door.hand
+
+    def slow(self, lock, **more):
+        handed.append(more)
+        if stop:
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(0.1)
+        return hand(self, lock, **more)
+
+    was = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(web, "PORTS", (0,))
+    monkeypatch.setattr(web.Door, "hand", slow)
+    monkeypatch.setattr(starter, "become", became.append)
+
+    def update():
+        until((at := tmp_path / ".local/share/mentat/web.sock").exists)
+        caller = web.Bell(at.parent)  # the real starter.ask is out of reach in tests
+        until(lambda: caller.ask(again=True) == "again")
+        caller._lock.close()
+
+    threading.Thread(target=update, daemon=True).start()
+    try:
+        assert webhost.run([tmp_path], wsl=False, quiet=True) == code
+    finally:
+        for s, handler in was.items():
+            signal.signal(s, handler)
+    assert len(became) == (not stop) and handed == [{"draft": "", "queue": {"items": [], "paused": False}}]
+    for left in became:
+        os.close(int(left.split()[0]))  # the lock and the sockets went with their objects
 
 
 @pytest.mark.parametrize("path, why", [(str(Path.home()), "home folder"), ("/no/such/folder", "isn't there")])

@@ -4,6 +4,7 @@ import hashlib
 import importlib.metadata
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -139,6 +140,36 @@ def test_back_installs_the_release_that_was_here_before(github, monkeypatch, cap
     assert update(back=True) == 1 and ran == [] and "doesn't know of a version before it" in "".join(capsys.readouterr())
 
 
+def test_going_back_loads_nothing_from_the_older_version(github, monkeypatch):
+    """Once uv has replaced the files, a module that isn't loaded yet would come from the older mentat."""
+    publish(github[0], "0.2.9", b"PK the one before")
+    monkeypatch.setenv("XDG_DATA_HOME", str(github[0] / "data"))
+    release.replaced("0.2.9", "0.2.10")
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    monkeypatch.delitem(sys.modules, "mentat.starter")
+    monkeypatch.delattr("mentat.starter")
+    install = cli.Runner.run
+
+    def swapped(self, cmd, **kw):
+        install(self, cmd, **kw)
+        monkeypatch.setitem(sys.modules, "mentat.starter", None)  # an import from here on fails
+        monkeypatch.delattr("mentat.starter", raising=False)
+    monkeypatch.setattr(cli.Runner, "run", swapped)
+    assert update(back=True) == 0
+
+
+def test_a_new_mentat_that_breaks_in_its_setup_can_be_left_again(github, monkeypatch, capsys):
+    page, ran = github
+    publish(page, "0.2.9", b"PK the one before")
+    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: argparse.Namespace(returncode=1))  # it notes nothing
+    assert update() == 1 and "To go back to 0.2.9: mentat update --back" in "".join(capsys.readouterr())
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    monkeypatch.setitem(sys.modules, "mentat.starter", None)  # its page can't be loaded
+    monkeypatch.delattr("mentat.starter", raising=False)
+    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: argparse.Namespace(returncode=0))
+    assert update(back=True) == 0 and ran[-1][1:] == ("mentat-0.2.9-py3-none-any.whl", b"PK the one before")
+
+
 def test_a_release_that_changed_since_is_not_gone_back_to(github, capsys):
     page, ran = github
     publish(page, "0.2.10", WHEEL, newest=True)
@@ -213,6 +244,21 @@ def test_a_dry_run_changes_nothing(github, monkeypatch):
     assert (release.folder() / "before.json").read_text() == note
 
 
+@pytest.mark.parametrize("stamp, ext_only, asked", [(None, False, 0), ("old", False, 1), (None, True, 1), ("same", False, 0)])
+def test_an_update_that_finds_nothing_newer_leaves_a_page_of_this_version_alone(monkeypatch, stamp, ext_only, asked):
+    rung = []
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    monkeypatch.setattr(release, "newest", lambda: ("0.2.10", ""))
+    monkeypatch.setattr(cli.daemons, "current_build", lambda: "same")
+    monkeypatch.setattr(cli.daemons, "read_installed_stamp", lambda: stamp)
+    monkeypatch.setattr(cli, "_where", lambda m: "")
+    for name in ("detect", "setup_app", "_replaced", "_warn_stale_daemons", "_models_after_update", "_news"):
+        monkeypatch.setattr(cli, name, lambda *a, **k: None)
+    monkeypatch.setattr("mentat.starter.renew", lambda: rung.append(1))
+    assert cli.cmd_update(argparse.Namespace(dry_run=False, ext_only=ext_only, back=False)) == 0
+    assert len(rung) == asked
+
+
 @pytest.mark.parametrize("stamp, was, told", [("old", "0.2.9", True), ("same", "0.2.9", False), ("old", "", False)])
 def test_an_update_ends_with_what_is_new(github, monkeypatch, tmp_path, capsys, stamp, was, told):
     (tmp_path / "news.txt").write_text("What's new:\n  - Tabs\n")
@@ -229,7 +275,7 @@ def test_an_update_ends_with_what_is_new(github, monkeypatch, tmp_path, capsys, 
         release.replaced(was, "0.2.10")
     assert cli.cmd_update(argparse.Namespace(dry_run=False, ext_only=True, back=False)) == 0
     got = capsys.readouterr().out
-    assert got.endswith(f"models\n\n  What's new:\n    - Tabs\n  More: {release.RELEASES}/tag/v0.2.10\n\n") is told
+    assert got.endswith(f"models\n\n  What's new:\n    - Tabs\n  More: {release.NOTES}/0.2.10/\n\n") is told
     for raw in (b"", b"\xff\xfe", b"\x1b[2J\n", None):  # nothing, not text, only an order to the terminal, not a release
         (tmp_path / "news.txt").unlink()
         if raw is not None:

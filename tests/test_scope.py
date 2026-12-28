@@ -1,5 +1,8 @@
 """Commands in the sandbox and the abstract sockets outside it (scope.py), and those that print a saved password."""
+import errno
+import io
 import os
+import platform
 import re
 import socket
 import subprocess
@@ -19,9 +22,21 @@ CALL = "python3 -c \"import socket, sys; s = socket.socket(socket.AF_UNIX); s.co
 @pytest.fixture
 def old(monkeypatch):
     """A Linux before 6.12, and a session bus without a file."""
-    monkeypatch.setattr(scope, "_known", lambda: False)
+    monkeypatch.setattr(scope, "known", lambda: False)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", BUS)
     monkeypatch.delenv("MENTAT_NETGATE", raising=False)
+
+
+@pytest.fixture
+def alone(monkeypatch):
+    """Only the sockets that the test makes itself: a desktop or another program here already listens on some."""
+    with open("/proc/net/unix", errors="replace") as f:
+        before = {x.split()[6] for x in f if len(x.split()) > 7}
+
+    def listed(path, *a, **k):
+        with open(path, *a, **k) as f:
+            return io.StringIO("".join(x for x in f if str(path) != "/proc/net/unix" or before.isdisjoint(x.split()[6:7])))
+    monkeypatch.setattr(scope, "open", listed, raising=False)
 
 
 def run(place, command):  # noqa: F811
@@ -30,7 +45,7 @@ def run(place, command):  # noqa: F811
 
 
 @real
-@pytest.mark.skipif(not scope.words(), reason=f"Linux {os.uname().release} can't scope")
+@pytest.mark.skipif(not scope.known(), reason=f"Linux {os.uname().release} can't scope")
 @pytest.mark.parametrize("room", [True, False])
 def test_a_command_reaches_no_abstract_socket_outside(place, monkeypatch, room):  # noqa: F811
     monkeypatch.delenv("MENTAT_NETGATE", raising=False)
@@ -47,13 +62,68 @@ def test_a_command_reaches_no_abstract_socket_outside(place, monkeypatch, room):
     assert (code, out) == (0, "b'hi'\n")  # its own ones work
 
 
-def test_the_checks_run_where_it_works():
-    assert scope.words() or not os.environ.get("GITHUB_ACTIONS") or sys.platform != "linux", os.uname().release
+KEYS = """import ctypes, os, platform, sys
+call, num = ctypes.CDLL(None, use_errno=True).syscall, ctypes.c_long
+add = {"x86_64": 248, "aarch64": 217}[platform.machine()]
+if sys.argv[1:]:  # outside: a session of its own with a key, and the command in it
+    assert call(num(add + 2), num(1), None) > 0 and call(num(add), b"user", b"made-up", b"value", num(5), num(-3)) > 0
+    sys.argv[1] != "look" and os.execv(sys.argv[1], sys.argv[1:])
+out = ctypes.create_string_buffer(9)
+found = call(num(add + 1), b"user", b"made-up", None, num(0))
+print("value" if call(num(add + 2), num(11), num(found), out, num(9)) > 0 and out.value == b"value" else "none", ctypes.get_errno(), call(num(add), b"user", b"b", b"c", num(1), num(-3)))
+print(open("/proc/keys").read().count("made-up") if os.path.exists("/proc/keys") else 0)"""
 
 
 @real
-@pytest.mark.skipif(not scope.words(), reason="can't scope")
-@pytest.mark.parametrize("bad", [("(0, 0, 1)", "(0, 0, 1 << 60)"), ("num(446)", "num(9999)")])
+@pytest.mark.skipif(platform.machine() not in ("x86_64", "aarch64"), reason="other numbers")
+@pytest.mark.parametrize("known", [True, False])
+@pytest.mark.parametrize("where", ["command", "calculation"])
+def test_the_kernels_key_service_is_off(place, monkeypatch, known, where):  # noqa: F811
+    outside = subprocess.run([sys.executable, "-c", KEYS, "look"], capture_output=True, text=True)
+    if not outside.stdout.startswith("value"):
+        assert not os.environ.get("GITHUB_ACTIONS"), outside
+        pytest.skip("this computer has none")
+    monkeypatch.delenv("MENTAT_NETGATE", raising=False)
+    if not known:
+        monkeypatch.setattr(scope, "known", lambda: False), monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
+    (place[1] / "keys.py").write_text(KEYS)
+    zones = [place[1]] if where == "command" else approvals.ReadOnly([place[1]])
+    argv = approvals.sandbox_argv("python3 keys.py", zones, place[1], place[0])
+    r = subprocess.run([sys.executable, "-c", KEYS, *argv], capture_output=True, text=True, timeout=30)
+    assert r.stdout == f"none {errno.ENOSYS} -1\n0\n", r.stdout + r.stderr
+
+
+def test_the_filter_for_every_kind_of_program():
+    made: dict = {}
+    exec(scope._START[scope._START.index("first = "):scope._START.index("code = ")], made)
+
+    def says(kind, nr):
+        at, value = 0, 0
+        while True:
+            op, yes, no, k = made["steps"][at]
+            if op == 6:
+                return k
+            at += 1
+            if op == 0x20:
+                value = {0: nr, 4: kind}[k]
+            elif op == 0x54:
+                value &= k
+            else:
+                at += yes if (value == k if op == 0x15 else value >= k) else no
+    assert len(made["first"]) == 8
+    for kind, n in made["first"].items():
+        off = [nr for nr in range(600) if says(kind, nr) != 0x7FFF0000]
+        assert off == [n, n + 1, n + 2] == [nr for nr in range(600) if says(kind, nr | 0x40000000) != 0x7FFF0000]
+    assert says(0x16, 1) == 0x50026  # s390 on s390x: not in the list
+
+
+def test_the_checks_run_where_it_works():
+    assert scope.known() or not os.environ.get("GITHUB_ACTIONS") or sys.platform != "linux", os.uname().release
+
+
+@real
+@pytest.mark.skipif(not scope.known(), reason="can't scope")
+@pytest.mark.parametrize("bad", [("(0, 0, 1)", "(0, 0, 1 << 60)"), ("num(446)", "num(9999)"), ("prctl(22", "prctl(9999")])
 def test_when_the_launcher_fails_the_command_does_not_start(place, monkeypatch, bad):  # noqa: F811
     monkeypatch.delenv("MENTAT_NETGATE", raising=False)
     monkeypatch.setattr(scope, "_START", scope._START.replace(*bad))
@@ -63,18 +133,19 @@ def test_when_the_launcher_fails_the_command_does_not_start(place, monkeypatch, 
 
 @real
 def test_it_stands_after_the_room_and_before_bwrap(place, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(scope, "words", lambda: ("SCOPE",))
+    monkeypatch.setattr(scope, "words", lambda apart=False: ("KEYS" if apart else "SCOPE",))
     monkeypatch.setattr(sietch.ROOM, "enter", lambda: ["nsenter", "-p", "--"])
     argv = approvals.sandbox_argv("true", [place[1]], place[1], place[0])
     at = argv.index("SCOPE")
     assert argv[at - 1] == "--" and os.path.basename(argv[at + 1]) == "bwrap"
     monkeypatch.setattr(sietch.ROOM, "enter", lambda: ["nsenter", "-p", "-n", "--"])  # its own network: apart already
-    assert "SCOPE" not in approvals.sandbox_argv("true", [place[1]], place[1], place[0])
+    argv = approvals.sandbox_argv("true", [place[1]], place[1], place[0])
+    assert "SCOPE" not in argv and os.path.basename(argv[argv.index("KEYS") + 1]) == "bwrap"
 
 
 @real
 def test_an_older_linux_asks_and_never_runs_it_open(place, old, monkeypatch):  # noqa: F811
-    assert scope.words() == () and scope.open_bus() and not approvals.sandbox_ready()
+    assert not scope.known() and scope.open_bus() and not approvals.sandbox_ready()
     assert approvals.sandbox_argv("true", [place[1]], place[1], place[0]) is None
     assert sietch.stopped_working() and "6.12" in sietch.missing()
     ui, asked = agent.TerminalUI(allow=agent.default_allow(), color=False), []
@@ -100,15 +171,15 @@ def test_an_older_linux_with_a_bus_in_a_file_goes_on(place, old, monkeypatch):  
 
 
 @real
-def test_setup_tries_the_sandbox_for_real(monkeypatch):
+def test_setup_tries_the_sandbox_for_real(alone, monkeypatch):
     """A computer is safe enough when a test command stays inside, and reaches no other program's socket on an older Linux."""
     monkeypatch.delenv("MENTAT_NETGATE", raising=False)
     monkeypatch.setattr(sietch.ROOM, "closed", False)  # and back afterwards: a room of this test's own network sets it
     argv = approvals.sandbox_argv
-    assert not scope.words() or sietch.gap() == ""
+    assert not scope.known() or sietch.gap() == ""
     monkeypatch.setattr(approvals, "sandbox_argv", lambda command, *a: ["/bin/sh", "-c", command])
-    assert "outside its folder" in sietch.gap() or not scope.words()
-    monkeypatch.setattr(approvals, "sandbox_argv", argv), monkeypatch.setattr(scope, "_known", lambda: False)
+    assert "outside its folder" in sietch.gap() or not scope.known()
+    monkeypatch.setattr(approvals, "sandbox_argv", argv), monkeypatch.setattr(scope, "known", lambda: False)
     with socket.socket(socket.AF_UNIX) as s:
         s.bind(f"\0mentat-screen-{os.getpid()}"), s.listen()
         assert "6.12" in sietch.gap()
@@ -126,7 +197,7 @@ def test_setup_tries_the_sandbox_for_real(monkeypatch):
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux only")
-def test_a_program_that_hides_what_it_has_open_counts_too(old, monkeypatch):
+def test_a_program_that_hides_what_it_has_open_counts_too(old, alone, monkeypatch):
     name = f"mentat-hidden-{os.getpid()}"
     monkeypatch.setattr(scope, "_bus", lambda: False)
     code = f"import ctypes, socket; s = socket.socket(socket.AF_UNIX); s.bind(chr(0) + '{name}'); s.listen(); ctypes.CDLL(None).prctl(4, 0); print(1, flush=True); input()"

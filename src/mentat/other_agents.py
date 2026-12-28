@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 from pathlib import Path
 
 from .approvals import (
     _ASSIGN,
     _BLIND,
-    _ONLY_READS,
     _SHELL_KEYWORDS,
     _SHELL_PROGS,
     _UV_RUN_VALUE_OPTS,
@@ -29,12 +29,24 @@ CHOICES = ("reject", "ask", "allow")
 AGENTS = {"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity (agy)", "kiro-cli": "Kiro", "gemini": "Gemini CLI", "copilot": "GitHub Copilot",
           "cursor-agent": "Cursor", "opencode": "OpenCode", "aider": "Aider", "qwen": "Qwen Code", "amp": "Amp", "crush": "Crush",
           "droid": "Droid", "cline": "Cline"}  # the program, and its name in Settings
+# How each takes one question and prints its answer, with its own rules on. "kiro" alone opens an editor, and a small model
+# tries just that. Not here: amp, cline, crush and opencode, which approve their own steps when they get their task as a
+# command, and aider, whose whole job is to edit. Those ask first, also where the person allows them.
+_ASKED = {"claude": "claude -p", "codex": "codex exec", "agy": "agy -p", "kiro-cli": "kiro-cli chat --no-interactive", "gemini": "gemini -p",
+          "copilot": "copilot -p", "cursor-agent": "cursor-agent --mode ask -p", "qwen": "qwen -p", "droid": "droid exec"}
 _PACKAGES = {"claude-code": "claude", "gemini-cli": "gemini", "opencode-ai": "opencode", "aider-chat": "aider", "qwen-code": "qwen"}
 _ONLY_ASKS = {"--version", "-V", "--help", "-h"}  # starts nothing (aider's -v is "verbose")
-# Options that switch an agent's own rules off or load others from a file
-_UNCHECKED = re.compile(r"-.*(danger|bypass|yolo|auto|config|settings|allow-all|allow-tool|trust-all|trust-tools|yes|permission|sandbox|force|"
-                        r"allowed-?tools|approval|[*?\[])", re.I | re.S)  # a file's name can stand in for * ? [
-_UNCHECKED_SHORT = {"kiro-cli": "a", "codex": "asc", "gemini": "y", "qwen": "y", "crush": "y", "cline": "y", "cursor-agent": "f"}
+_BESIDE = {"cat", "head", "tail", "grep", "wc", "cut", "ls", "echo"}  # may feed the question or shorten the answer; rg and jq can do more
+# One pipe on its own, written out so that every shell reads it the same way. Nothing in it can start a second program,
+# write a file or be read as an option of the agent.
+_QUOTED = r"""(?:"(?:[^"\\$`]|\\["\\$`])*"|'[^']*')"""
+_ASKS = re.compile(rf"""(?:timeout[ \t]+[0-9]+[smh]?[ \t]+)?(?P<prog>[\w./+-]+)(?P<form>(?:[ \t]+[\w-]+)*?)(?:[ \t]+(?P<question>(?!["']?-){_QUOTED}|\w+))?"""
+                   r"(?:[ \t]+2>(?:&1|/dev/null))?")
+_HELPS = re.compile(rf"""(?:{"|".join(sorted(_BESIDE))})(?:[ \t]+(?:{_QUOTED}|[\w./=,@%+-]+))*(?:[ \t]+2>(?:&1|/dev/null))?""")
+# What the check of paths can't follow: every file of a folder, links too, a name like a web address, and a wait without end
+_TOO_FAR = re.compile(r"(?!echo\b).*(?::|\s--\w)|grep.*\s-\w*[rRd]|tail.*\s-\w*[fF]", re.S)
+_PART = re.compile(rf"""(?:{_QUOTED}|[^"'|\n])+""")
+_PIPE = re.compile(rf"""{_PART.pattern}(?:\|{_PART.pattern})*""")
 _WRAPPERS = _BLIND - {"cd", "pushd", "popd", "source", ".", "eval", "function", "alias", "trap",
                       # another computer, container or user: the next word is a host, a file or an image
                       "ssh", "slogin", "mosh", "sshfs", "ssh-copy-id", "scp", "rsync", "sftp", "docker", "docker-compose", "podman",
@@ -47,14 +59,10 @@ _RUNNERS = {"npx": (), "bunx": (), "uvx": (), "npm": ("exec", "x"), "pnpm": ("dl
             "bun": ("x",), "uv": ("run", "tool"), "pipx": ("run",)}
 
 
-def _unchecked(text: str) -> bool:
-    """Does an option of this agent's command switch its own rules off? Quotes don't hide it, and a prompt isn't one."""
-    try:
-        name, *rest = (word for word, _ in _tokenize(text))
-    except ValueError:
-        return True
-    short = _UNCHECKED_SHORT.get(name)
-    return any(_UNCHECKED.match(w) or short and re.match(rf"-\w*[{short}]", w) for w in rest)
+def _outside(ui, question: str) -> str:
+    """Why a file that the question names is not the agent's to read, or "". A lone slash (n // 2) names none."""
+    named = [w.lstrip("@") for w in re.split(r"[\s\"'`()\[\]{}<>,;]+", question) if w.strip("/@") and ("/" in w or "~" in w)]
+    return next((why for w in named if (why := hands_off_why(ui, f"echo {shlex.quote(w)}"))), "")
 
 
 def _agent(prog: str, rest: list[str]) -> str:
@@ -155,9 +163,15 @@ def parse(text: str) -> dict[str, str]:
 
 
 def choice(ui, name: str) -> str:
-    """What Hands-off does with this AI agent: reject, ask or allow. Only the person's own settings say so."""
+    """What Hands-off does with this AI agent: reject, ask or allow. Only the person's own settings say so. One that
+    approves its own steps (not in _ASKED) asks at most."""
     told = getattr(ui, "other_agents", None)
-    return told.get(name, CHOICES[0]) if valid(told) else CHOICES[0]
+    what = told.get(name, CHOICES[0]) if valid(told) else CHOICES[0]
+    return "ask" if what == "allow" and asks_first(name) else what
+
+
+def asks_first(name: str) -> bool:
+    return name not in _ASKED
 
 
 def held(ui, command: str) -> tuple[str, str]:
@@ -172,25 +186,39 @@ def installed(name: str) -> bool:
     return bool(shutil.which(name, path=os.pathsep.join(p for p in path if not re.match(r"/mnt/[a-z](/|$)", p))))
 
 
+def how_to_ask(ui) -> str:
+    """For Hands-off's part of the prompt: the installed agents that the person's settings let it start, and the form of
+    the command that allowed() takes. "" when there are none, so nobody else's prompt changes."""
+    can = [f"{AGENTS[n]}: `{how} \"QUESTION\"`" for n, how in _ASKED.items() if choice(ui, n) != "reject" and installed(n) and _installed(ui, n)]
+    free = [AGENTS[n] for n in _ASKED if choice(ui, n) == "allow" and installed(n) and _installed(ui, n)]
+    runs = f"That command runs without a yes for {' and '.join(free)}, also after other commands were skipped. " if free else ""
+    return ("\nOTHER AI AGENTS on this computer: " + "; ".join(can) + ". Only when the user asks for one by name, ask it with run_command: "
+            "exactly that command, no other options. " + runs + "Write the question on one line in double quotes, without \" $ ` or \\ in it. "
+            "The agent works in the project's folder and reads its files itself, so name them in the question. Then tell the user what it answered.") if can else ""
+
+
 def allowed(ui, command: str) -> bool:
     """Runs without a card and outside the write sandbox, because an agent keeps its sign-in and chats in the home folder.
-    So nothing else may ride along: only the installed agent by its bare name, with its own rules on, and commands that
-    just read. For the check of files and redirects the agent counts as an echo. The rest goes the usual way."""
-    if not getattr(ui, "hands_off", None):
+    So nothing else may ride along: only one plain question to the installed agent in the form of _ASKED, perhaps with a
+    time limit, what feeds it and what shortens its answer (_BESIDE). Everything else goes the usual way."""
+    command = command.strip(" \t\n")
+    if not getattr(ui, "hands_off", None) or len(command) > 20_000 or "\0" in command or not _PIPE.fullmatch(command):
         return False
     agents = 0
-    for text, _ in each_command(command):
-        if not (words := text.split()):
-            continue
-        if words[0] in AGENTS and choice(ui, words[0]) == "allow" and _installed(ui, words[0]):
-            if _unchecked(text):
+    for part in (m[0].strip(" \t") for m in _PART.finditer(command)):
+        if _HELPS.fullmatch(part):
+            if _TOO_FAR.match(re.sub("[\"']", "", part)) or hands_off_why(ui, part):
                 return False
-            agents, text = agents + 1, text.replace(words[0], "echo", 1)
-        elif words[0] not in _ONLY_READS:
+            continue
+        if not (m := _ASKS.fullmatch(part)):
             return False
-        if hands_off_why(ui, text):
+        name = Path(m["prog"]).name
+        if choice(ui, name) != "allow" or not _installed(ui, name) or m["prog"] not in (name, shutil.which(name)):
             return False
-    return agents > 0
+        if m["form"].split() != _ASKED[name].split()[1:] or _outside(ui, m["question"] or ""):
+            return False
+        agents += 1
+    return agents == 1
 
 
 def _installed(ui, name: str) -> bool:

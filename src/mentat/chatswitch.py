@@ -71,6 +71,7 @@ def attach(agent, orchestrator, info: dict | None) -> None:
     """The conductor works for the chat that was just opened: it reports to its record and gets its worktree back."""
     if orchestrator is None:
         return
+    agent.conductor = orchestrator   # a change of mode reaches its run (modes.py)
     orchestrator.record = record = agent.chat_record
     orchestrator.chat_ws = agent.ws
     orchestrator.jobs = max([getattr(orchestrator, "jobs", 0), *(j.get("n", 0) for j in record.data["jobs"])])

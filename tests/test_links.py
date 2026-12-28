@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, approvals, checks, facts, links, projects, secretscan
+from mentat import agent, approvals, checks, facts, links, modes, projects, secretscan
 from test_projects import _agent, _git, _repo
 
 
@@ -178,3 +178,14 @@ def test_a_cd_to_a_projects_own_path_is_one_to_its_name(linked: Path, tmp_path: 
     for same in ("cd etl && pytest", f"cd {tmp_path} && ls", f"cd {etl}/../x && ls", "ls"):
         assert cd_by_name(same, linked) == same
     assert cd_by_name(f"cd {etl} && pytest", etl) == f"cd {etl} && pytest"
+
+
+def test_hands_off_refuses_the_folder_of_links_and_names_the_projects(linked: Path, tmp_path: Path):
+    """It holds no file of a project, so the mode would be on and every edit would still ask (#1296)."""
+    a = _agent(linked)
+    said = modes.Switch(a).command("/mode hands-off .")
+    assert "mode not changed" in said and "etl, frontend" in said and not a.ws.ui.hands_off
+    mode, zones, refused, _ = modes.apply_mode(a, "hands-off", [str(linked)])   # --hands-off . does the same
+    assert mode == "edit" and not zones and "etl, frontend" in refused[0]
+    modes.Switch(a).command("/mode hands-off etl frontend")
+    assert a.ws.ui.hands_off == [tmp_path / "work" / "etl", tmp_path / "play" / "frontend"]

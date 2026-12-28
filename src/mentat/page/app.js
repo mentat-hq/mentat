@@ -4355,12 +4355,12 @@
     const [why2, setWhy2] = createSignal2("");
     let input2;
     const send = () => {
-      const text = input2?.value.trim() ?? "", wrong = p.o.check?.(text) || (text ? "" : "Type something first");
-      if (!wrong) {
+      const text = input2?.value.trim() ?? "", wrong2 = p.o.check?.(text) || (text ? "" : "Type something first");
+      if (!wrong2) {
         p.done(text);
         return;
       }
-      setWhy2(wrong);
+      setWhy2(wrong2);
       flush();
       input2?.focus();
     };
@@ -4999,6 +4999,7 @@
   var _tmpl$46 = /* @__PURE__ */ template(`<p class=fv-foot>`);
   var PAUSE = 1e3;
   var PATIENCE = 2e3;
+  var SILENCE = 5e3;
   var docs = /* @__PURE__ */ new Map();
   var [seen, setSeen] = createSignal2({
     path: "",
@@ -5015,8 +5016,8 @@
       path: d?.path ?? "",
       typed: unsaved().map((x) => x.path).join("\n"),
       clash: d?.clash ? other(d, d.clash) ? "copy" : "changed" : "",
-      foot: d ? d.clash ? "" : d.why || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "",
-      away: Boolean(d?.locked && !d.clash && !d.why)
+      foot: d ? d.clash ? "" : wrong(d) || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "",
+      away: Boolean(d?.locked && !d.clash && !wrong(d))
     });
     flush();
   }
@@ -5036,6 +5037,7 @@
     });
   }
   var waits = (d) => Boolean(d.ed?.unsaved());
+  var wrong = (d) => d.slow && waits(d) ? "mentat hasn't answered, so this waits to be saved." : d.why;
   var other = (d, got2) => Boolean(d.rev && got2.rev) && d.rev.split("-")[0] !== got2.rev?.split("-")[0];
   var unsaved = () => [...docs.values()].filter(waits);
   async function save(d) {
@@ -5043,18 +5045,25 @@
     while (d.busy) await d.busy;
     const ed = d.ed;
     if (!ed || !waits(d) || d.clash || d.locked) return;
-    const text = ed.text();
+    const text = ed.text(), silent = window.setTimeout(() => {
+      d.slow = true;
+      closed(d);
+      show2();
+    }, SILENCE);
+    d.sent = text;
     d.busy = ask({
       type: "file_save",
       path: d.path,
       text,
       rev: d.rev
     }).then(async (got2) => {
+      clearTimeout(silent);
+      d.slow = false;
       d.saves++;
       d.why = got2.rev ? "" : got2.why ?? "";
       if (got2.rev) {
         d.rev = got2.rev;
-        ed.saved(text);
+        d.ed?.saved(text);
         tell({
           type: "file_saved",
           path: d.path
@@ -5093,7 +5102,7 @@
     notice({
       notice: "unsaved " + d.path,
       level: "warn",
-      text: `${name} isn't saved. ${d.clash ? "It changed while you typed." : d.why || d.locked}`,
+      text: `${name} isn't saved. ${d.clash ? "It changed while you typed." : wrong(d) || d.locked}`,
       act: {
         label: "Open it",
         press: () => tell({
@@ -5121,17 +5130,30 @@
   async function saveAll() {
     await Promise.all(unsaved().map(save));
   }
-  var calm = async (path) => {
-    const d = docs.get(path);
-    while (d?.busy) await d.busy;
-  };
+  async function calm(path) {
+    const d = docs.get(path), rest = async () => {
+      while (d?.busy) await d.busy;
+    };
+    if (d?.busy && !d.slow) await Promise.race([rest(), late()]);
+  }
   var savesOf = (path) => docs.get(path)?.saves ?? 0;
   function give(path, got2) {
     const d = docs.get(path);
     if (!d) return;
+    clearTimeout(d.later);
+    if (d.ed?.composing()) {
+      const { rev: rev2 } = d;
+      d.later = window.setTimeout(() => {
+        if (docs.get(path) === d && d.rev === rev2) give(path, got2);
+      }, 100);
+      return;
+    }
     d.locked = got2.locked ?? "";
     const { ed } = d, rev = got2.rev ?? "";
     if (d.locked && waits(d)) {
+    } else if (ed && waits(d) && d.busy && got2.text === d.sent && !other(d, got2)) {
+      ed.saved(got2.text);
+      d.rev = rev;
     } else if (ed && waits(d) && (ed.text() !== got2.text || other(d, got2))) {
       if (rev !== d.rev) d.clash = got2;
       else if (d.clash) {
@@ -5151,6 +5173,7 @@
   function gone(path, why2) {
     const d = docs.get(path);
     if (!d?.ed) return null;
+    clearTimeout(d.later);
     if (!d.open) return {
       text: d.ed.text(),
       rev: d.rev,
@@ -5168,7 +5191,7 @@
     const d = docs.get(path);
     if (!d) return;
     if (d.open) d.left = true;
-    else if (waits(d) && (d.clash || d.locked)) closed(d);
+    else if (waits(d) && (d.clash || d.locked || d.slow)) closed(d);
   }
   async function pick2(mine) {
     const d = now2;
@@ -5185,6 +5208,7 @@
       give(d.path, theirs);
       return;
     }
+    clearTimeout(d.later);
     d.locked = theirs.locked ?? "";
     locks(d);
     d.clash = null;
@@ -5200,6 +5224,7 @@
         path: d.path
       });
     }
+    if (!d.open && !mine) closed(d);
     show2();
     if (now2 === d) d.ed.focus();
   }
@@ -5217,8 +5242,11 @@
       open: true,
       left: false,
       busy: null,
+      sent: "",
+      slow: false,
       timer: 0,
       saves: 0,
+      later: 0,
       clash: null,
       why: ""
     };
@@ -5228,14 +5256,25 @@
     now2 = d;
     let off = false;
     onSettled(() => {
-      void Promise.all([code(), calm(path)]).then(() => {
+      const { saves } = d;
+      void Promise.all([code(), calm(path)]).then(async () => {
+        let { got: got2 } = p;
+        if (saves !== d.saves) {
+          const is = await ask({
+            type: "file",
+            path
+          });
+          if (is.text !== void 0) got2 = {
+            ...is,
+            text: is.text
+          };
+        }
         if (off || !box4) return;
         if (!window.mentatEditor) {
           d.why = "The editor didn't load. Open the file again.";
           show2();
           return;
         }
-        const { got: got2 } = p;
         if (!waits(d)) d.rev = got2.rev ?? "";
         d.ed = new window.mentatEditor.Editor(box4, {
           text: got2.text,
@@ -5361,7 +5400,7 @@
       "delete_sessions",
       "clear_history"
     ]) local(type2, (m) => {
-      if (held2.has(m) || !before3 && !unsaved().some((d) => !d.clash && !d.locked && !d.why)) return false;
+      if (held2.has(m) || !before3 && !unsaved().some((d) => !d.clash && !d.locked && !wrong(d))) return false;
       held2.add(m);
       const mine = Promise.race([Promise.all([before3, saveAll()]), late()]).then(() => {
         if (before3 === mine) before3 = null;
@@ -7682,7 +7721,9 @@
         row = e;
       };
     }, _el$2);
-    insert(_el$2, createComponent(FolderIcon, {}), _el$3);
+    insert(_el$2, createComponent(FolderIcon, { get open() {
+      return p.open;
+    } }), _el$3);
     insert(_el$3, () => {
       return now3().name || (known2() ? "Open a project" : "");
     });
@@ -8165,6 +8206,10 @@
       if (r) focus(r.path);
       return true;
     };
+    if (e.key === "ArrowDown" && e.target instanceof HTMLElement && e.target.matches("#left .l-project > .row") && !popupOpen()) {
+      find?.focus();
+      return true;
+    }
     if (e.target === find) {
       if (e.key === "Escape" && typed2()) {
         type("");
@@ -8172,7 +8217,7 @@
         return true;
       }
       if (e.key === "ArrowUp") {
-        document.querySelector("#left .l-acts [aria-pressed=true]")?.focus();
+        document.querySelector("#left .l-project > .row")?.focus();
         return true;
       }
       if (e.key === "ArrowDown") return go2(typed2() ? list3.findIndex((r) => !r.folder) : top3());
@@ -8283,10 +8328,10 @@
     const label2 = () => p.roof ? p.r.path : p.r.name;
     const dot = () => p.r.folder && marked().has(p.r.path);
     const on = () => !p.r.folder && p.r.path === openPath();
-    const deep2 = () => p.roof ? 0 : Math.min(p.r.depth, DEEP);
+    const deep2 = () => 1 + (p.roof ? 0 : Math.min(p.r.depth, DEEP));
     const lit = () => {
       const f = near();
-      return f && !p.roof && f.depth < DEEP && p.r.path.startsWith(f.path + "/") ? 15 + f.depth * STEP2 : -9;
+      return f && !p.roof && f.depth < DEEP && p.r.path.startsWith(f.path + "/") ? 15 + (f.depth + 1) * STEP2 : -9;
     };
     var _el$ = _tmpl$21();
     var _el$2 = _el$.firstChild;
@@ -8785,12 +8830,6 @@
             side = e;
           };
         }, _el$15);
-        insert(_el$15, createComponent(ProjectRow, {
-          get busy() {
-            return got().busy;
-          },
-          go: hide
-        }), _el$16);
         insert(_el$16, createComponent(Act, {
           act: "new",
           name: "New chat",
@@ -8879,6 +8918,15 @@
             });
           }
         }), _el$23);
+        insert(_el$15, createComponent(ProjectRow, {
+          get busy() {
+            return got().busy;
+          },
+          go: hide,
+          get open() {
+            return Boolean(treeMode());
+          }
+        }), _el$24);
         ref(() => {
           return (e) => {
             list2 = e;

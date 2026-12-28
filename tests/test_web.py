@@ -1,4 +1,5 @@
 """The page's door (src/mentat/web.py): who gets in and who gets a 403."""
+import hmac
 import http.client
 import json
 import os
@@ -16,7 +17,7 @@ import pytest
 from mentat import web
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
-ROUTES = [("GET", "/"), ("GET", "/media/a.js"), ("GET", "/none"), ("POST", "/key"), ("POST", "/send"), ("POST", "/events")]
+ROUTES = [("GET", "/"), ("GET", "/media/a.js"), ("GET", "/none"), ("POST", "/key"), ("POST", "/send"), ("POST", "/events"), ("POST", "/proof")]
 
 
 def _has_six() -> bool:
@@ -102,13 +103,20 @@ def test_other_websites_get_403_on_every_route_even_with_the_key(door, method, p
                 {"host": f"localhost:{port}"}, {"host": f"127.0.0.1:{port}"}, {"host": door.name.split(":")[0]},
                 {"Origin": "http://evil.example"}, {"Origin": "null"}, {"Origin": f"http://127.0.0.1:{port + 1}"},
                 {"Sec_Fetch_Site": "cross-site"}, {"Sec_Fetch_Site": "same-site"}):
-        r = ask(door, method, path, {"code": code_of(door)}, **{**mine(door, key), **bad})
+        r = ask(door, method, path, {"code": code_of(door), "asked": "ab" * 32}, **{**mine(door, key), **bad})
         assert (r.status, r.read()) == (403, b""), bad
         assert not [h for h in r.headers if h.lower().startswith("access-control")]
     if method == "POST":  # a browser always says where a POST comes from
-        assert ask(door, method, path, {"code": code_of(door)}, X_Mentat_Key=key).status == 403
+        assert ask(door, method, path, {"code": code_of(door), "asked": "ab" * 32}, X_Mentat_Key=key).status == 403
         assert ask(door, "OPTIONS", path, Origin=home).status == 403
     assert door.got == []
+
+
+def test_the_own_page_gets_the_proof_without_sending_its_key(door):
+    assert ask(door, "POST", "/proof", {"asked": "ab" * 32}, **mine(door)).status == 403  # no tab, no key
+    key = enter(door)
+    r = ask(door, "POST", "/proof", {"asked": "ab" * 32}, **mine(door))
+    assert r.status == 200 and json.loads(r.read()) == {"proof": hmac.new(key.encode(), b"mentat page " + b"ab" * 32, "sha256").hexdigest()}
 
 
 @pytest.mark.parametrize("path", ["/send", "/events", "/none", "/key"])
@@ -357,3 +365,71 @@ def test_looking_for_the_pages_ports_writes_no_settings():
     from mentat import settings
     assert web.own_ports() == set(web.PORTS)
     assert not settings.folder().exists() or not list(settings.folder().iterdir())
+
+
+def handed(door, folder, monkeypatch, **more):
+    """What the next version finds. `door` stays in this process, so it lets go of what is the same now."""
+    bell = web.Bell(folder)
+    monkeypatch.setenv(web.LEFT, door.hand(bell._lock.fileno(), **more))
+    left = web.left_over()
+    for s in filter(None, (door.socket, door._six)):
+        s.detach()
+    bell._lock.close()
+    return left
+
+
+def test_the_next_version_keeps_the_port_the_name_and_the_key(door, monkeypatch, tmp_path):
+    key = enter(door)
+    door._show(web._Tab())
+    lines = door._tab.lines
+    left = handed(door, tmp_path, monkeypatch, draft="half")
+    assert json.loads(lines.get()) == {"type": "over", "again": True} and lines.get() is None and not door.has_key(key)
+    with pytest.raises(OSError):  # nobody can take it meanwhile
+        socket.create_server(("127.0.0.1", door.server_port))
+    late = socket.create_connection(("127.0.0.1", door.server_port))  # and who comes now waits
+    assert left["draft"] == "half" and web.LEFT not in os.environ and web.left_over() is None and not any(s.get_inheritable() for s in left["sockets"])
+    new = web.Door(door.page, {}, print, ports=(1,), left=left)
+    try:
+        late.sendall(f"GET / HTTP/1.0\r\nHost: {door.name}\r\n\r\n".encode())
+        assert late.recv(100).startswith(b"HTTP/1.0 200") and (new.name, new.server_port) == (door.name, door.server_port) and new.has_key(key)
+        assert [new.proof(x) for x in (None, 5, "", "AB" * 32, "ab" * 33, key)] == [None] * 6
+    finally:
+        late.close()
+        new.close()
+
+
+def test_an_update_makes_no_old_key_young_again(door, monkeypatch, tmp_path):
+    key = enter(door)
+    door._used = time.monotonic() - web.KEY_LIFE - 1
+    left = handed(door, tmp_path, monkeypatch)
+    new = web.Door(door.page, {}, print, ports=(1,), left=left)
+    assert left["key"] == key and not new.has_key(key)
+    new.close()
+
+
+@pytest.mark.parametrize("change", [{"format": 2}, {"key": None}, {"used": "now"}, None])
+def test_what_another_version_left_and_this_one_cannot_read_is_let_go(change, tmp_path, monkeypatch):
+    with socket.create_server(("127.0.0.1", 0)) as page, web.Bell(tmp_path)._lock as lock:
+        port, numbers = page.getsockname()[1], (os.memfd_create("mentat"), os.dup(lock.fileno()), os.dup(page.fileno()))
+    if change:
+        os.write(numbers[0], json.dumps({"format": 1, "name": "n", "key": "k", "used": 1.5, **change}).encode())
+    monkeypatch.setenv(web.LEFT, " ".join(map(str, numbers)))
+    held = web.Bell(tmp_path)
+    assert not held.held
+    held._lock.close()
+    assert web.left_over() == {}
+    socket.create_server(("127.0.0.1", port)).close()  # the fresh start can have both
+    fresh = web.Bell(tmp_path)
+    assert fresh.held
+    fresh.close()
+
+
+def test_the_bell_asks_a_page_to_become_the_new_version(tmp_path):
+    rung, bell = [], web.Bell(tmp_path)
+    bell.answer(lambda folders: f"for {folders}", lambda: rung.append(1), lambda: busy)
+    other, busy = web.Bell(tmp_path), "a run"
+    assert other.ask(again=True) == "busy" and rung == []
+    busy = ""
+    assert other.ask(again=True) == "again" and other.ask([tmp_path]) == f"for {[str(tmp_path)]}" and rung == [1]
+    other._lock.close()
+    bell.close()

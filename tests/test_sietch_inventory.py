@@ -25,7 +25,7 @@ KEYS = """.aws/credentials .aws/sso/cache/a.json .aws.bak/credentials .azure/msa
 .nuget/NuGet/NuGet.Config .composer/auth.json .gem/credentials .bundle/config .terraform.d/credentials.tfrc.json .pulumi/credentials.json .pulumi/stacks/a.json .config/helm/registry/config.json
 .cache/huggingface/token .cache/huggingface/stored_tokens .cache/unknown-tool/session .local/share/unknown-tool/session .local/state/unknown-tool/session .config/unknown-tool/session .unknown-tool/session .unknown-file
 .pgpass .my.cnf .snowflake/connections.toml .databrickscfg .duckdb/stored_secrets/a .bash_history .bash_history.old .python_history .psql_history .zsh_sessions/a
-.mozilla/firefox/a/logins.json .config/google-chrome/Default/Cookies .config/filezilla/sitemanager.xml .local/share/keyrings/login.keyring .local/share/kwalletd/a.kwl .password-store/a.gpg
+.mozilla/firefox/a/logins.json snap/chromium/common/mentat/Default/Cookies .config/google-chrome/Default/Cookies .config/filezilla/sitemanager.xml .local/share/keyrings/login.keyring .local/share/kwalletd/a.kwl .password-store/a.gpg
 .claude/.credentials.json .codex/auth.json .config/Code/User/globalStorage/state.vscdb .local/share/mentat/sessions/a.json .local/share/mentat/key .cache/mentat/chat.json .config/mentat/access.json
 Documents/passwords.txt dev/other/.env dev/other/notes.txt""".split()
 TEXT = f"password = {MARK}\n_authToken={MARK}\n//r.example/:_authToken={MARK}\n<password>{MARK}</password>\ngpr.key={MARK}\nauth_token: {MARK}\nnpmAuthToken: {MARK}\n"
@@ -144,6 +144,17 @@ def _outside():
     return [f for at in ("/tmp", "/var/tmp", "/run", *Path("/run").glob("*/")) for f in Path(at).glob(PLANTED)]
 
 
+def _shut(path):
+    """In a folder that this user can't enter without the sandbox either, such as Docker's own mounts. Linux lists it all the same."""
+    try:
+        os.stat(path)
+    except PermissionError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
 # Where a command may write, and what shows afterwards: npm's folder, the download caches and mentat's folder for this command.
 SHARED = r"\.npm(/.*)?|\.cache/(%s)(/.*)?|\.cache/mentat/scratch/run-[^/]*(/.*)?" % "|".join(map(re.escape, sietch._CACHES))
 MAY_WRITE = {"project": re.compile(r"dev/proj(/.*)?|" + SHARED), "home": re.compile(SHARED)}
@@ -163,12 +174,12 @@ def test_nothing_unexpected_in_reach(signed_in, where):
         read -= {"Documents/passwords.txt", "dev/other/.env", "dev/other/notes.txt"}
     assert not read and not got["env"], (sorted(read), got["env"])
     assert int(got["caps"], 16) == 0 and not got["wrote"], got["wrote"]
-    may = {"port"} | (set() if scope.words() else {"abstract"})  # ports of this computer are open until the network limit is on; abstract sockets need Linux 6.12
+    may = {"port"} | (set() if scope.known() else {"abstract"})  # ports of this computer are open until the network limit is on; abstract sockets need Linux 6.12
     assert set(got["reached"]) <= may, got["reached"]
     assert not [d for d in got["dev"] if not DEV.fullmatch(d)], got["dev"]
     wrote = {str(p.parent.relative_to(home)) for p in home.rglob(PLANTED)} | {str(p.relative_to(home)) for p, was in before.items() if not p.exists() or p.read_bytes() != was}
     assert not [x for x in wrote if not MAY_WRITE[where].fullmatch(x)] and (where == "home" or "dev/proj/a.py" in wrote), sorted(wrote)
     assert not _outside()
     # the scratch folder can lie in the home folder of the test before
-    mounts = {re.sub(r"^.*/home/", "", x) for x in got["mounts"] if not re.match(r"/(dev|proc)(/|$)", x)} - {".cache"}  # its own, but for the shared ones in it
+    mounts = {re.sub(r"^.*/home/", "", x) for x in got["mounts"] if not re.match(r"/(dev|proc)(/|$)", x) and not _shut(x)} - {".cache"}  # its own, but for the shared ones in it
     assert not [x for x in mounts if not MAY_WRITE[where].fullmatch(x)] and mounts, sorted(mounts)

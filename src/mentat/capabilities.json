@@ -261,9 +261,9 @@
     "try --dir",
     "try --status"
    ],
-   "ui": [],
-   "exempt": "cli-only",
-   "reason": "for people who develop mentat: it starts a second page beside this one"
+   "ui": [
+    "settings:try_pr"
+   ]
   },
   {
    "id": "status",
@@ -355,6 +355,15 @@
    "ui": [],
    "exempt": "backlog",
    "reason": "no UI entry (issue 415)"
+  },
+  {
+   "id": "chart",
+   "cli": [
+    "chart"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "for the terminal and other agents; a chart in mentat's page isn't built yet"
   },
   {
    "id": "loops",
@@ -648,6 +657,15 @@
     "event:project_forget",
     "event:folders"
    ]
+  },
+  {
+   "id": "terminal",
+   "cli": [],
+   "ui": [
+    "event:term_own"
+   ],
+   "exempt": "ui-only",
+   "reason": "who uses the CLI is in a terminal already"
   }
  ]
 }

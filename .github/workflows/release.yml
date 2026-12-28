@@ -90,3 +90,12 @@ jobs:
             dist/install.ps1
             dist/install.sh
             dist/SHA256SUMS
+  page:  # a job of its own: the release is out, whatever happens here
+    needs: release
+    if: github.event_name == 'push'
+    permissions:  # all that release-page.yml asks for: with less, no release starts at all
+      contents: write
+      pages: write
+    uses: ./.github/workflows/release-page.yml
+    with:
+      tag: ${{ github.ref_name }}

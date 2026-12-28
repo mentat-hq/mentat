@@ -43,4 +43,5 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
 
 ## Try a PR
 `mentat try N|main` installs a pull request in a venv of its own (devchannel.py) and opens its page beside yours, until Ctrl+C.
-`mentat try --list` shows the green ones. Your own mentat stays as it is.
+`mentat try --list` shows the green ones. Your own mentat stays as it is. The same in the page: Settings, App, Try a PR (webtry.py),
+where the tried one opens on `~/mentat-dev-demo` and runs until you press stop there or your own page ends.

@@ -1,9 +1,12 @@
 """What a command in the sandbox can see (sietch.py). The runs are real; home is a made-up one."""
 import contextlib
+import json
 import os
 import socket
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -43,6 +46,71 @@ def test_other_folders_and_private_files_are_not_there(place):
         code, out = run(place, f"python3 -c \"print(open('{place[0]}/{f}').read() or 1/0)\"")
         assert code, (f, out)
     assert run(place, "cat ~/.config/ruff/ruff.toml && ls ~/.local/bin/tool ~/.cargo/bin/x && touch b.py ~/.cache/y")[0] == 0
+
+
+@real
+def test_a_folder_of_services_opens_empty(place, tmp_path, monkeypatch):
+    home, proj = place
+    at = tmp_path / "services"
+    (at / "a/run").mkdir(parents=True), (at / "a/run/list").write_text("x")
+    command = f"ls {at}/a/run"
+    assert run(place, command)[0] == 0
+    monkeypatch.setattr(sietch, "_SERVICES", (*sietch._SERVICES, str(at))), monkeypatch.setattr(sietch, "_BASES", (*sietch._BASES, str(at)))
+    assert run(place, command)[0] and not sietch.named(command, proj, home), "also when a command names it"
+    assert {"/run", "/var/snap", "/var/lib/lxd", "/var/lib/incus"} <= set(sietch._BASES)
+
+
+@real
+@pytest.mark.parametrize("modes", [True, False])  # False: a bwrap from before 0.5
+def test_settings_folders_are_the_sandboxs_own(place, modes, monkeypatch):
+    home, proj = place
+    names = (".ssh/id_test", ".ssh/id_new", ".ssh/work/id_new", ".cargo/credentials.toml", ".config/pip/pip.conf", ".config/gh/hosts.yml", ".bashrc", ".npmrc", "dotfiles/keys/id_new", ".ssh/keys/id_new", "cfg/pip/pip.conf", ".profile")
+    monkeypatch.setattr(sietch, "_has_modes", lambda: modes), monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "cfg"))
+    for f in ("dotfiles/keys/config", "cfg/pip/readme", *(f".ssh/{n}.pub" for n in range(320)), ".ssh/work/config", ".ssh/known_hosts", ".config/pip/readme", ".bashrc", ".npmrc", ".profile"):
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text("a=1\n")
+    (home / ".ssh").chmod(0o700), (home / ".ssh/link").symlink_to("known_hosts"), (home / ".ssh/keys").symlink_to(home / "dotfiles/keys")
+    look = f"while ! [ -e go ]; do sleep 0.05; done; cd ~; cat {' '.join(names)}; cat .ssh/link .ssh/keys/config cfg/pip/readme; stat -c %a .ssh; touch .ssh/x || echo closed"
+    argv = approvals.sandbox_argv(f"touch ready; {look}", [proj], proj, home)
+    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as p:
+        end = time.monotonic() + 20
+        while not (proj / "ready").exists() and time.monotonic() < end:
+            time.sleep(0.02)
+        for f in names[:-1]:
+            (home / "new").write_text(f"token={VALUE}\n"), os.replace(home / "new", home / f)
+        with open(home / ".profile", "a") as f:  # in its place
+            f.write(f"export NPM_TOKEN={VALUE}\n")
+        (proj / "go").touch()
+        out = p.communicate(timeout=20)[0]
+    assert VALUE not in out and out.endswith(f"a=1\na=1\na=1\n{700 if modes else 755}\nclosed\n"), out
+
+
+@real
+@pytest.mark.parametrize("ends", ["closed", "killed", "worktrees"])
+def test_two_mentats_on_one_project_know_of_each_other(place, ends):
+    home, main = place
+    proj = beside = main
+    if ends == "worktrees":
+        proj, beside = main.parent / "one", main.parent / "two"
+        for words in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "x"], ["worktree", "add", "-q", "../one"], ["worktree", "add", "-q", "../two"]):
+            subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.com", *words], cwd=main, check=True)
+    code = f"""if True:
+        import subprocess, sys
+        from pathlib import Path
+        from mentat import approvals, sietch
+        home, proj = Path({str(home)!r}), Path({str(proj)!r})
+        had = sietch.repositories([proj])
+        sietch.tell([proj], had)
+        subprocess.run(approvals.sandbox_argv("[ -e .git ] || git init -q; sleep 60 >/dev/null 2>&1 &", [proj], proj, home))
+        sietch.settle([proj], had)
+        print("ready", flush=True), sys.stdin.read()"""
+    with subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env={**os.environ, "HOME": str(home)}) as other:
+        assert other.stdout.readline() == "ready\n"
+        assert sietch.git_words(("status",), beside)[0] != "git" and sietch.git_words(("status",), home / "elsewhere")[0] == "git"
+        (main / ".git/config").write_text("[core]\n\tfsmonitor = x\n")
+        other.kill() if ends == "killed" else other.stdin.close()
+        other.wait(timeout=20)
+    assert sietch.git_words(("status",), beside)[0] == "git"
+    assert (ends == "worktrees" or "fsmonitor" not in (main / ".git/config").read_text()) and not list(sietch._notes().iterdir())
 
 
 @real
@@ -258,6 +326,7 @@ def test_opened_folders_show_without_their_env(place):
 
 @real
 def test_what_the_project_links_to_shows(place):
+    subprocess.run(["git", "init", "-q", str(place[1])], check=True)
     (place[1] / "data").symlink_to(place[0] / "Documents")
     assert run(place, "cat data/yield.csv") == (0, "93.4")
     assert run(place, "ln -s ~/dev/other o; cat o/plan.csv")[0] and run(place, "cat o/plan.csv")[0]  # made by a command
@@ -538,6 +607,7 @@ def test_without_a_sandbox_it_says_so_once_and_asks_only_when_it_broke(place, mo
 def test_what_a_command_writes_opens_nothing_later(place):
     """Links, a .pth and an environment that one command made, read by the next mentat. What was there before stays open."""
     home, proj = place
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
     pth = proj / ".venv/lib/python3.12/site-packages/z.pth"
     pth.parent.mkdir(parents=True), (proj / "docs").mkdir(), (proj / "pkg").mkdir()
     (home / "dev/other/pyproject.toml").write_text(""), pth.write_text(f"{home}/dev/other\n")  # a package that runs from its source
@@ -556,6 +626,70 @@ def test_what_a_command_writes_opens_nothing_later(place):
 
 
 @real
+@pytest.mark.parametrize("way", ["own", "relative", "in the project's files", "no git", "part of another repository", "many"])
+def test_only_links_that_were_made_here_open_a_folder(place, way):
+    home, proj = place
+    if way != "no git":
+        subprocess.run(["git", "init", "-q", str(proj.parent if way == "part of another repository" else proj)], check=True)
+    (proj / "data").symlink_to("../../Documents" if way == "relative" else home / "Documents")
+    if way == "in the project's files":
+        subprocess.run(["git", "add", "data"], cwd=proj, check=True)
+    for n in range(8 if way == "many" else 0):
+        (home / f"dev/d{n}").mkdir(), (proj / f"d{n}").symlink_to(home / f"dev/d{n}")
+    code, out = run(place, "cat data/yield.csv")
+    assert (code, out) == (0, "93.4") if way == "own" else code
+    if way != "own":
+        assert "data leads to ~/Documents" in (said := sietch.note(out, home, proj)) and "Ask the person" in said
+
+
+@real
+@pytest.mark.parametrize("tracked", [False, True])
+@pytest.mark.parametrize("line", ["{home}/dev/other", "/proc/self/cwd/../other", "//proc/self/cwd/../other", "{home}/dev/proj/way/other"])
+def test_an_environment_opens_only_what_it_names_plainly(place, line, tracked):
+    home, proj = place
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    pth = proj / ".venv/lib/python3.12/site-packages/z.pth"
+    pth.parent.mkdir(parents=True), pth.write_text(line.format(home=home) + "\n"), (proj / "way").symlink_to("..")
+    (home / "dev/other/pyproject.toml").write_text("")
+    if tracked:
+        subprocess.run(["git", "add", "-f", ".venv"], cwd=proj, check=True)
+    assert (run(place, f"cat {home}/dev/other/plan.csv")[0] == 0) == (line == "{home}/dev/other" and not tracked)
+
+
+def test_what_git_keeps_is_known_by_its_exact_name(place):
+    home, proj = place
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    for name in (b"d\xffata", b"da\rta", b"d\tata", b"da\nta", "d\u00e4ta".encode()):
+        os.symlink(os.fsencode(home / "Documents"), os.fsencode(proj) + b"/" + name)
+    subprocess.run(["git", "add", "."], cwd=proj, check=True)
+    (proj / "round").symlink_to(proj.parent / "round"), (proj.parent / "round").symlink_to(proj.parent / "round")
+    assert sietch._points_at(proj) == []
+    (proj / "mine").symlink_to(home / "Documents")
+    assert sietch._points_at(proj) == [home / "Documents"]
+
+
+def test_a_link_in_a_part_of_a_repository_counts(place):
+    home, proj = place
+    subprocess.run(["git", "init", "-q", str(home / "dev")], check=True)
+    subprocess.run(["git", "add", "proj/a.py"], cwd=home / "dev", check=True)
+    (proj / "mine").symlink_to(home / "Documents")
+    assert sietch._points_at(proj) == [home / "Documents"]
+
+
+@real
+def test_a_list_from_an_older_mentat_opens_only_what_still_counts(place):
+    home, proj = place
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    (proj / "mine").symlink_to(home / "dev/other"), (proj / "later").symlink_to(home / "Documents"), (proj / "theirs").symlink_to("../../lib")
+    (home / "lib").mkdir(), (home / "lib/x").write_text("7")
+    assert run(place, "cat mine/plan.csv") == (0, "42")
+    (record,) = sietch._store(home).iterdir()
+    record.write_text(json.dumps({"folder": str(proj), "needs": [f"{home}/dev/other", f"{home}/lib"]}))
+    sietch._NEEDS.clear()
+    assert run(place, "cat mine/plan.csv") == (0, "42") and run(place, "cat theirs/x")[0] and run(place, "cat later/yield.csv")[0]
+
+
+@real
 def test_a_file_that_a_command_names_can_be_moved_and_deleted(place):
     home, proj = place
     for f in ("sub/a.py", "sub/b.py", "sub/dir/c.py"):
@@ -571,6 +705,10 @@ def test_a_project_inside_a_repository_has_git(place):
     subprocess.run(["git", "init", "-q", str(home / "dev")], check=True)
     (home / "dev/.env").write_text("K=3")
     assert run(place, "git status --short")[0] == 0 and run(place, "cat ../.env")[1] == ""
+    subprocess.run(["git", "init", "-q", str(home / "lib/other")], check=True), (home / "lib/other/sub").mkdir()
+    (home / "lib/other/.env").write_text("K=3")
+    argv = approvals.sandbox_argv("cd ~/lib/other/sub && git status --short && ! grep K ../.env", [proj], proj, home, keep=[home / "lib/other"])
+    assert subprocess.run(argv, capture_output=True, text=True, timeout=30).returncode == 0
 
 
 @real
@@ -599,7 +737,7 @@ def test_git_settings_for_work_are_there(place):
 
 @pytest.mark.parametrize("name", [".env", "Prod.ENV", "server.pem", "SERVER.KEY", ".netrc", "credentials.json", "id_ed25519", "x.ppk"])
 def test_names_of_files_with_passwords(name):
-    assert sietch.secret_name(name) and not sietch.secret_name(name + ".pub") or name.startswith(".env")
+    assert sietch.secret_name(name) and (not sietch.secret_name(name + ".pub") or name.startswith(".env"))
 
 
 @real
@@ -833,7 +971,9 @@ def test_git_beside_a_running_program_stays_in_its_repository(place):
     try:
         subprocess.run(approvals.sandbox_argv("sleep 60 > /dev/null 2>&1 &", [proj], proj, home), timeout=30)
         for x in (["extensions.partialClone", "o"], ["remote.o.promisor", "true"], ["remote.o.url", str(proj / "nowhere")], ["remote.o.uploadpack", str(proj / "p.sh")], ["protocol.file.allow", "always"]):
-            subprocess.run(["git", "config", *x], cwd=proj, check=True)
+            subprocess.run(["git", "config", "-f", str(home / "new"), *x], cwd=proj, check=True)
+        with open(proj / ".git/config", "a") as f:  # the same file still, as when a program changes it
+            f.write((home / "new").read_text())
         worktree.git(proj, "cat-file", "-e", "1" * 40), worktree.git(proj, "log", "-1", "2" * 40)
         assert not (home / "ran").exists()
         words = sietch.git_words(("log", "--format=%s", "-1"), proj), sietch.git_words(("branch", "-D", "keep"), proj)
@@ -1510,3 +1650,37 @@ def test_a_calculation_in_a_hidden_folder_of_home_asks(place, monkeypatch):
     def ok(root):
         return approvals.is_calculation(SimpleNamespace(access=access_mod.Access(root, home=home)), "awk 'BEGIN{print 1}'")
     assert ok(proj) and not ok(home / ".config") and not ok(home)
+
+
+@real
+def test_gpg_signs_through_its_second_socket(place, monkeypatch):
+    at = place[0] / ".gnupg"
+    at.mkdir(mode=0o700)
+    monkeypatch.chdir(at)  # the whole path can be too long for a socket
+    ask = ("import os, socket, sys; os.chdir(os.path.expanduser('~/.gnupg')); s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(sys.argv[1]); print(s.recv(9).decode())")
+    names = ("S.gpg-agent", "S.gpg-agent.extra", "S.gpg-agent.browser", "S.dirmngr", "S.scdaemon")
+    listening = [socket.socket(socket.AF_UNIX) for _ in names]
+    try:
+        for s, name in zip(listening, names):
+            s.bind(name), s.listen()
+            threading.Thread(target=lambda s=s, name=name: s.accept()[0].send(name.encode()[-5:]), daemon=True).start()
+        assert run(place, f'python3 -c "{ask}" S.gpg-agent') == (0, "extra\n")
+        assert all(run(place, f'python3 -c "{ask}" {name}')[0] for name in names[2:])
+        (at / names[1]).unlink()  # an agent without one
+        assert run(place, f'python3 -c "{ask}" S.gpg-agent')[0]
+        assert "make this commit" in sietch.note("error: gpg failed to sign the data", place[0])
+    finally:
+        for s in listening:
+            s.close()
+
+
+@real
+@pytest.mark.parametrize("moved", [False, True])
+def test_npms_logs_are_mentats_own(place, monkeypatch, moved):
+    logs = place[0] / (".npm/moved/_logs" if moved else ".npm/_logs")
+    logs.mkdir(parents=True), (logs / "a.log").write_text(f"argv config set //r/:_authToken={VALUE}")
+    if moved:
+        monkeypatch.setenv("npm_config_cache", str(logs.parent))
+    code, out = run(place, f"grep -rs {VALUE} ~/.npm; echo x > {logs}/b.log && mkdir -p $npm_config_logs_dir && echo kept > $npm_config_logs_dir/c.log && touch ~/.npm/x")
+    assert (code, out) == (0, "") and [f.name for f in logs.iterdir()] == ["a.log"]
+    assert run(place, "cat $npm_config_logs_dir/c.log") == (0, "kept\n")  # for the next command

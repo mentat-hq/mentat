@@ -86,7 +86,7 @@ def plan(orchestrator, entry: dict) -> dict:
     one = isinstance(wt, worktree_mod.Worktree)
     heads = {"": cp or wt.base} if one else wt.at(cp)
     each = {"": wt} if one else wt.each()
-    if heads is None or any(n not in each or worktree_mod.git(each[n].path, "cat-file", "-e", f"{sha}^{{commit}}")[0] for n, sha in heads.items()):
+    if heads is None or not one and wt.lost(heads) or any(n in each and worktree_mod.git(each[n].path, "cat-file", "-e", f"{sha}^{{commit}}")[0] for n, sha in heads.items()):
         return {"target": None, "risks": ["Its code state is gone from the branch, so files can't be rolled back."],
                 "note": "", "keep_only": True}
     there = {n: _risks(t, heads.get(n) or t.base) for n, t in each.items()}

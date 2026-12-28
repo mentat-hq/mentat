@@ -73,6 +73,16 @@ def in_order(values: list[str]) -> tuple[list[str], bool]:
     return sorted(values, key=lambda v: ([(0, int(part), "") if part.isdecimal() else (1, 0, part.lower()) for part in re.split(r"(\d+)", v) if part], v)), False
 
 
+def order(about: Column, values: list) -> list:
+    """Low before high and Step 2 before Step 10. A filter that leaves two words of a known order doesn't change it."""
+    values = list(dict.fromkeys(values))
+    if about.kind == "number":
+        return sorted(values, key=float)
+    at = {re.sub(r"\s+", " ", v)[:60]: i for i, v in enumerate(about.values or [])}
+    rest = {v: i for i, v in enumerate(in_order([str(v) for v in values])[0])}
+    return sorted(values, key=lambda v: (at.get(re.sub(r"\s+", " ", str(v))[:60], len(at)), rest[str(v)]))
+
+
 @dataclass
 class Column:
     kind: str  # number, time, category or text (a category with more than MANY values)

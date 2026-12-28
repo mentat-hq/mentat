@@ -1,0 +1,139 @@
+name: Release page
+
+# Puts a published release's notes on the web: its own page and the list of all versions, on the branch gh-pages, which
+# GitHub Pages serves (scripts/release_page.py). A page is written once: a second run renews only the list. release.yml
+# starts it after it published. By hand it is for a release whose page is missing or not online; from another branch than
+# main that is a trial: everything is built, nothing is pushed.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The published release, such as v0.2.1252"
+        required: true
+      first:
+        description: "Start the site: only for its very first page"
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag }}
+
+defaults:
+  run:
+    shell: bash  # with pipefail
+
+jobs:
+  film:  # apart from the job that may write: this one runs a browser and mentat
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0  # the notes are read at the release's tag
+          persist-credentials: false
+      - name: The films show the release, also when an older one is caught up from main
+        run: git checkout -q --no-overlay "refs/tags/$TAG" -- src/mentat
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - uses: ./.github/actions/chrome
+      - name: What the films need
+        run: |  # mentat's page takes the system's font, and a runner has none that looks like a desktop's
+          tools() { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter >/dev/null; }
+          tools || { sleep 20; tools; }
+          mkdir -p ~/.config/fontconfig
+          for name in system-ui sans-serif; do
+            echo "<alias binding=\"same\"><family>$name</family><prefer><family>Inter</family></prefer></alias>"
+          done | sed '1i <fontconfig>' | sed '$a </fontconfig>' >~/.config/fontconfig/fonts.conf
+          fc-match 'sans\-serif' | grep Inter
+      - name: Film the highlights
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir clips && echo "$TAG" >clips/tag  # never empty: a release can have no film
+          python3 scripts/release_page.py "$TAG" --film clips
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clips
+          path: clips
+          retention-days: 7
+
+  page:
+    needs: film
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pages: write
+    concurrency:
+      group: release-page  # one after the other, so no run pushes over another
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: clips
+          path: clips
+      - name: Get the site as it is
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIRST: ${{ inputs.first }}
+        run: |
+          git init -q -b gh-pages site && cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          # read from the environment, so the token is never on disk or in a process list
+          git config credential.https://github.com.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+          there=$(git ls-remote origin refs/heads/gh-pages)  # a failed look stops here: it must not start the site anew
+          if [ -n "$there" ]; then
+            git fetch -q --depth=1 origin gh-pages
+            git reset -q --hard FETCH_HEAD
+          elif [ "$FIRST" != true ]; then
+            echo "::error::the branch gh-pages is gone, and with it the old pages: bring it back first"; exit 1
+          fi
+      - name: Write the page and the list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release_page.py "$TAG" --site site --clips clips | tee -a "$GITHUB_STEP_SUMMARY"
+          cd site && git add -A && git status --short
+          if git diff --cached --no-renames --name-only --diff-filter=a | grep -E '^[0-9]'; then
+            echo "::error::a published page would change"; exit 1
+          fi
+          if [ "$(git diff --cached --numstat -- notes.jsonl | cut -f2)" -gt 0 ] 2>/dev/null; then
+            echo "::error::what a release said would change"; exit 1
+          fi
+      - name: Publish
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref_type == 'tag')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd site
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git commit -q -m "$TAG" && git push -q origin HEAD:refs/heads/gh-pages
+      - name: Bring it online
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref_type == 'tag')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |  # GitHub Pages doesn't notice a push with this token, so ask it to build, also when nothing was new
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status || echo "::warning::GitHub refused to build the site"
+          at="${TAG#v}/"; [ -d "site/$at" ] || at=""  # a release without notes has no page, only its line in the list
+          url="https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}/$at"
+          for try in $(seq 48); do
+            if curl -sf -m 8 "$url?$GITHUB_RUN_ID-$try" | cmp -s - "site/${at}index.html"; then
+              echo "::notice::online: $url"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::the site doesn't show it: $url"; exit 1

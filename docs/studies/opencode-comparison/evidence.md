@@ -35,7 +35,7 @@ Dec 22: asked for the comparison and agreed up to $5 per harness, $10 in total. 
 - Every other change is in Table 1 of the paper, taken from the same log.
 ## 11. Model file, commits and credits
 - qwen3.8:27b-q3: Ollama's log shows 27.32 billion parameters, 12.23 GiB, 3.85 bits per weight, file type Q3_K Large. Source per src/mentat/model_sources.json at 7521dce: unsloth/Qwen3.8-27B-GGUF UD-Q3_K_XL.
-- Scripts, on branch claude/project-thread-4dpnmo: first try 6e1301b; gemma4:12b rounds of OpenCode and mini-swe-agent fb97a22; lost fair round and qwen3.8:27b-q3 round b91d6f6; last commit 1aa290b. All arms graded with main 9c56e49.
+- Scripts, on branch claude/project-thread-4dpnmo (later refs/archive/claude/project-thread-4dpnmo): first try 6e1301b; gemma4:12b rounds of OpenCode and mini-swe-agent fb97a22; lost fair round and qwen3.8:27b-q3 round b91d6f6; last commit 1aa290b. All arms graded with main 9c56e49.
 - Task authors: field "author" in bench/selfhost/pr_tasks.json. Commit credits: Co-Authored-By lines in the git log at 7521dce.
 - Claude Fable: version 5.2 in the project's logs for the review that led to the change of model, and read out on the evening of the draft.
 - mentat's token counts leave out its front model. It wrote no summaries in the qwen3.8:27b-q3 round; it trims old tool output instead.

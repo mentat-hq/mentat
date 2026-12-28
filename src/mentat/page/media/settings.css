@@ -276,10 +276,11 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .sites-no { position: absolute; inset: auto 1px 1px; margin: 0; padding: 5px 8px; border-radius: 0 0 7px 7px; font-size: 12px; line-height: 1.35; color: var(--m-warn); background: var(--vscode-sideBar-background); }
 .sites .chips-turn { right: 230px; top: 4px; }  /* the switch is at the right end */
 
-/* Try a PR (Build tab): a git graph. main is the trunk; each PR a lane with a dashed merge arrow back to it */
+/* Try a PR (App): a git graph. main is the trunk; each PR a lane with a dashed merge arrow back to it */
 #sec-build .text { width: 130px; }
-.graph-card h2 { display: flex; align-items: center; justify-content: space-between; }
+.graph-card h2 { display: flex; align-items: center; gap: 8px; }  /* its icons beside the name: the switch is at the right end */
 .bar-btn.mini { width: var(--m-btn-s); height: var(--m-btn-s); margin: -4px 0; }
+.pr-btns { display: flex; gap: 4px; }
 .bar-btn.spin svg { animation: pr-spin 0.9s linear infinite; }
 /* Loading, a failure or seven rows of pull requests: the same space. */
 .row.graph-row { display: block; box-sizing: border-box; height: 310px; padding: 2px 0 6px; overflow: hidden; }
@@ -306,7 +307,6 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .pr-opt:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode-accent) 55%, transparent); }
 .pr-opt.on, .pr-opt.installing { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 .pr-opt.on .pr-title { font-weight: 600; color: var(--vscode-foreground); }
-.pr-opt.hint { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 55%, transparent); }
 .pr-list.busy .pr-opt { cursor: progress; }
 .pr-opt[aria-disabled="true"] { opacity: 0.5; }
 .pr-opt.stale { cursor: default; }
