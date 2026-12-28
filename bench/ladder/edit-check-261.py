@@ -6,7 +6,7 @@ three seeds next, and the change is broken only if main passes one of them. $0.4
 MODEL = "qwen3.8:27b-q3"
 ARMS = {"fix": {}}
 HOURS = 1.5
-ARGS = ["--limit", "1800"]
+ARGS = ["--limit", "1800", "--hang", "600"]  # as in the run on seed 42
 
 
 def check():
