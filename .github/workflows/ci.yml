@@ -96,6 +96,10 @@ jobs:
     if: "!needs.changes.outputs.reuse"
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3]  # each test is in exactly one (tests/conftest.py)
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
       - uses: ./.github/actions/uv
@@ -104,7 +108,9 @@ jobs:
           node-version: "22"
       - name: Python compile
         run: python3 -m compileall -q src tests scripts
-      - name: Python tests
+      - name: Python tests (part ${{ matrix.part }})
+        env:
+          MENTAT_TESTS_PART: ${{ matrix.part }}
         run: scripts/ci_pytest.sh
       - name: The page's scripts and controls
         run: node scripts/webcheck.mjs
@@ -138,7 +144,11 @@ jobs:
           MENTAT_UICHECK_SOLID_DEV: "1"
         run: |
           node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/4 --out "$RUNNER_TEMP/uicheck"
-          if [ "${{ matrix.shard }}" = 1 ]; then node scripts/uicheck/page.mjs && node scripts/uicheck/page_use.mjs && node scripts/uicheck/page_edit.mjs && node scripts/uicheck/page_keys.mjs && node scripts/uicheck/page_tabs.mjs && node scripts/uicheck/page_terminal.mjs; fi
+          # The page's own checks go to the shards whose recipes are done first. Each is in one of them (tests/test_ci_parts.py).
+          case ${{ matrix.shard }} in
+            3) for check in page_edit page_use page_tabs; do node scripts/uicheck/$check.mjs; done ;;
+            4) for check in page page_keys page_terminal; do node scripts/uicheck/$check.mjs; done ;;
+          esac
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: failure()
         with:
