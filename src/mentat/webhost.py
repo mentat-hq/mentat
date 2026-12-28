@@ -12,6 +12,7 @@ them in `handle`, on a thread that may wait for git or a program. The host's loc
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import queue
@@ -26,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import demo, devchannel, engine, settings, starter, tui, web, webnotify
+from . import demo, devchannel, engine, settings, starter, tui, web, webnotify, webtry
 from .system import detect_os
 from .webengine import Engine
 from .webfiles import Files
@@ -258,6 +259,7 @@ class Host:
         with self.lock:
             self.closed = True
             self._kill()
+        self.settings.tries.close()
         self._turn.shutdown(wait=False, cancel_futures=True)
         self._jobs.shutdown(wait=False, cancel_futures=True)
 
@@ -568,7 +570,7 @@ def show(address: str, wsl: bool, browser: bool) -> None:
 def last_project() -> list[Path]:
     """The project you had open last, if it is still there and trusted. Else none: the page asks."""
     rows = State().projects().items()
-    return next(([Path(f)] for f, r in rows if not r.get("gone") and Path(f).is_dir() and tui.is_trusted(Path(f))), [])
+    return next(([Path(f)] for f, r in rows if Path(f) != webtry.folder() and not r.get("gone") and Path(f).is_dir() and tui.is_trusted(Path(f))), [])
 
 
 def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = False) -> int:
@@ -598,7 +600,7 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
             print(f"  [fail] {e}. Give mentat's page another port with: mentat config webPort 7000. The chat in the terminal works without it.")
             return 1
         host.port, host.shown = door.server_port, lambda: door._tab is not None
-        if folders:
+        if folders and not tried:  # your own mentat would open a tried one's demo project at its next start
             host.state.opened(folders[0])
 
         def address(wanted: list[str]) -> str:
@@ -619,8 +621,9 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
             pass  # a signal can reach another thread, and Python handles it only once this one wakes
         return 0
     finally:
-        bell.close()
-        if door:
-            door.close()
-        if host:
-            host.close()
+        with contextlib.ExitStack() as ends:  # the last one first, and each of them, also when another fails
+            if host:
+                ends.callback(host.close)
+            if door:
+                ends.callback(door.close)
+            ends.callback(bell.close)

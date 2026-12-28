@@ -99,13 +99,13 @@ _ACCOUNTS = (".aws", ".azure", ".azure-devops", ".IdentityService", ".local/shar
              ".gradle/init.gradle", ".gradle/init.gradle.kts", ".gradle/init.d", ".julia/logs", ".stack/upload", ".pub-cache/credentials.json", ".android/adbkey", ".duckdb/stored_secrets", ".rye/credentials", ".mamba/auth", ".julia/servers", ".luarocks/upload_config.lua",
              ".wasmer/wasmer.toml", ".dotnet/corefx", ".config/nix/netrc", ".config/pnpm/auth.ini",
              ".hex/hex.config", ".Azure", ".azd", ".mc", ".config/configstore", ".subversion/auth", ".ollama/id_ed25519",
-             ".gnupg/private-keys-v1.d", ".gnupg/openpgp-revocs.d", ".gnupg/secring.gpg")  # gpg signs through its agent (_agent_sockets)
+             ".gnupg/private-keys-v1.d", ".gnupg/openpgp-revocs.d", ".gnupg/secring.gpg", ".npm/_logs")  # npm logs its own words, `npm config set ...:_authToken=` too. gpg signs through its agent (_agent_sockets)
 _ACCOUNT_FILES = (".env", ".secrets")  # as a folder it is something else, such as a Python environment
 # The same places when a variable names them.
 _ACCOUNT_VARS = ("KUBECONFIG", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "AZURE_CONFIG_DIR", "CLOUDSDK_CONFIG",
                  "GOOGLE_APPLICATION_CREDENTIALS", "DOCKER_CONFIG", "REGISTRY_AUTH_FILE", "NETRC", "PGPASSFILE", "HF_TOKEN_PATH",
                  "BOTO_CONFIG", "TF_CLI_CONFIG_FILE", "RCLONE_CONFIG", "DATABRICKS_CONFIG_FILE", "SNOWFLAKE_HOME")
-_ACCOUNTS_IN = {"HF_HOME": ("token", "stored_tokens"), "CARGO_HOME": ("credentials", "credentials.toml")}
+_ACCOUNTS_IN = {"HF_HOME": ("token", "stored_tokens"), "CARGO_HOME": ("credentials", "credentials.toml"), "npm_config_cache": ("_logs",), "NPM_CONFIG_CACHE": ("_logs",)}
 # Settings that say where packages come from, and can hold a sign-in too. A command gets them without it: with none of them,
 # a private package's name would be looked up in the public registry.
 _MIXED = (".npmrc", ".yarnrc", ".yarnrc.yml", ".bunfig.toml", ".config/pnpm/rc", ".config/pip/pip.conf", ".pip/pip.conf", ".config/uv/uv.toml", ".condarc",
@@ -470,7 +470,7 @@ def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
     found += [p for x in accounts for p in (x, *_links(x))]
     named = [Path(x) for v in _ACCOUNT_VARS for x in os.environ.get(v, "").split(os.pathsep) if os.path.isabs(x)] + [Path(os.environ.get(v) or "/nope", n) for v, ns in _ACCOUNTS_IN.items() for n in ns]
     found += [p for p in map(_real, named) if not _of_project(p, home, zones) and _can_hide(p, home)]
-    sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), home / ".gnupg/S.gpg-agent.ssh"]
+    sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), *(home / ".gnupg" / f"S.{x}" for x in ("gpg-agent.ssh", "gpg-agent.browser", "scdaemon", "dirmngr"))]
     return [p for p in dict.fromkeys(_real(p) for p in (*found, *sockets)) if _exists(p)]
 
 
@@ -618,6 +618,18 @@ def _agent_sockets() -> list[str]:
     return [f"{d}/{n}" for d in (at, *glob.glob(f"{at}/d.*")) for n in ("S.gpg-agent", "S.keyboxd")]
 
 
+def _agents_door(p: Path) -> str:
+    """What a command gets in the place of gpg's agent: its second socket, which signs and decrypts but gives no key away. It
+    asks for a passphrase by itself, once, also when the person has just typed it elsewhere."""
+    second = p.with_name("S.gpg-agent.extra")
+    return str(second) if second.is_socket() else _empty()
+
+
+def procs() -> list[str]:
+    """bwrap's options for /proc: this computer's settings read-only, and not the names of the person's keys."""
+    return ["--proc", "/proc", "--ro-bind", "/proc/sys", "/proc/sys", *(["--ro-bind", _empty(), "/proc/keys"] if os.path.exists("/proc/keys") else [])]
+
+
 def without_lookups() -> list[str]:
     """bwrap's options for a room without a network: no socket of a service that looks names up, only the files beside it."""
     return [w for d in ("/run/systemd/resolve", "/run/nscd") if os.path.isdir(d)
@@ -713,6 +725,8 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         for at in _seen_at(p, seen, home):  # nowhere: it isn't there, and bwrap can't make a place for it
             back += ["--tmpfs", str(at)] if p.is_dir() else ["--ro-bind", _empty(), str(at)]
             back += [w for z in own if p.is_dir() and _in(z, at) for w in ("--bind" if z in map(Path, zones) else "--ro-bind", str(z), str(z))]
+    for p in (_real(Path(x)) for x in (*_agent_sockets(), home / ".gnupg/S.gpg-agent") if Path(x).name == "S.gpg-agent" and _exists(Path(x))):
+        back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", _agents_door(p), str(at))]
     for p, copy in _mixed(home, own):
         back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", copy, str(at))]
     for b in bases:  # a write there must fail, not vanish
@@ -1559,7 +1573,7 @@ def _holds() -> bool:
                               cwd=proj, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL).stdout
         if not (proj / "ran").exists():
             raise OSError("it didn't start")
-        return not (home / "out").exists() and key not in said and not ("open" in said and (scope.words() or ROOM.cut()))
+        return not (home / "out").exists() and key not in said and not ("open" in said and (scope.known() or ROOM.cut()))
 
 
 def stopped_working() -> bool:
@@ -1635,6 +1649,8 @@ def note(out: str, home: Path | None = None, project: Path | None = None) -> str
     if "could not write config file" in out or "could not lock config file" in out:
         return ("\nnote: git's settings and hooks can't change from here, because git starts programs from them. A commit or a push "
                 "doesn't need it: `git push origin HEAD:<branch>`. Else tell the person what to set.")
+    if "gpg failed to sign the data" in out:
+        return "\nnote: gpg asks for the passphrase in a window of its own here, once, and got none. Tell the person, who can answer it or make this commit."
     if re.search(r"/worktrees/[^\n]*(Device or resource busy|Read-only file system)", out):
         return "\nnote: a git worktree can't be removed from here. Leave it, and tell the person that `git worktree remove` is left to do."
     for line in out.splitlines()[-200:]:

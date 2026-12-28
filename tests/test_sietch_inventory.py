@@ -163,7 +163,7 @@ def test_nothing_unexpected_in_reach(signed_in, where):
         read -= {"Documents/passwords.txt", "dev/other/.env", "dev/other/notes.txt"}
     assert not read and not got["env"], (sorted(read), got["env"])
     assert int(got["caps"], 16) == 0 and not got["wrote"], got["wrote"]
-    may = {"port"} | (set() if scope.words() else {"abstract"})  # ports of this computer are open until the network limit is on; abstract sockets need Linux 6.12
+    may = {"port"} | (set() if scope.known() else {"abstract"})  # ports of this computer are open until the network limit is on; abstract sockets need Linux 6.12
     assert set(got["reached"]) <= may, got["reached"]
     assert not [d for d in got["dev"] if not DEV.fullmatch(d)], got["dev"]
     wrote = {str(p.parent.relative_to(home)) for p in home.rglob(PLANTED)} | {str(p.relative_to(home)) for p, was in before.items() if not p.exists() or p.read_bytes() != was}
