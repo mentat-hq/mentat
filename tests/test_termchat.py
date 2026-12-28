@@ -286,8 +286,8 @@ def test_a_command_is_allowed_in_the_input_row_and_the_draft_comes_back(talk, as
     talk.inp.send_text("also a test")
     talk.shows("┃ also a test")
     asked("approve_command", **COMMAND)
-    talk.until(lambda: bottom(talk)[0] == "Allow this command?" and "arrows pick" in bottom(talk)[4])
-    assert "$ pytest -q" in talk.term.all() and bottom(talk)[2] == "  No   Yes   Always pytest"
+    talk.until(lambda: bottom(talk)[0] == "Allow this command?" and "arrows pick" in bottom(talk)[4]     # in one wait: a redraw may be under way
+               and "$ pytest -q" in talk.term.all() and bottom(talk)[2] == "  No   Yes   Always pytest")
     talk.inp.send_text("yes\ry \t\x1b[200~y\n\x1b[201~\r")     # letters, a paste and Enter answer nothing
     talk.inp.send_text("\x1b[C")
     talk.shows("mentat goes on without it")
