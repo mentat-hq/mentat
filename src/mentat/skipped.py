@@ -28,7 +28,7 @@ _NOT_RUN = re.compile(r"(error: \[[\w-]+\] )?NOT RUN|STOPPED by the person befor
 _NEEDS_THEM = re.compile(r"\b(?:once|when|until|after|as soon as|unless) you\b|\b(?:needs?|requires?|waits? for|waiting for|without) (?:your|a|the) (?:\w+ )?"
                          r"(?:yes|approval|permission|ok|okay|go-ahead|confirmation)\b|\b(?:was|were|been|got) skipped\b", re.I)
 _GUESS = re.compile(r"^\W*Guess:\W*(.+)", re.M)
-_PUSH = re.compile(r"force-push|git push|on the remote")
+_PUSH = re.compile(r"force-push|git push|on the remote|pushes a ")
 
 
 class Skips:
