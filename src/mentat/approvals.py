@@ -1337,7 +1337,7 @@ def sandbox_ready() -> bool:
 _BWRAP_OK: dict[str, bool] = {}
 
 _SANDBOX_TMP: list[str] = []
-_SANDBOX_CACHES: dict[str, list[str]] = {}
+_SANDBOX_CACHE: list[str] = []
 
 def _sandbox_tmp() -> str:
     """mentat's scratch folder: $TMPDIR in the sandbox, and /tmp too in Hands-off (scratch_on). On disk, one per mentat,
@@ -1346,7 +1346,10 @@ def _sandbox_tmp() -> str:
 
 def _sandbox_cache(project: str) -> str:
     """The same for what no list knows in ~/.cache, one per project. Never inside a folder that a command can write: it could put a link in its place."""
-    return _own_folder(_SANDBOX_CACHES.setdefault(project, []))
+    if not (top := _own_folder(_SANDBOX_CACHE)):
+        return ""
+    os.makedirs(at := os.path.join(top, project or "none"), exist_ok=True)
+    return at
 
 def _own_folder(kept: list[str]) -> str:
     if kept and not os.path.isdir(kept[0]):
