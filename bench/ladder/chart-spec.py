@@ -21,7 +21,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+sys.path.insert(0, str(Path.cwd() / "src"))  # a rented card runs a copy of this file from elsewhere, in the repo's folder
 from mentat.erg import spec  # noqa: E402
 from mentat.erg.columns import Column  # noqa: E402
 

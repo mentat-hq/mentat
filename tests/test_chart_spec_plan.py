@@ -1,6 +1,7 @@
 """bench/ladder/chart-spec.py: its rule, its checker, and what counts as a right description."""
 import json
 import runpy
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -59,6 +60,13 @@ def test_one_message_then_one_more_try():
     assert first["pass"] and first["first"] and second["pass"] and not second["first"] and "no column" in heard[-1]
     silent = P["talk"](model('{"chart": "histogram", "y": "yield_sort_pct"}'), "spread")
     assert silent["silent"] and not silent["pass"] and not P["talk"](model("no", "no"), "spread")["silent"]
+
+
+def test_a_copy_outside_the_repo_loads(tmp_path):
+    root = Path(__file__).parent.parent
+    (tmp_path / "ladder-plan.py").write_bytes((root / "bench/ladder/chart-spec.py").read_bytes())  # as bench/remote/vast.py puts it on a card
+    code = f"import runpy; print(len(runpy.run_path({str(tmp_path / 'ladder-plan.py')!r})['ASKS']))"
+    assert subprocess.run([sys.executable, "-I", "-c", code], cwd=root, capture_output=True, text=True, check=True).stdout == "20\n"
 
 
 def test_the_rule():
