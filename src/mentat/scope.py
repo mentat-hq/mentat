@@ -8,6 +8,8 @@ import ctypes
 import functools
 import os
 import re
+import socket
+import struct
 import sys
 
 
@@ -64,20 +66,43 @@ def others() -> bool:
     if not wsl and any(re.fullmatch(r"@/tmp/\.X11-unix/X\d+", w[7]) for w in lines):  # the screen, also when root started it
         return True
     found = {f"socket:[{w[6]}]" for w in lines}
-    return _bus() or bool(found) and any(found & _open_files(p, here) for p in os.listdir("/proc") if p.isdigit())
+    if _bus() or not found:
+        return _bus()
+    files: dict[bool, set[str]] = {True: set(), False: set()}
+    for p in filter(str.isdigit, os.listdir("/proc")):
+        _open_files(p, here, files)
+    return bool(found & (files[True] | _own_sockets() - files[False]))
 
 
-def _open_files(pid: str, here: str) -> set[str]:
-    """What a program of this user has open. Not one in a room of its own, such as a command's server."""
-    out = set()
-    try:
-        if os.stat(f"/proc/{pid}").st_uid != os.getuid() or os.readlink(f"/proc/{pid}/ns/pid") != here:
-            return set()
-        for n in os.listdir(f"/proc/{pid}/fd"):
-            with contextlib.suppress(OSError):  # closed since
-                out.add(os.readlink(f"/proc/{pid}/fd/{n}"))
-    except OSError:
-        pass  # it ended, or it isn't to be seen
+def _open_files(pid: str, here: str, files: dict[bool, set[str]]) -> None:
+    """Adds what a program of this user has open. False: it is in a room of its own, such as a command's server."""
+    with contextlib.suppress(OSError):  # it ended, or it isn't to be seen
+        if os.stat(f"/proc/{pid}").st_uid == os.getuid():
+            out = files[os.readlink(f"/proc/{pid}/ns/pid") == here]
+            for n in os.listdir(f"/proc/{pid}/fd"):
+                with contextlib.suppress(OSError):  # closed since
+                    out.add(os.readlink(f"/proc/{pid}/fd/{n}"))
+
+
+def _own_sockets() -> set[str]:
+    """The listening sockets of this user, asked of Linux itself (sock_diag): a program can keep others from seeing what it
+    has open. Empty: it can't say, as before Linux 5.3."""
+    out: set[str] = set()
+    with contextlib.suppress(OSError, struct.error), socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, 4) as s:
+        s.settimeout(2)
+        s.sendto(struct.pack("=IHHII BBHIIIII", 40, 20, 0x301, 1, 0, 1, 0, 0, 1 << 10, 0, 0x40, 0, 0), (0, 0))  # all that listen, with owner
+        while data := s.recv(1 << 18):
+            while data:
+                size, kind = struct.unpack_from("=IH", data)
+                if kind != 20 or size < 32:  # the end, or an error
+                    return out
+                at = 32
+                while at + 8 <= size:
+                    length, what, value = struct.unpack_from("=HHI", data, at)
+                    if what == 7 and value == os.getuid():
+                        out.add(f"socket:[{struct.unpack_from('=I', data, 20)[0]}]")
+                    at += max(length + 3 & ~3, 4)
+                data = data[size + 3 & ~3:]
     return out
 
 

@@ -114,8 +114,8 @@ def test_a_value_that_makes_no_sense_is_not_saved(host, key, value):  # noqa: F8
     ask(host, {"type": "ready"})
     before, proc = settings.load(), host.proc
     ask(host, {"type": "set", "key": key, "value": value})
+    until(lambda: any(m["type"] == "notice" and "not saved" in m["text"] for m in host.page))  # the state can be the late editor search's
     assert settings.load() == before and host.proc is proc and not said(host, "saved")
-    assert "not saved" in next(m for m in host.page if m["type"] == "notice")["text"]
 
 
 def test_what_was_read_before_a_save_never_arrives_after_it(host, monkeypatch):  # noqa: F811
