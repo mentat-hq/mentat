@@ -9,7 +9,8 @@ long reads in it nearly every request is trimmed again. In six failed tries on t
 showed under 1,000 characters of its thinking. If the newest 8,000 characters stay, and old tool outputs go instead, does it plan or edit sooner?
 **Baseline:** the same requests as they were sent (`today`), on the same cards and commit. The saved tries: 0 of 66 such requests were followed
 by a plan or an edit without the push to a first edit (src/mentat/editpush.py).
-**Bar:** see "The verdict". **Code:** the commit named at the start; evals.yml writes it down.
+**Bar:** at least 8 more hits than today when today has at most 6, else 12; the rest is under "The verdict".
+**Code:** e8cce9fa, the last commit that touches src/mentat for this; evals.yml writes down the commit it ran.
 
 **Moments** (bench/moments/keep-thinking.jsonl, two rows each: today, idea): picked by a rule, none by hand (bench/moments/keep-thinking-pick.py).
 Tries of today's mentat in the evals runs 52227470116, 52227512403, 52253047793; requests before the first plan, edit or push, with under 1,000
@@ -31,7 +32,6 @@ Passing means a sooner plan, not a solved task: the six solid tasks and a few wh
 import json
 import re
 import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -94,7 +94,7 @@ def right(task, call):
     text = json.dumps(args, ensure_ascii=False)
 
     def has(*patterns):
-        return all(re.search(p, text, re.S) for p in patterns)
+        return all(re.search(p, text, re.DOTALL) for p in patterns)
     if task == "saved-file":
         return has(r"workspace\.py", r"unread", r"adopt_worktree|ensure_worktree|wt\.|self\.root")
     if task == "way-back":
@@ -166,7 +166,7 @@ def prompt_tokens(body):
     conn, path = moment.llm.open_stream(600)
     for chunk in moment.llm.stream(conn, path, json.dumps({**body, "max_tokens": 1}).encode(), []):
         if chunk.get("done"):
-            return chunk["prompt_eval_count"] + (chunk.get("cached_count") or 0)
+            return chunk["prompt_eval_count"]  # the cached part is in it
     raise ConnectionResetError("no count from the engine")
 
 
