@@ -78,19 +78,48 @@ def test_a_page_is_written_once_and_the_list_grows(repo, tmp_path):
                     ("0.2.10", f"{rp.REPO}/releases/tag/v0.2.10", "")]
 
 
-def test_clips_come_with_their_picture_and_not_too_big(repo, tmp_path, capsys):
-    clips = tmp_path / "clips"
+@pytest.mark.parametrize("made, want", [({"mp4": 1, "jpg": 1}, 1), ({"mp4": 1}, 0), ({"mp4": rp.CLIP + 1, "jpg": 1}, 0), ({}, 0)])
+def test_a_page_goes_out_with_the_clips_that_came_out(repo, tmp_path, made, want):
+    site, clips = tmp_path / "site", tmp_path / "clips"
+    site.mkdir()
     clips.mkdir()
-    (clips / "tree.mp4").write_bytes(b"x")
-    for n, want in enumerate((0, 1, 0)):  # no picture yet, both, too big
-        site = tmp_path / f"site{n}"
-        site.mkdir()
-        assert f"{want} clips" in rp.build("v0.2.20", RELEASES, site, repo, clips)
-        assert ('src="tree.mp4"' in (site / "0.2.20/index.html").read_text(encoding="utf-8")) == (site / "0.2.20/tree.mp4").exists() == bool(want)
-        (clips / "tree.jpg").write_bytes(b"x")
-        if n:
-            (clips / "tree.mp4").write_bytes(b"x" * (rp.CLIP + 1))
-    assert "left out" in capsys.readouterr().out
+    for end, size in made.items():
+        (clips / f"tree.{end}").write_bytes(b"x" * size)
+        (clips / f"words.{end}").write_bytes(b"x")  # no highlight
+    assert f"{want} clips" in rp.build("v0.2.20", RELEASES, site, repo, clips)
+    assert ('src="tree.mp4"' in (site / "0.2.20/index.html").read_text(encoding="utf-8")) == (site / "0.2.20/tree.mp4").exists() == bool(want)
+    assert not list(site.rglob("words.*"))
+
+
+FILM = """import fs from "node:fs"; import { spawn } from "node:child_process";
+const [topic, to] = process.argv.slice(2), again = fs.existsSync(to + "/tried");
+fs.writeFileSync(to + "/tried", ""); fs.writeFileSync(to + "/" + topic + ".mp4", "half");
+if (topic === "second" && again) process.exit(0);
+if (topic === "hangs") { fs.appendFileSync(to + "/pids", spawn("sleep", ["60"], { stdio: "ignore" }).pid + "\\n"); await new Promise((r) => setTimeout(r, 60000)); }
+process.exit(1);"""
+
+
+@pytest.mark.parametrize("topic, kept", [("fails", False), ("second", True), ("hangs", False), ("unknown", False)])
+def test_a_film_gets_a_second_try_and_leaves_nothing_half(tmp_path, monkeypatch, capsys, topic, kept):
+    films, to = tmp_path / "films", tmp_path / "to"
+    films.mkdir()
+    to.mkdir()
+    if topic != "unknown":
+        (films / f"{topic}.mjs").touch()
+    (tmp_path / "film.mjs").write_text(FILM, encoding="utf-8")
+    monkeypatch.setattr(rp, "FILMS", films)
+    monkeypatch.setattr(rp, "LONG", 1 if topic == "hangs" else 30)
+    rp.film(topic, to)
+    assert (to / f"{topic}.mp4").exists() == kept
+    assert ("::warning::" in capsys.readouterr().out) == (topic in ("fails", "hangs"))
+    for pid in (to / "pids").read_text().split() if topic == "hangs" else ():
+        stat = Path(f"/proc/{pid}/stat")
+        assert not stat.exists() or stat.read_text().split()[2] == "Z", "what the film started still runs"
+
+
+def test_every_film_belongs_to_a_highlight():
+    for p in rp.FILMS.glob("*.mjs"):
+        assert "\ntop: yes\n" in (ROOT / "notes" / f"{p.stem}.md").read_text(encoding="utf-8"), f"{p.name}: no note with `top: yes` has this name"
 
 
 @pytest.mark.parametrize("tag, why", [("v0.2.99", "no published release"), ("../x", "no published release"), ("v0.2.10", "no release before")])
@@ -114,7 +143,7 @@ def test_the_releases_that_count():
     raw = [{"tag_name": t, "draft": d, "prerelease": p, "published_at": at} for t, d, p, at in [
         ("v0.2.1", False, False, "2026-12-01T10:00:00Z"), ("v0.2.3", True, False, None), ("v0.2.2", False, False, "2026-12-02T10:00:00Z"),
         ("nightly", False, False, "2026-12-03T10:00:00Z"), ("v0.2.4", False, True, "2026-12-04T10:00:00Z")]]
-    assert [r["version"] for r in rp.published(json.dumps(raw))] == ["0.2.2", "0.2.1"]
+    assert [r["version"] for r in rp.published("\n".join(map(json.dumps, raw)))] == ["0.2.2", "0.2.1"]
 
 
 def test_the_branch_of_the_site_is_never_cleaned_up():
