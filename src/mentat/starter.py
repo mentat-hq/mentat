@@ -162,6 +162,21 @@ Keywords=AI;agent;code;chat;
 """
 
 
+def _repin(shown: str) -> None:
+    """GNOME's dock drops a pin whose entry got hidden or went away. So a pin of mentat's follows to the entry that shows now."""
+    pins, env = ["org.gnome.shell", "favorite-apps"], screen()
+    try:
+        had = subprocess.run(["gsettings", "get", *pins], capture_output=True, text=True, timeout=5, env=env, check=False).stdout.strip()
+        now = had
+        for old in {_file(X11).name, _file(f"chrome-{X11}-Default").name, _file(f"msedge-{X11}-Default").name} - {shown}:
+            if f"'{shown}'" not in now:
+                now = now.replace(f"'{old}'", f"'{shown}'")
+        if now != had:
+            subprocess.run(["gsettings", "set", *pins, now], capture_output=True, timeout=5, env=env, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        pass  # no GNOME: nothing to keep
+
+
 def install(wsl: bool, x11: bool | None = None) -> list[str]:
     """Put the entry in place, or repair it. Says what happened, never raises. `x11`: as in `_entries`."""
     mentat = program()
@@ -178,6 +193,7 @@ def install(wsl: bool, x11: bool | None = None) -> list[str]:
             old.unlink()
         _icon().parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ICONS / "mentat.svg", _icon())
+        _repin(next(file.name for file, text in entries.items() if HIDE not in text))
     except (OSError, ValueError) as e:
         return [f"No app entry: {e}. `mentat web` in a terminal opens the page too"]
     return ['mentat is in your app menu: search for "mentat"']

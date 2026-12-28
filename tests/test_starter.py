@@ -171,6 +171,28 @@ def test_the_dock_can_tell_and_pin_mentats_window(pc, tmp_path, monkeypatch):
     assert "isn't mentat's" in starter.install(False)[0]
 
 
+def test_a_pin_in_the_dock_follows_mentats_entry(pc, monkeypatch):
+    """GNOME forgets a pin whose entry is hidden: up to 0.2.1252 the one for X11 could be the visible one on a Wayland desktop."""
+    pins = pc.home / "pins"
+    pc.fake("gsettings", LOG + f"""
+if sys.argv[1] == "get": print(open({str(pins)!r}).read())
+else: open({str(pins)!r}, "w").write(sys.argv[4])
+""")
+    pc.fake("chromium", BROWSER)
+    starter.SNAP.touch()
+    x11 = "127.0.0.1__mentat.desktop"
+    pins.write_text(f"['firefox.desktop', '{x11}', 'code.desktop']")
+    starter.install(False, True)
+    assert [w[0] for w in pc.log("gsettings")] == ["get"]  # it shows: nothing to change
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    assert starter.open_window(ADDRESS, False)
+    assert pins.read_text() == f"['firefox.desktop', '{WAYLAND}', 'code.desktop']"
+    for other in ("@as []", "['firefox.desktop']", f"['{x11}', '{WAYLAND}']"):  # not pinned stays so, and none twice
+        pins.write_text(other)
+        starter.install(False, False)
+        assert pins.read_text() == other
+
+
 def test_an_entry_that_someone_else_made_stays(pc):
     file = pc.home / f".local/share/applications/{WAYLAND}"
     file.parent.mkdir(parents=True)
