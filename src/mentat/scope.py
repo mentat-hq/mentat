@@ -1,5 +1,6 @@
 """Keeps a sandboxed command apart from the abstract sockets of the programs outside: those have no file that the sandbox
 could hide. Linux does it from 6.12 on (Landlock). With its own network (MENTAT_NETGATE) a command is apart already.
+On every Linux it also turns off the kernel's key service for the command.
 """
 from __future__ import annotations
 
@@ -13,30 +14,44 @@ import struct
 import sys
 
 
-# Runs right before bwrap, never before nsenter: a scoped program can't enter another namespace. 444 and 446 are the same
-# on every processor. The three numbers: no files, no ports, abstract sockets.
-_START = """import ctypes, os, sys
+# Runs right before bwrap, never before nsenter: a scoped program can't enter another namespace. Its first word says whether to
+# scope: 444 and 446 are the same on every processor, and the three numbers are no files, no ports, abstract sockets.
+# The filter after it turns the kernel's key service off, as Docker does: add_key, request_key and keyctl say "not
+# implemented". They stand in a row, from another number for each kind of program. The mask is for x32 ones, and an unknown kind
+# can do nothing. What the kernel looks up by itself, as for a network folder, still works.
+_START = """import ctypes, os, struct, sys
 call, num = ctypes.CDLL(None, use_errno=True), ctypes.c_long
-rules = (ctypes.c_uint64 * 3)(0, 0, 1)
-fd = call.syscall(num(444), rules, num(24), num(0))
-if fd < 0 or call.prctl(38, num(1), num(0), num(0), num(0)) or call.syscall(num(446), num(fd), num(0)):
-    sys.exit("mentat: the sandbox couldn't start: " + os.strerror(ctypes.get_errno()))
-os.close(fd)
-os.execv(sys.argv[1], sys.argv[1:])"""
+def must(ok):
+    if not ok:
+        sys.exit("mentat: the sandbox couldn't start: " + os.strerror(ctypes.get_errno()))
+must(not call.prctl(38, num(1), num(0), num(0), num(0)))
+if sys.argv[1] == "scope":
+    rules = (ctypes.c_uint64 * 3)(0, 0, 1)
+    fd = call.syscall(num(444), rules, num(24), num(0))
+    must(fd >= 0 and not call.syscall(num(446), num(fd), num(0)))
+    os.close(fd)
+first = {0xC000003E: 248, 0x40000003: 286, 0xC00000B7: 217, 0x40000028: 309, 0xC00000F3: 217, 0xC0000102: 217, 0xC0000015: 269, 0x80000016: 278}
+steps = [(0x20, 0, 0, 4)]
+for kind, n in first.items():
+    steps += [(0x15, 0, 6, kind), (0x20, 0, 0, 0), (0x54, 0, 0, 0xBFFFFFFF), (0x35, 0, 1, n), (0x35, 0, 1, n + 3), (6, 0, 0, 0x7FFF0000), (6, 0, 0, 0x50026)]
+steps += [(6, 0, 0, 0x50026)]
+code = ctypes.create_string_buffer(b"".join(struct.pack("HBBI", *x) for x in steps))
+must(not call.prctl(22, num(2), struct.pack("HP", len(steps), ctypes.addressof(code)), num(0), num(0)))
+os.execv(sys.argv[2], sys.argv[2:])"""
 
 
 @functools.cache
-def _known() -> bool:
-    """Whether this Linux has it."""
+def known() -> bool:
+    """Whether this Linux can keep a command apart from them."""
     try:
         return sys.platform.startswith("linux") and ctypes.CDLL(None).syscall(ctypes.c_long(444), None, ctypes.c_long(0), ctypes.c_long(1)) >= 6
     except (OSError, AttributeError):
         return False
 
 
-def words() -> tuple[str, ...]:
-    """What stands before bwrap. (): this Linux can't do it. When it can and the launcher fails, the command doesn't start."""
-    return (sys.executable, "-ISc", _START) if _known() else ()
+def words(apart: bool = False) -> tuple[str, ...]:
+    """What stands before bwrap, with a full path to it. When this fails, the command doesn't start. `apart`: it has its own network."""
+    return (sys.executable, "-ISc", _START, "scope" if known() and not apart else "") if sys.platform.startswith("linux") else ()
 
 
 def _bus() -> bool:
@@ -54,7 +69,7 @@ def others() -> bool:
     """A command in the sandbox could reach a socket of the person's own programs: the screen's (X11), an input method's, the bus.
     A service of the system doesn't count: any user's program may talk to it."""
     from .sietch import ROOM
-    if not sys.platform.startswith("linux") or words() or ROOM.cut() and not ROOM.failed:
+    if not sys.platform.startswith("linux") or known() or ROOM.cut() and not ROOM.failed:
         return False
     try:
         with open("/proc/net/unix", errors="replace") as f:
@@ -109,4 +124,4 @@ def _own_sockets() -> set[str]:
 def open_bus() -> bool:
     """A command in the sandbox could reach the session's bus, so the sandbox isn't good enough here."""
     from .sietch import ROOM
-    return sys.platform.startswith("linux") and not words() and (ROOM.failed or not ROOM.cut()) and _bus()
+    return sys.platform.startswith("linux") and not known() and (ROOM.failed or not ROOM.cut()) and _bus()

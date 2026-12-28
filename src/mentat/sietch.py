@@ -618,6 +618,11 @@ def _agent_sockets() -> list[str]:
     return [f"{d}/{n}" for d in (at, *glob.glob(f"{at}/d.*")) for n in ("S.gpg-agent", "S.keyboxd")]
 
 
+def procs() -> list[str]:
+    """bwrap's options for /proc: this computer's settings read-only, and not the names of the person's keys."""
+    return ["--proc", "/proc", "--ro-bind", "/proc/sys", "/proc/sys", *(["--ro-bind", _empty(), "/proc/keys"] if os.path.exists("/proc/keys") else [])]
+
+
 def without_lookups() -> list[str]:
     """bwrap's options for a room without a network: no socket of a service that looks names up, only the files beside it."""
     return [w for d in ("/run/systemd/resolve", "/run/nscd") if os.path.isdir(d)
@@ -1559,7 +1564,7 @@ def _holds() -> bool:
                               cwd=proj, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL).stdout
         if not (proj / "ran").exists():
             raise OSError("it didn't start")
-        return not (home / "out").exists() and key not in said and not ("open" in said and (scope.words() or ROOM.cut()))
+        return not (home / "out").exists() and key not in said and not ("open" in said and (scope.known() or ROOM.cut()))
 
 
 def stopped_working() -> bool:

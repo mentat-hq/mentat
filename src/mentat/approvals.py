@@ -1274,8 +1274,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     if not room and (sietch.ROOM.closed or sietch.ROOM.alone or not sandbox_ready()):
         return None  # its network was closed before, or should be: not open all at once
     # `env` first, so that no program in there starts with a sign-in that others could read from its environment
-    argv = [*sietch.without_signins(env, own), *room, *([] if "-n" in room else scope.words()), exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", *sietch.powerless(), "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc",
-            "--ro-bind", "/proc/sys", "/proc/sys"]
+    argv = [*sietch.without_signins(env, own), *room, *scope.words(apart="-n" in room), exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", *sietch.powerless(), "--ro-bind", "/", "/", *front, "--dev", "/dev", *sietch.procs()]
     for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
@@ -1414,10 +1413,10 @@ def approved_argv(command: str, cwd: Path) -> list[str] | None:
             "--chdir", str(cwd), "--", "/bin/sh", "-c", command]
 
 def _bwrap_works(exe: str) -> bool:
-    from . import sietch
+    from . import scope, sietch
     if exe not in _BWRAP_OK:
         try:
-            _BWRAP_OK[exe] = subprocess.run([exe, *sietch.powerless(), "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--",
+            _BWRAP_OK[exe] = subprocess.run([*scope.words(), exe, *sietch.powerless(), "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--",
                                             "/bin/true"],
                                             capture_output=True, timeout=10).returncode == 0
         except (OSError, subprocess.SubprocessError):
@@ -1435,9 +1434,9 @@ _CALC_SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc/alternatives", 
 def _read_only_argv(command: str, folders: list[Path], cwd: Path) -> list[str]:
     """A calculation sees the system's programs and `folders`, nothing else: no network, no other files (home,
     /run and its sockets), no .env and no key file, no environment, and every write fails. Never None, so it can't run outside."""
-    from . import sietch
-    argv = ["/usr/bin/env", "-i", f"PATH={_CALC_PATH}", "LC_ALL=C.UTF-8", shutil.which("bwrap") or "bwrap",
-            "--unshare-all", "--cap-drop", "ALL", "--die-with-parent", "--dev", "/dev", "--proc", "/proc",
+    from . import scope, sietch
+    argv = ["/usr/bin/env", "-i", f"PATH={_CALC_PATH}", "LC_ALL=C.UTF-8", *scope.words(apart=True), shutil.which("bwrap") or "bwrap",
+            "--unshare-all", "--cap-drop", "ALL", "--die-with-parent", "--dev", "/dev", *sietch.procs(),
             "--tmpfs", "/tmp"]
     folders = list(dict.fromkeys(map(str, [*folders, cwd])))
     for d in [*_CALC_SYSTEM, *folders]:
