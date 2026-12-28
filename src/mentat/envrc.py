@@ -20,7 +20,7 @@ _APART = r"\\\s;&|<>(){}`\"'$"
 _PIECES = [re.compile(x) for x in (rf"(?:\\.|[^{_APART}=,:#])+", rf"(?:\\.|[^{_APART}])+", r"(?:\\.|[^\\\n;&|<>(){}`\"'$])+")]  # x.sh in A=x.sh:y, then a=b.sh, then "x y.sh"
 _EACH = re.compile(r"\bfor\s+\w+\s+in\s+([^;\n]+)")
 _AGAIN = re.compile(r"\bwatch_(?:file|dir)\b(?:\\\n|[^\n;&|`$()])*")  # only makes direnv load again
-_LOADS = re.compile(r"""\b(?:source\w*|eval|dotenv\w*)\b|(?:^|[;&|({"'`]|\b(?:then|do|else)\b)[ \t]{0,9}\.[ \t]|(?<![\w.-])\w{0,4}sh(?:[ \t]|$)|export[ \t]+["']?[$`]|(?<!<)<(?!<)""")  # a line that loads something
+_LOADS = re.compile(r"""\b(?:source\w*|eval|dotenv\w*|PATH_add|path_add|load_prefix)\b|(?:^|[;&|({"'`]|\b(?:then|do|else)\b)[ \t]{0,9}\.[ \t]|(?<![\w.-])\w{0,4}sh(?:[ \t]|$)|export[ \t]+["']?[$`]|(?<!<)<(?!<)""")  # a line that loads something
 _NEXT = re.compile(r"""(?:^|[\s;&|({"'`])(?:source\w*|\.|\w*sh|cat)[ \t]+(?:--[ \t]+)?["']?([\w.-]+)""")
 _VALUE = re.compile(r"""(?:^|(?<=[\s;&|(]))(\w+)=((?:"[^"\n]*"|'[^'\n]*'|[^\s;&|()"'`])*)(?=[\s;&|)]|$)""", re.M)
 _USED = re.compile(r"(?:BASH_)?ENV|PATH|LD_\w+|\w*(?:STARTUP|OPT|OPTS|OPTIONS|COMMAND|ASKPASS|EDITOR|PAGER|SHELL|GIT_SSH|WRAPPER|RUNNER|LAUNCHER|DIFF|CONFIG_FILE|USERCONFIG)"
@@ -29,6 +29,7 @@ _INSIDE = re.compile(r"(?<=[\w./-])\$(?:\w+|\{[^{}\n]*\}|\([^()\n]*\))")
 _DATA = r".*\.(?:jsonl?|ya?ml|toml|lock|md|txt|csv|tsv|log|db|sqlite3?|duckdb|parquet)"  # commands change these all the time, and nothing runs them
 _OTHER = _DATA + r"|.*\.(?:pyi?|[cm]?[jt]sx?|rb|pl|lua|php|go|rs|[ch]|cpp|java|html?|css|svg)"
 _SYSTEM = tuple(map(Path, ("/usr", "/etc", "/bin", "/sbin", "/proc", "/sys", "/dev")))
+_STAR = re.compile(r"[*?[]")
 _VARIABLE = re.compile(r"\$(?:\w+|\{[#!]?\w*)")
 _MOST, _MOST_WORDS = 500, 5000
 
@@ -129,9 +130,9 @@ def _names(names: list[str], up: bool, bases: tuple[Path, ...], zones: list[Path
 
     def look(base: Path, w: str) -> None:
         at = os.path.normpath(os.path.join(base, w))
-        if re.match(r"/+[^/]*[*?[]", at):  # the whole computer
+        if re.match(r"/+[^/]*[*?[]", at) or len([x for x in at.split("/") if _STAR.search(x)]) > 3:  # half the computer
             return
-        for q in sorted(glob.glob(at)) if re.search(r"[*?[]", w) else [at]:
+        for q in sorted(glob.glob(at)) if _STAR.search(w) else [at]:
             if os.path.isfile(q):
                 out[Path(q)] = None
                 folders[Path(q).parent] = None  # activate puts its own into PATH
@@ -140,6 +141,8 @@ def _names(names: list[str], up: bool, bases: tuple[Path, ...], zones: list[Path
                 if os.path.isfile(at := os.path.join(q, ".envrc")):
                     out[Path(at)] = None
 
+    starred = [w for w in names if _STAR.search(w)]
+    names = [w for w in names if w not in set(starred[50:])] if len(starred) > 50 else names
     for w in names:
         if w[0] == "/":
             look(Path("/"), w)
@@ -239,6 +242,7 @@ class _Watch:
 
     def __init__(self) -> None:
         self.lock, self.thread, self.at = threading.RLock(), None, 0.0
+        self.began = 0
         self.zones: set[Path] = set()
         self.seen: dict[Path, dict[Path, tuple | None]] = {}
         self.news: list[str] = []
@@ -247,7 +251,7 @@ class _Watch:
         """Before a command starts."""
         with self.lock:
             if self.thread is None:  # what changed while nothing ran was the person, or an edit
-                self.seen, self.zones = {}, set()
+                self.seen, self.zones, self.began = {}, set(), time.time_ns()
             self.at = time.monotonic()
             home = Path(os.path.realpath(Path.home()))  # as a project, commands can only read in it
             more = {z for z in map(Path, map(os.path.realpath, zones)) if z != home and z not in home.parents} - self.zones
@@ -268,7 +272,15 @@ class _Watch:
     def _more(self) -> None:
         for e in _of(list(self.zones)):
             if e not in self.seen:
-                self.seen[e] = self._loaded(e)
+                self.seen[e], yes = self._loaded(e), allowed(e)
+                late = [p for p in self.seen[e] if p != e and (at := _state(p)) and at[4] > yes]
+                if yes > self.began and late:  # the person said yes just now, and a program that runs on changed it right after
+                    self._again(e, late[0])
+
+    def _again(self, envrc: Path, changed: Path) -> None:
+        del self.seen[envrc]  # until the person allows it again
+        if _take_back(envrc):
+            self.news.append(_say(changed, envrc))
 
     def _wait(self) -> None:
         from .sietch import ROOM
@@ -297,9 +309,7 @@ class _Watch:
                 more = {} if now != before else self._loaded(e, before)
                 changed = [p for p in now if now[p] != before[p]] or ([p for p in more if p not in before] if more else [e])
                 if changed:
-                    del self.seen[e]  # until the person allows it again
-                    if _take_back(e):
-                        self.news.append(_say(changed[0], e))
+                    self._again(e, changed[0])
                 else:
                     self.seen[e] = {**more, **now}
             self._more()  # one that the person has allowed meanwhile

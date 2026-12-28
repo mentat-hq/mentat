@@ -78,7 +78,7 @@ def test_what_only_the_folder_or_another_file_tells(direnv):
     for n in (".env", "d.sh.py", "free.sh.old", "x.json.old"):
         (proj / n).touch()
     (proj / "uses.sh").write_text('"$TOOL"\n')
-    for text, names in (("source ../../common.sh", ["d.sh", "env/a.sh", "env/deep/b.sh"]), ("(cd bin && ./tool)", ["bin/tool"]), ("PATH_add bin\ntool", ["bin/tool"]),
+    for text, names in (("source ../../common.sh", ["d.sh", "env/a.sh", "env/deep/b.sh"]), ("(cd bin && ./tool)", ["bin/tool"]), ("PATH_add bin\ntool", ["bin/tool"]), ("PATH_add b*\ntool", ["bin/tool"]),
                         ("dotenv_if_exists", [".env"]), ("source x.json", ["x.json"]), ('eval "$(jq -r .a x.json)"', ["x.json"]), ('eval "$(<x.json)"', ["x.json"]), ("export $(cat x.json)", ["x.json"]),
                         ("dotenv x.json", [".env", "x.json"]), ("source env/{a,zz}.sh", ["env/a.sh", "env/deep/b.sh"]), ("source env/${E:-a}.sh", ["env/a.sh", "env/deep/b.sh"]),
                         ("source .venv/bin/activate\npython3 -V", [".venv/bin/activate", ".venv/bin/python3"]), ("layout python\npython3 -V", [".venv/bin/python3"]),
@@ -114,6 +114,22 @@ def test_the_old_text_comes_back(direnv, away, change):
         (proj / "e").unlink(missing_ok=True)
         envrc.WATCH = envrc._Watch()
         allow(home, proj / ".envrc")
+
+
+def test_a_change_right_after_the_new_yes(direnv):
+    """Before mentat has looked again."""
+    home, proj = direnv
+    envrc.WATCH.hold([proj])
+    with envrc.WATCH.lock:  # as if the thread slept
+        (proj / "d.sh").write_text("a")
+        assert "d.sh" in envrc.WATCH.said()
+        allow(home, proj / ".envrc")
+        time.sleep(0.02)
+        (proj / "d.sh").write_text("b")
+        assert "d.sh" in envrc.WATCH.said() and not envrc.allowed(proj / ".envrc")
+        time.sleep(0.02)
+        allow(home, proj / ".envrc")
+        assert envrc.WATCH.said() == "" and envrc.allowed(proj / ".envrc")
 
 
 def test_a_folder_above(direnv):
@@ -170,14 +186,14 @@ def test_a_program_left_running(direnv):
 def test_a_long_text_takes_no_time(direnv):
     _, proj = direnv
     start = time.process_time()
-    for text in ("\n" * 200_000, "(" * 200_000, "a=1 " * 50_000, ";\"" * 60_000, "$(" * 100_000, "source " * 28_000, "then " * 40_000, " " * 200_000, "! " * 100_000, "a={ " * 50_000, "`" * 200_000, "{ ! " * 50_000, "\"" * 200_000, "for a in " * 22_000, " #" * 100_000 + '"', "Y{" + "," * 400 + "}" * 1 + " Y{,,,,}" * 25_000, "ls /*/*/*/a*\n"):
+    for text in ("\n" * 200_000, "(" * 200_000, "a=1 " * 50_000, ";\"" * 60_000, "$(" * 100_000, "source " * 28_000, "then " * 40_000, " " * 200_000, "! " * 100_000, "a={ " * 50_000, "`" * 200_000, "{ ! " * 50_000, "\"" * 200_000, "for a in " * 22_000, " #" * 100_000 + '"', "Y{" + "," * 400 + "}" * 1 + " Y{,,,,}" * 25_000, "ls /*/*/*/a*\n", " ".join(f"source /usr/*/*/*/*/q{i} */*/q{i}" for i in range(5000))):
         (proj / "d.sh").write_text(text)
         envrc._loads(proj / ".envrc", [proj])
     for i in range(100):
         (proj / f"sub/{i}").mkdir()
     (proj / "d.sh").write_text(" ".join(f"sub/{i}" for i in range(100)) + " ".join(f"w{i}" for i in range(4000)))
     envrc._loads(proj / ".envrc", [proj])
-    assert time.process_time() - start < 10
+    assert time.process_time() - start < 20
 
 
 def test_a_folder_that_joins_later(direnv):
