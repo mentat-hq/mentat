@@ -67,11 +67,12 @@ from .approvals import (
 from .workspace import (
     HEARTBEAT_SECONDS,
     Identity,
-    MAX_TOOL_OUTPUT,
+    MAX_TOOL_OUTPUT,  # noqa: F401 (re-exported)
     Workspace,
     _OWN_SRC,
     add_commit_trailer,
     command_env,
+    fit_result,
     local_identity,
     nested_run_reason,
     ssh_batch_mode,
@@ -2262,8 +2263,7 @@ class Agent:
                         reads.edited(safe_args.get("path"))
                 src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name in ("read_file", "search", "outline") else None
                 result = self.access.mask(result, src)
-                if len(result) > MAX_TOOL_OUTPUT:
-                    result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
+                result = fit_result(name, result)
                 if bnote:
                     trip("build_repeat")
                     result = with_tip(result, bnote)

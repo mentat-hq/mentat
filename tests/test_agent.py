@@ -1320,6 +1320,63 @@ def test_retry_while_compacting_asks_for_the_summary_again(tmp_path: Path, monke
     assert not any(m["content"] == summaries[0] for m in a.messages)  # asked twice, left in the chat never
 
 
+def test_the_engine_may_go_away_while_the_chat_is_shortened(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, auto_checks=False)
+    a.ws.branch_guard = False
+    a.messages += [{"role": "user" if i % 2 == 0 else "assistant", "content": f"old {i}"} for i in range(6)]
+    summaries, waited = [], []
+
+    def fake_chat():
+        if a.condensing:
+            summaries.append(1)
+            if len(summaries) == 1:
+                raise ConnectionResetError("reset")
+            return {"role": "assistant", "content": "- nothing yet"}
+        if not summaries:
+            a.last_prompt_tokens = 90000
+            return _call("run_command", command="echo hi")
+        return {"role": "assistant", "content": "done"}
+
+    monkeypatch.setattr(a, "chat", fake_chat)
+    monkeypatch.setattr(a, "_wait_for_ollama", waited.append)
+    assert a.run("go") == "done"
+    assert len(waited) == 1 and len(summaries) == 2
+
+    def full(*_a, **_k):
+        raise OSError(28, "disk full")
+
+    monkeypatch.setattr(agent.guards, "condense", full)   # no outage: waiting for the engine would not help
+    summaries.clear()
+    with pytest.raises(OSError, match="disk full"):
+        a.run("go on")
+    assert len(waited) == 2 and len(summaries) == 2   # the first is the reset above, once more
+
+
+def test_the_last_lines_of_a_long_command_reach_the_model(tmp_path: Path, monkeypatch):
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, auto_checks=False)
+    a.ws.branch_guard = False
+    line = "seq 1 4000; echo 'a warning: old'; echo '3 failed, 9 passed'; exit 1"
+    replies = iter([_call("run_command", command=line), {"role": "assistant", "content": "done"}])
+    monkeypatch.setattr(a, "chat", lambda: next(replies))
+    a.run("test it")
+    got = next(m["content"] for m in a.messages if m.get("role") == "tool")
+    assert got.startswith("FAILED (exit code 1)\n...(earlier output cut)...\n")
+    assert "\n4000\na warning: old\n3 failed, 9 passed" in got and "NOTE: this output contains warnings" in got
+    assert len(got) < agent.MAX_TOOL_OUTPUT + 1000
+
+
+def test_a_command_keeps_both_ends_and_a_file_its_start():
+    again = "It needs your sign-in.\nFirst run's output:\n" + "a" * 1500 + "\n\nAfter asking: FAILED (exit code 2)\n"
+    text = again + "x" * 30_000 + "\nthe end"
+    for tool in ("run_command", "remote_exec"):
+        got = agent.fit_result(tool, text)
+        assert got.startswith(again + "...(output cut here)...\nx") and got.endswith("x\nthe end")
+        assert len(got) < agent.MAX_TOOL_OUTPUT + 3000
+    assert len(agent.fit_result("run_command", "x" * 30_000)) < agent.MAX_TOOL_OUTPUT + 3000   # one line without an end
+    assert agent.fit_result("read_file", text) == text[:agent.MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
+
+
 def test_same_read_suggests_search_and_range(tmp_path: Path, monkeypatch):
     (tmp_path / "f.py").write_text("x = 1\n")
     monkeypatch.setenv("MENTAT_SWA_TRIM", "0")

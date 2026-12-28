@@ -40,6 +40,7 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cach
              "dist", "build", ".next", ".cache", ".tox", ".idea", ".vscode"}
 
 MAX_TOOL_OUTPUT = 8000  # characters of a tool result sent to the model
+COMMAND_NOTES = 2500    # room beside a command's output for its exit code, its notes and the end of a first try
 
 MAX_COMMAND_SECONDS = 1800  # hard ceiling on any run_command timeout, whatever the model asks for
 
@@ -136,6 +137,18 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         pass
 
 _WARNING_RX = re.compile(r"\bwarn(?:ing)?s?\b|\w+Warning\b", re.I)
+
+def fit_result(tool: str, result: str) -> str:
+    """A tool's answer as the model gets it. run_command cuts its own output and adds its exit code and its notes to that,
+    so cutting at the same length again took the last lines, often the test result. A command's answer keeps both ends:
+    the exit code is in the first lines, also after a second try."""
+    if tool not in ("run_command", "remote_exec", "remote_job_status"):
+        return result if len(result) <= MAX_TOOL_OUTPUT else result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
+    if len(result) <= MAX_TOOL_OUTPUT + COMMAND_NOTES:
+        return result
+    head = result[:COMMAND_NOTES]
+    return f"{head[:head.rfind(chr(10))] if chr(10) in head else head}\n...(output cut here)...\n{result[-MAX_TOOL_OUTPUT:]}"
+
 
 def warning_note(output: str) -> str:
     """A reminder appended to command output that contains warnings, so small models don't skip them."""
@@ -1267,7 +1280,7 @@ class Workspace:
             # Small models sometimes "run" a file path to look at it. That only fails (or, unlisted, waits for
             # an approval nobody expects), so read it instead and say why.
             return (f"error: [fix-arg] NOT RUN: {bare} is a file, not a command. Use read_file to read a file and "
-                    f"the edit tools to change it. Here it is via read_file:\n" + self.read_file(bare))
+                    f"the edit tools to change it. Here it is via read_file:\n" + fit_result("read_file", self.read_file(bare)))
         nested = nested_run_reason(command) if getattr(self, "in_worker", False) else ""
         if nested:
             return "error: [fix-arg] NOT RUN: " + nested
