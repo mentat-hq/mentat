@@ -10,11 +10,12 @@ import ssl
 from .readonly import ReadError
 
 _PRELOGIN = 18  # the kind of packet that carries the handshake
+EXPIRED, OTHER_NAME = "has expired", "was made for another name"
 
 
 class Unknown(ReadError):
     """A certificate that nobody vouches for. With its fingerprint the person can accept it for this server."""
-    def __init__(self, server: str, certificate: bytes, changed: bool):
+    def __init__(self, server: str, certificate: bytes, changed: bool, wrong: str = ""):
         thumbprint = hashlib.sha1(certificate, usedforsecurity=False).hexdigest().upper()  # what Windows shows for a certificate
         own = b"SSL_Self_Signed_Fallback" in certificate  # the one that SQL Server makes itself when it was given none
         if changed:
@@ -22,10 +23,12 @@ class Unknown(ReadError):
                                                                                            if own else "Ask its owner before you sign in.")
         elif own:
             why = f"{server} makes itself a new certificate at each start, so it can't prove that it is {server}. Accept it only on your company's network."
+        elif wrong:
+            why = f"The certificate that {server} shows {wrong}. {'Check the address, or ask' if wrong == OTHER_NAME else 'Ask'} the server's owner and compare its thumbprint: {thumbprint}"
         else:
             why = f"This computer doesn't know the certificate of {server}. Compare its thumbprint with the server's owner: {thumbprint}"
         super().__init__(why)
-        self.fingerprint = hashlib.sha256(certificate).hexdigest()
+        self.server, self.certificate, self.fingerprint = server, certificate, hashlib.sha256(certificate).hexdigest()
 
 
 class Trust:
