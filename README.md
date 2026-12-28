@@ -86,8 +86,8 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 
 - The model runs on your computer. Model requests go only to your own machine; any other address
   is refused in code, and tests check this.
-- mentat itself uses the internet for setup, downloads and `mentat update`, to ask GitHub whether a new version is out, and for pull requests: `mentat try` and
-  `mentat pr watch` ask GitHub.
+- mentat itself uses the internet for setup, downloads and `mentat update`, to ask GitHub whether a new version is out, and for pull requests: `mentat try`,
+  Try a PR in Settings and `mentat pr watch` ask GitHub.
   If a default model is missing, mentat downloads it when its page opens. On
   Windows, `mentat doctor` tests the connection to GitHub and the model registry.
 - mentat can work over SSH, only on hosts already in your `~/.ssh/config`. Commands there that only look, such as `ls`, run

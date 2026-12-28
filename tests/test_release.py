@@ -4,6 +4,7 @@ import hashlib
 import importlib.metadata
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -137,6 +138,24 @@ def test_back_installs_the_release_that_was_here_before(github, monkeypatch, cap
     assert json.loads((release.folder() / "before.json").read_text()) == {"left": "0.2.10"}  # so nothing offers it again
     del ran[:]
     assert update(back=True) == 1 and ran == [] and "doesn't know of a version before it" in "".join(capsys.readouterr())
+
+
+def test_going_back_loads_nothing_from_the_older_version(github, monkeypatch):
+    """Once uv has replaced the files, a module that isn't loaded yet would come from the older mentat."""
+    publish(github[0], "0.2.9", b"PK the one before")
+    monkeypatch.setenv("XDG_DATA_HOME", str(github[0] / "data"))
+    release.replaced("0.2.9", "0.2.10")
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    monkeypatch.delitem(sys.modules, "mentat.starter")
+    monkeypatch.delattr("mentat.starter")
+    install = cli.Runner.run
+
+    def swapped(self, cmd, **kw):
+        install(self, cmd, **kw)
+        monkeypatch.setitem(sys.modules, "mentat.starter", None)  # an import from here on fails
+        monkeypatch.delattr("mentat.starter", raising=False)
+    monkeypatch.setattr(cli.Runner, "run", swapped)
+    assert update(back=True) == 0
 
 
 def test_a_release_that_changed_since_is_not_gone_back_to(github, capsys):

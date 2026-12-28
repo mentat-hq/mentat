@@ -370,9 +370,13 @@
    "page"
   ],
   "pr_done": [
+   "mentat",
    "page"
   ],
   "pr_list": [
+   "page"
+  ],
+  "pr_stop": [
    "page"
   ],
   "pr_try": [
@@ -414,6 +418,7 @@
    "page"
   ],
   "prs": [
+   "mentat",
    "page"
   ],
   "queue": [

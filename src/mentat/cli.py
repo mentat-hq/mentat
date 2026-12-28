@@ -644,6 +644,8 @@ def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) 
     if r.dry_run:
         r.run([*install, f"mentat-{version}-py3-none-any.whl"])
         return 0
+    if back:
+        from . import starter  # now: after the install its file is the older version's
     was = release.mark(__version__) if release.installed() else "-"
     print(f"  {'Going back from' if back else 'Updating'} mentat {__version__} to {version}", flush=True)
     try:
@@ -656,7 +658,6 @@ def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) 
         return 1
     env = {k: v for k, v in os.environ.items() if k != release.FROM}
     if back:
-        from . import starter
         release.left(__version__)
         starter.forget()  # the older one makes its own, maybe under other names
     else:

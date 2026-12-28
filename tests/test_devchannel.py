@@ -25,14 +25,16 @@ def test_a_tried_one_is_installed_beside_yours_and_opens_its_page(tmp_path, monk
     monkeypatch.setattr(devchannel, "resolve", lambda ref: {"pr": 7, "title": "T", "sha": "abc" * 13 + "a", "by": "ann"})
     monkeypatch.setattr(devchannel, "ci_state", lambda sha: "pass")
     monkeypatch.setattr(devchannel.shutil, "which", lambda name: name)
+    venv = devchannel.dev_dir() / "abcabcabcabc" / "venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin" / "mentat").touch()  # an install that was stopped half way is done again
     monkeypatch.setattr(devchannel.subprocess, "run", lambda cmd, **k: ran.append(cmd) or SimpleNamespace(returncode=0))
     monkeypatch.setattr(devchannel.subprocess, "Popen", lambda cmd: ran.append(cmd) or contextlib.nullcontext(SimpleNamespace(wait=lambda: 0)))
     assert cli.main(["try", "7", "--json"]) == 0
-    venv = devchannel.dev_dir() / "abcabcabcabc" / "venv"
     assert ran[0] == ["uv", "venv", "-q", str(venv)] and ran[1][-1].endswith("mentat-hq/mentat@" + "abc" * 13 + "a") and len(ran) == 2
     assert devchannel.load_state()["label"] == "PR 7" and not old.exists()
     assert cli.main(["try", "7", "--dir", str(tmp_path)]) == 0  # not a word of --json: its page runs here
-    assert ran[-1] == [str(venv / "bin" / "mentat"), "web", "--dir", str(tmp_path)]
+    assert ran[-1] == [str(venv / "bin" / "mentat"), "web", "--dir", str(tmp_path)] and len(ran) == 3  # installed once
 
 
 def test_a_tried_one_has_a_bell_of_its_own_and_leaves_your_mentat_alone(monkeypatch, capsys):

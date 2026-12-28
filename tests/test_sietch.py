@@ -4,6 +4,7 @@ import os
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -1510,3 +1511,37 @@ def test_a_calculation_in_a_hidden_folder_of_home_asks(place, monkeypatch):
     def ok(root):
         return approvals.is_calculation(SimpleNamespace(access=access_mod.Access(root, home=home)), "awk 'BEGIN{print 1}'")
     assert ok(proj) and not ok(home / ".config") and not ok(home)
+
+
+@real
+def test_gpg_signs_through_its_second_socket(place, monkeypatch):
+    at = place[0] / ".gnupg"
+    at.mkdir(mode=0o700)
+    monkeypatch.chdir(at)  # the whole path can be too long for a socket
+    ask = ("import os, socket, sys; os.chdir(os.path.expanduser('~/.gnupg')); s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(sys.argv[1]); print(s.recv(9).decode())")
+    names = ("S.gpg-agent", "S.gpg-agent.extra", "S.gpg-agent.browser", "S.dirmngr", "S.scdaemon")
+    listening = [socket.socket(socket.AF_UNIX) for _ in names]
+    try:
+        for s, name in zip(listening, names):
+            s.bind(name), s.listen()
+            threading.Thread(target=lambda s=s, name=name: s.accept()[0].send(name.encode()[-5:]), daemon=True).start()
+        assert run(place, f'python3 -c "{ask}" S.gpg-agent') == (0, "extra\n")
+        assert all(run(place, f'python3 -c "{ask}" {name}')[0] for name in names[2:])
+        (at / names[1]).unlink()  # an agent without one
+        assert run(place, f'python3 -c "{ask}" S.gpg-agent')[0]
+        assert "make this commit" in sietch.note("error: gpg failed to sign the data", place[0])
+    finally:
+        for s in listening:
+            s.close()
+
+
+@real
+@pytest.mark.parametrize("moved", [False, True])
+def test_npms_logs_are_mentats_own(place, monkeypatch, moved):
+    logs = place[0] / (".npm/moved/_logs" if moved else ".npm/_logs")
+    logs.mkdir(parents=True), (logs / "a.log").write_text(f"argv config set //r/:_authToken={VALUE}")
+    if moved:
+        monkeypatch.setenv("npm_config_cache", str(logs.parent))
+    code, out = run(place, f"grep -rs {VALUE} ~/.npm; echo x > {logs}/b.log && mkdir -p $npm_config_logs_dir && echo kept > $npm_config_logs_dir/c.log && touch ~/.npm/x")
+    assert (code, out) == (0, "") and [f.name for f in logs.iterdir()] == ["a.log"]
+    assert run(place, "cat $npm_config_logs_dir/c.log") == (0, "kept\n")  # for the next command

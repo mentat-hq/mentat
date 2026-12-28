@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# Results of rented evals in a bucket (any S3-style service), encrypted so that only the owner's key opens them.
+# Results of rented evals in a bucket (any S3-style service), encrypted so that only the keys named when they were stored open them.
 #   scripts/bench_store.sh put DIR NAME    pack, encrypt, upload and read back; never replaces a file that is there
 #   scripts/bench_store.sh list            the names in the bucket
 #   scripts/bench_store.sh get NAME [DIR]  download, decrypt and unpack (default: ~/.cache/mentat-bench/results)
 # Settings come from the environment or ~/.config/mentat/bench-store.env:
-#   BENCH_STORE_URL     https://HOST/BUCKET      AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY   key for that bucket
-#   BENCH_STORE_PUBLIC  age public key, for put  ~/.config/mentat/bench-store.key           age private key, for get
+#   BENCH_STORE_URL     https://HOST/BUCKET          AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY   key for that bucket
+#   BENCH_STORE_PUBLIC  age public keys, for put     ~/.config/mentat/bench-store.key           age private key, for get
+# Claude's cloud sessions have a key that only reads, under names no other tool looks for:
+#   BENCH_STORE_READ_ID, BENCH_STORE_READ_SECRET     BENCH_STORE_READ_KEY                       age private key, for get
 set -euo pipefail
 umask 077
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/mentat
 die() { echo "bench store: $*" >&2; exit 1; }
 # shellcheck source=/dev/null
 [ ! -f "$conf/bench-store.env" ] || { set -a; . "$conf/bench-store.env"; set +a; }
+[ -z "${BENCH_STORE_READ_ID:-}" ] || { AWS_ACCESS_KEY_ID=$BENCH_STORE_READ_ID AWS_SECRET_ACCESS_KEY=${BENCH_STORE_READ_SECRET:-}; }
 for v in BENCH_STORE_URL AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do [ -n "${!v:-}" ] || die "$v isn't set"; done
 for c in curl age zstd; do command -v "$c" >/dev/null || die "$c isn't installed (sudo apt install $c)"; done
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
@@ -27,7 +30,8 @@ put)
   [ $# = 3 ] || die "put DIR NAME"
   dir=${2%/}; name_ok "$3"; [ -d "$dir" ] || die "no folder $dir"
   [ -n "${BENCH_STORE_PUBLIC:-}" ] || die "BENCH_STORE_PUBLIC isn't set"
-  tar -C "$(dirname "$dir")" -cf - "$(basename "$dir")" | zstd -q | age -r "$BENCH_STORE_PUBLIC" >"$tmp/up"
+  read -rd '' -ra to <<<"$BENCH_STORE_PUBLIC" || true  # all lines
+  tar -C "$(dirname "$dir")" -cf - "$(basename "$dir")" | zstd -q | age "${to[@]/#/-r=}" >"$tmp/up"
   s3 -o /dev/null -T "$tmp/up" -H "x-amz-content-sha256: $(sha256sum "$tmp/up" | cut -d' ' -f1)" -H 'If-None-Match: *' \
     "$BENCH_STORE_URL/$3" || echo "bench store: upload not accepted, checking what is there" >&2  # a retry can meet its own file
   s3 -o "$tmp/back" "$BENCH_STORE_URL/$3" || die "$3 isn't in the bucket: upload refused"
@@ -42,11 +46,15 @@ get)
   name_ok "$2"; dest=${3:-$HOME/.cache/mentat-bench/results}
   s3 -o "$tmp/down" "$BENCH_STORE_URL/$2"
   mkdir "$tmp/x"
-  age -d -i "$conf/bench-store.key" "$tmp/down" | zstd -dq | tar -C "$tmp/x" -xf -
+  key=$conf/bench-store.key
+  [ -z "${BENCH_STORE_READ_KEY:-}" ] || { key=$tmp/key; printf '%s\n' "$BENCH_STORE_READ_KEY" >"$key"; }
+  age -d -i "$key" -o "$tmp/open" "$tmp/down" || die "this key doesn't open $2: it was stored for other keys"
+  zstd -dqc "$tmp/open" | tar -C "$tmp/x" --no-same-owner --no-same-permissions -xf -
+  find "$tmp/x" ! -type f ! -type d -delete  # it comes from a rented machine: no links, nor pipes that never end
   mkdir -p "$dest"
   for d in "$tmp"/x/*; do
     [ ! -e "$dest/$(basename "$d")" ] || die "$dest/$(basename "$d") is already there"
     mv "$d" "$dest/"; echo "$dest/$(basename "$d")"
   done ;;
-*) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2 ;;
+*) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
