@@ -2,6 +2,7 @@
 import gzip
 import struct
 import sys
+import time
 from array import array
 
 import pytest
@@ -109,6 +110,8 @@ def test_a_list_of_allowed_words_gives_the_words(read):
 
 
 def test_dates_are_exact_and_lengths_of_time_stay_seconds(read):
+    fixed_decimals = column("two", (1, 0, 10, 2, 0x63, 8), array("d", [1.25, 2]).tobytes())
+    assert not read(table(2, fixed_decimals))[0].notes
     found, got = read(table(2, numbers("day", [jmp.EPOCH + 86400.0, NONE], 0x65), numbers("at", [0.0, jmp.EPOCH + 0.25], 0x69),
                             numbers("took", [90.0, 1.0], 0x6B), numbers("odd", [5.0, 6.0], 0xEE), numbers("bad", [1e300, 0.0], 0x65)))
     assert [str(v).replace("T", " ") for v in got["day"]] == ["1970-01-02 00:00:00", "None"]
@@ -128,6 +131,7 @@ def test_long_text_goes_into_several_pages(read, monkeypatch):
     monkeypatch.setattr(jmp, "BIG", 1000)
     words = [f"{i:050}" for i in range(500)]
     assert read(table(500, text("t", words)))[1]["t"] == words
+    assert [n for n, _ in jmp._fit([b"a" * 300] * 5)] == [2, 3]
 
 
 def test_what_jmp_keeps_beside_the_values(read):
@@ -141,9 +145,26 @@ def test_what_jmp_keeps_beside_the_values(read):
 @pytest.mark.parametrize("script, want", [
     ('Password("hunter2"), Username("me")', 'Password(""), Username("me")'), ('pwd = "hunter2";', 'pwd = "";'),
     ('"PWD=" || pwd || ";"', '"PWD=" || pwd || ";"'), ('URL("https://x/?api_key=hunter2&a=1")', 'URL("https://x/?api_key=&a=1")'),
-    ('{"Authorization: Bearer hunter2"}', '{"Authorization: Bearer "}'), ('"DSN=a;PWD=hunter2 \\!"b\\!""', '"DSN=a;PWD="')])
+    ('{"Authorization: Bearer hunter2"}', '{"Authorization: Bearer "}'), ('"DSN=a;PWD=hunter2 \\!"b\\!""', '"DSN=a;PWD="'),
+    ('"\\[PWD=hunter2; "a"]\\" || x', '"\\[PWD=; "a"]\\" || x'), ('"5 inch wafer', '"5 inch wafer'), ('a" b "PWD=hunter2', 'a" b "PWD=')])
 def test_no_password_of_a_script_comes_out(script, want):
     assert jmp._open(script) == want
+
+
+@pytest.mark.parametrize("script", ['"' + "\\!N" * 50_000, '"\\[' * 50_000, '"a" ' * 50_000, "\\" * 100_000 + '"', "password " * 30_000])
+def test_a_long_odd_script_takes_no_time(script):
+    start = time.monotonic()
+    jmp._open(script)
+    assert time.monotonic() - start < 5
+
+
+def test_a_table_variable_that_is_a_password(read):
+    variables = b"\2\x07api key\x07hunter2\2\4Site\4Site"
+    assert read(table(1, numbers("a", [1]), about=[(3, struct.pack("<H", 2) + variables)]))[0].scripts == ["api key: ", "Site: Site"]
+
+
+def test_old_mac_letters(read):
+    assert read(table(1, column("a", (2, 2, 0, 0, 1, 0), b"\x8e"), letters=b"x-mac-roman"))[1] == {"a": ["é"]}
 
 
 def test_marked_rows_stay_and_are_told(read):
@@ -158,7 +179,17 @@ def test_marked_rows_stay_and_are_told(read):
     (table(1, numbers("A", [1]), numbers("a", [2])), "same name"), (table(1, numbers("", [1])), "same name"),
     (table(1, numbers("a", [1]), letters=b"shift-jis"), "letters are kept as shift-jis"), (table(1, column("a", (7, 0, 0, 0, 0, 0), b"")), "kind that isn't known"),
     (table(1, numbers("a", [1])) + b"x", "at its end"), (table(1, small("a", [1], 1, said=[(4, b"\0\0")])), "unknown way"),
-    (table(1 << 40, numbers("a", [1])), "damaged|add up")])
+    (table(1 << 40, numbers("a", [1])), "damaged|add up"),
+    (table(1, column("only marks", (3, 0, 0, 0, 0, 0), b"")), "no columns with values"),
+    (table(2, column("a", (1, 0, 10, 0x63, 0x63, 8), array("d", [1, 2, 3]).tobytes(), pack=True)), "don't add up"),
+    (table(3, column("a", (1, 0, 10, 0x63, 0x63, 8), array("d", [1, 2]).tobytes(), pack=True)), "don't add up"),
+    (table(1, numbers("a", [1, 2], pack=True).replace(struct.pack("<Q", 16), struct.pack("<Q", 8))), "damaged"),
+    (table(1, numbers("a", [1.5], pack=True)[:-8] + b"\0" * 8), "damaged"),
+    (table(1, numbers("a", [1])).replace(struct.pack("<Q", len(table(1)) + 8), struct.pack("<Q", len(table(1)) + 7)), "where the file says"),
+    (table(2, column("a", (2, 2, 0, 0, 0, 0), struct.pack("<Q", 8) + b"\1" + struct.pack("<I", 1) + b"\1\1x")), "doesn't add up"),
+    (table(1, text("a", ["x"], 8).replace(struct.pack("<QB", 2, 1), struct.pack("<QB", 3, 1)), version=8), "doesn't add up"),
+    (table(1, text("a", ["x"], 8).replace(struct.pack("<QB", 2, 1), struct.pack("<QB", 1, 1)), version=8), "doesn't add up"),
+    (table(1, listed("a", [0], ["x"]).replace(b"\1\0x\0", b"\2\0x\0")), "doesn't add up")])
 def test_refuses_what_it_does_not_know(read, tmp_path, content, why):
     with pytest.raises(duck.DataError, match=why):
         read(content)

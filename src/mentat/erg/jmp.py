@@ -39,7 +39,7 @@ _INT, _DOUBLE, _BYTES = 1, 5, 6  # Parquet's numbers for how values lie in the f
 _KEY = r"(?:password|passwd|pwd|secret|token|api[ _-]?key)"
 _KEYED = re.compile(rf"(?i){_KEY}\s*[(=:]\s*$")
 _SECRET = re.compile(rf"""(?i)([?&]{_KEY}=)[^\s&"]+|(\bbearer\s+)[\w.~+/=-]+""")
-_STRING = re.compile(r'''("\\\[.*?\]\\"|"(?:\\!.|[^"])*")''', re.DOTALL)  # as JSL writes them: "a \!" b" and "\[a " b]\"
+_INSIDE = re.compile(r'(?:[^"\\]++|\\!.|\\(?!!))*+', re.DOTALL)  # of a string in JSL, where \!" is a quote
 
 
 @dataclass
@@ -123,6 +123,8 @@ class _Packed(_Part):
         self.at += n
         need = n - len(part)
         while need:
+            if self.unzip.eof:
+                raise self.stop("it is damaged")
             raw = self.unzip.unconsumed_tail or self.src.take(min(self.zipped, 1 << 16))
             if not self.unzip.unconsumed_tail:
                 self.zipped -= len(raw)
@@ -149,31 +151,31 @@ class _Packed(_Part):
 
 def convert(path: Path, to: Path) -> Jmp:
     """Write the table's columns to the Parquet file `to`, one after the other, and tell what else the file holds."""
-    try:
-        return _convert(path, to)
-    except BaseException:
-        to.unlink(missing_ok=True)
-        raise
+    with path.open("rb") as f:
+        try:
+            with to.open("wb") as out:
+                return _walk(_File(f, path.name), out)
+        except BaseException:
+            to.unlink(missing_ok=True)
+            raise
 
 
-def _convert(path: Path, to: Path) -> Jmp:
-    with path.open("rb") as f, to.open("wb") as out:
-        src = _File(f, path.name)
-        sign, version = src.take(4), src.one("I")
-        if sign != b"\xff\xff\0\0" or version not in (3, 7, 8):
-            old = sign == b"\0\0\xff\xff"
-            raise src.stop("it comes from a very old JMP" if old else "it isn't a JMP data table")
-        rows, wide, more = src.one("I"), src.one("H"), src.one("H")
-        # In front stands a small table that warns an older JMP, and before the newest format a second one
-        for newest in (3, 7):
-            if more:
-                _table(src, newest, rows, wide, None)
-                version, rows, wide, more = src.one("I"), src.one("Q"), src.one("I"), src.one("H")
-        if version not in (7, 8) or more:
-            raise src.stop("it comes from JMP 11 or older" if version == 3 else f"its format {version} isn't known")
-        found = _table(src, version, rows, wide, out)
-        if src.left:
-            raise src.stop("something unknown stands at its end")
+def _walk(src: _File, out: BinaryIO) -> Jmp:
+    sign, version = src.take(4), src.one("I")
+    if sign != b"\xff\xff\0\0" or version not in (3, 7, 8):
+        old = sign == b"\0\0\xff\xff"
+        raise src.stop("it comes from a very old JMP" if old else "it isn't a JMP data table")
+    rows, wide, more = src.one("I"), src.one("H"), src.one("H")
+    # In front stands a small table that warns an older JMP, and before the newest format a second one
+    for newest in (3, 7):
+        if more:
+            _table(src, newest, rows, wide, None)
+            version, rows, wide, more = src.one("I"), src.one("Q"), src.one("I"), src.one("H")
+    if version not in (7, 8) or more:
+        raise src.stop("it comes from JMP 11 or older" if version == 3 else f"its format {version} isn't known")
+    found = _table(src, version, rows, wide, out)
+    if src.left:
+        raise src.stop("something unknown stands at its end")
     return found
 
 
@@ -203,7 +205,7 @@ def _table(src: _File, version: int, rows: int, wide: int, out: BinaryIO | None)
                 found.scripts, whole = _scripts(data, text)
                 if not whole:
                     found.notes.append("some of the table's scripts or variables couldn't be read")
-            elif len(data) == 8 * rows:
+            elif len(data) == 8 * rows and not marks:
                 marks = data[4::8]
             elif data:
                 found.notes.append("the marks JMP keeps for rows, such as excluded or hidden, couldn't be read. All rows are used")
@@ -243,7 +245,11 @@ def _scripts(data: bytes, text: Callable) -> tuple[list[str], bool]:
                     return out, False
                 parts.append(text(data[at + size:at + size + n]))
                 at += size + n
-            out.append(_open(": ".join(dict.fromkeys(parts))))
+            if kind == 2:
+                name, value = parts
+                out.append(f"{name}: {'' if re.search(_KEY, name, re.IGNORECASE) else _open(value)}")
+            else:
+                out.append(_open(parts[0]))
     except (KeyError, IndexError):
         return out, False
     return out, True
@@ -251,15 +257,29 @@ def _scripts(data: bytes, text: Callable) -> tuple[list[str], bool]:
 
 def _open(script: str) -> str:
     """The script or formula without its passwords and keys. Each string in it is looked at alone, so a password that ends one takes nothing after it."""
-    out = []
-    for part in _STRING.split(script):
-        if part[:1] != '"':
-            out.append(without_password(part)[0])
-        elif _KEYED.search(out[-1]):  # Password("...") and pwd = "..."
-            out.append('""')
-        else:
-            out.append(f'"{without_password(_SECRET.sub(lambda m: m[1] or m[2], part[1:-1]))[0]}"')
+    out, before = [], ""
+    for left, inner, right in _strings(script):
+        if left and _KEYED.search(before[-60:]):  # Password("...") and pwd = "..."
+            inner = ""
+        inner = without_password(_SECRET.sub(lambda m: m[1] or m[2], inner))[0]
+        out += left, inner, right
+        before = inner
     return "".join(out)
+
+
+def _strings(script: str) -> Iterator[tuple[str, str, str]]:
+    """The code between strings, and each string with its marks beside it: "..." or "\\[...]\\", where nothing inside has a meaning."""
+    at = 0
+    while (start := script.find('"', at)) >= 0:
+        yield "", script[at:start], ""
+        left, right = ('"\\[', ']\\"') if script.startswith('"\\[', start) else ('"', '"')
+        at = start + len(left)
+        end = _INSIDE.match(script, at).end() if left == '"' else script.find(right, at)
+        if end < 0:
+            end = len(script)
+        yield left, script[at:end], script[end:end + len(right)]
+        at = end + len(right)
+    yield "", script[at:], ""
 
 
 def _said(data: bytes, text: Callable) -> Iterator[str]:
@@ -358,7 +378,7 @@ def _numbers(part: _Part, width: int, shown: int, col: Column, found: Jmp, parqu
     if dated and not far:
         col.fix = f"CASE WHEN isfinite({{}}) THEN make_timestamp(CAST(round(({{}} - {EPOCH}) * 1000000) AS BIGINT)) END"
     elif shown in _DATES | _TIMES:
-        found.notes.append(f"{col.name} is a date in JMP, but holds numbers that are none. It is kept as seconds since 1904")
+        found.notes.append(f"{col.name} is shown as a date in JMP, but was kept as its number, the seconds since 1904")
     elif shown in _SPANS:
         found.notes.append(f"{col.name} is a length of time, in seconds")
     elif shown not in _PLAIN:
@@ -385,10 +405,10 @@ def _texts(part: _Part, version: int, width: int, allowed: bytes | None, rows: i
     wrong = part.stop("the text of a column doesn't add up")
     if width:  # each cell as long as the longest, or with a list of allowed values its place in that, all bits set for none
         if allowed is not None:
-            words, none = allowed[2:].split(b"\0"), (1 << 8 * width) - 1
-            if words.pop() or not len(words) == int.from_bytes(allowed[:2], "little") <= none:
+            none = (1 << 8 * width) - 1
+            if allowed[-1:] != b"\0" or not allowed.count(b"\0", 2) == int.from_bytes(allowed[:2], "little") <= none:
                 raise wrong
-            pool = dict(enumerate(map(cell, words))) | {none: cell(b"")}
+            pool = dict(enumerate(map(cell, allowed[2:-1].split(b"\0")))) | {none: cell(b"")}
         for at in range(0, rows, PAGE):
             n = min(PAGE, rows - at)
             if allowed is not None:
@@ -405,9 +425,9 @@ def _texts(part: _Part, version: int, width: int, allowed: bytes | None, rows: i
             raise wrong
         different = part.one("Q")
         places, long, pool = counts(part.one("B"), rows), part.one("B"), [cell(b"")]
-        while part.left:
+        while part.left and len(pool) < different <= max(rows + 1, 1 << 20):
             pool.append(cell(part.take(counts(long, 1)[0])))
-        if len(pool) != different:
+        if part.left or len(pool) != different:
             raise wrong
         for some in _pages(places):
             yield from listed(some, pool)
