@@ -1,7 +1,6 @@
 """What a chart shows, as a small JSON object that Qwen or another agent writes: its fields, what is wrong with one, and its rows as SQL.
 
-PAGE is all a model needs to read. With a longer one, which also had pictures and a search for causes, Qwen wrote 40 of 40 right at the
-first try (Dec 26 2026).
+PAGE is all a model needs to read. With a longer one, which also had pictures, Qwen wrote 40 of 40 right at the first try (Dec 26 2026).
 """
 from __future__ import annotations
 
@@ -23,6 +22,8 @@ PAGE = """Describe the chart as one JSON object. mentat computes it, so never co
   histogram  how the values of one number are distributed. Needs y. group splits it.
   bar        one bar per category. Needs x. Counts rows, or give y and stat. group splits the bars.
   line       a number over time. Needs x and y. group gives one line each.
+  why        what is behind a number that goes bad, or what is related to it. Searches every step, tool and number of the
+             file. Needs y only, so don't name a suspect.
 Fields: "chart", "y", "x", "group" as above, always column names from the list, and if needed
   "stat": mean, median, min, max, sum or count (bar and line; mean if left out)
   "per": hour, day, week or month (line and bar over time)
@@ -31,9 +32,9 @@ Leave out what isn't needed. "Why is y low on group A" compares A with the other
 If a column the request needs is missing, or two columns could be meant, reply {"ask": "a short question"} instead.
 Example: {"chart": "compare", "y": "width_um", "group": "line", "where": [["shift", "=", "night"]]}
 """
-NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y")}
-MAY = {"compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per")}
-WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month")}
+NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": ()}
+MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per")}
+WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "dates": ("step", "measurement", "neither")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
 LISTED = 150
 Columns = dict[str, Column]

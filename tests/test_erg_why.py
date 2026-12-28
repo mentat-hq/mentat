@@ -1,0 +1,115 @@
+"""The sentences that answer "why is this going bad?" (src/mentat/erg/why.py), on made-up tablets."""
+import random
+import sys
+
+import pytest
+
+from mentat.erg import chart, duck
+
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+
+
+@pytest.fixture
+def why(tmp_path, duckdb):
+    def ask(row, n=240, **d):
+        r = random.Random(2)
+        rows = [{"batch": f"B{i:04}", **row(i, r)} for i in range(n)]
+        f = tmp_path / "t.csv"
+        f.write_text("\n".join([",".join(rows[0]), *(",".join(str(round(v, 3) if isinstance(v, float) else v) for v in c.values()) for c in rows)]) + "\n")
+        return chart.answer(f, {"chart": "why", **d}, tmp_path / "home")
+    return ask
+
+
+def tablets(i, r, bad=2.0, line=0.0):
+    press, coater, blend = r.choice("1234"), r.choice(["C1", "C2"]), round(r.uniform(5, 15), 1)
+    return {"press": f"P{press}", "coater": coater, "blend": blend, "hardness": 100 + r.gauss(0, 1) - bad * (press == "3") - line * blend}
+
+
+def test_the_bad_press_is_the_first_sentence(why):
+    said = why(tablets, y="hardness").text()
+    assert said.startswith("hardness runs ") and " lower with press P3 than with the others close by in the file (p < 0.01*)." in said.split("\n")[0]
+    assert "so this is significant*. It counts all 3 columns searched" in said and "| press | P3 |" in said
+
+
+def test_of_two_tools_the_lower_one_is_named(why):
+    def row(i, r):
+        press = "P1" if r.random() < 0.3 else "P2"
+        return {"press": press, "coater": r.choice(["C1", "C2"]), "hardness": 100 + r.gauss(0, 1) + 2 * (press == "P1")}
+    assert "lower with press P2 than with P1 (p < 0.01*)" in why(row, y="hardness").head
+
+
+def test_a_number_and_nothing(why):
+    said = why(lambda i, r: tablets(i, r, 0, 0.4), y="hardness").text()
+    assert said.startswith("hardness falls by 0.") and "for each 1 more of blend (r = -0." in said and "That doesn't show that blend causes it." in said
+    said = why(lambda i, r: tablets(i, r, 0), y="hardness")
+    assert said.head.startswith("No step, tool or number stands out behind hardness. The strongest was ") and "above 0.05" in said.head and "*" not in said.text().replace("---", "")
+    assert "would have been found from a difference of about" in said.text()
+
+
+def test_what_only_goes_along_is_said_so(why):
+    def row(i, r):
+        coater = r.choice(["C1", "C2", "C3"])
+        return {"coater": coater, "rack": "R1" if r.random() < (0.75 if coater == "C2" else 0.15) else r.choice(["R2", "R3"]), "oven": coater.replace("C", "O"), "hardness": 100 + r.gauss(0, 1) - 2.5 * (coater == "C2"), "hardness_kg": ""}
+    said = why(row, y="hardness").text()
+    assert "go together almost everywhere, so nobody can tell from this file which of them it is" in said.split("\n")[0]
+    assert "rack stands out too, but only because it goes with" in said
+
+
+def test_what_is_asked_or_missing(why):
+    assert why(lambda i, r: {"press": f"P{i % 3}", "a": r.gauss(0, 1), "b": r.gauss(0, 1)}).head == "Ask the user: which measurement do you mean? a, b."
+    assert "lower with press P3" in why(lambda i, r: {k: v for k, v in tablets(i, r).items() if k != "blend"}).head
+    assert "too few different values of" in why(tablets, n=30, y="hardness").head or "too few rows" in why(tablets, n=30, y="hardness").head
+    with pytest.raises(duck.DataError, match='"why" has no "group"'):
+        why(tablets, y="hardness", group="press")
+
+
+def test_nothing_to_search_is_not_called_too_few_rows(why):
+    assert why(lambda i, r: {"hardness": r.gauss(0, 1)}, y="hardness").head == "The file has no step, tool or number besides hardness that could be searched for a cause."
+    said = why(lambda i, r: {"press": r.choice(["P1", "P2"]), "hardness": 5}, y="hardness")
+    assert said.head == "hardness is the same everywhere." and not said.table
+
+
+def test_a_column_it_picks_itself_brings_its_note(why):
+    row = lambda i, r: {"press": f"P{r.choice('123')}", "hardness": "broken" if i == 7 else r.gauss(100, 1)}
+    notes = [[line for line in why(row, **d).text().split("\n") if line.startswith("Note: hardness")] for d in ({}, {"y": "hardness"})]
+    assert notes[0] and notes[0] == notes[1]
+
+
+def test_whose_date_it_is_gets_asked(why):
+    row = lambda i, r: {"tool step1": r.choice(["T1", "T2"]), "tool step2": r.choice(["U1", "U2"]), "meas 1": r.gauss(0, 1), "meas 2": r.gauss(0, 1),
+                        "date 1": (day := f"2026-0{1 + i // 28 % 9}-{1 + i % 28:02}"), "date 2": day}
+    assert 'Then add "dates": "step", "measurement" or "neither".' in why(row, y="meas 1").text()
+    assert "Ask the user" not in why(row, y="meas 1", dates="measurement").text()
+
+
+def test_wild_readings_are_told_as_they_are(why):
+    def row(i, r, of=("C1", "C2"), rate=0.12):
+        coater = r.choice(["C1", "C2", "C3"])
+        return {"coater": coater, "press": r.choice(["P1", "P2"]), "hardness": 100 + r.gauss(0, 1) + 60 * (coater in of and r.random() < rate)}
+    said = why(row, y="hardness").text()
+    assert "far off with coater C3" not in said and "with coater C3, more than its share" not in said
+    said = why(lambda i, r: row(i, r, ["C1"], 0.3), y="hardness").text()
+    assert ("values far off with coater C1 than with the others" in said or "are with coater C1, more than its share" in said) and "no tool has clearly more" not in said
+
+
+def test_one_wild_reading_does_not_turn_a_line_around(why):
+    said = why(lambda i, r: {"press": r.choice(["P1", "P2"]), "temp": (temp := round(r.gauss(200, 4), 1)), "hardness": 50 + 0.5 * temp + r.gauss(0, 1) - 5000 * (i == 77)}, y="hardness")
+    assert said.head.startswith("hardness rises by 0.")
+
+
+def test_a_number_that_drifts_with_it(why):
+    level = [200.0]
+
+    def row(i, r):
+        level[0] += r.gauss(0, 1)
+        return {"press": r.choice(["P1", "P2"]), "temp": round(level[0], 2), "hardness": 2 * level[0] + r.gauss(0, 1)}
+    assert "for each 1 more of temp" in why(row, y="hardness").head
+
+
+def test_filters_and_mixed_tables(why):
+    row = lambda i, r: {"coater": (c := r.choice(["C1", "C2", "C3"])), "press": r.choice(["P1", "P2"]), "hardness": 100 + r.gauss(0, 1) - 2 * (c == "C2")}
+    assert "lower with coater C2 than with C1" in why(row, n=400, y="hardness", where=[["coater", "in", ["C1", "C2"]]]).head
+    assert "| coater" not in (part := why(row, n=400, y="hardness", where=[["coater", "=", "C2"]]).text()) and "only at the rows with coater = C2." in part
+    tall = lambda i, r: {"parameter": (p := ("thickness", "leakage")[i % 2]), "press": r.choice(["P1", "P2"]), "value": r.gauss(500, 5) if p == "thickness" else r.gauss(0.1, 0.01)}
+    with pytest.raises(duck.DataError, match="can't share a chart"):
+        why(tall)
