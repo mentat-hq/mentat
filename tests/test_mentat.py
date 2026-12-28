@@ -117,7 +117,7 @@ def test_wsl_script_installs_git_when_missing(monkeypatch, capsys):
     assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
     out = capsys.readouterr().out
     assert "command -v git" in out and "apt-get install" in out
-    assert out.index("command -v git") < out.index("uvx --refresh")
+    assert out.index("command -v git") < out.index("uvx --quiet --refresh")
 
 
 def test_setup_windows_dry_run_forwards_tier(monkeypatch, capsys):
@@ -409,7 +409,7 @@ def test_wsl_script_probes_root_route_before_switching_to_it(monkeypatch, capsys
     assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
     out = capsys.readouterr().out
     assert "-u root -- true" in out and "else ROOT=sudo" in out  # falls back to sudo when interop doesn't work
-    assert out.index("-u root -- true") < out.index("uvx --refresh")
+    assert out.index("-u root -- true") < out.index("uvx --quiet --refresh")
     assert out.count("export MENTAT_ROOT_VIA_WSL") == 1 and out.index("-u root -- true") < out.index("export MENTAT_ROOT_VIA_WSL")
 
 

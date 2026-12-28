@@ -34,9 +34,9 @@ def test_a_program_that_fails_shows_everything(r, capfd):
 
 
 def test_windows_text_in_utf_16_is_read(r, capfd):
-    code = "import sys; sys.stdout.buffer.write('No distribution'.encode('utf-16-le')); sys.exit(1)"
+    code = "import sys; sys.stdout.buffer.write('No distribution'.encode('utf-16-le') + bytes([10]) + '\\x1b[32mgrün'.encode()); sys.exit(1)"
     r.run([sys.executable, "-c", code], check=False, says="")
-    assert "    No distribution\n" in capfd.readouterr().out
+    assert "    No distribution\n    grün\n" in capfd.readouterr().out
 
 
 def test_a_dry_run_still_names_the_command(capfd):

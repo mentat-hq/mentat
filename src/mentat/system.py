@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shlex
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -165,7 +166,8 @@ class Runner:
                     print(flush=True)
             out.seek(0)
             raw = out.read()
-        text = raw.decode("utf-16-le" if b"\0" in raw else "utf-8", "replace")  # wsl.exe's own lines
+        # wsl.exe mixes UTF-16 into UTF-8, and colors a progress bar
+        text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", raw.replace(b"\0", b"").decode("utf-8", "replace"))
         try:
             log().parent.mkdir(parents=True, exist_ok=True)
             log().touch(0o600)

@@ -87,7 +87,7 @@ function Install-Mentat {
         $uvCmd = "uv"
         $uvPrefix = @("tool", "run")
     }
-    $uvArgs = $uvPrefix + @("--refresh")
+    $uvArgs = $uvPrefix + @("--quiet", "--refresh")  # quiet: errors still show
     $uvHelpArgs = $uvPrefix + @("--help")
     try { $uvHelp = (& $uvCmd @uvHelpArgs | Out-String) } catch { $uvHelp = "" }
     # Ignore user uv.toml (e.g. a private index returning 401) unless the caller explicitly configured uv.

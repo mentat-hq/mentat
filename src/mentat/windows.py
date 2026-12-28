@@ -424,6 +424,7 @@ def create_user(r: Runner) -> bool:
         return False  # no password set: do not make this the default user, a rerun asks again
     r.run(root + ["sh", "-c", "sed -i '/^default=/d' /etc/wsl.conf 2>/dev/null; grep -qs '^\\[user\\]' /etc/wsl.conf || "
                   f"printf '\\n[user]\\n' >> /etc/wsl.conf; sed -i '/^\\[user\\]/a default={name}' /etc/wsl.conf"], check=False, says="")
+    print(f"  Starting {DISTRO} with it...", flush=True)
     r.run(["wsl.exe", "--terminate", DISTRO], check=False, says="", env={"WSL_UTF8": "1"})
     if not has_user(whoami()):
         return False
@@ -650,7 +651,7 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
         DISTRO = DISTRO_NAMES[image] if use_name else image
         install_cmd = ["wsl.exe", "--install", "-d", image, *(["--name", DISTRO] if use_name else []), "--no-launch"]
         print(f"\n[1/3] Installing WSL with {DISTRO} (Windows may ask for permission)")
-        fetch = {"says": f"Downloading {DISTRO}, which can take some minutes", "env": {"WSL_UTF8": "1"}}
+        fetch = {"says": f"Getting {DISTRO}, which can take some minutes", "env": {"WSL_UTF8": "1"}}
         res = r.run(install_cmd, check=False, **fetch)  # never opens a Linux shell
         if r.dry_run:
             return True
@@ -707,7 +708,7 @@ def setup_command(src: str, forward: list[str]) -> str:
     """Run setup from `src` with uvx. A release can be older than a mentat installed from main, so when
     `src` is a release wheel and the mentat in Linux is newer, that one runs setup and is kept."""
     args = "".join(" " + shlex.quote(a) for a in forward)
-    fetch = f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows{args} --source {shlex.quote(src)}"
+    fetch = f"uvx --quiet --refresh --from {shlex.quote(src)} mentat setup --from-windows{args} --source {shlex.quote(src)}"
     wheel = re.search(r"/mentat-([0-9.]+)-py3-none-any\.whl$", src) if src.startswith(RELEASES) else None
     if not wheel:
         return fetch
