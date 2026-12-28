@@ -16,6 +16,7 @@ from notes/ (scripts/release_notes.py), which GitHub's release and `mentat updat
 from __future__ import annotations
 
 import argparse
+import base64
 import html
 import json
 import os
@@ -77,7 +78,9 @@ def day(date: str, form: str) -> str:
 def page(title: str, about: str, brand: str, body: str, script: str = "") -> str:
     css = (PARTS / "page.css").read_text(encoding="utf-8")
     js = f"<script type=\"module\">\n{(PARTS / script).read_text(encoding='utf-8')}</script>\n" if script else ""
+    icon = base64.b64encode((PARTS.parents[1] / "src/mentat/page/icons/mentat.svg").read_bytes()).decode()
     return (f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>{esc(title)}</title>\n'
+            f'<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{icon}">\n'
             f'<meta name="description" content="{esc(about)}">\n<style>\n{css}</style>\n</head>\n<body>\n{brand}\n{body}\n{js}</body>\n</html>\n')
 
 
