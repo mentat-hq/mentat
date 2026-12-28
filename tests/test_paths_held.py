@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, approvals, sietch, workspace
+from mentat import agent, approvals, databases, edittx, links, sietch, uploads, workspace
 from test_signin import git, place, run  # noqa: F401  (place is a fixture)
 
 real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
@@ -196,3 +196,77 @@ def test_other_wildcards_do_not_ask(tmp_path, monkeypatch, mode):
         (p / f).write_text("x")
     for c in ("cat src/*", "cat */*.txt", "ls keys/*", "git add keys/*", "wc -l */*.py", "grep -rn key src/*.py", "cat {src,x}/a.py", "ls .[!.]*", "cat src/[a-k]*.py"):
         assert approvals.runs_unasked(ui, c), c
+
+
+@pytest.mark.parametrize("command", ["docker ps", "docker logs x 2>&1 | grep -iE 'a|b' | tail -n 20", "docker inspect x | jq '.[0].Config.Env'", "docker ps; docker images", "docker ps | rg --color never x", "docker inspect x | jq '{env: .x, b: \"env\"}'",
+                                     "docker ps | grep -v x | cut -d ' ' -f1 | sort -u | wc -l", "docker ps | grep \"x$\"", "docker stop $(docker ps -q | head -1)"])
+def test_filters_of_what_docker_prints_stay_with_it(tmp_path, monkeypatch, command):
+    _, ui, _, _ = _open(tmp_path, monkeypatch, "edit", ("docker",))
+    assert approvals._works_elsewhere(ui, command, approvals._ELSEWHERE)
+
+
+@pytest.mark.parametrize("command", [
+    "docker ps && grep -R . .", "docker ps | grep -R . .", "docker ps | grep -nr x", "docker ps; cat a", "docker ps | cat a", "docker ps | cat - a", "docker ps | grep -f a", "docker ps | grep -fa",
+    "docker ps | grep . *", "docker ps | grep -e x a", "docker ps | head -n5 a", "docker ps | tail -n +1 ~/a", "docker ps | wc $X", "docker ps | grep x \"$X\"", "docker ps | cat {a,}",
+    "docker ps | sort --files0-from=a", "docker ps | jq -f a", "docker ps | jq 'import \"a\" as $d; $d'", "docker ps | jq env", "docker ps | jq -n '\"\\\\(1)\", env, \"\"'", "docker ps | grep x < a", "docker ps | grep -v - a", "docker ps | rg -v - a", "docker ps | grep $'-rex'", "docker ps; rg x"])
+def test_filters_that_read_files_do_not(tmp_path, monkeypatch, command):
+    _, ui, _, p = _open(tmp_path, monkeypatch, "edit", ("docker", *approvals._FILTERS))
+    assert not approvals._works_elsewhere(ui, command, approvals._ELSEWHERE)
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
+    assert not approvals.runs_unasked(ui, command) or ui.sandbox
+
+
+def test_a_projects_own_ruff_is_known_through_a_link(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path)), monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    one, two, out = tmp_path / "one", tmp_path / "two", tmp_path / "bin"
+    for d in (one / ".venv/bin", two, out):
+        d.mkdir(parents=True)
+    for f in (one / ".venv/bin/ruff", out / "ruff"):
+        f.write_text("")
+    (out / "linked").symlink_to(one / ".venv/bin/ruff")
+    at = links.folder([one, two])
+    assert edittx._changeable(str(at / "one/.venv/bin/ruff"), at / "one", None) and edittx._changeable(str(out / "linked"), one, None)
+    assert not edittx._changeable(str(out / "ruff"), at / "one", None)
+
+
+@real
+def test_a_module_below_another_head_is_held(place):  # noqa: F811
+    p = place.proj
+    mod = p / ".git/modules/a/b"
+    (p / ".git/modules/a").mkdir(parents=True), (p / ".git/modules/a/HEAD").write_text("ref: refs/heads/main\n")
+    git(p, "init", "-q", f"--separate-git-dir={mod}", "sub")
+    was = (mod / "config").read_text()
+    r = subprocess.run(approvals.sandbox_argv("git -C sub config core.fsmonitor x; echo x > .git/modules/a/b/hooks/pre-commit; echo done", [p], p), cwd=p, capture_output=True, text=True)
+    assert "done" in r.stdout and (mod / "config").read_text() == was and not (mod / "hooks/pre-commit").exists()
+
+
+@pytest.mark.parametrize("line", ["/usr/bin/git push --force origin topic", "sudo ls", "gh auth token", "/usr/bin/gh repo delete me/app --yes", 'git branch "-D" x', 'git reset "--hard"', "git checkout HEAD Makefile"])
+def test_a_comment_ends_with_its_line(line):
+    assert approvals.always_ask_reason(line.replace(" ", " \\\n", 1)) or line == "gh auth token"
+    assert approvals.always_ask_reason("true # \\\n" + line) and approvals.always_ask_reason(line)
+    assert not approvals.always_ask_reason("true # \\\nls")
+
+
+@pytest.mark.parametrize("tool", ["p\"s\"ql", "p\\sql", "p$'s'ql", "p\\\nsql", "P=psql; $P", "P=ql; ps$P", "psq?", "ps{ql,}", "command psql", "$X"])
+def test_a_database_tool_is_known_however_it_is_written(tmp_path, tool):
+    assert databases.destroys(f"{tool} -c 'DROP TABLE users'", [tmp_path])
+    assert not databases.destroys(f"{tool} -c 'SELECT 1'", [tmp_path]) and databases.destroys(f"bash -c \"{tool.replace(chr(34), chr(39)).replace('$', chr(92) + '$')} -c 'DROP TABLE users'\"", [tmp_path])
+
+
+def test_an_option_without_a_value_hides_no_address():
+    from types import SimpleNamespace
+    assert uploads.sends_to(SimpleNamespace(), "curl --form-escape https://far.example --data x http://localhost/") == "far.example"
+
+
+@real
+def test_a_submodule_and_its_worktree_stay_whole(place):  # noqa: F811
+    p, lib = place.proj, place.home / "lib"
+    lib.mkdir(), git(lib, "init", "-q"), git(lib, "commit", "-q", "--allow-empty", "-m", "x"), git(p, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(lib), "vendor/lib")
+    git(p / "vendor/lib", "worktree", "add", "-q", "../w"), (p / "vendor/lib/n").write_text("1")
+    mod = p / ".git/modules/vendor/lib"
+    assert sietch._submodules(p / ".git") == [mod]
+    subprocess.run(approvals.sandbox_argv("echo done", [p], p), cwd=p, capture_output=True, check=True)
+    git(p / "vendor/lib", "fsck"), git(p / "vendor/w", "status"), git(p / "vendor/lib", "-c", "protocol.file.allow=always", "fetch", "-q")
+    # one that leads to settings elsewhere is no worktree of it
+    (mod / "worktrees/w/commondir").write_text("../../../other\n")
+    assert sietch._submodules(p / ".git") == [mod, mod / "worktrees/w"]
