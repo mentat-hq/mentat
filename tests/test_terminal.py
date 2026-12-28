@@ -9,8 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import approvals, sietch, terminal, webhost
+from mentat import approvals, sietch, terminal, web, webhost
 from mentat.webstate import State
+from test_web import ask, enter, mine
 from test_webhost import until
 
 real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
@@ -70,11 +71,32 @@ def account(shell, home, monkeypatch):
 
 
 @pytest.fixture
-def page(home, tmp_path):
+def page(home, tmp_path, monkeypatch):
+    monkeypatch.setattr(terminal.Terminal, "ON", True)
     subprocess.run(["git", "init", "-q"], cwd=home / "dev/shop", check=True)
     page = Page([home / "dev/shop"], State(tmp_path / "state"))
     yield page
     page.host.close()
+
+
+@real
+def test_no_shell_while_the_page_has_no_terminal(home, tmp_path, monkeypatch):
+    """Through the page's own door with its key, as a message written by hand would come."""
+    page, own = Page([home / "dev/shop"], State(tmp_path / "state")), []
+    monkeypatch.setattr(webhost.ownterminal, "start", own.append)
+    door = web.Door(lambda nonce, rules: "", {}, page.host.on_message, ports=(0,))
+    try:
+        key = enter(door)
+        send = lambda **m: ask(door, "POST", "/send", m, **mine(door, key)).status
+        ask_all = lambda: [send(type="term_open", rows=24, cols=100), send(type="term_keys", n=1, text="touch made\r"), send(type="term_own")]
+        assert ask_all() == [204] * 3
+        time.sleep(1)
+        assert page.host.terminal.shell is None and not page.said and not own and not (home / "dev/shop/made").exists()
+        monkeypatch.setattr(terminal.Terminal, "ON", True)  # and the same messages do open one once it has
+        ask_all()
+        until(lambda: page.host.terminal.shell and own)
+    finally:
+        door.close(), page.host.close()
 
 
 def ours():
