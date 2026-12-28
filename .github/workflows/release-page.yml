@@ -2,8 +2,8 @@ name: Release page
 
 # Puts a published release's notes on the web: its own page and the list of all versions, on the branch gh-pages, which
 # GitHub Pages serves (scripts/release_page.py). A page is written once: a second run renews only the list. release.yml
-# starts it after it published. By hand it is for a release whose page is missing; from another branch than main that is a
-# trial: everything is built, nothing is pushed.
+# starts it after it published. By hand it is for a release whose page is missing or not online; from another branch than
+# main that is a trial: everything is built, nothing is pushed.
 
 on:
   workflow_call:
@@ -69,9 +69,10 @@ jobs:
   page:
     needs: film
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
+      pages: write
     concurrency:
       group: release-page  # one after the other, so no run pushes over another
     steps:
@@ -121,3 +122,18 @@ jobs:
           cd site
           if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
           git commit -q -m "$TAG" && git push -q origin HEAD:refs/heads/gh-pages
+      - name: Bring it online
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref_type == 'tag')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |  # GitHub Pages doesn't notice a push with this token, so ask it to build, also when nothing was new
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status || echo "::warning::GitHub refused to build the site"
+          at="${TAG#v}/"; [ -d "site/$at" ] || at=""  # a release without notes has no page, only its line in the list
+          url="https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}/$at"
+          for try in $(seq 48); do
+            if curl -sf -m 8 "$url?$GITHUB_RUN_ID-$try" | cmp -s - "site/${at}index.html"; then
+              echo "::notice::online: $url"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::the site doesn't show it: $url"; exit 1

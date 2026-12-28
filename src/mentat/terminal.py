@@ -26,7 +26,7 @@ from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 
-from . import approvals, sietch
+from . import approvals, ownterminal, sietch
 from .system import detect_os
 from .workspace import command_env
 
@@ -152,6 +152,7 @@ class Program:
         self._more = threading.Condition()
         self._keys: queue.SimpleQueue[bytes | None] = queue.SimpleQueue()
         self._waiting, self._over, self._stopped = 0, False, False
+        self._settled: set[str] | None = None
         self.thread = threading.Thread(target=self._run, daemon=True, name=f"mentat {name}")  # start() begins it
 
     # ---------- its life ----------
@@ -274,16 +275,28 @@ class Program:
 
     # ---------- what is going on ----------
 
+    @property
+    def ending(self) -> bool:
+        return self._stopped
+
+    def settled(self) -> None:
+        """What runs by now came with the person's settings, like ssh-agent. Only the first call counts."""
+        if self._settled is None:
+            self._settled = set(self._inside())
+
     def others(self) -> list[str]:
         """The names of what runs in the sandbox besides `words` itself, also in the background."""
-        names, room = [], sietch.ROOM
+        return list(dict.fromkeys(name for p, name in self._inside().items() if p not in (self._settled or ())))
+
+    def _inside(self) -> dict[str, str]:
+        names, room = {}, sietch.ROOM
         with contextlib.suppress(OSError):
             inside = os.readlink(f"/proc/{room.pid}/ns/pid") if self.fd >= 0 else ""
             for p in filter(str.isdigit, os.listdir("/proc") if inside else ()):
                 with contextlib.suppress(OSError):
                     if int(p) != room.pid and os.readlink(f"/proc/{p}/ns/pid") == inside and _name(p) != "bwrap" and _name(_parent(p)) != "bwrap":
-                        names.append(_name(p))
-        return list(dict.fromkeys(names))
+                        names[p] = _name(p)
+        return names
 
     def hides(self) -> bool:
         """Whether it reads a line without showing it, as for a password."""
@@ -305,6 +318,7 @@ class Terminal:
         self.shell: Program | None = None
         self._kept: deque[str] = deque()
         self._typed = self._much = 0
+        self._next: tuple[int, int] | None = None  # asked for while the last one still ends
         self._hides = False
         self._last_shown = 0.0
 
@@ -316,9 +330,12 @@ class Terminal:
                 self._open(_number(m, "rows", 2, 500), _number(m, "cols", 2, 500))
             elif not now:
                 return
+            elif now.ending:  # its keys were meant for it, not for the next one
+                self._next = None if kind == "term_close" else self._next
             elif kind == "term_keys" and isinstance(m.get("text"), str) and len(m["text"]) <= TYPED:
                 if (n := _number(m, "n", 1, 1 << 53)) and n > self._typed:  # the same one twice types once
                     self._typed = n
+                    now.settled()
                     if not now.type(m["text"]):
                         self.host.notice("term", "warn", "The terminal doesn't read what you type right now.")
             elif kind == "term_size" and (rows := _number(m, "rows", 2, 500)) and (cols := _number(m, "cols", 2, 500)):
@@ -333,6 +350,9 @@ class Terminal:
                     now.end()
 
     def _open(self, rows: int, cols: int) -> None:
+        if self.shell and self.shell.ending:
+            self._next = (rows, cols)
+            return
         if self.shell:
             return self.show()
         host = self.host
@@ -356,7 +376,7 @@ class Terminal:
                     text = text[text.find("\n") + 1:]
                 now.seen(now.sent)
                 self._typed = 0
-                self.host.publish({"type": "term", "on": True, "folder": re.sub(f"^{re.escape(str(Path.home()))}(?=/|$)", "~", str(now.folders[0])), "shell": os.path.basename(now.words[0]), "text": text, "n": now.sent, "hides": self._hides})
+                self.host.publish({"type": "term", "on": True, "folder": re.sub(f"^{re.escape(str(Path.home()))}(?=/|$)", "~", str(now.folders[0])), "shell": os.path.basename(now.words[0]), "text": text, "n": now.sent, "hides": self._hides, "own": ownterminal.there()})
 
     def _out(self, of: Program, text: str) -> None:
         with self.lock:
@@ -364,6 +384,8 @@ class Terminal:
                 return
             self._kept.append(text)
             self._much += len(text)
+            if "\x1b]133;A" in text:  # a prompt. Without such a mark the first key says it
+                of.settled()
             while self._much - len(self._kept[0]) >= KEPT:
                 self._much -= len(self._kept.popleft())
             self._hides = of.hides()
@@ -372,7 +394,9 @@ class Terminal:
     def _over(self, of: Program, why: str) -> None:
         with self.lock:
             if of is self.shell:
-                self.shell = None
+                self.shell, again, self._next = None, self._next, None
+                if again:
+                    return self._open(*again)
                 self.host.publish({"type": "term", "on": False, "why": why})
 
     def _alone(self) -> str:

@@ -275,7 +275,7 @@ def test_an_update_ends_with_what_is_new(github, monkeypatch, tmp_path, capsys, 
         release.replaced(was, "0.2.10")
     assert cli.cmd_update(argparse.Namespace(dry_run=False, ext_only=True, back=False)) == 0
     got = capsys.readouterr().out
-    assert got.endswith(f"models\n\n  What's new:\n    - Tabs\n  More: {release.RELEASES}/tag/v0.2.10\n\n") is told
+    assert got.endswith(f"models\n\n  What's new:\n    - Tabs\n  More: {release.NOTES}/0.2.10/\n\n") is told
     for raw in (b"", b"\xff\xfe", b"\x1b[2J\n", None):  # nothing, not text, only an order to the terminal, not a release
         (tmp_path / "news.txt").unlink()
         if raw is not None:

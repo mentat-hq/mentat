@@ -153,7 +153,8 @@ def test_a_card_keeps_its_own_reason(ui):
 
 def test_a_look_on_another_computer_that_carries_a_name_asks(monkeypatch):
     hosts = ssh.SSHManager.__new__(ssh.SSHManager)
-    monkeypatch.setattr(hosts, "host", lambda a: SimpleNamespace(alias=a)), monkeypatch.setattr(hosts, "rules", lambda a: {"mode": "", "ask": []})
+    monkeypatch.setattr(hosts, "host", lambda a: SimpleNamespace(alias=a)), monkeypatch.setattr(hosts, "rules", lambda a: {"mode": "", "ask": [], "allow": [], "exact": []})
+    hosts.session_rules = []
     say = lambda c: hosts.decide("box", "exec", c)["action"]  # noqa: E731
     assert [say(c) for c in ("ls /tmp", "dig secret.x.example")] == ["run", "run"]
     sietch.ROOM.set_alone("ticket 5")
