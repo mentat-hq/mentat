@@ -1,6 +1,6 @@
 """Is the add-on worth keeping as mentat's second try? Its last test, on three fresh bugs. (rule by Fable, Dec 27 2026, before any run)
 
-    gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/second-try.py -f run=NAME-BUG -f tier=4060ti -f cap=0.45
+    gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/second-try.py -f run=NAME-BUG -f tier=4060ti -f cap=0.42
 
 BUG, the end of the run's name, is way-back, uv-path or saved-file: one card each, all on the same commit. One starts first, the other two
 once it has passed `check`, which also shows that mentat's commands run on such a card.
@@ -16,7 +16,8 @@ once it has passed `check`, which also shows that mentat's commands run on such 
   how many were not run.
 - A card that breaks before a bug is through is made up once, that bug from its start. A bug that breaks twice counts for neither. A gate
   that the add-on misses (addon-fit.py) is its loss there. There is no further seed and no further test.
-- Money: $1.36 are left of the $6 for all add-on tests, and three caps of $0.45 stay under that. A card is only made up when its cap still fits.
+- Money: $1.30 are left of the $6 for all add-on tests ($1.36 before two cards that failed `check` before any try), and three caps of
+  $0.42 stay under that. A card is only made up when its cap still fits.
   At full length all three cost about $0.95, so hardly one make-up fits.
 - Today's tries run with the add-on's file loaded and off, as in seed 44.
 What today's mentat does on the three is told too, whatever becomes of the add-on: these are the first fresh bugs since the trial of Dec 24.
@@ -30,16 +31,20 @@ too big or with page code 1481, 1479, 1477, 1474, 1471, 1470, 1467, 1465, 1463, 
 1445, 1442, 1439, 1438, 1437, 1434, 1433, 1432, 1428; Sietch 1478, 1476, 1456, 1426; something new, not a fault 1472, 1431; words only 1440;
 Windows only, with no test that fails before it 1444. Thirteen more changed no Python in src/mentat.
 """
+import hashlib
+import io
 import json
 import runpy
 import subprocess
 import sys
+import tarfile
 import tempfile
+import urllib.request
 from collections import Counter
 from pathlib import Path
 
 MODEL = "qwen3.8:27b-q3"
-HOURS = 2
+HOURS = 1.75  # 15 minutes of checks, then up to 40 for each of the two tries before the last
 DOWNLOAD_GB = 0.4
 BUGS = ("way-back", "uv-path", "saved-file")
 OUT = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else Path()
@@ -47,6 +52,8 @@ BUG = next((b for b in BUGS if OUT.name.endswith(f"-{b}")), "")
 ADDON = runpy.run_path("bench/ladder/addon.py")
 RULE = runpy.run_path("bench/ladder/self-fix-check.py")
 ARMS = {a: ADDON["ARMS"][a] for a in ("today", "addon")}
+NODE = "https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz"
+NODE_SHA = "d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2"
 FOUND = {}
 _note = RULE["note"]
 # Both second tries hear of the one first try, and the checks before them are made for this bug.
@@ -76,11 +83,25 @@ def command_says():
         return agent.Workspace(Path(tmp).resolve(), Yes(allow=[], auto_edit=True, color=False)).run_command("python3 -c 'print(6*7)'")
 
 
+def get_node():
+    """Ubuntu's Node 18 lacks zlib.crc32, which mentat's own picture tests use since Dec 26. This one comes first in the PATH."""
+    if subprocess.run(["node", "-e", "process.exit(require('zlib').crc32 ? 0 : 1)"], check=False, capture_output=True).returncode == 0:
+        return
+    with urllib.request.urlopen(NODE, timeout=300) as r:
+        data = r.read()
+    if hashlib.sha256(data).hexdigest() != NODE_SHA:
+        raise ValueError("Node isn't the pinned file")
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        tar.extractall("/opt", filter="data")
+    Path("/usr/local/bin/node").symlink_to(f"/opt/{Path(NODE).name.removesuffix('.tar.xz')}/bin/node")
+
+
 def check():
     if not BUG:
         raise ValueError(f"the run's name must end in one of {', '.join(BUGS)}")
     if (said := command_says()).strip() != "exit code 0\n42":
         raise ValueError(f"mentat's commands don't run on this card: {said[:200]}")
+    get_node()
     RULE["check"]()
     FOUND.update(runpy.run_path("bench/ladder/addon-fit.py")["fit"](BUGS.index(BUG)))
     (OUT / "gate.json").write_text(json.dumps(FOUND))
