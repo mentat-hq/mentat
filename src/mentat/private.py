@@ -119,7 +119,7 @@ class Seen:
     def found(self, text: str, post: bool = False) -> str:
         """Why this text must not go out, without the value, or "". In a `post` the number of an issue isn't a figure."""
         for line in text.splitlines():
-            if hit := secretscan.scan_line(line):
+            if hit := secretscan.scan_line(line, marks=False):
                 return f"it holds a key or password ({hit[0]})"
         if _card(text):
             return "it holds a card number"
@@ -171,7 +171,7 @@ def _post(access, words: list[str], command: str, root: Path) -> tuple[str, str]
     where = [repo if "://" in repo else "https://" + (repo if repo.count("/") > 1 else "github.com/" + repo)] if repo else ["https://" + r for r in sites.remotes(access.root)]
     if rest[0] == "gist":
         where = ["https://" + "gist.github.com"]
-    site = next((re.sub(r"^\w+://", "", w)[:80] for w in where if " " in w or rest[0] == "gist" or not sites.trusts(access, w)), "")
+    site = next((re.sub(r"^\w+://", "", w)[:80] for w in where if " " in w or rest[0] == "gist" or not sites.trusts(access, w, git=True)), "")
     if not site:
         return None
     text = _values(words, "tbncmdfF", "--title", "--body", "--notes", "--comment", "--message", "--desc", "--field", "--raw-field", "--subject")

@@ -15,10 +15,7 @@ on:
     types: [completed]
 
 permissions:
-  contents: read        # check out main's scripts
-  actions: write        # read job logs; re-run failed infra jobs once per commit
-  checks: read          # job annotations (GitHub writes "exceeded the maximum execution time" there)
-  pull-requests: write  # the sticky comment
+  contents: read
 
 concurrency:
   # One at a time per PR, so two runs finishing together don't race on the same comment.
@@ -29,8 +26,13 @@ jobs:
   watch:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read        # check out main's scripts
+      actions: write        # read job logs; re-run failed infra jobs once per commit
+      checks: read          # job annotations (GitHub writes "exceeded the maximum execution time" there)
+      pull-requests: write  # the sticky comment
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false

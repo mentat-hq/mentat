@@ -71,6 +71,8 @@ def test_a_message_reaches_the_agent_with_only_the_fields_it_may_have(host):
         {"type": "approval", "id": "c1", "approved": False}]
     assert passed(host, {"type": "approval", "id": "c1", "approved": True, "remember": "chat"}) == [
         {"type": "approval", "id": "c1", "approved": True, "remember": "chat"}]
+    rule = {"type": "revoke_rule", "scope": "chat", "kind": "prefix", "rule": "docker restart", "host": "loki"}
+    assert passed(host, {**rule, "all": True}) == [rule]
 
 
 @pytest.mark.parametrize("message", [
@@ -268,7 +270,7 @@ def test_the_page_has_every_file_it_names_and_only_scripts_with_its_nonce():
     page, files = webhost.page_and_files()
     html = page("N0", "default-src 'none'")
     names = webhost.re.findall(r'(?:src|href)="/media/([^"]+)"', html)
-    assert {*names, "editor.min.js"} == set(files) and "{{" not in html  # the editor comes with the first file
+    assert {*names, "editor.min.js", "term.min.js"} == set(files) and "{{" not in html  # these come with the first file and the first terminal
     scripts = webhost.re.findall(r"<script[^>]*>", html)
     assert ' data-theme="dark">' in html  # the first drawing has it already: no flash
     assert len(scripts) == 5 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[0]

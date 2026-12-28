@@ -112,10 +112,10 @@ def _feed(pipe, text: str) -> None:
 
 def run(cmd: list[str], *, timeout: float, cancel: threading.Event | None = None, input: str | None = None,
         **kw) -> subprocess.CompletedProcess:
-    """subprocess.run with text output captured, ended by Stop too."""
+    """subprocess.run with text output captured, ended by Stop too. Never on mentat's own terminal: what it starts can be the project's program."""
     feed = {"stdin": subprocess.DEVNULL} if input is None else {"input": input}
     if cancel is None:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **feed, **kw)
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, start_new_session=True, **feed, **kw)
     if cancel.is_set():
         raise Stopped("stopped by the person")
     from .workspace import _kill_tree

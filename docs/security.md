@@ -83,7 +83,7 @@ what a command gets hold of, each night and on changes to the sandbox. Its log h
 
 | A command nobody approved | Test in `test_sietch` |
 |---|---|
-| writes only in your project, the folders you picked, `~/.npm`, the download caches of known tools (`_CACHES`, `_CACHE_VARS`) and mentat's own scratch folders | `test_a_write_outside_fails_as_before`, `test_only_known_caches_are_shared`, `test_sietch_inventory::test_nothing_unexpected_in_reach` |
+| writes only in your project, the folders you picked, the project's own `~/.cache` and `~/.npm` (kept in `~/.cache/mentat/box`, gone 30 days after the last command; models, browsers and Poetry's environments that you have are read from yours), its own environment of Poetry's and mentat's own scratch folders | `test_a_write_outside_fails_as_before`, `test_downloads_stay_in_the_project`, `test_models_that_are_there_are_read_and_new_ones_stay_in_the_project`, `test_poetrys_environments_are_there_and_the_projects_own_can_change`, `test_sietch_inventory::test_nothing_unexpected_in_reach` |
 | can't see your other projects and ordinary folders in your home folder, unless the command itself names one. Of its hidden files and folders it gets known tools and settings from a list (`_OPEN`) | `test_other_folders_and_private_files_are_not_there`, `test_only_known_tools_and_settings_are_there`, `test_words_open_only_what_they_name` |
 | finds the home folders of other people on this computer empty | `test_paths_held::test_other_peoples_home_folders_open_empty` |
 | in a made-up home folder signed in to many tools, reads none of the keys, also under names that no list knows | `test_sietch_inventory::test_nothing_unexpected_in_reach` |
@@ -99,7 +99,7 @@ what a command gets hold of, each night and on changes to the sandbox. Its log h
 `pr merge` too) when every remote is a repository you trust. A script can't call this, and push hooks still run in the sandbox: `signin.py`,
 `test_signin::test_only_to_remotes_that_the_person_trusts`, `::test_the_push_hook_runs_in_the_sandbox_and_can_stop_the_push`.
 
-**Trusted sites.** Your project's git remotes are taken over once, the first time Hands-off starts there. Only you
+**Trusted sites.** Your project's git remotes are taken over once, the first time Hands-off starts there, for git and gh alone. Only you
 add others, and only for 10 minutes after you allow it: `sites.py`, `test_sites::test_nothing_is_added_until_the_person_allows_it`, `::test_it_ends_by_itself`.
 
 **Where there is no sandbox**, mentat checks a command's text and asks more often. If it stops working during a chat, commands ask:

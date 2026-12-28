@@ -201,7 +201,7 @@ def _work_in_submodules(at: Path) -> bool:
         return False
     from . import approvals
     try:
-        argv = approvals.sandbox_argv("git status --porcelain --untracked-files=normal --ignore-submodules=none", [at.resolve()], at.resolve())
+        argv = approvals.sandbox_argv("git status --porcelain --untracked-files=normal --ignore-submodules=none", [at.resolve()], at.resolve(), apart=True)
         r = argv and subprocess.run(argv, cwd=at, capture_output=True, timeout=60)
         return not r or bool(r.returncode or r.stdout.strip())
     except (OSError, subprocess.SubprocessError):
@@ -283,6 +283,13 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
     return wt, ""
 
 
+def placed(wt: Worktree) -> bool:
+    """Is it where create() puts one, with names that git can't take for options? A chat's saved record says any path."""
+    return (wt.home.is_absolute() and wt.path.resolve().parent == (wt.home / DIR).resolve()
+            and wt.path.resolve().name == wt.path.name and not Path(wt.prefix).is_absolute() and ".." not in Path(wt.prefix).parts
+            and not wt.branch.startswith("-") and not wt.base.startswith("-"))
+
+
 def adopt(info: dict) -> Worktree | None:
     """A Worktree from to_dict(), if it still exists on disk."""
     if "trees" in info:
@@ -292,7 +299,9 @@ def adopt(info: dict) -> Worktree | None:
         wt = Worktree(path=Path(info["path"]), branch=str(info["branch"]), base=str(info["base"]),
                       home=Path(info["home"]), prefix=str(info.get("prefix") or ""),
                       detached=bool(info.get("detached")), asked=str(info.get("asked") or ""))
-    except (KeyError, TypeError):
+        if not placed(wt):
+            return None
+    except (KeyError, TypeError, ValueError, OSError, RuntimeError):
         return None
     if not (wt.path / ".git").exists():
         return None
@@ -371,7 +380,7 @@ def _add_all(at: Path) -> None:
     from . import approvals
     add = ["add", "-A", *(["--", "."] if (skip := sorted(_unborn(at, _untracked(at)))) else []), *(f":(exclude,literal){name}" for name in skip)]
     try:
-        if argv := approvals.sandbox_argv(shlex.join(["git", *add]), [at.resolve()], at.resolve()):
+        if argv := approvals.sandbox_argv(shlex.join(["git", *add]), [at.resolve()], at.resolve(), apart=True):
             r = subprocess.run(argv, cwd=at, capture_output=True, timeout=60)
             if not r.returncode or any(".git" in dirs + files and Path(top) != at for top, dirs, files in os.walk(at)):
                 return

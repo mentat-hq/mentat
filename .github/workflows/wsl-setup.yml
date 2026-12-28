@@ -37,11 +37,11 @@ jobs:
     runs-on: windows-2025  # windows-2022 has no WSL 2
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           fetch-depth: 0  # the build derives the version from the commit count
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
       - name: Build mentat
         run: uv build --wheel
       - name: Setup, then doctor on Windows and in WSL

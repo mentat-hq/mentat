@@ -17,7 +17,8 @@ import time
 import uuid
 from pathlib import Path
 from . import access as access_mod, databases, links
-from .cmdrules import GIT, command_prefix, covers
+from .cmdrules import GIT, command_prefix, covers, started
+from .startopts import starts_program
 
 
 def _has_shell_chain(command: str) -> bool:
@@ -548,7 +549,7 @@ def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
     root = acc.root if acc is not None else Path.cwd()
     try:
         p = (root / Path(str(path)).expanduser()).resolve()
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):  # ValueError: a NUL in it
         return False
     from . import sietch
     home = acc.home if acc is not None else Path.home().resolve()
@@ -679,6 +680,8 @@ def hands_off_asks(ui, command: str, _depth: int = 0, _here: Path | None = None)
             return "it copies to or from another machine"
         if prog in ("code", "code-insiders") and any("install-extension" in w for w in words):
             return "it installs or removes a VS Code extension"
+        if access_mod.leaves_by_wildcard(text) and not _shows_names_only(acc, words, heres):
+            return _BY_WILDCARD
         if why := _reaches_private(ui, every, zones, prog in _ONLY_READS and not files, heres):
             return why
         if _depth < 2 and (prog in _SHELL_PROGS or prog in ("eval", "trap")):  # bash -c 'docker ps'
@@ -838,7 +841,9 @@ def _folders_after_cd(ui, command: str, here: Path) -> dict[tuple, dict[Path, No
             plain += [] if redir or w in _SHELL_KEYWORDS or re.match(r"-.", w) else [w]
         elif ends := set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n"):
             out.setdefault(tuple(words), {})[here] = None
-            if plain[:1] == ["cd"] and len(plain) == 2:
+            if plain == ["cd"] and "-" not in words:
+                here = ui.access.home if getattr(ui, "access", None) else Path.home()
+            elif plain[:1] == ["cd"] and len(plain) == 2:
                 try:
                     to = _fill_text(ui, plain[1])
                     here = start if re.search(r"[$`*?\[]|^-", to) else (here / os.path.expanduser(to)).resolve()
@@ -866,14 +871,14 @@ def free_read(ui, path: str, kind: str) -> bool:
 
 def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool, heres: list[Path]) -> str:
     """Why these words of a command ask although it runs in the sandbox: they name credentials, a .env outside the
-    folders (not for `ls` or `test`, which don't open it), or (unless it only `reads`) a folder the sandbox leaves writable for
-    npm, uv and pip, or one that holds such a folder, like `rm -rf ~`, or a hidden folder that mentat doesn't know.
+    folders (not for `ls` or `test`, which don't open it), or (unless it only `reads`) a folder with the downloads of
+    npm, uv and pip, which the sandbox has its own of, or one that holds such a folder, like `rm -rf ~`, or a hidden folder that mentat doesn't know.
     A .env counts from `heres`, where the command runs."""
     from . import sietch
     acc = getattr(ui, "access", None)
     if acc is None:
         return ""
-    if words == ["cd"]:
+    if words[:1] == ["cd"] and all(re.match(r"-.", w) for w in words[1:]):
         return "it goes to your home folder"
     open_to_all = [(acc.home / c).resolve() for c in _HOME_CACHES]
     shell = bool(words) and Path(words[0]).name in (*_SHELL_PROGS, "eval", "trap")
@@ -1101,6 +1106,8 @@ def _hidden_path_outside(ui, word: str, zones: list[Path], at: bool = True) -> s
     fine = {"", word, "/dev/null", "/dev/zero", "/dev/urandom", *OWN_BODY_FILES}
     return next((x for x in found if x not in fine and not in_hands_off(ui, re.split(r"[*?\[]", x, maxsplit=1)[0] or ".", zones)), "")
 
+_BY_WILDCARD = "it has a wildcard that can leave your folders"
+
 def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> str:
     """Why Hands-off can't run this command without a card, in a few plain words ('' when it can)."""
     zones = (getattr(ui, "hands_off", None) or []) if zones is None else zones
@@ -1115,6 +1122,13 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
         return "its quoting can't be read"
     if why := push_overwrites(command) or _tag_push(command, getattr(ui, "access", None)):
         return f"it {why}"
+    if access_mod.leaves_by_wildcard(command):
+        return _BY_WILDCARD
+    simple: list[list[str]] = [[]]
+    for w, is_op in tokens:
+        simple.append([]) if is_op else simple[-1].append(w)
+    if any(starts_program(x) for x in simple) or any(access_mod.option_by_wildcard(text, _plain_words(text).split()) for text, _ in each_command(command)):
+        return "one of its options starts another program"
     first = True
     prog = sub = ""  # sub: the word after the program
     inline_file = True  # an interpreter that was given no script reads code from stdin: can't check it
@@ -1250,7 +1264,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
         return "its redirect syntax can't be checked"
     return "" if end_of_command() else stdin_code
 
-# Writable in the sandbox, since npm, uv and pip keep their downloads there.
+# In the sandbox a command has its own ones (sietch._box), so what it does there isn't done to the person's.
 _HOME_CACHES = (".cache", ".npm")
 
 # `git` and `gh` for commands in the sandbox: they stop a push or delete that must ask, however it was written.
@@ -1276,12 +1290,12 @@ def read_guard_log(path: str) -> str:
         return ""
 
 def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None, scratch: bool = False,
-                 keep: list[Path] = (), env: dict[str, str] | None = None, own: frozenset[str] = frozenset()) -> list[str] | None:
+                 keep: list[Path] = (), env: dict[str, str] | None = None, own: frozenset[str] = frozenset(), apart: bool = False) -> list[str] | None:
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
-    folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
+    folders, a private TMPDIR and caches (npm, uv, pip) of the project's own. Catches what a word check can't see, like a
     script the model just wrote. It doesn't see the person's other folders or programs (sietch.py), except the
     folders in `keep`. `env`: what it starts with, and `own`
-    the names that the project sets in it. None when bwrap isn't installed or can't make namespaces here."""
+    the names that the project sets in it. `apart`: without mentat's terminal, for a caller that starts it on there. None when bwrap isn't installed or can't make namespaces here."""
     if isinstance(zones, ReadOnly):
         return _read_only_argv(command, zones, cwd)
     if not sandbox_ready():
@@ -1311,15 +1325,16 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     if tmp:
         argv += _scratch_binds(boxed=True) if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp, "--setenv", "npm_config_logs_dir", f"{tmp}/npm-logs"]  # the usual place opens empty
-    extra = [home / ".npm"]  # ~/.cache is sietch.view's
-    extra += repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
+    extra = repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
     for z in [*zones, *nested, *extra]:
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
     argv += [*back, *settings]
     holds.HOLDS.hold(argv[argv.index(exe):], settings, later)
-    argv += ["--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    argv += [*(["--new-session"] if apart else []), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    command = f"exec </dev/null\n{command}" if apart else command
     first = 'PATH="$0:$PATH"; export PATH; ' if _guard_ready() else ""
+    first += sietch.links_to_data(front, home)
     if net:
         first += roomnet.java(net.port)
     return argv + ([first + 'exec /bin/sh -c "$1"', str(_GUARD), command] if first else [command])
@@ -1343,9 +1358,12 @@ def _sandbox_tmp() -> str:
     because /tmp is memory on many machines and filled up. It goes when mentat ends."""
     return _own_folder(_SANDBOX_TMP)
 
-def _sandbox_cache() -> str:
-    """The same for ~/.cache. Never inside a folder that a command can write: it could put a link in its place."""
-    return _own_folder(_SANDBOX_CACHE)
+def _sandbox_cache(project: str) -> str:
+    """The same for what no list knows in ~/.cache, one per project. Never inside a folder that a command can write: it could put a link in its place."""
+    if not (top := _own_folder(_SANDBOX_CACHE)):
+        return ""
+    os.makedirs(at := os.path.join(top, project or "none"), exist_ok=True)
+    return at
 
 def _own_folder(kept: list[str]) -> str:
     if kept and not os.path.isdir(kept[0]):
@@ -1665,10 +1683,28 @@ def each_command(command: str) -> list[tuple[str, bool]]:
     """Every place in the text where a command starts (see _commands), with the code that an interpreter gets on stdin."""
     return _commands(stdin_code(command))
 
+_ANSI_QUOTED = re.compile(r"\$'((?:\\.|[^'\\])*)'", re.S)
+_ANSI_ESCAPE = re.compile(r"\\(?:x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|([0-7]{1,3})|c(.)|(.))", re.S)
+
+def _ansi(m: re.Match) -> str:
+    """What bash makes of $'...', in plain quotes."""
+    def one(e: re.Match) -> str:
+        code = int(e[1] or e[2] or e[3], 16) if e[1] or e[2] or e[3] else int(e[4], 8) if e[4] else 0
+        if e[5]:  # \cJ is a new line
+            return chr(ord(e[5]) & 31 or 32)
+        return {"n": "\n", "t": "\t", "r": "\r"}.get(e[6], e[6]) if e[6] else chr(code) if 0 < code < 0x110000 else " "
+    return shlex.quote(_ANSI_ESCAPE.sub(one, m[1]))
+
 def _commands(command: str, data: bool = False) -> list[tuple[str, bool]]:
     """Every place in the text where a command starts, and whether a pipe feeds it: chains, pipes, new lines,
     (...), $(...), `...`, and what follows words like `time`. Unlike split_chain it never gives up. Only for
     asking or refusing more: it is not an exact shell parser. For `data` (a heredoc's text) only its $(...) and `...`."""
+    parts = _read_commands(command, data)
+    if "$'" in command and not data:  # bash reads \\' in $'...' as a quote in the text, dash as its end: both ways count
+        parts = list(dict.fromkeys(parts + _read_commands(_ANSI_QUOTED.sub(_ansi, command), False)))
+    return parts
+
+def _read_commands(command: str, data: bool) -> list[tuple[str, bool]]:
     out: list[tuple[str, bool]] = []
     cur: list[str] = []
     stack: list[tuple] = []  # for each open ( $( or `: which, where, and the text and state to go back to
@@ -1741,13 +1777,45 @@ def _commands(command: str, data: bool = False) -> list[tuple[str, bool]]:
 def _plain_words(text: str) -> str:
     return " ".join(re.sub(r"['\"\\]", "", text).split())
 
+_SAME_WORD = {("npm", x): y for y, xs in {"install": "i in ins inst insta instal add isntall", "uninstall": "un unlink remove rm r", "test": "t tst",
+                                          "update": "up upgrade udpate", "ci": "clean-install ic", "run": "run-script rum urn", "exec": "x"}.items() for x in xs.split()}
+_SAME_WORD |= {("pnpm", x): y for x, y in {"i": "install", "rm": "remove", "un": "remove", "uninstall": "remove", "up": "update", "t": "test"}.items()}
+
+_GIT_VALUES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"}
+
+def _spellings(text: str, loose: bool = True) -> list[str]:
+    """The text in the ways a preset's `ask` list may name it: without the program's folder, options before the action, or
+    `uv run` in front, and with npm's short words written out. `loose` also leaves out every option, with and without its value."""
+    try:
+        words = shlex.split(text)
+    except ValueError:
+        words = _plain_words(text).split()
+    if not words:
+        return []
+    out = [words]
+    if (inner := started(words)) and inner != words:
+        out.append(inner)
+    for w in list(out):
+        prog, rest = re.sub(r"^python3(?:\.\d+)?$", "python", w[0].rpartition("/")[2]), w[1:]
+        if prog == "git":
+            while rest and rest[0].startswith("-"):
+                if rest[0] == "-c" and (alias := re.match(r"(?i)alias\.[^=]*=!?(.*)", " ".join(rest[1:2]), re.S)):
+                    out += [["git", *alias[1].split()], alias[1].split()]  # `git -c alias.c=commit c`
+                rest = rest[2 if rest[0] in _GIT_VALUES else 1:]
+        ways = [rest]
+        if loose and prog not in ("git", "python"):
+            ways += [[x for x in rest if not x.startswith("-")], [x for x, before in zip(rest, ["", *rest]) if not x.startswith("-") and not re.match(r"-[^=]*$", before)]]
+        out += [[prog, _SAME_WORD.get((prog, r[0]), r[0]), *r[1:]] if r else [prog] for r in ways]
+    return list(dict.fromkeys(" ".join(" ".join(w).split()) for w in out))
+
 def preset_asks(ui, command: str) -> bool:
     """Auto mode's preset says this command always asks (its `ask` list), even if the safe allowlist would run it."""
     p = getattr(ui, "auto_preset", None)
     if not p or not getattr(ui, "auto_edit", False) or not p.get("ask"):
         return False
-    parts = [_plain_words(x) for x in [command, *(text for text, _ in each_command(command))]]
-    return any(re.match(re.escape(_plain_words(a)) + r"(?=[\s<>]|$)", x) for a in p["ask"] for x in parts)
+    parts = {y for x in [command, *(text for text, _ in each_command(command))] for y in _spellings(x)}
+    asks = {y for a in p["ask"] for y in (_plain_words(a), *_spellings(a, loose=False))}
+    return any(re.match(re.escape(a) + r"(?=[\s<>]|$)", x) for a in asks if a for x in parts)
 
 def preset_runs(ui, command: str) -> bool:
     """Auto mode's preset lets this command run without a card."""

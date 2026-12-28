@@ -27,6 +27,9 @@ _CHECKED = {"data-raw", "form-string", "data", "data-ascii", "data-binary", "dat
 _SIGNS_IN = re.compile(r"(?:authorization|[\w-]*(?:token|key|auth)):", re.I)
 _FORM_FILE = re.compile(r"[\w.-]+=[@<]([\w ./-]+)(?:;(?:type=[\w/.+-]+|filename=[\w.-]+))*")
 _SECRET = re.compile(r"\.?kubeconfig.*|.+\.(tfstate|tfvars|jks|ovpn)(\..+)?|.*(service[-_]?account|client[-_]?secret|credentials?|secrets?)\b.*", re.I)
+_NOT_ALONE = re.compile(r"(?<![\\&])&&(?!&)|(?<!\\)>&[12](?=[\s;|&]|$)")  # any other & may start something beside it
+_READER = r"\s*(?:jq|head|tail|grep|wc|cat)(?=[ \n;]|$)(?:[^;|&<>`$()\n\\'\"]|'[^'\n]*'|\"[^\"`$\\\n]*\")*"
+_READERS = re.compile(rf"{_READER}(?:\|{_READER})*(?:[;\n]|&&|$)")
 _MOVES = ("CURL_HOME", "HOME", "XDG_CONFIG_HOME", "LD_PRELOAD", "PATH", "SSLKEYLOGFILE")  # and *_proxy: where curl gets its settings
 _FORM_TEXT = re.compile(r"[\w.-]+=(?![@<(\"])[^;]*")
 
@@ -36,9 +39,17 @@ trying = threading.local()  # .site: count this one as trusted too. .seen: the s
 def rest(access, command: str) -> str:
     """The command without the plain curls at its start that only send to trusted sites. Those need no card."""
     start = command
-    while (first := _words(command)) and _fine(access, first[0]):
+    while (first := _words(command)) and _fine(access, first[0], _beside(command, first[1])):
         command = command[first[1]:]
     return start if command != start and _moved(access) else command
+
+
+def _beside(command: str, end: int) -> str:
+    """What runs at the same time as the program that ends here: "|" what reads its answer, "&" anything, "" nothing or one that only reads."""
+    sign, then = re.search(r"[;|&\n]*\Z", command[:end])[0], command[end:]
+    if "&" in _NOT_ALONE.sub("", sign + then if re.match(r"&&|\|", sign) else sign):  # `a && b &` puts both there
+        return "&"
+    return "|" if re.match(r"\|(?!\|)", sign) and not _READERS.match(then) else ""
 
 
 def _moved(access) -> bool:
@@ -107,8 +118,8 @@ def _words(command: str) -> tuple[list[tuple[str, bool]], int] | None:
     return None if bad else (words, n)
 
 
-def _fine(access, words: list[tuple[str, bool]]) -> bool:
-    if not words or words[0] != ("curl", False):
+def _fine(access, words: list[tuple[str, bool]], beside: str = "") -> bool:
+    if not words or words[0] != ("curl", False) or beside == "&":
         return False
     places, i = [], 1
     while i < len(words):
@@ -138,9 +149,13 @@ def _fine(access, words: list[tuple[str, bool]]) -> bool:
             return False  # what a variable holds can be anything
         if opt == "url":
             places.append(value)
-        elif opt in _CHECKED and not _value(access, opt, value):
+        elif opt in _CHECKED and (beside and _names_file(opt, value) or not _value(access, opt, value)):
             return False
     return bool(places) and all([_place(access, p) for p in places])
+
+
+def _names_file(opt: str, value: str) -> bool:
+    return opt == "upload-file" or opt == "form" and _FORM_FILE.fullmatch(value) is not None or opt in ("data", "data-ascii", "data-binary", "json") and value.startswith("@") or opt == "data-urlencode" and re.match(r"[^=@]*@", value) is not None
 
 
 def _place(access, address: str) -> bool:

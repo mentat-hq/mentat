@@ -6,7 +6,7 @@ description: Set up uv with its cache, in two tries
 runs:
   using: composite
   steps:
-    - uses: astral-sh/setup-uv@v7
+    - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
       id: first
       continue-on-error: true
       with:
@@ -17,7 +17,7 @@ runs:
       run: |
         echo "::warning::uv could not be set up, trying once more"
         sleep 20
-    - uses: astral-sh/setup-uv@v7
+    - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
       if: steps.first.outcome == 'failure'
       with:
         enable-cache: true
