@@ -654,8 +654,10 @@ def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) 
     if r.dry_run:
         r.run([*install, f"mentat-{version}-py3-none-any.whl"])
         return 0
+    starter = None
     if back:
-        from . import starter  # now: after the install its file is the older version's
+        with contextlib.suppress(Exception):  # a mentat whose page is broken goes back too
+            from . import starter  # now: after the install its file is the older version's
     was = release.mark(__version__) if release.installed() else "-"
     print(f"  {'Going back from' if back else 'Updating'} mentat {__version__} to {version}", flush=True)
     try:
@@ -669,14 +671,20 @@ def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) 
     env = {k: v for k, v in os.environ.items() if k != release.FROM}
     if back:
         release.left(__version__)
-        starter.forget()  # the older one makes its own, maybe under other names
+        if starter:
+            starter.forget()  # the older one makes its own, maybe under other names
     else:
         env[release.FROM] = was
+        with contextlib.suppress(OSError):
+            release.replaced(was, version)  # the new one notes it as well, but may break before that and then needs the way back
     try:
-        return subprocess.run([str(_installed_mentat() or "mentat"), "update", "--ext-only"], env=env).returncode
+        done = subprocess.run([str(_installed_mentat() or "mentat"), "update", "--ext-only"], env=env).returncode
     except OSError as e:
         bad(f"mentat {version} is installed, but it didn't start ({e}). In a new terminal, run: mentat update --ext-only")
         return 1
+    if done and not back and release.before(version):
+        bad(f"mentat {version} is installed, but its setup didn't finish (see above). To go back to {__version__}: mentat update --back")
+    return done
 
 
 def _replaced() -> None:
