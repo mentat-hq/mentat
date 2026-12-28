@@ -115,22 +115,29 @@ jobs:
             echo "::error::what a release said would change"; exit 1
           fi
       - name: Publish
+        id: publish
         if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref_type == 'tag')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd site
           if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
-          git commit -q -m "$TAG" && git push -q origin HEAD:refs/heads/gh-pages
+          git commit -q -m "$TAG"
+          git push -q origin HEAD:refs/heads/gh-pages
+          echo "pushed=true" >>"$GITHUB_OUTPUT"
       - name: Bring it online
         if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref_type == 'tag')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |  # GitHub Pages doesn't notice a push with this token, so ask it to build, also when nothing was new
-          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status || echo "::warning::GitHub refused to build the site"
+          PUSHED: ${{ steps.publish.outputs.pushed }}
+        run: |  # GitHub builds the site after a push. Asked for a second build beside it, it cancels one: a red cross on the branch
+          ask=1; [ "$PUSHED" != true ] || ask=13  # at once when nothing was new, else only if two minutes brought nothing
           at="${TAG#v}/"; [ -d "site/$at" ] || at=""  # a release without notes has no page, only its line in the list
           url="https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}/$at"
           for try in $(seq 48); do
+            if [ "$try" = "$ask" ]; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status || echo "::warning::GitHub refused to build the site"
+            fi
             if curl -sf -m 8 "$url?$GITHUB_RUN_ID-$try" | cmp -s - "site/${at}index.html"; then
               echo "::notice::online: $url"; exit 0
             fi
