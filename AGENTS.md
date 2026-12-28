@@ -23,6 +23,7 @@ Max 3000 characters (all mentat reads).
 - **Local-only:** 127.0.0.1 / localhost / ::1.
 - **Fail fast:** kill rule + end date, cheapest first, then on or gone (docs/testing.md).
 - **Any hardware:** any machine, yours too, may be gone tomorrow. Avoid relying on one.
+- **Release notes:** users notice it? Add `notes/<topic>.md` (notes/README.md), else label `no-note`.
 - **Naming:** lowercase `mentat`, `orchestrator`, `worker`.
 - **Hooks:** per clone `git config core.hooksPath .githooks`; no --no-verify.
 - **Privacy:** no personal emails in requests; repo-local git identity; no firewall changes.

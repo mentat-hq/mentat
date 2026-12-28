@@ -1,0 +1,93 @@
+"""The release notes: the files in notes/, and what scripts/release_notes.py makes of them."""
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import release_notes as rn  # noqa: E402
+
+FILES = [p for p in sorted((ROOT / "notes").glob("*")) if p.name != "README.md"]
+LIST = "## What's Changed\n" + "\n".join(f"* {t} by @x in https://github.com/mentat-hq/mentat/pull/{n}" for t, n in
+                                         [("Dark cards", 1), ("CI: faster", 2), ("A refactor", 3), ("Links", 4), ("Half done", 5)]) + "\n"
+
+
+@pytest.mark.parametrize("path", FILES, ids=lambda p: p.name)
+def test_every_note_can_be_released(path):
+    assert rn.is_note(f"notes/{path.name}"), "a note is notes/<topic>.md"
+    try:
+        rn.parse(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        pytest.fail(f"{path.name}: {e} (notes/README.md)")
+
+
+@pytest.mark.parametrize("raw, why", [
+    ("kind: other\n\nA title", "kind is one of"), ("A title", "isn't one of the lines"), ("kind: new\nkind: new\n\nA title", "at most once"),
+    ("kind: new\n\nA title.", "no full stop"), ("kind: new\n\n" + "a" * 91, "90 characters"), ("kind: new", "a title"),
+    ("kind: new\n\nA\nb\nc", "a title"), ("kind: new\n\nA\n- b\nc", "a title"), ("kind: new\n\nA\n- b\n- b\n- b\n- b", "3 bullets"),
+    ("kind: new\n\nA\n" + "b" * 221, "over 220"), ("kind: new\n\nA <img>", "no HTML"), ("kind: new\nwhere: nowhere\n\nA", "no id"),
+    ("kind: new\ntop: maybe\n\nA", "yes or no"), ("kind: new\ncovers: 1,2\n\nA", "numbers"), ("kind: security\n\nThe hole was here", "no text"),
+])
+def test_a_broken_note_says_why(raw, why):
+    with pytest.raises(ValueError, match=why):
+        rn.parse(raw)
+
+
+@pytest.mark.parametrize("files, labels, needed", [
+    (["src/mentat/cli.py"], set(), True), (["ui/src/app/a.ts", "tests/a.py"], set(), True), (["install.sh"], set(), True),
+    (["src/mentat/cli.py", "notes/a.md"], set(), False), (["src/mentat/cli.py", "notes/README.md"], set(), True),
+    (["src/mentat/cli.py"], {"no-note"}, False), (["docs/a.md", "scripts/a.py", "tests/a.py"], set(), False),
+])
+def test_what_needs_a_note(files, labels, needed):
+    assert rn.needs(files, labels) is needed
+
+
+def test_the_text_of_a_release():
+    notes = [rn.parse(x) for x in ("kind: new\ntop: yes\n\nBig\nWords.\n- point", "kind: fixed\n\nTyped text stays\nAlways.\n- even here",
+                                   "kind: new\nready: no\ncovers: 5\n\nSecret plan", "kind: security")]
+    pulls = {1: ["src/mentat/a.py"], 2: ["scripts/a.py"], 3: ["src/mentat/b.py"], 4: ["src/mentat/c.py", "notes/links.md"], 5: ["src/mentat/d.py"]}
+    got = rn.text(notes, pulls, LIST, {3})
+    assert got == (f"{rn.SAFER}\n\n### Big\nWords.\n\n- point\n\n### Fixed\n- **Typed text stays.** Always.\n  - even here\n\n"
+                   f"### Also changed\n- Dark cards (#1)\n\n<details><summary>All 5 changes</summary>\n\n{LIST.strip()}\n\n</details>\n")
+    assert "(#1)" in rn.text([], {}, LIST, set())  # a pull request that git doesn't name is not left out
+    assert rn.text([], pulls, LIST, set()).startswith("### Changed\n- Dark cards (#1)\n- A refactor (#3)\n- Half done (#5)\n\n<details>")
+
+
+def test_only_the_three_newest_are_highlights():
+    got = rn.text([rn.parse(f"kind: new\ntop: yes\n\nThing {i}") for i in range(4)], {}, LIST, set())
+    assert got.count("### Thing") == 3 and "### New\n- **Thing 3.**" in got
+
+
+def test_what_is_new_since_a_release(tmp_path):
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@local", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    def commit(subject, **files):
+        for name, words in files.items():
+            (tmp_path / "notes" / f"{name}.md").write_text(f"kind: new\n\n{words}\n")
+        git("add", "-A")
+        git("commit", "-qm", subject)
+    (tmp_path / "notes").mkdir()
+    git("init", "-q")
+    commit("Old (#1)", old="Old", grows="Half")
+    git("tag", "v1")
+    commit("Grows (#2)", grows="Whole", gone="Gone")
+    commit("Newest (#3)", newest="Newest")
+    (tmp_path / "notes" / "gone.md").unlink()
+    commit("Not after all (#4)", old="Old\n")  # the same words are no news
+    notes, pulls = rn.since("v1", tmp_path)
+    assert [n.title for n in notes] == ["Newest", "Whole"]
+    assert {n: sorted(f) for n, f in pulls.items()} == {2: ["notes/gone.md", "notes/grows.md"], 3: ["notes/newest.md"], 4: ["notes/gone.md", "notes/old.md"]}
+
+
+def test_a_note_is_started_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(rn, "ROOT", tmp_path)
+    (tmp_path / "notes").mkdir()
+    path = rn.start("typed-text", "Typed text stays.")
+    assert rn.parse(path.read_text()) == rn.Note("fixed", "Typed text stays")
+    for topic in ("typed-text", "Two Words", "../out"):
+        with pytest.raises(ValueError):
+            rn.start(topic, "A title")

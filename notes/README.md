@@ -1,0 +1,21 @@
+# Release notes, one file per change
+
+A pull request that a user of mentat would notice adds `notes/<topic>.md`, or edits the one of the same feature.
+Start it with `python3 scripts/release_notes.py new <topic> "What a user sees"`. The release puts them together by itself.
+
+    kind: new
+    where: update-back
+
+    Settings can go back to the mentat before
+    Your chats and settings stay as they are.
+    - At most 3 bullets, for what people should know.
+
+- **kind:** `new`, `better`, `fixed`, `know` (something to look out for) or `security`.
+- **Title:** what the user can do now, in plain words, at most 90 characters, no sign at its end. Then at most one line of text.
+- **Optional lines:** `where:` an id from `src/mentat/capabilities.json`. `top: yes` for a highlight, at most 3 per release.
+  `ready: no` while the feature is unfinished: the last pull request takes it out. `covers: 1414 1415` for earlier pull requests.
+- **security:** only the kind, no text, a new file each time, and a name that gives nothing away. The release says one
+  fixed sentence. What users see differently, such as a new question, is a note of its own that doesn't say why.
+- **Nothing to notice** (a refactor, a test)? Add the label `no-note`. Changes outside `src/mentat/`, `ui/src/` and the
+  install scripts need neither.
+- Files stay after the release. New words in one bring the whole note into the next release again, so correct typos before it.
