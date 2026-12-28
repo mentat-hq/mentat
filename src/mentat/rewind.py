@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import time
 
+from . import runsteps
 from . import worktree as worktree_mod
 
 SUMMARY = "Summary of earlier work"
@@ -143,7 +144,10 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
                 emit({"type": "checkpoint", "branch": orchestrator.worktree.branch, **cps[-1],
                       "restored": p["target"]})
         elif orchestrator is None or orchestrator.worktree is None:
-            note = _undo_in_place(agent, i) or note
+            try:
+                note = _undo_in_place(agent, i) or note
+            except runsteps.NotAll as e:
+                return False, f"Not everything is back yet, so do it again when this is solved: {e}"
     else:
         note = "files kept"
     if hasattr(agent, "chat_record"):
@@ -168,11 +172,10 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
 
 
 def _undo_in_place(agent, i: int) -> str:
-    """Without a worktree: undo the file edits of every turn from message i on (kept in memory for this session)."""
-    undo_idx = len(agent.ws.undo)
-    while getattr(agent, "checkpoints", None) and agent.checkpoints[-1][0] >= i:
-        undo_idx = min(undo_idx, agent.checkpoints.pop()[1])     # an /undo may have gone below a later turn's start
-    done, kept = agent.ws.undo_to(undo_idx)
+    """Without a worktree: undo what every turn from message i on did to the files."""
+    # min: an /undo may have gone below a later turn's start
+    undo_idx = min([len(agent.ws.undo), *(undo for at, undo in getattr(agent, "checkpoints", None) or [] if at >= i)])
+    done, kept = runsteps.back(agent.ws, agent.messages[i:], undo_idx)
     return "; ".join(filter(None, ["files rolled back" if done else "", kept]))
 
 
@@ -228,6 +231,6 @@ def rollback(agent, orchestrator=None) -> str:
     risks = plan(orchestrator, agent.messages[i])["risks"]
     ok, note = rewind(agent, orchestrator, i)
     if not ok:
-        return f"nothing changed: {note}"
+        return note if note.startswith("Not everything") else f"nothing changed: {note}"
     note = "" if note.startswith("files kept") else note        # that there was no worktree says nothing here
     return " ".join([f"rolled back last turn ({note or 'no file edits to revert'})" if note or not risks else "rolled back last turn.", *risks])

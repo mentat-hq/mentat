@@ -48,6 +48,9 @@ Your settings are in `~/.config/mentat/settings.json`. An option such as
 `/help` lists every command and key. The ones you need most: `/mode` (ask, edit, auto, hands-off), `/model`, `/resume` (older chats),
 `/undo`, `/rollback`, `/thoughts` (the model's thinking of the last run), `/paste` (a copied picture) and `/clear` (new chat).
 
+`/rollback` takes back all that the last request did to the project's files, also what commands changed or deleted, and still
+can after you closed mentat ([its limits](security.md)). A file that someone changed since stays as it is.
+
 `/copy` copies the last answer. `/quote` starts your next message with it. `/edit` undoes the last turn and its file
 edits at once, like `/rollback`, and puts your message back in the input to change and send again.
 
