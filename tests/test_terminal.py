@@ -57,6 +57,7 @@ def home(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / "dev/shop").mkdir(parents=True), (home / ".ssh").mkdir()
     (home / ".ssh/id_x").write_text("k3y"), (home / ".bashrc").write_text("PS1='mine> '\nalias hi='echo hello $((40+2))'\nexport MY_TOKEN=k3y\n")
+    monkeypatch.setattr(terminal.ownterminal, "there", lambda: False)
     monkeypatch.setenv("HOME", str(home))
     account("/bin/bash", home, monkeypatch)
     sietch.ROOM.end()
@@ -173,6 +174,36 @@ def test_a_program_in_the_background_counts(page):
     until(lambda: not page.host.busy())
     page.run("sleep 4242 & (setsid tail -f /dev/null &); echo EN''D", "END")
     until(lambda: "sleep" in (busy := page.host.busy()) and "tail" in busy and busy.endswith("still run in the terminal. End them first."))
+
+
+@real
+def test_what_your_settings_start_does_not_count(page, home):
+    (home / ".bashrc").write_text("(setsid sleep 4243 &)\nPS1='mine> '\n")
+    page.open()
+    page.run("echo EN''D", "END")
+    until(lambda: ours())
+    assert not page.host.busy()
+    page.run("sleep 4244 & echo EN''D", "END")
+    until(lambda: page.host.busy() == "sleep still runs in the terminal. End it first.")
+
+
+@real
+def test_opened_while_the_last_one_ends(page):
+    page.open()
+    page.run("echo EN''D", "END")
+    old = page.host.terminal.shell
+    with page.host.terminal.lock:  # it can't be over in between
+        old.end()
+        page.send("open", rows=24, cols=80), page.send("keys", text="for the old one", n=99)
+    until(lambda: page.host.terminal.shell not in (old, None) and page.on())
+    page.n = 0
+    page.run("echo NE''W", "NEW")
+    assert "for the old one" not in page.text()
+
+
+def test_a_page_that_was_cut_off_hears_that_no_shell_is_left(page):
+    page.host.on_message({"type": "webview_ready"})
+    assert page.why() == ""
 
 
 @real

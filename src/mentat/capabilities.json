@@ -657,6 +657,15 @@
     "event:project_forget",
     "event:folders"
    ]
+  },
+  {
+   "id": "terminal",
+   "cli": [],
+   "ui": [
+    "event:term_own"
+   ],
+   "exempt": "ui-only",
+   "reason": "who uses the CLI is in a terminal already"
   }
  ]
 }
