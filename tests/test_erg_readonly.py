@@ -28,7 +28,9 @@ def test_anything_else_is_refused(sql):
 @pytest.mark.parametrize("sql", [
     "SELECT v.a, w.b FROM (VALUES (1, 2)) v(a, b) JOIN (SELECT 1 a) AS [w]([b]) ON w.b = v.a", "WITH x (a) AS (SELECT 1), [y] ([a]) AS (SELECT 2) SELECT x.a FROM x, y", "SELECT TOP (5) UPPER(a) b FROM db.dbo.lots WITH (NOLOCK)",
     "SELECT CAST(a AS decimal(9, 2)) a, CONVERT(varchar(10), b, 120) b, PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY c) OVER (PARTITION BY d) m FROM t", "SELECT a FROM t GROUP BY GROUPING SETS ((a), ())",
-    "SELECT j.a FROM t CROSS APPLY OPENJSON(t.x) WITH (a nvarchar(50) '$.a') j", "SELECT [dbo].[t].[a], t.größe FROM [db].[dbo].[t] t", "SELECT s.value v FROM t CROSS APPLY STRING_SPLIT(t.x, ',') s", "SELECT 1.5 a, .5 b, a.b c FROM a"])
+    "SELECT j.a FROM t CROSS APPLY OPENJSON(t.x) WITH (a nvarchar(50) '$.a') j", "SELECT [dbo].[t].[a], t.größe FROM [db].[dbo].[t] t", "SELECT s.value v FROM t CROSS APPLY STRING_SPLIT(t.x, ',') s", "SELECT 1.5 a, .5 b, a.b c FROM a",
+    "SELECT id FROM sales WHERE maß IN (1, 4) AND qualité BETWEEN (1) AND (5)", "SELECT т.цена, т.имя, т.город FROM таблица т WITH (NOLOCK)", "SELECT a FROM t ORDER BY a OFFSET 0 ROWS FETCH NEXT (10) ROWS ONLY", "SELECT PARSENAME(a, 1) b FROM t TABLESAMPLE (10 PERCENT)",
+    "SELECT STUFF((SELECT ',' + b FROM t FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 1, '') l"])
 def test_functions_that_only_read_and_names_of_tables_pass(sql):
     assert one(sql) == sql
 
@@ -37,7 +39,9 @@ def test_functions_that_only_read_and_names_of_tables_pass(sql):
     "SELECT * FROM srv.db.dbo.lots", "SELECT * FROM [srv] . [db]..lots", "SELECT * FROM \"srv\".db.dbo.lots", "SELECT * FROM srv...lots", "SELECT * FROM srv.dbö.dbo.lots", "SELECT * FROM srv./* x */db.dbo.lots",
     "SELECT * FROM sys.fn_trace_gettable('/tmp/a.trc', 1)", "SELECT * FROM fn_get_audit_file('//host/share/*', NULL, NULL)", "SELECT * FROM ::fn_dblog(NULL, NULL)", "SELECT * FROM [sys].[fn_xe_file_target_read_file]('x', NULL, NULL, NULL)",
     "SELECT dbo.cleanup(1) a", "SELECT [dbo].[cleanup](1) a", "SELECT dbo.öabs(1) a", "SELECT \"cleanup\"(1) a", "SELECT TOP (5) cleanup(1) a", "SELECT TOP (5) [cleanup](1) a", "SELECT a, cleanup(nolock) b FROM t", "SELECT col.Write(1) a FROM t",
-    "SELECT dbo.cleanup/* x */(1) a", "SELECT PWDCOMPARE('a', b) c FROM t", "SELECT * FROM lots WITH (TABLOCKX)", "SELECT * FROM lots WITH (UPDLOCK, HOLDLOCK)", "SELECT (1 a", "SELECT a FROM t CROSS APPLY cleanup(a)"])
+    "SELECT dbo.cleanup/* x */(1) a", "SELECT PWDCOMPARE('a', b) c FROM t", "SELECT * FROM lots WITH (TABLOCKX)", "SELECT * FROM lots WITH (UPDLOCK, HOLDLOCK)", "SELECT (1 a", "SELECT a FROM t CROSS APPLY cleanup(a)",
+    "SELECT dbo.cleanup\u200b(1) a", "SELECT NEXT\u200bVALUE FOR dbo.s a", "SELECT NE\u0349XT VALUE FOR dbo.s a", "SELECT a FROM lots WITH (TAB\u0349LOCKX)", "SELECT dbo.cleanup\u0349(1) a", "SELECT dbo.cleanup\uff12(1) a", "SELECT a FROM srv\uff11.db.dbo.lots",
+    "SELECT a FROM lots WITH (SERIALIZABLE)", "SELECT a FROM lots WITH (REPEATABLEREAD)", "SELECT v FROM subtract(1)", "SELECT dbo.value(1) a"])
 def test_what_could_do_more_than_read_is_refused(sql):
     """Files of the server, another server, functions of its owner, and locks that stop others."""
     with pytest.raises(ReadError):

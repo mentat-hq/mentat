@@ -9,21 +9,21 @@ from __future__ import annotations
 import re
 
 # One piece of a query at a time, from left to right, as the server takes it apart. Comments in comments need counting, so they aren't here.
-_PIECE = re.compile(r"""(?s)(?P<closed>'(?:[^']|'')*'|"(?:[^"]|"")*"|\[(?:[^\]]|\]\])*\])|(?P<space>\s+|--[^\r\n]*)|(?P<word>[A-Za-z_@#][A-Za-z0-9_@#$]*)"""
-                    r"""|(?P<number>0[xX][0-9a-fA-F]*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d*)?)|(?P<mark>.)""")
-_ODD = re.compile("[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f-\x9f\u2028\u2029]")  # who knows where the server ends a line
+_PIECE = re.compile(r"""(?s)(?P<closed>'(?:[^']|'')*'|"(?:[^"]|"")*"|\[(?:[^\]]|\]\])*\])|(?P<space>\s+|--[^\r\n]*)|(?P<word>(?:[A-Za-z_@#]|[^\x00-\x7f\s])(?:[A-Za-z0-9_@#$]|[^\x00-\x7f\s])*)"""
+                    r"""|(?P<number>0[xX][0-9a-fA-F]*|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]*)?)|(?P<mark>.)""")
+_ODD = re.compile("[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f-\x9f\u200b\u2028\u2029]")  # who knows where the server ends a line or a word
 # SQL Server keeps these words for itself, so no column can be called that without brackets
 _CHANGES = {
     "into", "add", "insert", "update", "delete", "merge", "truncate", "drop", "create", "alter", "exec", "execute", "grant", "revoke", "deny",
     "backup", "restore", "bulk", "dbcc", "kill", "shutdown", "reconfigure", "use", "set", "declare", "begin", "commit", "rollback", "save", "if",
     "while", "goto", "print", "raiserror", "waitfor", "checkpoint", "revert", "setuser", "readtext", "writetext", "updatetext", "open", "close",
     "deallocate", "return", "dump", "load", "openrowset", "openquery", "opendatasource",
-    "updlock", "xlock", "tablock", "tablockx", "holdlock"}  # and these hints keep others from writing
+    "updlock", "xlock", "tablock", "tablockx", "holdlock", "serializable", "repeatableread"}  # and these hints keep others from writing
 _HARMLESS = {("merge", "join"), ("merge", "union"), ("use", "hint")}
 # Words of the language that a parenthesis may follow
-_LANGUAGE = set("""all and any apply as between by case contained cube distinct else escape except exists for from group grouping having hint in inner intersect join
-    index like not offset on option or order over path percent pivot raw rollup root select sets some system system_time then top union unpivot using values when
-    where with within add subtract
+_LANGUAGE = set("""all and any apply as between by case contained cube distinct else escape except exists first for from group grouping having hint in inner intersect join
+    index like next not offset on option or order over path percent pivot raw rollup root select sets some system system_time tablesample then top union unpivot using values when
+    where with within
     bigint binary bit char character date datetime datetime2 datetimeoffset dec decimal float int integer money nchar numeric nvarchar real smalldatetime
     smallint smallmoney sysname time tinyint uniqueidentifier varbinary varchar""".split())
 # Functions that come with SQL Server and only compute, or say something about the database that this sign-in may see anyway
@@ -43,8 +43,8 @@ _READS = set("""approx_count_distinct approx_percentile_cont approx_percentile_d
     generate_series contains containstable freetext freetexttable
     col_length col_name columnproperty databasepropertyex db_id db_name has_perms_by_name index_col indexproperty is_member is_rolemember is_srvrolemember
     object_id object_name object_schema_name objectproperty objectpropertyex original_login schema_id schema_name serverproperty suser_name suser_sname
-    type_id type_name typeproperty user_id user_name""".split())
-_NAME = re.compile(r"[^\W\d][\w@#$]*|[@#][\w@#$]*|\[\]")
+    type_id type_name typeproperty user_id user_name app_name host_name parsename""".split())
+_NAME = re.compile(r"(?:[a-z_@#]|[^\x00-\x7f]).*|\[\]")
 
 
 class ReadError(RuntimeError):
@@ -87,18 +87,20 @@ def _calls(words: list[str]) -> None:
     ends, dots = {start: end for end, start in closes.items()}, 0
     for i, word in enumerate(words):
         before, after = words[i - 1] if i else "", words[i + 1] if i + 1 < len(words) else ""
-        name, plain = bool(_NAME.fullmatch(word)), word.isascii() and before.isascii()  # a letter like ö is a piece of its own here
-        dots = dots + 1 if word == "." else 0 if plain and before != "." else dots
+        name = bool(_NAME.fullmatch(word))
+        dots = dots + 1 if word == "." else 0 if before != "." else dots
         if dots > 2:
-            raise ReadError("A name with four parts can lead to another server. Use at most three, database.schema.table, and AS for a short name.")
+            raise ReadError("A name with four parts can lead to another server. Use at most three, database.schema.table. For its columns give the table a short name with AS.")
         if after != "(" or not name:
             continue
         if words[i + 2:i + 4] == ["nolock", ")"]:
             if word != "with":
                 raise ReadError("Write WITH before (NOLOCK).")
         elif before == ".":
-            raise ReadError("mentat only reads, and it can't tell what a function with a dot in its name does. Take it out of the query.")
-        listed = plain and (word in _LANGUAGE or word in _READS)
+            if words[i - 2] == ")" and word in ("value", "query"):  # (SELECT ... FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)')
+                continue
+            raise ReadError(f"mentat only reads, and it can't tell what {word.upper() if word != '[]' else 'a function'} with a dot before its name does. Take it out of the query.")
+        listed = word in _LANGUAGE or word in _READS
         table = before == "as" or i - 1 in closes and words[closes[i - 1] - 1] != "top"  # AS t (a, b), and (SELECT ...) t (a, b)
         if not listed and not table and words[ends[i + 1] + 1:ends[i + 1] + 3] != ["as", "("]:  # WITH t (a, b) AS (SELECT ...)
             raise ReadError("mentat only reads, and it doesn't know the function " + (f"{word.upper()}. " if word != "[]" else "in brackets or quotes. ") + "Take it out of the query.")
@@ -111,7 +113,8 @@ def one(sql: str) -> str:
     if next((w for w in words if w != "("), "") not in ("select", "with"):
         raise ReadError("mentat only reads: the query has to start with SELECT or WITH.")
     depth, selects = 0, int(words[0] == "(")
-    for before, word, after in zip(["", *words], words, [*words[1:], ""], strict=False):
+    plain = [w if w.isascii() else re.sub(r"[^\x00-\x7f]", "", w) for w in words]  # the server passes over many odd characters inside its own words
+    for before, word, after in zip(["", *plain], plain, [*plain[1:], ""], strict=False):
         if word in _CHANGES and (word, after) not in _HARMLESS or (word, after) in (("next", "value"), ("end", "conversation")):
             raise ReadError(f"mentat only reads, and {word.upper()} can do more than that. Take it out, or put a name like that in [brackets].")
         depth += (word == "(") - (word == ")")

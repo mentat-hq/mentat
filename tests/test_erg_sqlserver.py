@@ -169,11 +169,12 @@ def test_what_a_sign_in_could_change_on_a_real_server(tmp_path):
     mark = e.value.fingerprint
     conn = sqlserver._connect(found.address, found.user, password, mark)
     conn.autocommit = True
-    rights = {"reads": "", "views": "GRANT INSERT ON lots_view TO {}", "column": "GRANT UPDATE ON lots(b) TO {}", "runs": "GRANT EXECUTE ON clean TO {}", "role": "ALTER ROLE db_ddladmin ADD MEMBER {}", "writes": "ALTER ROLE db_datawriter ADD MEMBER {}"}
+    rights = {"reads": "", "views": "GRANT INSERT ON lots_view TO {}", "column": "GRANT UPDATE ON lots(b) TO {}", "runs": "GRANT EXECUTE ON clean TO {}", "role": "ALTER ROLE db_ddladmin ADD MEMBER {}", "writes": "ALTER ROLE db_datawriter ADD MEMBER {}",
+              "synonym": "GRANT INSERT ON lots_synonym TO {}", "acts": "GRANT IMPERSONATE ON USER::mentat_writes TO {}", "owns": "GRANT TAKE OWNERSHIP ON lots TO {}", "creates": "GRANT CREATE VIEW TO {}", "admin": "ALTER ROLE db_accessadmin ADD MEMBER {}"}
     end = ["USE master", "ALTER DATABASE [mentat-test.db] SET SINGLE_USER WITH ROLLBACK IMMEDIATE", "DROP DATABASE [mentat-test.db]", *(f"DROP LOGIN mentat_{who}" for who in rights)]
     try:
         with conn.cursor() as ask:
-            for sql in ("CREATE DATABASE [mentat-test.db]", "USE [mentat-test.db]", "CREATE TABLE lots (a int, b int)", "INSERT lots VALUES (1, 2)", "CREATE VIEW lots_view AS SELECT a FROM lots", "CREATE PROCEDURE clean AS DELETE FROM lots"):
+            for sql in ("CREATE DATABASE [mentat-test.db]", "USE [mentat-test.db]", "CREATE TABLE lots (a int, b int)", "INSERT lots VALUES (1, 2)", "CREATE VIEW lots_view AS SELECT a FROM lots", "CREATE PROCEDURE clean AS DELETE FROM lots", "CREATE SYNONYM lots_synonym FOR lots"):
                 ask.execute(sql)
             for who, right in rights.items():
                 for sql in ("CREATE LOGIN {} WITH PASSWORD = '" + password + "'", "CREATE USER {} FOR LOGIN {}", "GRANT SELECT ON lots TO {}", right):
@@ -192,7 +193,7 @@ def test_what_a_sign_in_could_change_on_a_real_server(tmp_path):
 
 def test_what_is_wrong_with_a_certificate_is_said(monkeypatch):
     import pytds
-    for code, words in ((62, "another name"), (64, "another name"), (10, "has run out"), (18, "doesn't know")):
+    for code, words in ((62, "another name"), (64, "another name"), (10, "has expired"), (18, "doesn't know")):
         def connect(*_, cafile, code=code, **__):
             if cafile == "known":
                 e = ssl.SSLCertVerificationError("no")

@@ -10,7 +10,7 @@ import ssl
 from .readonly import ReadError
 
 _PRELOGIN = 18  # the kind of packet that carries the handshake
-EXPIRED, OTHER_NAME = "has run out", "was made for another name"
+EXPIRED, OTHER_NAME = "has expired", "was made for another name"
 
 
 class Unknown(ReadError):

@@ -27,13 +27,14 @@ from .sqltls import EXPIRED, OTHER_NAME, Trust, Unknown, encrypt
 
 TIMEOUT, ANSWERS = 600, 15  # seconds for all the rows, and for the sign-in
 _CUT = {"image", "geometry", "geography", "hierarchyid", "sql_variant", "xml"}
-# A right on the whole database, on a table or view, on one column, or to run a procedure, which can do anything its owner can
+# A right by a role on the whole database, on a table, view or synonym, or to run a procedure, which can do anything its owner can. Then any
+# other right given to this sign-in that isn't one to read: on one column, to act as someone else, to create
 _WHO = "SELECT DB_NAME(), CASE WHEN " + " OR ".join(
-    [f"HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', '{p}') = 1" for p in ("CONTROL", "INSERT", "UPDATE", "DELETE", "ALTER", "EXECUTE", "CREATE TABLE", "ALTER ANY SCHEMA", "ALTER ANY ROLE")]
+    [f"HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', '{p}') = 1" for p in ("CONTROL", "INSERT", "UPDATE", "DELETE", "ALTER", "EXECUTE", "CREATE TABLE", "ALTER ANY SCHEMA", "ALTER ANY ROLE", "ALTER ANY USER")]
     + [f"EXISTS (SELECT 1 FROM sys.objects WHERE type IN ({kinds}) AND is_ms_shipped = 0 AND HAS_PERMS_BY_NAME(QUOTENAME(SCHEMA_NAME(schema_id)) + '.' + QUOTENAME(name), 'OBJECT', '{p}') = 1)"
-       for kinds, some in (("'U', 'V'", ("INSERT", "UPDATE", "DELETE", "ALTER")), ("'P', 'PC'", ("EXECUTE", "ALTER"))) for p in some]
-    + ["EXISTS (SELECT 1 FROM sys.database_permissions WHERE class = 1 AND minor_id > 0 AND permission_name = 'UPDATE' AND state IN ('G', 'W')"
-       " AND (grantee_principal_id = USER_ID() OR IS_MEMBER(USER_NAME(grantee_principal_id)) = 1))"]) + " THEN 1 ELSE 0 END"
+       for kinds, some in (("'U', 'V', 'SN'", ("INSERT", "UPDATE", "DELETE", "ALTER")), ("'P', 'PC'", ("EXECUTE", "ALTER"))) for p in some]
+    + ["EXISTS (SELECT 1 FROM sys.database_permissions WHERE major_id >= 0 AND state IN ('G', 'W') AND permission_name NOT IN ('CONNECT', 'SELECT', 'REFERENCES', 'SHOWPLAN')"
+       " AND permission_name NOT LIKE 'VIEW %' AND (grantee_principal_id = USER_ID() OR IS_MEMBER(USER_NAME(grantee_principal_id)) = 1))"]) + " THEN 1 ELSE 0 END"
 
 
 @dataclass(frozen=True)
