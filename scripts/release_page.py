@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The web page of a release's notes, and the list of all versions. Run by .github/workflows/release-page.yml.
 
-  python3 scripts/release_page.py v0.2.1252 releases.json SITE [--clips DIR]
+  python3 scripts/release_page.py v0.2.1252 --film DIR           clips of its highlights that have a script in scripts/uicheck/films/
+  python3 scripts/release_page.py v0.2.1252 --site SITE --clips DIR
 
 SITE is a checkout of the branch gh-pages, which GitHub Pages serves:
   0.2.1252/        one release: page, font and clips. Written once and never changed; a second run leaves it as it is
@@ -9,7 +10,7 @@ SITE is a checkout of the branch gh-pages, which GitHub Pages serves:
   index.html       All versions, with a search. Releases from before the notes lead to GitHub
   404.html         sends a version without a page to its GitHub release
 
-releases.json is GitHub's own list of the releases. The notes are those of the tag, not of the files here. The words come
+Which releases there are is asked of GitHub with `gh`. The notes are those of the tag, not of the files here. The words come
 from notes/ (scripts/release_notes.py), which GitHub's release and `mentat update` show too.
 """
 from __future__ import annotations
@@ -17,9 +18,13 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import re
 import shutil
+import signal
+import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -29,6 +34,8 @@ import release_notes as rn
 PARTS = Path(__file__).resolve().parent / "release_page"
 REPO = "https://github.com/mentat-hq/mentat"
 FULL = 800_000_000  # bytes. GitHub Pages takes 1 GB
+FILMS = Path(__file__).resolve().parent / "uicheck" / "films"
+TRIES, LONG = 2, 90  # of one film, and seconds for each: it takes about 20
 CLIP = 300_000  # bytes of one clip, and of its picture
 LOGO = '<svg class="logo" viewBox="0 0 24 24" fill="none" stroke-width="2.6" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>'
 LIST = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/></svg>'
@@ -48,8 +55,8 @@ def plain(text: str) -> str:
 
 
 def published(raw: str) -> list[dict]:
-    """The releases, the newest first: version and day."""
-    rows = [r for r in json.loads(raw) if not r["draft"] and not r["prerelease"] and re.fullmatch(r"v\d+(\.\d+)+", r["tag_name"])]
+    """The releases, the newest first: version and day. raw: one release of GitHub's API on each line."""
+    rows = [r for r in map(json.loads, raw.splitlines()) if not r["draft"] and not r["prerelease"] and re.fullmatch(r"v\d+(\.\d+)+", r["tag_name"])]
     return [{"version": r["tag_name"][1:], "date": r["published_at"][:10]} for r in sorted(rows, key=lambda r: r["published_at"], reverse=True)]
 
 
@@ -94,7 +101,7 @@ def _top(note: dict, clip: bool) -> str:
 
 def release(row: dict, clips: set[str]) -> str:
     version = row["version"]
-    tops, rest = [n for n in row["notes"] if n["top"]], []
+    tops, rest = sorted((n for n in row["notes"] if n["top"]), key=lambda n: n["topic"] not in clips), []  # films first
     for kind, name in rn.KINDS.items():
         if some := [n for n in row["notes"] if n["kind"] == kind and not n["top"]]:
             items = "\n".join(f"<li><b>{words(n['title'])}.</b> {words(n['text'])}{_points(n)} {_more(n)}</li>" for n in some)
@@ -141,21 +148,37 @@ def missing() -> str:
             f'</head>\n<body>\n<p>This page doesn\'t exist. <a href="{REPO}/releases">All releases of mentat</a></p>\n</body>\n</html>\n')
 
 
-def build(tag: str, releases: list[dict], site: Path, root: Path = rn.ROOT, clips: Path | None = None) -> str:
-    """ValueError where nothing may be published. Returns what was done."""
-    version = tag.removeprefix("v")
+def fetch(tag: str) -> list[dict]:
+    for wait in (0, 10, 20, 40):  # GitHub's list can lack a release for a moment after it was published
+        time.sleep(wait)
+        out = subprocess.run(["gh", "api", "--paginate", f"{REPO.replace('https://github.com', 'repos')}/releases?per_page=100", "--jq", ".[] | tojson"],
+                             capture_output=True, text=True, encoding="utf-8", check=True).stdout
+        found = published(out)
+        if any(f"v{r['version']}" == tag for r in found):
+            break
+    return found
+
+
+def told_by(tag: str, releases: list[dict], root: Path = rn.ROOT) -> dict:
+    """What the release said: the notes since the one before it. ValueError where there is none."""
     at = next((i for i, r in enumerate(releases) if f"v{r['version']}" == tag), None)
     if at is None:
         raise ValueError(f"{tag} is no published release")
+    if at + 1 == len(releases):
+        raise ValueError(f"no release before {tag} to compare with")
+    return said(releases[at]["version"], releases[at]["date"], rn.since(f"v{releases[at + 1]['version']}", root, tag)[0])
+
+
+def build(tag: str, releases: list[dict], site: Path, root: Path = rn.ROOT, clips: Path | None = None) -> str:
+    """ValueError where nothing may be published. Returns what was done."""
+    version = tag.removeprefix("v")
     log, folder = site / "notes.jsonl", site / version
     told = {r["version"]: r for r in map(json.loads, log.read_text(encoding="utf-8").splitlines())} if log.exists() else {}
     done = f"{version} has its page already: only the list is new"
     if version not in told:
         if folder.exists():
             raise ValueError(f"{version}/ exists, but notes.jsonl doesn't know it")
-        if at + 1 == len(releases):
-            raise ValueError(f"no release before {tag} to compare with")
-        row = told[version] = said(version, releases[at]["date"], rn.since(f"v{releases[at + 1]['version']}", root, tag)[0])
+        row = told[version] = told_by(tag, releases, root)
         if row["notes"] or row["security"]:
             films = _films(row, clips)
             folder.mkdir()
@@ -182,25 +205,48 @@ def build(tag: str, releases: list[dict], site: Path, root: Path = rn.ROOT, clip
 def _films(row: dict, clips: Path | None) -> list[Path]:
     """The clip and still picture of each highlight that has both. A page goes out without the ones that failed."""
     found = []
-    for n in row["notes"]:
-        pair = [clips / f"{n['topic']}{end}" for end in (".mp4", ".jpg")] if clips and n["top"] else []
-        if pair and all(p.is_file() for p in pair):
+    for topic in [n["topic"] for n in row["notes"] if n["top"] and clips]:
+        pair = [clips / f"{topic}{end}" for end in (".mp4", ".jpg")]
+        if all(p.is_file() for p in pair):
             if all(p.stat().st_size <= CLIP for p in pair):
                 found += pair
             else:
-                print(f"::warning::{n['topic']}: its clip or picture is over {CLIP // 1000} KB: left out")
+                print(f"::warning::{topic}: its clip or picture is over {CLIP // 1000} KB: left out")
     return found
+
+
+def film(topic: str, to: Path) -> None:
+    if not (FILMS / f"{topic}.mjs").is_file():
+        return
+    for _ in range(TRIES):  # the page never changes, so a clip that a slow machine lost would be missing for good
+        run = subprocess.Popen(["node", FILMS.parent / "film.mjs", topic, to], start_new_session=True)
+        try:
+            if run.wait(LONG) == 0:
+                return
+        except subprocess.TimeoutExpired:
+            os.killpg(run.pid, signal.SIGKILL)  # the browser and mentat, too
+            run.wait()
+    for p in to.glob(f"{topic}.*"):
+        p.unlink()
+    print(f"::warning::{topic} has no clip: its film failed {TRIES} times")
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("tag")
-    ap.add_argument("releases", type=Path)
-    ap.add_argument("site", type=Path)
+    what = ap.add_mutually_exclusive_group(required=True)
+    what.add_argument("--site", type=Path)
+    what.add_argument("--film", type=Path)
     ap.add_argument("--clips", type=Path)
     a = ap.parse_args(argv)
     try:
-        print(build(a.tag, published(a.releases.read_text(encoding="utf-8")), a.site, clips=a.clips))
+        releases = fetch(a.tag)
+        if a.site:
+            print(build(a.tag, releases, a.site, clips=a.clips))
+        else:
+            for note in told_by(a.tag, releases)["notes"]:
+                if note["top"]:
+                    film(note["topic"], a.film)
     except ValueError as e:
         print(f"::error::{e}")
         return 1
