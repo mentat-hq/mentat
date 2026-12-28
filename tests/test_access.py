@@ -365,3 +365,47 @@ def test_allowed_commands_of_another_window_count_at_once_but_not_with_allow(tmp
     ui.saved_allow = False  # --allow
     assert not agent._auto_allowed(ui, "make")
     assert acc.is_secret(file) and agent.always_ask_reason(f"sed -i s/a/b/ {file}", acc)  # mentat's own folder always asks
+
+
+@pytest.mark.parametrize("name", ["api/.env", "../etl/load.sql"])
+@pytest.mark.parametrize("tool,args", [("replace_lines", {"start": 1, "end": 1, "first_line": "no", "new": "x"}), ("replace_in_file", {"old": "no such text", "new": "x"}),
+                                       ("append_file", {"content": "x\n"}), ("write_file", {"content": "x\n"})])
+def test_a_change_to_a_file_asks_what_reading_it_would(dirs, name, tool, args):
+    """The answer to an edit shows lines of the file, so it can't skip the question."""
+    home, proj, etl = dirs
+    (proj / "api").mkdir()
+    (proj / "api" / ".env").write_text("TOKEN=made-up-token\n")
+    (etl / "load.sql").write_text("TOKEN=made-up-token\n")
+    ui = UI(auto_edit=True)
+    said = _agent(proj, ui).call(tool, {"path": name, **args})
+    assert "made-up" not in said and "did not allow" in said and len(ui.asked) == 1
+    assert (proj / name).read_text() == "TOKEN=made-up-token\n"
+
+
+def test_a_file_that_was_read_isn_t_asked_about_again(dirs):
+    home, proj, etl = dirs
+    (proj / "api").mkdir()
+    (proj / "api" / ".env").write_text("A=1\n")
+    ui = UI(answers=["once"], auto_edit=True)
+    a = _agent(proj, ui)
+    a.call("read_file", {"path": "api/.env"})
+    assert a.call("replace_lines", {"path": "api/.env", "start": 1, "end": 1, "first_line": "A=1", "new": "A=2"}).startswith("updated")
+    assert a.call("write_file", {"path": "api/new/.env", "content": "B=1\n"}).startswith("created")   # nothing in it yet
+    assert len(ui.asked) == 1
+
+
+def test_an_edit_shows_values_as_reading_does(dirs):
+    home, proj, etl = dirs
+    env = proj / ".env"
+    env.write_text("PIN=123\nPW=$ecret-made-up\n")
+    ui = UI(answers=["once"] * 9, auto_edit=True)
+    a = _agent(proj, ui)
+    a.call("read_file", {"path": ".env"})
+    said = ["", a.call("replace_lines", {"path": ".env", "start": 1, "end": 1, "first_line": "x", "new": "y"}),
+            a.call("replace_lines", {"path": ".env", "start": 1, "end": 1, "first_line": "PIN=123", "new": "PIN=124"}),
+            a.call("write_file", {"path": ".env", "content": "A=1\n"})]
+    assert not any(v in text.replace("not 'y'", "") for text in said for v in ("=123", "=124", "ecret-made")), said
+    assert "PIN=" in said[1] and said[2].startswith("updated") and "-PIN=" in said[2] and len(ui.asked) == 1
+    env.write_text("PIN=999\n")   # another file now: asked again
+    a.call("replace_lines", {"path": ".env", "start": 1, "end": 1, "first_line": "x", "new": "y"})
+    assert len(ui.asked) == 2
