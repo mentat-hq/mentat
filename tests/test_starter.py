@@ -567,6 +567,7 @@ PWSH = shutil.which("pwsh")
 def test_the_window_on_windows_keeps_its_size(pc, monkeypatch):
     """Edge files the size under the address, whose random part is new at each start: {"mOLD": {"localhost_/": {...}}}."""
     monkeypatch.setenv("LOCALAPPDATA", str(pc.home))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(pc.home))   # PowerShell leaves a .dotnet there, and test_own_home.py looks into all tests' own
     pc.fake("powershell.exe", f"#!/bin/sh\nexec '{PWSH}' \"$@\"\n")
     pc.fake("msedge", LOG)
     file = pc.home / "mentat/window/Default/Preferences"
