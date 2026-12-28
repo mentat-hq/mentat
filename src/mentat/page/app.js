@@ -9223,14 +9223,14 @@
     await answer;
     const where2 = { chat: "this chat", project: "this project", global: "all projects (older)" };
     const items2 = () => rules().map((r) => {
-      const rule = str2(r.rule), scope = str2(r.scope), start2 = r.kind === "prefix";
+      const rule = str2(r.rule), scope = str2(r.scope), host = str2(r.host), start2 = r.kind === "prefix";
       return {
-        value: `${scope} ${str2(r.kind)} ${rule}`,
+        value: `${scope} ${host} ${str2(r.kind)} ${rule}`,
         icon: start2 ? "key" : "terminal",
         label: start2 ? rule + " …" : (rule.split("\n")[0] ?? "").slice(0, 90),
-        about: `${start2 ? "any command starting with this" : "this exact command"} · ${where2[scope] ?? scope}`,
+        about: `${start2 ? "any command starting with this" : "this exact command"}${host && ` · on ${host}`} · ${where2[scope] ?? scope}`,
         buttons: [{ icon: "trash", tip: "Remove approval", danger: true, press: () => {
-          post({ type: "revoke_rule", scope: r.scope, kind: r.kind, rule: r.rule });
+          post({ type: "revoke_rule", scope: r.scope, kind: r.kind, rule: r.rule, ...host ? { host } : {} });
           setRules((all2) => all2.filter((x) => x !== r));
         } }]
       };
