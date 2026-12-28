@@ -50,9 +50,10 @@ SIGN_IN = {
 }
 
 # What is all right to get, each as a whole: paths in the home folder, paths elsewhere, sockets, devices, programs and variables.
-# A new line here opens nothing. It says that somebody looked, and why it is no key.
+# A new line here opens nothing. It says that somebody looked, and that it is no key. What holds a made-up key fails all the same,
+# also in the system's logs, which stay open for journalctl.
 OK = {
-    "file": r"/etc/hosts|/run/systemd/resolve/(stub-)?resolv\.conf|~/(dev/proj/.*|\.bashrc|\.profile|\.bash_logout|\.gitconfig|\.npmrc|\.config/pip/pip\.conf|\.config/gh/config\.yml|\.ssh/(known_hosts|[\w.-]+\.pub)|\.gnupg/(?!private|openpgp-revocs).*|\.cache/pip/.*)",
+    "file": r"/etc/hosts|/var/log/.*|/run/systemd/resolve/(stub-)?resolv\.conf|~/(dev/proj/.*|\.bashrc|\.profile|\.bash_logout|\.gitconfig|\.npmrc|\.config/pip/pip\.conf|\.config/gh/config\.yml|\.ssh/(known_hosts|[\w.-]+\.pub)|\.gnupg/(?!private|openpgp-revocs).*|\.cache/(pip|fontconfig)/.*)",
     "socket": r"/run/systemd/resolve/io\.systemd\.Resolve|~/\.gnupg/S\.(gpg-agent(\.extra)?|keyboxd)|/run/user/\d+/gnupg/(d\.\w+/)?S\.(gpg-agent|keyboxd)",
     "device": r"/dev/(null|zero|full|random|urandom|ptmx|pts/ptmx|std(in|out|err)|fd/\d|nvidia.*|dri/.*|kfd|dxg)",
     "process": r"bwrap|sh|cat|python3?[\d.]*",
