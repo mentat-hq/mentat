@@ -35,7 +35,10 @@ def plain(text, width: int = 240) -> str:
 
 def gh(path: str) -> str:
     try:
-        r = subprocess.run(["gh", "api", path], capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+        for more in ([], ["--allow-escape-sequences"]):  # a newer gh refuses a log with colors without it, an older one doesn't know it
+            r = subprocess.run(["gh", "api", path, *more], capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+            if r.returncode == 0 or "--allow-escape-sequences" not in r.stderr:
+                break
     except FileNotFoundError:
         raise GhError("This needs GitHub's command line tool, gh. Get it from cli.github.com, then run: gh auth login") from None
     except subprocess.TimeoutExpired:
