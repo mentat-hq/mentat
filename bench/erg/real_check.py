@@ -90,7 +90,7 @@ def secom(folder: Path, clean: int, planted: int, moved: int, seed: int) -> bool
         other = [f"{c} is {t.columns[c].kind}" for c in head[2:] if t.columns[c].kind != "number" and t.columns[c].different > 0]
         read = t.rows == len(rows) == 1567 and t.columns["time"].kind == "time" and not other
         lay = layout.read(t, _ask(t))
-        read = read and not lay.unit
+        read = read and not lay.unit and not lay.repeats
         print(f"   {'PASS' if read else 'FAIL'} {'; '.join(other[:5])}")
         print("   " + lay.says().replace("\n", "\n   "))
         began = time.time()

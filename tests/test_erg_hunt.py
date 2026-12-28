@@ -146,7 +146,8 @@ def _sensors(level):
 @pytest.mark.parametrize("level", [lambda i, r: r.randint(1, 107), lambda i, r: 100 + i // 10], ids=["jumps", "creeps"])
 def test_no_sensor_is_taken_for_the_lot(tmp_path, duckdb, level):
     """Sensors that hardly ever change stay the same inside any group of rows, so they can't tell a lot (SECOM)."""
-    assert _whole(tmp_path, *_sensors(level)).unit is None
+    about = _whole(tmp_path, *_sensors(level))
+    assert (about.unit, about.repeats) == (None, "")
 
 
 def test_a_sensor_that_follows_another_is_no_lot(tmp_path, duckdb):
@@ -160,8 +161,13 @@ def test_a_lot_whose_name_does_not_say_so_is_the_unit_where_its_rows_stand_toget
     rows = [(700 + i, press, coater, round(r.gauss(500, 10), 2)) for i in range(100) for press, coater in [(r.randint(1, 4), r.randint(1, 3))] for _ in range(6)]
     assert _whole(tmp_path, "heat,press,coater,hardness", rows).unit == "heat"
     r.shuffle(rows)
-    assert _whole(tmp_path, "batch_no,press,coater,hardness", rows).unit == "batch_no"
+    for name in ("batch_no", "LOTID", "WaferNo"):
+        assert _whole(tmp_path, f"{name},press,coater,hardness", rows).unit == name
+    about = _whole(tmp_path, "heat,press,coater,hardness", rows)
+    assert (about.unit, about.repeats) == (None, "heat")  # said beside the answer, so nobody trusts its p
     assert _whole(tmp_path, "heat,press,coater,hardness", [(h, f"P{p}", f"C{c}", y) for h, p, c, y in rows]).unit == "heat"
+    small = [(i, r.randint(1, 4), r.randint(1, 3), round(r.gauss(500, 10), 2)) for i in range(300)]
+    assert _whole(tmp_path, "heat,press,coater,hardness", [row for row in small for _ in range(1 + (row[0] % 10 < 7))]).unit == "heat"
 
 
 def test_a_press_without_a_date_is_found(tmp_path, duckdb):

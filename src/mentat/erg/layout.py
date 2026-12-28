@@ -160,7 +160,8 @@ def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tu
         few = [s for s in told if s != c]  # 200 steps tell it as well as 5,000
         if bare := table.columns[c].kind == "number" and not columns.names(c):
             usual = usual or _usual(table, told, ask)
-            few = [s for s in few if usual[s] ** (table.rows / table.columns[c].different) < _ANYWAY]
+            size = (table.rows - table.columns[c].empty) / table.columns[c].different
+            few = [s for s in few if usual[s] ** (size * (1 - table.columns[s].empty / table.rows)) < _ANYWAY]
         others = few + [s for s in [*steps, *coded] if s != c and s not in few]
         units, differ = 0, []
         for i in [*range(0, len(few), 100), *range(len(few), len(others), 100)]:
@@ -172,6 +173,7 @@ def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tu
             units, differ = row["units"], differ + [s for s, same in zip(others[i:], row["same"]) if (same or 0) < 0.99]
         if few and len(set(differ) & set(few)) <= len(few) * part:
             if bare and not steps and not _together(table, c, ask):
+                some_stay = some_stay or c
                 continue
             return c, units, differ, ""
         some_stay = some_stay or (c if set(few) - set(differ) else "")
@@ -189,4 +191,5 @@ def _usual(table: Table, names: list[str], ask: Callable) -> dict[str, float]:
 def _together(table: Table, c: str, ask: Callable) -> bool:
     """Whether the rows of one value mostly follow each other in the file: a lot's do, a sensor's readings jump about."""
     sql = f"SELECT {duck.name(c)} c, lag({duck.name(c)}) OVER (ORDER BY {duck.name(table.row)}) before FROM {table.rows_sql} WHERE {duck.name(c)} IS NOT NULL"
-    return ask(f"SELECT avg((c <> before)::INT) jumps FROM ({sql})")[0][0]["jumps"] < 0.5
+    about = table.columns[c]
+    return ask(f"SELECT avg((c <> before)::INT) jumps FROM ({sql})")[0][0]["jumps"] < (1 + about.different / (table.rows - about.empty)) / 2  # small lots change often too
