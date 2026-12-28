@@ -42,14 +42,14 @@ export interface State { type: "state"; sections: { id: string; title: string; r
 
 export interface Pr { number: number; title: string; branch?: string; updated?: string; draft?: boolean }
 export interface Running { pr?: number; head?: string; sha?: string; title?: string; label?: string; status?: string }
-export interface PrList { error?: string; offline?: boolean; prs?: Pr[]; current?: Running; dev?: boolean }
+export interface PrList { error?: string; offline?: boolean; prs?: Pr[]; current?: Running; busy?: string }
 
 export type HostMsg = State
   | { type: "models"; models?: string[] }
   | { type: "saved"; key: string; reload?: boolean }
   | { type: "focus"; key: string }
   | ({ type: "prs" } & PrList)
-  | { type: "pr_done"; ref: string; error?: string; current?: Running };
+  | { type: "pr_done"; ref?: string; error?: string; current?: Running; busy?: string };
 
 export type PageMsg =
   | { type: "ready" }
@@ -60,6 +60,7 @@ export type PageMsg =
   | { type: "sites"; act: "allow"; on: boolean; id: string }
   | { type: "pr_list" }
   | { type: "pr_try"; ref: string }
+  | { type: "pr_stop" }
   | { type: "reload_window" };
 
 /** How the page reaches the extension: through the panel that shows it (panel/views/Settings.tsx). */

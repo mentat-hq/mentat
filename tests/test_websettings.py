@@ -165,10 +165,10 @@ def test_a_row_for_each_ai_agent_on_this_computer(host, monkeypatch):  # noqa: F
     ask(host, {"type": "ready"})
     assert {k: r["value"] for k, r in rows(host).items() if k.startswith("otherAgents.")} == {
         "otherAgents.claude": "reject", "otherAgents.codex": "ask", "otherAgents.kiro-cli": "reject"}
-    ask(host, {"type": "set", "key": "otherAgents.kiro-cli", "value": "allow"})
+    ask(host, {"type": "set", "key": "otherAgents.kiro-cli", "value": "allow"}, "saved")
     assert settings.load()["otherAgents"] == {"codex": "ask", "kiro-cli": "allow"}
-    ask(host, {"type": "set", "key": "otherAgents.codex", "value": "reject"})
-    ask(host, {"type": "reset", "key": "otherAgents.kiro-cli"})
+    ask(host, {"type": "set", "key": "otherAgents.codex", "value": "reject"}, "saved")
+    ask(host, {"type": "reset", "key": "otherAgents.kiro-cli"}, "saved")
     assert settings.load()["otherAgents"] == {}
 
 
@@ -177,7 +177,7 @@ def test_a_command_that_mentat_runs_changes_nothing(host, monkeypatch, around): 
     ask(host, {"type": "ready"})
     for key in ("autoEdit", "boot"):
         ask(host, {"type": "set", "key": key, "value": True})
-        assert "can't change its settings" in next(m for m in host.page if m["type"] == "notice")["text"]
+        until(lambda: any(m["type"] == "notice" and "can't change its settings" in m["text"] for m in host.page))  # the state can be a late one
     assert settings.load()["autoEdit"] is False and around.asked == []
 
 

@@ -53,7 +53,7 @@ def ui_surfaces() -> set[str]:
     from mentat import settings, webhost
     from mentat.websettings import SECTIONS
     out = {"setting:" + k for k in settings.TABLE}
-    out |= {"settings:" + row["info"] for _, _, rows in SECTIONS for row in rows if "info" in row}
+    out |= {"settings:" + (row.get("info") or row["action"]) for _, _, rows in SECTIONS for row in rows if "info" in row or row.get("control") == "prs"}
     return out | {"event:" + t for t in _messages(webhost) - PLUMBING}
 
 

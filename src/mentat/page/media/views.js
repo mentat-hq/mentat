@@ -13058,27 +13058,29 @@
   var tf = (on2) => on2 ? "true" : "false";
 
   // src/settings/prs.tsx
-  var _tmpl$109 = /* @__PURE__ */ template(`<button class="bar-btn mini pr-refresh"data-tip="Refresh PRs"aria-label="Refresh PRs">`);
-  var _tmpl$231 = /* @__PURE__ */ template(`<span class=pr-note role=status>`);
-  var _tmpl$321 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$420 = /* @__PURE__ */ template(`<span class=pr-prog>`);
-  var _tmpl$517 = /* @__PURE__ */ template(`<button class=pr-opt role=option><span class=pr-title></span><!><!><!>`);
-  var _tmpl$615 = /* @__PURE__ */ template(`<span class="pr-num pr-ico">`);
-  var _tmpl$714 = /* @__PURE__ */ template(`<span class=pr-num>`);
-  var _tmpl$812 = /* @__PURE__ */ template(`<span class=pr-ci data-tip="CI green">`);
-  var _tmpl$911 = /* @__PURE__ */ template(`<span class=pr-age>`);
-  var _tmpl$1010 = /* @__PURE__ */ template(`<svg><path></svg>`, 2);
-  var _tmpl$119 = /* @__PURE__ */ template(`<svg><circle class=trunk-node cx=14 r=3.5></svg>`, 2);
-  var _tmpl$128 = /* @__PURE__ */ template(`<svg><circle class=node r=4.5></svg>`, 2);
-  var _tmpl$136 = /* @__PURE__ */ template(`<svg><circle class=halo r=7.5></svg>`, 2);
-  var _tmpl$146 = /* @__PURE__ */ template(`<svg><circle class="node installing"r=5.5></svg>`, 2);
-  var _tmpl$155 = /* @__PURE__ */ template(`<svg class=graph aria-hidden=true><path class=trunk></path><path class=trunk d="M10 10 L14 3 L18 10"></path><circle class="node base"cx=14 r=5>`);
-  var _tmpl$165 = /* @__PURE__ */ template(`<p class=pr-about>`);
-  var _tmpl$175 = /* @__PURE__ */ template(`<div class=pr-graph><div class=pr-list id=prList role=listbox aria-label="Pull requests"><!><!><!>`);
-  var _tmpl$185 = /* @__PURE__ */ template(`<button class=pr-retry aria-label="Try again"data-tip="Try again">`);
+  var _tmpl$109 = /* @__PURE__ */ template(`<button class="bar-btn mini pr-stop"data-tip="Stop the tried one"aria-label="Stop the tried one">`);
+  var _tmpl$231 = /* @__PURE__ */ template(`<button class="bar-btn mini pr-refresh"data-tip="Refresh PRs"aria-label="Refresh PRs">`);
+  var _tmpl$321 = /* @__PURE__ */ template(`<span class=pr-note role=status>`);
+  var _tmpl$420 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$517 = /* @__PURE__ */ template(`<span class=pr-prog>`);
+  var _tmpl$615 = /* @__PURE__ */ template(`<button class=pr-opt role=option><span class=pr-title></span><!><!><!>`);
+  var _tmpl$714 = /* @__PURE__ */ template(`<span class="pr-num pr-ico">`);
+  var _tmpl$812 = /* @__PURE__ */ template(`<span class=pr-num>`);
+  var _tmpl$911 = /* @__PURE__ */ template(`<span class=pr-ci data-tip="CI green">`);
+  var _tmpl$1010 = /* @__PURE__ */ template(`<span class=pr-age>`);
+  var _tmpl$119 = /* @__PURE__ */ template(`<svg><path></svg>`, 2);
+  var _tmpl$128 = /* @__PURE__ */ template(`<svg><circle class=trunk-node cx=14 r=3.5></svg>`, 2);
+  var _tmpl$136 = /* @__PURE__ */ template(`<svg><circle class=node r=4.5></svg>`, 2);
+  var _tmpl$146 = /* @__PURE__ */ template(`<svg><circle class=halo r=7.5></svg>`, 2);
+  var _tmpl$155 = /* @__PURE__ */ template(`<svg><circle class="node installing"r=5.5></svg>`, 2);
+  var _tmpl$165 = /* @__PURE__ */ template(`<svg class=graph aria-hidden=true><path class=trunk></path><path class=trunk d="M10 10 L14 3 L18 10"></path><circle class="node base"cx=14 r=5>`);
+  var _tmpl$175 = /* @__PURE__ */ template(`<p class=pr-about>`);
+  var _tmpl$185 = /* @__PURE__ */ template(`<div class=pr-graph><div class=pr-list id=prList role=listbox aria-label="Pull requests"><!><!><!>`);
+  var _tmpl$194 = /* @__PURE__ */ template(`<button class=pr-retry aria-label="Try again"data-tip="Try again">`);
   var low = matchMedia("(max-height: 599px)");
   var max = () => low.matches ? 3 : 6;
   var [g, set4] = createStore2({
+    runs: false,
     view: "",
     items: [],
     total: 0,
@@ -13101,7 +13103,7 @@
   };
   var lastLine = (e) => (e.split("\n").pop() || "").slice(0, 60);
   function load() {
-    if (g.busy) return;
+    if (g.busy || g.spin) return;
     loadedAt = Date.now();
     set4((d) => {
       d.spin = true;
@@ -13114,12 +13116,26 @@
   function shown3() {
     if (!g.busy && Date.now() - loadedAt > 6e4) load();
   }
+  function follow(m2) {
+    if ((m2.busy || "") !== g.busy) {
+      clearInterval(timer);
+      if (m2.busy) begin(m2.busy);
+      else set4((d) => {
+        d.busy = "";
+      });
+    }
+    set4((d) => {
+      d.runs = Boolean(m2.current?.sha);
+      d.waiting = Boolean(m2.busy);
+    });
+    flush();
+  }
   function fill(m2) {
+    follow(m2);
     if (m2.error) {
       last = null;
       const { error, offline } = m2;
       set4((d) => {
-        d.waiting = false;
         d.spin = false;
         d.view = "error";
         d.error = String(error);
@@ -13153,11 +13169,9 @@
       ref: "main",
       main: true,
       label: "main",
-      on: Boolean(m2.dev) && !cur.pr,
-      hint: Boolean(gone && cur.status && cur.status !== "open")
+      on: cur.label === "main"
     });
     set4((d) => {
-      d.waiting = false;
       d.spin = false;
       d.view = "list";
       d.items = items2;
@@ -13168,9 +13182,8 @@
     });
     flush();
   }
-  function install(it) {
-    if (g.busy || it.stale) return;
-    const ref2 = it.ref, t0 = Date.now();
+  function begin(ref2) {
+    const t0 = Date.now();
     set4((d) => {
       d.busy = d.hot = ref2;
       d.clock = "0:00";
@@ -13184,44 +13197,57 @@
         d.clock = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
       });
     }, 1e3);
+  }
+  function install(it) {
+    if (g.busy || it.stale) return;
+    begin(it.ref);
     send({
       type: "pr_try",
-      ref: ref2
+      ref: it.ref
     });
   }
   function done(m2) {
-    const ref2 = g.busy, { error } = m2;
-    clearInterval(timer);
-    set4((d) => {
-      d.busy = "";
-      if (!error) return;
-      d.waiting = false;
-      if (ref2) d.failed[ref2] = lastLine(String(error));
-    });
-    flush();
-    if (!error) fill({
+    const { ref: ref2, error } = m2;
+    if (last) fill({
       ...last,
+      busy: m2.busy,
       current: m2.current
     });
+    else follow(m2);
+    if (error && ref2) set4((d) => {
+      d.failed[ref2] = lastLine(String(error));
+      d.hot = ref2;
+    });
+    flush();
   }
+  var Stop = () => memo(() => {
+    return memo(() => {
+      return !!(g.busy || g.runs);
+    })() ? (() => {
+      var _el$ = _tmpl$109();
+      _el$.addEventListener("click", () => send({ type: "pr_stop" }));
+      insert(_el$, createComponent(Icon2, { name: "stop" }));
+      return _el$;
+    })() : void 0;
+  });
   var Refresh = () => (() => {
-    var _el$ = _tmpl$109();
-    _el$.addEventListener("click", () => load());
-    insert(_el$, createComponent(Icon2, { name: "reset" }));
+    var _el$2 = _tmpl$231();
+    _el$2.addEventListener("click", () => load());
+    insert(_el$2, createComponent(Icon2, { name: "reset" }));
     effect2(() => {
       return {
         e: !!g.spin,
-        t: Boolean(g.busy)
+        t: Boolean(g.busy) || g.spin
       };
     }, ({ e, t }, _p$) => {
-      e !== _p$?.e && _el$.classList.toggle("spin", e);
-      t !== _p$?.t && setAttribute(_el$, "disabled", t);
+      e !== _p$?.e && _el$2.classList.toggle("spin", e);
+      t !== _p$?.t && setAttribute(_el$2, "disabled", t);
     });
-    return _el$;
+    return _el$2;
   })();
   var Note2 = (p) => (() => {
-    var _el$2 = _tmpl$231();
-    insert(_el$2, () => {
+    var _el$3 = _tmpl$321();
+    insert(_el$3, () => {
       return p.text;
     });
     effect2(() => {
@@ -13230,14 +13256,14 @@
         t: p.tip
       };
     }, ({ e, t }, _p$) => {
-      e !== _p$?.e && _el$2.classList.toggle("danger", e);
-      t !== _p$?.t && setAttribute(_el$2, "data-tip", t);
+      e !== _p$?.e && _el$3.classList.toggle("danger", e);
+      t !== _p$?.t && setAttribute(_el$3, "data-tip", t);
     });
-    return _el$2;
+    return _el$3;
   })();
   var Tag = (p) => (() => {
-    var _el$3 = _tmpl$321();
-    insert(_el$3, () => {
+    var _el$4 = _tmpl$420();
+    insert(_el$4, () => {
       return p.text;
     });
     effect2(() => {
@@ -13246,10 +13272,10 @@
         t: p.tip
       };
     }, ({ e, t }, _p$) => {
-      className(_el$3, e, _p$?.e);
-      t !== _p$?.t && setAttribute(_el$3, "data-tip", t);
+      className(_el$4, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$4, "data-tip", t);
     });
-    return _el$3;
+    return _el$4;
   })();
   function Tags(p) {
     const failed = () => g.failed[p.it.ref];
@@ -13275,7 +13301,7 @@
               get children() {
                 return createComponent(Tag, {
                   text: "running",
-                  tip: "The dev profile runs this"
+                  tip: "Runs in its own window"
                 });
               }
             });
@@ -13292,99 +13318,97 @@
           },
           tip: "Installing",
           cls: "clock"
-        }), _tmpl$420()];
+        }), _tmpl$517()];
       }) : createComponent(Tag, {
         get text() {
           return memo(() => {
             return p.it.stale === "open";
           })() ? "CI not green" : p.it.stale || "";
         },
-        tip: "Go back to main",
+        tip: "No longer on the list",
         cls: "warn"
       });
     });
   }
   var Opt = (p) => (() => {
-    var _el$5 = _tmpl$517();
-    var _el$6 = _el$5.firstChild;
-    var _el$7 = _el$6.nextSibling;
+    var _el$6 = _tmpl$615();
+    var _el$7 = _el$6.firstChild;
     var _el$8 = _el$7.nextSibling;
     var _el$9 = _el$8.nextSibling;
-    _el$5.addEventListener("click", () => install(p.it));
-    insert(_el$5, (() => {
+    var _el$10 = _el$9.nextSibling;
+    _el$6.addEventListener("click", () => install(p.it));
+    insert(_el$6, (() => {
       var _c$ = memo(() => {
         return !!p.it.main;
       });
       return () => {
         return _c$() ? (() => {
-          var _el$10 = _tmpl$615();
-          insert(_el$10, createComponent(Icon2, { name: "home" }));
-          return _el$10;
-        })() : (() => {
           var _el$11 = _tmpl$714();
-          insert(_el$11, () => {
+          insert(_el$11, createComponent(Icon2, { name: "home" }));
+          return _el$11;
+        })() : (() => {
+          var _el$12 = _tmpl$812();
+          insert(_el$12, () => {
             return p.it.num;
           });
-          return _el$11;
+          return _el$12;
         })();
       };
-    })(), _el$6);
-    insert(_el$6, () => {
+    })(), _el$7);
+    insert(_el$7, () => {
       return p.it.label;
     });
-    insert(_el$5, (() => {
+    insert(_el$6, createComponent(Tags, { get it() {
+      return p.it;
+    } }), _el$8);
+    insert(_el$6, (() => {
       var _c$2 = memo(() => {
         return !!(!p.it.main && !p.it.stale);
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$12 = _tmpl$812();
-          insert(_el$12, createComponent(Check, {}));
-          return _el$12;
+          var _el$13 = _tmpl$911();
+          insert(_el$13, createComponent(Check, {}));
+          return _el$13;
         })() : void 0;
       };
-    })(), _el$7);
-    insert(_el$5, (() => {
+    })(), _el$9);
+    insert(_el$6, (() => {
       var _c$3 = memo(() => {
         return !!p.it.age;
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$13 = _tmpl$911();
-          insert(_el$13, () => {
+          var _el$14 = _tmpl$1010();
+          insert(_el$14, () => {
             return p.it.age;
           });
-          return _el$13;
+          return _el$14;
         })() : void 0;
       };
-    })(), _el$8);
-    insert(_el$5, createComponent(Tags, { get it() {
-      return p.it;
-    } }), _el$9);
+    })(), _el$10);
     effect2(() => {
       return {
         e: !!p.it.on,
         t: !!Boolean(p.it.main),
-        a: !!Boolean(p.it.hint),
-        o: !!Boolean(p.it.stale),
-        i: !!(g.busy === p.it.ref),
-        n: tf(p.it.on),
-        s: p.it.stale || g.busy && g.busy !== p.it.ref ? "true" : void 0,
-        h: p.it.ref,
-        r: p.it.main ? void 0 : p.it.label
+        a: !!Boolean(p.it.stale),
+        o: !!(g.busy === p.it.ref),
+        i: tf(p.it.on),
+        n: p.it.stale || g.busy && g.busy !== p.it.ref ? "true" : void 0,
+        s: p.it.ref,
+        h: p.it.main ? void 0 : p.it.label
       };
-    }, ({ e, t, a, o, i, n, s: s3, h, r }, _p$) => {
-      e !== _p$?.e && _el$5.classList.toggle("on", e);
-      t !== _p$?.t && _el$5.classList.toggle("main", t);
-      a !== _p$?.a && _el$5.classList.toggle("hint", a);
-      o !== _p$?.o && _el$5.classList.toggle("stale", o);
-      i !== _p$?.i && _el$5.classList.toggle("installing", i);
-      n !== _p$?.n && setAttribute(_el$5, "aria-selected", n);
-      s3 !== _p$?.s && setAttribute(_el$5, "aria-disabled", s3);
-      h !== _p$?.h && setAttribute(_el$5, "data-ref", h);
-      r !== _p$?.r && setAttribute(_el$6, "data-tip", r);
+    }, ({ e, t, a, o, i, n, s: s3, h }, _p$) => {
+      e !== _p$?.e && _el$6.classList.toggle("on", e);
+      t !== _p$?.t && _el$6.classList.toggle("main", t);
+      a !== _p$?.a && _el$6.classList.toggle("stale", a);
+      o !== _p$?.o && _el$6.classList.toggle("installing", o);
+      i !== _p$?.i && setAttribute(_el$6, "aria-selected", i);
+      n !== _p$?.n && setAttribute(_el$6, "aria-disabled", n);
+      s3 !== _p$?.s && setAttribute(_el$6, "data-ref", s3);
+      h !== _p$?.h && setAttribute(_el$7, "data-tip", h);
     });
-    return _el$5;
+    return _el$6;
   })();
   var H2 = 40;
   var X0 = 14;
@@ -13405,41 +13429,28 @@
     });
     return [
       (() => {
-        var _el$14 = _tmpl$1010();
+        var _el$15 = _tmpl$119();
         effect2(() => {
           return {
             e: readShallow(at2().cls),
             t: `M${X0} ${at2().mainY}H${at2().x - 8}Q${at2().x} ${at2().mainY} ${at2().x} ${at2().mainY - 8}V${at2().y}`
           };
         }, ({ e, t }, _p$) => {
-          className(_el$14, e, _p$?.e);
-          t !== _p$?.t && setAttribute(_el$14, "d", t);
+          className(_el$15, e, _p$?.e);
+          t !== _p$?.t && setAttribute(_el$15, "d", t);
         });
-        return _el$14;
+        return _el$15;
       })(),
       memo(() => {
         return memo(() => {
           return !p.it.stale;
         })() ? [
           (() => {
-            var _el$15 = _tmpl$1010();
+            var _el$16 = _tmpl$119();
             effect2(() => {
               return {
                 e: at2().cls + " merge",
                 t: `M${at2().x} ${at2().y - 5}V${at2().my + 6}Q${at2().x} ${at2().my} ${at2().x - Math.min(6, at2().x - X0 - 9)} ${at2().my}H${X0 + 9}`
-              };
-            }, ({ e, t }, _p$) => {
-              className(_el$15, e, _p$?.e);
-              t !== _p$?.t && setAttribute(_el$15, "d", t);
-            });
-            return _el$15;
-          })(),
-          (() => {
-            var _el$16 = _tmpl$1010();
-            effect2(() => {
-              return {
-                e: at2().cls + " head-arrow",
-                t: `M${X0 + 13} ${at2().my - 3.5}L${X0 + 8} ${at2().my}L${X0 + 13} ${at2().my + 3.5}`
               };
             }, ({ e, t }, _p$) => {
               className(_el$16, e, _p$?.e);
@@ -13449,10 +13460,23 @@
           })(),
           (() => {
             var _el$17 = _tmpl$119();
-            effect2(() => at2().my, (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$17, "cy", _v$);
+            effect2(() => {
+              return {
+                e: at2().cls + " head-arrow",
+                t: `M${X0 + 13} ${at2().my - 3.5}L${X0 + 8} ${at2().my}L${X0 + 13} ${at2().my + 3.5}`
+              };
+            }, ({ e, t }, _p$) => {
+              className(_el$17, e, _p$?.e);
+              t !== _p$?.t && setAttribute(_el$17, "d", t);
             });
             return _el$17;
+          })(),
+          (() => {
+            var _el$18 = _tmpl$128();
+            effect2(() => at2().my, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$18, "cy", _v$);
+            });
+            return _el$18;
           })()
         ] : void 0;
       }),
@@ -13460,7 +13484,7 @@
         return memo(() => {
           return !at2().busy;
         })() ? [(() => {
-          var _el$18 = _tmpl$128();
+          var _el$19 = _tmpl$136();
           effect2(() => {
             return {
               e: !!p.it.on,
@@ -13469,52 +13493,52 @@
               o: at2().y
             };
           }, ({ e, t, a, o }, _p$) => {
-            e !== _p$?.e && _el$18.classList.toggle("on", e);
-            t !== _p$?.t && _el$18.classList.toggle("hot", t);
-            a !== _p$?.a && setAttribute(_el$18, "cx", a);
-            o !== _p$?.o && setAttribute(_el$18, "cy", o);
+            e !== _p$?.e && _el$19.classList.toggle("on", e);
+            t !== _p$?.t && _el$19.classList.toggle("hot", t);
+            a !== _p$?.a && setAttribute(_el$19, "cx", a);
+            o !== _p$?.o && setAttribute(_el$19, "cy", o);
           });
-          return _el$18;
+          return _el$19;
         })(), createComponent(Show, {
           get when() {
             return p.it.on;
           },
           get children() {
-            var _el$19 = _tmpl$136();
+            var _el$20 = _tmpl$146();
             effect2(() => {
               return {
                 e: at2().x,
                 t: at2().y
               };
             }, ({ e, t }, _p$) => {
-              e !== _p$?.e && setAttribute(_el$19, "cx", e);
-              t !== _p$?.t && setAttribute(_el$19, "cy", t);
+              e !== _p$?.e && setAttribute(_el$20, "cx", e);
+              t !== _p$?.t && setAttribute(_el$20, "cy", t);
             });
-            return _el$19;
+            return _el$20;
           }
         })] : (() => {
-          var _el$20 = _tmpl$146();
+          var _el$21 = _tmpl$155();
           effect2(() => {
             return {
               e: at2().x,
               t: at2().y
             };
           }, ({ e, t }, _p$) => {
-            e !== _p$?.e && setAttribute(_el$20, "cx", e);
-            t !== _p$?.t && setAttribute(_el$20, "cy", t);
+            e !== _p$?.e && setAttribute(_el$21, "cx", e);
+            t !== _p$?.t && setAttribute(_el$21, "cy", t);
           });
-          return _el$20;
+          return _el$21;
         })();
       })
     ];
   }
   function Graph() {
     const n = () => g.items.length, mainY = () => (n() - 1) * H2 + H2 / 2;
-    var _el$21 = _tmpl$155();
-    var _el$22 = _el$21.firstChild;
-    var _el$23 = _el$22.nextSibling;
+    var _el$22 = _tmpl$165();
+    var _el$23 = _el$22.firstChild;
     var _el$24 = _el$23.nextSibling;
-    insert(_el$21, createComponent(For, {
+    var _el$25 = _el$24.nextSibling;
+    insert(_el$22, createComponent(For, {
       get each() {
         return g.items;
       },
@@ -13534,7 +13558,7 @@
           }
         }) : void 0;
       })
-    }), _el$24);
+    }), _el$25);
     effect2(() => {
       return {
         e: X0 + lane(n()) * (n() - 1) + 12,
@@ -13544,13 +13568,13 @@
         i: mainY()
       };
     }, ({ e, t, a, o, i }, _p$) => {
-      e !== _p$?.e && setAttribute(_el$21, "width", e);
-      t !== _p$?.t && setAttribute(_el$21, "height", t);
-      a !== _p$?.a && setAttribute(_el$22, "d", a);
-      o !== _p$?.o && _el$24.classList.toggle("on", o);
-      i !== _p$?.i && setAttribute(_el$24, "cy", i);
+      e !== _p$?.e && setAttribute(_el$22, "width", e);
+      t !== _p$?.t && setAttribute(_el$22, "height", t);
+      a !== _p$?.a && setAttribute(_el$23, "d", a);
+      o !== _p$?.o && _el$25.classList.toggle("on", o);
+      i !== _p$?.i && setAttribute(_el$25, "cy", i);
     });
-    return _el$21;
+    return _el$22;
   }
   function onKey(e) {
     const items2 = Array.from(e.currentTarget.querySelectorAll(".pr-opt"));
@@ -13565,35 +13589,35 @@
     if (last && !g.busy) fill(last);
   });
   var Prs = (p) => [(() => {
-    var _el$25 = _tmpl$165();
-    insert(_el$25, () => {
+    var _el$26 = _tmpl$175();
+    insert(_el$26, () => {
       return p.spec.description;
     });
-    return _el$25;
+    return _el$26;
   })(), (() => {
-    var _el$26 = _tmpl$175();
-    var _el$27 = _el$26.firstChild;
+    var _el$27 = _tmpl$185();
     var _el$28 = _el$27.firstChild;
-    var _el$29 = _el$28.nextSibling;
+    var _el$29 = _el$28.firstChild;
     var _el$30 = _el$29.nextSibling;
-    insert(_el$26, (() => {
+    var _el$31 = _el$30.nextSibling;
+    insert(_el$27, (() => {
       var _c$4 = memo(() => {
         return g.view === "list";
       });
       return () => {
         return _c$4() ? createComponent(Graph, {}) : void 0;
       };
-    })(), _el$27);
-    _el$27.addEventListener("keydown", onKey);
-    insert(_el$27, (() => {
+    })(), _el$28);
+    _el$28.addEventListener("keydown", onKey);
+    insert(_el$28, (() => {
       var _c$5 = memo(() => {
         return g.view === "loading";
       });
       return () => {
         return _c$5() ? createComponent(Note2, { text: "Loading PRs" }) : void 0;
       };
-    })(), _el$28);
-    insert(_el$27, (() => {
+    })(), _el$29);
+    insert(_el$28, (() => {
       var _c$6 = memo(() => {
         return g.view === "error";
       });
@@ -13608,18 +13632,18 @@
             },
             danger: true
           }), (() => {
-            var _el$31 = _tmpl$185();
-            _el$31.addEventListener("click", () => load());
-            insert(_el$31, createComponent(Icon2, { name: "reset" }));
-            return _el$31;
+            var _el$32 = _tmpl$194();
+            _el$32.addEventListener("click", () => load());
+            insert(_el$32, createComponent(Icon2, { name: "reset" }));
+            return _el$32;
           })()] : createComponent(Note2, {
             text: "Unavailable: offline mode is on",
             tip: "Run mentat offline off first"
           });
         }) : void 0;
       };
-    })(), _el$29);
-    insert(_el$27, (() => {
+    })(), _el$30);
+    insert(_el$28, (() => {
       var _c$7 = memo(() => {
         return g.view === "list";
       });
@@ -13659,7 +13683,7 @@
           })
         ] : void 0;
       };
-    })(), _el$30);
+    })(), _el$31);
     effect2(() => {
       return {
         e: !!Boolean(g.busy),
@@ -13667,11 +13691,11 @@
         a: g.view === "list" ? X0 + lane(g.items.length) * (g.items.length - 1) + 18 + "px" : void 0
       };
     }, ({ e, t, a }, _p$) => {
-      e !== _p$?.e && _el$27.classList.toggle("busy", e);
-      t !== _p$?.t && setAttribute(_el$27, "aria-busy", t);
-      a !== _p$?.a && setStyleProperty(_el$27, "padding-left", a);
+      e !== _p$?.e && _el$28.classList.toggle("busy", e);
+      t !== _p$?.t && setAttribute(_el$28, "aria-busy", t);
+      a !== _p$?.a && setStyleProperty(_el$28, "padding-left", a);
     });
-    return _el$26;
+    return _el$27;
   })()];
 
   // src/settings/controls.tsx
@@ -13693,7 +13717,7 @@
   var _tmpl$166 = /* @__PURE__ */ template(`<span class=chips-turn><span></span><!>`);
   var _tmpl$176 = /* @__PURE__ */ template(`<span class=chip><span></span><button>`);
   var _tmpl$186 = /* @__PURE__ */ template(`<i class=mark>`);
-  var _tmpl$194 = /* @__PURE__ */ template(`<span class=state>`);
+  var _tmpl$195 = /* @__PURE__ */ template(`<span class=state>`);
   var _tmpl$204 = /* @__PURE__ */ template(`<p class=why>`);
   var _tmpl$2111 = /* @__PURE__ */ template(`<span class=trust><button class=toggle role=switch>`);
   var _tmpl$2210 = /* @__PURE__ */ template(`<span class=left> min`);
@@ -14307,7 +14331,7 @@
   var State = (p) => {
     const why = () => sitesOf(p.spec)?.sandbox;
     return [(() => {
-      var _el$36 = _tmpl$194();
+      var _el$36 = _tmpl$195();
       insert(_el$36, (() => {
         var _c$3 = memo(() => {
           return why() === void 0;
@@ -14669,12 +14693,13 @@
   var _tmpl$617 = /* @__PURE__ */ template(`<div class="row graph-row">`);
   var _tmpl$716 = /* @__PURE__ */ template(`<p class=desc>`);
   var _tmpl$814 = /* @__PURE__ */ template(`<div class=card><h2><!><!></h2><!><!>`);
-  var _tmpl$913 = /* @__PURE__ */ template(`<p class=about>In Hands-off, curl and wget ask before sending to a new site.`);
-  var _tmpl$1012 = /* @__PURE__ */ template(`<div class="seg parts"role=group>`);
-  var _tmpl$1111 = /* @__PURE__ */ template(`<button>`);
-  var _tmpl$1210 = /* @__PURE__ */ template(`<section class=section role=tabpanel><!><!>`);
-  var _tmpl$138 = /* @__PURE__ */ template(`<button class=tab role=tab><span>`);
-  var _tmpl$148 = /* @__PURE__ */ template(`<button class=bar-btn><span>`);
+  var _tmpl$913 = /* @__PURE__ */ template(`<span class=pr-btns><!><!>`);
+  var _tmpl$1012 = /* @__PURE__ */ template(`<p class=about>In Hands-off, curl and wget ask before sending to a new site.`);
+  var _tmpl$1111 = /* @__PURE__ */ template(`<div class="seg parts"role=group>`);
+  var _tmpl$1210 = /* @__PURE__ */ template(`<button>`);
+  var _tmpl$138 = /* @__PURE__ */ template(`<section class=section role=tabpanel><!><!>`);
+  var _tmpl$148 = /* @__PURE__ */ template(`<button class=tab role=tab><span>`);
+  var _tmpl$157 = /* @__PURE__ */ template(`<button class=bar-btn><span>`);
   var PR_ROW = "action:try_pr";
   var root;
   var piece = (id) => {
@@ -14848,7 +14873,14 @@
         return !!p.card.graph;
       });
       return () => {
-        return _c$6() ? createComponent(Refresh, {}) : void 0;
+        return _c$6() ? (() => {
+          var _el$23 = _tmpl$913();
+          var _el$24 = _el$23.firstChild;
+          var _el$25 = _el$24.nextSibling;
+          insert(_el$23, createComponent(Refresh, {}), _el$24);
+          insert(_el$23, createComponent(Stop, {}), _el$25);
+          return _el$23;
+        })() : void 0;
       };
     })(), _el$20);
     insert(_el$17, (() => {
@@ -14857,17 +14889,17 @@
       });
       return () => {
         return _c$7() ? (() => {
-          var _el$23 = _tmpl$913();
-          var _el$24 = _el$23.firstChild;
-          insert(_el$23, (() => {
+          var _el$26 = _tmpl$1012();
+          var _el$27 = _el$26.firstChild;
+          insert(_el$26, (() => {
             var _c$8 = memo(() => {
               return noBox() === void 0;
             });
             return () => {
               return _c$8() ? "" : noBox() ? "Commands can see all your files here. " : "Hides your other folders and apps from commands. ";
             };
-          })(), _el$24);
-          return _el$23;
+          })(), _el$27);
+          return _el$26;
         })() : void 0;
       };
     })(), _el$21);
@@ -14897,27 +14929,38 @@
     setPart(name2);
     flush();
     host.saveTab(s2.tab + "/" + name2);
+    listPrs();
   };
+  var FIRST = {
+    "sec-security": "Access",
+    "sec-build": "mentat"
+  };
+  function listPrs() {
+    const sec = layout().find((x) => x.id === s2.tab);
+    if (sec && sectionOf(PR_ROW) === sec.id && now2(sec) === partOf(PR_ROW)) shown3();
+  }
   var Parts = (p) => (() => {
-    var _el$25 = _tmpl$1012();
-    insert(_el$25, createComponent(For, {
+    var _el$28 = _tmpl$1111();
+    insert(_el$28, createComponent(For, {
       get each() {
         return partsOf(p.sec);
       },
       children: (n) => (() => {
-        var _el$26 = _tmpl$1111();
-        _el$26.addEventListener("click", () => showPart(n));
-        insert(_el$26, n || "Access");
-        effect2(() => tf(now2(p.sec) === n), (_v$, _$p) => {
-          _v$ !== _$p && setAttribute(_el$26, "aria-pressed", _v$);
+        var _el$29 = _tmpl$1210();
+        _el$29.addEventListener("click", () => showPart(n));
+        insert(_el$29, () => {
+          return n || FIRST[p.sec.id];
         });
-        return _el$26;
+        effect2(() => tf(now2(p.sec) === n), (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$29, "aria-pressed", _v$);
+        });
+        return _el$29;
       })()
     }));
     effect2(() => "Parts of " + p.sec.title, (_v$, _$p) => {
-      _v$ !== _$p && setAttribute(_el$25, "aria-label", _v$);
+      _v$ !== _$p && setAttribute(_el$28, "aria-label", _v$);
     });
-    return _el$25;
+    return _el$28;
   })();
   var shown4 = (sec) => partsOf(sec).length > 1 ? cardsOf(sec).filter((c) => partOf(c.keys[0]) === now2(sec)) : cardsOf(sec);
   var Sections = () => createComponent(For, {
@@ -14925,23 +14968,23 @@
       return layout();
     },
     children: (sec) => (() => {
-      var _el$27 = _tmpl$1210();
-      var _el$28 = _el$27.firstChild;
-      var _el$29 = _el$28.nextSibling;
-      insert(_el$27, (() => {
+      var _el$30 = _tmpl$138();
+      var _el$31 = _el$30.firstChild;
+      var _el$32 = _el$31.nextSibling;
+      insert(_el$30, (() => {
         var _c$9 = memo(() => {
           return partsOf(sec).length > 1;
         });
         return () => {
           return _c$9() ? createComponent(Parts, { sec }) : void 0;
         };
-      })(), _el$28);
-      insert(_el$27, createComponent(For, {
+      })(), _el$31);
+      insert(_el$30, createComponent(For, {
         get each() {
           return shown4(sec);
         },
         children: (card2) => createComponent(CardBox, { card: card2 })
-      }), _el$29);
+      }), _el$32);
       effect2(() => {
         return {
           e: sec.id,
@@ -14949,11 +14992,11 @@
           a: s2.tab !== sec.id
         };
       }, ({ e, t, a }, _p$) => {
-        e !== _p$?.e && setAttribute(_el$27, "id", e);
-        t !== _p$?.t && setAttribute(_el$27, "data-cards", t);
-        a !== _p$?.a && setAttribute(_el$27, "hidden", a);
+        e !== _p$?.e && setAttribute(_el$30, "id", e);
+        t !== _p$?.t && setAttribute(_el$30, "data-cards", t);
+        a !== _p$?.a && setAttribute(_el$30, "hidden", a);
       });
-      return _el$27;
+      return _el$30;
     })()
   });
   var Tabs2 = () => createComponent(For, {
@@ -14961,13 +15004,13 @@
       return layout();
     },
     children: (sec) => (() => {
-      var _el$30 = _tmpl$138();
-      var _el$31 = _el$30.firstChild;
-      _el$30.addEventListener("click", () => showTab(sec.id));
-      insert(_el$30, createComponent(Icon2, { get name() {
+      var _el$33 = _tmpl$148();
+      var _el$34 = _el$33.firstChild;
+      _el$33.addEventListener("click", () => showTab(sec.id));
+      insert(_el$33, createComponent(Icon2, { get name() {
         return sec.id.slice(4);
-      } }), _el$31);
-      insert(_el$31, () => {
+      } }), _el$34);
+      insert(_el$34, () => {
         return sec.title;
       });
       effect2(() => {
@@ -14978,22 +15021,22 @@
           o: s2.tab === sec.id ? "0" : "-1"
         };
       }, ({ e, t, a, o }, _p$) => {
-        e !== _p$?.e && setAttribute(_el$30, "data-sec", e);
-        t !== _p$?.t && setAttribute(_el$30, "aria-label", t);
-        a !== _p$?.a && setAttribute(_el$30, "aria-selected", a);
-        o !== _p$?.o && setAttribute(_el$30, "tabindex", o);
+        e !== _p$?.e && setAttribute(_el$33, "data-sec", e);
+        t !== _p$?.t && setAttribute(_el$33, "aria-label", t);
+        a !== _p$?.a && setAttribute(_el$33, "aria-selected", a);
+        o !== _p$?.o && setAttribute(_el$33, "tabindex", o);
       });
-      return _el$30;
+      return _el$33;
     })()
   });
   var BarBtn = (p) => (() => {
-    var _el$32 = _tmpl$148();
-    var _el$33 = _el$32.firstChild;
-    _el$32.addEventListener("click", () => p.onGo());
-    insert(_el$32, createComponent(Icon2, { get name() {
+    var _el$35 = _tmpl$157();
+    var _el$36 = _el$35.firstChild;
+    _el$35.addEventListener("click", () => p.onGo());
+    insert(_el$35, createComponent(Icon2, { get name() {
       return p.icon;
-    } }), _el$33);
-    insert(_el$33, () => {
+    } }), _el$36);
+    insert(_el$36, () => {
       return p.name;
     });
     effect2(() => {
@@ -15003,11 +15046,11 @@
         a: p.tip
       };
     }, ({ e, t, a }, _p$) => {
-      e !== _p$?.e && setAttribute(_el$32, "id", e);
-      t !== _p$?.t && setAttribute(_el$32, "data-tip", t);
-      a !== _p$?.a && setAttribute(_el$32, "aria-label", a);
+      e !== _p$?.e && setAttribute(_el$35, "id", e);
+      t !== _p$?.t && setAttribute(_el$35, "data-tip", t);
+      a !== _p$?.a && setAttribute(_el$35, "aria-label", a);
     });
-    return _el$32;
+    return _el$35;
   })();
   var BarEnd = () => memo(() => {
     return memo(() => {
@@ -15033,7 +15076,7 @@
     flush();
     piece("setTitle").textContent = layout().find((sec) => sec.id === id)?.title || "";
     host.saveTab(id + "/" + part3());
-    if (sectionOf(PR_ROW) === id) shown3();
+    listPrs();
   }
   var sectionOf = (key) => layout().find((sec) => sec.cards.some((c) => c.keys.includes(key)))?.id;
   function onTabKey(e) {
@@ -15092,7 +15135,7 @@
   function visit() {
     setVisits((n) => n + 1);
     flush();
-    if (s2.tab && sectionOf(PR_ROW) === s2.tab) shown3();
+    listPrs();
   }
   function mount(into, h) {
     root = into;

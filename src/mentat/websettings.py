@@ -13,8 +13,9 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, access, engine, other_agents, release, settings, updates, webengine
+from . import __version__, access, devchannel, engine, other_agents, release, settings, updates, webengine
 from .settings import ALLOW, TABLE
+from .webtry import Tries
 
 if TYPE_CHECKING:
     from .webhost import Host
@@ -67,6 +68,7 @@ SECTIONS = (
         {"card": "mentat", "key": "webPort", "label": "Port", "control": "text", "placeholder": "6767", "description": "From the next start"},
         {"card": "mentat", "key": "updateCheck", "label": "Check for updates", "control": "toggle", "description": "Asks GitHub every 6 hours"},
         {"card": "mentat", "info": "version", "label": "Version"},
+        {"part": "Try a PR", "card": "Try a PR", "action": "try_pr", "label": "Try a PR", "control": "prs", "description": "Own window, uses GitHub"},
     )),
 )
 LABELS = {r["key"]: r["label"] for _, _, rows in SECTIONS for r in rows if "key" in r}
@@ -87,7 +89,7 @@ class Settings:
     KINDS = frozenset({"settings", "get_allow", "set_allow", "get_starters", "hide_starter", "starter_set", "starter_add"})
 
     def __init__(self, host: Host):
-        self.host = host
+        self.host, self.tries = host, Tries(host, self.tell)
         self.asked = False  # the page has asked for its values
         self.agent = ""  # the version of the running one
         self.sites: dict | None = None  # the agent's answer: the lists of trusted sites, and why there is no sandbox
@@ -161,6 +163,8 @@ class Settings:
                 self.tell({"type": "saved", "key": key})
         elif kind == "action":
             self.act(m.get("action"))
+        elif kind in ("pr_list", "pr_try", "pr_stop") and not devchannel.is_me():
+            self.tries.handle(m)
 
     def act(self, action) -> None:
         """What the page's own menus don't do."""
@@ -193,6 +197,8 @@ class Settings:
             self.tell({"type": "state", "sections": sections, "models": self.models})
 
     def row(self, spec: dict, now: dict) -> dict | None:
+        if spec.get("action") == "try_pr" and devchannel.is_me():  # a tried one tries no other
+            return None
         if "action" in spec:
             return {"control": "action", **spec, "key": f"action:{spec['action']}", "ollama": self.engine, "model": now["model"]}
         if spec.get("info") == "version":
