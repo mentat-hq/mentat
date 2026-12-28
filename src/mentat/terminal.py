@@ -35,6 +35,8 @@ TYPED = 64 * 1024  # characters in one message
 WAITING = 1 << 20  # bytes that a program hasn't read yet
 ALONE = 60  # seconds without a page, then the shell ends
 SHELLS = ("bash", "zsh", "fish")
+TIOCGSID = 0x5429  # who leads the session of a terminal, here also through its other end. Python doesn't name it
+_held: list[bool] = []  # Sietch was tried in this process, and nothing got out
 
 # Runs in the sandbox, makes the terminal there and hands its other end out. A terminal made outside has no name in there.
 _INNER = """
@@ -187,8 +189,9 @@ class Program:
             self._ended(self._why or said or why)
 
     def _start(self, had: set) -> None:
-        if why := sietch.missing():
+        if why := sietch.missing() or ("" if _held else sietch.failing()):
             raise OSError(why)
+        _held.append(True)
         ours, theirs = socket.socketpair()
         with ours, theirs:
             env = {**command_env(), "TERM": "xterm-256color", "COLORTERM": "truecolor", "TERM_PROGRAM": "mentat"}
@@ -290,11 +293,15 @@ class Program:
 
     def _inside(self) -> dict[str, str]:
         names, room = {}, sietch.ROOM
-        with contextlib.suppress(OSError):
+        with self._more, contextlib.suppress(OSError):
             inside = os.readlink(f"/proc/{room.pid}/ns/pid") if self.fd >= 0 else ""
+            own, up = {room.pid}, struct.unpack("i", fcntl.ioctl(self.fd, TIOCGSID, bytes(4)))[0] if inside else 0
+            while up > 1 and up not in own:  # the shell and what the sandbox started it with, whatever their names
+                own.add(up)
+                up = int(_parent(str(up)))
             for p in filter(str.isdigit, os.listdir("/proc") if inside else ()):
                 with contextlib.suppress(OSError):
-                    if int(p) != room.pid and os.readlink(f"/proc/{p}/ns/pid") == inside and _name(p) != "bwrap" and _name(_parent(p)) != "bwrap":
+                    if int(p) not in own and os.readlink(f"/proc/{p}/ns/pid") == inside:
                         names[p] = _name(p)
         return names
 
@@ -318,7 +325,8 @@ class Terminal:
         self.lock = threading.RLock()
         self.shell: Program | None = None
         self._kept: deque[str] = deque()
-        self._typed = self._much = 0
+        self._typed = self._much = self._turn = 0
+        self._left: Program | None = None  # of the project before: nothing of it is shown any more
         self._next: tuple[int, int] | None = None  # asked for while the last one still ends
         self._hides = False
         self._last_shown = 0.0
@@ -329,7 +337,7 @@ class Terminal:
             now = self.shell
             if kind == "term_open":
                 self._open(_number(m, "rows", 2, 500), _number(m, "cols", 2, 500))
-            elif not now:
+            elif not now or m.get("turn") != self._turn:  # written for a shell or a tab before
                 return
             elif now.ending:  # its keys were meant for it, not for the next one
                 self._next = None if kind == "term_close" else self._next
@@ -371,17 +379,17 @@ class Terminal:
     def show(self) -> None:
         """To a page that has just loaded, or asks again: the shell with its last output."""
         with self.lock:
-            if now := self.shell:
+            if (now := self.shell) and now is not self._left:
                 text = "".join(self._kept)
                 if len(text) >= KEPT:
                     text = text[text.find("\n") + 1:]
                 now.seen(now.sent)
-                self._typed = 0
-                self.host.publish({"type": "term", "on": True, "folder": re.sub(f"^{re.escape(str(Path.home()))}(?=/|$)", "~", str(now.folders[0])), "shell": os.path.basename(now.words[0]), "text": text, "n": now.sent, "hides": self._hides, "own": ownterminal.there()})
+                self._typed, self._turn = 0, self._turn + 1
+                self.host.publish({"type": "term", "on": True, "turn": self._turn, "folder": re.sub(f"^{re.escape(str(Path.home()))}(?=/|$)", "~", str(now.folders[0])), "shell": os.path.basename(now.words[0]), "text": text, "n": now.sent, "hides": self._hides, "own": ownterminal.there()})
 
     def _out(self, of: Program, text: str) -> None:
         with self.lock:
-            if of is not self.shell:
+            if of is not self.shell or of is self._left:
                 return
             self._kept.append(text)
             self._much += len(text)
@@ -398,7 +406,7 @@ class Terminal:
                 self.shell, again, self._next = None, self._next, None
                 if again:
                     return self._open(*again)
-                self.host.publish({"type": "term", "on": False, "why": why})
+                self.host.publish({"type": "term", "on": False, "why": "" if of is self._left else why})
 
     def _alone(self) -> str:
         now = time.monotonic()
@@ -416,6 +424,14 @@ class Terminal:
         """Why the project can't change now, nor an update start."""
         runs, them = self._running()
         return f"{runs} End {them} first." if runs else ""
+
+    def leave(self) -> None:
+        """Another project is open now."""
+        with self.lock:
+            self._next = None
+            if (now := self.shell) and now.folders != list(self.host.folders):
+                self._left = now
+                now.end()
 
     def end(self, why: str = "", wait: float = 0) -> None:
         with self.lock:  # not between a shell and its start

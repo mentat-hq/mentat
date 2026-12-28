@@ -1739,6 +1739,11 @@ def gap() -> str:
                "In Windows, run: wsl --update" if "microsoft" in kernel.lower() else
                "Run: sudo apt install linux-generic-hwe-24.04" if _ubuntu_2404(kernel) else "Update its kernel or the system")
         return f"A command could reach your screen or other programs. Sietch needs Linux 6.12 or later with Landlock for that, and this is {kernel.split('-')[0]}. {how}, then restart"
+    return failing()
+
+
+def failing() -> str:
+    """Why a command that was tried here got out of Sietch or didn't start. "": it held."""
     try:
         return "" if _holds() else "Sietch doesn't hold on this computer: a test command read or changed something outside its folder"
     except (OSError, subprocess.SubprocessError):
