@@ -1,0 +1,105 @@
+"""The search and the charts as a tool the model calls. mentat puts the answer's own lines in front of the person, so no number
+passes through the model on its way there."""
+from __future__ import annotations
+
+import json
+import os
+import re
+from collections.abc import Callable
+from pathlib import Path
+
+from .. import switches
+from . import chart, duck, spec
+
+LIKE = '{"chart": "why", "y": "yield_pct"}'
+SCHEMA = {"type": "function", "function": {
+    "name": "chart",
+    "description": "Answer a question about a data file (csv, tsv or parquet) with tested statistics: why a measurement goes bad and which machine, step or "
+                   "other column is behind it, what is related to it, whether groups differ, how it moves over time. It answers with sentences and a table, "
+                   "not a picture. Use it instead of pandas, awk or a script of your own. Call it with only the path first: it lists the columns and says how to ask.",
+    "parameters": {"type": "object", "properties": {
+        "path": {"type": "string", "description": "the data file"},
+        "what": {"type": "string", "description": 'leave out in the first call; then one JSON object, for example ' + LIKE + ", with column names from the first call"}}, "required": ["path"]}}}
+NAMED = re.compile(r"\.(?:csv|tsv|parquet)\b", re.I)
+SKIPPED = {"node_modules", "__pycache__", "venv", "site-packages"}
+LOOKED = 20_000  # files and folders at most, to see whether a project has data
+ROOM = 7_000  # characters of an answer: a longer one would be cut on its way to the model
+SHOWN = ("mentat shows the person the lines above, word for word. Don't repeat them. Reply in at most two sentences about what they mean for the question, "
+         "with no figures of your own (names such as P3 are fine). What they name as standing out stays in your answer, even if something else matters more. "
+         "If they don't answer it, call chart again.")
+NEXT = """Now call chart again with the same path, and "what" set to one JSON object as described here. """
+LAST = """For "why is X going bad": {"chart": "why", "y": "X"}. A question for the person goes in "what" as {"ask": "..."}."""
+PASS_ON = "Give the person these lines as they are, and add at most two sentences without numbers."
+
+
+def wanted(root: Path, said: str) -> bool:
+    """Whether there is a data file to ask about: the person names one, or the project has one in its first two levels."""
+    if NAMED.search(said):
+        return True
+    looked, folders = 0, [(root, 0)]
+    for folder, deep in folders:
+        try:
+            inside = list(os.scandir(folder))
+        except OSError:
+            continue
+        for p in inside:
+            if (looked := looked + 1) > LOOKED:
+                return False
+            try:
+                if NAMED.search(p.name[-9:]) and p.is_file():
+                    return True
+                if deep < 2 and not p.name.startswith(".") and p.name not in SKIPPED and p.is_dir():
+                    folders.append((Path(p.path), deep + 1))
+            except OSError:   # a link to itself
+                continue
+    return False
+
+
+def add(tools: list[dict], ws, task: str) -> list[dict]:
+    """The model's tools with this one, when it is on and there is data. Looked up once a task, so the list stays the same while it runs."""
+    if not switches.on("CHART_TOOL"):
+        return tools
+    if ws.data_for[0] != task:
+        ws.data_for = task, any(wanted(r, task) for r in {ws.root, ws.home or ws.root})
+    return [*tools, SCHEMA] if ws.data_for[1] else tools
+
+
+def hint(name: str, args: dict, ws, result: str) -> str:
+    """What a model that reads the file itself is told below it: one that went on with a script of its own missed the bad machine."""
+    path = str(args.get("path") or "")
+    if name != "read_file" or not ws.data_for[1] or not NAMED.search(path) or result.startswith("error"):
+        return result
+    return f"{result.rstrip()}\nFor a question about this data call chart(path={json.dumps(path)}) before any script: it compares each row with those made around the same time."
+
+
+def entry(args: dict, result: str) -> dict | None:
+    """The line of the action log that carries an answer to the report (facts.py)."""
+    if not (said := lines(result)):
+        return None
+    asked = json.dumps(args).replace("\\", "")
+    return {"kind": "chart", "what": str(args.get("path", "")), "status": "ok", "detail": said.split("\n")[0][:80], "lines": said,
+            "why": '"why"' in asked and '"where"' not in asked}  # the search over the whole file
+
+
+def reply(path: Path, what: str | dict | None, home: Path | None, stopped: Callable[[], bool], say: Callable[[str], None], shown: bool) -> str:
+    """The text for the model. `shown`: the person gets the lines from mentat itself."""
+    if isinstance(what, str) and what.strip():
+        try:
+            what = json.loads(re.sub(r"^\s*```\w*|```\s*$", "", what))
+        except ValueError:
+            return f'error: [fix-arg] "what" has to be one JSON object such as {LIKE}'
+    try:
+        found = chart.answer(path, what, home, stopped, say, room=ROOM - len(spec.PAGE) - len(NEXT + LAST))
+    except duck.DataError as e:
+        return f"error: [fix-arg] {e}"
+    if not what:
+        return f"{found.text()}\n\n{NEXT}{spec.PAGE}{LAST}"
+    if found.head.startswith(chart.ASK):
+        return found.text()
+    return f"{found.text()}\n\n{SHOWN if shown else PASS_ON}"
+
+
+def lines(result: str) -> str:
+    """The part of a reply that the person sees, "" if it answered nothing."""
+    answer, end, _ = result.partition(f"\n\n{SHOWN}")
+    return answer if end else ""
