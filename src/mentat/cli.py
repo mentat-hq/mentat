@@ -658,6 +658,25 @@ def _news() -> None:
         return
 
 
+def cmd_news(args: argparse.Namespace) -> int:
+    """The words of What's new on the page."""
+    news = updates.news()
+    if not news:
+        bad("only a mentat that came from a release says what is new in it")
+        return 1
+    print(f"What's new in mentat {__version__}, {news['date']}")
+    if news["security"]:
+        print("This release has security fixes.")
+    for kinds, title in ((("new",), "New"), (("better", "fixed"), "Better and fixed"), (("know",), "Good to know")):
+        if some := [n for n in news["notes"] if n["kind"] in kinds]:
+            print(f"\n{title}")
+            for n in some:
+                print("\n".join([f"  - {n['title']}", *(f"    {line}" for line in (n["text"], *n["points"]) if line)]))
+    if page := updates.notes():
+        print(f"\nTo share it: {page}")
+    return 0
+
+
 def cmd_update(args: argparse.Namespace) -> int:
     """Update mentat to the newest release, or go back to the one before. The new one then repairs its app entry and starts the page again."""
     r = Runner(dry_run=args.dry_run)
@@ -1322,6 +1341,7 @@ def build_parser() -> argparse.ArgumentParser:
     up = sub.add_parser("update", help="update mentat to the newest release")
     up.add_argument("--ext-only", action="store_true", help="only what follows a new version: the app entry, the models")
     up.add_argument("--back", action="store_true", help="go back to the release that was here before the last update")
+    up.add_argument("--notes", action="store_const", dest="func", const=cmd_news, help="only say what's new in this version")
     up.add_argument("--dry-run", action="store_true")
     up.set_defaults(func=cmd_update)
 

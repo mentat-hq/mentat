@@ -1,4 +1,5 @@
 kind: fixed
+where: project-files
 
 What you type into a file is no longer lost in three rare cases
 - When a save gets no answer, mentat now says so, also after you close the file.

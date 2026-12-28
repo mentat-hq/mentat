@@ -62,13 +62,16 @@ jobs:
         run: |  # into the wheel. Never put it in .gitignore: hatchling leaves ignored files out
           last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           python3 scripts/release_notes.py short "$last" >src/mentat/news.txt || { echo "::warning::mentat update won't say what is new"; rm -f src/mentat/news.txt; }
+          python3 scripts/release_notes.py whole "$last" >src/mentat/news.json || { echo "::warning::What's new inside mentat will be empty"; rm -f src/mentat/news.json; }
       - name: Build offline bundle
         id: bundle
         run: |
           uv lock --check  # the bundle's Python packages are the ones uv.lock names
           python3 scripts/build_offline_bundle.py
           for wheel in dist/mentat-*.whl; do
-            python3 -m zipfile -l "$wheel" | grep -q mentat/news.txt || echo "::warning::$wheel has no news.txt"
+            for file in news.txt news.json; do
+              python3 -m zipfile -l "$wheel" | grep -q "mentat/$file" || echo "::warning::$wheel has no $file"
+            done
           done
           cd dist && sha256sum mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh | tee SHA256SUMS
           echo "sums=$(sha256sum <SHA256SUMS | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"

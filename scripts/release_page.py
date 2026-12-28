@@ -61,15 +61,6 @@ def published(raw: str) -> list[dict]:
     return [{"version": r["tag_name"][1:], "date": r["published_at"][:10]} for r in sorted(rows, key=lambda r: r["published_at"], reverse=True)]
 
 
-def said(version: str, date: str, notes: list[rn.Note]) -> dict:
-    """A release's line in notes.jsonl."""
-    ready = [n for n in notes if n.ready]
-    top = [n for n in ready if n.top][:rn.TOP]
-    return {"version": version, "date": date, "security": any(n.kind == "security" for n in ready),
-            "notes": [{"topic": n.topic, "kind": n.kind, "top": any(n is t for t in top), "title": n.title, "text": n.text, "points": list(n.points), "pull": n.pull}
-                      for n in ready if n.kind != "security"]}
-
-
 def day(date: str, form: str) -> str:
     d = datetime.strptime(date, "%Y-%m-%d")
     return d.strftime(form).replace("{d}", str(d.day))
@@ -169,7 +160,7 @@ def told_by(tag: str, releases: list[dict], root: Path = rn.ROOT) -> dict:
         raise ValueError(f"{tag} is no published release")
     if at + 1 == len(releases):
         raise ValueError(f"no release before {tag} to compare with")
-    return said(releases[at]["version"], releases[at]["date"], rn.since(f"v{releases[at + 1]['version']}", root, tag)[0])
+    return rn.row(releases[at]["version"], releases[at]["date"], rn.since(f"v{releases[at + 1]['version']}", root, tag)[0])
 
 
 def build(tag: str, releases: list[dict], site: Path, root: Path = rn.ROOT, clips: Path | None = None) -> str:

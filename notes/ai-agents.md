@@ -1,5 +1,5 @@
 kind: better
-where: hands-off-mode
+where: other-agents
 covers: 1416
 
 A choice for each AI agent

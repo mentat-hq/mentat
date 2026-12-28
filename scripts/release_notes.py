@@ -6,6 +6,7 @@
   python3 scripts/release_notes.py text TAG LIST [--no-note 1,2]    the release's text: what is new since TAG, with
                                                                     GitHub's own LIST of pull requests folded below
   python3 scripts/release_notes.py short TAG                        their titles, for the terminal after an update
+  python3 scripts/release_notes.py whole TAG                        all their words, for What's new inside mentat
 
 A release has the notes that were added since the one before, or say something new. No model writes at release time.
 """
@@ -17,6 +18,7 @@ import json
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -175,6 +177,15 @@ def short(notes: list[Note]) -> str:
     return "".join(f"{line}\n" for line in out)
 
 
+def row(version: str, date: str, notes: list[Note]) -> dict:
+    """All that a release says, as data. In the wheel as news.json: updates.py reads it. On the web page: release_page.py."""
+    ready = [n for n in notes if n.ready]
+    top = [n for n in ready if n.top][:TOP]
+    return {"version": version, "date": date, "security": any(n.kind == "security" for n in ready),
+            "notes": [{"topic": n.topic, "kind": n.kind, "top": any(n is t for t in top), "title": n.title, "text": n.text, "points": list(n.points), "where": n.where, "pull": n.pull}
+                      for n in ready if n.kind != "security"]}
+
+
 def start(topic: str, title: str) -> Path:
     path = ROOT / "notes" / f"{topic}.md"
     if not re.fullmatch(TOPIC, topic) or path.exists():
@@ -201,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-note", default="", help="pull requests with that label, with commas between")
     p = sub.add_parser("short")
     p.add_argument("tag")
+    p = sub.add_parser("whole")
+    p.add_argument("tag")
     a = ap.parse_args(argv)
     if a.do == "new":
         try:
@@ -215,6 +228,8 @@ def main(argv: list[str] | None = None) -> int:
         print("release notes: ok")
     elif a.do == "short":
         print(short(since(a.tag)[0]), end="")
+    elif a.do == "whole":  # the version is the wheel's own
+        print(json.dumps(row("", datetime.now(timezone.utc).strftime("%Y-%m-%d"), since(a.tag)[0]), ensure_ascii=False))
     else:
         notes, pulls = since(a.tag)
         print(text(notes, pulls, a.list.read_text(encoding="utf-8"), {int(n) for n in a.no_note.split(",") if n.strip()}), end="")

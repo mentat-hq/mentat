@@ -12,7 +12,8 @@ Start it with `python3 scripts/release_notes.py new <topic> "What a user sees"`.
 
 - **kind:** `new`, `better`, `fixed`, `know` (something to look out for) or `security`.
 - **Title:** what the user can do now, in plain words, at most 90 characters, no sign at its end. Then at most one line of text.
-- **Optional lines:** `where:` an id from `src/mentat/capabilities.json`. `top: yes` for a highlight, at most 3 per release.
+- **where:** an id from `src/mentat/capabilities.json`, needed for `new`.
+- **Optional lines:** `top: yes` for a highlight, at most 3 per release.
   `ready: no` while the feature is unfinished: the last pull request takes it out. `covers: 1414 1415` for earlier pull requests.
 - **A film for a highlight:** `scripts/uicheck/films/<topic>.mjs` says what happens on mentat's page, in at most 12 seconds. Try it
   with `node scripts/uicheck/film.mjs <topic> /tmp/film`. The release films it for the web page. Without one the page shows the words.
