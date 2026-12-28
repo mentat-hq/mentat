@@ -54,10 +54,17 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
 - Fail fast: start the fix at the first red job, not when the summary job ends. Push once the other jobs
   finished, at most 10 minutes after the first red.
 - 48 hours is the limit for a branch, not an open PR. Unfinished work stays on its pushed branch with no PR.
-- At most 400 changed lines and 15 files (`scripts/pr_size.py` fails `claude/*` PRs above that).
+- Size (`scripts/pr_size.py` fails `claude/*` PRs above it, and prints the lines it counts):
+  - What counts: added lines that match no removed line in the same PR, whitespace ignored. Deleted and moved lines,
+    tests, generated files, lockfiles and snapshots don't count.
+  - New code: at most 800 counted lines, in at most 25 files. PRs that touch Sietch, approvals or secrets: 400 counted lines.
+  - Refactors and deletions: no limit. The check decides what is one: at most 100 counted lines, and the tests that
+    were there only move or change imports. Never set a label for it.
+  - Ask the person only above these limits, or when a PR removes something users can see or changes a default.
 
 ## Reviews before commit
 
+- Every PR over 400 counted lines and every refactor over 1,000 changed lines: `review-high` before it merges.
 - Agent core, steering prompts, architecture, CI, security, or any diff over 150 lines: one `review-high` pass.
 - UI: `review-high` on the mockup. UI code of 150 lines or fewer then relies on its recipes, and on
   the fidelity gate once it runs again (docs/mockups.md).

@@ -44,7 +44,7 @@ For this you also need the check's **Pull requests** group.
 5. Without write access you can do neither. Say on the issue that your pull request is coming, so a maintainer adds the label
    or arms it. If the robot was faster, nothing is lost: a maintainer can reopen it.
 
-Aim for under 400 changed lines and 15 files. [CONTRIBUTING.md](../CONTRIBUTING.md) says why.
+Aim for under 800 new lines and 25 files; tests, moved and deleted lines don't count. [CONTRIBUTING.md](../CONTRIBUTING.md) says why.
 
 ## When you need more
 

@@ -4,7 +4,7 @@
 
 ## Size
 
-<!-- Over ~400 lines or 15 files? Split it, or say here why it can't be split. -->
+<!-- Over 800 new lines or 25 files (tests, moved and deleted lines don't count)? Split it, or say here why it can't be split. -->
 
 ## Issue
 
