@@ -17,9 +17,9 @@ COLUMNS = {"lot": col("text"), "started": col("time", low="2026-10-05", high="20
 
 
 @pytest.mark.parametrize("d", [
-    {"chart": "compare", "y": "nm", "group": "tool", "x": "started", "points": True}, {"chart": "scatter", "x": "started", "y": "nm"},
+    {"chart": "compare", "y": "nm", "group": "tool", "x": "started"}, {"chart": "scatter", "x": "started", "y": "nm"},
     {"chart": "bar", "x": "tool", "where": [["ok", "=", False], ["nm", ">", "90"]], "y": None}, {"chart": "bar", "x": "tool", "y": "lot", "stat": "count"},
-    {"chart": "line", "x": "started", "y": "nm", "per": "week", "group": "wafer"}, {"chart": "wafer", "y": "nm", "style": "heat", "where": [["wafer", "=", 7]]},
+    {"chart": "line", "x": "started", "y": "nm", "per": "week", "group": "wafer"}, {"chart": "bar", "x": "tool", "where": [["wafer", "=", 7]]},
     {"chart": "compare", "y": "nm", "group": "lot", "where": [["lot", "in", ["L1", "L2"]]]}, {"chart": "histogram", "y": "nm", "where": [["wafer", "<", 7.5], ["tool", ">", "ETCH01"]]}])
 def test_right_ones_pass(d):
     assert spec.problem(d, COLUMNS) == ""
@@ -30,9 +30,9 @@ BOX = {"chart": "compare", "y": "nm", "group": "tool"}
 
 @pytest.mark.parametrize("d, says", [
     ([], "one JSON object"), ({"chart": "pie"}, 'can\'t be "pie". It is one of: compare, scatter'), ({"chart": ["bar"]}, "It is one of"),
-    ({"chart": "compare", "y": "nm"}, '"compare" needs "group", a column name'), ({"chart": "wafer", "y": "nm"}, 'needs "style": heat, contour, bins'),
-    (BOX | {"y": "NMM"}, "Did you mean nm?"), (BOX | {"y": "humidity"}, "There are: lot, started, tool"), (BOX | {"stat": "mean"}, 'has no "stat". It takes: y, group, x, per, unit, points, where'),
-    (BOX | {"group": ["tool", "ok"]}, "takes one name"), (BOX | {"points": "yes"}, "true or false"), (BOX | {"y": "tool"}, '"y" has to be a number, tool is text'),
+    ({"chart": "compare", "y": "nm"}, '"compare" needs "group", a column name'), ({"chart": "wafer", "y": "nm"}, "It is one of: compare, scatter, histogram, bar, line."),
+    (BOX | {"y": "NMM"}, "Did you mean nm?"), (BOX | {"y": "humidity"}, "There are: lot, started, tool"), (BOX | {"stat": "mean"}, 'has no "stat". It takes: y, group, x, per, unit, where'),
+    (BOX | {"group": ["tool", "ok"]}, "takes one name"), (BOX | {"y": "tool"}, '"y" has to be a number, tool is text'),
     ({"chart": "bar", "x": "tool", "stat": "mean"}, 'mean needs "y"'), ({"chart": "bar", "x": "lot"}, "at most 53 fit"), (BOX | {"x": "temp_c"}, "at most 53 fit"),
     (BOX | {"y": "temp"}, "Did you mean temp_c?"), (BOX | {"group": "lot"}, "lot has about 900 different values, at most 53 fit"), ({"chart": "bar", "x": "tool", "y": "lot"}, 'leave "y" out'),
     ({"chart": "bar", "x": "tool", "stat": "mode"}, "mean, median"), ({"chart": "scatter", "x": "tool", "y": "nm"}, '"compare" takes it as "group"'),
@@ -79,7 +79,7 @@ def test_a_wide_file_lists_some_columns():
 
 def test_the_page_names_every_field():
     for word in (*spec.NEEDS, *sum(spec.NEEDS.values(), ()), *sum(spec.MAY.values(), ()), *sum(spec.WORDS.values(), ()), *spec.OPS):
-        assert word in spec.PAGE or word in ("unit", "dates", *spec.WORDS["dates"])  # an answer names it where it helps, Qwen doesn't need it before
+        assert word in spec.PAGE or word == "unit"  # an answer names it where it helps, Qwen doesn't need it before
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")

@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from mentat.erg import columns, data, duck
+from mentat.erg import chart, columns, data, duck
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
 
@@ -199,12 +199,13 @@ def test_a_date_in_another_form_leaves_the_others(seen):
     assert t.columns["day"].kind == "time" and t.columns["day"].empty == 1 and "such as '11/02/2026', and counts as empty" in t.notes[0]
 
 
-def test_a_wide_parquet_file_of_whole_decimals(tmp_path, duckdb):
+def test_a_wide_parquet_file_of_whole_decimals_can_be_compared(tmp_path, duckdb):
     f = tmp_path / "wide.parquet"
     duck.query(f"COPY (SELECT 'P' || (i % 2) tool, i::DOUBLE wall_mm, (i % 3)::VARCHAR of_count, {', '.join(f'(i % 7)::DOUBLE c{n}' for n in range(3000))} FROM range(60) t(i)) TO {duck.text(f)} (FORMAT parquet)", write=f)
     t = data.table(f, tmp_path / "home")
     assert all(c.whole for n, c in t.columns.items() if n not in ("tool", "of_count")) and t.columns["c2999"].values == list("0123456")
     assert t.notes == ["of_count: the file holds it as text, though it looks like numbers, so it stays text"]
+    assert "c1" in chart.answer(f, {"chart": "compare", "y": "c1", "group": "tool"}, tmp_path / "home").head
 
 
 @pytest.mark.parametrize("words", ["very low,low,medium,high", "low,med,hi", "S,M,L,XL", "small,medium,large", "Mon,Tue,Wed,Thu,Fri", "January,February,March", "Q1,Q2,Q3,Q4", "Monday,Sat,Sun", "2XS,XS,S,M,L,XL,XXL,3XL,4XL,5XL", "Tues,Wed,Thurs", "Aug,Sept,Oct"])

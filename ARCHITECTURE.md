@@ -143,7 +143,7 @@ A ghost chat is kept in memory only.
 
 ## Data
 
-`src/mentat/erg/` reads CSV and Parquet files with DuckDB, asks SQL Server, and computes statistics and chart points. No command or tool uses it yet,
+`src/mentat/erg/` reads CSV and Parquet files with DuckDB, asks SQL Server, and computes statistics, chart points and the text of a chart. No command or tool uses it yet,
 only `mentat doctor` looks at it.
 
 ## Decisions
