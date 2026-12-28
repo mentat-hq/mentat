@@ -18,7 +18,7 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 | Getting a stuck model going: no progress, silence, bad tool calls, early stops | `churn.py`, `editpush.py`, `silence.py`, `badcalls.py`, `nudges.py` |
 | Messages while it works, Stop | `steer.py`, `stopping.py`, `typedanswer.py` |
 | Tests and lint after edits, taking back an edit that broke something | `checks.py`, `focused.py`, `edittx.py` |
-| Worktrees, undo, editing an earlier message | `worktree.py`, `worktrees.py`, `rewind.py`, `undostore.py` (not in use yet) |
+| Worktrees, undo, editing an earlier message | `worktree.py`, `worktrees.py`, `rewind.py` |
 | What belongs to one chat, changing chats | `chatrecord.py`, `chatswitch.py`, `chatdates.py` |
 | Pull request text, waiting for a pull request, open jobs | `prtext.py`, `prwatch.py`, `loops.py`, `donegate.py` |
 | Message types between agent and page | `events.json`, checked by `tests/test_events.py` |
