@@ -669,10 +669,14 @@ def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) 
 
 
 def _replaced() -> None:
-    """Note which release this one took the place of. Older versions don't say it: then it is what the last update left."""
+    """Note which release this one took the place of. Older versions don't say it: then it is what the last update left. One that was
+    never updated left nothing. If it downloaded this release's wheel, it was a release: 0.2.1184, the last that doesn't say it."""
     was = os.environ.pop(release.FROM, None)  # the page that starts next must not hand it to a later update
-    if was is None and (last := daemons.read_installed_stamp()):
-        was = "-" if last["commit"] or last["channel"] != "prod" else last["version"]
+    if was is None:
+        if last := daemons.read_installed_stamp():
+            was = "-" if last["commit"] or last["channel"] != "prod" else last["version"]
+        elif (release.folder() / f"mentat-{__version__}-py3-none-any.whl").is_file():
+            was = "0.2.1184"
     if was is not None:
         release.replaced(was, __version__)
 
