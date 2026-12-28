@@ -5,13 +5,14 @@ import { createMemo, createSignal, For, flush, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
 import type { ChatRow } from "../shared/chats";
-import { COG, LineIcon } from "../shared/chat/icons";
+import { COG, LineIcon, PROMPT } from "../shared/chat/icons";
 import { closest, watch } from "../shared/dom";
 import { withKey } from "../shared/keys";
 import { hear, local, post, tell } from "./host";
 import { setTitle } from "./look";
 import { BUSY, closePopup, mountProjects, popupOpen, projectKey, projectName, ProjectRow, step, TrustBox } from "./leftProjects";
 import { asRows } from "./leftRows";
+import { terminalOn, terminalRuns, turnTerminal } from "./Terminal";
 import { changedCount, mountTree, showTree, Tree, treeKey, treeMode } from "./Tree";
 
 const ROW = 30;  // a chat's height, and a day label's (left.css)
@@ -56,6 +57,7 @@ export function act(what: string, id = ""): void {
   const busy = got().busy;
   if (busy && (id || what === "new" || what === "ghost")) return;  // nothing leaves the chat while its worker runs
   if (what === "files" || what === "changes") { showTree(treeMode() === what ? "" : what); return; }  // the lit one again: back to the chats
+  if (what === "terminal") { hide(); turnTerminal(true); return; }
   if (what === "delete") { post({ type: "delete_sessions", ids: [id] }); return; }
   hide();
   if (what === "settings") tell({ type: "open_settings" });
@@ -100,6 +102,7 @@ const Left = () => {
         <Act act="overview" name="Overview"><LineIcon d="M2.5 9.5 4.2 3.5h7.6l1.7 6M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z" w={1.4} /></Act>
         <Act act="files" name="Files" tip={withKey("All files", "files", MAC)} on={treeMode() === "files"}><LineIcon d="M9 2H4.2v12h7.6V4.8zM9 2v2.8h2.8" w={1.4} /></Act>
         <Act act="changes" name="Changes" tip={withKey("Changed files", "changes", MAC)} on={treeMode() === "changes"} end={<small class="l-n">{changedCount() > 999 ? "999+" : changedCount() || ""}</small>}><LineIcon d="M8 2.6v6.8M4.6 6h6.8M4.6 13h6.8" w={1.4} /></Act>
+        <Act act="terminal" name="Terminal" tip={withKey("Terminal", "terminal", MAC)} on={terminalOn()} end={<b class="state"><Show when={terminalRuns()}><i class="calm" role="img" aria-label="Running" /></Show></b>}><LineIcon d={PROMPT} w={1.4} /></Act>
       </div>
       <ProjectRow busy={got().busy} go={hide} open={Boolean(treeMode())} />
       <div ref={(e) => { list = e; }} class="l-list" role="group" aria-label="Chats">

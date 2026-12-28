@@ -47,6 +47,7 @@ _ENV_SKIP = (
     " or test_caps_reach_every_request"
     " or test_big_tool_outputs_never_push_the_task_out"
     " or test_every_request_asks_ollama_to_refuse_not_truncate"
+    " or test_a_real_second_account_is_refused"  # root's copy lies in a private folder, where another account can't start its Python
     " or test_no_experiment_is_past_its_end_date"  # reads today's date: an old commit fails it for good
 )
 REGRESSION = [f'uv run --group dev pytest -q -p no:cacheprovider -k "not ({_ENV_SKIP})"',

@@ -33,7 +33,7 @@ from .requestchat import RequestInChat, ask, saved_message
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import blocked, gpuqueue, hardware, msgcmds, outside, repolinks, sietch, skipped, stopping, switches, typedanswer
+from . import allowed, blocked, gpuqueue, hardware, msgcmds, outside, repolinks, sietch, skipped, stopping, switches, typedanswer
 from . import __version__, version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, STEER_FROM, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -1483,7 +1483,7 @@ class Agent:
         self.fit_context(tools)
         sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
-        extra_opts, extra_body = worker_extra(self.effort, self.think_off or self.push.active)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
+        extra_opts, extra_body = worker_extra(self.effort, self.think_off or self.push.active)  # MENTAT_WORKER_OPTIONS (bench, #366)
         opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
         body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
                                  options=opts, **extra_body))
@@ -2761,21 +2761,10 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
         elif kind == "context":
             ui.emit(context_reply(agent, msg))
         elif kind == "list_rules":
-            rules = [{"scope": "chat", **r} for r in getattr(ui, "chat_rules", [])]
-            rules += [{"scope": "project", **r} for r in agent.access.command_rules()]
-            rules += [{"scope": "global", "kind": "prefix", "rule": r} for r in agent.access.allowed_commands]
-            ui.emit({"type": "rules", "rules": rules, "project": str(agent.ws.root)})
+            ui.emit({"type": "rules", "rules": allowed.rows(ui, agent.access), "project": str(agent.ws.root)})
         elif kind == "revoke_rule":
-            scope, rk, rule = str(msg.get("scope")), str(msg.get("kind")), str(msg.get("rule") or "")
-            if scope == "chat":
-                ui.chat_rules[:] = [r for r in ui.chat_rules if not (r["kind"] == rk and r["rule"] == rule)]
-            elif scope == "project":
-                agent.access.remove_command_rule(rk, rule)
-            elif scope == "global":
-                agent.access.remove_global_command(rule)
-                if rule in ui.allow:
-                    ui.allow.remove(rule)
-            ui.emit({"type": "info", "text": f"Removed approval: {rule}"})
+            allowed.remove(ui, agent.access, msg)
+            ui.emit({"type": "info", "text": f"Removed approval: {msg.get('rule') or ''}" + (f" on {msg['host']}" if msg.get("host") else "")})
         elif kind == "clear_history":
             agent.clear_history()
             ui.emit({"type": "sessions", "sessions": [], "current": chatdates.current(agent), "changed": True})

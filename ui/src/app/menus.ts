@@ -96,10 +96,10 @@ async function approved(): Promise<void> {
   await answer;
   const where: Record<string, string> = { chat: "this chat", project: "this project", global: "all projects (older)" };
   const items = (): Item[] => rules().map((r) => {
-    const rule = str(r.rule), scope = str(r.scope), start = r.kind === "prefix";
-    return { value: `${scope} ${str(r.kind)} ${rule}`, icon: start ? "key" : "terminal", label: start ? rule + " …" : (rule.split("\n")[0] ?? "").slice(0, 90),
-      about: `${start ? "any command starting with this" : "this exact command"} · ${where[scope] ?? scope}`,
-      buttons: [{ icon: "trash", tip: "Remove approval", danger: true, press: () => { post({ type: "revoke_rule", scope: r.scope, kind: r.kind, rule: r.rule }); setRules((all) => all.filter((x) => x !== r)); } }] };
+    const rule = str(r.rule), scope = str(r.scope), host = str(r.host), start = r.kind === "prefix";
+    return { value: `${scope} ${host} ${str(r.kind)} ${rule}`, icon: start ? "key" : "terminal", label: start ? rule + " …" : (rule.split("\n")[0] ?? "").slice(0, 90),
+      about: `${start ? "any command starting with this" : "this exact command"}${host && ` · on ${host}`} · ${where[scope] ?? scope}`,
+      buttons: [{ icon: "trash", tip: "Remove approval", danger: true, press: () => { post({ type: "revoke_rule", scope: r.scope, kind: r.kind, rule: r.rule, ...(host ? { host } : {}) }); setRules((all) => all.filter((x) => x !== r)); } }] };
   });
   await pick({ title: "Approved commands", hint: "Find a command", items, stay: true, empty: 'None yet. Press "Always" or "Session" on a command card.' });
 }

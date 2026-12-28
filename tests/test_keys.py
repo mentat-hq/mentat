@@ -79,3 +79,10 @@ def test_a_letter_with_ctrl_is_found_on_any_keyboard():
 def test_a_mac_has_cmd_where_others_have_ctrl():
     assert _run("[t.actOf(press('p', { metaKey: true }), true, true), t.actOf(press('ctrl+p'), true, true)]") == ["find", ""]
     assert _run("[t.withKey('All files', 'files', true), t.withKey('All files', 'files', false)]") == ["All files (⌘⇧E)", "All files (Ctrl+Shift+E)"]
+
+
+def test_the_terminals_key_is_the_one_left_of_the_1_and_ctrl_on_a_mac_too():
+    german, french = "press('ctrl+Dead', { code: 'Backquote', keyCode: 220 })", "press('ctrl+²', { code: 'Backquote', keyCode: 222 })"
+    assert _run(f"[t.actOf({german}, true, false), t.actOf({french}, false, false), t.actOf({german}, true, true), t.withKey('Terminal', 'terminal', true)]"
+                ) == ["terminal", "terminal", "terminal", "Terminal (⌃`)"]
+    assert _run("t.actOf(press('`', { code: 'Backquote', metaKey: true }), true, true)") == ""

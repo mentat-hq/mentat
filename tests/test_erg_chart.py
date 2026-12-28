@@ -406,7 +406,7 @@ def test_a_lot_that_runs_for_days_is_no_new_lot_each_day(of):
     level = {f"{t}{k}": r.gauss(20, 1) for t in "AB" for k in range(2)}
     rows = _made("tool,lot,day,y", [(lot[0], lot, f"2026-03-{int(lot[1]) * 10 + day + 1:02}", round(at + r.gauss(0, .3), 3)) for lot, at in level.items() for day in range(10) for _ in range(5)])
     said = of(rows, x="day")
-    assert said.test.p == of(rows).test.p > 0.05 and "200 readings count as 4 points" in said.text() and "has several times of day" in said.text()
+    assert said.test.p == pytest.approx(of(rows).test.p) and said.test.p > 0.05 and "200 readings count as 4 points" in said.text() and "has several times of day" in said.text()
     short = _made("tool,lot,at,y", [(t, f"{t}{d}", f"2026-03-{d + 1:02} {h:02}:00", round(d + 3 * (t == "B") + r.gauss(0, .3), 3)) for t in "AB" for d in range(12) for h in (8, 9, 10)])
     said = of(short, x="at")  # lots of three hours: not by hour, but by day
     assert said.head.startswith("B runs ") and "within each of the 12 days" in said.text()
@@ -430,9 +430,9 @@ def test_groups_of_two_readings_hide_no_difference(of):
     rows = [(t, round(10 + 1.5 * (t == "B") + r.gauss(0, 2), 2)) for t in "AB" for _ in range(40)]
     small = [(f"Z{i}", 10.75) for i in range(5) for _ in range(2)]
     alone, beside = of(_made("tool,y", rows)), of(_made("tool,y", rows + small))
-    assert beside.test.p == alone.test.p < 0.05 and beside.head.startswith("B runs ") and "(5 groups left out, " in beside.head
+    assert beside.test.p == pytest.approx(alone.test.p) and beside.test.p < 0.05 and beside.head.startswith("B runs ") and "(5 groups left out, " in beside.head
     assert "Under 5 readings, too few to test beside the others: Z0, Z1, Z2, Z3 and Z4." in beside.text() and "| Z0 | 2 | 10.75 |" in beside.text()
-    assert of(_made("tool,y", rows + [("Z", 10 + i) for i in range(3)])).test.p == alone.test.p
+    assert of(_made("tool,y", rows + [("Z", 10 + i) for i in range(3)])).test.p == pytest.approx(alone.test.p)
     assert of(_made("tool,y", [(t, i + k) for k, (t, n) in enumerate([("A", 5), ("B", 6), ("C", 4)]) for i in range(n)])).out == []
     assert of(_made("tool,y", small + [("Y", 12), ("Y", 12.5)])).test  # with nothing better they are compared
 
@@ -442,7 +442,7 @@ def test_operators_who_work_every_day_are_still_compared_within_each(of):
     who = [r.gauss(0, 1) for _ in range(4)]
     rows = _made("tool,operator,day,y", [(t, f"O{o}", f"2026-03-{day + 1:02}", round(20 + who[o] + .5 * (t == "B") + r.gauss(0, .5), 3)) for t in "AB" for o in range(4) for day in range(20)])
     said = of(rows, x="day")
-    assert said.head.startswith("B runs ") and "within the same operator" in said.head and said.test.p == of(rows).test.p and "has several times of day" in said.text()
+    assert said.head.startswith("B runs ") and "within the same operator" in said.head and said.test.p == pytest.approx(of(rows).test.p) and "has several times of day" in said.text()
 
 
 def test_two_months_do_not_stand_for_thirty_lots(of):

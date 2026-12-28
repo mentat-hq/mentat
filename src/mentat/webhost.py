@@ -116,7 +116,7 @@ class Host:
 
     def _own_terminal(self) -> None:
         try:
-            ownterminal.start(self.folders[0])
+            ownterminal.start(self.folders)
         except ValueError as e:
             self.notice("term", "warn", f"Your terminal didn't open: {e}")
 
@@ -129,8 +129,8 @@ class Host:
             if self.closed or folders == self.folders and not self.empty:
                 return ""
             self._kill()
-            self.terminal.end()
             self._work_in(folders)
+            self.terminal.leave()  # with the new folders in place: a shell that opened a moment ago ends too
             self.state.opened(folders[0])
             self.publish({"type": "cleared", "first": self.first()})
             self.start()
@@ -363,8 +363,6 @@ class Host:
             saves = getattr(part, "saves", None)
             (self._turn if saves and saves(message) else self._jobs).submit(self._answer, part, message)
             return
-        if not self.terminal.ON and (kind in self.terminal.KINDS or kind == "term_own"):
-            return
         if kind in self.terminal.KINDS:
             self.terminal.take(message)
             return
@@ -493,7 +491,7 @@ class Host:
         if kind == "unsteer" and "id" in m:
             return {"type": kind, "id": m["id"]}
         if kind == "revoke_rule":
-            return {"type": kind, **_only(m, "scope", "kind", "rule")}
+            return {"type": kind, **_only(m, "scope", "kind", "rule", "host")}
         if kind == "set_profile" and m.get("profile") in ("coder", "ux", "stats", "sysops"):
             return {"type": kind, "profile": m["profile"]}
         if kind == "trust_env":

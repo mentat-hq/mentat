@@ -6,7 +6,7 @@ and plain.py for pipes.
 
 from __future__ import annotations
 
-from . import blocked, llm, modes, rewind, settings
+from . import allowed, blocked, llm, modes, rewind, settings
 
 # One name each (shown by /help, completed with Tab).
 COMMANDS = [
@@ -27,12 +27,13 @@ COMMANDS = [
     ("/add-folder", "path", "let mentat read another folder"),
     ("/trust-env", "on|off", "let mentat read .env values"),
     ("/trust", "[on|off|number|site]", "trust a site that was blocked"),
+    ("/allowed", "[remove number]", "commands you allowed here from a card"),
     ("/config", "[name] [value]", "show or save a setting"),
     ("/profile", "name", "coder, sysops, ux or stats"),
     ("/exit", "", "leave (also /quit, Ctrl-D)"),
 ]
-# The others change the chat that a run is working on, so they wait for its end.
-DURING_A_RUN = ("/help", "/status", "/mode", "/thoughts")
+# The others change the chat that a run is working on, so they wait for its end. Taking back an approval only makes it ask more.
+DURING_A_RUN = ("/help", "/status", "/mode", "/thoughts", "/allowed")
 QUEUES = "While mentat works, Enter queues a message and Up takes it back"
 ASKS = "While mentat works you can ask it things: it answers at once and works on"
 KEYS = ("Keys:\n  Enter sends · Alt+Enter new line · Tab completes · Up/Down history\n"
@@ -91,6 +92,8 @@ def answer(agent, line: str, switch, chats, piped: bool = False, conductor=None)
         return agent.access.set_env_trusted(rest.lower() == "on")
     if name == "/trust":
         return blocked.typed(agent.ui, rest)
+    if name == "/allowed":
+        return allowed.typed(agent.ui, agent.access, rest)
     if name == "/config":
         return settings.typed(rest, piped)
     if name == "/undo" and not rest:

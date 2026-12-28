@@ -6731,9 +6731,11 @@
     { act: "tab-back", keys: "ctrl+shift+t", code: "workbench.action.reopenClosedEditor" },
     ...Array.from({ length: 9 }, (_, i) => ({ act: `tab-${i + 1}`, keys: `alt+${i + 1}`, code: `workbench.action.openEditorAtIndex${i + 1}` })),
     { act: "column", keys: "ctrl+alt+b", code: "workbench.action.toggleAuxiliaryBar" },
+    { act: "terminal", keys: "ctrl+`", code: "workbench.action.terminal.toggleTerminal", ctrl: true },
     { act: "part", keys: "f6", code: "workbench.action.focusNextPart" }
   ];
   function names(e) {
+    if (e.code === "Backquote") return [e.key, "`"];
     const typed = e.key.toLowerCase().replace(/^arrow/, ""), n = e.keyCode;
     const known = n === 188 ? "," : n === 190 ? "." : n >= 65 && n <= 90 || n >= 48 && n <= 57 ? String.fromCharCode(n).toLowerCase() : "";
     if (known || /^[ -~]$/.test(typed)) return [typed, known];
@@ -16906,7 +16908,7 @@
         closeSettings();
         dropFirst();
         setInput(ev.text, true);
-        input.focus();
+        toInput();
         break;
       case "run_init":
         setInput("/init");
@@ -17254,8 +17256,11 @@
     chat.sync();
     listChats();
     if (words) setInput(words, true);
-    input.focus();
+    toInput();
   }
+  var toInput = () => {
+    if (!document.activeElement?.closest("#term")) input.focus();
+  };
   function onCancelled(ev) {
     if (ev.idle && !s.busy) return;
     if (ev.back) {

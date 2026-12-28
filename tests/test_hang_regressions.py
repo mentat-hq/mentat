@@ -199,3 +199,67 @@ def test_real_commands_still_run(tmp_path: Path):
     ws = agent.Workspace(tmp_path.resolve(), _UI())
     assert "ran" in ws.run_command("./run.sh")
     assert ws.run_command("ls").startswith("exit code 0")
+
+
+def _ends(pidfile: Path, within: float = 3) -> bool:
+    end, stat = time.monotonic() + within, Path(f"/proc/{pidfile.read_text().strip()}/stat")
+    while time.monotonic() < end:
+        if not stat.exists() or stat.read_text().rsplit(")", 1)[1].split()[0] == "Z":
+            return True
+        time.sleep(0.05)
+    return False
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="reads /proc")
+def test_a_program_left_running_does_not_hold_the_answer_back(tmp_path: Path):
+    """`npm run dev & echo started`: the server keeps the output open, so mentat waited two minutes and then ended it."""
+    ws, pid = agent.Workspace(tmp_path.resolve(), _UI()), tmp_path / "pid"
+    server = f"echo $$ > {pid}; echo ready; while sleep 0.2; do echo tick || exit; done"
+    t0 = time.monotonic()
+    res = ws.run_command(f"sh -c '{server}' & sleep 0.3; printf 'started, no new line'")
+    assert time.monotonic() - t0 < 10
+    assert res.startswith("exit code 0") and "ready" in res and "started, no new line" in res and "still runs in the background" in res, res
+    try:
+        assert not _ends(pid, 1.5), "it prints on, and that must not end it"
+        res = ws.run_command(f"sleep 60 > /dev/null 2>&1 & echo $! > {tmp_path / 'quiet'}; echo ok")
+        assert "still runs" not in res and res.startswith("exit code 0\nok"), res  # it doesn't hold the output
+    finally:
+        for f in (pid, tmp_path / "quiet"):
+            if f.exists():
+                os.kill(int(f.read_text()), 9)
+
+
+def test_what_follows_the_end_of_a_command_is_still_read(tmp_path: Path):
+    ws = agent.Workspace(tmp_path.resolve(), _UI())
+    res = ws.run_command("(sleep 0.6; echo late) & (sleep 0.1; printf 'é\\r\\nb') & exit 3")
+    assert res.startswith("FAILED (exit code 3)") and "late" in res and "é\nb" in res and "still runs" not in res, res
+
+
+def test_a_question_without_a_new_line_is_shown_after_a_timeout(tmp_path: Path):
+    res = agent.Workspace(tmp_path.resolve(), _UI()).run_command("printf 'Password: '; sleep 30", timeout=1)
+    assert res.startswith("TIMED OUT") and "Password:" in res, res
+
+
+def test_a_long_output_is_shown_to_its_end(tmp_path: Path, monkeypatch):
+    """The command ends long before mentat has gone through its lines."""
+    monkeypatch.setattr("mentat.cmdoutput.QUIET", 0.01), monkeypatch.setattr("mentat.cmdoutput.MOST", 0.02)
+    res = agent.Workspace(tmp_path.resolve(), _UI()).run_command("seq 1 300000; echo LAST; exit 3")
+    assert res.startswith("FAILED (exit code 3)") and res.rstrip().endswith("300000\nLAST"), res[-300:]
+    res = agent.Workspace(tmp_path.resolve(), _UI()).run_command(f"sleep 600 & echo $! > {tmp_path / 'pid'}; seq 1 300000; echo LAST")
+    os.kill(int((tmp_path / "pid").read_text()), 9)
+    assert "300000\nLAST" in res and "still runs" in res, res[-300:]
+
+
+def test_a_system_without_fcntl_can_read_it_too(tmp_path: Path, monkeypatch):
+    """Windows: mentat's installer loads this module there."""
+    monkeypatch.setattr("mentat.cmdoutput.fcntl", None), monkeypatch.delattr("select.poll")
+    assert "one\nLAST" in agent.Workspace(tmp_path.resolve(), _UI()).run_command("echo one; echo LAST")
+
+
+@pytest.mark.parametrize("command,shown", [("head -c 20000000 /dev/zero | tr '\\0' x", "xxx"),   # one line
+                                           ("timeout 30 yes & echo started", "started")])   # it never stops printing
+def test_a_flood_of_output_is_read_in_time(tmp_path: Path, monkeypatch, command, shown):
+    monkeypatch.setattr("mentat.cmdoutput.MOST", 0.2)
+    start = time.monotonic()
+    assert shown in agent.Workspace(tmp_path.resolve(), _UI()).run_command(command)
+    assert time.monotonic() - start < 15   # 1 to 3 s

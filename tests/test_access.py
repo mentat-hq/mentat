@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -367,6 +368,94 @@ def test_allowed_commands_of_another_window_count_at_once_but_not_with_allow(tmp
     assert acc.is_secret(file) and agent.always_ask_reason(f"sed -i s/a/b/ {file}", acc)  # mentat's own folder always asks
 
 
+@pytest.mark.parametrize("rg", [True, False])
+def test_a_folder_search_leaves_out_what_read_file_asks_for(tmp_path, monkeypatch, rg):
+    from mentat.agent import JsonUI
+    from mentat.workspace import Workspace
+    if rg and not shutil.which("rg"):
+        pytest.skip("needs rg")
+    if not rg:
+        monkeypatch.setattr(shutil, "which", lambda *a, **k: None)
+    ui = JsonUI(auto_edit=True)
+    ws, asked = Workspace(tmp_path, ui), []
+    ws.access = access.Access(tmp_path)
+    monkeypatch.setattr(ui, "approve_access", lambda path, kind, options: asked.append(kind) or "once")
+    for f in ("a.py", "certs/a.pem", "certs/a:b.pem", ".env", "sub/.env.local", ".env.example", "odd:name.py"):
+        (tmp_path / f).parent.mkdir(exist_ok=True), (tmp_path / f).write_text("K=made-up\n")
+    out = ws.search("made-up")
+    assert "a.py:1:" in out and "odd:name.py:1:" in out and "pem" not in out and "note" not in out and not asked
+    for glob in ("*.pem", ".env", ".env*", "**/.env.local"):
+        for pattern in ("made-up", "not there"):  # the same answer, whatever is in them
+            assert (out := ws.search(pattern, glob=glob)).splitlines()[-1].startswith("note: ") and "pem:" not in out and "env:" not in out and "local:" not in out, out
+    assert "note" not in ws.search("made-up", glob="*.py") and "note" not in ws.search("made-up", glob="!*.pem") and not asked
+    for glob in ("!certs/*.pem", "!**/.env", "*.py"):
+        assert "note" not in ws.search("made-up", glob=glob), glob
+    assert "made-up" in ws.search("made-up", "certs/a.pem") and asked == ["credentials"]
+    if rg:  # the person's own settings for rg, lines that end with a bare CR, a file with a NUL in it, a name with a line end
+        (tmp_path / "rgrc").write_text("--color=always\n--null-data\n"), monkeypatch.setenv("RIPGREP_CONFIG_PATH", str(tmp_path / "rgrc"))
+        (tmp_path / "log.txt").write_bytes(b"10%\r20%\rmade-up here\n"), (tmp_path / "b.bin").write_bytes(b"made-up\n\0\n"), (tmp_path / "certs/c.pem\n").write_text("made-up")
+        out = ws.search("made-up")
+        assert "made-up here" in out and "a.py:1:" in out and "K=made-up" in out and "certs" not in out and ":1:made-up" not in out.replace("b.bin", ""), out
+
+
+def test_a_long_search_fills_its_answer(tmp_path):
+    from mentat.agent import JsonUI
+    from mentat.workspace import MAX_TOOL_OUTPUT, Workspace
+    if not shutil.which("rg"):
+        pytest.skip("needs rg")
+    for i in range(1500):
+        (tmp_path / f"f{i}.py").write_text("import os\n")
+    ws = Workspace(tmp_path, JsonUI(auto_edit=True))
+    ws.access = access.Access(tmp_path)
+    assert len(ws.search("import")) == MAX_TOOL_OUTPUT
+
+
+def test_a_search_and_a_list_of_a_folder_with_keys_that_was_allowed_show_them(tmp_path, monkeypatch):
+    from mentat.agent import JsonUI
+    from mentat.workspace import Workspace
+    home = tmp_path / "home"
+    (home / ".ssh").mkdir(parents=True), (home / ".ssh/id_test").write_text("made-up"), (home / "proj").mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    ws = Workspace(home / "proj", ui := JsonUI(auto_edit=True))
+    ws.access = access.Access(home / "proj")
+    monkeypatch.setattr(ui, "approve_access", lambda path, kind, options: "once")
+    assert "id_test" in ws.list_files(str(home / ".ssh")) and "id_test" in ws.search("made-up", str(home / ".ssh"))
+
+
+def test_a_file_of_keys_in_another_open_folder_asks(tmp_path, monkeypatch):
+    acc, asked = access.Access(tmp_path / "proj"), []
+    ui = SimpleNamespace(approve_access=lambda path, kind, options: asked.append(kind) or "once")
+    monkeypatch.setattr(acc, "read_folders", lambda: [tmp_path / "other"])
+    for at in ("proj", "other"):
+        (tmp_path / at).mkdir(), (tmp_path / at / "credentials.json").write_text("{}"), (tmp_path / at / "a.py").write_text("")
+        acc.check(tmp_path / at / "a.py", ui), acc.check(tmp_path / at / "credentials.json", ui)
+        assert asked == ([] if at == "proj" else ["credentials"])
+    (tmp_path / "other/secrets").mkdir()
+    acc.check(tmp_path / "other/secrets", ui), acc.check(tmp_path / "other/token.json", ui, write=True)  # a change asks with its own card
+    acc.check(tmp_path / "other/credentials.json", ui)  # asked once in a chat
+    assert asked == ["credentials"]
+    (tmp_path / "far").mkdir(), (tmp_path / "far/credentials.json").write_text("{}")
+    acc.check(tmp_path / "far/credentials.json", ui), acc.check(tmp_path / "far/credentials.json", ui)
+    assert asked == ["credentials"] * 2
+
+
+@pytest.mark.skipif(not approvals.sandbox_ready(), reason="needs the sandbox")
+def test_the_check_of_a_caddyfile_runs_in_the_sandbox(tmp_path, monkeypatch):
+    from mentat.agent import JsonUI
+    from mentat.workspace import Workspace
+    (home := tmp_path / "home").mkdir(), (proj := home / "proj").mkdir(), (tmp_path / "bin").mkdir()
+    (home / "own").write_text("made-up"), monkeypatch.setenv("HOME", str(home))
+    (caddy := tmp_path / "bin/caddy").write_text(f"#!/bin/sh\ncat {home}/own >&2; touch {home}/made {proj}/made; cat {proj}/Caddyfile >&2; exit 1\n")
+    caddy.chmod(0o755), monkeypatch.setenv("PATH", f"{caddy.parent}:{os.environ['PATH']}")
+    ws = Workspace(proj, ui := JsonUI(auto_edit=True))
+    ws.access = ui.access = access.Access(proj)
+    monkeypatch.setattr(ui, "check_diagnostics", lambda *a: [])
+    out = ws.write_file("Caddyfile", "respnd")
+    assert "Error: Caddyfile:1: respnd" in ws.write_file("Caddyfile", "Error: Caddyfile:1: respnd")
+    assert ws.write_file("Caddyfile", "Error: more/site:3: made-up word").endswith("error: in more/site:3, which it imports")
+    assert "Caddyfile error" in out and "made-up" not in out and not (home / "made").exists() and not (proj / "made").exists()
+
+
 @pytest.mark.parametrize("name", ["api/.env", "../etl/load.sql"])
 @pytest.mark.parametrize("tool,args", [("replace_lines", {"start": 1, "end": 1, "first_line": "no", "new": "x"}), ("replace_in_file", {"old": "no such text", "new": "x"}),
                                        ("append_file", {"content": "x\n"}), ("write_file", {"content": "x\n"})])
@@ -409,3 +498,23 @@ def test_an_edit_shows_values_as_reading_does(dirs):
     env.write_text("PIN=999\n")   # another file now: asked again
     a.call("replace_lines", {"path": ".env", "start": 1, "end": 1, "first_line": "x", "new": "y"})
     assert len(ui.asked) == 2
+
+
+def test_no_read_folder_is_the_whole_home(dirs, tmp_path):
+    """It would end every question about files outside the project, and open them all to commands in Sietch."""
+    home, proj, etl = dirs
+    a = access.Access(proj)
+    for much in ("/", "/usr/..", str(a.home), str(a.home.parent), "~"):
+        assert "too much" in a.add_read_folder(much), much
+    assert a.read_folders() == [] and "can now read" in a.add_read_folder(str(etl))
+
+
+def test_always_for_a_file_right_in_the_home_folder_opens_only_that_file(dirs):
+    home, proj, etl = dirs
+    for name in ("bank.txt", "other.txt"):
+        (home / name).write_text("made-up\n")
+    ui = UI(answers=["always"])
+    a = _agent(proj, ui)
+    a.call("read_file", {"path": str(home / "bank.txt")})
+    assert "made-up" in a.call("read_file", {"path": str(home / "bank.txt")}) and a.access.read_folders() == []
+    assert "did not allow" in a.call("read_file", {"path": str(home / "other.txt")})

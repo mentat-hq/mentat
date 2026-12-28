@@ -16,6 +16,7 @@ import socket
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 from pathlib import Path
 
 from . import ctxguard, dockerhub, enginebuild, hardware, llamacpp, llm, offline, sources
@@ -137,6 +138,8 @@ def start(wait: float = 20) -> str:
             llamacpp.CONFIG.unlink(missing_ok=True)
         if up():
             return f"llama.cpp already runs on {llamacpp.api()}"
+        if llamacpp.named() and not ours():
+            raise RuntimeError(f"a program of another account answers on {llamacpp.api()}, which MENTAT_LLAMACPP_API names; it gets no chat")
         if _pid():  # a new key would lock everyone out of it, and its models would stay in GPU memory
             raise RuntimeError("llama.cpp is running but not answering; run `mentat engine stop`, then try again")
         server = binary()
@@ -150,7 +153,7 @@ def start(wait: float = 20) -> str:
         _private(DIR / "server.log", "")
         # LLAMA_* and AIP_* variables set the server's flags too, so one left in the shell could open it up.
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_", "AIP_", "MENTAT_"))}
-        fixed = bool(os.environ.get("MENTAT_LLAMACPP_API"))  # it names a server started by hand
+        fixed = bool(llamacpp.named())  # it names a server started by hand
         last = int(llamacpp.api().rsplit(":", 1)[1])
         for port in [last] if fixed else dict.fromkeys([last, *PORTS]):
             if not fixed:
@@ -203,6 +206,18 @@ def _listens(pid: int, port: int) -> bool:
     return False
 
 
+_ROOT = 0   # Docker's own listener for a server in a container
+
+
+def _uids(port: int) -> set[int]:
+    """The accounts whose programs listen there. Empty when nobody does, or when it can't be told: a Mac, Windows beside WSL."""
+    rows: list[list[str]] = []
+    for name in ("tcp", "tcp6"):
+        with contextlib.suppress(OSError):
+            rows += [row.split() for row in Path(f"/proc/net/{name}").read_text().splitlines()[1:]]
+    return {int(row[7]) for row in rows if row[3] == "0A" and int(row[1].rpartition(":")[2], 16) == port}
+
+
 def _pid() -> int:
     """The running server mentat started, or 0. A reused pid is not ours: its command line lacks our preset file."""
     try:
@@ -216,10 +231,11 @@ def _pid() -> int:
 def ours() -> bool:
     """Is it mentat's own server that listens where chats go, or one the person started and named? Another program there
     gets neither a chat nor the key."""
-    if os.environ.get("MENTAT_LLAMACPP_API"):
-        return True
+    port = urllib.parse.urlparse(llamacpp.api()).port
+    if llamacpp.named():
+        return not (found := _uids(port)) or found <= {os.getuid(), _ROOT}
     pid = _pid()
-    return bool(pid) and _listens(pid, int(llamacpp.api().rsplit(":", 1)[1]))
+    return bool(pid) and _listens(pid, port)
 
 
 def up() -> bool:
