@@ -446,8 +446,18 @@ named failure uses the after-score below. Every model run here and in the score 
 - Report a stopped test as "decided after k of n runs" with the decision. Its pass rate is never quoted as a score.
 
 **Nobody watches a test** (the person, Dec 24). `bench/selfhost/ladder.py PLAN.py --out DIR` picks each run, stops when the rule is
-settled and writes `verdict.md`. On a rented box: `vast.py run ... --ladder PLAN.py`. Claude writes the plan, Fable checks it before the first run, and Claude reads the verdict once. A new
+settled and writes `verdict.md`. On a rented box: `vast.py run ... --ladder PLAN.py`. Claude writes the plan and reads the verdict once. A new
 idea or an earlier answer is a new plan, not a change to a running one. "No verdict" is a result too: it is never argued into a yes.
+
+**Four lines first** (the person, Dec 28). A plan's docstring has a line each for `Question:`, `Bar:` (pass and fail in numbers), `Baseline:` and
+`Code:` (the commit). `ladder.py` and the evals workflow refuse a plan without them. Fable checks them first when it reads the result.
+Fable also reviews the plan before the first run, unless the whole test, all its cards together, costs under $1. Under $1 it still does when:
+- the result alone decides whether something in the agent core or the prompts stays or goes;
+- the scoring or the tasks are new;
+- it is the first of a series, or part of a batch over $5;
+- a person scores the answers.
+
+If 2 of 10 tests turn out unable to answer their question, Fable reviews every plan again.
 
 **A score to quote** is a full round, read out along the way like any test:
 - It stops early only when it is certainly broken (below), or when the decision it was run for is settled. Then it is not a score.

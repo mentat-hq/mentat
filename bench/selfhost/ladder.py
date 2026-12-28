@@ -3,8 +3,14 @@
 
     python3 bench/selfhost/ladder.py PLAN.py --out DIR              # start, or go on where it stopped
     python3 bench/selfhost/ladder.py PLAN.py --out DIR --replay ROWS.jsonl   # the same rule on saved rows, runs nothing
+    python3 bench/selfhost/ladder.py PLAN.py --lines               # are the four lines there? Reads the plan, doesn't run it
 
-PLAN.py holds the rule, written and reviewed before the first run:
+PLAN.py holds the rule, written before the first run (when Fable reviews it: docs/self-hosting-benchmark.md). Its docstring has four
+lines, or the test doesn't start:
+    Question: what this test decides
+    Bar: what passes and what fails, in numbers
+    Baseline: what it is compared with
+    Code: the commit of main it was written on
     ARMS = {"today": {}, "medium": {"MENTAT_EFFORT": "medium"}}     # arm -> its MENTAT_ settings; every other one is unset.
                                                                     # A harness switch also needs --switch NAME in that arm's ARGS
     HOURS = 4                                                       # past this no run starts: "no verdict"
@@ -27,6 +33,7 @@ than 1 in 10: broken), and neither the plan nor the commit changed underway.
 from __future__ import annotations
 
 import argparse
+import ast
 import contextlib
 import fcntl
 import hashlib
@@ -46,6 +53,20 @@ from types import SimpleNamespace
 HERE = Path(__file__).resolve().parent
 PROBE = HERE.parent / "remote" / "engine_probe.py"  # a fixed prompt, right before each run: how fast is the machine now?
 PAIR = 0.15  # two arms of a pair further apart than this in the probe's tokens per second: not a fair pair
+
+
+LINES = {"Question": r"\S", "Bar": r"\d", "Baseline": r"\S", "Code": r"\b[0-9a-f]{7,40}\b"}  # what each one must hold
+
+
+def lacks(plan: Path) -> str:
+    """What the plan's docstring still needs before its first run, or "". Read, not run."""
+    try:
+        doc = ast.get_docstring(ast.parse(plan.read_text())) or ""
+    except SyntaxError as e:
+        return f"{plan.name} isn't Python: {e}"
+    said = dict(re.findall(r"^[ *]*(\w+):[ *]*(.*)", doc, re.MULTILINE))
+    gone = [name for name, needs in LINES.items() if not re.search(needs, said.get(name, ""))]
+    return f"{plan.name} lacks in its docstring: {', '.join(gone)} (Bar with numbers, Code with a commit; see bench/selfhost/ladder.py)" if gone else ""
 
 
 class Broken(Exception):
@@ -208,9 +229,16 @@ def commit_now() -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("plan", type=Path)
-    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--out", type=Path)
     ap.add_argument("--replay", type=Path, metavar="ROWS")
+    ap.add_argument("--lines", action="store_true", help="only check that the plan has its four lines")
     a = ap.parse_args(argv)
+    if not a.replay and (why := lacks(a.plan)):
+        sys.exit(why)
+    if a.lines:
+        return 0
+    if not a.out:
+        ap.error("--out is missing")
     a.out.mkdir(parents=True, exist_ok=True)
     try:
         fcntl.flock(lock := (a.out / "lock").open("w"), fcntl.LOCK_EX | fcntl.LOCK_NB)  # noqa: F841 - held until the end
