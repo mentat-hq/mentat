@@ -7420,7 +7420,7 @@
   }
   function personAnswered() {
     answeredAt = Date.now();
-    if (v.curPhase !== "person") return;
+    if (!needsPerson()) return;
     v.curPhase = "tool";
     put2((x) => {
       x.curAction = TOOL_LABELS[v.toolName] || "Working";
