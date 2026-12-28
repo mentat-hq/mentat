@@ -102,7 +102,8 @@ jobs:
             if [ "$job" = free ] && [ "$ended" != success ]; then
               cost=0
             elif [ -z "$PR" ] && [[ $job =~ ^[0-9]+$ ]]; then  # a pull request's $5 stays a sum of caps
-              cost=$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" | python3 bench/remote/public_result.py --cost "$ended") || continue
+              # curl, not gh: a newer gh refuses text with terminal colors. GitHub points to another host for the log, which never gets the token.
+              cost=$(curl -sSfL --connect-timeout 10 --max-time 30 -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" | python3 bench/remote/public_result.py --cost "$ended") || continue
             fi
             [ -z "$cost" ] || real=$(jq -c --arg id "$id" --argjson cost "$cost" '.[$id] = $cost' <<<"$real")
           done < <(jq -r --argjson me "$GITHUB_RUN_ID" --arg pr "$PR" '.workflow_runs[] | select(.id < $me and .status == "completed" and
