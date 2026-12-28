@@ -1,4 +1,5 @@
 """One reading of paths for the file tools, the check of a command's words and the sandbox."""
+import os
 import subprocess
 from pathlib import Path
 
@@ -270,3 +271,49 @@ def test_a_submodule_and_its_worktree_stay_whole(place):  # noqa: F811
     # one that leads to settings elsewhere is no worktree of it
     (mod / "worktrees/w/commondir").write_text("../../../other\n")
     assert sietch._submodules(p / ".git") == [mod, mod / "worktrees/w"]
+
+
+@real
+def test_a_key_is_known_by_its_value(place, monkeypatch):  # noqa: F811
+    p, key = place.proj, "ghp_" + "a1B2" * 9
+    for name, value in (("WORK_THING", key), ("PLAIN", "hello"), ("PEM", "-----BEGIN PRIVATE KEY-----\nx"), ("OF_PROJECT", "AKIA" + "ABCD2345" * 2)):
+        monkeypatch.setenv(name, value)
+    (place.home / ".bashrc").write_text(f"export WORK_THING={key}\nexport PLAIN=hi\n")
+    argv = approvals.sandbox_argv("echo $WORK_THING.$PEM.$PLAIN.$OF_PROJECT; cat ~/.bashrc", [p], p, own=frozenset({"OF_PROJECT"}))
+    out = subprocess.run(argv, cwd=p, capture_output=True, text=True, check=False).stdout
+    assert out.startswith("..hello.AKIA") and key not in out and "PLAIN=hi" in out
+
+
+@real
+def test_other_peoples_home_folders_open_empty(place, monkeypatch):  # noqa: F811
+    p, homes = place.proj, place.home.parent
+    bob, brew = homes / "bob", homes / "linuxbrew"
+    for f in (bob / "notes.txt", bob / "bin/hi", brew / "notes.txt"):
+        f.parent.mkdir(parents=True, exist_ok=True), f.write_text("#!/bin/sh\necho runs\n"), f.chmod(0o755)
+    monkeypatch.setattr(sietch, "_listed_homes", lambda *_: (bob, place.home))
+    monkeypatch.setenv("PATH", f"{bob}/bin:{os.environ['PATH']}")
+
+    def out(command, zone=p, keep=()):
+        return subprocess.run(approvals.sandbox_argv(command, [zone], zone, keep=keep), cwd=zone, capture_output=True, text=True, check=False).stdout
+    assert out("hi; cat a.py") == "runs\n1" and "runs" in out(f"cat {brew}/notes.txt")   # a tool in PATH, and a shared folder
+    assert not out(f"cat {bob}/notes.txt") and not out(f"touch {bob}/new && echo made")
+    assert "runs" in out(f"cat {bob}/notes.txt", keep=sietch.named(f"cat {bob}/notes.txt", p, place.home)) and not sietch.named(f"ls {bob}", p, place.home)
+    for f in ("condabin/conda", "conda-meta/history", "lib/x"):   # a shared conda, of which PATH says only one folder
+        (bob / "conda" / f).parent.mkdir(parents=True), (bob / "conda" / f).write_text(f"#!/bin/sh\ncat {bob}/conda/lib/x\n" if "bin" in f else "conda runs\n"), (bob / "conda" / f).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bob}/conda/condabin:{os.environ['PATH']}")
+    assert out("conda") == "conda runs\n"
+    (bob / "proj").mkdir(), (bob / ".kube").mkdir(), (bob / ".kube/config").write_text("token: made-up\n")
+    monkeypatch.setenv("KUBECONFIG", str(bob / ".kube/config"))
+    assert "proj" in out("cd ..; ls", bob / "proj") and "made-up" not in out("cat $KUBECONFIG", bob / "proj") + out("cat $KUBECONFIG")   # with the project in there
+    assert "exists" in sietch.note(f"cat: {bob}/notes.txt: No such file or directory", place.home) and not sietch.note(f"cat: {bob}/x: No such file or directory", place.home, bob)
+
+
+def test_which_home_folders_are_other_peoples(tmp_path, monkeypatch):
+    for d in ("a", "b"):
+        (tmp_path / d).mkdir()
+    (tmp_path / "c").symlink_to(tmp_path / "a")
+    monkeypatch.setattr(sietch, "_account", lambda _: 1000)
+    monkeypatch.setattr(sietch.os, "getuid", lambda: 1001)
+    assert set(sietch._listed_homes(-1, tmp_path)) == {tmp_path / "a", tmp_path / "b"}
+    monkeypatch.setattr(sietch.os, "getuid", lambda: 1000)
+    assert sietch._listed_homes(-2, tmp_path) == () == sietch._listed_homes(-3, tmp_path / "none")
