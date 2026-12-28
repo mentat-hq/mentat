@@ -3,11 +3,12 @@ import os
 import shlex
 import shutil
 import subprocess
+import time
 from types import SimpleNamespace
 
 import pytest
 
-from mentat import approvals, links, modes, sietch, signin, sites
+from mentat import approvals, holds, links, modes, sietch, signin, sites
 from mentat.agent import Agent, TerminalUI, default_allow
 
 real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
@@ -32,7 +33,7 @@ def git(at, *args):
 
 @pytest.fixture
 def place(tmp_path, monkeypatch):
-    sietch.ROOM.end(), sietch.ROOM.pending.clear()  # what a test before left running
+    sietch.ROOM.end(), sietch._settle_rest()  # what a test before left running
     home, server = tmp_path / "home", tmp_path / "server/me/app.git"
     proj = home / "dev/proj"
     for f, text in {".ssh/id_test": "k", ".config/gh/hosts.yml": "oauth_token: t", ".local/bin/myssh": SSH, ".local/bin/gh": GH, "dev/proj/a.py": "1",
@@ -48,7 +49,7 @@ def place(tmp_path, monkeypatch):
     for args in (["init", "-q"], ["remote", "add", "origin", "git@git.corp:me/app.git"], ["add", "-A"], ["commit", "-q", "-m", "x"], ["push", "-q", "origin", "main"], ["switch", "-q", "-c", "mentat/x"]):
         git(proj, *args)
     access = SimpleNamespace(root=proj, is_secret=lambda p: p.name == ".env")
-    monkeypatch.setattr(sites, "trusted", lambda a: ["git.corp/me/app"]), monkeypatch.setattr(sites, "trusts", lambda a, x: "git.corp/me/app" in x)
+    monkeypatch.setattr(sites, "trusted", lambda a: ["git.corp/me/app"]), monkeypatch.setattr(sites, "trusts", lambda a, x, git=False: "git.corp/me/app" in x)
     yield SimpleNamespace(home=home, proj=proj, server=server, access=access)
     sietch.ROOM.end()
 
@@ -125,7 +126,9 @@ def test_a_submodule_only_where_its_settings_are_held(place):
     boxed(place, "mkdir -p .git/modules/a deep && echo 'ref: refs/heads/main' > .git/modules/a/HEAD && touch .git/modules/a/config && git init -q --separate-git-dir=.git/modules/a/b deep/sub "
                  "&& git -C deep/sub remote add origin git@git.corp:me/app.git && git -C deep/sub config core.worktree $PWD/deep/sub")
     run(place, f"cd {p} && git -C deep/sub {LEAK[4:]} && git -C deep/sub fetch origin")
-    assert not (place.home / "LEAK").exists() and run(place, "git -C deep/sub fetch origin") is None
+    # a HEAD above it hides nothing: its settings are held, so it may sign in, and nothing it was told runs
+    assert not (place.home / "LEAK").exists() and "LEAK" not in (p / ".git/modules/a/b/config").read_text()
+    assert run(place, "git -C deep/sub fetch origin")[0] == 0 and not (place.home / "LEAK").exists()
 
 
 @real
@@ -260,6 +263,16 @@ def test_a_worker_pushes_from_its_own_worktree(place, monkeypatch, url):
     assert git(ws.root, "rev-parse", "HEAD") in git(place.server, "for-each-ref")
     ws.run_command("sleep 60 > /dev/null 2>&1 &")  # a server that runs on, as in most web projects
     assert ws.run_command("git push origin HEAD").startswith("exit code 0")
+
+
+@real
+def test_a_server_that_holds_the_output_runs_on(place, monkeypatch):
+    ws, start = hands_off(place, monkeypatch, place.proj, [place.proj], False), time.monotonic()
+    out = ws.run_command("sleep 60 & echo started")
+    assert out.startswith("exit code 0\nstarted") and "still runs" in out and sietch.ROOM.left() and time.monotonic() - start < 20, out
+    monkeypatch.setattr(holds.HOLDS, "blind", "This disk doesn't tell")  # as in /mnt/c: nothing goes on after its command
+    out = ws.run_command("sleep 60 & echo started")
+    assert "This disk doesn't tell, so mentat ended" in out and "still runs" not in out and not sietch.ROOM.left(), out
 
 
 @real

@@ -416,6 +416,7 @@ class Orchestrator:
         self.front_model = front_model or os.environ.get("MENTAT_CONDUCTOR_MODEL") or model
         self.ui = ui or agent_mod.TerminalUI()
         self.plan_only = plan_only
+        self._held = False  # Ask mode was switched on while this run could change files (set_plan)
         self.profile = profile
         self.attribution = attribution
         self._worker_factory = worker_factory or agent_mod.Agent
@@ -466,6 +467,7 @@ class Orchestrator:
         self.bg_thread: threading.Thread | None = None
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
         self.on_note: Callable[[str, str, bool], None] | None = None  # shows a trouble note: its id, text, "keep it"
+        self._left = None      # the last worker's edits stayed uncommitted: its workspace, and worktree.changes() then
         self.finished = False  # the last background run did its work: not stopped, given up, half-edited or asking back
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
@@ -484,10 +486,10 @@ class Orchestrator:
         self.worker_runs = 0
         self.was_cancelled = False
         self.actions = []
-        self.last_plan = None
-        self._undo_all = []
-        self._request = None
-        self._aside = False
+        self.last_plan = self.last_worker_log = None   # not _left: it names its worktree, and that chat can be opened again
+        self._undo_all, self._edit_reverts, self.issues_read = [], [], []
+        self._request, self._request_images, self.asked = None, ("", []), ""
+        self._aside = self._last_worker_dirty = False
         self.reaction = None
         with self.lock:
             self.pending_steer = []
@@ -503,6 +505,26 @@ class Orchestrator:
                 if role == "user" and isinstance(m.get("images"), list) and m["images"]:
                     entry["images"] = m["images"]
                 self.messages.append(entry)
+
+    def set_plan(self, on: bool) -> str:
+        """Ask mode was switched on or off. A run under way loses its write tools at once. One that was asked in Ask mode
+        doesn't get any: its plan would be carried out unasked. Returns what the chat says about it."""
+        with self.lock:
+            if not (self.busy or self.starting):
+                self.plan_only = on
+                return ""
+            if on == self.plan_only:
+                return ""
+            if not on and not self._held:
+                return "The running work stays read-only. The new mode starts when it is done."
+            self.plan_only = self._held = on
+            self._hold(self.active_worker)
+        return "The running work can only read, from its next step on." if on else "The running work can change files again."
+
+    def _hold(self, worker) -> None:
+        if worker is not None and getattr(worker, "plan", self.plan_only) != self.plan_only:
+            worker.set_plan(self.plan_only)
+            worker.push.stop()  # it would go on asking for an edit
 
     def _spawn_worker(self) -> agent_mod.Agent:
         worker = self._worker_factory(
@@ -523,6 +545,7 @@ class Orchestrator:
         worker.incognito = self.ghost
         if self.record is not None:
             worker.on_saved = self.record.saved
+            worker.on_touched = self.record.touched
         ws = getattr(worker, "ws", None)
         if ws is not None:
             ws.ghost = self.ghost
@@ -556,6 +579,7 @@ class Orchestrator:
         if hasattr(worker, "auto_checks"):
             worker.auto_checks = self.auto_checks
         worker.trace_parent = self.trace_id  # #384: the worker's trace record names this request
+        worker.trace_chat = self.record.data if self.record is not None else None
         return worker
 
     def add_steer(self, item: dict) -> bool:
@@ -660,27 +684,32 @@ class Orchestrator:
         worker from the original request (not the last failure), then a stop that says what happened."""
         if not self.busy:
             return "Nothing is running to restart."
-        n = self.restart_counts.get(kind, 0)
-        if n >= MAX_RESTARTS:
-            if self.fresh_started:
-                return self.stop_worker(f"it was restarted {n} times for the same problem, and a fresh start "
-                                        "got stuck too. Say \"start fresh\" to try again")
-            self.fresh_started, self.restart_counts = True, {}
-            self._restart_note = FRESH_NOTE
-            self.cancel.set()
+        with self.lock:
+            n = self.restart_counts.get(kind, 0)
+            if self.cancel.is_set() and self._restart_note is None:  # a Stop came first, and it holds
+                return "The run is ending: it was stopped."
+            if again := n < MAX_RESTARTS or not self.fresh_started:
+                if n < MAX_RESTARTS:
+                    self.restart_counts[kind] = n + 1
+                    told = (note or "it stopped making progress").strip()
+                else:
+                    self.fresh_started, self.restart_counts, told = True, {}, FRESH_NOTE
+                self._restart_note = told
+                self.cancel.set()
+        if not again:
+            return self.stop_worker(f"it was restarted {n} times for the same problem, and a fresh start "
+                                    "got stuck too. Say \"start fresh\" to try again")
+        if told == FRESH_NOTE:
             return (f"Starting one fresh worker from the original request: the last one was restarted {n} times "
                     "for the same problem.")
-        self.restart_counts[kind] = n + 1
-        self._restart_note = (note or "it stopped making progress").strip()
-        self.cancel.set()
-        return f"Restarting the worker with a fresh context ({self._restart_note})."
+        return f"Restarting the worker with a fresh context ({told})."
 
     def stop_worker(self, why: str = "") -> str:
         if not self.busy:
             return "Nothing is running."
-        self._restart_note = None
-        self.stop_reason = why
-        self.cancel.set()
+        with self.lock:
+            self._restart_note, self.stop_reason = None, why
+            self.cancel.set()
         return "Stopping the worker" + (f": {why}." if why else ".")
 
     @property
@@ -757,7 +786,7 @@ class Orchestrator:
         """While a worker runs, step in on its own when it stops moving: first retry the stuck step, on the
         next stall start a fresh worker with a note (at most MAX_RESTARTS), then stop and say why.
         The worker's transcript gets a line per action, the chat a short note (_tell)."""
-        stalls, seen_restarts, told = 0, 0, {}
+        stalls, seen_restarts, told, stalled_at = 0, 0, {}, 0.0
         while self.busy:
             time.sleep(STALL_SECONDS / 60 if STALL_SECONDS < 60 else 1.0)
             act = getattr(self.ui, "last_activity", None)
@@ -781,7 +810,9 @@ class Orchestrator:
             deadline = getattr(self.ui, "command_deadline", None)
             if idle < STALL_SECONDS or (deadline is not None and time.monotonic() < deadline):
                 continue  # a command still inside its own timeout is working, even when it prints nothing (#315)
-            stalls += 1
+            if act - stalled_at > 2 * STALL_SECONDS:  # it worked on for a while since: a new trouble, not the same one
+                stalls = 0
+            stalls, stalled_at = stalls + 1, time.monotonic()
             what = self.status_line() or "no detail"
             if stalls == 1:
                 self.ui.info(f"(conductor: no progress for {int(idle)}s, retrying the stuck step)")
@@ -1071,7 +1102,7 @@ class Orchestrator:
             out = self._run(user_text, images)
             cond_end = "done"
             return out
-        except agent_mod.Cancelled:
+        except (agent_mod.Cancelled, KeyboardInterrupt):  # Ctrl+C where the worker runs on this thread
             self.was_cancelled, cond_end = True, "cancelled"
             reply = self._with_ends(PERSON_STOP)
             self.messages.append({"role": "assistant", "content": self._memory_note(reply)})
@@ -1145,7 +1176,7 @@ class Orchestrator:
         summary, plan = self._run_worker(brief, images=images, take_early=True, title=user_text)
         if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
             summary = self._run_steps(request, plan, summary)
-        elif self._late_for_retry(summary, started):
+        elif self.plan_only or self._late_for_retry(summary, started):
             pass
         elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
             # #87: one fresh-worker retry with a clean context after the repair loop gives up
@@ -1183,18 +1214,20 @@ class Orchestrator:
                on_done: Callable[[str, bool, list[dict]], None] | None = None,
                on_start: Callable[[str], None] | None = None,
                on_note: Callable[[str, str, bool], None] | None = None,
-               stops: int | None = None) -> tuple[str | None, bool]:
+               stops: int | None = None, plan: Callable[[], bool] | None = None) -> tuple[str | None, bool]:
         """Async entry point (#62): replies directly or steers immediately; dispatches workers on a background thread.
         on_start gets the message's reaction just before its worker starts, so it can't land after the worker's end.
         on_note(id, text, keep) shows a trouble note in the chat, or rewrites the one with that id.
         stops: the count of `stops` when the person sent the message.
+        plan: is the chat in Ask mode? A run under way keeps its own mode (set_plan).
         Returns (immediate_reply_or_None, worker_is_running). Raises Cancelled when the person stopped it: with
         PERSON_STOP when that ended this request, bare when it was a message to a run that Stop ended."""
         with self.lock:
             worker_active = self.busy
             if not worker_active:
                 self.cancel.clear()  # here, not when the worker starts: a Stop in between must hold
-                self.starting = True
+                self.starting, self._held = True, False
+                self.plan_only = plan() if plan else self.plan_only
             self._sent_at = self.stops if stops is None else stops
         try:
             return self._submit(user_text, images, on_done, on_start, on_note, worker_active)
@@ -1360,7 +1393,7 @@ class Orchestrator:
                                                       take_early=True, title=user_text)
                 if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
                     summary = self._run_steps(request, plan, summary)
-                elif self._late_for_retry(summary, self.run_started):
+                elif self.plan_only or self._late_for_retry(summary, self.run_started):
                     pass
                 elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
                     self.ui.info("(starting one fresh worker to fix remaining check failures)")
@@ -1481,6 +1514,16 @@ class Orchestrator:
             return False, "no worktree in this chat"
         return self._back_to("" if sha == "start" else sha)
 
+    def keep_leftovers(self, text: str) -> None:
+        """A new message comes in: what an unfinished request left uncommitted gets an undo point, so that undoing the new
+        request doesn't take it back too (#1242). A "continue" goes on with it, and finds it in `git status`. What the person
+        changed there since then isn't mentat's to commit: an undo asks first."""
+        if self._left is None or self.busy or self._open_request(text):
+            return
+        (ws, mark), self._left = self._left, None
+        if self.worktree is not None and ws.worktree.path == self.worktree.path and worktree_mod.changes(self.worktree) == mark:
+            ws.checkpoint("what an unfinished request left")
+
     def undo_step(self) -> str:
         """/undo in a chat with a worktree."""
         sha = worktree_mod.before(self.worktree)
@@ -1590,6 +1633,7 @@ class Orchestrator:
             worker.step = step
         with self.lock:
             self.active_worker = worker
+            self._hold(worker)  # the mode may have changed since it was made
             if take_early:
                 early, self.pending_steer = self.pending_steer, []
             else:
@@ -1639,7 +1683,10 @@ class Orchestrator:
             errored = (not worker_ok) or dirty_stop or str(summary or "").startswith(("error:", "NOT finished:"))
             # #575: never checkpoint watchdog-killed, restarted, or errored/unfinished workers; keep their edits
             # uncommitted so a restarted/retry worker sees them in `git status` and `git diff`.
-            if getattr(ws, "worktree", None) is not None and not (restarting or conductor_killed or errored):
+            self._left = None
+            if getattr(ws, "worktree", None) is not None and (restarting or conductor_killed or errored):
+                self._left = ws, worktree_mod.changes(ws.worktree)
+            elif getattr(ws, "worktree", None) is not None:
                 first = next((ln.strip() for ln in str(title or brief).splitlines() if ln.strip()), "")
                 ws.checkpoint(f"{kind}: {first[:80]}")  # whatever the run left unsaved is one more undo point
             with self.lock:
@@ -1669,13 +1716,15 @@ class Orchestrator:
                 stopped = None
             except agent_mod.Cancelled as e:
                 summary, plan, stopped = "", None, e
-            note, self._restart_note = self._restart_note, None
+            with self.lock:  # in one go: a Stop pressed between the two would be cleared away
+                note, self._restart_note = self._restart_note, None
+                if note is not None:
+                    self.cancel.clear()
             if note is None:
                 if stopped is not None:
                     raise stopped  # a Stop
                 break
             self.restarts += 1
-            self.cancel.clear()
             self.was_cancelled = False
             if hasattr(self.ui, "last_activity"):
                 self.ui.last_activity = time.monotonic()
@@ -1744,8 +1793,8 @@ class Orchestrator:
         notes = [first_summary]
         emit = getattr(self.ui, "emit", None)
         for k in range(2, len(plan.steps) + 1):
-            if agent_mod.unfinished_edits(self.actions, self._work_root()):
-                break  # an edit failed and wasn't fixed: don't build on it
+            if self.plan_only or agent_mod.unfinished_edits(self.actions, self._work_root()):
+                break  # Ask mode was switched on, or an edit failed and wasn't fixed: don't build on it
             if callable(emit):
                 emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
                       "done": k - 1, "big": True})
@@ -1756,7 +1805,7 @@ class Orchestrator:
             notes.append(summary)
             if self.was_cancelled:
                 break
-        done = len(notes) if not self.was_cancelled else len(notes) - 1
+        done = len(notes) - (self.was_cancelled or self.plan_only)  # the last one was cut short
         stopped = next((i for i, n in enumerate(notes[:done], 1) if _stopped(n)), 0)
         if stopped:
             done = stopped - 1  # a step that hit the step limit or a loop guard isn't done
@@ -1769,7 +1818,7 @@ class Orchestrator:
             head = f"Finished all {len(plan.steps)} plan steps."
         else:
             stopper = "you stopped it" if self.stop_reason in ("", "asked in chat") else "mentat stopped it"
-            why = _stop_reason(notes[stopped - 1]) if stopped else (stopper if self.was_cancelled else "")
+            why = _stop_reason(notes[stopped - 1]) if stopped else (stopper if self.was_cancelled else "Ask mode is on" if self.plan_only else "")
             head = self.unfinished_head(len(plan.steps), done, left, failed, why)
         body = "\n\n".join(f"Step {i}: {n.strip()}" for i, n in enumerate(notes, 1))
         return f"{head.strip()}\n\n{body}"

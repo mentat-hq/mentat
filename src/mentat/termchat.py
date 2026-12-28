@@ -25,7 +25,7 @@ from prompt_toolkit.keys import Keys
 from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.utils import get_cwidth as wide
 
-from . import blocked, chatswitch, commands, msgcmds, pictures, rewind, stopping, tour
+from . import blocked, chatswitch, commands, msgcmds, pictures, repolinks, rewind, stopping, tour
 from .agent import JsonUI
 from .answer import Answer, ran
 from .approvals import in_hands_off
@@ -99,6 +99,7 @@ class Chat:
         self.stopping, self.stopped = False, 0.0    # when Stop was pressed last
         self.taken_back: list[int] = []     # queued messages that Stop gives back
         self.said = False                   # text since the last tool call
+        self.repo: dict | None = None       # where PR #12 is (repolinks.py)
         self.queued: dict[int, str] = {}    # sent during the run, not read yet
         self.undone: dict[int, str] = {}    # taken back with Up
         self.handed = False                 # the run is over, and the next one begins with what is queued
@@ -116,6 +117,7 @@ class Chat:
         self.keyed = self.told = self.opened = 0.0  # the last key, the last "here" sent, when the question took the row
         self.missing = False                # the chat to go on with could not be opened
         self.failed: BaseException | None = None
+        self.serving: threading.Thread | None = None
         self._steers = 0
         self.once = False                   # leave after the first task
         self.away_from = 0.0                # when the first of several runs in a row began
@@ -176,6 +178,11 @@ class Chat:
         self.screen.write(self.answer.end())
         self.screen.line(_c("36", text, True))
 
+    def _addresses(self, text: str) -> None:
+        """Under an answer: where its pull requests and issues are."""
+        if found := repolinks.lines(text, self.repo):
+            self._info(found)
+
     def _tell(self, text: str) -> None:
         """What a command says."""
         self._later(lambda: self.screen.line(text))
@@ -217,6 +224,7 @@ class Chat:
         elif kind == "orch_reply":
             self.reacted = None
             self._reply_text(text)
+            self._later(lambda: self._addresses(text))
         elif kind == "job_start":
             self.job, self.job_mid, self.reacted, self.spoken = True, self.reacted[0] if self.reacted else "", None, ""
             self._count()
@@ -287,6 +295,8 @@ class Chat:
         kind, text = ev.get("type"), str(ev.get("text") or "")
         if self.conductor and self._conducted(kind, text, ev):
             pass
+        elif kind == "ready":
+            self.repo = ev.get("repo")
         elif kind == "progress":
             if self.doing and ev.get("phase") == "loading":
                 self._do(self.loading)
@@ -306,7 +316,7 @@ class Chat:
                 self._do("answering")
         elif kind == "info":
             if ev.get("diff"):
-                self.screen.line(diff_lines(ev["diff"]))
+                self.screen.line(diff_lines(ev["diff"], self.screen.color))
             else:
                 self._info(text)
         elif kind == "open_preview":
@@ -335,7 +345,7 @@ class Chat:
         elif kind == "check_diagnostics":       # only an editor has them
             self.send(type="diagnostics", id=ev.get("id"), errors=[])
         elif kind in CARDS:
-            self._ask(Ask(ev))
+            self._ask(Ask(ev, self.screen.color))
         elif kind == "skipped":                 # Hands-off waited long enough
             self._asked(ev.get("id"), late=True)
         elif kind in ("done", "cancelled", "error"):
@@ -352,6 +362,8 @@ class Chat:
                     self._info("stopped" if kind == "cancelled" else text + hint)
             elif not conducted and not self.said and text:      # the session wrote this one itself: a run that was cut short, for one
                 self.screen.line(text)
+            if kind == "done":
+                self._addresses(text)
             began = self.began
             if not ev.get("idle") or self.stopping:
                 self.job = False
@@ -762,7 +774,8 @@ class Chat:
                 if task and len(self.agent.messages) < 2:   # it could not be opened: the message is not for a new chat
                     self.missing = True
                     return self._leave()
-            threading.Thread(target=self._serve, daemon=True).start()
+            self.serving = threading.Thread(target=self._serve, daemon=True)
+            self.serving.start()
             if task and task.startswith("/"):
                 self.command(task)
                 self._once()
@@ -778,7 +791,8 @@ class Chat:
             pass
         finally:
             screen.close()
-        self.send(type="quit")
+            self.send(type="quit")
+            stopping.leave(self.agent, self.conductor, self.serving)
         if self.failed:
             raise self.failed
         return int(self.missing)

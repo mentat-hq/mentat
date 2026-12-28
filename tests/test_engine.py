@@ -444,7 +444,7 @@ def test_offline_uninstall_and_fresh_without_ollama(home, monkeypatch, tmp_path,
 
 def test_uninstall_takes_the_program_and_asks_before_what_is_yours(home, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli.ollama, "installed", lambda: False)
-    monkeypatch.setattr(offline, "turn_off", lambda r: None)
+    monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
     share, tool, asked = home.parent, tmp_path / "tools" / "mentat", []
     (share / "sessions").mkdir(parents=True, exist_ok=True)
     (share / "sessions" / "a.json").write_text("{}")
@@ -465,6 +465,23 @@ def test_uninstall_takes_the_program_and_asks_before_what_is_yours(home, monkeyp
     assert cli.main(["uninstall", "--yes", "--chats", "--models"]) == 0 and mine.exists()  # a second time does no harm
     assert cli.main(["uninstall", "--yes", "--settings"]) == 0 and not mine.exists() and "your settings" not in capsys.readouterr().out.split("Done.")[-1]
     assert not (share / "sessions").exists() and not (tmp_path / "models" / "gemma4-12b").exists()
+
+
+@pytest.mark.parametrize("on, words, after", [("flag", [], True), ("rule", [], True), ("", [], False), ("flag", ["--settings"], False), ("rule", ["--settings"], False)])
+def test_uninstall_keeps_offline_mode_with_the_settings(home, monkeypatch, tmp_path, on, words, after):
+    monkeypatch.setattr(cli.ollama, "installed", lambda: False)
+    monkeypatch.setattr(cli, "detect", lambda: cli.Machine("linux", None, None, 16))
+    monkeypatch.setattr(cli.settings, "folder", lambda: tmp_path / "settings")
+    rule = [on == "rule"]  # Ollama's old firewall rule goes in every case
+    monkeypatch.setattr(offline, "RULES_PATH", tmp_path / "none.nft")
+    monkeypatch.setattr(offline, "was_enabled", lambda: rule[0])
+    monkeypatch.setattr(offline, "remove_rule", lambda r: rule.__setitem__(0, False))
+    if on == "flag":
+        assert cli.main(["offline", "on"]) == 0
+    assert cli.main(["uninstall", "--yes", "--dry-run", *words]) == 0 and offline.FLAG.exists() is (on == "flag")
+    rule[0] = on == "rule"
+    assert cli.main(["uninstall", "--yes", *words]) == 0
+    assert offline.is_on() is after and rule == [False]
 
 
 def test_offline_mode_from_ollama_survives_the_move(monkeypatch, tmp_path):
@@ -501,6 +518,23 @@ def test_uninstall_takes_mentats_ollama_settings_along(home, monkeypatch, tmp_pa
     monkeypatch.setattr(cli.ollama, "DROPIN", dropin)
     monkeypatch.setattr(cli.ollama, "installed", lambda: True)
     monkeypatch.setattr(cli.ollama, "remove_config", lambda r: gone.append(1))
-    monkeypatch.setattr(offline, "turn_off", lambda r: None)
+    monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
     assert cli.main(["uninstall", "--yes"]) == 0 and gone == [1]
     assert "run `mentat uninstall --ollama` first" in capsys.readouterr().out
+
+
+def test_a_named_port_that_another_account_listens_on_gets_no_chat(home, monkeypatch):
+    srv = serve(monkeypatch, Handler)
+    try:
+        assert engine.ours() and "Authorization" in llamacpp.headers()
+        with monkeypatch.context() as m:   # as if the listener were someone else's
+            m.setattr(engine.os, "getuid", lambda: 54321)
+            m.setattr(engine, "_ROOT", 54322, raising=False)
+            assert not engine.ours() and "Authorization" not in llamacpp.headers()
+            with pytest.raises(RuntimeError, match="another account"):
+                engine.start()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    monkeypatch.setenv("MENTAT_LLAMACPP_API", "http://example.com:80")   # not this computer: mentat's own port counts, with its check
+    assert not engine.ours()

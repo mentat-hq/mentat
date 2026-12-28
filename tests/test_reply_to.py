@@ -19,7 +19,7 @@ class FakeOrch:
     def wind_down(self, stops):
         pass
 
-    def submit(self, text, images=None, on_done=None, on_start=None, on_note=None, stops=None):
+    def submit(self, text, images=None, on_done=None, on_start=None, on_note=None, stops=None, plan=None):
         on_done("Fixed. A stuck command now times out.", False, [])
         return None, True
 

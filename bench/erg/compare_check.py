@@ -52,6 +52,15 @@ def minutes(r: random.Random, gap: float) -> Iterator[dict]:
         yield {"tool": f"T{t}", "at": f"{START + datetime.timedelta(days=d, minutes=r.randrange(1440)):%Y-%m-%d %H:%M}", "y": level[d] + gap * (t == 0) + r.gauss(0, 1)}
 
 
+def long_lots(r: random.Random, gap: float) -> Iterator[dict]:
+    """Each lot runs for four days, one after another on every tool."""
+    for t in range(3):
+        for k in range(5):
+            level = r.gauss(gap * (t == 0), 1)
+            for i in range(20):
+                yield {"tool": f"T{t}", "lot": f"L{t}{k}", "at": f"{START + datetime.timedelta(days=4 * k + i // 5):%Y-%m-%d}", "y": level + r.gauss(0, 0.5)}
+
+
 def shifts(r: random.Random, gap: float) -> Iterator[dict]:
     for t in range(3):
         for s in range(2):
@@ -132,6 +141,7 @@ KINDS = {  # rows, a gap to plant, and how often it has to be seen
     "lots that don't differ": (lambda r, gap: lots(r, gap, spread=0), 0.8, 0.85),
     "operators and lots": (operators, 2, 0.7),
     "times to the minute": (minutes, 0.7, 0.8),
+    "lots of 4 days": (long_lots, 2.5, 0.7),
     "2 shifts": (shifts, 1.6, 0.85),
     "lots in 2 shifts": (lots_in_shifts, 2, 0.7),
     "6 days": (days, 2, 0.8),

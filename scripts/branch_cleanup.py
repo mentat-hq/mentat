@@ -3,8 +3,11 @@
 
 A branch is deleted when its latest PR is merged or closed AND the branch still points at that PR's last commit (so
 nothing pushed after is lost; a closed PR's commits stay reachable at refs/pull/N/head), or when it has no PR and is
-fully contained in main. Never touched: main, fidelity-history, issue-assets, flake-ledger, protected branches, any
-branch with an open PR, any branch with commits no PR carries (e.g. work pushed before its PR is opened).
+fully contained in main. A claude/, agy/ or mentat/ branch with other work and no open PR goes DEAD_DAYS after its last
+push or commit, once its tip is saved as refs/archive/NAME. To keep one, merge main into it or open its PR. To get one back:
+  git fetch origin refs/archive/NAME:refs/heads/NAME      (all of them: git ls-remote origin 'refs/archive/*')
+Never touched: main, fidelity-history, issue-assets, flake-ledger, gh-pages, protected branches, any
+branch with an open PR, other people's branches with commits no PR carries.
 Prints each decision, so the workflow log is the record of what was deleted.
 
   GITHUB_TOKEN=... GITHUB_REPOSITORY=o/r python3 scripts/branch_cleanup.py [--dry-run]
@@ -17,13 +20,17 @@ import re
 import sys
 import urllib.error
 import urllib.parse
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pr_watch as pw  # noqa: E402  (Api)
 
-KEEP = {"main", "fidelity-history", "issue-assets", "flake-ledger"}
+KEEP = {"main", "fidelity-history", "issue-assets", "flake-ledger", "gh-pages"}
 QUEUE_PREFIX = "gh-readonly-queue/"  # merge queue's own temporary branches; GitHub creates and deletes them
+
+AGENTS = ("claude/", "agy/", "mentat/")
+DEAD_DAYS = 7
 
 
 def decide(branch: dict, prs: list[dict], ahead_by: int | None) -> tuple[bool, str]:
@@ -45,16 +52,57 @@ def decide(branch: dict, prs: list[dict], ahead_by: int | None) -> tuple[bool, s
     return False, "no PR, has commits not in main"
 
 
+def dead(branch: dict, prs: list[dict], last: datetime, now: datetime) -> bool:
+    """An agent's branch that decide() keeps for its commits, and that nobody has worked on for DEAD_DAYS."""
+    return (branch["name"].startswith(AGENTS) and branch["name"] not in KEEP and not branch.get("protected")
+            and not any(p["state"] == "open" for p in prs) and now - last > timedelta(days=DEAD_DAYS))
+
+
+def _last_work(api, name: str, sha: str) -> datetime:
+    """When the branch was last pushed to, or its newest commit made if that is later. An old commit pushed today is new work."""
+    pushes = api.get(f"/repos/{api.repo}/activity?ref={urllib.parse.quote('refs/heads/' + name, safe='')}&per_page=1") or []
+    made = api.get(f"/repos/{api.repo}/commits/{sha}")["commit"]["committer"]["date"]
+    return max(datetime.fromisoformat(d) for d in (made, *(x["timestamp"] for x in pushes)))
+
+
+def _pages(api, path: str) -> list[dict]:
+    got, page = [], 1
+    while True:
+        more = api.get(f"/repos/{api.repo}/{path}per_page=100&page={page}") or []
+        got += more
+        if len(more) < 100:
+            return got
+        page += 1
+
+
+def _tip(api, ref: str) -> str:
+    """The commit that a ref such as heads/x points at, "" when there is no such ref."""
+    try:
+        return api.get(f"/repos/{api.repo}/git/ref/{urllib.parse.quote(ref, safe='/')}")["object"]["sha"]
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return ""
+        raise
+
+
+def archive(api, name: str, sha: str) -> str:
+    """Save a branch's tip as refs/archive/NAME and return that ref once GitHub shows it with this commit. NAME-SHA when an
+    older branch of the same name is there."""
+    for ref in (f"archive/{name}", f"archive/{name}-{sha[:10]}"):
+        there = _tip(api, ref)
+        if not there:
+            api.call("POST", f"/repos/{api.repo}/git/refs", {"ref": f"refs/{ref}", "sha": sha})
+            there = _tip(api, ref)
+        if there == sha:
+            return f"refs/{ref}"
+    raise ValueError("its archive points at another commit")
+
+
 def run(api, dry: bool = False) -> int:
     owner = api.repo.split("/")[0]
-    branches, page = [], 1
-    while True:
-        got = api.get(f"/repos/{api.repo}/branches?per_page=100&page={page}") or []
-        branches += got
-        if len(got) < 100:
-            break
-        page += 1
-    deleted = 0
+    branches = _pages(api, "branches?")
+    in_use = {p[side]["ref"] for p in _pages(api, "pulls?state=open&") for side in ("head", "base")}  # a stacked PR's base too
+    deleted, refused, now = 0, 0, datetime.now(timezone.utc)
     for b in branches:
         name = b["name"]
         if name in KEEP or b.get("protected") or name.startswith(QUEUE_PREFIX):
@@ -66,15 +114,28 @@ def run(api, dry: bool = False) -> int:
         if not prs:
             ahead = (api.get(f"/repos/{api.repo}/compare/main...{urllib.parse.quote(name, safe='')}") or {}).get("ahead_by")
         go, why = decide(b, prs, ahead)
+        sha, old = b["commit"]["sha"], False
+        if go and name in in_use:
+            go, why = False, "an open PR uses it"
+        elif not go and name.startswith(AGENTS) and name not in in_use:
+            last = _last_work(api, name, sha)
+            if old := dead(b, prs, last, now):
+                go, why = True, f"{why}, last work on {last:%Y-%m-%d}: archived first"
         print(f"{'DELETE' if go else 'keep  '} {name}: {why}")
         if go and not dry:
             try:
+                if old:
+                    print(f"  saved as {archive(api, name, sha)} at {sha}")
+                    if _tip(api, f"heads/{name}") != sha:
+                        print("  kept: it just got new commits")
+                        continue
                 api.call("DELETE", f"/repos/{api.repo}/git/refs/heads/{urllib.parse.quote(name, safe='/')}")
                 deleted += 1
-            except urllib.error.HTTPError as e:
+            except (urllib.error.HTTPError, ValueError) as e:
                 print(f"  refused: {e}")
+                refused += old
     print(f"{deleted} branch(es) deleted of {len(branches)}")
-    return 0
+    return 1 if refused else 0  # red: an archive that GitHub refuses would otherwise fail every hour unseen
 
 
 def main(argv: list[str] | None = None) -> int:

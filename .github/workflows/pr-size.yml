@@ -1,6 +1,7 @@
 name: PR size
 
-# Claude PRs (branch claude/*) fail over 400 changed lines or 15 files unless the owner adds `size-exempt`.
+# Claude PRs (branch claude/*) fail over 800 new lines or 25 files (400 lines for Sietch, approvals and secrets) unless the
+# owner adds `size-exempt`. Refactors have no limit. What counts: scripts/pr_size.py.
 # Everyone else never sees a red check: one friendly, in-place comment, and `needs-maintainer-look` over 1,000 lines.
 #
 # SECURITY: runs main's scripts/pr_size.py via sparse-checkout and reads the PR only through the API.
@@ -12,8 +13,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
 
 concurrency:
   group: pr-size-${{ github.event.pull_request.number }}
@@ -23,8 +22,12 @@ jobs:
   pr-size:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           ref: main
           persist-credentials: false

@@ -25,6 +25,7 @@ def pc(monkeypatch):
         return bool(it.boots)
     for name, fake in {"install": install, "installed": lambda wsl: it.entry, "boot": boot, "declined": lambda: it.declined,
                        "running": lambda: it.running, "who_has": lambda port, wsl: it.taken.get(port), "suggest": lambda: 7676,
+                       "tab_only": lambda: False,
                        "remove": lambda wsl: ["out of your apps"]}.items():
         monkeypatch.setattr(starter, name, fake)
     monkeypatch.setattr(cli.settings, "save", it.saved.update)
@@ -51,6 +52,15 @@ def test_an_update_says_only_what_is_new_or_wrong(pc, capsys, monkeypatch):
     cli.setup_app(Runner(), SimpleNamespace(os="linux"), quiet=True)
     assert "[warn] in your apps" in capsys.readouterr().out
     assert cli._where(SimpleNamespace(os="linux")) == ""
+
+
+def test_setup_says_when_there_is_only_a_tab(pc, capsys, monkeypatch):
+    monkeypatch.setattr(starter, "tab_only", lambda: True)
+    cli.setup_app(Runner(), SimpleNamespace(os="linux"))
+    assert "a window of its own" in capsys.readouterr().out
+    cli.setup_app(Runner(), SimpleNamespace(os="linux"), quiet=True)
+    cli.setup_app(Runner(), SimpleNamespace(os="wsl"))
+    assert "a window of its own" not in capsys.readouterr().out
 
 
 def test_a_dry_run_and_other_systems_change_nothing(pc, capsys):
@@ -134,7 +144,7 @@ def test_a_folder_that_only_has_the_demos_name_is_not_trusted(window, capsys, tm
 
 
 def test_uninstall_takes_the_app_out(pc, monkeypatch, capsys):
-    monkeypatch.setattr(cli.offline, "turn_off", lambda r: None)
+    monkeypatch.setattr(cli.offline, "turn_off", lambda r, keep: None)
     monkeypatch.setattr(engine, "uninstall", lambda: None)
     assert cli.main(["uninstall", "--yes", "--dry-run"]) == 0 and "out of your apps" not in capsys.readouterr().out
     assert cli.main(["uninstall", "--yes"]) == 0 and "out of your apps" in capsys.readouterr().out

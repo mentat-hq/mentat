@@ -40,6 +40,22 @@ def press(agent, orchestrator) -> bool:
     return live
 
 
+def leave(agent, orchestrator, session: threading.Thread | None, within: float = 5) -> None:
+    """The chat closes: a run under way is stopped, and gets a moment to end its command and save. Its threads would end
+    with the program, and the command go on without it."""
+    runs = lambda: orchestrator.live if orchestrator is not None else getattr(agent, "busy", False)  # noqa: E731
+    if session is None or not runs():
+        return
+    print("Stopping the run…", flush=True)
+    press(agent, orchestrator)
+    end = time.monotonic() + within
+    while runs() and time.monotonic() < end:
+        time.sleep(0.02)
+    for t in (getattr(orchestrator, "bg_thread", None), session):   # the last words are saved after the run's end
+        if t is not None:
+            t.join(max(0.0, end - time.monotonic()))
+
+
 def typed(msg: dict, ui, agent, orchestrator) -> bool:
     """A message as it arrives, before it waits for its turn. True: it is a typed Stop, and the run was stopped."""
     msg["_stops"] = getattr(_target(agent, orchestrator), "stops", 0)
@@ -96,10 +112,10 @@ def _feed(pipe, text: str) -> None:
 
 def run(cmd: list[str], *, timeout: float, cancel: threading.Event | None = None, input: str | None = None,
         **kw) -> subprocess.CompletedProcess:
-    """subprocess.run with text output captured, ended by Stop too."""
+    """subprocess.run with text output captured, ended by Stop too. Never on mentat's own terminal: what it starts can be the project's program."""
     feed = {"stdin": subprocess.DEVNULL} if input is None else {"input": input}
     if cancel is None:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **feed, **kw)
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, start_new_session=True, **feed, **kw)
     if cancel.is_set():
         raise Stopped("stopped by the person")
     from .workspace import _kill_tree

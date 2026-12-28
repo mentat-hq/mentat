@@ -4,6 +4,7 @@
 //   src/chart/page.ts     -> src/mentat/erg/page.js                  (the page that `mentat chart` opens, without Solid)
 // Each file x.tsx there becomes window.mentatViews.x, so adding a view needs no list. Shared parts go in src/shared/.
 //   src/editor/editor.ts  -> src/mentat/page/editor.min.js           (the code editor of mentat's page, packed)
+//   src/term/term.ts      -> src/mentat/page/term.min.js             (the terminal's screen, packed)
 //   npm ci --ignore-scripts --prefix ui     once
 //   node ui/build.mjs                       after every change in ui/src
 //   node ui/build.mjs --watch               the same again after every save
@@ -64,10 +65,11 @@ async function plain(page) {
   return r.outputFiles[0].text;
 }
 
-/** window.mentatEditor. Packed, since nearly all of it is CodeMirror; every package in it gives its licence. */
-async function editor() {
-  const r = await build({ entryPoints: ["src/editor/editor.ts"], absWorkingDir: UI, bundle: true, write: false, minify: true, metafile: true, legalComments: "none",
-    format: "iife", globalName: "mentatEditor", target: "es2022", charset: "utf8", outfile: "editor.min.js" });
+/** window.mentatEditor and window.mentatTerm. Packed, since nearly all of them is CodeMirror and xterm.js; every package in them gives its licence. */
+const PACKED = { editor: "mentatEditor", term: "mentatTerm" };
+async function packed(name) {
+  const r = await build({ entryPoints: [`src/${name}/${name}.ts`], loader: { ".css": "text" }, absWorkingDir: UI, bundle: true, write: false, minify: true, metafile: true, legalComments: "none",
+    format: "iife", globalName: PACKED[name], target: "es2022", charset: "utf8", outfile: `${name}.min.js` });
   const from = Object.values(r.metafile.outputs)[0].inputs;
   const names = new Set(Object.keys(from).filter((f) => from[f].bytesInOutput).map((f) => /^node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(f)?.[1]).filter(Boolean));
   const texts = new Map();
@@ -76,7 +78,7 @@ async function editor() {
     texts.set(text, [...(texts.get(text) ?? []), n]);
   }
   const all = [...texts].map(([text, its]) => `Contains ${its.join(", ")}:\n${text}`).join("\n\n");
-  return `/* Built by ui/build.mjs from ui/src/editor: change the source, not this file.\n${all.replace(/\*\//g, "* /")} */\n` + r.outputFiles[0].text;
+  return `/* Built by ui/build.mjs from ui/src/${name}: change the source, not this file.\n${all.replace(/\*\//g, "* /")} */\n` + r.outputFiles[0].text;
 }
 
 async function run() {
@@ -86,7 +88,7 @@ async function run() {
     return;
   }
   const bad = check ? escapes() : [];
-  for (const [file, make] of [...Object.entries(PAGES).map(([page, file]) => [file, () => bundle(page)]), [path.join(UI, "..", "src", "mentat", "page", "editor.min.js"), editor], [CHART, () => plain("chart/page.ts")]]) {
+  for (const [file, make] of [...Object.entries(PAGES).map(([page, file]) => [file, () => bundle(page)]), ...Object.keys(PACKED).map((name) => [path.join(PAGE, `${name}.min.js`), () => packed(name)]), [CHART, () => plain("chart/page.ts")]]) {
     const text = await make();
     if (!check) fs.writeFileSync(file, text);
     else if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== text)

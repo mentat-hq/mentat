@@ -1,7 +1,8 @@
 name: Branch cleanup
 
 # Hourly: delete remote branches whose PR is merged or closed (or that are fully in main), so old branches don't pile
-# up. The log lists every decision. Rules and what is never deleted: scripts/branch_cleanup.py.
+# up. An agent's branch without an open PR goes 7 days after its last push, saved as refs/archive/NAME. The log lists every
+# decision. Rules and what is never deleted: scripts/branch_cleanup.py.
 # SECURITY: main's script and token only; PR code is never checked out or run.
 
 on:
@@ -10,8 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write  # delete branch refs
-  pull-requests: read
+  contents: read
 
 concurrency:
   group: branch-cleanup
@@ -21,8 +21,11 @@ jobs:
   cleanup:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write  # archive and delete branch refs
+      pull-requests: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           ref: main
           persist-credentials: false

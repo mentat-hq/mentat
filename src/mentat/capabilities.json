@@ -215,7 +215,18 @@
    ],
    "ui": [
     "event:update",
+    "event:update_later",
+    "event:update_seen",
     "event:notice_stop"
+   ]
+  },
+  {
+   "id": "update-back",
+   "cli": [
+    "update --back"
+   ],
+   "ui": [
+    "event:update_back"
    ]
   },
   {
@@ -250,9 +261,9 @@
     "try --dir",
     "try --status"
    ],
-   "ui": [],
-   "exempt": "cli-only",
-   "reason": "for people who develop mentat: it starts a second page beside this one"
+   "ui": [
+    "settings:try_pr"
+   ]
   },
   {
    "id": "status",
@@ -352,7 +363,7 @@
    ],
    "ui": [],
    "exempt": "cli-only",
-   "reason": "in the chat mentat asks for the same numbers itself"
+   "reason": "for the terminal and other agents; the page follows (issue 1519)"
   },
   {
    "id": "loops",
@@ -428,16 +439,24 @@
    "reason": "terminal chat commands: help and leaving the terminal"
   },
   {
+   "id": "approved-from-cards",
+   "cli": [
+    "/allowed"
+   ],
+   "ui": [
+    "event:list_rules",
+    "event:revoke_rule"
+   ]
+  },
+  {
    "id": "rules",
    "cli": [],
    "ui": [
-    "event:list_rules",
-    "event:revoke_rule",
     "event:open_rules",
     "event:reset_rules"
    ],
    "exempt": "backlog",
-   "reason": "no CLI way to list or revoke always-allow rules (issue 415)"
+   "reason": "no CLI way to edit or reset the rules mentat follows in every chat (issue 415)"
   },
   {
    "id": "history-manage",
@@ -625,6 +644,15 @@
    ]
   },
   {
+   "id": "update-check",
+   "cli": [
+    "config"
+   ],
+   "ui": [
+    "setting:updateCheck"
+   ]
+  },
+  {
    "id": "projects",
    "cli": [
     "chat --dir",
@@ -637,6 +665,15 @@
     "event:project_forget",
     "event:folders"
    ]
+  },
+  {
+   "id": "terminal",
+   "cli": [],
+   "ui": [
+    "event:term_own"
+   ],
+   "exempt": "ui-only",
+   "reason": "who uses the CLI is in a terminal already"
   }
  ]
 }

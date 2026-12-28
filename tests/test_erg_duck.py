@@ -103,6 +103,22 @@ def test_names_from_a_file_stay_names(lots):
         duck.name("a\0b")
 
 
+@pytest.mark.parametrize("sql", [".shell touch {}", ["SELECT 1", ".shell touch {}"], [".once {}", "SELECT 1"], ["SELECT 1", "\n .shell touch {}"]])
+def test_a_command_of_the_program_never_runs(tmp_path, duckdb, sql):
+    made = tmp_path / "made"
+    with pytest.raises(duck.DataError, match="starts with a dot"):
+        duck.query([p.format(made) for p in ([sql] if isinstance(sql, str) else sql)])
+    assert not made.exists()
+
+
+@pytest.mark.parametrize("sql", ["SELECT 1;\n.shell touch {}", "/**/.shell touch {}", ";.shell touch {}", "\ufeff.shell touch {}", "\xa0.shell touch {}"])
+def test_a_dot_further_on_is_only_wrong_sql(tmp_path, duckdb, sql):
+    made = tmp_path / "made"
+    with pytest.raises(duck.DataError):
+        duck.query(sql.format(made))
+    assert not made.exists()
+
+
 def test_brackets_in_a_file_name_are_no_pattern(tmp_path, duckdb):
     odd, plain = tmp_path / "a[1]*.csv", tmp_path / "a1.csv"
     odd.write_text("v\n1\n")

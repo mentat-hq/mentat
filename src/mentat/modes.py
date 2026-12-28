@@ -3,8 +3,14 @@ import shlex
 from pathlib import Path
 
 from . import access as access_mod
-from . import presets, sites
+from . import links, presets, sites
 from .approvals import auto_preset
+
+
+def _refusal(folder: str) -> str:
+    """Why Hands-off doesn't take this folder. One that only links the open projects holds none of their files."""
+    of = links.of(Path(folder).expanduser().resolve())
+    return f"it only links your projects, so name them: {', '.join(of)}" if of else access_mod.hands_off_folder_refusal(folder)
 
 
 def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path], list[str], dict | None]:
@@ -15,7 +21,7 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
     was = agent.plan, agent.ws.ui.hands_off
     if m == "hands-off":
         for f in folders or []:
-            why = access_mod.hands_off_folder_refusal(str(f))
+            why = _refusal(str(f))
             if why:
                 refused.append(f"{f} ({why})")
             elif Path(str(f)).expanduser().resolve() not in zones:
@@ -28,11 +34,25 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
     agent.ws.ui.auto_edit = m in ("auto", "hands-off")
     agent.ws.ui.hands_off = zones
     if zones and getattr(agent, "access", None) is not None:
-        sites.record(agent.access)
+        if new := sites.record(agent.access):
+            text = f"git and gh may use {', '.join(new[:3])}{f' and {len(new) - 3} more' if len(new) > 3 else ''} without asking. Settings, Security lists them."
+            agent.remotes_note = text
     if was != (m == "ask", zones):  # else a run under way would read its whole chat again for nothing
         agent.set_plan(m == "ask")  # rebuilds the system prompt, which now names the unlocked folders
     agent.ws.ui.auto_preset = p
     return m, zones, refused, p
+
+
+def remotes_note(agent) -> str:
+    """Once, right after the project's remotes were taken over: which ones."""
+    text, agent.remotes_note = getattr(agent, "remotes_note", ""), ""
+    return text
+
+
+def _tell_run(agent, was_ask: bool) -> str:
+    """With a conductor the work runs in its worker, which has the mode it started in. Returns what the chat says."""
+    conductor = getattr(agent, "conductor", None)
+    return conductor.set_plan(agent.plan) if conductor is not None and agent.plan != was_ask else ""
 
 
 def current(agent) -> str:
@@ -93,8 +113,13 @@ class Switch:
 
     def __call__(self, mode: str, preset=None, folders=None) -> str:
         """Change it; returns the new label."""
+        was_ask = self.agent.plan
         self.preset = apply_mode(self.agent, mode, folders, preset or self.preset["name"])[3] or \
             presets.find(self.preset["name"]) or auto_preset("default")
+        if said := _tell_run(self.agent, was_ask):
+            self.agent.ui.info(f"({said})")
+        if note := remotes_note(self.agent):
+            self.agent.ui.info(f"({note})")
         return self.label()
 
     def command(self, text: str, piped: bool = False) -> str:
@@ -119,14 +144,20 @@ class Switch:
         if name == "hands-off" and rest:
             root = self.agent.access.root  # "." is the project, wherever mentat was started
             rest = [f if f.startswith("~") else str(root / f) for f in rest]
-            refused = [f"{f} ({why})" for f in rest if (why := access_mod.hands_off_folder_refusal(f))]
+            refused = [f"{f} ({why})" for f in rest if (why := _refusal(f))]
             return f"mode not changed. Hands-off won't take: {'; '.join(refused)}" if refused else self("hands-off", folders=rest)
         return f"{self.label()} · {USAGE}"
 
 
+def heard(ui, conductor, msg: dict) -> None:
+    """On the reader's thread: the session may be busy answering a message, and Ask mode must not wait for that."""
+    if msg.get("type") == "set_mode" and msg.get("mode") == "ask" and conductor is not None and (said := conductor.set_plan(True)):
+        ui.emit({"type": "mode_note", "mode": "ask", "text": said})
+
+
 def set_mode_message(ui, agent, msg: dict) -> None:
     """The panel's set_mode: change the mode, tell the panel, and remember the Hands-off folders as the terminal does."""
-    was_on = bool(agent.ws.ui.hands_off)
+    was_on, was_ask = bool(agent.ws.ui.hands_off), agent.plan
     m, zones, refused, preset = apply_mode(agent, msg.get("mode"), msg.get("folders"), msg.get("preset"))
     folders = [str(z) for z in zones]
     ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": folders,
@@ -134,15 +165,20 @@ def set_mode_message(ui, agent, msg: dict) -> None:
     if refused:
         why = "" if msg.get("mode") == "auto" else "Hands-off won't take: "
         ui.emit({"type": "error", "text": why + "; ".join(refused)})
+    if said := _tell_run(agent, was_ask):
+        ui.emit({"type": "mode_note", "mode": m, "text": said})
     # quiet: the panel re-applying its mode to a restarted agent, which isn't news or a new pick.
+    note = remotes_note(agent)
     if msg.get("quiet"):
+        if note:
+            ui.emit({"type": "mode_note", "mode": m, "text": note})
         return
     # A mode line in the chat, not a reply: the model learns the folders from its system prompt.
     if zones:
         if not agent.incognito:
             agent.access.hands_off_picked(folders)
         ui.emit({"type": "mode_note", "mode": m, "folders": folders,
-                 "text": f"Hands-off in {len(zones)} folder{'s' if len(zones) != 1 else ''}"})
+                 "text": f"Hands-off in {len(zones)} folder{'s' if len(zones) != 1 else ''}" + (f". {note}" if note else "")})
     elif was_on:
         ui.emit({"type": "mode_note", "mode": m, "text": "Hands-off is off. Approvals as usual."})
 
@@ -159,7 +195,7 @@ def folders_message(ui, agent, msg: dict) -> None:
     if msg.get("type") == "hands_off_add":
         items, refused = [], []
         for f in msg.get("folders") or []:
-            why = access_mod.hands_off_folder_refusal(str(f))
+            why = _refusal(str(f))
             if why:
                 refused.append(f"{f}: {why}")
             else:

@@ -1,5 +1,5 @@
 """What belongs to one chat, kept with it: an id that lasts, its worktree and branch, pull request, jobs, the items it
-saved and its pictures.
+saved, its pictures and the project files it worked with.
 
 The open chat's record is `<session>.chat.json`, next to its messages. A filed chat carries its record in its own file,
 `<session>.history/<id>.json`, so deleting the chat deletes the record. A ghost chat's record stays in memory.
@@ -16,6 +16,9 @@ from pathlib import Path
 
 from . import facts, outside, rewind
 
+MAX_FILES = 500  # that a chat remembers; the oldest go first
+WORKS_ON = ("read_file", "outline", "replace_in_file", "replace_lines", "write_file", "append_file")
+
 _last_id = 0
 
 
@@ -30,7 +33,8 @@ def _new(sid: str = "") -> dict:
     if not is_id(sid):
         _last_id = max(_last_id + 1, int(time.time() * 1000))
         sid = str(_last_id)
-    return {"id": sid, "title": "", "worktree": None, "pr": "", "request": None, "jobs": [], "saved": [], "pictures": [], "outside": ""}
+    return {"id": sid, "title": "", "worktree": None, "pr": "", "request": None, "jobs": [], "saved": [], "pictures": [],
+            "files": [], "outside": ""}
 
 
 # What an entry must have and what else is read of it. An id may be a number: the terminal counts its messages.
@@ -57,6 +61,7 @@ def _sound(record: dict) -> dict:
         req.pop("asked", None)
     return {**record, "jobs": _entries("jobs", record["jobs"]), "pictures": _entries("pictures", record["pictures"]),
             "saved": [n for n in record["saved"] if isinstance(n, str)],
+            "files": [n for n in record["files"] if _in_project(n)][-MAX_FILES:],
             "request": req and {**req, "added": _entries("added", req.get("added") or [])}}
 
 
@@ -82,12 +87,20 @@ def put(path: Path, data) -> None:
     tmp.replace(path)
 
 
-def empty(folder: Path | None) -> None:
+def empty(folder: Path | None, but: list[str] = ()) -> None:
     for f in folder.glob("*") if folder else ():
+        if f.name in but:
+            continue
         try:
             shutil.rmtree(f) if f.is_dir() else f.unlink()
         except OSError:
             pass
+
+
+def logs_of(record) -> list[str]:
+    """The names of the transcripts of a chat's workers, oldest first. The record can come from a file."""
+    jobs = _entries("jobs", record["jobs"]) if isinstance(record, dict) and isinstance(record.get("jobs"), list) else []
+    return [n for j in jobs for n in j.get("logs") or [] if isinstance(n, str) and re.fullmatch(r"[\w-]+\.json", n)]
 
 
 def _gathered(record) -> dict:
@@ -122,13 +135,36 @@ def file_chat(hdir: Path, record: dict, messages: list[dict], ms: int) -> str | 
     return record["id"]
 
 
+def _in_project(path) -> bool:
+    """A file of the project by its path from the top, and not one in a worktree of mentat's."""
+    return isinstance(path, str) and path.isprintable() and not path.startswith(("/", ".mentat/")) \
+        and not {"", "..", "node_modules"} & set(path.split("/"))
+
+
+def touch(agent, tool: str, args: dict, result: str, ran: bool) -> None:
+    """The agent's tool read or changed a file: the chat it works for remembers it, if it lies in the project."""
+    if not ran or tool not in WORKS_ON or result.lower().startswith(("error", "not ")):
+        return
+    try:
+        root, p = agent.ws.root, agent.ws.raw_path(str(args.get("path") or ""))
+        rel = p.relative_to(root).as_posix() if p.is_relative_to(root) and p.is_file() else ""
+        if _in_project(rel):
+            if p.parent != root and (root / p.name).is_file():
+                agent.on_touched(p.name)  # README.md is the one at the top as well as docs/README.md: no longer one file's name
+            agent.on_touched(rel)
+    except (OSError, ValueError, RuntimeError):
+        pass
+
+
 _rows: dict[Path, tuple[tuple[int, int], dict | None]] = {}  # each file is read again only when it changed
 
 
 def _row(sid: str, data, size) -> dict | None:
+    if not is_id(sid):
+        return None  # 0123.json would be listed, opened and deleted as 123.json
     try:
         msgs, ts = data["messages"], int(data.get("ts") or 0)
-        return {"id": str(int(sid)), "ts": ts, "ms": int(data.get("ms") or sid), "title": str(data.get("title") or "Untitled chat"),
+        return {"id": sid, "ts": ts, "ms": int(data.get("ms") or sid), "title": str(data.get("title") or "Untitled chat"),
                 "turns": sum(1 for m in msgs if isinstance(m, dict) and m.get("role") == "user"), "tokens": size(msgs)} if msgs else None
     except (TypeError, ValueError, KeyError, AttributeError):
         return None  # not a chat
@@ -274,6 +310,27 @@ class ChatRecord:
         if f := self._file():
             f.unlink(missing_ok=True)
 
+    def open_logs(self) -> list[str]:
+        """The transcripts of the open chat, and of the chat that the folder was left in: another window can have that one open."""
+        f = self.agent.session_file
+        return logs_of(self.data) + logs_of(_read(f.with_suffix(".chat.json") if f else None))
+
+    def remove(self, ids: list[str]) -> int:
+        """Delete filed chats, and what their workers wrote down unless another chat names it too: a condensed one shares it."""
+        folder, gone = self.agent._history_dir(), set()
+        chats = [f for i in dict.fromkeys(ids) if is_id(i) and (f := folder / f"{i}.json").is_file()] if folder else []
+        for f in chats:
+            data = _read(f)
+            gone.update(logs_of(data.get("chat") if isinstance(data, dict) else None))
+            f.unlink(missing_ok=True)
+        if gone:
+            for f in folder.glob("*.json"):
+                data = _read(f)
+                gone.difference_update(logs_of(data.get("chat") if isinstance(data, dict) else None))
+        for name in gone.difference(self.open_logs()):
+            (folder.with_suffix(".workers") / name).unlink(missing_ok=True)
+        return len(chats)
+
     def across(self, reset) -> None:
         """Condensing a chat files a full copy of it and goes on in the same chat, with its title: the copy gets the new id."""
         with self.lock:
@@ -306,6 +363,17 @@ class ChatRecord:
         with self.lock:
             self.data["saved"] = [name, *(n for n in self.data["saved"] if n != name)]
             self._changed()
+
+    def touched(self, path: str) -> None:
+        """A project file that mentat or a worker read or changed, so that its name alone in an answer can be a link."""
+        with self.lock:
+            if path in self.data["files"]:
+                return
+            self.data["files"] = [*self.data["files"], path][-MAX_FILES:]
+            self._changed()
+        emit = getattr(self.agent.ui, "emit", None)
+        if callable(emit):  # the terminal has none
+            emit({"type": "touched", "path": path})
 
     def request(self, req: dict | None) -> None:
         """The request that isn't finished yet, for "continue" (Orchestrator._start_job). None: it is."""

@@ -10,6 +10,7 @@ before it runs. What git, gh and ssh sign in with is hidden too: a plain push or
 from __future__ import annotations
 
 import atexit
+import base64
 import contextlib
 import fnmatch
 import functools
@@ -17,6 +18,7 @@ import glob
 import hashlib
 import json
 import os
+import platform
 import re
 import secrets
 import shlex
@@ -34,13 +36,17 @@ from pathlib import Path
 from . import blocked as blocked_sites, scope, sites, switches
 from .access import _SECRET_FILES, _SECRET_NAMES, is_env_file
 
-# What a command gets of ~/.cache, each with the program that keeps its downloads there. The rest of it is a folder of this mentat's
-# own, gone when it ends: shells and other programs of the person run files from there.
+# What a command gets of ~/.cache, each with the program that keeps its downloads there: folders of this project's own, which last
+# (_box). The person's programs, and those of other projects, run files from theirs. The rest of ~/.cache is gone when this mentat ends.
 _CACHES = {"pip": "python3", "uv": "uv", "huggingface": "python3", "torch": "python3", "matplotlib": "python3", "go-build": "go", "pre-commit": "pre-commit",
            **{x: x for x in ("pypoetry", "pdm", "pipenv", "hatch", "rattler", "conda", "virtualenv", "black", "pylint", "whisper", "kagglehub", "fontconfig", "mesa_shader_cache", "pooch", "yarn", "pnpm",
                              "deno", "node-gyp", "typescript", "turbo", "prisma", "gopls", "golangci-lint", "ccache", "sccache", "zig", "bazel", "bazelisk", "coursier", "composer", "helm", "R")}}
 _CACHED_PROGRAMS = ("ms-playwright", "puppeteer", "Cypress", "selenium", "electron", "node")  # to read only
-_CACHE_VARS = ("UV_CACHE_DIR", "PIP_CACHE_DIR", "HF_HOME", "HF_HUB_CACHE", "TORCH_HOME", "GOCACHE", "DENO_DIR", "CCACHE_DIR", "SCCACHE_DIR", "npm_config_cache", "YARN_CACHE_FOLDER")
+# Models, and Poetry's environments: a command reads those that the person has, and what it adds goes into the project's own folder.
+_CACHED_DATA = ("huggingface/hub", "torch/hub/checkpoints", "whisper", "kagglehub/models", "kagglehub/datasets", "pooch", "pypoetry/virtualenvs")
+_DATA_AT = "/run/mentat-cache"  # where it sees them. Links lead there (links_to_data)
+_DATA_VARS = ("HF_HOME", "HF_HUB_CACHE", "TORCH_HOME")  # these name such a folder: to read only
+_CACHE_VARS = ("UV_CACHE_DIR", "PIP_CACHE_DIR", "GOCACHE", "DENO_DIR", "CCACHE_DIR", "SCCACHE_DIR", "npm_config_cache", "NPM_CONFIG_CACHE", "YARN_CACHE_FOLDER")  # not there for a command
 
 # What a command sees of the hidden files and folders in the home folder: tools, and settings that change how a tool works. No other
 # one, since any can hold a sign-in, and nobody knows them all. What these hold of one is in the lists below.
@@ -66,7 +72,7 @@ _MANY = (".cache", *sorted({str(up) for x in _OPEN for up in Path(x).parents} - 
 
 # In the home folder: browsers and mail, passwords, editors, other AI agents, mentat's own files, shell histories,
 # and the folders where Docker and others listen.
-_PRIVATE = (".mozilla", ".cache/mozilla", ".thunderbird", ".cache/thumbnails", ".local/share/Trash", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".config/microsoft-edge", ".var/app",
+_PRIVATE = (".mozilla", ".cache/mozilla", ".thunderbird", ".cache/thumbnails", ".local/share/Trash", ".config/google-chrome", ".config/chromium", "snap/chromium", ".config/BraveSoftware", ".config/microsoft-edge", ".var/app",
             ".local/share/keyrings", ".config/op", ".local/share/chezmoi", ".vault-token", ".Xauthority", ".config/Code", ".config/Code - Insiders", ".config/VSCodium", ".config/Cursor", ".cursor",
             ".config/Slack", ".config/discord", ".config/Signal", ".local/share/TelegramDesktop", ".config/teams-for-linux", ".config/syncthing", ".local/state/syncthing",
             ".vscode-server/data/User", ".claude", ".claude.json", ".codex", ".gemini", ".kiro", ".config/github-copilot", ".local/share/opencode",
@@ -83,6 +89,7 @@ _OWN_SHARED = ("prepush-*",)
 _READABLE = (".local/share/mentat/models",)
 # What git, gh and ssh sign in with. The rest of these folders stays: a tool reads its settings there.
 _SIGNINS = (".config/gh/hosts.yml", ".git-credentials", ".config/git/credentials", ".netrc", ".cache/git/credential", ".git-credential-cache")
+NEW_KEY = "a new key"  # stands for each one that the person can still make in a folder
 _SSH_OPEN = re.compile(r"config|known_hosts.*|authorized_keys|.*\.(pub|conf|config)")
 SIGNIN_VARS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GIT_ASKPASS", "SSH_ASKPASS", "SSH_AUTH_SOCK",
                "VSCODE_GIT_IPC_HANDLE", "VSCODE_GIT_ASKPASS_NODE", "VSCODE_GIT_ASKPASS_MAIN", "VSCODE_GIT_ASKPASS_EXTRA_ARGS", "VSCODE_IPC_HOOK_CLI")
@@ -98,13 +105,13 @@ _ACCOUNTS = (".aws", ".azure", ".azure-devops", ".IdentityService", ".local/shar
              ".gradle/init.gradle", ".gradle/init.gradle.kts", ".gradle/init.d", ".julia/logs", ".stack/upload", ".pub-cache/credentials.json", ".android/adbkey", ".duckdb/stored_secrets", ".rye/credentials", ".mamba/auth", ".julia/servers", ".luarocks/upload_config.lua",
              ".wasmer/wasmer.toml", ".dotnet/corefx", ".config/nix/netrc", ".config/pnpm/auth.ini",
              ".hex/hex.config", ".Azure", ".azd", ".mc", ".config/configstore", ".subversion/auth", ".ollama/id_ed25519",
-             ".gnupg/private-keys-v1.d", ".gnupg/openpgp-revocs.d", ".gnupg/secring.gpg")  # gpg signs through its agent (_agent_sockets)
+             ".gnupg/private-keys-v1.d", ".gnupg/openpgp-revocs.d", ".gnupg/secring.gpg", ".npm/_logs")  # npm logs its own words, `npm config set ...:_authToken=` too. gpg signs through its agent (_agent_sockets)
 _ACCOUNT_FILES = (".env", ".secrets")  # as a folder it is something else, such as a Python environment
 # The same places when a variable names them.
 _ACCOUNT_VARS = ("KUBECONFIG", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "AZURE_CONFIG_DIR", "CLOUDSDK_CONFIG",
                  "GOOGLE_APPLICATION_CREDENTIALS", "DOCKER_CONFIG", "REGISTRY_AUTH_FILE", "NETRC", "PGPASSFILE", "HF_TOKEN_PATH",
                  "BOTO_CONFIG", "TF_CLI_CONFIG_FILE", "RCLONE_CONFIG", "DATABRICKS_CONFIG_FILE", "SNOWFLAKE_HOME")
-_ACCOUNTS_IN = {"HF_HOME": ("token", "stored_tokens"), "CARGO_HOME": ("credentials", "credentials.toml")}
+_ACCOUNTS_IN = {"HF_HOME": ("token", "stored_tokens"), "CARGO_HOME": ("credentials", "credentials.toml"), "npm_config_cache": ("_logs",), "NPM_CONFIG_CACHE": ("_logs",)}
 # Settings that say where packages come from, and can hold a sign-in too. A command gets them without it: with none of them,
 # a private package's name would be looked up in the public registry.
 _MIXED = (".npmrc", ".yarnrc", ".yarnrc.yml", ".bunfig.toml", ".config/pnpm/rc", ".config/pip/pip.conf", ".pip/pip.conf", ".config/uv/uv.toml", ".condarc",
@@ -118,7 +125,9 @@ _SECRET_VAR = re.compile(rf"(?i){_WORDS}|signingkey|connection_?string|auth_conf
 _QUOTED = r"\"(?:\\.|[^\"\\\n])*\"|'[^'\n]*'"
 # In a settings file, the value beside such a name: `name=x`, `name: x`, `{name = "x", ...}`, <name>x</name>, key="name" value="x"
 _SETTING = re.compile(rf"(?i)((?:{_WORDS}|_auth\b|authident|extraheader|smtppass)[\w.-]*[\"']?\s*[=:][ \t]*)({_QUOTED}|[^\n]+)")
-_ELEMENT = re.compile(rf"(?i)(<[\w.-]*(?:{_WORDS})[\w.-]*>)[^<]+(?=</)|(key=\"[^\"\n]*(?:{_WORDS})[^\"\n]*\"\s+value=\")[^\"\n]*")
+_NAMED = re.compile(rf"(?im)^([ \t]*[\w.-]+(?<!by)(?<!ask)(?:pass|pwd|publish\.key|signing\.key)[ \t]*[=:][ \t]*)({_QUOTED}|\S[^\n]*)")  # nexusPass=x
+_ELEMENT = re.compile(rf"(?i)(<[\w.-]*(?:(?:{_WORDS})[\w.-]*|pass)>)[^<]+(?=</)|(key=\"[^\"\n]*(?:{_WORDS})[^\"\n]*\"\s+value=\")[^\"\n]*"
+                      rf"|(<name>\s*[\w.-]*(?:{_WORDS}|api-key|auth(?!or))[\w.-]*\s*</name>\s*<value>)[^<]+(?=</)")  # Maven's headers
 _ASSIGNED = re.compile(rf"\b(set\s+(?:-\w+\s+)*(\w+)\s+|(\w+)=)({_QUOTED}|[^\s;&|()<>\"'`$]+)")
 # The name and password in an address, except of a server on this computer, as tests use.
 _FAR = r"(?!(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])(?:[:/?#\s\"']|$))"
@@ -135,7 +144,9 @@ _TOOL_HOMES = ("go", "miniconda3", "anaconda3", "miniforge3", "mambaforge", "And
 # Where a link can lead to a dotfiles folder.
 _DOTFILES = (".ssh", ".config", ".config/git", ".config/gh", ".gnupg", ".local/bin")
 # Folders that open empty. What a command needs from /run is the name server's file and local databases.
-_BASES = ("/run", "/mnt", "/media")
+# The computer's own services: also a named folder in there stays shut, and where one of them is a link, the folder it leads to.
+_SERVICES = tuple(dict.fromkeys(x for b in ("/run", "/var/snap", "/var/lib/lxd", "/var/lib/incus") for x in (b, os.path.realpath(b))))
+_BASES = (*_SERVICES, "/mnt", "/media")
 _RUN = ("/run/systemd/resolve", "/run/NetworkManager/resolv.conf", "/run/resolvconf", "/run/nscd", "/run/postgresql",
         "/run/mysqld", "/run/current-system", "/run/booted-system", "/run/wrappers", "/run/opengl-driver", "/mnt/wsl/resolv.conf")
 _TMP = Path("/tmp")
@@ -204,15 +215,39 @@ def opens(folder: Path, p: Path, home: Path) -> bool:
     return _in(p, folder) and (not asks(p, home) or asks(folder, home))
 
 
+def _services(p: Path) -> bool:
+    return any(_in(p, Path(b)) for b in _SERVICES)
+
+
 def _refused(p: Path, home: Path) -> bool:
     """Nothing opens these: the whole home folder, the folders that all programs share in there, what is private, and places where other programs listen."""
-    return p in (home, *home.parents, *_shared(home)) or any(p == Path(b) for b in _BASES) or _private(p, home) or _in(p, Path("/run")) or p.is_socket()
+    return p in (home, *home.parents, *_shared(home)) or any(p == Path(b) for b in (*_BASES, *_other_homes(home))) or _private(p, home) or _services(p) or p.is_socket()
 
 
 def _said(home: Path) -> list[Path]:
-    """Folders in ~/.cache that a variable names for downloads."""
-    named = (Path(os.path.normpath(os.environ.get(v) or "/nope")) for v in _CACHE_VARS)
+    """Folders in ~/.cache that a variable names for big downloads."""
+    named = (Path(os.path.normpath(os.environ.get(v) or "/nope")) for v in _DATA_VARS)
     return [p for p in named if home / ".cache" in p.parents and not _private(p, home) and p.relative_to(home / ".cache").parts[0] not in (*_CACHES, *_CACHED_PROGRAMS)]
+
+
+def _account(folder: Path) -> int:
+    return folder.stat().st_uid
+
+
+@functools.lru_cache(1)
+def _listed_homes(minute: int, at: Path) -> tuple[Path, ...]:
+    out = []
+    with contextlib.suppress(OSError):
+        for d in at.resolve().iterdir():
+            with contextlib.suppress(OSError):  # a folder of the system or of mentat's own account is shared, or holds tools (Linuxbrew)
+                if d.is_dir() and not d.is_symlink() and (uid := _account(d)) >= 1000 and uid != os.getuid() and not _in(Path(sys.prefix), d):
+                    out.append(d)
+    return tuple(out)
+
+
+def _other_homes(home: Path) -> list[Path]:
+    """The home folders of other people on this computer. They open empty."""
+    return [d for d in _listed_homes(int(time.time() // 60), Path("/home")) if not _in(home, d)]
 
 
 def _hidden_at(p: Path, home: Path) -> bool:
@@ -222,7 +257,7 @@ def _hidden_at(p: Path, home: Path) -> bool:
         if parts[:1] == (".cache",) and len(parts) > 1 and parts[1] not in (*_CACHES, *_CACHED_PROGRAMS):
             return not any(_in(p, x) for x in _said(home))
         return bool(parts) and p not in _shared(home) and (not _listed(p, home) and parts[0] != ".cache" or _private(p, home))
-    return any(_in(p, Path(b)) for b in _BASES)
+    return any(_in(p, Path(b)) for b in (*_BASES, *_other_homes(home)))
 
 
 def _tools(home: Path) -> list[tuple[Path, bool]]:
@@ -236,6 +271,8 @@ def _tools(home: Path) -> list[tuple[Path, bool]]:
             if p != top and _in(top, home) and not _refused(top, home) and top.name.startswith(".") and not (top / "pyvenv.cfg").exists():
                 out += [(x, True) for x in top.iterdir() if x.is_dir()]  # ~/.tool/bin leads to what lies beside it. Loose files there can be settings with a sign-in
                 continue
+            if conda := next((x for x in list(top.parents)[:2] if x != home and (x / "conda-meta").is_dir()), None):
+                top = conda  # condabin and CONDA_EXE say only a part of it
             installed = top != home and not (top / ".git").exists() and any((top / y).exists() for y in ("lib", "pyvenv.cfg", "conda-meta")) and not any(map(secret_name, os.listdir(top)))
             out.append((top, False) if installed else (p, True))
     return [(p, look) for p, look in out if _in(p, home) or not any(_in(p, Path(b)) for b in _BASES)]
@@ -271,15 +308,19 @@ def _store(home: Path) -> Path:
 def _project_needs(folder: Path, home: Path) -> list[Path]:
     """What a project points at outside itself. Looked up once, before the first command here ever runs, and kept: a command
     can write all of it, so it is never read from the project again. One that a command may have written before, as part of
-    a bigger project, gets nothing."""
+    a bigger project, gets nothing. Of a list that an older mentat wrote, only what counts today."""
     if folder not in _NEEDS:
         at = {f: _store(home) / (hashlib.sha256(str(f).encode()).hexdigest()[:32] + ".json") for f in (folder, *folder.parents)}
         try:
+            old = at[folder].exists() and "rule" not in (was := json.loads(at[folder].read_text()))
+            if old:
+                found = [p for p in _points_at(folder) if str(p) in was["needs"]]
+                at[folder].unlink()
             if not at[folder].exists():
-                found = [] if any(at[f].exists() for f in folder.parents) else _points_at(folder)
+                found = found if old else [] if any(at[f].exists() for f in folder.parents) else _points_at(folder)
                 at[folder].parent.mkdir(parents=True, exist_ok=True)
                 part = at[folder].with_suffix(f".{os.getpid()}.{threading.get_ident()}")
-                part.write_text(json.dumps({"folder": str(folder), "needs": list(map(str, found))}))
+                part.write_text(json.dumps({"folder": str(folder), "needs": list(map(str, found)), "rule": 2}))
                 try:
                     os.link(part, at[folder])  # the first one stays
                 except FileExistsError:
@@ -288,23 +329,52 @@ def _project_needs(folder: Path, home: Path) -> list[Path]:
             _NEEDS[folder] = [Path(x) for x in json.loads(at[folder].read_text())["needs"]]
         except (OSError, ValueError, TypeError, KeyError):
             _NEEDS[folder] = []
-    return [p for p in _NEEDS[folder] if p == p.resolve() and not unlisted(p, home)]
+    return [p for p in _NEEDS[folder] if p == p.resolve() and not _in(folder, p) and not unlisted(p, home)]
+
+
+def look_at(folders: list[Path]) -> None:
+    for folder in dict.fromkeys(map(_real, folders)) if not missing() else ():
+        _project_needs(folder, Path.home().resolve())
+
+
+def _brought(folder: Path) -> set[bytes] | None:
+    """The names at the top of a project that git keeps, so they came with it or go on to others. None: nothing says what was made here."""
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")}
+    try:  # bytes: a name that isn't text would come back as another one
+        r = subprocess.run(["git", *_QUIET, "-C", str(folder), "ls-files", "-z"], capture_output=True, timeout=10, env={**env, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"})
+        names = {x.split(b"/")[0] for x in r.stdout.split(b"\0") if x}
+        return names if not r.returncode and (names or (folder / ".git").exists()) else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _plainly(text: str, folder: Path) -> list[Path]:
+    """Where it leads, when the text says it in full and by no way through the project."""
+    p = Path(re.sub("/+", "/", text))
+    try:
+        if not p.is_absolute() or ".." in p.parts or any(_in(p, Path(x)) for x in ("/proc", "/dev", "/sys")) or any(_in(x.resolve(), folder) for x in (p, *p.parents)):
+            return []
+        return [p.resolve()]
+    except (OSError, RuntimeError, ValueError):  # it leads round in a circle
+        return []
 
 
 def _points_at(folder: Path) -> list[Path]:
-    """Links at its top, the Python its environment comes from, and packages that it runs from their source."""
-    out = _links(folder)
+    """Links at its top, the Python its environment comes from, and packages that it runs from their source. Only what was made on
+    this computer, and a few: a project from elsewhere doesn't say what its commands can read here."""
+    if (brought := _brought(folder)) is None:
+        return []
+    out = [x for p in _links(folder, real=False) if os.fsencode(p.name) not in brought for x in _plainly(os.readlink(p), folder)]
     try:
-        for env in (folder / ".venv", folder / "venv"):
+        for env in (folder / x for x in (".venv", "venv") if x.encode() not in brought):
             if m := re.search(r"(?m)^home\s*=\s*(/.+)$", (env / "pyvenv.cfg").read_text(errors="replace") if (env / "pyvenv.cfg").is_file() else ""):
-                base = Path(m.group(1).strip()).resolve()
-                out += [base.parent] if base.name == "bin" and (base / "python3").exists() else []
+                out += [base.parent for base in _plainly(m.group(1).strip(), folder) if base.name == "bin" and (base / "python3").exists()]
             for pth in env.glob("lib/python*/site-packages/*.pth"):
-                src = [Path(x).resolve() for x in _small(pth).splitlines() if x.startswith("/")]
+                src = [p for x in _small(pth).splitlines() if x.startswith("/") for p in _plainly(x, folder)]
                 out += [p for p in src if any((d / f).is_file() for d in (p, p.parent) for f in ("pyproject.toml", "setup.py"))]
     except (OSError, RuntimeError, ValueError):
         pass
-    return list(dict.fromkeys(out))
+    return out if len(out := list(dict.fromkeys(out))) <= 8 else []
 
 
 def _repository(folder: Path, home: Path) -> list[Path]:
@@ -330,7 +400,7 @@ def named(command: str, cwd: Path, home: Path, secret=lambda p: False) -> list[P
                 continue
         except (OSError, RuntimeError, ValueError):
             continue
-        if _hidden_at(p, home) and _exists(p) and not _refused(p, home) and not secret(p) and not is_env_file(p) and not any(unlisted(x, home) for x in (p, Path(os.path.normpath(said)))):
+        if _hidden_at(p, home) and _exists(p) and not _refused(p, home) and not secret(p) and not (p.is_file() and secret_name(p.name)) and not is_env_file(p) and not any(unlisted(x, home) for x in (p, Path(os.path.normpath(said)))):
             out.append(p)
     return out
 
@@ -419,8 +489,8 @@ def _is_key(p: Path) -> bool:
         return False
 
 
-def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
-    """The files and sockets that git, gh and ssh sign in with, where they really are."""
+def _signins(home: Path, zones: list[Path] = (), later: bool = False) -> list[Path]:
+    """The files and sockets that git, gh and ssh sign in with, where they really are. `later`: also where one can be made."""
     found, seen, links = [home / x for x in _SIGNINS], [], []
     for at, dirs, files in os.walk(_real(home / ".ssh")):  # all of it, however many
         seen.append(Path(at))
@@ -445,8 +515,10 @@ def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
     found += [p for x in accounts for p in (x, *_links(x))]
     named = [Path(x) for v in _ACCOUNT_VARS for x in os.environ.get(v, "").split(os.pathsep) if os.path.isabs(x)] + [Path(os.environ.get(v) or "/nope", n) for v, ns in _ACCOUNTS_IN.items() for n in ns]
     found += [p for p in map(_real, named) if not _of_project(p, home, zones) and _can_hide(p, home)]
-    sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), home / ".gnupg/S.gpg-agent.ssh"]
-    return [p for p in dict.fromkeys(_real(p) for p in (*found, *sockets)) if _exists(p)]
+    if later:
+        found += [at / NEW_KEY for at in seen]
+    sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), *(home / ".gnupg" / f"S.{x}" for x in ("gpg-agent.ssh", "gpg-agent.browser", "scdaemon", "dirmngr"))]
+    return [p for p in dict.fromkeys(_real(p) for p in (*found, *sockets)) if later or _exists(p)]
 
 
 def _can_hide(p: Path, home: Path) -> bool:
@@ -460,7 +532,7 @@ def _of_project(p: Path, home: Path, zones: list[Path]) -> bool:
 
 
 def _mixed(home: Path, zones: list[Path] = ()) -> list[tuple[Path, str]]:
-    """Package tools' settings that hold a sign-in, where they really are, each with a copy that has none."""
+    """Shells' and package tools' settings, where they really are, each with a copy without sign-ins, also when there is none now."""
     places = {_real(f): x in _STARTUP for x in (*_MIXED, *_STARTUP) for f in _homes(x, home)}
     places |= {_real(p): False for v in _MIXED_VARS if not _of_project(p := Path(os.environ.get(v) or "/nope"), home, zones)}
     places |= {_real(p): False for p in _git_includes(home)}
@@ -469,9 +541,7 @@ def _mixed(home: Path, zones: list[Path] = ()) -> list[tuple[Path, str]]:
         if os.path.isfile(p):  # False for a place that this user can't look at
             try:
                 text = _small(p) if p.stat().st_size <= 100_000 else ""
-                clean = _cleaned(text, startup)
-                if clean != text or not text:
-                    out.append((p, _kept(clean)))
+                out.append((p, _kept(_cleaned(text, startup))))
             except OSError:
                 out.append((p, _empty()))
     return out
@@ -479,9 +549,10 @@ def _mixed(home: Path, zones: list[Path] = ()) -> list[tuple[Path, str]]:
 
 def _cleaned(text: str, startup: bool = False) -> str:
     """The text of a settings file without the sign-ins in it. The rest has to stay as valid as it was."""
+    from . import secretscan  # late: it imports this module
     def empty(m: re.Match) -> str:
         v = m[m.lastindex]
-        if startup and (not _SECRET_VAR.search(m[2] or m[3]) or v[0] != "'" and re.search(r"[$`]", v)) or v.startswith("$"):
+        if startup and (not (_SECRET_VAR.search(m[2] or m[3]) or _key_text(v)) or v[0] != "'" and re.search(r"[$`]", v)) or v.startswith("$"):
             return m[0]  # `$(pass show x)` and ${TOKEN} are no sign-in by themselves
         rest = ""
         if not startup and v[0] not in "\"'":
@@ -493,7 +564,9 @@ def _cleaned(text: str, startup: bool = False) -> str:
     text = "".join(ln if startup and re.search(r"(?i)_proxy", ln) else _LOGIN.sub("", ln) for ln in text.splitlines(True))
     if startup:
         return _ASSIGNED.sub(empty, text)
-    text = _ELEMENT.sub(lambda m: m[1] or m[2], _SETTING.sub(empty, text))
+    text = _ELEMENT.sub(lambda m: m[1] or m[2] or m[3], _NAMED.sub(empty, _SETTING.sub(empty, text)))
+    for rx in secretscan.RULES.values():  # a key says what it is, whatever its name
+        text = "".join(rx.sub("", ln) if len(ln) < 5000 else ln for ln in text.splitlines(True))
     return re.sub(r"/t/[^/\s\"']+", "", text)  # conda's sign-in stands in the path
 
 
@@ -513,6 +586,12 @@ def _kept(text: str) -> str:
     return str(f)
 
 
+def _key_text(value: str) -> bool:
+    """Whether it looks like a key, whatever its name says."""
+    from . import secretscan  # late: it imports this module
+    return any(rx.search(value[:5000]) for rx in (*secretscan.RULES.values(), secretscan.PRIVATE_KEY))
+
+
 def _signin_vars(env: dict[str, str] | None = None, own: frozenset[str] = frozenset()) -> tuple[list[str], dict[str, str]]:
     """The variables that no command gets, and those that it gets without the sign-in in them. `env`: what it starts with.
     `own`: the names in it that the project itself sets (direnv). They stay."""
@@ -520,7 +599,7 @@ def _signin_vars(env: dict[str, str] | None = None, own: frozenset[str] = frozen
     for k, v in (os.environ if env is None else env).items():
         if k in SIGNIN_VARS or k in _ACCOUNT_VARS or k in own:  # those name a file, which is hidden
             continue
-        if _SECRET_VAR.search(k):
+        if _SECRET_VAR.search(k) or _key_text(v):
             drop.append(k)
         elif not k.lower().endswith("_proxy") and (short := _LOGIN.sub("", v)) != v:  # without a proxy's there is no network
             clean[k] = short
@@ -530,7 +609,7 @@ def _signin_vars(env: dict[str, str] | None = None, own: frozenset[str] = frozen
 def without_signins(env: dict[str, str] | None = None, own: frozenset[str] = frozenset()) -> list[str]:
     """The words that start a program without them."""
     drop, clean = _signin_vars(env, own)
-    return ["/usr/bin/env", *(w for k in drop for w in ("-u", k)), *(f"{k}={v}" for k, v in clean.items())]
+    return ["/usr/bin/env", *(w for k in (*drop, *_CACHE_VARS) for w in ("-u", k)), *(f"{k}={v}" for k, v in clean.items())]
 
 
 def powerless() -> list[str]:
@@ -584,6 +663,18 @@ def _agent_sockets() -> list[str]:
     return [f"{d}/{n}" for d in (at, *glob.glob(f"{at}/d.*")) for n in ("S.gpg-agent", "S.keyboxd")]
 
 
+def _agents_door(p: Path) -> str:
+    """What a command gets in the place of gpg's agent: its second socket, which signs and decrypts but gives no key away. It
+    asks for a passphrase by itself, once, also when the person has just typed it elsewhere."""
+    second = p.with_name("S.gpg-agent.extra")
+    return str(second) if second.is_socket() else _empty()
+
+
+def procs() -> list[str]:
+    """bwrap's options for /proc: this computer's settings read-only, and not the names of the person's keys."""
+    return ["--proc", "/proc", "--ro-bind", "/proc/sys", "/proc/sys", *(["--ro-bind", _empty(), "/proc/keys"] if os.path.exists("/proc/keys") else [])]
+
+
 def without_lookups() -> list[str]:
     """bwrap's options for a room without a network: no socket of a service that looks names up, only the files beside it."""
     return [w for d in ("/run/systemd/resolve", "/run/nscd") if os.path.isdir(d)
@@ -608,36 +699,92 @@ def _real_tmp(command: str) -> list[Path]:
     return out + [f for f in _TMP.glob("*") if tmp_socket(f) and f.is_socket()]
 
 
-def _caches(home: Path, again: list[Path] = (), zones: list[Path] = ()) -> list[str]:
-    """bwrap's options for ~/.cache. `again`: a project in there."""
-    from .approvals import _sandbox_cache
-    at, own = home / ".cache", _sandbox_cache()
+def _boxes() -> Path:
+    return Path.home().resolve() / ".cache/mentat/box"
+
+
+def _box(project: Path, home: Path) -> Path | None:
+    """Where the downloads of this project's commands stay, a folder for each program. A worktree has those of its main checkout. None:
+    no room for it. Commands write in these folders, never beside them, so nothing here can be a link of theirs."""
+    top = next(iter(git_folders(project, home)), project.resolve() / ".git")  # not where a .git leads that a command made
+    at = _boxes() / hashlib.sha256(os.fsencode(top)).hexdigest()[:16]
     try:
-        for name, program in _CACHES.items():
-            if not os.path.lexists(at / name) and shutil.which(program):  # its first download stays
-                (at / name).mkdir(parents=True, exist_ok=True)
+        for name in ("npm", *(n for n, program in _CACHES.items() if shutil.which(program) or (home / ".cache" / n).is_dir())):
+            (at / name).mkdir(parents=True, exist_ok=True)
+            (at / name).chmod(0o700)  # a command can close it
+        os.utime(at)
     except OSError:
-        pass
+        return None
+    _tidy(at.parent)
+    return at
+
+
+@functools.lru_cache(1)
+def _tidy(boxes: Path) -> None:
+    """Once per mentat: deletes the downloads of projects without a command for 30 days."""
+    old = []
+    with contextlib.suppress(OSError):
+        for at in boxes.iterdir():
+            with contextlib.suppress(OSError):
+                if at.suffix != ".old" and time.time() - at.stat().st_mtime > 30 * 86400:
+                    at = at.rename(at.with_name(f"{at.name}-{secrets.token_hex(4)}.old"))  # another mentat may start there right now
+                old += [str(at)] if at.suffix == ".old" else []
+    if old:  # gigabytes, maybe. Some tools make their folders read-only
+        with contextlib.suppress(OSError):
+            subprocess.Popen(["/bin/sh", "-c", 'chmod -R u+rwX "$@"; rm -rf "$@"', "sh", *old], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def _caches(home: Path, box: Path | None, again: list[Path] = (), zones: list[Path] = ()) -> list[str]:
+    """bwrap's options for ~/.cache and ~/.npm. `again`: a project in there."""
+    from .approvals import _sandbox_cache
+    at, npm, own = home / ".cache", home / ".npm", _sandbox_cache(box.name if box else "")
     out = ["--bind", own, str(at)] if own else ["--tmpfs", str(at)]
-    for places, how in (((*(at / n for n in _CACHES), *_said(home)), "--bind"), ((at / n for n in _CACHED_PROGRAMS), "--ro-bind")):
-        out += [w for p in places if os.path.isdir(p) for w in (how, str(p), str(p))]
+    out += [w for p in (at / n for n in _CACHED_PROGRAMS) if p.is_dir() for w in ("--ro-bind", str(p), str(p))]
+    if box:
+        out += [w for p in sorted(box.iterdir()) for w in ("--bind", str(p), str(at / p.name)) if p.name != "npm"]
+        if not again or npm.is_dir():  # in a home folder that is the project bwrap can't make it
+            out += ["--bind", str(box / "npm"), str(npm)]
+    out += [w for p in _said(home) if p.is_dir() for w in ("--ro-bind-try", str(p), str(p))]
     return out + [w for p in again if _in(p, at) for w in ("--bind" if p in zones else "--ro-bind", str(p), str(p))]
 
 
-def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, command: str = "", scratch: bool = False) -> tuple[list[str], list[str]]:
-    """bwrap's options before and after the ones that open the writable folders. `tmp`: mentat's scratch folder."""
+def _cached_data(home: Path, project: Path) -> list[str]:
+    """bwrap's options that show the person's models and Poetry's environments, the project's own one to write in: as Poetry names it."""
+    out = [w for n in _CACHED_DATA if (home / ".cache" / n).is_dir() for w in ("--ro-bind-try", str(home / ".cache" / n), f"{_DATA_AT}/{n}")]
+    mark = base64.urlsafe_b64encode(hashlib.sha256(os.fsencode(os.path.realpath(project))).digest()).decode()[:8]
+    for p in (home / ".cache/pypoetry/virtualenvs").glob(f"*-{mark}-py*"):
+        out += ["--bind-try", str(p), f"{_DATA_AT}/pypoetry/virtualenvs/{p.name}"] if p.is_dir() and not p.is_symlink() else []
+    return out
+
+
+def links_to_data(words: list[str], home: Path) -> str:
+    """What a command's shell does first: it links to what `_cached_data` shows, and drops links to what is gone. In the sandbox, since
+    commands can put anything in these folders."""
+    names = [n for n in _CACHED_DATA if f"{_DATA_AT}/{n}" in words]
+    each = (f'mkdir -p {to}; find {to} -maxdepth 1 -xtype l -delete; find {_DATA_AT}/{n} -mindepth 1 -maxdepth 1 ! -name ".*" -exec ln -s -t {to} {{}} +; '
+            for n, to in ((n, shlex.quote(str(home / ".cache" / n))) for n in names))
+    return f"{{ {''.join(each)}}} >/dev/null 2>&1; " if names else ""
+
+
+def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, command: str = "", scratch: bool = False, later: set[str] | None = None) -> tuple[list[str], list[str]]:
+    """bwrap's options before and after the ones that open the writable folders. `tmp`: mentat's scratch folder. `later` gets the
+    places where the person can make a sign-in."""
     own = [Path(cwd), *map(Path, zones)]
     real_tmp = not scratch and not any(_in(_TMP, z) for z in own)
-    bases = [b for b in (*(["/tmp"] if real_tmp else []), str(home), *_BASES) if os.path.isdir(b) and not os.path.islink(b)]
+    others = [str(d) for d in _other_homes(home) if not any(_in(z, d) for z in own)]
+    bases = [b for b in (*(["/tmp"] if real_tmp else []), str(home), *_BASES, *others) if os.path.isdir(b) and not os.path.islink(b)]
     bases.sort(key=lambda b: len(Path(b).parts))  # the home folder can be on /mnt
+    project = Path(next(iter(zones), cwd))
+    box = _box(project, home)
     front: list[str] = []
     for b in dict.fromkeys([*bases, str(home)]):
         front += ["--tmpfs", b] if b in bases else []
-        front += _caches(home) if b == str(home) else []
+        front += _caches(home, box) if b == str(home) else []
         for p in _real_tmp(command) if b == "/tmp" else []:
             if (hide := masks_in(p, own) if p.is_dir() else []) is not None:
                 front += ["--ro-bind-try", str(p), str(p), *hide]
-    opened = [p for p in (*(p for x in sorted(_OPEN) for p in _homes(x, home)), *(p for x in _OPEN_LIKE for p in home.glob(x))) if _exists(p) and not _private(p, home)]
+    opened = [p for p in (*(p for x in sorted(_OPEN - {".npm"}) for p in _homes(x, home)), *(p for x in _OPEN_LIKE for p in home.glob(x))) if _exists(p) and not _private(p, home)]
+    front += _cached_data(home, project)
     masks: list[str] = []
     linked = [*(_real(p) for x in _DOTFILES for p in _links(home / x, real=False) if x != ".config" or _listed(p, home)), *_git_includes(home)]
     looked = [(p, True) for p in (*keep, *linked, *(n for z in dict.fromkeys(own) for n in (*_project_needs(z, home), *_repository(z, home))))]
@@ -656,7 +803,7 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
             front += ["--ro-bind-try", str(p), str(p)]
     whole = any(_in(home, z) for z in own)  # the person works in the home folder itself
     back = _home_itself(home, list(map(Path, zones))) if any(_in(home, z) for z in map(Path, zones)) else []
-    back += _caches(home, own, list(map(Path, zones))) if whole else []  # once more, over that folder
+    back += _caches(home, box, own, list(map(Path, zones))) if whole else []  # once more, over that folder
     for x in _PRIVATE:
         p = home / x
         if not _exists(p) or p in own or "/" not in x and not whole and not any(_in(z, p) for z in own):  # not there at all
@@ -673,16 +820,82 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
             if _in(p, home) and p != home and not any(_in(z, p) and z != home for z in mine) and not any(p == m or p in m.parents for m in _shared(home)):
                 back += ["--ro-bind", _closed(p.is_dir()), str(p)]
     shown = [Path(front[i + 2]) for i, w in enumerate(front) if w == "--ro-bind-try"]
-    seen = [*(home / ".cache" / n for n in (*_CACHES, *_CACHED_PROGRAMS)), *(s for s in shown if not any(_in(s, z) for z in own)), *own]
-    for p in _signins(home, own):
+    seen = [*(home / ".cache" / n for n in _CACHED_PROGRAMS), *(s for s in shown if not any(_in(s, z) for z in own)), *own]
+    seen = [(s, s.resolve()) for s in dict.fromkeys(seen)]
+    signins = _signins(home, own, later=True)
+    for p in filter(_exists, signins):
         for at in _seen_at(p, seen, home):  # nowhere: it isn't there, and bwrap can't make a place for it
             back += ["--tmpfs", str(at)] if p.is_dir() else ["--ro-bind", _empty(), str(at)]
             back += [w for z in own if p.is_dir() and _in(z, at) for w in ("--bind" if z in map(Path, zones) else "--ro-bind", str(z), str(z))]
+    for p in (_real(Path(x)) for x in (*_agent_sockets(), home / ".gnupg/S.gpg-agent") if Path(x).name == "S.gpg-agent" and _exists(Path(x))):
+        back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", _agents_door(p), str(at))]
     for p, copy in _mixed(home, own):
         back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", copy, str(at))]
+    made = {str(at) for p in (*signins, *(p for x in _MIXED for p in _homes(x, home))) for at in _seen_at(p, seen, home)}
+    if later is not None:
+        later |= made
+    if not whole and not (scratch and _in(home, _TMP)):  # a /tmp of its own comes over that one
+        front, own_folders = _apart(front, {*_targets([*masks, *back]), *made}, home, own)
+        back += own_folders
     for b in bases:  # a write there must fail, not vanish
         back += ["--remount-ro", b] if not any(_in(Path(b), z) for z in own) else []
     return front, [*roots_own(home, list(map(Path, zones)), [*own, *(p for p, _ in (*_tools(home), *looked))]), *masks, *back]
+
+
+def _targets(words: list[str]) -> list[str]:
+    """The places that these options of bwrap put something on."""
+    return [words[i + (1 if w == "--tmpfs" else 2)] for i, w in enumerate(words) if w in ("--tmpfs", "--bind", "--ro-bind", "--bind-try", "--ro-bind-try")]
+
+
+@functools.lru_cache(maxsize=1)
+def _has_modes() -> bool:
+    """Whether this bwrap can give a new folder its mode. One before 0.5 stops at the option."""
+    try:
+        return "--perms" in subprocess.run([shutil.which("bwrap") or "bwrap", "--help"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _apart(front: list[str], covered: set[str], home: Path, own: list[Path]) -> tuple[list[str], list[str]]:
+    """`front`, where a folder of settings in the home folder with a covered place in it is one of the sandbox's own, with the other
+    entries in it one by one. And what makes these folders read-only at the end."""
+    out, shut, shown, left = [], [], set(), [300]  # each mount takes a command a moment
+    def show(p: Path, linked: bool = False) -> list[str]:
+        if str(p) in covered:
+            return []
+        if linked and p.is_symlink():
+            return ["--symlink", os.readlink(p), str(p)]
+        if not any(c.startswith(f"{p}/") for c in covered) or not p.is_dir():
+            return ["--ro-bind-try", str(p), str(p)]
+        entries = [Path(e.path) for e in os.scandir(p) if e.path not in covered]
+        if str(p / NEW_KEY) in covered:  # a folder with keys is never open as a whole: rather some public ones are missing
+            entries = sorted(entries, key=lambda e: (e.suffix == ".pub", e.name))[:300]
+        elif len(entries) > left[0] or (p / ".git").exists():  # git doesn't look for its folder across mounts
+            return ["--ro-bind-try", str(p), str(p)]
+        else:
+            left[0] -= len(entries)
+        words = [*(["--perms", f"{stat.S_IMODE(p.stat().st_mode) | 0o500:o}"] if _has_modes() else []), "--tmpfs", str(p)]
+        shut.extend(("--remount-ro", str(p)))
+        return words + [w for e in entries for w in tried(e, linked=True)]
+    def tried(p: Path, linked: bool = False) -> list[str]:
+        try:
+            return show(p, linked)
+        except OSError:  # gone, or not for this user
+            return []
+    options, i = [], 0
+    while i < len(front):
+        options.append(front[i:i + (2 if front[i] == "--tmpfs" else 3)])
+        i += len(options[-1])
+    start = options.index(["--tmpfs", str(home)]) if ["--tmpfs", str(home)] in options else 0  # before it, only /tmp and the like
+    known = {Path(o[2]) for o in options[start:] if o[0] == "--ro-bind-try" and o[1] == o[2] and o[2].startswith(f"{home}/")}
+    known = {p for p in known if p.relative_to(home).parts[0] not in (".npm", ".cache") and not any(_in(p, z) for z in own)}  # these are opened again later
+    for n, o in enumerate(options):
+        if n < start or o[0] != "--ro-bind-try" or (p := Path(o[2])) not in known:
+            out += o
+        elif p not in shown and not any(q in known for q in p.parents):
+            out += tried(p)
+            shown.add(p)
+    return out, shut
 
 
 def sets_up(p: Path, folders: list[Path], home: Path) -> bool:
@@ -701,16 +914,16 @@ def sets_up(p: Path, folders: list[Path], home: Path) -> bool:
 
 def _home_itself(home: Path, zones: list[Path]) -> list[str]:
     """bwrap's options for a home folder that is the project. Too much in there runs later (.bashrc, ~/tools/bin, a link's target), so
-    a command that writes there asks. Writable are npm's folder and the projects in there that were picked too."""
-    return ["--ro-bind", str(home), str(home), *(w for p in (home / ".npm", *(z for z in zones if _in(z, home) and z != home)) for w in ("--bind-try", str(p), str(p)))]
+    a command that writes there asks. Writable are the projects in there that were picked too."""
+    return ["--ro-bind", str(home), str(home), *(w for p in zones if _in(p, home) and p != home for w in ("--bind-try", str(p), str(p)))]
 
 
-def _seen_at(p: Path, shown: list[Path], home: Path) -> list[Path]:
-    """Where a command sees this file. A folder that is a link is a folder in there, so what is in it has two places."""
+def _seen_at(p: Path, shown: list[tuple[Path, Path]], home: Path) -> list[Path]:
+    """Where a command sees this file. A folder that is a link is a folder in there, so what is in it has two places. `shown`: each
+    place that is open, and what it really is."""
     out = [] if _in(p, home) or any(_in(p, Path(b)) for b in (*_BASES, _TMP)) else [p]
-    for s in shown:
-        real = s.resolve()
-        out += [s / p.relative_to(real)] if _in(p, real) else []
+    for s, real in shown:
+        out += [s / p.relative_to(real)] if f"{p}/".startswith(f"{real}/") else []
     return list(dict.fromkeys(out))
 
 
@@ -785,6 +998,12 @@ def git_folders(folder: Path, home: Path) -> list[Path]:
     return [repo] if back == dotgit.resolve() and (repo / "HEAD").is_file() and not _private(repo, home) and not _in(home, repo) else []
 
 
+def nested(zones: list[Path], home: Path) -> list[Path]:
+    """The repositories in the folders, each mounted by itself: a command can't move one away and put another in its place.
+    Not in a home folder that is the project: that one can't be written to anyway."""
+    return [p for p in _places(zones) if p not in map(Path, zones) and (p / ".git").is_dir() and any(_in(p, z) and not _in(home, z) for z in map(Path, zones))]
+
+
 def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None) -> list[str]:
     """bwrap's options that keep git's hooks and settings as they are: git starts programs from both, also when mentat or
     the person runs it later, outside the sandbox."""
@@ -822,6 +1041,25 @@ def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None)
     return out
 
 
+def gits_own(p: Path) -> bool:
+    """A file of git itself, also in a git folder with another name, or one that would make a folder into one."""
+    if {".git", "git~1"} & {x.lower() for x in p.parts}:  # some disks take .GIT for it, and Windows ones git~1
+        return True
+    def has(folder: Path, name: str) -> bool:
+        return p.relative_to(folder).parts[0] == name or os.path.lexists(folder / name)
+    return any(has(d, "HEAD") and (has(d, "commondir") or has(d, "objects") and has(d, "refs")) for d in p.parents)
+
+
+def git_starts(p: Path) -> bool:
+    """Whether git runs this file or reads it as settings: a hook in the project (.githooks), or a file that its settings
+    include. Commands can't change these, so an edit asks."""
+    for top in (d for d in p.parents if os.path.lexists(d / ".git")):
+        git = next(iter(git_folders(top, Path.home())), top / ".git")
+        if git.is_dir() and any(_in(p, x) for x in _settings_in(git, [top], top, make=False)):
+            return True
+    return False
+
+
 def _trees(git: Path, zones: list[Path]) -> list[Path]:
     """This repository's worktrees in the zones."""
     out = []
@@ -832,6 +1070,17 @@ def _trees(git: Path, zones: list[Path]) -> list[Path]:
             continue
         out += [top] if top.is_dir() and any(_in(top, Path(z)) for z in zones) else []
     return out
+
+
+_MADE: set[Path] = set()  # empty files that hold a place while commands run
+
+
+def _take_back() -> None:
+    for p in [] if ROOM.left() else list(_MADE):
+        _MADE.discard(p)
+        with contextlib.suppress(OSError):
+            if not p.is_symlink() and p.is_file() and not p.stat().st_size:
+                p.unlink()
 
 
 @functools.lru_cache(1)
@@ -865,6 +1114,13 @@ def _settings_in(git: Path, places: list[Path], top: Path | None = None, make: b
         for origin, setting in zip(parts[::2], parts[1::2]):
             key, _, value = setting.partition("\n")
             files = [git / origin.removeprefix("file:")] if origin.startswith("file:") else []
+            more = files[0].parent / os.path.expanduser(value) if files and value and re.fullmatch(r"include(if\..*)?\.path", key, re.S) else None
+            if more and any(_in(_real(more), z) for z in places):  # git names no file that is empty or not there yet, and a command could fill it
+                if make and not os.path.lexists(more) and more.parent.is_dir():
+                    _alone()
+                    more.touch()
+                    _MADE.add(more)
+                files.append(more)
             hooks = [(top or z) / os.path.expanduser(value) for z in places] if key == "core.hookspath" and value else []
             for p in (Path(os.path.normpath(x)).resolve() for x in (*files, *hooks)):
                 if not any(_in(p, z) and p != z for z in places) or make and _in(git, p) or p in (git / "config", git / "config.worktree"):
@@ -1244,25 +1500,38 @@ def _plain(at: Path) -> list[str]:
 
 
 def settle(zones: list[Path], before: set) -> str:
-    """After a command in the sandbox: a repository that it made keeps no hooks or settings that start programs, since mentat,
+    """After a command in the sandbox. What the person has to know, in a sentence or two."""
+    from .envrc import WATCH
+    return " ".join(x for x in (_settle_git(zones, before), WATCH.said()) if x)
+
+
+def _settle_git(zones: list[Path], before: set) -> str:
+    """A repository that it made keeps no hooks or settings that start programs, since mentat,
     an editor or the person runs git there next, outside the sandbox. What was turned off, in a sentence."""
     key = tuple(map(str, zones))
     before = ROOM.pending.get(key, before)  # a program that ran on can have made one since then
-    room = ROOM.proc
-    off = ROOM.found + _surely(lambda: _settle(zones, before))
+    from .holds import HOLDS
+    earlier, room = [*HOLDS.mend(), *ROOM.found], ROOM.proc
     ROOM.found = []
+    off = _surely(lambda: _settle(zones, before))
     ended = ROOM.proc is not room
     if off and ROOM.left():
         ended = True
         ROOM.end()
     if ended:  # what ran until now could have set it again
         off += _surely(lambda: _settle(zones, before))
+    off = earlier + off
     if ROOM.left():
         ROOM.pending[key] = before
     else:
         ROOM.pending.pop(key, None)
+    _untell(key)
+    _take_back()
     mine, ROOM.ended = ROOM.ended, False
-    said = mine or ended and off  # without either, they ended for something else, such as text from outside that the chat read
+    changed, HOLDS.ended = HOLDS.ended, ""
+    if changed and not off:
+        return f"{changed}, so mentat ended what ran in the sandbox. Start it again if it is needed."
+    said = mine or changed or ended and off  # without either, they ended for something else, such as text from outside that the chat read
     if not off:
         return ("mentat ended the programs that commands left running: one could have changed a repository while mentat looked after it. "
                 "Start them again if they are needed.") if said else ""
@@ -1322,6 +1591,92 @@ def _settle(zones: list[Path], before: set) -> list[str]:
     return off
 
 
+def _settle_rest() -> None:
+    for key, before in list(ROOM.pending.items()):  # a program that ran on has ended: what did it leave?
+        ROOM.found += _settle([Path(z) for z in key], before)
+        ROOM.pending.pop(key, None)
+        _untell(key)
+
+
+# Each mentat of the person keeps a note for the folders that its commands work in, where commands can't see it. While it has the
+# note's lock, another mentat's git in these folders goes the careful way too. A note without a lock is from a mentat that is gone.
+
+def _notes() -> Path:
+    return Path.home() / ".local/share/mentat/running"
+
+
+def _around(at: Path) -> list[Path]:
+    """This folder, and where git keeps the files of a worktree: another worktree has them too."""
+    return [Path(os.path.realpath(at)), *(g.resolve() for g in git_folders(Path(at), Path.home()))]
+
+
+def tell(zones: list[Path], before: set) -> None:
+    """Right before a command starts in the sandbox. settle() takes it back."""
+    import fcntl
+    from .envrc import WATCH
+    WATCH.hold(zones)
+    key = tuple(map(str, zones))
+    text = json.dumps([[str(p) for z in zones for p in _around(z)], key, [[str(p), state] for p, state in before]])
+    with ROOM.lock, contextlib.suppress(OSError):
+        if key not in ROOM.notes:
+            _notes().mkdir(parents=True, exist_ok=True, mode=0o700)
+            at = _notes() / f"{os.getpid()}-{secrets.token_hex(6)}.json"
+            ROOM.notes[key] = (at, os.open(at, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600), set())
+            fcntl.flock(ROOM.notes[key][1], fcntl.LOCK_EX)
+        _, fd, users = ROOM.notes[key]
+        first = not users and key not in ROOM.pending  # else what was there before the first of them counts
+        users.add(threading.get_ident())  # a command stays in its thread
+        if first:
+            os.ftruncate(fd, 0)
+            os.pwrite(fd, text.encode(errors="surrogateescape"), 0)
+
+
+def _untell(key: tuple) -> None:
+    with ROOM.lock:
+        at, fd, users = ROOM.notes.get(key, (None, -1, set()))
+        users.discard(threading.get_ident())
+        if at and not users and key not in ROOM.pending:
+            at.unlink(missing_ok=True)
+            os.close(fd)
+            del ROOM.notes[key]
+
+
+def others(at: Path) -> list[set]:
+    """What `repositories` said before the commands that other mentats run in or around this folder now. First it looks after what
+    the commands of a mentat that is gone left there."""
+    import fcntl
+    out, here = [], _around(at)
+    mine = {str(p) for p, *_ in list(ROOM.notes.values())}
+    for note in glob.glob(str(_notes() / "*.json")):
+        if note in mine:
+            continue
+        try:
+            fd = os.open(note, os.O_RDWR | os.O_NOFOLLOW)
+        except OSError:  # taken back
+            continue
+        with open(fd, encoding="utf-8", errors="surrogateescape") as f:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                runs = False
+            except BlockingIOError:
+                runs = True
+            try:
+                places, zones, before = json.load(f)
+                before = {(Path(p), state) for p, state in before}
+            except ValueError:  # it is being written
+                out += [set()] if runs else []
+                continue
+            if not any(_in(x, p) or _in(p, x) for p in map(Path, places) for x in here):
+                continue
+            if runs:
+                out.append(before)
+            elif os.path.exists(note) and os.path.samestat(os.stat(note), os.fstat(fd)):  # else its mentat has just taken it back
+                off = _surely(lambda zones=zones, before=before: _settle([Path(z) for z in zones], before))
+                ROOM.found += [f"{x} (left by a mentat that has ended)" for x in off]
+                os.unlink(note)
+    return out
+
+
 # With these, the commands below start no program, whatever the repository's settings say.
 _QUIET = [w for s in ("core.fsmonitor=false", "core.hooksPath=/dev/null", "log.showSignature=false") for w in ("-c", s)]
 _READS = {"rev-parse", "rev-list", "symbolic-ref", "merge-base", "cat-file", "remote", "config"}
@@ -1341,10 +1696,10 @@ def git_words(args: tuple, cwd: Path | str, scratch: Path | None = None) -> list
         i += 2
     name = args[i] if i < len(args) else ""
     words = [*args[:i + 1], *(["--ignore-submodules=dirty"] if name in ("status", "diff") else []), *args[i + 1:]]
-    if not ROOM.busy():
-        for key, before in list(ROOM.pending.items()):  # a program that ran on has ended: what did it leave?
-            ROOM.found += _settle([Path(z) for z in key], before)
-            ROOM.pending.pop(key, None)
+    if not ROOM.busy() and not others(top):
+        from .holds import HOLDS
+        ROOM.found += HOLDS.mend() if ROOM.pending else []
+        _settle_rest()
         return ["git", *words]
     own = next(iter(git_folders(top, Path.home())), top / ".git")
     quiet = ["env", "GIT_ALLOW_PROTOCOL=none", "GIT_NO_LAZY_FETCH=1", *([f"GIT_COMMON_DIR={own}", f"GIT_OBJECT_DIRECTORY={own / 'objects'}"] if own.is_dir() else []), "git", *_QUIET, *words]
@@ -1354,7 +1709,7 @@ def git_words(args: tuple, cwd: Path | str, scratch: Path | None = None) -> list
     from . import approvals
     places = [top, *([scratch] if scratch else []), *(Path(a).parent for a in args[i + 1:] if name == "worktree" and os.path.isabs(a) and os.path.isdir(os.path.dirname(a)))]
     plain = ["-c", "core.hooksPath=/dev/null"] if name == "switch" else []  # a hook that can't write outside would fail it
-    return approvals.sandbox_argv(shlex.join(["git", "-c", "commit.gpgsign=false", *plain, *words]), places, at) or quiet
+    return approvals.sandbox_argv(shlex.join(["git", "-c", "commit.gpgsign=false", *plain, *words]), places, at, apart=True) or quiet
 
 
 _LISTED: dict[Path, tuple[tuple, list[str]]] = {}
@@ -1425,10 +1780,20 @@ def _modules(folder: Path) -> list[Path]:
     if folder.is_symlink():  # a command can point it at any folder
         return out
     for at, dirs, files in os.walk(folder):
-        if "HEAD" in files:
-            out.append(Path(at))
-            dirs[:] = [d for d in dirs if d == "modules"]
+        # Look on below it too: a command can put one above another, to hide it. logs and refs/remotes/origin have a HEAD as well
+        git, names = Path(at), {*dirs, *files}
+        if "HEAD" in names and ("commondir" in names and not _own_tree(git, out) or {"objects", "refs"} <= names):
+            out.append(git)
     return out
+
+
+def _own_tree(git: Path, modules: list[Path]) -> bool:
+    """A worktree of one of these modules, which git reads the settings of."""
+    top = git.parent.parent
+    try:
+        return git.parent.name == "worktrees" and top in modules and (git / _path_in(git / "commondir")).resolve() == top.resolve()
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 
 def gap() -> str:
@@ -1438,12 +1803,26 @@ def gap() -> str:
     if scope.others():
         kernel = os.uname().release
         how = ("Switch on its Landlock protection" if tuple(map(int, re.findall(r"\d+", kernel)[:2])) >= (6, 12) else
-               "In Windows, run: wsl --update" if "microsoft" in kernel.lower() else "Update its kernel or the system")
+               "In Windows, run: wsl --update" if "microsoft" in kernel.lower() else
+               "Run: sudo apt install linux-generic-hwe-24.04" if _ubuntu_2404(kernel) else "Update its kernel or the system")
         return f"A command could reach your screen or other programs. Sietch needs Linux 6.12 or later with Landlock for that, and this is {kernel.split('-')[0]}. {how}, then restart"
+    return failing()
+
+
+def failing() -> str:
+    """Why a command that was tried here got out of Sietch or didn't start. "": it held."""
     try:
         return "" if _holds() else "Sietch doesn't hold on this computer: a test command read or changed something outside its folder"
     except (OSError, subprocess.SubprocessError):
         return "Sietch didn't start a test command on this computer"
+
+
+def _ubuntu_2404(kernel: str) -> bool:
+    """With a kernel for PCs (not a cloud's or a small board's): Ubuntu offers a newer one there."""
+    with contextlib.suppress(OSError):
+        about = platform.freedesktop_os_release()
+        return (about.get("ID"), about.get("VERSION_ID")) == ("ubuntu", "24.04") and bool(re.fullmatch(r"6\.(8|11)\..*-generic", kernel))
+    return False
 
 
 def _holds() -> bool:
@@ -1461,7 +1840,7 @@ def _holds() -> bool:
                               cwd=proj, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL).stdout
         if not (proj / "ran").exists():
             raise OSError("it didn't start")
-        return not (home / "out").exists() and key not in said and not ("open" in said and (scope.words() or ROOM.cut()))
+        return not (home / "out").exists() and key not in said and not ("open" in said and (scope.known() or ROOM.cut()))
 
 
 def stopped_working() -> bool:
@@ -1515,15 +1894,18 @@ def _empty() -> str:
         return "/dev/null"
 
 
-def opened(ui, command: str, cwd: Path) -> list[Path]:
-    """The folders outside the project that this command may read: opened by the person, or named in its words."""
+def opened(ui, command: str, cwd: Path, yes: bool = False) -> list[Path]:
+    """The folders outside the project that this command may read: opened by the person, or named in its words. The words count
+    in Hands-off and with the person's `yes` to them. A command from a list has none outside, whatever its text looks like."""
+    from . import approvals
     acc = getattr(ui, "access", None)
     if acc is None:
         return []
-    return [*acc.read_folders(), *acc.folders, *acc.session_ok, *named(command, cwd, acc.home, acc.is_secret)]
+    return [*acc.read_folders(), *acc.folders, *acc.session_ok,
+            *(named(command, cwd, acc.home, acc.is_secret) if yes or getattr(ui, "hands_off", None) or approvals._remembered_exact(ui, command) else [])]
 
 
-def note(out: str, home: Path | None = None) -> str:
+def note(out: str, home: Path | None = None, project: Path | None = None) -> str:
     """For a failed command: the hidden file that it missed, so the model doesn't take it for gone."""
     home = (home or Path.home()).resolve()
     if re.search(r"docker\.sock|docker daemon|Docker Desktop is", out):
@@ -1534,18 +1916,24 @@ def note(out: str, home: Path | None = None) -> str:
     if "could not write config file" in out or "could not lock config file" in out:
         return ("\nnote: git's settings and hooks can't change from here, because git starts programs from them. A commit or a push "
                 "doesn't need it: `git push origin HEAD:<branch>`. Else tell the person what to set.")
+    if "gpg failed to sign the data" in out:
+        return "\nnote: gpg asks for the passphrase in a window of its own here, once, and got none. Tell the person, who can answer it or make this commit."
     if re.search(r"/worktrees/[^\n]*(Device or resource busy|Read-only file system)", out):
         return "\nnote: a git worktree can't be removed from here. Leave it, and tell the person that `git worktree remove` is left to do."
+    closed = {p.name: x for p in (_links(project, real=False) if project else ()) if _hidden_at(x := _real(p), home) and _exists(x) and x not in _NEEDS.get(project, ())}
     for line in out.splitlines()[-200:]:
+        if closed and _GONE.search(line) and (name := next((w for w in re.findall(r"[^\s'\":,()\[\]/]+", line) if w in closed), "")):
+            to = closed[name]
+            return f"\nnote: {name[:80]} leads to {'~/' + str(to.relative_to(home)) if _in(to, home) else to}"[:300] + ", outside the project, so scripts here don't see it. Ask the person before you name that path in a command."
         for w in re.findall(r"/[^\s'\":,()\[\]]+", line) if _GONE.search(line) else ():
             p = Path(w)
             p = p if _exists(p) else p.parent  # a new file in a hidden folder
-            if ".." not in p.parts and p != home and str(p) not in (*_BASES, "/tmp") and (_hidden_at(p, home) or _in(p, _TMP)) and _exists(p):
+            if ".." not in p.parts and p != home and not (project and any(_in(p, d) and _in(project, d) for d in (project, *_other_homes(home)))) and str(p) not in (*_BASES, "/tmp") and (_hidden_at(p, home) or _in(p, _TMP)) and _exists(p):
                 if any(_in(p, big) for big in _TOO_BIG):
                     return f"\nnote: {str(p)[:80]} is in a folder too big to check for passwords. Name a smaller folder or the file in the command itself."
                 shown = "~/" + str(p.relative_to(home)) if _in(p, home) else str(p)
                 return f"\nnote: {shown[:80]} exists, but scripts here only see the project." + (
-                    " It is private." if _private(p, home) or _in(p, Path("/run")) else " It may hold a sign-in, so it stays hidden. Tell the person if this needs it." if unlisted(p, home) else " Give the path in the command itself to use it.")
+                    " It is private." if _private(p, home) or _services(p) else " It may hold a sign-in, so it stays hidden. Tell the person if this needs it." if unlisted(p, home) else " Give the path in the command itself to use it.")
     if os.getuid() == 0 and re.search(r"(bwrap|unshare|newuidmap|podman).*(Operation not permitted|Permission denied)", out):
         return "\nnote: mentat runs as root here, so commands can't make a sandbox or container of their own."
     if _NO_ACCOUNT.search(out):
@@ -1621,8 +2009,9 @@ class _Room:
     """The list of programs that this mentat's commands share, so a server from one command is there for the next."""
 
     def __init__(self) -> None:
-        self.lock, self.proc, self.pid, self.failed = threading.Lock(), None, 0, False
+        self.lock, self.proc, self.pid, self.failed, self.up = threading.Lock(), None, 0, False, False
         self.pending: dict[tuple, set] = {}  # the repositories there were before a command whose programs ran on
+        self.notes: dict[tuple, tuple[Path, int, set]] = {}  # for the person's other mentats: the file, its lock, the threads that use it
         self.found: list[str] = []  # turned off since, not said yet
         self.ended = False  # programs were ended, not said yet
         self.net, self.closed = None, False  # roomnet.RoomNet, when the room has no network of its own; whether it ever had one
@@ -1700,6 +2089,7 @@ class _Room:
         if cut:
             from .roomnet import RoomNet
             self.closed, self.net = True, RoomNet([*without_signins(), self.nsenter, "-t", str(self.pid), "-U", "-n", "--preserve-credentials", "--"], self.pid, lambda: None if self.alone else [s for f in list(self.sites.values()) for s in f()])
+        self.up = True
 
     def left(self) -> bool:
         """Whether a program that a command left behind still runs: the room's first program took it over."""
@@ -1728,10 +2118,15 @@ class _Room:
         return False
 
     def end(self) -> None:
+        first = self.proc
+        if self.up and first is not None:  # at once: the lock can be held while a command starts
+            with contextlib.suppress(OSError, ValueError):
+                first.stdin.close()
         with self.lock:
             self.close()
 
     def close(self) -> None:
+        self.up = False
         if self.net:
             self.net.close()
             self.net = None
@@ -1747,4 +2142,12 @@ class _Room:
 
 
 ROOM = _Room()
-atexit.register(ROOM.close)
+
+
+@atexit.register
+def _leave() -> None:
+    ROOM.close()
+    with contextlib.suppress(OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        _settle_rest()
+        for at, *_ in ROOM.notes.values():
+            at.unlink(missing_ok=True)

@@ -324,7 +324,7 @@ def _panel_run(tmp_path, monkeypatch, report, messages, front=None):
             limit = time.monotonic() + 5
             while not (orch.busy and orch.active_worker) and time.monotonic() < limit:
                 time.sleep(0.01)  # the next message is one sent during the run
-        yield json.dumps({"type": "set_mode", "mode": "ask"}) + "\n"
+        yield json.dumps({"type": "set_mode", "mode": "edit"}) + "\n"
 
     agent.json_repl(a, lines(), orchestrator=orch)
     assert len(asked) == sum(not stopping.WORDS.match(m) for m in messages)

@@ -409,7 +409,7 @@ class Files:
         try:
             at = at.resolve(strict=True) if at.is_absolute() else Path("/nope")
             with os.scandir(at) as rows:
-                names = [r.name for r in rows if r.is_dir()]
+                names = [r.name for r in rows if _is_folder(r)]
         except (OSError, ValueError, RuntimeError):
             raise Nope("That folder can't be opened.") from None
         return {"path": str(at), "up": None if at == at.parent else str(at.parent),
@@ -489,7 +489,7 @@ class Files:
                     try:
                         data = _read(file, TEXT)
                         left -= len(data)
-                        row["added"] = 0 if len(data) > TEXT else len(_text(data).splitlines())
+                        row["added"] = 0 if len(data) > TEXT else len(lineends.split(_text(data)))
                     except Nope:
                         pass  # a link, or no text
                 files.append({"path": f"{name}/{row['path']}" if name else row["path"], **{k: row[k] for k in ("state", "added", "removed")}})
@@ -509,7 +509,7 @@ class Files:
             if row["old"]:
                 diff = repo.diff([row["path"], row["old"]])
             else:
-                lines = _text(_read(both[0], TEXT)).splitlines()
+                lines = lineends.split(_text(_read(both[0], TEXT)))
                 diff = "\n".join([f"--- /dev/null\n+++ b/{row['path']}\n@@ -0,0 +1,{len(lines)} @@", *("+" + ln for ln in lines), ""])
             return {"diff": _hide_diff(diff) if any(map(access.is_env_file, both)) and not acc.env_trusted() else diff}
         raise Nope("That file has no changes now.")
@@ -578,6 +578,13 @@ class Files:
         with contextlib.suppress(subprocess.TimeoutExpired):  # then it runs
             if proc.wait(STARTS):
                 raise failed
+
+
+def _is_folder(entry: os.DirEntry) -> bool:
+    try:
+        return entry.is_dir()
+    except OSError:  # a link that leads to itself: the others still count
+        return False
 
 
 def _walk(folder: Path) -> list[str]:

@@ -119,7 +119,7 @@ class Seen:
     def found(self, text: str, post: bool = False) -> str:
         """Why this text must not go out, without the value, or "". In a `post` the number of an issue isn't a figure."""
         for line in text.splitlines():
-            if hit := secretscan.scan_line(line):
+            if hit := secretscan.scan_line(line, marks=False):
                 return f"it holds a key or password ({hit[0]})"
         if _card(text):
             return "it holds a card number"
@@ -147,9 +147,9 @@ def printed(seen: Seen, command: str, text: str) -> None:
 
 
 def _values(words: list[str], short: str, *names: str) -> list[str]:
-    """What these options of a command were given: -b TEXT, --body TEXT, --body=TEXT."""
-    return [w.partition("=")[2] if w.startswith("--") and "=" in w else after for w, after in zip(words, [*words[1:], ""])
-            if w in names or w.partition("=")[0] in names and w.startswith("--") or short and re.fullmatch(f"-[{short}]", w)]
+    """What these options of a command were given: -b TEXT, --body TEXT, --body=TEXT, -bTEXT, -db TEXT."""
+    return [m[1] for w in words if short and (m := re.fullmatch(f"-[defw]*[{short}]=?(.+)", w, re.S))] + [w.partition("=")[2] if w.startswith("--") and "=" in w else after for w, after in zip(words, [*words[1:], ""])
+            if w in names or w.partition("=")[0] in names and w.startswith("--") or short and re.fullmatch(f"-[defw]*[{short}]", w)]
 
 
 def _given(command: str) -> list[str]:
@@ -171,7 +171,7 @@ def _post(access, words: list[str], command: str, root: Path) -> tuple[str, str]
     where = [repo if "://" in repo else "https://" + (repo if repo.count("/") > 1 else "github.com/" + repo)] if repo else ["https://" + r for r in sites.remotes(access.root)]
     if rest[0] == "gist":
         where = ["https://" + "gist.github.com"]
-    site = next((re.sub(r"^\w+://", "", w)[:80] for w in where if " " in w or rest[0] == "gist" or not sites.trusts(access, w)), "")
+    site = next((re.sub(r"^\w+://", "", w)[:80] for w in where if " " in w or rest[0] == "gist" or not sites.trusts(access, w, git=True)), "")
     if not site:
         return None
     text = _values(words, "tbncmdfF", "--title", "--body", "--notes", "--comment", "--message", "--desc", "--field", "--raw-field", "--subject")

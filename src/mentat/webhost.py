@@ -12,6 +12,7 @@ them in `handle`, on a thread that may wait for git or a program. The host's loc
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import queue
@@ -26,8 +27,9 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import demo, devchannel, engine, settings, starter, tui, web, webnotify
+from . import demo, devchannel, engine, ownterminal, settings, starter, tui, web, webnotify, webtry
 from .system import detect_os
+from .terminal import Terminal
 from .webengine import Engine
 from .webfiles import Files
 from .webprojects import ASKS, Projects
@@ -59,7 +61,9 @@ class Host:
         self._work_in(folders)
         self.engine = Engine(self)
         self.projects = Projects(self)
-        self.parts = [self.projects, Settings(self), self.engine, Files(self)]
+        self.settings = Settings(self)
+        self.parts = [self.projects, self.settings, self.engine, Files(self)]
+        self.terminal = Terminal(self)
         self._jobs, self._turn = ThreadPoolExecutor(4, "mentat-page"), ThreadPoolExecutor(1, "mentat-in-turn")
         self.port = 0  # the page's
         self.seen, self.shown = False, lambda: True  # you look at the page, as it said last; a browser still shows it
@@ -98,7 +102,7 @@ class Host:
         return Path((self.ready or {}).get("root") or self.folders[0])
 
     def busy(self) -> str:
-        return "Stop the run first." if self.running else ""
+        return "Stop the run first." if self.running else self.terminal.busy()
 
     def notice(self, name: str, level: str, text: str, **more) -> None:
         """A line at the edge of the page: level is info, warn or error. The same name again changes it."""
@@ -108,7 +112,13 @@ class Host:
         try:
             starter.open_link(url)
         except ValueError as e:
-            self.notice("link", "warn", f"Windows didn't open {str(url)[:200]}: {e}")
+            self.notice("link", "warn", f"Your browser didn't open {str(url)[:200]}: {e}")
+
+    def _own_terminal(self) -> None:
+        try:
+            ownterminal.start(self.folders)
+        except ValueError as e:
+            self.notice("term", "warn", f"Your terminal didn't open: {e}")
 
     def open(self, folders: list[Path], then: Callable[[], None] = lambda: None) -> str:
         """Work in these, which the person trusts. `then` runs before the page hears more. Gives back why it can't."""
@@ -120,6 +130,7 @@ class Host:
                 return ""
             self._kill()
             self._work_in(folders)
+            self.terminal.leave()  # with the new folders in place: a shell that opened a moment ago ends too
             self.state.opened(folders[0])
             self.publish({"type": "cleared", "first": self.first()})
             self.start()
@@ -257,6 +268,8 @@ class Host:
         with self.lock:
             self.closed = True
             self._kill()
+        self.terminal.end(wait=5)
+        self.settings.tries.close()
         self._turn.shutdown(wait=False, cancel_futures=True)
         self._jobs.shutdown(wait=False, cancel_futures=True)
 
@@ -329,7 +342,7 @@ class Host:
                 self.work, self.began_at = None, {}
         elif kind == "restored":
             self._works_at((event.get("chat") or {}).get("worktree"))
-            if "run" in event:  # an empty one too: messages can wait without a run
+            if "run" in event or self.queue["items"]:  # an empty one too: messages can wait without a run, also after an update
                 event = {**event, "queue": self.queue["items"], "paused": self.queue["paused"]}
         elif kind == "edit":
             event = {k: v for k, v in event.items() if k != "old"}
@@ -350,21 +363,31 @@ class Host:
             saves = getattr(part, "saves", None)
             (self._turn if saves and saves(message) else self._jobs).submit(self._answer, part, message)
             return
+        if kind in self.terminal.KINDS:
+            self.terminal.take(message)
+            return
         with self.lock:
             if kind == "webview_ready":
+                if self.terminal.shell:
+                    self.terminal.show()
                 if self.up and self.ready:
                     self.publish(self.ready)
                     self.send({"type": "attach"})  # the chat, and its run as it stands
                 self.start()
+                self._jobs.submit(self.engine.newer)
+                self._jobs.submit(self.engine.now)
                 if self.projects.wanted:  # by a terminal: in a page that just loaded nothing is typed
                     self.on_message({"type": "project_leave", "say": "yes"})
+                if not self.terminal.shell:
+                    self.publish({"type": "term", "on": False, "why": ""})  # a page that was cut off may still show one
                 if self.draft:
                     self.publish({"type": "insert_input", "text": self.draft})
             elif kind == "seen":
                 self.seen = message.get("on") is True
             elif kind == "open_link":
-                if detect_os() == "wsl":
-                    self._jobs.submit(self._link, message.get("url"))
+                self._jobs.submit(self._link, message.get("url"))
+            elif kind == "term_own" and not self.empty:
+                self._jobs.submit(self._own_terminal)
             elif kind == "draft":
                 self.draft = _text(message)
             elif kind == "queue":
@@ -468,7 +491,7 @@ class Host:
         if kind == "unsteer" and "id" in m:
             return {"type": kind, "id": m["id"]}
         if kind == "revoke_rule":
-            return {"type": kind, **_only(m, "scope", "kind", "rule")}
+            return {"type": kind, **_only(m, "scope", "kind", "rule", "host")}
         if kind == "set_profile" and m.get("profile") in ("coder", "ux", "stats", "sysops"):
             return {"type": kind, "profile": m["profile"]}
         if kind == "trust_env":
@@ -565,13 +588,14 @@ def show(address: str, wsl: bool, browser: bool) -> None:
 def last_project() -> list[Path]:
     """The project you had open last, if it is still there and trusted. Else none: the page asks."""
     rows = State().projects().items()
-    return next(([Path(f)] for f, r in rows if not r.get("gone") and Path(f).is_dir() and tui.is_trusted(Path(f))), [])
+    return next(([Path(f)] for f, r in rows if Path(f) != webtry.folder() and not r.get("gone") and Path(f).is_dir() and tui.is_trusted(Path(f))), [])
 
 
 def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = False) -> int:
     """Until Ctrl+C or a signal. The person trusts `folders`; none: the page asks for a project. quiet: started without a
     person (starter.py), so no address is made or printed until somebody rings the bell."""
-    bell = web.Bell(devchannel.my_dir() if (tried := devchannel.is_me()) else Path.home() / ".local" / "share" / "mentat")
+    left = web.left_over()
+    bell = web.Bell(devchannel.my_dir() if (tried := devchannel.is_me()) else Path.home() / ".local" / "share" / "mentat", *([left["lock"]] if left else []))
     if not bell.held:
         address, where, waits = web.told(bell.ask(folders))
         if not address:
@@ -584,19 +608,27 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
             show(address, wsl, browser)
         return 0
     door = host = None
+    again, done, stopped, file = threading.Event(), threading.Event(), [], None  # again: mentat was updated
     try:
         host = Host(folders, lambda m: door.publish(m) if door else None)
         page, files = page_and_files(host.first)
         try:
             port = settings.load()["webPort"]
             ports = (0,) if tried else tuple(dict.fromkeys((*([port] if port else []), *web.PORTS)))  # a tried one never takes yours
-            door = web.Door(page, files, host.on_message, wsl, ports)
+            door = web.Door(page, files, host.on_message, wsl, ports, left)
         except web.PortsTaken as e:
             print(f"  [fail] {e}. Give mentat's page another port with: mentat config webPort 7000. The chat in the terminal works without it.")
             return 1
         host.port, host.shown = door.server_port, lambda: door._tab is not None
-        if folders:
+        if folders and not tried:  # your own mentat would open a tried one's demo project at its next start
             host.state.opened(folders[0])
+
+        if left:
+            host.draft, host.queue = str(left.get("draft") or ""), {**host.queue, **(left.get("queue") or {})}
+
+        def goes_on() -> None:
+            again.set()
+            done.set()
 
         def address(wanted: list[str]) -> str:
             if folders := [Path(f) for f in wanted if isinstance(f, str) and Path(f).is_dir() and tui.is_trusted(Path(f))]:
@@ -604,19 +636,29 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
             else:
                 waits = ""
             return f"{door.address()}\n{'' if host.empty else ', '.join(map(str, host.folders))}\n{waits}"
-        bell.answer(address)
+        bell.answer(address, goes_on if quiet else None, host.busy)
         if not quiet:
             show(door.address(), wsl, browser)
             print("  Ctrl+C stops mentat. `mentat web` in another terminal opens the page again.", flush=True)
-        done = threading.Event()
+        elif not tried and starter.reopens() and not left:  # asked in any case: that word is for one start
+            threading.Thread(target=starter.open_window, args=(door.address(), wsl), daemon=True, name="mentat window").start()
+        threading.Thread(target=host.engine.watch, daemon=True, name="mentat updates").start()
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-            signal.signal(sig, lambda *_: done.set())
+            signal.signal(sig, lambda *_: (stopped.append(1), done.set()))
         while not done.wait(1):
             pass  # a signal can reach another thread, and Python handles it only once this one wakes
-        return 0
+        if again.is_set() and not stopped:
+            file = door.hand(bell._lock.fileno(), **({} if host.ghost else {"draft": host.draft, "queue": host.queue}))
     finally:
-        bell.close()
-        if door:
-            door.close()
-        if host:
-            host.close()
+        with contextlib.ExitStack() as ends:  # the last one first, and each of them, also when another fails
+            if host:
+                ends.callback(host.close)
+            if door and file is None:
+                ends.callback(door.close)
+            ends.callback(bell.close, file is not None)
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP) if file else ():
+        signal.signal(sig, signal.SIG_DFL)  # from here on it ends this process at once
+    if file is None or stopped:  # stopped meanwhile
+        return 0
+    starter.become(file)
+    return 1  # it didn't start: systemd tries again

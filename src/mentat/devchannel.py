@@ -151,12 +151,14 @@ def install_cli(sha: str, log=print) -> Path:
     if not shutil.which("uv"):
         raise RuntimeError("uv not found")
     venv = dev_dir() / sha[:12] / "venv"
-    if not _venv_bin(venv, "mentat").exists():
+    whole = venv.with_name("installed")  # written last: an install that was stopped leaves a mentat that can't start
+    if not whole.exists():
         shutil.rmtree(venv, ignore_errors=True)
         log(f"Installing mentat {sha[:7]} into {venv}")
-        subprocess.run(["uv", "venv", "-q", str(venv)], check=True)
+        subprocess.run(["uv", "venv", "-q", str(venv)], check=True, stderr=subprocess.PIPE, text=True)
         subprocess.run(["uv", "pip", "install", "-q", "--python", str(_venv_bin(venv, "python")),
-                        "--no-cache", "--link-mode=copy", f"mentat @ git+{GIT_URL}@{sha}"], check=True)
+                        "--no-cache", "--link-mode=copy", f"mentat @ git+{GIT_URL}@{sha}"], check=True, stderr=subprocess.PIPE, text=True)
+        whole.touch()
     return venv
 
 

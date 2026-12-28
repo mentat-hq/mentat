@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, cli, plain, rewind, ssh, worktree
+from mentat import agent, chatrecord, cli, plain, resume, rewind, ssh, worktree
 from mentat.orchestrator import Orchestrator
 from test_edit_message import Harness, repo  # noqa: F401 (fixture)
 
@@ -384,3 +384,82 @@ def test_terminal_clear_and_resume(tmp_path, monkeypatch):
     a.checkpoints = [(1, 0)]
     assert typed("/resume") == [("resumed: hi", 0)]
     assert a.checkpoints == [] and _said(a.messages) == "hi"
+
+
+def test_a_deleted_chat_takes_its_workers_transcripts_along(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    logs = h.orch.transcript_dir = agent.worker_log_dir(h.main.session_file)
+    _old, _new, sid = _two_chats(h)
+    text = lambda: " ".join(f.read_text() for f in logs.glob("*.json"))  # noqa: E731
+    assert "old.txt" in text() and "new.txt" in text()
+    assert "new.txt" in agent.latest_worker_log(logs, chatrecord.logs_of(h.main.chat_record.data)).read_text()
+    assert h.main.delete_sessions([sid]) == 1
+    assert "old.txt" not in text() and "new.txt" in text()
+    (logs / "stray.json").write_text("{}")
+    h.main.clear_history()
+    assert "new.txt" in text() and not (logs / "stray.json").exists()   # the open chat keeps its own
+    h.close()
+
+
+def test_deleting_a_chat_keeps_the_transcripts_that_another_chat_names(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    logs = h.orch.transcript_dir = agent.worker_log_dir(h.main.session_file)
+    _old, _new, sid = _two_chats(h)
+    filed = h.main._history_dir() / f"{sid}.json"
+    (names,) = [chatrecord.logs_of(json.loads(filed.read_text())["chat"])]
+    copy = filed.with_name("123.json")
+    copy.write_text(filed.read_text())   # as condensing leaves it
+    assert names and h.main.delete_sessions([sid, sid]) == 1 and all((logs / n).exists() for n in names)
+    assert h.main.delete_sessions(["123"]) == 1 and not any((logs / n).exists() for n in names)
+    h.close()
+
+
+def test_the_names_of_transcripts_in_a_saved_chat_stay_in_their_folder(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    _two_chats(h)
+    folder = h.main._history_dir()
+    kept = folder.parent / "kept.json"
+    kept.write_text("{}")
+    for jobs in ([{"n": 1, "logs": ["../kept.json", str(kept), 3, "a.json"]}], [{"n": 4, "state": "stopped"}], "x", [3], None):
+        (folder / "123.json").write_text(json.dumps({"chat": {"jobs": jobs}, "messages": []}))
+        assert h.main.delete_sessions(["123"]) == 1 and kept.exists()
+    (folder / "123.json").write_text("[]")
+    assert h.main.delete_sessions(["123", "../kept"]) == 1 and kept.exists()
+    h.close()
+
+
+def test_a_file_that_mentat_did_not_name_is_no_chat(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    _old, _new, sid = _two_chats(h)
+    chat = h.main._history_dir() / f"{sid}.json"
+    for name in ("0" + sid, "notes", "-1", "\u0661"):
+        (chat.parent / f"{name}.json").write_text(chat.read_text())
+        assert [c["id"] for c in h.main.list_sessions()] == [sid] and h.main.filed_chat(name) is None
+    h.close()
+
+
+def test_a_ghost_chat_stays_when_the_chat_to_open_is_not_there(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    _switch(h, {"type": "set_incognito", "on": True}, "incognito")
+    _task(h, "secret.txt")
+    _switch(h, {"type": "load_session", "id": "123"}, "error")
+    assert h.main.incognito and "secret.txt" in _said(h.main.messages)
+    h.close()
+
+
+def test_the_conductor_keeps_nothing_of_the_chat_it_left(tmp_path):
+    orch = Orchestrator(tmp_path, "m")
+    before = {k: v for k, v in vars(orch).items() if isinstance(v, (list, str, tuple, type(None)))}
+    for k in ("issues_read", "_edit_reverts", "_undo_all", "actions", "last_plan", "last_worker_log", "asked", "_request_images", "_request"):
+        setattr(orch, k, ["made up"])
+    orch.clear()
+    assert {k: getattr(orch, k) for k in before} == before
+
+
+def test_the_terminal_keeps_a_ghost_chat_when_the_chat_to_open_is_gone(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    _switch(h, {"type": "set_incognito", "on": True}, "incognito")
+    _task(h, "secret.txt")
+    assert not resume.Chats(h.main, h.orch).open("123")
+    assert h.main.incognito and "secret.txt" in _said(h.main.messages)
+    h.close()

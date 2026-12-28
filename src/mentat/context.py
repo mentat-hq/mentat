@@ -17,18 +17,23 @@ by name only; the model reads one with read_saved when it needs it.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import hashlib
 import json
 import os
 import re
+import stat
 import threading
 import time
 from pathlib import Path
 
+from . import access
 from . import bigfile
+from . import lineends
 from . import links
 from . import outline as outline_mod
+from . import sietch
 from . import worktree as worktree_mod
 
 BUDGET = 3000            # tokens for the whole block (about 10% of a 32k window)
@@ -67,12 +72,26 @@ def _now() -> int:
 
 
 @functools.lru_cache(maxsize=32)   # each prompt asks again, and lines far down take seconds to find
-def _big_pin(p: Path, size: int, changed: int, start: int | None, end: int | None) -> tuple[str, str]:
+def _big_pin(p: Path, size: int, which: tuple, start: int | None, end: int | None) -> tuple[str, str]:
     if not start:
         return "outline", f"{bigfile.says(size)}, too big to load whole: search it, or read_file a range."
     got, _, cut = bigfile.lines(p, int(start), int(end or start), room=RANGE_MAX * 4)
     more = cut or len(got) < int(end or start) - int(start) + 1
     return "lines", "\n".join(f"{i}: {line}" for i, line in enumerate(got, int(start))) + ("\n..." if got and more else "")
+
+
+def _files(folder: Path) -> str:
+    files = []
+    for dp, dns, fns in os.walk(folder):
+        dns[:] = sorted(d for d in dns if d not in _SKIP and not d.startswith("."))
+        for f in sorted(fns):
+            files.append((Path(dp) / f).relative_to(folder).as_posix())
+            if len(files) >= FOLDER_MAX:
+                break
+        if len(files) >= FOLDER_MAX:
+            files.append("...")
+            break
+    return ", ".join(files)
 
 
 class Store:
@@ -220,31 +239,38 @@ class Store:
         return text if len(text) <= limit else text[:limit] + f"\n... ({len(text) - limit} more characters)"
 
     # ------------------------------------------------------------------ what the model sees
+    @contextlib.contextmanager
+    def _ours(self, full: Path):
+        """The pinned file or folder, opened: a path to it that a link put in its place later can't change. OSError when it
+        isn't the project's any more, or a link leads to a file with passwords or keys: nothing is sent that nobody pinned."""
+        fd = os.open(full, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            real = Path(os.path.realpath(f"/dev/fd/{fd}")) if Path("/proc/self/fd").exists() else full.resolve()
+            homes = [f.resolve() for root in (self.root, self.project) for f in (root, *links.of(root).values())]
+            named = full.parent.resolve() / full.name
+            if not (stat.S_ISREG(mode := os.fstat(fd).st_mode) or stat.S_ISDIR(mode)) or not any(h == real or h in real.parents for h in homes) or real != named and (
+                    sietch.secret_name(real.name) or access.Access(self.root).is_secret(real)):
+                raise PermissionError(full)
+            yield Path(f"/dev/fd/{fd}") if Path("/proc/self/fd").exists() else full
+        finally:
+            os.close(fd)
+
     def _pin_text(self, pin: dict) -> tuple[str, str]:
         """(how it is sent, text) for one pin: 'whole', 'outline', 'lines', 'list' or 'missing'."""
         full = self.root / pin.get("path", "")
-        if not full.exists():
-            full = self.project / pin.get("path", "")  # an untracked file isn't copied into a worktree
         try:
-            if pin.get("kind") == "folder":
-                files = []
-                for dp, dns, fns in os.walk(full):
-                    dns[:] = sorted(d for d in dns if d not in _SKIP and not d.startswith("."))
-                    for f in sorted(fns):
-                        files.append((Path(dp) / f).relative_to(full).as_posix())
-                        if len(files) >= FOLDER_MAX:
-                            break
-                    if len(files) >= FOLDER_MAX:
-                        files.append("...")
-                        break
-                return "list", ", ".join(files)
-            st = full.stat()
-            if st.st_size > bigfile.LIMIT:
-                return _big_pin(full, st.st_size, st.st_mtime_ns, pin.get("start"), pin.get("end"))
-            text = full.read_text(errors="replace")
-        except OSError:
+            if not full.exists():
+                full = self.project / pin.get("path", "")  # an untracked file isn't copied into a worktree
+            with self._ours(full) as at:
+                if pin.get("kind") == "folder":
+                    return "list", _files(at)
+                st = at.stat()
+                if st.st_size > bigfile.LIMIT:
+                    return _big_pin(at, st.st_size, (st.st_dev, st.st_ino, st.st_mtime_ns), pin.get("start"), pin.get("end"))
+                text = at.read_text(errors="replace")
+        except (OSError, RuntimeError):   # RuntimeError: a link to itself
             return "missing", "(missing)"
-        lines = text.splitlines()
+        lines = lineends.split(text)
         if pin.get("start"):
             s, e = int(pin["start"]), int(pin.get("end") or pin["start"])
             body = "\n".join(f"{i}: {lines[i - 1]}" for i in range(s, min(e, len(lines)) + 1))

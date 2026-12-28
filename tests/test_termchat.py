@@ -190,6 +190,15 @@ def test_an_answer_the_session_wrote_itself_is_printed_once(talk):
     assert talk.term.all().count("The answer.") == 1
 
 
+def test_a_pull_request_in_an_answer_has_its_address_under_it(talk):
+    talk.event("ready", repo={"site": "github.com/a/shop", "sure": True})
+    talk.inp.send_text("go\r")
+    talk.shows("┃ go")
+    talk.event("say", text="Fixed in PR #12.\n")
+    talk.event("done", text="Fixed in PR #12.")
+    talk.shows("PR #12: https://github.com/a/shop/pull/12")
+
+
 def test_a_crash_of_the_session_ends_the_chat(monkeypatch, tmp_path):
     term = Stream()
     with create_pipe_input() as inp, create_app_session(
@@ -206,6 +215,14 @@ def test_a_crash_of_the_session_ends_the_chat(monkeypatch, tmp_path):
 def test_exit_ends_the_session(talk):
     talk.inp.send_text("/exit\r")
     talk.until(lambda: talk.got and talk.got[-1]["type"] == "quit")
+
+
+def test_leaving_stops_the_run(talk, monkeypatch):
+    left = []
+    monkeypatch.setattr(termchat.stopping, "leave", lambda *a: left.append((a, talk.got[-1:])))
+    talk.inp.send_text("/exit\r")
+    talk.until(lambda: left)
+    assert left[0][0] == (talk.agent, None, talk.chat.serving)
 
 
 def test_the_real_session_starts_a_new_chat_for_the_terminal(tmp_path):

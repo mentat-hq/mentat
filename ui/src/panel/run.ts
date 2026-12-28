@@ -95,6 +95,7 @@ export function emptyChat(fresh: boolean): void {
   if (fresh) v.clearsDrawn++;
   restoreDraft();  // no prompt of the chat being left stays
   forgetPrompts();
+  window.mentatMd.setFiles([]);
   put((x) => { x.ctxEstimate = 0; });
   setRing(0, false);
   finishJob(s.curJob, "stopped");

@@ -27,13 +27,13 @@ from . import plan as plan_mod
 from . import modes as modes_mod
 from . import worktree as worktree_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, runlog
+from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
 from . import steer as steer_mod
 from .requestchat import RequestInChat, ask, saved_message
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import blocked, gpuqueue, hardware, msgcmds, outside, sietch, skipped, stopping, switches, typedanswer
+from . import allowed, blocked, gpuqueue, hardware, msgcmds, outside, repolinks, sietch, skipped, stopping, switches, typedanswer
 from . import __version__, version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, STEER_FROM, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -67,11 +67,12 @@ from .approvals import (
 from .workspace import (chart_tool,
     HEARTBEAT_SECONDS,
     Identity,
-    MAX_TOOL_OUTPUT,
+    MAX_TOOL_OUTPUT,  # noqa: F401 (re-exported)
     Workspace,
     _OWN_SRC,
     add_commit_trailer,
     command_env,
+    fit_result,
     local_identity,
     nested_run_reason,
     ssh_batch_mode,
@@ -816,11 +817,9 @@ def worker_log_dir(session_file: Path | None) -> Path | None:
     return session_file.parent / f"{session_file.stem}.workers" if session_file else None
 
 
-def latest_worker_log(log_dir: Path | None) -> Path | None:
-    if not log_dir or not log_dir.is_dir():
-        return None
-    logs = sorted(log_dir.glob("*.json"))
-    return logs[-1] if logs else None
+def latest_worker_log(log_dir: Path | None, names: list[str]) -> Path | None:
+    """The newest of the open chat's: the folder holds those of all chats."""
+    return next((log_dir / n for n in reversed(names) if (log_dir / n).is_file()), None) if log_dir else None
 
 
 def save_worker_log(log_dir: Path | None, worker, brief: str, summary: str, keep: int = WORKER_LOGS_KEEP) -> Path | None:
@@ -905,6 +904,7 @@ class Agent:
         if attribution:
             self.ws.attribution = f"mentat ({model}) <mentat@local>"
         self.access = access_mod.Access(self.ws.root, extra_read=read_dirs)
+        sietch.look_at([self.ws.root, *self.access.folders])  # before the model can change them
         self.ws.access = self.access
         ui.access = self.access
         self.model, self.ui, self.context, self.plan = model, ui, hardware.max_ctx(context), plan
@@ -967,6 +967,7 @@ class Agent:
         self.chat_record = chatrecord.ChatRecord(self)
         self.save_lock = threading.RLock()
         self.on_saved = self.chat_record.saved  # an orchestrator's worker reports to the chat it works for
+        self.on_touched = self.chat_record.touched
         self.ctx_cal = ctxguard.Calibration()  # chars per token, learned from Ollama's prompt_eval_count
         self.reset(clear_saved=False)
 
@@ -1006,19 +1007,7 @@ class Agent:
 
     def delete_sessions(self, session_ids: list[str]) -> int:
         """Delete chats from history by id. Returns how many were removed."""
-        hdir = self._history_dir()
-        if not hdir:
-            return 0
-        n = 0
-        for sid in session_ids:
-            sid = str(sid)
-            if not self._safe_sid(sid):
-                continue
-            f = hdir / f"{sid}.json"
-            if f.is_file():
-                f.unlink(missing_ok=True)
-                n += 1
-        return n
+        return self.chat_record.remove([str(sid) for sid in session_ids])
 
     def prune_history(self, days: int | None = None) -> int:
         """Delete history chats older than `days` (default self.history_days; 0 keeps all)."""
@@ -1027,12 +1016,7 @@ class Agent:
         if not days or days <= 0 or not hdir or not hdir.is_dir():
             return 0
         cutoff_ms = (time.time() - days * 86400) * 1000
-        n = 0
-        for c in chatrecord.filed(hdir, self._chat_tokens):
-            if c["ms"] < cutoff_ms:
-                (hdir / f"{c['id']}.json").unlink(missing_ok=True)
-                n += 1
-        return n
+        return self.chat_record.remove([c["id"] for c in chatrecord.filed(hdir, self._chat_tokens) if c["ms"] < cutoff_ms])
 
     def list_sessions(self) -> list[dict]:
         """Every past chat, newest first."""
@@ -1041,24 +1025,20 @@ class Agent:
                 for c in chatrecord.filed(self._history_dir(), self._chat_tokens) if c["id"] != self.chat_record.data["id"]]
 
     def clear_history(self) -> None:
-        """Delete every past chat of this workspace and its worker transcripts (the live chat stays)."""
-        for folder in (self._history_dir(), worker_log_dir(self.session_file)):
-            chatrecord.empty(folder)
+        """Delete every past chat of this workspace and its worker transcripts (the live chat stays, and its workers' too)."""
+        chatrecord.empty(self._history_dir())
+        chatrecord.empty(worker_log_dir(self.session_file), self.chat_record.open_logs())
+
+    def filed_chat(self, session_id: str) -> dict | None:
+        hdir = self._history_dir()
+        data = chatrecord._read(hdir / f"{session_id}.json") if hdir and self._safe_sid(session_id) else None
+        msgs = data.get("messages") if isinstance(data, dict) else None
+        return data if isinstance(msgs, list) and msgs else None
 
     def load_history_session(self, session_id: str) -> list[dict] | None:
-        hdir = self._history_dir()
-        if not hdir or not session_id or "/" in session_id or "\\" in session_id or ".." in session_id:
+        if (data := self.filed_chat(session_id)) is None:
             return None
-        path = hdir / f"{session_id}.json"
-        if not path.is_file():
-            return None
-        try:
-            data = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError):
-            return None
-        msgs = data.get("messages") if isinstance(data, dict) else None
-        if not isinstance(msgs, list) or not msgs:
-            return None
+        path, msgs = self._history_dir() / f"{session_id}.json", data["messages"]
         self.archive_session()
         raw_msgs = [m for m in msgs if isinstance(m, dict) and "role" in m]
         self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
@@ -1302,7 +1282,7 @@ class Agent:
         mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
         unlocked = getattr(getattr(getattr(self, "ws", None), "ui", None), "hands_off", None)
         if unlocked:
-            mode += HANDS_OFF_MODE.format(folders=", ".join(str(z) for z in unlocked))
+            mode += HANDS_OFF_MODE.format(folders=", ".join(str(z) for z in unlocked)) + other_agents.how_to_ask(self.ws.ui)
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode, sums=sums_note(self.model),
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
@@ -1381,9 +1361,9 @@ class Agent:
         if d["action"] == "ask":
             card = text if action == "exec" else f"{'read' if action == 'read' else 'write'} {text}"
             approved, scope = self.ui.approve_remote(host, card, d.get("remember") or {})
+            if self.cancel.is_set():
+                return "STOPPED by the person before it ran. Nothing happened."
             if not approved:
-                if self.cancel.is_set():
-                    return "STOPPED by the person before it ran. Nothing happened."
                 return f"NOT RUN: the person declined {name} on {host}. Nothing happened."
             note = self.ssh.remember_rule(host, scope, (d.get("remember") or {}).get("project")) if scope else ""
             if note:
@@ -1480,7 +1460,7 @@ class Agent:
         self.fit_context(tools)
         sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
-        extra_opts, extra_body = worker_extra(self.effort, self.think_off or self.push.active)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
+        extra_opts, extra_body = worker_extra(self.effort, self.think_off or self.push.active)  # MENTAT_WORKER_OPTIONS (bench, #366)
         opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
         body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
                                  options=opts, **extra_body))
@@ -1617,7 +1597,7 @@ class Agent:
         _record_historic(self.model, tool_calls=1)
         allowed = {t["function"]["name"] for t in self.tools()}
         if name not in allowed:
-            return f"error: [fix-arg] no tool named {name}. Tools: {', '.join(sorted(allowed))}"
+            return f"error: [fix-arg] no tool named {name}{' in Ask mode, which only reads' if self.plan else ''}. Tools: {', '.join(sorted(allowed))}"
         spec = next((t for t in self.tools() if t["function"]["name"] == name), None)
         required = list(spec["function"]["parameters"].get("required", [])) if spec else []
         missing = [k for k in required if args.get(k) is None]
@@ -1776,6 +1756,8 @@ class Agent:
         self.ui.info("Plan:\n" + shown)
         if not getattr(self.ui, "auto_edit", False):
             answer = self.ui.ask(f"Plan:\n{shown}\n\nGo ahead? (yes, or say what to change)").strip()
+            if not answer and (self.cancel.is_set() or getattr(self.ui, "_reader_done", False)):   # a Stop is no yes
+                return "NOT ACCEPTED: STOPPED by the person before they answered."
             yes = re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b[\s,.!:;-]*", answer, re.I)
             if answer and not yes:
                 self.plan_needs = plan_mod.points(answer) or plan_mod.clauses(answer)
@@ -1977,7 +1959,7 @@ class Agent:
             out = self._run(task, images)
             end = trace_mod.end_of(out)
             return skipped.ends(self, out)
-        except Cancelled:
+        except (Cancelled, KeyboardInterrupt):  # Ctrl+C in the plain terminal chat
             self.was_cancelled, end = True, "cancelled"
             return self._after_cancel()
         finally:
@@ -2026,6 +2008,7 @@ class Agent:
                                      {**sw, "SLIM_TOOLS": switches.slim_for(self)}, self.context,
                                      getattr(self, "trace_parent", ""))
         self.ui.answered = self.trace.approval
+        self.trace.begins(self)
         trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
         focus = focused.Focused(task, self.ws.root)   # #430/#528: done-gate base-failure exemption always on
@@ -2136,7 +2119,7 @@ class Agent:
                     reply["content"] = empty
                     if not isinstance(self.ui, JsonUI):
                         self.ui.say(empty + "\n")
-                if nudges < MAX_NUDGES and (cut_off or (not planned and announces_action(reply["content"]))):
+                if nudges < MAX_NUDGES and (cut_off or (not planned and announces_action(reply["content"]) and announces_action(skipped.rest_of(self.ui, reply["content"])))):
                     nudges += 1
                     self.ui.info("(reply was cut off; continuing)" if cut_off else "(continuing: it said what it would do but didn't do it)")
                     self.messages.append({"role": "user", "content": CONTINUE_CUT if cut_off else NUDGE})
@@ -2250,7 +2233,7 @@ class Agent:
                     # front made a grep that ran read, and get logged, as a failed command).
                     result = with_tip(result, searches.record(name, safe_args, result, len(self.ws.undo), steps_done + 1))
                     if name == "read_file":
-                        rereads.record(safe_args, rpath, result)
+                        rereads.record(safe_args, rpath, result[:MAX_TOOL_OUTPUT])  # what the model sees of it
                     if name in plan_mod.EDIT_TOOLS and not result.lower().startswith(("error", "not ")):
                         result = with_tip(result, scope_guard.check(str(safe_args.get("path") or "")))
                     if rkey is not None:
@@ -2261,8 +2244,7 @@ class Agent:
                         reads.edited(safe_args.get("path"))
                 src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name in ("read_file", "search", "outline", "chart") else None
                 result = self.access.mask(result, src)
-                if len(result) > MAX_TOOL_OUTPUT:
-                    result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
+                result = fit_result(name, result)
                 if bnote:
                     trip("build_repeat")
                     result = with_tip(result, bnote)
@@ -2270,6 +2252,7 @@ class Agent:
                 rereads.bind(self.messages[-1])
                 reads.bind(self.messages[-1])
                 loops.record(name, safe_args, result, len(self.ws.undo))
+                chatrecord.touch(self, name, safe_args, result, ran)
                 steps_done += 1
                 entry = action_entry(name, safe_args, result)
                 self.trace.tool(name, safe_args, entry, ran)
@@ -2340,6 +2323,7 @@ class JsonUI(TerminalUI):
         # never reads the main message queue (#62 made that queue shared, and the two readers stole each
         # other's messages: approvals were dropped and the person's questions were held until the run ended).
         self._replies: dict[int, dict] = {}
+        self._open: set[int] = set()  # the questions that wait
         self._reply_cv = threading.Condition()
         self._reader_done = False
         self.waiting: dict | None = None  # what a run is waiting on the person for, for status answers
@@ -2383,10 +2367,9 @@ class JsonUI(TerminalUI):
                 except json.JSONDecodeError:
                     continue
                 kind = msg.get("type")
-                if self.run_log.heard(msg, self, agent):
+                if self.run_log.heard(msg, self, agent) or skipped.heard(self, msg):
                     continue
-                if skipped.heard(self, msg):
-                    continue
+                modes_mod.heard(self, orchestrator, msg)
                 if kind == "cancel":
                     if stopping.press(agent, orchestrator):
                         q.put({"type": "_wake"})
@@ -2440,8 +2423,9 @@ class JsonUI(TerminalUI):
 
     def file_reply(self, msg: dict) -> None:
         with self._reply_cv:
-            self._replies[msg.get("id")] = msg
-            self._reply_cv.notify_all()
+            if type(msg.get("id")) is int and msg["id"] in self._open:  # an answer sent before its question is none
+                self._replies[msg["id"]] = msg
+                self._reply_cv.notify_all()
 
     def next_message(self, timeout: float | None = None) -> dict | None:
         assert self._q is not None
@@ -2498,6 +2482,7 @@ class JsonUI(TerminalUI):
 
     def _next_id(self) -> int:
         self._seq += 1
+        self._open.add(self._seq)
         return self._seq
 
     def _wait(self, req_id: int, expected_type: str, what: str = "", limit: float | None = None) -> dict:
@@ -2527,6 +2512,7 @@ class JsonUI(TerminalUI):
                                        "detail": what[:300], "elapsed": int(now - start)})
             finally:
                 self.waiting = None
+                self._open.discard(req_id)
                 self.run_log.answered(req_id)  # also after Stop or a time limit
         for line in self._in:
             line = line.strip()
@@ -2582,7 +2568,7 @@ class JsonUI(TerminalUI):
             self.emit({"type": "info", "text": f"{who}$ {command}"})
             return True
         opts = remember_options(self, command)
-        if getattr(self, "hands_off", None) and not forced and not opts.get("why"):
+        if not forced and not opts.get("why"):
             opts["why"] = hands_off_card_why(self, command)
         elif isinstance(forced, str) and forced:
             opts.setdefault("why", forced)
@@ -2659,7 +2645,8 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
     text = str(msg.get("text") or "").strip()
     mid = msg.get("mid") if isinstance(msg.get("mid"), str) else None
     index = msg.get("index") if isinstance(msg.get("index"), int) else None
-    code = str(msg.get("code") or "ask")
+    asked, ui.edit_pending = getattr(ui, "edit_pending", False), False
+    code = str(msg.get("code") or "ask") if asked == [mid, index] else "ask"  # an answer counts for the message it was asked about
     if not text:
         return
     if not rewind_mod.stop(orchestrator, agent):
@@ -2674,11 +2661,10 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
     if code == "ask":
         p = rewind_mod.plan(orchestrator, entry)
         if p["risks"]:
-            ui.edit_pending = True
+            ui.edit_pending = [mid, index]
             ui.emit({"type": "edit_confirm", "mid": mid, "index": index, "text": text, "risks": p["risks"],
                      "keep_only": bool(p.get("keep_only"))})
             return
-    ui.edit_pending = False
     ok, note = rewind_mod.rewind(agent, orchestrator, i, "keep" if code == "keep" else "rollback")
     if not ok:
         ui.emit({"type": "error", "text": f"Couldn't roll the files back, nothing changed: {note}"})
@@ -2692,7 +2678,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
              "incognito": agent.incognito, "orchestrator": orchestrator is not None, "hardware": getattr(agent, "hardware", None),
-             "version": __version__})
+             "version": __version__, "repo": repolinks.home(agent.access)})
     if not agent.incognito and not terminal:  # a ghost chat shows no other chat
         agent.load_session()
     interrupted = None if terminal else agent.recover_inflight()
@@ -2749,7 +2735,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             agent._system()
             ui.emit({"type": "rules_file", "path": str(path), "reset": kind == "reset_rules"})
         elif kind == "open_worker_log":
-            log = latest_worker_log(getattr(orchestrator, "transcript_dir", None))
+            log = latest_worker_log(getattr(orchestrator, "transcript_dir", None), chatrecord.logs_of(agent.chat_record.data))
             if log:
                 ui.emit({"type": "open_path", "path": str(log)})
             else:
@@ -2758,21 +2744,10 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
         elif kind == "context":
             ui.emit(context_reply(agent, msg))
         elif kind == "list_rules":
-            rules = [{"scope": "chat", **r} for r in getattr(ui, "chat_rules", [])]
-            rules += [{"scope": "project", **r} for r in agent.access.command_rules()]
-            rules += [{"scope": "global", "kind": "prefix", "rule": r} for r in agent.access.allowed_commands]
-            ui.emit({"type": "rules", "rules": rules, "project": str(agent.ws.root)})
+            ui.emit({"type": "rules", "rules": allowed.rows(ui, agent.access), "project": str(agent.ws.root)})
         elif kind == "revoke_rule":
-            scope, rk, rule = str(msg.get("scope")), str(msg.get("kind")), str(msg.get("rule") or "")
-            if scope == "chat":
-                ui.chat_rules[:] = [r for r in ui.chat_rules if not (r["kind"] == rk and r["rule"] == rule)]
-            elif scope == "project":
-                agent.access.remove_command_rule(rk, rule)
-            elif scope == "global":
-                agent.access.remove_global_command(rule)
-                if rule in ui.allow:
-                    ui.allow.remove(rule)
-            ui.emit({"type": "info", "text": f"Removed approval: {rule}"})
+            allowed.remove(ui, agent.access, msg)
+            ui.emit({"type": "info", "text": f"Removed approval: {msg.get('rule') or ''}" + (f" on {msg['host']}" if msg.get("host") else "")})
         elif kind == "clear_history":
             agent.clear_history()
             ui.emit({"type": "sessions", "sessions": [], "current": chatdates.current(agent), "changed": True})
@@ -2818,7 +2793,6 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             ui.run_log.started(msg, ui, agent)
             try:
                 if orchestrator is not None:
-                    orchestrator.plan_only = agent.plan
                     req_text = text or "Inspect this image."
                     user_entry = ask(agent, orchestrator, msg, req_text, images)
                     if msg.get("_stopped"):
@@ -2834,7 +2808,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
                     try:
                         reply, worker_running = orchestrator.submit(req_text, images=images, on_done=said.done,
                                                                    on_start=said.react, on_note=said.note,
-                                                                   stops=msg.get("_stops"))
+                                                                   stops=msg.get("_stops"), plan=lambda: agent.plan)
                     except Cancelled as e:
                         said.stopped(str(e))
                         continue

@@ -13,7 +13,7 @@ def pc(monkeypatch, tmp_path):
     """A Linux computer without bubblewrap. `works`: whether it starts once it is there."""
     it = types.SimpleNamespace(ran=[], has={"apt-get"}, works=True, tty=True, offline=False, stop=None, dry_run=False, root=False, gap="")
 
-    def run(cmd, check=True):
+    def run(cmd, check=True, **said):
         it.ran.append(" ".join(cmd))
         if it.stop:
             raise it.stop
@@ -93,7 +93,7 @@ def ubuntu(pc, monkeypatch, tmp_path):
     monkeypatch.setattr(sietch, "blocked", lambda: not rule.exists())
     monkeypatch.setattr(approvals, "sandbox_ready", lambda: rule.exists() and pc.helps)
 
-    def run(cmd, check=True, input=None):
+    def run(cmd, check=True, input=None, **said):
         pc.ran.append(" ".join(cmd))
         if cmd[0] == "sh":
             (Path(cmd[-1]) / "usr/share/apparmor/extra-profiles").mkdir(parents=True)

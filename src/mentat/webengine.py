@@ -4,6 +4,7 @@ What takes long runs as a program of its own (`mentat use`, `mentat update`), so
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import select
@@ -11,11 +12,12 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, engine, llamacpp, sources, tui
+from . import __version__, engine, llamacpp, release, sources, tui, updates
 from .system import Runner
 from .webfiles import _which
 
@@ -23,6 +25,8 @@ if TYPE_CHECKING:
     from .webhost import Host
 
 FAILED = {"start": "llama.cpp didn't start", "stop": "llama.cpp didn't stop", "unload": "The GPU isn't free"}
+LATER = "closedReleases"  # those whose notice was closed (webstate.py)
+SEEN = "seenReleases"  # those whose notice after the update was closed, or its link used
 PATIENCE = 1800  # seconds in which a download or an update has to say something new
 
 
@@ -41,7 +45,7 @@ def power(host: Host, act: str) -> None:
 
 
 class Engine:
-    KINDS = frozenset({"engine", "engine_models", "update", "notice_stop"})
+    KINDS = frozenset({"engine", "engine_models", "update", "update_back", "update_later", "update_seen", "notice_stop"})
 
     def __init__(self, host: Host):
         self.host = host
@@ -50,6 +54,8 @@ class Engine:
         self.stopped: set[str] = set()  # those that the person stopped
         self.offered: set[str] = set()  # models that were looked after: one failed or stopped download isn't tried again and again
         self.agent: subprocess.Popen | None = None
+        self.newest = ""  # the release that the page's notice is about
+        self.changed = False  # another mentat is installed already: it counts once the page starts again
 
     def hear(self, event: dict) -> bool:
         if self.host.proc is not self.agent:  # each new agent, also one that ends because its model isn't there
@@ -66,6 +72,16 @@ class Engine:
             self.models(m)
         elif kind == "update":
             self.start("update", "Updating mentat", ["update"], self.updated, stop=False)
+        elif kind == "update_back":
+            if found := release.before(__version__):
+                self.start("update", f"Going back to mentat {found[0]}", ["update", "--back"], lambda code, said: self.updated(code, said, found[0]), stop=False)
+        elif kind == "update_later":
+            if self.newest:
+                self.host.state.mark(LATER, self.newest, True)
+            self.newer()
+        elif kind == "update_seen":
+            self.host.state.mark(SEEN, __version__, True)
+            self.now()
         elif kind == "notice_stop":
             self.stop(m.get("notice"))
         elif act in FAILED:
@@ -127,13 +143,49 @@ class Engine:
         self.host.settings_changed()
         self.host.start()  # it had ended without a model
 
-    def updated(self, code: int, said: str) -> None:
+    def updated(self, code: int, said: str, back: str = "") -> None:
         if code:
-            self.host.notice("update", "error", f"mentat wasn't updated: {_last(said)}")
+            self.host.notice("update", "error", (f"mentat didn't go back to {back}" if back else "mentat wasn't updated") + f": {_last(said)}")
         elif "already up to date" in said:
+            self.changed = self.changed or bool(updates.out())  # a terminal installed the newer one that this page knows of
             self.host.notice("update", "info", "mentat is up to date.")
         else:
-            self.host.notice("update", "info", "mentat is updated. The new version counts once this page starts again.")
+            self.changed = True
+            self.host.notice("update", "info", f"mentat {back} is back. It counts once this page starts again." if back else
+                             "mentat is updated. The new version counts once this page starts again.")
+            self.host.settings.state()  # its way back is another one now
+
+    def watch(self) -> None:
+        """While the page's server runs: is a newer release out?"""
+        while not self.host.closed:
+            with contextlib.suppress(Exception):  # the next try may work
+                self.look()
+            time.sleep(600)  # updates.py asks GitHub every 6 hours at most
+
+    def look(self) -> None:
+        updates.look()
+        self.newer()
+
+    def newer(self) -> None:
+        """Offer it, also to a page that opens later, or take the offer back."""
+        with self.lock:  # all of it: another thread's older answer must not come after a newer one
+            version = "" if self.changed or "update" in self.work else updates.out()
+            if version in self.host.state.names(LATER):
+                version = ""
+            was, self.newest = self.newest, version
+            if version:
+                self.host.notice("newer", "info", f"mentat {version} is out", out=release.notes(version))
+            elif was:
+                self.host.notice("newer", "info", "", gone=True)
+
+    def now(self) -> None:
+        """After an update, until it is closed or its link is used: which mentat this is, and what's new in it."""
+        with self.lock:  # as in `newer`
+            seen = __version__ in self.host.state.names(SEEN)
+            if not seen and release.before(__version__) and (notes := updates.notes()):
+                self.host.notice("now", "info", f"mentat is now {__version__}", notes=notes)
+            elif seen:
+                self.host.notice("now", "info", "", gone=True)
 
     def start(self, at: str, title: str, words: list[str], done, stop: bool = True) -> None:
         with self.lock:
@@ -141,7 +193,7 @@ class Engine:
                 return
             # An update takes mentat's program away for a moment, and what runs would miss it
             why = "Wait for the update first." if "update" in self.work else "" if at != "update" else (
-                "Wait for the download first." if self.work else self.host.busy())
+                "Wait for the download first." if self.work else "Wait for Try a PR first." if self.host.settings.tries.busy else self.host.busy())
             if why:
                 self.host.notice(at, "warn", why)
                 return
@@ -152,6 +204,8 @@ class Engine:
 
     def run(self, at: str, title: str, words: list[str], done, stop: bool) -> None:
         try:
+            if at == "update":
+                self.newer()
             self.host.notice(at, "info", title, percent=None, stop=stop)
             env = {**os.environ, "PATH": os.pathsep.join([str(Path.home() / ".local" / "bin"), os.environ.get("PATH") or "/usr/local/bin:/usr/bin:/bin"])}
             if at == "update":
@@ -175,6 +229,8 @@ class Engine:
         finally:
             with self.lock:
                 self.work.pop(at, None)
+            if at == "update":
+                self.newer()  # it is still out if this didn't work
 
     def follow(self, at: str, title: str, proc: subprocess.Popen, stop: bool) -> str:
         """Show how far it is, until it ends. Gives back the end of what it said."""

@@ -187,7 +187,7 @@ A repetition should hide the pre-warmed checkouts, log the requests of both arms
 
 ## 9 Reproducibility and cost
 
-**Code.** The comparison scripts are in repository mentat-hq/mentat, branch claude/project-thread-4dpnmo, at commit 1aa290bfeb9ff17a2cd617c78f3cedd9b9762fb7. The branch is based on 7521dce, the mentat commit used in the qwen3.8:27b-q3 runs. The first try ran at 6e1301b, the gemma4:12b runs of OpenCode and mini-swe-agent at fb97a22, and the lost round and the qwen3.8:27b-q3 comparison at b91d6f6. mentat's gemma4:12b runs used ba7b58c. All arms were graded with main 9c56e49. [E11] [E3]
+**Code.** The comparison scripts are in repository mentat-hq/mentat, branch claude/project-thread-4dpnmo, at commit 1aa290bfeb9ff17a2cd617c78f3cedd9b9762fb7. Once the branch is cleaned up, `git fetch origin refs/archive/claude/project-thread-4dpnmo` gets it. The branch is based on 7521dce, the mentat commit used in the qwen3.8:27b-q3 runs. The first try ran at 6e1301b, the gemma4:12b runs of OpenCode and mini-swe-agent at fb97a22, and the lost round and the qwen3.8:27b-q3 comparison at b91d6f6. mentat's gemma4:12b runs used ba7b58c. All arms were graded with main 9c56e49. [E11] [E3]
 
 **Files.** Next to this text are runs.csv (one line for each of the 83 qwen3.8:27b-q3 runs), recount.py and evidence.md. Running `python3 recount.py` recomputes the numbers of Table 2 and the sign-test values from the CSV alone. The raw logs are not published. [C] [E11]
 

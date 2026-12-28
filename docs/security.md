@@ -20,8 +20,8 @@ A command that the model wants to run takes this way, in `run_command` in `works
    `view` in `sietch.py` what it can see. A plain `git push` or `gh` command to a trusted repository runs beside it (`signin.py`).
 4. **After it:** `settle` in `sietch.py` turns off hooks and settings of git repositories that the command made or changed.
 
-A command you approve on a card runs outside the sandbox, with your rights. So does one you chose "always allow" for by its exact text,
-each later time. `docker`, `podman`, `kubectl`, `ssh` and other AI agents run outside it too, once you allowed them.
+A command you approve on a card runs outside the sandbox, with your rights, that one time. One you chose "always allow" for runs in the
+sandbox each later time. `docker`, `podman`, `kubectl`, `ssh` and other AI agents run outside it too, once you allowed them.
 
 ## The four modes
 
@@ -54,7 +54,7 @@ No mode and no "always allow" skips these where mentat can see them in the comma
 |---|---|---|
 | A force push, and deleting a branch, repository or release on GitHub | `_PUSH_OVERWRITES`, `_GITHUB_DELETES` in `approvals.py`; inside the sandbox `guard/git` and `guard/gh` | `test_hands_off::test_a_push_that_overwrites_the_remote_always_asks`, `::test_a_hidden_force_push_asks` |
 | A command that prints a saved password, such as `gh auth token` or `pass show` | `_SHOWS_PASSWORD` in `approvals.py` | `test_scope::test_printing_a_saved_password_asks_every_time` |
-| A command or file tool that names a credentials file, such as an SSH key | `access.py`; in Hands-off `_opens_key` in `approvals.py` | `test_access::test_credentials_ask_every_time_even_after_yes`, `test_hands_off::test_credentials_ask_however_a_command_names_them` |
+| A command or file tool that names a credentials file, such as an SSH key | `access.py`, `_opens_key` in `approvals.py` | `test_access::test_credentials_ask_every_time_even_after_yes`, `test_hands_off::test_credentials_ask_however_a_command_names_them`, `test_paths_held::test_a_wildcard_that_finds_a_key_asks` |
 | Changing mentat's own settings or trusted sites | `_OWN_SETTINGS` in `approvals.py` | `test_settings::test_mentat_may_not_change_its_own_settings_unasked`, `test_sites::test_only_the_person_allows_it` |
 
 Even after a yes, a command that mentat runs can't change those settings: `may_change` in `settings.py`,
@@ -75,26 +75,32 @@ read and write, not where it sends.
 
 ## The sandbox
 
-It uses `bwrap` from the `bubblewrap` package. Setup and update install it (`boxsetup.py`). `mentat sietch` says whether it is on. The
-view that a command gets is built in `sietch.py`; most of its tests are in `test_sietch.py`.
+It uses `bwrap` from the `bubblewrap` package. Setup and update install it (`boxsetup.py`). `mentat sietch` says whether it is on.
+Setup also runs a real command in it and stops where it doesn't hold: `gap` in `sietch.py`,
+`test_boxsetup::test_setup_stops_where_sietch_does_not_protect`. `mentat doctor` repeats the test. The view that a command gets is
+built in `sietch.py`; most of its tests are in `test_sietch.py`. `sietch-attack.yml` signs real tools in with made-up keys and lists
+what a command gets hold of, each night and on changes to the sandbox. Its log has counts only, the names are in an encrypted artifact.
 
 | A command nobody approved | Test in `test_sietch` |
 |---|---|
-| writes only in your project, the folders you picked and a few caches | `test_a_write_outside_fails_as_before` |
-| can't see your other projects and ordinary folders in your home folder, unless the command itself names one | `test_other_folders_and_private_files_are_not_there`, `test_words_open_only_what_they_name` |
+| writes only in your project, the folders you picked, the project's own `~/.cache` and `~/.npm` (kept in `~/.cache/mentat/box`, gone 30 days after the last command; models, browsers and Poetry's environments that you have are read from yours), its own environment of Poetry's and mentat's own scratch folders | `test_a_write_outside_fails_as_before`, `test_downloads_stay_in_the_project`, `test_models_that_are_there_are_read_and_new_ones_stay_in_the_project`, `test_poetrys_environments_are_there_and_the_projects_own_can_change`, `test_sietch_inventory::test_nothing_unexpected_in_reach` |
+| can't see your other projects and ordinary folders in your home folder, unless the command itself names one. Of its hidden files and folders it gets known tools and settings from a list (`_OPEN`) | `test_other_folders_and_private_files_are_not_there`, `test_only_known_tools_and_settings_are_there`, `test_words_open_only_what_they_name` |
+| finds the home folders of other people on this computer empty | `test_paths_held::test_other_peoples_home_folders_open_empty` |
+| in a made-up home folder signed in to many tools, reads none of the keys, also under names that no list knows | `test_sietch_inventory::test_nothing_unexpected_in_reach` |
 | is kept away from the common browsers, mail and chat apps (`_PRIVATE` in `sietch.py`), mentat's own chats and settings, and Docker | `test_other_folders_and_private_files_are_not_there`, `test_docker_and_other_programs_are_out_of_reach`, `test_mentats_own_tools_can_be_read_not_changed` |
 | can't see your other programs in its list of programs, or stop them. It can still connect to ones that listen on a port | `test_docker_and_other_programs_are_out_of_reach` |
 | doesn't get the sign-ins of git, `gh` and SSH where these tools usually keep them | `test_no_sign_in_for_git_gh_and_ssh` |
-| doesn't get those of the cloud tools, package registries and databases that mentat knows (`_ACCOUNTS`). When such a tool misses its sign-in, a card can offer to run that command with it | `test_no_sign_in_for_cloud_tools_registries_and_databases`, `test_a_cloud_tool_gets_its_sign_in_after_a_yes` |
-| gets no variable whose name looks like it holds a key, except the ones your project's `.envrc` sets | `test_no_variable_brings_a_sign_in` |
+| doesn't get those of the cloud tools, package registries and databases that mentat knows (`_ACCOUNTS`). Settings that say where packages come from stay, with the passwords and tokens that mentat finds in them taken out. When such a tool misses its sign-in, a card can offer to run that command with it | `test_no_sign_in_for_cloud_tools_registries_and_databases`, `test_where_packages_come_from_stays_without_the_sign_in`, `test_a_cloud_tool_gets_its_sign_in_after_a_yes` |
+| gets no variable whose name or value looks like it holds a key, except the ones your project's `.envrc` sets | `test_no_variable_brings_a_sign_in`, `test_paths_held::test_a_key_is_known_by_its_value` |
 | can't change git's hooks and settings, which could start a program outside later | `test_commands_cannot_change_what_git_starts`, `test_a_repository_that_a_command_makes_starts_nothing` |
-| has no rights over the sandbox itself | `test_a_command_has_no_rights_over_its_sandbox` |
+| can't quietly change a script that your `.envrc` names: direnv then asks you to allow the `.envrc` again, as after a change of its own | `test_a_changed_script_needs_a_new_yes`, `test_a_program_left_running` in `test_envrc.py` |
+| has no rights over the sandbox itself, also when mentat runs as root | `test_a_command_has_no_rights_over_its_sandbox`, `test_sietch_inventory::test_nothing_unexpected_in_reach` |
 
 **Git beside the sandbox.** mentat itself runs a plain `git push`, `git fetch` or a `gh` command from a fixed list (`_GH`, which has
 `pr merge` too) when every remote is a repository you trust. A script can't call this, and push hooks still run in the sandbox: `signin.py`,
 `test_signin::test_only_to_remotes_that_the_person_trusts`, `::test_the_push_hook_runs_in_the_sandbox_and_can_stop_the_push`.
 
-**Trusted sites.** Your project's git remotes are taken over once, the first time Hands-off starts there. Only you
+**Trusted sites.** Your project's git remotes are taken over once, the first time Hands-off starts there, for git and gh alone. Only you
 add others, and only for 10 minutes after you allow it: `sites.py`, `test_sites::test_nothing_is_added_until_the_person_allows_it`, `::test_it_ends_by_itself`.
 
 **Where there is no sandbox**, mentat checks a command's text and asks more often. If it stops working during a chat, commands ask:
@@ -118,6 +124,7 @@ The last rule finds exact figures, not rounded ones, and not what a script sends
 | The page answers only this computer and the tab that has the key, and refuses other accounts | `web.py` | `test_web::test_another_account_is_refused_with_the_key`, `::test_other_websites_get_403_on_every_route_even_with_the_key` |
 | The page can ask mentat only for listed things, each rebuilt from the fields it may have | `_from_page` in `webhost.py` | `test_webhost::test_what_the_page_may_not_ask_never_reaches_the_agent` |
 | A command in the sandbox can't use the page | `web.own_ports`, `sietch.py` | `test_webhost::test_a_sandboxed_command_cannot_ask_for_an_address` |
+| mentat's edit tools never write a file of git itself. A hook in the project, or a file that git's settings include, asks in every mode | `sietch.py` (`gits_own`, `git_starts`) | `test_paths_held::test_file_tools_leave_git_folders_alone`, `::test_an_edit_of_what_git_runs_asks` |
 | The page's editor saves only over an existing file of the project, never in `.git`, `.env`, credentials or mentat's own folders | `filesave.py` | `test_filesave::test_git_and_secrets_are_refused`, `::test_outside_is_refused_also_through_a_link` |
 | mentat starts no MCP server | nothing to read: the code is gone | `test_no_mcp.py` |
 
@@ -128,7 +135,8 @@ SSH hosts have their own rules: [Working on other machines over SSH](ssh.md).
 - **Limit the network.** A command that runs can reach any site, and programs on this computer that listen on a port. `netgate.py`,
   `roomnet.py` and `outside.py` are the start of such a limit and are off.
 - **Work on every Linux computer.** Ubuntu 24.04 outside WSL blocks `bwrap`: setup asks before it adds Ubuntu's own rule that
-  allows it. Some other systems don't let it start, and it needs Linux or WSL. Where only the package is missing, `mentat sietch on` installs it.
+  allows it. On a kernel before Linux 6.12 setup can stop, and it says what to update. Some other systems don't let
+  it start, and it needs Linux or WSL. Where only the package is missing, `mentat sietch on` installs it.
 - **Judge what you approve.** A yes on a card runs that command with your rights.
 
 Undo puts back the files that mentat edited, not what a command did.

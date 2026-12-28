@@ -225,8 +225,62 @@ def test_condensing_keeps_the_chat_and_files_a_copy(tmp_path, monkeypatch):
     assert [(s["title"], s["id"] != mine["id"]) for s in a.list_sessions()] == [("long work", True)]
 
 
+def test_a_chat_remembers_the_project_files_it_worked_with(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    _task(h, "sub/b.txt")
+    h.orch._spawn_worker().on_touched("sub/b.txt")  # a worker reports to the chat it works for
+    a = _now(h)
+    assert a["files"] == ["sub/b.txt"]
+    assert [e["path"] for e in h.events("touched")] == ["sub/b.txt"]
+    _switch(h, {"type": "clear"})
+    _task(h, "c.txt")
+    assert _now(h)["files"] == []
+    _switch(h, {"type": "load_session", "id": a["id"]}, "restored")
+    assert h.events("restored")[-1]["chat"]["files"] == ["sub/b.txt"]
+    h.close()
+
+
+def test_a_run_puts_the_files_it_read_in_the_record(tmp_path):
+    root = tmp_path / "p"
+    root.mkdir()
+    (root / "calc.py").write_text("x = 1\n")
+    a = agent.Agent(root, "m", ui=FakeUI(), session_file=tmp_path / "s.json")
+    a.set_incognito(True)
+    replies = [{"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "read_file", "arguments": {"path": "calc.py"}}}]},
+               {"role": "assistant", "content": "x is 1."}]
+    a.chat = lambda: replies.pop(0)
+    a.run("what is x in calc.py?")
+    assert a.chat_record.view()["files"] == ["calc.py"] and not list(tmp_path.glob("s*"))  # a ghost chat's stays in memory
+
+
+def test_only_files_that_were_really_read_or_changed_count(tmp_path, monkeypatch):
+    root = tmp_path / "p"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "a.py").write_text("x = 1\n")
+    (tmp_path / "out.py").write_text("x = 1\n")
+    a = agent.Agent(root, "m", ui=FakeUI(), session_file=tmp_path / "s.json")
+    for tool, path, result, ran in [("read_file", "src/none.py", "1: x", True), ("read_file", "src/a.py", "error: no", True),
+                                    ("read_file", "src/a.py", "Already read", False), ("read_file", "../out.py", "1: x", True),
+                                    ("outline", "src", "a.py", True), ("search", "src/a.py", "1: x", True),
+                                    ("write_file", "src/a.py", "NOT WRITTEN: big", True), ("read_file", None, "1: x", True)]:
+        chatrecord.touch(a, tool, {"path": path}, result, ran)
+        assert a.chat_record.view()["files"] == []
+    chatrecord.touch(a, "read_file", {"path": str(root / "src" / "a.py")}, "1: x = 1", True)
+    chatrecord.touch(a, "replace_lines", {"path": "src/../src/a.py"}, "edited", True)
+    assert a.chat_record.view()["files"] == ["src/a.py"]
+    (root / "a.py").write_text("")
+    (root / "lib").mkdir()
+    (root / "lib" / "a.py").write_text("")
+    chatrecord.touch(a, "read_file", {"path": "lib/a.py"}, "1:", True)
+    assert a.chat_record.view()["files"] == ["src/a.py", "a.py", "lib/a.py"]  # a.py alone may mean the one at the top
+    monkeypatch.setattr(chatrecord, "MAX_FILES", 2)
+    for name in "bc":
+        a.chat_record.touched(name)
+    assert a.chat_record.view()["files"] == ["b", "c"]
+
+
 @pytest.mark.parametrize("record", [None, "[]", "not json", '{"id": "../x", "jobs": 3, "worktree": "x"}',
-                                    '{"id": "12", "jobs": [{"n": 4, "state": "running"}]}'])
+                                    '{"id": "12", "files": [3, "/etc/a.py", "../a.py", "a/../b.py", "", "\\u0000/a.py"], "jobs": [{"n": 4, "state": "running"}]}'])
 def test_an_old_or_broken_record_still_opens(tmp_path, record):
     (tmp_path / "s.json").write_text(json.dumps([{"role": "user", "content": "hi"}]))
     if record:
@@ -234,7 +288,7 @@ def test_an_old_or_broken_record_still_opens(tmp_path, record):
     a = _agent(tmp_path)
     assert a.load_session() == 1
     got = a.chat_record.view()
-    assert got["id"].isdigit() and got["worktree"] is None
+    assert got["id"].isdigit() and got["worktree"] is None and got["files"] == []
     assert got["jobs"] == ([{"n": 4, "state": "stopped"}] if record and "running" in record else [])
     a.reset()
     assert [s["id"] for s in a.list_sessions()] == [got["id"]]

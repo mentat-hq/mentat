@@ -90,6 +90,27 @@ def command_prefix(command: str) -> str:
     return " ".join(w[:_size(w)])
 
 
+def _own_words(w: list[str]) -> int:
+    """How many words stand before the command that `uv run`, `npx` or `timeout 60` starts, 0 for another program."""
+    words = (w[0].rsplit("/", 1)[-1], *w[1:3])
+    for n in (3, 2, 1):
+        if words[:n] in _RUNNERS and len(words) >= n:
+            at = n
+            while at < len(w) and w[at].startswith("-"):
+                at += 2 if w[at] in _RUNNER_VALUES else 1
+            return at + _RUNNERS[words[:n]]
+    return 0
+
+
+def started(w: list[str]) -> list[str]:
+    """The command that runs in the end: `tar -xf a` for `uv run timeout 60 tar -xf a`."""
+    for _ in range(4):
+        if not w or not (at := _own_words(w)):
+            break
+        w = w[at:]
+    return w
+
+
 def _size(w: list[str], runners: int = 3) -> int:
     """How many of the words the rule keeps, 0 for none."""
     if not w or "=" in w[0]:
@@ -98,14 +119,9 @@ def _size(w: list[str], runners: int = 3) -> int:
     words = (prog, *w[1:3])
     if prog in _OPAQUE or words[:2] in _OPAQUE_WORDS or words in _OPAQUE_WORDS:
         return 0
-    for n in (3, 2, 1):
-        if words[:n] in _RUNNERS and len(words) >= n:
-            at = n
-            while at < len(w) and w[at].startswith("-"):
-                at += 2 if w[at] in _RUNNER_VALUES else 1
-            at += _RUNNERS[words[:n]]
-            rest = _size(w[at:], runners - 1) if runners else 0
-            return at + rest if rest else 0
+    if at := _own_words(w):
+        rest = _size(w[at:], runners - 1) if runners else 0
+        return at + rest if rest else 0
     for i, x in enumerate(w):   # bash -c '...', also inside docker exec
         if x.rsplit("/", 1)[-1] in _SHELLS and any(re.fullmatch(r"-\w*c", y) for y in w[i + 1:]):
             return 0

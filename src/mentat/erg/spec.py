@@ -1,14 +1,16 @@
 """What a chart shows, as a small JSON object that Qwen or another agent writes: its fields, what is wrong with one, and its rows as SQL.
 
-PAGE is all a model needs to read. With it Qwen wrote 40 of 40 right at the first try (bench/ladder/chart-spec.py, Dec 26 2026);
-after a change to it or to a field, run that test again.
+PAGE is all a model needs to read. With an earlier one, which also had wafer maps, Qwen wrote 40 of 40 right at the first try
+(bench/ladder/chart-spec.py, Dec 26 2026); after a change to it or to a field, run that test again.
 """
 from __future__ import annotations
 
 import datetime
 import difflib
 import json
+import math
 import re
+from decimal import Decimal
 
 from . import duck, tall
 from .columns import MANY, Column
@@ -16,15 +18,14 @@ from .columns import MANY, Column
 PAGE = """Describe the chart as one JSON object. mentat computes and draws it, so never compute or invent numbers.
 "chart" is one of:
   compare    a number per group, to see whether groups differ. One box per group with the fitting test. Needs y and group.
-             Add x (a time or a second category) to see it over time or per batch as well. "points": true puts the readings on the boxes.
-  scatter    one number against another. Needs x and y. group colors the dots.
+             Add x (a time or a second category) to compare within each day, shift or batch. "points": true puts the readings on the boxes.
+  scatter    one number against another. Needs x and y. group looks at each group by itself.
   histogram  how the values of one number are distributed. Needs y. group splits it.
   bar        one bar per category. Needs x. Counts rows, or give y and stat. group splits the bars.
-  line       a number over time, without boxes. Needs x and y. group gives one line each.
+  line       a number over time. Needs x and y. group gives one line each.
   why        what is behind a number that goes bad, or what is related to it. Searches every step, tool and number of the
              file. Needs y only, so don't name a suspect.
-  wafer      a round map of one wafer. Needs y (a column) and style: heat, contour or bins.
-Fields: "chart", "y", "x", "group", "style" as above, always column names from the list, and if needed
+Fields: "chart", "y", "x", "group" as above, always column names from the list, and if needed
   "stat": mean, median, min, max, sum or count (bar and line; mean if left out)
   "per": hour, day, week or month (line and bar over time)
   "where": rows to keep, a list of [column, op, value] with op =, !=, <, <=, >, >= or in; every one has to hold; dates as 2026-01-31
@@ -32,9 +33,9 @@ Leave out what isn't needed. "Why is y low on group A" compares A with the other
 If a column the request needs is missing, or two columns could be meant, reply {"ask": "a short question"} instead.
 Example: {"chart": "compare", "y": "width_um", "group": "line", "where": [["shift", "=", "night"]]}
 """
-NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "wafer": ("y", "style"), "why": ()}
-MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit", "points"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "wafer": ("x",)}
-WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "style": ("heat", "contour", "bins"), "dates": ("step", "measurement", "neither")}
+NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": ()}
+MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit", "points"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per")}
+WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "dates": ("step", "measurement", "neither")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
 LISTED = 150
 Columns = dict[str, Column]
@@ -65,7 +66,7 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         if v is not None and f not in ("chart", "where") and (wrong := _field(chart, f, v, columns)):
             return wrong
     counts = chart == "bar" and d.get("stat") == "count"  # a count needs no number
-    if (y := d.get("y")) and columns[y].kind != "number" and not counts and d.get("style") != "bins":
+    if (y := d.get("y")) and columns[y].kind != "number" and not counts:
         return f'"y" has to be a number, {y} is {_a(columns[y])}.' + (' To count rows leave "y" out.' if chart == "bar" else "")
     if chart == "bar" and not y and d.get("stat") not in (None, "count"):
         return f'"stat": {d["stat"]} needs "y", a number. To count rows leave "stat" out.'
@@ -77,7 +78,7 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         return f'"x" has to be a time for {"a line" if chart == "line" else "per"}, {d["x"]} is {_a(columns[d["x"]])}.' + (' Use "bar".' if chart == "line" else ' Leave "per" out.')
     if d.get("per") and (own := columns[d["x"]].per) and WORDS["per"].index(d["per"]) < (*WORDS["per"], "quarter").index(own):
         return f'{d["x"]} only says the {own}, so "per" can\'t be {d["per"]}. Leave "per" out.'
-    where = d.get("where") or []
+    where = [] if d.get("where") is None else d["where"]
     if wrong := _where(where, columns):
         return wrong
     if long and (wrong := tall.wrong(d, long, *parameters(where, long, columns))):
@@ -131,24 +132,28 @@ def _where(where: object, columns: Columns) -> str:
             return f'"where": {json.dumps([col, op, v])} doesn\'t work. op is one of {", ".join(OPS)}; "in" takes a list, the others one value.'
         c = columns[col]
         for x in values:
-            if c.kind == "time" and re.search(r":\d\d.*(Z|[-+]\d\d:?\d\d)$", str(x)):
+            if c.kind == "time" and (at := _time(x)) and at.tzinfo:
                 return f'"where": write {json.dumps(x)} without a zone. The times of {col} are {c.zone or "as the file shows them, without a zone"}.'
             if c.kind == "number" and _number(x) is None or c.kind == "time" and _time(x) is None:
                 return f'"where": {col} is {_a(c)}, {json.dumps(x)} isn\'t. Write it like {"2026-01-31" if c.kind == "time" else "12.5"}.'
             if c.values is not None and c.kind == "category" and op in ("=", "!=", "in") and _text(x) not in c.values:
                 return f'"where": {col} never is {json.dumps(x)}.{_near(x, c.values)}'
-        if c.values is not None and not _left(where, col, columns):
+        if c.kind == "time" and len({len(str(x)) == 10 for x in values}) > 1:
+            return f'"where": {json.dumps(values)} mixes days and times. Give only days, such as 2026-01-31, or only times.'
+    for col, _, _ in where:  # once every filter is known to be right
+        if columns[col].values is not None and not _left(where, col, columns):
             return f'"where": no row is left, every filter has to hold at once. For several values of {col} use "in".'
     return ""
 
 
-def _number(x: object) -> float | None:
-    return float(x) if not isinstance(x, bool) and re.fullmatch(r"-?\d+(\.\d+)?([eE][-+]?\d+)?", str(x)) else None
+def _number(x: object) -> Decimal | None:
+    """Exact, since a serial number of 18 digits is no float."""
+    return Decimal(str(x)) if not isinstance(x, bool) and re.fullmatch(r"-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]{1,3})?", str(x)) and math.isfinite(float(str(x))) else None
 
 
 def _time(x: object) -> datetime.datetime | None:
     try:
-        return datetime.datetime.fromisoformat(str(x)).replace(tzinfo=None) if re.match(r"\d{4}-\d\d-\d\d", str(x)) else None
+        return datetime.datetime.fromisoformat(str(x)) if re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", str(x)) else None
     except ValueError:
         return None
 
@@ -195,6 +200,8 @@ def rows(where: list | None, columns: Columns) -> str:
                 raise duck.DataError("the filter hasn't been checked")
             told = [str(x) for x in values]  # as written: a serial number of 18 digits is no float
         elif c.kind == "time":
+            if any((at := _time(x)) is None or at.tzinfo for x in values):
+                raise duck.DataError("the filter hasn't been checked")
             days = all(len(str(x)) == 10 for x in values)  # a day is the whole day: up to the 30th has all of the 30th
             name = f"CAST({name} AS {'DATE' if days else 'TIMESTAMP'})"
             told = [f"{'DATE' if days else 'TIMESTAMP'} '{_time(x):{'%Y-%m-%d' if days else '%Y-%m-%d %H:%M:%S.%f'}}'" for x in values]

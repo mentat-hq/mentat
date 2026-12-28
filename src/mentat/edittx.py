@@ -96,6 +96,8 @@ def _start(cmd: list[str], root: Path, env: dict[str, str], timeout: float, canc
     if argv is None and sietch.stopped_working():
         raise OSError(sietch.stopped_why())
     try:
+        if argv and zones:
+            sietch.tell(zones, had)
         return stopping.run(argv or cmd, cwd=root, timeout=timeout, cancel=cancel, env=env, input=input)
     finally:
         if argv and zones and (said := sietch.settle(zones, had)) and ui is not None:
@@ -115,6 +117,17 @@ def ruff_bin(root: Path) -> str | None:
     return shutil.which("ruff")
 
 
+def _changeable(exe: str, root: Path, ui) -> bool:
+    """A command can change this program: it is in a folder of the project, by its name or by where that leads."""
+    from . import approvals
+    places = {x for b in (*_worktree_bases(root), *approvals._own_places(ui)) for x in (b, b.resolve())}
+    at, ways = os.path.abspath(exe), []
+    while at not in ways and len(ways) < 40:  # each link on the way there
+        ways += [at, os.path.realpath(at)]
+        at = os.path.abspath(os.path.join(os.path.dirname(at), os.readlink(at))) if os.path.islink(at) else at
+    return any(p in places for w in ways for p in Path(w).parents)
+
+
 def ruff_findings(root: Path, path: Path, content: str, ui=None, top: Path | None = None) -> list[tuple[str, str, int]]:
     """Run <20ms `ruff check --select F,E9` on Python content via stdin; returns [(code, msg, line)]."""
     if path.suffix != ".py" or not ruff_enabled():
@@ -128,7 +141,7 @@ def ruff_findings(root: Path, path: Path, content: str, ui=None, top: Path | Non
         cmd.append("--isolated")
     cmd.extend(["--stdin-filename", str(path), "-"])
     try:
-        if any(b.resolve() in (Path(exe).absolute(), *Path(exe).absolute().parents) for b in _worktree_bases(root)):  # a command can change it
+        if _changeable(exe, root, ui):
             r = _start(cmd, root, command_env(), RUFF_TIMEOUT, ui=ui, top=top, input=content, writes=False)
         else:
             r = subprocess.run(cmd, input=content, capture_output=True, text=True, timeout=RUFF_TIMEOUT, cwd=root if root.is_dir() else None)

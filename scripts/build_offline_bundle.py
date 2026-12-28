@@ -29,7 +29,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 WHL="$(ls "$DIR"/mentat-*.whl | head -n 1)"
 
 if command -v uv >/dev/null 2>&1; then
-  uv tool install --offline --no-index --find-links "$DIR" --force --link-mode=copy "$WHL"
+  uv tool install --offline --no-index --find-links "$DIR" --force --no-cache --link-mode=copy "$WHL"
 elif command -v python3 >/dev/null 2>&1; then
   python3 -m pip install --no-index --find-links "$DIR" --user --force-reinstall "$WHL" || {
     echo "This Python lets pip install nothing for your user. Copy uv to this computer (one file, https://github.com/astral-sh/uv/releases), then run this again." >&2

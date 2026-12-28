@@ -11,7 +11,7 @@ import json
 import time
 from pathlib import Path
 
-from . import outside, rewind
+from . import links, outside, rewind
 from . import worktree as worktree_mod
 
 STAYS = f"{rewind.RUNS[0].upper()}{rewind.RUNS[1:]}."
@@ -21,8 +21,10 @@ def forget(agent, orchestrator=None) -> None:
     """Drop what the chat being left allowed and, with a conductor, what it remembers."""
     if hasattr(agent.ui, "chat_rules"):
         agent.ui.chat_rules.clear()
+    agent.ui.edit_pending = False   # a question about this chat's message
     agent.ssh.clear_session()   # the list is ui.ssh_rules, which its workers share
     agent.access.session_ok.clear()
+    agent.access.named_ok.clear()
     agent.ws.forget_edits()     # /undo in the next chat must not take back this one's
     agent.checkpoints = []
     outside.follow(agent)
@@ -39,6 +41,16 @@ def mark(agent, orchestrator) -> None:
         agent.chat_record.worktree(None)
     else:
         agent.chat_record.worktree({**wt.to_dict(), "head": worktree_mod.head(wt)})
+
+
+def _of_project(info: dict, here: Path) -> bool:
+    """A chat works in its own project only, whatever its record says."""
+    try:
+        if "trees" in info:
+            return links.workspace(Path(info["path"])) == links.workspace(here)
+        return Path(info["home"]) == worktree_mod.toplevel(here)
+    except (KeyError, TypeError, ValueError, OSError, RuntimeError):
+        return False
 
 
 def _marked(info: dict | None) -> worktree_mod.Worktree | None:
@@ -71,11 +83,14 @@ def attach(agent, orchestrator, info: dict | None) -> None:
     """The conductor works for the chat that was just opened: it reports to its record and gets its worktree back."""
     if orchestrator is None:
         return
+    agent.conductor = orchestrator   # a change of mode reaches its run (modes.py)
     orchestrator.record = record = agent.chat_record
     orchestrator.chat_ws = agent.ws
     orchestrator.jobs = max([getattr(orchestrator, "jobs", 0), *(j.get("n", 0) for j in record.data["jobs"])])
     if getattr(orchestrator, "worktrees", False):
-        orchestrator._remember_worktree(_marked(info))
+        here = worktree_mod.project_of(agent.ws.root)
+        wt = _marked(info) if info and _of_project(info, here) else None
+        orchestrator._remember_worktree(wt)
 
 
 def _show(agent) -> None:
@@ -178,6 +193,9 @@ def set_ghost(agent, orchestrator, on: bool) -> None:
 
 
 def open_chat(agent, orchestrator, sid: str) -> None:
+    if agent.filed_chat(sid) is None:   # first: a ghost chat would be dropped for nothing
+        agent.ui.emit({"type": "error", "text": "Could not load selected session."})
+        return
     if _stays(agent, orchestrator):
         return
     if leave_ghost(agent, orchestrator):  # the ghost chat is dropped, as on New chat

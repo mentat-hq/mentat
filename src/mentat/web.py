@@ -11,6 +11,9 @@ and sends what `publish` gets to the page. Who gets in:
 - Everything but the empty page and its files needs the key. A tab gets it once, for a code that stands behind the #
   of the address (browsers don't send that part) and works one time, for two minutes. The next tab gets a new key and
   the old one ends. A key is never in an address, a cookie, a file or the environment.
+- After an update the page's program becomes the new version (`Door.hand`): the same process, which never lets go of its
+  port, so that nobody else can answer there meanwhile. Only then do the name and the key stay, and the open tab loads
+  itself again, once the new version has proved that it has the key. Both pass through memory, never through a file on the disk.
 
 `Bell` is how a second `mentat web`, or the app's icon, gets an address from the one that runs: a socket file that only
 this account can use, in the folder that Sietch hides from commands. No answer carries CORS headers, and every refusal
@@ -21,9 +24,11 @@ from __future__ import annotations
 
 import errno
 import fcntl
+import hmac
 import json
 import os
 import queue
+import re
 import secrets
 import socket
 import socketserver
@@ -42,6 +47,7 @@ PORTS = (6767, 7676)
 CODE_LIFE = 120  # seconds a one-time code works
 KEY_LIFE = 12 * 3600  # seconds a key works after its tab closed; an open tab keeps it
 MOST = 32  # connections at a time
+LEFT = "MENTAT_PAGE_LEFT"  # what the version before left: the numbers of the open file with the rest, the lock and the sockets
 SLOW = 20  # seconds a request may take to arrive
 MAX_BODY = 32 * 1024 * 1024  # a message with pictures in it; the page checks before it sends
 MAX_WAITING = 64 * 1024 * 1024  # characters a tab that stopped reading may fall behind
@@ -111,7 +117,7 @@ class Door(ThreadingHTTPServer):
     _six: socket.socket | None = None
 
     def __init__(self, page: Callable[[str, str], str], files: dict[str, bytes], on_message: Callable[[dict], None],
-                 wsl: bool = False, ports: tuple[int, ...] = PORTS):
+                 wsl: bool = False, ports: tuple[int, ...] = PORTS, left: dict | None = None):
         self.page, self.files, self.on_message, self.wsl = page, files, on_message, wsl
         self._key, self._used = "", 0.0
         self._codes: dict[str, float] = {}
@@ -119,6 +125,15 @@ class Door(ThreadingHTTPServer):
         self._places = threading.BoundedSemaphore(MOST)
         self._tab: _Tab | None = None
         self._closed = False
+        if left:
+            super().__init__((HOST, 0), _Request, bind_and_activate=False)
+            self.socket.close()
+            self.socket, *six = left["sockets"]
+            self._six = six[0] if six else None
+            self.server_address = self.server_name, self.server_port = self.socket.getsockname()
+            self.name, self._key, self._used = left["name"], left["key"], left["used"]
+            self._serve()
+            return
         for port in ports:
             try:
                 super().__init__((HOST, port), _Request)
@@ -132,6 +147,9 @@ class Door(ThreadingHTTPServer):
         else:
             raise PortsTaken(f"other programs use port {' and '.join(map(str, ports))}")
         self.name = f"m{secrets.token_hex(16)}.localhost:{self.server_port}"
+        self._serve()
+
+    def _serve(self) -> None:
         threading.Thread(target=self.serve_forever, args=(0.05,), name="mentat-web", daemon=True).start()
 
     def _hold_six(self) -> bool:
@@ -180,11 +198,31 @@ class Door(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
     def close(self) -> None:
+        self._end()
+        self.server_close()
+
+    def _end(self) -> tuple[str, float]:
+        """The key, and when it was used last: an open tab uses it all the time."""
         with self._lock:
-            self._closed, self._key = True, ""
+            self._closed, key, self._key = True, self._key, ""
+            used = self._used if self._tab is None else time.monotonic()
         self._show(None)
         self.shutdown()
-        self.server_close()
+        return key, used
+
+    def hand(self, lock: int, **more: object) -> str:
+        """End, but keep the port for the version that this process becomes next. Gives back what goes in
+        LEFT. Another version reads it (left_over): a change that an older or newer one would misread needs another `format`."""
+        self.publish({"type": "over", "again": True})
+        (key, used), end = self._end(), time.monotonic() + 3
+        for _ in range(MOST):  # until each answer is out
+            self._places.acquire(timeout=max(0.0, end - time.monotonic()))
+        sockets = [s.fileno() for s in (self.socket, self._six) if s]
+        file = os.memfd_create("mentat")
+        os.write(file, json.dumps({"format": 1, "name": self.name, "key": key, "used": used, **more}).encode())
+        for fd in (numbers := (file, lock, *sockets)):
+            os.set_inheritable(fd, True)
+        return " ".join(map(str, numbers))
 
     def address(self) -> str:
         """An address that opens the page once, within two minutes."""
@@ -202,6 +240,7 @@ class Door(ThreadingHTTPServer):
                 return None
             self._key, self._used = secrets.token_urlsafe(32), now
             key = self._key
+        self.publish({"type": "over"})
         self._show(None)
         return key
 
@@ -228,6 +267,13 @@ class Door(ThreadingHTTPServer):
                 self._tab, tab.lines = None, queue.SimpleQueue()  # its page is told the state when it opens again
                 line = None
             tab.lines.put(line)
+
+    def proof(self, asked: object) -> str | None:
+        """For a tab that waits for the version after its own. It sends its key only to who has it already."""
+        with self._lock:
+            if not self._key or not isinstance(asked, str) or not re.fullmatch("[0-9a-f]{64}", asked):
+                return None
+            return hmac.new(self._key.encode(), b"mentat page " + asked.encode(), "sha256").hexdigest()
 
     def _show(self, tab: _Tab | None) -> None:
         """One tab at a time: a new one ends the stream of the one before."""
@@ -338,14 +384,14 @@ class _Request(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if self._refused(post=True):
             return
-        if self.path != "/key" and not self.server.has_key(self._one("X-Mentat-Key") or ""):
+        if self.path not in ("/key", "/proof") and not self.server.has_key(self._one("X-Mentat-Key") or ""):
             return self._refuse()
         if self.path == "/events":
             self._clock.cancel()
             return self.server.stream(self.wfile.write, lambda: self._answer(200, kind="application/x-ndjson"))
         length = self._one("Content-Length") or ""
-        most = 1024 if self.path == "/key" else MAX_BODY
-        if self.path not in ("/key", "/send") or not (length.isascii() and length.isdigit()) or int(length) > most:
+        most = MAX_BODY if self.path == "/send" else 1024
+        if self.path not in ("/key", "/send", "/proof") or not (length.isascii() and length.isdigit()) or int(length) > most:
             return self._refuse()
         try:
             message = json.loads(self.rfile.read(int(length)))
@@ -356,8 +402,29 @@ class _Request(BaseHTTPRequestHandler):
         if self.path == "/send":
             self.server.on_message(message)
             return self._answer(204)
-        key = self.server.redeem(message.get("code"))
-        self._answer(200 if key else 403, json.dumps({"key": key}).encode() if key else b"", "application/json")
+        name, got = ("key", self.server.redeem(message.get("code"))) if self.path == "/key" else ("proof", self.server.proof(message.get("asked")))
+        self._answer(200 if got else 403, json.dumps({name: got}).encode() if got else b"", "application/json")
+
+
+def left_over() -> dict | None:
+    """What the version before left (Door.hand), if this process was that one a moment ago. {}: this one can't read it."""
+    numbers = [int(n) for n in os.environ.pop(LEFT, "").split() if n.isdecimal()]
+    if not numbers:
+        return None
+    try:
+        for fd in numbers:
+            os.set_inheritable(fd, False)  # not for the programs that this one starts
+        file, lock, *sockets = numbers
+        left = json.loads(os.pread(file, os.fstat(file).st_size, 0))
+        if left["format"] == 1 and sockets and all(isinstance(left[k], str) for k in ("name", "key")) and isinstance(left["used"], float):
+            os.close(file)
+            return {**left, "lock": lock, "sockets": [socket.socket(fileno=fd) for fd in sockets]}
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    for fd in numbers:  # the port and the lock are free again for a fresh start
+        with suppress(OSError):
+            os.close(fd)
+    return {}
 
 
 def told(answer: str | None) -> tuple[str, str, str]:
@@ -366,14 +433,18 @@ def told(answer: str | None) -> tuple[str, str, str]:
     return address, where, waits
 
 
+AGAIN = {"again": True}  # a mentat up to 0.2.1252 answers it with an address
+
+
 class Bell:
     """Only one mentat has it. `held` is False when another one does; `ask` gets an address from that one, and may name
     the folders it should show. The caller has made sure that the person trusts them."""
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, lock: int | None = None):
+        """`lock`: the open lock that the version before left to this one."""
         folder.mkdir(parents=True, exist_ok=True)
         self.path = folder / "web.sock"
-        self._lock = open(folder / "web.lock", "a")  # noqa: SIM115  (held as long as mentat runs)
+        self._lock = open(folder / "web.lock" if lock is None else lock, "a")  # noqa: SIM115  (held as long as mentat runs)
         try:
             fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.held = True
@@ -390,17 +461,19 @@ class Bell:
         finally:
             os.close(folder)
 
-    def answer(self, address: Callable[[list[str]], str]) -> None:
+    def answer(self, address: Callable[[list[str]], str], again: Callable[[], None] | None = None,
+               busy: Callable[[], object] = lambda: False) -> None:
+        """`again`: mentat was updated, and this process should become the new version, unless it is `busy`."""
         self.path.unlink(missing_ok=True)  # left by a mentat that was killed; we hold the lock
         self._listener = socket.socket(socket.AF_UNIX)
         with self._short() as path:
             self._listener.bind(path)
         os.chmod(self.path, 0o600)
         self._listener.listen(8)
-        threading.Thread(target=self._serve, args=(self._listener, address), name="mentat-bell", daemon=True).start()
+        threading.Thread(target=self._serve, args=(self._listener, address, again, busy), name="mentat-bell", daemon=True).start()
 
     @staticmethod
-    def _serve(listener: socket.socket, address: Callable[[list[str]], str]) -> None:
+    def _serve(listener: socket.socket, address: Callable[[list[str]], str], again: Callable[[], None] | None, busy: Callable[[], object]) -> None:
         while True:
             try:
                 caller, _ = listener.accept()
@@ -412,23 +485,30 @@ class Bell:
                     try:
                         caller.settimeout(5)
                         folders = json.loads(caller.makefile().readline(MAX_BODY) or "[]")
+                        if folders == AGAIN and again:
+                            caller.sendall(b"busy" if (no := busy()) else b"again")
+                            if not no:
+                                again()
+                            continue
                         caller.sendall(address(folders if isinstance(folders, list) else []).encode())
                     except Exception:  # noqa: BLE001, S110  (one bad caller must not end this thread)
                         pass
 
-    def ask(self, folders: Sequence[Path] = ()) -> str | None:
+    def ask(self, folders: Sequence[Path] = (), again: bool = False) -> str | None:
         try:
             with socket.socket(socket.AF_UNIX) as s, self._short() as path:
                 s.settimeout(10)
                 s.connect(path)
-                s.sendall(json.dumps([str(f) for f in folders]).encode() + b"\n")
+                s.sendall(json.dumps(AGAIN if again else [str(f) for f in folders]).encode() + b"\n")
                 return s.makefile().read() or None
         except OSError:
             return None
 
-    def close(self) -> None:
+    def close(self, hand: bool = False) -> None:
+        """`hand`: the lock stays with this process, for the version that it becomes."""
         if self._listener:
             self._listener.shutdown(socket.SHUT_RDWR)
             self._listener.close()
             self.path.unlink(missing_ok=True)
-        self._lock.close()
+        if not hand:
+            self._lock.close()

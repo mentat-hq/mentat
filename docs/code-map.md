@@ -34,7 +34,7 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 | The four modes, Auto's presets, skipped cards | `modes.py`, `presets.py`, `skipped.py` |
 | How much "always allow" remembers | `cmdrules.py` |
 | Files outside the project, credentials, `.env` | `access.py` |
-| What a command in the sandbox can see | `sietch.py`, `scope.py`, `boxsetup.py` |
+| What a command in the sandbox can see | `sietch.py`, `holds.py`, `scope.py`, `boxsetup.py` |
 | `git push` and `gh` beside the sandbox, trusted sites | `signin.py`, `sites.py`, `blocked.py` |
 | Secrets in a commit, private data going out | `secretscan.py`, `private.py` |
 | Database commands, uploads, other AI agents, pushes to main | `databases.py`, `uploads.py`, `plaincurl.py`, `other_agents.py`, `main_guard.py` |
@@ -43,7 +43,8 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 
 ## Other machines
 
-`ssh.py` has the hosts from `~/.ssh/config`, the rules for each (`decide()`), sessions, prompts and long jobs. More: [ssh.md](ssh.md).
+`ssh.py` has the hosts from `~/.ssh/config`, the rules for each (`decide()`), sessions, prompts and long jobs. `remoteread.py` knows
+which commands only look and run there without a card. More: [ssh.md](ssh.md).
 
 ## The page
 
@@ -53,10 +54,13 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 | The agent behind the page, what the page may ask it (`_from_page`) | `webhost.py` |
 | Projects, files and changes, settings, engine and updates, notifications | `webprojects.py`, `webfiles.py`, `websettings.py`, `webengine.py`, `webnotify.py` |
 | Saving from the editor | `filesave.py` |
+| The terminal: your shell in the sandbox, the button to your own terminal | `terminal.py`, `ownterminal.py` |
+| What the terminal suggests while you type | `completions.py`, its data is made by `scripts/dev/completions.py` |
 | What it remembers between starts | `webstate.py` |
 | The icon in your apps, the start with the computer | `starter.py` |
 | The window: tabs, file tree, editor, menus | `ui/src/app/` |
 | The code editor | `ui/src/editor/` |
+| The terminal beside the chat, its screen (xterm.js), its commands | `ui/src/app/Terminal.tsx`, `ui/src/term/` |
 | The chat: cards, composer, run lines | `ui/src/panel/`, its parts in `ui/src/shared/chat/` |
 | The view of one worker | `ui/src/worker/` |
 | Settings | `ui/src/settings/` |
@@ -65,7 +69,7 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 **Changing it.** `ui/` is Solid 2.0 and TSX.
 
 - Run `npm ci --ignore-scripts --prefix ui` once, then `node ui/build.mjs` after each change (`--watch` while you work).
-- Three files in `src/mentat/page/` are compiled and committed: `app.js`, `views.js` and `editor.min.js`. CI compares them with the source, so never edit or merge
+- Four files in `src/mentat/page/` are compiled and committed: `app.js`, `views.js`, `editor.min.js` and `term.min.js`. CI compares them with the source, so never edit or merge
   them by hand, build again. The other files there are written by hand.
 - In `ui/src/panel/`, `on.ts` takes the messages in and `store.ts` holds all shared state. Change it only with `put()`, from handlers, never in a component's
   body or an effect.
@@ -78,7 +82,7 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 |---|---|
 | Every `mentat` command and its options | `cli.py` |
 | The chat, its input box, its menus | `termchat.py`, `tui.py`, `screen.py`, `menu.py` |
-| Slash commands | `commands.py`, `msgcmds.py`, `resume.py` |
+| Slash commands | `commands.py`, `allowed.py`, `msgcmds.py`, `resume.py` |
 | How answers and questions are drawn | `answer.py`, `asking.py`, `replytext.py`, `banner.py` |
 | Pipes and small windows | `plain.py` |
 | `mentat demo` and its tour | `demo.py`, `demo_files.py`, `tour.py` |
@@ -93,12 +97,12 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 | The model list and downloads | `sources.py`, `model_sources.json`, `dockerhub.py` |
 | Sharing the graphics card with other jobs | `gputurn.py`, `gpuqueue.py` ([queue](gpu-queue.md)) |
 | Settings, saved folders closed to other accounts | `settings.py`, `ownfolders.py` |
-| Updates, trying a pull request beside your mentat | `release.py`, `daemons.py`, `devchannel.py` |
+| Updates, trying a pull request beside your mentat | `release.py`, `updates.py`, `daemons.py`, `devchannel.py` |
 | Windows, offline mode, removing Ollama | `windows.py`, `offline.py`, `ollama_removal.py` |
 
 ## Data
 
-`src/mentat/erg/` reads data files and SQL Server and computes statistics and chart points. Nothing in the chat uses it yet.
+`src/mentat/erg/` reads data files and SQL Server and computes statistics, chart points and the text of a chart (`mentat chart`, docs/group-comparison.md). Nothing in the chat uses it yet.
 
 ## Tests and tools
 

@@ -10,6 +10,7 @@ import hashlib
 import ipaddress
 import json
 import os
+import posixpath
 import re
 import secrets
 import shlex
@@ -20,7 +21,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import access, stopping
+from . import access, remoteread, stopping
 from .cmdrules import command_prefix, covers, names_no_action, stays_with_more_words
 
 DEFAULT_SSH_USERS_PATH = Path.home() / ".config" / "mentat" / "ssh_users.json"
@@ -206,143 +207,13 @@ def add_host_ask(alias: str, rule: str, path: Path | None = None) -> None:
 
 # ---------- what a remote command does ----------
 
-# Programs that only look. Some only with certain subcommands (None = any subcommand).
-_READ_PROGS = {
-    "cat", "head", "tail", "less", "more", "ls", "ll", "stat", "file", "wc", "grep", "egrep", "fgrep", "zgrep",
-    "rg", "du", "df", "free", "uptime", "uname", "whoami", "id", "groups", "ps",
-    "pgrep", "pstree", "top", "ss", "netstat", "lsblk", "blkid", "findmnt", "dmesg",
-    "sensors", "nvidia-smi", "which", "type", "echo", "printf", "sort", "uniq", "cut", "tr",
-    "column", "nl", "md5sum", "sha256sum", "readlink", "realpath", "dirname", "basename", "tree", "lscpu",
-    "lsusb", "lspci", "lsof", "last", "w", "who", "getent", "dig", "host", "nslookup", "ping", "true",
-    "test", "[", "sleep", "vmstat", "iostat", "uptime", "journalctl", "find", "sed", "zcat", "jq", "diff", "cmp",
-}
-_READ_SUBCMDS = {
-    "systemctl": {"status", "is-active", "is-enabled", "is-failed", "list-units", "list-unit-files",
-                  "list-timers", "list-sockets", "show", "cat", "--failed"},
-    "service": None,  # checked below: only `service NAME status`
-    "docker": {"ps", "logs", "inspect", "images", "version", "info", "top", "port", "stats", "events", "diff"},
-    "podman": {"ps", "logs", "inspect", "images", "version", "info", "top", "port", "stats"},
-    "ip": {"addr", "a", "address", "route", "r", "link", "l", "neigh", "n", "-br", "-4", "-6", "-s", "-c"},
-    "zpool": {"status", "list", "iostat", "get"},
-    "zfs": {"list", "get"},
-    "git": {"status", "log", "diff", "show", "branch", "remote", "rev-parse"},
-    "apt": {"list", "show", "policy", "search"},
-    "dpkg": {"-l", "-s", "-L", "--list", "--status"},
-    "rpm": {"-q", "-qa", "-qi", "-ql"},
-    "tmux": {"ls", "list-sessions", "capture-pane", "has-session"},
-    "kubectl": {"get", "describe", "logs", "top", "version"},
-}
-_DOCKER_COMPOSE_READ = {"ps", "logs", "config", "images", "top", "version", "ls"}
-_SAFE_REDIRECT = re.compile(r"^(?:[12]?>/dev/null|[12]?>&[12]|2>&1)$")
-
-
-def _split_commands(command: str) -> list[list[str]] | None:
-    """The simple commands of a pipe or && / || / ; chain as word lists, or None when the text does more
-    (writes a file, substitutes a command, runs in the background, spans lines)."""
-    if not command.strip() or "\n" in command or "`" in command or "$(" in command or "<(" in command:
-        return None
-    try:
-        lex = shlex.shlex(command, posix=True, punctuation_chars="|&;<>")
-        lex.whitespace_split = True
-        words = list(lex)
-    except ValueError:
-        return None
-    out: list[list[str]] = [[]]
-    i = 0
-    while i < len(words):
-        w = words[i]
-        if w in ("|", "||", "&&", ";"):
-            out.append([])
-        elif w in (">", ">>", ">&", "2>", "&>", "<", "&", "|&"):
-            # only `>/dev/null`, `2>&1` style redirects are harmless
-            nxt = words[i + 1] if i + 1 < len(words) else ""
-            prev = out[-1][-1] if out[-1] else ""
-            if w == ">" and nxt == "/dev/null":
-                i += 2
-                continue
-            if w in (">&",) and nxt in ("1", "2"):
-                if prev in ("1", "2"):
-                    out[-1].pop()
-                i += 2
-                continue
-            if w == ">" and prev in ("1", "2") and nxt == "/dev/null":
-                out[-1].pop()
-                i += 2
-                continue
-            return None
-        else:
-            out[-1].append(w)
-        i += 1
-    cmds = [c for c in out if c]
-    # shlex splits `2>&1` into 2, >&, 1 (handled above); `>&2` at the start of a word likewise.
-    return cmds if cmds and len(cmds) == len([c for c in out]) else None
-
-
-def _strip_sudo(words: list[str]) -> list[str]:
-    if words and words[0] == "sudo":
-        rest = words[1:]
-        while rest and rest[0].startswith("-"):
-            flag = rest.pop(0)
-            if flag in ("-u", "-g", "-p", "-C", "-h", "-U") and rest:
-                rest.pop(0)
-        return rest
-    return words
-
-
-def _simple_read_only(words: list[str]) -> bool:
-    words = _strip_sudo(words)
-    if not words:
-        return False
-    prog = words[0].rsplit("/", 1)[-1]
-    args = words[1:]
-    if prog in ("sed",):
-        return not any(a.startswith(("-i", "--in-place")) or a in ("-e",) for a in args) and \
-            not any(re.search(r"(^|;)\s*[0-9,$]*\s*[wWe]\b", a) for a in args if not a.startswith("-"))
-    if prog == "find":
-        return not any(a in ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf",
-                             "-fls") for a in args)
-    if prog == "journalctl":
-        return not any(a.startswith(("--vacuum", "--rotate", "--flush", "--sync", "--relinquish", "--setup-keys"))
-                       for a in args)
-    if prog in ("mount",):
-        return not args
-    if prog in ("tail",):
-        return "-f" not in args and "--follow" not in args and "-F" not in args
-    if prog in ("top",):
-        return "-b" in args
-    if prog in ("ping",):
-        return "-c" in args
-    if prog == "hostname":
-        return all(a in ("-f", "-i", "-I", "-s", "-d", "-A") for a in args)
-    if prog == "date":
-        return not any(a.startswith(("-s", "--set")) for a in args)
-    if prog in ("timedatectl", "hostnamectl"):
-        return not args or args[0] in ("status", "show")
-    if prog in _READ_PROGS:
-        return True
-    if prog == "service":
-        return len(args) == 2 and args[1] == "status" or args == ["--status-all"]
-    if prog in ("docker", "podman") and args[:1] == ["compose"]:
-        sub = [a for a in args[1:] if not a.startswith("-")]
-        return bool(sub) and sub[0] in _DOCKER_COMPOSE_READ
-    if prog in _READ_SUBCMDS:
-        subs = _READ_SUBCMDS[prog] or set()
-        first = next((a for a in args if not a.startswith("-") or a in subs), None)
-        if prog == "ip":
-            pos = [a for a in args if not a.startswith("-")]
-            return not pos or (pos[0] in subs and (len(pos) == 1 or pos[1] in ("show", "list", "ls", "get")))
-        return first in subs
-    return False
-
-
-_ASKS_OTHERS = re.compile(r"\b(?:dig|host|nslookup|getent|ping|whois|traceroute)\b|\bsort\b[^|;&]*\s--co")  # a name they look up can carry text
+_ASKS_OTHERS = re.compile(r"\b(?:dig|host|nslookup|getent|ping|whois|traceroute)\b")  # a name they look up can carry text
 
 
 def is_read_only(command: str) -> bool:
     """True when every part of the command only looks (status, logs, listing files): safe to run on a host
     without a card. Anything mentat can't see through (redirects to files, $(...), background) is not."""
-    cmds = _split_commands(command)
-    return bool(cmds) and all(_simple_read_only(c) for c in cmds)
+    return bool(command.strip()) and not remoteread.not_just_looking(command)
 
 
 # Remote commands that ask every time, on every host, even with a saved rule. (pattern, why)
@@ -357,7 +228,7 @@ _REMOTE_ALWAYS_ASK = [
     (re.compile(r"\b(?:iptables|ip6tables|nft|ufw|firewall-cmd)\b"), "changes the firewall"),
     (re.compile(r"\bzfs\s+(?:destroy|rollback)\b|\bzpool\s+(?:destroy|labelclear|offline|detach)\b|\blvremove\b|\bvgremove\b|\bpvremove\b|\bfdisk\b|\bparted\b"),
      "changes disks or pools"),
-    (re.compile(r"\b(?:userdel|usermod|passwd|chpasswd|visudo|deluser|adduser|useradd)\b"), "changes accounts"),
+    (re.compile(r"\b(?:userdel|usermod|(?<!/etc/)passwd|chpasswd|visudo|deluser|adduser|useradd)\b"), "changes accounts"),
     (re.compile(r"\bcrontab\s+-r\b"), "deletes the crontab"),
     (re.compile(r"\b(?:apt|apt-get|dnf|yum|pacman|zypper|apk)\s+(?:remove|purge|autoremove|erase|del|-R)\b"),
      "removes packages"),
@@ -373,7 +244,11 @@ _REMOTE_SECRET = re.compile(
 
 
 def remote_secret(text: str) -> bool:
-    return bool(_REMOTE_SECRET.search(" " + (text or "")))
+    return _named_secret(text or "") or remoteread.names_secret(text or "", _named_secret)
+
+
+def _named_secret(text: str) -> bool:
+    return bool(_REMOTE_SECRET.search(" " + text) or "/" in text and _REMOTE_SECRET.search(" " + posixpath.normpath(text)))
 
 
 def remote_always_ask(command: str) -> str:
@@ -392,7 +267,7 @@ def remote_always_ask(command: str) -> str:
 
 def remote_prefix(command: str) -> str:
     """The rule "Always" saves for a simple remote command (docker restart, make), else ""."""
-    cmds = _split_commands(command)
+    cmds = remoteread.split(command)
     if not cmds or len(cmds) != 1:
         return ""
     w = cmds[0]
@@ -407,7 +282,7 @@ def _rule_covers(rule: dict, command: str) -> bool:
     if rule.get("kind") == "exact":
         return " ".join(str(rule.get("rule", "")).split()) == cmd
     pre = " ".join(str(rule.get("rule", "")).split())
-    cmds = _split_commands(command)
+    cmds = remoteread.split(command)
     return bool(cmds) and len(cmds) == 1 and (cmd == pre or cmd.startswith(pre + " ")) and \
         covers(pre, command) and not names_no_action(pre)
 
@@ -691,11 +566,11 @@ class SSHManager:
             return {"action": "ask", "remember": {"why": f"Asks every time: {why}"}}
         why = remote_always_ask(text)
         host_ask = next((a for a in r["ask"] if " ".join(text.split()) == a or " ".join(text.split()).startswith(a + " ")
-                         or any(" ".join(c) == a or " ".join(c).startswith(a + " ") for c in (_split_commands(text) or []))), "")
+                         or any(" ".join(c) == a or " ".join(c).startswith(a + " ") for c in (remoteread.split(text) or []))), "")
         ro = is_read_only(text)
         if mode == "read-only" and not ro:
             return {"action": "refuse", "why": f"{alias} is read-only (Hosts view): only commands that look "
-                    f"(status, logs, ls, cat) run there. Nothing ran."}
+                    f"(status, logs, ls, cat) run there. Not known as one: {remoteread.not_just_looking(text)[:120]}. Nothing ran."}
         if mode == "ask":
             return {"action": "ask", "remember": {"why": f"Asks every time: {why or alias + ' asks for everything'}"}}
         if why:
@@ -877,9 +752,11 @@ class SSHManager:
             out = self._exec(host, command, timeout, run_id, self.cancel if stoppable else None)
             if not ACTIVITY.was_stopped(run_id):
                 return out
-        except stopping.Stopped:
+        except (stopping.Stopped, KeyboardInterrupt) as e:
             # Only our ssh is gone: the command on the host goes on until it is killed there.
             self.kill_there(host, run_id, wait=False)
+            if isinstance(e, KeyboardInterrupt):  # Ctrl+C in the plain terminal chat ends the run, not only this step
+                raise
         finally:
             ACTIVITY.remove(run_id)
             self.as_root.pop(run_id, None)
@@ -910,6 +787,8 @@ class SSHManager:
         while True:
             if ACTIVITY.stopping(run_id):  # while a card was open: what was typed there starts nothing
                 return ""
+            if self.cancel is not None and self.cancel.is_set():  # the same for the main Stop, also for what it lets finish once it runs
+                return f"STOPPED by the person before it ran on {host}. Nothing ran."
             try:
                 res = self._run(host, sent, timeout, stdin, cancel)
             except subprocess.TimeoutExpired:
@@ -973,7 +852,7 @@ class SSHManager:
         launch = (f"mkdir -p {d} && chmod 700 {d} && if command -v tmux >/dev/null 2>&1; then tmux new-session -d -s mentat-{job} "
                   f"{shlex.quote('exec ' + inner)}; else nohup setsid {inner} >/dev/null 2>&1 < /dev/null & fi; echo started")
         out = self.remote_exec(host, launch, timeout=30, track=False)
-        if out.startswith(("FAILED", "NOT RUN", "REFUSED", "TIMED OUT")):
+        if out.startswith(("FAILED", "NOT RUN", "REFUSED", "TIMED OUT", "STOPPED")):
             raise OSError(out)
         item = {"id": job, "host": host, "what": " ".join(command.split())[:160], "kind": "job", "since": int(time.time())}
         if "sudo" in command:
@@ -1026,5 +905,5 @@ class SSHManager:
     def remote_write(self, host: str, path: str, content: str) -> str:
         b64 = base64.b64encode(content.encode("utf-8")).decode("ascii")
         qpath = shlex.quote(path)
-        cmd = f"mkdir -p $(dirname {qpath}) && printf '%s' {shlex.quote(b64)} | base64 -d > {qpath}"
+        cmd = f"mkdir -p \"$(dirname {qpath})\" && printf '%s' {shlex.quote(b64)} | base64 -d > {qpath}"
         return self.remote_exec(host, cmd, stoppable=False)  # a write cut in the middle would leave half a file

@@ -220,7 +220,12 @@ def test_other_words_have_none_but_numbers_in_them_count(words):
     assert columns.in_order(sorted(want)) == (want, False)
 
 
-def test_what_a_column_is_used_for(seen):
+def test_what_the_columns_of_a_file_are_used_for(seen):
     t, _ = seen("uses", {"size": ["S", "L", "M"] * 5, "tool": ["T10", "T2", "T1"] * 5, "bin": ["1", "2", "3"] * 5, "n": [str(i) for i in range(15)], "nm": ["1.5", "2", "3"] * 5, "day": ["2026-11-02"] * 15})
     assert [c.use for c in t.columns.values()] == ["ordered", "unordered", "ordered", "measured", "measured", "date"]
     assert t.columns["tool"].values == ["T1", "T2", "T10"] and t.notes == ["size: its values were put in the order S, M, L"]
+
+
+@pytest.mark.parametrize("kind, whole, different, ranked, use", [("number", True, 12, False, "ordered"), ("number", True, 13, False, "measured"), ("number", False, 3, False, "measured"), ("time", False, 3, False, "date"), ("category", False, 3, True, "ordered"), ("category", False, 3, False, "unordered")])
+def test_what_a_column_is_used_for(kind, whole, different, ranked, use):
+    assert columns.Column(kind, whole, different, 0, "", "", None, ranked=ranked).use == use

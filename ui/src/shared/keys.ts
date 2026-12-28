@@ -4,6 +4,7 @@ export interface Key {
   act: string;
   keys: string;  // as VS Code writes them; ctrl is Cmd on a Mac
   code: string;
+  ctrl?: true;  // Ctrl on a Mac too
   box?: true;  // only while the message box has the keyboard: elsewhere the key means something else
 }
 export const KEYS: readonly Key[] = [
@@ -25,21 +26,31 @@ export const KEYS: readonly Key[] = [
   { act: "tab-back", keys: "ctrl+shift+t", code: "workbench.action.reopenClosedEditor" },
   ...Array.from({ length: 9 }, (_, i): Key => ({ act: `tab-${i + 1}`, keys: `alt+${i + 1}`, code: `workbench.action.openEditorAtIndex${i + 1}` })),
   { act: "column", keys: "ctrl+alt+b", code: "workbench.action.toggleAuxiliaryBar" },
+  { act: "terminal", keys: "ctrl+`", code: "workbench.action.terminal.toggleTerminal", ctrl: true },
   { act: "part", keys: "f6", code: "workbench.action.focusNextPart" },
 ];
 
-interface Press { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; getModifierState(name: string): boolean }
+interface Press { key: string; code: string; keyCode: number; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; getModifierState(name: string): boolean }
+
+/** What a key is called in the table. The letter itself doesn't do: a Russian or Hebrew keyboard types others, a French one
+ *  types & and é where 1 and 2 are, a Mac with Option types ¡. The browser's keyCode has the layout worked in, as in VS Code. */
+function names(e: Pick<Press, "key" | "code" | "keyCode">): string[] {
+  if (e.code === "Backquote") return [e.key, "`"];  // by its place, left of the 1: elsewhere it is ^ or ² and often dead
+  const typed = e.key.toLowerCase().replace(/^arrow/, ""), n = e.keyCode;
+  const known = n === 188 ? "," : n === 190 ? "." : (n >= 65 && n <= 90) || (n >= 48 && n <= 57) ? String.fromCharCode(n).toLowerCase() : "";
+  if (known || /^[ -~]$/.test(typed)) return [typed, known];
+  return [typed, e.code.toLowerCase().replace(/^(key|digit)/, "").replace("period", ".").replace("comma", ",")];  // where it stands, as for the Turkish ı
+}
+/** Whether this is the key of a letter, on any keyboard. */
+export const isKey = (e: Pick<Press, "key" | "code" | "keyCode">, letter: string): boolean => names(e).includes(letter);
 
 /** The action of a key press. */
 export function actOf(e: Press, box: boolean, mac: boolean): string {
   if (e.getModifierState("AltGraph")) return "";  // with it people type letters, and Windows calls that Ctrl+Alt
-  const [main, other] = mac ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey];
-  if (other) return "";
-  // With Alt or Shift the key can be another letter: then where it stands counts.
-  const names = [e.key.toLowerCase().replace(/^arrow/, ""), e.code.toLowerCase().replace(/^key/, "").replace("period", ".").replace("comma", ",")];
+  const called = names(e);
   return KEYS.find((k) => {
-    const parts = k.keys.split("+"), key = parts.at(-1) ?? "";
-    return (names[0] === key || ((e.altKey || e.shiftKey) && names[1] === key)) && (box || !k.box)
+    const parts = k.keys.split("+"), key = parts.at(-1) ?? "", [main, other] = mac && !k.ctrl ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey];
+    return !other && called.includes(key) && (box || !k.box)
       && main === parts.includes("ctrl") && e.altKey === parts.includes("alt") && e.shiftKey === parts.includes("shift");
   })?.act ?? "";
 }
@@ -49,6 +60,6 @@ export function withKey(tip: string, act: string, mac: boolean): string {
   const k = KEYS.find((x) => x.act === act);
   if (!k) return tip;
   const parts = k.keys.split("+").map((p) => p.charAt(0).toUpperCase() + p.slice(1));
-  const signs: Record<string, string> = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧" };
+  const signs: Record<string, string> = { Ctrl: k.ctrl ? "⌃" : "⌘", Alt: "⌥", Shift: "⇧" };
   return `${tip} (${mac ? parts.map((p) => signs[p] ?? p).join("") : parts.join("+")})`;
 }

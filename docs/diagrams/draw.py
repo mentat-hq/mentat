@@ -205,7 +205,7 @@ def command(theme: str) -> Picture:
     p.arrow((626, 196), (724, 196))
     p.label(675, 172, "the push or", "gh call itself")
     p.arrow((626, 224), (674, 224), (674, 344), (724, 344))
-    p.label(684, 280, "once you allowed them: docker, ssh,", "AI agents, exact commands", anchor="start")
+    p.label(684, 280, "once you allowed them: docker,", "kubectl, ssh, AI agents", anchor="start")
     p.arrow((546, 240), (546, 326))
     p.label(536, 288, "asks", anchor="end")
     p.arrow((626, 370), (724, 370))

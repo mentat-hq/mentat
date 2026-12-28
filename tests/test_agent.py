@@ -744,6 +744,19 @@ def test_commit_trailer_in_real_commit(tmp_path):
     assert "mentat adds the test results" in a.messages[0]["content"]  # PR text: the harness adds attribution
 
 
+def test_a_made_up_credit_goes_when_credit_is_off():
+    from mentat import workspace
+    who = "Co-Authored-By: mentat (worker) <noreply@mentat.local>"
+    for made_up, want in ((f'git commit -m "x" -m "{who}"', 'git commit -m "x"'), (f"git commit --trailer '{who}' -m x", "git commit -m x"),
+                          (f'git commit -m "x\n\n{who}" && git push', 'git commit -m "x" && git push'), (f"git commit -F- <<'E'\nx\n\n{who}\nE", "git commit -F- <<'E'\nx\nE"),
+                          ('git commit -m "x\n\nCo-Authored-By: Ann <a@b.c>"', 'git commit -m "x\n\nCo-Authored-By: Ann <a@b.c>"'), (f"grep '{who}' a", f"grep '{who}' a"),
+                          (f'git commit -m "{who}"', f'git commit -m "{who}"'), ('git commit -m x -m "Co-Authored-By: Mentat Jones <m@j.org>"',) * 2,
+                          (f"cat > a <<'E'\n{who}\nE\ngit commit -am x", f"cat > a <<'E'\n{who}\nE\ngit commit -am x"),
+                          (f"git commit -m x && cat > a <<'E'\nb\n{who}\nE",) * 2,
+                          (f'git commit -m x --trailer "{who[:-1]}\\">"',) * 2):
+        assert workspace.without_credit(made_up) == want
+
+
 def test_no_attribution(tmp_path):
     a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), attribution=False)
     assert a.ws.attribution == "" and "Generated with mentat" not in a.messages[0]["content"]
@@ -1318,6 +1331,63 @@ def test_retry_while_compacting_asks_for_the_summary_again(tmp_path: Path, monke
     assert a.run("inspect f.py") == "done"
     assert len(summaries) == 2 and summaries[0] == summaries[1]
     assert not any(m["content"] == summaries[0] for m in a.messages)  # asked twice, left in the chat never
+
+
+def test_the_engine_may_go_away_while_the_chat_is_shortened(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, auto_checks=False)
+    a.ws.branch_guard = False
+    a.messages += [{"role": "user" if i % 2 == 0 else "assistant", "content": f"old {i}"} for i in range(6)]
+    summaries, waited = [], []
+
+    def fake_chat():
+        if a.condensing:
+            summaries.append(1)
+            if len(summaries) == 1:
+                raise ConnectionResetError("reset")
+            return {"role": "assistant", "content": "- nothing yet"}
+        if not summaries:
+            a.last_prompt_tokens = 90000
+            return _call("run_command", command="echo hi")
+        return {"role": "assistant", "content": "done"}
+
+    monkeypatch.setattr(a, "chat", fake_chat)
+    monkeypatch.setattr(a, "_wait_for_ollama", waited.append)
+    assert a.run("go") == "done"
+    assert len(waited) == 1 and len(summaries) == 2
+
+    def full(*_a, **_k):
+        raise OSError(28, "disk full")
+
+    monkeypatch.setattr(agent.guards, "condense", full)   # no outage: waiting for the engine would not help
+    summaries.clear()
+    with pytest.raises(OSError, match="disk full"):
+        a.run("go on")
+    assert len(waited) == 2 and len(summaries) == 2   # the first is the reset above, once more
+
+
+def test_the_last_lines_of_a_long_command_reach_the_model(tmp_path: Path, monkeypatch):
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, auto_checks=False)
+    a.ws.branch_guard = False
+    line = "seq 1 4000; echo 'a warning: old'; echo '3 failed, 9 passed'; exit 1"
+    replies = iter([_call("run_command", command=line), {"role": "assistant", "content": "done"}])
+    monkeypatch.setattr(a, "chat", lambda: next(replies))
+    a.run("test it")
+    got = next(m["content"] for m in a.messages if m.get("role") == "tool")
+    assert got.startswith("FAILED (exit code 1)\n...(earlier output cut)...\n")
+    assert "\n4000\na warning: old\n3 failed, 9 passed" in got and "NOTE: this output contains warnings" in got
+    assert len(got) < agent.MAX_TOOL_OUTPUT + 1000
+
+
+def test_a_command_keeps_both_ends_and_a_file_its_start():
+    again = "It needs your sign-in.\nFirst run's output:\n" + "a" * 1500 + "\n\nAfter asking: FAILED (exit code 2)\n"
+    text = again + "x" * 30_000 + "\nthe end"
+    for tool in ("run_command", "remote_exec"):
+        got = agent.fit_result(tool, text)
+        assert got.startswith(again + "...(output cut here)...\nx") and got.endswith("x\nthe end")
+        assert len(got) < agent.MAX_TOOL_OUTPUT + 3000
+    assert len(agent.fit_result("run_command", "x" * 30_000)) < agent.MAX_TOOL_OUTPUT + 3000   # one line without an end
+    assert agent.fit_result("read_file", text) == text[:agent.MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
 
 
 def test_same_read_suggests_search_and_range(tmp_path: Path, monkeypatch):

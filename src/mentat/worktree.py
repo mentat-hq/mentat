@@ -29,7 +29,7 @@ _NO_RECURSE = ("-c", "submodule.recurse=false")
 
 def git(cwd: Path, *args: str, timeout: int = 30) -> tuple[int, str]:
     try:
-        r = subprocess.run(sietch.git_words(args, cwd), cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(sietch.git_words(args, cwd), cwd=cwd, capture_output=True, text=True, errors="surrogateescape", timeout=timeout)   # a file's name can be any bytes
     except (OSError, subprocess.SubprocessError) as e:
         return 1, str(e)
     return r.returncode, (r.stdout if r.returncode == 0 else (r.stderr or r.stdout)).strip()
@@ -107,6 +107,11 @@ def head(wt: Worktree) -> "str | dict[str, str]":
     return git(wt.path, "rev-parse", "HEAD")[1] if isinstance(wt, Worktree) else wt.heads()
 
 
+def heads(wt: Worktree) -> dict[Path, tuple[str, str]]:
+    """Each of its worktrees, by folder: its repository's name and the commit it stands at."""
+    return {t.path: (t.home.name, git(t.path, "rev-parse", "HEAD")[1]) for t in ([wt] if isinstance(wt, Worktree) else wt.each().values())}
+
+
 def parts(wt: "Worktree | None", root: Path) -> list[tuple[str, Path, str]]:
     """[(project, its folder, the commit it started from)]. "" is mentat's folder itself, `root` when there is no worktree."""
     if wt is None or isinstance(wt, Worktree):
@@ -165,6 +170,56 @@ def _branch(top: Path, name: str) -> tuple[str, str]:
     return (found[0], "") if found else ("", f"branch '{name}' not found")
 
 
+def _submodules(at: Path) -> dict[str, str]:
+    """{folder: commit} of the submodules in the index there."""
+    lines = git(at, "ls-files", "-s", "-z")[1].split("\0")
+    return {name: head.split()[1] for head, _, name in (ln.partition("\t") for ln in lines) if head.startswith("160000 ")}
+
+
+def _moved_submodules(top: Path) -> dict[str, str]:
+    """The submodules that stand at another commit than HEAD names, or are new. `git stash create` leaves them out."""
+    now = _submodules(top)
+    for name in now:
+        code, out = git(top / name, "rev-parse", "--show-toplevel", "HEAD") if (top / name / ".git").exists() else (1, "")
+        if code == 0 and Path(out.splitlines()[0]).resolve() == (top / name).resolve():   # else git answered for the project around it
+            now[name] = out.splitlines()[-1]
+    if not now:
+        return {}
+    had = {name: head.split()[2] for head, _, name in (ln.partition("\t") for ln in git(top, "ls-tree", "-z", "HEAD", "--", *now)[1].split("\0")) if name}
+    return {name: sha for name, sha in now.items() if had.get(name) != sha}
+
+
+def _stage_submodules(at: Path, moved: dict[str, str]) -> None:
+    for name, sha in moved.items():
+        git(at, "update-index", "--add", "--replace", "--cacheinfo", f"160000,{sha},{name}")
+
+
+def _work_in_submodules(at: Path) -> bool:
+    """Are there changes inside a submodule that was filled there? They are in no undo point. Asked in the sandbox, since git then
+    also runs in the submodules; without one the answer is yes."""
+    if not any((at / name / ".git").exists() for name in _submodules(at)):
+        return False
+    from . import approvals
+    try:
+        argv = approvals.sandbox_argv("git status --porcelain --untracked-files=normal --ignore-submodules=none", [at.resolve()], at.resolve(), apart=True)
+        r = argv and subprocess.run(argv, cwd=at, capture_output=True, timeout=60)
+        return not r or bool(r.returncode or r.stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        return True
+
+
+def submodule_env(wt: "Worktree | None", env: dict[str, str]) -> dict[str, str]:
+    """For a command there: with `submodule.recurse` on, `git reset --hard` breaks the empty folder of a submodule, and then git in the worktree.
+    Not once a submodule is filled: that one has to follow, or the next undo point takes its new commit back."""
+    each = [] if wt is None else [wt] if isinstance(wt, Worktree) else wt.each().values()
+    named = [(t.path / ln.partition("\n")[2] / ".git").exists() for t in each if (t.path / ".gitmodules").is_file()
+             for ln in git(t.path, "config", "-f", ".gitmodules", "-z", "--get-regexp", r"^submodule\..*\.path$")[1].split("\0") if ln]
+    if not named or any(named):
+        return {}
+    n = int(have) if (have := env.get("GIT_CONFIG_COUNT", "")).isdigit() else 0
+    return {"GIT_CONFIG_COUNT": str(n + 1), f"GIT_CONFIG_KEY_{n}": "submodule.recurse", f"GIT_CONFIG_VALUE_{n}": "false"}
+
+
 def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree | None, str]:
     """A new worktree and branch for this task, starting from the checkout's HEAD plus its uncommitted changes to
     tracked files (untracked files stay behind). With `branch`, use that existing branch (or a detached worktree at
@@ -201,7 +256,7 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
         return None, "the repository has no commits yet"
     # `git stash create` snapshots tracked changes as a commit without touching the person's files.
     _, snap = git(top, "stash", "create", "mentat: uncommitted changes carried into the worktree")
-    start = snap.strip() or head.strip()
+    start, moved = snap.strip() or head.strip(), _moved_submodules(top)
     base_name = slug(hint)
     name, n = base_name, 2
     while git(top, "rev-parse", "--verify", "--quiet", f"refs/heads/mentat/{name}")[0] == 0 \
@@ -213,13 +268,26 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
     if code != 0:
         return None, f"{ADD_FAILED}: {out[:200]}"
     wt = Worktree(path=path.resolve(), branch=f"mentat/{name}", base=head.strip(), home=top, prefix=prefix)
-    if start != head.strip():
+    if start != head.strip() or moved:
         # Bring the uncommitted changes along as the files' starting state (not committed: the first checkpoint
         # includes them, which is what the person had when they asked).
         git(wt.path, *_NO_RECURSE, "read-tree", "-u", "--reset", start)
+        if moved:
+            _stage_submodules(wt.path, moved)
+            code, files = git(wt.path, "write-tree")
+            code, made = git(wt.path, *_identity(wt.path), "commit-tree", files, "-p", head.strip(), "-m", "start") if not code else (code, "")
+            start = made if not code else start
         git(wt.path, "update-ref", STARTED, start)
         git(wt.path, "reset", "-q")
+        _stage_submodules(wt.path, moved)   # an empty folder shows no other commit, so it stands in the index
     return wt, ""
+
+
+def placed(wt: Worktree) -> bool:
+    """Is it where create() puts one, with names that git can't take for options? A chat's saved record says any path."""
+    return (wt.home.is_absolute() and wt.path.resolve().parent == (wt.home / DIR).resolve()
+            and wt.path.resolve().name == wt.path.name and not Path(wt.prefix).is_absolute() and ".." not in Path(wt.prefix).parts
+            and not wt.branch.startswith("-") and not wt.base.startswith("-"))
 
 
 def adopt(info: dict) -> Worktree | None:
@@ -231,7 +299,9 @@ def adopt(info: dict) -> Worktree | None:
         wt = Worktree(path=Path(info["path"]), branch=str(info["branch"]), base=str(info["base"]),
                       home=Path(info["home"]), prefix=str(info.get("prefix") or ""),
                       detached=bool(info.get("detached")), asked=str(info.get("asked") or ""))
-    except (KeyError, TypeError):
+        if not placed(wt):
+            return None
+    except (KeyError, TypeError, ValueError, OSError, RuntimeError):
         return None
     if not (wt.path / ".git").exists():
         return None
@@ -278,20 +348,45 @@ def dirty(wt: Worktree) -> bool:
     if not isinstance(wt, Worktree):
         return wt.dirty()
     code, out = git(wt.path, "status", "--porcelain", "--ignore-submodules=dirty")
-    return code == 0 and bool(out.strip())
+    if code or not out.strip():
+        return False
+    # Repositories without a commit stay untracked for good, so on their own they are nothing that waits to be saved.
+    return any(not (ln.startswith("?? ") and ln.rstrip('"').endswith("/")) for ln in out.splitlines()) or \
+        bool((names := _untracked(wt.path)) - _unborn(wt.path, names))
+
+
+def changes(wt: Worktree) -> list:
+    """What is uncommitted there, to compare with later."""
+    got = []
+    for t in [wt] if isinstance(wt, Worktree) else wt.each().values():
+        new = [(f, at.stat().st_mtime_ns, at.stat().st_size) for f in sorted(_untracked(t.path)) if (at := t.path / f).is_file()]
+        got.append((git(t.path, "diff", "HEAD", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"), new))
+    return got
+
+
+def _untracked(at: Path) -> set[str]:
+    """Every untracked file, and every repository inside as "folder/"."""
+    out = git(at, "ls-files", "-z", "--others", "--exclude-standard")[1]
+    return {name for name in out.split("\0") if name}
+
+
+def _unborn(at: Path, untracked: set[str]) -> set[str]:
+    """The repositories inside that have no commit yet (`git init sub`): `git add -A` stops at one and adds nothing at all."""
+    return {name for name in untracked if name.endswith("/") and git(at / name, "rev-parse", "--verify", "--quiet", "HEAD")[0]}
 
 
 def _add_all(at: Path) -> None:
-    """`git add -A`, in the sandbox where there is one: it runs git in every repository inside, which a command can have made."""
+    """`git add -A` without the repositories that have no commit, in the sandbox where there is one: it runs git in every repository inside, which a command can have made."""
     from . import approvals
+    add = ["add", "-A", *(["--", "."] if (skip := sorted(_unborn(at, _untracked(at)))) else []), *(f":(exclude,literal){name}" for name in skip)]
     try:
-        if argv := approvals.sandbox_argv("git add -A", [at.resolve()], at.resolve()):
+        if argv := approvals.sandbox_argv(shlex.join(["git", *add]), [at.resolve()], at.resolve(), apart=True):
             r = subprocess.run(argv, cwd=at, capture_output=True, timeout=60)
             if not r.returncode or any(".git" in dirs + files and Path(top) != at for top, dirs, files in os.walk(at)):
                 return
     except (OSError, subprocess.SubprocessError):
         pass
-    git(at, "add", "-A")
+    git(at, *add)
 
 
 _UNFINISHED = {"rebase-merge": "rebase", "rebase-apply": "rebase or git am", "MERGE_HEAD": "merge", "CHERRY_PICK_HEAD": "cherry-pick",
@@ -409,7 +504,8 @@ def unused(wt: Worktree) -> bool:
     """No checkpoints and no changes: the task never wrote anything, so the worktree can go."""
     if not isinstance(wt, Worktree):
         return wt.unused()
-    return not dirty(wt) and git(wt.path, "rev-parse", "HEAD")[1] == wt.base and not unfinished(wt)
+    clean = git(wt.path, "status", "--porcelain", "--ignore-submodules=dirty") == (0, "")   # not dirty(): that leaves a new repository out
+    return clean and git(wt.path, "rev-parse", "HEAD")[1] == wt.base and not unfinished(wt) and not _work_in_submodules(wt.path)
 
 
 def unpushed(wt: "Worktree") -> int:

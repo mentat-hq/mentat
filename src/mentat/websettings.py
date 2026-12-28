@@ -13,8 +13,9 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, access, engine, other_agents, settings, webengine
+from . import __version__, access, devchannel, engine, other_agents, release, settings, updates, webengine
 from .settings import ALLOW, TABLE
+from .webtry import Tries
 
 if TYPE_CHECKING:
     from .webhost import Host
@@ -65,7 +66,9 @@ SECTIONS = (
         {"card": "mentat", "key": "editor", "label": "My editor", "control": "segmented", "description": "Opens your files"},
         {"card": "mentat", "key": "boot", "label": "Start with the computer", "control": "toggle", "description": "Loads no model until you write"},
         {"card": "mentat", "key": "webPort", "label": "Port", "control": "text", "placeholder": "6767", "description": "From the next start"},
+        {"card": "mentat", "key": "updateCheck", "label": "Check for updates", "control": "toggle", "description": "Asks GitHub every 6 hours"},
         {"card": "mentat", "info": "version", "label": "Version"},
+        {"part": "Try a PR", "card": "Try a PR", "action": "try_pr", "label": "Try a PR", "control": "prs", "description": "Own window, uses GitHub"},
     )),
 )
 LABELS = {r["key"]: r["label"] for _, _, rows in SECTIONS for r in rows if "key" in r}
@@ -76,6 +79,7 @@ ABOUT = {  # what each choice means
                   "resonance": "Echoing bars, older ones fade", "stitch": "Slanted stitches, older ones fade"},
 }
 MAY_START = {"reject": "Reject, list it at the end", "ask": "Ask, wait 15 seconds", "allow": "Allow without asking"}
+ITS_OWN = "Still asks: it acts by itself"  # other_agents.choice
 ANY_EDITOR = "auto"  # how the page names an empty `editor`
 AT_START = {"model", "autoEdit", "autoChecks", "orchestrator", "workerWorktrees", "attribution", "otherAgents"}  # the agent reads them when it starts
 STARTER = "---\nlabel: {label}\nicon: spark\nhint: \npin: false\n---\nWrite the prompt mentat should run here.\n"
@@ -86,7 +90,7 @@ class Settings:
     KINDS = frozenset({"settings", "get_allow", "set_allow", "get_starters", "hide_starter", "starter_set", "starter_add"})
 
     def __init__(self, host: Host):
-        self.host = host
+        self.host, self.tries = host, Tries(host, self.tell)
         self.asked = False  # the page has asked for its values
         self.agent = ""  # the version of the running one
         self.sites: dict | None = None  # the agent's answer: the lists of trusted sites, and why there is no sandbox
@@ -160,14 +164,14 @@ class Settings:
                 self.tell({"type": "saved", "key": key})
         elif kind == "action":
             self.act(m.get("action"))
+        elif kind in ("pr_list", "pr_try", "pr_stop") and not devchannel.is_me():
+            self.tries.handle(m)
 
     def act(self, action) -> None:
         """What the page's own menus don't do."""
         if action in ("start", "stop", "unload"):
             webengine.power(self.host, action)
             self.look()
-        elif action == "update":
-            self.host.on_message({"type": "update"})
         elif action == "auto_presets":
             self.host.send({"type": "edit_presets"})
         elif action == "init":
@@ -194,10 +198,12 @@ class Settings:
             self.tell({"type": "state", "sections": sections, "models": self.models})
 
     def row(self, spec: dict, now: dict) -> dict | None:
+        if spec.get("action") == "try_pr" and devchannel.is_me():  # a tried one tries no other
+            return None
         if "action" in spec:
             return {"control": "action", **spec, "key": f"action:{spec['action']}", "ollama": self.engine, "model": now["model"]}
         if spec.get("info") == "version":
-            return {**spec, "control": "version", "key": "info:version", "value": __version__, "agentVersion": self.agent,
+            return {**spec, "control": "version", "key": "info:version", "value": __version__, "agentVersion": self.agent, "back": (release.before(__version__) or ("",))[0], "notes": updates.notes(),
                     "description": "Agent differs" if self.agent and self.agent != __version__ else "Agent and page"}
         if "info" in spec:
             left = {**self.sites, "open": max(0.0, self.until - time.monotonic())} if self.sites else None
@@ -208,7 +214,7 @@ class Settings:
             value = now["otherAgents"].get(name, default)
             if value == default and not other_agents.installed(name):
                 return None
-            return {**spec, "options": [{"value": v, "about": MAY_START[v]} for v in other_agents.CHOICES], "value": value, "defaultValue": default,
+            return {**spec, "options": [{"value": v, "about": ITS_OWN if v == "allow" and other_agents.asks_first(name) else MAY_START[v]} for v in other_agents.CHOICES], "value": value, "defaultValue": default,
                     "userSet": value != default, "workspaceSet": False}
         if key == "boot":
             if (value := _boot()) is None:
@@ -259,6 +265,8 @@ class Settings:
             self.host.send({"type": "set_history_days", "days": int(days[0]) if days else 0})
         elif key == "railStyle":
             self.host.publish({"type": "rail_style", "value": now})
+        elif key == "updateCheck":
+            self.host._jobs.submit(self.host.engine.look)
         elif key == "theme":
             self.host.publish({"type": "theme", "value": now})
 

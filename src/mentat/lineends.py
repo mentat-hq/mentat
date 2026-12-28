@@ -11,11 +11,29 @@ UTF8 = (b"", "utf-8")   # (byte order mark, codec)
 _MARKS = ((b"\xff\xfe\0\0", "utf-32-le"), (b"\0\0\xfe\xff", "utf-32-be"), (b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"))
 
 
+def unmarked(data: bytes) -> str:
+    """Windows programs also write UTF-16 without a mark. Such a file reads as UTF-8 too, with zeros in it, and an added
+    line would break it. Only what is all text as UTF-16, with a line end or letters whose other half is zero, counts."""
+    letters = data.replace(b"\0", b"")
+    stray = 4 * (len(data) - len(letters)) <= len(data) and re.fullmatch(rb"[\t-\r -~]*", letters)   # ASCII with a zero or two in it
+    if letters != data and len(data) % 2 == 0 and not stray:
+        for codec, other in (("utf-16-le", data[1::2]), ("utf-16-be", data[::2])):
+            try:
+                text = data.decode(codec)
+            except UnicodeDecodeError:
+                continue
+            if (re.search(r"[\r\n]", text) or 2 * other.count(0) > len(other)) and re.sub(r"[\s\xad\u200b-\u200f\ufeff]+", "", text).isprintable():
+                return codec
+    return "utf-8"
+
+
 def decode(data: bytes) -> tuple[str, tuple[bytes, str]]:
     """The text with its line endings as they are, and how encode() makes the same bytes of it again."""
-    mark, codec = next((m for m in _MARKS if data.startswith(m[0])), UTF8)
-    # Windows-1252 is Latin-1 with curly quotes and the euro sign. A zero byte means a picture or a program.
-    for name in (codec,) if mark or b"\0" in data else (codec, "cp1252", "latin-1"):
+    mark, codec = next((m for m in _MARKS if data.startswith(m[0])), (b"", unmarked(data)))
+    if codec == "utf-8" and not mark and b"\0" in data:   # a picture, a program, or UTF-16 with something odd in it
+        raise ValueError("this is not a text file, so it can't be edited")
+    # Windows-1252 is Latin-1 with curly quotes and the euro sign.
+    for name in (codec,) if mark or codec != "utf-8" else (codec, "cp1252", "latin-1"):
         try:
             return data[len(mark):].decode(name), (mark, name)
         except UnicodeDecodeError:
@@ -69,6 +87,14 @@ def shown(p: Path) -> str:
 def plain(text: str) -> str:
     """Every line ends in \\n, as Path.read_text gives it."""
     return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def split(text: str, ends: bool = False) -> list[str]:
+    """str.splitlines for the text of a file. That one also ends a line at a form feed or U+2028, where git, rg, sed,
+    Python and editors don't, so every line number after it was off."""
+    lines = text.split("\n")
+    last = lines.pop()
+    return [ln + "\n" * ends for ln in lines] + [last] * bool(last)
 
 
 def keep(raw: str, new: str) -> str:

@@ -32,12 +32,12 @@ def ui(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("command, read", [
     ("curl -s https://docs.example/x | head", "a page from docs.example"), ("wget -qO- docs.example/x", "a page from docs.example"), ("bash -c 'curl https://docs.example'", "a page from docs.example"),
-    ("curl -s localhost:3000/health", ""), ("curl --version", ""), ("http :8000/x", ""), ("ddgr mentat", "a web search"),
+    ("curl -s localhost:3000/health", ""), ("curl --version", ""), ("curl -o a.txt https://a.example/x -V", "a page from a.example"), ("http :8000/x", ""), ("ddgr mentat", "a web search"),
     ("gh issue view 12", "ticket 12"), ("gh issue view 12 -R a/b", "ticket 12 of a/b"), ("gh pr view https://github.com/a/b/pull/7", "pull request 7 of a/b"), ("gh pr list", "a list of pull requests"),
     ("gh api repos/a/b/issues", "github.com"), ("gh pr view 3 --json state,mergeStateStatus,mergedAt", ""), ("gh pr view 3 --json title,state", "pull request 3"), ("gh pr checks 3", ""),
     ("gh pr create -t x -b y", ""), ("gh auth status", ""), ("git status && git log -3", ""), ("git fetch origin", ""), ("git push", ""), ("git clone https://github.com/me/proj x", ""),
     ("git clone https://github.com/a/b", "the repository github.com/a/b"), ("git -C . clone git@github.com:a/b.git", "the repository github.com/a/b"),
-    ("psql -c 'select 1'", "a database (psql)"), ("psql --version", ""), ("sqlite3 x.db .tables", ""), ("ssh -p 22 me@box uptime", "output from box"), ("scp box:/tmp/x .", "files from box"),
+    ("psql -c 'select 1'", "a database (psql)"), ("psql --version", ""), ("psql -c 'select 1' --version", "a database (psql)"), ("sqlite3 x.db .tables", ""), ("ssh -p 22 me@box uptime", "output from box"), ("scp box:/tmp/x .", "files from box"),
     ("python3 -c 'import requests; print(requests.get(\"https://docs.example/x\").text)'", "a page from docs.example"), ("python3 -c 'import requests; print(requests.__version__)'", ""),
     ("cat own.csv app.py", ""), ("cat theirs.csv", "the file theirs.csv"), ("cd sub && cat more.json", "the file more.json"), ("wc -l < theirs.csv", "the file theirs.csv"), ("head *.csv", "the file theirs.csv"),
     ("cat ~/Downloads/spec.md", "the file spec.md"), ('cat "$HOME/Downloads/spec.md"', "the file spec.md"), ("grep -rn x ~/Downloads", "the folder Downloads"), ("ls ~/Downloads", ""), ("cp ~/Downloads/spec.md .", "the file spec.md"),
@@ -153,7 +153,8 @@ def test_a_card_keeps_its_own_reason(ui):
 
 def test_a_look_on_another_computer_that_carries_a_name_asks(monkeypatch):
     hosts = ssh.SSHManager.__new__(ssh.SSHManager)
-    monkeypatch.setattr(hosts, "host", lambda a: SimpleNamespace(alias=a)), monkeypatch.setattr(hosts, "rules", lambda a: {"mode": "", "ask": []})
+    monkeypatch.setattr(hosts, "host", lambda a: SimpleNamespace(alias=a)), monkeypatch.setattr(hosts, "rules", lambda a: {"mode": "", "ask": [], "allow": [], "exact": []})
+    hosts.session_rules = []
     say = lambda c: hosts.decide("box", "exec", c)["action"]  # noqa: E731
     assert [say(c) for c in ("ls /tmp", "dig secret.x.example")] == ["run", "run"]
     sietch.ROOM.set_alone("ticket 5")

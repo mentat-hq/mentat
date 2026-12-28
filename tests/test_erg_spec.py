@@ -19,7 +19,7 @@ COLUMNS = {"lot": col("text"), "started": col("time", low="2026-10-05", high="20
 @pytest.mark.parametrize("d", [
     {"chart": "compare", "y": "nm", "group": "tool", "x": "started", "points": True}, {"chart": "scatter", "x": "started", "y": "nm"},
     {"chart": "bar", "x": "tool", "where": [["ok", "=", False], ["nm", ">", "90"]], "y": None}, {"chart": "bar", "x": "tool", "y": "lot", "stat": "count"},
-    {"chart": "line", "x": "started", "y": "nm", "per": "week", "group": "wafer"}, {"chart": "wafer", "y": "nm", "style": "heat", "where": [["wafer", "=", 7]]},
+    {"chart": "line", "x": "started", "y": "nm", "per": "week", "group": "wafer"}, {"chart": "bar", "x": "tool", "where": [["wafer", "=", 7]]},
     {"chart": "compare", "y": "nm", "group": "lot", "where": [["lot", "in", ["L1", "L2"]]]}, {"chart": "histogram", "y": "nm", "where": [["wafer", "<", 7.5], ["tool", ">", "ETCH01"]]}])
 def test_right_ones_pass(d):
     assert spec.problem(d, COLUMNS) == ""
@@ -30,7 +30,7 @@ BOX = {"chart": "compare", "y": "nm", "group": "tool"}
 
 @pytest.mark.parametrize("d, says", [
     ([], "one JSON object"), ({"chart": "pie"}, 'can\'t be "pie". It is one of: compare, scatter'), ({"chart": ["bar"]}, "It is one of"),
-    ({"chart": "compare", "y": "nm"}, '"compare" needs "group", a column name'), ({"chart": "wafer", "y": "nm"}, 'needs "style": heat, contour, bins'),
+    ({"chart": "compare", "y": "nm"}, '"compare" needs "group", a column name'), ({"chart": "wafer", "y": "nm"}, "It is one of: compare, scatter, histogram, bar, line, why."),
     (BOX | {"y": "NMM"}, "Did you mean nm?"), (BOX | {"y": "humidity"}, "There are: lot, started, tool"), (BOX | {"stat": "mean"}, 'has no "stat". It takes: y, group, x, per, unit, points, where'),
     (BOX | {"group": ["tool", "ok"]}, "takes one name"), (BOX | {"points": "yes"}, "true or false"), (BOX | {"y": "tool"}, '"y" has to be a number, tool is text'),
     ({"chart": "bar", "x": "tool", "stat": "mean"}, 'mean needs "y"'), ({"chart": "bar", "x": "lot"}, "at most 53 fit"), (BOX | {"x": "temp_c"}, "at most 53 fit"),
@@ -42,9 +42,19 @@ BOX = {"chart": "compare", "y": "nm", "group": "tool"}
     (BOX | {"where": [["tool", "=", None]]}, "doesn't work"), (BOX | {"where": [["tool", "in", []]]}, "doesn't work"),
     (BOX | {"where": [["tool", "=", "etch2"]]}, "never is"), (BOX | {"where": [["nm", ">", "high"]]}, "Write it like 12.5"),
     (BOX | {"where": [["started", ">", "2026-13-01"]]}, "Write it like 2026-01-31"), (BOX | {"where": [["started", ">", "2026-12-26T01:45:00-05:00"]]}, "without a zone. The times of started are as the file shows them"), (BOX | {"where": [["wafer", ">", True]]}, "is a number"),
-    (BOX | {"where": [["tool", "=", "ETCH01"], ["tool", "=", "ETCH02"]]}, 'use "in"')])
+    (BOX | {"where": [["tool", "=", "ETCH01"], ["tool", "=", "ETCH02"]]}, 'use "in"'), (BOX | {"where": {}}, "is a list of"),
+    (BOX | {"where": [["tool", "=", "ETCH01"], ["tool", "is", "x"]]}, "op is one of"), (BOX | {"where": [["wafer", ">", 1], ["wafer", "<", "abc"]]}, "Write it like 12.5"),
+    (BOX | {"where": [["nm", "<", 10 ** 309]]}, "is a number"), (BOX | {"where": [["nm", "<", "1e400"]]}, "is a number"), (BOX | {"where": [["nm", "<", "1e-99999999999999999999999"]]}, "is a number"),
+    (BOX | {"where": [["nm", ">", "\u0669\u0660"]]}, "is a number"),  # digits, but DuckDB takes them for a column's name
+    (BOX | {"where": [["started", "<", "2026-11-30T10:00-05"]]}, "without a zone"), (BOX | {"where": [["started", "<", "2026-11-30T10+05:00"]]}, "without a zone"),
+    (BOX | {"where": [["started", "in", ["2026-11-30", "2026-12-01 10:00"]]]}, "mixes days and times")])
 def test_what_is_wrong_is_said(d, says):
     assert says in spec.problem(d, COLUMNS)
+
+
+def test_a_long_serial_number_is_compared_exactly():
+    serials = {"serial": col("number", True, values=["123456789012345678", "123456789012345679"]), "nm": COLUMNS["nm"]}
+    assert spec.problem({"chart": "histogram", "y": "nm", "where": [["serial", "<", 123456789012345679]]}, serials) == ""
 
 
 def test_two_names_close_by():
@@ -56,6 +66,8 @@ def test_a_filter_nobody_checked_is_no_sql():
         spec.rows([["nm", "> 0 OR", 1]], COLUMNS)
     with pytest.raises(duck.DataError):
         spec.rows([["nm", ">", "1 OR 1=1"]], COLUMNS)
+    with pytest.raises(duck.DataError):
+        spec.rows([["started", ">", "soon"]], COLUMNS)
 
 
 def test_a_wide_file_lists_some_columns():

@@ -47,7 +47,7 @@ def install(r: Runner, asked: bool = True, question: bool = True) -> str:
                 mark.parent.mkdir(parents=True, exist_ok=True)
                 mark.touch()  # before the password: closing the window counts as a no too
             for cmd in commands:
-                r.run(cmd, check=False)
+                r.run(cmd, check=False, says="Installing it" if "install" in cmd else "Reading the list of packages")
         except (OSError, KeyboardInterrupt):
             print()
         if r.dry_run:
@@ -85,13 +85,13 @@ def _allow(r: Runner, question: bool) -> str:
         if not r.dry_run and input("  Add it? [Y/n] ").strip().lower() not in ("", "y", "yes"):
             return "Ubuntu blocks bubblewrap here. To allow it later, run: mentat sietch on"
         with tempfile.TemporaryDirectory() as tmp:
-            r.run(["sh", "-c", 'cd "$1" && apt-get -q download apparmor-profiles && dpkg-deb -x apparmor-profiles_*.deb .', "sh", tmp], check=False)
+            r.run(["sh", "-c", 'cd "$1" && apt-get -q download apparmor-profiles && dpkg-deb -x apparmor-profiles_*.deb .', "sh", tmp], check=False, says="Downloading the rule")
             got = Path(tmp, "usr/share/apparmor/extra-profiles", Path(rule).name)
             text = got.read_text() if got.is_file() and not got.is_symlink() else ""  # read here: root opens nothing in a folder of ours
         if not text and not r.dry_run:
             return "Ubuntu's rule for bubblewrap couldn't be downloaded. Try again later: mentat sietch on"
         # One command, so one password
-        done = r.run([*su, "sh", "-c", 'cat > "$1~" && chmod 644 "$1~" && apparmor_parser -r "$1~" && mv "$1~" "$1"', "sh", rule], check=False, input=text)
+        done = r.run([*su, "sh", "-c", 'cat > "$1~" && chmod 644 "$1~" && apparmor_parser -r "$1~" && mv "$1~" "$1"', "sh", rule], check=False, quiet=True, input=text)
         approvals._BWRAP_OK.clear()
         if r.dry_run or approvals.sandbox_ready() and not half.exists():
             return ""

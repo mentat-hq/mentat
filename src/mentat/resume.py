@@ -46,6 +46,8 @@ class Chats:
     def open(self, sid: str) -> bool:
         """Leave the open chat, which is kept unless it is a ghost chat, for this one. False: it is gone."""
         a, last, conductor = self.agent, self._last(), self.conductor
+        if not (last and last["id"] == sid) and a.filed_chat(sid) is None:
+            return False   # a ghost chat stays open too
         chatswitch.mark(a, conductor)
         if a.incognito:
             chatswitch.leave_ghost(a, conductor)  # this files the folder's last chat too

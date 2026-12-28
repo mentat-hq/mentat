@@ -350,6 +350,10 @@
    "mentat",
    "page"
   ],
+  "over": [
+   "mentat",
+   "page"
+  ],
   "panel_big": [
    "page"
   ],
@@ -370,9 +374,13 @@
    "page"
   ],
   "pr_done": [
+   "mentat",
    "page"
   ],
   "pr_list": [
+   "page"
+  ],
+  "pr_stop": [
    "page"
   ],
   "pr_try": [
@@ -414,6 +422,7 @@
    "page"
   ],
   "prs": [
+   "mentat",
    "page"
   ],
   "queue": [
@@ -616,6 +625,33 @@
    "mentat",
    "page"
   ],
+  "term": [
+   "mentat"
+  ],
+  "term_close": [
+   "page"
+  ],
+  "term_keys": [
+   "page"
+  ],
+  "term_open": [
+   "page"
+  ],
+  "term_out": [
+   "mentat"
+  ],
+  "term_own": [
+   "page"
+  ],
+  "term_runs": [
+   "mentat"
+  ],
+  "term_seen": [
+   "page"
+  ],
+  "term_size": [
+   "page"
+  ],
   "theme": [
    "mentat",
    "page"
@@ -636,6 +672,10 @@
    "mentat",
    "page"
   ],
+  "touched": [
+   "mentat",
+   "page"
+  ],
   "trace": [
    "mentat"
   ],
@@ -649,7 +689,15 @@
    "page"
   ],
   "update": [
-   "mentat",
+   "page"
+  ],
+  "update_back": [
+   "page"
+  ],
+  "update_later": [
+   "page"
+  ],
+  "update_seen": [
    "page"
   ],
   "usage": [

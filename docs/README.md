@@ -7,7 +7,9 @@
 - [Models and download sources](models.md)
 - [Rules and attribution](rules.md)
 - [What mentat knows: pins, notes, saved items](context.md)
+- [Your own check command, with PLC code as the example](checks.md)
 - [Working on other machines over SSH](ssh.md)
+- [Moving JMP scripts (JSL) to Python](jsl-to-python.md)
 - [Security: what mentat may do, with the code and tests behind it](security.md)
 
 ## Working on mentat
@@ -20,6 +22,7 @@
 - **Pull requests and issues:** [merge queue](merge-queue.md), [why a PR went red](pr-watch.md), [filing issues](issue-triage.md#filing)
 - **Measuring mentat:** [benchmark](self-hosting-benchmark.md), [rented GPUs](rental-evals.md), [run traces](trace-schema.md),
   [ideas tried and deleted](switch-graveyard.md), [mentat and OpenCode compared](studies/opencode-comparison/README.md),
+  [building an agent on one 16 GB card: a case study](studies/one-16gb-card/README.md),
   [does mentat need a native editor](studies/editor-speed/README.md)
 - **Plans:** [beat Haiku](plans/beat-haiku.md), [long chats](plans/long-chats.md), [a chat that talks](plans/conversation.md),
   [reactions](plans/reactions.md), [the demo on the page](plans/demo-tour.md), [pull request watch](plans/pr-watch.md),

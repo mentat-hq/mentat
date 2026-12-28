@@ -1,0 +1,71 @@
+"""Whether a newer release is out. mentat only tells it: an update is always the person's own step.
+
+It asks GitHub for the newest release's SHA256SUMS, as `mentat update` does, at most every 6 hours for all windows of this
+computer, and a try that failed counts too. Never in offline mode, with `updateCheck` off, or in a mentat that didn't come
+from a release. Nothing about the person is sent, and nothing else is downloaded.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from pathlib import Path
+
+from . import __version__, offline, release, settings
+
+EVERY = 6 * 3600  # seconds
+
+
+def _file() -> Path:
+    """at: when it was last asked. version: the answer."""
+    return release.folder() / "newest.json"
+
+
+def _known() -> tuple[float, str]:
+    try:
+        data = json.loads(_file().read_text())
+        return float(data["at"]), release.number(data["version"])
+    except (OSError, ValueError, LookupError, TypeError, OverflowError, RecursionError):
+        return 0.0, ""
+
+
+def _note(version: str) -> None:
+    file = _file()
+    file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = file.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps({"at": time.time(), "version": version}))
+    tmp.replace(file)
+
+
+def _may() -> bool:
+    return settings.load()["updateCheck"] and release.installed() and not offline.is_on()
+
+
+def out() -> str:
+    """The version of a newer release that is out, as far as mentat knows without asking now, or ""."""
+    version = _known()[1]
+    return version if version and release.newer(version, __version__) and version != release.gone_back_from() and _may() else ""
+
+
+def notes() -> str:
+    """The web page that says what's new in this mentat, or "" if it has none or mentat is offline."""
+    return release.notes(__version__) if release.installed() and not offline.is_on() else ""
+
+
+def look() -> None:
+    """Ask, if it is time."""
+    at, version = _known()
+    if 0 <= time.time() - at < EVERY or not _may():
+        return
+    try:
+        _note(version)  # first: the other windows don't ask too
+        _note(release.number(release.newest()[0]) or version)
+    except (OSError, RuntimeError):
+        pass  # no internet, or a full disk: again in 6 hours
+
+
+def look_soon() -> None:
+    """Without anybody waiting for it: the answer is for the next chat."""
+    threading.Thread(target=look, daemon=True, name="mentat updates").start()

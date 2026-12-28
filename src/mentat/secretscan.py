@@ -73,9 +73,9 @@ def _entropy(text: str) -> float:
     return -sum(n / len(text) * math.log2(n / len(text)) for n in (text.count(c) for c in set(text)))
 
 
-def scan_line(text: str) -> tuple[str, str] | None:
-    """(rule, value) of the first secret in a line."""
-    if ALLOW in text:
+def scan_line(text: str, marks: bool = True) -> tuple[str, str] | None:
+    """(rule, value) of the first secret in a line. `marks`: one with ALLOW is fine, as in a repository's files."""
+    if marks and ALLOW in text:
         return None
     for name, rx in RULES.items():
         m = rx.search(text)
@@ -353,6 +353,11 @@ def _staged(steps: list[tuple[Path, str, list[str]]], at: Path, unseen: list[lis
                 elif sub == "add" and not unknown and not all(os.path.lexists(cwd / w) for w in paths):
                     unseen.append(words)
         yield from _git(top, "diff", "--cached", *DIFF, env=env)
+
+
+def scan_commit(at: Path) -> list[Finding]:
+    """The secrets that the last commit there added. Raises OSError when git can't say."""
+    return scan_diff(_git(at, "diff", *DIFF, "HEAD~1", "HEAD"), at)
 
 
 class PushApart(Exception):

@@ -1,11 +1,14 @@
 """Starting mentat without VS Code (src/mentat/starter.py), with a made-up home and stand-ins for every other program."""
 import json
 import os
+import re
+import shutil
 import signal
 import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -21,6 +24,7 @@ from mentat import cli, settings, starter, web
 REAL = {name: getattr(starter, name) for name in ("ask", "remove", "renew")}  # conftest.py keeps other tests off them
 SRC = Path(starter.__file__).resolve().parents[1]
 ADDRESS = "http://m1.localhost:6767/#the-code"
+WAYLAND = "chrome-127.0.0.1__mentat-Default.desktop"  # the name of mentat's window on Wayland
 LOG = f"""#!{sys.executable}
 import json, os, sys
 with open(sys.argv[0] + ".log", "a") as f: f.write(json.dumps(sys.argv[1:]) + "\\n")
@@ -113,7 +117,7 @@ def pc(tmp_path, monkeypatch):
 # ---------- the app menu ----------
 
 def test_the_entry_starts_mentat_and_an_old_one_is_repaired(pc):
-    file, icon = pc.home / ".local/share/applications/mentat.desktop", pc.home / ".local/share/icons/hicolor/scalable/apps/mentat.svg"
+    file, icon = pc.home / f".local/share/applications/{WAYLAND}", pc.home / ".local/share/icons/hicolor/scalable/apps/mentat.svg"
     assert not starter.installed(False)
     assert "app menu" in starter.install(False)[0] and starter.installed(False)
     lines = file.read_text().splitlines()
@@ -125,35 +129,73 @@ def test_the_entry_starts_mentat_and_an_old_one_is_repaired(pc):
     assert len(starter.remove(False)) == 1 and not file.exists() and not icon.exists() and starter.remove(False) == []
 
 
-def test_the_dock_can_tell_mentats_window(pc, monkeypatch):
-    """The names were measured with Chrome 159 and Chromium 159 on Ubuntu 26.04, and with Chromium on X11."""
+def test_the_dock_can_tell_and_pin_mentats_window(pc, tmp_path, monkeypatch):
+    """The names were measured with Chrome 159 and Chromium 159 on Ubuntu 26.04, and with Chromium on X11. The dock finds an
+    entry by its file name or StartupWMClass, takes only the file name for the snap, and pins no hidden entry."""
     apps = pc.home / ".local/share/applications"
 
-    def named(file="mentat.desktop"):
-        return [x.partition("=")[2] for x in (apps / file).read_text().splitlines() if x.startswith("StartupWMClass=")]
-    starter.install(False)
-    assert named() == ["127.0.0.1__mentat"] and named("mentat-window.desktop") == ["chrome-127.0.0.1__mentat-Default"]
-    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    def shown():
+        """File name and StartupWMClass of the visible entry, and how many there are in all."""
+        texts = {f.name: f.read_text() for f in apps.iterdir()}
+        (name, text), = [x for x in texts.items() if "NoDisplay=true" not in x[1]]
+        assert all(f'Exec="{pc.mentat}" web --app' in x for x in texts.values())  # also what a hidden one starts
+        return name, "".join(x.partition("=")[2] for x in text.splitlines() if x.startswith("StartupWMClass=")), len(texts)
+
+    apps.mkdir(parents=True)
+    for old in ("mentat", "mentat-window", "mentat-window-2"):
+        (apps / f"{old}.desktop").write_text(starter.MARK + "\n[Desktop Entry]\n")
+    assert not starter.installed(False)
+    starter.install(False)  # takes the old ones away
+    assert shown() == (WAYLAND, "127.0.0.1__mentat", 1) and starter.installed(False)
+    pc.fake("microsoft-edge", BROWSER)
     assert not starter.installed(False)
     starter.install(False)
-    assert named() == ["chrome-127.0.0.1__mentat-Default"]
-    pc.fake("microsoft-edge", BROWSER)
-    starter.install(False)
-    assert named() == ["msedge-127.0.0.1__mentat-Default"] and named("mentat-window.desktop") == ["127.0.0.1__mentat"]  # its setting may say X11
+    assert shown() == ("ms" + WAYLAND.replace("chrome", "edge"), "127.0.0.1__mentat", 1)
+
     pc.fake("chromium", BROWSER)
     starter.SNAP.touch()
-    assert starter.open_window(ADDRESS, False) and starter.installed(False)  # opening repairs the entry
-    assert named() == [] and named("mentat-window.desktop") == ["chrome-127.0.0.1__mentat-Default"]
-    assert named("mentat-window-2.desktop") == ["127.0.0.1__mentat"]
-    for file in ("mentat-window.desktop", "mentat-window-2.desktop"):
-        hidden = (apps / file).read_text().splitlines()
-        assert "NoDisplay=true" in hidden and f"Exec={starter.SNAP}" in hidden
-    starter.remove(False)
-    assert not list(apps.iterdir())
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+
+    def opened():
+        assert starter.open_window(ADDRESS, False) and starter.installed(False)  # opening repairs the entry
+        return shown()[0], "--ozone-platform=x11" in pc.log("chromium")[-1]
+    assert opened() == (WAYLAND, False) and shown() == (WAYLAND, "", 2)
+    monkeypatch.delenv("WAYLAND_DISPLAY")
+    assert opened() == ("127.0.0.1__mentat.desktop", True)  # an X11 desktop
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    assert starter.installed(False) and starter.install(False) and shown()[0] == "127.0.0.1__mentat.desktop"  # only a window changes it
+    assert opened() == (WAYLAND, False)
+    (apps / "mentat.desktop").write_text(starter.MARK)
+    assert not starter.installed(False)  # an old one beside it
+    assert starter.remove(False) and not list(apps.iterdir()) and not starter.forget()
+    (apps / "127.0.0.1__mentat.desktop").write_text("[Desktop Entry]\n")
+    assert "isn't mentat's" in starter.install(False)[0]
+
+
+def test_a_pin_in_the_dock_follows_mentats_entry(pc, monkeypatch):
+    """GNOME forgets a pin whose entry is hidden: up to 0.2.1252 the one for X11 could be the visible one on a Wayland desktop."""
+    pins = pc.home / "pins"
+    pc.fake("gsettings", LOG + f"""
+if sys.argv[1] == "get": print(open({str(pins)!r}).read())
+else: open({str(pins)!r}, "w").write(sys.argv[4])
+""")
+    pc.fake("chromium", BROWSER)
+    starter.SNAP.touch()
+    x11 = "127.0.0.1__mentat.desktop"
+    pins.write_text(f"['firefox.desktop', '{x11}', 'code.desktop']")
+    starter.install(False, True)
+    assert [w[0] for w in pc.log("gsettings")] == ["get"]  # it shows: nothing to change
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    assert starter.open_window(ADDRESS, False)
+    assert pins.read_text() == f"['firefox.desktop', '{WAYLAND}', 'code.desktop']"
+    for other in ("@as []", "['firefox.desktop']", f"['{x11}', '{WAYLAND}']"):  # not pinned stays so, and none twice
+        pins.write_text(other)
+        starter.install(False, False)
+        assert pins.read_text() == other
 
 
 def test_an_entry_that_someone_else_made_stays(pc):
-    file = pc.home / ".local/share/applications/mentat.desktop"
+    file = pc.home / f".local/share/applications/{WAYLAND}"
     file.parent.mkdir(parents=True)
     file.write_text("[Desktop Entry]\nName=mine\n")
     assert "No app entry" in starter.install(False)[0] and not starter.installed(False)
@@ -308,6 +350,48 @@ def test_an_update_starts_an_idle_page_again_and_leaves_a_busy_one(pc, monkeypat
     assert len(ran) == 1 and pc.log("systemctl")[-1] == ["--user", "--no-block", "try-restart", "mentat.service"]
 
 
+def test_an_older_page_leaves_word_for_its_window(pc, monkeypatch, capsys):
+    monkeypatch.setattr(starter.sys, "executable", str(pc.fake("page", PAGE)))
+    assert starter.start()
+    monkeypatch.setattr(starter, "subprocess", SimpleNamespace(**{**vars(subprocess), "Popen": lambda cmd, **kw: None}))
+    with socket.create_server(("127.0.0.1", 0)) as page:
+        monkeypatch.setattr(starter, "running", lambda: page.getsockname()[1])
+        starter.renew()
+        assert "Open it from your apps" in capsys.readouterr().out and not starter.reopens()  # no window was open
+        with socket.create_connection(page.getsockname()):
+            starter.renew()
+            assert "Leave this terminal" not in (out := capsys.readouterr().out) and "comes back" in out
+            monkeypatch.setattr(starter, "detect_os", lambda: "wsl")  # there the terminal is the way to the browser
+            starter.renew()
+            assert "Leave this terminal open until the new window is there" in capsys.readouterr().out
+            monkeypatch.setattr(starter, "detect_os", lambda: "linux")
+            assert starter.reopens() and not starter.reopens()  # once
+            starter.renew()
+    os.utime(pc.home / ".local/share/mentat/web.again", (0, 0))
+    assert not starter.reopens()  # that start never came
+
+
+def test_a_page_that_can_go_on_is_asked_first(pc, monkeypatch, capsys):
+    monkeypatch.setattr(starter.sys, "executable", str(pc.fake("page", PAGE)))
+    assert starter.start()
+    ran, said = [], "again"
+    monkeypatch.setattr(starter, "subprocess", SimpleNamespace(**{**vars(subprocess), "Popen": lambda cmd, **kw: ran.append(cmd)}))
+    monkeypatch.setattr(starter, "ask", lambda folders=(), again=False: said if again else None)
+    monkeypatch.setattr(starter, "_open", lambda port: True)
+    starter.renew()
+    assert ran == [] and "comes back" in capsys.readouterr().out and starter.reopens()  # for when the new version doesn't start
+    said = "busy"  # a message came in between
+    starter.renew()
+    assert ran == [] and "stays on the older version" in capsys.readouterr().out and not starter.reopens()
+
+
+def test_a_page_that_cannot_become_the_new_version_says_so(pc, monkeypatch, capsys):
+    monkeypatch.setattr(starter, "program", lambda: pc.home / "gone")
+    monkeypatch.chdir(pc.home)
+    starter.become("5 6 7")
+    assert "can't go on" in capsys.readouterr().out
+
+
 def test_a_page_with_an_agent_is_seen(pc):
     assert not starter._agents(os.getpid())
     with subprocess.Popen([sys.executable, "-c", "import signal; print(flush=True); signal.pause()", "--json"], stdout=subprocess.PIPE) as proc:
@@ -364,16 +448,73 @@ def test_a_start_killed_while_it_is_turned_on_doesnt_look_turned_off(pc, monkeyp
 
 # ---------- the window ----------
 
+def _went(browser):
+    """Where the stand-in browser was sent. It writes that down after its fetch, and open_window waits only for the fetch."""
+    file, end = browser.with_name(browser.name + ".went"), time.monotonic() + 10
+    while not (file.exists() and file.read_text()) and time.monotonic() < end:
+        time.sleep(0.02)
+    return file.read_text()
+
+
 def test_the_browser_gets_the_address_and_the_command_line_does_not(pc):
     pc.fake("chromium", BROWSER)
     pc.fake("xdg-open", BROWSER)
     assert starter.open_window(ADDRESS, False)
     (words,) = pc.log("chromium")
-    assert words[0].startswith("--app=http://127.0.0.1:") and "the-code" not in str(words) and pc.log("xdg-open") == []
-    assert (pc.bin / "chromium.went").read_text() == ADDRESS
+    assert words[-1].startswith("--app=http://127.0.0.1:") and "the-code" not in str(words) and pc.log("xdg-open") == []
+    assert _went(pc.bin / "chromium") == ADDRESS
     (pc.bin / "chromium").unlink()
     assert starter.open_window(ADDRESS, False)  # a tab in the browser they use
-    assert (pc.bin / "xdg-open.went").read_text() == ADDRESS and "the-code" not in str(pc.log("xdg-open"))
+    assert _went(pc.bin / "xdg-open") == ADDRESS and "the-code" not in str(pc.log("xdg-open"))
+
+
+def test_only_a_desktop_without_chromium_is_tab_only(pc, monkeypatch):
+    assert starter.tab_only()
+    with monkeypatch.context() as server:
+        server.setattr(starter, "screen", dict)
+        assert not starter.tab_only()
+    pc.fake("chromium", BROWSER)
+    assert not starter.tab_only()
+
+
+@pytest.mark.parametrize("snap", [False, True])
+def test_the_windows_title_bar_has_mentats_theme(pc, monkeypatch, snap):
+    """Measured with Chromium 159 on Ubuntu's mutter: these colours, whatever the desktop's own are."""
+    monkeypatch.delenv("MENTAT_SETTINGS", raising=False)
+    pc.fake("chromium", BROWSER)
+    if snap:
+        starter.SNAP.touch()
+    folder = pc.home / ("snap/chromium/common/mentat" if snap else ".local/share/mentat/window")
+    prefs, bar = folder / "Default/Preferences", folder / "bar"
+
+    def opened(theme):
+        settings.save({"theme": theme})
+        assert starter.open_window(ADDRESS, False)
+        words, now = pc.log("chromium")[-1], json.loads(prefs.read_text())
+        assert f"--user-data-dir={folder}" in words and now["extensions"]["theme"] == {"system_theme": 0}
+        return now["browser"]["theme"]["color_scheme2"], f"--load-extension={bar}" in words
+    css = re.findall(r"--vscode-sideBar-background: (#\w+);", (SRC / "mentat/page/theme.css").read_text())
+    assert css == [starter.BARS["dark"], starter.BARS["light"]]
+    assert opened("dark") == (2, True)
+    assert json.loads((bar / "manifest.json").read_text())["theme"]["colors"]["frame"] == [0x19, 0x1a, 0x1b]
+    prefs.write_text(json.dumps({"browser": {"window": "its place", "app_window_placement": {"127": {"0": {"0": {"1_/mentat": {"right": 700}}}}}}, "extensions": {"theme": {"id": "x"}, "more": 1}}))  # the browser wrote it
+    assert opened("light") == (1, True) and opened("computer") == (0, False)
+    now = json.loads(prefs.read_text())
+    assert now["browser"]["window"] == "its place" and now["extensions"]["more"] == 1
+    assert now["browser"]["app_window_placement"]["127.0.0.1_/mentat"] == {"right": 700}  # where the browser looks for the size it kept
+    prefs.write_text("{half")
+    assert opened("dark") == (2, True)
+    assert folder.stat().st_mode & 0o77 == 0 and sorted(x.name for x in bar.iterdir()) == ["manifest.json"]  # no drafts left
+    (folder / "SingletonLock").symlink_to(f"pc-{os.getpid()}")
+    assert any("window is open" in x and str(folder) in x for x in starter.remove(False)) and folder.exists()
+    (folder / "SingletonLock").unlink()
+    other = next(x for x in starter._windows() if x != folder)  # of another browser, before
+    other.mkdir(parents=True)
+    assert not any("window" in x for x in starter.remove(False)) and not folder.exists() and not other.exists()
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    folder.touch()  # it can't be made: a window all the same
+    settings.save({"theme": "dark"})
+    assert starter.open_window(ADDRESS, False)
 
 
 def test_another_account_that_reads_the_command_line_gets_nothing(pc, monkeypatch):
@@ -419,7 +560,52 @@ def test_windows_gets_the_address_on_stdin(pc):
     assert said["scheme"] == 2 and json.loads(said["fresh"]) == {"browser": {"theme": {"color_scheme": 2, "color_scheme2": 2}}}  # mentat's theme
 
 
-def test_windows_opens_only_web_links(pc):
+PWSH = shutil.which("pwsh")
+
+
+@pytest.mark.skipif(not PWSH, reason="needs PowerShell, which GitHub's runners have")
+def test_the_window_on_windows_keeps_its_size(pc, monkeypatch):
+    """Edge files the size under the address, whose random part is new at each start: {"mOLD": {"localhost_/": {...}}}."""
+    monkeypatch.setenv("LOCALAPPDATA", str(pc.home))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(pc.home))   # PowerShell leaves a .dotnet there, and test_own_home.py looks into all tests' own
+    pc.fake("powershell.exe", f"#!/bin/sh\nexec '{PWSH}' \"$@\"\n")
+    pc.fake("msedge", LOG)
+    file = pc.home / "mentat/window/Default/Preferences"
+    size, older = {"bottom": 600, "left": 0, "maximized": False, "right": 775}, {"bottom": 732, "right": 1050}
+
+    def opened(name: str, browser: dict) -> dict:
+        file.write_text(json.dumps({"browser": {"theme": {"color_scheme": 2, "color_scheme2": 2}, **browser}, "other": {"a": [1]}}, separators=(",", ":")))
+        assert starter.open_window(f"http://{name}.localhost:6767/#code", True)
+        now = json.loads(file.read_text())
+        assert now["other"] == {"a": [1]} and now["browser"]["theme"]["color_scheme"] == 2
+        return now["browser"].get("app_window_placement")
+
+    file.parent.mkdir(parents=True)
+    assert opened("mnew", {}) is None
+    assert opened("mnew", {"app_window_placement": {"mold": {"localhost_/": size}}}) == {"mnew.localhost_/": size}
+    both = {"mnew": {"localhost_/": size}, "mnew.localhost_/": older}  # changed since it was put there
+    assert opened("mnext", {"app_window_placement": both}) == {"mnext.localhost_/": size}
+    assert opened("mnext", {"app_window_placement": {"mnew.localhost_/": size}}) == {"mnext.localhost_/": size}  # not changed
+
+
+def test_links_open_in_the_usual_browser(pc, monkeypatch):
+    with pytest.raises(ValueError, match="xdg-open"):
+        starter.open_link("https://x.example/")
+    pc.fake("xdg-open", LOG)
+    with pytest.raises(ValueError):
+        starter.open_link("file:///etc/passwd")
+    with monkeypatch.context() as m, pytest.raises(ValueError, match="no desktop"):
+        m.setattr(starter, "screen", dict)
+        starter.open_link("https://x.example/")
+    starter.open_link("https://x.example/?b=1#d")
+    end = time.monotonic() + 10
+    while not pc.log("xdg-open") and time.monotonic() < end:
+        time.sleep(0.02)
+    assert pc.log("xdg-open") == [["https://x.example/?b=1#d"]]
+
+
+def test_windows_opens_only_web_links(pc, monkeypatch):
+    monkeypatch.setattr(starter, "detect_os", lambda: "wsl")
     pc.fake("powershell.exe", POWERSHELL)
     for bad in ("file:///C:/x.exe", "calc.exe", "https://x.example/ calc", "https://x.example/\ncalc.exe", 'https://x.example/"', "ms-settings:", "", None, ["https://x.example"], "https://" + "x" * 9000):
         with pytest.raises(ValueError):

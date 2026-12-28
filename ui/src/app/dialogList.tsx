@@ -69,7 +69,7 @@ export function List(p: { rows: Rows; slots: number; name: string; none: string;
         onPointerMove={() => { if (!on()) p.rows.go(at()); }} onClick={() => p.take(i())}>
         <Show when={p.ticked}><span class={["dl-tick", { on: ticked() }]}><Icon name="tick" /></span></Show>
         <Show when={icons()}><span class="dl-ico"><RowIcon item={i()} /></span></Show>
-        <span class="dl-label">{i().label}</span><span class="dl-about">{i().about}</span>
+        <span class="dl-label">{i().label}</span><span class={["dl-about", { whole: i().whole === true }]}>{i().about}</span>
         <Show when={i().buttons?.length}><span class="dl-btns"><For each={i().buttons}>{(b) =>
           <button class={["dl-ib", { danger: b.danger === true }]} data-tip={b.tip} aria-label={`${b.tip}: ${i().label}`} tabindex={on() ? "0" : "-1"}
             onClick={async (e) => { e.stopPropagation(); await b.press(); p.pressed?.(); }}><Icon name={b.icon} /></button>}</For></span></Show>

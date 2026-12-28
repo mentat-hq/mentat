@@ -26,8 +26,8 @@
 <text x="635" y="97" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">no card needed</text>
 <text x="675" y="172" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">the push or</text>
 <text x="675" y="187" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">gh call itself</text>
-<text x="684" y="280" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="start" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">once you allowed them: docker, ssh,</text>
-<text x="684" y="295" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="start" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">AI agents, exact commands</text>
+<text x="684" y="280" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="start" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">once you allowed them: docker,</text>
+<text x="684" y="295" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="start" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">kubectl, ssh, AI agents</text>
 <text x="536" y="288" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="end" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">asks</text>
 <text x="675" y="388" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">yes</text>
 <text x="424" y="349" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">no</text>

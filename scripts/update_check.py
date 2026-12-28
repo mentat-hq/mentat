@@ -4,7 +4,8 @@
   update_check.py OLD [NEW]   two commits of this clone, such as v0.2.1173 HEAD
 
 Installs OLD, saves a chat and settings, puts NEW over it and starts its `mentat update --ext-only`:
-killed at several moments, then to its end, then once more. Then it loads the page and uninstalls everything."""
+killed at several moments, then to its end, then once more. Then it goes back to OLD, which must still read what NEW saved,
+and to NEW again. Then it loads the page and uninstalls everything."""
 
 from __future__ import annotations
 
@@ -25,6 +26,28 @@ KILLED = (0.15, 0.3, 0.45, 0.6, 0.9, 1.3)  # seconds into the update
 CHAT = '{"messages": [{"role": "user", "content": "a chat from before"}]}'
 SETTINGS, ALLOWED = '{"autoEdit": true, "historyKeep": "30 days", "_fromVSCode": true, "_allowedFromVSCode": true}', '{"allowed_commands": ["make"]}'
 PAGE = '{"pinnedStarters": ["tests"], "fromVSCode": ["pinnedStarters"]}'  # what 0.2.1173 leaves after the switch
+
+# A chat as mentat itself saves it, once open and once filed, and what a version sees of both
+AGENT = """import sys
+from pathlib import Path
+from mentat import agent, settings
+home = Path.home()
+a = agent.Agent(home, "fake:1b", agent.TerminalUI(), session_file=home / ".local/share/mentat/sessions/both.json")
+"""
+SAVES = AGENT + """
+for text in ("a filed chat", "an open chat"):
+    a.messages += [{"role": "user", "content": text}, {"role": "assistant", "content": "yes"}]
+    a.chat_record.job_start(1, "a job")
+    a.save_session()
+    if text == "a filed chat":
+        a.reset()
+settings.save({"historyKeep": "90 days", "railStyle": "stars"})
+"""
+READS = AGENT + """
+now = settings.load()
+print(a.load_session(), a.messages[-2]["content"], [c["title"] for c in a.list_sessions()], now["historyKeep"], now["railStyle"], now["autoEdit"])
+"""
+SEEN = "2 an open chat ['a filed chat'] 90 days stars True"
 
 
 def main(old: str, new: str) -> None:
@@ -69,6 +92,15 @@ def main(old: str, new: str) -> None:
             if changed := [f.name for f, text in kept.items() if not json.loads(text).items() <= json.loads(f.read_text()).items()]:
                 sys.exit(f"FAILED after {again}: changed {', '.join(changed)}")
             run("mentat", "update", "--ext-only")
+        python = str(home / ".local/share/uv/tools/mentat/bin/python")
+        run(python, "-c", SAVES)
+        for step, ref in enumerate((new, old, new)):
+            if step:
+                install(ref)
+                run("mentat", "update", "--ext-only")
+            if (seen := run(python, "-c", READS).strip()) != SEEN:
+                sys.exit(f"FAILED: {ref} reads the chats and settings of {new} as\n{seen}\nnot as\n{SEEN}")
+        print(f"{old} reads what {new} saved, and {new} what {old} left")
         run("mentat", "setup", "--skip-vscode", "--dry-run", "--yes")
         server = subprocess.Popen(["mentat", "web", "--serve"], cwd=home, env=env, start_new_session=True, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # as after a start of the computer
@@ -81,7 +113,7 @@ def main(old: str, new: str) -> None:
                 os.killpg(server.pid, signal.SIGKILL)
                 server.wait()
         left = [str(p.relative_to(home)) for p in (home / ".local/bin/mentat", home / ".local/share/uv/tools/mentat", next(iter(kept)),
-                home / ".config/systemd/user/mentat.service", home / ".local/share/applications/mentat.desktop") if os.path.lexists(p)]
+                home / ".config/systemd/user/mentat.service", *(home / ".local/share/applications").glob("*mentat*")) if os.path.lexists(p)]
         if left or not (home / ".config/mentat/settings.json").exists():
             sys.exit(f"FAILED: uninstall left {left}" if left else "FAILED: uninstall took the settings, and nobody asked for that")
         if ran := subprocess.run(["pgrep", "-af", str(home)], capture_output=True, text=True).stdout.strip():

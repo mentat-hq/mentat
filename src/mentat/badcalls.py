@@ -35,7 +35,20 @@ class BadCalls:
 
 
 def summary(agent) -> dict:
-    """The reply to "summarize our work", asked once more without a thought."""
+    """The reply to "summarize our work". During a run it waits for an engine that goes away, as for any other reply."""
+    from . import agent as agent_mod  # agent imports this module
+    for left in range(agent_mod.MAX_OLLAMA_OUTAGES, -1, -1):
+        try:
+            return _summary(agent)
+        except (OSError, RuntimeError) as e:
+            if not (left and agent.quiet and agent_mod._ollama_transient(e)):
+                raise
+            agent._wait_for_ollama(e)
+    raise AssertionError("not reached")
+
+
+def _summary(agent) -> dict:
+    """Asked once more without a thought."""
     try:
         return agent.chat()
     except OpenThoughtCall:

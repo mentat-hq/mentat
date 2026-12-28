@@ -14,6 +14,9 @@ const evil = "<img src=x onerror=window.pwned=1>.py", LONG = "A question with so
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const read = (file) => fs.readFileSync(path.join(shop, file), "utf8");
 
+/** Forty lines, every other one too long for the view, with this near its end and more after it. */
+const cart = (last) => "items = []\na = 1\na = 2\n" + Array.from({ length: 20 }, (_, i) => `total_${i} = add(first_number, second_number, third_number, fourth_number, fifth_number, ${last})  # ${"and more ".repeat(12)}\nb = ${i}\n`).join("");
+
 function repo(at, files) {
   for (const [name, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(at, name)), { recursive: true });
@@ -24,7 +27,8 @@ function repo(at, files) {
 }
 
 async function main() {
-  repo(shop, { "checkout.py": "FREE = 5000\n\n\ndef shipping(amount):\n    return 0 if amount > FREE else 499\n", "src/cart.py": "items = []\n", "logo.png": Buffer.from(PNG, "base64") });
+  repo(shop, { "checkout.py": "FREE = 5000\n\n\ndef shipping(amount):\n    return 0 if amount > FREE else 499\n", "src/cart.py": cart("limit=100"), "logo.png": Buffer.from(PNG, "base64") });
+  fs.writeFileSync(path.join(shop, "src/cart.py"), cart("max_rows=250"));
   repo(wafers, { "load.py": "x = 1\n", "AGENTS.md": "Be brief.\n" });
   const tool = (name, args) => ({ tool: { name, arguments: args } });
   const url = await fakeModel({ model: "fake:1b", turns: [
@@ -41,6 +45,9 @@ async function main() {
   const say = async (t) => { await click("#input"); await write(t); await key("Enter"); };
   const shot = async (name) => { if (shots) { fs.mkdirSync(shots, { recursive: true }); fs.writeFileSync(path.join(shots, name + ".png"), Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64")); } };
 
+  /** The change as one line: the old sign struck, the new one beside it. */
+  const changed = () => until("the edited line", () => run(`[...document.querySelectorAll("#fileView .fv-l.edit")].some((l) => l.querySelector("del").innerText === ">" && l.querySelector("ins").innerText === ">=")`));
+
   last = () => shot("failed");
   await until("the project's name", async () => (await text("#left .l-project .row")) === "shop");
   await until("the keyboard in the message box", async () => (await focus()) === "input");
@@ -53,11 +60,11 @@ async function main() {
   await until("an empty chat", async () => !(await text("#log")).includes("Hello there."));
   await say("ship free please");
   await click(".card button", "Open diff");
-  await shows("#fileView", "amount >= FREE");
+  await changed();
   await shot("card");
   ok(read("checkout.py").includes("amount > FREE"), "a change shows beside the chat before the yes");
   await page.reload();
-  await shows("#fileView", "amount >= FREE");
+  await changed();
   ok(true, "also after a reload while it waits");
   await click(".card button", "Accept");
   await until("the second card", () => read("checkout.py").includes(">= FREE") && spot(".card button", "Accept"));
@@ -65,13 +72,33 @@ async function main() {
   await shows("#log", "Hello there.");
   await idle();
 
-  await until("the count of changes", async () => (await text("#left .l-n")) === "2");
+  await until("the count of changes", async () => (await text("#left .l-n")) === "3");
   await click("#left button", "Changes");
   await shows("#left .t-rows .row", evil);
   await shot("changes");
   await click("#left .t-rows .row", "checkout.py");
-  await shows("#fileView", "amount >= FREE");
-  ok(await spot("#left .t-rows .row", evil), "Changes lists both files on the left, shows one beside the chat and stays");
+  await changed();
+  const copied = await run(`(() => { const all = document.querySelector("#fileView .edit .fv-t"); getSelection().selectAllChildren(all); const t = String(getSelection()); getSelection().removeAllRanges(); return t.trim(); })()`);
+  ok(copied === "return 0 if amount >= FREE else 499", "a line with a small edit is copied as it is now");
+  ok(await spot("#left .t-rows .row", evil), "Changes lists the files on the left, shows one beside the chat and stays");
+  await click("#left .t-rows .row", "cart.py");
+  const wraps = () => run(`(() => {
+    const view = document.querySelector("#fileView .fv-text"), box = view.getBoundingClientRect(), all = [...view.querySelectorAll(".fv-l")], at = all.map((l) => l.getBoundingClientRect()), one = view.querySelector(".fv-l.edit .wrap");
+    if (!one) return null;
+    getSelection().selectAllChildren(one); const copied = String(getSelection()).trim(); getSelection().removeAllRanges();
+    return { copied, joined: at.every((r, i) => !i || Math.abs(r.top - at[i - 1].bottom) < 1), seen: [...view.querySelectorAll(".wrap :is(del, ins)")].every((e) => e.getBoundingClientRect().right <= box.right), end: Math.abs(at.at(-1).bottom - box.top + view.scrollTop - view.scrollHeight) < 1,
+      top: all.find((_, i) => at[i].bottom > box.top + 1).innerText }; })()`);
+  await until("a wrapped line", wraps);
+  const small = await wraps();
+  ok(small.joined && small.end && small.seen, "a line whose edit is past the edge wraps, and every line begins where the one above it ends");
+  ok(small.copied === cart("max_rows=250").split("\n")[3].trim(), "it is copied as one line, as it is now");
+  await run(`document.querySelector("#fileView .fv-text").scrollTop = 200`);
+  const topmost = (await wraps()).top;
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+  const narrow = await wraps();
+  ok(narrow.top === topmost && narrow.joined && narrow.seen, "in another width too, with the same line at the top");
+  await shot("wrapped");
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await key("Escape"); await gone("#fileView");
   const tree = () => run(`[...document.querySelectorAll("#left .t-rows .row")].map((e) => e.innerText.trim())`), rows = () => run(`[...document.querySelectorAll("#dialogs .dl-label")].map((e) => e.innerText)`);
   await click("#left button", "Files");
@@ -100,6 +127,21 @@ async function main() {
   await click("#left button", "Files");
   await shows("#left .chat", "ship free");
   ok(true, "a name typed there and Enter opens the file, and Files again brings the chats back");
+
+  // The menu, the project's folder and the row under it: one place for chats, files and changes, whatever is typed or under the mouse
+  const fixed = () => run(`[...document.querySelectorAll("#left > .row, #left .l-acts .row, #left .l-project > .row, #left .day:first-child, #left .t-find")].filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.height].join(); }).join(" ")`);
+  const stands = await fixed();
+  for (const name of ["Files", "Changes"]) {
+    await click("#left button", name); await shows("#left .t-rows .row", "checkout.py");
+    const moved = async (when) => ok(await fixed() === stands, `${name}: nothing above the list moves, ${when}`);
+    await moved("with another list");
+    await hover("#left .l-project > .row"); await moved("under the mouse");
+    await run(`document.querySelector("#left .l-project > .row").focus()`); await key("ArrowDown"); await write("ch");
+    await until("the filter", () => run(`document.activeElement.value === "ch"`)); await moved("with a name typed");
+    await key("ArrowUp"); ok(await run(`document.activeElement.matches("#left .l-project > .row")`), "the arrows go from the folder to the filter and back");
+    await click("#left button", name); await shows("#left .chat", "ship free");
+  }
+  ok(await fixed() === stands, "and the chats stand where they were");
 
   const place = () => run(`[...document.querySelectorAll("#left .chat")].map((c) => { const r = c.firstElementChild.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(); }).join(" ")`);
   const before = await place();
@@ -183,6 +225,13 @@ async function main() {
   ok(true, "Stop ends the run");
   await click("#left button", "Search");
   await shows("#dialogs .dl-label", "ship free");
+  await shows("#dialogs .dl-label", "many words");
+  for (const width of [1280, 360]) {
+    await cdp("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(150);
+    ok(await run(`(() => { const name = [...document.querySelectorAll("#dialogs .dl-label")].find((e) => e.innerText.includes("many words")), date = name.nextElementSibling; return date.scrollWidth <= date.clientWidth && name.clientWidth > 40 && name.scrollWidth > name.clientWidth; })()`), `a long title leaves room for the chat's date, ${width} px wide`);
+    await shot("long-title-" + width);
+  }
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await write("many words");
   await until("the chat that fits", async () => (await rows()).length === 1);
   await shot("search");

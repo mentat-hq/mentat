@@ -73,7 +73,7 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer,
     elif len(groups) > 4 and table.columns[d["group"]].use == "unordered":
         names = [g["g"] for g in sorted(groups, key=lambda g: -g["mean"])]
     else:
-        names = order(table.columns[d["group"]], [g["g"] for g in groups])
+        names = columns.order(table.columns[d["group"]], [g["g"] for g in groups])
     groups = [by.get(g) or {"g": g, "n": 0, "mean": None} for g in names]
     tones = [g["tone"] for g in like["groups"]] if like and d.get("x") and len(names) == len(like["groups"]) <= 4 else _tones(names, found.test, bool(d.get("x")))  # a color each, or for what the title names
     at = {g: i for i, g in enumerate(names)}
@@ -92,7 +92,7 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer,
     out["below"], out["above"] = ask([keep, f"SELECT count(*) FILTER (y < {y[0]!r}) a, count(*) FILTER (y > {y[1]!r}) b FROM r;"])[-1][0].values() if y[0] > ends["least"] or y[1] < ends["most"] else (0, 0)
     if not d.get("x") or not span["placed"]:
         return out
-    places = sorted({t["p"] for t in trend}) if timed else order(table.columns[d["x"]], [t["p"] for t in trend])
+    places = sorted({t["p"] for t in trend}) if timed else columns.order(table.columns[d["x"]], [t["p"] for t in trend])
     if old and not timed:
         places = old["places"] + [p for p in places if p not in old["places"]]
     if timed:
@@ -131,16 +131,6 @@ def marked(p: dict, timed: bool, rows: str, ask: Callable) -> dict:
         there = x and place is not None and x["range"][0] <= place <= x["range"][1]
         points.append([_beside(place, x["slot"], at[r["g"]], r["side"], len(at)) if there else None, r["y"], at[r["g"]], r["side"]])
     return {"n": [found.get(g, 0) for g in at], "points": points}
-
-
-def order(about: Column, values: list) -> list:
-    """Low before high and Step 2 before Step 10. A filter that leaves two words of a known order doesn't change it."""
-    values = list(dict.fromkeys(values))
-    if about.kind == "number":
-        return sorted(values, key=float)
-    at = {re.sub(r"\s+", " ", v)[:60]: i for i, v in enumerate(about.values or [])}
-    rest = {v: i for i, v in enumerate(columns.in_order([str(v) for v in values])[0])}
-    return sorted(values, key=lambda v: (at.get(re.sub(r"\s+", " ", str(v))[:60], len(at)), rest[str(v)]))
 
 
 def _range(test: stats.Groups | None, g: str) -> dict:

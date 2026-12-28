@@ -1,12 +1,11 @@
 """Command approvals: prefix rules, Hands-off folder checks, auto presets and the sandbox. Moved out of agent.py unchanged (issue 350)."""
 from __future__ import annotations
 
+import contextlib
 import ast
 import atexit
 import copy
-import fnmatch
 import glob
-import itertools
 import os
 import re
 import shlex
@@ -18,7 +17,8 @@ import time
 import uuid
 from pathlib import Path
 from . import access as access_mod, databases, links
-from .cmdrules import GIT, command_prefix, covers
+from .cmdrules import GIT, command_prefix, covers, started
+from .startopts import starts_program
 
 
 def _has_shell_chain(command: str) -> bool:
@@ -216,10 +216,13 @@ def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: 
 # short (`--del`) and short ones glued together (`-qf`), so the patterns below do too.
 _REST = r"""(?:[<>]&|&>|[^\n;&|'"\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*"""
 
-# Pushes that overwrite or delete something on the remote. They ask in Hands-off too (push_overwrites).
+# Pushes that overwrite or delete something on the remote, or send a tag (tagpush.py knows the ones that the words don't
+# show). They ask in Hands-off too (push_overwrites).
 _PUSH_OVERWRITES = [
     (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--for\w*|-\w*f|\+\S)"), "force-pushes"),
     (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--de\w*|--m\w*|--pru\w*|-\w*d|:\S)"), "deletes a branch on the remote"),
+    (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--ta\w*|--fol\w*|\S*\brefs/tags/|(?:\S*:)?tags/|tag\s+[^\s;>])"),
+     "pushes a tag, which can publish a release"),
 ]
 
 # Deleting a repository, a release or a branch on GitHub asks in every mode too (the person, Dec 24 2026). Not
@@ -234,7 +237,23 @@ _GITHUB_DELETES = [
                 rf"|\bcurl\b(?=[^\n;]*\s(?:-\w*X|--request)[\s=]*DELETE\b)[^\n;]*\shttps:/{{2}}api\.github\.com{_GH_GONE}"
                 rf"|\bgh(?=[^\n;]*\bgraphql\b[^\n;]*delete(?:Ref|Repository)\b){_GH_OPT}api(?=\s|$)", re.I),
      "deletes a repository, release or branch on GitHub"),
+    (re.compile(rf"\bgh{_GH_OPT}release{_GH_OPT}(?:create|new|edit|upload)(?=\s|$)"), "publishes or changes a release on GitHub"),
 ]
+
+_API_WRITES = {"gh": re.compile(r"\s(?:-\w*[XfF]|--method|--(?:raw-)?field|--input)"),
+               "curl": re.compile(r"\s(?:-\w*[XFdT]|--request|--data\S*|--json|--form\S*|--upload-file)")}
+_API_RELEASE = re.compile(r"\s(?:https:/{2}(?:api|uploads)\.github\.com)?/?repos/[^/\s]+/[^/\s]+/(?:(releases(?!/generate-notes)|git/tags)|git/refs)", re.I)
+_API_TAG = re.compile(r"refs/tags/|/tags/|\sref=[@$]|--input", re.I)
+_API_MUTATION = re.compile(r"(?:create|update)(?:Release|Ref)\b")
+
+def _changes_release(text: str) -> str:
+    """Why a call of GitHub's interface makes or changes a release or tag, or ''. One line of push_overwrites' text at a time."""
+    for part in re.split(r"[\n;]", text):
+        words = {w.rpartition("/")[2] for w in part.split()}
+        if "gh" in words and "graphql" in words and _API_MUTATION.search(part) or ((path := _API_RELEASE.search(part)) and (path[1] or _API_TAG.search(part))
+                                                                               and any(p in words and rx.search(part) for p, rx in _API_WRITES.items())):
+            return "publishes or changes a release or tag on GitHub"
+    return ""
 
 # Commands that ask every time, even with a remembered approval. (pattern, why)
 _ALWAYS_ASK = [
@@ -323,19 +342,23 @@ def push_overwrites(command: str, depth: int = 0) -> str:
     `X=1 git` and `if ...; then git` hide nothing. Not seen: a git alias, a $VAR or a script that does it. In the write
     sandbox guard/git and guard/gh see those."""
     try:
-        tokens = _tokenize(command.replace("\\\n", ""))
+        tokens = _tokenize(command)
     except ValueError:
         return ""
     # Spaces, quotes and ; & | inside a word (a folder's name, a message) don't end it.
     words = [re.sub(r"[\s;&|'\"\\]|^$", "_", w) if not op else ";" if set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n") else ">"
              for w, op in tokens]
     text = " ".join(words)
-    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS, *_SHOWS_PASSWORD) if rx.search(text)), ""):
+    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS, *_SHOWS_PASSWORD) if rx.search(text)), "") or _changes_release(text):
         return why
     if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w, op in tokens if not op):
         return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(w, depth + 1))), "")
     # git -c alias.x='!git push -f': git runs what follows the !
     return next((why for w, op in tokens if not op and "=!" in w and depth < 2 and (why := push_overwrites(w.split("=!", 1)[1], depth + 1))), "")
+
+def _tag_push(command: str, access) -> str:
+    from . import tagpush
+    return tagpush.why(command, access)
 
 def always_ask_reason(command: str, access=None) -> str:
     """Why a command must be approved every time ("" when it can be remembered)."""
@@ -372,19 +395,18 @@ def always_ask_reason(command: str, access=None) -> str:
         command,
     )
     for rx, why in _ALWAYS_ASK:
-        if rx.search(norm):
+        if rx.search(norm) or rx.search(command):  # a comment ends with its line, also after a backslash
             return why
-    try:   # `git push "--delete" origin b`: the shell takes the quotes away, so look at each git command without them too
-        bare = [" ".join(w for w in shlex.split(part) if not re.search(r"\s", w))   # no option holds a space: a message does
-                for part in split_chain(norm) or norm.splitlines() if "git" in part]
-    except ValueError:
-        bare = []
+    bare = []   # `git push "--delete" origin b`: the shell takes the quotes away, so look at each git command without them too
+    for part in [*(split_chain(norm) or norm.splitlines()), *command.splitlines()] if "git" in norm else []:
+        with contextlib.suppress(ValueError):
+            bare.append(" ".join(w for w in shlex.split(part) if not re.search(r"\s", w)))   # no option holds a space: a message does
     for rx, why in _ALWAYS_ASK:
         if any(re.match(r"\S*git\s", b) and rx.search(b) for b in bare):
             return why
-    if "checkout" in norm and _checkout_puts_files_back(norm):
+    if "checkout" in norm and (_checkout_puts_files_back(norm) or _checkout_puts_files_back(command)):
         return "discards changes"
-    if why := push_overwrites(command):
+    if why := push_overwrites(command) or _tag_push(command, access):
         return why
     if access is not None and access.command_touches_secrets(command):
         return "reads credentials or secrets"
@@ -474,8 +496,10 @@ def remember_options(ui, command: str) -> dict:
         return {"why": f"Asks every time: {why}"}
     if _destroys(ui, cmd):
         return {"why": hands_off_card_why(ui, cmd)}
-    if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
-        return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
+    if acc is not None and (why := _opens_key(ui, _parts_and_folders(ui, cmd, acc.root))):  # asked each time, so no "Always"
+        return {"why": f"Asks every time: {why}"}
+    if getattr(ui, "force_card", False):  # a yes runs it outside the sandbox, once: the files it uses can change later
+        return {}
     if to := _uploads(ui, cmd):
         from . import sites
         site = sites.on_card(ui, cmd)
@@ -490,6 +514,8 @@ def remember_options(ui, command: str) -> dict:
     need = _chain_prefixes(ui, cmd)
     if need:  # `ps aux | grep x`: remember `ps`, so the next ps pipe doesn't ask again (grep is already allowed)
         return {"chat": True, "project": {"kind": "prefix", "rule": ", ".join(need), "parts": need}}
+    if _always_outside(ui, cmd) is None:
+        return {}
     return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
 
 _BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su", "doas", "xargs", "parallel",
@@ -517,13 +543,13 @@ def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
     """True when Hands-off mode is on and the path (relative paths from the project) is inside one of
     the folders the person picked for it (or inside `zones` when given)."""
     zones = (getattr(ui, "hands_off", None) or []) if zones is None else zones
-    if not zones:
+    if not zones or getattr(ui, "edit_held", False):  # an edit of what git runs
         return False
     acc = getattr(ui, "access", None)
     root = acc.root if acc is not None else Path.cwd()
     try:
         p = (root / Path(str(path)).expanduser()).resolve()
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):  # ValueError: a NUL in it
         return False
     from . import sietch
     home = acc.home if acc is not None else Path.home().resolve()
@@ -597,8 +623,16 @@ def _assign_why(ui, val: str, zones: list[Path]) -> str:
 def hands_off_card_why(ui, command: str) -> str:
     """The line on a Hands-off approval card that says why this command still asks (#302): only the reason."""
     from . import outside
-    why = hands_off_asks(ui, command) if getattr(ui, "hands_off", None) else ""
+    why = hands_off_asks(ui, command) if getattr(ui, "hands_off", None) else _preset_why(ui, command)
     return outside.why(ui, command, "I" + why[1:] if why.startswith("it") else why)
+
+def _preset_why(ui, command: str) -> str:
+    """Why an Aggressive preset asks before this command."""
+    acc = getattr(ui, "access", None)
+    if acc is None or not runs_most(ui) or preset_asks(ui, command):
+        return ""
+    return (f"it {why}" if (why := push_overwrites(command) or _tag_push(command, acc)) else f"it sends data to {to}" if (to := _uploads(ui, command))
+            else _destroys(ui, command) or hands_off_why(ui, command, acc.folders))
 
 # Programs that hand the work to something outside the sandbox: another computer, root, a service or Windows.
 _LEAVES_SANDBOX = {"docker", "docker-compose", "podman", "kubectl", "ssh", "scp", "sftp", "slogin", "sshpass", "autossh",
@@ -615,7 +649,7 @@ def hands_off_asks(ui, command: str, _depth: int = 0, _here: Path | None = None)
     zones = getattr(ui, "hands_off", None) or []
     if not zones:
         return "Hands-off is off"
-    if why := push_overwrites(command):
+    if why := push_overwrites(command) or _tag_push(command, getattr(ui, "access", None)):
         return f"it {why}"
     from . import other_agents
     if name := other_agents.held(ui, command)[0]:
@@ -646,6 +680,8 @@ def hands_off_asks(ui, command: str, _depth: int = 0, _here: Path | None = None)
             return "it copies to or from another machine"
         if prog in ("code", "code-insiders") and any("install-extension" in w for w in words):
             return "it installs or removes a VS Code extension"
+        if access_mod.leaves_by_wildcard(text) and not _shows_names_only(acc, words, heres):
+            return _BY_WILDCARD
         if why := _reaches_private(ui, every, zones, prog in _ONLY_READS and not files, heres):
             return why
         if _depth < 2 and (prog in _SHELL_PROGS or prog in ("eval", "trap")):  # bash -c 'docker ps'
@@ -734,29 +770,63 @@ def _opens_key(ui, parts: list, depth: int = 0) -> str:
         for word in (_fill_text(ui, w) for w in words):
             pieces = re.findall(r"[^\s'\"(){}\[\];|&<>,=`]+", word) if code and not shell else []
             for here in heres:
-                if key := next((x for x in dict.fromkeys([word, *pieces, *acc.path_readings(word)])
-                                if _is_key(acc, here, x, x == word or x in pieces)), ""):
-                    return f"{key} holds credentials"
+                if why := next((f"{x} {is_key}" for x in dict.fromkeys([word, *pieces, *acc.path_readings(word)])
+                                if (is_key := _is_key(acc, here, x, x == word or x in pieces))), ""):
+                    return why
                 if code and shell and depth < 3 and re.search(r"\s", word) and (
                         why := _opens_key(ui, _parts_and_folders(ui, word, here), depth + 1)):
                     return why
     return ""
 
-def _is_key(acc, here: Path, name: str, fill: bool) -> bool:
-    """The name leads to credentials that are there. `fill`: also try a wildcard in its last part."""
+def _is_key(acc, here: Path, name: str, fill: bool) -> str:
+    """Whether the name leads to credentials that are there, in words, or "". `fill`: also try its wildcards, as the shell does."""
+    many = "names more files than mentat can check"
     try:
         p = here / os.path.expanduser(name)
-        found = [p] if name and os.path.lexists(p) else []
-        if fill and not found and re.search(r"[*?\[]", p.name) and not name.startswith("-") and p.parent.is_dir():
-            folder = p.parent.resolve()
-            every = acc.is_secret(folder)
-            with os.scandir(folder) as names:  # only a link or a key's name needs a closer look: there may be thousands
-                found = [folder / e.name for e in itertools.islice(names, 20000)
-                         if fnmatch.fnmatchcase(e.name, p.name) and (e.name[0] != "." or p.name[0] == ".") and (
-                             every or e.is_symlink() or access_mod._SECRET_NAMES.match(e.name) or e.name in access_mod._SECRET_FILES)]
-        return any(x.exists() and acc.is_secret(x.resolve()) for x in found)
+        if name and os.path.lexists(p):
+            return "holds credentials" if p.exists() and acc.is_secret(p.resolve()) else ""
+        if not fill or name.startswith("-") or not re.search(r"[*?\[{]", name):
+            return ""
+        from .workspace import _expand_braces  # imports this module
+        every = _expand_braces(name)
+        if len(every) >= 32:  # it stops there
+            return many
+        for one in every:
+            for x in _filled(acc, here / os.path.expanduser(re.sub(r"\{[^{}/]*\}", "*", one))):  # {a..c}: any name
+                if x.exists() and acc.is_secret(x.resolve()):
+                    return "holds credentials"
+        return ""
+    except _TooMany:
+        return many
     except (OSError, RuntimeError, ValueError):
-        return False
+        return ""
+
+class _TooMany(Exception):
+    """More names than mentat looks through before a command."""
+
+def _filled(acc, path: Path) -> list[Path]:
+    """What the wildcards in any part of a path lead to. In the last part only links and what a key is called: there may be
+    thousands of others."""
+    parts, at, end = path.parts, [Path(path.parts[0])], time.monotonic() + 2
+    for n, part in enumerate(parts[1:], 2):
+        if not re.search(r"[*?\[]", part):
+            at = [d / part for d in at]
+            continue
+        found = [d / ".." for d in at] if n < len(parts) and part[0] == "." and access_mod.shell_match("..", part) else []
+        for d in at:
+            try:
+                every = acc.is_secret(d.resolve())
+                with os.scandir(d) as names:
+                    for e in names:
+                        if time.monotonic() > end:
+                            raise _TooMany
+                        if access_mod.shell_match(e.name, part) and (e.name[0] != "." or part[0] == ".") and (
+                                e.is_dir() if n < len(parts) else every or e.is_symlink() or access_mod._SECRET_NAMES.match(e.name) or e.name in access_mod._SECRET_FILES):
+                            found.append(d / e.name)
+            except OSError:  # no folder, or not to be looked at
+                continue
+        at = found
+    return at
 
 def _folders_after_cd(ui, command: str, here: Path) -> dict[tuple, dict[Path, None]]:
     """The words of each command and the folders it runs in, after `cd FOLDER` with a plain name. One in ( ) counts there."""
@@ -771,7 +841,9 @@ def _folders_after_cd(ui, command: str, here: Path) -> dict[tuple, dict[Path, No
             plain += [] if redir or w in _SHELL_KEYWORDS or re.match(r"-.", w) else [w]
         elif ends := set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n"):
             out.setdefault(tuple(words), {})[here] = None
-            if plain[:1] == ["cd"] and len(plain) == 2:
+            if plain == ["cd"] and "-" not in words:
+                here = ui.access.home if getattr(ui, "access", None) else Path.home()
+            elif plain[:1] == ["cd"] and len(plain) == 2:
                 try:
                     to = _fill_text(ui, plain[1])
                     here = start if re.search(r"[$`*?\[]|^-", to) else (here / os.path.expanduser(to)).resolve()
@@ -799,14 +871,14 @@ def free_read(ui, path: str, kind: str) -> bool:
 
 def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool, heres: list[Path]) -> str:
     """Why these words of a command ask although it runs in the sandbox: they name credentials, a .env outside the
-    folders (not for `ls` or `test`, which don't open it), or (unless it only `reads`) a folder the sandbox leaves writable for
-    npm, uv and pip, or one that holds such a folder, like `rm -rf ~`, or a hidden folder that mentat doesn't know.
+    folders (not for `ls` or `test`, which don't open it), or (unless it only `reads`) a folder with the downloads of
+    npm, uv and pip, which the sandbox has its own of, or one that holds such a folder, like `rm -rf ~`, or a hidden folder that mentat doesn't know.
     A .env counts from `heres`, where the command runs."""
     from . import sietch
     acc = getattr(ui, "access", None)
     if acc is None:
         return ""
-    if words == ["cd"]:
+    if words[:1] == ["cd"] and all(re.match(r"-.", w) for w in words[1:]):
         return "it goes to your home folder"
     open_to_all = [(acc.home / c).resolve() for c in _HOME_CACHES]
     shell = bool(words) and Path(words[0]).name in (*_SHELL_PROGS, "eval", "trap")
@@ -1034,6 +1106,8 @@ def _hidden_path_outside(ui, word: str, zones: list[Path], at: bool = True) -> s
     fine = {"", word, "/dev/null", "/dev/zero", "/dev/urandom", *OWN_BODY_FILES}
     return next((x for x in found if x not in fine and not in_hands_off(ui, re.split(r"[*?\[]", x, maxsplit=1)[0] or ".", zones)), "")
 
+_BY_WILDCARD = "it has a wildcard that can leave your folders"
+
 def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> str:
     """Why Hands-off can't run this command without a card, in a few plain words ('' when it can)."""
     zones = (getattr(ui, "hands_off", None) or []) if zones is None else zones
@@ -1046,8 +1120,15 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
         tokens = _tokenize(command)
     except ValueError:
         return "its quoting can't be read"
-    if why := push_overwrites(command):
+    if why := push_overwrites(command) or _tag_push(command, getattr(ui, "access", None)):
         return f"it {why}"
+    if access_mod.leaves_by_wildcard(command):
+        return _BY_WILDCARD
+    simple: list[list[str]] = [[]]
+    for w, is_op in tokens:
+        simple.append([]) if is_op else simple[-1].append(w)
+    if any(starts_program(x) for x in simple) or any(access_mod.option_by_wildcard(text, _plain_words(text).split()) for text, _ in each_command(command)):
+        return "one of its options starts another program"
     first = True
     prog = sub = ""  # sub: the word after the program
     inline_file = True  # an interpreter that was given no script reads code from stdin: can't check it
@@ -1183,7 +1264,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
         return "its redirect syntax can't be checked"
     return "" if end_of_command() else stdin_code
 
-# Writable in the sandbox, since npm, uv and pip keep their downloads there.
+# In the sandbox a command has its own ones (sietch._box), so what it does there isn't done to the person's.
 _HOME_CACHES = (".cache", ".npm")
 
 # `git` and `gh` for commands in the sandbox: they stop a push or delete that must ask, however it was written.
@@ -1209,12 +1290,12 @@ def read_guard_log(path: str) -> str:
         return ""
 
 def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None, scratch: bool = False,
-                 keep: list[Path] = (), env: dict[str, str] | None = None, own: frozenset[str] = frozenset()) -> list[str] | None:
+                 keep: list[Path] = (), env: dict[str, str] | None = None, own: frozenset[str] = frozenset(), apart: bool = False) -> list[str] | None:
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
-    folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
+    folders, a private TMPDIR and caches (npm, uv, pip) of the project's own. Catches what a word check can't see, like a
     script the model just wrote. It doesn't see the person's other folders or programs (sietch.py), except the
     folders in `keep`. `env`: what it starts with, and `own`
-    the names that the project sets in it. None when bwrap isn't installed or can't make namespaces here."""
+    the names that the project sets in it. `apart`: without mentat's terminal, for a caller that starts it on there. None when bwrap isn't installed or can't make namespaces here."""
     if isinstance(zones, ReadOnly):
         return _read_only_argv(command, zones, cwd)
     if not sandbox_ready():
@@ -1222,16 +1303,16 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     exe = shutil.which("bwrap") or "bwrap"
     home = (home or Path.home()).resolve()
     tmp = _sandbox_tmp()  # TMPDIR is writable. Without `scratch`, /tmp is read-only like the rest: a write there asks
-    from . import scope, sietch
-    front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
+    from . import envrc, holds, scope, sietch
+    later: set[str] = set()
+    front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch, later)
     repos = [g for z in zones for g in sietch.git_folders(Path(z), home)]
-    settings = sietch._surely(lambda: sietch.git_settings(zones, repos, home))  # before the room: this can end the one there is
+    settings, nested = sietch._surely(lambda: (sietch.git_settings(zones, repos, home), sietch.nested(zones, home)))  # before the room: this can end the one there is
     room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
     if not room and (sietch.ROOM.closed or sietch.ROOM.alone or not sandbox_ready()):
         return None  # its network was closed before, or should be: not open all at once
     # `env` first, so that no program in there starts with a sign-in that others could read from its environment
-    argv = [*sietch.without_signins(env, own), *room, *([] if "-n" in room else scope.words()), exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", *sietch.powerless(), "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc",
-            "--ro-bind", "/proc/sys", "/proc/sys"]
+    argv = [*sietch.without_signins(env, own), *room, *scope.words(apart="-n" in room), exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", *sietch.powerless(), "--ro-bind", "/", "/", *front, "--dev", "/dev", *sietch.procs()]
     for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
@@ -1243,14 +1324,18 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         argv += ["--unsetenv", "all_proxy", "--unsetenv", "ALL_PROXY", *(w for k, v in net.variables.items() for w in ("--setenv", k, v))]
     if tmp:
         argv += _scratch_binds(boxed=True) if scratch else []
-        argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
-    extra = [home / ".npm"]  # ~/.cache is sietch.view's
-    extra += repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
-    for z in [*zones, *extra]:
+        argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp, "--setenv", "npm_config_logs_dir", f"{tmp}/npm-logs"]  # the usual place opens empty
+    extra = repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
+    for z in [*zones, *nested, *extra]:
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
-    argv += [*back, *settings, "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    argv += [*back, *settings]
+    holds.HOLDS.hold(argv[argv.index(exe):], settings, later)
+    envrc.WATCH.hold(zones)
+    argv += [*(["--new-session"] if apart else []), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    command = f"exec </dev/null\n{command}" if apart else command
     first = 'PATH="$0:$PATH"; export PATH; ' if _guard_ready() else ""
+    first += sietch.links_to_data(front, home)
     if net:
         first += roomnet.java(net.port)
     return argv + ([first + 'exec /bin/sh -c "$1"', str(_GUARD), command] if first else [command])
@@ -1274,9 +1359,12 @@ def _sandbox_tmp() -> str:
     because /tmp is memory on many machines and filled up. It goes when mentat ends."""
     return _own_folder(_SANDBOX_TMP)
 
-def _sandbox_cache() -> str:
-    """The same for ~/.cache. Never inside a folder that a command can write: it could put a link in its place."""
-    return _own_folder(_SANDBOX_CACHE)
+def _sandbox_cache(project: str) -> str:
+    """The same for what no list knows in ~/.cache, one per project. Never inside a folder that a command can write: it could put a link in its place."""
+    if not (top := _own_folder(_SANDBOX_CACHE)):
+        return ""
+    os.makedirs(at := os.path.join(top, project or "none"), exist_ok=True)
+    return at
 
 def _own_folder(kept: list[str]) -> str:
     if kept and not os.path.isdir(kept[0]):
@@ -1370,10 +1458,10 @@ def approved_argv(command: str, cwd: Path) -> list[str] | None:
             "--chdir", str(cwd), "--", "/bin/sh", "-c", command]
 
 def _bwrap_works(exe: str) -> bool:
-    from . import sietch
+    from . import scope, sietch
     if exe not in _BWRAP_OK:
         try:
-            _BWRAP_OK[exe] = subprocess.run([exe, *sietch.powerless(), "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--",
+            _BWRAP_OK[exe] = subprocess.run([*scope.words(), exe, *sietch.powerless(), "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--",
                                             "/bin/true"],
                                             capture_output=True, timeout=10).returncode == 0
         except (OSError, subprocess.SubprocessError):
@@ -1391,9 +1479,9 @@ _CALC_SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc/alternatives", 
 def _read_only_argv(command: str, folders: list[Path], cwd: Path) -> list[str]:
     """A calculation sees the system's programs and `folders`, nothing else: no network, no other files (home,
     /run and its sockets), no .env and no key file, no environment, and every write fails. Never None, so it can't run outside."""
-    from . import sietch
-    argv = ["/usr/bin/env", "-i", f"PATH={_CALC_PATH}", "LC_ALL=C.UTF-8", shutil.which("bwrap") or "bwrap",
-            "--unshare-all", "--cap-drop", "ALL", "--die-with-parent", "--dev", "/dev", "--proc", "/proc",
+    from . import scope, sietch
+    argv = ["/usr/bin/env", "-i", f"PATH={_CALC_PATH}", "LC_ALL=C.UTF-8", *scope.words(apart=True), shutil.which("bwrap") or "bwrap",
+            "--unshare-all", "--cap-drop", "ALL", "--die-with-parent", "--dev", "/dev", *sietch.procs(),
             "--tmpfs", "/tmp"]
     folders = list(dict.fromkeys(map(str, [*folders, cwd])))
     for d in [*_CALC_SYSTEM, *folders]:
@@ -1596,10 +1684,28 @@ def each_command(command: str) -> list[tuple[str, bool]]:
     """Every place in the text where a command starts (see _commands), with the code that an interpreter gets on stdin."""
     return _commands(stdin_code(command))
 
+_ANSI_QUOTED = re.compile(r"\$'((?:\\.|[^'\\])*)'", re.S)
+_ANSI_ESCAPE = re.compile(r"\\(?:x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|([0-7]{1,3})|c(.)|(.))", re.S)
+
+def _ansi(m: re.Match) -> str:
+    """What bash makes of $'...', in plain quotes."""
+    def one(e: re.Match) -> str:
+        code = int(e[1] or e[2] or e[3], 16) if e[1] or e[2] or e[3] else int(e[4], 8) if e[4] else 0
+        if e[5]:  # \cJ is a new line
+            return chr(ord(e[5]) & 31 or 32)
+        return {"n": "\n", "t": "\t", "r": "\r"}.get(e[6], e[6]) if e[6] else chr(code) if 0 < code < 0x110000 else " "
+    return shlex.quote(_ANSI_ESCAPE.sub(one, m[1]))
+
 def _commands(command: str, data: bool = False) -> list[tuple[str, bool]]:
     """Every place in the text where a command starts, and whether a pipe feeds it: chains, pipes, new lines,
     (...), $(...), `...`, and what follows words like `time`. Unlike split_chain it never gives up. Only for
     asking or refusing more: it is not an exact shell parser. For `data` (a heredoc's text) only its $(...) and `...`."""
+    parts = _read_commands(command, data)
+    if "$'" in command and not data:  # bash reads \\' in $'...' as a quote in the text, dash as its end: both ways count
+        parts = list(dict.fromkeys(parts + _read_commands(_ANSI_QUOTED.sub(_ansi, command), False)))
+    return parts
+
+def _read_commands(command: str, data: bool) -> list[tuple[str, bool]]:
     out: list[tuple[str, bool]] = []
     cur: list[str] = []
     stack: list[tuple] = []  # for each open ( $( or `: which, where, and the text and state to go back to
@@ -1672,13 +1778,45 @@ def _commands(command: str, data: bool = False) -> list[tuple[str, bool]]:
 def _plain_words(text: str) -> str:
     return " ".join(re.sub(r"['\"\\]", "", text).split())
 
+_SAME_WORD = {("npm", x): y for y, xs in {"install": "i in ins inst insta instal add isntall", "uninstall": "un unlink remove rm r", "test": "t tst",
+                                          "update": "up upgrade udpate", "ci": "clean-install ic", "run": "run-script rum urn", "exec": "x"}.items() for x in xs.split()}
+_SAME_WORD |= {("pnpm", x): y for x, y in {"i": "install", "rm": "remove", "un": "remove", "uninstall": "remove", "up": "update", "t": "test"}.items()}
+
+_GIT_VALUES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"}
+
+def _spellings(text: str, loose: bool = True) -> list[str]:
+    """The text in the ways a preset's `ask` list may name it: without the program's folder, options before the action, or
+    `uv run` in front, and with npm's short words written out. `loose` also leaves out every option, with and without its value."""
+    try:
+        words = shlex.split(text)
+    except ValueError:
+        words = _plain_words(text).split()
+    if not words:
+        return []
+    out = [words]
+    if (inner := started(words)) and inner != words:
+        out.append(inner)
+    for w in list(out):
+        prog, rest = re.sub(r"^python3(?:\.\d+)?$", "python", w[0].rpartition("/")[2]), w[1:]
+        if prog == "git":
+            while rest and rest[0].startswith("-"):
+                if rest[0] == "-c" and (alias := re.match(r"(?i)alias\.[^=]*=!?(.*)", " ".join(rest[1:2]), re.S)):
+                    out += [["git", *alias[1].split()], alias[1].split()]  # `git -c alias.c=commit c`
+                rest = rest[2 if rest[0] in _GIT_VALUES else 1:]
+        ways = [rest]
+        if loose and prog not in ("git", "python"):
+            ways += [[x for x in rest if not x.startswith("-")], [x for x, before in zip(rest, ["", *rest]) if not x.startswith("-") and not re.match(r"-[^=]*$", before)]]
+        out += [[prog, _SAME_WORD.get((prog, r[0]), r[0]), *r[1:]] if r else [prog] for r in ways]
+    return list(dict.fromkeys(" ".join(" ".join(w).split()) for w in out))
+
 def preset_asks(ui, command: str) -> bool:
     """Auto mode's preset says this command always asks (its `ask` list), even if the safe allowlist would run it."""
     p = getattr(ui, "auto_preset", None)
     if not p or not getattr(ui, "auto_edit", False) or not p.get("ask"):
         return False
-    parts = [_plain_words(x) for x in [command, *(text for text, _ in each_command(command))]]
-    return any(re.match(re.escape(_plain_words(a)) + r"(?=[\s<>]|$)", x) for a in p["ask"] for x in parts)
+    parts = {y for x in [command, *(text for text, _ in each_command(command))] for y in _spellings(x)}
+    asks = {y for a in p["ask"] for y in (_plain_words(a), *_spellings(a, loose=False))}
+    return any(re.match(re.escape(a) + r"(?=[\s<>]|$)", x) for a in asks if a for x in parts)
 
 def preset_runs(ui, command: str) -> bool:
     """Auto mode's preset lets this command run without a card."""
@@ -1690,7 +1828,7 @@ def preset_runs(ui, command: str) -> bool:
     if preset_asks(ui, cmd):
         return False
     acc = getattr(ui, "access", None)
-    if always_ask_reason(cmd, acc):
+    if always_ask_reason(cmd, acc) or _uploads(ui, cmd) or _destroys(ui, cmd):
         return False
     from . import other_agents
     ai = other_agents.every_started(cmd)  # `allow: ["npx"]` doesn't name the agent that npx starts
@@ -1712,15 +1850,19 @@ def list_zones(ui) -> list[Path]:
     acc = getattr(ui, "access", None)
     return list(dict.fromkeys((acc.folders if acc is not None else []) + list(getattr(ui, "hands_off", None) or [])))
 
+def runs_most(ui) -> bool:
+    """Hands-off or an Aggressive preset: most commands run without a card, so what sends or deletes data asks."""
+    return bool(getattr(ui, "hands_off", None) or getattr(ui, "auto_edit", False) and (getattr(ui, "auto_preset", None) or {}).get("aggressive"))
+
 def _uploads(ui, command: str) -> str:
-    """The other computer a command in Hands-off sends data to: a remembered `curl` doesn't cover that, only its exact text."""
+    """The other computer such a command sends data to: a remembered `curl` doesn't cover that, only its exact text."""
     from . import uploads
-    return uploads.sends_to(ui, command) if getattr(ui, "hands_off", None) else ""
+    return uploads.sends_to(ui, command) if runs_most(ui) else ""
 
 def _destroys(ui, command: str, here: Path | None = None) -> str:
-    """Why a command in Hands-off would delete data in a database, or "". No remembered rule but its exact text covers that."""
+    """Why a command would delete data in a database where most run without a card, or "". No remembered rule but its exact text covers that."""
     acc = getattr(ui, "access", None)
-    if not getattr(ui, "hands_off", None):
+    if not runs_most(ui):
         return ""
     here = here or (acc.root if acc is not None else Path.cwd())
     try:
@@ -1737,24 +1879,131 @@ def runs_unasked(ui, command: str) -> str:
         return ""
     return why
 
+# What sort and rg take that starts a program, also shortened.
+_STARTS_ONE = re.compile(r"sort\b.*--co|rg\b.*--(?:pre|hostname-b)", re.S)
+_QUOTED = re.compile(r"\\.|'[^']*'|\"((?:\\.|[^\"\\])*)\"", re.S)
+
+def _may_start_one(part: str) -> bool:
+    """sort or rg that may start another program: by an option, or by words that only the shell knows ($X, *, {a,b})."""
+    if not re.match(r"(?:sort|rg)\b", part):
+        return False
+    return bool(_STARTS_ONE.match(re.sub(r"['\"\\]", "", part)) or re.search(r"[{*?\[]", _QUOTED.sub("", part))
+                or re.search(r"\$['\"]", part) or re.search(r"\$[\w({]|`", _QUOTED.sub(lambda m: m[1] or "", part)))
+
+def _own_places(ui) -> list[Path]:
+    """The folders that mentat may change without a card."""
+    acc = getattr(ui, "access", None)
+    return [] if acc is None else [acc.root, acc.runs_in or acc.root, *list_zones(ui)]
+
+def outside_path(ui, path: str) -> str:
+    """PATH, or a variable like it, for a command that a rule lets run outside the sandbox: without the project's folders,
+    where a file could stand in for this program or for one that it starts."""
+    acc = getattr(ui, "access", None)
+    if acc is None:
+        return path
+    at, places = acc.runs_in or acc.root, _own_places(ui)
+    return os.pathsep.join(x for x in path.split(os.pathsep) if not any(
+        access_mod._under(p, f) for p in (Path(os.path.normpath(at / x)), (at / x).resolve()) for f in places))
+
+def _works_elsewhere(ui, command: str, names: set[str]) -> bool:
+    """Only `names`, and filters of what they print, so the sandbox would just get in their way."""
+    command, progs = command.strip().replace("$(pwd)", "."), set()
+    for part, fed in each_command(command):
+        progs.add(prog := (part.split(None, 1) or [""])[0])
+        if prog in _FILTERS and not (fed and _only_filters(part)):  # it reads a file, which the sandbox may hide
+            return False
+        if _may_start_one(part) or access_mod.starts_here(part):
+            return False
+    return bool(progs & names) and progs <= names | _FILTERS and not any(_only_here(ui, x) for x in progs)
+
+# Per filter: how many words it takes before a file, its options without a value (letters and long ones), and those with one.
+_PURE = {"grep": (1, "abcEFGhHiIlLnoPqsvwxzyZ", "color colour count ignore-case invert-match line-number only-matching extended-regexp fixed-strings perl-regexp quiet word-regexp text line-buffered", "ABCem", "regexp max-count context after-context before-context"),
+         "rg": (1, "cFiIlnNopPqsSUvwx", "count ignore-case invert-match line-number no-line-number only-matching fixed-strings pcre2 quiet word-regexp smart-case no-filename", "ABCem", "color colors regexp max-count context after-context before-context"),
+         "head": (0, "qvz", "quiet verbose", "nc", "lines bytes"), "tail": (0, "qvzf", "quiet verbose follow", "nc", "lines bytes"),
+         "wc": (0, "clmwL", "lines words bytes chars", "", ""), "cat": (0, "AbeEnstTuv", "number show-all", "", ""), "uniq": (0, "cdDiuz", "count repeated unique ignore-case", "fsw", ""),
+         "sort": (0, "bdfghinMRrsuVz", "numeric-sort reverse unique human-numeric-sort version-sort ignore-case", "kt", "key field-separator"),
+         "cut": (0, "sz", "complement only-delimited", "bcdf", "fields delimiter characters bytes output-delimiter"),
+         "jq": (1, "rcMCSseajn", "raw-output raw-input compact-output slurp exit-status sort-keys null-input tab join-output color-output monochrome-output", "", "indent")}
+_JQ_READS = re.compile(r"(?<![\w.])(?:import|include|env|input_filename)\b(?!\s*:)|\$ENV")
+_JQ_TEXT = re.compile(r'"(?:[^"\\]|\\.)*"', re.S)
+
+def _only_filters(part: str) -> bool:
+    """This grep, head or jq reads only what the pipe gives it: it names no file, and nothing that can turn out to be one."""
+    if re.search(r"[{*?\[~]|\$['\"]", _QUOTED.sub(lambda m: m[0][:1] if m[0][0] in "'\"" else "", part)) or re.search(r"\$[\w({'\"]|`", _QUOTED.sub(lambda m: m[1] or "", part)):
+        return False
+    try:
+        tokens = _tokenize(_HARMLESS_REDIRECT.sub(" ", part))
+    except ValueError:
+        return False
+    if any(op for _, op in tokens):
+        return False
+    prog, *rest = [w for w, _ in tokens]
+    takes, flags, longs, values, long_values = _PURE.get(prog, (0, "", "", "", ""))
+    plain, i = [], 0
+    while i < len(rest):
+        w, i = rest[i], i + 1
+        name, eq, _ = w[2:].partition("=")
+        if w == "--":
+            plain, i = plain + rest[i:], len(rest)
+        elif w.startswith("--"):
+            if name in long_values.split():
+                i += not eq
+            elif name not in longs.split():
+                return False
+            takes -= name == "regexp"
+        elif re.fullmatch(r"-\d+", w) and prog in ("grep", "head", "tail"):
+            continue
+        elif w.startswith("-") and len(w) > 1:
+            at = next((n for n, x in enumerate(w[1:], 1) if x not in flags), len(w))
+            if at < len(w):
+                if w[at] not in values:
+                    return False
+                takes -= w[at] == "e"
+                i += at == len(w) - 1
+        elif w != "-" or takes:  # grep's first - is what it looks for
+            plain.append(w)
+    return len(plain) <= max(takes, 0) and not (prog == "jq" and any(_JQ_READS.search(x if re.search(r"\\\(|#", x) else _JQ_TEXT.sub("", x)) for x in plain))
+
+def _only_here(ui, prog: str) -> bool:
+    """This program is a file in the project, which a .envrc can put in PATH, and there is no other: outside_path skips it."""
+    acc = getattr(ui, "access", None)
+    if acc is None:
+        return False
+    at, path = acc.runs_in or acc.root, (acc.direnv_env() or os.environ).get("PATH") or os.defpath
+    if own := shutil.which(prog, path=outside_path(ui, path)):
+        return any(access_mod._under(Path(own).resolve(), f) for f in _own_places(ui))
+    return bool(shutil.which(prog, path=os.pathsep.join(str(at / x) for x in path.split(os.pathsep))))
+
+def _always_outside(ui, command: str) -> bool | None:
+    """Whether an "always" for this exact text runs outside the sandbox. None: it names docker, ssh or an AI agent, which fail
+    in there, with something else that must not run outside. So it asks each time."""
+    from . import other_agents
+    names = _ELSEWHERE | set(other_agents.AGENTS)
+    if _works_elsewhere(ui, command, names):
+        return True
+    named: list[str] = []
+    other_agents.started(command, hit=lambda prog, _: named.append(prog) or "" if prog in names else "")
+    return None if any(not _only_here(ui, x) for x in named) else False
+
 def _unasked(ui, command: str) -> str:
     """Why this command runs without a card: "list", "hands-off", "preset", "calc", or "" when it asks. Sets
     ui.sandbox, the folders it may write to (ReadOnly: read); None runs it as is."""
+    from . import other_agents
     ui.sandbox = None
     # A preset's `ask` list wins over the safe allowlist and remembered approvals: "always asks" means a card.
     if not preset_asks(ui, command):
-        if _remembered_exact(ui, command):
-            return "list"  # the person approved this very text, also when it writes outside
+        if _remembered_exact(ui, command):  # the person approved this text, not what its files say by now: it gets the sandbox too
+            outside = _always_outside(ui, command)
+            ui.sandbox = list_zones(ui) or None if outside is False else None
+            return "" if outside is None else "list"
         acc = getattr(ui, "access", None)
-        if getattr(ui, "hands_off", None) and acc is not None and _opens_key(ui, _parts_and_folders(ui, command, acc.root)):
+        if acc is not None and _opens_key(ui, _parts_and_folders(ui, command, acc.root)):
             return ""
         if not _uploads(ui, command) and not _destroys(ui, command) and (_auto_allowed(ui, command) or remembered(ui, command)):
-            progs = {p.split(None, 1)[0] for p in split_chain(command.strip()) or [command.strip()]}
             # docker and ssh do their work outside any sandbox and keep state in the home folder.
-            if not (progs & _ELSEWHERE and progs <= _ELSEWHERE | _FILTERS):
+            if not _works_elsewhere(ui, command, _ELSEWHERE):
                 ui.sandbox = list_zones(ui) or None
             return "list"
-    from . import other_agents
     if other_agents.allowed(ui, command):
         return "hands-off"
     why = "hands-off" if not hands_off_asks(ui, command) else "preset" if preset_runs(ui, command) else ""

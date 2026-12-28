@@ -36,8 +36,8 @@ def _lots(n=400, low="P2", gap=3.0, minutes=300):
 
 def test_trend_and_boxes(show):
     p = show(_lots(), x="when")
-    assert p["title"] == "P2 runs 2.95 or more below every other press in hardness within the same day" and [g["tone"] for g in p["groups"]] == [2, 1, 3, 4]
-    assert "400 readings, 398 compared, a line's point is the mean of a week." in p["about"]
+    assert p["title"] == "P2 runs 2.95 or more below every other press in hardness within the same batch" and [g["tone"] for g in p["groups"]] == [2, 1, 3, 4]
+    assert "400 readings, a line's point is the mean of a week." in p["about"]
     assert [(g["name"], g["n"]) for g in p["groups"]] == [("P1", 100), ("P2", 100), ("P3", 100), ("P4", 100)]
     p2 = p["groups"][1]
     assert sum(t[2] for t in p2["trend"]) == 100 and len(p2["trend"]) == 12
@@ -142,10 +142,10 @@ def test_what_stands_apart_from_many_groups(show, tmp_path):
     assert re.fullmatch(r"Presses 21, 22 and 23 run 2\d(\.\d+)? or more above every other press in hardness( within the same batch)?", p["title"])
     assert {g["name"] for g in p["groups"] if g["tone"] == 1} == {"21", "22", "23"} and {g["tone"] for g in p["groups"]} == {0, 1}
     p = show(_many([85, 97]))  # two readings: nobody can say where it belongs, and no headline or listed pair rests on it
-    assert p["title"].startswith("Presses 21, 22 and 23 run ") and p["title"].endswith(" the rest in hardness (groups with under 5 readings left out)")
-    assert "Under 5 readings, so the headline doesn't rest on them: press 9." in p["test"]["said"]
+    assert p["title"].startswith("Presses 21, 22 and 23 run ") and p["title"].endswith(" the rest in hardness (press 9 left out)")
+    assert "Under 5 readings, too few to test beside the others: press 9." in p["test"]["said"]
     said = chart.answer(tmp_path / "lots.csv", {"chart": "compare", "y": "hardness", "group": "press"}, tmp_path / "home").text()
-    assert "between groups with 5 readings or more" in said and not re.search(r"^- 9 is|above 9 \(", said, re.MULTILINE)
+    assert "press 9 left out" in said and not re.search(r"^- 9 is|above 9 \(", said, re.MULTILINE)
     gaps = [float(g) for g in re.findall(r"^- \d+ is ([\d.]+) above", said, re.MULTILINE)]
     assert len(gaps) == 6 and gaps == sorted(gaps, reverse=True)
 

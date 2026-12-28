@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import itertools
 import os
+import re
 import shlex
 import shutil
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -88,6 +90,8 @@ def _guard(event: str, args: tuple) -> None:
         return _program(args[1], args[3])
     if event in ("os.system", "os.posix_spawn", "os.exec"):
         return _program(args[0] if event == "os.system" else args[1], None if event == "os.system" else args[2])
+    if event == "urllib.Request" and args[0].startswith("https://github.com/"):
+        _stop(f"ask GitHub: {args[0]}")
     if event == "open":
         path, mode, flags = args
         changes = isinstance(mode, str) and set(mode) & set("wax+") or isinstance(flags, int) and flags & (
@@ -106,6 +110,27 @@ def _guard(event: str, args: tuple) -> None:
 sys.addaudithook(_guard)
 
 
+def _part_of(name: str, parts: int) -> int:
+    """Which part of the tests this one is in, from 1. By its name alone, so every process and every machine agrees (hash() differs
+    per process), and a test with several cases stays together."""
+    return zlib.crc32(name.split("[")[0].encode()) % parts + 1
+
+
+def pytest_collection_modifyitems(config, items):
+    """MENTAT_TESTS_PART=2/3 runs the second of three parts, as ci.yml does. Without it, everything runs."""
+    said = os.environ.get("MENTAT_TESTS_PART", "")
+    if not said:
+        return
+    m = re.fullmatch(r"([1-9])/([1-9])", said)
+    if not m or int(m[1]) > int(m[2]):
+        raise pytest.UsageError(f"MENTAT_TESTS_PART={said}: expected K/N, such as 2/3")
+    kept, left = [], []
+    for item in items:
+        (kept if _part_of(item.nodeid, int(m[2])) == int(m[1]) else left).append(item)
+    config.hook.pytest_deselected(items=left)
+    items[:] = kept
+
+
 @pytest.fixture(autouse=True)
 def _nothing_real():
     TRIED.clear()
@@ -117,12 +142,14 @@ def _nothing_real():
 
 
 def pytest_configure(config):
-    """The sandbox keeps a list per project, already while the tests are collected. For a made-up home it stays there."""
+    """The sandbox keeps a list and downloads per project, already while the tests are collected. For a made-up home they stay there.
+    The folder of `home` is looked through before each command, so what grows with each test is kept out of it."""
     from mentat import sietch
 
-    real, store, own = Path.home().resolve(), sietch._store, Path(tempfile.mkdtemp(prefix="mentat-tests-"))
+    real, store, boxes, own = Path.home().resolve(), sietch._store, sietch._boxes, Path(tempfile.mkdtemp(prefix="mentat-tests-"))
     config.add_cleanup(lambda: [shutil.rmtree(p, ignore_errors=True) for p in (own, _MADE) if p])
     sietch._store = lambda home: own if home == real else store(home)
+    sietch._boxes = lambda: own / "box" if Path.home().resolve() == real else boxes()
 
 
 @pytest.fixture(autouse=True)
@@ -220,7 +247,9 @@ def _same_hardware_tier_everywhere(monkeypatch, tmp_path_factory):
     monkeypatch.setenv("MENTAT_HW", "full")
     monkeypatch.setenv("MENTAT_VRAM_GB", "16")  # the full tier has two models, by the card's memory
     monkeypatch.setenv("MENTAT_LLAMACPP_API", "http://127.0.0.1:9")  # nothing listens: never this machine's own server
-    monkeypatch.setenv("MENTAT_MODELS_DIR", str(tmp_path_factory.getbasetemp() / "no-engine" / "models"))
+    models = tmp_path_factory.getbasetemp() / "no-engine" / "models"
+    models.mkdir(parents=True, exist_ok=True)  # else the sandbox opens the folder above: every test's, each secret in it hidden by itself
+    monkeypatch.setenv("MENTAT_MODELS_DIR", str(models))
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
     monkeypatch.setenv("MENTAT_TRACE", "0")
     monkeypatch.setenv("MENTAT_SETTINGS", "off")  # the extension (node tests) must not write this person's settings

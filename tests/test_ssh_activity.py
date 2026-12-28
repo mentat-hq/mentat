@@ -163,3 +163,15 @@ def test_a_stopped_command_says_it_was_stopped(mgr):
         t.join(5)
     assert out["r"].startswith("STOPPED by the person on box before it finished: sleep 60")
     assert not ssh.ACTIVITY._stopped
+
+
+def test_ctrl_c_ends_the_command_on_its_host_and_the_run(mgr, monkeypatch):
+    killed = []
+
+    def press(*a, **k):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(mgr, "_exec", press)
+    monkeypatch.setattr(mgr, "kill_there", lambda host, run_id, wait=True: killed.append(host))
+    with pytest.raises(KeyboardInterrupt):
+        mgr.remote_exec("nas", "sleep 60")
+    assert killed == ["nas"] and not mgr.as_root

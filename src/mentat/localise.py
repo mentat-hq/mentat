@@ -10,7 +10,7 @@ import os
 import re
 from pathlib import Path
 
-from . import edittx, links
+from . import edittx, lineends, links
 
 _PATH_RX = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,6})(?![\w/])")
 _BARE_FILE_RX = re.compile(
@@ -153,7 +153,7 @@ def _grep_lines(path: Path, sym: str, limit: int = 3) -> list[tuple[int, str]]:
     try:
         if path.stat().st_size > _MAX_FILE_BYTES:
             return []
-        lines = path.read_text(errors="replace").splitlines()
+        lines = lineends.split(path.read_text(errors="replace"))
     except OSError:
         return []
     hits: list[tuple[int, str]] = []
@@ -318,7 +318,7 @@ def _locate(root: Path, request: str, max_lines: int, under: str = "") -> str:
         try:
             if p.stat().st_size > _MAX_FILE_BYTES:
                 continue
-            nlines = len(p.read_text(errors="replace").splitlines())
+            nlines = len(lineends.split(p.read_text(errors="replace")))
         except OSError:
             continue
         tf_rel = _add_test_hint(p)
@@ -358,7 +358,7 @@ def _locate(root: Path, request: str, max_lines: int, under: str = "") -> str:
             matches: list[str] = []
             for fp in files:
                 try:
-                    lines = fp.read_text(errors="replace").splitlines()
+                    lines = lineends.split(fp.read_text(errors="replace"))
                 except OSError:
                     continue
                 for idx, ln in enumerate(lines, 1):

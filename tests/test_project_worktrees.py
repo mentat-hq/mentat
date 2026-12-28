@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
 from pathlib import Path
 
 import pytest
 
-from mentat import agent, approvals, links, worktree
+from mentat import agent, approvals, chatswitch, links, worktree
+from mentat.orchestrator import Orchestrator
 from mentat.worktrees import Trees, adopt
 from test_projects import _git, _repo
 
@@ -125,8 +127,25 @@ def test_no_project_goes_back_when_one_cannot(made: Trees):
     assert not ok and "frontend's branch" in why and _text(made) == ("x = 3\n", "let x = 2\n")
     shutil.rmtree(made.trees["frontend"].path)
     assert not made.restore("")[0] and (made.root / "etl" / "run.py").read_text() == "x = 3\n"
-    del made.trees["frontend"]
-    assert made.restore(cp["sha"]) == (False, "frontend's worktree is gone")
+
+
+def test_the_other_projects_go_back_when_one_is_gone(made: Trees):
+    for name in ("etl", "frontend"):
+        made.ensure(name, "x")
+    _write(made, "x = 2\n", "let x = 2\n")
+    first = made.checkpoint("one")
+    _write(made, "", "let x = 3\n")
+    second = made.checkpoint("two")
+    shutil.rmtree(made.trees.pop("frontend").path)
+    for n in (3, 4):
+        (made.root / "etl" / "run.py").write_text(f"x = {n}\n")
+        made.checkpoint(f"x is {n}")
+    etl = made.root / "etl" / "run.py"
+    assert made.restore(made.before())[0] and etl.read_text() == "x = 3\n"
+    assert made.before() == second["sha"] and made.restore(second["sha"])[0] and etl.read_text() == "x = 2\n"
+    assert made.restore(first["sha"]) == (False, "frontend's worktree is gone")   # its own change since then stays
+    ok, said = made.restore("")
+    assert ok and "frontend stays as it is" in said and etl.read_text() == "x = 1\n"
 
 
 def test_a_chat_gets_its_worktrees_back(made: Trees, tmp_path: Path):
@@ -268,3 +287,46 @@ def test_a_projects_named_branch_that_cannot_be_opened_changes_no_other(ws, tmp_
     for out in (ws.write_file("etl/run.py", "x = 2\n"), ws.run_command("echo y > etl/b.txt")):
         assert "NOT RUN" in out and "branch fix of etl" in out
     assert _git(etl, "status", "--short") == "" and _git(etl, "branch", "--show-current") == "unrelated"
+
+
+def _changed(saved: dict, name: str, **to) -> dict:
+    return {**saved, "trees": {**saved["trees"], name: {**saved["trees"][name], **to}}}
+
+
+def test_a_changed_record_moves_nothing_elsewhere(made: Trees, tmp_path: Path):
+    """A chat's record names a worktree of the open project, or it has none: nothing is removed, made or opened elsewhere."""
+    made.ensure("etl", "x")
+    saved = json.loads(json.dumps(made.to_dict()))
+    other = _repo(tmp_path / "other", {"a.txt": "a\n"})
+    _git(other, "worktree", "add", "-q", str(tmp_path / "theirs"))
+    theirs = {"path": str(tmp_path / "theirs"), "home": str(other), "branch": "theirs"}
+    one = saved["trees"]["etl"]
+    assert worktree.adopt(one) is not None
+    for to in (theirs, {"path": theirs["path"]}, {"path": str(other)}, {"prefix": "../../.."}, {"prefix": str(other)}, {"branch": "--detach"}, {"base": "-x"}, {"home": 5}):
+        assert worktree.adopt({**one, **to}) is None and adopt(_changed(saved, "etl", **to)) is None, to
+    (tmp_path / "theirs" / "a.txt").write_text("unsaved\n")
+    shutil.move(tmp_path / "theirs", tmp_path / "unplugged")
+    assert adopt(_changed(saved, "etl", **theirs)) is None and "theirs" in _git(other, "worktree", "list")
+    mine = {"path": str(other / worktree.DIR / "y"), "home": str(other), "branch": "main"}   # placed right, but another project's
+    assert adopt(_changed(saved, "etl", **mine)) is None and not (other / ".mentat").exists()
+
+
+def test_a_chat_takes_no_worktree_of_another_project(tmp_path: Path):
+    mine, other = _repo(tmp_path / "mine", {"a.txt": "a\n"}), _repo(tmp_path / "other", {"a.txt": "a\n"})
+    a = agent.Agent(mine, "m", ui=agent.JsonUI(out=io.StringIO()), session_file=tmp_path / "s.json")
+    for repo in (mine, other):
+        o = Orchestrator(mine, "m", ui=a.ui, worktrees=True)
+        chatswitch.attach(a, o, worktree.create(repo, "x", None)[0].to_dict())
+        assert (o.worktree is not None) == (repo == mine)
+
+
+def test_a_chat_takes_no_worktrees_of_another_workspace(made: Trees, tmp_path: Path):
+    made.ensure("etl", "x")
+    saved = json.loads(json.dumps(made.to_dict()))
+    assert chatswitch._of_project(saved, made.home) and chatswitch._of_project(saved, made.root)
+    others = links.folder([_repo(tmp_path / "other", {"a.txt": "a\n"}), _repo(tmp_path / "third", {"a.txt": "a\n"})])
+    assert not chatswitch._of_project(saved, others) and not chatswitch._of_project({"trees": {}}, others)
+    shutil.rmtree(made.trees["etl"].path)
+    points = [{"sha": "x", "label": "x", "n": 1, "heads": {"etl": "--lock"}}]
+    away = _changed(saved, "etl", detached=True)
+    assert adopt({**away, "points": points}) is None and not made.trees["etl"].path.exists()

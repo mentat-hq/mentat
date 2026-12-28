@@ -16,6 +16,7 @@ Rules (agreed with the person, Dec 2026):
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import functools
 import json
 import os
@@ -28,8 +29,9 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import links
-from .cmdrules import covers
+from . import envrc as envrc_files, links
+from .cmdrules import covers, started
+from .startopts import starts_program
 
 MASK = "••••"
 _ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
@@ -159,12 +161,14 @@ class Access:
         self.store = self.home / ".config" / "mentat" / "access.json"
         self.extra_read = [Path(x).expanduser().resolve() for x in (extra_read or []) if x]
         self.session_ok: set[Path] = set()
+        self.named_ok: set[Path] = set()
         self.trees: list[Path] = []   # in a folder of links: the chat's own one, and its worktrees
         self.runs_in: Path | None = None  # the folder of the command being judged: a worktree's files can differ from root's
         self._secrets: list[str] | None = None
         self.env_seen: set[Path] = set()  # .env files elsewhere that the person let mentat read: masked too
         self._direnv: dict[str, str] | None = None
         self._direnv_key: tuple | None = None
+        self._direnv_ok = False
 
     # ---------- persisted settings ----------
 
@@ -287,10 +291,16 @@ class Access:
         saved = [Path(x).expanduser().resolve() for x in self._load().get("read_folders", []) if isinstance(x, str)]
         return list(dict.fromkeys(self.extra_read + saved))
 
+    def _too_much(self, folder: Path) -> bool:
+        """The home folder or one around it: it would open every file of yours at once, to commands in Sietch too."""
+        return _under(self.home.resolve(), folder)
+
     def add_read_folder(self, folder: str) -> str:
         p = Path(folder).expanduser().resolve()
         if not p.is_dir():
             return f"not a folder: {p}"
+        if self._too_much(p):
+            return f"{p} is too much: pick a folder inside your home folder"
         self._add("read_folders", str(p))
         return f"mentat can now read {p}"
 
@@ -333,9 +343,15 @@ class Access:
         """Raise PermissionError when the person says no. Asks according to the rules above."""
         p = p.resolve()
         place = self.where(p)
-        if self.is_secret(p):
+        from . import approvals, sietch
+        named = place != "project" and not write and not is_env_file(p) and not p.is_dir() and sietch.secret_name(p.name) and not approvals.in_hands_off(ui, p)
+        if named and p in self.named_ok and not self.is_secret(p):
+            return
+        if self.is_secret(p) or named:  # as for a command
             if not ui.approve_access(str(p), "credentials", ["once"]) == "once":
                 raise PermissionError(f"the person did not allow access to {p} (credentials)")
+            if named:
+                self.named_ok.add(p)
             return
         if is_env_file(p) and not write and not (place == "project" and self.env_allowed()):
             ans = ui.approve_access(str(p), "env", ["once", "always"] if place == "project" else ["once"])
@@ -350,14 +366,13 @@ class Access:
         if write:
             # Outside the project: approve_edit always asks (Workspace forces it); nothing more here.
             return
-        from . import sietch
         if any(sietch.opens(f, p, self.home) for f in (*self.read_folders(), *self.session_ok)):
             return
         folder = p if p.is_dir() or sietch.asks(p, self.home) else p.parent
         ans = ui.approve_access(str(p), "outside", ["once", "always"])
-        if ans == "always":
+        if ans == "always" and not self._too_much(folder):
             self._add("read_folders", str(folder))
-        elif ans == "once":
+        elif ans in ("once", "always"):
             self.session_ok.add(p)
         else:
             raise PermissionError(f"the person did not allow reading {p} (outside the project)")
@@ -377,6 +392,8 @@ class Access:
         try:
             words = shlex.split(command)
         except ValueError:
+            return False
+        if attached and leaves_by_wildcard(command):
             return False
         for w in words[1:]:
             if w.count("=") > 50:
@@ -442,8 +459,9 @@ class Access:
         envrc = next((d / ".envrc" for d in [self.root, *self.root.parents] if (d / ".envrc").is_file()), None)
         if not exe or not envrc:
             return None
-        key = (str(envrc), envrc.stat().st_mtime)
-        if key != self._direnv_key:
+        key, before = (str(envrc), envrc.stat().st_mtime), self._direnv_ok
+        self._direnv_ok = envrc_files.allowed(envrc)
+        if key != self._direnv_key or self._direnv_ok and not before:
             self._direnv_key, self._direnv, self._secrets = key, None, None
             try:
                 out = subprocess.run([exe, "exec", str(self.root), "env", "-0"], capture_output=True,
@@ -528,6 +546,22 @@ def _real_root_path(p: str) -> bool:
     except (OSError, ValueError):
         return True
 
+def shell_match(name: str, pattern: str) -> bool:
+    """Whether a shell can take the wildcard for this name. Shells differ on [^x], and Python doesn't know [[:alpha:]]."""
+    if re.search(r"\[[:.=]", pattern):
+        pattern = re.sub(r"\[.*\]", "*", pattern)
+    return fnmatch.fnmatchcase(name, pattern) or "[^" in pattern and fnmatch.fnmatchcase(name, pattern.replace("[^", "[!"))
+
+
+def leaves_by_wildcard(command: str) -> bool:
+    """A wildcard outside quotes that the shell can turn into `..`, such as .*/x."""
+    for raw in _RAW_WORD.findall(command) if "." in command else ():
+        word = _ANY_QUOTED.sub(lambda m: re.sub(r"[*?\[]", "_", m[0][1:] if m[0][0] == "\\" else m[0][1:-1]), raw)
+        if not re.match(r"--(?:ex|in)clude", word) and any(x[:1] == "." and x != ".." and shell_match("..", x) for x in re.split(r"[/=]", word)):
+            return True
+    return False
+
+
 _FIND_DANGER = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
 _GIT_BRANCH_DANGER = {"-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C", "--copy", "-f", "--force",
                       "-u", "--set-upstream-to", "--unset-upstream", "--edit-description", "-t", "--track",
@@ -546,14 +580,80 @@ def _git_listing_only(rest: list[str], danger: set[str]) -> bool:
     return not positional or any(f in _GIT_LISTING for f in flags)
 
 
+# A host or user for ssh, which can paste it into a line for the shell here: no space, no variable, and [...] only as an IPv6 address.
+_SSH_JUMP = r"(?:\w|\[[0-9A-Fa-f:.]+\])(?:[\w.@:,/-]|\[[0-9A-Fa-f:.]+\])*"
+_SSH_HOST = re.compile(r"(?!-)(?:[\w.@:,/-]|\[[0-9A-Fa-f:.]+\]|\$\w|\$\{\w+\})+")
+# Its options that only say how to connect. ProxyCommand, LocalCommand, Include, a library or a config file can start programs here.
+_SSH_PLAIN = re.compile(r"(?i)\s*(?:(?:BatchMode|Compression|Connect(?:ionAttempts|Timeout)|ExitOnForwardFailure|ForwardAgent|IdentitiesOnly|LogLevel|PasswordAuthentication"
+                        r"|Port|PreferredAuthentications|ProxyJump|RequestTTY|ServerAlive(?:CountMax|Interval)|StrictHostKeyChecking|TCPKeepAlive|User)(?:\s+|\s*=\s*)"
+                        + _SSH_JUMP + r"|UserKnownHostsFile(?:\s+|\s*=\s*)/dev/null)\s*")
+_STARTS_HERE = {
+    "docker": ("--config",), "kubectl": ("--kubeconfig", "--kuberc", "--enable-exec", "--enable-alpha-plugins", "--enable-helm", "--helm-command"),
+    "podman": ("--cdi-spec-dir", "--config", "--conmon", "--connection", "--hooks-dir", "--init-path", "--module", "--network-cmd-path", "--runtime", "--storage-opt", "--url")}
+_RAW_WORD = re.compile(r"(?:\\.|'[^']*'|\"(?:\\.|[^\"\\])*\"|[^\s'\"\\])+", re.S)
+_ANY_QUOTED = re.compile(r"\\.|'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
+
+def _may_be_option(raw: str) -> bool:
+    """A word, as written, that the shell can turn into an option: by a file's name (*), {a,b}, $IFS or $'...'."""
+    if re.search(r"\$(?:\{?IFS|['\"])", _ANY_QUOTED.sub(lambda m: "" if m[0][0] == "'" else m[0], raw)) or re.search(r"\$['\"]", raw):
+        return True
+    bare = _ANY_QUOTED.sub(lambda m: "\0" * len(m[0]), raw)
+    at = re.search(r"[*?\[{]" if re.search(r",|\.\.", bare) else r"[*?\[]", bare)
+    before = re.sub(r"['\"\\]|\$\w+|\$\{[^{}]*\}|\$[@*#?!-]", "", raw[:at.start()]) if at else ""  # a variable can be empty
+    return bool(at) and (not before or before.startswith("-"))
+
+def starts_here(command: str) -> bool:
+    """An ssh, docker, podman or kubectl command whose options can start a program on this computer, outside the sandbox."""
+    try:
+        raw = _RAW_WORD.findall(command)
+        w = [" ".join(shlex.split(x)) for x in raw]
+    except ValueError:
+        return True
+    prog = w[0] if w else ""
+    if prog in _STARTS_HERE:
+        end = w.index("--") if prog == "kubectl" and "--" in w else len(w)
+        if prog == "docker":  # its own options stand before the subcommand. What comes later can belong to a program in there
+            end = next((i for i in range(1, len(w)) if not w[i].startswith("-") and not w[i - 1].startswith("-")), end)
+        return (any(map(_may_be_option, raw[1:])) or any(x.split("=")[0] in _STARTS_HERE[prog] for x in w[1:end])
+                or prog == "kubectl" and any(x.startswith(("--exec-", "--auth-provider")) or x.startswith("set") and "config" in w[1:i] for i, x in enumerate(w)))
+    if prog != "ssh":
+        return False
+    i, host = 1, False
+    while i < len(w):
+        if host and not w[i].startswith("-"):
+            return _may_be_option(raw[i])  # what follows runs on the other computer
+        if _may_be_option(raw[i]):
+            return True
+        if w[i] == "--" or not w[i].startswith("-"):
+            i += w[i] == "--"
+            if host or i >= len(w) or not _SSH_HOST.fullmatch(w[i]) or re.sub(r"\$\w+|\$\{\w+\}", "", w[i]).startswith("-") or _may_be_option(raw[i]):
+                return not host and i < len(w)
+            host, i = True, i + 1
+            continue
+        at = next((k for k, c in enumerate(w[i]) if k and c in "BbcDEeFIiJLlmOoPpQRSWw"), 0)
+        own = bool(at) and at == len(w[i]) - 1
+        value = w[i][at + 1:] or " ".join(w[i + 1:i + 2])
+        if "$" in w[i] or "`" in w[i] or own and any(map(_may_be_option, raw[i + 1:i + 2])):
+            return True
+        if at and (w[i][at] in "EFIS" or w[i][at] == "o" and not _SSH_PLAIN.fullmatch(value) or w[i][at] in "Jl" and not re.fullmatch(_SSH_JUMP, value)):
+            return True
+        i += 2 if own else 1
+    return False
+
+def option_by_wildcard(command: str, words: list[str]) -> bool:
+    """`tar -cf a.tar *` takes a file named --checkpoint-action=exec=x as an option."""
+    return started(words)[:1] != [] and started(words)[0].rpartition("/")[2] in ("tar", "rsync", "zip", "sort") and any(_may_be_option(x) for x in _RAW_WORD.findall(command)[1:] if not re.match(r"--(?:ex|in)clude=[\w*.'\"/-]*$", x))
+
 def auto_run_ok(command: str) -> bool:
     """Extra argument checks for allowlisted prefixes that can still change things."""
     try:
         w = shlex.split(command)
     except ValueError:
         return False
-    if not w:
+    if not w or starts_here(command) or starts_program(w) or option_by_wildcard(command, w):
         return False
+    if w[0] == "cd" and all(x.startswith("-") for x in w[1:]):
+        return False  # home, or the folder before: the next command would run there
     if w[0] == "find" and any(x in _FIND_DANGER for x in w):
         return False
     if w[0] == "rg" and any(x.split("=")[0] in ("--pre", "--hostname-bin") for x in w):
@@ -562,4 +662,6 @@ def auto_run_ok(command: str) -> bool:
         return _git_listing_only(w[2:], _GIT_BRANCH_DANGER)
     if w[:2] == ["git", "tag"]:
         return _git_listing_only(w[2:], _GIT_TAG_DANGER)
+    if w[:2] == ["git", "remote"] and w[2:3] and w[2].startswith("-"):
+        return next((x for x in w[2:] if not x.startswith("-")), "show") in ("show", "get-url")
     return True

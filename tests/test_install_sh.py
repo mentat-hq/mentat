@@ -20,14 +20,14 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = "mentat-0.2.9-py3-none-any.whl"
 URL = f"https://github.com/mentat-hq/mentat/releases/download/v0.2.9/{NAME}"
 UV = """#!/bin/sh
-[ -f "$4" ] || exit 9
+[ -f "$5" ] || exit 9
 read -r answer || answer=
-echo "ran: $1 $2 $3 ${4##*/} $5 $6 $7 $8 $9 answer=$answer"
+echo "ran: $1 $2 $3 $4 ${5##*/} $6 $7 $8 $9 ${10} answer=$answer"
 exit "${UV_RC:-0}"
 """
 CURL = """#!/bin/sh
 case "$*" in
-  *astral.sh*) printf 'cp "%s/uv.off" "%s/uv"\\n' "$FAKE" "$FAKE" ;;
+  *astral.sh*) echo "downloading uv" >&2; printf 'echo "advice about PATH"; cp "%s/uv.off" "%s/uv"\\n' "$FAKE" "$FAKE" ;;
   *) [ -f "$FAKE/wheel" ] && cp "$FAKE/wheel" "$3" ;;
 esac
 """
@@ -66,7 +66,7 @@ def test_it_installs_its_own_release_and_passes_options_on(box):
     assert f'wheel="{URL}"' in text and f'sha256="{hashlib.sha256(b"wheel").hexdigest()}"' in text
     rc, out = run(text, env, "--yes")
     assert rc == 0, out
-    assert f"ran: tool run --from {NAME} mentat setup --source {URL} --yes" in out
+    assert f"ran: tool run --no-cache --from {NAME} mentat setup --source {URL} --yes" in out
     assert "export PATH=" in out  # ~/.local/bin was not on this terminal's PATH
     assert not list((home / "tmp").iterdir())  # the download is cleaned up
     assert "export PATH=" not in run(text, env | {"PATH": f"{home}/.local/bin:{env['PATH']}"})[1]
@@ -98,7 +98,7 @@ def test_uv_is_installed_only_when_missing(box):
     assert "Installing uv" not in run(text, env)[1]
     (home / "fake" / "uv").rename(home / "fake" / "uv.off")
     rc, out = run(text, env)
-    assert rc == 0 and "Installing uv" in out and "ran:" in out
+    assert rc == 0 and "Installing uv" in out and "ran:" in out and "advice" not in out and "downloading uv" not in out
 
 
 OURS = "echo 'usage: mentat setup [--skip-vscode]'"
