@@ -624,6 +624,8 @@ def renew() -> None:
     if said == "busy":
         _again().unlink(missing_ok=True)
         return _stays()
+    if shown and detect_os() == "wsl":  # a closed terminal takes the way to Windows along, and then no window comes
+        print("  Leave this terminal open until the new window is there. Then close the old one.", flush=True)
     if _user("show", "--property=MainPID", "--value", UNIT).stdout.strip() == str(page):
         _user("--no-block", "try-restart", UNIT)
     else:
