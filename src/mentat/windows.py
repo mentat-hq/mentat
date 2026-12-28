@@ -708,7 +708,7 @@ def setup_command(src: str, forward: list[str]) -> str:
     """Run setup from `src` with uvx. A release can be older than a mentat installed from main, so when
     `src` is a release wheel and the mentat in Linux is newer, that one runs setup and is kept."""
     args = "".join(" " + shlex.quote(a) for a in forward)
-    fetch = f"uvx --quiet --refresh --from {shlex.quote(src)} mentat setup --from-windows{args} --source {shlex.quote(src)}"
+    fetch = f"uvx --quiet --no-cache --from {shlex.quote(src)} mentat setup --from-windows{args} --source {shlex.quote(src)}"
     wheel = re.search(r"/mentat-([0-9.]+)-py3-none-any\.whl$", src) if src.startswith(RELEASES) else None
     if not wheel:
         return fetch

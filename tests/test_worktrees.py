@@ -140,6 +140,7 @@ def test_a_path_up_inside_the_repository_stays_in_the_worktree(two):
     etl, _front, start = two
     w = start(etl / "src")
     w.write_file("a.py", "x = 2\n")
+    w.ui.approve_access = lambda path, kind, choices: "once"   # outside the project folder: as for reading it
     w.write_file("../README.md", "changed\n")
     assert (w.worktree.path / "README.md").read_text() == "changed\n" and (etl / "README.md").read_text() == "etl\n"
 

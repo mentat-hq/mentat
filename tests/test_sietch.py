@@ -49,6 +49,18 @@ def test_other_folders_and_private_files_are_not_there(place):
 
 
 @real
+def test_a_folder_of_services_opens_empty(place, tmp_path, monkeypatch):
+    home, proj = place
+    at = tmp_path / "services"
+    (at / "a/run").mkdir(parents=True), (at / "a/run/list").write_text("x")
+    command = f"ls {at}/a/run"
+    assert run(place, command)[0] == 0
+    monkeypatch.setattr(sietch, "_SERVICES", (*sietch._SERVICES, str(at))), monkeypatch.setattr(sietch, "_BASES", (*sietch._BASES, str(at)))
+    assert run(place, command)[0] and not sietch.named(command, proj, home), "also when a command names it"
+    assert {"/run", "/var/snap", "/var/lib/lxd", "/var/lib/incus"} <= set(sietch._BASES)
+
+
+@real
 @pytest.mark.parametrize("modes", [True, False])  # False: a bwrap from before 0.5
 def test_settings_folders_are_the_sandboxs_own(place, modes, monkeypatch):
     home, proj = place
@@ -725,7 +737,7 @@ def test_git_settings_for_work_are_there(place):
 
 @pytest.mark.parametrize("name", [".env", "Prod.ENV", "server.pem", "SERVER.KEY", ".netrc", "credentials.json", "id_ed25519", "x.ppk"])
 def test_names_of_files_with_passwords(name):
-    assert sietch.secret_name(name) and not sietch.secret_name(name + ".pub") or name.startswith(".env")
+    assert sietch.secret_name(name) and (not sietch.secret_name(name + ".pub") or name.startswith(".env"))
 
 
 @real

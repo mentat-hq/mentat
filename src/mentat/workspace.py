@@ -5,6 +5,7 @@ import ast
 import contextlib
 import difflib
 import errno
+import functools
 import getpass
 import hashlib
 import json
@@ -869,7 +870,8 @@ class Workspace:
             if not inside:
                 raise PermissionError(f"{rel} is outside the project folder")
             return p
-        self.access.check(p, self.ui, write=write)
+        # The answer to an edit shows lines of the file, so it takes the same yes as reading it, once.
+        self.access.check(p, self.ui, write=write and (not p.exists() or self.known.get(p) == _mark(p) != ""))
         return p
 
     def rel(self, p: Path) -> str:
@@ -947,17 +949,23 @@ class Workspace:
         rg = shutil.which("rg")
         if rg:
             # A line longer than the whole answer is cut by rg: one line can be a file of gigabytes.
-            cmd = [rg, "-n", *([] if start.is_file() else ["-H", "--null"]), "--no-heading", "--max-count", "50", "--max-columns", str(MAX_TOOL_OUTPUT), "--max-columns-preview", "-e", pattern, *map(str, (start, *self._linked(start)))]
+            cmd = [rg, "--no-config", "--color", "never", "-n", *([] if start.is_file() else ["-H", "--null"]), "--no-heading", "--max-count", "50", "--max-columns", str(MAX_TOOL_OUTPUT), "--max-columns-preview", "-e", pattern, *map(str, (start, *self._linked(start)))]
             if glob:
                 cmd[1:1] = ["-g", glob]
             try:
-                out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=60).stdout
+                out = subprocess.run(cmd, capture_output=True, timeout=60).stdout.decode(errors="replace").replace("\r\n", "\n")
             except subprocess.TimeoutExpired:
                 return "error: [fix-arg] the search took over 60 seconds and was stopped. Search one file or a smaller folder."
             if not start.is_file():  # a file's name can have a colon in it, so rg ends it with a NUL
-                hits = [ln.partition("\0") for ln in out.split("\n")]
-                closed = {f for f in {f for f, _, _ in hits} if self._by_name_only(f, start)}
-                out = "".join(f"{f}:{rest}\n" for f, nul, rest in hits if nul and f not in closed)
+                name, *rest = out.split("\0")
+                out, closed = "", functools.cache(lambda f: self._by_name_only(f, start))
+                for text in rest:
+                    line, _, after = text.partition("\n")
+                    name = name.rstrip("\n").rpartition("\n")[2]  # rg's own words about a binary file stand before it
+                    out += "" if closed(name) else f"{name}:{line}\n"
+                    if len(out) > 2 * MAX_TOOL_OUTPUT:
+                        break
+                    name = after
             return (out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)") + self._not_searched(start, glob)
         rx, hits = re.compile(pattern), []
         glob_match = _compile_glob(glob) if glob else None
@@ -1004,9 +1012,9 @@ class Workspace:
     def _not_searched(self, start: Path, glob: str | None) -> str:
         """A line for a search whose glob is for such files alone, whatever is in them."""
         name = Path(glob or "").name.rstrip("*?")
-        if self.access is None or start.is_file() or name.startswith("!") or not (access_mod.is_env_file(Path(name)) or self.access.is_secret(self.root / name)):
+        if self.access is None or start.is_file() or not glob or glob.startswith("!") or not (access_mod.is_env_file(Path(name)) or access_mod._SECRET_NAMES.match(name)):
             return ""
-        return f"\nnote: {glob} files can hold passwords or keys, so a search of a folder leaves them out. Search one by its own path: that asks the person."
+        return f"\nnote: {glob} can name files with passwords or keys. A search of a folder leaves those out. Search one by its own path: that asks the person."
 
     def _closed_elsewhere(self, f: str | Path, start: Path) -> bool:
         """Outside the project, a .env, a credentials file, or a private or unknown hidden place: searching or listing the
@@ -1014,7 +1022,7 @@ class Workspace:
         p = Path(f).resolve()
         if self.access is None or self.access.where(p) == "project" or in_hands_off(self.ui, f):
             return False
-        return access_mod.is_env_file(Path(f)) or self.access.is_secret(p) and not self.access.is_secret(start) or sietch.secret_name(p.name) or not sietch.opens(start, p, self.access.home) and sietch.asks(p, self.access.home)
+        return access_mod.is_env_file(Path(f)) or (self.access.is_secret(p) or sietch.secret_name(p.name)) and not self.access.is_secret(start) or not sietch.opens(start, p, self.access.home) and sietch.asks(p, self.access.home)
 
     def _syntax_note(self, p: Path, content: str) -> str:
         """Instant stdlib syntax check after edits so local models fix typos immediately."""
@@ -1167,9 +1175,13 @@ class Workspace:
         if old is not None and diff:
             dlines = [ln for ln in diff.split("\n") if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
             if dlines:
-                diff_snippet = "\nDiff:\n" + "\n".join(dlines[:12])
+                diff_snippet = "\nDiff:\n" + "\n".join(ln[:1] + self._masked(p, ln[1:]) for ln in dlines[:12])
         branch_note, self.branch_note = self.branch_note, ""
         return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + diff_snippet + note + branch_note
+
+    def _masked(self, p: Path, line: str) -> str:
+        """A line of the file as read_file shows it."""
+        return self.access.mask(line, p) if self.access is not None else line
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
         p = self.path(path, write=True)
@@ -1239,7 +1251,7 @@ class Workspace:
             where = [i + 1 for i, ln in enumerate(lines) if ln.strip() == want][:5] if want else []
             moved = (f" That text is now at line(s) {where}; re-read around there and retry." if where else
                      " Re-read the range with read_file and retry with the current text.")
-            return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
+            return (f"error: nothing written. Line {start} of {path} is {self._masked(p, have)[:120]!r}, not {want[:120]!r}, so your "
                     f"line numbers are stale.{moved}")
         first_raw = lineends.plain(str(first_line)).split("\n")[0]
         if first_raw.strip() != have and re.sub(r"^ *\d+(?: |$)", "", first_raw).strip() == have:

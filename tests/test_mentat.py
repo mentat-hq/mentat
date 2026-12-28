@@ -117,7 +117,7 @@ def test_wsl_script_installs_git_when_missing(monkeypatch, capsys):
     assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
     out = capsys.readouterr().out
     assert "command -v git" in out and "apt-get install" in out
-    assert out.index("command -v git") < out.index("uvx --quiet --refresh")
+    assert out.index("command -v git") < out.index("uvx --quiet --no-cache")
 
 
 def test_setup_windows_dry_run_forwards_tier(monkeypatch, capsys):
@@ -194,7 +194,7 @@ def test_install_self_ignores_ephemeral_uvx_and_verifies_version(monkeypatch, tm
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: verified.append(cmd) or subprocess.CompletedProcess(cmd, 0, "0.1.0", ""))
 
     assert cli.install_self(r) is True
-    assert calls[0] == ["uv", "tool", "install", "--force", "--quiet", "--link-mode=copy", "git+https://example.invalid/own@123"]
+    assert calls[0] == ["uv", "tool", "install", "--force", "--quiet", "--no-cache", "--link-mode=copy", "git+https://example.invalid/own@123"]
     assert calls[1] == ["/usr/bin/uv", "tool", "update-shell"]
     assert str(tmp_path) not in (update_envs[0] or {}).get("PATH", "").split(os.pathsep)
     assert verified == [[str(tmp_path / "mentat"), "--version"]]
@@ -409,7 +409,7 @@ def test_wsl_script_probes_root_route_before_switching_to_it(monkeypatch, capsys
     assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
     out = capsys.readouterr().out
     assert "-u root -- true" in out and "else ROOT=sudo" in out  # falls back to sudo when interop doesn't work
-    assert out.index("-u root -- true") < out.index("uvx --quiet --refresh")
+    assert out.index("-u root -- true") < out.index("uvx --quiet --no-cache")
     assert out.count("export MENTAT_ROOT_VIA_WSL") == 1 and out.index("-u root -- true") < out.index("export MENTAT_ROOT_VIA_WSL")
 
 

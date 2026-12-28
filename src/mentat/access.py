@@ -335,7 +335,7 @@ class Access:
         p = p.resolve()
         place = self.where(p)
         from . import approvals, sietch
-        if self.is_secret(p) or place != "project" and not is_env_file(p) and sietch.secret_name(p.name) and not approvals.in_hands_off(ui, p):  # as for a command
+        if self.is_secret(p) or place != "project" and not write and not is_env_file(p) and not p.is_dir() and sietch.secret_name(p.name) and not approvals.in_hands_off(ui, p):  # as for a command
             if not ui.approve_access(str(p), "credentials", ["once"]) == "once":
                 raise PermissionError(f"the person did not allow access to {p} (credentials)")
             return
