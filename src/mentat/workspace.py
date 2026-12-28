@@ -749,11 +749,14 @@ class Workspace:
         """Commit the worktree's changes as one undo point and tell the panel. None when there is nothing new."""
         if self.worktree is None:
             return None
+        was = worktree_mod.heads(self.worktree)
         cp = worktree_mod.checkpoint(self.worktree, GHOST if self.ghost else label, self.attribution)
         if cp is None and (what := worktree_mod.unfinished(self.worktree)):
             self.ui.info(f"No undo point yet: a {what} is not finished. The next one comes after it.")
         elif cp is None and worktree_mod.dirty(self.worktree):
             self.ui.info("mentat couldn't save an undo point for the last changes: git didn't take them.")
+        if cp:
+            self._tell_secrets(was)
         if cp and callable(self.on_worktree) and isinstance(self.worktree, worktrees.Trees):
             self.on_worktree(self.worktree)   # the chat keeps its undo points
         if cp and self.ghost:
@@ -762,6 +765,18 @@ class Workspace:
         if cp and callable(emit):
             emit({"type": "checkpoint", "branch": self.worktree.branch, **cp})
         return cp
+
+    def _tell_secrets(self, was: dict[Path, str]) -> None:
+        """An undo point is a commit in the person's own repository, and no hook looks at it. Leaving a file out would end its undo."""
+        found, now = [], worktree_mod.heads(self.worktree)
+        for at, (name, sha) in now.items():
+            try:
+                found += [f"{name}/{f}" if len(now) > 1 else str(f) for f in secretscan.scan_commit(at)] if (name, sha) != was.get(at) else []
+            except OSError as e:
+                self.ui.info(f"mentat couldn't look for secrets in the last undo point: {str(e)[:120]}")
+        if found:
+            self.ui.info(f"The last undo point holds what looks like a secret: {', '.join(found[:5])}. It is a commit on this computer only. "
+                         "Before you push or merge its branch yourself, take the secret out and squash the commits.")
 
     def _from_home(self, p: Path) -> Path:
         """An absolute path into the person's checkout (seen before the move) points into the worktree instead."""

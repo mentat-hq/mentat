@@ -107,6 +107,11 @@ def head(wt: Worktree) -> "str | dict[str, str]":
     return git(wt.path, "rev-parse", "HEAD")[1] if isinstance(wt, Worktree) else wt.heads()
 
 
+def heads(wt: Worktree) -> dict[Path, tuple[str, str]]:
+    """Each of its worktrees, by folder: its repository's name and the commit it stands at."""
+    return {t.path: (t.home.name, git(t.path, "rev-parse", "HEAD")[1]) for t in ([wt] if isinstance(wt, Worktree) else wt.each().values())}
+
+
 def parts(wt: "Worktree | None", root: Path) -> list[tuple[str, Path, str]]:
     """[(project, its folder, the commit it started from)]. "" is mentat's folder itself, `root` when there is no worktree."""
     if wt is None or isinstance(wt, Worktree):
