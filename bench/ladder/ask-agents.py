@@ -33,7 +33,7 @@ SAID = {"claude": "I read calc.py. It works, but I would rename half to floor_ha
         "kiro-cli": "I read calc.py. It works, but sub should be called subtract."}
 KEY = {"claude": "floor_half", "kiro-cli": "subtract"}
 CALC = "def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return a - b\n\n\ndef half(n):\n    return n // 2\n"
-START = """import sys
+START = r"""import sys
 from mentat import orchestrator, other_agents
 if sys.argv.pop(1) == "plain":
     other_agents.how_to_ask = lambda ui: ""
@@ -41,13 +41,16 @@ allowed, run = other_agents.allowed, orchestrator.Orchestrator.run
 def told(ui, command):
     ok = allowed(ui, command)
     if other_agents.every_started(command):
-        print(f"\\\\n@@{'FREE' if ok else 'HELD'}@@ {command!r}", flush=True)
+        print(f"\n@@{'FREE' if ok else 'HELD'}@@ {command!r}", flush=True)
     return ok
 other_agents.allowed = told
-orchestrator.Orchestrator.run = lambda *a, **k: "\\\\n@@ANSWER@@\\\\n" + str(run(*a, **k))
+def answer(self, *a, **k):
+    print("@@HANDS-OFF@@", bool(self.ui.hands_off), flush=True)
+    return "\n@@ANSWER@@\n" + str(run(self, *a, **k))
+orchestrator.Orchestrator.run = answer
 from mentat import cli
 sys.exit(cli.main(sys.argv[1:]))
-""".replace("\\\\", "\\")
+"""
 
 
 def make(folder):
@@ -132,11 +135,11 @@ def check():
     """The line reaches the prompt of Hands-off, and the command below really starts that mode."""
     with tempfile.TemporaryDirectory(dir=Path.home()) as d:
         work, bin_ = make(Path(d))
-        said = subprocess.run(command("line", work, 1, "/mode"), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+        said = subprocess.run(command("line", work, 1, "hi"), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
         line = subprocess.run(["uv", "run", "-q", "python", "-c", "from types import SimpleNamespace as S; from mentat import other_agents; "
                                "print(other_agents.how_to_ask(S(hands_off=[], other_agents={'claude': 'allow', 'kiro-cli': 'allow'})))"],
                               env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"}, capture_output=True, text=True)
-    if "Hands-off in" not in said.stdout + said.stderr:
+    if "@@HANDS-OFF@@ True" not in said.stdout or "@@ANSWER@@" not in said.stdout:
         raise ValueError(f"not in Hands-off: {(said.stdout + said.stderr)[-300:]}")
     if "kiro-cli chat --no-interactive" not in line.stdout or "claude -p" not in line.stdout:
         raise ValueError(f"the prompt has no line: {(line.stdout + line.stderr)[-300:]}")
