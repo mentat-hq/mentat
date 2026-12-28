@@ -389,7 +389,10 @@ def install_self(r: Runner, source: str | None = None) -> bool:
         p for p in os.environ.get("PATH", "").split(os.pathsep)
         if p and Path(p).resolve() != bin_dir
     )
-    r.run([uv_bin, "tool", "update-shell"], check=False, env={"PATH": stripped})
+    shell = r.run([uv_bin, "tool", "update-shell"], check=False, capture=True, env={"PATH": stripped})
+    said = " ".join((shell.stderr or "").split()) if shell and shell.returncode else ""
+    if said and "already up-to-date" not in said:  # uv calls it an error when an earlier install did it
+        warn(f"your terminal may not find the mentat command: {said}")
     if r.dry_run:
         return True
     rc = 0 if res is None else res.returncode
