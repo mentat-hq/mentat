@@ -169,6 +169,9 @@ def _held(top: Path, zones: list[Path]) -> bool:
     except OSError:
         return False
     if top in tops:
+        real = {Path(z).resolve() for z in zones}
+        if own is None and real & {*top.parents} and not real & {top, top.parent}:
+            return False  # a command can move a folder above it and put another repository there
         return _shares(top, own, _path(zones))
     if own is None or not any(top.is_relative_to(Path(z).resolve()) for z in zones):
         return False

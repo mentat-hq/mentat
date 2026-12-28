@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import difflib
 import getpass
 import json
@@ -498,6 +499,7 @@ class Workspace:
     undo: list[tuple[Path, str | None]] = field(default_factory=list)
     # undo's index -> the text before and after that edit, as on disk (None: no file)
     undo_raw: dict[int, tuple[bytes | None, bytes | None]] = field(default_factory=dict)
+    places: dict[Path, Path] = field(default_factory=dict)   # where each edited file really is
     branch_note: str = ""  # the news of a worktree or branch, until an edit's result has told the model
     unread: set[Path] = field(default_factory=set)  # changed under an edit: no write_file over it before a read of all of it
     access: "access_mod.Access | None" = None
@@ -812,6 +814,8 @@ class Workspace:
         if write and CALL_TAGS.search(rel or ""):
             raise PermissionError(f"{rel[:80]!r} is not a file name: it holds tool-call tags")
         p = self.raw_path(rel, new)
+        if write and any(map(sietch.gits_own, (p, Path(os.path.normpath(self.root / Path(rel or ".").expanduser()))))):
+            raise PermissionError(f"{rel} belongs to git itself, so no edit tool writes it. Use a git command, or tell the person what to change")
         inside = p == self.root or self.root in p.parents
         if self.access is None:
             if not inside:
@@ -1006,11 +1010,12 @@ class Workspace:
         diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
         was = p.resolve()
-        self.ui.edit_outside = outside or sietch.sets_up(p, [self.root], Path.home().resolve())  # always asks, even in Auto; not by changing the mode, which may change while it waits
+        self.ui.edit_held = sietch.git_starts(p)
+        self.ui.edit_outside = outside or self.ui.edit_held or sietch.sets_up(p, [self.root], Path.home().resolve())  # always asks, even in Auto; not by changing the mode, which may change while it waits
         try:
             ok = self.ui.approve_edit(self.rel(p), diff or "(no change)", old=old, new=new)
         finally:
-            self.ui.edit_outside = False
+            self.ui.edit_outside = self.ui.edit_held = False
         if not ok:
             return "The person rejected this change. Ask what they want instead, or try another approach."
         if not outside:
@@ -1032,6 +1037,9 @@ class Workspace:
             return "STOPPED by the person, nothing was written."
         # Look again: the person may have saved the file while the card waited, and git may have checked it out into the
         # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
+        place, replaced = p.resolve(), f"error: nothing written. The folder of {self.rel(p)} was replaced meanwhile."
+        if sietch.gits_own(place) or place != was and (outside or self.root == started and not linked or self.access and self.access.where(place) == "outside"):
+            return replaced
         data = p.read_bytes() if p.exists() else None
         now, form = (None, form) if data is None else lineends.decode(data)
         there = None if now is None else lineends.plain(now)
@@ -1043,8 +1051,10 @@ class Workspace:
             raw = raw if now is None else now
         written = lineends.encode(new if old is None else lineends.keep(raw, new), form)
         before = lineends.encode(raw, form) if data is None and old is not None else data
+        if not _put(place, written):
+            return replaced
         self.undo.append((p, old))
-        p.write_bytes(written)
+        self.places[p] = place
         self.undo_raw[len(self.undo) - 1] = (before, _on_disk(p))
         if old is None:
             self.unread.discard(p)
@@ -1395,7 +1405,7 @@ class Workspace:
                 if self.access and zones:
                     sietch.ROOM.sites[str(self.access.root)] = lambda access=self.access: sites.trusted(access)
                 scratch = scratch_for(self.ui, command)
-                box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root), "own": self.access.own_vars() if self.access else frozenset()} if zones else {}
+                box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root, bool(_reach)), "own": self.access.own_vars() if self.access else frozenset()} if zones else {}
                 signin.LAST.why = ""
                 had = sietch.repositories(zones) if zones and not isinstance(zones, ReadOnly) else None  # first: it can end the room
                 argv = (None if not zones else (None if isinstance(zones, ReadOnly) else signin.beside(command, zones, self.root, self.access, env, **box))
@@ -1699,11 +1709,7 @@ class Workspace:
             self.checks_epoch.clear()
             self.checks_seen.clear()
             return self.rel(p), False
-        if before is None:
-            p.unlink(missing_ok=True)
-        else:
-            p.write_bytes(before)
-        return self.rel(p), True
+        return self.rel(p), _put(self.places.get(p, p.resolve()), before)
 
     def undo_last(self) -> str | None:
         return self._undo_one()[0] if self.undo else None
@@ -1751,6 +1757,31 @@ class Workspace:
         for name in [n for n, at in self.checks_epoch.items() if at > self._last_edit(self._checked(n)[0])]:
             del self.checks_epoch[name]
             self.checks_seen.pop(name, None)
+
+def _put(place: Path, data: bytes | None) -> bool:
+    """Write the file, or remove it (None), in the very folder that was checked. False when another one is in its place by now:
+    a program can put a link there at any moment."""
+    if not os.path.isdir("/proc/self/fd"):  # not Linux
+        place.unlink(missing_ok=True) if data is None else place.write_bytes(data)
+        return True
+    if data is None and not place.parent.is_dir():
+        return True
+    folder = os.open(place.parent, os.O_PATH | os.O_DIRECTORY)
+    try:
+        if os.readlink(f"/proc/self/fd/{folder}") != str(place.parent):
+            return False
+        if data is None:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(place.name, dir_fd=folder)
+        elif os.path.islink(f"/proc/self/fd/{folder}/{place.name}"):
+            return False
+        else:
+            with open(place.name, "wb", opener=lambda name, how: os.open(name, how | os.O_NOFOLLOW, 0o666, dir_fd=folder)) as f:
+                f.write(data)
+        return True
+    finally:
+        os.close(folder)
+
 
 def _on_disk(p: Path) -> bytes | None:
     try:
