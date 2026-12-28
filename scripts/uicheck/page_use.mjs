@@ -128,21 +128,6 @@ async function main() {
   await shows("#left .chat", "ship free");
   ok(true, "a name typed there and Enter opens the file, and Files again brings the chats back");
 
-  // The menu, the project's folder and the row under it: one place for chats, files and changes, whatever is typed or under the mouse
-  const fixed = () => run(`[...document.querySelectorAll("#left > .row, #left .l-acts .row, #left .l-project > .row, #left .day:first-child, #left .t-find")].filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.height].join(); }).join(" ")`);
-  const stands = await fixed();
-  for (const name of ["Files", "Changes"]) {
-    await click("#left button", name); await shows("#left .t-rows .row", "checkout.py");
-    const moved = async (when) => ok(await fixed() === stands, `${name}: nothing above the list moves, ${when}`);
-    await moved("with another list");
-    await hover("#left .l-project > .row"); await moved("under the mouse");
-    await run(`document.querySelector("#left .l-project > .row").focus()`); await key("ArrowDown"); await write("ch");
-    await until("the filter", () => run(`document.activeElement.value === "ch"`)); await moved("with a name typed");
-    await key("ArrowUp"); ok(await run(`document.activeElement.matches("#left .l-project > .row")`), "the arrows go from the folder to the filter and back");
-    await click("#left button", name); await shows("#left .chat", "ship free");
-  }
-  ok(await fixed() === stands, "and the chats stand where they were");
-
   const place = () => run(`[...document.querySelectorAll("#left .chat")].map((c) => { const r = c.firstElementChild.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(); }).join(" ")`);
   const before = await place();
   await hover("#left .chat:not([aria-current])", "A question");

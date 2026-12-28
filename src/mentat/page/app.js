@@ -7682,9 +7682,7 @@
         row = e;
       };
     }, _el$2);
-    insert(_el$2, createComponent(FolderIcon, { get open() {
-      return p.open;
-    } }), _el$3);
+    insert(_el$2, createComponent(FolderIcon, {}), _el$3);
     insert(_el$3, () => {
       return now3().name || (known2() ? "Open a project" : "");
     });
@@ -8167,10 +8165,6 @@
       if (r) focus(r.path);
       return true;
     };
-    if (e.key === "ArrowDown" && e.target instanceof HTMLElement && e.target.matches("#left .l-project > .row") && !popupOpen()) {
-      find?.focus();
-      return true;
-    }
     if (e.target === find) {
       if (e.key === "Escape" && typed2()) {
         type("");
@@ -8178,7 +8172,7 @@
         return true;
       }
       if (e.key === "ArrowUp") {
-        document.querySelector("#left .l-project > .row")?.focus();
+        document.querySelector("#left .l-acts [aria-pressed=true]")?.focus();
         return true;
       }
       if (e.key === "ArrowDown") return go2(typed2() ? list3.findIndex((r) => !r.folder) : top3());
@@ -8289,10 +8283,10 @@
     const label2 = () => p.roof ? p.r.path : p.r.name;
     const dot = () => p.r.folder && marked().has(p.r.path);
     const on = () => !p.r.folder && p.r.path === openPath();
-    const deep2 = () => 1 + (p.roof ? 0 : Math.min(p.r.depth, DEEP));
+    const deep2 = () => p.roof ? 0 : Math.min(p.r.depth, DEEP);
     const lit = () => {
       const f = near();
-      return f && !p.roof && f.depth < DEEP && p.r.path.startsWith(f.path + "/") ? 15 + (f.depth + 1) * STEP2 : -9;
+      return f && !p.roof && f.depth < DEEP && p.r.path.startsWith(f.path + "/") ? 15 + f.depth * STEP2 : -9;
     };
     var _el$ = _tmpl$21();
     var _el$2 = _el$.firstChild;
@@ -8791,6 +8785,12 @@
             side = e;
           };
         }, _el$15);
+        insert(_el$15, createComponent(ProjectRow, {
+          get busy() {
+            return got().busy;
+          },
+          go: hide
+        }), _el$16);
         insert(_el$16, createComponent(Act, {
           act: "new",
           name: "New chat",
@@ -8879,15 +8879,6 @@
             });
           }
         }), _el$23);
-        insert(_el$15, createComponent(ProjectRow, {
-          get busy() {
-            return got().busy;
-          },
-          go: hide,
-          get open() {
-            return Boolean(treeMode());
-          }
-        }), _el$24);
         ref(() => {
           return (e) => {
             list2 = e;

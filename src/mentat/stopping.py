@@ -40,6 +40,22 @@ def press(agent, orchestrator) -> bool:
     return live
 
 
+def leave(agent, orchestrator, session: threading.Thread | None, within: float = 5) -> None:
+    """The chat closes: a run under way is stopped, and gets a moment to end its command and save. Its threads would end
+    with the program, and the command go on without it."""
+    runs = lambda: orchestrator.live if orchestrator is not None else getattr(agent, "busy", False)  # noqa: E731
+    if session is None or not runs():
+        return
+    print("Stopping the run…", flush=True)
+    press(agent, orchestrator)
+    end = time.monotonic() + within
+    while runs() and time.monotonic() < end:
+        time.sleep(0.02)
+    for t in (getattr(orchestrator, "bg_thread", None), session):   # the last words are saved after the run's end
+        if t is not None:
+            t.join(max(0.0, end - time.monotonic()))
+
+
 def typed(msg: dict, ui, agent, orchestrator) -> bool:
     """A message as it arrives, before it waits for its turn. True: it is a typed Stop, and the run was stopped."""
     msg["_stops"] = getattr(_target(agent, orchestrator), "stops", 0)

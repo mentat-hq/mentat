@@ -8,7 +8,6 @@ import type { Change } from "../shared/filediff";
 import { keepTab, openChange, openFile, openPath } from "./Files";
 import { FolderIcon, TypeIcon } from "./filetypes";
 import { ask, hear, post, tell } from "./host";
-import { popupOpen } from "./leftProjects";
 import { above, hold, matching, treeRows } from "./treeRows";
 import type { State, TreeRow } from "./treeRows";
 
@@ -135,10 +134,9 @@ export function treeKey(e: KeyboardEvent): boolean {
   const list = rows(), i = list.findIndex((r) => r.path === its), now = list[i], page = Math.max(1, fits() - 1);
   const top = (): number => Math.min(from(), most()) + (roof() ? 1 : 0);
   const go = (to: number): true => { const r = list[Math.max(0, Math.min(to, list.length - 1))]; if (r) focus(r.path); return true; };
-  if (e.key === "ArrowDown" && e.target instanceof HTMLElement && e.target.matches("#left .l-project > .row") && !popupOpen()) { find?.focus(); return true; }
   if (e.target === find) {
     if (e.key === "Escape" && typed()) { type(""); if (find) find.value = ""; return true; }
-    if (e.key === "ArrowUp") { document.querySelector<HTMLElement>("#left .l-project > .row")?.focus(); return true; }
+    if (e.key === "ArrowUp") { document.querySelector<HTMLElement>("#left .l-acts [aria-pressed=true]")?.focus(); return true; }
     if (e.key === "ArrowDown") return go(typed() ? list.findIndex((r) => !r.folder) : top());
     if (e.key === "Enter") { const r = list.find((x) => !x.folder); if (typed() && r) press(r); return true; }
     return false;
@@ -196,8 +194,8 @@ const Row = (p: { r: TreeRow; i: number; roof?: boolean }): JSX.Element => {
   const label = (): string => (p.roof ? p.r.path : p.r.name);
   const dot = (): boolean => p.r.folder && marked().has(p.r.path);
   const on = (): boolean => !p.r.folder && p.r.path === openPath();
-  const deep = (): number => 1 + (p.roof ? 0 : Math.min(p.r.depth, DEEP));  // the project's own row is the top (Left.tsx)
-  const lit = (): number => { const f = near(); return f && !p.roof && f.depth < DEEP && p.r.path.startsWith(f.path + "/") ? 15 + (f.depth + 1) * STEP : -9; };
+  const deep = (): number => (p.roof ? 0 : Math.min(p.r.depth, DEEP));
+  const lit = (): number => { const f = near(); return f && !p.roof && f.depth < DEEP && p.r.path.startsWith(f.path + "/") ? 15 + f.depth * STEP : -9; };
   return <div class={["row", state(), { roof: p.roof, pick: Boolean(typed()) && p.r.path === first() }]} role="treeitem" aria-hidden={p.roof ? "true" : undefined} data-path={p.roof ? undefined : p.r.path} tabindex={p.roof ? undefined : p.r.path === tab() ? "0" : "-1"}
     aria-level={p.r.depth + 1} aria-expanded={p.r.folder ? (p.r.open ? "true" : "false") : undefined} aria-current={on() ? "true" : undefined}
     aria-label={[p.r.name, state() && TIP[state() ?? "new"], dot() && "has changes"].filter(Boolean).join(", ")} style={{ "padding-left": 8 + deep() * STEP + "px", "--deep": deep() * STEP + "px", "--lit": lit() + "px" }}

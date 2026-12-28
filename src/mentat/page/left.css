@@ -48,8 +48,8 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 #left .row[aria-disabled] > * { opacity: .5; }
 #left .row > small { flex-shrink: 0; margin-left: auto; font-size: 11px; line-height: 20px; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; }
 
-.l-acts { flex-shrink: 0; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--vscode-panel-border); }
-.l-project { position: relative; flex-shrink: 0; }  /* right above what is in it, at one place for chats and files */
+.l-project { position: relative; flex-shrink: 0; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--vscode-panel-border); }
+.l-acts { flex-shrink: 0; }
 .l-list { flex: 1 1 0; min-height: 0; margin-bottom: 8px; overflow: hidden; }
 #left .day { height: 30px; padding-left: 8px; font-size: 11px; line-height: 38px; color: var(--vscode-descriptionForeground); }
 #left .state { display: grid; place-items: center; flex-shrink: 0; width: 14px; height: 14px; margin-left: auto; }  /* one spot for every state, kept when empty */

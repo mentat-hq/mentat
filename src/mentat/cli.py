@@ -959,7 +959,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
         if args.task:
             print(orch.run(args.task))
             if args.once or not sys.stdin.isatty():
-                return 0
+                return 130 if orch.was_cancelled else 0
         while True:
             try:
                 line = input("\nmentat (orchestrator)> ").strip()

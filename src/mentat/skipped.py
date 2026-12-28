@@ -25,6 +25,8 @@ QUESTION = ("Nobody is there to answer, so this question is on the list the pers
 _REFUSED = re.compile(r"NOT RUN: the person declined [^\n]*?Nothing happened\.|The person rejected this change\.[^\n]*"
                       r"|the person did not allow [^\n]*|\(no answer: not a terminal\)")
 _NOT_RUN = re.compile(r"(error: \[[\w-]+\] )?NOT RUN|STOPPED by the person before")
+_NEEDS_THEM = re.compile(r"\b(?:once|when|until|after|as soon as|unless) you\b|\b(?:needs?|requires?|waits? for|waiting for|without) (?:your|a|the) (?:\w+ )?"
+                         r"(?:yes|approval|permission|ok|okay|go-ahead|confirmation)\b|\b(?:was|were|been|got) skipped\b", re.I)
 _GUESS = re.compile(r"^\W*Guess:\W*(.+)", re.M)
 _PUSH = re.compile(r"force-push|git push|on the remote")
 
@@ -47,6 +49,13 @@ def of(ui) -> Skips:
     if not isinstance(getattr(ui, "skips", None), Skips):
         ui.skips = Skips()
     return ui.skips
+
+
+def rest_of(ui, text: str) -> str:
+    """The reply without the sentences that say that a skipped step waits for the person: they announce no step."""
+    if not of(ui).steps:
+        return text
+    return " ".join(x for x in re.split(r"(?<=[.!?])\s+|\n+", text or "") if not _NEEDS_THEM.search(x))
 
 
 def unboxed(ui) -> None:

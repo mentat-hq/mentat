@@ -93,6 +93,7 @@ const Left = () => {
   return <>
     <div class="l-back" onClick={hide} />
     <nav ref={(e) => { side = e; }} id="left" aria-label="mentat">
+      <ProjectRow busy={got().busy} go={hide} />
       <div class="l-acts">
         <Act act="new" name="New chat" leaves><LineIcon d="M8 3v10M3 8h10" w={1.4} /></Act>
         <Act act="find" name="Search" tip="Search chats"><LineIcon d="M11.4 7A4.4 4.4 0 1 1 2.6 7a4.4 4.4 0 0 1 8.8 0zM10.3 10.3l3.2 3.2" w={1.4} /></Act>
@@ -101,7 +102,6 @@ const Left = () => {
         <Act act="files" name="Files" tip={withKey("All files", "files", MAC)} on={treeMode() === "files"}><LineIcon d="M9 2H4.2v12h7.6V4.8zM9 2v2.8h2.8" w={1.4} /></Act>
         <Act act="changes" name="Changes" tip={withKey("Changed files", "changes", MAC)} on={treeMode() === "changes"} end={<small class="l-n">{changedCount() > 999 ? "999+" : changedCount() || ""}</small>}><LineIcon d="M8 2.6v6.8M4.6 6h6.8M4.6 13h6.8" w={1.4} /></Act>
       </div>
-      <ProjectRow busy={got().busy} go={hide} open={Boolean(treeMode())} />
       <div ref={(e) => { list = e; }} class="l-list" role="group" aria-label="Chats">
         <For each={rows()} keyed={(c) => c.id}>{(c) => <><Show when={c().head}><div class="day">{c().head}</div></Show><Chat c={c()} /></>}</For>
       </div>

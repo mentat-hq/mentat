@@ -744,6 +744,19 @@ def test_commit_trailer_in_real_commit(tmp_path):
     assert "mentat adds the test results" in a.messages[0]["content"]  # PR text: the harness adds attribution
 
 
+def test_a_made_up_credit_goes_when_credit_is_off():
+    from mentat import workspace
+    who = "Co-Authored-By: mentat (worker) <noreply@mentat.local>"
+    for made_up, want in ((f'git commit -m "x" -m "{who}"', 'git commit -m "x"'), (f"git commit --trailer '{who}' -m x", "git commit -m x"),
+                          (f'git commit -m "x\n\n{who}" && git push', 'git commit -m "x" && git push'), (f"git commit -F- <<'E'\nx\n\n{who}\nE", "git commit -F- <<'E'\nx\nE"),
+                          ('git commit -m "x\n\nCo-Authored-By: Ann <a@b.c>"', 'git commit -m "x\n\nCo-Authored-By: Ann <a@b.c>"'), (f"grep '{who}' a", f"grep '{who}' a"),
+                          (f'git commit -m "{who}"', f'git commit -m "{who}"'), ('git commit -m x -m "Co-Authored-By: Mentat Jones <m@j.org>"',) * 2,
+                          (f"cat > a <<'E'\n{who}\nE\ngit commit -am x", f"cat > a <<'E'\n{who}\nE\ngit commit -am x"),
+                          (f"git commit -m x && cat > a <<'E'\nb\n{who}\nE",) * 2,
+                          (f'git commit -m x --trailer "{who[:-1]}\\">"',) * 2):
+        assert workspace.without_credit(made_up) == want
+
+
 def test_no_attribution(tmp_path):
     a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), attribution=False)
     assert a.ws.attribution == "" and "Generated with mentat" not in a.messages[0]["content"]

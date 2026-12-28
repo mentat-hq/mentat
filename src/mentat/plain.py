@@ -12,6 +12,9 @@ def _safely(agent, fn: Callable, *args, **kwargs) -> None:
     """An error or Ctrl-C ends the run, never the chat."""
     try:
         fn(*args, **kwargs)
+        if getattr(agent, "was_cancelled", False):   # it has put the chat in order
+            agent.ui.info("\n(stopped)")
+            agent.was_cancelled = False
     except KeyboardInterrupt:
         agent.ui.info("\n(stopped)")
     except (OSError, RuntimeError) as e:

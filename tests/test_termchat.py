@@ -217,6 +217,14 @@ def test_exit_ends_the_session(talk):
     talk.until(lambda: talk.got and talk.got[-1]["type"] == "quit")
 
 
+def test_leaving_stops_the_run(talk, monkeypatch):
+    left = []
+    monkeypatch.setattr(termchat.stopping, "leave", lambda *a: left.append((a, talk.got[-1:])))
+    talk.inp.send_text("/exit\r")
+    talk.until(lambda: left)
+    assert left[0][0] == (talk.agent, None, talk.chat.serving)
+
+
 def test_the_real_session_starts_a_new_chat_for_the_terminal(tmp_path):
     ui = agent_mod.JsonUI()
     (tmp_path / "p").mkdir()
