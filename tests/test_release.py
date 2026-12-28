@@ -200,3 +200,28 @@ def test_a_dry_run_changes_nothing(github, monkeypatch):
     monkeypatch.setattr(release, "_get", lambda *a: pytest.fail("a request left"))
     assert update(back=True, dry_run=True) == 0 and would == ["mentat-0.2.9-py3-none-any.whl"]
     assert (release.folder() / "before.json").read_text() == note
+
+
+@pytest.mark.parametrize("stamp, was, told", [("old", "0.2.9", True), ("same", "0.2.9", False), ("old", "", False)])
+def test_an_update_ends_with_what_is_new(github, monkeypatch, tmp_path, capsys, stamp, was, told):
+    (tmp_path / "news.txt").write_text("What's new:\n  - Tabs\n")
+    monkeypatch.setattr(cli, "__file__", str(tmp_path / "cli.py"))
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    monkeypatch.setattr(cli.daemons, "current_build", lambda: "same")
+    monkeypatch.setattr(cli.daemons, "read_installed_stamp", lambda: stamp)
+    monkeypatch.setattr(cli, "_where", lambda m: "")
+    for name in ("detect", "setup_app", "_replaced", "_warn_stale_daemons"):
+        monkeypatch.setattr(cli, name, lambda *a, **k: None)
+    monkeypatch.setattr(cli, "_models_after_update", lambda r: print("models"))
+    monkeypatch.setattr("mentat.starter.renew", lambda: None)
+    if was:
+        release.replaced(was, "0.2.10")
+    assert cli.cmd_update(argparse.Namespace(dry_run=False, ext_only=True, back=False)) == 0
+    got = capsys.readouterr().out
+    assert got.endswith(f"models\n\n  What's new:\n    - Tabs\n  More: {release.RELEASES}/tag/v0.2.10\n\n") is told
+    for raw in (b"", b"\xff\xfe", b"\x1b[2J\n", None):  # nothing, not text, only an order to the terminal, not a release
+        (tmp_path / "news.txt").unlink()
+        if raw is not None:
+            (tmp_path / "news.txt").write_bytes(raw)
+        cli._news()
+        assert capsys.readouterr().out == ""

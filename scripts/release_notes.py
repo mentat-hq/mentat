@@ -5,6 +5,7 @@
   python3 scripts/release_notes.py need BASE [--labels a,b]         does the change since BASE need one? (pr-note.yml)
   python3 scripts/release_notes.py text TAG LIST [--no-note 1,2]    the release's text: what is new since TAG, with
                                                                     GitHub's own LIST of pull requests folded below
+  python3 scripts/release_notes.py short TAG                        their titles, for the terminal after an update
 
 A release has the notes that were added since the one before, or say something new. No model writes at release time.
 """
@@ -24,6 +25,7 @@ TOPIC = r"[a-z0-9]+(?:-[a-z0-9]+)*"  # also the file's name
 FIELDS = {"kind", "where", "top", "ready", "covers"}
 SHIPPED = ("src/mentat/", "ui/src/", "install.sh", "install.ps1")  # what reaches a user's computer
 TITLE, TEXT, POINTS, TOP = 90, 220, 3, 3  # most characters of the title and of any other line, bullets, highlights
+ROWS = 8  # most lines under one heading in the terminal
 SAFER = "This release has security fixes."  # no note says more: people who haven't updated yet would be at risk
 NEED = 'This changes what users get. Tell them: python3 scripts/release_notes.py new TOPIC "What a user sees" (notes/README.md). Nothing they would notice? Add the label no-note (here: --label no-note).'
 
@@ -78,6 +80,8 @@ def parse(raw: str) -> Note:
         raise ValueError(f"the title has at most {TITLE} characters and no full stop or other sign at its end")
     if long := next((x for x in (*words[1:], *points) if len(x) > TEXT), ""):
         raise ValueError(f"over {TEXT} characters: {long[:40]}...")
+    if not all(line.isprintable() for line in lines):
+        raise ValueError("a sign that can't be seen: a terminal would obey it")
     if re.search(r"<|\]\(|//|(?<!\w)@\w", body):
         raise ValueError("no HTML, links, web addresses or @names")
     return Note(kind, words[0], words[1] if words[1:] else "", points, fields.get("where", ""), fields.get("top") == "yes", fields.get("ready") != "no", _numbers(fields))
@@ -143,6 +147,21 @@ def text(notes: list[Note], pulls: dict[int, list[str]], listed: str, unnoticed:
     return "\n\n".join([*(x.rstrip() for x in out), f"<details><summary>All {len(rows)} changes</summary>\n\n{listed.strip()}\n\n</details>"]) + "\n"
 
 
+def short(notes: list[Note]) -> str:
+    """In the wheel as news.txt: `mentat update` prints it (cli.py)."""
+    ready = [n for n in notes if n.ready]
+    rows = {"What's new": [n for n in ready if n.top][:TOP]}
+    for n in ready:
+        if n.title and not any(n is t for t in rows["What's new"]):
+            rows.setdefault("What's new" if n.kind in ("new", "better") else KINDS[n.kind], []).append(n)
+    out = [SAFER] if any(n.kind == "security" for n in ready) else []
+    for title in ("What's new", KINDS["fixed"], KINDS["know"]):
+        if some := rows.get(title):
+            out += [f"{title}:", *(f"  - {n.title}" for n in some[:ROWS])]
+            out += [f"  - and {len(some) - ROWS} more"] if len(some) > ROWS else []
+    return "".join(f"{line}\n" for line in out)
+
+
 def start(topic: str, title: str) -> Path:
     path = ROOT / "notes" / f"{topic}.md"
     if not re.fullmatch(TOPIC, topic) or path.exists():
@@ -167,6 +186,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("tag")
     p.add_argument("list", type=Path)
     p.add_argument("--no-note", default="", help="pull requests with that label, with commas between")
+    p = sub.add_parser("short")
+    p.add_argument("tag")
     a = ap.parse_args(argv)
     if a.do == "new":
         try:
@@ -179,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"::error::{NEED}")
             return 1
         print("release notes: ok")
+    elif a.do == "short":
+        print(short(since(a.tag)[0]), end="")
     else:
         notes, pulls = since(a.tag)
         print(text(notes, pulls, a.list.read_text(encoding="utf-8"), {int(n) for n in a.no_note.split(",") if n.strip()}), end="")

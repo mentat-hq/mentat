@@ -56,6 +56,16 @@ def test_the_text_of_a_release():
     assert rn.text([], pulls, LIST, set()).startswith("### Changed\n- Dark cards (#1)\n- A refactor (#3)\n- Half done (#5)\n\n<details>")
 
 
+def test_the_short_text_for_the_terminal():
+    notes = [rn.parse(x) for x in ("kind: fixed\n\nStays", "kind: better\n\nFaster\nMuch.", "kind: new\ntop: yes\n\nBig", "kind: new\nready: no\n\nSecret", "kind: security")]
+    assert rn.short(notes) == f"{rn.SAFER}\nWhat's new:\n  - Big\n  - Faster\nFixed:\n  - Stays\n"
+    assert rn.short([]) == ""
+    many = rn.short([rn.parse(f"kind: new\n\nThing {i}") for i in range(rn.ROWS + 2)])
+    assert many.count("Thing") == rn.ROWS and many.endswith("  - and 2 more\n")
+    with pytest.raises(ValueError, match="can't be seen"):
+        rn.parse("kind: new\n\nTabs \x1b[2J here")
+
+
 def test_only_the_three_newest_are_highlights():
     got = rn.text([rn.parse(f"kind: new\ntop: yes\n\nThing {i}") for i in range(4)], {}, LIST, set())
     assert got.count("### Thing") == 3 and "### New\n- **Thing 3.**" in got
