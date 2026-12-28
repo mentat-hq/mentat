@@ -3,11 +3,12 @@ import os
 import shlex
 import shutil
 import subprocess
+import time
 from types import SimpleNamespace
 
 import pytest
 
-from mentat import approvals, links, modes, sietch, signin, sites
+from mentat import approvals, holds, links, modes, sietch, signin, sites
 from mentat.agent import Agent, TerminalUI, default_allow
 
 real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
@@ -262,6 +263,16 @@ def test_a_worker_pushes_from_its_own_worktree(place, monkeypatch, url):
     assert git(ws.root, "rev-parse", "HEAD") in git(place.server, "for-each-ref")
     ws.run_command("sleep 60 > /dev/null 2>&1 &")  # a server that runs on, as in most web projects
     assert ws.run_command("git push origin HEAD").startswith("exit code 0")
+
+
+@real
+def test_a_server_that_holds_the_output_runs_on(place, monkeypatch):
+    ws, start = hands_off(place, monkeypatch, place.proj, [place.proj], False), time.monotonic()
+    out = ws.run_command("sleep 60 & echo started")
+    assert out.startswith("exit code 0\nstarted") and "still runs" in out and sietch.ROOM.left() and time.monotonic() - start < 20, out
+    monkeypatch.setattr(holds.HOLDS, "blind", "This disk doesn't tell")  # as in /mnt/c: nothing goes on after its command
+    out = ws.run_command("sleep 60 & echo started")
+    assert "This disk doesn't tell, so mentat ended" in out and "still runs" not in out and not sietch.ROOM.left(), out
 
 
 @real
