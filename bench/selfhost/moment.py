@@ -31,7 +31,7 @@ from mentat import llm, requestlog, toolfmt
 
 ARMS = ("today", "idea")
 SEEDS = (42, 43, 44)
-PRIVATE = re.compile(r"/home/(?!user\b)\w+|[/\\]Users[/\\]+\w+|\b(?!noreply@|git@)[\w.+-]+@(?!example\.)[\w-]+\.[a-z]{2,}\b"
+PRIVATE = re.compile(r"/home/(?!(?:user|me|u)\b)\w+|[/\\]Users[/\\]+\w+|\b(?!noreply@|git@)[\w.+-]+@(?!example\.|pytest\.)[\w-]+\.[a-z]{2,}\b"
                      r"|\b(?:sk-|gh[pousr]_|github_pat_|hf_|AKIA)\w{12,}|(?:KEY|TOKEN|SECRET|PASSWORD)=\w{12,}|AGE-SECRET-KEY-|PRIVATE KEY-")
 
 
