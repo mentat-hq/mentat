@@ -79,6 +79,7 @@ ABOUT = {  # what each choice means
                   "resonance": "Echoing bars, older ones fade", "stitch": "Slanted stitches, older ones fade"},
 }
 MAY_START = {"reject": "Reject, list it at the end", "ask": "Ask, wait 15 seconds", "allow": "Allow without asking"}
+ITS_OWN = "Still asks: it acts by itself"  # other_agents.choice
 ANY_EDITOR = "auto"  # how the page names an empty `editor`
 AT_START = {"model", "autoEdit", "autoChecks", "orchestrator", "workerWorktrees", "attribution", "otherAgents"}  # the agent reads them when it starts
 STARTER = "---\nlabel: {label}\nicon: spark\nhint: \npin: false\n---\nWrite the prompt mentat should run here.\n"
@@ -213,7 +214,7 @@ class Settings:
             value = now["otherAgents"].get(name, default)
             if value == default and not other_agents.installed(name):
                 return None
-            return {**spec, "options": [{"value": v, "about": MAY_START[v]} for v in other_agents.CHOICES], "value": value, "defaultValue": default,
+            return {**spec, "options": [{"value": v, "about": ITS_OWN if v == "allow" and other_agents.asks_first(name) else MAY_START[v]} for v in other_agents.CHOICES], "value": value, "defaultValue": default,
                     "userSet": value != default, "workspaceSet": False}
         if key == "boot":
             if (value := _boot()) is None:

@@ -27,7 +27,7 @@ from . import plan as plan_mod
 from . import modes as modes_mod
 from . import worktree as worktree_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, runlog
+from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
 from . import steer as steer_mod
 from .requestchat import RequestInChat, ask, saved_message
 from . import banner
@@ -1304,7 +1304,7 @@ class Agent:
         mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
         unlocked = getattr(getattr(getattr(self, "ws", None), "ui", None), "hands_off", None)
         if unlocked:
-            mode += HANDS_OFF_MODE.format(folders=", ".join(str(z) for z in unlocked))
+            mode += HANDS_OFF_MODE.format(folders=", ".join(str(z) for z in unlocked)) + other_agents.how_to_ask(self.ws.ui)
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode, sums=sums_note(self.model),
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
