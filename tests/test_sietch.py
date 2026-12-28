@@ -737,7 +737,7 @@ def test_git_settings_for_work_are_there(place):
 
 @pytest.mark.parametrize("name", [".env", "Prod.ENV", "server.pem", "SERVER.KEY", ".netrc", "credentials.json", "id_ed25519", "x.ppk"])
 def test_names_of_files_with_passwords(name):
-    assert sietch.secret_name(name) and not sietch.secret_name(name + ".pub") or name.startswith(".env")
+    assert sietch.secret_name(name) and (not sietch.secret_name(name + ".pub") or name.startswith(".env"))
 
 
 @real
