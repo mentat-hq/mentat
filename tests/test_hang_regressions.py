@@ -245,6 +245,21 @@ def test_a_long_output_is_shown_to_its_end(tmp_path: Path, monkeypatch):
     monkeypatch.setattr("mentat.cmdoutput.QUIET", 0.01), monkeypatch.setattr("mentat.cmdoutput.MOST", 0.02)
     res = agent.Workspace(tmp_path.resolve(), _UI()).run_command("seq 1 300000; echo LAST; exit 3")
     assert res.startswith("FAILED (exit code 3)") and res.rstrip().endswith("300000\nLAST"), res[-300:]
-    res = agent.Workspace(tmp_path.resolve(), _UI()).run_command(f"sleep 60 & echo $! > {tmp_path / 'pid'}; seq 1 300000; echo LAST")
+    res = agent.Workspace(tmp_path.resolve(), _UI()).run_command(f"sleep 600 & echo $! > {tmp_path / 'pid'}; seq 1 300000; echo LAST")
     os.kill(int((tmp_path / "pid").read_text()), 9)
     assert "300000\nLAST" in res and "still runs" in res, res[-300:]
+
+
+def test_a_system_without_fcntl_can_read_it_too(tmp_path: Path, monkeypatch):
+    """Windows: mentat's installer loads this module there."""
+    monkeypatch.setattr("mentat.cmdoutput.fcntl", None), monkeypatch.delattr("select.poll")
+    assert "one\nLAST" in agent.Workspace(tmp_path.resolve(), _UI()).run_command("echo one; echo LAST")
+
+
+@pytest.mark.parametrize("command,shown", [("head -c 20000000 /dev/zero | tr '\\0' x", "xxx"),   # one line
+                                           ("timeout 30 yes & echo started", "started")])   # it never stops printing
+def test_a_flood_of_output_is_read_in_time(tmp_path: Path, monkeypatch, command, shown):
+    monkeypatch.setattr("mentat.cmdoutput.MOST", 0.2)
+    start = time.monotonic()
+    assert shown in agent.Workspace(tmp_path.resolve(), _UI()).run_command(command)
+    assert time.monotonic() - start < 15   # 1 to 3 s
