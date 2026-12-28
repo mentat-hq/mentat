@@ -169,7 +169,7 @@ class Access:
         self.env_seen: set[Path] = set()  # .env files elsewhere that the person let mentat read: masked too
         self._direnv: dict[str, str] | None = None
         self._direnv_key: tuple | None = None
-        self._direnv_ok = False
+        self._direnv_ok = 0
 
     # ---------- persisted settings ----------
 
@@ -462,7 +462,7 @@ class Access:
             return None
         key, before = (str(envrc), envrc.stat().st_mtime), self._direnv_ok
         self._direnv_ok = envrc_files.allowed(envrc)
-        if key != self._direnv_key or self._direnv_ok and not before:
+        if key != self._direnv_key or self._direnv_ok and self._direnv_ok != before:  # a new yes can be for a changed script
             self._direnv_key, self._direnv, self._secrets = key, None, None
             try:
                 out = subprocess.run([exe, "exec", str(self.root), "env", "-0"], capture_output=True,
