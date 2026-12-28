@@ -7,9 +7,9 @@ import random
 import sys
 
 import pytest
+from test_erg_search import day, find  # noqa: F401
 
 from mentat.erg import data, duck, layout, search
-from test_erg_search import day, find  # noqa: F401
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
 
@@ -23,7 +23,7 @@ def test_one_huge_reading_is_no_crash(tmp_path, duckdb):
     f = tmp_path / "t.parquet"
     duck.query(f"COPY (SELECT 'P' || (hash(i) % 3) press, CASE i WHEN 50 THEN 1e308 ELSE (hash(i * 3) % 1000) / 100.0 - 3 * (hash(i) % 3 = 1)::INT END::DOUBLE y FROM range(300) t(i)) TO {duck.text(f)} (FORMAT parquet)", write=f)
     t = data.table(f, tmp_path / "home")
-    ask = lambda sql: duck.query(sql, t.files)  # noqa: E731
+    ask = lambda sql: duck.query(sql, t.files)
     assert search.search(t.rows_sql, layout.read(t, ask), "y", ask).finds[0].column == "press"
 
 
@@ -32,7 +32,7 @@ def test_chambers_that_alternate_survive_the_thinning(tmp_path, duckdb):
     r, f = random.Random(1), tmp_path / "t.csv"
     f.write_text("chamber,hardness\n" + "".join(f"C{i % 2},{100 - 2 * (i % 2) + r.gauss(0, 1):.2f}\n" for i in range(40_000)))
     t = data.table(f, tmp_path / "home")
-    ask = lambda sql: duck.query(sql, t.files)  # noqa: E731
+    ask = lambda sql: duck.query(sql, t.files)
     found = search.search(t.rows_sql, layout.read(t, ask), "hardness", ask)
     assert found.finds and found.finds[0].column == "chamber" or "chamber" in found.rounds
 
