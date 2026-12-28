@@ -23,6 +23,7 @@ def forget(agent, orchestrator=None) -> None:
         agent.ui.chat_rules.clear()
     agent.ssh.clear_session()   # the list is ui.ssh_rules, which its workers share
     agent.access.session_ok.clear()
+    agent.access.named_ok.clear()
     agent.ws.forget_edits()     # /undo in the next chat must not take back this one's
     agent.checkpoints = []
     outside.follow(agent)
