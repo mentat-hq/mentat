@@ -144,6 +144,27 @@ def test_a_newer_release_is_offered_until_its_notice_is_closed(host, out):  # no
     assert notices(host, "newer")[-1]["gone"]
 
 
+def test_after_an_update_the_page_says_so_until_that_was_seen(host, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(updates, "notes", lambda: "https://x/v1")
+    host.engine.now()
+    assert not notices(host, "now")  # not after a first install or a step back
+    monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
+    monkeypatch.setattr(updates, "notes", lambda: "")  # offline
+    host.engine.now()
+    assert not notices(host, "now")
+    monkeypatch.setattr(updates, "notes", lambda: "https://x/v1")
+    host.on_message({"type": "webview_ready"})
+    until(lambda: notices(host, "now"))
+    assert notices(host, "now")[-1]["text"] == f"mentat is now {webengine.__version__}" and notices(host, "now")[-1]["notes"] == "https://x/v1"
+    host.on_message({"type": "update_seen"})
+    until(lambda: notices(host, "now")[-1].get("gone"))
+    host.engine.now()
+    assert notices(host, "now")[-1].get("gone")
+    monkeypatch.setattr(webengine, "__version__", "99.9")  # the next update
+    host.engine.now()
+    assert notices(host, "now")[-1]["text"] == "mentat is now 99.9"
+
+
 @pytest.mark.parametrize("code, left", [(1, "mentat 9.1 is out"), (0, "")])
 def test_the_offer_goes_while_it_updates_and_comes_back_if_that_fails(host, mentat, out, code, left):  # noqa: F811
     host.engine.newer()

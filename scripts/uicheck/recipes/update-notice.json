@@ -1,6 +1,6 @@
 {
  "name": "update-notice",
- "about": "A newer mentat is offered at the bottom right: what's new, Update, Close. It stays until it is closed or mentat takes it back.",
+ "about": "A newer mentat is offered at the bottom right: what's new, Update, Close. It stays until it is closed or mentat takes it back. After the update another line says which mentat it is now.",
  "width": 1440,
  "sidebar": 1440,
  "size": "1440x810",
@@ -12,11 +12,25 @@
   {"wait": "__line() && __line().innerText.includes('mentat 0.2.1190 is out')", "timeout": 5000},
   {"assert": "[...document.querySelectorAll('#notices button')].map((b) => b.ariaLabel || b.innerText).join() === \"What's new,Update,Close\"", "msg": "what's new, Update and Close, in this order"},
   {"assert": "(() => { const r = __line().getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && [...__line().children].every((c) => c.getBoundingClientRect().right <= r.right); })()", "msg": "nothing is cut off"},
+  {"assert": "(() => { const b = __btn('Update'), r = b.getBoundingClientRect(); return !b.innerText && b.querySelector('svg') && b.dataset.tip === 'Update' && r.width === 28 && r.height === 28; })()", "msg": "Update is a square with an icon"},
   {"shot": "notice"},
   {"js": "__btn(\"What's new\").click(); __btn('Update').click()"},
   {"sleep": 4500},
   {"assert": "__up.join() === 'https://github.com/mentat-hq/mentat/releases/tag/v0.2.1190,update' && Boolean(__line())", "msg": "both reach mentat, and the notice stays until mentat takes it back"},
   {"js": "__btn('Close').click()"},
-  {"wait": "__up.slice(2).join() === 'update_later' && !__line()", "timeout": 5000, "msg": "Close tells mentat"}
+  {"wait": "__up.slice(2).join() === 'update_later' && !__line()", "timeout": 5000, "msg": "Close tells mentat"},
+  {"js": "__up.length = 0"},
+  {"host": {"type": "notice", "notice": "now", "level": "info", "text": "mentat is now 0.2.1190", "notes": "https://github.com/mentat-hq/mentat/releases/tag/v0.2.1190"}},
+  {"wait": "__line() && __line().innerText.includes('mentat is now 0.2.1190')", "timeout": 5000},
+  {"assert": "[...document.querySelectorAll('#notices button')].map((b) => b.ariaLabel || b.innerText).join() === \"What's new,Close\"", "msg": "only what's new and Close after the update"},
+  {"shot": "now"},
+  {"sleep": 4500},
+  {"assert": "Boolean(__line())", "msg": "it stays until it was seen"},
+  {"js": "__btn(\"What's new\").click()"},
+  {"wait": "__up.join() === 'https://github.com/mentat-hq/mentat/releases/tag/v0.2.1190,update_seen' && !__line()", "timeout": 5000, "msg": "the link opens the page and ends the line"},
+  {"host": {"type": "notice", "notice": "now", "level": "info", "text": "mentat is now 0.2.1190", "notes": "https://github.com/mentat-hq/mentat/releases/tag/v0.2.1190"}},
+  {"wait": "Boolean(__line())", "timeout": 5000},
+  {"js": "__btn('Close').click()"},
+  {"wait": "__up.slice(2).join() === 'update_seen' && !__line()", "timeout": 5000, "msg": "Close ends it too"}
  ]
 }

@@ -1198,7 +1198,7 @@
       let s2 = false;
       let u2 = false;
       let f = !r2;
-      const close2 = () => {
+      const close3 = () => {
         if (u2) return;
         u2 = true;
         try {
@@ -1208,8 +1208,8 @@
         } catch {
         }
       };
-      cleanup(close2, r2);
-      ext(e).Se = close2;
+      cleanup(close3, r2);
+      ext(e).Se = close3;
       const iterateOrRelease = () => {
         try {
           if (!settleAutodispose()) iterate();
@@ -4595,13 +4595,17 @@
   var root;
   var held = false;
   var ids2 = 0;
-  var goes = (n2) => (n2.level ?? "info") === "info" && n2.percent === void 0 && !n2.act;
+  var goes = (n2) => (n2.level ?? "info") === "info" && n2.percent === void 0 && !n2.act && !n2.link;
   function drop(id) {
     clearTimeout(timers.get(id));
     timers.delete(id);
     setLines((all2) => all2.filter((n2) => n2.notice !== id));
     flush();
   }
+  var close = (n2) => {
+    n2.closed?.();
+    drop(n2.notice);
+  };
   function wait(id) {
     clearTimeout(timers.get(id));
     timers.set(id, window.setTimeout(() => {
@@ -4680,7 +4684,7 @@
         var _el$9 = _el$8.nextSibling;
         var _el$10 = _el$9.nextSibling;
         insert(_el$4, createComponent(Icon2, { get name() {
-          return n2().level ?? "info";
+          return n2().sign ?? n2().level ?? "info";
         } }), _el$5);
         insert(_el$5, () => {
           return n2().text;
@@ -4706,7 +4710,10 @@
           },
           children: (l) => (() => {
             var _el$13 = _tmpl$54();
-            _el$13.addEventListener("click", () => window.mentatLink?.(l().to));
+            _el$13.addEventListener("click", () => {
+              window.mentatLink?.(l().to);
+              if (l().ends) close(n2());
+            });
             insert(_el$13, createComponent(Icon2, { name: "out" }));
             effect2(() => {
               return {
@@ -4730,8 +4737,27 @@
               a().press();
               if (!a().stays) drop(n2().notice);
             });
-            insert(_el$14, () => {
-              return a().label;
+            insert(_el$14, createComponent(Show, {
+              get when() {
+                return a().icon;
+              },
+              get fallback() {
+                return a().label;
+              },
+              children: (i) => createComponent(Icon2, { get name() {
+                return i();
+              } })
+            }));
+            effect2(() => {
+              return {
+                e: !!Boolean(a().icon),
+                t: a().icon && a().label,
+                a: a().icon && a().label
+              };
+            }, ({ e, t, a: a2 }, _p$) => {
+              e !== _p$?.e && _el$14.classList.toggle("only", e);
+              t !== _p$?.t && setAttribute(_el$14, "data-tip", t);
+              a2 !== _p$?.a && setAttribute(_el$14, "aria-label", a2);
             });
             return _el$14;
           })()
@@ -4752,10 +4778,7 @@
             })() : void 0;
           };
         })(), _el$9);
-        _el$9.addEventListener("click", () => {
-          n2().closed?.();
-          drop(n2().notice);
-        });
+        _el$9.addEventListener("click", () => close(n2()));
         insert(_el$9, createComponent(Icon2, { name: "close" }));
         insert(_el$4, (() => {
           var _c$3 = memo(() => {
@@ -4925,6 +4948,7 @@
         ...typeof m.out === "string" && m.out.startsWith("https://") ? {
           act: {
             label: "Update",
+            icon: "download",
             press: () => post({ type: "update" }),
             stays: true
           },
@@ -4933,6 +4957,15 @@
             to: m.out
           },
           closed: () => post({ type: "update_later" })
+        } : {},
+        ...typeof m.notes === "string" && m.notes.startsWith("https://") ? {
+          sign: "tick",
+          link: {
+            tip: "What's new",
+            to: m.notes,
+            ends: true
+          },
+          closed: () => post({ type: "update_seen" })
         } : {},
         ...m.percent === null || typeof m.percent === "number" ? { percent: m.percent } : {}
       });
@@ -6678,7 +6711,7 @@
     return el === document.body || root3.contains(el) && !el?.closest(".fv-tabs");
   };
   var focusFile = () => focusView();
-  function close(back2 = true) {
+  function close2(back2 = true) {
     const path = at()?.path;
     if (path === void 0) return;
     if (at()?.card) tell({
@@ -6708,7 +6741,7 @@
     const shown4 = at()?.path === path, next2 = take(path);
     if (shown4) {
       if (next2) toTab(next2);
-      else close();
+      else close2();
     } else focusView();
     left(path);
     remember();
@@ -6729,7 +6762,7 @@
     remember();
   };
   var turnColumn = () => {
-    if (at()) close();
+    if (at()) close2();
     else toTab(lastUsed());
   };
   var TABS = "mentat-tabs";
@@ -7079,7 +7112,7 @@
               get tip() {
                 return at().view === "file" ? "Close" : "Close (Esc)";
               },
-              press: close
+              press: close2
             })
           ];
         }
@@ -7191,7 +7224,7 @@
     if (e.key === "Escape") {
       if (now4.view === "file") used2 = editing()?.escape() || mine;
       else if (closeFind()) {
-      } else close();
+      } else close2();
     } else if (!mine) used2 = false;
     else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
       if (body()?.sheet) openFind();
@@ -7214,7 +7247,7 @@
     }
     const next2 = take(path);
     if (next2) toTab(next2, true);
-    else close(false);
+    else close2(false);
   }
   var hold = () => {
     const its2 = new Set([...waiting2].map((id) => short(cards.get(id)?.path ?? "")));
@@ -7230,7 +7263,7 @@
     worktree = "";
     folder = "";
     drop2();
-    close();
+    close2();
     drop2();
     setAll([]);
   }
@@ -7251,7 +7284,7 @@
     document.addEventListener("keydown", key, true);
     if (sessionStorage.getItem(LARGE) === "1") setSize(true);
     new MutationObserver(() => {
-      if (at() && !page.contains("fv-open")) close(false);
+      if (at() && !page.contains("fv-open")) close2(false);
     }).observe(document.body, { attributeFilter: ["class"] });
     window.addEventListener("focus", again);
     local("open_file", (m) => openFile(str(m.path), num(m.line) > 1 ? num(m.line) : 0));
