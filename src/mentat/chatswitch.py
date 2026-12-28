@@ -11,7 +11,7 @@ import json
 import time
 from pathlib import Path
 
-from . import links, outside, rewind
+from . import links, outside, rewind, runsteps
 from . import worktree as worktree_mod
 
 STAYS = f"{rewind.RUNS[0].upper()}{rewind.RUNS[1:]}."
@@ -26,7 +26,7 @@ def forget(agent, orchestrator=None) -> None:
     agent.access.session_ok.clear()
     agent.access.named_ok.clear()
     agent.ws.forget_edits()     # /undo in the next chat must not take back this one's
-    agent.checkpoints = []
+    agent.checkpoints = runsteps.turns(agent)
     outside.follow(agent)
     if orchestrator is not None:
         orchestrator.clear()

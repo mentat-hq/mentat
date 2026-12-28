@@ -432,6 +432,7 @@ class Orchestrator:
         self.transcript_dir = transcript_dir  # worker logs (#69); None = don't save (incognito)
         self.ghost = False  # a ghost chat: workers save no notes or traces, and git gets no words from the chat
         self.record = None  # what the open chat keeps (chatrecord.py)
+        self.steps = None  # what this request does to the files, step by step (runsteps.py)
         self.chat_ws = None  # the chat's own workspace: it can take back the edits of workers without a worktree
         self.last_worker_log: Path | None = None
         self.active_worker: agent_mod.Agent | None = None
@@ -549,6 +550,7 @@ class Orchestrator:
         ws = getattr(worker, "ws", None)
         if ws is not None:
             ws.ghost = self.ghost
+            ws.steps = self.steps
             # Issue numbers a pull request may name: what the person wrote here and what earlier workers looked up (#311).
             self.issues_read += [str(m.get("content")) for m in self.messages if m.get("role") == "user"
                                  and str(m.get("content")) not in self.issues_read]
@@ -1416,6 +1418,8 @@ class Orchestrator:
             except Exception as e:
                 summary = f"error: {e}"
             finally:
+                if self.steps is not None:
+                    self.steps.finish()
                 summary = replytext.tidy(summary)
                 summary = self._with_ends(summary)
                 if self.record is not None:

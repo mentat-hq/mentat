@@ -2,7 +2,7 @@
 and the worker's report. The conductor calls these from its own threads."""
 from __future__ import annotations
 
-from . import rewind
+from . import rewind, runsteps
 
 
 def saved_message(msg: dict, text: str, images: list[str] | None, orchestrator=None) -> dict:
@@ -26,7 +26,10 @@ def ask(agent, orchestrator, msg: dict, text: str, images: list[str] | None) -> 
     """The person's message goes in the chat. One that no worker is running for begins a turn, which /rollback takes back."""
     if not orchestrator.busy:
         agent.checkpoints.append((len(agent.messages), len(agent.ws.undo)))
+        orchestrator.steps = None
     entry = saved_message(msg, text, images, orchestrator)
+    if not orchestrator.busy and agent.session_file and not agent.incognito:     # a ghost chat keeps nothing
+        orchestrator.steps = runsteps.Steps(entry.setdefault("steps", []), agent.save_session)
     agent.messages.append(entry)
     return entry
 

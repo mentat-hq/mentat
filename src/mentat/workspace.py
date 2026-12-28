@@ -26,6 +26,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
+from . import runsteps
 from .cmdoutput import Output
 from . import bigfile, envrc, outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
 from . import private, secretscan
@@ -593,6 +594,7 @@ class Workspace:
     check_zones: list | None = None  # the same for mentat's own pytest check
     tests_ok_in: dict = field(default_factory=dict)  # {project: its _last_edit when its tests last passed}, in a folder of projects
     edit_reverts: list = field(default_factory=list)  # [{path, why}] edits the harness undid in this task
+    steps: runsteps.Steps | None = None     # the files before and after each step of this run
 
     def final_checks(self, project: str = "") -> dict:
         """Only checks from the current edit epoch (plus any checks injected without an epoch). Of one project: its own
@@ -1095,6 +1097,7 @@ class Workspace:
               "line": next((n for n, (a, b) in enumerate(zip(was, now), 1) if a != b), min(len(was), len(now)) + 1),
               "added": sum(x.startswith("+") for x in diff), "removed": sum(x.startswith("-") for x in diff)})
 
+    @runsteps.step
     def _write(self, p: Path, new: str) -> str:
         started = self.root
         data = p.read_bytes() if p.exists() else None
@@ -1133,6 +1136,8 @@ class Workspace:
             if self.root != started and (p == started or started in p.parents):
                 p = self.root / p.relative_to(started)  # the write lands in the new worktree
                 p = p if linked else p.resolve()
+            if self.steps is not None:
+                self.steps.begin(self)
         p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
@@ -1357,6 +1362,7 @@ class Workspace:
         sep = "" if not old or old.endswith("\n") else "\n"
         return self._write(p, old + sep + content) + note
 
+    @runsteps.step
     def run_command(self, command: str, timeout: int | None = None, _ask: str = "", _reach: tuple[str, ...] = ()) -> str:
         """Run a shell command after approval. `_ask`, the reason, forces the approval card (after a command that ran
         without one, in the write-sandbox, tried to write outside the allowed folders). `_reach`: it still runs in the
@@ -1498,6 +1504,8 @@ class Workspace:
                 return NOT_STARTED
             if not approved:
                 return "NOT RUN: the person declined this command. Nothing happened."
+            if self.steps is not None and not calc:
+                self.steps.begin(self)
             try:
                 limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
             except (TypeError, ValueError):
@@ -1866,8 +1874,8 @@ class Workspace:
     def undo_last(self) -> str | None:
         return self._undo_one()[0] if self.undo else None
 
-    def undo_to(self, n: int) -> tuple[list[str], str]:
-        """Take back every edit after the first n: the files put back, and a note on those left alone."""
+    def undo_all(self, n: int) -> tuple[list[str], list[str], str]:
+        """Take back every edit after the first n: the files put back, those left alone, and what stopped it."""
         failed, files = "", {}   # the earliest edit of a file says how it ended
         while len(self.undo) > n:
             try:
@@ -1876,9 +1884,12 @@ class Workspace:
                 failed = f"could not undo the edit of {self.rel(self.undo[-1][0])}: {e.strerror or e}. Try again when that is solved"
                 break
             files[rel] = done
-        left = [f for f, done in files.items() if not done]
-        return ([f for f, done in files.items() if done],
-                "; ".join(x for x in (f"kept {', '.join(left)}, changed after mentat's edit" if left else "", failed) if x))
+        return [f for f, done in files.items() if done], [f for f, done in files.items() if not done], failed
+
+    def undo_to(self, n: int) -> tuple[list[str], str]:
+        """undo_all, with a note on what is not back."""
+        done, left, failed = self.undo_all(n)
+        return (done, "; ".join(x for x in (f"kept {', '.join(left)}, changed after mentat's edit" if left else "", failed) if x))
 
     def forget_edits(self) -> None:
         self.undo.clear()

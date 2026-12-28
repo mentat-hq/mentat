@@ -30,6 +30,7 @@ from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
 from . import steer as steer_mod
 from .requestchat import RequestInChat, ask, saved_message
+from . import runsteps
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
@@ -1274,6 +1275,7 @@ class Agent:
         raw_msgs = [m for m in saved if isinstance(m, dict) and "role" in m]
         self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
         self.chat_record.load()
+        self.checkpoints = runsteps.turns(self)
         return len(self.messages) - 1
 
     def _system(self) -> None:
@@ -1825,13 +1827,17 @@ class Agent:
         """Roll back all file edits and conversation messages from the last turn."""
         if not self.checkpoints:
             return "no checkpoint to restore"
-        msg_idx, undo_idx = self.checkpoints.pop()
-        reverted, note = self.ws.undo_to(undo_idx)
+        msg_idx, undo_idx = self.checkpoints[-1]
+        try:
+            reverted, note = runsteps.back(self.ws, self.messages[msg_idx:] if msg_idx else [], undo_idx)
+        except runsteps.NotAll as e:
+            return f"not everything is back yet, so /rollback again when this is solved: {e}"
+        self.checkpoints.pop()
         note = f"; {note}" if note else ""
         self.messages = self.messages[:msg_idx or None]  # 0: guards.condense took its messages
         self.save_session()
         if reverted:
-            return f"rolled back turn (reverted {', '.join(reverted)}{note})"
+            return f"rolled back turn (reverted {runsteps.named(reverted)}{note})"
         return f"rolled back last turn (no file edits to revert{note})"
 
     @staticmethod
@@ -1964,6 +1970,10 @@ class Agent:
             return self._after_cancel()
         finally:
             self._finish_trace(end, sys.exc_info()[1])
+            if self.ws.steps is not None and not getattr(self.ws, "in_worker", False):
+                self.ws.steps.finish()
+                self.ws.steps = None
+                self.save_session()
             if self.owns_cancel:
                 self.cancel.clear()
             with self.steer_lock:
@@ -1992,6 +2002,8 @@ class Agent:
             user_msg["images"] = images
         if self.next_mid:
             user_msg["mid"], self.next_mid = self.next_mid, None
+        if self.session_file and not self.incognito and not getattr(self.ws, "in_worker", False):
+            self.ws.steps = runsteps.Steps(user_msg.setdefault("steps", []))
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
         loops = LoopGuard()
@@ -2667,7 +2679,7 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
             return
     ok, note = rewind_mod.rewind(agent, orchestrator, i, "keep" if code == "keep" else "rollback")
     if not ok:
-        ui.emit({"type": "error", "text": f"Couldn't roll the files back, nothing changed: {note}"})
+        ui.emit({"type": "error", "text": note if note.startswith("Not everything") else f"Couldn't roll the files back, nothing changed: {note}"})
         return
     ui.emit({"type": "rewound", "messages": agent._visible_messages(), "text": text,
              "images": entry.get("images") or [], "note": note, "chat": agent.chat_record.view()})
