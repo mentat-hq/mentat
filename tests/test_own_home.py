@@ -81,8 +81,9 @@ def test_reading_and_what_is_made_up_are_fine(tmp_path, monkeypatch):
 
 
 def test_the_guard_is_on(tmp_path, monkeypatch):
-    monkeypatch.setattr(conftest, "_REAL", (str(tmp_path / "own") + os.sep,))
-    monkeypatch.setattr(conftest, "_FREE", ())
-    with pytest.raises(RuntimeError):
-        (tmp_path / "own").mkdir()
+    with monkeypatch.context() as m:  # over before pytest deletes the folder
+        m.setattr(conftest, "_REAL", (str(tmp_path / "own") + os.sep,))
+        m.setattr(conftest, "_FREE", ())
+        with pytest.raises(RuntimeError):
+            (tmp_path / "own").mkdir()
     conftest.TRIED.clear()
