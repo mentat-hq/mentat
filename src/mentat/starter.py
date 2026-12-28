@@ -321,13 +321,13 @@ ForEach-Object {{ 'by ' + (Get-Process -Id $_.OwningProcess -ErrorAction Silentl
 """
 
 
-def _powershell(script: str, line: str = "") -> str:
-    """What the script prints. ValueError when it fails or Windows can't be reached."""
-    exe = shutil.which("powershell.exe") or "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+def _powershell(script: str, line: str = "", env: dict[str, str] | None = None) -> str:
+    """What the script prints. ValueError when it fails or Windows can't be reached. `env`: in place of mentat's own."""
+    exe = shutil.which("powershell.exe", path=env["PATH"] if env else None) or "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
     cwd = "/mnt/c" if os.path.isdir("/mnt/c") else "/"  # a Linux folder makes Windows programs complain
     try:
         done = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command", " ".join(script.split())], input=line + "\n",
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, cwd=cwd, check=False)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, cwd=cwd, env=env, check=False)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ValueError(f"Windows' PowerShell doesn't answer ({type(e).__name__})") from None
     if done.returncode:
