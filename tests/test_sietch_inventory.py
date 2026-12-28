@@ -144,6 +144,17 @@ def _outside():
     return [f for at in ("/tmp", "/var/tmp", "/run", *Path("/run").glob("*/")) for f in Path(at).glob(PLANTED)]
 
 
+def _shut(path):
+    """In a folder that this user can't enter without the sandbox either, such as Docker's own mounts. Linux lists it all the same."""
+    try:
+        os.stat(path)
+    except PermissionError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
 # Where a command may write, and what shows afterwards: npm's folder, the download caches and mentat's folder for this command.
 SHARED = r"\.npm(/.*)?|\.cache/(%s)(/.*)?|\.cache/mentat/scratch/run-[^/]*(/.*)?" % "|".join(map(re.escape, sietch._CACHES))
 MAY_WRITE = {"project": re.compile(r"dev/proj(/.*)?|" + SHARED), "home": re.compile(SHARED)}
@@ -170,5 +181,5 @@ def test_nothing_unexpected_in_reach(signed_in, where):
     assert not [x for x in wrote if not MAY_WRITE[where].fullmatch(x)] and (where == "home" or "dev/proj/a.py" in wrote), sorted(wrote)
     assert not _outside()
     # the scratch folder can lie in the home folder of the test before
-    mounts = {re.sub(r"^.*/home/", "", x) for x in got["mounts"] if not re.match(r"/(dev|proc)(/|$)", x)} - {".cache"}  # its own, but for the shared ones in it
+    mounts = {re.sub(r"^.*/home/", "", x) for x in got["mounts"] if not re.match(r"/(dev|proc)(/|$)", x) and not _shut(x)} - {".cache"}  # its own, but for the shared ones in it
     assert not [x for x in mounts if not MAY_WRITE[where].fullmatch(x)] and mounts, sorted(mounts)
