@@ -1649,6 +1649,8 @@ class Orchestrator:
         if self.cancel.is_set():
             raise agent_mod.Cancelled()
         summary, used_plan, worker_ok = "", None, False
+        if known := facts_mod.heads(self.actions):   # an earlier worker's summary has no numbers in it
+            brief += "\n\nAlready found in the data, the person sees it:\n" + "\n".join(f"- {h}" for h in known[-4:])
         try:
             summary = worker.run(brief, images=images)
             worker_ok = True
@@ -1656,7 +1658,10 @@ class Orchestrator:
             used_plan = getattr(worker, "work_plan", None)
         finally:
             # Kept even when Stop raises mid-run, so the stopped run's actions reach the next worker's brief.
-            self.actions = self.actions + list(getattr(worker, "actions", []))
+            new = list(getattr(worker, "actions", []))
+            if kind in ("retry", "restart") and any(a.get("why") for a in new):   # it searched the data again: the worker before it went astray
+                self.actions = [{k: v for k, v in a.items() if k != "lines"} for a in self.actions]
+            self.actions = self.actions + new
             if getattr(worker, "work_plan", None) is not None:
                 self.last_plan = (worker.work_plan, int(getattr(worker, "check_done", 0) or 0))
             self._undo_all.extend(list(getattr(getattr(worker, "ws", None), "undo", []) or []))
