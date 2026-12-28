@@ -278,20 +278,36 @@ def dirty(wt: Worktree) -> bool:
     if not isinstance(wt, Worktree):
         return wt.dirty()
     code, out = git(wt.path, "status", "--porcelain", "--ignore-submodules=dirty")
-    return code == 0 and bool(out.strip())
+    if code or not out.strip():
+        return False
+    # Repositories without a commit stay untracked for good, so on their own they are nothing that waits to be saved.
+    return any(not (ln.startswith("?? ") and ln.rstrip('"').endswith("/")) for ln in out.splitlines()) or \
+        bool((names := _untracked(wt.path)) - _unborn(wt.path, names))
+
+
+def _untracked(at: Path) -> set[str]:
+    """Every untracked file, and every repository inside as "folder/"."""
+    out = git(at, "ls-files", "-z", "--others", "--exclude-standard")[1]
+    return {name for name in out.split("\0") if name}
+
+
+def _unborn(at: Path, untracked: set[str]) -> set[str]:
+    """The repositories inside that have no commit yet (`git init sub`): `git add -A` stops at one and adds nothing at all."""
+    return {name for name in untracked if name.endswith("/") and git(at / name, "rev-parse", "--verify", "--quiet", "HEAD")[0]}
 
 
 def _add_all(at: Path) -> None:
-    """`git add -A`, in the sandbox where there is one: it runs git in every repository inside, which a command can have made."""
+    """`git add -A` without the repositories that have no commit, in the sandbox where there is one: it runs git in every repository inside, which a command can have made."""
     from . import approvals
+    add = ["add", "-A", *(["--", "."] if (skip := sorted(_unborn(at, _untracked(at)))) else []), *(f":(exclude,literal){name}" for name in skip)]
     try:
-        if argv := approvals.sandbox_argv("git add -A", [at.resolve()], at.resolve()):
+        if argv := approvals.sandbox_argv(shlex.join(["git", *add]), [at.resolve()], at.resolve()):
             r = subprocess.run(argv, cwd=at, capture_output=True, timeout=60)
             if not r.returncode or any(".git" in dirs + files and Path(top) != at for top, dirs, files in os.walk(at)):
                 return
     except (OSError, subprocess.SubprocessError):
         pass
-    git(at, "add", "-A")
+    git(at, *add)
 
 
 _UNFINISHED = {"rebase-merge": "rebase", "rebase-apply": "rebase or git am", "MERGE_HEAD": "merge", "CHERRY_PICK_HEAD": "cherry-pick",
@@ -409,7 +425,8 @@ def unused(wt: Worktree) -> bool:
     """No checkpoints and no changes: the task never wrote anything, so the worktree can go."""
     if not isinstance(wt, Worktree):
         return wt.unused()
-    return not dirty(wt) and git(wt.path, "rev-parse", "HEAD")[1] == wt.base and not unfinished(wt)
+    clean = git(wt.path, "status", "--porcelain", "--ignore-submodules=dirty") == (0, "")   # not dirty(): that leaves a new repository out
+    return clean and git(wt.path, "rev-parse", "HEAD")[1] == wt.base and not unfinished(wt)
 
 
 def unpushed(wt: "Worktree") -> int:

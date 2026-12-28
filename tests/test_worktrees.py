@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import access, agent, chatswitch, context, worktree
+from mentat import access, agent, approvals, chatswitch, context, worktree
 
 
 def _git(root, *args):
@@ -647,6 +647,33 @@ def test_submodules_stay_in_a_new_worktree(ws, repo, tmp_path_factory, dirty):
     assert ws.worktree.path.joinpath("vendor/sub").is_dir() and "160000" in _git(ws.root, "ls-tree", "HEAD", "vendor/sub")
 
 
+@pytest.mark.parametrize("boxed", [True, False])
+def test_a_new_repository_inside_keeps_the_undo_points(ws, monkeypatch, boxed):
+    if not boxed:
+        monkeypatch.setattr(approvals, "sandbox_argv", lambda *a, **k: None)
+    ws.write_file("a.py", "x = 2\n")
+    for name in ("sub [1]", "deep/er"):   # `git init` and no commit yet: `git add -A` stops there
+        (sub := ws.root / name).mkdir(parents=True)
+        _git(sub, "init", "-q")
+        (sub / "n.py").write_text("n = 1\n")
+    first = ws.checkpoint("one")
+    assert first["files"] == ["a.py"] and not worktree.dirty(ws.worktree) and ws.checkpoint("nothing new") is None
+    (ws.root / "deep/b.py").write_text("y = 1\n")
+    ws.write_file("a.py", "x = 3\n")
+    assert ws.checkpoint("two")["files"] == ["a.py", "deep/b.py"]
+    assert worktree.restore(ws.worktree, first["sha"])[0] and (ws.root / "a.py").read_text() == "x = 2\n"
+    assert (ws.root / "deep/er/n.py").exists()
+
+
+def test_a_worktree_with_only_a_new_repository_is_kept(ws):
+    ws.ensure_worktree()
+    assert worktree.unused(ws.worktree)
+    _git(ws.root, "init", "-q", "new")
+    (ws.root / "new/n.py").write_text("n = 1\n")
+    worktree.drop_unused(ws.worktree)
+    assert (ws.root / "new/n.py").exists()
+
+
 @pytest.mark.parametrize("how", ["merge", "rebase", "cherry-pick"])
 def test_no_checkpoint_in_the_middle_of_a_merge(ws, repo, how):
     said = []
@@ -671,6 +698,7 @@ def test_no_checkpoint_in_the_middle_of_a_merge(ws, repo, how):
     _git(ws.root, "add", "b.py")
     assert ws.checkpoint("all resolved") is None and _git(ws.root, "rev-parse", "HEAD") == head
     _git(ws.root, *(["commit", "-qm", "merged"] if how == "merge" else ["-c", "core.editor=true", how, "--continue"]))
+    ws.read_file("a.py")
     ws.write_file("a.py", "x = 6\n")
     assert ws.checkpoint("after it")["files"] == ["a.py"]
 
