@@ -126,7 +126,7 @@ def out(monkeypatch):
 def test_a_newer_release_is_offered_until_its_notice_is_closed(host, out):  # noqa: F811
     host.engine.look()
     got = notices(host, "newer")[-1]
-    assert out.looked == 1 and got["text"] == "mentat 9.1 is out" and got["out"] == f"{release.RELEASES}/tag/v9.1"
+    assert out.looked == 1 and got["text"] == "mentat 9.1 is out" and got["out"] == f"{release.NOTES}/9.1/"
     before = len(notices(host, "newer"))
     host.on_message({"type": "webview_ready"})  # a page that opens later gets it too
     until(lambda: len(notices(host, "newer")) > before)

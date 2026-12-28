@@ -68,7 +68,7 @@ def test_it_never_asks_and_says_nothing_when(asked, monkeypatch, off):
 
 
 def test_only_a_release_has_notes_and_not_offline(asked, monkeypatch):
-    assert updates.notes() == f"{release.RELEASES}/tag/v1.0"
+    assert updates.notes() == f"{release.NOTES}/1.0/"
     monkeypatch.setattr(offline, "is_on", lambda: True)
     assert updates.notes() == ""
     monkeypatch.setattr(offline, "is_on", lambda: False)

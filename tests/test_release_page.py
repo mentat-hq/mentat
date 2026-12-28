@@ -14,6 +14,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import branch_cleanup  # noqa: E402
 import release_page as rp  # noqa: E402
 
+from mentat import release  # noqa: E402
+
 RELEASES = [{"version": "0.2.30", "date": "2027-01-05"}, {"version": "0.2.20", "date": "2026-12-28"}, {"version": "0.2.10", "date": "2026-12-01"}]
 
 
@@ -148,3 +150,19 @@ def test_the_releases_that_count():
 
 def test_the_branch_of_the_site_is_never_cleaned_up():
     assert "gh-pages" in branch_cleanup.KEEP
+
+
+def test_the_release_may_start_the_page():
+    """GitHub refuses the whole release if release-page.yml asks for more than release.yml gives it."""
+    def asked(name, job):
+        text = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8").split(f"\n  {job}:", 1)[1]
+        return set(re.findall(r"^      ([\w-]+: (?:read|write))\b", re.split(r"\n  \w+:", text)[0], re.M))
+    assert asked("release-page.yml", "page") == asked("release.yml", "page") == {"contents: write", "pages: write"}
+
+
+def test_an_address_without_a_page_leads_to_the_release():
+    """What's new is opened before the page is online too."""
+    at = release.notes("0.2.31")
+    assert at == "https://mentat-hq.github.io/mentat/0.2.31/"
+    pattern, to = re.search(r'const v = /(.+)/\.exec\(location\.pathname\);\nif \(v\) location\.replace\("(.+)" \+ v\[1\]\)', rp.missing()).groups()
+    assert to + re.search(pattern, at.split("github.io")[1])[1] == f"{rp.REPO}/releases/tag/v0.2.31"
