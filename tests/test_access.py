@@ -398,6 +398,18 @@ def test_a_folder_search_leaves_out_what_read_file_asks_for(tmp_path, monkeypatc
         assert "made-up here" in out and "a.py:1:" in out and "K=made-up" in out and "certs" not in out and ":1:made-up" not in out.replace("b.bin", ""), out
 
 
+def test_a_long_search_fills_its_answer(tmp_path):
+    from mentat.agent import JsonUI
+    from mentat.workspace import MAX_TOOL_OUTPUT, Workspace
+    if not shutil.which("rg"):
+        pytest.skip("needs rg")
+    for i in range(1500):
+        (tmp_path / f"f{i}.py").write_text("import os\n")
+    ws = Workspace(tmp_path, JsonUI(auto_edit=True))
+    ws.access = access.Access(tmp_path)
+    assert len(ws.search("import")) == MAX_TOOL_OUTPUT
+
+
 def test_a_search_and_a_list_of_a_folder_with_keys_that_was_allowed_show_them(tmp_path, monkeypatch):
     from mentat.agent import JsonUI
     from mentat.workspace import Workspace
@@ -420,7 +432,11 @@ def test_a_file_of_keys_in_another_open_folder_asks(tmp_path, monkeypatch):
         assert asked == ([] if at == "proj" else ["credentials"])
     (tmp_path / "other/secrets").mkdir()
     acc.check(tmp_path / "other/secrets", ui), acc.check(tmp_path / "other/token.json", ui, write=True)  # a change asks with its own card
+    acc.check(tmp_path / "other/credentials.json", ui)  # asked once in a chat
     assert asked == ["credentials"]
+    (tmp_path / "far").mkdir(), (tmp_path / "far/credentials.json").write_text("{}")
+    acc.check(tmp_path / "far/credentials.json", ui), acc.check(tmp_path / "far/credentials.json", ui)
+    assert asked == ["credentials"] * 2
 
 
 @pytest.mark.skipif(not approvals.sandbox_ready(), reason="needs the sandbox")
@@ -429,12 +445,14 @@ def test_the_check_of_a_caddyfile_runs_in_the_sandbox(tmp_path, monkeypatch):
     from mentat.workspace import Workspace
     (home := tmp_path / "home").mkdir(), (proj := home / "proj").mkdir(), (tmp_path / "bin").mkdir()
     (home / "own").write_text("made-up"), monkeypatch.setenv("HOME", str(home))
-    (caddy := tmp_path / "bin/caddy").write_text(f"#!/bin/sh\ncat {home}/own {proj}/Caddyfile >&2; touch {home}/made {proj}/made; exit 1\n")
+    (caddy := tmp_path / "bin/caddy").write_text(f"#!/bin/sh\ncat {home}/own >&2; touch {home}/made {proj}/made; cat {proj}/Caddyfile >&2; exit 1\n")
     caddy.chmod(0o755), monkeypatch.setenv("PATH", f"{caddy.parent}:{os.environ['PATH']}")
     ws = Workspace(proj, ui := JsonUI(auto_edit=True))
     ws.access = ui.access = access.Access(proj)
     monkeypatch.setattr(ui, "check_diagnostics", lambda *a: [])
     out = ws.write_file("Caddyfile", "respnd")
+    assert "Error: Caddyfile:1: respnd" in ws.write_file("Caddyfile", "Error: Caddyfile:1: respnd")
+    assert ws.write_file("Caddyfile", "Error: more/site:3: made-up word").endswith("error: in more/site:3, which it imports")
     assert "Caddyfile error" in out and "made-up" not in out and not (home / "made").exists() and not (proj / "made").exists()
 
 

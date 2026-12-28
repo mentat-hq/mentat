@@ -962,8 +962,8 @@ class Workspace:
                 for text in rest:
                     line, _, after = text.partition("\n")
                     name = name.rstrip("\n").rpartition("\n")[2]  # rg's own words about a binary file stand before it
-                    out += "" if closed(name) else f"{name}:{line}\n"
-                    if len(out) > 2 * MAX_TOOL_OUTPUT:
+                    out += "" if closed(name) else f"{name}:{line}\n".replace(str(self.root) + os.sep, "")
+                    if len(out) > MAX_TOOL_OUTPUT:
                         break
                     name = after
             return (out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)") + self._not_searched(start, glob)
@@ -1049,10 +1049,13 @@ class Workspace:
                 return f"\nwarning: YAML error: {e}"
         elif p.name == "Caddyfile" and shutil.which("caddy") and sandbox_ready():
             try:
-                # In the sandbox: a Caddyfile can import any file, and its words come back in the error. `caddy validate` also makes keys.
+                # `caddy validate` also writes files, `adapt` only reads.
                 r = edittx._start([shutil.which("caddy") or "caddy", "adapt", "--config", str(p)], p.parent, dict(os.environ), 10, ui=self.ui, top=self.root, writes=False)
                 if r.returncode != 0:
                     err = (r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else "invalid Caddyfile"
+                    where = re.search(r"(\S+):(\d+)", err)
+                    if where and (p.parent / where[1]).resolve() != p.resolve():
+                        err = f"in {where[0]}, which it imports"
                     return f"\nwarning: Caddyfile error: {err}"
             except (OSError, subprocess.TimeoutExpired):
                 pass

@@ -160,6 +160,7 @@ class Access:
         self.store = self.home / ".config" / "mentat" / "access.json"
         self.extra_read = [Path(x).expanduser().resolve() for x in (extra_read or []) if x]
         self.session_ok: set[Path] = set()
+        self.named_ok: set[Path] = set()
         self.trees: list[Path] = []   # in a folder of links: the chat's own one, and its worktrees
         self.runs_in: Path | None = None  # the folder of the command being judged: a worktree's files can differ from root's
         self._secrets: list[str] | None = None
@@ -335,9 +336,14 @@ class Access:
         p = p.resolve()
         place = self.where(p)
         from . import approvals, sietch
-        if self.is_secret(p) or place != "project" and not write and not is_env_file(p) and not p.is_dir() and sietch.secret_name(p.name) and not approvals.in_hands_off(ui, p):  # as for a command
+        named = place != "project" and not write and not is_env_file(p) and not p.is_dir() and sietch.secret_name(p.name) and not approvals.in_hands_off(ui, p)
+        if named and p in self.named_ok and not self.is_secret(p):
+            return
+        if self.is_secret(p) or named:  # as for a command
             if not ui.approve_access(str(p), "credentials", ["once"]) == "once":
                 raise PermissionError(f"the person did not allow access to {p} (credentials)")
+            if named:
+                self.named_ok.add(p)
             return
         if is_env_file(p) and not write and not (place == "project" and self.env_allowed()):
             ans = ui.approve_access(str(p), "env", ["once", "always"] if place == "project" else ["once"])
