@@ -1038,7 +1038,8 @@ class Workspace:
         # Look again: the person may have saved the file while the card waited, and git may have checked it out into the
         # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
         place, replaced = p.resolve(), f"error: nothing written. The folder of {self.rel(p)} was replaced meanwhile."
-        if sietch.gits_own(place) or place != was and (outside or self.root == started and not linked or self.access and self.access.where(place) == "outside"):
+        lost = self.root not in place.parents and self.access is not None and self.access.where(place) == "outside"   # the root itself moves to a new worktree
+        if sietch.gits_own(place) or place != was and (outside or self.root == started and not linked or lost):
             return replaced
         data = p.read_bytes() if p.exists() else None
         now, form = (None, form) if data is None else lineends.decode(data)
