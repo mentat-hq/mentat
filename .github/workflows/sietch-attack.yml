@@ -5,7 +5,7 @@ name: Sandbox inventory
 # Not a required check while it is on trial: gone if it fails for nothing more than twice by Jan 11 2027.
 on:
   pull_request:
-    paths: ["src/mentat/sietch.py", "src/mentat/approvals.py", "src/mentat/scope.py", "src/mentat/roomnet.py", "src/mentat/netgate.py",
+    paths: ["src/mentat/sietch.py", "src/mentat/holds.py", "src/mentat/approvals.py", "src/mentat/scope.py", "src/mentat/roomnet.py", "src/mentat/netgate.py",
             "src/mentat/signin.py", "src/mentat/access.py", "scripts/dev/sietch_attack.py", ".github/workflows/sietch-attack.yml"]
   schedule:
     - cron: "17 7 * * *"
