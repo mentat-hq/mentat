@@ -87,7 +87,7 @@ export function onProgress(ev: Progress): void {
 export function waitingOnPerson(): void { v.curPhase = "person"; put((x) => { x.curAction = "Needs you"; }); stepWaiting(true); renderLive(); }
 export function personAnswered(): void {
   answeredAt = Date.now();
-  if (v.curPhase !== "person") return;
+  if (!needsPerson()) return;
   v.curPhase = "tool";
   put((x) => { x.curAction = TOOL_LABELS[v.toolName] || "Working"; });
   stepWaiting(false);

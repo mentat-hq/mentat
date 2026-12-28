@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import cli, engine, release, updates, webengine
+from mentat import cli, engine, release, settings, updates, webengine
 from test_webhost import answer, host, until  # noqa: F401  (host is a fixture)
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -144,25 +144,69 @@ def test_a_newer_release_is_offered_until_its_notice_is_closed(host, out):  # no
     assert notices(host, "newer")[-1]["gone"]
 
 
-def test_after_an_update_the_page_says_so_until_that_was_seen(host, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(updates, "notes", lambda: "https://x/v1")
+NEWS = {"date": "2026-12-29", "security": False, "notes": [{"topic": "a", "kind": "new"}, {"topic": "b", "kind": "new"}, {"topic": "c", "kind": "fixed"}]}
+
+
+def test_after_an_update_the_page_says_so_until_that_was_closed(host, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(updates, "news", lambda: NEWS)
     host.engine.now()
     assert not notices(host, "now")  # not after a first install or a step back
     monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
-    monkeypatch.setattr(updates, "notes", lambda: "")  # offline
+    monkeypatch.setattr(updates, "news", lambda: None)  # no notes in this one
     host.engine.now()
     assert not notices(host, "now")
-    monkeypatch.setattr(updates, "notes", lambda: "https://x/v1")
+    monkeypatch.setattr(updates, "news", lambda: NEWS)
     host.on_message({"type": "webview_ready"})
     until(lambda: notices(host, "now"))
-    assert notices(host, "now")[-1]["text"] == f"mentat is now {webengine.__version__}" and notices(host, "now")[-1]["notes"] == "https://x/v1"
+    assert notices(host, "now")[-1]["text"] == f"mentat is now {webengine.__version__} · 2 new" and notices(host, "now")[-1]["news"] is True
     host.on_message({"type": "update_seen"})
     until(lambda: notices(host, "now")[-1].get("gone"))
     host.engine.now()
     assert notices(host, "now")[-1].get("gone")
     monkeypatch.setattr(webengine, "__version__", "99.9")  # the next update
     host.engine.now()
-    assert notices(host, "now")[-1]["text"] == "mentat is now 99.9"
+    assert notices(host, "now")[-1]["text"] == "mentat is now 99.9 · 2 new"
+
+
+def test_what_is_new_opens_on_the_page_and_the_notice_stays_as_the_way_back(host, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(updates, "news", lambda: NEWS)
+    monkeypatch.setattr(updates, "notes", lambda: "https://x/v1")
+    monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
+    host.engine.now()
+    got = answer(host, "news", {"type": "news", "id": "p1"})
+    assert got == {"type": "news", "id": "p1", **NEWS, "version": webengine.__version__, "page": "https://x/v1", "opened": []}
+    host.engine.now()
+    assert not notices(host, "now")[-1].get("gone")
+    for topic in ("b", "nowhere", 7):
+        host.on_message({"type": "news", "used": topic})
+    until(lambda: host.state.names(webengine.OPENED) == ["b"])
+    assert answer(host, "news", {"type": "news", "id": "p2"})["opened"] == ["b"]
+    host.on_message({"type": "update_seen"})
+    until(lambda: notices(host, "now") and notices(host, "now")[-1].get("gone"))
+    monkeypatch.setattr(updates, "news", lambda: None)
+    assert answer(host, "news", {"type": "news", "id": "p3"})["notes"] == []
+
+
+def test_a_note_about_ai_agents_opens_nothing_where_none_is_installed(host, monkeypatch):  # noqa: F811
+    monkeypatch.delenv("MENTAT_SETTINGS")
+    note = {"topic": "x", "kind": "better", "top": False, "title": "X", "text": "", "points": [], "where": "other-agents", "pull": 0}
+    monkeypatch.setattr(updates, "news", lambda: {"version": "", "date": "", "security": False, "notes": [note]})
+    where = lambda i: answer(host, "news", {"type": "news", "id": i})["notes"][0]["where"]  # noqa: E731
+    monkeypatch.setattr("mentat.other_agents.installed", lambda name: name == "codex")
+    assert where("p1") == "other-agents"
+    monkeypatch.setattr("mentat.other_agents.installed", lambda name: False)
+    assert where("p2") == "" and note["where"] == "other-agents"
+    settings.save({"otherAgents": {"agy": "ask"}})  # chosen before: its row is there
+    assert where("p3") == "other-agents"
+
+
+def test_what_is_new_was_opened_so_the_next_start_says_nothing(host, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(updates, "news", lambda: NEWS)
+    monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
+    answer(host, "news", {"type": "news", "id": "p1"})
+    again = webengine.Engine(host)
+    again.now()
+    assert notices(host, "now")[-1].get("gone")
 
 
 @pytest.mark.parametrize("code, left", [(1, "mentat 9.1 is out"), (0, "")])

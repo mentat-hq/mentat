@@ -43,6 +43,9 @@ export function hideTerminal(): void { if (shown()) turn(false); }
 /** away: it goes when it is there. Else only when the keyboard is in it. */
 export function turnTerminal(away = false): void {
   if (shown() && (away || inTerminal())) { hideTerminal(); return; }
+  openTerminal();
+}
+export function openTerminal(): void {
   if (!shown()) turn(true);
   void open().then(focusTerminal);
 }

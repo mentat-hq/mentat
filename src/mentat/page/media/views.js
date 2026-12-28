@@ -7420,7 +7420,7 @@
   }
   function personAnswered() {
     answeredAt = Date.now();
-    if (v.curPhase !== "person") return;
+    if (!needsPerson()) return;
     v.curPhase = "tool";
     put2((x) => {
       x.curAction = TOOL_LABELS[v.toolName] || "Working";
@@ -12972,6 +12972,7 @@
     eject: '<path d="M8 3 13 9H3z"/><path d="M3 12.5h10"/>',
     trash: '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/>',
     download: '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>',
+    gift: '<path d="M2.4 5.4h11.2v2.8H2.4zM3.6 8.2v5.3h8.8V8.2M8 5.4v8.1M8 5.4C5.8 5.4 4.5 4.6 4.9 3.3 5.4 2 7.5 2.7 8 5.4c.5-2.7 2.6-3.4 3.1-2.1.4 1.3-.9 2.1-3.1 2.1z"/>',
     home: '<path d="M2.5 7.5 8 2.5l5.5 5"/><path d="M4 6.5v7h8v-7"/>',
     plus: '<path d="M8 3v10M3 8h10"/>',
     forever: '<path d="M8 8C6.7 6 5.6 5.2 4.4 5.2a2.8 2.8 0 0 0 0 5.6C5.6 10.8 6.7 10 8 8s2.4-2.8 3.6-2.8a2.8 2.8 0 0 1 0 5.6C10.4 10.8 9.3 10 8 8z"/>',
@@ -13729,7 +13730,7 @@
   var _tmpl$244 = /* @__PURE__ */ template(`<p class=sites-no role=alert>`);
   var _tmpl$254 = /* @__PURE__ */ template(`<button class=act>`);
   var _tmpl$264 = /* @__PURE__ */ template(`<div class=acts>`);
-  var _tmpl$274 = /* @__PURE__ */ template(`<div class=acts><span class=ver></span><!><!><!>`);
+  var _tmpl$274 = /* @__PURE__ */ template(`<div class=acts><span class=ver></span><!><!>`);
   var Toggle = (p) => (() => {
     var _el$ = _tmpl$110();
     _el$.addEventListener("click", () => setValue(p.spec, !p.spec.value));
@@ -14627,7 +14628,6 @@
     var _el$53 = _el$52.firstChild;
     var _el$54 = _el$53.nextSibling;
     var _el$55 = _el$54.nextSibling;
-    var _el$56 = _el$55.nextSibling;
     insert(_el$53, (() => {
       var _c$7 = memo(() => {
         return !!differs();
@@ -14636,14 +14636,6 @@
         return _c$7() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value);
       };
     })());
-    insert(_el$52, createComponent(ActBtn, {
-      tip: "What's new",
-      icon: "out",
-      get hidden() {
-        return !p.spec.notes;
-      },
-      onGo: () => window.mentatLink?.(p.spec.notes || "")
-    }), _el$54);
     insert(_el$52, createComponent(ActBtn, {
       get tip() {
         return "Go back to " + text(p.spec.back);
@@ -14656,7 +14648,7 @@
       get onGo() {
         return act("update_back");
       }
-    }), _el$55);
+    }), _el$54);
     insert(_el$52, createComponent(ActBtn, {
       tip: "Update",
       icon: "download",
@@ -14666,7 +14658,7 @@
       get onGo() {
         return act("update");
       }
-    }), _el$56);
+    }), _el$55);
     effect2(() => !!differs(), (_v$, _$p) => {
       _v$ !== _$p && _el$53.classList.toggle("off", _v$);
     });
@@ -15059,7 +15051,7 @@
   var BarEnd = () => memo(() => {
     return memo(() => {
       return !!layout().length;
-    })() ? createComponent(BarBtn, {
+    })() ? [createComponent(BarBtn, {
       id: "navUpdate",
       icon: "download",
       name: "Update",
@@ -15068,7 +15060,23 @@
         type: "action",
         action: "update"
       })
-    }) : void 0;
+    }), createComponent(Show, {
+      get when() {
+        return s2.rows["info:version"]?.news;
+      },
+      get children() {
+        return createComponent(BarBtn, {
+          id: "navNews",
+          icon: "gift",
+          name: "What's new",
+          tip: "What's new",
+          onGo: () => send({
+            type: "action",
+            action: "news"
+          })
+        });
+      }
+    })] : void 0;
   });
   function showTab(want) {
     const [tab2, sub2] = want.replace("sec-access", "sec-security").split("/");
@@ -15100,8 +15108,8 @@
     clearTimeout(statusTimer);
     statusTimer = window.setTimeout(() => el.classList.remove("on"), 1600);
   }
-  function focusRow(key) {
-    const tab2 = sectionOf(key);
+  function focusRow(want) {
+    const key = s2.rows[want] ? want : Object.keys(s2.rows).find((k) => k.startsWith(want + ".")) ?? want, tab2 = sectionOf(key);
     if (!tab2) return;
     showTab(partsOf(layout().find((sec) => sec.id === tab2)).length > 1 ? tab2 + "/" + partOf(key) : tab2);
     const el = document.getElementById("set-" + key);

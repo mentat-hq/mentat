@@ -13,7 +13,7 @@ import { setTitle } from "./look";
 import { BUSY, closePopup, mountProjects, popupOpen, projectKey, projectName, ProjectRow, step, TrustBox } from "./leftProjects";
 import { asRows } from "./leftRows";
 import { terminalOn, terminalRuns, turnTerminal } from "./Terminal";
-import { changedCount, mountTree, showTree, Tree, treeKey, treeMode } from "./Tree";
+import { changedCount, focusTree, mountTree, showTree, Tree, treeKey, treeMode } from "./Tree";
 
 const ROW = 30;  // a chat's height, and a day label's (left.css)
 const SWAP = "mentat-swapped";
@@ -62,6 +62,12 @@ export function act(what: string, id = ""): void {
   hide();
   if (what === "settings") tell({ type: "open_settings" });
   else tell({ type: "chats_act", act: what, id });
+}
+/** Files, with the keyboard in it. */
+export function showFiles(): void {
+  if (treeMode() !== "files") showTree("files");
+  tell({ type: "left_open" });
+  focusTree();
 }
 /** The keyboard to the left side: where it is lit, or its first row. */
 export const focusLeft = (): void => (side?.querySelector<HTMLElement>(".chat.on") ?? side?.querySelector<HTMLElement>(".row"))?.focus();

@@ -54,6 +54,7 @@
     {"wait": "document.getElementById('liveAction').textContent === 'Needs you' && getComputedStyle(document.querySelector('.turn-live .wc-mark')).display === 'none'", "msg": "an open question shows Needs you once, under the worker line"},
     {"shot": "needs-you"},
     {"js": "Date.now = () => window.__now.call(Date) + 200000"},
+    {"host": {"type": "progress", "phase": "reading"}, "allowShift": true},
     {"host": {"type": "card_answered", "id": "q1", "state": "replied", "text": "Yes"}, "allowShift": true},
     {"wait": "document.getElementById('liveAction').textContent !== 'Needs you'", "msg": "after the answer the worker goes on", "allowShift": true},
     {"assert": "!document.getElementById('liveStatus').textContent.includes('no new step')", "msg": "the time the question stood open is no quiet step"},
