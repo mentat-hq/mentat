@@ -1655,7 +1655,7 @@ class Orchestrator:
         finally:
             # Kept even when Stop raises mid-run, so the stopped run's actions reach the next worker's brief.
             new = list(getattr(worker, "actions", []))
-            if kind in ("retry", "restart") and facts_mod.heads(new):   # it asked the data again: the worker before it went astray
+            if kind in ("retry", "restart") and any(a.get("why") for a in new):   # it searched the data again: the worker before it went astray
                 self.actions = [{k: v for k, v in a.items() if k != "lines"} for a in self.actions]
             self.actions = self.actions + new
             if getattr(worker, "work_plan", None) is not None:

@@ -31,8 +31,10 @@ FILES_SHOWN = 8
 CHARTS_SHOWN = 2  # answers about data: the search's newest one and the newest other, those before them were steps on the way
 OWN_P = "only the p values of the chart tool count"
 SHORT = 3  # words of a reply that is the answer itself ("press P2"), so it stands above the data behind it
-_P_VALUE = re.compile(r"\bp\s*[=<>≤≥≈]\s*\**[01]?[.,]?\d|\b[pP][- ]?values?\b[^.!?]*\d")
-_P_ASIDE = re.compile(r"\s*\([^()]*\bp\s*[=<>≤≥≈][^()]*\)")
+_CHANCE = r"\**\s*(?:0?[.,]\d+|[01](?:[.,]0+)?)\b(?![.,]\d)\**(?!\s*(?:%|°|[µnmc]?m\b|[kM]?Pa\b|m?bar\b|psi\b|k?N\b))"  # from 0 to 1 and no pressure
+_P = rf"(?:\bp\s*[=<>≤≥≈]\s*{_CHANCE}|\b[pP][- ]?values?\s*(?:of|is|was|[=<>≤≥≈:])\s*(?:about\s*|only\s*)?[=<>≤≥≈]?\s*{_CHANCE})"
+_P_VALUE = re.compile(_P)
+_P_ASIDE = re.compile(rf"\s*\([^()]*{_P}[^()]*\)|(?:\s*[,;–—]\s*|\s+)(?:with|at)\s+(?:an?\s+)?{_P}|\s*[,;–—]\s*(?:an?\s+)?{_P}")  # it leaves a whole sentence behind
 _STOP_LEAD = re.compile(r"^Stopped(?: after|:)[^\n]*")
 _SCRIPT = r"\b(?:python[\d.]*|Rscript|node|awk|duckdb|sqlite3|uv run)\b"
 

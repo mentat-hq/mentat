@@ -4,10 +4,10 @@
 
 Question: does mentat name the right machine more often with the tool than without it? Fourteen made-up files, each in a new chat, two messages: why is this going
 bad, and then which one would you check first, answered by its name alone. The code grades that last answer, the same way with the tool and without it.
-All are files that the search alone gets right, so this tests its way through Qwen to the person, not the search (that is search_check.py's job).
+All are files that the search alone gets right, so this tests its way through Qwen to the person, not the search (that is search_check.py's job): a pass says nothing about files where the search is wrong.
 - Eight big files from bench/erg/search_check.py: 300 batches, 20 to 40 steps, tablets, battery cells, crackers or wafers. Six have one tool 1.5 spreads low.
 - Six tablet files from data-demo.py: 4 steps, everything gets softer late, and an innocent machine looks bad. Five have a bad one.
-With the tool runs first (arm "tool"), then the same files without ("plain").
+With the tool runs first (arm "tool"), then the same files without ("plain"), there the six small ones first, since a pass is often clear after them.
 - Pass: at least 11 of 14 right with the tool, and at least 3 more than without. The switch goes and the tool stays, for everyone.
 - Fail: the fourth miss with the tool, or fewer than 3 more than without. The tool, its lines in the agent and the switch are deleted.
 A timeout, giving up or a crash after the first answer is a miss. An answer that nobody can read by code waits for the reader (Fable) and doesn't count towards
@@ -27,7 +27,7 @@ sys.path[:0] = [str(Path.cwd() / "src"), str(Path.cwd() / "bench/erg")]  # a ren
 
 MODEL = "qwen3.8:27b-q3"
 ARMS = {"tool": {"MENTAT_CHART_TOOL": "1"}, "plain": {"MENTAT_CHART_TOOL": "0"}}
-HOURS = 2.5
+HOURS = 3.5
 UNCLEAR = "a person has to read it"
 KINDS = {  # file, one unit, the word for a machine, the measurement, its middle and spread, how people complain
     "tablets": ("tablets.csv", "batch", "machine", "hardness_n", 95, 4, "some batches are too soft"),
@@ -122,7 +122,7 @@ def step(rows):
     elif won["tool"] > 10 and won["plain"] + open_["plain"] + left <= won["tool"] - 3:
         verdict = "Pass"
     elif left:
-        return "plain", TASKS[len(mine["plain"])], 42
+        return "plain", [*SMALL, *BIG][len(mine["plain"])], 42
     told = "".join(f"\n- {r['arm']} {r['task']} {r['true']}: {r['why'] or 'right'}, tool used {r['used']} times, {r['wall_s']} s" for r in rows)
     return f"Chart tool: {verdict or 'Open, read the unclear answers'}. With it {won['tool']} of {len(mine['tool'])} right, without {won['plain']} of {len(mine['plain'])}.{told}"
 

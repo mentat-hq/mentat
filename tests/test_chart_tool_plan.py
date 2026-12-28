@@ -36,7 +36,7 @@ def rows(tool, plain=""):
 
 def test_the_rule():
     step, tasks = P["step"], P["TASKS"]
-    assert step([]) == ("tool", tasks[0], 42) and step(rows("wwwr")) == ("tool", tasks[4], 42) and step(rows("r" * 14)) == ("plain", tasks[0], 42)
+    assert step([]) == ("tool", tasks[0], 42) and step(rows("wwwr")) == ("tool", tasks[4], 42) and step(rows("r" * 14)) == ("plain", "soft-211", 42)
     assert step(rows("wwww")).startswith("Chart tool: Fail") and step(rows("r" * 11 + "www", "r" * 9)).startswith("Chart tool: Fail")
-    assert step(rows("r" * 11 + "www", "w" * 6)).startswith("Chart tool: Pass") and step(rows("r" * 11 + "www", "w" * 5)) == ("plain", tasks[5], 42)
+    assert step(rows("r" * 11 + "www", "w" * 6)).startswith("Chart tool: Pass") and step(rows("r" * 11 + "www", "w" * 5)) == ("plain", "soft-219", 42)
     assert step(rows("r" * 10 + "uuuu", "w" * 14)).startswith("Chart tool: Open")

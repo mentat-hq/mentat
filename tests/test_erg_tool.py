@@ -136,17 +136,24 @@ def test_data_outside_git_is_read_from_the_folder(place):
     assert "chart" in {t["function"]["name"] for t in a.tools()} and "press P3" in a.call("chart", WHY)
 
 
-@pytest.mark.parametrize("text, left", [("p is 0.5 bar too low on P3.", True), ("Step P < 0.5 mm.", True), ("p ≈ 0.003 for the press.", False), ("Its p = 0,01 is small.", False)])
+@pytest.mark.parametrize("text, left", [("p is 0.5 bar too low on P3.", True), ("Step P < 0.5 mm.", True), ("p ≈ 0.003 for the press.", False), ("Its p = 0,01 is small.", False), ("Pump pressure p > 3 bar on P3 is the cause.", True),
+                                        ("Its p-value says nothing here; the dryer D2 drifts since March 3.", True), ("The p-value of 0.02 is small.", False)])
 def test_which_sentences_hold_a_p_value(text, left):
     assert (text in facts.why(text, {"charts": ["x"]} | {"files": [], "checks": {}, "git": {}})[0]) == left
 
 
+@pytest.mark.parametrize("text", ["Coater C2 is behind it, p = 0.003.", "Coater C2 is behind it (p < 0.01*).", "Coater C2 is behind it with a p-value of 0.003.", "Coater C2 is behind it — p = **0.003**."])
+def test_a_p_beside_a_sentence_leaves_the_sentence(text):
+    kept, removed = facts.why(text, {"charts": ["x"]} | {"files": [], "checks": {}, "git": {}})
+    assert kept == "Coater C2 is behind it." and not removed
+
+
 def test_the_next_worker_knows_what_was_found_and_a_second_look_replaces_the_first(tmp_path):
-    found, briefs = iter([["weight runs 3 lower with coater C2."], ["y runs 2 lower with press P3."], []]), []
+    found, briefs = iter([["weight runs 3 lower with coater C2."], ["y runs 2 lower with press P3."], ["y of 240 rows."]]), []
 
     class Worker:
         def __init__(self, *args, **more):
-            self.actions, self.ws = [{"kind": "chart", "what": "t.csv", "status": "ok", "lines": x} for x in next(found)], None
+            self.actions, self.ws = [{"kind": "chart", "what": "t.csv", "status": "ok", "lines": x, "why": "runs" in x} for x in next(found)], None
 
         def run(self, brief, images=None):
             briefs.append(brief)
@@ -156,7 +163,7 @@ def test_the_next_worker_knows_what_was_found_and_a_second_look_replaces_the_fir
     o._run_worker("two", kind="retry")
     assert "- weight runs 3 lower" in briefs[1] and "Already found" not in briefs[0] and facts.heads(o.actions) == ["y runs 2 lower with press P3."]
     o._run_worker("three", kind="retry")
-    assert "- y runs 2 lower" in briefs[2] and "weight" not in briefs[2] and facts.heads(o.actions) == ["y runs 2 lower with press P3."]
+    assert "- y runs 2 lower" in briefs[2] and "weight" not in briefs[2] and facts.heads(o.actions) == ["y runs 2 lower with press P3.", "y of 240 rows."]  # a histogram replaces no search
 
 
 def test_a_look_at_a_part_does_not_replace_the_answer(place):
