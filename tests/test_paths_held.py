@@ -109,6 +109,18 @@ def test_a_folder_replaced_while_the_card_waits_gets_no_edit(tmp_path, monkeypat
     assert "replaced" in a.ws.write_file("src/pre-commit", "x") and not (p / ".git/hooks/pre-commit").exists()
 
 
+def test_a_folder_replaced_in_a_new_worktree_gets_no_edit(tmp_path, monkeypatch):
+    a, _, asked, p = _open(tmp_path, monkeypatch, "auto")
+    (p / ".githooks").mkdir(), (p / ".githooks/README").write_text("x\n"), (p / "sub").mkdir(), (p / "sub/a.txt").write_text("x\n")
+    git(p, "config", "user.name", "t"), git(p, "config", "user.email", "t@example.com"), git(p, "config", "core.hooksPath", ".githooks")
+    git(p, "add", "-A"), git(p, "commit", "-qm", "x")
+    a.ws.use_worktree, make = True, a.ws.ensure_worktree
+    monkeypatch.setattr(a.ws, "ensure_worktree", lambda: (
+        make(), (a.ws.root / "sub").rename(a.ws.root / "old"), (a.ws.root / "sub").symlink_to(a.ws.root / ".githooks"))[0])
+    assert "replaced" in a.ws.write_file("sub/pre-commit", "x")
+    assert a.ws.root != p and not (a.ws.root / ".githooks/pre-commit").exists() and not asked
+
+
 @real
 @pytest.mark.parametrize("deep", ["sub", "libs/sub"])
 def test_a_repository_in_the_project_stays_in_its_place(place, deep):  # noqa: F811

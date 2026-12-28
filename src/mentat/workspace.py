@@ -1011,7 +1011,7 @@ class Workspace:
         outside = not (p == self.root or self.root in p.parents)
         was = p.resolve()
         self.ui.edit_held = sietch.git_starts(p)
-        self.ui.edit_outside = outside or self.ui.edit_held or sietch.sets_up(p, [self.root], Path.home().resolve())  # always asks, even in Auto; not by changing the mode, which may change while it waits
+        self.ui.edit_outside = asks = outside or self.ui.edit_held or sietch.sets_up(p, [self.root], Path.home().resolve())  # always asks, even in Auto; not by changing the mode, which may change while it waits
         try:
             ok = self.ui.approve_edit(self.rel(p), diff or "(no change)", old=old, new=new)
         finally:
@@ -1039,7 +1039,8 @@ class Workspace:
         # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
         place, replaced = p.resolve(), f"error: nothing written. The folder of {self.rel(p)} was replaced meanwhile."
         lost = self.root not in place.parents and self.access is not None and self.access.where(place) == "outside"   # the root itself moves to a new worktree
-        if sietch.gits_own(place) or place != was and (outside or self.root == started and not linked or lost):
+        if sietch.gits_own(place) or place != was and (outside or self.root == started and not linked or lost
+                                                            or not asks and (sietch.git_starts(place) or sietch.sets_up(place, [self.root], Path.home().resolve()))):
             return replaced
         data = p.read_bytes() if p.exists() else None
         now, form = (None, form) if data is None else lineends.decode(data)
