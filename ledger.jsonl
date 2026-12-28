@@ -3422,3 +3422,5 @@
 {"attempt": 1, "event": "pull_request", "pr": [1569], "result": "pass", "run": 52335615013, "sha": "573e419d06818c8cae2881f4378ea3bdbf6f8ee4", "ts": "2026-12-28T16:25:14Z", "workflow": "CI"}
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 52336453329, "sha": "9a297465eb79db89824bcca7fe754d7fc3e71843", "ts": "2026-12-28T16:26:35Z", "workflow": "CI"}
 {"attempt": 1, "event": "pull_request", "pr": [1570], "result": "pass", "run": 52336155084, "sha": "31786decdd169369b9031483644c3056b4488c06", "ts": "2026-12-28T16:27:37Z", "workflow": "CI"}
+{"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 52336888394, "sha": "ad3da8e276ad88a834d6ca114f20dd4a0f359ee2", "ts": "2026-12-28T16:31:58Z", "workflow": "CI"}
+{"attempt": 1, "event": "merge_group", "job": "python-and-syntax (2/3)", "pr": [], "result": "retry", "run": 52336888394, "sha": "ad3da8e276ad88a834d6ca114f20dd4a0f359ee2", "test": "tests/test_holds.py::test_other_changes_end_nothing", "ts": "2026-12-28T16:31:58Z", "workflow": "CI"}
