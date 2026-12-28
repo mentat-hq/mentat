@@ -1,0 +1,190 @@
+"""JMP tables without JMP (src/mentat/erg/jmp.py). Every file here is made below, byte by byte: none comes from JMP or from anybody's work."""
+import gzip
+import struct
+import sys
+from array import array
+
+import pytest
+
+from mentat.erg import duck, jmp
+
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+NONE = float("nan")
+# The small table in front that tells an older JMP to give up: one row, one column of four letters
+WARNING = (b"\xff\xff\0\0" + struct.pack("<IIHHHHI", 3, 1, 1, 1, 0, 4, 0) + b"Note".ljust(32, b"\0")
+           + bytes([2, 2, 0, 0, 4, 0, 0, 0]) + struct.pack("<H", 0) + b"old.")
+
+
+def records(items) -> bytes:
+    return b"".join(struct.pack("<HQ", what, len(data)) + data for what, data in items)
+
+
+def column(name: str, kinds: tuple, data: bytes, said=(), pack=False) -> bytes:
+    if pack:
+        zipped = gzip.compress(data)
+        data = bytes([kinds[0] & 3 or 1]) + b"\1\0\0\xef\xbe\xfe\xca" + struct.pack("<QQ", len(zipped), len(data)) + zipped
+        kinds = ({1: 10, 2: 9}[kinds[0]], *kinds[1:])
+    about = records(said)
+    return (struct.pack("<H", len(name.encode())) + name.encode() + bytes(kinds) + bytes(5 if kinds[0] in (1, 10) else 4)
+            + struct.pack("<HQ", len(said), len(about)) + about + struct.pack("<HI", 0, 0) + data)
+
+
+def table(rows: int, *columns: bytes, version=7, about=(), letters=b"utf-8") -> bytes:
+    info = records(about)
+    head = (WARNING + struct.pack("<IQIH", version, rows, len(columns), 0) + struct.pack("<HIHI", 1, 0, 6, len(letters) + 1) + letters + b"\0"
+            + struct.pack("<HQ", len(about), len(info)) + info + struct.pack("<I", len(columns)))
+    starts, at = [], len(head) + 8 * len(columns)
+    for c in columns:
+        starts.append(at)
+        at += len(c)
+    return head + struct.pack(f"<{len(starts)}Q", *starts) + b"".join(columns)
+
+
+def numbers(name, values, shown=0x63, **more):
+    return column(name, (1, 0, 10, shown, shown, 8), array("d", values).tobytes(), **more)
+
+
+def small(name, values, width, **more):
+    return column(name, (1, 1, 10, 0x63, 0x63, width), array({1: "b", 2: "h", 4: "i"}[width], values).tobytes(), **more)
+
+
+def fixed(name, words, width, **more):
+    return column(name, (2, 2, 0, 0, width, 0), b"".join(w.encode().ljust(width, b"\0") for w in words), **more)
+
+
+def text(name, words, version=7, **more):
+    words = [w.encode() for w in words]
+    if version == 7:  # every length, then every text
+        data = b"\2" + struct.pack("<I", max(map(len, words), default=0)) + array("H", map(len, words)).tobytes() + b"".join(words)
+        size = len(data)
+    else:  # each text once, the first is empty
+        pool = list(dict.fromkeys([b"", *words]))
+        data = (b"\1\xbb\x76\x98\xff\1\0\0\0" + struct.pack("<QB", len(pool), 1) + bytes(map(pool.index, words)) + b"\1"
+                + b"".join(bytes([len(w)]) + w for w in pool[1:]))
+        size = len(data) + 8
+    return column(name, (2, 2, 0, 0, 0, 0), struct.pack("<Q", size) + data, **more)
+
+
+def listed(name, places, words):
+    return column(name, (2, 2, 0, 0, 1, 0), bytes(places), [(4, struct.pack("<H", len(words)) + b"".join(w.encode() + b"\0" for w in words))])
+
+
+def prop(*said: str) -> list:
+    return [(7, b"".join(struct.pack("<I", len(s.encode())) + s.encode() for s in said))]
+
+
+@pytest.fixture
+def read(tmp_path, duckdb):
+    """What the reader says, and every column's real values as DuckDB gives them back."""
+    def go(content: bytes) -> tuple[jmp.Jmp, dict]:
+        file, to = tmp_path / "lots.jmp", tmp_path / "lots.parquet"
+        file.write_bytes(content)
+        found = jmp.convert(file, to)
+        picked = ", ".join((c.fix or "{}").replace("{}", duck.name(c.name)) + f" c{i}" for i, c in enumerate(found.columns))
+        rows = duck.query(f"SELECT {picked} FROM {duck.text(to)}", [to])[0]
+        assert len(rows) == found.rows
+        return found, {c.name: [r[f"c{i}"] for r in rows] for i, c in enumerate(found.columns)}
+    return go
+
+
+def test_numbers_and_their_gaps(read):
+    _, got = read(table(3, numbers("nm", [1.5, NONE, -2e300]), small("a", [-126, -127, 127], 1), small("b", [-32766, -32767, 5], 2),
+                        small("c", [2147483647, -2147483647, 0], 4), numbers("packed", [1, 2, NONE], pack=True)))
+    assert got == {"nm": [1.5, None, -2e300], "a": [-126, None, 127], "b": [-32766, None, 5], "c": [2147483647, None, 0], "packed": [1, 2, None]}
+
+
+@pytest.mark.parametrize("version", [7, 8])
+def test_text(read, version):
+    words = ["Größe", "", "辛口 🚴", "a" * 200]
+    _, got = read(table(4, text("t", words, version), text("packed", words, version, pack=True), fixed("f", ["ab", "", "abc", "ä"], 3), version=version))
+    want = [w or None for w in words]
+    assert got == {"t": want, "packed": want, "f": ["ab", None, "abc", "ä"]}
+
+
+def test_a_list_of_allowed_words_gives_the_words(read):
+    """Another reader gives the place in the list, which looks like a value."""
+    assert read(table(4, listed("tool", [1, 0, 255, 2], ["ETCH01", "ETCH02", "ETCH03"])))[1] == {"tool": ["ETCH02", "ETCH01", None, "ETCH03"]}
+    with pytest.raises(duck.DataError):
+        read(table(1, listed("tool", [3], ["ETCH01", "ETCH02", "ETCH03"])))
+
+
+def test_dates_are_exact_and_lengths_of_time_stay_seconds(read):
+    found, got = read(table(2, numbers("day", [jmp.EPOCH + 86400.0, NONE], 0x65), numbers("at", [0.0, jmp.EPOCH + 0.25], 0x69),
+                            numbers("took", [90.0, 1.0], 0x6B), numbers("odd", [5.0, 6.0], 0xEE), numbers("bad", [1e300, 0.0], 0x65)))
+    assert [str(v).replace("T", " ") for v in got["day"]] == ["1970-01-02 00:00:00", "None"]
+    assert [str(v).replace("T", " ")[:22] for v in got["at"]] == ["1904-01-01 00:00:00", "1970-01-01 00:00:00.25"]
+    assert got["took"] == [90, 1] and got["odd"] == [5, 6] and got["bad"] == [1e300, 0]
+    assert [n.split(" ")[0] for n in found.notes] == ["took", "odd", "bad"]
+
+
+@pytest.mark.parametrize("rows", [0, jmp.PAGE, jmp.PAGE + 1])
+def test_pages(read, rows):
+    words = [f"L{i % 300}" for i in range(rows)]
+    _, got = read(table(rows, numbers("x", range(rows)), text("t", words), text("z", words, pack=True)))
+    assert got["x"] == list(range(rows)) and got["t"] == got["z"] == words
+
+
+def test_long_text_goes_into_several_pages(read, monkeypatch):
+    monkeypatch.setattr(jmp, "BIG", 1000)
+    words = [f"{i:050}" for i in range(500)]
+    assert read(table(500, text("t", words)))[1]["t"] == words
+
+
+def test_what_jmp_keeps_beside_the_values(read):
+    script = 'Open Database("DSN=fab;UID=me;PWD=hunter2", "SELECT a FROM t"); Distribution(Column(:a));'
+    parts = b"\2" + b"\4Site\3Fab" + b"\3" + struct.pack("<I", len(script)) + script.encode()
+    found, _ = read(table(1, numbers("a", [1], said=prop("Formula(:b * 2)", 'Units("kPa")')), about=[(99, b"?"), (3, struct.pack("<H", 2) + parts)]))
+    assert found.columns[0].said == ["Formula(:b * 2)", 'Units("kPa")'] and found.columns[0].kind == "continuous"
+    assert found.scripts == ["Site: Fab", script.replace("hunter2", "")]
+
+
+@pytest.mark.parametrize("script, want", [
+    ('Password("hunter2"), Username("me")', 'Password(""), Username("me")'), ('pwd = "hunter2";', 'pwd = "";'),
+    ('"PWD=" || pwd || ";"', '"PWD=" || pwd || ";"'), ('URL("https://x/?api_key=hunter2&a=1")', 'URL("https://x/?api_key=&a=1")'),
+    ('{"Authorization: Bearer hunter2"}', '{"Authorization: Bearer "}'), ('"DSN=a;PWD=hunter2 \\!"b\\!""', '"DSN=a;PWD="')])
+def test_no_password_of_a_script_comes_out(script, want):
+    assert jmp._open(script) == want
+
+
+def test_marked_rows_stay_and_are_told(read):
+    marks = b"".join(bytes([0, 0, 0, 0, flag, 0, 0, 0]) for flag in (0, 1, 2))
+    found, got = read(table(3, numbers("x", [1, 2, 3]), about=[(16, marks)]))
+    assert got == {"x": [1, 2, 3], jmp.MARK: [0, 1, 2]} and "1 rows are marked" in found.notes[0]
+    assert "couldn't be read" in read(table(3, numbers("x", [1, 2, 3]), about=[(16, marks[:-1])]))[0].notes[0]
+
+
+@pytest.mark.parametrize("content, why", [
+    (b"a,b\n1,2\n" * 9, "isn't a JMP data table"), (b"\0\0\xff\xff" + bytes(99), "very old JMP"), (WARNING, "damaged or cut off"),
+    (table(1, numbers("A", [1]), numbers("a", [2])), "same name"), (table(1, numbers("", [1])), "same name"),
+    (table(1, numbers("a", [1]), letters=b"shift-jis"), "letters are kept as shift-jis"), (table(1, column("a", (7, 0, 0, 0, 0, 0), b"")), "kind that isn't known"),
+    (table(1, numbers("a", [1])) + b"x", "at its end"), (table(1, small("a", [1], 1, said=[(4, b"\0\0")])), "unknown way"),
+    (table(1 << 40, numbers("a", [1])), "damaged|add up")])
+def test_refuses_what_it_does_not_know(read, tmp_path, content, why):
+    with pytest.raises(duck.DataError, match=why):
+        read(content)
+    assert not (tmp_path / "lots.parquet").exists()
+
+
+def test_a_cut_or_changed_file_never_crashes_it(tmp_path):
+    rows = 20
+    good = table(rows, numbers("x", range(rows)), numbers("z", range(rows), pack=True), text("t", ["ab"] * rows), text("tz", ["ab"] * rows, pack=True),
+                 listed("w", [0, 1] * 10, ["red", "blue"]))
+    file, to = tmp_path / "x.jmp", tmp_path / "x.parquet"
+
+    def fine(content: bytes) -> bool:
+        file.write_bytes(content)
+        try:
+            return bool(jmp.convert(file, to))
+        except duck.DataError:
+            return False
+    assert fine(good) and not any(fine(good[:n]) for n in range(len(good)))
+    for at in range(len(good) - 8):
+        fine(good[:at] + b"\xff" * 8 + good[at + 8:])
+        fine(good[:at] + bytes([good[at] ^ 4]) + good[at + 1:])
+
+
+def test_a_small_file_cannot_fill_the_disk(read, monkeypatch):
+    monkeypatch.setattr(jmp, "PAGE", 1000)
+    monkeypatch.setattr(jmp._Parquet, "write", lambda self, *a, write=jmp._Parquet.write: (setattr(self, "most", 20 * 1000), write(self, *a)))
+    with pytest.raises(duck.DataError, match="far more"):
+        read(table(50_000, numbers("x", [0] * 50_000, pack=True)))

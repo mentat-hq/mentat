@@ -1,0 +1,500 @@
+"""A JMP data table (.jmp) as a Parquet file DuckDB can read, with what JMP keeps beside it: scripts, formulas, notes, the kind of each column.
+
+JMP has not published the format. This follows what others found out, all under the MIT license (their notices: THIRD_PARTY_NOTICES.md):
+readjmp (readjmp authors) for the walk from record to record, JMPReader.jl (Jaakko Ruohio) for the codes of dates and the packed text,
+JMPReader (Thomas K. Reynolds) and jmpread (Joseph Hill) for columns with a list of allowed values.
+
+Every record says how long it is, so each column has to end exactly where the next one starts. Whatever doesn't add up or isn't known
+stops the reading: a wrong number must never come out of here. Scripts are text for people and the model, nothing runs them.
+"""
+from __future__ import annotations
+
+import os
+import re
+import struct
+import zlib
+from array import array
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass, field
+from itertools import repeat
+from math import inf
+from pathlib import Path
+from typing import BinaryIO
+
+from . import duck
+from .address import without_password
+
+EPOCH = 2_082_844_800  # seconds from JMP's 1904 to 1970
+PAGE = 100_000  # rows that are held at once
+BIG = 1 << 26  # bytes of text in one page, about
+MOST = 1 << 29  # bytes that are read in one go, so a made-up file can't fill the memory
+MARK = "JMP row mark"
+_SELECTED = 1
+_DATES = {0x65, 0x66, 0x67, 0x6E, 0x6F, 0x70, 0x71, 0x72, 0x75, 0x76, 0x7A, 0x7F, 0x88, 0x8B}
+_TIMES = {0x69, 0x6A, 0x73, 0x74, 0x77, 0x78, 0x79, 0x7B, 0x7C, 0x7D, 0x7E, 0x80, 0x81, 0x82, 0x86, 0x87, 0x89, 0x8A}
+_SPANS = {0x0C, 0x6B, 0x6C, 0x6D, 0x83, 0x84, 0x85}
+_PLAIN = {0x00, 0x03, 0x42, 0x43, 0x44, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x59, 0x5E, 0x5F, 0x60, 0x63}
+_KINDS = {0: "continuous", 1: "ordinal", 2: "nominal"}
+_INT, _DOUBLE, _BYTES = 1, 5, 6  # Parquet's numbers for how values lie in the file
+_KEY = r"(?:password|passwd|pwd|secret|token|api[ _-]?key)"
+_KEYED = re.compile(rf"(?i){_KEY}\s*[(=:]\s*$")
+_SECRET = re.compile(rf"""(?i)([?&]{_KEY}=)[^\s&"]+|(\bbearer\s+)[\w.~+/=-]+""")
+_STRING = re.compile(r'''("\\\[.*?\]\\"|"(?:\\!.|[^"])*")''', re.DOTALL)  # as JSL writes them: "a \!" b" and "\[a " b]\"
+
+
+@dataclass
+class Column:
+    name: str
+    kind: str  # continuous, ordinal or nominal, as JMP says it
+    said: list[str]  # its formula, value order, notes and so on, as JMP's own text
+    fix: str = ""  # SQL that turns the stored value into the real one, with {} for the column
+
+
+@dataclass
+class Jmp:
+    rows: int = 0
+    version: str = ""
+    columns: list[Column] = field(default_factory=list)
+    scripts: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+
+class _File:
+    """The file from its place on. No read goes past its end, however long a record claims to be."""
+
+    def __init__(self, f: BinaryIO, name: str):
+        self.f, self.name, self.left = f, name, os.fstat(f.fileno()).st_size
+
+    def stop(self, why: str) -> duck.DataError:
+        return duck.DataError(f"{self.name} can't be read: {why}. Save it as CSV in JMP and open that")
+
+    def take(self, n: int) -> bytes:
+        if n > min(self.left, MOST):
+            raise self.stop("it is damaged or cut off" if n > self.left else "one part of it is larger than mentat reads at once")
+        self.left -= n
+        return self.f.read(n)
+
+    def skip(self, n: int) -> None:
+        if n > self.left:
+            raise self.stop("it is damaged or cut off")
+        self.left -= n
+        self.f.seek(n, os.SEEK_CUR)
+
+    def one(self, letter: str):
+        return struct.unpack("<" + letter, self.take(struct.calcsize("<" + letter)))[0]
+
+    def records(self, count: int, long: str, *wanted: int) -> Iterator[tuple[int, bytes]]:
+        for _ in range(count):
+            what, n = self.one("H"), self.one(long)
+            if what in wanted:
+                yield what, self.take(n)
+            else:
+                self.skip(n)
+
+
+class _Part(_File):
+    """The next `left` bytes of the file, which hold the values of one column."""
+
+    def __init__(self, src: _File, left: int):
+        self.src, self.name, self.left = src, src.name, left
+
+    def take(self, n: int) -> bytes:
+        if n > min(self.left, MOST):
+            raise self.stop("the values of a column don't add up")
+        self.left -= n
+        return self._more(n)
+
+    def _more(self, n: int) -> bytes:
+        return self.src.take(n)
+
+
+class _Packed(_Part):
+    """The same for a column that was packed with gzip: `left` counts what comes out. It is unpacked only as far as it is asked for."""
+
+    def __init__(self, src: _File):
+        if src.take(7) != b"\1\0\0\xef\xbe\xfe\xca":
+            raise src.stop("a column is packed in an unknown way")
+        self.zipped, out = src.one("Q"), src.one("Q")
+        super().__init__(src, out)
+        self.unzip, self.ready, self.at = zlib.decompressobj(31), b"", 0
+
+    def _more(self, n: int) -> bytes:
+        parts = [part] if (part := self.ready[self.at:self.at + n]) else []
+        self.at += n
+        need = n - len(part)
+        while need:
+            raw = self.unzip.unconsumed_tail or self.src.take(min(self.zipped, 1 << 16))
+            if not self.unzip.unconsumed_tail:
+                self.zipped -= len(raw)
+            try:
+                self.ready = self.unzip.decompress(raw, max(need, 1 << 16))
+            except zlib.error:
+                raise self.stop("it is damaged") from None
+            if not self.ready and not self.zipped:
+                raise self.stop("it is damaged")
+            parts.append(self.ready[:need])
+            self.at = len(parts[-1])
+            need -= self.at
+        return b"".join(parts)
+
+    def end(self) -> None:
+        """Nothing more may come, and gzip's own checksum has to fit."""
+        try:
+            more = self.ready[self.at:] or self.unzip.decompress(self.unzip.unconsumed_tail + self.src.take(min(self.zipped, 1 << 16)), 1)
+        except zlib.error:
+            more = b"?"
+        if more or self.zipped > 1 << 16 or not self.unzip.eof or self.unzip.unused_data:
+            raise self.stop("it is damaged")
+
+
+def convert(path: Path, to: Path) -> Jmp:
+    """Write the table's columns to the Parquet file `to`, one after the other, and tell what else the file holds."""
+    try:
+        return _convert(path, to)
+    except BaseException:
+        to.unlink(missing_ok=True)
+        raise
+
+
+def _convert(path: Path, to: Path) -> Jmp:
+    with path.open("rb") as f, to.open("wb") as out:
+        src = _File(f, path.name)
+        sign, version = src.take(4), src.one("I")
+        if sign != b"\xff\xff\0\0" or version not in (3, 7, 8):
+            old = sign == b"\0\0\xff\xff"
+            raise src.stop("it comes from a very old JMP" if old else "it isn't a JMP data table")
+        rows, wide, more = src.one("I"), src.one("H"), src.one("H")
+        # In front stands a small table that warns an older JMP, and before the newest format a second one
+        for newest in (3, 7):
+            if more:
+                _table(src, newest, rows, wide, None)
+                version, rows, wide, more = src.one("I"), src.one("Q"), src.one("I"), src.one("H")
+        if version not in (7, 8) or more:
+            raise src.stop("it comes from JMP 11 or older" if version == 3 else f"its format {version} isn't known")
+        found = _table(src, version, rows, wide, out)
+        if src.left:
+            raise src.stop("something unknown stands at its end")
+    return found
+
+
+def _table(src: _File, version: int, rows: int, wide: int, out: BinaryIO | None) -> Jmp:
+    new, found, letters, marks = version >= 7, Jmp(rows), "utf-8", b""
+    if count := src.one("H"):
+        src.one("I")
+    for what, data in src.records(count, "I", 6, 18):
+        if what == 6:
+            name = data.split(b"\0")[0].decode("latin-1").lower()
+            letters = {"utf-8": "utf-8", "x-mac-roman": "mac-roman"}.get(name, "")
+            if not letters:
+                raise src.stop(f"its letters are kept as {name}, which isn't known")
+        elif what == 18:
+            found.version = (re.findall(rb"Version ([\d.]+)", data) or [b""])[0].decode()
+
+    def text(data: bytes) -> str:
+        try:
+            return data.decode(letters)
+        except UnicodeDecodeError:
+            raise src.stop("it holds letters that can't be read") from None
+    if new:
+        count = src.one("H")
+        src.one("Q")
+        for what, data in src.records(count, "Q", 3, 16):
+            if what == 3:
+                found.scripts, whole = _scripts(data, text)
+                if not whole:
+                    found.notes.append("some of the table's scripts or variables couldn't be read")
+            elif len(data) == 8 * rows:
+                marks = data[4::8]
+            elif data:
+                found.notes.append("the marks JMP keeps for rows, such as excluded or hidden, couldn't be read. All rows are used")
+        starts = array("Q", src.take(8 * src.one("I")))
+    else:
+        starts = struct.unpack(f"<{wide}I", data[:4 * wide]) if len(data := src.take(src.one("H"))) >= 4 * wide else ()
+    if len(starts) != wide and out or wide > src.left:
+        raise src.stop("its list of columns is damaged")
+    parquet = _Parquet(out, rows, src) if out else None
+    for start in starts or repeat(0, wide):
+        if start and start != src.f.tell():
+            raise src.stop("a column doesn't start where the file says")
+        _column(src, version, rows, text, found, parquet)
+    if parquet:
+        if not found.columns:
+            raise src.stop("it has no columns with values")
+        if marked := rows - sum(marks.count(plain) for plain in (0, _SELECTED)) if marks else 0:
+            found.columns.append(Column(MARK, "nominal", []))
+            parquet.write(MARK, _INT, ((len(part), array("i", list(part)).tobytes()) for part in _pages(marks)))
+            found.notes.append(f"{marked} rows are marked in JMP, for example as excluded or hidden. They are all used here. The column {MARK} tells them apart")
+        names = {c.name.lower() for c in found.columns if c.name and "\0" not in c.name}
+        if len(names) < len(found.columns):  # DuckDB would give one of them another name
+            raise src.stop("two of its columns have the same name, or one has none that can be used")
+        parquet.close()
+    return found
+
+
+def _scripts(data: bytes, text: Callable) -> tuple[list[str], bool]:
+    """Table variables (2: short name, short value) and scripts (3: name and script in one), as text without passwords."""
+    out, at = [], 2
+    try:
+        for _ in range(int.from_bytes(data[:2], "little")):
+            kind, at, parts = data[at], at + 1, []
+            for size in {2: (1, 1), 3: (4,)}[kind]:
+                n = int.from_bytes(data[at:at + size], "little")
+                if at + size + n > len(data):
+                    return out, False
+                parts.append(text(data[at + size:at + size + n]))
+                at += size + n
+            out.append(_open(": ".join(dict.fromkeys(parts))))
+    except (KeyError, IndexError):
+        return out, False
+    return out, True
+
+
+def _open(script: str) -> str:
+    """The script or formula without its passwords and keys. Each string in it is looked at alone, so a password that ends one takes nothing after it."""
+    out = []
+    for part in _STRING.split(script):
+        if part[:1] != '"':
+            out.append(without_password(part)[0])
+        elif _KEYED.search(out[-1]):  # Password("...") and pwd = "..."
+            out.append('""')
+        else:
+            out.append(f'"{without_password(_SECRET.sub(lambda m: m[1] or m[2], part[1:-1]))[0]}"')
+    return "".join(out)
+
+
+def _said(data: bytes, text: Callable) -> Iterator[str]:
+    """What JMP notes about a column, such as Formula(...), Units(...) and Value Order(...). Its name in other languages isn't told."""
+    at = 0
+    while at + 4 <= len(data):
+        n = int.from_bytes(data[at:at + 4], "little")
+        at += 4
+        if n == 0xFFFFFFFF:
+            continue
+        if n > len(data) - at:
+            return
+        if (part := text(data[at:at + n])) and not part.startswith(("Aliases(", '"Value Ordering"')):
+            yield _open(part)
+        at += n
+
+
+def _column(src: _File, version: int, rows: int, text: Callable, found: Jmp, parquet: _Parquet | None) -> None:
+    new = version >= 7
+    name = src.take(src.one("H")) if new else src.take(32)
+    kind, model, _, shown, b, c = src.take(6)
+    src.take(2 if not new else 5 if kind in (1, 10) else 4)
+    allowed, said, count = None, [], src.one("H")
+    size = src.one("Q") if new else src.one("I") if count else 0
+    for what, data in src.records(count, "Q" if new else "I", 4, 7, 15):
+        if what == 4:
+            allowed = data
+        elif what == 15:
+            name = data
+        else:
+            said += _said(data, text)
+    if count and not size:
+        src.one("I")
+    if new:
+        count = src.one("H")
+        src.one("I")
+        list(src.records(count, "I"))
+    if not parquet:  # a table that only warns: one column of text
+        src.skip(src.one("Q") if new else (b | c << 8) * rows)
+        return
+    col, start = Column(text(name), _KINDS.get(model, ""), said), len(found.columns)
+    if kind in (9, 10):
+        kind = src.one("B")
+        part = _Packed(src)
+        width = c if kind == 1 else b
+    else:
+        width = {1: c, 255: 1, 254: 2, 252: 4}.get(kind, b)
+        part = _Part(src, src.one("Q") if kind == 2 and not width else width * rows)
+        if kind == 2 and not b and version == 8:  # its length counts itself
+            part.left -= 8
+    if kind == 3:
+        found.notes.append(f"{col.name} holds JMP's marks and colors for rows and was left out")
+    elif kind in (1, 252, 254, 255):
+        if allowed is not None or width not in (1, 2, 4, 8):
+            raise src.stop(f"the numbers of column {col.name} are kept in an unknown way")
+        _numbers(part, width, 0 if kind != 1 or b in (0x5E, 0x63) else shown, col, found, parquet)
+    elif kind == 2:
+        parquet.write(col.name, _BYTES, _texts(part, version, b, allowed, rows, text, isinstance(part, _Packed)))
+        found.columns.append(col)
+        col.fix = "nullif({}, '')"
+    elif part.left:
+        found.notes.append(f"{col.name} holds something that can't be shown in a table and was left out")
+    else:
+        raise src.stop(f"column {col.name} is of a kind that isn't known")
+    if len(found.columns) == start:
+        while part.left:
+            part.take(min(part.left, 1 << 20))
+    if part.left:
+        raise src.stop(f"the values of column {col.name} don't add up")
+    if isinstance(part, _Packed):
+        part.end()
+
+
+def _pages(cells: Sequence, size: int = PAGE) -> Iterator[Sequence]:
+    return (cells[at:at + size] for at in range(0, len(cells), size))
+
+
+def _numbers(part: _Part, width: int, shown: int, col: Column, found: Jmp, parquet: _Parquet) -> None:
+    kind, dated = {1: "b", 2: "h", 4: "i", 8: "d"}[width], width == 8 and shown in _DATES | _TIMES
+    far = False
+
+    def pages() -> Iterator[tuple[int, bytes]]:
+        nonlocal far
+        for at in range(0, parquet.rows, PAGE):
+            n = min(PAGE, parquet.rows - at)
+            data = part.take(width * n)
+            if dated and not far:
+                far = any(3e11 < abs(x) < inf for x in array("d", data))
+            yield n, data if width >= 4 else array("i", array(kind, data)).tobytes()
+    parquet.write(col.name, _DOUBLE if width == 8 else _INT, pages())
+    found.columns.append(col)
+    if width < 8:
+        col.fix = f"CASE WHEN {{}} > {-(1 << 8 * width - 1) + 1} THEN {{}} END"
+    else:
+        col.fix = "CASE WHEN isfinite({}) THEN {} END"
+    if dated and not far:
+        col.fix = f"CASE WHEN isfinite({{}}) THEN make_timestamp(CAST(round(({{}} - {EPOCH}) * 1000000) AS BIGINT)) END"
+    elif shown in _DATES | _TIMES:
+        found.notes.append(f"{col.name} is a date in JMP, but holds numbers that are none. It is kept as seconds since 1904")
+    elif shown in _SPANS:
+        found.notes.append(f"{col.name} is a length of time, in seconds")
+    elif shown not in _PLAIN:
+        found.notes.append(f"{col.name} was read as a plain number, since the way JMP shows it isn't known (code {shown})")
+
+
+def _texts(part: _Part, version: int, width: int, allowed: bytes | None, rows: int, text: Callable, packed: bool) -> Iterator[tuple[int, bytes]]:
+    """Pages of cells as Parquet keeps them: each with its length in front."""
+    def cell(raw: bytes) -> bytes:
+        raw = text(raw).encode()
+        return struct.pack("<I", len(raw)) + raw
+
+    def counts(size: int, n: int) -> memoryview:
+        if size not in (1, 2, 4):
+            raise wrong
+        return memoryview(part.take(size * n)).cast({1: "B", 2: "H", 4: "I"}[size])
+
+    def listed(places: Sequence[int], pool: dict | list) -> Iterator[tuple[int, bytes]]:
+        try:
+            cells = list(map(pool.__getitem__, places))
+        except LookupError:
+            raise wrong from None
+        return _fit(cells)
+    wrong = part.stop("the text of a column doesn't add up")
+    if width:  # each cell as long as the longest, or with a list of allowed values its place in that, all bits set for none
+        if allowed is not None:
+            words, none = allowed[2:].split(b"\0"), (1 << 8 * width) - 1
+            if words.pop() or not len(words) == int.from_bytes(allowed[:2], "little") <= none:
+                raise wrong
+            pool = dict(enumerate(map(cell, words))) | {none: cell(b"")}
+        for at in range(0, rows, PAGE):
+            n = min(PAGE, rows - at)
+            if allowed is not None:
+                yield from listed(counts(width, n), pool)
+            else:
+                data = part.take(width * n)
+                cells = [data[i:i + width].split(b"\0", 1)[0] for i in range(0, len(data), width)]
+                yield from listed(cells, {c: cell(c) for c in set(cells)})
+        return
+    if packed:  # it keeps its length once more
+        part.one("Q")
+    if version == 8:  # each different text once, then the rows point to it
+        if part.take(9) != b"\1\xbb\x76\x98\xff\1\0\0\0":
+            raise wrong
+        different = part.one("Q")
+        places, long, pool = counts(part.one("B"), rows), part.one("B"), [cell(b"")]
+        while part.left:
+            pool.append(cell(part.take(counts(long, 1)[0])))
+        if len(pool) != different:
+            raise wrong
+        for some in _pages(places):
+            yield from listed(some, pool)
+        return
+    size = part.one("B")
+    part.one("I")
+    longs = counts(size, rows)
+    if sum(longs) != part.left:
+        raise wrong
+    for some in _pages(longs, PAGE // 10):
+        data, at, cells = part.take(sum(some)), 0, []
+        for n in some:
+            cells.append(cell(data[at:at + n]))
+            at += n
+        yield from _fit(cells)
+
+
+def _fit(cells: list[bytes]) -> Iterator[tuple[int, bytes]]:
+    """The cells as one page, or as several when their text is long."""
+    if len(cells) > 1 and sum(map(len, cells)) > BIG:
+        yield from _fit(cells[:len(cells) // 2])
+        yield from _fit(cells[len(cells) // 2:])
+    else:
+        yield len(cells), b"".join(cells)
+
+
+class _Parquet:
+    """The plainest Parquet file there is: one group of rows, nothing packed, no gaps marked. JMP's numbers go in as they are, without being
+    turned into Python's one by one. DuckDB reads it once and writes the packed copy that stays."""
+
+    def __init__(self, out: BinaryIO, rows: int, src: _File):
+        self.out, self.rows, self.src, self.columns = out, rows, src, []
+        self.most = (4 << 30) + 20 * os.fstat(src.f.fileno()).st_size
+        out.write(b"PAR1")
+
+    def write(self, name: str, kind: int, pages: Iterable[tuple[int, bytes]]) -> None:
+        start = self.out.tell()
+        for n, data in pages:
+            self.out.write(_struct((1, 0), (2, len(data)), (3, len(data)), (5, [(1, n), (2, 0), (3, 3), (4, 3)])) + data)
+            if self.out.tell() > self.most:
+                raise self.src.stop("it unpacks to far more than a table of its size should hold")
+        self.columns.append((name, kind, start, self.out.tell() - start))
+
+    def close(self) -> None:
+        schema = [[(4, "table"), (5, len(self.columns))]] + [[(1, kind), (3, 0), (4, name), *([(6, 0)] if kind == _BYTES else [])] for name, kind, *_ in self.columns]
+        parts = [[(2, _Long(start)), (3, [(1, kind), (2, _Many(5, [0])), (3, _Many(8, [name])), (4, 0), (5, _Long(self.rows)), (6, _Long(size)), (7, _Long(size)), (9, _Long(start))])]
+                 for name, kind, start, size in self.columns]
+        size = sum(size for *_, size in self.columns)
+        end = _struct((1, 1), (2, _Many(12, schema)), (3, _Long(self.rows)), (4, _Many(12, [[(1, _Many(12, parts)), (2, _Long(size)), (3, _Long(self.rows))]])))
+        self.out.write(end + struct.pack("<I", len(end)) + b"PAR1")
+
+
+class _Long(int):
+    pass
+
+
+class _Many(tuple):
+    def __new__(cls, kind: int, items: list):
+        return super().__new__(cls, (kind, items))
+
+
+def _struct(*fields: tuple) -> bytes:
+    """Thrift's compact way to write a record, as far as Parquet needs it here."""
+    out, last = b"", 0
+    for number, value in fields:
+        kind = 6 if isinstance(value, _Long) else 5 if isinstance(value, int) else 8 if isinstance(value, str) else 9 if isinstance(value, _Many) else 12
+        out += bytes([number - last << 4 | kind]) + _value(value)
+        last = number
+    return out + b"\0"
+
+
+def _value(value) -> bytes:
+    if isinstance(value, int):
+        return _varint(value << 1 if value >= 0 else ~(value << 1))
+    if isinstance(value, str):
+        return _varint(len(value.encode())) + value.encode()
+    if isinstance(value, _Many):
+        kind, items = value
+        n = len(items)
+        return (bytes([n << 4 | kind]) if n < 15 else bytes([0xF0 | kind]) + _varint(n)) + b"".join(map(_value, items))
+    return _struct(*value)
+
+
+def _varint(n: int) -> bytes:
+    out = bytearray()
+    while n > 127:
+        out.append(n & 127 | 128)
+        n >>= 7
+    out.append(n)
+    return bytes(out)
