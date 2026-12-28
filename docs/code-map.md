@@ -103,7 +103,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 
 ## Data
 
-`src/mentat/erg/` reads data files and SQL Server and computes statistics, chart points and the text of a chart (`mentat chart`, docs/group-comparison.md). Nothing in the chat uses it yet.
+`src/mentat/erg/` reads data files and SQL Server and computes statistics, chart points and the text of a chart (`mentat chart`, docs/group-comparison.md). `why.py` answers which step, tool or number is behind a measurement, from `layout.py` (what the columns are), `search.py` and `slide.py`; `bench/erg/` counts how often it is wrong. Nothing in the chat uses it yet.
 
 ## Tests and tools
 

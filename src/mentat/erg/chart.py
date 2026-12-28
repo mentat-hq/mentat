@@ -68,7 +68,7 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
     if table.tall and (odd := tall.note(d, table.tall, *spec.parameters(d.get("where") or [], table.tall, table.columns))):
         found.more.append(f"Note: {odd}")
     if d["chart"] == "compare" and not d.get("x") and any(c.kind == "time" for c in table.columns.values()):
-        found.more.append('This compares whole groups, whenever their rows were made.')
+        found.more.append('This compares whole groups, whenever their rows were made. "why" compares each row with those made around the same time.')
     return found
 
 
@@ -427,4 +427,9 @@ def _bar(d: dict, table: data.Table, ask: Callable) -> Answer:
     return found
 
 
-KINDS = {"compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar}
+def _why(d: dict, table: data.Table, ask: Callable) -> Answer:
+    from . import why  # it writes with the words of this file
+    return why.answer(d, table, ask)
+
+
+KINDS = {"why": _why, "compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar}
