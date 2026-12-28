@@ -1,4 +1,5 @@
 """The release notes on the web: what scripts/release_page.py writes for GitHub Pages."""
+import base64
 import html
 import json
 import re
@@ -166,3 +167,8 @@ def test_an_address_without_a_page_leads_to_the_release():
     assert at == "https://mentat-hq.github.io/mentat/0.2.31/"
     pattern, to = re.search(r'const v = /(.+)/\.exec\(location\.pathname\);\nif \(v\) location\.replace\("(.+)" \+ v\[1\]\)', rp.missing()).groups()
     assert to + re.search(pattern, at.split("github.io")[1])[1] == f"{rp.REPO}/releases/tag/v0.2.31"
+
+
+def test_a_tab_shows_mentats_icon():
+    found = re.search(r'<link rel="icon" type="image/svg\+xml" href="data:image/svg\+xml;base64,([^"]+)">', rp.page("t", "a", "", ""))[1]
+    assert base64.b64decode(found) == (ROOT / "src/mentat/page/icons/mentat.svg").read_bytes()

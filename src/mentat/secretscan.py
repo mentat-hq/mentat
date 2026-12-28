@@ -73,9 +73,9 @@ def _entropy(text: str) -> float:
     return -sum(n / len(text) * math.log2(n / len(text)) for n in (text.count(c) for c in set(text)))
 
 
-def scan_line(text: str) -> tuple[str, str] | None:
-    """(rule, value) of the first secret in a line."""
-    if ALLOW in text:
+def scan_line(text: str, marks: bool = True) -> tuple[str, str] | None:
+    """(rule, value) of the first secret in a line. `marks`: one with ALLOW is fine, as in a repository's files."""
+    if marks and ALLOW in text:
         return None
     for name, rx in RULES.items():
         m = rx.search(text)
