@@ -30,6 +30,7 @@ import time
 from collections.abc import Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import settings, tui, web
 from .system import detect_os
@@ -284,15 +285,18 @@ if ($v.do -eq 'put') {
 # The window's title bar follows Edge's own setting, not the page (tried: theme-color, a manifest). So mentat's window has a folder
 # of its own for Edge, with mentat's theme in it, and the person's Edge stays as it is. Edge reads it when its first window opens:
 # a change of theme shows in the bar once all of mentat's windows, also another Linux's, were closed.
+# Edge files the window's size under the page's address, which is new at each start of the page, and under a wrong name too (_dress).
+# So the size it wrote last goes to where it looks for the address that opens now, and those of older addresses go.
 WINDOW = r"""
-$v = [Console]::In.ReadLine() | ConvertFrom-Json; $dir = Join-Path $env:LOCALAPPDATA 'mentat\window'; $file = Join-Path $dir 'Default\Preferences';
+$q = [string][char]34; $v = [Console]::In.ReadLine() | ConvertFrom-Json; $dir = Join-Path $env:LOCALAPPDATA 'mentat\window'; $file = Join-Path $dir 'Default\Preferences';
 try {
   New-Item -ItemType Directory -Force -Path (Join-Path $dir 'Default') | Out-Null; $old = '';
   if (Test-Path -LiteralPath $file) { $old = [IO.File]::ReadAllText($file) };
   $new = $old -replace '(\x22color_scheme2?\x22:)\d', ('${1}' + $v.scheme); if ($new -notmatch '\x22color_scheme2?\x22:\d') { $new = $v.fresh };
+  $size = [regex]::Matches($new, '\x22localhost_/\x22:(\{[^{}]*\})'); if (-not $size.Count) { $size = [regex]::Matches($new, '\.localhost_/\x22:(\{[^{}]*\})') };
+  if ($size.Count) { $new = $new -replace '(\x22app_window_placement\x22:)\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}', ('${1}{' + $q + $v.window + $q + ':' + $size[$size.Count - 1].Groups[1].Value + '}') };
   if ($new -cne $old) { [IO.File]::WriteAllText($file, $new) }
 } catch { };
-$q = [string][char]34;
 try { Start-Process msedge -ArgumentList ('--app=' + $v.address), ('--user-data-dir=' + $q + $dir + $q), '--no-first-run', '--no-default-browser-check' -ErrorAction Stop }
 catch { Start-Process $v.address -ErrorAction Stop }
 """
@@ -761,7 +765,7 @@ def open_window(address: str, wsl: bool) -> bool:
         try:
             scheme = SCHEMES.get(settings.load()["theme"], 2)
             fresh = {"browser": {"theme": {"color_scheme": scheme, "color_scheme2": scheme}}}
-            _powershell(WINDOW, json.dumps({"address": address, "scheme": scheme, "fresh": json.dumps(fresh, separators=(",", ":"))}))
+            _powershell(WINDOW, json.dumps({"address": address, "window": f"{urlsplit(address).hostname}_/", "scheme": scheme, "fresh": json.dumps(fresh, separators=(",", ":"))}))
         except ValueError:
             return False
         return True
