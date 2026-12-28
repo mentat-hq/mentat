@@ -661,6 +661,9 @@
   "update_later": [
    "page"
   ],
+  "update_seen": [
+   "page"
+  ],
   "usage": [
    "mentat",
    "page"

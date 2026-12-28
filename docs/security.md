@@ -54,7 +54,7 @@ No mode and no "always allow" skips these where mentat can see them in the comma
 |---|---|---|
 | A force push, and deleting a branch, repository or release on GitHub | `_PUSH_OVERWRITES`, `_GITHUB_DELETES` in `approvals.py`; inside the sandbox `guard/git` and `guard/gh` | `test_hands_off::test_a_push_that_overwrites_the_remote_always_asks`, `::test_a_hidden_force_push_asks` |
 | A command that prints a saved password, such as `gh auth token` or `pass show` | `_SHOWS_PASSWORD` in `approvals.py` | `test_scope::test_printing_a_saved_password_asks_every_time` |
-| A command or file tool that names a credentials file, such as an SSH key | `access.py`; in Hands-off `_opens_key` in `approvals.py` | `test_access::test_credentials_ask_every_time_even_after_yes`, `test_hands_off::test_credentials_ask_however_a_command_names_them` |
+| A command or file tool that names a credentials file, such as an SSH key | `access.py`, `_opens_key` in `approvals.py` | `test_access::test_credentials_ask_every_time_even_after_yes`, `test_hands_off::test_credentials_ask_however_a_command_names_them`, `test_paths_held::test_a_wildcard_that_finds_a_key_asks` |
 | Changing mentat's own settings or trusted sites | `_OWN_SETTINGS` in `approvals.py` | `test_settings::test_mentat_may_not_change_its_own_settings_unasked`, `test_sites::test_only_the_person_allows_it` |
 
 Even after a yes, a command that mentat runs can't change those settings: `may_change` in `settings.py`,
@@ -118,6 +118,7 @@ The last rule finds exact figures, not rounded ones, and not what a script sends
 | The page answers only this computer and the tab that has the key, and refuses other accounts | `web.py` | `test_web::test_another_account_is_refused_with_the_key`, `::test_other_websites_get_403_on_every_route_even_with_the_key` |
 | The page can ask mentat only for listed things, each rebuilt from the fields it may have | `_from_page` in `webhost.py` | `test_webhost::test_what_the_page_may_not_ask_never_reaches_the_agent` |
 | A command in the sandbox can't use the page | `web.own_ports`, `sietch.py` | `test_webhost::test_a_sandboxed_command_cannot_ask_for_an_address` |
+| mentat's edit tools never write a file of git itself. A hook in the project, or a file that git's settings include, asks in every mode | `sietch.py` (`gits_own`, `git_starts`) | `test_paths_held::test_file_tools_leave_git_folders_alone`, `::test_an_edit_of_what_git_runs_asks` |
 | The page's editor saves only over an existing file of the project, never in `.git`, `.env`, credentials or mentat's own folders | `filesave.py` | `test_filesave::test_git_and_secrets_are_refused`, `::test_outside_is_refused_also_through_a_link` |
 | mentat starts no MCP server | nothing to read: the code is gone | `test_no_mcp.py` |
 

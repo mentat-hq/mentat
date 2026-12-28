@@ -49,6 +49,11 @@ def out() -> str:
     return version if version and release.newer(version, __version__) and version != release.gone_back_from() and _may() else ""
 
 
+def notes() -> str:
+    """The web page that says what's new in this mentat, or "" if it has none or mentat is offline."""
+    return release.notes(__version__) if release.installed() and not offline.is_on() else ""
+
+
 def look() -> None:
     """Ask, if it is time."""
     at, version = _known()

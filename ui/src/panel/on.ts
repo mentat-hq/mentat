@@ -183,6 +183,7 @@ function onReady(ev: Ev<"ready">): void {
   if (typeof ev.orchestrator === "boolean") put((x) => { x.hasOrchestrator = ev.orchestrator === true; });
   if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
   if (!s.busy) post({ type: "list_sessions" });  // for a page that opens again: a starting agent sends the list by itself
+  window.mentatMd.setRepo(ev.repo ?? null);
   setModel(ev.model || "");
   save({ model: s.modelName });
   // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.

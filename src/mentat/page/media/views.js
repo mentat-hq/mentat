@@ -13357,7 +13357,7 @@
   var _tmpl$244 = /* @__PURE__ */ template(`<p class=sites-no role=alert>`);
   var _tmpl$254 = /* @__PURE__ */ template(`<button class=act>`);
   var _tmpl$264 = /* @__PURE__ */ template(`<div class=acts>`);
-  var _tmpl$274 = /* @__PURE__ */ template(`<div class=acts><span class=ver></span><!><!>`);
+  var _tmpl$274 = /* @__PURE__ */ template(`<div class=acts><span class=ver></span><!><!><!>`);
   var Toggle = (p) => (() => {
     var _el$ = _tmpl$110();
     _el$.addEventListener("click", () => setValue(p.spec, !p.spec.value));
@@ -14255,6 +14255,7 @@
     var _el$53 = _el$52.firstChild;
     var _el$54 = _el$53.nextSibling;
     var _el$55 = _el$54.nextSibling;
+    var _el$56 = _el$55.nextSibling;
     insert(_el$53, (() => {
       var _c$7 = memo(() => {
         return !!differs();
@@ -14263,6 +14264,14 @@
         return _c$7() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value);
       };
     })());
+    insert(_el$52, createComponent(ActBtn, {
+      tip: "What's new",
+      icon: "out",
+      get hidden() {
+        return !p.spec.notes;
+      },
+      onGo: () => window.mentatLink?.(p.spec.notes || "")
+    }), _el$54);
     insert(_el$52, createComponent(ActBtn, {
       get tip() {
         return "Go back to " + text(p.spec.back);
@@ -14275,7 +14284,7 @@
       get onGo() {
         return act("update_back");
       }
-    }), _el$54);
+    }), _el$55);
     insert(_el$52, createComponent(ActBtn, {
       tip: "Update",
       icon: "download",
@@ -14285,7 +14294,7 @@
       get onGo() {
         return act("update");
       }
-    }), _el$55);
+    }), _el$56);
     effect2(() => !!differs(), (_v$, _$p) => {
       _v$ !== _$p && _el$53.classList.toggle("off", _v$);
     });
@@ -16688,6 +16697,7 @@
     });
     if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
     if (!s.busy) post({ type: "list_sessions" });
+    window.mentatMd.setRepo(ev.repo ?? null);
     setModel(ev.model || "");
     save({ model: s.modelName });
     put2((x) => {

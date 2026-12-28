@@ -12,6 +12,7 @@ interface MentatMd {
   ownWords(text: string): string;
   addFile(path: string): void;  // one that mentat worked with in this chat: its name alone becomes a link
   setFiles(paths: string[]): void;
+  setRepo(repo: { site: string; sure: boolean } | null): void;  // where PR #12 and issue #7 lead
   COPY_SVG: string;
   CHECK_SVG: string;
 }

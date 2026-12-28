@@ -11,13 +11,14 @@ const [lines, setLines] = createSignal<Line[]>([]), [high, setHigh] = createSign
 const timers = new Map<string, number>();
 let root: HTMLElement | undefined, held = false, ids = 0;
 
-const goes = (n: Notice): boolean => (n.level ?? "info") === "info" && n.percent === undefined && !n.act;
+const goes = (n: Notice): boolean => (n.level ?? "info") === "info" && n.percent === undefined && !n.act && !n.link;
 function drop(id: string): void {
   clearTimeout(timers.get(id));
   timers.delete(id);
   setLines((all) => all.filter((n) => n.notice !== id));
   flush();
 }
+const close = (n: Line): void => { n.closed?.(); drop(n.notice); };
 /** Not while the page is hidden or the mouse is on it: then the 4 seconds start again. */
 function wait(id: string): void {
   clearTimeout(timers.get(id));
@@ -49,12 +50,13 @@ const Bar = (p: { at: number | null }) => <span class={["dn-bar", { unknown: p.a
 export const Notices = () =>
   <div class={["dn", { high: high() }]} ref={(el) => { root = el; }} aria-live="polite" onPointerEnter={() => { held = true; }} onPointerLeave={() => { held = false; }}>
     <For each={lines().slice(-MOST)} keyed={(n) => n.notice}>{(n) => <div class={["dn-line", n().level ?? "info"]} role={n().level === "error" ? "alert" : undefined}>
-      <Icon name={n().level ?? "info"} /><span class="dn-text">{n().text}</span>
+      <Icon name={n().sign ?? n().level ?? "info"} /><span class="dn-text">{n().text}</span>
       <Show when={typeof n().percent === "number"}><span class="dn-pct">{Math.round(n().percent ?? 0)}%</span></Show>
-      <Show when={n().link}>{(l) => <button class="dl-ib" data-tip={l().tip} aria-label={l().tip} onClick={() => window.mentatLink?.(l().to)}><Icon name="out" /></button>}</Show>
-      <Show when={n().act}>{(a) => <button class="dl-btn main" onClick={() => { a().press(); if (!a().stays) drop(n().notice); }}>{a().label}</button>}</Show>
+      <Show when={n().link}>{(l) => <button class="dl-ib" data-tip={l().tip} aria-label={l().tip} onClick={() => { window.mentatLink?.(l().to); if (l().ends) close(n()); }}><Icon name="out" /></button>}</Show>
+      <Show when={n().act}>{(a) => <button class={["dl-btn main", { only: Boolean(a().icon) }]} data-tip={a().icon && a().label} aria-label={a().icon && a().label} onClick={() => { a().press(); if (!a().stays) drop(n().notice); }}>
+        <Show when={a().icon} fallback={a().label}>{(i) => <Icon name={i()} />}</Show></button>}</Show>
       <Show when={n().stop}><button class="dl-ib" data-tip="Stop" aria-label="Stop" onClick={() => post({ type: "notice_stop", notice: n().notice })}><Icon name="stop" /></button></Show>
-      <button class="dl-ib" data-tip="Close" aria-label="Close" onClick={() => { n().closed?.(); drop(n().notice); }}><Icon name="close" /></button>
+      <button class="dl-ib" data-tip="Close" aria-label="Close" onClick={() => close(n())}><Icon name="close" /></button>
       <Show when={n().percent !== undefined}><Bar at={n().percent ?? null} /></Show>
     </div>}</For>
   </div>;

@@ -331,7 +331,7 @@ def named(command: str, cwd: Path, home: Path, secret=lambda p: False) -> list[P
                 continue
         except (OSError, RuntimeError, ValueError):
             continue
-        if _hidden_at(p, home) and _exists(p) and not _refused(p, home) and not secret(p) and not is_env_file(p) and not any(unlisted(x, home) for x in (p, Path(os.path.normpath(said)))):
+        if _hidden_at(p, home) and _exists(p) and not _refused(p, home) and not secret(p) and not (p.is_file() and secret_name(p.name)) and not is_env_file(p) and not any(unlisted(x, home) for x in (p, Path(os.path.normpath(said)))):
             out.append(p)
     return out
 
@@ -786,6 +786,12 @@ def git_folders(folder: Path, home: Path) -> list[Path]:
     return [repo] if back == dotgit.resolve() and (repo / "HEAD").is_file() and not _private(repo, home) and not _in(home, repo) else []
 
 
+def nested(zones: list[Path], home: Path) -> list[Path]:
+    """The repositories in the folders, each mounted by itself: a command can't move one away and put another in its place.
+    Not in a home folder that is the project: that one can't be written to anyway."""
+    return [p for p in _places(zones) if p not in map(Path, zones) and (p / ".git").is_dir() and any(_in(p, z) and not _in(home, z) for z in map(Path, zones))]
+
+
 def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None) -> list[str]:
     """bwrap's options that keep git's hooks and settings as they are: git starts programs from both, also when mentat or
     the person runs it later, outside the sandbox."""
@@ -823,6 +829,25 @@ def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None)
     return out
 
 
+def gits_own(p: Path) -> bool:
+    """A file of git itself, also in a git folder with another name, or one that would make a folder into one."""
+    if {".git", "git~1"} & {x.lower() for x in p.parts}:  # some disks take .GIT for it, and Windows ones git~1
+        return True
+    def has(folder: Path, name: str) -> bool:
+        return p.relative_to(folder).parts[0] == name or os.path.lexists(folder / name)
+    return any(has(d, "HEAD") and (has(d, "commondir") or has(d, "objects") and has(d, "refs")) for d in p.parents)
+
+
+def git_starts(p: Path) -> bool:
+    """Whether git runs this file or reads it as settings: a hook in the project (.githooks), or a file that its settings
+    include. Commands can't change these, so an edit asks."""
+    for top in (d for d in p.parents if os.path.lexists(d / ".git")):
+        git = next(iter(git_folders(top, Path.home())), top / ".git")
+        if git.is_dir() and any(_in(p, x) for x in _settings_in(git, [top], top, make=False)):
+            return True
+    return False
+
+
 def _trees(git: Path, zones: list[Path]) -> list[Path]:
     """This repository's worktrees in the zones."""
     out = []
@@ -833,6 +858,17 @@ def _trees(git: Path, zones: list[Path]) -> list[Path]:
             continue
         out += [top] if top.is_dir() and any(_in(top, Path(z)) for z in zones) else []
     return out
+
+
+_MADE: set[Path] = set()  # empty files that hold a place while commands run
+
+
+def _take_back() -> None:
+    for p in [] if ROOM.left() else list(_MADE):
+        _MADE.discard(p)
+        with contextlib.suppress(OSError):
+            if not p.is_symlink() and p.is_file() and not p.stat().st_size:
+                p.unlink()
 
 
 @functools.lru_cache(1)
@@ -866,6 +902,13 @@ def _settings_in(git: Path, places: list[Path], top: Path | None = None, make: b
         for origin, setting in zip(parts[::2], parts[1::2]):
             key, _, value = setting.partition("\n")
             files = [git / origin.removeprefix("file:")] if origin.startswith("file:") else []
+            more = files[0].parent / os.path.expanduser(value) if files and value and re.fullmatch(r"include(if\..*)?\.path", key, re.S) else None
+            if more and any(_in(_real(more), z) for z in places):  # git names no file that is empty or not there yet, and a command could fill it
+                if make and not os.path.lexists(more) and more.parent.is_dir():
+                    _alone()
+                    more.touch()
+                    _MADE.add(more)
+                files.append(more)
             hooks = [(top or z) / os.path.expanduser(value) for z in places] if key == "core.hookspath" and value else []
             for p in (Path(os.path.normpath(x)).resolve() for x in (*files, *hooks)):
                 if not any(_in(p, z) and p != z for z in places) or make and _in(git, p) or p in (git / "config", git / "config.worktree"):
@@ -1262,6 +1305,7 @@ def settle(zones: list[Path], before: set) -> str:
         ROOM.pending[key] = before
     else:
         ROOM.pending.pop(key, None)
+    _take_back()
     mine, ROOM.ended = ROOM.ended, False
     said = mine or ended and off  # without either, they ended for something else, such as text from outside that the chat read
     if not off:
@@ -1525,12 +1569,15 @@ def _empty() -> str:
         return "/dev/null"
 
 
-def opened(ui, command: str, cwd: Path) -> list[Path]:
-    """The folders outside the project that this command may read: opened by the person, or named in its words."""
+def opened(ui, command: str, cwd: Path, yes: bool = False) -> list[Path]:
+    """The folders outside the project that this command may read: opened by the person, or named in its words. The words count
+    in Hands-off and with the person's `yes` to them. A command from a list has none outside, whatever its text looks like."""
+    from . import approvals
     acc = getattr(ui, "access", None)
     if acc is None:
         return []
-    return [*acc.read_folders(), *acc.folders, *acc.session_ok, *named(command, cwd, acc.home, acc.is_secret)]
+    return [*acc.read_folders(), *acc.folders, *acc.session_ok,
+            *(named(command, cwd, acc.home, acc.is_secret) if yes or getattr(ui, "hands_off", None) or approvals._remembered_exact(ui, command) else [])]
 
 
 def note(out: str, home: Path | None = None) -> str:

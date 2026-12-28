@@ -16,6 +16,7 @@ Rules (agreed with the person, Dec 2026):
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import functools
 import json
 import os
@@ -378,6 +379,8 @@ class Access:
             words = shlex.split(command)
         except ValueError:
             return False
+        if attached and leaves_by_wildcard(command):
+            return False
         for w in words[1:]:
             if w.count("=") > 50:
                 return False
@@ -527,6 +530,22 @@ def _real_root_path(p: str) -> bool:
         return any(c in top for c in "*?$\\") or Path("/", top).exists()
     except (OSError, ValueError):
         return True
+
+def shell_match(name: str, pattern: str) -> bool:
+    """Whether a shell can take the wildcard for this name. Shells differ on [^x], and Python doesn't know [[:alpha:]]."""
+    if re.search(r"\[[:.=]", pattern):
+        pattern = re.sub(r"\[.*\]", "*", pattern)
+    return fnmatch.fnmatchcase(name, pattern) or "[^" in pattern and fnmatch.fnmatchcase(name, pattern.replace("[^", "[!"))
+
+
+def leaves_by_wildcard(command: str) -> bool:
+    """A wildcard outside quotes that the shell can turn into `..`, such as .*/x."""
+    for raw in _RAW_WORD.findall(command) if "." in command else ():
+        word = _ANY_QUOTED.sub(lambda m: re.sub(r"[*?\[]", "_", m[0][1:] if m[0][0] == "\\" else m[0][1:-1]), raw)
+        if any(x[:1] == "." and x != ".." and shell_match("..", x) for x in re.split(r"[/=]", word)):
+            return True
+    return False
+
 
 _FIND_DANGER = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
 _GIT_BRANCH_DANGER = {"-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C", "--copy", "-f", "--force",

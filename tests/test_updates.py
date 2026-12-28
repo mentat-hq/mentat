@@ -67,6 +67,15 @@ def test_it_never_asks_and_says_nothing_when(asked, monkeypatch, off):
     assert asked == [] and not updates._file().exists()
 
 
+def test_only_a_release_has_notes_and_not_offline(asked, monkeypatch):
+    assert updates.notes() == f"{release.RELEASES}/tag/v1.0"
+    monkeypatch.setattr(offline, "is_on", lambda: True)
+    assert updates.notes() == ""
+    monkeypatch.setattr(offline, "is_on", lambda: False)
+    monkeypatch.setattr(windows, "own_source", lambda: None)
+    assert updates.notes() == ""
+
+
 def test_the_release_that_was_gone_back_from_is_not_offered_again(asked):
     updates.look()
     release.left("1.1")
