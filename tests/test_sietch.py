@@ -1,5 +1,7 @@
 """What a command in the sandbox can see (sietch.py). The runs are real; home is a made-up one."""
+import base64
 import contextlib
+import hashlib
 import json
 import os
 import socket
@@ -150,25 +152,113 @@ def test_an_unknown_hidden_place_stays_closed_every_way(place, monkeypatch):
 
 @real
 @pytest.mark.parametrize("where", ["project", "home", "linked"])
-def test_only_known_caches_are_shared(place, where, monkeypatch):
+def test_downloads_stay_in_the_project(place, where, monkeypatch):
     home, proj = place
-    monkeypatch.setenv("UV_CACHE_DIR", str(home / ".cache/uv2")), monkeypatch.setenv("HF_HOME", str(home / ".cache")), monkeypatch.setitem(sietch._CACHES, "absent", "no-such-program")
+    monkeypatch.setenv("UV_CACHE_DIR", str(home / ".cache/uv2")), monkeypatch.setenv("HF_HOME", str(home / ".cache"))
     at = home / ".cache"
-    for f in ("uv/x", "zsh/zcompdump", "ms-playwright/x", "huggingface/token", "tool/history", "uv2/x"):
-        (at / f).parent.mkdir(parents=True, exist_ok=True), (at / f).write_text("old")
+    for f in (".cache/uv/x", ".cache/zsh/zcompdump", ".cache/ms-playwright/x", ".cache/huggingface/token", ".cache/tool/history", ".cache/uv2/x", ".npm/_cacache/x", ".npm/_logs/x"):
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text("old")
     if where == "linked":
-        at.rename(home / "elsewhere"), at.symlink_to(home / "elsewhere")
+        for x in (".cache", ".npm"):
+            (home / x).rename(home / f"elsewhere{x}"), (home / x).symlink_to(home / f"elsewhere{x}")
+    before = {p: p.read_bytes() for x in (".cache", ".npm") for p in (home / x).resolve().rglob("*") if p.is_file()}
     zone = home if where == "home" else proj
-    def go(command):
+    def go(command, zone=zone):
         return subprocess.run(approvals.sandbox_argv(command, [zone], zone, home), capture_output=True, text=True, timeout=30)
-    assert go("echo new > ~/.cache/uv/x && mkdir ~/.cache/uv/y && cat ~/.cache/ms-playwright/x").stdout == "old" and (at / "uv/x").read_text() == "new\n"
-    assert go("echo new > ~/.cache/start.zsh; mkdir -p ~/.cache/zsh && echo new > ~/.cache/zsh/zcompdump").returncode == 0
-    assert go("cat ~/.cache/start.zsh ~/.cache/zsh/zcompdump").stdout == "new\nnew\n"  # for the next command, not for the person
-    assert not (at / "start.zsh").exists() and (at / "zsh/zcompdump").read_text() == "old"
-    assert go("echo new > ~/.cache/ms-playwright/x").returncode and go("cat ~/.cache/*/history ~/.cache/huggingface/token").stdout == ""
-    assert go("echo new > ~/.cache/uv2/x").returncode == 0 and (at / "uv2/x").read_text() == "new\n"
-    assert not Path(approvals._sandbox_cache()).is_relative_to(approvals._sandbox_tmp()) and go(f"touch {approvals._sandbox_cache()}/z").returncode  # out of a command's reach
-    assert (at / "pip").is_dir() and not (at / "absent").exists()
+    assert go("mkdir -p ~/.cache/uv ~/.npm/_cacache ~/.cache/zsh && for f in uv/x zsh/zcompdump start.zsh ../.npm/_cacache/x; do echo new > ~/.cache/$f || exit 1; done").returncode == 0
+    assert go("cat ~/.cache/uv/x ~/.cache/zsh/zcompdump ~/.cache/start.zsh ~/.npm/_cacache/x").stdout == "new\n" * 4  # for the next command
+    sietch.ROOM.close(), sietch._tidy.cache_clear(), approvals._SANDBOX_CACHES.clear()
+    assert go("cat ~/.cache/uv/x").stdout == "new\n"  # and for the next mentat
+    other = home / "dev/third"
+    other.mkdir()
+    assert go("cat ~/.cache/uv/x ~/.cache/start.zsh ~/.npm/_cacache/x", other).stdout == ""  # not for another project
+    assert go("cat ~/.cache/ms-playwright/x").stdout == "old" and go("echo new > ~/.cache/ms-playwright/x").returncode
+    assert go("cat ~/.cache/*/history ~/.cache/huggingface/token ~/.npm/_logs/x; echo ${UV_CACHE_DIR-none}").stdout == "none\n"
+    assert go("mkdir -p ~/.cache/mentat/box; touch ~/.cache/mentat/box/z; ls ~/.cache/mentat/box").stdout.split() == ["z"]  # its own folder is out of a command's reach
+    assert {p: p.read_bytes() for p in before} == before and not (at / "start.zsh").exists() and not list((at / "mentat/box").glob("z*"))
+
+
+@real
+def test_models_that_are_there_are_read_and_new_ones_stay_in_the_project(place):
+    home, proj = place
+    at = home / ".cache"
+    for f in ("huggingface/hub/models--a--b/blobs/x", "torch/hub/checkpoints/a.pth", "torch/hub/checkpoints/gone.pth", "torch/hub/me_repo_main/hubconf.py"):
+        (at / f).parent.mkdir(parents=True, exist_ok=True), (at / f).write_text("old")
+    assert run(place, "cat ~/.cache/huggingface/hub/models--a--b/blobs/x ~/.cache/torch/hub/checkpoints/a.pth") == (0, "oldold")
+    assert run(place, "echo x > ~/.cache/huggingface/hub/models--a--b/blobs/x")[0] and run(place, "echo x > ~/.cache/torch/hub/checkpoints/a.pth")[0]
+    assert run(place, "cat ~/.cache/torch/hub/me_repo_main/hubconf.py")[0]  # a program
+    assert run(place, "cd ~/.cache && mkdir huggingface/hub/models--c && echo new > huggingface/hub/models--c/x && echo new > torch/hub/checkpoints/b.pth")[0] == 0
+    (at / "torch/hub/checkpoints/gone.pth").unlink()
+    assert run(place, "cd ~/.cache && cat huggingface/hub/models--c/x torch/hub/checkpoints/b.pth; ls torch/hub/checkpoints")[1] == "new\nnew\na.pth\nb.pth\n"
+    words = approvals.sandbox_argv("unset HOME; ls -a", [proj], proj, home, env={k: v for k, v in os.environ.items() if k != "HOME"})
+    assert "~" not in subprocess.run(words, capture_output=True, text=True).stdout.split()
+    assert not (at / "huggingface/hub/models--c").exists() and not (at / "torch/hub/checkpoints/b.pth").exists()
+
+
+@real
+def test_poetrys_environments_are_there_and_the_projects_own_can_change(place):
+    home, proj = place
+    mark = base64.urlsafe_b64encode(hashlib.sha256(str(proj).encode()).digest()).decode()[:8]
+    for f in (f"proj-{mark}-py3.13/bin/tool", "other-AAAAAAAA-py3.13/bin/tool"):
+        (home / ".cache/pypoetry/virtualenvs" / f).parent.mkdir(parents=True), (home / ".cache/pypoetry/virtualenvs" / f).write_text("old")
+    assert run(place, "cat ~/.cache/pypoetry/virtualenvs/*/bin/tool") == (0, "oldold")
+    assert run(place, "echo new > ~/.cache/pypoetry/virtualenvs/other-AAAAAAAA-py3.13/bin/tool")[0]
+    assert run(place, f"echo new > ~/.cache/pypoetry/virtualenvs/proj-{mark}-py3.13/bin/tool")[0] == 0
+    assert (home / f".cache/pypoetry/virtualenvs/proj-{mark}-py3.13/bin/tool").read_text() == "new\n"
+
+
+@real
+@pytest.mark.parametrize("trick", ["ln -s ~/dev/other $p", "ln -s /nowhere $p", "ln -s /oldroot$HOME/Documents $p", "echo x > $p", "mkdir $p && chmod 0 $p"])
+def test_nothing_put_into_the_own_downloads_opens_or_breaks_anything(place, trick):
+    home, proj = place
+    for f in ("huggingface/hub/models--a/x", "torch/hub/checkpoints/a.pth", "whisper/x"):
+        (home / ".cache" / f).parent.mkdir(parents=True, exist_ok=True), (home / ".cache" / f).write_text("old")
+    before = sorted(home.glob("dev/other/**/*")), sorted(home.glob("Documents/*"))
+    plain = run(place, "ls -A ~ ~/.ssh")
+    for n in ("huggingface/hub torch/hub/checkpoints/a.pth whisper/x pip/http", "huggingface torch/hub/checkpoints whisper uv", "torch/hub .", "../.npm"):
+        run(place, f"for n in {n}; do p=$HOME/.cache/$n; rm -rf $p $p/* 2>/dev/null; {trick}; done; for n in {n}; do chmod 555 $(dirname $HOME/.cache/$n) ~/.cache; done; true")
+        assert run(place, "ls -A ~ ~/.ssh; touch ~/.npm/x ~/.cache/pip/x || echo no") == plain, n
+        run(place, "echo x > ~/.cache/whisper/x")
+        assert (home / ".cache/whisper/x").read_text() == "old" and before == (sorted(home.glob("dev/other/**/*")), sorted(home.glob("Documents/*"))), n
+
+
+@real
+def test_a_git_folder_made_by_a_command_leads_to_no_other_projects_downloads(place):
+    home, proj = place
+    other = home / "dev/third"
+    other.mkdir(), subprocess.run(["git", "init", "-q", str(other)], check=True)
+    assert run((home, other), "echo secret > ~/.cache/pip/x")[0] == 0
+    (proj / ".git").symlink_to(other / ".git")
+    assert run(place, "cat ~/.cache/pip/x")[0]
+
+
+@real
+def test_a_worktree_has_the_downloads_of_its_main_checkout(place):
+    home, proj = place
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    subprocess.run(["git", "-C", str(proj), "-c", "user.name=a", "-c", "user.email=a@b.c", "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    subprocess.run(["git", "-C", str(proj), "worktree", "add", "-q", str(home / "dev/tree")], check=True)
+    assert run(place, "echo new > ~/.cache/pip/x1")[0] == 0 and run((home, home / "dev/tree"), "cat ~/.cache/pip/x1") == (0, "new\n")
+    (home / "dev/liar").mkdir(), (home / "dev/liar/.git").write_text(f"gitdir: {proj}/.git/worktrees/tree\n")
+    assert run((home, home / "dev/liar"), "cat ~/.cache/pip/x1")[0]
+
+
+@real
+def test_downloads_go_when_their_project_is_quiet(place):
+    home, proj = place
+    boxes = home / ".cache/mentat/box"
+    for name in ("quiet", "used"):
+        (home / "dev" / name).mkdir()
+        assert run((home, home / "dev" / name), "mkdir ~/.cache/pip/ro; echo x > ~/.cache/pip/ro/x; chmod 555 ~/.cache/pip/ro")[0] == 0
+        if name == "quiet":
+            os.utime(next(boxes.iterdir()), (time.time() - 31 * 86400,) * 2)
+    (boxes / "left.old/uv/x").mkdir(parents=True)
+    sietch._tidy.cache_clear()
+    assert run(place, "true")[0] == 0
+    end = time.monotonic() + 10
+    while len(list(boxes.iterdir())) != 2 and time.monotonic() < end:
+        time.sleep(0.05)
+    assert len(list(boxes.iterdir())) == 2 and not list(boxes.glob("*.old"))
 
 
 @real
@@ -1443,9 +1533,8 @@ def _alone(place, command):
     ("../../tools", "mkdir ../../tools && cp $T ../../tools/post-index-change", "cp $P tools/post-index-change"),
     ("", "cp $T s && ln -sf ../../s .git/hooks/post-index-change", "cp $P a/x/s"), ("", "true", "cp /bin/touch a/x/.git/hooks/post-index-change && chmod 100 a/x/.git/hooks/post-index-change"),
     (".later", "true", "mkdir a/x/.later && cp $P a/x/.later/post-index-change"), (".git/own", "mkdir .git/own", "cp $P a/x/.git/own/post-index-change"),
-    ("", "true", "cp $P a/x/.git/hooks/post-index-change && chmod 300 a/x/.git/hooks"), ("$PWD", "true", "cp $P a/x/post-index-change"),
-    ("", "mkdir -p ~/.cache/pip && cd ~/.cache/pip && touch s && chmod +x s && cd - >/dev/null && ln -s ~/.cache/pip/s .git/hooks/post-index-change", "cp $P ~/.cache/pip/s")],
-    ids=["husky", "linked folder", "shared", "linked", "unreadable", "not there yet", "inside .git", "closed folder", "the top", "in the cache"])
+    ("", "true", "cp $P a/x/.git/hooks/post-index-change && chmod 300 a/x/.git/hooks"), ("$PWD", "true", "cp $P a/x/post-index-change")],
+    ids=["husky", "linked folder", "shared", "linked", "unreadable", "not there yet", "inside .git", "closed folder", "the top"])
 def test_a_hook_of_the_person_deeper_down_is_not_replaced(place, hooks, make, change):
     home, proj = place
     (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
