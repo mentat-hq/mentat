@@ -97,14 +97,15 @@ class Store:
 
     def take(self, label: str = "", within: float | None = None) -> int:
         """Keep the files as they are now. The state's number: the time in ms, so none ever comes twice.
-        `within`: seconds after which it gives up, for a slow disk, such as a Windows drive seen from WSL."""
+        `within`: seconds of reading after which it gives up, for a slow disk, such as a Windows drive seen from WSL. What it
+        has read by then is kept, so the next try gets further."""
         if within is None:
             return self._take(label, 30, float("inf"))
         with contextlib.suppress(OSError):
             if 0 <= time.time() - self._slow.stat().st_mtime < REST:
                 raise TooSlow
         try:
-            return self._take(label, within, within)
+            return self._take(label, within / 2, within)
         except TooSlow:
             self.rest()
             raise
@@ -121,9 +122,14 @@ class Store:
 
     def _take(self, label: str, wait: float, within: float) -> int:
         with self._db(wait) as db:
-            top = _Scan(db, self.root, time.monotonic() + within).top
+            start = time.monotonic()
+            top = _Scan(db, self.root, start + within).top
+            self.took = time.monotonic() - start
             n = max(int(time.time() * 1000), 1 + (db.execute("SELECT max(n) FROM state").fetchone()[0] or 0))
-            db.execute("INSERT INTO state VALUES(?, ?, ?)", (n, label[:200], top))
+            if top:
+                db.execute("INSERT INTO state VALUES(?, ?, ?)", (n, label[:200], top))
+        if not top:
+            raise TooSlow
         return n
 
     def tidy(self) -> None:
@@ -140,9 +146,9 @@ class Store:
         with self._db() as db:
             return db.execute("SELECT n, label FROM state ORDER BY n").fetchall()
 
-    def changed(self, a: int, b: int) -> dict[str, tuple[Entry | None, Entry | None]]:
+    def changed(self, a: int, b: int, wait: float = 30) -> dict[str, tuple[Entry | None, Entry | None]]:
         """Each path that differs between two states, with its entry in both. None: it wasn't there."""
-        with self._db() as db:
+        with self._db(wait) as db:
             return _changed(db, a, b)
 
     def back(self, a: int, b: int) -> Back:
@@ -208,7 +214,7 @@ class _Scan:
     link is followed: a program can put one in the place of a folder at any moment."""
 
     def __init__(self, db: sqlite3.Connection, root: Path, until: float):
-        self.until = until
+        self.until, self.top = until, ""       # no top: there was no time for all of it
         self.db, self.files, self.bytes, self.waiting = db, 0, 0, 0
         self.known = dict(db.execute("SELECT id, hash FROM seen").fetchall())
         self.have = {h for h, in db.execute("SELECT hash FROM piece")}
@@ -217,12 +223,16 @@ class _Scan:
         fd = os.open(root, _DIR)
         try:
             with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as self.pool:
-                tree = self._folder(fd, "")
+                try:
+                    tree = self._folder(fd, "")
+                except TooSlow:
+                    tree = None
                 self._keep()
         finally:
             os.close(fd)
-        self.top = self._store(tree)
-        db.executemany("DELETE FROM seen WHERE id=?", [(i,) for i in self.known.keys() - self.now.keys()])
+        if tree is not None:
+            self.top = self._store(tree)
+            db.executemany("DELETE FROM seen WHERE id=?", [(i,) for i in self.known.keys() - self.now.keys()])
         db.executemany("INSERT OR REPLACE INTO seen VALUES(?, ?)", self.now.items() - self.known.items())
 
     def _folder(self, fd: int, at: str) -> list[Entry]:
@@ -457,7 +467,7 @@ def _forget(db: sqlite3.Connection, before: int) -> bool:
     size = db.execute("PRAGMA page_count").fetchone()[0] * db.execute("PRAGMA page_size").fetchone()[0]
     if size > MOST_KEPT and len(n) > 3:
         before = max(before, n[len(n) // 2])
-    elif not n or n[0] > before - 86_400_000:
+    elif n and n[0] > before - 86_400_000 or not n and size <= MOST_KEPT:
         return False
     db.execute("DELETE FROM state WHERE n < ?", (before,))
     used: set[str] = set()
