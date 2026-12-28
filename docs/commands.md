@@ -15,6 +15,7 @@ mentat web [--dir PATH] [--no-open]   the chat as a page, for this folder: a win
 mentat web --app           the same without a terminal, as mentat's icon opens it
 mentat web --boot on|off   start the page with the computer, or no longer
 mentat update              update to the newest release (`mentat try main` runs the newest code beside it)
+mentat update --notes      say what's new in this version
 mentat update --back       go back to the release that was here before the last update
 mentat models              tiers, what fits, what's downloaded
 mentat demo [--reset|--check]   open a small shop with three bugs to try the agent on; --check: which are fixed
@@ -31,7 +32,7 @@ mentat engine [status|start|stop|install|models|get|unload|remove] [NAME]   the 
 mentat try [NUMBER|main]   open one of mentat's own pull requests, or its newest code, beside your mentat; --list shows them
 mentat pr watch NUMBER     wait for a pull request of this folder's GitHub project and say how it ended
 mentat gpu                 who uses the graphics card now, and what waits
-mentat chart FILE          what is in a CSV, TSV or Parquet file, and how to ask for numbers and tests from it
+mentat chart FILE          what is in a CSV, TSV or Parquet file, and how to ask for numbers and tests, or why a measurement goes bad
 mentat loops               started jobs whose result nobody has read yet
 ```
 
@@ -47,6 +48,9 @@ Your settings are in `~/.config/mentat/settings.json`. An option such as
 
 `/help` lists every command and key. The ones you need most: `/mode` (ask, edit, auto, hands-off), `/model`, `/resume` (older chats),
 `/undo`, `/rollback`, `/thoughts` (the model's thinking of the last run), `/paste` (a copied picture) and `/clear` (new chat).
+
+`/rollback` takes back all that the last request did to the project's files, also what commands changed or deleted, and still
+can after you closed mentat ([its limits](security.md)). A file that someone changed since stays as it is.
 
 `/copy` copies the last answer. `/quote` starts your next message with it. `/edit` undoes the last turn and its file
 edits at once, like `/rollback`, and puts your message back in the input to change and send again.

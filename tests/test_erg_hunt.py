@@ -5,7 +5,7 @@ import sys
 import pytest
 from test_erg_search import day, find  # noqa: F401
 
-from mentat.erg import data, duck, layout, search
+from mentat.erg import chart, data, duck, layout, search, why
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
 
@@ -49,6 +49,26 @@ def test_a_sensor_beside_the_measurement_is_no_copy():
     assert not same("temp", "temp recipe") and not same("temp chamber", "temp") and not same("temp_in", "temp_out")
 
 
+def _why(tmp_path, rows, **more):
+    f = tmp_path / "why.csv"
+    f.write_text("\n".join(rows) + "\n")
+    return chart.answer(f, {"chart": "why", "y": "hardness"} | more, tmp_path / "home").text()
+
+
+def test_a_bad_press_with_most_batches_is_not_turned_into_a_good_one(tmp_path, duckdb):
+    """P1 has 70% of the batches and is low, P3 too few to tell. "P2 runs higher than the others" would blame the healthy one."""
+    for seed in range(4):
+        r = random.Random(seed)
+        rows = [f"B{i},{(p := r.choices(['P1', 'P2', 'P3'], (70, 28, 2))[0])},C{r.randint(1, 3)},{100 - 1.5 * (p == 'P1') + r.gauss(0, 1):.3f}" for i in range(400)]
+        assert "lower with press P1 than with P2" in _why(tmp_path, ["batch,press,coater,hardness", *rows]).split("\n")[0]
+
+
+def test_a_number_that_is_filled_twice_is_no_crash(tmp_path, duckdb):
+    r = random.Random(3)
+    rows = [f"P{r.randint(1, 2)},{'' if i not in (50, 55) else i},{r.gauss(100, 1) if i not in (50, 55) else 101:.2f}" for i in range(200)]
+    assert "hardness" in _why(tmp_path, ["press,probe,hardness", *rows])
+
+
 def test_a_lot_is_the_unit_where_every_column_is_a_whole_number(tmp_path, duckdb):
     r = random.Random(4)
     lots = [(1001 + i, r.randint(1, 4), r.randint(1, 3), r.gauss(500, 40)) for i in range(150)]
@@ -59,6 +79,13 @@ def test_a_lot_is_the_unit_where_every_column_is_a_whole_number(tmp_path, duckdb
     assert (about.unit, about.units, about.coded) == ("lot", 150, ["press", "coater"])
 
 
+def test_wild_readings_among_equal_ones_do_not_hide_a_press(tmp_path, duckdb):
+    """More than 80% of the batches have no defect at all, so the usual spread is zero."""
+    r = random.Random(5)
+    rows = [f"P{(p := r.randint(1, 4))},C{r.randint(1, 2)},{40_000 if i == 77 else r.randint(1, 3) * (r.random() < (0.3 if p == 3 else 0.02))}" for i in range(400)]
+    assert "higher with press P3" in _why(tmp_path, ["press,coater,defects", *rows], y="defects").split("\n")[0]
+
+
 def test_one_wild_reading_does_not_turn_the_direction_of_a_press(find):  # noqa: F811
     def row(i, r):
         press = r.choice("123")
@@ -66,6 +93,18 @@ def test_one_wild_reading_does_not_turn_the_direction_of_a_press(find):  # noqa:
     for wild in range(50, 60):
         best = find(row, n=300).finds[0]
         assert best.column == "press" and best.tools[0].name == "P2" and best.tools[0].gap == pytest.approx(-1.5, abs=0.5)
+
+
+def test_what_was_held_fixed_is_said_in_full():
+    f = search.Find("rack", 0.01, 4.0, [], behind="coater", held=["press"])
+    found = search.Result(300, 3, 300, [f], [], 1.0, 300, 0, [], [], [], False, 0)
+    assert "with coater and press held fixed nothing is left of it" in why._doubts("hardness", [], found, "batch")[0]
+
+
+def test_a_number_that_stands_for_no_value_is_named(tmp_path, duckdb):
+    r = random.Random(6)
+    rows = [f"P{r.randint(1, 2)},{1e300 if i == 9 else r.uniform(5, 15):.2f},{r.gauss(100, 1):.2f}" for i in range(200)]
+    assert "count as empty: blend" in _why(tmp_path, ["press,blend,hardness", *rows])
 
 
 def test_a_press_that_mostly_runs_high_and_often_fails_is_low(find):  # noqa: F811
@@ -96,9 +135,43 @@ def test_no_day_or_operator_is_taken_for_the_lot(tmp_path, duckdb):
     assert _whole(tmp_path, "operator,shift,press,hardness", people).unit is None
 
 
+def test_a_press_without_a_date_is_found(tmp_path, duckdb):
+    r = random.Random(2)
+    rows = [f"P{(p := r.randint(1, 4))},C{r.randint(1, 2)},{day(i) if p != 4 else ''},{100 - 1.5 * (p == 4) + r.gauss(0, 1):.2f}" for i in range(400)]
+    said = _why(tmp_path, ["press,coater,made,hardness", *rows])
+    assert "lower with press P4" in said.split("\n")[0] and " rows have no made and stand where they are in the file" in said
+
+
+def test_nothing_to_search_is_not_the_same_everywhere(tmp_path, duckdb):
+    r = random.Random(3)
+    rows = [f"{'old' if i < 90 else 'new'},{day(i)},{100 - i / 25 + r.gauss(0, 1):.2f}" for i in range(200)]
+    assert _why(tmp_path, ["press,made,hardness", *rows]).startswith("Nothing could be searched")
+    assert _why(tmp_path, ["press,made,hardness", *(f"P{i % 7 % 2},{day(i)},100" for i in range(200))]).startswith("hardness is the same everywhere")
+
+
+def test_a_number_written_down_more_and_more_often_is_no_slide(tmp_path, duckdb):
+    r = random.Random(4)
+
+    def rows(slide):
+        for i in range(600):
+            x = r.uniform(5, 15)
+            yield f"P{r.randint(1, 4)},{day(i // 3)},{x if r.random() < i / 600 else ''},{100 - 0.4 * x - slide * i / 600 + r.gauss(0, 0.7):.2f}"
+    said = _why(tmp_path, ["press,made,blend,hardness", *rows(0)])
+    assert "over time" not in said and "blend" in said.split("\n")[0]
+    assert "falls over time" in _why(tmp_path, ["press,made,blend,hardness", *rows(3.5)])
+
+
 def test_the_slope_of_a_mostly_empty_count(find):  # noqa: F811
     best = find(lambda i, r: {"press": r.choice(["P1", "P2"]), "spots": (x := r.randint(1, 20) * (r.random() < 0.15)), "hardness": 100 - 0.5 * x}, n=600).finds[0]
     assert best.column == "spots" and best.line.slope == pytest.approx(-0.5, abs=0.1)
+
+
+def test_a_file_without_dates_and_a_name_that_repeats_say_so(tmp_path, duckdb):
+    r = random.Random(5)
+    lots = [f"L{i},T{r.randint(1, 3)},Q{r.randint(1, 3)},P{(p := r.randint(1, 3))},{i},{100 - 3 * (p == 3) + r.gauss(0, 1):.2f}".replace("T", f"T{w}") for i in range(80) for w in range(4)]
+    said = _why(tmp_path, ["lot,tester,probe,press,run,hardness", *lots])
+    assert "around the same time" not in said and "goes one way all along: run" in said
+    assert "Each row counted on its own, though lot stands on several" in said
 
 
 def test_a_lot_in_numbers_that_is_not_taken_is_named(tmp_path, duckdb):

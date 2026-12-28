@@ -16,8 +16,10 @@ import shutil
 import socket
 import stat
 import subprocess
+import tempfile
 import threading
 import time
+from collections.abc import Collection
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -26,10 +28,12 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
+from . import runsteps
 from .cmdoutput import Output
 from . import bigfile, envrc, outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
 from . import private, secretscan
 from . import themecheck
+from .erg import tool as chart_tool
 from .toolfmt import CALL_TAGS
 
 if TYPE_CHECKING:
@@ -584,6 +588,8 @@ class Workspace:
     tests_ok_at: int | None = None  # len(undo) when a test run last passed: PR create/merge waits for one after edits
     issues_read: list = field(default_factory=list)  # messages and `gh issue ...` output: issue numbers a PR may name
     seen: private.Seen = field(default_factory=private.Seen)  # figures from read files, which no search may hold
+    _data_home: "tempfile.TemporaryDirectory | None" = None
+    data_for: tuple = (None, False)  # a task, and whether there is a data file for it (erg/tool.py)
     prepush_failed_at: int | None = None  # len(undo) when scripts/prepush.sh failed: blocks PR create/merge until fixed
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
     # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.
@@ -593,6 +599,7 @@ class Workspace:
     check_zones: list | None = None  # the same for mentat's own pytest check
     tests_ok_in: dict = field(default_factory=dict)  # {project: its _last_edit when its tests last passed}, in a folder of projects
     edit_reverts: list = field(default_factory=list)  # [{path, why}] edits the harness undid in this task
+    steps: runsteps.Steps | None = None     # the files before and after each step of this run
 
     def final_checks(self, project: str = "") -> dict:
         """Only checks from the current edit epoch (plus any checks injected without an epoch). Of one project: its own
@@ -960,6 +967,26 @@ class Workspace:
                 body += f"\nThis is a big file: call outline(path='{path}') to find the part you need instead of paging."
         return body
 
+    def chart(self, path: str, what: str | dict | None = None, **flat) -> str:
+        """An answer about a data file (erg/tool.py). A ghost chat's copy of the file goes with the chat. flat: the question's fields beside the path."""
+        p = self.path(path)
+        if self.worktree is not None and self.home is not None and not p.exists() and p.is_relative_to(self.root):
+            p = (self.home / p.relative_to(self.root)).resolve()   # data is rarely in git, so the worktree lacks it
+            if self.access is not None:
+                self.access.check(p, self.ui)
+            elif not p.is_relative_to(self.home):
+                raise PermissionError(f"{path} is outside the project folder")
+        what = what or flat or None
+        if self.ghost and self._data_home is None:
+            for old in Path(tempfile.gettempdir()).glob("mentat-data-*"):   # of a ghost chat that was killed
+                if old.stat().st_uid == os.getuid() and time.time() - old.stat().st_mtime > 86400:
+                    shutil.rmtree(old, ignore_errors=True)
+            self._data_home = tempfile.TemporaryDirectory(prefix="mentat-data-")
+        home = Path(self._data_home.name) if self._data_home else None
+        text = chart_tool.reply(p, what, home, lambda: self.cancel is not None and self.cancel.is_set(), self.ui.info, getattr(self, "in_worker", False))
+        private.read(self.seen, p, text)
+        return text
+
     def outline(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
         if bigfile.size(p) > bigfile.LIMIT:
@@ -1095,6 +1122,7 @@ class Workspace:
               "line": next((n for n, (a, b) in enumerate(zip(was, now), 1) if a != b), min(len(was), len(now)) + 1),
               "added": sum(x.startswith("+") for x in diff), "removed": sum(x.startswith("-") for x in diff)})
 
+    @runsteps.step
     def _write(self, p: Path, new: str) -> str:
         started = self.root
         data = p.read_bytes() if p.exists() else None
@@ -1133,6 +1161,8 @@ class Workspace:
             if self.root != started and (p == started or started in p.parents):
                 p = self.root / p.relative_to(started)  # the write lands in the new worktree
                 p = p if linked else p.resolve()
+            if self.steps is not None:
+                self.steps.begin(self)
         p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
@@ -1357,6 +1387,7 @@ class Workspace:
         sep = "" if not old or old.endswith("\n") else "\n"
         return self._write(p, old + sep + content) + note
 
+    @runsteps.step
     def run_command(self, command: str, timeout: int | None = None, _ask: str = "", _reach: tuple[str, ...] = ()) -> str:
         """Run a shell command after approval. `_ask`, the reason, forces the approval card (after a command that ran
         without one, in the write-sandbox, tried to write outside the allowed folders). `_reach`: it still runs in the
@@ -1498,6 +1529,8 @@ class Workspace:
                 return NOT_STARTED
             if not approved:
                 return "NOT RUN: the person declined this command. Nothing happened."
+            if self.steps is not None and not isinstance(self.ui.sandbox, ReadOnly):     # that one can't write
+                self.steps.begin(self)
             try:
                 limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
             except (TypeError, ValueError):
@@ -1847,11 +1880,12 @@ class Workspace:
     def rules_for(self, rules: str) -> str:
         return worktree_mod.strip_git_rules(rules, self.asked, self.target_branch) if self.use_worktree else rules
 
-    def _undo_one(self) -> tuple[str, bool]:
-        """Take the last edit back: its file, and False when that was left alone, since someone changed it after the edit."""
+    def _undo_one(self, skip: Collection[str] = ()) -> tuple[str, bool | None]:
+        """Take the last edit back: its file, and False when that was left alone, since someone changed it after the edit.
+        None: it is in `skip`, the edit is only forgotten."""
         p, old = self.undo[-1]
         before, after = self.undo_raw.get(len(self.undo) - 1, (None if old is None else old.encode(), ...))
-        same = after is ... or _on_disk(p) == after
+        same = None if self.rel(p) in skip else after is ... or _on_disk(p) == after
         done = same and _put(self.places.get(p, p.resolve()), before)   # first: on a full disk this raises, and the edit can still be undone
         self.undo.pop()
         self.undo_raw.pop(len(self.undo), None)
@@ -1866,19 +1900,22 @@ class Workspace:
     def undo_last(self) -> str | None:
         return self._undo_one()[0] if self.undo else None
 
-    def undo_to(self, n: int) -> tuple[list[str], str]:
-        """Take back every edit after the first n: the files put back, and a note on those left alone."""
+    def undo_all(self, n: int, skip: Collection[str] = ()) -> tuple[list[str], list[str], str]:
+        """Take back every edit after the first n: the files put back, those left alone, and what stopped it."""
         failed, files = "", {}   # the earliest edit of a file says how it ended
         while len(self.undo) > n:
             try:
-                rel, done = self._undo_one()
+                rel, done = self._undo_one(skip)
             except OSError as e:
                 failed = f"could not undo the edit of {self.rel(self.undo[-1][0])}: {e.strerror or e}. Try again when that is solved"
                 break
             files[rel] = done
-        left = [f for f, done in files.items() if not done]
-        return ([f for f, done in files.items() if done],
-                "; ".join(x for x in (f"kept {', '.join(left)}, changed after mentat's edit" if left else "", failed) if x))
+        return [f for f, done in files.items() if done], [f for f, done in files.items() if done is False], failed
+
+    def undo_to(self, n: int) -> tuple[list[str], str]:
+        """undo_all, with a note on what is not back."""
+        done, left, failed = self.undo_all(n)
+        return (done, "; ".join(x for x in (f"kept {', '.join(left)}, changed after mentat's edit" if left else "", failed) if x))
 
     def forget_edits(self) -> None:
         self.undo.clear()

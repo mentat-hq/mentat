@@ -56,6 +56,17 @@ def test_the_text_of_a_release():
     assert rn.text([], pulls, LIST, set()).startswith("### Changed\n- Dark cards (#1)\n- A refactor (#3)\n- Half done (#5)\n\n<details>")
 
 
+def test_a_new_feature_says_where_it_is():
+    notes = {p.stem: rn.parse(p.read_text(encoding="utf-8")) for p in FILES}
+    assert [t for t, n in notes.items() if n.kind == "new" and not n.where] == [], "a new feature needs `where:` (notes/README.md)"
+
+
+def test_all_words_for_the_page():
+    notes = [rn.parse(x) for x in ("kind: new\ntop: yes\nwhere: terminal\n\nBig\nWords.\n- point", "kind: new\nready: no\n\nSecret", "kind: security")]
+    assert rn.row("1.2", "2026-12-29", notes) == {"version": "1.2", "date": "2026-12-29", "security": True, "notes": [
+        {"topic": "", "kind": "new", "top": True, "title": "Big", "text": "Words.", "points": ["point"], "where": "terminal", "pull": 0}]}
+
+
 def test_the_short_text_for_the_terminal():
     notes = [rn.parse(x) for x in ("kind: fixed\n\nStays", "kind: better\n\nFaster\nMuch.", "kind: new\ntop: yes\n\nBig", "kind: new\nready: no\n\nSecret", "kind: security")]
     assert rn.short(notes) == f"{rn.SAFER}\nWhat's new:\n  - Big\n  - Faster\nFixed:\n  - Stays\n"

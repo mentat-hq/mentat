@@ -17,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, trace, updates, windows
+from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, trace, undostore, updates, windows
 from .erg import duck
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect, detect_os
@@ -656,6 +656,25 @@ def _news() -> None:
             print("\n" + "\n".join(f"  {line}" for line in news) + f"\n  More: {release.notes(__version__)}\n")
     except (OSError, ValueError):  # no file, or signs that this terminal can't show: the update itself went well
         return
+
+
+def cmd_news(args: argparse.Namespace) -> int:
+    """The words of What's new on the page."""
+    news = updates.news()
+    if not news:
+        bad("only a mentat that came from a release says what is new in it")
+        return 1
+    print(f"What's new in mentat {__version__}, {news['date']}")
+    if news["security"]:
+        print("This release has security fixes.")
+    for kinds, title in ((("new",), "New"), (("better", "fixed"), "Better and fixed"), (("know",), "Good to know")):
+        if some := [n for n in news["notes"] if n["kind"] in kinds]:
+            print(f"\n{title}")
+            for n in some:
+                print("\n".join([f"  - {n['title']}", *(f"    {line}" for line in (n["text"], *n["points"]) if line)]))
+    if page := updates.notes():
+        print(f"\nTo share it: {page}")
+    return 0
 
 
 def cmd_update(args: argparse.Namespace) -> int:
@@ -1322,6 +1341,7 @@ def build_parser() -> argparse.ArgumentParser:
     up = sub.add_parser("update", help="update mentat to the newest release")
     up.add_argument("--ext-only", action="store_true", help="only what follows a new version: the app entry, the models")
     up.add_argument("--back", action="store_true", help="go back to the release that was here before the last update")
+    up.add_argument("--notes", action="store_const", dest="func", const=cmd_news, help="only say what's new in this version")
     up.add_argument("--dry-run", action="store_true")
     up.set_defaults(func=cmd_update)
 
@@ -1519,6 +1539,7 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     if not getattr(args, "dry_run", False):  # that one changes nothing
         ownfolders.close()
+        undostore.forget_old()
     prev_term = None
     if hasattr(signal, "SIGTERM"):
         try:

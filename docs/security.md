@@ -93,8 +93,20 @@ what a command gets hold of, each night and on changes to the sandbox. Its log h
 | doesn't get those of the cloud tools, package registries and databases that mentat knows (`_ACCOUNTS`). Settings that say where packages come from stay, with the passwords and tokens that mentat finds in them taken out. When such a tool misses its sign-in, a card can offer to run that command with it | `test_no_sign_in_for_cloud_tools_registries_and_databases`, `test_where_packages_come_from_stays_without_the_sign_in`, `test_a_cloud_tool_gets_its_sign_in_after_a_yes` |
 | gets no variable whose name or value looks like it holds a key, except the ones your project's `.envrc` sets | `test_no_variable_brings_a_sign_in`, `test_paths_held::test_a_key_is_known_by_its_value` |
 | can't change git's hooks and settings, which could start a program outside later | `test_commands_cannot_change_what_git_starts`, `test_a_repository_that_a_command_makes_starts_nothing` |
-| can't quietly change a script that your `.envrc` names: direnv then asks you to allow the `.envrc` again, as after a change of its own | `test_a_changed_script_needs_a_new_yes`, `test_a_program_left_running` in `test_envrc.py` |
+| is noticed when it changes your `.envrc` or a script in your project that the `.envrc` names: direnv then asks you to allow it again. mentat looks after each command, and about five times a second while a program runs on. The limits are below | `test_a_changed_script_needs_a_new_yes`, `test_ways_to_write_it`, `test_the_old_text_comes_back`, `test_a_program_left_running` in `test_envrc.py` |
 | has no rights over the sandbox itself, also when mentat runs as root | `test_a_command_has_no_rights_over_its_sandbox`, `test_sietch_inventory::test_nothing_unexpected_in_reach` |
+
+**What a `.envrc` loads.** mentat goes by the names of files in its text, and in the shell scripts that those are, not by how they are
+started (`envrc.py`). It doesn't see:
+
+- a change that a running program takes back before mentat looks again
+- what is loaded without a file's name, such as `use nix`, `make` or `npm run`, or under a name that is put together while it runs
+- what a script in another language loads, or one of the system's own under `/usr` or `/etc`
+- data such as `.json`, unless the line loads it, and the value of a variable that none of these scripts uses, unless mentat knows that
+  shells or tools run it (`_USED`, such as `BASH_ENV`)
+- a file without its folder in front in a script outside your project, unless `source` or a shell stands before it
+- a `*` on a line that loads nothing, or with more than two folders of that kind
+- anything past the first 500 files, or the first 200 KB or 5,000 names of one, and a change in a file over 5 MB that leaves its times
 
 **Git beside the sandbox.** mentat itself runs a plain `git push`, `git fetch` or a `gh` command from a fixed list (`_GH`, which has
 `pr merge` too) when every remote is a repository you trust. A script can't call this, and push hooks still run in the sandbox: `signin.py`,
@@ -139,6 +151,10 @@ SSH hosts have their own rules: [Working on other machines over SSH](ssh.md).
   it start, and it needs Linux or WSL. Where only the package is missing, `mentat sietch on` installs it.
 - **Judge what you approve.** A yes on a card runs that command with your rights.
 
-Undo puts back the files that mentat edited, not what a command did.
+Undo has limits. `/undo` puts back the files that mentat edited, not what a command did. `/rollback` also takes back what commands
+changed or deleted in the project, but not outside it. In a folder without git, mentat keeps copies of the files for that, for 5 days
+in `~/.local/share/mentat/undo`, which only you can read and Sietch hides. It leaves out `.git`, installed packages (`node_modules`,
+`.venv`), files over 10 MB, home folders, very big projects and ghost chats, and says when something can't be put back. What you
+save yourself while a command runs counts as the command's.
 
 Found a way around any of this? [Report it privately](../SECURITY.md), please, not in an issue.

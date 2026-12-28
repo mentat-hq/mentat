@@ -36,7 +36,8 @@ from .startopts import starts_program
 MASK = "••••"
 _ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
 _SECRET_DIRS = (".ssh", ".aws", ".gnupg", ".azure", ".kube", ".config/gcloud", ".docker", ".password-store",
-                ".config/gh", ".config/vastai", ".oci", ".config/mentat")  # the last: mentat's own settings and approvals
+                ".config/gh", ".config/vastai", ".oci",
+                ".config/mentat", ".local/share/mentat/undo")  # the last two: mentat's own settings and approvals, and what files once held
 _SECRET_FILES = (".netrc", ".git-credentials", ".pgpass", ".npmrc", ".pypirc")
 _SECRET_NAMES = re.compile(r"^(id_(rsa|dsa|ecdsa|ed25519)(_sk)?|.*\.(pem|key|p12|pfx|kdbx|keystore|jks))$", re.I)
 _ENV_SAFE_SUFFIXES = (".example", ".sample", ".template", ".dist", ".defaults")
@@ -168,7 +169,7 @@ class Access:
         self.env_seen: set[Path] = set()  # .env files elsewhere that the person let mentat read: masked too
         self._direnv: dict[str, str] | None = None
         self._direnv_key: tuple | None = None
-        self._direnv_ok = False
+        self._direnv_ok = 0
 
     # ---------- persisted settings ----------
 
@@ -461,7 +462,7 @@ class Access:
             return None
         key, before = (str(envrc), envrc.stat().st_mtime), self._direnv_ok
         self._direnv_ok = envrc_files.allowed(envrc)
-        if key != self._direnv_key or self._direnv_ok and not before:
+        if key != self._direnv_key or self._direnv_ok and self._direnv_ok != before:  # a new yes can be for a changed script
             self._direnv_key, self._direnv, self._secrets = key, None, None
             try:
                 out = subprocess.run([exe, "exec", str(self.root), "env", "-0"], capture_output=True,

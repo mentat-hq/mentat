@@ -1,4 +1,5 @@
 kind: better
+where: project-files
 covers: 1415
 
 Tabs and VS Code's shortcuts

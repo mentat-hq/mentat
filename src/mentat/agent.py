@@ -30,6 +30,7 @@ from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
 from . import steer as steer_mod
 from .requestchat import RequestInChat, ask, saved_message
+from . import runsteps
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
@@ -68,7 +69,7 @@ from .workspace import (
     HEARTBEAT_SECONDS,
     Identity,
     MAX_TOOL_OUTPUT,  # noqa: F401 (re-exported)
-    Workspace,
+    Workspace, chart_tool,
     _OWN_SRC,
     add_commit_trailer,
     command_env,
@@ -546,7 +547,7 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
         ok = first.startswith(("created", "updated"))
         status = "ok" if ok else ("declined" if "rejected" in first else "failed")
         return {"kind": "edit", "what": str(args.get("path", "")), "status": status, "detail": first[:80]}
-    return None
+    return chart_tool.entry(args, result) if name == "chart" else None
 
 
 def with_tip(result: str, tip: str) -> str:
@@ -1274,6 +1275,7 @@ class Agent:
         raw_msgs = [m for m in saved if isinstance(m, dict) and "role" in m]
         self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
         self.chat_record.load()
+        self.checkpoints = runsteps.turns(self)
         return len(self.messages) - 1
 
     def _system(self) -> None:
@@ -1398,7 +1400,7 @@ class Agent:
             ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
         slim = switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
-        return slim if self.condensing else self.push.tools(slim)
+        return chart_tool.add(slim if self.condensing else self.push.tools(slim), self.ws, task_text)
 
     def _on_reroot(self) -> None:
         if getattr(self, "messages", None) and (len(self.messages) <= 1 or not ctxguard.swa_trim_enabled()):
@@ -1825,13 +1827,18 @@ class Agent:
         """Roll back all file edits and conversation messages from the last turn."""
         if not self.checkpoints:
             return "no checkpoint to restore"
-        msg_idx, undo_idx = self.checkpoints.pop()
-        reverted, note = self.ws.undo_to(undo_idx)
-        note = f"; {note}" if note else ""
-        self.messages = self.messages[:msg_idx or None]  # 0: guards.condense took its messages
+        msg_idx, undo_idx = self.checkpoints[-1]
+        try:
+            reverted, note = runsteps.back(self.ws, self.messages[msg_idx:] if msg_idx else [], undo_idx)
+        except runsteps.NotAll as e:
+            return f"not everything is back yet, so /rollback again when this is solved: {e}"
+        self.checkpoints.pop()
+        # 0: guards.condense took its messages, and with them the states
+        note = "".join(f"; {x}" for x in (note, "" if msg_idx else runsteps.GAP) if x)
+        self.messages = self.messages[:msg_idx or None]
         self.save_session()
         if reverted:
-            return f"rolled back turn (reverted {', '.join(reverted)}{note})"
+            return f"rolled back turn (reverted {runsteps.named(reverted)}{note})"
         return f"rolled back last turn (no file edits to revert{note})"
 
     @staticmethod
@@ -1964,6 +1971,10 @@ class Agent:
             return self._after_cancel()
         finally:
             self._finish_trace(end, sys.exc_info()[1])
+            if self.ws.steps is not None and not getattr(self.ws, "in_worker", False):
+                self.ws.steps.save = self.save_session     # not before: a chat in the middle of a run isn't whole
+                self.ws.steps.finish()
+                self.ws.steps = None
             if self.owns_cancel:
                 self.cancel.clear()
             with self.steer_lock:
@@ -1992,6 +2003,8 @@ class Agent:
             user_msg["images"] = images
         if self.next_mid:
             user_msg["mid"], self.next_mid = self.next_mid, None
+        if self.session_file and not self.incognito and not getattr(self.ws, "in_worker", False):
+            self.ws.steps = runsteps.Steps(user_msg.setdefault("steps", []))
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
         loops = LoopGuard()
@@ -2242,9 +2255,9 @@ class Agent:
                     elif name in ("replace_in_file", "replace_lines", "write_file", "append_file", "run_command"):
                         last_read_key = None
                         reads.edited(safe_args.get("path"))
-                src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name in ("read_file", "search", "outline") else None
+                src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name in ("read_file", "search", "outline", "chart") else None
                 result = self.access.mask(result, src)
-                result = fit_result(name, result)
+                result = chart_tool.hint(name, safe_args, self.ws, fit_result(name, result))
                 if bnote:
                     trip("build_repeat")
                     result = with_tip(result, bnote)
@@ -2667,7 +2680,7 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
             return
     ok, note = rewind_mod.rewind(agent, orchestrator, i, "keep" if code == "keep" else "rollback")
     if not ok:
-        ui.emit({"type": "error", "text": f"Couldn't roll the files back, nothing changed: {note}"})
+        ui.emit({"type": "error", "text": note if note.startswith("Not everything") else f"Couldn't roll the files back, nothing changed: {note}"})
         return
     ui.emit({"type": "rewound", "messages": agent._visible_messages(), "text": text,
              "images": entry.get("images") or [], "note": note, "chat": agent.chat_record.view()})

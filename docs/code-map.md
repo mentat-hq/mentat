@@ -18,7 +18,7 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 | Getting a stuck model going: no progress, silence, bad tool calls, early stops | `churn.py`, `editpush.py`, `silence.py`, `badcalls.py`, `nudges.py` |
 | Messages while it works, Stop | `steer.py`, `stopping.py`, `typedanswer.py` |
 | Tests and lint after edits, taking back an edit that broke something | `checks.py`, `focused.py`, `edittx.py` |
-| Worktrees, undo, editing an earlier message | `worktree.py`, `worktrees.py`, `rewind.py` |
+| Worktrees, undo, editing an earlier message | `worktree.py`, `worktrees.py`, `rewind.py`, `runsteps.py`, `undostore.py` |
 | What belongs to one chat, changing chats | `chatrecord.py`, `chatswitch.py`, `chatdates.py` |
 | Pull request text, waiting for a pull request, open jobs | `prtext.py`, `prwatch.py`, `loops.py`, `donegate.py` |
 | Message types between agent and page | `events.json`, checked by `tests/test_events.py` |
@@ -103,7 +103,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 
 ## Data
 
-`src/mentat/erg/` reads data files and SQL Server and computes statistics, chart points and the text of a chart (`mentat chart`, docs/group-comparison.md). Nothing in the chat uses it yet.
+`src/mentat/erg/` reads data files and SQL Server and computes statistics, chart points and the text of a chart (`mentat chart`, docs/group-comparison.md). `why.py` answers which step, tool or number is behind a measurement, from `layout.py` (what the columns are), `search.py` and `slide.py`; `bench/erg/` counts how often it is wrong. Nothing in the chat uses it yet.
 
 ## Tests and tools
 

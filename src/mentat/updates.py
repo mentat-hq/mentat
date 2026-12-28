@@ -49,8 +49,17 @@ def out() -> str:
     return version if version and release.newer(version, __version__) and version != release.gone_back_from() and _may() else ""
 
 
+def news() -> dict | None:
+    """What's new in this mentat: {date, security, notes}, written by scripts/release_notes.py. Only a release has the file."""
+    try:
+        got = json.loads((Path(__file__).parent / "news.json").read_text(encoding="utf-8"))
+        return got if [n["kind"] for n in got["notes"]] else None
+    except (OSError, ValueError, LookupError, TypeError):
+        return None
+
+
 def notes() -> str:
-    """The web page that says what's new in this mentat, or "" if it has none or mentat is offline."""
+    """The same as a web page, for sharing, or "" if it has none or mentat is offline."""
     return release.notes(__version__) if release.installed() and not offline.is_on() else ""
 
 

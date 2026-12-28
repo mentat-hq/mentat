@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from mentat import agent, banner, offline, release, settings, updates, windows
+from mentat import agent, banner, cli, offline, release, settings, updates, windows
 
 
 @pytest.fixture
@@ -74,6 +74,22 @@ def test_only_a_release_has_notes_and_not_offline(asked, monkeypatch):
     monkeypatch.setattr(offline, "is_on", lambda: False)
     monkeypatch.setattr(windows, "own_source", lambda: None)
     assert updates.notes() == ""
+
+
+def test_what_is_new_in_this_one_comes_with_it_and_works_offline(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(updates, "__file__", str(tmp_path / "updates.py"))
+    monkeypatch.setattr(offline, "is_on", lambda: True)
+    file, note = tmp_path / "news.json", {"topic": "a", "kind": "new", "title": "Tabs", "text": "Several files.", "points": ["Alt+1 is the first."]}
+    for raw in (None, "", "[1]", "7", '{"notes": []}', '{"notes": [1]}', "{}"):  # no release, or a build that went wrong
+        if raw is not None:
+            file.write_text(raw)
+        assert updates.news() is None
+    assert cli.main(["update", "--notes"]) == 1 and "only a mentat that came from a release" in capsys.readouterr().out
+    news = {"date": "2026-12-29", "security": True, "notes": [note, {**note, "kind": "fixed", "title": "Typed text stays", "text": "", "points": []}]}
+    file.write_text(json.dumps(news))
+    assert updates.news() == news and cli.main(["update", "--notes"]) == 0
+    assert capsys.readouterr().out == (f"What's new in mentat {cli.__version__}, 2026-12-29\nThis release has security fixes.\n\nNew\n  - Tabs\n    Several files.\n    Alt+1 is the first.\n"
+                                       "\nBetter and fixed\n  - Typed text stays\n")
 
 
 def test_the_release_that_was_gone_back_from_is_not_offered_again(asked):
