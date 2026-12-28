@@ -147,9 +147,9 @@ def printed(seen: Seen, command: str, text: str) -> None:
 
 
 def _values(words: list[str], short: str, *names: str) -> list[str]:
-    """What these options of a command were given: -b TEXT, --body TEXT, --body=TEXT."""
-    return [w.partition("=")[2] if w.startswith("--") and "=" in w else after for w, after in zip(words, [*words[1:], ""])
-            if w in names or w.partition("=")[0] in names and w.startswith("--") or short and re.fullmatch(f"-[{short}]", w)]
+    """What these options of a command were given: -b TEXT, --body TEXT, --body=TEXT, -bTEXT, -db TEXT."""
+    return [m[1] for w in words if short and (m := re.fullmatch(f"-[defw]*[{short}]=?(.+)", w, re.S))] + [w.partition("=")[2] if w.startswith("--") and "=" in w else after for w, after in zip(words, [*words[1:], ""])
+            if w in names or w.partition("=")[0] in names and w.startswith("--") or short and re.fullmatch(f"-[defw]*[{short}]", w)]
 
 
 def _given(command: str) -> list[str]:
