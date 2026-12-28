@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -398,16 +399,24 @@ def test_a_start_killed_while_it_is_turned_on_doesnt_look_turned_off(pc, monkeyp
 
 # ---------- the window ----------
 
+def _went(browser):
+    """Where the stand-in browser was sent. It writes that down after its fetch, and open_window waits only for the fetch."""
+    file, end = browser.with_name(browser.name + ".went"), time.monotonic() + 10
+    while not (file.exists() and file.read_text()) and time.monotonic() < end:
+        time.sleep(0.02)
+    return file.read_text()
+
+
 def test_the_browser_gets_the_address_and_the_command_line_does_not(pc):
     pc.fake("chromium", BROWSER)
     pc.fake("xdg-open", BROWSER)
     assert starter.open_window(ADDRESS, False)
     (words,) = pc.log("chromium")
     assert words[0].startswith("--app=http://127.0.0.1:") and "the-code" not in str(words) and pc.log("xdg-open") == []
-    assert (pc.bin / "chromium.went").read_text() == ADDRESS
+    assert _went(pc.bin / "chromium") == ADDRESS
     (pc.bin / "chromium").unlink()
     assert starter.open_window(ADDRESS, False)  # a tab in the browser they use
-    assert (pc.bin / "xdg-open.went").read_text() == ADDRESS and "the-code" not in str(pc.log("xdg-open"))
+    assert _went(pc.bin / "xdg-open") == ADDRESS and "the-code" not in str(pc.log("xdg-open"))
 
 
 def test_another_account_that_reads_the_command_line_gets_nothing(pc, monkeypatch):
