@@ -53,6 +53,7 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 | The agent behind the page, what the page may ask it (`_from_page`) | `webhost.py` |
 | Projects, files and changes, settings, engine and updates, notifications | `webprojects.py`, `webfiles.py`, `websettings.py`, `webengine.py`, `webnotify.py` |
 | Saving from the editor | `filesave.py` |
+| The terminal: your shell in the sandbox, the button to your own terminal | `terminal.py`, `ownterminal.py` |
 | What it remembers between starts | `webstate.py` |
 | The icon in your apps, the start with the computer | `starter.py` |
 | The window: tabs, file tree, editor, menus | `ui/src/app/` |
