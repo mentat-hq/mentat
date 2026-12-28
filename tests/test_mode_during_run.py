@@ -69,8 +69,12 @@ def chat(tmp_path):
         def click_ask(self):
             _send(feed, {"type": "set_mode", "mode": "ask"})
 
-        def stop(self):
+        def cancel(self):
             _send(feed, {"type": "cancel"})
+            _until(lambda: orch.cancel.is_set() or not orch.busy)   # before the model answers, or it takes one more step
+
+        def stop(self):
+            self.cancel()
             go.release()
             _until(lambda: not orch.busy)
             while go.acquire(blocking=False):
@@ -82,7 +86,7 @@ def chat(tmp_path):
     it = Chat()
     it.main, it.orch, it.front, it.workers = main, orch, front, workers
     yield it
-    _send(feed, {"type": "cancel"})
+    it.cancel()
     go.release(50)
     _until(lambda: not orch.busy)
     _send(feed, {"type": "quit"})
