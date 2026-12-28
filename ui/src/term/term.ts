@@ -1,14 +1,28 @@
 // The screen of the terminal (app/Terminal.tsx), as a file of its own: xterm.js comes with the first one that is opened.
 // What a program prints is untrusted: it gets no links of its own making, no clipboard, no title and no colours of the page.
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
 import { Terminal } from "@xterm/xterm";
 import type { ILink, ITheme } from "@xterm/xterm";
 import sheet from "@xterm/xterm/css/xterm.css";
+import { isKey } from "../shared/keys";
+import { Runs } from "./runs";
+import type { Mark } from "./runs";
+export type { Mark };
 
-export interface Opts { onKeys: (text: string) => void; onSize: (rows: number, cols: number) => void; onLink: (url: string, meant: boolean) => void }  // meant: with Ctrl, or Cmd on a Mac
+export interface Opts {
+  onKeys: (text: string) => void;
+  onSize: (rows: number, cols: number) => void;
+  onLink: (url: string, meant: boolean) => void;  // meant: with Ctrl, or Cmd on a Mac
+  onMark: (mark: Mark | null) => void;
+  onCopied: () => void;  // the output of the marked command
+  onFound: (count: string) => void;
+}
+const FOUND = 1000;  // places that are marked and counted at most
 const URL_IN = /https?:\/\/[^\s"'<>`\\^{|}]+/gi, ENDS = /[.,;:!?)\]]+$/;
 
 const probe = document.createElement("i"), dot = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+const MAC = navigator.platform.startsWith("Mac");
 const isLight = (): boolean => document.body.classList.contains("vscode-light");
 /** A colour of the page as #rrggbb: xterm reads neither var() nor color-mix(). */
 function hex(css: string): string {
@@ -18,6 +32,8 @@ function hex(css: string): string {
   dot.fillRect(0, 0, 1, 1);
   return "#" + [...dot.getImageData(0, 0, 1, 1).data].slice(0, 3).map((n) => n.toString(16).padStart(2, "0")).join("");
 }
+/** The same, outside theme(). */
+function hexOf(css: string): string { document.body.append(probe); const is = hex(css); probe.remove(); return is; }
 /** Calm, for long hours: each colour is mixed with the text's, bright ones are as the others, black is the quiet grey. */
 function theme(): ITheme {
   document.body.append(probe);
@@ -41,7 +57,13 @@ export class Screen {
   private readonly term: Terminal;
   private readonly fitter = new FitAddon();
   private readonly box: HTMLElement;
+  private readonly copied: Opts["onCopied"];
+  private readonly found: Opts["onFound"];
   private mute = 0;
+  private readonly finder = new SearchAddon({ highlightLimit: FOUND });
+  private readonly runs: Runs;
+  private sought = "";
+  private finding = false;  // the find line is open
   private last = false;  // the last line was in view before a change of size
 
   constructor(box: HTMLElement, opts: Opts) {
@@ -49,21 +71,29 @@ export class Screen {
     const css = new CSSStyleSheet();
     css.replaceSync(sheet);
     document.adoptedStyleSheets = [css, ...document.adoptedStyleSheets];
-    this.term = new Terminal({ allowTransparency: true, cursorBlink: false, cursorInactiveStyle: "outline", fontFamily: getComputedStyle(box).fontFamily, fontSize: 12.5, lineHeight: 1.2,
+    this.term = new Terminal({ allowProposedApi: true, allowTransparency: true, cursorBlink: false, cursorInactiveStyle: "outline", fontFamily: getComputedStyle(box).fontFamily, fontSize: 12.5, lineHeight: 1.2,
       fontWeightBold: "normal", minimumContrastRatio: 4.5, scrollback: 5000, theme: theme() });
     this.term.loadAddon(this.fitter);
+    this.term.loadAddon(this.finder);
+    this.found = opts.onFound;
+    this.finder.onDidChangeResults(({ resultIndex: i, resultCount: n }) => {
+      const all = n >= FOUND ? `${n}+` : String(n);
+      opts.onFound(!this.sought ? "" : !n ? "none" : i < 0 ? all : `${i + 1} of ${all}`);
+    });
     for (const id of [8, 52]) this.term.parser.registerOscHandler(id, () => true);
     for (const id of [4, 10, 11, 12]) this.term.parser.registerOscHandler(id, (what) => !what.includes("?"));  // it may ask for a colour, not set one
     this.term.registerLinkProvider({ provideLinks: (y, done) => { done(this.links(y, opts.onLink)); } });
-    this.term.attachCustomKeyEventHandler((e) => !this.copies(e));
+    this.copied = opts.onCopied;
+    this.runs = new Runs(this.term, { screen: () => box.querySelector<HTMLElement>(".xterm-screen"), show: opts.onMark, busy: () => this.finding });
+    this.term.attachCustomKeyEventHandler((e) => !this.copies(e) && !this.goes(e));
     // What xterm answers to a program by itself comes this way too: not to the questions in old output that is only drawn again.
-    this.term.onData((text) => { if (!this.mute) opts.onKeys(text); });
+    this.term.onData((text) => { if (this.mute) return; if (this.runs.chosen) this.runs.drop(); opts.onKeys(text); });
     this.term.onResize(({ rows, cols }) => opts.onSize(rows, cols));
     this.term.onRender(() => { if (this.last) requestAnimationFrame(() => { if (this.last) this.toEnd(); }); });
     this.term.open(box);
     new ResizeObserver(() => this.fit()).observe(box);
     let light = isLight();
-    new MutationObserver(() => { if (light !== isLight()) { light = !light; this.term.options.theme = theme(); } }).observe(document.body, { attributeFilter: ["class"] });
+    new MutationObserver(() => { if (light !== isLight()) { light = !light; this.term.options.theme = theme(); if (this.sought) this.find(this.sought); } }).observe(document.body, { attributeFilter: ["class"] });
     this.fit();
   }
 
@@ -83,9 +113,45 @@ export class Screen {
     if (old) this.mute++;
     this.term.write(text, () => { if (old) this.mute--; done(); });
   }
-  clear(): void { this.term.reset(); }
+  clear(): void { this.runs.clear(); this.term.reset(); }
   /** Without signs that aren't text: one of them could end the pasting early, and the rest would count as typed. */
   paste(text: string): void { this.term.paste(text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, "")); }
+
+  // ---- finding ----
+  /** The chosen text when it is within one line. */
+  get chosen(): string { const text = this.term.getSelection(); return text.includes("\n") ? "" : text; }
+  /** The newest place with this text, or with `by` the one before (-1) or after (1) the present one. "": no longer. */
+  find(text: string, by = 0): void {
+    this.sought = text; this.finding = true;
+    this.runs.drop();
+    if (!by) this.finder.clearDecorations();
+    if (!text) { this.found(""); return; }
+    if (!by) this.term.clearSelection();
+    const own = "var(--vscode-foreground)", back = hexOf(`color-mix(in srgb, ${own} 22%, var(--vscode-sideBar-background))`), edge = hexOf("var(--mode-accent)");
+    const decorations = { matchBackground: back, activeMatchBackground: back, activeMatchBorder: edge, matchOverviewRuler: back, activeMatchColorOverviewRuler: edge };
+    if (by > 0) this.finder.findNext(text, { decorations }); else this.finder.findPrevious(text, { decorations });
+    const at = this.term.getSelectionPosition()?.start.y;
+    if (at !== undefined && at - this.term.buffer.active.viewportY < 3) this.term.scrollLines(-3);  // the find line lies over these rows
+  }
+
+  stopFind(): void { this.sought = ""; this.finding = false; this.finder.clearDecorations(); }
+
+  // ---- commands ----
+  over(y: number | null, atOnce = false): void { this.runs.over(y, atOnce); }
+  stay(): void { this.runs.stay(); }
+  /** The output of the marked command. */
+  copy(): void {
+    const text = this.runs.text();
+    if (text) void navigator.clipboard.writeText(text).then(this.copied, () => {});
+  }
+  private goes(e: KeyboardEvent): boolean {
+    if (e.shiftKey || e.altKey || !e.type.endsWith("down")) return false;
+    if (e.key === "Escape" && !e.ctrlKey && !e.metaKey) return this.runs.chosen && this.runs.drop();
+    const by = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+    if (!by || (MAC ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) || !this.runs.go(by)) return false;
+    e.preventDefault();
+    return true;
+  }
 
   private atEnd(): boolean { const { active } = this.term.buffer; return active.viewportY >= active.baseY; }
   /** xterm's scroll bar keeps its old place over a change of size, and what it shows then goes there. One step makes both agree again. */
@@ -95,11 +161,14 @@ export class Screen {
     for (let n = 0; n < 3 && !this.atEnd(); n++) this.term.scrollToBottom();
   }
   private copies(e: KeyboardEvent): boolean {
-    if (!e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey) return false;
-    if (e.code === "KeyV") return true;  // the browser pastes
-    if (e.code !== "KeyC") return false;
+    const own = MAC && e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && isKey(e, "c") && !this.term.hasSelection();  // else the browser copies there
+    if (!own && (!e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey)) return false;
+    if (isKey(e, "v")) return true;  // the browser pastes
+    if (!isKey(e, "c")) return false;
     e.preventDefault();  // the browser's own tools
-    if (e.type.endsWith("down") && this.term.hasSelection()) void navigator.clipboard.writeText(this.term.getSelection()).catch(() => {});
+    if (!e.type.endsWith("down")) return true;
+    if (this.term.hasSelection()) void navigator.clipboard.writeText(this.term.getSelection()).catch(() => {});
+    else if (this.runs.chosen) this.copy();  // not for the mouse's: it may lie there by chance
     return true;
   }
   /** The web addresses in line y, also those that go over several rows. */

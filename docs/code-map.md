@@ -59,7 +59,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 | The icon in your apps, the start with the computer | `starter.py` |
 | The window: tabs, file tree, editor, menus | `ui/src/app/` |
 | The code editor | `ui/src/editor/` |
-| The terminal beside the chat, its screen (xterm.js) | `ui/src/app/Terminal.tsx`, `ui/src/term/` |
+| The terminal beside the chat, its screen (xterm.js), its commands | `ui/src/app/Terminal.tsx`, `ui/src/term/` |
 | The chat: cards, composer, run lines | `ui/src/panel/`, its parts in `ui/src/shared/chat/` |
 | The view of one worker | `ui/src/worker/` |
 | Settings | `ui/src/settings/` |
