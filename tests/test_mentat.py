@@ -200,6 +200,31 @@ def test_install_self_ignores_ephemeral_uvx_and_verifies_version(monkeypatch, tm
     assert verified == [[str(tmp_path / "mentat"), "--version"]]
 
 
+@pytest.mark.parametrize("rc, said, shown", [
+    (0, "Updated configuration file: /home/u/.bashrc\n", False),
+    (2, "error: The executable directory `/home/u/.local/bin` is not in PATH, but the Bash configuration files are already\n       up-to-date\n", False),
+    (2, "error: Permission denied\n", True)])
+def test_a_second_install_shows_no_error_about_the_path(monkeypatch, tmp_path, capsys, rc, said, shown):
+    import shutil, subprocess
+    r = Runner()
+    monkeypatch.setenv("XDG_BIN_HOME", str(tmp_path))
+    monkeypatch.setattr(shutil, "which", lambda n: "/usr/bin/uv" if n == "uv" else None)
+
+    def fake_run(cmd, **kw):
+        if cmd[1:3] == ["tool", "update-shell"]:
+            assert kw["capture"]  # else uv writes to the terminal itself
+            return subprocess.CompletedProcess(cmd, rc, "", said)
+        (tmp_path / "mentat").write_text("#!/bin/sh\n")
+        (tmp_path / "mentat").chmod(0o755)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(r, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "0.1.0", ""))
+    assert cli.install_self(r, source="x") is True
+    out = "".join(capsys.readouterr())
+    assert ("Permission denied" in out) is shown and "up-to-date" not in out
+
+
 def test_install_self_source_precedence(monkeypatch, tmp_path):
     import shutil, subprocess
     calls = []
