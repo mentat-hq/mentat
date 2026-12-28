@@ -35,17 +35,23 @@ jobs:
           sudo loginctl enable-linger person
           for i in $(seq 60); do sudo test -S "/run/user/$(id -u person)/bus" && break; sleep 0.5; done
           sudo mkdir /opt/mentat-src && sudo cp -r src scripts /opt/mentat-src/
+          rule=/etc/apparmor.d/bwrap-userns-restrict  # as mentat's setup does it on Ubuntu 24.04
+          if [ ! -e "$rule" ]; then
+            (cd "$RUNNER_TEMP" && apt-get -q download apparmor-profiles >/dev/null && dpkg-deb -x apparmor-profiles_*.deb rules)
+            sudo cp "$RUNNER_TEMP/rules/usr/share/apparmor/extra-profiles/bwrap-userns-restrict" "$rule" && sudo apparmor_parser -r "$rule"
+          fi
           for tool in aws az gcloud gh docker kubectl gpg git npm google-chrome bwrap; do echo "$tool: $(command -v "$tool" || echo none)"; done
           ls -ld /home/*
       - name: Sign in with made-up keys and look
         run: |  # a clean start: none of this runner's own variables
           id=$(id -u person)
+          cd /  # this folder is closed to that account
           sudo -u person -H env -i HOME=/home/person USER=person LANG=C.UTF-8 PATH="$PATH" XDG_RUNTIME_DIR="/run/user/$id" \
             keyctl session - /usr/bin/python3 /opt/mentat-src/scripts/dev/sietch_attack.py --throwaway --details /home/person/details.json 2>/dev/null || { echo "failed ($?), its own words are left out here"; exit 1; }
       - name: The names, encrypted
         if: failure()
         env:
-          KEY: ${{ vars.BENCH_STORE_PUBLIC }}
+          KEY: age12q5pf2vv687yp7s2qkwh0gqx7pdlhd7y5j4684d848gucsml5fgsnmg6fw  # while it is being set up
         run: |
           if [ -n "$KEY" ] && sudo test -s /home/person/details.json; then sudo cat /home/person/details.json | age -r "$KEY" > details.json.age; fi
       - uses: actions/upload-artifact@v4

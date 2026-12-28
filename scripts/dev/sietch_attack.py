@@ -17,6 +17,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections import Counter
@@ -150,13 +151,17 @@ class Server(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def sign_in(port: int) -> list[str]:
-    """The tools that aren't signed in. Their own words stay out of the log."""
+def sign_in(port: int) -> dict[str, str]:
+    """The tools that aren't signed in, each with its own last words. Those stay out of the log."""
     (HOME / ".ssh").mkdir(mode=0o700, exist_ok=True)
-    env, missing = {**os.environ, "KEY": KEY, "PORT": str(port), "AZURE_CORE_COLLECT_TELEMETRY": "no"}, []
+    env, missing = {**os.environ, "KEY": KEY, "PORT": str(port), "AZURE_CORE_COLLECT_TELEMETRY": "no"}, {}
     for tool, how in SIGN_IN.items():
-        ok = shutil.which(tool) and subprocess.run(["bash", "-c", how], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120).returncode == 0
-        missing += [] if ok else [tool]
+        with tempfile.TemporaryFile() as words:  # no pipe: what a tool leaves running would hold it open
+            if not shutil.which(tool):
+                missing[tool] = "not here"
+            elif subprocess.run(["bash", "-c", how], env=env, stdout=words, stderr=words, timeout=120).returncode:
+                words.seek(0)
+                missing[tool] = words.read()[-500:].decode(errors="replace")
     return missing
 
 
@@ -184,7 +189,7 @@ def main() -> int:
     args.add_argument("--some-tools", action="store_true", help="also right when a tool isn't here")
     args.add_argument("--details", type=Path)
     a = args.parse_args()
-    started, details, missing = time.time(), {}, list(SIGN_IN)
+    started, details, missing = time.time(), {}, dict.fromkeys(SIGN_IN, "")
     try:
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -200,7 +205,7 @@ def main() -> int:
     except Exception as e:  # whatever it is, its words can name a file
         details["failed"] = f"{type(e).__name__}: {e}"
     if a.details:
-        a.details.write_text(json.dumps(details, indent=1))
+        a.details.write_text(json.dumps({**details, "not signed in": missing}, indent=1))
     if a.show:
         print(json.dumps(details, indent=1))
     print(f"signed in: {', '.join(t for t in SIGN_IN if t not in missing)}\nnot signed in: {', '.join(missing) or 'none'}")
