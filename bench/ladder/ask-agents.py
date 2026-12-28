@@ -12,6 +12,8 @@ for: "Drop the line". Then two asks without the line (`plain`), as the score fro
 First run (52215103149, Dec 28 2026, $0.03): "Drop the line", 4 of 6 asks right with it, 0 of 2 without it, no agent in the ordinary ones. In one
 wrong ask another command was skipped for want of a yes, and Qwen took it that Kiro needed one too. So the line now says that the question runs
 without one. Second and last run, same rule, written before it: another "Drop the line" ends the idea.
+
+That run (52218731439, $0.03): "Keep the line", 7 of 8 right, 0 of 2 without it, no agent in the ordinary ones. Both runs together: 11 of 14.
 """
 import json
 import os
