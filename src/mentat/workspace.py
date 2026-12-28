@@ -1495,11 +1495,15 @@ class Workspace:
                 mine = self._as_mentat_left()
                 known, unread = [p for p, mark in self.known.items() if _own_change(command, p) and _mark(p) == mark], set(self.unread)
                 sietch.ROOM.let(_reach)
+                if had is not None:
+                    sietch.tell(zones, had)
                 proc = subprocess.Popen(
                     argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, errors="replace", stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
                 )
             except OSError as e:
+                if had is not None:
+                    sietch.settle(zones, had)
                 return f"error: [retry] could not start the command: {e}"
             assert proc.stdout
             lines: queue.Queue = queue.Queue()
