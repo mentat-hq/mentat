@@ -9,6 +9,7 @@ import itertools
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -319,8 +320,7 @@ def test_an_edit_that_makes_the_tests_hang_says_so_until_they_run_again(tmp_path
 
 def test_a_test_file_waits_for_the_end_once_its_runs_add_up(tmp_path, monkeypatch):
     root, runs = _project(tmp_path), _counted(monkeypatch)
-    monkeypatch.setattr(edittx, "TEST_BUDGET", 2.5)
-    (root / "tests/test_calc.py").write_text("import time\ntime.sleep(1)\n" + TESTS)
+    monkeypatch.setattr(edittx, "time", SimpleNamespace(monotonic=lambda: 100 * len(runs)))  # each run takes 100 s, on a busy computer too
     a = _agent(root)
     said = []
     a.ws.ui.info = said.append

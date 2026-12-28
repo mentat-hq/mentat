@@ -62,7 +62,8 @@ def test_what_starts_programs_does_not_stay(place, repo):  # noqa: F811
 def test_other_changes_end_nothing(place, repo):  # noqa: F811
     git = ["git", "-c", "user.name=a", "-c", "user.email=a@example.com"]
     subprocess.run([*git, "commit", "-qm", "x", "--allow-empty"], cwd=repo, check=True), subprocess.run(["git", "worktree", "add", "-q", "--detach", "in"], cwd=repo, check=True)
-    had = start(place, "while :; do git status; touch b; mv b c; done")
+    # Not into "in": there it would write to the worktree's own git folder while that is being removed below
+    had = start(place, "while :; do git status --ignore-submodules=all; touch b; mv b c; done")
     assert sietch.settle([repo], had) == ""
     for words in (["add", "-A"], ["branch", "-f", "x"], [*git[1:], "commit", "-qm", "x", "--allow-empty"]):
         subprocess.run(["git", *words], cwd=repo, capture_output=True)
