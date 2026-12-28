@@ -126,6 +126,11 @@ def number(text) -> str:
     return text if isinstance(text, str) and re.fullmatch(r"\d{1,6}(?:\.\d{1,6}){1,3}", text, re.ASCII) else ""
 
 
+def notes(version: str) -> str:
+    """The web page that says what's new in that release."""
+    return f"{RELEASES}/tag/v{version}"
+
+
 def installed() -> bool:
     """Whether this mentat came from a release."""
     from . import windows

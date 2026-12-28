@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 FAILED = {"start": "llama.cpp didn't start", "stop": "llama.cpp didn't stop", "unload": "The GPU isn't free"}
 LATER = "closedReleases"  # those whose notice was closed (webstate.py)
+SEEN = "seenReleases"  # those whose notice after the update was closed, or its link used
 PATIENCE = 1800  # seconds in which a download or an update has to say something new
 
 
@@ -44,7 +45,7 @@ def power(host: Host, act: str) -> None:
 
 
 class Engine:
-    KINDS = frozenset({"engine", "engine_models", "update", "update_back", "update_later", "notice_stop"})
+    KINDS = frozenset({"engine", "engine_models", "update", "update_back", "update_later", "update_seen", "notice_stop"})
 
     def __init__(self, host: Host):
         self.host = host
@@ -78,6 +79,9 @@ class Engine:
             if self.newest:
                 self.host.state.mark(LATER, self.newest, True)
             self.newer()
+        elif kind == "update_seen":
+            self.host.state.mark(SEEN, __version__, True)
+            self.now()
         elif kind == "notice_stop":
             self.stop(m.get("notice"))
         elif act in FAILED:
@@ -170,9 +174,18 @@ class Engine:
                 version = ""
             was, self.newest = self.newest, version
             if version:
-                self.host.notice("newer", "info", f"mentat {version} is out", out=f"{release.RELEASES}/tag/v{version}")
+                self.host.notice("newer", "info", f"mentat {version} is out", out=release.notes(version))
             elif was:
                 self.host.notice("newer", "info", "", gone=True)
+
+    def now(self) -> None:
+        """After an update, until it is closed or its link is used: which mentat this is, and what's new in it."""
+        with self.lock:  # as in `newer`
+            seen = __version__ in self.host.state.names(SEEN)
+            if not seen and release.before(__version__) and (notes := updates.notes()):
+                self.host.notice("now", "info", f"mentat is now {__version__}", notes=notes)
+            elif seen:
+                self.host.notice("now", "info", "", gone=True)
 
     def start(self, at: str, title: str, words: list[str], done, stop: bool = True) -> None:
         with self.lock:

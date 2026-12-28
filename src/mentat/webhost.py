@@ -358,6 +358,7 @@ class Host:
                     self.send({"type": "attach"})  # the chat, and its run as it stands
                 self.start()
                 self._jobs.submit(self.engine.newer)
+                self._jobs.submit(self.engine.now)
                 if self.projects.wanted:  # by a terminal: in a page that just loaded nothing is typed
                     self.on_message({"type": "project_leave", "say": "yes"})
                 if self.draft:

@@ -290,6 +290,7 @@ const Version: Control = (p) => {
   const differs = () => Boolean(p.spec.agentVersion && p.spec.agentVersion !== p.spec.value);
   return <div class="acts">
     <span class={["ver", { off: differs() }]}>{differs() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value)}</span>
+    <ActBtn tip="What's new" icon="out" hidden={!p.spec.notes} onGo={() => window.mentatLink?.(p.spec.notes || "")} />
     <ActBtn tip={"Go back to " + text(p.spec.back)} icon="undo" twice hidden={!p.spec.back} onGo={act("update_back")} />
     <ActBtn tip="Update" icon="download" hidden={!differs()} onGo={act("update")} />
   </div>;
