@@ -176,6 +176,17 @@ def test_what_an_update_replaced(github, monkeypatch, said, stamp, want):
     assert (release.before("0.2.10") or [None])[0] == want and release.FROM not in cli.os.environ
 
 
+def test_the_first_update_of_0_2_1184_knows_the_way_back(github, monkeypatch):
+    """Its installer left no stamp, so all that tells of it is the wheel that its update downloaded."""
+    monkeypatch.setattr(cli, "__version__", "0.2.1300")
+    cli._replaced()
+    assert release.before("0.2.1300") is None  # `mentat update --ext-only` by hand, after a new install
+    release.folder().mkdir(parents=True)
+    (release.folder() / "mentat-0.2.1300-py3-none-any.whl").write_bytes(WHEEL)
+    cli._replaced()
+    assert release.before("0.2.1300") == ("0.2.1184", "")
+
+
 def test_the_same_version_again_keeps_what_is_known(github):
     release.replaced(f"0.2.9 {'a' * 64}", "0.2.10")
     for again in ("0.2.10", "0.2.11", "0.2.9"):  # itself, a step back, and the stamp after a killed update
