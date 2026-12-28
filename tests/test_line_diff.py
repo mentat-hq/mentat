@@ -111,3 +111,11 @@ def test_only_a_line_with_an_edit_past_the_edge_wraps():
     assert len(rewritten["rows"]) == 2, "two rows wrap too when a marked word is past the edge"
     far = "word " * 100
     assert wrapped(60, f"-{far}limit=100)", f"+{far}max_rows=250)")["rows"] == [], "nor over four lines"
+
+
+def test_what_git_says_above_a_change_is_not_a_line_of_it():
+    empty = "diff --git a/e b/e\ndeleted file mode 100644\nindex e69de29..0000000\n"
+    moved = "diff --git a/x b/y\nsimilarity index 100%\nrename from x\nrename to y\n"
+    binary = "diff --git a/p b/p\nindex 1..2 100644\nBinary files a/p and b/p differ\n"
+    assert node("given.map((d) => m.parseDiff(d))", [empty, moved, binary]) == [[], [], []]
+    assert [r["text"] for r in node("m.parseDiff(given)", "-old\n+new\n")] == ["old", "new"]  # a card has only the lines

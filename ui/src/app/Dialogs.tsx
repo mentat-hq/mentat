@@ -11,6 +11,7 @@ export type IconName = string;
 export interface Button { icon: IconName; tip: string; danger?: boolean; press: () => void | Promise<void> }
 export interface Item {
   value: string; label: string; about?: string; icon?: IconName; on?: boolean;
+  whole?: true;  // about is never cut, the label is: a date tells two chats apart
   buttons?: Button[];  // the list is drawn again after one
 }
 /** many: the button that takes the ticked ones (danger: it deletes them). tools: icons beside the title. stay: a click on a row does nothing, only its buttons do. */

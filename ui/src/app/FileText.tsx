@@ -2,6 +2,7 @@
 // browser's own find can't see the rest, and Ctrl+F opens a small find line here.
 import { createMemo, createSignal, flush, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import { isKey } from "../shared/keys";
 import { Struck } from "../shared/Struck";
 import { LONG, over, part } from "./filecode";
 import type { Piece, Span } from "./filecode";
@@ -118,8 +119,8 @@ export const FileText = (p: Props): JSX.Element => {
     go(Math.max(0, i));
   }
   function key(e: KeyboardEvent): void {
-    all = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" || (all && (e.ctrlKey || e.metaKey));
-    if (!all || e.key.toLowerCase() !== "a" || !area) return;
+    all = (e.ctrlKey || e.metaKey) && isKey(e, "a") || (all && (e.ctrlKey || e.metaKey));
+    if (!all || !isKey(e, "a") || !area) return;
     e.preventDefault();
     getSelection()?.selectAllChildren(area);
   }

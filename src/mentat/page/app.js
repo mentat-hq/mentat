@@ -3699,7 +3699,7 @@
     "tf tfvars": ["terraform", "purple"],
     lock: ["lock", "green"]
   };
-  var flat = (all2) => new Map(Object.entries(all2).flatMap(([names3, kind]) => names3.split(" ").map((n2) => [n2, kind])));
+  var flat = (all2) => new Map(Object.entries(all2).flatMap(([names4, kind]) => names4.split(" ").map((n2) => [n2, kind])));
   var names = flat(NAMES);
   var ends = flat(ENDS);
   var kindOf = (path) => {
@@ -3950,13 +3950,15 @@
             e: !!on(),
             t: "dl" + at4(),
             a: (p.ticked ? ticked() : on()) ? "true" : "false",
-            o: i().buttons?.length ?? 0
+            o: i().buttons?.length ?? 0,
+            i: !!(i().whole === true)
           };
-        }, ({ e, t, a, o }, _p$) => {
+        }, ({ e, t, a, o, i: i2 }, _p$) => {
           e !== _p$?.e && _el$5.classList.toggle("on", e);
           t !== _p$?.t && setAttribute(_el$5, "id", t);
           a !== _p$?.a && setAttribute(_el$5, "aria-selected", a);
           o !== _p$?.o && setStyleProperty(_el$5, "--btns", o);
+          i2 !== _p$?.i && _el$8.classList.toggle("whole", i2);
         });
         return _el$5;
       }
@@ -4413,10 +4415,10 @@
     return _el$16;
   }
   function crumbs(path, chars) {
-    const by = path.includes("\\") ? "\\" : "/", names3 = path.split(by).filter(Boolean), root5 = path.startsWith("/") ? "/" : "";
-    const all2 = names3.map((name, i) => ({
+    const by = path.includes("\\") ? "\\" : "/", names4 = path.split(by).filter(Boolean), root5 = path.startsWith("/") ? "/" : "";
+    const all2 = names4.map((name, i) => ({
       name,
-      path: root5 + names3.slice(0, i + 1).join(by) + (/:$/.test(name) ? by : "")
+      path: root5 + names4.slice(0, i + 1).join(by) + (/:$/.test(name) ? by : "")
     }));
     if (root5) all2.unshift({
       name: "/",
@@ -5431,6 +5433,54 @@
     topLine: () => topLine
   });
 
+  // src/shared/keys.ts
+  var KEYS = [
+    { act: "find", keys: "ctrl+p", code: "workbench.action.quickOpen" },
+    { act: "files", keys: "ctrl+shift+e", code: "workbench.view.explorer" },
+    { act: "changes", keys: "ctrl+shift+g", code: "workbench.view.scm" },
+    { act: "settings", keys: "ctrl+,", code: "workbench.action.openSettings" },
+    { act: "new", keys: "ctrl+l", code: "workbench.action.chat.newChat", box: true },
+    { act: "box", keys: "ctrl+alt+i", code: "workbench.action.chat.open" },
+    { act: "mode", keys: "ctrl+.", code: "workbench.action.chat.openModePicker", box: true },
+    { act: "models", keys: "ctrl+alt+.", code: "workbench.action.chat.openModelPicker", box: true },
+    { act: "stop", keys: "ctrl+escape", code: "workbench.action.chat.cancel" },
+    { act: "last", keys: "ctrl+alt+up", code: "workbench.action.chat.previousUserPrompt" },
+    { act: "next", keys: "ctrl+alt+down", code: "workbench.action.chat.nextUserPrompt" },
+    { act: "close", keys: "ctrl+w", code: "workbench.action.closeActiveEditor" },
+    // a browser tab keeps this one for itself
+    { act: "tab-last", keys: "ctrl+pageup", code: "workbench.action.previousEditor" },
+    { act: "tab-next", keys: "ctrl+pagedown", code: "workbench.action.nextEditor" },
+    { act: "tab-used", keys: "ctrl+tab", code: "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup" },
+    { act: "tab-back", keys: "ctrl+shift+t", code: "workbench.action.reopenClosedEditor" },
+    ...Array.from({ length: 9 }, (_, i) => ({ act: `tab-${i + 1}`, keys: `alt+${i + 1}`, code: `workbench.action.openEditorAtIndex${i + 1}` })),
+    { act: "column", keys: "ctrl+alt+b", code: "workbench.action.toggleAuxiliaryBar" },
+    { act: "part", keys: "f6", code: "workbench.action.focusNextPart" }
+  ];
+  function names3(e) {
+    const typed3 = e.key.toLowerCase().replace(/^arrow/, ""), n2 = e.keyCode;
+    const known3 = n2 === 188 ? "," : n2 === 190 ? "." : n2 >= 65 && n2 <= 90 || n2 >= 48 && n2 <= 57 ? String.fromCharCode(n2).toLowerCase() : "";
+    if (known3 || /^[ -~]$/.test(typed3)) return [typed3, known3];
+    return [typed3, e.code.toLowerCase().replace(/^(key|digit)/, "").replace("period", ".").replace("comma", ",")];
+  }
+  var isKey = (e, letter) => names3(e).includes(letter);
+  function actOf(e, box4, mac) {
+    if (e.getModifierState("AltGraph")) return "";
+    const [main, other2] = mac ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey];
+    if (other2) return "";
+    const called = names3(e);
+    return KEYS.find((k) => {
+      const parts = k.keys.split("+"), key3 = parts.at(-1) ?? "";
+      return called.includes(key3) && (box4 || !k.box) && main === parts.includes("ctrl") && e.altKey === parts.includes("alt") && e.shiftKey === parts.includes("shift");
+    })?.act ?? "";
+  }
+  function withKey(tip, act2, mac) {
+    const k = KEYS.find((x) => x.act === act2);
+    if (!k) return tip;
+    const parts = k.keys.split("+").map((p) => p.charAt(0).toUpperCase() + p.slice(1));
+    const signs = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧" };
+    return `${tip} (${mac ? parts.map((p) => signs[p] ?? p).join("") : parts.join("+")})`;
+  }
+
   // src/shared/Struck.tsx
   var _tmpl$15 = /* @__PURE__ */ template(`<del>`);
   var _tmpl$29 = /* @__PURE__ */ template(`<del class=sign>-`);
@@ -5739,7 +5789,7 @@
     const rows2 = [], lines3 = diff.split(/\r?\n/);
     if (lines3.at(-1) === "") lines3.pop();
     let old2 = 1, now4 = 1;
-    const plain = !lines3.some((l) => l.startsWith("@@"));
+    const plain = !lines3.some((l) => /^(@@|diff --git )/.test(l));
     let inside3 = plain;
     for (const line of lines3) {
       const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)/.exec(line);
@@ -5750,7 +5800,7 @@
         inside3 = true;
         continue;
       }
-      if (!inside3 || line.startsWith("\\") || plain && !rows2.length && /^(--- |\+\+\+ |diff |index )/.test(line)) continue;
+      if (!inside3 || line.startsWith("\\") || plain && !rows2.length && /^(--- |\+\+\+ )/.test(line)) continue;
       const text = line.slice(1);
       if (line[0] === "-") rows2.push({ kind: "del", old: old2++, now: now4, text });
       else if (line[0] === "+") rows2.push({ kind: "add", old: old2, now: now4++, text });
@@ -6214,8 +6264,8 @@
       go2(Math.max(0, i));
     }
     function key3(e) {
-      all = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" || all && (e.ctrlKey || e.metaKey);
-      if (!all || e.key.toLowerCase() !== "a" || !area) return;
+      all = (e.ctrlKey || e.metaKey) && isKey(e, "a") || all && (e.ctrlKey || e.metaKey);
+      if (!all || !isKey(e, "a") || !area) return;
       e.preventDefault();
       getSelection()?.selectAllChildren(area);
     }
@@ -6905,7 +6955,7 @@
       void loadChanges();
       const got2 = await wait2;
       const rows2 = parseDiff(got2.diff ?? "");
-      show5(rows2.length ? { sheet: diffSheet(rows2, now4.path) } : { why: got2.why || (/^(Binary files|GIT binary)/m.test(got2.diff ?? "") ? "This change isn't text." : got2.diff ? "No line changed, only the file's name or rights." : "Nothing changed in this file.") });
+      show5(rows2.length ? { sheet: diffSheet(rows2, now4.path) } : { why: got2.why || (/^(Binary files|GIT binary)/m.test(got2.diff ?? "") ? "This change isn't text." : /^((new|deleted) file mode |@@ -0,0 \+1,0 @@)/m.test(got2.diff ?? "") ? "An empty file." : got2.diff ? "No line changed, only the file's name or rights." : "Nothing changed in this file.") });
     }
   }
   async function loadMarks() {
@@ -7233,7 +7283,7 @@
       else if (closeFind()) {
       } else close2();
     } else if (!mine) used2 = false;
-    else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+    else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && isKey(e, "f")) {
       if (body()?.sheet) openFind();
       else if (editing()) editing()?.find();
       else used2 = false;
@@ -7401,47 +7451,6 @@
     createRoot2(() => createEffect2(value, (v) => {
       apply(v);
     }));
-  }
-
-  // src/shared/keys.ts
-  var KEYS = [
-    { act: "find", keys: "ctrl+p", code: "workbench.action.quickOpen" },
-    { act: "files", keys: "ctrl+shift+e", code: "workbench.view.explorer" },
-    { act: "changes", keys: "ctrl+shift+g", code: "workbench.view.scm" },
-    { act: "settings", keys: "ctrl+,", code: "workbench.action.openSettings" },
-    { act: "new", keys: "ctrl+l", code: "workbench.action.chat.newChat", box: true },
-    { act: "box", keys: "ctrl+alt+i", code: "workbench.action.chat.open" },
-    { act: "mode", keys: "ctrl+.", code: "workbench.action.chat.openModePicker", box: true },
-    { act: "models", keys: "ctrl+alt+.", code: "workbench.action.chat.openModelPicker", box: true },
-    { act: "stop", keys: "ctrl+escape", code: "workbench.action.chat.cancel" },
-    { act: "last", keys: "ctrl+alt+up", code: "workbench.action.chat.previousUserPrompt" },
-    { act: "next", keys: "ctrl+alt+down", code: "workbench.action.chat.nextUserPrompt" },
-    { act: "close", keys: "ctrl+w", code: "workbench.action.closeActiveEditor" },
-    // a browser tab keeps this one for itself
-    { act: "tab-last", keys: "ctrl+pageup", code: "workbench.action.previousEditor" },
-    { act: "tab-next", keys: "ctrl+pagedown", code: "workbench.action.nextEditor" },
-    { act: "tab-used", keys: "ctrl+tab", code: "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup" },
-    { act: "tab-back", keys: "ctrl+shift+t", code: "workbench.action.reopenClosedEditor" },
-    ...Array.from({ length: 9 }, (_, i) => ({ act: `tab-${i + 1}`, keys: `alt+${i + 1}`, code: `workbench.action.openEditorAtIndex${i + 1}` })),
-    { act: "column", keys: "ctrl+alt+b", code: "workbench.action.toggleAuxiliaryBar" },
-    { act: "part", keys: "f6", code: "workbench.action.focusNextPart" }
-  ];
-  function actOf(e, box4, mac) {
-    if (e.getModifierState("AltGraph")) return "";
-    const [main, other2] = mac ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey];
-    if (other2) return "";
-    const names3 = [e.key.toLowerCase().replace(/^arrow/, ""), e.code.toLowerCase().replace(/^key/, "").replace("period", ".").replace("comma", ",")];
-    return KEYS.find((k) => {
-      const parts = k.keys.split("+"), key3 = parts.at(-1) ?? "";
-      return (names3[0] === key3 || (e.altKey || e.shiftKey) && names3[1] === key3) && (box4 || !k.box) && main === parts.includes("ctrl") && e.altKey === parts.includes("alt") && e.shiftKey === parts.includes("shift");
-    })?.act ?? "";
-  }
-  function withKey(tip, act2, mac) {
-    const k = KEYS.find((x) => x.act === act2);
-    if (!k) return tip;
-    const parts = k.keys.split("+").map((p) => p.charAt(0).toUpperCase() + p.slice(1));
-    const signs = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧" };
-    return `${tip} (${mac ? parts.map((p) => signs[p] ?? p).join("") : parts.join("+")})`;
   }
 
   // src/app/look.ts
@@ -9138,6 +9147,7 @@
       const id = str2(c.id), turns = Number(c.turns) || 1, ts = Number(c.ts);
       return {
         value: id,
+        whole: true,
         label: str2(c.title) || "Untitled chat",
         about: n(turns, "turn") + (ts ? " · " + new Date(ts * 1e3).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : ""),
         ...ticking ? {} : { buttons: [{ icon: "trash", tip: "Delete chat", danger: true, press: () => drop3([id]) }] }
