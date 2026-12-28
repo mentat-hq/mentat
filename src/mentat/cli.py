@@ -309,6 +309,8 @@ def setup_app(r: Runner, m: Machine, ask: bool = False, quiet: bool = False) -> 
             warn(line)
         elif not quiet:
             ok(line)
+    if not (wsl or quiet) and starter.tab_only():
+        ok("mentat opens as a tab in your browser. With Chromium or Chrome installed, it gets a window of its own.")
     _page_port(wsl, ask)
     if wsl or starter.declined():
         return

@@ -8,6 +8,7 @@ shortcut that PowerShell makes from in here. Files that mentat didn't make are l
 from __future__ import annotations
 
 import base64
+import contextlib
 import errno
 import fcntl
 import json
@@ -93,6 +94,11 @@ def _icon() -> Path:
 
 def _browser() -> str | None:
     return next((b for b in BROWSERS if shutil.which(b)), None)
+
+
+def tab_only() -> bool:
+    """A desktop whose browsers can't give mentat a window of its own, such as Ubuntu with only Firefox."""
+    return _browser() is None and has_screen(screen())
 
 
 def _snap() -> bool:
@@ -726,9 +732,13 @@ def _dress(folder: Path) -> list[str]:
         had = json.loads(file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         had = {}
-    new = had if isinstance(had, dict) else {}  # the window's place and size are in there too
+    new = had if isinstance(had, dict) else {}  # the window's size is in there too
     for part, colours in (("browser", {"color_scheme": scheme, "color_scheme2": scheme, "is_grayscale2": True}), ("extensions", {"system_theme": 0})):
         new[part] = {**(new[part] if isinstance(new.get(part), dict) else {}), "theme": colours}
+    # Chromium keeps the window's size under "127.0.0.1_/mentat" with each dot as a step down, and looks for it under the whole name (tried: 159).
+    with contextlib.suppress(KeyError, TypeError):
+        places = new["browser"]["app_window_placement"]
+        places["127.0.0.1_/mentat"] = places["127"]["0"]["0"]["1_/mentat"]
     try:
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         file.parent.mkdir(exist_ok=True, mode=0o700)
