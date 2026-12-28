@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-28 19:37 UTC: 3415 finished runs, 202 failed jobs, 26 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-28 19:38 UTC: 3416 finished runs, 202 failed jobs, 27 flakes (a commit that failed and also passed).
 
 Failed in the merge queue and passed on a second try. Each needs an issue and a repair within 48 hours (docs/merge-queue.md):
 
@@ -34,3 +34,4 @@ Failed in the merge queue and passed on a second try. Each needs an issue and a 
 | 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_sietch.py::test_what_kept_running_ends_when_it_changes_git - AssertionError: assert ('left running' in ` | [52058038954](https://github.com/mentat-hq/mentat/actions/runs/52058038954) |
 | 1 | `uicheck (4) ` | `UI self-test (uicheck shard 4/4) ` | test-fail | `FAIL update-back (light) ` | [52208695337](https://github.com/mentat-hq/mentat/actions/runs/52208695337) |
 | 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_holds.py::test_what_starts_programs_does_not_stay - assert False ` | [52250660805](https://github.com/mentat-hq/mentat/actions/runs/52250660805) |
+| 1 | `uicheck (4) ` | `UI self-test (uicheck shard 4/4) ` | test-fail | `FAIL work-turn (light) ` | [52367389246](https://github.com/mentat-hq/mentat/actions/runs/52367389246) |
