@@ -35,6 +35,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      sums: ${{ steps.bundle.outputs.sums }}  # so that `publish` gets the files built here, whatever else the run holds
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
@@ -62,6 +63,7 @@ jobs:
           last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           python3 scripts/release_notes.py short "$last" >src/mentat/news.txt || { echo "::warning::mentat update won't say what is new"; rm -f src/mentat/news.txt; }
       - name: Build offline bundle
+        id: bundle
         run: |
           uv lock --check  # the bundle's Python packages are the ones uv.lock names
           python3 scripts/build_offline_bundle.py
@@ -69,6 +71,7 @@ jobs:
             python3 -m zipfile -l "$wheel" | grep -q mentat/news.txt || echo "::warning::$wheel has no news.txt"
           done
           cd dist && sha256sum mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh | tee SHA256SUMS
+          echo "sums=$(sha256sum <SHA256SUMS | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - name: The offline bundle installs with an empty cache and no network
         run: scripts/check_offline_bundle.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
@@ -82,6 +85,7 @@ jobs:
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
+          overwrite: true  # a second try of the run
 
   notes:
     needs: build
@@ -91,12 +95,14 @@ jobs:
       contents: write  # GitHub asks for it to list the pull requests, though nothing is written
       issues: read  # which pull requests have the no-note label
       pull-requests: read
+    outputs:
+      sum: ${{ steps.text.outputs.sum }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Write the release notes
+      - name: Ask GitHub what changed
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}
@@ -108,14 +114,21 @@ jobs:
             -f target_commitish="$GITHUB_SHA" -f previous_tag_name="$last" --jq .body >list.md
           [ -s list.md ] || { echo "::error::GitHub wrote no release notes"; exit 1; }
           skip=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?labels=no-note&state=closed&since=$since&per_page=100" --jq '.[].number' | paste -sd,)
-          python3 scripts/release_notes.py text "$last" list.md --no-note "$skip" >notes.md
+          echo "LAST=$last" >>"$GITHUB_ENV"
+          echo "SKIP=$skip" >>"$GITHUB_ENV"
+      - name: Write the release notes
+        id: text
+        run: |
+          python3 scripts/release_notes.py text "$LAST" list.md --no-note "$SKIP" >notes.md
           cat notes.md >>"$GITHUB_STEP_SUMMARY"
+          echo "sum=$(sha256sum <notes.md | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: release-notes
           path: notes.md
           if-no-files-found: error
           retention-days: 7
+          overwrite: true  # a second try of the run
 
   publish:
     needs: [tests, build, notes]
@@ -138,14 +151,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.build.outputs.tag }}
+          SUMS: ${{ needs.build.outputs.sums }}
+          NOTES: ${{ needs.notes.outputs.sum }}
         run: |
+          printf '%s  %s\n' "$SUMS" dist/SHA256SUMS "$NOTES" notes.md | sha256sum --strict -c
           cd dist
           files=(mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh SHA256SUMS)
           [ "$(ls -A | wc -l)" = 5 ] && [ "${#files[@]}" = 5 ] || { echo "::error::expected five files"; ls -A; exit 1; }
           sha256sum --strict -c SHA256SUMS
-          [ "$TAG" = "$GITHUB_REF_NAME" ] && [ "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA" ] || { echo "::error::the tag moved since the build"; exit 1; }
+          [ "$TAG" = "$GITHUB_REF_NAME" ] && [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA" ] || { echo "::error::the tag moved since the build"; exit 1; }
           # A draft until every file is up (gh does that by itself)
-          gh release create "$TAG" "${files[@]}" --verify-tag --title "$TAG" --notes-file ../notes.md
+          gh release create "$TAG" "${files[@]}" --verify-tag --latest --title "$TAG" --notes-file ../notes.md
 
   page:  # a job of its own: the release is out, whatever happens here
     needs: publish
