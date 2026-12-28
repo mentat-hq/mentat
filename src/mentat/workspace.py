@@ -1451,6 +1451,7 @@ class Workspace:
             try:
                 direnv = self.access.direnv_env() if self.access else None
                 env = command_env(direnv)
+                env.update(worktree_mod.submodule_env(self.worktree, env))
                 if direnv:
                     for k, v in direnv.items():
                         if k.startswith("MENTAT_") and os.environ.get(k) != v:
