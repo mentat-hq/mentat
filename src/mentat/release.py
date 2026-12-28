@@ -1,14 +1,21 @@
 """The published releases: the newest one and the one that was here before. Each wheel is checked against the SHA256 that its
-release names (as install.sh does)."""
+release names (as install.sh does). Only the standard library at the top: start.py goes back with this when the rest is broken."""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import http.client
 import json
 import os
 import re
+import shlex
+import shutil
+import signal
+import subprocess
+import tempfile
 import urllib.request
+from collections.abc import Iterator
 from pathlib import Path
 
 RELEASES = "https://github.com/mentat-hq/mentat/releases"
@@ -57,18 +64,173 @@ def newer(a: str, b: str) -> bool:
     return number(a) > number(b)
 
 
-def wheel(version: str, sha256: str) -> Path:
-    """That release's wheel, downloaded. RuntimeError if it isn't the published one."""
-    name = f"mentat-{version}-py3-none-any.whl"
-    data = _get(f"{RELEASES}/download/v{version}/{name}", _MOST)
-    if hashlib.sha256(data).hexdigest() != sha256:
-        raise RuntimeError("the downloaded mentat is not the published one, so it was not installed")
-    at = folder()
-    at.mkdir(parents=True, exist_ok=True)
-    for old in at.glob("mentat-*.whl"):
+def _file(version: str) -> Path:
+    return folder() / f"mentat-{version}-py3-none-any.whl"
+
+
+def _sum(version: str) -> str:
+    """The SHA256 of that release's wheel, if it is still here, else ""."""
+    try:
+        return hashlib.sha256(_file(version).read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def wheel(version: str, sha256: str, running: str = "") -> Path:
+    """That release's wheel, downloaded unless it is still here. RuntimeError if it isn't the published one. The one of the
+    `running` version stays, for the way back."""
+    at = _file(version)
+    if _sum(version) != sha256:
+        data = _get(f"{RELEASES}/download/v{version}/{at.name}", _MOST)
+        if hashlib.sha256(data).hexdigest() != sha256:
+            raise RuntimeError("the downloaded mentat is not the published one, so it was not installed")
+        at.parent.mkdir(parents=True, exist_ok=True)
+        at.write_bytes(data)
+    for old in set(at.parent.glob("mentat-*.whl")) - {at, _file(running)}:
         old.unlink()
-    (at / name).write_bytes(data)
-    return at / name
+    return at
+
+
+# ---------- the install ----------
+
+OWN_COPY = ("--no-cache", "--link-mode=copy")  # a whole copy of its own
+
+
+def is_uvx(path: str | Path) -> bool:
+    """True when *path* lives inside an ephemeral uvx cache environment."""
+    raw = Path(path)
+    uv_cache = os.environ.get("UV_CACHE_DIR")
+    cache_path = Path(uv_cache).resolve() if uv_cache else None
+    for candidate in (raw, raw.resolve()):
+        posix = candidate.as_posix()
+        if "/archive-" in posix or "/.cache/uv/" in posix or "/uv/cache/" in posix:
+            return True
+        if cache_path and (candidate == cache_path or candidate.is_relative_to(cache_path)):
+            return True
+    return False
+
+
+def bin_dir() -> Path:
+    return Path(os.environ.get("UV_TOOL_BIN_DIR") or os.environ.get("XDG_BIN_HOME") or Path.home() / ".local" / "bin")
+
+
+def uv() -> str | None:
+    """uv lies beside the mentat command by default, so a terminal without that folder on its PATH has neither."""
+    beside = (folder / "uv" for folder in (bin_dir(), Path.home() / ".local" / "bin"))
+    return shutil.which("uv") or next((str(p) for p in beside if os.access(p, os.X_OK)), None)
+
+
+def command() -> Path | None:
+    """Locate a persistent installed `mentat` binary, ignoring ephemeral uvx paths."""
+    cand = bin_dir() / "mentat"
+    if cand.is_file() and os.access(cand, os.X_OK) and not is_uvx(cand):
+        return cand
+    which = shutil.which("mentat")
+    if which and not is_uvx(which):
+        return Path(which)
+    return None
+
+
+def _run(cmd: list[str], env: dict[str, str], **kw) -> str:
+    """What it prints. RuntimeError with its own words if it fails."""
+    env = {k: v for k, v in os.environ.items() if k != "UV_NO_CACHE"} | env  # what `put` fetches has to be there for its real step
+    try:
+        done = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", **kw)
+    except OSError as e:
+        raise RuntimeError(str(e)) from None
+    if done.returncode:
+        raise RuntimeError(done.stdout.strip() or f"exit code {done.returncode}")
+    return done.stdout
+
+
+def _version(mentat: str | Path | None) -> str:
+    """What that command says that it is, or "" if it doesn't start."""
+    try:
+        return (_run([str(mentat or "mentat"), "--version"], {}).split() or [""])[-1]
+    except RuntimeError:
+        return ""
+
+
+class HalfWay(RuntimeError):
+    """The old mentat may be gone, and the new one isn't there."""
+
+
+@contextlib.contextmanager
+def _alone() -> Iterator[None]:
+    """One install at a time: from a terminal, from Settings, or from the window of a mentat that didn't start."""
+    folder().mkdir(parents=True, exist_ok=True)
+    with open(folder() / "lock", "w") as lock:
+        try:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except ImportError:  # native Windows: mentat runs in WSL there
+            pass
+        except BlockingIOError:
+            raise RuntimeError("another update of mentat is running") from None
+        except OSError:  # a file system without locks
+            pass
+        yield
+
+
+@contextlib.contextmanager
+def _unhurried() -> Iterator[None]:
+    """Ctrl+C or a closed terminal waits: between the old mentat and the new one there is none."""
+    kept = {}
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+        with contextlib.suppress(AttributeError, ValueError):  # not on Windows; not from another thread
+            kept[getattr(signal, name)] = signal.signal(getattr(signal, name), signal.SIG_IGN)
+    try:
+        yield
+    finally:
+        for sig, was in kept.items():
+            signal.signal(sig, was)
+
+
+def put(version: str, sha256: str, running: str, was: str = "") -> None:
+    """This release in place of the `running` one. `was`: that one's `mark` (or "-"), noted for the way back; "" for a step back.
+    uv takes the old one away before it writes the new one, so everything that can fail is done in a scratch folder first: then
+    the real step needs no internet and takes a moment. RuntimeError says why not. The caller loads nothing more of mentat's
+    afterwards: the files are the other version's."""
+    if not (tool := uv()):
+        raise RuntimeError("uv not found; install uv first")
+    starter = None
+    if not was:
+        with contextlib.suppress(Exception):  # a mentat whose page is broken goes back too
+            from . import starter
+    with _alone():
+        at = wheel(version, sha256, running)
+        for left_over in folder().glob("try-*"):
+            shutil.rmtree(left_over, ignore_errors=True)
+        with tempfile.TemporaryDirectory(prefix="try-", dir=folder(), ignore_cleanup_errors=True) as scratch:
+            cache = {"UV_CACHE_DIR": f"{scratch}/cache"}  # its own, as with --no-cache, but both steps use it
+            install = [tool, "tool", "install", "--force", OWN_COPY[1], str(at)]
+            _run(install, {**cache, "UV_TOOL_DIR": f"{scratch}/tools", "UV_TOOL_BIN_DIR": f"{scratch}/bin"})
+            if _version(shutil.which("mentat", path=f"{scratch}/bin")) != version:
+                raise RuntimeError(f"the downloaded mentat doesn't start as {version}")
+            with _unhurried():
+                for last in (False, True):
+                    try:
+                        _run([*install[:3], "--offline", *install[3:]], cache, start_new_session=True)
+                        break
+                    except RuntimeError as e:
+                        if last and _version(command()) == running:
+                            raise  # the old one is still whole
+                        if last:
+                            raise HalfWay(f"{e}\nTo finish it, run: uv tool install --force {OWN_COPY[1]} {shlex.quote(str(at))} && mentat update --ext-only") from None
+                if was:
+                    with contextlib.suppress(OSError):
+                        replaced(was, version)  # the new one notes it as well, but may break before that and then needs the way back
+                else:
+                    with contextlib.suppress(OSError):
+                        left(running)
+                    with contextlib.suppress(Exception):  # as above
+                        starter and starter.forget()  # the older one makes its own app entries, maybe under other names
+
+
+def settle(was: str) -> int:
+    """The new one finishes its own install, such as its app entry and its page, and notes what it replaced (a `mark`, or "-").
+    After a step back that is the newer one: it changes no note, but an older release would guess without it. Its exit code. OSError if it doesn't start."""
+    return subprocess.run([str(command() or "mentat"), "update", "--ext-only"], env={**os.environ, FROM: was}).returncode
 
 
 # ---------- the way back ----------
@@ -88,10 +250,7 @@ def _write(**note: str) -> None:
 
 def mark(version: str) -> str:
     """This release, for the one that replaces it: its version, and its wheel's SHA256 if `wheel` put it here."""
-    try:
-        return f"{version} {hashlib.sha256((folder() / f'mentat-{version}-py3-none-any.whl').read_bytes()).hexdigest()}"
-    except OSError:
-        return version
+    return f"{version} {_sum(version)}".strip()
 
 
 def replaced(was: str, version: str) -> None:
@@ -116,6 +275,8 @@ def before(version: str) -> tuple[str, str] | None:
 
 def published(version: str, sha256: str) -> str:
     """The SHA256 of that release's wheel. RuntimeError if the release isn't the one that was here (`sha256`, or "" for not known)."""
+    if sha256 and _sum(version) == sha256:
+        return sha256  # the very one that was here
     found, now = newest(f"download/v{version}")
     if found != version or sha256 not in ("", now):
         raise RuntimeError(f"mentat {version} on GitHub is not the one you had")

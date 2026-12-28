@@ -342,56 +342,18 @@ def _page_port(wsl: bool, ask: bool) -> None:
         warn(f"That could not be saved: {e}")
 
 
-def _is_ephemeral_uvx(path: str | Path) -> bool:
-    """True when *path* lives inside an ephemeral uvx cache environment."""
-    raw = Path(path)
-    uv_cache = os.environ.get("UV_CACHE_DIR")
-    cache_path = Path(uv_cache).resolve() if uv_cache else None
-    for candidate in (raw, raw.resolve()):
-        posix = candidate.as_posix()
-        if "/archive-" in posix or "/.cache/uv/" in posix or "/uv/cache/" in posix:
-            return True
-        if cache_path and (candidate == cache_path or candidate.is_relative_to(cache_path)):
-            return True
-    return False
-
-
-def _tool_bin_dir() -> Path:
-    return Path(os.environ.get("UV_TOOL_BIN_DIR") or os.environ.get("XDG_BIN_HOME") or Path.home() / ".local" / "bin")
-
-
-def _uv() -> str | None:
-    """uv lies beside the mentat command by default, so a terminal without that folder on its PATH has neither."""
-    beside = (folder / "uv" for folder in (_tool_bin_dir(), Path.home() / ".local" / "bin"))
-    return shutil.which("uv") or next((str(p) for p in beside if os.access(p, os.X_OK)), None)
-
-
-def _installed_mentat() -> Path | None:
-    """Locate a persistent installed `mentat` binary, ignoring ephemeral uvx paths."""
-    cand = _tool_bin_dir() / "mentat"
-    if cand.is_file() and os.access(cand, os.X_OK) and not _is_ephemeral_uvx(cand):
-        return cand
-    which = shutil.which("mentat")
-    if which and not _is_ephemeral_uvx(which):
-        return Path(which)
-    return None
-
-
-OWN_COPY = ("--no-cache", "--link-mode=copy")  # a whole copy of its own
-
-
 def install_self(r: Runner, source: str | None = None) -> bool:
     """Run with uvx, the `mentat` command disappears afterwards; install it so `mentat doctor`,
     `mentat demo` and the rest work in any new terminal."""
-    if not source and _installed_mentat() is not None:
+    if not source and release.command() is not None:
         return True
     src = source or windows.own_source() or demo.SOURCE
     uv_bin = shutil.which("uv")
     if not uv_bin:
         warn("uv not found; cannot install mentat.")
         return False
-    res = r.run(["uv", "tool", "install", "--force", "--quiet", *OWN_COPY, src], check=False, says="Installing the mentat command")
-    bin_dir = _tool_bin_dir().resolve()
+    res = r.run(["uv", "tool", "install", "--force", "--quiet", *release.OWN_COPY, src], check=False, says="Installing the mentat command")
+    bin_dir = release.bin_dir().resolve()
     stripped = os.pathsep.join(
         p for p in os.environ.get("PATH", "").split(os.pathsep)
         if p and Path(p).resolve() != bin_dir
@@ -404,21 +366,21 @@ def install_self(r: Runner, source: str | None = None) -> bool:
         return True
     rc = 0 if res is None else res.returncode
     if rc != 0:
-        warn(f"uv tool install failed (exit {rc}); run: uv tool install --force {' '.join(OWN_COPY)} {src}")
+        warn(f"uv tool install failed (exit {rc}); run: uv tool install --force {' '.join(release.OWN_COPY)} {src}")
         return False
-    bin_path = _installed_mentat()
+    bin_path = release.command()
     if bin_path is None:
-        warn(f"mentat did not install cleanly; try: uv tool install --force {' '.join(OWN_COPY)} {src}")
+        warn(f"mentat did not install cleanly; try: uv tool install --force {' '.join(release.OWN_COPY)} {src}")
         return False
     try:
         ver = subprocess.run([str(bin_path), "--version"], capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         ver = None
     if ver is None or ver.returncode != 0:
-        warn(f"mentat did not install cleanly; try: uv tool install --force {' '.join(OWN_COPY)} {src}")
+        warn(f"mentat did not install cleanly; try: uv tool install --force {' '.join(release.OWN_COPY)} {src}")
         return False
     which = shutil.which("mentat")
-    if which is None or _is_ephemeral_uvx(which):
+    if which is None or release.is_uvx(which):
         print("  The 'mentat' command is installed; open a new terminal to use it.")
     return True
 
@@ -648,37 +610,23 @@ def _where(m: Machine) -> str:
     return f' To open it, search for "mentat" in {"the Windows Start menu" if m.os == "wsl" else "your apps"}.'
 
 
-def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) -> int:
+def _install_release(r: Runner, version: str, sha256: str, back: bool) -> int:
     """Put this release in place of the running mentat. The new one then does the rest, under the name that older versions call it by."""
-    install = [uv, "tool", "install", "--force", *OWN_COPY]
     if r.dry_run:
-        r.run([*install, f"mentat-{version}-py3-none-any.whl"])
+        r.run([release.uv() or "uv", "tool", "install", "--force", *release.OWN_COPY, f"mentat-{version}-py3-none-any.whl"])
         return 0
-    starter = None
-    if back:
-        with contextlib.suppress(Exception):  # a mentat whose page is broken goes back too
-            from . import starter  # now: after the install its file is the older version's
-    was = release.mark(__version__) if release.installed() else "-"
+    was = "" if back else release.mark(__version__) if release.installed() else "-"
     print(f"  {'Going back from' if back else 'Updating'} mentat {__version__} to {version}", flush=True)
     try:
-        r.run([*install, str(release.wheel(version, sha256))], capture=True, quiet=True)
-    except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
-        if said := getattr(e, "stderr", None):
-            print(said.rstrip())
-        why = "uv could not install the new mentat (see above)" if isinstance(e, subprocess.CalledProcessError) else e
-        bad(f"Stopped: {why}. mentat {__version__} stays. Run this again; if it stops again, report it: https://github.com/mentat-hq/mentat/issues")
+        release.put(version, sha256, __version__, was)
+    except release.HalfWay as e:
+        bad(f"mentat {version} was not installed completely: {e}")
         return 1
-    env = {k: v for k, v in os.environ.items() if k != release.FROM}
-    if back:
-        release.left(__version__)
-        if starter:
-            starter.forget()  # the older one makes its own, maybe under other names
-    else:
-        env[release.FROM] = was
-        with contextlib.suppress(OSError):
-            release.replaced(was, version)  # the new one notes it as well, but may break before that and then needs the way back
+    except (RuntimeError, OSError) as e:
+        bad(f"Stopped: {e}\n  mentat {__version__} stays. Run this again; if it stops again, report it: https://github.com/mentat-hq/mentat/issues")
+        return 1
     try:
-        done = subprocess.run([str(_installed_mentat() or "mentat"), "update", "--ext-only"], env=env).returncode
+        done = release.settle(was or __version__)
     except OSError as e:
         bad(f"mentat {version} is installed, but it didn't start ({e}). In a new terminal, run: mentat update --ext-only")
         return 1
@@ -736,11 +684,7 @@ def cmd_update(args: argparse.Namespace) -> int:
             kept = f" This one, {__version__}, is newer than the last release, {version}." if release.newer(__version__, version) else ""
             ok(f"mentat is already up to date.{kept}")  # Update in Settings reads this
         else:
-            uv = _uv()
-            if not uv:
-                bad("uv not found; install uv first")
-                return 1
-            done = _install_release(r, uv, version, sha256, args.back)
+            done = _install_release(r, version, sha256, args.back)
             if done or not r.dry_run:
                 return done
     m = detect()
@@ -1213,7 +1157,7 @@ def _remove_program(r: Runner) -> bool:
     where = Path(sys.prefix)
     if where.name != "mentat" or not (where / "uv-receipt.toml").is_file():
         return False
-    uv = _uv() or "uv"
+    uv = release.uv() or "uv"
     if r.dry_run:
         print("  would remove the mentat command")
         return True
