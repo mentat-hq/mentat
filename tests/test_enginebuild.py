@@ -94,7 +94,7 @@ def test_system_libraries_are_installed_only_when_missing(monkeypatch, capsys):
     ran = []
     monkeypatch.setattr(enginebuild, "sudo_prefix", lambda: ["sudo"])
     monkeypatch.setattr(enginebuild.shutil, "which", lambda name: name == "apt-get")
-    run = type("R", (), {"run": lambda self, cmd, check=True: ran.append(cmd)})()
+    run = type("R", (), {"run": lambda self, cmd, check=True, **said: ran.append(cmd)})()
     monkeypatch.setattr(enginebuild.ctypes, "CDLL", lambda name: None)
     enginebuild.system_libraries(run)
     assert ran == []

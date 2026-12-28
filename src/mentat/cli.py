@@ -288,7 +288,8 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
         return 1
     print("\n[5/5] The app")
     setup_app(r, m, ask=sys.stdin.isatty() and not getattr(args, "yes", False))
-    print("\nDone. Open it: search for \"mentat\" in your apps, or run: mentat web")
+    if not getattr(args, "from_windows", False):  # there setup ends with its own word on the Start menu
+        print("\nDone. Open it: search for \"mentat\" in your apps, or run: mentat web")
     print("A small project with bugs to try it on: mentat demo")
     print("Check everything any time: mentat doctor --speed")
     return 0
@@ -385,13 +386,13 @@ def install_self(r: Runner, source: str | None = None) -> bool:
     if not uv_bin:
         warn("uv not found; cannot install mentat.")
         return False
-    res = r.run(["uv", "tool", "install", "--force", "--quiet", "--link-mode=copy", src], check=False)
+    res = r.run(["uv", "tool", "install", "--force", "--quiet", "--link-mode=copy", src], check=False, says="Installing the mentat command")
     bin_dir = _tool_bin_dir().resolve()
     stripped = os.pathsep.join(
         p for p in os.environ.get("PATH", "").split(os.pathsep)
         if p and Path(p).resolve() != bin_dir
     )
-    shell = r.run([uv_bin, "tool", "update-shell"], check=False, capture=True, env={"PATH": stripped})
+    shell = r.run([uv_bin, "tool", "update-shell"], check=False, capture=True, quiet=True, env={"PATH": stripped})
     said = " ".join((shell.stderr or "").split()) if shell and shell.returncode else ""
     if said and "already up-to-date" not in said:  # uv calls it an error when an earlier install did it
         warn(f"your terminal may not find the mentat command: {said}")
@@ -490,7 +491,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
         warn(f"{tier.name} wants {tier.min_vram_gb:g} GB of GPU memory; you have {m.vram_gb:g} GB. "
              "It will run partly on the CPU (slower).")
     if m.os == "windows":
-        print("Plan:    WSL + Linux (Ubuntu unless you pick another), then the model engine, the model and the app inside WSL")
+        print("Plan:    WSL with a Linux that you pick, then the model engine, the model and the app inside WSL")
     else:
         print("Plan:    llama.cpp, the model, mentat in your apps")
     fresh_here = args.fresh and m.os != "windows"  # the word is typed where the removal happens, even from WSL
