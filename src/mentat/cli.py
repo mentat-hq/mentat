@@ -656,7 +656,9 @@ def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) 
         return 1
     env = {k: v for k, v in os.environ.items() if k != release.FROM}
     if back:
+        from . import starter
         release.left(__version__)
+        starter.forget()  # the older one makes its own, maybe under other names
     else:
         env[release.FROM] = was
     try:
