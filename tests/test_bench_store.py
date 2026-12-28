@@ -31,11 +31,16 @@ def bucket():
         def do_PUT(self):
             body = self.rfile.read(int(self.headers["Content-Length"]))
             if "AWS4-HMAC-SHA256 Credential=ID/" not in self.headers["Authorization"]:
-                return self.answer(403)
+                return self.answer(403, b"<Error><Code>SignatureDoesNotMatch</Code></Error>" if "/BROKEN" in self.headers["Authorization"].replace("=", "/") else
+                                   b"<Error><Code>AccessDenied</Code></Error>")
             if self.path in files and self.headers["If-None-Match"] == "*":
                 return self.answer(412)
             files[self.path] = body
             return self.answer(200)
+
+        def do_DELETE(self):
+            files.pop(self.path)
+            self.answer(204)
 
         def do_GET(self):
             if "?" in self.path:
@@ -81,11 +86,85 @@ def test_a_result_comes_back_and_is_unreadable_without_the_key(tmp_path, bucket)
     assert store("put", str(run), "b.age").returncode == 1
 
 
+@needs_tools
+def test_a_cloud_session_opens_new_results_and_no_old_ones(tmp_path, bucket):
+    url, files = bucket
+
+    def key():
+        made = subprocess.run(["age-keygen"], check=True, capture_output=True, text=True)
+        return made.stdout.splitlines()[-1], made.stderr.split()[-1]
+
+    (owner, owner_public), (reader, reader_public) = key(), key()
+    conf = tmp_path / ".config/mentat"
+    conf.mkdir(parents=True)
+    (conf / "bench-store.key").write_text(owner + "\n")
+    base = {"HOME": str(tmp_path), "TMPDIR": str(tmp_path), "PATH": os.environ["PATH"], "BENCH_STORE_URL": url}
+    writer = base | {"AWS_ACCESS_KEY_ID": "ID", "AWS_SECRET_ACCESS_KEY": "s"}
+    cloud = base | {"HOME": str(tmp_path / "cloud"), "BENCH_STORE_READ_ID": "READER", "BENCH_STORE_READ_SECRET": "s", "BENCH_STORE_READ_KEY": reader}
+
+    def store(env, *args):
+        return subprocess.run(["bash", str(ROOT / "scripts/bench_store.sh"), *args], check=False, env=env, capture_output=True, text=True, timeout=60)
+
+    run = tmp_path / "gh-a-vast-low"
+    run.mkdir()
+    (run / "summary.json").write_text("{}")
+    os.mkfifo(run / "pipe")
+    assert store(writer | {"BENCH_STORE_PUBLIC": owner_public}, "put", str(run), "old.age").returncode == 0
+    assert store(writer | {"BENCH_STORE_PUBLIC": f"{owner_public} {reader_public}"}, "put", str(run), "new.age").returncode == 0
+    for who, env in (("owner", writer), ("cloud", cloud)):
+        assert store(env, "get", "new.age", str(tmp_path / who)).returncode == 0
+        assert (tmp_path / who / "gh-a-vast-low/summary.json").read_text() == "{}" and not (tmp_path / who / "gh-a-vast-low/pipe").exists()
+    old = store(cloud, "get", "old.age", str(tmp_path / "closed"))
+    assert old.returncode == 1 and "doesn't open old.age" in old.stderr and not (tmp_path / "closed").exists()
+    assert store(cloud | {"BENCH_STORE_PUBLIC": reader_public}, "put", str(run), "forged.age").returncode == 1 and "/evals/forged.age" not in files
+    assert not list(tmp_path.glob("tmp.*"))  # its copy of the key is gone
+
+
+@needs_tools
+def test_the_key_for_cloud_sessions_must_not_write(tmp_path, bucket):
+    url, files = bucket
+    copied = tmp_path / "copied"
+    (tmp_path / "wl-copy").write_text(f'#!/bin/sh\n[ "$1" = --clear ] && echo cleared >>{copied} || cat >{copied}\n')
+    (tmp_path / "wl-copy").chmod(0o755)
+    env = {"HOME": str(tmp_path), "TMPDIR": str(tmp_path), "PATH": f"{tmp_path}:{os.environ['PATH']}", "BENCH_STORE_URL": url, "WAYLAND_DISPLAY": "x"}
+
+    def make(key_id):
+        return subprocess.run(["bash", str(ROOT / "scripts/dev/bench_read_key.sh")], check=False, env=env, input=f"{key_id}\ns3cret\n\n",
+                              capture_output=True, text=True, timeout=60)
+
+    for refused in ("ID", "BROKEN"):  # one that writes, and one whose refusal says nothing about writing
+        made = make(refused)
+        assert made.returncode == 1 and "may be able to write" in made.stderr and not files and not copied.exists()
+    reads = make("READER")
+    assert reads.returncode == 0, reads.stderr
+    assert not files and re.search(r"^age1[0-9a-z]{58}$", reads.stdout.splitlines()[-1])
+    assert "s3cret" not in reads.stdout and "AGE-SECRET" not in reads.stdout and not list(tmp_path.glob("tmp.*"))
+    assert copied.read_text().endswith("\ncleared\n")
+    assert re.findall(r"^(BENCH_STORE_\w+)=\S+$", copied.read_text(), re.M) == ["BENCH_STORE_URL", "BENCH_STORE_READ_ID", "BENCH_STORE_READ_SECRET", "BENCH_STORE_READ_KEY"]
+    del env["WAYLAND_DISPLAY"]
+    piped = make("READER")
+    assert piped.returncode == 1 and "AGE-SECRET" not in piped.stdout + piped.stderr  # never into a log
+
+
+def test_the_vast_key_is_taken_out_of_the_results(tmp_path):
+    text = (ROOT / ".github/workflows/evals.yml").read_text()
+    step = text.split("- name: No card of this run is left")[1].split("run: |\n", 1)[1].split("          for _ in")[0]
+    folder = tmp_path / ".cache/mentat-bench/results/gh-x-vast-low/a b"
+    folder.mkdir(parents=True)
+    for key in ("ab/1.2" * 12, ""):
+        (folder / "launcher.log").write_text("Bearer " + "ab/1.2" * 12 + ", ok\n")
+        (folder / "rows.jsonl").write_text("{}\n")
+        r = subprocess.run(["bash", "-eo", "pipefail", "-c", textwrap.dedent(step)], env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "VAST_API_KEY": key})
+        assert r.returncode == 0 and (folder / "rows.jsonl").read_text() == "{}\n"
+        assert ("(key), ok" in (folder / "launcher.log").read_text()) == bool(key)
+
+
 def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
     text = (ROOT / ".github/workflows/evals.yml").read_text()
     assert "environment: evals\n" in text and "MENTAT_LAUNCHER: gh-${{ github.run_id }}" in text
     assert "    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.triggering_actor == 'reshdesu'\n" in text
     assert "pull_request" not in text and "upload-artifact" not in text
+    assert re.search(r"BENCH_STORE_PUBLIC: \$\{\{ vars\.BENCH_STORE_PUBLIC \}\} age1[0-9a-z]{58}\n", text)  # the owner's key, and the cloud sessions'
     assert all(re.search(r"@[0-9a-f]{40}\b", x) for x in text.splitlines() if "uses:" in x)
     steps = text.split("    steps:\n")[1]
     assert set(re.findall(r"\$\{\{ (\w+)", steps)) == {"secrets", "vars", "github"}

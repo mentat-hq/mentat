@@ -116,12 +116,14 @@ jobs:
       - name: The bucket answers, before anything is rented
         env: &store
           BENCH_STORE_URL: ${{ secrets.BENCH_STORE_URL }}
-          BENCH_STORE_PUBLIC: ${{ vars.BENCH_STORE_PUBLIC }}
+          # Who can open a result: the owner's key, and the one Claude's cloud sessions hold (docs/rental-evals.md#from-github).
+          BENCH_STORE_PUBLIC: ${{ vars.BENCH_STORE_PUBLIC }} age1xsay6myu8heqp79rugxq4uhv44plr2v2e4x8n69esr7f00qne4lsudua80
           AWS_ACCESS_KEY_ID: ${{ secrets.BENCH_STORE_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BENCH_STORE_SECRET }}
         run: |
           scripts/bench_store.sh list >/dev/null
-          age -r "$BENCH_STORE_PUBLIC" </dev/null >/dev/null
+          read -ra to <<<"$BENCH_STORE_PUBLIC"; [ ${#to[@]} = 2 ] || { echo "the variable BENCH_STORE_PUBLIC must hold one key, the owner's"; exit 1; }
+          age "${to[@]/#/-r=}" </dev/null >/dev/null
       - name: Rent, run, destroy
         env:
           VAST_API_KEY: ${{ secrets.VAST_API_KEY }}
@@ -147,6 +149,9 @@ jobs:
         env:
           VAST_API_KEY: ${{ secrets.VAST_API_KEY }}
         run: |
+          # The results are stored next, for more than one reader: if a tool printed this key, it is taken out.
+          [ -z "$VAST_API_KEY" ] || grep -rslZF -f <(printf '%s' "$VAST_API_KEY") "$HOME/.cache/mentat-bench/results" |
+            xargs -0r perl -pi -e 's/\Q$ENV{VAST_API_KEY}\E/(key)/g' || true
           for _ in 1 2 3 4 5 6; do python3 bench/remote/vast.py kill >/dev/null 2>&1 && exit 0; sleep 30; done
           echo "could not confirm that the card is gone: look on vast.ai"; exit 1
       - name: Encrypt and store the results
