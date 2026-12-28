@@ -1,4 +1,5 @@
 """Runner.run(says=...): one line instead of another program's text, which shows only when it fails."""
+import os
 import sys
 
 import pytest
@@ -56,3 +57,21 @@ def test_a_failure_raises_where_the_caller_wants_that_and_a_progress_bar_shows_i
     assert capfd.readouterr().out.endswith("    90 %\n    broken\n") and system.log().stat().st_mode & 0o77 == 0
     with pytest.raises(ValueError):
         r.run("ls", shell=True, says="x")
+
+
+def test_wsl_keeps_the_console_or_windows_never_asks_for_permission(r, monkeypatch, tmp_path):
+    for name in ("wsl.exe", "other"):
+        (tmp_path / name).write_text(f'#!/bin/sh\nread line; echo "$line" > "$HOME/{name}.got"\n')
+        (tmp_path / name).chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
+    (tmp_path / "typed").write_text("yes\nyes\n")
+    was = os.dup(0)
+    try:
+        for name in ("wsl.exe", "other"):
+            with open(tmp_path / "typed") as console:
+                os.dup2(console.fileno(), 0)
+            r.run([name], check=False, says="Downloading Ubuntu")
+    finally:
+        os.dup2(was, 0)
+        os.close(was)
+    assert (tmp_path / "wsl.exe.got").read_text() == "yes\n" and (tmp_path / "other.got").read_text() == "\n"

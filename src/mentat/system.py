@@ -144,8 +144,9 @@ class Runner:
         with tempfile.TemporaryFile() as out:
             if says:
                 print(f"  {says}...", end="" if live else "\n", flush=True)
+            typed = None if cmd[0] == "wsl.exe" else subprocess.DEVNULL  # without a console wsl.exe never asks Windows for permission
             try:
-                proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env)
+                proc = subprocess.Popen(cmd, stdin=typed, stdout=out, stderr=subprocess.STDOUT, env=env)
                 while True:
                     try:
                         code = proc.wait(1)
