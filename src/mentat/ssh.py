@@ -877,9 +877,11 @@ class SSHManager:
             out = self._exec(host, command, timeout, run_id, self.cancel if stoppable else None)
             if not ACTIVITY.was_stopped(run_id):
                 return out
-        except stopping.Stopped:
+        except (stopping.Stopped, KeyboardInterrupt) as e:
             # Only our ssh is gone: the command on the host goes on until it is killed there.
             self.kill_there(host, run_id, wait=False)
+            if isinstance(e, KeyboardInterrupt):  # Ctrl+C in the plain terminal chat ends the run, not only this step
+                raise
         finally:
             ACTIVITY.remove(run_id)
             self.as_root.pop(run_id, None)

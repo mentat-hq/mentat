@@ -343,3 +343,21 @@ def test_a_check_that_needs_a_yes_is_skipped_too(run):
     from mentat import checks
     assert "skipped, not rejected" in checks.run(a.ws, "ship", PUSH)
     assert [x["text"] for x in skipped.of(a.ui).steps] == [PUSH]
+
+
+def test_saying_that_a_step_waits_is_no_promise(run):
+    """The model says that the push needs a yes: the run ends there, without a push to go on (#1412)."""
+    said = "The push was skipped, nobody answered. I'll run it once you say yes."
+    text, a, events = run([_call("run_command", command=PUSH), _say(said)])
+    assert text.startswith(said) and PUSH in text and not any("continuing" in str(e) for e in events)
+
+
+def test_a_step_it_can_do_after_a_skip_still_gets_a_nudge(run):
+    text, _, events = run([_call("run_command", command=PUSH), _say("The push needs your yes. Now I'll write the test."), _say("Done.")])
+    assert text.startswith("Done.") and any("continuing" in str(e) for e in events)
+
+
+def test_a_question_after_a_skip_gets_no_nudge(run):
+    said = "Next I'll open the PR. Do you want me to wait until you have reviewed it?"
+    text, _, events = run([_call("run_command", command=PUSH), _say(said)])
+    assert text.startswith(said) and not any("continuing" in str(e) for e in events)

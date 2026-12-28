@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent
+from mentat import agent, facts, links
 from mentat.orchestrator import Orchestrator
 from test_agent import FakeUI
 
@@ -507,3 +507,35 @@ def test_only_the_last_step_of_a_plan_ships():
     plan = SimpleNamespace(steps=["a", "b", "c"], text=lambda done: "")
     leave = "Leave commit, push and the pull request to the last step."
     assert leave in Orchestrator.step_brief("r", plan, 2, []) and leave not in Orchestrator.step_brief("r", plan, 3, [])
+
+
+def test_with_several_projects_pushed_means_all_of_them(tmp_path: Path, monkeypatch):
+    """The chat's folder only links the projects, so git has to be asked in each (#1211)."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+    def git(*args, at):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=at, check=True, capture_output=True)
+    for name in ("app", "lib", "own"):
+        (tmp_path / name).mkdir()
+        git("init", "-q", "-b", "main", at=tmp_path / name)
+        git("init", "-q", "--bare", f"../{name}.git", at=tmp_path / name)
+        git("remote", "add", "origin", f"../{name}.git", at=tmp_path / name)
+        git("commit", "-q", "--allow-empty", "-m", "a", at=tmp_path / name)
+    git("push", "-qu", "origin", "main", at=tmp_path / "app")
+    home = links.folder([tmp_path / name for name in ("app", "lib", "own")])
+    acts = [{"kind": "command", "status": "ok", "what": w} for w in ("cd app && git commit -m a && git push", "cd lib && git commit -m 'own the fix'")]
+    found = facts.gather(home, acts)
+    assert found["git"]["unpushed"] == 1 and facts.unbacked("I pushed the changes.", found) == "1 commit not pushed yet"   # own isn't this task's
+    git("push", "-qu", "origin", "main", at=tmp_path / "lib")
+    assert facts.unbacked("I pushed the changes.", facts.gather(home, acts)) == ""
+
+
+def test_a_true_line_about_another_run_stays(tmp_path: Path):
+    line = "All 213 tests passed in the GitHub run."
+    assert facts.unbacked(line, facts.gather(tmp_path, []))
+    looked = facts.gather(tmp_path, [{"kind": "command", "status": "ok", "what": "gh run view 12 --log"}])
+    assert not facts.unbacked(line, looked) and facts.unbacked("All tests pass.", looked)
+    for what in ("gh pr create", "gh pr merge 3 --auto", "gh api user", "rm debug.log"):
+        assert facts.unbacked("Tests pass on the PR.", facts.gather(tmp_path, [{"kind": "command", "status": "ok", "what": what}])), what
+    failed = {"kind": "command", "status": "failed", "what": "pytest -q", "check": "pytest -q", "detail": "1 failed"}
+    assert facts.unbacked(line, facts.gather(tmp_path, [{"kind": "command", "status": "ok", "what": "gh pr checks 3"}, failed])) == "a check failed (see Checks)"

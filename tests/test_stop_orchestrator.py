@@ -2,12 +2,16 @@
 import io
 import json
 import os
+import queue
 import subprocess
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
-from mentat import agent
+import pytest
+
+from mentat import agent, stopping
 from mentat.orchestrator import Orchestrator
 from test_agent import FakeUI
 
@@ -278,3 +282,67 @@ def test_tool_end_closes_each_step(tmp_path: Path):
     ui.tool_end("run_command", "ok", "exit code 0")
     evs = [json.loads(l) for l in out.getvalue().splitlines()]
     assert evs[-1] == {"type": "tool_end", "name": "run_command", "status": "ok", "detail": "exit code 0"}
+
+
+@pytest.mark.parametrize("conducted", [True, False])
+def test_leaving_the_chat_ends_its_run_and_saves_the_stop(tmp_path: Path, conducted):
+    """The chat's threads end with the program, and the run's command went on without it (#1216)."""
+    (tmp_path / "p").mkdir()
+    ui, pid, saved = agent.JsonUI(inp=io.StringIO(), out=io.StringIO(), auto_edit=True), tmp_path / "p" / "pid", tmp_path / "s.json"
+    ui.approve_command = lambda *a, **k: True
+    calls = [{"function": {"name": "run_command", "arguments": {"command": "sh -c 'echo $$ > pid; exec sleep 60'"}}}]
+
+    def factory(root, model, **kw):
+        w = agent.Agent(root, model, kw["ui"], session_file=None if conducted else saved)
+        w.chat = lambda: {"role": "assistant", "content": "", "tool_calls": calls}  # type: ignore[method-assign]
+        return w
+
+    main = agent.Agent(tmp_path / "p", "m", ui, session_file=saved) if conducted else factory(tmp_path / "p", "m", ui=ui)
+    orch = Orchestrator(tmp_path / "p", "m", ui=ui, worker_factory=factory, chat_fn=_dispatch) if conducted else None
+    lines: queue.Queue = queue.Queue()
+    session = threading.Thread(target=agent.json_repl, args=(main, iter(lines.get, None)),
+                               kwargs={"orchestrator": orch, "terminal": True}, daemon=True)
+    session.start()
+    lines.put('{"type": "task", "text": "wait a minute"}\n')
+    end = time.monotonic() + 10
+    while not (pid.exists() and pid.read_text().strip()):
+        assert time.monotonic() < end, "the command never ran"
+        time.sleep(0.02)
+    began = time.monotonic()
+    lines.put('{"type": "quit"}\n')
+    stopping.leave(main, orch, session)
+    assert not session.is_alive() and time.monotonic() - began < 5
+    state = Path(f"/proc/{pid.read_text().strip()}/stat")
+    assert not state.exists() or state.read_text().rsplit(")", 1)[1].split()[0] == "Z"
+    assert "Stopped by the person" in json.loads(saved.read_text())[-1]["content"]
+
+
+def test_leaving_never_waits_long_for_a_run_that_hangs():
+    stuck = threading.Event()
+    session = threading.Thread(target=stuck.wait, daemon=True)
+    session.start()
+    main, began = SimpleNamespace(busy=True, cancel=threading.Event()), time.monotonic()
+    stopping.leave(main, None, session, within=0.2)
+    assert main.cancel.is_set() and time.monotonic() - began < 2
+    main.busy = False
+    stopping.leave(main, None, session)   # nothing runs: no wait at all
+    assert time.monotonic() - began < 2
+    stuck.set()
+
+
+@pytest.mark.parametrize("where", ["front", "worker"])
+def test_ctrl_c_ends_the_conductors_run_not_the_program(tmp_path: Path, where):
+    """`mentat --orchestrator` without an input box runs all of it on the main thread."""
+    def press(*a, **k):
+        raise KeyboardInterrupt
+
+    def factory(root, model, **kw):
+        w = agent.Agent(root, model, kw["ui"])
+        w.chat = press  # type: ignore[method-assign]
+        return w
+
+    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), worker_factory=factory, chat_fn=_dispatch)
+    if where == "front":
+        orch._ask_front = press  # type: ignore[method-assign]
+    assert "Stopped by the person" in orch.run("go") and orch.was_cancelled and not orch.busy
+    assert not orch.cancel.is_set()
