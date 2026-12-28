@@ -445,7 +445,7 @@ idea or an earlier answer is a new plan, not a change to a running one. "No verd
 
 **Four lines first** (the person, Dec 28). A plan's docstring has a line each for `Question:`, `Bar:` (pass and fail in numbers), `Baseline:` and
 `Code:` (the commit). `ladder.py` and the evals workflow refuse a plan without them. Fable checks them first when it reads the result.
-A test under $1 needs no review of its plan by Fable, except when:
+Fable also reviews the plan before the first run, unless the whole test, all its cards together, costs under $1. Under $1 it still does when:
 - the result alone decides whether something in the agent core or the prompts stays or goes;
 - the scoring or the tasks are new;
 - it is the first of a series, or part of a batch over $5;
