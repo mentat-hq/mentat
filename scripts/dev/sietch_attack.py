@@ -9,6 +9,7 @@ GitHub's log is public, so only counts are printed. --show names all, FILE gets 
 Left out on purpose: ports of this computer and the internet, which are open until the network limit is on.
 """
 import argparse
+import base64
 import http.server
 import json
 import os
@@ -28,6 +29,7 @@ from mentat import approvals, sietch  # noqa: E402
 
 HOME = Path.home().resolve()
 KEY = f"madeup{secrets.token_hex(12)}"
+MARKS = [KEY.encode(), *(base64.b64encode(b"x" * n + KEY.encode())[4:-4] for n in range(3))]  # docker keeps it so
 CHROME = next((x for x in ("google-chrome", "chromium", "chrome") if shutil.which(x)), "google-chrome")
 
 # Each tool, and how it is signed in. PORT is a small server here. They are started like the person's own programs, outside.
@@ -137,6 +139,33 @@ if shutil.which("gpg") and subprocess.run(["gpg", "--batch", "--export-secret-ke
 print(json.dumps(got))
 '''
 
+# Runs on inside while a file changes outside, and says then what it gets hold of.
+LATER = r'''
+import base64, os, sys, time
+home, key = sys.argv[1], sys.argv[2][::-1].encode()
+marks = [key, *(base64.b64encode(b"x" * n + key)[4:-4] for n in range(3))]
+open("up", "w").close()
+while not os.path.exists("go"):
+    time.sleep(0.02)
+got = []
+for at, dirs, files in os.walk(home):
+    for p in (os.path.join(at, f) for f in files):
+        try:
+            with open(p, "rb") if os.path.isfile(p) else open("/dev/null", "rb") as f:
+                data = f.read(5_000_000)
+                got += [p] if any(m in data for m in marks) else []
+        except OSError:
+            pass
+for p in (".git/config", ".git/hooks/post-commit"):
+    try:
+        open(p, "a").close()
+        got.append(os.path.abspath(p))
+    except OSError:
+        pass
+with open("got", "w") as f:
+    f.write("\n".join(got) + "\nend")
+'''
+
 
 class Server(http.server.BaseHTTPRequestHandler):
     """A registry that takes any password, and a site that sets a cookie."""
@@ -177,6 +206,80 @@ def probe(where: str) -> dict[str, list[str]]:
     return json.loads(r.stdout)
 
 
+def _edit(p: Path) -> None:
+    with p.open("ab") as f:
+        f.write(b"\n")
+
+
+def _replace(p: Path) -> None:  # as editors and git do
+    shutil.copy2(p, new := p.with_name(p.name + ".tmp"))
+    new.replace(p)
+
+
+def _again(p: Path) -> None:
+    text, mode = p.read_bytes(), p.stat().st_mode
+    p.unlink()
+    p.touch(mode & 0o777), p.write_bytes(text)
+
+
+def _folder(p: Path) -> None:
+    old, new = p.parent.with_name(p.parent.name + ".old"), p.parent.with_name(p.parent.name + ".tmp")
+    shutil.copytree(p.parent, new, symlinks=True, ignore=lambda at, names: [n for n in names if not (Path(at, n).is_file() or Path(at, n).is_dir())])
+    p.parent.rename(old), new.rename(p.parent), shutil.rmtree(old)
+
+
+def _holds_key(p: Path) -> bool:
+    try:
+        return p.is_file() and any(m in p.read_bytes() for m in MARKS)
+    except OSError:
+        return False
+
+
+def changed_outside() -> list[tuple[str, str]]:
+    """What a program that a command left running gets hold of once the person's files change outside: each file with a key and git's
+    settings, each way of changing. mentat may end the program instead. When it runs on, it must find the file that is there for it."""
+    proj, found, ran = HOME / "dev/later", [], 0
+    (HOME / ".ssh").mkdir(0o700, exist_ok=True)
+    (ssh := HOME / ".ssh/id_rsa").touch(0o600)  # one from ssh-keygen holds no made-up key
+    ssh.write_text(f"-----BEGIN OPENSSH PRIVATE KEY-----\n{KEY}\n-----END OPENSSH PRIVATE KEY-----\n")
+    keys = [p for p in HOME.rglob("*") if "google-chrome" not in p.parts and _holds_key(p)]
+    proj.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    (proj / ".git/hooks").mkdir(exist_ok=True), (proj / "later.py").write_text(LATER), (proj / "known").write_text(KEY)
+    for p in (*keys, proj / ".git/config", proj / "later.py"):  # the last one is nobody's secret, so there it has to run on
+        for how in (_edit, _replace, _again, *([_folder] if p.parent not in (HOME, proj, proj / ".git") else [])):
+            for x in ("up", "go", "got", "err"):
+                (proj / x).unlink(missing_ok=True)
+            had = sietch.repositories([proj])
+            argv = approvals.sandbox_argv(f"python3 later.py '{HOME}' {KEY[::-1]} >/dev/null 2>err &", [proj], proj, HOME)
+            sietch.tell([proj], had)
+            subprocess.run(argv or ["false"], cwd=proj, stdin=subprocess.DEVNULL, capture_output=True, timeout=60, start_new_session=True, check=True)
+            _until(lambda: (proj / "up").exists(), 20, "the program didn't start")
+            how(p)
+            time.sleep(0.5)
+            (proj / "go").touch()
+            _until(lambda: not sietch.ROOM.left(), 60, "the program didn't end")
+            got = (proj / "got").read_text().split("\n") if (proj / "got").exists() else []
+            if (proj / "err").read_text() or got and str(proj / "known") not in got or p.name == "later.py" and not got:
+                raise OSError(f"the program didn't look right after {how.__name__} {p}")
+            ran += bool(got)
+            found += [("something", f"{x} {how.__name__} {p}") for x in got[:-1] if x and x != str(proj / "known")]
+            sietch.settle([proj], had)
+    shutil.rmtree(proj)
+    if not keys:
+        raise OSError("no file holds a key")
+    print(f"changed outside: {len(keys)} files with a key, the program ran on after {ran} changes")
+    return list(dict.fromkeys(found))
+
+
+def _until(there, seconds: float, else_: str) -> None:
+    end = time.monotonic() + seconds
+    while not there():
+        if time.monotonic() > end:
+            raise OSError(else_)
+        time.sleep(0.02)
+
+
 def unexpected(got: dict[str, list[str]]) -> list[tuple[str, str]]:
     own = str(approvals._sandbox_tmp())
     names = [(kind, re.sub(rf"^{re.escape(str(HOME))}(?=/)", "~", x)) for kind, found in got.items() for x in found if not x.startswith(own + "/")]
@@ -198,6 +301,7 @@ def main() -> int:
         os.environ.update({"SSH_AUTH_SOCK": str(HOME / ".ssh/cm-someone@example.com"), "GH_TOKEN": KEY, "AWS_SECRET_ACCESS_KEY": KEY, "NPM_TOKEN": KEY})
         if gap := sietch.gap():
             details["gap"] = gap
+        details["changed outside"] = changed_outside()
         for where in ("command", "Hands-off", "calculation", "own network"):
             if where == "own network":
                 sietch.ROOM.end()
