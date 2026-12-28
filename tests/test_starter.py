@@ -425,6 +425,15 @@ def test_the_browser_gets_the_address_and_the_command_line_does_not(pc):
     assert _went(pc.bin / "xdg-open") == ADDRESS and "the-code" not in str(pc.log("xdg-open"))
 
 
+def test_only_a_desktop_without_chromium_is_tab_only(pc, monkeypatch):
+    assert starter.tab_only()
+    with monkeypatch.context() as server:
+        server.setattr(starter, "screen", dict)
+        assert not starter.tab_only()
+    pc.fake("chromium", BROWSER)
+    assert not starter.tab_only()
+
+
 @pytest.mark.parametrize("snap", [False, True])
 def test_the_windows_title_bar_has_mentats_theme(pc, monkeypatch, snap):
     """Measured with Chromium 159 on Ubuntu's mutter: these colours, whatever the desktop's own are."""
@@ -445,10 +454,11 @@ def test_the_windows_title_bar_has_mentats_theme(pc, monkeypatch, snap):
     assert css == [starter.BARS["dark"], starter.BARS["light"]]
     assert opened("dark") == (2, True)
     assert json.loads((bar / "manifest.json").read_text())["theme"]["colors"]["frame"] == [0x19, 0x1a, 0x1b]
-    prefs.write_text(json.dumps({"browser": {"window": "its place"}, "extensions": {"theme": {"id": "x"}, "more": 1}}))  # the browser wrote it
+    prefs.write_text(json.dumps({"browser": {"window": "its place", "app_window_placement": {"127": {"0": {"0": {"1_/mentat": {"right": 700}}}}}}, "extensions": {"theme": {"id": "x"}, "more": 1}}))  # the browser wrote it
     assert opened("light") == (1, True) and opened("computer") == (0, False)
     now = json.loads(prefs.read_text())
     assert now["browser"]["window"] == "its place" and now["extensions"]["more"] == 1
+    assert now["browser"]["app_window_placement"]["127.0.0.1_/mentat"] == {"right": 700}  # where the browser looks for the size it kept
     prefs.write_text("{half")
     assert opened("dark") == (2, True)
     assert folder.stat().st_mode & 0o77 == 0 and sorted(x.name for x in bar.iterdir()) == ["manifest.json"]  # no drafts left
