@@ -333,6 +333,7 @@ def test_the_result_is_read_when_the_projects_tests_refuse_writes_in_the_home(tm
     # mentat's own tests do. Without the sandbox the result went to a folder in the home, was lost, and both runs came again with each edit.
     root, runs = _project(tmp_path / "p"), _counted(monkeypatch)
     monkeypatch.setattr(approvals, "sandbox_ready", lambda: False)
+    monkeypatch.setattr(approvals, "_BWRAP_OK", {})  # there never was one: a sandbox that stopped working runs no checks
     monkeypatch.setattr(approvals, "_SANDBOX_TMP", [str(tmp_path / "home")])
     (tmp_path / "home").mkdir()
     with (root / "conftest.py").open("a") as f:
