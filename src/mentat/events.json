@@ -628,6 +628,9 @@
   "term": [
    "mentat"
   ],
+  "term_ask": [
+   "page"
+  ],
   "term_close": [
    "page"
   ],
@@ -642,6 +645,9 @@
   ],
   "term_own": [
    "page"
+  ],
+  "term_rows": [
+   "mentat"
   ],
   "term_runs": [
    "mentat"

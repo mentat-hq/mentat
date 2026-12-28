@@ -644,6 +644,15 @@
    ]
   },
   {
+   "id": "terminal-suggestions",
+   "cli": [
+    "config"
+   ],
+   "ui": [
+    "setting:suggest"
+   ]
+  },
+  {
    "id": "update-check",
    "cli": [
     "config"
