@@ -360,7 +360,12 @@ def test_an_older_page_leaves_word_for_its_window(pc, monkeypatch, capsys):
         assert "Open it from your apps" in capsys.readouterr().out and not starter.reopens()  # no window was open
         with socket.create_connection(page.getsockname()):
             starter.renew()
-            assert "comes back" in capsys.readouterr().out and starter.reopens() and not starter.reopens()  # once
+            assert "Leave this terminal" not in (out := capsys.readouterr().out) and "comes back" in out
+            monkeypatch.setattr(starter, "detect_os", lambda: "wsl")  # there the terminal is the way to the browser
+            starter.renew()
+            assert "Leave this terminal open until the new window is there" in capsys.readouterr().out
+            monkeypatch.setattr(starter, "detect_os", lambda: "linux")
+            assert starter.reopens() and not starter.reopens()  # once
             starter.renew()
     os.utime(pc.home / ".local/share/mentat/web.again", (0, 0))
     assert not starter.reopens()  # that start never came
