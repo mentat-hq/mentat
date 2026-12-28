@@ -57,7 +57,7 @@ Run this again. If it stops again, report it: https://github.com/mentat-hq/menta
         echo "The download matches the published SHA256."
         # --source: the lasting `mentat` command is installed from the release's URL (over HTTPS, without this check),
         # because mentat recognises a release build by that URL
-        set -- uv tool run --from "$dir/$file" mentat setup --source "$wheel" "$@"
+        set -- uv tool run --no-cache --from "$dir/$file" mentat setup --source "$wheel" "$@"
     fi
 
     # Under `curl | sh` stdin is this script, so setup's questions read from the terminal itself.
