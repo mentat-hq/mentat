@@ -1701,7 +1701,7 @@ def git_words(args: tuple, cwd: Path | str, scratch: Path | None = None) -> list
     from . import approvals
     places = [top, *([scratch] if scratch else []), *(Path(a).parent for a in args[i + 1:] if name == "worktree" and os.path.isabs(a) and os.path.isdir(os.path.dirname(a)))]
     plain = ["-c", "core.hooksPath=/dev/null"] if name == "switch" else []  # a hook that can't write outside would fail it
-    return approvals.sandbox_argv(shlex.join(["git", "-c", "commit.gpgsign=false", *plain, *words]), places, at) or quiet
+    return approvals.sandbox_argv(shlex.join(["git", "-c", "commit.gpgsign=false", *plain, *words]), places, at, apart=True) or quiet
 
 
 _LISTED: dict[Path, tuple[tuple, list[str]]] = {}
