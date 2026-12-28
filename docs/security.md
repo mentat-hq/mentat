@@ -77,6 +77,8 @@ read and write, not where it sends.
 
 It uses `bwrap` from the `bubblewrap` package. Setup and update install it (`boxsetup.py`). `mentat sietch` says whether it is on. The
 view that a command gets is built in `sietch.py`; most of its tests are in `test_sietch.py`.
+`sietch-attack.yml` signs real tools in with made-up keys and lists what a command gets hold of, each night and on changes to
+the sandbox. Its log has counts only, the names are in an encrypted artifact.
 
 | A command nobody approved | Test in `test_sietch` |
 |---|---|
