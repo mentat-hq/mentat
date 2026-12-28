@@ -171,13 +171,19 @@ def test_the_dock_can_tell_and_pin_mentats_window(pc, tmp_path, monkeypatch):
     assert opened() == ("127.0.0.1__mentat.desktop", True) and shown()[1:] == ("", 2)
     chromium()
     assert opened() == ("127.0.0.1__mentat.desktop", True)  # none runs: as last time, so a pin holds
+    chromium(chrome + "x11", chrome + "wayland")
+    assert opened() == ("127.0.0.1__mentat.desktop", True)  # nobody can tell which: as last time
     chromium(chrome + "wayland")
+    assert starter.installed(False) and starter.install(False) and shown()[0] == "127.0.0.1__mentat.desktop"  # only a window changes it
     assert opened() == (WAYLAND, False)
     chromium()
     monkeypatch.delenv("WAYLAND_DISPLAY")
     assert opened() == ("127.0.0.1__mentat.desktop", True)  # an X11 desktop
-    starter.remove(False)
-    assert not list(apps.iterdir())
+    (apps / "mentat.desktop").write_text(starter.MARK)
+    assert not starter.installed(False)  # an old one beside it
+    assert starter.remove(False) and not list(apps.iterdir()) and not starter.forget()
+    (apps / "127.0.0.1__mentat.desktop").write_text("[Desktop Entry]\n")
+    assert "isn't mentat's" in starter.install(False)[0]
 
 
 def test_an_entry_that_someone_else_made_stays(pc):

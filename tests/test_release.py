@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import cli, release, windows
+from mentat import cli, release, windows, starter
 
 WHEEL = b"PK the published wheel"
 NAME = "mentat-0.2.10-py3-none-any.whl"
@@ -123,12 +123,15 @@ def publish(page: Path, version: str, wheel: bytes, newest: bool = False) -> Non
     (page / f"download/v{version}" / name).write_bytes(wheel)
 
 
-def test_back_installs_the_release_that_was_here_before(github, capsys):
+def test_back_installs_the_release_that_was_here_before(github, monkeypatch, capsys):
     page, ran = github
+    monkeypatch.setenv("XDG_DATA_HOME", str(page / "data"))
     publish(page, "0.2.9", b"PK the one before")
     assert update() == 0 and release.before("0.2.10") == ("0.2.9", "")  # installed by install.sh: its SHA256 isn't known
     del ran[:]
-    assert update(back=True) == 0
+    (entry := starter._file(starter.X11)).parent.mkdir(parents=True)
+    entry.write_text(starter.MARK)
+    assert update(back=True) == 0 and not entry.exists()  # an older mentat doesn't know this one
     assert ran == [(["/bin/uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"], "mentat-0.2.9-py3-none-any.whl", b"PK the one before"),
                    ["/bin/mentat", "update", "--ext-only"]]
     assert json.loads((release.folder() / "before.json").read_text()) == {"left": "0.2.10"}  # so nothing offers it again
