@@ -16,9 +16,6 @@ on:
 
 permissions:
   contents: read
-  checks: read          # read latest check-runs for 10m PR SLA backstop
-  pull-requests: write  # comments, labels, and SLA auto-close on PRs
-  issues: write         # labels and comments go through the issues API
 
 concurrency:
   group: conflict-poll
@@ -28,8 +25,13 @@ jobs:
   poll:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read          # read latest check-runs for 10m PR SLA backstop
+      pull-requests: write  # comments, labels, and SLA auto-close on PRs
+      issues: write         # labels and comments go through the issues API
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           ref: main
           persist-credentials: false
