@@ -475,7 +475,7 @@ def pull(target: tuple[str, int], remote: str, dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     e = " ".join(["ssh", "-i", shlex.quote(str(KEY)), "-p", str(port), *SSH_OPTS])
     try:
-        subprocess.run(["rsync", "-az", "--no-links", *(f"--exclude=/{f}" for f in OURS), "--timeout=120", "-e", e, f"{host}:{remote}", str(dest) + "/"],
+        subprocess.run(["rsync", "-az", "--no-links", "--chmod=u+rwX", *(f"--exclude=/{f}" for f in OURS), "--timeout=120", "-e", e, f"{host}:{remote}", str(dest) + "/"],
                        capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
         log(f"rsync of {remote} timed out; the next sync retries")
