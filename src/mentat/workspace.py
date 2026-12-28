@@ -4,7 +4,9 @@ from __future__ import annotations
 import ast
 import contextlib
 import difflib
+import errno
 import getpass
+import hashlib
 import json
 import os
 import queue
@@ -12,6 +14,7 @@ import re
 import shlex
 import shutil
 import socket
+import stat
 import subprocess
 import threading
 import time
@@ -530,6 +533,7 @@ class Workspace:
     places: dict[Path, Path] = field(default_factory=dict)   # where each edited file really is
     branch_note: str = ""  # the news of a worktree or branch, until an edit's result has told the model
     unread: set[Path] = field(default_factory=set)  # changed under an edit: no write_file over it before a read of all of it
+    known: dict[Path, str] = field(default_factory=dict)  # each file as the model last read or wrote it (_mark)
     access: "access_mod.Access | None" = None
     stash: str | None = None  # content from a write_file call that failed for a missing path
     cancel: "threading.Event | None" = None
@@ -634,6 +638,7 @@ class Workspace:
         if was != self.root:   # a folder of links comes here once for each project, and its names stay
             # What the person saved just before is in the copy too, by its new name. A save can come in meanwhile: list() first.
             self.unread.update([links.back(self.root, self._from_home(p)) for p in list(self.unread)])
+            self.known |= {links.back(self.root, self._from_home(p)): m for p, m in self.known.items()}
         if getattr(wt, "asked", "") == self.target_branch:
             self.target_branch = ""   # there is no such branch: what the worker pushes is the new one
         if isinstance(wt, worktrees.Trees):
@@ -895,14 +900,19 @@ class Workspace:
             shown, text = bigfile.read(p, path, max(1, int(start or 1)), None if end is None else int(end), self._stopped)
             private.read(self.seen, p, text)
             return shown
+        mark = _mark(p)   # first: a save that comes now is one the model hasn't read
         lines = lineends.split(lineends.shown(p))
         if not lines:
             self.unread.discard(p)
+            self.known[p] = mark
             return "(empty file)"
         s = max(1, int(start or 1))
         default_end = min(len(lines), s + 299) if end is None else min(len(lines), int(end))
         if s == 1 and default_end == len(lines):
             self.unread.discard(p)
+        elif self.known.get(p, mark) != mark:
+            self.unread.add(p)   # somebody changed it, and this part may not show where
+        self.known[p] = mark
         private.read(self.seen, p, "\n".join(lines[s - 1:default_end]))
         body = "\n".join(f"{i:5} {lines[i - 1]}" for i in range(s, default_end + 1))
         if end is None and default_end < len(lines):
@@ -1082,6 +1092,7 @@ class Workspace:
         if old is not None:
             raw = raw if now is None else now
         written = lineends.encode(new if old is None else lineends.keep(raw, new), form)
+        knows = old is None or self.known.get(p, _mark_of(old)) == _mark_of(old)   # else its next whole write still has to wait
         before = lineends.encode(raw, form) if data is None and old is not None else data
         if not _put(place, written):
             return replaced
@@ -1091,6 +1102,8 @@ class Workspace:
         if old is None:
             self.unread.discard(p)
         changed = ""
+        if knows:
+            self.known[p] = _mark_of(new)
         if tx is not None:
             broke = tx.after(p, new, state)
             if _on_disk(p) != written:
@@ -1099,6 +1112,8 @@ class Workspace:
                            "Read it again with read_file." + (f" The edit was not undone, but {broke}" if broke else ""))
             elif broke:
                 self.undo_last()   # the file is back as it was (a new file is removed)
+                if knows and old is not None:
+                    self.known[p] = _mark_of(old)
                 msg = tx.note(self.rel(p), broke)
                 self.edit_reverts.append(tx.reverted[-1])
                 self.ui.info(f"(edit check: undid the edit to {self.rel(p)}: {broke.splitlines()[0][:120]})")
@@ -1240,8 +1255,11 @@ class Workspace:
         if why := bigfile.no_edit(p, path):
             self.stash = None
             return why
-        if p in self.unread and p.is_file():
-            return f"error: nothing written. {self.rel(p)} was changed by someone else. Read it with read_file first."
+        if p.is_file() and (p in self.unread or p in self.known and self.known[p] != _mark(p)):
+            self.unread.add(p)
+            n = 0 if bigfile.size(p) > bigfile.LIMIT else len(lineends.split(lineends.shown(p)))
+            return (f"error: nothing written. {self.rel(p)} has changed since you read it. Read it with read_file first"
+                    + (f", all of it: start=1, end={n}." if n > 300 else "."))
         created_here = any(up == p and old is None for up, old in self.undo)
         if p.is_file() and not created_here:
             try:
@@ -1459,6 +1477,7 @@ class Workspace:
                 if self.retry is not None:
                     self.retry.clear()   # asked for before this command started, so it was not about this command
                 mine = self._as_mentat_left()
+                known, unread = [p for p, mark in self.known.items() if _own_change(command, p) and _mark(p) == mark], set(self.unread)
                 sietch.ROOM.let(_reach)
                 proc = subprocess.Popen(
                     argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -1528,9 +1547,13 @@ class Workspace:
             if had is not None and (turned_off := sietch.settle(zones, had)):
                 self.ui.info(turned_off)
                 chunks.append(f"\n{turned_off}\n")
+            saved = self.unread - unread   # by the person, while it ran
             for i, p in mine.items():   # a formatter's changes are mentat's own, so they don't stop an undo
-                if i in self.undo_raw:
+                if i in self.undo_raw and p not in saved and _own_change(command, p):
                     self.undo_raw[i] = (self.undo_raw[i][0], _on_disk(p))
+            for p in known:
+                if p not in saved:
+                    self.known[p] = _mark(p)
             if left is not None:
                 raise left
             if why == "retry":
@@ -1736,28 +1759,36 @@ class Workspace:
 
     def _undo_one(self) -> tuple[str, bool]:
         """Take the last edit back: its file, and False when that was left alone, since someone changed it after the edit."""
-        p, old = self.undo.pop()
+        p, old = self.undo[-1]
+        before, after = self.undo_raw.get(len(self.undo) - 1, (None if old is None else old.encode(), ...))
+        same = after is ... or _on_disk(p) == after
+        done = same and _put(self.places.get(p, p.resolve()), before)   # first: on a full disk this raises, and the edit can still be undone
+        self.undo.pop()
+        self.undo_raw.pop(len(self.undo), None)
         self._forget_checks_of_undone_code()
-        before, after = self.undo_raw.pop(len(self.undo), (None if old is None else old.encode(), ...))
-        if after is not ... and _on_disk(p) != after:
+        if not same:
             self.tests_ok_at = None   # the edit is still in the file, so a check from before it says nothing
             self.tests_ok_in.clear()
             self.checks_epoch.clear()
             self.checks_seen.clear()
-            return self.rel(p), False
-        return self.rel(p), _put(self.places.get(p, p.resolve()), before)
+        return self.rel(p), done
 
     def undo_last(self) -> str | None:
         return self._undo_one()[0] if self.undo else None
 
     def undo_to(self, n: int) -> tuple[list[str], str]:
         """Take back every edit after the first n: the files put back, and a note on those left alone."""
-        files: dict[str, bool] = {}   # the earliest edit of a file says how it ended
+        failed, files = "", {}   # the earliest edit of a file says how it ended
         while len(self.undo) > n:
-            rel, done = self._undo_one()
+            try:
+                rel, done = self._undo_one()
+            except OSError as e:
+                failed = f"could not undo the edit of {self.rel(self.undo[-1][0])}: {e.strerror or e}. Try again when that is solved"
+                break
             files[rel] = done
         left = [f for f, done in files.items() if not done]
-        return [f for f, done in files.items() if done], f"kept {', '.join(left)}, changed after mentat's edit" if left else ""
+        return ([f for f, done in files.items() if done],
+                "; ".join(x for x in (f"kept {', '.join(left)}, changed after mentat's edit" if left else "", failed) if x))
 
     def forget_edits(self) -> None:
         self.undo.clear()
@@ -1812,11 +1843,93 @@ def _put(place: Path, data: bytes | None) -> bool:
         elif os.path.islink(f"/proc/self/fd/{folder}/{place.name}"):
             return False
         else:
-            with open(place.name, "wb", opener=lambda name, how: os.open(name, how | os.O_NOFOLLOW, 0o666, dir_fd=folder)) as f:
-                f.write(data)
+            _replace(place.name, data, folder)
         return True
     finally:
         os.close(folder)
+
+
+def _labels(path: str) -> list[str]:
+    try:
+        return [x for x in os.listxattr(path, follow_symlinks=False) if x != "security.selinux"]   # each file there has that one
+    except OSError:
+        return []   # this disk has none
+
+
+def _replace(name: str, data: bytes, folder: int) -> None:
+    """Write the file in full or leave it as it is: on a full disk, writing over it would leave it empty."""
+    try:
+        was = os.stat(name, dir_fd=folder, follow_symlinks=False)
+    except FileNotFoundError:
+        was = None
+    new = f".mentat-{os.getpid()}-{time.monotonic_ns()}"
+    try:
+        if was is not None and not os.access(name, os.W_OK, dir_fd=folder):
+            raise PermissionError   # read-only: a new file in its place would go around that
+        fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o666 if was is None else 0o600, dir_fd=folder)
+        with open(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            if was is not None:
+                os.fchmod(fd, was.st_mode & 0o7777)
+            os.fsync(fd)
+            mine = os.fstat(fd)
+        # Another name, owner or label of the file would be lost with a new one in its place.
+        if was is None or (was.st_nlink == 1 and (was.st_uid, was.st_gid) == (mine.st_uid, mine.st_gid) and stat.S_ISREG(was.st_mode)
+                           and not _labels(f"/proc/self/fd/{folder}/{name}")):
+            os.replace(new, name, src_dir_fd=folder, dst_dir_fd=folder)
+            return
+    except OSError as e:
+        if e.errno in (errno.ENOSPC, errno.EDQUOT, errno.EFBIG, errno.EIO):
+            raise
+        # else a folder that takes no new files, a file that is mounted by itself, a disk without modes
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(new, dir_fd=folder)
+    old = Path(f"/proc/self/fd/{folder}/{name}").read_bytes() if was is not None else None
+    try:
+        _write_over(name, data, folder)
+    except OSError:
+        if old is not None:
+            with contextlib.suppress(OSError):
+                _write_over(name, old, folder)
+        raise
+
+
+def _write_over(name: str, data: bytes, folder: int) -> None:
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o666, dir_fd=folder)
+    try:
+        left = memoryview(data)
+        while left:
+            left = left[os.write(fd, left):]
+        os.ftruncate(fd, len(data))   # last: until then the rest of the old text keeps its room
+    finally:
+        os.close(fd)
+
+
+def _mark_of(text: str) -> str:
+    return hashlib.sha256(lineends.plain(text).encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def _mark(p: Path) -> str:
+    """What the file says, whatever its line ends are: a worktree can have other ones."""
+    try:
+        return _mark_of(lineends.text(p)) if p.is_file() and p.stat().st_size <= bigfile.LIMIT else ""   # a bigger one isn't edited
+    except (OSError, ValueError):
+        return ""
+
+
+# Commands that write the files of a project without naming each, and commands that only read what they name.
+_WRITES = re.compile(r"(?:^|[\s:;&|/])(?:format|fmt|rustfmt|black|isort|autopep8|yapf|clang-format|pre-commit)\b(?!=)|\b(?:lint|run|make)[ :_-]fix\b"
+                     r"|--(?:fix|write|in-place)\b|\b(?:gofmt|prettier)\b[^|;&]*\s-l?w\b|\b(?:sed|perl)\b[^|;&]*\s-[a-zA-Z]*i")
+_READS = re.compile(r"\b(?:pytest|unittest|cat|head|tail|less|wc|grep|rg|diff|git\s+(?:log|show|status|blame)|(?:ruff|mypy)\s+check)\b")
+
+
+def _own_change(command: str, p: Path) -> bool:
+    """Whether a change of this file while the command ran is the command's. The person may save a file while the tests run,
+    and that is no edit of mentat's."""
+    name = re.escape(p.name)
+    return bool(_WRITES.search(command) or re.search(rf">\s*['\"]?[^\s|;&]*{name}", command) or p.name in command and not _READS.search(command))
 
 
 def _on_disk(p: Path) -> bytes | None:
