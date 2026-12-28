@@ -36,7 +36,8 @@ from .startopts import starts_program
 MASK = "••••"
 _ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
 _SECRET_DIRS = (".ssh", ".aws", ".gnupg", ".azure", ".kube", ".config/gcloud", ".docker", ".password-store",
-                ".config/gh", ".config/vastai", ".oci", ".config/mentat")  # the last: mentat's own settings and approvals
+                ".config/gh", ".config/vastai", ".oci",
+                ".config/mentat", ".local/share/mentat/undo")  # the last two: mentat's own settings and approvals, and what files once held
 _SECRET_FILES = (".netrc", ".git-credentials", ".pgpass", ".npmrc", ".pypirc")
 _SECRET_NAMES = re.compile(r"^(id_(rsa|dsa|ecdsa|ed25519)(_sk)?|.*\.(pem|key|p12|pfx|kdbx|keystore|jks))$", re.I)
 _ENV_SAFE_SUFFIXES = (".example", ".sample", ".template", ".dist", ".defaults")
