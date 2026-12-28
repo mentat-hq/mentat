@@ -22,7 +22,6 @@ from . import columns, data, stats
 
 if TYPE_CHECKING:
     from .chart import Answer
-    from .columns import Column
 
 DOTS = 4000  # readings drawn at most, spread evenly over groups and times
 LIT = 2000  # marked readings drawn at most
