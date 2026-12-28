@@ -40,13 +40,6 @@ jobs:
           fi
       - name: Run tests
         run: scripts/ci_pytest.sh
-      - name: Build offline bundle
-        run: |
-          uv lock --check  # the bundle's Python packages are the ones uv.lock names
-          python3 scripts/build_offline_bundle.py
-          cd dist && sha256sum mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh | tee SHA256SUMS
-      - name: The offline bundle installs with an empty cache and no network
-        run: scripts/check_offline_bundle.sh
       - name: Write the release notes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,7 +52,19 @@ jobs:
           [ -s list.md ] || { echo "::error::GitHub wrote no release notes"; exit 1; }
           skip=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?labels=no-note&state=closed&since=$since&per_page=100" --jq '.[].number' | paste -sd,)
           python3 scripts/release_notes.py text "$last" list.md --no-note "$skip" >notes.md
+          # Into the wheel, for `mentat update`. Never put it in .gitignore: hatchling leaves ignored files out
+          python3 scripts/release_notes.py short "$last" >src/mentat/news.txt || { echo "::warning::mentat update won't say what is new"; rm -f src/mentat/news.txt; }
           cat notes.md >>"$GITHUB_STEP_SUMMARY"
+      - name: Build offline bundle
+        run: |
+          uv lock --check  # the bundle's Python packages are the ones uv.lock names
+          python3 scripts/build_offline_bundle.py
+          for wheel in dist/mentat-*.whl; do
+            python3 -m zipfile -l "$wheel" | grep -q mentat/news.txt || echo "::warning::$wheel has no news.txt"
+          done
+          cd dist && sha256sum mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh | tee SHA256SUMS
+      - name: The offline bundle installs with an empty cache and no network
+        run: scripts/check_offline_bundle.sh
       - name: Keep the files of a trial run
         if: github.event_name != 'push'
         uses: actions/upload-artifact@v4

@@ -675,6 +675,16 @@ def _replaced() -> None:
         release.replaced(was, __version__)
 
 
+def _news() -> None:
+    """What this release brings, in a few lines. Only a release has the file (release.yml)."""
+    try:
+        news = [line for line in (Path(__file__).parent / "news.txt").read_text(encoding="utf-8").splitlines() if line.strip() and line.isprintable()]
+        if news:
+            print("\n" + "\n".join(f"  {line}" for line in news) + f"\n  More: {release.notes(__version__)}\n")
+    except (OSError, ValueError):  # no file, or signs that this terminal can't show: the update itself went well
+        return
+
+
 def cmd_update(args: argparse.Namespace) -> int:
     """Update mentat to the newest release, or go back to the one before. The new one then repairs its app entry and starts the page again."""
     r = Runner(dry_run=args.dry_run)
@@ -715,12 +725,15 @@ def cmd_update(args: argparse.Namespace) -> int:
     if not r.dry_run:
         _replaced()  # before the stamp, which it may read
         other = daemons.read_installed_stamp() != daemons.current_build()
+        updated = other and release.before(__version__)
         _warn_stale_daemons(write_stamp=True)  # idle backends of an older build restart
         _models_after_update(r)
         if sys.platform.startswith("linux"):
             from . import starter
             if other:
                 starter.renew()
+        if updated:
+            _news()  # last, so that nothing pushes it out of sight
     return 0
 
 
