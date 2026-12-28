@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """One more try for a test that failed by chance in the merge queue. Run by scripts/ci_pytest.sh after a red pytest.
 
-Only in the queue, where such a failure throws a finished pull request out: its own run passed the same tests. At most
-MOST failed tests, each once and alone. Each that passes then is named on the run, and the flake ledger lists it
+Only in the queue, where such a failure throws a finished pull request out: its own run passed the same tests. Only if one
+test failed in this part of them: once more, alone. If it passes then, it is named on the run, and the flake ledger lists it
 (scripts/flake_ledger.py). Anything else stays red. An experiment (docs/merge-queue.md): after ENDS nothing is tried again.
 
-  python scripts/ci_retry.py PYTEST_EXIT_CODE      exits 0 if every failed test passed this time, else 1
+  python scripts/ci_retry.py PYTEST_EXIT_CODE      exits 0 if the failed test passed this time, else 1
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MOST, SECONDS, ENDS, TITLE = 3, 120, date(2027, 1, 4), "Passed on the second try"
+SECONDS, ENDS, TITLE = 120, date(2027, 1, 4), "Passed on the second try"
 
 
 def why_not(event: str, code: int, failed: list[str], today: date) -> str:
@@ -28,9 +28,9 @@ def why_not(event: str, code: int, failed: list[str], today: date) -> str:
         return f"the trial ended on {ENDS}"
     if code != 1:
         return f"pytest ended with {code}, which is more than failed tests"
-    if not failed or not all("::" in name for name in failed):
+    if not failed or not all("::" in name for name in failed):  # a file that can't be read has no "::", and ends with 1 under xdist
         return "pytest named no failed test"
-    return f"{len(failed)} tests failed, more than {MOST}" if len(failed) > MOST else ""
+    return f"{len(failed)} tests failed" if len(failed) > 1 else ""
 
 
 def passes(name: str) -> bool:
@@ -52,11 +52,10 @@ def main(code: int) -> int:
     if no := why_not(os.environ.get("GITHUB_EVENT_NAME", ""), code, failed, datetime.now(timezone.utc).date()):
         print(f"No second try: {no}")
         return 1
-    print(f"Once more, each alone: {', '.join(failed)}", flush=True)
-    if not all([passes(name) for name in failed]):
+    print(f"Once more, alone: {failed[0]}", flush=True)
+    if not passes(failed[0]):
         return 1
-    for name in failed:
-        print(f"::warning title={TITLE}::" + name.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))
+    print(f"::warning title={TITLE}::" + failed[0].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))
     return 0
 
 

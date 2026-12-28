@@ -56,7 +56,19 @@ def test_a_test_that_passed_on_the_second_try_in_the_queue_is_named():
     assert [(r["result"], r.get("test")) for r in rows] == [("pass", None), ("retry", "tests/test_x.py::test_y[a|b]")]
     said = summary([row("a") | r | {"ts": NOW.isoformat()} for r in rows])
     assert "| 1 | ` tests/test_x.py::test_y[a b] `".replace("` t", "`t") in said and "0 failed jobs, 0 flakes" in said
-    api.run["event"] = "pull_request"
+    assert fl.parse([json.dumps(rows[1] | {"test": None})]) == []
+    api.run["conclusion"] = "failure"
+    api.log = lambda job_id: ""
+    assert "retry" in [r["result"] for r in fl.rows_for(api, 9, 1)]
+
+    def refuse(path):
+        if "annotations" in path:
+            raise OSError("503")
+        return jobs if "/jobs" in path else get(path)
+    api.run["conclusion"] = "success"
+    works, api.get = api.get, refuse
+    assert [r["result"] for r in fl.rows_for(api, 9, 1)] == ["pass"]
+    api.get, api.run["event"] = works, "pull_request"
     assert [r["result"] for r in fl.rows_for(api, 9, 1)] == ["pass"]
 
 

@@ -47,10 +47,14 @@ def rows_for(api, run_id: int, attempt: int) -> list[dict]:
 
 def second_tries(api, run_id: int, attempt: int, base: dict) -> list[dict]:
     """One line per test that failed and then passed within one job, from the notes that ci_retry.py left on it."""
-    jobs = api.get(f"/repos/{api.repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100").get("jobs", [])
-    return [{**base, "result": "retry", "job": j["name"][:80], "test": note["message"][:200]}
-            for j in jobs if j["name"].startswith("python-and-syntax")
-            for note in api.get(f"/repos/{api.repo}/check-runs/{j['id']}/annotations") or [] if note.get("title") == ci_retry.TITLE]
+    try:
+        jobs = api.get(f"/repos/{api.repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100").get("jobs", [])
+        return [{**base, "result": "retry", "job": j["name"][:80], "test": note["message"][:200]}
+                for j in jobs if j["name"].startswith("python-and-syntax")
+                for note in api.get(f"/repos/{api.repo}/check-runs/{j['id']}/annotations?per_page=100") or [] if note.get("title") == ci_retry.TITLE]
+    except OSError as e:  # the run's own line matters more
+        print(f"::warning::Could not look for second tries: {e}")
+        return []
 
 
 def parse(lines: list[str]) -> list[dict]:

@@ -14,9 +14,9 @@ ONE = ["tests/test_a.py::test_b"]
 
 
 @pytest.mark.parametrize("event,code,failed,late,why", [
-    ("merge_group", 1, ONE, 0, ""), ("merge_group", 1, ONE * 3, 0, ""),
+    ("merge_group", 1, ONE, 0, ""), 
     ("pull_request", 1, ONE, 0, "only the merge queue"), ("push", 1, ONE, 0, "only the merge queue"),
-    ("", 1, ONE, 0, "only the merge queue"), ("merge_group", 1, ONE * 4, 0, "more than 3"),
+    ("", 1, ONE, 0, "only the merge queue"), ("merge_group", 1, ONE * 2, 0, "2 tests failed"),
     ("merge_group", 2, ONE, 0, "ended with 2"), ("merge_group", 1, [], 0, "no failed test"),
     ("merge_group", 1, ["tests/test_a.py"], 0, "no failed test"), ("merge_group", 1, ONE, 1, "ended on"),
 ])
@@ -31,7 +31,7 @@ def project(tmp_path, monkeypatch):
     (tmp_path / "test_it.py").write_text(
         "import os, pathlib, pytest\nseen = pathlib.Path(__file__).with_name('seen')\n"
         "def test_shaky():\n    assert 'MENTAT_TESTS_PART' not in os.environ\n    was = seen.exists()\n    seen.touch()\n    assert was\n"
-        "def test_broken(): assert False\ndef test_left_out(): pytest.skip('no')\n")
+        "def test_broken(): assert False\ndef test_left_out(): pytest.skip('no')\ndef test_slow():\n    import time\n    time.sleep(30)\n")
     monkeypatch.setattr(ci_retry, "ROOT", tmp_path)
     monkeypatch.setattr(ci_retry, "ENDS", date.max)
     monkeypatch.setenv("GITHUB_EVENT_NAME", "merge_group")
@@ -57,9 +57,22 @@ def test_one_that_fails_again_stays_red_and_is_not_named(project, names, capsys)
     assert "::warning" not in capsys.readouterr().out
 
 
-def test_every_one_must_pass(project, tmp_path):
+def test_two_failed_tests_stay_red(project, tmp_path):
     (tmp_path / "seen").touch()
-    assert project("test_broken", "test_shaky") == 1
+    (tmp_path / "test_it.py").write_text("def test_shaky(): pass\ndef test_other(): pass\n")
+    assert project("test_other", "test_shaky") == 1
+
+
+def test_one_that_does_not_end_stays_red(project, monkeypatch, capsys):
+    monkeypatch.setattr(ci_retry, "SECONDS", 1)
+    assert project("test_slow") == 1
+    assert "not done after 1 s" in capsys.readouterr().out
+
+
+def test_only_a_test_can_make_the_tests_fail():
+    """What fails after the tests ends with 1 too, but is named nowhere: beside one shaky test it would pass unseen."""
+    said = (ROOT / "tests/conftest.py").read_text(encoding="utf-8")
+    assert "pytest_sessionfinish" not in said and "pytest_unconfigure" not in said
 
 
 def test_no_second_try_outside_the_queue(project, tmp_path, monkeypatch):

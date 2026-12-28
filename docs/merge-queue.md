@@ -32,14 +32,15 @@ the queue commit holds exactly the same files (the same git tree), so the queue 
 everything runs again. What can still differ is what the files don't pin: GitHub's machine image, the uv version and
 minor Node and Python versions. The live SSH tests aren't required and always run.
 
+After a push, arm auto-merge only once GitHub shows the new commit as blocked. Earlier, the queue can take the old one.
+
 ## A second try for a chance failure (trial until January 4, 2027)
-A test that fails by chance in the queue throws a finished PR out. So in the queue only, up to 3 failed Python tests run
-once more, each alone (`scripts/ci_retry.py`). If all pass, the run is green. A PR's own run stays strict, so a new shaky
-test still shows there. What it can hide: a fault that needs other tests beside it.
+A test that fails by chance in the queue throws a finished PR out. So in the queue only, when a single Python test failed in
+one of the three parts, it runs once more, alone (`scripts/ci_retry.py`). If it passes, the part is green. A PR's own run stays
+strict, so a new shaky test still shows there. What it can hide: a fault that needs other tests beside it. That lands on main
+and shows in the next PR's own run.
 
 - Every test that needed it is on the [flake ledger](https://github.com/mentat-hq/mentat/blob/flake-ledger/README.md) and gets an
   issue by hand.
 - It stays if each of those has a merged repair within 48 hours. It is deleted if one hasn't, or if a test needs it twice.
 - After January 4 it stops by itself.
-
-After a push, arm auto-merge only once GitHub shows the new commit as blocked. Earlier, the queue can take the old one.
