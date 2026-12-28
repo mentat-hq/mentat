@@ -258,6 +258,8 @@ class Settings:
             self.host.send({"type": "set_history_days", "days": int(days[0]) if days else 0})
         elif key == "railStyle":
             self.host.publish({"type": "rail_style", "value": now})
+        elif key == "updateCheck":
+            self.host._jobs.submit(self.host.engine.look)
         elif key == "theme":
             self.host.publish({"type": "theme", "value": now})
 

@@ -1,0 +1,22 @@
+{
+ "name": "update-notice",
+ "about": "A newer mentat is offered at the bottom right: what's new, Update, Close. It stays until it is closed or mentat takes it back.",
+ "width": 1440,
+ "sidebar": 1440,
+ "size": "1440x810",
+ "fixed": [],
+ "model": {"model": "gemma4:12b", "default": "OK.", "turns": []},
+ "steps": [
+  {"js": "window.__up = []; const take = window.mentatPage.take; window.mentatPage.take = (m) => { if (/^update/.test(m.type)) { __up.push(m.type); return true; } return take(m); }; window.mentatLink = (u) => __up.push(u); window.__line = () => document.querySelector('#notices .dn-line'); window.__btn = (t) => [...document.querySelectorAll('#notices button')].find((b) => (b.ariaLabel || b.innerText) === t)"},
+  {"host": {"type": "notice", "notice": "newer", "level": "info", "text": "mentat 0.2.1190 is out", "out": "https://github.com/mentat-hq/mentat/releases/tag/v0.2.1190"}},
+  {"wait": "__line() && __line().innerText.includes('mentat 0.2.1190 is out')", "timeout": 5000},
+  {"assert": "[...document.querySelectorAll('#notices button')].map((b) => b.ariaLabel || b.innerText).join() === \"What's new,Update,Close\"", "msg": "what's new, Update and Close, in this order"},
+  {"assert": "(() => { const r = __line().getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && [...__line().children].every((c) => c.getBoundingClientRect().right <= r.right); })()", "msg": "nothing is cut off"},
+  {"shot": "notice"},
+  {"js": "__btn(\"What's new\").click(); __btn('Update').click()"},
+  {"sleep": 4500},
+  {"assert": "__up.join() === 'https://github.com/mentat-hq/mentat/releases/tag/v0.2.1190,update' && Boolean(__line())", "msg": "both reach mentat, and the notice stays until mentat takes it back"},
+  {"js": "__btn('Close').click()"},
+  {"wait": "__up.slice(2).join() === 'update_later' && !__line()", "timeout": 5000, "msg": "Close tells mentat"}
+ ]
+}

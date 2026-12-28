@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import cli, engine, release, webengine
+from mentat import cli, engine, release, updates, webengine
 from test_webhost import answer, host, until  # noqa: F401  (host is a fixture)
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -114,6 +114,66 @@ def test_an_update_cannot_be_cut_in_half(host, mentat):  # noqa: F811
     ended(host, "update")
 
 
+@pytest.fixture
+def out(monkeypatch):
+    """The newest release, as far as mentat knows. updates.py has its own tests."""
+    it = SimpleNamespace(version="9.1", looked=0)
+    monkeypatch.setattr(updates, "out", lambda: it.version)
+    monkeypatch.setattr(updates, "look", lambda: setattr(it, "looked", it.looked + 1))
+    return it
+
+
+def test_a_newer_release_is_offered_until_its_notice_is_closed(host, out):  # noqa: F811
+    host.engine.look()
+    got = notices(host, "newer")[-1]
+    assert out.looked == 1 and got["text"] == "mentat 9.1 is out" and got["out"] == f"{release.RELEASES}/tag/v9.1"
+    before = len(notices(host, "newer"))
+    host.on_message({"type": "webview_ready"})  # a page that opens later gets it too
+    until(lambda: len(notices(host, "newer")) > before)
+    assert notices(host, "newer")[-1]["out"]
+    host.on_message({"type": "update_later"})
+    until(lambda: notices(host, "newer")[-1].get("gone"))
+    before = len(notices(host, "newer"))
+    host.engine.newer()
+    assert len(notices(host, "newer")) == before
+    out.version = "9.2"
+    host.engine.newer()
+    assert notices(host, "newer")[-1]["text"] == "mentat 9.2 is out"
+    out.version = ""  # offline, or the setting is off
+    host.engine.newer()
+    assert notices(host, "newer")[-1]["gone"]
+
+
+@pytest.mark.parametrize("code, left", [(1, "mentat 9.1 is out"), (0, "")])
+def test_the_offer_goes_while_it_updates_and_comes_back_if_that_fails(host, mentat, out, code, left):  # noqa: F811
+    host.engine.newer()
+    mentat("  [fail] no internet\n" if code else "  [ok] mentat 9.1 is installed\n", code)
+    host.on_message({"type": "update"})
+    ended(host, "update")
+    until(lambda: "update" not in host.engine.work)
+    until(lambda: notices(host, "newer")[-1]["text"] == left)
+    assert any(m.get("gone") for m in notices(host, "newer"))
+
+
+def test_an_update_that_a_terminal_did_already_ends_the_offer(host, mentat, out):  # noqa: F811
+    host.engine.newer()
+    mentat("  [ok] mentat is already up to date.\n", 0)
+    host.on_message({"type": "update"})
+    assert ended(host, "update")["text"] == "mentat is up to date."
+    until(lambda: "update" not in host.engine.work)
+    host.engine.newer()
+    assert notices(host, "newer")[-1].get("gone") and host.engine.changed
+
+
+def test_during_a_run_the_offer_stays(host, mentat, out):  # noqa: F811
+    host.engine.newer()
+    host.running = True
+    host.on_message({"type": "update"})
+    until(lambda: notices(host, "update"))
+    host.running = False
+    assert notices(host, "update")[-1]["text"] == "Stop the run first." and not notices(host, "newer")[-1].get("gone") and mentat.calls() == []
+
+
 @pytest.mark.parametrize("says, code, text", [("  [ok] mentat 0.9 is installed\n", 0, "mentat 0.9 is back."), ("  [fail] offline mode is on\n", 1, "mentat didn't go back to 0.9: offline mode is on")])
 def test_the_way_back(host, mentat, monkeypatch, says, code, text):  # noqa: F811
     mentat(says, code)
@@ -124,6 +184,7 @@ def test_the_way_back(host, mentat, monkeypatch, says, code, text):  # noqa: F81
     host.on_message({"type": "update_back"})
     got = ended(host, "update")
     assert got["text"].startswith(text) and mentat.calls() == [[["-P", "-m", "mentat", "update", "--back"], os.environ["HOME"], "off"]]
+    assert host.engine.changed is (code == 0)
 
 
 def test_a_missing_default_comes_by_itself_and_another_model_waits_for_a_yes(host, mentat, monkeypatch):  # noqa: F811

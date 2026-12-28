@@ -51,9 +51,10 @@ export const Notices = () =>
     <For each={lines().slice(-MOST)} keyed={(n) => n.notice}>{(n) => <div class={["dn-line", n().level ?? "info"]} role={n().level === "error" ? "alert" : undefined}>
       <Icon name={n().level ?? "info"} /><span class="dn-text">{n().text}</span>
       <Show when={typeof n().percent === "number"}><span class="dn-pct">{Math.round(n().percent ?? 0)}%</span></Show>
-      <Show when={n().act}>{(a) => <button class="dl-btn main" onClick={() => { a().press(); drop(n().notice); }}>{a().label}</button>}</Show>
+      <Show when={n().link}>{(l) => <button class="dl-ib" data-tip={l().tip} aria-label={l().tip} onClick={() => window.mentatLink?.(l().to)}><Icon name="out" /></button>}</Show>
+      <Show when={n().act}>{(a) => <button class="dl-btn main" onClick={() => { a().press(); if (!a().stays) drop(n().notice); }}>{a().label}</button>}</Show>
       <Show when={n().stop}><button class="dl-ib" data-tip="Stop" aria-label="Stop" onClick={() => post({ type: "notice_stop", notice: n().notice })}><Icon name="stop" /></button></Show>
-      <button class="dl-ib" data-tip="Close" aria-label="Close" onClick={() => drop(n().notice)}><Icon name="close" /></button>
+      <button class="dl-ib" data-tip="Close" aria-label="Close" onClick={() => { n().closed?.(); drop(n().notice); }}><Icon name="close" /></button>
       <Show when={n().percent !== undefined}><Bar at={n().percent ?? null} /></Show>
     </div>}</For>
   </div>;

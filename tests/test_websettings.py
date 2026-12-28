@@ -213,9 +213,13 @@ def test_the_sites_go_to_the_agent_and_its_answer_to_the_page(host):  # noqa: F8
     assert 590 < site["open"] <= 600 and site["id"] == "7" and "sites" not in host.kinds()
 
 
-def test_the_way_back(host, monkeypatch):  # noqa: F811
+def test_the_update_check_and_the_way_back(host, monkeypatch):  # noqa: F811
+    looked = []
+    monkeypatch.setattr(host.engine, "look", lambda: looked.append(settings.load()["updateCheck"]))
     ask(host, {"type": "ready"})
-    assert rows(host)["info:version"]["back"] == ""
+    assert rows(host)["updateCheck"]["value"] is True and rows(host)["info:version"]["back"] == ""
+    ask(host, {"type": "set", "key": "updateCheck", "value": False}, "saved")
+    until(lambda: looked == [False])  # the notice goes at once
     monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
     ask(host, {"type": "ready"})
     until(lambda: rows(host)["info:version"]["back"] == "0.9")

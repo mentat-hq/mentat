@@ -18,8 +18,8 @@ export interface Pick { title: string; hint?: string; items: Item[] | (() => Ite
 export interface Confirm { text: string; yes: string; icon?: IconName }
 export interface Ask { title: string; hint?: string; check?: (v: string) => string; yes?: string }  // check: why not, or ""
 export interface PickFolder { title: string; yes: string; from?: string }  // from: the folder to start in, else home
-/** act: one thing to press. Such a line stays until it is used or closed. */
-export interface Notice { notice?: string; text: string; level?: "info" | "warn" | "error"; percent?: number | null; stop?: boolean; gone?: boolean; act?: { label: string; press: () => void } }
+/** act: one thing to press. Such a line stays until it is used or closed; stays: mentat takes it away. link: a web page about it. */
+export interface Notice { notice?: string; text: string; level?: "info" | "warn" | "error"; percent?: number | null; stop?: boolean; gone?: boolean; act?: { label: string; press: () => void; stays?: boolean }; link?: { tip: string; to: string }; closed?: () => void }
 
 const root = document.createElement("div"), news = document.createElement("div");
 interface Open { draw: () => JSX.Element; end: () => void }
@@ -95,6 +95,7 @@ export function mountDialogs(): void {
     if (typeof m.notice !== "string") return;
     notice({ notice: m.notice, text: typeof m.text === "string" ? m.text : "", level: level(m.level), stop: m.stop === true, gone: m.gone === true,
       ...(typeof m.get === "string" ? { act: { label: "Download", press: () => post({ type: "engine", act: "get", name: m.get }) } } : {}),
+      ...(typeof m.out === "string" && m.out.startsWith("https://") ? { act: { label: "Update", press: () => post({ type: "update" }), stays: true }, link: { tip: "What's new", to: m.out }, closed: () => post({ type: "update_later" }) } : {}),
       ...(m.percent === null || typeof m.percent === "number" ? { percent: m.percent } : {}) });
   });
   flush();
