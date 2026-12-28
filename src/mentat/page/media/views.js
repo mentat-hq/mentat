@@ -6710,6 +6710,37 @@
     };
   }
 
+  // src/shared/keys.ts
+  var KEYS = [
+    { act: "find", keys: "ctrl+p", code: "workbench.action.quickOpen" },
+    { act: "files", keys: "ctrl+shift+e", code: "workbench.view.explorer" },
+    { act: "changes", keys: "ctrl+shift+g", code: "workbench.view.scm" },
+    { act: "settings", keys: "ctrl+,", code: "workbench.action.openSettings" },
+    { act: "new", keys: "ctrl+l", code: "workbench.action.chat.newChat", box: true },
+    { act: "box", keys: "ctrl+alt+i", code: "workbench.action.chat.open" },
+    { act: "mode", keys: "ctrl+.", code: "workbench.action.chat.openModePicker", box: true },
+    { act: "models", keys: "ctrl+alt+.", code: "workbench.action.chat.openModelPicker", box: true },
+    { act: "stop", keys: "ctrl+escape", code: "workbench.action.chat.cancel" },
+    { act: "last", keys: "ctrl+alt+up", code: "workbench.action.chat.previousUserPrompt" },
+    { act: "next", keys: "ctrl+alt+down", code: "workbench.action.chat.nextUserPrompt" },
+    { act: "close", keys: "ctrl+w", code: "workbench.action.closeActiveEditor" },
+    // a browser tab keeps this one for itself
+    { act: "tab-last", keys: "ctrl+pageup", code: "workbench.action.previousEditor" },
+    { act: "tab-next", keys: "ctrl+pagedown", code: "workbench.action.nextEditor" },
+    { act: "tab-used", keys: "ctrl+tab", code: "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup" },
+    { act: "tab-back", keys: "ctrl+shift+t", code: "workbench.action.reopenClosedEditor" },
+    ...Array.from({ length: 9 }, (_, i) => ({ act: `tab-${i + 1}`, keys: `alt+${i + 1}`, code: `workbench.action.openEditorAtIndex${i + 1}` })),
+    { act: "column", keys: "ctrl+alt+b", code: "workbench.action.toggleAuxiliaryBar" },
+    { act: "part", keys: "f6", code: "workbench.action.focusNextPart" }
+  ];
+  function names(e) {
+    const typed = e.key.toLowerCase().replace(/^arrow/, ""), n = e.keyCode;
+    const known = n === 188 ? "," : n === 190 ? "." : n >= 65 && n <= 90 || n >= 48 && n <= 57 ? String.fromCharCode(n).toLowerCase() : "";
+    if (known || /^[ -~]$/.test(typed)) return [typed, known];
+    return [typed, e.code.toLowerCase().replace(/^(key|digit)/, "").replace("period", ".").replace("comma", ",")];
+  }
+  var isKey = (e, letter) => names(e).includes(letter);
+
   // src/shared/linediff.ts
   var PLACES = 3;
   var PIECE = 24;
@@ -8775,8 +8806,8 @@
   };
   var SshCard = (p) => {
     let pw;
-    const isKey = () => p.ev.kind === "hostkey";
-    const prints = () => (isKey() ? p.ev.fingerprints ?? [] : []).map((f) => {
+    const isKey2 = () => p.ev.kind === "hostkey";
+    const prints = () => (isKey2() ? p.ev.fingerprints ?? [] : []).map((f) => {
       const m2 = /(SHA256:\S+).*\((\w+)\)\s*$/.exec(f);
       return {
         kind: m2?.[2] ?? "",
@@ -8820,7 +8851,7 @@
     });
     insert(_el$59, (() => {
       var _c$13 = memo(() => {
-        return !!(isKey() || p.ev.kind === "sudo" && p.ev.command);
+        return !!(isKey2() || p.ev.kind === "sudo" && p.ev.command);
       });
       return () => {
         return _c$13() ? (() => {
@@ -8831,7 +8862,7 @@
             },
             get fallback() {
               return memo(() => {
-                return !!isKey();
+                return !!isKey2();
               })() ? "(no key)" : "$ " + p.ev.command;
             },
             children: (x) => [(() => {
@@ -8853,7 +8884,7 @@
     })(), _el$64);
     insert(_el$59, (() => {
       var _c$14 = memo(() => {
-        return !isKey();
+        return !isKey2();
       });
       return () => {
         return _c$14() ? (() => {
@@ -8890,7 +8921,7 @@
       get children() {
         return [createComponent(Show, {
           get when() {
-            return isKey();
+            return isKey2();
           },
           get children() {
             return createComponent(IconButton, {
@@ -14267,8 +14298,8 @@
     get placeholder() {
       return p.spec.placeholder;
     },
-    add: (names2) => {
-      setValue(p.spec, [...list2(p.spec.value), ...names2]);
+    add: (names3) => {
+      setValue(p.spec, [...list2(p.spec.value), ...names3]);
       return true;
     },
     remove: (at2) => setValue(p.spec, list2(p.spec.value).filter((_, i) => i !== at2))
@@ -14366,12 +14397,12 @@
       if (typed && input2?.value === typed) input2.value = now3.refused.map((x) => x.site).join(", ");
       typed = void 0;
     });
-    const change2 = (act2, names2) => {
+    const change2 = (act2, names3) => {
       typed = act2 === "add" ? input2?.value || "" : "";
       send({
         type: "sites",
         act: act2,
-        names: names2,
+        names: names3,
         every: where() === "every",
         id: String(++asked2)
       });
@@ -14428,8 +14459,8 @@
           flush();
         });
       },
-      add: (names2) => {
-        change2("add", names2);
+      add: (names3) => {
+        change2("add", names3);
         return false;
       },
       remove: (at2) => change2("remove", [all2()?.[where()][at2]?.site || ""])
@@ -15089,9 +15120,9 @@
     if (document.activeElement !== back) page.classList.add("quiet");
     (page.querySelector('.tab[aria-selected="true"]') || back).focus();
   }
-  var names = matchMedia("(max-width: 559px)");
+  var names2 = matchMedia("(max-width: 559px)");
   function turn() {
-    byId("secNav").setAttribute("aria-orientation", names.matches ? "horizontal" : "vertical");
+    byId("secNav").setAttribute("aria-orientation", names2.matches ? "horizontal" : "vertical");
     if (settingsOpen() && !page.contains(document.activeElement)) land2();
   }
   function openSettings(key = "") {
@@ -15141,7 +15172,7 @@
   }
   function mountSettings() {
     turn();
-    names.addEventListener("change", turn);
+    names2.addEventListener("change", turn);
     watch(() => waiting() > 0, (on2) => {
       needs.hidden = !on2;
     });
@@ -15291,12 +15322,12 @@
         finding = false;
       }, true);
       window.addEventListener("keydown", (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") finding = true;
+        if ((e.ctrlKey || e.metaKey) && isKey(e, "f")) finding = true;
         else if (e.key === "Escape") finding = false;
       }, true);
       window.addEventListener("keydown", (e) => {
         const text2 = e.key.length === 1 && (!(e.ctrlKey || e.metaKey || e.altKey) || e.getModifierState("AltGraph"));
-        const paste = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v";
+        const paste = (e.ctrlKey || e.metaKey) && isKey(e, "v");
         if (!finding || e.defaultPrevented || !(text2 || paste) || document.activeElement !== document.body || settingsOpen()) return;
         finding = false;
         input.focus();

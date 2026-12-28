@@ -7,6 +7,7 @@ import { notice } from "./Dialogs";
 import { asked, calm, drop, editing, give, gone, left, mark, savesOf, Text, typedIn } from "./Editor";
 import type { Got, Mark } from "./Editor";
 import { parseDiff } from "../shared/filediff";
+import { isKey } from "../shared/keys";
 import type { Change, DiffRow } from "../shared/filediff";
 import { FileIcon } from "./fileicons";
 import type { FileIconName } from "./fileicons";
@@ -175,7 +176,7 @@ async function load(): Promise<void> {
     void loadChanges();
     const got = await wait;
     const rows = parseDiff(got.diff ?? "");
-    show(rows.length ? { sheet: diffSheet(rows, now.path) } : { why: got.why || (/^(Binary files|GIT binary)/m.test(got.diff ?? "") ? "This change isn't text." : got.diff ? "No line changed, only the file's name or rights." : "Nothing changed in this file.") });
+    show(rows.length ? { sheet: diffSheet(rows, now.path) } : { why: got.why || (/^(Binary files|GIT binary)/m.test(got.diff ?? "") ? "This change isn't text." : /^((new|deleted) file mode |@@ -0,0 \+1,0 @@)/m.test(got.diff ?? "") ? "An empty file." : got.diff ? "No line changed, only the file's name or rights." : "Nothing changed in this file.") });
   }
 }
 /** Where the open file differs from the last commit. */
@@ -268,7 +269,7 @@ function key(e: KeyboardEvent): void {
   // In a file Esc closes only what lies over the text: hands that know vi press it all the time.
   if (e.key === "Escape") { if (now.view === "file") used = editing()?.escape() || mine; else if (closeFind()) { /* it did it */ } else close(); }
   else if (!mine) used = false;
-  else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") { if (body()?.sheet) openFind(); else if (editing()) editing()?.find(); else used = false; }
+  else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && isKey(e, "f")) { if (body()?.sheet) openFind(); else if (editing()) editing()?.find(); else used = false; }
   else used = false;
   if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
 }

@@ -210,6 +210,13 @@ async function main() {
   ok(true, "Stop ends the run");
   await click("#left button", "Search");
   await shows("#dialogs .dl-label", "ship free");
+  await shows("#dialogs .dl-label", "many words");
+  for (const width of [1280, 360]) {
+    await cdp("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(150);
+    ok(await run(`(() => { const name = [...document.querySelectorAll("#dialogs .dl-label")].find((e) => e.innerText.includes("many words")), date = name.nextElementSibling; return date.scrollWidth <= date.clientWidth && name.clientWidth > 40 && name.scrollWidth > name.clientWidth; })()`), `a long title leaves room for the chat's date, ${width} px wide`);
+    await shot("long-title-" + width);
+  }
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await write("many words");
   await until("the chat that fits", async () => (await rows()).length === 1);
   await shot("search");

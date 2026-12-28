@@ -409,7 +409,7 @@ class Files:
         try:
             at = at.resolve(strict=True) if at.is_absolute() else Path("/nope")
             with os.scandir(at) as rows:
-                names = [r.name for r in rows if r.is_dir()]
+                names = [r.name for r in rows if _is_folder(r)]
         except (OSError, ValueError, RuntimeError):
             raise Nope("That folder can't be opened.") from None
         return {"path": str(at), "up": None if at == at.parent else str(at.parent),
@@ -578,6 +578,13 @@ class Files:
         with contextlib.suppress(subprocess.TimeoutExpired):  # then it runs
             if proc.wait(STARTS):
                 raise failed
+
+
+def _is_folder(entry: os.DirEntry) -> bool:
+    try:
+        return entry.is_dir()
+    except OSError:  # a link that leads to itself: the others still count
+        return False
 
 
 def _walk(folder: Path) -> list[str]:
