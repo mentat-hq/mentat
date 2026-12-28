@@ -9,10 +9,10 @@
  "steps": [
   {"send": "change x twice"},
   {"wait": "s.cards.length === 1 && s.cards[0].buttons.includes('Accept')", "timeout": 20000},
-  {"assert": "(() => { const c = [...document.querySelectorAll('.card')].at(-1); const at = (q) => [...c.querySelectorAll(q)].map((e) => e.textContent.replace(/\\u00a0/g, ' ').replace(/^[-+]/, '').trim()).join(); return at('.diff-del') === 'x = 1' && at('.diff-add') === 'x = 2'; })()", "msg": "the diff goes from x = 1 to x = 2"},
+  {"assert": "(() => { const c = [...document.querySelectorAll('.card')].at(-1); const at = (q) => [...c.querySelectorAll(q)].map((e) => e.textContent.replace(/\\u00a0/g, ' ').replace(/^[-+]/, '').trim()).join(); return at('.diff-edit del') === '1' && at('.diff-edit ins') === '2'; })()", "msg": "the diff goes from x = 1 to x = 2"},
   {"clickCard": "Accept"},
   {"wait": "s.cards.length === 2 && s.cards[1].buttons.includes('Accept')", "timeout": 20000},
-  {"assert": "(() => { const c = [...document.querySelectorAll('.card')].at(-1); const at = (q) => [...c.querySelectorAll(q)].map((e) => e.textContent.replace(/\\u00a0/g, ' ').replace(/^[-+]/, '').trim()).join(); return at('.diff-del') === 'x = 2' && at('.diff-add') === 'x = 3'; })()", "msg": "the diff goes from x = 2 to x = 3"},
+  {"assert": "(() => { const c = [...document.querySelectorAll('.card')].at(-1); const at = (q) => [...c.querySelectorAll(q)].map((e) => e.textContent.replace(/\\u00a0/g, ' ').replace(/^[-+]/, '').trim()).join(); return at('.diff-edit del') === '2' && at('.diff-edit ins') === '3'; })()", "msg": "the diff goes from x = 2 to x = 3"},
   {"clickCard": "Accept"},
   {"wait": "s.cards.length === 3 && s.cards[2].buttons.includes('Accept')", "timeout": 20000},
   {"clickCard": "Accept"},

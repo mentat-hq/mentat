@@ -2,6 +2,10 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, flush, For, Match, onSettled, Show, Switch } from "solid-js";
 import { ENTER, LineIcon } from "../../shared/chat/icons";
 import { nodes } from "../../shared/dom";
+import { drawn } from "../../shared/filediff";
+import type { DiffRow } from "../../shared/filediff";
+import type { Bit } from "../../shared/linediff";
+import { Struck } from "../../shared/Struck";
 import { CHORD, CHORD_NAME, isChord, Keycap } from "../../shared/Keycap";
 import { cancelEdit, submitEdit, type EditCode } from "../edit";
 import type { Ev } from "../events";
@@ -129,11 +133,20 @@ function answerEdit(id: number, req: string, approved: boolean): void {
 }
 // A card shows a change without a box that scrolls: about ROWS rows, counted for a narrow panel, then a row that opens the rest.
 const ROWS = 24, COLS = 40, LONGEST = COLS * 8;
-interface CardDiff { lines: { text: string; cls: string }[]; more: string }
+interface CardLine { text: string; cls: string; bits?: readonly Bit[]; second?: boolean }  // second: the new self of the line above
+interface CardDiff { lines: CardLine[]; more: string }
+const KINDS: Record<string, DiffRow["kind"]> = { "diff-add": "add", "diff-del": "del", "diff-hunk": "gap" };
+/** Small edits as one line, an old line and its new self together. One too long to show stays two. */
+const together = (all: CardLine[]): CardLine[] => drawn(all.map((l): DiffRow => ({ kind: KINDS[l.cls] ?? "same", old: 0, now: 0, text: l.text.replace(/^[-+ ]/, "") }))).flatMap((r): CardLine[] => {
+  if (r.kind !== "edit") return [{ text: r.kind === "gap" ? r.text : (r.kind === "add" ? "+" : r.kind === "del" ? "-" : " ") + r.text, cls: r.kind === "gap" ? "diff-hunk" : r.kind === "same" ? "diff-ctx" : "diff-" + r.kind, second: r.kind === "add" && !!r.words }];
+  if (r.text.length < LONGEST) return [{ text: " " + r.text, cls: "diff-edit", bits: r.bits }];
+  const side = (not: Bit["as"]): string => r.bits.filter((b) => b.as !== not && (not === "now" || b.as !== "cut")).map((b) => b.text).join("");
+  return [{ text: "-" + side("now"), cls: "diff-del" }, { text: "+" + side("old"), cls: "diff-add", second: true }];
+});
 /** What the card draws of a change. The file is named above it, so the "---", "+++" and first "@@" go; a later "@@" is a gap. */
 function cardDiff(all: { text: string; cls: string }[]): CardDiff {
   const rows = (t: string) => Math.ceil(Math.min(t.length || 1, LONGEST) / COLS);
-  const body = all.slice(all.findIndex((l) => l.cls !== "diff-ctx" || !/^(---|\+\+\+) /.test(l.text)))
+  let body: CardLine[] = all.slice(all.findIndex((l) => l.cls !== "diff-ctx" || !/^(---|\+\+\+) /.test(l.text)))
     .filter((l, i) => !(i === 0 && l.cls === "diff-hunk") && !l.text.startsWith("\\"))
     .map((l) => (l.cls === "diff-hunk" ? { ...l, text: "⋯" } : { ...l, text: l.text.replace(/\t/g, "    ") }));
   const blank = (l?: { text: string }) => !!l && !l.text.trim();
@@ -141,10 +154,12 @@ function cardDiff(all: { text: string; cls: string }[]): CardDiff {
   if (tail > 0) body.length = tail;  // what follows a blank line after the last change says nothing about it
   while (blank(body.at(-1))) body.pop();
   while (blank(body[0])) body.shift();
+  body = together(body);
   let used = 0, end = body.findIndex((l) => (used += rows(l.text)) > ROWS);  // the first line that has no room
   if (end < 0) end = body.length;
   if (body.length - end <= 3 && body.slice(end).every((l) => rows(l.text) === 1)) end = body.length;  // sooner read than opened
   end = Math.min(body.length, Math.max(end, 1));
+  if (body[end]?.second) end += end > 1 ? -1 : 1;  // an old line alone looks as if it were gone for good
   const gap = body.slice(0, end).findLastIndex((l) => l.cls === "diff-hunk");
   if (end < body.length && gap > 0 && body.slice(gap + 1, end).every((l) => l.cls === "diff-ctx")) end = gap;  // no change after that gap yet
   const lines = body.slice(0, end), rest = body.length - end, long = lines.some((l) => l.text.length > LONGEST);
@@ -157,6 +172,11 @@ function cardDiff(all: { text: string; cls: string }[]): CardDiff {
 const wrapAt = (text: string) => { const n = Math.min(text.search(/[^-+\s]|$/) + 2, 16) + "ch"; return { "padding-left": n, "text-indent": "-" + n }; };
 /** A long call breaks after a bracket or comma, or before a dot, not inside a name. */
 const pieces = (text: string) => text.split(/(?<=[([{,])(?![)\]}])|(?=\.[a-z_])/i);
+const Text = (p: { of: string }) => <For each={pieces(p.of)} keyed={false}>{(part, i) => <><Show when={i}><wbr /></Show>{part()}</>}</For>;
+/** An edited line. A short old piece and its new one stay on one line. */
+const Edited = (p: { bits: readonly Bit[] }) => <> <For each={p.bits.map((b, i) => ({ b, next: b.as === "old" && p.bits[i + 1]?.as === "now" ? p.bits[i + 1] : undefined, done: b.as === "now" && p.bits[i - 1]?.as === "old" }))}>{({ b, next, done }) =>
+  done ? null : b.as === "same" ? <Text of={b.text} /> : b.as === "cut" ? <del class="cut" role="img" aria-label="spaces removed" />
+    : <span class={{ swap: b.text.length + (next?.text.length ?? 0) <= COLS / 2 }}>{b.as === "old" ? <Struck text={b.text} rest={(n) => b.text.slice(n)} /> : <ins>{b.text}</ins>}<Show when={next}>{(n) => <ins>{n().text}</ins>}</Show></span>}</For></>;
 /** How an answered change ended: a small mark beside the file, its word on hover and for a screen reader. */
 const Verdict = (p: { state: Card["state"] }) => {
   const word = () => (p.state === "accepted" ? "Accepted" : p.state === "rejected" ? "Rejected" : "Cancelled by Stop");
@@ -179,7 +199,7 @@ const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
     <div class="card" ref={(e) => { itemEl.set(p.item.id, e); }}>
       <Show when={waits()} fallback={<button type="button" class="card-head" aria-expanded={open() ? "true" : "false"} onClick={() => chat.still(() => { setOpen(!open()); flush(); })}>{head()}</button>}><div class="card-head">{head()}</div></Show>
       <Show when={waits() || open()}>
-        <pre class="edit"><For each={shown().lines} keyed={false}>{(l) => <span class={l().cls} style={wrapAt(l().text)}><For each={pieces(l().text || " ")} keyed={false}>{(part) => <>{part()}<wbr /></>}</For></span>}</For></pre>
+        <pre class="edit edit-bits"><For each={shown().lines} keyed={false}>{(l) => <span class={l().cls} style={wrapAt(l().text)}><Show when={l().bits} fallback={<Text of={l().text || " "} />}>{(bits) => <Edited bits={bits()} />}</Show></span>}</For></pre>
         <Show when={shown().more}><button type="button" class="more-lines" disabled={!waits()} onClick={showDiff}>{shown().more}</button></Show>
       </Show>
       <Show when={waits()}><div class="card-actions">

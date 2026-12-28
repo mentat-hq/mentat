@@ -2,8 +2,8 @@
 import type { Bit } from "../shared/linediff";
 import { colours, langOf, part } from "./filecode";
 import type { Piece, Span } from "./filecode";
-import { drawn } from "./filediff";
-import type { DiffRow, DrawnRow } from "./filediff";
+import { drawn } from "../shared/filediff";
+import type { DiffRow, DrawnRow } from "../shared/filediff";
 
 /** A stretch of an edited line, or where old spaces are gone (from = to). */
 export interface Part { as: Bit["as"]; from: number; to: number }

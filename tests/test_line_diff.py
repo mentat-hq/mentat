@@ -13,7 +13,7 @@ pytestmark = pytest.mark.skipif(not shutil.which("node") or not (UI / "node_modu
 
 RUN = """
 import { build } from "esbuild";
-const code = 'export * from "./src/shared/linediff"; export * from "./src/app/filediff"; export * from "./src/app/filesheet"; export * from "./src/app/filewrap";';
+const code = 'export * from "./src/shared/linediff"; export * from "./src/shared/filediff"; export * from "./src/app/filesheet"; export * from "./src/app/filewrap";';
 const r = await build({ stdin: { contents: code, resolveDir: ".", loader: "ts" }, bundle: true, write: false, format: "esm" });
 const m = await import("data:text/javascript;base64," + Buffer.from(r.outputFiles[0].text).toString("base64"));
 const given = JSON.parse(process.argv[1]);
@@ -33,6 +33,10 @@ def test_which_edits_are_one_line():
         if bits:
             assert "".join(t for a, t in bits if a != "now") == case["old"], case["why"]
             assert "".join(t for a, t in bits if a in ("same", "now")) == case["now"].split("\n")[0], case["why"]
+
+
+def test_a_letter_that_nobody_sees_stays_two_lines():
+    assert node("m.pairs(['()'], [given])[0].bits", "(\u1160)") is None  # the terminal measures its width instead
 
 
 def sheet(*lines):
