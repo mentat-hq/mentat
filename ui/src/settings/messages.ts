@@ -36,7 +36,7 @@ export interface Spec {
   model?: string;
   agentVersion?: string;
   back?: string;  // the release before this one
-  notes?: string;  // the web page about this one
+  news?: boolean;  // it knows what's new in it
 }
 export interface State { type: "state"; sections: { id: string; title: string; rows: Spec[] }[]; models?: string[] }
 

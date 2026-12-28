@@ -19,18 +19,15 @@
   {"assert": "__up.join() === 'https://github.com/mentat-hq/mentat/releases/tag/v0.2.1190,update' && Boolean(__line())", "msg": "both reach mentat, and the notice stays until mentat takes it back"},
   {"js": "__btn('Close').click()"},
   {"wait": "__up.slice(2).join() === 'update_later' && !__line()", "timeout": 5000, "msg": "Close tells mentat"},
-  {"js": "__up.length = 0"},
-  {"host": {"type": "notice", "notice": "now", "level": "info", "text": "mentat is now 0.2.1190", "notes": "https://github.com/mentat-hq/mentat/releases/tag/v0.2.1190"}},
-  {"wait": "__line() && __line().innerText.includes('mentat is now 0.2.1190')", "timeout": 5000},
+  {"js": "__up.length = 0; { const take = window.mentatPage.take; window.mentatPage.take = (m) => m.type === 'news' ? Boolean(__up.push('news')) : take(m); }"},
+  {"host": {"type": "notice", "notice": "now", "level": "info", "text": "mentat is now 0.2.1190 · 2 new", "news": true}},
+  {"wait": "__line() && __line().innerText.includes('mentat is now 0.2.1190 · 2 new')", "timeout": 5000},
   {"assert": "[...document.querySelectorAll('#notices button')].map((b) => b.ariaLabel || b.innerText).join() === \"What's new,Close\"", "msg": "only what's new and Close after the update"},
   {"shot": "now"},
-  {"sleep": 4500},
-  {"assert": "Boolean(__line())", "msg": "it stays until it was seen"},
   {"js": "__btn(\"What's new\").click()"},
-  {"wait": "__up.join() === 'https://github.com/mentat-hq/mentat/releases/tag/v0.2.1190,update_seen' && !__line()", "timeout": 5000, "msg": "the link opens the page and ends the line"},
-  {"host": {"type": "notice", "notice": "now", "level": "info", "text": "mentat is now 0.2.1190", "notes": "https://github.com/mentat-hq/mentat/releases/tag/v0.2.1190"}},
-  {"wait": "Boolean(__line())", "timeout": 5000},
+  {"sleep": 4500},
+  {"assert": "__up.join() === 'news' && Boolean(__line())", "msg": "the gift asks mentat for its news (whats-new.json), and the line stays as the way back"},
   {"js": "__btn('Close').click()"},
-  {"wait": "__up.slice(2).join() === 'update_seen' && !__line()", "timeout": 5000, "msg": "Close ends it too"}
+  {"wait": "__up.slice(1).join() === 'update_seen' && !__line()", "timeout": 5000, "msg": "Close ends it"}
  ]
 }

@@ -26,7 +26,7 @@
 //   {"attachImage": {"name": "a.png", "b64": "..."}}  attach an image via attach_image message
 //   {"reload": true}            reload the page and wait for it to reconnect
 //   {"host": {...}}             deliver a message to the page as if mentat sent it
-//   {"key": "ArrowUp"}          a real key press on the focused element (ArrowUp, ArrowDown; "shift": true holds Shift)
+//   {"key": "ArrowUp"}          a real key press on the focused element (ArrowUp, ArrowDown, Enter; "shift" or "ctrl": true holds it, "code": the key's place)
 //   {"mouse": "#sel"}           a real mouse click; "times": 2 double-clicks, "to": "#b" drags there
 //   {"type": ["#sel", "text"]}  set an input's value (then use click/press to submit)
 // Recipe "width": 900 makes the panel that wide (a maximized sidebar); the default is a 300 px sidebar.
@@ -466,8 +466,8 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
       else if ("host" in step) await evaluate(`window.postMessage(${JSON.stringify(step.host)}, "*")`);
       else if ("type" in step) await evaluate(`(() => { const e = ${QS}(${JSON.stringify(step.type[0])}); e.value = ${JSON.stringify(step.type[1])}; e.dispatchEvent(new Event("input")); })()`);
       else if ("key" in step) {
-        const k = step.key, modifiers = step.shift ? 8 : 0;
-        for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers, windowsVirtualKeyCode: { ArrowUp: 38, ArrowDown: 40 }[k] || 0 });
+        const k = step.key, modifiers = (step.shift ? 8 : 0) + (step.ctrl ? 2 : 0), enter = k === "Enter" ? { text: "\r" } : {};  // without it no button is pressed
+        for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k, code: step.code || k, modifiers, windowsVirtualKeyCode: { ArrowUp: 38, ArrowDown: 40, Enter: 13, Escape: 27, "`": 192 }[k] || 0, ...enter });
       }
       // A real mouse press hides mentat's tooltip and leaves no keyboard focus ring; .click() does neither, so focus
       // moved by the click (e.g. Overview's back button) armed its tip, which the settle wait then caught on screen.

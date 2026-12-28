@@ -204,7 +204,7 @@ class Settings:
         if "action" in spec:
             return {"control": "action", **spec, "key": f"action:{spec['action']}", "ollama": self.engine, "model": now["model"]}
         if spec.get("info") == "version":
-            return {**spec, "control": "version", "key": "info:version", "value": __version__, "agentVersion": self.agent, "back": (release.before(__version__) or ("",))[0], "notes": updates.notes(),
+            return {**spec, "control": "version", "key": "info:version", "value": __version__, "agentVersion": self.agent, "back": (release.before(__version__) or ("",))[0], "news": updates.news() is not None,
                     "description": "Agent differs" if self.agent and self.agent != __version__ else "Agent and page"}
         if "info" in spec:
             left = {**self.sites, "open": max(0.0, self.until - time.monotonic())} if self.sites else None

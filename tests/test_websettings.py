@@ -213,17 +213,24 @@ def test_the_sites_go_to_the_agent_and_its_answer_to_the_page(host):  # noqa: F8
     assert 590 < site["open"] <= 600 and site["id"] == "7" and "sites" not in host.kinds()
 
 
+def test_whats_new_opens_rows_that_are_there(host):  # noqa: F811
+    ask(host, {"type": "ready"})
+    raw = (Path(__file__).parent.parent / "ui/src/app/places.ts").read_text(encoding="utf-8")
+    keys = set(re.findall(r'setting\("([^"]+)"\)', raw))
+    assert len(keys) == 7 and keys <= rows(host).keys()
+
+
 def test_the_update_check_and_the_way_back(host, monkeypatch):  # noqa: F811
     looked = []
     monkeypatch.setattr(host.engine, "look", lambda: looked.append(settings.load()["updateCheck"]))
     ask(host, {"type": "ready"})
-    assert rows(host)["updateCheck"]["value"] is True and rows(host)["info:version"]["back"] == rows(host)["info:version"]["notes"] == ""
+    assert rows(host)["updateCheck"]["value"] is True and rows(host)["info:version"]["back"] == "" and rows(host)["info:version"]["news"] is False
     ask(host, {"type": "set", "key": "updateCheck", "value": False}, "saved")
     until(lambda: looked == [False])  # the notice goes at once
     monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
-    monkeypatch.setattr(updates, "notes", lambda: "https://x/v1")
+    monkeypatch.setattr(updates, "news", lambda: {"notes": [1]})
     ask(host, {"type": "ready"})
-    until(lambda: rows(host)["info:version"]["back"] == "0.9" and rows(host)["info:version"]["notes"] == "https://x/v1")
+    until(lambda: rows(host)["info:version"]["back"] == "0.9" and rows(host)["info:version"]["news"] is True)
 
 
 def test_what_the_page_does_not_do_itself(host, monkeypatch):  # noqa: F811

@@ -1,0 +1,64 @@
+/* What's new (ui/src/app/News.tsx): a box like Settings', in the pages' own dialog layer (dialogs.css). Nothing in it scrolls. */
+#dialogs .nw-box { position: absolute; left: 50%; top: 50%; translate: -50% -50%; box-sizing: border-box; width: min(1000px, 100vw - 16px); height: min(620px, 100vh - 16px);
+  display: grid; grid-template: 44px minmax(0, 1fr) / 290px minmax(0, 1fr); overflow: clip; border-radius: 12px; background: var(--vscode-sideBar-background);
+  border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border, transparent)); box-shadow: 0 8px 32px var(--m-shadow);
+  &:focus { outline: none; }
+  & code { font: 12px var(--vscode-editor-font-family); }
+
+  & .nw-list { grid-area: 1 / 1 / -1 / 2; display: flex; flex-direction: column; min-height: 0; padding: 10px 8px 8px; overflow: clip; border-right: 1px solid var(--line);
+    background: color-mix(in srgb, var(--mode-soft) 6%, var(--vscode-sideBar-background)); }
+  & .nw-row { display: flex; align-items: flex-start; flex-shrink: 0; gap: 10px; box-sizing: border-box; width: 100%; min-height: var(--m-row); padding: 5px 8px; border-radius: var(--m-r); line-height: 20px; text-align: left; white-space: normal; }
+  & .nw-row svg { margin-top: 2px; }
+  & .nw-row > svg { color: var(--mode-soft); }
+  & .nw-row span { flex: 1; min-width: 0; }
+  & .tight .nw-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .nw-row em { color: var(--vscode-descriptionForeground); font-style: normal; font-variant-numeric: tabular-nums; }
+  & .nw-row:hover { background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
+  & .nw-row.on { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+  & .nw-row.on > svg { color: var(--vscode-foreground); }
+  & .nw-row:focus-visible { outline-offset: -1px; }
+  & .nw-was { flex-shrink: 0; width: var(--m-icon); color: var(--vscode-descriptionForeground); }
+  & .nw-sep { flex-shrink: 0; height: 1px; margin: 8px 0; background: var(--line); }
+
+  & .nw-head { grid-area: 1 / 2; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 8px 0 20px; white-space: nowrap; }
+  & .nw-head b { font-size: 14px; font-weight: 600; }
+  & .nw-soft { flex: 1; min-width: 0; margin-left: 6px; overflow: hidden; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
+  & .nw-ib { width: var(--m-btn); height: var(--m-btn); border-radius: var(--m-r); }
+  & .nw-ph { display: none; }
+
+  & .nw-said { position: absolute; opacity: 0; pointer-events: none; }  /* for a screen reader */
+  & .nw-main { position: relative; grid-area: 2 / 2; min-width: 0; min-height: 0; padding: 0 20px 20px; overflow: clip; overflow-wrap: anywhere; }
+  & .nw-text { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(320px); gap: 4px 24px; padding-top: 14px; user-select: text; }
+  & h3 { grid-column: 1; margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; }
+  & #nwWords { grid-column: 1; line-height: 1.5; color: var(--vscode-descriptionForeground); }
+  & p { margin: 0; }
+  & p.point { display: list-item; margin: 2px 0 0 14px; list-style: disc; }
+  & .nw-go { grid-area: 1 / 2 / 5 / 3; place-self: start end; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: var(--m-btn); padding: 0 5px 0 9px; border: 1px solid color-mix(in srgb, var(--mode-accent) 55%, transparent); border-radius: var(--m-r);
+    color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 16%, transparent); white-space: nowrap; }
+  & .nw-go:hover { background: color-mix(in srgb, var(--mode-accent) 28%, transparent); }
+  & .nw-go.plain { padding-right: 9px; color: inherit; background: none; border-color: color-mix(in srgb, var(--mode-soft) 45%, transparent); }
+  & .nw-go.plain:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
+  & .nw-go code { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  & .nw-line { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 36px; padding: 3px 0; border-top: 1px solid var(--line); }
+  & .nw-line:first-child { border-top: 0; }
+  & .nw-line span { flex: 1; min-width: 0; }
+  & .nw-more { display: flex; flex-shrink: 0; align-items: center; gap: 8px; height: var(--m-row); margin-top: 4px; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; }
+  & .nw-list .nw-more { padding-left: 8px; }
+  & .nw-more svg { scale: -1 1; }
+  & .nw-more:hover { color: var(--vscode-foreground); }
+
+  /* One column: the words, or the list behind the icon in the head. */
+  @media (max-width: 700px) {
+    grid-template-columns: minmax(0, 1fr);
+    & .nw-list { display: none; grid-area: 2 / 1; border-right: 0; background: none; }
+    & .nw-head { grid-column: 1; padding-left: 8px; }
+    & .nw-ph { display: grid; }
+    & .nw-main { grid-column: 1; padding: 0 12px 12px; }
+    & .nw-text { grid-template-columns: minmax(0, 1fr); padding-top: 4px; }
+    & .nw-go { grid-area: 1 / 1; place-self: start; margin-bottom: 8px; }
+    &.listed .nw-list { display: flex; }
+    &.listed .nw-main { display: none; }
+  }
+}
+/* Round what What's new opened (places.ts). It lies over the page and moves nothing. */
+.nw-ring { position: fixed; z-index: 190; box-sizing: border-box; border: 2px solid var(--mode-accent); border-radius: 8px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--mode-accent) 22%, transparent); pointer-events: none; }

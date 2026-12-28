@@ -218,6 +218,7 @@
     "event:update",
     "event:update_later",
     "event:update_seen",
+    "event:news",
     "event:notice_stop"
    ]
   },

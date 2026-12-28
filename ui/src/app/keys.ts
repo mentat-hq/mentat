@@ -5,6 +5,7 @@ import { closeTab, focusFile, nextTab, openPath, tabAt, tabBack, tabBefore, turn
 import { post, tell } from "./host";
 import { act, focusLeft } from "./Left";
 import { closePopup } from "./leftProjects";
+import { newsKey } from "./News";
 import { focusTree, treeMode } from "./Tree";
 
 const MAC = navigator.platform.startsWith("Mac");
@@ -44,6 +45,7 @@ export function mountKeys(): void {
     const what = e.isComposing ? "" : actOf(e, document.activeElement?.id === "input", MAC);
     if (!what || (inTerminal() && what !== "terminal" && what !== "part")) return;  // there every other key is the shell's
     e.preventDefault(); e.stopImmediatePropagation();  // the browser would print, or close the window
+    if (!e.repeat && newsKey(what)) return;
     if (at("#dialogs .dl-over, .l-trust") || (e.repeat && what !== "last" && what !== "next")) return;
     closePopup();
     // Settings lies over all of the page.
