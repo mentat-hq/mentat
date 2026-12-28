@@ -86,6 +86,7 @@ export function onProgress(ev: Progress): void {
 }
 export function waitingOnPerson(): void { v.curPhase = "person"; put((x) => { x.curAction = "Needs you"; }); stepWaiting(true); renderLive(); }
 export function personAnswered(): void {
+  answeredAt = Date.now();
   if (v.curPhase !== "person") return;
   v.curPhase = "tool";
   put((x) => { x.curAction = TOOL_LABELS[v.toolName] || "Working"; });
@@ -101,10 +102,11 @@ function detailFor(p: Progress): string {
   return p.phase === "compacting" ? "summarizing the chat to free context" : "";
 }
 const STALE_STEP_MS = 180000;  // no new step for this long: the line says so, in place
+let answeredAt = 0;  // the time a card stood open is the person's, not a quiet step
 function staleNote(): string {
   const j = curJob();
   if (!j || needsPerson()) return "";
-  const quiet = Date.now() - Math.max(j.start, j.toolAt);
+  const quiet = Date.now() - Math.max(j.start, j.toolAt, answeredAt);
   return quiet >= STALE_STEP_MS ? "no new step for " + Math.floor(quiet / 60000) + "m" : "";
 }
 export function renderLive(): void {

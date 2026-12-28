@@ -7419,6 +7419,7 @@
     renderLive();
   }
   function personAnswered() {
+    answeredAt = Date.now();
     if (v.curPhase !== "person") return;
     v.curPhase = "tool";
     put2((x) => {
@@ -7433,10 +7434,11 @@
     return p.phase === "compacting" ? "summarizing the chat to free context" : "";
   }
   var STALE_STEP_MS = 18e4;
+  var answeredAt = 0;
   function staleNote() {
     const j = curJob();
     if (!j || needsPerson()) return "";
-    const quiet = Date.now() - Math.max(j.start, j.toolAt);
+    const quiet = Date.now() - Math.max(j.start, j.toolAt, answeredAt);
     return quiet >= STALE_STEP_MS ? "no new step for " + Math.floor(quiet / 6e4) + "m" : "";
   }
   function renderLive() {
