@@ -5,7 +5,7 @@ import { createSignal, flush, onCleanup, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Editor } from "../editor/editor";
 import { confirm, notice } from "./Dialogs";
-import { ask, hear, local, post, tell } from "./host";
+import { ask, hear, local, packed, post, tell } from "./host";
 import type { Msg } from "./host";
 
 export type Mark = "new" | "gone";  // on a line: it is new or changed, or lines before it are gone
@@ -27,7 +27,7 @@ const PAUSE = 1000, PATIENCE = 2000, SILENCE = 5000;  // ms after the last key; 
 
 const docs = new Map<string, Doc>();
 const [seen, setSeen] = createSignal({ path: "", typed: "", clash: "" as "" | "changed" | "copy", foot: "", away: false });  // away: to be changed only in the person's own editor; of the open one
-let now: Doc | null = null, loading: Promise<void> | null = null;
+let now: Doc | null = null;
 
 function show(): void {
   const d = now;
@@ -35,18 +35,6 @@ function show(): void {
   flush();
 }
 const locks = (d: Doc): void => d.ed?.lock(Boolean(d.locked) || d.asks);
-
-/** The packed editor comes with the first file. Its tag carries the mark that the page's policy asks for. */
-function code(): Promise<void> {
-  return loading ??= new Promise((done) => {
-    const tag = document.createElement("script");
-    tag.nonce = document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce ?? "";
-    tag.src = "/media/editor.min.js";
-    tag.onload = () => done();
-    tag.onerror = () => { loading = null; tag.remove(); done(); };
-    document.head.append(tag);
-  });
-}
 
 // ---------- saving ----------
 
@@ -181,7 +169,7 @@ export const Text = (p: { path: string; got: Got; line: number; near: number; mo
   let off = false;
   onSettled(() => {
     const { saves } = d;
-    void Promise.all([code(), calm(path)]).then(async () => {
+    void Promise.all([packed("editor"), calm(path)]).then(async () => {
       let { got } = p;
       if (saves !== d.saves) { const is = await ask<Partial<Got>>({ type: "file", path }); if (is.text !== undefined) got = { ...is, text: is.text }; }  // from before a save
       if (off || !box) return;

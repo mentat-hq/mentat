@@ -27,4 +27,5 @@ interface Window {
   __mentat: unknown;  // for scripts/uicheck: the chat, and the worker's own page
   __worker: unknown;
   mentatEditor: typeof import("./editor/editor");  // page/editor.min.js, there with the first file
+  mentatTerm?: typeof import("./term/term");  // page/term.min.js, there with the first terminal
 }

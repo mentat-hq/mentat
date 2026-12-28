@@ -7,5 +7,6 @@ import { mountKeys } from "./keys";
 import { mountLeft } from "./Left";
 import { mountMenus } from "./menus";
 import { mountStarting } from "./starting";
+import { mountTerminal } from "./Terminal";
 
-for (const mount of [mountKeys, mountDialogs, mountFiles, mountEditor, mountMenus, mountLeft, mountStarting]) mount();
+for (const mount of [mountKeys, mountDialogs, mountFiles, mountEditor, mountTerminal, mountMenus, mountLeft, mountStarting]) mount();
