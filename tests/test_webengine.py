@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import cli, engine, webengine
+from mentat import cli, engine, release, webengine
 from test_webhost import answer, host, until  # noqa: F401  (host is a fixture)
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -112,6 +112,18 @@ def test_an_update_cannot_be_cut_in_half(host, mentat):  # noqa: F811
     assert proc.poll() is None and not part.stopped
     webengine._end(proc)
     ended(host, "update")
+
+
+@pytest.mark.parametrize("says, code, text", [("  [ok] mentat 0.9 is installed\n", 0, "mentat 0.9 is back."), ("  [fail] offline mode is on\n", 1, "mentat didn't go back to 0.9: offline mode is on")])
+def test_the_way_back(host, mentat, monkeypatch, says, code, text):  # noqa: F811
+    mentat(says, code)
+    monkeypatch.setattr(release, "before", lambda version: None)
+    host.engine.handle({"type": "update_back"})
+    assert not host.engine.work and mentat.calls() == []
+    monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
+    host.on_message({"type": "update_back"})
+    got = ended(host, "update")
+    assert got["text"].startswith(text) and mentat.calls() == [[["-P", "-m", "mentat", "update", "--back"], os.environ["HOME"], "off"]]
 
 
 def test_a_missing_default_comes_by_itself_and_another_model_waits_for_a_yes(host, mentat, monkeypatch):  # noqa: F811

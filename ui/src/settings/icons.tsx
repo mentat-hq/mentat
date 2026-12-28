@@ -29,6 +29,7 @@ const P: Record<string, string> = {
   play: '<path d="M5 3.2v9.6L12.5 8z"/>',
   stop: '<rect x="4" y="4" width="8" height="8" rx="1"/>',
   reset: '<path d="M3 8a5 5 0 1 0 1.5-3.6"/><path d="M3 2.5V5h2.5"/>',
+  undo: '<path d="M6.6 3C5.9 4.7 4.8 5.8 3.2 6.3c1.6.5 2.7 1.6 3.4 3.3"/><path d="M3.4 6.3h5.4a3.5 3.5 0 0 1 0 7H6"/>',
   workspace: FOLDER,
   // the positions of a sliding switch
   reject: '<circle cx="8" cy="8" r="5.6"/><path d="M4.2 11.8 11.8 4.2"/>',
