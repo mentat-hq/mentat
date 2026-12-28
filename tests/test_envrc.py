@@ -75,15 +75,18 @@ def test_what_only_the_folder_or_another_file_tells(direnv):
     home, proj = direnv
     (home / "common.sh").write_text('. dev/proj/d.sh\nsource "$PWD/env/a.sh"\necho free.sh\n')
     (proj / "bin/tool").touch()
-    for n in (".env", "d.sh.py", "free.sh.old"):
+    for n in (".env", "d.sh.py", "free.sh.old", "x.json.old"):
         (proj / n).touch()
+    (proj / "uses.sh").write_text('"$TOOL"\n')
     for text, names in (("source ../../common.sh", ["d.sh", "env/a.sh", "env/deep/b.sh"]), ("(cd bin && ./tool)", ["bin/tool"]), ("PATH_add bin\ntool", ["bin/tool"]),
                         ("dotenv_if_exists", [".env"]), ("source x.json", ["x.json"]), ('eval "$(jq -r .a x.json)"', ["x.json"]), ('eval "$(<x.json)"', ["x.json"]), ("export $(cat x.json)", ["x.json"]),
                         ("dotenv x.json", [".env", "x.json"]), ("source env/{a,zz}.sh", ["env/a.sh", "env/deep/b.sh"]), ("source env/${E:-a}.sh", ["env/a.sh", "env/deep/b.sh"]),
                         ("source .venv/bin/activate\npython3 -V", [".venv/bin/activate", ".venv/bin/python3"]), ("layout python\npython3 -V", [".venv/bin/python3"]),
+                        ('source "$PWD/env/$STAGE.sh"', ["env/a.sh", "env/deep/b.sh"]), ("cat x.json | sh", ["x.json"]), ("if true; then\n" + " " * 12 + ". x.json\nfi", ["x.json"]),
+                        ("export TOOL=bin/tool\nsource uses.sh", ["uses.sh", "bin/tool"]), ("export GIT_CONFIG_GLOBAL=$PWD/x.json.old", ["x.json.old"]),
                         # what an ordinary build, test or edit changes
                         ("export TARGET=bin/tool FLASK_APP=d.sh.py LOG='x.json'\nexport HISTFILE=$PWD/free.sh.old", []), ("export APP=bin/tool; $APP", ["bin/tool"]),
-                        ("# don't change bin/tool, see d.sh", []), ("true # like d.sh", []), ("cat x.json", []), ("if true; then . x.json; fi", ["x.json"]), ("jq . x.json", [])):
+                        ("# don't change bin/tool, see d.sh", []), ('# see "d.sh"', []), ("true # like d.sh", []), ("rm -f parts/*.sh", []), ("cat x.json", []), ("if true; then . x.json; fi", ["x.json"]), ("jq . x.json", [])):
         for n in ("x.json", ".venv/bin/activate", ".venv/bin/python3"):
             (proj / n).parent.mkdir(parents=True, exist_ok=True)
             (proj / n).touch()
@@ -167,9 +170,13 @@ def test_a_program_left_running(direnv):
 def test_a_long_text_takes_no_time(direnv):
     _, proj = direnv
     start = time.process_time()
-    for text in ("\n" * 200_000, "(" * 200_000, "a=1 " * 50_000, ";\"" * 60_000, "$(" * 100_000, "source " * 28_000, "then " * 40_000, " " * 200_000, "! " * 100_000, "a={ " * 50_000, "`" * 200_000, "{ ! " * 50_000, "\"" * 200_000, "for a in " * 22_000):
+    for text in ("\n" * 200_000, "(" * 200_000, "a=1 " * 50_000, ";\"" * 60_000, "$(" * 100_000, "source " * 28_000, "then " * 40_000, " " * 200_000, "! " * 100_000, "a={ " * 50_000, "`" * 200_000, "{ ! " * 50_000, "\"" * 200_000, "for a in " * 22_000, " #" * 100_000 + '"', "Y{" + "," * 400 + "}" * 1 + " Y{,,,,}" * 25_000, "ls /*/*/*/a*\n"):
         (proj / "d.sh").write_text(text)
         envrc._loads(proj / ".envrc", [proj])
+    for i in range(100):
+        (proj / f"sub/{i}").mkdir()
+    (proj / "d.sh").write_text(" ".join(f"sub/{i}" for i in range(100)) + " ".join(f"w{i}" for i in range(4000)))
+    envrc._loads(proj / ".envrc", [proj])
     assert time.process_time() - start < 10
 
 

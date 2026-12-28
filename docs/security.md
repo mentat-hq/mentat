@@ -102,8 +102,10 @@ started (`envrc.py`). It doesn't see:
 - a change that a running program takes back before mentat looks again
 - what is loaded without a file's name, such as `use nix`, `make` or `npm run`, or under a name that is put together while it runs
 - what a script in another language loads
-- data such as `.json`, unless the line loads it, and the value of a variable that the text doesn't use again
-- anything past the first 500 files, or the first 200 KB of one
+- data such as `.json`, unless the line loads it, and the value of a variable that none of these scripts uses, unless mentat knows that
+  shells or tools run it (`_USED`, such as `BASH_ENV`)
+- a file without its folder in front in a script outside your project, unless `source` or a shell stands before it
+- anything past the first 500 files, or the first 200 KB or 5,000 names of one, and a change in a file over 5 MB that leaves its times
 
 **Git beside the sandbox.** mentat itself runs a plain `git push`, `git fetch` or a `gh` command from a fixed list (`_GH`, which has
 `pr merge` too) when every remote is a repository you trust. A script can't call this, and push hooks still run in the sandbox: `signin.py`,

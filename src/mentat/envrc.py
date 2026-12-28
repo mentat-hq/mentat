@@ -19,11 +19,12 @@ from pathlib import Path
 _APART = r"\\\s;&|<>(){}`\"'$"
 _PIECES = [re.compile(x) for x in (rf"(?:\\.|[^{_APART}=,:#])+", rf"(?:\\.|[^{_APART}])+", r"(?:\\.|[^\\\n;&|<>(){}`\"'$])+")]  # x.sh in A=x.sh:y, then a=b.sh, then "x y.sh"
 _EACH = re.compile(r"\bfor\s+\w+\s+in\s+([^;\n]+)")
-_NOT = re.compile(r"(?:^|(?<=\s))#(?:[^\"'`}\n]|(?<=\w)'(?=\w))*$|\bwatch_(?:file|dir)\b(?:\\\n|[^\n;&|`$()])*", re.M)  # a comment, and what only makes direnv load again
-_LOADS = re.compile(r"""\b(?:source\w*|eval|dotenv\w*)\b|(?:^|[;&|({"'`]|\b(?:then|do|else)\b)[ \t]{0,9}\.[ \t]|sh[ \t]|export[ \t]+["']?[$`]|(?<!<)<(?!<)""")  # a line that loads something
-_NEXT = re.compile(r"""(?:^|[\s;&|({"'`])(?:source|\.)[ \t]+["']?([\w.-]+)""")
+_AGAIN = re.compile(r"\bwatch_(?:file|dir)\b(?:\\\n|[^\n;&|`$()])*")  # only makes direnv load again
+_LOADS = re.compile(r"""\b(?:source\w*|eval|dotenv\w*)\b|(?:^|[;&|({"'`]|\b(?:then|do|else)\b)[ \t]{0,9}\.[ \t]|(?<![\w.-])\w{0,4}sh(?:[ \t]|$)|export[ \t]+["']?[$`]|(?<!<)<(?!<)""")  # a line that loads something
+_NEXT = re.compile(r"""(?:^|[\s;&|({"'`])(?:source\w*|\.|\w*sh|cat)[ \t]+(?:--[ \t]+)?["']?([\w.-]+)""")
 _VALUE = re.compile(r"""(?:^|(?<=[\s;&|(]))(\w+)=((?:"[^"\n]*"|'[^'\n]*'|[^\s;&|()"'`])*)(?=[\s;&|)]|$)""", re.M)
-_USED = re.compile(r"(?:BASH_)?ENV|PATH|LD_\w+|\w*(?:STARTUP|OPT|OPTS|OPTIONS|COMMAND|ASKPASS|EDITOR|PAGER|SHELL|GIT_SSH)")  # shells and tools run what these name
+_USED = re.compile(r"(?:BASH_)?ENV|PATH|LD_\w+|\w*(?:STARTUP|OPT|OPTS|OPTIONS|COMMAND|ASKPASS|EDITOR|PAGER|SHELL|GIT_SSH|WRAPPER|RUNNER|LAUNCHER|DIFF|CONFIG_FILE|USERCONFIG)"
+                   r"|GIT_CONFIG\w*|VISUAL|BROWSER|CC|CXX|LESSOPEN")  # shells and tools run what these name
 _INSIDE = re.compile(r"(?<=[\w./-])\$(?:\w+|\{[^{}\n]*\}|\([^()\n]*\))")
 _DATA = r".*\.(?:jsonl?|ya?ml|toml|lock|md|txt|csv|tsv|log|db|sqlite3?|duckdb|parquet)"  # commands change these all the time, and nothing runs them
 _OTHER = _DATA + r"|.*\.(?:pyi?|[cm]?[jt]sx?|rb|pl|lua|php|go|rs|[ch]|cpp|java|html?|css|svg)"
@@ -69,49 +70,67 @@ def _pieces(text: str) -> dict[str, None]:
     return found | dict.fromkeys(w.lstrip("-") for w in found if w[:1] == "-")
 
 
+def _uncommented(line: str) -> str:
+    if line.lstrip()[:1] == "#":
+        return ""
+    quoted = re.sub(r"(?<=\w)'(?=\w)", "_", line)  # a # before the last quote mark can stand inside a text
+    end = max(quoted.rfind(c) for c in "\"'`}") + 1
+    comment = re.search(r"\s#", line[end:])
+    return line[:end + comment.start()] if comment else line
+
+
 def _braces(text: str) -> str:
     """env/{a,b}.sh also as env/a.sh env/b.sh"""
     more = []
     for m in re.finditer(r"\{([^{}\s]{1,500})\}([^\s;&|<>(){}`\"'$]{0,200})", text):
-        if "," in m[1]:
+        if "," in m[1] and len(more) < _MOST_WORDS:
             before = re.split(r"[\s;&|<>(){}`\"'$=]", text[max(0, m.start() - 200):m.start()])[-1]
             more += [before + w + m[2] for w in m[1].split(",")]
     return "\n".join([text, *more])
 
 
 @functools.lru_cache(maxsize=100)
-def _words(p: Path, near: bool, raw: bytes) -> tuple[list[str], bool]:
-    """What in this shell text can be the name of a file, and whether it looks in the folders above. After something that only a shell can
+def _words(p: Path, near: bool, raw: bytes, elsewhere: frozenset[str]) -> tuple[list[str], bool, frozenset[str], frozenset[str]]:
+    """What in this shell text can be the name of a file, whether it looks in the folders above, the variables that it uses, and those that
+    were left out because neither it nor something `elsewhere` uses them. After something that only a shell can
     work out, it's the part that is written there. Not `near`: nvm.sh and the like have thousands of words, so there it's only what has a
     folder in front or stands right after `source`."""
     first = raw.split(b"\n", 1)[0]
     other = p.name != ".envrc" and (not re.search(rb"sh\b", first) if first[:2] == b"#!" else re.fullmatch(_OTHER, p.name, re.I))
     if b"\0" in raw or other or not near and any(d in p.parents for d in _SYSTEM):
-        return [], False
-    text = _NOT.sub("", raw.decode(errors="replace")).replace("\\\n", " ")
-    used = set(re.findall(r"\$\{?[#!]?(\w+)", text))
-    text = _VALUE.sub(lambda m: m[0] if m[1] in used or _USED.fullmatch(m[1]) or re.search(r"\$\(|`|\.\w*sh[\"']?$", m[2]) else "", text)
+        return [], False, frozenset(), frozenset()
+    text = "\n".join(map(_uncommented, _AGAIN.sub("", raw.decode(errors="replace")).split("\n"))).replace("\\\n", " ")
+    used, idle = frozenset(re.findall(r"\$\{?[#!]?(\w+)", text)), set()
+
+    def value(m: re.Match) -> str:
+        if m[1] in used or m[1] in elsewhere or _USED.fullmatch(m[1]) or re.search(r"\$\(|`|\.\w*sh[\"']?$", m[2]):
+            return m[0]
+        idle.add(m[1])
+        return ""
+
+    text = _VALUE.sub(value, text)
     each = {w for words in _EACH.findall(text) for w in words.split()}
     text = _braces(re.sub(r"(?<![\w/])~(?=/)|\$(?:HOME\b|\{HOME\})", lambda _: str(Path.home()), text))
-    loading = "\n".join(x for x in text.split("\n") if _LOADS.search(x))
-    loaded = _pieces(_VARIABLE.sub("$", loading)) | _pieces(_INSIDE.sub("*", loading))
-    found = [w for w in loaded | _pieces(_VARIABLE.sub("$", text)) if w in loaded or not re.fullmatch(_DATA, w, re.I)]
+    loading = "\n".join(x for x in text.split("\n") if _LOADS.search(x.strip()))
+    loaded = _pieces(_VARIABLE.sub("$", loading)) | _pieces(_VARIABLE.sub("$", _INSIDE.sub("*", loading)))
+    found = [w for w in loaded | _pieces(_VARIABLE.sub("$", text)) if w in loaded or w in each or not (re.fullmatch(_DATA, w, re.I) or "*" in w)]
     if not near:
         after = set(_NEXT.findall(loading))
         found = [w for w in found if "/" in w or w in after]
     out = [w for w in found if 0 < len(w) < 1000 and "\0" not in w and (re.search(r"\w", w) or w in each or ".." in w or w == ".")]
     out += [".env"] * ("dotenv" in text) + [".venv/bin/", ".direnv/python-*/bin/", "node_modules/.bin/"] * ("layout" in text)
-    return out[:_MOST_WORDS], "source_up" in text
+    return out[:_MOST_WORDS], "source_up" in text, used, frozenset(idle)
 
 
-def _names(p: Path, bases: tuple[Path, ...], zones: list[Path]) -> list[Path]:
-    """The files that this one names, as seen from its own folder, those of the ones that led to it, and the folders that it names."""
-    names, up = _words(p, _in(p, zones), _text(p) or b"")
+def _names(names: list[str], up: bool, bases: tuple[Path, ...], zones: list[Path]) -> list[Path]:
+    """The files with these names, as seen from the folder of the text, those of the ones that led to it, and the folders that it names."""
     out: dict[Path, None] = {}
     folders: dict[Path, None] = {}
 
     def look(base: Path, w: str) -> None:
         at = os.path.normpath(os.path.join(base, w))
+        if re.match(r"/+[^/]*[*?[]", at):  # the whole computer
+            return
         for q in sorted(glob.glob(at)) if re.search(r"[*?[]", w) else [at]:
             if os.path.isfile(q):
                 out[Path(q)] = None
@@ -126,7 +145,7 @@ def _names(p: Path, bases: tuple[Path, ...], zones: list[Path]) -> list[Path]:
             look(Path("/"), w)
         for base in bases:
             look(base, w.lstrip("/"))
-    for d in [d for d in folders if d not in bases and _in(d, zones)]:  # cd there, or a folder for PATH
+    for d in [d for d in folders if d not in bases and _in(d, zones)][:20_000 // (len(names) + 1)]:  # cd there, or a folder for PATH
         for w in names:
             if w[0] != "/" and os.path.isfile(q := os.path.normpath(d / w)):
                 out[Path(q)] = None
@@ -140,20 +159,31 @@ def _in(p: Path, zones: list[Path]) -> bool:
     return any(z == q or z in q.parents for q in (p, Path(os.path.realpath(p))) for z in zones)
 
 
-def _loads(envrc: Path, zones: list[Path]) -> set[Path]:
+def _loads(envrc: Path, zones: list[Path], known: dict | None = None) -> set[Path]:
     """This .envrc and the files in the folders that it loads or runs, also through one elsewhere. When it's too many to look at, the first
-    ones and their folder."""
-    seen: set[Path] = set()
-    todo: list[tuple[Path, tuple[Path, ...]]] = [(envrc, ())]
-    while todo and len(seen) <= _MOST:
-        at, bases = todo.pop(0)
-        if at in seen:
-            continue
-        seen.add(at)
-        if _state(at):
-            bases = tuple(dict.fromkeys([at.parent, *bases]))
-            todo += [(q, bases) for q in _names(at, bases, zones) if q not in seen]
-    return {p for p in seen if p == envrc or _in(p, zones)} | ({envrc.parent} if todo else set())
+    ones and their folder. Only the first that isn't `known`, if there is one: reading it can take long."""
+    elsewhere: frozenset[str] = frozenset()
+    while True:
+        seen: set[Path] = set()
+        used, idle = set(), set()
+        todo: list[tuple[Path, tuple[Path, ...]]] = [(envrc, ())]
+        while todo and len(seen) <= _MOST:
+            at, bases = todo.pop(0)
+            if at in seen:
+                continue
+            seen.add(at)
+            near = _in(at, zones)
+            if known is not None and near and at not in known:
+                return {at}
+            if _state(at):
+                names, up, uses, leaves = _words(at, near, _text(at) or b"", elsewhere)
+                used |= uses
+                idle |= leaves
+                bases = tuple(dict.fromkeys([at.parent, *bases]))
+                todo += [(q, bases) for q in _names(names, up, bases, zones) if q not in seen]
+        if not idle & used:
+            return {p for p in seen if p == envrc or _in(p, zones)} | ({envrc.parent} if todo else set())
+        elsewhere |= idle & used  # one of the others uses it
 
 
 def _of(zones: list[Path]) -> list[Path]:
@@ -168,8 +198,10 @@ _BIG = 5_000_000
 
 def _digest(p: Path, at: tuple) -> object:
     """Read each time, since a program can write so that the file's times stay."""
-    text = _text(p, _BIG + 1)
-    return at if text and len(text) > _BIG else text and hashlib.sha256(text).digest()
+    if at[2] > _BIG:
+        return at
+    text = _text(p, _BIG)
+    return text and hashlib.sha256(text).digest()
 
 
 def _state(p: Path) -> tuple:
@@ -228,9 +260,9 @@ class _Watch:
                 self.thread = threading.Thread(target=self._wait, daemon=True)
                 self.thread.start()
 
-    def _loaded(self, envrc: Path) -> dict[Path, tuple | None]:
+    def _loaded(self, envrc: Path, known: dict | None = None) -> dict[Path, tuple | None]:
         with contextlib.suppress(OSError, RuntimeError, ValueError):
-            return {p: _mark(p) for p in _loads(envrc, list(self.zones))}
+            return {p: _mark(p) for p in _loads(envrc, list(self.zones), known)}
         return {}
 
     def _more(self) -> None:
@@ -259,19 +291,18 @@ class _Watch:
 
     def look(self) -> None:
         with self.lock:
-            for e, before in self.seen.items():
+            for e, before in list(self.seen.items()):
+                # The .envrc too: with the old text back, direnv would take the old yes, whatever changed in between.
                 now = {p: _mark(p) or was for p, was in before.items()}  # one that is gone does nothing
-                # The .envrc too: with the old text back, direnv would take the old yes, whatever changed in between. First, since a changed one
-                # can take long to read.
-                self._changed(e, [p for p in now if now[p] != before[p]])
-                more = self._loaded(e)
-                self._changed(e, [p for p in more if p not in before] if more else [e])
-                self.seen[e] = {**more, **now}
+                more = {} if now != before else self._loaded(e, before)
+                changed = [p for p in now if now[p] != before[p]] or ([p for p in more if p not in before] if more else [e])
+                if changed:
+                    del self.seen[e]  # until the person allows it again
+                    if _take_back(e):
+                        self.news.append(_say(changed[0], e))
+                else:
+                    self.seen[e] = {**more, **now}
             self._more()  # one that the person has allowed meanwhile
-
-    def _changed(self, envrc: Path, files: list[Path]) -> None:
-        if files and _take_back(envrc):
-            self.news.append(_say(files[0], envrc))
 
     def said(self) -> str:
         """After a command: what the person has to know, once."""
