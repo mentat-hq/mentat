@@ -31,6 +31,7 @@ mentat engine [status|start|stop|install|models|get|unload|remove] [NAME]   the 
 mentat try [NUMBER|main]   open one of mentat's own pull requests, or its newest code, beside your mentat; --list shows them
 mentat pr watch NUMBER     wait for a pull request of this folder's GitHub project and say how it ended
 mentat gpu                 who uses the graphics card now, and what waits
+mentat chart FILE          what is in a CSV, TSV or Parquet file, and how to ask for numbers and tests from it
 mentat loops               started jobs whose result nobody has read yet
 ```
 

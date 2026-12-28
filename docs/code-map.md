@@ -98,7 +98,7 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 
 ## Data
 
-`src/mentat/erg/` reads data files and SQL Server and computes statistics, chart points and the text of a chart. Nothing in the chat uses it yet.
+`src/mentat/erg/` reads data files and SQL Server and computes statistics, chart points and the text of a chart (`mentat chart`, docs/group-comparison.md). Nothing in the chat uses it yet.
 
 ## Tests and tools
 

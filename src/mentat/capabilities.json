@@ -357,6 +357,15 @@
    "reason": "no UI entry (issue 415)"
   },
   {
+   "id": "chart",
+   "cli": [
+    "chart"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "for the terminal and other agents; a chart in mentat's page isn't built yet"
+  },
+  {
    "id": "loops",
    "cli": [
     "loops",
