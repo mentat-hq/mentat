@@ -120,6 +120,25 @@ def test_what_is_no_link_stays_text(text):
     assert "<a " not in html(text)
 
 
+def known(paths, text):
+    js = """global.window = {}; require(process.argv[1]); const md = window.mentatMd, [paths, text] = JSON.parse(process.argv[2]);
+    md.setFiles(["old/gone.py"]); md.setFiles(paths.slice(0, 1)); paths.forEach(md.addFile);
+    console.log(md.renderMarkdown(text, false));"""
+    return subprocess.run(["node", "-e", js, str(MARKDOWN), json.dumps([paths, text])], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_a_name_alone_leads_to_the_one_file_of_this_chat_that_has_it():
+    link = '<a class="file-link" data-path="src/a.py"%s data-tip="src/a.py">%s</a>'
+    assert known(["src/a.py"], "`a.py`") == "<code>" + link % ("", "a.py") + "</code>"
+    assert known(["src/a.py"], "a.py:4") == link % (' data-line="4"', "a.py:4")
+    assert known(["a.py"], "`a.py`") == "<code>" + file("a.py") + "</code>"
+    for paths in (["src/a.py", "a.py"], ["src/a.py", "lib/a.py", "b/a.py"], ["src/b.py"], []):  # none, or more than one
+        assert known(paths, "`a.py`") == "<code>a.py</code>"
+        assert known(paths, "a.py:4") == file("a.py", 4, "a.py:4")
+    assert known(["src/a.py"], "a.py is `gone.py`") == "a.py is <code>gone.py</code>"
+    assert 'data-path="x&quot; onclick=&quot;/&lt;b&gt;/a.py"' in known(['x" onclick="/<b>/a.py'], "`a.py`")
+
+
 def test_a_mark_in_the_text_is_not_taken_for_a_kept_link():
     assert html("\0CODE0\0 `a`") == "CODE0 <code>a</code>"
 

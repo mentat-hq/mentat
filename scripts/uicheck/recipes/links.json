@@ -1,6 +1,6 @@
 {
  "name": "links",
- "about": "Files and web addresses in an answer are links, in the chat and in a worker's view. Words over an address show its site, and an address that words could hide stands in full. A click or Enter opens exactly the address shown.",
+ "about": "Files and web addresses in an answer are links, in the chat and in a worker's view. Words over an address show its site, and an address that words could hide stands in full. A click or Enter opens exactly the address shown. The name alone of a file that a worker read is a link to it.",
  "page": true,
  "files": {
   "src/shop.py": "x = 1\ny = 2\n"
@@ -32,6 +32,41 @@
     ]
    },
    {
+    "when": "^names$",
+    "steps": [
+     {
+      "tool": {
+       "name": "dispatch_worker",
+       "arguments": {
+        "notes": "names-notes",
+        "title": "Names"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "names-notes",
+    "steps": [
+     {
+      "tool": {
+       "name": "read_file",
+       "arguments": {
+        "path": "src/shop.py"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "names-notes",
+    "steps": [
+     {
+      "say": "`shop.py` sets x, `other.py` was not read."
+     }
+    ]
+   },
+   {
     "when": "look-notes",
     "steps": [
      {
@@ -58,10 +93,20 @@
   {"wait": "document.querySelector('.fv-title b')?.textContent === 'shop.py'", "timeout": 8000},
   {"click": ".fv-btn[aria-label=Close]"},
   {"wait": "!document.body.classList.contains('fv-open')", "timeout": 3000},
+  {"send": "names"},
+  {"wait": "!s.busy && !!document.querySelector('#log .file-link[data-tip]')", "timeout": 20000},
+  {"assert": "[...document.querySelectorAll('#log code')].some((c) => c.textContent === 'other.py' && !c.querySelector('a'))", "msg": "the name of a file that nobody read stays text"},
+  {"reload": true, "timeout": 10000},
+  {"wait": "!!document.querySelector('#log .file-link[data-tip]')", "timeout": 10000},
+  {"js": "window.opened = ['', '']; window.mentatLink = (u) => window.opened.push(u)"},
+  {"click": "#log .file-link[data-tip]"},
+  {"wait": "document.querySelector('.fv-title b')?.textContent === 'shop.py'", "timeout": 8000},
+  {"click": ".fv-btn[aria-label=Close]"},
+  {"wait": "!document.body.classList.contains('fv-open')", "timeout": 3000},
   {"send": "look"},
   {"wait": "!s.busy && s.jobs.length === 1", "timeout": 20000},
-  {"click": ".wc-title"},
-  {"wait": "s.split === 1 && !!document.querySelector('.wk-log .web-link')", "timeout": 10000},
+  {"js": "[...document.querySelectorAll('.wc-title')].pop().click()"},
+  {"wait": "s.split > 0 && !!document.querySelector('.wk-log .web-link')", "timeout": 10000},
   {"click": ".wk-log .web-link"},
   {"wait": "window.opened[2] === 'https://example.org/worker'", "timeout": 3000}
  ]

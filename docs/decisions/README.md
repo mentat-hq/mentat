@@ -3,6 +3,7 @@
 One file per decision (date, decision, why, links), newest first. Add `YYYY-MM-DD-slug.md`, then run
 `python3 scripts/decisions_index.py`. Generated below; don't edit by hand.
 
+- 2026-12-27 [PR size counts new lines, and refactors have no limit](2026-12-27-pr-size-new-lines.md)
 - 2026-12-26 [Bugs in a person's own words are harder for mentat, but the test ended without a verdict](2026-12-26-human-requests-no-verdict.md)
 - 2026-12-26 [Agent core PRs may be open side by side](2026-12-26-core-prs-side-by-side.md)
 - 2026-12-24 [Qwen's worker thinks at medium, chats stay at the model's own level](2026-12-24-worker-thinks-at-medium.md)

@@ -523,6 +523,7 @@ class Orchestrator:
         worker.incognito = self.ghost
         if self.record is not None:
             worker.on_saved = self.record.saved
+            worker.on_touched = self.record.touched
         ws = getattr(worker, "ws", None)
         if ws is not None:
             ws.ghost = self.ghost

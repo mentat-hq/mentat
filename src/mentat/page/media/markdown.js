@@ -14,13 +14,29 @@
   const PICTURE = /^(?![a-z][\w+.-]*:\/\/|[\\/]{2})[^\s"'<>&*?|=\x00]+\.(?:png|jpe?g|gif|webp|bmp)$/i;
   const pictureLink = (file, name) => '<a class="file-link" data-path="' + file + '">' + name + "</a>";
 
-  // A file with a line: a.py:42, a.py:42-50, a.py:42:7. In backticks a path with a folder needs no line.
+  // A file with a line: a.py:42, a.py:42-50, a.py:42:7. In backticks a path with a folder needs no line, nor does the
+  // name of a file that mentat worked with.
   const EXT = "(?:py|ipynb|ts|tsx|mts|cts|js|jsx|mjs|cjs|vue|svelte|json|jsonl|md|yml|yaml|toml|ini|cfg|conf|txt|csv|tsv|xml|sh|ps1|bat|sql|css|scss|html|go|rs|c|h|cc|cpp|hpp|java|kt|rb|php|cs|swift|lua|r|jl|jsl|st)";
   const FILE = "(?:\\.{0,2}\\/)?(?:[\\w.-]+\\/)*(?:[\\w.-]+\\." + EXT + "|Dockerfile|Makefile)";
   const LINE = ":(\\d{1,6})(?::\\d{1,6}|-\\d{1,6})?";
   const FILES = new RegExp("(?<![\\w/\\\\.:~@-])(" + FILE + ")" + LINE + "(?![\\w/]|[:-]\\d)", "g");
   const ONE_FILE = new RegExp("^(" + FILE + ")(?:" + LINE + "|#L(\\d{1,6})(?:-L?\\d{1,6})?)?$");  // models write a.py#L42 too
-  const fileLink = (file, line, name) => '<a class="file-link" data-path="' + file + '"' + (line ? ' data-line="' + line + '"' : "") + ">" + name + "</a>";
+  const attr = (s) => escHtml(s).replace(/"/g, "&quot;");
+  // The project files that mentat worked with in this chat, by name: a name alone leads to the one file that has it.
+  let paths = [];
+  const byName = new Map();  // "" once two files share the name
+  function addFile(path) {
+    if (paths.includes(path)) return;
+    paths.push(path);
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    byName.set(name, byName.has(name) ? "" : path);
+  }
+  function setFiles(all) { paths = []; byName.clear(); all.forEach(addFile); }
+  const fileLink = (file, line, name) => {
+    const known = byName.get(file) || file;
+    return '<a class="file-link" data-path="' + attr(known) + '"' + (line ? ' data-line="' + line + '"' : "")
+      + (known !== file ? ' data-tip="' + attr(known) + '"' : "") + ">" + name + "</a>";
+  };
   function oneFile(text, name) {
     const m = ONE_FILE.exec(text);
     return m && !text.startsWith("//") ? fileLink(m[1], m[2] || m[3], name) : "";
@@ -116,7 +132,7 @@
       const keep = (h) => "\x00CODE" + (codes.push(h) - 1) + "\x00";
       let s = escHtml(part)
         .replace(/`([^`]+)`|!?\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|&lt;(https?:\/\/[^\s"'`|\x00]+?)&gt;|https?:\/\/[^\s"'`|\x00]+/g, (all, c, name, to, angle) => {
-          if (c) return keep("<code>" + (PICTURE.test(c) ? pictureLink(c, c) : ONE_FILE.test(c) && /[/:]/.test(c) ? oneFile(c, c) || c : c) + "</code>");
+          if (c) return keep("<code>" + (PICTURE.test(c) ? pictureLink(c, c) : ONE_FILE.test(c) && (/[/:]/.test(c) || byName.get(c)) ? oneFile(c, c) || c : c) + "</code>");
           if (angle) return web(angle) ? keep(webLink(angle, angle)) : keep(all);
           if (to === undefined) { const [link, rest] = address(all); return keep(link) + rest; }
           const words = name.replace(/`/g, "").replace(HIDDEN, "");
@@ -149,5 +165,5 @@
     }).join("");
   }
 
-  window.mentatMd = { escHtml, renderMarkdown, ownWords, COPY_SVG, CHECK_SVG };
+  window.mentatMd = { escHtml, renderMarkdown, ownWords, addFile, setFiles, COPY_SVG, CHECK_SVG };
 })();
