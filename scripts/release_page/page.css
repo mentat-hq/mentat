@@ -18,7 +18,8 @@ h2{font-weight:400;font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 12
 h3{font-size:18px;font-weight:600;margin:0 0 10px;break-after:avoid}
 p{margin:0 0 12px;max-width:62ch}
 code{font:.92em ui-monospace,Menlo,Consolas,monospace}
-header p{max-width:1160px;color:var(--soft)}
+header p,footer p{max-width:1160px;margin-inline:auto}
+header p{color:var(--soft)}
 a{color:var(--amber);text-underline-offset:3px}
 a:focus-visible,video:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 ul{list-style:none;margin:0;padding:0}
@@ -34,8 +35,8 @@ ul{list-style:none;margin:0;padding:0}
 .more{display:inline-block;margin-top:10px;font-size:15px}
 video{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--line);border-radius:8px;background:#121314}
 .rest{background:var(--band)}
-.cols{columns:3 300px;column-gap:clamp(24px,4vw,56px)}
-.cols>div{margin-bottom:28px}
+.cols>div+div{margin-top:28px}
+.cols>div>ul{columns:3 300px;column-gap:clamp(24px,4vw,56px)}
 .cols>div>ul>li{padding:12px 0;border-top:1px solid var(--line);break-inside:avoid}
 li b{font-weight:600}
 li .more{margin-top:4px;font-size:14px}

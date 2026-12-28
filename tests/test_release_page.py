@@ -94,6 +94,26 @@ def test_a_page_goes_out_with_the_clips_that_came_out(repo, tmp_path, made, want
     assert not list(site.rglob("words.*"))
 
 
+def test_a_page_that_is_out_is_written_anew_only_when_asked(repo, tmp_path):
+    site, clips = tmp_path / "site", tmp_path / "clips"
+    site.mkdir(), clips.mkdir()
+    films = [clips / "tree.mp4", clips / "tree.jpg"]
+    for text, again, want in (("old", False, "old"), ("new", False, "old"), ("new", True, "new")):
+        for film in films:
+            film.write_text(text)
+        rp.build("v0.2.20", RELEASES, site, repo, clips, again)
+        page = (site / "0.2.20/index.html").read_text(encoding="utf-8")
+        assert [(site / "0.2.20" / f.name).read_text() for f in films] == [want] * 2
+    (site / "0.2.20/index.html").write_text("an older layout")
+    rp.build("v0.2.20", RELEASES, site, repo, clips)
+    assert (site / "0.2.20/index.html").read_text() == "an older layout"
+    log = (site / "notes.jsonl").read_text(encoding="utf-8")
+    films[0].unlink()  # a film that failed leaves the one that is out
+    assert "0 clips" in rp.build("v0.2.20", RELEASES, site, repo, clips, True)
+    assert (site / "0.2.20/index.html").read_text(encoding="utf-8") == page and (site / "0.2.20/tree.mp4").read_text() == "new"
+    assert (site / "notes.jsonl").read_text(encoding="utf-8") == log
+
+
 FILM = """import fs from "node:fs"; import { spawn } from "node:child_process";
 const [topic, to] = process.argv.slice(2), again = fs.existsSync(to + "/tried");
 fs.writeFileSync(to + "/tried", ""); fs.writeFileSync(to + "/" + topic + ".mp4", "half");
