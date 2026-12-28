@@ -1,4 +1,5 @@
 """The page's terminal (src/mentat/terminal.py): a real shell in the sandbox, with a made-up home folder and account."""
+import os
 import re
 import shutil
 import subprocess
@@ -9,8 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import approvals, sietch, terminal, webhost
+from mentat import approvals, sietch, terminal, web, webhost
 from mentat.webstate import State
+from test_web import ask, enter, mine
 from test_webhost import until
 
 real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
@@ -25,7 +27,10 @@ class Page:
         self.n = 0
 
     def send(self, kind, **more):
-        self.host.on_message({"type": f"term_{kind}", **more})
+        self.host.on_message({"type": f"term_{kind}", "turn": self.turn(), **more})
+
+    def turn(self):
+        return next((m.get("turn") for m in reversed(self.said) if m["type"] == "term" and m["on"]), 0)
 
     def open(self):
         self.send("open", rows=24, cols=100)
@@ -70,11 +75,32 @@ def account(shell, home, monkeypatch):
 
 
 @pytest.fixture
-def page(home, tmp_path):
+def page(home, tmp_path, monkeypatch):
+    monkeypatch.setattr(terminal.Terminal, "ON", True)
     subprocess.run(["git", "init", "-q"], cwd=home / "dev/shop", check=True)
     page = Page([home / "dev/shop"], State(tmp_path / "state"))
     yield page
     page.host.close()
+
+
+@real
+def test_no_shell_while_the_page_has_no_terminal(home, tmp_path, monkeypatch):
+    """Through the page's own door with its key, as a message written by hand would come."""
+    page, own = Page([home / "dev/shop"], State(tmp_path / "state")), []
+    monkeypatch.setattr(webhost.ownterminal, "start", own.append)
+    door = web.Door(lambda nonce, rules: "", {}, page.host.on_message, ports=(0,))
+    try:
+        key = enter(door)
+        send = lambda **m: ask(door, "POST", "/send", m, **mine(door, key)).status
+        ask_all = lambda: [send(type="term_open", rows=24, cols=100), send(type="term_keys", n=1, text="touch made\r"), send(type="term_own")]
+        assert ask_all() == [204] * 3
+        time.sleep(1)
+        assert page.host.terminal.shell is None and not page.said and not own and not (home / "dev/shop/made").exists()
+        monkeypatch.setattr(terminal.Terminal, "ON", True)  # and the same messages do open one once it has
+        ask_all()
+        until(lambda: page.host.terminal.shell and own)
+    finally:
+        door.close(), page.host.close()
 
 
 def ours():
@@ -177,6 +203,57 @@ def test_a_program_in_the_background_counts(page):
 
 
 @real
+def test_a_programs_name_hides_nothing(page, home):
+    shutil.copy(os.path.realpath("/bin/sh"), home / "dev/shop/bwrap")
+    page.open()
+    page.run("echo EN''D", "END")
+    page.run("(./bwrap -c 'sleep 77; :' &); echo EN''D", "END")
+    until(lambda: page.host.busy() == "bwrap, sleep still run in the terminal. End them first.")
+
+
+@real
+def test_another_project_gets_nothing_of_the_last_one(page, home, monkeypatch):
+    page.open()
+    page.run("echo EN''D", "END")
+    host, old = page.host, page.host.terminal.shell
+    (home / "dev/other").mkdir()
+    end = old.end
+    monkeypatch.setattr(old, "end", lambda *a: None)  # it takes its time
+    with host.terminal.lock:
+        old._stopped = True
+        page.send("open", rows=24, cols=80)  # asked for in the old project
+        old._stopped = False
+    assert host.open([home / "dev/other"]) == ""
+    told = len(page.said)
+    host.terminal._out(old, "of the last one")
+    host.on_message({"type": "webview_ready"})
+    end()
+    until(lambda: host.terminal.shell is None)
+    time.sleep(0.3)
+    assert host.terminal.shell is None and "of the last one" not in str(page.said[told:]) and "END" not in str(page.said[told:])
+    page.n = 0
+    page.open()
+    until(lambda: page.on())
+    assert "/dev/other" in page.run("pwd", r"dev/\w+")
+    assert host.open([home / "dev/other"]) == "" and page.on()  # the same one again: it stays
+
+
+@real
+def test_a_late_message_of_another_tab_counts_for_nothing(page):
+    page.open()
+    page.run("echo EN''D", "END")
+    old = page.turn()
+    page.host.on_message({"type": "webview_ready"})
+    until(lambda: page.turn() != old)
+    page.send("keys", turn=old, text="echo wro''ng\r", n=999), page.send("close", turn=old, sure=True), page.send("size", turn=old, rows=5, cols=5)
+    for bad in (None, True, "1"):
+        page.send("close", turn=bad, sure=True)
+    page.n = 0
+    out = page.run("stty size; echo RI''GHT", "RIGHT")
+    assert "24 100" in out and "wrong" not in page.text() and page.on()
+
+
+@real
 def test_what_your_settings_start_does_not_count(page, home):
     (home / ".bashrc").write_text("(setsid sleep 4243 &)\nPS1='mine> '\n")
     page.open()
@@ -262,6 +339,14 @@ def test_never_without_the_sandbox(page, monkeypatch):
     page.send("open", rows=24, cols=80)
     until(lambda: not page.on())
     assert page.why() == "Needs Linux or WSL" and page.host.terminal.shell is None
+
+
+@real
+def test_nor_where_a_try_got_out_of_it(page, monkeypatch):
+    monkeypatch.setattr(terminal, "_held", []), monkeypatch.setattr(sietch, "failing", lambda: "Sietch doesn't hold")
+    page.send("open", rows=24, cols=80)
+    until(lambda: not page.on())
+    assert page.why() == "Sietch doesn't hold" and page.host.terminal.shell is None
 
 
 @real

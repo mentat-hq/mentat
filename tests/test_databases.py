@@ -111,7 +111,10 @@ def test_long_code_takes_no_time():
 
 
 def test_it_never_fails(ui, monkeypatch):
-    for command in ("psql -f " + "x" * 5000, "psql -f 'a\0b'", "psql -c '", "psql <<EOF", "psql < ", "| psql", "psql -f \"${", "for f in; do psql -f $f; done", "Q=$Q; psql -c $Q"):
-        approvals.hands_off_asks(ui, command), approvals.remember_options(ui, command)
+    for command in ("psql -f " + "x" * 5000, "psql -f 'a\0b'", "psql -f \"${"):  # a file that can't be read
+        assert approvals._destroys(ui, command) == approvals.databases.UNSEEN and approvals.hands_off_asks(ui, command) and approvals.remember_options(ui, command), command
+    for command in ("psql -c '", "psql <<EOF", "psql < ", "| psql", "for f in; do psql -f $f; done", "Q=$Q; psql -c $Q"):  # these bring no code
+        assert approvals._destroys(ui, command) == "" and approvals.remember_options(ui, command), command
+        approvals.hands_off_asks(ui, command)
     monkeypatch.setattr(approvals.databases, "destroys", lambda *a: 1 / 0)
     assert approvals._destroys(ui, "psql") == approvals.databases.UNSEEN

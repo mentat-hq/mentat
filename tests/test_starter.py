@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -359,7 +360,12 @@ def test_an_older_page_leaves_word_for_its_window(pc, monkeypatch, capsys):
         assert "Open it from your apps" in capsys.readouterr().out and not starter.reopens()  # no window was open
         with socket.create_connection(page.getsockname()):
             starter.renew()
-            assert "comes back" in capsys.readouterr().out and starter.reopens() and not starter.reopens()  # once
+            assert "Leave this terminal" not in (out := capsys.readouterr().out) and "comes back" in out
+            monkeypatch.setattr(starter, "detect_os", lambda: "wsl")  # there the terminal is the way to the browser
+            starter.renew()
+            assert "Leave this terminal open until the new window is there" in capsys.readouterr().out
+            monkeypatch.setattr(starter, "detect_os", lambda: "linux")
+            assert starter.reopens() and not starter.reopens()  # once
             starter.renew()
     os.utime(pc.home / ".local/share/mentat/web.again", (0, 0))
     assert not starter.reopens()  # that start never came
@@ -552,6 +558,33 @@ def test_windows_gets_the_address_on_stdin(pc):
     said = json.loads((pc.bin / "powershell.exe.stdin").read_text())
     assert "the-code" not in str(pc.log("powershell.exe")) and said["address"] == ADDRESS
     assert said["scheme"] == 2 and json.loads(said["fresh"]) == {"browser": {"theme": {"color_scheme": 2, "color_scheme2": 2}}}  # mentat's theme
+
+
+PWSH = shutil.which("pwsh")
+
+
+@pytest.mark.skipif(not PWSH, reason="needs PowerShell, which GitHub's runners have")
+def test_the_window_on_windows_keeps_its_size(pc, monkeypatch):
+    """Edge files the size under the address, whose random part is new at each start: {"mOLD": {"localhost_/": {...}}}."""
+    monkeypatch.setenv("LOCALAPPDATA", str(pc.home))
+    pc.fake("powershell.exe", f"#!/bin/sh\nexec '{PWSH}' \"$@\"\n")
+    pc.fake("msedge", LOG)
+    file = pc.home / "mentat/window/Default/Preferences"
+    size, older = {"bottom": 600, "left": 0, "maximized": False, "right": 775}, {"bottom": 732, "right": 1050}
+
+    def opened(name: str, browser: dict) -> dict:
+        file.write_text(json.dumps({"browser": {"theme": {"color_scheme": 2, "color_scheme2": 2}, **browser}, "other": {"a": [1]}}, separators=(",", ":")))
+        assert starter.open_window(f"http://{name}.localhost:6767/#code", True)
+        now = json.loads(file.read_text())
+        assert now["other"] == {"a": [1]} and now["browser"]["theme"]["color_scheme"] == 2
+        return now["browser"].get("app_window_placement")
+
+    file.parent.mkdir(parents=True)
+    assert opened("mnew", {}) is None
+    assert opened("mnew", {"app_window_placement": {"mold": {"localhost_/": size}}}) == {"mnew.localhost_/": size}
+    both = {"mnew": {"localhost_/": size}, "mnew.localhost_/": older}  # changed since it was put there
+    assert opened("mnext", {"app_window_placement": both}) == {"mnext.localhost_/": size}
+    assert opened("mnext", {"app_window_placement": {"mnew.localhost_/": size}}) == {"mnext.localhost_/": size}  # not changed
 
 
 def test_links_open_in_the_usual_browser(pc, monkeypatch):

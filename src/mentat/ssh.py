@@ -903,5 +903,5 @@ class SSHManager:
     def remote_write(self, host: str, path: str, content: str) -> str:
         b64 = base64.b64encode(content.encode("utf-8")).decode("ascii")
         qpath = shlex.quote(path)
-        cmd = f"mkdir -p $(dirname {qpath}) && printf '%s' {shlex.quote(b64)} | base64 -d > {qpath}"
+        cmd = f"mkdir -p \"$(dirname {qpath})\" && printf '%s' {shlex.quote(b64)} | base64 -d > {qpath}"
         return self.remote_exec(host, cmd, stoppable=False)  # a write cut in the middle would leave half a file
