@@ -96,6 +96,8 @@ def _start(cmd: list[str], root: Path, env: dict[str, str], timeout: float, canc
     if argv is None and sietch.stopped_working():
         raise OSError(sietch.stopped_why())
     try:
+        if argv and zones:
+            sietch.tell(zones, had)
         return stopping.run(argv or cmd, cwd=root, timeout=timeout, cancel=cancel, env=env, input=input)
     finally:
         if argv and zones and (said := sietch.settle(zones, had)) and ui is not None:

@@ -1415,6 +1415,7 @@ def settle(zones: list[Path], before: set) -> str:
         ROOM.pending[key] = before
     else:
         ROOM.pending.pop(key, None)
+    _untell(key)
     _take_back()
     mine, ROOM.ended = ROOM.ended, False
     said = mine or ended and off  # without either, they ended for something else, such as text from outside that the chat read
@@ -1477,6 +1478,90 @@ def _settle(zones: list[Path], before: set) -> list[str]:
     return off
 
 
+def _settle_rest() -> None:
+    for key, before in list(ROOM.pending.items()):  # a program that ran on has ended: what did it leave?
+        ROOM.found += _settle([Path(z) for z in key], before)
+        ROOM.pending.pop(key, None)
+        _untell(key)
+
+
+# Each mentat of the person keeps a note for the folders that its commands work in, where commands can't see it. While it has the
+# note's lock, another mentat's git in these folders goes the careful way too. A note without a lock is from a mentat that is gone.
+
+def _notes() -> Path:
+    return Path.home() / ".local/share/mentat/running"
+
+
+def _around(at: Path) -> list[Path]:
+    """This folder, and where git keeps the files of a worktree: another worktree has them too."""
+    return [Path(os.path.realpath(at)), *(g.resolve() for g in git_folders(Path(at), Path.home()))]
+
+
+def tell(zones: list[Path], before: set) -> None:
+    """Right before a command starts in the sandbox. settle() takes it back."""
+    import fcntl
+    key = tuple(map(str, zones))
+    text = json.dumps([[str(p) for z in zones for p in _around(z)], key, [[str(p), state] for p, state in before]])
+    with ROOM.lock, contextlib.suppress(OSError):
+        if key not in ROOM.notes:
+            _notes().mkdir(parents=True, exist_ok=True, mode=0o700)
+            at = _notes() / f"{os.getpid()}-{secrets.token_hex(6)}.json"
+            ROOM.notes[key] = (at, os.open(at, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600), set())
+            fcntl.flock(ROOM.notes[key][1], fcntl.LOCK_EX)
+        _, fd, users = ROOM.notes[key]
+        first = not users and key not in ROOM.pending  # else what was there before the first of them counts
+        users.add(threading.get_ident())  # a command stays in its thread
+        if first:
+            os.ftruncate(fd, 0)
+            os.pwrite(fd, text.encode(errors="surrogateescape"), 0)
+
+
+def _untell(key: tuple) -> None:
+    with ROOM.lock:
+        at, fd, users = ROOM.notes.get(key, (None, -1, set()))
+        users.discard(threading.get_ident())
+        if at and not users and key not in ROOM.pending:
+            at.unlink(missing_ok=True)
+            os.close(fd)
+            del ROOM.notes[key]
+
+
+def others(at: Path) -> list[set]:
+    """What `repositories` said before the commands that other mentats run in or around this folder now. First it looks after what
+    the commands of a mentat that is gone left there."""
+    import fcntl
+    out, here = [], _around(at)
+    mine = {str(p) for p, *_ in list(ROOM.notes.values())}
+    for note in glob.glob(str(_notes() / "*.json")):
+        if note in mine:
+            continue
+        try:
+            fd = os.open(note, os.O_RDWR | os.O_NOFOLLOW)
+        except OSError:  # taken back
+            continue
+        with open(fd, encoding="utf-8", errors="surrogateescape") as f:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                runs = False
+            except BlockingIOError:
+                runs = True
+            try:
+                places, zones, before = json.load(f)
+                before = {(Path(p), state) for p, state in before}
+            except ValueError:  # it is being written
+                out += [set()] if runs else []
+                continue
+            if not any(_in(x, p) or _in(p, x) for p in map(Path, places) for x in here):
+                continue
+            if runs:
+                out.append(before)
+            elif os.path.exists(note) and os.path.samestat(os.stat(note), os.fstat(fd)):  # else its mentat has just taken it back
+                off = _surely(lambda zones=zones, before=before: _settle([Path(z) for z in zones], before))
+                ROOM.found += [f"{x} (left by a mentat that has ended)" for x in off]
+                os.unlink(note)
+    return out
+
+
 # With these, the commands below start no program, whatever the repository's settings say.
 _QUIET = [w for s in ("core.fsmonitor=false", "core.hooksPath=/dev/null", "log.showSignature=false") for w in ("-c", s)]
 _READS = {"rev-parse", "rev-list", "symbolic-ref", "merge-base", "cat-file", "remote", "config"}
@@ -1496,10 +1581,8 @@ def git_words(args: tuple, cwd: Path | str, scratch: Path | None = None) -> list
         i += 2
     name = args[i] if i < len(args) else ""
     words = [*args[:i + 1], *(["--ignore-submodules=dirty"] if name in ("status", "diff") else []), *args[i + 1:]]
-    if not ROOM.busy():
-        for key, before in list(ROOM.pending.items()):  # a program that ran on has ended: what did it leave?
-            ROOM.found += _settle([Path(z) for z in key], before)
-            ROOM.pending.pop(key, None)
+    if not ROOM.busy() and not others(top):
+        _settle_rest()
         return ["git", *words]
     own = next(iter(git_folders(top, Path.home())), top / ".git")
     quiet = ["env", "GIT_ALLOW_PROTOCOL=none", "GIT_NO_LAZY_FETCH=1", *([f"GIT_COMMON_DIR={own}", f"GIT_OBJECT_DIRECTORY={own / 'objects'}"] if own.is_dir() else []), "git", *_QUIET, *words]
@@ -1802,6 +1885,7 @@ class _Room:
     def __init__(self) -> None:
         self.lock, self.proc, self.pid, self.failed = threading.Lock(), None, 0, False
         self.pending: dict[tuple, set] = {}  # the repositories there were before a command whose programs ran on
+        self.notes: dict[tuple, tuple[Path, int, set]] = {}  # for the person's other mentats: the file, its lock, the threads that use it
         self.found: list[str] = []  # turned off since, not said yet
         self.ended = False  # programs were ended, not said yet
         self.net, self.closed = None, False  # roomnet.RoomNet, when the room has no network of its own; whether it ever had one
@@ -1926,4 +2010,12 @@ class _Room:
 
 
 ROOM = _Room()
-atexit.register(ROOM.close)
+
+
+@atexit.register
+def _leave() -> None:
+    ROOM.close()
+    with contextlib.suppress(OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        _settle_rest()
+        for at, *_ in ROOM.notes.values():
+            at.unlink(missing_ok=True)

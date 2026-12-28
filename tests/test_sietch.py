@@ -3,6 +3,7 @@ import contextlib
 import os
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -68,6 +69,35 @@ def test_settings_folders_are_the_sandboxs_own(place, modes, monkeypatch):
         (proj / "go").touch()
         out = p.communicate(timeout=20)[0]
     assert VALUE not in out and out.endswith(f"a=1\na=1\na=1\n{700 if modes else 755}\nclosed\n"), out
+
+
+@real
+@pytest.mark.parametrize("ends", ["closed", "killed", "worktrees"])
+def test_two_mentats_on_one_project_know_of_each_other(place, ends):
+    home, main = place
+    proj = beside = main
+    if ends == "worktrees":
+        proj, beside = main.parent / "one", main.parent / "two"
+        for words in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "x"], ["worktree", "add", "-q", "../one"], ["worktree", "add", "-q", "../two"]):
+            subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.com", *words], cwd=main, check=True)
+    code = f"""if True:
+        import subprocess, sys
+        from pathlib import Path
+        from mentat import approvals, sietch
+        home, proj = Path({str(home)!r}), Path({str(proj)!r})
+        had = sietch.repositories([proj])
+        sietch.tell([proj], had)
+        subprocess.run(approvals.sandbox_argv("[ -e .git ] || git init -q; sleep 60 >/dev/null 2>&1 &", [proj], proj, home))
+        sietch.settle([proj], had)
+        print("ready", flush=True), sys.stdin.read()"""
+    with subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env={**os.environ, "HOME": str(home)}) as other:
+        assert other.stdout.readline() == "ready\n"
+        assert sietch.git_words(("status",), beside)[0] != "git" and sietch.git_words(("status",), home / "elsewhere")[0] == "git"
+        (main / ".git/config").write_text("[core]\n\tfsmonitor = x\n")
+        other.kill() if ends == "killed" else other.stdin.close()
+        other.wait(timeout=20)
+    assert sietch.git_words(("status",), beside)[0] == "git"
+    assert (ends == "worktrees" or "fsmonitor" not in (main / ".git/config").read_text()) and not list(sietch._notes().iterdir())
 
 
 @real

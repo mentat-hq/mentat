@@ -178,7 +178,7 @@ def _held(top: Path, zones: list[Path]) -> bool:
     held = {(p / ".git").resolve() for p in tops} | {g for z in zones for g in sietch.git_folders(Path(z), Path.home())}
     if own in held:
         return _shares(top, own, _path(zones))
-    return not sietch.ROOM.busy() and any(own == m.resolve() for g in held for m in sietch._submodules(g)) and not sietch._keys(own / "config", own)
+    return not sietch.ROOM.busy() and not sietch.others(top) and any(own == m.resolve() for g in held for m in sietch._submodules(g)) and not sietch._keys(own / "config", own)
 
 
 _SPARSE = {"core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse"}  # what `git sparse-checkout` writes
@@ -193,7 +193,7 @@ def _shares(top: Path, own: Path | None, path: str) -> bool:
         if r.stdout.strip() != "true":
             return r.returncode == 1 or r.stdout.strip() == "false"  # 1: not set
         more = top / ".git/config.worktree"
-        if own is not None or not more.is_file() or more.is_symlink() or more.stat().st_nlink > 1 or sietch.ROOM.busy():  # a second name for it could be written to
+        if own is not None or not more.is_file() or more.is_symlink() or more.stat().st_nlink > 1 or sietch.ROOM.busy() or sietch.others(top):  # a second name for it could be written to
             return False
         r = subprocess.run([shutil.which("git", path=path) or "/usr/bin/git", "config", "--no-includes", "-f", str(more), "--name-only", "--list"], capture_output=True, text=True, timeout=10)
         return r.returncode == 0 and set(r.stdout.split()) <= _SPARSE
@@ -205,7 +205,7 @@ def _was_there(top: Path) -> bool:
     """Not a repository that a command made while its programs still run: they can change its settings at any moment.
     A worktree has the settings of its main one."""
     mine = {(top / ".git").resolve(), *sietch.git_folders(top, Path.home())}
-    return all(any(g.resolve() in mine for g, _ in before) for before in sietch.ROOM.pending.values())
+    return all(any(g.resolve() in mine for g, _ in before) for before in (*sietch.ROOM.pending.values(), *sietch.others(top)))
 
 
 def _tail(step: list[tuple[str, bool]]) -> tuple[list[str], str] | None:
