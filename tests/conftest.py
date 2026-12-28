@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import itertools
 import os
+import re
 import shlex
 import shutil
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -106,6 +108,27 @@ def _guard(event: str, args: tuple) -> None:
 
 
 sys.addaudithook(_guard)
+
+
+def _part_of(name: str, parts: int) -> int:
+    """Which part of the tests this one is in, from 1. By its name alone, so every process and every machine agrees (hash() differs
+    per process), and a test with several cases stays together."""
+    return zlib.crc32(name.split("[")[0].encode()) % parts + 1
+
+
+def pytest_collection_modifyitems(config, items):
+    """MENTAT_TESTS_PART=2/3 runs the second of three parts, as ci.yml does. Without it, everything runs."""
+    said = os.environ.get("MENTAT_TESTS_PART", "")
+    if not said:
+        return
+    m = re.fullmatch(r"([1-9])/([1-9])", said)
+    if not m or int(m[1]) > int(m[2]):
+        raise pytest.UsageError(f"MENTAT_TESTS_PART={said}: expected K/N, such as 2/3")
+    kept, left = [], []
+    for item in items:
+        (kept if _part_of(item.nodeid, int(m[2])) == int(m[1]) else left).append(item)
+    config.hook.pytest_deselected(items=left)
+    items[:] = kept
 
 
 @pytest.fixture(autouse=True)
