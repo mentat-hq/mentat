@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
 from .cmdrules import GIT
-from .approvals import (auto_zones, ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, in_hands_off, outside_path, read_guard_log,
+from .approvals import (auto_zones, ReadOnly, _auto_allowed, _in_scratch, approved_argv, each_command, guard_log, in_hands_off, outside_path, read_guard_log,
                         runs_most, runs_unasked, sandbox_argv, scratch_for, scratch_note, scratch_path)
 
 
@@ -1397,7 +1397,7 @@ class Workspace:
             command, _, err = pr_mod.rewrite_gh_create(
                 command, at, checks_ran, self.task_hint,
                 f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0,
-                require_issue=True, looked_up="\n".join(self.issues_read))
+                require_issue=True, looked_up="\n".join(self.issues_read), opens=self._body_file)
             if err:
                 self.pr_rejects += 1
                 return "error: [fix-arg] " + err + ("\nNothing in this command ran: the `git push` did not run either." if pushes else "")
@@ -1672,6 +1672,23 @@ class Workspace:
         finally:
             if pr_body_file:
                 pr_mod.cleanup_body_file(pr_body_file)
+
+    def _body_file(self, p: Path) -> str | None:
+        """The text that a pull request may get from this file: the project's or the scratch folder's, none that the sandbox hides.
+        mentat reads it itself, outside the sandbox, so what counts is where the opened file is: a program can swap the name."""
+        try:
+            fd = os.open(scratch_path(self.ui, Path(os.path.normpath(p))).resolve(), os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0))
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                os.close(fd)
+                return None
+            with open(fd, encoding="utf-8", errors="replace") as f:
+                p = Path(os.path.realpath(f"/proc/self/fd/{fd}") if os.path.exists("/proc/self/fd") else p.resolve())
+                ok = not sietch.secret_name(p.name) and (
+                    self.access.where(p) == "project" and not self.access.is_secret(p) or _in_scratch(self.ui, p) if self.access else p.is_relative_to(self.root.resolve()))
+                text = f.read(1_000_000) if ok else ""
+        except (OSError, RuntimeError, ValueError):
+            return None
+        return text if ok and not secretscan.PRIVATE_KEY.search(text) else None
 
     _COMMIT_RX = re.compile(r"(?:^|&&|\|\||;)\s*" + GIT + r"\s+commit\b")
     _PUSH_RX = re.compile(r"(?:^|&&|\|\||;|\n)\s*" + GIT + r"\s+push\b")
