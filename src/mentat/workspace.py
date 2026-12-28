@@ -27,7 +27,7 @@ from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
 from .cmdoutput import Output
-from . import bigfile, outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
+from . import bigfile, envrc, outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
 from . import private, secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -1162,6 +1162,9 @@ class Workspace:
                 return msg
         self._tell_edit(p, old, new)
         note = changed + self._syntax_note(p, new)
+        if again := envrc.edited(place, self.root):
+            self.ui.info(again)
+            note += f"\nnote: {again}"
         if tx is not None and tx.last_warning:
             note += tx.last_warning
         if tx is not None and self._stopped():

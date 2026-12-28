@@ -1289,7 +1289,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     exe = shutil.which("bwrap") or "bwrap"
     home = (home or Path.home()).resolve()
     tmp = _sandbox_tmp()  # TMPDIR is writable. Without `scratch`, /tmp is read-only like the rest: a write there asks
-    from . import holds, scope, sietch
+    from . import envrc, holds, scope, sietch
     later: set[str] = set()
     front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch, later)
     repos = [g for z in zones for g in sietch.git_folders(Path(z), home)]
@@ -1317,6 +1317,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
             argv += ["--bind", str(z), str(z)]
     argv += [*back, *settings]
     holds.HOLDS.hold(argv[argv.index(exe):], settings, later)
+    envrc.WATCH.hold(zones)
     argv += ["--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
     first = 'PATH="$0:$PATH"; export PATH; ' if _guard_ready() else ""
     first += sietch.links_to_data(front, home)

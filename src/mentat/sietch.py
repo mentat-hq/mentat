@@ -1500,7 +1500,13 @@ def _plain(at: Path) -> list[str]:
 
 
 def settle(zones: list[Path], before: set) -> str:
-    """After a command in the sandbox: a repository that it made keeps no hooks or settings that start programs, since mentat,
+    """After a command in the sandbox. What the person has to know, in a sentence or two."""
+    from .envrc import WATCH
+    return " ".join(x for x in (_settle_git(zones, before), WATCH.said()) if x)
+
+
+def _settle_git(zones: list[Path], before: set) -> str:
+    """A repository that it made keeps no hooks or settings that start programs, since mentat,
     an editor or the person runs git there next, outside the sandbox. What was turned off, in a sentence."""
     key = tuple(map(str, zones))
     before = ROOM.pending.get(key, before)  # a program that ran on can have made one since then
@@ -1607,6 +1613,8 @@ def _around(at: Path) -> list[Path]:
 def tell(zones: list[Path], before: set) -> None:
     """Right before a command starts in the sandbox. settle() takes it back."""
     import fcntl
+    from .envrc import WATCH
+    WATCH.hold(zones)
     key = tuple(map(str, zones))
     text = json.dumps([[str(p) for z in zones for p in _around(z)], key, [[str(p), state] for p, state in before]])
     with ROOM.lock, contextlib.suppress(OSError):
