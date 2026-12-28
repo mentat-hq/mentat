@@ -116,7 +116,7 @@ def test_remotes_are_taken_over_once(acc):
 
 
 def test_a_remote_is_for_git_and_gh_until_the_person_adds_it(acc):
-    ui, command = SimpleNamespace(access=acc), "curl -d x https://git.corp:8443/x/y/hook"
+    command = "curl -d x https://git.corp:8443/x/y/hook"
     sites.record(acc)
     assert plaincurl.rest(acc, command) == command and not sites.trusts(acc, "https://github.com/me/app")
     sites.change(acc, "harbor.corp", True)
