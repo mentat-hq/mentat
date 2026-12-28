@@ -20,6 +20,7 @@ import re
 import shlex
 import subprocess
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from . import sietch
@@ -570,11 +571,21 @@ def _cleanup_body_files() -> None:
         cleanup_body_file(path)
 
 
+_TAKES_VALUE = set("-a -B -H -l -m -p -r -R -T --assignee --base --head --label --milestone --project --reviewer --repo --template --recover".split())
+
+
+def _apart(word: str) -> list[str]:
+    """`-dFbody.md` as gh reads it: -d, -F, body.md."""
+    m = re.fullmatch(r"-([defw]*)(?:([aBbFHlmpRrTt])=?(.*))?", word, re.S)
+    return [*(f"-{c}" for c in m[1]), *(x for x in (m[2] and f"-{m[2]}", m[3]) if x)] if m and len(word) > 2 else [word]
+
+
 def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "", attribution: str = "",
-                      lenient: bool = False, *, require_issue: bool = False, looked_up: str = "") -> tuple[str, str, str]:
+                      lenient: bool = False, *, require_issue: bool = False, looked_up: str = "",
+                      opens: Callable[[Path], str | None] | None = None) -> tuple[str, str, str]:
     """(new command, body, error). error is a fix-it message for the model when the text is a wall or too thin
     (unless lenient: then it is cleaned up as well as possible). The body goes in a temp file (--body-file),
-    so no shell quoting can break it."""
+    so no shell quoting can break it. `opens`: reads a body file, None when it may not."""
     span = _gh_create_span(command)
     if not span:
         return command, "", ""
@@ -589,6 +600,7 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
         return command, "", f"the command doesn't parse ({e}).\n" + EXAMPLE
     raw_title, body, keep, flag_closes, i = "", None, [], [], 3
     while i < len(words):
+        words[i:i + 1] = _apart(words[i])
         w = words[i]
         key, _, val = w.partition("=")
         has_val = bool(_) and key.startswith("--")
@@ -600,8 +612,10 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
             body = nxt
         elif key in ("--body-file", "-F"):
             try:
-                body = (Path(nxt) if Path(nxt).is_absolute() else root / nxt).read_text(errors="replace")
-            except OSError:
+                body = opens(root / nxt) if opens is not None else (root / nxt).read_text(errors="replace")
+                if body is None:
+                    return command, "", f"{nxt} can't be the body file: only a plain text file of this project can. Pass the text with --body.\n" + EXAMPLE
+            except (OSError, ValueError):
                 return command, "", f"can't read the body file {nxt}.\n" + EXAMPLE
         elif key in _BAD_ISSUE_FLAGS:
             # gh pr create has no --close/--fix/--issue flag: harvest issue numbers into Closes #N and drop the flag.
@@ -611,6 +625,8 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
                 flag_closes.extend(int(m) for m in re.findall(r"\d+", nxt))
         elif key in ("--fill", "-f", "--fill-first", "--fill-verbose", "--web", "-w"):
             step = 1  # the harness writes the text: drop these
+        elif key in _TAKES_VALUE and not has_val:
+            keep += words[i:i + 2]
         else:
             keep.append(w)
             step = 1

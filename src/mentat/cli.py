@@ -7,6 +7,7 @@ import contextlib
 import functools
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -376,6 +377,9 @@ def _installed_mentat() -> Path | None:
     return None
 
 
+OWN_COPY = ("--no-cache", "--link-mode=copy")  # a whole copy of its own
+
+
 def install_self(r: Runner, source: str | None = None) -> bool:
     """Run with uvx, the `mentat` command disappears afterwards; install it so `mentat doctor`,
     `mentat demo` and the rest work in any new terminal."""
@@ -386,7 +390,7 @@ def install_self(r: Runner, source: str | None = None) -> bool:
     if not uv_bin:
         warn("uv not found; cannot install mentat.")
         return False
-    res = r.run(["uv", "tool", "install", "--force", "--quiet", "--link-mode=copy", src], check=False, says="Installing the mentat command")
+    res = r.run(["uv", "tool", "install", "--force", "--quiet", *OWN_COPY, src], check=False, says="Installing the mentat command")
     bin_dir = _tool_bin_dir().resolve()
     stripped = os.pathsep.join(
         p for p in os.environ.get("PATH", "").split(os.pathsep)
@@ -400,18 +404,18 @@ def install_self(r: Runner, source: str | None = None) -> bool:
         return True
     rc = 0 if res is None else res.returncode
     if rc != 0:
-        warn(f"uv tool install failed (exit {rc}); run: uv tool install --force {src}")
+        warn(f"uv tool install failed (exit {rc}); run: uv tool install --force {' '.join(OWN_COPY)} {src}")
         return False
     bin_path = _installed_mentat()
     if bin_path is None:
-        warn(f"mentat did not install cleanly; try: uv tool install --force {src}")
+        warn(f"mentat did not install cleanly; try: uv tool install --force {' '.join(OWN_COPY)} {src}")
         return False
     try:
         ver = subprocess.run([str(bin_path), "--version"], capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         ver = None
     if ver is None or ver.returncode != 0:
-        warn(f"mentat did not install cleanly; try: uv tool install --force {src}")
+        warn(f"mentat did not install cleanly; try: uv tool install --force {' '.join(OWN_COPY)} {src}")
         return False
     which = shutil.which("mentat")
     if which is None or _is_ephemeral_uvx(which):
@@ -646,12 +650,14 @@ def _where(m: Machine) -> str:
 
 def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) -> int:
     """Put this release in place of the running mentat. The new one then does the rest, under the name that older versions call it by."""
-    install = [uv, "tool", "install", "--force", "--no-cache", "--link-mode=copy"]
+    install = [uv, "tool", "install", "--force", *OWN_COPY]
     if r.dry_run:
         r.run([*install, f"mentat-{version}-py3-none-any.whl"])
         return 0
+    starter = None
     if back:
-        from . import starter  # now: after the install its file is the older version's
+        with contextlib.suppress(Exception):  # a mentat whose page is broken goes back too
+            from . import starter  # now: after the install its file is the older version's
     was = release.mark(__version__) if release.installed() else "-"
     print(f"  {'Going back from' if back else 'Updating'} mentat {__version__} to {version}", flush=True)
     try:
@@ -665,14 +671,20 @@ def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) 
     env = {k: v for k, v in os.environ.items() if k != release.FROM}
     if back:
         release.left(__version__)
-        starter.forget()  # the older one makes its own, maybe under other names
+        if starter:
+            starter.forget()  # the older one makes its own, maybe under other names
     else:
         env[release.FROM] = was
+        with contextlib.suppress(OSError):
+            release.replaced(was, version)  # the new one notes it as well, but may break before that and then needs the way back
     try:
-        return subprocess.run([str(_installed_mentat() or "mentat"), "update", "--ext-only"], env=env).returncode
+        done = subprocess.run([str(_installed_mentat() or "mentat"), "update", "--ext-only"], env=env).returncode
     except OSError as e:
         bad(f"mentat {version} is installed, but it didn't start ({e}). In a new terminal, run: mentat update --ext-only")
         return 1
+    if done and not back and release.before(version):
+        bad(f"mentat {version} is installed, but its setup didn't finish (see above). To go back to {__version__}: mentat update --back")
+    return done
 
 
 def _replaced() -> None:
@@ -1312,6 +1324,11 @@ def build_parser() -> argparse.ArgumentParser:
     si.add_argument("--every", action="store_true", help="with add: for every project, not only the one in this folder")
     si.set_defaults(func=cmd_sietch)
 
+    ch = sub.add_parser("chart", help="numbers and tests from a data file (CSV, TSV, Parquet), for people and agents")
+    ch.add_argument("file", help="CSV, TSV or Parquet")
+    ch.add_argument("what", nargs="?", metavar="DESCRIPTION", help="what to show, as one JSON object; without it you get the file's columns and how to write one")
+    ch.set_defaults(func=cmd_chart)
+
     lp = sub.add_parser("loops", help="show open loops: launched jobs and promises not yet collected")
     lp.add_argument("what", nargs="*", metavar="done TARGET",
                     help="`done <thread-or-PR>`: exit 0 only if its PRs are merged and its loops are closed")
@@ -1502,6 +1519,19 @@ def cmd_loops(args) -> int:
             return 1
     loops.poll(root)
     print(loops.block(root) or "No open loops.")
+    return 0
+
+
+def cmd_chart(args) -> int:
+    from .erg import chart, duck, spec
+    try:
+        found = chart.answer(args.file, args.what, say=lambda text: print(text, file=sys.stderr))
+    except duck.DataError as e:
+        print(e, file=sys.stderr)
+        return 2
+    print(found.text())
+    if not args.what:
+        print(f"\nNext: mentat chart {shlex.quote(args.file)} '{{...}}'\n{spec.PAGE}", end="")
     return 0
 
 

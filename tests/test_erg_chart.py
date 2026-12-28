@@ -6,7 +6,8 @@ import sys
 
 import pytest
 
-from mentat.erg import chart, data, duck, stats
+from mentat import cli
+from mentat.erg import chart, data, duck, spec, stats
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
 
@@ -89,6 +90,15 @@ def test_histogram_bar_and_line(ask):
     assert "| day, week from | mean of hardness_N, day | night |" in said and "| 2026-11-02 |" in said
     said = ask(chart="line", x="day", y="hardness_N")
     assert "20 of 30 are listed, evenly spread." in said and "| 2026-11-30 |" in said
+
+
+def test_the_command(ask, capsys):
+    f = str(data.folder().parent / "tablets.csv")
+    ask()  # makes the file
+    assert cli.main(["chart", f, '{"chart":']) == 2 and "isn't valid JSON" in capsys.readouterr().err
+    assert cli.main(["chart", f, json.dumps({"chart": "bar", "x": "press"})]) == 0 and "| P1 | 90 |" in capsys.readouterr().out
+    assert cli.main(["chart", f]) == 0 and "Next: mentat chart " in (said := capsys.readouterr().out) and spec.PAGE in said
+    assert cli.main(["chart", f + "x"]) == 2 and "tablets.csvx" in capsys.readouterr().err
 
 
 def test_an_agent_reads_what_to_fix(ask):

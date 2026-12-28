@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
 from .cmdrules import GIT
-from .approvals import (auto_zones, ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, in_hands_off, outside_path, read_guard_log,
+from .approvals import (auto_zones, ReadOnly, _auto_allowed, _in_scratch, approved_argv, each_command, guard_log, in_hands_off, outside_path, read_guard_log,
                         runs_most, runs_unasked, sandbox_argv, scratch_for, scratch_note, scratch_path)
 
 
@@ -869,7 +869,8 @@ class Workspace:
             if not inside:
                 raise PermissionError(f"{rel} is outside the project folder")
             return p
-        self.access.check(p, self.ui, write=write)
+        # The answer to an edit shows lines of the file, so it takes the same yes as reading it, once.
+        self.access.check(p, self.ui, write=write and (not p.exists() or self.known.get(p) == _mark(p) != ""))
         return p
 
     def rel(self, p: Path) -> str:
@@ -1152,9 +1153,13 @@ class Workspace:
         if old is not None and diff:
             dlines = [ln for ln in diff.split("\n") if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
             if dlines:
-                diff_snippet = "\nDiff:\n" + "\n".join(dlines[:12])
+                diff_snippet = "\nDiff:\n" + "\n".join(ln[:1] + self._masked(p, ln[1:]) for ln in dlines[:12])
         branch_note, self.branch_note = self.branch_note, ""
         return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + diff_snippet + note + branch_note
+
+    def _masked(self, p: Path, line: str) -> str:
+        """A line of the file as read_file shows it."""
+        return self.access.mask(line, p) if self.access is not None else line
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
         p = self.path(path, write=True)
@@ -1224,7 +1229,7 @@ class Workspace:
             where = [i + 1 for i, ln in enumerate(lines) if ln.strip() == want][:5] if want else []
             moved = (f" That text is now at line(s) {where}; re-read around there and retry." if where else
                      " Re-read the range with read_file and retry with the current text.")
-            return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
+            return (f"error: nothing written. Line {start} of {path} is {self._masked(p, have)[:120]!r}, not {want[:120]!r}, so your "
                     f"line numbers are stale.{moved}")
         first_raw = lineends.plain(str(first_line)).split("\n")[0]
         if first_raw.strip() != have and re.sub(r"^ *\d+(?: |$)", "", first_raw).strip() == have:
@@ -1397,7 +1402,7 @@ class Workspace:
             command, _, err = pr_mod.rewrite_gh_create(
                 command, at, checks_ran, self.task_hint,
                 f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0,
-                require_issue=True, looked_up="\n".join(self.issues_read))
+                require_issue=True, looked_up="\n".join(self.issues_read), opens=self._body_file)
             if err:
                 self.pr_rejects += 1
                 return "error: [fix-arg] " + err + ("\nNothing in this command ran: the `git push` did not run either." if pushes else "")
@@ -1672,6 +1677,23 @@ class Workspace:
         finally:
             if pr_body_file:
                 pr_mod.cleanup_body_file(pr_body_file)
+
+    def _body_file(self, p: Path) -> str | None:
+        """The text that a pull request may get from this file: the project's or the scratch folder's, none that the sandbox hides.
+        mentat reads it itself, outside the sandbox, so what counts is where the opened file is: a program can swap the name."""
+        try:
+            fd = os.open(scratch_path(self.ui, Path(os.path.normpath(p))).resolve(), os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0))
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                os.close(fd)
+                return None
+            with open(fd, encoding="utf-8", errors="replace") as f:
+                p = Path(os.path.realpath(f"/proc/self/fd/{fd}") if os.path.exists("/proc/self/fd") else p.resolve())
+                ok = not sietch.secret_name(p.name) and (
+                    self.access.where(p) == "project" and not self.access.is_secret(p) or _in_scratch(self.ui, p) if self.access else p.is_relative_to(self.root.resolve()))
+                text = f.read(1_000_000) if ok else ""
+        except (OSError, RuntimeError, ValueError):
+            return None
+        return text if ok and not secretscan.PRIVATE_KEY.search(text) else None
 
     _COMMIT_RX = re.compile(r"(?:^|&&|\|\||;)\s*" + GIT + r"\s+commit\b")
     _PUSH_RX = re.compile(r"(?:^|&&|\|\||;|\n)\s*" + GIT + r"\s+push\b")

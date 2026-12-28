@@ -158,6 +158,18 @@ def test_going_back_loads_nothing_from_the_older_version(github, monkeypatch):
     assert update(back=True) == 0
 
 
+def test_a_new_mentat_that_breaks_in_its_setup_can_be_left_again(github, monkeypatch, capsys):
+    page, ran = github
+    publish(page, "0.2.9", b"PK the one before")
+    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: argparse.Namespace(returncode=1))  # it notes nothing
+    assert update() == 1 and "To go back to 0.2.9: mentat update --back" in "".join(capsys.readouterr())
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    monkeypatch.setitem(sys.modules, "mentat.starter", None)  # its page can't be loaded
+    monkeypatch.delattr("mentat.starter", raising=False)
+    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: argparse.Namespace(returncode=0))
+    assert update(back=True) == 0 and ran[-1][1:] == ("mentat-0.2.9-py3-none-any.whl", b"PK the one before")
+
+
 def test_a_release_that_changed_since_is_not_gone_back_to(github, capsys):
     page, ran = github
     publish(page, "0.2.10", WHEEL, newest=True)
@@ -263,7 +275,7 @@ def test_an_update_ends_with_what_is_new(github, monkeypatch, tmp_path, capsys, 
         release.replaced(was, "0.2.10")
     assert cli.cmd_update(argparse.Namespace(dry_run=False, ext_only=True, back=False)) == 0
     got = capsys.readouterr().out
-    assert got.endswith(f"models\n\n  What's new:\n    - Tabs\n  More: {release.RELEASES}/tag/v0.2.10\n\n") is told
+    assert got.endswith(f"models\n\n  What's new:\n    - Tabs\n  More: {release.NOTES}/0.2.10/\n\n") is told
     for raw in (b"", b"\xff\xfe", b"\x1b[2J\n", None):  # nothing, not text, only an order to the terminal, not a release
         (tmp_path / "news.txt").unlink()
         if raw is not None:

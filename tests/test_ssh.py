@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from unittest.mock import patch
 
@@ -56,6 +57,12 @@ def test_controlmaster_and_remote_tools(tmp_path):
         w_out = mgr.remote_write("loki", "/tmp/a.txt", "hello world\n")
         assert "line1" in w_out
         assert "base64 -d > /tmp/a.txt" in m_run.call_args[0][0][-1]
+
+    far = tmp_path / "it's far/a b.txt"
+    with patch("mentat.ssh.subprocess.run", return_value=fake_ok) as m_run:
+        mgr.remote_write("loki", str(far), text := "it's 5 $HOME\n\\ß\n")
+    subprocess.run(["sh", "-c", m_run.call_args[0][0][-1]], check=True, cwd=tmp_path, env={**os.environ, "HOME": str(tmp_path)})  # as the other computer runs it
+    assert far.read_text(encoding="utf-8") == text
 
 
 def test_agent_exposes_and_calls_ssh_tools(tmp_path):

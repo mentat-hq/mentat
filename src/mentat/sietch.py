@@ -139,7 +139,9 @@ _TOOL_HOMES = ("go", "miniconda3", "anaconda3", "miniforge3", "mambaforge", "And
 # Where a link can lead to a dotfiles folder.
 _DOTFILES = (".ssh", ".config", ".config/git", ".config/gh", ".gnupg", ".local/bin")
 # Folders that open empty. What a command needs from /run is the name server's file and local databases.
-_BASES = ("/run", "/mnt", "/media")
+# The computer's own services: also a named folder in there stays shut, and where one of them is a link, the folder it leads to.
+_SERVICES = tuple(dict.fromkeys(x for b in ("/run", "/var/snap", "/var/lib/lxd", "/var/lib/incus") for x in (b, os.path.realpath(b))))
+_BASES = (*_SERVICES, "/mnt", "/media")
 _RUN = ("/run/systemd/resolve", "/run/NetworkManager/resolv.conf", "/run/resolvconf", "/run/nscd", "/run/postgresql",
         "/run/mysqld", "/run/current-system", "/run/booted-system", "/run/wrappers", "/run/opengl-driver", "/mnt/wsl/resolv.conf")
 _TMP = Path("/tmp")
@@ -208,9 +210,13 @@ def opens(folder: Path, p: Path, home: Path) -> bool:
     return _in(p, folder) and (not asks(p, home) or asks(folder, home))
 
 
+def _services(p: Path) -> bool:
+    return any(_in(p, Path(b)) for b in _SERVICES)
+
+
 def _refused(p: Path, home: Path) -> bool:
     """Nothing opens these: the whole home folder, the folders that all programs share in there, what is private, and places where other programs listen."""
-    return p in (home, *home.parents, *_shared(home)) or any(p == Path(b) for b in (*_BASES, *_other_homes(home))) or _private(p, home) or _in(p, Path("/run")) or p.is_socket()
+    return p in (home, *home.parents, *_shared(home)) or any(p == Path(b) for b in (*_BASES, *_other_homes(home))) or _private(p, home) or _services(p) or p.is_socket()
 
 
 def _said(home: Path) -> list[Path]:
@@ -297,15 +303,19 @@ def _store(home: Path) -> Path:
 def _project_needs(folder: Path, home: Path) -> list[Path]:
     """What a project points at outside itself. Looked up once, before the first command here ever runs, and kept: a command
     can write all of it, so it is never read from the project again. One that a command may have written before, as part of
-    a bigger project, gets nothing."""
+    a bigger project, gets nothing. Of a list that an older mentat wrote, only what counts today."""
     if folder not in _NEEDS:
         at = {f: _store(home) / (hashlib.sha256(str(f).encode()).hexdigest()[:32] + ".json") for f in (folder, *folder.parents)}
         try:
+            old = at[folder].exists() and "rule" not in (was := json.loads(at[folder].read_text()))
+            if old:
+                found = [p for p in _points_at(folder) if str(p) in was["needs"]]
+                at[folder].unlink()
             if not at[folder].exists():
-                found = [] if any(at[f].exists() for f in folder.parents) else _points_at(folder)
+                found = found if old else [] if any(at[f].exists() for f in folder.parents) else _points_at(folder)
                 at[folder].parent.mkdir(parents=True, exist_ok=True)
                 part = at[folder].with_suffix(f".{os.getpid()}.{threading.get_ident()}")
-                part.write_text(json.dumps({"folder": str(folder), "needs": list(map(str, found))}))
+                part.write_text(json.dumps({"folder": str(folder), "needs": list(map(str, found)), "rule": 2}))
                 try:
                     os.link(part, at[folder])  # the first one stays
                 except FileExistsError:
@@ -314,23 +324,52 @@ def _project_needs(folder: Path, home: Path) -> list[Path]:
             _NEEDS[folder] = [Path(x) for x in json.loads(at[folder].read_text())["needs"]]
         except (OSError, ValueError, TypeError, KeyError):
             _NEEDS[folder] = []
-    return [p for p in _NEEDS[folder] if p == p.resolve() and not unlisted(p, home)]
+    return [p for p in _NEEDS[folder] if p == p.resolve() and not _in(folder, p) and not unlisted(p, home)]
+
+
+def look_at(folders: list[Path]) -> None:
+    for folder in dict.fromkeys(map(_real, folders)) if not missing() else ():
+        _project_needs(folder, Path.home().resolve())
+
+
+def _brought(folder: Path) -> set[bytes] | None:
+    """The names at the top of a project that git keeps, so they came with it or go on to others. None: nothing says what was made here."""
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")}
+    try:  # bytes: a name that isn't text would come back as another one
+        r = subprocess.run(["git", *_QUIET, "-C", str(folder), "ls-files", "-z"], capture_output=True, timeout=10, env={**env, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"})
+        names = {x.split(b"/")[0] for x in r.stdout.split(b"\0") if x}
+        return names if not r.returncode and (names or (folder / ".git").exists()) else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _plainly(text: str, folder: Path) -> list[Path]:
+    """Where it leads, when the text says it in full and by no way through the project."""
+    p = Path(re.sub("/+", "/", text))
+    try:
+        if not p.is_absolute() or ".." in p.parts or any(_in(p, Path(x)) for x in ("/proc", "/dev", "/sys")) or any(_in(x.resolve(), folder) for x in (p, *p.parents)):
+            return []
+        return [p.resolve()]
+    except (OSError, RuntimeError, ValueError):  # it leads round in a circle
+        return []
 
 
 def _points_at(folder: Path) -> list[Path]:
-    """Links at its top, the Python its environment comes from, and packages that it runs from their source."""
-    out = _links(folder)
+    """Links at its top, the Python its environment comes from, and packages that it runs from their source. Only what was made on
+    this computer, and a few: a project from elsewhere doesn't say what its commands can read here."""
+    if (brought := _brought(folder)) is None:
+        return []
+    out = [x for p in _links(folder, real=False) if os.fsencode(p.name) not in brought for x in _plainly(os.readlink(p), folder)]
     try:
-        for env in (folder / ".venv", folder / "venv"):
+        for env in (folder / x for x in (".venv", "venv") if x.encode() not in brought):
             if m := re.search(r"(?m)^home\s*=\s*(/.+)$", (env / "pyvenv.cfg").read_text(errors="replace") if (env / "pyvenv.cfg").is_file() else ""):
-                base = Path(m.group(1).strip()).resolve()
-                out += [base.parent] if base.name == "bin" and (base / "python3").exists() else []
+                out += [base.parent for base in _plainly(m.group(1).strip(), folder) if base.name == "bin" and (base / "python3").exists()]
             for pth in env.glob("lib/python*/site-packages/*.pth"):
-                src = [Path(x).resolve() for x in _small(pth).splitlines() if x.startswith("/")]
+                src = [p for x in _small(pth).splitlines() if x.startswith("/") for p in _plainly(x, folder)]
                 out += [p for p in src if any((d / f).is_file() for d in (p, p.parent) for f in ("pyproject.toml", "setup.py"))]
     except (OSError, RuntimeError, ValueError):
         pass
-    return list(dict.fromkeys(out))
+    return out if len(out := list(dict.fromkeys(out))) <= 8 else []
 
 
 def _repository(folder: Path, home: Path) -> list[Path]:
@@ -1700,6 +1739,11 @@ def gap() -> str:
                "In Windows, run: wsl --update" if "microsoft" in kernel.lower() else
                "Run: sudo apt install linux-generic-hwe-24.04" if _ubuntu_2404(kernel) else "Update its kernel or the system")
         return f"A command could reach your screen or other programs. Sietch needs Linux 6.12 or later with Landlock for that, and this is {kernel.split('-')[0]}. {how}, then restart"
+    return failing()
+
+
+def failing() -> str:
+    """Why a command that was tried here got out of Sietch or didn't start. "": it held."""
     try:
         return "" if _holds() else "Sietch doesn't hold on this computer: a test command read or changed something outside its folder"
     except (OSError, subprocess.SubprocessError):
@@ -1809,7 +1853,11 @@ def note(out: str, home: Path | None = None, project: Path | None = None) -> str
         return "\nnote: gpg asks for the passphrase in a window of its own here, once, and got none. Tell the person, who can answer it or make this commit."
     if re.search(r"/worktrees/[^\n]*(Device or resource busy|Read-only file system)", out):
         return "\nnote: a git worktree can't be removed from here. Leave it, and tell the person that `git worktree remove` is left to do."
+    closed = {p.name: x for p in (_links(project, real=False) if project else ()) if _hidden_at(x := _real(p), home) and _exists(x) and x not in _NEEDS.get(project, ())}
     for line in out.splitlines()[-200:]:
+        if closed and _GONE.search(line) and (name := next((w for w in re.findall(r"[^\s'\":,()\[\]/]+", line) if w in closed), "")):
+            to = closed[name]
+            return f"\nnote: {name[:80]} leads to {'~/' + str(to.relative_to(home)) if _in(to, home) else to}"[:300] + ", outside the project, so scripts here don't see it. Ask the person before you name that path in a command."
         for w in re.findall(r"/[^\s'\":,()\[\]]+", line) if _GONE.search(line) else ():
             p = Path(w)
             p = p if _exists(p) else p.parent  # a new file in a hidden folder
@@ -1818,7 +1866,7 @@ def note(out: str, home: Path | None = None, project: Path | None = None) -> str
                     return f"\nnote: {str(p)[:80]} is in a folder too big to check for passwords. Name a smaller folder or the file in the command itself."
                 shown = "~/" + str(p.relative_to(home)) if _in(p, home) else str(p)
                 return f"\nnote: {shown[:80]} exists, but scripts here only see the project." + (
-                    " It is private." if _private(p, home) or _in(p, Path("/run")) else " It may hold a sign-in, so it stays hidden. Tell the person if this needs it." if unlisted(p, home) else " Give the path in the command itself to use it.")
+                    " It is private." if _private(p, home) or _services(p) else " It may hold a sign-in, so it stays hidden. Tell the person if this needs it." if unlisted(p, home) else " Give the path in the command itself to use it.")
     if os.getuid() == 0 and re.search(r"(bwrap|unshare|newuidmap|podman).*(Operation not permitted|Permission denied)", out):
         return "\nnote: mentat runs as root here, so commands can't make a sandbox or container of their own."
     if _NO_ACCOUNT.search(out):

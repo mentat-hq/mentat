@@ -187,8 +187,12 @@ def test_the_daily_limit_adds_up_what_earlier_runs_cost_or_may_cost(tmp_path):
     script = textwrap.dedent(text.split("- name: At most $5 for a pull request, or $20 in 24 hours")[1].split("run: |")[1].split("\n", 1)[1].split("      - name:")[0])
     assert script.count("limit=20 ") == 1
     script = script.replace("limit=20 ", "limit=10 ")  # counted out below with runs of $1
-    (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *actions/runs/*/jobs?filter=all*) id=${2#*actions/runs/}; jq "$4" "$RUNS-${id%%/*}" ;;\n*actions/jobs/*/logs) id=${2#*actions/jobs/}; cat "$RUNS-log-${id%%/*}" ;;\n*evals.yml/runs*created=%3E%3D"$SINCE"*T*Z) cat "$RUNS" ;;\n*pulls/7) echo 2025-01-02T03:04:05Z ;; *pulls/9) case "$4" in *'"open"'*) ;; *) echo 2025-01-02T03:04:05Z ;; esac ;; --paginate) case "$3" in *pulls/[79]/commits*) echo aaa; echo bbb ;; *) exit 1 ;; esac ;; *) exit 1 ;; esac\n')
+    (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *actions/runs/*/jobs?filter=all*) id=${2#*actions/runs/}; jq "$4" "$RUNS-${id%%/*}" ;;\n*evals.yml/runs*created=%3E%3D"$SINCE"*T*Z) cat "$RUNS" ;;\n*pulls/7) echo 2025-01-02T03:04:05Z ;; *pulls/9) case "$4" in *'"open"'*) ;; *) echo 2025-01-02T03:04:05Z ;; esac ;; --paginate) case "$3" in *pulls/[79]/commits*) echo aaa; echo bbb ;; *) exit 1 ;; esac ;; *) exit 1 ;; esac\n')
     (tmp_path / "gh").chmod(0o755)
+    # A job's log comes through curl: -f, so that an error page is no log. A file "cut" ends it halfway.
+    (tmp_path / "curl").write_text('#!/bin/sh\n[ "$1" = -sSfL ] || exit 9\ncase "$*" in *"Bearer t0ken https://api/repos/o/r/actions/jobs/3/logs") cat "$RUNS-log-3" && [ ! -e "$RUNS-cut" ] ;; *) exit 22 ;; esac\n')
+    (tmp_path / "curl").chmod(0o755)
+    assert "--max-time" in script and "--location-trusted" not in script  # that would hand the token to the log's host
     (tmp_path / "sleep").write_text("#!/bin/sh\n")
     assert "sleep 60" in script.split("runs=")[0]
     (tmp_path / "sleep").chmod(0o755)
@@ -199,7 +203,7 @@ def test_the_daily_limit_adds_up_what_earlier_runs_cost_or_may_cost(tmp_path):
             runs.append({"id": 50, "display_title": "me (up to $1)", "conclusion": None})
         (tmp_path / "runs").write_text(json.dumps({"total_count": total or len(runs), "workflow_runs": runs}))
         env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "RUNS": str(tmp_path / "runs"), "GITHUB_RUN_ID": "50", "CAP": cap,
-               "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REPOSITORY": "o/r", "PR": pr, "COMMIT": commit, "SINCE": "2025-01-02" if pr else "202"}
+               "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REPOSITORY": "o/r", "GITHUB_API_URL": "https://api", "GH_TOKEN": "t0ken", "PR": pr, "COMMIT": commit, "SINCE": "2025-01-02" if pr else "202"}
         return subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=ROOT, env=env, capture_output=True, text=True).returncode == 0
 
     assert allowed([]) and allowed(["a (up to $1)"] * 9) and not allowed(["a (up to $1)"] * 10)
@@ -246,6 +250,11 @@ def test_the_daily_limit_adds_up_what_earlier_runs_cost_or_may_cost(tmp_path):
     assert not cost(spent, gone="failure") and not cost(spent, tries=2) and not cost(spent, status="in_progress")
     assert not cost(spent, pr="7")  # its $5 is a sum of caps
     assert not cost([]) and not cost(spent * 2)
+    assert cost(["\x1b[36;1mcolors\x1b[0m", *spent])
+    (tmp_path / "runs-cut").touch()
+    assert not cost(spent)  # the log broke off: the caps count
+    (tmp_path / "runs-cut").unlink()
+    assert cost(spent)
     (tmp_path / "runs-log-3").unlink()
     assert not allowed(ten)  # no log
     for n in range(1, 11):

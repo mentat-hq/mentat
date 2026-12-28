@@ -7,5 +7,7 @@ sudo apt-get install -y -qq age >/dev/null || { sudo apt-get update -qq && sudo 
 xdist=()
 if grep -q 'name = "pytest-xdist"' uv.lock; then xdist=(-n auto --dist worksteal); fi
 uv run --group dev pytest -q "${xdist[@]}"
-# Once more as root, whose commands the sandbox must hold too. A skipped test counts as a failure here.
-sudo env "PATH=$PATH" PYTHONDONTWRITEBYTECODE=1 "$PWD/.venv/bin/python" -m pytest -q -p no:cacheprovider tests/test_sietch_inventory.py | tee /dev/stderr | grep "^2 passed" >/dev/null
+# Once more as root, whose commands the sandbox must hold too. A test that is skipped or renamed counts as a failure here.
+sudo env "PATH=$PATH" PYTHONDONTWRITEBYTECODE=1 "$PWD/.venv/bin/python" -m pytest -q -p no:cacheprovider \
+  tests/test_sietch_inventory.py tests/test_sietch.py::test_what_only_root_reads_is_closed_but_for_what_is_opened \
+  tests/test_hands_off.py::test_a_calculation_cannot_change_kernel_settings | tee /dev/stderr | grep "^4 passed in " >/dev/null

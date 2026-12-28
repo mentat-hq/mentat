@@ -20,9 +20,11 @@ def start(place, command, keep=()):  # noqa: F811 - as run_command does, for a p
 
 def ends(seconds=5.0):
     end = time.monotonic() + seconds
-    while sietch.ROOM.left() and time.monotonic() < end:
+    while sietch.ROOM.left():  # one "no" is the answer: asked again while the room closes, it says yes for a moment, to be careful
+        if time.monotonic() > end:
+            return False
         time.sleep(0.02)
-    return not sietch.ROOM.left()
+    return True
 
 
 @pytest.fixture

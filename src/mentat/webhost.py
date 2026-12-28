@@ -27,8 +27,9 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import demo, devchannel, engine, settings, starter, tui, web, webnotify, webtry
+from . import demo, devchannel, engine, ownterminal, settings, starter, tui, web, webnotify, webtry
 from .system import detect_os
+from .terminal import Terminal
 from .webengine import Engine
 from .webfiles import Files
 from .webprojects import ASKS, Projects
@@ -62,6 +63,7 @@ class Host:
         self.projects = Projects(self)
         self.settings = Settings(self)
         self.parts = [self.projects, self.settings, self.engine, Files(self)]
+        self.terminal = Terminal(self)
         self._jobs, self._turn = ThreadPoolExecutor(4, "mentat-page"), ThreadPoolExecutor(1, "mentat-in-turn")
         self.port = 0  # the page's
         self.seen, self.shown = False, lambda: True  # you look at the page, as it said last; a browser still shows it
@@ -100,7 +102,7 @@ class Host:
         return Path((self.ready or {}).get("root") or self.folders[0])
 
     def busy(self) -> str:
-        return "Stop the run first." if self.running else ""
+        return "Stop the run first." if self.running else self.terminal.busy()
 
     def notice(self, name: str, level: str, text: str, **more) -> None:
         """A line at the edge of the page: level is info, warn or error. The same name again changes it."""
@@ -112,6 +114,12 @@ class Host:
         except ValueError as e:
             self.notice("link", "warn", f"Your browser didn't open {str(url)[:200]}: {e}")
 
+    def _own_terminal(self) -> None:
+        try:
+            ownterminal.start(self.folders)
+        except ValueError as e:
+            self.notice("term", "warn", f"Your terminal didn't open: {e}")
+
     def open(self, folders: list[Path], then: Callable[[], None] = lambda: None) -> str:
         """Work in these, which the person trusts. `then` runs before the page hears more. Gives back why it can't."""
         with self.lock:
@@ -122,6 +130,7 @@ class Host:
                 return ""
             self._kill()
             self._work_in(folders)
+            self.terminal.leave()  # with the new folders in place: a shell that opened a moment ago ends too
             self.state.opened(folders[0])
             self.publish({"type": "cleared", "first": self.first()})
             self.start()
@@ -259,6 +268,7 @@ class Host:
         with self.lock:
             self.closed = True
             self._kill()
+        self.terminal.end(wait=5)
         self.settings.tries.close()
         self._turn.shutdown(wait=False, cancel_futures=True)
         self._jobs.shutdown(wait=False, cancel_futures=True)
@@ -353,8 +363,15 @@ class Host:
             saves = getattr(part, "saves", None)
             (self._turn if saves and saves(message) else self._jobs).submit(self._answer, part, message)
             return
+        if not self.terminal.ON and (kind in self.terminal.KINDS or kind == "term_own"):
+            return
+        if kind in self.terminal.KINDS:
+            self.terminal.take(message)
+            return
         with self.lock:
             if kind == "webview_ready":
+                if self.terminal.shell:
+                    self.terminal.show()
                 if self.up and self.ready:
                     self.publish(self.ready)
                     self.send({"type": "attach"})  # the chat, and its run as it stands
@@ -363,12 +380,16 @@ class Host:
                 self._jobs.submit(self.engine.now)
                 if self.projects.wanted:  # by a terminal: in a page that just loaded nothing is typed
                     self.on_message({"type": "project_leave", "say": "yes"})
+                if not self.terminal.shell:
+                    self.publish({"type": "term", "on": False, "why": ""})  # a page that was cut off may still show one
                 if self.draft:
                     self.publish({"type": "insert_input", "text": self.draft})
             elif kind == "seen":
                 self.seen = message.get("on") is True
             elif kind == "open_link":
                 self._jobs.submit(self._link, message.get("url"))
+            elif kind == "term_own" and not self.empty:
+                self._jobs.submit(self._own_terminal)
             elif kind == "draft":
                 self.draft = _text(message)
             elif kind == "queue":
