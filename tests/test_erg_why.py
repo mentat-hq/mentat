@@ -63,6 +63,25 @@ def test_what_is_asked_or_missing(why):
         why(tablets, y="hardness", group="press")
 
 
+def test_nothing_to_search_is_not_called_too_few_rows(why):
+    assert why(lambda i, r: {"hardness": r.gauss(0, 1)}, y="hardness").head == "The file has no step, tool or number besides hardness that could be searched for a cause."
+    said = why(lambda i, r: {"press": r.choice(["P1", "P2"]), "hardness": 5}, y="hardness")
+    assert said.head == "hardness is the same everywhere." and not said.table
+
+
+def test_a_column_it_picks_itself_brings_its_note(why):
+    row = lambda i, r: {"press": f"P{r.choice('123')}", "hardness": "broken" if i == 7 else r.gauss(100, 1)}
+    notes = [[line for line in why(row, **d).text().split("\n") if line.startswith("Note: hardness")] for d in ({}, {"y": "hardness"})]
+    assert notes[0] and notes[0] == notes[1]
+
+
+def test_whose_date_it_is_gets_asked(why):
+    row = lambda i, r: {"tool step1": r.choice(["T1", "T2"]), "tool step2": r.choice(["U1", "U2"]), "meas 1": r.gauss(0, 1), "meas 2": r.gauss(0, 1),
+                        "date 1": (day := f"2026-0{1 + i // 28 % 9}-{1 + i % 28:02}"), "date 2": day}
+    assert 'Then add "dates": "step", "measurement" or "neither".' in why(row, y="meas 1").text()
+    assert "Ask the user" not in why(row, y="meas 1", dates="measurement").text()
+
+
 def test_wild_readings_are_told_as_they_are(why):
     def row(i, r, of=("C1", "C2"), rate=0.12):
         coater = r.choice(["C1", "C2", "C3"])

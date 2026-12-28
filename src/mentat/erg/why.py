@@ -18,12 +18,15 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
         y = able[0]
         if wrong := spec.problem(d | {"y": y}, table.columns, table.tall):
             raise duck.DataError(wrong)
+        d["y"] = y  # the caller tells what was changed in this column
     rows = f"(SELECT * FROM {table.rows_sql} WHERE {spec.rows(d.get('where'), table.columns)})" if d.get("where") else table.rows_sql
     fixed = tuple({c for c, op, v in d.get("where") or [] if op == "=" or op == "in" and len(v) == 1})
     found = search.search(rows, about, y, ask, leave=fixed)
     one = about.unit or "row"
+    if not found and not [c for c in (*about.steps, *about.coded, *about.numbers) if c not in (y, *fixed, *about.split)]:
+        return chart.Answer(f"The file has no step, tool or number besides {y} that could be searched for a cause.")
     if not found:
-        return chart.Answer(f"There are too few {'rows' if one == 'row' else f'different values of {one}'} with {y} to search for a cause: it takes {search.LEAST}, and a step or a number to look at.")
+        return chart.Answer(f"There are too few {'rows' if one == 'row' else f'different values of {one}'} with {y} to search for a cause: it takes {search.LEAST}.")
     clear, stars = found.clear(), lambda p: f"{_chance(p)}{'*' if p < stats.LIMIT else ''}"
     said = chart.Answer(_head(y, clear, found, stars), test=clear[0].test if clear else None, count=f"{found.units:,} {_many(one)}")
     said.table = [["step or number", "tool", "rows" if one == "row" else one, f"mean {y}", "against those made around the same time", "p"]]
@@ -32,13 +35,13 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
             said.table.append([f.column, t.name, f"{t.units:,}", chart.num(t.mean), f"{'+' if t.gap > 0 else ''}{chart.num(t.gap)}", stars(t.p)])
         if not f.tools and f.line:
             said.table.append([f.column, "", f"{f.units:,}", "", f"r = {f.line.r:+.2f}", stars(f.p)])
-    said.table = said.table[:ROWS + 1]
-    kept = "This looked only at the rows with " + " and ".join(f"{c} {op} {v if op != 'in' else ' or '.join(map(str, v))}" for c, op, v in d["where"]) + "." if d.get("where") else ""
+    said.table = said.table[:ROWS + 1] if len(said.table) > 1 else []
+    kept = "This looked only at the rows with " + " and ".join(f"{c} {op if op != 'in' else '='} {v if op != 'in' else ' or '.join(map(str, v))}" for c, op, v in d["where"]) + "." if d.get("where") else ""
     broken = [c for c in (y, *about.numbers) if max(abs(float(table.columns[c].low or 0)), abs(float(table.columns[c].high or 0))) >= columns.HUGE]
-    said.more = [line for line in (kept, *(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), _slides(y, slide.find(rows, about, y, ask, leave=fixed, known=clear), clear, "tools and settings" if about.coded else "tools"), *_doubts(y, clear, found, one), f"Numbers that far from 0 that they stand for no value count as empty: {_list(broken)}." if broken else "", _means(clear, found, one), *_left_out([c for c in about.averaged if c != y], [s for s in about.split if s not in fixed], [n for n in about.names if table.columns[n].different < 0.9 * about.units], about, found, one, about.dates.get(y) or about.row_date)) if line]
+    said.more = [line for line in (kept, *(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), _slides(y, slide.find(rows, about, y, ask, leave=fixed, known=clear), clear, "tools and settings" if about.coded else "tools"), *_doubts(y, clear, found, one), f"Numbers too far from 0 to be real count as empty: {_list(broken)}." if broken else "", _means(clear, found, one), *_left_out([c for c in about.averaged if c != y], [s for s in about.split if s not in fixed], [n for n in about.names if table.columns[n].different < 0.9 * about.units], about, found, one, about.dates.get(y) or about.row_date)) if line]
     if not about.dates and not about.row_date:  # the order of the file is all there is
         near = lambda text: text.replace("around the same time", "close by in the file").replace("with the dates shifted", "with the order shifted").replace("those made close", "those close")
-        said.head, said.table[0], said.more = near(said.head), [near(c) for c in said.table[0]], [near(line) for line in said.more]
+        said.head, said.table[:1], said.more = near(said.head), [[near(c) for c in row] for row in said.table[:1]], [near(line) for line in said.more]
     return said
 
 
@@ -102,7 +105,7 @@ def _also(y: str, f: search.Find, told: set[str], stars: Callable) -> str:
 
 
 def _together(f: search.Find) -> str:
-    return f" {_list([f.column, *dict.fromkeys(f.same)])} go together almost everywhere, so nobody can tell from this file which of them it is." if f.same else ""
+    return f" {(_and if len(f.same) < NAMED else _list)([f.column, *dict.fromkeys(f.same)])} go together almost everywhere, so nobody can tell from this file which of them it is." if f.same else ""
 
 
 def _slides(y: str, found: slide.Slide | None, clear: list[search.Find], tools: str) -> str:
@@ -133,7 +136,7 @@ def _doubts(y: str, clear: list[search.Find], found: search.Result, one: str) ->
 
 
 def _means(clear: list[search.Find], found: search.Result, one: str) -> str:
-    many = f"all {found.searched:,} columns searched" if found.searched > 1 else "the one column searched"
+    many = f"all {found.searched:,} columns searched" if found.searched > 2 else "both columns searched" if found.searched == 2 else "the one column searched"
     if clear:
         return f"{_chance(clear[0].p)} is below 0.05, so this is significant*. It counts {many}: with the dates shifted {found.shifts} times, a column came out this strong in fewer than 5 of 100. It doesn't show what went wrong there."
     size = f" A tool with a quarter of the {_many(one)} would have been found from a difference of about {chart.short(found.visible)} on." if found.visible else ""
@@ -147,17 +150,17 @@ def _left_out(averaged: list[str], split: list[str], names: list[str], about: la
     if found.steady:
         said.append(f"Can't be told from time, since {'it goes' if len(found.steady) == 1 else 'they go'} one way all along: {_list(found.steady)}.")
     if averaged:
-        said.append(f"Only the mean of each {one} was searched, since they differ inside it: {_list(averaged)}.")
+        said.append(f"Searched only by the mean of each {one}, since the values differ inside one: {_list(averaged)}.")
     if found.undated:
         said.append(f"{found.undated:,} {_many(one)} have no {dated} and stand where they are in the file. If the file isn't in order of time, a cause among them can be missed or wrongly blamed.")
     if about.repeats:
         said.append(f"Each row counted on its own, though {about.repeats} stands on several. If rows with the same {about.repeats} belong together, the p is too small and the difference may be too.")
     if split:
-        said.append(f"Not searched, they differ inside one {one}: {_list(split)}.")
+        said.append(f"Not searched, since the values differ inside one {one}: {_list(split)}.")
     if names:
         said.append(f"Not searched, too many different values: {_list(names)}.")
     if found.units < found.of:
         said.append(f"The search took {found.units:,} of {found.of:,} {_many(one)}, evenly spread.")
     if about.question:
-        said.append(f'Ask the user: {about.question} Then add "dates": step, measurement or neither.')
+        said.append(f'Ask the user: {about.question} Then add "dates": "step", "measurement" or "neither".')
     return said
