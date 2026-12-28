@@ -869,7 +869,8 @@ class Workspace:
             if not inside:
                 raise PermissionError(f"{rel} is outside the project folder")
             return p
-        self.access.check(p, self.ui, write=write)
+        # The answer to an edit shows lines of the file, so it takes the same yes as reading it, once.
+        self.access.check(p, self.ui, write=write and (not p.exists() or self.known.get(p) == _mark(p) != ""))
         return p
 
     def rel(self, p: Path) -> str:
@@ -1152,9 +1153,13 @@ class Workspace:
         if old is not None and diff:
             dlines = [ln for ln in diff.split("\n") if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
             if dlines:
-                diff_snippet = "\nDiff:\n" + "\n".join(dlines[:12])
+                diff_snippet = "\nDiff:\n" + "\n".join(ln[:1] + self._masked(p, ln[1:]) for ln in dlines[:12])
         branch_note, self.branch_note = self.branch_note, ""
         return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + diff_snippet + note + branch_note
+
+    def _masked(self, p: Path, line: str) -> str:
+        """A line of the file as read_file shows it."""
+        return self.access.mask(line, p) if self.access is not None else line
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
         p = self.path(path, write=True)
@@ -1224,7 +1229,7 @@ class Workspace:
             where = [i + 1 for i, ln in enumerate(lines) if ln.strip() == want][:5] if want else []
             moved = (f" That text is now at line(s) {where}; re-read around there and retry." if where else
                      " Re-read the range with read_file and retry with the current text.")
-            return (f"error: nothing written. Line {start} of {path} is {have[:120]!r}, not {want[:120]!r}, so your "
+            return (f"error: nothing written. Line {start} of {path} is {self._masked(p, have)[:120]!r}, not {want[:120]!r}, so your "
                     f"line numbers are stale.{moved}")
         first_raw = lineends.plain(str(first_line)).split("\n")[0]
         if first_raw.strip() != have and re.sub(r"^ *\d+(?: |$)", "", first_raw).strip() == have:
