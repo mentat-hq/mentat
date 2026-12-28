@@ -157,7 +157,7 @@ def test_a_held_run_says_nothing_about_the_next_one(chat):
     _until(lambda: len(chat.workers) > n and chat.workers[-1].seen)
     chat.mode("edit")
     assert chat.workers[-1] is not w and chat.workers[-1].plan and chat.orch.plan_only
-    assert chat.notes()[-1] == "The running work stays read-only. The new mode starts when it is done."
+    _until(lambda: chat.notes()[-1] == "The running work stays read-only. The new mode starts when it is done.")   # told after the change
 
 
 def test_a_worker_made_before_the_change_is_held_when_it_starts(tmp_path):
