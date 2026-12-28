@@ -86,7 +86,7 @@ def test_a_download_can_be_stopped(host, mentat):  # noqa: F811
     mentat("(5%)wait")
     host.on_message({"type": "engine", "act": "get", "name": "qwen3.5:4b"})
     until(lambda: any(m.get("percent") == 5 for m in notices(host, "model qwen3.5:4b")))
-    host.on_message({"type": "engine", "act": "get", "name": "qwen3.5:4b"})  # one is enough
+    host.engine.handle({"type": "engine", "act": "get", "name": "qwen3.5:4b"})  # one is enough. Not as a message: those run side by side, so it could come after the stop
     host.on_message({"type": "notice_stop", "notice": ["x"]})
     host.on_message({"type": "notice_stop", "notice": "model qwen3.5:4b"})
     assert "Stopped" in ended(host, "model qwen3.5:4b")["text"] and len(mentat.calls()) == 1
