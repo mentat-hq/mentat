@@ -16,7 +16,6 @@ from . import columns, data, duck, picture, points, spec, stats, tall
 SHOWN = 20  # rows of a table in the text
 ASK = "Ask the user: "  # how an answer starts that is a question
 CELLS = 200_000  # groups times shared times
-HUGE = 1e60  # a number this far from 0 stands for "no value" or is broken, and the sums of its powers are more than a float holds
 
 
 @dataclass
@@ -86,11 +85,11 @@ def _huge(d: dict, table: data.Table, ask: Callable) -> None:
     """One 1e308 among the readings leaves no mean and no spread, so the answer says how to leave it out."""
     for c in dict.fromkeys(d[f] for f in ("y", "x") if d.get(f)):
         about = table.columns[c]
-        if about.kind != "number" or max(abs(float(about.low or 0)), abs(float(about.high or 0))) < HUGE:
+        if about.kind != "number" or max(abs(float(about.low or 0)), abs(float(about.high or 0))) < columns.HUGE:
             continue
         one = ask(f"SELECT min({duck.name(c)})::DOUBLE low, max({duck.name(c)})::DOUBLE high FROM {table.rows_sql} WHERE {spec.rows(d.get('where'), table.columns)}")[0][0]
         low, high = one["low"] or 0, one["high"] or 0
-        if out := [[c, op, end] for op, end, far in (("<", HUGE, high >= HUGE), (">", -HUGE, low <= -HUGE)) if far]:
+        if out := [[c, op, end] for op, end, far in (("<", columns.HUGE, high >= columns.HUGE), (">", -columns.HUGE, low <= -columns.HUGE)) if far]:
             raise duck.DataError(f"{c} goes from {num(low)} to {num(high)}, and numbers that far from 0 mostly stand for a missing value. "
                                  f'To leave them out add to "where": {", ".join(map(json.dumps, out))}.')
 

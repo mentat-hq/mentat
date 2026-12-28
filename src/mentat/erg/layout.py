@@ -15,9 +15,9 @@ from .columns import MANY
 from .data import Table
 
 _DATE = {"date", "time", "dt", "ts", "timestamp", "datetime", "day", "at", "on"}
-_ROLE = {"tool", "tools", "eqp", "equipment", "machine", "chamber", "recipe", "id", "name", "entity", "operator", "used"}
-_FIRST = {"in", "start", "started", "begin", "from"}
-_LAST = {"out", "end", "ended", "finish", "finished", "stop", "to"}
+ROLE = {"tool", "tools", "eqp", "equipment", "machine", "chamber", "recipe", "id", "name", "entity", "operator", "used"}
+START = {"in", "start", "started", "begin", "from"}
+END = {"out", "end", "ended", "finish", "finished", "stop", "to"}
 _MEASURED = {"meas", "measure", "measured", "measurement", "test", "tested", "result", "sample", "sampled", "value", "val"}
 _BUSINESS = {"created", "updated", "modified", "inserted", "loaded", "released", "received", "shipped", "packed", "delivered", "planned", "due", "ordered", "expiry", "expires", "expired"}  # dates of the whole row
 _WORD = re.compile(r"[^\W\d_]+|\d+")
@@ -57,11 +57,15 @@ def _short(names: list[str], most: int = 12) -> str:
     return ", ".join(names[:most]) + (f" and {len(names) - most:,} more" if len(names) > most else "")
 
 
+def words(name: str) -> list[str]:
+    return [w.lower() for w in _WORD.findall(re.sub(r"([a-z])([A-Z])", r"\1 \2", name))]
+
+
 def key(name: str) -> tuple[tuple[str, ...], str]:
     """What a name is about, without the words for date, tool and start or end; and which of the two it is."""
-    words = [w.lower() for w in _WORD.findall(re.sub(r"([a-z])([A-Z])", r"\1 \2", name))]
-    side = "end" if _LAST & set(words) else "start" if _FIRST & set(words) else ""
-    return tuple(w.lstrip("0") or "0" if w.isdigit() else w for w in words if w not in _DATE | _ROLE | _FIRST | _LAST), side
+    said = words(name)
+    side = "end" if END & set(said) else "start" if START & set(said) else ""
+    return tuple(w.lstrip("0") or "0" if w.isdigit() else w for w in said if w not in _DATE | ROLE | START | END), side
 
 
 def _stem(words: tuple[str, ...]) -> tuple[str, ...]:
@@ -134,20 +138,22 @@ def read(table: Table, ask: Callable, answered: str = "") -> Layout:
 
 def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tuple[str | None, int, list[str]]:
     """The coarsest name inside which nearly all steps stay the same, and which columns don't. The readings of one unit resemble
-    each other, so they count once. Numbers that may be names have no say in it: a tablet's number differs inside a batch."""
+    each other, so they count once. Numbers that may be names have no say in it, since a tablet's number differs inside a batch.
+    Only where all tools are numbers they are asked, and then half of them may differ."""
     ids = [c for c, about in table.columns.items() if (about.kind != "time" and about.kind != "number" or about.whole)
            and about.different >= 20 and table.rows / about.different >= UNIT]
+    told, part = (steps, 1 / 5) if steps else (coded, 1 / 2)
     for c in sorted(ids, key=lambda c: table.columns[c].different)[:12]:
-        few = [s for s in steps[::max(1, len(steps) // 200)] if s != c]  # 200 steps tell it as well as 5,000
+        few = [s for s in told[::max(1, len(told) // 200)] if s != c]  # 200 steps tell it as well as 5,000
         others = few + [s for s in [*steps, *coded] if s != c and s not in few]
         units, differ = 0, []
         for i in [*range(0, len(few), 100), *range(len(few), len(others), 100)]:
-            if i == len(few) and len(differ) > len(few) / 5:
+            if i == len(few) and len(differ) > len(few) * part:
                 break
             some = [duck.name(s) for s in others[i:min(i + 100, len(few)) if i < len(few) else i + 100]]
             row = ask(f"""SELECT count(*) units, [{", ".join(f"avg((lo{j} = hi{j})::INT)" for j in range(len(some)))}] same
               FROM (SELECT {", ".join(f"min({s}) lo{j}, max({s}) hi{j}" for j, s in enumerate(some))} FROM {table.rows_sql} WHERE {duck.name(c)} IS NOT NULL GROUP BY {duck.name(c)})""")[0][0]
             units, differ = row["units"], differ + [s for s, same in zip(others[i:], row["same"]) if (same or 0) < 0.99]
-        if few and len(set(differ) & set(few)) <= len(few) / 5:
+        if few and len(set(differ) & set(few)) <= len(few) * part:
             return c, units, differ
     return None, table.rows, []

@@ -15,7 +15,7 @@ from . import duck, search
 from .layout import Layout
 
 LEAST = 200  # batches, with fewer a slide can't be told from wandering
-MOST = 2000  # from more every k-th is taken
+MOST = 2000  # from more one is drawn out of every k
 BLOCKS = 20
 SIZE = 1.5  # spreads from the start of the slide to the end, at least
 REST = 2.0  # what the stretches may lie off the course, against 1 by chance alone
@@ -42,7 +42,8 @@ def find(rows: str, layout: Layout, y: str, ask: Callable, leave: tuple[str, ...
     date = layout.dates.get(y) or layout.row_date
     base = f"""CREATE TEMP TABLE unit AS SELECT k, y, day, row_number() OVER (ORDER BY day, begun) - 1 u FROM (SELECT k, avg(y)::DOUBLE y, min(day) AS day, min(num) AS begun FROM
       (SELECT {unit} k, {_without(y, known)} y, {duck.name(date) if date else 'NULL::TIMESTAMP'} AS day, row_number() OVER () AS num FROM {rows}) WHERE y IS NOT NULL AND k IS NOT NULL{' AND day IS NOT NULL' if date else ''} GROUP BY k);
-      DELETE FROM unit WHERE u % (SELECT greatest(1, ceil(count(*) / {MOST}.0))::INT FROM unit) <> 0;"""
+      CREATE TEMP TABLE size AS SELECT count(*) of, greatest(1, ceil(count(*) / {MOST}.0))::BIGINT thin FROM unit;
+      DELETE FROM unit USING size WHERE NOT ({search.drawn('u', 'thin', 'of')});"""
     got = ask(f"{base} SELECT y, strftime(day, '%Y-%m-%d') AS day, u + 1 AS place FROM unit ORDER BY u")[-1]
     if len(got) < LEAST or not (course := _course([r["y"] for r in got])):
         return None
@@ -58,7 +59,7 @@ def find(rows: str, layout: Layout, y: str, ask: Callable, leave: tuple[str, ...
       FROM (SELECT *, row_number() OVER (ORDER BY u) - 1 p FROM unit);
       CREATE TEMP TABLE told (c INT, lev VARCHAR, x DOUBLE, h DOUBLE, v DOUBLE, p BIGINT);"""]
     for some in search._parts(every):
-        inner = ", ".join(f"{duck.name(every[i])} c{i}" for i in some)
+        inner = ", ".join(f"{duck.name(every[i]) if i < len(steps) else search.sane(every[i])} c{i}" for i in some)
         part = ", ".join(f"min(CAST(c{i} AS VARCHAR)) c{i}" if i < len(steps) else f"avg(c{i})::DOUBLE c{i}" for i in some)
         cells = ", ".join(f"{{c: {i}, lev: {f'coalesce(c{i}, {duck.text(search.EMPTY)})' if i < len(steps) else 'NULL::VARCHAR'}, x: {'NULL::DOUBLE' if i < len(steps) else f'c{i}'}}}" for i in some)
         sql.append(f"INSERT INTO told SELECT c, lev, x, h, v, p FROM (SELECT h, v, p, unnest([{cells}], recursive := true) FROM (SELECT k, {part} FROM (SELECT {unit} k, {inner} FROM {rows}) GROUP BY k) JOIN course USING (k));")
@@ -95,10 +96,10 @@ def _without(y: str, known: list[search.Find] | tuple) -> str:
             continue
         seen |= {f.column, *f.same}
         if f.line and not f.tools:
-            off += f" - coalesce({name} * {f.line.slope!r}::DOUBLE, 0)"
+            off += f" - coalesce({search.sane(f.column)} * {f.line.slope!r}::DOUBLE, 0)"
         elif f.test:
             off += f" - CASE coalesce(CAST({name} AS VARCHAR), {duck.text(search.EMPTY)}) {' '.join(f'WHEN {duck.text(t)} THEN {m!r}::DOUBLE' for t, m in f.test.means.items())} ELSE 0 END"
-    return f"({duck.name(y)}{off})"
+    return f"({search.sane(y)}{off})"
 
 
 def _course(y: list[float]) -> tuple[int, float, float, list[float], float, float, float] | None:

@@ -15,15 +15,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from . import duck, stats
-from .columns import UNIT
-from .layout import Layout, key
+from .columns import HUGE, UNIT
+from .layout import ROLE, Layout, key, words
 
 SHIFTS = 300
 NEAR = 10  # batches before and after that one is held against
 LEAST = 60  # batches, to search at all
 FEW = 3  # batches on a tool, to judge it
 TURNS = 20  # changes of tool along the way: with fewer it can't be told from time
-MOST = 20_000  # batches for the search; from more every k-th is taken
+MOST = 20_000  # batches for the search; from more one is drawn out of every k
 CELLS = 2_500_000  # batches times columns, about a minute: with over 125 columns fewer batches
 ORDERS = 500_000  # batches times dates to go by
 ROUND = 20  # tools that take turns: with more, fewer than 5% of the shifts look the same
@@ -46,7 +46,7 @@ class Tool:
     name: str
     units: int
     mean: float
-    gap: float  # to the others around the same time
+    gap: float  # to the others around the same time; its wild readings count as CLIP of its own spreads, or one of them would turn it round
     far: int  # of its batches, those that lie FAR from the ones around
     score: float
     p: float  # over all columns and tools searched
@@ -64,7 +64,8 @@ class Find:
     maybe: list[str] = field(default_factory=list)  # stronger finds that explain a part of it, and maybe all
     odd: Tool | None = None  # the tool with more far readings than the others, also where the usual level is the finding
     wild: bool = False  # the tool has more far readings than the others; else its usual level is off
-    behind: str = ""  # the stronger find that explains this one: with it held fixed nothing is left
+    behind: str = ""  # the stronger find that explains this one: with it and the others in `held` fixed nothing is left
+    held: list[str] = field(default_factory=list)
     units: int = 0  # for a number: batches where it is filled
     near: float = 0.0  # correlation of a number that nearly is the measurement: the same reading twice, or the main driver
 
@@ -77,7 +78,7 @@ class Result:
     finds: list[Find]  # the strongest first, the clear ones and the best of the rest
     turns: list[str]  # columns that change too seldom to be told from time
     visible: float  # the gap that a tool with a quarter of the batches needs to be found
-    of: int  # batches in all; more than `units` if only every k-th was taken
+    of: int  # batches in all; more than `units` if only one out of every k was taken
     far: int  # batches that lie FAR from the ones around them
     copies: list[tuple[str, float]]  # numbers that are the measurement again, with their correlation: no finds
     rounds: list[str]  # steps whose tools take turns so evenly (1, 2, 3, 1, 2, 3) that a shifted calendar looks the same: a cause there can be missed
@@ -91,7 +92,7 @@ def search(rows: str, layout: Layout, y: str, ask: Callable, leave: tuple[str, .
     steps = [c for c in [*layout.steps, *layout.coded] if c not in (y, *leave, *layout.split)]
     every = steps + [c for c in layout.numbers if c not in (y, *leave)]
     key = duck.name(layout.unit) if layout.unit else "row_number() OVER ()"
-    counted = ask(f"SELECT count(DISTINCT k) n FROM (SELECT {key} k, {duck.name(y)} y FROM {rows}) WHERE y IS NOT NULL")[0][0]["n"]
+    counted = ask(f"SELECT count(DISTINCT k) n FROM (SELECT {key} k, {sane(y)} y FROM {rows}) WHERE y IS NOT NULL")[0][0]["n"]
     dates = list(dict.fromkeys(layout.dates[c] for c in every if c in layout.dates))
     thin = max(1, -(-counted // min(MOST, max(1000, min(CELLS // max(1, len(every)), ORDERS // (len(dates) + 1))))))
     n = -(-counted // thin)
@@ -101,7 +102,7 @@ def search(rows: str, layout: Layout, y: str, ask: Callable, leave: tuple[str, .
     of = {c: dates.index(layout.dates[c]) + 1 if c in layout.dates else 0 for c in every}  # the order a column goes by, 0 is that of the row
     row = duck.name(layout.dates.get(y) or layout.row_date) if layout.dates.get(y) or layout.row_date else "NULL::TIMESTAMP"
     sql = [f"""CREATE TEMP TABLE unit AS SELECT k, y, day, (place // {thin})::INT u FROM (SELECT *, row_number() OVER (ORDER BY day, begun) - 1 place FROM
-      (SELECT k, avg(y)::DOUBLE y, min(day) AS day, min(num) AS begun FROM (SELECT {key} k, {duck.name(y)} y, {row} AS day, row_number() OVER () AS num FROM {rows}) WHERE y IS NOT NULL AND k IS NOT NULL GROUP BY k)) WHERE place % {thin} = 0;
+      (SELECT k, avg(y)::DOUBLE y, min(day) AS day, min(num) AS begun FROM (SELECT {key} k, {sane(y)} y, {row} AS day, row_number() OVER () AS num FROM {rows}) WHERE y IS NOT NULL AND k IS NOT NULL GROUP BY k)) WHERE {drawn('place', str(thin), str(counted))};
       CREATE TEMP TABLE path AS SELECT 0 o, u, u pos FROM unit;
       CREATE TEMP TABLE told (c INT, o INT, u INT, lev VARCHAR, x DOUBLE);"""]
     for some in _parts(dates):
@@ -110,19 +111,19 @@ def search(rows: str, layout: Layout, y: str, ask: Callable, leave: tuple[str, .
         sql.append(f"""INSERT INTO path SELECT o, u, row_number() OVER (PARTITION BY o ORDER BY d, u) - 1 FROM (SELECT o, u, coalesce(last_value(d IGNORE NULLS) OVER
           (PARTITION BY o ORDER BY u), first_value(d IGNORE NULLS) OVER (PARTITION BY o ORDER BY u ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)) d FROM (SELECT u, unnest([{", ".join(f"{{o: {i + 1}, d: d{i}::TIMESTAMP}}" for i in some)}], recursive := true) FROM (SELECT k, {part} FROM (SELECT {key} k, {cells} FROM {rows}) GROUP BY k) JOIN unit USING (k)));""")
     for some in _parts(every):
-        inner = ", ".join(f"{duck.name(every[i])} c{i}" for i in some)
+        inner = ", ".join(f"{duck.name(every[i]) if i < len(steps) else sane(every[i])} c{i}" for i in some)
         part = ", ".join(f"min(CAST(c{i} AS VARCHAR)) c{i}" if i < len(steps) else f"avg(c{i})::DOUBLE c{i}" for i in some)
         cells = ", ".join(f"{{c: {i}, o: {of[every[i]]}, lev: {f'coalesce(c{i}, {duck.text(EMPTY)})' if i < len(steps) else 'NULL::VARCHAR'}, x: {'NULL::DOUBLE' if i < len(steps) else f'c{i}'}}}" for i in some)
         sql.append(f"INSERT INTO told SELECT c, o, u, lev, x FROM (SELECT u, unnest([{cells}], recursive := true) FROM (SELECT k, {part} FROM (SELECT {key} k, {inner} FROM {rows}) GROUP BY k) JOIN unit USING (k));")
     about = f"PRECEDING AND {NEAR} FOLLOWING EXCLUDE CURRENT ROW"
     sums, shifts = ", ".join(f"sum(w * s{i})" for i in range(len(offsets))), ", ".join(f"vs[(pos + {off}) % {n} + 1] s{i}" for i, off in enumerate(offsets))
     twice = ", ".join(f"({i}, {every.index(c)})" for i, c in enumerate(every) if every.index(c) != i) or "(-1, -1)"  # press 1 to 5 is searched as tools and as a number
-    kin = ", ".join(str(i) for i, c in enumerate(every) if _about(y) and _about(c) == _about(y)) or "-1"
+    kin = ", ".join(str(i) for i, c in enumerate(every) if _again(y, c)) or "-1"
     mixed = ", ".join(["vs[pos + 1] s0", *(f"vs[ps[{i}]] s{i}" for i in range(1, len(offsets)))])
     sql.append(f"""CREATE TEMP TABLE raw AS SELECT o, u, pos, y - median(y) OVER (PARTITION BY o ORDER BY pos ROWS BETWEEN {NEAR} {about}) d FROM path JOIN unit USING (u);
-      CREATE TEMP TABLE line AS SELECT o, u, pos, d, far, v - avg(v) OVER (PARTITION BY o) v, f - avg(f) OVER (PARTITION BY o) f FROM
-        (SELECT * EXCLUDE (v), v - coalesce(avg(v) OVER near, 0) v, far::INT - coalesce(avg(far::INT) OVER near, 0) f FROM (SELECT o, u, pos, d, wide > 0 AND abs(d - middle) > {FAR / CLIP} * wide far, CASE WHEN wide > 0 THEN least(greatest(d, middle - wide), middle + wide) ELSE d END v
-         FROM raw JOIN (SELECT o, median(d) middle, {CLIP} * coalesce(nullif(1.4826 * mad(d), 0), (quantile_cont(d, 0.9) - quantile_cont(d, 0.1)) / 2.56) wide FROM raw GROUP BY o) USING (o)) WINDOW near AS (PARTITION BY o ORDER BY pos ROWS BETWEEN {NEAR} {about}));
+      CREATE TEMP TABLE line AS SELECT o, u, pos, d, wide, far, v - avg(v) OVER (PARTITION BY o) v, f - avg(f) OVER (PARTITION BY o) f FROM
+        (SELECT * EXCLUDE (v), v - coalesce(avg(v) OVER near, 0) v, far::INT - coalesce(avg(far::INT) OVER near, 0) f FROM (SELECT o, u, pos, d, wide, wide > 0 AND abs(d - middle) > {FAR / CLIP} * wide far, CASE WHEN wide > 0 THEN least(greatest(d, middle - wide), middle + wide) ELSE d END v
+         FROM raw JOIN (SELECT o, median(d) middle, {_wide('d')} wide FROM raw GROUP BY o) USING (o)) WINDOW near AS (PARTITION BY o ORDER BY pos ROWS BETWEEN {NEAR} {about}));
       CREATE TEMP TABLE spread AS SELECT 0 kind, o, stddev_pop(v) sd FROM line GROUP BY o UNION ALL SELECT unnest([1, 2]), o, stddev_pop(f) FROM line GROUP BY o HAVING sum(far::INT) >= {WILD};
       CREATE TEMP TABLE cell AS SELECT *, sum(turn) OVER (PARTITION BY c) < {TURNS} seldom FROM (SELECT c, o, u, pos, lev, x, e,
           CASE WHEN lev IS NOT NULL THEN 1 ELSE coalesce((place - avg(place) OVER one) / nullif(stddev_pop(place) OVER one * sqrt(count(x) OVER one / {n}.0), 0), 0) END w,
@@ -140,12 +141,15 @@ def search(rows: str, layout: Layout, y: str, ask: Callable, leave: tuple[str, .
         SELECT kind, c, lev, i, abs(r) * sqrt({n - 2} / greatest(1 - r * r, 1e-12)) t FROM r WHERE r IS NOT NULL AND (kind = 0 OR r > 0);
       CREATE TEMP TABLE highest AS SELECT kind, i, max(t) t FROM scored WHERE i > 0 GROUP BY kind, i;
       CREATE TEMP TABLE first AS SELECT c, max(t) t FROM scored WHERE i = 0 GROUP BY c;
-      CREATE TEMP TABLE close AS SELECT c, coalesce(CASE WHEN min(x) < max(x) AND min(y) < max(y) THEN corr(y, x) END, 0) whole, coalesce(CASE WHEN min(e) < max(e) AND min(v) < max(v) THEN corr(v, e) END, 0) own FROM
-          (SELECT c, u, o, x, e FROM cell WHERE lev IS NULL AND c IN (SELECT c FROM first WHERE c >= {len(steps)} ORDER BY t DESC, c LIMIT {5 * KEPT}))
-          JOIN line USING (o, u) JOIN unit USING (u) WHERE x IS NOT NULL GROUP BY c;
+      CREATE TEMP TABLE led AS SELECT c FROM first WHERE c >= {len(steps)} ORDER BY t DESC, c LIMIT {5 * KEPT};
+      CREATE TEMP TABLE tame AS SELECT c, o, u, x, CASE WHEN wide > 0 THEN least(greatest(e, middle - wide), middle + wide) ELSE e END e FROM cell JOIN
+          (SELECT c, median(e) middle, {_wide('e')} wide FROM cell WHERE lev IS NULL AND c IN (FROM led) GROUP BY c) USING (c) WHERE lev IS NULL;
+      CREATE TEMP TABLE close AS SELECT c, coalesce(CASE WHEN min(x) < max(x) AND min(y) < max(y) THEN corr(y, x) END, 0) whole, coalesce(CASE WHEN min(e) < max(e) AND min(v) < max(v) THEN corr(v, e) END, 0) own FROM tame JOIN line USING (o, u) JOIN unit USING (u) WHERE x IS NOT NULL GROUP BY c;
       CREATE TEMP TABLE copy AS SELECT c, CASE WHEN 1 - whole * whole < 1e-4 THEN whole ELSE own END r FROM close WHERE 1 - whole * whole < 1e-4 OR abs(own) >= {SAME} AND c IN ({kin});
-      CREATE TEMP TABLE best AS SELECT c FROM first WHERE c NOT IN (SELECT c FROM copy) AND c NOT IN (SELECT a FROM (VALUES {twice}) two(b, a) JOIN copy ON c = b)
+      CREATE TEMP TABLE best AS SELECT c FROM first WHERE (c < {len(steps)} OR c IN (FROM led)) AND c NOT IN (SELECT c FROM copy) AND c NOT IN (SELECT a FROM (VALUES {twice}) two(b, a) JOIN copy ON c = b)
         QUALIFY row_number() OVER (PARTITION BY c < {len(steps)} ORDER BY t DESC, c) <= {KEPT};
+      CREATE TEMP TABLE mild AS SELECT c, u, CASE WHEN own_wide > 0 THEN least(greatest(d, middle - own_wide), middle + own_wide) ELSE d END d FROM cell JOIN line USING (o, u) JOIN
+          (SELECT c, lev, median(d) middle, coalesce(nullif({CLIP} * 1.4826 * mad(d), 0), any_value(line.wide)) own_wide FROM cell JOIN line USING (o, u) WHERE lev IS NOT NULL AND c IN (FROM best) GROUP BY c, lev) USING (c, lev);
       CREATE TEMP TABLE said AS SELECT kind, c, lev, t, least(1, (SELECT least(2, count(DISTINCT kind)) FROM highest) * (1 + (SELECT greatest(count(*) FILTER (h.kind = s.kind), count(*) FILTER (h.kind = 2 * s.kind AND s.kind > 0)) FROM highest h WHERE h.t >= s.t)) / {len(offsets)}.0)::DOUBLE p FROM scored s WHERE i = 0 AND kind < 2 AND c IN (SELECT c FROM best);
       CREATE TEMP TABLE term AS SELECT *, row_number() OVER (ORDER BY c, lev) id FROM (SELECT c, lev, row_number() OVER (PARTITION BY c ORDER BY t DESC, lev) = 1 top FROM said WHERE kind = 0 QUALIFY top OR p < {stats.LIMIT});
       CREATE TEMP TABLE held AS SELECT id, u, w FROM cell JOIN term ON cell.c = term.c AND cell.lev IS NOT DISTINCT FROM term.lev;
@@ -154,18 +158,46 @@ def search(rows: str, layout: Layout, y: str, ask: Callable, leave: tuple[str, .
         (SELECT list(c ORDER BY c) FROM (SELECT c, {", ".join(f"avg((lev = l{b})::INT) a{b}" for b in range(1, ROUND + 1))} FROM (SELECT c, lev, {", ".join(f"lag(lev, {b}) OVER one l{b}" for b in range(1, ROUND + 1))}
           FROM cell WHERE lev IS NOT NULL AND NOT seldom AND pos < 400 WINDOW one AS (PARTITION BY c ORDER BY pos)) GROUP BY c) WHERE greatest({", ".join(f"a{b}" for b in range(2, ROUND + 1))}) >= greatest(0.9, a1 + 0.1)) rounds;
       SELECT * FROM said;
-      SELECT c, lev, count(*) n, avg(y)::DOUBLE mean, avg(d - middle)::DOUBLE v, coalesce(var_samp(d), 0)::DOUBLE var, stddev_samp(line.v)::DOUBLE sv, stddev_samp(e)::DOUBLE sx, CASE WHEN min(e) < max(e) AND min(line.v) < max(line.v) THEN corr(line.v, e) END r, sum(far::INT)::INT far, any_value(own) own
-        FROM cell JOIN line USING (o, u) JOIN (SELECT o, avg(d) middle FROM line GROUP BY o) USING (o) JOIN unit USING (u) LEFT JOIN close USING (c) WHERE c IN (SELECT c FROM best) AND (lev IS NOT NULL OR x IS NOT NULL) GROUP BY 1, 2;
+      SELECT c, lev, count(*) n, avg(y)::DOUBLE mean, avg(mild.d)::DOUBLE v, coalesce(var_samp(mild.d), 0)::DOUBLE var, stddev_samp(line.v)::DOUBLE sv, stddev_samp(tame.e)::DOUBLE sx, CASE WHEN min(tame.e) < max(tame.e) AND min(line.v) < max(line.v) THEN corr(line.v, tame.e) END r, sum(line.v * w) ranks, sum(far::INT)::INT far, any_value(own) own
+        FROM cell JOIN line USING (o, u) JOIN unit USING (u) LEFT JOIN close USING (c) LEFT JOIN tame USING (c, u) LEFT JOIN mild USING (c, u) WHERE c IN (SELECT c FROM best) AND (lev IS NOT NULL OR cell.x IS NOT NULL) GROUP BY 1, 2;
       SELECT id, term.c, term.lev, top, any_value(o) o, sum(w)::DOUBLE / {n} mean FROM term JOIN cell ON cell.c = term.c AND cell.lev IS NOT DISTINCT FROM term.lev GROUP BY ALL ORDER BY id;
       SELECT a.id a, b.id b, sum(a.w * b.w)::DOUBLE / {n} s FROM held a JOIN held b USING (u) WHERE a.id <= b.id GROUP BY 1, 2;
       SELECT id, o, sum(w * v)::DOUBLE / {n} s, any_value(sd) sd FROM held JOIN line USING (u) JOIN spread USING (o) WHERE kind = 0 GROUP BY 1, 2;""")
     return _result(n, counted, len(offsets) - 1, every, *ask(sql)[-6:])
 
 
+def sane(column: str) -> str:
+    """A number as SQL. One 1e308 leaves no mean and no spread, so it counts as empty."""
+    return f"CASE WHEN abs({duck.name(column)}) < {HUGE!r} THEN {duck.name(column)} END"
+
+
+def drawn(place: str, thin: str, of: str) -> str:
+    """One batch out of every `thin`, as SQL. Always the first one would be the same chamber each time, where two take turns."""
+    return f"{place} % {thin} = (hash({place} // {thin}) % least({thin}, {of} - {place} // {thin} * {thin})::UBIGINT)::BIGINT"
+
+
+def _wide(d: str) -> str:
+    """CLIP spreads, as SQL. Where nearly all are equal, a usual one of the others counts as the spread."""
+    return f"{CLIP} * coalesce(nullif(1.4826 * mad({d}), 0), nullif((quantile_cont({d}, 0.9) - quantile_cont({d}, 0.1)) / 2.56, 0), median(abs({d})) FILTER ({d} <> 0))"
+
+
+def _line(r: dict) -> stats.Line | None:
+    """None if there are too few values, or if the ranks, which the score goes by, say the other direction."""
+    if r["n"] < 3 or r["r"] is None or not r["sx"] or not r["sv"] or r["r"] * r["ranks"] <= 0:
+        return None
+    return stats.line(r["n"], r["sx"], r["sv"], r["r"])
+
+
 def _about(name: str) -> set[str]:
-    """What is measured: hardness_kg and "mean hardness" are hardness, but zone 2 isn't zone 3 and a target is a number of its own."""
+    """What is measured: hardness_kg and "mean hardness" are hardness, but zone 2 isn't zone 3 and a target is a number of its own.
+    So is a temp_chamber beside a temp."""
     said = {w for w in key(name)[0] if w not in _PLAIN and not UNIT.fullmatch(w)}
-    return said if any(not w.isdigit() for w in said) else set()
+    return said | set(words(name)) & ROLE if any(not w.isdigit() for w in said) else set()
+
+
+def _again(a: str, b: str) -> bool:
+    """Whether two columns measure the same by their names. "hardness in" may be hardness in inches, but temp_in is no copy of temp_out."""
+    return bool(_about(a)) and _about(a) == _about(b) and {key(a)[1], key(b)[1]} != {"start", "end"}
 
 
 def _parts(names: list[str]) -> list[list[int]]:
@@ -189,8 +221,10 @@ def _result(n: int, of: int, shifts: int, every: list[str], about: list[dict], s
         if mine[0]["lev"] is None:
             r = mine[0]
             t, p = said[0, c, None]
-            finds[c] = Find(every[c], p, t, [], line=stats.line(r["n"], r["sx"], r["sv"], r["r"]) if r["r"] is not None and r["sx"] and r["sv"] else None, units=r["n"], near=r["own"] if abs(r["own"] or 0) >= SAME else 0.0)
+            finds[c] = Find(every[c], p, t, [], line=_line(r), units=r["n"], near=r["own"] if abs(r["own"] or 0) >= SAME else 0.0)
             continue
+        middle = math.fsum(r["n"] * r["v"] for r in mine) / sum(r["n"] for r in mine)
+        mine = [r | {"v": r["v"] - middle} for r in mine]
         kinds = [k for k in (0, 1) if any((k, c, r["lev"]) in said for r in mine)]
         kind = min(kinds, key=lambda k: (min(p for (a, b, _), (_, p) in said.items() if (a, b) == (k, c)), k))
         by = {k: sorted((Tool(r["lev"], r["n"], r["mean"], r["v"] * n / (n - r["n"]), r["far"], *said[k, c, r["lev"]]) for r in mine if (k, c, r["lev"]) in said),
@@ -243,10 +277,10 @@ def _hold(n: int, cut: float, every: list[str], finds: dict[int, Find], order: l
             left = alone(mine, [t for ts in others.values() for t in ts], calendars)
             back = alone(top[near], [t for h, ts in others.items() if h != near and every[h] not in finds[near].same for t in ts] + terms_of, calendars)
             if left < NOTHING <= back:
-                f.behind = every[near]
+                f.behind, f.held = every[near], [every[h] for h in others if h != near]
                 continue
             if back < NOTHING <= left:
-                finds[near].behind = f.column
+                finds[near].behind, finds[near].held = f.column, [every[h] for h in others if h != near and every[h] not in finds[near].same]
                 del held[near]
             elif min(left, back) < cut and alike(top[near], mine) > 0.3:
                 f.maybe.append(every[near])
