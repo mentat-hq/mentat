@@ -9607,7 +9607,8 @@
     "terminal": { name: "Terminal", icon: "prompt", open: openTerminal, ring: "#term", act: "terminal" },
     "project-files": { name: "Files", icon: "file", open: showFiles, ring: "#left .tree", act: "files" },
     "approved-from-cards": setting("action:rules"),
-    "other-agents": setting("otherAgents.claude"),
+    "other-agents": { ...setting("otherAgents"), ring: '[id^="set-otherAgents."]' },
+    // the first one that is on this computer
     "sietch": setting("info:sandbox"),
     "terminal-suggestions": setting("suggest"),
     "try-pr": setting("action:try_pr"),

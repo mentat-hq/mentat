@@ -214,10 +214,11 @@ def test_the_sites_go_to_the_agent_and_its_answer_to_the_page(host):  # noqa: F8
 
 
 def test_whats_new_opens_rows_that_are_there(host):  # noqa: F811
+    settings.save({"otherAgents": {"codex": "ask"}})
     ask(host, {"type": "ready"})
     raw = (Path(__file__).parent.parent / "ui/src/app/places.ts").read_text(encoding="utf-8")
     keys = set(re.findall(r'setting\("([^"]+)"\)', raw))
-    assert len(keys) == 7 and keys <= rows(host).keys()
+    assert len(keys) == 7 and all(key in rows(host) or any(row.startswith(key + ".") for row in rows(host)) for key in keys)
 
 
 def test_the_update_check_and_the_way_back(host, monkeypatch):  # noqa: F811

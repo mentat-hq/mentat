@@ -193,6 +193,9 @@ class Engine:
         if __version__ not in self.host.state.names(SEEN):
             self.reading = True
             self.host.state.mark(SEEN, __version__, True)
+        from . import websettings
+        if any(n.get("where") == "other-agents" for n in news["notes"]) and not websettings.has_agents():  # no row to open
+            news = {**news, "notes": [{**n, "where": ""} if n.get("where") == "other-agents" else n for n in news["notes"]]}
         self.host.publish({"type": "news", "id": m.get("id"), **news, "version": __version__, "page": updates.notes(), "opened": self.host.state.names(OPENED)})
 
     def now(self) -> None:

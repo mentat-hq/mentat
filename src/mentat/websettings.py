@@ -213,7 +213,7 @@ class Settings:
         if key.startswith(AGENT):  # one that isn't on this computer shows only if it was chosen before
             name, default = key.removeprefix(AGENT), other_agents.CHOICES[0]
             value = now["otherAgents"].get(name, default)
-            if value == default and not other_agents.installed(name):
+            if not _shown(name, value):
                 return None
             return {**spec, "options": [{"value": v, "about": ITS_OWN if v == "allow" and other_agents.asks_first(name) else MAY_START[v]} for v in other_agents.CHOICES], "value": value, "defaultValue": default,
                     "userSet": value != default, "workspaceSet": False}
@@ -335,6 +335,16 @@ def _checked(key: str, value):
     if not settings._valid(s, value) or isinstance(value, str) and (len(value) > 200 or not value.isprintable()):
         raise ValueError("mentat doesn't know that value")
     return None if value == s.default else value
+
+
+def _shown(name: str, value: str) -> bool:
+    return value != other_agents.CHOICES[0] or other_agents.installed(name)
+
+
+def has_agents() -> bool:
+    """Whether Settings has a row for any AI agent (Settings.row)."""
+    chosen = settings.load()["otherAgents"]
+    return any(_shown(name, chosen.get(name, other_agents.CHOICES[0])) for name in other_agents.AGENTS)
 
 
 def _editors() -> list[tuple[str, str]]:

@@ -15108,8 +15108,8 @@
     clearTimeout(statusTimer);
     statusTimer = window.setTimeout(() => el.classList.remove("on"), 1600);
   }
-  function focusRow(key) {
-    const tab2 = sectionOf(key);
+  function focusRow(want) {
+    const key = s2.rows[want] ? want : Object.keys(s2.rows).find((k) => k.startsWith(want + ".")) ?? want, tab2 = sectionOf(key);
     if (!tab2) return;
     showTab(partsOf(layout().find((sec) => sec.id === tab2)).length > 1 ? tab2 + "/" + partOf(key) : tab2);
     const el = document.getElementById("set-" + key);

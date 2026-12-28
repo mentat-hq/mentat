@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import cli, engine, release, updates, webengine
+from mentat import cli, engine, release, settings, updates, webengine
 from test_webhost import answer, host, until  # noqa: F401  (host is a fixture)
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -185,6 +185,19 @@ def test_what_is_new_opens_on_the_page_and_the_notice_stays_as_the_way_back(host
     until(lambda: notices(host, "now") and notices(host, "now")[-1].get("gone"))
     monkeypatch.setattr(updates, "news", lambda: None)
     assert answer(host, "news", {"type": "news", "id": "p3"})["notes"] == []
+
+
+def test_a_note_about_ai_agents_opens_nothing_where_none_is_installed(host, monkeypatch):  # noqa: F811
+    monkeypatch.delenv("MENTAT_SETTINGS")
+    note = {"topic": "x", "kind": "better", "top": False, "title": "X", "text": "", "points": [], "where": "other-agents", "pull": 0}
+    monkeypatch.setattr(updates, "news", lambda: {"version": "", "date": "", "security": False, "notes": [note]})
+    where = lambda i: answer(host, "news", {"type": "news", "id": i})["notes"][0]["where"]  # noqa: E731
+    monkeypatch.setattr("mentat.other_agents.installed", lambda name: name == "codex")
+    assert where("p1") == "other-agents"
+    monkeypatch.setattr("mentat.other_agents.installed", lambda name: False)
+    assert where("p2") == "" and note["where"] == "other-agents"
+    settings.save({"otherAgents": {"agy": "ask"}})  # chosen before: its row is there
+    assert where("p3") == "other-agents"
 
 
 def test_what_is_new_was_opened_so_the_next_start_says_nothing(host, monkeypatch):  # noqa: F811

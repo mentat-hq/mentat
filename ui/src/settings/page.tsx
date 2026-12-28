@@ -124,8 +124,10 @@ function flashStatus(t: string): void {
   statusTimer = window.setTimeout(() => el.classList.remove("on"), 1600);
 }
 
-function focusRow(key: string): void {
-  const tab = sectionOf(key);
+function focusRow(want: string): void {
+  // One row for each AI agent on this computer: "otherAgents" is the first of them.
+  const key = s.rows[want] ? want : Object.keys(s.rows).find((k) => k.startsWith(want + ".")) ?? want,
+    tab = sectionOf(key);
   if (!tab) return;
   showTab(partsOf(layout().find((sec) => sec.id === tab)!).length > 1 ? tab + "/" + partOf(key) : tab);
   const el = document.getElementById("set-" + key);
