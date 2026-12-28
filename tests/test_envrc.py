@@ -100,10 +100,23 @@ def test_a_program_left_running(direnv):
 def test_a_long_text_takes_no_time(direnv):
     _, proj = direnv
     start = time.process_time()
-    for text in ("\n" * 200_000, "(" * 200_000, "a=1 " * 50_000, ";\"" * 60_000, "$(" * 100_000, "source " * 28_000, "then " * 40_000, " " * 200_000, "for a in " * 22_000):
+    for text in ("\n" * 200_000, "(" * 200_000, "a=1 " * 50_000, ";\"" * 60_000, "$(" * 100_000, "source " * 28_000, "then " * 40_000, " " * 200_000, "! " * 100_000, "a={ " * 50_000, "`" * 200_000, "{ ! " * 50_000, "\"" * 200_000, "for a in " * 22_000):
         (proj / "d.sh").write_text(text)
         envrc._loads(proj / ".envrc", [proj])
     assert time.process_time() - start < 10
+
+
+def test_a_folder_that_joins_later(direnv):
+    home, proj = direnv
+    (proj.parent / "shared").mkdir()
+    (proj.parent / "shared/e.sh").touch()
+    (proj / ".envrc").write_text("source ../shared/e.sh\nsource d.sh\n")
+    allow(home, proj / ".envrc")
+    envrc.WATCH.hold([proj])
+    envrc.WATCH.hold([proj, proj.parent / "shared"])
+    assert envrc.WATCH.said() == "" and envrc.allowed(proj / ".envrc")
+    (proj.parent / "shared/e.sh").write_text("x")
+    assert "e.sh" in envrc.WATCH.said() and not envrc.allowed(proj / ".envrc")
 
 
 def test_the_home_folder_as_the_project(direnv):

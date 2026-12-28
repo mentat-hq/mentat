@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-_START = r"""(?:^|[;&|({`!]|\b(?:then|do|else|if|elif|while|until)[ \t])[ \t]*(?:(?:builtin|command|exec|eval|env|time|strict_env|!)[ \t]+|\w+=[^\s;&|()]*[ \t]+)*"""
+_START = r"""(?:^|[;&|({`!]|\b(?:then|do|else|if|elif|while|until)[ \t])[ \t]*(?:(?:builtin|command|exec|eval|env|time|strict_env|!)[ \t]+|\w+=[^\s;&|()]*[ \t]+){0,8}"""
 _WORD = r"""((?:"[^"\n]*"|'[^'\n]*'|\\.|[^\s;&|<>(){}`"'\\])+)"""
 _LOADS = re.compile(_START + r"(source|\.|source_env|source_env_if_exists)[ \t]+(?:--[ \t]+)?" + _WORD, re.M)
 _UP = re.compile(_START + r"(source_up|source_up_if_exists)(?![\w./])(?:[ \t]+" + _WORD + ")?", re.M)
@@ -162,7 +162,11 @@ class _Watch:
                 self.seen, self.zones = {}, set()
             self.at = time.monotonic()
             home = Path(os.path.realpath(Path.home()))  # as a project, commands can only read in it
-            self.zones |= {z for z in map(Path, map(os.path.realpath, zones)) if z != home and z not in home.parents}
+            more = {z for z in map(Path, map(os.path.realpath, zones)) if z != home and z not in home.parents} - self.zones
+            if more:
+                self.look()
+                self.zones |= more
+                self.seen = {e: {**self._loaded(e), **was} for e, was in self.seen.items()}  # new to look at, not changed
             self._more()
             if self.thread is None and _allowances():
                 self.thread = threading.Thread(target=self._wait, daemon=True)
