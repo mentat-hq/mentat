@@ -190,8 +190,10 @@ def how_to_ask(ui) -> str:
     """For Hands-off's part of the prompt: the installed agents that the person's settings let it start, and the form of
     the command that allowed() takes. "" when there are none, so nobody else's prompt changes."""
     can = [f"{AGENTS[n]}: `{how} \"QUESTION\"`" for n, how in _ASKED.items() if choice(ui, n) != "reject" and installed(n) and _installed(ui, n)]
+    free = [AGENTS[n] for n in _ASKED if choice(ui, n) == "allow" and installed(n) and _installed(ui, n)]
+    runs = f"That command runs without a yes for {' and '.join(free)}, also after other commands were skipped. " if free else ""
     return ("\nOTHER AI AGENTS on this computer: " + "; ".join(can) + ". Only when the user asks for one by name, ask it with run_command: "
-            "exactly that command, no other options. Write the question on one line in double quotes, without \" $ ` or \\ in it. "
+            "exactly that command, no other options. " + runs + "Write the question on one line in double quotes, without \" $ ` or \\ in it. "
             "The agent works in the project's folder and reads its files itself, so name them in the question. Then tell the user what it answered.") if can else ""
 
 

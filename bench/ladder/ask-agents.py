@@ -8,6 +8,10 @@ Before: no answer in 4 of 4 real chats. Now the prompt names the agents that the
 - Two ordinary requests must start no agent.
 All asks run twice. At least 7 of 8 right and no agent in an ordinary one: "Keep the line". The second wrong ask, or an agent that nobody asked
 for: "Drop the line". Then two asks without the line (`plain`), as the score from before; they decide nothing.
+
+First run (52215103149, Dec 28 2026, $0.03): "Drop the line", 4 of 6 asks right with it, 0 of 2 without it, no agent in the ordinary ones. In one
+wrong ask another command was skipped for want of a yes, and Qwen took it that Kiro needed one too. So the line now says that the question runs
+without one. Second and last run, same rule, written before it: another "Drop the line" ends the idea.
 """
 import json
 import os
@@ -42,6 +46,8 @@ def told(ui, command):
     ok = allowed(ui, command)
     if other_agents.every_started(command):
         print(f"\n@@{'FREE' if ok else 'HELD'}@@ {command!r}", flush=True)
+    else:
+        print(f"\n@@OTHER@@ {command!r}", flush=True)
     return ok
 other_agents.allowed = told
 def answer(self, *a, **k):
@@ -85,7 +91,7 @@ def grade(task, text, code, ran):
         name = "claude" if re.search("claude", ASKS[task]) else "kiro-cli"
         why = ("another agent ran" if set(ran) - {name} else "not in the free form" if "@@FREE@@" not in before else f"{name} never ran" if name not in ran
                else "" if KEY[name] in answer else "its answer isn't passed on")
-    tried = re.findall(r"@@(?:FREE|HELD)@@ .*", before)
+    tried = re.findall(r"@@(?:FREE|HELD|OTHER)@@ .*", before)
     return {"end": "timeout" if code is None else f"exit {code}" if code else "done", "pass": not why, "why": why, "tried": tried[:4],
             "answer": " ".join(answer.split())[:400]}
 
@@ -126,7 +132,7 @@ def step(rows):
         if ("plain", t, 1) not in ran:
             return "plain", t, 1
     plain = sum(r["pass"] for r in rows if r["arm"] == "plain")
-    told = "".join(f"\n- {r['arm']}, {r['task']}, seed {r['seed']}: {r['why'] or 'right'}. {r.get('tried')} {r.get('answer', '')[:200]}" for r in rows)
+    told = "".join(f"\n- {r['arm']}, {r['task']}, seed {r['seed']}: {r['why']}. {' '.join(r.get('tried') or [])[:110]} {r.get('answer', '')[:60]}" for r in rows if not r["pass"])
     good = [r for r in rows if r["arm"] == "line"]
     return f"{verdict or 'Keep the line'}: {sum(r['pass'] for r in good)} of {len(good)} right with it, {plain} of 2 without it.{told}"
 
