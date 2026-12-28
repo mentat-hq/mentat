@@ -1,5 +1,7 @@
 """What an .envrc loads: a change of it takes the person's yes for the .envrc back."""
 import hashlib
+import mmap
+import os
 import shutil
 import subprocess
 import time
@@ -60,7 +62,8 @@ def test_what_an_envrc_loads(direnv):
                                   # it isn't read from how it starts
                                   '.venv/bin/python "x y.sh"', '/bin/sh "x y.sh"', 'bash --norc x\\ y.sh', "python3 -W ignore 'x y.sh'", 'uv run "x y.sh"', 'nice -n 5 "./x y.sh"',
                                   'eval "$(cat "x y.sh")"', """bash -c '. "./x y.sh"'""", 'bash <"x y.sh"', 'R=$(git rev-parse --show-toplevel); source "$R/x y.sh"', 'cd sub && . "../x y.sh"',
-                                  '# note \\\nsource "x y.sh"', 'export A="1 #2"; source "x y.sh"', "export A=#; source 'x y.sh'"])
+                                  '# note \\\nsource "x y.sh"', 'export A="1 #2"; source "x y.sh"', "export A=#; source 'x y.sh'",
+                                  'A="x y.sh"; . "$A"'])
 def test_ways_to_write_it(direnv, line):
     _, proj = direnv
     (proj / "x y.sh").touch()
@@ -72,10 +75,18 @@ def test_what_only_the_folder_or_another_file_tells(direnv):
     home, proj = direnv
     (home / "common.sh").write_text('. dev/proj/d.sh\nsource "$PWD/env/a.sh"\necho free.sh\n')
     (proj / "bin/tool").touch()
-    (proj / ".env").touch()
+    for n in (".env", "d.sh.py", "free.sh.old"):
+        (proj / n).touch()
     for text, names in (("source ../../common.sh", ["d.sh", "env/a.sh", "env/deep/b.sh"]), ("(cd bin && ./tool)", ["bin/tool"]), ("PATH_add bin\ntool", ["bin/tool"]),
-                        ("dotenv_if_exists", [".env"]), ("source x.json", ["x.json"]), ("if true; then . x.json; fi", ["x.json"]), ("jq . x.json", [])):
-        (proj / "x.json").touch()
+                        ("dotenv_if_exists", [".env"]), ("source x.json", ["x.json"]), ('eval "$(jq -r .a x.json)"', ["x.json"]), ('eval "$(<x.json)"', ["x.json"]), ("export $(cat x.json)", ["x.json"]),
+                        ("dotenv x.json", [".env", "x.json"]), ("source env/{a,zz}.sh", ["env/a.sh", "env/deep/b.sh"]), ("source env/${E:-a}.sh", ["env/a.sh", "env/deep/b.sh"]),
+                        ("source .venv/bin/activate\npython3 -V", [".venv/bin/activate", ".venv/bin/python3"]), ("layout python\npython3 -V", [".venv/bin/python3"]),
+                        # what an ordinary build, test or edit changes
+                        ("export TARGET=bin/tool FLASK_APP=d.sh.py LOG='x.json'\nexport HISTFILE=$PWD/free.sh.old", []), ("export APP=bin/tool; $APP", ["bin/tool"]),
+                        ("# don't change bin/tool, see d.sh", []), ("true # like d.sh", []), ("cat x.json", []), ("if true; then . x.json; fi", ["x.json"]), ("jq . x.json", [])):
+        for n in ("x.json", ".venv/bin/activate", ".venv/bin/python3"):
+            (proj / n).parent.mkdir(parents=True, exist_ok=True)
+            (proj / n).touch()
         (proj / ".envrc").write_text(text + "\n")
         assert {str(p.relative_to(proj)) for p in envrc._loads(proj / ".envrc", [proj])} == {".envrc", *names}, text
 
@@ -102,6 +113,24 @@ def test_the_old_text_comes_back(direnv, away, change):
         allow(home, proj / ".envrc")
 
 
+def test_a_folder_above(direnv):
+    _, proj = direnv
+    (proj / "sub/.envrc").write_text("source_up d.sh\n")
+    assert proj / "d.sh" in envrc._loads(proj / "sub/.envrc", [proj])
+
+
+def test_a_write_that_leaves_the_times(direnv):
+    _, proj = direnv
+    at = proj / "d.sh"
+    with open(at, "r+b") as f, mmap.mmap(f.fileno(), 0) as m:
+        m[:1] = m[:1]
+        envrc.WATCH.hold([proj])
+        was = os.stat(at)
+        m[-2:-1] = b"2"
+        os.utime(at, ns=(was.st_atime_ns, was.st_mtime_ns))
+        assert "d.sh" in envrc.WATCH.said() and not envrc.allowed(proj / ".envrc")
+
+
 def do(place, command):  # noqa: F811
     """What mentat says after it."""
     home, proj = place
@@ -118,7 +147,7 @@ def test_a_changed_script_needs_a_new_yes(direnv):
     for same in ("echo x > free.sh; echo x > dev.db; cat env/a.sh; touch d.sh; mv env e && mv e env; echo x > env/new.sh", "cp d.sh d; rm d.sh; mv d d.sh", "mkdir more; rm sub/c.sh"):
         assert do(direnv, same) == "" and envrc.allowed(at), same
     for change in (*(f"echo '# x' >> {n}" for n in LOADED), "echo '# x' > parts/two.sh", "mkdir other && echo x > other/a.sh && mv env e && ln -s other env",
-                   "rm d.sh && mkfifo d.sh", "rm d.sh; echo 'echo x' > d.sh", f"echo 'source_env {'x' * 300}' >> d.sh", "for i in $(seq 600); do : > parts/$i.sh; done"):
+                   "rm d.sh && mkfifo d.sh", "rm d.sh; echo 'echo x' > d.sh", "chmod +x d.sh", f"echo 'source_env {'x' * 300}' >> d.sh", "for i in $(seq 600); do : > parts/$i.sh; done"):
         said = do(direnv, change)
         assert not envrc.allowed(at) and "direnv allow" in said, (change, said)
         allow(home, at)

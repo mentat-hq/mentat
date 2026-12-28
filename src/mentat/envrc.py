@@ -1,7 +1,8 @@
 """direnv runs an .envrc only as long as its text is the one that the person allowed. The scripts that it loads aren't a part of that, so
 mentat looks after them: when a command or an edit changes one, the .envrc has to be allowed again, as after a change of its own.
 
-Which ones it loads isn't read from how it starts them, there are too many ways. Each file that its text names counts, and each that those name."""
+Which ones it loads isn't read from how it starts them, there are too many ways. Each file that its text names counts, and each that those name.
+Left out is what would only bring needless questions: data that isn't loaded, and values that nothing here uses."""
 from __future__ import annotations
 
 import contextlib
@@ -18,13 +19,17 @@ from pathlib import Path
 _APART = r"\\\s;&|<>(){}`\"'$"
 _PIECES = [re.compile(x) for x in (rf"(?:\\.|[^{_APART}=,:#])+", rf"(?:\\.|[^{_APART}])+", r"(?:\\.|[^\\\n;&|<>(){}`\"'$])+")]  # x.sh in A=x.sh:y, then a=b.sh, then "x y.sh"
 _EACH = re.compile(r"\bfor\s+\w+\s+in\s+([^;\n]+)")
-_NOT = re.compile(r"^[ \t]*#[^\"'`\n]*$|\bwatch_(?:file|dir)\b(?:\\\n|[^\n;&|`$()])*", re.M)  # a comment, and what only makes direnv load again
-_SOURCED = re.compile(r"""(?:(?:^|[;&|({"'`]|\b(?:then|do|else)\b)[ \t]*\.|(?:^|[\s;&|({"'`])(?:source\w*|cat|\w*sh))[ \t]+(?:--[ \t]+)?["']?([^\s;&|<>()"'`]+)""", re.M)
+_NOT = re.compile(r"(?:^|(?<=\s))#(?:[^\"'`}\n]|(?<=\w)'(?=\w))*$|\bwatch_(?:file|dir)\b(?:\\\n|[^\n;&|`$()])*", re.M)  # a comment, and what only makes direnv load again
+_LOADS = re.compile(r"""\b(?:source\w*|eval|dotenv\w*)\b|(?:^|[;&|({"'`]|\b(?:then|do|else)\b)[ \t]{0,9}\.[ \t]|sh[ \t]|export[ \t]+["']?[$`]|(?<!<)<(?!<)""")  # a line that loads something
+_NEXT = re.compile(r"""(?:^|[\s;&|({"'`])(?:source|\.)[ \t]+["']?([\w.-]+)""")
+_VALUE = re.compile(r"""(?:^|(?<=[\s;&|(]))(\w+)=((?:"[^"\n]*"|'[^'\n]*'|[^\s;&|()"'`])*)(?=[\s;&|)]|$)""", re.M)
+_USED = re.compile(r"(?:BASH_)?ENV|PATH|LD_\w+|\w*(?:STARTUP|OPT|OPTS|OPTIONS|COMMAND|ASKPASS|EDITOR|PAGER|SHELL|GIT_SSH)")  # shells and tools run what these name
+_INSIDE = re.compile(r"(?<=[\w./-])\$(?:\w+|\{[^{}\n]*\}|\([^()\n]*\))")
 _DATA = r".*\.(?:jsonl?|ya?ml|toml|lock|md|txt|csv|tsv|log|db|sqlite3?|duckdb|parquet)"  # commands change these all the time, and nothing runs them
 _OTHER = _DATA + r"|.*\.(?:pyi?|[cm]?[jt]sx?|rb|pl|lua|php|go|rs|[ch]|cpp|java|html?|css|svg)"
 _SYSTEM = tuple(map(Path, ("/usr", "/etc", "/bin", "/sbin", "/proc", "/sys", "/dev")))
 _VARIABLE = re.compile(r"\$(?:\w+|\{[#!]?\w*)")
-_MOST = 500
+_MOST, _MOST_WORDS = 500, 5000
 
 
 def _allowances() -> list[tuple[Path, Path]]:
@@ -59,30 +64,49 @@ def _text(p: Path, most: int = 200_000) -> bytes | None:
         return None
 
 
-@functools.lru_cache(maxsize=500)
-def _words(p: Path, near: bool, *at: int) -> tuple[list[str], bool]:
-    """What in this shell text can be the name of a file, and whether it looks in the folders above. After something that only a shell can work out, it's the part that is written there.
-    Not `near`: nvm.sh and the like have thousands of words, so there it's only what has a folder in front or is sourced."""
-    raw = _text(p) or b""
+def _pieces(text: str) -> dict[str, None]:
+    found = dict.fromkeys(re.sub(r"\\(.)", r"\1", w.strip()) for piece in _PIECES for w in piece.findall(text))
+    return found | dict.fromkeys(w.lstrip("-") for w in found if w[:1] == "-")
+
+
+def _braces(text: str) -> str:
+    """env/{a,b}.sh also as env/a.sh env/b.sh"""
+    more = []
+    for m in re.finditer(r"\{([^{}\s]{1,500})\}([^\s;&|<>(){}`\"'$]{0,200})", text):
+        if "," in m[1]:
+            before = re.split(r"[\s;&|<>(){}`\"'$=]", text[max(0, m.start() - 200):m.start()])[-1]
+            more += [before + w + m[2] for w in m[1].split(",")]
+    return "\n".join([text, *more])
+
+
+@functools.lru_cache(maxsize=100)
+def _words(p: Path, near: bool, raw: bytes) -> tuple[list[str], bool]:
+    """What in this shell text can be the name of a file, and whether it looks in the folders above. After something that only a shell can
+    work out, it's the part that is written there. Not `near`: nvm.sh and the like have thousands of words, so there it's only what has a
+    folder in front or stands right after `source`."""
     first = raw.split(b"\n", 1)[0]
-    other = not re.search(rb"sh\b", first) if first[:2] == b"#!" else re.fullmatch(_OTHER, p.name, re.I)
+    other = p.name != ".envrc" and (not re.search(rb"sh\b", first) if first[:2] == b"#!" else re.fullmatch(_OTHER, p.name, re.I))
     if b"\0" in raw or other or not near and any(d in p.parents for d in _SYSTEM):
         return [], False
     text = _NOT.sub("", raw.decode(errors="replace")).replace("\\\n", " ")
+    used = set(re.findall(r"\$\{?[#!]?(\w+)", text))
+    text = _VALUE.sub(lambda m: m[0] if m[1] in used or _USED.fullmatch(m[1]) or re.search(r"\$\(|`|\.\w*sh[\"']?$", m[2]) else "", text)
     each = {w for words in _EACH.findall(text) for w in words.split()}
-    text = re.sub(r"(?<![\w/])~(?=/)|\$(?:HOME\b|\{HOME\})", lambda _: str(Path.home()), text)
-    text = _VARIABLE.sub("$", text)
-    found = dict.fromkeys(re.sub(r"\\(.)", r"\1", w.strip()) for piece in _PIECES for w in piece.findall(text))
-    found |= dict.fromkeys(w.lstrip("-") for w in found if w[:1] == "-")
-    sourced = {w.rpartition("$")[2].lstrip("}") for w in _SOURCED.findall(text)}
-    found = {w: None for w in found if w in sourced or not re.fullmatch(_DATA, w, re.I) and (near or "/" in w)}
+    text = _braces(re.sub(r"(?<![\w/])~(?=/)|\$(?:HOME\b|\{HOME\})", lambda _: str(Path.home()), text))
+    loading = "\n".join(x for x in text.split("\n") if _LOADS.search(x))
+    loaded = _pieces(_VARIABLE.sub("$", loading)) | _pieces(_INSIDE.sub("*", loading))
+    found = [w for w in loaded | _pieces(_VARIABLE.sub("$", text)) if w in loaded or not re.fullmatch(_DATA, w, re.I)]
+    if not near:
+        after = set(_NEXT.findall(loading))
+        found = [w for w in found if "/" in w or w in after]
     out = [w for w in found if 0 < len(w) < 1000 and "\0" not in w and (re.search(r"\w", w) or w in each or ".." in w or w == ".")]
-    return out + [".env"] * ("dotenv" in text), "source_up" in text
+    out += [".env"] * ("dotenv" in text) + [".venv/bin/", ".direnv/python-*/bin/", "node_modules/.bin/"] * ("layout" in text)
+    return out[:_MOST_WORDS], "source_up" in text
 
 
 def _names(p: Path, bases: tuple[Path, ...], zones: list[Path]) -> list[Path]:
     """The files that this one names, as seen from its own folder, those of the ones that led to it, and the folders that it names."""
-    names, up = _words(p, _in(p, zones), *_state(p))
+    names, up = _words(p, _in(p, zones), _text(p) or b"")
     out: dict[Path, None] = {}
     folders: dict[Path, None] = {}
 
@@ -91,6 +115,7 @@ def _names(p: Path, bases: tuple[Path, ...], zones: list[Path]) -> list[Path]:
         for q in sorted(glob.glob(at)) if re.search(r"[*?[]", w) else [at]:
             if os.path.isfile(q):
                 out[Path(q)] = None
+                folders[Path(q).parent] = None  # activate puts its own into PATH
             elif os.path.isdir(q):
                 folders[Path(q)] = None
                 if os.path.isfile(at := os.path.join(q, ".envrc")):
@@ -106,7 +131,7 @@ def _names(p: Path, bases: tuple[Path, ...], zones: list[Path]) -> list[Path]:
             if w[0] != "/" and os.path.isfile(q := os.path.normpath(d / w)):
                 out[Path(q)] = None
     if up:
-        for w in {".envrc", *(w for w in names if ".env" in w and "/" not in w)}:
+        for w in {".envrc", *(w for w in names if "/" not in w)}:
             out |= dict.fromkeys([d / w for b in bases for d in b.parents if os.path.isfile(d / w)])
     return list(out)
 
@@ -141,8 +166,8 @@ def _of(zones: list[Path]) -> list[Path]:
 _BIG = 5_000_000
 
 
-@functools.lru_cache(maxsize=500)
-def _digest(p: Path, *at: int) -> object:
+def _digest(p: Path, at: tuple) -> object:
+    """Read each time, since a program can write so that the file's times stay."""
     text = _text(p, _BIG + 1)
     return at if text and len(text) > _BIG else text and hashlib.sha256(text).digest()
 
@@ -153,12 +178,12 @@ def _state(p: Path) -> tuple:
         s = os.stat(p)
     except (OSError, ValueError):
         return ()
-    return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns) if stat.S_ISREG(s.st_mode) else ()
+    return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns, s.st_mode & 0o111) if stat.S_ISREG(s.st_mode) else ()
 
 
 def _mark(p: Path) -> tuple | None:
     """What is there now, also when it isn't a file. None: nothing."""
-    return (os.path.realpath(p), _digest(p, *at) if (at := _state(p)) else None) if os.path.lexists(p) else None
+    return (os.path.realpath(p), (_digest(p, at), at[-1]) if (at := _state(p)) else None) if os.path.lexists(p) else None
 
 
 def _take_back(envrc: Path) -> bool:
@@ -199,7 +224,7 @@ class _Watch:
                 self.zones |= more
                 self.seen = {e: {**self._loaded(e), **was} for e, was in self.seen.items()}  # new to look at, not changed
             self._more()
-            if self.thread is None and _allowances():
+            if self.thread is None:
                 self.thread = threading.Thread(target=self._wait, daemon=True)
                 self.thread.start()
 
@@ -216,17 +241,21 @@ class _Watch:
     def _wait(self) -> None:
         from .sietch import ROOM
         took = 0.0
-        while True:
-            time.sleep(max(0.2, 10 * took))
-            with self.lock:
-                runs, start = True, time.monotonic()
-                with contextlib.suppress(OSError, RuntimeError, ValueError):
-                    runs = time.monotonic() - self.at < 2 or bool(ROOM.notes) or ROOM.failed or ROOM.busy()
-                    self.look()
-                took = time.monotonic() - start
-                if not runs:
-                    self.thread = None
-                    return
+        try:
+            while True:
+                time.sleep(min(1, max(0.2, 10 * took)))
+                with self.lock:
+                    runs, start = True, time.monotonic()
+                    with contextlib.suppress(OSError, RuntimeError, ValueError):
+                        runs = time.monotonic() - self.at < 2 or bool(ROOM.notes) or ROOM.failed or ROOM.busy()
+                        self.look()
+                    took = time.monotonic() - start
+                    if not runs:
+                        self.thread = None
+                        return
+        except BaseException:
+            self.thread = None  # the next command starts another
+            raise
 
     def look(self) -> None:
         with self.lock:
