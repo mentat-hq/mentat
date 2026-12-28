@@ -67,6 +67,20 @@
     const end = text.slice(0, to);
     return [web(end) ? webLink(end, end) : end, text.slice(end.length)];
   }
+  // PR #12, issue #7: only ever in the project's own repository, never one that some page named (repolinks.py). Its name
+  // stands behind the words until it is a trusted site, since a command could have written the remote.
+  const NUMBERED = /(?<![\w\/#-])(PR|pull request|issue) #([1-9]\d{0,6})(?![\w-])(?! (?:in|of|from|at|on) (?!(?:this|the|our|your|main|github)\b))/gi;
+  // "numpy PR #12" is numpy's. So right before the words stands nothing, a mark, or a word that can't name a project.
+  const PLAIN = /(?:^|[^\p{L}\p{N}_\s\x00/@-]|(?<![\p{L}\p{N}_./@-])(?:a|after|also|an|and|as|because|before|by|closed|closes|created|draft|during|fix|fixed|fixes|for|from|in|into|is|merge|merged|my|new|of|on|open|opened|or|our|per|refs|resolved|resolves|see|since|than|that|the|this|to|until|via|was|with|your))\s*$/iu;
+  let repo = null;
+  function setRepo(r) { repo = r && /^github\.com\/[\w-]+\/(?!\.+$)[\w.-]+$/.test(r.site) ? r : null; }
+  function numbered(all, word, n, at, text) {
+    const lead = text.slice(Math.max(0, at - 200), at).replace(/<\/?(?:strong|em)>/g, "").replace(/<[^>]*>/g, "\n");
+    if (!repo || !PLAIN.test(lead.slice(lead.lastIndexOf("\n") + 1))) return all;
+    const link = webLink("https://" + repo.site + (/^issue$/i.test(word) ? "/issues/" : "/pull/") + n,
+      all + (repo.sure ? "" : ' <span class="link-site">' + repo.site + "</span>"));
+    return repo.sure ? link.replace("<a ", '<a data-tip="' + repo.site + '" ') : link;
+  }
   const HIDDEN = /[\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;  // could turn the site around or split its name
   /** [words](address): the words hide where it goes, so the site stands behind them. "" when they may not: a long
    *  address could carry something out, and words that name a site could name another one. */
@@ -159,11 +173,12 @@
         .replace(/\n*\x00HR\x00\n*/g, "<hr>")
         .replace(/\*\*([^\*]+)\*\*/g, "<strong>$1</strong>")
         .replace(/\*(?=\S)([^\*\n]*?\S)\*/g, "<em>$1</em>")
-        .replace(FILES, (all, file, line) => fileLink(file, line, all))
+        .replace(FILES, (all, file, line) => keep(fileLink(file, line, all)))
+        .replace(NUMBERED, numbered)
         .replace(/\x00CODE(\d+)\x00/g, (_, i) => codes[Number(i)]);
       return s;
     }).join("");
   }
 
-  window.mentatMd = { escHtml, renderMarkdown, ownWords, addFile, setFiles, COPY_SVG, CHECK_SVG };
+  window.mentatMd = { escHtml, renderMarkdown, ownWords, addFile, setFiles, setRepo, COPY_SVG, CHECK_SVG };
 })();

@@ -33,7 +33,7 @@ from .requestchat import RequestInChat, ask, saved_message
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import blocked, gpuqueue, hardware, msgcmds, outside, sietch, skipped, stopping, switches, typedanswer
+from . import blocked, gpuqueue, hardware, msgcmds, outside, repolinks, sietch, skipped, stopping, switches, typedanswer
 from . import __version__, version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, STEER_FROM, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -2694,7 +2694,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
              "incognito": agent.incognito, "orchestrator": orchestrator is not None, "hardware": getattr(agent, "hardware", None),
-             "version": __version__})
+             "version": __version__, "repo": repolinks.home(agent.access)})
     if not agent.incognito and not terminal:  # a ghost chat shows no other chat
         agent.load_session()
     interrupted = None if terminal else agent.recover_inflight()
