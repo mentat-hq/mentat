@@ -470,7 +470,7 @@ def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
     found += [p for x in accounts for p in (x, *_links(x))]
     named = [Path(x) for v in _ACCOUNT_VARS for x in os.environ.get(v, "").split(os.pathsep) if os.path.isabs(x)] + [Path(os.environ.get(v) or "/nope", n) for v, ns in _ACCOUNTS_IN.items() for n in ns]
     found += [p for p in map(_real, named) if not _of_project(p, home, zones) and _can_hide(p, home)]
-    sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), home / ".gnupg/S.gpg-agent.ssh"]
+    sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), *(home / ".gnupg" / f"S.{x}" for x in ("gpg-agent.ssh", "gpg-agent.browser", "scdaemon", "dirmngr"))]
     return [p for p in dict.fromkeys(_real(p) for p in (*found, *sockets)) if _exists(p)]
 
 
@@ -618,6 +618,13 @@ def _agent_sockets() -> list[str]:
     return [f"{d}/{n}" for d in (at, *glob.glob(f"{at}/d.*")) for n in ("S.gpg-agent", "S.keyboxd")]
 
 
+def _agents_door(p: Path) -> str:
+    """What a command gets in the place of gpg's agent: its second socket, which signs and decrypts but gives no key away. It
+    asks for a passphrase by itself, once, also when the person has just typed it elsewhere."""
+    second = p.with_name("S.gpg-agent.extra")
+    return str(second) if second.is_socket() else _empty()
+
+
 def procs() -> list[str]:
     """bwrap's options for /proc: this computer's settings read-only, and not the names of the person's keys."""
     return ["--proc", "/proc", "--ro-bind", "/proc/sys", "/proc/sys", *(["--ro-bind", _empty(), "/proc/keys"] if os.path.exists("/proc/keys") else [])]
@@ -718,6 +725,8 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         for at in _seen_at(p, seen, home):  # nowhere: it isn't there, and bwrap can't make a place for it
             back += ["--tmpfs", str(at)] if p.is_dir() else ["--ro-bind", _empty(), str(at)]
             back += [w for z in own if p.is_dir() and _in(z, at) for w in ("--bind" if z in map(Path, zones) else "--ro-bind", str(z), str(z))]
+    for p in (_real(Path(x)) for x in (*_agent_sockets(), home / ".gnupg/S.gpg-agent") if Path(x).name == "S.gpg-agent" and _exists(Path(x))):
+        back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", _agents_door(p), str(at))]
     for p, copy in _mixed(home, own):
         back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", copy, str(at))]
     for b in bases:  # a write there must fail, not vanish
@@ -1640,6 +1649,8 @@ def note(out: str, home: Path | None = None, project: Path | None = None) -> str
     if "could not write config file" in out or "could not lock config file" in out:
         return ("\nnote: git's settings and hooks can't change from here, because git starts programs from them. A commit or a push "
                 "doesn't need it: `git push origin HEAD:<branch>`. Else tell the person what to set.")
+    if "gpg failed to sign the data" in out:
+        return "\nnote: gpg asks for the passphrase in a window of its own here, once, and got none. Tell the person, who can answer it or make this commit."
     if re.search(r"/worktrees/[^\n]*(Device or resource busy|Read-only file system)", out):
         return "\nnote: a git worktree can't be removed from here. Leave it, and tell the person that `git worktree remove` is left to do."
     for line in out.splitlines()[-200:]:
