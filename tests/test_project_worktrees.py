@@ -125,8 +125,25 @@ def test_no_project_goes_back_when_one_cannot(made: Trees):
     assert not ok and "frontend's branch" in why and _text(made) == ("x = 3\n", "let x = 2\n")
     shutil.rmtree(made.trees["frontend"].path)
     assert not made.restore("")[0] and (made.root / "etl" / "run.py").read_text() == "x = 3\n"
-    del made.trees["frontend"]
-    assert made.restore(cp["sha"]) == (False, "frontend's worktree is gone")
+
+
+def test_the_other_projects_go_back_when_one_is_gone(made: Trees):
+    for name in ("etl", "frontend"):
+        made.ensure(name, "x")
+    _write(made, "x = 2\n", "let x = 2\n")
+    first = made.checkpoint("one")
+    _write(made, "", "let x = 3\n")
+    second = made.checkpoint("two")
+    shutil.rmtree(made.trees.pop("frontend").path)
+    for n in (3, 4):
+        (made.root / "etl" / "run.py").write_text(f"x = {n}\n")
+        made.checkpoint(f"x is {n}")
+    etl = made.root / "etl" / "run.py"
+    assert made.restore(made.before())[0] and etl.read_text() == "x = 3\n"
+    assert made.before() == second["sha"] and made.restore(second["sha"])[0] and etl.read_text() == "x = 2\n"
+    assert made.restore(first["sha"]) == (False, "frontend's worktree is gone")   # its own change since then stays
+    ok, said = made.restore("")
+    assert ok and "frontend stays as it is" in said and etl.read_text() == "x = 1\n"
 
 
 def test_a_chat_gets_its_worktrees_back(made: Trees, tmp_path: Path):

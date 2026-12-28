@@ -21,6 +21,7 @@ mentat demo [--reset|--check]   open a small shop with three bugs to try the age
 mentat demo --test [--model NAME]   mentat fixes a fresh copy alone, then the check (exit 0 = all fixed)
 mentat use MODEL           download a model and switch mentat to it
 mentat config [NAME [VALUE]]   show or save your settings; --reset takes one back, `allowCommands --remove COMMAND` one command
+mentat config otherAgents AGENT=ask   may Hands-off start this AI agent, such as claude? reject (the default), ask or allow
 mentat sietch              is the sandbox around commands on? `sietch on` installs what it needs
 mentat sietch sites [add|remove SITE]   the sites mentat may send to; `sietch trust on` allows adding some for 10 minutes
 mentat doctor [--speed] [--fix]   check everything; --fix puts mentat back in your apps

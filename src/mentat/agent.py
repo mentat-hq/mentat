@@ -2028,6 +2028,7 @@ class Agent:
                                      {**sw, "SLIM_TOOLS": switches.slim_for(self)}, self.context,
                                      getattr(self, "trace_parent", ""))
         self.ui.answered = self.trace.approval
+        self.trace.begins(self)
         trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
         focus = focused.Focused(task, self.ws.root)   # #430/#528: done-gate base-failure exemption always on

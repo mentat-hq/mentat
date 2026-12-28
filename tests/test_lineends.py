@@ -1,15 +1,21 @@
 """An edit keeps the file's own line endings: a one-line edit used to turn a whole Windows file into LF."""
 
+import contextlib
+import errno
 import io
 import json
+import os
 import random
 import re
+import resource
 import subprocess
+import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from mentat import agent, lineends, links, rewind, worktree
+from mentat import agent, lineends, links, rewind, workspace, worktree
 
 CRLF = b"x = 1\r\ny = 5\r\nz = 6\r\n"
 
@@ -319,3 +325,172 @@ def test_line_numbers_are_those_of_search_and_git(tmp_path: Path):
     assert "replaced lines 4-4 with 1 line(s)" in ws.replace_lines("a.py", 4, 4, "    return 1", "    return 2")
     assert ws.replace_in_file("a.py", "def f(): \n    return 2", "def g():\n    return 3").startswith("updated")   # by its trimmed lines
     assert p.read_text(encoding="utf-8") == 'x = "a\u2028b"  # ok\n\x0c\ndef g():\n    return 3\n'
+
+
+# ---- a change made outside mentat's page, by an editor that tells nobody
+
+HAS_CHANGED = "a.txt has changed since you read it. Read it with read_file first"
+
+
+def test_a_file_changed_in_another_editor_is_read_before_it_is_written_over(tmp_path: Path):
+    f, ws = tmp_path / "a.txt", _ws(tmp_path)
+    f.write_text("one\ntwo\n")
+    ws.read_file("a.txt")
+    f.write_text("mine\ntwo\n")
+    assert HAS_CHANGED in ws.write_file("a.txt", "x\n") and f.read_text() == "mine\ntwo\n"
+    ws.read_file("a.txt", 2, 2)   # that part doesn't show the change
+    assert HAS_CHANGED in ws.write_file("a.txt", "x\n")
+    ws.read_file("a.txt")
+    assert ws.write_file("a.txt", "x\n").startswith("updated") and ws.write_file("a.txt", "y\n").startswith("updated")
+    f.write_text("mine again\n")   # after mentat's own edit
+    assert HAS_CHANGED in ws.write_file("a.txt", "z\n") and f.read_text() == "mine again\n"
+
+
+def test_a_small_edit_doesnt_hide_a_change_that_was_never_read(tmp_path: Path):
+    f, ws = tmp_path / "a.txt", _ws(tmp_path)
+    f.write_text("one\ntwo\n")
+    ws.read_file("a.txt")
+    f.write_text("one\ntwo\nmine\n")
+    assert ws.replace_in_file("a.txt", "one", "1").startswith("updated")   # it keeps the rest
+    assert HAS_CHANGED in ws.write_file("a.txt", "1\n2\n") and f.read_text() == "1\ntwo\nmine\n"
+
+
+def test_mentats_own_changes_are_no_surprise(tmp_path: Path):
+    f, ws = tmp_path / "a.txt", _ws(tmp_path)
+    ws.ui.approve_command = lambda *a, **k: True
+    f.write_text("one\n")
+    ws.read_file("a.txt")
+    ws.replace_in_file("a.txt", "one", "two")
+    ws.append_file("a.txt", "three\n")
+    assert ws.write_file("a.txt", "four\n").startswith("updated")
+    ws.run_command("python3 -c \"open('a.txt', 'w').write('five\\n')\"")
+    assert f.read_text() == "five\n" and ws.write_file("a.txt", "six\n").startswith("updated")
+    f.write_bytes(b"six\r\n")   # only its line ends are others
+    assert ws.write_file("a.txt", "seven\n").startswith("updated")
+    assert ws.write_file("new.txt", "1\n").startswith("created") and ws.write_file("new.txt", "2\n").startswith("updated")
+
+
+def test_a_change_of_the_persons_isnt_taken_for_the_commands(tmp_path: Path):
+    f, ws = tmp_path / "a.txt", _ws(tmp_path)
+    ws.ui.allow = ["cat"]
+    f.write_text("one\n")
+    ws.read_file("a.txt")
+    f.write_text("mine\n")
+    ws.run_command("cat a.txt")
+    assert HAS_CHANGED in ws.write_file("a.txt", "x\n")
+
+
+def test_an_edit_that_its_check_undid_is_no_surprise(tmp_path: Path, monkeypatch):
+    f, ws = tmp_path / "a.py", _ws(tmp_path)
+    f.write_text("x = 1\n")
+    ws.read_file("a.py")
+    tx = SimpleNamespace(before=lambda *a: None, after=lambda *a: "it broke a.py", note=lambda *a: "undone", reverted=["a.py"], last_warning="")
+    monkeypatch.setattr(ws, "_edit_check", lambda p: tx)
+    assert ws.write_file("a.py", "x = 2\n").startswith("undone") and f.read_text() == "x = 1\n"
+    monkeypatch.setattr(ws, "_edit_check", lambda p: None)
+    assert ws.write_file("a.py", "x = 3\n").startswith("updated")
+
+
+def test_a_file_changed_before_the_worktree_is_made_is_read_again_in_it(tmp_path: Path):
+    for name in ("a.txt", "b.txt"):
+        (tmp_path / name).write_text("one\n")
+    for args in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-qm", "x"]):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *args], cwd=tmp_path, check=True, capture_output=True)
+    ws = agent.Workspace(tmp_path, _UI(), use_worktree=True)
+    ws.read_file("a.txt"), ws.read_file("b.txt")
+    (tmp_path / "a.txt").write_text("mine\n")
+    assert ws.write_file("b.txt", "two\n").startswith("updated") and ws.worktree is not None
+    assert "has changed since you read it" in ws.write_file("a.txt", "x\n")
+    assert ws.write_file("b.txt", "three\n").startswith("updated")
+
+
+# ---- a full disk, and the person's own changes while a command runs
+
+@contextlib.contextmanager
+def _full_disk():
+    """A write keeps its first 3 bytes and then fails, as on a full disk."""
+    was = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (3, was[1]))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, was)
+
+
+def test_a_full_disk_leaves_the_file_as_it_was_and_the_undo_too(tmp_path: Path):
+    f, ws = tmp_path / "a.txt", _ws(tmp_path)
+    f.write_text("the first text\n")
+    f.chmod(0o755)
+    ws.replace_in_file("a.txt", "first", "second")
+    assert f.stat().st_mode & 0o777 == 0o755
+    with _full_disk():
+        with pytest.raises(OSError):
+            ws.replace_in_file("a.txt", "second", "third")
+        assert f.read_text() == "the second text\n" and len(ws.undo) == 1
+        said = ws.undo_step()
+    assert "could not undo the edit of a.txt: File too large" in said and f.read_text() == "the second text\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.txt"]
+    assert ws.undo_step() == "reverted a.txt" and f.read_text() == "the first text\n"
+
+
+def test_a_file_written_in_place_gets_its_text_back(tmp_path: Path, monkeypatch):
+    f, ws, real, calls = tmp_path / "a.txt", _ws(tmp_path), os.write, []
+    f.write_text("the first text\n")
+    os.link(f, tmp_path / "b.txt")   # both names keep one text, so there is no new file in its place
+
+    def write(fd, data):
+        calls.append(1)
+        if len(calls) == 2:
+            raise OSError(errno.ENOSPC, "full")
+        return real(fd, data[:3] if len(calls) == 1 else data)
+
+    with monkeypatch.context() as m:
+        m.setattr(os, "write", write)
+        with pytest.raises(OSError, match="full"):
+            ws.replace_in_file("a.txt", "the first text", "another, which is longer")
+    assert len(calls) == 3 and f.read_text() == "the first text\n" and not ws.undo
+    assert ws.replace_in_file("a.txt", "the first text", "2").startswith("updated") and (tmp_path / "b.txt").read_text() == "2\n"
+
+
+def test_the_copy_of_a_private_file_is_private_and_a_read_only_one_is_not_replaced(tmp_path: Path, monkeypatch):
+    f, ws, real, modes = tmp_path / ".env.txt", _ws(tmp_path), os.fchmod, []
+    f.write_text("a\n")
+    f.chmod(0o600)
+    monkeypatch.setattr(os, "fchmod", lambda fd, mode: (modes.append(os.fstat(fd).st_mode & 0o777), real(fd, mode)))
+    ws.replace_in_file(".env.txt", "a", "b")
+    assert modes == [0o600] and f.stat().st_mode & 0o777 == 0o600
+    monkeypatch.setattr(os, "access", lambda *a, **k: False)   # root may write everything
+    was = f.stat().st_ino
+    ws.replace_in_file(".env.txt", "b", "c")
+    assert f.stat().st_ino == was and f.read_text() == "c\n"
+
+
+def test_a_long_file_says_how_to_read_all_of_it(tmp_path: Path):
+    f, ws = tmp_path / "a.txt", _ws(tmp_path)
+    ws.write_file("a.txt", "1\r\n" * 400)
+    assert ws.write_file("a.txt", "2\n" * 400).startswith("updated")   # its own line ends are no change
+    f.write_text("mine\n" * 400)
+    assert "start=1, end=400" in ws.write_file("a.txt", "x\n")
+    ws.read_file("a.txt", 1, 400)
+    assert ws.write_file("a.txt", "x\n").startswith("updated")
+
+
+@pytest.mark.parametrize("command, own", [
+    ("pytest a.txt", False), ("cat a.txt", False), ("ruff check .", False), ("git log --format=%H", False), ("make test", False),
+    ("sed -i s/a/b/ *.txt", True), ("cat b > a.txt", True), ("ruff format .", True), ("ruff check --fix .", True), ("npm run lint:fix", True),
+    ("npx prettier --write .", True), ("gofmt -w .", True), ("cargo fmt", True), ("black .", True), ("python3 fix.py a.txt", True)])
+def test_which_command_changes_a_file(command, own):
+    assert workspace._own_change(command, Path("a.txt")) is own
+
+
+@pytest.mark.parametrize("command, says, left", [("true", "kept a.txt", "mine\n"), ("true ruff format .", "reverted a.txt", "one\n")])
+def test_what_the_person_saves_while_a_command_runs_isnt_undone(tmp_path: Path, command, says, left):
+    f, ws = tmp_path / "a.txt", _ws(tmp_path)
+    ws.ui.approve_command = lambda *a, **k: True
+    f.write_text("one\n")
+    ws.replace_in_file("a.txt", "one", "two")
+    save = threading.Timer(0.3, f.write_text, ("mine\n",))   # or the formatter does
+    save.start()
+    ws.run_command(f"until grep -q mine a.txt; do sleep 0.1; done; {command}", timeout=20)
+    save.join()
+    assert says in ws.undo_step() and f.read_text() == left

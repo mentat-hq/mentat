@@ -90,10 +90,10 @@ def system_libraries(r: Runner) -> None:
     if not missing_libraries():
         return
     if shutil.which("apt-get"):
-        r.run([*sudo_prefix(), "apt-get", "update", "-q"], check=False)
-        r.run([*sudo_prefix(), "apt-get", "install", "-y", "libgomp1", "libstdc++6"], check=False)
+        r.run([*sudo_prefix(), "apt-get", "update", "-q"], check=False, says="Reading the list of packages")
+        r.run([*sudo_prefix(), "apt-get", "install", "-y", "libgomp1", "libstdc++6"], check=False, says="Installing two libraries that the engine needs")
     elif shutil.which("dnf"):
-        r.run([*sudo_prefix(), "dnf", "install", "-y", "libgomp", "libstdc++"], check=False)
+        r.run([*sudo_prefix(), "dnf", "install", "-y", "libgomp", "libstdc++"], check=False, says="Installing two libraries that the engine needs")
 
 
 def _runs(server: Path, what: str) -> str:

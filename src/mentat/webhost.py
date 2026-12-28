@@ -332,7 +332,7 @@ class Host:
                 self.work, self.began_at = None, {}
         elif kind == "restored":
             self._works_at((event.get("chat") or {}).get("worktree"))
-            if "run" in event:  # an empty one too: messages can wait without a run
+            if "run" in event or self.queue["items"]:  # an empty one too: messages can wait without a run, also after an update
                 event = {**event, "queue": self.queue["items"], "paused": self.queue["paused"]}
         elif kind == "edit":
             event = {k: v for k, v in event.items() if k != "old"}
@@ -575,7 +575,8 @@ def last_project() -> list[Path]:
 def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = False) -> int:
     """Until Ctrl+C or a signal. The person trusts `folders`; none: the page asks for a project. quiet: started without a
     person (starter.py), so no address is made or printed until somebody rings the bell."""
-    bell = web.Bell(devchannel.my_dir() if (tried := devchannel.is_me()) else Path.home() / ".local" / "share" / "mentat")
+    left = web.left_over()
+    bell = web.Bell(devchannel.my_dir() if (tried := devchannel.is_me()) else Path.home() / ".local" / "share" / "mentat", *([left["lock"]] if left else []))
     if not bell.held:
         address, where, waits = web.told(bell.ask(folders))
         if not address:
@@ -588,13 +589,14 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
             show(address, wsl, browser)
         return 0
     door = host = None
+    again, done, stopped, file = threading.Event(), threading.Event(), [], None  # again: mentat was updated
     try:
         host = Host(folders, lambda m: door.publish(m) if door else None)
         page, files = page_and_files(host.first)
         try:
             port = settings.load()["webPort"]
             ports = (0,) if tried else tuple(dict.fromkeys((*([port] if port else []), *web.PORTS)))  # a tried one never takes yours
-            door = web.Door(page, files, host.on_message, wsl, ports)
+            door = web.Door(page, files, host.on_message, wsl, ports, left)
         except web.PortsTaken as e:
             print(f"  [fail] {e}. Give mentat's page another port with: mentat config webPort 7000. The chat in the terminal works without it.")
             return 1
@@ -602,27 +604,42 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
         if folders and not tried:  # your own mentat would open a tried one's demo project at its next start
             host.state.opened(folders[0])
 
+        if left:
+            host.draft, host.queue = str(left.get("draft") or ""), {**host.queue, **(left.get("queue") or {})}
+
+        def goes_on() -> None:
+            again.set()
+            done.set()
+
         def address(wanted: list[str]) -> str:
             if folders := [Path(f) for f in wanted if isinstance(f, str) and Path(f).is_dir() and tui.is_trusted(Path(f))]:
                 waits = host.projects.want(folders)
             else:
                 waits = ""
             return f"{door.address()}\n{'' if host.empty else ', '.join(map(str, host.folders))}\n{waits}"
-        bell.answer(address)
+        bell.answer(address, goes_on if quiet else None, host.busy)
         if not quiet:
             show(door.address(), wsl, browser)
             print("  Ctrl+C stops mentat. `mentat web` in another terminal opens the page again.", flush=True)
+        elif not tried and starter.reopens() and not left:  # asked in any case: that word is for one start
+            threading.Thread(target=starter.open_window, args=(door.address(), wsl), daemon=True, name="mentat window").start()
         threading.Thread(target=host.engine.watch, daemon=True, name="mentat updates").start()
-        done = threading.Event()
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-            signal.signal(sig, lambda *_: done.set())
+            signal.signal(sig, lambda *_: (stopped.append(1), done.set()))
         while not done.wait(1):
             pass  # a signal can reach another thread, and Python handles it only once this one wakes
-        return 0
+        if again.is_set() and not stopped:
+            file = door.hand(bell._lock.fileno(), **({} if host.ghost else {"draft": host.draft, "queue": host.queue}))
     finally:
         with contextlib.ExitStack() as ends:  # the last one first, and each of them, also when another fails
             if host:
                 ends.callback(host.close)
-            if door:
+            if door and file is None:
                 ends.callback(door.close)
-            ends.callback(bell.close)
+            ends.callback(bell.close, file is not None)
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP) if file else ():
+        signal.signal(sig, signal.SIG_DFL)  # from here on it ends this process at once
+    if file is None or stopped:  # stopped meanwhile
+        return 0
+    starter.become(file)
+    return 1  # it didn't start: systemd tries again

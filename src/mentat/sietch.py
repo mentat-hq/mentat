@@ -84,6 +84,7 @@ _OWN_SHARED = ("prepush-*",)
 _READABLE = (".local/share/mentat/models",)
 # What git, gh and ssh sign in with. The rest of these folders stays: a tool reads its settings there.
 _SIGNINS = (".config/gh/hosts.yml", ".git-credentials", ".config/git/credentials", ".netrc", ".cache/git/credential", ".git-credential-cache")
+NEW_KEY = "a new key"  # stands for each one that the person can still make in a folder
 _SSH_OPEN = re.compile(r"config|known_hosts.*|authorized_keys|.*\.(pub|conf|config)")
 SIGNIN_VARS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GIT_ASKPASS", "SSH_ASKPASS", "SSH_AUTH_SOCK",
                "VSCODE_GIT_IPC_HANDLE", "VSCODE_GIT_ASKPASS_NODE", "VSCODE_GIT_ASKPASS_MAIN", "VSCODE_GIT_ASKPASS_EXTRA_ARGS", "VSCODE_IPC_HOOK_CLI")
@@ -444,8 +445,8 @@ def _is_key(p: Path) -> bool:
         return False
 
 
-def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
-    """The files and sockets that git, gh and ssh sign in with, where they really are."""
+def _signins(home: Path, zones: list[Path] = (), later: bool = False) -> list[Path]:
+    """The files and sockets that git, gh and ssh sign in with, where they really are. `later`: also where one can be made."""
     found, seen, links = [home / x for x in _SIGNINS], [], []
     for at, dirs, files in os.walk(_real(home / ".ssh")):  # all of it, however many
         seen.append(Path(at))
@@ -470,8 +471,10 @@ def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
     found += [p for x in accounts for p in (x, *_links(x))]
     named = [Path(x) for v in _ACCOUNT_VARS for x in os.environ.get(v, "").split(os.pathsep) if os.path.isabs(x)] + [Path(os.environ.get(v) or "/nope", n) for v, ns in _ACCOUNTS_IN.items() for n in ns]
     found += [p for p in map(_real, named) if not _of_project(p, home, zones) and _can_hide(p, home)]
+    if later:
+        found += [at / NEW_KEY for at in seen]
     sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), *(home / ".gnupg" / f"S.{x}" for x in ("gpg-agent.ssh", "gpg-agent.browser", "scdaemon", "dirmngr"))]
-    return [p for p in dict.fromkeys(_real(p) for p in (*found, *sockets)) if _exists(p)]
+    return [p for p in dict.fromkeys(_real(p) for p in (*found, *sockets)) if later or _exists(p)]
 
 
 def _can_hide(p: Path, home: Path) -> bool:
@@ -485,7 +488,7 @@ def _of_project(p: Path, home: Path, zones: list[Path]) -> bool:
 
 
 def _mixed(home: Path, zones: list[Path] = ()) -> list[tuple[Path, str]]:
-    """Package tools' settings that hold a sign-in, where they really are, each with a copy that has none."""
+    """Shells' and package tools' settings, where they really are, each with a copy without sign-ins, also when there is none now."""
     places = {_real(f): x in _STARTUP for x in (*_MIXED, *_STARTUP) for f in _homes(x, home)}
     places |= {_real(p): False for v in _MIXED_VARS if not _of_project(p := Path(os.environ.get(v) or "/nope"), home, zones)}
     places |= {_real(p): False for p in _git_includes(home)}
@@ -494,9 +497,7 @@ def _mixed(home: Path, zones: list[Path] = ()) -> list[tuple[Path, str]]:
         if os.path.isfile(p):  # False for a place that this user can't look at
             try:
                 text = _small(p) if p.stat().st_size <= 100_000 else ""
-                clean = _cleaned(text, startup)
-                if clean != text or not text:
-                    out.append((p, _kept(clean)))
+                out.append((p, _kept(_cleaned(text, startup))))
             except OSError:
                 out.append((p, _empty()))
     return out
@@ -670,8 +671,9 @@ def _caches(home: Path, again: list[Path] = (), zones: list[Path] = ()) -> list[
     return out + [w for p in again if _in(p, at) for w in ("--bind" if p in zones else "--ro-bind", str(p), str(p))]
 
 
-def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, command: str = "", scratch: bool = False) -> tuple[list[str], list[str]]:
-    """bwrap's options before and after the ones that open the writable folders. `tmp`: mentat's scratch folder."""
+def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, command: str = "", scratch: bool = False, later: set[str] | None = None) -> tuple[list[str], list[str]]:
+    """bwrap's options before and after the ones that open the writable folders. `tmp`: mentat's scratch folder. `later` gets the
+    places where the person can make a sign-in."""
     own = [Path(cwd), *map(Path, zones)]
     real_tmp = not scratch and not any(_in(_TMP, z) for z in own)
     others = [str(d) for d in _other_homes(home) if not any(_in(z, d) for z in own)]
@@ -721,7 +723,9 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
                 back += ["--ro-bind", _closed(p.is_dir()), str(p)]
     shown = [Path(front[i + 2]) for i, w in enumerate(front) if w == "--ro-bind-try"]
     seen = [*(home / ".cache" / n for n in (*_CACHES, *_CACHED_PROGRAMS)), *(s for s in shown if not any(_in(s, z) for z in own)), *own]
-    for p in _signins(home, own):
+    seen = [(s, s.resolve()) for s in dict.fromkeys(seen)]
+    signins = _signins(home, own, later=True)
+    for p in filter(_exists, signins):
         for at in _seen_at(p, seen, home):  # nowhere: it isn't there, and bwrap can't make a place for it
             back += ["--tmpfs", str(at)] if p.is_dir() else ["--ro-bind", _empty(), str(at)]
             back += [w for z in own if p.is_dir() and _in(z, at) for w in ("--bind" if z in map(Path, zones) else "--ro-bind", str(z), str(z))]
@@ -729,9 +733,71 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", _agents_door(p), str(at))]
     for p, copy in _mixed(home, own):
         back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", copy, str(at))]
+    made = {str(at) for p in (*signins, *(p for x in _MIXED for p in _homes(x, home))) for at in _seen_at(p, seen, home)}
+    if later is not None:
+        later |= made
+    if not whole and not (scratch and _in(home, _TMP)):  # a /tmp of its own comes over that one
+        front, own_folders = _apart(front, {*_targets([*masks, *back]), *made}, home, own)
+        back += own_folders
     for b in bases:  # a write there must fail, not vanish
         back += ["--remount-ro", b] if not any(_in(Path(b), z) for z in own) else []
     return front, [*roots_own(home, list(map(Path, zones)), [*own, *(p for p, _ in (*_tools(home), *looked))]), *masks, *back]
+
+
+def _targets(words: list[str]) -> list[str]:
+    """The places that these options of bwrap put something on."""
+    return [words[i + (1 if w == "--tmpfs" else 2)] for i, w in enumerate(words) if w in ("--tmpfs", "--bind", "--ro-bind", "--bind-try", "--ro-bind-try")]
+
+
+@functools.lru_cache(maxsize=1)
+def _has_modes() -> bool:
+    """Whether this bwrap can give a new folder its mode. One before 0.5 stops at the option."""
+    try:
+        return "--perms" in subprocess.run([shutil.which("bwrap") or "bwrap", "--help"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _apart(front: list[str], covered: set[str], home: Path, own: list[Path]) -> tuple[list[str], list[str]]:
+    """`front`, where a folder of settings in the home folder with a covered place in it is one of the sandbox's own, with the other
+    entries in it one by one. And what makes these folders read-only at the end."""
+    out, shut, shown, left = [], [], set(), [300]  # each mount takes a command a moment
+    def show(p: Path, linked: bool = False) -> list[str]:
+        if str(p) in covered:
+            return []
+        if linked and p.is_symlink():
+            return ["--symlink", os.readlink(p), str(p)]
+        if not any(c.startswith(f"{p}/") for c in covered) or not p.is_dir():
+            return ["--ro-bind-try", str(p), str(p)]
+        entries = [Path(e.path) for e in os.scandir(p) if e.path not in covered]
+        if str(p / NEW_KEY) in covered:  # a folder with keys is never open as a whole: rather some public ones are missing
+            entries = sorted(entries, key=lambda e: (e.suffix == ".pub", e.name))[:300]
+        elif len(entries) > left[0] or (p / ".git").exists():  # git doesn't look for its folder across mounts
+            return ["--ro-bind-try", str(p), str(p)]
+        else:
+            left[0] -= len(entries)
+        words = [*(["--perms", f"{stat.S_IMODE(p.stat().st_mode) | 0o500:o}"] if _has_modes() else []), "--tmpfs", str(p)]
+        shut.extend(("--remount-ro", str(p)))
+        return words + [w for e in entries for w in tried(e, linked=True)]
+    def tried(p: Path, linked: bool = False) -> list[str]:
+        try:
+            return show(p, linked)
+        except OSError:  # gone, or not for this user
+            return []
+    options, i = [], 0
+    while i < len(front):
+        options.append(front[i:i + (2 if front[i] == "--tmpfs" else 3)])
+        i += len(options[-1])
+    start = options.index(["--tmpfs", str(home)]) if ["--tmpfs", str(home)] in options else 0  # before it, only /tmp and the like
+    known = {Path(o[2]) for o in options[start:] if o[0] == "--ro-bind-try" and o[1] == o[2] and o[2].startswith(f"{home}/")}
+    known = {p for p in known if p.relative_to(home).parts[0] not in (".npm", ".cache") and not any(_in(p, z) for z in own)}  # these are opened again later
+    for n, o in enumerate(options):
+        if n < start or o[0] != "--ro-bind-try" or (p := Path(o[2])) not in known:
+            out += o
+        elif p not in shown and not any(q in known for q in p.parents):
+            out += tried(p)
+            shown.add(p)
+    return out, shut
 
 
 def sets_up(p: Path, folders: list[Path], home: Path) -> bool:
@@ -754,12 +820,12 @@ def _home_itself(home: Path, zones: list[Path]) -> list[str]:
     return ["--ro-bind", str(home), str(home), *(w for p in (home / ".npm", *(z for z in zones if _in(z, home) and z != home)) for w in ("--bind-try", str(p), str(p)))]
 
 
-def _seen_at(p: Path, shown: list[Path], home: Path) -> list[Path]:
-    """Where a command sees this file. A folder that is a link is a folder in there, so what is in it has two places."""
+def _seen_at(p: Path, shown: list[tuple[Path, Path]], home: Path) -> list[Path]:
+    """Where a command sees this file. A folder that is a link is a folder in there, so what is in it has two places. `shown`: each
+    place that is open, and what it really is."""
     out = [] if _in(p, home) or any(_in(p, Path(b)) for b in (*_BASES, _TMP)) else [p]
-    for s in shown:
-        real = s.resolve()
-        out += [s / p.relative_to(real)] if _in(p, real) else []
+    for s, real in shown:
+        out += [s / p.relative_to(real)] if f"{p}/".startswith(f"{real}/") else []
     return list(dict.fromkeys(out))
 
 
@@ -1340,22 +1406,28 @@ def settle(zones: list[Path], before: set) -> str:
     an editor or the person runs git there next, outside the sandbox. What was turned off, in a sentence."""
     key = tuple(map(str, zones))
     before = ROOM.pending.get(key, before)  # a program that ran on can have made one since then
-    room = ROOM.proc
-    off = ROOM.found + _surely(lambda: _settle(zones, before))
+    from .holds import HOLDS
+    earlier, room = [*HOLDS.mend(), *ROOM.found], ROOM.proc
     ROOM.found = []
+    off = _surely(lambda: _settle(zones, before))
     ended = ROOM.proc is not room
     if off and ROOM.left():
         ended = True
         ROOM.end()
     if ended:  # what ran until now could have set it again
         off += _surely(lambda: _settle(zones, before))
+    off = earlier + off
     if ROOM.left():
         ROOM.pending[key] = before
     else:
         ROOM.pending.pop(key, None)
+    _untell(key)
     _take_back()
     mine, ROOM.ended = ROOM.ended, False
-    said = mine or ended and off  # without either, they ended for something else, such as text from outside that the chat read
+    changed, HOLDS.ended = HOLDS.ended, ""
+    if changed and not off:
+        return f"{changed}, so mentat ended what ran in the sandbox. Start it again if it is needed."
+    said = mine or changed or ended and off  # without either, they ended for something else, such as text from outside that the chat read
     if not off:
         return ("mentat ended the programs that commands left running: one could have changed a repository while mentat looked after it. "
                 "Start them again if they are needed.") if said else ""
@@ -1415,6 +1487,90 @@ def _settle(zones: list[Path], before: set) -> list[str]:
     return off
 
 
+def _settle_rest() -> None:
+    for key, before in list(ROOM.pending.items()):  # a program that ran on has ended: what did it leave?
+        ROOM.found += _settle([Path(z) for z in key], before)
+        ROOM.pending.pop(key, None)
+        _untell(key)
+
+
+# Each mentat of the person keeps a note for the folders that its commands work in, where commands can't see it. While it has the
+# note's lock, another mentat's git in these folders goes the careful way too. A note without a lock is from a mentat that is gone.
+
+def _notes() -> Path:
+    return Path.home() / ".local/share/mentat/running"
+
+
+def _around(at: Path) -> list[Path]:
+    """This folder, and where git keeps the files of a worktree: another worktree has them too."""
+    return [Path(os.path.realpath(at)), *(g.resolve() for g in git_folders(Path(at), Path.home()))]
+
+
+def tell(zones: list[Path], before: set) -> None:
+    """Right before a command starts in the sandbox. settle() takes it back."""
+    import fcntl
+    key = tuple(map(str, zones))
+    text = json.dumps([[str(p) for z in zones for p in _around(z)], key, [[str(p), state] for p, state in before]])
+    with ROOM.lock, contextlib.suppress(OSError):
+        if key not in ROOM.notes:
+            _notes().mkdir(parents=True, exist_ok=True, mode=0o700)
+            at = _notes() / f"{os.getpid()}-{secrets.token_hex(6)}.json"
+            ROOM.notes[key] = (at, os.open(at, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600), set())
+            fcntl.flock(ROOM.notes[key][1], fcntl.LOCK_EX)
+        _, fd, users = ROOM.notes[key]
+        first = not users and key not in ROOM.pending  # else what was there before the first of them counts
+        users.add(threading.get_ident())  # a command stays in its thread
+        if first:
+            os.ftruncate(fd, 0)
+            os.pwrite(fd, text.encode(errors="surrogateescape"), 0)
+
+
+def _untell(key: tuple) -> None:
+    with ROOM.lock:
+        at, fd, users = ROOM.notes.get(key, (None, -1, set()))
+        users.discard(threading.get_ident())
+        if at and not users and key not in ROOM.pending:
+            at.unlink(missing_ok=True)
+            os.close(fd)
+            del ROOM.notes[key]
+
+
+def others(at: Path) -> list[set]:
+    """What `repositories` said before the commands that other mentats run in or around this folder now. First it looks after what
+    the commands of a mentat that is gone left there."""
+    import fcntl
+    out, here = [], _around(at)
+    mine = {str(p) for p, *_ in list(ROOM.notes.values())}
+    for note in glob.glob(str(_notes() / "*.json")):
+        if note in mine:
+            continue
+        try:
+            fd = os.open(note, os.O_RDWR | os.O_NOFOLLOW)
+        except OSError:  # taken back
+            continue
+        with open(fd, encoding="utf-8", errors="surrogateescape") as f:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                runs = False
+            except BlockingIOError:
+                runs = True
+            try:
+                places, zones, before = json.load(f)
+                before = {(Path(p), state) for p, state in before}
+            except ValueError:  # it is being written
+                out += [set()] if runs else []
+                continue
+            if not any(_in(x, p) or _in(p, x) for p in map(Path, places) for x in here):
+                continue
+            if runs:
+                out.append(before)
+            elif os.path.exists(note) and os.path.samestat(os.stat(note), os.fstat(fd)):  # else its mentat has just taken it back
+                off = _surely(lambda zones=zones, before=before: _settle([Path(z) for z in zones], before))
+                ROOM.found += [f"{x} (left by a mentat that has ended)" for x in off]
+                os.unlink(note)
+    return out
+
+
 # With these, the commands below start no program, whatever the repository's settings say.
 _QUIET = [w for s in ("core.fsmonitor=false", "core.hooksPath=/dev/null", "log.showSignature=false") for w in ("-c", s)]
 _READS = {"rev-parse", "rev-list", "symbolic-ref", "merge-base", "cat-file", "remote", "config"}
@@ -1434,10 +1590,10 @@ def git_words(args: tuple, cwd: Path | str, scratch: Path | None = None) -> list
         i += 2
     name = args[i] if i < len(args) else ""
     words = [*args[:i + 1], *(["--ignore-submodules=dirty"] if name in ("status", "diff") else []), *args[i + 1:]]
-    if not ROOM.busy():
-        for key, before in list(ROOM.pending.items()):  # a program that ran on has ended: what did it leave?
-            ROOM.found += _settle([Path(z) for z in key], before)
-            ROOM.pending.pop(key, None)
+    if not ROOM.busy() and not others(top):
+        from .holds import HOLDS
+        ROOM.found += HOLDS.mend() if ROOM.pending else []
+        _settle_rest()
         return ["git", *words]
     own = next(iter(git_folders(top, Path.home())), top / ".git")
     quiet = ["env", "GIT_ALLOW_PROTOCOL=none", "GIT_NO_LAZY_FETCH=1", *([f"GIT_COMMON_DIR={own}", f"GIT_OBJECT_DIRECTORY={own / 'objects'}"] if own.is_dir() else []), "git", *_QUIET, *words]
@@ -1738,8 +1894,9 @@ class _Room:
     """The list of programs that this mentat's commands share, so a server from one command is there for the next."""
 
     def __init__(self) -> None:
-        self.lock, self.proc, self.pid, self.failed = threading.Lock(), None, 0, False
+        self.lock, self.proc, self.pid, self.failed, self.up = threading.Lock(), None, 0, False, False
         self.pending: dict[tuple, set] = {}  # the repositories there were before a command whose programs ran on
+        self.notes: dict[tuple, tuple[Path, int, set]] = {}  # for the person's other mentats: the file, its lock, the threads that use it
         self.found: list[str] = []  # turned off since, not said yet
         self.ended = False  # programs were ended, not said yet
         self.net, self.closed = None, False  # roomnet.RoomNet, when the room has no network of its own; whether it ever had one
@@ -1817,6 +1974,7 @@ class _Room:
         if cut:
             from .roomnet import RoomNet
             self.closed, self.net = True, RoomNet([*without_signins(), self.nsenter, "-t", str(self.pid), "-U", "-n", "--preserve-credentials", "--"], self.pid, lambda: None if self.alone else [s for f in list(self.sites.values()) for s in f()])
+        self.up = True
 
     def left(self) -> bool:
         """Whether a program that a command left behind still runs: the room's first program took it over."""
@@ -1845,10 +2003,15 @@ class _Room:
         return False
 
     def end(self) -> None:
+        first = self.proc
+        if self.up and first is not None:  # at once: the lock can be held while a command starts
+            with contextlib.suppress(OSError, ValueError):
+                first.stdin.close()
         with self.lock:
             self.close()
 
     def close(self) -> None:
+        self.up = False
         if self.net:
             self.net.close()
             self.net = None
@@ -1864,4 +2027,12 @@ class _Room:
 
 
 ROOM = _Room()
-atexit.register(ROOM.close)
+
+
+@atexit.register
+def _leave() -> None:
+    ROOM.close()
+    with contextlib.suppress(OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        _settle_rest()
+        for at, *_ in ROOM.notes.values():
+            at.unlink(missing_ok=True)

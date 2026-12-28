@@ -3,6 +3,7 @@ import contextlib
 import os
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -44,6 +45,59 @@ def test_other_folders_and_private_files_are_not_there(place):
         code, out = run(place, f"python3 -c \"print(open('{place[0]}/{f}').read() or 1/0)\"")
         assert code, (f, out)
     assert run(place, "cat ~/.config/ruff/ruff.toml && ls ~/.local/bin/tool ~/.cargo/bin/x && touch b.py ~/.cache/y")[0] == 0
+
+
+@real
+@pytest.mark.parametrize("modes", [True, False])  # False: a bwrap from before 0.5
+def test_settings_folders_are_the_sandboxs_own(place, modes, monkeypatch):
+    home, proj = place
+    names = (".ssh/id_test", ".ssh/id_new", ".ssh/work/id_new", ".cargo/credentials.toml", ".config/pip/pip.conf", ".config/gh/hosts.yml", ".bashrc", ".npmrc", "dotfiles/keys/id_new", ".ssh/keys/id_new", "cfg/pip/pip.conf", ".profile")
+    monkeypatch.setattr(sietch, "_has_modes", lambda: modes), monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "cfg"))
+    for f in ("dotfiles/keys/config", "cfg/pip/readme", *(f".ssh/{n}.pub" for n in range(320)), ".ssh/work/config", ".ssh/known_hosts", ".config/pip/readme", ".bashrc", ".npmrc", ".profile"):
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text("a=1\n")
+    (home / ".ssh").chmod(0o700), (home / ".ssh/link").symlink_to("known_hosts"), (home / ".ssh/keys").symlink_to(home / "dotfiles/keys")
+    look = f"while ! [ -e go ]; do sleep 0.05; done; cd ~; cat {' '.join(names)}; cat .ssh/link .ssh/keys/config cfg/pip/readme; stat -c %a .ssh; touch .ssh/x || echo closed"
+    argv = approvals.sandbox_argv(f"touch ready; {look}", [proj], proj, home)
+    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as p:
+        end = time.monotonic() + 20
+        while not (proj / "ready").exists() and time.monotonic() < end:
+            time.sleep(0.02)
+        for f in names[:-1]:
+            (home / "new").write_text(f"token={VALUE}\n"), os.replace(home / "new", home / f)
+        with open(home / ".profile", "a") as f:  # in its place
+            f.write(f"export NPM_TOKEN={VALUE}\n")
+        (proj / "go").touch()
+        out = p.communicate(timeout=20)[0]
+    assert VALUE not in out and out.endswith(f"a=1\na=1\na=1\n{700 if modes else 755}\nclosed\n"), out
+
+
+@real
+@pytest.mark.parametrize("ends", ["closed", "killed", "worktrees"])
+def test_two_mentats_on_one_project_know_of_each_other(place, ends):
+    home, main = place
+    proj = beside = main
+    if ends == "worktrees":
+        proj, beside = main.parent / "one", main.parent / "two"
+        for words in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "x"], ["worktree", "add", "-q", "../one"], ["worktree", "add", "-q", "../two"]):
+            subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.com", *words], cwd=main, check=True)
+    code = f"""if True:
+        import subprocess, sys
+        from pathlib import Path
+        from mentat import approvals, sietch
+        home, proj = Path({str(home)!r}), Path({str(proj)!r})
+        had = sietch.repositories([proj])
+        sietch.tell([proj], had)
+        subprocess.run(approvals.sandbox_argv("[ -e .git ] || git init -q; sleep 60 >/dev/null 2>&1 &", [proj], proj, home))
+        sietch.settle([proj], had)
+        print("ready", flush=True), sys.stdin.read()"""
+    with subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env={**os.environ, "HOME": str(home)}) as other:
+        assert other.stdout.readline() == "ready\n"
+        assert sietch.git_words(("status",), beside)[0] != "git" and sietch.git_words(("status",), home / "elsewhere")[0] == "git"
+        (main / ".git/config").write_text("[core]\n\tfsmonitor = x\n")
+        other.kill() if ends == "killed" else other.stdin.close()
+        other.wait(timeout=20)
+    assert sietch.git_words(("status",), beside)[0] == "git"
+    assert (ends == "worktrees" or "fsmonitor" not in (main / ".git/config").read_text()) and not list(sietch._notes().iterdir())
 
 
 @real
@@ -572,6 +626,10 @@ def test_a_project_inside_a_repository_has_git(place):
     subprocess.run(["git", "init", "-q", str(home / "dev")], check=True)
     (home / "dev/.env").write_text("K=3")
     assert run(place, "git status --short")[0] == 0 and run(place, "cat ../.env")[1] == ""
+    subprocess.run(["git", "init", "-q", str(home / "lib/other")], check=True), (home / "lib/other/sub").mkdir()
+    (home / "lib/other/.env").write_text("K=3")
+    argv = approvals.sandbox_argv("cd ~/lib/other/sub && git status --short && ! grep K ../.env", [proj], proj, home, keep=[home / "lib/other"])
+    assert subprocess.run(argv, capture_output=True, text=True, timeout=30).returncode == 0
 
 
 @real
@@ -834,7 +892,9 @@ def test_git_beside_a_running_program_stays_in_its_repository(place):
     try:
         subprocess.run(approvals.sandbox_argv("sleep 60 > /dev/null 2>&1 &", [proj], proj, home), timeout=30)
         for x in (["extensions.partialClone", "o"], ["remote.o.promisor", "true"], ["remote.o.url", str(proj / "nowhere")], ["remote.o.uploadpack", str(proj / "p.sh")], ["protocol.file.allow", "always"]):
-            subprocess.run(["git", "config", *x], cwd=proj, check=True)
+            subprocess.run(["git", "config", "-f", str(home / "new"), *x], cwd=proj, check=True)
+        with open(proj / ".git/config", "a") as f:  # the same file still, as when a program changes it
+            f.write((home / "new").read_text())
         worktree.git(proj, "cat-file", "-e", "1" * 40), worktree.git(proj, "log", "-1", "2" * 40)
         assert not (home / "ran").exists()
         words = sietch.git_words(("log", "--format=%s", "-1"), proj), sietch.git_words(("branch", "-D", "keep"), proj)

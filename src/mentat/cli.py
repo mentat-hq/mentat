@@ -16,7 +16,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, updates, windows
+from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, trace, updates, windows
 from .erg import duck
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect, detect_os
@@ -288,7 +288,8 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
         return 1
     print("\n[5/5] The app")
     setup_app(r, m, ask=sys.stdin.isatty() and not getattr(args, "yes", False))
-    print("\nDone. Open it: search for \"mentat\" in your apps, or run: mentat web")
+    if not getattr(args, "from_windows", False):  # there setup ends with its own word on the Start menu
+        print("\nDone. Open it: search for \"mentat\" in your apps, or run: mentat web")
     print("A small project with bugs to try it on: mentat demo")
     print("Check everything any time: mentat doctor --speed")
     return 0
@@ -309,6 +310,8 @@ def setup_app(r: Runner, m: Machine, ask: bool = False, quiet: bool = False) -> 
             warn(line)
         elif not quiet:
             ok(line)
+    if not (wsl or quiet) and starter.tab_only():
+        ok("mentat opens as a tab in your browser. With Chromium or Chrome installed, it gets a window of its own.")
     _page_port(wsl, ask)
     if wsl or starter.declined():
         return
@@ -383,13 +386,13 @@ def install_self(r: Runner, source: str | None = None) -> bool:
     if not uv_bin:
         warn("uv not found; cannot install mentat.")
         return False
-    res = r.run(["uv", "tool", "install", "--force", "--quiet", "--link-mode=copy", src], check=False)
+    res = r.run(["uv", "tool", "install", "--force", "--quiet", "--link-mode=copy", src], check=False, says="Installing the mentat command")
     bin_dir = _tool_bin_dir().resolve()
     stripped = os.pathsep.join(
         p for p in os.environ.get("PATH", "").split(os.pathsep)
         if p and Path(p).resolve() != bin_dir
     )
-    shell = r.run([uv_bin, "tool", "update-shell"], check=False, capture=True, env={"PATH": stripped})
+    shell = r.run([uv_bin, "tool", "update-shell"], check=False, capture=True, quiet=True, env={"PATH": stripped})
     said = " ".join((shell.stderr or "").split()) if shell and shell.returncode else ""
     if said and "already up-to-date" not in said:  # uv calls it an error when an earlier install did it
         warn(f"your terminal may not find the mentat command: {said}")
@@ -488,7 +491,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
         warn(f"{tier.name} wants {tier.min_vram_gb:g} GB of GPU memory; you have {m.vram_gb:g} GB. "
              "It will run partly on the CPU (slower).")
     if m.os == "windows":
-        print("Plan:    WSL + Linux (Ubuntu unless you pick another), then the model engine, the model and the app inside WSL")
+        print("Plan:    WSL with a Linux that you pick, then the model engine, the model and the app inside WSL")
     else:
         print("Plan:    llama.cpp, the model, mentat in your apps")
     fresh_here = args.fresh and m.os != "windows"  # the word is typed where the removal happens, even from WSL
@@ -734,13 +737,14 @@ def cmd_update(args: argparse.Namespace) -> int:
         ok(f"mentat {__version__} is installed.{_where(m)}")
     if not r.dry_run:
         _replaced()  # before the stamp, which it may read
-        other = daemons.read_installed_stamp() != daemons.current_build()
+        stamp = daemons.read_installed_stamp()
+        other = stamp != daemons.current_build()
         updated = other and release.before(__version__)
         _warn_stale_daemons(write_stamp=True)  # idle backends of an older build restart
         _models_after_update(r)
         if sys.platform.startswith("linux"):
             from . import starter
-            if other:
+            if other and not (newest and stamp is None):  # the first `mentat update` found nothing newer: the page is this version already
                 starter.renew()
         if updated:
             _news()  # last, so that nothing pushes it out of sight
@@ -861,6 +865,7 @@ def cmd_web(args: argparse.Namespace) -> int:
 
 
 def cmd_agent(args: argparse.Namespace) -> int:
+    trace.via = "terminal" if not args.json else "page" if args.saved else "json"
     settings.fill(args, settings.load() if args.saved or not args.json else None)
     if args.json and args.saved:  # the panel has a conductor and worktrees unless they are off
         args.orchestrator, args.worktrees = args.orchestrator is not False, args.worktrees is not False

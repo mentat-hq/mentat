@@ -232,6 +232,21 @@ def test_a_dry_run_changes_nothing(github, monkeypatch):
     assert (release.folder() / "before.json").read_text() == note
 
 
+@pytest.mark.parametrize("stamp, ext_only, asked", [(None, False, 0), ("old", False, 1), (None, True, 1), ("same", False, 0)])
+def test_an_update_that_finds_nothing_newer_leaves_a_page_of_this_version_alone(monkeypatch, stamp, ext_only, asked):
+    rung = []
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    monkeypatch.setattr(release, "newest", lambda: ("0.2.10", ""))
+    monkeypatch.setattr(cli.daemons, "current_build", lambda: "same")
+    monkeypatch.setattr(cli.daemons, "read_installed_stamp", lambda: stamp)
+    monkeypatch.setattr(cli, "_where", lambda m: "")
+    for name in ("detect", "setup_app", "_replaced", "_warn_stale_daemons", "_models_after_update", "_news"):
+        monkeypatch.setattr(cli, name, lambda *a, **k: None)
+    monkeypatch.setattr("mentat.starter.renew", lambda: rung.append(1))
+    assert cli.cmd_update(argparse.Namespace(dry_run=False, ext_only=ext_only, back=False)) == 0
+    assert len(rung) == asked
+
+
 @pytest.mark.parametrize("stamp, was, told", [("old", "0.2.9", True), ("same", "0.2.9", False), ("old", "", False)])
 def test_an_update_ends_with_what_is_new(github, monkeypatch, tmp_path, capsys, stamp, was, told):
     (tmp_path / "news.txt").write_text("What's new:\n  - Tabs\n")

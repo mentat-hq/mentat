@@ -117,7 +117,7 @@ def test_wsl_script_installs_git_when_missing(monkeypatch, capsys):
     assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
     out = capsys.readouterr().out
     assert "command -v git" in out and "apt-get install" in out
-    assert out.index("command -v git") < out.index("uvx --refresh")
+    assert out.index("command -v git") < out.index("uvx --quiet --refresh")
 
 
 def test_setup_windows_dry_run_forwards_tier(monkeypatch, capsys):
@@ -409,7 +409,7 @@ def test_wsl_script_probes_root_route_before_switching_to_it(monkeypatch, capsys
     assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
     out = capsys.readouterr().out
     assert "-u root -- true" in out and "else ROOT=sudo" in out  # falls back to sudo when interop doesn't work
-    assert out.index("-u root -- true") < out.index("uvx --refresh")
+    assert out.index("-u root -- true") < out.index("uvx --quiet --refresh")
     assert out.count("export MENTAT_ROOT_VIA_WSL") == 1 and out.index("-u root -- true") < out.index("export MENTAT_ROOT_VIA_WSL")
 
 
@@ -649,6 +649,17 @@ def test_windows_side_only_forwards_fresh(monkeypatch):
     monkeypatch.setattr("builtins.input", lambda *_: "y")
     assert cli.cmd_setup(_fresh_args()) == 0
     assert "--fresh" in got[0] and log == []  # nothing removed on the Windows side
+
+
+@pytest.mark.parametrize("rc, no_password, says", [(0, 0, False), (3, 0, True), (0, 1, False)])
+def test_the_missing_tools_install_quietly_and_a_failure_shows_all(tmp_path, rc, no_password, says):
+    """The script that setup runs in a fresh Linux without git, with stand-ins for its programs."""
+    for name, text in {"apt-get": f'echo "Unpacking $*"; exit {rc}', "sudo": 'exec "$@"', "sh": 'exec /bin/sh "$@"', "true": f"exit {no_password}", "rm": "exec /bin/rm \"$@\"", "cat": "exec /bin/cat \"$@\"", "mktemp": "exec /usr/bin/mktemp"}.items():
+        (tmp_path / name).write_text(f"#!/bin/sh\n{text}\n")
+        (tmp_path / name).chmod(0o755)
+    p = subprocess.run(["/bin/bash", "-c", "set -e; " + windows.git_install() + "echo went on"], env={"PATH": str(tmp_path), "MENTAT_YES": "1"},
+                       capture_output=True, text=True, timeout=30)
+    assert ("Unpacking" in p.stdout) == says and ("went on" in p.stdout) == (not rc and not no_password) and ("Could not install git" in p.stdout) == bool(rc or no_password), p
 
 
 def test_git_install_script_is_valid_and_handles_apt_and_dnf():

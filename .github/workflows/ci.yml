@@ -118,10 +118,6 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-    env:
-      # The one browser of the screen checks (Chrome for Testing). The runner's own changes under us with its image.
-      CHROME_VERSION: "159.0.8154.112"
-      CHROME_SHA256: 6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/uv
@@ -136,12 +132,7 @@ jobs:
       - name: Tests that need the Solid tools (skipped in the Python job)
         if: matrix.shard == 1
         run: uv run --group dev pytest -q tests/test_line_diff.py tests/test_worker_model.py tests/test_solid_views.py
-      - name: The pinned browser
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/chrome.zip" "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/linux64/chrome-linux64.zip"
-          echo "$CHROME_SHA256  $RUNNER_TEMP/chrome.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
-          echo "MENTAT_UICHECK_CHROME=$RUNNER_TEMP/chrome-linux64/chrome" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/chrome
       - name: UI self-test (uicheck shard ${{ matrix.shard }}/4)
         env:
           MENTAT_UICHECK_SOLID_DEV: "1"

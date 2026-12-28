@@ -215,10 +215,13 @@ def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: 
 # short (`--del`) and short ones glued together (`-qf`), so the patterns below do too.
 _REST = r"""(?:[<>]&|&>|[^\n;&|'"\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*"""
 
-# Pushes that overwrite or delete something on the remote. They ask in Hands-off too (push_overwrites).
+# Pushes that overwrite or delete something on the remote, or send a tag (tagpush.py knows the ones that the words don't
+# show). They ask in Hands-off too (push_overwrites).
 _PUSH_OVERWRITES = [
     (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--for\w*|-\w*f|\+\S)"), "force-pushes"),
     (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--de\w*|--m\w*|--pru\w*|-\w*d|:\S)"), "deletes a branch on the remote"),
+    (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--ta\w*|--fol\w*|\S*\brefs/tags/|(?:\S*:)?tags/|tag\s+[^\s;>])"),
+     "pushes a tag, which can publish a release"),
 ]
 
 # Deleting a repository, a release or a branch on GitHub asks in every mode too (the person, Dec 24 2026). Not
@@ -233,7 +236,23 @@ _GITHUB_DELETES = [
                 rf"|\bcurl\b(?=[^\n;]*\s(?:-\w*X|--request)[\s=]*DELETE\b)[^\n;]*\shttps:/{{2}}api\.github\.com{_GH_GONE}"
                 rf"|\bgh(?=[^\n;]*\bgraphql\b[^\n;]*delete(?:Ref|Repository)\b){_GH_OPT}api(?=\s|$)", re.I),
      "deletes a repository, release or branch on GitHub"),
+    (re.compile(rf"\bgh{_GH_OPT}release{_GH_OPT}(?:create|new|edit|upload)(?=\s|$)"), "publishes or changes a release on GitHub"),
 ]
+
+_API_WRITES = {"gh": re.compile(r"\s(?:-\w*[XfF]|--method|--(?:raw-)?field|--input)"),
+               "curl": re.compile(r"\s(?:-\w*[XFdT]|--request|--data\S*|--json|--form\S*|--upload-file)")}
+_API_RELEASE = re.compile(r"\s(?:https:/{2}(?:api|uploads)\.github\.com)?/?repos/[^/\s]+/[^/\s]+/(?:(releases(?!/generate-notes)|git/tags)|git/refs)", re.I)
+_API_TAG = re.compile(r"refs/tags/|/tags/|\sref=[@$]|--input", re.I)
+_API_MUTATION = re.compile(r"(?:create|update)(?:Release|Ref)\b")
+
+def _changes_release(text: str) -> str:
+    """Why a call of GitHub's interface makes or changes a release or tag, or ''. One line of push_overwrites' text at a time."""
+    for part in re.split(r"[\n;]", text):
+        words = {w.rpartition("/")[2] for w in part.split()}
+        if "gh" in words and "graphql" in words and _API_MUTATION.search(part) or ((path := _API_RELEASE.search(part)) and (path[1] or _API_TAG.search(part))
+                                                                               and any(p in words and rx.search(part) for p, rx in _API_WRITES.items())):
+            return "publishes or changes a release or tag on GitHub"
+    return ""
 
 # Commands that ask every time, even with a remembered approval. (pattern, why)
 _ALWAYS_ASK = [
@@ -329,12 +348,16 @@ def push_overwrites(command: str, depth: int = 0) -> str:
     words = [re.sub(r"[\s;&|'\"\\]|^$", "_", w) if not op else ";" if set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n") else ">"
              for w, op in tokens]
     text = " ".join(words)
-    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS, *_SHOWS_PASSWORD) if rx.search(text)), ""):
+    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS, *_SHOWS_PASSWORD) if rx.search(text)), "") or _changes_release(text):
         return why
     if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w, op in tokens if not op):
         return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(w, depth + 1))), "")
     # git -c alias.x='!git push -f': git runs what follows the !
     return next((why for w, op in tokens if not op and "=!" in w and depth < 2 and (why := push_overwrites(w.split("=!", 1)[1], depth + 1))), "")
+
+def _tag_push(command: str, access) -> str:
+    from . import tagpush
+    return tagpush.why(command, access)
 
 def always_ask_reason(command: str, access=None) -> str:
     """Why a command must be approved every time ("" when it can be remembered)."""
@@ -382,7 +405,7 @@ def always_ask_reason(command: str, access=None) -> str:
             return why
     if "checkout" in norm and (_checkout_puts_files_back(norm) or _checkout_puts_files_back(command)):
         return "discards changes"
-    if why := push_overwrites(command):
+    if why := push_overwrites(command) or _tag_push(command, access):
         return why
     if access is not None and access.command_touches_secrets(command):
         return "reads credentials or secrets"
@@ -607,7 +630,7 @@ def _preset_why(ui, command: str) -> str:
     acc = getattr(ui, "access", None)
     if acc is None or not runs_most(ui) or preset_asks(ui, command):
         return ""
-    return (f"it {why}" if (why := push_overwrites(command)) else f"it sends data to {to}" if (to := _uploads(ui, command))
+    return (f"it {why}" if (why := push_overwrites(command) or _tag_push(command, acc)) else f"it sends data to {to}" if (to := _uploads(ui, command))
             else _destroys(ui, command) or hands_off_why(ui, command, acc.folders))
 
 # Programs that hand the work to something outside the sandbox: another computer, root, a service or Windows.
@@ -625,7 +648,7 @@ def hands_off_asks(ui, command: str, _depth: int = 0, _here: Path | None = None)
     zones = getattr(ui, "hands_off", None) or []
     if not zones:
         return "Hands-off is off"
-    if why := push_overwrites(command):
+    if why := push_overwrites(command) or _tag_push(command, getattr(ui, "access", None)):
         return f"it {why}"
     from . import other_agents
     if name := other_agents.held(ui, command)[0]:
@@ -1090,7 +1113,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
         tokens = _tokenize(command)
     except ValueError:
         return "its quoting can't be read"
-    if why := push_overwrites(command):
+    if why := push_overwrites(command) or _tag_push(command, getattr(ui, "access", None)):
         return f"it {why}"
     first = True
     prog = sub = ""  # sub: the word after the program
@@ -1266,8 +1289,9 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     exe = shutil.which("bwrap") or "bwrap"
     home = (home or Path.home()).resolve()
     tmp = _sandbox_tmp()  # TMPDIR is writable. Without `scratch`, /tmp is read-only like the rest: a write there asks
-    from . import scope, sietch
-    front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
+    from . import holds, scope, sietch
+    later: set[str] = set()
+    front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch, later)
     repos = [g for z in zones for g in sietch.git_folders(Path(z), home)]
     settings, nested = sietch._surely(lambda: (sietch.git_settings(zones, repos, home), sietch.nested(zones, home)))  # before the room: this can end the one there is
     room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
@@ -1292,7 +1316,9 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     for z in [*zones, *nested, *extra]:
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
-    argv += [*back, *settings, "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    argv += [*back, *settings]
+    holds.HOLDS.hold(argv[argv.index(exe):], settings, later)
+    argv += ["--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
     first = 'PATH="$0:$PATH"; export PATH; ' if _guard_ready() else ""
     if net:
         first += roomnet.java(net.port)

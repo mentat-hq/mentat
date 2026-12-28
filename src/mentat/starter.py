@@ -8,6 +8,7 @@ shortcut that PowerShell makes from in here. Files that mentat didn't make are l
 from __future__ import annotations
 
 import base64
+import contextlib
 import errno
 import fcntl
 import json
@@ -93,6 +94,11 @@ def _icon() -> Path:
 
 def _browser() -> str | None:
     return next((b for b in BROWSERS if shutil.which(b)), None)
+
+
+def tab_only() -> bool:
+    """A desktop whose browsers can't give mentat a window of its own, such as Ubuntu with only Firefox."""
+    return _browser() is None and has_screen(screen())
 
 
 def _snap() -> bool:
@@ -470,9 +476,9 @@ def screen() -> dict[str, str]:
 
 # ---------- the page that runs ----------
 
-def ask(folders: Sequence[Path] = ()) -> str | None:
+def ask(folders: Sequence[Path] = (), again: bool = False) -> str | None:
     """An address from the page that runs, and its folders on the line after it. None when none runs. `folders`: what it
-    should show, which the person trusts."""
+    should show, which the person trusts. `again`: it should become the installed version, and answers "again" if it can."""
     at = Path.home() / ".local" / "share" / "mentat"
     if not (at / "web.sock").exists():
         return None  # a Bell takes the lock for a moment, and a page that is just starting would give up
@@ -480,7 +486,7 @@ def ask(folders: Sequence[Path] = ()) -> str | None:
     try:
         if bell.held:  # nobody is behind the socket: a killed mentat left it
             bell.path.unlink(missing_ok=True)
-        return None if bell.held else bell.ask(folders)
+        return None if bell.held else bell.ask(folders, again)
     finally:
         bell._lock.close()
 
@@ -559,19 +565,65 @@ def _agents(page: int) -> bool:
     return False
 
 
+def _open(port: int | None) -> bool:
+    """Whether a window or tab shows the page on that port: its connection stays."""
+    end = f":{port or 0:04X}"  # as the kernel lists it
+    try:
+        return any(row.split()[1].endswith(end) and row.split()[3] == "01" for row in Path("/proc/net/tcp").read_text().splitlines()[1:])
+    except OSError:
+        return False
+
+
+def _again() -> Path:
+    return Path.home() / ".local" / "share" / "mentat" / "web.again"
+
+
+def reopens() -> bool:
+    """Whether a window was open at the update that just ended (`renew`). Says it once."""
+    try:
+        fresh = 0 <= time.time() - _again().stat().st_mtime < 60
+        _again().unlink()
+    except OSError:
+        return False
+    return fresh
+
+
+def become(left: str) -> None:
+    """This process becomes the installed mentat's page (web.Door.hand). Comes back only if that failed."""
+    mentat = program()
+    cmd = [str(mentat)] if mentat else [sys.executable, "-P", "-m", "mentat"]
+    try:
+        os.chdir(Path.home())
+        os.execve(cmd[0], [*cmd, "web", "--serve"], {**os.environ, web.LEFT: left})
+    except OSError as e:
+        print(f"  [fail] mentat's page can't go on as the new version: {e}", flush=True)
+
+
+def _stays() -> None:
+    print("  mentat's page is busy, so it stays on the older version until " +
+          ("you run: wsl --shutdown" if detect_os() == "wsl" else "the computer or `systemctl --user restart mentat` starts it again"))
+
+
 def renew() -> None:
-    """After an update: a page in the background starts again, unless a chat is busy. The very last step of an update, which
-    may run below that page: nothing here waits for its end."""
+    """After an update: a page in the background goes on as the new version, and so does its window, unless a chat is busy. One
+    up to 0.2.1252 can only start again, under another address, so a new window opens for the one it leaves behind. The very
+    last step of an update, which may run below that page: nothing here waits for its end."""
     if not (page := _page()):
         return
     end = time.monotonic() + PATIENCE
     while _agents(page):
         if time.monotonic() > end:
-            print("  mentat's page is busy, so it stays on the older version until " +
-                  ("you run: wsl --shutdown" if detect_os() == "wsl" else "the computer or `systemctl --user restart mentat` starts it again"))
-            return
+            return _stays()
         time.sleep(0.05)
-    print("  mentat's page starts again with the new version. Open it from your apps, or run: mentat web", flush=True)
+    shown = _open(running())
+    print("  mentat's page starts again with the new version. " + ("Its window comes back in a moment." if shown else "Open it from your apps, or run: mentat web"), flush=True)
+    if shown:
+        _again().touch()  # whatever goes wrong from here on, the next start opens a window
+    if (said := ask(again=True)) == "again":
+        return
+    if said == "busy":
+        _again().unlink(missing_ok=True)
+        return _stays()
     if _user("show", "--property=MainPID", "--value", UNIT).stdout.strip() == str(page):
         _user("--no-block", "try-restart", UNIT)
     else:
@@ -680,9 +732,13 @@ def _dress(folder: Path) -> list[str]:
         had = json.loads(file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         had = {}
-    new = had if isinstance(had, dict) else {}  # the window's place and size are in there too
+    new = had if isinstance(had, dict) else {}  # the window's size is in there too
     for part, colours in (("browser", {"color_scheme": scheme, "color_scheme2": scheme, "is_grayscale2": True}), ("extensions", {"system_theme": 0})):
         new[part] = {**(new[part] if isinstance(new.get(part), dict) else {}), "theme": colours}
+    # Chromium keeps the window's size under "127.0.0.1_/mentat" with each dot as a step down, and looks for it under the whole name (tried: 159).
+    with contextlib.suppress(KeyError, TypeError):
+        places = new["browser"]["app_window_placement"]
+        places["127.0.0.1_/mentat"] = places["127"]["0"]["0"]["1_/mentat"]
     try:
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         file.parent.mkdir(exist_ok=True, mode=0o700)

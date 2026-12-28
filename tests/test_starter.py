@@ -349,6 +349,43 @@ def test_an_update_starts_an_idle_page_again_and_leaves_a_busy_one(pc, monkeypat
     assert len(ran) == 1 and pc.log("systemctl")[-1] == ["--user", "--no-block", "try-restart", "mentat.service"]
 
 
+def test_an_older_page_leaves_word_for_its_window(pc, monkeypatch, capsys):
+    monkeypatch.setattr(starter.sys, "executable", str(pc.fake("page", PAGE)))
+    assert starter.start()
+    monkeypatch.setattr(starter, "subprocess", SimpleNamespace(**{**vars(subprocess), "Popen": lambda cmd, **kw: None}))
+    with socket.create_server(("127.0.0.1", 0)) as page:
+        monkeypatch.setattr(starter, "running", lambda: page.getsockname()[1])
+        starter.renew()
+        assert "Open it from your apps" in capsys.readouterr().out and not starter.reopens()  # no window was open
+        with socket.create_connection(page.getsockname()):
+            starter.renew()
+            assert "comes back" in capsys.readouterr().out and starter.reopens() and not starter.reopens()  # once
+            starter.renew()
+    os.utime(pc.home / ".local/share/mentat/web.again", (0, 0))
+    assert not starter.reopens()  # that start never came
+
+
+def test_a_page_that_can_go_on_is_asked_first(pc, monkeypatch, capsys):
+    monkeypatch.setattr(starter.sys, "executable", str(pc.fake("page", PAGE)))
+    assert starter.start()
+    ran, said = [], "again"
+    monkeypatch.setattr(starter, "subprocess", SimpleNamespace(**{**vars(subprocess), "Popen": lambda cmd, **kw: ran.append(cmd)}))
+    monkeypatch.setattr(starter, "ask", lambda folders=(), again=False: said if again else None)
+    monkeypatch.setattr(starter, "_open", lambda port: True)
+    starter.renew()
+    assert ran == [] and "comes back" in capsys.readouterr().out and starter.reopens()  # for when the new version doesn't start
+    said = "busy"  # a message came in between
+    starter.renew()
+    assert ran == [] and "stays on the older version" in capsys.readouterr().out and not starter.reopens()
+
+
+def test_a_page_that_cannot_become_the_new_version_says_so(pc, monkeypatch, capsys):
+    monkeypatch.setattr(starter, "program", lambda: pc.home / "gone")
+    monkeypatch.chdir(pc.home)
+    starter.become("5 6 7")
+    assert "can't go on" in capsys.readouterr().out
+
+
 def test_a_page_with_an_agent_is_seen(pc):
     assert not starter._agents(os.getpid())
     with subprocess.Popen([sys.executable, "-c", "import signal; print(flush=True); signal.pause()", "--json"], stdout=subprocess.PIPE) as proc:
@@ -425,6 +462,15 @@ def test_the_browser_gets_the_address_and_the_command_line_does_not(pc):
     assert _went(pc.bin / "xdg-open") == ADDRESS and "the-code" not in str(pc.log("xdg-open"))
 
 
+def test_only_a_desktop_without_chromium_is_tab_only(pc, monkeypatch):
+    assert starter.tab_only()
+    with monkeypatch.context() as server:
+        server.setattr(starter, "screen", dict)
+        assert not starter.tab_only()
+    pc.fake("chromium", BROWSER)
+    assert not starter.tab_only()
+
+
 @pytest.mark.parametrize("snap", [False, True])
 def test_the_windows_title_bar_has_mentats_theme(pc, monkeypatch, snap):
     """Measured with Chromium 159 on Ubuntu's mutter: these colours, whatever the desktop's own are."""
@@ -445,10 +491,11 @@ def test_the_windows_title_bar_has_mentats_theme(pc, monkeypatch, snap):
     assert css == [starter.BARS["dark"], starter.BARS["light"]]
     assert opened("dark") == (2, True)
     assert json.loads((bar / "manifest.json").read_text())["theme"]["colors"]["frame"] == [0x19, 0x1a, 0x1b]
-    prefs.write_text(json.dumps({"browser": {"window": "its place"}, "extensions": {"theme": {"id": "x"}, "more": 1}}))  # the browser wrote it
+    prefs.write_text(json.dumps({"browser": {"window": "its place", "app_window_placement": {"127": {"0": {"0": {"1_/mentat": {"right": 700}}}}}}, "extensions": {"theme": {"id": "x"}, "more": 1}}))  # the browser wrote it
     assert opened("light") == (1, True) and opened("computer") == (0, False)
     now = json.loads(prefs.read_text())
     assert now["browser"]["window"] == "its place" and now["extensions"]["more"] == 1
+    assert now["browser"]["app_window_placement"]["127.0.0.1_/mentat"] == {"right": 700}  # where the browser looks for the size it kept
     prefs.write_text("{half")
     assert opened("dark") == (2, True)
     assert folder.stat().st_mode & 0o77 == 0 and sorted(x.name for x in bar.iterdir()) == ["manifest.json"]  # no drafts left

@@ -276,3 +276,50 @@ def test_a_later_worker_says_where_it_started(repo, tmp_path):
     wt = _two_turns(h)
     h.close()
     assert [e["base"] for e in h.events("worktree")] == [wt.base, worktree.list_checkpoints(wt)[0]["sha"]]
+
+
+def _left_unfinished(repo, tmp_path, monkeypatch):
+    """A chat whose first request ended in an error and left f1.txt uncommitted."""
+    h = Harness(repo, tmp_path)
+    worker = h.orch._worker_factory
+    run = worker.run
+    h.seen = []
+
+    def seen(self, brief, images=None):
+        h.seen.append(_git(self.ws.root, "status", "--porcelain"))
+        return run(self, brief, images)
+
+    monkeypatch.setattr(worker, "run", lambda *a, **k: run(*a, **k) and "error: the engine stopped")
+    h.send({"type": "task", "text": "please write f1.txt", "mid": "m1"})
+    h.wait("done", 1)
+    monkeypatch.setattr(worker, "run", seen)
+    assert "?? f1.txt" in _git(h.orch.worktree.path, "status", "--porcelain")
+    return h
+
+
+def test_undoing_a_request_keeps_what_an_unfinished_one_before_it_left(repo, tmp_path, monkeypatch):
+    h = _left_unfinished(repo, tmp_path, monkeypatch)
+    h.send({"type": "task", "text": "please write f2.txt", "mid": "m2"})
+    h.wait("done", 2)
+    h.send({"type": "edit_message", "mid": "m2", "text": "please write g.txt"})
+    h.wait("rewound")
+    h.close()
+    at = h.orch.worktree.path
+    assert (at / "f1.txt").exists() and not (at / "f2.txt").exists() and h.events("edit_confirm") == []
+
+
+def test_a_continue_finds_the_unfinished_edits_uncommitted(repo, tmp_path, monkeypatch):
+    h = _left_unfinished(repo, tmp_path, monkeypatch)
+    h.send({"type": "task", "text": "continue", "mid": "m2"})
+    h.wait("done", 2)
+    h.close()
+    assert "?? f1.txt" in h.seen[0]
+
+
+def test_what_the_person_changed_after_an_unfinished_request_is_not_committed_for_them(repo, tmp_path, monkeypatch):
+    h = _left_unfinished(repo, tmp_path, monkeypatch)
+    (h.orch.worktree.path / "a.py").write_text("mine = 1\n")
+    h.send({"type": "task", "text": "please write f2.txt", "mid": "m2"})
+    h.wait("done", 2)
+    h.close()
+    assert "M a.py" in h.seen[0]

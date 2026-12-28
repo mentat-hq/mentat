@@ -379,3 +379,40 @@ def test_a_project_the_command_makes_is_not_the_one_around_it(repo):
     assert scan("cd typo; git push origin init", repo) == []
     assert scan("git init -q new; pushd new; git add -A; git commit -m x", repo) == ["b.py:1 (aws-access-token)"]
     assert scan("cd typo; git add -A; git commit -m clone", repo) == ["b.py:1 (aws-access-token)"]
+
+
+def test_an_undo_point_with_a_secret_says_so_once(repo):
+    ui, said = agent.TerminalUI(allow=[], auto_edit=True), []
+    ui.info = said.append
+    ws = agent.Workspace(repo, ui, use_worktree=True)
+    ws.write_file("b.py", "b = 1\n")
+    assert ws.checkpoint("one") and not [t for t in said if "secret" in t]
+    ws.write_file("conf.py", f"x = 1\nkey = '{AWS}'\n")
+    assert ws.checkpoint("two")
+    told = [t for t in said if "looks like a secret" in t]
+    assert len(told) == 1 and "conf.py:2" in told[0] and AWS not in told[0]
+    ws.write_file("b.py", "b = 2\n")
+    assert ws.checkpoint("three") and len([t for t in said if "looks like a secret" in t]) == 1
+    assert "NOT RUN: this looks like a secret" in ws.run_command("git push origin HEAD")
+
+
+def test_an_undo_point_over_two_projects_names_the_secret_in_the_second(repo, tmp_path):
+    other = tmp_path.resolve() / "other"
+    git(tmp_path, "clone", "-q", str(repo), str(other))
+    ui, said = agent.TerminalUI(allow=[], auto_edit=True), []
+    ui.info = said.append
+    ws = agent.Workspace(links.folder([repo, other]), ui, use_worktree=True)
+    ws.write_file("repo/b.py", "b = 1\n")
+    ws.write_file("other/conf.py", f"key = '{GITHUB}'\n")
+    assert ws.checkpoint("one") and ["other/conf.py:1" in t for t in said if "looks like a secret" in t] == [True]
+    ws.write_file("repo/b.py", "b = 2\n")   # the other project stays where it is: nothing new to tell
+    assert ws.checkpoint("two") and len([t for t in said if "looks like a secret" in t]) == 1
+
+
+def test_an_undo_point_that_cant_be_looked_at_says_so(repo, monkeypatch):
+    ui, said = agent.TerminalUI(allow=[], auto_edit=True), []
+    ui.info = said.append
+    ws = agent.Workspace(repo, ui, use_worktree=True)
+    ws.write_file("b.py", "b = 1\n" * 50000)
+    monkeypatch.setattr(secretscan, "SECONDS", 0)
+    assert ws.checkpoint("one") and any("couldn't look for secrets" in t for t in said)

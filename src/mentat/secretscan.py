@@ -355,6 +355,11 @@ def _staged(steps: list[tuple[Path, str, list[str]]], at: Path, unseen: list[lis
         yield from _git(top, "diff", "--cached", *DIFF, env=env)
 
 
+def scan_commit(at: Path) -> list[Finding]:
+    """The secrets that the last commit there added. Raises OSError when git can't say."""
+    return scan_diff(_git(at, "diff", *DIFF, "HEAD~1", "HEAD"), at)
+
+
 class PushApart(Exception):
     """The command commits and pushes at once, so the push can't be looked at first."""
 

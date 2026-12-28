@@ -196,6 +196,8 @@ def query(sql: str | list[str], files: Iterable[Path] = (), *, write: Path | Non
 def _run(parts: list[str], tmp: Path, timeout: float, stopped: Callable[[], bool]) -> list[list[dict]]:
     if max(len(p.encode()) for p in parts) > LONGEST:
         raise DataError("the question names too many columns at once")
+    if any(p.lstrip().startswith(".") for p in parts):  # .shell runs a program and .read opens any file, whatever _settings() allows
+        raise DataError("the question starts with a dot, which is a command to DuckDB's program and no SQL")
     # As arguments, never on stdin: there a line in a column's name could end the statement and run a command
     command = [program(), "-no-init", "-no-agent", "-json", "-bail", *(a for p in parts for a in ("-c", p))]
     out, err, end = tmp / "out", tmp / "err", time.monotonic() + timeout

@@ -1,5 +1,5 @@
 #!/bin/sh
-# `git` in the write sandbox (approvals.py): stops a push that overwrites or deletes something on the remote.
+# `git` in the write sandbox (approvals.py): stops a push that overwrites or deletes something on the remote, or sends a tag.
 stop() {
   [ -n "$MENTAT_GUARD_LOG" ] && echo "this git push $1" >>"$MENTAT_GUARD_LOG"
   echo "mentat: not run without asking: this git push $1" >&2
@@ -21,6 +21,7 @@ for a in "$@"; do
   case $a in
     -o|--push-option|--repo|--receive-pack|--exec) skip=1 ;;
     --for*|+*) stop "overwrites the remote" ;;
+    --ta*|--fol*|*refs/tags/*|tags/*|*:tags/*|tag) stop "pushes a tag, which can publish a release" ;;
     --de*|--m*|--pru*|:?*) stop "deletes a branch on the remote" ;;
     --*) ;;
     -*f*) stop "overwrites the remote" ;;

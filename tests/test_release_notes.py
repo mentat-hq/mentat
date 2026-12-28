@@ -101,3 +101,19 @@ def test_a_note_is_started_once(tmp_path, monkeypatch):
     for topic in ("typed-text", "Two Words", "../out"):
         with pytest.raises(ValueError):
             rn.start(topic, "A title")
+
+
+def test_details_never_lead_to_a_security_fix(tmp_path):
+    def commit(subject, **notes):
+        for name, raw in notes.items():
+            (tmp_path / "notes" / f"{name}.md").write_text(raw, encoding="utf-8")
+        for cmd in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-qm", subject]):
+            subprocess.run(["git", *cmd], cwd=tmp_path, check=True)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "install.sh").write_text("0", encoding="utf-8")
+    commit("start", README="how")
+    subprocess.run(["git", "tag", "v1"], cwd=tmp_path, check=True)
+    (tmp_path / "install.sh").write_text("1", encoding="utf-8")
+    commit("Both (#9)", hole="kind: security\ncovers: 7", beside="kind: fixed\n\nBeside it", some="kind: fixed\ncovers: 7 8\n\nSome", only="kind: fixed\ncovers: 7\n\nOnly")
+    assert {n.topic: n.pull for n in rn.since("v1", tmp_path)[0] if n.kind != "security"} == {"beside": 0, "some": 8, "only": 0}

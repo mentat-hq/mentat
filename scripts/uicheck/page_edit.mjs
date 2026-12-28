@@ -132,6 +132,30 @@ async function main() {
   await click(".fv-clash button", "Keep mine"); await until("mine on the disk", () => read("cart.py") === "lost = 1\n"); await gone("#notices .dn > *");
   ok(true, "once it is saved, the notice is gone");
 
+  // Answers of mentat that come late or not at all (hold them back, or let them go).
+  await run(`{ const real = window.dispatchEvent.bind(window); let held = []; window.__hold = "";
+    window.dispatchEvent = (e) => { if (__hold && e.data?.type === __hold) { held.push(e); return true; } return real(e); };
+    window.__go = () => { __hold = ""; const all = held; held = []; all.forEach(real); }; window.__held = () => held.length; }`);
+  const ime = (text) => cdp("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length }), look = () => run(`dispatchEvent(new Event("focus"))`);
+  await click(".cm-line", ""); await key("a", CTRL); await ime("\u304b"); await until("the save of half a word", () => read("cart.py").trim() === "\u304b"); await until("its end", async () => !(await dot()));
+  fs.writeFileSync(file("cart.py"), "\u304b\nagent = 1\n"); await run(`__hold = "file"`); await look(); await until("the newer file", () => run("__held()")); await run("__go()");
+  await ime("\u304b\u306a"); await sleep(1500);
+  ok(read("cart.py") === "\u304b\nagent = 1\n", "while letters are put together, a save writes nothing over a newer file");
+  await cdp("Input.insertText", { text: "\u4eee\u540d" }); await until("the question", () => spot(".fv-clash button", "Take theirs"));
+  ok((await code()).trim() === "\u4eee\u540d", "and what was typed is still there, with the question");
+  await run(`__hold = "file"`); await click(".fv-clash button", "Take theirs"); await until("the answer", () => run("__held()"));
+  await click("#fileView .fv-btn", "Close"); await gone("#fileView"); await run("__go()"); await gone("#notices .dn > *");
+  await open("cart.py", "agent = 1"); await sleep(1500);
+  ok(read("cart.py") === "\u304b\nagent = 1\n" && !(await dot()), "Take theirs stays theirs when the tab is closed right after it");
+  await click(".cm-line", ""); await key("a", CTRL); await run(`__hold = "file_save"`); await write("slow = 1\n");
+  await shows(".fv-foot", "mentat hasn't answered, so this waits to be saved."); await until("the save", () => read("cart.py") === "slow = 1\n"); await shot("no-answer");
+  await look(); await sleep(1000); await write("slower = 1\n"); await sleep(300); ok(!(await spot(".fv-clash button", "Keep mine")) && (await text(".fv-foot")).includes("hasn't answered"), "a save without an answer says so, also after more typing and another look at the file");
+  await click("#fileView .fv-btn", "Close"); await gone("#fileView"); await shows("#notices", "cart.py isn't saved. mentat hasn't answered"); await shot("no-answer-closed");
+  await click("#notices button", "Open it"); await until("the text", async () => (await code()).includes("slower = 1"));
+  ok(!(await spot(".fv-clash button", "Keep mine")) && (await text(".fv-foot")).includes("hasn't answered"), "opened again it says the same, and doesn't take its own save for a change by something else");
+  await run("__go()"); await until("the save", () => read("cart.py") === "slow = 1\nslower = 1\n"); await until("the dot's end", async () => !(await dot())); await gone("#notices .dn > *");
+  ok(!(await spot(".fv-foot", "answered")), "once it answers, everything typed is saved and the words go");
+
   // `mentat web --dir` in a terminal asks the page first, and opens at once what loses nothing.
   const other = path.join(home, "other"); fs.mkdirSync(other); fs.writeFileSync(path.join(other, "cart.py"), "other = 1\n");
   const access = path.join(home, ".config", "mentat", "access.json");

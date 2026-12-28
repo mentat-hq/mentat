@@ -34,7 +34,7 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 | The four modes, Auto's presets, skipped cards | `modes.py`, `presets.py`, `skipped.py` |
 | How much "always allow" remembers | `cmdrules.py` |
 | Files outside the project, credentials, `.env` | `access.py` |
-| What a command in the sandbox can see | `sietch.py`, `scope.py`, `boxsetup.py` |
+| What a command in the sandbox can see | `sietch.py`, `holds.py`, `scope.py`, `boxsetup.py` |
 | `git push` and `gh` beside the sandbox, trusted sites | `signin.py`, `sites.py`, `blocked.py` |
 | Secrets in a commit, private data going out | `secretscan.py`, `private.py` |
 | Database commands, uploads, other AI agents, pushes to main | `databases.py`, `uploads.py`, `plaincurl.py`, `other_agents.py`, `main_guard.py` |
@@ -98,7 +98,7 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 
 ## Data
 
-`src/mentat/erg/` reads data files and SQL Server and computes statistics and chart points. Nothing in the chat uses it yet.
+`src/mentat/erg/` reads data files and SQL Server and computes statistics, chart points and the text of a chart. Nothing in the chat uses it yet.
 
 ## Tests and tools
 
