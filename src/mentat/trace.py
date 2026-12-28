@@ -12,6 +12,7 @@ Where a record goes:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import time
@@ -23,13 +24,14 @@ from . import churn, ctxguard
 from .toolfmt import _bad_tool_call
 
 SCHEMA = "mentat.trace"
-VERSION = 4   # 4: + removed_messages, shortened_messages, for the conductor (#685)
+VERSION = 5   # 5: + via, chat, mode, commit, changed: how the run started (#1203)
 FIELDS = ("schema", "version", "run_id", "parent_id", "source", "mentat", "model", "context", "role", "started",
           "wall_s", "end", "turns", "prompt_chars", "prompt_tokens", "prompt_eval_ms", "eval_tokens", "eval_ms",
           "done_reasons", "compactions", "trims", "tool_calls", "tools", "guarded_calls", "repeated_searches",
           "edits", "edit_failures", "edits_declined", "files_edited", "guards", "switches", "reviews",
           "task_id", "outcome", "error_class", "approvals", "removed_messages",
-          "shortened_messages")
+          "shortened_messages", "via", "chat", "mode", "commit", "changed")
+via = ""   # how this mentat was started: "page", "json" or "terminal" (cli.py)
 ENDS = ("done", "unfinished", "max_turns", "loop_stop", "search_stop", "cancelled", "error")
 ERROR_CLASSES = ("", "ollama_http", "bad_tool_call", "tool_crash", "timeout", "context_overflow", "cancelled",
                  "unknown")
@@ -107,6 +109,7 @@ class Trace:
         self.tools: Counter = Counter()
         self.guarded = 0
         self.searches: Counter = Counter()
+        self.via, self.chat, self.mode, self.commit, self.changed = via, "", "", "", False
         self.edits = self.edit_failures = self.edits_declined = 0
         self.files: set[str] = set()
         self.guards: Counter = Counter()
@@ -174,6 +177,20 @@ class Trace:
         if kind in APPROVAL_KINDS and decision in APPROVAL_DECISIONS:
             self.approvals.append({"kind": kind, "decision": decision})
 
+    def begins(self, agent) -> None:
+        """What a rerun needs to start the same way: the chat, the mode and the code. No paths, no text."""
+        from . import modes
+        with contextlib.suppress(Exception):   # a run doesn't end for its record
+            self._begins(agent, modes)
+
+    def _begins(self, agent, modes) -> None:
+        record = getattr(agent, "trace_chat", None) or agent.chat_record.data
+        self.chat, self.mode = str(record.get("id") or ""), modes.current(agent)
+        code, head = agent.ws._git("rev-parse", "--verify", "--quiet", "HEAD")
+        if code == 0:   # not in a folder of several projects, which is no repository
+            self.commit, status = head, agent.ws._git("status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty")
+            self.changed = status[0] == 0 and bool(status[1])
+
     def to_dict(self) -> dict:
         d = {
             "schema": SCHEMA, "version": VERSION, "mentat": _version(), "model": self.model, "role": self.role,
@@ -193,6 +210,7 @@ class Trace:
             "task_id": self.task_id, "outcome": self.outcome, "error_class": self.error_class,
             "approvals": [dict(a) for a in self.approvals], "removed_messages": list(self.removed_messages),
             "shortened_messages": list(self.shortened_messages),
+            "via": self.via, "chat": self.chat, "mode": self.mode, "commit": self.commit, "changed": self.changed,
         }
         return {k: d[k] for k in FIELDS}
 

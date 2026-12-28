@@ -126,6 +126,13 @@ class Trees:
         """Where each project stood at an undo point, {} at the start (""). None: there is no such point."""
         return {} if not sha else next((p["heads"] for p in reversed(self.points) if p["sha"].startswith(sha)), None)
 
+    def lost(self, heads: dict[str, str]) -> str:
+        """A project in `heads` (at()) that is gone, or "". One whose last undo point is that very one has nothing to put back."""
+        def last(name: str) -> str | None:
+            return next((p["heads"][name] for p in reversed(self.points) if name in p["heads"]), None)
+        here = self.each()
+        return next((n for n, sha in heads.items() if n not in here and sha != last(n)), "")
+
     def before(self) -> str | None:
         """worktree.before, over all projects."""
         now = self.mark()
@@ -144,9 +151,8 @@ class Trees:
         if what := worktree.unfinished(self):
             return False, worktree.IN_THE_MIDDLE.format(what=what)
         each = {n: (t, heads.get(n) or t.base) for n, t in self.each().items()}
-        for n in heads:
-            if n not in each:
-                return False, f"{n}'s worktree is gone"
+        if n := self.lost(heads):
+            return False, f"{n}'s worktree is gone"
         for n, (t, to) in each.items():
             if to not in {t.base, *(c["sha"] for c in worktree.list_checkpoints(t))} or worktree.git(t.path, "rev-parse", "HEAD")[0]:
                 return False, f"that checkpoint is not on {n}'s branch any more"
@@ -165,7 +171,8 @@ class Trees:
         if made:
             self._point(made)
             self.points[-1]["back"] = sha if not failed else "-"
-        return not failed, failed or (said + kept if said else "already there")
+        gone = next((n for n in (self.points[-1]["heads"] if self.points else {}) if n not in each), "") if not heads else ""
+        return not failed, failed or (said + kept if said else "already there") + (f"; {gone} stays as it is, its worktree is gone" if gone else "")
 
     def line(self) -> str:
         """Where the changes are, for the report."""

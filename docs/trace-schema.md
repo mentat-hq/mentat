@@ -20,7 +20,7 @@ names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's
 | field | type | meaning |
 |---|---|---|
 | `schema` | str | always `mentat.trace` |
-| `version` | int | schema version, `1` to `4` |
+| `version` | int | schema version, `1` to `5` |
 | `run_id` | str | random id of this run |
 | `parent_id` | str | for a worker: the id of the orchestrator request that started it (all workers of one request share it); empty for a direct chat |
 | `source` | str | `MENTAT_TRACE_SOURCE`, default `use`; the selfhost bench sets `bench` (filter these out of real-use data, e.g. for QLoRA) |
@@ -93,6 +93,19 @@ Version 4 adds two fields. Every earlier field keeps its meaning, except a condu
 
 From version 4, a conductor's `prompt_chars` is what was really sent, tool descriptions included. Before, it was the
 whole stored chat without the tools. The size of the first prompt is entry 0 of `prompt_chars` or `prompt_tokens`.
+
+## Version 5 (Dec 28): how the run started (#1203)
+
+Version 5 adds five fields, so that a failed chat can be run again the way it started. A conductor's record has only `via`:
+its workers, with the same `parent_id`, have the rest.
+
+| field | type | meaning |
+|---|---|---|
+| `via` | str | `page` (mentat's own page), `terminal`, or `json` (`mentat --json` started by something else, such as the bench) |
+| `chat` | str | the id of the chat, as in its saved file |
+| `mode` | str | `ask`, `edit`, `auto` or `hands-off`, when the run started |
+| `commit` | str | the commit of the project, or of the worker's worktree, when the run started. Empty without git, and in a chat over several projects |
+| `changed` | bool | there were uncommitted changes to files that git knows |
 
 ### Querying locally (#510)
 

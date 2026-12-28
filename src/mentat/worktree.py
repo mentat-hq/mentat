@@ -290,6 +290,15 @@ def dirty(wt: Worktree) -> bool:
         bool((names := _untracked(wt.path)) - _unborn(wt.path, names))
 
 
+def changes(wt: Worktree) -> list:
+    """What is uncommitted there, to compare with later."""
+    got = []
+    for t in [wt] if isinstance(wt, Worktree) else wt.each().values():
+        new = [(f, at.stat().st_mtime_ns, at.stat().st_size) for f in sorted(_untracked(t.path)) if (at := t.path / f).is_file()]
+        got.append((git(t.path, "diff", "HEAD", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"), new))
+    return got
+
+
 def _untracked(at: Path) -> set[str]:
     """Every untracked file, and every repository inside as "folder/"."""
     out = git(at, "ls-files", "-z", "--others", "--exclude-standard")[1]
