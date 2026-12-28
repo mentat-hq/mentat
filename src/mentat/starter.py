@@ -42,6 +42,9 @@ PATIENCE = 15  # seconds for the page to answer
 BROWSER_PATIENCE = 30  # seconds for a browser to fetch the page: the first start of one can be slow
 SNAP = Path("/snap/bin/chromium")  # Ubuntu's Chromium
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable")
+X11 = "127.0.0.1__mentat"  # the browser's name for mentat's window there: the address that `open_window` gives it
+HIDE = "NoDisplay=true\n"
+PROC = Path("/proc")
 SUDO = "Run this without sudo: mentat's app entry and its start belong to your own account"
 
 
@@ -85,10 +88,6 @@ def _data() -> Path:
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
 
 
-def _desktop() -> Path:
-    return _data() / "applications" / "mentat.desktop"
-
-
 def _icon() -> Path:
     return _data() / "icons" / "hicolor" / "scalable" / "apps" / "mentat.svg"
 
@@ -97,36 +96,52 @@ def _browser() -> str | None:
     return next((b for b in BROWSERS if shutil.which(b)), None)
 
 
-def _windows() -> tuple[str, str]:
-    """What the browser names the window that `open_window` makes, by which the dock finds mentat's icon: on this desktop, and
-    the other name, since a browser can be set to run under X11 on a Wayland desktop."""
-    x11, wayland = "127.0.0.1__mentat", ("msedge" if "edge" in (_browser() or "") else "chrome") + "-127.0.0.1__mentat-Default"
-    env = screen()
-    return (x11, wayland) if env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY") else (wayland, x11)
+def _snap() -> bool:
+    return SNAP.exists() and (_browser() or "").startswith("chromium")
 
 
-def _hidden() -> list[Path]:
-    return [_desktop().with_name(f"mentat-window{n}.desktop") for n in ("", "-2")]
+def _file(name: str) -> Path:
+    return _data() / "applications" / f"{name}.desktop"
+
+
+def _wayland() -> str:
+    """What the browser names mentat's window on Wayland. On X11 it is X11."""
+    return ("msedge" if "edge" in (_browser() or "") else "chrome") + f"-{X11}-Default"
+
+
+def _made() -> list[Path]:
+    """Every entry that this or an older mentat made."""
+    names = ("mentat", "mentat-window", "mentat-window-2", X11, f"chrome-{X11}-Default", f"msedge-{X11}-Default")
+    return [file for file in map(_file, names) if _ours(file)]
+
+
+def _on_x11() -> bool:
+    """Whether the snap's windows are X11 ones. The Chromium that runs decides, since it also makes mentat's window: a launcher
+    can start it for X11 on a Wayland desktop. When none runs it stays as it was, because a pin in the dock is one file's."""
+    kinds = set()
+    for file in PROC.glob("[0-9]*/cmdline"):
+        try:
+            line = file.read_bytes() if file.stat().st_uid == os.getuid() else b""
+        except OSError:
+            continue  # it ended meanwhile
+        if line.startswith(b"/snap/chromium/"):
+            kinds.update(re.findall(rb"--ozone-platform=(x11|wayland)\b", line))
+    if len(kinds) == 1:
+        return kinds == {b"x11"}
+    env, last = screen(), _file(X11)
+    return bool(env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY")) or _ours(last) and HIDE not in last.read_text(encoding="utf-8")
 
 
 def _entries(mentat: Path) -> dict[Path, str]:
-    """The entry in the app menu, and hidden ones for the names of the window that it can't hold. With Chromium as a snap that
-    is both: for that window Ubuntu's dock only takes the icon of an entry that starts the snap itself, and a visible entry
-    with the same name would come first."""
-    main, names, start = _entry(mentat), _windows(), f'"{_plain(mentat)}" web --app'
-    if SNAP.exists() and (_browser() or "").startswith("chromium"):
-        start = str(SNAP)
-    else:
-        main, names = main + f"StartupWMClass={names[0]}\n", names[1:]
-    return {_desktop(): main} | {file: f"""{MARK}
-[Desktop Entry]
-Type=Application
-Name=mentat
-Exec={start}
-Icon={_plain(_icon())}
-NoDisplay=true
-StartupWMClass={name}
-""" for file, name in zip(_hidden(), names)}
+    """The entry in the app menu. The dock finds it by the name of mentat's window, which is the entry's file name on Wayland
+    and its StartupWMClass on X11. Ubuntu's dock refuses a StartupWMClass for a window of the Chromium snap, unless the entry
+    starts the snap itself, but not a file name. So there each name has its file, and the one not in use is hidden. The dock
+    pins no hidden entry."""
+    text, files = _entry(mentat), [_file(_wayland()), _file(X11)]
+    if not _snap():
+        return {files[0]: text + f"StartupWMClass={X11}\n"}
+    shown = files[_on_x11()]
+    return {file: text if file == shown else text + HIDE for file in files}
 
 
 def _entry(mentat: Path) -> str:
@@ -153,8 +168,10 @@ def install(wsl: bool) -> list[str]:
             icon = base64.b64encode((ICONS / "mentat.ico").read_bytes()).decode()
             _shortcut("put", _arguments(mentat), icon=icon)
             return ['mentat is in the Windows Start menu: search for "mentat"']
-        for file, text in _entries(mentat).items():
+        for file, text in (entries := _entries(mentat)).items():
             _put(file, text)
+        for old in set(_made()) - entries.keys():
+            old.unlink()
         _icon().parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ICONS / "mentat.svg", _icon())
     except (OSError, ValueError) as e:
@@ -168,7 +185,7 @@ def installed(wsl: bool) -> bool:
     try:
         if wsl:
             return bool(mentat) and _shortcut("same", _arguments(mentat)) == "yes"
-        return bool(mentat) and _icon().is_file() and all(f.read_text(encoding="utf-8") == text for f, text in _entries(mentat).items())
+        return bool(mentat) and _icon().is_file() and {f: f.read_text(encoding="utf-8") for f in _made()} == _entries(mentat)
     except (OSError, ValueError):
         return False
 
@@ -185,10 +202,9 @@ def remove(wsl: bool) -> list[str]:
             said.append("Your own services may still start before you log in. To end that: loginctl disable-linger")
     if (pid := _page()) and _stop(pid):
         said.append("mentat's page is stopped")
-    for hidden in filter(_ours, _hidden()):
-        hidden.unlink()
-    if _ours(_desktop()):
-        _desktop().unlink()
+    if made := _made():
+        for file in made:
+            file.unlink()
         _icon().unlink(missing_ok=True)
         said.append("mentat is out of your app menu")
     if wsl:
@@ -616,14 +632,15 @@ def open_window(address: str, wsl: bool) -> bool:
     env = screen()
     if not has_screen(env):
         return False
-    if _ours(_desktop()) and not installed(False):
+    if _made() and not installed(False):
         install(False)  # another browser or kind of desktop since: the dock knows the window by another name
     app = _browser()
+    x11 = ["--ozone-platform=x11"] if _snap() and _on_x11() else []  # the same name as last time, so a pin holds
     with _Once(address) as once:
         threading.Thread(target=once.serve_forever, args=(0.05,), daemon=True).start()
         here = f"http://127.0.0.1:{once.server_port}/mentat?{once.token}"
         try:
-            for cmd in ([app, f"--app={here}"] if app else [], ["xdg-open", here]):
+            for cmd in ([app, *x11, f"--app={here}"] if app else [], ["xdg-open", here]):
                 if cmd and shutil.which(cmd[0]) and _fetched(cmd, env, once):
                     return True
         finally:

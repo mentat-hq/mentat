@@ -113,7 +113,7 @@ def main(old: str, new: str) -> None:
                 os.killpg(server.pid, signal.SIGKILL)
                 server.wait()
         left = [str(p.relative_to(home)) for p in (home / ".local/bin/mentat", home / ".local/share/uv/tools/mentat", next(iter(kept)),
-                home / ".config/systemd/user/mentat.service", home / ".local/share/applications/mentat.desktop") if os.path.lexists(p)]
+                home / ".config/systemd/user/mentat.service", *(home / ".local/share/applications").glob("*mentat*")) if os.path.lexists(p)]
         if left or not (home / ".config/mentat/settings.json").exists():
             sys.exit(f"FAILED: uninstall left {left}" if left else "FAILED: uninstall took the settings, and nobody asked for that")
         if ran := subprocess.run(["pgrep", "-af", str(home)], capture_output=True, text=True).stdout.strip():
