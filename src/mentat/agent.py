@@ -1833,8 +1833,9 @@ class Agent:
         except runsteps.NotAll as e:
             return f"not everything is back yet, so /rollback again when this is solved: {e}"
         self.checkpoints.pop()
-        note = f"; {note}" if note else ""
-        self.messages = self.messages[:msg_idx or None]  # 0: guards.condense took its messages
+        # 0: guards.condense took its messages, and with them the states
+        note = "".join(f"; {x}" for x in (note, "" if msg_idx else runsteps.GAP) if x)
+        self.messages = self.messages[:msg_idx or None]
         self.save_session()
         if reverted:
             return f"rolled back turn (reverted {runsteps.named(reverted)}{note})"
@@ -1971,9 +1972,9 @@ class Agent:
         finally:
             self._finish_trace(end, sys.exc_info()[1])
             if self.ws.steps is not None and not getattr(self.ws, "in_worker", False):
+                self.ws.steps.save = self.save_session     # not before: a chat in the middle of a run isn't whole
                 self.ws.steps.finish()
                 self.ws.steps = None
-                self.save_session()
             if self.owns_cancel:
                 self.cancel.clear()
             with self.steer_lock:

@@ -8,6 +8,7 @@ project and that one's settings would each change what is kept, or start a progr
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import itertools
 import json
@@ -31,7 +32,7 @@ MOST_KEPT = 2 * 1024 ** 3   # of one project's states together
 _BATCH = 16 * 1024 * 1024
 _SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__"}
 _TMP = re.compile(r"\.mentat-undo-[0-9a-f]{12}")
-_DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+_DIR = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)     # Windows, where setup runs, has neither
 _SURE = 1_000_000_000       # ns: a file changed less than this before it was read could change again with the same time
 
 # An entry of a folder: [name, "f", mode, hash], [name, "d", mode, hash of its own entries], [name, "l", where it leads],
@@ -78,7 +79,9 @@ class Store:
             yield db
             db.execute("COMMIT")
         except sqlite3.Error as e:
-            if getattr(e, "sqlite_errorcode", 0) & 0xFF in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+            if (code := getattr(e, "sqlite_errorcode", 0) & 0xFF) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                raise OSError(errno.EBUSY, "mentat's copy of the earlier files is in use, try again in a moment") from e
+            if code in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
                 self.file.unlink(missing_ok=True)   # nothing in it can be trusted, and it would stop every later state
             raise Refused(f"mentat's copy of the earlier files can't be used: {e}.") from e
         except RecursionError:

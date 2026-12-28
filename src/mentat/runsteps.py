@@ -7,6 +7,7 @@ Going back starts with the last step (`back`), and stops at a file that someone 
 from __future__ import annotations
 
 import contextlib
+import errno
 import functools
 import os
 import threading
@@ -28,41 +29,53 @@ class Steps:
     def __init__(self, pairs: list, save: Callable[[], None] | None = None):
         self.pairs, self.save = pairs, save     # a pair with a state missing: it could not be kept
         self.store: Store | None = None
-        self.open = False
+        self.open = self.given_up = False
 
     def begin(self, ws) -> None:
         """Right before a step changes files, and after its card: what the person does while one waits is theirs."""
-        if self.open or self.pairs and len(self.pairs[-1]) < 2:
+        if self.open or self.given_up:
             return
         if ws.worktree is not None or ws.use_worktree and ws._git("rev-parse", "--git-dir")[0] == 0:
             return      # a worktree has its own undo points
         self.open = True
         self.pairs.append([])
-        with contextlib.suppress(Refused, OSError):
-            if not links.of(ws.root):       # its files are in other places
-                self.store = Store(ws.root)
-                self.pairs[-1].append(self.store.take())
+        if links.of(ws.root):       # its files are in other places
+            self.given_up = True
+        else:
+            self._take(ws.root)
         self._saved()
+
+    def _take(self, root: Path | None = None) -> bool:
+        try:
+            if root:
+                self.store = Store(root)
+            self.pairs[-1].append(self.store.take())
+            return True
+        except (Refused, OSError) as e:     # too big, or a full disk: each further try would take as long. A busy store is free again soon
+            self.given_up = getattr(e, "errno", None) != errno.EBUSY
+            return False
 
     def end(self) -> None:
         if not self.open:
             return
         self.open, pair = False, self.pairs[-1]
-        if pair and self.store:
+        if pair and self._take():
             with contextlib.suppress(Refused, OSError):
-                pair.append(self.store.take())
                 if not self.store.changed(*pair):
                     self.pairs.pop()
         self._saved()
 
     def finish(self) -> None:
-        """The run is over."""
-        self.end()
-        if store := self.store:
-            def tidy() -> None:
-                with contextlib.suppress(Refused, OSError):
-                    store.tidy()
-            threading.Thread(target=tidy, daemon=True).start()      # it may take seconds
+        """The run is over. Whatever goes wrong here, its end has to reach the chat."""
+        with contextlib.suppress(Exception):
+            self.end()
+            self._saved()
+            if self.store:
+                threading.Thread(target=self._tidy).start()     # it may take seconds. No daemon: a single run ends right after this
+
+    def _tidy(self) -> None:
+        with contextlib.suppress(Refused, OSError):
+            self.store.tidy()
 
     def _saved(self) -> None:
         if self.save:
@@ -74,6 +87,8 @@ def step(change: Callable) -> Callable:
     """A method of Workspace that calls self.steps.begin() before it changes files: the step ends with it."""
     @functools.wraps(change)
     def run(ws, *args, **kw):
+        if ws.steps is not None:
+            ws.steps.end()      # a command that asks again: what the person does while that card waits is theirs
         try:
             return change(ws, *args, **kw)
         finally:
@@ -107,9 +122,10 @@ def back(ws, messages: list[dict], undo_idx: int) -> tuple[list[str], str]:
         except OSError as e:
             raise NotAll(f"{named([e.filename]) + ': ' if e.filename else ''}{e.strerror or e}") from e
         done += got.done
-        kept += got.kept
+        kept = [p for p in kept if p not in got.done] + got.kept
         unsaved += got.unsaved
-    edited, left, failed = ws.undo_all(undo_idx)     # the edits outside the project, or without a state
+    # The edits outside the project, or without a state. One of a file that is back already would put a state in between there.
+    edited, left, failed = ws.undo_all(undo_idx, {*done} - {*kept} if gap else {*done, *kept})
     kept = [*dict.fromkeys([p for p in kept if p not in edited] + [p for p in left if p not in done])]
     unsaved = [*dict.fromkeys(unsaved)]
     return ([p for p in dict.fromkeys(done + edited) if p not in kept and p not in unsaved],

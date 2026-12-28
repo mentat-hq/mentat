@@ -18,6 +18,7 @@ import stat
 import subprocess
 import threading
 import time
+from collections.abc import Collection
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -1855,11 +1856,12 @@ class Workspace:
     def rules_for(self, rules: str) -> str:
         return worktree_mod.strip_git_rules(rules, self.asked, self.target_branch) if self.use_worktree else rules
 
-    def _undo_one(self) -> tuple[str, bool]:
-        """Take the last edit back: its file, and False when that was left alone, since someone changed it after the edit."""
+    def _undo_one(self, skip: Collection[str] = ()) -> tuple[str, bool | None]:
+        """Take the last edit back: its file, and False when that was left alone, since someone changed it after the edit.
+        None: it is in `skip`, the edit is only forgotten."""
         p, old = self.undo[-1]
         before, after = self.undo_raw.get(len(self.undo) - 1, (None if old is None else old.encode(), ...))
-        same = after is ... or _on_disk(p) == after
+        same = None if self.rel(p) in skip else after is ... or _on_disk(p) == after
         done = same and _put(self.places.get(p, p.resolve()), before)   # first: on a full disk this raises, and the edit can still be undone
         self.undo.pop()
         self.undo_raw.pop(len(self.undo), None)
@@ -1874,17 +1876,17 @@ class Workspace:
     def undo_last(self) -> str | None:
         return self._undo_one()[0] if self.undo else None
 
-    def undo_all(self, n: int) -> tuple[list[str], list[str], str]:
+    def undo_all(self, n: int, skip: Collection[str] = ()) -> tuple[list[str], list[str], str]:
         """Take back every edit after the first n: the files put back, those left alone, and what stopped it."""
         failed, files = "", {}   # the earliest edit of a file says how it ended
         while len(self.undo) > n:
             try:
-                rel, done = self._undo_one()
+                rel, done = self._undo_one(skip)
             except OSError as e:
                 failed = f"could not undo the edit of {self.rel(self.undo[-1][0])}: {e.strerror or e}. Try again when that is solved"
                 break
             files[rel] = done
-        return [f for f, done in files.items() if done], [f for f, done in files.items() if not done], failed
+        return [f for f, done in files.items() if done], [f for f, done in files.items() if done is False], failed
 
     def undo_to(self, n: int) -> tuple[list[str], str]:
         """undo_all, with a note on what is not back."""

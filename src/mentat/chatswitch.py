@@ -91,6 +91,8 @@ def attach(agent, orchestrator, info: dict | None) -> None:
         here = worktree_mod.project_of(agent.ws.root)
         wt = _marked(info) if info and _of_project(info, here) else None
         orchestrator._remember_worktree(wt)
+    if info and orchestrator.worktree is None:
+        agent.checkpoints = []      # its worktree is gone, and with it what /rollback would go back to
 
 
 def _show(agent) -> None:

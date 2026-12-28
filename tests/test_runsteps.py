@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import errno
 import os
+import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from mentat import agent, runsteps, undostore
+from mentat import agent, chatswitch, guards, runsteps, undostore, workspace
 from mentat.runsteps import GAP, Steps
 from test_take_back import Session, _repo
 
@@ -169,20 +171,159 @@ def test_changing_an_earlier_message_takes_all_later_runs_back(session, root):
     assert look(root) == was
 
 
-def test_the_chat_without_a_conductor(root, tmp_path, monkeypatch):
-    was = look(root)
+def direct(root: Path, tmp_path: Path, *commands: str, **kw) -> agent.Agent:
+    """A chat without a conductor whose model runs these commands."""
+    a = agent.Agent(root, "m", ui=agent.JsonUI(auto_edit=True, out=open(os.devnull, "w")), session_file=tmp_path / "d.json", **kw)
+    a.ui.approve_command, a.ui.check_diagnostics = lambda *x, **k: True, lambda path: []
+    a.load_session()
+    calls = [[{"function": {"name": "run_command", "arguments": {"command": c}}}] for c in commands]
+    a.chat = lambda *x, **k: {"role": "assistant", "content": "ok", "tool_calls": calls.pop(0) if calls else []}
+    return a
 
-    def chat():
-        a = agent.Agent(root, "m", ui=agent.JsonUI(auto_edit=True, out=open(os.devnull, "w")), session_file=tmp_path / "d.json")
-        a.ui.approve_command, a.ui.check_diagnostics = lambda *x, **k: True, lambda path: []
-        a.load_session()
-        return a
-    a, calls = chat(), [[{"function": {"name": "run_command", "arguments": {"command": SH}}}], []]
-    monkeypatch.setattr(a, "chat", lambda *x, **k: {"role": "assistant", "content": "ok", "tool_calls": calls.pop(0) if calls else []})
+
+def test_the_chat_without_a_conductor(root, tmp_path):
+    was = look(root)
+    a = direct(root, tmp_path, SH)
     a.run("do it")
     assert look(root) != was and a.ws.steps is None
-    a = chat()
+    a = direct(root, tmp_path)
     assert a.rollback_turn().startswith("rolled back turn (reverted ") and look(root) == was and len(a.messages) == 1
+
+
+def test_a_condensed_chat_says_what_it_can_not_take_back(root, tmp_path):
+    a = direct(root, tmp_path, "rm gone.txt")
+    a.run("do it")
+    guards.condense(a, mid_run=False)
+    assert GAP in a.rollback_turn()
+
+
+def test_a_full_disk_at_the_end_still_ends_the_run(root, tmp_path, monkeypatch):
+    a = direct(root, tmp_path, "rm gone.txt")
+
+    def full():
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(a, "save_session", full)
+    with pytest.raises(OSError, match="No space"):
+        a.run("do it")
+    assert not a.busy
+
+
+def test_a_ghost_chat_without_a_conductor_keeps_nothing(root, tmp_path):
+    a = direct(root, tmp_path, "rm gone.txt", incognito=True)
+    a.run("do it")
+    assert not (root / "gone.txt").exists() and "steps" not in a.messages[1] and not undostore.Store(root).file.exists()
+
+
+def test_whatever_fails_at_the_end_the_report_comes(session, monkeypatch):
+    def start(**kw):
+        raise RuntimeError("can't start new thread")
+    monkeypatch.setattr(runsteps, "threading", type("T", (), {"Thread": start}))
+    turn(session, edit("a.txt", "1\n"))
+    assert not session.conductor.busy
+
+
+def test_what_you_change_while_a_command_asks_again_stays(session, root, monkeypatch):
+    cards, logs = [], ["it pushes to main"]
+    monkeypatch.setattr(workspace, "read_guard_log", lambda stopped: logs.pop(0) if logs else "")
+
+    def yes(*a, **k):
+        cards.append(a)
+        if len(cards) == 2:
+            for name in ("mine.txt", "a.txt"):
+                (root / name).write_text("mine\n")
+        return True
+    session.agent.ui.approve_command = yes
+    turn(session, lambda ws: ws.run_command("rm gone.txt"))
+    session.do("/rollback")
+    assert len(cards) == 2 and (root / "a.txt").read_text() == (root / "mine.txt").read_text() == "mine\n" and (root / "gone.txt").exists()
+
+
+def test_no_state_in_between_is_left(session, root):
+    (root / "fix.sh").write_text("echo 2 > a.txt\n")
+    was = look(root)
+    turn(session, edit("a.txt", "1\n"), command("sh fix.sh"), lambda ws: ws.read_file("a.txt"), edit("a.txt", "a.txt 0\n"))
+    session.do("/rollback")
+    assert look(root) == was
+
+
+def test_after_two_undos_nothing_is_called_kept(session, root):
+    was = look(root)
+    turn(session, edit("a.txt", "1\n"), edit("a.txt", "2\n"), edit("a.txt", "3\n"))
+    session.do("/undo")
+    session.do("/undo")
+    assert "kept" not in session.do("/rollback") and look(root) == was
+
+
+def test_a_store_in_use_loses_nothing(session, root, monkeypatch):
+    was = look(root)
+    real = sqlite3.connect
+    monkeypatch.setattr(undostore.sqlite3, "connect", lambda f, timeout=30, **k: real(f, timeout=0.2, **k))
+    turn(session, command("rm gone.txt"))
+    other = real(undostore.Store(root).file, isolation_level=None)
+    other.execute("BEGIN IMMEDIATE")
+    assert "in use" in session.do("/rollback")
+    steps = Steps(pairs := [])
+    ws = agent.Workspace(root, session.agent.ui)
+    steps.begin(ws)
+    steps.end()
+    other.execute("ROLLBACK")
+    other.close()
+    steps.begin(ws)
+    (root / "b.txt").write_text("b")
+    steps.end()
+    assert [len(p) for p in pairs] == [0, 2]
+    (root / "b.txt").unlink()
+    assert session.do("/rollback").endswith("(files rolled back)") and look(root) == was
+
+
+def test_a_chat_opened_again_goes_back_too(tmp_path, root):
+    was = look(root)
+    s = again(root, tmp_path)
+    turn(s, command())
+    chatswitch.start_over(s.agent, s.conductor)
+    turn(s, command("echo x > other.txt"))
+    assert "resumed" in s.chats.command("do it")
+    assert s.do("/rollback") == "rolled back last turn (files rolled back)"
+    assert look(root) == was | {"other.txt": b"x\n"}
+
+
+def test_a_chat_with_a_worktree_goes_back_after_it_was_closed_unless_that_is_gone(tmp_path):
+    (repo := tmp_path / "repo").mkdir()
+    _repo(repo)
+    s = Session(repo, tmp_path)
+    s.ask("a.txt", "1\n")
+    s.ask("a.txt", "2\n")
+    chatswitch.start_over(s.agent, s.conductor)
+    s.chats.command("a.txt")
+    assert s.do("/rollback").startswith("rolled back last turn") and s.text() == "1\n"
+    where = s.conductor.worktree.path
+    chatswitch.start_over(s.agent, s.conductor)
+    where.rename(tmp_path / "away")
+    s.chats.command("a.txt")
+    assert s.conductor.worktree is None and s.do("/rollback") == "no checkpoint to restore"
+
+
+def test_a_message_during_a_run_begins_no_turn(session):
+    from mentat import requestchat
+    turn(session, edit("a.txt", "1\n"), lambda ws: requestchat.ask(session.agent, session.conductor, {"mid": "q"}, "what now?", None),
+         edit("b.txt", "2\n"))
+    noted = [m.get("steps") for m in session.agent.messages if m["role"] == "user"]
+    assert len(noted[0]) == 2 and noted[1] is None
+
+
+def test_each_step_is_saved_at_once(session, root, tmp_path):
+    """mentat may be killed in the middle of the next one."""
+    was, seen = look(root), []
+    turn(session, command("rm gone.txt"), lambda ws: seen.append((tmp_path / "s.json").read_text()), command("rm a.txt"))
+    (tmp_path / "s.json").write_text(seen[0])
+    (root / "a.txt").write_bytes(was["a.txt"])
+    assert again(root, tmp_path).do("/rollback").startswith("rolled back") and look(root) == was
+
+
+def test_mentat_can_still_be_imported_on_windows():
+    """Setup runs there, and its os has none of these."""
+    gone = "import os\nfor n in ('O_DIRECTORY', 'O_NOFOLLOW', 'O_NONBLOCK'): delattr(os, n)\nimport mentat.cli"
+    assert subprocess.run([sys.executable, "-c", gone], check=False).returncode == 0
 
 
 def test_names_are_few_and_can_be_printed():
