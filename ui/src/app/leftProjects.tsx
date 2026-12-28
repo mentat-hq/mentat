@@ -106,12 +106,13 @@ function press(e: Event, p: Project, busy: boolean, go: () => void): void {
   go(); void open(p.path);
 }
 
-export const ProjectRow = (p: { busy: boolean; go: () => void }) => {
+/** open: its files hang from it, else the chats stand under it. */
+export const ProjectRow = (p: { busy: boolean; go: () => void; open: boolean }) => {
   const off = () => (p.busy ? "true" : undefined), why = () => (p.busy ? BUSY : undefined);
   return <div class="l-project">
     <button ref={(e) => { row = e; }} class={["row", { open: popupOpen() }]} aria-haspopup="menu" aria-expanded={popupOpen() ? "true" : "false"} aria-label={"Project: " + now().name}
       data-tip={popupOpen() ? undefined : now().path || undefined} onClick={() => { if (popupOpen()) closePopup(); else openPopup(); }}>
-      <FolderIcon /><span>{now().name || (known() ? "Open a project" : "")}</span></button>
+      <FolderIcon open={p.open} /><span>{now().name || (known() ? "Open a project" : "")}</span></button>
     <Show when={popupOpen()}><div ref={(e) => { popup = e; }} class="l-pop" role="menu" aria-label="Projects">
       <For each={shown()} keyed={(x) => x.path}>{(x) => {
         const on = () => x().path === now().path;
