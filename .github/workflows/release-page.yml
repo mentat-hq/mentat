@@ -1,7 +1,7 @@
 name: Release page
 
 # Puts a published release's notes on the web: its own page and the list of all versions, on the branch gh-pages, which
-# GitHub Pages serves (scripts/release_page.py). A page is written once: a second run renews only the list. release.yml
+# GitHub Pages serves (scripts/release_page.py). A page is written once: a second run renews only the list, or with `again` that page's layout and films, not its words. release.yml
 # starts it after it published. By hand it is for a release whose page is missing or not online; from another branch than
 # main that is a trial: everything is built, nothing is pushed.
 
@@ -18,6 +18,9 @@ on:
         required: true
       first:
         description: "Start the site: only for its very first page"
+        type: boolean
+      again:
+        description: "Write a page that is out anew, with today's layout and new films. Its words stay"
         type: boolean
 
 permissions:
@@ -46,8 +49,8 @@ jobs:
           node-version: "22"
       - uses: ./.github/actions/chrome
       - name: What the films need
-        run: |  # mentat's page takes the system's font, and a runner has none that looks like a desktop's
-          tools() { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter >/dev/null; }
+        run: |  # mentat's page takes the system's font, and a runner has none that looks like a desktop's. xterm: mentat's button for one's own terminal needs one
+          tools() { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter xterm >/dev/null; }
           tools || { sleep 20; tools; }
           mkdir -p ~/.config/fontconfig
           for name in system-ui sans-serif; do
@@ -105,10 +108,12 @@ jobs:
       - name: Write the page and the list
         env:
           GH_TOKEN: ${{ github.token }}
+          AGAIN: ${{ inputs.again }}
         run: |
-          python3 scripts/release_page.py "$TAG" --site site --clips clips | tee -a "$GITHUB_STEP_SUMMARY"
+          may='^$'; [ "$AGAIN" != true ] || may="^${TAG#v}/(index\.html|inter\.woff2|[a-z0-9-]+\.(mp4|jpg))$"  # what may change on a page that is out
+          python3 scripts/release_page.py "$TAG" --site site --clips clips $([ "$AGAIN" != true ] || echo --again) | tee -a "$GITHUB_STEP_SUMMARY"
           cd site && git add -A && git status --short
-          if git diff --cached --no-renames --name-only --diff-filter=a | grep -E '^[0-9]'; then
+          if git diff --cached --no-renames --name-only --diff-filter=a | grep -E '^[0-9]' | grep -vE "$may"; then
             echo "::error::a published page would change"; exit 1
           fi
           if [ "$(git diff --cached --numstat -- notes.jsonl | cut -f2)" -gt 0 ] 2>/dev/null; then

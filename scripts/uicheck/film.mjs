@@ -1,6 +1,6 @@
 // Films one highlight of the release notes: mentat's real page and a scripted model, as DIR/TOPIC.mp4 and its last frame as DIR/TOPIC.jpg.
 //   node scripts/uicheck/film.mjs TOPIC DIR
-// films/TOPIC.mjs says what happens: `play(page)`, and `files` and `turns` where the shop's own don't do. scripts/release_page.py
+// films/TOPIC.mjs says what happens: `play(page)`, and `files`, `turns` and `env` where the shop's own don't do. scripts/release_page.py
 // starts it for the notes with `top: yes`. Buttons are pressed by script: Chromium's own mouse lands beside them while it films.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -13,6 +13,7 @@ const LONGEST = 12, [topic, to] = process.argv.slice(2);  // seconds
 async function main() {
   const { play, ...shop } = await import(`./films/${topic}.mjs`), page = await openShop({ model: "scripted-example", ...shop }), { cdp } = page;
   await page.look("dark", "no-preference");
+  await page.run('document.head.append(Object.assign(document.createElement("style"), { textContent: "#serverBtn { visibility: hidden }" }))');  // nobody has that model
   await page.rest();
   const folder = path.join(temp, "frames"), times = [], began = Date.now(), frame = (k) => path.join(folder, `${k}.jpg`);
   fs.mkdirSync(folder);

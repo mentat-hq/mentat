@@ -5,7 +5,7 @@
   python3 scripts/release_page.py v0.2.1252 --site SITE --clips DIR
 
 SITE is a checkout of the branch gh-pages, which GitHub Pages serves:
-  0.2.1252/        one release: page, font and clips. Written once and never changed; a second run leaves it as it is
+  0.2.1252/        one release: page, font and clips. Written once; a second run leaves it as it is, and one with --again writes it anew from the same notes
   notes.jsonl      what each release said, one line each. Only ever added to; the list is made from it
   index.html       All versions, with a search. Releases from before the notes lead to GitHub
   404.html         sends a version without a page to its GitHub release
@@ -163,27 +163,29 @@ def told_by(tag: str, releases: list[dict], root: Path = rn.ROOT) -> dict:
     return rn.row(releases[at]["version"], releases[at]["date"], rn.since(f"v{releases[at + 1]['version']}", root, tag)[0])
 
 
-def build(tag: str, releases: list[dict], site: Path, root: Path = rn.ROOT, clips: Path | None = None) -> str:
-    """ValueError where nothing may be published. Returns what was done."""
+def build(tag: str, releases: list[dict], site: Path, root: Path = rn.ROOT, clips: Path | None = None, again: bool = False) -> str:
+    """`again`: a page that is out is written anew, from what notes.jsonl says. ValueError where nothing may be published. Returns what was done."""
     version = tag.removeprefix("v")
     log, folder = site / "notes.jsonl", site / version
     told = {r["version"]: r for r in map(json.loads, log.read_text(encoding="utf-8").splitlines())} if log.exists() else {}
-    done = f"{version} has its page already: only the list is new"
-    if version not in told:
-        if folder.exists():
-            raise ValueError(f"{version}/ exists, but notes.jsonl doesn't know it")
-        row = told[version] = told_by(tag, releases, root)
+    done, new = f"{version} has its page already: only the list is new", version not in told
+    if new and folder.exists():
+        raise ValueError(f"{version}/ exists, but notes.jsonl doesn't know it")
+    if new or again:
+        row = told[version] if not new else told_by(tag, releases, root)
         if row["notes"] or row["security"]:
             films = _films(row, clips)
-            folder.mkdir()
-            (folder / "index.html").write_text(release(row, {p.stem for p in films}), encoding="utf-8")
+            folder.mkdir(exist_ok=True)
             for p in (PARTS / "inter.woff2", *films):
                 shutil.copyfile(p, folder / p.name)
-            with log.open("a", encoding="utf-8") as f:
-                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            shown = {p.stem for p in folder.glob("*.mp4")}  # a film that failed this time leaves the one that is out
+            (folder / "index.html").write_text(release(row, shown), encoding="utf-8")
+            if new:
+                told[version] = row
+                with log.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(row, ensure_ascii=False) + "\n")
             done = f"{version}: {len(row['notes'])} notes, {len(films) // 2} clips"
         else:
-            del told[version]
             done = f"{version} has no notes: the list leads to GitHub"
     (site / "index.html").write_text(versions(releases, told), encoding="utf-8")
     (site / "404.html").write_text(missing(), encoding="utf-8")
@@ -232,11 +234,12 @@ def main(argv: list[str] | None = None) -> int:
     what.add_argument("--site", type=Path)
     what.add_argument("--film", type=Path)
     ap.add_argument("--clips", type=Path)
+    ap.add_argument("--again", action="store_true")
     a = ap.parse_args(argv)
     try:
         releases = fetch(a.tag)
         if a.site:
-            print(build(a.tag, releases, a.site, clips=a.clips))
+            print(build(a.tag, releases, a.site, clips=a.clips, again=a.again))
         else:
             for note in told_by(a.tag, releases)["notes"]:
                 if note["top"]:
