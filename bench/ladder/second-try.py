@@ -12,7 +12,7 @@ once it has passed `check`, which also shows that mentat's commands run on such 
 - `judge`, over the three cards: the add-on is kept as second try only when its second tries fix at least 2 more bugs than today's own
   second tries do. A bug that try 1 fixed counts for neither. Otherwise it is deleted for good, with a line in docs/switch-graveyard.md.
 - Today's second try that ends in a hang, a crash or an error of the engine is no result: that bug counts for neither. The add-on's own is its loss.
-- A try in which no command ran is no result either, since then the card and not mentat was tested. Each try's line says how many ran and
+- A try that asked for commands and got none of them run is no result either, since then the card and not mentat was tested. Each try's line says how many ran and
   how many were not run.
 - A card that breaks before a bug is through is made up once, that bug from its start. A bug that breaks twice counts for neither. A gate
   that the add-on misses (addon-fit.py) is its loss there. There is no further seed and no further test.

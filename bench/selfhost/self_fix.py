@@ -94,8 +94,8 @@ FRESH = [
           "although uv is there: by default it lies in the same folder as the mentat command. The last step has the same problem: the update "
           "starts the new mentat by its bare name, which such a terminal doesn't find either.\n\n"
           "Done when `mentat update` works in such a terminal, for uv and for the start of the new mentat, also when UV_TOOL_BIN_DIR names "
-          "the folder. Both are then started by their full path in that folder, and the PATH stays as it is. In the tests `shutil.which` is "
-          "replaced by one that takes a name and finds nothing. When uv is in neither place, the message and the exit code stay as they are. Add a test.",
+          "the folder. Both are then started by their full path in that folder, and the PATH stays as it is. In the test for this case, "
+          "`shutil.which` takes only a name and finds nothing. When uv is in neither place, the message and the exit code stay as they are. Add a test.",
           changed=("test_update_installs_the_newest_release", "test_back_installs_the_release_that_was_here_before")),
     fresh("saved-file", "5544b6f6f46444b3294602bf5c1daa6483e8bfd9", "tests/test_lineends.py",
           "test_a_file_saved_before_the_worktree_is_made_is_read_again_in_it", ["src/mentat/workspace.py", "tests/test_lineends.py"],
