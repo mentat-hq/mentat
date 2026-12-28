@@ -71,8 +71,8 @@ def lines(p: Path, start: int, end: int, room: int = ROOM, stopped: Callable[[],
         want = 4 * room + 4
         data = f.read(want)
     if codec == "utf-8" and not mark and head.isascii():   # the start didn't say: the first é can come much later
-        seen = {c for c in (data if len(data) < want else data.rstrip(_HIGH)).decode(errors="replace") if c > "\x7f"}
-        codec = "cp1252" if seen == {"\ufffd"} else codec
+        whole = data if len(data) < want else data.rstrip(_HIGH)
+        codec = "cp1252" if not whole.isascii() and whole.decode(errors="ignore").isascii() else codec
     text = data.decode(codec, errors="replace")
     if not text:
         return [], before, False

@@ -14,13 +14,15 @@ _MARKS = ((b"\xff\xfe\0\0", "utf-32-le"), (b"\0\0\xfe\xff", "utf-32-be"), (b"\xe
 def unmarked(data: bytes) -> str:
     """Windows programs also write UTF-16 without a mark. Such a file reads as UTF-8 too, with zeros in it, and an added
     line would break it. Only what is all text as UTF-16, with a line end or letters whose other half is zero, counts."""
-    if b"\0" in data and len(data) % 2 == 0:
+    letters = data.replace(b"\0", b"")
+    stray = 4 * (len(data) - len(letters)) <= len(data) and re.fullmatch(rb"[\t-\r -~]*", letters)   # ASCII with a zero or two in it
+    if letters != data and len(data) % 2 == 0 and not stray:
         for codec, other in (("utf-16-le", data[1::2]), ("utf-16-be", data[::2])):
             try:
                 text = data.decode(codec)
             except UnicodeDecodeError:
                 continue
-            if (re.search(r"[\r\n]", text) or 2 * other.count(0) > len(other)) and re.sub(r"\s+", "", text).isprintable():
+            if (re.search(r"[\r\n]", text) or 2 * other.count(0) > len(other)) and re.sub(r"[\s\xad\u200b-\u200f\ufeff]+", "", text).isprintable():
                 return codec
     return "utf-8"
 
