@@ -23,6 +23,7 @@ _BUSINESS = {"created", "updated", "modified", "inserted", "loaded", "released",
 _CALENDAR = {"day", "week", "month", "quarter", "year", "hour", "shift"}
 _WORD = re.compile(r"[^\W\d_]+|\d+")
 UNIT = 1.5  # readings per unit at least, else every row is its own
+_ANYWAY = 0.9  # a column that so many groups of rows picked at random would share says nothing about a unit
 
 
 @dataclass
@@ -145,15 +146,21 @@ def read(table: Table, ask: Callable, answered: str = "") -> Layout:
 def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tuple[str | None, int, list[str], str]:
     """The coarsest name inside which nearly all steps stay the same, and which columns don't. If there is none, one inside which some do. The readings of one unit resemble
     each other, so they count once. Numbers that may be names have no say in it, since a tablet's number differs inside a batch.
-    Only where all tools are numbers they are asked, and then fewer than half of them may differ. A week isn't a lot."""
+    Only where all tools are numbers they are asked, and then fewer than half of them may differ. A week isn't a lot.
+    A whole number whose name doesn't say that it names something may be a sensor: only columns that chance wouldn't keep the same have a say in it,
+    and where all tools are numbers its rows have to stand together."""
     ids = [c for c, about in table.columns.items() if (about.kind != "time" and about.kind != "number" or about.whole)
            and about.different >= 20 and table.rows / about.different >= UNIT]
     told, part = (steps, 1 / 5) if steps else ([c for c in coded if not _CALENDAR & set(words(c))], 0.49)
     if not steps:
         ids = [c for c in ids if not _CALENDAR & set(words(c))]
-    some_stay = ""
+    some_stay, usual = "", {}
+    told = told[::max(1, len(told) // 200)]
     for c in sorted(ids, key=lambda c: table.columns[c].different)[:12]:
-        few = [s for s in told[::max(1, len(told) // 200)] if s != c]  # 200 steps tell it as well as 5,000
+        few = [s for s in told if s != c]  # 200 steps tell it as well as 5,000
+        if bare := table.columns[c].kind == "number" and not columns.names(c):
+            usual = usual or _usual(table, told, ask)
+            few = [s for s in few if usual[s] ** (table.rows / table.columns[c].different) < _ANYWAY]
         others = few + [s for s in [*steps, *coded] if s != c and s not in few]
         units, differ = 0, []
         for i in [*range(0, len(few), 100), *range(len(few), len(others), 100)]:
@@ -164,6 +171,22 @@ def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tu
               FROM (SELECT {", ".join(f"min({s}) lo{j}, max({s}) hi{j}" for j, s in enumerate(some))} FROM {table.rows_sql} WHERE {duck.name(c)} IS NOT NULL GROUP BY {duck.name(c)})""")[0][0]
             units, differ = row["units"], differ + [s for s, same in zip(others[i:], row["same"]) if (same or 0) < 0.99]
         if few and len(set(differ) & set(few)) <= len(few) * part:
+            if bare and not steps and not _together(table, c, ask):
+                continue
             return c, units, differ, ""
         some_stay = some_stay or (c if set(few) - set(differ) else "")
     return None, table.rows, [], some_stay
+
+
+def _usual(table: Table, names: list[str], ask: Callable) -> dict[str, float]:
+    """How much of each column is its most frequent value."""
+    of = {}
+    for part in columns.parts(f"list_max(map_values(histogram({duck.name(s)}))) / count({duck.name(s)}) AS u{i}" for i, s in enumerate(names)):
+        of |= ask(f"SELECT {part} FROM {table.rows_sql}")[0][0]
+    return {s: of[f"u{i}"] or 1 for i, s in enumerate(names)}
+
+
+def _together(table: Table, c: str, ask: Callable) -> bool:
+    """Whether the rows of one value mostly follow each other in the file: a lot's do, a sensor's readings jump about."""
+    sql = f"SELECT {duck.name(c)} c, lag({duck.name(c)}) OVER (ORDER BY {duck.name(table.row)}) before FROM {table.rows_sql} WHERE {duck.name(c)} IS NOT NULL"
+    return ask(f"SELECT avg((c <> before)::INT) jumps FROM ({sql})")[0][0]["jumps"] < 0.5

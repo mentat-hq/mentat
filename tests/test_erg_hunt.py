@@ -135,6 +135,35 @@ def test_no_day_or_operator_is_taken_for_the_lot(tmp_path, duckdb):
     assert _whole(tmp_path, "operator,shift,press,hardness", people).unit is None
 
 
+def _sensors(level):
+    """2,000 rows of 40 sensors: `level` gives the first one, 30 change in a single row, 3 are set at random and the rest are measured."""
+    r = random.Random(7)
+    odd = r.sample(range(2000), 30)
+    rows = [(level(i, r), *(int(i == at) for at in odd), *(r.randint(1, 4) for _ in range(3)), *(round(r.gauss(50, 9), 3) for _ in range(6)), int(r.random() < 0.07)) for i in range(2000)]
+    return ",".join([*(f"s{i:03}" for i in range(40)), "fail"]), rows
+
+
+@pytest.mark.parametrize("level", [lambda i, r: r.randint(1, 107), lambda i, r: 100 + i // 10], ids=["jumps", "creeps"])
+def test_no_sensor_is_taken_for_the_lot(tmp_path, duckdb, level):
+    """Sensors that hardly ever change stay the same inside any group of rows, so they can't tell a lot (SECOM)."""
+    assert _whole(tmp_path, *_sensors(level)).unit is None
+
+
+def test_a_sensor_that_follows_another_is_no_lot(tmp_path, duckdb):
+    r = random.Random(8)
+    rows = [(f := r.randint(100, 200), f // 4, round(r.gauss(500, 10), 2)) for _ in range(600)]
+    assert _whole(tmp_path, "temp_f,temp_step,hardness", rows).unit is None
+
+
+def test_a_lot_whose_name_does_not_say_so_is_the_unit_where_its_rows_stand_together(tmp_path, duckdb):
+    r = random.Random(9)
+    rows = [(700 + i, press, coater, round(r.gauss(500, 10), 2)) for i in range(100) for press, coater in [(r.randint(1, 4), r.randint(1, 3))] for _ in range(6)]
+    assert _whole(tmp_path, "heat,press,coater,hardness", rows).unit == "heat"
+    r.shuffle(rows)
+    assert _whole(tmp_path, "batch_no,press,coater,hardness", rows).unit == "batch_no"
+    assert _whole(tmp_path, "heat,press,coater,hardness", [(h, f"P{p}", f"C{c}", y) for h, p, c, y in rows]).unit == "heat"
+
+
 def test_a_press_without_a_date_is_found(tmp_path, duckdb):
     r = random.Random(2)
     rows = [f"P{(p := r.randint(1, 4))},C{r.randint(1, 2)},{day(i) if p != 4 else ''},{100 - 1.5 * (p == 4) + r.gauss(0, 1):.2f}" for i in range(400)]
