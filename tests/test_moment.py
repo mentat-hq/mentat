@@ -72,6 +72,14 @@ def test_nothing_private_goes_into_the_repo(tmp_path, text):
     assert not any(moment.PRIVATE.search(f.read_text()) for f in (Path(moment.__file__).parents[1] / "moments").glob("*.jsonl"))
 
 
+def test_made_up_names_are_nothing_private(tmp_path):
+    body = {"messages": [{"role": "user", "content": "/home/me/etl /home/u/.local\n@pytest.fixture\n@pytest.mark.x"}]}
+    moment.save(tmp_path / "picked.jsonl", [body])
+    assert moment.load(tmp_path / "picked.jsonl") == [body]
+    with pytest.raises(ValueError, match="private"):
+        moment.save(tmp_path / "picked.jsonl", [{"messages": [{"role": "user", "content": "/home/uma/x"}]}])
+
+
 def answers(test, says):
     """Run a test to its end with made-up hits. says(arm, moment, seed)"""
     rows = []
