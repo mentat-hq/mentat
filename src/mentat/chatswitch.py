@@ -11,7 +11,7 @@ import json
 import time
 from pathlib import Path
 
-from . import outside, rewind
+from . import links, outside, rewind
 from . import worktree as worktree_mod
 
 STAYS = f"{rewind.RUNS[0].upper()}{rewind.RUNS[1:]}."
@@ -39,6 +39,16 @@ def mark(agent, orchestrator) -> None:
         agent.chat_record.worktree(None)
     else:
         agent.chat_record.worktree({**wt.to_dict(), "head": worktree_mod.head(wt)})
+
+
+def _of_project(info: dict, here: Path) -> bool:
+    """A chat works in its own project only, whatever its record says."""
+    try:
+        if "trees" in info:
+            return links.workspace(Path(info["path"])) == links.workspace(here)
+        return Path(info["home"]) == worktree_mod.toplevel(here)
+    except (KeyError, TypeError, ValueError, OSError, RuntimeError):
+        return False
 
 
 def _marked(info: dict | None) -> worktree_mod.Worktree | None:
@@ -76,7 +86,9 @@ def attach(agent, orchestrator, info: dict | None) -> None:
     orchestrator.chat_ws = agent.ws
     orchestrator.jobs = max([getattr(orchestrator, "jobs", 0), *(j.get("n", 0) for j in record.data["jobs"])])
     if getattr(orchestrator, "worktrees", False):
-        orchestrator._remember_worktree(_marked(info))
+        here = worktree_mod.project_of(agent.ws.root)
+        wt = _marked(info) if info and _of_project(info, here) else None
+        orchestrator._remember_worktree(wt)
 
 
 def _show(agent) -> None:

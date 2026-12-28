@@ -34,14 +34,19 @@ _open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
 
 def api() -> str:
-    """Where the server listens. MENTAT_LLAMACPP_API (tests, a hand-started server) only takes this machine."""
+    """Where the server listens."""
+    return named() or _own() or API
+
+
+def named() -> str:
+    """The server that MENTAT_LLAMACPP_API names (tests, a hand-started one), or "": it only takes this machine."""
     url = os.environ.get("MENTAT_LLAMACPP_API", "").rstrip("/")
     try:
         parts = urllib.parse.urlparse(url)
         local = parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost", "::1") and parts.port
     except ValueError:
         local = False
-    return url if local else _own() or API
+    return url if local else ""
 
 
 def _own() -> str:

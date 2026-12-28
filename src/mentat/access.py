@@ -288,10 +288,16 @@ class Access:
         saved = [Path(x).expanduser().resolve() for x in self._load().get("read_folders", []) if isinstance(x, str)]
         return list(dict.fromkeys(self.extra_read + saved))
 
+    def _too_much(self, folder: Path) -> bool:
+        """The home folder or one around it: it would open every file of yours at once, to commands in Sietch too."""
+        return _under(self.home.resolve(), folder)
+
     def add_read_folder(self, folder: str) -> str:
         p = Path(folder).expanduser().resolve()
         if not p.is_dir():
             return f"not a folder: {p}"
+        if self._too_much(p):
+            return f"{p} is too much: pick a folder inside your home folder"
         self._add("read_folders", str(p))
         return f"mentat can now read {p}"
 
@@ -356,9 +362,9 @@ class Access:
             return
         folder = p if p.is_dir() or sietch.asks(p, self.home) else p.parent
         ans = ui.approve_access(str(p), "outside", ["once", "always"])
-        if ans == "always":
+        if ans == "always" and not self._too_much(folder):
             self._add("read_folders", str(folder))
-        elif ans == "once":
+        elif ans in ("once", "always"):
             self.session_ok.add(p)
         else:
             raise PermissionError(f"the person did not allow reading {p} (outside the project)")

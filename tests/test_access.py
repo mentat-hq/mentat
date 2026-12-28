@@ -409,3 +409,23 @@ def test_an_edit_shows_values_as_reading_does(dirs):
     env.write_text("PIN=999\n")   # another file now: asked again
     a.call("replace_lines", {"path": ".env", "start": 1, "end": 1, "first_line": "x", "new": "y"})
     assert len(ui.asked) == 2
+
+
+def test_no_read_folder_is_the_whole_home(dirs, tmp_path):
+    """It would end every question about files outside the project, and open them all to commands in Sietch."""
+    home, proj, etl = dirs
+    a = access.Access(proj)
+    for much in ("/", "/usr/..", str(a.home), str(a.home.parent), "~"):
+        assert "too much" in a.add_read_folder(much), much
+    assert a.read_folders() == [] and "can now read" in a.add_read_folder(str(etl))
+
+
+def test_always_for_a_file_right_in_the_home_folder_opens_only_that_file(dirs):
+    home, proj, etl = dirs
+    for name in ("bank.txt", "other.txt"):
+        (home / name).write_text("made-up\n")
+    ui = UI(answers=["always"])
+    a = _agent(proj, ui)
+    a.call("read_file", {"path": str(home / "bank.txt")})
+    assert "made-up" in a.call("read_file", {"path": str(home / "bank.txt")}) and a.access.read_folders() == []
+    assert "did not allow" in a.call("read_file", {"path": str(home / "other.txt")})

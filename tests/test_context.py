@@ -1,5 +1,7 @@
 """Context pane store (src/mentat/context.py): pins, notes, saved items and the block the model gets."""
 
+import os
+import threading
 from pathlib import Path
 
 import pytest
@@ -116,3 +118,54 @@ def test_agent_tools_and_panel_reply(proj, monkeypatch):
     assert any(x["label"] == "Your rules" for x in c["rules"]) and c["window"] == 32768
     assert agent_mod.context_reply(a, {"op": "pin", "path": "/etc/passwd"})["error"]
     assert "Context the person keeps" in agent_mod.project_context(proj)
+
+
+def test_a_pin_stays_in_the_project(proj, tmp_path):
+    """A pinned file that was replaced by a link, or a changed list of pins, sends nothing from elsewhere."""
+    s, away = ctx.Store(proj), tmp_path / "away"
+    away.mkdir()
+    (away / "a.txt").write_text("made-up secret\n")
+    s.pin("src/small.py"), s.pin("docs")
+    (proj / "src" / "small.py").unlink()
+    (proj / "src" / "small.py").symlink_to(away / "a.txt")
+    (proj / "docs" / "a.md").unlink(), (proj / "docs").rmdir()
+    (proj / "docs").symlink_to(away)
+    data = s.load()
+    data["pins"] += [{"path": str(away / "a.txt"), "kind": "file"}, {"path": "../away", "kind": "folder"}, {"path": "../away/a.txt", "kind": "lines", "start": 1}]
+    s._write(data)
+    assert "made-up" not in s.model_block() and "a.txt," not in s.model_block() and [p["how"] for p in s.summary()["pins"]] == ["missing"] * 5
+    for name in ("id_rsa", ".npmrc", ".env", "secrets.json"):
+        (proj / name).write_text("made-up secret\n")
+        (proj / "src" / "small.py").unlink()
+        (proj / "src" / "small.py").symlink_to(proj / name)
+        assert "made-up" not in s.model_block(), name
+    (proj / "src" / "small.py").unlink()
+    (proj / "src" / "small.py").symlink_to(proj / "src" / "small.py")   # to itself
+    assert "small.py" in s.model_block()
+    (proj / "src" / "small.py").unlink()
+    os.mkfifo(proj / "src" / "small.py")   # reading it would wait for good
+    assert "small.py" in s.model_block()
+
+
+def test_a_pin_that_changes_while_it_is_read_sends_nothing_else(proj, tmp_path):
+    s, pin = ctx.Store(proj), proj / "src" / "small.py"
+    (proj / ".env").write_text("made-up secret\n")
+    (tmp_path / "away.txt").write_text("made-up secret\n")
+    s.pin("src/small.py")
+    text, stop = pin.read_text(), threading.Event()
+
+    def swap():
+        n = 0
+        while not stop.is_set():
+            new = tmp_path / f"new{(n := n + 1) % 3}"
+            new.unlink(missing_ok=True)
+            new.write_text(text) if n % 3 == 0 else new.symlink_to(proj / ".env" if n % 3 == 1 else tmp_path / "away.txt")
+            new.replace(pin)
+    t = threading.Thread(target=swap)
+    t.start()
+    try:
+        sent = [s._pin_text({"path": "src/small.py"})[1] for _ in range(3000)]
+    finally:
+        stop.set()
+        t.join()
+    assert set(sent) == {text, "(missing)"}

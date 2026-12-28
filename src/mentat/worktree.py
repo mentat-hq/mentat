@@ -283,6 +283,13 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
     return wt, ""
 
 
+def placed(wt: Worktree) -> bool:
+    """Is it where create() puts one, with names that git can't take for options? A chat's saved record says any path."""
+    return (wt.home.is_absolute() and wt.path.resolve().parent == (wt.home / DIR).resolve()
+            and wt.path.resolve().name == wt.path.name and not Path(wt.prefix).is_absolute() and ".." not in Path(wt.prefix).parts
+            and not wt.branch.startswith("-") and not wt.base.startswith("-"))
+
+
 def adopt(info: dict) -> Worktree | None:
     """A Worktree from to_dict(), if it still exists on disk."""
     if "trees" in info:
@@ -292,7 +299,9 @@ def adopt(info: dict) -> Worktree | None:
         wt = Worktree(path=Path(info["path"]), branch=str(info["branch"]), base=str(info["base"]),
                       home=Path(info["home"]), prefix=str(info.get("prefix") or ""),
                       detached=bool(info.get("detached")), asked=str(info.get("asked") or ""))
-    except (KeyError, TypeError):
+        if not placed(wt):
+            return None
+    except (KeyError, TypeError, ValueError, OSError, RuntimeError):
         return None
     if not (wt.path / ".git").exists():
         return None
