@@ -150,3 +150,37 @@ def test_a_changed_big_file_may_be_read_again(ws):
     assert guard.check(args, f).startswith("NOT READ")
     f.write_text(CSV + "one more\n")
     assert not guard.check(args, f)
+
+
+def test_windows_letters_that_come_late_are_read(ws):
+    (ws.root / "a.txt").write_bytes(b"plain\n" * 300 + "café “x”\n".encode("cp1252") * 3)
+    assert _numbered(ws.read_file("a.txt", 300)) == ["  300 plain", *(f"  {n} café “x”" for n in (301, 302, 303))]
+    (ws.root / "b.txt").write_bytes(b"plain\n" * 300 + "caf\u00e9 \u4e00\n".encode() * 3)
+    assert _numbered(ws.read_file("b.txt", 302)) == ["  302 café 一", "  303 café 一"]
+
+
+def test_utf_16_without_a_mark_is_read(ws):
+    (ws.root / "a.txt").write_bytes(CSV.encode("utf-16-le"))
+    assert _numbered(ws.read_file("a.txt", 4999)) == [f" {n} {n},{n * 7}.5,name {n}" for n in (4999, 5000)]
+
+
+def test_search_without_ripgrep_in_very_long_lines(ws, monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda name, **kw: None)
+    part = 1 << 20
+    (ws.root / "a.txt").write_text("needle " + ("x" * part + " needle ") * 60 + "\nneedle two\n")
+    assert [h.split(": ")[0] for h in ws.search("needle", "a.txt").splitlines()] == ["a.txt:1", "a.txt:2"]
+    (ws.root / "b.txt").write_text("x" * (part - 3) + "needle" + "x" * 10 + "\n")   # across two parts
+    assert ws.search("needle", "b.txt").startswith("b.txt:1: ")
+    assert ws.search("^needle", "b.txt") == ws.search("^x{3}n", "b.txt") == "(no matches)"
+
+
+def test_the_same_wide_rows_are_not_read_again_and_again(ws):
+    p = ws.root / "wide.csv"
+    p.write_text((",".join(["12.5"] * 200) + "\n") * 500)
+    guard, args = churn.RereadGuard(), {"path": "wide.csv", "start": 1, "end": 300}   # shows lines 1 to 6
+    for _ in range(2):
+        assert not guard.check(args, p)
+        guard.record(args, p, ws.read_file("wide.csv", 1, 300))
+    assert "lines 1-6 2 times" in guard.check(args, p)
+    assert not guard.check(args, p)   # asked again right after the note
+    assert not guard.check({**args, "start": 7}, p)

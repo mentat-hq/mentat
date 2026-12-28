@@ -11,6 +11,8 @@ import ast
 import re
 from dataclasses import dataclass, field
 
+from . import lineends
+
 BIG_FILE = 500          # lines; over this, the agent should outline before reading
 TEMPLATE_MIN = 30       # template literals at least this many lines are listed as regions
 MAX_OUT = 7000          # characters
@@ -259,7 +261,7 @@ def _md_symbols(lines: list[str]) -> list[Sym]:
 
 def symbols(path: str, text: str) -> tuple[list[Sym], list[Sym]]:
     """(symbols, regions) for a file's text. Regions are big template literals."""
-    lines = text.splitlines()
+    lines = lineends.split(text)
     low = path.lower()
     if low.endswith((".py", ".pyw")):
         try:
@@ -278,7 +280,7 @@ def _fmt(s: Sym) -> str:
 
 
 def outline(path: str, text: str, start: int | None = None, end: int | None = None) -> str:
-    lines = text.splitlines()
+    lines = lineends.split(text)
     syms, regions = symbols(path, text)
     lo, hi = int(start or 1), int(end or len(lines))
     items = [s for s in syms + regions if lo <= s.start <= hi]

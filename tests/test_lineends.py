@@ -276,3 +276,34 @@ def test_going_back_says_that_the_persons_own_change_goes_too(tmp_path: Path):
     worktree.person_saved(wt, "/elsewhere/c.txt")
     worktree.checkpoint(wt, "step 1")
     assert rewind._risks(wt, start) == ["What you changed yourself in a.txt goes too."] and rewind._risks(wt, git("rev-parse", "HEAD")) is None
+
+
+@pytest.mark.parametrize("codec", ["utf-16-le", "utf-16-be"])
+def test_utf_16_without_a_mark_is_read_and_edited_as_that(tmp_path: Path, codec):
+    p, ws = tmp_path / "a.txt", _ws(tmp_path)
+    p.write_bytes("[x]\r\nname = é\r\n".encode(codec))
+    assert ws.read_file("a.txt") == "    1 [x]\n    2 name = é"
+    assert ws.append_file("a.txt", "y = 1\n").startswith("updated")
+    assert p.read_bytes() == "[x]\r\nname = é\r\ny = 1\r\n".encode(codec)
+
+
+@pytest.mark.parametrize("data", [b"a\0b\0c", b"one\0two\0\n", b"", "x\ny\n".encode(), b"\0\0\0\0"])
+def test_other_files_with_zeros_are_not_taken_for_utf_16(data):
+    assert lineends.decode(data)[1] == lineends.UTF8
+
+
+def test_split_is_splitlines_with_line_feeds_only():
+    for text in ("", "a", "a\n", "a\n\n", "\n", "a\nb"):
+        assert lineends.split(text) == text.splitlines() and lineends.split(text, ends=True) == text.splitlines(True)
+    assert lineends.split("a\x0cb\u2028c\x85d\ne") == ["a\x0cb\u2028c\x85d", "e"]
+
+
+def test_line_numbers_are_those_of_search_and_git(tmp_path: Path):
+    p, ws = tmp_path / "a.py", _ws(tmp_path)
+    p.write_text('x = "a\u2028b"\n\x0c\ndef f():\n    return 1\n', encoding="utf-8")
+    assert "\n    3 def f():\n    4     return 1" in ws.read_file("a.py")
+    assert "3" in ws.search("def f", "a.py").split("def")[0]
+    assert "3-4" in ws.outline("a.py")
+    assert "replaced lines 4-4 with 1 line(s)" in ws.replace_lines("a.py", 4, 4, "    return 1", "    return 2")
+    assert ws.replace_in_file("a.py", "def f(): \n    return 2", "def g():\n    return 3").startswith("updated")   # by its trimmed lines
+    assert p.read_text(encoding="utf-8") == 'x = "a\u2028b"\n\x0c\ndef g():\n    return 3\n'

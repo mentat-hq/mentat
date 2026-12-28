@@ -11,9 +11,20 @@ UTF8 = (b"", "utf-8")   # (byte order mark, codec)
 _MARKS = ((b"\xff\xfe\0\0", "utf-32-le"), (b"\0\0\xfe\xff", "utf-32-be"), (b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"))
 
 
+def unmarked(data: bytes) -> str:
+    """Windows programs also write UTF-16 without a mark. Plain letters then have a zero byte as their other half, on one
+    side only. As UTF-8 such a file reads too, with zeros in it, and an added line would break it."""
+    low, high = data[::2], data[1::2]
+    if len(low) == len(high) > 0:
+        for zeros, letters, codec in ((high, low, "utf-16-le"), (low, high, "utf-16-be")):
+            if b"\0" not in letters and 2 * zeros.count(0) > len(zeros) and (b"\n\0" if codec == "utf-16-le" else b"\0\n") in data:
+                return codec
+    return "utf-8"
+
+
 def decode(data: bytes) -> tuple[str, tuple[bytes, str]]:
     """The text with its line endings as they are, and how encode() makes the same bytes of it again."""
-    mark, codec = next((m for m in _MARKS if data.startswith(m[0])), UTF8)
+    mark, codec = next((m for m in _MARKS if data.startswith(m[0])), (b"", unmarked(data)))
     # Windows-1252 is Latin-1 with curly quotes and the euro sign. A zero byte means a picture or a program.
     for name in (codec,) if mark or b"\0" in data else (codec, "cp1252", "latin-1"):
         try:
@@ -69,6 +80,14 @@ def shown(p: Path) -> str:
 def plain(text: str) -> str:
     """Every line ends in \\n, as Path.read_text gives it."""
     return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def split(text: str, ends: bool = False) -> list[str]:
+    """str.splitlines for the text of a file. That one also ends a line at a form feed or U+2028, where git, rg, sed,
+    Python and editors don't, so every line number after it was off."""
+    lines = text.split("\n")
+    last = lines.pop()
+    return [ln + "\n" * ends for ln in lines] + [last] * bool(last)
 
 
 def keep(raw: str, new: str) -> str:

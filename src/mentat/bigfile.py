@@ -29,6 +29,8 @@ def says(n: int) -> str:
 def _form(head: bytes) -> tuple[bytes, str]:
     if marked := next((m for m in lineends._MARKS if head.startswith(m[0])), None):
         return marked
+    if (codec := lineends.unmarked(head)) != "utf-8":
+        return b"", codec
     try:
         return lineends.decode(head.rstrip(_HIGH))[1]   # it may end inside a character
     except ValueError:
@@ -47,7 +49,8 @@ def lines(p: Path, start: int, end: int, room: int = ROOM, stopped: Callable[[],
     """(lines start to end or as many as fit in `room` characters, how many lines come before them, whether the only line
     was cut). No lines: the file ends before `start`, and the number is all it has."""
     with p.open("rb") as f:
-        mark, codec = _form(f.read(_CHUNK))
+        head = f.read(_CHUNK)
+        mark, codec = _form(head)
         newline, before, last = "\n".encode(codec), 0, b""
         f.seek(len(mark))
         while before < start - 1:
@@ -66,6 +69,8 @@ def lines(p: Path, start: int, end: int, room: int = ROOM, stopped: Callable[[],
             f.seek(at + to)
         want = 4 * room + 4
         data = f.read(want)
+    if codec == "utf-8" and not mark and head.isascii():   # the start didn't say: the first é can come much later
+        codec = c if (c := _form(data)[1]) in ("cp1252", "latin-1") else codec
     text = data.decode(codec, errors="replace")
     if not text:
         return [], before, False
