@@ -68,7 +68,7 @@ from .workspace import (
     HEARTBEAT_SECONDS,
     Identity,
     MAX_TOOL_OUTPUT,  # noqa: F401 (re-exported)
-    Workspace,
+    Workspace, chart_tool,
     _OWN_SRC,
     add_commit_trailer,
     command_env,
@@ -546,7 +546,7 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
         ok = first.startswith(("created", "updated"))
         status = "ok" if ok else ("declined" if "rejected" in first else "failed")
         return {"kind": "edit", "what": str(args.get("path", "")), "status": status, "detail": first[:80]}
-    return None
+    return chart_tool.entry(args, result) if name == "chart" else None
 
 
 def with_tip(result: str, tip: str) -> str:
@@ -1398,7 +1398,7 @@ class Agent:
             ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
         slim = switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
-        return slim if self.condensing else self.push.tools(slim)
+        return chart_tool.add(slim if self.condensing else self.push.tools(slim), self.ws, task_text)
 
     def _on_reroot(self) -> None:
         if getattr(self, "messages", None) and (len(self.messages) <= 1 or not ctxguard.swa_trim_enabled()):
@@ -2242,9 +2242,9 @@ class Agent:
                     elif name in ("replace_in_file", "replace_lines", "write_file", "append_file", "run_command"):
                         last_read_key = None
                         reads.edited(safe_args.get("path"))
-                src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name in ("read_file", "search", "outline") else None
+                src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name in ("read_file", "search", "outline", "chart") else None
                 result = self.access.mask(result, src)
-                result = fit_result(name, result)
+                result = chart_tool.hint(name, safe_args, self.ws, fit_result(name, result))
                 if bnote:
                     trip("build_repeat")
                     result = with_tip(result, bnote)
