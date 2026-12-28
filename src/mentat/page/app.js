@@ -4361,7 +4361,9 @@
       get icon() {
         return p.o.icon;
       },
-      danger: true,
+      get danger() {
+        return !p.o.calm;
+      },
       answer: (yes) => p.done(yes || null)
     }), null);
     effect2(() => p.o.yes, (_v$, _$p) => {
@@ -4876,11 +4878,12 @@
     o,
     done
   }));
-  var confirm = async (text, yes, icon) => await show((done) => createComponent(ConfirmBox, {
+  var confirm = async (text, yes, icon, calm2 = false) => await show((done) => createComponent(ConfirmBox, {
     o: {
       text,
       yes,
-      icon
+      icon,
+      calm: calm2
     },
     done
   })) === true;
@@ -6479,6 +6482,7 @@
     editor: "M8.5 3H3v10h10V7.5M6.4 9.6l.5-2.2 5.6-5.6 1.7 1.7-5.6 5.6z",
     terminal: PROMPT,
     out: "M9.5 3H13v3.5M13 3 7.8 8.2M7 3.5H4A1 1 0 0 0 3 4.5V12a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V9",
+    push: "M8 10.4V2.6M4.8 5.8 8 2.6l3.2 3.2M3 10.6v2.6h10v-2.6",
     again: "M12.8 8A4.8 4.8 0 1 1 11.2 4.4M11.4 2v2.6H8.8",
     find: "M7 2.8a4.2 4.2 0 1 1 0 8.4 4.2 4.2 0 0 1 0-8.4M10.1 10.1 13.4 13.4",
     copy: "M5.8 5.8h7.4v7.4H5.8zM10.2 5.8V2.8H2.8v7.4h3",
@@ -6513,7 +6517,7 @@
   var _tmpl$38 = /* @__PURE__ */ template(`<div role=option><span></span><i>`);
   var _tmpl$48 = /* @__PURE__ */ template(`<kbd>Tab`);
   var _tmpl$56 = /* @__PURE__ */ template(`<b>`);
-  var _tmpl$66 = /* @__PURE__ */ template(`<section id=term aria-label=Terminal><div class=tm-head><span class=tm-where></span><!><!><!><!><!></div><div class=tm-body><div class=tm-in></div><!><!><!><!><!>`);
+  var _tmpl$66 = /* @__PURE__ */ template(`<section id=term aria-label=Terminal><div class=tm-head><span class=tm-where></span><!><!><!><!><!><!></div><div class=tm-body><div class=tm-in></div><!><!><!><!><!>`);
   var _tmpl$75 = /* @__PURE__ */ template(`<i class=tm-run>`);
   var _tmpl$83 = /* @__PURE__ */ template(`<div class=tm-copy>`);
   var _tmpl$93 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in the terminal"><span data-tip="Enter: older, Shift+Enter: newer"aria-live=polite>`);
@@ -6529,6 +6533,7 @@
   var [says, setSays] = createSignal2({
     folder: "",
     own: false,
+    push: false,
     note: "",
     why: ""
   });
@@ -6869,13 +6874,14 @@
     var _el$13 = _el$12.nextSibling;
     var _el$14 = _el$13.nextSibling;
     var _el$15 = _el$14.nextSibling;
-    var _el$16 = _el$9.nextSibling;
-    var _el$17 = _el$16.firstChild;
-    var _el$18 = _el$17.nextSibling;
+    var _el$16 = _el$15.nextSibling;
+    var _el$17 = _el$9.nextSibling;
+    var _el$18 = _el$17.firstChild;
     var _el$19 = _el$18.nextSibling;
     var _el$20 = _el$19.nextSibling;
     var _el$21 = _el$20.nextSibling;
     var _el$22 = _el$21.nextSibling;
+    var _el$23 = _el$22.nextSibling;
     ref(() => {
       return (el) => {
         pane = el;
@@ -6902,64 +6908,79 @@
     })(), _el$12);
     insert(_el$9, (() => {
       var _c$3 = memo(() => {
-        return !!says().own;
+        return !!(runs() && says().push);
       });
       return () => {
         return _c$3() ? createComponent(Button, {
+          icon: "push",
+          tip: "Push commits",
+          press: () => post({
+            type: "term_push",
+            turn: its
+          })
+        }) : void 0;
+      };
+    })(), _el$13);
+    insert(_el$9, (() => {
+      var _c$4 = memo(() => {
+        return !!says().own;
+      });
+      return () => {
+        return _c$4() ? createComponent(Button, {
           icon: "out",
           tip: "Own terminal, outside Sietch",
           press: () => post({ type: "term_own" })
         }) : void 0;
       };
-    })(), _el$13);
+    })(), _el$14);
     insert(_el$9, createComponent(Button, {
       icon: "hide",
       tip: "Hide",
       cls: "tm-hide",
       press: hideTerminal
-    }), _el$14);
+    }), _el$15);
     insert(_el$9, createComponent(Button, {
       icon: "close",
       get tip() {
         return runs() ? "End shell" : "Close";
       },
       press: () => void end()
-    }), _el$15);
-    _el$16.addEventListener("pointerup", (e) => {
+    }), _el$16);
+    _el$17.addEventListener("pointerup", (e) => {
       if (e.pointerType === "touch" && !onCopy(e)) screen?.over(e.clientY, true);
     });
-    _el$16.addEventListener("pointerleave", (e) => {
+    _el$17.addEventListener("pointerleave", (e) => {
       if (e.pointerType !== "touch") screen?.over(null);
     });
-    _el$16.addEventListener("pointermove", moved2);
+    _el$17.addEventListener("pointermove", moved2);
     ref(() => {
       return (el) => {
         box2 = el;
       };
-    }, _el$17);
-    insert(_el$16, (() => {
-      var _c$4 = memo(() => {
+    }, _el$18);
+    insert(_el$17, (() => {
+      var _c$5 = memo(() => {
         return !!mark2();
       });
       return () => {
-        return _c$4() ? [(() => {
-          var _el$23 = _tmpl$75();
+        return _c$5() ? [(() => {
+          var _el$24 = _tmpl$75();
           effect2(() => {
             return {
               e: mark2().top + "px",
               t: mark2().height + "px"
             };
           }, ({ e, t }, _p$) => {
-            e !== _p$?.e && setStyleProperty(_el$23, "top", e);
-            t !== _p$?.t && setStyleProperty(_el$23, "height", t);
+            e !== _p$?.e && setStyleProperty(_el$24, "top", e);
+            t !== _p$?.t && setStyleProperty(_el$24, "height", t);
           });
-          return _el$23;
+          return _el$24;
         })(), memo(() => {
           return memo(() => {
             return !!mark2().copies;
           })() ? (() => {
-            var _el$24 = _tmpl$83();
-            insert(_el$24, createComponent(Button, {
+            var _el$25 = _tmpl$83();
+            insert(_el$25, createComponent(Button, {
               get icon() {
                 return copied() ? "done" : "copy";
               },
@@ -6972,68 +6993,68 @@
               }
             }));
             effect2(() => mark2().top + "px", (_v$) => {
-              setStyleProperty(_el$24, "top", _v$);
+              setStyleProperty(_el$25, "top", _v$);
             });
-            return _el$24;
+            return _el$25;
           })() : void 0;
         })] : void 0;
       };
-    })(), _el$18);
-    insert(_el$16, (() => {
-      var _c$5 = memo(() => {
+    })(), _el$19);
+    insert(_el$17, (() => {
+      var _c$6 = memo(() => {
         return !!list2();
       });
       return () => {
-        return _c$5() ? createComponent(Next, { get its() {
+        return _c$6() ? createComponent(Next, { get its() {
           return list2();
         } }) : void 0;
       };
-    })(), _el$19);
-    insert(_el$16, (() => {
-      var _c$6 = memo(() => {
+    })(), _el$20);
+    insert(_el$17, (() => {
+      var _c$7 = memo(() => {
         return sought() !== null;
       });
       return () => {
-        return _c$6() ? (() => {
-          var _el$25 = _tmpl$93();
-          var _el$26 = _el$25.firstChild;
-          var _el$27 = _el$26.nextSibling;
-          _el$26.addEventListener("keydown", findKeys);
-          _el$26.addEventListener("input", (e) => seek(e.currentTarget.value));
-          insert(_el$27, found);
+        return _c$7() ? (() => {
+          var _el$26 = _tmpl$93();
+          var _el$27 = _el$26.firstChild;
+          var _el$28 = _el$27.nextSibling;
+          _el$27.addEventListener("keydown", findKeys);
+          _el$27.addEventListener("input", (e) => seek(e.currentTarget.value));
+          insert(_el$28, found);
           effect2(() => sought() ?? "", (_v$) => {
-            _el$26.value = _v$ ?? "";
+            _el$27.value = _v$ ?? "";
           });
-          return _el$25;
+          return _el$26;
         })() : void 0;
       };
-    })(), _el$20);
-    insert(_el$16, createComponent(Show, {
+    })(), _el$21);
+    insert(_el$17, createComponent(Show, {
       get when() {
         return says().why;
       },
       children: (why2) => (() => {
-        var _el$28 = _tmpl$102();
-        var _el$29 = _el$28.firstChild;
-        insert(_el$29, why2);
-        insert(_el$28, createComponent(Button, {
+        var _el$29 = _tmpl$102();
+        var _el$30 = _el$29.firstChild;
+        insert(_el$30, why2);
+        insert(_el$29, createComponent(Button, {
           icon: "again",
           tip: "New shell",
           press: () => void open().then(focusTerminal)
         }), null);
-        return _el$28;
+        return _el$29;
       })()
-    }), _el$21);
-    insert(_el$16, createComponent(Show, {
+    }), _el$22);
+    insert(_el$17, createComponent(Show, {
       get when() {
         return says().note;
       },
       children: (note) => (() => {
-        var _el$30 = _tmpl$112();
-        insert(_el$30, note);
-        return _el$30;
+        var _el$31 = _tmpl$112();
+        insert(_el$31, note);
+        return _el$31;
       })()
-    }), _el$22);
+    }), _el$23);
     effect2(() => !!shown2(), (_v$, _$p) => {
       _v$ !== _$p && _el$8.classList.toggle("on", _v$);
     });
@@ -7048,6 +7069,7 @@
       say({
         folder: typeof m.folder === "string" ? m.folder : "",
         own: m.own === true,
+        push: m.push === true,
         why: ""
       });
       if (!runs() && !shown2() && sessionStorage.getItem(SHOWN) === "1") turn(true);
@@ -7067,6 +7089,22 @@
     });
     hear("term_rows", (m) => {
       if (typeof m.line === "string" && Array.isArray(m.rows)) screen?.next(m.line, m.rows.filter(isRow));
+    });
+    hear("term_note", (m) => {
+      if (typeof m.text === "string") say({ note: m.text });
+    });
+    hear("term_push", (m) => {
+      if (asking || typeof m.text !== "string") return;
+      asking = true;
+      void confirm(m.text, "Push", "tick", m.calm === true).then((yes) => {
+        asking = false;
+        if (yes) post({
+          type: "term_push",
+          turn: its,
+          yes: m.id
+        });
+        focusTerminal();
+      });
     });
     hear("term_runs", (m) => {
       if (asking || typeof m.text !== "string") return;

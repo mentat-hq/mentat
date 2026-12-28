@@ -16,7 +16,7 @@ const covers = matchMedia("(max-width: 599px), (max-height: 460px)");  // no roo
 
 const [shown, setShown] = createSignal(false);
 const [runs, setRuns] = createSignal(false);  // a shell, seen or not
-const [says, setSays] = createSignal({ folder: "", own: false, note: "", why: "" });  // note: until the next key. why: no shell is there
+const [says, setSays] = createSignal({ folder: "", own: false, push: false, note: "", why: "" });  // note: until the next key. why: no shell is there
 const [mark, setMark] = createSignal<Mark | null>(null);  // beside a command
 const [copied, setCopied] = createSignal(false);
 const [sought, setSought] = createSignal<string | null>(null);  // null: no find line
@@ -130,7 +130,7 @@ function moved(e: PointerEvent): void {
   if (e.pointerType === "touch") return;
   if (onCopy(e)) screen?.stay(); else screen?.over(e.buttons ? null : e.clientY);
 }
-const Button = (p: { icon: "out" | "close" | "again" | "hide" | "find" | "copy" | "done"; tip: string; cls?: string; press: () => void }): JSX.Element =>
+const Button = (p: { icon: "out" | "push" | "close" | "again" | "hide" | "find" | "copy" | "done"; tip: string; cls?: string; press: () => void }): JSX.Element =>
   <button type="button" class={["fv-btn", p.cls]} aria-label={p.tip} data-tip={p.tip} onClick={() => p.press()}><FileIcon name={p.icon} /></button>;
 
 const isRow = (r: unknown): r is Row => Array.isArray(r) && r.length === 3 && r.every((x) => typeof x === "string");
@@ -159,6 +159,7 @@ export const TerminalPane = (p: { children: JSX.Element }): JSX.Element => {
     <div class="tm-head"><FileIcon name="terminal" /><span class="tm-where">{says().folder}</span>
       {p.children}
       <Show when={runs()}><Button icon="find" tip={`Find (${MAC ? "⌘F" : "Ctrl+Shift+F"})`} press={openFind} /></Show>
+      <Show when={runs() && says().push}><Button icon="push" tip="Push commits" press={() => post({ type: "term_push", turn: its })} /></Show>
       <Show when={says().own}><Button icon="out" tip="Own terminal, outside Sietch" press={() => post({ type: "term_own" })} /></Show>
       <Button icon="hide" tip="Hide" cls="tm-hide" press={hideTerminal} />
       <Button icon="close" tip={runs() ? "End shell" : "Close"} press={() => void end()} /></div>
@@ -178,7 +179,7 @@ export const TerminalPane = (p: { children: JSX.Element }): JSX.Element => {
 export function mountTerminal(): void {
   hear("term", (m) => {
     if (m.on !== true) { ended(typeof m.why === "string" ? m.why : ""); return; }
-    say({ folder: typeof m.folder === "string" ? m.folder : "", own: m.own === true, why: "" });
+    say({ folder: typeof m.folder === "string" ? m.folder : "", own: m.own === true, push: m.push === true, why: "" });
     if (!runs() && !shown() && sessionStorage.getItem(SHOWN) === "1") turn(true);  // as before the reload
     its = typeof m.turn === "number" ? m.turn : 0;
     started(typeof m.text === "string" ? m.text : "", typeof m.n === "number" ? m.n : 0);
@@ -191,6 +192,12 @@ export function mountTerminal(): void {
   });
   hear("term_rows", (m) => {
     if (typeof m.line === "string" && Array.isArray(m.rows)) screen?.next(m.line, m.rows.filter(isRow));
+  });
+  hear("term_note", (m) => { if (typeof m.text === "string") say({ note: m.text }); });
+  hear("term_push", (m) => {
+    if (asking || typeof m.text !== "string") return;
+    asking = true;
+    void confirm(m.text, "Push", "tick", m.calm === true).then((yes) => { asking = false; if (yes) post({ type: "term_push", turn: its, yes: m.id }); focusTerminal(); });
   });
   hear("term_runs", (m) => {
     if (asking || typeof m.text !== "string") return;

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from . import duck
 
+HUGE = 1e60  # a number this far from 0 stands for "no value" or is broken, and the sums of its powers are more than a float holds
 MANY = 53  # more different values than this are no groups; a year can have 53 weeks
 _MOSTLY = 0.95  # of a column's values are numbers or dates: the rest, such as "overload" or "pending", are gaps
 _NUMBER = r"^[-+]?(\d+([.,]\d+)?|[.]\d+|\d{1,3}(,\d{3})+(\.\d+)?|\d{1,3}(\.\d{3})+,\d+)([eE][-+]?\d{1,2})?$"  # 1,234.5 and 1.234,5 too

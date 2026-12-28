@@ -79,6 +79,8 @@ def _program(words, env) -> None:
     if not (name in _SHOWS or name in _CHANGE and not (name == "systemctl" and _LOOKS & set(words)) or tool):
         return
     env = os.environ if env is None else {os.fsdecode(k): os.fsdecode(v) for k, v in env.items()}
+    if tool and all(os.path.realpath(env.get(k, "/")).startswith(os.path.realpath(tempfile.gettempdir()) + os.sep) for k in ("HOME", "UV_TOOL_DIR", "UV_TOOL_BIN_DIR")):
+        return  # the real uv, but all that it installs goes into the test's own folder
     at = _which(words[0], path=env.get("PATH", os.defpath))
     if at and (os.path.dirname(at) == _BIN or not os.path.realpath(at).startswith(os.path.realpath(tempfile.gettempdir()) + os.sep)):
         _stop(f"start a program of this computer: {' '.join(words)[:200]}")
