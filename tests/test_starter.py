@@ -349,6 +349,43 @@ def test_an_update_starts_an_idle_page_again_and_leaves_a_busy_one(pc, monkeypat
     assert len(ran) == 1 and pc.log("systemctl")[-1] == ["--user", "--no-block", "try-restart", "mentat.service"]
 
 
+def test_an_older_page_leaves_word_for_its_window(pc, monkeypatch, capsys):
+    monkeypatch.setattr(starter.sys, "executable", str(pc.fake("page", PAGE)))
+    assert starter.start()
+    monkeypatch.setattr(starter, "subprocess", SimpleNamespace(**{**vars(subprocess), "Popen": lambda cmd, **kw: None}))
+    with socket.create_server(("127.0.0.1", 0)) as page:
+        monkeypatch.setattr(starter, "running", lambda: page.getsockname()[1])
+        starter.renew()
+        assert "Open it from your apps" in capsys.readouterr().out and not starter.reopens()  # no window was open
+        with socket.create_connection(page.getsockname()):
+            starter.renew()
+            assert "comes back" in capsys.readouterr().out and starter.reopens() and not starter.reopens()  # once
+            starter.renew()
+    os.utime(pc.home / ".local/share/mentat/web.again", (0, 0))
+    assert not starter.reopens()  # that start never came
+
+
+def test_a_page_that_can_go_on_is_asked_first(pc, monkeypatch, capsys):
+    monkeypatch.setattr(starter.sys, "executable", str(pc.fake("page", PAGE)))
+    assert starter.start()
+    ran, said = [], "again"
+    monkeypatch.setattr(starter, "subprocess", SimpleNamespace(**{**vars(subprocess), "Popen": lambda cmd, **kw: ran.append(cmd)}))
+    monkeypatch.setattr(starter, "ask", lambda folders=(), again=False: said if again else None)
+    monkeypatch.setattr(starter, "_open", lambda port: True)
+    starter.renew()
+    assert ran == [] and "comes back" in capsys.readouterr().out and starter.reopens()  # for when the new version doesn't start
+    said = "busy"  # a message came in between
+    starter.renew()
+    assert ran == [] and "stays on the older version" in capsys.readouterr().out and not starter.reopens()
+
+
+def test_a_page_that_cannot_become_the_new_version_says_so(pc, monkeypatch, capsys):
+    monkeypatch.setattr(starter, "program", lambda: pc.home / "gone")
+    monkeypatch.chdir(pc.home)
+    starter.become("5 6 7")
+    assert "can't go on" in capsys.readouterr().out
+
+
 def test_a_page_with_an_agent_is_seen(pc):
     assert not starter._agents(os.getpid())
     with subprocess.Popen([sys.executable, "-c", "import signal; print(flush=True); signal.pause()", "--json"], stdout=subprocess.PIPE) as proc:

@@ -86,7 +86,7 @@ offline mode. Newer code that isn't released yet:
    Windows starts WSL only when it's used, so there the icon starts mentat. WSL then runs until you shut
    Windows down or run `wsl --shutdown`.
 
-After an update mentat's page starts again by itself, unless a chat is busy. Open it from your apps again then.
+After an update mentat's page goes on as the new version by itself, in the same window, unless a chat is busy.
 
 mentat starts in **Edit** mode: it asks before it edits files or runs commands other than tests. It needs no VS Code.
 
