@@ -1,4 +1,5 @@
 """The states of a project that a whole run can be undone with (src/mentat/undostore.py)."""
+import hashlib
 import os
 import random
 import shutil
@@ -241,8 +242,9 @@ def test_old_states_are_really_gone(at, store, monkeypatch):
     for i in range(200):
         (at / f"goes{i}").unlink()
     assert all(g in store.file.read_bytes() for g in gone[:20])
-    later(monkeypatch, undostore.DAYS + 1)
+    later(monkeypatch, undostore.DAYS + 1.1)
     b = store.take()
+    store.tidy()
     kept = store.file.read_bytes()
     assert not any(g in kept for g in gone) and [n for n, _ in store.states()] == [b]
     with pytest.raises(Refused, match="no longer kept"):
@@ -264,6 +266,7 @@ def test_the_oldest_go_when_the_store_gets_too_big(at, store, monkeypatch):
     states = [store.take() for _ in range(4)]
     monkeypatch.setattr(undostore, "MOST_KEPT", 1)
     new = store.take()
+    store.tidy()
     assert [n for n, _ in store.states()] == [*states[2:], new]
 
 
@@ -304,6 +307,32 @@ def test_mentats_model_asks_each_time_before_it_reads_the_store(at, tmp_path):
     home = tmp_path / "home"
     file = home / ".local" / "share" / "mentat" / "undo" / "x.db"
     assert Access(at, home=home).is_secret(file) and not Access(at, home=home).is_secret(file.parent.parent / "sessions" / "x")
+
+
+@pytest.mark.parametrize("sql", ["DELETE FROM piece WHERE hash=?", "UPDATE piece SET data=x'00' WHERE hash=?"])
+def test_a_damaged_copy_is_seen_before_anything_changes(at, store, sql):
+    (at / "a").write_text("before")
+    (at / "z").write_text("needed")
+    a = store.take()
+    (at / "a").write_text("after")
+    (at / "z").unlink()
+    (at / "new").write_text("only here")
+    b, was = store.take(), look(at)
+    with sqlite3.connect(store.file) as db:
+        db.execute(sql, (hashlib.sha256(b"needed").hexdigest(),))
+    with pytest.raises(Refused, match="damaged"):
+        store.back(a, b)
+    assert look(at) == was
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may look anywhere")
+def test_a_folder_that_only_lists_its_names(at, store):
+    (at / "d").mkdir()
+    (at / "d" / "mine").write_text("1")
+    (at / "d").chmod(0o400)
+    a = store.take()
+    (at / "d").chmod(0o755)
+    assert store.back(a, store.take()).unsaved == ["d"] and (at / "d" / "mine").exists()
 
 
 def test_what_the_first_state_never_kept_is_not_deleted(at, store, monkeypatch):

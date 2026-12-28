@@ -70,9 +70,7 @@ class Store:
         db = sqlite3.connect(self.file, timeout=30, isolation_level=None)
         try:
             db.execute("PRAGMA secure_delete=ON")
-            if not self.file.stat().st_size:    # these two write, which a full disk refuses, and going back may be what frees it
-                db.execute("PRAGMA page_size=16384")
-                db.execute("PRAGMA auto_vacuum=FULL")
+            db.execute("PRAGMA page_size=16384")
             db.execute("BEGIN IMMEDIATE")
             db.execute("CREATE TABLE IF NOT EXISTS state(n INTEGER PRIMARY KEY, label TEXT, top TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS piece(hash TEXT PRIMARY KEY, data BLOB)")
@@ -94,8 +92,16 @@ class Store:
             top = _Scan(db, self.root).top
             n = max(int(time.time() * 1000), 1 + (db.execute("SELECT max(n) FROM state").fetchone()[0] or 0))
             db.execute("INSERT INTO state VALUES(?, ?, ?)", (n, label[:200], top))
-            _forget(db, n - DAYS * 86_400_000)
         return n
+
+    def tidy(self) -> None:
+        """Forget old states. It can take seconds, so call it when nobody waits, such as after a run."""
+        with self._db() as db:
+            gone = _forget(db, int(time.time() * 1000) - DAYS * 86_400_000)
+        if gone:    # what was deleted can still stand between the rest of a page: only a new file is without it
+            with contextlib.closing(sqlite3.connect(self.file, timeout=30)) as db, contextlib.suppress(sqlite3.Error):
+                db.execute("PRAGMA secure_delete=ON")
+                db.execute("VACUUM")
 
     def states(self) -> list[tuple[int, str]]:
         """(number, label), oldest first."""
@@ -109,7 +115,8 @@ class Store:
 
     def back(self, a: int, b: int) -> Back:
         """Undo what happened between state a and state b. A file that is no longer as in b was changed by someone since and
-        stays. Each file changes in one step, so after a crash the same call finishes the work."""
+        stays. Each file changes in one step, so after a crash the same call finishes the work. What the run took out of a folder
+        that isn't kept goes too, so whoever calls this keeps state b for a way forward."""
         got = Back()
         with self._db() as db:
             pairs = _changed(db, a, b)
@@ -118,6 +125,9 @@ class Store:
                 got.unsaved += _moved(top, pairs)
                 gone = sorted((p for p, (was, now) in pairs.items() if now and (not was or was[1] != now[1])), reverse=True)
                 first = set(gone)
+                for e in itertools.chain.from_iterable(pairs.values()):
+                    if e and e[1] == "f":
+                        _piece(db, e[3])    # a damaged copy shows before anything is changed or deleted
                 for p in gone:              # what is inside a folder comes before it
                     self._one(db, top, p, None, pairs[p][1], pairs[p][0], got)
                 for p in sorted(pairs):     # and here after it
@@ -126,6 +136,7 @@ class Store:
                         self._one(db, top, p, was, None if p in first else now, was, got)
             finally:
                 os.close(top)
+        got.kept, got.unsaved = (list(dict.fromkeys(x)) for x in (got.kept, got.unsaved))
         got.done = sorted(set(got.done) - set(got.kept) - set(got.unsaved))
         return got
 
@@ -192,6 +203,8 @@ class _Scan:
             try:
                 s = os.stat(name, dir_fd=fd, follow_symlinks=False)
                 link = os.readlink(name, dir_fd=fd) if stat.S_ISLNK(s.st_mode) else ""
+            except PermissionError:     # its files have names, and that is all to be known
+                return [[".", "x", 0, 0, 0]]
             except OSError:     # gone, or another one, since the folder was read
                 continue
             if _TMP.fullmatch(name):    # left by a crash
@@ -265,7 +278,7 @@ class _Scan:
 
     def _store(self, entries: list[Entry]) -> str:
         data = json.dumps([[n, k, *rest[:-1], self._store(rest[-1])] if k == "d" else [n, k, *rest] for n, k, *rest in entries]).encode()
-        h = "d" + hashlib.sha256(data).hexdigest()
+        h = "folder " + hashlib.sha256(data).hexdigest()
         if h not in self.have:
             self.db.execute("INSERT INTO piece VALUES(?, ?)", (h, zlib.compress(data, 1)))
             self.have.add(h)
@@ -368,7 +381,11 @@ def _change(db: sqlite3.Connection, fd: int, name: str, now: Entry | None, new: 
 
 
 def _piece(db: sqlite3.Connection, h: str) -> bytes:
-    return zlib.decompress(db.execute("SELECT data FROM piece WHERE hash=?", (h,)).fetchone()[0])
+    row = db.execute("SELECT data FROM piece WHERE hash=?", (h,)).fetchone()
+    with contextlib.suppress(zlib.error, TypeError):    # TypeError: it isn't there
+        if hashlib.sha256(data := zlib.decompress(row[0])).hexdigest() == h.removeprefix("folder "):
+            return data
+    raise Refused("mentat's copy of the earlier files is damaged.")
 
 
 def _changed(db: sqlite3.Connection, a: int, b: int) -> dict[str, tuple[Entry | None, Entry | None]]:
@@ -399,14 +416,14 @@ def _changed(db: sqlite3.Connection, a: int, b: int) -> dict[str, tuple[Entry | 
     return out
 
 
-def _forget(db: sqlite3.Connection, before: int) -> None:
-    """Drop the states from before this time, with every piece that no other state has. That reads them all, so at most once an hour."""
+def _forget(db: sqlite3.Connection, before: int) -> bool:
+    """Drop the states from before this time, with every piece that no other state has. That reads them all, so at most once a day."""
     n = [n for n, in db.execute("SELECT n FROM state ORDER BY n")]
     size = db.execute("PRAGMA page_count").fetchone()[0] * db.execute("PRAGMA page_size").fetchone()[0]
     if size > MOST_KEPT and len(n) > 3:
         before = max(before, n[len(n) // 2])
-    elif n[0] > before - 3_600_000:
-        return
+    elif not n or n[0] > before - 86_400_000:
+        return False
     db.execute("DELETE FROM state WHERE n < ?", (before,))
     used: set[str] = set()
     todo = [h for h, in db.execute("SELECT DISTINCT top FROM state")]
@@ -420,6 +437,7 @@ def _forget(db: sqlite3.Connection, before: int) -> None:
             elif e[1] == "f":
                 used.add(e[3])
     db.executemany("DELETE FROM piece WHERE hash=?", [(h,) for h, in db.execute("SELECT hash FROM piece").fetchall() if h not in used])
+    return True
 
 
 def forget_old(at: Path | None = None) -> None:
