@@ -9,7 +9,6 @@ import getpass
 import hashlib
 import json
 import os
-import queue
 import re
 import shlex
 import shutil
@@ -26,6 +25,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
+from .cmdoutput import Output
 from . import bigfile, outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
 from . import private, secretscan
 from . import themecheck
@@ -1511,17 +1511,7 @@ class Workspace:
                     sietch.settle(zones, had)
                 return f"error: [retry] could not start the command: {e}"
             assert proc.stdout
-            lines: queue.Queue = queue.Queue()
-
-            def pump() -> None:  # read on a thread so the deadline holds even when the command prints nothing
-                try:
-                    for ln in proc.stdout:
-                        lines.put(ln)
-                except (OSError, ValueError):
-                    pass
-                lines.put(None)
-
-            threading.Thread(target=pump, daemon=True).start()
+            printed = Output(proc)
             start = time.monotonic()
             next_beat = start + HEARTBEAT_SECONDS
             beat = getattr(self.ui, "heartbeat", None)
@@ -1530,11 +1520,11 @@ class Workspace:
             why, left = "", None
             try:
                 while True:
-                    try:
-                        line = lines.get(timeout=0.25)
-                    except queue.Empty:
-                        line = ""
+                    line = printed.next()
                     if line is None:
+                        break
+                    if printed.left_open():
+                        chunks.append(line)
                         break
                     if line:
                         chunks.append(line)
@@ -1561,6 +1551,7 @@ class Workspace:
             except BaseException as e:   # Ctrl+C: the command has its own session and would go on
                 why, left = "stopped", e
             self.ui.command_deadline = None
+            chunks.append(printed.leave())
             if why:
                 _kill_tree(proc)
             try:
@@ -1572,6 +1563,9 @@ class Workspace:
             if had is not None and (turned_off := sietch.settle(zones, had)):
                 self.ui.info(turned_off)
                 chunks.append(f"\n{turned_off}\n")
+            if printed.left_open() and printed.still_open():
+                chunks.append("\nnote: the command has ended, and a program that it started still runs in the background. What it prints from now on "
+                              "isn't shown: to read it later, start it with `> FILE 2>&1 &`.\n")
             saved = self.unread - unread   # by the person, while it ran
             for i, p in mine.items():   # a formatter's changes are mentat's own, so they don't stop an undo
                 if i in self.undo_raw and p not in saved and _own_change(command, p):
