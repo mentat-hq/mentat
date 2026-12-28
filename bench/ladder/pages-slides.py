@@ -21,6 +21,7 @@ import json
 import os
 import queue
 import random
+import re
 import signal
 import subprocess
 import sys
@@ -192,13 +193,29 @@ def step(rows):
             f"deck {clean('deck')} of 2, pptx {clean('pptx')} of 2. Now read the pictures.{told}")
 
 
+def browser():
+    """Chromium for the grader. On Dec 28 Playwright's own download failed on a rented card, so there are two tries and then Google's package."""
+    env, said = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}, []
+    for cmd in (*[f"{EYES}/bin/playwright install --with-deps chromium"] * 2,
+                "curl -fsSLo /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && apt-get update -qq && apt-get install -y -qq /tmp/chrome.deb"):
+        r = subprocess.run(cmd, shell=True, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+        if not r.returncode:
+            if "chrome.deb" in cmd:
+                os.environ["CHROMIUM"] = "/usr/bin/google-chrome"
+            return
+        errors = [x.strip() for x in r.stdout.splitlines() if re.search("error|fail|unable|^E:", x, re.IGNORECASE)]
+        said.append((errors or r.stdout.splitlines() or ["?"])[-1][:60])
+        time.sleep(20)
+    raise ValueError(f"no browser: {said}")
+
+
 def check():
     """Qwen's Python packages and the grader's browser are there, and the grader tells a good page from a broken one."""
     for venv, *packages in ((VENV, "pandas", "python-pptx"), (EYES, "playwright")):
         subprocess.run(["uv", "venv", "-q", "--seed", "--clear", str(venv)], check=True)
         subprocess.run(["uv", "pip", "install", "-q", "--python", str(venv / "bin/python"), *packages], check=True)
     if not os.environ.get("CHROMIUM"):
-        subprocess.run([str(EYES / "bin/playwright"), "install", "--with-deps", "chromium"], check=True, stdout=subprocess.DEVNULL)
+        browser()
     for name, body, fine in (("good", "<h1>Hello there</h1>", True), ("wide", "<p style='width:2000px'>Hello there</p>", False), ("broken", "<h1>Hi there</h1><script>nope()</script>", False)):
         folder = EYES / "try" / name
         folder.mkdir(parents=True, exist_ok=True)
