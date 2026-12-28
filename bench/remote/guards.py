@@ -65,7 +65,7 @@ def row(meta: dict, folder: Path) -> dict:
             done += len(res)
             bench_s += sum(float(r.get("wall_s") or 0) for r in res)
             task_ids.extend(str(r.get("id") or "") for r in res)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError, TypeError, AttributeError):  # the box wrote it: a bad one must not lose what the run cost
             pass
     offer = meta.get("offer") or {}
     return {"run": meta.get("run"), "tier": meta.get("tier"), "plan": meta.get("plan"), "gpu": offer.get("gpu_name"),
