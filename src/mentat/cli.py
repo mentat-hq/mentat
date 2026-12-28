@@ -783,13 +783,17 @@ def cmd_config(args: argparse.Namespace) -> int:
 
 def _open_page(folders: list[Path]) -> bool:
     """The page in a window of its own, for these folders, which the person trusts. It asks nothing: there may be no terminal."""
-    from . import starter, web, webprojects
+    from . import start, starter, web, webprojects
     wsl = detect_os() == "wsl"
     if not wsl and not starter.has_screen(starter.screen()):
         bad("There is no screen for a window here")
         return False
     if not starter.start():
         bad("mentat's page doesn't start. This says why: mentat web")
+        ports = list(dict.fromkeys((settings.load().get("webPort") or web.PORTS[0], *web.PORTS)))
+        who = [starter.who_has(port, wsl) for port in ports]
+        taken = not {None, "mentat"} & set(who)  # mentat itself: its page hangs
+        start.failed(f"Another program uses its port, {ports[0]}" if taken else "Its page doesn’t answer", taken)
         return False
     address, where, waits = web.told(starter.ask(folders))
     if waits:
@@ -800,7 +804,9 @@ def _open_page(folders: list[Path]) -> bool:
         warn(f"mentat is busy in {where}. Stop that run, then try again")
     if not address or not starter.open_window(address, wsl):
         bad("No browser opened mentat's page. This prints its address: mentat web")
+        start.failed("Its window didn’t open")
         return False
+    start.opened()
     if wsl:
         if sys.stdout.isatty():
             print("  Leave this terminal open while you use the page, or open mentat from the Windows Start menu.", flush=True)

@@ -33,6 +33,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import settings, tui, web
+from .basics import BROWSERS, QUIET, SNAP
 from .system import detect_os
 
 ICONS = Path(__file__).resolve().parent / "page" / "icons"
@@ -42,8 +43,6 @@ BOOTED = Path("/run/systemd/system")  # there when systemd runs this computer
 LINGER = Path("/var/lib/systemd/linger")  # a file for each account whose services start before its login
 PATIENCE = 15  # seconds for the page to answer
 BROWSER_PATIENCE = 30  # seconds for a browser to fetch the page: the first start of one can be slow
-SNAP = Path("/snap/bin/chromium")  # Ubuntu's Chromium
-BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable")
 X11 = "127.0.0.1__mentat"  # the browser's name for mentat's window there: the address that `open_window` gives it
 HIDE = "NoDisplay=true\n"
 SUDO = "Run this without sudo: mentat's app entry and its start belong to your own account"
@@ -301,8 +300,6 @@ try { Start-Process msedge -ArgumentList ('--app=' + $v.address), ('--user-data-
 catch { Start-Process $v.address -ErrorAction Stop }
 """
 SCHEMES = {"computer": 0, "light": 1, "dark": 2}  # as Chromium and Edge number them
-# mentat's window asks for no keyring password (it saves none), shows no first questions and downloads nothing for itself.
-QUIET = ("--password-store=basic", "--no-first-run", "--no-default-browser-check", "--disable-component-update", "--disable-background-networking", "--disable-sync")
 BARS = {"dark": "#191a1b", "light": "#ebe5da"}  # the page's own colours: --vscode-sideBar-background in page/theme.css
 # Windows lets a program take the front only if it had the last input: hence an empty mouse event, which moves and clicks nothing.
 # Without it the browser stayed behind mentat's window in 8 of 12 tries, with it in 0 of 15.

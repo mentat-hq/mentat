@@ -59,6 +59,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 | What the terminal suggests while you type | `completions.py`, its data is made by `scripts/dev/completions.py` |
 | What it remembers between starts | `webstate.py` |
 | The icon in your apps, the start with the computer | `starter.py` |
+| The window for when mentat can't start | `start.py`, `lost.py` (nothing but the standard library, `release.py`, `basics.py`) |
 | The window: tabs, file tree, editor, menus | `ui/src/app/` |
 | The code editor | `ui/src/editor/` |
 | The terminal beside the chat, its screen (xterm.js), its commands | `ui/src/app/Terminal.tsx`, `ui/src/term/` |

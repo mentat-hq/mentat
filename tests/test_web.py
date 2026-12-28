@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import web
+from mentat import basics, web
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
 ROUTES = [("GET", "/"), ("GET", "/media/a.js"), ("GET", "/none"), ("POST", "/key"), ("POST", "/send"), ("POST", "/events"), ("POST", "/proof")]
@@ -298,7 +298,7 @@ def test_the_kernel_says_who_is_calling(tmp_path):
     a, b = ("0100007F:ABCD", "0100007F:1F40") if sys.byteorder == "little" else ("7F000001:ABCD", "7F000001:1F40")
     closed = row.replace("{} {} 01", "{} {} 08").format(a, b, 0)
     (tmp_path / "tcp").write_text(head + closed)
-    assert web.owner(peer, here, tmp_path) == web.NOBODY
+    assert web.owner(peer, here, tmp_path) == basics.NOBODY
     (tmp_path / "tcp").write_text(head + row.format(b, a, 7) + closed + row.format(a, b, 1001))
     assert web.owner(peer, here, tmp_path) == 1001
     six = "0000000000000000FFFF0000" if sys.byteorder == "little" else "00000000000000000000FFFF"
@@ -316,13 +316,13 @@ def test_a_connection_closed_one_way_is_refused(monkeypatch, wsl):
             who = web.owner(c.getsockname(), listener.getsockname())
         monkeypatch.setattr(web, "owner", lambda *a: who)
         with socket.create_connection(("127.0.0.1", door.server_port), 5) as c:
-            assert who == web.NOBODY and b" 403 " in c.recv(99)
+            assert who == basics.NOBODY and b" 403 " in c.recv(99)
     finally:
         door.close()
 
 
 def test_a_caller_that_hangs_up_while_it_is_refused_stops_nothing(door, monkeypatch):
-    monkeypatch.setattr(web, "owner", lambda *a: web.NOBODY)
+    monkeypatch.setattr(web, "owner", lambda *a: basics.NOBODY)
     for _ in range(300):
         with socket.create_connection(("127.0.0.1", door.server_port), 5) as c:
             c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
