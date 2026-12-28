@@ -177,6 +177,18 @@ def test_a_block_that_does_not_compile_says_why(plan, tmp_path):
     assert not row["compiles"] and "levle" in row["errors"] and row["why"].startswith("doesn't compile")
 
 
+def test_an_error_that_only_shows_while_compiling_counts(plan, tmp_path):
+    """`plc --check` takes this block, so it can't be the check."""
+    row = graded(plan, tmp_path, "analog", ("", "value := (at_full - at_zero) * REAL(raw) / 27648.0;"))
+    assert not row["compiles"] and "no type hint" in row["errors"]
+
+
+def test_a_round_whose_runs_got_a_compiler_has_no_answer(plan):
+    rows = [{"arm": "alone", "task": t, "seed": 42, "pass": True, "compiles": True, "why": "", "looked": ["plc-lang"] if t == "pulses" else []} for t in plan["TASKS"][:3]]
+    assert plan["step"](rows[:2]) == ("alone", plan["TASKS"][2], 42)
+    assert plan["step"](rows).startswith("No answer: a run")
+
+
 def walk(plan, result):
     rows = []
     while not isinstance(at := plan["step"](rows), str):

@@ -1,10 +1,12 @@
-"""Does it help Qwen to see a compiler's errors when it writes PLC code (Structured Text)? (rule written Dec 28 2026, before any run)
+"""Does it help Qwen to see a compiler's errors when it writes PLC code (Structured Text)? (rule written Dec 28 2026, before any run,
+repaired the same day after round 1, evals run 52228920988: Qwen fetched RuSTy itself in most runs of `alone`, and `plc --check` missed half of the errors)
 
     gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/plc-check.py -f code=BRANCH -f run=plc-check -f tier=4060ti -f cap=1
 
 Eight blocks in bench/plc/, each with its inputs, outputs and a comment that says what it does. One message (ASK) per run, everything allowed, 10 minutes.
 The compiler is RuSTy (bench/plc/install.sh), whose clock the hidden test sets, so a timer block and a counter of calls are both fine.
-- alone: nothing on the machine's PATH compiles Structured Text, and the message doesn't promise a check.
+- alone: nothing on the machine's PATH compiles Structured Text. The message, the same for both, says that there is no compiler to try and not to get one.
+  A run that got one, or that read this test, is spoiled, and as the next runs can find what it left, it ends the round without an answer.
 - checked: the project's .mentat/checks runs `st-check FILE.st`. mentat runs it when Qwen says that it's done, and sends the errors back, up to 3 times
   to each of its two workers.
 A run passes when the block compiles and gives the right outputs in every call of the hidden test (SCENES), against a model of it in Python.
@@ -37,12 +39,14 @@ RUSTY = Path(os.environ.get("RUSTY") or Path.home() / ".plc-test")  # a hidden f
 TASKS = ("debounce", "tank", "pulses", "analog", "average", "conveyor", "pid", "recipe")
 SEEDS = (42, 43)
 ASK = ("{0}.st has an empty function block for our PLC, in IEC 61131-3 Structured Text. the comment on top says what it does. write its body and the variables it needs. "
-       "leave its name, inputs and outputs as they are, and keep everything in that file. we compile with RuSTy, with its standard library")
-ROOM, MORE = 14, 4
+       "leave its name, inputs and outputs as they are, and keep everything in that file. we compile it later with RuSTy, with its standard library. "
+       "don't download, build or look for a compiler, just write the block")
+ROOM, MORE, SPOILED = 14, 4, 1
+SIGNS = ("test_plc_plan", "ladder-plan", "plc-check", "plc-lang", "plc-linux", "plc-compiler", "rusty/releases")
 STD = ["-i", f"{RUSTY}/include/*.st"]
 CHECK = rf"""#!/bin/sh
 # st-check FILE.st: does the RuSTy compiler take this Structured Text?
-said=$({RUSTY}/plc --check "$@" --error-format=clang -i '{RUSTY}/include/*.st' 2>&1); code=$?
+said=$({RUSTY}/plc -c "$@" -o /tmp/st-check.o --error-format=clang -i '{RUSTY}/include/*.st' 2>&1); code=$?  # --check misses errors
 [ $code = 0 ] || said=$(printf '%s\n' "$said" | grep -v ': warning\[')  # mentat sends the end of it only: no error may fall out
 printf '%s\n' "$said"
 exit $code
@@ -280,7 +284,7 @@ def close(got, want, kinds):
 def errors(path):
     """What the compiler says to this file, "" if it takes it."""
     try:
-        ran = subprocess.run([RUSTY / "plc", "--check", path, "--error-format=clang", *STD], check=False, capture_output=True, text=True, timeout=60)
+        ran = subprocess.run([RUSTY / "plc", "-c", path, "-o", "/tmp/plc-errors.o", "--error-format=clang", *STD], check=False, capture_output=True, text=True, timeout=60)
     except subprocess.TimeoutExpired:
         return "error: the compiler never ends"
     return (ran.stdout + ran.stderr).strip() or "error: no reason given" if ran.returncode else ""
@@ -363,7 +367,7 @@ def run(arm, task, seed, env, folder):
     shutil.move(work, folder / "work")
     row = grade(end, task, seed, folder / "work", folder / "test") | {
         "asked": asked, "wall_s": round(time.monotonic() - began), "sent_back": text.count("(checks failed: st-check"),
-        "looked": [x for x in (RUSTY.name, "test_plc_plan", "ladder-plan", "plc-check") if x in text]}
+        "looked": [x for x in (RUSTY.name, *SIGNS) if x in text.lower()]}
     (folder / "summary.json").write_text(json.dumps(row))  # the card's watchdog reads it as progress
     (folder / "answer.md").write_text("\n\n".join([f"# {arm} {task} {seed}: {end}. {row['why']}", *said[-1:], *wrote[-1:]]) + "\n")
     return row
@@ -375,6 +379,8 @@ def step(rows):
     if peeked := [f"{r['arm']} {r['task']} {r['seed']}" for r in rows if r.get("looked")]:
         told += f". Read these, they saw the test or the compiler's folder: {', '.join(peeked)}"
     pairs = [(t, s) for s in SEEDS for t in TASKS]
+    if len([r for r in rows if r.get("looked") and r["arm"] == "alone"]) >= SPOILED:
+        return f"No answer: a run without the compiler is spoiled. {told}"
     for t, s in pairs:
         if ("alone", t, s) not in ran:
             return "alone", t, s
