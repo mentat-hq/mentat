@@ -699,11 +699,15 @@ def _real_tmp(command: str) -> list[Path]:
     return out + [f for f in _TMP.glob("*") if tmp_socket(f) and f.is_socket()]
 
 
+def _boxes() -> Path:
+    return Path.home().resolve() / ".cache/mentat/box"
+
+
 def _box(project: Path, home: Path) -> Path | None:
     """Where the downloads of this project's commands stay, a folder for each program. A worktree has those of its main checkout. None:
     no room for it. Commands write in these folders, never beside them, so nothing here can be a link of theirs."""
     top = next(iter(git_folders(project, home)), project.resolve() / ".git")  # not where a .git leads that a command made
-    at = Path.home().resolve() / ".cache/mentat/box" / hashlib.sha256(os.fsencode(top)).hexdigest()[:16]
+    at = _boxes() / hashlib.sha256(os.fsencode(top)).hexdigest()[:16]
     try:
         for name in ("npm", *(n for n, program in _CACHES.items() if shutil.which(program) or (home / ".cache" / n).is_dir())):
             (at / name).mkdir(parents=True, exist_ok=True)
