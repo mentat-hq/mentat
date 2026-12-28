@@ -112,6 +112,36 @@ async function main() {
   await write("nothing"); await count("none"); await key("Escape"); await gone("#term .fv-find"); await at("#term"); await says("echo $((40+3))", "43"); ok(true, "Escape gives the keyboard back to the shell");
   await click("#term button", "Find"); await at("#term .fv-find"); await write("last"); await until("a place", () => run(`/ of /.test(document.querySelector("#term .fv-find span").textContent)`)); await key("Escape"); await copy(); await clip("last"); ok(true, "what was found can be copied");
 
+  // ---- what could come next ----
+  {
+  const next = () => run(`[...document.querySelectorAll("#term .tm-next > div")].map((d) => d.firstElementChild.textContent)`), lit = () => run(`document.querySelector('#term .tm-next [aria-selected="true"] span')?.textContent ?? ""`);
+  const listed = (what) => until(`${what} in the list`, async () => (await next()).includes(what)), line = async () => (await lines()).filter(Boolean).pop(), stands = (what) => until(`the line ${what}`, async () => (await line() + " ").endsWith(`$ ${what} `.replace("$  ", "$ ")));
+  git("branch", "voucher"); await says("clear", /^sam@/); await sleep(200);
+  await write("git ch"); await listed("checkout"); await shot("next"); ok((await next()).every((n) => n.startsWith("ch")) && await lit() === "checkout", "while a command is typed a list shows what could come next");
+  const left = (await box("#term .tm-next")).left; await write("er"); await until("fewer", async () => (await next()).length === 1); ok((await box("#term .tm-next")).left === left, "it stays where it is with each letter"); await key("Tab"); await stands("git cherry-pick"); await at("#term"); ok(true, "Tab writes the rest");
+  await key("c", CTRL); await stands(""); await write("git switch "); await listed("voucher"); await key("ArrowDown"); await until("the second one", async () => await lit() !== (await next())[0]); await key("ArrowUp"); await key("Escape"); await until("no list", async () => !(await next()).length); await key("Tab"); await sleep(200); ok((await line()).includes("git switch"), "Down and Up go through it, after Escape Tab is the shell's");
+  await key("c", CTRL); await stands(""); await write("git checkout vou"); await listed("voucher"); await run(`document.querySelector("#term .tm-next > div").click()`); await stands("git checkout voucher"); await key("Enter"); await has(/^Switched to branch/); ok(true, "a click takes one too, and Enter runs what stands there");
+  // The same keys with and without it: what reaches the shell may differ in nothing but a Tab on a list.
+  const config = path.join(home, ".config/mentat/settings.json"), before = fs.existsSync(config) ? JSON.parse(fs.readFileSync(config, "utf8")) : {};
+  await run(`(() => { const real = window.fetch; window.typed = ""; window.fetch = (u, o) => { try { const m = JSON.parse(o.body); if (m.type === "term_keys") window.typed += m.text; } catch { /* not ours */ } return real(u, o); }; })()`);
+  const lot = async () => {
+    await run("window.typed = ''"); let seen = 0; const look = async () => { seen += (await next()).length; };
+    for (const text of ["git status", "git commit --amend --no-edit", "git log --oneline | head -3", "echo 'git ch", "ls -la src", "npm run build && git ch", "cat <<x"]) { await write(text); await sleep(60); await look(); await key("c", CTRL); await sleep(60); }
+    await write("git ch"); await sleep(60); await look(); await write("x"); await key("Backspace"); await key("Enter"); await sleep(100);
+    await key("r", CTRL); await write("git st"); await sleep(100); if ((await next()).length) throw new Error("a list in the search through the history"); await key("g", CTRL); await sleep(60);
+    await key("ArrowUp"); await write(" ch"); await sleep(100); if ((await next()).length) throw new Error("a list on a line from the history"); await key("c", CTRL); await sleep(60);
+    await write("git commit \\"); await key("Enter"); await write("git ch"); await sleep(100); if ((await next()).length) throw new Error("a list on a second line"); await key("c", CTRL); await sleep(60);
+    await write("read -s x"); await key("Enter"); await sleep(100); await write("git ch"); await sleep(100); if ((await next()).length) throw new Error("a list while typing is hidden"); await key("Enter"); await sleep(60);
+    await write("python3 -q"); await key("Enter"); await has(/^>>>/); await write("git ch"); await sleep(100); if ((await next()).length) throw new Error("a list in a program"); await key("c", CTRL); await key("d", CTRL); await sleep(200);
+    await paste("git ch"); await sleep(100); await key("c", CTRL); await sleep(100);
+    return [await run("window.typed"), seen];
+  };
+  const [on, some] = await lot(); fs.mkdirSync(path.dirname(config), { recursive: true }); fs.writeFileSync(config, JSON.stringify({ ...before, suggest: false })); const [off, none] = await lot(); fs.writeFileSync(config, JSON.stringify(before));
+  ok(on === off && some > 0 && !none, `the shell gets the same keys with and without it (${on.length})`);
+  let wrong = 0; for (let i = 0; i < 12; i++) { await key("c", CTRL); await stands(""); await write("git ch"); if (i % 3) await sleep(i * 6); await write("e"); await key("Tab"); await sleep(250); if (!/\$ git che(ckout)?$/.test(await line())) wrong++; }
+  ok(!wrong, "a Tab right after a letter never writes a wrong word"); await key("c", CTRL); await stands("");
+
+  }
   // ---- much output, and a reload ----
   const from = Date.now(); await says(`clear; yes ${"x".repeat(79)} | head -100000; echo THE" "END`, "THE END", 30000); const took = Date.now() - from;
   ok(took < 15000, `8 MB of output are drawn in ${took} ms`);

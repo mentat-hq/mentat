@@ -8,7 +8,9 @@ import sheet from "@xterm/xterm/css/xterm.css";
 import { isKey } from "../shared/keys";
 import { Runs } from "./runs";
 import type { Mark } from "./runs";
-export type { Mark };
+import { Typing } from "./typing";
+import type { List, Row } from "./typing";
+export type { List, Mark, Row };
 
 export interface Opts {
   onKeys: (text: string) => void;
@@ -17,6 +19,8 @@ export interface Opts {
   onMark: (mark: Mark | null) => void;
   onCopied: () => void;  // the output of the marked command
   onFound: (count: string) => void;
+  onAsk: (line: string) => void;  // what could come next in it?
+  onList: (list: List | null) => void;
 }
 const FOUND = 1000;  // places that are marked and counted at most
 const URL_IN = /https?:\/\/[^\s"'<>`\\^{|}]+/gi, ENDS = /[.,;:!?)\]]+$/;
@@ -62,6 +66,7 @@ export class Screen {
   private mute = 0;
   private readonly finder = new SearchAddon({ highlightLimit: FOUND });
   private readonly runs: Runs;
+  private readonly typing: Typing;
   private sought = "";
   private finding = false;  // the find line is open
   private last = false;  // the last line was in view before a change of size
@@ -85,9 +90,11 @@ export class Screen {
     this.term.registerLinkProvider({ provideLinks: (y, done) => { done(this.links(y, opts.onLink)); } });
     this.copied = opts.onCopied;
     this.runs = new Runs(this.term, { screen: () => box.querySelector<HTMLElement>(".xterm-screen"), show: opts.onMark, busy: () => this.finding });
-    this.term.attachCustomKeyEventHandler((e) => !this.copies(e) && !this.goes(e));
+    this.typing = new Typing(this.term, { ask: opts.onAsk, send: opts.onKeys, show: opts.onList, screen: () => box.querySelector<HTMLElement>(".xterm-screen"), busy: () => this.finding });
+    this.term.parser.registerOscHandler(133, (what) => { this.typing.mark(what); return false; });  // and then the one of runs.ts
+    this.term.attachCustomKeyEventHandler((e) => { if (this.typing.takes(e)) { e.preventDefault(); return false; } return !this.copies(e) && !this.goes(e); });
     // What xterm answers to a program by itself comes this way too: not to the questions in old output that is only drawn again.
-    this.term.onData((text) => { if (this.mute) return; if (this.runs.chosen) this.runs.drop(); opts.onKeys(text); });
+    this.term.onData((text) => { if (this.mute) return; if (this.runs.chosen) this.runs.drop(); this.typing.sent(text); opts.onKeys(text); });
     this.term.onResize(({ rows, cols }) => opts.onSize(rows, cols));
     this.term.onRender(() => { if (this.last) requestAnimationFrame(() => { if (this.last) this.toEnd(); }); });
     this.term.open(box);
@@ -113,7 +120,10 @@ export class Screen {
     if (old) this.mute++;
     this.term.write(text, () => { if (old) this.mute--; done(); });
   }
-  clear(): void { this.runs.clear(); this.term.reset(); }
+  clear(): void { this.runs.clear(); this.typing.stop(); this.term.reset(); }
+  /** What could come next in this line. */
+  next(line: string, rows: readonly Row[]): void { this.typing.heard(line, rows); }
+  press(row: number): void { this.typing.press(row); }
   /** Without signs that aren't text: one of them could end the pasting early, and the rest would count as typed. */
   paste(text: string): void { this.term.paste(text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, "")); }
 

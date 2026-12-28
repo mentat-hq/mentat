@@ -26,7 +26,7 @@ from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 
-from . import approvals, ownterminal, sietch
+from . import approvals, ownterminal, settings, sietch, suggest
 from .system import detect_os
 from .workspace import command_env
 
@@ -83,10 +83,12 @@ fi
 __mentat_ended() { local s=$?; [[ ${PS0-}${PS1-} == *'133;D'* ]] || printf '\e]133;D;%s\a' "$s"; return "$s"; }
 __mentat_prompt() {
     local s=$?
-    [[ ${PS1-} == *'133;'* ]] || PS1='\[\e]133;A\a\]'"${PS1-}"'\[\e]133;B\a\]'
+    if [[ -o emacs && -z ${BLE_VERSION-} ]]; then __mentat_own=';mentat'; else __mentat_own=; fi  # whether the page may suggest: Escape is a key of vi's
+    [[ ${PS1-} == *'133;'* ]] || PS1='\[\e]133;A${__mentat_own-}\a\]'"${PS1-}"'\[\e]133;B\a\]'
     [[ ${PS0-} == *'133;'* ]] || PS0="${PS0-}"'\e]133;C\a'
     return "$s"
 }
+bind -v >/dev/null 2>&1  # reads ~/.inputrc now, so that the first prompt knows of vi too
 if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == 'declare -a'* ]]; then PROMPT_COMMAND=(__mentat_ended "${PROMPT_COMMAND[@]}" __mentat_prompt)
 else PROMPT_COMMAND=$'__mentat_ended\n'"${PROMPT_COMMAND-}"$'\n__mentat_prompt'; fi 2>/dev/null
 """
@@ -295,7 +297,7 @@ class Program:
         names, room = {}, sietch.ROOM
         with self._more, contextlib.suppress(OSError):
             inside = os.readlink(f"/proc/{room.pid}/ns/pid") if self.fd >= 0 else ""
-            own, up = {room.pid}, struct.unpack("i", fcntl.ioctl(self.fd, TIOCGSID, bytes(4)))[0] if inside else 0
+            own, up = {room.pid}, self._shell() if inside else 0
             while up > 1 and up not in own:  # the shell and what the sandbox started it with, whatever their names
                 own.add(up)
                 up = int(_parent(str(up)))
@@ -304,6 +306,17 @@ class Program:
                     if int(p) not in own and os.readlink(f"/proc/{p}/ns/pid") == inside:
                         names[p] = _name(p)
         return names
+
+    def _shell(self) -> int:
+        """The process that leads the terminal."""
+        return struct.unpack("i", fcntl.ioctl(self.fd, TIOCGSID, bytes(4)))[0]
+
+    def folder(self) -> tuple[Path, Path] | tuple[()]:
+        """Where the shell is, and which of its folders that is in. () for elsewhere."""
+        with self._more, contextlib.suppress(OSError):
+            at = Path(f"/proc/{self._shell()}/cwd").readlink() if self.fd >= 0 else Path()
+            return next(((at, top) for f in self.folders if at.is_relative_to(top := f.resolve())), ())
+        return ()
 
     def hides(self) -> bool:
         """Whether it reads a line without showing it, as for a password."""
@@ -317,7 +330,7 @@ class Program:
 class Terminal:
     """The page's part. Its messages are answered in the order in which they come, not by the host's threads."""
 
-    KINDS = {"term_open", "term_keys", "term_size", "term_seen", "term_close"}
+    KINDS = {"term_open", "term_keys", "term_size", "term_seen", "term_close", "term_ask"}
 
     def __init__(self, host):
         self.host = host
@@ -328,6 +341,7 @@ class Terminal:
         self._left: Program | None = None  # of the project before: nothing of it is shown any more
         self._next: tuple[int, int] | None = None  # asked for while the last one still ends
         self._hides = False
+        self._line = ""  # the last one that the page asked about
         self._last_shown = 0.0
 
     def take(self, m: dict) -> None:
@@ -350,6 +364,9 @@ class Terminal:
                 now.resize(rows, cols)
             elif kind == "term_seen" and (n := _number(m, "n", 1, 1 << 53)):
                 now.seen(n)
+            elif kind == "term_ask" and isinstance(line := m.get("line"), str) and len(line) <= 500:
+                self._line = line
+                self.host._jobs.submit(self._suggest, now, line)
             elif kind == "term_close":
                 runs, _ = self._running()
                 if runs and m.get("sure") is not True:
@@ -374,6 +391,15 @@ class Terminal:
         self.shell = mine = Program("terminal", words, list(host.folders), lambda t: self._out(mine, t), lambda w: self._over(mine, w), rows, cols, first, self._alone)
         self.show()
         mine.thread.start()
+
+    def _suggest(self, of: Program, line: str) -> None:
+        """What could come next, on a thread of its own: it reads files."""
+        if line != self._line or of is not self.shell or of.hides() or not settings.load()["suggest"]:
+            return
+        rows = suggest.rows(line, *of.folder())
+        with self.lock:
+            if line == self._line and of is self.shell and of is not self._left:
+                self.host.publish({"type": "term_rows", "line": line, "rows": rows})
 
     def show(self) -> None:
         """To a page that has just loaded, or asks again: the shell with its last output."""

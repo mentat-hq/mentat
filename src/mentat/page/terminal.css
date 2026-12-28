@@ -22,3 +22,13 @@
 .tm-run { left: 3px; width: 2px; border-radius: 1px; background: color-mix(in srgb, var(--vscode-descriptionForeground) 70%, transparent); pointer-events: none; }
 .tm-copy { right: 8px; translate: 0 -3px; border-radius: var(--m-r); background: var(--vscode-menu-background); }
 #fileView .tm-copy .fv-btn { min-width: 0; width: var(--m-btn-s); height: var(--m-btn-s); padding: 0; box-sizing: border-box; border: 1px solid var(--line); }
+
+/* What could come next in the command that is typed: the box of the editor's suggestions, always as wide (8 px: .tm-in's top). 24 px and 10 px: typing.ts. */
+.tm-next { position: absolute; z-index: 2; box-sizing: border-box; width: min(400px, 100% - 16px); margin-top: 8px; padding: 4px; border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border)); border-radius: 8px;
+  background: var(--vscode-menu-background); box-shadow: 0 6px 20px var(--m-shadow); color: var(--vscode-foreground); font: 12.5px/24px var(--vscode-editor-font-family); }
+.tm-next > div { display: flex; gap: 14px; height: 24px; padding: 0 8px; border-radius: 5px; white-space: nowrap; cursor: pointer; }
+.tm-next > [aria-selected="true"], .tm-next > :hover { background: color-mix(in srgb, var(--vscode-foreground) 13%, transparent); }
+.tm-next span { flex: none; min-width: 140px; max-width: 70%; overflow: hidden; text-overflow: ellipsis; }
+.tm-next b { font-weight: 700; }
+.tm-next i { flex: 1; min-width: 0; overflow: hidden; color: var(--vscode-descriptionForeground); font: 12px/24px var(--vscode-font-family); text-overflow: ellipsis; }
+.tm-next kbd { flex: none; align-self: center; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--vscode-descriptionForeground); font: 11px/16px var(--vscode-font-family); }
