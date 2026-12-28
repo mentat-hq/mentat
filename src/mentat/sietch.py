@@ -139,7 +139,9 @@ _TOOL_HOMES = ("go", "miniconda3", "anaconda3", "miniforge3", "mambaforge", "And
 # Where a link can lead to a dotfiles folder.
 _DOTFILES = (".ssh", ".config", ".config/git", ".config/gh", ".gnupg", ".local/bin")
 # Folders that open empty. What a command needs from /run is the name server's file and local databases.
-_BASES = ("/run", "/mnt", "/media")
+# The computer's own services: also a named folder in there stays shut, and where one of them is a link, the folder it leads to.
+_SERVICES = tuple(dict.fromkeys(x for b in ("/run", "/var/snap", "/var/lib/lxd", "/var/lib/incus") for x in (b, os.path.realpath(b))))
+_BASES = (*_SERVICES, "/mnt", "/media")
 _RUN = ("/run/systemd/resolve", "/run/NetworkManager/resolv.conf", "/run/resolvconf", "/run/nscd", "/run/postgresql",
         "/run/mysqld", "/run/current-system", "/run/booted-system", "/run/wrappers", "/run/opengl-driver", "/mnt/wsl/resolv.conf")
 _TMP = Path("/tmp")
@@ -208,9 +210,13 @@ def opens(folder: Path, p: Path, home: Path) -> bool:
     return _in(p, folder) and (not asks(p, home) or asks(folder, home))
 
 
+def _services(p: Path) -> bool:
+    return any(_in(p, Path(b)) for b in _SERVICES)
+
+
 def _refused(p: Path, home: Path) -> bool:
     """Nothing opens these: the whole home folder, the folders that all programs share in there, what is private, and places where other programs listen."""
-    return p in (home, *home.parents, *_shared(home)) or any(p == Path(b) for b in (*_BASES, *_other_homes(home))) or _private(p, home) or _in(p, Path("/run")) or p.is_socket()
+    return p in (home, *home.parents, *_shared(home)) or any(p == Path(b) for b in (*_BASES, *_other_homes(home))) or _private(p, home) or _services(p) or p.is_socket()
 
 
 def _said(home: Path) -> list[Path]:
@@ -1855,7 +1861,7 @@ def note(out: str, home: Path | None = None, project: Path | None = None) -> str
                     return f"\nnote: {str(p)[:80]} is in a folder too big to check for passwords. Name a smaller folder or the file in the command itself."
                 shown = "~/" + str(p.relative_to(home)) if _in(p, home) else str(p)
                 return f"\nnote: {shown[:80]} exists, but scripts here only see the project." + (
-                    " It is private." if _private(p, home) or _in(p, Path("/run")) else " It may hold a sign-in, so it stays hidden. Tell the person if this needs it." if unlisted(p, home) else " Give the path in the command itself to use it.")
+                    " It is private." if _private(p, home) or _services(p) else " It may hold a sign-in, so it stays hidden. Tell the person if this needs it." if unlisted(p, home) else " Give the path in the command itself to use it.")
     if os.getuid() == 0 and re.search(r"(bwrap|unshare|newuidmap|podman).*(Operation not permitted|Permission denied)", out):
         return "\nnote: mentat runs as root here, so commands can't make a sandbox or container of their own."
     if _NO_ACCOUNT.search(out):
