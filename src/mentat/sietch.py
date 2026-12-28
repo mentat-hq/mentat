@@ -1470,10 +1470,20 @@ def _modules(folder: Path) -> list[Path]:
     if folder.is_symlink():  # a command can point it at any folder
         return out
     for at, dirs, files in os.walk(folder):
-        if "HEAD" in files:
-            out.append(Path(at))
-            dirs[:] = [d for d in dirs if d == "modules"]
+        # Look on below it too: a command can put one above another, to hide it. logs and refs/remotes/origin have a HEAD as well
+        git, names = Path(at), {*dirs, *files}
+        if "HEAD" in names and ("commondir" in names and not _own_tree(git, out) or {"objects", "refs"} <= names):
+            out.append(git)
     return out
+
+
+def _own_tree(git: Path, modules: list[Path]) -> bool:
+    """A worktree of one of these modules, which git reads the settings of."""
+    top = git.parent.parent
+    try:
+        return git.parent.name == "worktrees" and top in modules and (git / _path_in(git / "commondir")).resolve() == top.resolve()
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 
 def gap() -> str:

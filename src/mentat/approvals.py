@@ -1,6 +1,7 @@
 """Command approvals: prefix rules, Hands-off folder checks, auto presets and the sandbox. Moved out of agent.py unchanged (issue 350)."""
 from __future__ import annotations
 
+import contextlib
 import ast
 import atexit
 import copy
@@ -321,7 +322,7 @@ def push_overwrites(command: str, depth: int = 0) -> str:
     `X=1 git` and `if ...; then git` hide nothing. Not seen: a git alias, a $VAR or a script that does it. In the write
     sandbox guard/git and guard/gh see those."""
     try:
-        tokens = _tokenize(command.replace("\\\n", ""))
+        tokens = _tokenize(command)
     except ValueError:
         return ""
     # Spaces, quotes and ; & | inside a word (a folder's name, a message) don't end it.
@@ -370,17 +371,16 @@ def always_ask_reason(command: str, access=None) -> str:
         command,
     )
     for rx, why in _ALWAYS_ASK:
-        if rx.search(norm):
+        if rx.search(norm) or rx.search(command):  # a comment ends with its line, also after a backslash
             return why
-    try:   # `git push "--delete" origin b`: the shell takes the quotes away, so look at each git command without them too
-        bare = [" ".join(w for w in shlex.split(part) if not re.search(r"\s", w))   # no option holds a space: a message does
-                for part in split_chain(norm) or norm.splitlines() if "git" in part]
-    except ValueError:
-        bare = []
+    bare = []   # `git push "--delete" origin b`: the shell takes the quotes away, so look at each git command without them too
+    for part in [*(split_chain(norm) or norm.splitlines()), *command.splitlines()] if "git" in norm else []:
+        with contextlib.suppress(ValueError):
+            bare.append(" ".join(w for w in shlex.split(part) if not re.search(r"\s", w)))   # no option holds a space: a message does
     for rx, why in _ALWAYS_ASK:
         if any(re.match(r"\S*git\s", b) and rx.search(b) for b in bare):
             return why
-    if "checkout" in norm and _checkout_puts_files_back(norm):
+    if "checkout" in norm and (_checkout_puts_files_back(norm) or _checkout_puts_files_back(command)):
         return "discards changes"
     if why := push_overwrites(command):
         return why
@@ -1812,16 +1812,63 @@ def outside_path(ui, path: str) -> str:
         access_mod._under(p, f) for p in (Path(os.path.normpath(at / x)), (at / x).resolve()) for f in places))
 
 def _works_elsewhere(ui, command: str, names: set[str]) -> bool:
-    """Only `names`, and filters after them, so the sandbox would just get in their way."""
+    """Only `names`, and filters of what they print, so the sandbox would just get in their way."""
     command, progs = command.strip().replace("$(pwd)", "."), set()
-    chain = split_chain(command)
-    for part, fed in [(x, True) for x in chain] if chain else each_command(command):
+    for part, fed in each_command(command):
         progs.add(prog := (part.split(None, 1) or [""])[0])
-        if prog in _FILTERS and not fed:  # $(cat x) puts what a file says by now into the command
+        if prog in _FILTERS and not (fed and _only_filters(part)):  # it reads a file, which the sandbox may hide
             return False
         if _may_start_one(part) or access_mod.starts_here(part):
             return False
     return bool(progs & names) and progs <= names | _FILTERS and not any(_only_here(ui, x) for x in progs)
+
+# Per filter: how many words it takes before a file, its options without a value (letters and long ones), and those with one.
+_PURE = {"grep": (1, "abcEFGhHiIlLnoPqsvwxzyZ", "color colour count ignore-case invert-match line-number only-matching extended-regexp fixed-strings perl-regexp quiet word-regexp text line-buffered", "ABCem", "regexp max-count context after-context before-context"),
+         "rg": (1, "cFiIlnNopPqsSUvwx", "count ignore-case invert-match line-number no-line-number only-matching fixed-strings pcre2 quiet word-regexp smart-case no-filename", "ABCem", "color colors regexp max-count context after-context before-context"),
+         "head": (0, "qvz", "quiet verbose", "nc", "lines bytes"), "tail": (0, "qvzf", "quiet verbose follow", "nc", "lines bytes"),
+         "wc": (0, "clmwL", "lines words bytes chars", "", ""), "cat": (0, "AbeEnstTuv", "number show-all", "", ""), "uniq": (0, "cdDiuz", "count repeated unique ignore-case", "fsw", ""),
+         "sort": (0, "bdfghinMRrsuVz", "numeric-sort reverse unique human-numeric-sort version-sort ignore-case", "kt", "key field-separator"),
+         "cut": (0, "sz", "complement only-delimited", "bcdf", "fields delimiter characters bytes output-delimiter"),
+         "jq": (1, "rcMCSseajn", "raw-output raw-input compact-output slurp exit-status sort-keys null-input tab join-output color-output monochrome-output", "", "indent")}
+_JQ_READS = re.compile(r"(?<![\w.])(?:import|include|env|input_filename)\b(?!\s*:)|\$ENV")
+_JQ_TEXT = re.compile(r'"(?:[^"\\]|\\.)*"', re.S)
+
+def _only_filters(part: str) -> bool:
+    """This grep, head or jq reads only what the pipe gives it: it names no file, and nothing that can turn out to be one."""
+    if re.search(r"[{*?\[~]|\$['\"]", _QUOTED.sub(lambda m: m[0][:1] if m[0][0] in "'\"" else "", part)) or re.search(r"\$[\w({'\"]|`", _QUOTED.sub(lambda m: m[1] or "", part)):
+        return False
+    try:
+        tokens = _tokenize(_HARMLESS_REDIRECT.sub(" ", part))
+    except ValueError:
+        return False
+    if any(op for _, op in tokens):
+        return False
+    prog, *rest = [w for w, _ in tokens]
+    takes, flags, longs, values, long_values = _PURE.get(prog, (0, "", "", "", ""))
+    plain, i = [], 0
+    while i < len(rest):
+        w, i = rest[i], i + 1
+        name, eq, _ = w[2:].partition("=")
+        if w == "--":
+            plain, i = plain + rest[i:], len(rest)
+        elif w.startswith("--"):
+            if name in long_values.split():
+                i += not eq
+            elif name not in longs.split():
+                return False
+            takes -= name == "regexp"
+        elif re.fullmatch(r"-\d+", w) and prog in ("grep", "head", "tail"):
+            continue
+        elif w.startswith("-") and len(w) > 1:
+            at = next((n for n, x in enumerate(w[1:], 1) if x not in flags), len(w))
+            if at < len(w):
+                if w[at] not in values:
+                    return False
+                takes -= w[at] == "e"
+                i += at == len(w) - 1
+        elif w != "-" or takes:  # grep's first - is what it looks for
+            plain.append(w)
+    return len(plain) <= max(takes, 0) and not (prog == "jq" and any(_JQ_READS.search(x if re.search(r"\\\(|#", x) else _JQ_TEXT.sub("", x)) for x in plain))
 
 def _only_here(ui, prog: str) -> bool:
     """This program is a file in the project, which a .envrc can put in PATH, and there is no other: outside_path skips it."""

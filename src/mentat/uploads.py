@@ -140,7 +140,7 @@ def _options(words, takes, long, sends, short_sends="", short_elsewhere="", else
                 # --proxy=x and --proxy-insecure take no next word
                 i += not eq and name != "--next" and i < len(words) and not words[i].startswith("-")
             elif name.startswith(sends):
-                body, i = True, i + (not eq)
+                body, i = True, i + (not eq and not name.startswith("--form-e"))  # --form-escape has no value
             elif name in long and not eq:
                 value, i = words[i] if i < len(words) else "", i + 1
             if name == "--url":
