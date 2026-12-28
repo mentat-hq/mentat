@@ -83,7 +83,8 @@ FRESH = [
           "Someone installs mentat 0.2.1184 fresh and later updates it for the first time. The new version then doesn't know which release "
           "it replaced: it doesn't say what is new, and `mentat update --back` finds nothing to go back to.\n\n"
           "Releases after 0.2.1184 tell the new version what they were (`release.FROM`). 0.2.1184 is the last one that doesn't, and a fresh "
-          "install leaves no stamp (`daemons.read_installed_stamp()` gives nothing). `_replaced()` in src/mentat/cli.py then notes nothing.\n\n"
+          "install leaves no stamp (`daemons.read_installed_stamp()` gives nothing). `_replaced()` in src/mentat/cli.py then notes nothing. The "
+          "one trace of such an update is the new version's wheel: it is downloaded into `release.folder()` and stays there.\n\n"
           "Done when, after the first update of a fresh 0.2.1184, `release.before()` gives 0.2.1184 for the new version. After a plain new "
           "install, where someone runs `mentat update --ext-only` by hand and nothing was updated, it must still give nothing. Add a test."),
     fresh("uv-path", "f76e31ef5fceca05a1b9c8c49c1cc2b7ab17e108", "tests/test_release.py",
@@ -93,7 +94,8 @@ FRESH = [
           "although uv is there: by default it lies in the same folder as the mentat command. The last step has the same problem: the update "
           "starts the new mentat by its bare name, which such a terminal doesn't find either.\n\n"
           "Done when `mentat update` works in such a terminal, for uv and for the start of the new mentat, also when UV_TOOL_BIN_DIR names "
-          "the folder. When uv is in neither place, the message and the exit code stay as they are. Add a test.",
+          "the folder. Both are then started by their full path in that folder, and the PATH stays as it is. In the tests `shutil.which` is "
+          "replaced by one that takes a name and finds nothing. When uv is in neither place, the message and the exit code stay as they are. Add a test.",
           changed=("test_update_installs_the_newest_release", "test_back_installs_the_release_that_was_here_before")),
     fresh("saved-file", "5544b6f6f46444b3294602bf5c1daa6483e8bfd9", "tests/test_lineends.py",
           "test_a_file_saved_before_the_worktree_is_made_is_read_again_in_it", ["src/mentat/workspace.py", "tests/test_lineends.py"],

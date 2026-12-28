@@ -1,4 +1,5 @@
 """bench/ladder/second-try.py: its order, its note and its rule."""
+import json
 import runpy
 import sys
 
@@ -16,7 +17,7 @@ def plan(monkeypatch):
 
 
 def row(arm, seed, right):
-    return {"arm": arm, "task": "self-uv-path", "seed": seed, "pass": right, "wall_s": 9.0, "category": "x"}
+    return {"arm": arm, "task": "self-uv-path", "seed": seed, "pass": right, "wall_s": 9.0, "category": "x", "commands": [7, 1]}
 
 
 def test_a_name_says_which_bug(plan):
@@ -32,17 +33,34 @@ def test_both_second_tries_follow_a_failed_first_one(plan):
         assert step(rows) == (arm, "self-uv-path", seed)
         rows.append(row(arm, seed, False))
     assert step(rows).startswith("uv-path; try 1 today no 9s")
-    assert step([row("today", 1, True)]) == "uv-path; try 1 today right 9s x; "
+    assert step([row("today", 1, True)]) == "uv-path; try 1 today right 9s x, commands 7 ran, 1 not; "
     p["FOUND"]["missed"] = "speed"
     assert step(rows[:1]) == ("today", "self-uv-path", 2)
 
 
 def test_both_second_tries_hear_of_the_one_first_try(plan, tmp_path):
     p, asked = plan(), []
-    told = p["run"].__globals__
+    told = p["RULE"]["run"].__globals__
     p["judge"].__globals__["_note"] = lambda *a: asked.append(a) or "how it ended"
     assert [told["note"](tmp_path, arm, "self-uv-path", 2) for arm in ("addon", "today")] == ["how it ended"] * 2
     assert asked == [(tmp_path, "today", "self-uv-path", 2)] * 2 and told["BUG"] == "uv-path"
+
+
+def test_a_try_counts_its_commands_and_keeps_its_speed_out_of_the_pair_rule(plan, tmp_path):
+    p, log = plan(), tmp_path / "self-uv-path" / "events.jsonl"
+    log.parent.mkdir()
+    log.write_text("".join(json.dumps({"type": "tool_end", "name": n, "status": s}) + "\n" for n, s in (
+        ("run_command", "ok"), ("run_command", "failed"), ("run_command", "declined"), ("read_file", "ok"))))
+    p["RULE"]["run"] = lambda *a: {"pass": True, "end": "done", "tok_s": 50.0}
+    assert p["run"]("addon", "self-uv-path", 2, {}, tmp_path) == {"pass": True, "end": "done", "speed": 50.0, "commands": [2, 1]}
+
+
+def test_a_card_first_shows_that_commands_run(plan, monkeypatch):
+    p = plan()
+    assert p["command_says"]().strip() == "exit code 0\n42"
+    monkeypatch.setitem(p["check"].__globals__, "command_says", lambda: "NOT RUN: no sandbox")
+    with pytest.raises(ValueError, match="no sandbox"):
+        p["check"]()
 
 
 def test_the_add_on_stays_only_when_it_fixes_two_more(plan):
