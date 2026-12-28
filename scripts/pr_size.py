@@ -51,7 +51,7 @@ TEST_NAMES = ("test_*", "*_test.*", "*.test.*", "*.spec.*")  # anywhere but in s
 # Sietch, approvals and secrets (docs/security.md says what each does)
 SAFE = (*(f"src/mentat/{m}.py" for m in (
     "access", "approvals", "blocked", "boxsetup", "cmdrules", "databases", "filesave", "holds", "main_guard", "modes",
-    "netgate", "other_agents", "outside", "ownfolders", "ownterminal", "plaincurl", "presets", "private", "roomnet", "scope", "secretscan",
+    "netgate", "other_agents", "outside", "ownfolders", "ownterminal", "plaincurl", "presets", "private", "pushing", "roomnet", "scope", "secretscan",
     "sietch", "signin", "sites", "skipped", "suggest", "terminal", "typedanswer", "uploads")),
     "src/mentat/guard/*", "src/mentat/packagehosts.json", "ui/src/panel/views/Allowed.tsx", "ui/src/panel/views/Cards.tsx",
     "ui/src/panel/views/Secret.tsx", "ui/src/term/*", "scripts/secret-scan.sh", ".gitleaks.toml")

@@ -49,7 +49,7 @@ export const ConfirmBox = (p: { o: Confirm; done: Done<true> }) => {
   return <div class="dl-box dl-ask" role="alertdialog" aria-modal="true" aria-label={p.o.yes} aria-describedby="dlText" tabindex="-1" autofocus
     onKeyDown={(e) => { if (keySays(e, e.currentTarget, since)) p.done(true); }}>
     <p id="dlText">{p.o.text}</p>
-    <div class="dl-foot"><span class="dl-more" /><YesNo yes={p.o.yes} icon={p.o.icon} danger answer={(yes) => p.done(yes || null)} /></div>
+    <div class="dl-foot"><span class="dl-more" /><YesNo yes={p.o.yes} icon={p.o.icon} danger={!p.o.calm} answer={(yes) => p.done(yes || null)} /></div>
   </div>;
 };
 
