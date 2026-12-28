@@ -8,7 +8,7 @@ CARD, the end of the run's name, is a, b, c or d; all four start together on one
 conclusions to the trim and reads on, does a right plan or edit follow within three replies more often than without it?
 **Baseline:** the same requests as they were sent (`today`), again on the same cards and commit. In keep-thinking's test they gave 3 of 57.
 **Bar:** at least 8 more hits than today when today has at most 6, else 12; the rest is under "The verdict".
-**Code:** a695a624, main without a change to src/mentat; evals.yml writes down the commit it ran.
+**Code:** a695a620, main without a change to src/mentat; evals.yml writes down the commit it ran.
 
 **Moments** (bench/moments/early-push.jsonl, 19): today's side of keep-thinking's moments, unchanged, so none is picked for this idea
 (c5811835:bench/moments/keep-thinking-pick.py). Five tries of mentat on three bugs, evals runs 52227470116, 52227512403, 52253047793:
@@ -18,7 +18,8 @@ tools, no thinking. The note comes back when the trim takes it, and stays on for
 **A reply** is up to three in a row: reads, searches and commands run for real in a copy of the project at the commit before the fix.
 **A hit:** within them a plan or an edit with the right place and idea (`right`, as in keep-thinking; it now also knows a uv path by the name
 `_uv_full`). The first plan or edit counts, a wrong one ends the row. For way-back and uv-path the brief names the place, so a hit there
-says "plans now". Each hit is read by hand before the verdict, without its side; that can only take hits away.
+says "plans now". Each hit is read by hand before the verdict, without its side; that can only take hits away. An edit to tests only is no hit.
+`judge` then runs again on the hits that stand. If right and wrong together would meet the bar, the wrong ones are read too, for the report only.
 
 **The verdict** (`judge`): kept only if push has 8 more hits than today when today has at most 6, else 12; and is ahead in at least 2 tries;
 and is still 4 ahead without its best try. Else dropped: src/mentat stays as it is, a line goes to docs/switch-graveyard.md, and no further
@@ -144,7 +145,7 @@ def answer(root, call, tools):
         elif name == "run_command":
             code, out = bench_run.sh(str(args.get("command")), root, timeout=60)
             text = f"exit code 0\n{out}" if code == 0 else f"FAILED (exit code {code})\n{out}"
-        elif name in ("read_file", "outline", "search"):
+        elif name in ("list_files", "read_file", "outline", "search"):
             text = str(getattr(workspace.Workspace(root, None), name)(**args))
         elif name == "checklist":
             text = "ok"
@@ -224,7 +225,8 @@ def run(arm, task, seed, _env, folder):
 
 def counted(rows):
     said = ", ".join(f"{a} {sum(bool(r['pass']) for r in rows if r['arm'] == a)} of {sum(r['arm'] == a for r in rows)}"
-                     f" (wrong {sum(r['how'].startswith('wrong') for r in rows if r['arm'] == a)})" for a in ARMS)
+                     f" (wrong {sum(r['how'].startswith('wrong') for r in rows if r['arm'] == a)},"
+                     f" no call {sum(r['how'].startswith('no call') for r in rows if r['arm'] == a)})" for a in ARMS)
     odd = sum(bool(r.get("odd")) for r in rows)
     return said + (f", the count broke on {odd} replies (missed)" if odd else "")
 
