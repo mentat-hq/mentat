@@ -207,13 +207,33 @@ def opens(folder: Path, p: Path, home: Path) -> bool:
 
 def _refused(p: Path, home: Path) -> bool:
     """Nothing opens these: the whole home folder, the folders that all programs share in there, what is private, and places where other programs listen."""
-    return p in (home, *home.parents, *_shared(home)) or any(p == Path(b) for b in _BASES) or _private(p, home) or _in(p, Path("/run")) or p.is_socket()
+    return p in (home, *home.parents, *_shared(home)) or any(p == Path(b) for b in (*_BASES, *_other_homes(home))) or _private(p, home) or _in(p, Path("/run")) or p.is_socket()
 
 
 def _said(home: Path) -> list[Path]:
     """Folders in ~/.cache that a variable names for downloads."""
     named = (Path(os.path.normpath(os.environ.get(v) or "/nope")) for v in _CACHE_VARS)
     return [p for p in named if home / ".cache" in p.parents and not _private(p, home) and p.relative_to(home / ".cache").parts[0] not in (*_CACHES, *_CACHED_PROGRAMS)]
+
+
+def _account(folder: Path) -> int:
+    return folder.stat().st_uid
+
+
+@functools.lru_cache(1)
+def _listed_homes(minute: int, at: Path) -> tuple[Path, ...]:
+    out = []
+    with contextlib.suppress(OSError):
+        for d in at.resolve().iterdir():
+            with contextlib.suppress(OSError):  # a folder of the system or of mentat's own account is shared, or holds tools (Linuxbrew)
+                if d.is_dir() and not d.is_symlink() and (uid := _account(d)) >= 1000 and uid != os.getuid() and not _in(Path(sys.prefix), d):
+                    out.append(d)
+    return tuple(out)
+
+
+def _other_homes(home: Path) -> list[Path]:
+    """The home folders of other people on this computer. They open empty."""
+    return [d for d in _listed_homes(int(time.time() // 60), Path("/home")) if not _in(home, d)]
 
 
 def _hidden_at(p: Path, home: Path) -> bool:
@@ -223,7 +243,7 @@ def _hidden_at(p: Path, home: Path) -> bool:
         if parts[:1] == (".cache",) and len(parts) > 1 and parts[1] not in (*_CACHES, *_CACHED_PROGRAMS):
             return not any(_in(p, x) for x in _said(home))
         return bool(parts) and p not in _shared(home) and (not _listed(p, home) and parts[0] != ".cache" or _private(p, home))
-    return any(_in(p, Path(b)) for b in _BASES)
+    return any(_in(p, Path(b)) for b in (*_BASES, *_other_homes(home)))
 
 
 def _tools(home: Path) -> list[tuple[Path, bool]]:
@@ -237,6 +257,8 @@ def _tools(home: Path) -> list[tuple[Path, bool]]:
             if p != top and _in(top, home) and not _refused(top, home) and top.name.startswith(".") and not (top / "pyvenv.cfg").exists():
                 out += [(x, True) for x in top.iterdir() if x.is_dir()]  # ~/.tool/bin leads to what lies beside it. Loose files there can be settings with a sign-in
                 continue
+            if conda := next((x for x in list(top.parents)[:2] if x != home and (x / "conda-meta").is_dir()), None):
+                top = conda  # condabin and CONDA_EXE say only a part of it
             installed = top != home and not (top / ".git").exists() and any((top / y).exists() for y in ("lib", "pyvenv.cfg", "conda-meta")) and not any(map(secret_name, os.listdir(top)))
             out.append((top, False) if installed else (p, True))
     return [(p, look) for p, look in out if _in(p, home) or not any(_in(p, Path(b)) for b in _BASES)]
@@ -482,7 +504,7 @@ def _cleaned(text: str, startup: bool = False) -> str:
     """The text of a settings file without the sign-ins in it. The rest has to stay as valid as it was."""
     def empty(m: re.Match) -> str:
         v = m[m.lastindex]
-        if startup and (not _SECRET_VAR.search(m[2] or m[3]) or v[0] != "'" and re.search(r"[$`]", v)) or v.startswith("$"):
+        if startup and (not (_SECRET_VAR.search(m[2] or m[3]) or _key_text(v)) or v[0] != "'" and re.search(r"[$`]", v)) or v.startswith("$"):
             return m[0]  # `$(pass show x)` and ${TOKEN} are no sign-in by themselves
         rest = ""
         if not startup and v[0] not in "\"'":
@@ -514,6 +536,12 @@ def _kept(text: str) -> str:
     return str(f)
 
 
+def _key_text(value: str) -> bool:
+    """Whether it looks like a key, whatever its name says."""
+    from . import secretscan  # late: it imports this module
+    return any(rx.search(value[:5000]) for rx in (*secretscan.RULES.values(), secretscan.PRIVATE_KEY))
+
+
 def _signin_vars(env: dict[str, str] | None = None, own: frozenset[str] = frozenset()) -> tuple[list[str], dict[str, str]]:
     """The variables that no command gets, and those that it gets without the sign-in in them. `env`: what it starts with.
     `own`: the names in it that the project itself sets (direnv). They stay."""
@@ -521,7 +549,7 @@ def _signin_vars(env: dict[str, str] | None = None, own: frozenset[str] = frozen
     for k, v in (os.environ if env is None else env).items():
         if k in SIGNIN_VARS or k in _ACCOUNT_VARS or k in own:  # those name a file, which is hidden
             continue
-        if _SECRET_VAR.search(k):
+        if _SECRET_VAR.search(k) or _key_text(v):
             drop.append(k)
         elif not k.lower().endswith("_proxy") and (short := _LOGIN.sub("", v)) != v:  # without a proxy's there is no network
             clean[k] = short
@@ -629,7 +657,8 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
     """bwrap's options before and after the ones that open the writable folders. `tmp`: mentat's scratch folder."""
     own = [Path(cwd), *map(Path, zones)]
     real_tmp = not scratch and not any(_in(_TMP, z) for z in own)
-    bases = [b for b in (*(["/tmp"] if real_tmp else []), str(home), *_BASES) if os.path.isdir(b) and not os.path.islink(b)]
+    others = [str(d) for d in _other_homes(home) if not any(_in(z, d) for z in own)]
+    bases = [b for b in (*(["/tmp"] if real_tmp else []), str(home), *_BASES, *others) if os.path.isdir(b) and not os.path.islink(b)]
     bases.sort(key=lambda b: len(Path(b).parts))  # the home folder can be on /mnt
     front: list[str] = []
     for b in dict.fromkeys([*bases, str(home)]):
@@ -1590,7 +1619,7 @@ def opened(ui, command: str, cwd: Path, yes: bool = False) -> list[Path]:
             *(named(command, cwd, acc.home, acc.is_secret) if yes or getattr(ui, "hands_off", None) or approvals._remembered_exact(ui, command) else [])]
 
 
-def note(out: str, home: Path | None = None) -> str:
+def note(out: str, home: Path | None = None, project: Path | None = None) -> str:
     """For a failed command: the hidden file that it missed, so the model doesn't take it for gone."""
     home = (home or Path.home()).resolve()
     if re.search(r"docker\.sock|docker daemon|Docker Desktop is", out):
@@ -1607,7 +1636,7 @@ def note(out: str, home: Path | None = None) -> str:
         for w in re.findall(r"/[^\s'\":,()\[\]]+", line) if _GONE.search(line) else ():
             p = Path(w)
             p = p if _exists(p) else p.parent  # a new file in a hidden folder
-            if ".." not in p.parts and p != home and str(p) not in (*_BASES, "/tmp") and (_hidden_at(p, home) or _in(p, _TMP)) and _exists(p):
+            if ".." not in p.parts and p != home and not (project and any(_in(p, d) and _in(project, d) for d in (project, *_other_homes(home)))) and str(p) not in (*_BASES, "/tmp") and (_hidden_at(p, home) or _in(p, _TMP)) and _exists(p):
                 if any(_in(p, big) for big in _TOO_BIG):
                     return f"\nnote: {str(p)[:80]} is in a folder too big to check for passwords. Name a smaller folder or the file in the command itself."
                 shown = "~/" + str(p.relative_to(home)) if _in(p, home) else str(p)
