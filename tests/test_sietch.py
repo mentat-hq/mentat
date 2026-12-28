@@ -47,6 +47,30 @@ def test_other_folders_and_private_files_are_not_there(place):
 
 
 @real
+@pytest.mark.parametrize("modes", [True, False])  # False: a bwrap from before 0.5
+def test_settings_folders_are_the_sandboxs_own(place, modes, monkeypatch):
+    home, proj = place
+    names = (".ssh/id_test", ".ssh/id_new", ".ssh/work/id_new", ".cargo/credentials.toml", ".config/pip/pip.conf", ".config/gh/hosts.yml", ".bashrc", ".npmrc", "dotfiles/keys/id_new", ".ssh/keys/id_new", "cfg/pip/pip.conf", ".profile")
+    monkeypatch.setattr(sietch, "_has_modes", lambda: modes), monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "cfg"))
+    for f in ("dotfiles/keys/config", "cfg/pip/readme", *(f".ssh/{n}.pub" for n in range(320)), ".ssh/work/config", ".ssh/known_hosts", ".config/pip/readme", ".bashrc", ".npmrc", ".profile"):
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text("a=1\n")
+    (home / ".ssh").chmod(0o700), (home / ".ssh/link").symlink_to("known_hosts"), (home / ".ssh/keys").symlink_to(home / "dotfiles/keys")
+    look = f"while ! [ -e go ]; do sleep 0.05; done; cd ~; cat {' '.join(names)}; cat .ssh/link .ssh/keys/config cfg/pip/readme; stat -c %a .ssh; touch .ssh/x || echo closed"
+    argv = approvals.sandbox_argv(f"touch ready; {look}", [proj], proj, home)
+    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as p:
+        end = time.monotonic() + 20
+        while not (proj / "ready").exists() and time.monotonic() < end:
+            time.sleep(0.02)
+        for f in names[:-1]:
+            (home / "new").write_text(f"token={VALUE}\n"), os.replace(home / "new", home / f)
+        with open(home / ".profile", "a") as f:  # in its place
+            f.write(f"export NPM_TOKEN={VALUE}\n")
+        (proj / "go").touch()
+        out = p.communicate(timeout=20)[0]
+    assert VALUE not in out and out.endswith(f"a=1\na=1\na=1\n{700 if modes else 755}\nclosed\n"), out
+
+
+@real
 def test_only_known_tools_and_settings_are_there(place, monkeypatch):
     home, proj = place
     hidden = (".tool.bak/x", ".tool/config.yml", ".config/git/credentials.bak", ".config/gh/hosts.yml.bak", ".config/tool/x", ".config/tool.toml", ".local/share/tool/x", ".local/state/tool/x", ".duckdb/stored_secrets/x", ".gradle/init.gradle", ".linked/x")
@@ -572,6 +596,10 @@ def test_a_project_inside_a_repository_has_git(place):
     subprocess.run(["git", "init", "-q", str(home / "dev")], check=True)
     (home / "dev/.env").write_text("K=3")
     assert run(place, "git status --short")[0] == 0 and run(place, "cat ../.env")[1] == ""
+    subprocess.run(["git", "init", "-q", str(home / "lib/other")], check=True), (home / "lib/other/sub").mkdir()
+    (home / "lib/other/.env").write_text("K=3")
+    argv = approvals.sandbox_argv("cd ~/lib/other/sub && git status --short && ! grep K ../.env", [proj], proj, home, keep=[home / "lib/other"])
+    assert subprocess.run(argv, capture_output=True, text=True, timeout=30).returncode == 0
 
 
 @real
