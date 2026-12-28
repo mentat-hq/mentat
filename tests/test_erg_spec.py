@@ -30,7 +30,7 @@ BOX = {"chart": "compare", "y": "nm", "group": "tool"}
 
 @pytest.mark.parametrize("d, says", [
     ([], "one JSON object"), ({"chart": "pie"}, 'can\'t be "pie". It is one of: compare, scatter'), ({"chart": ["bar"]}, "It is one of"),
-    ({"chart": "compare", "y": "nm"}, '"compare" needs "group", a column name'), ({"chart": "wafer", "y": "nm"}, "It is one of: compare, scatter, histogram, bar, line."),
+    ({"chart": "compare", "y": "nm"}, '"compare" needs "group", a column name'), ({"chart": "wafer", "y": "nm"}, "It is one of: compare, scatter, histogram, bar, line, why."),
     (BOX | {"y": "NMM"}, "Did you mean nm?"), (BOX | {"y": "humidity"}, "There are: lot, started, tool"), (BOX | {"stat": "mean"}, 'has no "stat". It takes: y, group, x, per, unit, where'),
     (BOX | {"group": ["tool", "ok"]}, "takes one name"), (BOX | {"y": "tool"}, '"y" has to be a number, tool is text'),
     ({"chart": "bar", "x": "tool", "stat": "mean"}, 'mean needs "y"'), ({"chart": "bar", "x": "lot"}, "at most 53 fit"), (BOX | {"x": "temp_c"}, "at most 53 fit"),
@@ -79,7 +79,7 @@ def test_a_wide_file_lists_some_columns():
 
 def test_the_page_names_every_field():
     for word in (*spec.NEEDS, *sum(spec.NEEDS.values(), ()), *sum(spec.MAY.values(), ()), *sum(spec.WORDS.values(), ()), *spec.OPS):
-        assert word in spec.PAGE or word == "unit"  # an answer names it where it helps, Qwen doesn't need it before
+        assert word in spec.PAGE or word in ("unit", "dates", *spec.WORDS["dates"])  # an answer names it where it helps, Qwen doesn't need it before
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
