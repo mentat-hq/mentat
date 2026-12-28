@@ -86,7 +86,6 @@ def test_request_sends_every_sampling_value(monkeypatch):
 def test_only_an_orchestrators_worker_is_asked_for_its_models_thinking_level(tmp_path, monkeypatch):
     import fake_llama
     from mentat.orchestrator import Orchestrator
-    monkeypatch.delenv("MENTAT_WORKER_THINK", raising=False)
     sent = []
 
     class Handler(fake_llama.Handler):
