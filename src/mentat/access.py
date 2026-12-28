@@ -30,7 +30,8 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from . import envrc as envrc_files, links
-from .cmdrules import covers
+from .cmdrules import covers, started
+from .startopts import starts_program
 
 MASK = "••••"
 _ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
@@ -556,7 +557,7 @@ def leaves_by_wildcard(command: str) -> bool:
     """A wildcard outside quotes that the shell can turn into `..`, such as .*/x."""
     for raw in _RAW_WORD.findall(command) if "." in command else ():
         word = _ANY_QUOTED.sub(lambda m: re.sub(r"[*?\[]", "_", m[0][1:] if m[0][0] == "\\" else m[0][1:-1]), raw)
-        if any(x[:1] == "." and x != ".." and shell_match("..", x) for x in re.split(r"[/=]", word)):
+        if not re.match(r"--(?:ex|in)clude", word) and any(x[:1] == "." and x != ".." and shell_match("..", x) for x in re.split(r"[/=]", word)):
             return True
     return False
 
@@ -639,14 +640,20 @@ def starts_here(command: str) -> bool:
         i += 2 if own else 1
     return False
 
+def option_by_wildcard(command: str, words: list[str]) -> bool:
+    """`tar -cf a.tar *` takes a file named --checkpoint-action=exec=x as an option."""
+    return started(words)[:1] != [] and started(words)[0].rpartition("/")[2] in ("tar", "rsync", "zip", "sort") and any(_may_be_option(x) for x in _RAW_WORD.findall(command)[1:] if not re.match(r"--(?:ex|in)clude=[\w*.'\"/-]*$", x))
+
 def auto_run_ok(command: str) -> bool:
     """Extra argument checks for allowlisted prefixes that can still change things."""
     try:
         w = shlex.split(command)
     except ValueError:
         return False
-    if not w or starts_here(command):
+    if not w or starts_here(command) or starts_program(w) or option_by_wildcard(command, w):
         return False
+    if w[0] == "cd" and all(x.startswith("-") for x in w[1:]):
+        return False  # home, or the folder before: the next command would run there
     if w[0] == "find" and any(x in _FIND_DANGER for x in w):
         return False
     if w[0] == "rg" and any(x.split("=")[0] in ("--pre", "--hostname-bin") for x in w):
@@ -655,4 +662,6 @@ def auto_run_ok(command: str) -> bool:
         return _git_listing_only(w[2:], _GIT_BRANCH_DANGER)
     if w[:2] == ["git", "tag"]:
         return _git_listing_only(w[2:], _GIT_TAG_DANGER)
+    if w[:2] == ["git", "remote"] and w[2:3] and w[2].startswith("-"):
+        return next((x for x in w[2:] if not x.startswith("-")), "show") in ("show", "get-url")
     return True
