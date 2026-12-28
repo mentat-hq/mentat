@@ -153,11 +153,12 @@ def seen(task, work, out):
         except (subprocess.SubprocessError, ValueError):
             got = {"slides": 0, "off": ["it doesn't open"]}
         return {"file": made[0].name, "bad": [f"outside the slide: {got['off']}"] if got["off"] else [], "notes": [f"{got['slides']} slides"]}
+    r = None
     try:
         r = subprocess.run([str(EYES / "bin/python"), "bench/page_look.py", str(work), KIND[task], str(out)], capture_output=True, text=True, timeout=240, check=False)
         return json.loads(r.stdout.splitlines()[-1])
     except (subprocess.TimeoutExpired, ValueError, IndexError) as e:
-        return {"file": "?", "bad": [], "notes": [f"THE GRADER BROKE, look by hand: {type(e).__name__}"]}
+        return {"file": "?", "bad": [], "notes": [f"THE GRADER BROKE, look by hand: {type(e).__name__} {r.stderr[-90:] if r else ''}"]}
 
 
 def run(arm, task, seed, env, folder):
@@ -194,19 +195,15 @@ def step(rows):
 
 
 def browser():
-    """Chromium for the grader. On Dec 28 Playwright's own download failed on a rented card, so there are two tries and then Google's package."""
-    env, said = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}, []
-    for cmd in (*[f"{EYES}/bin/playwright install --with-deps chromium"] * 2,
-                "curl -fsSLo /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && apt-get update -qq && apt-get install -y -qq /tmp/chrome.deb"):
-        r = subprocess.run(cmd, shell=True, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+    """Chromium for the grader. Playwright's own node needs libatomic1, which a bare Ubuntu lacks (two tries on Dec 28 ended there)."""
+    cmd = f"apt-get update -qq && apt-get install -y -qq libatomic1 && {EYES}/bin/playwright install --with-deps chromium"
+    for _ in range(3):
+        r = subprocess.run(cmd, shell=True, env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
         if not r.returncode:
-            if "chrome.deb" in cmd:
-                os.environ["CHROMIUM"] = "/usr/bin/google-chrome"
             return
-        errors = [x.strip() for x in r.stdout.splitlines() if re.search("error|fail|unable|^E:", x, re.IGNORECASE)]
-        said.append((errors or r.stdout.splitlines() or ["?"])[-1][:60])
         time.sleep(20)
-    raise ValueError(f"no browser: {said}")
+    errors = [x.strip() for x in r.stdout.splitlines() if re.search("error|fail|unable|^E:", x, re.IGNORECASE)]
+    raise ValueError(f"no browser: {(errors or ['?'])[0][-120:]}")
 
 
 def check():
