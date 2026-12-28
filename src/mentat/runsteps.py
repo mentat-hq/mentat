@@ -11,6 +11,7 @@ import errno
 import functools
 import os
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from . import links
 from .undostore import Refused, Store
 
 SHOWN = 5
+ONE = 10        # seconds that one state may take
+SOME = 20       # and all states of a run together, or else a tenth of the run's time
 GAP = "mentat could not keep every step, so what a command changed may still be there"
 
 
@@ -30,6 +33,7 @@ class Steps:
         self.pairs, self.save = pairs, save     # a pair with a state missing: it could not be kept
         self.store: Store | None = None
         self.open = self.given_up = False
+        self.began, self.spent = time.monotonic(), 0.0
 
     def begin(self, ws) -> None:
         """Right before a step changes files, and after its card: what the person does while one waits is theirs."""
@@ -46,14 +50,23 @@ class Steps:
         self._saved()
 
     def _take(self, root: Path | None = None) -> bool:
+        start = time.monotonic()
         try:
             if root:
                 self.store = Store(root)
-            self.pairs[-1].append(self.store.take())
+            self.pairs[-1].append(self.store.take(within=ONE))
+            if self._too_long(start):
+                self.store.rest()       # the next run would only wait as long again
+                self.given_up = True
             return True
         except (Refused, OSError) as e:     # too big, or a full disk: each further try would take as long. A busy store is free again soon
-            self.given_up = getattr(e, "errno", None) != errno.EBUSY
+            self.given_up = getattr(e, "errno", None) != errno.EBUSY or self._too_long(start)
             return False
+
+    def _too_long(self, start: float) -> bool:
+        now = time.monotonic()
+        self.spent += now - start
+        return self.spent > max(SOME, (now - self.began) / 10)
 
     def end(self) -> None:
         if not self.open:

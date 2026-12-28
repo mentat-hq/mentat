@@ -29,6 +29,7 @@ MOST_FILE = 10 * 1024 * 1024
 MOST_FILES = 50_000
 MOST_BYTES = 1024 ** 3      # of new files in one state
 MOST_KEPT = 2 * 1024 ** 3   # of one project's states together
+REST = 3600                 # seconds without a try after one took too long
 _BATCH = 16 * 1024 * 1024
 _SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__"}
 _TMP = re.compile(r"\.mentat-undo-[0-9a-f]{12}")
@@ -42,6 +43,11 @@ Entry = list
 
 class Refused(Exception):
     """In one sentence, why a state can't be kept or brought back."""
+
+
+class TooSlow(Refused):
+    def __init__(self):
+        super().__init__("Reading the project's files takes too long here.")
 
 
 @dataclass
@@ -63,12 +69,12 @@ class Store:
         self.file = (at or folder()) / f"{hashlib.sha256(os.fsencode(self.root)).hexdigest()[:24]}.db"
 
     @contextlib.contextmanager
-    def _db(self) -> Iterator[sqlite3.Connection]:
+    def _db(self, wait: float = 30) -> Iterator[sqlite3.Connection]:
         """One change of the store: whole or not at all, one mentat at a time."""
         self.file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with contextlib.suppress(FileExistsError):
             os.close(os.open(self.file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-        db = sqlite3.connect(self.file, timeout=30, isolation_level=None)
+        db = sqlite3.connect(self.file, timeout=wait, isolation_level=None)
         try:
             db.execute("PRAGMA secure_delete=ON")
             db.execute("PRAGMA page_size=16384")
@@ -89,10 +95,33 @@ class Store:
         finally:
             db.close()      # without a COMMIT all of it is taken back
 
-    def take(self, label: str = "") -> int:
-        """Keep the files as they are now. The state's number: the time in ms, so none ever comes twice."""
-        with self._db() as db:
-            top = _Scan(db, self.root).top
+    def take(self, label: str = "", within: float | None = None) -> int:
+        """Keep the files as they are now. The state's number: the time in ms, so none ever comes twice.
+        `within`: seconds after which it gives up, for a slow disk, such as a Windows drive seen from WSL."""
+        if within is None:
+            return self._take(label, 30, float("inf"))
+        with contextlib.suppress(OSError):
+            if 0 <= time.time() - self._slow.stat().st_mtime < REST:
+                raise TooSlow
+        try:
+            return self._take(label, within, within)
+        except TooSlow:
+            self.rest()
+            raise
+
+    @property
+    def _slow(self) -> Path:
+        return self.file.with_suffix(".slow")
+
+    def rest(self) -> None:
+        """This project's files take too long to read: no state with a time limit for REST seconds, also in the next mentat."""
+        with contextlib.suppress(OSError):
+            self._slow.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self._slow.touch(mode=0o600)
+
+    def _take(self, label: str, wait: float, within: float) -> int:
+        with self._db(wait) as db:
+            top = _Scan(db, self.root, time.monotonic() + within).top
             n = max(int(time.time() * 1000), 1 + (db.execute("SELECT max(n) FROM state").fetchone()[0] or 0))
             db.execute("INSERT INTO state VALUES(?, ?, ?)", (n, label[:200], top))
         return n
@@ -178,7 +207,8 @@ class _Scan:
     """Walks the project and keeps every file and folder that isn't kept yet. Folders are opened one inside the other and no
     link is followed: a program can put one in the place of a folder at any moment."""
 
-    def __init__(self, db: sqlite3.Connection, root: Path):
+    def __init__(self, db: sqlite3.Connection, root: Path, until: float):
+        self.until = until
         self.db, self.files, self.bytes, self.waiting = db, 0, 0, 0
         self.known = dict(db.execute("SELECT id, hash FROM seen").fetchall())
         self.have = {h for h, in db.execute("SELECT hash FROM piece")}
@@ -202,6 +232,8 @@ class _Scan:
             return [[".", "x", 0, 0, 0]]
         out: list[Entry] = []
         for name in names:
+            if time.monotonic() > self.until:
+                raise TooSlow
             path = f"{at}{name}"
             try:
                 s = os.stat(name, dir_fd=fd, follow_symlinks=False)
@@ -445,7 +477,7 @@ def _forget(db: sqlite3.Connection, before: int) -> bool:
 
 def forget_old(at: Path | None = None) -> None:
     """The states of projects that weren't opened for DAYS."""
-    for file in (at or folder()).glob("*.db"):
+    for file in itertools.chain.from_iterable((at or folder()).glob(x) for x in ("*.db", "*.slow")):
         with contextlib.suppress(OSError):
             if file.stat().st_mtime < time.time() - DAYS * 86400:
                 file.unlink()

@@ -262,6 +262,20 @@ def test_a_project_that_is_no_longer_opened_is_forgotten(at, store, monkeypatch)
     assert not store.file.exists() and store.take() > a     # a chat's old number never means a newer state
 
 
+def test_after_a_state_took_too_long_there_is_a_rest(at, store, monkeypatch):
+    (at / "a").write_text("a")
+    with pytest.raises(Refused, match="too long"):
+        store.take(within=0)
+    with pytest.raises(Refused, match="too long"):
+        store.take(within=60)
+    assert store.states() == [] and store.take()    # without a limit it still works
+    later(monkeypatch, undostore.REST / 86400 + 0.01)
+    assert store.take(within=60)
+    later(monkeypatch, undostore.DAYS + 1)
+    undostore.forget_old(store.file.parent)
+    assert not store._slow.exists()
+
+
 def test_the_oldest_go_when_the_store_gets_too_big(at, store, monkeypatch):
     states = [store.take() for _ in range(4)]
     monkeypatch.setattr(undostore, "MOST_KEPT", 1)

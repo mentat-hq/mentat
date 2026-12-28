@@ -132,7 +132,7 @@ def test_a_worktree_and_a_ghost_chat_keep_no_states(tmp_path):
 
 @pytest.mark.parametrize("fails", [undostore.Refused("Too big."), OSError(errno.ENOSPC, "No space left on device")])
 def test_without_a_state_the_edits_go_back_and_it_says_so(session, root, monkeypatch, fails):
-    def take(self, label=""):
+    def take(self, label="", within=None):
         raise fails
     monkeypatch.setattr(undostore.Store, "take", take)
     turn(session, edit("a.txt", "1\n"), command("rm gone.txt"))
@@ -252,6 +252,39 @@ def test_after_two_undos_nothing_is_called_kept(session, root):
     session.do("/undo")
     session.do("/undo")
     assert "kept" not in session.do("/rollback") and look(root) == was
+
+
+def test_a_slow_disk_never_holds_a_run_up(session, root, tmp_path, monkeypatch):
+    tries = []
+    monkeypatch.setattr(runsteps, "ONE", 0)
+    monkeypatch.setattr(undostore, "_Scan", lambda *a, real=undostore._Scan: tries.append(1) or real(*a))
+    turn(session, edit("a.txt", "1\n"), command("rm gone.txt"), command("echo 2 > b.txt"))
+    turn(again(root, tmp_path), command("rm data.bin"))     # the next mentat doesn't wait again either
+    assert len(tries) == 1
+    assert session.do("/rollback") == f"rolled back last turn (files rolled back; {GAP})"
+
+
+def test_states_get_a_small_part_of_a_run(root, tmp_path, monkeypatch):
+    now, cost = [0.0], 6.0
+
+    def take(self, label="", within=None, real=undostore.Store.take):
+        now[0] += cost
+        return real(self, label, within)
+    monkeypatch.setattr(undostore.Store, "take", take)
+    monkeypatch.setattr(runsteps.time, "monotonic", lambda: now[0])
+    ws = agent.Workspace(root, Session(root, tmp_path / "s").agent.ui)
+
+    def run(steps: Steps, count: int, work: float) -> int:
+        for i in range(count):
+            steps.begin(ws)
+            (root / "b.txt").write_text(f"{now[0]} {i}")
+            now[0] += work
+            steps.end()
+        return sum(len(p) == 2 for p in steps.pairs)
+    assert run(Steps([]), 9, 200) == 9      # a tenth of a long run is fine
+    assert not undostore.Store(root)._slow.exists()
+    assert run(Steps([]), 9, 1) == 2 and now[0] < 9 * 212 + 60      # and more than that in a short one isn't
+    assert undostore.Store(root)._slow.exists()
 
 
 def test_a_store_in_use_loses_nothing(session, root, monkeypatch):
