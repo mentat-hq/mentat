@@ -375,6 +375,12 @@ def test_what_the_project_sets_itself_stays(tmp_path, monkeypatch):
     ("w: { npmAuthToken: V, npmRegistryServer: x }\n", False, 'w: { npmAuthToken: "", npmRegistryServer: x }\n'),
     ("<!-- password: see the vault -->\n", False, '<!-- password: "" -->\n'),
     ("[user]\n\tsigningkey = ABC\n[sendemail]\n\tsmtppass = V\n", False, "[user]\n\tsigningkey = ABC\n[sendemail]\n\tsmtppass = \n"),
+    ("<name>Private-Token</name>\n <value>V</value>\n<name>Accept</name><value>x</value>", False, "<name>Private-Token</name>\n <value></value>\n<name>Accept</name><value>x</value>"),
+    ("aPass=V\nbPwd=V\na.publish.key=V\npass_filenames: x\npasses=2\nkeystore=/k\nbypass=true\n", False, "aPass=\nbPwd=\na.publish.key=\npass_filenames: x\npasses=2\nkeystore=/k\nbypass=true\n"),
+    ('[tasks.dev]\nrun = "docker run -v $PWD:/src img --bypass=1"\n[core]\naskPass = x\npwd = !pwd\n<name>author</name><value>x</value>\n', False,
+     '[tasks.dev]\nrun = "docker run -v $PWD:/src img --bypass=1"\n[core]\naskPass = x\npwd = !pwd\n<name>author</name><value>x</value>\n'),
+    ("npmAuthToken: npm_" + "a1B2" * 9 + "\n<keystore.pass>V</keystore.pass><name>X-Api-Key</name><value>V</value>\n", False, 'npmAuthToken: ""\n<keystore.pass></keystore.pass><name>X-Api-Key</name><value></value>\n'),
+    ("[env]\nTHING = \"ghp_" + "a1B2" * 9 + "\"\nMODE = \"dev\"\n", False, "[env]\nTHING = \"\"\nMODE = \"dev\"\n"),
     ("export A_TOKEN=$(pass show V)\n[ -f ~/.token ] && . ~/.token\n", True, "export A_TOKEN=$(pass show V)\n[ -f ~/.token ] && . ~/.token\n"),
     ("set -gx A_TOKEN V\nset -gx PATH /x\n", True, 'set -gx A_TOKEN ""\nset -gx PATH /x\n')])
 def test_a_cleaned_file_stays_valid(text, startup, clean):
