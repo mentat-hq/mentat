@@ -10,6 +10,8 @@ interface MentatMd {
   escHtml(s: string): string;
   renderMarkdown(md: string, streaming: boolean): string;
   ownWords(text: string): string;
+  addFile(path: string): void;  // one that mentat worked with in this chat: its name alone becomes a link
+  setFiles(paths: string[]): void;
   COPY_SVG: string;
   CHECK_SVG: string;
 }

@@ -1,5 +1,5 @@
 """What belongs to one chat, kept with it: an id that lasts, its worktree and branch, pull request, jobs, the items it
-saved and its pictures.
+saved, its pictures and the project files it worked with.
 
 The open chat's record is `<session>.chat.json`, next to its messages. A filed chat carries its record in its own file,
 `<session>.history/<id>.json`, so deleting the chat deletes the record. A ghost chat's record stays in memory.
@@ -16,6 +16,9 @@ from pathlib import Path
 
 from . import facts, outside, rewind
 
+MAX_FILES = 500  # that a chat remembers; the oldest go first
+WORKS_ON = ("read_file", "outline", "replace_in_file", "replace_lines", "write_file", "append_file")
+
 _last_id = 0
 
 
@@ -30,7 +33,8 @@ def _new(sid: str = "") -> dict:
     if not is_id(sid):
         _last_id = max(_last_id + 1, int(time.time() * 1000))
         sid = str(_last_id)
-    return {"id": sid, "title": "", "worktree": None, "pr": "", "request": None, "jobs": [], "saved": [], "pictures": [], "outside": ""}
+    return {"id": sid, "title": "", "worktree": None, "pr": "", "request": None, "jobs": [], "saved": [], "pictures": [],
+            "files": [], "outside": ""}
 
 
 # What an entry must have and what else is read of it. An id may be a number: the terminal counts its messages.
@@ -57,6 +61,7 @@ def _sound(record: dict) -> dict:
         req.pop("asked", None)
     return {**record, "jobs": _entries("jobs", record["jobs"]), "pictures": _entries("pictures", record["pictures"]),
             "saved": [n for n in record["saved"] if isinstance(n, str)],
+            "files": [n for n in record["files"] if _in_project(n)][-MAX_FILES:],
             "request": req and {**req, "added": _entries("added", req.get("added") or [])}}
 
 
@@ -120,6 +125,27 @@ def file_chat(hdir: Path, record: dict, messages: list[dict], ms: int) -> str | 
     put(hdir / f"{record['id']}.json",
          {"id": record["id"], "ts": ms // 1000, "ms": ms, "title": name, "chat": record, "messages": messages})
     return record["id"]
+
+
+def _in_project(path) -> bool:
+    """A file of the project by its path from the top, and not one in a worktree of mentat's."""
+    return isinstance(path, str) and path.isprintable() and not path.startswith(("/", ".mentat/")) \
+        and not {"", "..", "node_modules"} & set(path.split("/"))
+
+
+def touch(agent, tool: str, args: dict, result: str, ran: bool) -> None:
+    """The agent's tool read or changed a file: the chat it works for remembers it, if it lies in the project."""
+    if not ran or tool not in WORKS_ON or result.lower().startswith(("error", "not ")):
+        return
+    try:
+        root, p = agent.ws.root, agent.ws.raw_path(str(args.get("path") or ""))
+        rel = p.relative_to(root).as_posix() if p.is_relative_to(root) and p.is_file() else ""
+        if _in_project(rel):
+            if p.parent != root and (root / p.name).is_file():
+                agent.on_touched(p.name)  # README.md is the one at the top as well as docs/README.md: no longer one file's name
+            agent.on_touched(rel)
+    except (OSError, ValueError, RuntimeError):
+        pass
 
 
 _rows: dict[Path, tuple[tuple[int, int], dict | None]] = {}  # each file is read again only when it changed
@@ -306,6 +332,17 @@ class ChatRecord:
         with self.lock:
             self.data["saved"] = [name, *(n for n in self.data["saved"] if n != name)]
             self._changed()
+
+    def touched(self, path: str) -> None:
+        """A project file that mentat or a worker read or changed, so that its name alone in an answer can be a link."""
+        with self.lock:
+            if path in self.data["files"]:
+                return
+            self.data["files"] = [*self.data["files"], path][-MAX_FILES:]
+            self._changed()
+        emit = getattr(self.agent.ui, "emit", None)
+        if callable(emit):  # the terminal has none
+            emit({"type": "touched", "path": path})
 
     def request(self, req: dict | None) -> None:
         """The request that isn't finished yet, for "continue" (Orchestrator._start_job). None: it is."""
