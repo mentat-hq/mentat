@@ -1,8 +1,12 @@
 """Rows from a SQL Server (src/mentat/erg/sqlserver.py). The last test asks a real one, where MENTAT_TEST_SQLSERVER names it."""
+import contextlib
 import csv
+import dataclasses
 import datetime
+import hashlib
 import io
 import os
+import ssl
 import threading
 import time
 from decimal import Decimal
@@ -153,3 +157,49 @@ def test_a_real_server(tmp_path):
             sqlserver.read(found.address, found.user, secret, sql, to, certificate=mark)
     with pytest.raises(ReadError, match="stopped"):
         sqlserver.read(found.address, found.user, password, "SELECT COUNT_BIG(*) n FROM sys.all_columns a, sys.all_columns b, sys.all_columns c", to, certificate=mark, timeout=1)
+
+
+@pytest.mark.skipif(not REAL, reason="needs a SQL Server, see above")
+def test_what_a_sign_in_could_change_on_a_real_server(tmp_path):
+    """Rights that aren't a plain right on a table: on a view, on one column, on a procedure, by a role, in a database whose name needs brackets."""
+    where, password = REAL.split()
+    found, to = address(where), tmp_path / "rows.csv"
+    with pytest.raises(Unknown) as e:
+        sqlserver.read(found.address, found.user, password, "SELECT 1 a", to)
+    mark = e.value.fingerprint
+    conn = sqlserver._connect(found.address, found.user, password, mark)
+    conn.autocommit = True
+    rights = {"reads": "", "views": "GRANT INSERT ON lots_view TO {}", "column": "GRANT UPDATE ON lots(b) TO {}", "runs": "GRANT EXECUTE ON clean TO {}", "role": "ALTER ROLE db_ddladmin ADD MEMBER {}", "writes": "ALTER ROLE db_datawriter ADD MEMBER {}"}
+    end = ["USE master", "ALTER DATABASE [mentat-test.db] SET SINGLE_USER WITH ROLLBACK IMMEDIATE", "DROP DATABASE [mentat-test.db]", *(f"DROP LOGIN mentat_{who}" for who in rights)]
+    try:
+        with conn.cursor() as ask:
+            for sql in ("CREATE DATABASE [mentat-test.db]", "USE [mentat-test.db]", "CREATE TABLE lots (a int, b int)", "INSERT lots VALUES (1, 2)", "CREATE VIEW lots_view AS SELECT a FROM lots", "CREATE PROCEDURE clean AS DELETE FROM lots"):
+                ask.execute(sql)
+            for who, right in rights.items():
+                for sql in ("CREATE LOGIN {} WITH PASSWORD = '" + password + "'", "CREATE USER {} FOR LOGIN {}", "GRANT SELECT ON lots TO {}", right):
+                    if sql:
+                        ask.execute(sql.replace("{}", f"mentat_{who}"))
+        there = dataclasses.replace(found.address, database="mentat-test.db")
+        said = {who: sqlserver.read(there, f"mentat_{who}", password, "SELECT a FROM lots", to, certificate=mark).writes for who in rights}
+        assert said == {who: who != "reads" for who in rights}
+    finally:
+        with conn.cursor() as ask:
+            for sql in end:
+                with contextlib.suppress(Exception):
+                    ask.execute(sql)
+        conn.close()
+
+
+def test_what_is_wrong_with_a_certificate_is_said(monkeypatch):
+    import pytds
+    for code, words in ((62, "another name"), (64, "another name"), (10, "has run out"), (18, "doesn't know")):
+        def connect(*_, cafile, code=code, **__):
+            if cafile == "known":
+                e = ssl.SSLCertVerificationError("no")
+                e.verify_code = code
+                raise e
+            raise Unknown("sql01", b"certificate", False)
+        monkeypatch.setattr(pytds, "connect", connect)
+        with pytest.raises(Unknown, match=words) as e:
+            sqlserver._connect(FACTORY, "qc", "S3cret-Pw", "")
+        assert e.value.fingerprint == hashlib.sha256(b"certificate").hexdigest()

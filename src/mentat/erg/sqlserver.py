@@ -23,13 +23,17 @@ from pathlib import Path
 
 from .address import SQLSERVER, Address
 from .readonly import ReadError, one
-from .sqltls import Trust, encrypt
+from .sqltls import EXPIRED, OTHER_NAME, Trust, Unknown, encrypt
 
 TIMEOUT, ANSWERS = 600, 15  # seconds for all the rows, and for the sign-in
 _CUT = {"image", "geometry", "geography", "hierarchyid", "sql_variant", "xml"}
+# A right on the whole database, on a table or view, on one column, or to run a procedure, which can do anything its owner can
 _WHO = "SELECT DB_NAME(), CASE WHEN " + " OR ".join(
-    f"HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', '{p}') = 1 OR EXISTS (SELECT 1 FROM sys.tables WHERE HAS_PERMS_BY_NAME(QUOTENAME(SCHEMA_NAME(schema_id)) + '.' + QUOTENAME(name), 'OBJECT', '{p}') = 1)"
-    for p in ("DELETE", "INSERT", "UPDATE", "ALTER")) + " THEN 1 ELSE 0 END"
+    [f"HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', '{p}') = 1" for p in ("CONTROL", "INSERT", "UPDATE", "DELETE", "ALTER", "EXECUTE", "CREATE TABLE", "ALTER ANY SCHEMA", "ALTER ANY ROLE")]
+    + [f"EXISTS (SELECT 1 FROM sys.objects WHERE type IN ({kinds}) AND is_ms_shipped = 0 AND HAS_PERMS_BY_NAME(QUOTENAME(SCHEMA_NAME(schema_id)) + '.' + QUOTENAME(name), 'OBJECT', '{p}') = 1)"
+       for kinds, some in (("'U', 'V'", ("INSERT", "UPDATE", "DELETE", "ALTER")), ("'P', 'PC'", ("EXECUTE", "ALTER"))) for p in some]
+    + ["EXISTS (SELECT 1 FROM sys.database_permissions WHERE class = 1 AND minor_id > 0 AND permission_name = 'UPDATE' AND state IN ('G', 'W')"
+       " AND (grantee_principal_id = USER_ID() OR IS_MEMBER(USER_NAME(grantee_principal_id)) = 1))"]) + " THEN 1 ELSE 0 END"
 
 
 @dataclass(frozen=True)
@@ -38,7 +42,7 @@ class Table:
     columns: dict[str, str]  # name and SQL Server's type
     rows: int
     database: str  # as the server spells it
-    writes: bool  # this sign-in could also change a table
+    writes: bool  # this sign-in could also change something in this database
 
 
 def read(address: Address, user: str, password: str, sql: str, to: Path, *, certificate: str = "", timeout: float = TIMEOUT,
@@ -176,5 +180,9 @@ def _connect(address: Address, user: str, password: str, certificate: str):
                              cafile=trust, login_timeout=ANSWERS, timeout=None, appname="mentat", autocommit=False)
     try:
         return go(f"{address.server} {certificate}" if certificate else "known")
-    except ssl.SSLCertVerificationError:
+    except ssl.SSLCertVerificationError as e:
+        why = {10: EXPIRED, 62: OTHER_NAME, 64: OTHER_NAME}.get(e.verify_code, "")  # OpenSSL's numbers
+    try:
         return go(f"{address.server} ")  # ends in Unknown, with the fingerprint, before anything is sent
+    except Unknown as e:
+        raise (Unknown(e.server, e.certificate, False, why) if why else e) from None

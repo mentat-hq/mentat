@@ -971,6 +971,8 @@ class Workspace:
             p = (self.home / p.relative_to(self.root)).resolve()   # data is rarely in git, so the worktree lacks it
             if self.access is not None:
                 self.access.check(p, self.ui)
+            elif not p.is_relative_to(self.home):
+                raise PermissionError(f"{path} is outside the project folder")
         what = what or flat or None
         if self.ghost and self._data_home is None:
             for old in Path(tempfile.gettempdir()).glob("mentat-data-*"):   # of a ghost chat that was killed
