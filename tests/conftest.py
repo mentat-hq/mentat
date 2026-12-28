@@ -119,12 +119,14 @@ def _nothing_real():
 
 
 def pytest_configure(config):
-    """The sandbox keeps a list per project, already while the tests are collected. For a made-up home it stays there."""
+    """The sandbox keeps a list and downloads per project, already while the tests are collected. For a made-up home they stay there.
+    The folder of `home` is looked through before each command, so what grows with each test is kept out of it."""
     from mentat import sietch
 
-    real, store, own = Path.home().resolve(), sietch._store, Path(tempfile.mkdtemp(prefix="mentat-tests-"))
+    real, store, boxes, own = Path.home().resolve(), sietch._store, sietch._boxes, Path(tempfile.mkdtemp(prefix="mentat-tests-"))
     config.add_cleanup(lambda: [shutil.rmtree(p, ignore_errors=True) for p in (own, _MADE) if p])
     sietch._store = lambda home: own if home == real else store(home)
+    sietch._boxes = lambda: own / "box" if Path.home().resolve() == real else boxes()
 
 
 @pytest.fixture(autouse=True)
