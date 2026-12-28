@@ -1,4 +1,15 @@
-# Moving JSL to Python
+# Moving JMP scripts (JSL) to Python
+
+mentat can turn small JSL scripts into Python with pandas, but some lines give other numbers in Python than in JMP, and mentat doesn't notice.
+Its answer then still says that the result matches JMP. Quantiles and dates went wrong in the test, and the sheet below fixed both.
+
+- **Use it:** copy the sheet below into a file named `AGENTS.md` in the folder with your scripts. mentat reads it with every message.
+- **Ask for this:** the same input files, output files and columns. JMP's own analysis windows, such as Distribution or Bivariate, stay in JSL.
+- **Check it:** compare each result once with a table that JMP saved. This page comes from JMP's public pages, not from running JMP.
+
+How this was tested: [the decision](decisions/2026-12-28-jsl-to-python.md).
+
+## The sheet
 
 Where JSL and pandas give different numbers for a line that looks the same.
 
