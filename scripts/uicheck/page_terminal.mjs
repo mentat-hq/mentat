@@ -18,8 +18,16 @@ async function main() {
   fs.writeFileSync(path.join(shop, "cart.py"), Array.from({ length: 200 }, (_, i) => `line${i + 1} = ${i}\n`).join(""));
   const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: shop });
   git("init", "-q", "-b", "main"); git("add", "cart.py"); git("commit", "-qm", "start");
+  // a server that is a folder, behind an ssh that wants the key: the shell has none
+  const server = path.join(temp, "server"), own = { ...process.env, HOME: home };
+  fs.mkdirSync(path.join(home, ".ssh")); fs.writeFileSync(path.join(home, ".ssh/id_test"), "k"); execFileSync("git", ["init", "-q", "--bare", path.join(server, "sam/shop.git")]);
+  fs.writeFileSync(path.join(home, "myssh"), `#!/bin/sh\n[ -s "$HOME/.ssh/id_test" ] || exit 255\nfor last; do :; done\ncd '${server}' && eval "exec $last"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(home, ".gitconfig"), `[user]\n\tname = t\n\temail = t@t\n[core]\n\tsshCommand = ${path.join(home, "myssh")}\n`);
+  execFileSync("git", ["remote", "add", "origin", "git@git.example.com:sam/shop.git"], { cwd: shop, env: own });
   const url = await fakeModel({ model: "fake:1b", turns: [], default: "Done." });
-  const web = start(python(ROOT), anyPort(shop), { ...pageHome(ROOT, home, shop, { orchestrator: false, workerWorktrees: false, autoChecks: false }, url), SHELL: "/bin/bash" });
+  const env = pageHome(ROOT, home, shop, { orchestrator: false, workerWorktrees: false, autoChecks: false }, url), access = path.join(home, ".config/mentat/access.json");
+  fs.writeFileSync(access, JSON.stringify({ ...JSON.parse(fs.readFileSync(access, "utf8")), sites: ["git.example.com/sam/shop"] }));
+  const web = start(python(ROOT), anyPort(shop), { ...env, SHELL: "/bin/bash" });
   const b = await browser(), page = await b.open(await address(web)), { run, cdp } = page, { click, key, write, shows, gone } = hands(page);
   const size = (width, height = 800) => cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   const shot = async (name) => { if (shots) { fs.mkdirSync(shots, { recursive: true }); fs.writeFileSync(path.join(shots, name + ".png"), Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64")); } };
@@ -152,6 +160,16 @@ async function main() {
   await click("#left button", "Overview"); await gone("#term"); ok(await dot(), "the Overview takes its place, and the shell goes on"); await turn(); await has("44"); await at("#term");
   await run(`window.dispatchEvent(new MessageEvent("message", { data: { type: "insert_input", text: "x" } }))`); await at("#term"); ok(true, "a text for the message box takes no keys away");
   await turn(); await key("p", CTRL); await shows("#dialogs", "cart.py"); await key("Enter"); await until("the file", () => run(`Boolean(document.querySelector("#fileView .cm-content"))`)); await turn(); await at("#term");
+
+  // ---- the push button ----
+  const foot = (what) => until(what, () => run(`document.querySelector("#term .fv-foot")?.textContent.includes(${JSON.stringify(what)})`)), sent = () => execFileSync("git", ["--git-dir", path.join(server, "sam/shop.git"), "branch", "--list"]).toString().trim();
+  const here = await box(`#term .fv-btn[aria-label="Find (Ctrl+Shift+F)"]`);
+  await says("clear; git switch -q -c gift; git commit -qm gift --allow-empty; git push origin gift; echo no$((1+1))", "no2"); ok(!sent(), "the shell itself has no sign-in");
+  await click("#term button", "Push commits"); await shows("#dialogs", "Push 2 commits to git.example.com/sam/shop, as the new branch gift?"); await key("Enter"); await sleep(200);
+  ok(!sent() && await run(`document.querySelector("#dialogs .dl-over") !== null`), "the button asks, and an Enter right after the click is no yes"); await key("Escape"); await gone("#dialogs .dl-over"); await at("#term"); await sleep(300); ok(!sent(), "no is no");
+  await click("#term button", "Push commits"); await shows("#dialogs", "Push 2 commits"); await sleep(700); await key("Enter"); await foot("Pushed to git.example.com/sam/shop, branch gift."); await at("#term"); await shot("pushed");
+  ok(sent() === "gift" && JSON.stringify(await box(`#term .fv-btn[aria-label="Find (Ctrl+Shift+F)"]`)) === JSON.stringify(here), "a yes sends it, and nothing moves");
+  await click("#term button", "Push commits"); await foot("already has every commit"); ok(true, "with nothing new it says so and doesn't ask");
 
   // ---- narrow, and the end ----
   await size(500); await until("no file beside it", () => run(`!document.querySelector("#fileView .fv-body")?.checkVisibility()`)); ok((await box("#term")).height === 800, "without room for both it is alone"); await size(1440);

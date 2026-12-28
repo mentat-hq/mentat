@@ -13,6 +13,7 @@ import os
 import pwd
 import queue
 import re
+import secrets
 import select
 import shlex
 import socket
@@ -26,7 +27,7 @@ from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 
-from . import approvals, ownterminal, settings, sietch, suggest
+from . import approvals, ownterminal, pushing, settings, sietch, sites, suggest
 from .system import detect_os
 from .workspace import command_env
 
@@ -330,7 +331,7 @@ class Program:
 class Terminal:
     """The page's part. Its messages are answered in the order in which they come, not by the host's threads."""
 
-    KINDS = {"term_open", "term_keys", "term_size", "term_seen", "term_close", "term_ask"}
+    KINDS = {"term_open", "term_keys", "term_size", "term_seen", "term_close", "term_ask", "term_push"}
 
     def __init__(self, host):
         self.host = host
@@ -343,6 +344,9 @@ class Terminal:
         self._hides = False
         self._line = ""  # the last one that the page asked about
         self._last_shown = 0.0
+        self._gits: dict[Path, tuple] = {}  # the projects with a place to push to, as they were before the shell
+        self._push: tuple[str, pushing.Push] | None = None  # what the page asks the person about, and the question's own number
+        self._looking = self._sending = False
 
     def take(self, m: dict) -> None:
         kind = m["type"]
@@ -367,6 +371,16 @@ class Terminal:
             elif kind == "term_ask" and isinstance(line := m.get("line"), str) and len(line) <= 500:
                 self._line = line
                 self.host._jobs.submit(self._suggest, now, line)
+            elif kind == "term_push" and self._gits and not self._looking:
+                asked, self._push = self._push, None
+                if self._sending:
+                    self._note(now, "A push is under way.")
+                elif m.get("yes") is None:
+                    self._looking = True
+                    self.host._jobs.submit(self._look, now)
+                elif asked and m["yes"] == asked[0]:
+                    self._sending = True
+                    self.host._jobs.submit(self._send, now, asked[1], self._gits.get(asked[1].at, ()))
             elif kind == "term_close":
                 runs, _ = self._running()
                 if runs and m.get("sure") is not True:
@@ -388,9 +402,43 @@ class Terminal:
         words, first = shell(login=detect_os() == "wsl")
         self._kept.clear()
         self._typed, self._much, self._hides, self._last_shown = 0, 0, False, time.monotonic()
+        self._push, self._gits = None, {f: was for f in host.folders if (was := pushing.mark(f)) and sites.remotes(f)}
         self.shell = mine = Program("terminal", words, list(host.folders), lambda t: self._out(mine, t), lambda w: self._over(mine, w), rows, cols, first, self._alone)
         self.show()
         mine.thread.start()
+
+    def _look(self, of: Program) -> None:
+        """What a push from the project that the shell is in would send: the page asks the person."""
+        try:
+            top = (of.folder() or (of.folders[0].resolve(),) * 2)[1]
+            at = next((f for f in of.folders if f.resolve() == top), top)
+            push = pushing.look(at, self._gits.get(at, ()))
+            with self.lock:
+                if of is self.shell and of is not self._left:
+                    self._push = secrets.token_hex(8), push
+                    self.host.publish({"type": "term_push", "text": push.text, "id": self._push[0], "calm": push.calm})
+        except Exception as e:  # noqa: BLE001 - the person waits for a word
+            self._note(of, _why("Nothing pushed", e))
+        finally:
+            self._looking = False
+
+    def _send(self, of: Program, push: pushing.Push, was: tuple) -> None:
+        self._note(of, f"Pushing to {push.place}...")
+        said, went = "", False
+        try:
+            said, went = pushing.send(push, was), True
+        except Exception as e:  # noqa: BLE001 - as above
+            said = _why("Not pushed", e)
+        finally:
+            self._sending = False
+        if not self._note(of, said):
+            self.host.notice("push", "info" if went else "warn", said)
+
+    def _note(self, of: Program, text: str) -> bool:
+        with self.lock:
+            if here := of is self.shell and of is not self._left:
+                self.host.publish({"type": "term_note", "text": text})
+        return here
 
     def _suggest(self, of: Program, line: str) -> None:
         """What could come next, on a thread of its own: it reads files."""
@@ -410,7 +458,7 @@ class Terminal:
                     text = text[text.find("\n") + 1:]
                 now.seen(now.sent)
                 self._typed, self._turn = 0, self._turn + 1
-                self.host.publish({"type": "term", "on": True, "turn": self._turn, "folder": re.sub(f"^{re.escape(str(Path.home()))}(?=/|$)", "~", str(now.folders[0])), "shell": os.path.basename(now.words[0]), "text": text, "n": now.sent, "hides": self._hides, "own": ownterminal.there()})
+                self.host.publish({"type": "term", "on": True, "turn": self._turn, "folder": re.sub(f"^{re.escape(str(Path.home()))}(?=/|$)", "~", str(now.folders[0])), "shell": os.path.basename(now.words[0]), "text": text, "n": now.sent, "hides": self._hides, "own": ownterminal.there(), "push": bool(self._gits)})
 
     def _out(self, of: Program, text: str) -> None:
         with self.lock:
@@ -447,6 +495,8 @@ class Terminal:
 
     def busy(self) -> str:
         """Why the project can't change now, nor an update start."""
+        if self._sending:
+            return "A push is under way."
         runs, them = self._running()
         return f"{runs} End {them} first." if runs else ""
 
@@ -464,6 +514,10 @@ class Terminal:
         if now:
             now.end(why)
             now.thread.join(wait)
+
+
+def _why(what: str, e: Exception) -> str:
+    return f"{what}: {e if isinstance(e, ValueError) else 'something went wrong in mentat'}."
 
 
 def _number(m: dict, name: str, least: int, most: int) -> int:

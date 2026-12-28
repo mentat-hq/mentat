@@ -286,6 +286,42 @@ def test_what_could_come_next_in_the_shells_own_folder(page, home, monkeypatch):
     assert "outside" not in str(rows("make "))
 
 
+@real
+def test_the_push_button_asks_and_sends_what_it_asked_about(page, home, monkeypatch):
+    shop, sent, late = home / "dev/shop", [], threading.Event()
+    git = lambda *a, at=shop: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=at, check=True, capture_output=True, text=True).stdout.strip()
+    git("remote", "add", "origin", "git@git.corp:me/app.git"), git("switch", "-qc", "voucher"), git("commit", "-qm", "one", "--allow-empty")
+    monkeypatch.setattr(terminal.pushing, "_words", lambda p: None)
+    monkeypatch.setattr(terminal.pushing, "send", lambda p, was: (sent.append((p.branch, was)), late.wait(20), "Pushed.")[-1])
+    said = lambda kind: [m for m in list(page.said) if m["type"] == f"term_{kind}"]
+    ask = lambda: (n := len(said("push")), page.send("push"), until(lambda: len(said("push")) > n), said("push")[-1])[-1]
+    page.open()
+    assert [m["push"] for m in page.said if m["type"] == "term" and m["on"]] == [True]
+    first = ask()
+    assert first["text"] == "Push 1 commit to git.corp/me/app, as the new branch voucher?" and first["calm"]
+    git("switch", "-qc", "other")  # the same commit
+    second = ask()
+    page.send("push", yes=first["id"]), page.send("push", yes=second["id"]), page.send("push", yes=True)  # one answer to each question, and only to the last
+    time.sleep(0.3)
+    assert not sent
+    had, look = len(said("push")), terminal.pushing.look
+    monkeypatch.setattr(terminal.pushing, "look", lambda *a: (time.sleep(0.3), look(*a))[1])
+    page.send("push"), page.send("push"), time.sleep(1)  # two quick clicks, one question
+    assert len(said("push")) == had + 1
+    page.send("push", yes=ask()["id"])
+    until(lambda: sent)
+    assert sent == [("other", terminal.pushing.mark(shop))] and page.host.busy() == "A push is under way."
+    page.send("push"), until(lambda: said("note")[-1]["text"] == "A push is under way.")
+    page.send("close"), until(lambda: not page.host.terminal.shell), late.set()  # the shell ended meanwhile: the page still hears of it
+    until(lambda: any(m["type"] == "notice" and m["text"] == "Pushed." for m in list(page.said)))
+    assert not page.host.busy() and len(sent) == 1
+    page.open()
+    out = page.run("mkdir src; cd src; git init -q; git remote add origin git@git.corp:me/app.git; git -c user.name=t -c user.email=t@t commit -qm x --allow-empty; git branch --show-current; echo EN''D", "END")
+    asked = len(said("push"))
+    page.send("push", yes=None), until(lambda: len(said("push")) > asked)
+    assert "branch other?" in said("push")[-1]["text"], out  # the project's own, not the one that was made in the shell
+
+
 def test_a_page_that_was_cut_off_hears_that_no_shell_is_left(page):
     page.host.on_message({"type": "webview_ready"})
     assert page.why() == ""
