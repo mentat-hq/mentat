@@ -97,18 +97,18 @@ def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
     others = [p.name for p in (ROOT / ".github/workflows").glob("*.yml") if "environment: evals" in p.read_text()]
     assert others == ["evals.yml"]
     assert set(re.findall(r"\bgit ([a-z-]+)", steps)) == {"fetch", "rev-parse", "show"} and "ref:" not in steps  # the code under test never runs beside the keys
-    order = [steps.index(x) for x in ("bench_store.sh list", "vast.py run", "No card of this run", "bench_store.sh put")]
+    order = [steps.index(x) for x in ("bench_store.sh list", "vast.py run", "- name: No card of this run", "bench_store.sh put")]
     assert order == sorted(order)
 
 
 @pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
-def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
+def test_the_daily_limit_adds_up_what_earlier_runs_cost_or_may_cost(tmp_path):
     text = (ROOT / ".github/workflows/evals.yml").read_text()
     assert "run-name: \"${{ inputs.run }} (${{ inputs.pr && format('PR {0}, ', inputs.pr) }}up to $${{ inputs.cap }})\"" in text
     script = textwrap.dedent(text.split("- name: At most $5 for a pull request, or $20 in 24 hours")[1].split("run: |")[1].split("\n", 1)[1].split("      - name:")[0])
     assert script.count("limit=20 ") == 1
     script = script.replace("limit=20 ", "limit=10 ")  # counted out below with runs of $1
-    (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *actions/runs/*/jobs?filter=all*) id=${2#*actions/runs/}; jq "$4" "$RUNS-${id%%/*}" ;;\n*evals.yml/runs*created=%3E%3D"$SINCE"*T*Z) cat "$RUNS" ;;\n*pulls/7) echo 2025-01-02T03:04:05Z ;; *pulls/9) case "$4" in *'"open"'*) ;; *) echo 2025-01-02T03:04:05Z ;; esac ;; --paginate) case "$3" in *pulls/[79]/commits*) echo aaa; echo bbb ;; *) exit 1 ;; esac ;; *) exit 1 ;; esac\n')
+    (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *actions/runs/*/jobs?filter=all*) id=${2#*actions/runs/}; jq "$4" "$RUNS-${id%%/*}" ;;\n*actions/jobs/*/logs) id=${2#*actions/jobs/}; cat "$RUNS-log-${id%%/*}" ;;\n*evals.yml/runs*created=%3E%3D"$SINCE"*T*Z) cat "$RUNS" ;;\n*pulls/7) echo 2025-01-02T03:04:05Z ;; *pulls/9) case "$4" in *'"open"'*) ;; *) echo 2025-01-02T03:04:05Z ;; esac ;; --paginate) case "$3" in *pulls/[79]/commits*) echo aaa; echo bbb ;; *) exit 1 ;; esac ;; *) exit 1 ;; esac\n')
     (tmp_path / "gh").chmod(0o755)
     (tmp_path / "sleep").write_text("#!/bin/sh\n")
     assert "sleep 60" in script.split("runs=")[0]
@@ -121,7 +121,7 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
         (tmp_path / "runs").write_text(json.dumps({"total_count": total or len(runs), "workflow_runs": runs}))
         env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "RUNS": str(tmp_path / "runs"), "GITHUB_RUN_ID": "50", "CAP": cap,
                "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REPOSITORY": "o/r", "PR": pr, "COMMIT": commit, "SINCE": "2025-01-02" if pr else "202"}
-        return subprocess.run(["bash", "-eo", "pipefail", "-c", script], env=env, capture_output=True, text=True).returncode == 0
+        return subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=ROOT, env=env, capture_output=True, text=True).returncode == 0
 
     assert allowed([]) and allowed(["a (up to $1)"] * 9) and not allowed(["a (up to $1)"] * 10)
     assert allowed(["a (up to $0.30)"] * 30) and not allowed(["a (up to $0.30)"] * 31)  # 9.00 and 9.30, plus 1
@@ -152,9 +152,26 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
         assert not ended("failure", *jobs)
     assert not ended(None, ["skipped"], status="in_progress") and not ended("success", ["skipped"])
     assert '- name: Rent, run, destroy\n' in text
+
+    def cost(said, gone="success", tries=1, conclusion="success", status="completed", pr=""):  # ten runs with $1 caps
+        job = {"id": 3, "conclusion": conclusion, "steps": [{"name": "Rent, run, destroy", "conclusion": conclusion}, {"name": "No card of this run is left", "conclusion": gone}]}
+        for n in range(1, 11):
+            (tmp_path / f"runs-{n}").write_text(json.dumps({"total_count": tries, "jobs": [job] * tries}))
+        (tmp_path / "runs-log-3").write_text("2026-12-27T01:02:03.4Z x\n" + "".join(f"2026-12-27T01:02:03.4Z {x}\n" for x in said))
+        return allowed([t.replace("(", f"(PR {pr}, ") for t in ten[:5]] if pr else ten, status=status, conclusion=conclusion, pr=pr)
+
+    spent = ["Run: done, $0.3, and $0.1 for machines that were no use"]
+    assert cost(spent) and cost(["Run: stopped: instance is gone, $0.4"], conclusion="failure")
+    assert cost(["Run: done, $0.9"]) and not cost(["Run: done, $0.91"])  # 9.00 and 9.10, plus 1
+    assert not cost(["Run: done, $1.1"])  # over its cap: what it cost counts
+    assert not cost(spent, gone="failure") and not cost(spent, tries=2) and not cost(spent, status="in_progress")
+    assert not cost(spent, pr="7")  # its $5 is a sum of caps
+    assert not cost([]) and not cost(spent * 2)
+    (tmp_path / "runs-log-3").unlink()
+    assert not allowed(ten)  # no log
     for n in range(1, 11):
         (tmp_path / f"runs-{n}").unlink()
-    assert not allowed(ten[:1], status="completed", conclusion="failure")  # GitHub doesn't answer: no run
+    assert allowed(ten[1:], conclusion="failure") and not allowed(ten, conclusion="failure")  # GitHub doesn't answer: the caps count
     assert not allowed(["a (PR x, up to $1)"] * 10)  # no readable pull request: the shared $10
     assert not allowed([], pr="7", commit="ccc") and not allowed([], pr="8")  # not its code, no such pull request
     (tmp_path / "gh").write_text("#!/bin/sh\nexit 1\n")
@@ -217,6 +234,32 @@ def test_what_is_public_is_short_and_plain(tmp_path):
     assert mod.public(tmp_path / "empty") == "Run: nothing was rented, $0\nlog: no plan: no offer"
 
 
+def test_what_a_run_cost_is_read_only_when_it_is_certain(tmp_path):
+    spec = importlib.util.spec_from_file_location("public_result", ROOT / "bench/remote/public_result.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    log = lambda *lines: "".join(f"2026-12-27T01:02:03.4Z {x}\r\n" for x in ("$0.01", *lines))
+    none = "Run: nothing was rented, $0"
+    assert mod.cost(log("Run: done, $0.0778", "Verdict: Run: x, $5"), "success") == 0.0778
+    assert mod.cost(log("Run: wound down, $9, $0.4609, and $0.0927 for machines that were no use"), "failure") == 0.5536
+    assert mod.cost(log(none, "log: 08:22:01  could not rent any offer"), "failure") == 0
+    for lines, ended in (((none,), "failure"), (("- card 7: running", none, "log: ValueError: refusing"), "failure"), ((none, "log: could not rent any offer"), "cancelled"), (("Run: stopped: signal 15, $0",), "failure"), (("Run: done, $0.1",), "cancelled"),
+                         (("Run: cut off during bench, see vast.ai for the cost, $0.1",), "cancelled"), (("Run: done, $",), "success"), (("Run: done, $nan",), "success")):
+        assert mod.cost(log(*lines), ended) is None, lines
+    # A second card that Vast never answered about: the first one's cost isn't all.
+    (tmp_path / "vast.json").write_text('{"end": "stopped: no lookup", "cost": 0.05}')
+    assert mod.cost(log(mod.public(tmp_path)), "failure") == 0.05
+    assert mod.NO_ANSWER in (ROOT / "bench/remote/vast.py").read_text()
+    (tmp_path / "vast.json").write_text('{"end": "done", "cost": 0.05, "destroyed": false}')
+    assert mod.cost(log(mod.public(tmp_path)), "failure") is None  # it may have gone on
+    (tmp_path / "vast.json").unlink()  # the launcher broke while it summed up
+    (tmp_path / "launcher.log").write_text("rented instance 7 (RTX)\nValueError: refusing\n")
+    assert mod.cost(log(*mod.public(tmp_path).splitlines()), "failure") is None
+    (tmp_path / "vast.json").write_text('{"end": "stopped: no lookup", "cost": 0.05}')
+    (tmp_path / "launcher.log").write_text(f"stopping: {mod.NO_ANSWER} (timeout); no box is left from it\n")
+    assert mod.cost(log(mod.public(tmp_path)), "failure") is None
+
+
 def test_each_finished_run_shows_while_the_rest_still_goes(tmp_path):
     text = (ROOT / ".github/workflows/evals.yml").read_text()
     line = next(x.strip() for x in text.splitlines() if "--live >" in x)
@@ -268,3 +311,11 @@ echo "$*" >>{tmp_path}/calls; cat >{tmp_path}/body
     assert (tmp_path / "calls").read_text().splitlines() == [new, new, "api -X PATCH repos/o/r/issues/comments/77 --input -"]
     said = json.loads((tmp_path / "body").read_text())["body"]
     assert said.endswith("```\n- card 7: running\n- qwen4 pr1 42: pass\n```\n") and "actions/runs/5)" in said
+
+
+def test_a_bad_summary_from_a_card_does_not_lose_the_runs_cost(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "bench/remote"))
+    import guards
+    for bad in ('{"results": [{"id": "t", "wall_s": "refusing"}]}', "[]", '{"results": [7]}', b"\xff"):
+        (tmp_path / "summary.json").write_bytes(bad if isinstance(bad, bytes) else bad.encode())
+        assert guards.row({"cost": 0.2}, tmp_path)["cost"] == 0.2
