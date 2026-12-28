@@ -1,5 +1,6 @@
 """Commands in the sandbox and the abstract sockets outside it (scope.py), and those that print a saved password."""
 import errno
+import io
 import os
 import platform
 import re
@@ -24,6 +25,18 @@ def old(monkeypatch):
     monkeypatch.setattr(scope, "known", lambda: False)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", BUS)
     monkeypatch.delenv("MENTAT_NETGATE", raising=False)
+
+
+@pytest.fixture
+def alone(monkeypatch):
+    """Only the sockets that the test makes itself: a desktop or another program here already listens on some."""
+    with open("/proc/net/unix", errors="replace") as f:
+        before = {x.split()[6] for x in f if len(x.split()) > 7}
+
+    def listed(path, *a, **k):
+        with open(path, *a, **k) as f:
+            return io.StringIO("".join(x for x in f if str(path) != "/proc/net/unix" or before.isdisjoint(x.split()[6:7])))
+    monkeypatch.setattr(scope, "open", listed, raising=False)
 
 
 def run(place, command):  # noqa: F811
@@ -158,7 +171,7 @@ def test_an_older_linux_with_a_bus_in_a_file_goes_on(place, old, monkeypatch):  
 
 
 @real
-def test_setup_tries_the_sandbox_for_real(monkeypatch):
+def test_setup_tries_the_sandbox_for_real(alone, monkeypatch):
     """A computer is safe enough when a test command stays inside, and reaches no other program's socket on an older Linux."""
     monkeypatch.delenv("MENTAT_NETGATE", raising=False)
     monkeypatch.setattr(sietch.ROOM, "closed", False)  # and back afterwards: a room of this test's own network sets it
@@ -184,7 +197,7 @@ def test_setup_tries_the_sandbox_for_real(monkeypatch):
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux only")
-def test_a_program_that_hides_what_it_has_open_counts_too(old, monkeypatch):
+def test_a_program_that_hides_what_it_has_open_counts_too(old, alone, monkeypatch):
     name = f"mentat-hidden-{os.getpid()}"
     monkeypatch.setattr(scope, "_bus", lambda: False)
     code = f"import ctypes, socket; s = socket.socket(socket.AF_UNIX); s.bind(chr(0) + '{name}'); s.listen(); ctypes.CDLL(None).prctl(4, 0); print(1, flush=True); input()"
