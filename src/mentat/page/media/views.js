@@ -16697,6 +16697,7 @@
     });
     if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
     if (!s.busy) post({ type: "list_sessions" });
+    window.mentatMd.setRepo(ev.repo ?? null);
     setModel(ev.model || "");
     save({ model: s.modelName });
     put2((x) => {

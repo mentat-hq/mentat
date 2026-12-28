@@ -87,7 +87,7 @@ export interface Shapes {
   rail_style: { value?: string };
   note: { id: string; text: string };  // trouble during a run; the same id again rewrites it
   reaction: { emoji?: string; mid?: string };  // mid: the message it goes on, else the last one; no emoji takes it off
-  ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean };
+  ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean; repo?: { site: string; sure: boolean } | null };
   reply: { text: string };
   repo_hints: { dirtyCount?: number };
   /** The chat; with "run" also what its run said so far, each event as it came and when, and the messages that wait. */
