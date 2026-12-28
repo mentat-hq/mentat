@@ -892,7 +892,9 @@ def test_git_beside_a_running_program_stays_in_its_repository(place):
     try:
         subprocess.run(approvals.sandbox_argv("sleep 60 > /dev/null 2>&1 &", [proj], proj, home), timeout=30)
         for x in (["extensions.partialClone", "o"], ["remote.o.promisor", "true"], ["remote.o.url", str(proj / "nowhere")], ["remote.o.uploadpack", str(proj / "p.sh")], ["protocol.file.allow", "always"]):
-            subprocess.run(["git", "config", *x], cwd=proj, check=True)
+            subprocess.run(["git", "config", "-f", str(home / "new"), *x], cwd=proj, check=True)
+        with open(proj / ".git/config", "a") as f:  # the same file still, as when a program changes it
+            f.write((home / "new").read_text())
         worktree.git(proj, "cat-file", "-e", "1" * 40), worktree.git(proj, "log", "-1", "2" * 40)
         assert not (home / "ran").exists()
         words = sietch.git_words(("log", "--format=%s", "-1"), proj), sietch.git_words(("branch", "-D", "keep"), proj)

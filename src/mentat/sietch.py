@@ -84,6 +84,7 @@ _OWN_SHARED = ("prepush-*",)
 _READABLE = (".local/share/mentat/models",)
 # What git, gh and ssh sign in with. The rest of these folders stays: a tool reads its settings there.
 _SIGNINS = (".config/gh/hosts.yml", ".git-credentials", ".config/git/credentials", ".netrc", ".cache/git/credential", ".git-credential-cache")
+NEW_KEY = "a new key"  # stands for each one that the person can still make in a folder
 _SSH_OPEN = re.compile(r"config|known_hosts.*|authorized_keys|.*\.(pub|conf|config)")
 SIGNIN_VARS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GIT_ASKPASS", "SSH_ASKPASS", "SSH_AUTH_SOCK",
                "VSCODE_GIT_IPC_HANDLE", "VSCODE_GIT_ASKPASS_NODE", "VSCODE_GIT_ASKPASS_MAIN", "VSCODE_GIT_ASKPASS_EXTRA_ARGS", "VSCODE_IPC_HOOK_CLI")
@@ -471,7 +472,7 @@ def _signins(home: Path, zones: list[Path] = (), later: bool = False) -> list[Pa
     named = [Path(x) for v in _ACCOUNT_VARS for x in os.environ.get(v, "").split(os.pathsep) if os.path.isabs(x)] + [Path(os.environ.get(v) or "/nope", n) for v, ns in _ACCOUNTS_IN.items() for n in ns]
     found += [p for p in map(_real, named) if not _of_project(p, home, zones) and _can_hide(p, home)]
     if later:
-        found += [at / "a new key" for at in seen]
+        found += [at / NEW_KEY for at in seen]
     sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), *(home / ".gnupg" / f"S.{x}" for x in ("gpg-agent.ssh", "gpg-agent.browser", "scdaemon", "dirmngr"))]
     return [p for p in dict.fromkeys(_real(p) for p in (*found, *sockets)) if later or _exists(p)]
 
@@ -670,8 +671,9 @@ def _caches(home: Path, again: list[Path] = (), zones: list[Path] = ()) -> list[
     return out + [w for p in again if _in(p, at) for w in ("--bind" if p in zones else "--ro-bind", str(p), str(p))]
 
 
-def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, command: str = "", scratch: bool = False) -> tuple[list[str], list[str]]:
-    """bwrap's options before and after the ones that open the writable folders. `tmp`: mentat's scratch folder."""
+def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, command: str = "", scratch: bool = False, later: set[str] | None = None) -> tuple[list[str], list[str]]:
+    """bwrap's options before and after the ones that open the writable folders. `tmp`: mentat's scratch folder. `later` gets the
+    places where the person can make a sign-in."""
     own = [Path(cwd), *map(Path, zones)]
     real_tmp = not scratch and not any(_in(_TMP, z) for z in own)
     others = [str(d) for d in _other_homes(home) if not any(_in(z, d) for z in own)]
@@ -731,9 +733,11 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", _agents_door(p), str(at))]
     for p, copy in _mixed(home, own):
         back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", copy, str(at))]
+    made = {str(at) for p in (*signins, *(p for x in _MIXED for p in _homes(x, home))) for at in _seen_at(p, seen, home)}
+    if later is not None:
+        later |= made
     if not whole and not (scratch and _in(home, _TMP)):  # a /tmp of its own comes over that one
-        later = [str(at) for p in (*signins, *(p for x in _MIXED for p in _homes(x, home))) for at in _seen_at(p, seen, home)]
-        front, own_folders = _apart(front, {*_targets([*masks, *back]), *later}, home, own)
+        front, own_folders = _apart(front, {*_targets([*masks, *back]), *made}, home, own)
         back += own_folders
     for b in bases:  # a write there must fail, not vanish
         back += ["--remount-ro", b] if not any(_in(Path(b), z) for z in own) else []
@@ -766,7 +770,7 @@ def _apart(front: list[str], covered: set[str], home: Path, own: list[Path]) -> 
         if not any(c.startswith(f"{p}/") for c in covered) or not p.is_dir():
             return ["--ro-bind-try", str(p), str(p)]
         entries = [Path(e.path) for e in os.scandir(p) if e.path not in covered]
-        if str(p / "a new key") in covered:  # a folder with keys is never open as a whole: rather some public ones are missing
+        if str(p / NEW_KEY) in covered:  # a folder with keys is never open as a whole: rather some public ones are missing
             entries = sorted(entries, key=lambda e: (e.suffix == ".pub", e.name))[:300]
         elif len(entries) > left[0] or (p / ".git").exists():  # git doesn't look for its folder across mounts
             return ["--ro-bind-try", str(p), str(p)]
@@ -1402,15 +1406,17 @@ def settle(zones: list[Path], before: set) -> str:
     an editor or the person runs git there next, outside the sandbox. What was turned off, in a sentence."""
     key = tuple(map(str, zones))
     before = ROOM.pending.get(key, before)  # a program that ran on can have made one since then
-    room = ROOM.proc
-    off = ROOM.found + _surely(lambda: _settle(zones, before))
+    from .holds import HOLDS
+    earlier, room = [*HOLDS.mend(), *ROOM.found], ROOM.proc
     ROOM.found = []
+    off = _surely(lambda: _settle(zones, before))
     ended = ROOM.proc is not room
     if off and ROOM.left():
         ended = True
         ROOM.end()
     if ended:  # what ran until now could have set it again
         off += _surely(lambda: _settle(zones, before))
+    off = earlier + off
     if ROOM.left():
         ROOM.pending[key] = before
     else:
@@ -1418,7 +1424,10 @@ def settle(zones: list[Path], before: set) -> str:
     _untell(key)
     _take_back()
     mine, ROOM.ended = ROOM.ended, False
-    said = mine or ended and off  # without either, they ended for something else, such as text from outside that the chat read
+    changed, HOLDS.ended = HOLDS.ended, ""
+    if changed and not off:
+        return f"{changed}, so mentat ended what ran in the sandbox. Start it again if it is needed."
+    said = mine or changed or ended and off  # without either, they ended for something else, such as text from outside that the chat read
     if not off:
         return ("mentat ended the programs that commands left running: one could have changed a repository while mentat looked after it. "
                 "Start them again if they are needed.") if said else ""
@@ -1582,6 +1591,8 @@ def git_words(args: tuple, cwd: Path | str, scratch: Path | None = None) -> list
     name = args[i] if i < len(args) else ""
     words = [*args[:i + 1], *(["--ignore-submodules=dirty"] if name in ("status", "diff") else []), *args[i + 1:]]
     if not ROOM.busy() and not others(top):
+        from .holds import HOLDS
+        ROOM.found += HOLDS.mend() if ROOM.pending else []
         _settle_rest()
         return ["git", *words]
     own = next(iter(git_folders(top, Path.home())), top / ".git")
@@ -1883,7 +1894,7 @@ class _Room:
     """The list of programs that this mentat's commands share, so a server from one command is there for the next."""
 
     def __init__(self) -> None:
-        self.lock, self.proc, self.pid, self.failed = threading.Lock(), None, 0, False
+        self.lock, self.proc, self.pid, self.failed, self.up = threading.Lock(), None, 0, False, False
         self.pending: dict[tuple, set] = {}  # the repositories there were before a command whose programs ran on
         self.notes: dict[tuple, tuple[Path, int, set]] = {}  # for the person's other mentats: the file, its lock, the threads that use it
         self.found: list[str] = []  # turned off since, not said yet
@@ -1963,6 +1974,7 @@ class _Room:
         if cut:
             from .roomnet import RoomNet
             self.closed, self.net = True, RoomNet([*without_signins(), self.nsenter, "-t", str(self.pid), "-U", "-n", "--preserve-credentials", "--"], self.pid, lambda: None if self.alone else [s for f in list(self.sites.values()) for s in f()])
+        self.up = True
 
     def left(self) -> bool:
         """Whether a program that a command left behind still runs: the room's first program took it over."""
@@ -1991,10 +2003,15 @@ class _Room:
         return False
 
     def end(self) -> None:
+        first = self.proc
+        if self.up and first is not None:  # at once: the lock can be held while a command starts
+            with contextlib.suppress(OSError, ValueError):
+                first.stdin.close()
         with self.lock:
             self.close()
 
     def close(self) -> None:
+        self.up = False
         if self.net:
             self.net.close()
             self.net = None
