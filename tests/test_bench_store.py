@@ -105,7 +105,9 @@ def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
 def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     text = (ROOT / ".github/workflows/evals.yml").read_text()
     assert "run-name: \"${{ inputs.run }} (${{ inputs.pr && format('PR {0}, ', inputs.pr) }}up to $${{ inputs.cap }})\"" in text
-    script = textwrap.dedent(text.split("- name: At most $5 for a pull request, or $10 in 24 hours")[1].split("run: |")[1].split("\n", 1)[1].split("      - name:")[0])
+    script = textwrap.dedent(text.split("- name: At most $5 for a pull request, or $20 in 24 hours")[1].split("run: |")[1].split("\n", 1)[1].split("      - name:")[0])
+    assert script.count("limit=20 ") == 1
+    script = script.replace("limit=20 ", "limit=10 ")  # counted out below with runs of $1
     (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *actions/runs/*/jobs?filter=all*) id=${2#*actions/runs/}; jq "$4" "$RUNS-${id%%/*}" ;;\n*evals.yml/runs*created=%3E%3D"$SINCE"*T*Z) cat "$RUNS" ;;\n*pulls/7) echo 2025-01-02T03:04:05Z ;; *pulls/9) case "$4" in *'"open"'*) ;; *) echo 2025-01-02T03:04:05Z ;; esac ;; --paginate) case "$3" in *pulls/[79]/commits*) echo aaa; echo bbb ;; *) exit 1 ;; esac ;; *) exit 1 ;; esac\n')
     (tmp_path / "gh").chmod(0o755)
     (tmp_path / "sleep").write_text("#!/bin/sh\n")
@@ -136,7 +138,7 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     assert allowed(full) and not allowed(full, pr="7") and allowed(full[1:], pr="7")  # its $5 is its own
     assert allowed(["a (up to $1)", "a (PR 77, up to $1)", "a (PR 7, up to $1) (up to $1)"] * 5, pr="7")
     assert allowed(["a (PR 7, up to $9)"] * 4, pr="7") and not allowed([], pr="9")  # a refused typo counts $1; closed: refused
-    assert "[[ $PR =~ ^([1-9][0-9]*)?$ ]] ||" in text and "pull-requests: read " in text  # 07 would land in the shared $10
+    assert "[[ $PR =~ ^([1-9][0-9]*)?$ ]] ||" in text and "pull-requests: read " in text  # 07 would land in the shared daily limit
     ten = ["a (up to $1)"] * 10
 
     def ended(conclusion, *jobs, status="completed"):  # ten runs, and how its step that rents ended in each try

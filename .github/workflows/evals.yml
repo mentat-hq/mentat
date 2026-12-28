@@ -9,7 +9,7 @@ on:
       run: {description: "Run name: small letters, digits, dashes", required: true}
       what: {description: "What runs", type: choice, options: [install-test, tasks, decision-test], default: install-test}
       code: {description: "Code to test: a branch or full commit, merged or not", default: main}
-      pr: {description: "Pull request the code is on: its evals share $5 in total. Empty: $10 a day for all others"}
+      pr: {description: "Pull request the code is on: its evals share $5 in total. Empty: $20 a day for all others"}
       only: {description: "tasks: ids, comma-separated, at most 7"}
       plan: {description: "decision-test: its plan, bench/ladder/NAME.py in that code"}
       tier: {description: "Card", type: choice, options: [low, 4060ti, "3090", high, "5090", cores], default: low}
@@ -76,13 +76,13 @@ jobs:
           echo "testing $CODE at $commit"
           sudo apt-get update -qq && sudo apt-get install -y -qq age zstd rsync >/dev/null
           uv tool install -q vastai==1.15.1 --exclude-newer 2026-12-20  # the date pins what it depends on, too
-      - name: At most $5 for a pull request, or $10 in 24 hours
+      - name: At most $5 for a pull request, or $20 in 24 hours
         env:
           GH_TOKEN: ${{ github.token }}
         run: |  # adds up what earlier runs were allowed to cost, not what they did cost; a run without a readable cap counts as $1
           [ "$GITHUB_RUN_ATTEMPT" = 1 ] || { echo "a re-run isn't counted: start a new run"; exit 1; }
           sleep 60  # runs started moments ago may not be in GitHub's list yet; if this one still isn't, it can't count
-          limit=10 since=$(date -u -d '24 hours ago' +%FT%TZ)
+          limit=20 since=$(date -u -d '24 hours ago' +%FT%TZ)
           if [ -n "$PR" ]; then  # wrong: refused, since later runs count this one where its title says
             limit=5 since=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open").created_at')
             [ -n "$since" ] || { echo "pull request $PR is not open"; exit 1; }
