@@ -117,6 +117,7 @@ class Chat:
         self.keyed = self.told = self.opened = 0.0  # the last key, the last "here" sent, when the question took the row
         self.missing = False                # the chat to go on with could not be opened
         self.failed: BaseException | None = None
+        self.serving: threading.Thread | None = None
         self._steers = 0
         self.once = False                   # leave after the first task
         self.away_from = 0.0                # when the first of several runs in a row began
@@ -773,7 +774,8 @@ class Chat:
                 if task and len(self.agent.messages) < 2:   # it could not be opened: the message is not for a new chat
                     self.missing = True
                     return self._leave()
-            threading.Thread(target=self._serve, daemon=True).start()
+            self.serving = threading.Thread(target=self._serve, daemon=True)
+            self.serving.start()
             if task and task.startswith("/"):
                 self.command(task)
                 self._once()
@@ -789,7 +791,8 @@ class Chat:
             pass
         finally:
             screen.close()
-        self.send(type="quit")
+            self.send(type="quit")
+            stopping.leave(self.agent, self.conductor, self.serving)
         if self.failed:
             raise self.failed
         return int(self.missing)

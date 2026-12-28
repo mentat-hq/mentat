@@ -389,7 +389,10 @@ def install_self(r: Runner, source: str | None = None) -> bool:
         p for p in os.environ.get("PATH", "").split(os.pathsep)
         if p and Path(p).resolve() != bin_dir
     )
-    r.run([uv_bin, "tool", "update-shell"], check=False, env={"PATH": stripped})
+    shell = r.run([uv_bin, "tool", "update-shell"], check=False, capture=True, env={"PATH": stripped})
+    said = " ".join((shell.stderr or "").split()) if shell and shell.returncode else ""
+    if said and "already up-to-date" not in said:  # uv calls it an error when an earlier install did it
+        warn(f"your terminal may not find the mentat command: {said}")
     if r.dry_run:
         return True
     rc = 0 if res is None else res.returncode
@@ -644,6 +647,8 @@ def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) 
     if r.dry_run:
         r.run([*install, f"mentat-{version}-py3-none-any.whl"])
         return 0
+    if back:
+        from . import starter  # now: after the install its file is the older version's
     was = release.mark(__version__) if release.installed() else "-"
     print(f"  {'Going back from' if back else 'Updating'} mentat {__version__} to {version}", flush=True)
     try:
@@ -656,7 +661,6 @@ def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) 
         return 1
     env = {k: v for k, v in os.environ.items() if k != release.FROM}
     if back:
-        from . import starter
         release.left(__version__)
         starter.forget()  # the older one makes its own, maybe under other names
     else:
@@ -958,7 +962,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
         if args.task:
             print(orch.run(args.task))
             if args.once or not sys.stdin.isatty():
-                return 0
+                return 130 if orch.was_cancelled else 0
         while True:
             try:
                 line = input("\nmentat (orchestrator)> ").strip()

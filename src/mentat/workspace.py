@@ -164,6 +164,21 @@ def add_commit_trailer(command: str, who: str) -> str:
     return re.sub(GIT + r"\s+commit\b", lambda m: m.group(0) + " --trailer " + shlex.quote(f"Co-Authored-By: {who}"),
                   command, count=1)
 
+_CREDIT = r"Co-Authored-By: mentat(?: \([^()\"'\\\n]*\))? <[^<>\"'\\\n]*>"   # mentat's own, not a person of that name
+_MADE_UP_CREDIT = re.compile(rf"""\s+(?:-m|--message|--trailer)[ =]?(["']){_CREDIT}\1(?=\s|$)|\n\s*{_CREDIT}(?=\s*(?:["'\n]|$))""", re.I)
+_HAS_MESSAGE = re.compile(r"\s(?:-[a-zA-Z]*[mFC](?![a-zA-Z])|--(?:message|file|amend|reuse-message|no-edit)(?![a-zA-Z-]))")
+
+
+def without_credit(command: str) -> str:
+    """Credit lines are switched off: a commit without the one that the model wrote by itself. One with no other message stays."""
+    if not (m := re.search(GIT + r"\s+commit\b", command)):
+        return command
+    if re.search(r">[^&\n]*<<|<<[^\n]*>", command[m.end():]):
+        return command   # a file written after the commit may hold the line on purpose
+    rest = _MADE_UP_CREDIT.sub("", command[m.end():])
+    return command[:m.end()] + rest if _HAS_MESSAGE.search(rest) else command
+
+
 _LINE_NO_RX = re.compile(r"^ *\d+(?: |$)")
 
 _SHOWING_RX = re.compile(r"^\.\.\.\(showing lines \d+-\d+ of \d+")
@@ -1383,8 +1398,7 @@ class Workspace:
             uv_note = ("\n(mentat ran python as `uv run python`: this is a uv project, so its code and packages "
                        "import without PYTHONPATH.)") if uv_cmd != command else ""
             command = uv_cmd
-            if self.attribution:
-                command = add_commit_trailer(command, self.attribution)
+            command = add_commit_trailer(command, self.attribution) if self.attribution else without_credit(command)
             self.ui.force_card = _ask
             if self.access:
                 self.access.runs_in = self.root
@@ -1469,36 +1483,39 @@ class Workspace:
             beat = getattr(self.ui, "heartbeat", None)
             # A command inside its own timeout isn't a stall, however quiet (#315): the conductor's watchdog reads this.
             self.ui.command_deadline = start + limit
-            why = ""
-            while True:
-                try:
-                    line = lines.get(timeout=0.25)
-                except queue.Empty:
-                    line = ""
-                if line is None:
-                    break
-                if line:
-                    chunks.append(line)
-                    stripped = line.rstrip()
-                    if stripped and len(chunks) <= 40:
-                        shown = self.access.mask(stripped) if self.access else stripped
-                        self.ui.info("  " + shown[:140])
-                    elif stripped and len(chunks) <= 5000 and hasattr(self.ui, "tool_output"):
-                        self.ui.tool_output((self.access.mask(stripped) if self.access else stripped)[:300])
-                now = time.monotonic()
-                if self.cancel is not None and self.cancel.is_set():
-                    why = "stopped"
-                    break
-                if self.retry is not None and self.retry.is_set():
-                    self.retry.clear()
-                    why = "retry"
-                    break
-                if now - start > limit:
-                    why = "timeout"
-                    break
-                if beat and now >= next_beat:
-                    next_beat = now + HEARTBEAT_SECONDS
-                    beat({"what": "command", "elapsed": int(now - start), "limit": limit, "lines": len(chunks)})
+            why, left = "", None
+            try:
+                while True:
+                    try:
+                        line = lines.get(timeout=0.25)
+                    except queue.Empty:
+                        line = ""
+                    if line is None:
+                        break
+                    if line:
+                        chunks.append(line)
+                        stripped = line.rstrip()
+                        if stripped and len(chunks) <= 40:
+                            shown = self.access.mask(stripped) if self.access else stripped
+                            self.ui.info("  " + shown[:140])
+                        elif stripped and len(chunks) <= 5000 and hasattr(self.ui, "tool_output"):
+                            self.ui.tool_output((self.access.mask(stripped) if self.access else stripped)[:300])
+                    now = time.monotonic()
+                    if self.cancel is not None and self.cancel.is_set():
+                        why = "stopped"
+                        break
+                    if self.retry is not None and self.retry.is_set():
+                        self.retry.clear()
+                        why = "retry"
+                        break
+                    if now - start > limit:
+                        why = "timeout"
+                        break
+                    if beat and now >= next_beat:
+                        next_beat = now + HEARTBEAT_SECONDS
+                        beat({"what": "command", "elapsed": int(now - start), "limit": limit, "lines": len(chunks)})
+            except BaseException as e:   # Ctrl+C: the command has its own session and would go on
+                why, left = "stopped", e
             self.ui.command_deadline = None
             if why:
                 _kill_tree(proc)
@@ -1514,6 +1531,8 @@ class Workspace:
             for i, p in mine.items():   # a formatter's changes are mentat's own, so they don't stop an undo
                 if i in self.undo_raw:
                     self.undo_raw[i] = (self.undo_raw[i][0], _on_disk(p))
+            if left is not None:
+                raise left
             if why == "retry":
                 tail = "".join(chunks).strip()[-1500:]
                 return (f"INTERRUPTED after {int(time.monotonic() - start)} seconds: the step was retried because it "

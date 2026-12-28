@@ -44,7 +44,6 @@ SNAP = Path("/snap/bin/chromium")  # Ubuntu's Chromium
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable")
 X11 = "127.0.0.1__mentat"  # the browser's name for mentat's window there: the address that `open_window` gives it
 HIDE = "NoDisplay=true\n"
-PROC = Path("/proc")
 SUDO = "Run this without sudo: mentat's app entry and its start belong to your own account"
 
 
@@ -131,27 +130,16 @@ def _kept() -> bool | None:
 
 
 def _on_x11() -> bool:
-    """Whether the snap's next window is an X11 one. The Chromium that runs decides, since it also makes mentat's window: a
-    launcher can start it for X11 on a Wayland desktop. When none runs it stays as it was, because a pin is one file's."""
-    kinds = set()
-    for file in PROC.glob("[0-9]*/cmdline"):
-        try:
-            line = file.read_bytes() if file.parent.stat().st_uid == os.getuid() else b""
-        except OSError:
-            continue  # it ended meanwhile
-        if line.startswith(b"/snap/chromium/"):
-            kinds.update(re.findall(rb"--ozone-platform=(x11|wayland)\b", line))
-    if len(kinds) == 1:
-        return kinds == {b"x11"}
+    """Whether mentat's next window is an X11 one: only where the desktop has no Wayland."""
     env = screen()
-    return bool(env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY") or _kept())
+    return bool(env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY"))
 
 
 def _entries(mentat: Path, x11: bool | None = None) -> dict[Path, str]:
     """The entry in the app menu. The dock finds it by the name of mentat's window, which is the entry's file name on Wayland
     and its StartupWMClass on X11. Ubuntu's dock refuses a StartupWMClass for a window of the Chromium snap, unless the entry
     starts the snap itself, but not a file name. So there each name has its file, and the one not in use is hidden. The dock
-    pins no hidden entry. `x11`: which one to show, else as it is: a repair from another terminal must not end a pin."""
+    pins no hidden entry. `x11`: which one to show, else as it is: a repair from a terminal without the desktop must not end a pin."""
     text, files = _entry(mentat), [_file(_wayland()), _file(X11)]
     if not _snap():
         return {files[0]: text + f"StartupWMClass={X11}\n"}
@@ -174,6 +162,21 @@ Keywords=AI;agent;code;chat;
 """
 
 
+def _repin(shown: str) -> None:
+    """GNOME's dock drops a pin whose entry got hidden or went away. So a pin of mentat's follows to the entry that shows now."""
+    pins, env = ["org.gnome.shell", "favorite-apps"], screen()
+    try:
+        had = subprocess.run(["gsettings", "get", *pins], capture_output=True, text=True, timeout=5, env=env, check=False).stdout.strip()
+        now = had
+        for old in {_file(X11).name, _file(f"chrome-{X11}-Default").name, _file(f"msedge-{X11}-Default").name} - {shown}:
+            if f"'{shown}'" not in now:
+                now = now.replace(f"'{old}'", f"'{shown}'")
+        if now != had:
+            subprocess.run(["gsettings", "set", *pins, now], capture_output=True, timeout=5, env=env, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        pass  # no GNOME: nothing to keep
+
+
 def install(wsl: bool, x11: bool | None = None) -> list[str]:
     """Put the entry in place, or repair it. Says what happened, never raises. `x11`: as in `_entries`."""
     mentat = program()
@@ -190,6 +193,7 @@ def install(wsl: bool, x11: bool | None = None) -> list[str]:
             old.unlink()
         _icon().parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ICONS / "mentat.svg", _icon())
+        _repin(next(file.name for file, text in entries.items() if HIDE not in text))
     except (OSError, ValueError) as e:
         return [f"No app entry: {e}. `mentat web` in a terminal opens the page too"]
     return ['mentat is in your app menu: search for "mentat"']
@@ -218,6 +222,7 @@ def remove(wsl: bool) -> list[str]:
             said.append("Your own services may still start before you log in. To end that: loginctl disable-linger")
     if (pid := _page()) and _stop(pid):
         said.append("mentat's page is stopped")
+    said += filter(None, map(_drop, _windows()))
     if forget():
         _icon().unlink(missing_ok=True)
         said.append("mentat is out of your app menu")
@@ -285,7 +290,10 @@ $q = [string][char]34;
 try { Start-Process msedge -ArgumentList ('--app=' + $v.address), ('--user-data-dir=' + $q + $dir + $q), '--no-first-run', '--no-default-browser-check' -ErrorAction Stop }
 catch { Start-Process $v.address -ErrorAction Stop }
 """
-SCHEMES = {"computer": 0, "light": 1, "dark": 2}  # as Edge numbers them
+SCHEMES = {"computer": 0, "light": 1, "dark": 2}  # as Chromium and Edge number them
+# mentat's window asks for no keyring password (it saves none), shows no first questions and downloads nothing for itself.
+QUIET = ("--password-store=basic", "--no-first-run", "--no-default-browser-check", "--disable-component-update", "--disable-background-networking", "--disable-sync")
+BARS = {"dark": "#191a1b", "light": "#ebe5da"}  # the page's own colours: --vscode-sideBar-background in page/theme.css
 # Windows lets a program take the front only if it had the last input: hence an empty mouse event, which moves and clicks nothing.
 # Without it the browser stayed behind mentat's window in 8 of 12 tries, with it in 0 of 15.
 LINK = r"""
@@ -632,6 +640,64 @@ def has_screen(env: dict[str, str]) -> bool:
     return bool(env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"))
 
 
+def _windows() -> list[Path]:
+    """The browser's folder for mentat's window alone, for the Chromium snap, which may write only below its own, and for others."""
+    return [Path.home() / "snap/chromium/common/mentat", Path.home() / ".local/share/mentat/window"]
+
+
+def _window() -> Path:
+    return _windows()[not _snap()]
+
+
+def _drop(folder: Path) -> str:
+    """Take such a folder away. Says so if a window is open in it: its browser would write it anew."""
+    try:
+        os.kill(int(os.readlink(folder / "SingletonLock").rpartition("-")[2]), 0)  # "computer-pid", there while the browser runs
+    except (OSError, ValueError, OverflowError):
+        shutil.rmtree(folder, ignore_errors=True)
+    return f"A folder of mentat's window is still there, since the window is open: {folder}" if folder.exists() else ""
+
+
+def _swap(file: Path, text: str) -> None:
+    """In one step, also when mentat is started twice at once: the browser never reads half a file."""
+    new = file.with_name(f"{file.name}.{secrets.token_hex(4)}")
+    try:
+        new.write_text(text, encoding="utf-8")
+        os.replace(new, file)
+    finally:
+        new.unlink(missing_ok=True)
+
+
+def _dress(folder: Path) -> list[str]:
+    """Give the window's title bar mentat's theme and colour. On Wayland the browser draws it, in the desktop's colours unless
+    told otherwise, and ignores the page's. On X11 the desktop draws it, and nothing here changes that (tried with Ubuntu's
+    mutter 46). A theme of the browser's own has the exact colour, and Chromium takes one from its command line. Chrome doesn't:
+    there the bar is only dark or light. The browser reads this when its first window opens. Gives back what the command line needs."""
+    theme = settings.load()["theme"]
+    scheme, bar = SCHEMES.get(theme, 2), folder / "bar"
+    file = folder / "Default" / "Preferences"
+    try:
+        had = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        had = {}
+    new = had if isinstance(had, dict) else {}  # the window's place and size are in there too
+    for part, colours in (("browser", {"color_scheme": scheme, "color_scheme2": scheme, "is_grayscale2": True}), ("extensions", {"system_theme": 0})):
+        new[part] = {**(new[part] if isinstance(new.get(part), dict) else {}), "theme": colours}
+    try:
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        file.parent.mkdir(exist_ok=True, mode=0o700)
+        _swap(file, json.dumps(new))
+        if theme not in BARS:  # as the desktop's, which only the browser can follow
+            return []
+        colour = [int(BARS[theme][n:n + 2], 16) for n in (1, 3, 5)]
+        bar.mkdir(exist_ok=True)
+        _swap(bar / "manifest.json", json.dumps({"manifest_version": 3, "name": "mentat", "version": "1", "theme": {
+            "colors": dict.fromkeys(("frame", "frame_inactive", "toolbar"), colour)}}))
+    except OSError:
+        return []  # a bar in another colour is no reason to open no window
+    return [f"--load-extension={bar}"]
+
+
 def open_window(address: str, wsl: bool) -> bool:
     """Open the page in a window of its own, or as a tab where there is only another browser. True once a browser has
     fetched it (on Windows: once one was started)."""
@@ -646,14 +712,15 @@ def open_window(address: str, wsl: bool) -> bool:
     env = screen()
     if not has_screen(env):
         return False
-    app, x11 = _browser(), _snap() and _on_x11()
+    app, x11 = _browser(), _on_x11()
     if _made() and (not installed(False) or _snap() and _kept() != x11):
         install(False, x11)  # another browser or kind of window since: the dock knows it by another name
     with _Once(address) as once:
         threading.Thread(target=once.serve_forever, args=(0.05,), daemon=True).start()
         here = f"http://127.0.0.1:{once.server_port}/mentat?{once.token}"
         try:
-            for cmd in ([app, *["--ozone-platform=x11"] * x11, f"--app={here}"] if app else [], ["xdg-open", here]):
+            own = [f"--ozone-platform={'x11' if x11 else 'wayland'}", f"--user-data-dir={_window()}", *QUIET, *_dress(_window())] if app else []
+            for cmd in ([app, *own, f"--app={here}"] if app else [], ["xdg-open", here]):
                 if cmd and shutil.which(cmd[0]) and _fetched(cmd, env, once):
                     return True
         finally:
@@ -662,10 +729,18 @@ def open_window(address: str, wsl: bool) -> bool:
 
 
 def open_link(url: object) -> None:
-    """A link of the page in Windows' own browser: mentat's window has none of the person's sign-ins."""
+    """A link of the page in the person's usual browser: mentat's window has none of their sign-ins."""
     if not isinstance(url, str) or len(url) >= 8000 or not re.fullmatch(r"(?i)https?://[!#-;=?-~]+", url):
         raise ValueError("that is no web address")
-    _powershell(LINK, url)
+    if detect_os() == "wsl":
+        _powershell(LINK, url)
+        return
+    if not has_screen(env := screen()):
+        raise ValueError("no desktop is open on the computer that mentat runs on")
+    try:
+        subprocess.Popen(["xdg-open", url], cwd="/", env=env, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        raise ValueError(f"xdg-open doesn't start ({e.strerror})") from None
 
 
 def _fetched(cmd: list[str], env: dict[str, str], once: _Once) -> bool:

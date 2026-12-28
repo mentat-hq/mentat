@@ -1,5 +1,8 @@
 """The chat without the input box (plain.py), as a pipe uses it."""
 import io
+import json
+import time
+from pathlib import Path
 
 import pytest
 
@@ -31,3 +34,36 @@ def test_a_terminal_without_codes_gets_no_colour(monkeypatch):
     monkeypatch.setenv("TERM", "dumb")
     monkeypatch.delenv("NO_COLOR", raising=False)
     assert not agent.TerminalUI().color
+
+
+def test_ctrl_c_ends_the_command_and_keeps_the_chat_in_order(tmp_path, monkeypatch):
+    """The command has its own session, so Ctrl+C doesn't reach it by itself (#1215)."""
+    ui, said = agent.TerminalUI(color=False, allow=["sleep"]), []
+    ui.auto_edit = True
+    ui.approve_command = lambda *a, **k: True
+    a = agent.Agent(tmp_path, "m", ui, session_file=tmp_path / "s.json")
+    pid = tmp_path / "pid"
+    calls = [{"function": {"name": "run_command", "arguments": {"command": f"sh -c 'sleep 60 & echo $! > {pid}; echo up; wait'"}}}]
+    monkeypatch.setattr(a, "chat", lambda: {"role": "assistant", "content": "", "tool_calls": calls})
+
+    def info(text):
+        said.append(text)
+        if text.strip() == "up":
+            raise KeyboardInterrupt
+    monkeypatch.setattr(ui, "info", info)
+    monkeypatch.setattr("sys.stdin", io.StringIO("go\n"))
+    assert plain.repl(a) == 0 and said[-1] == "\n(stopped)"
+    until = time.monotonic() + 5
+    while _runs(int(pid.read_text())):
+        assert time.monotonic() < until, "the command goes on"
+        time.sleep(0.02)
+    saved = json.loads((tmp_path / "s.json").read_text())
+    assert [m["role"] for m in saved[-3:]] == ["assistant", "tool", "assistant"]
+    assert "cancelled" in saved[-2]["content"] and "Stopped by the person" in saved[-1]["content"]
+
+
+def _runs(pid):
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False

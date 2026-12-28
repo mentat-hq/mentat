@@ -27,7 +27,7 @@ from . import plan as plan_mod
 from . import modes as modes_mod
 from . import worktree as worktree_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, runlog
+from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
 from . import steer as steer_mod
 from .requestchat import RequestInChat, ask, saved_message
 from . import banner
@@ -1304,7 +1304,7 @@ class Agent:
         mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
         unlocked = getattr(getattr(getattr(self, "ws", None), "ui", None), "hands_off", None)
         if unlocked:
-            mode += HANDS_OFF_MODE.format(folders=", ".join(str(z) for z in unlocked))
+            mode += HANDS_OFF_MODE.format(folders=", ".join(str(z) for z in unlocked)) + other_agents.how_to_ask(self.ws.ui)
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode, sums=sums_note(self.model),
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
@@ -1619,7 +1619,7 @@ class Agent:
         _record_historic(self.model, tool_calls=1)
         allowed = {t["function"]["name"] for t in self.tools()}
         if name not in allowed:
-            return f"error: [fix-arg] no tool named {name}. Tools: {', '.join(sorted(allowed))}"
+            return f"error: [fix-arg] no tool named {name}{' in Ask mode, which only reads' if self.plan else ''}. Tools: {', '.join(sorted(allowed))}"
         spec = next((t for t in self.tools() if t["function"]["name"] == name), None)
         required = list(spec["function"]["parameters"].get("required", [])) if spec else []
         missing = [k for k in required if args.get(k) is None]
@@ -1979,7 +1979,7 @@ class Agent:
             out = self._run(task, images)
             end = trace_mod.end_of(out)
             return skipped.ends(self, out)
-        except Cancelled:
+        except (Cancelled, KeyboardInterrupt):  # Ctrl+C in the plain terminal chat
             self.was_cancelled, end = True, "cancelled"
             return self._after_cancel()
         finally:
@@ -2138,7 +2138,7 @@ class Agent:
                     reply["content"] = empty
                     if not isinstance(self.ui, JsonUI):
                         self.ui.say(empty + "\n")
-                if nudges < MAX_NUDGES and (cut_off or (not planned and announces_action(reply["content"]))):
+                if nudges < MAX_NUDGES and (cut_off or (not planned and announces_action(reply["content"]) and announces_action(skipped.rest_of(self.ui, reply["content"])))):
                     nudges += 1
                     self.ui.info("(reply was cut off; continuing)" if cut_off else "(continuing: it said what it would do but didn't do it)")
                     self.messages.append({"role": "user", "content": CONTINUE_CUT if cut_off else NUDGE})
@@ -2385,10 +2385,9 @@ class JsonUI(TerminalUI):
                 except json.JSONDecodeError:
                     continue
                 kind = msg.get("type")
-                if self.run_log.heard(msg, self, agent):
+                if self.run_log.heard(msg, self, agent) or skipped.heard(self, msg):
                     continue
-                if skipped.heard(self, msg):
-                    continue
+                modes_mod.heard(self, orchestrator, msg)
                 if kind == "cancel":
                     if stopping.press(agent, orchestrator):
                         q.put({"type": "_wake"})
@@ -2820,7 +2819,6 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             ui.run_log.started(msg, ui, agent)
             try:
                 if orchestrator is not None:
-                    orchestrator.plan_only = agent.plan
                     req_text = text or "Inspect this image."
                     user_entry = ask(agent, orchestrator, msg, req_text, images)
                     if msg.get("_stopped"):
@@ -2836,7 +2834,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
                     try:
                         reply, worker_running = orchestrator.submit(req_text, images=images, on_done=said.done,
                                                                    on_start=said.react, on_note=said.note,
-                                                                   stops=msg.get("_stops"))
+                                                                   stops=msg.get("_stops"), plan=lambda: agent.plan)
                     except Cancelled as e:
                         said.stopped(str(e))
                         continue

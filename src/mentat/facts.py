@@ -85,6 +85,7 @@ _URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
 _ALL_TESTS = re.compile(r"\b(?:all|full|whole|entire|every|suite)\b", re.I)
 _REAL_TESTS = re.compile(r"test|build|prepush|uicheck|\bmake check", re.I)   # a check that can back "tests pass"
 _LOOKING = re.compile(r"\s*(?:cd|ls|pwd|git|mkdir|cp|mv|rm|chmod|touch|which|echo|cat|head|tail)\b|\s*$")   # shows that nothing was tried
+_ELSEWHERE = re.compile(r"\b(?:CI|GitHub|workflow|pipeline|logs?|PR|pull request|run #?\d+)\b", re.I)   # whose tests: a run that a command looked at
 _SAW = re.compile(r"\b(?:verified|confirmed)\b", re.I)
 _NAMES_TESTS = re.compile(r"\b(?:tests?|pytest|build)\b", re.I)
 _MARKER = re.compile(r"\s*(?:(?:[-*+]|\d+[.)])\s+|>\s*)*")   # what stands before a line's first sentence
@@ -134,6 +135,25 @@ def _ok(actions: list[dict], rx: str) -> list[dict]:
             and re.search(rx, str(a.get("what", "")))]
 
 
+def _branches(root: Path, actions: list[dict]) -> dict:
+    """The branch and its commits that are only on this computer. In a chat with several projects: of those that git worked in."""
+    of = links.of(root)
+    worked = "\n".join(str(a.get("what", "")) for a in _ok(actions, GIT + r"\s+(?:commit|push)\b"))
+    named = [p for name, p in of.items() if re.search(rf"(?:\bcd|\s-C)\s+[\"']?(?:\S*/)?{re.escape(name)}(?![\w.-])", worked)]
+    names, upstream, unpushed = [], False, 0
+    for project in named or list(of.values()) or [root]:
+        code, branch = _git(project, "rev-parse", "--abbrev-ref", "HEAD")
+        if code:
+            continue
+        names.append(branch)
+        code, n = _git(project, "rev-list", "--count", "@{u}..HEAD")
+        if code and of and _git(project, "remote")[1]:  # never pushed: with one project "not pushed" says it all, with several another one's push would hide it
+            code, n = _git(project, "rev-list", "--count", "HEAD", "--not", "--remotes")
+        upstream |= code == 0
+        unpushed += int(n) if code == 0 and n.isdigit() else 0
+    return {"branch": "`, `".join(dict.fromkeys(names)), "upstream": upstream, "unpushed": unpushed}
+
+
 def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] | None = None,
            reverts: list[dict] | None = None, asked: str = "") -> dict:
     """Everything the report may state, from the action log, the undo list, the files on disk and git."""
@@ -177,15 +197,11 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
            "auto_merge": bool(_ok(actions, r"\bgh\s+pr\s+merge\b.*--auto")),
            "merged": bool([a for a in _ok(actions, r"\b(?:gh\s+pr\s+merge|git\s+merge)\b") if "--auto" not in a["what"]]),
            "branch": "", "upstream": False, "unpushed": 0}
-    code, branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
-    if code == 0:
-        git["branch"] = branch
-        code, n = _git(root, "rev-list", "--count", "@{u}..HEAD")
-        git["upstream"] = code == 0
-        git["unpushed"] = int(n) if code == 0 and n.isdigit() else 0
+    git |= _branches(root, actions)
     ran = sum(1 for a in _ok(actions, r"\S") if not a["what"].startswith("check: ")
               and not all(_LOOKING.match(p) for p in re.split(r"&&|\|\|?|;", a["what"])))
-    return {"asked": asked, "ran": ran, "files": files, "reverted": reverted, "checks": checks, "git": git,
+    looked = bool(_ok(actions, r"\bgh\s+(?:run\s+(?:view|list|watch)|pr\s+(?:checks|view))\b|\b(?:cat|head|tail|grep|less)\s[^|;&]*\.log\b"))
+    return {"asked": asked, "ran": ran, "looked": looked, "files": files, "reverted": reverted, "checks": checks, "git": git,
             "not_run": {k: v for k, v in not_run.items() if k not in checks}}
 
 
@@ -222,6 +238,8 @@ def unbacked(sentence: str, facts: dict) -> str:
             return "some tests failed in the full run (see Checks)"
         if not all(ok for ok, _ in checks.values()):
             return "a check failed (see Checks)"
+        if facts.get("looked") and _ELSEWHERE.search(sentence):
+            return ""
         if facts.get("ran") and _SAW.search(sentence) and not named:
             return ""  # "verified by running the script": a command did run
         if not checks:
