@@ -54,6 +54,7 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
 - Fail fast: start the fix at the first red job, not when the summary job ends. Push once the other jobs
   finished, at most 10 minutes after the first red.
 - 48 hours is the limit for a branch, not an open PR. Unfinished work stays on its pushed branch with no PR.
+  After 7 days without a push the hourly cleanup moves it to `refs/archive/NAME` (scripts/branch_cleanup.py).
 - Size (`scripts/pr_size.py` fails `claude/*` PRs above it, and prints the lines it counts):
   - What counts: added lines that match no removed line in the same PR, whitespace ignored. Deleted and moved lines,
     tests, generated files, lockfiles and snapshots don't count.
