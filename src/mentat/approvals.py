@@ -866,8 +866,8 @@ def free_read(ui, path: str, kind: str) -> bool:
 
 def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool, heres: list[Path]) -> str:
     """Why these words of a command ask although it runs in the sandbox: they name credentials, a .env outside the
-    folders (not for `ls` or `test`, which don't open it), or (unless it only `reads`) a folder the sandbox leaves writable for
-    npm, uv and pip, or one that holds such a folder, like `rm -rf ~`, or a hidden folder that mentat doesn't know.
+    folders (not for `ls` or `test`, which don't open it), or (unless it only `reads`) a folder with the downloads of
+    npm, uv and pip, which the sandbox has its own of, or one that holds such a folder, like `rm -rf ~`, or a hidden folder that mentat doesn't know.
     A .env counts from `heres`, where the command runs."""
     from . import sietch
     acc = getattr(ui, "access", None)
@@ -1250,7 +1250,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
         return "its redirect syntax can't be checked"
     return "" if end_of_command() else stdin_code
 
-# Writable in the sandbox, since npm, uv and pip keep their downloads there.
+# In the sandbox a command has its own ones (sietch._box), so what it does there isn't done to the person's.
 _HOME_CACHES = (".cache", ".npm")
 
 # `git` and `gh` for commands in the sandbox: they stop a push or delete that must ask, however it was written.
@@ -1278,7 +1278,7 @@ def read_guard_log(path: str) -> str:
 def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None, scratch: bool = False,
                  keep: list[Path] = (), env: dict[str, str] | None = None, own: frozenset[str] = frozenset(), apart: bool = False) -> list[str] | None:
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
-    folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
+    folders, a private TMPDIR and caches (npm, uv, pip) of the project's own. Catches what a word check can't see, like a
     script the model just wrote. It doesn't see the person's other folders or programs (sietch.py), except the
     folders in `keep`. `env`: what it starts with, and `own`
     the names that the project sets in it. `apart`: without mentat's terminal, for a caller that starts it on there. None when bwrap isn't installed or can't make namespaces here."""
@@ -1311,8 +1311,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     if tmp:
         argv += _scratch_binds(boxed=True) if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp, "--setenv", "npm_config_logs_dir", f"{tmp}/npm-logs"]  # the usual place opens empty
-    extra = [home / ".npm"]  # ~/.cache is sietch.view's
-    extra += repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
+    extra = repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
     for z in [*zones, *nested, *extra]:
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
@@ -1321,6 +1320,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     argv += [*(["--new-session"] if apart else []), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
     command = f"exec </dev/null\n{command}" if apart else command
     first = 'PATH="$0:$PATH"; export PATH; ' if _guard_ready() else ""
+    first += sietch.links_to_data(front, home)
     if net:
         first += roomnet.java(net.port)
     return argv + ([first + 'exec /bin/sh -c "$1"', str(_GUARD), command] if first else [command])
@@ -1337,16 +1337,16 @@ def sandbox_ready() -> bool:
 _BWRAP_OK: dict[str, bool] = {}
 
 _SANDBOX_TMP: list[str] = []
-_SANDBOX_CACHE: list[str] = []
+_SANDBOX_CACHES: dict[str, list[str]] = {}
 
 def _sandbox_tmp() -> str:
     """mentat's scratch folder: $TMPDIR in the sandbox, and /tmp too in Hands-off (scratch_on). On disk, one per mentat,
     because /tmp is memory on many machines and filled up. It goes when mentat ends."""
     return _own_folder(_SANDBOX_TMP)
 
-def _sandbox_cache() -> str:
-    """The same for ~/.cache. Never inside a folder that a command can write: it could put a link in its place."""
-    return _own_folder(_SANDBOX_CACHE)
+def _sandbox_cache(project: str) -> str:
+    """The same for what no list knows in ~/.cache, one per project. Never inside a folder that a command can write: it could put a link in its place."""
+    return _own_folder(_SANDBOX_CACHES.setdefault(project, []))
 
 def _own_folder(kept: list[str]) -> str:
     if kept and not os.path.isdir(kept[0]):

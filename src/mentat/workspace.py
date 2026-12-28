@@ -5,11 +5,11 @@ import ast
 import contextlib
 import difflib
 import errno
+import functools
 import getpass
 import hashlib
 import json
 import os
-import queue
 import re
 import shlex
 import shutil
@@ -26,6 +26,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
+from .cmdoutput import Output
 from . import bigfile, outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
 from . import private, secretscan
 from . import themecheck
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
 from . import ssh as ssh_mod
 from .cmdrules import GIT
 from .approvals import (auto_zones, ReadOnly, _auto_allowed, _in_scratch, approved_argv, each_command, guard_log, in_hands_off, outside_path, read_guard_log,
-                        runs_most, runs_unasked, sandbox_argv, scratch_for, scratch_note, scratch_path)
+                        runs_most, runs_unasked, sandbox_argv, scratch_for, scratch_note, scratch_path, sandbox_ready)
 
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -948,22 +949,29 @@ class Workspace:
         rg = shutil.which("rg")
         if rg:
             # A line longer than the whole answer is cut by rg: one line can be a file of gigabytes.
-            cmd = [rg, "-n", "--no-heading", "--max-count", "50", "--max-columns", str(MAX_TOOL_OUTPUT), "--max-columns-preview", "-e", pattern, *map(str, (start, *self._linked(start)))]
+            cmd = [rg, "--no-config", "--color", "never", "-n", *([] if start.is_file() else ["-H", "--null"]), "--no-heading", "--max-count", "50", "--max-columns", str(MAX_TOOL_OUTPUT), "--max-columns-preview", "-e", pattern, *map(str, (start, *self._linked(start)))]
             if glob:
                 cmd[1:1] = ["-g", glob]
             try:
-                out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=60).stdout
+                out = subprocess.run(cmd, capture_output=True, timeout=60).stdout.decode(errors="replace").replace("\r\n", "\n")
             except subprocess.TimeoutExpired:
                 return "error: [fix-arg] the search took over 60 seconds and was stopped. Search one file or a smaller folder."
-            lines = out.splitlines(True)
-            closed = {f for f in {ln.split(":", 1)[0] for ln in lines} if not start.is_file() and self._closed_elsewhere(f, start)}
-            out = "".join(ln for ln in lines if ln.split(":", 1)[0] not in closed)
-            return out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)"
+            if not start.is_file():  # a file's name can have a colon in it, so rg ends it with a NUL
+                name, *rest = out.split("\0")
+                out, closed = "", functools.cache(lambda f: self._by_name_only(f, start))
+                for text in rest:
+                    line, _, after = text.partition("\n")
+                    name = name.rstrip("\n").rpartition("\n")[2]  # rg's own words about a binary file stand before it
+                    out += "" if closed(name) else f"{name}:{line}\n".replace(str(self.root) + os.sep, "")
+                    if len(out) > MAX_TOOL_OUTPUT:
+                        break
+                    name = after
+            return (out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)") + self._not_searched(start, glob)
         rx, hits = re.compile(pattern), []
         glob_match = _compile_glob(glob) if glob else None
         files = [start] if start.is_file() else self.walk(start)
         for f in files:
-            if f != start and self._closed_elsewhere(f, start):
+            if f != start and self._by_name_only(f, start):
                 continue
             if glob_match is not None:
                 rel_root = self.rel(f).replace(os.sep, "/")
@@ -993,7 +1001,20 @@ class Workspace:
                 continue
             if len(hits) >= 200:
                 break
-        return "\n".join(hits) or "(no matches)"
+        return ("\n".join(hits) or "(no matches)") + self._not_searched(start, glob)
+
+    def _by_name_only(self, f: str | Path, start: Path) -> bool:
+        """What read_file asks for, a search of the folder above leaves out: credentials and a .env, in the project too."""
+        p = Path(f).resolve()
+        return self.access is not None and (access_mod.is_env_file(Path(f)) or access_mod.is_env_file(p) or self.access.is_secret(p) and not self.access.is_secret(start)
+                                            ) or self._closed_elsewhere(f, start)
+
+    def _not_searched(self, start: Path, glob: str | None) -> str:
+        """A line for a search whose glob is for such files alone, whatever is in them."""
+        name = Path(glob or "").name.rstrip("*?")
+        if self.access is None or start.is_file() or not glob or glob.startswith("!") or not (access_mod.is_env_file(Path(name)) or access_mod._SECRET_NAMES.match(name)):
+            return ""
+        return f"\nnote: {glob} can name files with passwords or keys. A search of a folder leaves those out. Search one by its own path: that asks the person."
 
     def _closed_elsewhere(self, f: str | Path, start: Path) -> bool:
         """Outside the project, a .env, a credentials file, or a private or unknown hidden place: searching or listing the
@@ -1001,7 +1022,7 @@ class Workspace:
         p = Path(f).resolve()
         if self.access is None or self.access.where(p) == "project" or in_hands_off(self.ui, f):
             return False
-        return access_mod.is_env_file(Path(f)) or self.access.is_secret(p) and not self.access.is_secret(start) or not sietch.opens(start, p, self.access.home) and sietch.asks(p, self.access.home)
+        return access_mod.is_env_file(Path(f)) or (self.access.is_secret(p) or sietch.secret_name(p.name)) and not self.access.is_secret(start) or not sietch.opens(start, p, self.access.home) and sietch.asks(p, self.access.home)
 
     def _syntax_note(self, p: Path, content: str) -> str:
         """Instant stdlib syntax check after edits so local models fix typos immediately."""
@@ -1026,11 +1047,15 @@ class Workspace:
                         return f"\nwarning: YAML error on line {i}: tabs are not allowed for indentation"
             except Exception as e:
                 return f"\nwarning: YAML error: {e}"
-        elif p.name == "Caddyfile" and shutil.which("caddy"):
+        elif p.name == "Caddyfile" and shutil.which("caddy") and sandbox_ready():
             try:
-                r = subprocess.run(["caddy", "validate", "--config", str(p)], capture_output=True, text=True, timeout=10)
+                # `caddy validate` also writes files, `adapt` only reads.
+                r = edittx._start([shutil.which("caddy") or "caddy", "adapt", "--config", str(p)], p.parent, dict(os.environ), 10, ui=self.ui, top=self.root, writes=False)
                 if r.returncode != 0:
                     err = (r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else "invalid Caddyfile"
+                    where = re.search(r"(\S+):(\d+)", err)
+                    if where and (p.parent / where[1]).resolve() != p.resolve():
+                        err = f"in {where[0]}, which it imports"
                     return f"\nwarning: Caddyfile error: {err}"
             except (OSError, subprocess.TimeoutExpired):
                 pass
@@ -1511,17 +1536,7 @@ class Workspace:
                     sietch.settle(zones, had)
                 return f"error: [retry] could not start the command: {e}"
             assert proc.stdout
-            lines: queue.Queue = queue.Queue()
-
-            def pump() -> None:  # read on a thread so the deadline holds even when the command prints nothing
-                try:
-                    for ln in proc.stdout:
-                        lines.put(ln)
-                except (OSError, ValueError):
-                    pass
-                lines.put(None)
-
-            threading.Thread(target=pump, daemon=True).start()
+            printed = Output(proc)
             start = time.monotonic()
             next_beat = start + HEARTBEAT_SECONDS
             beat = getattr(self.ui, "heartbeat", None)
@@ -1530,11 +1545,11 @@ class Workspace:
             why, left = "", None
             try:
                 while True:
-                    try:
-                        line = lines.get(timeout=0.25)
-                    except queue.Empty:
-                        line = ""
+                    line = printed.next()
                     if line is None:
+                        break
+                    if printed.left_open():
+                        chunks.append(line)
                         break
                     if line:
                         chunks.append(line)
@@ -1561,6 +1576,7 @@ class Workspace:
             except BaseException as e:   # Ctrl+C: the command has its own session and would go on
                 why, left = "stopped", e
             self.ui.command_deadline = None
+            chunks.append(printed.leave())
             if why:
                 _kill_tree(proc)
             try:
@@ -1572,6 +1588,9 @@ class Workspace:
             if had is not None and (turned_off := sietch.settle(zones, had)):
                 self.ui.info(turned_off)
                 chunks.append(f"\n{turned_off}\n")
+            if printed.left_open() and printed.still_open():
+                chunks.append("\nnote: the command has ended, and a program that it started still runs in the background. What it prints from now on "
+                              "isn't shown: to read it later, start it with `> FILE 2>&1 &`.\n")
             saved = self.unread - unread   # by the person, while it ran
             for i, p in mine.items():   # a formatter's changes are mentat's own, so they don't stop an undo
                 if i in self.undo_raw and p not in saved and _own_change(command, p):

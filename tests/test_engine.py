@@ -521,3 +521,20 @@ def test_uninstall_takes_mentats_ollama_settings_along(home, monkeypatch, tmp_pa
     monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
     assert cli.main(["uninstall", "--yes"]) == 0 and gone == [1]
     assert "run `mentat uninstall --ollama` first" in capsys.readouterr().out
+
+
+def test_a_named_port_that_another_account_listens_on_gets_no_chat(home, monkeypatch):
+    srv = serve(monkeypatch, Handler)
+    try:
+        assert engine.ours() and "Authorization" in llamacpp.headers()
+        with monkeypatch.context() as m:   # as if the listener were someone else's
+            m.setattr(engine.os, "getuid", lambda: 54321)
+            m.setattr(engine, "_ROOT", 54322, raising=False)
+            assert not engine.ours() and "Authorization" not in llamacpp.headers()
+            with pytest.raises(RuntimeError, match="another account"):
+                engine.start()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    monkeypatch.setenv("MENTAT_LLAMACPP_API", "http://example.com:80")   # not this computer: mentat's own port counts, with its check
+    assert not engine.ours()

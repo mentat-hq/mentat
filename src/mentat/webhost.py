@@ -363,8 +363,6 @@ class Host:
             saves = getattr(part, "saves", None)
             (self._turn if saves and saves(message) else self._jobs).submit(self._answer, part, message)
             return
-        if not self.terminal.ON and (kind in self.terminal.KINDS or kind == "term_own"):
-            return
         if kind in self.terminal.KINDS:
             self.terminal.take(message)
             return
@@ -493,7 +491,7 @@ class Host:
         if kind == "unsteer" and "id" in m:
             return {"type": kind, "id": m["id"]}
         if kind == "revoke_rule":
-            return {"type": kind, **_only(m, "scope", "kind", "rule")}
+            return {"type": kind, **_only(m, "scope", "kind", "rule", "host")}
         if kind == "set_profile" and m.get("profile") in ("coder", "ux", "stats", "sysops"):
             return {"type": kind, "profile": m["profile"]}
         if kind == "trust_env":

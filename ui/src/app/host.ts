@@ -37,3 +37,18 @@ window.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
   if (answer) { waiting.delete(m.id as string); answer(m); return; }
   for (const on of heard.get(m.type) ?? []) on(m);
 });
+
+const loading = new Map<string, Promise<void>>();
+/** page/<name>.min.js, once. Its tag carries the mark that the page's policy asks for. */
+export function packed(name: "editor" | "term"): Promise<void> {
+  const now = loading.get(name) ?? new Promise<void>((done) => {
+    const tag = document.createElement("script");
+    tag.nonce = document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce ?? "";
+    tag.src = `/media/${name}.min.js`;
+    tag.onload = () => done();
+    tag.onerror = () => { loading.delete(name); tag.remove(); done(); };
+    document.head.append(tag);
+  });
+  loading.set(name, now);
+  return now;
+}

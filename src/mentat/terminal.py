@@ -317,7 +317,6 @@ class Program:
 class Terminal:
     """The page's part. Its messages are answered in the order in which they come, not by the host's threads."""
 
-    ON = False  # the page has no terminal yet: until it does, nothing here answers it, nor whoever else has its key
     KINDS = {"term_open", "term_keys", "term_size", "term_seen", "term_close"}
 
     def __init__(self, host):

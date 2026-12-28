@@ -160,6 +160,7 @@ class Access:
         self.store = self.home / ".config" / "mentat" / "access.json"
         self.extra_read = [Path(x).expanduser().resolve() for x in (extra_read or []) if x]
         self.session_ok: set[Path] = set()
+        self.named_ok: set[Path] = set()
         self.trees: list[Path] = []   # in a folder of links: the chat's own one, and its worktrees
         self.runs_in: Path | None = None  # the folder of the command being judged: a worktree's files can differ from root's
         self._secrets: list[str] | None = None
@@ -288,10 +289,16 @@ class Access:
         saved = [Path(x).expanduser().resolve() for x in self._load().get("read_folders", []) if isinstance(x, str)]
         return list(dict.fromkeys(self.extra_read + saved))
 
+    def _too_much(self, folder: Path) -> bool:
+        """The home folder or one around it: it would open every file of yours at once, to commands in Sietch too."""
+        return _under(self.home.resolve(), folder)
+
     def add_read_folder(self, folder: str) -> str:
         p = Path(folder).expanduser().resolve()
         if not p.is_dir():
             return f"not a folder: {p}"
+        if self._too_much(p):
+            return f"{p} is too much: pick a folder inside your home folder"
         self._add("read_folders", str(p))
         return f"mentat can now read {p}"
 
@@ -334,9 +341,15 @@ class Access:
         """Raise PermissionError when the person says no. Asks according to the rules above."""
         p = p.resolve()
         place = self.where(p)
-        if self.is_secret(p):
+        from . import approvals, sietch
+        named = place != "project" and not write and not is_env_file(p) and not p.is_dir() and sietch.secret_name(p.name) and not approvals.in_hands_off(ui, p)
+        if named and p in self.named_ok and not self.is_secret(p):
+            return
+        if self.is_secret(p) or named:  # as for a command
             if not ui.approve_access(str(p), "credentials", ["once"]) == "once":
                 raise PermissionError(f"the person did not allow access to {p} (credentials)")
+            if named:
+                self.named_ok.add(p)
             return
         if is_env_file(p) and not write and not (place == "project" and self.env_allowed()):
             ans = ui.approve_access(str(p), "env", ["once", "always"] if place == "project" else ["once"])
@@ -351,14 +364,13 @@ class Access:
         if write:
             # Outside the project: approve_edit always asks (Workspace forces it); nothing more here.
             return
-        from . import sietch
         if any(sietch.opens(f, p, self.home) for f in (*self.read_folders(), *self.session_ok)):
             return
         folder = p if p.is_dir() or sietch.asks(p, self.home) else p.parent
         ans = ui.approve_access(str(p), "outside", ["once", "always"])
-        if ans == "always":
+        if ans == "always" and not self._too_much(folder):
             self._add("read_folders", str(folder))
-        elif ans == "once":
+        elif ans in ("once", "always"):
             self.session_ok.add(p)
         else:
             raise PermissionError(f"the person did not allow reading {p} (outside the project)")
