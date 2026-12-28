@@ -1,0 +1,78 @@
+name: Sandbox inventory
+
+# What a command in the sandbox gets hold of on a computer full of signed-in tools: scripts/dev/sietch_attack.py. The keys are
+# made up. This log is public, so it has counts only; the names are in the encrypted artifact (the evals' key opens it).
+# Not a required check while it is on trial: gone if it fails for nothing more than twice by Jan 11 2027.
+on:
+  pull_request:
+    paths: ["src/mentat/sietch.py", "src/mentat/approvals.py", "src/mentat/scope.py", "src/mentat/roomnet.py", "src/mentat/netgate.py",
+            "src/mentat/signin.py", "src/mentat/access.py", "scripts/dev/sietch_attack.py", ".github/workflows/sietch-attack.yml"]
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: sietch-attack-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: An account of its own, and another person's
+        run: |
+          sudo apt-get install -y -qq bubblewrap keyutils tmux age >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap keyutils tmux age >/dev/null; }
+          for who in person other; do sudo useradd -m -s /bin/bash "$who"; done
+          sudo chmod 755 /home/other && echo private | sudo -u other tee /home/other/notes.txt >/dev/null
+          sudo usermod -aG docker person
+          sudo loginctl enable-linger person
+          for i in $(seq 60); do sudo test -S "/run/user/$(id -u person)/bus" && break; sleep 0.5; done
+          sudo mkdir /opt/mentat-src && sudo cp -r src scripts /opt/mentat-src/
+          for tool in aws az gcloud gh docker kubectl gpg git npm google-chrome bwrap; do echo "$tool: $(command -v "$tool" || echo none)"; done
+          ls -ld /home/*
+      - name: Sign in with made-up keys and look
+        run: |  # a clean start: none of this runner's own variables
+          id=$(id -u person)
+          sudo -u person -H env -i HOME=/home/person USER=person LANG=C.UTF-8 PATH="$PATH" XDG_RUNTIME_DIR="/run/user/$id" \
+            keyctl session - /usr/bin/python3 /opt/mentat-src/scripts/dev/sietch_attack.py --throwaway --details /home/person/details.json 2>/dev/null || { echo "failed ($?), its own words are left out here"; exit 1; }
+      - name: The names, encrypted
+        if: failure()
+        env:
+          KEY: ${{ vars.BENCH_STORE_PUBLIC }}
+        run: |
+          if [ -n "$KEY" ] && sudo test -s /home/person/details.json; then sudo cat /home/person/details.json | age -r "$KEY" > details.json.age; fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: sandbox-inventory
+          path: details.json.age
+          if-no-files-found: ignore
+          retention-days: 14
+
+  tell:  # a red run at night: one open issue at a time, closed by the next green one
+    needs: inventory
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: The nightly sandbox inventory failed
+      RESULT: ${{ needs.inventory.result }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          open=$(gh issue list --state open --app github-actions --search "in:title \"$TITLE\"" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          case $RESULT in
+            success) [ -z "$open" ] || gh issue close "$open" --comment "Green again: $RUN" ;;
+            failure) [ -n "$open" ] || gh issue create --title "$TITLE" --body "$RUN has the counts. The names are in its encrypted artifact." ;;
+          esac
