@@ -59,6 +59,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 | The icon in your apps, the start with the computer | `starter.py` |
 | The window: tabs, file tree, editor, menus | `ui/src/app/` |
 | The code editor | `ui/src/editor/` |
+| The terminal beside the chat, its screen (xterm.js) | `ui/src/app/Terminal.tsx`, `ui/src/term/` |
 | The chat: cards, composer, run lines | `ui/src/panel/`, its parts in `ui/src/shared/chat/` |
 | The view of one worker | `ui/src/worker/` |
 | Settings | `ui/src/settings/` |
@@ -67,7 +68,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 **Changing it.** `ui/` is Solid 2.0 and TSX.
 
 - Run `npm ci --ignore-scripts --prefix ui` once, then `node ui/build.mjs` after each change (`--watch` while you work).
-- Three files in `src/mentat/page/` are compiled and committed: `app.js`, `views.js` and `editor.min.js`. CI compares them with the source, so never edit or merge
+- Four files in `src/mentat/page/` are compiled and committed: `app.js`, `views.js`, `editor.min.js` and `term.min.js`. CI compares them with the source, so never edit or merge
   them by hand, build again. The other files there are written by hand.
 - In `ui/src/panel/`, `on.ts` takes the messages in and `store.ts` holds all shared state. Change it only with `put()`, from handlers, never in a component's
   body or an effect.

@@ -92,7 +92,7 @@ export function on(ev: Msg): void {
     case "starters_menu_request": onStartersMenuRequest(); break;
     case "repo_hints": onRepoHints(ev); break;
     case "attach_image": if (ev.b64) void addPendingImage(ev.b64); break;
-    case "insert_input": closeSettings(); dropFirst(); setInput(ev.text, true); input.focus(); break;
+    case "insert_input": closeSettings(); dropFirst(); setInput(ev.text, true); toInput(); break;
     case "run_init": setInput("/init"); sendTask(); break;
     case "open_allow": closeSettings(); openAllow(); break;
     case "allow_list": onAllowList(ev); break;
@@ -314,8 +314,10 @@ function takeBack(text: string): void {
   chat.sync();
   listChats();
   if (words) setInput(words, true);
-  input.focus();
+  toInput();
 }
+/** Not while somebody types in the terminal (app/Terminal.tsx): the rest of it would go to the model. */
+const toInput = (): void => { if (!document.activeElement?.closest("#term")) input.focus(); };
 function onCancelled(ev: Ev<"cancelled">): void {
   if (ev.idle && !s.busy) return;
   if (ev.back) { takeBack(ev.text || ""); return; }

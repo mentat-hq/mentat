@@ -628,11 +628,29 @@
   "term": [
    "mentat"
   ],
+  "term_close": [
+   "page"
+  ],
+  "term_keys": [
+   "page"
+  ],
+  "term_open": [
+   "page"
+  ],
   "term_out": [
    "mentat"
   ],
+  "term_own": [
+   "page"
+  ],
   "term_runs": [
    "mentat"
+  ],
+  "term_seen": [
+   "page"
+  ],
+  "term_size": [
+   "page"
   ],
   "theme": [
    "mentat",

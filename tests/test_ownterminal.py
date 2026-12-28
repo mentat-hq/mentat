@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from mentat import ownterminal, terminal
+from mentat import ownterminal
 from mentat.webstate import State
 from mentat import webhost
 from test_webhost import until
@@ -15,7 +15,6 @@ from test_webhost import until
 @pytest.fixture
 def desk(tmp_path, monkeypatch):
     """A computer with these programs, each of which writes down how it was started."""
-    monkeypatch.setattr(terminal.Terminal, "ON", True)
     monkeypatch.setattr(ownterminal, "PLACES", str(tmp_path / "bin")), monkeypatch.setattr(ownterminal, "_last", [0.0])
     monkeypatch.setattr(ownterminal, "detect_os", lambda: "linux")
     monkeypatch.setenv("DISPLAY", ":9"), monkeypatch.setenv("XDG_CURRENT_DESKTOP", "ubuntu:GNOME")

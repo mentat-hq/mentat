@@ -1,0 +1,19 @@
+/* The terminal in the column beside the chat (ui/src/app/Terminal.tsx): under the open file, or all of the column.
+   What is in .tm-in belongs to xterm.js, whose own rules come with it (ui/src/term). */
+#term { display: none; flex-direction: column; flex: 1; min-height: 0; background: var(--back); }
+#term.on { display: flex; }
+#fileView > .fv-body ~ #term { flex: 0 0 42%; border-top: 1px solid var(--line); }
+@media (max-width: 599px), (max-height: 460px) {  /* no room for both (Terminal.tsx) */
+  #fileView:has(> #term.on) > :not(#term) { display: none; }
+  #fileView > .fv-body ~ #term { flex: 1; border-top: 0; }
+}
+.tm-head { display: flex; align-items: center; gap: 2px; flex: none; height: 36px; box-sizing: border-box; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--mode-soft) 6%, var(--back)); }
+.tm-head > svg { flex: none; width: var(--m-icon); height: var(--m-icon); color: var(--vscode-descriptionForeground); }
+.tm-where { flex: 1; min-width: 0; margin-left: 6px; overflow: hidden; color: var(--dim); font-size: var(--m-text-s); text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 600px) { #fileView .tm-hide { display: none; } }  /* its key and its row on the left do that, where there are any */
+.tm-body { position: relative; flex: 1; min-height: 0; }
+.tm-body .fv-why { background: var(--back); }
+.tm-in { position: absolute; inset: 8px 8px 8px 12px; overflow: hidden; font-family: var(--vscode-editor-font-family); }
+.tm-in .xterm .xterm-viewport { background: none; scrollbar-width: none; }
+.tm-in .xterm .xterm-viewport::-webkit-scrollbar, .tm-in .xterm .scrollbar { display: none; }
+#left .state i.calm { background: var(--vscode-descriptionForeground); }  /* a shell runs: nothing to do for you, so no orange */
