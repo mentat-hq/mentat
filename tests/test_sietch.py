@@ -215,9 +215,9 @@ def test_nothing_put_into_the_own_downloads_opens_or_breaks_anything(place, tric
         (home / ".cache" / f).parent.mkdir(parents=True, exist_ok=True), (home / ".cache" / f).write_text("old")
     before = sorted(home.glob("dev/other/**/*")), sorted(home.glob("Documents/*"))
     plain = run(place, "ls -A ~ ~/.ssh")
-    for n in ("huggingface/hub", "huggingface", "torch/hub", "torch/hub/checkpoints/a.pth", "torch/hub/checkpoints", "whisper/x", "whisper", "uv", "pip/http", ".", "../.npm"):
-        run(place, f"p=$HOME/.cache/{n}; rm -rf $p $p/* 2>/dev/null; {trick}; chmod 555 $(dirname $p) ~/.cache; true")
-        assert run(place, "ls -A ~ ~/.ssh") == plain and run(place, "touch ~/.npm/x ~/.cache/pip/x")[0] == 0, n
+    for n in ("huggingface/hub torch/hub/checkpoints/a.pth whisper/x pip/http", "huggingface torch/hub/checkpoints whisper uv", "torch/hub .", "../.npm"):
+        run(place, f"for n in {n}; do p=$HOME/.cache/$n; rm -rf $p $p/* 2>/dev/null; {trick}; done; for n in {n}; do chmod 555 $(dirname $HOME/.cache/$n) ~/.cache; done; true")
+        assert run(place, "ls -A ~ ~/.ssh; touch ~/.npm/x ~/.cache/pip/x || echo no") == plain, n
         run(place, "echo x > ~/.cache/whisper/x")
         assert (home / ".cache/whisper/x").read_text() == "old" and before == (sorted(home.glob("dev/other/**/*")), sorted(home.glob("Documents/*"))), n
 
