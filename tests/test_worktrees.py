@@ -1,6 +1,7 @@
 """Per-worker worktrees and checkpoints: the first change moves the work off the person's checkout, each finished
 step is a commit the harness makes, and any checkpoint can be restored (as a new commit)."""
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -645,6 +646,77 @@ def test_submodules_stay_in_a_new_worktree(ws, repo, tmp_path_factory, dirty):
     assert worktree.restore(ws.worktree, one["sha"])[0]
     assert (ws.root / "a.py").read_text() == "x = 2\n" and _git(ws.root, "status", "--porcelain") == ""
     assert ws.worktree.path.joinpath("vendor/sub").is_dir() and "160000" in _git(ws.root, "ls-tree", "HEAD", "vendor/sub")
+
+
+@pytest.fixture
+def lib(repo, tmp_path_factory, monkeypatch):
+    """A submodule vendor/sub in the project, whose `lib` has a second commit."""
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    lib = tmp_path_factory.mktemp("lib")
+    _git(lib, "init", "-q", "-b", "main")
+    for n in "12":
+        (lib / "f.py").write_text(f"v = {n}\n")
+        _git(lib, "add", ".")
+        _git(lib, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", n)
+    _git(repo, "submodule", "--quiet", "add", str(lib), "vendor/sub")
+    _git(repo, "commit", "-qm", "with a submodule")
+    return lib
+
+
+@pytest.mark.parametrize("other", [False, True])
+def test_a_moved_and_a_new_submodule_come_along(ws, repo, lib, other):
+    old = _git(lib, "rev-parse", "HEAD~1")
+    _git(repo / "vendor/sub", "checkout", "-q", old)
+    _git(repo, "submodule", "--quiet", "add", str(lib), "new one")
+    if other:
+        (repo / "a.py").write_text("x = 5\n")
+    before = _git(repo, "status", "--porcelain")
+    ws.write_file("b.py", "y = 1\n")
+    assert ws.checkpoint("one")
+    assert f"160000 commit {old}\tvendor/sub" in _git(ws.root, "ls-tree", "HEAD", "vendor/sub")
+    assert "160000 commit" in _git(ws.root, "ls-tree", "HEAD", "new one") and "new one" in (ws.root / ".gitmodules").read_text()
+    assert worktree.restore(ws.worktree, ws.worktree.base)[0]   # back to the start: with what the person had
+    assert old in _git(ws.root, "ls-tree", "HEAD", "vendor/sub") and "160000" in _git(ws.root, "ls-tree", "HEAD", "new one")
+    assert not (ws.root / "b.py").exists() and _git(repo, "status", "--porcelain") == before
+
+
+def test_odd_names_and_folders_beside_submodules(ws, repo, lib):
+    (repo / "d").mkdir()
+    (repo / "d/x").write_text("x")
+    Path(os.fsdecode(bytes(repo) + b"/caf\xe9.txt")).write_text("x")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "a folder, and a name that is no UTF-8")
+    _git(repo, "rm", "-qr", "d")
+    _git(repo, "submodule", "--quiet", "add", str(lib), "d")   # a submodule in place of the folder
+    _git(repo, "submodule", "--quiet", "deinit", "-f", "vendor/sub")
+    (repo / "vendor/sub/.git").mkdir(parents=True)   # empty: git answers for the project around it
+    ws.write_file("a.py", "x = 2\n")
+    assert ws.checkpoint("one")
+    assert "160000 commit" in _git(ws.root, "ls-tree", "HEAD", "d") and _git(lib, "rev-parse", "HEAD") in _git(ws.root, "ls-tree", "HEAD", "vendor/sub")
+
+
+@pytest.mark.parametrize("boxed", [True, False])
+def test_a_worktree_with_edits_inside_a_submodule_is_kept(ws, lib, monkeypatch, boxed):
+    ws.ensure_worktree()
+    assert worktree.unused(ws.worktree)
+    _git(ws.root, "submodule", "--quiet", "update", "--init")
+    if boxed:
+        assert worktree.unused(ws.worktree) or not approvals.sandbox_ready()
+    else:
+        monkeypatch.setattr(approvals, "sandbox_argv", lambda *a, **k: None)
+    (ws.root / "vendor/sub/f.py").write_text("v = 3\n")
+    worktree.drop_unused(ws.worktree)
+    assert (ws.root / "vendor/sub/f.py").read_text() == "v = 3\n"
+
+
+def test_a_hard_reset_leaves_an_empty_submodule_alone(ws, repo, lib):
+    _git(repo, "config", "submodule.recurse", "true")
+    ws.write_file("a.py", "x = 2\n")
+    assert "fatal" not in ws.run_command("git reset --hard")
+    assert _git(ws.root, "status", "--porcelain") == "" and (ws.root / "a.py").read_text() == "x = 1\n"
+    assert worktree.submodule_env(ws.worktree, {"GIT_CONFIG_COUNT": "2"})["GIT_CONFIG_KEY_2"] == "submodule.recurse"
+    _git(ws.root, "submodule", "--quiet", "update", "--init")
+    assert worktree.submodule_env(ws.worktree, {}) == {}   # git can follow the setting in a filled one
 
 
 @pytest.mark.parametrize("boxed", [True, False])
