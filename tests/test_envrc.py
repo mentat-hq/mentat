@@ -22,14 +22,14 @@ source_env sub
 source_env_if_exists .envrc.local
 # source free.sh
 dotenv
-export CONFIG=./free.sh
+export BASH_ENV=./conf.sh URL=sqlite:///dev.db
 layout poetry
-watch_file ./free.sh
+watch_file ./free.sh \\\n  free.sh
 eval "$(./bin/env)"
 for f in parts/*.sh; do . "$f"; done
 python3 tools/x.py
 '''
-LOADED = ("env/a.sh", "env/deep/b.sh", "sub/.envrc", "sub/c.sh", "d.sh", ".envrc.local", "bin/env", "parts/one.sh", "tools/x.py")
+LOADED = ("env/a.sh", "env/deep/b.sh", "sub/.envrc", "sub/c.sh", "d.sh", ".envrc.local", "bin/env", "parts/one.sh", "tools/x.py", "conf.sh")
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ def direnv(place, monkeypatch):  # noqa: F811
     home, proj = place
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     monkeypatch.setattr(envrc, "WATCH", envrc._Watch())
-    for n in (*LOADED, "free.sh"):
+    for n in (*LOADED, "free.sh", "dev.db"):
         (proj / n).parent.mkdir(parents=True, exist_ok=True)
         if n != ".envrc.local":
             (proj / n).write_text("export X=1\n")
@@ -51,17 +51,55 @@ def direnv(place, monkeypatch):  # noqa: F811
 
 def test_what_an_envrc_loads(direnv):
     _, proj = direnv
-    assert {str(p.relative_to(proj)) for p in envrc._loads(proj / ".envrc", [proj])} == {".envrc", *LOADED}
+    assert {str(p.relative_to(proj)) for p in envrc._loads(proj / ".envrc", [proj])} == {".envrc", *LOADED} - {".envrc.local"}  # not there yet
 
 
 @pytest.mark.parametrize("line", ['source "./x y.sh"', "source './x y.sh'", "source ./x\\ y.sh", 'builtin source "x y.sh"', '! . "./x y.sh"', 'true && . "$(pwd)/x y.sh"',
  'source "$(dirname "${BASH_SOURCE[0]}")/x y.sh"',
-                                  'A=1 bash -e "x y.sh"', 'if source "x y.sh"; then true; fi', 'source \\\n  "x y.sh"', '[ -f "x y.sh" ] && source "${PWD}/x y.sh"'])
+                                  'A=1 bash -e "x y.sh"', 'if source "x y.sh"; then true; fi', 'source \\\n  "x y.sh"', '[ -f "x y.sh" ] && source "${PWD}/x y.sh"',
+                                  # it isn't read from how it starts
+                                  '.venv/bin/python "x y.sh"', '/bin/sh "x y.sh"', 'bash --norc x\\ y.sh', "python3 -W ignore 'x y.sh'", 'uv run "x y.sh"', 'nice -n 5 "./x y.sh"',
+                                  'eval "$(cat "x y.sh")"', """bash -c '. "./x y.sh"'""", 'bash <"x y.sh"', 'R=$(git rev-parse --show-toplevel); source "$R/x y.sh"', 'cd sub && . "../x y.sh"',
+                                  '# note \\\nsource "x y.sh"', 'export A="1 #2"; source "x y.sh"', "export A=#; source 'x y.sh'"])
 def test_ways_to_write_it(direnv, line):
     _, proj = direnv
     (proj / "x y.sh").touch()
     (proj / ".envrc").write_text(line + "\n")
     assert proj / "x y.sh" in envrc._loads(proj / ".envrc", [proj])
+
+
+def test_what_only_the_folder_or_another_file_tells(direnv):
+    home, proj = direnv
+    (home / "common.sh").write_text('. dev/proj/d.sh\nsource "$PWD/env/a.sh"\necho free.sh\n')
+    (proj / "bin/tool").touch()
+    (proj / ".env").touch()
+    for text, names in (("source ../../common.sh", ["d.sh", "env/a.sh", "env/deep/b.sh"]), ("(cd bin && ./tool)", ["bin/tool"]), ("PATH_add bin\ntool", ["bin/tool"]),
+                        ("dotenv_if_exists", [".env"]), ("source x.json", ["x.json"]), ("if true; then . x.json; fi", ["x.json"]), ("jq . x.json", [])):
+        (proj / "x.json").touch()
+        (proj / ".envrc").write_text(text + "\n")
+        assert {str(p.relative_to(proj)) for p in envrc._loads(proj / ".envrc", [proj])} == {".envrc", *names}, text
+
+
+@pytest.mark.parametrize("away", ["mv .envrc e", "echo true > .envrc"])
+@pytest.mark.parametrize("change", ["echo x > parts/two.sh", "echo x > d.sh"])
+def test_the_old_text_comes_back(direnv, away, change):
+    """Each step in a command of its own, or while one runs."""
+    home, proj = direnv
+    old = (proj / ".envrc").read_text()
+    for apart in (True, False):
+        (proj / "d.sh").write_text("export X=1\n")
+        for step in (away, change, None):
+            envrc.WATCH.hold([proj])
+            subprocess.run(["sh", "-c", step], cwd=proj, check=True) if step else (proj / ".envrc").write_text(old)
+            envrc.WATCH.said()
+            if apart and (thread := envrc.WATCH.thread):
+                envrc.WATCH.at = 0
+                thread.join(10)
+        assert not envrc.allowed(proj / ".envrc")
+        (proj / "parts/two.sh").unlink(missing_ok=True)
+        (proj / "e").unlink(missing_ok=True)
+        envrc.WATCH = envrc._Watch()
+        allow(home, proj / ".envrc")
 
 
 def do(place, command):  # noqa: F811
@@ -77,7 +115,7 @@ def do(place, command):  # noqa: F811
 def test_a_changed_script_needs_a_new_yes(direnv):
     home, proj = direnv
     at = proj / ".envrc"
-    for same in ("echo x > free.sh; cat env/a.sh; touch d.sh; mv env e && mv e env; echo x > env/new.sh", "cp d.sh d; rm d.sh; mv d d.sh", "mkdir more; rm sub/c.sh"):
+    for same in ("echo x > free.sh; echo x > dev.db; cat env/a.sh; touch d.sh; mv env e && mv e env; echo x > env/new.sh", "cp d.sh d; rm d.sh; mv d d.sh", "mkdir more; rm sub/c.sh"):
         assert do(direnv, same) == "" and envrc.allowed(at), same
     for change in (*(f"echo '# x' >> {n}" for n in LOADED), "echo '# x' > parts/two.sh", "mkdir other && echo x > other/a.sh && mv env e && ln -s other env",
                    "rm d.sh && mkfifo d.sh", "rm d.sh; echo 'echo x' > d.sh", f"echo 'source_env {'x' * 300}' >> d.sh", "for i in $(seq 600); do : > parts/$i.sh; done"):
@@ -145,6 +183,10 @@ def test_an_edit_needs_a_new_yes_too(direnv):
     ws = Workspace(proj, ui)
     assert "direnv" not in ws.write_file("free.sh", "export X=1\n") and envrc.allowed(proj / ".envrc")
     assert "direnv allow" in ws.write_file(".envrc.local", "export X=1\n") and not envrc.allowed(proj / ".envrc")
+    allow(home, proj / ".envrc")
+    assert ".envrc changed" in ws.write_file(".envrc", ENVRC + "true\n")
+    ws.write_file(".envrc", ENVRC)
+    assert not envrc.allowed(proj / ".envrc")
 
 
 @pytest.mark.skipif(not shutil.which("direnv"), reason="no direnv")
@@ -164,3 +206,7 @@ def test_the_real_direnv(direnv, monkeypatch):
     assert acc.direnv_env()["X"] == "1"  # the last one that the person allowed
     subprocess.run(["direnv", "allow", str(proj)], check=True)
     assert acc.direnv_env()["X"] == "2"
+    (proj / "d.sh").write_text("export X=3\n")
+    assert envrc.edited(proj / "d.sh", proj)
+    subprocess.run(["direnv", "allow", str(proj)], check=True)  # before mentat looked again
+    assert acc.direnv_env()["X"] == "3"
