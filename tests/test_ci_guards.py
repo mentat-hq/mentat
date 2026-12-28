@@ -149,3 +149,13 @@ def test_main_pr_body_exit_codes(monkeypatch: pytest.MonkeyPatch) -> None:
     assert ci_guards.main(["--pr-body", "Closes #12"]) == 0
     assert ci_guards.main(["--pr-body", "no link"]) == 1
     assert ci_guards.main(["--pr-body", "no link", "--label", "no-issue"]) == 0
+
+
+def test_a_pull_request_that_users_get_needs_a_note(monkeypatch, capsys) -> None:
+    git = ci_guards._git
+    monkeypatch.setenv("CI_BASE_REF", "HEAD")  # CI's checkout has no main
+    monkeypatch.delenv("PR_LABELS", raising=False)
+    monkeypatch.setattr(ci_guards, "_git", lambda *a, **k: "ui/src/app/a.ts" if a[:2] == ("diff", "--name-only") else git(*a, **k))
+    assert ci_guards.main(["--pr-body", "Closes #1"]) == 1 and "notes/README.md" in capsys.readouterr().err
+    assert ci_guards.main(["--pr-body", "Closes #1", "--label", "no-note"]) == 0
+    assert ci_guards.main([]) == 0  # the prepush check runs before there is a pull request

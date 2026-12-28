@@ -9,6 +9,7 @@ Checks:
 5. Every experimental switch has an end date (switches.ENDS), at most two weeks out, not past and never moved later
 6. Empty-string env-parse AST guard (flags int/float(os.environ.get(...)) without `or` fallback in src/ and bench/)
 7. Personal-email privacy check on commits in base..HEAD
+8. With --pr-body: a change that users get has a note in notes/, or the no-note label (scripts/release_notes.py)
 """
 from __future__ import annotations
 
@@ -21,6 +22,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import release_notes  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_TRIAL_DAYS = 14   # docs/self-hosting-benchmark.md, "Every experiment ends"
@@ -218,6 +222,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.pr_body is not None:
         body = sys.stdin.read() if args.pr_body == "-" else args.pr_body
         errs.extend(check_pr_body(body, labels=labels))
+        if release_notes.needs(changed, labels or set()):
+            errs.append(release_notes.NEED)
     errs.extend(check_mentat_branch_lock(branch, changed))
     if base_ref:
         errs.extend(check_monotonic_ratchets(base_ref, changed, labels=labels))

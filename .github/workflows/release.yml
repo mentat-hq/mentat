@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: write
+  issues: read  # which pull requests have the no-note label
+  pull-requests: read
 
 jobs:
   release:
@@ -50,10 +52,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |  # since the last published release: GitHub's own choice is the last tag, also one that was never released
           last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          since=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .published_at)
           if [ "$last" = "$TAG" ]; then echo "::error::$TAG is already published"; exit 1; fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
-            -f target_commitish="$GITHUB_SHA" -f previous_tag_name="$last" --jq .body >notes.md
-          [ -s notes.md ] || { echo "::error::GitHub wrote no release notes"; exit 1; }
+            -f target_commitish="$GITHUB_SHA" -f previous_tag_name="$last" --jq .body >list.md
+          [ -s list.md ] || { echo "::error::GitHub wrote no release notes"; exit 1; }
+          skip=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?labels=no-note&state=closed&since=$since&per_page=100" --jq '.[].number' | paste -sd,)
+          python3 scripts/release_notes.py text "$last" list.md --no-note "$skip" >notes.md
           cat notes.md >>"$GITHUB_STEP_SUMMARY"
       - name: Keep the files of a trial run
         if: github.event_name != 'push'
