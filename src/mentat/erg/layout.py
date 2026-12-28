@@ -20,7 +20,7 @@ START = {"in", "start", "started", "begin", "from"}
 END = {"out", "end", "ended", "finish", "finished", "stop", "to"}
 _MEASURED = {"meas", "measure", "measured", "measurement", "test", "tested", "result", "sample", "sampled", "value", "val"}
 _BUSINESS = {"created", "updated", "modified", "inserted", "loaded", "released", "received", "shipped", "packed", "delivered", "planned", "due", "ordered", "expiry", "expires", "expired"}  # dates of the whole row
-_CALENDAR = {"day", "week", "month", "quarter", "year", "hour", "date", "shift"}
+_CALENDAR = {"day", "week", "month", "quarter", "year", "hour", "shift"}
 _WORD = re.compile(r"[^\W\d_]+|\d+")
 UNIT = 1.5  # readings per unit at least, else every row is its own
 
@@ -123,7 +123,7 @@ def read(table: Table, ask: Callable, answered: str = "") -> Layout:
     dates = [c for c in names if of[c].kind == "time"]
     numbers = [c for c in names if of[c].kind == "number"]
     coded = [n for n in numbers if (of[n].whole or of[n].unit) and of[n].different <= MANY and not _MEASURED & set(key(n)[0])]
-    unit, units, split = _unit(table, steps, coded, ask)
+    unit, units, split, repeats = _unit(table, steps, coded, ask)
     if unit:
         steps, numbers = [s for s in steps if s != unit], [n for n in numbers if n != unit]
     averaged = [n for n in coded if n in split]
@@ -139,11 +139,11 @@ def read(table: Table, ask: Callable, answered: str = "") -> Layout:
         without, full = empty[f"p{i}"]
         if without > full / 2:  # most rows have the tool but not the date, so they don't belong together
             del found[c]
-    return Layout(unit, units, steps, numbers, found, row, split, coded, [c for c in names if of[c].kind == "text" and c != unit], averaged, min(many, key=lambda c: -of[c].different, default=""), question)
+    return Layout(unit, units, steps, numbers, found, row, split, coded, [c for c in names if of[c].kind == "text" and c != unit], averaged, repeats or max(many, key=lambda c: of[c].different, default=""), question)
 
 
-def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tuple[str | None, int, list[str]]:
-    """The coarsest name inside which nearly all steps stay the same, and which columns don't. The readings of one unit resemble
+def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tuple[str | None, int, list[str], str]:
+    """The coarsest name inside which nearly all steps stay the same, and which columns don't. If there is none, one inside which some do. The readings of one unit resemble
     each other, so they count once. Numbers that may be names have no say in it, since a tablet's number differs inside a batch.
     Only where all tools are numbers they are asked, and then fewer than half of them may differ. A week isn't a lot."""
     ids = [c for c, about in table.columns.items() if (about.kind != "time" and about.kind != "number" or about.whole)
@@ -151,6 +151,7 @@ def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tu
     told, part = (steps, 1 / 5) if steps else ([c for c in coded if not _CALENDAR & set(words(c))], 0.49)
     if not steps:
         ids = [c for c in ids if not _CALENDAR & set(words(c))]
+    some_stay = ""
     for c in sorted(ids, key=lambda c: table.columns[c].different)[:12]:
         few = [s for s in told[::max(1, len(told) // 200)] if s != c]  # 200 steps tell it as well as 5,000
         others = few + [s for s in [*steps, *coded] if s != c and s not in few]
@@ -163,5 +164,6 @@ def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tu
               FROM (SELECT {", ".join(f"min({s}) lo{j}, max({s}) hi{j}" for j, s in enumerate(some))} FROM {table.rows_sql} WHERE {duck.name(c)} IS NOT NULL GROUP BY {duck.name(c)})""")[0][0]
             units, differ = row["units"], differ + [s for s, same in zip(others[i:], row["same"]) if (same or 0) < 0.99]
         if few and len(set(differ) & set(few)) <= len(few) * part:
-            return c, units, differ
-    return None, table.rows, []
+            return c, units, differ, ""
+        some_stay = some_stay or (c if set(few) - set(differ) else "")
+    return None, table.rows, [], some_stay

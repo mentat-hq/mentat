@@ -85,6 +85,7 @@ class Result:
     rounds: list[str]  # steps whose tools take turns so evenly (1, 2, 3, 1, 2, 3) that a shifted calendar looks the same: a cause there can be missed
     steady: list[str]  # numbers that go up or down all along, so that nothing tells them from time
     same: bool  # the measurement never changes
+    undated: int  # batches without the row's date, where others have one: they stand behind the one before them in the file
 
     def clear(self) -> list[Find]:
         return [f for f in self.finds if f.p < stats.LIMIT and not f.behind]
@@ -104,8 +105,8 @@ def search(rows: str, layout: Layout, y: str, ask: Callable, leave: tuple[str, .
     offsets = [0, *random.Random(1).sample(range(NEAR, n - NEAR), min(SHIFTS, n - 2 * NEAR))]
     of = {c: dates.index(layout.dates[c]) + 1 if c in layout.dates else 0 for c in every}  # the order a column goes by, 0 is that of the row
     row = duck.name(layout.dates.get(y) or layout.row_date) if layout.dates.get(y) or layout.row_date else "NULL::TIMESTAMP"
-    sql = [f"""CREATE TEMP TABLE unit AS SELECT k, y, day, (place // {thin})::INT u FROM (SELECT *, row_number() OVER (ORDER BY day, begun) - 1 place FROM
-      (SELECT * REPLACE (coalesce(day, last_value(day IGNORE NULLS) OVER (ORDER BY begun), first_value(day IGNORE NULLS) OVER (ORDER BY begun ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)) AS day) FROM (SELECT k, avg(y)::DOUBLE y, min(day) AS day, min(num) AS begun FROM (SELECT {one} k, {sane(y)} y, {row} AS day, row_number() OVER () AS num FROM {rows}) WHERE y IS NOT NULL AND k IS NOT NULL GROUP BY k))) WHERE {drawn('place', str(thin), str(counted))};
+    sql = [f"""CREATE TEMP TABLE unit AS SELECT k, y, day, undated, (place // {thin})::INT u FROM (SELECT *, row_number() OVER (ORDER BY day, begun) - 1 place FROM
+      (SELECT day IS NULL undated, * REPLACE (coalesce(day, last_value(day IGNORE NULLS) OVER (ORDER BY begun), first_value(day IGNORE NULLS) OVER (ORDER BY begun ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)) AS day) FROM (SELECT k, avg(y)::DOUBLE y, min(day) AS day, min(num) AS begun FROM (SELECT {one} k, {sane(y)} y, {row} AS day, row_number() OVER () AS num FROM {rows}) WHERE y IS NOT NULL AND k IS NOT NULL GROUP BY k))) WHERE {drawn('place', str(thin), str(counted))};
       CREATE TEMP TABLE path AS SELECT 0 o, u, u pos FROM unit;
       CREATE TEMP TABLE told (c INT, o INT, u INT, lev VARCHAR, x DOUBLE);"""]
     for some in _parts(dates):
@@ -145,28 +146,28 @@ def search(rows: str, layout: Layout, y: str, ask: Callable, leave: tuple[str, .
       CREATE TEMP TABLE highest AS SELECT kind, i, max(t) t FROM scored WHERE i > 0 GROUP BY kind, i;
       CREATE TEMP TABLE first AS SELECT c, max(t) t FROM scored WHERE i = 0 GROUP BY c;
       CREATE TEMP TABLE led AS SELECT c FROM first WHERE c >= {len(steps)} ORDER BY t DESC, c LIMIT {5 * KEPT};
-      CREATE TEMP TABLE tame AS SELECT c, o, u, x, CASE WHEN wide > 0 THEN least(greatest(e, middle - wide), middle + wide) ELSE e END e FROM cell JOIN
-          (SELECT c, median(e) middle, greatest({_wide('e')}, quantile_cont(abs(e), 0.97)) wide FROM cell WHERE lev IS NULL AND c IN (FROM led) GROUP BY c) USING (c) WHERE lev IS NULL;
+      CREATE TEMP TABLE tame AS SELECT c, o, u, x, CASE WHEN wide > 0 AND abs(e - middle) > wide THEN NULL ELSE e END e FROM cell JOIN
+          (SELECT c, median(e) middle, greatest({_wide('e')}, CASE WHEN mad(e) = 0 THEN quantile_cont(abs(e), 0.97) END) wide FROM cell WHERE lev IS NULL AND c IN (FROM led) GROUP BY c) USING (c) WHERE lev IS NULL;
       CREATE TEMP TABLE close AS SELECT c, coalesce(CASE WHEN min(x) < max(x) AND min(y) < max(y) THEN corr(y, x) END, 0) whole, coalesce(CASE WHEN min(e) < max(e) AND min(v) < max(v) THEN corr(v, e) END, 0) own FROM tame JOIN line USING (o, u) JOIN unit USING (u) WHERE x IS NOT NULL GROUP BY c;
       CREATE TEMP TABLE copy AS SELECT c, CASE WHEN 1 - whole * whole < 1e-4 THEN whole ELSE own END r FROM close WHERE 1 - whole * whole < 1e-4 OR abs(own) >= {SAME} AND c IN ({kin});
       CREATE TEMP TABLE best AS SELECT c FROM first WHERE (c < {len(steps)} OR c IN (FROM led)) AND c NOT IN (SELECT c FROM copy) AND c NOT IN (SELECT a FROM (VALUES {twice}) two(b, a) JOIN copy ON c = b)
         QUALIFY row_number() OVER (PARTITION BY c < {len(steps)} ORDER BY t DESC, c) <= {KEPT};
       CREATE TEMP TABLE bent AS WITH loose AS (SELECT o, greatest(any_value(wide), quantile_cont(abs(d), 0.97)) reach FROM line GROUP BY o),
-          seen AS (SELECT c, u, e, d, least(greatest(d, -reach), reach) l FROM tame JOIN line USING (o, u) JOIN loose USING (o) WHERE x IS NOT NULL AND c IN (FROM best)),
+          seen AS (SELECT c, u, e, d, least(greatest(d, -reach), reach) l FROM tame JOIN line USING (o, u) JOIN loose USING (o) WHERE e IS NOT NULL AND c IN (FROM best)),
           rest AS (SELECT c, u, coalesce(slope, 0) * e course, d - course r FROM seen JOIN (SELECT c, CASE WHEN min(e) < max(e) THEN covar_pop(l, e) / var_pop(e) END slope FROM seen GROUP BY c) USING (c))
         SELECT c, u, course + CASE WHEN wide > 0 THEN least(greatest(r, middle - wide), middle + wide) ELSE r END g FROM rest JOIN (SELECT c, median(r) middle, {_wide('r')} wide FROM rest GROUP BY c) USING (c);
       CREATE TEMP TABLE mild AS SELECT c, u, CASE WHEN own_wide > 0 THEN least(greatest(d, middle - own_wide), middle + own_wide) ELSE d END d FROM cell JOIN line USING (o, u) JOIN
-          (SELECT c, lev, median(d) middle, greatest(any_value(line.wide), {CLIP} * 1.4826 * mad(d), CASE WHEN count(*) >= 20 THEN {CLIP} * (quantile_cont(d, 0.9) - quantile_cont(d, 0.1)) / 2.56 END) own_wide FROM cell JOIN line USING (o, u) WHERE lev IS NOT NULL AND c IN (FROM best) GROUP BY c, lev) USING (c, lev);
+          (SELECT c, lev, median(d) middle, greatest(any_value(line.wide), {CLIP} * 1.4826 * mad(d), CASE WHEN count(*) >= 20 THEN {CLIP} * (quantile_cont(d, 0.8) - quantile_cont(d, 0.2)) / 1.68 END) own_wide FROM cell JOIN line USING (o, u) WHERE lev IS NOT NULL AND c IN (FROM best) GROUP BY c, lev) USING (c, lev);
       CREATE TEMP TABLE said AS SELECT kind, c, lev, t, least(1, (SELECT least(2, count(DISTINCT kind)) FROM highest) * (1 + (SELECT greatest(count(*) FILTER (h.kind = s.kind), count(*) FILTER (h.kind = 2 * s.kind AND s.kind > 0)) FROM highest h WHERE h.t >= s.t)) / {len(offsets)}.0)::DOUBLE p FROM scored s WHERE i = 0 AND kind < 2 AND c IN (SELECT c FROM best);
       CREATE TEMP TABLE term AS SELECT *, row_number() OVER (ORDER BY c, lev) id FROM (SELECT c, lev, row_number() OVER (PARTITION BY c ORDER BY t DESC, lev) = 1 top FROM said WHERE kind = 0 QUALIFY top OR p < {stats.LIMIT});
       CREATE TEMP TABLE held AS SELECT id, u, w FROM cell JOIN term ON cell.c = term.c AND cell.lev IS NOT DISTINCT FROM term.lev;
       SELECT (SELECT list(DISTINCT c) FROM scored WHERE t > 0) searched, (SELECT [quantile_cont(t, {1 - stats.LIMIT}), quantile_cont(t, {1 - stats.LIMIT / 2})][(SELECT least(2, count(DISTINCT kind)) FROM highest)] FROM highest WHERE kind = 0) cut, (SELECT sd FROM spread WHERE o = 0 AND kind = 0) sd,
         (SELECT list(DISTINCT c ORDER BY c) FROM cell WHERE seldom) seldom, (SELECT sum(far::INT)::INT FROM line WHERE o = 0) far, (SELECT list([c, r] ORDER BY abs(r) DESC, c) FROM copy) copies,
-        (SELECT list(c ORDER BY c) FROM (SELECT c FROM cell WHERE lev IS NULL AND x IS NOT NULL GROUP BY c HAVING count(*) >= {LEAST} AND min(x) < max(x) AND abs(corr(x, pos)) >= {STEADY})) steady,
+        (SELECT list(c ORDER BY c) FROM (SELECT c FROM cell WHERE lev IS NULL AND x IS NOT NULL GROUP BY c HAVING count(*) >= {LEAST} AND min(x) < max(x) AND abs(corr(x, pos)) >= {STEADY})) steady, (SELECT count(*) FILTER (undated) % count(*) FROM unit)::INT undated,
         (SELECT list(c ORDER BY c) FROM (SELECT c, {", ".join(f"avg((lev = l{b})::INT) a{b}" for b in range(1, ROUND + 1))} FROM (SELECT c, lev, {", ".join(f"lag(lev, {b}) OVER one l{b}" for b in range(1, ROUND + 1))}
           FROM cell WHERE lev IS NOT NULL AND NOT seldom AND pos < 400 WINDOW one AS (PARTITION BY c ORDER BY pos)) GROUP BY c) WHERE greatest({", ".join(f"a{b}" for b in range(2, ROUND + 1))}) >= greatest(0.9, a1 + 0.1)) rounds;
       SELECT * FROM said;
-      SELECT c, lev, count(*) n, avg(y)::DOUBLE mean, avg(mild.d)::DOUBLE v, coalesce(var_samp(mild.d), 0)::DOUBLE var, avg(line.v)::DOUBLE lean, stddev_samp(g)::DOUBLE sv, stddev_samp(tame.e)::DOUBLE sx, CASE WHEN min(tame.e) < max(tame.e) AND min(g) < max(g) THEN corr(g, tame.e) END r, sum(line.v * w) ranks, sum(far::INT)::INT far, any_value(own) own
+      SELECT c, lev, count(*) n, avg(y)::DOUBLE mean, avg(mild.d)::DOUBLE v, coalesce(var_samp(mild.d), 0)::DOUBLE var, avg(line.v)::DOUBLE lean, stddev_samp(g)::DOUBLE sv, stddev_samp(tame.e)::DOUBLE sx, CASE WHEN min(tame.e) < max(tame.e) AND min(g) < max(g) THEN corr(g, tame.e) END r, sum(line.v * w) ranks, count(tame.e) m, sum(far::INT)::INT far, any_value(own) own
         FROM cell JOIN line USING (o, u) JOIN unit USING (u) LEFT JOIN close USING (c) LEFT JOIN tame USING (c, u) LEFT JOIN mild USING (c, u) LEFT JOIN bent USING (c, u) WHERE c IN (SELECT c FROM best) AND (lev IS NOT NULL OR cell.x IS NOT NULL) GROUP BY 1, 2;
       SELECT id, term.c, term.lev, top, any_value(o) o, sum(w)::DOUBLE / {n} mean FROM term JOIN cell ON cell.c = term.c AND cell.lev IS NOT DISTINCT FROM term.lev GROUP BY ALL ORDER BY id;
       SELECT a.id a, b.id b, sum(a.w * b.w)::DOUBLE / {n} s FROM held a JOIN held b USING (u) WHERE a.id <= b.id GROUP BY 1, 2;
@@ -191,9 +192,9 @@ def _wide(d: str) -> str:
 
 def _line(r: dict) -> stats.Line | None:
     """None if there are too few values, or if the ranks, which the score goes by, say the other direction."""
-    if r["n"] < 3 or r["r"] is None or not r["sx"] or not r["sv"] or r["r"] * r["ranks"] <= 0:
+    if r["m"] < 3 or r["r"] is None or not r["sx"] or not r["sv"] or r["r"] * r["ranks"] <= 0:
         return None
-    return stats.line(r["n"], r["sx"], r["sv"], r["r"])
+    return stats.line(r["m"], r["sx"], r["sv"], r["r"])
 
 
 def _about(name: str) -> set[str]:
@@ -248,7 +249,7 @@ def _result(n: int, of: int, shifts: int, every: list[str], about: list[dict], s
             found[every[c]] = finds[c]
     return Result(n, len({every[c] for c in about["searched"] or []}), shifts, list(found.values()), list(dict.fromkeys(every[c] for c in about["seldom"] or [])), 1.5 * cut / math.sqrt(n - 2 + cut * cut) * (about["sd"] or 0) / math.sqrt(0.25 * 0.75),
                   of, about["far"] or 0, [(every[int(c)], r) for c, r in about["copies"] or []], [every[c] for c in about["rounds"] or []],
-                  [every[c] for c in about["steady"] or [] if c not in finds or finds[c].p >= stats.LIMIT], not about["sd"])
+                  [every[c] for c in about["steady"] or [] if c not in finds or finds[c].p >= stats.LIMIT], not about["sd"], about["undated"])
 
 
 def _hold(n: int, cut: float, every: list[str], finds: dict[int, Find], order: list[int], terms: list[dict], pairs: list[dict], hits: list[dict]) -> None:

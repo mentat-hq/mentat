@@ -35,9 +35,9 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
     said.table = said.table[:ROWS + 1]
     kept = "This looked only at the rows with " + " and ".join(f"{c} {op} {v if op != 'in' else ' or '.join(map(str, v))}" for c, op, v in d["where"]) + "." if d.get("where") else ""
     broken = [c for c in (y, *about.numbers) if max(abs(float(table.columns[c].low or 0)), abs(float(table.columns[c].high or 0))) >= columns.HUGE]
-    said.more = [line for line in (kept, *(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), _slides(y, slide.find(rows, about, y, ask, leave=fixed, known=clear), clear, "tools and settings" if about.coded else "tools"), *_doubts(y, clear, found, one), f"Numbers that far from 0 that they stand for no value count as empty: {_list(broken)}." if broken else "", _means(clear, found, one), *_left_out([c for c in about.averaged if c != y], [s for s in about.split if s not in fixed], [n for n in about.names if table.columns[n].different < 0.9 * about.units], about, found, one)) if line]
+    said.more = [line for line in (kept, *(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), _slides(y, slide.find(rows, about, y, ask, leave=fixed, known=clear), clear, "tools and settings" if about.coded else "tools"), *_doubts(y, clear, found, one), f"Numbers that far from 0 that they stand for no value count as empty: {_list(broken)}." if broken else "", _means(clear, found, one), *_left_out([c for c in about.averaged if c != y], [s for s in about.split if s not in fixed], [n for n in about.names if table.columns[n].different < 0.9 * about.units], about, found, one, about.dates.get(y) or about.row_date)) if line]
     if not about.dates and not about.row_date:  # the order of the file is all there is
-        near = lambda text: text.replace("around the same time", "close by in the file").replace("those made close", "those close")
+        near = lambda text: text.replace("around the same time", "close by in the file").replace("with the dates shifted", "with the order shifted").replace("those made close", "those close")
         said.head, said.table[0], said.more = near(said.head), [near(c) for c in said.table[0]], [near(line) for line in said.more]
     return said
 
@@ -140,14 +140,16 @@ def _means(clear: list[search.Find], found: search.Result, one: str) -> str:
     return f"The p counts {many}, so something this strong turns up by chance alone.{size}" if found.finds else ""
 
 
-def _left_out(averaged: list[str], split: list[str], names: list[str], about: layout.Layout, found: search.Result, one: str) -> list[str]:
+def _left_out(averaged: list[str], split: list[str], names: list[str], about: layout.Layout, found: search.Result, one: str, dated: str | None) -> list[str]:
     said = [f"Can't be told from time, since the tool changed fewer than {search.TURNS} times: {_list(found.turns)}."] if found.turns else []
     if found.rounds:
         said.append(f"The tools of {_list(found.rounds)} take turns in a fixed order, so a bad one there can be missed.")
     if found.steady:
-        said.append(f"Can't be told from time, since it goes one way all along: {_list(found.steady)}.")
+        said.append(f"Can't be told from time, since {'it goes' if len(found.steady) == 1 else 'they go'} one way all along: {_list(found.steady)}.")
     if averaged:
         said.append(f"Only the mean of each {one} was searched, since they differ inside it: {_list(averaged)}.")
+    if found.undated:
+        said.append(f"{found.undated:,} {_many(one)} have no {dated} and stand where they are in the file. If the file isn't in order of time, a cause among them can be missed or wrongly blamed.")
     if about.repeats:
         said.append(f"Each row counted on its own, though {about.repeats} stands on several. If rows with the same {about.repeats} belong together, the p is too small and the difference may be too.")
     if split:

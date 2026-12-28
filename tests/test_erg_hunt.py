@@ -97,7 +97,7 @@ def test_one_wild_reading_does_not_turn_the_direction_of_a_press(find):  # noqa:
 
 def test_what_was_held_fixed_is_said_in_full():
     f = search.Find("rack", 0.01, 4.0, [], behind="coater", held=["press"])
-    found = search.Result(300, 3, 300, [f], [], 1.0, 300, 0, [], [], [], False)
+    found = search.Result(300, 3, 300, [f], [], 1.0, 300, 0, [], [], [], False, 0)
     assert "with coater and press held fixed nothing is left of it" in why._doubts("hardness", [], found, "batch")[0]
 
 
@@ -138,7 +138,8 @@ def test_no_day_or_operator_is_taken_for_the_lot(tmp_path, duckdb):
 def test_a_press_without_a_date_is_found(tmp_path, duckdb):
     r = random.Random(2)
     rows = [f"P{(p := r.randint(1, 4))},C{r.randint(1, 2)},{day(i) if p != 4 else ''},{100 - 1.5 * (p == 4) + r.gauss(0, 1):.2f}" for i in range(400)]
-    assert "lower with press P4" in _why(tmp_path, ["press,coater,made,hardness", *rows]).split("\n")[0]
+    said = _why(tmp_path, ["press,coater,made,hardness", *rows])
+    assert "lower with press P4" in said.split("\n")[0] and " rows have no made and stand where they are in the file" in said
 
 
 def test_nothing_to_search_is_not_the_same_everywhere(tmp_path, duckdb):
@@ -171,3 +172,21 @@ def test_a_file_without_dates_and_a_name_that_repeats_say_so(tmp_path, duckdb):
     said = _why(tmp_path, ["lot,tester,probe,press,run,hardness", *lots])
     assert "around the same time" not in said and "goes one way all along: run" in said
     assert "Each row counted on its own, though lot stands on several" in said
+
+
+def test_a_lot_in_numbers_that_is_not_taken_is_named(tmp_path, duckdb):
+    r = random.Random(6)
+    lots = [(i + 1000, r.randint(1, 4), r.randint(1, 3)) for i in range(100)]
+    about = _whole(tmp_path, "lot,press,coater,wafer,site,hardness", [(*lot, w, s, round(r.gauss(500, 10))) for lot in lots for w in range(1, 4) for s in range(1, 3)])
+    assert (about.unit, about.repeats) == (None, "lot")
+
+
+def test_a_sensor_off_for_a_stretch_gives_no_tiny_slope(find):  # noqa: F811
+    for seed in range(4):
+        q = random.Random(seed)
+
+        def row(i, r, q=q):
+            x = q.uniform(5, 15)
+            return {"press": q.choice(["P1", "P2"]), "blend": x * (100 if 200 < i < 300 and q.random() < 0.3 else 1), "hardness": 100 - 0.4 * x}
+        line = find(row, n=500).finds[0].line
+        assert line is None or -0.6 < line.slope < -0.2
