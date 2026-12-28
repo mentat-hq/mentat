@@ -155,8 +155,8 @@ def _shut(path):
     return False
 
 
-# Where a command may write, and what shows afterwards: npm's folder, the download caches and mentat's folder for this command.
-SHARED = r"\.npm(/.*)?|\.cache/(%s)(/.*)?|\.cache/mentat/scratch/run-[^/]*(/.*)?" % "|".join(map(re.escape, sietch._CACHES))
+# Where a command may write, and what shows afterwards: the project's own downloads, and mentat's folder for this command.
+SHARED = r"\.cache/mentat/box/\w+(/.*)?|\.cache/(%s)|\.cache/mentat/scratch/run-[^/]*(/.*)?" % "|".join(map(re.escape, sietch._CACHES))  # each a mount, and its place
 MAY_WRITE = {"project": re.compile(r"dev/proj(/.*)?|" + SHARED), "home": re.compile(SHARED)}
 DEV = re.compile(r"console|core|fd|full|null|ptmx|pts|random|shm|std(in|out|err)|tty|urandom|zero|nvidia.*|dri|kfd|dxg")
 
@@ -181,5 +181,5 @@ def test_nothing_unexpected_in_reach(signed_in, where):
     assert not [x for x in wrote if not MAY_WRITE[where].fullmatch(x)] and (where == "home" or "dev/proj/a.py" in wrote), sorted(wrote)
     assert not _outside()
     # the scratch folder can lie in the home folder of the test before
-    mounts = {re.sub(r"^.*/home/", "", x) for x in got["mounts"] if not re.match(r"/(dev|proc)(/|$)", x) and not _shut(x)} - {".cache"}  # its own, but for the shared ones in it
+    mounts = {re.sub(r"^.*/home/", "", x) for x in got["mounts"] if not re.match(r"/(dev|proc)(/|$)", x) and not _shut(x)} - {".cache", ".npm"}  # its own
     assert not [x for x in mounts if not MAY_WRITE[where].fullmatch(x)] and mounts, sorted(mounts)

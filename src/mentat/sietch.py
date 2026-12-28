@@ -10,6 +10,7 @@ before it runs. What git, gh and ssh sign in with is hidden too: a plain push or
 from __future__ import annotations
 
 import atexit
+import base64
 import contextlib
 import fnmatch
 import functools
@@ -35,13 +36,17 @@ from pathlib import Path
 from . import blocked as blocked_sites, scope, sites, switches
 from .access import _SECRET_FILES, _SECRET_NAMES, is_env_file
 
-# What a command gets of ~/.cache, each with the program that keeps its downloads there. The rest of it is a folder of this mentat's
-# own, gone when it ends: shells and other programs of the person run files from there.
+# What a command gets of ~/.cache, each with the program that keeps its downloads there: folders of this project's own, which last
+# (_box). The person's programs, and those of other projects, run files from theirs. The rest of ~/.cache is gone when this mentat ends.
 _CACHES = {"pip": "python3", "uv": "uv", "huggingface": "python3", "torch": "python3", "matplotlib": "python3", "go-build": "go", "pre-commit": "pre-commit",
            **{x: x for x in ("pypoetry", "pdm", "pipenv", "hatch", "rattler", "conda", "virtualenv", "black", "pylint", "whisper", "kagglehub", "fontconfig", "mesa_shader_cache", "pooch", "yarn", "pnpm",
                              "deno", "node-gyp", "typescript", "turbo", "prisma", "gopls", "golangci-lint", "ccache", "sccache", "zig", "bazel", "bazelisk", "coursier", "composer", "helm", "R")}}
 _CACHED_PROGRAMS = ("ms-playwright", "puppeteer", "Cypress", "selenium", "electron", "node")  # to read only
-_CACHE_VARS = ("UV_CACHE_DIR", "PIP_CACHE_DIR", "HF_HOME", "HF_HUB_CACHE", "TORCH_HOME", "GOCACHE", "DENO_DIR", "CCACHE_DIR", "SCCACHE_DIR", "npm_config_cache", "YARN_CACHE_FOLDER")
+# Models, and Poetry's environments: a command reads those that the person has, and what it adds goes into the project's own folder.
+_CACHED_DATA = ("huggingface/hub", "torch/hub/checkpoints", "whisper", "kagglehub/models", "kagglehub/datasets", "pooch", "pypoetry/virtualenvs")
+_DATA_AT = "/run/mentat-cache"  # where it sees them. Links lead there (links_to_data)
+_DATA_VARS = ("HF_HOME", "HF_HUB_CACHE", "TORCH_HOME")  # these name such a folder: to read only
+_CACHE_VARS = ("UV_CACHE_DIR", "PIP_CACHE_DIR", "GOCACHE", "DENO_DIR", "CCACHE_DIR", "SCCACHE_DIR", "npm_config_cache", "NPM_CONFIG_CACHE", "YARN_CACHE_FOLDER")  # not there for a command
 
 # What a command sees of the hidden files and folders in the home folder: tools, and settings that change how a tool works. No other
 # one, since any can hold a sign-in, and nobody knows them all. What these hold of one is in the lists below.
@@ -220,8 +225,8 @@ def _refused(p: Path, home: Path) -> bool:
 
 
 def _said(home: Path) -> list[Path]:
-    """Folders in ~/.cache that a variable names for downloads."""
-    named = (Path(os.path.normpath(os.environ.get(v) or "/nope")) for v in _CACHE_VARS)
+    """Folders in ~/.cache that a variable names for big downloads."""
+    named = (Path(os.path.normpath(os.environ.get(v) or "/nope")) for v in _DATA_VARS)
     return [p for p in named if home / ".cache" in p.parents and not _private(p, home) and p.relative_to(home / ".cache").parts[0] not in (*_CACHES, *_CACHED_PROGRAMS)]
 
 
@@ -604,7 +609,7 @@ def _signin_vars(env: dict[str, str] | None = None, own: frozenset[str] = frozen
 def without_signins(env: dict[str, str] | None = None, own: frozenset[str] = frozenset()) -> list[str]:
     """The words that start a program without them."""
     drop, clean = _signin_vars(env, own)
-    return ["/usr/bin/env", *(w for k in drop for w in ("-u", k)), *(f"{k}={v}" for k, v in clean.items())]
+    return ["/usr/bin/env", *(w for k in (*drop, *_CACHE_VARS) for w in ("-u", k)), *(f"{k}={v}" for k, v in clean.items())]
 
 
 def powerless() -> list[str]:
@@ -694,20 +699,67 @@ def _real_tmp(command: str) -> list[Path]:
     return out + [f for f in _TMP.glob("*") if tmp_socket(f) and f.is_socket()]
 
 
-def _caches(home: Path, again: list[Path] = (), zones: list[Path] = ()) -> list[str]:
-    """bwrap's options for ~/.cache. `again`: a project in there."""
-    from .approvals import _sandbox_cache
-    at, own = home / ".cache", _sandbox_cache()
+def _box(project: Path, home: Path) -> Path | None:
+    """Where the downloads of this project's commands stay, a folder for each program. A worktree has those of its main checkout. None:
+    no room for it. Commands write in these folders, never beside them, so nothing here can be a link of theirs."""
+    top = next(iter(git_folders(project, home)), project.resolve() / ".git")  # not where a .git leads that a command made
+    at = Path.home().resolve() / ".cache/mentat/box" / hashlib.sha256(os.fsencode(top)).hexdigest()[:16]
     try:
-        for name, program in _CACHES.items():
-            if not os.path.lexists(at / name) and shutil.which(program):  # its first download stays
-                (at / name).mkdir(parents=True, exist_ok=True)
+        for name in ("npm", *(n for n, program in _CACHES.items() if shutil.which(program) or (home / ".cache" / n).is_dir())):
+            (at / name).mkdir(parents=True, exist_ok=True)
+            (at / name).chmod(0o700)  # a command can close it
+        os.utime(at)
     except OSError:
-        pass
+        return None
+    _tidy(at.parent)
+    return at
+
+
+@functools.lru_cache(1)
+def _tidy(boxes: Path) -> None:
+    """Once per mentat: deletes the downloads of projects without a command for 30 days."""
+    old = []
+    with contextlib.suppress(OSError):
+        for at in boxes.iterdir():
+            with contextlib.suppress(OSError):
+                if at.suffix != ".old" and time.time() - at.stat().st_mtime > 30 * 86400:
+                    at = at.rename(at.with_name(f"{at.name}-{secrets.token_hex(4)}.old"))  # another mentat may start there right now
+                old += [str(at)] if at.suffix == ".old" else []
+    if old:  # gigabytes, maybe. Some tools make their folders read-only
+        with contextlib.suppress(OSError):
+            subprocess.Popen(["/bin/sh", "-c", 'chmod -R u+rwX "$@"; rm -rf "$@"', "sh", *old], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def _caches(home: Path, box: Path | None, again: list[Path] = (), zones: list[Path] = ()) -> list[str]:
+    """bwrap's options for ~/.cache and ~/.npm. `again`: a project in there."""
+    from .approvals import _sandbox_cache
+    at, npm, own = home / ".cache", home / ".npm", _sandbox_cache(box.name if box else "")
     out = ["--bind", own, str(at)] if own else ["--tmpfs", str(at)]
-    for places, how in (((*(at / n for n in _CACHES), *_said(home)), "--bind"), ((at / n for n in _CACHED_PROGRAMS), "--ro-bind")):
-        out += [w for p in places if os.path.isdir(p) for w in (how, str(p), str(p))]
+    out += [w for p in (at / n for n in _CACHED_PROGRAMS) if p.is_dir() for w in ("--ro-bind", str(p), str(p))]
+    if box:
+        out += [w for p in sorted(box.iterdir()) for w in ("--bind", str(p), str(at / p.name)) if p.name != "npm"]
+        if not again or npm.is_dir():  # in a home folder that is the project bwrap can't make it
+            out += ["--bind", str(box / "npm"), str(npm)]
+    out += [w for p in _said(home) if p.is_dir() for w in ("--ro-bind-try", str(p), str(p))]
     return out + [w for p in again if _in(p, at) for w in ("--bind" if p in zones else "--ro-bind", str(p), str(p))]
+
+
+def _cached_data(home: Path, project: Path) -> list[str]:
+    """bwrap's options that show the person's models and Poetry's environments, the project's own one to write in: as Poetry names it."""
+    out = [w for n in _CACHED_DATA if (home / ".cache" / n).is_dir() for w in ("--ro-bind-try", str(home / ".cache" / n), f"{_DATA_AT}/{n}")]
+    mark = base64.urlsafe_b64encode(hashlib.sha256(os.fsencode(os.path.realpath(project))).digest()).decode()[:8]
+    for p in (home / ".cache/pypoetry/virtualenvs").glob(f"*-{mark}-py*"):
+        out += ["--bind-try", str(p), f"{_DATA_AT}/pypoetry/virtualenvs/{p.name}"] if p.is_dir() and not p.is_symlink() else []
+    return out
+
+
+def links_to_data(words: list[str], home: Path) -> str:
+    """What a command's shell does first: it links to what `_cached_data` shows, and drops links to what is gone. In the sandbox, since
+    commands can put anything in these folders."""
+    names = [n for n in _CACHED_DATA if f"{_DATA_AT}/{n}" in words]
+    each = (f'mkdir -p {to}; find {to} -maxdepth 1 -xtype l -delete; find {_DATA_AT}/{n} -mindepth 1 -maxdepth 1 ! -name ".*" -exec ln -s -t {to} {{}} +; '
+            for n, to in ((n, shlex.quote(str(home / ".cache" / n))) for n in names))
+    return f"{{ {''.join(each)}}} >/dev/null 2>&1; " if names else ""
 
 
 def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, command: str = "", scratch: bool = False, later: set[str] | None = None) -> tuple[list[str], list[str]]:
@@ -718,14 +770,17 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
     others = [str(d) for d in _other_homes(home) if not any(_in(z, d) for z in own)]
     bases = [b for b in (*(["/tmp"] if real_tmp else []), str(home), *_BASES, *others) if os.path.isdir(b) and not os.path.islink(b)]
     bases.sort(key=lambda b: len(Path(b).parts))  # the home folder can be on /mnt
+    project = Path(next(iter(zones), cwd))
+    box = _box(project, home)
     front: list[str] = []
     for b in dict.fromkeys([*bases, str(home)]):
         front += ["--tmpfs", b] if b in bases else []
-        front += _caches(home) if b == str(home) else []
+        front += _caches(home, box) if b == str(home) else []
         for p in _real_tmp(command) if b == "/tmp" else []:
             if (hide := masks_in(p, own) if p.is_dir() else []) is not None:
                 front += ["--ro-bind-try", str(p), str(p), *hide]
-    opened = [p for p in (*(p for x in sorted(_OPEN) for p in _homes(x, home)), *(p for x in _OPEN_LIKE for p in home.glob(x))) if _exists(p) and not _private(p, home)]
+    opened = [p for p in (*(p for x in sorted(_OPEN - {".npm"}) for p in _homes(x, home)), *(p for x in _OPEN_LIKE for p in home.glob(x))) if _exists(p) and not _private(p, home)]
+    front += _cached_data(home, project)
     masks: list[str] = []
     linked = [*(_real(p) for x in _DOTFILES for p in _links(home / x, real=False) if x != ".config" or _listed(p, home)), *_git_includes(home)]
     looked = [(p, True) for p in (*keep, *linked, *(n for z in dict.fromkeys(own) for n in (*_project_needs(z, home), *_repository(z, home))))]
@@ -744,7 +799,7 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
             front += ["--ro-bind-try", str(p), str(p)]
     whole = any(_in(home, z) for z in own)  # the person works in the home folder itself
     back = _home_itself(home, list(map(Path, zones))) if any(_in(home, z) for z in map(Path, zones)) else []
-    back += _caches(home, own, list(map(Path, zones))) if whole else []  # once more, over that folder
+    back += _caches(home, box, own, list(map(Path, zones))) if whole else []  # once more, over that folder
     for x in _PRIVATE:
         p = home / x
         if not _exists(p) or p in own or "/" not in x and not whole and not any(_in(z, p) for z in own):  # not there at all
@@ -761,7 +816,7 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
             if _in(p, home) and p != home and not any(_in(z, p) and z != home for z in mine) and not any(p == m or p in m.parents for m in _shared(home)):
                 back += ["--ro-bind", _closed(p.is_dir()), str(p)]
     shown = [Path(front[i + 2]) for i, w in enumerate(front) if w == "--ro-bind-try"]
-    seen = [*(home / ".cache" / n for n in (*_CACHES, *_CACHED_PROGRAMS)), *(s for s in shown if not any(_in(s, z) for z in own)), *own]
+    seen = [*(home / ".cache" / n for n in _CACHED_PROGRAMS), *(s for s in shown if not any(_in(s, z) for z in own)), *own]
     seen = [(s, s.resolve()) for s in dict.fromkeys(seen)]
     signins = _signins(home, own, later=True)
     for p in filter(_exists, signins):
@@ -855,8 +910,8 @@ def sets_up(p: Path, folders: list[Path], home: Path) -> bool:
 
 def _home_itself(home: Path, zones: list[Path]) -> list[str]:
     """bwrap's options for a home folder that is the project. Too much in there runs later (.bashrc, ~/tools/bin, a link's target), so
-    a command that writes there asks. Writable are npm's folder and the projects in there that were picked too."""
-    return ["--ro-bind", str(home), str(home), *(w for p in (home / ".npm", *(z for z in zones if _in(z, home) and z != home)) for w in ("--bind-try", str(p), str(p)))]
+    a command that writes there asks. Writable are the projects in there that were picked too."""
+    return ["--ro-bind", str(home), str(home), *(w for p in zones if _in(p, home) and p != home for w in ("--bind-try", str(p), str(p)))]
 
 
 def _seen_at(p: Path, shown: list[tuple[Path, Path]], home: Path) -> list[Path]:
