@@ -43,7 +43,8 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 
 ## Other machines
 
-`ssh.py` has the hosts from `~/.ssh/config`, the rules for each (`decide()`), sessions, prompts and long jobs. More: [ssh.md](ssh.md).
+`ssh.py` has the hosts from `~/.ssh/config`, the rules for each (`decide()`), sessions, prompts and long jobs. `remoteread.py` knows
+which commands only look and run there without a card. More: [ssh.md](ssh.md).
 
 ## The page
 

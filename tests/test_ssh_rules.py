@@ -63,6 +63,243 @@ def test_read_only_commands(cmd):
     assert ssh.is_read_only(cmd), cmd
 
 
+# What somebody who looks after servers runs all day: none of it may start to ask.
+@pytest.mark.parametrize("cmd", r"""uptime
+df -hT
+free -m
+du -sh /var/log/* | sort -h | tail -n 15
+ls -lah /var/www
+ps aux --sort=-%mem | head -n 15
+ps -eo pid,user,%cpu,etime,cmd | grep nginx
+top -b -n 1 | head -n 20
+systemctl status nginx --no-pager -l
+systemctl --failed
+systemctl
+systemctl list-units --type=service --state=running
+systemctl is-active postgresql
+systemctl list-timers --all
+systemctl cat nginx.service
+systemctl show -p MainPID nginx
+journalctl -u nginx -n 100 --no-pager
+journalctl -u ssh --since "1 hour ago" -p err -o short-iso --no-pager
+journalctl -k -b -n 50 --no-pager | tail -n 40
+journalctl -b -1 --no-pager
+journalctl --disk-usage
+tail -n 200 /var/log/syslog
+tail -50 /var/log/nginx/*.log 2>/dev/null
+tail /var/log/nginx/*
+grep -i error /var/log/nginx/error.log | tail -n 20
+grep -rn "listen" /etc/nginx/
+cat /etc/nginx/sites-enabled/*
+zgrep -c POST /var/log/nginx/access.log.2.gz
+zcat /var/log/syslog.3.gz | head -n 50
+sed -n '120,140p' /etc/nginx/nginx.conf
+sed -n '/^server/,/^}/p' /etc/nginx/nginx.conf
+sed 's/#.*//' /etc/ssh/sshd_config | grep -v '^$'
+cat /etc/os-release
+cat /etc/*-release
+cut -d: -f1,7 /etc/passwd | sort | uniq -c
+wc -l /var/log/auth.log
+stat -c '%U %a %y' /etc/nginx/nginx.conf
+find /var/log -name '*.log' -mtime -1 -size +10M
+find /srv \( -name '*.py' -o -name '*.js' \) -type f
+ss -tlnp
+ip -br addr; ip route
+ip route get 1.1.1.1
+ping -c 3 10.0.0.1
+git -C /srv/app log --oneline -n 10
+git status
+git diff --stat HEAD~2
+git branch -a
+git remote -v
+docker compose -f /srv/app/compose.yml ps
+docker compose logs --tail=50 web
+docker ps -a --format '{{.Names}} {{.Status}}'
+docker logs --tail 100 web 2>&1 | grep -i warn
+docker stats --no-stream
+docker images
+nvidia-smi
+nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv
+test -f /etc/nginx/nginx.conf && echo yes; [ -d /srv ] && echo there
+lsblk -f; dmesg -T | tail -n 30
+dpkg -l | grep -i nginx
+apt list --upgradable
+zpool status -x
+zfs list -t snapshot
+kubectl get pods -A -o wide
+kubectl logs web-1 -n prod --tail=50
+lsof -i :443
+last -n 10
+date; date +%s; date -u '+%F %T'
+hostname -I
+crontab -l
+tmux ls; tmux capture-pane -p -t 0
+/usr/bin/uptime
+uptime;
+ls -la $HOME
+dpkg --list
+git --version
+git describe --tags
+tmux capture-pane -p -S - -t 0
+ps -u postgres
+ps axo user
+cat "/srv/my file.txt" ~/notes.txt""".splitlines())
+def test_everyday_commands_run_without_a_card(mgr, cmd):
+    assert mgr.decide("loki", "exec", cmd)["action"] == "run", cmd
+
+
+# Each writes a file, runs a program, changes the machine or shows a credential.
+MUST_ASK = r"""uptime x#;touch /tmp/p
+echo hi >| /etc/motd
+echo hi &>> /tmp/f
+echo hi 2> /tmp/f
+echo hi>/dev/null/../f
+cat <> /tmp/new
+cat $'\x2fetc/shadow'
+/tmp/x/ls -la
+./uptime
+sed -n '1e touch /tmp/p' /etc/hosts
+sed --expression='w /tmp/out' /etc/hosts
+sed 's/a/b/w /tmp/out' f
+sed 's/a/b/e' f
+sed 's/a/b/;w /tmp/out' f
+sed '/a/w /tmp/out' f
+sed -n -f /tmp/script f
+sed -ni p f
+sort -o /etc/hosts /etc/hosts
+sort -ro/etc/hosts /etc/hosts
+sort --compress-prog=/tmp/x big
+uniq /etc/hosts /tmp/out
+tree -o /tmp/out /
+git log --output=/tmp/out
+git log --outp=/tmp/out
+git branch newb
+git branch -D old
+git remote add x ssh://h/r
+git --exec-path=/tmp/x status
+git -c core.fsmonitor=/tmp/x status
+rg --pre /tmp/x foo
+ss -K dst 10.0.0.5
+ss -tK dst 10.0.0.5
+ss -D /tmp/x
+find . -fprint /tmp/x
+find . -exec touch x +
+dmesg -C
+dmesg -Tc
+sensors -s
+nvidia-smi -r
+nvidia-smi -f /tmp/x
+nvidia-smi -pl 100
+less -o /tmp/out /etc/hosts
+rpm -q --eval '%(id)' bash
+rpm -e bash
+tmux has-session -t 0\; run-shell 'touch /tmp/p'
+tmux ls -F '#(touch /tmp/p)'
+tmux -f/tmp/x ls
+apt -oDir::Bin::dpkg=/tmp/x list
+apt list -oDir::Bin::dpkg=/tmp/x
+systemctl --failed enable x
+systemctl -l enable x
+docker --host=tcp://10.0.0.9:2375 ps
+docker -H tcp://10.0.0.9:2375 ps
+systemctl -H other status nginx
+journalctl --cursor-file=/tmp/c -n 1
+journalctl --rot
+docker compose config -o /tmp/out
+file -C -m /tmp/magic
+date --s=2001-01-01
+date -us 2001-01-01
+date 010100002001
+ip addr add 10.0.0.1/24 dev eth0
+ip -batch /tmp/x
+crontab /tmp/x
+crontab -r
+hostname other
+mount /dev/sda1 /mnt
+tail * -f
+sort *
+uptime & touch x
+cat `ls`
+cat "$(ls)"
+echo "$TOKEN"
+echo ${TOKEN}
+LD_PRELOAD=/tmp/x.so ls
+sudo -s uptime
+uniq /tmp/d/*
+ip link s eth0 down
+ip l s eth0 down
+echo $[1+1]
+echo "$[1+1]"
+sed -n /x*/p f
+uptime;;
+xargs touch"""
+SHOWS_A_SECRET = r"""cat ~/.s?h/id_*
+cat ~/.[s]sh/config
+cat ~/.s''sh/id_ed25519
+cat ~/.s\sh/config
+cat "/etc/"shadow
+cat /etc//shadow
+cat /etc/ssh/../shadow
+cat /etc/sha*
+cat /e?c/shad?w
+cat /etc/*
+cat /etc/ssh/ssh_host_*
+cat ~/*
+tail -n 5 ~/.a*/credentials
+grep -r "" ~
+grep -rn token
+grep -Rie token /home/dana
+grep --recursive "" /etc
+diff -r /root /tmp/x
+getent shadow
+cat /proc/1/environ
+cat /proc/*/environ
+ps auxe
+ps e
+kubectl get secret db -o yaml
+kubectl get Secret -o yaml
+cat ~/.[[:alpha:]]sh/i[[:alpha:]]_ed25519
+cat ~/.[^a]sh/i[^a]_ed25519
+cat /var/log/../../home/*/.s*/i*
+cat /etc//shado?
+grep -r "" /h?me
+grep -r "" /proc/self/cwd
+grep -r "" /proc/self/root
+grep -r "" ~/../bob
+grep -r "" $HOME
+cat $HOME/.s?h/config
+ps ax e
+ps -A e
+ps --forest e
+jq -n '$ENV.X'
+jq -n env
+getent -s files shadow
+kubectl get pods,secrets -o yaml"""
+
+
+@pytest.mark.parametrize("cmd", [*MUST_ASK.splitlines(), *SHOWS_A_SECRET.splitlines(), "cat ~/.{ssh,aws}/config", "uptime\ntouch x", ""])
+def test_what_does_more_than_look_asks(mgr, cmd):
+    assert mgr.decide("loki", "exec", cmd)["action"] == "ask", cmd
+    said = mgr.decide("nas", "exec", cmd)
+    assert said["action"] == "refuse" or cmd in SHOWS_A_SECRET and said["action"] == "ask", cmd
+
+
+@pytest.mark.parametrize("cmd", SHOWS_A_SECRET.splitlines())
+def test_a_command_that_shows_a_secret_is_never_remembered(mgr, cmd):
+    mgr.remember_rule("loki", "project", {"kind": "prefix", "rule": cmd.split()[0], "host": "loki"})
+    mgr.remember_rule("loki", "chat", {"kind": "exact", "rule": cmd, "host": "loki"})
+    d = mgr.decide("loki", "exec", cmd)
+    assert d["action"] == "ask" and "credentials" in d["remember"]["why"] and "project" not in d["remember"]
+
+
+def test_whose_rights_a_program_uses_hides_nothing():
+    assert ssh.remote_secret("sudo -u bob ps e") and not ssh.remote_secret("sudo -u bob ps aux")
+
+
+def test_a_read_only_host_says_what_it_did_not_know(mgr):
+    assert "Not known as one: rg -l x /srv" in mgr.decide("nas", "exec", "uptime; rg -l x /srv")["why"]
+
+
 @pytest.mark.parametrize("cmd", [
     "rm -rf /tmp/x", "systemctl restart nginx", "docker rm web", "echo hi > /etc/motd",
     "cat $(which x)", "find / -name x -delete", "sed -i s/a/b/ f", "curl -o /tmp/x http://h",
