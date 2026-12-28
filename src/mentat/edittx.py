@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,7 +39,8 @@ from typing import Callable
 from . import stopping
 
 IMPORT_TIMEOUT = 60
-TEST_TIMEOUT = 180
+TEST_TIMEOUT = 45   # a slower test file waits for the checks at the end, instead of holding up every edit
+TEST_BUDGET = 180  # and so does one that has taken this long in a task, all its runs together
 RUFF_TIMEOUT = 5
 ERROR_LINES = 12      # lines of the failure shown to the model
 JS_SUFFIXES = (".js", ".mjs", ".cjs")
@@ -418,7 +420,8 @@ def enabled() -> bool:
 
 @dataclass
 class Result:
-    """One check of one file state. ok=None means the check couldn't run (timed out, no tool): never a reason to undo."""
+    """One check of one file state. ok=None means the check couldn't run (timed out, no tool): never a reason to undo.
+    With an `error` it won't run next time either."""
     ok: bool | None
     error: str = ""
     passed: set[str] = field(default_factory=set)
@@ -567,12 +570,15 @@ def pytest_cmd(root: Path) -> list[str]:
 def run_tests(root: Path, test_file: Path, cancel: threading.Event | None = None, ui=None, top: Path | None = None) -> Result:
     """Run one test file; which tests passed and which failed, from pytest's junit XML."""
     from . import approvals
-    fd, xml = tempfile.mkstemp(prefix="mentat-tx-", suffix=".xml", dir=approvals._sandbox_tmp() or None)  # a folder that Sietch may write in
+    # A folder that Sietch may write in. Without Sietch the usual one: a project's tests may refuse any write in the home, as mentat's own do.
+    fd, xml = tempfile.mkstemp(prefix="mentat-tx-", suffix=".xml", dir=approvals.sandbox_ready() and approvals._sandbox_tmp() or None)
     os.close(fd)
     try:
         try:
             r = _start([*pytest_cmd(root), "-q", "-p", "no:cacheprovider", f"--junitxml={xml}", str(test_file.relative_to(root))],
                        root, _env(), TEST_TIMEOUT, cancel, ui, top)
+        except subprocess.TimeoutExpired:
+            return Result(ok=None, error=f"didn't finish in {TEST_TIMEOUT} s")
         except (OSError, subprocess.SubprocessError):
             return Result(ok=None)
         if r.returncode not in (0, 1, 2):   # 5 = no tests, 3/4 = pytest itself failed: no signal
@@ -580,7 +586,7 @@ def run_tests(root: Path, test_file: Path, cancel: threading.Event | None = None
         try:
             tree = ET.parse(xml)
         except (ET.ParseError, OSError):
-            return Result(ok=None)
+            return Result(ok=None, error="left no result to read")
     finally:
         try:
             os.unlink(xml)
@@ -640,18 +646,35 @@ class EditCheck:
         self.cancel: threading.Event | None = None  # Stop
         self.generation = 0
         self._tests: dict[Path, tuple[int, Result]] = {}
+        self._spent: dict[Path, float] = {}
+        self._left: set[Path] = set()    # test files that run only in the checks at the end
         self.reverted: list[dict] = []   # {path, why} for the summary's facts
         self.kept = 0
         self.last_warning = ""           # non-fatal test failure note attached to the kept edit result
+
+    def _run(self, tf: Path) -> Result:
+        t0 = time.monotonic()
+        res = run_tests(self.root, tf, self.cancel, self.ui, self.top)
+        self._spent[tf] = self._spent.get(tf, 0) + time.monotonic() - t0
+        if self._spent[tf] > TEST_BUDGET:
+            self._leave(tf, f"has taken over {TEST_BUDGET} s by now")
+        return res
+
+    def _leave(self, tf: Path, why: str) -> None:
+        if tf not in self._left:
+            self._left.add(tf)
+            self.info(f"(edit check: {tf.relative_to(self.top).as_posix()} {why}, so it now waits for the checks at the end)")
 
     def _baseline_tests(self, tf: Path) -> Result:
         hit = self._tests.get(tf)
         if hit and hit[0] == self.generation:
             return hit[1]
         self.info(f"→ edit check: baseline {tf.relative_to(self.top).as_posix()}")
-        res = run_tests(self.root, tf, self.cancel, self.ui, self.top)
+        res = self._run(tf)
         if self.cancel is None or not self.cancel.is_set():  # a stopped run says nothing about the file
             self._tests[tf] = (self.generation, res)
+            if res.error:
+                self._leave(tf, res.error)
         return res
 
     def _new_module(self, path: Path) -> Result:
@@ -669,7 +692,7 @@ class EditCheck:
                        "exports": missing_exports(path, old) if old is not None else set(),
                        "tests": None, "test_file": None}
         tf = nearest_tests(self.root, path)   # for an existing test file: itself (does it still collect?)
-        if tf is not None:
+        if tf is not None and tf not in self._left:
             state["test_file"] = tf
             state["tests"] = self._baseline_tests(tf)
         return state
@@ -710,10 +733,10 @@ class EditCheck:
         tf = state["test_file"] if path.suffix == ".py" else None
         if tf is None and is_test_file(path) and path.is_file():
             tf = path    # a new test file: it must at least collect
-        if tf is not None and not err:
+        if tf is not None and tf not in self._left and not err:
             before = state["tests"] or Result(ok=None)
             self.info(f"→ edit check: {tf.relative_to(self.top).as_posix()}")
-            now = run_tests(self.root, tf, self.cancel, self.ui, self.top)
+            now = self._run(tf)
             trel = tf.relative_to(self.top).as_posix()
             if now.ok is not None:
                 if now.collect_error and not before.collect_error:
@@ -734,6 +757,9 @@ class EditCheck:
                         self._tests[tf] = (self.generation + 1, now)
                 else:
                     self._tests[tf] = (self.generation + 1, now)
+            elif before.ok is not None and now.error:   # the edit after this one is held against the last result there was
+                self.last_warning += f"\n{trel} finished before this edit. After it, it {now.error}."
+                self._tests[tf] = (self.generation + 1, before)
         self.generation += 1
         self.kept += 1
         return ""

@@ -5,6 +5,7 @@ edits gemma made in the PR-task benchmark (bad indent, `import ssh_mod`, a broad
 from __future__ import annotations
 
 import contextlib
+import itertools
 import os
 import sys
 from pathlib import Path
@@ -21,6 +22,7 @@ TESTS = ("from pkg.calc import add, sub\n\n\ndef test_add():\n    assert add(2, 
 
 
 def _project(tmp_path: Path) -> Path:
+    tmp_path.mkdir(exist_ok=True)
     (tmp_path / "pkg").mkdir()
     (tmp_path / "pkg" / "__init__.py").write_text("")
     (tmp_path / "pkg" / "calc.py").write_text(CALC)
@@ -284,3 +286,57 @@ def test_a_repository_that_a_test_makes_starts_nothing_later(home):
     ui.info = said.append
     assert edittx.run_tests(root, root / "tests/test_calc.py", ui=ui).ok
     assert not (root / "new/.git/hooks/pre-commit").exists() and any("turned off" in x for x in said)
+
+
+def _counted(monkeypatch) -> list:
+    """Every run of a test file by the edit check."""
+    runs, run = [], edittx.run_tests
+    monkeypatch.setattr(edittx, "run_tests", lambda root, tf, *a: runs.append(tf.name) or run(root, tf, *a))
+    return runs
+
+
+def test_a_slow_test_file_is_tried_once_and_not_after_every_edit(tmp_path, monkeypatch):
+    # Dec 28: tests/test_cli.py took 115 s and ran twice for each edit, 16 of a try's 30 minutes.
+    root, runs = _project(tmp_path), _counted(monkeypatch)
+    monkeypatch.setattr(edittx, "TEST_TIMEOUT", 1)
+    (root / "tests/test_calc.py").write_text("import time\ntime.sleep(20)\n" + TESTS)
+    a = _agent(root)
+    said = []
+    a.ws.ui.info = said.append
+    _run(a, [_edit("pkg/calc.py", "a + b", "b + a"), _edit("pkg/calc.py", "b + a", "a + b + 0"), _edit("pkg/calc.py", "def sub", "import nope\ndef sub")])
+    assert runs == ["test_calc.py"] and len([x for x in said if "didn't finish in 1 s" in x]) == 1
+    assert "a + b + 0" in (root / "pkg/calc.py").read_text() and "nope" in a.ws.edit_reverts[0]["why"]  # the quick checks go on
+
+
+def test_an_edit_that_makes_the_tests_hang_says_so_until_they_run_again(tmp_path, monkeypatch):
+    root, runs = _project(tmp_path), _counted(monkeypatch)
+    monkeypatch.setattr(edittx, "TEST_TIMEOUT", 3)
+    loop = "    while True:\n        pass\n    return a + b"
+    tools = _run(_agent(root), [_edit("pkg/calc.py", "    return a + b", loop), _edit("pkg/calc.py", loop, "    return a - b")])
+    assert "tests/test_calc.py finished before this edit. After it, it didn't finish in 3 s." in tools[0]
+    assert "Tests failing after edit" in tools[1] and "test_add" in tools[1] and len(runs) == 3
+
+
+def test_a_test_file_waits_for_the_end_once_its_runs_add_up(tmp_path, monkeypatch):
+    root, runs = _project(tmp_path), _counted(monkeypatch)
+    monkeypatch.setattr(edittx, "TEST_BUDGET", 2.5)
+    (root / "tests/test_calc.py").write_text("import time\ntime.sleep(1)\n" + TESTS)
+    a = _agent(root)
+    said = []
+    a.ws.ui.info = said.append
+    old = ["a + b", "b + a", "a + b + 0", "b + a + 0", "0 + a + b"]
+    _run(a, [_edit("pkg/calc.py", f"return {x}\n", f"return {y}\n") for x, y in itertools.pairwise(old)])
+    assert len(runs) == 2 and len([x for x in said if "by now" in x]) == 1 and "0 + a + b" in (root / "pkg/calc.py").read_text()
+
+
+def test_the_result_is_read_when_the_projects_tests_refuse_writes_in_the_home(tmp_path, monkeypatch):
+    # mentat's own tests do. Without the sandbox the result went to a folder in the home, was lost, and both runs came again with each edit.
+    root, runs = _project(tmp_path / "p"), _counted(monkeypatch)
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: False)
+    monkeypatch.setattr(approvals, "_BWRAP_OK", {})  # there never was one: a sandbox that stopped working runs no checks
+    monkeypatch.setattr(approvals, "_SANDBOX_TMP", [str(tmp_path / "home")])
+    (tmp_path / "home").mkdir()
+    with (root / "conftest.py").open("a") as f:
+        f.write(f"def no(event, args):\n    if event == 'os.mkdir' and str(args[0]).startswith({str(tmp_path / 'home')!r}):\n        raise RuntimeError('a test tried')\nsys.addaudithook(no)\n")
+    tools = _run(_agent(root), [_edit("pkg/calc.py", "a + b", "b + a"), _edit("pkg/calc.py", "b + a", "a - b")])
+    assert "test_add" in tools[1] and len(runs) == 3
