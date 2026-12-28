@@ -347,3 +347,17 @@ def test_a_repository_that_gets_no_worktree_keeps_states(root, tmp_path):
     turn(s, edit("a.txt", "1\n"), command())
     s.do("/rollback")
     assert {k: v for k, v in look(root).items() if not k.startswith(".git")} == {k: v for k, v in was.items() if not k.startswith(".git")}
+
+
+def test_a_calculation_in_the_read_only_sandbox_keeps_no_state(root, monkeypatch):
+    ws = agent.Workspace(root, agent.TerminalUI(allow=[], auto_edit=True, color=False))
+
+    def yes(*a, **k):
+        ws.ui.sandbox = workspace.ReadOnly([])
+        return True
+    monkeypatch.setattr(ws.ui, "approve_command", yes)
+    monkeypatch.setattr(workspace, "sandbox_argv", lambda *a, **k: ["true"])
+    ws.steps = Steps(pairs := [])
+    monkeypatch.setattr(ws.steps, "_take", lambda root=None: pytest.fail("took a state"))
+    ws.run_command("python3 -c 'print(1)'")
+    assert pairs == []

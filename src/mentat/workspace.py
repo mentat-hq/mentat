@@ -1505,7 +1505,7 @@ class Workspace:
                 return NOT_STARTED
             if not approved:
                 return "NOT RUN: the person declined this command. Nothing happened."
-            if self.steps is not None and not calc:
+            if self.steps is not None and not isinstance(self.ui.sandbox, ReadOnly):     # that one can't write
                 self.steps.begin(self)
             try:
                 limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
