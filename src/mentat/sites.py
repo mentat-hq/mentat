@@ -1,5 +1,6 @@
 """The trusted sites: where a command may send without asking. Saved in access.json, under `sites` for every project and
-under `project_sites` for one. Only the person adds one, and the project's own git remotes are taken over once.
+under `project_sites` for one. Only the person adds one. The project's own git remotes are taken over once, for git and gh alone, under
+`project_remotes`.
 
 A site is `host`, `host:port`, or one repository, `host/owner/repo`: on a host that many share, and for each remote that was
 taken over, because anyone may have a place on that host too. This computer is always fine, so it is no site.
@@ -163,20 +164,33 @@ def remotes(root: Path) -> list[str]:
 def trusted(access) -> list[str]:
     """The sites for this project: everyone's and its own."""
     data = access._load()
-    mine = _by_project(data).get(str(access.root))
-    return list(dict.fromkeys([*_names(data.get("sites")), *_names(mine)]))
+    mine, taken = _lists(data, str(access.root))
+    return list(dict.fromkeys([*_names(data.get("sites")), *taken, *mine]))
 
 
-def _by_project(data: dict) -> dict:
-    return data["project_sites"] if isinstance(data.get("project_sites"), dict) else {}
+def named(access) -> list[str]:
+    """Without the remotes that were taken over: nobody read those before they were on the list."""
+    data = access._load()
+    return list(dict.fromkeys([*_names(data.get("sites")), *_lists(data, str(access.root))[0]]))
+
+
+def _lists(data: dict, root: str) -> tuple[list[str], list[str]]:
+    """This project's sites that the person added, and its remotes. A list from before they were apart: a whole repository was a remote."""
+    mine, taken = _names(_by_project(data).get(root)), _by_project(data, "project_remotes").get(root)
+    return (mine, _names(taken)) if taken is not None else ([x for x in mine if "/" not in x], [x for x in mine if "/" in x])
+
+
+def _by_project(data: dict, key: str = "project_sites") -> dict:
+    return data[key] if isinstance(data.get(key), dict) else {}
 
 
 def _names(x) -> list[str]:
     return [y for y in x if isinstance(y, str)] if isinstance(x, list) else []
 
 
-def trusts(access, address: str) -> bool:
-    return any(covers(s, address) for s in trusted(access))
+def trusts(access, address: str, git: bool = False) -> bool:
+    """`git`: for git and gh, which may use the project's remotes too."""
+    return any(covers(s, address) for s in (trusted if git else named)(access))
 
 
 def on_card(ui, command: str) -> str:
@@ -202,8 +216,8 @@ def status(access, own: list[str]) -> dict:
     """What Settings shows: both lists, and whether there is a sandbox."""
     from . import sietch
     data = access._load()
-    mine = _by_project(data).get(str(access.root), own)
-    return {"type": "sites", "project": [{"site": x, "remote": x in own} for x in _names(mine)],
+    mine, taken = _lists(data, str(access.root)) if str(access.root) in _by_project(data) else ([], own)
+    return {"type": "sites", "project": [{"site": x, "remote": x in own} for x in dict.fromkeys([*taken, *mine])],
             "every": [{"site": x, "remote": False} for x in _names(data.get("sites"))], "sandbox": sietch.missing(), "open": allowed(access)}
 
 
@@ -242,8 +256,8 @@ def record(access) -> list[str]:
         every = _by_project(data)
         if str(access.root) in every:
             return []
-        every[str(access.root)] = found
-        access._save({**data, "project_sites": every})
+        every[str(access.root)] = []
+        access._save({**data, "project_sites": every, "project_remotes": {**_by_project(data, "project_remotes"), str(access.root): found}})
     return found
 
 
@@ -254,21 +268,24 @@ def change(access, text: str, add: bool, project: bool = True, only: bool = Fals
     with CHANGING:
         if add and not allowed(access):
             raise ValueError(OFF)
-        data = access._load()
+        data, root = access._load(), str(access.root)
         every = _by_project(data)
-        lists = {True: _names(every[str(access.root)] if str(access.root) in every else own), False: _names(data.get("sites"))}
-        was = lists[True]
-        there = not add and any(text in x for x in lists.values())
+        mine, taken = _lists(data, root) if root in every else ([], own)
+        lists = {True: mine, False: _names(data.get("sites"))}
+        was = mine, taken
+        there = not add and any(text in x for x in (*lists.values(), taken))
         site = text if there or add and text in own else check(text)  # one saved before can be no site by today's rules
         if add:
             lists[project] = list(dict.fromkeys([*lists[project], site]))
-        elif not any(site in x for x in lists.values()):
+        elif not any(site in x for x in (*lists.values(), taken)):
             raise ValueError("it isn't on the list")
         else:
             lists = {k: [x for x in v if x != site or only and k != project] for k, v in lists.items()}
-        if str(access.root) in every or lists[True] != was or add and project:  # else its remotes are still taken over when Hands-off starts
-            every[str(access.root)] = lists[True]
-        access._save({**data, "sites": lists[False], "project_sites": every})
-    if (site in trusted(access)) < add:
+            taken = [x for x in taken if x != site or only and not project]
+        remotes_of = _by_project(data, "project_remotes")
+        if root in every or (lists[True], taken) != was or add and project:  # else its remotes are still taken over when Hands-off starts
+            every[root], remotes_of = lists[True], {**remotes_of, root: taken}
+        access._save({**data, "sites": lists[False], "project_sites": every, "project_remotes": remotes_of})
+    if (site in named(access)) < add:
         raise ValueError("it couldn't be saved")
     return site

@@ -1290,12 +1290,12 @@ def read_guard_log(path: str) -> str:
         return ""
 
 def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None, scratch: bool = False,
-                 keep: list[Path] = (), env: dict[str, str] | None = None, own: frozenset[str] = frozenset()) -> list[str] | None:
+                 keep: list[Path] = (), env: dict[str, str] | None = None, own: frozenset[str] = frozenset(), apart: bool = False) -> list[str] | None:
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
     folders, a private TMPDIR and caches (npm, uv, pip) of the project's own. Catches what a word check can't see, like a
     script the model just wrote. It doesn't see the person's other folders or programs (sietch.py), except the
     folders in `keep`. `env`: what it starts with, and `own`
-    the names that the project sets in it. None when bwrap isn't installed or can't make namespaces here."""
+    the names that the project sets in it. `apart`: without mentat's terminal, for a caller that starts it on there. None when bwrap isn't installed or can't make namespaces here."""
     if isinstance(zones, ReadOnly):
         return _read_only_argv(command, zones, cwd)
     if not sandbox_ready():
@@ -1332,7 +1332,8 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     argv += [*back, *settings]
     holds.HOLDS.hold(argv[argv.index(exe):], settings, later)
     envrc.WATCH.hold(zones)
-    argv += ["--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    argv += [*(["--new-session"] if apart else []), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    command = f"exec </dev/null\n{command}" if apart else command
     first = 'PATH="$0:$PATH"; export PATH; ' if _guard_ready() else ""
     first += sietch.links_to_data(front, home)
     if net:
@@ -1351,7 +1352,7 @@ def sandbox_ready() -> bool:
 _BWRAP_OK: dict[str, bool] = {}
 
 _SANDBOX_TMP: list[str] = []
-_SANDBOX_CACHES: dict[str, list[str]] = {}
+_SANDBOX_CACHE: list[str] = []
 
 def _sandbox_tmp() -> str:
     """mentat's scratch folder: $TMPDIR in the sandbox, and /tmp too in Hands-off (scratch_on). On disk, one per mentat,
@@ -1360,7 +1361,10 @@ def _sandbox_tmp() -> str:
 
 def _sandbox_cache(project: str) -> str:
     """The same for what no list knows in ~/.cache, one per project. Never inside a folder that a command can write: it could put a link in its place."""
-    return _own_folder(_SANDBOX_CACHES.setdefault(project, []))
+    if not (top := _own_folder(_SANDBOX_CACHE)):
+        return ""
+    os.makedirs(at := os.path.join(top, project or "none"), exist_ok=True)
+    return at
 
 def _own_folder(kept: list[str]) -> str:
     if kept and not os.path.isdir(kept[0]):

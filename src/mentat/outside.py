@@ -310,7 +310,7 @@ def reads(ui, command: str) -> str:
 
 def _program(prog: str, words: list[str], at: Path, command: str) -> str:
     if prog in private._FETCH:
-        far = "" if {"--help", "--version", "-V"} & set(words) else uploads._read(prog, words)[1] or prog in ("lynx", "w3m", "links", "aria2c") and uploads._other([w for w in words if not w.startswith("-")])
+        far = "" if words[:1] in (["--help"], ["--version"]) or words[:1] == ["-V"] and prog in ("curl", "wget", "xh") else uploads._read(prog, words)[1] or prog in ("lynx", "w3m", "links", "aria2c") and uploads._other([w for w in words if not w.startswith("-")])
         if far == "another computer" and "$" in "".join(words):  # as the command itself sets it, else unknown
             far = next(filter(None, (uploads._other([re.split(r"[;&]", w)[0]]) for w in private._ADDRESS.findall(command))), "")
         return f"a page from {far}" if far else ""
@@ -320,7 +320,7 @@ def _program(prog: str, words: list[str], at: Path, command: str) -> str:
         return _gh(words)
     if prog == "git":
         return _git(words, at)
-    if prog in databases._TOOLS and prog not in databases._FILE_ONLY and not {"--help", "--version"} & set(words):
+    if prog in databases._TOOLS and prog not in databases._FILE_ONLY and not {"--help", "--version"} & set(words[:1]):
         return f"a database ({prog})"
     if prog == "ssh" and (plain := _words(words, _SSH_TAKES)):
         return f"output from {_plain(plain[0].rpartition('@')[2])}"

@@ -167,7 +167,7 @@ def test_downloads_stay_in_the_project(place, where, monkeypatch):
         return subprocess.run(approvals.sandbox_argv(command, [zone], zone, home), capture_output=True, text=True, timeout=30)
     assert go("mkdir -p ~/.cache/uv ~/.npm/_cacache ~/.cache/zsh && for f in uv/x zsh/zcompdump start.zsh ../.npm/_cacache/x; do echo new > ~/.cache/$f || exit 1; done").returncode == 0
     assert go("cat ~/.cache/uv/x ~/.cache/zsh/zcompdump ~/.cache/start.zsh ~/.npm/_cacache/x").stdout == "new\n" * 4  # for the next command
-    sietch.ROOM.close(), sietch._tidy.cache_clear(), approvals._SANDBOX_CACHES.clear()
+    sietch.ROOM.close(), sietch._tidy.cache_clear(), approvals._SANDBOX_CACHE.clear()
     assert go("cat ~/.cache/uv/x").stdout == "new\n"  # and for the next mentat
     other = home / "dev/third"
     other.mkdir()

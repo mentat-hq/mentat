@@ -55,6 +55,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 | Projects, files and changes, settings, engine and updates, notifications | `webprojects.py`, `webfiles.py`, `websettings.py`, `webengine.py`, `webnotify.py` |
 | Saving from the editor | `filesave.py` |
 | The terminal: your shell in the sandbox, the button to your own terminal | `terminal.py`, `ownterminal.py` |
+| What the terminal suggests while you type | `completions.py`, its data is made by `scripts/dev/completions.py` |
 | What it remembers between starts | `webstate.py` |
 | The icon in your apps, the start with the computer | `starter.py` |
 | The window: tabs, file tree, editor, menus | `ui/src/app/` |

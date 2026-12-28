@@ -117,7 +117,7 @@ def _plain(words: list[str], cwd: Path, access, zones: list[Path] = ()) -> bool:
                 if re.search(r"[@:]", w):
                     return False
                 w = "https://" + (w if w.count("/") > 1 else "github.com/" + w)
-            if "://" in w and not sites.trusts(access, w):
+            if "://" in w and not sites.trusts(access, w, git=True):
                 return False
             continue
         name, _, value = w.partition("=")

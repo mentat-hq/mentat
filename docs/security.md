@@ -100,7 +100,7 @@ what a command gets hold of, each night and on changes to the sandbox. Its log h
 `pr merge` too) when every remote is a repository you trust. A script can't call this, and push hooks still run in the sandbox: `signin.py`,
 `test_signin::test_only_to_remotes_that_the_person_trusts`, `::test_the_push_hook_runs_in_the_sandbox_and_can_stop_the_push`.
 
-**Trusted sites.** Your project's git remotes are taken over once, the first time Hands-off starts there. Only you
+**Trusted sites.** Your project's git remotes are taken over once, the first time Hands-off starts there, for git and gh alone. Only you
 add others, and only for 10 minutes after you allow it: `sites.py`, `test_sites::test_nothing_is_added_until_the_person_allows_it`, `::test_it_ends_by_itself`.
 
 **Where there is no sandbox**, mentat checks a command's text and asks more often. If it stops working during a chat, commands ask:

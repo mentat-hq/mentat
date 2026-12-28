@@ -4,7 +4,9 @@ edits gemma made in the PR-task benchmark (bad indent, `import ssh_mod`, a broad
 
 from __future__ import annotations
 
+import contextlib
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -203,6 +205,43 @@ def test_what_an_edit_starts_stays_in_the_project(home):
     tools = _run(a, [_edit("pkg/calc.py", "def add(a, b):", REACH.format(f"{out}/import") + REACH.format(f"{root}/import.ran") + "\n\ndef add(a, b):")])
     assert not tools[0].startswith("REVERTED") and (root / "tests.ran").exists() and (root / "import.ran").exists()
     assert not list(out.iterdir()) and not (root / "ruff").exists()
+
+
+@boxed
+@pytest.mark.parametrize("what", ["the check", "git"])
+def test_a_projects_program_does_not_get_mentats_terminal(tmp_path, what):
+    """mentat runs in a terminal here, as the terminal chat does."""
+    import pty
+    root, home = tmp_path / "p", tmp_path / "home"
+    (root / ".venv/bin").mkdir(parents=True), home.mkdir()
+    (root / ".venv/bin/ruff").write_text("""#!/bin/sh
+if [ -t 0 ] || (: </dev/tty) 2>/dev/null; then echo '[{"code": "F1-terminal"}]'; else echo '[{"code": "F1-none"}]'; fi
+""")
+    (root / ".venv/bin/ruff").chmod(0o755)
+    code = f"""
+import subprocess
+from pathlib import Path
+from mentat import approvals, edittx, sietch
+root = Path({str(root)!r})
+subprocess.run(["git", "init", "-q", str(root)], check=True)
+if {what!r} == "git":
+    sietch.ROOM.busy = lambda: True  # a server of an earlier command runs
+    subprocess.run(["git", "-C", str(root), "config", "alias.look", "!.venv/bin/ruff"], check=True)
+    said = subprocess.run(sietch.git_words(("look",), root), cwd=root, stdout=subprocess.PIPE, text=True).stdout
+else:
+    said = str(edittx.ruff_findings(root, root / "a.py", "x = 1\\n"))
+open("/dev/tty").close()  # mentat itself has it
+Path({str(tmp_path / "said")!r}).write_text(said)
+"""
+    pid, fd = pty.fork()
+    if not pid:
+        os.execve(sys.executable, [sys.executable, "-c", code], {**os.environ, "HOME": str(home), "PYTHONPATH": str(Path(edittx.__file__).parents[1])})
+    with contextlib.suppress(OSError):
+        while os.read(fd, 1000):
+            pass
+    os.close(fd)
+    assert os.waitpid(pid, 0)[1] == 0
+    assert "F1-none" in (tmp_path / "said").read_text()
 
 
 @boxed
