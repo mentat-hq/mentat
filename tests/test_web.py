@@ -272,7 +272,7 @@ def test_a_new_tab_ends_the_stream_of_the_old_one(door):
     old.readline()
     new = ask(door, "POST", "/events", b"", **mine(door, key))
     new.readline()
-    assert old.read() == b""
+    assert old.read() == b'{"type": "over"}\n'
     door.publish({"n": 1})
     assert json.loads(new.readline()) == {"n": 1}
 
