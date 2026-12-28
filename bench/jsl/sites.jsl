@@ -1,0 +1,18 @@
+// thickness at the four sites of each wafer, one line per tool
+dt = Open( "wafers.csv" );
+
+long = dt << Stack(
+	Columns( :site1, :site2, :site3, :site4 ),
+	Source Label Column( "site" ),
+	Stacked Data Column( "thickness_nm" ),
+	Output Table( "long" )
+);
+long << Save( "thickness_long.csv" );
+
+gb = long << Graph Builder(
+	Size( 700, 450 ),
+	Show Control Panel( 0 ),
+	Variables( X( :site ), Y( :thickness_nm ), Overlay( :tool ) ),
+	Elements( Points( X, Y, Legend( 1 ) ), Line( X, Y, Legend( 2 ), Summary Statistic( "Mean" ) ) )
+);
+Report( gb ) << Save Picture( "thickness.png", "png" );

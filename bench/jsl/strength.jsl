@@ -1,0 +1,17 @@
+// every lot we started, with its strength tests where the lab has them
+lots = Open( "started.csv" );
+tests = Open( "tests.csv" );
+
+both = lots << Join(
+	With( tests ),
+	Select( :lot, :product, :target_n ),
+	Select With( :strength_n ),
+	By Matching Columns( :lot = :lot ),
+	Drop Multiples( 0, 0 ),
+	Include Nonmatches( 1, 0 ),
+	Preserve Main Table Order( 1 ),
+	Output Table( "both" )
+);
+both << New Column( "over_target", Numeric, "Continuous", Formula( :strength_n - :target_n ) );
+both << Run Formulas;
+both << Save( "strength_by_lot.csv" );

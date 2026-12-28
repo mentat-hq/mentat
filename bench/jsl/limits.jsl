@@ -1,0 +1,7 @@
+// limits per tool, from its own wafers
+dt = Open( "film.csv" );
+
+dt << New Column( "low_limit", Numeric, "Continuous", Formula( Col Quantile( :film_nm, 0.1, :tool ) ) );
+dt << New Column( "high_limit", Numeric, "Continuous", Formula( Col Quantile( :film_nm, 0.9, :tool ) ) );
+dt << Run Formulas;
+dt << Save( "film_limits.csv" );

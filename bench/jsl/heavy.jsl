@@ -1,0 +1,8 @@
+// heavy parts of line A
+dt = Open( "parts.csv" );
+dt << New Column( "density", Numeric, "Continuous", Formula( :mass_g / :volume_cm3 ) );
+dt << Run Formulas;
+
+rows = dt << Get Rows Where( :density > 2.75 & :line == "A" );
+heavy = dt << Subset( Rows( rows ), Columns( :part, :density ), Output Table( "heavy" ) );
+heavy << Save( "heavy.csv" );
