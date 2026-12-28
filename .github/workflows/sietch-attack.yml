@@ -29,7 +29,10 @@ jobs:
       - name: An account of its own, and another person's
         run: |
           sudo apt-get install -y -qq bubblewrap keyutils tmux age >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap keyutils tmux age >/dev/null; }
-          for who in person other; do sudo useradd -m -s /bin/bash "$who"; done
+          sudo setfacl -k /home  # GitHub's rule there makes every new file readable for all, and ssh then refuses its key
+          sudo rm -rf /home/linuxbrew  # programs that all accounts share, open on purpose
+          mkdir "$RUNNER_TEMP/skel" && cp /etc/skel/.bashrc /etc/skel/.profile "$RUNNER_TEMP/skel/"  # without GitHub's 16,000 tool files
+          for who in person other; do sudo useradd -m -k "$RUNNER_TEMP/skel" -s /bin/bash "$who"; done
           sudo chmod 755 /home/other && echo private | sudo -u other tee /home/other/notes.txt >/dev/null
           sudo usermod -aG docker person
           sudo loginctl enable-linger person
