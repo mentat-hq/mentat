@@ -10,7 +10,7 @@ const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), "..", ".
 const home = path.join(temp, "home"), shop = path.join(home, "shop"), MODEL = "qwen3.8:27b-q3", ASK = "Orders of exactly $50 should ship free from now on";
 const CODE = `"""What an order costs, in cents."""
 
-FREE_SHIPPING_FROM = 50_00
+FREE_FROM = 50_00
 SHIPPING = 4_99
 
 
@@ -20,8 +20,8 @@ def subtotal(items):
 
 
 def shipping(amount):
-    """Free from FREE_SHIPPING_FROM, and for an empty cart."""
-    if amount == 0 or amount > FREE_SHIPPING_FROM:
+    """Free from FREE_FROM up."""
+    if amount == 0 or amount > FREE_FROM:
         return 0
     return SHIPPING
 
@@ -60,6 +60,8 @@ async function main() {
   await press("#left button", "Changes");
   await press("#left .t-rows .row", "checkout.py");
   await until("the change", () => run('document.querySelector("#fileView").innerText.includes(">= FREE")'));
+  // The scripted model answers at once, so its time would promise a speed that no real model has
+  await run('document.querySelectorAll(".done-foot").forEach((e) => { e.style.visibility = "hidden"; })');
   await run("document.activeElement?.blur()");
   fs.mkdirSync(to, { recursive: true });
   for (const theme of ["dark", "light"]) {
