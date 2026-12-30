@@ -1182,7 +1182,7 @@ class Agent:
                 for k in ("re", "re_ask"):
                     if m.get(k):
                         entry[k] = m[k]
-                visible.append(entry)
+                visible.append(runundo.marked(entry, m))
                 visible += [{"role": "assistant", "content": n["text"], "note": n["id"]} for n in m.get("notes") or []]
         return visible
 

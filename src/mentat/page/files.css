@@ -116,6 +116,45 @@ body.vscode-light .edit-bits { --old-tint: 14%; --now-tint: 18%; }
 .fv-foot { position: absolute; right: 8px; bottom: 6px; z-index: 2; margin: 0; padding: 0 10px; line-height: 26px; border-radius: 7px; font-size: 12px; color: var(--vscode-descriptionForeground);
   background: var(--vscode-menu-background); border: 1px solid var(--line); }
 
+/* What a run changed, over the rest of the column (RunPage.tsx). */
+.pc { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; background: var(--back); }
+.pc h2.fv-tab { margin: 0; padding-right: 12px; font-weight: normal; cursor: default; }
+.pc h2 svg { width: var(--m-icon); height: var(--m-icon); flex: none; }
+#fileView .pc-turn.none { visibility: hidden; }
+.pc-top { display: flex; align-items: center; gap: 9px; height: 30px; box-sizing: border-box; flex: none; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pc-top .fv-stats { margin-left: auto; }
+.pc-page { flex: 1; min-height: 0; overflow: auto; outline: none; scrollbar-width: none; container-type: inline-size; }
+.pc:has(> .pc-page:focus-visible)::after { content: ""; position: absolute; inset: 66px 0 48px; z-index: 3; border: 1px solid var(--vscode-focusBorder); pointer-events: none; }  /* over the heads and the lines */
+.pc-all { width: max-content; min-width: 100%; }
+/* A file's head stays in sight while its lines go by, also sideways. */
+.pc-file { position: sticky; top: 0; left: 0; z-index: 2; display: flex; align-items: center; gap: 9px; width: 100cqw; height: 30px; box-sizing: border-box; padding: 0 12px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--mode-soft) 9%, var(--back)); font-size: 12.5px; }
+.pc-all > .pc-file:first-child { border-top-color: transparent; }
+#fileView .pc-name { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; height: 100%; background: none; color: inherit; text-align: left; }
+#fileView .pc-name:disabled { opacity: 1; cursor: default; }
+.pc-name > svg { width: var(--m-icon); height: var(--m-icon); flex: none; }
+.pc-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-file-name.new { color: var(--m-added); }
+.pc-file-name.deleted { color: var(--m-danger); }
+.pc-name em { flex: 1 1000 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-size: 11.5px; font-style: normal; color: var(--vscode-descriptionForeground); }
+.pc-says { flex: none; font-size: 12px; color: var(--vscode-descriptionForeground); }
+.pc-file.stays { color: var(--vscode-descriptionForeground); }
+.pc-file.stays .pc-file-name { color: inherit; }
+.pc-fold { display: inline-flex; flex: none; color: var(--vscode-descriptionForeground); }
+.pc-fold svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); }
+#fileView .pc-tick { display: grid; place-items: center; flex: none; width: var(--m-btn-xs); height: var(--m-btn-xs); box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 55%, transparent); border-radius: 4px; background: none; color: transparent; }
+#fileView .pc-tick svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); }
+#fileView .pc-tick.on { background: var(--vscode-foreground); border-color: transparent; color: var(--back); }
+#fileView .pc-tick.some { color: var(--vscode-foreground); }
+#fileView .pc-tick.none { visibility: hidden; }
+#fileView .pc-tick:focus-visible { outline-offset: 1px; }
+.pc-rows { --line-tint: 8%; box-sizing: border-box; padding: 3px 0 9px; font: 12.5px/19px var(--vscode-editor-font-family); tab-size: 4; font-variant-ligatures: none; }
+body.vscode-light .pc-rows { --line-tint: 7%; }
+.pc-fold:empty { width: var(--m-icon-s); stroke-width: var(--m-line-s); }
+.pc-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; height: 48px; box-sizing: border-box; flex: none; padding: 0 12px; border-top: 1px solid var(--line); }
+.pc-why { flex: 1; min-width: 0; max-height: 36px; overflow: hidden; line-height: 18px; font-size: 12px; color: var(--m-danger); }
+.pc-foot .yns { grid-auto-columns: auto; }
+#fileView .pc-foot .yn.yes { min-width: 128px; justify-content: space-between; }  /* odd: as wide with 1 file as with 100 */
+
 /* The editor (editor.css). */
 .ed-dot { width: 6px; height: 6px; border-radius: 50%; }
 .ed-dot.on { background: var(--vscode-foreground); }
