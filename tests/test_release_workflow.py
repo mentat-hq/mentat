@@ -15,8 +15,8 @@ def test_every_action_is_fixed_to_a_commit():
 
 
 def test_what_tests_or_builds_can_not_write():
-    assert set(JOBS) == {"due", "tests", "film", "build", "notes", "windows-page", "windows-setup", "sandbox", "tell", "publish", "page"}
-    assert [job for job, text in JOBS.items() if "contents: write" in text] == ["notes", "publish", "page"]
+    assert set(JOBS) == {"due", "tests", "film", "build", "notes", "windows-page", "windows-setup", "sandbox", "trial-release", "tell", "publish", "page"}
+    assert [job for job, text in JOBS.items() if "contents: write" in text] == ["notes", "trial-release", "publish", "page"]
     assert re.search(r"^permissions:\n  contents: read\n\n", TEXT, re.M)
     assert "permissions:" not in JOBS["tests"] + JOBS["build"] + JOBS["film"]
     for job in ("notes", "publish"):
@@ -28,7 +28,10 @@ def test_only_a_pushed_tag_publishes_and_only_after_the_tests():
     assert "needs: [tests, build, notes]\n    if: github.event_name == 'push'" in JOBS["publish"]
     assert "needs: publish\n    if: github.event_name == 'push'" in JOBS["page"]
     assert TEXT.count("continue-on-error") == 2 and "\n    continue-on-error: true\n" in JOBS["film"] and "# v4\n        continue-on-error: true\n        timeout-minutes: 2\n        with:\n          pattern: films" in JOBS["build"]  # the films may fail, nothing else
-    assert [job for job, text in JOBS.items() if "gh release create" in text] == ["publish"]
+    assert [job for job, text in JOBS.items() if "gh release create" in text] == ["trial-release", "publish"]
+    trial = JOBS["trial-release"]  # once, never the latest, never a version's name, and always removed
+    assert "if: github.event.schedule == '0 14 31 12 *'" in trial and "TAG: trial-" in trial and "--prerelease --latest=false" in trial
+    assert "actions/checkout" not in trial and "if: always()" in trial and 'startswith("trial-")' in trial and "trial-release]" in JOBS["tell"]
 
 
 def test_what_is_published_is_what_was_built_and_tagged():
