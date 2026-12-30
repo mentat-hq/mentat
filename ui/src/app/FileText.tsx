@@ -12,6 +12,7 @@ import { across, flow, inset, rowAt } from "./filewrap";
 import type { Flow } from "./filewrap";
 
 const ROW = 19, MORE = 25, STEP = 500;  // px of a line (files.css), lines drawn beyond the view, letters by which a very long line moves on
+export const SHORT = 1000;
 const HITS = 5000, KEEP = 3000;  // found places at most, lines kept drawn while text is selected over them
 const NONE: readonly number[] = [];
 const GAP = 26;  // px between the numbers and the text (files.css)
@@ -67,11 +68,12 @@ const Bits = (p: { of: Piece[]; parts: readonly Part[]; from: number }): JSX.Ele
 }}</For>;
 const SIGN: Record<string, string> = { add: "added", del: "removed", edit: "changed" };
 
-const Row = (p: { i: number; hits: readonly Span[]; now: Span | undefined; breaks: readonly number[]; fit: number } & Props): JSX.Element => {
+/** flat: on a page with several files (RunPage.tsx), where a very long line only shows its beginning. */
+export const Row = (p: { i: number; hits: readonly Span[]; now: Span | undefined; breaks: readonly number[]; fit: number; flat?: boolean } & Props): JSX.Element => {
   const line = createMemo(() => p.sheet.line(p.i));
-  const from = createMemo(() => (line().text.length > LONG ? Math.max(0, Math.floor(left() / box().ch / STEP) - 1) * STEP : 0));
+  const from = createMemo(() => (line().text.length > LONG && !p.flat ? Math.max(0, Math.floor(left() / box().ch / STEP) - 1) * STEP : 0));
   const pieces = createMemo(() => {
-    const l = line(), a = from(), b = a + Math.ceil(box().w / box().ch / STEP + 3) * STEP;
+    const l = line(), a = from(), b = a + (p.flat ? SHORT : Math.ceil(box().w / box().ch / STEP + 3) * STEP);
     const cut = (s: readonly Span[]): Span[] => (a ? s.map(([x, y]): Span => [Math.max(0, x - a), y - a]).filter(([, y]) => y > 0) : [...s]);
     const base: Piece[] = l.text.length > LONG ? [[l.text.slice(a, b), ""]] : l.pieces;
     return over(over(over(base, cut(l.words), "w"), cut(p.hits), "f"), p.now ? cut([p.now]) : [], "f-now");

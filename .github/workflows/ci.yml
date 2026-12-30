@@ -146,7 +146,7 @@ jobs:
           node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/4 --out "$RUNNER_TEMP/uicheck"
           # The page's own checks go to the shards whose recipes are done first. Each is in one of them (tests/test_ci_parts.py).
           case ${{ matrix.shard }} in
-            3) for check in page_edit page_use page_tabs; do node scripts/uicheck/$check.mjs; done ;;
+            3) for check in page_edit page_use page_tabs page_undo; do node scripts/uicheck/$check.mjs; done ;;
             4) for check in page page_keys page_terminal; do node scripts/uicheck/$check.mjs; done ;;
           esac
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
