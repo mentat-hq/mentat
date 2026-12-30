@@ -1,0 +1,260 @@
+"""Paints a chart's plot (plot.py) as rows of characters for a terminal: only block and line characters, only the terminal's 16 colors.
+
+Tried in GNOME Terminal, VS Code, tmux, tmux over SSH and Windows Terminal: these characters stay in their columns there.
+"""
+from __future__ import annotations
+
+import datetime
+import math
+from collections.abc import Callable
+
+from ..menu import cut, wide
+from . import chart, plot
+
+WIDE, NARROW = 80, 40  # columns at most, and what a chart needs
+APART, PLAIN, DIM = "33", "90", "2"  # all grey but what stands out
+RAMP = ("34", "36", "32", "33", "31")  # from low to high
+SERIES = ("36", "33", "35", "32", "31")  # lines or groups in one chart
+ALONE = "39"  # the terminal's own text color
+HIGH = plot.UP // 2  # rows of a chart with a scale at its left
+AIRY = 8  # up to so many boxes or bars have an empty row between them, or grey ones become one block
+NO_PICTURE = {"why": "a search through the whole file answers in sentences; the comparison it names has a picture"}
+
+
+def paint(p: dict, width: int = WIDE, color: bool = True) -> str:
+    """The rows of a plot, never wider than the window."""
+    width = min(WIDE, width)
+    if p.get("failed"):
+        return _say(DIM, color)(f"This chart couldn't be drawn ({p['failed']}).")
+    if width < NARROW:
+        return _say(DIM, color)(cut("The chart needs a wider window.", width))
+    rows = PAINTERS[p["kind"]](p, width, (lambda code, text: f"\033[{code}m{text}\033[0m" if text else "") if color else lambda code, text: text)
+    rows[0] = cut(_plain(rows[0] + (f", {p['where']}" if p["where"] else "")), width)
+    return "\n".join(r.rstrip() for r in rows)
+
+
+def _say(code: str, color: bool) -> Callable:
+    return lambda text: f"\033[{code}m{text}\033[0m" if color else text
+
+
+def _plain(name: object) -> str:
+    """A name from the file: a line break or a color code in it must not reach the terminal."""
+    return "".join(ch if ch.isprintable() else " " for ch in str(name))
+
+
+def _short(name: object, width: int) -> str:
+    """Names of machines mostly differ at their end."""
+    name = _plain(name)
+    end = ""
+    if wide(name) > width:
+        while wide(name[-len(end) - 1:]) <= width // 2:
+            end = name[-len(end) - 1:]
+        name = cut(name, width - wide(end)) + end
+    return name + " " * (width - wide(name))
+
+
+def _folded(parts: list[tuple[str, str]], width: int, paint: Callable) -> list[str]:
+    """A legend: color and words, as many on a row as fit."""
+    rows, used = [""], 0
+    for code, words in parts:
+        words = cut(words, width - 3)
+        need = 3 + wide(words) + (2 if used else 0)
+        if used + need > width:
+            rows, used, need = [*rows, ""], 0, 3 + wide(words)
+        rows[-1] += ("  " if used else "") + paint(code, "██") + " " + words
+        used += need
+    return rows
+
+
+def _numbers(marks: list[float], start: float | None = None, end: float | None = None) -> list[tuple[float, str]]:
+    """Where each number stands, from 0 to 1, and how it is written: with the digits that tell it from the next one."""
+    start, end = marks[0] if start is None else start, marks[-1] if end is None else end
+    step = marks[1] - marks[0] if len(marks) > 1 else 0
+    places = max(0, -math.floor(math.log10(step) + 1e-9)) if step else 0
+    said = (lambda m: f"{m:,.{places}f}") if places <= 6 and max(map(abs, marks)) < 1e9 else chart.num
+    return [((m - start) / (end - start), said(m).replace("-0", "0") if not m else said(m)) for m in marks]
+
+
+def _dates(low: float, high: float) -> list[tuple[float, str]]:
+    """Five times from low to high, in seconds."""
+    form = "%H:%M:%S" if high - low < 3600 else "%m-%d %H:%M" if high - low < 4 * 86400 else "%Y-%m-%d"
+    said = lambda t, form: f"{datetime.datetime.fromtimestamp(t, datetime.timezone.utc):{form}}"
+    return [(i / 4, said(low + (high - low) * i / 4, form)) for i in range(5)] if high > low else [(0.5, said(low, "%Y-%m-%d %H:%M"))]
+
+
+def _axis(marks: list[tuple[float, str]], room: int, left: int, paint: Callable) -> list[str]:
+    """The line below a chart and its numbers."""
+    foot, words, end = ["─"] * room, [" "] * room, -1
+    for share, said in marks:
+        x = min(room - 1, int(share * room))
+        foot[x], said = "┴", said[:room]
+        at = max(0, min(room - len(said), x - len(said) // 2))
+        if at > end:
+            words[at:at + len(said)], end = said, at + len(said)
+    return [" " * left + paint(PLAIN, "└" + "".join(foot)), " " * (left + 1) + paint(PLAIN, "".join(words).rstrip())]
+
+
+def _runs(line: list[tuple[str, str]], paint: Callable) -> str:
+    """Characters with their colors, neighbours of one color together."""
+    out, run, last = "", "", ""
+    for ch, color in [*line, ("", "end")]:
+        if color != last:
+            out, run, last = out + (paint(last, run) if last else run), "", color
+        run += ch
+    return out
+
+
+def _squares(color: dict, across: int, up: int, paint: Callable) -> list[str]:
+    """Rows of a picture out of colored squares, (0, 0) at the bottom left, two of them in each character."""
+    rows = []
+    for top in range(up - 1, -1, -2):
+        line = [((" ", "") if not a and not b else ("█", a) if a == b else ("▀", a) if not b else ("▄", b) if not a else ("▀", f"{a};{int(b) + 10}"))
+                for a, b in ((color.get((x, top)), color.get((x, top - 1))) for x in range(across))]
+        rows.append(_runs(line, paint))
+    return rows
+
+
+def _plane(color: dict, room: int, marks: list[tuple[float, str]], below: list[tuple[float, str]], left: int, paint: Callable) -> list[str]:
+    """Squares between a scale for y and the line for x."""
+    words = {HIGH - 1 - min(HIGH - 1, int(share * HIGH)): said for share, said in marks}
+    return [f"{words.get(i, ''):>{left - 1}} " + paint(PLAIN, "┤" if i in words else "│") + row for i, row in enumerate(_squares(color, room, 2 * HIGH, paint))] + _axis(below, room, left, paint)
+
+
+def _beyond(n: int, paint: Callable) -> list[str]:
+    return [paint(DIM, f"{n:,} further out {'is' if n == 1 else 'are'} not drawn")] if n else []
+
+
+def _colorless(paint: Callable) -> bool:
+    return paint(APART, "x") == "x"
+
+
+def _boxes(p: dict, width: int, paint: Callable) -> list[str]:
+    boxes, marks = p["boxes"], p["marks"]
+    name = min(16, max(wide(_plain(b["name"])) for b in boxes))
+    room = width - name - 3
+    at = lambda v: min(2 * room - 1, max(0, int((v - marks[0]) / (marks[-1] - marks[0]) * 2 * room)))  # half a character each
+    out = [f"{p['y']} by {p['group']}"]
+    for i, b in enumerate(boxes):
+        line, color = [(" ", "")] * room, APART if b["apart"] else PLAIN
+        if b["box"]:
+            low, q1, mid, q3, high = map(at, b["box"])
+            line[low // 2:high // 2 + 1] = [("─", color)] * (high // 2 - low // 2 + 1)
+            line[low // 2], line[high // 2] = ("├", color), ("┤", color)
+            for x in range(q1 // 2, q3 // 2 + 1):
+                line[x] = ("█" if 2 * x >= q1 and 2 * x + 1 <= q3 else "▐" if 2 * x < q1 else "▌", color)
+            line[mid // 2] = ("┃", "")
+        for v in b["far"]:
+            line[at(v) // 2] = ("·", color)
+        if b["below"]:
+            line[0] = ("<", color)
+        if b["above"]:
+            line[-1] = (">", color)
+        if p["left_out"] and i == len(boxes) // 2:
+            out.append(paint(DIM, f"{p['left_out']:,} groups in the middle aren't drawn"))
+        elif i and len(boxes) <= AIRY:
+            out.append(" " * (name + 1) + paint(PLAIN, "│"))
+        out.append(_short(b["name"], name) + " " + paint(PLAIN, "│") + _runs(line, paint))
+    out += _axis(_numbers(marks), room, name + 1, paint)
+    if p["beyond"]:
+        said = f"< or >: {p['beyond']:,} further out", f"the farthest {' and '.join(map(chart.num, p['farthest']))}"
+        out += [paint(DIM, row) for row in ([", ".join(said)] if len(", ".join(said)) <= width else said)]
+    if any(not b["box"] for b in boxes):
+        out.append(paint(DIM, f"under {plot.FEW} readings: a dot for each"))
+    return out
+
+
+def _histogram(p: dict, width: int, paint: Callable) -> list[str]:
+    groups, bins = p["groups"], len(p["groups"][0]["counts"])
+    left = min(16, max(4, *(wide(_plain(g["name"])) for g in groups))) + 1 if p["group"] else 1
+    some = math.ceil(bins / (width - left - 1))  # as many in every column, or an even course gets peaks
+    bins = math.ceil(bins / some)
+    each = (width - left - 1) // bins
+    room = each * bins
+    share = lambda g, x: sum(g["counts"][x // each * some:(x // each + 1) * some]) / g["n"] if g["n"] else 0
+    top, high = max(share(g, x) for g in groups for x in range(room)), 2 * (8 if len(groups) == 1 else 4)
+    lines = [f"{p['y']}{' by ' + p['group'] if p['group'] else ''}"]
+    for g in groups:
+        color = {(x, y): PLAIN for x in range(room) if (s := share(g, x)) for y in range(max(1, round(s / top * high)))}
+        strip = _squares(color, room, high, paint)
+        lines += [(_short(g["name"], left - 1) + " " if p["group"] and i == len(strip) - 1 else " " * left) + paint(PLAIN, "│") + row for i, row in enumerate(strip)]
+    lines += _axis(_numbers(p["marks"], p["start"], p["start"] + p["width"] * bins * some), room, left, paint)
+    lines.append(paint(DIM, f"highest: {top:.0%} of its group" if len(groups) > 1 else f"highest: {round(top * groups[0]['n']):,} of {groups[0]['n']:,}"))
+    lines += _beyond(p["beyond"], paint)
+    return lines + ([paint(DIM, f"the {p['left_out']:,} smaller groups aren't drawn")] if p["left_out"] else [])
+
+
+def _bars(p: dict, width: int, paint: Callable) -> list[str]:
+    if "lines" in p:
+        return _line(p, width, paint)
+    values = [chart.num(b["v"]) for b in p["bars"]]
+    name = min(28, width // 3, max(wide(_plain(b["name"])) for b in p["bars"]))
+    room = width - name - 3 - max(map(len, values))
+    low, high = min(0, *(b["v"] for b in p["bars"])), max(0, *(b["v"] for b in p["bars"]))
+    at = lambda v: round((v - low) / ((high - low) or 1) * 2 * room)  # half a character each
+    out = [f"{p['what']} by {p['x']}"]
+    for i, (b, value) in enumerate(zip(p["bars"], values)):
+        first, end = sorted((at(0), at(b["v"])))
+        row = "".join("█" if first <= 2 * x and 2 * x + 1 < end else "▌" if first <= 2 * x < end else "▐" if first <= 2 * x + 1 < end else " " for x in range(room)).rstrip()
+        if p["left_out"] and i == len(values) // 2:
+            out.append(paint(DIM, f"{p['left_out']:,} in the middle aren't drawn"))
+        elif i and len(values) <= AIRY:
+            out.append(" " * (name + 1) + paint(PLAIN, "│"))
+        out.append(_short(b["name"], name) + " " + paint(PLAIN, "│" + row) + f" {value}")
+    return out
+
+
+def _legend(p: dict, names: list[str], width: int, paint: Callable) -> list[str]:
+    return _folded([(c, _plain(g)) for g, c in zip(names, SERIES)], width, paint) if p["group"] else []
+
+
+def _line(p: dict, width: int, paint: Callable) -> list[str]:
+    title, lines, (low, high) = f"{p['what']} by {p['x']}", p["lines"], p["ends"]
+    if len(lines) > 1 and _colorless(paint):
+        return [f"{title}: several lines need colors, and NO_COLOR turns them off"]
+    values = [v for one in lines for _, v in one["points"]]
+    marks = plot.ticks(min(values), max(values), 5)
+    if p["along"] == "number":
+        across = plot.ticks(low, high)
+        start, end, below = across[0], across[-1], _numbers(across)
+    else:
+        start, end = (low, high) if high > low else (low - 1, high + 1)
+        below = _dates(low, high) if p["along"] == "time" else [((i - start) / (end - start), cut(_plain(x), 12)) for i, x in enumerate(p["words"])]
+    scale = _numbers(marks)
+    left = max(len(said) for _, said in scale) + 1
+    room, up, color = width - left - 1, 2 * HIGH, {}
+    at = lambda x, y: (min(room - 1, int((x - start) / (end - start) * room)), min(up - 1, int((y - marks[0]) / (marks[-1] - marks[0]) * up)))
+    for one, code in reversed(list(zip(lines, SERIES if len(lines) > 1 else (ALONE,)))):  # the first one on top
+        points = [at(x, y) for x, y in one["points"]]
+        for (x0, y0), (x1, y1) in zip(points, points[1:] or points):
+            n = max(abs(x1 - x0), abs(y1 - y0), 1)
+            for i in range(n + 1):
+                color[x0 + round((x1 - x0) * i / n), y0 + round((y1 - y0) * i / n)] = code
+    more = [paint(DIM, f"{p['left_out']:,} more groups aren't drawn")] if p["left_out"] else []
+    return [title, *_plane(color, room, scale, below, left, paint), *(_legend(p, [one["name"] for one in lines], width, paint) if len(lines) > 1 else []), *more]
+
+
+def _scatter(p: dict, width: int, paint: Callable) -> list[str]:
+    title, several, scale = f"{p['y']} by {p['x']}", len(p["names"]) > 1, _numbers(p["marks"])
+    if several and _colorless(paint):
+        return [f"{title}: several groups need colors, and NO_COLOR turns them off"]
+    left = max(len(said) for _, said in scale) + 1
+    room = min(plot.ACROSS, width - left - 1)
+    many: dict[tuple, tuple] = {}
+    for x, y, n, group in p["squares"]:
+        at = x * room // plot.ACROSS, y
+        many[at] = max(many.get(at, (0, 0)), (n, group))
+    steps, most = [1], max(n for n, _ in many.values())
+    if several:
+        color = {at: (*SERIES, PLAIN)[group] for at, (_, group) in many.items()}
+        key = _legend(p, p["names"], width, paint)
+        key += [paint(DIM, f"grey: {p['left_out']:,} more groups")] if p["left_out"] else []
+    else:
+        if most >= 20:
+            steps += [math.ceil(most ** (i / 4)) for i in range(1, 4)]
+        color = {at: RAMP[sum(n >= s for s in steps) - 1] if len(steps) > 1 else ALONE for at, (n, _) in many.items()}
+        key = [paint(DIM, "points per square:"), *_folded([(RAMP[i], f"{s:,} or more" if i == 3 else f"from {s:,}") for i, s in enumerate(steps)], width, paint)] if len(steps) > 1 and not _colorless(paint) else []
+    below = _dates(*p["ends"]) if p["along"] == "time" else _numbers(p["across"])
+    return [title, *_plane(color, room, scale, below, left, paint), *key, *_beyond(p["beyond"], paint)]
+
+
+PAINTERS = {"compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}

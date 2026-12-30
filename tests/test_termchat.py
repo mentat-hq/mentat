@@ -825,6 +825,46 @@ def test_the_desktop_is_told_only_what_the_person_would_miss(talk, monkeypatch):
     assert told() == want
 
 
+PLOT = {"kind": "bar", "where": "", "what": "rows", "x": "tool", "bars": [{"name": "P4", "v": 8}], "left_out": 0}
+
+
+@conducted
+def test_each_chart_of_a_report_is_drawn_once_above_its_sentences(talk):
+    talk.start()
+    for head, name in (("P4 runs 8 below every other press.", "press"), ("A step on the way.", "never"), ("The lots drift.", "lots")):
+        talk.event("chart_plot", head=head, plot={**PLOT, "x": name})
+    talk.event("done", text="It's P4.\n\nP4 runs 8 below every other press.\n\nThe lots drift.\n\n- tested")
+    talk.shows("tested")
+    shown = talk.term.all()
+    order = [shown.index(w) for w in ("It's P4.", "rows by press", "P4 runs 8", "rows by lots", "The lots drift.", "tested")]
+    assert order == sorted(order) and "never" not in shown and not talk.chat.plots
+
+
+def test_who_asks_for_upright_boxes_reads_that_the_terminal_draws_them_sideways(talk):
+    box = {"kind": "compare", "where": "", "y": "v", "group": "tool", "marks": [0, 1], "left_out": 0, "beyond": 0, "farthest": [],
+           "boxes": [{"name": "P4", "n": 9, "apart": False, "box": [0, 0.2, 0.5, 0.8, 1], "far": [], "below": False, "above": False}]}
+    for ask, times in (("a box plot of v by tool", 0), ("the same as a vertical box plot", 1), ("and v by press", 1)):
+        talk.ask(ask)
+        talk.event("chart_plot", head=ask, plot=box)
+        talk.event("done", text="Drawn: " + ask)
+        talk.shows("Drawn: " + ask)
+        assert talk.term.all().count("draws boxes sideways") == times
+
+
+def test_without_a_conductor_a_chart_is_drawn_at_once_and_only_once(talk):
+    talk.ask("go")
+    talk.event("chart_plot", head="x", plot=PLOT)
+    talk.event("chart_plot", head="x", plot=PLOT)
+    talk.event("say", text="Done.\n")
+    talk.shows("Done.")
+    assert talk.term.all().count("rows by tool") == 1
+    talk.event("done", text="Done.")
+    talk.until(lambda: not talk.chat.plots)
+    talk.ask("again")
+    talk.event("chart_plot", head="x", plot=PLOT)
+    talk.until(lambda: talk.term.all().count("rows by tool") == 2)
+
+
 def _list(talk):
     """The rows of the list of commands, without its rule. None when it is closed."""
     rows = talk.term.lines()

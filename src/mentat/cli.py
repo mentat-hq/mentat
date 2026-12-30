@@ -1579,10 +1579,13 @@ def cmd_loops(args) -> int:
 def cmd_chart(args) -> int:
     from .erg import chart, duck, spec
     try:
-        found = chart.answer(args.file, args.what, say=lambda text: print(text, file=sys.stderr))
+        found = chart.answer(args.file, args.what, say=lambda text: print(text, file=sys.stderr), picture=sys.stdout.isatty())
     except duck.DataError as e:
         print(e, file=sys.stderr)
         return 2
+    if found.plot:  # a person looks; a script or an agent gets the text alone
+        from .erg import draw
+        print(draw.paint(found.plot, shutil.get_terminal_size().columns, not os.environ.get("NO_COLOR")) + "\n")
     print(found.text())
     if not args.what:
         print(f"\nNext: mentat chart {shlex.quote(args.file)} '{{...}}'\n{spec.PAGE}", end="")

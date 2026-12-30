@@ -28,6 +28,9 @@ class Answer:
     count: str = ""  # how many readings there are, and how many of them the test used
     same: str = ""  # " within the same day", if so
     out: list[str] = field(default_factory=list)  # groups that are in the table but not in the test
+    rows: list[dict] = field(default_factory=list)  # what the table was made of: groups, or the x, g and v of bars and lines
+    what: str = ""  # what v is
+    plot: dict | None = None  # what its picture shows (plot.py), if asked for
     moves: bool = False  # the gaps between the groups depend on x, which matters more than their average
 
     def text(self) -> str:
@@ -40,8 +43,9 @@ class Answer:
 
 
 def answer(path: str | Path, description: str | dict | None = None, home: Path | None = None, stopped: Callable[[], bool] = lambda: False,
-           say: Callable[[str], None] = lambda text: None, room: int = 0) -> Answer:
-    """The text for one chart, or what is in the file if there is no description, in about `room` characters. Raises DataError with a sentence that says how to fix it."""
+           say: Callable[[str], None] = lambda text: None, room: int = 0, picture: bool = False) -> Answer:
+    """The text for one chart, or what is in the file if there is no description, in about `room` characters.
+    `picture`: also with what a picture of it shows. Raises DataError with a sentence that says how to fix it."""
     table = data.table(path, home, stopped, say)
     notes = [f"Note: {n}." for n in table.notes[:8]] + ([f"Note: {len(table.notes) - 8} more columns were changed like these."] if len(table.notes) > 8 else [])
     if not description:
@@ -63,6 +67,9 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
         found = KINDS[d["chart"]](d, table, ask)
     except ArithmeticError:
         raise duck.DataError(f"The numbers of {d.get('y') or d.get('x')} are too large or too far apart to compute with. Keep the plausible ones with \"where\".") from None
+    if picture and not found.head.startswith(ASK):
+        from . import plot
+        found.plot = plot.of(d, table, found, ask)
     if d.get("where") and not found.head.startswith(ASK):  # in the first sentence: an answer about a part stood below the whole file's and seemed to contradict it
         found.head = f"This covers only the rows with {spec.told(d['where'])}. {found.head}"
     used = {d.get(f) for f in ("x", "y", "group")} | {w[0] for w in d.get("where") or []}
@@ -144,7 +151,7 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
     point = f"(SELECT g, h, avg(y)::DOUBLE y FROM {source} WHERE y IS NOT NULL GROUP BY 1, 2)" if parts else source
     every = _rows(d, table, h=f"[{', '.join(parts)}]") if parts else source
     left, rows = ask([f"SELECT count(*) FILTER (y IS NULL) y, count(*) FILTER (y IS NOT NULL AND g = '(empty)') g, count(*) FILTER (y IS NOT NULL AND {' AND '.join(f'h[{i}] IS NULL' for i in range(1, len(parts) + 1)) or 'false'}) h FROM {every};", f"""SELECT * FROM
-      (SELECT g, count(*) n, median(y)::DOUBLE mid, quantile_cont(y, 0.25)::DOUBLE low, quantile_cont(y, 0.75)::DOUBLE high FROM {source} WHERE y IS NOT NULL AND g <> '(empty)' GROUP BY 1)
+      (SELECT g, count(*) n, median(y)::DOUBLE mid, quantile_cont(y, 0.25)::DOUBLE low, quantile_cont(y, 0.75)::DOUBLE high, min(y)::DOUBLE least, max(y)::DOUBLE most FROM {source} WHERE y IS NOT NULL AND g <> '(empty)' GROUP BY 1)
       JOIN (SELECT g, count(*) k, avg(y)::DOUBLE m, coalesce(var_samp(y), 0)::DOUBLE v FROM {point} WHERE y IS NOT NULL GROUP BY 1) USING (g) ORDER BY m DESC, g;"""])
     if not rows:
         return Answer(f"No row has both {d['y']} and {group}" + (" under these filters." if d.get("where") else "."))
@@ -189,6 +196,7 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
             [f"All {one}s are the same in {call(group, *equal[:10])}, so chance looks smaller there than it may be."] if equal else []) + (
             [f"Only one {each}, too few to test: {call(group, *few[:10])}."] if few else []) + (
             [f"Under {stats.FEW} {one}s, too few to test beside the others: {call(group, *unsure[:10])}."] if unsure else [])
+    found.rows = rows
     letters = found.test.letters() if found.test else None
     found.table = [[group, "readings", *(["points"] if by else []), "mean", "median", "middle half", "spread (SD)", *(["same letter = can't be told apart"] if letters else [])]] + [
         [r["g"], f"{r['n']:,}", *([f"{r['k']:,}"] if by else []), num(means[r["g"]]), num(r["mid"]), f"{num(r['low'])} to {num(r['high'])}", num(math.sqrt(r["v"])) if r["k"] > 1 else "", *([letters.get(r["g"], "")] if letters else [])] for r in rows]
@@ -414,6 +422,7 @@ def _bar(d: dict, table: data.Table, ask: Callable) -> Answer:
     top, low = max(rows, key=lambda r: r["v"]), min(rows, key=lambda r: r["v"])
     ends = [f"{num(r['v'])} ({r['x']}{', ' + r['g'] if split else ''})" for r in (top, low)]
     found = Answer(f"{what[0].upper()}{what[1:]}: " + (f"all the same, {num(top['v'])}." if top["v"] == low["v"] else f"highest {ends[0]}, lowest {ends[1]}."))
+    found.rows, found.what = rows, what
     groups, week = sorted({r["g"] for r in rows}), d["x"] + (", week from" if d.get("per") == "week" else "")
     if split and len(groups) <= 8:  # one column per group, so that a row can be read across
         by = {(r["x"], r["g"]): num(r["v"]) for r in rows}
