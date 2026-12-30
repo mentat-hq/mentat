@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
       actions: read  # earlier runs, for the limits on spending
-      pull-requests: read  # that the code is on the pull request it names
+      pull-requests: write  # its end goes there as a comment; also read, that the code is on it
       issues: write  # the cost goes on the spend ledger issue
     env:
       MENTAT_LAUNCHER: gh-${{ github.run_id }}  # marks this run's own cards, so several runs can go at once

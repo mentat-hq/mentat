@@ -221,7 +221,7 @@ def test_the_daily_limit_adds_up_what_earlier_runs_cost_or_may_cost(tmp_path):
     assert allowed(full) and not allowed(full, pr="7") and allowed(full[1:], pr="7")  # its $5 is its own
     assert allowed(["a (up to $1)", "a (PR 77, up to $1)", "a (PR 7, up to $1) (up to $1)"] * 5, pr="7")
     assert allowed(["a (PR 7, up to $9)"] * 4, pr="7") and not allowed([], pr="9")  # a refused typo counts $1; closed: refused
-    assert "[[ $PR =~ ^([1-9][0-9]*)?$ ]] ||" in text and "pull-requests: read " in text  # 07 would land in the shared daily limit
+    assert "[[ $PR =~ ^([1-9][0-9]*)?$ ]] ||" in text and "pull-requests: write " in text  # 07 would land in the shared daily limit
     ten = ["a (up to $1)"] * 10
 
     def ended(conclusion, *jobs, status="completed"):  # ten runs, and how its step that rents ended in each try
