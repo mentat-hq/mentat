@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, access, devchannel, engine, other_agents, release, settings, updates, webengine
+from . import __version__, access, devchannel, engine, other_agents, release, settings, webengine
 from .settings import ALLOW, TABLE
 from .webtry import Tries
 
@@ -51,7 +51,7 @@ SECTIONS = (
     ("project", "Project", (
         {"card": "Rules", "action": "profile", "label": "Profile", "description": "A specialist role for this project", "button": "Choose", "icon": "person"},
         {"card": "Rules", "action": "agent_rules", "label": "Agent rules", "description": "Rules mentat always follows", "button": "Edit", "icon": "edit"},
-        {"card": "Rules", "action": "init", "label": "Project rules", "description": "Write .mentat/rules.md from the code", "button": "Generate", "icon": "spark"},
+        {"card": "Rules", "action": "init", "label": "Project rules", "description": "Write .mentat/rules.md from the code", "button": "Generate", "icon": "bolt"},
         {"card": "Chat", "action": "starters", "label": "Starters", "description": "Quick prompts in the + menu", "button": "Edit", "icon": "edit"},
         {"card": "Chat", "key": "historyKeep", "label": "Keep chats", "control": "segmented", "description": ""},
         {"card": "Look", "key": "railStyle", "label": "Turn rail", "control": "segmented", "preview": "rail", "description": ""},
@@ -204,7 +204,7 @@ class Settings:
         if "action" in spec:
             return {"control": "action", **spec, "key": f"action:{spec['action']}", "ollama": self.engine, "model": now["model"]}
         if spec.get("info") == "version":
-            return {**spec, "control": "version", "key": "info:version", "value": __version__, "agentVersion": self.agent, "back": (release.before(__version__) or ("",))[0], "news": updates.news() is not None,
+            return {**spec, "control": "version", "key": "info:version", "value": __version__, "agentVersion": self.agent, "back": (release.before(__version__) or ("",))[0],
                     "description": "Agent differs" if self.agent and self.agent != __version__ else "Agent and page"}
         if "info" in spec:
             left = {**self.sites, "open": max(0.0, self.until - time.monotonic())} if self.sites else None

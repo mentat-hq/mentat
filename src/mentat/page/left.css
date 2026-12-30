@@ -50,6 +50,11 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 
 .l-acts { flex-shrink: 0; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--vscode-panel-border); }
 .l-project { position: relative; flex-shrink: 0; }  /* right above what is in it, at one place for chats and files */
+.l-foot { display: flex; align-items: center; flex-shrink: 0; gap: 2px; }
+#left .l-foot .row { flex: 1; width: auto; }
+#left .l-news { display: grid; place-items: center; flex-shrink: 0; width: var(--m-btn); height: var(--m-btn); padding: 0; border-radius: var(--m-r); }
+#left .l-news svg { width: var(--m-icon); height: var(--m-icon); opacity: .8; }
+#left .l-news:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
 .l-list { flex: 1 1 0; min-height: 0; margin-bottom: 8px; overflow: hidden; }
 #left .day { height: 30px; padding-left: 8px; font-size: 11px; line-height: 38px; color: var(--vscode-descriptionForeground); }
 #left .state { display: grid; place-items: center; flex-shrink: 0; width: 14px; height: 14px; margin-left: auto; }  /* one spot for every state, kept when empty */

@@ -5105,6 +5105,8 @@
   var LEFT = "M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3";
   var UNDO = "M6.6 3C5.9 4.7 4.8 5.8 3.2 6.3c1.6.5 2.7 1.6 3.4 3.3M3.4 6.3h5.4a3.5 3.5 0 0 1 0 7H6";
   var REDO = "M9.4 3c.7 1.7 1.8 2.8 3.4 3.3-1.6.5-2.7 1.6-3.4 3.3M12.6 6.3H7.2a3.5 3.5 0 0 0 0 7H10";
+  var BURST = "M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2";
+  var ROCKET = ["M13.6 2.4c-4.2 0-6.8 2.1-8.2 5.4l2.8 2.8c3.3-1.4 5.4-4 5.4-8.2z", "M5.6 7.4 2.6 8 4.4 5.6 7 5.2M8.6 10.4 8 13.4l2.4-1.8.4-2.6M4.6 11.4 2.6 13.4"];
   var LineIcon = (p) => (() => {
     var _el$ = _tmpl$();
     var _el$2 = _el$.firstChild;
@@ -7553,7 +7555,7 @@
   var _tmpl$65 = /* @__PURE__ */ template(`<span class=stat-del>−`);
   var _tmpl$75 = /* @__PURE__ */ template(`<div><span><!><!>`);
   var _tmpl$85 = /* @__PURE__ */ template(`<button class=re-head data-tip="Jump to the question"><svg class=re-curve viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"></path></svg><span class=re-title>`);
-  var _tmpl$95 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M13.6 2.4c-4.2 0-6.8 2.1-8.2 5.4l2.8 2.8c3.3-1.4 5.4-4 5.4-8.2z"></path><path d="M5.6 7.4 2.6 8 4.4 5.6 7 5.2M8.6 10.4 8 13.4l2.4-1.8.4-2.6M4.6 11.4 2.6 13.4"></path><circle cx=10.2 cy=5.8 r=.8 fill=currentColor stroke=none>`);
+  var _tmpl$95 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path></path><path></path><circle cx=10.2 cy=5.8 r=.8 fill=currentColor stroke=none>`);
   var _tmpl$104 = /* @__PURE__ */ template(`<div class=mode-note role=status><span>`);
   var _tmpl$114 = /* @__PURE__ */ template(`<div class="mode-note rewind-note"role=status><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 3v4h4"></path><path d="M3.5 7A5 5 0 1 1 5 11.5"></path></svg><span>`);
   var _tmpl$123 = /* @__PURE__ */ template(`<details class=work><summary>Earlier conversation compacted</summary><div class=work-body>`);
@@ -7726,19 +7728,33 @@
     });
     return _el$16;
   })();
-  var HandsOffIcon = () => _tmpl$95();
+  var HandsOffIcon = () => (() => {
+    var _el$19 = _tmpl$95();
+    var _el$20 = _el$19.firstChild;
+    var _el$21 = _el$20.nextSibling;
+    effect2(() => {
+      return {
+        e: ROCKET[0],
+        t: ROCKET[1]
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$20, "d", e);
+      t !== _p$?.t && setAttribute(_el$21, "d", t);
+    });
+    return _el$19;
+  })();
   var ModeNote = (p) => (() => {
-    var _el$20 = _tmpl$104();
-    var _el$21 = _el$20.firstChild;
-    insert(_el$20, (() => {
+    var _el$22 = _tmpl$104();
+    var _el$23 = _el$22.firstChild;
+    insert(_el$22, (() => {
       var _c$2 = memo(() => {
         return !!p.item.handsOff;
       });
       return () => {
         return _c$2() ? createComponent(HandsOffIcon, {}) : void 0;
       };
-    })(), _el$21);
-    insert(_el$21, () => {
+    })(), _el$23);
+    insert(_el$23, () => {
       return p.item.text;
     });
     effect2(() => {
@@ -7747,28 +7763,28 @@
         t: p.item.folders.length ? p.item.folders.join("\n") : void 0
       };
     }, ({ e, t }, _p$) => {
-      e !== _p$?.e && _el$20.classList.toggle("hands-off", e);
-      t !== _p$?.t && setAttribute(_el$20, "data-tip", t);
-    });
-    return _el$20;
-  })();
-  var RewindNote = (p) => (() => {
-    var _el$22 = _tmpl$114();
-    var _el$23 = _el$22.firstChild;
-    var _el$24 = _el$23.nextSibling;
-    insert(_el$24, () => {
-      return p.text;
+      e !== _p$?.e && _el$22.classList.toggle("hands-off", e);
+      t !== _p$?.t && setAttribute(_el$22, "data-tip", t);
     });
     return _el$22;
   })();
-  var Summary = (p) => (() => {
-    var _el$25 = _tmpl$123();
-    var _el$26 = _el$25.firstChild;
-    var _el$27 = _el$26.nextSibling;
-    effect2(() => p.html, (_v$) => {
-      _el$27.innerHTML = _v$;
+  var RewindNote = (p) => (() => {
+    var _el$24 = _tmpl$114();
+    var _el$25 = _el$24.firstChild;
+    var _el$26 = _el$25.nextSibling;
+    insert(_el$26, () => {
+      return p.text;
     });
-    return _el$25;
+    return _el$24;
+  })();
+  var Summary = (p) => (() => {
+    var _el$27 = _tmpl$123();
+    var _el$28 = _el$27.firstChild;
+    var _el$29 = _el$28.nextSibling;
+    effect2(() => p.html, (_v$) => {
+      _el$29.innerHTML = _v$;
+    });
+    return _el$27;
   })();
 
   // src/panel/views/Sigil.tsx
@@ -9882,7 +9898,7 @@
   // src/panel/views/Attach.tsx
   var _tmpl$51 = /* @__PURE__ */ template(`<button class=starter><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round></svg><span class=s-label>`);
   var _tmpl$216 = /* @__PURE__ */ template(`<span class=img-chip><img alt="pasted image"><button data-tip="Remove image">×`);
-  var SPARK = '<path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2"/>';
+  var SPARK = `<path d="${BURST}"/>`;
   var ICONS2 = {
     folder: '<path d="M2 3.5h4.5l1.5 1.5H14v7.5H2z"/>',
     file: '<path d="M4 2h5l3 3v9H4zM9 2v3h3"/>',
@@ -13104,6 +13120,7 @@
   var _tmpl$320 = /* @__PURE__ */ template(`<svg viewBox="0 0 12 12"fill=currentColor stroke=currentColor stroke-width=1.8 stroke-linejoin=round><path d="M4.2 5h3.6L6 7.2z">`);
   var _tmpl$419 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path d="M3.5 8.5 6.5 11.5 12.5 4.5">`);
   var FOLDER2 = '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/>';
+  var SPARKLES = ["M6.5 3.7c.5 3.2 1.6 4.3 4.8 4.8-3.2.5-4.3 1.6-4.8 4.8-.5-3.2-1.6-4.3-4.8-4.8 3.2-.5 4.3-1.6 4.8-4.8z", "M12.5 1.8v3.4M10.8 3.5h3.4"];
   var P = {
     agent: '<path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/><rect x="4" y="4" width="8" height="8" rx="2"/>',
     project: FOLDER2,
@@ -13116,11 +13133,12 @@
     edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
     out: '<path d="M9.5 2.8h3.7v3.7M13.2 2.8 7.8 8.2M11.5 9.8v3.4H2.8V4.5h3.4"/>',
     person: '<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3"/>',
-    spark: '<path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8 6.6 6.6z"/>',
+    bolt: '<path d="M9 1.8 3.6 9h4L7 14.2 12.4 7h-4z"/>',
     eject: '<path d="M8 3 13 9H3z"/><path d="M3 12.5h10"/>',
     trash: '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/>',
     download: '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>',
-    gift: '<path d="M2.4 5.4h11.2v2.8H2.4zM3.6 8.2v5.3h8.8V8.2M8 5.4v8.1M8 5.4C5.8 5.4 4.5 4.6 4.9 3.3 5.4 2 7.5 2.7 8 5.4c.5-2.7 2.6-3.4 3.1-2.1.4 1.3-.9 2.1-3.1 2.1z"/>',
+    news: SPARKLES.map((d) => `<path d="${d}"/>`).join(""),
+    tag: '<path d="M2.4 2.8h5.2l6 6-4.9 4.9-6.3-6.2zM5.4 5.8v.01"/>',
     home: '<path d="M2.5 7.5 8 2.5l5.5 5"/><path d="M4 6.5v7h8v-7"/>',
     plus: '<path d="M8 3v10M3 8h10"/>',
     forever: '<path d="M8 8C6.7 6 5.6 5.2 4.4 5.2a2.8 2.8 0 0 0 0 5.6C5.6 10.8 6.7 10 8 8s2.4-2.8 3.6-2.8a2.8 2.8 0 0 1 0 5.6C10.4 10.8 9.3 10 8 8z"/>',
@@ -15199,7 +15217,7 @@
   var BarEnd = () => memo(() => {
     return memo(() => {
       return !!layout().length;
-    })() ? [createComponent(BarBtn, {
+    })() ? createComponent(BarBtn, {
       id: "navUpdate",
       icon: "download",
       name: "Update",
@@ -15208,23 +15226,7 @@
         type: "action",
         action: "update"
       })
-    }), createComponent(Show, {
-      get when() {
-        return s2.rows["info:version"]?.news;
-      },
-      get children() {
-        return createComponent(BarBtn, {
-          id: "navNews",
-          icon: "gift",
-          name: "What's new",
-          tip: "What's new",
-          onGo: () => send({
-            type: "action",
-            action: "news"
-          })
-        });
-      }
-    })] : void 0;
+    }) : void 0;
   });
   function showTab(want) {
     const [tab2, sub2] = want.replace("sec-access", "sec-security").split("/");

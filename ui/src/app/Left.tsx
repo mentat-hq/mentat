@@ -8,6 +8,7 @@ import type { ChatRow } from "../shared/chats";
 import { COG, LineIcon, PROMPT } from "../shared/chat/icons";
 import { closest, watch } from "../shared/dom";
 import { withKey } from "../shared/keys";
+import { Icon } from "./dialogIcons";
 import { hear, local, post, tell } from "./host";
 import { setTitle } from "./look";
 import { BUSY, closePopup, mountProjects, popupOpen, projectKey, projectName, ProjectRow, step, TrustBox } from "./leftProjects";
@@ -115,7 +116,8 @@ const Left = () => {
         <For each={rows()} keyed={(c) => c.id}>{(c) => <><Show when={c().head}><div class="day">{c().head}</div></Show><Chat c={c()} /></>}</For>
       </div>
       <Tree go={hide} />
-      <Act act="settings" name="Settings" tip={withKey("Settings", "settings", MAC)}><LineIcon d={COG} w={1.3} /></Act>
+      <div class="l-foot"><Act act="settings" name="Settings" tip={withKey("Settings", "settings", MAC)}><LineIcon d={COG} w={1.3} /></Act>
+        <button class="l-news" data-tip="What's new" aria-label="What's new" onClick={() => { hide(); post({ type: "open_news" }); }}><Icon name="news" /></button></div>
     </nav>
     <TrustBox />
   </>;

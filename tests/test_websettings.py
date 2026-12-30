@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 import mentat
-from mentat import engine, other_agents, release, settings, system, updates, websettings
+from mentat import engine, other_agents, release, settings, system, websettings
 from test_webhost import answer, host, until  # noqa: F401  (host is a fixture)
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -225,13 +225,12 @@ def test_the_update_check_and_the_way_back(host, monkeypatch):  # noqa: F811
     looked = []
     monkeypatch.setattr(host.engine, "look", lambda: looked.append(settings.load()["updateCheck"]))
     ask(host, {"type": "ready"})
-    assert rows(host)["updateCheck"]["value"] is True and rows(host)["info:version"]["back"] == "" and rows(host)["info:version"]["news"] is False
+    assert rows(host)["updateCheck"]["value"] is True and rows(host)["info:version"]["back"] == ""
     ask(host, {"type": "set", "key": "updateCheck", "value": False}, "saved")
     until(lambda: looked == [False])  # the notice goes at once
     monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
-    monkeypatch.setattr(updates, "news", lambda: {"notes": [1]})
     ask(host, {"type": "ready"})
-    until(lambda: rows(host)["info:version"]["back"] == "0.9" and rows(host)["info:version"]["news"] is True)
+    until(lambda: rows(host)["info:version"]["back"] == "0.9")
 
 
 def test_what_the_page_does_not_do_itself(host, monkeypatch):  # noqa: F811
