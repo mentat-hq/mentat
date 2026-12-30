@@ -65,8 +65,17 @@ plan file (`bench/selfhost/ladder.py`) is in `bench/ladder/`.
 code runs only on the rented card, which holds no key. The job itself, beside the keys, always runs main. So a PR that
 changes `evals.yml` or what it calls gets `needs-review`, unarmed.
 
-- **A broken machine:** one that fails before the first run (setup, network, the plan's own check) is given back, and one other is
-  rented in another place if there is one. Both share the run's limits for money and time. The first one's files are in `first-try/`.
+- **A broken machine:** one that fails before the first run (setup, network) is given back, and another is rented in another place if
+  there is one. A decision test whose card goes offline later goes on elsewhere from its finished runs. At most two replacements, all
+  within the run's limits for money and time. What they don't need is in `first-try/` and `second-try/`. When the plan's own check
+  fails for any reason but the network, no other card is rented: that is most likely our own fault.
+- **One pair per card:** with `only` = TASK-SEED a decision test runs each arm once on that task and seed, and nothing else. Start one
+  run per pair, all at once, then read the rule over all of them, for free, with the files from the results:
+  `python3 bench/selfhost/ladder.py PLAN.py --out DIR --replay CARD1/rows.jsonl CARD2/rows.jsonl ...`. It gives the verdict, or names the
+  run that is still missing. On the plans of Dec 24 to 26 this cuts the median wait from 94 to 38 minutes (8 minutes of setup
+  a card). It pays from about 5 pairs of long tasks. Each more card costs its setup and download again.
+- **The end is told:** a run that names a pull request writes its outcome there, which wakes the thread that watches it, also when it
+  was refused. One without a pull request writes on issue #345, only if it ended red, and wakes nobody: look at it 5 minutes after its start.
 - **Time limit:** nobody types one. `own_hours` in `vast.py` derives it from what runs: 45 minutes for an install test,
   30 plus 36 per task, or a plan's `HOURS` plus 1.25. Over 5 hours (8 tasks) is refused. It ends stuck jobs only: a box
   goes as soon as its test ends. The cap must pay for a card for that long, so a decision test needs the full $1.

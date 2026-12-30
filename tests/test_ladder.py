@@ -170,3 +170,34 @@ def test_a_plan_without_its_four_lines_does_not_start(tmp_path, old, new, gone):
             ladder.main([str(plan), *more])
         assert gone in str(e.value)
     assert not (tmp_path / "out").exists()
+
+
+def test_one_pair_per_card_adds_up_to_the_same_verdict(tmp_path):
+    plan = tmp_path / "plan.py"
+    plan.write_text(PAIR_PLAN.replace('"pr230", 42', '"pr230", 42 + (len(rows) > 1)').replace("arm for r in rows)", "arm for r in rows[2 * (len(rows) > 1):])")
+                    + "\ndef run(arm, task, seed, env, folder):\n    return {'end': 'done', 'env': env, 'tok_s': 60, 'pass': arm == 'medium'}\n")
+    for seed in ("42", "43"):
+        assert ladder.main([str(plan), "--out", str(tmp_path / seed), "--pair", f"pr230-{seed}"]) == 0
+        said = json.loads((tmp_path / seed / "verdict.json").read_text())
+        assert (said["verdict"], said["runs"], said["pair"]) == ("Pair done: today fail, medium pass", 2, f"pr230-{seed}")
+    first = [ladder.read_rows(tmp_path / seed / "rows.jsonl")[0]["arm"] for seed in ("42", "43")]
+    assert sorted(first) == ["medium", "today"]  # the arms take turns
+    cards = [str(tmp_path / seed / "rows.jsonl") for seed in ("42", "43")]
+    assert ladder.main([str(plan), "--out", str(tmp_path / "all"), "--replay", *cards]) == 0
+    assert ladder.main([str(plan), "--out", str(tmp_path / "part"), "--replay", cards[0]]) == 1
+    assert "no saved run left for today pr230 seed 43" in (tmp_path / "part/verdict.md").read_text()
+    (tmp_path / "42/verdict.json").unlink()
+    with pytest.raises(SystemExit, match="pair changed"):  # not another pair, nor the whole test, in the same folder
+        ladder.main([str(plan), "--out", str(tmp_path / "42")])
+
+
+def test_another_machine_is_checked_before_the_test_goes_on(tmp_path):
+    plan, out = tmp_path / "plan.py", tmp_path / "out"
+    plan.write_text(PAIR_PLAN.replace("def check(): pass", f"def check(): open({str(tmp_path / 'checks')!r}, 'a').write('x')")
+                    + "\ndef run(arm, task, seed, env, folder):\n    if arm == 'medium' and not (folder.parent / 'again').exists(): raise KeyboardInterrupt\n"
+                    "    return {'end': 'done', 'env': env, 'tok_s': 60}\n")
+    with pytest.raises(KeyboardInterrupt):
+        ladder.main([str(plan), "--out", str(out)])
+    (out / "again").touch()
+    assert ladder.main([str(plan), "--out", str(out)]) == 0
+    assert (tmp_path / "checks").read_text() == "xx"  # once per start, not per run

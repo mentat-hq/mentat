@@ -2,7 +2,9 @@
 """Run a decision test by itself: pick the next run, stop once the rule is settled, save a verdict. Claude reads it once, at the end.
 
     python3 bench/selfhost/ladder.py PLAN.py --out DIR              # start, or go on where it stopped
-    python3 bench/selfhost/ladder.py PLAN.py --out DIR --replay ROWS.jsonl   # the same rule on saved rows, runs nothing
+    python3 bench/selfhost/ladder.py PLAN.py --out DIR --pair TASK-SEED      # only that task and seed, every arm: one card's share
+    python3 bench/selfhost/ladder.py PLAN.py --out DIR --replay ROWS.jsonl ...   # the same rule on saved rows, runs nothing: the verdict
+                                                                             # over several cards, or which run is still missing
     python3 bench/selfhost/ladder.py PLAN.py --lines               # are the four lines there? Reads the plan, doesn't run it
 
 PLAN.py holds the rule, written before the first run (when Fable reviews it: docs/self-hosting-benchmark.md). Its docstring has four
@@ -20,7 +22,7 @@ lines, or the test doesn't start:
     ARGS = ["--prs", "--limit", "1800", "--hang", "600"]    # for run.py; or {arm: [...]}
     def step(rows): ...    # rows: the valid runs so far. Returns the next run as (arm, task, seed), or the verdict as text.
                            # Let the arms take turns at going first: the second one can gain from a warm cache
-    def check(): ...       # before the first run: raise unless the setting changes what the model gets (its prompt, say)
+    def check(): ...       # before the first run, and again after a restart: raise unless the setting changes what the model gets (its prompt, say)
     def run(arm, task, seed, env, folder): ...   # optional, for tests that aren't run.py tasks. Returns a row (a dict)
 A row has at least end ("done" or "timeout" count, the rest is void). Put DIR in ~/.cache/mentat-bench/results: the second copy covers it.
 
@@ -159,6 +161,7 @@ def climb(plan, out: Path, runner, rows: list[dict], end: float, commit: str) ->
     if path.exists() and not path.read_bytes().endswith(b"\n"):  # a crash cut the last line off: don't write onto it
         path.write_text(path.read_text() + "\n")
     log = path.open("a")
+    checked = not commit  # a replay has no commit, and nothing to check
 
     def add(*new: dict) -> None:
         rows.extend(new)
@@ -169,8 +172,9 @@ def climb(plan, out: Path, runner, rows: list[dict], end: float, commit: str) ->
     with log:
         while True:
             try:
-                if commit and not rows:  # a replay has no commit, and nothing to check
+                if not checked:  # also when it goes on: this can be another machine
                     plan.check()
+                    checked = True
                 step = plan.step(valid(rows))
                 if isinstance(step, str):
                     return step
@@ -208,8 +212,23 @@ def climb(plan, out: Path, runner, rows: list[dict], end: float, commit: str) ->
                 raise Broken(f"{task} seed {seed}: speeds over {PAIR:.0%} apart, twice")
 
 
-def from_saved(path: Path):
-    saved = [r for r in read_rows(path) if "voids" not in r]
+def one_pair(plan, name: str):
+    """The plan's `step` for one card of several: each arm once on this task and seed. The rule itself is read later, with --replay."""
+    task, _, seed = name.rpartition("-")
+    arms = list(plan.ARMS)
+    if sum(name.encode()) % 2:  # the arms take turns at going first, over the cards
+        arms.reverse()
+
+    def step(rows):
+        done = {str(r["arm"]): r for r in rows}
+        left = [arm for arm in arms if arm not in done]
+        return (left[0], task, int(seed)) if left else "Pair done: " + ", ".join(
+            f"{arm} {'pass' if done[arm].get('pass') is True else 'fail'}" for arm in plan.ARMS)
+    return step
+
+
+def from_saved(paths: list[Path]):
+    saved = [r for path in paths for r in read_rows(path) if "voids" not in r]
 
     def runner(arm, task, seed, _env, _folder):
         for i, r in enumerate(saved):
@@ -230,7 +249,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("plan", type=Path)
     ap.add_argument("--out", type=Path)
-    ap.add_argument("--replay", type=Path, metavar="ROWS")
+    ap.add_argument("--replay", type=Path, metavar="ROWS", nargs="+")
+    ap.add_argument("--pair", metavar="TASK-SEED")
     ap.add_argument("--lines", action="store_true", help="only check that the plan has its four lines")
     a = ap.parse_args(argv)
     if not a.replay and (why := lacks(a.plan)):
@@ -239,6 +259,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not a.out:
         ap.error("--out is missing")
+    if a.pair and (a.replay or not re.fullmatch(r".+-\d+", a.pair)):
+        ap.error("--pair wants TASK-SEED, such as pr204-42, and no --replay")
     a.out.mkdir(parents=True, exist_ok=True)
     try:
         fcntl.flock(lock := (a.out / "lock").open("w"), fcntl.LOCK_EX | fcntl.LOCK_NB)  # noqa: F841 - held until the end
@@ -248,16 +270,19 @@ def main(argv: list[str] | None = None) -> int:
         print((a.out / "verdict.md").read_text())
         return 0 if json.loads(done.read_text())["decided"] else 1
     begun = a.out / "start.json"
-    now = {"plan_sha256": hashlib.sha256(a.plan.read_bytes()).hexdigest(), "commit": "" if a.replay else commit_now()}
+    now = {"plan_sha256": hashlib.sha256(a.plan.read_bytes()).hexdigest(), "commit": "" if a.replay else commit_now(),
+           **({"pair": a.pair} if a.pair else {})}
     if not a.replay and not now["commit"]:
         sys.exit("uncommitted changes in this checkout: a test runs on one known commit")
     if not begun.exists():
         (a.out / "plan.py").write_bytes(a.plan.read_bytes())
         begun.write_text(json.dumps({**now, "at": time.time()}))
     first = json.loads(begun.read_text())
-    if changed := [k for k in now if first[k] != now[k]]:
+    if changed := [k for k in {**first, **now} if k != "at" and first.get(k) != now.get(k)]:
         sys.exit(f"{' and '.join(changed)} changed since the first run: a new rule or commit is a new test, in a new folder")
     plan = SimpleNamespace(**runpy.run_path(str(a.plan)))
+    if a.pair:
+        plan.step = one_pair(plan, a.pair)
     rows = read_rows(a.out / "rows.jsonl")
     runner = from_saved(a.replay) if a.replay else getattr(plan, "run", None) or (lambda *x: bench_run(plan, *x))
     for sig in (signal.SIGTERM, signal.SIGHUP):  # SIGHUP: its terminal was closed
