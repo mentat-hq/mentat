@@ -34,10 +34,11 @@ COMMAND = re.compile(r"(\s+)([A-Za-z0-9][\w.-]*)((?:(?:, |\|)[\w-]+)*)[:*]?(?= |
 NAME = re.compile(r"[\w.:@%+,-]{1,60}", re.ASCII)
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
 NOT_THERE = r"unrecognized subcommand|no such command|unknown command|unknown subcommand"
-REFUSED = r"(?:unexpected argument|unknown (?:shorthand )?(?:flag|option|argument)|unrecognized (?:option|argument)|invalid option|no such option)s?\b"
-NAMES_ONLY = {"claude", "journalctl"}   # the words of their help are under a license that doesn't fit ours
+REFUSED = r"(?:unexpected argument|unknown (?:shorthand )?(?:flag|option|argument)|unrecognized (?:option|argument)|invalid (?:option|argument)|no such option)s?\b"
+NAMES_ONLY = {"claude", "journalctl", "nvidia-smi"}   # the words of their help are under a license that doesn't fit ours
 KEEPS_FIG = {"docker", "bun", "deno", "pnpm"}   # docker 94%, deno 69%, bun 54%; pnpm asks the network and doesn't answer
-ABOUT = {"claude": "Claude Code, a coding agent for the terminal", "opencode": "An AI coding agent for the terminal", "yt-dlp": "Downloads video and audio from websites", "journalctl": "Shows the log of the system and its services",
+ABOUT = {"aider": "Edits code with a language model in the terminal", "nvidia-smi": "Shows NVIDIA graphics cards: load, memory, programs", "vitest": "Runs JavaScript and TypeScript tests", "pyright": "Checks types in Python", "llama-server": "Serves a language model over HTTP (llama.cpp)", "hf": "Models and data of the Hugging Face Hub",
+         "claude": "Claude Code, a coding agent for the terminal", "opencode": "An AI coding agent for the terminal", "yt-dlp": "Downloads video and audio from websites", "journalctl": "Shows the log of the system and its services",
          "duckdb": "Asks a DuckDB database or data files questions in SQL"}   # their help doesn't say it in a sentence
 # Commands of git that Fig's list lacks. git's own texts are under the GPL, so these are ours, and their options have names only
 GIT = {"am": "Apply patches from a mailbox, one commit each", "backfill": "Fetch the file contents that a partial clone left out", "bundle": "Move commits in one file",
@@ -76,7 +77,14 @@ class Tool:
         return COLOR.sub("", max(run.stdout, run.stderr, key=len))
 
     def help(self, path: tuple[str, ...]) -> str:
-        return self.ask(*path, "-h" if self.name == "cargo" else "--help")   # cargo's --help is a manual page
+        text = self.ask(*path, "-h" if self.name == "cargo" else "--help")   # cargo's --help is a manual page
+        if re.search(r"^-{3,} .+ -{3,}$", text, re.MULTILINE):   # llama.cpp: such headings, one named after its examples, and nothing is indented
+            text = re.sub(r"^(?=[- ])", "  ", re.sub(r"^-{3,} .+ -{3,}$", "Options:", text, flags=re.MULTILINE), flags=re.MULTILINE)
+        if self.name == "nvidia-smi":
+            text = re.sub(r"(--query-(?:gpu|compute-apps)) ", r"\1=", text)   # it leaves out that these take fields
+            text = re.sub(r"^( +-\w+) {2,}(?=--)", r"\1, ", re.sub(r"^ {10}(?=--)", "    ", text, flags=re.MULTILINE), flags=re.MULTILINE)   # its commas come and go
+        text = re.sub(r"^ +(?:-\S+, {2,})+(?=-)", lambda m: re.sub(r", +", ", ", m[0]), text, flags=re.MULTILINE)
+        return text
 
     def refuses(self, path: tuple[str, ...], name: str, value: bool = False) -> bool:
         if value and name.startswith("--") and not self.refuses(path, name + "=x"):
@@ -101,7 +109,7 @@ def sections(text: str):
     """(heading, lines) for each part of a help text."""
     head, rows = "", []
     for line in text.expandtabs(8).splitlines():
-        if re.fullmatch(r"[A-Z][^.]*:|(?:positional |optional )?(?:arguments|options|commands|flags):|[A-Z][A-Z &/-]+", line.rstrip()):
+        if re.fullmatch(r"[A-Z][^.]*:|(?:positional |optional )?(?:arguments|options|commands|flags):|[A-Z][A-Z &/-]+| +Options:", line.rstrip()):
             yield head, rows
             head, rows = line.strip().rstrip(":").lower(), []
         else:
@@ -172,12 +180,14 @@ def option(x: dict) -> dict:
     out = {"n": list(dict.fromkeys([*x["n"], *also])), "d": short(x["d"])}
     listed = re.search(r"(?:possible values|choices): ([^\])]*)", all_) or re.search(r"\{([^{}\s]+[|,][^{}\s]+)\}", all_.split("\n")[0])
     values = [v.strip(' "\'') for v in re.split(r"[,|]", re.sub(r"\s+", " ", listed[1]))] if listed else re.findall(r"^- ([\w.-]+):", all_.partition("ossible values:")[2], re.MULTILINE)
+    if not values and (one := re.fullmatch(r"\[([\w.-]+(?:\|[\w.-]+)+)\]", value)):   # typer: `--flavor [small|large]`
+        values, value = one[1].split("|"), "value"
     takes = values or re.search(r"\[(?:string|number|array)\]", all_) or (value and not re.fullmatch(r"=(?:true|false):|:|\.\.\.", value))
     if takes:
         name = re.match(r"[\[=<]*([A-Za-z](?:[\w@/|.-]*\w)?)", value)   # not a default, as in kubectl's =false: and =''
         arg = {"n": name[1] if name and not value.endswith(":") else "value"} | ({"v": [[v] for v in dict.fromkeys(values)]} if values and all(NAME.fullmatch(v) for v in values) else {})
         out["a"] = [arg | ({"opt": 1} if value.startswith("[") else {})]
-        if value.startswith("[="):
+        if value.startswith("[=") or value == "=" and all(n[:2] == "--" for n in out["n"]):
             out["q"] = "="
     if "..." in value or "[array]" in all_ or "repeat" in out["d"]:
         out["m"] = 1
@@ -191,6 +201,7 @@ def walk(tool: Tool, about: str = "", path: tuple[str, ...] = (), above: tuple[s
     options, commands, aliases = parse(text, (tool.name, *path))
     if tool.name == "cargo" and not path:
         commands = [{"n": [m[1]], "d": m[2]} for m in re.finditer(r"^    (\S+) +(.*)", tool.ask("--list"), re.MULTILINE) if not re.match("alias:|REMOVED|DEPRECATED", m[2])]
+    options = list({tuple(x["n"]): x for x in reversed(options)}.values())[::-1]   # nvidia-smi names some once for each group
     if len(path) >= DEEPEST:
         commands = []
     commands = list({c["n"][0]: c for c in commands}.values())

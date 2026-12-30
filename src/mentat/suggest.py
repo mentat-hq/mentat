@@ -11,6 +11,7 @@ import os
 import re
 import stat
 import struct
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -22,6 +23,7 @@ MOST = 100
 BIG = 1 << 20  # bytes of a file
 MANY = 5000  # branches, tags
 READ, READ_BYTES = 500, 20 * BIG  # files read to see whether only their time is another
+SECONDS = 1  # that looking for changed files may take: then it's those found so far
 LONG = 4096  # a path
 FILES = 10_000  # that git keeps: one with more gets no changed files, as looking at each takes too long
 
@@ -199,9 +201,11 @@ def changed(at: Path, top: Path) -> Iterator[tuple[str, str]]:
     if not (where := _git(at)) or not (data := _bytes(where[0] / "index", where[0], 4 * BIG)):
         return
     found, read, much, real = [], 0, 0, {}
-    root = where[2].resolve()
+    root, end = where[2].resolve(), time.monotonic() + SECONDS
     with contextlib.suppress(struct.error, ValueError, IndexError):
         for name, conflict, mtime, size, sha in _index(data):
+            if time.monotonic() > end:
+                break
             path = root / os.fsdecode(name)
             if (folder := path.parent) not in real:
                 real[folder] = os.path.realpath(folder) == str(folder)

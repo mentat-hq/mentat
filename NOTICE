@@ -4,11 +4,11 @@ Copyright of its parts that come from others:
 src/mentat/completions.zip is made from @withfig/autocomplete 2.692.3
 (https://github.com/withfig/autocomplete), under the license below. For newer tools and options it also holds
 the names and short descriptions of options from these tools' own `--help`, each under its own license:
-  Apache-2.0: codex 0.179.0, gemini 0.74.1, jj 0.48.0, kubectl 1.38.0
-  MIT: duckdb 2.0.1, gh 2.108.0, mise 2026.12.21, ollama 0.40.26, opencode 1.19.6, ruff 0.17.8, ty 1.5.0
+  Apache-2.0: aider 0.86.2, codex 0.179.0, gemini 0.74.1, hf 2.8.0, jj 0.48.0, kubectl 1.38.0
+  MIT: az 2.94.1 with azure-devops 1.0.13 (parts of it), duckdb 2.0.1, gh 2.108.0, llama-server 13751, mise 2026.12.21, ollama 0.40.26, opencode 1.19.6, pyright 1.1.414, ruff 0.17.8, ty 1.5.0, vitest 5.1.2
   MIT or Apache-2.0: cargo 1.100.1, uv and uvx 0.11.32
   BSD-3-Clause: pixi 0.87.0. BSD-2-Clause: restic 0.20.0. Unlicense: yt-dlp 2026.12.12
-  Only the names of the options, no descriptions: claude 2.1.358, journalctl (systemd 255), and git 2.56.1's
+  Only the names of the options, no descriptions: claude 2.1.358, journalctl (systemd 255), nvidia-smi 620.85, and git 2.56.1's
   commands that the lists lacked
 
 The license of @withfig/autocomplete:
