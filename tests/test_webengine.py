@@ -194,11 +194,12 @@ def test_what_is_new_in_the_offered_release_comes_when_asked_for_and_only_once(h
     asked = []
     monkeypatch.setattr(updates, "news", lambda: NEWS)
     monkeypatch.setattr(updates, "coming", lambda version: asked.append(version) or {**row(version, "x"), "older": [row("9.0", "y")]})
-    assert "isn't offered" in answer(host, "news", {"type": "news", "id": "p0", "out": True})["why"] and not asked
+    monkeypatch.setattr(updates, "notes", lambda: "https://x/v1")
+    assert "isn't offered" in answer(host, "news", {"type": "news", "id": "p0", "out": "9.1"})["why"] and not asked
     host.engine.look()
     assert not asked  # not before the person opens it
     for n in ("p1", "p2"):
-        got = answer(host, "news", {"type": "news", "id": n, "out": True})
+        got = answer(host, "news", {"type": "news", "id": n, "out": "9.1"})
         assert (got["version"], got["later"], [x["topic"] for x in got["notes"]], got["page"]) == ("9.1", True, ["x", "y"], release.notes("9.1"))
         assert [(r["version"], r.get("later", False)) for r in got["versions"]] == [("9.1", True), ("9.0", True), (webengine.__version__, False), ("0.8", False)]
     assert asked == ["9.1"] and webengine.__version__ not in host.state.names(webengine.SEEN)
@@ -208,8 +209,13 @@ def test_what_is_new_in_the_offered_release_comes_when_asked_for_and_only_once(h
     monkeypatch.setattr(updates, "coming", fails)
     out.version = "9.2"
     host.engine.look()
-    got = answer(host, "news", {"type": "news", "id": "p3", "out": True})
+    got = answer(host, "news", {"type": "news", "id": "p3", "out": "9.2"})
     assert (got["why"], got["notes"], got["page"]) == ("no internet", [], release.notes("9.2"))
+    with host.engine.asks:  # another box waits for GitHub already
+        assert "still waiting" in answer(host, "news", {"type": "news", "id": "p4", "out": "9.2"})["why"]
+    monkeypatch.setattr(updates, "notes", lambda: "")  # offline
+    assert answer(host, "news", {"type": "news", "id": "p5", "out": "9.2"})["page"] == ""
+    assert "isn't offered" in answer(host, "news", {"type": "news", "id": "p6", "out": "9.1"})["why"]
 
 
 def test_the_page_gets_a_film_when_it_shows_it(host, monkeypatch):  # noqa: F811

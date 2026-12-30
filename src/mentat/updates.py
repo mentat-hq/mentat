@@ -66,7 +66,7 @@ def _words(r: dict) -> dict:
     row = {"version": r["version"], "date": r["date"], "about": r.get("about", ""), "security": r["security"] is True,
            "notes": [{**{k: n[k] for k in ("topic", "kind", "title", "text", "where")}, "top": n["top"] is True, "points": list(n["points"])} for n in r["notes"]]}
     said = [row["version"], row["date"], row["about"], *(x for n in row["notes"] for k, v in n.items() if k != "top" for x in (v if k == "points" else [v]))]
-    if not all(isinstance(x, str) and x.isprintable() for x in said):
+    if not release.number(row["version"]) or not all(isinstance(x, str) and x.isprintable() for x in said):
         raise ValueError("not a release's words")
     return row
 

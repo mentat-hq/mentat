@@ -163,7 +163,7 @@ const Ahead = (p: { version: string; done: Done }): JSX.Element => {
   const [got, setGot] = createSignal<(News & { why?: string }) | null>(null);
   onSettled(() => {
     let here = true;
-    void ask<News>({ type: "news", out: true }).then((its) => {
+    void ask<News>({ type: "news", out: p.version }).then((its) => {
       if (!here) return;
       if (!its.why) { setOpened(its.opened); choose(rowsOf(its)[0] ?? ""); }
       setGot(its); flush();
@@ -176,16 +176,19 @@ const Ahead = (p: { version: string; done: Done }): JSX.Element => {
     {(its) => <Box its={its()} done={p.done} />}</Show>;
 };
 
+let boxes = 0;
 /** out: the version of a newer mentat, else what is new in this one. */
 export async function openNews(out = ""): Promise<void> {
   if (out) {
+    const own = [chosen(), viewed()] as const, mine = ++boxes;
     view(""); choose(""); flush();
     const go = await show<() => void>((done) => <Ahead version={out} done={done} />);
-    view(""); choose(""); flush();
+    if (mine === boxes) { choose(own[0]); view(own[1]); flush(); }  // else the next box shows already
     go?.();
     return;
   }
   const got = await ask<News>({ type: "news" });
+  boxes++;
   if (!got.notes?.length && !got.versions?.length) { notice({ notice: "news", level: "warn", text: "Only a released mentat says what's new in it." }); return; }
   setOpened(got.opened);
   if (!rowsOf(got).includes(chosen())) choose(rowsOf(got)[0] ?? "");

@@ -10688,7 +10688,7 @@
       let here2 = true;
       void ask({
         type: "news",
-        out: true
+        out: p.version
       }).then((its3) => {
         if (!here2) return;
         if (!its3.why) {
@@ -10757,8 +10757,10 @@
       })
     });
   };
+  var boxes = 0;
   async function openNews(out = "") {
     if (out) {
+      const own = [chosen(), viewed()], mine = ++boxes;
       view("");
       choose("");
       flush();
@@ -10766,13 +10768,16 @@
         version: out,
         done
       }));
-      view("");
-      choose("");
-      flush();
+      if (mine === boxes) {
+        choose(own[0]);
+        view(own[1]);
+        flush();
+      }
       go3?.();
       return;
     }
     const got2 = await ask({ type: "news" });
+    boxes++;
     if (!got2.notes?.length && !got2.versions?.length) {
       notice({
         notice: "news",
