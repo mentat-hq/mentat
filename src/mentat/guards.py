@@ -59,3 +59,19 @@ def after_compaction(agent) -> None:
 
 def reread_guard() -> churn.RereadGuard:
     return churn.RereadGuard()
+
+
+def written(ws, name: str, since: float) -> bool:
+    """A command wrote this file in this run: `cat > a.py`, a script's report. A new worktree writes every file, so in a
+    git project it must also differ from the last commit, or that commit is of this run."""
+    try:
+        p = ws.raw_path(name).resolve()
+        if not p.is_file() or p.stat().st_mtime < since:
+            return False
+    except (OSError, ValueError, RuntimeError):
+        return False
+    code, out = ws._git("status", "--porcelain", "--ignored", "--", p.name, cwd=p.parent)  # its own folder: several projects, several gits
+    if code or out.strip():
+        return True
+    code, at = ws._git("log", "-1", "--format=%ct", "--", p.name, cwd=p.parent)
+    return code == 0 and at.strip().isdigit() and int(at) >= int(since)

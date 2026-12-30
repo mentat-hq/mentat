@@ -173,8 +173,11 @@ def merging(root) -> bool:
 def stuck_on_file(actions: list[dict]) -> tuple[str, int, str] | None:
     """(file, edits, last failure) when the worker has edited one file STUCK_EDITS times since a check last
     passed. Dec 18: the PR 215 review run made ~20 edits to agent.py chasing damage it had caused, and #122's
-    benchmark run 18 replace_in_file calls to checks.py, both until the time ran out."""
+    benchmark run 18 replace_in_file calls to checks.py, both until the time ran out.
+    Work without tests: a clean run of the edited script counts as a passing check (Dec 28: a worker that built its
+    script up edit by edit, running it in between, was restarted at the 10th)."""
     counts: dict[str, int] = {}
+    since_green: dict[str, int] = {}   # clean runs don't start this one again: without tests it can't go on forever
     failure = ""
     for a in actions:
         if a.get("kind") == "command":
@@ -182,14 +185,17 @@ def stuck_on_file(actions: list[dict]) -> tuple[str, int, str] | None:
             is_check = bool(a.get("check") or pr_mod.check_label(what.removeprefix("check: ")))
             how = pr_mod.passed(a)
             if is_check and how:
-                counts, failure = {}, ""
+                counts, since_green, failure = {}, {}, ""
+            elif not failure and a.get("ran"):  # its script works; with a red check since the last green one that proves nothing
+                counts = {p: n for p, n in counts.items() if os.path.basename(p) not in a["ran"]}
             elif (is_check or what.startswith("check: ")) and how is False and a.get("status") in ("ok", "failed", "timed out"):
                 failure = f"{what}: {(a.get('result') if a.get('status') == 'ok' else '') or a.get('detail') or 'failed'}"
         elif a.get("kind") == "edit" and a.get("status") == "ok":
             path = str(a.get("what", ""))
             counts[path] = counts.get(path, 0) + 1
-            if counts[path] >= STUCK_EDITS:
-                return path, counts[path], failure
+            since_green[path] = since_green.get(path, 0) + 1
+            if counts[path] >= STUCK_EDITS or since_green[path] >= 3 * STUCK_EDITS:
+                return path, since_green[path], failure
     return None
 RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |that )?(?:last )?step again|"
                          r"do (?:it|that) again|you(?:'re| are) (?:stuck|hung))\b", re.I)
