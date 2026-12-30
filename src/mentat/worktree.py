@@ -27,9 +27,11 @@ _EXCLUDE_LINE = "/.mentat/worktrees/"
 _NO_RECURSE = ("-c", "submodule.recurse=false")
 
 
-def git(cwd: Path, *args: str, timeout: int = 30) -> tuple[int, str]:
+def git(cwd: Path, *args: str, timeout: int = 30, index: Path | None = None) -> tuple[int, str]:
+    """`index`: a file, alone in its folder, that git takes for its own index."""
+    env = {**os.environ, "GIT_INDEX_FILE": str(index)} if index else None
     try:
-        r = subprocess.run(sietch.git_words(args, cwd), cwd=cwd, capture_output=True, text=True, errors="surrogateescape", timeout=timeout)   # a file's name can be any bytes
+        r = subprocess.run(sietch.git_words(args, cwd, index and index.parent), cwd=cwd, env=env, capture_output=True, text=True, errors="surrogateescape", timeout=timeout)   # a file's name can be any bytes
     except (OSError, subprocess.SubprocessError) as e:
         return 1, str(e)
     return r.returncode, (r.stdout if r.returncode == 0 else (r.stderr or r.stdout)).strip()
