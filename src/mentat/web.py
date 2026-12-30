@@ -282,6 +282,8 @@ class Door(ThreadingHTTPServer):
             if self._closed and tab is not None:
                 tab.lines.put(None)
         if old is not None:
+            if tab is not None:  # a copy of the tab has the same key: without a last word the two would push each other out in turn
+                old.lines.put('{"type": "over"}')
             old.lines.put(None)
 
     def stream(self, write: Callable[[bytes], None], begin: Callable[[], None] = lambda: None) -> None:

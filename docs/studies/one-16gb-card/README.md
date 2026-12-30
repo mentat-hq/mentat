@@ -21,7 +21,7 @@ The main task set is 21 merged changes from mentat's own repository. Each task d
 - **Seed:** the number that starts the model's random choices. Each seed is one full repeat, and most tests have one or two.
 - **Passed:** the run finished in time, the hidden tests pass and nothing else broke.
 - **Right on disk:** the correct fix was there, even if the run hit its limit.
-- **qwen3.8:27b-q3:** a 27B model in a file of 12.2 GiB, about 3.85 bits per weight, so that it fits on the card. In the model test, on the engine Ollama, it wrote about 20 tokens a second, gemma4:12b 58 to 94. On llama.cpp, used for the later tests with this model, most runs show 45 to 75.
+- **qwen3.8:27b-q3:** a 27B model in a file of 12.2 GiB, about 3.85 bits per weight, so that it fits on the card. In the model test, on the engine Ollama, it wrote about 20 tokens a second, gemma4:12b 58 to 94. On llama.cpp, used for the later tests with this model, it wrote 30 to 40 over whole coding runs (10 runs of December 28). An earlier version of this text said 45 to 75. That was the speed check before each run, which only counts to 200, and the engine guesses most of that ahead.
 
 The model test, the switch test, the thinking test and the add-on test each had a rule written before the runs it judged. In the OpenCode comparison the scoring rule was older, but the model, OpenCode's context size and the number of seeds were chosen when earlier results were known. The add-on test's rule was rewritten between rounds. The scores of December 23 and 25 and the look at the reviewer had no such rule for a winner. Only the model test, the switch test and the OpenCode comparison combine a fixed rule with a full run list. The rest describes one case.
 
@@ -82,7 +82,7 @@ The test had 248 runs with gemma4:12b on RTX 5090 cards, 10 minutes a task: 31 t
 
 Shuffling the results within each task gives a gap of 12 or more, in either direction, in 0.7% of cases, or about 3.5% when five switches are tried. All 12 extra passes came from the 16 tasks of the main set.
 
-The cause is unknown. No run used a tool that the short list lacks. The design also can't separate a single switch from certain pairs of switches. The short list was kept anyway, against the rule, after the gain had been described as probably luck. That wording was too strong, and a retest on llama.cpp is still owed. An earlier, smaller test had favored the short list.
+The cause is unknown. No run used a tool that the short list lacks. The design also can't separate a single switch from certain pairs of switches. The short list was kept anyway, against the rule, after the gain had been described as probably luck. That wording was too strong. A retest on llama.cpp was planned with a limit written first: no run if the full list takes over about 500 more tokens of the model's context. Counted with the model's own tokenizer it takes 532, so on December 29 the retest was dropped and the short list stays. Whether the full list helps qwen3.8:27b-q3 was therefore never measured. An earlier, smaller test had favored the short list.
 
 An earlier test turned on ten extra guards at once, on 15 tasks of the main set with gemma4:12b, RTX 5090 cards, 15 minutes a task and five repeats a side. With them 6 of 74 runs passed, without them 11 of 67. One guard stopped 49 of the 74 runs. Each repeat had three hours, so the number of runs differs.
 

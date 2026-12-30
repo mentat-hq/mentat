@@ -24,22 +24,22 @@
   let again = false, elsewhere = false;  // how it ended (web.py)
   const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
   // The new version needs a moment, and its port was mentat's all the time. If it didn't start, somebody else may stand there:
-  // so it proves first that it has our key.
-  const back = async () => {
+  // so it proves first that it has our key. patience: how long to wait for it.
+  const back = async (patience) => {
     const key = sessionStorage.getItem(KEY) || "", enc = new TextEncoder();
     const by = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    for (const last = Date.now() + 30000; Date.now() < last; await new Promise((r) => setTimeout(r, 300))) {
+    for (const last = Date.now() + patience; ; await new Promise((r) => setTimeout(r, 300))) {
       try {
         const asked = hex(crypto.getRandomValues(new Uint8Array(32)));
         const { proof } = await (await ask("/proof", JSON.stringify({ asked }), "", 20000)).json();
         if (proof !== hex(await crypto.subtle.sign("HMAC", by, enc.encode("mentat page " + asked)))) return false;
-        await ask("/send", JSON.stringify({ type: "draft", text: document.getElementById("input")?.value ?? "" }), key, 20000);
+        const text = document.getElementById("input")?.value ?? "";
+        if (again || text) await ask("/send", JSON.stringify({ type: "draft", text }), key, 20000);
         return true;
-      } catch { /* not there yet */ }
+      } catch { if (Date.now() >= last) return false; /* not there yet */ }
     }
-    return false;
   };
-  // It never sends its key again by itself, but after an update: once mentat has stopped, another program could stand at its address.
+  // It never sends its key again before mentat has proved itself: once mentat has stopped, another program could stand at its address.
   const end = async () => {
     broke = true;
     if (over || leaving) return;
@@ -47,7 +47,9 @@
     await new Promise((r) => setTimeout(r, 200));  // a refused message can be faster than mentat's last word
     if (document.readyState !== "complete") await new Promise((r) => window.addEventListener("load", r, { once: true }));  // the panel starts on a whole page
     const typed = window.mentatPage?.unsaved?.() ?? [];  // files with typing that isn't on the disk (ui/src/app/Editor.tsx)
-    if (again && !typed.length && await back().catch(() => false)) return location.reload();
+    if (code && !entered) await redeem(5000).catch(() => {});  // cut before the answer came
+    // Without a last word the connection was only cut, by Esc while the page loads (webhost.py) or on its way.
+    if (!elsewhere && !typed.length && await back(again ? 30000 : 0).catch(() => false) && window.mentatReload()) await new Promise((r) => setTimeout(r, 3000));  // still here after that: another Esc stopped it
     sessionStorage.removeItem(KEY);
     document.body.inert = false;
     const p = document.createElement("p");
@@ -86,8 +88,10 @@
       }
     }
   };
+  let entered = false;
+  const redeem = async (patience) => { sessionStorage.setItem(KEY, (await (await ask("/key", JSON.stringify({ code }), "", patience)).json()).key); entered = true; };
   const enter = async () => {
-    if (code) sessionStorage.setItem(KEY, (await (await ask("/key", JSON.stringify({ code }))).json()).key);
+    if (code) await redeem();
     const key = sessionStorage.getItem(KEY) || "";
     listen(await ask("/events", "", key)).then(end, end);
     return key;
