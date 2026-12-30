@@ -13,7 +13,6 @@ FEW = 5  # with fewer readings each is drawn, for a box would claim more than th
 GROUPS = 20  # boxes or bars; of more only the first and the last
 SPLIT = 6  # histograms, one for each group
 SERIES = 5  # lines, or groups of points
-SIDE = 60  # squares across a wafer
 ACROSS, UP = 72, 28  # squares of a scatter plot
 DOTS = 100  # places for readings far from a box
 PARTS = 120  # of a line: in each its first, lowest, highest and last value are kept
@@ -80,26 +79,6 @@ def _boxes(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> di
                       "far": [x["low"] for x in mine if x["dot"] is not None and inside(x)], "below": any(x in beyond and x["low"] < marks[0] for x in mine), "above": any(x in beyond and x["high"] > marks[-1] for x in mine)})
     return {"y": d["y"], "group": d["group"], "marks": marks, "boxes": boxes, "left_out": left_out, "beyond": sum(r["n"] for r in beyond),
             "farthest": [*map(min, filter(None, ends[:1])), *map(max, filter(None, ends[1:]))]}
-
-
-def _wafer(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
-    from . import wafer
-    dies, places, good = found.map
-    across, up = (max(p[i] for p in places) + 1 for i in (0, 1))
-    wide, high = min(SIDE, across), min(SIDE, up)
-    cells: dict[tuple, list] = {}
-    for (x, y), v in dies.items():
-        cells.setdefault((x * wide // across, y * high // up), []).append(v)
-    means = {at: sum(v) / len(v) for at, v in cells.items()}
-    values = sorted(means.values())
-    inner = values[len(values) // 20], values[-1 - len(values) // 20]
-    low, top = inner if values[-1] - values[0] > 3 * (inner[1] - inner[0]) > 0 else (values[0], values[-1])  # one wild die would leave all others in one color
-    digits = wafer.digits([min(top, max(low, v)) for v in values])
-    exact = (lambda v: float(f"{v:.6g}")) if digits is None or good is not None else lambda v: round(v, digits + 1)
-    return {"x": d["x"], "y": d["y"], "value": d["value"], "good": None if good is None else spec._text(good), "dies": len(dies), "fails": sum(v > 0 for v in dies.values()) if good is not None else None,
-            "shrunk": max(across, up) > SIDE, "shares": good is not None and max(across, up) > 2 * SIDE,  # so many dies in one square that nearly all would hold a fail
-            "ends": [values[0], low, top, values[-1]], "digits": digits,
-            "squares": [[exact(means[x, y]) if (x, y) in means else None for x in range(wide)] for y in range(high)]}  # the lowest row first
 
 
 def _histogram(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
@@ -176,4 +155,4 @@ def _scatter(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> 
             "squares": [[r["a"], r["b"], r["n"], at.get(r["g"], SERIES)] for r in rows], "beyond": ends["n"] - sum(r["n"] for r in rows)}  # column, row from below, points, the group with most of them
 
 
-KINDS = {"compare": _boxes, "wafer": _wafer, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}
+KINDS = {"compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}

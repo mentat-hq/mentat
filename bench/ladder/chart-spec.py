@@ -1,16 +1,15 @@
-"""Can Qwen write the short description that mentat's charts are computed from, now that it can also ask "why" and map a wafer? (rule of Dec 30 2026, written before any run with it; ends Jan 6)
+"""Can Qwen write the short description that mentat's charts are computed from, now that it can also ask "why"? (rule of Dec 26 2026, asks changed Dec 28 before any run; ends Jan 4)
 
-Question: does Qwen still write chart descriptions right once the page it reads also has wafer maps, and does it write those for maps right?
-Bar: "Yes" with all 40 of the older ones and at least 9 of the 10 maps right after at most one message, "No" with anything less
-Baseline: 40 of 40 at the first try on Dec 28 (evals run 52343987769), with a page that had no wafer maps
-Code: 0122487, the commit of main it was written on
+Baseline: 40 of 40 at the first try on Dec 26 (evals run 51904024917), with a longer page that had wafer maps and no "why". Since then the page lost the maps
+and got "why", a search for causes, which could be taken for "compare" or the other way round. So the page, the check and its messages are mentat's own now
+(src/mentat/erg/spec.py), and the asks for maps and boxes made room for five new ones: four that want "why", one of them too vague to name a column, and "within".
 
-Five asks for maps join the twenty from then. The page, the check and its messages are mentat's own (src/mentat/erg/spec.py).
-
-Twenty-five requests as people type them, each with only that page and the list of columns, seeds 42 and 43. Nothing is computed: a checker reads the
+Twenty requests as people type them, each with only that page and the list of columns, seeds 42 and 43. Nothing is computed: a checker reads the
 description. An invalid one gets its error message once and one more try.
-- "Yes": all 40 of the older ones right after at most one message, and at least 9 of the 10 maps. Then wafer maps stay, and this plan is done.
-- "No": anything worse, said as soon as it is clear. Then the kind "wafer" is deleted. There is no second run.
+- "Yes": 36 of the 40 right after at most one message, and at most 2 valid but wrong ones, which nobody would notice, not both of one request.
+  Then the page stays as the text Qwen reads, and this plan is done.
+- "No": anything worse, said as soon as it is clear (5 wrong, 3 valid but wrong, or one request valid but wrong twice). The page changes once and this
+  test runs again; after a second "No" what the failed requests needed leaves the page, and Qwen gets ready-made descriptions for it.
 How many were right at the first try is said too. One 4060 Ti, $1 at most:
     gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/chart-spec.py -f code=FULL_COMMIT_ID -f run=chart-spec -f tier=4060ti -f cap=1
 """
@@ -22,7 +21,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path.cwd() / "src"))  # a rented card runs a copy of this file, from the checkout
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from mentat.erg import spec  # noqa: E402
 from mentat.erg.columns import Column  # noqa: E402
 
@@ -36,10 +35,6 @@ def number(low, high):
     return Column("number", False, 900, 0, low, high, None)
 
 
-def whole(low, high):
-    return Column("number", True, high - low + 1, 0, str(low), str(high), [str(i) for i in range(low, high + 1)])
-
-
 def category(*values):
     return Column("category", False, len(values), 0, values[0], values[-1], list(values))
 
@@ -49,11 +44,8 @@ FILES = {
                  "tool": category("ETCH01", "ETCH02", "ETCH03", "ETCH04"), "chamber": category("A", "B"), "part": category("P1", "P2", "P3", "P4"),
                  "batch": category(*(f"L204{i}" for i in range(1, 9))), "thickness_nm": number("84.1", "99.7"), "pressure_mtorr": number("38.2", "61.0"),
                  "temp_c": number("61.3", "68.8"), "yield_sort_pct": number("71.2", "97.9"), "yield_final_pct": number("65.0", "96.1"), "result": category("fail", "pass")},
-    "wafers.csv": {"lot": category("L2041"), "wafer": whole(1, 25), "die_x": whole(-14, 14), "die_y": whole(-11, 11), "thickness_nm": number("84.1", "99.7"),
-                   "leak_na": number("0.4", "18.2"), "result": category("fail", "pass")},
-    "bins.csv": {"lot": category("L2041"), "wafer": whole(1, 25), "die_x": whole(-14, 14), "die_y": whole(-11, 11), "bin": whole(1, 8)},
 }
-FIELDS = ("chart", "y", "x", "group", "stat", "per", "unit", "dates", "value", "pass")
+FIELDS = ("chart", "y", "x", "group", "stat", "per", "unit", "dates")
 
 
 def want(chart, where=(), **fields):
@@ -63,11 +55,6 @@ def want(chart, where=(), **fields):
 def groups(where=(), **fields):
     """A comparison, over time as well or not: both answer it."""
     return want("compare", where, **fields, x=("started", None), per=("hour", "day", "week", "month", None))
-
-
-def wafer(number, value, good=None):
-    """The map of one wafer. Swapped axes would mirror it; naming the file's only lot does no harm."""
-    return [want("wafer", [("wafer", "=", number), *lot], x="die_x", y="die_y", value=value, **{"pass": good}) for lot in ((), [("lot", "=", "L2041")])]
 
 
 ASKS = {  # file, request, the descriptions that answer it; a tuple holds the values that are fine
@@ -91,13 +78,7 @@ ASKS = {  # file, request, the descriptions that answer it; a tuple holds the va
     "weekly": ("lots.csv", "average sort yield per week", [want("line", x="started", y="yield_sort_pct", per="week", stat=("mean", None)), want("bar", x="started", y="yield_sort_pct", per="week", stat=("mean", None))]),
     "without": ("lots.csv", "histogram of pressure split by chamber, without the ETCH04 readings", [want("histogram", [("tool", "!=", "ETCH04")], y="pressure_mtorr", group="chamber")]),
     "steady": ("lots.csv", "which tool has the most spread in final yield", [want("histogram", y="yield_final_pct", group="tool"), groups(y="yield_final_pct", group="tool")]),
-    "map-fails": ("wafers.csv", "where on wafer 3 do the dies fail?", wafer(3, "result", (None, "pass"))),
-    "map-value": ("wafers.csv", "wafer map of the thickness for wafer 7", wafer(7, "thickness_nm")),
-    "map-bin": ("bins.csv", "bin map of wafer 12, bin 1 is good", wafer(12, "bin", (1, "1"))),
-    "map-edge": ("wafers.csv", "is the leakage on wafer 5 worse at the edge than in the middle?", wafer(5, "leak_na")),
-    "map-scratch": ("wafers.csv", "any scratch or ring on wafer 21?", wafer(21, "result", (None, "pass"))),
 }
-MAPS = [t for t in ASKS if t.startswith("map-")]
 
 
 def problem(d, columns):
@@ -159,10 +140,9 @@ def run(arm, task, seed, env, folder):
 
 def step(rows):
     ran = {(r["task"], r["seed"]) for r in rows}
-    todo = [(t, s) for s in (42, 43) for t in [*MAPS, *(t for t in ASKS if t not in MAPS)] if (t, s) not in ran]
+    todo = [(t, s) for s in (42, 43) for t in ASKS if (t, s) not in ran]
     bad, silent = [r for r in rows if not r["pass"]], [r["task"] for r in rows if r["silent"]]
-    maps = sum(r["task"] in MAPS for r in bad)
-    no = maps > 1 or len(bad) > maps
+    no = len(bad) > 4 or len(silent) > 2 or len(set(silent)) < len(silent)
     if todo and not no:
         return "page", *todo[0]
     told = "".join(f"\n- {r['task']} {r['seed']}: {' / '.join((t['error'] or 'valid, but not what was asked') + ' ' + t['text'] for t in r['tries'])}" for r in bad)

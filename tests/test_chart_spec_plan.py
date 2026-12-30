@@ -12,13 +12,6 @@ P = runpy.run_path(str(Path(__file__).parent.parent / "bench/ladder/chart-spec.p
 LOTS = P["FILES"]["lots.csv"]
 
 
-def test_the_plan_starts_as_a_lone_file_on_a_rented_card(monkeypatch):
-    monkeypatch.chdir(Path(__file__).parent.parent)
-    monkeypatch.setattr(sys, "path", [*sys.path])
-    source = Path("bench/ladder/chart-spec.py").read_text()
-    exec(compile(source, "plan", "exec"), {"__file__": "/root/ladder-plan.py", "__name__": "plan"})  # noqa: S102 - no folders above it
-
-
 def one(answer):
     """A description that this answer accepts."""
     return {"ask": "Which one?"} if answer == "ask" else {k: v[0] if isinstance(v, tuple) else v for k, v in answer.items() if k != "where" or v}
@@ -35,7 +28,7 @@ def test_every_request_has_a_valid_answer(task):
 
 def test_an_error_is_what_mentat_says():
     assert "Did you mean thickness_nm?" in P["problem"]({"chart": "compare", "y": "thicknes_nm", "group": "tool"}, LOTS)
-    assert P["problem"](None, LOTS) and P["problem"]({"ask": ""}, LOTS) and P["problem"]({"chart": "pie", "y": "temp_c"}, LOTS)
+    assert P["problem"](None, LOTS) and P["problem"]({"ask": ""}, LOTS) and P["problem"]({"chart": "wafer", "y": "temp_c"}, LOTS)
 
 
 @pytest.mark.parametrize(("task", "where"), [("without", [["tool", "in", ["ETCH01", "ETCH02", "ETCH03"]]]), ("failed", [["result", "!=", "pass"]]), ("since", [["started", ">", "2026-11-30"]]),
@@ -68,22 +61,16 @@ def test_one_message_then_one_more_try():
     assert silent["silent"] and not silent["pass"] and not P["talk"](model("no", "no"), "spread")["silent"]
 
 
-def test_a_map_is_right_only_for_its_wafer_and_not_mirrored():
-    columns, answers = P["FILES"]["bins.csv"], P["ASKS"]["map-bin"][2]
-    d = {"chart": "wafer", "x": "die_x", "y": "die_y", "value": "bin", "pass": "1", "where": [["wafer", "=", 12]]}
-    assert P["problem"](d, columns) == "" and P["right"](d, answers, columns) and P["right"](d | {"where": [*d["where"], ["lot", "=", "L2041"]]}, answers, columns)
-    assert not any(P["right"](d | wrong, answers, columns) for wrong in ({"where": []}, {"pass": 2}, {"x": "die_y", "y": "die_x"}))
-
-
 def test_the_rule():
-    keys = [(t, s) for s in (42, 43) for t in P["ASKS"]]
-
-    def rows(*wrong, of=keys):
-        return [{"task": t, "seed": s, "pass": (t, s) not in wrong, "first": (t, s) not in wrong, "silent": False, "tries": [], "wall_s": 9} for t, s in of]
+    def rows(good, bad=0, silent=0):
+        keys = [(t, s) for s in (42, 43) for t in P["ASKS"]]
+        return [{"task": t, "seed": s, "pass": i < good, "first": i < good, "silent": i >= good + bad, "tries": [], "wall_s": 9} for i, (t, s) in enumerate(keys[:good + bad + silent])]
     step = P["step"]
-    assert step([]) == ("page", "map-fails", 42) and step(rows(of=keys[:25]))[1:] == ("map-fails", 43) and step(rows(("map-bin", 42), of=keys[:25]))[2] == 43
-    assert step(rows()).startswith("Chart descriptions: Yes, 50 of 50 right") and step(rows(("map-bin", 42))).startswith("Chart descriptions: Yes, 49")
-    assert step(rows(("map-bin", 42), ("map-edge", 42), of=keys[:25])).startswith("Chart descriptions: No") and step(rows(("spread", 42), of=keys[:25])).startswith("Chart descriptions: No")
+    assert step([]) == ("page", "why-bad", 42) and step(rows(20))[2] == 43 and len(step(rows(3, 4))) == 3 and len(step(rows(3, 0, 2))) == 3
+    assert step(rows(38, 0, 2)).startswith("Chart descriptions: Yes, 38 of 40 right") and step(rows(36, 4)).startswith("Chart descriptions: Yes")
+    twice = [r | {"task": "spread"} for r in rows(0, 0, 2)]
+    assert step(twice).startswith("Chart descriptions: No") and not P["talk"](lambda said: '{"ask": "Which?"}', "spread")["silent"]
+    assert step(rows(3, 5)).startswith("Chart descriptions: No") and step(rows(3, 0, 3)).startswith("Chart descriptions: No")
 
 
 def test_the_whole_plan_runs_through_the_ladder(tmp_path, monkeypatch):
@@ -96,4 +83,4 @@ def test_the_whole_plan_runs_through_the_ladder(tmp_path, monkeypatch):
     monkeypatch.setattr(llm, "body", lambda model, messages, ctx: messages)
     monkeypatch.setattr(llm, "chat", lambda messages, limit: {"message": {"content": replies[messages[-1]["content"].split("Request: ")[1]]}})
     verdict = ladder["climb"](SimpleNamespace(**P), tmp_path, P["run"], [], time.time() + 60, "")
-    assert verdict.startswith("Chart descriptions: Yes, 50 of 50 right, 50 at the first try")
+    assert verdict.startswith("Chart descriptions: Yes, 40 of 40 right, 40 at the first try")

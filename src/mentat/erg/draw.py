@@ -9,10 +9,10 @@ import math
 from collections.abc import Callable
 
 from ..menu import cut, wide
-from . import chart, plot, spec
+from . import chart, plot
 
 WIDE, NARROW = 80, 40  # columns at most, and what a chart needs
-APART, PLAIN, BAD, DIM = "33", "90", "91", "2"  # all grey but what stands out
+APART, PLAIN, DIM = "33", "90", "2"  # all grey but what stands out
 RAMP = ("34", "36", "32", "33", "31")  # from low to high
 SERIES = ("36", "33", "35", "32", "31")  # lines or groups in one chart
 ALONE = "39"  # the terminal's own text color
@@ -125,7 +125,7 @@ def _beyond(n: int, paint: Callable) -> list[str]:
 
 
 def _colorless(paint: Callable) -> bool:
-    return paint(BAD, "x") == "x"
+    return paint(APART, "x") == "x"
 
 
 def _boxes(p: dict, width: int, paint: Callable) -> list[str]:
@@ -161,43 +161,6 @@ def _boxes(p: dict, width: int, paint: Callable) -> list[str]:
     if any(not b["box"] for b in boxes):
         out.append(paint(DIM, f"under {plot.FEW} readings: a dot for each"))
     return out
-
-
-def _wafer(p: dict, width: int, paint: Callable) -> list[str]:
-    title = f"{p['value']} by die"
-    if _colorless(paint):
-        return [f"{title}: the map needs colors, and NO_COLOR turns them off"]
-    grid, fails = p["squares"], p["good"] is not None and not p["shares"]
-    nx, ny = len(grid[0]), len(grid)
-    most = max(nx, ny)
-    side = min(width, most * max(1, 28 // most))  # as wide as it is high, whatever the shape of its dies
-    span = lambda at, n: range(at * n // side, max(at * n // side + 1, (at + 1) * n // side))
-    cells = {}
-    for x in range(side):
-        for y in range(side):
-            if got := [grid[j][i] for i in span(x, nx) for j in span(y, ny) if grid[j][i] is not None]:
-                cells[x, y] = max(got) if fails else sum(got) / len(got)
-    if fails:
-        good = _plain(p["good"])
-        word = "fail" if good.lower() in spec.PASSES else f"not {good}"
-        color = {at: BAD if v else PLAIN for at, v in cells.items()}
-        key = [(BAD, f"{cut(word, 9)}: {p['fails']:,}"), (PLAIN, f"{cut(good, 9)}: {p['dies'] - p['fails']:,}")]
-        notes = [f"red if any die in it is {cut(word, 14)}"] if p["shrunk"] or side < most else []
-    else:
-        first, low, high, last = p["ends"]
-        step = (high - low) / len(RAMP)
-        say = (lambda v: f"{100 * v:.0f}%") if p["shares"] else chart.num if p["digits"] is None else lambda v: f"{v:,.{p['digits']}f}"
-        color = {at: RAMP[min(4, max(0, int((v - low) / step)))] if step else RAMP[2] for at, v in cells.items()}
-        key = [(RAMP[i], f"{say(low + step * i if i else first)} to {say(low + step * (i + 1) if i < 4 else last)}") for i in range(4, -1, -1)] if step else [(RAMP[2], say(low))]
-        notes = ["share of dies that fail"] if p["shares"] else ["means of neighbours"] if p["shrunk"] or side < most else []
-    rows = _squares(color, side, side, paint)
-    notes += [f"{cut(_plain(p['x']), 24)} to the right", f"{cut(_plain(p['y']), 24)} up", "drawn round"]
-    if side + 3 + max(wide(n) for n in [*notes, *(f"   {words}" for _, words in key)]) > width:  # no room beside it
-        return [title, *rows, *_folded(key, width, paint), *(paint(DIM, cut(n, width)) for n in ([", ".join(notes)] if wide(", ".join(notes)) <= width else notes))]
-    beside = [paint(c, "██") + " " + words for c, words in key] + [""] + [paint(DIM, n) for n in notes]
-    first = max(0, (len(rows) - len(beside)) // 2)
-    rows += [" " * side] * (first + len(beside) - len(rows))
-    return [title] + [r + ("   " + beside[i - first] if 0 <= i - first < len(beside) else "") for i, r in enumerate(rows)]
 
 
 def _histogram(p: dict, width: int, paint: Callable) -> list[str]:
@@ -292,4 +255,4 @@ def _scatter(p: dict, width: int, paint: Callable) -> list[str]:
     return [title, *_plane(color, room, scale, below, left, paint), *key, *_beyond(p["beyond"], paint)]
 
 
-PAINTERS = {"compare": _boxes, "wafer": _wafer, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}
+PAINTERS = {"compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}

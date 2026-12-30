@@ -30,7 +30,6 @@ class Answer:
     out: list[str] = field(default_factory=list)  # groups that are in the table but not in the test
     rows: list[dict] = field(default_factory=list)  # what the table was made of: groups, or the x, g and v of bars and lines
     what: str = ""  # what v is
-    map: tuple | None = None  # of a wafer: value per die, every place on it, what a good die has
     plot: dict | None = None  # what its picture shows (plot.py), if asked for
     moves: bool = False  # the gaps between the groups depend on x, which matters more than their average
 
@@ -73,7 +72,7 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
         found.plot = plot.of(d, table, found, ask)
     if d.get("where") and not found.head.startswith(ASK):  # in the first sentence: an answer about a part stood below the whole file's and seemed to contradict it
         found.head = f"This covers only the rows with {spec.told(d['where'])}. {found.head}"
-    used = {d.get(f) for f in ("x", "y", "group", "value")} | {w[0] for w in d.get("where") or []}
+    used = {d.get(f) for f in ("x", "y", "group")} | {w[0] for w in d.get("where") or []}
     found.more += [f"Note: {n}." for n in table.notes if n.split(": ")[0] in used or ": " not in n]
     if table.tall and (odd := tall.note(d, table.tall, *spec.parameters(d.get("where") or [], table.tall, table.columns))):
         found.more.append(f"Note: {odd}")
@@ -84,7 +83,7 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
 
 def _huge(d: dict, table: data.Table, ask: Callable) -> None:
     """One 1e308 among the readings leaves no mean and no spread, so the answer says how to leave it out."""
-    for c in dict.fromkeys(d[f] for f in ("y", "x", "value") if d.get(f)):
+    for c in dict.fromkeys(d[f] for f in ("y", "x") if d.get(f)):
         about = table.columns[c]
         if about.kind != "number" or max(abs(float(about.low or 0)), abs(float(about.high or 0))) < columns.HUGE:
             continue
@@ -444,9 +443,4 @@ def _why(d: dict, table: data.Table, ask: Callable) -> Answer:
     return why.answer(d, table, ask)
 
 
-def _wafer(d: dict, table: data.Table, ask: Callable) -> Answer:
-    from . import wafer
-    return wafer.answer(d, table, ask)
-
-
-KINDS = {"why": _why, "wafer": _wafer, "compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar}
+KINDS = {"why": _why, "compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar}

@@ -13,18 +13,14 @@ def col(kind, whole=False, different=900, low="", high="", values=None):
 
 COLUMNS = {"lot": col("text"), "started": col("time", low="2026-10-05", high="2026-12-14"), "tool": col("category", values=["ETCH01", "ETCH02", "ETCH03"]),
            "nm": col("number", low="84.1", high="99.7"), "temp_c": col("number"), "wafer": col("number", True, values=[str(i) for i in range(1, 26)]),
-           "ok": col("category", values=["false", "true"]), "die_x": col("number", True, low="-14", high="14"), "die_y": col("number", True, low="-11", high="11"),
-           "bin": col("number", True, values=["1", "2", "3"]), "grade": col("category", values=["A", "B"]), "serial": col("number", True, low="1", high="90000"),
-           "cabin_temp": col("number", True, low="18", high="99"), "SortCode": col("number", True, low="1", high="99"), "bad": col("number", True, values=["0", "1"])}
-MAP = {"chart": "wafer", "x": "die_x", "y": "die_y", "value": "nm"}
+           "ok": col("category", values=["false", "true"])}
 
 
 @pytest.mark.parametrize("d", [
     {"chart": "compare", "y": "nm", "group": "tool", "x": "started"}, {"chart": "scatter", "x": "started", "y": "nm"},
     {"chart": "bar", "x": "tool", "where": [["ok", "=", False], ["nm", ">", "90"]], "y": None}, {"chart": "bar", "x": "tool", "y": "lot", "stat": "count"},
     {"chart": "line", "x": "started", "y": "nm", "per": "week", "group": "wafer"}, {"chart": "bar", "x": "tool", "where": [["wafer", "=", 7]]},
-    {"chart": "compare", "y": "nm", "group": "lot", "where": [["lot", "in", ["L1", "L2"]]]}, {"chart": "histogram", "y": "nm", "where": [["wafer", "<", 7.5], ["tool", ">", "ETCH01"]]},
-    MAP, MAP | {"value": "ok", "pass": True}, MAP | {"value": "cabin_temp"}, MAP | {"value": "SortCode", "pass": 1}, MAP | {"value": "bad", "pass": 0}, MAP | {"value": "bin", "pass": 1}, MAP | {"value": "bin", "pass": "1"}, MAP | {"value": "grade", "pass": "A"}, MAP | {"value": "nm", "pass": None}])
+    {"chart": "compare", "y": "nm", "group": "lot", "where": [["lot", "in", ["L1", "L2"]]]}, {"chart": "histogram", "y": "nm", "where": [["wafer", "<", 7.5], ["tool", ">", "ETCH01"]]}])
 def test_right_ones_pass(d):
     assert spec.problem(d, COLUMNS) == ""
 
@@ -34,10 +30,7 @@ BOX = {"chart": "compare", "y": "nm", "group": "tool"}
 
 @pytest.mark.parametrize("d, says", [
     ([], "one JSON object"), ({"chart": "pie"}, 'can\'t be "pie". It is one of: compare, scatter'), ({"chart": ["bar"]}, "It is one of"),
-    ({"chart": "compare", "y": "nm"}, '"compare" needs "group", a column name'), ({"chart": "wafer", "y": "nm"}, '"wafer" needs "x", a column name'), ({"chart": "map"}, "compare, scatter, histogram, bar, line, why, wafer."),
-    (MAP | {"x": "nm"}, '"x" of a wafer is the column with the die\'s place, a whole number, never the measurement, which goes in "value". nm is number'), (MAP | {"y": "serial"}, '"y" of a wafer is'), (MAP | {"value": "lot"}, "lot is text"),
-    (MAP | {"value": "bin"}, 'Add "pass", the bin of a good die. bin has: 1, 2, 3.'), (MAP | {"value": "tool"}, 'Add "pass"'), (MAP | {"value": "bin", "pass": 9}, '"pass": bin never is 9'),
-    (MAP | {"value": "ok", "pass": "yes"}, "ok never is"), (MAP | {"pass": "low"}, "nm is a measurement"), (MAP | {"value": "ok"}, 'Add "pass"'), (MAP | {"value": "SortCode"}, 'Add "pass"'), (MAP | {"value": "bad"}, 'Add "pass", the bad of a good die. bad has: 0, 1.'), (MAP | {"value": "bin", "pass": [1]}, '"pass" takes one value'), (MAP | {"group": "tool"}, "It takes: x, y, value, pass, where"),
+    ({"chart": "compare", "y": "nm"}, '"compare" needs "group", a column name'), ({"chart": "wafer", "y": "nm"}, "It is one of: compare, scatter, histogram, bar, line, why."),
     (BOX | {"y": "NMM"}, "Did you mean nm?"), (BOX | {"y": "humidity"}, "There are: lot, started, tool"), (BOX | {"stat": "mean"}, 'has no "stat". It takes: y, group, x, per, unit, where'),
     (BOX | {"group": ["tool", "ok"]}, "takes one name"), (BOX | {"y": "tool"}, '"y" has to be a number, tool is text'),
     ({"chart": "bar", "x": "tool", "stat": "mean"}, 'mean needs "y"'), ({"chart": "bar", "x": "lot"}, "at most 53 fit"), (BOX | {"x": "temp_c"}, "at most 53 fit"),
