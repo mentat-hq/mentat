@@ -118,6 +118,20 @@ def test_older_versions_and_all_that_is_new_since_the_one_before(tmp_path, monke
     assert said()[1].startswith(f"What's new in mentat {cli.__version__}, since 0.2.18\nThis release has security fixes.\n\nNew\n  - Tabs\n  - Find\n")
 
 
+def test_a_film_comes_with_mentat_and_only_for_a_note_that_has_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(updates, "__file__", str(tmp_path / "updates.py"))
+    assert updates.film("a") is None
+    note = lambda topic, **more: {"topic": topic, "kind": "new", "title": topic, "text": "", "points": [], **more}  # noqa: E731
+    (tmp_path / "news.json").write_text(json.dumps({"date": "2026-12-29", "security": False, "notes": [note("a"), note("gone", film=9)],
+                                                    "older": [{"version": "1", "security": False, "notes": [note("b", film=9)]}]}))
+    (tmp_path / "page" / "films").mkdir(parents=True)
+    for name in ("a", "b"):
+        for end in ("mp4", "jpg"):
+            (tmp_path / "page" / "films" / f"{name}.{end}").write_bytes(b"x")
+    assert updates.film("b") == {"clip": "data:video/mp4;base64,eA==", "still": "data:image/jpeg;base64,eA=="}
+    assert [updates.film(t) for t in ("a", "gone", "../films/b", 7, None, ["b"])] == [None] * 6
+
+
 def test_the_release_that_was_gone_back_from_is_not_offered_again(asked):
     updates.look()
     release.left("1.1")

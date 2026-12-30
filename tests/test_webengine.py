@@ -181,12 +181,19 @@ def test_what_is_new_opens_on_the_page_and_the_notice_stays_as_the_way_back(host
     assert not notices(host, "now")[-1].get("gone")
     for topic in ("b", "nowhere", 7, "d"):
         host.on_message({"type": "news", "used": topic})
-    until(lambda: host.state.names(webengine.OPENED) == ["b", "d"])
-    assert answer(host, "news", {"type": "news", "id": "p2"})["opened"] == ["b", "d"]
+    until(lambda: sorted(host.state.names(webengine.OPENED)) == ["b", "d"])  # each message has a thread of its own
+    assert sorted(answer(host, "news", {"type": "news", "id": "p2"})["opened"]) == ["b", "d"]
     host.on_message({"type": "update_seen"})
     until(lambda: notices(host, "now") and notices(host, "now")[-1].get("gone"))
     monkeypatch.setattr(updates, "news", lambda: None)
     assert answer(host, "news", {"type": "news", "id": "p3"})["notes"] == []
+
+
+def test_the_page_gets_a_film_when_it_shows_it(host, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(updates, "film", lambda topic: {"clip": topic, "still": "s"} if topic == "a" else None)
+    assert answer(host, "news", {"type": "news", "id": "p1", "film": "a"}) == {"type": "news", "id": "p1", "film": {"clip": "a", "still": "s"}}
+    assert answer(host, "news", {"type": "news", "id": "p2", "film": "x"})["film"] is None
+    assert not host.state.names(webengine.SEEN)
 
 
 def test_a_note_about_ai_agents_opens_nothing_where_none_is_installed(host, monkeypatch):  # noqa: F811

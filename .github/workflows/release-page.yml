@@ -47,16 +47,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
         with:
           node-version: "22"
-      - uses: ./.github/actions/chrome
-      - name: What the films need
-        run: |  # mentat's page takes the system's font, and a runner has none that looks like a desktop's. xterm: mentat's button for one's own terminal needs one
-          tools() { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter xterm >/dev/null; }
-          tools || { sleep 20; tools; }
-          mkdir -p ~/.config/fontconfig
-          for name in system-ui sans-serif; do
-            echo "<alias binding=\"same\"><family>$name</family><prefer><family>Inter</family></prefer></alias>"
-          done | sed '1i <fontconfig>' | sed '$a </fontconfig>' >~/.config/fontconfig/fonts.conf
-          fc-match 'sans\-serif' | grep Inter
+      - uses: ./.github/actions/films
       - name: Film the highlights
         env:
           GH_TOKEN: ${{ github.token }}

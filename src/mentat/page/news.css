@@ -50,6 +50,15 @@
   & .nw-more svg { scale: -1 1; }
   & .nw-more:hover { color: var(--vscode-foreground); }
 
+  /* The film of a feature (Film.tsx), below its words */
+  & .nw-film { position: relative; display: block; box-sizing: border-box; aspect-ratio: 16 / 9; margin-top: 16px; overflow: clip; border: 1px solid var(--line); border-radius: 8px; background: var(--vscode-editor-background); cursor: pointer; }
+  & .nw-film[hidden] { display: none; }
+  & .nw-film video { display: block; width: 100%; height: 100%; }
+  & .nw-play { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 10px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 28%, transparent); border-radius: 20px;
+    background: color-mix(in srgb, var(--vscode-sideBar-background) 86%, transparent); font-variant-numeric: tabular-nums; }
+  & .nw-play svg { width: var(--m-icon); height: var(--m-icon); fill: currentColor; stroke: none; }
+  & .nw-film:hover .nw-play { background: var(--vscode-sideBar-background); }
+
   /* All versions (Versions.tsx): the days and the numbers are each as wide as their longest. */
   & .dl-find { margin: 6px 0 8px; }
   & .nw-vers { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); column-gap: 24px; }
