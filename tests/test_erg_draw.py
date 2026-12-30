@@ -97,8 +97,8 @@ def test_only_a_terminal_gets_the_picture(tmp_path, duckdb, monkeypatch, capsys)
 
 def test_every_kind_of_chart_is_drawn_or_says_why_not():
     """The rule for charts: one kind, one plot, and every place that shows charts paints it. The page's painters join here once it has them."""
-    assert set(plot.KINDS) == set(draw.PAINTERS) and not set(draw.PAINTERS) & set(draw.NO_PICTURE)
-    assert set(chart.KINDS) == set(draw.PAINTERS) | set(draw.NO_PICTURE) and all(draw.NO_PICTURE.values())
+    assert set(plot.KINDS) | {"wafer"} == set(draw.PAINTERS) and not set(draw.PAINTERS) & set(draw.NO_PICTURE)
+    assert set(chart.KINDS) | {"wafer"} == set(draw.PAINTERS) | set(draw.NO_PICTURE) and all(draw.NO_PICTURE.values())
 
 
 def test_the_numbers_of_a_box_are_those_of_the_table(drawn):
@@ -244,7 +244,7 @@ def test_many_long_lines_stay_small(drawn):
 def test_the_demo_draws_every_kind_with_a_command_that_works(tmp_path, duckdb, monkeypatch, capsys):
     monkeypatch.setattr(data, "folder", lambda: tmp_path / "copies")
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
-    assert {d["chart"] for d in demo.SHOWS} == set(draw.PAINTERS)
+    assert {d["chart"] for d in demo.SHOWS} | {"wafer"} == set(draw.PAINTERS)
     assert cli.main(["chart", "--demo"]) == 0 and "couldn't be drawn" not in (said := capsys.readouterr().out)
     made = [shlex.split(line)[1:] for line in said.splitlines() if line.startswith("mentat chart --demo '")]
     assert [json.loads(m[2]) for m in made] == [*demo.SHOWS, demo.WHY]

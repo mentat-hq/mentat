@@ -4,6 +4,7 @@ import contextlib
 import json
 import queue
 import re
+import sys
 import threading
 import time
 from types import SimpleNamespace
@@ -17,6 +18,7 @@ from test_screen import Terminal
 
 from mentat import agent as agent_mod
 from mentat import demo, modes, msgcmds, pictures, resume, termchat, tour, tui
+from mentat.erg import data
 
 
 class Stream(Terminal):
@@ -519,6 +521,15 @@ def test_the_commands_of_todays_terminal_work(chat, line, seen):
     assert said.box.right == said.agent.model
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+def test_a_wafer_is_drawn_above_its_counts(chat, tmp_path, duckdb, monkeypatch):
+    monkeypatch.setattr(data, "folder", lambda: tmp_path / "copies")
+    (tmp_path / "w.csv").write_text("die_x,die_y,result\n" + "".join(f"{x},{y},{'fail' if x == 3 else 'pass'}\n" for x in range(9) for y in range(9)))
+    t = chat(("/wafer w.csv\r", "counts as a fail."), ("/wafer nope.csv\r", "there is no file nope.csv"))
+    shown = "".join(t.term.sent)
+    assert shown.index("result by die") < shown.index("9 of 81 dies fail (11.1%), so 88.9% yield.")
+
+
 def test_a_quote_and_a_picture_go_out_with_their_message(chat):
     t = chat(("/quote why?\r", "┃ why?"))
     assert [m["text"] for m in t.got if m["type"] == "task"] == ["> It is done.\n\nwhy?"]
@@ -887,7 +898,7 @@ def test_the_list_of_commands_lies_over_the_chat_and_gives_it_back(talk):
     before, back = talk.term.lines(), len(talk.term.back)
     talk.inp.send_text("/")
     talk.until(lambda: _list(talk))
-    assert len(_list(talk)) == 8 and "1 of 22" in talk.term.all() and _list(talk)[0].startswith("/help")
+    assert len(_list(talk)) == 8 and "1 of 23" in talk.term.all() and _list(talk)[0].startswith("/help")
     seen = []
     talk.term.drawn = lambda: seen.append(talk.box_rows()[-3:])     # without the list's own rule
     talk.inp.send_text("tr")
