@@ -987,7 +987,7 @@ class Workspace:
             self._data_home = tempfile.TemporaryDirectory(prefix="mentat-data-")
         home = Path(self._data_home.name) if self._data_home else None
         text = chart_tool.reply(p, what, home, lambda: self.cancel is not None and self.cancel.is_set(), self.ui.info, getattr(self, "in_worker", False),
-                                getattr(self.ui, "draws", None), lambda head, picture: self.ui.emit({"type": "chart_drawn", "text": picture, "head": head}))
+                                (lambda head, plot: self.ui.emit({"type": "chart_plot", "head": head, "plot": plot})) if getattr(self.ui, "draws", False) else None)
         private.read(self.seen, p, text)
         return text
 

@@ -97,13 +97,16 @@ def _across(value: str, dies: dict, parts: dict, means: dict, say: Callable) -> 
     return f"{head}: highest {_where(high)} ({say(means[high])}), lowest {_where(low)} ({say(means[low])}).", True
 
 
-def _digits(values: list) -> Callable:
-    """Writes means of these values with the digits that tell them apart: 100.05, not 100, where they scatter by 1."""
+def digits(values: list) -> int | None:
+    """How many digits after the point tell these values apart: 100.05, not 100, where they scatter by 1. None: as chart.num writes them."""
     mean = sum(values) / len(values)
     wide = (sum((v - mean) ** 2 for v in values) / len(values)) ** 0.5
-    if not wide or not 1e-4 < wide < 1e6:
-        return chart.num
-    return lambda v: f"{v:,.{max(0, 2 - math.floor(math.log10(wide)))}f}"
+    return max(0, 2 - math.floor(math.log10(wide))) if 1e-4 < wide < 1e6 else None
+
+
+def _digits(values: list) -> Callable:
+    n = digits(values)
+    return chart.num if n is None else lambda v: f"{v:,.{n}f}"
 
 
 def _uneven(dies: dict, parts: dict) -> str:

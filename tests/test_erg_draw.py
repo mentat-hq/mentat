@@ -1,11 +1,13 @@
-"""Erg's charts as characters (src/mentat/erg/draw.py): every mark at the place its number has, and never wider than 80 columns."""
+"""What a chart's picture shows (src/mentat/erg/plot.py) and how a terminal paints it (draw.py): every mark at the place its number has, never
+wider than the window, and painted from plain JSON alone."""
+import json
 import random
 import re
 import sys
 
 import pytest
 
-from mentat.erg import chart, data, draw, tool
+from mentat.erg import chart, data, draw, plot, tool
 from mentat.menu import wide
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
@@ -16,13 +18,19 @@ CODE = re.compile(r"\033\[([0-9;]*)m([^\033]*)\033\[0m")
 def drawn(tmp_path, duckdb, monkeypatch):
     monkeypatch.setattr(data, "folder", lambda: tmp_path / "copies")
 
-    def draw_it(head, rows, color=True, **d):
+    def draw_it(head, rows, color=True, width=80, **d):
         f = tmp_path / "w.csv"
         f.write_text("\n".join([head, *(",".join(map(str, r)) for r in rows)]) + "\n")
-        found = chart.answer(f, d, color=color)
-        lines = found.drawn.split("\n")
-        assert max(wide(CODE.sub(r"\2", line)) for line in lines) <= draw.WIDE and "\033" not in CODE.sub(r"\2", found.drawn)
-        return lines
+        found = chart.answer(f, d, picture=True)
+        assert "failed" not in found.plot and chart.answer(f, d).text() == found.text()
+        said = json.dumps(found.plot, allow_nan=False)
+        assert len(said) < 50_000
+        picture = draw.paint(json.loads(said), width, color)
+        draw_it.found = found
+        for one in (width, 47):  # narrower ones too
+            lines = CODE.sub(r"\2", draw.paint(found.plot, one, color)).split("\n")
+            assert max(map(wide, lines)) <= one and "\033" not in "".join(lines)
+        return picture.split("\n")
     return draw_it
 
 
@@ -38,12 +46,12 @@ def test_a_box_stands_where_its_numbers_are(drawn):
     rows = [(t, f"{m + d:.2f}") for t, m in (("A", 20), ("B", 20), ("C", 80)) for d in [*range(-10, 11), *(r.gauss(0, 5) for _ in range(20))]]
     lines = drawn("tool,v", rows, **BOX)
     text = plain(lines)
-    at = {ln[0]: ln for ln in text[1:4]}
-    axis, words = text[4], text[5]
+    at = {ln[0]: ln for ln in text[1:6:2]}
+    axis, words = text[6], text[7]
     of = lambda v: axis.index("┴", words.index(str(v)) - 1)
     assert text[0] == "v by tool" and abs(at["A"].index("┃") - of(20)) <= 1 and abs(at["C"].index("┃") - of(80)) <= 1
     assert at["C"].index("├") < at["C"].index("█") < at["C"].index("┃") < at["C"].rindex("█") < at["C"].index("┤")
-    assert all(f"\033[{draw.APART}m" in ln if ln.startswith("C") else f"\033[{draw.APART}m" not in ln for ln in lines[1:4])
+    assert all(f"\033[{draw.APART}m" in ln if ln.startswith("C") else f"\033[{draw.APART}m" not in ln for ln in lines[1:6:2])
 
 
 def test_wild_readings_few_readings_and_many_groups(drawn):
@@ -112,21 +120,39 @@ def test_without_colors(drawn):
     assert "\033" not in "".join(drawn("tool,v", [(f"T{i % 2}", i % 7) for i in range(40)], color=False, **BOX))
 
 
-def test_only_a_terminal_gets_the_drawing(tmp_path, duckdb, monkeypatch):
+def test_only_a_terminal_gets_the_picture(tmp_path, duckdb, monkeypatch):
     monkeypatch.setattr(data, "folder", lambda: tmp_path / "copies")
     f, got = tmp_path / "w.csv", []
     f.write_text("tool,v\n" + "".join(f"T{i % 2},{i % 7}\n" for i in range(40)))
-    say = lambda color: tool.reply(f, dict(BOX), None, lambda: False, print, True, color, lambda *a: got.append(a))
+    say = lambda picture: tool.reply(f, dict(BOX), None, lambda: False, print, True, picture)
     text = say(None)
-    assert not got and say(True) == text and len(got) == 1 and text.startswith(got[0][0]) and "┃" in got[0][1] and "┃" not in text
+    assert say(lambda *a: got.append(a)) == text and len(got) == 1 and text.startswith(got[0][0]) and got[0][1]["kind"] == "compare"
+    monkeypatch.setitem(plot.KINDS, "compare", lambda *a: 1 / 0)  # a picture that fails doesn't cost the answer
+    assert say(lambda *a: got.append(a)) == text and draw.paint(got[1][1], color=False) == "This chart couldn't be drawn (ZeroDivisionError)."
+
+
+def test_every_kind_of_chart_is_drawn_or_says_why_not():
+    """The rule for charts: one kind, one plot, and every place that shows charts paints it. The page's painters join here once it has them."""
+    assert set(plot.KINDS) == set(draw.PAINTERS) and not set(draw.PAINTERS) & set(draw.NO_PICTURE)
+    assert set(chart.KINDS) == set(draw.PAINTERS) | set(draw.NO_PICTURE) and all(draw.NO_PICTURE.values())
+
+
+def test_the_numbers_of_a_box_are_those_of_the_table(drawn):
+    r = random.Random(5)
+    drawn("tool,v", [(f"T{i % 3}", f"{r.gauss(10 + i % 3, 1):.3f}") for i in range(300)], **BOX)
+    table = {r[0]: r for r in drawn.found.table[1:]}
+    for b in drawn.found.plot["boxes"]:
+        _, n, _, median, middle, *_ = table[b["name"]]
+        low, q1, mid, q3, high = b["box"]
+        assert n == str(b["n"]) and median == chart.num(mid) and middle == f"{chart.num(q1)} to {chart.num(q3)}" and low <= q1 <= mid <= q3 <= high
 
 
 def test_a_histogram_counts_every_reading_and_stands_on_its_numbers(drawn):
     text = plain(drawn("v", [(v,) for v in range(12) for _ in range(5 if v != 4 else 10)], chart="histogram", y="v"))
     top, axis, words = text[1], text[9], text[10]
     each = top.count("█")
-    assert each and top.index("█") == text[8].index("█") + 4 * each and all(ln.count("█") == 12 * each for ln in text[5:9])
-    assert abs(axis.index("┴", words.index(" 4")) - top.index("█")) <= 1
+    assert each and top.index("█") == text[8].index("█") + 4 * each and all(ln.count("█") == 12 * each for ln in text[5:9]) and text[11] == "highest: 10 of 65"
+    assert top.index("█") <= words.index(" 4") + 1 < top.index("█") + each and axis[words.index(" 4") + 1] == "┴"
     groups = plain(drawn("g,v", [(f"G{i % 8}", i % 23) for i in range(400)], chart="histogram", y="v", group="g"))
     assert sum(ln.startswith("G") for ln in groups) == 6 and groups[-1] == "the 2 smaller groups aren't drawn"
 
@@ -147,7 +173,8 @@ def test_a_line_rises_where_its_numbers_do(drawn):
     assert min(up)[1] > max(up)[1] and min(down)[1] < max(down)[1]
     assert "2026-11-01" in text[-2] and "2026-11-30" in text[-2] and text[-1].split() == ["██", "A", "██", "B"]
     assert plain(drawn("day,tool,v", rows, color=False, chart="line", x="day", y="v", group="tool"))[0].endswith("NO_COLOR turns them off")
-    assert len(drawn("day,v", [("2026-11-01", 5)], chart="line", x="day", y="v")) == draw.HIGH + 3
+    one = plain(drawn("day,v", [("2026-11-01", 5)], chart="line", x="day", y="v"))
+    assert len(one) == draw.HIGH + 3 and one[-1].split() == ["2026-11-01", "00:00"]
 
 
 def _colors(lines):
@@ -160,8 +187,39 @@ def test_a_scatter_holds_every_point_but_wild_ones_and_says_so(drawn):
     rows = [(f"{x:.2f}", f"{x * 2 + r.gauss(0, 3):.2f}") for x in (r.gauss(50, 10) for _ in range(3000))]
     lines = drawn("a,b", [*rows, (90000, 5)], chart="scatter", x="a", y="b")
     text, seen = plain(lines), _colors(lines)
-    assert text[-1] == "1 further out is not drawn" and "or more" in text[-2] and set(seen.values()) <= set(draw.RAMP)
+    assert text[-1] == "1 further out is not drawn" and "or more" in text[-2] and text[-3] == "points per square:" and set(seen.values()) <= set(draw.RAMP)
     assert min(seen)[1] > max(seen)[1]
     assert set(_colors(drawn("a,b", [(1, 1), (2, 5), (3, 2)], chart="scatter", x="a", y="b")).values()) == {draw.ALONE}
     two = drawn("a,b,g", [(a, b, "PQ"[i % 2]) for i, (a, b) in enumerate(rows)], chart="scatter", x="a", y="b", group="g")
     assert plain(two)[-1].split() == ["██", "P", "██", "Q"]
+
+
+@pytest.mark.parametrize("values", [[0, 1] * 50, [1, 2, 3, 4, 5] * 20, [0.3, 0.5, 0.7] * 20, list(range(0, 201)), [7] * 10, [-3, -1, 0]])
+def test_a_histogram_loses_no_reading(drawn, values):
+    text = plain(drawn("v", [(v,) for v in values], chart="histogram", y="v"))
+    assert sum(drawn.found.plot["groups"][0]["counts"]) == len(values) and not any("further out" in ln for ln in text)
+
+
+def test_small_and_close_numbers_are_told_apart_on_an_axis():
+    for low, high in ((3e-13, 9e-13), (4.1e-12, 5.2e-12), (100000.1, 100000.9), (-2, 3), (0, 9e6)):
+        said = [w for _, w in draw._numbers(plot.ticks(low, high))]
+        assert len(set(said)) == len(said) > 2, said
+
+
+def test_times_within_a_minute_and_a_scatter_without_pairs(drawn, tmp_path):
+    text = plain(drawn("t,v", [(f"2026-11-01 12:00:{s:02}", s % 5) for s in range(50)], chart="scatter", x="t", y="v"))
+    assert text[-1].split()[0] == "12:00:00" and text[-1].split()[-1] == "12:00:49"
+    f = tmp_path / "gaps.csv"
+    f.write_text("a,b\n" + "1,\n,2\n" * 9)
+    assert chart.answer(f, {"chart": "scatter", "x": "a", "y": "b"}, picture=True).plot is None
+
+
+def test_more_groups_than_colors_are_grey(drawn):
+    lines = drawn("a,b,g", [(i % 40, i % 7, f"G{i % 8}") for i in range(400)], chart="scatter", x="a", y="b", group="g")
+    assert plain(lines)[-1] == "grey: 3 more groups" and draw.PLAIN in _colors(lines).values()
+
+
+def test_a_long_line_keeps_its_peaks(drawn):
+    drawn("x,v", [(i, 500 if i == 7777 else i % 10) for i in range(20000)], chart="line", x="x", y="v")
+    points = drawn.found.plot["lines"][0]["points"]
+    assert len(points) <= 4 * plot.PARTS + 4 and [7777, 500] in points and points == sorted(points)

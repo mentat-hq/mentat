@@ -825,18 +825,25 @@ def test_the_desktop_is_told_only_what_the_person_would_miss(talk, monkeypatch):
     assert told() == want
 
 
+PLOT = {"kind": "bar", "where": "", "what": "rows", "x": "tool", "bars": [{"name": "P4", "v": 8}], "left_out": 0}
+
+
 @conducted
-def test_a_chart_is_drawn_above_the_report_that_shows_its_sentences(talk):
+def test_each_chart_of_a_report_is_drawn_once_above_its_sentences(talk):
     talk.start()
-    talk.event("chart_drawn", head="P4 runs 8 below every other press.", text="press │ ─█┃█─")
-    talk.event("chart_drawn", head="A step on the way.", text="never shown")
-    talk.event("done", text="It's P4.\n\nP4 runs 8 below every other press.\n\n- tested")
+    for head, name in (("P4 runs 8 below every other press.", "press"), ("A step on the way.", "never"), ("The lots drift.", "lots")):
+        talk.event("chart_plot", head=head, plot={**PLOT, "x": name})
+    talk.event("done", text="It's P4.\n\nP4 runs 8 below every other press.\n\nThe lots drift.\n\n- tested")
     talk.shows("tested")
     shown = talk.term.all()
-    assert shown.index("─█┃█─") < shown.index("P4 runs 8") and "never shown" not in shown
+    order = [shown.index(w) for w in ("It's P4.", "rows by press", "P4 runs 8", "rows by lots", "The lots drift.", "tested")]
+    assert order == sorted(order) and "never" not in shown and not talk.chat.plots
 
 
-def test_a_chart_wider_than_the_window_says_so(talk):
-    talk.event("chart_drawn", head="x", text="\033[33m" + "█" * 200 + "\033[0m")
-    talk.shows("The chart needs a window 200 columns wide.")
-    assert "███" not in talk.term.all()
+def test_without_a_conductor_a_chart_is_drawn_at_once_and_only_once(talk):
+    talk.ask("go")
+    talk.event("chart_plot", head="x", plot=PLOT)
+    talk.event("chart_plot", head="x", plot=PLOT)
+    talk.event("say", text="Done.\n")
+    talk.shows("Done.")
+    assert talk.term.all().count("rows by tool") == 1
