@@ -23,9 +23,9 @@ NAMED = re.compile(r"\.(?:csv|tsv|parquet)\b", re.I)
 SKIPPED = {"node_modules", "__pycache__", "venv", "site-packages"}
 LOOKED = 20_000  # files and folders at most, to see whether a project has data
 ROOM = 7_000  # characters of an answer: a longer one would be cut on its way to the model
-SHOWN = ("mentat shows the person the lines above, word for word. Don't repeat them. Reply in at most two sentences about what they mean for the question, "
-         "with no figures of your own (names such as P3 are fine). What they name as standing out stays in your answer, even if something else matters more. "
-         "If they don't answer it, call chart again.")
+SHOWN = ("mentat shows the person the lines above, word for word, and leaves out what you write about the data under them. "
+         "If they answer the question and nothing else is left to do, reply with only \"Done.\", or with the name that was asked for, such as P3. "
+         "\"Nothing stands out\" is an answer too. If they don't answer it, call chart again.")
 NEXT = """Now call chart again with the same path, and "what" set to one JSON object as described here. """
 LAST = """For "why is X going bad": {"chart": "why", "y": "X"}. A question for the person goes in "what" as {"ask": "..."}."""
 PASS_ON = "Give the person these lines as they are, and add at most two sentences without numbers."

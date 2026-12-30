@@ -48,7 +48,44 @@ def test_the_lines_reach_the_person_as_they_are(place):
     lines = [ln for ln in answer.removesuffix(tool.SHOWN).split("\n") if ln]
     assert len(lines) > 5 and "press P3" in lines[0] and said.startswith(lines[0])
     assert all(ln in said.replace("\n- ", "\n").split("\n") for ln in lines)
-    assert "Look at its settings first." in said and "Press P3 makes the soft ones, so look there." in said and "0.01. Look" not in said and said.count("p = …") == 1 and "All tests" not in said.split("Removed claim")[0]
+    assert said.removeprefix("\n".join(lines[:1])).replace("\n- ", "\n").strip("\n").split("\n")[-1] == lines[-1]
+    assert not any(x in said for x in ("Look at its settings", "makes the soft ones", "All tests", "Removed claim", "Left out"))
+
+
+SCRIPT = {"kind": "command", "what": "python t.py", "status": "ok", "detail": "exit code 0"}
+FALSE = "Coater C2 is behind it too, chi-square says so.\n\n- It wore out in March."
+
+
+def answered(place, call=WHY, *more):
+    a = worker(place, call, "")
+    a.run("why?")
+    a.actions += more
+    return a
+
+
+def test_what_the_model_adds_with_a_script_beside_the_search_goes_and_mentat_says_so(place):
+    a = answered(place, WHY, SCRIPT)
+    said = report(a, FALSE)
+    assert "C2 is behind" not in said and "March" not in said and said.endswith(f"- {facts.LEFT_OUT}")
+    assert facts.LEFT_OUT not in report(a, "Done.") and "Done" not in report(a, "Done.")
+
+
+def test_the_text_stays_where_only_it_can_tell(place):
+    compare = {"path": "t.csv", "what": {"chart": "compare", "y": "hardness", "group": "coater"}}
+    assert "It wore out" not in report(answered(place, compare), FALSE)
+    assert "It wore out" in report(answered(place, compare, SCRIPT), FALSE)   # no search: its script may hold the only answer
+    a = answered(place, WHY, SCRIPT)
+    (place / "soft.png").write_text("x")
+    assert "soft.png" in report(a, "I drew it: soft.png shows P3.") and "It wore out" not in report(a, f"{FALSE} See t.csv and no.png, ~nobody/x.png.")
+    old = place / "notes.txt"
+    old.write_text("new\n")
+    assert "It wore out" in replytext.tidy(facts.report(FALSE, facts.gather(place, a.actions, [(old, None)])))
+
+
+def test_a_question_at_the_end_and_mentats_own_line_stay(place):
+    a = answered(place)
+    said = report(a, f"{FALSE}\n\nP3 is worn. Shall I look at one coater alone?\n\nRemoved scratch files the worker left: x.py.")
+    assert "Shall I look at one coater alone?" in said and "Removed scratch files the worker left: x.py." in said and "worn" not in said and "March" not in said
 
 
 def test_a_reply_of_a_word_stands_above_and_a_copy_is_left_out(place):
@@ -60,9 +97,7 @@ def test_a_reply_of_a_word_stands_above_and_a_copy_is_left_out(place):
 
 
 def test_a_script_of_its_own_may_have_its_own_p(place):
-    a = worker(place, WHY, "")
-    a.run("why?")
-    a.actions.append({"kind": "command", "what": "python t.py", "status": "ok", "detail": "exit code 0"})
+    a = answered(place, {"path": "t.csv", "what": {"chart": "compare", "y": "hardness", "group": "coater"}}, SCRIPT)
     assert "p = 0.03" in report(a, "Welch's test gives p = 0.03 for the coaters.")
 
 
@@ -188,7 +223,7 @@ def test_a_look_at_a_part_does_not_replace_the_answer(place):
     part = {"path": "t.csv", "what": {"chart": "why", "y": "hardness", "where": [["press", "!=", "P4"]]}}
     a = worker(place, WHY, part, "See above.")
     said = report(a, a.run("why?"))
-    assert "press P3" in said.split("\n")[0] and "\n\nThis covers only the rows with press != P4. hardness runs " in said and said.endswith("See above.")
+    assert "press P3" in said.split("\n")[0] and "\n\nThis covers only the rows with press != P4. hardness runs " in said and "See above." not in said
 
 
 def test_an_answer_about_a_part_says_which(place):

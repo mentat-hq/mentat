@@ -8,7 +8,8 @@ harness now writes what happened from its own records, below the model's text:
 - edits mentat undid because they broke something (edittx),
 - checks: each test/lint command the task ran and its real result,
 - git: commits, push state from git itself (`@{u}..HEAD`), the PR link from `gh pr create`'s output, auto-merge,
-- answers about data: the lines of the chart tool as they are (erg/tool.py), and no p value that the model retells beside them,
+- answers about data: the lines of the chart tool as they are (erg/tool.py). The model's own text under them goes (Dec 30: 3 of its
+  14 held a false claim, the lines none), unless the task changed or wrote something, or only a script of its own could answer,
 - removed claims: a sentence claiming a push, commit, PR, merge or passing tests that no record backs is dropped
   and named, so the person sees it was taken out.
 
@@ -19,6 +20,7 @@ right answers (Dec 26: "which tool is worst? save the script" came back without 
 from __future__ import annotations
 
 import difflib
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -37,6 +39,9 @@ _P_VALUE = re.compile(_P)
 _P_ASIDE = re.compile(rf"\s*\([^()]*{_P}[^()]*\)|(?:\s*[,;–—]\s*|\s+)(?:with|at)\s+(?:an?\s+)?{_P}|\s*[,;–—]\s*(?:an?\s+)?{_P}")  # it leaves a whole sentence behind
 _STOP_LEAD = re.compile(r"^Stopped(?: after|:)[^\n]*")
 _SCRIPT = r"\b(?:python[\d.]*|Rscript|node|awk|duckdb|sqlite3|uv run)\b"
+_FILE = re.compile(r"[\w./~-]*\w\.(?:py|r|jsl|sql|csv|tsv|parquet|xlsx?|png|svg|pdf|html?|md|txt|json)\b", re.I)
+LEFT_OUT = "Left out: what the model worked out with its own script. mentat didn't check it"
+_SCRATCH = re.compile(r"\n\nRemoved scratch files the worker left: [^\n]*\Z")
 
 _GIT_CLAIMS = [
     # (claim in the model's text, the record that must back it, why it's removed)
@@ -251,7 +256,7 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
     charts = sorted(said, key=lambda x: not said[x])   # the search's answer before a look at one group
     if any(said.values()):
         charts = charts[:1] + [x for x in charts if not said[x]]
-    return {"asked": asked, "ran": ran, "looked": looked, "charts": charts[:CHARTS_SHOWN], "scripts": len(_ok(actions, _SCRIPT)), "files": files, "reverted": reverted, "checks": checks, "git": git,
+    return {"asked": asked, "ran": ran, "looked": looked, "charts": charts[:CHARTS_SHOWN], "searched": any(said.values()), "scripts": len(_ok(actions, _SCRIPT)), "root": root, "data": {Path(a["what"]).name for a in actions if a.get("kind") == "chart"}, "files": files, "reverted": reverted, "checks": checks, "git": git,
             "not_run": {k: v for k, v in not_run.items() if k not in checks}}
 
 
@@ -376,6 +381,31 @@ def data(facts: dict) -> str:
     return "\n\n".join(out)
 
 
+def _only_data(text: str, facts: dict) -> bool:
+    """The chart tool answered and the task did nothing else that only the model's text could tell. A script of its own beside the
+    search looked at the same question again, unless the text names a file that it made; without the search it may hold the only answer."""
+    if not facts.get("charts") or did_work(facts) or facts["checks"]:
+        return False
+    if not facts.get("scripts"):
+        return True
+    made = (os.path.join(facts["root"], os.path.expanduser(f)) for f in _FILE.findall(text) if Path(f).name not in facts["data"])
+    return bool(facts["searched"]) and not any(os.path.isfile(f) for f in made)
+
+
+def _short_answer(text: str, facts: dict) -> bool:
+    """Whether the text is a word or two that the lines name, so the answer itself."""
+    named = {"yes", "no", "none", *re.findall(r"\w+", " ".join(ln for x in facts["charts"] for ln in x.splitlines()[1:] if ln.startswith("|")).lower())}
+    return 0 < len(text.split()) <= SHORT and bool(named & set(re.findall(r"\w+", text.lower())))
+
+
+def _said(text: str, facts: dict) -> str:
+    """What stays of the model's text under an answer about data: the short answer, or the question at its end, which the chat waits on."""
+    gone = _SCRATCH.search(text)   # mentat's own line
+    text = (text[:gone.start()] if gone else text).strip()
+    last = (sentences(text.splitlines()[-1]) or [""])[-1] if text else ""
+    return "\n\n".join(x for x in (text if _short_answer(text, facts) else last if last.endswith("?") else "", gone.group(0).strip() if gone else "") if x)
+
+
 def _no_copy(text: str, facts: dict) -> str:
     """The model's text without lines of the chart tool, which it repeats all the same."""
     copied = {ln.strip() for answer in facts.get("charts") or [] for ln in answer.splitlines()}
@@ -462,8 +492,9 @@ def report(prose: str, facts: dict) -> str:
     text = text[m.end():] if m else text
     if missing(facts):
         text = _DONE_LEAD.sub("", text)
-    w, removed = why(_no_copy(text, facts), facts)
-    fb, found = bullets(facts, removed), data(facts)
+    alone = _only_data(text, facts)
+    w, removed = why(_said(text, facts) if alone else _no_copy(text, facts), facts)
+    fb, found = bullets(facts, removed) + ([LEFT_OUT] if alone and facts.get("scripts") and not w and len(text.split()) > SHORT else []), data(facts)
     if not fb and not removed and not found:
         return str(prose or "").strip()
     done = "Done." if did_work(facts) and not missing(facts) else ""
@@ -471,9 +502,7 @@ def report(prose: str, facts: dict) -> str:
     first = [b for b in fb if b == missing(facts) or b.startswith("Checks: ") and re.search(r"FAILED|NOT RUN|NOT FINISHED|NOT SEEN", b)]
     top, body = ("\n".join(f"- {b}" for b in fb if (b in first) == up) for up in (True, False))
     if found:
-        words = set(re.findall(r"\w+", w.lower()))
-        first = 0 < len(w.split()) <= SHORT and words & {"yes", "no", "none", *re.findall(r"\w+", " ".join(ln for x in facts["charts"] for ln in x.splitlines()[1:] if ln.startswith("|")).lower())}
-        w = f"{w}\n\n{found}" if first else f"{found}\n\n{w}"
+        w = f"{w}\n\n{found}" if _short_answer(w, facts) else f"{found}\n\n{w}"
     return "\n\n".join(x for x in (lead, top, w.strip() or ("" if lead else done), body) if x)
 
 
