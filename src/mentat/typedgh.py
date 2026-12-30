@@ -76,16 +76,16 @@ def fenced(words: list[str], place: str, access: object, branch: str = "") -> li
         raise No(own)
     if words[:2] == ["repo", "view"]:
         names = _split(words)[1]
-        if len(names) > 1 or names and (names[0] if names[0].count("/") > 1 else "github.com/" + names[0]).lower() not in (place.lower(), f"https://{place}".lower()):
+        if len(names) > 1 or names and (names[0] if names[0].count("/") > 1 else "github.com/" + names[0]).lower() not in (place.lower(), "https://" + place.lower()):
             raise No(f"here gh works only for {place}. For others use your own terminal")
         words = [w for w in words if w not in names]
-    here = re.compile(rf"https://{re.escape(place)}/(?:pull|issues|actions/runs)/(\d+)(?:[/?#].*)?", re.I)
+    here = re.compile("https://" + re.escape(place) + r"/(?:pull|issues|actions/runs)/(\d+)(?:[/?#].*)?", re.I)
     words = [m[1] if (m := here.fullmatch(w)) else w for w in words]
     options, names = _split(words)
     if words[0] == "pr" and words[1] in ("view", "checks", "diff") and not names and branch:
         words = [*words, branch]
         options, names = _split(words)
-    if any("://" in w or re.match(r"\s*https?:", w, re.I) for w in words):  # gh takes https:/other/x/pull/1 too
+    if any("://" in w or re.match(r"\s*https?:", w, re.I) for w in words):  # gh takes an address with one slash too
         raise No(f"here gh works only for {place}. For others use your own terminal")
     if not signin._plain(["gh", *words], Path("/"), access):
         raise No(own)

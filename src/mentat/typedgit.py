@@ -70,7 +70,7 @@ class Project:
         with contextlib.suppress(ValueError, OSError, subprocess.SubprocessError):
             r = subprocess.run(["git", "ls-remote", "--get-url", address], cwd=approvals._own_folder(_OWN), env=command_env(), capture_output=True, text=True, errors="replace", timeout=10)
             place, other = sites._remote(r.stdout.strip()), chosen.get(name, "base")
-            return place if other == "base" else sites._remote(f"https://{place.partition('/')[0]}/{other}")
+            return place if other == "base" else sites._remote("https://" + place.partition("/")[0] + "/" + other)
         return ""
 
 
