@@ -62,8 +62,8 @@
     flex: 1; overflow-y: auto; padding: 12px 10px 12px 22px; display: flex; flex-direction: column; gap: 10px;
   }
   .welcome {
-    margin: auto 0 0; padding: 0 2px 14px; display: flex; flex-direction: column; align-items: center;
-    text-align: center; gap: 10px; opacity: 0.9;
+    position: relative; container: welcome / inline-size;
+    margin: auto 0 0; padding: 0 2px 20px; display: flex; align-items: center; justify-content: center; gap: 16px;
   }
   /* New chat screen (issue 721): the box sits in the middle of the panel, the logo and its line right above it, nothing under
      it but the model. The log's height is fixed, so a growing box grows down and nothing above it moves. 56px = the
@@ -75,12 +75,13 @@
   .welcome.leaving { position: fixed; margin: 0; pointer-events: none; }
   @media (max-height: 340px) { .welcome { visibility: hidden; } }  /* no room for the logo above the box */
   .welcome-title {
-    font-size: 26px; font-weight: 300; letter-spacing: 0.14em; text-indent: 0.14em; line-height: 1.15;
+    font-size: 26px; font-weight: 300; letter-spacing: 0.14em; line-height: 1.15;
     color: var(--vscode-foreground);
   }
-  .welcome-sub { font-size: 11px; opacity: 0.74; margin-top: -6px; }
+  /* The line beside the logo, in every width. --sub-w: Welcome.tsx hold. */
+  .welcome-sub { width: var(--sub-w, auto); margin-top: 3px; font-size: 12.5px; white-space: nowrap; color: var(--vscode-descriptionForeground); }
   /* Dimmed text keeps 4.5:1 against the light sidebar (fidelity quality check, docs/mockups.md). */
-  body.vscode-light .welcome-sub, body.vscode-light .done-foot, body.vscode-light .wchip.done .wc-title,
+  body.vscode-light .done-foot, body.vscode-light .wchip.done .wc-title,
   body.vscode-light .wchip.stopped .wc-title { opacity: 0.8; }
   body.vscode-light .allow-pop .al-all { color: color-mix(in srgb, var(--mode-soft) 80%, var(--m-ink)); }  /* 6:1 */
   body.vscode-light .wchip.needs .wc-mark { color: var(--mode-ink); }
@@ -141,11 +142,16 @@
   @keyframes logo-fade-out { 0%, 20% { opacity: 1; } to { opacity: 0; } }
   @keyframes logo-dip { 0%, to { opacity: 1; } 35%, 60% { opacity: 0; } }
   @keyframes logo-show { 0%, to { opacity: 0; } 35%, 60% { opacity: 1; } }
-  /* A mode notice briefly in the tagline's place on the new chat screen. */
-  .welcome-sub.note { display: inline-flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%;
-    opacity: 1; white-space: nowrap; color: var(--mode-soft); }
+  /* A mode notice briefly in the tagline's place on the new chat screen: it may reach the chat's edge, then it is cut. */
+  .welcome-sub.note { display: inline-flex; align-items: center; gap: 5px; color: var(--mode-soft); }
   .welcome-sub.note svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); flex-shrink: 0; }
-  .welcome-sub.note span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .welcome-sub.note span { flex: none; max-width: calc(50cqw - 40px); overflow: hidden; text-overflow: ellipsis; }
+  /* No room for the tagline: logo and name alone. What a person must know (ghost chat, a notice) stands in the free row under them. */
+  @container welcome (max-width: 420px) {
+    .welcome-sub { position: absolute; inset: auto 0 0; width: auto; margin: 0; font-size: 11px; text-align: center; justify-content: center; }
+    .welcome-sub.tag { visibility: hidden; }
+    .welcome-sub.note span { flex: 0 1 auto; max-width: none; }
+  }
   /* Ghost chat switch: top right corner of the panel, in its own thin bar so no message can slide under it.
      The bar shows on the new-chat screen (dim ghost, click to turn on) and through a ghost chat (lit ghost, now
      only a sign: the choice is locked once the first message is sent). A saved chat has no bar. Icon only. */
@@ -1214,7 +1220,7 @@
   @media (max-width: 220px) { .cx-shb { padding-left: 6px; } .cx-empty { padding-left: 28px; } }
   /* Wide-screen chat layout (issue 526): below 640px (or 640px..1279px while split worker view halves #log), zero visual
      change. Once the chat pane is 640px+ (640px+ full panel, or 1280px+ with body.side-open), cap the reading column
-     at 720px with full-bleed #log scroll hit-area, centered composer/live status, the welcome in one row, and grouped turns. */
+     at 720px with full-bleed #log scroll hit-area, centered composer/live status, and grouped turns. */
   @media (min-width: 640px) {
     body:not(.side-open) {
       --m-col-max: 720px;
@@ -1231,17 +1237,6 @@
       margin: 0 auto;
       padding-inline: 12px;
     }
-    body:not(.side-open) .welcome { opacity: 1; }
-    body:not(.side-open) .welcome-sub:not(.note) {
-      color: var(--vscode-descriptionForeground);
-      opacity: 1;
-    }
-    /* The line beside the logo. --sub-w: Welcome.tsx hold. */
-    body:not(.side-open) .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
-    body:not(.side-open) .welcome > .welcome-title { text-indent: 0; }
-    body:not(.side-open) .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
-    body:not(.side-open) .welcome > .welcome-sub.note { justify-content: flex-start; max-width: none; }
-    body:not(.side-open) .welcome > .welcome-sub.note span { overflow: visible; }
     body:not(.side-open) #log .msg.user { max-width: min(78%, 520px); }
     body:not(.side-open) #log .msg.user:not(.img-only) {
       background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background));
@@ -1267,17 +1262,6 @@
       margin: 0 auto;
       padding-inline: 12px;
     }
-    body.side-open .welcome { opacity: 1; }
-    body.side-open .welcome-sub:not(.note) {
-      color: var(--vscode-descriptionForeground);
-      opacity: 1;
-    }
-    /* The line beside the logo. --sub-w: Welcome.tsx hold. */
-    body.side-open .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
-    body.side-open .welcome > .welcome-title { text-indent: 0; }
-    body.side-open .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
-    body.side-open .welcome > .welcome-sub.note { justify-content: flex-start; max-width: none; }
-    body.side-open .welcome > .welcome-sub.note span { overflow: visible; }
     body.side-open #log .msg.user { max-width: min(78%, 520px); }
     body.side-open #log .msg.user:not(.img-only) {
       background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background));

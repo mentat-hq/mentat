@@ -178,7 +178,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
   }
   const timer = setInterval(() => { if (root.isConnected && root.offsetParent !== null) { put(tick); workTurn(); } }, 1000);
 
-  const turns: Turns = { last: 0, act: "" };
+  const turns: Turns = { last: 0 };
   let playTimer = 0;
   function play(next: string): void {
     clearTimeout(playTimer);
@@ -187,7 +187,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
   }
   function workTurn(): void {
     if (!opts.standalone) return;
-    const rest = !s.live.on || s.meta?.status === "needs", due = turnDue(turns, s.live.act, s.meta?.start || 0, !rest && !s.live.play);
+    const rest = !s.live.on || s.meta?.status === "needs", due = turnDue(turns, s.meta?.start || 0, !rest && !s.live.play);
     if (rest && s.live.play) play("");
     if (!due) return;
     play("work");
