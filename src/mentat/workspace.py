@@ -550,6 +550,9 @@ def diff_from_undo(root: Path, undo: list[tuple[Path, str | None]], max_chars: i
     return out
 
 
+ALONE = " Run the test command alone, with nothing after it: `| tail` and the like hide whether it passed."
+
+
 @dataclass
 class Workspace:
     root: Path
@@ -642,14 +645,14 @@ class Workspace:
         failed = [n for n in covered if any("prepush.sh" in c and not ok for c, (ok, _) in self.final_checks(n).items())]
         if failed or not names and self.prepush_failed_at == len(self.undo):
             return ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
-                    "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
+                    "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR." + ALONE)
         untested = [n for n in covered if self._last_edit(n) and not self.tests_passed(n)]
         if untested:
             return (f"error: [fix-arg] NOT RUN: run the tests of {' and '.join(untested)} first, each from its own folder "
-                    f"(`cd {untested[0]} && <its test command>`): none has passed there since your last edit. Push any fix, then {then}.")
+                    f"(`cd {untested[0]} && <its test command>`): none has passed there since your last edit. Push any fix, then {then}.{ALONE}")
         if not names and self.undo and not self.tests_passed():
             return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
-                    f"pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then {then}.")
+                    f"pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then {then}.{ALONE}")
         return ""
 
     def _project_of(self, command: str) -> str:
@@ -1721,20 +1724,23 @@ class Workspace:
                 code, head = self._git("rev-parse", "HEAD", cwd=at)
                 self.pushed |= {head} if code == 0 else set()
             if check:
+                # `pytest | tail` ends with tail's exit code (#1593). None: nobody can know, and that is no pass either.
+                green, line = pr_mod.check_proven(command, f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
+                tests = pr_mod.test_labels(command)   # of `ruff check . && pytest` too
+                prepush = any("prepush.sh" in t for t in tests)
                 check = projects.label_in(project, check) if project else check
-                self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
-                self.checks_epoch[check] = self._last_edit(project)
-                if project and re.search(r"test|prepush\.sh\b", check, re.I):
-                    self.tests_ok_in[project] = self._last_edit(project) if rc == 0 else -1
-                elif not project and re.search(r"test", check, re.I):
-                    self.tests_ok_at = len(self.undo) if rc == 0 else None
-                if project and rc == 0 and "prepush.sh" in check:   # it may have failed under another spelling
+                if green is not None:
+                    self.checks_seen[check] = (green, line)
+                    self.checks_epoch[check] = self._last_edit(project)
+                if project and tests:
+                    self.tests_ok_in[project] = self._last_edit(project) if green else -1
+                elif tests:
+                    self.tests_ok_at = len(self.undo) if green else None
+                if project and green and prepush:   # it may have failed under another spelling
                     self.checks_seen = {k: v for k, v in self.checks_seen.items()
                                         if v[0] or "prepush.sh" not in k or self._checked(k)[0] != project}
-                if not project and re.search(r"prepush\.sh\b", check, re.I):
-                    self.prepush_failed_at = None if rc == 0 else len(self.undo)
-                    if rc == 0:
-                        self.tests_ok_at = len(self.undo)
+                if not project and prepush and green is not None:
+                    self.prepush_failed_at = None if green else len(self.undo)
             out += warning_note(out)
             out += worktree_note + uv_note
             if boxed and rc == 0 and "could not write config file" in out:  # `git checkout -b x origin/main` goes on without it
