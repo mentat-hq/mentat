@@ -452,6 +452,20 @@ def test_stuck_on_file_resets_on_done_gate_check_and_ignores_failed_edits():
     assert orchestrator.stuck_on_file(non_counting + [ok_edit]) == ("src/a.py", n, "")
 
 
+def test_failed_tests_behind_a_pipe_dont_start_the_count_again():
+    # Dec 28: `pytest | tail` with 3 failed tests counted as a pass, so a worker went round one test file until its 30 minutes ended.
+    edit = {"kind": "edit", "what": "src/a.py", "status": "ok"}
+    red, green, cut = (agent.action_entry("run_command", {"command": "pytest -q | tail -5"}, "exit code 0\n" + said)
+                       for said in ("3 failed, 42 passed in 7.68s", "45 passed in 7.68s", "tests/test_a.py ......"))
+    many = [edit] * (orchestrator.STUCK_EDITS - 1)
+    assert orchestrator.stuck_on_file([*many, red, edit]) == ("src/a.py", orchestrator.STUCK_EDITS,
+                                                                "pytest -q | tail -5: 3 failed, 42 passed in 7.68s")
+    assert orchestrator.stuck_on_file([*many, cut, edit])[2] == ""
+    assert orchestrator.stuck_on_file([*many, green, edit]) is None
+    assert [orchestrator._did(a) for a in (red, green, edit)] == [
+        "command pytest -q | tail -5 (3 failed, 42 passed in 7.68s)", "command pytest -q | tail -5 (ok)", "edit src/a.py (ok)"]
+
+
 def test_worker_going_round_in_circles_on_one_file_is_restarted(tmp_path: Path, monkeypatch):
     # Dec 18, PR 215 review: ~20 edits to agent.py, never a passing test, until the 45-minute limit.
     monkeypatch.setattr(orchestrator, "STALL_SECONDS", 600)  # it is busy, not stalled

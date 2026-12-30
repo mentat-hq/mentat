@@ -18,6 +18,7 @@ from pathlib import Path
 
 _APART = r"\\\s;&|<>(){}`\"'$"
 _PIECES = [re.compile(x) for x in (rf"(?:\\.|[^{_APART}=,:#])+", rf"(?:\\.|[^{_APART}])+", r"(?:\\.|[^\\\n;&|<>(){}`\"'$])+")]  # x.sh in A=x.sh:y, then a=b.sh, then "x y.sh"
+_WHOLE = re.compile(r"""(?:"[^"\n]*"|'[^'\n]*'|\\.|[^\s;&|<>()`"'\\])+""")  # "a b"/c.sh and a"b".sh as the shell joins them
 _EACH = re.compile(r"\bfor\s+\w+\s+in\s+([^;\n]+)")
 _AGAIN = re.compile(r"\bwatch_(?:file|dir)\b(?:\\\n|[^\n;&|`$()])*")  # only makes direnv load again
 _LOADS = re.compile(r"""\b(?:source\w*|eval|dotenv\w*|PATH_add|path_add|load_prefix)\b|(?:^|[;&|({"'`]|\b(?:then|do|else)\b)[ \t]{0,9}\.[ \t]|(?<![\w.-])\w{0,4}sh(?:[ \t]|$)|export[ \t]+["']?[$`]|(?<!<)<(?!<)""")  # a line that loads something
@@ -113,7 +114,8 @@ def _words(p: Path, near: bool, raw: bytes, elsewhere: frozenset[str]) -> tuple[
     each = {w for words in _EACH.findall(text) for w in words.split()}
     text = _braces(re.sub(r"(?<![\w/])~(?=/)|\$(?:HOME\b|\{HOME\})", lambda _: str(Path.home()), text))
     loading = "\n".join(x for x in text.split("\n") if _LOADS.search(x.strip()))
-    loaded = _pieces(_VARIABLE.sub("$", loading)) | _pieces(_VARIABLE.sub("$", _INSIDE.sub("*", loading)))
+    whole = {re.sub(r"[\"']|\\(?=.)", "", w) for w in _WHOLE.findall(_VARIABLE.sub("$", loading)) if re.search("[\"']", w) and "$" not in w}
+    loaded = dict.fromkeys(whole) | _pieces(_VARIABLE.sub("$", loading)) | _pieces(_VARIABLE.sub("$", _INSIDE.sub("*", loading)))
     found = [w for w in loaded | _pieces(_VARIABLE.sub("$", text)) if w in loaded or w in each or not (re.fullmatch(_DATA, w, re.I) or "*" in w)]
     if not near:
         after = set(_NEXT.findall(loading))
@@ -150,7 +152,7 @@ def _names(names: list[str], up: bool, bases: tuple[Path, ...], zones: list[Path
             look(base, w.lstrip("/"))
     for d in [d for d in folders if d not in bases and _in(d, zones)][:20_000 // (len(names) + 1)]:  # cd there, or a folder for PATH
         for w in names:
-            if w[0] != "/" and os.path.isfile(q := os.path.normpath(d / w)):
+            if os.path.isfile(q := os.path.normpath(d / w.lstrip("/"))):  # /b.sh is what is left of "a"/b.sh and $A/b.sh
                 out[Path(q)] = None
     if up:
         for w in {".envrc", *(w for w in names if "/" not in w)}:

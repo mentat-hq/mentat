@@ -5,7 +5,7 @@ import time
 import pytest
 from test_signin import SSH, git, place, real  # noqa: F401  (place is a fixture)
 
-from mentat import pushing, sietch
+from mentat import pushing, sietch, signin
 
 KEY = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
 
@@ -118,7 +118,7 @@ def test_why_not_in_sentences_of_its_own(shop, hook, ssh, said):
     at.write_text(f"#!/bin/sh\n{hook}\n"), at.chmod(0o755)
     if ssh:
         (shop.home / ".local/bin/myssh").write_text(f"#!/bin/sh\n{ssh}\n")
-    assert no(shop.send, shop.look()) == said
+    assert no(lambda: shop.send(shop.look())) == said
 
 
 @real
@@ -129,3 +129,33 @@ def test_commits_that_only_the_server_has(shop, tmp_path):
     assert no(shop.send, shop.look()) == "git.corp/me/app has commits that you don't have. Pull them in your own terminal first"
     git(shop.server, "config", "receive.denyDeletes", "true")
     assert subprocess.run(["git", "-C", str(shop.server), "rev-parse", "voucher"], capture_output=True).returncode == 0 and not sietch.ROOM.left()
+
+
+@real
+@pytest.mark.parametrize("hide", [["update-ref", "refs/remotes/origin/tmp", "HEAD"], ["update-ref", "refs/remotes/origin/voucher", "HEAD"], ["replace", "HEAD", "HEAD~1"]])
+def test_what_the_repository_says_about_the_site_does_not_count(shop, hide):
+    """A program in the shell can write it."""
+    commit(shop.proj, "keys.py", f'token = "{KEY}"\n')
+    git(shop.proj, *hide)
+    assert "a secret is in these commits: keys.py:1" in no(shop.look) and not shop.there()
+
+
+@real
+def test_a_secret_that_the_site_has_already_is_no_news(shop):
+    commit(shop.proj, "keys.py", f'token = "{KEY}"\n'), git(shop.proj, "push", "-q", "origin", "HEAD:refs/heads/old")
+    git(shop.proj, "update-ref", "-d", "refs/remotes/origin/old"), commit(shop.proj, "b.txt")
+    p = shop.look()
+    assert p.text == "Push 1 commit to git.corp/me/app, as the new branch voucher?" and shop.send(p) and shop.there() == p.sha
+
+
+@real
+def test_a_site_that_is_asked_elsewhere_than_it_is_pushed_to(shop):
+    git(shop.proj, "config", "remote.origin.pushurl", "ssh://git@git.corp/me/app.git")
+    assert shop.look().place == "git.corp/me/app"
+    git(shop.proj, "config", "remote.origin.pushurl", "git@git.corp:you/app.git")
+    assert "no single place" in no(shop.look)
+
+
+@real
+def test_the_model_gets_no_new_command_with_a_sign_in(shop):
+    assert signin.beside("git ls-remote origin", [shop.proj], shop.proj, shop.access) is None

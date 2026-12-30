@@ -21,6 +21,7 @@ from .approvals import _HOME_CACHES, _tokenize, sandbox_argv
 PROTOCOLS = "https:ssh"
 _WORD = 120_000  # Linux takes no longer word on a command line, and each step in the sandbox has some 30,000 characters
 _GIT = {"push": {"-u", "--set-upstream", "-q", "--quiet", "-v", "--verbose", "--no-follow-tags", "-n", "--dry-run", "--porcelain"},
+        "ls-remote": {"--symref"},  # only for mentat itself: _needs doesn't know it
         "fetch": {"-q", "--quiet", "-v", "--verbose", "--tags", "-t", "-p", "--prune", "--all"}}
 _GH = {"pr": {"create", "view", "list", "checks", "diff", "merge", "edit", "comment", "ready", "status", "close", "reopen"},
        "issue": {"create", "view", "list", "edit", "comment", "close", "reopen", "status"},
@@ -244,9 +245,9 @@ def _listens(git: str, at: Path) -> bool:
         return False
 
 
-def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, str] | None = None, **box) -> list[str] | None:
+def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, str] | None = None, own: bool = False, **box) -> list[str] | None:
     """The command with its plain git and gh steps outside the sandbox and the rest in it. None: all of it runs in the sandbox.
-    `env`: what the command gets, with the project's own variables."""
+    `env`: what the command gets, with the project's own variables. `own`: mentat asks something itself."""
     LAST.why = ""
     steps = _steps(command)
     if not steps or access is None:
@@ -264,7 +265,7 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
                 return None
             continue
         got = _tail(step)
-        if got and _needs(got[0]):
+        if got and (own or _needs(got[0])):
             words, tail = got
             at = _at(words, cwd).resolve()  # with several projects open, `cd etl` follows mentat's link to it
             top = next((p for p in (at, *at.parents) if os.path.lexists(p / ".git")), None)
@@ -295,7 +296,7 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
                 if hook is None:
                     return None
                 out.append(shlex.join(hook))
-            fetch = ["--no-recurse-submodules"] if words[0] == "git" else []
+            fetch = ["--no-recurse-submodules"] if words[0] == "git" and rest[0] != "ls-remote" else []
             body, feed = _body(words), ""
             if body:
                 boxed, rest = sandbox_argv(f"cat -- {shlex.quote(body)}", zones, at, env=env, **box), words[1:]
