@@ -83,11 +83,11 @@ def tools(package: Path) -> dict[str, dict]:
     return got
 
 
-def write(got: dict[str, dict], license_text: str, out: Path = OUT) -> None:
+def write(got: dict[str, dict], license_text: str, out: Path = OUT, source: str = f"@withfig/autocomplete {VERSION}") -> None:
     """One member per tool, so that a tool is read without the others. The same input gives the same bytes."""
     members = {tool: f"t/{n:03}.json" for n, tool in enumerate(sorted(got))}   # the package's names never become paths
     index = {got[t]["n"][0]: [members[t], got[t].get("d", "")] for t in sorted(got)}
-    files = {"index.json": {"version": FORM, "from": f"@withfig/autocomplete {VERSION}", "tools": index}, **{members[t]: got[t] for t in sorted(got)}}
+    files = {"index.json": {"version": FORM, "from": source, "tools": index}, **{members[t]: got[t] for t in sorted(got)}}
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, data in {**{n: json.dumps(d, ensure_ascii=False, separators=(",", ":")) for n, d in files.items()}, "LICENSE": license_text}.items():
             info = zipfile.ZipInfo(name)
