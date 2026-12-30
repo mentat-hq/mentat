@@ -1265,21 +1265,19 @@ class Agent:
         with self.save_lock, self.chat_record.lock:
             msgs = self._dehydrate_messages(self.messages[1:])
             self.chat_record.save(msgs)
-            self.session_file.write_text(json.dumps(msgs))
+            chatrecord.put(self.session_file, msgs)
             self.chat_record.seen()
 
     def load_session(self) -> int:
         if not self.session_file or not self.session_file.is_file():
             return 0
-        try:
-            saved = json.loads(self.session_file.read_text())
-        except (OSError, json.JSONDecodeError):
+        saved, whole = chatrecord.read_chat(self.session_file)
+        if not saved:
             return 0
-        if not isinstance(saved, list) or not saved:
-            return 0
-        raw_msgs = [m for m in saved if isinstance(m, dict) and "role" in m]
-        self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
+        self.messages = [self.messages[0]] + self._rehydrate_messages(saved)
         self.chat_record.load()
+        if not whole:
+            self.chat_record.mend()
         self.checkpoints = runsteps.turns(self)
         return len(self.messages) - 1
 
@@ -2025,6 +2023,7 @@ class Agent:
         reads = self.reads = ReadBudget()
         searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
         build_repeat = churn.BuildRepeatGuard()   # #633: same non-zero command + last error line twice in a task
+        still = churn.StillGuard(task, self.ws.raw_path)   # red tests and no edit, reply after reply
         scope_guard = churn.ScopeGuard(task)   # #311: edits to files the request doesn't name get one note each
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
@@ -2280,6 +2279,7 @@ class Agent:
                 steps_done += 1
                 entry = action_entry(name, safe_args, result)
                 self.trace.tool(name, safe_args, entry, ran)
+                still.record(entry, name)
                 if entry:
                     self.actions.append(entry)
                     if entry.get("url"):
@@ -2310,6 +2310,8 @@ class Agent:
                     self.messages.append({"role": "assistant", "content": msg})
                     self.save_session()
                     return msg
+            if msg := guards.stands_still(self, still, stuck, trip):
+                return msg
             if stuck == "nudge":
                 trip("loop_nudge")
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
