@@ -2,6 +2,7 @@
 """The web page of a release's notes, and the list of all versions. Run by .github/workflows/release-page.yml.
 
   python3 scripts/release_page.py v0.2.1252 --film DIR           clips of its highlights that have a script in scripts/uicheck/films/
+  python3 scripts/release_page.py --news news.json --film DIR    the same for What's new inside mentat (release_notes.py filmed)
   python3 scripts/release_page.py v0.2.1252 --site SITE --clips DIR
 
 SITE is a checkout of the branch gh-pages, which GitHub Pages serves:
@@ -31,13 +32,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_notes as rn
+from release_notes import CLIP, FILMS, about, plain, published
 
 PARTS = Path(__file__).resolve().parent / "release_page"
 REPO = "https://github.com/mentat-hq/mentat"
 FULL = 800_000_000  # bytes. GitHub Pages takes 1 GB
-FILMS = Path(__file__).resolve().parent / "uicheck" / "films"
 TRIES, LONG = 2, 90  # of one film, and seconds for each: it takes about 20
-CLIP = 300_000  # bytes of one clip, and of its picture
 LOGO = '<svg class="logo" viewBox="0 0 24 24" fill="none" stroke-width="2.6" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>'
 LIST = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/></svg>'
 FIND = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.4"/><path d="m10.3 10.3 3.2 3.2"/></svg>'
@@ -49,16 +49,6 @@ esc = html.escape
 def words(text: str) -> str:
     """A note's text as HTML: `mentat update` is code."""
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", esc(text))
-
-
-def plain(text: str) -> str:
-    return text.replace("`", "")
-
-
-def published(raw: str) -> list[dict]:
-    """The releases, the newest first: version and day. raw: one release of GitHub's API on each line."""
-    rows = [r for r in map(json.loads, raw.splitlines()) if not r["draft"] and not r["prerelease"] and re.fullmatch(r"v\d+(\.\d+)+", r["tag_name"])]
-    return [{"version": r["tag_name"][1:], "date": r["published_at"][:10]} for r in sorted(rows, key=lambda r: r["published_at"], reverse=True)]
 
 
 def day(date: str, form: str) -> str:
@@ -107,16 +97,6 @@ def release(row: dict, clips: set[str]) -> str:
     brand = (f'<header><div class="brand"><a href="../">{LOGO}mentat</a><a class="all" href="../#v{version}">{LIST}All versions</a></div>\n'
              f"<h1>What's new in {version}</h1><p>{line}</p></header>")
     return page(f"What's new in mentat {version}", about(row), brand, "\n".join(filter(None, body)), "clips.js" if clips else "")
-
-
-def about(row: dict) -> str:
-    """A release in one line: its highlights, or else what it brings."""
-    names = [n["title"] for n in row["notes"] if n["top"]] or [n["title"] for n in row["notes"] if n["kind"] == "new"]
-    if not names:
-        kinds = {n["kind"] for n in row["notes"]}
-        return "Improvements and fixes" if "better" in kinds else "Good to know" if kinds == {"know"} and not row["security"] else "Fixes only"
-    short = [re.sub(r"^You can now (.)", lambda m: m[1].upper(), n) for n in names[:rn.TOP]]
-    return plain(" · ".join(short))
 
 
 def versions(releases: list[dict], told: dict[str, dict]) -> str:
@@ -229,13 +209,20 @@ def film(topic: str, to: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("tag")
+    ap.add_argument("tag", nargs="?")
+    ap.add_argument("--news", type=Path)
     what = ap.add_mutually_exclusive_group(required=True)
     what.add_argument("--site", type=Path)
     what.add_argument("--film", type=Path)
     ap.add_argument("--clips", type=Path)
     ap.add_argument("--again", action="store_true")
     a = ap.parse_args(argv)
+    if bool(a.tag) == bool(a.news) or (a.news and not a.film):
+        ap.error("a tag, or --news with --film")
+    if a.news:
+        for topic in rn.filmed(json.loads(a.news.read_text(encoding="utf-8"))):
+            film(topic, a.film)
+        return 0
     try:
         releases = fetch(a.tag)
         if a.site:

@@ -2,11 +2,12 @@
 
 It asks GitHub for the newest release's SHA256SUMS, as `mentat update` does, at most every 6 hours for all windows of this
 computer, and a try that failed counts too. Never in offline mode, with `updateCheck` off, or in a mentat that didn't come
-from a release. Nothing about the person is sent, and nothing else is downloaded.
+from a release. Nothing about the person is sent. What's new in that release is downloaded only when the person opens it (`coming`).
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import threading
@@ -50,12 +51,62 @@ def out() -> str:
 
 
 def news() -> dict | None:
-    """What's new in this mentat: {date, security, notes}, written by scripts/release_notes.py. Only a release has the file."""
+    """What's new in this mentat: {date, security, notes, about, older}, written by scripts/release_notes.py. A note with a `film` says its seconds. older: the same for
+    each release before, with its version, the newest first. Only a release has the file."""
     try:
         got = json.loads((Path(__file__).parent / "news.json").read_text(encoding="utf-8"))
-        return got if [n["kind"] for n in got["notes"]] else None
+        got = {"about": "", "older": [], **got}
+        return got if [n["kind"] for r in (got, *got["older"]) for n in r["notes"]] or got["security"] else None
     except (OSError, ValueError, LookupError, TypeError):
         return None
+
+
+def _words(r: dict) -> dict:
+    """A release of a downloaded news.json, with only what the page and the terminal show. No film: those come with the release."""
+    row = {"version": r["version"], "date": r["date"], "about": r.get("about", ""), "security": r["security"] is True,
+           "notes": [{**{k: n[k] for k in ("topic", "kind", "title", "text", "where")}, "top": n["top"] is True, "points": list(n["points"])} for n in r["notes"]]}
+    said = [row["version"], row["date"], row["about"], *(x for n in row["notes"] for k, v in n.items() if k != "top" for x in (v if k == "points" else [v]))]
+    if not release.number(row["version"]) or not all(isinstance(x, str) and x.isprintable() for x in said):
+        raise ValueError("not a release's words")
+    return row
+
+
+def coming(version: str) -> dict:
+    """As `news`, of a newer release that isn't installed. older: only those that are newer than this mentat too. It asks GitHub, so
+    only when the person wants to see it. RuntimeError says in one sentence why not."""
+    if not _may():
+        raise RuntimeError("mentat may not ask GitHub now: offline mode is on, or the check for updates is off.")
+    try:
+        got = json.loads(release.words(version))
+        return {**_words({**got, "version": version}), "older": [_words(r) for r in got["older"] if release.newer(r["version"], __version__)]}
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        raise RuntimeError(f"What's new in {version} can't be shown here. Its web page has it.") from None
+    except RuntimeError:
+        raise RuntimeError("mentat can't reach GitHub now. Try again later.") from None
+
+
+def film(topic: object) -> dict | None:
+    """The film of a new feature, for the page: {clip, still}. None: it has none."""
+    got = news()
+    if not got or not any(n["topic"] == topic and n.get("film") for r in (got, *got["older"]) for n in r["notes"]):
+        return None
+    try:
+        data = {end: base64.b64encode((Path(__file__).parent / "page" / "films" / f"{topic}.{end}").read_bytes()).decode() for end in ("mp4", "jpg")}
+    except OSError:
+        return None
+    return {"clip": f"data:video/mp4;base64,{data['mp4']}", "still": f"data:image/jpeg;base64,{data['jpg']}"}
+
+
+def since(got: dict, had: str = "") -> dict:
+    """{since, security, notes}: all that `news` has from after `had`, else the version that this one replaced. since: that one, or "" if
+    no release with notes was skipped. A note that a later release said again counts once."""
+    had = had or (release.before(__version__) or ("",))[0]
+    between = [r for r in got["older"] if had and release.newer(r["version"], had) and (r["notes"] or r["security"])]
+    found: dict[str, dict] = {}
+    for r in (got, *between):
+        for n in r["notes"]:
+            found.setdefault(n["topic"], n)
+    return {"since": had if between else "", "security": any(r["security"] for r in (got, *between)), "notes": list(found.values())}
 
 
 def notes() -> str:

@@ -67,7 +67,7 @@ def own_ports() -> set[int]:
 
 def policy(nonce: str) -> str:
     """What the page may load and run: its own files, and only scripts that carry this load's nonce."""
-    return ("default-src 'none'; connect-src 'self'; img-src data:; style-src 'self' 'unsafe-inline'; "
+    return ("default-src 'none'; connect-src 'self'; img-src data:; media-src data:; style-src 'self' 'unsafe-inline'; "
             f"script-src 'nonce-{nonce}'; base-uri 'none'; form-action 'none'")
 
 

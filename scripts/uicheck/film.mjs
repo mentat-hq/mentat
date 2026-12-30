@@ -33,7 +33,9 @@ async function main() {
   const list = path.join(folder, "list.txt"), ffmpeg = (...a) => execFileSync("ffmpeg", ["-v", "error", "-y", ...a]);
   fs.writeFileSync(list, times.map((t, k) => `file ${k}.jpg\nduration ${((times[k + 1] ?? t + 0.1) - t).toFixed(3)}\n`).join(""));
   fs.mkdirSync(to, { recursive: true });
-  ffmpeg("-f", "concat", "-i", list, "-vf", "fps=25,scale=1600:-2:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "27", "-movflags", "+faststart", path.join(to, `${topic}.mp4`));
+  ffmpeg("-f", "concat", "-i", list, "-vf", "fps=25,scale=1600:-2:flags=lanczos:out_range=tv:out_color_matrix=bt709,format=yuv420p",
+    "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",  // the frames' own full range plays darker than the still picture
+    "-c:v", "libx264", "-preset", "slow", "-crf", "27", "-movflags", "+faststart", path.join(to, `${topic}.mp4`));
   ffmpeg("-i", frame(times.length - 1), "-vf", "scale=1600:-2", "-q:v", "5", path.join(to, `${topic}.jpg`));
   console.log(`${topic}: ${times.length} frames, ${times.at(-1).toFixed(1)} s, ${Math.round(fs.statSync(path.join(to, `${topic}.mp4`)).size / 1000)} KB`);
 }

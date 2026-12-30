@@ -17,7 +17,7 @@ Start it with `python3 scripts/release_notes.py new <topic> "What a user sees"`.
 - **Optional lines:** `top: yes` for a highlight, at most 3 per release.
   `ready: no` while the feature is unfinished: the last pull request takes it out. `covers: 1414 1415` for earlier pull requests.
 - **A film for a highlight:** `scripts/uicheck/films/<topic>.mjs` says what happens on mentat's page, in at most 12 seconds. Try it
-  with `node scripts/uicheck/film.mjs <topic> /tmp/film`. The release films it for the web page. Without one the page shows the words.
+  with `node scripts/uicheck/film.mjs <topic> /tmp/film`. The release films it for the web page, and the newest three come with mentat. Without one only the words show.
   New words in a highlight are filmed again, so check that its film still fits.
 - **security:** only the kind, no text, a new file each time, and a name that gives nothing away. The release says one
   fixed sentence. What users see differently, such as a new question, is a note of its own that doesn't say why.

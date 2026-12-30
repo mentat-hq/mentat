@@ -6,7 +6,9 @@
   python3 scripts/release_notes.py text TAG LIST [--no-note 1,2]    the release's text: what is new since TAG, with
                                                                     GitHub's own LIST of pull requests folded below
   python3 scripts/release_notes.py short TAG                        their titles, for the terminal after an update
-  python3 scripts/release_notes.py whole TAG                        all their words, for What's new inside mentat
+  python3 scripts/release_notes.py whole TAG RELEASES               all their words, and those of the RELEASES before, for
+                                                                    What's new inside mentat
+  python3 scripts/release_notes.py pack NEWS CLIPS                  put the films in CLIPS that fit into mentat, and into NEWS how long each is
 
 A release has the notes that were added since the one before, or say something new. No model writes at release time.
 """
@@ -28,6 +30,9 @@ FIELDS = {"kind", "where", "top", "ready", "covers"}
 SHIPPED = ("src/mentat/", "ui/src/", "install.sh", "install.ps1")  # what reaches a user's computer
 TITLE, TEXT, POINTS, TOP = 90, 220, 3, 3  # most characters of the title and of any other line, bullets, highlights
 ROWS = 8  # most lines under one heading in the terminal
+FILMS = ROOT / "scripts" / "uicheck" / "films"
+PACKED = ROOT / "src" / "mentat" / "page" / "films"  # updates.py reads them there
+CLIP, ALL_CLIPS = 300_000, 1_000_000  # bytes of one clip or picture, and of all that come with mentat
 SAFER = "This release has security fixes."  # no note says more: people who haven't updated yet would be at risk
 NEED = 'This changes what users get. Tell them: python3 scripts/release_notes.py new TOPIC "What a user sees" (notes/README.md). Nothing they would notice? Add the label no-note (here: --label no-note).'
 
@@ -186,6 +191,80 @@ def row(version: str, date: str, notes: list[Note]) -> dict:
                       for n in ready if n.kind != "security"]}
 
 
+def plain(text: str) -> str:
+    return text.replace("`", "")
+
+
+def published(raw: str) -> list[dict]:
+    """The releases, the newest first: version and day. raw: one release of GitHub's API on each line."""
+    rows = [r for r in map(json.loads, raw.splitlines()) if not r["draft"] and not r["prerelease"] and re.fullmatch(r"v\d+(\.\d+)+", r["tag_name"])]
+    return [{"version": r["tag_name"][1:], "date": r["published_at"][:10]} for r in sorted(rows, key=lambda r: r["published_at"], reverse=True)]
+
+
+def about(row: dict) -> str:
+    """A release in one line: its highlights, or else what it brings."""
+    names = [n["title"] for n in row["notes"] if n["top"]] or [n["title"] for n in row["notes"] if n["kind"] == "new"]
+    if not names:
+        kinds = {n["kind"] for n in row["notes"]}
+        return "Improvements and fixes" if "better" in kinds else "Good to know" if kinds == {"know"} and not row["security"] else "Fixes only"
+    short = [re.sub(r"^You can now (.)", lambda m: m[1].upper(), n) for n in names[:TOP]]
+    return plain(" · ".join(short))
+
+
+def whole(tag: str, releases: list[dict], root: Path = ROOT) -> dict:
+    """In the wheel as news.json: what is new since `tag`, and in `older` what each release before said, the newest first. One
+    from before the notes, or one whose notes can't be read any more, has its number and day only."""
+    def said(row: dict) -> dict:
+        return {**row, "about": about(row) if row["notes"] or row["security"] else ""}
+    older = []
+    for r, last in zip(releases, [*releases[1:], None]):
+        try:
+            notes = since(f"v{last['version']}", root, f"v{r['version']}")[0] if last else []
+        except (ValueError, subprocess.CalledProcessError) as e:
+            print(f"::warning::What's new inside mentat has no words of {r['version']}: {e}", file=sys.stderr)
+            notes = []
+        older.append(said(row(r["version"], r["date"], notes)))
+    # the version is the wheel's own
+    return {**said(row("", datetime.now(timezone.utc).strftime("%Y-%m-%d"), since(tag, root)[0])), "older": older}
+
+
+def filmed(news: dict, films: Path = FILMS) -> list[str]:
+    """The newest highlights that have a film script. Many releases have no highlight, so those of older ones count too."""
+    tops = dict.fromkeys(n["topic"] for r in (news, *news["older"]) for n in r["notes"] if n["top"])
+    return [t for t in tops if (films / f"{t}.mjs").is_file()][:TOP]
+
+
+def seconds(clip: bytes) -> float:
+    """How long an MP4 is, from its `mvhd`. 0: it is none."""
+    at = clip.find(b"mvhd") + 4
+    if clip[4:8] != b"ftyp" or at < 4 or len(clip) < at + 32:
+        return 0
+    long = clip[at] == 1  # its times have 8 bytes
+    scale, last = (int.from_bytes(clip[at + a:at + b], "big") for a, b in (((20, 24), (24, 32)) if long else ((12, 16), (16, 20))))
+    return last / scale if scale else 0
+
+
+def pack(file: Path, clips: Path, films: Path = FILMS, to: Path = PACKED) -> list[str]:
+    """Takes only what it expects: the job that filmed ran a browser, and this one builds what is released."""
+    news, size, took = json.loads(file.read_text(encoding="utf-8")), 0, []
+    for topic in filmed(news, films):
+        pair = [clips / f"{topic}{end}" for end in (".mp4", ".jpg")]
+        if any(p.is_symlink() or not p.is_file() or p.stat().st_size > CLIP for p in pair):
+            continue
+        clip, still = (p.read_bytes() for p in pair)
+        if not 1 <= seconds(clip) <= 15 or still[:3] != b"\xff\xd8\xff" or size + len(clip) + len(still) > ALL_CLIPS:
+            continue
+        size += len(clip) + len(still)
+        to.mkdir(exist_ok=True)
+        for p, data in zip(pair, (clip, still)):
+            (to / p.name).write_bytes(data)
+        for n in (n for r in (news, *news["older"]) for n in r["notes"] if n["topic"] == topic):
+            n["film"] = round(seconds(clip))
+        took.append(topic)
+    file.write_text(json.dumps(news, ensure_ascii=False), encoding="utf-8")
+    return took
+
+
 def start(topic: str, title: str) -> Path:
     path = ROOT / "notes" / f"{topic}.md"
     if not re.fullmatch(TOPIC, topic) or path.exists():
@@ -214,6 +293,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("tag")
     p = sub.add_parser("whole")
     p.add_argument("tag")
+    p.add_argument("releases", type=Path, help="one release of GitHub's API on each line")
+    p = sub.add_parser("pack")
+    p.add_argument("news", type=Path)
+    p.add_argument("clips", type=Path)
     a = ap.parse_args(argv)
     if a.do == "new":
         try:
@@ -226,10 +309,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"::error::{NEED}")
             return 1
         print("release notes: ok")
+    elif a.do == "pack":
+        print(f"films in mentat: {', '.join(pack(a.news, a.clips)) or 'none'}")
     elif a.do == "short":
         print(short(since(a.tag)[0]), end="")
-    elif a.do == "whole":  # the version is the wheel's own
-        print(json.dumps(row("", datetime.now(timezone.utc).strftime("%Y-%m-%d"), since(a.tag)[0]), ensure_ascii=False))
+    elif a.do == "whole":
+        try:
+            before = published(a.releases.read_text(encoding="utf-8"))
+        except (OSError, ValueError, LookupError, TypeError, AttributeError) as e:  # GitHub's words on why not: this version's notes still go out
+            print(f"::warning::What's new inside mentat lacks older versions: {e!r}", file=sys.stderr)
+            before = []
+        print(json.dumps(whole(a.tag, before), ensure_ascii=False))
     else:
         notes, pulls = since(a.tag)
         print(text(notes, pulls, a.list.read_text(encoding="utf-8"), {int(n) for n in a.no_note.split(",") if n.strip()}), end="")

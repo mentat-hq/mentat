@@ -86,7 +86,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 
 - **The model** runs on your computer. mentat refuses to send model requests to any other address.
 - **mentat itself** uses the internet for setup, downloads, updates and pull requests. It asks GitHub whether a newer version is out,
-  and installs none by itself.
+  gets what's new in it when you open that, and installs none by itself.
 - **Commands it runs**, such as `git push` or `pip install`, can use the internet like any command you type.
 - **Other AI agents** you have installed, such as Claude Code, send what they read to their own service. Hands-off starts none unless
   you allow it in Settings.

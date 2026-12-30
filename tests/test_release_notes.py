@@ -1,4 +1,5 @@
 """The release notes: the files in notes/, and what scripts/release_notes.py makes of them."""
+import json
 import re
 import subprocess
 import sys
@@ -136,3 +137,59 @@ def test_details_never_lead_to_a_security_fix(tmp_path):
     (tmp_path / "install.sh").write_text("1", encoding="utf-8")
     commit("Both (#9)", hole="kind: security\ncovers: 7", beside="kind: fixed\n\nBeside it", some="kind: fixed\ncovers: 7 8\n\nSome", only="kind: fixed\ncovers: 7\n\nOnly")
     assert {n.topic: n.pull for n in rn.since("v1", tmp_path)[0] if n.kind != "security"} == {"beside": 0, "some": 8, "only": 0}
+
+
+def test_a_release_carries_what_the_ones_before_said(tmp_path, monkeypatch, capsys):
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x", *a], cwd=tmp_path, check=True, capture_output=True)  # noqa: E731
+    git("init", "-q")
+    (tmp_path / "notes").mkdir()
+    for n, (name, raw) in enumerate([("x.txt", "x"), ("a.md", "kind: new\ntop: yes\n\nYou can now find `text`"), ("safer.md", "kind: security"), ("bad.md", "kind: gone\n\nOld words"), ("b.md", "kind: fixed\n\nTyped text stays")]):
+        (tmp_path / "notes" / name).write_text(raw + "\n")
+        if name == "b.md":
+            (tmp_path / "notes" / "bad.md").unlink()
+        git("add", "-A")
+        git("commit", "-qm", f"One (#{n + 1})")
+        if n < 4:
+            git("tag", f"v0.2.{n + 1}")
+    raw = [{"tag_name": f"v0.2.{n}", "draft": n == 9, "prerelease": False, "published_at": f"2026-12-0{n}T10:00:00Z"} for n in (1, 2, 3, 4, 9)]
+    got = rn.whole("v0.2.4", rn.published("\n".join(map(json.dumps, raw))), tmp_path)
+    assert [n["topic"] for n in got["notes"]] == ["b"] and got["about"] == "Fixes only"
+    assert [(r["version"], r["date"], [n["topic"] for n in r["notes"]], r["about"]) for r in got["older"]] == [
+        ("0.2.4", "2026-12-04", [], ""), ("0.2.3", "2026-12-03", [], "Fixes only"), ("0.2.2", "2026-12-02", ["a"], "Find text"), ("0.2.1", "2026-12-01", [], "")]
+    monkeypatch.setattr(rn, "whole", lambda tag, releases: {"older": releases})
+    for bad in ('{"message": "Server Error"}', "<html>", "[]", "7"):
+        (tmp_path / "raw").write_text(bad)
+        assert rn.main(["whole", "v0.2.4", str(tmp_path / "raw")]) == 0
+    out, err = capsys.readouterr()
+    assert out == '{"older": []}\n' * 4 and err.count("lacks older versions") == 4
+    assert "no words of 0.2.4" in err  # a note that nobody can read any more takes only its own version along
+
+
+def mp4(seconds, long=False):
+    times = bytes([1, 0, 0, 0]) + bytes(16) + (1000).to_bytes(4, "big") + (seconds * 1000).to_bytes(8, "big") if long else bytes(12) + (1000).to_bytes(4, "big") + (seconds * 1000).to_bytes(4, "big")
+    return bytes(4) + b"ftypisom" + bytes(8) + b"mvhd" + times + bytes(40)
+
+
+def test_only_films_that_are_what_they_should_be_come_with_mentat(tmp_path):
+    films, clips, to, file = (tmp_path / n for n in ("films", "clips", "to", "news.json"))
+    films.mkdir()
+    clips.mkdir()
+    note = lambda topic, top=True: {"topic": topic, "top": top}  # noqa: E731
+    names = ["long", "big", "ok", "again", "late"]
+    for name in (*names, "plain"):
+        (films / f"{name}.mjs").touch()
+        (clips / f"{name}.mp4").write_bytes(mp4(9))
+        (clips / f"{name}.jpg").write_bytes(b"\xff\xd8\xff")
+    news = {"notes": [note("words"), note("plain", False), note("ok")], "older": [{"notes": [note("ok"), note("again")]}, {"notes": [note("late"), note("long")]}]}
+    assert rn.filmed(news, films) == ["ok", "again", "late"]
+    file.write_text(json.dumps(news))
+    (clips / "late.jpg").write_text("<html>")
+    (clips / "again.mp4").write_bytes(mp4(8, long=True))
+    assert rn.pack(file, clips, films, to) == ["ok", "again"]
+    got = json.loads(file.read_text())
+    assert [n.get("film") for r in (got, *got["older"]) for n in r["notes"]] == [None, None, 9, 9, 8, None, None]
+    assert sorted(p.name for p in to.iterdir()) == ["again.jpg", "again.mp4", "ok.jpg", "ok.mp4"]
+    for bad in (mp4(60), mp4(0), b"", b"mvhd", mp4(9)[:30], mp4(9) + bytes(rn.CLIP)):
+        (clips / "ok.mp4").write_bytes(bad)
+        assert rn.pack(file, clips, films, tmp_path / "none") == ["again"], bad[:40]
+    assert rn.pack(file, tmp_path / "nowhere", films, tmp_path / "none2") == [] and not (tmp_path / "none2").exists()

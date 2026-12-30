@@ -21,8 +21,8 @@ export interface Confirm { text: string; yes: string; icon?: IconName; calm?: bo
 export interface Ask { title: string; hint?: string; check?: (v: string) => string; yes?: string }  // check: why not, or ""
 export interface PickFolder { title: string; yes: string; from?: string }  // from: the folder to start in, else home
 /** act: one thing to press, icon: drawn in place of its label. Such a line stays until it is used or closed; stays: mentat takes it away.
- *  link: more about it, on the web (to) or here (press). Its line stays too. sign: the icon in front, else its level's. */
-export interface Notice { notice?: string; text: string; level?: "info" | "warn" | "error"; sign?: IconName; percent?: number | null; stop?: boolean; gone?: boolean; act?: { label: string; icon?: IconName; press: () => void; stays?: boolean }; link?: { tip: string; to?: string; press?: () => void }; closed?: () => void }
+ *  link: more about it, opened by press. Its line stays too. sign: the icon in front, else its level's. */
+export interface Notice { notice?: string; text: string; level?: "info" | "warn" | "error"; sign?: IconName; percent?: number | null; stop?: boolean; gone?: boolean; act?: { label: string; icon?: IconName; press: () => void; stays?: boolean }; link?: { tip: string; press: () => void }; closed?: () => void }
 
 const root = document.createElement("div"), news = document.createElement("div");
 interface Open { draw: () => JSX.Element; end: () => void }
@@ -96,9 +96,10 @@ export function mountDialogs(): void {
   new MutationObserver(() => { if (news.inert && !now()) news.inert = false; }).observe(news, { attributes: true, attributeFilter: ["inert"] });
   hear("notice", (m) => {
     if (typeof m.notice !== "string") return;
+    const out = typeof m.out === "string" ? m.out : "";  // the newer version that it offers
     notice({ notice: m.notice, text: typeof m.text === "string" ? m.text : "", level: level(m.level), stop: m.stop === true, gone: m.gone === true,
       ...(typeof m.get === "string" ? { act: { label: "Download", press: () => post({ type: "engine", act: "get", name: m.get }) } } : {}),
-      ...(typeof m.out === "string" && m.out.startsWith("https://") ? { act: { label: "Update", icon: "download", press: () => post({ type: "update" }), stays: true }, link: { tip: "What's new", to: m.out }, closed: () => post({ type: "update_later" }) } : {}),
+      ...(out ? { act: { label: "Update", icon: "download", press: () => post({ type: "update" }), stays: true }, link: { tip: "What's new", press: () => void openNews(out) }, closed: () => post({ type: "update_later" }) } : {}),
       ...(m.news === true ? { sign: "tick", link: { tip: "What's new", press: () => void openNews() }, closed: () => post({ type: "update_seen" }) } : {}),
       ...(m.percent === null || typeof m.percent === "number" ? { percent: m.percent } : {}) });
   });

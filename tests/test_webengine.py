@@ -126,7 +126,7 @@ def out(monkeypatch):
 def test_a_newer_release_is_offered_until_its_notice_is_closed(host, out):  # noqa: F811
     host.engine.look()
     got = notices(host, "newer")[-1]
-    assert out.looked == 1 and got["text"] == "mentat 9.1 is out" and got["out"] == f"{release.NOTES}/9.1/"
+    assert out.looked == 1 and got["text"] == "mentat 9.1 is out" and got["out"] == "9.1"
     before = len(notices(host, "newer"))
     host.on_message({"type": "webview_ready"})  # a page that opens later gets it too
     until(lambda: len(notices(host, "newer")) > before)
@@ -144,7 +144,8 @@ def test_a_newer_release_is_offered_until_its_notice_is_closed(host, out):  # no
     assert notices(host, "newer")[-1]["gone"]
 
 
-NEWS = {"date": "2026-12-29", "security": False, "notes": [{"topic": "a", "kind": "new"}, {"topic": "b", "kind": "new"}, {"topic": "c", "kind": "fixed"}]}
+NEWS = {"date": "2026-12-29", "security": False, "about": "A · B", "notes": [{"topic": "a", "kind": "new"}, {"topic": "b", "kind": "new"}, {"topic": "c", "kind": "fixed"}],
+        "older": [{"version": "0.8", "date": "2026-12-01", "security": False, "about": "D", "notes": [{"topic": "d", "kind": "new"}]}]}
 
 
 def test_after_an_update_the_page_says_so_until_that_was_closed(host, monkeypatch):  # noqa: F811
@@ -174,23 +175,60 @@ def test_what_is_new_opens_on_the_page_and_the_notice_stays_as_the_way_back(host
     monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
     host.engine.now()
     got = answer(host, "news", {"type": "news", "id": "p1"})
-    assert got == {"type": "news", "id": "p1", **NEWS, "version": webengine.__version__, "page": "https://x/v1", "opened": []}
+    own = {k: v for k, v in NEWS.items() if k != "older"} | {"version": webengine.__version__}
+    assert got == {"type": "news", "id": "p1", **own, "since": "", "versions": [own, *NEWS["older"]], "page": "https://x/v1", "opened": []}
     host.engine.now()
     assert not notices(host, "now")[-1].get("gone")
-    for topic in ("b", "nowhere", 7):
+    for topic in ("b", "nowhere", 7, "d"):
         host.on_message({"type": "news", "used": topic})
-    until(lambda: host.state.names(webengine.OPENED) == ["b"])
-    assert answer(host, "news", {"type": "news", "id": "p2"})["opened"] == ["b"]
+    until(lambda: sorted(host.state.names(webengine.OPENED)) == ["b", "d"])  # each message has a thread of its own
+    assert sorted(answer(host, "news", {"type": "news", "id": "p2"})["opened"]) == ["b", "d"]
     host.on_message({"type": "update_seen"})
     until(lambda: notices(host, "now") and notices(host, "now")[-1].get("gone"))
     monkeypatch.setattr(updates, "news", lambda: None)
     assert answer(host, "news", {"type": "news", "id": "p3"})["notes"] == []
 
 
+def test_what_is_new_in_the_offered_release_comes_when_asked_for_and_only_once(host, out, monkeypatch):  # noqa: F811
+    row = lambda version, *topics: {"version": version, "date": "2026-12-30", "security": False, "about": "", "notes": [{"topic": t, "kind": "new"} for t in topics]}  # noqa: E731
+    asked = []
+    monkeypatch.setattr(updates, "news", lambda: NEWS)
+    monkeypatch.setattr(updates, "coming", lambda version: asked.append(version) or {**row(version, "x"), "older": [row("9.0", "y")]})
+    monkeypatch.setattr(updates, "notes", lambda: "https://x/v1")
+    assert "isn't offered" in answer(host, "news", {"type": "news", "id": "p0", "out": "9.1"})["why"] and not asked
+    host.engine.look()
+    assert not asked  # not before the person opens it
+    for n in ("p1", "p2"):
+        got = answer(host, "news", {"type": "news", "id": n, "out": "9.1"})
+        assert (got["version"], got["later"], [x["topic"] for x in got["notes"]], got["page"]) == ("9.1", True, ["x", "y"], release.notes("9.1"))
+        assert [(r["version"], r.get("later", False)) for r in got["versions"]] == [("9.1", True), ("9.0", True), (webengine.__version__, False), ("0.8", False)]
+    assert asked == ["9.1"] and webengine.__version__ not in host.state.names(webengine.SEEN)
+
+    def fails(version):
+        raise RuntimeError("no internet")
+    monkeypatch.setattr(updates, "coming", fails)
+    out.version = "9.2"
+    host.engine.look()
+    got = answer(host, "news", {"type": "news", "id": "p3", "out": "9.2"})
+    assert (got["why"], got["notes"], got["page"]) == ("no internet", [], release.notes("9.2"))
+    with host.engine.asks:  # another box waits for GitHub already
+        assert "still waiting" in answer(host, "news", {"type": "news", "id": "p4", "out": "9.2"})["why"]
+    monkeypatch.setattr(updates, "notes", lambda: "")  # offline
+    assert answer(host, "news", {"type": "news", "id": "p5", "out": "9.2"})["page"] == ""
+    assert "isn't offered" in answer(host, "news", {"type": "news", "id": "p6", "out": "9.1"})["why"]
+
+
+def test_the_page_gets_a_film_when_it_shows_it(host, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(updates, "film", lambda topic: {"clip": topic, "still": "s"} if topic == "a" else None)
+    assert answer(host, "news", {"type": "news", "id": "p1", "film": "a"}) == {"type": "news", "id": "p1", "film": {"clip": "a", "still": "s"}}
+    assert answer(host, "news", {"type": "news", "id": "p2", "film": "x"})["film"] is None
+    assert not host.state.names(webengine.SEEN)
+
+
 def test_a_note_about_ai_agents_opens_nothing_where_none_is_installed(host, monkeypatch):  # noqa: F811
     monkeypatch.delenv("MENTAT_SETTINGS")
     note = {"topic": "x", "kind": "better", "top": False, "title": "X", "text": "", "points": [], "where": "other-agents", "pull": 0}
-    monkeypatch.setattr(updates, "news", lambda: {"version": "", "date": "", "security": False, "notes": [note]})
+    monkeypatch.setattr(updates, "news", lambda: {"version": "", "date": "", "security": False, "notes": [note], "older": []})
     where = lambda i: answer(host, "news", {"type": "news", "id": i})["notes"][0]["where"]  # noqa: E731
     monkeypatch.setattr("mentat.other_agents.installed", lambda name: name == "codex")
     assert where("p1") == "other-agents"

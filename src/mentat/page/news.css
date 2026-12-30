@@ -20,11 +20,15 @@
   & .nw-was { flex-shrink: 0; width: var(--m-icon); color: var(--vscode-descriptionForeground); }
   & .nw-sep { flex-shrink: 0; height: 1px; margin: 8px 0; background: var(--line); }
 
+  & .nw-all { flex-shrink: 0; margin-top: auto; }
+  & .nw-all::before { content: ""; display: block; height: 1px; margin: 8px 0; background: var(--line); }
+
   & .nw-head { grid-area: 1 / 2; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 8px 0 20px; white-space: nowrap; }
   & .nw-head b { font-size: 14px; font-weight: 600; }
   & .nw-soft { flex: 1; min-width: 0; margin-left: 6px; overflow: hidden; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
   & .nw-ib { width: var(--m-btn); height: var(--m-btn); border-radius: var(--m-r); }
   & .nw-ph { display: none; }
+  & .nw-wait { animation: nw-wait 0s .5s both; }  /* most answers are faster */
 
   & .nw-said { position: absolute; opacity: 0; pointer-events: none; }  /* for a screen reader */
   & .nw-main { position: relative; grid-area: 2 / 2; min-width: 0; min-height: 0; padding: 0 20px 20px; overflow: clip; overflow-wrap: anywhere; }
@@ -36,10 +40,12 @@
   & .nw-go { grid-area: 1 / 2 / 5 / 3; place-self: start end; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: var(--m-btn); padding: 0 5px 0 9px; border: 1px solid color-mix(in srgb, var(--mode-accent) 55%, transparent); border-radius: var(--m-r);
     color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 16%, transparent); white-space: nowrap; }
   & .nw-go:hover { background: color-mix(in srgb, var(--mode-accent) 28%, transparent); }
+  & .nw-go.wide { padding-right: 9px; }
   & .nw-go.plain { padding-right: 9px; color: inherit; background: none; border-color: color-mix(in srgb, var(--mode-soft) 45%, transparent); }
   & .nw-go.plain:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
   & .nw-go code { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   & .nw-line { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 36px; padding: 3px 0; border-top: 1px solid var(--line); }
+  & .nw-text + .nw-line { margin-top: 8px; }
   & .nw-line:first-child { border-top: 0; }
   & .nw-line span { flex: 1; min-width: 0; }
   & .nw-more { display: flex; flex-shrink: 0; align-items: center; gap: 8px; height: var(--m-row); margin-top: 4px; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; }
@@ -47,18 +53,40 @@
   & .nw-more svg { scale: -1 1; }
   & .nw-more:hover { color: var(--vscode-foreground); }
 
+  /* The film of a feature (Film.tsx), below its words */
+  & .nw-film { position: relative; display: block; box-sizing: border-box; aspect-ratio: 16 / 9; margin-top: 16px; overflow: clip; border: 1px solid var(--line); border-radius: 8px; background: var(--vscode-editor-background); cursor: pointer; }
+  & .nw-film[hidden] { display: none; }
+  & .nw-film video { display: block; width: 100%; height: 100%; }
+  & .nw-play { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 10px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 28%, transparent); border-radius: 20px;
+    background: color-mix(in srgb, var(--vscode-sideBar-background) 86%, transparent); font-variant-numeric: tabular-nums; }
+  & .nw-play svg { width: var(--m-icon); height: var(--m-icon); fill: currentColor; stroke: none; }
+  & .nw-film:hover .nw-play { background: var(--vscode-sideBar-background); }
+
+  /* All versions (Versions.tsx): the days and the numbers are each as wide as their longest. */
+  & .dl-find { margin: 6px 0 8px; }
+  & .nw-vers { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); column-gap: 24px; }
+  & .nw-ver { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; box-sizing: border-box; height: var(--m-row); padding: 0 8px; border-radius: var(--m-r); white-space: nowrap; }
+  & .nw-ver:not([aria-disabled]) { cursor: pointer; }
+  & .nw-ver.on { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+  & .nw-ver em { color: var(--vscode-descriptionForeground); font-style: normal; font-variant-numeric: tabular-nums; }
+  & .nw-ver span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  & mark { color: inherit; background: color-mix(in srgb, var(--mode-accent) 32%, transparent); border-radius: 3px; }
+
   /* One column: the words, or the list behind the icon in the head. */
   @media (max-width: 700px) {
     grid-template-columns: minmax(0, 1fr);
     & .nw-list { display: none; grid-area: 2 / 1; border-right: 0; background: none; }
     & .nw-head { grid-column: 1; padding-left: 8px; }
     & .nw-ph { display: grid; }
+    & .nw-day { display: none; }
     & .nw-main { grid-column: 1; padding: 0 12px 12px; }
     & .nw-text { grid-template-columns: minmax(0, 1fr); padding-top: 4px; }
+    & .nw-vers { column-gap: 12px; }
     & .nw-go { grid-area: 1 / 1; place-self: start; margin-bottom: 8px; }
     &.listed .nw-list { display: flex; }
     &.listed .nw-main { display: none; }
   }
 }
+@keyframes nw-wait { from { visibility: hidden; } }
 /* Round what What's new opened (places.ts). It lies over the page and moves nothing. */
 .nw-ring { position: fixed; z-index: 190; box-sizing: border-box; border: 2px solid var(--mode-accent); border-radius: 8px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--mode-accent) 22%, transparent); pointer-events: none; }

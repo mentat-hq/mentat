@@ -1,6 +1,6 @@
 name: Release
 
-# A tag v<version> publishes the wheel, the offline bundle, install.ps1, install.sh and their SHA256SUMS as a
+# A tag v<version> publishes the wheel, the offline bundle, install.ps1, install.sh, news.json and their SHA256SUMS as a
 # GitHub Release. mentat's page is in the wheel. Those installers install exactly that wheel: its URL and SHA256 are filled
 # in here. The jobs that test and build can only read, and those that may write run no test and no build.
 # Run it by hand to try the build: nothing is published, the files are kept on the run, and its summary names the tag that
@@ -67,8 +67,44 @@ jobs:
       - name: Run tests
         run: scripts/ci_pytest.sh
 
-  build:
+  film:  # for What's new inside mentat. Apart from the build, since it runs a browser and mentat. Without it the release has words only
     needs: due
+    if: needs.due.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30  # over the steps' own limits: a job that this one ends would stop the release
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        timeout-minutes: 2
+        with:
+          fetch-depth: 0  # the notes of the releases before
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
+        timeout-minutes: 2
+        with:
+          node-version: "22"
+      - uses: ./.github/actions/films
+        timeout-minutes: 8
+      - name: Film the newest highlights
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | tojson' >"$RUNNER_TEMP/releases"
+          python3 scripts/release_notes.py whole "$last" "$RUNNER_TEMP/releases" >"$RUNNER_TEMP/news.json"
+          python3 scripts/release_page.py --news "$RUNNER_TEMP/news.json" --film films
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        timeout-minutes: 2
+        with:
+          name: films
+          path: films
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true  # a second try of the run
+
+  build:
+    needs: [due, film]
     if: needs.due.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -101,7 +137,17 @@ jobs:
         run: |  # into the wheel. Never put it in .gitignore: hatchling leaves ignored files out
           last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           python3 scripts/release_notes.py short "$last" >src/mentat/news.txt || { echo "::warning::mentat update won't say what is new"; rm -f src/mentat/news.txt; }
-          python3 scripts/release_notes.py whole "$last" >src/mentat/news.json || { echo "::warning::What's new inside mentat will be empty"; rm -f src/mentat/news.json; }
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | tojson' >"$RUNNER_TEMP/releases" || echo "::warning::What's new inside mentat lacks older versions"
+          python3 scripts/release_notes.py whole "$last" "$RUNNER_TEMP/releases" >src/mentat/news.json || { echo "::warning::What's new inside mentat will be empty"; rm -f src/mentat/news.json; }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          pattern: films  # a name that isn't there would be an error, a pattern isn't
+          merge-multiple: true
+          path: ${{ runner.temp }}/films
+      - name: The films that are what they should be, for What's new inside mentat
+        run: python3 scripts/release_notes.py pack src/mentat/news.json "$RUNNER_TEMP/films" >>"$GITHUB_STEP_SUMMARY" || echo "::warning::What's new inside mentat has no films"
       - name: Build offline bundle
         id: bundle
         run: |
@@ -112,7 +158,8 @@ jobs:
               python3 -m zipfile -l "$wheel" | grep -q "mentat/$file" || echo "::warning::$wheel has no $file"
             done
           done
-          cd dist && sha256sum mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh | tee SHA256SUMS
+          cp src/mentat/news.json dist/ || echo "{}" >dist/news.json  # for the mentats that aren't updated yet (updates.py `coming`)
+          cd dist && sha256sum mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh news.json | tee SHA256SUMS
           echo "sums=$(sha256sum <SHA256SUMS | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - name: The offline bundle installs with an empty cache and no network
         run: scripts/check_offline_bundle.sh
@@ -124,6 +171,7 @@ jobs:
             dist/mentat-offline.tar.gz
             dist/install.ps1
             dist/install.sh
+            dist/news.json
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
@@ -258,8 +306,8 @@ jobs:
         run: |
           printf '%s  %s\n' "$SUMS" dist/SHA256SUMS "$NOTES" notes.md | sha256sum --strict -c
           cd dist
-          files=(mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh SHA256SUMS)
-          [ "$(ls -A | wc -l)" = 5 ] && [ "${#files[@]}" = 5 ] || { echo "::error::expected five files"; ls -A; exit 1; }
+          files=(mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh news.json SHA256SUMS)
+          [ "$(ls -A | wc -l)" = 6 ] && [ "${#files[@]}" = 6 ] || { echo "::error::expected six files"; ls -A; exit 1; }
           sha256sum --strict -c SHA256SUMS
           [ "$TAG" = "$GITHUB_REF_NAME" ] && [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA" ] || { echo "::error::the tag moved since the build"; exit 1; }
           # A draft until every file is up (gh does that by itself)

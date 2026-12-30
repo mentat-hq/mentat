@@ -53,7 +53,7 @@ export function useRows(items: () => Item[], slots: () => number) {
 export const Filter = (p: { rows: Rows; hint: string; name: string }) =>
   <div class="dl-find"><Icon name="search" />
     <input type="text" role="combobox" aria-expanded="true" aria-controls="dlRows" aria-activedescendant={p.rows.now() ? "dl" + p.rows.at() : undefined} aria-autocomplete="list"
-      aria-label={p.name} placeholder={p.hint} spellcheck="false" autocomplete="off" onInput={(e) => p.rows.type(e.currentTarget.value)} /></div>;
+      aria-label={p.name} placeholder={p.hint} spellcheck="false" autocomplete="off" value={p.rows.find()} onInput={(e) => p.rows.type(e.currentTarget.value)} /></div>;
 
 /** A file by its type, folders as in the file tree. */
 const RowIcon = (p: { item: Item }) => <Show when={p.item.icon === "file"} fallback={<Show when={p.item.icon === "folder" || p.item.icon === "project"} fallback={<Icon name={p.item.icon ?? ""} />}><FolderIcon add={p.item.icon === "folder"} /></Show>}>

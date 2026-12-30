@@ -1,0 +1,16 @@
+# What scripts/uicheck/film.mjs needs on a runner: for the web page of a release (release-page.yml) and for What's new inside mentat (release.yml).
+name: films
+description: Install the pinned Chrome, ffmpeg and a desktop's font
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/chrome
+    - shell: bash
+      run: |  # mentat's page takes the system's font, and a runner has none that looks like a desktop's. xterm: mentat's button for one's own terminal needs one
+        tools() { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter xterm >/dev/null; }
+        tools || { sleep 20; tools; }
+        mkdir -p ~/.config/fontconfig
+        for name in system-ui sans-serif; do
+          echo "<alias binding=\"same\"><family>$name</family><prefer><family>Inter</family></prefer></alias>"
+        done | sed '1i <fontconfig>' | sed '$a </fontconfig>' >~/.config/fontconfig/fonts.conf
+        fc-match 'sans\-serif' | grep Inter
