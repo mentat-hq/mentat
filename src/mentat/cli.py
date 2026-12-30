@@ -679,13 +679,30 @@ def _news() -> None:
         return
 
 
-def cmd_news(args: argparse.Namespace) -> int:
-    """The words of What's new on the page."""
+def cmd_news(words: str) -> int:
+    """What's new on the page, in words: since the last update, or `all` versions, one of them, or those that say something."""
     news = updates.news()
     if not news:
         bad("only a mentat that came from a release says what is new in it")
         return 1
-    print(f"What's new in mentat {__version__}, {news['date']}")
+    versions = [{**news, "version": __version__}, *news["older"]]
+    lines = lambda r: [x for n in r["notes"] for x in (n["title"], n["text"], *n["points"]) if x]  # noqa: E731
+    if not words:
+        news = {**news, **updates.since(news)}
+        print(f"What's new in mentat {__version__}, " + (f"since {news['since']}" if news["since"] else news["date"]))
+    elif one := next((r for r in versions if r["version"] == words), None):
+        news = one
+        print(f"What's new in mentat {words}, {news['date']}")
+        if not news["notes"] and not news["security"]:
+            print("It is from before mentat kept notes.")
+    else:
+        found = [(r, r["about"]) for r in versions] if words == "all" else [
+            (r, line) for r in versions if (line := next((x for x in lines(r) if words.lower() in x.lower()), ""))]
+        for r, line in found:
+            print(f"{r['date']}  {r['version']:<10}  {line}".rstrip())
+        if not found:
+            bad(f"no version says {words!r}. All of them: mentat update --notes all")
+        return 0 if found else 1
     if news["security"]:
         print("This release has security fixes.")
     for kinds, title in ((("new",), "New"), (("better", "fixed"), "Better and fixed"), (("know",), "Good to know")):
@@ -693,7 +710,7 @@ def cmd_news(args: argparse.Namespace) -> int:
             print(f"\n{title}")
             for n in some:
                 print("\n".join([f"  - {n['title']}", *(f"    {line}" for line in (n["text"], *n["points"]) if line)]))
-    if page := updates.notes():
+    if (page := updates.notes()) and not words:
         print(f"\nTo share it: {page}")
     return 0
 
@@ -1397,9 +1414,9 @@ def build_parser() -> argparse.ArgumentParser:
     up = sub.add_parser("update", help="update mentat to the newest release")
     up.add_argument("--ext-only", action="store_true", help="only what follows a new version: the app entry, the models")
     up.add_argument("--back", action="store_true", help="go back to the release that was here before the last update")
-    up.add_argument("--notes", action="store_const", dest="func", const=cmd_news, help="only say what's new in this version")
+    up.add_argument("--notes", nargs="*", metavar="WHAT", help="only say what's new since your last update, in one VERSION, in `all` of them, or where the notes say WHAT")
     up.add_argument("--dry-run", action="store_true")
-    up.set_defaults(func=cmd_update)
+    up.set_defaults(func=lambda a: cmd_update(a) if a.notes is None else cmd_news(" ".join(a.notes)))
 
     tr = sub.add_parser("try", help="try an open PR (or main) in a page of its own, beside your mentat")
     tr.add_argument("ref", nargs="?", help="PR number, or main")

@@ -31,6 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_notes as rn
+from release_notes import about, plain, published
 
 PARTS = Path(__file__).resolve().parent / "release_page"
 REPO = "https://github.com/mentat-hq/mentat"
@@ -49,16 +50,6 @@ esc = html.escape
 def words(text: str) -> str:
     """A note's text as HTML: `mentat update` is code."""
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", esc(text))
-
-
-def plain(text: str) -> str:
-    return text.replace("`", "")
-
-
-def published(raw: str) -> list[dict]:
-    """The releases, the newest first: version and day. raw: one release of GitHub's API on each line."""
-    rows = [r for r in map(json.loads, raw.splitlines()) if not r["draft"] and not r["prerelease"] and re.fullmatch(r"v\d+(\.\d+)+", r["tag_name"])]
-    return [{"version": r["tag_name"][1:], "date": r["published_at"][:10]} for r in sorted(rows, key=lambda r: r["published_at"], reverse=True)]
 
 
 def day(date: str, form: str) -> str:
@@ -107,16 +98,6 @@ def release(row: dict, clips: set[str]) -> str:
     brand = (f'<header><div class="brand"><a href="../">{LOGO}mentat</a><a class="all" href="../#v{version}">{LIST}All versions</a></div>\n'
              f"<h1>What's new in {version}</h1><p>{line}</p></header>")
     return page(f"What's new in mentat {version}", about(row), brand, "\n".join(filter(None, body)), "clips.js" if clips else "")
-
-
-def about(row: dict) -> str:
-    """A release in one line: its highlights, or else what it brings."""
-    names = [n["title"] for n in row["notes"] if n["top"]] or [n["title"] for n in row["notes"] if n["kind"] == "new"]
-    if not names:
-        kinds = {n["kind"] for n in row["notes"]}
-        return "Improvements and fixes" if "better" in kinds else "Good to know" if kinds == {"know"} and not row["security"] else "Fixes only"
-    short = [re.sub(r"^You can now (.)", lambda m: m[1].upper(), n) for n in names[:rn.TOP]]
-    return plain(" · ".join(short))
 
 
 def versions(releases: list[dict], told: dict[str, dict]) -> str:

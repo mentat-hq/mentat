@@ -185,25 +185,28 @@ class Engine:
 
     def news(self, m: dict) -> None:
         """What's new, for the page's box. used: a feature that was opened from there."""
-        news = updates.news() or {"notes": []}
+        news = updates.news() or {"notes": [], "older": []}
         if used := m.get("used"):
-            if used in [n["topic"] for n in news["notes"]]:
+            if used in [n["topic"] for r in (news, *news["older"]) for n in r["notes"]]:
                 self.host.state.mark(OPENED, used, True)
             return
         if __version__ not in self.host.state.names(SEEN):
             self.reading = True
             self.host.state.mark(SEEN, __version__, True)
         from . import websettings
-        if any(n.get("where") == "other-agents" for n in news["notes"]) and not websettings.has_agents():  # no row to open
-            news = {**news, "notes": [{**n, "where": ""} if n.get("where") == "other-agents" else n for n in news["notes"]]}
-        self.host.publish({"type": "news", "id": m.get("id"), **news, "version": __version__, "page": updates.notes(), "opened": self.host.state.names(OPENED)})
+        gone = "" if websettings.has_agents() else "other-agents"  # no row to open
+        fits = lambda r: {**r, "notes": [{**n, "where": ""} if gone and n.get("where") == gone else n for n in r["notes"]]}  # noqa: E731
+        own = {k: v for k, v in news.items() if k != "older"} | {"version": __version__}
+        versions = [fits(r) for r in (own, *news["older"])] if "date" in own else []
+        self.host.publish({"type": "news", "id": m.get("id"), **own, **fits(updates.since(news) if versions else own), "versions": versions,
+                           "page": updates.notes(), "opened": self.host.state.names(OPENED)})
 
     def now(self) -> None:
         """After an update, until it is closed, or mentat starts again after What's new was opened: which mentat this is."""
         with self.lock:  # as in `newer`
             seen = __version__ in self.host.state.names(SEEN) and not self.reading
-            if not seen and release.before(__version__) and (news := updates.news()):
-                new = sum(n["kind"] == "new" for n in news["notes"])
+            if not seen and release.before(__version__) and (news := updates.news()) and ((all_new := updates.since(news))["notes"] or all_new["security"]):
+                new = sum(n["kind"] == "new" for n in all_new["notes"])
                 self.host.notice("now", "info", f"mentat is now {__version__}" + (f" · {new} new" if new else ""), news=True)
             elif seen:
                 self.host.notice("now", "info", "", gone=True)
