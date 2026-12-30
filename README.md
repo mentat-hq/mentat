@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-30 20:00 UTC: 2819 finished runs, 173 failed jobs, 21 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-30 20:04 UTC: 2819 finished runs, 173 failed jobs, 23 flakes (a commit that failed and also passed).
 
 Failed in the merge queue and passed on a second try. Each needs an issue and a repair within 48 hours (docs/merge-queue.md):
 
@@ -30,3 +30,5 @@ Failed in the merge queue and passed on a second try. Each needs an issue and a 
 | 1 | `uicheck (4) ` | `UI self-test (uicheck shard 4/4) ` | test-fail | `FAIL update-back (light) ` | [52208695337](https://github.com/mentat-hq/mentat/actions/runs/52208695337) |
 | 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_holds.py::test_what_starts_programs_does_not_stay - assert False ` | [52250660805](https://github.com/mentat-hq/mentat/actions/runs/52250660805) |
 | 1 | `uicheck (4) ` | `UI self-test (uicheck shard 4/4) ` | test-fail | `FAIL work-turn (light) ` | [52367389246](https://github.com/mentat-hq/mentat/actions/runs/52367389246) |
+| 1 | `uicheck (1) ` | `UI self-test (uicheck shard 1/4) ` | test-fail | `FAIL message-back-in-box (dark) ` | [52828117488](https://github.com/mentat-hq/mentat/actions/runs/52828117488) |
+| 1 | `python-and-syntax (2/3) ` | `Python tests (part 2/3) ` | test-fail | `FAILED tests/test_bench_steps.py::test_a_run_is_recorded_and_replays_to_its_final_state - AssertionError: assert [('repl ` | [52828117488](https://github.com/mentat-hq/mentat/actions/runs/52828117488) |
