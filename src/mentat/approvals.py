@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 import uuid
+import warnings
 from pathlib import Path
 from . import access as access_mod, databases, links
 from .cmdrules import GIT, command_prefix, covers, started
@@ -337,6 +338,46 @@ _SHOWS_PASSWORD = [(re.compile(
 
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 
+# How a Python script starts another program. In doubt it counts: then the script's texts are read as commands.
+_PY_STARTS = re.compile(r"[pP]open|subprocess|\bpty\b|getoutput|\.system\b(?!\s*\(\))|\bfrom\s+os\s+import|getattr\(\s*os\b|(?<!\.)\beval\s*\("
+                        r"|\b(?:exec(?:[lv]p?e?)?|spawn\w*|posix_spawnp?|fork(?:pty)?)\s*\(|\bos\.(?:exec|spawn|posix_spawn|fork)|shell\s*=|\b(?:ba)?sh\b"
+                        r"|__import__|import_module|\b(?:runpy|ctypes|pexpect|plumbum|paramiko|fabric|invoke)\b")
+# `(pass 5/9)`, `; pass {n}`: a word of a sentence, unless what follows is an option, a quote or what the password manager calls printing.
+_PASS_WORD = re.compile(r"(?<![\w./-])pass(?=\s+(?!(?:show|otp|grep)\b)[\w{%(=<>:])")
+_BESIDE_SCRIPT = {"cd", "cat", "head", "tail", "grep", "tee", "sort", "uniq", "wc", "echo", "printf", "ls", "mkdir", "rm", "cp", "mv", "export", "set", "true", "sleep"}
+
+def _python_texts(command: str) -> set[str]:
+    """The quoted texts that only stand in a Python script given as a heredoc, when nothing in the command could run them:
+    the script starts no program, and beside it stand only python and commands that never run a text."""
+    if "<<" not in command or "pass" not in command or _PY_STARTS.search(command):
+        return set()
+    try:
+        rest, bodies = _heredocs(command)
+        outer, starts, target = _tokenize(rest), True, False  # starts: a program's name comes next; target: a redirect's file does
+        for w, op in outer:
+            if op:
+                starts = starts or bool(set(re.sub(r"&>|[<>]&", "", w)) & set(";&|()\n"))
+                target = w.rstrip("&")[-1:] in ("<", ">")
+            elif "$(" in w or "`" in w:
+                return set()
+            elif target or "\0" in w:  # the mark of a heredoc
+                target = False
+            elif starts and not (_ASSIGN.match(w) or w in _SHELL_KEYWORDS | {"timeout", "nohup", "env", "uv", "run"} or re.fullmatch(r"-\S*|\d[\d.]*[smhd]?", w)):
+                if w not in _BESIDE_SCRIPT and not re.fullmatch(r"python[\d.]*", Path(w).name):
+                    return set()
+                starts = False
+        found: set[str] = set()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            for body, fed in bodies:
+                if fed and ("$(" in body or "`" in body):
+                    return set()
+                ast.parse(body)
+                found |= {w for w, op in _tokenize(body) if not op}
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return set()
+    return found - {w for w, _ in outer}
+
 def push_overwrites(command: str, depth: int = 0) -> str:
     """Why this push (or gh command) loses something on the remote, or a command changes mentat's settings or prints a password, or "". Reads the words as the shell does, so quotes,
     `X=1 git` and `if ...; then git` hide nothing. Not seen: a git alias, a $VAR or a script that does it. In the write
@@ -352,7 +393,8 @@ def push_overwrites(command: str, depth: int = 0) -> str:
     if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS, *_SHOWS_PASSWORD) if rx.search(text)), "") or _changes_release(text):
         return why
     if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w, op in tokens if not op):
-        return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(w, depth + 1))), "")
+        prose = _python_texts(command)
+        return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(_PASS_WORD.sub("text", w) if w in prose else w, depth + 1))), "")
     # git -c alias.x='!git push -f': git runs what follows the !
     return next((why for w, op in tokens if not op and "=!" in w and depth < 2 and (why := push_overwrites(w.split("=!", 1)[1], depth + 1))), "")
 
