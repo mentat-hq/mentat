@@ -6,6 +6,9 @@ and plain.py for pipes.
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
+
 from . import allowed, blocked, llm, modes, rewind, runundo, settings, termnews
 
 # One name each (shown by /help, completed with Tab).
@@ -30,6 +33,7 @@ COMMANDS = [
     ("/allowed", "[remove number]", "commands you allowed here from a card"),
     ("/config", "[name] [value]", "show or save a setting"),
     ("/profile", "name", "coder, sysops, ux or stats"),
+    ("/wafer", "file [wafer] [column]", "draw a wafer map of a data file"),
     ("/news", "", "what's new in the terminal"),
     ("/exit", "", "leave (also /quit, Ctrl-D)"),
 ]
@@ -77,6 +81,23 @@ def _profile(agent, conductor, name: str) -> str:
     return f"profile: {name}"
 
 
+def wafer_map(agent, line: str, say=lambda text: None):
+    """What /wafer answers, a chart.Answer with its picture. Raises DataError. A ghost chat leaves no copy of the file."""
+    from .erg import wafer  # here and below: only this command needs it
+    if not agent.ws.ghost:
+        return wafer.typed(line, agent.ws.root, say=say)
+    with tempfile.TemporaryDirectory(prefix="mentat-data-") as home:
+        return wafer.typed(line, agent.ws.root, Path(home), say)
+
+
+def _wafer(agent, line: str) -> str:
+    from .erg import duck, wafer
+    try:
+        return wafer.said(wafer_map(agent, line))
+    except (duck.DataError, OSError, RuntimeError) as e:  # RuntimeError: ~nobody/lots.csv
+        return str(e)
+
+
 def answer(agent, line: str, switch, chats, piped: bool = False, conductor=None) -> str:
     """Do a command and return what it says. /help for one that isn't known, or that lacks what goes after it."""
     name, _, rest = line.strip().partition(" ")
@@ -93,6 +114,8 @@ def answer(agent, line: str, switch, chats, piped: bool = False, conductor=None)
         return agent.access.set_env_trusted(rest.lower() == "on")
     if name == "/trust":
         return blocked.typed(agent.ui, rest)
+    if name == "/wafer":
+        return _wafer(agent, rest)
     if name == "/news" and not rest:
         return termnews.said()
     if name == "/allowed":

@@ -55,6 +55,12 @@ Enter runs it, Escape closes the list. `/help` lists every command and key. The 
 
 `/news` says what an update brought for the terminal, each with what to type. The first chat after an update has a line that points to it.
 
+`/wafer lots.csv 3 thickness_nm` draws wafer 3 of a data file, colored by that column, with the counts for its center, edge and halves. No model is
+involved. The wafer and the column can be left out where the file has only one. Where it isn't clear which one you mean, it asks, with a command to copy.
+For bins and passes and fails, `pass=1,2` says what good dies have; bin 1 counts as good by itself only if most dies are in it. If dies were
+measured more than once, `first`, `last` or `all` says which reading counts. The center is the inner 40% of the map's radius, the edge the outer 15%,
+and the dies on a middle line belong to neither half. It doesn't judge whether fails make a pattern: that is for you to see.
+
 `/rollback` takes back all that the last request did to the project's files, also what commands changed or deleted, and still
 can after you closed mentat ([its limits](security.md)). A file that someone changed since stays as it is.
 

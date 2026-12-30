@@ -31,7 +31,7 @@ from .answer import Answer, ran
 from .approvals import in_hands_off
 from .asking import CARDS, OVER, Ask, diff_lines
 from .banner import DIM, _c
-from .erg import draw
+from .erg import draw, wafer
 from .menu import cut
 from .orchestrator import PERSON_STOP, REACTIONS
 from .screen import BOX, MIN_COLS, MIN_ROWS, Screen, clip
@@ -264,6 +264,10 @@ class Chat:
         if self.upright and "boxes" in plot:
             rows += "\n" + _c(DIM, cut("the terminal draws boxes sideways, with the same numbers", self.screen.width), self.screen.color)
         self._later(lambda: self.screen.write("\n" * max(0, 2 - self.screen.breaks) + rows + "\n\n"))
+
+    def _wafer(self, found) -> None:
+        self._draw(found.plot)
+        self._reply_text(wafer.said(found))
 
     def _with_charts(self, text: str, whole: str) -> None:
         """A report, each chart that it tells about above its sentences. The others were steps on the way."""
@@ -603,6 +607,9 @@ class Chat:
             self._tell(_c(DIM, self.answer.thoughts() or f"no thinking in {'this' if self.began else 'the last'} run", True))
         elif name == "/news":
             self._tell(termnews.said(color=True))
+        elif name == "/wafer":
+            say = lambda text: self.loop.call_soon_threadsafe(self._info, text)
+            self._job("drawing the wafer", lambda: commands.wafer_map(self.agent, rest, say), self._wafer)
         elif name == "/copy":
             self._job("copying", lambda: msgcmds.copy(self.agent, self._raw), self._info)
         elif name == "/edit":
