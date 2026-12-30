@@ -13,7 +13,6 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..menu import wide as cell_width
 from . import chart, columns, data, duck, spec
 
 INNER, OUTER = 0.4, 0.85  # of the radius: what counts as the center, and from where on it's the edge
@@ -322,6 +321,7 @@ def _says(value: str, good: list[str], dies: dict, places: dict, place: tuple[st
 
 def said(found: chart.Answer) -> str:
     """The answer for a terminal, its table in straight columns."""
+    from ..menu import wide as cell_width  # prompt_toolkit's, which the page does without
     wide = [max(map(cell_width, column)) for column in zip(*found.table)]
     rows = [first + " " * (wide[0] - cell_width(first)) + "".join("  " + " " * (w - cell_width(c)) + c for c, w in zip(rest, wide[1:])) for first, *rest in found.table]
     return "\n\n".join(p for p in (found.head, "\n".join(rows), "\n".join(found.more)) if p)
