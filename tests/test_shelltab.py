@@ -95,7 +95,10 @@ def test_only_setup_adds_a_line_for_zsh_and_uninstall_takes_it_back(home):
     assert shelltab.install(parser, setup=False) == "" and rc.read_bytes() == b"alias a=b\nx=\xff"
     assert "(zsh)" in shelltab.install(parser, setup=True) and "(zsh)" in shelltab.install(parser, setup=True)
     assert rc.read_bytes().count(b"Tab for mentat") == 1 and rc.read_bytes().startswith(b"alias a=b\nx=\xff\n")
-    assert len(shelltab.remove()) == 4 and rc.read_bytes() == b"alias a=b\nx=\xff\n" and shelltab.remove() == []
+    rc.write_bytes(rc.read_bytes() + b"# " + shelltab._line().encode() + b"\nalias keep=me\n")
+    assert len(shelltab.remove()) == 4 and rc.read_bytes().endswith(b"Tab for mentat\nalias keep=me\n")
+    rc.write_bytes(b"\n".join(rc.read_bytes().split(b"\n")[:2]) + b"\n")
+    assert rc.read_bytes() == b"alias a=b\nx=\xff\n" and shelltab.remove() == []
 
 
 def test_their_own_file_stays(home, monkeypatch):
@@ -116,4 +119,8 @@ def test_their_own_file_stays(home, monkeypatch):
 def test_nothing_for_root_by_sudo(home, monkeypatch):
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     monkeypatch.setenv("SUDO_USER", "me")
+    (home / ".zshrc").write_text("")
+    assert shelltab.install(cli.build_parser(), setup=True) == "" and not (home / ".zshrc").read_text()
+    monkeypatch.delenv("SUDO_USER")
+    (home / ".zshrc").unlink()
     assert shelltab.install(cli.build_parser(), setup=True) == "" and not (home / ".zshrc").exists()

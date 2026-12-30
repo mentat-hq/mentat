@@ -98,7 +98,7 @@ _mentat() {{
         case $w in
             '{FILES}') files=1 ;;
             '{FOLDERS}') compopt -o filenames; mapfile -t COMPREPLY < <(compgen -d -- "$cur"); return ;;
-            "$cur"*) COMPREPLY+=("$(printf %q "$w")") ;;
+            "$cur"*) printf -v w %q "$w"; COMPREPLY+=("$w") ;;
         esac
     done < <(__mentat_next "$key")
     if [[ -n $files || -z $at && ${{#COMPREPLY[@]}} == 0 ]]; then
@@ -233,7 +233,7 @@ def _in_zshrc(add: bool) -> bool:
     text = file.read_text(encoding="utf-8", errors="surrogateescape") if file.exists() else ""
     if line in text.splitlines():
         return True
-    if not add or not file.exists() and Path(os.environ.get("SHELL") or "").name != "zsh":
+    if not add or not file.exists():  # theirs may be elsewhere: ~/.zshenv can say so, which only zsh reads
         return False
     with file.open("a", encoding="utf-8") as f:  # at the end, after their own compinit
         f.write(("" if not text or text.endswith("\n") else "\n") + line + "\n")
@@ -245,8 +245,10 @@ def remove() -> list[str]:
     gone = [str(file) for file in _files().values() if _ours(file)]
     for file in gone:
         Path(file).unlink()
-    file, line = _zshrc(), _line() + "\n"
-    if file.exists() and line in (text := file.read_text(encoding="utf-8", errors="surrogateescape")):
-        file.write_text(text.replace(line, ""), encoding="utf-8", errors="surrogateescape")  # in place: it may be a link to their dotfiles
+    file = _zshrc()
+    lines = file.read_text(encoding="utf-8", errors="surrogateescape").split("\n") if file.exists() else []
+    if _line() in lines:
+        rest = "\n".join(x for x in lines if x != _line())
+        file.write_text(rest, encoding="utf-8", errors="surrogateescape")  # in place: it may be a link to their dotfiles
         gone.append(f"mentat's line in {file}")
     return gone

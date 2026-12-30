@@ -317,7 +317,7 @@ def setup_app(r: Runner, m: Machine, ask: bool = False, quiet: bool = False) -> 
     try:
         if (said := shelltab.install(build_parser(), setup=not quiet)) and not quiet:
             ok(said)
-    except OSError as e:
+    except (OSError, ValueError) as e:
         warn(f"Tab doesn't complete mentat's commands in your terminal: {e}")
     _page_port(wsl, ask)
     if wsl or starter.declined():
