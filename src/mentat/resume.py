@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from . import chatdates, chatswitch, context, rewind
-from .chatrecord import _read, title
+from .chatrecord import _read, read_chat, title
 
 
 def _when(ts: int) -> str:
@@ -25,10 +25,10 @@ class Chats:
     def _last(self) -> dict | None:
         """The chat this folder was left in: it goes in the history only once another chat takes its place."""
         a = self.agent
-        saved = None if a.chat_record.on_disk() else _read(a.session_file)
+        saved = [] if a.chat_record.on_disk() else read_chat(a.session_file)[0]
         ms, record = chatdates.last_active_ms(a.session_file), _read(a.session_file.with_suffix(".chat.json"))
         record = record if isinstance(record, dict) else {"id": ms}
-        name = title(record, saved if isinstance(saved, list) else [])
+        name = title(record, saved)
         return {"id": str(record.get("id")), "ts": ms // 1000, "title": name} if name else None
 
     def rows(self) -> list[dict]:
@@ -74,7 +74,7 @@ class Chats:
         said = [m for m in self.agent.messages[1:] if m.get("role") in ("user", "assistant") and not m.get("undone") and str(m.get("content") or "").strip()]
         at = max((i for i, m in enumerate(said) if m["role"] == "user"), default=len(said))
         if at == len(said):
-            return ""
+            return f"\n\n{said[-1]['content']}" if said and said[-1].get("damaged") else ""
         reply = str(said[-1]["content"]).strip().splitlines() if at < len(said) - 1 else []
         return f"\n\n┃ {_title(said[at]['content'])}" + "".join(f"\n{line}" for line in (["…"] if len(reply) > 12 else []) + reply[-12:])
 
