@@ -229,14 +229,14 @@ def install(parser: argparse.ArgumentParser, setup: bool) -> str:
 
 
 def _in_zshrc(add: bool) -> bool:
-    file, line = _zshrc(), _line()
-    text = file.read_text(encoding="utf-8", errors="surrogateescape") if file.exists() else ""
-    if line in text.splitlines():
+    file, line = _zshrc(), _line().encode("utf-8", "surrogateescape")
+    raw = file.read_bytes() if file.exists() else b""
+    if any(x.removesuffix(b"\r") == line for x in raw.split(b"\n")):
         return True
     if not add or not file.exists():  # theirs may be elsewhere: ~/.zshenv can say so, which only zsh reads
         return False
-    with file.open("a", encoding="utf-8") as f:  # at the end, after their own compinit
-        f.write(("" if not text or text.endswith("\n") else "\n") + line + "\n")
+    with file.open("ab") as f:  # at the end, after their own compinit
+        f.write((b"" if not raw or raw.endswith(b"\n") else b"\n") + line + b"\n")
     return True
 
 
@@ -245,10 +245,12 @@ def remove() -> list[str]:
     gone = [str(file) for file in _files().values() if _ours(file)]
     for file in gone:
         Path(file).unlink()
-    file = _zshrc()
-    lines = file.read_text(encoding="utf-8", errors="surrogateescape").split("\n") if file.exists() else []
-    if _line() in lines:
-        rest = "\n".join(x for x in lines if x != _line())
-        file.write_text(rest, encoding="utf-8", errors="surrogateescape")  # in place: it may be a link to their dotfiles
-        gone.append(f"mentat's line in {file}")
+    file, line = _zshrc(), _line().encode("utf-8", "surrogateescape")
+    if file.exists():
+        with file.open("rb") as f:
+            lines = f.readlines()
+        kept = [x for x in lines if x.removesuffix(b"\n").removesuffix(b"\r") != line]
+        if len(kept) != len(lines):
+            file.write_bytes(b"".join(kept))  # in place: it may be a link to their dotfiles
+            gone.append(f"mentat's line in {file}")
     return gone
