@@ -56,7 +56,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 | Saving from the editor | `filesave.py` |
 | The terminal: your shell in the sandbox, the button to your own terminal | `terminal.py`, `ownterminal.py` |
 | The push button of the page's terminal | `pushing.py`, by way of `signin.py` |
-| `git fetch` and `git pull` typed there | `typedgit.py`, in the sandbox `guard/typed.py` |
+| `git fetch`, `git pull` and `git push` typed there | `typedgit.py`, in the sandbox `guard/typed.py` |
 | What the terminal suggests while you type | `completions.py`, its data is made by `scripts/dev/completions.py`, newer tools by `scripts/dev/completions_help.py` |
 | What it remembers between starts | `webstate.py` |
 | The icon in your apps, the start with the computer | `starter.py` |
