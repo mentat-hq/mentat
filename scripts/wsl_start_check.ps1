@@ -11,8 +11,8 @@ function Mentat { (wsl -d $distro -u t --cd ~ -- bash -lc "mentat $args < /dev/n
 function Page { @(Get-NetTCPConnection -LocalPort 6767, 7676 -State Listen -ErrorAction SilentlyContinue).Count -gt 0 }
 function Windows { @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match "--app=http://m[0-9a-f]{32}\.localhost:\d+/#" }) }
 
-wsl -d $distro -u t --cd ~ -- bash -lc "uv tool install --quiet ~/mentat"
-Check ($LASTEXITCODE -eq 0) "mentat is installed in WSL"
+$said = Mentat --version
+Check ($said -match "\d+\.\d+\.\d+") "mentat is installed in WSL: $said"
 
 # A Windows program on the page's port
 $other = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 6767

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An update from one mentat to another, as `mentat update` does it, in a made-up home. Real installs with uv.
 
-  update_check.py OLD [NEW]   two commits of this clone, such as v0.2.1173 HEAD
+  update_check.py OLD [NEW]   two commits of this clone, such as v0.2.1173 HEAD, or a wheel's path
 
 Installs OLD, saves a chat and settings, puts NEW over it and starts its `mentat update --ext-only`:
 killed at several moments, then to its end, then once more. Then it goes back to OLD, which must still read what NEW saved,
@@ -75,8 +75,12 @@ def main(old: str, new: str) -> None:
             return said
 
         def install(ref: str) -> None:
-            commit = subprocess.run(["git", "rev-parse", f"{ref}^{{commit}}"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-            run(uv, "tool", "install", "--force", "--link-mode=copy", f"git+file://{ROOT}@{commit}")
+            if ref.endswith(".whl"):
+                what = str(Path(ref).resolve(strict=True))
+            else:
+                commit = subprocess.run(["git", "rev-parse", f"{ref}^{{commit}}"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+                what = f"git+file://{ROOT}@{commit}"
+            run(uv, "tool", "install", "--force", "--link-mode=copy", what)
             print(f"{ref}: {run('mentat', '--version').strip()}")
         install(old)
         run("mentat", "update", "--ext-only")

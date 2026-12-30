@@ -24,9 +24,14 @@ on:
       - scripts/wsl_setup_check.py
       - .github/workflows/wsl-setup.yml
   workflow_dispatch:
+  workflow_call:  # by release.yml
+    inputs:
+      wheel:
+        description: "Test the wheel in the run's release-files, not this checkout"
+        type: boolean
 
 concurrency:
-  group: wsl-setup-${{ github.event.pull_request.number || github.ref }}
+  group: wsl-setup-${{ github.event.pull_request.number || github.run_id }}  # by hand or for a release: never cancelled by another
   cancel-in-progress: true
 
 permissions:
@@ -42,9 +47,16 @@ jobs:
           fetch-depth: 0  # the build derives the version from the commit count
           persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        if: inputs.wheel
+        with:
+          name: release-files
+          path: dist
       - name: Build mentat
+        if: ${{ !inputs.wheel }}
         run: uv build --wheel
       - name: Setup, then doctor on Windows and in WSL
+        timeout-minutes: 16  # a step that hangs fails; a job that does is cancelled, and nothing tries it again
         shell: pwsh
         env:
           PYTHONUTF8: "1"
