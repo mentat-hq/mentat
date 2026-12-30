@@ -911,8 +911,9 @@
   .done-foot.stopped::before { content: "■"; color: var(--mode-soft); font-size: 9px; }
   .done-foot.unfinished::before { content: "!"; color: var(--m-danger); font-weight: 700; }
   /* The button behind it that opens what the run changed. It hangs over the line's edges, so the line stays as high as without. */
-  .done-foot:has(.run-at) { display: flex; align-items: center; min-height: 14px; opacity: 1; overflow: visible; }
+  body .done-foot:has(.run-at), body.vscode-light .done-foot:has(.run-at) { display: flex; align-items: center; min-height: 14px; opacity: 1; overflow: visible; }
   .done-foot:has(.run-at)::before, .done-foot:has(.run-at) > :first-child { opacity: 0.65; }
+  body.vscode-light .done-foot:has(.run-at)::before, body.vscode-light .done-foot:has(.run-at) > :first-child { opacity: 0.8; }
   .done-foot > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .done-foot.old { height: var(--m-btn-s); }  /* of an opened chat: nothing but the button */
   .done-foot.old::before { content: none; }
