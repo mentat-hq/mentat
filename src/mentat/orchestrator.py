@@ -1228,12 +1228,14 @@ class Orchestrator:
                on_done: Callable[[str, bool, list[dict]], None] | None = None,
                on_start: Callable[[str], None] | None = None,
                on_note: Callable[[str, str, bool], None] | None = None,
-               stops: int | None = None, plan: Callable[[], bool] | None = None) -> tuple[str | None, bool]:
+               stops: int | None = None, plan: Callable[[], bool] | None = None,
+               code: Callable[[Callable[[], bool]], str] | None = None) -> tuple[str | None, bool]:
         """Async entry point (#62): replies directly or steers immediately; dispatches workers on a background thread.
         on_start gets the message's reaction just before its worker starts, so it can't land after the worker's end.
         on_note(id, text, keep) shows a trouble note in the chat, or rewrites the one with that id.
         stops: the count of `stops` when the person sent the message.
         plan: is the chat in Ask mode? A run under way keeps its own mode (set_plan).
+        code: answers in place of the model (commands.on_page); it is told how to see a Stop.
         Returns (immediate_reply_or_None, worker_is_running). Raises Cancelled when the person stopped it: with
         PERSON_STOP when that ended this request, bare when it was a message to a run that Stop ended."""
         with self.lock:
@@ -1244,7 +1246,7 @@ class Orchestrator:
                 self.plan_only = plan() if plan else self.plan_only
             self._sent_at = self.stops if stops is None else stops
         try:
-            return self._submit(user_text, images, on_done, on_start, on_note, worker_active)
+            return self._submit(user_text, images, on_done, on_start, on_note, worker_active, code)
         except agent_mod.Cancelled:
             if worker_active:
                 raise
@@ -1268,7 +1270,7 @@ class Orchestrator:
         return reply, True
 
     def _submit(self, user_text: str, images: list[str] | None, on_done, on_start, on_note,
-                worker_active: bool) -> tuple[str | None, bool]:
+                worker_active: bool, code=None) -> tuple[str | None, bool]:
         msg: dict = {"role": "user", "content": user_text}
         if images:
             msg["images"] = images
@@ -1276,6 +1278,13 @@ class Orchestrator:
         with self.lock:
             self.messages.append(msg)
             snapshot = list(self.messages)
+        if code:
+            content = code(self._stop_seen)
+            if self._stop_seen():
+                raise agent_mod.Cancelled()
+            with self.lock:
+                self.messages.append({"role": "assistant", "content": content})
+            return content, worker_active
         status = self.status_line() if worker_active else ""
         waiting = getattr(self.ui, "waiting", None) if worker_active else None  # a card that was open when this came
         if worker_active and RETRY_WORDS.match(user_text):

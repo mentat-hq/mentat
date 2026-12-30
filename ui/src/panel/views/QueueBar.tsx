@@ -7,7 +7,7 @@ import { post } from "../host";
 import { ensureWork, resetAssistant, setBusy } from "../run";
 import type { Queued } from "../store";
 import { put, s } from "../store";
-import { input, setInput, type CardFor } from "./Composer";
+import { input, isWafer, setInput, type CardFor } from "./Composer";
 import { chat } from "./Log";
 import { sentByHand } from "../fresh";
 
@@ -50,6 +50,7 @@ export function queueChanged(): void { if (!s.queuedTasks.length && s.queuePause
 
 function flip(t: Queued): void {
   const { id } = t, after = t.mode === "steer";
+  if (!after && isWafer(t.text, t.images)) return;
   if (after) unsteer(id);
   change(id, { mode: after ? "after" : "steer" });
   if (!after && s.busy && !s.queuePaused) postSteer(id);

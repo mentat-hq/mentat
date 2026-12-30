@@ -52,6 +52,27 @@ def ask(agent, orchestrator, msg: dict, text: str, images: list[str] | None) -> 
     return entry
 
 
+def no_model(agent, text: str, images: list[str] | None, terminal: bool) -> dict:
+    """What a run or the conductor gets to answer a message that needs no model. The terminal chat does those itself."""
+    from . import commands  # it needs parts of agent.py
+    code = None if terminal or images else commands.on_page(agent, text)
+    return {"code": code} if code else {}
+
+
+def by_code(agent, task: str, code) -> str:
+    """Without a conductor: a turn of the chat that `code` answers in place of the model."""
+    from .agent import Cancelled
+    agent.checkpoints.append((len(agent.messages), len(agent.ws.undo)))
+    mid, agent.next_mid, agent.actions = agent.next_mid, None, []
+    agent.messages.append({"role": "user", "content": task, **({"mid": mid} if mid else {})})
+    out = code(agent.cancel.is_set)
+    if agent.cancel.is_set():
+        raise Cancelled()
+    agent.messages.append({"role": "assistant", "content": out})
+    agent.save_session()
+    return out
+
+
 class RequestInChat:
     def __init__(self, agent, orchestrator, entry: dict) -> None:
         self.agent, self.orchestrator = agent, orchestrator

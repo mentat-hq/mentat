@@ -7,6 +7,7 @@ and plain.py for pipes.
 from __future__ import annotations
 
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from . import allowed, blocked, llm, modes, rewind, runundo, settings, termnews
@@ -81,13 +82,13 @@ def _profile(agent, conductor, name: str) -> str:
     return f"profile: {name}"
 
 
-def wafer_map(agent, line: str, say=lambda text: None):
+def wafer_map(agent, line: str, say=lambda text: None, stopped=lambda: False):
     """What /wafer answers, a chart.Answer with its picture. Raises DataError. A ghost chat leaves no copy of the file."""
     from .erg import wafer  # here and below: only this command needs it
     if not agent.ws.ghost:
-        return wafer.typed(line, agent.ws.root, say=say)
+        return wafer.typed(line, agent.ws.root, say=say, stopped=stopped)
     with tempfile.TemporaryDirectory(prefix="mentat-data-") as home:
-        return wafer.typed(line, agent.ws.root, Path(home), say)
+        return wafer.typed(line, agent.ws.root, Path(home), say, stopped)
 
 
 def _wafer(agent, line: str) -> str:
@@ -96,6 +97,25 @@ def _wafer(agent, line: str) -> str:
         return wafer.said(wafer_map(agent, line))
     except (duck.DataError, OSError, RuntimeError) as e:  # RuntimeError: ~nobody/lots.csv
         return str(e)
+
+
+ON_PAGE = "The map itself is drawn only in the terminal chat: type the same there."
+
+
+def on_page(agent, text: str) -> Callable[[Callable[[], bool]], str] | None:
+    """What answers this message of the page in place of the model, given a way to tell that Stop was pressed. None: the model does."""
+    name, *rest = text.split(maxsplit=1)
+    if name.lower() != "/wafer":
+        return None
+
+    def reply(stopped: Callable[[], bool]) -> str:
+        from .erg import duck
+        try:
+            return f"{wafer_map(agent, ''.join(rest), stopped=stopped).text()}\n\n{ON_PAGE}"
+        except (duck.DataError, OSError, RuntimeError, ValueError) as e:  # ValueError: a NUL in the name
+            said, example, line = str(e).partition(" For example: /wafer ")
+            return f"{said} For example: `/wafer {line}`" if example and "`" not in line else str(e)
+    return reply
 
 
 def answer(agent, line: str, switch, chats, piped: bool = False, conductor=None) -> str:

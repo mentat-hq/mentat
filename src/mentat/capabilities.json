@@ -373,12 +373,20 @@
    "id": "chart",
    "cli": [
     "chart",
-    "chart --demo",
-    "/wafer"
+    "chart --demo"
    ],
    "ui": [],
    "exempt": "cli-only",
    "reason": "in the chat a worker asks the same by itself (erg/tool.py); a chart in mentat's page isn't built yet"
+  },
+  {
+   "id": "wafer",
+   "cli": [
+    "/wafer"
+   ],
+   "ui": [
+    "event:task"
+   ]
   },
   {
    "id": "loops",

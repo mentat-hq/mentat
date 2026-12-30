@@ -1,0 +1,18 @@
+{
+  "name": "wafer-typed-solo",
+  "about": "Without a conductor, /wafer typed during a run waits for its end, also when its Steer pill is clicked, and is then answered by code.",
+  "fixed": ["#composerCard"],
+  "files": { "README.md": "line one\n" },
+  "model": { "model": "fake:1b", "turns": [{ "when": "slow", "steps": [{ "hold": "h" }, { "say": "Held." }] }], "default": "The model said this." },
+  "steps": [
+    { "send": "slow one" },
+    { "wait": "s.busy", "timeout": 25000 },
+    { "send": "/wafer nope.csv" },
+    { "wait": "!!document.querySelector('.queue-item .q-mode:not(.steer)')", "timeout": 10000 },
+    { "js": "document.querySelector('.queue-item .q-mode').click(); 1" },
+    { "assert": "!!document.querySelector('.queue-item .q-mode:not(.steer)')", "msg": "it stays after the run" },
+    { "release": "h" },
+    { "wait": "!s.busy && s.messages.some((m) => /there is no file nope.csv/.test(m.text))", "timeout": 25000 },
+    { "assert": "!document.querySelector('#log').textContent.includes('The model said this')", "msg": "the model wasn't asked about it" }
+  ]
+}
