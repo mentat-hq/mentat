@@ -112,6 +112,9 @@ started (`envrc.py`). It doesn't see:
 `pr merge` too) when every remote is a repository you trust. A script can't call this, and push hooks still run in the sandbox: `signin.py`,
 `test_signin::test_only_to_remotes_that_the_person_trusts`, `::test_the_push_hook_runs_in_the_sandbox_and_can_stop_the_push`.
 
+**A push typed in the page's terminal** opens the same question as the push button. The page server looks up commit, branch and address itself,
+and asks once for each Enter that you type, never for a job in the background: `terminal.py` (`_typed_push`), `test_typedgit::test_only_a_push_that_was_just_typed_asks`.
+
 **Git typed in the page's terminal.** For `git fetch` and `git pull` mentat downloads what is new with your sign-in, into an empty
 repository of its own: only from a trusted site, and from the address that the open project's remote had before the shell started. No
 setting, hook, submodule or filter of the project counts there. Taking the commits over and merging them happens in the sandbox. Any

@@ -25,7 +25,7 @@ def shop(place, tmp_path):  # noqa: F811
     git(p, "switch", "-q", "main"), git(p, "config", "branch.main.remote", "origin"), git(p, "config", "branch.main.merge", "refs/heads/main")
     git(tmp_path, "clone", "-q", "-b", "main", str(place.server), "other")
     (place.home / ".local/bin/myssh").write_text(SSH.replace("for last", 'echo "$*" >> "$HOME/hosts"\nfor last'))
-    place.other, place.door = tmp_path / "other", typedgit.Door([p])
+    place.other, place.door = tmp_path / "other", typedgit.Door([p], None)
 
     def theirs(name, text="x", branch="main"):
         (place.other / name).parent.mkdir(exist_ok=True)
@@ -48,7 +48,7 @@ def shop(place, tmp_path):  # noqa: F811
 
 def test_the_door_is_no_secret_that_the_sandbox_covers(tmp_path, monkeypatch):
     """Else each terminal that opens or closes ends what runs, where the home folder is in /tmp."""
-    door = typedgit.Door([])
+    door = typedgit.Door([], None)
     try:
         assert not sietch.secrets_in(Path(door.at).parent)
         with socket.socket(socket.AF_UNIX) as s:
@@ -150,7 +150,7 @@ def test_only_the_open_project_and_the_remotes_from_before(shop, tmp_path):
 def test_a_place_that_is_not_trusted(shop):
     shop.door.close()
     git(shop.proj, "remote", "set-url", "origin", "git@else.corp:x/y.git")
-    shop.door = typedgit.Door([shop.proj])
+    shop.door = typedgit.Door([shop.proj], None)
     code, out = shop.typed("git fetch")
     assert code and not shop.signed and "else.corp/x/y isn't one of this project's trusted sites" in out, out
 
@@ -197,7 +197,7 @@ def test_a_shallow_clone_and_a_sign_in_that_depends_on_the_folder(shop, tmp_path
     (shop.home / "work").write_text(f"[core]\n\tsshCommand = {ssh}\n")
     subprocess.run(["rm", "-rf", str(shop.proj / ".git")]), git(shop.proj, "init", "-q"), git(shop.proj, "remote", "add", "origin", "git@git.corp:me/app.git")
     git(shop.proj, "fetch", "-q", "--depth=1", "origin", "main"), git(shop.proj, "reset", "-q", "--hard", "origin/main"), git(shop.proj, "branch", "-q", "-u", "origin/main")
-    shop.door = typedgit.Door([shop.proj])
+    shop.door = typedgit.Door([shop.proj], None)
     sha = shop.theirs("d.txt")
     code, out = shop.typed("git pull")
     assert code == 0 and git(shop.proj, "rev-parse", "HEAD") == sha and git(shop.proj, "rev-list", "--count", "HEAD") == "2", out
@@ -224,7 +224,7 @@ def test_only_what_this_remote_is_set_to_fetch(shop):
     git(p, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
     git(p, "config", "--add", "remote.origin.fetch", "+refs/pull/*/head:refs/remotes/origin/pr/*"), git(p, "config", "--add", "remote.origin.fetch", "+refs/notes/*:refs/notes/*")
     shop.door.close()
-    shop.door = typedgit.Door([p])
+    shop.door = typedgit.Door([p], None)
     for _ in range(2):
         code, out = shop.typed("git fetch -p")
         assert code == 0 and git(p, "rev-parse", "origin/pr/7", "refs/notes/x", "origin/main").split() == [sha] * 3, out
@@ -240,7 +240,7 @@ def test_only_what_this_remote_is_set_to_fetch(shop):
     assert code == 0 and (p / "bigger.txt").exists(), out
     git(p, "remote", "add", "near", str(shop.server))
     shop.door.close()
-    shop.door = typedgit.Door([p])
+    shop.door = typedgit.Door([p], None)
     sha = shop.theirs("c.txt", branch="main")
     code, out = shop.typed("git fetch --all")
     assert shop.signed and git(p, "rev-parse", "origin/main") == sha, out
@@ -277,6 +277,99 @@ def test_a_helper_that_stays_does_not_hold_the_download(shop):
     shop.theirs("b.txt")
     start = time.monotonic()
     assert shop.typed("git fetch")[0] == 0 and time.monotonic() - start < 7
+
+
+@pytest.fixture
+def page(shop, tmp_path, monkeypatch):
+    account("/bin/bash", shop.home, monkeypatch), monkeypatch.setattr("mentat.terminal.ownterminal.there", lambda: False)
+    (shop.home / ".bashrc").write_text("PS1='mine> '\n")
+    git(shop.proj, "switch", "-qc", "voucher"), (shop.proj / "v.txt").write_text("v"), git(shop.proj, "add", "-A"), git(shop.proj, "commit", "-qm", "v")
+    page = Page([shop.proj], State(tmp_path / "state"))
+    page.cards = lambda: [m for m in list(page.said) if m["type"] == "term_push"]
+    page.there = lambda b="voucher": git(shop.server, "for-each-ref", "--format=%(objectname)", f"refs/heads/{b}")
+    page.open(), until(lambda: "mine> " in page.text())
+    yield page
+    page.host.close()
+
+
+def asks(page, command, answer=True):
+    """Types a push, answers its card, and gives the card and what stands in the terminal then."""
+    had, n = len(page.text()), len(page.cards())
+    page.keys(command + "; echo EN''D$?\r"), until(lambda: len(page.cards()) > n)
+    page.send("push", yes=page.cards()[-1]["id"] if answer else "")
+    until(lambda: re.search(r"END\d", page.text()[had:]))
+    return page.cards()[-1]["text"], page.text()[had:]
+
+
+@real
+def test_a_typed_push_asks_and_sends_what_it_asked_about(shop, page):
+    text, out = asks(page, "git push", answer=False)
+    assert text == "Push 1 commit to git.corp/me/app, as the new branch voucher?" and "not pushed" in out and "END128" in out and not page.there(), out
+    text, out = asks(page, "git push -u origin HEAD")
+    assert "Pushed to git.corp/me/app, branch voucher. The upstream isn't saved" in out and "END0" in out and page.there() == git(shop.proj, "rev-parse", "HEAD"), out
+    assert not [m for m in page.said if m["type"] == "term_note"]
+    assert "END0" in page.run("git push && echo EN''D$?", r"END\d") and not page.host.busy()  # nothing new: no question
+
+
+@real
+def test_only_a_push_that_was_just_typed_asks(shop, page):
+    (shop.proj / "loop.sh").write_text("for i in 1 2 3; do git push; done; echo EN''D\n")
+    n, had = len(page.cards()), len(page.text())
+    page.keys("sh loop.sh\r"), until(lambda: len(page.cards()) > n)
+    page.send("push", yes=""), until(lambda: "END" in page.text()[had:])
+    assert len(page.cards()) == n + 1 and page.text()[had:].count("just typed") == 2 and not page.there()
+    out = page.run("(sleep 0.3; git push; echo EN''D) &", "END")
+    assert "just typed" in out and len(page.cards()) == n + 1, out
+    page.keys("sleep 0.5; git push; echo EN''D2\r"), time.sleep(0.2), page.keys("abc")  # already typing the next one
+    until(lambda: "END2" in page.text())
+    assert len(page.cards()) == n + 1
+
+
+@real
+def test_no_card_for_a_program_with_a_terminal_of_its_own_nor_while_typing(shop, page, monkeypatch):
+    n = len(page.cards())
+    out = page.run("setsid python3 -c 'import pty; pty.spawn([\"git\", \"push\"])' </dev/null & sleep 2; echo EN''D", "END")
+    assert "just typed" in out and len(page.cards()) == n, out
+    look = pushing.look
+    monkeypatch.setattr(pushing, "look", lambda *a: (time.sleep(1), look(*a))[1])
+    page.keys("git push; echo EN''D2\r"), time.sleep(0.7), page.keys("abc")
+    until(lambda: "END2" in page.text())
+    assert "you typed on" in page.text() and len(page.cards()) == n and not page.host.terminal._looking
+
+
+@real
+def test_a_push_to_a_folder_is_gits_own(shop):
+    p = shop.proj
+    git(p, "init", "-q", "--bare", "near.git"), git(p, "remote", "add", "near", "./near.git"), git(p, "config", "remote.pushDefault", "near"), git(p, "config", "push.default", "current")
+    with pytest.raises(pushing.NoSite):
+        pushing.look(p, pushing.mark(p))
+    shop.door._push = lambda *_: (_ for _ in ()).throw(typedgit.Refused("x"))  # as terminal.py says it then
+    code, out = shop.typed("git push")
+    assert code == 0 and git(p / "near.git", "rev-parse", "main") == git(p, "rev-parse", "main"), out
+
+
+@real
+def test_a_push_that_nobody_waits_for_any_more(shop, page):
+    n = len(page.cards())
+    page.keys("git push\r"), until(lambda: len(page.cards()) > n)
+    page.run("\x03", "mine> "), until(lambda: not page.host.terminal._push)
+    page.send("push", yes=page.cards()[-1]["id"]), until(lambda: any("nobody waits" in m.get("text", "") for m in page.said))
+    assert not page.there() and not page.host.busy()
+    page.keys("git push\r"), until(lambda: len(page.cards()) > n + 1)
+    page.host.terminal.show(), until(lambda: not page.host.terminal._push)  # a page that loads again
+    page.send("push", yes=page.cards()[-1]["id"]), time.sleep(0.5)
+    assert not page.there()
+
+
+@real
+def test_another_push_is_not_turned_into_this_one(shop, page):
+    n = len(page.cards())
+    for command in ("git push origin main", "git push origin HEAD:other", "git push -n", "git push origin voucher main", "git -c a.b=c push", "git push --all"):
+        out = page.run(f"{command}; echo EN''D$?", r"END[1-9]")
+        assert "own terminal" in re.sub(r"\s+", " ", out), out
+    git(shop.proj, "init", "-q", "--bare", "near.git")
+    assert "END0" in page.run("git push ./near.git HEAD; echo EN''D$?", r"END\d")  # a folder needs no sign-in
+    assert len(page.cards()) == n and not page.there() and page.there("main") == git(shop.proj, "rev-parse", "main")
 
 
 def test_the_model_gets_no_sign_in_for_a_pull(place):  # noqa: F811
