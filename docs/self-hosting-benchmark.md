@@ -472,6 +472,9 @@ Fable also reviews the plan before the first run, unless the whole test, all its
 
 If 2 of 10 tests turn out unable to answer their question, Fable reviews every plan again.
 
+**A new model** gets one fixed test, `bench/ladder/model-trial.py`: one line in its list, one run, and a second one only if the verdict says
+"Go on". Speed, one known task, six easy tasks, six hard ones, and it stops at the first that fails. No plan of its own per model.
+
 **A score to quote** is a full round, read out along the way like any test:
 - It stops early only when it is certainly broken (below), or when the decision it was run for is settled. Then it is not a score.
 - All 21 `--prs` tasks on seed 42, quoted alone. Seeds 43 and 44 run only on tasks that passed, to find the solid ones, and never
