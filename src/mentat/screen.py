@@ -98,6 +98,8 @@ class Screen:
 
     def close(self) -> None:
         """The box is gone: print what still waits and leave the cursor below the chat."""
+        if self.cover and self.held is not None:    # in the middle of a change of the window: as it is now
+            self._settle(self._size()[1] - 2)
         self.lay([])
         rest = "".join([*(self.held or []), *self._wait])
         self.out.write_raw(self._paint(rest) + f"\033[{min(self.row + 1, self.height)};1H\033[J")
@@ -109,6 +111,7 @@ class Screen:
             return
         self._kept, self.breaks = text, 1
         self._reprint(text, 1)
+        self.flush()
 
     def _reprint(self, text: str, top: int) -> None:
         # not ESC[2K on each row: GNOME Terminal fills the row with spaces, which wrap in a narrower window. And not ESC[J
@@ -231,7 +234,8 @@ class Screen:
         above = row - 1 - fold(width) - fold(self.live) - empty     # rows of the chat that are still on the screen
         lines = self._kept.split("\n")
         i, used = len(lines), 0
-        if self.cover:      # which rows of the chat are left beside it can't be told: print again all that was or can be on the screen
+        if self.cover and (width != self.width or above < len(self.cover)):
+            # the cover has wrapped too or is partly in the scrollback: print all again that was or can be on the screen, some of it twice
             now = 0
             while i and (used < text_row or now < self.bottom):
                 i, used, now = i - 1, used + self._rows_of(lines[i - 1], width), now + self._rows_of(lines[i - 1])
@@ -243,5 +247,6 @@ class Screen:
         self._reprint("\n".join(lines[i:]), max(1, above - used + 1))
         if held:
             self._wait.insert(0, held)
+        if self._wait:      # also what waited below a cover, which is gone
             self.flush()
         self.app._redraw()

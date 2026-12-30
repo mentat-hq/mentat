@@ -470,7 +470,7 @@ class Chat:
 
     def _listed(self) -> bool:
         """Is the list of commands open? Asked before each key, so that it goes by the row and not by what was drawn last."""
-        free = not (self.asking or self.box.menu) and self.screen.bottom > 4
+        free = not (self.asks or self.box.menu) and self.screen.bottom > 4
         return self.list.follow(self.session.default_buffer.text if free else "", bool(self.doing))
 
     def _lay(self, _=None) -> None:
@@ -481,6 +481,13 @@ class Chat:
     def _take(self, event) -> None:
         event.current_buffer.text = self.list.taken()
         event.current_buffer.cursor_position = len(event.current_buffer.text)
+
+    def _shut(self, event) -> None:
+        self.list.close()
+        rest = event.key_processor.input_queue
+        if rest and rest[0].key == Keys.ControlM:       # Alt+Enter comes as Escape and Enter: a new line, and nothing runs
+            rest.popleft()
+            event.current_buffer.insert_text("\n")
 
     def _key_pressed(self, _) -> None:
         self._listed()
@@ -669,11 +676,11 @@ class Chat:
     def _keys(self) -> None:
         kb = self.session.key_bindings
         listed = Condition(self._listed)
-        for k, act in {"up": lambda e: self.list.move(-1), "down": lambda e: self.list.move(1), "escape": lambda e: self.list.close(),
+        for k, act in {"up": lambda e: self.list.move(-1), "down": lambda e: self.list.move(1), "escape": self._shut,
                        "tab": self._take}.items():
             kb.add(k, filter=listed, eager=True)(act)
         # Enter never runs what isn't in the row yet
-        kb.add("enter", filter=listed & Condition(lambda: self.list.taken().strip() != self.session.default_buffer.text.lower()), eager=True)(self._take)
+        kb.add("enter", filter=listed & Condition(lambda: not self.list.finished()), eager=True)(self._take)
         runs = Condition(lambda: bool(self.began))      # not /compact or /copy: those can't be stopped
         text = lambda: self.session.default_buffer.text.strip()  # noqa: E731
 
@@ -750,15 +757,10 @@ class Chat:
         fresh = len(self.agent.messages) < 2 and not (self.doing or self.asking or self.box.menu)
         return FormattedText([("class:placeholder", 'Try "fix the failing test"' if fresh else "")])
 
-    def _usage(self) -> str:
-        """What goes after the command that is typed, once its name is there."""
-        name, space, _ = self.session.default_buffer.text.partition(" ")
-        return next((f"{args} · {about}" for n, args, about in commands.COMMANDS if n == name and args), "") if space else ""
-
     def _toolbar(self):
         width = self.screen.width
         if not self.asking:
-            return FormattedText(self.box._toolbar(KEYS if self.list.hits else self._usage()))
+            return FormattedText(self.box._toolbar(KEYS if self.list.hits else ""))
         about, keys = self.asks[0].status(width)
         if not about:       # the mode stays in its place, with this hint after it
             return FormattedText(self.box._toolbar(keys))

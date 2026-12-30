@@ -876,8 +876,7 @@ def test_enter_and_tab_fill_a_command_in_and_only_then_it_runs(talk):
     talk.inp.send_text("\x15/q\x1b[B\t")
     talk.until(lambda: talk.session_text() == "/exit")
     talk.inp.send_text("\x15/ad\t")
-    talk.shows("(path · let mentat")
-    assert talk.session_text() == "/add-folder " and _list(talk) is None
+    talk.until(lambda: talk.session_text() == "/add-folder " and _list(talk) is None)
     talk.inp.send_text("\x15/xyz\r")
     talk.until(lambda: ran == ["/clear", "/xyz"])
 
@@ -928,9 +927,56 @@ def test_the_window_changes_under_the_list(talk, size):
     assert "row 11" in "\n".join(talk.term.lines())
 
 
-def test_a_question_closes_the_list_and_a_small_window_has_none(talk):
+def _resize(talk, *size):
+    talk.term.resize(*size)
+    talk.chat.app.loop.call_soon_threadsafe(talk.chat.app._on_resize)
+    talk.until(lambda: talk.chat.screen.held is None and (talk.chat.screen.width, talk.chat.screen.height) == size)
+
+
+@pytest.mark.parametrize("size", [(80, 9), (60, 12)])
+def test_text_that_waited_below_the_list_comes_when_the_window_leaves_no_room_for_it(talk, size):
+    _long(talk)
     talk.inp.send_text("/")
     talk.until(lambda: _list(talk))
-    talk.chat.box.menu = SimpleNamespace(level="modes", rule=lambda w: [], row=lambda w: [], status=lambda w, n: [])
-    assert not talk.chat._listed()
-    talk.chat.box.menu = None
+    talk.event("info", text="waited")
+    talk.shows("new text below")
+    _resize(talk, *size)
+    talk.inp.send_text("\x7f")
+    talk.shows("waited")
+    talk.event("info", text="later")
+    talk.shows("later")
+    assert [talk.term.all().count(x) for x in ("row 0 ", "row 11", "waited", "later")] == ([1] * 4 if size[0] == 60 else [talk.term.all().count("row 0 "), *[1] * 3])
+    assert _list(talk) is None
+
+
+def test_a_question_closes_the_list_and_tab_answers_it(talk):
+    talk.inp.send_text("go\r")
+    talk.until(lambda: talk.chat.doing)
+    talk.inp.send_text("/")
+    talk.until(lambda: _list(talk))
+    talk.event("ask", id="1", question="Which one?")
+    talk.shows("Which one?")
+    talk.until(lambda: _list(talk) is None)
+    talk.inp.send_text("\t")
+    talk.until(lambda: talk.chat.asking)
+    assert talk.session_text() == ""
+
+
+def test_quit_and_a_new_line_under_the_list(talk):
+    ran = []
+    talk.chat.command = lambda line, sid=None: bool(ran.append(line))
+    talk.inp.send_text("/undo\x1b\r")
+    talk.until(lambda: talk.session_text() == "/undo\n")
+    assert not ran
+    talk.inp.send_text("\x15\x7f\x15/quit\r")
+    talk.until(lambda: ran == ["/quit"])
+
+
+def test_quitting_leaves_nothing_of_the_list(talk):
+    talk.inp.send_text("/")
+    talk.until(lambda: _list(talk))
+    talk.event("info", text="waited")
+    talk.shows("new text below")
+    talk.chat.loop.call_soon_threadsafe(talk.chat._leave)
+    talk.shows("waited")
+    talk.until(lambda: "/status" not in talk.term.all())

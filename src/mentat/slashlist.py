@@ -48,12 +48,16 @@ class SlashList:
 
     def move(self, by: int) -> None:
         self.cur = max(0, min(len(self.hits) - 1, self.cur + by))
-        self.first = min(max(self.first, self.cur - ROWS + 1), self.cur)
 
     def taken(self) -> str:
         """The highlighted command, ready for what goes after it."""
         name, args, _ = self.hits[self.cur]
         return f"{name} " if args else name
+
+    def finished(self) -> bool:
+        """The highlighted command stands in the row already, by either name."""
+        name = self.hits[self.cur][0]
+        return self.typed.lower() in (name, _ALSO.get(name))
 
     def rows(self, width: int, height: int, color: bool, waits: bool) -> list[str]:
         """`height` rows, a rule first. `waits`: new text of the chat is waiting below."""
