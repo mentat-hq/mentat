@@ -113,8 +113,8 @@ def test_a_histogram_counts_every_reading_and_stands_on_its_numbers(drawn):
 
 def test_bars_are_as_long_as_their_numbers(drawn):
     text = plain(drawn("tool,v", [("A", 100), ("B", 50), ("C", -50)], chart="bar", x="tool", y="v"))
-    a, b, c = (sum({"█": 2, "▌": 1, "▐": 1}.get(ch, 0) for ch in ln) for ln in text[1:])
-    assert text[0] == "mean of v by tool" and abs(a - 2 * b) <= 2 and abs(b - c) <= 2 and text[1].endswith(" 100") and text[3].index("█") < text[1].index("█")
+    a, b, c = (sum({"█": 2, "▌": 1, "▐": 1}.get(ch, 0) for ch in ln) for ln in text[1::2])  # an empty row between them
+    assert text[0] == "mean of v by tool" and abs(a - 2 * b) <= 2 and abs(b - c) <= 2 and text[1].endswith(" 100") and text[5].index("█") < text[1].index("█")
     many = plain(drawn("lot,v", [(f"L{i:02}", i) for i in range(40)], chart="bar", x="lot", y="v"))
     assert len(many) == 22 and "20 in the middle aren't drawn" in many
 

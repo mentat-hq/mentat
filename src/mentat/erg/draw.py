@@ -17,7 +17,7 @@ RAMP = ("34", "36", "32", "33", "31")  # from low to high
 SERIES = ("36", "33", "35", "32", "31")  # lines or groups in one chart
 ALONE = "39"  # the terminal's own text color
 HIGH = plot.UP // 2  # rows of a chart with a scale at its left
-AIRY = 8  # up to so many boxes have an empty row between them, or grey ones become one block
+AIRY = 8  # up to so many boxes or bars have an empty row between them, or grey ones become one block
 NO_PICTURE = {"why": "a search through the whole file answers in sentences; the comparison it names has a picture"}
 
 
@@ -197,6 +197,8 @@ def _bars(p: dict, width: int, paint: Callable) -> list[str]:
         row = "".join("█" if first <= 2 * x and 2 * x + 1 < end else "▌" if first <= 2 * x < end else "▐" if first <= 2 * x + 1 < end else " " for x in range(room)).rstrip()
         if p["left_out"] and i == len(values) // 2:
             out.append(paint(DIM, f"{p['left_out']:,} in the middle aren't drawn"))
+        elif i and len(values) <= AIRY:
+            out.append(" " * (name + 1) + paint(PLAIN, "│"))
         out.append(_short(b["name"], name) + " " + paint(PLAIN, "│" + row) + f" {value}")
     return out
 
