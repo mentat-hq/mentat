@@ -80,6 +80,33 @@ def pushes(git, options, words):
     return {"folder": os.path.realpath(ask("rev-parse", "--show-toplevel")), "push": True, "remotes": [], "refs": []}
 
 
+def gh(args):
+    """What gh says comes from mentat (typedgh.py). None: the gh of this shell answers, as for help or with a sign-in that was set here."""
+    door = os.environ.pop("MENTAT_DOOR", "")
+    if os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or not args or {"-h", "--help", "--version"} & {*args} or args[0] in ("help", "version", "completion"):
+        return None
+    ask = lambda *a: subprocess.run(["git", *a], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout.strip()
+    asks = {"gh": args, "folder": os.path.realpath(ask("rev-parse", "--show-toplevel") or "/"), "branch": ask("symbolic-ref", "-q", "--short", "HEAD"),
+            "columns": os.get_terminal_size(1).columns if sys.stdout.isatty() else 0}
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect(f"/proc/self/fd/{os.open(os.path.dirname(door), os.O_PATH)}/{os.path.basename(door)}")
+        s.sendall(json.dumps(asks).encode() + b"\n")
+        for line in s.makefile(encoding="utf-8"):
+            m = json.loads(line)
+            for key, to in ("out", sys.stdout), ("err", sys.stderr):
+                if key in m:
+                    text = m[key].replace("\f", "\x1b[H\x1b[2J") if asks["columns"] else m[key]
+                    to.buffer.write(text.encode("utf-8", "surrogateescape"))
+                    to.flush()
+            if "code" in m:
+                return m["code"]
+            if "no" in m or "failed" in m:
+                say(m.get("no") or m["failed"])
+                return 1
+    say("the terminal's helper has ended: open a new one")
+    return 1
+
+
 def main(args):
     door = os.environ.pop("MENTAT_DOOR", "")  # what git starts from here asks nobody
     path = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d and os.path.abspath(d) != HERE]
@@ -144,6 +171,13 @@ def take(git, args, folder, got, path):
 
 if __name__ == "__main__":
     try:
-        sys.exit(main(sys.argv[1:]))
+        if sys.argv[1:2] != ["--gh"]:
+            sys.exit(main(sys.argv[1:]))
+        if (ended := gh(sys.argv[2:])) is not None:
+            sys.exit(ended)
+        os.execvpe("gh", ["gh", *sys.argv[2:]], {k: v for k, v in os.environ.items() if k != "MENTAT_DOOR"})
+    except BrokenPipeError:  # as after `gh pr list | head -1`
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+        sys.exit(141)
     except KeyboardInterrupt:
         sys.exit(130)
