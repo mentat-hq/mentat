@@ -481,6 +481,16 @@ def pull(target: tuple[str, int], remote: str, dest: Path) -> None:
         log(f"rsync of {remote} timed out; the next sync retries")
 
 
+def push(target: tuple[str, int], src: Path, remote: str) -> None:
+    """A decision test's finished runs, onto the box that goes on with it."""
+    host, port = target
+    e = " ".join(["ssh", "-i", shlex.quote(str(KEY)), "-p", str(port), *SSH_OPTS])
+    r = subprocess.run(["rsync", "-az", "--no-links", *(f"--include=/{f}{'/***' if (src / f).is_dir() else ''}" for f in sorted(guards.kept(src))),
+                        "--exclude=*", "--mkpath", "--timeout=120", "-e", e, f"{src}/", f"{host}:{remote}"], capture_output=True, text=True, timeout=600, check=False)
+    if r.returncode:
+        raise Stop(f"could not copy the finished runs: {r.stderr[-200:].strip()}")
+
+
 # On-box watchdog (#366, after the Dec 19 twin box kept billing): destroys the box from inside, through the
 # per-instance key Vast puts in CONTAINER_API_KEY (it can only start, stop or destroy this one instance), past the
 # deadline or when nothing has ssh'd in for STALE seconds. Args: deadline epoch, stale seconds.
@@ -756,14 +766,24 @@ def ladder_says(path: str, name: str) -> object:
     return got[-1].value if got and isinstance(got[-1], ast.Constant) else None
 
 
+def test_hours(a: argparse.Namespace) -> float:
+    """How long a decision test may still start runs: its plan's HOURS, less for one pair, and less what a lost box already used."""
+    says = ladder_says(a.ladder, "HOURS")
+    hours = says if isinstance(says, (int, float)) and 0 < says < 24 else 1e9
+    if getattr(a, "only", None):  # each arm once, 30 minutes and its grading
+        arms = [n.value for n in ast.parse(Path(a.ladder).read_text()).body if isinstance(n, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == "ARMS" for t in n.targets) and isinstance(n.value, ast.Dict)]
+        hours = min(hours, 0.6 * len(arms[-1].keys)) if arms else hours
+    return hours - (a._used if getattr(a, "_go_on", False) else 0)
+
+
 def own_hours(a: argparse.Namespace) -> float | None:
     """The time limit that follows from what runs: the card's start plus the test's own worst case. It only ends a stuck
     job, since the box goes as soon as the test ends. None = nothing to go by."""
     if getattr(a, "install_test", False):
         return 0.75  # 11 minutes on Dec 24, twice that, and 22 to get a ready card
     if getattr(a, "ladder", None):
-        says = ladder_says(a.ladder, "HOURS")
-        return (says if isinstance(says, (int, float)) and 0 < says < 24 else 1e9) + 1.25  # its last run may start at HOURS and take 30 minutes
+        return test_hours(a) + 1.25  # its last run may start at HOURS and take 30 minutes
     if not a.only or getattr(a, "cells", None):
         return None
     return round(0.5 + 0.6 * len(a.only.split(",")), 2)  # 30 minutes a task, plus cloning and grading
@@ -787,8 +807,8 @@ def run(a: argparse.Namespace) -> int:
         log("refusing to rent: --model none needs --ladder with a plan that has its own run(); tasks need a model")
         return 2
     # Past WIND_DOWN of the hours the test is stopped without a verdict, and the box needs about 15 minutes to be ready.
-    if test and a.hours * WIND_DOWN < float(ladder_says(test, "HOURS") or 1e9) + 0.25:
-        log(f"refusing to rent: {test} may take {ladder_says(test, 'HOURS')} h plus 15 minutes of setup; --hours {a.hours} is too short")
+    if test and ((left := test_hours(a)) <= 0 or a.hours * WIND_DOWN < left + 0.25):
+        log(f"refusing to rent: {test} may take {left:.2f} h plus 15 minutes of setup; --hours {a.hours} is too short")
         return 2
     left = credit()
     if left - a.cap < RESERVE:
@@ -969,7 +989,10 @@ def run(a: argparse.Namespace) -> int:
             code, out = ssh(target, f"echo {plan_b64} | base64 -d >/root/ladder-plan.py")
             if code:
                 raise Stop(f"could not copy the plan: {out[-300:]}")
-            bench = ["python3", "bench/selfhost/ladder.py", "/root/ladder-plan.py", "--out", f"/root/results/{a.run}"]
+            bench = ["python3", "bench/selfhost/ladder.py", "/root/ladder-plan.py", "--out", f"/root/results/{a.run}",
+                     *(["--pair", a.only] if a.only else [])]
+            if getattr(a, "_go_on", False):
+                push(target, dest, f"/root/results/{a.run}/")
         if fresh:
             bench = ["sh", "-c", f"bash bench/remote/install_test.sh /root/wheel/mentat-*.whl /root/results/{shlex.quote(a.run)}"]
         # Peak system RAM, VRAM and the engine's status, sampled every 10 s next to the results (synced with them).
@@ -998,16 +1021,17 @@ def run(a: argparse.Namespace) -> int:
             raise Stop(f"bench did not start: {out[-300:]}")
         log(f"bench running (pid {pid}): {' '.join(bench[2:])}")
         last_sync, last_mark, winding = time.time(), "", False
-        summary = f"/root/results/{a.run}/summary.json"
+        marks = (f"/root/results/{a.run}/rows.jsonl" if getattr(a, "ladder", None) else  # a row is written after its run's summary
+                 f"/root/results/{a.run}/summary.json /root/results/{a.run}/*/summary.json")
         while True:
             time.sleep(30)
             inst = guard("bench")
             if inst is None or inst.get("actual_status") not in ("running", None):
                 raise Stop(f"instance is {(inst or {}).get('actual_status', 'gone')} (interrupted?)")
-            # run.py rewrites summary.json after every task, so its mtime marks "a task finished". Exit 0 = still
+            # run.py rewrites summary.json after every task (ladder.py adds a row), so its mtime marks "a task finished". Exit 0 = still
             # running, 1 = finished (gone or a zombie nobody reaped: PID 1 in a container may not reap); anything
             # else (255 ssh error, 124 timeout) is a hiccup, never "finished"
-            code, out = ssh(target, f'stat -c %Y $(ls -t {summary} /root/results/{a.run}/*/summary.json 2>/dev/null '
+            code, out = ssh(target, f'stat -c %Y $(ls -t {marks} 2>/dev/null '
                                     f'| head -1) 2>/dev/null || echo 0; '
                                     f's=$(ps -o stat= -p {pid}); [ -n "$s" ] && [ "${{s#Z}}" = "$s" ] || exit 1',
                             timeout=60, quiet=True)
@@ -1051,9 +1075,13 @@ def run(a: argparse.Namespace) -> int:
             except (Exception, Stop):  # noqa: BLE001 - a second signal
                 pass
         spent_up = str(e).startswith(("dollar cap", "wall-clock limit"))
-        # A decision test's box that went offline before any run was finished has measured nothing either.
-        lost = getattr(a, "ladder", None) and str(e).startswith("instance is") and not guards.finished_a_run(dest)
-        if ("setup_s" not in meta or lost or str(e).startswith(NEVER_BEGAN)) and meta.get("offer") and not spent_up:  # nothing measured: run_with_retry tries another host
+        # A decision test goes on elsewhere from the rows that were copied, unless its verdict came along too.
+        lost = getattr(a, "ladder", None) and str(e).startswith("instance is") and not (dest / "verdict.json").exists()
+        # No other box when the plan itself is wrong: a mistake in its code, or the check failed the same way on the last box too.
+        failed = str(e).startswith(NEVER_BEGAN) and re.sub(r"[\d.]+", "", str(e))
+        other = failed and not OURS_TO_FIX.search(failed) and failed != getattr(a, "_failed", None)
+        a._failed = failed
+        if ("setup_s" not in meta or lost or other) and meta.get("offer") and not spent_up:  # run_with_retry tries another host
             a._start_failed = meta["offer"].get("machine_id"), meta["offer"].get("geolocation")
         return 1
     finally:
@@ -1114,6 +1142,7 @@ def run(a: argparse.Namespace) -> int:
 
 
 NEVER_BEGAN = "the test's own check failed before its first run"
+OURS_TO_FIX = re.compile(r"the plan failed: (Name|UnboundLocal|Attribute|Import|ModuleNotFound|Type|Syntax|Indentation|Index|Key)Error\b")  # as ladder.py names it
 
 
 def never_began(dest: Path) -> str:
@@ -1149,7 +1178,8 @@ def write_status(dest: Path, meta: dict, phase: str) -> None:
 
 def run_with_retry(a: argparse.Namespace) -> int:
     """run(), and again on another host while the box never got as far as a first run (Dec 19: a container networking error on the
-    host; Dec 24: name lookups, a card that didn't start), never after a signal. Three boxes at most, within the plan's ceiling: a mistake
+    host; Dec 24: name lookups, a card that didn't start), or went offline during a decision test, which then goes on from its
+    finished runs. Never after a signal. Three boxes at most, within the plan's ceiling: a mistake
     of our own in the setup would break every box until the money is gone."""
     cap, a._avoid = a.cap, ()
     for tries in ("first-try", "second-try", ""):
@@ -1159,15 +1189,19 @@ def run_with_retry(a: argparse.Namespace) -> int:
         spent, gone = getattr(a, "_first", (0.0, True))
         if not tries or rc != 1 or bad is None or not gone or spent >= cap or getattr(a, "_stopped", None):
             break
-        log(f"no usable box on host {bad}; one more try elsewhere")
+        dest = RESULTS / f"{a.run}-vast-{a.tier}"
+        a._go_on = bool(getattr(a, "ladder", None)) and guards.finished_a_run(dest)
+        log(f"{'lost the box' if a._go_on else 'no usable box'} on host {bad}; "
+            + ("going on elsewhere from the finished runs" if a._go_on else "one more try elsewhere"))
         a._avoid, a._start_failed = (*a._avoid, bad), None
         a.cap = round(cap - spent, 4)  # all boxes together stay within the cap, and so within the plan's ceiling
+        a._used = getattr(a, "_used", 0) + (time.time() - began) / 3600
         a.hours = round(a.hours - (time.time() - began) / 3600, 3)  # and within the time: run() refuses when the test no longer fits
-        dest = RESULTS / f"{a.run}-vast-{a.tier}"
+        keep = guards.kept(dest) if a._go_on else set()
         shutil.rmtree(dest / tries, ignore_errors=True)
         (dest / tries).mkdir(parents=True)
         for f in dest.iterdir():  # else this box's verdict could pass for the next one's
-            if f.name not in (*OURS, "first-try", "second-try"):
+            if f.name not in (*OURS, "first-try", "second-try") and f.name not in keep:
                 f.replace(dest / tries / f.name)
     return rc
 
@@ -1377,7 +1411,7 @@ def main() -> int:
                    help="id of the plan the person approved (or MENTAT_VAST_PLAN); required")
     r.add_argument("--tier", choices=TIERS, required=True)
     r.add_argument("--run", required=True, help="run name; results go to ~/.cache/mentat-bench/results/<run>-vast-<tier>")
-    r.add_argument("--only", help="comma-separated task ids (default: run.py's full set)")
+    r.add_argument("--only", help="comma-separated task ids (default: run.py's full set). With --ladder: one TASK-SEED, this card's pair")
     r.add_argument("--cap", type=float, required=True, help="dollar cap for this run; the box is destroyed at it")
     r.add_argument("--hours", type=float, help="hard wall-clock limit, boot to destroy (default: from what runs, own_hours)")
     r.add_argument("--commit", help="mentat commit to bench (default: origin/main)")
