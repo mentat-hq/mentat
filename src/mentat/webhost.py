@@ -461,6 +461,9 @@ class Host:
                 self.mode = self._mode(mode)
                 self.state.project(self.folders[0], mode=mode)
             return self.mode
+        if kind in ("run_changes", "run_undo") and _mid(m):
+            chosen = [p for p in m["paths"] if isinstance(p, str)] if isinstance(m.get("paths"), list) else []
+            return {"type": kind, **_mid(m), **({"paths": chosen, "forward": m.get("forward") is True} if kind == "run_undo" else {"brief": m.get("brief") is True})}
         if kind == "auto_menu":
             return {"type": "auto_menu", "current": self.preset}
         if kind == "set_auto_preset":

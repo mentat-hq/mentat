@@ -6,7 +6,7 @@ and plain.py for pipes.
 
 from __future__ import annotations
 
-from . import allowed, blocked, llm, modes, rewind, settings
+from . import allowed, blocked, llm, modes, rewind, runundo, settings
 
 # One name each (shown by /help, completed with Tab).
 COMMANDS = [
@@ -21,7 +21,7 @@ COMMANDS = [
     ("/compact", "", "summarise the chat to free context"),
     ("/clear", "", "start a new chat"),
     ("/resume", "[words]", "pick an older chat of this folder"),
-    ("/undo", "", "revert the last edit"),
+    ("/undo", "[run]", "revert the last edit, or files of a run"),
     ("/rollback", "", "revert the last turn"),
     ("/paste", "[prompt]", "attach the clipboard screenshot"),
     ("/add-folder", "path", "let mentat read another folder"),
@@ -96,6 +96,8 @@ def answer(agent, line: str, switch, chats, piped: bool = False, conductor=None)
         return allowed.typed(agent.ui, agent.access, rest)
     if name == "/config":
         return settings.typed(rest, piped)
+    if name == "/undo" and rest.lower().split()[:1] == ["run"]:
+        return runundo.typed(agent, conductor, rest.lower().split()[1:])
     if name == "/undo" and not rest:
         return rewind.undo(agent, conductor)
     if name == "/rollback" and not rest:

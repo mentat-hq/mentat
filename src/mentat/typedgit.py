@@ -9,6 +9,7 @@ for this: all that it gets is what the project's trusted sites have in the proje
 A push goes the way of the push button (pushing.py): the page asks the person, and mentat itself looks up what goes where."""
 from __future__ import annotations
 
+import collections
 import contextlib
 import json
 import os
@@ -26,7 +27,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from . import approvals, pushing, sietch, signin, sites
+from . import approvals, pushing, sietch, signin, sites, typedgh
 from .access import Access
 from .workspace import command_env
 
@@ -57,7 +58,20 @@ class Project:
         self.specs = {name: [v.lstrip("+").partition(":")[0] for scope, k, v in found if scope == "local" and k == f"remote.{name}.fetch"] for name in self.remotes}
         # a sign-in can depend on the folder (includeIf), and the download runs in another one, where the rest counts anyway
         usual = _settings(approvals._own_folder(_OWN)) if self.was else []
+        self.place = self._place({k[7:-12]: v for scope, k, v in found if scope == "local" and k.startswith("remote.") and k.endswith(".gh-resolved")})
         self.persons = [(k, v) for scope, k, v in found if scope in ("system", "global") and _PERSONS.fullmatch(k) and (scope, k, v) not in usual]
+
+    def _place(self, chosen: dict[str, str]) -> str:
+        """The repository that gh takes for the project's: the one that the person chose with it, else as it picks among the remotes."""
+        name = next((x for x in (*chosen, "upstream", "github", "origin", *self.remotes) if x in self.remotes), "")
+        address = self.remotes.get(name, "")
+        if not address or address.startswith("-"):
+            return ""
+        with contextlib.suppress(ValueError, OSError, subprocess.SubprocessError):
+            r = subprocess.run(["git", "ls-remote", "--get-url", address], cwd=approvals._own_folder(_OWN), env=command_env(), capture_output=True, text=True, errors="replace", timeout=10)
+            place, other = sites._remote(r.stdout.strip()), chosen.get(name, "base")
+            return place if other == "base" else sites._remote("https://" + place.partition("/")[0] + "/" + other)
+        return ""
 
 
 class Door:
@@ -69,6 +83,7 @@ class Door:
         self.projects = {f.resolve(): Project(f) for f in folders}
         self.at = os.path.join(approvals._sandbox_tmp(), sietch.DOOR + secrets.token_hex(4))
         self._gave: list[str] = []
+        self._reads, self._lately = threading.BoundedSemaphore(3), collections.deque(maxlen=60)
         self._socket = socket.socket(socket.AF_UNIX)
         folder = os.open(os.path.dirname(self.at), os.O_PATH)
         try:
@@ -110,6 +125,19 @@ class Door:
         while not text.endswith(b"\n") and len(text) < 20_000 and time.monotonic() < until and (more := asks.recv(4096)):
             text += more
         m = json.loads(text)
+        if "gh" in m:
+            now = time.monotonic()
+            if len(self._lately) == 60 and now - self._lately[0] < 60:
+                raise Refused("that were 60 gh commands in a minute: wait a little")
+            if not self._reads.acquire(blocking=False):
+                raise Refused("three gh commands already run here")
+            self._lately.append(now)
+            try:  # a download doesn't wait for it, nor it for a download
+                threading.Thread(target=self._gh, args=(asks.dup(), m), daemon=True, name="mentat typed gh").start()
+            except BaseException:
+                self._reads.release()
+                raise
+            return None
         folder, names, refs = m["folder"], m["remotes"], m["refs"]
         project = self.projects.get(Path(str(folder)))
         if not project or not project.was or pushing.mark(project.at) != project.was:
@@ -143,6 +171,28 @@ class Door:
         finally:
             shutil.rmtree(top, True)
 
+    def _gh(self, asks: socket.socket, m: dict) -> None:
+        with asks, contextlib.suppress(OSError):
+            try:
+                project, words, columns = self.projects.get(Path(str(m["folder"]))), m["gh"], m.get("columns")
+                if not project or not project.was or pushing.mark(project.at) != project.was or not project.place:
+                    raise Refused(f"here gh works only for the open project's own repository. For others {pushing.OWN}")
+                if not isinstance(words, list) or len(words) > 60 or not all(isinstance(w, str) and "\0" not in w for w in words):
+                    raise Refused(pushing.OWN)
+                access, place = Access(project.at), project.place
+                if not sites.trusts(access, "https://" + place, git=True):
+                    raise Refused(f"{place} isn't one of this project's trusted sites (Settings, Security)")
+                words = typedgh.fenced(words, place, access, str(m.get("branch") or ""))
+                asks.settimeout(typedgh.SECONDS)  # a pager can stop to read
+                code = typedgh.run(words, place, list(self.projects), approvals._own_folder(_OWN), asks, _tell, min(max(columns, 20), 1000) if type(columns) is int and columns else 0)
+                _tell(asks, code=code if code >= 0 else 1)
+            except ValueError as e:
+                _tell(asks, no=str(e))
+            except Exception:  # noqa: BLE001 - someone waits for a word
+                _tell(asks, no="it didn't work: something went wrong")
+            finally:
+                self._reads.release()
+
 
 def _group(asks: socket.socket) -> int:
     """The process group of the one who asks, as seen from here. 0: gone."""
@@ -157,7 +207,7 @@ class Refused(ValueError):
     """Not for mentat: git tries it in the sandbox, as it does without mentat."""
 
 
-def _tell(asks: socket.socket, **what: str) -> None:
+def _tell(asks: socket.socket, **what: str | int) -> None:
     asks.sendall(json.dumps(what).encode() + b"\n")
 
 
