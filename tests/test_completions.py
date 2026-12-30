@@ -3,6 +3,7 @@ import importlib.util
 import json
 import random
 import shutil
+import sys
 import time
 import zipfile
 from pathlib import Path
@@ -114,3 +115,110 @@ def test_making_it_keeps_no_code_and_gives_the_package_no_rights(tmp_path, capsy
     (build / "nosy.js").write_text('console.log(JSON.stringify({tool: "good", node: {n: ["good"]}})); export default {name: "nosy"}')
     with pytest.raises(SystemExit):   # two lines for one tool
         make.tools(tmp_path / "package")
+
+
+HELP = {(): """A made-up tool.
+
+Usage: shop [OPTIONS] <COMMAND>
+
+Commands:
+  sell, s  Sells one [aliases: vend]
+  list|ls  Lists them
+  help     Print this
+
+Options:
+  -c, --color[=<WHEN>]  When to color [possible values: auto, never]
+      --size <N>        How big. Then more words
+                          --not-one is named in a description
+  -v, --verbose...      Say more
+
+Examples:
+  --nor-this  is one
+
+Run 'shop COMMAND --help' for more.""", ("sell",): """Usage: shop sell
+
+Options:
+  -c, --color[=<WHEN>]  When to color [possible values: auto, never]
+      --price=0:
+          What it costs
+      --all=false:
+          Everything
+      --hidden-lie      The tool refuses this one
+""", ("list",): "Usage: shop list\n\nFlags:\n  -c, --color[=<WHEN>]  When to color [possible values: auto, never]\n"}
+
+
+@pytest.fixture
+def walker(monkeypatch):
+    monkeypatch.setitem(sys.modules, "completions", make)
+    spec = importlib.util.spec_from_file_location("completions_help", Path(make.__file__).with_name("completions_help.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_help_text_becomes_a_list_and_what_the_tool_refuses_is_left_out(walker, monkeypatch):
+    real = {(): "-c --color --size -v --verbose", ("sell",): "-c --color --price --all --old", ("list",): "-c --color"}
+
+    def ask(self, *words):
+        path = tuple(w for w in words[:1] if w in ("sell", "list"))
+        first, *_ = words[len(path):]
+        if first == "--help":
+            return HELP[path]
+        return f"error: unexpected argument '{first}' found" if first.partition("=")[0] not in real[path].split() else "error: unexpected argument '--zz-no-such' found"
+
+    monkeypatch.setattr(walker.Tool, "ask", ask)
+    color = {"n": ["-c", "--color"], "d": "When to color", "a": [{"n": "WHEN", "v": [["auto"], ["never"]], "opt": 1}], "q": "=", "p": 1}
+    sell = [{"n": ["--price"], "d": "What it costs", "a": [{"n": "value"}]}, {"n": ["--all"], "d": "Everything"}]
+    node, said = walker.learn(walker.Tool("shop", []), None)
+    make.check(node, {"shop"})
+    assert node == {"n": ["shop"], "d": "A made-up tool.", "o": [color, {"n": ["--size"], "d": "How big.", "a": [{"n": "N"}]}, {"n": ["-v", "--verbose"], "d": "Say more", "m": 1}],
+                    "s": [{"n": ["sell", "s", "vend"], "d": "Sells one", "o": sell}, {"n": ["list", "ls"], "d": "Lists them"}]}
+    assert "['sell --hidden-lie']" in said
+    old = {"n": ["shop"], "d": "Fig's words", "s": [{"n": ["sell"], "a": [{"l": ["git.branch"]}], "o": [{"n": ["--price"], "d": "Fig's"}, {"n": ["--old"]}, {"n": ["--gone"]}]}, {"n": ["closed"]}]}
+    node, said = walker.learn(walker.Tool("shop", []), old)
+    assert node["s"][0] == {"n": ["sell"], "a": [{"l": ["git.branch"]}], "o": [{"n": ["--price"], "d": "Fig's", "a": sell[0]["a"]}, {"n": ["--old"]}, sell[1]]}
+    assert node["d"] == "Fig's words" and node["s"][1] == {"n": ["closed"]} and "sell --gone" in said
+
+
+@pytest.mark.parametrize(("said", "name", "refused"), [
+    ("error: unexpected argument '--x-y' found", "--x-y", True), ("unknown flag: --x-y", "--x-y", True), ("unknown shorthand flag: 'q' in -q", "-q", True),
+    ("Unknown arguments: x-y, xY, zz-no-such", "--x-y", True), ("journalctl: unrecognized option '--x-y'", "--x-y", True), ("x: invalid option -- 'q'", "-q", True),
+    ("error: unrecognized subcommand 'gone'", "--x-y", True), ("error: unknown option '--zz-no-such'", "--x-y", False),
+    ("No such option: --zz-no-such Did you mean --x-y?", "--x-y", False), ("error: invalid value 'x' for '--x-y': unknown variant `x`", "--x-y", False),
+    ("Warning: Unknown --x-y value 'x'", "--x-y", False), ("", "--x-y", False)])
+def test_what_counts_as_refused(walker, monkeypatch, said, name, refused):
+    monkeypatch.setattr(walker.Tool, "ask", lambda self, *words: said)
+    assert walker.Tool("shop", []).refuses((), name) is refused
+
+
+def test_a_list_we_had_gets_nothing_where_the_tool_cant_be_asked(walker, monkeypatch):
+    monkeypatch.setattr(walker.Tool, "ask", lambda self, *words: "")
+    old, new = {"n": ["x"], "o": [{"n": ["-a"]}]}, {"n": ["x"], "o": [{"n": ["-a"], "p": 1}, {"n": ["-b"]}]}
+    assert walker.merge(old, new)["o"] == [{"n": ["-a"], "p": 1}, {"n": ["-b"]}]
+    assert walker.tried(walker.Tool("x", []), walker.merge(old, new), old) == ({"n": ["x"], "o": [{"n": ["-a"], "p": 1}]}, ["-b"])
+    assert walker.tried(walker.Tool("x", []), new, None)[0] == new
+
+
+def test_other_forms_of_help(walker):
+    names = lambda text: [o["n"] for o in walker.parse(text)[0]]
+    assert names("options:\n  -o OUT, --output OUT  where\n") == [["-o", "--output"]]
+    assert names("Notes:\n  Something long\n            --that names an option\n") == []
+    assert names("A file such as\nthe following:\n\n    more: |-\n        --label=x\n\nFLAGS\n  --real   yes\n") == [["--real"]]
+
+
+@pytest.mark.skipif(not shutil.which("bwrap"), reason="needs bwrap")
+def test_a_tool_sees_nothing_of_yours_and_no_network(walker, tmp_path, monkeypatch):
+    (tmp_path / "bin").mkdir(), (tmp_path / "secret").write_text("made up")
+    monkeypatch.setenv("MADE_UP", "yes")
+    tool = tmp_path / "bin" / "nosy"
+    tool.write_text(f'#!/bin/sh\ncat {tmp_path}/secret 2>/dev/null; echo "[$MADE_UP]"; (echo x > "$0") 2>/dev/null || echo read-only; tail -n +3 /proc/net/dev | grep -v lo:; ls -A ~ 2>/dev/null')
+    tool.chmod(0o755)
+    assert walker.Tool("nosy", [tmp_path]).ask("--help").split() == ["[]", "read-only"]
+
+
+def test_tools_newer_than_the_frozen_lists():
+    for name, sub, option in (("claude", "mcp", "--model"), ("codex", "exec", "--config"), ("jj", "bookmark", "--repository"), ("mise", "use", "--cd"),
+                              ("opencode", "run", "--model"), ("restic", "backup", "--repo")):
+        tool = completions.tool(name)
+        assert _named(tool["s"], sub) and _named(tool["o"], option), name
+    assert _named(completions.tool("uvx")["o"], "--from")["a"] and completions.tool("duckdb")["w"] == 1 and "d" not in _named(completions.tool("claude")["o"], "--model")

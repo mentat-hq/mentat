@@ -1,5 +1,6 @@
 """What the terminal can suggest while a command is typed: the subcommands, options and arguments of about 700 tools. The data
-(completions.zip) is made by scripts/dev/completions.py and holds no code and no command to run.
+(completions.zip) is made by scripts/dev/completions.py, extended with what newer tools say about themselves by
+scripts/dev/completions_help.py, and holds no code and no command to run.
 
 A tool, a subcommand and an option is a dict, and a key that would be empty is left out:
   n      its names, all but the first are other ways to write it
