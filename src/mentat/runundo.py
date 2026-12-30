@@ -18,7 +18,7 @@ TELLS = 6       # and of a line that gives a file with keys away
 
 def changed(m: dict) -> bool:
     """This message began a run that changed files, as far as it says itself: nothing is read for it."""
-    return bool(m.get("steps")) or "cp_end" in m and (m["cp_end"] != m.get("cp") or bool(m.get("cp_left")))
+    return bool(m.get("steps")) or "cp_end" in m and (m["cp_end"] != m.get("cp") or bool(m.get("cp_left") or m.get("before")))
 
 
 def marked(shown: dict, m: dict) -> dict:
@@ -52,17 +52,16 @@ def answer(agent, conductor, msg: dict) -> None:
     agent.ui.emit({"type": "run_changes", "mid": mid, **seen, **said})
 
 
-def _keep_leftovers(conductor, entry: dict) -> None:
+def _leftovers(conductor, entry: dict) -> bool:
     """What a run that was cut off left in its worktree is its work too, as long as no other run went on with it."""
-    if entry.get("cp_left") and conductor is not None and conductor.last_run is entry and not rewind.running(conductor):
-        requestchat.keep_leftovers(conductor)
+    return bool(entry.get("cp_left")) and conductor is not None and conductor.last_run is entry and not rewind.running(conductor) and conductor.only_leftovers()
 
 
 def _seen(agent, conductor, entry: dict) -> dict:
-    _keep_leftovers(conductor, entry)
-    if entry.get("cp_end"):
+    unsaved = _leftovers(conductor, entry)      # only looked at: a "continue" has to find it unsaved
+    if entry.get("cp_end") or unsaved:
         wt = conductor.worktree if conductor is not None else None
-        got = runcommits.seen(wt, entry)
+        got = runcommits.seen(wt, entry, unsaved)
         base = wt.root
     else:
         got, base = runsteps.seen(agent.ws.root, [entry]), agent.ws.root
@@ -104,7 +103,10 @@ def _lines(f: dict) -> set[str]:
 def _move(agent, conductor, entry: dict, paths: list[str], forward: bool) -> dict:
     if rewind.running(conductor):
         return {"why": rewind.RUNS}
-    _keep_leftovers(conductor, entry)
+    if _leftovers(conductor, entry):
+        requestchat.keep_leftovers(conductor)
+        with contextlib.suppress(OSError):
+            agent.save_session()
     try:
         if entry.get("cp_end"):
             try:

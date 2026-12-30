@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, approvals, chatswitch, links, worktree
+from mentat import agent, approvals, chatswitch, links, runcommits, worktree
 from mentat.orchestrator import Orchestrator
 from mentat.worktrees import Trees, adopt
 from test_projects import _git, _repo
@@ -330,3 +330,16 @@ def test_a_chat_takes_no_worktrees_of_another_workspace(made: Trees, tmp_path: P
     points = [{"sha": "x", "label": "x", "n": 1, "heads": {"etl": "--lock"}}]
     away = _changed(saved, "etl", detached=True)
     assert adopt({**away, "points": points}) is None and not made.trees["etl"].path.exists()
+
+
+def test_a_run_over_several_projects_leaves_what_the_person_saved_before_it(made: Trees):
+    made.ensure("etl", "task"), made.ensure("frontend", "task")
+    _write(made, "one", "one")
+    start = made.checkpoint("one")["sha"]
+    _write(made, "mine")
+    kept = worktree.keep_before(made)
+    assert list(kept) == ["etl"] and made.dirty()
+    _write(made, "", "two")
+    entry = {"cp": start, "cp_end": made.checkpoint("two")["sha"], "before": kept}
+    assert len(got := runcommits.seen(made, entry)["files"]) == 1 and got[0]["path"].startswith("frontend/")
+    assert runcommits.move(made, entry, [got[0]["path"]]).done and _text(made) == ("mine", "one")

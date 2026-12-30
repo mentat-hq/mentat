@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import random
+from pathlib import Path
 
 import pytest
 
@@ -329,3 +330,33 @@ def test_what_a_stopped_run_left_is_its_own_once_it_is_kept(project, tmp_path): 
     h.close()
     got = runcommits.seen(h.orch.worktree, one)
     assert [f["path"] for f in got["files"]] == ["f1.txt"] and not got["gap"]
+
+
+def test_the_files_as_they_are_now_leave_git_as_it_was(wt):
+    (wt.path / "a.py").write_text("x = 2\n")
+    _git(wt.path, "add", "a.py")
+    (wt.path / "b.py").unlink()
+    (wt.path / "new.txt").write_text("n\n")
+    (wt.path / "no.log").write_text("ignored\n")
+    before = _git(wt.path, "status", "--porcelain"), _git(wt.path, "rev-parse", "HEAD")
+    kept = worktree.keep_before(wt)
+    assert (_git(wt.path, "status", "--porcelain"), _git(wt.path, "rev-parse", "HEAD")) == before
+    assert _git(wt.path, "ls-tree", "--name-only", kept[""]).split() == [".gitignore", "a.py", "new.txt"]
+    assert _git(wt.path, "show", f"{kept['']}:a.py") == "x = 2"
+    assert worktree.unsaved_since(wt, wt.base)
+    worktree.checkpoint(wt, "step")
+    assert worktree.keep_before(wt) == {} and not worktree.unsaved_since(wt, worktree.head(wt))
+
+
+def test_what_the_checkout_had_when_the_worktree_was_made_is_not_kept_again(wt):
+    (wt.home / "a.py").write_text("x = 5\n")
+    two, _ = worktree.create(wt.home, "two")
+    assert worktree.dirty(two) and worktree.keep_before(two) == {}
+
+
+def test_a_link_in_place_of_gits_index_is_not_read(wt, tmp_path):
+    (tmp_path / "key").write_text("secret")
+    index = Path(_git(wt.path, "rev-parse", "--absolute-git-dir")) / "index"
+    index.unlink()
+    index.symlink_to(tmp_path / "key")
+    assert worktree.files_now(wt) == ""

@@ -19,7 +19,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -603,6 +603,7 @@ class Workspace:
     tests_ok_in: dict = field(default_factory=dict)  # {project: its _last_edit when its tests last passed}, in a folder of projects
     edit_reverts: list = field(default_factory=list)  # [{path, why}] edits the harness undid in this task
     steps: runsteps.Steps | None = None     # the files before and after each step of this run
+    before_change: Callable[[], None] | None = None     # called right before each step that may change files
 
     def final_checks(self, project: str = "") -> dict:
         """Only checks from the current edit epoch (plus any checks injected without an epoch). Of one project: its own
@@ -1169,8 +1170,8 @@ class Workspace:
         state = tx.before(p, old) if tx is not None else None
         if self._stopped():
             return "STOPPED by the person, nothing was written."
-        if self.steps is not None and not outside:
-            self.steps.begin(self)      # as late as this: what the person saves while the checks run is theirs
+        if not outside:
+            self._begins()      # as late as this: what the person saves while the checks run is theirs
         # Look again: the person may have saved the file while the card waited, and git may have checked it out into the
         # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
         place, replaced = p.resolve(), f"error: nothing written. The folder of {self.rel(p)} was replaced meanwhile."
@@ -1246,6 +1247,13 @@ class Workspace:
                 diff_snippet = "\nDiff:\n" + "\n".join(ln[:1] + self._masked(p, ln[1:]) for ln in dlines[:12])
         branch_note, self.branch_note = self.branch_note, ""
         return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + diff_snippet + note + branch_note
+
+    def _begins(self) -> None:
+        """Right before a step changes files."""
+        if self.before_change is not None:
+            self.before_change()
+        if self.steps is not None:
+            self.steps.begin(self)
 
     def _no_step(self) -> None:
         """The edit isn't in the file, so there is nothing to take back."""
@@ -1544,8 +1552,8 @@ class Workspace:
                 return NOT_STARTED
             if not approved:
                 return "NOT RUN: the person declined this command. Nothing happened."
-            if self.steps is not None and not isinstance(self.ui.sandbox, ReadOnly):     # that one can't write
-                self.steps.begin(self)
+            if not isinstance(self.ui.sandbox, ReadOnly):     # that one can't write
+                self._begins()
             try:
                 limit = max(1, min(int(timeout or 120), MAX_COMMAND_SECONDS))
             except (TypeError, ValueError):
