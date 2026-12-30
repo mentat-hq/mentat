@@ -542,6 +542,8 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
             entry.update(check=lbl, result=line)
             if status in ("ok", "failed"):  # status is the whole command's: `pytest | tail` ends well with failed tests
                 entry["passed"] = green
+        elif ok and (ran := pr_mod.scripts_run(raw, result)):
+            entry["ran"] = ran
         if (ok or "already exists" in result) and pr_mod.is_pr_create(raw):
             from .facts import pr_url
             entry["url"] = pr_url(result)  # the report links the PR gh really opened
@@ -2154,7 +2156,7 @@ class Agent:
                     self.messages.append({"role": "user", "content": UNFINISHED_NUDGE.format(paths=", ".join(failed))})
                     trip("unfinished_edit")
                     continue
-                left = plan_mod.untouched(self.work_plan, self.actions) if (self.work_plan and self.step is None
+                left = plan_mod.untouched(self.work_plan, self.actions, lambda f: guards.written(self.ws, f, run_t0)) if (self.work_plan and self.step is None
                                                                             and not self.plan) else []
                 if left and not plan_nudged:
                     plan_nudged = True

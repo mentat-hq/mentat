@@ -374,6 +374,7 @@ class RereadGuard:
 
 
 _NAMED_PATH = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,6})(?![\w/])")
+_NAMED_FILE = re.compile(r"(?<![\w./-])([\w-]+(?:\.[\w-]+)*\.[A-Za-z][A-Za-z0-9]{0,5})(?![\w/])")   # without a folder: "write report.md"
 SCOPE_NOTE = ("(Automatic note from mentat, not the person.) The request names {named}, and this edit is to {path}, "
               "which it doesn't name. If {path} isn't needed for what was asked, undo this edit. Don't copy hidden "
               "tests or change unrelated files to make a check pass.")
@@ -382,14 +383,17 @@ SCOPE_NOTE = ("(Automatic note from mentat, not the person.) The request names {
 class ScopeGuard:
     """#311: a worker asked to change bench/selfhost/tasks.py edited plan.py, copied the hidden test into tests/
     and deleted checks from 5 other tasks, and nothing said so. When the request names files, the first edit to
-    each file it doesn't name gets one note. A request that names no files gets none."""
+    each file it doesn't name gets one note. A request that names no files with their folders gets none."""
 
     def __init__(self, task: str) -> None:
         self.named = sorted({m.group(1).lstrip("./") for m in _NAMED_PATH.finditer(task or "")})
+        self.asked = {m.group(1) for m in _NAMED_FILE.finditer(task or "")}
         self.warned: set[str] = set()
 
     def check(self, path: str) -> str:
         p = str(path or "").strip().lstrip("./")
+        if os.path.basename(p) in self.asked:
+            return ""
         if not self.named or not p or p in self.warned or any(p == n or p.endswith("/" + n) or n.endswith("/" + p)
                                                               for n in self.named):
             return ""

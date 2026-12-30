@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, facts, prtext
+from mentat import agent, facts, guards, plan, prtext
 
 # Real bodies mentat (gemma4:12b) wrote on Dec 17.
 PR126 = ("This PR fixes the 'dots' turn rail style to match the amber/spice palette, ensure proper alignment, "
@@ -239,7 +239,7 @@ def test_changed_bullets_two_pass_and_diff_symbols(tmp_path):
 
 
 def test_check_label_anchored_and_check_result_ignores_pipe_ok():
-    for bad in ['grep -r "uicheck"', "ls -F scripts/uicheck", "echo '2 passed' # pytest", "git log"]:
+    for bad in ["python3 -m pytest --version", "pytest --co -q", "ruff --version 2>&1 | head -1", 'grep -r "uicheck"', "ls -F scripts/uicheck", "echo '2 passed' # pytest", "git log"]:
         assert prtext.check_label(bad) == "", bad
     assert prtext.check_label("uv run --group dev pytest -q") == "uv run --group dev pytest -q"
     assert prtext.check_label("/usr/bin/python3 -m pytest -q") == "/usr/bin/python3 -m pytest -q"
@@ -640,7 +640,7 @@ def test_a_branch_name_is_not_a_test_result():
 PIPED = "uv run --group dev pytest -q 2>&1 | tail -5"
 RED = ["FAILED (failures=7, errors=4)", "FAILED (skipped=1, unexpected successes=1)", "3 failed, 42 passed in 7.68s", "== 1 failed, 627 passed, 11 skipped in 86.06s (0:01:26) ==",
        "2 passed, 1 warning, 2 errors in 0.31s", "FAILED tests/test_a.py::test_b - assert 1 == 2", "tests/test_a.py:762: AssertionError",
-       "ERROR: file or directory not found: tests/nope.py", "/usr/bin/python3: No module named pytest", "bash: line 1: pytest: command not found",
+       "ERROR: file or directory not found: tests/nope.py",
        "--- FAIL: TestSum (0.00s)", "FAIL\tshop/cart\t0.01s", "test result: FAILED. 3 passed; 1 failed; 0 ignored", "Tests:       1 failed, 4 passed, 5 total",
        "# fail 2", "Found 3 errors.", "Found 2 errors in 1 file (checked 4 source files)", "Found 5 errors (3 fixed, 2 remaining).",
        "src/a.ts(3,1): error TS2322: no", "✖ 4 problems (1 error, 3 warnings)", "  File \"a.py\", line 3\nSyntaxError: invalid syntax",
@@ -668,7 +668,9 @@ def test_passed_tests_behind_a_pipe_stay_passed(said):
 
 def test_a_cut_off_or_refused_test_run_is_neither_passed_nor_failed(tmp_path):
     for cmd, out in [("pytest -q | head -3", "exit code 0\n......"), ("python -m unittest 2>&1 | grep FAILED", "FAILED (exit code 1)\n"),
-                     ("sed -i s/a/b/ t.py && pytest -q", "error: [fix-arg] NOT RUN: this rewrites t.py in place")]:
+                     ("sed -i s/a/b/ t.py && pytest -q", "error: [fix-arg] NOT RUN: this rewrites t.py in place"),
+                     ("python3 -m pytest -q | tail -3", "exit code 0\n/usr/bin/python3: No module named pytest"),
+                     ("pytest -q", "FAILED (exit code 127)\nbash: line 1: pytest: command not found")]:
         entry = agent.action_entry("run_command", {"command": cmd}, out)
         assert entry["passed"] is None, cmd
         got = facts.gather(tmp_path, [entry])
@@ -693,3 +695,69 @@ def test_reading_a_long_empty_output_is_quick():
     t0 = time.monotonic()
     assert prtext.check_result("exit code 0\n" + "\n" * 8000 + "2 failed in 0.1s") == (False, "2 failed in 0.1s")
     assert time.monotonic() - t0 < 1   # took 1.4 s when blank lines were tried one by one
+
+
+def _run(cmd, out):
+    return agent.action_entry("run_command", {"command": cmd}, out)
+
+
+ONE_RED = "FAILED (exit code 1)\n1 failed, 3 passed in 0.1s"
+
+
+@pytest.mark.parametrize("first, second, said, backed", [
+    ("pytest -q tests/test_a.py", "pytest -x tests/test_a.py", "4 passed in 0.1s", True),
+    ("pytest -q tests/test_a.py", "uv run pytest", "9 passed in 0.1s", True),
+    ("cd a && pytest -q", "cd a && pytest", "4 passed in 0.1s", True),
+    ("pytest -q", "pytest -q", "4 passed in 0.1s", True),
+    ("pytest -q", "pytest -q", "1 passed in 0.1s", False),
+    ("pytest -q", "pytest -q", "1 passed, 3 deselected in 0.1s", False),
+    ("cd a && pytest -q", "cd b && pytest -q", "4 passed in 0.1s", False),
+    ("pytest -q", "pytest", "1 passed in 0.1s", False),                    # fewer than before
+    ("pytest -q", "pytest --sw", "1 passed, 3 deselected in 0.1s", False),
+    ("pytest -q", "pytest --fixtures", "tmp_path", False),
+    ("pytest -q", "python -m unittest", "Ran 9 tests in 0.1s\n\nOK", False),
+    ("pytest -q", "pytest -k lots", "4 passed in 0.1s", False),
+    ("pytest -q tests/test_a.py", "pytest tests/test_b.py", "4 passed in 0.1s", False),
+    ("cd a && pytest -q", "cd b && pytest", "4 passed in 0.1s", False),
+    ("cd a && pytest -q", "cd a && cd b && pytest", "4 passed in 0.1s", False),
+    ("pytest -q", "(cd sub && pytest)", "4 passed in 0.1s", False),
+    ("pytest -q", "uv run --directory sub pytest", "4 passed in 0.1s", False),
+    ("ruff check .", "pytest", "4 passed in 0.1s", False)])
+def test_a_later_pass_stands_for_a_failure_of_the_same_tests_only(tmp_path, first, second, said, backed):
+    red, green = _run(first, ONE_RED), _run(second, "exit code 0\n" + said)
+    got = facts.gather(tmp_path, [red, green])
+    assert (facts.unbacked("All tests pass.", got) == "") is backed, got["checks"]
+    assert facts.unbacked("All tests pass.", facts.gather(tmp_path, [green, red]))
+
+
+def test_a_missing_test_tool_is_no_red_check(tmp_path):
+    gone = _run("python3 -m pytest -q", "FAILED (exit code 1)\n/usr/bin/python3: No module named pytest")
+    assert facts.unbacked("All tests pass.", facts.gather(tmp_path, [gone]))
+    assert facts.unbacked("All tests pass.", facts.gather(tmp_path, [gone, _run("python3 -m unittest", "exit code 0\nRan 4 tests in 0.1s\n\nOK")])) == ""
+    # the tests themselves printed it: they did run, and failed
+    assert _run("pytest -q", "FAILED (exit code 1)\nsh: 1: gs: not found\n2 failed in 0.12s")["passed"] is False
+    assert _run("pytest -q | head -20", "exit code 0\nsh: 1: gs: not found\ntests/test_a.py:12: AssertionError")["passed"] is False
+
+
+def test_a_planned_file_that_a_command_wrote_is_not_untouched(tmp_path):
+    p = plan.Plan(["report.md", "old.py"], [], ["write"])
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()))
+    proj = tmp_path
+    def left(since=60, names=p):
+        return plan.untouched(names, [], lambda f: guards.written(a.ws, f, time.time() - since))
+    (proj / "report.md").write_text("91.2")
+    (proj / "old.py").write_text("x = 1")
+    os.utime(proj / "old.py", (1, 1))
+    assert plan.untouched(p, []) == ["report.md", "old.py"] and left() == ["old.py"]
+    sub = tmp_path / "one"   # a project in a folder of projects, as a new worktree: every file is new, none is changed
+    sub.mkdir()
+    (sub / "b.py").write_text("x = 1")
+    def git(*args, **env):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=sub, check=True, capture_output=True, env={**os.environ, **env})
+    git("init"), git("add", "."), git("commit", "-m", "x", GIT_COMMITTER_DATE="2020-01-01T00:00:00Z")
+    one = plan.Plan(["one/b.py"], [], ["write"])
+    assert left(names=one) == ["one/b.py"]
+    (sub / "b.py").write_text("x = 2")
+    assert left(names=one) == []
+    git("commit", "-am", "y")
+    assert left(names=one) == []

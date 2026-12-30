@@ -164,6 +164,31 @@ def _branches(root: Path, actions: list[dict]) -> dict:
     return {"branch": "`, `".join(dict.fromkeys(names)), "upstream": upstream, "unpushed": unpushed}
 
 
+def _place(command: str) -> str | None:
+    """The folder a command starts in, None when it may go on to another one."""
+    if len(re.findall(r"\b(?:cd|pushd)\s", command)) > 1 or re.search(r"\bpushd\s|\(\s*cd\s|--(?:directory|project|rootdir)\b|\s-C\s", command):
+        return None
+    m = re.search(r"\bcd\s+(\S+)", command)
+    return m.group(1) if m else ""
+
+
+def _targets(label: str) -> list[str] | None:
+    """What a pytest command tests, filters included, None when it is another command."""
+    m = re.search(r"\bpytest\b(.*)", label)
+    return sorted(w for w in re.sub(r"(-[km])\s+", r"\1=", m.group(1)).split() if w not in ("-q", "-v", "-vv", "-x", "-s", "2>&1")
+                  and not w.startswith("--tb")) if m else None
+
+
+def _again(before: tuple[str, str | None, str], now: tuple[str, str | None, str]) -> bool:
+    """now is the failed run before once more: the same tests in the same folder, or all of them, and at least as many."""
+    (a, there, red), (b, here, green) = before, now
+    x, y = _targets(a), _targets(b)
+    n = re.search(r"(\d+) passed", green)
+    if x is None or y is None or here is None or there != here or not n or "deselected" in green:
+        return False
+    return (not y or x == y) and int(n.group(1)) >= max(1, sum(map(int, re.findall(r"(\d+) (?:passed|failed|errors?)\b", red))))
+
+
 def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] | None = None,
            reverts: list[dict] | None = None, asked: str = "") -> dict:
     """Everything the report may state, from the action log, the undo list, the files on disk and git."""
@@ -189,6 +214,7 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
     reverted = list(reverts or []) or [{"path": a.get("what"), "why": ""} for a in actions if a.get("kind") == "edit"
                                        and str(a.get("detail", "")).startswith("REVERTED")]
     checks: dict[str, tuple[bool, str]] = {}
+    ran_in: dict[str, str | None] = {}
     not_run: dict[str, str] = {}   # mentat's own checks that could not run (#827), and test runs whose end was cut off
     for a in actions:
         if a.get("kind") != "command":
@@ -201,7 +227,13 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
             if how is None:
                 not_run[label] = str(a.get("result") or prtext.UNSEEN)
             else:
-                checks[label] = (how, str(a.get("result") or a.get("detail", "")))
+                line = str(a.get("result") or a.get("detail", ""))
+                if how and not what.startswith("check: "):
+                    checks = {k: v for k, v in checks.items() if v[0] or not _again((k, ran_in.get(k), v[1]), (label, _place(what), line))}
+                    if label in checks and not checks[label][0] and _targets(label) is not None:   # the same words, but elsewhere or fewer tests
+                        checks[f"{label} (before)"] = checks[label]
+                checks[label] = (how, line)
+                ran_in[label] = _place(what)
         elif what.startswith("check: ") and a.get("status") in ("declined", "unfinished"):
             not_run[label] = str(a.get("detail", ""))
     git = {"commits": len(_ok(actions, GIT + r"\s+commit\b")), "pushes": len(_ok(actions, GIT + r"\s+push\b")),

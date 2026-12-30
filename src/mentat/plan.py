@@ -187,11 +187,12 @@ def needs_plan(path: Path, tool: str = "", args: dict | None = None) -> bool:
         return False
 
 
-def untouched(plan: Plan, actions: list[dict]) -> list[str]:
-    """Planned files with no successful edit in this run."""
+def untouched(plan: Plan, actions: list[dict], written=lambda name: False) -> list[str]:
+    """Planned files that this run neither edited nor had a command write (written)."""
     ok = {str(a.get("what")) for a in actions or [] if a.get("kind") == "edit" and a.get("status") == "ok"}
     norm = {Path(x).as_posix().removeprefix("./") for x in ok}
-    return [f for f in plan.files if Path(f).as_posix().removeprefix("./") not in norm]
+    left = [f for f in plan.files if Path(f).as_posix().removeprefix("./") not in norm]
+    return [f for f in left if not written(f)]
 
 
 # ---------- coverage: does the plan carry every point the person listed? ----------
