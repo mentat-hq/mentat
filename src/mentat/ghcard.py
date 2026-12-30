@@ -20,6 +20,7 @@ _TAKES = {"pr create": "title=t body=b base=B head=H label=l assignee=a reviewer
 _ALONE = {"pr create": "draft=d", "pr merge": "squash=s merge=m rebase=r auto= delete-branch=d", "pr close": "delete-branch=d"}
 _LISTS = re.compile(r"((add|remove)-)?(label|assignee|reviewer)")
 _KINDS = {"squash": "Squash and merge", "merge": "Merge", "rebase": "Rebase and merge"}
+_OPEN = ("QUEUED", "IN_PROGRESS", "PENDING", "WAITING", "REQUESTED", "EXPECTED")
 WIDE, ROWS = 66, 90  # signs in a line of the card, and 5 pages of it
 # Signs that take no room, or show none, beside those that unicodedata names
 _BLANK = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0d\uffa0\U000e0000-\U000e0fff]")
@@ -181,9 +182,16 @@ def _card(words: list[str], one: dict[str, str], lists: dict[str, list[str]], pl
 
 def _facts(now: dict) -> dict:
     """The newest run of each check, as GitHub counts them, and which commits go in."""
-    last = {(c.get("workflowName"), c.get("name") or c.get("context")): c for c in sorted(now["statusCheckRollup"] or [], key=lambda c: c.get("startedAt") or "")}
-    ends = [(c.get("conclusion") or c.get("status") or c.get("state") or "").upper() for c in last.values()]
-    good, open_ = sum(x in ("SUCCESS", "NEUTRAL", "SKIPPED") for x in ends), sum(x in ("QUEUED", "IN_PROGRESS", "PENDING", "WAITING", "REQUESTED", "EXPECTED") for x in ends)
+    end = lambda c: (c.get("conclusion") or c.get("status") or c.get("state") or "").upper()
+
+    def began(c: dict) -> tuple[bool, str, bool]:
+        """A run that waits has no start, which gh writes as the year 1: it is the newest, not the oldest."""
+        start = "" if (c.get("startedAt") or "").startswith("0001-") else c.get("startedAt") or ""
+        return end(c) in _OPEN and not start, start, end(c) in _OPEN
+
+    last = {(c.get("workflowName"), c.get("name") or c.get("context")): c for c in sorted(now["statusCheckRollup"] or [], key=began)}
+    ends = [end(c) for c in last.values()]
+    good, open_ = sum(x in ("SUCCESS", "NEUTRAL", "SKIPPED") for x in ends), sum(x in _OPEN for x in ends)
     n = len(now["commits"])
     return {"commits": f"{n}{' or more' if n >= 100 else ''} commit{'s' * (n != 1)}, up to {now['headRefOid'][:7]}",
             "checks": f"{good} of {len(ends)} checks passed" + (f", {open_} not done" if open_ else "") if ends else "",
