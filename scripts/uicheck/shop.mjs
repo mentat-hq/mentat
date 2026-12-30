@@ -34,14 +34,14 @@ def total(items):
 ` };
 
 /** Opens mentat on the shop with an empty chat. Its files are changed only by what is done with what comes back. */
-export async function openShop({ model, files = {}, turns = TURNS }) {
+export async function openShop({ model, files = {}, turns = TURNS, env: more = {} }) {
   const home = path.join(temp, "home"), shop = path.join(home, "shop"), str = JSON.stringify;
   fs.mkdirSync(shop, { recursive: true });
   for (const [name, text] of Object.entries({ ...FILES, ...files })) fs.writeFileSync(path.join(shop, name), text);
   const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: shop });
   git("init", "-q", "-b", "main"); git("add", "."); git("commit", "-qm", "start");
   const url = await fakeModel({ model, default: "Done.", turns });
-  const env = pageHome(ROOT, home, shop, { model, orchestrator: false, workerWorktrees: false, autoChecks: false }, url);
+  const env = { ...pageHome(ROOT, home, shop, { model, orchestrator: false, workerWorktrees: false, autoChecks: false }, url), ...more };
   const web = start(python(ROOT), anyPort(shop), env), { cdp, run } = await (await browser()).open(await address(web));
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1200, height: 675, deviceScaleFactor: 2, mobile: false });
   const look = (scheme, motion) => cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: motion }] });

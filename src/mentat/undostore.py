@@ -95,17 +95,18 @@ class Store:
         finally:
             db.close()      # without a COMMIT all of it is taken back
 
-    def take(self, label: str = "", within: float | None = None) -> int:
+    def take(self, label: str = "", within: float | None = None, since: int | None = None) -> int:
         """Keep the files as they are now. The state's number: the time in ms, so none ever comes twice.
         `within`: seconds of reading after which it gives up, for a slow disk, such as a Windows drive seen from WSL. What it
-        has read by then is kept, so the next try gets further."""
+        has read by then is kept, so the next try gets further.
+        `since`: the state before this one, in the same run. Of a folder in it that is marked as a cache by now, the names from then are still kept."""
         if within is None:
-            return self._take(label, 30, float("inf"))
+            return self._take(label, 30, float("inf"), since)
         with contextlib.suppress(OSError):
             if 0 <= time.time() - self._slow.stat().st_mtime < REST:
                 raise TooSlow
         try:
-            return self._take(label, within / 2, within)
+            return self._take(label, within / 2, within, since)
         except TooSlow:
             self.rest()
             raise
@@ -120,10 +121,10 @@ class Store:
             self._slow.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             self._slow.touch(mode=0o600)
 
-    def _take(self, label: str, wait: float, within: float) -> int:
+    def _take(self, label: str, wait: float, within: float, since: int | None) -> int:
         with self._db(wait) as db:
             start = time.monotonic()
-            top = _Scan(db, self.root, start + within).top
+            top = _Scan(db, self.root, start + within, since).top
             self.took = time.monotonic() - start
             n = max(int(time.time() * 1000), 1 + (db.execute("SELECT max(n) FROM state").fetchone()[0] or 0))
             db.execute("INSERT INTO state VALUES(?, ?, ?)", (n, label[:200], top))      # without a top it only says how old its pieces are
@@ -150,36 +151,44 @@ class Store:
         with self._db(wait) as db:
             return _changed(db, a, b)
 
-    def back(self, a: int, b: int) -> Back:
+    def back(self, a: int, b: int, later: dict[str, tuple[Entry | None, Entry | None]] | None = None) -> Back:
         """Undo what happened between state a and state b. A file that is no longer as in b was changed by someone since and
         stays. Each file changes in one step, so after a crash the same call finishes the work. What the run took out of a folder
-        that isn't kept goes too, so whoever calls this keeps state b for a way forward."""
-        got = Back()
+        that isn't kept goes too, so whoever calls this keeps state b for a way forward.
+        `later`: one dict for all steps that go back one after the other. It gets what a step did to a file that wasn't kept before
+        it, so that an earlier step, which has a copy, still knows the file as the run's own."""
+        got, later = Back(), {} if later is None else later
         with self._db() as db:
             pairs = _changed(db, a, b)
             top = os.open(self.root, _DIR)
             try:
                 got.unsaved += _moved(top, pairs)
-                gone = sorted((p for p, (was, now) in pairs.items() if now and (not was or was[1] != now[1])), reverse=True)
+                gone = sorted((p for p, (was, now) in pairs.items() if now and (not was or was[1] != now[1] and now[1] != "x")), reverse=True)
                 first = set(gone)
                 for e in itertools.chain.from_iterable(pairs.values()):
                     if e and e[1] == "f":
                         _piece(db, e[3])    # a damaged copy shows before anything is changed or deleted
                 for p in gone:              # what is inside a folder comes before it
-                    self._one(db, top, p, None, pairs[p][1], pairs[p][0], got)
+                    self._one(db, top, p, None, pairs[p][1], pairs[p][0], got, later)
                 for p in sorted(pairs):     # and here after it
                     was, now = pairs[p]
                     if was:
-                        self._one(db, top, p, was, None if p in first else now, was, got)
+                        self._one(db, top, p, was, None if p in first else now, was, got, later)
+                for p, (was, now) in pairs.items():
+                    if was and was[1] == "x":
+                        later[p] = (was, later[p][1] if p in later and later[p][0] == now else now)
             finally:
                 os.close(top)
         got.kept, got.unsaved = (list(dict.fromkeys(x)) for x in (got.kept, got.unsaved))
         got.done = sorted(set(got.done) - set(got.kept) - set(got.unsaved))
         return got
 
-    def _one(self, db: sqlite3.Connection, top: int, path: str, new: Entry | None, old: Entry | None, end: Entry | None, got: Back) -> None:
+    def _one(self, db: sqlite3.Connection, top: int, path: str, new: Entry | None, old: Entry | None, end: Entry | None, got: Back, later: dict) -> None:
         """Make this path `new` if it is `old` now. `end`: how it is once all is done, which it may be already."""
-        if "x" in (x[1] for x in (new, old, end) if x):
+        big = old and old[1] == "x"     # not kept after the step, but maybe before it
+        if big and new and (then := later.get(path)) and then[0] == old and (not then[1] or then[1][1] != "d"):
+            old = then[1]
+        if "x" in (x[1] for x in (new, end) if x) or big and (not new or new[1] == "d"):
             got.unsaved.append(path)
             return
         name = os.path.basename(path)
@@ -212,7 +221,9 @@ class _Scan:
     """Walks the project and keeps every file and folder that isn't kept yet. Folders are opened one inside the other and no
     link is followed: a program can put one in the place of a folder at any moment."""
 
-    def __init__(self, db: sqlite3.Connection, root: Path, until: float):
+    def __init__(self, db: sqlite3.Connection, root: Path, until: float, since: int | None = None):
+        row = since and db.execute("SELECT top FROM state WHERE n=?", (since,)).fetchone()
+        self.since = row[0] if row else ""
         self.until, self.top = until, ""       # no top: there was no time for all of it
         self.db, self.files, self.bytes, self.waiting = db, 0, 0, 0
         self.known = dict(db.execute("SELECT id, hash FROM seen").fetchall())
@@ -234,11 +245,22 @@ class _Scan:
             db.executemany("DELETE FROM seen WHERE id=?", [(i,) for i in self.known.keys() - self.now.keys()])
         db.executemany("INSERT OR REPLACE INTO seen VALUES(?, ?)", self.now.items() - self.known.items())
 
-    def _folder(self, fd: int, at: str) -> list[Entry]:
+    def _then(self, at: str) -> set[str] | None:
+        """What was kept of this folder in the state `since`. None: it isn't in there."""
+        h = self.since
+        for part in at.split("/")[:-1]:
+            h = next((e[3] for e in json.loads(_piece(self.db, h)) if e[0] == part and e[1] == "d"), "") if h else ""
+        return {e[0] for e in json.loads(_piece(self.db, h)) if e[1] != "x"} if h else None
+
+    def _folder(self, fd: int, at: str, cache: bool = False) -> list[Entry]:
         with os.scandir(fd) as found:
             names = sorted(e.name for e in found)
-        if at and "CACHEDIR.TAG" in names:      # how a program marks a folder that it can make again
-            return [[".", "x", 0, 0, 0]]
+        then = None
+        if at and (cache or "CACHEDIR.TAG" in names):      # how a program marks a folder that it can make again
+            if (then := self._then(at)) is None:
+                return [[".", "x", 0, 0, 0]]
+            cache = True
+            then.add("CACHEDIR.TAG")
         out: list[Entry] = []
         for name in names:
             if time.monotonic() > self.until:
@@ -256,23 +278,23 @@ class _Scan:
                     with contextlib.suppress(OSError):
                         os.unlink(name, dir_fd=fd)
                 continue
-            if name in _SKIP or path == ".mentat/worktrees":
+            if name in _SKIP or path == ".mentat/worktrees" or then is not None and name not in then:
                 out.append([name, "x", s.st_ino, 0, 0])
             elif stat.S_ISDIR(s.st_mode):
-                out.append(self._inner(fd, name, path, s))
+                out.append(self._inner(fd, name, path, s, cache))
             elif link:
                 out.append([name, "l", link])
             else:
                 out.append(self._file(fd, name, s))
         return out
 
-    def _inner(self, fd: int, name: str, path: str, s: os.stat_result) -> Entry:
+    def _inner(self, fd: int, name: str, path: str, s: os.stat_result, cache: bool) -> Entry:
         try:
             inner = os.open(name, _DIR, dir_fd=fd)
         except OSError:
             return [name, "x", s.st_ino, 0, 0]
         try:
-            entries = self._folder(inner, path + "/")
+            entries = self._folder(inner, path + "/", cache)
         finally:
             os.close(inner)
         return [name, "x", s.st_ino, 0, 0] if entries == [[".", "x", 0, 0, 0]] else [name, "d", stat.S_IMODE(s.st_mode) & 0o777, entries]
@@ -353,10 +375,11 @@ def _now(fd: int, name: str) -> Entry | None:
         if stat.S_ISLNK(s.st_mode):
             return [name, "l", os.readlink(name, dir_fd=fd)]
         if stat.S_ISREG(s.st_mode) and s.st_size <= MOST_FILE:
-            return [name, "f", mode, hashlib.sha256(_read(fd, name)[0]).hexdigest()]
+            with contextlib.suppress(PermissionError):
+                return [name, "f", mode, hashlib.sha256(_read(fd, name)[0]).hexdigest()]
     except FileNotFoundError:
         return None
-    return [name, "x", 0, 0, 0]
+    return [name, "x", s.st_ino, s.st_size, s.st_mtime_ns]
 
 
 def _open_dir(top: int, path: str) -> int:

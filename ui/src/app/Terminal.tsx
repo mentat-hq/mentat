@@ -43,6 +43,9 @@ export function hideTerminal(): void { if (shown()) turn(false); }
 /** away: it goes when it is there. Else only when the keyboard is in it. */
 export function turnTerminal(away = false): void {
   if (shown() && (away || inTerminal())) { hideTerminal(); return; }
+  openTerminal();
+}
+export function openTerminal(): void {
   if (!shown()) turn(true);
   void open().then(focusTerminal);
 }
@@ -195,9 +198,10 @@ export function mountTerminal(): void {
   });
   hear("term_note", (m) => { if (typeof m.text === "string") say({ note: m.text }); });
   hear("term_push", (m) => {
-    if (asking || typeof m.text !== "string") return;
+    const answer = (yes: boolean): void => post({ type: "term_push", turn: its, yes: yes ? m.id : "" });  // a typed push waits for the no, too
+    if (asking || typeof m.text !== "string") { answer(false); return; }
     asking = true;
-    void confirm(m.text, "Push", "tick", m.calm === true).then((yes) => { asking = false; if (yes) post({ type: "term_push", turn: its, yes: m.id }); focusTerminal(); });
+    void confirm(m.text, "Push", "tick", m.calm === true).then((yes) => { asking = false; answer(yes); focusTerminal(); });
   });
   hear("term_runs", (m) => {
     if (asking || typeof m.text !== "string") return;

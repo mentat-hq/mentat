@@ -227,10 +227,11 @@ def put(version: str, sha256: str, running: str, was: str = "") -> None:
                         starter and starter.forget()  # the older one makes its own app entries, maybe under other names
 
 
-def settle(was: str) -> int:
+def settle(was: str, asks: bool = True) -> int:
     """The new one finishes its own install, such as its app entry and its page, and notes what it replaced (a `mark`, or "-").
-    After a step back that is the newer one: it changes no note, but an older release would guess without it. Its exit code. OSError if it doesn't start."""
-    return subprocess.run([str(command() or "mentat"), "update", "--ext-only"], env={**os.environ, FROM: was}).returncode
+    After a step back that is the newer one: it changes no note, but an older release would guess without it. Its exit code. OSError if it doesn't start.
+    asks: false where nobody can answer a question."""
+    return subprocess.run([str(command() or "mentat"), "update", "--ext-only"], stdin=None if asks else subprocess.DEVNULL, env={**os.environ, FROM: was}).returncode
 
 
 # ---------- the way back ----------
@@ -310,3 +311,17 @@ def gone_back_from() -> str:
 def left(version: str) -> None:
     """`version` was gone back from."""
     _write(left=version)
+
+
+def good(version: str) -> None:
+    """`version` has shown its page: from now on the window for when it doesn't start offers no way back. Settings still does."""
+    if before(version) and not was_good(version):  # one that is only tried, or a checkout, is not the one that the note is about
+        with contextlib.suppress(OSError):
+            (folder() / "good").write_text(version)
+
+
+def was_good(version: str) -> bool:
+    try:
+        return (folder() / "good").read_text() == version
+    except (OSError, ValueError):
+        return False

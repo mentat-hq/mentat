@@ -28,3 +28,5 @@ packages = ["src/mentat"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+tmp_path_retention_count = 1  # /tmp is often in memory, and three whole runs took half of the files that it may hold
+tmp_path_retention_policy = "failed"

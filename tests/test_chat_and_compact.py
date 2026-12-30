@@ -81,6 +81,61 @@ def test_a_summary_that_fails_leaves_the_chat_as_it_was(tmp_path, monkeypatch):
     assert a.messages == before and _filed(tmp_path) == []
 
 
+def _replies(a, monkeypatch, *replies):
+    left, asked = list(replies), []
+    monkeypatch.setattr(a, "chat", lambda: (asked.append(a.think_off), left.pop(0))[1])
+    return asked
+
+
+def test_an_empty_summary_is_asked_for_again_without_thinking(tmp_path, monkeypatch):
+    a = _agent(tmp_path, monkeypatch)
+    _chat(a, "fix the login")
+    a._task_idx = 1
+    asked = _replies(a, monkeypatch, {"content": "", "thinking": "hm " * 50, "done_reason": "length"}, {"content": "- did it"})
+    assert a.compact(quiet=True) == "- did it" and asked == [False, True] and not a.think_off
+    assert "- did it" in a.messages[a._task_idx]["content"]
+
+
+@pytest.mark.parametrize("second", ["", "- half a sum"])
+def test_a_run_goes_on_with_its_own_record_when_the_summary_is_missing_or_cut(tmp_path, monkeypatch, second):
+    # Dec 28: two of three summaries of a run came back empty and it went on with "(no summary)".
+    a = _agent(tmp_path, monkeypatch)
+    _chat(a, "fix the login")
+    a._task_idx = 1
+    a.actions = [{"kind": "edit", "what": "login.py", "status": "ok"},
+                 agent.action_entry("run_command", {"command": "pytest -q | tail -3"}, "exit code 0\n2 failed, 1 passed in 0.1s")]
+    _replies(a, monkeypatch, {"content": ""}, {"content": second, "done_reason": "length"})
+    a.compact(quiet=True)
+    task = a.messages[a._task_idx]["content"]
+    assert "(no summary)" not in task and second in task
+    assert "Files changed with the edit tools: login.py" in task and "Last check: pytest -q | tail -3: 2 failed, 1 passed in 0.1s" in task
+
+
+def test_a_cut_off_summary_is_kept_when_asking_again_fails(tmp_path, monkeypatch):
+    a = _agent(tmp_path, monkeypatch)
+    _chat(a, "fix the login")
+    a._task_idx = 1
+    left = [{"content": "- half a sum", "done_reason": "length"}]
+
+    def chat():
+        if left:
+            return left.pop()
+        raise RuntimeError("bad request")
+    monkeypatch.setattr(a, "chat", chat)
+    assert a.compact(quiet=True).startswith("- half a sum\n\nFrom mentat's own record") and not a.think_off
+
+
+@pytest.mark.parametrize("second", [{"content": " "}, {"content": "- half a sum", "done_reason": "length"}])
+def test_a_chat_is_not_emptied_for_an_empty_or_cut_off_summary(tmp_path, monkeypatch, second):
+    a = _agent(tmp_path, monkeypatch)
+    _chat(a, "fix the login")
+    before = [dict(m) for m in a.messages]
+    _replies(a, monkeypatch, {"content": ""}, second)
+    with pytest.raises(RuntimeError, match="stays as it was"):
+        a.compact()
+    assert a.messages == before and _filed(tmp_path) == []
+
+
 def test_a_condensed_chat_that_is_emptied_is_named_by_its_next_message(tmp_path, monkeypatch):
     a = _agent(tmp_path, monkeypatch)
     _chat(a, "fix the login")

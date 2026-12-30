@@ -1,4 +1,5 @@
 """The release notes: the files in notes/, and what scripts/release_notes.py makes of them."""
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -56,9 +57,16 @@ def test_the_text_of_a_release():
     assert rn.text([], pulls, LIST, set()).startswith("### Changed\n- Dark cards (#1)\n- A refactor (#3)\n- Half done (#5)\n\n<details>")
 
 
-def test_a_new_feature_says_where_it_is():
+def test_a_new_feature_has_a_place_that_the_page_knows():
+    """What's new inside mentat opens it: ui/src/app/places.ts."""
+    raw = (ROOT / "ui/src/app/places.ts").read_text(encoding="utf-8")
+    known, exact = (set(re.findall(r'^ *"([a-z-]+)":|(?<=[{,] )"([a-z-]+)":', part, re.M)) for part in raw.split("export const EXACT"))
+    known, exact = ({a or b for a, b in found} for found in (known, exact))
+    assert {"terminal", "chart"} <= known <= rn.places().keys() and "terminal-find" in exact
     notes = {p.stem: rn.parse(p.read_text(encoding="utf-8")) for p in FILES}
     assert [t for t, n in notes.items() if n.kind == "new" and not n.where] == [], "a new feature needs `where:` (notes/README.md)"
+    assert {n.where for n in notes.values() if n.where} <= known, "places.ts says how to open it, or that it has no place"
+    assert exact <= notes.keys()
 
 
 def test_all_words_for_the_page():

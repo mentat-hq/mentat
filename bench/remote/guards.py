@@ -19,6 +19,7 @@ Pure functions only (no vastai, no ssh) so tests drive them; vast.py does the I/
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 # Until a tier has measured runs. Setup = rent to first task (boot, apt, Ollama, model pull, uv sync, load).
@@ -46,6 +47,18 @@ def finished_a_run(folder: Path) -> bool:
     """A decision test's rows, as far as they were copied from the box."""
     rows = folder / "rows.jsonl"  # there, but empty, from the start
     return rows.exists() and bool(rows.read_text(errors="replace").strip())
+
+
+def kept(folder: Path) -> set[str]:
+    """What a decision test needs to go on, on another box: its table, its start and the folders of the runs in the table."""
+    done = set()
+    for line in (folder / "rows.jsonl").read_text(errors="replace").splitlines():
+        try:
+            done.add(int(json.loads(line)["n"]))
+        except (ValueError, LookupError, TypeError, OverflowError, RecursionError):  # cut off, or a line that marks a pair as void
+            continue
+    return {"rows.jsonl", "start.json", "plan.py"} | {
+        f.name for f in folder.iterdir() if (m := re.match(r"(\d+)-", f.name)) and int(m[1]) in done}
 
 
 def _infer_suite(meta: dict, task_ids: list[str]) -> str:

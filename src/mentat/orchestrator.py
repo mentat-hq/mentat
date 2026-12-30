@@ -28,7 +28,7 @@ from . import private
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import badcalls, ctxguard, llm, rewind, sietch, skipped, sources, typedanswer
+from . import badcalls, churn, ctxguard, guards, llm, rewind, sietch, skipped, sources, typedanswer
 from .checks import deadline_low
 from .toolfmt import CALL_TAGS, _bad_tool_call
 from .workspace import diff_from_undo
@@ -134,6 +134,8 @@ def _stopped(note: str) -> bool:
 
 def _stop_reason(note: str) -> str:
     m = re.match(r"\s*Stopped after (\d+) steps", str(note or ""))
+    if str(note or "").lstrip().startswith(churn.STILL_LEAD):
+        return "its tests kept failing with nothing changed"
     return f"it hit the {m.group(1)}-step limit" if m else "it got stuck repeating itself"
 
 
@@ -173,22 +175,29 @@ def merging(root) -> bool:
 def stuck_on_file(actions: list[dict]) -> tuple[str, int, str] | None:
     """(file, edits, last failure) when the worker has edited one file STUCK_EDITS times since a check last
     passed. Dec 18: the PR 215 review run made ~20 edits to agent.py chasing damage it had caused, and #122's
-    benchmark run 18 replace_in_file calls to checks.py, both until the time ran out."""
+    benchmark run 18 replace_in_file calls to checks.py, both until the time ran out.
+    Work without tests: a clean run of the edited script counts as a passing check (Dec 28: a worker that built its
+    script up edit by edit, running it in between, was restarted at the 10th)."""
     counts: dict[str, int] = {}
+    since_green: dict[str, int] = {}   # clean runs don't start this one again: without tests it can't go on forever
     failure = ""
     for a in actions:
         if a.get("kind") == "command":
             what = str(a.get("what", ""))
             is_check = bool(a.get("check") or pr_mod.check_label(what.removeprefix("check: ")))
-            if is_check and a.get("status") == "ok":
-                counts, failure = {}, ""
-            elif (is_check or what.startswith("check: ")) and a.get("status") in ("failed", "timed out"):
-                failure = f"{what}: {a.get('detail') or 'failed'}"
+            how = pr_mod.passed(a)
+            if is_check and how:
+                counts, since_green, failure = {}, {}, ""
+            elif not failure and a.get("ran"):  # its script works; with a red check since the last green one that proves nothing
+                counts = {p: n for p, n in counts.items() if os.path.basename(p) not in a["ran"]}
+            elif (is_check or what.startswith("check: ")) and how is False and a.get("status") in ("ok", "failed", "timed out"):
+                failure = f"{what}: {(a.get('result') if a.get('status') == 'ok' else '') or a.get('detail') or 'failed'}"
         elif a.get("kind") == "edit" and a.get("status") == "ok":
             path = str(a.get("what", ""))
             counts[path] = counts.get(path, 0) + 1
-            if counts[path] >= STUCK_EDITS:
-                return path, counts[path], failure
+            since_green[path] = since_green.get(path, 0) + 1
+            if counts[path] >= STUCK_EDITS or since_green[path] >= 3 * STUCK_EDITS:
+                return path, since_green[path], failure
     return None
 RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |that )?(?:last )?step again|"
                          r"do (?:it|that) again|you(?:'re| are) (?:stuck|hung))\b", re.I)
@@ -1554,7 +1563,7 @@ class Orchestrator:
         summary = "fedaykin's report: " + str(summary or "")
         if not self.was_cancelled or not self.actions:
             return summary
-        done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})" for a in self.actions[-12:])
+        done = "; ".join(map(guards.did, self.actions[-12:]))
         return f"{summary}\n{self._where_stopped()}Already done before the stop: {done}"
 
     def _where_stopped(self, with_plan: bool = True) -> str:
@@ -1683,7 +1692,8 @@ class Orchestrator:
             restarting = self._restart_note is not None
             conductor_killed = bool(cancelled and self.stop_reason and self.stop_reason != "asked in chat")
             dirty_stop = _dirty_stop(str(summary or ""), worker)
-            self._last_worker_dirty = dirty_stop
+            # Not with red tests and no progress: a fresh worker would look at them for as long again, so the person hears it now.
+            self._last_worker_dirty = dirty_stop and not str(summary).startswith(churn.STILL_LEAD)
             errored = (not worker_ok) or dirty_stop or str(summary or "").startswith(("error:", "NOT finished:"))
             # #575: never checkpoint watchdog-killed, restarted, or errored/unfinished workers; keep their edits
             # uncommitted so a restarted/retry worker sees them in `git status` and `git diff`.
@@ -1741,8 +1751,7 @@ class Orchestrator:
         return summary, plan
 
     def _restart_brief(self, request: str, note: str, step: bool = False) -> str:
-        done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})"
-                         for a in self.actions[-12:]) or "nothing yet"
+        done = "; ".join(map(guards.did, self.actions[-12:])) or "nothing yet"
         base_hint = (f" and `git diff {self.worktree.base}..HEAD`"
                      if isinstance(self.worktree, worktree_mod.Worktree) and self.worktree.base else
                      " (both in each project's own folder)" if self.worktree is not None else "")

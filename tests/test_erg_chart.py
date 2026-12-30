@@ -58,7 +58,7 @@ def test_no_difference_is_said_without_a_star(ask):
 
 
 def test_one_group_left(ask):
-    assert ask(chart="compare", y="hardness_N", group="press", where=[["press", "=", "P1"]]).startswith("There is nothing to compare: only P1 is left.")
+    assert ask(chart="compare", y="hardness_N", group="press", where=[["press", "=", "P1"]]).startswith("This covers only the rows with press = P1. There is nothing to compare: only P1 is left.")
 
 
 def test_scatter(ask):
@@ -450,3 +450,8 @@ def test_two_months_do_not_stand_for_thirty_lots(of):
     rows = [(t, f"{t}{k}", f"2026-{3 + (2 * k + n) // 30:02}-{(2 * k + n) % 30 + 1:02}", round(level + r.gauss(0, .3), 3)) for t in "ABC" for k in range(30) for level in [r.gauss(20 + (t == "C"), 1)] for n in (0, 0, 1, 1)]
     said = of(_made("tool,lot,at,y", rows), x="at")
     assert said.head.startswith("C runs ") and said.count.endswith("90 points") and "within" not in said.test.test
+
+
+def test_the_rows_kept_in_one_line():
+    told = spec.told([["day", "<", "2026-02-01"], ["a\nb", "in", list(range(9))], ["ok", "=", True], ["name", "!=", "x" * 90]])
+    assert told == f"day < 2026-02-01 and a b = 0 or 1 or 2 or 3 or 4 or 5 or 3 more and ok = true and name != {'x' * 60}"

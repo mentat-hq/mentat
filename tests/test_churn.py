@@ -1,5 +1,11 @@
 """No-progress guards (src/mentat/churn.py): repeated searches (#159) and re-reads of masked output (#160)."""
-from mentat import agent, churn
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from mentat import agent, churn, trace
 from test_agent import FakeUI
 from test_switches import _call, _run, _tool_results
 
@@ -160,3 +166,98 @@ def test_agent_adds_the_scope_note_to_an_edit_result(tmp_path):
          task="change pkg/b.py so y is 2")
     res = _tool_results(a)[0]
     assert "doesn't name" in res and "a.py" in res
+
+
+def test_scope_guard_is_silent_on_a_file_that_the_request_names_without_its_folder():
+    g = churn.ScopeGuard("Read data/lots.csv, write analyze.py with tests in test_analyze.py, and put the answer in report.md.")
+    assert not any(g.check(p) for p in ("analyze.py", "out/report.md", "./test_analyze.py"))
+    assert "extra.py" in g.check("extra.py")
+
+
+def _entry(cmd, out):
+    return agent.action_entry("run_command", {"command": cmd}, out)
+
+
+def _edit(path, how="updated"):
+    return agent.action_entry("write_file", {"path": path}, f"{how} {path}")
+
+
+RED = _entry("python3 -m unittest 2>&1 | tail -5", "exit code 0\nFAILED (failures=7, errors=4)")
+
+
+def _still(*entries, path=lambda name: Path("/nowhere") / name):
+    g = churn.StillGuard("Write report.md", path)
+    for e in entries:
+        g.record(e)
+    def replies(n):
+        out = []
+        for _ in range(n):
+            g.here = True
+            out.append(g.verdict())
+        return out
+    return g, replies
+
+
+def test_red_tests_and_no_edit_stop_the_run():
+    # Dec 28: 7 failures and 4 errors, then 93 minutes of reading and scratch files.
+    g, replies = _still(_edit("analyze.py", "created"), _edit("test_analyze.py", "created"), RED)
+    said = replies(20)
+    g.record(_edit("_gt.py", "created"))       # a scratch file is no progress, nor is the same red again
+    g.record(_edit("_gt.py"))
+    g.record(_entry("python3 -m unittest test_analyze.T.test_one", "exit code 0\n1 passed in 0.1s"))
+    g.record(RED)
+    said += replies(20)
+    assert said.index("nudge") == g.NOTE - 1 and said.index("stop") == g.STOP - 1
+    assert "failures=7" in g.text(churn.STILL_STOP) and "{" not in g.text(churn.STILL_NOTE)
+
+
+@pytest.mark.parametrize("progress", [
+    _edit("test_analyze.py"), _edit("./analyze.py"), _edit("report.md", "created"), _entry("python3 -m unittest | tail", "exit code 0\nFAILED (failures=6, errors=4)"),
+    _entry("python3 -m unittest", "exit code 0\nRan 11 tests in 0.1s\n\nOK")])
+def test_progress_starts_the_count_again(progress):
+    g, replies = _still(_edit("analyze.py", "created"), _edit("test_analyze.py", "created"), RED)
+    replies(30)
+    g.record(progress)
+    assert set(replies(20)) == {""}
+
+
+def test_reading_without_red_tests_or_before_the_first_edit_is_not_stopped():
+    assert set(_still(_edit("a.py"))[1](60)) == {""}
+    assert set(_still(RED)[1](60)) == {""}
+    lint = _entry("ruff check .", "FAILED (exit code 1)\nFound 3 errors.")
+    assert set(_still(_edit("a.py"), lint)[1](60)) == {""}
+
+
+def test_a_file_that_a_command_changes_is_progress_and_remote_work_is_not_counted(tmp_path):
+    f = tmp_path / "a.py"
+    f.write_text("x = 1")
+    g, replies = _still(_edit("a.py"), RED, path=tmp_path.joinpath)
+    replies(30)
+    f.write_text("x = 1 + 1")    # sed, a script, git
+    assert set(replies(20)) == {""}
+    for _ in range(60):
+        g.record(None, "remote_exec")
+        assert g.verdict() == ""
+
+
+def test_a_run_with_red_tests_and_no_edit_is_asked_once_then_stopped(tmp_path):
+    a = agent.Agent(tmp_path, "m", FakeUI())
+    a.ws.run_command = lambda command, *_a, **_k: "exit code 0\nFAILED (failures=7, errors=4)" if "unittest" in command else f"exit code 0\n{command}"
+    looks = [_call("run_command", command=f"sed -n {i}p a.py") for i in range(60)]
+    out, seen = _run(a, [_call("write_file", path="a.py", content="x = 1\n"), _call("run_command", command="python3 -m unittest | tail -3"), *looks])
+    assert out.startswith("Stopped: the tests kept failing") and trace.end_of(out) == a.trace.record["end"] == "still_stop"
+    assert len(seen) == 2 + churn.StillGuard.STOP - 1     # the reply that ran the tests counts as the first
+    assert sum("have failed for" in str(m.get("content")) for m in a.messages) == 1
+
+
+def test_the_replay_of_saved_runs_finds_the_stop(tmp_path, capsys):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench" / "selfhost"))
+    import still_replay
+    red = {"kind": "command", "what": "python3 -m unittest | tail -5", "status": "ok", "check": "python3 -m unittest", "result": "FAILED (failures=7, errors=4)"}
+    steps = [("write_file", _edit("a.py", "created")), ("run_command", red)] + [("read_file", None)] * 60
+    log = {"brief": "do it", "summary": "Done.", "actions": [a for _, a in steps if a], "timeline": [{"tool": t} for t, _ in steps]}
+    (tmp_path / "s.workers").mkdir()
+    (tmp_path / "s.workers" / "1.json").write_text(json.dumps(log))
+    assert still_replay.replay(log)["stop"] == 41
+    still_replay.main([str(tmp_path)])
+    assert "1 runs, 1 finished ones stopped" in capsys.readouterr().out

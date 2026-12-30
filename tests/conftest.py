@@ -86,6 +86,13 @@ def _program(words, env) -> None:
         _stop(f"start a program of this computer: {' '.join(words)[:200]}")
 
 
+def _here() -> bool:
+    try:
+        return bool(os.getcwd())
+    except FileNotFoundError:
+        return False
+
+
 def _guard(event: str, args: tuple) -> None:
     """A test that would change the person's own files, services or screen fails. HOME covers what the programs do that a test starts."""
     if event == "subprocess.Popen":
@@ -103,6 +110,8 @@ def _guard(event: str, args: tuple) -> None:
         paths = args[1:2] if event == "os.symlink" else args[:_CHANGES.get(event, 0)]  # what a symlink leads to isn't changed
     for p in paths:
         if isinstance(p, (str, bytes, os.PathLike)):
+            if not os.path.isabs(os.fsdecode(p)) and not _here():
+                continue  # pytest deletes a folder step by step, by names alone, while the working folder is gone
             for at in {f(os.fsdecode(p)) + os.sep for f in (os.path.abspath, os.path.realpath)}:
                 above = event in ("os.rename", "shutil.rmtree", "os.rmdir") and any(real.startswith(at) for real in _REAL)
                 if above or at.startswith(_REAL) and not at.startswith(_FREE) and "/__pycache__/" not in at:

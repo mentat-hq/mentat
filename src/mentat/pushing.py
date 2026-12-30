@@ -8,6 +8,7 @@ import os
 import re
 import signal
 import subprocess
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,6 +18,8 @@ from .access import Access
 from .workspace import command_env
 
 SECONDS = 180
+ASKS = 30    # seconds for what the site has
+MOST = 500   # commits of the site that are named to git: with fewer it only looks through more
 OWN = "try it in your own terminal"
 
 
@@ -29,10 +32,19 @@ class Push:
     place: str
     text: str
     calm: bool  # not to the branch that others build on
+    base: tuple[str, ...]  # the site has these commits, so what comes before them isn't looked through
 
     @property
     def command(self) -> str:
         return f"git push {self.remote} {self.sha}:refs/heads/{self.branch}"
+
+
+class NoSite(ValueError):
+    """The push goes to no site, such as to a folder."""
+
+
+class Nothing(ValueError):
+    """Everything is there already."""
 
 
 def mark(folder: Path) -> tuple:
@@ -44,12 +56,40 @@ def mark(folder: Path) -> tuple:
         return ()
 
 
-def _git(at: Path, *args: str) -> str:
+# A program in the sandbox could write these, and git would show other commits than the ones that it sends
+_TRUE = ("-c", "core.useReplaceRefs=false", "-c", "core.commitGraph=false")
+
+
+def _git(at: Path, *args: str, given: str | None = None) -> str:
+    """`given`: what it reads. Then it has to work."""
     try:
-        r = subprocess.run(sietch.git_words(args, at), cwd=at, capture_output=True, text=True, errors="replace", timeout=10)
+        r = subprocess.run(sietch.git_words((*_TRUE, *args), at), cwd=at, input=given or "", capture_output=True, text=True, errors="replace", timeout=10 if given is None else SECONDS)
     except (OSError, subprocess.SubprocessError) as e:
         raise ValueError("git doesn't answer here") from e
+    if r.returncode and given is not None:
+        raise ValueError(f"git can't compare the commits here: {OWN}")
     return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def _site(at: Path, remote: str, place: str) -> tuple[dict[str, str], str]:
+    """The site's branches with their commits, and the one that others build on. Asked there, since what the repository notes about
+    it (refs/remotes) can be written in the sandbox."""
+    access, env = Access(at), command_env()
+    if not sites.trusts(access, "https://" + place, git=True):
+        raise ValueError(f"{place} isn't one of this project's trusted sites (Settings, Security)")
+    code, out, err = _run(_signed(f"git ls-remote --symref {remote} HEAD 'refs/heads/*'", at, access, env, own=True), at, env, ASKS)
+    if code:
+        raise ValueError(_why(err, place, "", hook=False))
+    rows = [ln.split("\t") for ln in out.splitlines() if ln.count("\t") == 1]
+    return ({ref.removeprefix("refs/heads/"): sha for sha, ref in rows if ref.startswith("refs/heads/") and re.fullmatch(r"[0-9a-f]{40,64}", sha)},
+            next((x.removeprefix("ref: refs/heads/") for x, ref in rows if ref == "HEAD" and x.startswith("ref: ")), ""))
+
+
+def _new(at: Path, sha: str, has: Iterable[str]) -> tuple[int, tuple[str, ...]]:
+    """How many commits of `sha` aren't in those that the site `has`, and where theirs begin."""
+    lines = _git(at, "rev-list", "--boundary", "--ignore-missing", sha, "--stdin", given="".join(f"^{x}\n" for x in has)).split()
+    n = sum(ln[0] != "-" for ln in lines)
+    return n, tuple(ln[1:] for ln in lines if ln[0] == "-")[:MOST] if n else (sha,)
 
 
 def look(at: Path, was: tuple) -> Push:
@@ -62,21 +102,26 @@ def look(at: Path, was: tuple) -> Push:
     if not re.fullmatch(r"\w[\w./+@#-]{0,199}", branch, re.ASCII):
         raise ValueError(f"the branch's name has a sign in it that mentat doesn't pass on: {OWN}")
     remote = _git(at, "for-each-ref", "--format=%(push:remotename)", f"refs/heads/{branch}") or "origin"
-    addresses = _git(at, "remote", "get-url", "--push", "--all", remote).splitlines() if re.fullmatch(r"\w[\w.-]*", remote, re.ASCII) else []
+    ways = [_git(at, "remote", "get-url", *way, "--all", remote).splitlines() for way in (["--push"], [])] if re.fullmatch(r"\w[\w.-]*", remote, re.ASCII) else [[]]
     try:
-        place = sites._remote(addresses[0]) if len(addresses) == 1 else ""
+        places = {sites._remote(a) for way in ways for a in way}  # one that is asked elsewhere than it is pushed to can't be compared
+        place = places.pop() if len(places) == len(ways[0]) == 1 else ""
     except ValueError:
         place = ""
     if not place:
-        raise ValueError("this branch has no single place on a site to push to")
-    there = _git(at, "rev-parse", "-q", "--verify", f"refs/remotes/{remote}/{branch}")
-    n = int(_git(at, "rev-list", "--count", sha, "--not", there or f"--remotes={remote}") or 0)
-    if there and not n:
-        raise ValueError(f"{place} already has every commit of {branch}")
+        raise NoSite("this branch has no single place on a site to push to")
+    theirs, usual = _site(at, remote, place)
+    there = theirs.get(branch, "")
+    n, base = _new(at, sha, theirs.values())
+    if there and _git(at, "cat-file", "-t", there) == "commit":
+        n = _new(at, sha, [there])[0]
+        if not n:
+            raise (Nothing if there == sha else ValueError)(f"{place} already has every commit of {branch}")
+    elif there and not n:
+        raise ValueError(_BEHIND.format(place=place))
     text = (f"Push {n} commit{'' if n == 1 else 's'} to {place}, {'branch' if there else 'as the new branch'} {branch}?" if n else
             f"Push the new branch {branch} to {place}? It has no new commits.")
-    usual = _git(at, "symbolic-ref", "-q", f"refs/remotes/{remote}/HEAD").removeprefix(f"refs/remotes/{remote}/")
-    push = Push(at, remote, branch, sha, place, text, branch not in ("main", "master", usual))
+    push = Push(at, remote, branch, sha, place, text, branch not in ("main", "master", usual), base)
     _words(push)  # no question about a push that can't be
     return push
 
@@ -89,16 +134,32 @@ def _words(p: Push) -> tuple[list[str], dict[str, str]]:
     if tag := tagpush.why(p.command, SimpleNamespace(root=p.at)):
         raise ValueError(f"this {tag}: {OWN}")
     try:
-        found = secretscan.scan_diff(secretscan._git(p.at, "log", "-p", "--format=commit %H", *secretscan.DIFF, p.sha, "--not", "--remotes"), p.at)
+        found = secretscan.scan_diff(secretscan._git(p.at, *_TRUE, "log", "-p", "--format=commit %H", *secretscan.DIFF, p.sha, "--not", *p.base), p.at)
     except OSError:
         raise ValueError(f"the commits couldn't be looked through for secrets: {OWN}") from None
     if found:
         raise ValueError(f"a secret is in these commits: {found[0]}")
-    if (argv := signin.beside(p.command, [p.at], p.at, access, env)) is None:
+    return _signed(p.command, p.at, access, env), env
+
+
+def _signed(command: str, at: Path, access: Access, env: dict[str, str], own: bool = False) -> list[str]:
+    """What runs this git command with the person's sign-in, beside the sandbox."""
+    if (argv := signin.beside(command, [at], at, access, env, own=own)) is None:
         why = signin.why()
         raise ValueError("git is older than 2.31 here" if "2.31" in why else "another remote of this repository isn't a trusted site (Settings, Security)" if "trusted site" in why else
                          f"mentat gives no sign-in to a repository with these settings: {OWN}")
-    return argv, env
+    return argv
+
+
+def _run(argv: list[str], at: Path, env: dict[str, str], seconds: float) -> tuple[int, str, str]:
+    proc = subprocess.Popen(argv, cwd=at, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
+    try:
+        out, err = proc.communicate(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)  # git and its ssh too, else they finish it later
+        proc.communicate()
+        raise ValueError(f"it took longer than {seconds:.0f} seconds") from None
+    return proc.returncode, out, err
 
 
 def send(p: Push, was: tuple) -> str:
@@ -106,22 +167,23 @@ def send(p: Push, was: tuple) -> str:
     if not was or mark(p.at) != was:
         raise ValueError("another repository is in the project's folder now")
     argv, env = _words(p)
-    proc = subprocess.Popen(argv, cwd=p.at, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
-    try:
-        out = proc.communicate(timeout=SECONDS)[0]
-    except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)  # git and its ssh too, else they finish it later
-        proc.communicate()
-        raise ValueError(f"it took longer than {SECONDS // 60} minutes") from None
-    if proc.returncode:
-        raise ValueError(next((said.format(p=p, own=OWN) for rx, said in _SAYS.items() if re.search(rx, out)), f"git stopped with an error: {OWN} to see it"))
+    code, out, err = _run(argv, p.at, env, SECONDS)
+    if code:
+        raise ValueError(_why(f"{out}\n{err}", p.place, p.branch))
     return f"Pushed to {p.place}, branch {p.branch}."
 
 
+def _why(out: str, place: str, branch: str, hook: bool = True) -> str:
+    said = next((said for rx, said in _SAYS.items() if re.search(rx, out)), "")
+    return (said if said and (hook or said != _HOOK) else "git stopped with an error: {own} to see it").format(place=place, branch=branch, own=OWN)
+
+
 # Only sentences of mentat's own: a project's check before a push can print anything.
-_SAYS = {r"\((?:non-fast-forward|fetch first)\)": "{p.place} has commits that you don't have. Pull them in your own terminal first",
-         r"(?i)protected branch": "{p.place} protects the branch {p.branch}",
-         r"\[remote rejected\]": "{p.place} refused it: {own} to see why",
-         r"(?i)permission denied|authentication failed|could not read (?:username|password)|host key verification": "{p.place} didn't take your sign-in: {own}",
-         r"(?i)could not resolve|connection (?:refused|timed out)|network is unreachable": "{p.place} can't be reached",
-         r"(?m)\A(?![\s\S]*^(?:fatal|error): )": "the project's own check before a push stopped it: {own} to see why"}
+_BEHIND = "{place} has commits that you don't have. Run git pull first"
+_HOOK = "the project's own check before a push stopped it: {own} to see why"
+_SAYS = {r"\((?:non-fast-forward|fetch first)\)": _BEHIND,
+         r"(?i)protected branch": "{place} protects the branch {branch}",
+         r"\[remote rejected\]": "{place} refused it: {own} to see why",
+         r"(?i)permission denied|authentication failed|could not read (?:username|password)|host key verification": "{place} didn't take your sign-in: {own}",
+         r"(?i)could not resolve|connection (?:refused|timed out)|network is unreachable": "{place} can't be reached",
+         r"(?m)\A(?![\s\S]*^(?:fatal|error): )": _HOOK}

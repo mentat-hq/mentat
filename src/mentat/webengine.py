@@ -26,7 +26,8 @@ if TYPE_CHECKING:
 
 FAILED = {"start": "llama.cpp didn't start", "stop": "llama.cpp didn't stop", "unload": "The GPU isn't free"}
 LATER = "closedReleases"  # those whose notice was closed (webstate.py)
-SEEN = "seenReleases"  # those whose notice after the update was closed, or its link used
+SEEN = "seenReleases"  # those whose notice after the update was closed, or whose news were opened
+OPENED = "openedNews"  # new features that were opened from What's new
 PATIENCE = 1800  # seconds in which a download or an update has to say something new
 
 
@@ -45,7 +46,7 @@ def power(host: Host, act: str) -> None:
 
 
 class Engine:
-    KINDS = frozenset({"engine", "engine_models", "update", "update_back", "update_later", "update_seen", "notice_stop"})
+    KINDS = frozenset({"engine", "engine_models", "update", "update_back", "update_later", "update_seen", "news", "notice_stop"})
 
     def __init__(self, host: Host):
         self.host = host
@@ -54,6 +55,7 @@ class Engine:
         self.stopped: set[str] = set()  # those that the person stopped
         self.offered: set[str] = set()  # models that were looked after: one failed or stopped download isn't tried again and again
         self.agent: subprocess.Popen | None = None
+        self.reading = False  # What's new was opened from the notice, which stays as the way back until it is closed
         self.newest = ""  # the release that the page's notice is about
         self.changed = False  # another mentat is installed already: it counts once the page starts again
 
@@ -80,8 +82,11 @@ class Engine:
                 self.host.state.mark(LATER, self.newest, True)
             self.newer()
         elif kind == "update_seen":
+            self.reading = False
             self.host.state.mark(SEEN, __version__, True)
             self.now()
+        elif kind == "news":
+            self.news(m)
         elif kind == "notice_stop":
             self.stop(m.get("notice"))
         elif act in FAILED:
@@ -178,12 +183,28 @@ class Engine:
             elif was:
                 self.host.notice("newer", "info", "", gone=True)
 
+    def news(self, m: dict) -> None:
+        """What's new, for the page's box. used: a feature that was opened from there."""
+        news = updates.news() or {"notes": []}
+        if used := m.get("used"):
+            if used in [n["topic"] for n in news["notes"]]:
+                self.host.state.mark(OPENED, used, True)
+            return
+        if __version__ not in self.host.state.names(SEEN):
+            self.reading = True
+            self.host.state.mark(SEEN, __version__, True)
+        from . import websettings
+        if any(n.get("where") == "other-agents" for n in news["notes"]) and not websettings.has_agents():  # no row to open
+            news = {**news, "notes": [{**n, "where": ""} if n.get("where") == "other-agents" else n for n in news["notes"]]}
+        self.host.publish({"type": "news", "id": m.get("id"), **news, "version": __version__, "page": updates.notes(), "opened": self.host.state.names(OPENED)})
+
     def now(self) -> None:
-        """After an update, until it is closed or its link is used: which mentat this is, and what's new in it."""
+        """After an update, until it is closed, or mentat starts again after What's new was opened: which mentat this is."""
         with self.lock:  # as in `newer`
-            seen = __version__ in self.host.state.names(SEEN)
-            if not seen and release.before(__version__) and (notes := updates.notes()):
-                self.host.notice("now", "info", f"mentat is now {__version__}", notes=notes)
+            seen = __version__ in self.host.state.names(SEEN) and not self.reading
+            if not seen and release.before(__version__) and (news := updates.news()):
+                new = sum(n["kind"] == "new" for n in news["notes"])
+                self.host.notice("now", "info", f"mentat is now {__version__}" + (f" · {new} new" if new else ""), news=True)
             elif seen:
                 self.host.notice("now", "info", "", gone=True)
 

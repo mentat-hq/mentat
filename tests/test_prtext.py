@@ -2,11 +2,15 @@
 
 import io
 import os
+import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-from mentat import agent, prtext
+import pytest
+
+from mentat import agent, facts, guards, plan, prtext
 
 # Real bodies mentat (gemma4:12b) wrote on Dec 17.
 PR126 = ("This PR fixes the 'dots' turn rail style to match the amber/spice palette, ensure proper alignment, "
@@ -235,7 +239,7 @@ def test_changed_bullets_two_pass_and_diff_symbols(tmp_path):
 
 
 def test_check_label_anchored_and_check_result_ignores_pipe_ok():
-    for bad in ['grep -r "uicheck"', "ls -F scripts/uicheck", "echo '2 passed' # pytest", "git log"]:
+    for bad in ["python3 -m pytest --version", "pytest --co -q", "ruff --version 2>&1 | head -1", 'grep -r "uicheck"', "ls -F scripts/uicheck", "echo '2 passed' # pytest", "git log"]:
         assert prtext.check_label(bad) == "", bad
     assert prtext.check_label("uv run --group dev pytest -q") == "uv run --group dev pytest -q"
     assert prtext.check_label("/usr/bin/python3 -m pytest -q") == "/usr/bin/python3 -m pytest -q"
@@ -581,6 +585,83 @@ def test_a_check_of_an_undone_edit_does_not_count_for_the_next_edit(tmp_path, mo
     assert "no test run has passed since your last edit" in ws.run_command(merge)
 
 
+@pytest.fixture
+def gate(tmp_path, monkeypatch):
+    """gate(command, *what the tests print, code) runs it after an edit and says if a merge may follow: a real shell, a stand-in for each tool."""
+    root, bin_dir = _repo(tmp_path), tmp_path / "bin"
+    (root / "scripts").mkdir()
+    bin_dir.mkdir()
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    ui = agent.JsonUI(out=io.StringIO(), allow=["gh"])
+    ui.approve_command = lambda c: True
+    ui.approve_edit = lambda *a, **k: True
+    ui.check_diagnostics = lambda *a, **k: None
+    ws = agent.Agent(root, "gemma4:12b", ui=ui).ws
+    ws.use_worktree = False
+    ws.ensure_branch = lambda: (True, "")
+
+    def tool(name, said="", code=0):
+        p = root / name if "/" in name else bin_dir / name
+        p.write_text(f"#!/bin/sh\ncat <<'END'\n{said}\nEND\nexit {code}\n")
+        p.chmod(0o755)
+
+    def run(command, said, code=0, edit=True):
+        for name in ("pytest", "npm", "scripts/prepush.sh"):
+            tool(name, said, code)
+        if edit:
+            ws.write_file("n.txt", f"{len(ws.undo)}\n")
+        ws.run_command(command)
+        return "merged" in ws.run_command("gh pr merge 42 --auto --squash")
+
+    tool("gh", "merged")
+    tool("ruff", "All checks passed!")
+    run.ws, run.tool = ws, tool
+    return run
+
+
+BAD, GOOD = "FAILED tests/test_a.py::test_b - assert 1 == 2\n3 failed, 42 passed in 7.68s", "....\n45 passed in 7.68s"
+
+
+@pytest.mark.parametrize("command", ["pytest -q | tail -5", "pytest -q 2>&1 | head -1", "pytest -q || true", "pytest -q; echo done", "pytest -q | grep -o '[0-9]* passed'",
+                                     "pytest -q > out.txt; tail -c 9 out.txt", "pytest -q & sleep 0.2", "ruff check . && pytest -q | tail -1", "ruff check src tests",
+                                     "npm test | tail -1", "scripts/prepush.sh | tail -1", "pytest -q a | head -1; echo '1 passed in 0.1s'; pytest -q b | head -1"])
+def test_failed_tests_that_a_command_hides_dont_let_a_merge_through(gate, command):
+    # Issue 1593: `pytest | tail` with failed tests ended with 0, and `gh pr merge` went ahead.
+    assert not gate(command, BAD, 1)
+    assert not any(ok and "test" in label and "ruff" not in label for label, (ok, _) in gate.ws.final_checks().items())
+    assert "Run the test command alone" in gate.ws.run_command("gh pr merge 42")
+
+
+@pytest.mark.parametrize("command", ["pytest -q", "pytest -q | tail -1", "pytest -q; echo done", "ruff check . && pytest -q", "pytest -q a | tail -1; pytest -q b | tail -1"])
+def test_passed_tests_let_a_merge_through_behind_a_pipe_too(gate, command):
+    assert gate(command, GOOD)
+
+
+@pytest.mark.parametrize("command", ["npm test", "cd . ; npm test", "cd .\nnpm test", "npm test -- --grep 'a|b'", "npm test \\\n  -- a", "npm test && echo 'fix: x; y'", "npm test > out.txt 2>&1"])
+def test_the_exit_code_decides_alone_when_nothing_can_hide_it(gate, command):
+    assert gate(command, "sh: 1: husky: not found\nFound 3 errors.")   # words of its own, no line that mentat knows
+    assert not gate(command, GOOD, 1)
+
+
+def test_tests_that_may_never_have_run_are_no_pass(gate):
+    assert not gate("true || pytest -q", GOOD)
+
+
+def test_a_run_whose_end_is_cut_off_is_no_pass(gate):
+    assert gate("pytest -q tests/test_a.py", GOOD)
+    assert not gate("pytest -q | head -1", BAD, 1, edit=False), "a narrow pass doesn't make up for it"
+    assert gate("pytest -q", GOOD, edit=False)
+
+
+def test_prepush_behind_a_pipe(gate):
+    for said in ("45 passed in 7.68s\nprepush: FAIL: uicheck", "45 passed in 7.68s"):   # its error line may go to 2>/dev/null
+        assert not gate("scripts/prepush.sh 2>&1 | tail -5", said, 1)
+    assert not gate("scripts/prepush.sh 2>&1 | tail -5", "prepush: FAIL: uicheck", 1)
+    assert gate.ws.prepush_failed_at == len(gate.ws.undo)
+    assert not gate("pytest -q", GOOD, edit=False), "a narrow pass doesn't make up for it"
+    assert gate("scripts/prepush.sh 2>&1 | tail -5", "45 passed in 7.68s\nprepush: ok", edit=False)
+
+
 def test_no_pull_request_for_a_commit_that_is_not_pushed(tmp_path):
     """#311: push and PR were refused as one command, then the worker sent only the PR part."""
     origin, root = tmp_path / "origin.git", tmp_path / "r"
@@ -631,3 +712,129 @@ def test_a_branch_name_is_not_a_test_result():
     out = "exit code 0\n4 passed in 0.1s\n[mentat/fix-test-failure eef43f6] Fix 2 failed waits\n 1 file changed"
     assert prtext.check_result(out) == (True, "4 passed in 0.1s")
     assert prtext.check_result("exit code 0\ncreate mode 100644 docs/FAILURES.md failure") == (True, "OK")
+
+
+PIPED = "uv run --group dev pytest -q 2>&1 | tail -5"
+RED = ["FAILED (failures=7, errors=4)", "FAILED (skipped=1, unexpected successes=1)", "3 failed, 42 passed in 7.68s", "== 1 failed, 627 passed, 11 skipped in 86.06s (0:01:26) ==",
+       "2 passed, 1 warning, 2 errors in 0.31s", "FAILED tests/test_a.py::test_b - assert 1 == 2", "tests/test_a.py:762: AssertionError",
+       "ERROR: file or directory not found: tests/nope.py",
+       "--- FAIL: TestSum (0.00s)", "FAIL\tshop/cart\t0.01s", "test result: FAILED. 3 passed; 1 failed; 0 ignored", "Tests:       1 failed, 4 passed, 5 total",
+       "# fail 2", "Found 3 errors.", "Found 2 errors in 1 file (checked 4 source files)", "Found 5 errors (3 fixed, 2 remaining).",
+       "src/a.ts(3,1): error TS2322: no", "✖ 4 problems (1 error, 3 warnings)", "  File \"a.py\", line 3\nSyntaxError: invalid syntax",
+       "Ran 0 tests in 0.000s\n\nOK", "no tests ran in 0.01s"]
+
+
+@pytest.mark.parametrize("said", RED)
+def test_failed_tests_behind_a_pipe_are_not_passed(said):
+    # Dec 28, the person's wafer runs: `python -m unittest | tail` ends with tail's 0, and seven failures were kept as passed.
+    ok, line = prtext.check_result("exit code 0\n...\n" + said)
+    assert not ok and line != "OK", said
+    entry = agent.action_entry("run_command", {"command": PIPED}, "exit code 0\n...\n" + said)
+    assert (entry["status"], entry["passed"]) == ("ok", False)   # the command itself did run
+
+
+@pytest.mark.parametrize("said", [
+    "5 passed in 0.2s", "Ran 11 tests in 0.031s\n\nOK", "5 passed, 1 xfailed in 0.2s", "0 failed, 3 passed in 1.0s", "Found 3 errors (3 fixed, 0 remaining).",
+    "All checks passed!", "ok  \tshop/cart\t0.01s", "# fail 0", "✖ 2 problems (0 errors, 2 warnings)", "sh: 1: husky: not found\nTests:       4 passed, 4 total", "Traceback (most recent call last):\nValueError: logged on purpose\n4 passed in 0.1s",
+    "ERROR: no lot (code 5)\nFAILED tests/a.py\nsh: 1: gone: not found\n9 passed in 0.1s", "test_errors (t.T) ... ok\nERROR handling is on\nRan 1 test in 0.001s\n\nOK", "Ran 0 tests in 0.000s\n\nOK\nRan 4 tests in 0.1s\n\nOK"])
+def test_passed_tests_behind_a_pipe_stay_passed(said):
+    cmd = PIPED if re.search(r"\d passed|Ran", said) else "npm test 2>&1 | tail -5"
+    entry = agent.action_entry("run_command", {"command": cmd}, "exit code 0\n" + said)
+    assert entry["passed"] is True, entry
+
+
+def test_a_cut_off_or_refused_test_run_is_neither_passed_nor_failed(tmp_path):
+    for cmd, out in [("pytest -q | head -3", "exit code 0\n......"), ("python -m unittest 2>&1 | grep FAILED", "FAILED (exit code 1)\n"),
+                     ("sed -i s/a/b/ t.py && pytest -q", "error: [fix-arg] NOT RUN: this rewrites t.py in place"),
+                     ("python3 -m pytest -q | tail -3", "exit code 0\n/usr/bin/python3: No module named pytest"),
+                     ("pytest -q", "FAILED (exit code 127)\nbash: line 1: pytest: command not found")]:
+        entry = agent.action_entry("run_command", {"command": cmd}, out)
+        assert entry["passed"] is None, cmd
+        got = facts.gather(tmp_path, [entry])
+        assert not got["checks"] and len(got["not_run"]) == 1
+        assert facts.unbacked("All tests pass.", got)
+    # what the tests print doesn't count then either
+    assert agent.action_entry("run_command", {"command": "pytest -q -s && git add ."}, "exit code 0\nFound 3 errors.\n5 passed")["passed"] is True
+    # nothing in between that could hide the result: the exit code is the tests' own
+    assert agent.action_entry("run_command", {"command": "pytest -qq"}, "exit code 0\n")["passed"] is True
+    assert agent.action_entry("run_command", {"command": "pytest -q"}, "FAILED (exit code 2)\n")["passed"] is False
+
+
+def test_a_red_run_behind_a_pipe_removes_the_claim_and_backs_the_commit(tmp_path):
+    entry = agent.action_entry("run_command", {"command": "pytest -q | tail -3; git commit -qm x"}, "exit code 0\n2 failed, 1 passed in 0.1s")
+    got = facts.gather(tmp_path, [entry])
+    assert facts.unbacked("All tests pass.", got) == "a check failed (see Checks)"
+    assert got["git"]["commits"] == 1
+    assert any("FAILED (2 failed, 1 passed" in b for b in facts.bullets(got))
+
+
+def test_reading_a_long_empty_output_is_quick():
+    t0 = time.monotonic()
+    assert prtext.check_result("exit code 0\n" + "\n" * 8000 + "2 failed in 0.1s") == (False, "2 failed in 0.1s")
+    assert time.monotonic() - t0 < 1   # took 1.4 s when blank lines were tried one by one
+
+
+def _run(cmd, out):
+    return agent.action_entry("run_command", {"command": cmd}, out)
+
+
+ONE_RED = "FAILED (exit code 1)\n1 failed, 3 passed in 0.1s"
+
+
+@pytest.mark.parametrize("first, second, said, backed", [
+    ("pytest -q tests/test_a.py", "pytest -x tests/test_a.py", "4 passed in 0.1s", True),
+    ("pytest -q tests/test_a.py", "uv run pytest", "9 passed in 0.1s", True),
+    ("cd a && pytest -q", "cd a && pytest", "4 passed in 0.1s", True),
+    ("pytest -q", "pytest -q", "4 passed in 0.1s", True),
+    ("pytest -q", "pytest -q", "1 passed in 0.1s", False),
+    ("pytest -q", "pytest -q", "1 passed, 3 deselected in 0.1s", False),
+    ("cd a && pytest -q", "cd b && pytest -q", "4 passed in 0.1s", False),
+    ("pytest -q", "pytest", "1 passed in 0.1s", False),                    # fewer than before
+    ("pytest -q", "pytest --sw", "1 passed, 3 deselected in 0.1s", False),
+    ("pytest -q", "pytest --fixtures", "tmp_path", False),
+    ("pytest -q", "python -m unittest", "Ran 9 tests in 0.1s\n\nOK", False),
+    ("pytest -q", "pytest -k lots", "4 passed in 0.1s", False),
+    ("pytest -q tests/test_a.py", "pytest tests/test_b.py", "4 passed in 0.1s", False),
+    ("cd a && pytest -q", "cd b && pytest", "4 passed in 0.1s", False),
+    ("cd a && pytest -q", "cd a && cd b && pytest", "4 passed in 0.1s", False),
+    ("pytest -q", "(cd sub && pytest)", "4 passed in 0.1s", False),
+    ("pytest -q", "uv run --directory sub pytest", "4 passed in 0.1s", False),
+    ("ruff check .", "pytest", "4 passed in 0.1s", False)])
+def test_a_later_pass_stands_for_a_failure_of_the_same_tests_only(tmp_path, first, second, said, backed):
+    red, green = _run(first, ONE_RED), _run(second, "exit code 0\n" + said)
+    got = facts.gather(tmp_path, [red, green])
+    assert (facts.unbacked("All tests pass.", got) == "") is backed, got["checks"]
+    assert facts.unbacked("All tests pass.", facts.gather(tmp_path, [green, red]))
+
+
+def test_a_missing_test_tool_is_no_red_check(tmp_path):
+    gone = _run("python3 -m pytest -q", "FAILED (exit code 1)\n/usr/bin/python3: No module named pytest")
+    assert facts.unbacked("All tests pass.", facts.gather(tmp_path, [gone]))
+    assert facts.unbacked("All tests pass.", facts.gather(tmp_path, [gone, _run("python3 -m unittest", "exit code 0\nRan 4 tests in 0.1s\n\nOK")])) == ""
+    # the tests themselves printed it: they did run, and failed
+    assert _run("pytest -q", "FAILED (exit code 1)\nsh: 1: gs: not found\n2 failed in 0.12s")["passed"] is False
+    assert _run("pytest -q | head -20", "exit code 0\nsh: 1: gs: not found\ntests/test_a.py:12: AssertionError")["passed"] is False
+
+
+def test_a_planned_file_that_a_command_wrote_is_not_untouched(tmp_path):
+    p = plan.Plan(["report.md", "old.py"], [], ["write"])
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()))
+    proj = tmp_path
+    def left(since=60, names=p):
+        return plan.untouched(names, [], lambda f: guards.written(a.ws, f, time.time() - since))
+    (proj / "report.md").write_text("91.2")
+    (proj / "old.py").write_text("x = 1")
+    os.utime(proj / "old.py", (1, 1))
+    assert plan.untouched(p, []) == ["report.md", "old.py"] and left() == ["old.py"]
+    sub = tmp_path / "one"   # a project in a folder of projects, as a new worktree: every file is new, none is changed
+    sub.mkdir()
+    (sub / "b.py").write_text("x = 1")
+    def git(*args, **env):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=sub, check=True, capture_output=True, env={**os.environ, **env})
+    git("init"), git("add", "."), git("commit", "-m", "x", GIT_COMMITTER_DATE="2020-01-01T00:00:00Z")
+    one = plan.Plan(["one/b.py"], [], ["write"])
+    assert left(names=one) == ["one/b.py"]
+    (sub / "b.py").write_text("x = 2")
+    assert left(names=one) == []
+    git("commit", "-am", "y")
+    assert left(names=one) == []

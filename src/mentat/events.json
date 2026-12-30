@@ -302,6 +302,10 @@
   "models": [
    "page"
   ],
+  "news": [
+   "mentat",
+   "page"
+  ],
   "note": [
    "mentat",
    "page"

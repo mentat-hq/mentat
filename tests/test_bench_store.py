@@ -167,7 +167,7 @@ def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
     assert re.search(r"BENCH_STORE_PUBLIC: \$\{\{ vars\.BENCH_STORE_PUBLIC \}\} age1[0-9a-z]{58}\n", text)  # the owner's key, and the cloud sessions'
     assert all(re.search(r"@[0-9a-f]{40}\b", x) for x in text.splitlines() if "uses:" in x)
     steps = text.split("    steps:\n")[1]
-    assert set(re.findall(r"\$\{\{ (\w+)", steps)) == {"secrets", "vars", "github"}
+    assert set(re.findall(r"\$\{\{ (\w+)", steps)) == {"secrets", "vars", "github", "job"}
     assert set(re.findall(r"\$\{\{ (github\S*)", steps)) == {"github.token"}
     for step in steps.split("\n      - ")[1:]:
         assert not ("VAST_API_KEY" in step and re.search(r"[*&]store", step))  # no step holds both keys
@@ -221,7 +221,7 @@ def test_the_daily_limit_adds_up_what_earlier_runs_cost_or_may_cost(tmp_path):
     assert allowed(full) and not allowed(full, pr="7") and allowed(full[1:], pr="7")  # its $5 is its own
     assert allowed(["a (up to $1)", "a (PR 77, up to $1)", "a (PR 7, up to $1) (up to $1)"] * 5, pr="7")
     assert allowed(["a (PR 7, up to $9)"] * 4, pr="7") and not allowed([], pr="9")  # a refused typo counts $1; closed: refused
-    assert "[[ $PR =~ ^([1-9][0-9]*)?$ ]] ||" in text and "pull-requests: read " in text  # 07 would land in the shared daily limit
+    assert "[[ $PR =~ ^([1-9][0-9]*)?$ ]] ||" in text and "pull-requests: write " in text  # 07 would land in the shared daily limit
     ten = ["a (up to $1)"] * 10
 
     def ended(conclusion, *jobs, status="completed"):  # ten runs, and how its step that rents ended in each try
@@ -273,12 +273,16 @@ def test_a_decision_test_without_a_verdict_ends_red(tmp_path):
     out = tmp_path / ".cache/mentat-bench/results/gh-x-vast-low"
     out.mkdir(parents=True)
 
-    def green(result, what="decision-test"):
+    (tmp_path / "gh").write_text(f'#!/bin/sh\necho "$2" >>{tmp_path}/told; cat >{tmp_path}/body\n')
+    (tmp_path / "gh").chmod(0o755)
+
+    def green(result, what="decision-test", pr="", status="success"):
         file = out / ("summary.json" if what == "tasks" else "verdict.json")
         file.unlink(missing_ok=True)
         if result is not None:
             file.write_text(result)
-        env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "NAME": "gh-x", "TIER": "low", "WHAT": what, "GITHUB_STEP_SUMMARY": str(tmp_path / "said")}
+        env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "HOME": str(tmp_path), "NAME": "gh-x", "TIER": "low", "WHAT": what, "GITHUB_STEP_SUMMARY": str(tmp_path / "said"),
+               "PR": pr, "STATUS": status, "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "5"}
         r = subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=ROOT, env=env, capture_output=True, text=True)
         assert r.stdout.startswith("Run: ")  # what it says comes first, either way
         return r.returncode == 0
@@ -288,6 +292,16 @@ def test_a_decision_test_without_a_verdict_ends_red(tmp_path):
                                 '{"decided": false}{"decided": true}', "{cut", "", None)))
     assert green('{"results": [{"id": "pr201"}]}', "tasks") and not green('{"results": []}', "tasks") and not green(None, "tasks")
     assert green(None, "install-test")  # its own step has failed then
+
+    (tmp_path / "told").unlink()
+    good = '{"verdict": "Keep", "decided": true}'
+    assert green(good) and not (tmp_path / "told").exists()  # green, and no pull request to tell
+    assert green(good, pr="7") and "Verdict: Keep" in json.loads((tmp_path / "body").read_text())["body"]
+    assert not green(None) and "ended without a result" in (tmp_path / "body").read_text()
+    assert (tmp_path / "told").read_text().split() == ["repos/o/r/issues/7/comments", "repos/o/r/issues/345/comments"]
+    assert not green(None, "install-test", status="failure") and len((tmp_path / "told").read_text().split()) == 3
+    (tmp_path / "gh").write_text("#!/bin/sh\nexit 1\n")
+    assert green(good, pr="7")  # GitHub's no doesn't turn a good result red
 
 
 def test_what_is_public_is_short_and_plain(tmp_path):

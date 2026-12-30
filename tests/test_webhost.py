@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import approvals, cli, devchannel, roomnet, sietch, starter, tui, web, webhost, webprojects
+from mentat import approvals, cli, devchannel, release, roomnet, sietch, starter, tui, web, webhost, webprojects
 from mentat.webstate import State
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -88,6 +88,16 @@ def test_the_agent_gets_its_answer_on_errors_at_once(host):
     host.on_message({"type": "task", "text": "check"})
     until(lambda: {"type": "diagnostics", "id": "d1", "errors": []} in host.got())
     assert "check_diagnostics" not in host.kinds()
+
+
+def test_a_page_that_shows_ends_the_start_up_windows_way_back(host, monkeypatch, tmp_path):
+    """However it was opened: by the icon, by `mentat web`, or again after an update."""
+    monkeypatch.setenv("MENTAT_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(webhost, "__version__", "0.2.2001")
+    release.replaced("0.2.2000", "0.2.2001")
+    assert not release.was_good("0.2.2001")
+    host.on_message({"type": "webview_ready"})
+    assert release.was_good("0.2.2001")
 
 
 def test_a_page_that_opens_again_gets_the_state_and_the_draft(host):
@@ -273,7 +283,7 @@ def test_the_page_has_every_file_it_names_and_only_scripts_with_its_nonce():
     assert {*names, "editor.min.js", "term.min.js"} == set(files) and "{{" not in html  # these come with the first file and the first terminal
     scripts = webhost.re.findall(r"<script[^>]*>", html)
     assert ' data-theme="dark">' in html  # the first drawing has it already: no flash
-    assert len(scripts) == 5 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[0]
+    assert len(scripts) == 6 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[1]
 
 
 def test_the_tab_shows_the_apps_icon_and_a_light_one_in_a_light_browser():

@@ -55,6 +55,12 @@ export function actOf(e: Press, box: boolean, mac: boolean): string {
   })?.act ?? "";
 }
 
+/** For a key's inset (Keycap.tsx): "Ctrl Shift E". */
+export const capOf = (act: string, mac: boolean): string => {
+  const k = KEYS.find((x) => x.act === act);
+  return (k?.keys ?? "").split("+").map((p) => (p === "ctrl" && mac && !k?.ctrl ? "Cmd" : p.charAt(0).toUpperCase() + p.slice(1))).join(" ");
+};
+
 /** For a tip: "All files (Ctrl+Shift+E)". */
 export function withKey(tip: string, act: string, mac: boolean): string {
   const k = KEYS.find((x) => x.act === act);

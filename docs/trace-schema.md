@@ -30,7 +30,7 @@ names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's
 | `role` | str | `agent` (direct chat) or `worker` (started by the orchestrator); `review` from version 2 |
 | `started` | float | unix time the run started |
 | `wall_s` | float | seconds from start to end, reviewer and check time included |
-| `end` | str | `done`, `unfinished` (ended with a `NOT finished` or `Plan check` prefix), `max_turns`, `loop_stop`, `search_stop`, `cancelled` or `error` |
+| `end` | str | `done`, `unfinished` (ended with a `NOT finished` or `Plan check` prefix), `max_turns`, `loop_stop`, `search_stop`, `still_stop`, `cancelled` or `error` |
 | `turns` | int | model calls of the loop, compaction summaries included (see `compactions`); a call whose tool call had broken arguments still counts |
 | `prompt_chars` | [int] | characters sent per turn (messages + tools): the prompt size, whatever the cache did |
 | `prompt_tokens` | [int] | the server's `prompt_eval_count` per turn, the whole prompt, cached part included (runs before Dec 23 2026 used Ollama, where a cache hit could lower it) |
@@ -120,6 +120,7 @@ its workers, with the same `parent_id`, have the rest.
 |---|---|
 | `bad_call` | the engine couldn't read the model's tool call; asked again |
 | `open_thought_call` | one of those: the call began inside an unfinished thought, so it didn't run |
+| `empty_summary` | a summary of the chat came back empty or cut off, so it was asked for again without thinking |
 | `edit_push` | a worker had thought for 40,000 characters without an edit and was asked for its first one |
 | `edit_push_edited`, `edit_push_ignored`, `edit_push_answered` | how that push ended: at the first edit, after 5 replies without one, or at an answer in text (the run goes on) |
 | `repeat_limit` | the server stopped on its token-repeat limit; asked again |
@@ -141,6 +142,8 @@ its workers, with the same `parent_id`, have the rest.
 | `search_repeat` | the same search again got its earlier result (#159) |
 | `search_nudge` | too many searches since the last edit; asked to act |
 | `search_stop` | the search budget ran out; the run stopped |
+| `still_nudge` | tests red and none of the task's files changed in 25 replies; asked to fix one or report |
+| `still_stop` | the same after 40 replies; the run stopped |
 | `loop_nudge` | the same call kept giving the same result; asked to try something else |
 | `loop_stop` | the loop guard stopped the run |
 | `pre_existing_skipped` | the done-gate's pytest passed once pre-existing failures were deselected |

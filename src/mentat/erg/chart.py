@@ -63,6 +63,8 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
         found = KINDS[d["chart"]](d, table, ask)
     except ArithmeticError:
         raise duck.DataError(f"The numbers of {d.get('y') or d.get('x')} are too large or too far apart to compute with. Keep the plausible ones with \"where\".") from None
+    if d.get("where") and not found.head.startswith(ASK):  # in the first sentence: an answer about a part stood below the whole file's and seemed to contradict it
+        found.head = f"This covers only the rows with {spec.told(d['where'])}. {found.head}"
     used = {d.get(f) for f in ("x", "y", "group")} | {w[0] for w in d.get("where") or []}
     found.more += [f"Note: {n}." for n in table.notes if n.split(": ")[0] in used or ": " not in n]
     if table.tall and (odd := tall.note(d, table.tall, *spec.parameters(d.get("where") or [], table.tall, table.columns))):

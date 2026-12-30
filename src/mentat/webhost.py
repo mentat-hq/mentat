@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import demo, devchannel, engine, ownterminal, settings, starter, tui, web, webnotify, webtry
+from . import __version__, demo, devchannel, engine, ownterminal, release, settings, starter, tui, web, webnotify, webtry
 from .system import detect_os
 from .terminal import Terminal
 from .webengine import Engine
@@ -368,6 +368,7 @@ class Host:
             return
         with self.lock:
             if kind == "webview_ready":
+                release.good(__version__)
                 if self.terminal.shell:
                     self.terminal.show()
                 if self.up and self.ready:
@@ -548,6 +549,26 @@ SLOTS = {"paletteCssUri": "palette.css", "railCssUri": "rail.css", "cssUri": "pa
          "workerCssUri": "worker.css", "railJsUri": "rail.js", "mdJsUri": "markdown.js", "viewsJsUri": "views.js"}
 
 
+# Esc while a page loads is the browser's Stop: it cuts every connection and can leave a page without its scripts. No script can
+# prevent that, so the page loads itself again, at most 5 times in 10 seconds. First in the page: host.js may be what's missing.
+RELOAD = """<script nonce="{{nonce}}">{
+let asked = 0;
+window.mentatReload = () => {
+  const now = Date.now(), at = JSON.parse(sessionStorage.getItem("mentat-reloads") || "[]").filter((t) => now - t < 10000);
+  if (now - asked < 3000) return true;  // under way, unless another Esc stopped that too
+  if (at.length > 4) return false;
+  asked = now;
+  sessionStorage.setItem("mentat-reloads", JSON.stringify([...at, now]));
+  location.reload();
+  return true;
+};
+const whole = setInterval(() => {  // Stop drops the load event as well
+  if (window.acquireVsCodeApi) clearInterval(whole);
+  else if (document.readyState === "complete") window.mentatReload();
+}, 100);
+}</script>"""
+
+
 # The app's icon in the light theme's colors, for a browser that is light. App menus always show the dark one
 LIGHT_ICON = "<style>@media (prefers-color-scheme: light) { rect { fill: #ebe5da; stroke: #cfc6b5 } g { stroke: #b0500c } }</style>"
 
@@ -563,7 +584,7 @@ def page_and_files(first: Callable[[], str] = str) -> tuple[Callable[[str, str],
     files = {name: (media / name).read_bytes() for name in SLOTS.values()} | {f.name: f.read_bytes() for f in PAGE.iterdir() if f.suffix in (".js", ".css")}
     styles = "".join(f'<link rel="stylesheet" href="/media/{n}">\n' for n in sorted(files) if n.endswith(".css") and n not in SLOTS.values() and n != "theme.css")
     html = (media / "panel.html").read_text(encoding="utf-8")
-    html = html.replace("<head>", f'<head>\n<title>mentat</title>\n{tab_icon()}\n<link rel="stylesheet" href="/media/theme.css">', 1)
+    html = html.replace("<head>", f'<head>\n{RELOAD}\n<title>mentat</title>\n{tab_icon()}\n<link rel="stylesheet" href="/media/theme.css">', 1)
     html = html.replace("</head>", styles + "</head>", 1)  # after the panel's own
     html = re.sub(r"<body[^>]*>", lambda m: m.group(0)[:-1] + ' data-theme="{{theme}}"' + (' data-links="windows">' if detect_os() == "wsl" else ">") + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
     fixed = {**{slot: f"/media/{name}" for slot, name in SLOTS.items()}}

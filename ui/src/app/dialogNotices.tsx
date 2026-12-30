@@ -52,7 +52,7 @@ export const Notices = () =>
     <For each={lines().slice(-MOST)} keyed={(n) => n.notice}>{(n) => <div class={["dn-line", n().level ?? "info"]} role={n().level === "error" ? "alert" : undefined}>
       <Icon name={n().sign ?? n().level ?? "info"} /><span class="dn-text">{n().text}</span>
       <Show when={typeof n().percent === "number"}><span class="dn-pct">{Math.round(n().percent ?? 0)}%</span></Show>
-      <Show when={n().link}>{(l) => <button class="dl-ib" data-tip={l().tip} aria-label={l().tip} onClick={() => { window.mentatLink?.(l().to); if (l().ends) close(n()); }}><Icon name="out" /></button>}</Show>
+      <Show when={n().link}>{(l) => <button class="dl-ib" data-tip={l().tip} aria-label={l().tip} onClick={() => { const { to, press } = l(); if (to) window.mentatLink?.(to); press?.(); }}><Icon name={l().to ? "out" : "gift"} /></button>}</Show>
       <Show when={n().act}>{(a) => <button class={["dl-btn main", { only: Boolean(a().icon) }]} data-tip={a().icon && a().label} aria-label={a().icon && a().label} onClick={() => { a().press(); if (!a().stays) drop(n().notice); }}>
         <Show when={a().icon} fallback={a().label}>{(i) => <Icon name={i()} />}</Show></button>}</Show>
       <Show when={n().stop}><button class="dl-ib" data-tip="Stop" aria-label="Stop" onClick={() => post({ type: "notice_stop", notice: n().notice })}><Icon name="stop" /></button></Show>

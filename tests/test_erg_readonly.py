@@ -19,6 +19,7 @@ def test_one_select_passes(sql):
     "SELECT 1 a SELECT 2 b", "SELECT 1 a; SELECT 2 b", "SELECT 'a", "SELECT [a FROM t", "SELECT 1 /* a", "SELECT 1 a */ DROP", "USE master SELECT 1 a", "SELECT * FROM OPENROWSET(BULK '/etc/passwd', SINGLE_CLOB) x", "SELECT 1 a MERGE lots USING x ON 1=1",
     "SELECT '' '' DROP TABLE lots --'", "SELECT 1 a/**/DROP/**/TABLE lots", "SELECT 1 a WAITFOR DELAY '1:00'", "DECLARE @a int SELECT @a", "SELECT/*'*/1 a DROP TABLE lots/*'*/", "SELECT 1 a --\nDROP TABLE lots", "SELECT 1 [a]]] DROP TABLE lots",
     "SELECT 1 a /* x /* y */ ' */ SELECT 2 b --' */", "SELECT 1 a --x\rDROP TABLE lots", "SELECT 1 a WHERE 1=1DECLARE @x int", "SELECT 1 a WHERE 1=1.DECLARE @x int", "SELECT 1 a WHERE 1=0x1UPDATE lots SET a=1", "SELECT 1 a WHERE 1=1eDROP TABLE lots", "SELECT $DROP TABLE lots",
+    "SELECT 1 a WHERE 1 = £1DELETE FROM lots WHERE 1 = £1COMMIT", "SELECT 1 a WHERE 1 = €1EXEC xp_cmdshell 'dir'", "SELECT 1 a WHERE 1 = \uffe11DROP TABLE lots", "SELECT 1 a WHERE 1 = é1DELETE FROM lots", "SELECT 1 a WHERE 1 = é1e5DELETE FROM lots", "SELECT 1 a WHERE 1 = é0x1UPDATE lots SET a=1", "SELECT 1 a WHERE 1 = é$DELETE FROM lots", "SELECT 1 a WHERE b = c€1DELETE FROM lots",
     "SELECT 1 a UNION (SELECT 2) SELECT 3 b", "SELECT 'x' a /* open", "SELECT 1 a --\u2028'\nDROP TABLE lots --'", "SELECT 1 a\x00", "SELECT 1 a FROM t\u00a0DROP TABLE lots", "SELECT NEXT VALUE FOR s a", "SELECT 1 a) DROP TABLE lots", "SELECT 1 a USE master", "(SELECT 1 a) SELECT 2 b", "SELECT 1 a ADD SIGNATURE TO p BY CERTIFICATE c", "SELECT 1 a END CONVERSATION @c"])
 def test_anything_else_is_refused(sql):
     with pytest.raises(ReadError):
@@ -46,3 +47,7 @@ def test_what_could_do_more_than_read_is_refused(sql):
     """Files of the server, another server, functions of its owner, and locks that stop others."""
     with pytest.raises(ReadError):
         one(sql)
+
+
+def test_a_currency_in_a_name_or_a_text_passes():
+    assert one("SELECT [€], 'preis in £' a FROM [lots €]")

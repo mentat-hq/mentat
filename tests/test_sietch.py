@@ -325,7 +325,7 @@ def test_no_socket_outside_answers(place, monkeypatch):
     kept = {*sietch._agent_sockets(), f"/run/user/{os.getuid()}/bus"}
     found = run(place, "find ~ /tmp /run -type s 2>/dev/null")[1].split()
     found = [f for f in found if not f.startswith(str(home.parent.parent))]  # pytest names its folder in the environment
-    assert not [f for f in found if f not in kept and "gnupg" not in f and not sietch.tmp_socket(Path(f)) and not f.startswith(sietch._RUN)]
+    assert not [f for f in found if f not in kept and "gnupg" not in f and sietch.DOOR not in f and not sietch.tmp_socket(Path(f)) and not f.startswith(sietch._RUN)]
 
 
 @real

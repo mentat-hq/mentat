@@ -116,6 +116,9 @@ def test_the_time_limit_follows_from_what_runs(tmp_path, capsys):
     assert hours(install_test=True) == 0.75
     assert hours(only="pr201") == 1.1 and hours(only="pr201,pr206,pr261") == 2.3
     assert hours(ladder=str(tmp_path / "plan.py")) == 5
+    (tmp_path / "plan.py").write_text("HOURS = 3.75\nARMS = {'a': {}, 'b': {}}\n")
+    assert hours(ladder=str(tmp_path / "plan.py")) == 5 and hours(ladder=str(tmp_path / "plan.py"), only="pr201-42") == 2.45  # one pair
+    assert vast.test_hours(argparse.Namespace(ladder=str(tmp_path / "plan.py"), only=None, _go_on=True, _used=1.5)) == 2.25  # a lost box's time is gone
     (tmp_path / "plan.py").write_text("HOURS = 'nan'\n")
     assert hours(ladder=str(tmp_path / "plan.py")) > 1e6  # refused, not guessed
     assert hours(only="pr201", cells="x") is None

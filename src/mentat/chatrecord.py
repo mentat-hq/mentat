@@ -6,6 +6,7 @@ The open chat's record is `<session>.chat.json`, next to its messages. A filed c
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -70,7 +71,11 @@ def title(record: dict, messages: list) -> str:
     said = [m for m in messages if isinstance(m, dict) and m.get("role") == "user" and m.get("content")]
     own = record.get("title")
     first = next((m for m in said if rewind._is_bubble(m)), said[0] if said else {})     # not a summary or a note of mentat's
-    return (own if own and isinstance(own, str) else " ".join(str(first["content"]).split())[:80] or "Untitled chat") if said else ""
+    if not said and not any(isinstance(m, dict) and m.get("damaged") for m in messages):
+        return ""
+    if own and isinstance(own, str):
+        return own
+    return " ".join(str(first["content"]).split())[:80] or "Untitled chat" if said else "Damaged chat"
 
 
 def _read(path: Path | None):
@@ -81,10 +86,79 @@ def _read(path: Path | None):
 
 
 def put(path: Path, data) -> None:
-    """Whole or not at all, also with another window writing the same file."""
+    """Whole or not at all, also with another window writing the same file, a crash, a power cut or a full disk."""
     tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(data))
-    tmp.replace(path)
+    try:
+        with tmp.open("w") as f:
+            f.write(json.dumps(data))
+            f.flush()
+            os.fsync(f.fileno())  # else some file systems can have the new name on disk before the text
+        tmp.replace(path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def read_chat(path: Path) -> tuple[list[dict], bool]:
+    """The open chat's messages, and whether its file is whole. Of a damaged one, the messages before the damage and a note
+    that says so: it never looks like an empty chat."""
+    why, got = "is damaged, probably by a crash while it was being saved", None
+    try:
+        text = path.read_bytes().decode("utf-8", "replace")
+        got = json.loads(text)
+        if isinstance(got, list):
+            return [m for m in got if isinstance(m, dict) and "role" in m], True
+    except FileNotFoundError:
+        return [], True
+    except OSError as e:
+        why = f"can't be read ({e.strerror})"
+    except ValueError:
+        got = _before_the_damage(text)
+    said = [m for m in got if isinstance(m, dict) and "role" in m] if isinstance(got, list) else []
+    asked = next((i for i, m in enumerate(said[::-1]) if m.get("tool_calls")), 0)  # tool results after the last calls
+    for c in said[-1 - asked]["tool_calls"][asked:] if said and said[-1 - asked].get("tool_calls") else ():  # a model needs one for each
+        said.append({"role": "tool", "tool_name": (c.get("function") or {}).get("name", ""), "content": "(lost: the chat's file was damaged)"})
+    said.append({"role": "assistant", "damaged": True, "content": f"This chat's file {why}. "
+                 + ("What came after this point is lost." if said else "None of its messages could be read.")})
+    return said, False
+
+
+def _before_the_damage(text: str) -> list:
+    out, at, one = [], 1, json.JSONDecoder()
+    try:
+        while text[at - 1:at] in ("[", " "):  # json.dumps writes [a, b, c]
+            got, at = one.raw_decode(text, at)
+            out.append(got)
+            at += 2
+    except ValueError:
+        pass
+    return out
+
+
+def keep_damaged(path: Path, hdir: Path, sid: str, note: dict, move: bool = False) -> None:
+    """Copy a damaged chat's file into the history folder before a save replaces it, and name the copy in the chat's note.
+    move: a file that can't be read can't be copied either, so it is moved there. An OSError: it is not kept, so don't replace it."""
+    copy = hdir / f"{sid}.{int(time.time() * 1000)}.damaged"
+    hdir.mkdir(parents=True, exist_ok=True)
+    try:
+        shutil.copyfile(path, copy)
+    except OSError as e:
+        copy.unlink(missing_ok=True)
+        if not move or e.errno in (errno.ENOSPC, errno.EDQUOT):  # on a full disk the save fails too
+            raise
+        path.replace(copy)
+    note["content"] += f" The damaged file is kept as {copy}."
+
+
+def sweep(path: Path | None) -> None:
+    """Delete what a crash left of a save: half a copy of the chat, that nothing reads."""
+    for folder, name in ((path.parent, f"{path.stem}.*.tmp"), (path.with_suffix(".history"), "*.tmp")) if path else ():
+        for f in folder.glob(name):
+            try:
+                if f.stat().st_mtime < time.time() - 3600:  # not one that another window is writing now
+                    f.unlink()
+            except OSError:
+                pass
 
 
 def empty(folder: Path | None, but: list[str] = ()) -> None:
@@ -193,6 +267,7 @@ class ChatRecord:
         self.stamp = None  # the messages file as this window last read or wrote it
         self.known = _gathered(None)  # and what the record next to it had then
         self.start()
+        sweep(agent.session_file)
         it = outside.of(agent.ui)
         it.keep = it.keep or self.outside  # the chat's own agent comes before its workers
 
@@ -275,6 +350,15 @@ class ChatRecord:
         if f and (not isinstance(got, dict) or got.get("id") != self.data["id"] or self.known != _gathered(self.data)):
             self._write()  # with what is wrong still there, New chat or a save would take it for another window's chat
 
+    def mend(self) -> None:
+        """The chat that was just read has a damaged file: keep a copy of it, and save what could be read."""
+        a = self.agent
+        try:
+            keep_damaged(a.session_file, a._history_dir(), self.data["id"], a.messages[-1])
+            a.save_session()
+        except OSError:  # it opens all the same; the next save finds a file that isn't this chat's, and keeps it
+            self.stamp = None
+
     def take(self, saved, sid: str, messages: list[dict]) -> None:
         """A past chat becomes the open one; the chat that was open has just been filed."""
         if self.on_disk():
@@ -289,11 +373,12 @@ class ChatRecord:
         f = self.agent.session_file
         ours = self.on_disk()
         if f.is_file() and (not ours or self._moved()):
-            other, old = _read(self._file()), _read(f)
+            other, (old, whole) = _read(self._file()), read_chat(f)
             ms = f.stat().st_mtime_ns // 1_000_000
-            if isinstance(old, list):
-                file_chat(self.agent._history_dir(), other if isinstance(other, dict) and is_id(str(other.get("id")))
-                          else _new(str(ms)), [m for m in old if isinstance(m, dict)], ms)
+            other = other if isinstance(other, dict) and is_id(str(other.get("id"))) else _new(str(ms))
+            if not whole:
+                keep_damaged(f, self.agent._history_dir(), str(other["id"]), old[-1], move=True)
+            file_chat(self.agent._history_dir(), other, old, ms)
             if ours:
                 self.data["id"] = _new()["id"]
         with self.lock:
@@ -323,6 +408,8 @@ class ChatRecord:
             data = _read(f)
             gone.update(logs_of(data.get("chat") if isinstance(data, dict) else None))
             f.unlink(missing_ok=True)
+            for copy in folder.glob(f"{f.stem}.*.damaged"):
+                copy.unlink(missing_ok=True)
         if gone:
             for f in folder.glob("*.json"):
                 data = _read(f)

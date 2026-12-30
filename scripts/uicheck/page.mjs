@@ -63,6 +63,16 @@ async function main() {
   await page.reload();
   await until("the chat after a reload", async () => (await log()).includes("Here you are"));
   ok(true, "a reload shows the same chat");
+  // Esc while a window opens is the browser's Stop, which cuts every connection.
+  await page.run(`(() => { window.old = 1; const i = document.getElementById("input"); i.value = "half a thought"; i.dispatchEvent(new Event("input", { bubbles: true })); stop(); })()`);
+  await until("the chat again", () => page.run("!window.old && document.getElementById('input').value === 'half a thought'").catch(() => false));
+  await until("the chat's words", async () => (await log()).includes("Here you are"));
+  await page.cdp("Network.enable"); await page.cdp("Network.setBlockedURLs", { urls: ["*/media/host.js"] });  // Stop before it came
+  await page.cdp("Page.reload"); await until("a page without its scripts", () => page.run("!window.acquireVsCodeApi && document.readyState === 'complete'").catch(() => false));
+  await page.cdp("Network.setBlockedURLs", { urls: [] });
+  await until("the chat once more", async () => (await log()).includes("Here you are"), 30000);
+  b.errors.splice(0, Infinity, ...b.errors.filter((e) => !e.includes("acquireVsCodeApi is not defined")));  // from the page without host.js
+  ok(true, "a page whose connection or loading was cut comes back by itself");
 
   // Another website, which even knows the key and the address. Under its own name, and as a neighbour on this computer.
   const key = await page.run("sessionStorage.getItem('mentat-key')");
