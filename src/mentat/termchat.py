@@ -34,6 +34,7 @@ from .banner import DIM, _c
 from .menu import cut
 from .orchestrator import PERSON_STOP, REACTIONS
 from .screen import BOX, MIN_COLS, MIN_ROWS, Screen, clip
+from .slashlist import KEYS, ROWS, SlashList
 
 QUIET_S = 1.0       # a question takes the row of a half-typed message once nothing was typed for this long
 HERE_S = 1.0        # at most one "the person is here" in this time
@@ -118,6 +119,7 @@ class Chat:
         self.missing = False                # the chat to go on with could not be opened
         self.failed: BaseException | None = None
         self.serving: threading.Thread | None = None
+        self.list = SlashList()             # the commands, while a / is typed
         self._steers = 0
         self.once = False                   # leave after the first task
         self.away_from = 0.0                # when the first of several runs in a row began
@@ -466,7 +468,29 @@ class Chat:
         if text or time.monotonic() - self.opened > QUIET_S:
             self._reply(ask.typed(text))
 
+    def _listed(self) -> bool:
+        """Is the list of commands open? Asked before each key, so that it goes by the row and not by what was drawn last."""
+        free = not (self.asks or self.box.menu) and self.screen.bottom > 4
+        return self.list.follow(self.session.default_buffer.text if free else "", bool(self.doing))
+
+    def _lay(self, _=None) -> None:
+        screen = self.screen
+        height = min(ROWS + 1, screen.bottom - 1)
+        screen.lay(self.list.rows(screen.width, height, screen.color, bool(screen._wait)) if self._listed() else [])
+
+    def _take(self, event) -> None:
+        event.current_buffer.text = self.list.taken()
+        event.current_buffer.cursor_position = len(event.current_buffer.text)
+
+    def _shut(self, event) -> None:
+        self.list.close()
+        rest = event.key_processor.input_queue
+        if rest and rest[0].key == Keys.ControlM:       # Alt+Enter comes as Escape and Enter: a new line, and nothing runs
+            rest.popleft()
+            event.current_buffer.insert_text("\n")
+
     def _key_pressed(self, _) -> None:
+        self._listed()
         self._row_free()
         self.keyed = time.monotonic()
         if self.asks and self.keyed - self.told > HERE_S:   # Hands-off gives them the time again
@@ -651,6 +675,12 @@ class Chat:
 
     def _keys(self) -> None:
         kb = self.session.key_bindings
+        listed = Condition(self._listed)
+        for k, act in {"up": lambda e: self.list.move(-1), "down": lambda e: self.list.move(1), "escape": self._shut,
+                       "tab": self._take}.items():
+            kb.add(k, filter=listed, eager=True)(act)
+        # Enter never runs what isn't in the row yet
+        kb.add("enter", filter=listed & Condition(lambda: not self.list.finished()), eager=True)(self._take)
         runs = Condition(lambda: bool(self.began))      # not /compact or /copy: those can't be stopped
         text = lambda: self.session.default_buffer.text.strip()  # noqa: E731
 
@@ -730,7 +760,7 @@ class Chat:
     def _toolbar(self):
         width = self.screen.width
         if not self.asking:
-            return FormattedText(self.box._toolbar())
+            return FormattedText(self.box._toolbar(KEYS if self.list.hits else ""))
         about, keys = self.asks[0].status(width)
         if not about:       # the mode stays in its place, with this hint after it
             return FormattedText(self.box._toolbar(keys))
@@ -755,6 +785,7 @@ class Chat:
         app.key_processor.before_key_press += self._key_pressed
         app.key_processor.after_key_press += self._row_free
         # emptied without a key: a message sent once the clipboard was read, or one that was read before Up took it back
+        app.before_render += self._lay
         app.before_render += lambda _: self.loop.call_soon(self._row_free)
         app.erase_when_done = True
         app.cpr_not_supported_callback = lambda: None           # its warning would be printed into the chat
