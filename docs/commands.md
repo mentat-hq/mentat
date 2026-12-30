@@ -15,7 +15,8 @@ mentat web [--dir PATH] [--no-open]   the chat as a page, for this folder: a win
 mentat web --app           the same without a terminal, as mentat's icon opens it
 mentat web --boot on|off   start the page with the computer, or no longer
 mentat update              update to the newest release (`mentat try main` runs the newest code beside it)
-mentat update --notes      say what's new in this version, as What's new on the page
+mentat update --notes      say what's new since the version you had, as What's new on the page
+mentat update --notes all|VERSION|WORDS   list all versions, show an older one, or find the versions that say WORDS
 mentat update --back       go back to the release that was here before the last update
 mentat models              tiers, what fits, what's downloaded
 mentat demo [--reset|--check]   open a small shop with three bugs to try the agent on; --check: which are fixed

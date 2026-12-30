@@ -3819,12 +3819,15 @@
       return {
         e: p.rows.now() ? "dl" + p.rows.at() : void 0,
         t: p.name,
-        a: p.hint
+        a: p.hint,
+        o: p.rows.find(),
+        i: heldRead2()
       };
-    }, ({ e, t, a }, _p$) => {
+    }, ({ e, t, a, o, i }, _p$) => {
       e !== _p$?.e && setAttribute(_el$2, "aria-activedescendant", e);
       t !== _p$?.t && setAttribute(_el$2, "aria-label", t);
       a !== _p$?.a && setAttribute(_el$2, "placeholder", a);
+      (o !== _p$?.o || !i) && (_el$2.value = o ?? "");
     });
     return _el$;
   })();
@@ -6885,18 +6888,18 @@
   var used = [];
   var shut = [];
   var tabOf = (path) => tabs().find((t) => t.path === path);
-  function show2(path, view, card2, stays2 = false) {
+  function show2(path, view2, card2, stays2 = false) {
     const was = tabOf(path);
     if (was) {
-      if (was.view !== view || was.card !== card2) setTabs((all2) => all2.map((t) => t === was ? {
+      if (was.view !== view2 || was.card !== card2) setTabs((all2) => all2.map((t) => t === was ? {
         ...t,
-        view,
+        view: view2,
         card: card2
       } : t));
     } else {
       const next2 = {
         path,
-        view,
+        view: view2,
         card: card2,
         keep: stays2
       }, looked = stays2 ? void 0 : tabs().find((t) => !t.keep);
@@ -7292,11 +7295,11 @@
     const now4 = at();
     return now4 ? short(now4.path) : "";
   };
-  function turnTo(view, line = 0) {
+  function turnTo(view2, line = 0) {
     const now4 = at(), sheet = body()?.sheet;
-    if (now4 && now4.view !== view) go({
+    if (now4 && now4.view !== view2) go({
       ...now4,
-      view,
+      view: view2,
       line: 0,
       near: line || (sheet ? topLine(sheet) : editing()?.top() ?? 0)
     });
@@ -9677,24 +9680,188 @@
     frame = requestAnimationFrame(draw2);
   }
 
+  // src/app/Versions.tsx
+  var Versions_exports = {};
+  __export(Versions_exports, {
+    Versions: () => Versions,
+    day: () => day,
+    plain: () => plain,
+    split: () => split2,
+    useVersions: () => useVersions
+  });
+  var _tmpl$31 = /* @__PURE__ */ template(`<mark>`);
+  var _tmpl$217 = /* @__PURE__ */ template(`<div class=nw-vers id=dlRows role=listbox aria-label="All versions">`);
+  var _tmpl$313 = /* @__PURE__ */ template(`<div class=dl-none>Nothing found`);
+  var _tmpl$413 = /* @__PURE__ */ template(`<div class=nw-ver role=option><em></em><em></em><span>`);
+  var CODE = /(?<![^\s(])`([^`]+)`/;
+  var split2 = (text) => text.split(CODE);
+  var plain = (text) => split2(text).join("");
+  var day = (date, month) => {
+    const at4 = /* @__PURE__ */ new Date(date + "T12:00");
+    return at4.toLocaleDateString("en-US", {
+      month,
+      day: "numeric",
+      ...Date.now() - at4.getTime() > 300 * 864e5 ? { year: "numeric" } : {}
+    });
+  };
+  var ROW6 = 30;
+  var wordsOf = (find2) => find2.toLowerCase().split(/\s+/).filter(Boolean);
+  var told = (r) => r.notes.length > 0 || r.security;
+  function useVersions(all2) {
+    const said = new Map(all2.map((r) => [r.version, [...r.notes.map((n2) => n2.title), ...r.notes.flatMap((n2) => [n2.text, ...n2.points]).filter(Boolean)].map(plain)]));
+    const [high5, setHigh5] = createSignal2(ROW6);
+    let own;
+    const slots = () => Math.max(1, Math.floor(high5() / ROW6) - ((own?.found().length ?? 0) * ROW6 > high5() ? 1 : 0));
+    const rows2 = own = useRows(() => all2.map((r) => ({
+      value: r.version,
+      label: [
+        day(r.date, "long"),
+        day(r.date, "short"),
+        ...said.get(r.version) ?? []
+      ].join("\n")
+    })), slots);
+    const of = (version) => all2.find((r) => r.version === version);
+    const line = (r) => {
+      const words = wordsOf(rows2.find()), lines3 = [r.about ?? "", ...said.get(r.version) ?? []].map((text) => ({
+        text,
+        has: words.filter((w) => text.toLowerCase().includes(w)).length
+      }));
+      return lines3.reduce((best, l) => l.has > best.has ? l : best).text;
+    };
+    return {
+      rows: rows2,
+      of,
+      line,
+      /** The list gets the height that `main` has below the search. */
+      fit: (main) => {
+        const list4 = main.querySelector(".nw-vers");
+        if (!list4) return;
+        setHigh5(main.getBoundingClientRect().bottom - parseFloat(getComputedStyle(main).paddingBottom) - list4.getBoundingClientRect().top);
+        flush();
+        rows2.go(rows2.at());
+      },
+      take: (open3) => {
+        const r = of(rows2.now()?.value ?? "");
+        if (r && told(r)) open3(r, line(r));
+      }
+    };
+  }
+  var Marked = (p) => {
+    const parts = () => {
+      const words = wordsOf(p.find).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      if (!words.length) return [p.text];
+      const any = new RegExp(`(${words.join("|")})`, "i"), at4 = p.text.search(any);
+      const start2 = at4 > (innerWidth > 700 ? 60 : 16) ? p.text.lastIndexOf(" ", at4 - 12) + 1 : 0;
+      return ((start2 ? "… " : "") + p.text.slice(start2)).split(any);
+    };
+    return createComponent(For, {
+      get each() {
+        return parts();
+      },
+      keyed: false,
+      children: (part3, i) => memo(() => {
+        return i % 2 ? (() => {
+          var _el$ = _tmpl$31();
+          insert(_el$, part3);
+          return _el$;
+        })() : part3();
+      })
+    });
+  };
+  var Versions = (p) => {
+    const rows2 = p.its.rows, to = () => rows2.first() + rows2.shown().length;
+    return [
+      createComponent(Filter, {
+        rows: rows2,
+        hint: "Search",
+        name: "Search all versions"
+      }),
+      (() => {
+        var _el$2 = _tmpl$217();
+        insert(_el$2, createComponent(For, {
+          get each() {
+            return rows2.shown();
+          },
+          keyed: (i) => i.value,
+          get fallback() {
+            return _tmpl$313();
+          },
+          children: (i, n2) => {
+            const at4 = () => rows2.first() + n2(), on = () => at4() === rows2.at(), r = () => p.its.of(i().value);
+            var _el$4 = _tmpl$413();
+            var _el$5 = _el$4.firstChild;
+            var _el$6 = _el$5.nextSibling;
+            var _el$7 = _el$6.nextSibling;
+            _el$4.addEventListener("click", () => {
+              rows2.go(at4());
+              p.its.take(p.take);
+            });
+            _el$4.addEventListener("pointermove", () => {
+              if (!on()) rows2.go(at4());
+            });
+            insert(_el$5, () => {
+              return day(r().date, "short");
+            });
+            insert(_el$6, () => {
+              return r().version;
+            });
+            insert(_el$7, createComponent(Marked, {
+              get text() {
+                return p.its.line(r());
+              },
+              get find() {
+                return rows2.find();
+              }
+            }));
+            effect2(() => {
+              return {
+                e: !!on(),
+                t: "dl" + at4(),
+                a: on() ? "true" : "false",
+                o: told(r()) ? void 0 : "true"
+              };
+            }, ({ e, t, a, o }, _p$) => {
+              e !== _p$?.e && _el$4.classList.toggle("on", e);
+              t !== _p$?.t && setAttribute(_el$4, "id", t);
+              a !== _p$?.a && setAttribute(_el$4, "aria-selected", a);
+              o !== _p$?.o && setAttribute(_el$4, "aria-disabled", o);
+            });
+            return _el$4;
+          }
+        }));
+        return _el$2;
+      })(),
+      createComponent(Show, {
+        get when() {
+          return rows2.more();
+        },
+        get children() {
+          return p.more(rows2.first(), to(), rows2.found().length, (next2) => rows2.go(next2 ? Math.min(next2 + rows2.shown().length, rows2.found().length) - 1 : 0));
+        }
+      })
+    ];
+  };
+
   // src/app/News.tsx
-  var _tmpl$31 = /* @__PURE__ */ template(`<code>`);
-  var _tmpl$217 = /* @__PURE__ */ template(`<button class=nw-row><span></span><!>`);
-  var _tmpl$313 = /* @__PURE__ */ template(`<button class=nw-more>–<!> of <!><!>`);
-  var _tmpl$413 = /* @__PURE__ */ template(`<div class=nw-box role=dialog aria-modal=true aria-label="What's new"tabindex=-1><div class=nw-list><!><!><!><!></div><div class=nw-head><button class="dl-ib nw-ib nw-ph"data-tip="All of it"aria-label="All of it"></button><b>What's new</b><span class=nw-soft> · <!></span><button class="dl-ib nw-ib"data-tip=Close aria-label=Close></button></div><div class=nw-main><!><span class=nw-said role=status>`);
+  var _tmpl$40 = /* @__PURE__ */ template(`<code>`);
+  var _tmpl$218 = /* @__PURE__ */ template(`<button class=nw-row><span></span><!>`);
+  var _tmpl$314 = /* @__PURE__ */ template(`<button class=nw-more>–<!> of <!><!>`);
+  var _tmpl$414 = /* @__PURE__ */ template(`<div class=nw-box role=dialog aria-modal=true aria-label="What's new"tabindex=-1><div class=nw-list><!><!><!><!><!></div><div class=nw-head><button class="dl-ib nw-ib nw-ph"data-tip="All of it"aria-label="All of it"></button><b></b><span class=nw-soft></span><button class="dl-ib nw-ib"data-tip=Close aria-label=Close></button></div><div class=nw-main><!><!><span class=nw-said role=status>`);
   var _tmpl$511 = /* @__PURE__ */ template(`<i class=nw-was>`);
   var _tmpl$610 = /* @__PURE__ */ template(`<span role=img aria-label=Opened>`);
   var _tmpl$79 = /* @__PURE__ */ template(`<div class=nw-sep>`);
   var _tmpl$86 = /* @__PURE__ */ template(`<em>`);
-  var _tmpl$96 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib"data-tip="Web page, for sharing"aria-label="Web page, for sharing">`);
-  var _tmpl$104 = /* @__PURE__ */ template(`<div class=nw-line><span>`);
-  var _tmpl$114 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib">`);
-  var _tmpl$123 = /* @__PURE__ */ template(`<div class=nw-text><h3></h3><!><div id=nwWords>`);
-  var _tmpl$133 = /* @__PURE__ */ template(`<button class=nw-go aria-describedby=nwWords>Open <!><!>`);
-  var _tmpl$142 = /* @__PURE__ */ template(`<button class="nw-go plain"aria-describedby=nwWords><code>`);
-  var _tmpl$152 = /* @__PURE__ */ template(`<p>`);
+  var _tmpl$96 = /* @__PURE__ */ template(`<div class=nw-all>`);
+  var _tmpl$104 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib"data-tip="Web page, for sharing"aria-label="Web page, for sharing">`);
+  var _tmpl$114 = /* @__PURE__ */ template(`<div class=nw-line><span>`);
+  var _tmpl$123 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib">`);
+  var _tmpl$133 = /* @__PURE__ */ template(`<div class=nw-text><h3></h3><!><div id=nwWords>`);
+  var _tmpl$142 = /* @__PURE__ */ template(`<button class=nw-go aria-describedby=nwWords>Open <!><!>`);
+  var _tmpl$152 = /* @__PURE__ */ template(`<button class="nw-go plain"aria-describedby=nwWords><code>`);
+  var _tmpl$162 = /* @__PURE__ */ template(`<p>`);
   var FIXES = "/fixes";
   var KNOW = "/know";
+  var ALL2 = "/all";
   var GROUPS = {
     [FIXES]: {
       name: "Better and fixed",
@@ -9708,6 +9875,7 @@
     }
   };
   var [chosen, choose] = createSignal2("");
+  var [viewed, view] = createSignal2("");
   var [opened, setOpened] = createSignal2([]);
   var byKey = null;
   var newsKey = (what) => {
@@ -9717,35 +9885,36 @@
   };
   var placeOf = (n2) => n2 && Object.hasOwn(PLACES2, n2.where) ? PLACES2[n2.where] : void 0;
   var commandOf = (n2) => placeOf(n2) ? "" : /(?<![^\s(])`(mentat [^`]+)`/.exec([n2.text, ...n2.points].join(" "))?.[1] ?? "";
-  var CODE = /(?<![^\s(])`([^`]+)`/;
-  var plain = (text) => text.split(CODE).join("");
   var Words = (p) => createComponent(For, {
     get each() {
-      return p.of.split(CODE);
+      return split2(p.of);
     },
     keyed: false,
     children: (part3, i) => memo(() => {
       return i % 2 ? (() => {
-        var _el$ = _tmpl$31();
+        var _el$ = _tmpl$40();
         insert(_el$, part3);
         return _el$;
       })() : part3();
     })
   });
-  var day = (date) => (/* @__PURE__ */ new Date(date + "T12:00")).toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric"
-  });
   var freshOf = (news3) => news3.notes.filter((n2) => n2.kind === "new").sort((a, b) => Number(b.top) - Number(a.top));
   var groupOf = (news3, id) => news3.notes.filter((n2) => GROUPS[id]?.kinds.includes(n2.kind));
-  var rowsOf2 = (news3) => [...freshOf(news3).map((n2) => n2.topic), ...Object.keys(GROUPS).filter((id) => groupOf(news3, id).length || id === FIXES && news3.security)];
+  var nowOf = (its3) => its3.versions?.find((v) => v.version === viewed()) ?? its3;
+  var rowsOf2 = (its3, news3 = nowOf(its3)) => [
+    ...freshOf(news3).map((n2) => n2.topic),
+    ...Object.keys(GROUPS).filter((id) => groupOf(news3, id).length || id === FIXES && news3.security),
+    ...(its3.versions?.length ?? 0) > 1 ? [ALL2] : []
+  ];
   var Box = (p) => {
     let box5, list4, main;
-    const news3 = untrack(() => p.its), fresh3 = freshOf(news3), rows2 = rowsOf2(news3), group = (id) => groupOf(news3, id);
-    const note = () => fresh3.find((n2) => n2.topic === chosen());
+    const its3 = untrack(() => p.its), past2 = useVersions(its3.versions ?? []), all2 = () => chosen() === ALL2;
+    const news3 = createMemo2(() => nowOf(its3)), fresh3 = createMemo2(() => freshOf(news3())), rows2 = createMemo2(() => rowsOf2(its3)), group = (id) => groupOf(news3(), id);
+    const note = () => fresh3().find((n2) => n2.topic === chosen());
+    const page3 = () => all2() || viewed() ? its3.page.replace(/[^/]+\/$/, all2() ? "" : viewed() + "/") : its3.page;
     const [listed2, setListed] = createSignal2(false), [copied2, setCopied2] = createSignal2("");
-    const [room3, setRoom2] = createSignal2(fresh3.length), [first3, setFirst] = createSignal2(0), [fits2, setFits] = createSignal2(1);
-    const from4 = () => Math.floor(Math.max(0, fresh3.findIndex((n2) => n2.topic === chosen())) / room3()) * room3();
+    const [room3, setRoom2] = createSignal2(untrack(fresh3).length), [first3, setFirst] = createSignal2(0), [fits2, setFits] = createSignal2(1);
+    const from4 = () => Math.floor(Math.max(0, fresh3().findIndex((n2) => n2.topic === chosen())) / room3()) * room3();
     const lines3 = createMemo2(() => {
       const n2 = note();
       if (n2) return [...n2.text ? [{
@@ -9755,29 +9924,34 @@
       return [...group(chosen()).map((of) => ({
         words: of.title,
         of
-      })), ...chosen() === FIXES && news3.security ? [{ words: "Includes security fixes" }] : []];
+      })), ...chosen() === FIXES && news3().security ? [{ words: "Includes security fixes" }] : []];
     });
     const shown5 = () => lines3().slice(first3(), first3() + fits2());
     const over4 = (el) => el.scrollHeight > el.clientHeight;
     function fit2() {
       if (!list4 || !main) return;
       const had = document.activeElement?.matches(".nw-more") ? document.activeElement.parentElement : null;
-      setRoom2(Math.max(1, fresh3.length));
+      setRoom2(Math.max(1, fresh3().length));
       setFits(Math.max(1, lines3().length));
       flush();
       while (over4(list4) && room3() > 1) {
         setRoom2(room3() - 1);
         flush();
       }
-      while (over4(main) && fits2() > 1) {
+      if (all2()) past2.fit(main);
+      else while (over4(main) && fits2() > 1) {
         setFits(fits2() - 1);
         flush();
       }
       if (had && document.activeElement === document.body) (had.querySelector(".nw-more") ?? box5)?.focus();
     }
+    const find2 = () => {
+      box5?.querySelector("input")?.focus();
+    };
     const land3 = () => {
       const row2 = box5?.querySelector('.nw-row[aria-current="true"]'), go2 = box5?.querySelector(".nw-go");
-      (row2?.checkVisibility() ? row2 : go2 ?? box5)?.focus();
+      if (all2() && !row2?.checkVisibility()) find2();
+      else (row2?.checkVisibility() ? row2 : go2 ?? box5)?.focus();
     };
     const to = (id) => {
       choose(id);
@@ -9787,9 +9961,25 @@
       fit2();
       land3();
     };
+    function show5(r, line) {
+      const n2 = r.notes.find((x) => [
+        x.title,
+        x.text,
+        ...x.points
+      ].some((t) => t && plain(t) === line));
+      view(r.version);
+      flush();
+      to((n2?.kind === "new" ? n2.topic : Object.keys(GROUPS).find((id) => n2 && GROUPS[id]?.kinds.includes(n2.kind))) ?? rows2()[0] ?? ALL2);
+      const at4 = n2 ? lines3().findIndex((l) => l.of === n2) : 0;
+      if (at4 >= fits2()) {
+        setFirst(Math.floor(at4 / fits2()) * fits2());
+        flush();
+        fit2();
+      }
+    }
     const open3 = (n2, place2) => {
       if (!opened().includes(n2.topic)) {
-        setOpened((all2) => [...all2, n2.topic]);
+        setOpened((all3) => [...all3, n2.topic]);
         post({
           type: "news",
           used: n2.topic
@@ -9806,18 +9996,26 @@
     };
     function press3() {
       const n2 = note(), place2 = placeOf(n2);
-      if (n2 && place2) open3(n2, place2);
+      if (all2()) find2();
+      else if (n2 && place2) open3(n2, place2);
       else if (n2 && commandOf(n2)) copy2(commandOf(n2));
     }
     function key3(e) {
       const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      if (e.target instanceof HTMLInputElement) {
+        if (!past2.rows.key(e) && e.key !== "Enter") return;
+        if (e.key === "Enter" && !e.repeat) past2.take(show5);
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.repeat && !by) {
         if (e.key !== "Tab") e.preventDefault();
         return;
       }
       if (by) {
-        const next2 = rows2[rows2.indexOf(chosen()) + by];
+        const next2 = rows2()[rows2().indexOf(chosen()) + by];
         if (next2 !== void 0) to(next2);
       } else if (e.key === "Enter" && e.target instanceof Element && e.target.matches('.nw-row[aria-current="true"], .nw-box')) {
         if (listed2()) {
@@ -9846,12 +10044,13 @@
       };
     });
     const Row3 = (r) => (() => {
-      var _el$2 = _tmpl$217();
+      var _el$2 = _tmpl$218();
       var _el$3 = _el$2.firstChild;
       var _el$4 = _el$3.nextSibling;
       _el$2.addEventListener("click", () => {
         setListed(false);
         to(r.id);
+        if (r.id === ALL2) find2();
       });
       insert(_el$2, createComponent(Icon2, { get name() {
         return r.icon;
@@ -9878,7 +10077,7 @@
       return _el$2;
     })();
     const More2 = (m) => (() => {
-      var _el$5 = _tmpl$313();
+      var _el$5 = _tmpl$314();
       var _el$6 = _el$5.firstChild;
       var _el$7 = _el$6.nextSibling;
       var _el$8 = _el$7.nextSibling;
@@ -9900,21 +10099,21 @@
       });
       return _el$5;
     })();
-    var _el$11 = _tmpl$413();
+    var _el$11 = _tmpl$414();
     var _el$12 = _el$11.firstChild;
     var _el$13 = _el$12.firstChild;
     var _el$14 = _el$13.nextSibling;
     var _el$15 = _el$14.nextSibling;
     var _el$16 = _el$15.nextSibling;
-    var _el$17 = _el$12.nextSibling;
-    var _el$18 = _el$17.firstChild;
-    var _el$19 = _el$18.nextSibling;
+    var _el$17 = _el$16.nextSibling;
+    var _el$18 = _el$12.nextSibling;
+    var _el$19 = _el$18.firstChild;
     var _el$20 = _el$19.nextSibling;
-    var _el$21 = _el$20.firstChild;
+    var _el$21 = _el$20.nextSibling;
     var _el$22 = _el$21.nextSibling;
-    var _el$23 = _el$20.nextSibling;
-    var _el$24 = _el$17.nextSibling;
-    var _el$25 = _el$24.firstChild;
+    var _el$23 = _el$18.nextSibling;
+    var _el$24 = _el$23.firstChild;
+    var _el$25 = _el$24.nextSibling;
     var _el$26 = _el$25.nextSibling;
     _el$11.addEventListener("keydown", key3);
     ref(() => {
@@ -9929,7 +10128,7 @@
     }, _el$12);
     insert(_el$12, createComponent(For, {
       get each() {
-        return fresh3.slice(from4(), from4() + room3());
+        return fresh3().slice(from4(), from4() + room3());
       },
       children: (n2) => createComponent(Row3, {
         get id() {
@@ -9944,11 +10143,11 @@
         get end() {
           var _el$27 = _tmpl$511();
           insert(_el$27, (() => {
-            var _c$5 = memo(() => {
+            var _c$8 = memo(() => {
               return !!opened().includes(n2.topic);
             });
             return () => {
-              return _c$5() ? (() => {
+              return _c$8() ? (() => {
                 var _el$28 = _tmpl$610();
                 insert(_el$28, createComponent(Icon2, { name: "tick" }));
                 return _el$28;
@@ -9961,7 +10160,7 @@
     }), _el$13);
     insert(_el$12, (() => {
       var _c$ = memo(() => {
-        return room3() < fresh3.length;
+        return room3() < fresh3().length;
       });
       return () => {
         return _c$() ? createComponent(More2, {
@@ -9969,13 +10168,13 @@
             return from4();
           },
           get to() {
-            return Math.min(from4() + room3(), fresh3.length);
+            return Math.min(from4() + room3(), fresh3().length);
           },
           get of() {
-            return fresh3.length;
+            return fresh3().length;
           },
           go: (next2) => {
-            const n2 = fresh3[next2];
+            const n2 = fresh3()[next2];
             if (n2) to(n2.topic);
           }
         }) : void 0;
@@ -9983,7 +10182,7 @@
     })(), _el$14);
     insert(_el$12, (() => {
       var _c$2 = memo(() => {
-        return !!(fresh3.length && rows2.length > fresh3.length);
+        return !!(fresh3().length && rows2().some((id) => GROUPS[id]));
       });
       return () => {
         return _c$2() ? _tmpl$79() : void 0;
@@ -9991,7 +10190,7 @@
     })(), _el$15);
     insert(_el$12, createComponent(For, {
       get each() {
-        return rows2.filter((id) => GROUPS[id]);
+        return rows2().filter((id) => GROUPS[id]);
       },
       children: (id) => createComponent(Row3, {
         id,
@@ -10010,40 +10209,80 @@
         }
       })
     }), _el$16);
-    _el$18.addEventListener("click", () => {
+    insert(_el$12, (() => {
+      var _c$3 = memo(() => {
+        return !!rows2().includes(ALL2);
+      });
+      return () => {
+        return _c$3() ? (() => {
+          var _el$31 = _tmpl$96();
+          insert(_el$31, createComponent(Row3, {
+            id: ALL2,
+            icon: "list",
+            name: "All versions"
+          }));
+          return _el$31;
+        })() : void 0;
+      };
+    })(), _el$17);
+    _el$19.addEventListener("click", () => {
       setListed(!listed2());
       flush();
       fit2();
       land3();
     });
-    insert(_el$18, createComponent(Icon2, { name: "list" }));
+    insert(_el$19, createComponent(Icon2, { name: "list" }));
     insert(_el$20, () => {
-      return news3.version;
-    }, _el$21);
-    insert(_el$20, () => {
-      return day(news3.date);
-    }, _el$22);
-    insert(_el$17, (() => {
-      var _c$3 = memo(() => {
-        return !!news3.page;
+      return all2() ? "All versions" : "What's new";
+    });
+    insert(_el$21, (() => {
+      var _c$4 = memo(() => {
+        return !!all2();
       });
       return () => {
-        return _c$3() ? (() => {
-          var _el$31 = _tmpl$96();
-          _el$31.addEventListener("click", () => window.mentatLink?.(news3.page));
-          insert(_el$31, createComponent(Icon2, { name: "out" }));
-          return _el$31;
+        return _c$4() ? "" : memo(() => {
+          return !!(!viewed() && its3.since);
+        })() ? `since ${its3.since}` : `${news3().version} · ${day(news3().date, "long")}`;
+      };
+    })());
+    insert(_el$18, (() => {
+      var _c$5 = memo(() => {
+        return !!its3.page;
+      });
+      return () => {
+        return _c$5() ? (() => {
+          var _el$32 = _tmpl$104();
+          _el$32.addEventListener("click", () => window.mentatLink?.(page3()));
+          insert(_el$32, createComponent(Icon2, { name: "out" }));
+          return _el$32;
         })() : void 0;
       };
-    })(), _el$23);
-    _el$23.addEventListener("click", () => p.done(null));
-    insert(_el$23, createComponent(Icon2, { name: "close" }));
+    })(), _el$22);
+    _el$22.addEventListener("click", () => p.done(null));
+    insert(_el$22, createComponent(Icon2, { name: "close" }));
     ref(() => {
       return (el) => {
         main = el;
       };
-    }, _el$24);
-    insert(_el$24, createComponent(Show, {
+    }, _el$23);
+    insert(_el$23, (() => {
+      var _c$6 = memo(() => {
+        return !!all2();
+      });
+      return () => {
+        return _c$6() ? createComponent(Versions, {
+          its: past2,
+          take: show5,
+          more: (from5, to2, of, go2) => createComponent(More2, {
+            from: from5,
+            to: to2,
+            of,
+            go: go2
+          })
+        }) : void 0;
+      };
+    })(), _el$24);
+    insert(_el$23, createComponent(Show, {
       get when() {
         return note();
       },
@@ -10053,21 +10292,21 @@
             return shown5();
           },
           children: (line) => (() => {
-            var _el$32 = _tmpl$104();
-            var _el$33 = _el$32.firstChild;
-            insert(_el$33, createComponent(Words, { get of() {
+            var _el$33 = _tmpl$114();
+            var _el$34 = _el$33.firstChild;
+            insert(_el$34, createComponent(Words, { get of() {
               return line.words;
             } }));
-            insert(_el$32, createComponent(Show, {
+            insert(_el$33, createComponent(Show, {
               get when() {
                 return placeOf(line.of);
               },
               children: (at4) => (() => {
-                var _el$34 = _tmpl$114();
-                _el$34.addEventListener("click", () => {
+                var _el$35 = _tmpl$123();
+                _el$35.addEventListener("click", () => {
                   if (line.of) open3(line.of, at4());
                 });
-                insert(_el$34, createComponent(Icon2, { get name() {
+                insert(_el$35, createComponent(Icon2, { get name() {
                   return at4().icon;
                 } }));
                 effect2(() => {
@@ -10076,64 +10315,64 @@
                     t: "Open " + at4().name
                   };
                 }, ({ e, t }, _p$) => {
-                  e !== _p$?.e && setAttribute(_el$34, "data-tip", e);
-                  t !== _p$?.t && setAttribute(_el$34, "aria-label", t);
+                  e !== _p$?.e && setAttribute(_el$35, "data-tip", e);
+                  t !== _p$?.t && setAttribute(_el$35, "aria-label", t);
                 });
-                return _el$34;
+                return _el$35;
               })()
             }), null);
-            return _el$32;
+            return _el$33;
           })()
         });
       },
       children: (n2) => (() => {
-        var _el$35 = _tmpl$123();
-        var _el$36 = _el$35.firstChild;
-        var _el$37 = _el$36.nextSibling;
+        var _el$36 = _tmpl$133();
+        var _el$37 = _el$36.firstChild;
         var _el$38 = _el$37.nextSibling;
-        insert(_el$36, createComponent(Words, { get of() {
+        var _el$39 = _el$38.nextSibling;
+        insert(_el$37, createComponent(Words, { get of() {
           return n2().title;
         } }));
-        insert(_el$35, createComponent(Show, {
+        insert(_el$36, createComponent(Show, {
           get when() {
             return placeOf(n2());
           },
           children: (at4) => (() => {
-            var _el$39 = _tmpl$133();
-            var _el$40 = _el$39.firstChild;
-            var _el$41 = _el$40.nextSibling;
+            var _el$40 = _tmpl$142();
+            var _el$41 = _el$40.firstChild;
             var _el$42 = _el$41.nextSibling;
-            _el$39.addEventListener("click", press3);
-            insert(_el$39, createComponent(Icon2, { get name() {
+            var _el$43 = _el$42.nextSibling;
+            _el$40.addEventListener("click", press3);
+            insert(_el$40, createComponent(Icon2, { get name() {
               return at4().icon;
-            } }), _el$40);
-            insert(_el$39, () => {
+            } }), _el$41);
+            insert(_el$40, () => {
               return at4().name;
-            }, _el$41);
-            insert(_el$39, createComponent(Show, {
+            }, _el$42);
+            insert(_el$40, createComponent(Show, {
               get when() {
                 return at4().act;
               },
               children: (act2) => createComponent(Keycap, { get keys() {
                 return capOf(act2(), MAC);
               } })
-            }), _el$42);
+            }), _el$43);
             effect2(() => at4().act ? capOf(at4().act ?? "", MAC).replaceAll(" ", "+") : void 0, (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$39, "aria-keyshortcuts", _v$);
+              _v$ !== _$p && setAttribute(_el$40, "aria-keyshortcuts", _v$);
             });
-            return _el$39;
+            return _el$40;
           })()
-        }), _el$37);
-        insert(_el$35, createComponent(Show, {
+        }), _el$38);
+        insert(_el$36, createComponent(Show, {
           get when() {
             return commandOf(n2());
           },
           children: (line) => (() => {
-            var _el$43 = _tmpl$142();
-            var _el$44 = _el$43.firstChild;
-            _el$43.addEventListener("click", press3);
-            insert(_el$44, line);
-            insert(_el$43, createComponent(Icon2, { get name() {
+            var _el$44 = _tmpl$152();
+            var _el$45 = _el$44.firstChild;
+            _el$44.addEventListener("click", press3);
+            insert(_el$45, line);
+            insert(_el$44, createComponent(Icon2, { get name() {
               return copied2() ? "tick" : "copy";
             } }), null);
             effect2(() => {
@@ -10142,36 +10381,36 @@
                 t: "Copy " + line()
               };
             }, ({ e, t }, _p$) => {
-              e !== _p$?.e && setAttribute(_el$43, "data-tip", e);
-              t !== _p$?.t && setAttribute(_el$43, "aria-label", t);
+              e !== _p$?.e && setAttribute(_el$44, "data-tip", e);
+              t !== _p$?.t && setAttribute(_el$44, "aria-label", t);
             });
-            return _el$43;
+            return _el$44;
           })()
-        }), _el$38);
-        insert(_el$38, createComponent(For, {
+        }), _el$39);
+        insert(_el$39, createComponent(For, {
           get each() {
             return shown5();
           },
           children: (line) => (() => {
-            var _el$45 = _tmpl$152();
-            insert(_el$45, createComponent(Words, { get of() {
+            var _el$46 = _tmpl$162();
+            insert(_el$46, createComponent(Words, { get of() {
               return line.words;
             } }));
             effect2(() => !line.lead, (_v$, _$p) => {
-              _v$ !== _$p && _el$45.classList.toggle("point", _v$);
+              _v$ !== _$p && _el$46.classList.toggle("point", _v$);
             });
-            return _el$45;
+            return _el$46;
           })()
         }));
-        return _el$35;
+        return _el$36;
       })()
     }), _el$25);
-    insert(_el$24, (() => {
-      var _c$4 = memo(() => {
-        return fits2() < lines3().length;
+    insert(_el$23, (() => {
+      var _c$7 = memo(() => {
+        return shown5().length < lines3().length;
       });
       return () => {
-        return _c$4() ? createComponent(More2, {
+        return _c$7() ? createComponent(More2, {
           get from() {
             return first3();
           },
@@ -10195,19 +10434,19 @@
     effect2(() => {
       return {
         e: !!listed2(),
-        t: !!(room3() < fresh3.length),
+        t: !!(room3() < fresh3().length),
         a: listed2() ? "true" : "false"
       };
     }, ({ e, t, a }, _p$) => {
       e !== _p$?.e && _el$11.classList.toggle("listed", e);
       t !== _p$?.t && _el$12.classList.toggle("tight", t);
-      a !== _p$?.a && setAttribute(_el$18, "aria-expanded", a);
+      a !== _p$?.a && setAttribute(_el$19, "aria-expanded", a);
     });
     return _el$11;
   };
   async function openNews() {
     const got2 = await ask({ type: "news" });
-    if (!got2.notes?.length) {
+    if (!got2.notes?.length && !got2.versions?.length) {
       notice({
         notice: "news",
         level: "warn",
@@ -10218,10 +10457,15 @@
     setOpened(got2.opened);
     if (!rowsOf2(got2).includes(chosen())) choose(rowsOf2(got2)[0] ?? "");
     flush();
-    (await show4((done) => createComponent(Box, {
+    const go2 = await show4((done) => createComponent(Box, {
       its: got2,
       done
-    })))?.();
+    }));
+    if (go2) go2();
+    else if (viewed() || chosen() === ALL2) {
+      view("");
+      choose("");
+    }
   }
   function mountNews() {
     local("settings", ({ msg }) => {
@@ -10232,7 +10476,7 @@
   }
 
   // src/app/Dialogs.tsx
-  var _tmpl$40 = /* @__PURE__ */ template(`<div class=dl-over>`);
+  var _tmpl$41 = /* @__PURE__ */ template(`<div class=dl-over>`);
   var root3 = document.createElement("div");
   var news2 = document.createElement("div");
   var [now3, setNow2] = createSignal2(null);
@@ -10310,7 +10554,7 @@
       },
       keyed: true,
       children: (d) => (() => {
-        var _el$ = _tmpl$40();
+        var _el$ = _tmpl$41();
         insert(_el$, () => {
           return d.draw();
         });
@@ -10889,7 +11133,7 @@
   ]) mount();
 
   // src/app/app.js
-  window.mentatApp = { Dialogs: Dialogs_exports, Editor: Editor_exports, FileText: FileText_exports, Files: Files_exports, Left: Left_exports, News: News_exports, Tabs: Tabs_exports, Terminal: Terminal_exports, Tree: Tree_exports, YesNo: YesNo_exports, dialogBoxes: dialogBoxes_exports, dialogIcons: dialogIcons_exports, dialogList: dialogList_exports, dialogNotices: dialogNotices_exports, fileicons: fileicons_exports, filetypes: filetypes_exports, leftProjects: leftProjects_exports, main: main_exports };
+  window.mentatApp = { Dialogs: Dialogs_exports, Editor: Editor_exports, FileText: FileText_exports, Files: Files_exports, Left: Left_exports, News: News_exports, Tabs: Tabs_exports, Terminal: Terminal_exports, Tree: Tree_exports, Versions: Versions_exports, YesNo: YesNo_exports, dialogBoxes: dialogBoxes_exports, dialogIcons: dialogIcons_exports, dialogList: dialogList_exports, dialogNotices: dialogNotices_exports, fileicons: fileicons_exports, filetypes: filetypes_exports, leftProjects: leftProjects_exports, main: main_exports };
 })();
 /*! The file icons come from Seti UI (https://github.com/jesseweed/seti-ui), the ones VS Code shows. MIT License.
 Copyright (c) 2014 Jesse Weed

@@ -144,7 +144,8 @@ def test_a_newer_release_is_offered_until_its_notice_is_closed(host, out):  # no
     assert notices(host, "newer")[-1]["gone"]
 
 
-NEWS = {"date": "2026-12-29", "security": False, "notes": [{"topic": "a", "kind": "new"}, {"topic": "b", "kind": "new"}, {"topic": "c", "kind": "fixed"}]}
+NEWS = {"date": "2026-12-29", "security": False, "about": "A · B", "notes": [{"topic": "a", "kind": "new"}, {"topic": "b", "kind": "new"}, {"topic": "c", "kind": "fixed"}],
+        "older": [{"version": "0.8", "date": "2026-12-01", "security": False, "about": "D", "notes": [{"topic": "d", "kind": "new"}]}]}
 
 
 def test_after_an_update_the_page_says_so_until_that_was_closed(host, monkeypatch):  # noqa: F811
@@ -174,13 +175,14 @@ def test_what_is_new_opens_on_the_page_and_the_notice_stays_as_the_way_back(host
     monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
     host.engine.now()
     got = answer(host, "news", {"type": "news", "id": "p1"})
-    assert got == {"type": "news", "id": "p1", **NEWS, "version": webengine.__version__, "page": "https://x/v1", "opened": []}
+    own = {k: v for k, v in NEWS.items() if k != "older"} | {"version": webengine.__version__}
+    assert got == {"type": "news", "id": "p1", **own, "since": "", "versions": [own, *NEWS["older"]], "page": "https://x/v1", "opened": []}
     host.engine.now()
     assert not notices(host, "now")[-1].get("gone")
-    for topic in ("b", "nowhere", 7):
+    for topic in ("b", "nowhere", 7, "d"):
         host.on_message({"type": "news", "used": topic})
-    until(lambda: host.state.names(webengine.OPENED) == ["b"])
-    assert answer(host, "news", {"type": "news", "id": "p2"})["opened"] == ["b"]
+    until(lambda: host.state.names(webengine.OPENED) == ["b", "d"])
+    assert answer(host, "news", {"type": "news", "id": "p2"})["opened"] == ["b", "d"]
     host.on_message({"type": "update_seen"})
     until(lambda: notices(host, "now") and notices(host, "now")[-1].get("gone"))
     monkeypatch.setattr(updates, "news", lambda: None)
@@ -190,7 +192,7 @@ def test_what_is_new_opens_on_the_page_and_the_notice_stays_as_the_way_back(host
 def test_a_note_about_ai_agents_opens_nothing_where_none_is_installed(host, monkeypatch):  # noqa: F811
     monkeypatch.delenv("MENTAT_SETTINGS")
     note = {"topic": "x", "kind": "better", "top": False, "title": "X", "text": "", "points": [], "where": "other-agents", "pull": 0}
-    monkeypatch.setattr(updates, "news", lambda: {"version": "", "date": "", "security": False, "notes": [note]})
+    monkeypatch.setattr(updates, "news", lambda: {"version": "", "date": "", "security": False, "notes": [note], "older": []})
     where = lambda i: answer(host, "news", {"type": "news", "id": i})["notes"][0]["where"]  # noqa: E731
     monkeypatch.setattr("mentat.other_agents.installed", lambda name: name == "codex")
     assert where("p1") == "other-agents"

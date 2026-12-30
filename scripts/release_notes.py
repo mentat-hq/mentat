@@ -6,7 +6,8 @@
   python3 scripts/release_notes.py text TAG LIST [--no-note 1,2]    the release's text: what is new since TAG, with
                                                                     GitHub's own LIST of pull requests folded below
   python3 scripts/release_notes.py short TAG                        their titles, for the terminal after an update
-  python3 scripts/release_notes.py whole TAG                        all their words, for What's new inside mentat
+  python3 scripts/release_notes.py whole TAG RELEASES               all their words, and those of the RELEASES before, for
+                                                                    What's new inside mentat
 
 A release has the notes that were added since the one before, or say something new. No model writes at release time.
 """
@@ -186,6 +187,43 @@ def row(version: str, date: str, notes: list[Note]) -> dict:
                       for n in ready if n.kind != "security"]}
 
 
+def plain(text: str) -> str:
+    return text.replace("`", "")
+
+
+def published(raw: str) -> list[dict]:
+    """The releases, the newest first: version and day. raw: one release of GitHub's API on each line."""
+    rows = [r for r in map(json.loads, raw.splitlines()) if not r["draft"] and not r["prerelease"] and re.fullmatch(r"v\d+(\.\d+)+", r["tag_name"])]
+    return [{"version": r["tag_name"][1:], "date": r["published_at"][:10]} for r in sorted(rows, key=lambda r: r["published_at"], reverse=True)]
+
+
+def about(row: dict) -> str:
+    """A release in one line: its highlights, or else what it brings."""
+    names = [n["title"] for n in row["notes"] if n["top"]] or [n["title"] for n in row["notes"] if n["kind"] == "new"]
+    if not names:
+        kinds = {n["kind"] for n in row["notes"]}
+        return "Improvements and fixes" if "better" in kinds else "Good to know" if kinds == {"know"} and not row["security"] else "Fixes only"
+    short = [re.sub(r"^You can now (.)", lambda m: m[1].upper(), n) for n in names[:TOP]]
+    return plain(" · ".join(short))
+
+
+def whole(tag: str, releases: list[dict], root: Path = ROOT) -> dict:
+    """In the wheel as news.json: what is new since `tag`, and in `older` what each release before said, the newest first. One
+    from before the notes, or one whose notes can't be read any more, has its number and day only."""
+    def said(row: dict) -> dict:
+        return {**row, "about": about(row) if row["notes"] or row["security"] else ""}
+    older = []
+    for r, last in zip(releases, [*releases[1:], None]):
+        try:
+            notes = since(f"v{last['version']}", root, f"v{r['version']}")[0] if last else []
+        except (ValueError, subprocess.CalledProcessError) as e:
+            print(f"::warning::What's new inside mentat has no words of {r['version']}: {e}", file=sys.stderr)
+            notes = []
+        older.append(said(row(r["version"], r["date"], notes)))
+    # the version is the wheel's own
+    return {**said(row("", datetime.now(timezone.utc).strftime("%Y-%m-%d"), since(tag, root)[0])), "older": older}
+
+
 def start(topic: str, title: str) -> Path:
     path = ROOT / "notes" / f"{topic}.md"
     if not re.fullmatch(TOPIC, topic) or path.exists():
@@ -214,6 +252,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("tag")
     p = sub.add_parser("whole")
     p.add_argument("tag")
+    p.add_argument("releases", type=Path, help="one release of GitHub's API on each line")
     a = ap.parse_args(argv)
     if a.do == "new":
         try:
@@ -228,8 +267,8 @@ def main(argv: list[str] | None = None) -> int:
         print("release notes: ok")
     elif a.do == "short":
         print(short(since(a.tag)[0]), end="")
-    elif a.do == "whole":  # the version is the wheel's own
-        print(json.dumps(row("", datetime.now(timezone.utc).strftime("%Y-%m-%d"), since(a.tag)[0]), ensure_ascii=False))
+    elif a.do == "whole":
+        print(json.dumps(whole(a.tag, published(a.releases.read_text(encoding="utf-8"))), ensure_ascii=False))
     else:
         notes, pulls = since(a.tag)
         print(text(notes, pulls, a.list.read_text(encoding="utf-8"), {int(n) for n in a.no_note.split(",") if n.strip()}), end="")

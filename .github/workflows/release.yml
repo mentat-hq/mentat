@@ -101,7 +101,8 @@ jobs:
         run: |  # into the wheel. Never put it in .gitignore: hatchling leaves ignored files out
           last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           python3 scripts/release_notes.py short "$last" >src/mentat/news.txt || { echo "::warning::mentat update won't say what is new"; rm -f src/mentat/news.txt; }
-          python3 scripts/release_notes.py whole "$last" >src/mentat/news.json || { echo "::warning::What's new inside mentat will be empty"; rm -f src/mentat/news.json; }
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | tojson' >"$RUNNER_TEMP/releases" || echo "::warning::What's new inside mentat lacks older versions"
+          python3 scripts/release_notes.py whole "$last" "$RUNNER_TEMP/releases" >src/mentat/news.json || { echo "::warning::What's new inside mentat will be empty"; rm -f src/mentat/news.json; }
       - name: Build offline bundle
         id: bundle
         run: |

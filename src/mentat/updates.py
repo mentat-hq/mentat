@@ -50,12 +50,26 @@ def out() -> str:
 
 
 def news() -> dict | None:
-    """What's new in this mentat: {date, security, notes}, written by scripts/release_notes.py. Only a release has the file."""
+    """What's new in this mentat: {date, security, notes, about, older}, written by scripts/release_notes.py. older: the same for
+    each release before, with its version, the newest first. Only a release has the file."""
     try:
         got = json.loads((Path(__file__).parent / "news.json").read_text(encoding="utf-8"))
-        return got if [n["kind"] for n in got["notes"]] else None
+        got = {"about": "", "older": [], **got}
+        return got if [n["kind"] for r in (got, *got["older"]) for n in r["notes"]] or got["security"] else None
     except (OSError, ValueError, LookupError, TypeError):
         return None
+
+
+def since(got: dict) -> dict:
+    """{since, security, notes}: all that `news` has from after the version that this one replaced. since: that one, or "" if no
+    release with notes was skipped. A note that a later release said again counts once."""
+    had = (release.before(__version__) or ("",))[0]
+    between = [r for r in got["older"] if had and release.newer(r["version"], had) and (r["notes"] or r["security"])]
+    found: dict[str, dict] = {}
+    for r in (got, *between):
+        for n in r["notes"]:
+            found.setdefault(n["topic"], n)
+    return {"since": had if between else "", "security": any(r["security"] for r in (got, *between)), "notes": list(found.values())}
 
 
 def notes() -> str:
