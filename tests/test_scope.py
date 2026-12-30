@@ -287,7 +287,7 @@ _TEXT = 'print("a (pass 5/9)")'
     f"python3 - <<'E' | python3 -c 'import os,sys; os.system(sys.stdin.read())'\n{_TEXT}\nE", f"python3 - <<'E' | awk '{{system($0)}}'\n{_TEXT}\nE",
     *(f"python3 - <<'E' {to}\n{_TEXT}\nE" for to in ("| 2>/dev/null zsh", "| >log ksh", "| &>log zsh", "|>log ksh", "2>&1 | mksh")),
     "python3 - <<'E'\nprint('it\\'s done')\nE\npass db/prod  # don't lose this", 'python3 - <<E\nx = """ "$(zsh -c "cd x; pass db/prod")" """\nE',
-    f"bash <<'E'\npython3 -c 1\npass db/prod\nE", f"cat <<'E' | bash\npass show db\nE"])
+    "bash <<'E'\npython3 -c 1\npass db/prod\nE", "cat <<'E' | bash\npass show db\nE"])
 def test_a_script_that_can_run_it_still_does(tmp_path, command):
     ui = _ui(tmp_path)
     assert "saved password" in approvals.hands_off_asks(ui, command) and "saved password" in approvals.always_ask_reason(command)
