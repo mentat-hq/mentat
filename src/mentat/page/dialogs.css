@@ -130,12 +130,11 @@
   .dn-news:focus-visible { outline-offset: -2px; }
   .dn-line.tried { align-self: flex-end; order: 1; margin-bottom: 20px; }  /* other notices come and go beside it, not under it */
   .dn.high > .dn-line.tried { order: -1; margin-bottom: 0; }
-  .dn-sign { position: relative; display: grid; place-items: center; flex-shrink: 0; box-sizing: border-box; width: var(--m-btn); height: var(--m-btn); border: 1px solid color-mix(in srgb, var(--m-shine) 55%, transparent); border-radius: var(--m-r);
-    color: var(--m-shine); background: color-mix(in srgb, var(--m-shine) 16%, transparent); }  /* sand, since orange means that it's your move */
+  .dn-sign { position: relative; display: grid; place-items: center; flex-shrink: 0; width: var(--m-btn); height: var(--m-btn); color: var(--m-shine); }  /* sand, since orange means that it's your move */
   /* The light: a short line runs once round the star, which then swells and fills, and the small one follows. Three rounds. */
   .dn-sign svg { grid-area: 1 / 1; transition: opacity .3s; }
   .dn-sign:has(.dn-shine) > svg:first-child { opacity: .6; }
-  .dn-shine { overflow: visible; color: color-mix(in srgb, var(--m-shine) 75%, var(--vscode-foreground)); filter: drop-shadow(0 0 1.5px currentColor) drop-shadow(0 0 2px currentColor); }
+  .dn-shine { overflow: visible; color: var(--m-shine-lit); filter: drop-shadow(0 0 1.5px currentColor) drop-shadow(0 0 2px currentColor); }
   .dn-shine path { opacity: 0; transform-box: fill-box; transform-origin: center; }
   .dn-lit { stroke-dasharray: 22 78; animation: dn-lap 3.2s .6s linear 3; }
   .dn-full { fill: color-mix(in srgb, currentColor 75%, transparent); animation: dn-swell 3.2s .6s ease-in-out 3; }

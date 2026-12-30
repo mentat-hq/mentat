@@ -11,9 +11,9 @@ body.vscode-light { --m-spice: #98450b; --m-sand: #665e28; --m-ember: #a33c16; -
    --mode-soft    quiet grey for icons, labels, borders and hovers; the mode's colour in those same places
    --mode-ink     accent text on its own tint (darkened on light themes to keep 4.5:1) */
 /* Meaning colours, the same in every mode: warn (amber), danger (red: errors, Stop, rejected), hot (a risky preset),
-   edited (the name of a changed file), added (the tint of new lines), on-accent (text on a solid accent fill), diff-del (the light theme's count of removed lines). */
-body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-edited: var(--m-sand); --m-shine: color-mix(in srgb, var(--m-sand) 85%, var(--m-spice)); --m-added: var(--m-teal); --m-on-accent: #fffbf4; --m-shadow: rgba(0, 0, 0, 0.35); }
-body.vscode-light { --m-warn: #815400; --m-danger: #9a211a; --m-edited: #554d1f; --m-diff-del: #9a2f15; --m-added: #1f7a34;
+   edited (the name of a changed file), added (the tint of new lines), shine (What's new's sparkles, and the light that runs round them: paler on dark, gold on light), on-accent (text on a solid accent fill), diff-del (the light theme's count of removed lines). */
+body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-edited: var(--m-sand); --m-shine: color-mix(in srgb, var(--m-sand) 85%, var(--m-spice)); --m-shine-lit: color-mix(in srgb, var(--m-shine) 75%, var(--vscode-foreground)); --m-added: var(--m-teal); --m-on-accent: #fffbf4; --m-shadow: rgba(0, 0, 0, 0.35); }
+body.vscode-light { --m-warn: #815400; --m-danger: #9a211a; --m-edited: #554d1f; --m-shine-lit: #dca11a; --m-diff-del: #9a2f15; --m-added: #1f7a34;
   --m-inset: #dfd7c8; }  /* inset: sunken wells, code and diffs inside cards, darker than the card as in dark */
 /* File icons by type (ui/src/app/filetypes.tsx): Seti's colours, as VS Code has them; darker on light themes for 3:1. */
 body { --m-file-blue: #519aba; --m-file-red: #cc3e44; --m-file-purple: #a074c4; --m-file-yellow: #cbcb41; --m-file-green: #8dc149; --m-file-orange: #e37933; --m-file-grey: #6d8086; --m-file-pink: #f55385; --m-file-folder: #c98d55; }
