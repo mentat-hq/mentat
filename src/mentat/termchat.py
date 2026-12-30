@@ -113,6 +113,7 @@ class Chat:
         self.counted = False                # the one it is on is off that list already
         self.job, self.job_mid = False, ""  # a worker runs, and the message it is for
         self.spoken = ""                    # what the worker said, so its report doesn't say it again
+        self.upright = False        # the person asked for a chart the terminal draws sideways
         self.plots: dict[str, dict] = {}    # the charts of this run by their first line; a worker's are drawn in its report
         self.tour_due: bool | None = None   # the run ended (True: finished) while a question was open
         self.reacted: tuple[str, str] | None = None     # the message's id and the emoji, which may be the whole answer
@@ -176,6 +177,7 @@ class Chat:
         self.app._redraw()      # the box at once, or it would flash
 
     def _sent(self, text: str) -> None:
+        self.upright = bool(re.search(r"\b(vertical(ly)?|upright)\b", text, re.IGNORECASE))
         # the colour ends on each row: a row that scrolls in would be filled with it
         rows = "\n".join(f"\033[38;5;255;48;5;238m┃ {line}\033[0m" for line in text.split("\n"))
         self.screen.write("\n" * max(0, 2 - self.screen.breaks) + rows + "\n\n")
@@ -258,7 +260,10 @@ class Chat:
         return True
 
     def _draw(self, plot: dict) -> None:
-        self._later(lambda: self.screen.write("\n" * max(0, 2 - self.screen.breaks) + draw.paint(plot, self.screen.width, self.screen.color) + "\n\n"))
+        rows = draw.paint(plot, self.screen.width, self.screen.color)
+        if self.upright and "boxes" in plot:
+            rows += "\n" + _c(DIM, cut("the terminal draws boxes sideways, with the same numbers", self.screen.width), self.screen.color)
+        self._later(lambda: self.screen.write("\n" * max(0, 2 - self.screen.breaks) + rows + "\n\n"))
 
     def _with_charts(self, text: str, whole: str) -> None:
         """A report, each chart that it tells about above its sentences. The others were steps on the way."""
