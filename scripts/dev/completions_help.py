@@ -109,7 +109,7 @@ def sections(text: str):
     """(heading, lines) for each part of a help text."""
     head, rows = "", []
     for line in text.expandtabs(8).splitlines():
-        if re.fullmatch(r"[A-Z][^.]*:|(?:positional |optional )?(?:arguments|options|commands|flags):|[A-Z][A-Z &/-]+| +Options:", line.rstrip()):
+        if re.fullmatch(r"[A-Z][^.]*:|(?:positional |optional )?(?:arguments|options|commands|flags):|[A-Z][A-Z &/-]+| +Options:|Examples|Learn more", line.rstrip()):
             yield head, rows
             head, rows = line.strip().rstrip(":").lower(), []
         else:

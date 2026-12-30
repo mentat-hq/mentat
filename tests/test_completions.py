@@ -203,6 +203,7 @@ def test_other_forms_of_help(walker):
     names = lambda text: [o["n"] for o in walker.parse(text)[0]]
     assert names("options:\n  -o OUT, --output OUT  where\n") == [["-o", "--output"]]
     assert walker.option(walker.parse("Options:\n  --size [s|xl]  How big\n")[0][0])["a"] == [{"n": "value", "v": [["s"], ["xl"]]}]
+    assert [c["n"] for c in walker.parse("Commands:\n  auth  Sign in\n\nLearn more\n  Use `hf <command> --help`\n")[1]] == [["auth"]]
     assert names("Notes:\n  Something long\n            --that names an option\n") == []
     assert names("A file such as\nthe following:\n\n    more: |-\n        --label=x\n\nFLAGS\n  --real   yes\n") == [["--real"]]
 
