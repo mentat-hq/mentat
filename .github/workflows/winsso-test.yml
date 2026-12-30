@@ -1,0 +1,64 @@
+name: Windows sign-in test
+
+# Throwaway, never merged. Made-up data only. Can mentat in WSL read a SQL Server as the logged-in Windows user?
+on:
+  push:
+    branches: ["claude/project-thread-f9j64e"]
+
+permissions:
+  contents: read
+
+jobs:
+  sso:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          persist-credentials: false
+      - name: WSL 2 with a Linux user of another name
+        run: |
+          $env:WSL_UTF8 = "1"
+          foreach ($try in 1..4) { wsl --install -d Ubuntu-24.04 --no-launch; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 20 }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          wsl -d Ubuntu-24.04 -u root -- useradd -m -s /bin/bash fabtester
+          wsl -l -v
+          wsl -d Ubuntu-24.04 -u fabtester -- bash -c "id -un; uname -r"
+          exit $LASTEXITCODE
+      - name: SQL Server Express, Windows sign-in only
+        run: |
+          $me = whoami
+          Invoke-WebRequest https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe -OutFile C:\sql.exe
+          Start-Process -Wait C:\sql.exe -ArgumentList /qs, /x:C:\sqlsetup
+          C:\sqlsetup\setup.exe /q /ACTION=Install /INSTANCENAME=MSSQLSERVER /FEATURES=SQLEngine /UPDATEENABLED=0 /SQLSYSADMINACCOUNTS="$me" /TCPENABLED=1 /IACCEPTSQLSERVERLICENSETERMS
+          if ($LASTEXITCODE -notin 0, 3010) { Get-Content "C:\Program Files\Microsoft SQL Server\160\Setup Bootstrap\Log\Summary.txt" -TotalCount 40; exit 1 }
+          Get-Service MSSQLSERVER
+          $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine")
+          (Get-Command sqlcmd).Source
+          sqlcmd -C -S localhost -E -b -f 65001 -i scripts/winsso/setup.sql
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          sqlcmd -C -S localhost -E -b -d FabDemo -h -1 -W -s "|" -i scripts/winsso/expected.sql -o expected.txt
+          Get-Content expected.txt
+      - name: An ODBC source with Windows sign-in
+        run: |
+          $drivers = Get-OdbcDriver -Platform 64-bit | Where-Object Name -like "ODBC Driver * for SQL Server" | Sort-Object Name
+          $drivers.Name
+          $props = "Server=$env:COMPUTERNAME", "Database=FabDemo", "Trusted_Connection=Yes", "Encrypt=Yes", "TrustServerCertificate=Yes"
+          Add-OdbcDsn -Name FabDemo -DriverName $drivers[-1].Name -DsnType User -Platform 64-bit -SetPropertyValue $props
+      - name: From WSL, as the Windows user
+        shell: powershell  # not pwsh: its module path would reach the powershell.exe that WSL starts
+        timeout-minutes: 15
+        run: |
+          wsl -d Ubuntu-24.04 -u fabtester -- python3 scripts/winsso/check.py expected.txt "$((whoami).Replace('\', '\\'))" "tcp:$env:COMPUTERNAME"
+          exit $LASTEXITCODE
+      - name: PowerShell restricted, as company rules may do
+        shell: powershell  # not pwsh: its module path would reach the powershell.exe that WSL starts
+        if: always()
+        run: |
+          [Environment]::SetEnvironmentVariable("__PSLockdownPolicy", "4", "Machine")
+          powershell -NoProfile -Command '$ExecutionContext.SessionState.LanguageMode'
+          wsl -d Ubuntu-24.04 -u fabtester -- python3 scripts/winsso/check.py --limited
+          exit $LASTEXITCODE
