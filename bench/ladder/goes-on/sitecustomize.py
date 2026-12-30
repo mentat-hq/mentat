@@ -23,19 +23,6 @@ def own(messages: list[dict]) -> list[dict]:
     return out
 
 
-class Chat(list):
-    """The first message put in is the brief; what had followed it comes along."""
-
-    def __init__(self, system: dict, rest: list[dict]) -> None:
-        super().__init__([system])
-        self.rest = rest
-
-    def append(self, m: dict) -> None:
-        super().append(m)
-        self.extend(self.rest)
-        self.rest = []
-
-
 def look_again(ws, messages: list[dict]) -> None:
     """The worker's reads, so that this copy knows what it has seen."""
     for c in (c["function"] for m in messages for c in m.get("tool_calls", ())):
@@ -50,7 +37,7 @@ def patch(saved: dict) -> None:
     from mentat import agent, ctxguard, editpush, orchestrator
     system, brief, *rest = own(saved["messages"])
     ask, run, push = orchestrator.Orchestrator._ask_front, agent.Agent._run, editpush.EditPush
-    asked, begun = [], []
+    asked, begun, worker = [], [], []
 
     def ask_front(self, *a, **k):
         if asked:
@@ -63,6 +50,7 @@ def patch(saved: dict) -> None:
             super().__init__(on, ws)
             if on and begun == [1]:
                 begun.append(2)
+                worker[0].messages.extend(rest)  # only now: the brief must be the last message when _run notes which one the task is
                 self.thought = max(saved["thought"], editpush.THOUGHT + 1) if saved["early"] else saved["thought"]
                 self.tail = "".join(m.get("thinking", "") for m in rest)[-editpush.TAIL:]
 
@@ -75,12 +63,13 @@ def patch(saved: dict) -> None:
         system.update(here[0]), brief.update(here[1])
         rest[:] = here[2:]
         look_again(self.ws, rest)
-        self.messages, self.ctx_cal = Chat(system, rest), ctxguard.Calibration(3.3)  # what the saved runs had learned
+        worker.append(self)
+        self.messages, self.ctx_cal = [system], ctxguard.Calibration(3.3)  # what the saved runs had learned
         return run(self, brief["content"], images)
 
     orchestrator.Orchestrator._ask_front, agent.Agent._run, editpush.EditPush = ask_front, go_on, First
 
 
-if os.environ.get("GOES_ON") and "--json" in sys.orig_argv and sys.orig_argv[1:3] == ["-m", "mentat"]:
+if os.environ.get("GOES_ON") and os.environ.get("MENTAT_TASK_ID") and "--json" in sys.orig_argv and sys.orig_argv[1:3] == ["-m", "mentat"]:
     with open(os.environ["GOES_ON"], encoding="utf-8") as f:
         patch(json.load(f))
