@@ -56,7 +56,7 @@ Enter runs it, Escape closes the list. `/help` lists every command and key. The 
 can after you closed mentat ([its limits](security.md)). A file that someone changed since stays as it is.
 
 `/undo run` lists the files that the last run changed, by number. `/undo run 1 3` or `/undo run all` takes them back, `/undo run back all`
-brings them again, `/undo run show 1` shows the changed lines, and `@2` is the run before. On the page the button after "Done" does the same.
+brings them again, `/undo run show 1` shows the changed lines, and `@2` is the run before.
 
 `/copy` copies the last answer. `/quote` starts your next message with it. `/edit` undoes the last turn and its file
 edits at once, like `/rollback`, and puts your message back in the input to change and send again.

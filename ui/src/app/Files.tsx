@@ -16,7 +16,6 @@ import type { Sheet } from "./filesheet";
 import { closeFind, FileText, focusText, openFind, startAt, stayAt, topLine } from "./FileText";
 import { ask, hear, local, post, tell } from "./host";
 import type { Msg } from "./host";
-import { closeRun, mountRun, runOpen, RunPage } from "./RunPage";
 import { coversFile, hideTerminal, inTerminal, terminalOn, TerminalPane, terminalRuns, turnTerminal } from "./Terminal";
 import { beside, keep, lastUsed, openTabs, setAll, show as showTab, tabOf, Tabs, take, takeBack, usedBefore } from "./Tabs";
 import type { Tab, View } from "./Tabs";
@@ -53,7 +52,6 @@ function go(next: Partial<At> & { view: View }, still = false): void {
   const same = openTabs().find((t) => short(t.path) === short(next.path ?? ""));
   if (same) next = { ...next, path: same.path };  // by its full path or a short one: one tab
   if (coversFile()) hideTerminal();
-  closeRun(false);
   if (!at()) {
     before = document.activeElement;
     page.add("fv-open");
@@ -81,7 +79,7 @@ const holds = (): boolean => { const el = document.activeElement; return el === 
 /** back: false when the panel has put something else here, which has the keyboard then. */
 /** The column is open for a file or for the terminal. */
 export function column(): void {
-  page.toggle("fv-open", Boolean(at()) || terminalOn() || runOpen());
+  page.toggle("fv-open", Boolean(at()) || terminalOn());
   window.dispatchEvent(new Event("mentat-side"));
 }
 export const focusFile = (): void => focusView();
@@ -117,7 +115,7 @@ export const tabBack = (): void => toTab(takeBack());
 export const keepTab = (): void => { keep(at()?.path ?? ""); remember(); };
 /** The column away and, with its tabs, back. */
 export function turnColumn(): void {
-  if (at() || terminalOn() || runOpen()) { closeRun(); hideTerminal(); close(); } else if (lastUsed()) toTab(lastUsed()); else if (terminalRuns()) turnTerminal();
+  if (at() || terminalOn()) { hideTerminal(); close(); } else if (lastUsed()) toTab(lastUsed()); else if (terminalRuns()) turnTerminal();
 }
 
 /** For a reload of the page. */
@@ -271,11 +269,11 @@ const Page = (): JSX.Element => <><Show when={at()}>{(now) => <>
     <Show when={body()?.sheet}>{(sheet) => <FileText sheet={sheet()} name={nameOf(now().path)} />}</Show>
     <Show when={body()?.picture}>{(src) => <div class="fv-picture"><img src={src()} alt={nameOf(now().path)} /></div>}</Show>
     <Show when={body()?.why}>{(why) => <div class="fv-why"><p>{why()}</p><Show when={!body()?.sheet}><Button icon="editor" tip="Opens this file there" word="Open in my editor" cls="fv-edit" press={toEditor} /></Show></div>}</Show>
-  </div></>}</Show><TerminalPane><Show when={!at()}><Large tip="More room" /></Show></TerminalPane><RunPage><Large tip="More room for the files" /></RunPage></>;
+  </div></>}</Show><TerminalPane><Show when={!at()}><Large tip="More room" /></Show></TerminalPane></>;
 
 function key(e: KeyboardEvent): void {
   const now = at(), mine = e.target instanceof Node && root.contains(e.target);
-  if (!now || e.defaultPrevented || inTerminal() || runOpen() || page.contains("set-open") || !(mine || e.target === document.body)) return;
+  if (!now || e.defaultPrevented || inTerminal() || page.contains("set-open") || !(mine || e.target === document.body)) return;
   let used = true;
   // In a file Esc closes only what lies over the text: hands that know vi press it all the time.
   if (e.key === "Escape") { if (now.view === "file") used = editing()?.escape() || mine; else if (closeFind()) { /* it did it */ } else close(); }
@@ -314,10 +312,9 @@ export function mountFiles(): void {
   document.body.append(root);
   render(Page, root);
   document.addEventListener("keydown", key, true);
-  mountRun({ moved: () => { again(); void loadChanges(); }, column });
   if (sessionStorage.getItem(LARGE) === "1") setSize(true);
   // Whatever the panel opens in the column takes it over (Side.ts, showRight).
-  new MutationObserver(() => { if (!page.contains("fv-open") && (at() || terminalOn() || runOpen())) { closeRun(false); hideTerminal(); close(false); } }).observe(document.body, { attributeFilter: ["class"] });
+  new MutationObserver(() => { if (!page.contains("fv-open") && (at() || terminalOn())) { hideTerminal(); close(false); } }).observe(document.body, { attributeFilter: ["class"] });
   window.addEventListener("focus", again);  // back from the editor, where the file may have changed
 
   local("open_file", (m) => openFile(str(m.path), num(m.line) > 1 ? num(m.line) : 0));  // a link without a line says 1

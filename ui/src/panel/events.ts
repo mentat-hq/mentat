@@ -11,7 +11,7 @@ export type Name = keyof (typeof names)["events"];
 export type Mode = "ask" | "edit" | "auto" | "hands-off";
 export interface Action { kind: string; what: string; status: string; url?: string }
 export interface Preset { name: string; label: string; about?: string }
-export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string; note?: string; changed?: boolean; of?: string }
+export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string; note?: string }
 /** What the agent keeps with a chat (src/mentat/chatrecord.py), as far as the panel shows it. Times are in seconds. */
 export interface PastJob { n: number; title: string; mid: string; state: string; ended: number; branch: string; pr: string }
 export interface ChatRecord { jobs: PastJob[]; files?: string[] }
@@ -54,8 +54,6 @@ export interface Shapes {
   cancelled: { idle?: boolean; text?: string; actions?: Action[]; waited?: number; gone?: boolean; back?: boolean };  // gone: the agent itself ended. back: the message goes back into the box
   checklist: { steps?: string[]; done?: number };
   checkpoint: { sha?: string; label?: string; n?: number; branch?: string };
-  run_changes: { mid: string; files?: { at?: string; added?: number; removed?: number }[]; why?: string };
-  run_shown: { mid: string };  // the run that is open beside the chat, "" for none
   close_settings: object;
   cleared: { fresh?: boolean; first?: string };
   context: { op?: string; error?: string; context?: ContextData };

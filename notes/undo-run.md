@@ -1,8 +1,5 @@
-kind: new
-where: undo-run
+kind: better
+ready: no
 
 You can now undo a whole run, or only some of its files
-The button after "Done" shows all that the run changed. Untick what should stay, then press Ctrl+Enter.
-- It also takes back what commands changed or deleted in the project, and Redo brings it again.
-- A file that you changed since stays as it is, and so does the chat.
-- In a terminal chat it is `/undo run`. In a folder without git it works for 5 days.
+In a terminal chat `/undo run` lists the files that a run changed, and takes back those you pick by number.

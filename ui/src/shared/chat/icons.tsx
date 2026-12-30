@@ -14,9 +14,6 @@ export const UP = "M8 12.6V3M4.7 6.4c1.7-.7 2.8-1.8 3.3-3.4.5 1.6 1.6 2.7 3.3 3.
 /** The Enter key as it is drawn on a keyboard: on key signs, and on every button that Enter presses to send. */
 export const ENTER = "M12.6 4v2.6a2 2 0 0 1-2 2H4M6.4 6C5.8 7.4 5 8.2 3.6 8.6 5 9 5.8 9.8 6.4 11.2";
 export const LEFT = "M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3";
-/** Taken back, and brought again: the same arrow, turned. */
-export const UNDO = "M6.6 3C5.9 4.7 4.8 5.8 3.2 6.3c1.6.5 2.7 1.6 3.4 3.3M3.4 6.3h5.4a3.5 3.5 0 0 1 0 7H6";
-export const REDO = "M9.4 3c.7 1.7 1.8 2.8 3.4 3.3-1.6.5-2.7 1.6-3.4 3.3M12.6 6.3H7.2a3.5 3.5 0 0 0 0 7H10";
 /** One 16 px line icon: a path and its stroke width. */
 export const LineIcon = (p: IconProps): JSX.Element =>
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width={p.w} stroke-linecap="round" stroke-linejoin="round"><path d={p.d} /></svg>;

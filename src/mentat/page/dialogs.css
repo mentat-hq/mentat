@@ -25,7 +25,7 @@
 }
 /* Yes and no (YesNo.tsx): an icon and its key, both as wide as the wider one. */
 .yns { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; flex-shrink: 0; }
-:is(#dialogs, .l-box, #fileView) button.yn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: var(--m-btn); margin: 0; padding: 0 5px 0 8px; border: 1px solid color-mix(in srgb, var(--mode-soft) 45%, transparent); border-radius: var(--m-r);
+:is(#dialogs, .l-box) button.yn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: var(--m-btn); margin: 0; padding: 0 5px 0 8px; border: 1px solid color-mix(in srgb, var(--mode-soft) 45%, transparent); border-radius: var(--m-r);
   background: none; color: var(--vscode-foreground); font: var(--m-text)/1 var(--vscode-font-family); opacity: 1; transition: none;
   & > svg { flex-shrink: 0; width: var(--m-icon); height: var(--m-icon); }
   & .yn-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }

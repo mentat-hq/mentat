@@ -1,6 +1,6 @@
 // Line icons of the file view, 16 x 16.
 import type { JSX } from "@solidjs/web";
-import { PROMPT, REDO, UNDO } from "../shared/chat/icons";
+import { PROMPT } from "../shared/chat/icons";
 
 const PAGE = "M4 1.8h5.5L12 4.3v9.9H4z";
 const ICON = {
@@ -15,9 +15,6 @@ const ICON = {
   find: "M7 2.8a4.2 4.2 0 1 1 0 8.4 4.2 4.2 0 0 1 0-8.4M10.1 10.1 13.4 13.4",
   copy: "M5.8 5.8h7.4v7.4H5.8zM10.2 5.8V2.8H2.8v7.4h3",
   done: "M3 8.4 6.4 11.8 13 4.8",
-  undo: UNDO, redo: REDO,
-  fold: "M4.5 6.5 8 10l3.5-3.5", folded: "M6.5 4.5 10 8l-3.5 3.5",
-  tick: "M4.4 8.3 6.9 10.8 11.6 5.4", some: "M4.5 8h7",
   hide: "M4 11.5h8",
   close: "M4 4l8 8M12 4l-8 8",
 };

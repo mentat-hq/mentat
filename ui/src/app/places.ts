@@ -20,7 +20,7 @@ export const PLACES: Record<string, Place> = {
   "update-check": setting("updateCheck"),
 };
 /** These have no place to open, only a sign: a command (News.tsx copies the one that the note names), or a moment that has to come first. */
-export const NOWHERE: Record<string, string> = { "approvals": "tick", "chart": "chart", "hands-off-mode": "spark", "undo-run": "undo" };
+export const NOWHERE: Record<string, string> = { "approvals": "tick", "chart": "chart", "hands-off-mode": "spark" };
 /** By the note's name: the new control itself, where its place has more than one. */
 export const EXACT: Record<string, string> = {
   "terminal-find": '#term .tm-head [aria-label^="Find"]',

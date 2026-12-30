@@ -103,16 +103,6 @@
    ]
   },
   {
-   "id": "undo-run",
-   "cli": [
-    "/undo"
-   ],
-   "ui": [
-    "event:run_changes",
-    "event:run_undo"
-   ]
-  },
-  {
    "id": "paste-image",
    "cli": [
     "/paste"
