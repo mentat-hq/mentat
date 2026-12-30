@@ -538,7 +538,10 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
                                   "stopped" if first.startswith("STOPPED") else "failed")
         entry = {"kind": "command", "what": cmd, "status": status, "detail": first[:80]}
         if lbl := pr_mod.check_label(raw):
-            entry.update(check=lbl, result=pr_mod.check_result(result)[1])  # "12 passed in 3s": stated as a fact
+            green, line = pr_mod.check_seen(raw, result)  # "12 passed in 3s": stated as a fact
+            entry.update(check=lbl, result=line)
+            if status in ("ok", "failed"):  # status is the whole command's: `pytest | tail` ends well with failed tests
+                entry["passed"] = green
         if (ok or "already exists" in result) and pr_mod.is_pr_create(raw):
             from .facts import pr_url
             entry["url"] = pr_url(result)  # the report links the PR gh really opened
