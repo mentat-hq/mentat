@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, orchestrator
+from mentat import agent, guards, orchestrator
 from mentat.orchestrator import Orchestrator
 from mentat.plan import Plan
 
@@ -462,7 +462,7 @@ def test_failed_tests_behind_a_pipe_dont_start_the_count_again():
                                                                 "pytest -q | tail -5: 3 failed, 42 passed in 7.68s")
     assert orchestrator.stuck_on_file([*many, cut, edit])[2] == ""
     assert orchestrator.stuck_on_file([*many, green, edit]) is None
-    assert [orchestrator._did(a) for a in (red, green, edit)] == [
+    assert [guards.did(a) for a in (red, green, edit)] == [
         "command pytest -q | tail -5 (3 failed, 42 passed in 7.68s)", "command pytest -q | tail -5 (ok)", "edit src/a.py (ok)"]
 
 
