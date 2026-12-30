@@ -12,6 +12,7 @@
   {"js": "window.__stuck = setInterval(() => window.postMessage({ type: 'progress', phase: 'thinking', silent: 200, gpu: null }, '*'), 50)", "allowShift": true},
   {"wait": "s.stall && document.getElementById('stallText').textContent.startsWith('No output for 3m')", "timeout": 8000, "allowShift": true},
   {"js": "clearInterval(window.__stuck)", "allowShift": true},
+  {"wait": "document.getElementById('say').textContent.startsWith('No output for 3m')", "msg": "a screen reader hears it", "allowShift": true},
   {"click": "#stallRetry", "allowShift": true},
   {"assert": "!s.stall", "msg": "the bar goes at once", "allowShift": true},
   {"wait": "!s.busy && s.messages.some((m) => m.text.includes('Answered after the retry'))", "timeout": 20000, "allowShift": true},

@@ -6,6 +6,7 @@
     { "host": { "type": "approve_edit", "id": "e1", "path": "src/mentat/agent.py", "diff": "@@ -40,7 +40,8 @@ def run(task):\n     plan = make_plan(task)\n-    for step in plan:\n-        do(step)\n+    for i, step in enumerate(plan, 1):\n+        log(f\"step {i}/{len(plan)}\")\n+        do(step)\n     return plan\n" } },
     { "wait": "s.cards.some((c) => c.buttons.includes('Accept'))", "timeout": 5000 },
     {"wait": "document.getElementById('ovBtn').classList.contains('needs')", "timeout": 3000},
+    {"wait": "document.querySelector('#say[role=alert]').textContent === 'mentat needs you. Edit: src/mentat/agent.py'", "msg": "a screen reader hears that a card waits", "timeout": 3000},
     { "shot": "edit-card" },
     { "host": { "type": "approve_command", "id": "c1", "command": "uv run --group dev pytest -q tests/test_agent.py", "remember": { "chat": true, "project": { "kind": "prefix", "rule": "uv run --group dev pytest" }, "why": "Runs the tests for the file it changed." } } },
     { "wait": "s.cards.some((c) => c.buttons.includes('Once'))", "timeout": 5000 },
@@ -20,6 +21,7 @@
     { "shot": "ask-card" },
     { "host": { "type": "error", "text": "Ollama is not answering at 127.0.0.1:11434. Start it with `ollama serve`, then send again." } },
     { "wait": "!!document.querySelector('.msg.error')", "timeout": 5000 },
+    {"wait": "document.getElementById('say').textContent.startsWith('Error: Ollama is not answering')", "msg": "and hears an error", "timeout": 3000},
     { "shot": "error" }
   ]
 }

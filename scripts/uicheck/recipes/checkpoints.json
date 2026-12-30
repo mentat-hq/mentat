@@ -147,6 +147,12 @@
     {
       "shot": "checkpoints"
     },
+    {"js": "document.body.click(); document.querySelector('.wchip .wc-ind').focus(); 1"},
+    {"key": "Enter"},
+    {"wait": "document.activeElement.matches('.wpop.open .wp-undo') && getComputedStyle(document.activeElement).opacity === '1'", "msg": "opened with a key, the keyboard is on the first Undo to here, which shows"},
+    {"key": "Escape"},
+    {"wait": "!s.pop && document.activeElement.matches('.wc-ind')", "msg": "Escape closes it and the keyboard is back on the mark"},
+    {"js": "window.__mentat.hoverJob(0)"},
     {
       "js": "window.__mentat.undoTo('step 1: Set x to 2')"
     },

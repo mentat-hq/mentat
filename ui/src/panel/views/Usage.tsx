@@ -20,7 +20,7 @@ const full = () => Math.min(1, Math.max(0, s.ctxUsed / s.ctxTotal));
 const RingLabel = () => <><Ring pct={full()} /><span>{(estimated() ? "~" : "") + Math.round(full() * 100) + "%"}</span></>;
 function ringTip(): string {
   const used = s.ctxUsed >= 1000 ? (s.ctxUsed / 1000).toFixed(1) + "k" : String(s.ctxUsed);
-  return (estimated() ? "Context (estimated): ~" : "Context: ") + used + " / " + Math.round(s.ctxTotal / 1024) + "k (" + Math.round(full() * 100) + "%) — click for usage";
+  return (estimated() ? "Context (estimated): ~" : "Context: ") + used + " / " + Math.round(s.ctxTotal / 1024) + "k (" + Math.round(full() * 100) + "%)";
 }
 
 // ---- the popover ----
@@ -31,7 +31,11 @@ const usage = () => { const x = shown(); return x?.kind === "usage" ? x.d : unde
 const nerd = () => { const x = shown(); return x?.kind === "stats" ? x.d : undefined; };
 let wanted = false;  // the ring was clicked: the next stats are for the usage popover
 
-function setOpen(on: boolean): void { pop.classList.toggle("open", on); ring.classList.toggle("open", on); }
+function setOpen(on: boolean): void {
+  if (!on && pop.contains(document.activeElement)) ring.focus();
+  pop.classList.toggle("open", on); ring.classList.toggle("open", on);
+  ring.ariaExpanded = String(on);
+}
 export function closeUsage(): void { setOpen(false); }
 export function onStats(x: Stats): void {
   const real = Number(x.prompt_tokens) || 0, rough = !(real > 0) && estimated();
@@ -136,15 +140,17 @@ function Nerds(p: { d: Stats }) {
 
 export function mountUsage(): void {
   render(() => <RingLabel />, ring);
-  watch(ringTip, (tip) => { ring.dataset.tip = tip; });
+  watch(ringTip, (tip) => { ring.dataset.tip = tip + " — click for usage"; ring.ariaLabel = tip; });
   watch(full, (pct) => { ring.classList.toggle("warn", pct >= 0.7 && pct < 0.85); ring.classList.toggle("crit", pct >= 0.85); });
   render(() => <Switch><Match when={usage()}>{(d) => <Usage d={d()} />}</Match><Match when={nerd()}>{(d) => <Nerds d={d()} />}</Match></Switch>, pop);
-  ring.onclick = (e) => {
+  const press = (e: Event) => {
     e.stopPropagation();
     if (pop.classList.contains("open")) { closeUsage(); return; }
     wanted = true;
     post({ type: "stats" });
   };
+  ring.onclick = press;
+  ring.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); press(e); } };
   document.addEventListener("click", (e) => { if (!(e.target instanceof Node && pop.contains(e.target))) closeUsage(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeUsage(); });
 }
