@@ -12,7 +12,7 @@ import struct
 import subprocess
 import sys
 import time
-from decimal import Decimal
+from decimal import Decimal, getcontext
 from pathlib import Path
 
 PS = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
@@ -20,6 +20,7 @@ HELPER = Path(__file__).with_name("query.ps1").read_text(encoding="ascii")
 SHELL = [PS, "-NoProfile", "-NonInteractive", "-Command"]
 MARK = "zq7marker"  # stands in the big query, so a process list that shows the query shows this
 failed = []
+getcontext().prec = 60  # the default 28 digits round the biggest sum, which has 29
 
 
 def say(ok, name, detail=""):
