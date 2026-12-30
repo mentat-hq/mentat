@@ -4,7 +4,8 @@ import { createSignal, flush, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { isKey } from "../shared/keys";
 import type { List, Mark, Row, Screen } from "../term/term";
-import { confirm } from "./Dialogs";
+import { confirm, show } from "./Dialogs";
+import { GhBox, isGhCard } from "./GhBox";
 import { FileIcon } from "./fileicons";
 import { column } from "./Files";
 import { hear, packed, post } from "./host";
@@ -202,6 +203,11 @@ export function mountTerminal(): void {
     if (asking || typeof m.text !== "string") { answer(false); return; }
     asking = true;
     void confirm(m.text, "Push", "tick", m.calm === true).then((yes) => { asking = false; answer(yes); focusTerminal(); });
+  });
+  hear("term_gh", (m) => {
+    if (asking || !isGhCard(m)) { post({ type: "term_push", turn: its, yes: "" }); return; }
+    asking = true;
+    void show<true>((done) => <GhBox o={m} done={done} />).then((yes) => { asking = false; post({ type: "term_push", turn: its, yes: yes ? m.id : "" }); focusTerminal(); });
   });
   hear("term_runs", (m) => {
     if (asking || typeof m.text !== "string") return;

@@ -1,4 +1,4 @@
-"""`gh`, typed in the page's terminal, for what only reads. The shell there is in the sandbox and has no sign-in, so the wrapper `guard/gh` asks at
+"""`gh`, typed in the page's terminal, for what only reads (the rest asks first: ghcard.py). The shell there is in the sandbox and has no sign-in, so the wrapper `guard/gh` asks at
 the same door as git (typedgit.py), and gh runs outside: in an empty folder of mentat's own, with a `git` that only fails, and only for the
 repository that the project's remote named before the shell started.
 

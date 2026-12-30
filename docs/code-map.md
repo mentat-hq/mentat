@@ -57,7 +57,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 | The terminal: your shell in the sandbox, the button to your own terminal | `terminal.py`, `ownterminal.py` |
 | The push button of the page's terminal | `pushing.py`, by way of `signin.py` |
 | `git fetch`, `git pull` and `git push` typed there | `typedgit.py`, in the sandbox `guard/typed.py` |
-| `gh` typed there, for what only reads | `typedgh.py`, at the door of `typedgit.py` |
+| `gh` typed there | `typedgh.py`, at the door of `typedgit.py`. What changes GitHub: `ghcard.py`, its card is `GhBox.tsx` |
 | What the terminal suggests while you type | `completions.py`, its data is made by `scripts/dev/completions.py`, newer tools by `scripts/dev/completions_help.py` |
 | What it remembers between starts | `webstate.py` |
 | The icon in your apps, the start with the computer | `starter.py` |

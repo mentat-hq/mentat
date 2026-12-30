@@ -50,11 +50,11 @@ TESTS = ("tests/*", "scripts/uicheck/recipes/*", "scripts/mockups/approved.json"
 TEST_NAMES = ("test_*", "*_test.*", "*.test.*", "*.spec.*")  # anywhere but in src/ and ui/src/, which is what ships
 # Sietch, approvals and secrets (docs/security.md says what each does)
 SAFE = (*(f"src/mentat/{m}.py" for m in (
-    "access", "approvals", "blocked", "boxsetup", "cmdrules", "databases", "envrc", "filesave", "holds", "main_guard", "modes",
+    "access", "approvals", "blocked", "boxsetup", "cmdrules", "databases", "envrc", "filesave", "ghcard", "holds", "main_guard", "modes",
     "netgate", "other_agents", "outside", "ownfolders", "ownterminal", "plaincurl", "presets", "private", "pushing", "roomnet", "scope", "secretscan",
     "sietch", "signin", "sites", "skipped", "suggest", "terminal", "typedanswer", "typedgh", "typedgit", "uploads")),
     "src/mentat/guard/*", "src/mentat/packagehosts.json", "ui/src/panel/views/Allowed.tsx", "ui/src/panel/views/Cards.tsx",
-    "ui/src/panel/views/Secret.tsx", "ui/src/term/*", "scripts/secret-scan.sh", ".gitleaks.toml")
+    "ui/src/panel/views/Secret.tsx", "ui/src/app/GhBox.tsx", "ui/src/term/*", "scripts/secret-scan.sh", ".gitleaks.toml")
 IMPORT = re.compile(r"""from\s+[\w.]+\s+import\s+[\w., ()*]+(\#.*)?|import\s+[\w., ]+(\#.*)?   # Python
     |import\s+[\w{}$*, ]+\s+from\s+["'][^"']+["'];?                                          # JavaScript""", re.X)
 

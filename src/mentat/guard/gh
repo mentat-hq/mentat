@@ -7,7 +7,7 @@ stop() {
   exit 77
 }
 here=${0%/*}
-# In the page's terminal mentat signs in for what only reads (typedgh.py)
+# In the page's terminal mentat signs in (typedgh.py), and asks before a change (ghcard.py)
 [ -S "$MENTAT_DOOR" ] && [ -x "$MENTAT_PYTHON" ] && exec "$MENTAT_PYTHON" -IS "$here/typed.py" --gh "$@"
 one='' two='' skip=''
 for a in "$@"; do  # the command's two words. An option before them takes the next word, as gh reads it, unless it has a =

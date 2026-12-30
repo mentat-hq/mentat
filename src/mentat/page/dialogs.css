@@ -72,6 +72,27 @@
   .dl-row.on .dl-btns { visibility: visible; }
   .dl-none { height: 30px; padding: 0 10px; line-height: 30px; color: var(--vscode-descriptionForeground); }
 
+/* What a typed gh command sends (GhBox.tsx): framed is what goes out, the rest are mentat's words. */
+  .dl-gh { width: min(560px, 100vw - 16px); }
+  .dl-gh > p { padding-bottom: 8px; }
+  .dl-gh code, .gh-out { font: 12px/18px var(--vscode-editor-font-family); }
+  .dl-gh code { padding: 0; background: none; color: inherit; }
+  .gh-of { margin: 0 18px 8px; overflow: hidden; color: var(--vscode-descriptionForeground); text-overflow: ellipsis; white-space: nowrap; }
+  .gh-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 18px 6px; color: var(--vscode-descriptionForeground); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .gh-facts span { display: inline-flex; align-items: center; gap: 6px; }
+  .gh-facts .bad { color: var(--m-danger); }
+  .gh-out { position: relative; margin: 0 18px 4px; border: 1px solid var(--line); border-radius: var(--m-r); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 8; user-select: text; }
+  .gh-out > svg { position: absolute; right: 10px; top: 9px; color: var(--vscode-descriptionForeground); }
+  .gh-out > div { padding: 8px 36px 8px 12px; }
+  .gh-out > div + div { border-top: 1px solid var(--line); }
+  .gh-text > div { overflow: hidden; }
+  .gh-out del { color: var(--vscode-descriptionForeground); }
+  .gh-chips { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+  .gh-chips span { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px; }
+  .gh-chips svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); }
+  .gh-page { display: flex; flex: 1; align-items: center; gap: 4px; color: var(--vscode-descriptionForeground); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .yn:disabled .keys { visibility: hidden; }
+
   .dl-foot { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 48px; padding: 8px 12px 10px 18px; }
   .dl-more { flex: 1; min-width: 0; color: var(--vscode-descriptionForeground); font-size: 12px; }
   .dl-more.why { color: var(--m-danger); }

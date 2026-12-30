@@ -1,7 +1,7 @@
 kind: better
 
-`gh` works in mentat's terminal for reading
-Type `gh pr list`, `gh pr checks`, `gh run view` or `gh issue view` as in any other terminal. mentat signs in for you.
+`gh` works in mentat's terminal
+Type `gh pr list`, `gh pr create --fill` or `gh pr merge 12 --squash` as in any other terminal. mentat signs in for you.
 - For the open project's own repository, when its site is a trusted one in Settings, Security.
-- Scripts and AI agents in the terminal can read there too: pull requests, issues and test logs.
-- To create, comment or merge, use your own terminal for now.
+- What changes GitHub shows a card with exactly what goes out, and waits for your yes.
+- Scripts and AI agents in the terminal can read there without asking: pull requests, issues and test logs.

@@ -27,7 +27,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from . import approvals, pushing, sietch, signin, sites, typedgh
+from . import approvals, ghcard, pushing, sietch, signin, sites, typedgh
 from .access import Access
 from .workspace import command_env
 
@@ -77,9 +77,10 @@ class Project:
 class Door:
     """Where the wrapper asks: a socket in the sandbox's own folder. One download at a time."""
 
-    def __init__(self, folders: list[Path], push: Callable[[Path, int, Callable[[], bool]], str]):
-        """`push`: asks the person and pushes from this folder, for this process group and as long as someone waits for it. What to say then, ValueError: why not."""
-        self._push = push
+    def __init__(self, folders: list[Path], push: Callable[[Path, int, Callable[[], bool]], str], change: Callable | None = None):
+        """`push`: asks the person and pushes from this folder, for this process group and as long as someone waits for it. What to say then, ValueError: why not.
+        `change`: the same for a gh command (ghcard.py). It gets what makes the card and what then runs it."""
+        self._push, self._change = push, change
         self.projects = {f.resolve(): Project(f) for f in folders}
         self.at = os.path.join(approvals._sandbox_tmp(), sietch.DOOR + secrets.token_hex(4))
         self._gave: list[str] = []
@@ -122,7 +123,7 @@ class Door:
 
     def _answer(self, asks: socket.socket) -> None:
         text, until = b"", time.monotonic() + 5
-        while not text.endswith(b"\n") and len(text) < 20_000 and time.monotonic() < until and (more := asks.recv(4096)):
+        while not text.endswith(b"\n") and len(text) < 500_000 and time.monotonic() < until and (more := asks.recv(65536)):
             text += more
         m = json.loads(text)
         if "gh" in m:
@@ -182,9 +183,22 @@ class Door:
                 access, place = Access(project.at), project.place
                 if not sites.trusts(access, "https://" + place, git=True):
                     raise Refused(f"{place} isn't one of this project's trusted sites (Settings, Security)")
-                words = typedgh.fenced(words, place, access, str(m.get("branch") or ""))
+                branch, columns = str(m.get("branch") or "").lstrip("-"), min(max(columns, 20), 1000) if type(columns) is int and columns else 0
                 asks.settimeout(typedgh.SECONDS)  # a pager can stop to read
-                code = typedgh.run(words, place, list(self.projects), approvals._own_folder(_OWN), asks, _tell, min(max(columns, 20), 1000) if type(columns) is int and columns else 0)
+
+                def run(words: list[str], tell: Callable[..., None] = _tell, columns: int = columns) -> int:
+                    return typedgh.run(words, place, list(self.projects), approvals._own_folder(_OWN), asks, tell, columns)
+
+                def read(*words: str) -> dict:
+                    said = {"out": "", "err": ""}
+                    if run(typedgh.fenced([*words], place, access, branch), lambda _, **more: said.update({k: said[k] + v for k, v in more.items()}), 0):
+                        raise typedgh.No(typedgh._ESCAPES.sub("", said["err"]).strip()[:500] or "gh couldn't look it up")
+                    return json.loads(said["out"])
+
+                if self._change and ghcard.command(words):
+                    code = self._change(_group(asks), lambda: not select.select([asks], [], [], 0)[0], lambda: ghcard.look(words, place, branch, read), run)
+                else:
+                    code = run(typedgh.fenced(words, place, access, branch))
                 _tell(asks, code=code if code >= 0 else 1)
             except ValueError as e:
                 _tell(asks, no=str(e))

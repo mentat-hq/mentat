@@ -25,6 +25,7 @@ async function main() {
   fs.writeFileSync(path.join(home, ".gitconfig"), `[user]\n\tname = t\n\temail = t@t\n[core]\n\tsshCommand = ${path.join(home, "myssh")}\n`);
   execFileSync("git", ["remote", "add", "origin", "git@git.example.com:sam/shop.git"], { cwd: shop, env: own });
   const url = await fakeModel({ model: "fake:1b", turns: [], default: "Done." });
+  const bin = path.join(temp, "bin"); fs.mkdirSync(bin); process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
   const env = pageHome(ROOT, home, shop, { orchestrator: false, workerWorktrees: false, autoChecks: false }, url), access = path.join(home, ".config/mentat/access.json");
   fs.writeFileSync(access, JSON.stringify({ ...JSON.parse(fs.readFileSync(access, "utf8")), sites: ["git.example.com/sam/shop"] }));
   const web = start(python(ROOT), anyPort(shop), { ...env, SHELL: "/bin/bash" });
@@ -174,6 +175,26 @@ async function main() {
   await write("clear; git commit -qm more --allow-empty; git push"); await key("Enter"); await shows("#dialogs", "Push 1 commit to git.example.com/sam/shop, branch gift?"); await sleep(700); await key("Enter"); await has("mentat: Pushed to git.example.com/sam/shop, branch gift."); await at("#term"); await shot("typed-pushed");
   execFileSync("git", ["--git-dir", path.join(server, "sam/shop.git"), "branch", "next", "gift"]); await says("clear; git pull; git fetch; git branch -r; echo do$((1+1))", "do2"); ok((await lines()).some((l) => l.trim() === "origin/next"), "a typed push goes out, and a fetch brings what is new");
 
+  // ---- a gh command that changes GitHub, with a made-up gh ----
+  {
+  const bin = path.join(temp, "bin"), ran = path.join(temp, "gh-ran"), about = { number: 12, title: "Vouchers at the checkout", state: "OPEN", url: "https://git.example.com/sam/shop/pull/12", headRefName: "voucher", headRefOid: "4e5fd94" + "0".repeat(33), baseRefName: "main", isCrossRepository: false, commits: [{}, {}], statusCheckRollup: ["a", "b", "c"].map((name) => ({ name, conclusion: "SUCCESS" })) };
+  fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\ncase "$*" in *" view "*) cat ${temp}/about ;; *) printf '%s\\n' "$*" >> ${ran}; echo sent ;; esac\n`, { mode: 0o755 }); fs.writeFileSync(path.join(temp, "about"), JSON.stringify(about));
+  const went = () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8") : ""), card = async (command, says, name) => {
+    await write("clear; " + command); await key("Enter"); await shows("#dialogs", says); await sleep(50);
+    if (name) for (const value of ["light", "dark"]) { await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] }); await sleep(250); await shot(`gh-${name}-${value}`); }
+  }, no = async () => { await key("Escape"); await gone("#dialogs .dl-over"); await has("mentat: nothing sent"); await at("#term"); }, yes = () => run(`(({ disabled }) => !disabled)(document.querySelector("#dialogs .yn.yes"))`);
+  const P = "git.example.com/sam/shop";
+  await card("gh pr create -d -B main -t 'Vouchers at the checkout' -b $'A voucher takes a fixed amount off the order.\\n\\n- one voucher per order\\n\\nCloses #9' -l checkout -a alex -r kim", `Open a draft pull request in ${P}, from gift into main?`, "create"); await no();
+  await card("gh pr merge 12 -sd", `Squash and merge pull request 12 into main in ${P}, and delete its branch voucher?`, "merge"); await shows("#dialogs", "3 of 3 checks passed"); await sleep(700); await key("Enter"); await sleep(100); ok(!went(), "a merge takes Ctrl+Enter, Enter alone is no yes"); await no();
+  await card("gh pr edit 12 -t 'Vouchers, never below 0' --add-label bug --remove-label idea --add-reviewer kim", `Change pull request 12 in ${P}?`, "edit"); await no(); ok(!went(), "no is no, and nothing goes out");
+  await card("gh pr comment 12 -b \"$(seq -f 'line %g of a long text' 1 40)\"", `Comment on pull request 12 in ${P}?`, "long");
+  const whole = await box("#dialogs .dl-box"), first = await box("#dialogs .yn.yes"); await sleep(700); await key("Enter"); await sleep(100); ok(!(await yes()) && !went(), "with more pages there is no yes yet");
+  await key("PageDown"); await shows("#dialogs", "2 of 3"); ok(!(await yes()), "nor on the second"); await key("ArrowDown"); await shows("#dialogs", "3 of 3"); await key("Enter"); await sleep(100); ok(await yes() && !went(), "the last page has it, but an Enter right after it came counts for nothing"); await shot("gh-long-end");
+  ok(JSON.stringify([await box("#dialogs .dl-box"), await box("#dialogs .yn.yes")]) === JSON.stringify([whole, first]), "no page moves the box or its buttons");
+  const seen = await run(`(() => { const o = document.querySelector("#dialogs .gh-text > div").getBoundingClientRect(), n = document.querySelector("#dialogs .gh-text > div > div"), at = (w) => { const r = document.createRange(), i = n.textContent.indexOf(w); r.setStart(n.firstChild, i); r.setEnd(n.firstChild, i + w.length); return r.getBoundingClientRect().top - o.top; }; return [at("line 37 "), at("line 40 "), o.height]; })()`); ok(Math.abs(seen[0]) < 6 && seen[1] < seen[2], "each page starts where the one before ended");
+  await sleep(700); await key("Enter"); await gone("#dialogs .dl-over"); await has("sent"); await at("#term"); ok(went().startsWith("pr comment 12 --body=line 1 of a long text\n") && went().endsWith(`line 40 of a long text -R ${P}\n`), "the yes sends exactly that text");
+  await size(500, 420); await card("gh pr comment 12 -b \"$(seq -f 'line %g' 1 40)\"", "Comment on pull request 12"); const low = await box("#dialogs .dl-box"); await shot("gh-small"); ok(low.top + low.height <= 420, "in a small window all of it still fits"); await key("PageDown"); await key("PageDown"); await shows("#dialogs", "3 of 4"); await size(1440); await shows("#dialogs", "1 of 3"); ok(!(await yes()), "another size starts at the first page again"); await no();
+  }
   // ---- narrow, and the end ----
   await size(500); await until("no file beside it", () => run(`!document.querySelector("#fileView .fv-body")?.checkVisibility()`)); ok((await box("#term")).height === 800, "without room for both it is alone"); await size(1440);
   await says("sleep 4242 &", /^\[1\]/); await click("#term button", "End shell"); await shows("#dialogs", "sleep still runs in the terminal."); await shot("end"); await key("Escape"); await gone("#dialogs .dl-over"); await at("#term"); await says("echo $((40+5))", "45");

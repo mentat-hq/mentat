@@ -27,7 +27,7 @@ from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 
-from . import approvals, ownterminal, pushing, settings, sietch, sites, suggest, typedgit
+from . import approvals, ghcard, ownterminal, pushing, settings, sietch, sites, suggest, typedgit
 from .system import detect_os
 from .workspace import command_env
 
@@ -396,7 +396,7 @@ class Terminal:
                     self._sending = True
                     self.host._jobs.submit(self._send, now, asked[1], self._gits.get(asked[1].at, ()))
                 elif not asked and m["yes"]:
-                    self._note(now, "Nothing pushed: nobody waits for that question any more.")
+                    self._note(now, "Nothing sent: nobody waits for that question any more.")
             elif kind == "term_close":
                 runs, _ = self._running()
                 if runs and m.get("sure") is not True:
@@ -422,7 +422,7 @@ class Terminal:
         self._entered, self._gits = False, {f: was for f in host.folders if (was := pushing.mark(f)) and sites.remotes(f)}
         self._door, env = None, {}
         with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):  # without it git works as far as the sandbox lets it
-            self._door = typedgit.Door(list(host.folders), self._typed_push) if self._gits else None
+            self._door = typedgit.Door(list(host.folders), self._typed_push, self._typed_gh) if self._gits else None
         if self._door:
             env = {"MENTAT_DOOR": self._door.at, "MENTAT_GUARD": str(approvals._GUARD), "MENTAT_PYTHON": os.path.realpath(sys.executable)}
         self.shell = mine = Program("terminal", words, list(host.folders), lambda t: self._out(mine, t), lambda w: self._over(mine, w), rows, cols, first, self._alone, env)
@@ -437,33 +437,30 @@ class Terminal:
             asked[2].put(self._sending)
         return asked
 
-    def _ask(self, push: pushing.Push, waits: queue.SimpleQueue | None = None) -> None:
+    def _ask(self, push: pushing.Push | ghcard.Card, waits: queue.SimpleQueue | None = None) -> None:
         self._push = secrets.token_hex(8), push, waits
-        self.host.publish({"type": "term_push", "text": push.text, "id": self._push[0], "calm": push.calm})
+        what = {"type": "term_gh", **push.shows} if isinstance(push, ghcard.Card) else {"type": "term_push", "text": push.text, "calm": push.calm}
+        self.host.publish({**what, "id": self._push[0]})
 
-    def _typed_push(self, at: Path, group: int, waited: Callable[[], bool]) -> str:
-        """`git push`, typed (typedgit.py): the button's question. One for each Enter, so that no script can ask again and again, only
-        for what has this terminal's keyboard, and not once the person types on: the question would take the keys."""
+    def _typed_yes(self, what: str, group: int, waited: Callable[[], bool], look: Callable[[], pushing.Push | ghcard.Card]) -> pushing.Push | ghcard.Card:
+        """The person's yes to a command that was typed (typedgit.py), ValueError without one. After it `_sending` is set. One question for each Enter, so that
+        no script can ask again and again, only for what has this terminal's keyboard, and not once the person types on: the question would take the keys."""
         with self.lock:
-            if not (was := self._gits.get(at, ())):
-                raise typedgit.Refused(pushing.OWN)
             if self._looking or self._sending or self._push:
-                raise ValueError("a push is under way or asked about")
+                raise ValueError("a push is under way or asked about" if what == "git push" else "something else is under way or asked about")
             if not self._entered or not self.shell or self.shell.ending or not group or self.shell.front() != group:
-                raise ValueError("this isn't a push that you just typed: type git push by itself")
+                raise ValueError(f"this isn't a {'push' if what == 'git push' else 'command'} that you just typed: type {what} by itself")
             self._entered, self._looking, keys, answer = False, True, self._keys, queue.SimpleQueue()
         push, yes, asked = None, None, False
         try:
-            push = pushing.look(at, was)
-        except pushing.NoSite as e:
-            raise typedgit.Refused(str(e)) from None
+            push = look()
         finally:
             with self.lock:
                 self._looking = False
                 if asked := bool(push) and keys == self._keys:
                     self._ask(push, answer)
         if not asked:
-            raise ValueError("you typed on, so it didn't ask. Type git push again")
+            raise ValueError(f"you typed on, so it didn't ask. Type {what} again")
         while yes is None:
             with contextlib.suppress(queue.Empty):
                 yes = answer.get(timeout=0.2)
@@ -472,7 +469,17 @@ class Terminal:
                     if self._push and self._push[2] is answer:
                         self._withdraw()
         if not yes:
-            raise ValueError("not pushed")
+            raise ValueError("not pushed" if what == "git push" else "nothing sent")
+        return push
+
+    def _typed_push(self, at: Path, group: int, waited: Callable[[], bool]) -> str:
+        """`git push`, typed: the button's question."""
+        if not (was := self._gits.get(at, ())):
+            raise typedgit.Refused(pushing.OWN)
+        try:
+            push = self._typed_yes("git push", group, waited, lambda: pushing.look(at, was))
+        except pushing.NoSite as e:
+            raise typedgit.Refused(str(e)) from None
         said = "Not pushed: something went wrong in mentat."
         try:
             said = pushing.send(push, was)
@@ -484,6 +491,14 @@ class Terminal:
             if not waited():
                 self.host.notice("push", "info" if said.startswith("Pushed") else "warn", said)
         return said
+
+    def _typed_gh(self, group: int, waited: Callable[[], bool], look: Callable[[], ghcard.Card], run: Callable[[list[str]], int]) -> int:
+        """A `gh` command that changes GitHub. It runs as the card shows it, whatever the terminal says meanwhile."""
+        card = self._typed_yes("it", group, waited, look)
+        try:
+            return run(card.words)
+        finally:
+            self._sending = False
 
     def _look(self, of: Program) -> None:
         """What a push from the project that the shell is in would send: the page asks the person."""
