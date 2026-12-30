@@ -78,6 +78,7 @@ def test_who_gets_it(place, monkeypatch, tmp_path):
 
 
 def test_only_where_duckdb_runs_or_can_be_fetched(monkeypatch, tmp_path):
+    monkeypatch.setattr(duck, "_again", 0.0)  # a failed fetch in another test
     monkeypatch.setattr(duck, "installed", lambda: False)
     monkeypatch.setattr(duck.offline, "is_on", lambda: False)
     monkeypatch.setattr(duck, "BUILDS", {f"{sys.platform}-{platform.machine()}": ()})
