@@ -126,7 +126,7 @@ def test_commits_that_only_the_server_has(shop, tmp_path):
     shop.send(shop.look())
     git(tmp_path, "clone", "-q", "-b", "voucher", str(shop.server), "other"), commit(tmp_path / "other", "theirs.txt"), git(tmp_path / "other", "push", "-q")
     commit(shop.proj, "mine.txt")
-    assert no(shop.send, shop.look()) == "git.corp/me/app has commits that you don't have. Pull them in your own terminal first"
+    assert no(shop.send, shop.look()) == "git.corp/me/app has commits that you don't have. Run git pull first"
     git(shop.server, "config", "receive.denyDeletes", "true")
     assert subprocess.run(["git", "-C", str(shop.server), "rev-parse", "voucher"], capture_output=True).returncode == 0 and not sietch.ROOM.left()
 
