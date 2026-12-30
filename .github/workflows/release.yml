@@ -5,8 +5,13 @@ name: Release
 # in here. The jobs that test and build can only read, and those that may write run no test and no build.
 # Run it by hand to try the build: nothing is published, the files are kept on the run, and its summary names the tag that
 # would release that commit.
+# On trial, until January 10 at the latest: Monday, Wednesday and Friday it does the same by itself, with every check that a
+# release needs, and publishes nothing either. A red check gets one more try (release-again.yml), and an issue says which.
+# Three faults put in on purpose must turn it red, and three of these runs must pass. Else the trial is deleted.
 
 on:
+  schedule:
+    - cron: "0 14 * * 1,3,5"  # GitHub can start it hours later
   push:
     tags:
       - "v*"
@@ -16,7 +21,39 @@ permissions:
   contents: read
 
 jobs:
+  due:  # a scheduled run ends here, green, when there is nothing to release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      go: ${{ github.event_name != 'schedule' || steps.look.outputs.go }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        if: github.event_name != 'push'
+        with:
+          fetch-depth: 0  # with the tags
+          persist-credentials: false
+      - name: Is there something to release?
+        id: look
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          new=$(python3 scripts/release_notes.py short "$last")
+          tag=$(git tag --points-at HEAD 'v*')
+          hold=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=hold-release&state=open" --jq '.[].html_url')
+          if [ -n "$tag" ]; then why="this commit is already $tag"
+          elif [ -z "$new" ]; then why="no release note since $last"
+          elif [ -n "$hold" ]; then why="held back by $hold"
+          else why=""; echo "go=true" >>"$GITHUB_OUTPUT"; fi
+          echo "${why:+Nothing to release: }${why:-Due: there are new release notes since $last}" | tee -a "$GITHUB_STEP_SUMMARY"
+
   tests:  # apart from the build, so nothing they install or run can touch its files
+    needs: due
+    if: needs.due.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -31,6 +68,8 @@ jobs:
         run: scripts/ci_pytest.sh
 
   build:
+    needs: due
+    if: needs.due.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -132,6 +171,66 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true  # a second try of the run
+
+  # The checks that a release by itself needs, on the files built above. A pushed tag was tested by hand
+  windows-page:  # and the update from the last release
+    needs: build
+    if: github.event_name != 'push'
+    uses: ./.github/workflows/wsl-page.yml
+    with:
+      wheel: true
+
+  windows-setup:
+    needs: build
+    if: github.event_name != 'push'
+    uses: ./.github/workflows/wsl-setup.yml
+    with:
+      wheel: true
+
+  sandbox:  # attacked every night (sietch-attack.yml): its last result on main counts, no second run
+    needs: due
+    if: needs.due.outputs.go == 'true' && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+    steps:
+      - name: The last attack on the sandbox failed to get out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |  # not a pull request's: a fork's branch can be called main too
+          read -r result at url < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/sietch-attack.yml/runs?branch=main&status=completed&per_page=50" \
+            --jq '[.workflow_runs[] | select(.event != "pull_request")][0] | "\(.conclusion) \(.run_started_at) \(.html_url)"')
+          echo "$result, $at: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$result" = success ] || { echo "::error::the sandbox attack ended with: $result"; exit 1; }
+          [ "$(date -d "$at" +%s)" -gt "$(date -d '48 hours ago' +%s)" ] || { echo "::error::no sandbox attack ran in the last 48 hours"; exit 1; }
+
+  tell:  # one open issue at a time, closed by the second try if that is green, or by the next green run
+    needs: [due, tests, build, notes, windows-page, windows-setup, sandbox]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: A check for the next release failed
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+      TESTED: ${{ needs.tests.result }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          open=$(gh issue list --state open --app github-actions --search "in:title \"$TITLE\"" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          case $RESULTS in
+            *failure* | *cancelled*) ;;
+            *) [ "$TESTED" != success ] || [ -z "$open" ] || gh issue close "$open" --comment "Green again: $RUN"; exit 0 ;;
+          esac
+          gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- \(.name): \([.steps[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | join(", "))"' >body.md
+          printf '\nTry %s: %s\n' "$GITHUB_RUN_ATTEMPT" "$RUN" >>body.md
+          if [ -n "$open" ]; then gh issue comment "$open" --body-file body.md; else gh issue create --title "$TITLE" --body-file body.md; fi
 
   publish:
     needs: [tests, build, notes]

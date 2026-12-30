@@ -15,7 +15,8 @@ def test_every_action_is_fixed_to_a_commit():
 
 
 def test_what_tests_or_builds_can_not_write():
-    assert set(JOBS) == {"tests", "build", "notes", "publish", "page"}
+    assert set(JOBS) == {"due", "tests", "build", "notes", "windows-page", "windows-setup", "sandbox", "tell", "publish", "page"}
+    assert [job for job, text in JOBS.items() if "contents: write" in text] == ["notes", "publish", "page"]
     assert re.search(r"^permissions:\n  contents: read\n\n", TEXT, re.M)
     assert "permissions:" not in JOBS["tests"] + JOBS["build"]
     for job in ("notes", "publish"):
@@ -38,3 +39,29 @@ def test_what_is_published_is_what_was_built_and_tagged():
     assert order == sorted(order)
     assert "SUMS: ${{ needs.build.outputs.sums }}" in publish and "NOTES: ${{ needs.notes.outputs.sum }}" in publish
     assert '[ "$GITHUB_REF_NAME" != "$v" ]' in JOBS["build"] and "merge-base --is-ancestor HEAD origin/main" in JOBS["build"]
+
+
+def test_a_scheduled_run_makes_every_check_and_publishes_nothing():
+    """The trial of releases that go out by themselves. A pushed tag, tested by hand, doesn't wait for these checks."""
+    checks = ("windows-page", "windows-setup", "sandbox")
+    for job in checks:
+        assert "github.event_name != 'push'" in JOBS[job]
+        assert job in JOBS["tell"] and job not in JOBS["publish"]
+    for job in ("tests", "build", "sandbox"):
+        assert "needs: due\n    if: needs.due.outputs.go == 'true'" in JOBS[job]
+
+
+def test_a_called_check_takes_the_built_wheel_and_asks_for_no_more_rights():
+    """One that asks for more than its caller gives stops every release before it starts."""
+    for name in ("wsl-page", "wsl-setup"):
+        text = (FOLDER / f"workflows/{name}.yml").read_text(encoding="utf-8")
+        assert f"uses: ./.github/workflows/{name}.yml\n    with:\n      wheel: true" in TEXT
+        assert re.search(r"^  workflow_call:", text, re.M) and "name: release-files" in text
+        assert re.findall(r"^ *permissions:\n(.*)\n", text, re.M) == ["  contents: read"]
+        assert "|| github.run_id }}" in text  # a run by hand on main would else cancel the release's
+
+
+def test_a_second_try_is_only_for_a_scheduled_run_and_only_once():
+    text = (FOLDER / "workflows/release-again.yml").read_text(encoding="utf-8")
+    assert f'workflows: ["{re.match(r"name: (.+)", TEXT)[1]}"]' in text
+    assert "run.event == 'schedule'" in text and "run_attempt == 1" in text and "uses:" not in text
