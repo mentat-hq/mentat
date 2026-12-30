@@ -24,6 +24,9 @@ PAGE = """Describe the chart as one JSON object. mentat computes it, so never co
   line       a number over time. Needs x and y. group gives one line each.
   why        what is behind a number that goes bad, or what is related to it. Searches every step, tool and number of the
              file. Needs y only, so don't name a suspect.
+  wafer      where on a wafer the dies fail, or how a measurement lies across it. Needs x and y, the two columns with
+             the die's place, never the measurement, and "value", the column to map. For bins or passes and fails add "pass",
+             the value of a good die.
 Fields: "chart", "y", "x", "group" as above, always column names from the list, and if needed
   "stat": mean, median, min, max, sum or count (bar and line; mean if left out)
   "per": hour, day, week or month (line and bar over time)
@@ -32,11 +35,13 @@ Leave out what isn't needed. "Why is y low on group A" compares A with the other
 If a column the request needs is missing, or two columns could be meant, reply {"ask": "a short question"} instead.
 Example: {"chart": "compare", "y": "width_um", "group": "line", "where": [["shift", "=", "night"]]}
 """
-NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": ()}
-MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per")}
+NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "wafer": ("x", "y", "value")}
+MAY = {"wafer": ("pass",), "why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per")}
 WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "dates": ("step", "measurement", "neither")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
+PASSES = ("pass", "passed", "good", "ok")
 LISTED = 150
+ACROSS = 1_000  # dies from one side of a wafer to the other, at most
 KEPT = 6  # values of a filter in a sentence
 Columns = dict[str, Column]
 
@@ -70,6 +75,8 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         return f'"y" has to be a number, {y} is {_a(columns[y])}.' + (' To count rows leave "y" out.' if chart == "bar" else "")
     if chart == "bar" and not y and d.get("stat") not in (None, "count"):
         return f'"stat": {d["stat"]} needs "y", a number. To count rows leave "stat" out.'
+    if chart == "wafer" and (wrong := _wafer(d, columns)):
+        return wrong
     if chart == "scatter" and columns[d["x"]].kind not in ("number", "time"):
         return f'"x" of a scatter has to be a number or a time, {d["x"]} is {_a(columns[d["x"]])}. "compare" takes it as "group".'
     if (chart == "line" or d.get("per")) and not d.get("x"):
@@ -88,6 +95,38 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         if col and (f == "group" or chart in ("compare", "bar") and columns[col].kind != "time") and _left(where, col, columns) > MANY:
             return f'"{f}": {col} has about {columns[col].different:,} different values, at most {MANY} fit. Take another column, or keep some of them with "where".'
     return ""
+
+
+def passing(d: dict, columns: Columns) -> object:
+    """What a good die has in "value"; None for a measurement."""
+    if d.get("pass") is not None:
+        return d["pass"]
+    return next((v for v in columns[d["value"]].values or [] if v.lower() in PASSES), None) if columns[d["value"]].kind == "category" else None
+
+
+def _wafer(d: dict, columns: Columns) -> str:
+    for f in ("x", "y"):
+        c = columns[d[f]]
+        if c.kind != "number" or not c.whole or float(c.high or 0) - float(c.low or 0) > ACROSS:
+            return f'"{f}" of a wafer is the column with the die\'s place, a whole number, never the measurement, which goes in "value". {d[f]} is {c.says()[:80]}.'
+    c, good = columns[d["value"]], d.get("pass")
+    if c.kind not in ("number", "category"):
+        return f'"value": {d["value"]} is {_a(c)}. A wafer map takes a number, bins, or passes and fails.'
+    known = f" {d['value']} has: {', '.join(c.values[:40])}." if c.values else ""
+    codes = c.whole and (_codes(d["value"]) or set(c.values or ["?"]) <= {"0", "1"})
+    if good is None and (c.kind == "category" and passing(d, columns) is None or codes):
+        return f'Add "pass", the {d["value"]} of a good die.{known}'
+    if good is not None and c.kind == "number" and not codes and c.values is None:
+        return f'"pass" is for bins or passes and fails, and {d["value"]} is a measurement. Leave "pass" out.'
+    same = _number if c.kind == "number" else _text
+    if good is not None and (same(good) is None or c.values is not None and same(good) not in map(same, c.values)):
+        return f'"pass": {d["value"]} never is {json.dumps(good)}.{known}'
+    return ""
+
+
+def _codes(name: str) -> bool:
+    """Whether a column of whole numbers holds codes, going by its name: hard_bin and SortCode, not cabin_temp."""
+    return bool(re.search(r"(^|[^a-z])((soft|hard|sort|[sh])?bins?|bin_?(no|num|code)|codes?|class)([^a-z]|$)", re.sub(r"([a-z])([A-Z])", r"\1_\2", name).lower()))
 
 
 def _a(c: Column) -> str:
@@ -111,6 +150,8 @@ def _field(chart: str, f: str, v: object, columns: Columns) -> str:
     if f == "unit":
         missing = next((c for c in (v if isinstance(v, list) and v else [v]) if not isinstance(c, str) or c not in columns and v != "reading"), None)
         return "" if missing is None else f'"unit": there is no column {json.dumps(missing)}.{_near(missing, list(columns))} It names what holds readings together, such as a lot, or is "reading" to count each one.'
+    if f == "pass":
+        return "" if isinstance(v, (str, int, float)) else f'"pass" takes one value, not {json.dumps(v)}.'
     if not isinstance(v, str):
         return f'"{f}" takes one name, not {json.dumps(v)}.'
     if f in WORDS:
