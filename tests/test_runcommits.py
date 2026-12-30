@@ -254,6 +254,20 @@ def test_a_file_saved_in_the_last_moment_stays(wt, monkeypatch):
     assert (got.done, got.kept) == (["b.py"], ["a.py"]) and (wt.path / "a.py").read_text() == "saved now\n"
 
 
+def test_a_failed_commit_says_so_unless_none_was_needed(wt, monkeypatch):
+    run = _run(wt, lambda at: ((at / "a.py").write_text("x = 2\n"), (at / "b.py").write_text("y = 2\n")))
+    real = worktree.git
+    with monkeypatch.context() as m:
+        m.setattr(worktree, "git", lambda at, *a, **k: (1, "no room") if "commit" in a else real(at, *a, **k))
+        with pytest.raises(runsteps.NotAll, match="git could not save the files in a commit"):
+            runcommits.move(wt, run, ["a.py"])
+    assert (wt.path / "a.py").read_text() == "x = 1\n" and worktree.dirty(wt)
+    assert runcommits.move(wt, run, ["a.py"]).done == ["a.py"] and not worktree.dirty(wt)
+    with monkeypatch.context() as m:
+        m.setattr(worktree, "git", lambda at, *a, **k: (1, "no room") if "commit" in a else real(at, *a, **k))
+        assert runcommits.move(wt, run, ["a.py"]).done == ["a.py"]
+
+
 def test_a_failure_in_one_project_changes_none(made, monkeypatch):   # noqa: F811
     run = _both(made)
     _before(monkeypatch, "write-tree", lambda at: (1, "no room") if "frontend" in str(at) else None)

@@ -216,8 +216,11 @@ def move(wt, entry: dict, only: list[str], forward: bool = False) -> Back:
     try:
         for project, t, tree, label in ready:   # all are put together by now, so that little can fail here
             _write(t, tree)
-            if cp := worktree.checkpoint(t, label):
-                made[project] = cp
+            if not worktree.dirty(t):
+                continue
+            if not (cp := worktree.checkpoint(t, label)):
+                raise runsteps.NotAll("git could not save the files in a commit")
+            made[project] = cp
     finally:
         if made and not isinstance(wt, Worktree):
             wt._point(made)
