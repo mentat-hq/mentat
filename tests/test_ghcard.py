@@ -93,6 +93,12 @@ def test_the_state_of_a_merge():
     assert look("pr merge 12 -s", statusCheckRollup=[{"name": "a", "status": "IN_PROGRESS", "conclusion": ""}, {"name": "b", "conclusion": "SKIPPED"}])[0].shows["checks"] == "1 of 2 checks passed, 1 not done"
     assert look("pr merge 12 -s", statusCheckRollup=[{"name": "a", "conclusion": "FAILURE"}])[0].shows["state"] == "bad"
     assert look("pr merge 12 -s", statusCheckRollup=[])[0].shows["checks"] == ""
+    done = {"name": "a", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "2026-12-30T10:00:00Z"}
+    for start in ("0001-01-01T00:00:00Z", "", None, "2026-12-30T10:00:00Z", "2026-12-30T11:00:00Z"):  # run again, and that run still waits
+        again = {"name": "a", "status": "QUEUED", "conclusion": "", "startedAt": start}
+        for runs in ([done, again], [again, done]):
+            shows = look("pr merge 12 -s", statusCheckRollup=runs)[0].shows
+            assert (shows["checks"], shows["state"]) == ("0 of 1 checks passed, 1 not done", "open"), start
     with pytest.raises(typedgh.No, match="another repository"):
         look("pr merge 12 -sd", isCrossRepository=True)
     with pytest.raises(typedgh.No, match="gh pr comment 12"):
