@@ -56,6 +56,7 @@ jobs:
         if: ${{ !inputs.wheel }}
         run: uv build --wheel
       - name: Setup, then doctor on Windows and in WSL
+        timeout-minutes: 16  # a step that hangs fails; a job that does is cancelled, and nothing tries it again
         shell: pwsh
         env:
           PYTHONUTF8: "1"

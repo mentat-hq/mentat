@@ -6,7 +6,7 @@ name: Release
 # Run it by hand to try the build: nothing is published, the files are kept on the run, and its summary names the tag that
 # would release that commit.
 # On trial, until January 10 at the latest: Monday, Wednesday and Friday it does the same by itself, with every check that a
-# release needs, and publishes nothing either. A red check gets one more try (release-again.yml), then an issue says which.
+# release needs, and publishes nothing either. A red check gets one more try (release-again.yml), and an issue says which.
 # Three faults put in on purpose must turn it red, and three of these runs must pass. Else the trial is deleted.
 
 on:
@@ -205,7 +205,7 @@ jobs:
           [ "$result" = success ] || { echo "::error::the sandbox attack ended with: $result"; exit 1; }
           [ "$(date -d "$at" +%s)" -gt "$(date -d '48 hours ago' +%s)" ] || { echo "::error::no sandbox attack ran in the last 48 hours"; exit 1; }
 
-  tell:  # one open issue at a time, closed by the next green run
+  tell:  # one open issue at a time, closed by the second try if that is green, or by the next green run
     needs: [due, tests, build, notes, windows-page, windows-setup, sandbox]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
@@ -223,15 +223,13 @@ jobs:
     steps:
       - run: |
           open=$(gh issue list --state open --app github-actions --search "in:title \"$TITLE\"" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
-          case "$RESULTS $GITHUB_RUN_ATTEMPT" in
-            *cancelled*) ;;  # also a job that took too long. Nothing tries that again, so it is told at once
-            *failure*" 1") echo "release-again.yml tries once more"; exit 0 ;;
-            *failure*) ;;
+          case $RESULTS in
+            *failure* | *cancelled*) ;;
             *) [ "$TESTED" != success ] || [ -z "$open" ] || gh issue close "$open" --comment "Green again: $RUN"; exit 0 ;;
           esac
           gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
             --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- \(.name): \([.steps[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | join(", "))"' >body.md
-          printf '\n%s\n' "$RUN" >>body.md
+          printf '\nTry %s: %s\n' "$GITHUB_RUN_ATTEMPT" "$RUN" >>body.md
           if [ -n "$open" ]; then gh issue comment "$open" --body-file body.md; else gh issue create --title "$TITLE" --body-file body.md; fi
 
   publish:

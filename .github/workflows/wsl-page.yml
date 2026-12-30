@@ -34,6 +34,7 @@ jobs:
           name: release-files
           path: dist
       - name: mentat in a new Ubuntu
+        timeout-minutes: 6  # a step that hangs fails; a job that does is cancelled, and nothing tries it again
         shell: powershell
         run: |
           $env:WSL_UTF8 = "1"
@@ -46,12 +47,14 @@ jobs:
           wsl -d Ubuntu-24.04 -u root -- bash scripts/dev/wsl_page.sh throwaway ${{ inputs.wheel && 'wheel' || '' }}
           exit $LASTEXITCODE
       - name: The page in Edge
+        timeout-minutes: 3
         shell: powershell
         run: |
           $env:WSL_UTF8 = "1"
           ./scripts/wsl_page_check.ps1
           exit $LASTEXITCODE
       - name: mentat's icon in the Start menu
+        timeout-minutes: 5
         shell: powershell
         run: |
           $env:WSL_UTF8 = "1"
