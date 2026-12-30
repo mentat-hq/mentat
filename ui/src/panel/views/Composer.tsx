@@ -220,14 +220,15 @@ export function sendTask(ctx = "", expanded = false): void {
   if (!expanded) remember(text);  // as typed: a slash command, not the prompt it stands for
   if (text && !imgs.length && slashCommand(text)) return;
   sentByHand();
-  const re = typedFor(!ctx && !expanded && !imgs.length && !s.quote);
-  const out = takeQuote(text);
+  const wafer = !imgs.length && /^\/wafer(?:\s|$)/i.test(text);  // the agent's own code answers it (commands.on_page): no answer to a card, no note to a run
+  const re = typedFor(!wafer && !ctx && !expanded && !imgs.length && !s.quote);
+  const out = wafer ? text : takeQuote(text);
   put((x) => { x.pendingImages = []; });
   setInput("");
   if (s.busy && !s.hasOrchestrator) {
     const id = ++queueIds;
-    put((x) => { x.queuedTasks.push({ id, text: out, images: imgs, mode: "steer", sent: false }); });
-    if (!s.stopping) postSteer(id, re);
+    put((x) => { x.queuedTasks.push({ id, text: out, images: imgs, mode: wafer ? "after" : "steer", sent: false }); });
+    if (!s.stopping && !wafer) postSteer(id, re);
     return;
   }
   submitTask(out, imgs, ctx, re);

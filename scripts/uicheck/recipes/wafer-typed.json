@@ -1,0 +1,16 @@
+{
+  "name": "wafer-typed",
+  "about": "/wafer typed on the page is answered by code, not by the model.",
+  "orchestrator": true,
+  "fixed": ["#composerCard"],
+  "files": { "README.md": "line one\n" },
+  "model": { "model": "fake:1b", "turns": [], "default": "The model said this." },
+  "steps": [
+    { "send": "/wafer nope.csv" },
+    { "wait": "!s.busy && s.messages.some((m) => /there is no file nope.csv/.test(m.text))", "timeout": 25000 },
+    { "assert": "!document.querySelector('#log').textContent.includes('The model said this')", "msg": "the model wasn't asked" },
+    { "send": "hello" },
+    { "wait": "!s.busy && s.messages.some((m) => /The model said this/.test(m.text))", "timeout": 25000 },
+    { "assert": "s.messages.filter((m) => /there is no file/.test(m.text)).length === 1", "msg": "other words go to the model" }
+  ]
+}

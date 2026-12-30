@@ -60,6 +60,7 @@ involved. The wafer and the column can be left out where the file has only one. 
 For bins and passes and fails, `pass=1,2` says what good dies have; bin 1 counts as good by itself only if most dies are in it. If dies were
 measured more than once, `first`, `last` or `all` says which reading counts. The center is the inner 40% of the map's radius, the edge the outer 15%,
 and the dies on a middle line belong to neither half. It doesn't judge whether fails make a pattern: that is for you to see.
+Typed on mentat's page, the same command gives the same counts and questions. The map itself is drawn only in the terminal chat.
 
 `/rollback` takes back all that the last request did to the project's files, also what commands changed or deleted, and still
 can after you closed mentat ([its limits](security.md)). A file that someone changed since stays as it is.

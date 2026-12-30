@@ -53,17 +53,17 @@ class Pick:
         return duck.DataError(f"{question} For example: /wafer {shlex.join([self.file, *self.words, *more])}")
 
 
-def typed(line: str, root: Path, home: Path | None = None, say: Callable[[str], None] = lambda text: None) -> chart.Answer:
+def typed(line: str, root: Path, home: Path | None = None, say: Callable[[str], None] = lambda text: None, stopped: Callable[[], bool] = lambda: False) -> chart.Answer:
     """The answer to what stands after /wafer. Raises DataError with a question or with what is wrong."""
     try:
-        found = _typed(line, root, home, lambda text: say(plain(text)))
+        found = _typed(line, root, home, lambda text: say(plain(text)), stopped)
     except duck.DataError as e:
         raise duck.DataError(plain(e)) from None
     found.head, found.more, found.table = plain(found.head), [*map(plain, found.more)], [[*map(plain, r)] for r in found.table]
     return found
 
 
-def _typed(line: str, root: Path, home: Path | None, say: Callable[[str], None]) -> chart.Answer:
+def _typed(line: str, root: Path, home: Path | None, say: Callable[[str], None], stopped: Callable[[], bool]) -> chart.Answer:
     try:
         words = shlex.split(line)
     except ValueError:  # an apostrophe in a name
@@ -71,13 +71,13 @@ def _typed(line: str, root: Path, home: Path | None, say: Callable[[str], None])
     if not words:
         raise duck.DataError(USAGE)
     path = root / Path(words[0]).expanduser()
-    table = data.table(path, home, say=say)
+    table = data.table(path, home, stopped, say)
     name = _finder(table.columns)
     good = [w[5:] for w in words[1:] if w.lower().startswith("pass=")]
     reads = [w.lower() for w in words[1:] if w.lower() in READS and not name(w)]
     rest = [w for w in words[1:] if not w.lower().startswith("pass=") and w.lower() not in reads]
     pick = Pick(path, words[0], words[1:], rest, [c for w in rest if (c := name(w))], good, reads[-1] if reads else "")
-    return answer(pick, table, lambda sql: duck.query(sql, table.files, say=say))
+    return answer(pick, table, lambda sql: duck.query(sql, table.files, stopped=stopped, say=say))
 
 
 def _finder(cols: spec.Columns) -> Callable[[str], str | None]:

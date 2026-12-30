@@ -16460,8 +16460,9 @@
     if (!expanded) remember(text2);
     if (text2 && !imgs.length && slashCommand(text2)) return;
     sentByHand();
-    const re = typedFor(!ctx && !expanded && !imgs.length && !s.quote);
-    const out = takeQuote(text2);
+    const wafer = !imgs.length && /^\/wafer(?:\s|$)/i.test(text2);
+    const re = typedFor(!wafer && !ctx && !expanded && !imgs.length && !s.quote);
+    const out = wafer ? text2 : takeQuote(text2);
     put2((x) => {
       x.pendingImages = [];
     });
@@ -16473,11 +16474,11 @@
           id,
           text: out,
           images: imgs,
-          mode: "steer",
+          mode: wafer ? "after" : "steer",
           sent: false
         });
       });
-      if (!s.stopping) postSteer(id, re);
+      if (!s.stopping && !wafer) postSteer(id, re);
       return;
     }
     submitTask(out, imgs, ctx, re);
