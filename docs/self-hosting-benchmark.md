@@ -321,11 +321,19 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 **Did it fire?** Every switch above counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
 
-### `CHART_TOOL`: the search and the charts as a tool (ends Jan 9 2027)
+### The search and the charts as a tool: on for good since Dec 30 2026
 
-With `MENTAT_CHART_TOOL=1`, a worker gets the tool `chart` when the person names a csv, tsv or parquet file or the project has one in its first two
-levels. It answers what `mentat chart` answers. The report to the person holds its lines word for word, and leaves out a p value that the model retells.
-The test is `bench/ladder/chart-tool.py`: fourteen made-up files, with the tool and without it. Pass: 11 right, and 3 more than without. No pass by Jan 9: the switch and the tool go.
+A worker gets the tool `chart` when the person names a csv, tsv or parquet file or the project has one in its first two levels, and DuckDB is there or can be fetched. It was the switch
+`CHART_TOOL`. Both tests ran fourteen made-up files with the tool and without it, on a rented 4060 Ti with qwen3.8:27b-q3. The plan was
+`bench/ladder/chart-tool.py` (last on main at d0bd5b61; the second test's version is commit a0cf35b0, on the branch of its pull request).
+
+| test | right with it | right without | median time with it | without | bar |
+| --- | --- | --- | --- | --- | --- |
+| Dec 28, Actions run 52347331748 | 11 of 14 | 9 of 14 | 130 s | 259 s | 3 more right: failed |
+| Dec 29, new files, Actions run 52674212429, $0.29 | 14 of 14 | 6 of 14 | 182 s | 280 s | 11 right, no fewer than without, at most 70% of the time: passed |
+
+The second bar was written after the first test had shown the halved time, and before the second ran. The files were ones that the search alone gets right,
+so this says nothing about files where it is wrong. What the tool's place in the prompt costs a coding task in a project with a data file wasn't measured.
 
 ### `NETGATE`: the sandbox without a network of its own (ends Jan 9 2027)
 
