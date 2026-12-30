@@ -32,13 +32,13 @@ FLINT = (72.1, 31.0, wins("pr204 7, pr210 -30, pr146 -18, pr410 -16, pr248 -20, 
 NEW_ON_DEC_24 = ("pr143", "pr146", "pr210", "pr248", "pr250", "pr332", "pr342")  # Qwen's hard tasks back then
 
 
-def play(new, part="easy", against=QWEN_EASY, speed=40.0, bar=31.0, hard=None, cut=0, key="gpt-oss-20b"):
+def play(new, part="easy", took=600, against=QWEN_EASY, speed=40.0, bar=31.0, hard=None, cut=0, key="gpt-oss-20b"):
     """The rule on these results. A run that isn't there is a KeyError."""
     rows = []
     while not isinstance(step := PLAN.step(rows, part, key, hard), str):
         arm, task, seed = step
         assert step not in [(r["arm"], r["task"], r["seed"]) for r in rows]
-        row = {"speed": speed if arm == "new" else bar} if task == "box" else {"pass": (new if arm == "new" else against)[task, seed], "category": "wrong_fix", "cut": cut, "wall_s": 600}
+        row = {"speed": speed if arm == "new" else bar} if task == "box" else {"pass": (new if arm == "new" else against)[task, seed], "category": "wrong_fix", "cut": cut, "wall_s": took if arm == "new" else 600}
         rows.append({"arm": arm, "task": task, "seed": seed, **row})
     assert len(step) <= 400  # public_result.py cuts there
     return [(r["arm"], r["task"], r["seed"]) for r in rows], step
@@ -69,7 +69,7 @@ def test_the_saved_race_of_flint_hangs_on_the_task_it_lost(again, says):
 
 def test_a_better_model_gets_through():
     ran, said = play(every(EASY))
-    assert said.startswith("Go on with gpt-oss-20b: start gpt-oss-20b-hard.") and len(ran) == 8  # with 6 of 6 nobody has to run against it
+    assert said.startswith("Go on with gpt-oss-20b: start gpt-oss-20b-hard.") and len(ran) == 11  # with 6 of 6 the other model runs only three, for the time
     ran, said = play(every(HARD), "hard")
     assert "candidate: held 2 pr146 pr210" in said and len(ran) == 5
     assert "candidate" in play(every(HARD, but=[("pr146", 43)]), "hard")[1]
@@ -80,7 +80,7 @@ def test_an_easy_task_is_lost_only_when_it_fails_twice():
     ran, said = play(lost)
     assert said.startswith("Drop gpt-oss-20b: worse at easy tasks. easy 5 of 6") and ("new", "pr201", 44) not in ran
     ran, said = play(lost, against=QWEN_EASY | {("pr204", 42): False})
-    assert said.startswith("Go on") and sum(arm == "against" for arm, *_ in ran) == 2
+    assert said.startswith("Go on") and sum(arm == "against" for arm, *_ in ran) == 5  # its box, the lost pr204, pr201 and three more
     assert play(every(EASY, but=[("pr201", 42)]))[1].startswith("Go on")
     ran, said = play(every(EASY, but=[(t, s) for t in EASY[1:] for s in (42, 43)]))
     assert said.startswith("Drop gpt-oss-20b: it lost 3 easy tasks") and len(ran) == 9  # 2 boxes, pr204, 3 x 2
@@ -104,12 +104,29 @@ def test_two_close_speeds_are_measured_twice():
 def test_the_runner_replays_the_saved_rows(monkeypatch, tmp_path, folder, saved, says):
     speed, bar, new = saved
     rows = [{"arm": a, "task": "box", "seed": 42, "end": "done", "speed": v} for a, v in (("new", speed), ("against", bar))]
-    rows += [{"arm": "new", "task": t, "seed": s, "end": "done", "pass": ok, "category": "x"} for (t, s), ok in new.items()]
+    rows += [{"arm": "new", "task": t, "seed": s, "end": "done", "pass": ok, "category": "x", "wall_s": 600} for (t, s), ok in new.items()]  # minutes left out
+    rows += [{"arm": "against", "task": t, "seed": 42, "end": "done", "pass": ok, "category": "x", "wall_s": 600} for (t, _), ok in QWEN_EASY.items()]
     (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     out = tmp_path / folder
     args = [str(ROOT / "bench/ladder/model-trial.py"), "--out", str(out), "--replay", str(tmp_path / "rows.jsonl")]
     subprocess.run(["python3", str(ROOT / "bench/selfhost/ladder.py"), *args], check=True, capture_output=True)
     assert says in json.loads((out / "verdict.json").read_text())["verdict"]
+
+
+def test_a_model_that_takes_much_longer_is_dropped():
+    assert "30 minutes for 3 tasks, today's model 30" in play(every(EASY))[1]
+    assert play(every(EASY), took=840)[1].startswith("Go on")
+    said = play(every(EASY), took=960)[1]
+    assert said.startswith("Drop gpt-oss-20b: over 1.5 times as long") and "48 minutes" in said
+
+
+def test_an_error_that_is_not_the_models_voids_the_run():
+    from mentat.toolfmt import _bad_tool_call
+    def unreadable(why):
+        return _bad_tool_call(RuntimeError(why))
+    assert PLAN.stopped("error: llama-server went away", unreadable)
+    assert not PLAN.stopped("error: The model produced output that does not match the expected peg-native format", unreadable)
+    assert not PLAN.stopped("Done.", unreadable)
 
 
 def test_a_hard_run_stops_once_two_are_out_of_reach():

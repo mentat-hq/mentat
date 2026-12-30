@@ -5,7 +5,7 @@
     3. Read the verdict. "Go on" names the second run, KEY-hard. Anything else is the end.
 
 Question: does this model beat the one mentat uses on the same card, `against`, by solving coding tasks that one can't, without being slower or worse?
-Bar: at least 1.0 times its speed; pr204 solved; at least as many of 6 easy tasks; at least 2 of 6 hard tasks, each at 2 of 3 seeds. Else dropped.
+Bar: at least 1.0 times its speed; pr204 solved; at least as many of 6 easy tasks, in at most 1.5 times the minutes; at least 2 of 6 hard tasks, each at 2 of 3 seeds. Else dropped.
 Baseline: `against` on the same card and commit, side by side, for speed and easy tasks. The hard ones are those it has never solved.
 Code: ce40140
 
@@ -15,13 +15,15 @@ It stops at the first stage that fails:
    placed by llama.cpp. If it can't load, it is dropped.
 2. pr204, seed 42. A failed try in which a reply hit mentat's length limit may be our setup's fault: once more, seed 43. Any other fail: dropped.
 3. The six easy tasks, seed 42, the new model first. A task it lost runs again on 43 and 44 and still counts if both pass: Qwen4 lost two that way
-   by bad luck. Three lost: dropped. `against` gets seed 42 only, and runs only until the count can't change any more.
+   by bad luck. Three lost: dropped. `against` gets seed 42 only, and runs until the count can't change any more.
+   Then the time: `against` runs until three tasks are solved by both. The new model over 1.5 times as long for those: dropped. A model can write
+   faster and still take longer, with more words (Flint 3-bit: twice as fast, 1.4 times as long). Three tasks can't carry a tighter bar.
 4. KEY-hard, a card of its own: the hard tasks. One that passes on seed 42 runs again at once on 43, and on 44 if they disagree. It stops once two
    tasks have held, or two are out of reach.
 
 30 minutes a task, and a timeout is a fail. A run that looked for the merged fix never counts as a pass (bench/selfhost/outside.py).
 "No verdict" (a broken card, out of time, an error that ended mentat) says nothing about the model. A reply llama.cpp can't read is asked again by
-mentat; one that stays unreadable is the model's fail. At most 3 runs and $3 for one model, and at most
+mentat; one that stays unreadable in a task is the model's fail. At most 3 runs and $3 for one model, and at most
 two sizes of it: the biggest first. A pass makes it a candidate, no more: Fable reads it, and the person decides about a default.
 
 HARD goes stale after a new full score, or two weeks after its date: then the hard run refuses to start. The rule was replayed on saved runs
@@ -57,7 +59,7 @@ MODELS = {
 EASY = ("pr204", "pr201", "pr206", "pr261", "pr264", "pr326")
 # Failed in the full score of Dec 25 (evals runs 51718947138, 51718949611, 51718952029), and no saved run on llama.cpp has solved them
 HARD = {QWEN: ("2026-12-25", ("pr146", "pr210", "pr248", "pr332", "pr410", "pr150"))}
-FRESH_DAYS, NEED, TOO_MANY, CLOSE = 14, 2, 3, 0.1
+FRESH_DAYS, NEED, TOO_MANY, CLOSE, PAIRS, SLOWER = 14, 2, 3, 0.1, 3, 1.5
 
 MODEL = "none"  # the box's setup downloads no model, check() both
 ARMS = {"against": {}, "new": {}}
@@ -116,11 +118,15 @@ def step(rows, part=PART, key=KEY, hard=None):
     if theirs > held:
         return f"Drop {key}: worse at easy tasks. {told}{failed(got)}."
     if theirs + len(EASY) - len(ran) > held:
-        return "against", EASY[len(ran)], 42
-    both = [t for t in EASY if all(got.get((arm, t, 42), {}).get("pass") for arm in ARMS)]
-    if both:  # decides nothing: a model can write faster and still take longer, with more words (Flint 3-bit, Dec 30)
-        new, old = (round(sum(got[arm, t, 42].get("wall_s") or 0 for t in both) / 60) for arm in ("new", "against"))
-        told += f"; {new} minutes for {len(both)} tasks, today's model {old}"
+        return "against", next(t for t in EASY if ("against", t, 42) not in got), 42
+    solved = [t for t in EASY if got["new", t, 42]["pass"]]
+    both = [t for t in solved if got.get(("against", t, 42), {}).get("pass")]
+    if len(both) < PAIRS and (left := [t for t in solved if ("against", t, 42) not in got]):
+        return "against", left[0], 42
+    new, old = (sum(got[arm, t, 42]["wall_s"] for t in both) / 60 for arm in ("new", "against"))
+    told += f"; {new:.0f} minutes for {len(both)} tasks, today's model {old:.0f}"
+    if len(both) >= PAIRS and new > SLOWER * old:
+        return f"Drop {key}: over {SLOWER} times as long for the same tasks. {told}{failed(got)}."
     return f"Go on with {key}: start {key}-hard. {told}{failed(got)}."
 
 
@@ -336,6 +342,11 @@ def judge(arm, said, trouble, log, gb):
     return {**row, "pass": True, "speed": round(t["predicted_per_second"], 1), "prompt": t["prompt_n"], "reads": round(t["prompt_per_second"])}
 
 
+def stopped(final, unreadable):
+    """Why the run ended, when an error ended it that isn't the model's. Not what the model can do."""
+    return f"mentat stopped, {final[:150]}" if final.startswith("error:") and not unreadable(final) else ""
+
+
 def unreadable(why):
     """The model's own fault, by mentat's own list."""
     return mentat("-c", "import sys; from mentat import toolfmt; print(toolfmt._bad_tool_call(RuntimeError(sys.stdin.read())))", stdin=why).strip() == "True"
@@ -374,10 +385,11 @@ def one(arm, task, seed, env, folder):
     (folder / "server.log").write_text(log.read_text(errors="replace") if log.exists() else "")
     try:
         r = json.loads((folder / "summary.json").read_text())["results"][0]
-        if (why := str(r.get("final") or "")).startswith("error:") and not unreadable(why):
-            row = {**row, "end": f"mentat stopped, {why[:150]}"}  # void: not what the model can do
+        final = str(r.get("final") or "")
         cut = sum(d == "length" for t in r.get("traces") or () if isinstance(t, dict) for d in t.get("done_reasons") or ())
     except (OSError, ValueError, LookupError):
-        cut = 0
+        cut, final = 0, ""
+    if why := stopped(final, unreadable):
+        row = {**row, "end": why}  # void
     # Other names than ladder.py's: it voids a pair whose speeds differ, and two models' speeds do
     return {**row, "tok_s": None, "pace": None, "probe": row.get("tok_s"), "cut": cut, "gb": round(most[0] * 2**20 / 1e9, 1)}
