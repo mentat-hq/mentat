@@ -193,8 +193,15 @@ def test_one_pair_per_card_adds_up_to_the_same_verdict(tmp_path):
     assert ladder.main([str(plan), "--out", str(tmp_path / "all"), "--replay", *cards]) == 0
     assert ladder.main([str(plan), "--out", str(tmp_path / "part"), "--replay", cards[0]]) == 1
     assert "no saved run left for today pr230 seed 43" in (tmp_path / "part/verdict.md").read_text()
+    full = "abc1234" + "0" * 33
+    for seed in ("42", "43"):  # as on a card: the start has the full commit, the rows a short one
+        start = tmp_path / seed / "start.json"
+        start.write_text(json.dumps({**json.loads(start.read_text()), "commit": full}))
+        rows = [{**r, "commit": full[:8]} for r in ladder.read_rows(tmp_path / seed / "rows.jsonl")]
+        (tmp_path / seed / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert ladder.main([str(plan), "--out", str(tmp_path / "short"), "--replay", *cards]) == 0
     with (tmp_path / "43/rows.jsonl").open("a") as f:
-        f.write('{"n": 3, "commit": "def456"}\n{"n": 4, "commit": "abc123"}\n')
+        f.write('{"n": 3, "commit": "def4567"}\n')
     with pytest.raises(SystemExit, match="their commit differs"):
         ladder.main([str(plan), "--out", str(tmp_path / "mixed"), "--replay", *cards])
     (tmp_path / "42/verdict.json").unlink()

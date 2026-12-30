@@ -230,10 +230,10 @@ def one_pair(plan, name: str):
 
 
 def from_saved(paths: list[Path]):
-    if len(paths) > 1:  # the cards of one test: the same rule, commit and model on each
+    if len(paths) > 1:  # the cards of one test: the same rule, commit (a row has it short) and model on each
         starts = [json.loads(f.read_text()) if (f := path.with_name("start.json")).exists() else {} for path in paths]
         for name in ("plan_sha256", "commit", "model"):
-            if len(seen := {str(r[name]) for r in [*starts, *(r for path in paths for r in read_rows(path))] if r.get(name)}) > 1:
+            if len(seen := {str(r[name])[:7 if name == "commit" else None] for r in [*starts, *(r for path in paths for r in read_rows(path))] if r.get(name)}) > 1:
                 sys.exit(f"these cards don't belong to one test, their {name} differs: {', '.join(sorted(seen))}")
     saved = [r for path in paths for r in read_rows(path) if "voids" not in r]
 
