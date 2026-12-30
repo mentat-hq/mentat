@@ -7668,7 +7668,7 @@
           },
           get children() {
             var _el$7 = _tmpl$45();
-            effect2(() => /no longer kept/.test(its()?.why ?? "") ? "Kept 5 days only" : "Not kept any more", (_v$, _$p) => {
+            effect2(() => /no longer kept/.test(its()?.why ?? "") ? "Kept 5 days only" : /any more|gone|damaged/.test(its()?.why ?? "") ? "Not kept any more" : "Can't be read, reload to retry", (_v$, _$p) => {
               _v$ !== _$p && setAttribute(_el$7, "data-tip", _v$);
             });
             return _el$7;

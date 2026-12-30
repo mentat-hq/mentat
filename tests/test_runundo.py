@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from mentat import rewind, runcommits, runundo, worktree
+from mentat import agent, rewind, runcommits, runundo, worktree
 from test_edit_message import Harness, _git, repo   # noqa: F401 - the fixture
 
 
@@ -185,8 +185,9 @@ def test_a_brief_answer_has_no_lines_and_an_opened_chat_knows_its_runs(chat):
     assert got["brief"] and got["files"] == [{"path": "f1.txt", "state": "new", "at": "now", "sizes": [0, 2], "added": 1, "removed": 0}]
     asked, report = h.main._visible_messages()[-2:]
     assert asked["changed"] and report["of"] == "m1"
+    points = len(h.events("checkpoint"))
     _ask(h, type="run_undo", mid="m1", paths=["f1.txt"])
-    assert h.events("checkpoint")[-1]["sha"] and "of" not in h.main._visible_messages()[-1]
+    assert len(h.events("checkpoint")) == points + 1 and "of" not in h.main._visible_messages()[-1]
 
 
 def test_a_run_that_changed_nothing_has_no_button():
@@ -214,4 +215,25 @@ def test_the_terminal_does_the_same_by_number(chat, plain, repo):   # noqa: F811
     assert do("@2 back all") == "brought back f1.txt" and (at / "f1.txt").exists()
     (at / "f2.txt").write_text("mine\n")
     assert "changed after the run, stays" in do() and do("all").startswith("nothing to undo") and do("@3").startswith("this chat has 2 runs")
-    assert {do("x"), do("back show 1"), do("back show")} == {runundo.USAGE}
+    assert {do("x"), do("back show 1"), do("back show"), do("@two all"), do("@")} == {runundo.USAGE}
+
+
+def test_names_and_lines_with_codes_are_only_text_in_the_terminal(chat, monkeypatch):
+    h = chat(True)
+    _task(h, "f1.txt", 1)
+    evil = {"path": "a\n   2  b.txt", "state": "new", "at": "now", "sizes": [0, 9], "added": 1, "removed": 0, "diff": "--- a\n+++ b\n+\x1b[8mhid\x07den\tx\r"}
+    monkeypatch.setattr(runundo, "_seen", lambda *_: {"files": [evil], "gap": False})
+    listed, shown = (runundo.typed(h.main, h.orch, w.split()) for w in ("", "show 1"))
+    assert "\n   2  b.txt" not in listed and "a\\n   2  b.txt" in listed
+    assert shown.split("\n")[-1] == "+\\x1b[8mhid\\x07den\tx"
+
+
+def test_a_first_run_that_leaves_its_new_worktree_alone_changed_nothing(chat, monkeypatch, repo):   # noqa: F811
+    h = chat()
+    kept = next(p for p in repo.iterdir() if p.is_file())
+    write = agent.Workspace.write_file      # the same text again: a worktree, but nothing in it differs
+    monkeypatch.setattr(agent.Workspace, "write_file", lambda ws, name, text: write(ws, kept.name, kept.read_text()))
+    _task(h, "f1.txt", 1)
+    asked = next(m for m in h.main.messages if m.get("mid") == "m1")
+    assert h.orch.worktree is not None and asked["cp"] == "" and not runundo.changed(asked)
+    assert _ask(h, type="run_changes", mid="m1")["files"] == []

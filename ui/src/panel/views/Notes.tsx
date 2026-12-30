@@ -27,7 +27,7 @@ const RunButton = (p: { mid: string }) => {
   const its = () => s.runs[p.mid], back = () => (its()?.undone ?? 0) > 0;
   const files = () => { const n = its()?.files ?? 0, done = its()?.undone ?? 0; return (done && done < n ? `${done} of ` : "") + (n === 1 ? "1 file" : n + " files"); };
   return <span class="run-at" ref={(el) => { here = el; }}><Show when={its()?.files} fallback={<Show when={its()?.why}>
-      <span class="run-btn off" data-tip={/no longer kept/.test(its()?.why ?? "") ? "Kept 5 days only" : "Not kept any more"}>Undo</span></Show>}>
+      <span class="run-btn off" data-tip={/no longer kept/.test(its()?.why ?? "") ? "Kept 5 days only" : /any more|gone|damaged/.test(its()?.why ?? "") ? "Not kept any more" : "Can't be read, reload to retry"}>Undo</span></Show>}>
     <button type="button" class={["run-btn", { past: back(), on: s.shownRun === p.mid }]} aria-label={(back() ? "Redo " : "Undo ") + files()} aria-pressed={s.shownRun === p.mid ? "true" : "false"} data-tip={back() ? "Look, then redo" : "Look, then undo"}
       onClick={() => post({ type: "open_run", mid: p.mid })}>
       <LineIcon d={back() ? REDO : UNDO} w={1.4} /><b>{files()}</b><Show when={its()?.added}>{(n) => <span class="stat-add">+{n()}</span>}</Show><Show when={its()?.removed}>{(n) => <span class="stat-del">−{n()}</span>}</Show>

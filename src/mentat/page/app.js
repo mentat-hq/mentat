@@ -3568,6 +3568,7 @@
     back: '<path d="M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3"/>',
     ticks: '<path d="M2.4 4.6 3.5 5.7 5.6 3.1M2.4 11 3.5 12.1 5.6 9.5M8.2 4.7h5.4M8.2 11.1h5.4"/>',
     redo: `<path d="${REDO}"/>`,
+    undo: `<path d="${UNDO}"/>`,
     tick: '<path d="M4.4 8.3 6.9 10.8 11.6 5.4"/>',
     pin: PIN,
     pinned: PIN.replace("<path", '<path fill="currentColor" fill-opacity=".45"'),
@@ -7075,6 +7076,7 @@
       closeRun();
       return;
     }
+    if (asked3.length && !m.done && !m.why) return;
     if (first3) setAgain(is.some((f) => f.at === "was"));
     setFiles(is);
     setGap(m.gap === true);
@@ -10299,7 +10301,7 @@
     "update-back": setting("info:version"),
     "update-check": setting("updateCheck")
   };
-  var NOWHERE = { "approvals": "tick", "chart": "chart", "hands-off-mode": "spark" };
+  var NOWHERE = { "approvals": "tick", "chart": "chart", "hands-off-mode": "spark", "undo-run": "undo" };
   var EXACT = {
     "terminal-find": '#term .tm-head [aria-label^="Find"]',
     "terminal-push": '#term .tm-head [aria-label="Push commits"]'

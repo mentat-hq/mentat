@@ -63,6 +63,7 @@ function answered(m: Msg): void {
   if (!run() || m.mid !== run() || m.brief) return;
   const is = list(m.files).map(fileOf), asked = waits(), first = !files();
   if (asked.length && !m.why && asked.every((p) => list(m.done).includes(p))) { closeRun(); return; }
+  if (asked.length && !m.done && !m.why) return;  // the list as it was before: the answer to the undo is still to come
   if (first) setAgain(is.some((f) => f.at === "was"));
   setFiles(is); setGap(m.gap === true); setWhy(str(m.why)); setWaits([]);
   flush();

@@ -1,6 +1,6 @@
 // The 16 px line icons of the page's own lists and questions. Those that Settings has already come from there.
 import { Icon as Shared } from "../settings/icons";
-import { COG, PROMPT, REDO } from "../shared/chat/icons";
+import { COG, PROMPT, REDO, UNDO } from "../shared/chat/icons";
 
 const EYE = '<path d="M1.6 8S4 3.6 8 3.6 14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="2"/>';
 const PIN = '<path d="M5.8 2.5h4.4M6.4 2.5v4L4.2 9.2v.6h7.6v-.6L9.6 6.5v-4M8 9.8v3.9"/>';
@@ -24,6 +24,7 @@ const P: Record<string, string> = {
   back: '<path d="M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3"/>',
   ticks: '<path d="M2.4 4.6 3.5 5.7 5.6 3.1M2.4 11 3.5 12.1 5.6 9.5M8.2 4.7h5.4M8.2 11.1h5.4"/>',
   redo: `<path d="${REDO}"/>`,
+  undo: `<path d="${UNDO}"/>`,
   tick: '<path d="M4.4 8.3 6.9 10.8 11.6 5.4"/>',
   pin: PIN,
   pinned: PIN.replace("<path", '<path fill="currentColor" fill-opacity=".45"'),

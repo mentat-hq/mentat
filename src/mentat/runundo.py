@@ -149,13 +149,26 @@ USAGE = "/undo run [@2] [back | show] [all | 1 3 ...]"
 STANDS = {"was": "undone", "other": "changed after the run, stays", "big": "too big, stays"}
 
 
+def _plain(line: str) -> str:
+    """One line for the terminal. A name or a line of a file could hold codes that hide text there or draw a row of their own."""
+    return "".join(c if c == "\t" or c.isprintable() else c.encode("unicode_escape", "surrogatepass").decode() for c in line.removesuffix("\r"))
+
+
 def typed(agent, conductor, words: list[str]) -> str:
     """/undo run: the files of the last run that changed some, by number. With numbers or "all" they go back, after "back" they
     come again, after "show" their changed lines come. @2 is the run before. The same as the page's button behind "Done"."""
+    return "\n".join(map(_plain, _typed(agent, conductor, words).split("\n")))
+
+
+def _names(paths: list[str]) -> str:
+    return _plain(runsteps.named(paths))
+
+
+def _typed(agent, conductor, words: list[str]) -> str:
     runs = [m for m in reversed(agent.messages) if m.get("role") == "user" and changed(m)]
     nth = next((int(w[1:]) for w in words if w[:1] == "@" and w[1:].isdecimal()), 1)
     picks = [w for w in words if w[:1] != "@" and w not in ("back", "show")]
-    if any(w != "all" and not w.isdecimal() for w in picks) or {"back", "show"} <= {*words}:
+    if any(w != "all" and not w.isdecimal() for w in picks) or any(w[:1] == "@" and not w[1:].isdecimal() for w in words) or {"back", "show"} <= {*words}:
         return USAGE
     if not runs:
         return "no run in this chat changed files"
@@ -169,7 +182,7 @@ def typed(agent, conductor, words: list[str]) -> str:
             return _list(entry, seen, nth, len(runs))
         chosen = files if "all" in picks else [files[int(w) - 1] for w in picks if 0 < int(w) <= len(files)]
         if "show" in words:
-            return "\n".join(f["diff"] or f"{runsteps.named([f['path']])}: {'holds keys, so it is not shown' if f.get('hidden') else 'no lines to show'}" for f in chosen)
+            return "\n".join(f["diff"] or f"{_names([f['path']])}: {'holds keys, so it is not shown' if f.get('hidden') else 'no lines to show'}" for f in chosen)
         free = [f["path"] for f in chosen if f["at"] == ("was" if forward else "now")]
         if not free:
             return f"nothing to {'bring back' if forward else 'undo'} there: /undo run lists the files"
@@ -179,13 +192,13 @@ def typed(agent, conductor, words: list[str]) -> str:
     if "why" in said:
         return said["why"]
     left = [f["path"] for f in chosen if f["path"] not in said["done"]]
-    done = f"{'brought back' if forward else 'undid'} {runsteps.named(said['done'])}" if said["done"] else "nothing changed"
-    return done + (f"; {runsteps.named(left)} stay{'s' * (len(left) == 1)} as {'it is' if len(left) == 1 else 'they are'}" if left else "")
+    done = f"{'brought back' if forward else 'undid'} {_names(said['done'])}" if said["done"] else "nothing changed"
+    return done + (f"; {_names(left)} stay{'s' * (len(left) == 1)} as {'it is' if len(left) == 1 else 'they are'}" if left else "")
 
 
 def _list(entry: dict, seen: dict, nth: int, runs: int) -> str:
     asked, files = " ".join(str(entry.get("content") or "").split()), seen["files"]
-    names = [runsteps.named([f["path"]]) for f in files]
+    names = [_names([f["path"]]) for f in files]
     wide = min(50, max(map(len, names), default=0))
     which = f"/undo run {'' if nth == 1 else f'@{nth} '}"
     out = [f"\"{asked[:ASKED]}\" changed {len(files)} file{'s' * (len(files) != 1)}:"]
