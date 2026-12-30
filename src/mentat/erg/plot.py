@@ -70,6 +70,7 @@ def _boxes(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> di
       FROM (SELECT g, y::DOUBLE y FROM {chart._rows(d, table)}) JOIN (VALUES {known}) AS known(g, a, b) USING (g) WHERE y IS NOT NULL GROUP BY 1, 2 ORDER BY 1, 2""")[0]
     inside = lambda r: r["low"] >= marks[0] and r["high"] <= marks[-1]
     beyond = [r for r in got if r["dot"] is not None and not inside(r)]
+    ends = [r["low"] for r in beyond if r["low"] < marks[0]], [r["high"] for r in beyond if r["high"] > marks[-1]]
     apart = {g for one in (found.test.split() if found.test else None) or [] for g in one.groups}
     boxes = []
     for r in rows:
@@ -78,7 +79,7 @@ def _boxes(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> di
         boxes.append({"name": r["g"], "n": r["n"], "apart": r["g"] in apart, "box": near and [near["low"], r["low"], r["mid"], r["high"], near["high"]],
                       "far": [x["low"] for x in mine if x["dot"] is not None and inside(x)], "below": any(x in beyond and x["low"] < marks[0] for x in mine), "above": any(x in beyond and x["high"] > marks[-1] for x in mine)})
     return {"y": d["y"], "group": d["group"], "marks": marks, "boxes": boxes, "left_out": left_out, "beyond": sum(r["n"] for r in beyond),
-            "farthest": [v for v in dict.fromkeys((min(r["low"] for r in beyond), max(r["high"] for r in beyond))) if not marks[0] <= v <= marks[-1]] if beyond else []}
+            "farthest": [*map(min, filter(None, ends[:1])), *map(max, filter(None, ends[1:]))]}
 
 
 def _wafer(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
@@ -94,11 +95,11 @@ def _wafer(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> di
     inner = values[len(values) // 20], values[-1 - len(values) // 20]
     low, top = inner if values[-1] - values[0] > 3 * (inner[1] - inner[0]) > 0 else (values[0], values[-1])  # one wild die would leave all others in one color
     digits = wafer.digits([min(top, max(low, v)) for v in values])
-    exact = 6 if digits is None or good is not None else digits + 1
+    exact = (lambda v: float(f"{v:.6g}")) if digits is None or good is not None else lambda v: round(v, digits + 1)
     return {"x": d["x"], "y": d["y"], "value": d["value"], "good": None if good is None else spec._text(good), "dies": len(dies), "fails": sum(v > 0 for v in dies.values()) if good is not None else None,
             "shrunk": max(across, up) > SIDE, "shares": good is not None and max(across, up) > 2 * SIDE,  # so many dies in one square that nearly all would hold a fail
             "ends": [values[0], low, top, values[-1]], "digits": digits,
-            "squares": [[round(means[x, y], exact) if (x, y) in means else None for x in range(wide)] for y in range(high)]}  # the lowest row first
+            "squares": [[exact(means[x, y]) if (x, y) in means else None for x in range(wide)] for y in range(high)]}  # the lowest row first
 
 
 def _histogram(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
@@ -118,7 +119,7 @@ def _histogram(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -
     end = start + bins * width
     rows = ask(f"""SELECT g, CASE WHEN y BETWEEN {start!r} AND {end!r} THEN least({bins - 1}, floor((y - {start!r}) / {width!r} + 1e-9)) END::INT b, count(*) n FROM {source} GROUP BY 1, 2""")[0]
     count = {(r["g"], r["b"]): r["n"] for r in rows}
-    return {"y": d["y"], "group": d.get("group"), "start": start, "width": width, "marks": [m for m in marks if start <= m <= end], "beyond": sum(n for (_, b), n in count.items() if b is None), "left_out": max(0, len(names) - SPLIT),
+    return {"y": d["y"], "group": d.get("group"), "start": start, "width": width, "marks": [m for m in marks if start <= m <= end and (not whole or m == int(m))], "beyond": sum(n for (_, b), n in count.items() if b is None), "left_out": max(0, len(names) - SPLIT),
             "groups": [{"name": g, "n": sum(n for (of, _), n in count.items() if of == g), "counts": [count.get((g, b), 0) for b in range(bins)]} for g in names[:SPLIT]]}
 
 
@@ -144,16 +145,17 @@ def _line(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dic
     names = sorted(sorted(lines), key=lambda g: -len(lines[g]))
     ends = [x for g in names[:SERIES] for x, _ in lines[g]]
     low, high = min(ends), max(ends)
-    kept = lambda points: points if len(points) <= 4 * PARTS else _course(points, low, high)
+    parts = min(PARTS, 3 * PARTS // len(names[:SERIES]))  # all lines together stay small
+    kept = lambda points: points if len(points) <= 4 * parts else _course(points, low, high, parts)
     return {"what": found.what, "x": d["x"], "group": d.get("group"), "along": kind, "ends": [low, high], "words": words[:PARTS],
             "lines": [{"name": g, "points": [[x, float(f"{v:.6g}")] for x, v in kept(lines[g])]} for g in names[:SERIES]], "left_out": max(0, len(names) - SERIES)}
 
 
-def _course(points: list, low: float, high: float) -> list:
+def _course(points: list, low: float, high: float, count: int) -> list:
     """A long line with fewer points and the same look: its peaks stay."""
     parts: dict[int, list] = {}
     for i, (x, v) in enumerate(points):
-        parts.setdefault(int((x - low) / ((high - low) or 1) * PARTS), []).append((v, i))
+        parts.setdefault(int((x - low) / ((high - low) or 1) * count), []).append((v, i))
     return [points[i] for i in sorted({i for part in parts.values() for _, i in (min(part), max(part), min(part, key=lambda p: p[1]), max(part, key=lambda p: p[1]))})]
 
 

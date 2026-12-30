@@ -382,6 +382,8 @@ class Chat:
             self._give_back()
             if conducted := self.conductor and not self.local and not ev.get("idle"):
                 self._reported(kind, text)
+            elif not self.job:
+                self.plots = {}
             if ev.get("blocked"):
                 self._info(blocked.lines(ev["blocked"]))
             if kind != "done":

@@ -27,7 +27,7 @@ def paint(p: dict, width: int = WIDE, color: bool = True) -> str:
     if p.get("failed"):
         return _say(DIM, color)(f"This chart couldn't be drawn ({p['failed']}).")
     if width < NARROW:
-        return _say(DIM, color)("The chart needs a wider window.")
+        return _say(DIM, color)(cut("The chart needs a wider window.", width))
     rows = PAINTERS[p["kind"]](p, width, (lambda code, text: f"\033[{code}m{text}\033[0m" if text else "") if color else lambda code, text: text)
     rows[0] = cut(_plain(rows[0] + (f", {p['where']}" if p["where"] else "")), width)
     return "\n".join(r.rstrip() for r in rows)
@@ -156,7 +156,8 @@ def _boxes(p: dict, width: int, paint: Callable) -> list[str]:
         out.append(_short(b["name"], name) + " " + paint(PLAIN, "│") + _runs(line, paint))
     out += _axis(_numbers(marks), room, name + 1, paint)
     if p["beyond"]:
-        out.append(paint(DIM, f"< or >: {p['beyond']:,} further out, the farthest {' and '.join(map(chart.num, p['farthest']))}"))
+        said = f"< or >: {p['beyond']:,} further out", f"the farthest {' and '.join(map(chart.num, p['farthest']))}"
+        out += [paint(DIM, row) for row in ([", ".join(said)] if len(", ".join(said)) <= width else said)]
     if any(not b["box"] for b in boxes):
         out.append(paint(DIM, f"under {plot.FEW} readings: a dot for each"))
     return out
@@ -191,8 +192,8 @@ def _wafer(p: dict, width: int, paint: Callable) -> list[str]:
         notes = ["share of dies that fail"] if p["shares"] else ["means of neighbours"] if p["shrunk"] or side < most else []
     rows = _squares(color, side, side, paint)
     notes += [f"{cut(_plain(p['x']), 24)} to the right", f"{cut(_plain(p['y']), 24)} up", "drawn round"]
-    if side + 3 + max(len(n) for n in [*notes, *(f"   {words}" for _, words in key)]) > width:  # no room beside it
-        return [title, *rows, *_folded(key, width, paint), *(paint(DIM, cut(n, width)) for n in ([", ".join(notes)] if len(", ".join(notes)) <= width else notes))]
+    if side + 3 + max(wide(n) for n in [*notes, *(f"   {words}" for _, words in key)]) > width:  # no room beside it
+        return [title, *rows, *_folded(key, width, paint), *(paint(DIM, cut(n, width)) for n in ([", ".join(notes)] if wide(", ".join(notes)) <= width else notes))]
     beside = [paint(c, "██") + " " + words for c, words in key] + [""] + [paint(DIM, n) for n in notes]
     first = max(0, (len(rows) - len(beside)) // 2)
     rows += [" " * side] * (first + len(beside) - len(rows))
@@ -202,16 +203,18 @@ def _wafer(p: dict, width: int, paint: Callable) -> list[str]:
 def _histogram(p: dict, width: int, paint: Callable) -> list[str]:
     groups, bins = p["groups"], len(p["groups"][0]["counts"])
     left = min(16, max(4, *(wide(_plain(g["name"])) for g in groups))) + 1 if p["group"] else 1
-    each = max(1, (width - left - 1) // bins)
-    room = min(width - left - 1, each * bins)
-    share = lambda g, x: sum(g["counts"][x * bins // room:max(x * bins // room + 1, (x + 1) * bins // room)]) / g["n"] if g["n"] else 0
+    some = math.ceil(bins / (width - left - 1))  # as many in every column, or an even course gets peaks
+    bins = math.ceil(bins / some)
+    each = (width - left - 1) // bins
+    room = each * bins
+    share = lambda g, x: sum(g["counts"][x // each * some:(x // each + 1) * some]) / g["n"] if g["n"] else 0
     top, high = max(share(g, x) for g in groups for x in range(room)), 2 * (8 if len(groups) == 1 else 4)
     lines = [f"{p['y']}{' by ' + p['group'] if p['group'] else ''}"]
     for g in groups:
         color = {(x, y): PLAIN for x in range(room) if (s := share(g, x)) for y in range(max(1, round(s / top * high)))}
         strip = _squares(color, room, high, paint)
         lines += [(_short(g["name"], left - 1) + " " if p["group"] and i == len(strip) - 1 else " " * left) + paint(PLAIN, "│") + row for i, row in enumerate(strip)]
-    lines += _axis(_numbers(p["marks"], p["start"], p["start"] + p["width"] * bins), room, left, paint)
+    lines += _axis(_numbers(p["marks"], p["start"], p["start"] + p["width"] * bins * some), room, left, paint)
     lines.append(paint(DIM, f"highest: {top:.0%} of its group" if len(groups) > 1 else f"highest: {round(top * groups[0]['n']):,} of {groups[0]['n']:,}"))
     lines += _beyond(p["beyond"], paint)
     return lines + ([paint(DIM, f"the {p['left_out']:,} smaller groups aren't drawn")] if p["left_out"] else [])

@@ -27,7 +27,7 @@ def drawn(tmp_path, duckdb, monkeypatch):
         assert len(said) < 50_000
         picture = draw.paint(json.loads(said), width, color)
         draw_it.found = found
-        for one in (width, 47):  # narrower ones too
+        for one in (width, 47, 40):  # narrower ones too
             lines = CODE.sub(r"\2", draw.paint(found.plot, one, color)).split("\n")
             assert max(map(wide, lines)) <= one and "\033" not in "".join(lines)
         return picture.split("\n")
@@ -223,3 +223,31 @@ def test_a_long_line_keeps_its_peaks(drawn):
     drawn("x,v", [(i, 500 if i == 7777 else i % 10) for i in range(20000)], chart="line", x="x", y="v")
     points = drawn.found.plot["lines"][0]["points"]
     assert len(points) <= 4 * plot.PARTS + 4 and [7777, 500] in points and points == sorted(points)
+
+
+def test_tiny_values_on_a_wafer_keep_their_colors(drawn):
+    drawn("x,y,leak", [(x, y, f"{(1 + x) * 1e-9:.3e}") for x in range(12) for y in range(12)], chart="wafer", x="x", y="y", value="leak")
+    assert drawn.found.plot["squares"][0][:3] == [1e-9, 2e-9, 3e-9]
+
+
+def test_the_farthest_reading_is_named_only_on_the_side_where_one_is(drawn):
+    r = random.Random(2)
+    lines = plain(drawn("tool,v", [(t, f"{r.gauss(20, 1):.2f}") for t in "AB" for _ in range(200)] + [("A", v) for v in (70, 500, 900)], **BOX))
+    assert drawn.found.plot["farthest"] == [900] and any(ln.endswith("3 further out, the farthest 900") for ln in lines)
+
+
+@pytest.mark.parametrize("values", [[0, 1, 1], [5, 5, 5], [1, 2, 3, 4]])
+def test_whole_numbers_have_whole_marks(drawn, values):
+    drawn("v", [[v] for v in values * 5], chart="histogram", y="v")
+    marks = drawn.found.plot["marks"]
+    assert marks and all(m in values for m in marks)
+
+
+def test_an_even_histogram_stays_even_in_a_narrow_window(drawn):
+    lines = plain(drawn("tool,v", [(t, v) for t in "AB" for v in range(36)], width=40, chart="histogram", y="v", group="tool"))
+    assert "highest: 6% of its group" in lines  # two numbers in each column
+
+
+def test_many_long_lines_stay_small(drawn):
+    r = random.Random(3)  # drawn() itself checks the size
+    drawn("tool,t,v", [(t, x, f"{r.gauss(20, 5):.5f}") for t in "ABCDE" for x in range(700)], chart="line", x="t", y="v", group="tool")

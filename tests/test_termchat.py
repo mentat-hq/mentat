@@ -847,3 +847,8 @@ def test_without_a_conductor_a_chart_is_drawn_at_once_and_only_once(talk):
     talk.event("say", text="Done.\n")
     talk.shows("Done.")
     assert talk.term.all().count("rows by tool") == 1
+    talk.event("done", text="Done.")
+    talk.until(lambda: not talk.chat.plots)
+    talk.ask("again")
+    talk.event("chart_plot", head="x", plot=PLOT)
+    talk.until(lambda: talk.term.all().count("rows by tool") == 2)
