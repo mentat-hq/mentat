@@ -11,6 +11,8 @@ Code: 43b0355
 1. The box, before any task. Dropped if mentat's own preset (32k context, q8_0 cache, every layer on the card) can't load it or leaves a layer
    off the card. The speed is taken over two replies together: code from an empty chat, and an answer behind about 20,000 tokens of code.
    Under 45 tokens per second: no verdict, one more card; under 45 on two cards: dropped. Others measured 64.7 on this kind of card.
+   "On the card" means that the card holds at least as many bytes as the model's file: the first card (evals run 52678482304, no verdict, $0.02)
+   showed that the server's log has no line on the layers. It had loaded, 14.2 GiB on the card, about 80 tokens per second.
    A tool call that doesn't come back as one is a matter between llama.cpp and the template: no verdict, and it is looked at.
 2. Card a, pr204, which Qwen nearly always passes. Two template errors in the box check and pr204 together: dropped. A template error is a chat
    that the server can't render. A failed pr204 gets seed 43, a second fail: dropped.
@@ -205,20 +207,21 @@ def box(folder):
     used, log = card(), server_log().read_text(errors="replace")
     (folder / "answers.json").write_text(json.dumps(said, indent=1))
     (folder / "server.log").write_text(log)
-    return {"gb": round(used / 1024, 1), **judge(said, trouble, log)}
+    size = (Path(mentat("-c", f"from mentat import engine; print(engine._folder({NAME!r}))").strip()) / "weights.gguf").stat().st_size
+    return judge(said, trouble, log, used * 2**20 / 1e9, size / 1e9)
 
 
-def judge(said, trouble, log):
-    layers = re.findall(r"offloaded (\d+)/(\d+) layers to GPU", log)
-    row = {"end": "done", "pass": False, "layers": " of ".join(layers[-1]) if layers else "unknown", "template_errors": len(errors(log))}
+def judge(said, trouble, log, used, size):
+    """used, size: GB on the card, and of the model's file."""
+    row = {"end": "done", "pass": False, "gb": round(used, 1), "file": round(size, 1), "template_errors": len(errors(log))}
     if row["template_errors"] >= 2:
         return row
     if failed := re.findall(r"error loading model: .+|.*out of memory.*|.*unable to allocate.*", log):
         return {**row, "why": failed[-1].strip()[-120:]}
-    if layers and layers[-1][0] != layers[-1][1]:
-        return {**row, "why": "not every layer fits on the card"}
-    if trouble or len(said) < 4 or any("why" in s for s in said[:3]) or not layers:
-        return {**row, "end": (trouble or next((s["why"] for s in said[:3] if "why" in s), "") or "no line on the layers")[:200]}
+    if trouble or len(said) < 4 or any("why" in s for s in said[:3]):
+        return {**row, "end": (trouble or next((s["why"] for s in said[:3] if "why" in s), "") or "an answer is missing")[:200]}
+    if used < size:
+        return {**row, "why": "part of it is not on the card"}
     if not said[2]["choices"][0]["message"].get("tool_calls"):
         return {**row, "end": "its tool call did not come back as one"}
     times = [s["timings"] for s in said[:2]]
@@ -260,8 +263,8 @@ def run(arm, task, seed, env, folder):
 def says(r):
     if r["task"] == "box":
         if "speed" not in r:
-            return f"box: {r.get('why', 'template errors')}, card {r['gb']} GB, layers {r['layers']}"
-        return f"box {r['speed']} tokens/s ({r['each'][0]} empty, {r['each'][1]} full), reads {r['reads']}, card {r['gb']} GB, layers {r['layers']}"
+            return f"box: {r.get('why', 'template errors')}, card {r['gb']} GB for a file of {r['file']}"
+        return f"box {r['speed']} tokens/s ({r['each'][0]} empty, {r['each'][1]} full), reads {r['reads']}, card {r['gb']} GB for a file of {r['file']}"
     more = "".join(f" {k}{r[n]}" for k, n in (("cut", "cut"), ("err", "template_errors"), ("unread", "unread")) if r.get(n))
     return f"{r['task']} {r['seed']} {'pass' if r['pass'] else r['category']} {r['wall_s'] / 60:.0f}{more}"
 

@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 PLAN = SimpleNamespace(**runpy.run_path(str(Path(__file__).parent.parent / "bench/ladder/flint-screen.py")))
-BOX = {"speed": 64.7, "each": [66.1, 63.0], "reads": 1500, "gb": 15.0, "layers": "49 of 49"}
+BOX = {"speed": 64.7, "each": [66.1, 63.0], "reads": 1500, "gb": 15.0, "file": 14.6}
 
 
 def play(part, *passed, box=True, errors=0):
@@ -24,7 +24,7 @@ def test_the_box_the_template_and_the_easy_task_can_end_it():
     assert play("a", "pr210")[0] == ["box", "pr204", "pr204"]
     assert play("a", "pr204-43", errors=0)[0][:4] == ["box", "pr204", "pr204", "pr210"]
     assert play("b", errors=1)[1].startswith("0 new")
-    assert PLAN.step([{"task": "box", "seed": 42, "pass": False, "gb": 15, "layers": "1 of 2", "why": "x"}], "a").startswith("Drop")
+    assert PLAN.step([{"task": "box", "seed": 42, "pass": False, "gb": 15, "file": 14.6, "why": "x"}], "a").startswith("Drop")
 
 
 def test_each_card_runs_its_four_and_says_what_is_new():
@@ -42,13 +42,13 @@ def test_only_a_chat_that_cannot_be_rendered_is_a_template_error():
 
 
 def test_the_box_blames_the_model_only_for_what_it_did():
-    ok = "load_tensors: offloaded 49/49 layers to GPU"
     reply = {"timings": {"predicted_n": 800, "predicted_ms": 12500, "predicted_per_second": 64, "prompt_n": 20000, "prompt_per_second": 1500}}
     call = {"choices": [{"message": {"tool_calls": [{}]}}]}
     said = [reply, reply, call, []]
-    assert PLAN.judge(said, "", ok)["pass"] and PLAN.judge(said, "", ok)["speed"] == 64
-    for void in (PLAN.judge(said, "", ""), PLAN.judge(said[:1], "OSError: x", ok), PLAN.judge([{"why": "refused"}], "", ok),
-                 PLAN.judge([reply, reply, {"choices": [{"message": {}}]}, []], "", ok)):
+    good = PLAN.judge(said, "", "", 15.2, 14.6)
+    assert good["pass"] and good["speed"] == 64
+    for void in (PLAN.judge(said[:1], "OSError: x", "", 15.2, 14.6), PLAN.judge([{"why": "refused"}], "", "", 15.2, 14.6),
+                 PLAN.judge([reply, reply, {"choices": [{"message": {}}]}, []], "", "", 15.2, 14.6)):
         assert void["end"] not in ("done", "timeout")
-    for out in (PLAN.judge([{"why": "x"}], "", "error loading model: unknown architecture"), PLAN.judge(said, "", "offloaded 40/49 layers to GPU")):
+    for out in (PLAN.judge([{"why": "x"}], "", "error loading model: unknown architecture", 0.3, 14.6), PLAN.judge(said, "", "", 12, 14.6)):
         assert out["end"] == "done" and not out["pass"] and out["why"]
