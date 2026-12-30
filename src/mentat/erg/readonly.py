@@ -7,10 +7,12 @@ stops others from writing. So functions pass only if they are listed here, and a
 from __future__ import annotations
 
 import re
+import unicodedata
 
 # One piece of a query at a time, from left to right, as the server takes it apart. Comments in comments need counting, so they aren't here.
 _PIECE = re.compile(r"""(?s)(?P<closed>'(?:[^']|'')*'|"(?:[^"]|"")*"|\[(?:[^\]]|\]\])*\])|(?P<space>\s+|--[^\r\n]*)|(?P<word>(?:[A-Za-z_@#]|[^\x00-\x7f\s])(?:[A-Za-z0-9_@#$]|[^\x00-\x7f\s])*)"""
                     r"""|(?P<number>0[xX][0-9a-fA-F]*|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]*)?)|(?P<mark>.)""")
+_AMOUNTS = (r"^[0-9$]*", r"^(?:0x[0-9a-f]*|[0-9]+e[0-9]*)")  # what the server takes off the beginning as a number
 _ODD = re.compile("[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f-\x9f\u200b\u2028\u2029]")  # who knows where the server ends a line or a word
 # SQL Server keeps these words for itself, so no column can be called that without brackets
 _CHANGES = {
@@ -121,6 +123,11 @@ def one(sql: str) -> str:
         selects += word == "select" and depth == 0 and before not in ("union", "all", "except", "intersect")
         if word == ";" or selects > 1 or depth < 0:
             raise ReadError("That is more than one query. Take one at a time.")
+    for word in (w for w in words if not w.isascii()):  # the server can end one sooner: at the sign of a currency, which begins an amount, or a letter it doesn't know
+        if odd := next((c for c in word if not c.isascii() and unicodedata.category(c)[0] not in "LMN"), ""):
+            raise ReadError(f"mentat can't tell what {odd} does in the query. Take it out, or put a name like that in [brackets].")
+        if bad := next((w for run in re.split(r"[^\x00-\x7f]+", word) for w in (re.sub(rx, "", run) for rx in _AMOUNTS) if w in _CHANGES), ""):
+            raise ReadError(f"mentat only reads, and {bad.upper()} can do more than that. Take it out, or put a name like that in [brackets].")
     if depth:
         raise ReadError("A parenthesis in the query isn't closed.")
     _calls(words)

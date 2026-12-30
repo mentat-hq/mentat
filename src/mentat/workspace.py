@@ -1161,25 +1161,26 @@ class Workspace:
             if self.root != started and (p == started or started in p.parents):
                 p = self.root / p.relative_to(started)  # the write lands in the new worktree
                 p = p if linked else p.resolve()
-            if self.steps is not None:
-                self.steps.begin(self)
-        p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
         if self._stopped():
             return "STOPPED by the person, nothing was written."
+        if self.steps is not None and not outside:
+            self.steps.begin(self)      # as late as this: what the person saves while the checks run is theirs
         # Look again: the person may have saved the file while the card waited, and git may have checked it out into the
         # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
         place, replaced = p.resolve(), f"error: nothing written. The folder of {self.rel(p)} was replaced meanwhile."
         lost = self.root not in place.parents and self.access is not None and self.access.where(place) == "outside"   # the root itself moves to a new worktree
         if sietch.gits_own(place) or place != was and (outside or self.root == started and not linked or lost
                                                             or not asks and (sietch.git_starts(place) or sietch.sets_up(place, [self.root], Path.home().resolve()))):
+            self._no_step()
             return replaced
         data = p.read_bytes() if p.exists() else None
         now, form = (None, form) if data is None else lineends.decode(data)
         there = None if now is None else lineends.plain(now)
         if there != old and not (there is None and p.resolve() != was):
             self.unread.add(p)
+            self._no_step()
             return (f"error: nothing written. {self.rel(p)} is not the text this edit was made on: it was changed meanwhile, or "
                     "this branch has another version of it. Read it again with read_file and make the edit on that text.")
         if old is not None:
@@ -1187,11 +1188,14 @@ class Workspace:
         written = lineends.encode(new if old is None else lineends.keep(raw, new), form)
         knows = old is None or self.known.get(p, _mark_of(old)) == _mark_of(old)   # else its next whole write still has to wait
         before = lineends.encode(raw, form) if data is None and old is not None else data
+        p.parent.mkdir(parents=True, exist_ok=True)
         if not _put(place, written):
             return replaced
         self.undo.append((p, old))
         self.places[p] = place
         self.undo_raw[len(self.undo) - 1] = (before, _on_disk(p))
+        if self.steps is not None:
+            self.steps.end()    # before the checks, for the same reason
         if old is None:
             self.unread.discard(p)
         changed = ""
@@ -1205,6 +1209,8 @@ class Workspace:
                            "Read it again with read_file." + (f" The edit was not undone, but {broke}" if broke else ""))
             elif broke:
                 self.undo_last()   # the file is back as it was (a new file is removed)
+                if old is not None:     # a new one can have left a new folder
+                    self._no_step()
                 if knows and old is not None:
                     self.known[p] = _mark_of(old)
                 msg = tx.note(self.rel(p), broke)
@@ -1236,6 +1242,11 @@ class Workspace:
                 diff_snippet = "\nDiff:\n" + "\n".join(ln[:1] + self._masked(p, ln[1:]) for ln in dlines[:12])
         branch_note, self.branch_note = self.branch_note, ""
         return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + diff_snippet + note + branch_note
+
+    def _no_step(self) -> None:
+        """The edit isn't in the file, so there is nothing to take back."""
+        if self.steps is not None:
+            self.steps.drop()
 
     def _masked(self, p: Path, line: str) -> str:
         """A line of the file as read_file shows it."""

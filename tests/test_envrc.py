@@ -262,3 +262,13 @@ def test_the_real_direnv(direnv, monkeypatch):
     assert envrc.edited(proj / "d.sh", proj)
     subprocess.run(["direnv", "allow", str(proj)], check=True)  # before mentat looked again
     assert acc.direnv_env()["X"] == "3"
+
+
+@pytest.mark.parametrize("line", ['source "scripts"/env.sh', "source 'scripts'/env.sh", 'source scr"ipts"/env.sh', 'source scripts/"env".sh', 'DIR=scripts\nsource "$DIR/env.sh"', "DIR=scripts; source $DIR/env.sh",
+                                  'DIR="$PWD/scripts"\n. "${DIR}/env.sh"', "export DIR='scripts'\nsource \"$DIR\"/env.sh", 'source ./scripts"/env.sh"', 'source "$PWD"/"scripts"/env.sh'])
+def test_a_folder_in_quotes_or_in_a_variable(direnv, line):
+    _, proj = direnv
+    (proj / "scripts").mkdir()
+    (proj / "scripts/env.sh").touch()
+    (proj / ".envrc").write_text(line + "\n")
+    assert proj / "scripts/env.sh" in envrc._loads(proj / ".envrc", [proj])

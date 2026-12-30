@@ -291,7 +291,7 @@ def test_the_push_button_asks_and_sends_what_it_asked_about(page, home, monkeypa
     shop, sent, late = home / "dev/shop", [], threading.Event()
     git = lambda *a, at=shop: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=at, check=True, capture_output=True, text=True).stdout.strip()
     git("remote", "add", "origin", "git@git.corp:me/app.git"), git("switch", "-qc", "voucher"), git("commit", "-qm", "one", "--allow-empty")
-    monkeypatch.setattr(terminal.pushing, "_words", lambda p: None)
+    monkeypatch.setattr(terminal.pushing, "_words", lambda p: None), monkeypatch.setattr(terminal.pushing, "_site", lambda *a: ({}, "main"))
     monkeypatch.setattr(terminal.pushing, "send", lambda p, was: (sent.append((p.branch, was)), late.wait(20), "Pushed.")[-1])
     said = lambda kind: [m for m in list(page.said) if m["type"] == f"term_{kind}"]
     ask = lambda: (n := len(said("push")), page.send("push"), until(lambda: len(said("push")) > n), said("push")[-1])[-1]
