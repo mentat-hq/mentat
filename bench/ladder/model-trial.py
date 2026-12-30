@@ -20,7 +20,8 @@ It stops at the first stage that fails:
    tasks have held, or two are out of reach.
 
 30 minutes a task, and a timeout is a fail. A run that looked for the merged fix never counts as a pass (bench/selfhost/outside.py).
-"No verdict" (a broken card, out of time, a reply llama.cpp can't read) says nothing about the model. At most 3 runs and $3 for one model, and at most
+"No verdict" (a broken card, out of time, an error that ended mentat) says nothing about the model. A reply llama.cpp can't read is asked again by
+mentat; one that stays unreadable is the model's fail. At most 3 runs and $3 for one model, and at most
 two sizes of it: the biggest first. A pass makes it a candidate, no more: Fable reads it, and the person decides about a default.
 
 HARD goes stale after a new full score, or two weeks after its date: then the hard run refuses to start. The rule was replayed on saved runs
@@ -116,6 +117,10 @@ def step(rows, part=PART, key=KEY, hard=None):
         return f"Drop {key}: worse at easy tasks. {told}{failed(got)}."
     if theirs + len(EASY) - len(ran) > held:
         return "against", EASY[len(ran)], 42
+    both = [t for t in EASY if all(got.get((arm, t, 42), {}).get("pass") for arm in ARMS)]
+    if both:  # decides nothing: a model can write faster and still take longer, with more words (Flint 3-bit, Dec 30)
+        new, old = (round(sum(got[arm, t, 42].get("wall_s") or 0 for t in both) / 60) for arm in ("new", "against"))
+        told += f"; {new} minutes for {len(both)} tasks, today's model {old}"
     return f"Go on with {key}: start {key}-hard. {told}{failed(got)}."
 
 
@@ -331,6 +336,11 @@ def judge(arm, said, trouble, log, gb):
     return {**row, "pass": True, "speed": round(t["predicted_per_second"], 1), "prompt": t["prompt_n"], "reads": round(t["prompt_per_second"])}
 
 
+def unreadable(why):
+    """The model's own fault, by mentat's own list."""
+    return mentat("-c", "import sys; from mentat import toolfmt; print(toolfmt._bad_tool_call(RuntimeError(sys.stdin.read())))", stdin=why).strip() == "True"
+
+
 def server_log():
     return Path(mentat("-c", "from mentat import engine; print(engine.DIR / 'server.log')").strip())
 
@@ -364,6 +374,8 @@ def one(arm, task, seed, env, folder):
     (folder / "server.log").write_text(log.read_text(errors="replace") if log.exists() else "")
     try:
         r = json.loads((folder / "summary.json").read_text())["results"][0]
+        if (why := str(r.get("final") or "")).startswith("error:") and not unreadable(why):
+            row = {**row, "end": f"mentat stopped, {why[:150]}"}  # void: not what the model can do
         cut = sum(d == "length" for t in r.get("traces") or () if isinstance(t, dict) for d in t.get("done_reasons") or ())
     except (OSError, ValueError, LookupError):
         cut = 0

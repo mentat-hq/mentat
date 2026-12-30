@@ -27,6 +27,7 @@ GLIMMER = (18.4, 39.0, wins("pr204 7, pr143 12 -1 15, pr146 -10, pr210 23 -2 -2"
 QWEN4 = (68.9, 31.0, wins("pr204 8, pr201 2, pr206 -11 17 3, pr261 7, pr264 -10 13 8, pr326 11, "  # 51630984845, 51656675721
                           "pr143 -12, pr146 -30, pr210 -10, pr248 -18, pr250 5 -12 -9, pr332 -16, pr342 9 20"))  # 51663519053, 51668816806, 51677572064
 # 52682915236, 52687263241. pr146, pr410 and pr248 copied the merged fix, which counts as a fail since PR 1614. Speed of Qwen: 51630984845
+FLINT_EASY = wins("pr204 24, pr201 11, pr206 6, pr261 6, pr264 15, pr326 -5")  # 52783291117, where Qwen solved all six
 FLINT = (72.1, 31.0, wins("pr204 7, pr210 -30, pr146 -18, pr410 -16, pr248 -20, pr332 -5, pr150 -24"))
 NEW_ON_DEC_24 = ("pr143", "pr146", "pr210", "pr248", "pr250", "pr332", "pr342")  # Qwen's hard tasks back then
 
@@ -37,7 +38,7 @@ def play(new, part="easy", against=QWEN_EASY, speed=40.0, bar=31.0, hard=None, c
     while not isinstance(step := PLAN.step(rows, part, key, hard), str):
         arm, task, seed = step
         assert step not in [(r["arm"], r["task"], r["seed"]) for r in rows]
-        row = {"speed": speed if arm == "new" else bar} if task == "box" else {"pass": (new if arm == "new" else against)[task, seed], "category": "wrong_fix", "cut": cut}
+        row = {"speed": speed if arm == "new" else bar} if task == "box" else {"pass": (new if arm == "new" else against)[task, seed], "category": "wrong_fix", "cut": cut, "wall_s": 600}
         rows.append({"arm": arm, "task": task, "seed": seed, **row})
     assert len(step) <= 400  # public_result.py cuts there
     return [(r["arm"], r["task"], r["seed"]) for r in rows], step
@@ -57,6 +58,13 @@ def test_the_three_models_dropped_by_hand_are_dropped():
     assert said.startswith("Drop gpt-oss-20b: under 2 hard tasks. held 0;") and ("new", "pr250", 44) in ran
     speed, bar, new = FLINT
     assert play(new, "hard")[1].startswith("Drop gpt-oss-20b: under 2 hard tasks. held 0;")
+
+
+@pytest.mark.parametrize(("again", "says"), [("-5 5 5", "Go on"), ("-5 -5", "Drop gpt-oss-20b: worse at easy tasks. easy 5 of 6")])
+def test_the_saved_race_of_flint_hangs_on_the_task_it_lost(again, says):
+    with pytest.raises(KeyError, match="'pr326', 43"):  # never run: the race had its own, stricter rule on time
+        play(FLINT_EASY)
+    assert play(FLINT_EASY | wins(f"pr326 {again}"))[1].startswith(says)
 
 
 def test_a_better_model_gets_through():

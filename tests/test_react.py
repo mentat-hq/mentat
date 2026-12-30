@@ -218,7 +218,8 @@ def test_an_emoji_mid_run_is_not_asked_about(tmp_path: Path):
 
 @pytest.mark.parametrize("err", ["XML syntax error on line 7: element <function> closed by </parameter>", "EOF",
                                  "Ollama returned HTTP 500: b'{\"error\":\"EOF\"}'",
-                                 "llama-server returned HTTP 500: Failed to parse input at pos 212: <tool_call>"])
+                                 "llama-server returned HTTP 500: Failed to parse input at pos 212: <tool_call>",
+                                 "The model produced output that does not match the expected peg-native format"])
 def test_a_front_tool_call_the_engine_cannot_read_is_asked_again(tmp_path: Path, err):
     orch, seen, briefs = _idle(tmp_path, RuntimeError(err), DISPATCH)
     assert _submit(orch, "fix the rail colour") == (None, True) and len(briefs) == 1
