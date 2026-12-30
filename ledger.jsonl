@@ -3573,3 +3573,4 @@
 {"attempt": 1, "error": "FAIL wafer-typed (light)", "event": "pull_request", "job": "uicheck (2)", "kind": "test-fail", "pr": [1653], "result": "fail", "run": 52847697946, "sha": "37f6fcb9ae5f2cad5cf1d51dcf225026b2e4da1c", "sig": "test-fail:fail wafer-typed (light)", "step": "UI self-test (uicheck shard 2/4)", "ts": "2026-12-30T21:57:54Z", "workflow": "CI"}
 {"attempt": 1, "event": "pull_request", "pr": [1653], "result": "pass", "run": 52854639670, "sha": "5f8e3567256fa59140c354361ce211cf1d31af33", "ts": "2026-12-30T22:43:12Z", "workflow": "CI"}
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 52855435370, "sha": "0b26dbfc8b812938332bb2b3fa22416aac8db9de", "ts": "2026-12-30T22:44:28Z", "workflow": "CI"}
+{"attempt": 1, "event": "pull_request", "pr": [1654], "result": "pass", "run": 52863847281, "sha": "24f8603b3aa14a02e37fe5489e0874f327eef6e2", "ts": "2026-12-30T23:44:15Z", "workflow": "CI"}
