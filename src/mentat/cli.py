@@ -929,16 +929,16 @@ def cmd_agent(args: argparse.Namespace) -> int:
     sysops = profile == "sysops"
     plan = bool(args.plan or sysops)
     model = args.model or hw.model
-    chat, newer = not args.json, ""
+    chat, newer, was = not args.json, "", ""
     if chat and banner.is_tty() and sys.stdin.isatty():
         from . import tui
         if not all(tui.trust_check(d) for d in projects):
             return 0
-        newer = updates.out()
+        newer, was = updates.out(), updates.untold()
         updates.look_soon()
         print("\033[2J\033[H", end="", flush=True)  # the chat starts on a clean screen, like `claude`
     # piped stdout carries only the answer (#375): the banner goes to stderr
-    intro = banner.Intro(__version__, stream=None if sys.stdout.isatty() else sys.stderr, newer=newer) if chat else None
+    intro = banner.Intro(__version__, stream=None if sys.stdout.isatty() else sys.stderr, newer=newer, was=was) if chat else None
     try:
         if chat:
             intro.step("connecting to llama.cpp" if engine.up() else "starting llama.cpp")
@@ -954,6 +954,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
             up, why = False, str(e)
         if up and chat:
             intro.show(model, llamacpp.api(), root, plan=plan)
+            if was:
+                updates.told()
     except BaseException:
         if intro:
             intro.done()
@@ -1034,7 +1036,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
             conductor = _conductor(args, root, model, ui, plan, profile, sfile)
         box = tui.InputBox(modes.Switch(a), model, commands=[n for n, _, _ in commands.COMMANDS] + ["/quit"], root=root,
                            history=None if a.incognito else tui.history_file(), chats=resume.Chats(a, conductor))
-        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan, newer=newer), conductor, args.notify).run(args.task, last, name, said, once=args.once)
+        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan, newer=newer, was=was), conductor, args.notify).run(args.task, last, name, said, once=args.once)
     return plain.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
 
 

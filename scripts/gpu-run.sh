@@ -26,7 +26,7 @@ done
 job=$$; stop_kb=$(( ${GPU_STOP_FREE_GB:-2} * 1048576 )); log=~/.cache/mentat/gpu-run.log
 (
   me=$BASHPID; low=0
-  tree() { local c; for c in $(pgrep -P "$1"); do [ "$c" = "$me" ] || { tree "$c"; echo "$c"; }; done; }
+  tree() { local c; for c in $(pgrep -P "$1"); do [ "$c" = "$me" ] || { echo "$c"; tree "$c"; }; done; }  # parents first: a shell whose child is stopped goes on to its next line
   # Still the job's child? (kill -0 would also say yes for a finished job nobody has reaped yet.)
   while sleep "${GPU_WATCH_EVERY:-5}" && [ "$(awk '{print $4}' "/proc/$me/stat" 2>/dev/null)" = "$job" ]; do
     free_kb=$(awk '/^MemAvailable/{print $2}' /proc/meminfo)

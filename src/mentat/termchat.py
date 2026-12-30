@@ -25,7 +25,7 @@ from prompt_toolkit.keys import Keys
 from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.utils import get_cwidth as wide
 
-from . import blocked, chatswitch, commands, msgcmds, pictures, repolinks, rewind, stopping, tour
+from . import blocked, chatswitch, commands, msgcmds, pictures, repolinks, rewind, stopping, termnews, tour
 from .agent import JsonUI
 from .answer import Answer, ran
 from .approvals import in_hands_off
@@ -583,7 +583,7 @@ class Chat:
         """Do it. `sid`: the chat picked in the list of /resume. True: the chat is over."""
         name, _, rest = line.partition(" ")
         name, rest = name.lower(), rest.strip()
-        if rest and name in ("/clear", "/thoughts", "/copy", "/edit", "/compact"):
+        if rest and name in ("/clear", "/thoughts", "/copy", "/edit", "/compact", "/news"):
             name = ""       # "/clear the cache please" is a message, so it only gets /help
         if name in ("/exit", "/quit"):
             self._leave()
@@ -601,6 +601,8 @@ class Chat:
             self._info(told)
         elif name == "/thoughts":
             self._tell(_c(DIM, self.answer.thoughts() or f"no thinking in {'this' if self.began else 'the last'} run", True))
+        elif name == "/news":
+            self._tell(termnews.said(color=True))
         elif name == "/copy":
             self._job("copying", lambda: msgcmds.copy(self.agent, self._raw), self._info)
         elif name == "/edit":

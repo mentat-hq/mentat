@@ -212,13 +212,13 @@ def test_the_terminal_chats_banner_tells_it(tmp_path):
     assert banner._c(banner.SPICE, "mentat update", True) in shown("1.1", True)
 
 
-@pytest.mark.parametrize("newer", ["", "1.1"])
-def test_the_name_stays_in_its_row_while_mentat_starts(monkeypatch, tmp_path, newer):
+@pytest.mark.parametrize("newer, was", [("", ""), ("1.1", ""), ("", "0.9")])
+def test_the_name_stays_in_its_row_while_mentat_starts(monkeypatch, tmp_path, newer, was):
     out = io.StringIO()
     out.isatty = lambda: True
     monkeypatch.setenv("TERM", "xterm")
     monkeypatch.delenv("NO_COLOR", raising=False)
-    intro = banner.Intro("1.0", out, newer)
+    intro = banner.Intro("1.0", out, newer, was)
     row = lambda: next(i for i, line in enumerate(out.getvalue().rsplit("\r\n", 1)[-1].split("\n")) if "1.0" in line)
     intro._frame(banner.SIGIL)
     before = row()
@@ -242,3 +242,41 @@ def test_only_a_chat_in_a_terminal_asks(monkeypatch, tmp_path, argv, tty):
         monkeypatch.setattr(f, "isatty", lambda: tty, raising=False)
     cli.cmd_agent(cli.build_parser().parse_args([cli.CHAT, "--model", "m", "--dir", str(tmp_path), *argv]))
     assert bool(looked) == (tty and not argv)
+
+
+def test_the_first_terminal_chat_after_an_update_says_where_the_news_are_and_only_once(asked, monkeypatch, tmp_path):
+    monkeypatch.setattr(release, "OLDEST", "0.1")
+    monkeypatch.setattr(updates, "news", lambda: {"date": "2026-12-30", "security": False, "about": "", "older": [], "notes": [_note("a")]})
+    assert updates.untold() == ""  # a first install
+    release.replaced("0.9", "1.0")
+    assert updates.untold() == updates.untold() == "0.9"
+    line = "What's new since 0.9 · /news"
+    shown = lambda **more: banner.banner("1.0", "m", "http://127.0.0.1:1", tmp_path, color=False, **more).split("\n")  # noqa: E731
+    assert any(row.endswith(line) for row in shown(was="0.9", newer="1.1")) and len(shown()) == len(shown(was="0.9"))
+    updates.told()
+    assert updates.untold() == ""
+    monkeypatch.setattr(updates, "__version__", "1.1")
+    release.replaced("1.0", "1.1")
+    assert updates.untold() == "1.0"  # the next update
+    monkeypatch.setattr(updates, "news", lambda: None)
+    assert updates.untold() == ""
+
+
+@pytest.mark.parametrize("starts", [True, False])
+def test_a_chat_that_did_not_start_has_not_told_it(asked, monkeypatch, tmp_path, starts):
+    from mentat import tui
+    monkeypatch.setattr(updates, "untold", lambda: "0.9")
+    monkeypatch.setattr(updates, "look_soon", lambda: None)
+    monkeypatch.setattr(tui, "trust_check", lambda d: True)
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.setattr(cli.engine, "start", lambda: None if starts else (_ for _ in ()).throw(OSError("stop here")))
+    monkeypatch.setattr(agent, "Agent", lambda **k: (_ for _ in ()).throw(KeyError("far enough")))
+    for f in (sys.stdin, sys.stdout):
+        monkeypatch.setattr(f, "isatty", lambda: True, raising=False)
+    args = cli.build_parser().parse_args([cli.CHAT, "--model", "m", "--dir", str(tmp_path)])
+    if starts:
+        with pytest.raises(KeyError):
+            cli.cmd_agent(args)
+    else:
+        cli.cmd_agent(args)
+    assert (release.folder() / "told").exists() == starts

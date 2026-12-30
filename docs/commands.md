@@ -52,6 +52,8 @@ Type `/` and the commands show in a list, each with a short explanation: up and 
 Enter runs it, Escape closes the list. `/help` lists every command and key. The ones you need most: `/mode` (ask, edit, auto, hands-off), `/model`, `/resume` (older chats),
 `/undo`, `/rollback`, `/thoughts` (the model's thinking of the last run), `/paste` (a copied picture) and `/clear` (new chat).
 
+`/news` says what an update brought for the terminal, each with what to type. The first chat after an update has a line that points to it.
+
 `/rollback` takes back all that the last request did to the project's files, also what commands changed or deleted, and still
 can after you closed mentat ([its limits](security.md)). A file that someone changed since stays as it is.
 
@@ -66,7 +68,7 @@ to the task reaches the worker at its next step. In a git repository the worker 
 your files stay as they are, as on the page. `mentat --no-worktrees` lets it work in the folder itself. With
 `mentat --no-orchestrator` one agent does everything: a message then waits as "queued" until its next step, and Up takes it back.
 
-`/mode`, `/status`, `/help` and `/thoughts` also work during a run, the other commands after it. Ctrl-C stops the run.
+`/mode`, `/status`, `/help`, `/news` and `/thoughts` also work during a run, the other commands after it. Ctrl-C stops the run.
 Pipes, `TERM=dumb` and windows under 7 rows get plain text without the input box.
 
 ## The model server

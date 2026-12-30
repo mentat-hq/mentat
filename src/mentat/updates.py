@@ -8,6 +8,7 @@ from a release. Nothing about the person is sent. What's new in that release is 
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import threading
@@ -107,6 +108,22 @@ def since(got: dict, had: str = "") -> dict:
         for n in r["notes"]:
             found.setdefault(n["topic"], n)
     return {"since": had if between else "", "security": any(r["security"] for r in (got, *between)), "notes": list(found.values())}
+
+
+def untold() -> str:
+    """The version before the update that no terminal chat has told of yet, or ""."""
+    with contextlib.suppress(OSError, ValueError):
+        if (release.folder() / "told").read_text() == __version__:
+            return ""
+    found = release.before(__version__)
+    return found[0] if found and news() else ""
+
+
+def told() -> None:
+    """A terminal chat said where to read what's new in this version."""
+    with contextlib.suppress(OSError):
+        release.folder().mkdir(parents=True, exist_ok=True)
+        (release.folder() / "told").write_text(__version__)
 
 
 def notes() -> str:

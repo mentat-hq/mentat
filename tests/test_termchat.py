@@ -508,7 +508,7 @@ def chat(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("line, seen", [
     ("/status", "context 0 of"), ("/model other", "model: other"), ("/profile UX", "profile: ux"), ("/undo", "nothing to undo"),
-    ("/mode auto", "Auto · Default"), ("/help", "Shift+Tab ask/edit/auto"), ("/nope", "Shift+Tab ask/edit/auto"),
+    ("/mode auto", "Auto · Default"), ("/help", "Shift+Tab ask/edit/auto"), ("/news", "Only a mentat that came from a release"), ("/nope", "Shift+Tab ask/edit/auto"),
     ("/copy", "sent the last answer"), ("/edit", "┃ the second job"), ("/quote", "now write your message"), ("/clear", "new conversation"),
     ("/paste", "┃ [Image #1]"), ("/trust-env on", ".env"), ("/thoughts", "no thinking in the last run"), ("/rollback", "rolled back"),
     ("/resume first", "resumed: the first job")])
@@ -887,7 +887,7 @@ def test_the_list_of_commands_lies_over_the_chat_and_gives_it_back(talk):
     before, back = talk.term.lines(), len(talk.term.back)
     talk.inp.send_text("/")
     talk.until(lambda: _list(talk))
-    assert len(_list(talk)) == 8 and "1 of 21" in talk.term.all() and _list(talk)[0].startswith("/help")
+    assert len(_list(talk)) == 8 and "1 of 22" in talk.term.all() and _list(talk)[0].startswith("/help")
     seen = []
     talk.term.drawn = lambda: seen.append(talk.box_rows()[-3:])     # without the list's own rule
     talk.inp.send_text("tr")
@@ -945,11 +945,11 @@ def test_during_a_run_only_what_works_then_is_listed_and_the_end_changes_nothing
     talk.inp.send_text("/")
     talk.until(lambda: _list(talk))
     was = _list(talk)
-    assert [r.split()[0] for r in was if r] == ["/help", "/status", "/mode", "/thoughts", "/allowed"]
+    assert [r.split()[0] for r in was if r] == ["/help", "/status", "/mode", "/thoughts", "/allowed", "/news"]
     talk.event("done", text="")
     talk.until(lambda: not talk.chat.doing)
     talk.inp.send_text("\x1b[B" * 9 + "\t")
-    talk.until(lambda: talk.session_text() == "/allowed ")
+    talk.until(lambda: talk.session_text() == "/news")
 
 
 @pytest.mark.parametrize("size", [(44, 16), (60, 12), (80, 24)])
