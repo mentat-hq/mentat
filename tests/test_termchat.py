@@ -823,3 +823,20 @@ def test_the_desktop_is_told_only_what_the_person_would_miss(talk, monkeypatch):
     talk.event("ask", id=2, question="And this?")
     talk.until(lambda: len(talk.chat.asks) == 2)
     assert told() == want
+
+
+@conducted
+def test_a_chart_is_drawn_above_the_report_that_shows_its_sentences(talk):
+    talk.start()
+    talk.event("chart_drawn", head="P4 runs 8 below every other press.", text="press │ ─█┃█─")
+    talk.event("chart_drawn", head="A step on the way.", text="never shown")
+    talk.event("done", text="It's P4.\n\nP4 runs 8 below every other press.\n\n- tested")
+    talk.shows("tested")
+    shown = talk.term.all()
+    assert shown.index("─█┃█─") < shown.index("P4 runs 8") and "never shown" not in shown
+
+
+def test_a_chart_wider_than_the_window_says_so(talk):
+    talk.event("chart_drawn", head="x", text="\033[33m" + "█" * 200 + "\033[0m")
+    talk.shows("The chart needs a window 200 columns wide.")
+    assert "███" not in talk.term.all()

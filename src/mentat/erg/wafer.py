@@ -51,6 +51,7 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
             if uneven := _uneven(dies, parts):
                 found.head = f"{found.head[:-1]}: {uneven}, more than chance makes."
             _together(d, {p for p, v in dies.items() if v}, list(dies), places, found)
+    found.map = dies, places, good
     if most > 1:
         found.more.append(f'Up to {most:,} readings per die, averaged for each die, and no test for patterns. To see one wafer alone, keep it with "where".')
     return found

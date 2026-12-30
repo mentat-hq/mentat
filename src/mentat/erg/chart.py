@@ -28,6 +28,8 @@ class Answer:
     count: str = ""  # how many readings there are, and how many of them the test used
     same: str = ""  # " within the same day", if so
     out: list[str] = field(default_factory=list)  # groups that are in the table but not in the test
+    map: tuple | None = None  # of a wafer: value per die, every place on it, what a good die has
+    drawn: str = ""  # the chart as rows of characters, if asked for
     moves: bool = False  # the gaps between the groups depend on x, which matters more than their average
 
     def text(self) -> str:
@@ -40,8 +42,9 @@ class Answer:
 
 
 def answer(path: str | Path, description: str | dict | None = None, home: Path | None = None, stopped: Callable[[], bool] = lambda: False,
-           say: Callable[[str], None] = lambda text: None, room: int = 0) -> Answer:
-    """The text for one chart, or what is in the file if there is no description, in about `room` characters. Raises DataError with a sentence that says how to fix it."""
+           say: Callable[[str], None] = lambda text: None, room: int = 0, color: bool | None = None) -> Answer:
+    """The text for one chart, or what is in the file if there is no description, in about `room` characters.
+    `color`: also draw it for a terminal, with or without colors. Raises DataError with a sentence that says how to fix it."""
     table = data.table(path, home, stopped, say)
     notes = [f"Note: {n}." for n in table.notes[:8]] + ([f"Note: {len(table.notes) - 8} more columns were changed like these."] if len(table.notes) > 8 else [])
     if not description:
@@ -63,6 +66,9 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
         found = KINDS[d["chart"]](d, table, ask)
     except ArithmeticError:
         raise duck.DataError(f"The numbers of {d.get('y') or d.get('x')} are too large or too far apart to compute with. Keep the plausible ones with \"where\".") from None
+    if color is not None and not found.head.startswith(ASK):
+        from . import draw  # only a terminal needs it
+        found.drawn = draw.picture(d, table, found, ask, color)
     if d.get("where") and not found.head.startswith(ASK):  # in the first sentence: an answer about a part stood below the whole file's and seemed to contradict it
         found.head = f"This covers only the rows with {spec.told(d['where'])}. {found.head}"
     used = {d.get(f) for f in ("x", "y", "group", "value")} | {w[0] for w in d.get("where") or []}
