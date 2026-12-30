@@ -681,6 +681,16 @@ def _news() -> None:
 
 def cmd_news(words: str) -> int:
     """What's new on the page, in words: since the last update, or `all` versions, one of them, or those that say something."""
+    if words and words == updates.out():
+        try:
+            news = updates.coming(words)
+        except RuntimeError as e:
+            bad(str(e))
+            return 1
+        news = {**news, **updates.since(news, __version__)}
+        print(f"What's new in mentat {words}, {'since ' + news['since'] if news['since'] else news['date']}. It isn't installed yet: mentat update")
+        _say_notes(news)
+        return 0
     news = updates.news()
     if not news:
         bad("only a mentat that came from a release says what is new in it")
@@ -703,6 +713,13 @@ def cmd_news(words: str) -> int:
         if not found:
             bad(f"no version says {words!r}. All of them: mentat update --notes all")
         return 0 if found else 1
+    _say_notes(news)
+    if (page := updates.notes()) and not words:
+        print(f"\nTo share it: {page}")
+    return 0
+
+
+def _say_notes(news: dict) -> None:
     if news["security"]:
         print("This release has security fixes.")
     for kinds, title in ((("new",), "New"), (("better", "fixed"), "Better and fixed"), (("know",), "Good to know")):
@@ -710,9 +727,6 @@ def cmd_news(words: str) -> int:
             print(f"\n{title}")
             for n in some:
                 print("\n".join([f"  - {n['title']}", *(f"    {line}" for line in (n["text"], *n["points"]) if line)]))
-    if (page := updates.notes()) and not words:
-        print(f"\nTo share it: {page}")
-    return 0
 
 
 def cmd_update(args: argparse.Namespace) -> int:

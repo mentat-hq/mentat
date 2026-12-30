@@ -2,7 +2,7 @@
 
 It asks GitHub for the newest release's SHA256SUMS, as `mentat update` does, at most every 6 hours for all windows of this
 computer, and a try that failed counts too. Never in offline mode, with `updateCheck` off, or in a mentat that didn't come
-from a release. Nothing about the person is sent, and nothing else is downloaded.
+from a release. Nothing about the person is sent. What's new in that release is downloaded only when the person opens it (`coming`).
 """
 
 from __future__ import annotations
@@ -61,6 +61,30 @@ def news() -> dict | None:
         return None
 
 
+def _words(r: dict) -> dict:
+    """A release of a downloaded news.json, with only what the page and the terminal show. No film: those come with the release."""
+    row = {"version": r["version"], "date": r["date"], "about": r.get("about", ""), "security": r["security"] is True,
+           "notes": [{**{k: n[k] for k in ("topic", "kind", "title", "text", "where")}, "top": n["top"] is True, "points": list(n["points"])} for n in r["notes"]]}
+    said = [row["version"], row["date"], row["about"], *(x for n in row["notes"] for k, v in n.items() if k != "top" for x in (v if k == "points" else [v]))]
+    if not release.number(row["version"]) or not all(isinstance(x, str) and x.isprintable() for x in said):
+        raise ValueError("not a release's words")
+    return row
+
+
+def coming(version: str) -> dict:
+    """As `news`, of a newer release that isn't installed. older: only those that are newer than this mentat too. It asks GitHub, so
+    only when the person wants to see it. RuntimeError says in one sentence why not."""
+    if not _may():
+        raise RuntimeError("mentat may not ask GitHub now: offline mode is on, or the check for updates is off.")
+    try:
+        got = json.loads(release.words(version))
+        return {**_words({**got, "version": version}), "older": [_words(r) for r in got["older"] if release.newer(r["version"], __version__)]}
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        raise RuntimeError(f"What's new in {version} can't be shown here. Its web page has it.") from None
+    except RuntimeError:
+        raise RuntimeError("mentat can't reach GitHub now. Try again later.") from None
+
+
 def film(topic: object) -> dict | None:
     """The film of a new feature, for the page: {clip, still}. None: it has none."""
     got = news()
@@ -73,10 +97,10 @@ def film(topic: object) -> dict | None:
     return {"clip": f"data:video/mp4;base64,{data['mp4']}", "still": f"data:image/jpeg;base64,{data['jpg']}"}
 
 
-def since(got: dict) -> dict:
-    """{since, security, notes}: all that `news` has from after the version that this one replaced. since: that one, or "" if no
-    release with notes was skipped. A note that a later release said again counts once."""
-    had = (release.before(__version__) or ("",))[0]
+def since(got: dict, had: str = "") -> dict:
+    """{since, security, notes}: all that `news` has from after `had`, else the version that this one replaced. since: that one, or "" if
+    no release with notes was skipped. A note that a later release said again counts once."""
+    had = had or (release.before(__version__) or ("",))[0]
     between = [r for r in got["older"] if had and release.newer(r["version"], had) and (r["notes"] or r["security"])]
     found: dict[str, dict] = {}
     for r in (got, *between):

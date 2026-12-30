@@ -25,9 +25,9 @@ OLDEST = "0.2.1173"  # nothing before it can be gone back to: that was the VS Co
 FROM = "MENTAT_UPDATED_FROM"  # how an update tells the new mentat what it replaced: `mark`, or "-" for one that is no release
 
 
-def _get(url: str, most: int) -> bytes:
+def _get(url: str, most: int, wait: float = 60) -> bytes:
     try:
-        with urllib.request.urlopen(url, timeout=60) as resp:
+        with urllib.request.urlopen(url, timeout=wait) as resp:
             data = resp.read(most + 1)
     except (OSError, http.client.HTTPException) as e:
         raise RuntimeError(f"could not reach the releases on GitHub ({e})") from None
@@ -56,6 +56,18 @@ def newest(at: str = "latest/download") -> tuple[str, str]:
     if len(found) != 1:
         raise RuntimeError("the release doesn't name one mentat to install")
     return found[0][1], found[0][0]
+
+
+def words(version: str) -> bytes:
+    """That release's news.json, checked as a wheel is. RuntimeError if GitHub can't be reached, LookupError if the release has none."""
+    at = f"{RELEASES}/download/v{version}"
+    found = re.findall(r"(?m)^([0-9a-f]{64}) [ *]news\.json$", _get(f"{at}/SHA256SUMS", 100_000, 10).decode(errors="replace"))
+    if len(found) != 1:
+        raise LookupError("it has no news.json")
+    data = _get(f"{at}/news.json", 5_000_000, 10)
+    if hashlib.sha256(data).hexdigest() != found[0]:
+        raise LookupError("its news.json is not the published one")
+    return data
 
 
 def newer(a: str, b: str) -> bool:

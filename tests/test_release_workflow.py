@@ -41,6 +41,13 @@ def test_what_is_published_is_what_was_built_and_tagged():
     assert '[ "$GITHUB_REF_NAME" != "$v" ]' in JOBS["build"] and "merge-base --is-ancestor HEAD origin/main" in JOBS["build"]
 
 
+def test_the_words_go_out_beside_the_wheel_and_are_checked():
+    """A mentat that isn't updated yet shows them (updates.py `coming`), so no release may miss the file."""
+    assert 'cp src/mentat/news.json dist/ || echo "{}" >dist/news.json' in JOBS["build"]
+    assert re.search(r"sha256sum mentat-\*\.whl .* news\.json \| tee SHA256SUMS", JOBS["build"]) and "            dist/news.json\n" in JOBS["build"]
+    assert re.search(r"files=\(.* news\.json SHA256SUMS\)\n.* = 6 \] && \[ \"\$\{#files\[@\]\}\" = 6 \]", JOBS["publish"])
+
+
 def test_a_scheduled_run_makes_every_check_and_publishes_nothing():
     """The trial of releases that go out by themselves. A pushed tag, tested by hand, doesn't wait for these checks."""
     checks = ("windows-page", "windows-setup", "sandbox")

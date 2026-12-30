@@ -57,6 +57,8 @@ class Engine:
         self.agent: subprocess.Popen | None = None
         self.reading = False  # What's new was opened from the notice, which stays as the way back until it is closed
         self.newest = ""  # the release that the page's notice is about
+        self.ahead: dict = {}  # its words, once they were asked for
+        self.asks = threading.Lock()  # one question to GitHub at a time: the page has only a few threads for all its messages
         self.changed = False  # another mentat is installed already: it counts once the page starts again
 
     def hear(self, event: dict) -> bool:
@@ -179,12 +181,12 @@ class Engine:
                 version = ""
             was, self.newest = self.newest, version
             if version:
-                self.host.notice("newer", "info", f"mentat {version} is out", out=release.notes(version))
+                self.host.notice("newer", "info", f"mentat {version} is out", out=version)
             elif was:
                 self.host.notice("newer", "info", "", gone=True)
 
     def news(self, m: dict) -> None:
-        """What's new, for the page's box. used: a feature that was opened from there. film: one whose film it shows."""
+        """What's new, for the page's box. used: a feature that was opened from there. film: one whose film it shows. out: the newer release that it is about."""
         if topic := m.get("film"):
             self.host.publish({"type": "news", "id": m.get("id"), "film": updates.film(topic)})
             return
@@ -193,7 +195,7 @@ class Engine:
             if used in [n["topic"] for r in (news, *news["older"]) for n in r["notes"]]:
                 self.host.state.mark(OPENED, used, True)
             return
-        if __version__ not in self.host.state.names(SEEN):
+        if not m.get("out") and __version__ not in self.host.state.names(SEEN):
             self.reading = True
             self.host.state.mark(SEEN, __version__, True)
         from . import websettings
@@ -201,8 +203,28 @@ class Engine:
         fits = lambda r: {**r, "notes": [{**n, "where": ""} if gone and n.get("where") == gone else n for n in r["notes"]]}  # noqa: E731
         own = {k: v for k, v in news.items() if k != "older"} | {"version": __version__}
         versions = [fits(r) for r in (own, *news["older"])] if "date" in own else []
-        self.host.publish({"type": "news", "id": m.get("id"), **own, **fits(updates.since(news) if versions else own), "versions": versions,
-                           "page": updates.notes(), "opened": self.host.state.names(OPENED)})
+        answer = {"type": "news", "id": m.get("id"), "opened": self.host.state.names(OPENED)}
+        if m.get("out"):
+            self.host.publish({**answer, **self.coming(m["out"], versions)})
+            return
+        self.host.publish({**answer, **own, **fits(updates.since(news) if versions else own), "versions": versions, "page": updates.notes()})
+
+    def coming(self, version: object, versions: list[dict]) -> dict:
+        """What's new in the release that the notice offers (`version`), on top of the `versions` that this mentat knows. later: not installed yet."""
+        if not isinstance(version, str) or version != self.newest:
+            return {"notes": [], "why": "This version isn't offered any more."}
+        page = release.notes(version) if updates.notes() else ""
+        if (got := self.ahead).get("version") != version:
+            if not self.asks.acquire(blocking=False):
+                return {"notes": [], "page": page, "why": "mentat is still waiting for GitHub. Try again in a moment."}
+            try:
+                got = self.ahead = updates.coming(version)
+            except RuntimeError as e:
+                return {"notes": [], "page": page, "why": str(e)}
+            finally:
+                self.asks.release()
+        later = [{**{k: v for k, v in r.items() if k != "older"}, "later": True} for r in (got, *got["older"])]
+        return {**later[0], **updates.since(got, __version__), "versions": [*later, *versions], "page": page}
 
     def now(self) -> None:
         """After an update, until it is closed, or mentat starts again after What's new was opened: which mentat this is."""

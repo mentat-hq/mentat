@@ -1,6 +1,6 @@
 name: Release
 
-# A tag v<version> publishes the wheel, the offline bundle, install.ps1, install.sh and their SHA256SUMS as a
+# A tag v<version> publishes the wheel, the offline bundle, install.ps1, install.sh, news.json and their SHA256SUMS as a
 # GitHub Release. mentat's page is in the wheel. Those installers install exactly that wheel: its URL and SHA256 are filled
 # in here. The jobs that test and build can only read, and those that may write run no test and no build.
 # Run it by hand to try the build: nothing is published, the files are kept on the run, and its summary names the tag that
@@ -158,7 +158,8 @@ jobs:
               python3 -m zipfile -l "$wheel" | grep -q "mentat/$file" || echo "::warning::$wheel has no $file"
             done
           done
-          cd dist && sha256sum mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh | tee SHA256SUMS
+          cp src/mentat/news.json dist/ || echo "{}" >dist/news.json  # for the mentats that aren't updated yet (updates.py `coming`)
+          cd dist && sha256sum mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh news.json | tee SHA256SUMS
           echo "sums=$(sha256sum <SHA256SUMS | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - name: The offline bundle installs with an empty cache and no network
         run: scripts/check_offline_bundle.sh
@@ -170,6 +171,7 @@ jobs:
             dist/mentat-offline.tar.gz
             dist/install.ps1
             dist/install.sh
+            dist/news.json
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
@@ -304,8 +306,8 @@ jobs:
         run: |
           printf '%s  %s\n' "$SUMS" dist/SHA256SUMS "$NOTES" notes.md | sha256sum --strict -c
           cd dist
-          files=(mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh SHA256SUMS)
-          [ "$(ls -A | wc -l)" = 5 ] && [ "${#files[@]}" = 5 ] || { echo "::error::expected five files"; ls -A; exit 1; }
+          files=(mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh news.json SHA256SUMS)
+          [ "$(ls -A | wc -l)" = 6 ] && [ "${#files[@]}" = 6 ] || { echo "::error::expected six files"; ls -A; exit 1; }
           sha256sum --strict -c SHA256SUMS
           [ "$TAG" = "$GITHUB_REF_NAME" ] && [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA" ] || { echo "::error::the tag moved since the build"; exit 1; }
           # A draft until every file is up (gh does that by itself)
