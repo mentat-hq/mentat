@@ -71,14 +71,16 @@ jobs:
     needs: due
     if: needs.due.outputs.go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25  # over the steps' own limits: a job that this one ends would stop the release
+    timeout-minutes: 30  # over the steps' own limits: a job that this one ends would stop the release
     continue-on-error: true
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        timeout-minutes: 2
         with:
           fetch-depth: 0  # the notes of the releases before
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
+        timeout-minutes: 2
         with:
           node-version: "22"
       - uses: ./.github/actions/films
@@ -93,6 +95,7 @@ jobs:
           python3 scripts/release_notes.py whole "$last" "$RUNNER_TEMP/releases" >"$RUNNER_TEMP/news.json"
           python3 scripts/release_page.py --news "$RUNNER_TEMP/news.json" --film films
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        timeout-minutes: 2
         with:
           name: films
           path: films
@@ -137,12 +140,14 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | tojson' >"$RUNNER_TEMP/releases" || echo "::warning::What's new inside mentat lacks older versions"
           python3 scripts/release_notes.py whole "$last" "$RUNNER_TEMP/releases" >src/mentat/news.json || { echo "::warning::What's new inside mentat will be empty"; rm -f src/mentat/news.json; }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        continue-on-error: true
+        timeout-minutes: 2
         with:
           pattern: films  # a name that isn't there would be an error, a pattern isn't
           merge-multiple: true
           path: ${{ runner.temp }}/films
       - name: The films that are what they should be, for What's new inside mentat
-        run: python3 scripts/release_notes.py pack src/mentat/news.json "$RUNNER_TEMP/films" || echo "::warning::What's new inside mentat has no films"
+        run: python3 scripts/release_notes.py pack src/mentat/news.json "$RUNNER_TEMP/films" >>"$GITHUB_STEP_SUMMARY" || echo "::warning::What's new inside mentat has no films"
       - name: Build offline bundle
         id: bundle
         run: |

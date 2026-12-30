@@ -4910,7 +4910,7 @@
     Film: () => Film,
     fitFilm: () => fitFilm
   });
-  var _tmpl$13 = /* @__PURE__ */ template(`<button class=nw-film hidden><video muted playsinline preload=auto tabindex=-1 aria-hidden=true>`);
+  var _tmpl$13 = /* @__PURE__ */ template(`<button class=nw-film hidden aria-keyshortcuts=Space><video muted playsinline preload=auto tabindex=-1 aria-hidden=true>`);
   var _tmpl$28 = /* @__PURE__ */ template(`<span class=nw-play><svg viewBox="0 0 16 16"aria-hidden=true><path d="M5.6 3.6v8.8L12.4 8z"></path></svg>0:`);
   var LEAST = 110;
   var GAP = 16;
@@ -10033,8 +10033,8 @@
     const over4 = (el) => el.scrollHeight > el.clientHeight;
     function fit2() {
       if (!list4 || !main) return;
+      const had = document.activeElement?.matches(".nw-more") ? document.activeElement.parentElement : null, film = main.querySelector(".nw-film:focus");
       fitFilm(main, false);
-      const had = document.activeElement?.matches(".nw-more") ? document.activeElement.parentElement : null;
       setRoom2(Math.max(1, fresh3().length));
       setFits(Math.max(1, lines3().length));
       flush();
@@ -10048,6 +10048,7 @@
         flush();
       }
       fitFilm(main, true);
+      if (film) (film.hidden ? box5 : film)?.focus();
       if (had && document.activeElement === document.body) (had.querySelector(".nw-more") ?? box5)?.focus();
     }
     const find2 = () => {
@@ -10119,9 +10120,10 @@
         if (e.key !== "Tab") e.preventDefault();
         return;
       }
+      const film = main?.querySelector(".nw-film");
       if (e.key === " ") {
-        if (!(e.target instanceof Element && e.target.matches('.nw-row[aria-current="true"], .nw-box')) || !main?.querySelector(".nw-film")) return;
-        main.querySelector(".nw-film")?.click();
+        if (!(e.target instanceof Element && e.target.matches('.nw-row[aria-current="true"], .nw-box')) || !film?.checkVisibility()) return;
+        film.click();
       } else if (by) {
         const next2 = rows2()[rows2().indexOf(chosen()) + by];
         if (next2 !== void 0) to(next2);

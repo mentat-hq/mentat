@@ -38,7 +38,7 @@ export const Film = (p: { topic: string; seconds: number; ready: () => void }): 
     if (!video || !got()) return;
     if (video.paused) void video.play().catch(() => now(false)); else video.pause();
   };
-  return <Show when={!gone()}><button class="nw-film" hidden aria-label={plays() ? "Pause the film" : `Play the film, ${p.seconds} seconds`} onClick={press}>
+  return <Show when={!gone()}><button class="nw-film" hidden aria-keyshortcuts="Space" aria-label={plays() ? "Pause the film" : `Play the film, ${p.seconds} seconds`} onClick={press}>
     <video ref={(el) => { video = el; }} muted playsinline preload="auto" tabindex="-1" aria-hidden="true" poster={got()?.still} src={got()?.clip} onPlay={() => now(true)} onPause={() => now(false)} />
     <Show when={!plays()}><span class="nw-play"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.6 3.6v8.8L12.4 8z" /></svg>0:{String(p.seconds).padStart(2, "0")}</span></Show></button></Show>;
 };

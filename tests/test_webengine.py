@@ -181,8 +181,8 @@ def test_what_is_new_opens_on_the_page_and_the_notice_stays_as_the_way_back(host
     assert not notices(host, "now")[-1].get("gone")
     for topic in ("b", "nowhere", 7, "d"):
         host.on_message({"type": "news", "used": topic})
-    until(lambda: host.state.names(webengine.OPENED) == ["b", "d"])
-    assert answer(host, "news", {"type": "news", "id": "p2"})["opened"] == ["b", "d"]
+    until(lambda: sorted(host.state.names(webengine.OPENED)) == ["b", "d"])  # each message has a thread of its own
+    assert sorted(answer(host, "news", {"type": "news", "id": "p2"})["opened"]) == ["b", "d"]
     host.on_message({"type": "update_seen"})
     until(lambda: notices(host, "now") and notices(host, "now")[-1].get("gone"))
     monkeypatch.setattr(updates, "news", lambda: None)

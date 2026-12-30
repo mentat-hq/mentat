@@ -57,12 +57,13 @@ const Box = (p: { its: News; done: (go: (() => void) | null) => void }): JSX.Ele
   const over = (el: HTMLElement): boolean => el.scrollHeight > el.clientHeight;
   function fit(): void {
     if (!list || !main) return;
+    const had = document.activeElement?.matches(".nw-more") ? document.activeElement.parentElement : null, film = main.querySelector<HTMLElement>(".nw-film:focus");
     fitFilm(main, false);
-    const had = document.activeElement?.matches(".nw-more") ? document.activeElement.parentElement : null;
     setRoom(Math.max(1, fresh().length)); setFits(Math.max(1, lines().length)); flush();
     while (over(list) && room() > 1) { setRoom(room() - 1); flush(); }
     if (all()) past.fit(main); else while (over(main) && fits() > 1) { setFits(fits() - 1); flush(); }
     fitFilm(main, true);  // it gets what the words leave
+    if (film) (film.hidden ? box : film)?.focus();
     if (had && document.activeElement === document.body) (had.querySelector<HTMLElement>(".nw-more") ?? box)?.focus();
   }
   const find = (): void => { box?.querySelector("input")?.focus(); };
@@ -98,7 +99,8 @@ const Box = (p: { its: News; done: (go: (() => void) | null) => void }): JSX.Ele
       return;
     }
     if (e.repeat && !by) { if (e.key !== "Tab") e.preventDefault(); return; }  // Enter is still down from the notice
-    if (e.key === " ") { if (!(e.target instanceof Element && e.target.matches('.nw-row[aria-current="true"], .nw-box')) || !main?.querySelector(".nw-film")) return; main.querySelector<HTMLElement>(".nw-film")?.click(); }
+    const film = main?.querySelector<HTMLElement>(".nw-film");
+    if (e.key === " ") { if (!(e.target instanceof Element && e.target.matches('.nw-row[aria-current="true"], .nw-box')) || !film?.checkVisibility()) return; film.click(); }
     else if (by) { const next = rows()[rows().indexOf(chosen()) + by]; if (next !== undefined) to(next); }
     else if (e.key === "Enter" && e.target instanceof Element && e.target.matches('.nw-row[aria-current="true"], .nw-box')) { if (listed()) { setListed(false); flush(); fit(); land(); } else press(); }
     else return;

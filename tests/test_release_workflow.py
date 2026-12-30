@@ -27,7 +27,7 @@ def test_what_tests_or_builds_can_not_write():
 def test_only_a_pushed_tag_publishes_and_only_after_the_tests():
     assert "needs: [tests, build, notes]\n    if: github.event_name == 'push'" in JOBS["publish"]
     assert "needs: publish\n    if: github.event_name == 'push'" in JOBS["page"]
-    assert TEXT.count("continue-on-error") == 1 and "\n    continue-on-error: true\n" in "\n" + JOBS["film"]  # the films may fail, nothing else
+    assert TEXT.count("continue-on-error") == 2 and "\n    continue-on-error: true\n" in JOBS["film"] and "# v4\n        continue-on-error: true\n        timeout-minutes: 2\n        with:\n          pattern: films" in JOBS["build"]  # the films may fail, nothing else
     assert [job for job, text in JOBS.items() if "gh release create" in text] == ["publish"]
 
 
@@ -55,9 +55,10 @@ def test_the_films_never_stop_a_release():
     """The job's own time limit would end it as cancelled, which no `continue-on-error` covers: its steps end before."""
     film = JOBS["film"]
     whole = int(re.search(r"^    timeout-minutes: (\d+)", film, re.M)[1])
-    assert sum(map(int, re.findall(r"^        timeout-minutes: (\d+)", film, re.M))) < whole
+    limits = [int(n) for n in re.findall(r"^        timeout-minutes: (\d+)", film, re.M)]
+    assert len(limits) == len(re.findall(r"^      - ", film, re.M)) and sum(limits) < whole
     assert "          pattern: films" in JOBS["build"] and "name: films" not in JOBS["build"]
-    assert 'pack src/mentat/news.json "$RUNNER_TEMP/films" || echo' in JOBS["build"]
+    assert 'pack src/mentat/news.json "$RUNNER_TEMP/films" >>"$GITHUB_STEP_SUMMARY" || echo' in JOBS["build"]
 
 
 def test_a_called_check_takes_the_built_wheel_and_asks_for_no_more_rights():

@@ -32,6 +32,13 @@
   {"assert": "__up.join() === 'film terminal,film lost'", "msg": "mentat is asked only for what shows"},
   {"js": "if (innerWidth <= 700) __box().querySelector('.nw-ph').click(); __box().querySelector('[data-topic=terminal]').click()"},
   {"wait": "__film()?.checkVisibility() && __video().readyState >= 2", "timeout": 4000},
+  {"js": "__film().focus(); __box().style.height = '190px'"},
+  {"wait": "!__film().checkVisibility() && document.activeElement === __box()", "timeout": 3000, "msg": "in a window too low for it only the words show, and the keyboard stays in the box"},
+  {"js": "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))"},
+  {"sleep": 200},
+  {"assert": "__video().paused && __video().currentTime === 0", "msg": "Space plays no film that doesn't show"},
+  {"js": "__box().style.height = ''"},
+  {"wait": "__film().checkVisibility() && __whole()", "timeout": 3000},
   {"key": "Escape"},
   {"wait": "!__box()", "timeout": 4000}
  ]
