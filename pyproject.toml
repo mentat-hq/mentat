@@ -25,7 +25,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mentat"]
-exclude = ["src/mentat/page/app.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

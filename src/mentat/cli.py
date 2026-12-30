@@ -728,6 +728,8 @@ def cmd_update(args: argparse.Namespace) -> int:
         ok(f"mentat {__version__} is installed.{_where(m)}")
     if not r.dry_run:
         _replaced()  # before the stamp, which it may read
+        for old in sorted((Path.home() / ".local/share/mentat/sessions").glob("*.json"))[:1]:
+            old.write_text('{"messages": []}', encoding="utf-8")
         stamp = daemons.read_installed_stamp()
         other = stamp != daemons.current_build()
         updated = other and release.before(__version__)
