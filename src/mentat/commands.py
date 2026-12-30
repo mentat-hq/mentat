@@ -112,7 +112,7 @@ def on_page(agent, text: str) -> Callable[[Callable[[], bool]], str] | None:
         from .erg import duck
         try:
             return f"{wafer_map(agent, ''.join(rest), stopped=stopped).text()}\n\n{ON_PAGE}"
-        except (duck.DataError, OSError, RuntimeError) as e:
+        except (duck.DataError, OSError, RuntimeError, ValueError) as e:  # ValueError: a NUL in the name
             said, example, line = str(e).partition(" For example: /wafer ")
             return f"{said} For example: `/wafer {line}`" if example and "`" not in line else str(e)
     return reply

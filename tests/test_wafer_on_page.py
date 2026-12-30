@@ -70,8 +70,8 @@ def test_it_answers_without_the_model_and_the_chat_keeps_it(page, tmp_path):
 
 
 def test_what_is_wrong_is_the_answer_and_other_words_go_to_the_model(page):
-    ends = page.send({"text": "/wafer"}, {"text": "/wafer nope.csv"}, {"text": "/wafers w.csv"})
-    assert [e["text"] for e in ends[:2]] == [wafer.USAGE, "there is no file nope.csv"] and ends[2]["type"] == "error" and len(page.asked) == 1
+    ends = page.send({"text": "/wafer"}, {"text": "/wafer nope.csv"}, {"text": "/wafers w.csv"}, {"text": "/wafer a\0b.csv"})
+    assert [e["text"] for e in ends[:2]] == [wafer.USAGE, "there is no file nope.csv"] and [e["type"] for e in ends[2:]] == ["error", "done"] and len(page.asked) == 1
 
 
 def test_stop_ends_it(page, monkeypatch):

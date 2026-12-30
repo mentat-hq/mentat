@@ -212,6 +212,9 @@ function typedFor(plain: boolean): CardFor {
   return plain && open.length === 1 && began > card.waits.shown + READ_MS ? card.ev.id : null;
 }
 
+/** The agent's own code answers it (commands.on_page), so it is no answer to a card and no note to a run. */
+export const isWafer = (text: string, imgs: string[]): boolean => !imgs.length && /^\/wafer(?:\s|$)/i.test(text);
+
 let queueIds = Date.now();  // a panel that opens later goes on with this one's queue
 /** ctx: context the host adds ("file", "problems"). expanded: the text stands for a slash command already remembered. */
 export function sendTask(ctx = "", expanded = false): void {
@@ -220,7 +223,7 @@ export function sendTask(ctx = "", expanded = false): void {
   if (!expanded) remember(text);  // as typed: a slash command, not the prompt it stands for
   if (text && !imgs.length && slashCommand(text)) return;
   sentByHand();
-  const wafer = !imgs.length && /^\/wafer(?:\s|$)/i.test(text);  // the agent's own code answers it (commands.on_page): no answer to a card, no note to a run
+  const wafer = isWafer(text, imgs);
   const re = typedFor(!wafer && !ctx && !expanded && !imgs.length && !s.quote);
   const out = wafer ? text : takeQuote(text);
   put((x) => { x.pendingImages = []; });

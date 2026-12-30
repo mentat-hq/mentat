@@ -16082,6 +16082,7 @@
   }
   function flip2(t) {
     const { id } = t, after = t.mode === "steer";
+    if (!after && isWafer(t.text, t.images)) return;
     if (after) unsteer(id);
     change(id, { mode: after ? "after" : "steer" });
     if (!after && s.busy && !s.queuePaused) postSteer(id);
@@ -16453,6 +16454,7 @@
     if (!card2) return void 0;
     return plain3 && open3.length === 1 && began > card2.waits.shown + READ_MS ? card2.ev.id : null;
   }
+  var isWafer = (text2, imgs) => !imgs.length && /^\/wafer(?:\s|$)/i.test(text2);
   var queueIds = Date.now();
   function sendTask(ctx = "", expanded = false) {
     const text2 = input.value.trim(), imgs = [...s.pendingImages];
@@ -16460,7 +16462,7 @@
     if (!expanded) remember(text2);
     if (text2 && !imgs.length && slashCommand(text2)) return;
     sentByHand();
-    const wafer = !imgs.length && /^\/wafer(?:\s|$)/i.test(text2);
+    const wafer = isWafer(text2, imgs);
     const re = typedFor(!wafer && !ctx && !expanded && !imgs.length && !s.quote);
     const out = wafer ? text2 : takeQuote(text2);
     put2((x) => {
