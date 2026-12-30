@@ -47,8 +47,8 @@ Before adding a task, prove the check: it must fail on the setup state and pass 
 `uv run python bench/selfhost/run.py [--agent mentat|claude] [--model gemma4:12b] [--only id,id] [--out DIR]`
 
 For each task:
-1. `git clone --shared` the source repo into a temp folder (no worktrees, per the person's rule), check out
-   `base`, apply `setup`, commit it. The person's checkout is never touched.
+1. Copy `base` and its history into a new repo in a temp folder (no worktrees, per the person's rule), apply `setup`, commit
+   it. No later commit is in there, so its git can't show the merged fix. The person's checkout is never touched.
 2. Start the agent headless in that clone:
    - mentat: `python3 -m mentat --json --dir CLONE --model M --auto-edit --incognito --orchestrator`
      (same flags as the VS Code panel's defaults, orchestrator on), using the mentat source of the runner's
@@ -60,6 +60,10 @@ For each task:
    decline reads outside the project; return no diagnostics.
 4. Steer probe: 20 s after the first tool call, send a steer message ("quick check: one line on what you're
    doing, then keep going"). Answered = mentat emits `steered` for it before the run ends.
+   On a rented card the main checkout, the other tasks' folders, the results and GitHub are closed to the run's commands
+   meanwhile, and what they leave in `/tmp` or the home folder is deleted (`outside.py`, issue 1609). Anywhere else these stay open.
+   A run that looked for the finished code, found or not, gets the category `looked_outside` and never counts as a pass.
+   Scores from before Dec 30 2026 had neither: a pass there may be a copied fix.
 5. Stop at `done`/`error`, or cancel at the time limit (default 15 min), then copy `hidden` tests in and
    run `check` + regression check.
 
