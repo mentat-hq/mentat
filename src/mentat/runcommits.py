@@ -36,7 +36,7 @@ class _File:
 def _raw(at: Path, *args: str, given: str = "") -> bytes:
     """What a git command that only reads prints, to the byte."""
     try:
-        r = subprocess.run(sietch.git_words(args, at), cwd=at, input=os.fsencode(given), capture_output=True, timeout=60)
+        r = subprocess.run(sietch.git_words(args, at), cwd=at, input=os.fsencode(given), env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}, capture_output=True, timeout=60)
     except (OSError, subprocess.SubprocessError) as e:
         raise Refused(f"git can't read the run's commits: {e}") from e
     if r.returncode:

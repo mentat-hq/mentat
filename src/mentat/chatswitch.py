@@ -86,6 +86,7 @@ def attach(agent, orchestrator, info: dict | None) -> None:
     agent.conductor = orchestrator   # a change of mode reaches its run (modes.py)
     orchestrator.record = record = agent.chat_record
     orchestrator.chat_ws = agent.ws
+    orchestrator.last_run = next((m for m in reversed(agent.messages) if "cp_end" in m), None)
     orchestrator.jobs = max([getattr(orchestrator, "jobs", 0), *(j.get("n", 0) for j in record.data["jobs"])])
     if getattr(orchestrator, "worktrees", False):
         here = worktree_mod.project_of(agent.ws.root)

@@ -5,6 +5,13 @@ from __future__ import annotations
 from . import rewind, runsteps, worktree
 
 
+def keep_leftovers(orchestrator, text: str = "") -> None:
+    """What a run that was cut off left uncommitted gets an undo point, and is that run's."""
+    if orchestrator.keep_leftovers(text) and (run := orchestrator.last_run):
+        run["cp_end"] = rewind.code_mark(orchestrator)
+        run.pop("cp_left", None)
+
+
 def saved_message(msg: dict, text: str, images: list[str] | None, orchestrator=None) -> dict:
     """The person's message as the chat keeps it."""
     entry: dict = {"role": "user", "content": text}
@@ -14,9 +21,7 @@ def saved_message(msg: dict, text: str, images: list[str] | None, orchestrator=N
         entry["mid"] = msg["mid"][:64]
     busy = orchestrator is not None and orchestrator.busy   # read first: a run that ends in between has made its last commit by then
     if not busy and getattr(orchestrator, "worktrees", False):
-        if orchestrator.keep_leftovers(text) and (run := orchestrator.last_run):
-            run["cp_end"] = rewind.code_mark(orchestrator)
-            run.pop("cp_left", None)
+        keep_leftovers(orchestrator, text)
     if (cp := rewind.code_mark(orchestrator)) is not None:
         entry["cp"] = cp  # the code as it was: editing this message rolls back to here
         if busy:
@@ -31,6 +36,8 @@ def ask(agent, orchestrator, msg: dict, text: str, images: list[str] | None) -> 
         agent.checkpoints.append((len(agent.messages), len(agent.ws.undo)))
         orchestrator.steps = None
     entry = saved_message(msg, text, images, orchestrator)
+    if begins:
+        orchestrator.last_run = entry
     if begins and agent.session_file and not agent.incognito:     # a ghost chat keeps nothing
         orchestrator.steps = runsteps.Steps(entry.setdefault("steps", []), agent.save_session)
     agent.messages.append(entry)
@@ -86,7 +93,6 @@ class RequestInChat:
             self.entry["cp_end"] = end      # with "cp" what this run changed, for runcommits.py
             if (wt := self.orchestrator.worktree) and worktree.dirty(wt):
                 self.entry["cp_left"] = True    # it ended with changes that no undo point holds yet
-            self.orchestrator.last_run = self.entry
         self.agent.messages.append(report)
         # By id only: without one the panel would mark the last message, maybe a newer one.
         # A run that didn't finish loses its "working on it".

@@ -30,7 +30,7 @@ from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
 from . import steer as steer_mod
 from .requestchat import RequestInChat, ask, saved_message
-from . import runsteps
+from . import runsteps, runundo
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
@@ -1844,7 +1844,8 @@ class Agent:
         self.checkpoints.pop()
         # 0: guards.condense took its messages, and with them the states
         note = "".join(f"; {x}" for x in (note, "" if msg_idx else runsteps.GAP) if x)
-        self.messages = self.messages[:msg_idx or None]
+        asked = {m["mid"] for m in self.messages[:msg_idx] if m.get("mid")}     # the note on an earlier run stays (runundo.py)
+        self.messages = self.messages[:msg_idx] + [m for m in self.messages[msg_idx:] if m.get("undone") and m.get("of") in asked] if msg_idx else self.messages
         self.save_session()
         if reverted:
             return f"rolled back turn (reverted {runsteps.named(reverted)}{note})"
@@ -2748,6 +2749,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             chatswitch.rolled_back(agent, rewind_mod.rollback(agent, orchestrator))
         elif kind == "edit_message":
             edit_message(agent, orchestrator, msg)
+        elif kind in ("run_changes", "run_undo"):
+            runundo.answer(agent, orchestrator, msg)
         elif kind == "restore_checkpoint":
             if orchestrator is None or not hasattr(orchestrator, "restore_checkpoint"):
                 ui.emit({"type": "error", "text": "Undo to a step needs workers: turn on the setting orchestrator."})

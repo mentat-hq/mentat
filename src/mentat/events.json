@@ -490,6 +490,9 @@
    "mentat",
    "page"
   ],
+  "run_changes": [
+   "mentat"
+  ],
   "run_start": [
    "mentat",
    "page"
