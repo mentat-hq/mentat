@@ -65,7 +65,7 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
         raise duck.DataError(f"The numbers of {d.get('y') or d.get('x')} are too large or too far apart to compute with. Keep the plausible ones with \"where\".") from None
     if d.get("where") and not found.head.startswith(ASK):  # in the first sentence: an answer about a part stood below the whole file's and seemed to contradict it
         found.head = f"This covers only the rows with {spec.told(d['where'])}. {found.head}"
-    used = {d.get(f) for f in ("x", "y", "group")} | {w[0] for w in d.get("where") or []}
+    used = {d.get(f) for f in ("x", "y", "group", "value")} | {w[0] for w in d.get("where") or []}
     found.more += [f"Note: {n}." for n in table.notes if n.split(": ")[0] in used or ": " not in n]
     if table.tall and (odd := tall.note(d, table.tall, *spec.parameters(d.get("where") or [], table.tall, table.columns))):
         found.more.append(f"Note: {odd}")
@@ -76,7 +76,7 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
 
 def _huge(d: dict, table: data.Table, ask: Callable) -> None:
     """One 1e308 among the readings leaves no mean and no spread, so the answer says how to leave it out."""
-    for c in dict.fromkeys(d[f] for f in ("y", "x") if d.get(f)):
+    for c in dict.fromkeys(d[f] for f in ("y", "x", "value") if d.get(f)):
         about = table.columns[c]
         if about.kind != "number" or max(abs(float(about.low or 0)), abs(float(about.high or 0))) < columns.HUGE:
             continue
@@ -434,4 +434,9 @@ def _why(d: dict, table: data.Table, ask: Callable) -> Answer:
     return why.answer(d, table, ask)
 
 
-KINDS = {"why": _why, "compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar}
+def _wafer(d: dict, table: data.Table, ask: Callable) -> Answer:
+    from . import wafer
+    return wafer.answer(d, table, ask)
+
+
+KINDS = {"why": _why, "wafer": _wafer, "compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar}
