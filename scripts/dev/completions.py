@@ -31,7 +31,7 @@ MOST_LOST = 0.1
 
 KEYS = {"node": set("n d s o a u w danger".split()), "option": set("n d a r p m q x danger".split()), "argument": set("n d v t l opt many c danger".split())}
 UNSAFE = re.compile("[\x00-\x1f\x7f-\x9f\xad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ud800-\udfff\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
-LIVE = {"?", "make.target", "npm.script", *(f"git.{k}" for k in "branch branch.all branch.remote remote tag stash commit changed staged".split()),
+LIVE = {"?", "make.target", "npm.script", *(f"git.{k}" for k in "branch branch.all branch.remote remote tag stash worktree commit changed staged".split()),
         *(f"docker.{k}" for k in "container container.all container.paused image volume network context service node plugin stack secret".split())}
 
 
