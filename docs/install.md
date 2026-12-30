@@ -67,7 +67,7 @@ before, with your chats and settings as they are, and so does the arrow beside V
 the release before, or doesn't start at all, put it in place yourself, here 0.2.1184:
 `uv tool install --force --no-cache --link-mode=copy https://github.com/mentat-hq/mentat/releases/download/v0.2.1184/mentat-0.2.1184-py3-none-any.whl`.
 A new mentat is told in the terminal chat's first lines and by a notice on the page. After the
-update the page says once which mentat it is now, with a gift that opens what's new, which is also below Update in Settings, App. For that mentat asks GitHub for the newest version, at most every
+update the page says once which mentat it is now, with sparkles that open what's new. The same sparkles are always beside Settings. For that mentat asks GitHub for the newest version, at most every
 6 hours, and for what's new in it when you open that. It sends nothing of yours along, and installs nothing by itself. `mentat config updateCheck off` stops it, and so does
 offline mode. Newer code that isn't released yet:
 `uv tool install --force --no-cache --link-mode=copy git+https://github.com/mentat-hq/mentat`.

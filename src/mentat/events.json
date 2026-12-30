@@ -319,6 +319,9 @@
   "notify": [
    "page"
   ],
+  "open_news": [
+   "page"
+  ],
   "open_allow": [
    "page"
   ],

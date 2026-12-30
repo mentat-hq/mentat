@@ -1,6 +1,7 @@
 import { LEFT, LineIcon, RIGHT } from "../shared/chat/icons";
 // 16px line icons (stroke = currentColor) for buttons and the section strip.
 const FOLDER = '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/>';
+export const SPARKLES = ["M6.5 3.7c.5 3.2 1.6 4.3 4.8 4.8-3.2.5-4.3 1.6-4.8 4.8-.5-3.2-1.6-4.3-4.8-4.8 3.2-.5 4.3-1.6 4.8-4.8z", "M12.5 1.8v3.4M10.8 3.5h3.4"];
 const P: Record<string, string> = {
   agent: '<path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/><rect x="4" y="4" width="8" height="8" rx="2"/>',
   project: FOLDER,
@@ -13,11 +14,12 @@ const P: Record<string, string> = {
   edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
   out: '<path d="M9.5 2.8h3.7v3.7M13.2 2.8 7.8 8.2M11.5 9.8v3.4H2.8V4.5h3.4"/>',
   person: '<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3"/>',
-  spark: '<path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8 6.6 6.6z"/>',
+  bolt: '<path d="M9 1.8 3.6 9h4L7 14.2 12.4 7h-4z"/>',
   eject: '<path d="M8 3 13 9H3z"/><path d="M3 12.5h10"/>',
   trash: '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/>',
   download: '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>',
-  gift: '<path d="M2.4 5.4h11.2v2.8H2.4zM3.6 8.2v5.3h8.8V8.2M8 5.4v8.1M8 5.4C5.8 5.4 4.5 4.6 4.9 3.3 5.4 2 7.5 2.7 8 5.4c.5-2.7 2.6-3.4 3.1-2.1.4 1.3-.9 2.1-3.1 2.1z"/>',
+  news: SPARKLES.map((d) => `<path d="${d}"/>`).join(""),  // the sign of What's new, and of nothing else
+  tag: '<path d="M2.4 2.8h5.2l6 6-4.9 4.9-6.3-6.2zM5.4 5.8v.01"/>',
   home: '<path d="M2.5 7.5 8 2.5l5.5 5"/><path d="M4 6.5v7h8v-7"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
   forever: '<path d="M8 8C6.7 6 5.6 5.2 4.4 5.2a2.8 2.8 0 0 0 0 5.6C5.6 10.8 6.7 10 8 8s2.4-2.8 3.6-2.8a2.8 2.8 0 0 1 0 5.6C10.4 10.8 9.3 10 8 8z"/>',

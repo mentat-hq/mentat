@@ -107,6 +107,8 @@
 
 #notices {
   .dn { position: fixed; right: 12px; bottom: 12px; z-index: 150; display: flex; flex-direction: column; gap: 8px; width: min(340px, 100vw - 24px); }
+  .dn { pointer-events: none; }  /* beside a small line the page takes the clicks */
+  .dn-line { pointer-events: auto; }
   .dn.high { top: 12px; bottom: auto; }
   .dn-line { position: relative; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 40px; padding: 6px 6px 6px 12px; overflow: hidden; border-radius: 10px;
     background: var(--vscode-editorWidget-background); border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border, transparent)); box-shadow: 0 4px 16px var(--m-shadow); }
@@ -120,6 +122,29 @@
   .dn-bar.unknown i { animation: dn-run 1.6s ease-in-out infinite alternate; }
 }
 @keyframes dn-run { to { translate: 233%; } }
+/* What's new of this mentat: its sign and words are one button. Once it was used only the sign is left, above the last line of a full terminal. */
+#notices {
+  .dn-line:has(> .dn-news) { padding: 0 8px 0 0; }
+  .dn-news { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 50px; padding: 0 8px 0 11px; border-radius: 9px; text-align: left; }
+  .dn-news:hover { background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
+  .dn-news:focus-visible { outline-offset: -2px; }
+  .dn-line.tried { align-self: flex-end; order: 1; margin-bottom: 20px; }  /* other notices come and go beside it, not under it */
+  .dn.high > .dn-line.tried { order: -1; margin-bottom: 0; }
+  .dn-sign { position: relative; display: grid; place-items: center; flex-shrink: 0; box-sizing: border-box; width: var(--m-btn); height: var(--m-btn); border: 1px solid color-mix(in srgb, var(--m-shine) 55%, transparent); border-radius: var(--m-r);
+    color: var(--m-shine); background: color-mix(in srgb, var(--m-shine) 16%, transparent); }  /* sand, since orange means that it's your move */
+  /* The light: a short line runs once round the star, which then swells and fills, and the small one follows. Three rounds. */
+  .dn-sign svg { grid-area: 1 / 1; transition: opacity .3s; }
+  .dn-sign:has(.dn-shine) > svg:first-child { opacity: .6; }
+  .dn-shine { overflow: visible; color: color-mix(in srgb, var(--m-shine) 75%, var(--vscode-foreground)); filter: drop-shadow(0 0 1.5px currentColor) drop-shadow(0 0 2px currentColor); }
+  .dn-shine path { opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .dn-lit { stroke-dasharray: 22 78; animation: dn-lap 3.2s .6s linear 3; }
+  .dn-full { fill: color-mix(in srgb, currentColor 75%, transparent); animation: dn-swell 3.2s .6s ease-in-out 3; }
+  .dn-shine path:nth-child(n + 3) { animation-delay: .95s; }
+}
+@keyframes dn-lap { 0% { opacity: 0; stroke-dashoffset: 100; } 3%, 28% { opacity: 1; } 31%, 100% { opacity: 0; stroke-dashoffset: 0; } }
+@keyframes dn-swell { 0%, 26%, 48%, 100% { opacity: 0; scale: 1; } 34% { opacity: 1; scale: 1.16; } }
+@media (max-width: 899px) { #notices .dn.high { top: 38px; } }  /* under the strip with the buttons (left.css) */
+@media (prefers-reduced-motion: reduce) { #notices .dn-shine { display: none; } #notices .dn-sign > svg:first-child { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #notices .dn-bar.unknown i { animation: none; width: 100% !important; opacity: .5; } }
 body.vscode-high-contrast :is(#dialogs .dl-row.on) { outline: 1px solid currentColor; outline-offset: -1px; }  /* a tint is invisible there */
 

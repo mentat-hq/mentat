@@ -232,7 +232,7 @@ class Engine:
             seen = __version__ in self.host.state.names(SEEN) and not self.reading
             if not seen and release.before(__version__) and (news := updates.news()) and ((all_new := updates.since(news))["notes"] or all_new["security"]):
                 new = sum(n["kind"] == "new" for n in all_new["notes"])
-                self.host.notice("now", "info", f"mentat is now {__version__}" + (f" · {new} new" if new else ""), news=True)
+                self.host.notice("now", "info", f"{new} new in mentat {__version__}" if new else f"mentat is now {__version__}", news=True, tried=self.reading)
             elif seen:
                 self.host.notice("now", "info", "", gone=True)
 

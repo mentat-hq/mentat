@@ -12,7 +12,7 @@ body.vscode-light { --m-spice: #98450b; --m-sand: #665e28; --m-ember: #a33c16; -
    --mode-ink     accent text on its own tint (darkened on light themes to keep 4.5:1) */
 /* Meaning colours, the same in every mode: warn (amber), danger (red: errors, Stop, rejected), hot (a risky preset),
    edited (the name of a changed file), added (the tint of new lines), on-accent (text on a solid accent fill), diff-del (the light theme's count of removed lines). */
-body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-edited: var(--m-sand); --m-added: var(--m-teal); --m-on-accent: #fffbf4; --m-shadow: rgba(0, 0, 0, 0.35); }
+body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-edited: var(--m-sand); --m-shine: color-mix(in srgb, var(--m-sand) 85%, var(--m-spice)); --m-added: var(--m-teal); --m-on-accent: #fffbf4; --m-shadow: rgba(0, 0, 0, 0.35); }
 body.vscode-light { --m-warn: #815400; --m-danger: #9a211a; --m-edited: #554d1f; --m-diff-del: #9a2f15; --m-added: #1f7a34;
   --m-inset: #dfd7c8; }  /* inset: sunken wells, code and diffs inside cards, darker than the card as in dark */
 /* File icons by type (ui/src/app/filetypes.tsx): Seti's colours, as VS Code has them; darker on light themes for 3:1. */

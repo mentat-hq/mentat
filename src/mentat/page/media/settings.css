@@ -42,7 +42,6 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 &.quiet .tab:focus-visible { outline: none; }  /* Settings.tsx land() */
 .tab[data-sec="sec-build"] { margin-top: 17px; }
 .tab[data-sec="sec-build"]::before { content: ""; position: absolute; inset: -9px 0 auto; height: 1px; background: var(--line); }
-#navUpdate { order: -1; }
 
 #setTitle { grid-area: 1 / 2; align-self: center; padding-left: 20px; font-size: 14px; font-weight: 600; }
 .status { grid-area: 1 / 3; place-self: center end; font-size: 11.5px; color: var(--mode-soft); opacity: 0; transition: opacity 0.2s; white-space: nowrap; }

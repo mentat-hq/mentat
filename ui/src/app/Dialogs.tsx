@@ -4,9 +4,10 @@ import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { createSignal, flush, Show } from "solid-js";
 import { AskBox, ConfirmBox, FolderBox, PickBox } from "./dialogBoxes";
-import { notice, Notices } from "./dialogNotices";
+import { notice, Notices, watchChat } from "./dialogNotices";
 import { hear, post } from "./host";
 import { openNews } from "./News";
+import { home, mark } from "./places";
 
 export type IconName = string;
 export interface Button { icon: IconName; tip: string; danger?: boolean; press: () => void | Promise<void> }
@@ -21,8 +22,8 @@ export interface Confirm { text: string; yes: string; icon?: IconName; calm?: bo
 export interface Ask { title: string; hint?: string; check?: (v: string) => string; yes?: string }  // check: why not, or ""
 export interface PickFolder { title: string; yes: string; from?: string }  // from: the folder to start in, else home
 /** act: one thing to press, icon: drawn in place of its label. Such a line stays until it is used or closed; stays: mentat takes it away.
- *  link: more about it, opened by press. Its line stays too. sign: the icon in front, else its level's. */
-export interface Notice { notice?: string; text: string; level?: "info" | "warn" | "error"; sign?: IconName; percent?: number | null; stop?: boolean; gone?: boolean; act?: { label: string; icon?: IconName; press: () => void; stays?: boolean }; link?: { tip: string; press: () => void }; closed?: () => void }
+ *  link: more about it, opened by press. Its line stays too. news: What's new of this mentat, opened by the whole line; tried: it was used, so only its sign is left. */
+export interface Notice { notice?: string; text: string; level?: "info" | "warn" | "error"; percent?: number | null; stop?: boolean; gone?: boolean; act?: { label: string; icon?: IconName; press: () => void; stays?: boolean }; link?: { tip: string; press: () => void }; news?: { tried: boolean; press: () => void }; closed?: () => void }
 
 const root = document.createElement("div"), news = document.createElement("div");
 interface Open { draw: () => JSX.Element; end: () => void }
@@ -79,6 +80,7 @@ export function mountDialogs(): void {
   document.body.append(news, root);
   render(() => <Show when={now()} keyed>{(d) => <div class="dl-over">{d.draw()}</div>}</Show>, root);
   render(() => <Notices />, news);
+  watchChat();
   // First of all listeners, so no key reaches the chat or a popover behind the box.
   window.addEventListener("keydown", (e) => {
     const open = now();
@@ -100,7 +102,7 @@ export function mountDialogs(): void {
     notice({ notice: m.notice, text: typeof m.text === "string" ? m.text : "", level: level(m.level), stop: m.stop === true, gone: m.gone === true,
       ...(typeof m.get === "string" ? { act: { label: "Download", press: () => post({ type: "engine", act: "get", name: m.get }) } } : {}),
       ...(out ? { act: { label: "Update", icon: "download", press: () => post({ type: "update" }), stays: true }, link: { tip: "What's new", press: () => void openNews(out) }, closed: () => post({ type: "update_later" }) } : {}),
-      ...(m.news === true ? { sign: "tick", link: { tip: "What's new", press: () => void openNews() }, closed: () => post({ type: "update_seen" }) } : {}),
+      ...(m.news === true ? { news: { tried: m.tried === true, press: () => void openNews() }, closed: () => { post({ type: "update_seen" }); mark(home()); } } : {}),
       ...(m.percent === null || typeof m.percent === "number" ? { percent: m.percent } : {}) });
   });
   flush();

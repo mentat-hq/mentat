@@ -129,7 +129,7 @@ async function main() {
   ok(true, "a name typed there and Enter opens the file, and Files again brings the chats back");
 
   // The menu, the project's folder and the row under it: one place for chats, files and changes, whatever is typed or under the mouse
-  const fixed = () => run(`[...document.querySelectorAll("#left > .row, #left .l-acts .row, #left .l-project > .row, #left .day:first-child, #left .t-find")].filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.height].join(); }).join(" ")`);
+  const fixed = () => run(`[...document.querySelectorAll("#left .l-foot > *, #left .l-acts .row, #left .l-project > .row, #left .day:first-child, #left .t-find")].filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.height].join(); }).join(" ")`);
   const stands = await fixed();
   for (const name of ["Files", "Changes"]) {
     await click("#left button", name); await shows("#left .t-rows .row", "checkout.py");
