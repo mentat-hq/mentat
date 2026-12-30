@@ -1,10 +1,12 @@
-"""`git fetch` and `git pull`, typed in the page's terminal. The shell there is in the sandbox and has no sign-in (sietch.py), so the
+"""`git fetch`, `git pull` and `git push`, typed in the page's terminal. The shell there is in the sandbox and has no sign-in (sietch.py), so the
 wrapper `guard/git` asks here, and only the download runs outside.
 
 It never runs in the project's repository, where a program of the sandbox can write: it goes into a new, empty one of mentat's own, from
 the address that the remote had before the shell started. So no hook, setting, submodule or filter of the project counts in it.
 Then the sandbox gets that copy, and git takes the commits over and merges them in there. Any program in the sandbox can ask
-for this: all that it gets is what the project's trusted sites have in the project's own repository anyway."""
+for this: all that it gets is what the project's trusted sites have in the project's own repository anyway.
+
+A push goes the way of the push button (pushing.py): the page asks the person, and mentat itself looks up what goes where."""
 from __future__ import annotations
 
 import contextlib
@@ -16,10 +18,12 @@ import select
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from . import approvals, pushing, sietch, signin, sites
@@ -59,7 +63,9 @@ class Project:
 class Door:
     """Where the wrapper asks: a socket in the sandbox's own folder. One download at a time."""
 
-    def __init__(self, folders: list[Path]):
+    def __init__(self, folders: list[Path], push: Callable[[Path, int, Callable[[], bool]], str]):
+        """`push`: asks the person and pushes from this folder, for this process group and as long as someone waits for it. What to say then, ValueError: why not."""
+        self._push = push
         self.projects = {f.resolve(): Project(f) for f in folders}
         self.at = os.path.join(approvals._sandbox_tmp(), sietch.DOOR + secrets.token_hex(4))
         self._gave: list[str] = []
@@ -108,6 +114,11 @@ class Door:
         project = self.projects.get(Path(str(folder)))
         if not project or not project.was or pushing.mark(project.at) != project.was:
             raise Refused(f"mentat signs in only for the open project's own repository. For others {pushing.OWN}")
+        if m.get("push") is True:
+            try:
+                return _tell(asks, done=self._push(project.at, _group(asks), lambda: not select.select([asks], [], [], 0)[0]))
+            except pushing.Nothing as e:
+                return _tell(asks, done=str(e))
         if not names or len(names) > 20 or len(refs) > 20 or not all(isinstance(r, str) for r in refs):
             raise Refused(pushing.OWN)
         for name in names:
@@ -131,6 +142,15 @@ class Door:
             _tell(asks, got=into)
         finally:
             shutil.rmtree(top, True)
+
+
+def _group(asks: socket.socket) -> int:
+    """The process group of the one who asks, as seen from here. 0: gone."""
+    pid = struct.unpack("3i", asks.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
+    try:
+        return os.getpgid(pid) if pid else 0
+    except OSError:
+        return 0
 
 
 class Refused(ValueError):

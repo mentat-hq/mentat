@@ -316,6 +316,12 @@ class Program:
         """The process that leads the terminal."""
         return struct.unpack("i", fcntl.ioctl(self.fd, TIOCGSID, bytes(4)))[0]
 
+    def front(self) -> int:
+        """The process group that has the keyboard, 0 for none."""
+        with self._more, contextlib.suppress(OSError):
+            return os.tcgetpgrp(self.fd) if self.fd >= 0 else 0
+        return 0
+
     def folder(self) -> tuple[Path, Path] | tuple[()]:
         """Where the shell is, and which of its folders that is in. () for elsewhere."""
         with self._more, contextlib.suppress(OSError):
@@ -349,7 +355,8 @@ class Terminal:
         self._line = ""  # the last one that the page asked about
         self._last_shown = 0.0
         self._gits: dict[Path, tuple] = {}  # the projects with a place to push to, as they were before the shell
-        self._push: tuple[str, pushing.Push] | None = None  # what the page asks the person about, and the question's own number
+        self._push: tuple[str, pushing.Push, queue.SimpleQueue | None] | None = None  # what the page asks the person about, the question's own number, and where a typed push waits
+        self._entered, self._keys = False, 0  # Enter was the last key, and no typed push has asked since. How often keys came
         self._looking = self._sending = False
         self._door: typedgit.Door | None = None  # where a typed `git fetch` asks
 
@@ -367,6 +374,8 @@ class Terminal:
                 if (n := _number(m, "n", 1, 1 << 53)) and n > self._typed:  # the same one twice types once
                     self._typed = n
                     now.settled()
+                    self._entered = m["text"][-1:] in ("\r", "\n") or self._entered and m["text"].startswith("\x1b")  # xterm's own answers
+                    self._keys += not m["text"].startswith("\x1b")
                     if not now.type(m["text"]):
                         self.host.notice("term", "warn", "The terminal doesn't read what you type right now.")
             elif kind == "term_size" and (rows := _number(m, "rows", 2, 500)) and (cols := _number(m, "cols", 2, 500)):
@@ -377,15 +386,17 @@ class Terminal:
                 self._line = line
                 self.host._jobs.submit(self._suggest, now, line)
             elif kind == "term_push" and self._gits and not self._looking:
-                asked, self._push = self._push, None
-                if self._sending:
+                sends, asked = self._sending, self._withdraw(m.get("yes"))
+                if sends:
                     self._note(now, "A push is under way.")
                 elif m.get("yes") is None:
                     self._looking = True
                     self.host._jobs.submit(self._look, now)
-                elif asked and m["yes"] == asked[0]:
+                elif asked and m["yes"] == asked[0] and not asked[2]:
                     self._sending = True
                     self.host._jobs.submit(self._send, now, asked[1], self._gits.get(asked[1].at, ()))
+                elif not asked and m["yes"]:
+                    self._note(now, "Nothing pushed: nobody waits for that question any more.")
             elif kind == "term_close":
                 runs, _ = self._running()
                 if runs and m.get("sure") is not True:
@@ -407,15 +418,72 @@ class Terminal:
         words, first = shell(login=detect_os() == "wsl")
         self._kept.clear()
         self._typed, self._much, self._hides, self._last_shown = 0, 0, False, time.monotonic()
-        self._push, self._gits = None, {f: was for f in host.folders if (was := pushing.mark(f)) and sites.remotes(f)}
+        self._withdraw()
+        self._entered, self._gits = False, {f: was for f in host.folders if (was := pushing.mark(f)) and sites.remotes(f)}
         self._door, env = None, {}
         with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):  # without it git works as far as the sandbox lets it
-            self._door = typedgit.Door(list(host.folders)) if self._gits else None
+            self._door = typedgit.Door(list(host.folders), self._typed_push) if self._gits else None
         if self._door:
             env = {"MENTAT_DOOR": self._door.at, "MENTAT_GUARD": str(approvals._GUARD), "MENTAT_PYTHON": os.path.realpath(sys.executable)}
         self.shell = mine = Program("terminal", words, list(host.folders), lambda t: self._out(mine, t), lambda w: self._over(mine, w), rows, cols, first, self._alone, env)
         self.show()
         mine.thread.start()
+
+    def _withdraw(self, yes: object = "") -> tuple | None:
+        """Takes the question back, and answers a typed push that waits for it."""
+        asked, self._push = self._push, None
+        if asked and asked[2]:
+            self._sending = yes == asked[0]
+            asked[2].put(self._sending)
+        return asked
+
+    def _ask(self, push: pushing.Push, waits: queue.SimpleQueue | None = None) -> None:
+        self._push = secrets.token_hex(8), push, waits
+        self.host.publish({"type": "term_push", "text": push.text, "id": self._push[0], "calm": push.calm})
+
+    def _typed_push(self, at: Path, group: int, waited: Callable[[], bool]) -> str:
+        """`git push`, typed (typedgit.py): the button's question. One for each Enter, so that no script can ask again and again, only
+        for what has this terminal's keyboard, and not once the person types on: the question would take the keys."""
+        with self.lock:
+            if not (was := self._gits.get(at, ())):
+                raise typedgit.Refused(pushing.OWN)
+            if self._looking or self._sending or self._push:
+                raise ValueError("a push is under way or asked about")
+            if not self._entered or not self.shell or self.shell.ending or not group or self.shell.front() != group:
+                raise ValueError("this isn't a push that you just typed: type git push by itself")
+            self._entered, self._looking, keys, answer = False, True, self._keys, queue.SimpleQueue()
+        push, yes, asked = None, None, False
+        try:
+            push = pushing.look(at, was)
+        except pushing.NoSite as e:
+            raise typedgit.Refused(str(e)) from None
+        finally:
+            with self.lock:
+                self._looking = False
+                if asked := bool(push) and keys == self._keys:
+                    self._ask(push, answer)
+        if not asked:
+            raise ValueError("you typed on, so it didn't ask. Type git push again")
+        while yes is None:
+            with contextlib.suppress(queue.Empty):
+                yes = answer.get(timeout=0.2)
+            if yes is None and not waited():
+                with self.lock:
+                    if self._push and self._push[2] is answer:
+                        self._withdraw()
+        if not yes:
+            raise ValueError("not pushed")
+        said = "Not pushed: something went wrong in mentat."
+        try:
+            said = pushing.send(push, was)
+        except ValueError as e:
+            said = _why("Not pushed", e)
+            raise
+        finally:
+            self._sending = False
+            if not waited():
+                self.host.notice("push", "info" if said.startswith("Pushed") else "warn", said)
+        return said
 
     def _look(self, of: Program) -> None:
         """What a push from the project that the shell is in would send: the page asks the person."""
@@ -425,8 +493,7 @@ class Terminal:
             push = pushing.look(at, self._gits.get(at, ()))
             with self.lock:
                 if of is self.shell and of is not self._left:
-                    self._push = secrets.token_hex(8), push
-                    self.host.publish({"type": "term_push", "text": push.text, "id": self._push[0], "calm": push.calm})
+                    self._ask(push)
         except Exception as e:  # noqa: BLE001 - the person waits for a word
             self._note(of, _why("Nothing pushed", e))
         finally:
@@ -463,6 +530,8 @@ class Terminal:
         """To a page that has just loaded, or asks again: the shell with its last output."""
         with self.lock:
             if (now := self.shell) and now is not self._left:
+                if self._push and self._push[2]:
+                    self._withdraw()  # a page that has just loaded doesn't show the question
                 text = "".join(self._kept)
                 if len(text) >= KEPT:
                     text = text[text.find("\n") + 1:]

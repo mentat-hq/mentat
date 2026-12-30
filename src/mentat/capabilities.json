@@ -365,7 +365,7 @@
    ],
    "ui": [],
    "exempt": "cli-only",
-   "reason": "for the terminal and other agents; a chart in mentat's page isn't built yet"
+   "reason": "in the chat a worker asks the same by itself (erg/tool.py); a chart in mentat's page isn't built yet"
   },
   {
    "id": "loops",

@@ -1,4 +1,4 @@
-"""`git fetch` and `git pull` in the page's terminal, started by `git` beside this file. It runs in the sandbox: mentat (typedgit.py) downloads
+"""`git fetch`, `git pull` and `git push` in the page's terminal, started by `git` beside this file. It runs in the sandbox: mentat (typedgit.py) downloads
 what is new with the person's sign-in, then git itself fetches from that copy here, by way of `git-remote-mentat`."""
 import fnmatch
 import json
@@ -16,6 +16,7 @@ WITH_WORD = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-pre
 TAKES_WORD = {"-j", "--jobs", "-s", "--strategy", "-X", "--strategy-option", "-o", "--server-option", "--depth", "--negotiation-tip", "--refmap",
               "--shallow-since", "--shallow-exclude", "--deepen", "--upload-pack", "--filter", "--cleanup"}
 NOT_HERE = re.compile(r"--(unshallow|deepen|update-shallow|upload-pack|stdin|multiple|refmap|git-dir|work-tree|bare|namespace)(=.*)?")
+PUSHES = {"-u", "--set-upstream", "-q", "--quiet", "-v", "--verbose", "--progress", "--no-progress"}
 TAGS = re.compile(r"--tags|-[46afknpquv]*t[46afknpqtuv]*")
 
 
@@ -68,6 +69,17 @@ def wants(git, options, words, pulls):
     return {"folder": os.path.realpath(ask("rev-parse", "--show-toplevel")), "remotes": remotes, "refs": refs, "usual": usual, "tags": any(TAGS.fullmatch(w) for w in words)}
 
 
+def pushes(git, options, words):
+    """The push of the branch that is checked out to its usual place, which is all that mentat does. A sentence for any other."""
+    ask = lambda *a: subprocess.run([git, *a], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout.strip()
+    named, branch = [w for w in words if not w.startswith("-")], ask("symbolic-ref", "-q", "--short", "HEAD")
+    remote = ask("for-each-ref", "--format=%(push:remotename)", f"refs/heads/{branch}") or "origin"
+    same = {f"{a}{b}" for a in ("HEAD", "@", branch) for b in ("", f":{branch}", f":refs/heads/{branch}")}
+    if options or not {w for w in words if w.startswith("-")} <= PUSHES or len(named) > 2 or named[:1] not in ([], [remote]) or named[1:] and named[1] not in same:
+        return "mentat pushes the checked out branch, without other options. For this one use your own terminal"
+    return {"folder": os.path.realpath(ask("rev-parse", "--show-toplevel")), "push": True, "remotes": [], "refs": []}
+
+
 def main(args):
     door = os.environ.pop("MENTAT_DOOR", "")  # what git starts from here asks nobody
     path = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d and os.path.abspath(d) != HERE]
@@ -78,11 +90,11 @@ def main(args):
     i = 0
     while i < len(args) and args[i].startswith("-"):
         i += 2 if args[i] in WITH_WORD else 1
-    if args[i] not in ("fetch", "pull"):  # an alias for one of them
+    if args[i] not in ("fetch", "pull", "push"):  # an alias for one of them
         alias = subprocess.run([git, *args[:i], "config", "--get", f"alias.{args[i]}"], stdout=subprocess.PIPE, text=True).stdout
         args = [*args[:i], *shlex.split(alias), *args[i + 1:]]
     options, words, why = args[:i], args[i + 1:], OWN
-    asks = wants(git, options, words, args[i] == "pull")
+    asks = pushes(git, options, words) if args[i] == "push" else wants(git, options, words, args[i] == "pull")
     if isinstance(asks, str):
         why = asks
         if "LFS" in why:
@@ -100,6 +112,9 @@ def main(args):
                         sys.stderr.flush()
                     elif "got" in m:
                         return take(git, args, asks["folder"], m["got"], path)
+                    elif "done" in m:
+                        say(m["done"] + (" The upstream isn't saved, since git's settings are closed here." if {"-u", "--set-upstream"} & {*words} else ""))
+                        return 0
                     elif "failed" in m:
                         say(m["failed"])
                         return 128
