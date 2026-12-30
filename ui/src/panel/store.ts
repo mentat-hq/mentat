@@ -59,7 +59,7 @@ export type Item = Fresh & (UserItem | ReplyItem
   | { k: "card"; id: number; ev: CardEvent; waits: Waits; state: CardState; answer: string }
   | { k: "confirm"; id: number; ev: Ev<"edit_confirm">; cancelled: boolean }
   | { k: "head"; id: number; title: string; ask: number }
-  | { k: "foot"; id: number; text: string; cls: string; acts: ActsSummary | null }
+  | { k: "foot"; id: number; text: string; cls: string; acts: ActsSummary | null; mid: string }  // mid: the message that began the run
   | { k: "mode"; id: number; text: string; handsOff: boolean; folders: string[] }
   | { k: "secret"; id: number; found: Secret[]; more: number }
   | { k: "rewound"; id: number; text: string }
@@ -67,6 +67,9 @@ export type Item = Fresh & (UserItem | ReplyItem
 export type NewItem = Item extends infer I ? I extends Item ? Omit<I, "id"> : never : never;
 
 export interface Queued { id: number; text: string; images: string[]; mode: "steer" | "after"; sent: boolean }
+
+/** What a run changed, for the button behind its "Done": undone of files can come again. why: nothing is there to undo. */
+export interface RunFiles { files: number; undone: number; added: number; removed: number; why: string }
 
 export interface State {
   now: number;           // the clock that ticking times are drawn from
@@ -81,6 +84,7 @@ export interface State {
   curAction: string; stall: string;
   queuedTasks: Queued[]; queuePaused: boolean;
   shownDiff: string;  // the waiting change that is open beside the chat
+  runs: Record<string, RunFiles>; shownRun: string;  // by the message that began them; the one that is open beside the chat
   quote: string; pendingImages: string[];
   drafting: boolean;  // the input box holds something to send
   modelName: string; ctxTotal: number; ctxEstimate: number; ctxUsed: number;
@@ -97,7 +101,7 @@ export const [s, set] = createStore<State>({
   pop: null,
   live: { action: "Thinking", label: "", detail: false, time: "", needs: false, play: "" },
   curAction: "Thinking", stall: "",
-  queuedTasks: [], queuePaused: false, shownDiff: "",
+  queuedTasks: [], queuePaused: false, shownDiff: "", runs: {}, shownRun: "",
   quote: "", pendingImages: [], drafting: false,
   modelName: "", ctxTotal: 32768, ctxEstimate: 0, ctxUsed: 0,
   pastChats: [], chatNow: null,

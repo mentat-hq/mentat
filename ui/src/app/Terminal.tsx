@@ -9,6 +9,7 @@ import { GhBox, isGhCard } from "./GhBox";
 import { FileIcon } from "./fileicons";
 import { column } from "./Files";
 import { hear, packed, post } from "./host";
+import { closeRun } from "./RunPage";
 
 const PIECE = 64_000, UNSEEN = 64_000;  // characters in one message; characters drawn that mentat isn't told about yet
 const SHOWN = "mentat-terminal";
@@ -35,6 +36,7 @@ const say = (now: Partial<ReturnType<typeof says>>): void => { setSays((was) => 
 
 function turn(on: boolean): void {
   const had = inTerminal();
+  if (on) closeRun(false);
   setShown(on); flush();
   sessionStorage.setItem(SHOWN, on ? "1" : "0");
   column();

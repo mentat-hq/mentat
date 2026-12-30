@@ -93,6 +93,8 @@ class RequestInChat:
             self.entry["cp_end"] = end      # with "cp" what this run changed, for runcommits.py
             if (wt := self.orchestrator.worktree) and worktree.dirty(wt):
                 self.entry["cp_left"] = True    # it ended with changes that no undo point holds yet
+            elif not self.entry["cp"] and end == getattr(wt, "base", None):
+                self.entry["cp_end"] = ""       # a new worktree that it left as it was
         self.agent.messages.append(report)
         # By id only: without one the panel would mark the last message, maybe a newer one.
         # A run that didn't finish loses its "working on it".
