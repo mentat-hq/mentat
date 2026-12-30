@@ -372,7 +372,8 @@
   {
    "id": "chart",
    "cli": [
-    "chart"
+    "chart",
+    "chart --demo"
    ],
    "ui": [],
    "exempt": "cli-only",
