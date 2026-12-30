@@ -493,3 +493,38 @@ def test_a_folder_that_became_a_cache_one_command_before(session, root):
     assert "old/new can't be put back" in said
     (root / "old/new").unlink()
     assert look(root) == was
+
+
+def test_a_run_is_shown_goes_back_in_part_and_comes_again_after_a_restart(session, root, tmp_path):
+    turn(session, edit("a.txt", "new\n"), command())
+    first = look(root)
+    messages = [m for m in again(root, tmp_path).agent.messages if "steps" in m]
+    got = runsteps.seen(root, messages)
+    rows = {f["path"]: f for f in got["files"]}
+    assert not got["gap"] and {f["at"] for f in got["files"]} == {"now"}
+    assert {p: f["state"] for p, f in rows.items()} == {"a.txt": "edited", "data.bin": "edited", "gone.txt": "deleted",
+                                                        "new/deep/f": "new", "old/x": "deleted", "old/y": "deleted"}
+    assert (rows["a.txt"]["added"], rows["a.txt"]["removed"]) == (1, 1) and "+new\n" in rows["a.txt"]["diff"]
+    assert rows["data.bin"]["diff"] is None and rows["data.bin"]["sizes"] == [11, 256]
+    done = runsteps.move(root, messages, ["gone.txt", "old/x"])
+    assert done.done == ["gone.txt", "old/x"] and not (root / "old/y").exists() and (root / "a.txt").read_text() == "new\n"
+    assert {f["path"] for f in runsteps.seen(root, messages)["files"] if f["at"] == "was"} == {"gone.txt", "old/x"}
+    runsteps.move(root, messages, ["gone.txt", "old/x"], forward=True)
+    assert look(root) == first
+
+
+def test_a_run_with_a_step_that_was_not_kept_says_so(root):
+    assert runsteps.seen(root, [{"steps": [[]]}, {}]) == {"files": [], "gap": True}
+    assert not runsteps.move(root, [{"steps": [[1]]}], ["a.txt"]).done
+
+
+def test_a_big_file_leaves_room_for_the_others_and_lines_end_as_in_git(root, monkeypatch):
+    monkeypatch.setattr(runsteps, "TEXT", 50)
+    monkeypatch.setattr(runsteps, "ALL_TEXT", 90)
+    (root / "z.txt").write_text("1\n")
+    a = undostore.Store(root).take()
+    (root / "a.txt").write_text("x" * 60)
+    (root / "z.txt").write_text("1\x0c2\u20283\n")
+    b = undostore.Store(root).take()
+    rows = {f["path"]: f for f in runsteps.seen(root, [{"steps": [[a, b]]}])["files"]}
+    assert rows["a.txt"]["diff"] is None and (rows["z.txt"]["added"], rows["z.txt"]["removed"]) == (1, 1)

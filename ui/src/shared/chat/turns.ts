@@ -1,18 +1,17 @@
 import { lessMotion } from "../dom";
 
-// While mentat works, the live line's logo now and then trims to </> and turns back: on a new phase or tool, or after a
-// long quiet stretch. One short play each time: an endless one would keep the page drawing, rests included, beside the model.
-const FIRST_TURN = 3000, STEP_TURN = 8000, QUIET_TURN = 20000;  // ms
+// While mentat works, the live line's logo trims to </> and turns back about every 3 seconds, steps or not. Each turn is a
+// short play of its own: an endless one could not start from where the pulse is, nor end at once for a question or Stop.
+const FIRST_TURN = 1000, NEXT_TURN = 2500;  // ms; under 3 s, so that the clock's third tick is never a moment too early
 export const WORK_TURN = 1450;  // ms; the play (1.4 s) has ended
 
-export interface Turns { last: number; act: string }
+export interface Turns { last: number }
 
 /** Is it time for a turn? Called with every change and every second; `free`: the logo plays nothing and nobody is waited for. */
-export function turnDue(t: Turns, act: string, start: number, free: boolean): boolean {
-  const now = Date.now(), changed = act !== t.act;
-  t.act = act;
+export function turnDue(t: Turns, start: number, free: boolean): boolean {
+  const now = Date.now();
   if (!free || document.hidden || lessMotion()) return false;
-  if (t.last ? now - t.last < (changed ? STEP_TURN : QUIET_TURN) : now - start < FIRST_TURN) return false;
+  if (now - (t.last || start) < (t.last ? NEXT_TURN : FIRST_TURN)) return false;
   t.last = now;
   return true;
 }

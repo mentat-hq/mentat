@@ -458,3 +458,140 @@ def test_folders_too_deep_are_refused(at, store):
     with pytest.raises(Refused, match="too deep"):
         store.take()
     subprocess.run(["rm", "-rf", at], check=True)
+
+
+def _change(root, some, rng):
+    for p in some:
+        f = root / p
+        if f.exists() and rng.random() < 0.4:
+            f.unlink()
+            if f.parent != root and not any(f.parent.iterdir()):
+                f.parent.rmdir()
+        else:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(rng.randbytes(8))
+
+
+def _files(root, paths):
+    return {p: (root / p).read_bytes() if (root / p).is_file() else None for p in paths}
+
+
+def test_a_run_goes_back_and_comes_again_file_by_file(at, tmp_path):
+    """Random runs of several steps: chosen files alone move, both ways, and what someone changed after the run stays."""
+    rng = random.Random(11)
+    for n in range(60):
+        root, kept = at / str(n), tmp_path / f"kept{n}"
+        root.mkdir()
+        dirs = ["", "d/", "d/e/", "f/"]
+        paths = [d + x for d in dirs for x in "abc"]
+
+        _change(root, rng.sample(paths, 6), rng)
+        s, steps, before = Store(root, kept), [], _files(root, paths)
+        for _ in range(3):
+            a = s.take()
+            _change(root, rng.sample(paths, 3), rng)
+            steps.append((a, s.take()))
+        after = _files(root, paths)
+        rows = {r.path: r for r in s.rows(steps, 10_000) if r.path in paths}
+        assert rows.keys() == {p for p in paths if before[p] != after[p]}
+        assert all(r.at == "now" and (r.was, r.now) == (before[p], after[p]) for p, r in rows.items())
+        if not rows:
+            continue
+        theirs = rng.choice(sorted(rows))
+        (root / theirs).parent.mkdir(parents=True, exist_ok=True)
+        (root / theirs).write_bytes(b"theirs")
+        only = {p for p in rows if rng.random() < 0.6} | {theirs}
+        want = {p: b"theirs" if p == theirs else before[p] if p in only else after[p] for p in paths}
+        got = s.move(steps, only)
+        assert _files(root, paths) == want and got.kept == [theirs] and got.done == sorted(only - {theirs})
+        assert {r.path: r.at for r in s.rows(steps) if r.path in paths} == {
+            p: "other" if p == theirs else "was" if p in only else "now" for p in rows}
+        got = s.move(steps, only, forward=True)
+        assert _files(root, paths) == {**after, theirs: b"theirs"} and got.kept == [theirs]
+
+
+def test_a_run_writes_only_the_files_on_its_list(at, store):
+    (at / "a").write_text("1")
+    (at / "mine").write_text("1")
+    a = store.take()
+    (at / "a").write_text("2")
+    b = store.take()
+    (at / "mine").write_text("2")
+    got = store.move([(a, b)], {"a", "mine", "../out", "/etc/passwd", ""})
+    assert (got.done, got.kept, got.unsaved) == (["a"], [], [])
+    assert (at / "mine").read_text() == "2" and (at / "a").read_text() == "1"
+
+
+def test_a_file_changed_between_two_steps_of_a_run_stays(at, store):
+    (at / "a").write_text("1")
+    steps = []
+    for text in "24":
+        a = store.take()
+        (at / "a").write_text(text)
+        steps.append((a, store.take()))
+        (at / "a").write_text("3") if text == "2" else None
+    assert [r.at for r in store.rows(steps)] == ["other"]
+    assert store.move(steps, {"a"}).kept == ["a"] and (at / "a").read_text() == "4"
+
+
+def test_a_folder_goes_back_with_its_files_and_stays_with_someone_elses(at, store):
+    a = store.take()
+    (at / "new").mkdir()
+    (at / "new" / "f").write_text("f")
+    (at / "empty").mkdir()
+    b = store.take()
+    assert [(r.path, r.state) for r in store.rows([(a, b)])] == [("empty", "new"), ("new/f", "new")]
+    (at / "new" / "mine").write_text("mine")
+    got = store.move([(a, b)], {"new/f"})
+    assert (got.done, got.kept) == (["new/f"], []) and [p.name for p in at.rglob("*")].count("mine") == 1
+    (at / "new" / "mine").unlink()
+    store.move([(a, b)], {"new/f", "empty"})
+    assert not list(at.iterdir())
+    store.move([(a, b)], {"new/f"}, forward=True)
+    assert (at / "new" / "f").read_text() == "f" and not (at / "empty").exists()
+
+
+@pytest.mark.parametrize("link", [False, True])
+def test_a_file_that_became_a_folder_and_a_folder_that_became_a_file_go_back_whole(at, store, link):
+    def folder():
+        (at / "p" / "sub").mkdir(parents=True)
+        (at / "p" / "sub" / "in").write_text("in")
+        (at / "p" / "top").write_text("top")
+    (at / "p").symlink_to("nowhere") if link else (at / "p").write_text("file")
+    file, a = look(at), store.take()
+    (at / "p").unlink()
+    folder()
+    full, b = look(at), store.take()
+    for steps, was, now in (([(a, b)], file, full), ([(b, a)], full, file)):
+        if look(at) != now:
+            store.move([(a, b)], {"p"})
+        got = store.move(steps, {"p"})
+        assert look(at) == was and got.done == ["p"] and not got.kept
+        store.move(steps, {"p"}, forward=True)
+        assert look(at) == now
+
+
+def test_a_folders_rights_are_a_row_of_their_own(at, store):
+    (at / "d").mkdir(mode=0o755)
+    (at / "d" / "a").write_text("1")
+    a = store.take()
+    (at / "d" / "a").write_text("2")
+    (at / "d").chmod(0o700)
+    b = store.take()
+    assert [(r.path, r.state) for r in store.rows([(a, b)])] == [("d", "edited"), ("d/a", "edited")]
+    store.move([(a, b)], {"d/a"})
+    assert (at / "d").stat().st_mode & 0o777 == 0o700 and (at / "d" / "a").read_text() == "1"
+    store.move([(a, b)], {"d/a"}, forward=True)
+    store.move([(a, b)], {"d"})
+    assert (at / "d").stat().st_mode & 0o777 == 0o755 and (at / "d" / "a").read_text() == "2"
+
+
+def test_what_is_too_big_is_named_and_left_alone(at, store, monkeypatch):
+    monkeypatch.setattr(undostore, "MOST_FILE", 10)
+    (at / "a").write_text("1")
+    a = store.take()
+    (at / "a").write_text("x" * 20)
+    b = store.take()
+    assert [(r.path, r.at) for r in store.rows([(a, b)], 100)] == [("a", "big")]
+    got = store.move([(a, b)], {"a"})
+    assert got.unsaved == ["a"] and not got.done and (at / "a").stat().st_size == 20

@@ -5605,15 +5605,13 @@
   }
 
   // src/shared/chat/turns.ts
-  var FIRST_TURN = 3e3;
-  var STEP_TURN = 8e3;
-  var QUIET_TURN = 2e4;
+  var FIRST_TURN = 1e3;
+  var NEXT_TURN = 2500;
   var WORK_TURN = 1450;
-  function turnDue(t, act2, start, free2) {
-    const now3 = Date.now(), changed = act2 !== t.act;
-    t.act = act2;
+  function turnDue(t, start, free2) {
+    const now3 = Date.now();
     if (!free2 || document.hidden || lessMotion()) return false;
-    if (t.last ? now3 - t.last < (changed ? STEP_TURN : QUIET_TURN) : now3 - start < FIRST_TURN) return false;
+    if (now3 - (t.last || start) < (t.last ? NEXT_TURN : FIRST_TURN)) return false;
     t.last = now3;
     return true;
   }
@@ -6584,10 +6582,7 @@
         workTurn2();
       }
     }, 1e3);
-    const turns2 = {
-      last: 0,
-      act: ""
-    };
+    const turns2 = { last: 0 };
     let playTimer2 = 0;
     function play2(next) {
       clearTimeout(playTimer2);
@@ -6598,7 +6593,7 @@
     }
     function workTurn2() {
       if (!opts.standalone) return;
-      const rest2 = !s3.live.on || s3.meta?.status === "needs", due = turnDue(turns2, s3.live.act, s3.meta?.start || 0, !rest2 && !s3.live.play);
+      const rest2 = !s3.live.on || s3.meta?.status === "needs", due = turnDue(turns2, s3.meta?.start || 0, !rest2 && !s3.live.play);
       if (rest2 && s3.live.play) play2("");
       if (!due) return;
       play2("work");
@@ -7363,12 +7358,9 @@
       playTimer = window.setTimeout(() => setPlay(""), READY);
     } else setPlay("");
   }
-  var turns = {
-    last: 0,
-    act: ""
-  };
-  function workTurn(act2, rest2) {
-    const due = turnDue(turns, act2, v.runStart, !rest2 && !play);
+  var turns = { last: 0 };
+  function workTurn(rest2) {
+    const due = turnDue(turns, v.runStart, !rest2 && !play);
     if (rest2 && play === "work") setPlay("");
     if (!due) return;
     setPlay("work");
@@ -7379,7 +7371,6 @@
     lastProgress = null;
     lastProgressAt = 0;
     turns.last = 0;
-    turns.act = "";
     v.curPhase = "";
     v.toolCmd = "";
     put2((x) => {
@@ -7469,7 +7460,7 @@
     }
     const stale = s.stopping ? "" : staleNote();
     if (stale) say2([detail ? label : "", stale].filter(Boolean).join(" · "));
-    workTurn(action2, needs2 || s.stopping || v.curPhase === "loading");
+    workTurn(needs2 || s.stopping || v.curPhase === "loading");
     modelLoading(v.curPhase === "loading" && !needs2 && !s.stopping, v.curPhase !== "reading" && !needs2 && !s.stopping);
     const time = fmtElapsed(Math.max(1, Math.round((Date.now() - (v.runStart || Date.now())) / 1e3)));
     put2((x) => {
@@ -7693,7 +7684,6 @@
   var [w, setW] = createStore2({
     ghost: false,
     note: null,
-    height: "",
     width: ""
   });
   function set2(change2) {
@@ -7706,10 +7696,9 @@
   var box;
   var sub;
   function hold() {
-    if (!box || !sub || w.height) return;
-    const height = sub.offsetHeight + "px", width = getComputedStyle(box).flexDirection === "row" ? sub.getBoundingClientRect().width + "px" : "";
+    if (!sub || w.width || getComputedStyle(sub).position === "absolute") return;
+    const width = sub.getBoundingClientRect().width + "px";
     set2((x) => {
-      x.height = height;
       x.width = width;
     });
   }
@@ -7760,20 +7749,20 @@
     effect2(() => {
       return {
         e: !!w.ghost,
-        t: !!w.note,
-        a: !!w.note?.handsOff,
-        o: w.note ? "status" : void 0,
-        i: w.note?.folders.join("\n") || void 0,
-        n: w.height || void 0,
+        t: !!(!w.ghost && !w.note),
+        a: !!w.note,
+        o: !!w.note?.handsOff,
+        i: w.note ? "status" : void 0,
+        n: w.note?.folders.join("\n") || void 0,
         s: w.width || void 0
       };
     }, ({ e, t, a, o, i, n, s: s3 }, _p$) => {
       e !== _p$?.e && _el$2.classList.toggle("ghost", e);
-      t !== _p$?.t && _el$7.classList.toggle("note", t);
-      a !== _p$?.a && _el$7.classList.toggle("hands-off", a);
-      o !== _p$?.o && setAttribute(_el$7, "role", o);
-      i !== _p$?.i && setAttribute(_el$7, "data-tip", i);
-      n !== _p$?.n && setStyleProperty(_el$7, "min-height", n);
+      t !== _p$?.t && _el$7.classList.toggle("tag", t);
+      a !== _p$?.a && _el$7.classList.toggle("note", a);
+      o !== _p$?.o && _el$7.classList.toggle("hands-off", o);
+      i !== _p$?.i && setAttribute(_el$7, "role", i);
+      n !== _p$?.n && setAttribute(_el$7, "data-tip", n);
       s3 !== _p$?.s && setStyleProperty(_el$7, "--sub-w", s3);
     });
     return _el$2;
@@ -7789,7 +7778,7 @@
       set2((x) => {
         x.ghost = s.incognito;
         x.note = null;
-        x.height = x.width = "";
+        x.width = "";
       });
       setFreshChat(0);
       put2((x) => {
@@ -7873,7 +7862,7 @@
   }
   function pinWelcome() {
     set2((x) => {
-      if (!x.note) x.height = x.width = "";
+      if (!x.note) x.width = "";
     });
   }
   function mountWelcome() {

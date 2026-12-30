@@ -54,9 +54,9 @@ function modelLoading(on: boolean, ready: boolean): void {
   } else setPlay("");
 }
 
-const turns: Turns = { last: 0, act: "" };
-function workTurn(act: string, rest: boolean): void {
-  const due = turnDue(turns, act, v.runStart, !rest && !play);
+const turns: Turns = { last: 0 };
+function workTurn(rest: boolean): void {
+  const due = turnDue(turns, v.runStart, !rest && !play);
   if (rest && play === "work") setPlay("");
   if (!due) return;
   setPlay("work");
@@ -67,7 +67,7 @@ function workTurn(act: string, rest: boolean): void {
 export function startLive(): void {
   v.runStart = v.lastEventAt = Date.now();
   lastProgress = null; lastProgressAt = 0;
-  turns.last = 0; turns.act = "";
+  turns.last = 0;
   v.curPhase = ""; v.toolCmd = "";
   put((x) => { x.curAction = "Thinking"; x.live = { action: "Thinking", label: pickQuote(), detail: false, time: "", needs: false, play }; });
 }
@@ -128,7 +128,7 @@ export function renderLive(): void {
   }
   const stale = s.stopping ? "" : staleNote();
   if (stale) say([detail ? label : "", stale].filter(Boolean).join(" · "));
-  workTurn(action, needs || s.stopping || v.curPhase === "loading");  // first: ending a turn clears the timer they share
+  workTurn(needs || s.stopping || v.curPhase === "loading");  // first: ending a turn clears the timer they share
   // "reading" after "loading" is a new request, not a model that is ready.
   modelLoading(v.curPhase === "loading" && !needs && !s.stopping, v.curPhase !== "reading" && !needs && !s.stopping);
   const time = fmtElapsed(Math.max(1, Math.round((Date.now() - (v.runStart || Date.now())) / 1000)));
