@@ -19,7 +19,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -603,7 +603,7 @@ class Workspace:
     tests_ok_in: dict = field(default_factory=dict)  # {project: its _last_edit when its tests last passed}, in a folder of projects
     edit_reverts: list = field(default_factory=list)  # [{path, why}] edits the harness undid in this task
     steps: runsteps.Steps | None = None     # the files before and after each step of this run
-    before_change: "Callable[[], None] | None" = None     # called right before each step that may change files
+    before_change: Callable[[], None] | None = None     # called right before each step that may change files
 
     def final_checks(self, project: str = "") -> dict:
         """Only checks from the current edit epoch (plus any checks injected without an epoch). Of one project: its own
