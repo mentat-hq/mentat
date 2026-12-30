@@ -12,6 +12,13 @@ P = runpy.run_path(str(Path(__file__).parent.parent / "bench/ladder/chart-spec.p
 LOTS = P["FILES"]["lots.csv"]
 
 
+def test_the_plan_starts_as_a_lone_file_on_a_rented_card(monkeypatch):
+    monkeypatch.chdir(Path(__file__).parent.parent)
+    monkeypatch.setattr(sys, "path", [*sys.path])
+    source = Path("bench/ladder/chart-spec.py").read_text()
+    exec(compile(source, "plan", "exec"), {"__file__": "/root/ladder-plan.py", "__name__": "plan"})  # noqa: S102 - no folders above it
+
+
 def one(answer):
     """A description that this answer accepts."""
     return {"ask": "Which one?"} if answer == "ask" else {k: v[0] if isinstance(v, tuple) else v for k, v in answer.items() if k != "where" or v}
