@@ -61,7 +61,7 @@ class Door:
 
     def __init__(self, folders: list[Path]):
         self.projects = {f.resolve(): Project(f) for f in folders}
-        self.at = os.path.join(approvals._sandbox_tmp(), f"git-{secrets.token_hex(4)}")
+        self.at = os.path.join(approvals._sandbox_tmp(), sietch.DOOR + secrets.token_hex(4))
         self._gave: list[str] = []
         self._socket = socket.socket(socket.AF_UNIX)
         folder = os.open(os.path.dirname(self.at), os.O_PATH)

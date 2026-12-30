@@ -46,6 +46,18 @@ def shop(place, tmp_path):  # noqa: F811
     place.door.close()
 
 
+def test_the_door_is_no_secret_that_the_sandbox_covers(tmp_path, monkeypatch):
+    """Else each terminal that opens or closes ends what runs, where the home folder is in /tmp."""
+    door = typedgit.Door([])
+    try:
+        assert not sietch.secrets_in(Path(door.at).parent)
+        with socket.socket(socket.AF_UNIX) as s:
+            monkeypatch.chdir(tmp_path), s.bind("other")
+            assert sietch.secrets_in(tmp_path) == [tmp_path / "other"]
+    finally:
+        door.close()
+
+
 def left():
     return [x for top in (*typedgit._OWN, approvals._sandbox_tmp()) for x in os.listdir(top) if x.startswith(("tmp", "got-"))]
 
