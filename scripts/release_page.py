@@ -2,6 +2,7 @@
 """The web page of a release's notes, and the list of all versions. Run by .github/workflows/release-page.yml.
 
   python3 scripts/release_page.py v0.2.1252 --film DIR           clips of its highlights that have a script in scripts/uicheck/films/
+  python3 scripts/release_page.py --news news.json --film DIR    the same for What's new inside mentat (release_notes.py filmed)
   python3 scripts/release_page.py v0.2.1252 --site SITE --clips DIR
 
 SITE is a checkout of the branch gh-pages, which GitHub Pages serves:
@@ -31,14 +32,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_notes as rn
-from release_notes import about, plain, published
+from release_notes import CLIP, FILMS, about, plain, published
 
 PARTS = Path(__file__).resolve().parent / "release_page"
 REPO = "https://github.com/mentat-hq/mentat"
 FULL = 800_000_000  # bytes. GitHub Pages takes 1 GB
-FILMS = Path(__file__).resolve().parent / "uicheck" / "films"
 TRIES, LONG = 2, 90  # of one film, and seconds for each: it takes about 20
-CLIP = 300_000  # bytes of one clip, and of its picture
 LOGO = '<svg class="logo" viewBox="0 0 24 24" fill="none" stroke-width="2.6" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>'
 LIST = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/></svg>'
 FIND = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.4"/><path d="m10.3 10.3 3.2 3.2"/></svg>'
@@ -210,13 +209,20 @@ def film(topic: str, to: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("tag")
+    ap.add_argument("tag", nargs="?")
+    ap.add_argument("--news", type=Path)
     what = ap.add_mutually_exclusive_group(required=True)
     what.add_argument("--site", type=Path)
     what.add_argument("--film", type=Path)
     ap.add_argument("--clips", type=Path)
     ap.add_argument("--again", action="store_true")
     a = ap.parse_args(argv)
+    if bool(a.tag) == bool(a.news) or (a.news and not a.film):
+        ap.error("a tag, or --news with --film")
+    if a.news:
+        for topic in rn.filmed(json.loads(a.news.read_text(encoding="utf-8"))):
+            film(topic, a.film)
+        return 0
     try:
         releases = fetch(a.tag)
         if a.site:

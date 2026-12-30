@@ -189,6 +189,13 @@ def test_what_is_new_opens_on_the_page_and_the_notice_stays_as_the_way_back(host
     assert answer(host, "news", {"type": "news", "id": "p3"})["notes"] == []
 
 
+def test_the_page_gets_a_film_when_it_shows_it(host, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(updates, "film", lambda topic: {"clip": topic, "still": "s"} if topic == "a" else None)
+    assert answer(host, "news", {"type": "news", "id": "p1", "film": "a"}) == {"type": "news", "id": "p1", "film": {"clip": "a", "still": "s"}}
+    assert answer(host, "news", {"type": "news", "id": "p2", "film": "x"})["film"] is None
+    assert not host.state.names(webengine.SEEN)
+
+
 def test_a_note_about_ai_agents_opens_nothing_where_none_is_installed(host, monkeypatch):  # noqa: F811
     monkeypatch.delenv("MENTAT_SETTINGS")
     note = {"topic": "x", "kind": "better", "top": False, "title": "X", "text": "", "points": [], "where": "other-agents", "pull": 0}

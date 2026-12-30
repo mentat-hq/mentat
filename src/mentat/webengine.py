@@ -184,7 +184,10 @@ class Engine:
                 self.host.notice("newer", "info", "", gone=True)
 
     def news(self, m: dict) -> None:
-        """What's new, for the page's box. used: a feature that was opened from there."""
+        """What's new, for the page's box. used: a feature that was opened from there. film: one whose film it shows."""
+        if topic := m.get("film"):
+            self.host.publish({"type": "news", "id": m.get("id"), "film": updates.film(topic)})
+            return
         news = updates.news() or {"notes": [], "older": []}
         if used := m.get("used"):
             if used in [n["topic"] for r in (news, *news["older"]) for n in r["notes"]]:

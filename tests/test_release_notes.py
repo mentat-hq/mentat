@@ -163,3 +163,33 @@ def test_a_release_carries_what_the_ones_before_said(tmp_path, monkeypatch, caps
     out, err = capsys.readouterr()
     assert out == '{"older": []}\n' * 4 and err.count("lacks older versions") == 4
     assert "no words of 0.2.4" in err  # a note that nobody can read any more takes only its own version along
+
+
+def mp4(seconds, long=False):
+    times = bytes([1, 0, 0, 0]) + bytes(16) + (1000).to_bytes(4, "big") + (seconds * 1000).to_bytes(8, "big") if long else bytes(12) + (1000).to_bytes(4, "big") + (seconds * 1000).to_bytes(4, "big")
+    return bytes(4) + b"ftypisom" + bytes(8) + b"mvhd" + times + bytes(40)
+
+
+def test_only_films_that_are_what_they_should_be_come_with_mentat(tmp_path):
+    films, clips, to, file = (tmp_path / n for n in ("films", "clips", "to", "news.json"))
+    films.mkdir()
+    clips.mkdir()
+    note = lambda topic, top=True: {"topic": topic, "top": top}  # noqa: E731
+    names = ["long", "big", "ok", "again", "late"]
+    for name in (*names, "plain"):
+        (films / f"{name}.mjs").touch()
+        (clips / f"{name}.mp4").write_bytes(mp4(9))
+        (clips / f"{name}.jpg").write_bytes(b"\xff\xd8\xff")
+    news = {"notes": [note("words"), note("plain", False), note("ok")], "older": [{"notes": [note("ok"), note("again")]}, {"notes": [note("late"), note("long")]}]}
+    assert rn.filmed(news, films) == ["ok", "again", "late"]
+    file.write_text(json.dumps(news))
+    (clips / "late.jpg").write_text("<html>")
+    (clips / "again.mp4").write_bytes(mp4(8, long=True))
+    assert rn.pack(file, clips, films, to) == ["ok", "again"]
+    got = json.loads(file.read_text())
+    assert [n.get("film") for r in (got, *got["older"]) for n in r["notes"]] == [None, None, 9, 9, 8, None, None]
+    assert sorted(p.name for p in to.iterdir()) == ["again.jpg", "again.mp4", "ok.jpg", "ok.mp4"]
+    for bad in (mp4(60), mp4(0), b"", b"mvhd", mp4(9)[:30], mp4(9) + bytes(rn.CLIP)):
+        (clips / "ok.mp4").write_bytes(bad)
+        assert rn.pack(file, clips, films, tmp_path / "none") == ["again"], bad[:40]
+    assert rn.pack(file, tmp_path / "nowhere", films, tmp_path / "none2") == [] and not (tmp_path / "none2").exists()

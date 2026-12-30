@@ -15,10 +15,10 @@ def test_every_action_is_fixed_to_a_commit():
 
 
 def test_what_tests_or_builds_can_not_write():
-    assert set(JOBS) == {"due", "tests", "build", "notes", "windows-page", "windows-setup", "sandbox", "tell", "publish", "page"}
+    assert set(JOBS) == {"due", "tests", "film", "build", "notes", "windows-page", "windows-setup", "sandbox", "tell", "publish", "page"}
     assert [job for job, text in JOBS.items() if "contents: write" in text] == ["notes", "publish", "page"]
     assert re.search(r"^permissions:\n  contents: read\n\n", TEXT, re.M)
-    assert "permissions:" not in JOBS["tests"] + JOBS["build"]
+    assert "permissions:" not in JOBS["tests"] + JOBS["build"] + JOBS["film"]
     for job in ("notes", "publish"):
         assert "contents: write" in JOBS[job] and "ci_pytest" not in JOBS[job] and "setup-uv" not in JOBS[job]
     assert "actions/checkout" not in JOBS["publish"]
@@ -27,7 +27,7 @@ def test_what_tests_or_builds_can_not_write():
 def test_only_a_pushed_tag_publishes_and_only_after_the_tests():
     assert "needs: [tests, build, notes]\n    if: github.event_name == 'push'" in JOBS["publish"]
     assert "needs: publish\n    if: github.event_name == 'push'" in JOBS["page"]
-    assert "continue-on-error" not in TEXT
+    assert TEXT.count("continue-on-error") == 1 and "\n    continue-on-error: true\n" in "\n" + JOBS["film"]  # the films may fail, nothing else
     assert [job for job, text in JOBS.items() if "gh release create" in text] == ["publish"]
 
 
@@ -47,8 +47,17 @@ def test_a_scheduled_run_makes_every_check_and_publishes_nothing():
     for job in checks:
         assert "github.event_name != 'push'" in JOBS[job]
         assert job in JOBS["tell"] and job not in JOBS["publish"]
-    for job in ("tests", "build", "sandbox"):
-        assert "needs: due\n    if: needs.due.outputs.go == 'true'" in JOBS[job]
+    for job in ("tests", "film", "build", "sandbox"):
+        assert re.search(r"needs: (due|\[due, film\])\n    if: needs.due.outputs.go == 'true'", JOBS[job])
+
+
+def test_the_films_never_stop_a_release():
+    """The job's own time limit would end it as cancelled, which no `continue-on-error` covers: its steps end before."""
+    film = JOBS["film"]
+    whole = int(re.search(r"^    timeout-minutes: (\d+)", film, re.M)[1])
+    assert sum(map(int, re.findall(r"^        timeout-minutes: (\d+)", film, re.M))) < whole
+    assert "          pattern: films" in JOBS["build"] and "name: films" not in JOBS["build"]
+    assert 'pack src/mentat/news.json "$RUNNER_TEMP/films" || echo' in JOBS["build"]
 
 
 def test_a_called_check_takes_the_built_wheel_and_asks_for_no_more_rights():

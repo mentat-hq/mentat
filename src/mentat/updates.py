@@ -7,6 +7,7 @@ from a release. Nothing about the person is sent, and nothing else is downloaded
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import threading
@@ -50,7 +51,7 @@ def out() -> str:
 
 
 def news() -> dict | None:
-    """What's new in this mentat: {date, security, notes, about, older}, written by scripts/release_notes.py. older: the same for
+    """What's new in this mentat: {date, security, notes, about, older}, written by scripts/release_notes.py. A note with a `film` says its seconds. older: the same for
     each release before, with its version, the newest first. Only a release has the file."""
     try:
         got = json.loads((Path(__file__).parent / "news.json").read_text(encoding="utf-8"))
@@ -58,6 +59,18 @@ def news() -> dict | None:
         return got if [n["kind"] for r in (got, *got["older"]) for n in r["notes"]] or got["security"] else None
     except (OSError, ValueError, LookupError, TypeError):
         return None
+
+
+def film(topic: object) -> dict | None:
+    """The film of a new feature, for the page: {clip, still}. None: it has none."""
+    got = news()
+    if not got or not any(n["topic"] == topic and n.get("film") for r in (got, *got["older"]) for n in r["notes"]):
+        return None
+    try:
+        data = {end: base64.b64encode((Path(__file__).parent / "page" / "films" / f"{topic}.{end}").read_bytes()).decode() for end in ("mp4", "jpg")}
+    except OSError:
+        return None
+    return {"clip": f"data:video/mp4;base64,{data['mp4']}", "still": f"data:image/jpeg;base64,{data['jpg']}"}
 
 
 def since(got: dict) -> dict:
