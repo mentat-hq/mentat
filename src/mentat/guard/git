@@ -45,8 +45,9 @@ for d in $PATH; do
           case $code in 4|128) echo "mentat: here git has no sign-in and can't change its settings. If that's why, use your own terminal (button above)." >&2 ;; esac
           exit $code
         fi ;;
-      ?*)
-        [ -S "$MENTAT_DOOR" ] && case $("$d/git" config --get "alias.$sub") in fetch*|pull*) exec "$MENTAT_PYTHON" -IS "$here/typed.py" "$@" ;; esac ;;
+      status|diff|log|show|add|commit|branch|switch|checkout|rev-parse|symbolic-ref|for-each-ref|rev-list|describe|stash) ;;
+      ?*)  # an alias
+        [ -S "$MENTAT_DOOR" ] && [ -x "$MENTAT_PYTHON" ] && case $("$d/git" config --get "alias.$sub") in fetch*|pull*) exec "$MENTAT_PYTHON" -IS "$here/typed.py" "$@" ;; esac ;;
     esac
     exec "$d/git" "$@"
   fi

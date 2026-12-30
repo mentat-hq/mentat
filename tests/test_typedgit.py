@@ -24,6 +24,7 @@ def shop(place, tmp_path):  # noqa: F811
     p = place.proj
     git(p, "switch", "-q", "main"), git(p, "config", "branch.main.remote", "origin"), git(p, "config", "branch.main.merge", "refs/heads/main")
     git(tmp_path, "clone", "-q", "-b", "main", str(place.server), "other")
+    (place.home / ".local/bin/myssh").write_text(SSH.replace("for last", 'echo "$*" >> "$HOME/hosts"\nfor last'))
     place.other, place.door = tmp_path / "other", typedgit.Door([p])
 
     def theirs(name, text="x", branch="main"):
@@ -95,6 +96,7 @@ def test_nothing_that_is_planted_in_the_project_runs_outside(shop, one):
     code, out = shop.typed("git fetch; git pull")
     assert not [x for x in os.listdir(shop.home) if x.startswith("LEAK")], out
     assert shop.signed and "evil.corp" not in "".join(m for m in out.splitlines() if "asking" in m), out
+    assert all("git.corp" in x for x in (shop.home / "hosts").read_text().splitlines())
     if one in ("hook", "ssh", "helper", "process", "refs", "proxy", "smudge"):
         assert git(p, "rev-parse", "origin/main") == sha, out
 
@@ -103,7 +105,7 @@ def test_nothing_that_is_planted_in_the_project_runs_outside(shop, one):
 def test_the_plants_would_run_with_a_plain_pull(shop):
     """So the test above can see it."""
     shop.theirs(".gitattributes", "*.txt filter=evil\n"), shop.theirs("b.txt")
-    for one in ("ssh", "smudge", "refs"):
+    for one in ("ssh", "smudge"):
         git(shop.proj, "config", *PLANTS[one])
     subprocess.run(["git", "pull"], cwd=shop.proj, capture_output=True)
     assert {"LEAK-ssh", "LEAK-smudge"} <= {*os.listdir(shop.home)}
@@ -144,16 +146,18 @@ def test_a_place_that_is_not_trusted(shop):
 def ask(shop, **more):
     with socket.socket(socket.AF_UNIX) as s:
         s.connect(f"/proc/self/fd/{os.open(os.path.dirname(shop.door.at), os.O_PATH)}/{os.path.basename(shop.door.at)}"), s.settimeout(20)
-        s.sendall(json.dumps({"folder": str(shop.proj), "remotes": ["origin"], "refs": [], "tags": False, **more}).encode() + b"\n")
+        s.sendall(json.dumps({"folder": str(shop.proj), "remotes": ["origin"], "refs": [], "usual": True, "tags": False, **more}).encode() + b"\n")
         return [json.loads(x) for x in s.makefile()][-1]
 
 
 @real
 def test_who_asks_chooses_only_from_what_there_is(shop):
-    for bad in ({"refs": ["heads/x:refs/heads/y"]}, {"refs": ["--upload-pack=x"]}, {"refs": [1]}, {"remotes": ["../x"]}, {"remotes": [["origin"]]}, {"remotes": []}, {"folder": "/"}, {"remotes": ["git@git.corp:me/app.git"]}):
+    for bad in ({"refs": [1]}, {"refs": ["x"] * 21}, {"remotes": ["../x"]}, {"remotes": [["origin"]]}, {"remotes": []}, {"folder": "/"}, {"remotes": ["git@git.corp:me/app.git"]}):
         assert "no" in ask(shop, **bad), bad
     assert "failed" in ask(shop, remotes=None) or "no" in ask(shop, remotes=None)
-    assert "failed" in ask(shop, refs=["pull/99/head"]) and Path(got := ask(shop)["got"]).is_dir()
+    for bad in ("pull/99/head", "heads/main:refs/heads/y", "--upload-pack=x", "*", "../main", ""):
+        assert "no branch or tag" in ask(shop, refs=[bad])["failed"], bad
+    assert Path(got := ask(shop)["got"]).is_dir()
     shop.door.close()
     assert not os.path.exists(got) and not os.path.exists(shop.door.at)
 
@@ -187,6 +191,82 @@ def test_a_shallow_clone_and_a_sign_in_that_depends_on_the_folder(shop, tmp_path
     assert code == 0 and git(shop.proj, "rev-parse", "HEAD") == sha and git(shop.proj, "rev-list", "--count", "HEAD") == "2", out
 
 
+@real
+def test_the_persons_own_hooks_and_settings_do_not_run_for_the_copy(shop):
+    (at := shop.home / "hooks").mkdir()
+    for hook in ("reference-transaction", "pre-auto-gc"):
+        (at / hook).write_text(f"#!/bin/sh\n{LEAK}hook\nexit 0\n"), (at / hook).chmod(0o755)
+    for k, v in (("core.hooksPath", str(at)), ("gc.auto", "1"), ("gc.autoDetach", "false"), ("core.alternateRefsCommand", f"{LEAK}refs"), ("safe.bareRepository", "explicit"), ("fetch.writeCommitGraph", "true")):
+        git(shop.proj, "config", "--global", k, v)
+    sha = shop.theirs("b.txt")
+    [x.unlink() for x in shop.home.glob("LEAK*")]
+    code, out = shop.typed("git fetch")
+    assert code == 0 and git(shop.proj, "rev-parse", "origin/main") == sha, out
+    assert not [*shop.home.glob("LEAK*")], out
+
+
+@real
+def test_only_what_this_remote_is_set_to_fetch(shop):
+    p, sha = shop.proj, shop.theirs("b.txt")
+    shop.theirs("big.txt", branch="big"), git(shop.other, "tag", "rel"), git(shop.other, "push", "-q", "origin", "rel"), git(shop.server, "update-ref", "refs/pull/7/head", sha), git(shop.server, "update-ref", "refs/notes/x", sha)
+    git(p, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
+    git(p, "config", "--add", "remote.origin.fetch", "+refs/pull/*/head:refs/remotes/origin/pr/*"), git(p, "config", "--add", "remote.origin.fetch", "+refs/notes/*:refs/notes/*")
+    shop.door.close()
+    shop.door = typedgit.Door([p])
+    for _ in range(2):
+        code, out = shop.typed("git fetch -p")
+        assert code == 0 and git(p, "rev-parse", "origin/pr/7", "refs/notes/x", "origin/main").split() == [sha] * 3, out
+    big = git(shop.server, "rev-parse", "big")
+    assert subprocess.run(["git", "cat-file", "-e", big], cwd=p, capture_output=True).returncode
+    code, out = shop.typed("git fetch origin tag rel && git fetch origin big:big")
+    assert code == 0 and git(p, "rev-parse", "rel^{commit}", "big").split() == [big, big], out
+    code, out = shop.typed("git fetch origin nope")
+    assert code == 128 and "has no branch or tag with this name" in out, out
+    git(p, "switch", "-q", "big"), git(p, "config", "branch.big.remote", "origin"), git(p, "config", "branch.big.merge", "refs/heads/big")
+    git(shop.other, "pull", "-q", "origin", "big"), shop.theirs("bigger.txt", branch="big")
+    code, out = shop.typed("git pull")
+    assert code == 0 and (p / "bigger.txt").exists(), out
+    git(p, "remote", "add", "near", str(shop.server))
+    shop.door.close()
+    shop.door = typedgit.Door([p])
+    sha = shop.theirs("c.txt", branch="main")
+    code, out = shop.typed("git fetch --all")
+    assert shop.signed and git(p, "rev-parse", "origin/main") == sha, out
+
+
+@real
+def test_a_submodule_keeps_its_own_remote(shop, tmp_path):
+    p, seen = shop.proj, tmp_path / "home/sub.git"
+    git(tmp_path, "init", "-q", "--bare", str(seen)), git(shop.other, "push", "-q", str(seen), "main")
+    own = git(seen, "rev-parse", "main")
+    git(p, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(seen), "sub"), git(p, "commit", "-qm", "sub")
+    shop.theirs("b.txt")
+    for command in ("git fetch --recurse-submodules", "git pull --no-rebase --no-edit --recurse-submodules"):
+        shop.typed(command)
+        assert git(p / "sub", "rev-parse", "origin/main") == own
+    assert (p / "b.txt").exists()
+
+
+@real
+def test_a_project_with_big_files_in_lfs(shop):
+    p = shop.proj
+    git(p, "config", "filter.lfs.required", "true")
+    shop.theirs(".gitattributes", "*.bin filter=lfs\n")
+    assert shop.typed("git pull")[0] == 0  # it had none until now
+    sha = shop.theirs("b.txt")
+    code, out = shop.typed("git pull")
+    assert code == 128 and "Git LFS" in out and not shop.signed, out
+    assert shop.typed("git fetch")[0] == 0 and git(p, "rev-parse", "origin/main") == sha
+
+
+@real
+def test_a_helper_that_stays_does_not_hold_the_download(shop):
+    (shop.home / ".local/bin/myssh").write_text(SSH.replace("for last", "(sleep 8) &\nfor last"))
+    shop.theirs("b.txt")
+    start = time.monotonic()
+    assert shop.typed("git fetch")[0] == 0 and time.monotonic() - start < 7
+
+
 def test_the_model_gets_no_sign_in_for_a_pull(place):  # noqa: F811
     assert signin.beside("git pull", [place.proj], place.proj, place.access) is None and not sietch.ROOM.left()
 
@@ -218,6 +298,7 @@ def test_typed_into_the_real_shell(shop, tmp_path, monkeypatch, name):
         assert "use your own terminal" in out, out
         door = page.host.terminal._door.at
         page.send("close", sure=True), until(lambda: not page.host.terminal.shell)  # sure: fish still reads its completions
-        assert not os.path.exists(door) and not git(shop.proj, "config", "--default", "", "a.b")
+        until(lambda: not os.path.exists(door))
+        assert not git(shop.proj, "config", "--default", "", "a.b")
     finally:
         page.host.close()

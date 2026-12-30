@@ -1,5 +1,6 @@
 """`git fetch` and `git pull` in the page's terminal, started by `git` beside this file. It runs in the sandbox: mentat (typedgit.py) downloads
 what is new with the person's sign-in, then git itself fetches from that copy here, by way of `git-remote-mentat`."""
+import fnmatch
 import json
 import os
 import re
@@ -10,11 +11,12 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+OWN = "for this, try it in your own terminal"
 WITH_WORD = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"}
 TAKES_WORD = {"-j", "--jobs", "-s", "--strategy", "-X", "--strategy-option", "-o", "--server-option", "--depth", "--negotiation-tip", "--refmap",
               "--shallow-since", "--shallow-exclude", "--deepen", "--upload-pack", "--filter", "--cleanup"}
-NOT_HERE = re.compile(r"--(unshallow|deepen|update-shallow|upload-pack|stdin|git-dir|work-tree|bare|namespace)(=.*)?")
-SITES = re.compile(r"(?:refs/)?((?:pull|merge-requests|changes)(?:/\d+){1,3}(?:/head|/merge)?)")
+NOT_HERE = re.compile(r"--(unshallow|deepen|update-shallow|upload-pack|stdin|refmap|git-dir|work-tree|bare|namespace)(=.*)?")
+TAGS = re.compile(r"--tags|-[46afknpquv]*t[46afknpqtuv]*")
 
 
 def say(text):
@@ -31,11 +33,11 @@ def run(words, env):
             pass
 
 
-def wants(git, options, words):
-    """What to ask for. None: git's own matter."""
+def wants(git, options, words, pulls):
+    """What to ask for. A sentence, or nothing to say: git's own matter."""
     ask = lambda *a: subprocess.run([git, *options, *a], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout.strip()
     if any(NOT_HERE.fullmatch(w) for w in (*options, *words)):
-        return None
+        return OWN
     named, skip = [], False
     for w in words:
         if skip or w.startswith("-"):
@@ -51,10 +53,21 @@ def wants(git, options, words):
         remotes = named[:1]
     else:
         remotes = [ask("config", f"branch.{ask('symbolic-ref', '-q', '--short', 'HEAD')}.remote") or (known[0] if len(known) == 1 else "origin")]
-    if not remotes or not set(remotes) <= set(known) or "HEAD" in named[1:]:
-        return None
-    refs = [m[1] for w in named[1:] if (m := SITES.fullmatch(w.lstrip("+").partition(":")[0]))]
-    return {"folder": os.path.realpath(ask("rev-parse", "--show-toplevel")), "remotes": remotes, "refs": refs, "tags": "--tags" in words or "-t" in words}
+    if not remotes or not set(remotes) <= set(known):
+        return OWN if any(c in "".join(remotes) for c in ":/") else ""  # git says itself that there is no such remote
+    refs = [] if "--multiple" in words else [w.lstrip("+").partition(":")[0] for w in named[1:]]
+    while "tag" in refs[:-1]:
+        i = refs.index("tag")
+        refs[i:i + 2] = ["refs/tags/" + refs[i + 1]]
+    if any(not r or r in ("HEAD", "@") or r[0] == "^" or "*" in r for r in refs):
+        return OWN
+    usual = not refs
+    if usual and (merge := ask("config", f"branch.{ask('symbolic-ref', '-q', '--short', 'HEAD')}.merge")) and len(remotes) == 1:  # a pull takes it also where a plain fetch doesn't
+        specs = [s.lstrip("+").partition(":")[0] for s in ask("config", "--get-all", f"remote.{remotes[0]}.fetch").splitlines()]
+        refs = [] if any(fnmatch.fnmatchcase(merge, s) for s in specs) else [merge]
+    if pulls and ask("config", "filter.lfs.required") == "true" and ask("grep", "-l", "filter=lfs", "HEAD", "--", ":(top,glob)**/.gitattributes"):
+        return "this project has big files in Git LFS, which need your sign-in too: pull in your own terminal"  # git would stop halfway
+    return {"folder": os.path.realpath(ask("rev-parse", "--show-toplevel")), "remotes": remotes, "refs": refs, "usual": usual, "tags": any(TAGS.fullmatch(w) for w in words)}
 
 
 def main(args):
@@ -70,9 +83,14 @@ def main(args):
     if args[i] not in ("fetch", "pull"):  # an alias for one of them
         alias = subprocess.run([git, *args[:i], "config", "--get", f"alias.{args[i]}"], stdout=subprocess.PIPE, text=True).stdout
         args = [*args[:i], *shlex.split(alias), *args[i + 1:]]
-    options, words, why = args[:i], args[i + 1:], "for this, try it in your own terminal"
-    asks = wants(git, options, words)
-    if asks:
+    options, words, why = args[:i], args[i + 1:], OWN
+    asks = wants(git, options, words, args[i] == "pull")
+    if isinstance(asks, str):
+        why = asks
+        if "LFS" in why:
+            say(why)
+            return 128
+    else:
         try:
             with socket.socket(socket.AF_UNIX) as s:
                 s.connect(f"/proc/self/fd/{os.open(os.path.dirname(door), os.O_PATH)}/{os.path.basename(door)}")  # the name alone can be too long
@@ -83,7 +101,7 @@ def main(args):
                         sys.stderr.write(m["say"])
                         sys.stderr.flush()
                     elif "got" in m:
-                        return take(git, args, asks["remotes"], m["got"], path)
+                        return take(git, args, asks["folder"], m["got"], path)
                     elif "failed" in m:
                         say(m["failed"])
                         return 128
@@ -91,21 +109,20 @@ def main(args):
                         why = m["no"]
         except (OSError, ValueError):
             pass
-        except KeyboardInterrupt:
-            return 130
-    if code := run([git, *args], None):
+    if (code := run([git, *args], None)) and why:
         say(why)
     return code
 
 
-def take(git, args, remotes, got, path):
+def take(git, args, folder, got, path):
+    """The settings count in this repository alone: git hands its environment on to submodules and hooks."""
+    own = os.path.join(got, ".config")
+    with open(own, "w") as f:
+        f.write('[protocol "mentat"]\nallow = always\n[fetch]\nrecurseSubmodules = false\n' + "".join(f'[remote "{r}"]\nvcs = mentat\n' for r in os.listdir(got) if r[0] != "."))
     env, n = dict(os.environ, MENTAT_GOT=got, PATH=os.pathsep.join([HERE, *path])), os.environ.get("GIT_CONFIG_COUNT", "")
     n = int(n) if n.isdigit() else 0
-    more = [("protocol.mentat.allow", "always"), ("fetch.recurseSubmodules", "false"), *((f"remote.{r}.vcs", "mentat") for r in remotes)]
-    for k, v in more:
-        env[f"GIT_CONFIG_KEY_{n}"], env[f"GIT_CONFIG_VALUE_{n}"] = k, v
-        n += 1
-    env["GIT_CONFIG_COUNT"] = str(n)
+    here = re.sub(r"([*?\[\]\\])", r"\\\1", folder)
+    env |= {f"GIT_CONFIG_KEY_{n}": f"includeIf.gitdir:{here}/.git.path", f"GIT_CONFIG_VALUE_{n}": own, "GIT_CONFIG_COUNT": str(n + 1)}
     try:
         return run([git, *args], env)
     finally:
@@ -113,4 +130,7 @@ def take(git, args, remotes, got, path):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

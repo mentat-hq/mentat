@@ -115,7 +115,7 @@ started (`envrc.py`). It doesn't see:
 **Git typed in the page's terminal.** For `git fetch` and `git pull` mentat downloads what is new with your sign-in, into an empty
 repository of its own: only from a trusted site, and from the address that the open project's remote had before the shell started. No
 setting, hook, submodule or filter of the project counts there. Taking the commits over and merging them happens in the sandbox. Any
-program in the terminal can ask for such a download, but choose nothing else: `typedgit.py`, `test_typedgit::test_nothing_that_is_planted_in_the_project_runs_outside`,
+program in the sandbox can ask for such a download, but choose nothing else: `typedgit.py`, `test_typedgit::test_nothing_that_is_planted_in_the_project_runs_outside`,
 `::test_who_asks_chooses_only_from_what_there_is`.
 
 **Trusted sites.** Your project's git remotes are taken over once, the first time Hands-off starts there, for git and gh alone. Only you

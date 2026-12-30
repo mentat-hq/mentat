@@ -488,7 +488,7 @@ class Terminal:
             if of is self.shell:
                 self.shell, again, self._next = None, self._next, None
                 if self._door:
-                    self._door.close()
+                    threading.Thread(target=self._door.close, daemon=True).start()  # it can have big copies to take away
                 if again:
                     return self._open(*again)
                 self.host.publish({"type": "term", "on": False, "why": "" if of is self._left else why})
