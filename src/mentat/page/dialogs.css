@@ -134,7 +134,7 @@
   /* The light: a short line runs once round the star, which then swells and fills, and the small one follows. Three rounds. */
   .dn-sign svg { grid-area: 1 / 1; transition: opacity .3s; }
   .dn-sign:has(.dn-shine) > svg:first-child { opacity: .6; }
-  .dn-shine { overflow: visible; color: var(--m-shine-lit); filter: drop-shadow(0 0 1.5px currentColor) drop-shadow(0 0 2px currentColor); }
+  .dn-shine { overflow: visible; color: var(--m-shine-lit); filter: drop-shadow(0 0 1.2px currentColor); }  /* as wide as the outline, with a glow that keeps it fine */
   .dn-shine path { opacity: 0; transform-box: fill-box; transform-origin: center; }
   .dn-lit { stroke-dasharray: 22 78; animation: dn-lap 3.2s .6s linear 3; }
   .dn-full { fill: color-mix(in srgb, currentColor 75%, transparent); animation: dn-swell 3.2s .6s ease-in-out 3; }
