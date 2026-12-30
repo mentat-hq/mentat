@@ -129,6 +129,24 @@ def test_the_entry_starts_mentat_and_an_old_one_is_repaired(pc):
     assert len(starter.remove(False)) == 1 and not file.exists() and not icon.exists() and starter.remove(False) == []
 
 
+def test_a_full_disk_leaves_no_empty_icon(pc, monkeypatch):
+    starter.install(False)
+    icon, whole, write = starter._icon(), starter._icon().read_bytes(), Path.write_bytes
+
+    def full(self, data):  # room for the entry, not for the icon
+        write(self, b"" if (no_room := self.name.startswith("mentat.svg")) else data)
+        if not no_room:
+            return
+        raise OSError(28, "No space left on device")
+    icon.write_bytes(b"")  # what an older mentat left there
+    assert not starter.installed(False)
+    starter.install(False)
+    assert icon.read_bytes() == whole and starter.installed(False)
+    monkeypatch.setattr(Path, "write_bytes", full)
+    assert "No space left" in starter.install(False)[0]
+    assert icon.read_bytes() == whole and starter.installed(False) and [f.name for f in icon.parent.iterdir()] == ["mentat.svg"]
+
+
 def test_the_dock_can_tell_and_pin_mentats_window(pc, tmp_path, monkeypatch):
     """The names were measured with Chrome 159 and Chromium 159 on Ubuntu 26.04, and with Chromium on X11. The dock finds an
     entry by its file name or StartupWMClass, takes only the file name for the snap, and pins no hidden entry."""
@@ -329,6 +347,17 @@ def test_start_goes_through_the_service_when_there_is_one(pc, monkeypatch):
     page = f"\nif word == 'start':\n    if os.fork() == 0:\n        os.close(1), os.close(2)\n        os.execv({str(pc.bin / 'page')!r}, ['page', '-P', '-m', 'mentat', 'web', '--serve'])\n"
     pc.fake("systemctl", SYSTEMCTL + page)
     assert starter.start() and pc.log("systemctl")[-2:] == [["--user", "reset-failed", "mentat.service"], ["--user", "start", "mentat.service"]]
+
+
+def test_a_service_whose_mentat_is_gone_is_not_used(pc, monkeypatch):
+    """systemctl says 0 for it: it only finds out later that there is no such program."""
+    monkeypatch.setattr(starter.sys, "executable", str(pc.fake("page", PAGE)))
+    starter.boot(True)
+    assert starter.gone() == ""
+    unit = pc.home / ".config/systemd/user/mentat.service"
+    unit.write_text(unit.read_text().replace(str(pc.mentat), "/gone/mentat"))
+    assert starter.gone() == "/gone/mentat" and starter.start() and "start" not in [x[1] for x in pc.log("systemctl")]
+    assert starter.boot(True) and starter.gone() == ""
 
 
 def test_an_update_starts_an_idle_page_again_and_leaves_a_busy_one(pc, monkeypatch, capsys):

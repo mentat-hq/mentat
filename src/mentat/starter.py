@@ -77,9 +77,7 @@ def _put(file: Path, text: str) -> None:
     if file.exists() and not _ours(file):
         raise FileExistsError(f"{file} isn't mentat's, so it stays as it is")
     file.parent.mkdir(parents=True, exist_ok=True)
-    new = file.with_name(f"{file.name}.new")  # in one step: half a file would never count as ours again
-    new.write_text(text, encoding="utf-8")
-    os.replace(new, file)
+    _swap(file, text.encode())  # half a file would never count as ours again
 
 
 # ---------- the app menu ----------
@@ -198,7 +196,7 @@ def install(wsl: bool, x11: bool | None = None) -> list[str]:
         for old in set(_made()) - entries.keys():
             old.unlink()
         _icon().parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ICONS / "mentat.svg", _icon())
+        _swap(_icon(), (ICONS / "mentat.svg").read_bytes())
         _repin(next(file.name for file, text in entries.items() if HIDE not in text))
     except (OSError, ValueError) as e:
         return [f"No app entry: {e}. `mentat web` in a terminal opens the page too"]
@@ -211,7 +209,7 @@ def installed(wsl: bool) -> bool:
     try:
         if wsl:
             return bool(mentat) and _shortcut("same", _arguments(mentat)) == "yes"
-        return bool(mentat) and _icon().is_file() and {f: f.read_text(encoding="utf-8") for f in _made()} == _entries(mentat)
+        return bool(mentat) and _icon().read_bytes() == (ICONS / "mentat.svg").read_bytes() and {f: f.read_text(encoding="utf-8") for f in _made()} == _entries(mentat)
     except (OSError, ValueError):
         return False
 
@@ -261,7 +259,7 @@ foreach ($file in @(Get-ChildItem -LiteralPath $menu -Filter 'mentat*.lnk')) {
   if ($Matches[1] -ne $v.distro) { $others += $one } elseif (-not $s) { $s = $one }
 };
 if (-not $others) { $rename = @{} };
-if ($v.do -eq 'same' -and $s -and -not $rename.Count -and $s.Arguments -eq $v.arguments -and (Test-Path -LiteralPath $icon)) { 'yes' };
+if ($v.do -eq 'same' -and $s -and -not $rename.Count -and $s.Arguments -eq $v.arguments -and (Get-Item -LiteralPath $icon -ErrorAction SilentlyContinue).Length) { 'yes' };
 if ($v.do -eq 'remove' -and $s) { Remove-Item -LiteralPath $s.FullName; Remove-Item -LiteralPath $icon -ErrorAction SilentlyContinue; 'removed' };
 if ($v.do -eq 'remove' -and -not $others) {
   $window = Join-Path $dir 'window'; Remove-Item -LiteralPath $window -Recurse -Force -ErrorAction SilentlyContinue;
@@ -462,6 +460,12 @@ def boot(on: bool | None = None) -> bool:
     return True
 
 
+def gone() -> str:
+    """The program that the service starts, if it isn't there any more. systemd takes such a service, and finds out too late."""
+    found = re.search(r'^ExecStart="([^"\n]+)"', _unit().read_text(encoding="utf-8"), re.M) if _ours(_unit()) else None
+    return found[1] if found and not Path(found[1]).exists() else ""
+
+
 def declined() -> bool:
     """The person turned the start with the computer off: setup and updates leave it off."""
     return _ours(_unit()) and not boot()
@@ -540,9 +544,9 @@ def start() -> bool:
     if ask():
         return True
     proc = None
-    if _ours(_unit()):
+    if service := _ours(_unit()) and not gone():
         _user("reset-failed", UNIT)
-    if not _ours(_unit()) or _user("start", UNIT).returncode:
+    if not service or _user("start", UNIT).returncode:
         proc = subprocess.Popen([sys.executable, "-P", "-m", "mentat", "web", "--serve"], cwd=Path.home(), start_new_session=True,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     end = time.monotonic() + PATIENCE
@@ -713,11 +717,11 @@ def _drop(folder: Path) -> str:
     return f"A folder of mentat's window is still there, since the window is open: {folder}" if folder.exists() else ""
 
 
-def _swap(file: Path, text: str) -> None:
-    """In one step, also when mentat is started twice at once: the browser never reads half a file."""
+def _swap(file: Path, data: bytes) -> None:
+    """In one step, also when mentat is started twice at once: nobody reads half a file, and a full disk leaves the old one."""
     new = file.with_name(f"{file.name}.{secrets.token_hex(4)}")
     try:
-        new.write_text(text, encoding="utf-8")
+        new.write_bytes(data)
         os.replace(new, file)
     finally:
         new.unlink(missing_ok=True)
@@ -745,13 +749,13 @@ def _dress(folder: Path) -> list[str]:
     try:
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         file.parent.mkdir(exist_ok=True, mode=0o700)
-        _swap(file, json.dumps(new))
+        _swap(file, json.dumps(new).encode())
         if theme not in BARS:  # as the desktop's, which only the browser can follow
             return []
         colour = [int(BARS[theme][n:n + 2], 16) for n in (1, 3, 5)]
         bar.mkdir(exist_ok=True)
         _swap(bar / "manifest.json", json.dumps({"manifest_version": 3, "name": "mentat", "version": "1", "theme": {
-            "colors": dict.fromkeys(("frame", "frame_inactive", "toolbar"), colour)}}))
+            "colors": dict.fromkeys(("frame", "frame_inactive", "toolbar"), colour)}}).encode())
     except OSError:
         return []  # a bar in another colour is no reason to open no window
     return [f"--load-extension={bar}"]
