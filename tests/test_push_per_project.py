@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -105,6 +106,16 @@ def test_a_failed_prepush_holds_up_its_own_project(two):
     two.run_command("cd etl && bash scripts/prepush.sh")
     assert "error" not in two.run_command("cd etl && gh pr merge 3")
     assert "error" not in two.run_command("cd frontend && gh pr merge 3")
+
+
+def test_failed_tests_behind_a_pipe_hold_up_their_project(two):
+    fake = Path(shutil.which("pytest"))
+    fake.write_text("#!/bin/sh\necho '2 failed, 1 passed in 0.1s'\nexit 1\n")
+    two.run_command("cd etl && pytest -q | tail -1")
+    assert "run the tests of etl first" in two.run_command("cd etl && gh pr merge 3")
+    fake.write_text("#!/bin/sh\necho '3 passed in 0.1s'\n")
+    two.run_command("cd etl && pytest -q | tail -1")
+    assert "error" not in two.run_command("cd etl && gh pr merge 3")
 
 
 def test_two_folders_of_one_repository_share_a_pull_request(tmp_path: Path, monkeypatch):

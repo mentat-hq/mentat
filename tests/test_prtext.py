@@ -585,6 +585,83 @@ def test_a_check_of_an_undone_edit_does_not_count_for_the_next_edit(tmp_path, mo
     assert "no test run has passed since your last edit" in ws.run_command(merge)
 
 
+@pytest.fixture
+def gate(tmp_path, monkeypatch):
+    """gate(command, *what the tests print, code) runs it after an edit and says if a merge may follow: a real shell, a stand-in for each tool."""
+    root, bin_dir = _repo(tmp_path), tmp_path / "bin"
+    (root / "scripts").mkdir()
+    bin_dir.mkdir()
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    ui = agent.JsonUI(out=io.StringIO(), allow=["gh"])
+    ui.approve_command = lambda c: True
+    ui.approve_edit = lambda *a, **k: True
+    ui.check_diagnostics = lambda *a, **k: None
+    ws = agent.Agent(root, "gemma4:12b", ui=ui).ws
+    ws.use_worktree = False
+    ws.ensure_branch = lambda: (True, "")
+
+    def tool(name, said="", code=0):
+        p = root / name if "/" in name else bin_dir / name
+        p.write_text(f"#!/bin/sh\ncat <<'END'\n{said}\nEND\nexit {code}\n")
+        p.chmod(0o755)
+
+    def run(command, said, code=0, edit=True):
+        for name in ("pytest", "npm", "scripts/prepush.sh"):
+            tool(name, said, code)
+        if edit:
+            ws.write_file("n.txt", f"{len(ws.undo)}\n")
+        ws.run_command(command)
+        return "merged" in ws.run_command("gh pr merge 42 --auto --squash")
+
+    tool("gh", "merged")
+    tool("ruff", "All checks passed!")
+    run.ws, run.tool = ws, tool
+    return run
+
+
+BAD, GOOD = "FAILED tests/test_a.py::test_b - assert 1 == 2\n3 failed, 42 passed in 7.68s", "....\n45 passed in 7.68s"
+
+
+@pytest.mark.parametrize("command", ["pytest -q | tail -5", "pytest -q 2>&1 | head -1", "pytest -q || true", "pytest -q; echo done", "pytest -q | grep -o '[0-9]* passed'",
+                                     "pytest -q > out.txt; tail -c 9 out.txt", "pytest -q & sleep 0.2", "ruff check . && pytest -q | tail -1", "ruff check src tests",
+                                     "npm test | tail -1", "scripts/prepush.sh | tail -1", "pytest -q a | head -1; echo '1 passed in 0.1s'; pytest -q b | head -1"])
+def test_failed_tests_that_a_command_hides_dont_let_a_merge_through(gate, command):
+    # Issue 1593: `pytest | tail` with failed tests ended with 0, and `gh pr merge` went ahead.
+    assert not gate(command, BAD, 1)
+    assert not any(ok and "test" in label and "ruff" not in label for label, (ok, _) in gate.ws.final_checks().items())
+    assert "Run the test command alone" in gate.ws.run_command("gh pr merge 42")
+
+
+@pytest.mark.parametrize("command", ["pytest -q", "pytest -q | tail -1", "pytest -q; echo done", "ruff check . && pytest -q", "pytest -q a | tail -1; pytest -q b | tail -1"])
+def test_passed_tests_let_a_merge_through_behind_a_pipe_too(gate, command):
+    assert gate(command, GOOD)
+
+
+@pytest.mark.parametrize("command", ["npm test", "cd . ; npm test", "cd .\nnpm test", "npm test -- --grep 'a|b'", "npm test \\\n  -- a", "npm test && echo 'fix: x; y'", "npm test > out.txt 2>&1"])
+def test_the_exit_code_decides_alone_when_nothing_can_hide_it(gate, command):
+    assert gate(command, "sh: 1: husky: not found\nFound 3 errors.")   # words of its own, no line that mentat knows
+    assert not gate(command, GOOD, 1)
+
+
+def test_tests_that_may_never_have_run_are_no_pass(gate):
+    assert not gate("true || pytest -q", GOOD)
+
+
+def test_a_run_whose_end_is_cut_off_is_no_pass(gate):
+    assert gate("pytest -q tests/test_a.py", GOOD)
+    assert not gate("pytest -q | head -1", BAD, 1, edit=False), "a narrow pass doesn't make up for it"
+    assert gate("pytest -q", GOOD, edit=False)
+
+
+def test_prepush_behind_a_pipe(gate):
+    for said in ("45 passed in 7.68s\nprepush: FAIL: uicheck", "45 passed in 7.68s"):   # its error line may go to 2>/dev/null
+        assert not gate("scripts/prepush.sh 2>&1 | tail -5", said, 1)
+    assert not gate("scripts/prepush.sh 2>&1 | tail -5", "prepush: FAIL: uicheck", 1)
+    assert gate.ws.prepush_failed_at == len(gate.ws.undo)
+    assert not gate("pytest -q", GOOD, edit=False), "a narrow pass doesn't make up for it"
+    assert gate("scripts/prepush.sh 2>&1 | tail -5", "45 passed in 7.68s\nprepush: ok", edit=False)
+
+
 def test_no_pull_request_for_a_commit_that_is_not_pushed(tmp_path):
     """#311: push and PR were refused as one command, then the worker sent only the PR part."""
     origin, root = tmp_path / "origin.git", tmp_path / "r"
