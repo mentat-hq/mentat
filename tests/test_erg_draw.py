@@ -1,5 +1,6 @@
 """What a chart's picture shows (src/mentat/erg/plot.py) and how a terminal paints it (draw.py): every mark at the place its number has, never
 wider than the window, and painted from plain JSON alone."""
+import argparse
 import json
 import random
 import re
@@ -7,6 +8,7 @@ import sys
 
 import pytest
 
+from mentat import cli
 from mentat.erg import chart, data, draw, plot, tool
 from mentat.menu import wide
 
@@ -29,7 +31,7 @@ def drawn(tmp_path, duckdb, monkeypatch):
         draw_it.found = found
         for one in (width, 47, 40):  # narrower ones too
             lines = CODE.sub(r"\2", draw.paint(found.plot, one, color)).split("\n")
-            assert max(map(wide, lines)) <= one and "\033" not in "".join(lines)
+            assert max(map(wide, lines)) <= one and "\033" not in "".join(lines) and "couldn't be drawn" not in lines[0]
         return picture.split("\n")
     return draw_it
 
@@ -74,7 +76,7 @@ def test_without_colors(drawn):
     assert "\033" not in "".join(drawn("tool,v", [(f"T{i % 2}", i % 7) for i in range(40)], color=False, **BOX))
 
 
-def test_only_a_terminal_gets_the_picture(tmp_path, duckdb, monkeypatch):
+def test_only_a_terminal_gets_the_picture(tmp_path, duckdb, monkeypatch, capsys):
     monkeypatch.setattr(data, "folder", lambda: tmp_path / "copies")
     f, got = tmp_path / "w.csv", []
     f.write_text("tool,v\n" + "".join(f"T{i % 2},{i % 7}\n" for i in range(40)))
@@ -83,6 +85,13 @@ def test_only_a_terminal_gets_the_picture(tmp_path, duckdb, monkeypatch):
     assert say(lambda *a: got.append(a)) == text and len(got) == 1 and text.startswith(got[0][0]) and got[0][1]["kind"] == "compare"
     monkeypatch.setitem(plot.KINDS, "compare", lambda *a: 1 / 0)  # a picture that fails doesn't cost the answer
     assert say(lambda *a: got.append(a)) == text and draw.paint(got[1][1], color=False) == "This chart couldn't be drawn (ZeroDivisionError)."
+    monkeypatch.undo(), monkeypatch.setattr(data, "folder", lambda: tmp_path / "copies")
+    monkeypatch.setitem(draw.PAINTERS, "compare", lambda *a: [][0])  # nor does one that can't be painted
+    assert draw.paint(got[0][1], color=False) == "This chart couldn't be drawn (IndexError)."
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
+    assert cli.cmd_chart(argparse.Namespace(file=str(f), what=json.dumps(BOX))) == 0
+    out = capsys.readouterr().out
+    assert "couldn't be drawn (IndexError)" in out and got[0][0] in out
 
 
 def test_every_kind_of_chart_is_drawn_or_says_why_not():
@@ -173,7 +182,7 @@ def test_a_histogram_loses_no_reading(drawn, values):
 
 
 def test_small_and_close_numbers_are_told_apart_on_an_axis():
-    for low, high in ((3e-13, 9e-13), (4.1e-12, 5.2e-12), (100000.1, 100000.9), (-2, 3), (0, 9e6)):
+    for low, high in ((3e-13, 9e-13), (4.1e-12, 5.2e-12), (100000.1, 100000.9), (-2, 3), (0, 9e6), (1767119563000, 1767119563004), (1767119563000123456, 1767119563000123456 + 256), (1e23, 4e23)):
         said = [w for _, w in draw._numbers(plot.ticks(low, high))]
         assert len(set(said)) == len(said) > 2, said
 
@@ -191,6 +200,17 @@ def test_more_groups_than_colors_are_grey(drawn):
     assert plain(lines)[-1] == "grey: 3 more groups" and draw.PLAIN in _colors(lines).values()
 
 
+@pytest.mark.parametrize("gap", [1, 4])
+def test_a_line_through_large_numbers_close_together(drawn, gap):
+    """Milliseconds since 1970, which differ from the 13th digit on: along the line's foot, and as what it shows."""
+    times = [1767119563000 + gap * i for i in range(5)]
+    text = plain(drawn("t,v", [(t, i % 3) for i, t in enumerate(times)], chart="line", x="t", y="v"))
+    assert text[-1].split()[0] == "1,767,119,563,000"
+    lines = drawn("i,t", list(enumerate(times)), chart="line", x="i", y="t")
+    at = _colors(lines)
+    assert [v for _, v in drawn.found.plot["lines"][0]["points"]] == times and min(at)[1] > max(at)[1]
+
+
 def test_a_long_line_keeps_its_peaks(drawn):
     drawn("x,v", [(i, 500 if i == 7777 else i % 10) for i in range(20000)], chart="line", x="x", y="v")
     points = drawn.found.plot["lines"][0]["points"]
@@ -203,7 +223,7 @@ def test_the_farthest_reading_is_named_only_on_the_side_where_one_is(drawn):
     assert drawn.found.plot["farthest"] == [900] and any(ln.endswith("3 further out, the farthest 900") for ln in lines)
 
 
-@pytest.mark.parametrize("values", [[0, 1, 1], [5, 5, 5], [1, 2, 3, 4]])
+@pytest.mark.parametrize("values", [[0, 1, 1], [5, 5, 5], [1, 2, 3, 4], [351], [1003], [-351]])
 def test_whole_numbers_have_whole_marks(drawn, values):
     drawn("v", [[v] for v in values * 5], chart="histogram", y="v")
     marks = drawn.found.plot["marks"]
