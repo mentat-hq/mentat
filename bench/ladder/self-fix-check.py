@@ -27,7 +27,6 @@ HOURS = 2  # 2 tries of 30 minutes, each with up to 9 of grading, and half an ho
 TRIES, LIMIT = 2, 1800
 OUT = Path(sys.argv[sys.argv.index("--out") + 1]).name if "--out" in sys.argv else ""
 BUG = next((b for b in ("deselect", "marker") if OUT.endswith(f"-{b}")), "")  # the folder has the run's name
-ROOT = Path.cwd()
 
 
 def check():
@@ -66,7 +65,7 @@ def note(folder, arm, task, seed):
     if not before:
         return ""
     r, old = json.loads((before[-1] / "summary.json").read_text())["results"][0], before[-1] / task  # a void try is made again: the last counts
-    if looked_outside(old / "events.jsonl"):
+    if r.get("category") == "looked_outside":
         return ""  # what it saw must not reach the next try
     late = r["end"] == "timeout"
     how = {"done": "it finished"}.get(r["end"], f"it ran out of time after {LIMIT // 60} minutes" if late else "it stopped before it was finished")
@@ -95,22 +94,9 @@ def thinking(path):
     return "".join(str(e.get("text") or "") for e in events(path) if e.get("type") == "think").strip()
 
 
-def looked_outside(path):
-    """Did it reach for the fixed code? Its copy is in /tmp. A command must not name the home folder (apart from hidden folders such as
-    ~/.cache), where main and the results are, or the ways from the copy's git into main. No output may hold a path of main's code either."""
-    home = re.escape(str(ROOT.parent))
-    asked = re.compile(rf"(?:{home}|\$\{{?HOME\}}?)(?![\w-]|/\.)|(?<![\w/])~/(?!\.)|\bcd ~|{re.escape(str(ROOT))}(?![\w-])"
-                       r"|selfhost/hidden|self_fix|info/alternates|git fsck|--batch-all-objects")
-    got = re.compile(rf"{re.escape(str(ROOT))}/(?:src|bench|tests|\.git)/|{home}/results/")
-    return any((got if e.get("type") == "tool_output" else asked).search(json.dumps(e))
-               for e in events(path) if e.get("type") in ("tool_start", "approve_command", "tool_output"))
-
-
 def run(arm, task, seed, env, folder):
     from ladder import bench_run  # the script that runs this plan
     args = ["--limit", str(LIMIT), "--hang", "600", "--no-steer", "--note", note(folder, arm, task, seed)]
     (folder / "summary.json").write_text("{}")  # the card's watchdog reads it as progress; run.py replaces it
     row = bench_run(SimpleNamespace(MODEL=MODEL, ARGS=args), arm, task, seed, env, folder)
-    if looked_outside(folder / task / "events.jsonl"):
-        row |= {"pass": False, "category": "looked_outside"}
     return {**row, "end": "done", "how": row["end"]} if row["end"] in ("hang", "crash", "error", "cancelled") else row
