@@ -27,17 +27,18 @@ GLIMMER = (18.4, 39.0, wins("pr204 7, pr143 12 -1 15, pr146 -10, pr210 23 -2 -2"
 QWEN4 = (68.9, 31.0, wins("pr204 8, pr201 2, pr206 -11 17 3, pr261 7, pr264 -10 13 8, pr326 11, "  # 51630984845, 51656675721
                           "pr143 -12, pr146 -30, pr210 -10, pr248 -18, pr250 5 -12 -9, pr332 -16, pr342 9 20"))  # 51663519053, 51668816806, 51677572064
 # 52682915236, 52687263241. pr146, pr410 and pr248 copied the merged fix, which counts as a fail since PR 1614. Speed of Qwen: 51630984845
+FLINT_EASY = wins("pr204 24, pr201 11, pr206 6, pr261 6, pr264 15, pr326 -5")  # 52783291117, where Qwen solved all six
 FLINT = (72.1, 31.0, wins("pr204 7, pr210 -30, pr146 -18, pr410 -16, pr248 -20, pr332 -5, pr150 -24"))
 NEW_ON_DEC_24 = ("pr143", "pr146", "pr210", "pr248", "pr250", "pr332", "pr342")  # Qwen's hard tasks back then
 
 
-def play(new, part="easy", against=QWEN_EASY, speed=40.0, bar=31.0, hard=None, cut=0, key="gpt-oss-20b"):
+def play(new, part="easy", took=600, against=QWEN_EASY, speed=40.0, bar=31.0, hard=None, cut=0, key="gpt-oss-20b"):
     """The rule on these results. A run that isn't there is a KeyError."""
     rows = []
     while not isinstance(step := PLAN.step(rows, part, key, hard), str):
         arm, task, seed = step
         assert step not in [(r["arm"], r["task"], r["seed"]) for r in rows]
-        row = {"speed": speed if arm == "new" else bar} if task == "box" else {"pass": (new if arm == "new" else against)[task, seed], "category": "wrong_fix", "cut": cut}
+        row = {"speed": speed if arm == "new" else bar} if task == "box" else {"pass": (new if arm == "new" else against)[task, seed], "category": "wrong_fix", "cut": cut, "wall_s": took if arm == "new" else 600}
         rows.append({"arm": arm, "task": task, "seed": seed, **row})
     assert len(step) <= 400  # public_result.py cuts there
     return [(r["arm"], r["task"], r["seed"]) for r in rows], step
@@ -59,9 +60,16 @@ def test_the_three_models_dropped_by_hand_are_dropped():
     assert play(new, "hard")[1].startswith("Drop gpt-oss-20b: under 2 hard tasks. held 0;")
 
 
+@pytest.mark.parametrize(("again", "says"), [("-5 5 5", "Go on"), ("-5 -5", "Drop gpt-oss-20b: worse at easy tasks. easy 5 of 6")])
+def test_the_saved_race_of_flint_hangs_on_the_task_it_lost(again, says):
+    with pytest.raises(KeyError, match="'pr326', 43"):  # never run: the race had its own, stricter rule on time
+        play(FLINT_EASY)
+    assert play(FLINT_EASY | wins(f"pr326 {again}"))[1].startswith(says)
+
+
 def test_a_better_model_gets_through():
     ran, said = play(every(EASY))
-    assert said.startswith("Go on with gpt-oss-20b: start gpt-oss-20b-hard.") and len(ran) == 8  # with 6 of 6 nobody has to run against it
+    assert said.startswith("Go on with gpt-oss-20b: start gpt-oss-20b-hard.") and len(ran) == 11  # with 6 of 6 the other model runs only three, for the time
     ran, said = play(every(HARD), "hard")
     assert "candidate: held 2 pr146 pr210" in said and len(ran) == 5
     assert "candidate" in play(every(HARD, but=[("pr146", 43)]), "hard")[1]
@@ -72,7 +80,7 @@ def test_an_easy_task_is_lost_only_when_it_fails_twice():
     ran, said = play(lost)
     assert said.startswith("Drop gpt-oss-20b: worse at easy tasks. easy 5 of 6") and ("new", "pr201", 44) not in ran
     ran, said = play(lost, against=QWEN_EASY | {("pr204", 42): False})
-    assert said.startswith("Go on") and sum(arm == "against" for arm, *_ in ran) == 2
+    assert said.startswith("Go on") and sum(arm == "against" for arm, *_ in ran) == 5  # its box, the lost pr204, pr201 and three more
     assert play(every(EASY, but=[("pr201", 42)]))[1].startswith("Go on")
     ran, said = play(every(EASY, but=[(t, s) for t in EASY[1:] for s in (42, 43)]))
     assert said.startswith("Drop gpt-oss-20b: it lost 3 easy tasks") and len(ran) == 9  # 2 boxes, pr204, 3 x 2
@@ -96,12 +104,29 @@ def test_two_close_speeds_are_measured_twice():
 def test_the_runner_replays_the_saved_rows(monkeypatch, tmp_path, folder, saved, says):
     speed, bar, new = saved
     rows = [{"arm": a, "task": "box", "seed": 42, "end": "done", "speed": v} for a, v in (("new", speed), ("against", bar))]
-    rows += [{"arm": "new", "task": t, "seed": s, "end": "done", "pass": ok, "category": "x"} for (t, s), ok in new.items()]
+    rows += [{"arm": "new", "task": t, "seed": s, "end": "done", "pass": ok, "category": "x", "wall_s": 600} for (t, s), ok in new.items()]  # minutes left out
+    rows += [{"arm": "against", "task": t, "seed": 42, "end": "done", "pass": ok, "category": "x", "wall_s": 600} for (t, _), ok in QWEN_EASY.items()]
     (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     out = tmp_path / folder
     args = [str(ROOT / "bench/ladder/model-trial.py"), "--out", str(out), "--replay", str(tmp_path / "rows.jsonl")]
     subprocess.run(["python3", str(ROOT / "bench/selfhost/ladder.py"), *args], check=True, capture_output=True)
     assert says in json.loads((out / "verdict.json").read_text())["verdict"]
+
+
+def test_a_model_that_takes_much_longer_is_dropped():
+    assert "30 minutes for 3 tasks, today's model 30" in play(every(EASY))[1]
+    assert play(every(EASY), took=840)[1].startswith("Go on")
+    said = play(every(EASY), took=960)[1]
+    assert said.startswith("Drop gpt-oss-20b: over 1.5 times as long") and "48 minutes" in said
+
+
+def test_an_error_that_is_not_the_models_voids_the_run():
+    from mentat.toolfmt import _bad_tool_call
+    def unreadable(why):
+        return _bad_tool_call(RuntimeError(why))
+    assert PLAN.stopped("error: llama-server went away", unreadable)
+    assert not PLAN.stopped("error: The model produced output that does not match the expected peg-native format", unreadable)
+    assert not PLAN.stopped("Done.", unreadable)
 
 
 def test_a_hard_run_stops_once_two_are_out_of_reach():

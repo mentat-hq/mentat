@@ -15,7 +15,8 @@ MAX_BAD_CALLS = 3  # tool calls the engine couldn't parse that one run re-asks f
 _BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
                           r"error parsing tool call|expected '\{' in tool call|"
                           # Ollama's XML-style parser (Qwen, Ornith; an empty call is a bare EOF), llama.cpp's parser
-                          r'XML syntax error|^EOF$|"error":\s*"EOF"|Failed to parse input at pos', re.I)
+                          r'XML syntax error|^EOF$|"error":\s*"EOF"|Failed to parse input at pos|'
+                          r"output that does not match the expected \S+ format", re.I)
 _REPEAT_RX = re.compile(r"token repeat limit", re.I)
 
 
