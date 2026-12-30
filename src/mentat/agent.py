@@ -1277,11 +1277,7 @@ class Agent:
         self.messages = [self.messages[0]] + self._rehydrate_messages(saved)
         self.chat_record.load()
         if not whole:
-            try:
-                chatrecord.keep_damaged(self.session_file, self._history_dir(), self.chat_record.data["id"], self.messages[-1])
-                self.save_session()
-            except OSError:  # it opens all the same; the next save finds a file that isn't this chat's, and keeps it
-                self.chat_record.stamp = None
+            self.chat_record.mend()
         self.checkpoints = runsteps.turns(self)
         return len(self.messages) - 1
 

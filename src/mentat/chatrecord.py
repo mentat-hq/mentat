@@ -350,6 +350,15 @@ class ChatRecord:
         if f and (not isinstance(got, dict) or got.get("id") != self.data["id"] or self.known != _gathered(self.data)):
             self._write()  # with what is wrong still there, New chat or a save would take it for another window's chat
 
+    def mend(self) -> None:
+        """The chat that was just read has a damaged file: keep a copy of it, and save what could be read."""
+        a = self.agent
+        try:
+            keep_damaged(a.session_file, a._history_dir(), self.data["id"], a.messages[-1])
+            a.save_session()
+        except OSError:  # it opens all the same; the next save finds a file that isn't this chat's, and keeps it
+            self.stamp = None
+
     def take(self, saved, sid: str, messages: list[dict]) -> None:
         """A past chat becomes the open one; the chat that was open has just been filed."""
         if self.on_disk():
