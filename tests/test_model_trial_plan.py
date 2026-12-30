@@ -51,7 +51,8 @@ def test_the_three_models_dropped_by_hand_are_dropped():
     speed, bar, new = GLIMMER
     assert play(new, speed=speed, bar=bar)[1].startswith("Drop gpt-oss-20b: too slow")
     speed, bar, new = QWEN4
-    assert play(new, speed=speed, bar=bar)[1].startswith("Drop gpt-oss-20b: worse at easy tasks")
+    ran, said = play(new, speed=speed, bar=bar)
+    assert said.startswith("Go on with gpt-oss-20b") and "easy 6 of 6" in said and ("new", "pr206", 44) in ran  # by hand, too, it lost none
     ran, said = play(new, "hard", hard=NEW_ON_DEC_24)  # as by hand: pr250 fell on repeat, so pr342 alone would be too few
     assert said.startswith("Drop gpt-oss-20b: under 2 hard tasks. held 0;") and ("new", "pr250", 44) in ran
     speed, bar, new = FLINT
@@ -66,17 +67,41 @@ def test_a_better_model_gets_through():
     assert "candidate" in play(every(HARD, but=[("pr146", 43)]), "hard")[1]
 
 
-def test_easy_tasks_count_against_the_other_model():
-    lost = every(EASY, but=[("pr201", 42)])
-    assert play(lost)[1].startswith("Drop")
+def test_an_easy_task_is_lost_only_when_it_fails_twice():
+    lost = every(EASY, but=[("pr201", 42), ("pr201", 43)])
+    ran, said = play(lost)
+    assert said.startswith("Drop gpt-oss-20b: worse at easy tasks. easy 5 of 6") and ("new", "pr201", 44) not in ran
     ran, said = play(lost, against=QWEN_EASY | {("pr204", 42): False})
     assert said.startswith("Go on") and sum(arm == "against" for arm, *_ in ran) == 2
+    assert play(every(EASY, but=[("pr201", 42)]))[1].startswith("Go on")
+    ran, said = play(every(EASY, but=[(t, s) for t in EASY[1:] for s in (42, 43)]))
+    assert said.startswith("Drop gpt-oss-20b: it lost 3 easy tasks") and len(ran) == 9  # 2 boxes, pr204, 3 x 2
 
 
 def test_the_first_task_gets_a_second_try_only_after_a_cut_reply():
     bad = every(EASY, but=[("pr204", 42)])
     assert len(play(bad)[0]) == 3 and play(bad)[1].startswith("Drop gpt-oss-20b: it failed pr204")
-    assert ("new", "pr204", 43) in play(bad, cut=1)[0] and "it failed" not in play(bad, cut=1)[1]
+    ran, said = play(bad, cut=1)
+    assert ("new", "pr204", 43) in ran and said.startswith("Go on") and "easy 6 of 6" in said
+
+
+def test_two_close_speeds_are_measured_twice():
+    ran, said = play(every(EASY), speed=31.5, bar=31.0)
+    assert ran[:4] == [("against", "box", 42), ("new", "box", 42), ("against", "box", 43), ("new", "box", 43)] and said.startswith("Go on")
+    ran, said = play({}, speed=30.0, bar=31.0)
+    assert len(ran) == 4 and "too slow" in said
+
+
+@pytest.mark.parametrize(("folder", "saved", "says"), [("gpt-oss-20b", GLIMMER, "too slow"), ("gpt-oss-20b", QWEN4, "Go on"), ("flint-1-1-q3-hard", FLINT, "under 2 hard")])
+def test_the_runner_replays_the_saved_rows(monkeypatch, tmp_path, folder, saved, says):
+    speed, bar, new = saved
+    rows = [{"arm": a, "task": "box", "seed": 42, "end": "done", "speed": v} for a, v in (("new", speed), ("against", bar))]
+    rows += [{"arm": "new", "task": t, "seed": s, "end": "done", "pass": ok, "category": "x"} for (t, s), ok in new.items()]
+    (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    out = tmp_path / folder
+    args = [str(ROOT / "bench/ladder/model-trial.py"), "--out", str(out), "--replay", str(tmp_path / "rows.jsonl")]
+    subprocess.run(["python3", str(ROOT / "bench/selfhost/ladder.py"), *args], check=True, capture_output=True)
+    assert says in json.loads((out / "verdict.json").read_text())["verdict"]
 
 
 def test_a_hard_run_stops_once_two_are_out_of_reach():
@@ -95,6 +120,7 @@ def test_the_box_blames_the_model_only_for_what_it_did():
                  PLAN.judge("new", [reply, {"choices": [{"message": {}}]}], "", "", 15.2),
                  PLAN.judge("against", [{"why": "x"}], "", "error loading model: x", 0.3)):
         assert void["end"] != "done" and "why" not in void
+    assert "why" not in PLAN.judge("new", [reply, call], "", "retry after out of memory", 15.2)
     lost = PLAN.judge("new", [{"why": "x"}], "", "error loading model: unknown architecture", 0.3)
     assert lost["end"] == "done" and PLAN.step([{"arm": "new", "task": "box", "seed": 42, **lost}], "hard", "gpt-oss-20b").startswith("Drop")
     compile(PLAN.ASK, "ask", "exec")

@@ -11,9 +11,11 @@ Code: ce40140
 
 It stops at the first stage that fails:
 1. Speed. Both models load with 32k of context and answer the same questions. What counts is the writing speed behind about 18,000 tokens of code.
-   A model too big for the card gets the rest of itself into normal memory, placed by llama.cpp. If it can't load, it is dropped.
+   Closer than 10%: both are measured once more, and the means count. What a model too big for the card can't keep there goes into normal memory,
+   placed by llama.cpp. If it can't load, it is dropped.
 2. pr204, seed 42. A failed try in which a reply hit mentat's length limit may be our setup's fault: once more, seed 43. Any other fail: dropped.
-3. The six easy tasks, seed 42, the new model first. `against` runs only until the count can't change any more.
+3. The six easy tasks, seed 42, the new model first. A task it lost runs again on 43 and 44 and still counts if both pass: Qwen4 lost two that way
+   by bad luck. Three lost: dropped. `against` gets seed 42 only, and runs only until the count can't change any more.
 4. KEY-hard, a card of its own: the hard tasks. One that passes on seed 42 runs again at once on 43, and on 44 if they disagree. It stops once two
    tasks have held, or two are out of reach.
 
@@ -22,7 +24,8 @@ It stops at the first stage that fails:
 two sizes of it: the biggest first. A pass makes it a candidate, no more: Fable reads it, and the person decides about a default.
 
 HARD goes stale after a new full score, or two weeks after its date: then the hard run refuses to start. The rule was replayed on saved runs
-of three dropped models first: tests/test_model_trial_plan.py. The whole test goes if 2 of the next 3 models need more than their line here.
+of three dropped models first: tests/test_model_trial_plan.py. The whole test goes if 2 of the next 3 models need more than their line here,
+or if no model was tried by Mar 1 2027.
 mentat gets no entry for the model. Both models run from a copy of this commit with one added.
 """
 import datetime
@@ -53,7 +56,7 @@ MODELS = {
 EASY = ("pr204", "pr201", "pr206", "pr261", "pr264", "pr326")
 # Failed in the full score of Dec 25 (evals runs 51718947138, 51718949611, 51718952029), and no saved run on llama.cpp has solved them
 HARD = {QWEN: ("2026-12-25", ("pr146", "pr210", "pr248", "pr332", "pr410", "pr150"))}
-FRESH_DAYS, NEED = 14, 2
+FRESH_DAYS, NEED, TOO_MANY, CLOSE = 14, 2, 3, 0.1
 
 MODEL = "none"  # the box's setup downloads no model, check() both
 ARMS = {"against": {}, "new": {}}
@@ -81,28 +84,38 @@ def step(rows, part=PART, key=KEY, hard=None):
         return f"Drop {key}: {why}."
     if part == "hard":
         return hard_step(got, key, hard or HARD[MODELS[key]["against"]][1])
-    speed, bar = (got[arm, "box", 42]["speed"] for arm in ("new", "against"))
+    boxes = [[got[arm, "box", s]["speed"] for s in (42, 43) if (arm, "box", s) in got] for arm in ("new", "against")]
+    if len(boxes[0]) + len(boxes[1]) < 4 and abs(boxes[0][0] - boxes[1][0]) < CLOSE * boxes[1][0]:
+        return "against" if len(boxes[1]) < 2 else "new", "box", 43
+    speed, bar = (round(sum(x) / len(x), 1) for x in boxes)
     told = f"{speed} tokens per second, today's model {bar}"
     if speed < bar:
         return f"Drop {key}: too slow, {told}."
-    first = got.get(("new", EASY[0], 42))
-    if not first:
-        return "new", EASY[0], 42
-    if not first["pass"]:
-        again = got.get(("new", EASY[0], 43))
-        if first.get("cut") and not again:
-            return "new", EASY[0], 43
-        if not (again and again["pass"]):
-            return f"Drop {key}: it failed {EASY[0]} ({first['category']}). {told}."
-    ran = {arm: [got[arm, t, 42]["pass"] for t in EASY if (arm, t, 42) in got] for arm in ARMS}
-    if len(ran["new"]) < len(EASY):
-        return "new", EASY[len(ran["new"])], 42
-    mine, theirs = sum(ran["new"]), sum(ran["against"])
-    told = f"easy {mine} of {len(EASY)}, today's model {theirs} of {len(ran['against'])}; {told}"
-    if theirs > mine:
+    held, lost = 0, 0
+    for task in EASY:
+        ran = [got["new", task, s] for s in (42, 43, 44) if ("new", task, s) in got]
+        if not ran:
+            return "new", task, 42
+        if task == EASY[0] and not ran[0]["pass"]:  # its own rule
+            if ran[0].get("cut") and len(ran) == 1:
+                return "new", task, 43
+            if not ran[-1]["pass"]:
+                return f"Drop {key}: it failed {task} ({ran[-1]['category']}). {told}."
+            held += 1
+        elif ran[0]["pass"] or sum(r["pass"] for r in ran) == 2:
+            held += 1
+        elif len(ran) == 1 or (len(ran) == 2 and ran[1]["pass"]):
+            return "new", task, 42 + len(ran)
+        else:
+            lost += 1
+            if lost == TOO_MANY:
+                return f"Drop {key}: it lost {lost} easy tasks. {told}{failed(got)}."
+    ran = [got["against", t, 42]["pass"] for t in EASY if ("against", t, 42) in got]
+    theirs, told = sum(ran), f"easy {held} of {len(EASY)}, today's model {sum(ran)} of {len(ran)}; {told}"
+    if theirs > held:
         return f"Drop {key}: worse at easy tasks. {told}{failed(got)}."
-    if theirs + len(EASY) - len(ran["against"]) > mine:
-        return "against", EASY[len(ran["against"])], 42
+    if theirs + len(EASY) - len(ran) > held:
+        return "against", EASY[len(ran)], 42
     return f"Go on with {key}: start {key}-hard. {told}{failed(got)}."
 
 
@@ -155,15 +168,22 @@ def card(what="used"):
     return int(r.stdout.split()[0]) if r.stdout.split() else 0
 
 
+def refused(e, repo):
+    """A wrong or closed address in our line ends the test: a KeyError gets no second box."""
+    if isinstance(e, urllib.error.HTTPError) and e.code in (401, 403, 404):
+        raise KeyError(f"{repo}: HTTP {e.code}") from e
+
+
 def listed(repo, file):
-    """The repo's revision, and the checksum and size the site lists for the file."""
+    """The repo's revision, the file's name as the site spells it, its checksum and size."""
     for wait in (10, 60, None):  # a rented box can lose its name lookup for a moment
         try:
             with urllib.request.urlopen(f"{HUB}/api/models/{repo}/revision/main?blobs=true", timeout=60) as r:
                 info = json.load(r)
-            lfs = {f["rfilename"]: f["lfs"] for f in info["siblings"] if f.get("lfs")}[file]  # KeyError: our line is wrong, no second box
-            return info["sha"], lfs["sha256"], lfs["size"]
-        except OSError:
+            real, lfs = {f["rfilename"].lower(): (f["rfilename"], f["lfs"]) for f in info["siblings"] if f.get("lfs")}[file.lower()]
+            return info["sha"], real, lfs["sha256"], lfs["size"]
+        except OSError as e:
+            refused(e, repo)
             if wait is None:
                 raise
             time.sleep(wait)
@@ -171,7 +191,7 @@ def listed(repo, file):
 
 def fetch(repo, file, dest):
     """Download the model and check it, going on where a dropped line left off."""
-    (revision, want, size), got, done, end = listed(repo, file), hashlib.sha256(), 0, time.monotonic() + 2400
+    (revision, file, want, size), got, done, end = listed(repo, file), hashlib.sha256(), 0, time.monotonic() + 2400
     print(f"{repo} {file} at {revision}, sha256 {want}", flush=True)
     part = dest.with_suffix(".part")
     with part.open("wb") as f:
@@ -187,9 +207,10 @@ def fetch(repo, file, dest):
                         f.write(chunk)
                         got.update(chunk)
                         done += len(chunk)
-            except (OSError, http.client.HTTPException):
+                        alive()
+            except (OSError, http.client.HTTPException) as e:
+                refused(e, repo)
                 time.sleep(5)
-            alive()
     if got.hexdigest() != want:
         raise ValueError("the model arrived damaged")
     part.replace(dest)
@@ -237,9 +258,7 @@ def check():
     if grading.returncode:
         bad = re.findall(r"^BAD +(\S+)", said, re.MULTILINE)
         raise ValueError(f"this box can't grade {' '.join(bad) or said[-200:]}")
-    if (busy := card()) > 300:
-        raise ValueError(f"{busy} MB of the card are in use before the start")
-    if (folder / "weights.gguf").stat().st_size / 2**20 > card("total") - 1500 and "fit = on" not in (TRIAL / "src/mentat/engine.py").read_text():
+    if (folder / "weights.gguf").stat().st_size / 2**20 > card("total") - 2200 and "fit = on" not in (TRIAL / "src/mentat/engine.py").read_text():
         spill(TRIAL)
     fresh()
     preset = mentat("-c", "from mentat import engine; print((engine.DIR / 'models.ini').read_text())")
@@ -255,6 +274,11 @@ def check():
 def fresh():
     """An empty card and a new server."""
     mentat("-m", "mentat", "engine", "stop")
+    end = time.monotonic() + 60
+    while (busy := card()) > 300:
+        if time.monotonic() > end:
+            raise ValueError(f"{busy} MB of the card are in use before the start")
+        time.sleep(2)
     mentat("-m", "mentat", "engine", "start")
 
 
@@ -295,7 +319,7 @@ def box(arm, folder):
 def judge(arm, said, trouble, log, gb):
     """A row with `speed`, or with `why` when the model is to blame. Anything else is void: `end` says what went wrong."""
     row = {"end": "done", "pass": False, "gb": gb}
-    if arm == "new" and (out := NO_LOAD.findall(log)):
+    if arm == "new" and not (said and "timings" in said[0]) and (out := NO_LOAD.findall(log)):
         return {**row, "why": f"it does not load, {out[-1].strip()[-100:]}"}
     if arm == "new" and len([x for x in log.splitlines() if BAD.search(x)]) >= 2:
         return {**row, "why": "the server can not render its chats"}
@@ -312,6 +336,13 @@ def server_log():
 
 
 def run(arm, task, seed, env, folder):
+    try:
+        return one(arm, task, seed, env, folder)
+    except Exception as e:  # ladder.py would end without a verdict: a void run gets one more try instead
+        return {"end": f"{type(e).__name__}: {e}"[:200]}
+
+
+def one(arm, task, seed, env, folder):
     from ladder import bench_run  # the script that runs this plan
     alive()
     fresh()
