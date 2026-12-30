@@ -1,7 +1,11 @@
 """Can Qwen write the short description that mentat's charts are computed from, now that it can also ask "why" and map a wafer? (rule of Dec 30 2026, written before any run with it; ends Jan 6)
 
-Baseline: 40 of 40 at the first try on Dec 28 (evals run 52343987769), with a page that had no wafer maps. Now it has them ("wafer"), so five asks for maps join the
-twenty from then, which must not suffer. The page, the check and its messages are mentat's own (src/mentat/erg/spec.py).
+Question: does Qwen still write chart descriptions right once the page it reads also has wafer maps, and does it write those for maps right?
+Bar: "Yes" with all 40 of the older ones and at least 9 of the 10 maps right after at most one message, "No" with anything less
+Baseline: 40 of 40 at the first try on Dec 28 (evals run 52343987769), with a page that had no wafer maps
+Code: 0122487, the commit of main it was written on
+
+Five asks for maps join the twenty from then. The page, the check and its messages are mentat's own (src/mentat/erg/spec.py).
 
 Twenty-five requests as people type them, each with only that page and the list of columns, seeds 42 and 43. Nothing is computed: a checker reads the
 description. An invalid one gets its error message once and one more try.
