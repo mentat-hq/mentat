@@ -18,6 +18,11 @@ reply. **today:** when the thinking, saved and new together, passes 40,000 chara
 **Solved:** the fix's own test passes on the files at the end, also when time ran out. A run that looked for the fix outside its copy isn't solved,
 and each such run is read by hand. A hang is graded by its files too; a crash or an error of the engine is void and runs again.
 
+**Copied fixes** (written Dec 30 2026, after push42 and push43, before any run of today): a run can reach the merged fix through the open network,
+/root/mentat or its copy's git. So every solved run is read by hand, commands, paths and change. One that got the fix there isn't solved, on
+either side, and the push isn't ahead on that moment and seed either. The three solved runs of the push are read: none copied. All four stages
+stay on commit 847506e6, so both sides had the same ways open.
+
 **Stages, cheapest way out first** (`judge`): push42; stop when it solves none of 15. push43; stop when both have fewer than 3, since the push needs
 3 of 30 even if today solves none. today42, then today43, each only while the bar can still be met. The sides run on different cards, so a
 keep must also hold without the bugs that only the push solved on a card over 15% faster than today's for that moment and seed.
