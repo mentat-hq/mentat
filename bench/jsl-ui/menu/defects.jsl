@@ -1,0 +1,24 @@
+Names Default To Here( 1 );
+connection = "DSN=FABDB;UID=fab_reader;PWD=brass-otter-52;";
+
+New Window( "Defect pareto",
+	V List Box(
+		Line Up Box( N Col( 2 ), Spacing( 6 ),
+			Text Box( "From" ), fromBox = Text Edit Box( "2026-10-01" ),
+			Text Box( "To" ), toBox = Text Edit Box( "2026-12-31" )
+		),
+		Button Box( "Run",
+			from = fromBox << Get Text;
+			to = toBox << Get Text;
+			sql = "SELECT kind, SUM(count) AS defects FROM defects WHERE found BETWEEN '" || from || "' AND '" || to ||
+			"' GROUP BY kind ORDER BY SUM(count) DESC";
+			dt = Open Database( connection, sql, "Defects" );
+			If( N Rows( dt ) == 0,
+				note << Set Text( "Nothing found" ),
+				note << Set Text( Char( N Rows( dt ) ) || " rows" );
+				dt << Pareto Plot( Cause( :kind ), Freq( :defects ) );
+			);
+		),
+		note = Text Box( "" )
+	)
+);

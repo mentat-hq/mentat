@@ -1,0 +1,28 @@
+Names Default To Here( 1 );
+connection = "DSN=FABDB;UID=fab_reader;PWD=brass-otter-52;";
+
+New Window( "Yield by tool",
+	V List Box(
+		Line Up Box( N Col( 2 ), Spacing( 6 ),
+			Text Box( "From" ), fromBox = Text Edit Box( "2026-10-01" ),
+			Text Box( "To" ), toBox = Text Edit Box( "2026-12-31" )
+		),
+		Button Box( "Run",
+			from = fromBox << Get Text;
+			to = toBox << Get Text;
+			sql = "SELECT tool, 100.0 * SUM(good_dies) / SUM(total_dies) AS yield, COUNT(*) AS wafers FROM wafers WHERE finished BETWEEN '" || from ||
+			"' AND '" || to || "' GROUP BY tool ORDER BY tool";
+			dt = Open Database( connection, sql, "Yield" );
+			If( N Rows( dt ) == 0,
+				note << Set Text( "Nothing found" ),
+				note << Set Text( Char( N Rows( dt ) ) || " rows" );
+				dt << Graph Builder(
+					Show Control Panel( 0 ),
+					Variables( X( :tool ), Y( :yield ) ),
+					Elements( Bar( X, Y, Legend( 1 ) ) )
+				);
+			);
+		),
+		note = Text Box( "" )
+	)
+);

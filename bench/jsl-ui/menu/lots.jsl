@@ -1,0 +1,27 @@
+Names Default To Here( 1 );
+connection = "DSN=FABDB;UID=fab_reader;PWD=brass-otter-52;";
+
+New Window( "Compare two lots",
+	V List Box(
+		Line Up Box( N Col( 2 ), Spacing( 6 ),
+			Text Box( "First lot" ), firstBox = Text Edit Box( "L101" ),
+			Text Box( "Second lot" ), secondBox = Text Edit Box( "L102" )
+		),
+		Button Box( "Run",
+			first = firstBox << Get Text;
+			second = secondBox << Get Text;
+			sql = "SELECT lot, thickness FROM readings WHERE thickness IS NOT NULL AND lot IN ('" || first || "', '" || second || "') ORDER BY lot";
+			dt = Open Database( connection, sql, "Two lots" );
+			If( N Rows( dt ) == 0,
+				note << Set Text( "Nothing found" ),
+				note << Set Text( Char( N Rows( dt ) ) || " rows" );
+				one = Mean( dt:thickness[dt << Get Rows Where( dt:lot == first )] );
+				two = Mean( dt:thickness[dt << Get Rows Where( dt:lot == second )] );
+				note << Set Text( first || " mean " || Char( Round( one, 2 ) ) || " nm, " || second || " mean " || Char( Round( two, 2 ) ) ||
+				" nm, difference " || Char( Round( two - one, 2 ) ) );
+				dt << Oneway( Y( :thickness ), X( :lot ), Quantiles( 1 ) );
+			);
+		),
+		note = Text Box( "" )
+	)
+);

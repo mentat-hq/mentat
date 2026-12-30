@@ -1,0 +1,10 @@
+Names Default To Here( 1 );
+// Set the default directory to the folder of these scripts first
+New Window( "Fab analyses",
+	V List Box(
+		Button Box( "A  Yield by tool", Include( "yield.jsl", <<New Context ) ),
+		Button Box( "B  Thickness trend", Include( "thickness.jsl", <<New Context ) ),
+		Button Box( "C  Defect pareto", Include( "defects.jsl", <<New Context ) ),
+		Button Box( "D  Compare two lots", Include( "lots.jsl", <<New Context ) )
+	)
+);

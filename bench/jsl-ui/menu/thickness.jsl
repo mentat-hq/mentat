@@ -1,0 +1,36 @@
+Names Default To Here( 1 );
+connection = "DSN=FABDB;UID=fab_reader;PWD=brass-otter-52;";
+
+New Window( "Thickness trend",
+	V List Box(
+		Line Up Box( N Col( 2 ), Spacing( 6 ),
+			Text Box( "From" ), fromBox = Text Edit Box( "2026-10-01" ),
+			Text Box( "To" ), toBox = Text Edit Box( "2026-12-31" ),
+			Text Box( "Tool" ), toolBox = Combo Box( {"All tools", "CVD-1", "CVD-2", "CVD-3"} )
+		),
+		Button Box( "Run",
+			from = fromBox << Get Text;
+			to = toBox << Get Text;
+			chosen = {"All tools", "CVD-1", "CVD-2", "CVD-3"}[toolBox << Get];
+			sql = "SELECT run, lot, tool, thickness FROM readings WHERE thickness IS NOT NULL AND measured BETWEEN '" || from || "' AND '" || to || "'" ||
+			If( chosen == "All tools", "", " AND tool = '" || chosen || "'" ) || " ORDER BY run";
+			dt = Open Database( connection, sql, "Thickness" );
+			If( N Rows( dt ) == 0,
+				note << Set Text( "Nothing found" ),
+				note << Set Text( Char( N Rows( dt ) ) || " rows" );
+				New Window( "Thickness, " || chosen,
+					H List Box(
+						// both graphs use the same table, so a click in one lights up the same rows in the other
+						Platform( dt, Graph Builder(
+							Show Control Panel( 0 ),
+							Variables( X( :run ), Y( :thickness ) ),
+							Elements( Points( X, Y, Legend( 1 ) ) )
+						) ),
+						Platform( dt, Distribution( Continuous Distribution( Column( :thickness ) ) ) )
+					)
+				);
+			);
+		),
+		note = Text Box( "" )
+	)
+);

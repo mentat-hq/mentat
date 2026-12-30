@@ -1,0 +1,26 @@
+Names Default To Here( 1 );
+dt = Open( "readings.csv" );
+
+choices = Associative Array( dt:Tool ) << Get Keys;
+Insert Into( choices, "All tools", 1 );
+
+New Window( "Check limits",
+	V List Box(
+		Line Up Box( N Col( 2 ), Spacing( 6 ),
+			Text Box( "Tool" ), toolBox = Combo Box( choices ),
+			Text Box( "Low limit (nm)" ), lowBox = Number Edit Box( 98 ),
+			Text Box( "High limit (nm)" ), highBox = Number Edit Box( 102 )
+		),
+		Button Box( "Check",
+			chosen = choices[toolBox << Get];
+			low = lowBox << Get;
+			high = highBox << Get;
+			measured = N Rows( dt << Get Rows Where( !Is Missing( dt:Thickness ) & (chosen == "All tools" | dt:Tool == chosen) ) );
+			dt << Clear Select;
+			dt << Select Where( (chosen == "All tools" | dt:Tool == chosen) & (dt:Thickness < low | dt:Thickness > high) );
+			found = N Rows( dt << Get Selected Rows );
+			answer << Set Text( Char( found ) || " of " || Char( measured ) || " readings are outside the limits" );
+		),
+		answer = Text Box( "Set the limits and press Check" )
+	)
+);

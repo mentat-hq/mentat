@@ -1,0 +1,34 @@
+Names Default To Here( 1 );
+dt = Open( "readings.csv" );
+
+New Window( "Thickness",
+	V List Box(
+		Data Filter Context Box(
+			H List Box(
+				dt << Data Filter( Local, Add Filter( Columns( :Tool ) ) ),
+				Platform( dt,
+					Graph Builder(
+						Size( 620, 380 ),
+						Show Control Panel( 0 ),
+						Variables( X( :Run ), Y( :Thickness ) ),
+						Elements( Points( X, Y, Legend( 1 ) ) )
+					)
+				),
+				Platform( dt, Distribution( Continuous Distribution( Column( :Thickness ) ) ) )
+			)
+		),
+		H List Box(
+			Button Box( "Save selected rows",
+				picked = dt << Get Selected Rows;
+				If( N Rows( picked ) == 0,
+					note << Set Text( "Select some points first" ),
+					part = dt << Subset( Selected Rows( 1 ), All Columns( 1 ) );
+					part << Save( "selected.csv" );
+					Close( part, No Save );
+					note << Set Text( Char( N Rows( picked ) ) || " rows saved in selected.csv" );
+				);
+			),
+			note = Text Box( "" )
+		)
+	)
+);
