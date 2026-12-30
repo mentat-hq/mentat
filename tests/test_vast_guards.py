@@ -10,6 +10,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -437,9 +438,10 @@ BOX = {"id": 42, "label": "mentat-bench-x", "actual_status": "running", "dph_tot
 
 
 def _clock(monkeypatch):
-    clock = {"t": 100_000.0}
+    """Only the test's own thread moves it: one that an earlier test left behind really sleeps, or it would use up the hours."""
+    clock, mine, really = {"t": 100_000.0}, threading.get_ident(), time.sleep
     monkeypatch.setattr(vast.time, "time", lambda: clock["t"])
-    monkeypatch.setattr(vast.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    monkeypatch.setattr(vast.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s) if threading.get_ident() == mine else really(s))
     return clock
 
 

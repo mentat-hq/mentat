@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import demo, devchannel, engine, ownterminal, settings, starter, tui, web, webnotify, webtry
+from . import __version__, demo, devchannel, engine, ownterminal, release, settings, starter, tui, web, webnotify, webtry
 from .system import detect_os
 from .terminal import Terminal
 from .webengine import Engine
@@ -368,6 +368,7 @@ class Host:
             return
         with self.lock:
             if kind == "webview_ready":
+                release.good(__version__)
                 if self.terminal.shell:
                     self.terminal.show()
                 if self.up and self.ready:
