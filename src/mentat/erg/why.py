@@ -69,16 +69,19 @@ def _two(f: search.Find) -> list[search.Tool]:
     return sorted((a, b), key=lambda t: t.gap) if b and a.gap * b.gap < 0 and a.units + b.units >= 0.9 * sum(t.units for t in f.tools) else []
 
 
+def _name(f: search.Find, t: search.Tool) -> str:
+    return f"{f.column} {t.name}" if t.name != search.EMPTY else f"an empty {f.column}"
+
+
 def _tool(y: str, f: search.Find, stars: Callable) -> str:
     """One finding. Of two tools the lower one is named, whichever was used less."""
     t = f.tools[0]
-    name = lambda t: f"{f.column} {t.name}" if t.name != search.EMPTY else f"an empty {f.column}"
     if f.wild:
-        return f"{y} has more values far off with {name(t)} than with the others: {t.far} of {t.units:,} ({stars(t.p)})"
+        return f"{y} has more values far off with {_name(f, t)} than with the others: {t.far} of {t.units:,} ({stars(t.p)})"
     if two := _two(f):
         low, high = two
-        return f"{y} runs {chart.short(high.gap - low.gap if not f.test else f.test.means[high.name] - f.test.means[low.name])} lower with {name(low)} than with {name(high).removeprefix(f'{f.column} ')} ({stars(t.p)})"
-    return f"{y} runs {chart.short(t.gap)} {'lower' if t.gap < 0 else 'higher'} with {name(t)} than with the others around the same time ({stars(t.p)})"
+        return f"{y} runs {chart.short(high.gap - low.gap if not f.test else f.test.means[high.name] - f.test.means[low.name])} lower with {_name(f, low)} than with {_name(f, high).removeprefix(f'{f.column} ')} ({stars(t.p)})"
+    return f"{y} runs {chart.short(t.gap)} {'lower' if t.gap < 0 else 'higher'} with {_name(f, t)} than with the others around the same time ({stars(t.p)})"
 
 
 def _number(y: str, f: search.Find, stars: Callable) -> str:
@@ -113,12 +116,29 @@ def _slides(y: str, found: slide.Slide | None, clear: list[search.Find], tools: 
     if not found:
         return ""
     since = "from the start" if not found.start else f"from around {found.start}" if found.dated else f"from around place {found.start}"
-    said = f"{'Apart from that, ' if clear else ''}{y} {'falls' if found.size < 0 else 'rises'} {'over time' if found.dated else 'along the file'}: by about {chart.short(found.size)} {since} to the end"
+    said = f"{'Apart from that, ' if clear else ''}{y} {'also ' if clear else ''}{'falls' if found.size < 0 else 'rises'} {'over time' if found.dated else 'along the file'}: by about {chart.short(found.size)} {since} to the end"
     if (many := found.clear + len(found.unsure)) > 1 and found.clear > len(found.unsure):
         said += f", on all {many} {tools} that ran before and after" if not found.unsure else f", clearly on {found.clear} of the {many} {tools} that ran before and after, not clearly on {_list(found.unsure, 3)}"
+        if clear and not found.changed:  # "no single tool explains it" beside a bad machine was read as "it's not a machine"
+            return f"{said}. This file doesn't show why. That is a separate finding: {_still(y, clear[0])}.{_along(found)}"
         said += "" if found.changed else ", so no single tool explains it"
     said += f". {_list(found.changed, 3)} changed over the same time, so this file can't tell whether that is the reason." if found.changed else ". This file doesn't show why."
-    return said + (f" {_list(found.along, 3)} moved over the same time, which is worth a look but proves nothing." if found.along else "")
+    return said + _along(found)
+
+
+def _still(y: str, f: search.Find) -> str:
+    """The first finding again, short, with the tool that _tool() names."""
+    if not f.tools:
+        return f"{y} still moves with {f.column}"
+    if f.wild:
+        return f"{y} still has more values far off with {_name(f, f.tools[0])}"
+    if two := _two(f):
+        return f"{y} is still lower with {_name(f, two[0])} than with {_name(f, two[1]).removeprefix(f'{f.column} ')}"
+    return f"{y} is still {'lower' if f.tools[0].gap < 0 else 'higher'} with {_name(f, f.tools[0])} than with the others"
+
+
+def _along(found: slide.Slide) -> str:
+    return f" {_list(found.along, 3)} moved over the same time, which is worth a look but proves nothing." if found.along else ""
 
 
 def _doubts(y: str, clear: list[search.Find], found: search.Result, one: str) -> list[str]:

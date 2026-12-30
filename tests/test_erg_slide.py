@@ -34,6 +34,22 @@ def test_a_slide_on_all_presses_is_told_with_its_size_and_day(slides):
     assert "on all 4 tools that ran before and after, so no single tool explains it. This file doesn't show why." in said
 
 
+def test_a_slide_does_not_clear_the_press_that_stands_out(slides):
+    def row(i, r):
+        press = r.choice(["P1", "P2", "P3", "P4"])
+        return {"press": press, "hardness": -3 * late(i) - 2.5 * (press == "P2")}
+    said = slides(row)
+    assert said.startswith("Apart from that, hardness also falls over time: by about ") and "no single tool" not in said
+    assert "on all 4 tools that ran before and after. This file doesn't show why. That is a separate finding: hardness is still lower with press P2 than with the others." in said
+
+
+def test_the_second_finding_names_the_same_as_the_first(slides):
+    coater = lambda i, r: (lambda c: {"coater": f"C{c}", "hardness": -3 * late(i) - 2.5 * (c == 2)})(1 if r.random() < 0.4 else 2)
+    assert "separate finding: hardness is still lower with coater C2 than with C1." in slides(coater)
+    oven = lambda i, r: (lambda x: {"oven": round(x, 2), "hardness": -3 * late(i) - 1.5 * (x - 60)})(r.gauss(60, 1))
+    assert "separate finding: hardness still moves with oven." in slides(oven)
+
+
 def test_it_rises_and_the_file_has_no_date(slides):
     said = slides(lambda i, r: {"hardness": 3 * late(i)}, dates=False)
     assert "hardness rises along the file: by about" in said and "from around place 1" in said
@@ -84,7 +100,7 @@ def test_what_the_search_found_is_taken_off_first(slides):
         return {"oven": round(oven, 3), "hardness": -0.6 * (oven - 60)}
     assert not slides(row)
     said = slides(lambda i, r: (lambda c: {"coater": f"C{c}", "hardness": -3 * late(i) - 2 * (c == 2)})(r.randint(1, 3)))
-    assert said.startswith("Apart from that, hardness falls over time") and "on all 7 tools" in said
+    assert said.startswith("Apart from that, hardness also falls over time") and "on all 7 tools" in said
 
 
 def test_a_filter_on_the_only_step_leaves_no_tool_to_speak_of(slides):
