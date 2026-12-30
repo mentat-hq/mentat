@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-30 17:57 UTC: 2856 finished runs, 171 failed jobs, 21 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-30 18:01 UTC: 2854 finished runs, 171 failed jobs, 21 flakes (a commit that failed and also passed).
 
 Failed in the merge queue and passed on a second try. Each needs an issue and a repair within 48 hours (docs/merge-queue.md):
 
