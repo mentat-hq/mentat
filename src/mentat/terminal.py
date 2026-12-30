@@ -27,7 +27,7 @@ from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 
-from . import approvals, ownterminal, pushing, settings, sietch, sites, suggest
+from . import approvals, ownterminal, pushing, settings, sietch, sites, suggest, typedgit
 from .system import detect_os
 from .workspace import command_env
 
@@ -90,6 +90,7 @@ __mentat_prompt() {
     return "$s"
 }
 bind -v >/dev/null 2>&1  # reads ~/.inputrc now, so that the first prompt knows of vi too
+[[ -z ${MENTAT_GUARD-} || $PATH == "$MENTAT_GUARD":* ]] || PATH=$MENTAT_GUARD:$PATH  # its git first, also when the settings above name other places
 if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == 'declare -a'* ]]; then PROMPT_COMMAND=(__mentat_ended "${PROMPT_COMMAND[@]}" __mentat_prompt)
 else PROMPT_COMMAND=$'__mentat_ended\n'"${PROMPT_COMMAND-}"$'\n__mentat_prompt'; fi 2>/dev/null
 """
@@ -99,6 +100,7 @@ if [[ -n ${MENTAT_ZDOTDIR+x} ]]; then export ZDOTDIR=$MENTAT_ZDOTDIR; unset MENT
 __mentat_ended() { local s=$?; [[ $PS1 == *'133;D'* ]] || print -n "\e]133;D;$s\a"; return $s }
 __mentat_prompt() { local s=$?; [[ $PS1 == *'133;'* ]] || PS1=$'%{\e]133;A\a%}'$PS1$'%{\e]133;B\a%}'; return $s }
 __mentat_first() {
+    [[ -z ${MENTAT_GUARD-} || $PATH == $MENTAT_GUARD:* ]] || PATH=$MENTAT_GUARD:$PATH
     precmd_functions=(__mentat_ended ${precmd_functions:#__mentat_first} __mentat_prompt)
     preexec_functions+=(__mentat_starts); __mentat_prompt
 }
@@ -110,6 +112,7 @@ for v in XDG_CONFIG_HOME XDG_DATA_HOME
     set -l old MENTAT_$v
     if set -q $old; set -gx $v $$old; set -e $old; else; set -e $v; end
 end
+set -q MENTAT_GUARD; and test "$PATH[1]" != "$MENTAT_GUARD"; and set -gx PATH $MENTAT_GUARD $PATH
 if test (string split . $version)[1] -lt 4
     function __mentat_starts --on-event fish_preexec; printf '\e]133;C\a'; end
     function __mentat_ended --on-event fish_postexec; printf '\e]133;D;%s\a' $status; end
@@ -148,7 +151,8 @@ class Program:
     One at a time in each process of mentat: its end takes along all that runs in this process's sandbox."""
 
     def __init__(self, name: str, words: list[str], folders: list[Path], text: Callable[[str], None], ended: Callable[[str], None],
-                 rows: int = 24, cols: int = 80, first: str = "", stays: Callable[[], str] = str):
+                 rows: int = 24, cols: int = 80, first: str = "", stays: Callable[[], str] = str, env: dict[str, str] | None = None):
+        self.env = env or {}
         self.name, self.words, self.folders, self.first = name, words, folders, first
         self._text, self._ended, self._stays = text, ended, stays
         self._size, self._why = (rows, cols), ""
@@ -197,7 +201,7 @@ class Program:
         _held.append(True)
         ours, theirs = socket.socketpair()
         with ours, theirs:
-            env = {**command_env(), "TERM": "xterm-256color", "COLORTERM": "truecolor", "TERM_PROGRAM": "mentat"}
+            env = {**command_env(), "TERM": "xterm-256color", "COLORTERM": "truecolor", "TERM_PROGRAM": "mentat", **self.env}
             inner = [os.path.realpath(sys.executable), "-ISc", _INNER, str(theirs.fileno()), _size(*self._size).hex(), self.first, *self.words]
             argv = approvals.sandbox_argv("exec " + shlex.join(inner), self.folders, self.folders[0], env=env, scratch=True)
             if not argv or sietch.ROOM.proc is None or sietch.ROOM.proc.poll() is not None:  # never without its own list of programs
@@ -347,6 +351,7 @@ class Terminal:
         self._gits: dict[Path, tuple] = {}  # the projects with a place to push to, as they were before the shell
         self._push: tuple[str, pushing.Push] | None = None  # what the page asks the person about, and the question's own number
         self._looking = self._sending = False
+        self._door: typedgit.Door | None = None  # where a typed `git fetch` asks
 
     def take(self, m: dict) -> None:
         kind = m["type"]
@@ -403,7 +408,12 @@ class Terminal:
         self._kept.clear()
         self._typed, self._much, self._hides, self._last_shown = 0, 0, False, time.monotonic()
         self._push, self._gits = None, {f: was for f in host.folders if (was := pushing.mark(f)) and sites.remotes(f)}
-        self.shell = mine = Program("terminal", words, list(host.folders), lambda t: self._out(mine, t), lambda w: self._over(mine, w), rows, cols, first, self._alone)
+        self._door, env = None, {}
+        with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):  # without it git works as far as the sandbox lets it
+            self._door = typedgit.Door(list(host.folders)) if self._gits else None
+        if self._door:
+            env = {"MENTAT_DOOR": self._door.at, "MENTAT_GUARD": str(approvals._GUARD), "MENTAT_PYTHON": os.path.realpath(sys.executable)}
+        self.shell = mine = Program("terminal", words, list(host.folders), lambda t: self._out(mine, t), lambda w: self._over(mine, w), rows, cols, first, self._alone, env)
         self.show()
         mine.thread.start()
 
@@ -477,6 +487,8 @@ class Terminal:
         with self.lock:
             if of is self.shell:
                 self.shell, again, self._next = None, self._next, None
+                if self._door:
+                    self._door.close()
                 if again:
                     return self._open(*again)
                 self.host.publish({"type": "term", "on": False, "why": "" if of is self._left else why})
