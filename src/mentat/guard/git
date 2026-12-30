@@ -28,8 +28,8 @@ for a in "$@"; do
     -*d*) stop "deletes a branch on the remote" ;;
   esac
 done
-# In the page's terminal mentat signs in for these two (typedgit.py)
-case $sub in fetch|pull) [ -S "$MENTAT_DOOR" ] && [ -x "$MENTAT_PYTHON" ] && exec "$MENTAT_PYTHON" -IS "$here/typed.py" "$@" ;; esac
+# In the page's terminal mentat signs in for these (typedgit.py)
+case $sub in fetch|pull|push) [ -S "$MENTAT_DOOR" ] && [ -x "$MENTAT_PYTHON" ] && exec "$MENTAT_PYTHON" -IS "$here/typed.py" "$@" ;; esac
 # A mentat inside this sandbox has its own guard: skip every guard folder, or they call each other for ever.
 export MENTAT_GUARDS="$MENTAT_GUARDS:$here:"
 set -f
@@ -39,7 +39,7 @@ for d in $PATH; do
   if [ -x "$d/git" ] && [ ! -d "$d/git" ]; then
     unset IFS; set +f
     case $sub in
-      push|clone|ls-remote|submodule|remote|config)
+      clone|ls-remote|submodule|remote|config)
         if [ -S "$MENTAT_DOOR" ] && [ -t 2 ]; then
           "$d/git" "$@"; code=$?
           case $code in 4|128) echo "mentat: here git has no sign-in and can't change its settings. If that's why, use your own terminal (button above)." >&2 ;; esac
@@ -47,7 +47,7 @@ for d in $PATH; do
         fi ;;
       status|diff|log|show|add|commit|branch|switch|checkout|rev-parse|symbolic-ref|for-each-ref|rev-list|describe|stash) ;;
       ?*)  # an alias
-        [ -S "$MENTAT_DOOR" ] && [ -x "$MENTAT_PYTHON" ] && case $("$d/git" config --get "alias.$sub") in fetch*|pull*) exec "$MENTAT_PYTHON" -IS "$here/typed.py" "$@" ;; esac ;;
+        [ -S "$MENTAT_DOOR" ] && [ -x "$MENTAT_PYTHON" ] && case $("$d/git" config --get "alias.$sub") in fetch*|pull*|push*) exec "$MENTAT_PYTHON" -IS "$here/typed.py" "$@" ;; esac ;;
     esac
     exec "$d/git" "$@"
   fi
