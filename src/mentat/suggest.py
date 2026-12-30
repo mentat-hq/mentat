@@ -21,7 +21,8 @@ LINE = re.compile(r"[\w./:@%+,=\- ]*", re.ASCII)  # one with a quote, a variable
 MOST = 100
 BIG = 1 << 20  # bytes of a file
 MANY = 5000  # branches, tags
-READ = 500  # files read to see whether only their time is another
+READ, READ_BYTES = 500, 20 * BIG  # files read to see whether only their time is another
+LONG = 4096  # a path
 FILES = 10_000  # that git keeps: one with more gets no changed files, as looking at each takes too long
 
 # What is typed most comes first, the rest in the order of the lists.
@@ -121,8 +122,8 @@ def _bytes(path: Path, within: Path, most: int = BIG) -> bytes | None:
     return None
 
 
-def _text(path: Path, within: Path) -> str:
-    return (_bytes(path, within) or b"").decode(errors="replace").replace("\r\n", "\n")
+def _text(path: Path, within: Path, most: int = BIG) -> str:
+    return (_bytes(path, within, most) or b"").decode(errors="replace").replace("\r\n", "\n")
 
 
 def _plain(text: str) -> str:
@@ -132,15 +133,17 @@ def _plain(text: str) -> str:
 def _git(at: Path) -> tuple[Path, Path, Path] | None:
     """(its folder, the one that all worktrees share, the top of the files)"""
     for folder in (at, *at.parents):
-        git = folder / ".git"
-        if git.is_file():  # a worktree or a submodule
-            to = _text(git, folder).removeprefix("gitdir:").strip()
-            if not to or not (folder / to).is_dir():
+        here = folder.resolve() / ".git"
+        if here.is_file():  # a worktree or a submodule, when the folder that it names says so too: else it could name any
+            to = _text(here, folder, LONG).removeprefix("gitdir:").strip()
+            if not to or not (git := (folder / to).resolve()).is_dir():
                 return None
-            git = folder / to
-        if git.is_dir():
-            git = git.resolve()
-            return git, git.parent.parent if git.parent.name == "worktrees" else git, folder
+            if back := _text(git / "gitdir", git, LONG).strip():
+                return (git, git.parent.parent if git.parent.name == "worktrees" else git, folder) if (git / back).resolve() == here else None
+            back = re.search(r"^[ \t]*worktree[ \t]*=[ \t]*(\S+)", _text(git / "config", git), re.MULTILINE)
+            return (git, git, folder) if back and (git / back[1]).resolve() == here.parent else None
+        if here.is_dir():
+            return (here, here, folder) if here.resolve() == here else None
     return None
 
 
@@ -173,71 +176,85 @@ def _latest(kind: str):
 
 def remotes(at: Path, top: Path) -> Iterator[tuple[str, str]]:
     if where := _git(at):
-        yield from ((n, "") for n in dict.fromkeys(re.findall(r'^\s*\[remote "([^"\n]+)"\]', _text(where[1] / "config", where[1]), re.MULTILINE)))
+        yield from ((n, "") for n in dict.fromkeys(re.findall(r'^[ \t]*\[remote "([^"\n]+)"\]', _text(where[1] / "config", where[1]), re.MULTILINE)))
 
 
 def stashes(at: Path, top: Path) -> Iterator[tuple[str, str]]:
     """By number, the newest first: git takes it for stash@{0}, whose braces a shell could read."""
     if where := _git(at):
         lines = _text(where[1] / "logs/refs/stash", where[1]).splitlines()
-        yield from ((str(n), _plain(line.partition("\t")[2])) for n, line in enumerate(reversed(lines)))
+        yield from ((str(n), _plain(line.partition("\t")[2])) for n, line in enumerate(lines[:-MOST - 1:-1]))
 
 
 def worktrees(at: Path, top: Path) -> Iterator[tuple[str, str]]:
     """The added ones, with their branches."""
-    if (where := _git(at)) and (kept := where[1] / "worktrees").is_dir():
+    if (where := _git(at)) and (kept := where[1] / "worktrees").is_dir() and kept.resolve() == kept:
         for each in sorted(itertools.islice(kept.iterdir(), MOST)):
-            if to := _text(each / "gitdir", kept).strip():
-                yield os.path.relpath((each / to).parent, at), _plain(_text(each / "HEAD", kept).strip().removeprefix("ref: refs/heads/"))
+            if to := _text(each / "gitdir", kept, LONG).strip():
+                yield os.path.relpath((each / to).parent, at), _plain(_text(each / "HEAD", kept, LONG).strip().removeprefix("ref: refs/heads/"))
 
 
 def changed(at: Path, top: Path) -> Iterator[tuple[str, str]]:
     """Files that git keeps and that are other than when they were last added, the last one changed first. New files aren't in its list."""
     if not (where := _git(at)) or not (data := _bytes(where[0] / "index", where[0], 4 * BIG)):
         return
-    found, read = [], 0
+    found, read, much, real = [], 0, 0, {}
+    root = where[2].resolve()
     with contextlib.suppress(struct.error, ValueError, IndexError):
         for name, conflict, mtime, size, sha in _index(data):
-            path = where[2] / os.fsdecode(name)
+            path = root / os.fsdecode(name)
+            if (folder := path.parent) not in real:
+                real[folder] = os.path.realpath(folder) == str(folder)
             try:
-                now = path.lstat()
-            except (FileNotFoundError, NotADirectoryError):
+                now = path.lstat() if real[folder] else None  # behind a link lies something else
+            except OSError:
+                now = None
+            if not now:
                 found.append((0, path, "deleted"))
-                continue
-            if conflict:
+            elif conflict:
                 found.append((now.st_mtime, path, "conflict"))
             elif size and now.st_size & 0xFFFFFFFF != size:
                 found.append((now.st_mtime, path, "changed"))
-            elif (now.st_mtime_ns != mtime or now.st_size != size) and stat.S_ISREG(now.st_mode) and read < READ:  # git writes size 0 where it isn't sure
-                read += 1
-                text = _bytes(path, where[2])
-                if text is None or hashlib.sha1(b"blob %d\0" % len(text) + text, usedforsecurity=False).digest() != sha:
+            elif (now.st_mtime_ns != mtime or now.st_size != size) and stat.S_ISREG(now.st_mode) and read < READ and much < READ_BYTES:  # git writes size 0 where it isn't sure
+                read, much = read + 1, much + min(now.st_size, BIG)
+                text = _bytes(path, root)
+                if text is None or sha not in (_blob(text), _blob(text.replace(b"\r\n", b"\n"))):  # git can keep a file with other line ends
                     found.append((now.st_mtime, path, "changed"))
+    at = at.resolve()
     yield from ((os.path.relpath(path, at), what) for _, path, what in sorted(found, key=lambda x: (-x[0], x[1])))
 
 
-def _index(data: bytes) -> Iterator[tuple[bytes, bool, int, int, bytes]]:
+def _blob(text: bytes) -> bytes:
+    return hashlib.sha1(b"blob %d\0" % len(text) + text, usedforsecurity=False).digest()
+
+
+def _index(data: bytes) -> list[tuple[bytes, bool, int, int, bytes]]:
     """(name, whether it is in conflict, mtime in ns, size, sha1) of each file in git's index, as gitformat-index(5) has it."""
     sign, version, count = struct.unpack_from(">4sLL", data)
     if sign != b"DIRC" or version not in (2, 3, 4) or count > FILES:
-        return
-    at, name = 12, b""
+        return []
+    at, name, found = 12, b"", []
     for _ in range(count):
         s, ns, mode, size, sha, flags = struct.unpack_from(">8xLL8xL8xL20sH", data, at)
         start = at + 62 + (2 if flags & 0x4000 else 0)
         elsewhere = flags & 0x4000 and data[at + 62] & 0x40  # left out by a sparse checkout
-        end = data.index(0, start)
         if version == 4:  # so many bytes less of the name before, then the rest
-            less = data[start] & 0x7F
+            less, last = data[start] & 0x7F, start + 4
             while data[start] & 0x80:
                 start += 1
+                if start > last:
+                    raise ValueError("no name is that long")
                 less = ((less + 1) << 7) | (data[start] & 0x7F)
-            end = data.index(0, start + 1)
-            name, at = name[:len(name) - less] + data[start + 1:end], end + 1
+            end = data.index(0, start + 1, start + LONG)
+            name, at = name[:max(0, len(name) - less)] + data[start + 1:end], end + 1
         else:
+            end = data.index(0, start, start + LONG)
             name, at = data[start:end], at + (end - at + 8) // 8 * 8
-        if stat.S_IFMT(mode) in (stat.S_IFREG, stat.S_IFLNK) and not elsewhere and not name.startswith(b"/") and b".." not in name.split(b"/"):
-            yield name, bool(flags & 0x3000), s * 10**9 + ns, size, sha
+        if len(name) > LONG:
+            raise ValueError("no name is that long")
+        if name and stat.S_IFMT(mode) in (stat.S_IFREG, stat.S_IFLNK) and not elsewhere and name[:1] != b"/" and b".." not in name.split(b"/"):
+            found.append((name, bool(flags & 0x3000), s * 10**9 + ns, size, sha))
+    return [] if data[at:at + 4] == b"link" else found  # most of it is in another file
 
 
 def scripts(at: Path, top: Path) -> Iterator[tuple[str, str]]:
