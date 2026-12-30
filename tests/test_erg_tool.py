@@ -2,6 +2,7 @@
 import platform
 import random
 import sys
+import time
 
 import pytest
 from test_agent import FakeUI
@@ -81,6 +82,9 @@ def test_only_where_duckdb_runs_or_can_be_fetched(monkeypatch, tmp_path):
     monkeypatch.setattr(duck.offline, "is_on", lambda: False)
     monkeypatch.setattr(duck, "BUILDS", {f"{sys.platform}-{platform.machine()}": ()})
     assert duck.possible()
+    monkeypatch.setattr(duck, "_again", time.monotonic() + 9)  # a fetch has just failed
+    assert not duck.possible()
+    monkeypatch.setattr(duck, "_again", 0.0)
     monkeypatch.setattr(duck.offline, "is_on", lambda: True)
     assert not duck.possible()
     monkeypatch.setattr(duck, "installed", lambda: True)
@@ -193,6 +197,8 @@ def test_an_answer_about_a_part_says_which(place):
     said, covers = report(a, a.run("why?")), "This covers only the rows with press = P1 or P2 and hardness < 100. "
     assert said.startswith("hardness runs ") and f"\n\n{covers}The groups of press can't be told apart" in said
     assert facts.heads(a.actions)[1].startswith(covers)  # the next worker reads it too
+    alone = facts.heads(a.actions)[1].removeprefix(covers)
+    assert report(a, f"- {alone}\n\nIt is press P3.").count("can't be told apart in hardness") == 1  # the model's copy without that sentence goes
 
 
 def test_a_link_to_itself_ends_nothing(tmp_path):

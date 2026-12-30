@@ -64,7 +64,7 @@ def add(tools: list[dict], ws, task: str) -> list[dict]:
 def hint(name: str, args: dict, ws, result: str) -> str:
     """What a model that reads the file itself is told below it: one that went on with a script of its own missed the bad machine."""
     path = str(args.get("path") or "")
-    if name != "read_file" or not ws.data_for[1] or not NAMED.search(path) or result.startswith("error"):
+    if name != "read_file" or not ws.data_for[1] or not NAMED.search(path) or result.startswith("error") or not duck.possible():
         return result
     return f"{result.rstrip()}\nFor a question about this data call chart(path={json.dumps(path)}) before any script: it compares each row with those made around the same time."
 
@@ -74,7 +74,7 @@ def entry(args: dict, result: str) -> dict | None:
     if not (said := lines(result)):
         return None
     asked = json.dumps(args).replace("\\", "")
-    return {"kind": "chart", "what": str(args.get("path", "")), "status": "ok", "detail": said.split("\n")[0][:80], "lines": said,
+    return {"kind": "chart", "what": str(args.get("path", "")), "status": "ok", "detail": said.split("\n")[0][:200], "lines": said,
             "why": '"why"' in asked and '"where"' not in asked}  # the search over the whole file
 
 

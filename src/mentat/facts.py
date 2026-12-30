@@ -379,7 +379,9 @@ def data(facts: dict) -> str:
 def _no_copy(text: str, facts: dict) -> str:
     """The model's text without lines of the chart tool, which it repeats all the same."""
     copied = {ln.strip() for answer in facts.get("charts") or [] for ln in answer.splitlines()}
-    return "\n".join(ln for ln in text.splitlines() if not ln.strip() or ln.strip(" -*") not in copied and ln.strip() not in copied)
+    tails = tuple(answer.split("\n")[0] for answer in facts.get("charts") or [])  # its last sentences without the one that says which rows they cover
+    copy = lambda ln: ln in copied or any(head.endswith(f". {ln}") for head in tails)
+    return "\n".join(ln for ln in text.splitlines() if not ln.strip() or not copy(ln.strip(" -*")) and not copy(ln.strip()))
 
 
 def heads(actions: list[dict]) -> list[str]:

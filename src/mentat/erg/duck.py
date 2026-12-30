@@ -34,6 +34,8 @@ BUILDS = {
 }
 TIMEOUT = 600
 LONGEST = 128 * 1024 - 1  # bytes in one argument, as Linux allows
+PAUSE = 600  # seconds after a fetch that failed
+_again = 0.0  # when it may be tried in the chat again
 _libc = ctypes.CDLL(None) if sys.platform == "linux" else None
 
 
@@ -51,8 +53,8 @@ def installed() -> bool:
 
 
 def possible() -> bool:
-    """Whether it is here or can be fetched."""
-    return installed() or f"{sys.platform}-{platform.machine()}" in BUILDS and not offline.is_on()
+    """Whether it is here or can be fetched. After a failed try not for a while, or a model without internet is sent to it again and again."""
+    return installed() or f"{sys.platform}-{platform.machine()}" in BUILDS and not offline.is_on() and time.monotonic() >= _again
 
 
 def _answers(file: Path) -> str:
@@ -68,6 +70,7 @@ def _answers(file: Path) -> str:
 
 def install(say: Callable[[str], None] = lambda text: None) -> None:
     """Put the pinned program in its folder, unless it is there. Two chats at once fetch it once."""
+    global _again
     if installed():
         return
     where = f"{sys.platform}-{platform.machine()}"
@@ -81,6 +84,7 @@ def install(say: Callable[[str], None] = lambda text: None) -> None:
                             "computer that has it, or allow downloads with `mentat offline off`")
         link, sha, size = BUILDS[where]
         say(f"Getting DuckDB, once ({size / 1e6:.0f} MB)")
+        _again = time.monotonic() + PAUSE  # it is here before that matters, or it failed
         home = program().parent.parent
         home.mkdir(parents=True, exist_ok=True)
         with scratch() as tmp:

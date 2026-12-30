@@ -144,7 +144,7 @@ A ghost chat is kept in memory only.
 ## Data
 
 `src/mentat/erg/` reads CSV and Parquet files with DuckDB, asks SQL Server, and computes statistics, chart points and the text of a chart for `mentat chart`
-and for the `chart` tool, which a worker gets when the project has a data file or the person names one. mentat puts the tool's lines into the reply itself.
+and for the `chart` tool, which a worker gets when the project has a data file or the person names one. mentat puts the tool's lines into the worker's report itself.
 
 ## Decisions
 

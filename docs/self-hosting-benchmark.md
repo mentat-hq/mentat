@@ -323,9 +323,9 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 
 ### The search and the charts as a tool: on for good since Dec 30 2026
 
-A worker gets the tool `chart` when the person names a csv, tsv or parquet file or the project has one in its first two levels. It was the switch
-`CHART_TOOL`. Both tests ran fourteen made-up files with the tool and without it, on a rented 4060 Ti with qwen3.8:27b-q3. The plan is
-`bench/ladder/chart-tool.py` at commit a0cf35b0.
+A worker gets the tool `chart` when the person names a csv, tsv or parquet file or the project has one in its first two levels, and DuckDB is there or can be fetched. It was the switch
+`CHART_TOOL`. Both tests ran fourteen made-up files with the tool and without it, on a rented 4060 Ti with qwen3.8:27b-q3. The plan was
+`bench/ladder/chart-tool.py` (last on main at d0bd5b61; the second test's version is commit a0cf35b0, on the branch of its pull request).
 
 | test | right with it | right without | median time with it | without | bar |
 | --- | --- | --- | --- | --- | --- |
