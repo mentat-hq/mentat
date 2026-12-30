@@ -280,7 +280,7 @@ def test_the_page_says_that_mentat_gets_ready_while_the_model_downloads(tmp_path
     assert not chatdates.before_start(session, len, 30)["sessions"] and len(chatdates.before_start(session, len)["sessions"]) == 1
     session.write_text("{broken")
     session.with_suffix(".chat.json").write_text("[]")
-    assert chatdates.before_start(session, len)["current"] is None
+    assert chatdates.before_start(session, len)["current"]["title"] == "Damaged chat"  # never as if there was none
     monkeypatch.setattr(engine, "binary", lambda: "llama-server")
     monkeypatch.setattr(engine, "models", lambda: [{"name": "m"}])
     assert cli.main(["agent", "--json"]) == 1  # it is all there: the real reason counts
