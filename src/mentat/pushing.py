@@ -39,6 +39,14 @@ class Push:
         return f"git push {self.remote} {self.sha}:refs/heads/{self.branch}"
 
 
+class NoSite(ValueError):
+    """The push goes to no site, such as to a folder."""
+
+
+class Nothing(ValueError):
+    """Everything is there already."""
+
+
 def mark(folder: Path) -> tuple:
     """Which repository is in the folder, to know it again. () for none, or for a worktree or submodule."""
     git = folder / ".git"
@@ -101,14 +109,14 @@ def look(at: Path, was: tuple) -> Push:
     except ValueError:
         place = ""
     if not place:
-        raise ValueError("this branch has no single place on a site to push to")
+        raise NoSite("this branch has no single place on a site to push to")
     theirs, usual = _site(at, remote, place)
     there = theirs.get(branch, "")
     n, base = _new(at, sha, theirs.values())
     if there and _git(at, "cat-file", "-t", there) == "commit":
         n = _new(at, sha, [there])[0]
         if not n:
-            raise ValueError(f"{place} already has every commit of {branch}")
+            raise (Nothing if there == sha else ValueError)(f"{place} already has every commit of {branch}")
     elif there and not n:
         raise ValueError(_BEHIND.format(place=place))
     text = (f"Push {n} commit{'' if n == 1 else 's'} to {place}, {'branch' if there else 'as the new branch'} {branch}?" if n else
@@ -171,7 +179,7 @@ def _why(out: str, place: str, branch: str, hook: bool = True) -> str:
 
 
 # Only sentences of mentat's own: a project's check before a push can print anything.
-_BEHIND = "{place} has commits that you don't have. Pull them in your own terminal first"
+_BEHIND = "{place} has commits that you don't have. Run git pull first"
 _HOOK = "the project's own check before a push stopped it: {own} to see why"
 _SAYS = {r"\((?:non-fast-forward|fetch first)\)": _BEHIND,
          r"(?i)protected branch": "{place} protects the branch {branch}",

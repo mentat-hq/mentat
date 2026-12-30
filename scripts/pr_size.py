@@ -52,7 +52,7 @@ TEST_NAMES = ("test_*", "*_test.*", "*.test.*", "*.spec.*")  # anywhere but in s
 SAFE = (*(f"src/mentat/{m}.py" for m in (
     "access", "approvals", "blocked", "boxsetup", "cmdrules", "databases", "envrc", "filesave", "holds", "main_guard", "modes",
     "netgate", "other_agents", "outside", "ownfolders", "ownterminal", "plaincurl", "presets", "private", "pushing", "roomnet", "scope", "secretscan",
-    "sietch", "signin", "sites", "skipped", "suggest", "terminal", "typedanswer", "uploads")),
+    "sietch", "signin", "sites", "skipped", "suggest", "terminal", "typedanswer", "typedgit", "uploads")),
     "src/mentat/guard/*", "src/mentat/packagehosts.json", "ui/src/panel/views/Allowed.tsx", "ui/src/panel/views/Cards.tsx",
     "ui/src/panel/views/Secret.tsx", "ui/src/term/*", "scripts/secret-scan.sh", ".gitleaks.toml")
 IMPORT = re.compile(r"""from\s+[\w.]+\s+import\s+[\w., ()*]+(\#.*)?|import\s+[\w., ]+(\#.*)?   # Python
