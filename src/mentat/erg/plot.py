@@ -33,10 +33,13 @@ def ticks(low: float, high: float, most: int = 7) -> list[float]:
     """Round numbers for an axis from low to high, the first at or below low, the last at or above high."""
     if not high > low:
         low, high = low - (abs(low) * 0.01 or 1), high + (abs(high) * 0.01 or 1)
+    elif high - low < (least := 8 * most * math.ulp(max(abs(low), abs(high)))):  # closer than a float can tell the marks apart
+        low, high = low - least, high + least
     step = 10.0 ** math.floor(math.log10((high - low) / most))
     step = next(step * k for k in (1, 2, 5, 10, 20) if (high - low) / (step * k) <= most)
     first = math.floor(low / step + 1e-9)
-    return [float(f"{(first + i) * step:.12g}") for i in range(math.ceil(high / step - 1e-9) - first + 1)]
+    places = -math.floor(math.log10(step) + 1e-9)
+    return [round((first + i) * step, places) for i in range(math.ceil(high / step - 1e-9) - first + 1)]
 
 
 def reach(low: float, high: float, near_low: float, near_high: float) -> tuple[float, float]:
@@ -98,7 +101,7 @@ def _histogram(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -
     end = start + bins * width
     rows = ask(f"""SELECT g, CASE WHEN y BETWEEN {start!r} AND {end!r} THEN least({bins - 1}, floor((y - {start!r}) / {width!r} + 1e-9)) END::INT b, count(*) n FROM {source} GROUP BY 1, 2""")[0]
     count = {(r["g"], r["b"]): r["n"] for r in rows}
-    return {"y": d["y"], "group": d.get("group"), "start": start, "width": width, "marks": [m for m in marks if start <= m <= end and (not whole or m == int(m))], "beyond": sum(n for (_, b), n in count.items() if b is None), "left_out": max(0, len(names) - SPLIT),
+    return {"y": d["y"], "group": d.get("group"), "start": start, "width": width, "marks": [m for m in marks if start <= m <= end and (not whole or m == int(m))] or [low], "beyond": sum(n for (_, b), n in count.items() if b is None), "left_out": max(0, len(names) - SPLIT),
             "groups": [{"name": g, "n": sum(n for (of, _), n in count.items() if of == g), "counts": [count.get((g, b), 0) for b in range(bins)]} for g in names[:SPLIT]]}
 
 
@@ -125,9 +128,11 @@ def _line(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dic
     ends = [x for g in names[:SERIES] for x, _ in lines[g]]
     low, high = min(ends), max(ends)
     parts = min(PARTS, 3 * PARTS // len(names[:SERIES]))  # all lines together stay small
+    values = [v for g in names[:SERIES] for _, v in lines[g]]
+    places = 5 - math.floor(math.log10((max(values) - min(values)) or abs(values[0]) or 1))  # six digits of what the lines span, not of the numbers
     kept = lambda points: points if len(points) <= 4 * parts else _course(points, low, high, parts)
     return {"what": found.what, "x": d["x"], "group": d.get("group"), "along": kind, "ends": [low, high], "words": words[:PARTS],
-            "lines": [{"name": g, "points": [[x, float(f"{v:.6g}")] for x, v in kept(lines[g])]} for g in names[:SERIES]], "left_out": max(0, len(names) - SERIES)}
+            "lines": [{"name": g, "points": [[x, round(float(v), places)] for x, v in kept(lines[g])]} for g in names[:SERIES]], "left_out": max(0, len(names) - SERIES)}
 
 
 def _course(points: list, low: float, high: float, count: int) -> list:

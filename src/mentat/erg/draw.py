@@ -22,13 +22,16 @@ NO_PICTURE = {"why": "a search through the whole file answers in sentences; the 
 
 
 def paint(p: dict, width: int = WIDE, color: bool = True) -> str:
-    """The rows of a plot, never wider than the window."""
+    """The rows of a plot, never wider than the window. One that can't be drawn says so: its sentences come after it."""
     width = min(WIDE, width)
     if p.get("failed"):
         return _say(DIM, color)(f"This chart couldn't be drawn ({p['failed']}).")
     if width < NARROW:
         return _say(DIM, color)(cut("The chart needs a wider window.", width))
-    rows = PAINTERS[p["kind"]](p, width, (lambda code, text: f"\033[{code}m{text}\033[0m" if text else "") if color else lambda code, text: text)
+    try:
+        rows = PAINTERS[p["kind"]](p, width, (lambda code, text: f"\033[{code}m{text}\033[0m" if text else "") if color else lambda code, text: text)
+    except Exception as e:  # noqa: BLE001 - said in its place
+        return paint({"failed": type(e).__name__}, width, color)
     rows[0] = cut(_plain(rows[0] + (f", {p['where']}" if p["where"] else "")), width)
     return "\n".join(r.rstrip() for r in rows)
 
@@ -72,6 +75,8 @@ def _numbers(marks: list[float], start: float | None = None, end: float | None =
     step = marks[1] - marks[0] if len(marks) > 1 else 0
     places = max(0, -math.floor(math.log10(step) + 1e-9)) if step else 0
     said = (lambda m: f"{m:,.{places}f}") if places <= 6 and max(map(abs, marks)) < 1e9 else chart.num
+    if len({*map(said, marks)}) < len({*marks}):  # large and close together
+        said = lambda m: f"{m:,.{min(places, 6)}f}"
     return [((m - start) / (end - start), said(m).replace("-0", "0") if not m else said(m)) for m in marks]
 
 
