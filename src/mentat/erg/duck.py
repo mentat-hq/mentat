@@ -50,6 +50,11 @@ def installed() -> bool:
     return os.access(program(), os.X_OK)
 
 
+def possible() -> bool:
+    """Whether it is here or can be fetched."""
+    return installed() or f"{sys.platform}-{platform.machine()}" in BUILDS and not offline.is_on()
+
+
 def _answers(file: Path) -> str:
     """Why this program can't be used here, or ''."""
     try:

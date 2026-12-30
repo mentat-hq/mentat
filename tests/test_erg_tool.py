@@ -1,4 +1,5 @@
 """The chart tool (src/mentat/erg/tool.py): when the model gets it, and the way of its lines to the person."""
+import platform
 import random
 import sys
 
@@ -6,7 +7,7 @@ import pytest
 from test_agent import FakeUI
 
 from mentat import agent, facts, orchestrator, replytext
-from mentat.erg import spec, tool
+from mentat.erg import duck, spec, tool
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
 WHY = {"path": "t.csv", "what": '{"chart": "why", "y": "hardness"}'}
@@ -14,7 +15,6 @@ WHY = {"path": "t.csv", "what": '{"chart": "why", "y": "hardness"}'}
 
 @pytest.fixture
 def place(tmp_path, monkeypatch, duckdb):
-    monkeypatch.setenv("MENTAT_CHART_TOOL", "1")
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
     r, root = random.Random(2), tmp_path / "p"
     root.mkdir()
@@ -72,8 +72,21 @@ def test_who_gets_it(place, monkeypatch, tmp_path):
     (empty / "node_modules/x").mkdir(parents=True), (empty / "node_modules/x/a.csv").write_text("a\n1\n")
     assert "chart" not in names(worker(empty))
     assert tool.wanted(empty, "look at ~/Downloads/lots.CSV please") and not tool.wanted(empty, "write a csv reader")
-    monkeypatch.delenv("MENTAT_CHART_TOOL")
+    monkeypatch.setattr(duck, "possible", lambda: False)
     assert "chart" not in names(worker(place))
+
+
+def test_only_where_duckdb_runs_or_can_be_fetched(monkeypatch, tmp_path):
+    monkeypatch.setattr(duck, "installed", lambda: False)
+    monkeypatch.setattr(duck.offline, "is_on", lambda: False)
+    monkeypatch.setattr(duck, "BUILDS", {f"{sys.platform}-{platform.machine()}": ()})
+    assert duck.possible()
+    monkeypatch.setattr(duck.offline, "is_on", lambda: True)
+    assert not duck.possible()
+    monkeypatch.setattr(duck, "installed", lambda: True)
+    assert duck.possible()
+    monkeypatch.setattr(duck, "installed", lambda: False), monkeypatch.setattr(duck.offline, "is_on", lambda: False), monkeypatch.setattr(duck, "BUILDS", {})
+    assert not duck.possible()
 
 
 def test_who_reads_the_file_is_sent_to_the_tool(place, monkeypatch):
@@ -83,7 +96,7 @@ def test_who_reads_the_file_is_sent_to_the_tool(place, monkeypatch):
     said = tool.hint("read_file", {"path": "t.csv"}, a.ws, "batch,press")
     assert said.startswith("batch,press\n") and 'chart(path="t.csv") before any script' in said
     assert tool.hint("read_file", {"path": "notes.md"}, a.ws, "hello") == "hello" and tool.hint("search", {"path": "t.csv"}, a.ws, "x") == "x"
-    monkeypatch.delenv("MENTAT_CHART_TOOL")
+    monkeypatch.setattr(duck, "possible", lambda: False)
     b = worker(place, "ok")
     b.run("why is this going bad?")
     assert tool.hint("read_file", {"path": "t.csv"}, b.ws, "x") == "x"
@@ -170,7 +183,16 @@ def test_a_look_at_a_part_does_not_replace_the_answer(place):
     part = {"path": "t.csv", "what": {"chart": "why", "y": "hardness", "where": [["press", "!=", "P4"]]}}
     a = worker(place, WHY, part, "See above.")
     said = report(a, a.run("why?"))
-    assert "press P3" in said.split("\n")[0] and "- This looked only at the rows with press != P4." in said and said.endswith("See above.")
+    assert "press P3" in said.split("\n")[0] and "\n\nThis covers only the rows with press != P4. hardness runs " in said and said.endswith("See above.")
+
+
+def test_an_answer_about_a_part_says_which(place):
+    """Below "runs lower with P3" a compare of some rows said "can't be told apart", and nothing told the person that it was about some rows."""
+    part = {"path": "t.csv", "what": {"chart": "compare", "y": "hardness", "group": "press", "where": [["press", "in", ["P1", "P2"]], ["hardness", "<", 100]]}}
+    a = worker(place, WHY, part, "It is press P3.")
+    said, covers = report(a, a.run("why?")), "This covers only the rows with press = P1 or P2 and hardness < 100. "
+    assert said.startswith("hardness runs ") and f"\n\n{covers}The groups of press can't be told apart" in said
+    assert facts.heads(a.actions)[1].startswith(covers)  # the next worker reads it too
 
 
 def test_a_link_to_itself_ends_nothing(tmp_path):

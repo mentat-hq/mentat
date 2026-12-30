@@ -8,7 +8,6 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from .. import switches
 from . import chart, duck, spec
 
 LIKE = '{"chart": "why", "y": "yield_pct"}'
@@ -56,11 +55,9 @@ def wanted(root: Path, said: str) -> bool:
 
 
 def add(tools: list[dict], ws, task: str) -> list[dict]:
-    """The model's tools with this one, when it is on and there is data. Looked up once a task, so the list stays the same while it runs."""
-    if not switches.on("CHART_TOOL"):
-        return tools
+    """The model's tools with this one, when there is data and DuckDB can read it here. Looked up once a task, so the list stays the same while it runs."""
     if ws.data_for[0] != task:
-        ws.data_for = task, any(wanted(r, task) for r in {ws.root, ws.home or ws.root})
+        ws.data_for = task, duck.possible() and any(wanted(r, task) for r in {ws.root, ws.home or ws.root})
     return [*tools, SCHEMA] if ws.data_for[1] else tools
 
 
