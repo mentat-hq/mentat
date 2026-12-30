@@ -120,6 +120,7 @@ its workers, with the same `parent_id`, have the rest.
 |---|---|
 | `bad_call` | the engine couldn't read the model's tool call; asked again |
 | `open_thought_call` | one of those: the call began inside an unfinished thought, so it didn't run |
+| `empty_summary` | a summary of the chat came back empty or cut off, so it was asked for again without thinking |
 | `edit_push` | a worker had thought for 40,000 characters without an edit and was asked for its first one |
 | `edit_push_edited`, `edit_push_ignored`, `edit_push_answered` | how that push ended: at the first edit, after 5 replies without one, or at an answer in text (the run goes on) |
 | `repeat_limit` | the server stopped on its token-repeat limit; asked again |

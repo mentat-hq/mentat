@@ -542,6 +542,8 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
             entry.update(check=lbl, result=line)
             if status in ("ok", "failed"):  # status is the whole command's: `pytest | tail` ends well with failed tests
                 entry["passed"] = green
+        elif ok and (ran := pr_mod.scripts_run(raw, result)):
+            entry["ran"] = ran
         if (ok or "already exists" in result) and pr_mod.is_pr_create(raw):
             from .facts import pr_url
             entry["url"] = pr_url(result)  # the report links the PR gh really opened
@@ -1801,7 +1803,13 @@ class Agent:
             self.quiet = self.condensing = False
             if self.messages and self.messages[-1] is prompt:
                 self.messages.pop()
-        summary = reply.get("content", "").strip()
+        summary = str(reply.get("content") or "").strip()
+        whole_summary = summary and reply.get("done_reason") != "length"
+        if not whole_summary and not quiet:
+            self.messages = whole
+            raise RuntimeError("the model wrote no whole summary, so the chat stays as it was")
+        if not whole_summary:
+            summary = guards.own_record(summary, self.actions)
         task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
         sent = [m for m in self.messages[self._task_idx + 1:] if m.get(corrections.STEER)]
         cut, self.messages = self.messages, whole  # the copy in the history is the chat as it was
@@ -2148,7 +2156,7 @@ class Agent:
                     self.messages.append({"role": "user", "content": UNFINISHED_NUDGE.format(paths=", ".join(failed))})
                     trip("unfinished_edit")
                     continue
-                left = plan_mod.untouched(self.work_plan, self.actions) if (self.work_plan and self.step is None
+                left = plan_mod.untouched(self.work_plan, self.actions, lambda f: guards.written(self.ws, f, run_t0)) if (self.work_plan and self.step is None
                                                                             and not self.plan) else []
                 if left and not plan_nudged:
                     plan_nudged = True

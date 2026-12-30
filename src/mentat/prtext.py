@@ -274,6 +274,7 @@ _ANCHORED_CHECK = re.compile(
     r"go\s+test|cargo\s+(?:test|check)|compileall|py_compile|"
     r"make\s+(?:test|check)|(?:bash\s+|sh\s+|\./)?scripts/prepush\.sh)\b"
 )
+_ASKS_ABOUT = re.compile(r"\s(?:--version|--help|-V|-h|--co|--collect-only|--fixtures|--markers|--setup-plan|--setup-only|--cache-show)(?=\s|$)")   # about the tool or its tests: nothing is checked
 _RESULT_LINE = re.compile(r"(\d+ (?:passed|failed|error)[^\n]*|(?-i:\b(?:PASS|FAIL)(?:ED)?\b)[^\n]*|\d+/\d+ passed[^\n]*|"
                           r"All checks passed[^\n]*|(?:^|(?<=\s))ok(?:\s|$)(?![\"'|])[^\n]*)", re.I)
 
@@ -333,7 +334,7 @@ def check_label(command: str) -> str:
         verb = Path(seg.split()[0]).name
         if verb in _NON_CHECK_VERBS:
             continue
-        if _ANCHORED_CHECK.match(seg):
+        if _ANCHORED_CHECK.match(seg) and not _ASKS_ABOUT.search(seg):
             return seg[:300]
     return ""
 
@@ -386,17 +387,40 @@ def check_result(output: str, alone: bool = False) -> tuple[bool, str]:
 
 
 def check_seen(command: str, output: str) -> tuple[bool | None, str]:
-    """check_result for the action log: None when nobody can know. mentat refused the command, `pytest | head -5` cut the
+    """check_result for the action log: None when nobody can know. mentat refused the command, the tool isn't there, `pytest | head -5` cut the
     last line off, or `pytest | grep FAILED` found nothing and grep's own exit code stands for the tests."""
     first, _, body = output.partition("\n")
     if _REFUSED.match(first):
         return None, "NOT RUN: mentat refused the command"
+    if not _GREEN_LINE.search(body) and not _RED_LINE.search(body) and not _RED_SIGN.search(_NEVER_RAN.sub("", body)) and (gone := _NEVER_RAN.search(body)):
+        return None, "NOT RUN: " + gone.group(0)[:90]
     masked = re.search(r"[|;\n]", command.strip()) is not None
     ok, line = check_result(output, alone=not masked)
     quiet = ok or not body.strip() and re.search(r"\|\s*[ef]?grep\b", command)
     if masked and quiet and _SAYS_SO.search(check_label(command)) and not _GREEN_LINE.search(body):
         return None, UNSEEN
     return ok, line
+
+
+_LEAD = re.compile(r"^\s*(?:[A-Z_][A-Z0-9_]*=\S+\s+|(?:time|uv\s+run|timeout\s+\S+)\s+)*")   # what may stand before a program
+_SCRIPT_RUN = re.compile(r"(?:(?:\S*/)?(?:python[\d.]*|Rscript|node|bun|ruby|perl|php|julia|bash|sh)\s+(?:-(?!m\b|c\b|e\b|n\b|-check\b)[^\s;|&]+\s+)*|\./)"
+                         r"[\"']?((?:[\w.-]*/)*[\w-]+\.\w+)(?=[\"'\s;|&)]|$)")
+
+
+_NEVER_RAN = re.compile(r"^(?:\S*/)?(?:python[\d.]*: No module named \S+|(?:ba|da|z)?sh: .*not found)$", re.M)
+
+
+_BROKE = re.compile(r"Traceback \(most recent call last\)|^\S+: error: |^Execution halted|^\s+at .*:\d+:\d+\)?$|^\w*Error\b.*:", re.M)
+
+
+def scripts_run(command: str, output: str) -> list[str]:
+    """Names of the script files that a command ran without an error. `python a.py | head` ends well when a.py breaks off,
+    so its words count too."""
+    body = output.partition("\n")[2]
+    if not body.strip() or _BROKE.search(body) or red_line(output) or re.search(r"\|\|\s*true|\s(?:--help|-h|--version)(?=\s|$)", command):
+        return []   # no output: `2>/dev/null` may have hidden why
+    found = [m.group(1) for seg in _split_check_segments(command) for m in [_SCRIPT_RUN.match(_LEAD.sub("", seg))] if m]
+    return list(dict.fromkeys(Path(f).name for f in found))
 
 
 def passed(action: dict) -> bool | None:

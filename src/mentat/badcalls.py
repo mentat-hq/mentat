@@ -48,14 +48,27 @@ def summary(agent) -> dict:
 
 
 def _summary(agent) -> dict:
-    """Asked once more without a thought."""
+    """Asked once more without a thought when the first reply is no summary: a call begun inside the thinking, nothing but
+    thinking, or text cut off. A full chat leaves room for few words, and the thinking can use up all of them."""
+    first: dict = {}
     try:
-        return agent.chat()
+        first = agent.chat()
+        if str(first.get("content") or "").strip() and first.get("done_reason") != "length":
+            return first
+        why = "empty_summary"
     except OpenThoughtCall:
-        if agent.trace is not None:
-            agent.trace.guard("open_thought_call")
-        before, agent.think_off = agent.think_off, True
-        try:
-            return agent.chat()
-        finally:
-            agent.think_off = before
+        why = "open_thought_call"
+    if agent.trace is not None:
+        agent.trace.guard(why)
+        if first and agent.quiet:
+            agent.trace.compaction()
+    before, agent.think_off = agent.think_off, True
+    try:
+        again = agent.chat()
+    except (OSError, RuntimeError):
+        if not str(first.get("content") or "").strip():
+            raise
+        return first   # cut off, but better than none
+    finally:
+        agent.think_off = before
+    return again if str(again.get("content") or "").strip() else first or again

@@ -160,3 +160,9 @@ def test_agent_adds_the_scope_note_to_an_edit_result(tmp_path):
          task="change pkg/b.py so y is 2")
     res = _tool_results(a)[0]
     assert "doesn't name" in res and "a.py" in res
+
+
+def test_scope_guard_is_silent_on_a_file_that_the_request_names_without_its_folder():
+    g = churn.ScopeGuard("Read data/lots.csv, write analyze.py with tests in test_analyze.py, and put the answer in report.md.")
+    assert not any(g.check(p) for p in ("analyze.py", "out/report.md", "./test_analyze.py"))
+    assert "extra.py" in g.check("extra.py")

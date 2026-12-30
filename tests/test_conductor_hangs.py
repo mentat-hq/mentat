@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, orchestrator
+from mentat import agent, guards, orchestrator
 from mentat.orchestrator import Orchestrator
 from mentat.plan import Plan
 
@@ -462,8 +462,41 @@ def test_failed_tests_behind_a_pipe_dont_start_the_count_again():
                                                                 "pytest -q | tail -5: 3 failed, 42 passed in 7.68s")
     assert orchestrator.stuck_on_file([*many, cut, edit])[2] == ""
     assert orchestrator.stuck_on_file([*many, green, edit]) is None
-    assert [orchestrator._did(a) for a in (red, green, edit)] == [
+    assert [guards.did(a) for a in (red, green, edit)] == [
         "command pytest -q | tail -5 (3 failed, 42 passed in 7.68s)", "command pytest -q | tail -5 (ok)", "edit src/a.py (ok)"]
+
+
+def test_a_script_that_runs_clean_between_edits_is_progress():
+    # Dec 28: a worker built analyze.py up in 10 edits with 4 clean runs in between, had no tests yet, and was restarted.
+    edit = {"kind": "edit", "what": "src/analyze.py", "status": "ok"}
+    run, broke, other = (agent.action_entry("run_command", {"command": cmd}, "exit code 0\n" + said) for cmd, said in (
+        ("cd /tmp/x && python3 src/analyze.py lots.csv | head -40", "yield 91.2"),
+        ("python3 src/analyze.py | head", "Traceback (most recent call last)\n  ...\nKeyError: 'lot'"),
+        ("python3 _gt.py", "ok so far")))
+    red = agent.action_entry("run_command", {"command": "python3 -m unittest"}, "FAILED (exit code 1)\nFAILED (failures=7, errors=4)")
+    half = [edit] * (orchestrator.STUCK_EDITS // 2)
+    assert orchestrator.stuck_on_file([*half, run, *half]) is None
+    assert orchestrator.stuck_on_file([*half, broke, *half])
+    assert orchestrator.stuck_on_file([*half, other, *half])          # a scratch file says nothing about it
+    assert orchestrator.stuck_on_file([*half, red, run, *half])       # tests are red: a clean run doesn't make them green
+    assert orchestrator.stuck_on_file([run, *half, *half])
+    assert orchestrator.stuck_on_file([edit, edit, run] * 14) is None
+    assert orchestrator.stuck_on_file([edit, edit, run] * 15)[1] == 3 * orchestrator.STUCK_EDITS   # not forever
+
+
+@pytest.mark.parametrize("command, said", [
+    ("python3 a.py 2>/dev/null | head", ""), ("python3 a.py || true", "usage: a.py [-h] lots\na.py: error: missing lots"), ("python3 a.py --help", "usage"),
+    ("node a.mjs | head", "TypeError: x is not a function\n    at main (a.mjs:3:5)"), ("Rscript a.R 2>&1 | tail", "Error in f() : no\nExecution halted")])
+def test_a_script_that_broke_off_or_said_nothing_is_no_clean_run(command, said):
+    assert "ran" not in agent.action_entry("run_command", {"command": command}, "exit code 0\n" + said)
+
+
+@pytest.mark.parametrize("command, names", [
+    ("python3 a.py", ["a.py"]), ("uv run python -u src/a.py --lot 3 2>&1", ["a.py"]), ("cd x && ./build.sh; node b.mjs", ["build.sh", "b.mjs"]),
+    ("Rscript 'plots/c.R'", ["c.R"]), ("python3 -c 'print(1)'", []), ("python3 -m json.tool a.json", []), ("cat a.py", []),
+    ("python3 - <<'EOF'\nopen('a.py')\nEOF", []), ("python3 -m py_compile a.py", []), ("bash -n a.sh", [])])
+def test_which_scripts_a_command_ran(command, names):
+    assert (agent.action_entry("run_command", {"command": command}, "exit code 0\nfine").get("ran") or []) == names
 
 
 def test_worker_going_round_in_circles_on_one_file_is_restarted(tmp_path: Path, monkeypatch):
