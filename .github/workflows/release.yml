@@ -6,12 +6,13 @@ name: Release
 # Run it by hand to try the build: nothing is published, the files are kept on the run, and its summary names the tag that
 # would release that commit.
 # On trial, until January 10 at the latest: Monday, Wednesday and Friday it does the same by itself, with every check that a
-# release needs, and publishes nothing either. A red check gets one more try (release-again.yml), and an issue says which.
+# release needs, and publishes nothing but one trial release, once, that it removes at once. A red check gets one more try (release-again.yml), and an issue says which.
 # Three faults put in on purpose must turn it red, and three of these runs must pass. Else the trial is deleted.
 
 on:
   schedule:
     - cron: "0 14 * * 1,3,5"  # GitHub can start it hours later
+    - cron: "0 14 31 12 *"  # December 31: this run also makes the trial release
   push:
     tags:
       - "v*"
@@ -253,8 +254,50 @@ jobs:
           [ "$result" = success ] || { echo "::error::the sandbox attack ended with: $result"; exit 1; }
           [ "$(date -d "$at" +%s)" -gt "$(date -d '48 hours ago' +%s)" ] || { echo "::error::no sandbox attack ran in the last 48 hours"; exit 1; }
 
+  trial-release:  # may a run without a pushed tag publish? Named trial-..., so no version is used up. Goes when publishing is switched on
+    needs: [tests, build, notes, windows-page, windows-setup, sandbox]
+    if: github.event.schedule == '0 14 31 12 *'  # one time only, see `on`
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: trial-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:  # no checkout: nothing of the project runs here
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: release-files
+          path: dist
+      - name: Publish a prerelease that nobody is offered
+        timeout-minutes: 3  # the rest is for the removal
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          echo "$SUMS  dist/SHA256SUMS" | sha256sum --strict -c
+          cd dist && sha256sum --strict -c SHA256SUMS
+          before=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          gh release create "$TAG" * --target "$GITHUB_SHA" --prerelease --latest=false --title "$TAG" --notes "A test of mentat's release run. It is removed right away. Please don't install it."
+          [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA" ] || { echo "::error::the tag isn't at the tested commit"; exit 1; }
+          [ "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "$before" ] || { echo "::error::the trial release became the latest"; exit 1; }
+          mkdir ../got && gh release download "$TAG" --dir ../got && diff -r . ../got
+      - name: Remove it
+        if: always()
+        run: |
+          trials() {  # every one, so that a second try finds what the first left
+            gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name | startswith("trial-")) | .id' >releases.txt
+            gh api "repos/$GH_REPO/git/matching-refs/tags/trial-" --jq '.[].ref' >tags.txt
+          }
+          trials
+          while read -r id; do gh api -X DELETE "repos/$GH_REPO/releases/$id"; done <releases.txt
+          while read -r ref; do gh api -X DELETE "repos/$GH_REPO/git/$ref"; done <tags.txt
+          sleep 5
+          trials
+          if [ -s releases.txt ] || [ -s tags.txt ]; then echo "::error::still there"; cat releases.txt tags.txt; exit 1; fi
+
   tell:  # one open issue at a time, closed by the second try if that is green, or by the next green run
-    needs: [due, tests, build, notes, windows-page, windows-setup, sandbox]
+    needs: [due, tests, build, notes, windows-page, windows-setup, sandbox, trial-release]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 3
