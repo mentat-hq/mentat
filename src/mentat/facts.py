@@ -189,7 +189,7 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
     reverted = list(reverts or []) or [{"path": a.get("what"), "why": ""} for a in actions if a.get("kind") == "edit"
                                        and str(a.get("detail", "")).startswith("REVERTED")]
     checks: dict[str, tuple[bool, str]] = {}
-    not_run: dict[str, str] = {}   # mentat's own checks that could not run (#827)
+    not_run: dict[str, str] = {}   # mentat's own checks that could not run (#827), and test runs whose end was cut off
     for a in actions:
         if a.get("kind") != "command":
             continue
@@ -197,7 +197,11 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
         label = (what[len("check: "):] if what.startswith("check: ")
                  else (str(a.get("check") or "") or prtext.check_label(what)))
         if label and a.get("status") in ("ok", "failed", "timed out"):
-            checks[label] = (a.get("status") == "ok", str(a.get("result") or a.get("detail", "")))
+            how = prtext.passed(a)
+            if how is None:
+                not_run[label] = str(a.get("result") or prtext.UNSEEN)
+            else:
+                checks[label] = (how, str(a.get("result") or a.get("detail", "")))
         elif what.startswith("check: ") and a.get("status") in ("declined", "unfinished"):
             not_run[label] = str(a.get("detail", ""))
     git = {"commits": len(_ok(actions, GIT + r"\s+commit\b")), "pushes": len(_ok(actions, GIT + r"\s+push\b")),
@@ -245,7 +249,7 @@ def unbacked(sentence: str, facts: dict) -> str:
         checks = facts["checks"]
         named = _NAMES_TESTS.search(sentence)
         if facts.get("not_run") and not any(ok and "test" in label for label, (ok, _) in checks.items()):
-            return "the tests did not run (see Checks)"
+            return "how the tests ended was cut off (see Checks)" if prtext.UNSEEN in facts["not_run"].values() else "the tests did not run (see Checks)"
         if _ALL_TESTS.search(sentence) and any(d.startswith("NOT FINISHED") for d in facts.get("not_run", {}).values()):
             return "the run of all tests did not finish (see Checks)"
         if _ALL_TESTS.search(sentence) and any("failed in the full run" in line for _, line in checks.values()):
@@ -430,7 +434,7 @@ def report(prose: str, facts: dict) -> str:
         return str(prose or "").strip()
     done = "Done." if did_work(facts) and not missing(facts) else ""
     # The panel shows only the start of a long text: what went wrong stands above it, the rest of the facts below.
-    first = [b for b in fb if b == missing(facts) or b.startswith("Checks: ") and re.search(r"FAILED|NOT RUN|NOT FINISHED", b)]
+    first = [b for b in fb if b == missing(facts) or b.startswith("Checks: ") and re.search(r"FAILED|NOT RUN|NOT FINISHED|NOT SEEN", b)]
     top, body = ("\n".join(f"- {b}" for b in fb if (b in first) == up) for up in (True, False))
     if found:
         words = set(re.findall(r"\w+", w.lower()))

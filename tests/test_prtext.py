@@ -2,11 +2,15 @@
 
 import io
 import os
+import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-from mentat import agent, prtext
+import pytest
+
+from mentat import agent, facts, prtext
 
 # Real bodies mentat (gemma4:12b) wrote on Dec 17.
 PR126 = ("This PR fixes the 'dots' turn rail style to match the amber/spice palette, ensure proper alignment, "
@@ -631,3 +635,61 @@ def test_a_branch_name_is_not_a_test_result():
     out = "exit code 0\n4 passed in 0.1s\n[mentat/fix-test-failure eef43f6] Fix 2 failed waits\n 1 file changed"
     assert prtext.check_result(out) == (True, "4 passed in 0.1s")
     assert prtext.check_result("exit code 0\ncreate mode 100644 docs/FAILURES.md failure") == (True, "OK")
+
+
+PIPED = "uv run --group dev pytest -q 2>&1 | tail -5"
+RED = ["FAILED (failures=7, errors=4)", "FAILED (skipped=1, unexpected successes=1)", "3 failed, 42 passed in 7.68s", "== 1 failed, 627 passed, 11 skipped in 86.06s (0:01:26) ==",
+       "2 passed, 1 warning, 2 errors in 0.31s", "FAILED tests/test_a.py::test_b - assert 1 == 2", "tests/test_a.py:762: AssertionError",
+       "ERROR: file or directory not found: tests/nope.py", "/usr/bin/python3: No module named pytest", "bash: line 1: pytest: command not found",
+       "--- FAIL: TestSum (0.00s)", "FAIL\tshop/cart\t0.01s", "test result: FAILED. 3 passed; 1 failed; 0 ignored", "Tests:       1 failed, 4 passed, 5 total",
+       "# fail 2", "Found 3 errors.", "Found 2 errors in 1 file (checked 4 source files)", "Found 5 errors (3 fixed, 2 remaining).",
+       "src/a.ts(3,1): error TS2322: no", "✖ 4 problems (1 error, 3 warnings)", "  File \"a.py\", line 3\nSyntaxError: invalid syntax",
+       "Ran 0 tests in 0.000s\n\nOK", "no tests ran in 0.01s"]
+
+
+@pytest.mark.parametrize("said", RED)
+def test_failed_tests_behind_a_pipe_are_not_passed(said):
+    # Dec 28, the person's wafer runs: `python -m unittest | tail` ends with tail's 0, and seven failures were kept as passed.
+    ok, line = prtext.check_result("exit code 0\n...\n" + said)
+    assert not ok and line != "OK", said
+    entry = agent.action_entry("run_command", {"command": PIPED}, "exit code 0\n...\n" + said)
+    assert (entry["status"], entry["passed"]) == ("ok", False)   # the command itself did run
+
+
+@pytest.mark.parametrize("said", [
+    "5 passed in 0.2s", "Ran 11 tests in 0.031s\n\nOK", "5 passed, 1 xfailed in 0.2s", "0 failed, 3 passed in 1.0s", "Found 3 errors (3 fixed, 0 remaining).",
+    "All checks passed!", "ok  \tshop/cart\t0.01s", "# fail 0", "✖ 2 problems (0 errors, 2 warnings)", "sh: 1: husky: not found\nTests:       4 passed, 4 total", "Traceback (most recent call last):\nValueError: logged on purpose\n4 passed in 0.1s",
+    "ERROR: no lot (code 5)\nFAILED tests/a.py\nsh: 1: gone: not found\n9 passed in 0.1s", "test_errors (t.T) ... ok\nERROR handling is on\nRan 1 test in 0.001s\n\nOK", "Ran 0 tests in 0.000s\n\nOK\nRan 4 tests in 0.1s\n\nOK"])
+def test_passed_tests_behind_a_pipe_stay_passed(said):
+    cmd = PIPED if re.search(r"\d passed|Ran", said) else "npm test 2>&1 | tail -5"
+    entry = agent.action_entry("run_command", {"command": cmd}, "exit code 0\n" + said)
+    assert entry["passed"] is True, entry
+
+
+def test_a_cut_off_or_refused_test_run_is_neither_passed_nor_failed(tmp_path):
+    for cmd, out in [("pytest -q | head -3", "exit code 0\n......"), ("python -m unittest 2>&1 | grep FAILED", "FAILED (exit code 1)\n"),
+                     ("sed -i s/a/b/ t.py && pytest -q", "error: [fix-arg] NOT RUN: this rewrites t.py in place")]:
+        entry = agent.action_entry("run_command", {"command": cmd}, out)
+        assert entry["passed"] is None, cmd
+        got = facts.gather(tmp_path, [entry])
+        assert not got["checks"] and len(got["not_run"]) == 1
+        assert facts.unbacked("All tests pass.", got)
+    # what the tests print doesn't count then either
+    assert agent.action_entry("run_command", {"command": "pytest -q -s && git add ."}, "exit code 0\nFound 3 errors.\n5 passed")["passed"] is True
+    # nothing in between that could hide the result: the exit code is the tests' own
+    assert agent.action_entry("run_command", {"command": "pytest -qq"}, "exit code 0\n")["passed"] is True
+    assert agent.action_entry("run_command", {"command": "pytest -q"}, "FAILED (exit code 2)\n")["passed"] is False
+
+
+def test_a_red_run_behind_a_pipe_removes_the_claim_and_backs_the_commit(tmp_path):
+    entry = agent.action_entry("run_command", {"command": "pytest -q | tail -3; git commit -qm x"}, "exit code 0\n2 failed, 1 passed in 0.1s")
+    got = facts.gather(tmp_path, [entry])
+    assert facts.unbacked("All tests pass.", got) == "a check failed (see Checks)"
+    assert got["git"]["commits"] == 1
+    assert any("FAILED (2 failed, 1 passed" in b for b in facts.bullets(got))
+
+
+def test_reading_a_long_empty_output_is_quick():
+    t0 = time.monotonic()
+    assert prtext.check_result("exit code 0\n" + "\n" * 8000 + "2 failed in 0.1s") == (False, "2 failed in 0.1s")
+    assert time.monotonic() - t0 < 1   # took 1.4 s when blank lines were tried one by one
