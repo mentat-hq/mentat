@@ -48,7 +48,8 @@ Your settings are in `~/.config/mentat/settings.json`. An option such as
 
 ## In a terminal chat
 
-`/help` lists every command and key. The ones you need most: `/mode` (ask, edit, auto, hands-off), `/model`, `/resume` (older chats),
+Type `/` and the commands show in a list, each with a short explanation: up and down move, Tab or Enter puts one in the row, a second
+Enter runs it, Escape closes the list. `/help` lists every command and key. The ones you need most: `/mode` (ask, edit, auto, hands-off), `/model`, `/resume` (older chats),
 `/undo`, `/rollback`, `/thoughts` (the model's thinking of the last run), `/paste` (a copied picture) and `/clear` (new chat).
 
 `/rollback` takes back all that the last request did to the project's files, also what commands changed or deleted, and still

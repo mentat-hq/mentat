@@ -16,6 +16,7 @@ MIN_ROWS, MIN_COLS = BOX + 2, 24    # what a chat can start in
 WRITE_S = 1 / 30                # little text is on its way when the window changes
 KEPT = 200_000                  # characters kept to print the last screenful again
 SETTLE_S, SETTLE_TRIES = 0.06, 15
+_COLOR = re.compile(r"\033\[[0-9;]*m")
 _PIECE = re.compile(r"\033\[[0-9;]*m|.", re.S)
 JOINER = "\u200d"
 
@@ -55,6 +56,7 @@ class Screen:
         self._last, self._kept = " ", ""
         self._wait: list[str] = []      # not printed yet: at most one write each WRITE_S
         self.held: list[str] | None = None   # what came since the window changed, until the terminal has answered
+        self.cover: list[str] = []      # rows that lie over the chat's last ones (lay)
         self._old = (0, 0, 0)
         self._rows: list[int] = []      # the cursor rows the terminal reported since then
         self._timer = None
@@ -74,7 +76,7 @@ class Screen:
             ends = len(plain) - len(plain.rstrip("\n"))
             self.breaks = ends + (self.breaks if ends == len(plain) else 0)
         self._wait.append(text)
-        if len(self._wait) == 1:
+        if len(self._wait) == 1 and not self.cover:
             self.app.loop.call_later(WRITE_S, self.flush)
 
     def line(self, text: str) -> None:
@@ -82,6 +84,8 @@ class Screen:
         self.write(("" if self.breaks else "\n") + text + "\n")
 
     def flush(self) -> None:
+        if self.cover and self.held is None and self._size() == (self.width, self.height):
+            return
         text, self._wait = "".join(self._wait), []
         if self.held is None and self._size() != (self.width, self.height):   # the signal is still on its way
             self.resized()
@@ -94,6 +98,7 @@ class Screen:
 
     def close(self) -> None:
         """The box is gone: print what still waits and leave the cursor below the chat."""
+        self.lay([])
         rest = "".join([*(self.held or []), *self._wait])
         self.out.write_raw(self._paint(rest) + f"\033[{min(self.row + 1, self.height)};1H\033[J")
         self.out.flush()
@@ -110,6 +115,7 @@ class Screen:
         # from the first row: tmux files the whole screen in the scrollback then.
         wipe = f"\033[r\033[{top};1H\033[K\033[{min(top + 1, self.height)};1H\033[J"
         self.row, self.col = min(top, self.bottom), 1
+        self.cover = []                 # wiped, and laid again when the box is drawn
         self.app.renderer.reset()       # the box is wiped too: it is drawn anew, at the bottom without asking where it is
         self.app.renderer._min_available_height = BOX
         self.out.write_raw(wipe + self._paint(text) + f"\033[{self.bottom + 1};1H")
@@ -140,11 +146,53 @@ class Screen:
         cursor = self.app.renderer._cursor_pos
         return buf + f"\033[0m\033[r\033[{self.bottom + 1 + cursor.y};{cursor.x + 1}H"
 
-    def _rows_of(self, line: str) -> int:
+    def lay(self, rows: list[str]) -> None:
+        """Rows over the chat's last ones, just above the box. [] gives those back. Nothing scrolls: new text waits meanwhile."""
+        if rows == self.cover or self.held is not None:
+            return
+        if not self.cover:
+            self.flush()
+            if self.held is not None:       # the window has just changed
+                return
+        first, top = self.bottom - len(rows) + 1, self.bottom - max(len(rows), len(self.cover)) + 1
+        buf = "\033[0m" + "".join(f"\033[{row};1H\033[K" for row in range(top, self.bottom + 1))
+        if first > top:
+            for row, (text, color, goes_on) in enumerate(self._shown(), 1):
+                if top <= row < first:      # a long line goes on by itself, so it still copies whole and follows the width
+                    buf += (f"\033[{row};1H\033[0m" + color if row == top or not goes_on else "") + text
+        buf += "".join(f"\033[{row};1H\033[0m{text}" for row, text in enumerate(rows, first))
+        self.cover = rows
+        cursor = self.app.renderer._cursor_pos
+        self.out.write_raw(buf + f"\033[0m\033[{self.bottom + 1 + cursor.y};{cursor.x + 1}H")
+        self.out.flush()
+        if not rows:
+            self.flush()
+
+    def _shown(self) -> list[tuple[str, str, bool]]:
+        """The chat's rows on the screen: the text, the colours it begins with, whether it goes on from the row before."""
+        lines = self._kept.split("\n")
+        before = "\n".join(lines[:-self.row])
+        color = "".join(_COLOR.findall(before, before.rfind("\033[0m") + 4 if "\033[0m" in before else 0)) if self.color else ""
+        rows = []
+        for line in lines[-self.row:]:
+            text, begins, goes_on, col = "", color, False, 1
+            for ch, w in _pieces(line):
+                if w < 0:
+                    if self.color:
+                        text, color = text + ch, "" if ch == "\033[0m" else color + ch
+                    continue
+                if col + w - 1 > self.width:
+                    rows.append((text, begins, goes_on))
+                    text, begins, goes_on, col = "", color, True, 1
+                text, col = text + ch, col + w
+            rows.append((text, begins, goes_on))
+        return rows[-self.row:]
+
+    def _rows_of(self, line: str, width: int = 0) -> int:
         col = rows = 1
         for _, w in _pieces(line):
             if w > 0:
-                if col + w - 1 > self.width:
+                if col + w - 1 > (width or self.width):
                     col, rows = 1, rows + 1
                 col += w
         return rows
@@ -183,6 +231,11 @@ class Screen:
         above = row - 1 - fold(width) - fold(self.live) - empty     # rows of the chat that are still on the screen
         lines = self._kept.split("\n")
         i, used = len(lines), 0
+        if self.cover:      # which rows of the chat are left beside it can't be told: print again all that was or can be on the screen
+            now = 0
+            while i and (used < text_row or now < self.bottom):
+                i, used, now = i - 1, used + self._rows_of(lines[i - 1], width), now + self._rows_of(lines[i - 1])
+            above = used
         while i and used + (more := self._rows_of(lines[i - 1])) <= above:
             i, used = i - 1, used + more
         held, self.held = "".join(self.held or []), None

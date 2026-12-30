@@ -85,7 +85,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 | Look for | File |
 |---|---|
 | Every `mentat` command and its options | `cli.py` |
-| The chat, its input box, its menus | `termchat.py`, `tui.py`, `screen.py`, `menu.py` |
+| The chat, its input box, its menus | `termchat.py`, `tui.py`, `screen.py`, `menu.py`, `slashlist.py` |
 | Slash commands | `commands.py`, `allowed.py`, `msgcmds.py`, `resume.py` |
 | How answers and questions are drawn | `answer.py`, `asking.py`, `replytext.py`, `banner.py` |
 | Pipes and small windows | `plain.py` |
