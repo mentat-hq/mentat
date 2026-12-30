@@ -40,9 +40,9 @@ KEEPS_FIG = {"docker", "bun", "deno", "pnpm"}   # docker 94%, deno 69%, bun 54%;
 ABOUT = {"aider": "Edits code with a language model in the terminal", "nvidia-smi": "Shows NVIDIA graphics cards: load, memory, programs", "vitest": "Runs JavaScript and TypeScript tests", "pyright": "Checks types in Python", "llama-server": "Serves a language model over HTTP (llama.cpp)", "hf": "Models and data of the Hugging Face Hub",
          "claude": "Claude Code, a coding agent for the terminal", "opencode": "An AI coding agent for the terminal", "yt-dlp": "Downloads video and audio from websites", "journalctl": "Shows the log of the system and its services",
          "duckdb": "Asks a DuckDB database or data files questions in SQL"}   # their help doesn't say it in a sentence
-# Commands of git that Fig's list lacks. git's own texts are under the GPL, so these are ours, and their options have names only
+# Commands of git that Fig's list lacks, without cherry, which stood in the way of cherry-pick. git's own texts are under the GPL, so these are ours, and their options have names only
 GIT = {"am": "Apply patches from a mailbox, one commit each", "backfill": "Fetch the file contents that a partial clone left out", "bundle": "Move commits in one file",
-       "cat-file": "Show an object by its name", "check-ignore": "Say which rule ignores a file", "cherry": "Find commits that the other branch lacks", "count-objects": "Count loose objects and their size",
+       "cat-file": "Show an object by its name", "check-ignore": "Say which rule ignores a file", "count-objects": "Count loose objects and their size",
        "describe": "Name a commit after the nearest tag", "difftool": "Show changes in a diff program", "for-each-ref": "List branches and tags in your own format", "format-patch": "Write commits as patch files",
        "fsck": "Check the repository for damage", "gc": "Clean up and pack the repository", "help": "Show the manual of a command", "history": "Rewrite single commits of the branch", "ls-files": "List the files that git keeps", "ls-tree": "List the files of a commit",
        "maintenance": "Keep the repository fast in the background", "merge-base": "Find where two branches split", "notes": "Attach notes to commits", "range-diff": "Compare two versions of a branch",
