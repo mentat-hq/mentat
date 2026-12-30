@@ -17,6 +17,7 @@ TAKES_WORD = {"-j", "--jobs", "-s", "--strategy", "-X", "--strategy-option", "-o
               "--shallow-since", "--shallow-exclude", "--deepen", "--upload-pack", "--filter", "--cleanup"}
 NOT_HERE = re.compile(r"--(unshallow|deepen|update-shallow|upload-pack|stdin|multiple|refmap|git-dir|work-tree|bare|namespace)(=.*)?")
 PUSHES = {"-u", "--set-upstream", "-q", "--quiet", "-v", "--verbose", "--progress", "--no-progress"}
+MOST, TOO_LONG = 64 << 10, "a text for GitHub can have 64 KB here"
 TAGS = re.compile(r"--tags|-[46afknpquv]*t[46afknpqtuv]*")
 
 
@@ -80,13 +81,46 @@ def pushes(git, options, words):
     return {"folder": os.path.realpath(ask("rev-parse", "--show-toplevel")), "push": True, "remotes": [], "refs": []}
 
 
+def texts(args, branch, ask):
+    """gh's words with the text itself in the place of --body-file and --fill: nothing outside reads a file for the sandbox. A sentence: why not."""
+    args = list(args)
+    for i, w in enumerate(args):
+        name, is_, file = w.partition("=")
+        if name in ("-F", "--body-file") and (is_ or args[i + 1:]):
+            file = file if is_ else args.pop(i + 1)
+            try:
+                with open(0 if file == "-" else file, "rb", closefd=file != "-") as f:
+                    text = f.read(MOST + 1)
+                if len(text) > MOST:
+                    return TOO_LONG
+                args[i] = "--body=" + text.decode()
+            except OSError as e:
+                return f"{file}: {e.strerror}"
+            except ValueError:
+                return f"{file} is no text"
+    if args[:2] == ["pr", "create"] and {"-f", "--fill", "-df", "-fd"} & {*args}:
+        remote = ask("for-each-ref", "--format=%(push:remotename)", f"refs/heads/{branch}") or "origin"
+        base = next((a.partition("=")[2] or b for a, b in zip(args, [*args[1:], ""]) if a in ("-B", "--base") or a.startswith("--base=")), "")
+        base = f"{remote}/{base}" if base else ask("symbolic-ref", "-q", "--short", f"refs/remotes/{remote}/HEAD") or f"{remote}/main"
+        new = [c.split("\0") for c in ask("log", "--reverse", "--format=%s%x00%b%x01", f"{base}..HEAD").split("\1") if c.strip()]
+        if not new:
+            return f"there is no commit that {base} hasn't. Name another branch with --base, or write --title and --body"
+        title, body = (new[0][0], new[0][1].strip()) if len(new) == 1 else (re.sub("[-_]+", " ", branch), "\n".join("- " + c[0].strip() for c in new))
+        args = ["pr", "create", "--title=" + title, "--body=" + body, *("-d" if a in ("-df", "-fd") else a for a in args[2:] if a not in ("-f", "--fill"))]
+    return TOO_LONG if sum(len(a.encode("utf-8", "surrogateescape")) for a in args) > MOST else args
+
+
 def gh(args):
     """What gh says comes from mentat (typedgh.py). None: the gh of this shell answers, as for help or with a sign-in that was set here."""
     door = os.environ.pop("MENTAT_DOOR", "")
     if os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or not args or {"-h", "--help", "--version"} & {*args} or args[0] in ("help", "version", "completion"):
         return None
     ask = lambda *a: subprocess.run(["git", *a], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout.strip()
-    asks = {"gh": args, "folder": os.path.realpath(ask("rev-parse", "--show-toplevel") or "/"), "branch": ask("symbolic-ref", "-q", "--short", "HEAD"),
+    branch = ask("symbolic-ref", "-q", "--short", "HEAD")
+    if isinstance(words := texts(args, branch, ask), str):
+        say(words)
+        return 1
+    asks = {"gh": words, "folder": os.path.realpath(ask("rev-parse", "--show-toplevel") or "/"), "branch": branch,
             "columns": os.get_terminal_size(1).columns if sys.stdout.isatty() else 0}
     with socket.socket(socket.AF_UNIX) as s:
         s.connect(f"/proc/self/fd/{os.open(os.path.dirname(door), os.O_PATH)}/{os.path.basename(door)}")
@@ -99,6 +133,8 @@ def gh(args):
                     to.buffer.write(text.encode("utf-8", "surrogateescape"))
                     to.flush()
             if "code" in m:
+                if m["code"] and args[:2] == ["pr", "create"] and not ask("for-each-ref", f"refs/remotes/*/{branch}"):
+                    say("is the branch on GitHub yet? git push sends it")
                 return m["code"]
             if "no" in m or "failed" in m:
                 say(m.get("no") or m["failed"])

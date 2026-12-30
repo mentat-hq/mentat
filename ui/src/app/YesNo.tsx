@@ -13,7 +13,7 @@ window.addEventListener("keydown", (e) => { if (!MOVES.has(e.key)) typed = e.tim
     an early Enter only marks a yes that isn't red. On the no button, Enter is a no. Nothing behind the question gets it. */
 export function keySays(e: KeyboardEvent, box: HTMLElement | undefined, since: number): boolean {
   const yes = box?.querySelector<HTMLElement>(".yn.yes"), on = document.activeElement;
-  if (!yes || e.isComposing || (e.key !== "Enter" && !(e.key === " " && on === yes))) return false;
+  if (!yes || yes.matches(":disabled") || e.isComposing || (e.key !== "Enter" && !(e.key === " " && on === yes))) return false;
   if (on instanceof HTMLElement && on.matches(".yn:not(.yes)") && !e.repeat) return false;
   e.preventDefault();
   const red = yes.matches(".danger"), chord = isChord(e);
@@ -32,9 +32,9 @@ export const Yes = (p: Answer) => {
 };
 export const No = (p: { tip?: string; press: () => void }) => <button class="yn" data-tip={`${p.tip ?? "Cancel"} (Esc)`} aria-label={p.tip ?? "Cancel"} aria-keyshortcuts="Escape" onClick={() => p.press()}><Icon name="close" /><Keycap keys="Esc" /></button>;
 
-export const YesNo = (p: { yes: string; no?: string; icon?: string; danger?: boolean; answer: (yes: boolean) => void }) => {
+export const YesNo = (p: { yes: string; no?: string; icon?: string; danger?: boolean; disabled?: boolean; answer: (yes: boolean) => void }) => {
   const since = performance.now();
   // Not the second half of a double-click on what stood there before. The keyboard answers through keySays.
   const yes = (e: MouseEvent) => { if (!e.detail || (e.detail === 1 && performance.now() - since > SLIP)) p.answer(true); };
-  return <span class="yns" onKeyUp={(e) => { if (e.key === " " && e.target instanceof Element && e.target.matches(".yes")) e.preventDefault(); }}><No tip={p.no} press={() => p.answer(false)} /><Yes tip={p.yes} icon={p.icon ?? "tick"} danger={p.danger} chord={p.danger} press={yes} /></span>;
+  return <span class="yns" onKeyUp={(e) => { if (e.key === " " && e.target instanceof Element && e.target.matches(".yes")) e.preventDefault(); }}><No tip={p.no} press={() => p.answer(false)} /><Yes tip={p.yes} icon={p.icon ?? "tick"} danger={p.danger} chord={p.danger} disabled={p.disabled} press={yes} /></span>;
 };

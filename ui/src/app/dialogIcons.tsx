@@ -32,6 +32,12 @@ const P: Record<string, string> = {
   hidden: EYE + '<path d="M3 13 13 3"/>',
   info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.4v3.8M8 4.9v.1"/>',
   warn: '<path d="M8 2.4 14.2 13H1.8z"/><path d="M8 6.4v3.2M8 11.3v.1"/>',
+  up: '<path d="M4 10l4-4 4 4"/>',
+  down: '<path d="M4 6l4 4 4-4"/>',
+  send: '<path d="M8 10.5v-8M4.8 5.5 8 2.5l3.2 3M2.8 10.5v3h10.4v-3"/>',
+  commit: '<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/>',
+  label: '<path d="M2.5 2.5h5l6 6-5 5-6-6zM5.2 5.2v.01"/>',
+  remove: '<path d="M3 8h10"/>',
   error: '<path d="M5.4 2h5.2L14 5.4v5.2L10.6 14H5.4L2 10.6V5.4z"/><path d="M8 4.9v3.8M8 11v.1"/>',
 };
 export const Icon = (p: { name: string }) => <>{p.name in P

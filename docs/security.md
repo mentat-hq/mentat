@@ -125,8 +125,15 @@ program in the sandbox can ask for such a download, but choose nothing else: `ty
 the repository that the open project's remote had before the shell started, when it is a trusted site. gh runs in an empty folder of its own
 with a `git` that only fails, so nothing in the project counts. **Any program in the terminal can ask for this too:** it can read this one
 repository's pull requests, issues and logs, and send them on where the network is open. Another repository, also inside a search or a run's
-number, the sign-in itself, and everything that changes GitHub are refused: `typedgh.py`, `test_typedgh::test_what_does_not`,
+number, and the sign-in itself are refused: `typedgh.py`, `test_typedgh::test_what_does_not`,
 `::test_a_search_that_could_lead_out`, `::test_it_runs_outside_in_an_empty_folder`.
+
+**What changes GitHub asks each time**, with a card: create, comment, merge, close, reopen, ready and edit, for pull requests and issues.
+mentat takes the command apart and refuses an option that it can't show, a text that looks like it holds a key, and one that is too long to
+look through. It then builds gh's command from what the card shows, and a merge names the commit that you saw. Signs that can't be seen are
+shown as marks. One card for each Enter that you type, never for a job in the background. A script that you start yourself can raise one,
+so read it: `ghcard.py`, `terminal.py` (`_typed_yes`), `test_ghcard::test_the_sentence_and_what_goes_out`, `::test_no_card_for_what_it_cannot_show`,
+`::test_nothing_hides_in_a_text`, `::test_one_card_for_each_enter_and_only_for_the_one_who_typed`.
 
 **Trusted sites.** Your project's git remotes are taken over once, the first time Hands-off starts there, for git and gh alone. Only you
 add others, and only for 10 minutes after you allow it: `sites.py`, `test_sites::test_nothing_is_added_until_the_person_allows_it`, `::test_it_ends_by_itself`.
