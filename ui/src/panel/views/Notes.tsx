@@ -1,4 +1,7 @@
-import { For, Show } from "solid-js";
+import { For, onSettled, Show, untrack } from "solid-js";
+import { LineIcon, REDO, UNDO } from "../../shared/chat/icons";
+import { post } from "../host";
+import { s } from "../store";
 import type { ActsSummary, Item } from "../store";
 import { jumpToAsk } from "../chat";
 
@@ -11,10 +14,30 @@ export const ActsParts = (p: { acts: ActsSummary | null; lead: boolean }) => (
   </>}</For>
 );
 
+/** What the run changed, to look at beside the chat before it is undone (app/RunPage.tsx). It comes when it is first seen:
+ *  reading what every run of a long chat changed would take a while. */
+const RunButton = (p: { mid: string }) => {
+  let here: HTMLSpanElement | undefined;
+  onSettled(() => {
+    if (!here || untrack(() => s.runs[p.mid])) return undefined;
+    const seen = new IntersectionObserver((all) => { if (all.some((e) => e.isIntersecting)) { seen.disconnect(); post({ type: "run_changes", mid: p.mid, brief: true }); } });
+    seen.observe(here);
+    return () => seen.disconnect();
+  });
+  const its = () => s.runs[p.mid], back = () => (its()?.undone ?? 0) > 0;
+  const files = () => { const n = its()?.files ?? 0, done = its()?.undone ?? 0; return (done && done < n ? `${done} of ` : "") + (n === 1 ? "1 file" : n + " files"); };
+  return <span class="run-at" ref={(el) => { here = el; }}><Show when={its()?.files} fallback={<Show when={its()?.why}>
+      <span class="run-btn off" data-tip={/no longer kept/.test(its()?.why ?? "") ? "Kept 5 days only" : /any more|gone|damaged/.test(its()?.why ?? "") ? "Not kept any more" : "Can't be read, reload to retry"}>Undo</span></Show>}>
+    <button type="button" class={["run-btn", { past: back(), on: s.shownRun === p.mid }]} aria-label={(back() ? "Redo " : "Undo ") + files()} aria-pressed={s.shownRun === p.mid ? "true" : "false"} data-tip={back() ? "Look, then redo" : "Look, then undo"}
+      onClick={() => post({ type: "open_run", mid: p.mid })}>
+      <LineIcon d={back() ? REDO : UNDO} w={1.4} /><b>{files()}</b><Show when={its()?.added}>{(n) => <span class="stat-add">+{n()}</span>}</Show><Show when={its()?.removed}>{(n) => <span class="stat-del">−{n()}</span>}</Show>
+    </button></Show></span>;
+};
+
 // The tooltip is a list of what ran, one line each: data, so exempt from the six-word cap (data-tip-kind).
 export const Foot = (p: { item: Of<"foot"> }) => (
-  <div class={["done-foot", p.item.cls]} data-tip={p.item.acts ? "Actions taken:\n" + p.item.acts.title : undefined}
-    data-tip-kind={p.item.acts ? "list" : undefined}>{p.item.text}<ActsParts acts={p.item.acts} lead={true} /></div>
+  <div class={["done-foot", p.item.cls]}><span data-tip={p.item.acts ? "Actions taken:\n" + p.item.acts.title : undefined}
+    data-tip-kind={p.item.acts ? "list" : undefined}>{p.item.text}<ActsParts acts={p.item.acts} lead={true} /></span><Show when={p.item.mid}>{(mid) => <RunButton mid={mid()} />}</Show></div>
 );
 
 // "Replying to" header (like the Claude app): a reply that lands after the person wrote again goes to the bottom of

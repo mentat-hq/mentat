@@ -1,6 +1,6 @@
 import { flush } from "solid-js";
 import { cleanOut, shortTitle } from "../shared/format";
-import { actionsSummary, addError, addFoot, addNote, addReaction, addReply, addUserMsg, clearLog, lastUserText, noteAfter, renderHistory, userAfter, ensureReply } from "./chat";
+import { actionsSummary, addError, addFoot, addNote, addReaction, addReply, addUserMsg, clearLog, lastUserText, midOf, noteAfter, renderHistory, userAfter, ensureReply } from "./chat";
 import { cancelEdit, editConfirm } from "./edit";
 import type { ChatRecord, Ev, Msg } from "./events";
 import { post, save } from "./host";
@@ -54,6 +54,8 @@ export function on(ev: Msg): void {
     case "details_act": onDetailsAct(ev.key); return;
     case "details_show": if (ev.tab === "cx") cxOpen(); else ovOpen(ev.tab); return;
     case "diff_shown": put((x) => { x.shownDiff = ev.id; }); return;
+    case "run_shown": put((x) => { x.shownRun = ev.mid; }); return;
+    case "run_changes": onRunChanges(ev); return;
     case "follow": setFollowing(ev.on === undefined ? null : { on: ev.on, dot: !!ev.dot }); return;
     case "open_settings": openSettings(ev.key); return;
     case "close_settings": closeSettings(); return;
@@ -223,6 +225,10 @@ function dropRuns(): void {
   setBusy(false);
   put((x) => { x.queuedTasks = []; x.queuePaused = false; });
 }
+function onRunChanges(ev: Ev<"run_changes">): void {
+  const files = ev.files ?? [], sum = (k: "added" | "removed") => files.reduce((n, f) => n + (f.at === "big" ? 0 : f[k] ?? 0), 0);
+  put((x) => { x.runs[ev.mid] = { files: files.length, undone: files.filter((f) => f.at === "was").length, added: sum("added"), removed: sum("removed"), why: ev.why ?? "" }; });
+}
 function onRestored(ev: Ev<"restored">): void {
   // mentat starts (again, for a changed setting) with the saved chat, which lacks a message sent just before.
   const at = !ev.run && s.busy ? s.log.findIndex((i) => i.id === v.runAsk) : -1, sent = at < 0 ? [] : s.log.slice(at);
@@ -331,12 +337,12 @@ function onCancelled(ev: Ev<"cancelled">): void {
     });
     flush();
   });
-  const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0, start = v.runStart || v.workStart, waited = ev.waited ?? 0;
+  const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0, start = v.runStart || v.workStart, waited = ev.waited ?? 0, mid = midOf(v.runAsk);
   putJob(s.curJob, (j) => { j.acts = acts; j.waited = waited; j.pr = ev.actions?.findLast((a) => a.url)?.url ?? ""; });
   const ran = endJob("stopped", "Stopped", ev.text);
   setBusy(false);
   resetAssistant();
-  if (ran || hadWork || ev.text) addFoot("Stopped", start && start + waited, ran ? undefined : ev.actions);
+  if (ran || hadWork || ev.text) addFoot("Stopped", start && start + waited, ran ? undefined : ev.actions, mid);
   put((x) => { x.queuePaused = x.queuedTasks.length > 0; });
 }
 function onDone(ev: Ev<"done">): void {
@@ -366,11 +372,11 @@ function onDone(ev: Ev<"done">): void {
   } else if (text) addReply(reportHtml(text, job), text, newLine());
 
   const left = ev.unfinished ?? [], unfinished = left.length > 0 || /^(\*\*)?not finished/i.test(text);
-  const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0, start = v.runStart || v.workStart, waited = ev.waited ?? 0;
+  const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0, start = v.runStart || v.workStart, waited = ev.waited ?? 0, mid = midOf(v.runAsk);
   putJob(s.curJob, (j) => { j.acts = acts; j.waited = waited; j.pr = ev.actions?.findLast((a) => a.url)?.url ?? ""; });
   closeDone(endJob(unfinished ? "unfinished" : "done", unfinished ? "Not finished" : "Done", text));
   setBusy(false);
   resetAssistant();
-  if (job || hadWork || ev.actions?.length || left.length) addFoot(unfinished ? "Not finished" : "Done", start && start + waited, job ? undefined : ev.actions);
+  if (job || hadWork || ev.actions?.length || left.length) addFoot(unfinished ? "Not finished" : "Done", start && start + waited, job ? undefined : ev.actions, mid);
   nextInQueue();
 }
