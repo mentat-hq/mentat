@@ -15,7 +15,7 @@ OWN = "for this, try it in your own terminal"
 WITH_WORD = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"}
 TAKES_WORD = {"-j", "--jobs", "-s", "--strategy", "-X", "--strategy-option", "-o", "--server-option", "--depth", "--negotiation-tip", "--refmap",
               "--shallow-since", "--shallow-exclude", "--deepen", "--upload-pack", "--filter", "--cleanup"}
-NOT_HERE = re.compile(r"--(unshallow|deepen|update-shallow|upload-pack|stdin|refmap|git-dir|work-tree|bare|namespace)(=.*)?")
+NOT_HERE = re.compile(r"--(unshallow|deepen|update-shallow|upload-pack|stdin|multiple|refmap|git-dir|work-tree|bare|namespace)(=.*)?")
 TAGS = re.compile(r"--tags|-[46afknpquv]*t[46afknpqtuv]*")
 
 
@@ -47,15 +47,13 @@ def wants(git, options, words, pulls):
     known = ask("remote").split()
     if "--all" in words:
         remotes = known
-    elif "--multiple" in words:
-        remotes = named
     elif named:
         remotes = named[:1]
     else:
         remotes = [ask("config", f"branch.{ask('symbolic-ref', '-q', '--short', 'HEAD')}.remote") or (known[0] if len(known) == 1 else "origin")]
     if not remotes or not set(remotes) <= set(known):
         return OWN if any(c in "".join(remotes) for c in ":/") else ""  # git says itself that there is no such remote
-    refs = [] if "--multiple" in words else [w.lstrip("+").partition(":")[0] for w in named[1:]]
+    refs = [w.lstrip("+").partition(":")[0] for w in named[1:]]
     while "tag" in refs[:-1]:
         i = refs.index("tag")
         refs[i:i + 2] = ["refs/tags/" + refs[i + 1]]
