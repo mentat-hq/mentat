@@ -101,6 +101,26 @@ def test_only_setup_adds_a_line_for_zsh_and_uninstall_takes_it_back(home):
     assert rc.read_bytes() == b"alias a=b\nx=\xff\n" and shelltab.remove() == []
 
 
+def test_zshrc_keeps_bytes_and_symlink(home):
+    dot, rc, parser = home / "dotfiles" / "zshrc", home / ".zshrc", cli.build_parser()
+    dot.parent.mkdir()
+    rc.symlink_to(dot)
+    line = shelltab._line().encode()
+    body = b"alias a=b\r\nprintf 'hi\rbye'\r\n"
+    dot.write_bytes(body)
+    assert "(zsh)" in shelltab.install(parser, setup=True)
+    assert rc.is_symlink() and rc.read_bytes() == body + line + b"\n"
+    assert len(shelltab.remove()) == 4
+    assert rc.is_symlink() and dot.read_bytes() == body
+    dot.write_bytes(b"alias a=b\r\n" + line + b"\r\nprintf 'hi\rbye'\r\n")
+    assert "(zsh)" in shelltab.install(parser, setup=True) and dot.read_bytes().count(line) == 1
+    assert len(shelltab.remove()) == 4 and dot.read_bytes() == b"alias a=b\r\nprintf 'hi\rbye'\r\n"
+    dot.write_bytes(b"s='\r" + line + b"\r'\r")
+    assert "(zsh)" in shelltab.install(parser, setup=True)
+    assert dot.read_bytes() == b"s='\r" + line + b"\r'\r\n" + line + b"\n"
+    assert len(shelltab.remove()) == 4 and dot.read_bytes() == b"s='\r" + line + b"\r'\r\n"
+
+
 def test_their_own_file_stays(home, monkeypatch):
     monkeypatch.setenv("SHELL", "/bin/bash")
     own = home / ".local/share/bash-completion/completions/mentat"

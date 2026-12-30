@@ -1252,7 +1252,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     return int(bool(failed))
 
 
-CHATS = ("sessions", "context", "traces", "cli-history", "scratch", "data", "workspaces", "no-folder", "page.json", "prefill.json", "stats.json", "context-overflow.log")
+CHATS = ("sessions", "context", "traces", "cli-history", "scratch", "data", "workspaces", "no-folder", "undo", "page.json", "prefill.json", "stats.json", "context-overflow.log")
 PROGRAM_STAYS = "The mentat command itself wasn't installed with uv, so remove it the way you installed it."
 
 

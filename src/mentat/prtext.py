@@ -399,7 +399,7 @@ _PREPUSH_OK = re.compile(r"^prepush: (?:ok$|docs-only push, )", re.M)
 
 def hides_exit(command: str) -> bool:
     """Can the command end well after failed tests? With a pipe, `||`, `;` or `&` after them, or `||` before (they may never run)."""
-    bare = re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", "Q", re.sub(r"(?:\\\n|[ \t])+", " ", command.strip()))
+    bare = re.sub(r"\\.|'[^'\n]*'|\"(?:\\.|[^\"\\\n])*\"", "Q", re.sub(r"(?:\\\n|[ \t])+", " ", command.strip()))
     tests = _TESTS.search(bare)
     before, after = (bare[:tests.start()], bare[tests.start():]) if tests else ("", bare)
     return "||" in before or re.search(r"[|;\n]|(?<![&>])&(?![&>])", after) is not None

@@ -13,7 +13,7 @@ import sys
 
 import pytest
 
-from mentat import cli, dockerhub, engine, gpuqueue, hardware, llamacpp, llm, offline, sources
+from mentat import cli, dockerhub, engine, gpuqueue, hardware, llamacpp, llm, offline, sources, undostore
 from fake_llama import Handler, serve
 
 STUB = f"""#!{sys.executable}
@@ -572,6 +572,20 @@ def test_uninstall_says_when_the_command_itself_stays(home, monkeypatch, tmp_pat
     monkeypatch.setattr(cli.sys, "prefix", str(tool))
     assert cli.main(["uninstall", "--yes"]) == 1
     assert "uv tool uninstall mentat" in (said := capsys.readouterr().out) and "Done." not in said
+
+
+def test_uninstall_takes_undo_copies_with_the_chats(home, monkeypatch, capsys):
+    monkeypatch.setattr(cli.ollama, "installed", lambda: False)
+    monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
+    undo = home.parent / undostore.folder().name
+    undo.mkdir()
+    (undo / "a.db").write_text("")
+    assert cli.main(["uninstall", "--yes"]) == 0 and (undo / "a.db").exists()
+    assert "Still here:" in (said := capsys.readouterr().out) and f"your chats ({home.parent})" in said.split("Still here:")[-1]
+    assert cli.main(["uninstall", "--yes", "--dry-run", "--chats"]) == 0 and (undo / "a.db").exists()
+    assert "your chats" not in capsys.readouterr().out.split("Done.")[-1]
+    assert cli.main(["uninstall", "--yes", "--chats"]) == 0 and not undo.exists()
+    assert "your chats" not in capsys.readouterr().out.split("Done.")[-1]
 
 
 def test_doctor_names_a_model_that_is_only_half_there(home, monkeypatch, capsys):
