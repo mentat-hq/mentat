@@ -17,11 +17,14 @@ from pathlib import Path
 from time import monotonic
 
 from . import links
-from .undostore import Refused, Store
+from .difftext import unified
+from .undostore import Back, Refused, Store
 
 SHOWN = 5
 ONE = 10        # seconds that one state may take
 SOME = 20       # and all states of a run together, or a tenth of the run's time if that is more
+TEXT = 200_000          # bytes, old and new, of one file whose change is shown
+ALL_TEXT = 4_000_000    # and of a whole run
 GAP = "mentat could not keep every step, so what a command changed may still be there"
 
 
@@ -145,6 +148,54 @@ def turns(agent) -> list[tuple[int, int]]:
     return [(i, len(agent.ws.undo)) for i, m in enumerate(agent.messages) if i and "steps" in m]
 
 
+def _states(messages: list[dict]) -> tuple[list[tuple[int, int]], bool]:
+    """The steps of these messages' runs that have both states, and whether others have not."""
+    pairs = [p for m in messages for p in m.get("steps") or []]
+    return [(p[0], p[1]) for p in pairs if len(p) == 2], any(len(p) != 2 for p in pairs)
+
+
+def seen(root: Path, messages: list[dict]) -> dict:
+    """What the runs of these messages changed, for a page that shows it before it goes back or comes again: {"files", "gap"}.
+    A file's "at" says where it stands: as the run left it ("now"), as before it ("was"), changed by someone else since
+    ("other") or never kept ("big"). "diff" is None where there is no text to show. Whoever sends this to a page hides
+    what a file with keys holds, as webfiles.py does. gap: some of it was not kept. Refused: it is too old, or damaged."""
+    steps, gap = _states(messages)
+    files = []
+    for row in Store(Path(root)).rows(steps, ALL_TEXT, TEXT) if steps else []:
+        texts = [_text(x) for x in (row.was, row.now)]
+        there = (row.state != "new", row.state != "deleted")
+        diff = None
+        if row.at != "big" and all(t is not None for t, is_there in zip(texts, there) if is_there):
+            diff = unified(texts[0] or "", texts[1] or "", row.path)
+        lines = (diff or "").split("\n")[2:]
+        files.append({"path": row.path, "state": row.state, "at": row.at, "diff": diff, "sizes": list(row.sizes),
+                      "added": sum(ln.startswith("+") for ln in lines), "removed": sum(ln.startswith("-") for ln in lines)})
+    return {"files": files, "gap": gap}
+
+
+def _text(data: bytes | None) -> str | None:
+    """None: not text."""
+    if data is None or b"\0" in data:
+        return None
+    with contextlib.suppress(UnicodeDecodeError):
+        return data.decode()
+    return None
+
+
+def move(root: Path, messages: list[dict], only: list[str], forward: bool = False) -> Back:
+    """Take back what the runs of these messages did to the files in `only`, or do it again. The chat stays as it is.
+    NotAll: it ended part way, and the same call goes on from there. Refused: as in `seen`."""
+    steps, _ = _states(messages)
+    try:
+        return Store(Path(root)).move(steps, set(only), forward) if steps else Back()
+    except OSError as e:
+        raise _part_way(e) from e
+
+
+def _part_way(e: OSError) -> NotAll:
+    return NotAll(f"{named([e.filename]) + ': ' if e.filename else ''}{e.strerror or e}")
+
+
 def back(ws, messages: list[dict], undo_idx: int) -> tuple[list[str], str]:
     """Take back what the runs of these messages did to the files, the last step first: the paths, and a note on the rest."""
     done, kept, unsaved, gap, later = [], [], [], "", {}
@@ -158,7 +209,7 @@ def back(ws, messages: list[dict], undo_idx: int) -> tuple[list[str], str]:
             gap = f"{GAP}: {str(e).rstrip('.')}"
             break
         except OSError as e:
-            raise NotAll(f"{named([e.filename]) + ': ' if e.filename else ''}{e.strerror or e}") from e
+            raise _part_way(e) from e
         done += got.done
         kept = [p for p in kept if p not in got.done] + got.kept
         unsaved = [p for p in unsaved if p not in got.done] + got.unsaved
