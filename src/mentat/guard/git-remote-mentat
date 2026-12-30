@@ -1,0 +1,10 @@
+#!/bin/sh
+# git starts this for a remote whose commits mentat has just downloaded (typed.py). $1: the remote's name.
+while read -r line; do
+  case $line in
+    capabilities) printf 'connect\n\n' ;;
+    'connect git-upload-pack') echo; unset GIT_DIR GIT_CONFIG_COUNT; exec git upload-pack "$MENTAT_GOT/$1" ;;
+    connect*) echo fallback ;;
+    *) exit ;;
+  esac
+done

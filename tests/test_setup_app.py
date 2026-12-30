@@ -13,7 +13,7 @@ from mentat.system import Runner
 
 @pytest.fixture
 def pc(monkeypatch):
-    it = SimpleNamespace(entry=False, boots=[], declined=False, taken={}, running=None, saved={}, typed=[])
+    it = SimpleNamespace(entry=False, boots=[], declined=False, taken={}, running=None, gone="", saved={}, typed=[])
 
     def install(wsl):
         it.entry = True
@@ -22,8 +22,9 @@ def pc(monkeypatch):
     def boot(on=None):
         if on is not None:
             it.boots.append(on)
+            it.gone = ""
         return bool(it.boots)
-    for name, fake in {"install": install, "installed": lambda wsl: it.entry, "boot": boot, "declined": lambda: it.declined,
+    for name, fake in {"install": install, "installed": lambda wsl: it.entry, "boot": boot, "declined": lambda: it.declined, "gone": lambda: it.gone,
                        "running": lambda: it.running, "who_has": lambda port, wsl: it.taken.get(port), "suggest": lambda: 7676,
                        "tab_only": lambda: False,
                        "remove": lambda wsl: ["out of your apps"]}.items():
@@ -93,6 +94,24 @@ def test_doctor_looks_at_the_app_and_its_port(pc, capsys):
     assert cli._doctor_app(False, fix=False) == 1 and "Spotify uses 6767, another program uses 7676" in capsys.readouterr().out
     pc.running = 7676
     assert cli._doctor_app(False, fix=False) == 0 and "answers on port 7676" in capsys.readouterr().out
+
+
+def test_doctor_repairs_a_start_whose_program_is_gone(pc, capsys):
+    pc.entry, pc.boots, pc.gone = True, [True], "/gone/mentat"
+    assert cli._doctor_app(False, fix=False) == 1 and "/gone/mentat" in (said := capsys.readouterr().out) and "doctor --fix" in said
+    assert "starts with the computer: yes" not in said
+    assert cli._doctor_app(False, fix=True) == 0 and pc.boots == [True, True] and "starts with the computer: yes" in capsys.readouterr().out
+    pc.boots, pc.gone = [], "/gone/mentat"  # turned off: nothing to repair, and it stays off
+    assert cli._doctor_app(False, fix=True) == 0 and pc.boots == []
+
+
+def test_doctor_on_windows_passes_its_options_on(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "detect", lambda: cli.Machine("windows", None, None, 16))
+    monkeypatch.setattr(cli.windows, "select_distro", lambda: "Ubuntu")
+    monkeypatch.setattr(cli.windows, "distros", lambda: ["Ubuntu"])
+    monkeypatch.setattr(cli.windows, "wsl_probe", lambda: "")
+    assert cli.main(["doctor", "--fix"]) == 0 and "mentat doctor --fix" in capsys.readouterr().out
+    assert cli.main(["doctor"]) == 0 and "--fix" not in capsys.readouterr().out
 
 
 def test_off_and_on(pc, monkeypatch, capsys):

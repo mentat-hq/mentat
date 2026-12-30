@@ -538,7 +538,12 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
                                   "stopped" if first.startswith("STOPPED") else "failed")
         entry = {"kind": "command", "what": cmd, "status": status, "detail": first[:80]}
         if lbl := pr_mod.check_label(raw):
-            entry.update(check=lbl, result=pr_mod.check_result(result)[1])  # "12 passed in 3s": stated as a fact
+            green, line = pr_mod.check_seen(raw, result)  # "12 passed in 3s": stated as a fact
+            entry.update(check=lbl, result=line)
+            if status in ("ok", "failed"):  # status is the whole command's: `pytest | tail` ends well with failed tests
+                entry["passed"] = green
+        elif ok and (ran := pr_mod.scripts_run(raw, result)):
+            entry["ran"] = ran
         if (ok or "already exists" in result) and pr_mod.is_pr_create(raw):
             from .facts import pr_url
             entry["url"] = pr_url(result)  # the report links the PR gh really opened
@@ -1260,21 +1265,19 @@ class Agent:
         with self.save_lock, self.chat_record.lock:
             msgs = self._dehydrate_messages(self.messages[1:])
             self.chat_record.save(msgs)
-            self.session_file.write_text(json.dumps(msgs))
+            chatrecord.put(self.session_file, msgs)
             self.chat_record.seen()
 
     def load_session(self) -> int:
         if not self.session_file or not self.session_file.is_file():
             return 0
-        try:
-            saved = json.loads(self.session_file.read_text())
-        except (OSError, json.JSONDecodeError):
+        saved, whole = chatrecord.read_chat(self.session_file)
+        if not saved:
             return 0
-        if not isinstance(saved, list) or not saved:
-            return 0
-        raw_msgs = [m for m in saved if isinstance(m, dict) and "role" in m]
-        self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
+        self.messages = [self.messages[0]] + self._rehydrate_messages(saved)
         self.chat_record.load()
+        if not whole:
+            self.chat_record.mend()
         self.checkpoints = runsteps.turns(self)
         return len(self.messages) - 1
 
@@ -1798,7 +1801,13 @@ class Agent:
             self.quiet = self.condensing = False
             if self.messages and self.messages[-1] is prompt:
                 self.messages.pop()
-        summary = reply.get("content", "").strip()
+        summary = str(reply.get("content") or "").strip()
+        whole_summary = summary and reply.get("done_reason") != "length"
+        if not whole_summary and not quiet:
+            self.messages = whole
+            raise RuntimeError("the model wrote no whole summary, so the chat stays as it was")
+        if not whole_summary:
+            summary = guards.own_record(summary, self.actions)
         task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
         sent = [m for m in self.messages[self._task_idx + 1:] if m.get(corrections.STEER)]
         cut, self.messages = self.messages, whole  # the copy in the history is the chat as it was
@@ -2014,6 +2023,7 @@ class Agent:
         reads = self.reads = ReadBudget()
         searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
         build_repeat = churn.BuildRepeatGuard()   # #633: same non-zero command + last error line twice in a task
+        still = churn.StillGuard(task, self.ws.raw_path)   # red tests and no edit, reply after reply
         scope_guard = churn.ScopeGuard(task)   # #311: edits to files the request doesn't name get one note each
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
@@ -2145,7 +2155,7 @@ class Agent:
                     self.messages.append({"role": "user", "content": UNFINISHED_NUDGE.format(paths=", ".join(failed))})
                     trip("unfinished_edit")
                     continue
-                left = plan_mod.untouched(self.work_plan, self.actions) if (self.work_plan and self.step is None
+                left = plan_mod.untouched(self.work_plan, self.actions, lambda f: guards.written(self.ws, f, run_t0)) if (self.work_plan and self.step is None
                                                                             and not self.plan) else []
                 if left and not plan_nudged:
                     plan_nudged = True
@@ -2269,6 +2279,7 @@ class Agent:
                 steps_done += 1
                 entry = action_entry(name, safe_args, result)
                 self.trace.tool(name, safe_args, entry, ran)
+                still.record(entry, name)
                 if entry:
                     self.actions.append(entry)
                     if entry.get("url"):
@@ -2299,6 +2310,8 @@ class Agent:
                     self.messages.append({"role": "assistant", "content": msg})
                     self.save_session()
                     return msg
+            if msg := guards.stands_still(self, still, stuck, trip):
+                return msg
             if stuck == "nudge":
                 trip("loop_nudge")
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")

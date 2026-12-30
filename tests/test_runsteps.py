@@ -132,7 +132,7 @@ def test_a_worktree_and_a_ghost_chat_keep_no_states(tmp_path):
 
 @pytest.mark.parametrize("fails", [undostore.Refused("Too big."), OSError(errno.ENOSPC, "No space left on device")])
 def test_without_a_state_the_edits_go_back_and_it_says_so(session, root, monkeypatch, fails):
-    def take(self, label="", within=None):
+    def take(self, label="", within=None, since=None):
         raise fails
     monkeypatch.setattr(undostore.Store, "take", take)
     turn(session, edit("a.txt", "1\n"), command("rm gone.txt"))
@@ -146,11 +146,11 @@ def test_a_full_disk_part_way_leaves_the_chat_to_try_again(session, root, monkey
     turn(session, command("rm gone.txt"), command("rm a.txt"))
     said, real, calls = len(session.agent.messages), undostore.Store.back, []
 
-    def back(self, a, b):
+    def back(self, a, b, later):
         calls.append(a)
         if len(calls) == 2:
             raise OSError(errno.ENOSPC, "No space left on device", "gone.txt")
-        return real(self, a, b)
+        return real(self, a, b, later)
     monkeypatch.setattr(undostore.Store, "back", back)
     assert session.do("/rollback") == "Not everything is back yet, so do it again when this is solved: gone.txt: No space left on device"
     assert len(session.agent.messages) == said
@@ -270,8 +270,8 @@ class Clock:
         self.now, self.cost, self.wait = 0.0, cost, wait
         monkeypatch.setattr(runsteps, "monotonic", lambda: self.now)
 
-        def take(store, label="", within=None, real=undostore.Store.take):
-            n = real(store, label, within)
+        def take(store, label="", within=None, since=None, real=undostore.Store.take):
+            n = real(store, label, within, since)
             self.now += self.cost + self.wait
             store.took = self.cost
             return n
@@ -426,3 +426,105 @@ def test_a_calculation_in_the_read_only_sandbox_keeps_no_state(root, monkeypatch
     monkeypatch.setattr(ws.steps, "_take", lambda root=None: pytest.fail("took a state"))
     ws.run_command("python3 -c 'print(1)'")
     assert pairs == []
+
+
+@pytest.mark.parametrize("when", ["before", "check", "editor"])
+def test_what_you_save_while_an_edit_is_checked_stays(session, root, monkeypatch, when):
+    def mine(*a, **k):
+        for name in ("old/x", "mine.txt"):
+            (root / name).write_text("mine\n")
+    real = workspace.edittx.EditCheck
+    for name in {"before": ["before"], "check": ["after"]}.get(when, []):
+        monkeypatch.setattr(real, name, lambda self, *a, do=getattr(real, name): mine() or do(self, *a))
+    if when == "editor":
+        session.agent.ui.check_diagnostics = lambda path: mine() or []
+    turn(session, edit("a.txt", "1\n"), edit("deep/er/new.txt", "1\n"))
+    assert (root / "mine.txt").exists() and session.do("/rollback") == "rolled back last turn (files rolled back)"
+    assert (root / "old/x").read_text() == (root / "mine.txt").read_text() == "mine\n"
+    assert (root / "a.txt").read_text() == "a.txt 0\n" and not (root / "deep").exists()
+
+
+def test_an_edit_that_its_check_took_back_is_no_step(session, root, monkeypatch):
+    monkeypatch.setattr(workspace.edittx.EditCheck, "after", lambda self, *a: self.reverted.append({}) or "it broke")
+    was = look(root)
+    turn(session, edit("a.txt", "1\n"), edit("new/f", "1\n"))
+    assert len(session.agent.messages[1]["steps"]) == 1 and (root / "a.txt").read_text() == "a.txt 0\n"
+    (root / "a.txt").write_text("mine\n")
+    assert "kept" not in session.do("/rollback") and look(root) == {**was, "a.txt": b"mine\n"}
+
+
+def test_a_file_that_grew_too_big_comes_back(session, root, monkeypatch):
+    monkeypatch.setattr(undostore, "MOST_FILE", 20)
+    was = look(root)
+    grow = "for i in 1 2 3 4 5 6; do echo more >> a.txt; done"
+    turn(session, command(grow), command(grow), command("chmod 0 gone.txt; echo x > old/CACHEDIR.TAG; rm old/x; echo 2 > old/y; echo 2 > old/z"))
+    said = session.do("/rollback")
+    assert said == "rolled back last turn (files rolled back; old/z can't be put back: too big, closed or a skipped folder)", said
+    (root / "old/z").unlink()
+    assert look(root) == was
+
+
+def test_a_file_that_grew_too_big_and_that_you_changed_stays(session, root, monkeypatch):
+    monkeypatch.setattr(undostore, "MOST_FILE", 20)
+    turn(session, command("seq 100 > a.txt"))
+    (root / "a.txt").write_text("mine " * 20)
+    assert "kept a.txt, changed after mentat's edit" in session.do("/rollback") and (root / "a.txt").read_text() == "mine " * 20
+
+
+def test_an_edit_that_was_refused_leaves_the_step_before_it(session, root, tmp_path):
+    was, other = look(root), tmp_path / "other.txt"
+    other.write_text("1\n")
+    session.agent.ui.approve_edit = lambda *a, **k: other.write_text("mine\n") and True
+    said = []
+    turn(session, command("rm gone.txt"), lambda ws: said.append(ws._write(other, "2\n")))
+    assert "nothing written" in said[0] and session.do("/rollback") == "rolled back last turn (files rolled back)" and look(root) == was
+
+
+def test_a_big_file_that_became_a_folder_stops_nothing(session, root, monkeypatch):
+    monkeypatch.setattr(undostore, "MOST_FILE", 20)
+    turn(session, command("rm gone.txt"), command("seq 100 > a.txt"), command("rm a.txt; mkdir a.txt; echo mine > a.txt/f"))
+    assert "a.txt" in session.do("/rollback") and (root / "gone.txt").exists()
+
+
+def test_a_folder_that_became_a_cache_one_command_before(session, root):
+    was = look(root)
+    turn(session, command("echo x > old/CACHEDIR.TAG; echo 1 > old/new"), command("rm old/x; echo 2 > old/y; echo 2 > old/new"), edit("a.txt", "1\n"))
+    said = session.do("/rollback")
+    assert "old/new can't be put back" in said
+    (root / "old/new").unlink()
+    assert look(root) == was
+
+
+def test_a_run_is_shown_goes_back_in_part_and_comes_again_after_a_restart(session, root, tmp_path):
+    turn(session, edit("a.txt", "new\n"), command())
+    first = look(root)
+    messages = [m for m in again(root, tmp_path).agent.messages if "steps" in m]
+    got = runsteps.seen(root, messages)
+    rows = {f["path"]: f for f in got["files"]}
+    assert not got["gap"] and {f["at"] for f in got["files"]} == {"now"}
+    assert {p: f["state"] for p, f in rows.items()} == {"a.txt": "edited", "data.bin": "edited", "gone.txt": "deleted",
+                                                        "new/deep/f": "new", "old/x": "deleted", "old/y": "deleted"}
+    assert (rows["a.txt"]["added"], rows["a.txt"]["removed"]) == (1, 1) and "+new\n" in rows["a.txt"]["diff"]
+    assert rows["data.bin"]["diff"] is None and rows["data.bin"]["sizes"] == [11, 256]
+    done = runsteps.move(root, messages, ["gone.txt", "old/x"])
+    assert done.done == ["gone.txt", "old/x"] and not (root / "old/y").exists() and (root / "a.txt").read_text() == "new\n"
+    assert {f["path"] for f in runsteps.seen(root, messages)["files"] if f["at"] == "was"} == {"gone.txt", "old/x"}
+    runsteps.move(root, messages, ["gone.txt", "old/x"], forward=True)
+    assert look(root) == first
+
+
+def test_a_run_with_a_step_that_was_not_kept_says_so(root):
+    assert runsteps.seen(root, [{"steps": [[]]}, {}]) == {"files": [], "gap": True}
+    assert not runsteps.move(root, [{"steps": [[1]]}], ["a.txt"]).done
+
+
+def test_a_big_file_leaves_room_for_the_others_and_lines_end_as_in_git(root, monkeypatch):
+    monkeypatch.setattr(runsteps, "TEXT", 50)
+    monkeypatch.setattr(runsteps, "ALL_TEXT", 90)
+    (root / "z.txt").write_text("1\n")
+    a = undostore.Store(root).take()
+    (root / "a.txt").write_text("x" * 60)
+    (root / "z.txt").write_text("1\x0c2\u20283\n")
+    b = undostore.Store(root).take()
+    rows = {f["path"]: f for f in runsteps.seen(root, [{"steps": [[a, b]]}])["files"]}
+    assert rows["a.txt"]["diff"] is None and (rows["z.txt"]["added"], rows["z.txt"]["removed"]) == (1, 1)

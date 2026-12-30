@@ -164,12 +164,15 @@ async function main() {
   // ---- the push button ----
   const foot = (what) => until(what, () => run(`document.querySelector("#term .fv-foot")?.textContent.includes(${JSON.stringify(what)})`)), sent = () => execFileSync("git", ["--git-dir", path.join(server, "sam/shop.git"), "branch", "--list"]).toString().trim();
   const here = await box(`#term .fv-btn[aria-label="Find (Ctrl+Shift+F)"]`);
-  await says("clear; git switch -q -c gift; git commit -qm gift --allow-empty; git push origin gift; echo no$((1+1))", "no2"); ok(!sent(), "the shell itself has no sign-in");
+  await says("clear; git switch -q -c gift; git commit -qm gift --allow-empty; git push git@git.example.com:sam/shop.git gift; echo no$((1+1))", "no2"); ok(!sent(), "the shell itself has no sign-in");
+  await write("clear; git push origin gift"); await key("Enter"); await shows("#dialogs", "Push 2 commits to git.example.com/sam/shop, as the new branch gift?"); await sleep(700); await shot("typed-push"); await key("Escape"); await gone("#dialogs .dl-over"); await has("mentat: not pushed"); await at("#term"); ok(!sent(), "a typed push asks too, and hears the no");
   await click("#term button", "Push commits"); await shows("#dialogs", "Push 2 commits to git.example.com/sam/shop, as the new branch gift?"); await key("Enter"); await sleep(200);
   ok(!sent() && await run(`document.querySelector("#dialogs .dl-over") !== null`), "the button asks, and an Enter right after the click is no yes"); await key("Escape"); await gone("#dialogs .dl-over"); await at("#term"); await sleep(300); ok(!sent(), "no is no");
   await click("#term button", "Push commits"); await shows("#dialogs", "Push 2 commits"); await sleep(700); await key("Enter"); await foot("Pushed to git.example.com/sam/shop, branch gift."); await at("#term"); await shot("pushed");
   ok(sent() === "gift" && JSON.stringify(await box(`#term .fv-btn[aria-label="Find (Ctrl+Shift+F)"]`)) === JSON.stringify(here), "a yes sends it, and nothing moves");
   await click("#term button", "Push commits"); await foot("already has every commit"); ok(true, "with nothing new it says so and doesn't ask");
+  await write("clear; git commit -qm more --allow-empty; git push"); await key("Enter"); await shows("#dialogs", "Push 1 commit to git.example.com/sam/shop, branch gift?"); await sleep(700); await key("Enter"); await has("mentat: Pushed to git.example.com/sam/shop, branch gift."); await at("#term"); await shot("typed-pushed");
+  execFileSync("git", ["--git-dir", path.join(server, "sam/shop.git"), "branch", "next", "gift"]); await says("clear; git pull; git fetch; git branch -r; echo do$((1+1))", "do2"); ok((await lines()).some((l) => l.trim() === "origin/next"), "a typed push goes out, and a fetch brings what is new");
 
   // ---- narrow, and the end ----
   await size(500); await until("no file beside it", () => run(`!document.querySelector("#fileView .fv-body")?.checkVisibility()`)); ok((await box("#term")).height === 800, "without room for both it is alone"); await size(1440);

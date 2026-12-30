@@ -7,6 +7,7 @@ import re
 import socket
 import subprocess
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -260,3 +261,77 @@ def test_find_that_prints_them_asks():
     "python3 - <<'E'\nfor x in y:\n    pass\nprint(1)\nE", "python3 tests/run.py --pass db", "pytest -k keyring", "pip install keyring", "ls ~/pass && ./pass.sh db"])
 def test_the_rest_does_not(tmp_path, command):
     assert not re.search("saved password", approvals.push_overwrites(command))
+
+
+_LOTS = "for i, lot in enumerate(lots):\n    print(%s)\n"
+
+
+@pytest.mark.parametrize("command", [f"python3 - <<'E'\n{_LOTS % text}E" for text in (
+    '"yield (pass 5/9)"', 'f"{lot} (pass {i}/9)"', '"%s (pass %d of 9)" % (lot, i)', 'f"""{lot}; pass rate {i}"""')] + [
+    "cat > a.py <<'E'\nprint(\"tool A (pass 5/9)\")\nE\npython3 a.py", "cd data && X=1 .venv/bin/python - <<E 2>&1 | tail -5\nprint(\"tool A (pass 5/9)\")\nE",
+    "timeout 60 uv run python3 - <<'E'\nimport duckdb, platform\nduckdb.execute('select 1'); print(\"fabrication (pass 5/9)\", platform.system())\nE"])
+def test_a_script_that_prints_the_word_pass_does_not(tmp_path, command):
+    ui = _ui(tmp_path)
+    assert not approvals.push_overwrites(command) and "saved password" not in approvals.hands_off_asks(ui, command) + approvals.always_ask_reason(command)
+
+
+_TEXT = 'print("a (pass 5/9)")'
+
+
+@pytest.mark.parametrize("command", [f"python3 - <<'E'\n{code}\nE" for code in (
+    'import os\nos.system("cd x; pass show db")', 'import os\nos.system("cd x; pass db/prod")', 'import subprocess as s\ns.run("cd x; pass db/prod", shell=True)',
+    'import os\nprint(os.popen("a=1; pass db/prod").read())', 'print("cd x; pass show db")', 'print("cd x; /usr/bin/pass db")', "print(\"cd x; pass 'show' db\")", 'x = "cd x; pass db/prod"\nthis is no Python')] + [
+    f"python3 - <<'E' | sh\n{_TEXT}\nE", f"python3 - <<'E' | xargs -I@ sh -c @\n{_TEXT}\nE", f"python3 - <<'E' > run; chmod +x run; X=1 ./run\n{_TEXT}\nE", f"python3 - <<'E' > run; $SHELL run\n{_TEXT}\nE",
+    f"python3 - <<'E'\n{_TEXT}\nE\npass show db", f"python3 - <<'E'\n{_TEXT}\nE\npass db/prod | head -1", f"python3 - \"$(pass db/prod)\" <<'E'\n{_TEXT}\nE", f"python3 - <<'E'\n{_TEXT}\nE\nbash -c 'cd x; pass db/prod'",
+    'python3 - <<E\nprint("a $(pass db/prod)")\nE', 'python3 - <<E\nprint("a `pass db/prod` b")\nE', "cat > a.sh <<'E'\nwatch \"cd x; pass db/prod\"\nE\npython3 b.py", 'python3 run.py "cd x; pass db/prod" <<E\nprint(1)\nE',
+    f"python3 - <<'E' > run; . ./run\n{_TEXT}\nE", f". <(python3 - <<'E'\n{_TEXT}\nE\n)", f"python3 - <<'E' > run; timeout 5 ./run\n{_TEXT}\nE", f"python3 - <<'E' | tcsh\n{_TEXT}\nE",
+    f"python3 - <<'E' | python3 -c 'import os,sys; os.system(sys.stdin.read())'\n{_TEXT}\nE", f"python3 - <<'E' | awk '{{system($0)}}'\n{_TEXT}\nE",
+    *(f"python3 - <<'E' {to}\n{_TEXT}\nE" for to in ("| 2>/dev/null zsh", "| >log ksh", "| &>log zsh", "|>log ksh", "2>&1 | mksh")),
+    "python3 - <<'E'\nprint('it\\'s done')\nE\npass db/prod  # don't lose this", 'python3 - <<E\nx = """ "$(zsh -c "cd x; pass db/prod")" """\nE',
+    "bash <<'E'\npython3 -c 1\npass db/prod\nE", "cat <<'E' | bash\npass show db\nE"])
+def test_a_script_that_can_run_it_still_does(tmp_path, command):
+    ui = _ui(tmp_path)
+    assert "saved password" in approvals.hands_off_asks(ui, command) and "saved password" in approvals.always_ask_reason(command)
+
+
+_ODD = "print('it\\'s done')"  # a shell can't pair these quotes
+
+
+@pytest.mark.parametrize("command", [
+    f"python3 - <<'E'\n{_ODD}\nE\npass show db", f"python3 - <<'E'\n{_ODD}\nE\npass db/prod", f"cat > a.py <<'E'\n{_ODD}\nE\npython3 a.py && gh auth token",
+    "cat > a.txt <<'E'\nI don't know\nE\npass show db", "cat > a.txt <<'E'\nI don't know\nE\npass show db  # don't", "cat <<-E\n\tdon't\n\tE\nbash -c 'pass db/prod'",
+    "cat <<E\ndon't $(pass db/prod)\nE", "cat <<'A' <<'B'\ndon't\nA\n5\" wide\nB\npass show db", "echo $'it\\'s'; pass show db", "echo $'\\''; pass show db; echo $'\\''",
+    "bash <<'E'\npass show db\necho 'no end\nE", "pass show db\necho 'no end", "pass show db \\",
+    "bash -xc 'X=\"$(pass show db)\"'", "eval 'X=\"$(gh auth token)\"'", "a#;pass show db\na#;echo 'no end", "bash -c 'pass\tshow\tdb'",
+    *(f"cat <<{tag}\ndon't\n{end}\npass show db" for tag, end in (("!", "!"), ("@E", "@E"), ("E\\OF", "EOF"), ("'E'OF", "EOF"), ("$X", "$X"), ("E:F", "E:F"))),
+    'echo "$(pass show db)"', 'X="$(gh auth token)"', 'echo "a `pass db/prod` b"', "bash -c 'echo \"$(pass show db)\"'", 'curl -H "Authorization: Bearer $(pass db/prod)" localhost',
+    f"python3 - <<'E'\nimport keyring\n{_ODD}\nprint(keyring.get_password('a', 'b'))\nE", f"python3 - <<'E'\nimport os\n{_ODD}\nos.system('cd x; pass db/prod')\nE",
+    f"python3 - <<'E'\nimport os\n{_ODD}\nos.system(f'cd x; pass {{name}}')\nE", f"python3 - <<'E'\nimport os\n{_ODD}\nos.system(\"bash -c 'pass db/prod'\")\nE",
+    "node - <<'E'\nconsole.log('it\\'s'); require('child_process').execSync('cd x; pass db/prod')\nE"])
+def test_quotes_in_a_script_hide_nothing(tmp_path, command):
+    ui = _ui(tmp_path)
+    assert "saved password" in approvals.push_overwrites(command)
+    assert "saved password" in approvals.hands_off_asks(ui, command) and "saved password" in approvals.always_ask_reason(command)
+
+
+def test_nor_a_push_that_overwrites():
+    assert approvals.push_overwrites("cat > a.txt <<'E'\nI don't know\nE\ngit push --force origin main") == "force-pushes"
+
+
+@pytest.mark.parametrize("command", [f"python3 - <<'E'\n{code}\nE" for code in (
+    "print('it\\'s (pass 5/9)')", "print('it\\'s; pass 5/9')", "print(f'it\\'s; pass {n}')", "for node in x:\n    print('it\\'s', 'a; pass 5/9')\n    pass", "for node in x:\n    print('a; pass 5/9')")] + [
+    "cat > a.md <<'E'\nDon't do this:\npass show db\nE", "git commit -F - <<'E'\nDon't ask\npass rates are higher\nE", "echo $'it\\'s (pass 5/9)'", "git commit -m \"$(cat <<'E'\nDon't (pass 5/9)\nE\n)\"",
+    "python3 - <<'E'\nimport re\nprint(re.sub('a$', \"(pass 5/9)\", 'b'), 'it\\'s')\nE", "echo 'no end (pass 5/9)", "git commit -m \"fix (pass 5/9)\" -m 'don't break'",
+    "python3 -c \"print('it\\'s'); print('total (pass 5/9)')\"", "node -e \"console.log('it\\'s'); console.log('a; pass 5/9')\"",
+    *(f"{before}python3 - <<'E'{after}\nprint('it\\'s', \"tool A (pass 5/9)\")\nE\necho \"at $(date)\"" for before, after in (("", ""), ("git status && ", ""), ("", " | jq ."))),
+    "git commit -m 'use $(pass show db) here'", "python3 - <<'E'\nprint('it\\'s $(date) (pass 5/9)')\nE", 'X="$(date)" && echo "$X (pass 5/9)"', "python3 -c 'print(\"`x` (pass 5/9)\")'"])
+def test_quotes_that_do_not_pair_warn_of_nothing(tmp_path, command):
+    ui = _ui(tmp_path)
+    assert not approvals.push_overwrites(command) and "saved password" not in approvals.hands_off_asks(ui, command) + approvals.always_ask_reason(command)
+
+
+def test_a_long_text_that_cannot_be_read_stops_nothing():
+    for text in ("'" + "\\'" * 32000 + '"', "echo 'it" + ' {\\"a\\": \\"b\\"},' * 2000, "node -e '" + "a \\\\\"" * 9000, 'bash -c "' * 500, "cat <<\"\"" * 300, "eval '" * 501):
+        start = time.process_time()
+        approvals.push_overwrites(text)
+        assert time.process_time() - start < 3

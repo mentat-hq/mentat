@@ -550,6 +550,9 @@ def diff_from_undo(root: Path, undo: list[tuple[Path, str | None]], max_chars: i
     return out
 
 
+ALONE = " Run the test command alone, with nothing after it: `| tail` and the like hide whether it passed."
+
+
 @dataclass
 class Workspace:
     root: Path
@@ -642,14 +645,14 @@ class Workspace:
         failed = [n for n in covered if any("prepush.sh" in c and not ok for c, (ok, _) in self.final_checks(n).items())]
         if failed or not names and self.prepush_failed_at == len(self.undo):
             return ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
-                    "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
+                    "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR." + ALONE)
         untested = [n for n in covered if self._last_edit(n) and not self.tests_passed(n)]
         if untested:
             return (f"error: [fix-arg] NOT RUN: run the tests of {' and '.join(untested)} first, each from its own folder "
-                    f"(`cd {untested[0]} && <its test command>`): none has passed there since your last edit. Push any fix, then {then}.")
+                    f"(`cd {untested[0]} && <its test command>`): none has passed there since your last edit. Push any fix, then {then}.{ALONE}")
         if not names and self.undo and not self.tests_passed():
             return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
-                    f"pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then {then}.")
+                    f"pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then {then}.{ALONE}")
         return ""
 
     def _project_of(self, command: str) -> str:
@@ -1161,25 +1164,26 @@ class Workspace:
             if self.root != started and (p == started or started in p.parents):
                 p = self.root / p.relative_to(started)  # the write lands in the new worktree
                 p = p if linked else p.resolve()
-            if self.steps is not None:
-                self.steps.begin(self)
-        p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
         if self._stopped():
             return "STOPPED by the person, nothing was written."
+        if self.steps is not None and not outside:
+            self.steps.begin(self)      # as late as this: what the person saves while the checks run is theirs
         # Look again: the person may have saved the file while the card waited, and git may have checked it out into the
         # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
         place, replaced = p.resolve(), f"error: nothing written. The folder of {self.rel(p)} was replaced meanwhile."
         lost = self.root not in place.parents and self.access is not None and self.access.where(place) == "outside"   # the root itself moves to a new worktree
         if sietch.gits_own(place) or place != was and (outside or self.root == started and not linked or lost
                                                             or not asks and (sietch.git_starts(place) or sietch.sets_up(place, [self.root], Path.home().resolve()))):
+            self._no_step()
             return replaced
         data = p.read_bytes() if p.exists() else None
         now, form = (None, form) if data is None else lineends.decode(data)
         there = None if now is None else lineends.plain(now)
         if there != old and not (there is None and p.resolve() != was):
             self.unread.add(p)
+            self._no_step()
             return (f"error: nothing written. {self.rel(p)} is not the text this edit was made on: it was changed meanwhile, or "
                     "this branch has another version of it. Read it again with read_file and make the edit on that text.")
         if old is not None:
@@ -1187,11 +1191,14 @@ class Workspace:
         written = lineends.encode(new if old is None else lineends.keep(raw, new), form)
         knows = old is None or self.known.get(p, _mark_of(old)) == _mark_of(old)   # else its next whole write still has to wait
         before = lineends.encode(raw, form) if data is None and old is not None else data
+        p.parent.mkdir(parents=True, exist_ok=True)
         if not _put(place, written):
             return replaced
         self.undo.append((p, old))
         self.places[p] = place
         self.undo_raw[len(self.undo) - 1] = (before, _on_disk(p))
+        if self.steps is not None:
+            self.steps.end()    # before the checks, for the same reason
         if old is None:
             self.unread.discard(p)
         changed = ""
@@ -1205,6 +1212,8 @@ class Workspace:
                            "Read it again with read_file." + (f" The edit was not undone, but {broke}" if broke else ""))
             elif broke:
                 self.undo_last()   # the file is back as it was (a new file is removed)
+                if old is not None:     # a new one can have left a new folder
+                    self._no_step()
                 if knows and old is not None:
                     self.known[p] = _mark_of(old)
                 msg = tx.note(self.rel(p), broke)
@@ -1236,6 +1245,11 @@ class Workspace:
                 diff_snippet = "\nDiff:\n" + "\n".join(ln[:1] + self._masked(p, ln[1:]) for ln in dlines[:12])
         branch_note, self.branch_note = self.branch_note, ""
         return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + diff_snippet + note + branch_note
+
+    def _no_step(self) -> None:
+        """The edit isn't in the file, so there is nothing to take back."""
+        if self.steps is not None:
+            self.steps.drop()
 
     def _masked(self, p: Path, line: str) -> str:
         """A line of the file as read_file shows it."""
@@ -1710,20 +1724,23 @@ class Workspace:
                 code, head = self._git("rev-parse", "HEAD", cwd=at)
                 self.pushed |= {head} if code == 0 else set()
             if check:
+                # `pytest | tail` ends with tail's exit code (#1593). None: nobody can know, and that is no pass either.
+                green, line = pr_mod.check_proven(command, f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
+                tests = pr_mod.test_labels(command)   # of `ruff check . && pytest` too
+                prepush = any("prepush.sh" in t for t in tests)
                 check = projects.label_in(project, check) if project else check
-                self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
-                self.checks_epoch[check] = self._last_edit(project)
-                if project and re.search(r"test|prepush\.sh\b", check, re.I):
-                    self.tests_ok_in[project] = self._last_edit(project) if rc == 0 else -1
-                elif not project and re.search(r"test", check, re.I):
-                    self.tests_ok_at = len(self.undo) if rc == 0 else None
-                if project and rc == 0 and "prepush.sh" in check:   # it may have failed under another spelling
+                if green is not None:
+                    self.checks_seen[check] = (green, line)
+                    self.checks_epoch[check] = self._last_edit(project)
+                if project and tests:
+                    self.tests_ok_in[project] = self._last_edit(project) if green else -1
+                elif tests:
+                    self.tests_ok_at = len(self.undo) if green else None
+                if project and green and prepush:   # it may have failed under another spelling
                     self.checks_seen = {k: v for k, v in self.checks_seen.items()
                                         if v[0] or "prepush.sh" not in k or self._checked(k)[0] != project}
-                if not project and re.search(r"prepush\.sh\b", check, re.I):
-                    self.prepush_failed_at = None if rc == 0 else len(self.undo)
-                    if rc == 0:
-                        self.tests_ok_at = len(self.undo)
+                if not project and prepush and green is not None:
+                    self.prepush_failed_at = None if green else len(self.undo)
             out += warning_note(out)
             out += worktree_note + uv_note
             if boxed and rc == 0 and "could not write config file" in out:  # `git checkout -b x origin/main` goes on without it

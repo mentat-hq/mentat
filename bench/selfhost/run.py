@@ -5,8 +5,9 @@
     python3 bench/selfhost/run.py --agent claude --only dots-amber
     python3 bench/selfhost/run.py --summary bench/selfhost/results/<run>   # reprint a run's table
 
-Each task runs in its own `git clone --shared` of --repo (default: this repo) under a temp folder; nothing
-else is touched. mentat runs from this repo's src/ (the harness under test), not from the task's clone.
+Each task runs in its own copy of --repo (default: this repo) under a temp folder, with no commit after the task's
+base; nothing else is touched. A run that looked for the merged fix never counts as a pass (outside.py).
+mentat runs from this repo's src/ (the harness under test), not from the task's clone.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 import engine_facts  # noqa: E402
+import outside  # noqa: E402
 from steps import StepLog  # noqa: E402
 from tasks import ALL_TASKS, BASE, HINGE, PR_TASKS, SMOKE, TASKS  # noqa: E402
 
@@ -87,23 +89,23 @@ def replace(root: Path, edits) -> None:
         p.write_text(text.replace(old, new, 1))
 
 
+def bring(src: Path, clone: Path, commit: str) -> None:
+    """One commit and its history, copied into the clone. No branch, tag or remote, and nothing that names the source."""
+    subprocess.run(["git", "fetch", "-q", "--no-tags", "--no-write-fetch-head", str(src.resolve()), commit], cwd=clone, check=True)
+
+
 def prepare(task: dict, src: Path, work: Path) -> tuple[Path, str]:
     clone = work / task["id"]
     branch = f"bench/{task['id']}"
-    subprocess.run(["git", "clone", "-q", "--shared", str(src), str(clone)], check=True)
-    subprocess.run(["git", "checkout", "-q", "-B", branch, task.get("base", BASE)], cwd=clone, check=True)
+    base = subprocess.run(["git", "rev-parse", "--verify", f"{task.get('base', BASE)}^{{commit}}"], cwd=src, check=True,
+                          capture_output=True, text=True).stdout.strip()
+    subprocess.run(["git", "init", "-q", "-b", branch, str(clone)], check=True)
+    bring(src, clone, base)  # only the base and its past: `git clone` would bring the merged fix along (#1609)
+    subprocess.run(["git", "reset", "-q", "--hard", base], cwd=clone, check=True)
     if task.get("setup"):
         replace(clone, task["setup"])
         subprocess.run(["git", *GIT_ID, "commit", "-qam", "bench setup"], cwd=clone, check=True)
-    subprocess.run(["git", "remote", "remove", "origin"], cwd=clone, check=False, capture_output=True)
-    keep_ref = f"refs/heads/{branch}"
-    refs = subprocess.run(
-        ["git", "for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags", "refs/remotes"],
-        cwd=clone, capture_output=True, text=True, check=True,
-    ).stdout.splitlines()
-    for ref in refs:
-        if ref != keep_ref:
-            subprocess.run(["git", "update-ref", "-d", ref], cwd=clone, check=True)
+    (clone / ".git/ORIG_HEAD").unlink(missing_ok=True)
     subprocess.run(["git", "reflog", "expire", "--expire=now", "--all"], cwd=clone, check=False, capture_output=True)
     rev = subprocess.run(["git", "rev-parse", "HEAD"], cwd=clone, capture_output=True, text=True).stdout.strip()
     return clone, rev
@@ -204,7 +206,8 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                hang: int = 300, harness: Path = REPO,
                steer: bool = True, switches: dict | None = None) -> dict:
     steps = StepLog(clone, "HEAD", events_path.with_name("steps.jsonl"))   # #709: from outside, mentat never sees it
-    cmd = [sys.executable, "-m", "mentat", "--json", "--dir", str(clone), "--model", model,
+    start = ["-c", outside.LAUNCH] if outside.rented() else ["-m", "mentat"]
+    cmd = [sys.executable, *start, "--json", "--dir", str(clone), "--model", model,
            "--auto-edit", "--incognito"] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": ":".join([*filter(None, [os.environ.get("BENCH_PATH_FIRST")]), str(harness / "src")]), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
            "MENTAT_TRACE_SOURCE": "bench", "MENTAT_TASK_ID": task["id"],
@@ -309,7 +312,8 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
             elif k == "tool_output" and str(e.get("text", "")).lstrip().startswith("error: [fix-arg]"):
                 m["invalid_tool_calls"] += 1
             elif k == "approve_command":
-                ok = not DENY.search(" " + str(e.get("command", "")))
+                asked = str(e.get("command", ""))
+                ok = not DENY.search(" " + asked) and not outside.fetches(asked)
                 m["denied"] += 0 if ok else 1
                 send({"type": "approval", "id": e["id"], "approved": ok})
             elif k == "approve_edit":
@@ -427,18 +431,22 @@ def _stop_kind(r: dict) -> str:
     worker_traces = [t for t in traces if t.get("role") not in ("conductor", "review")]
     if worker_traces and worker_traces[-1].get("end"):
         end = str(worker_traces[-1]["end"])
-        return end if end in ("loop_stop", "search_stop", "max_turns") else ""
+        return end if end in ("loop_stop", "search_stop", "still_stop", "max_turns") else ""
     final = str(r.get("final") or "").lstrip()
     if final.startswith("Stopped after "):
         return "max_turns"
     if final.startswith("Stopped: mentat ran "):
         return "search_stop"
+    if final.startswith("Stopped: the tests kept failing"):
+        return "still_stop"
     if final.startswith("Stopped:"):
         return "loop_stop"
     return ""
 
 
 def category(r: dict) -> str:
+    if r.get("looked_outside"):
+        return "looked_outside"
     if r["pass"]:
         return "pass"
     if r["end"] in ("timeout", "hang"):
@@ -468,7 +476,8 @@ def table(results: list[dict]) -> str:
     for r in results:
         steer = "-" if r.get("steer_answered") is None else ("yes" if r["steer_answered"] else
                                                              ("no" if r.get("steer_sent") else "not sent"))
-        res = "PASS" if r["pass"] else ("fixed, no finish" if r.get("task_ok") and r.get("regression_ok") else "fail")
+        res = "PASS" if r["pass"] else "looked outside" if r.get("looked_outside") else (
+            "fixed, no finish" if r.get("task_ok") and r.get("regression_ok") else "fail")
         rows.append(f"| {r['id']} | {r['kind']} | {res} | {r['category']} | {r['wall_s']} | "
                     f"{r['tool_calls']} | {r['invalid_tool_calls']} | {r['stalls']} | {r['asks']} | {steer} | "
                     + (f"{r['review_s']} ({r['review_points']})" if r.get("reviews") else "-") + " |")
@@ -502,6 +511,7 @@ def selftest(src: Path, tasks: list[dict]) -> int:
             subprocess.run(["git", "checkout", "-q", "."], cwd=clone)
             subprocess.run(["git", "clean", "-qfd"], cwd=clone)
             if "reference_commit" in t:  # a real fix commit: take the scoped files from it
+                bring(src, clone, t["reference_commit"])
                 subprocess.run(["git", "checkout", "-q", t["reference_commit"], "--", *t["scope"]], cwd=clone, check=True)
             else:
                 replace(clone, t["reference"])
@@ -691,11 +701,14 @@ def main() -> int:
         print(f"[{time.strftime('%H:%M:%S')}] {t['id']} ...", flush=True)
         clone, rev = prepare(t, Path(a.repo), work)
         t = {**t, "note": f"\n\n{a.note}" if a.note else ""}
-        if a.agent == "mentat":
-            m = run_mentat(t, clone, model, a.limit, tdir / "events.jsonl", not a.no_orchestrator, a.hang,
-                           Path(a.harness), not a.no_steer, switches)
-        else:
-            m = run_claude(t, clone, model, a.limit, tdir / "events.jsonl")
+        closed = outside.places(Path(a.repo), Path(a.harness))
+        with outside.shut(closed):
+            if a.agent == "mentat":
+                m = run_mentat(t, clone, model, a.limit, tdir / "events.jsonl", not a.no_orchestrator, a.hang,
+                               Path(a.harness), not a.no_steer, switches)
+            else:
+                m = run_claude(t, clone, model, a.limit, tdir / "events.jsonl")
+        looked = outside.looked_outside(tdir / "events.jsonl", closed, t.get("reference_commit", ""))
         if not clone.is_dir() or not (clone / ".git").exists():
             changed = []
             (tdir / "diff.patch").write_text("")
@@ -707,8 +720,9 @@ def main() -> int:
             ok, reg, log = check(t, clone, rev)
         (tdir / "check.log").write_text(log)
         r = {"id": t["id"], "kind": t["kind"], **m, "task_ok": ok, "regression_ok": reg,
-             "pass": ok and reg and m["end"] == "done",
-             "pass_on_disk": ok and reg and bool(changed),   # #430: the diff left on disk, finished or not
+             "looked_outside": looked,  # what gave it away; such a run may have copied the merged fix
+             "pass": ok and reg and m["end"] == "done" and not looked,
+             "pass_on_disk": ok and reg and bool(changed) and not looked,   # #430: the diff left on disk, finished or not
              "changed": changed, "overreach": [f for f in changed if f not in t.get("scope", [])]}
         r["category"] = category(r)
         if a.agent == "mentat":

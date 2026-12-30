@@ -274,6 +274,7 @@ _ANCHORED_CHECK = re.compile(
     r"go\s+test|cargo\s+(?:test|check)|compileall|py_compile|"
     r"make\s+(?:test|check)|(?:bash\s+|sh\s+|\./)?scripts/prepush\.sh)\b"
 )
+_ASKS_ABOUT = re.compile(r"\s(?:--version|--help|-V|-h|--co|--collect-only|--fixtures|--markers|--setup-plan|--setup-only|--cache-show)(?=\s|$)")   # about the tool or its tests: nothing is checked
 _RESULT_LINE = re.compile(r"(\d+ (?:passed|failed|error)[^\n]*|(?-i:\b(?:PASS|FAIL)(?:ED)?\b)[^\n]*|\d+/\d+ passed[^\n]*|"
                           r"All checks passed[^\n]*|(?:^|(?<=\s))ok(?:\s|$)(?![\"'|])[^\n]*)", re.I)
 
@@ -317,11 +318,12 @@ def _split_check_segments(command: str) -> list[str]:
     return segs
 
 
-def check_label(command: str) -> str:
-    """The check a command runs, '' if it isn't one. Anchored to executable verbs (excludes grep/ls/git/etc.)."""
+def check_labels(command: str) -> list[str]:
+    """The checks a command runs. Anchored to executable verbs (excludes grep/ls/git/etc.)."""
     raw = (command or "").strip()
     if not raw or "gh pr" in raw:
-        return ""
+        return []
+    found = []
     for raw_seg in _split_check_segments(raw):
         stripped = raw_seg.strip()
         if not stripped or stripped.startswith("#"):
@@ -333,18 +335,133 @@ def check_label(command: str) -> str:
         verb = Path(seg.split()[0]).name
         if verb in _NON_CHECK_VERBS:
             continue
-        if _ANCHORED_CHECK.match(seg):
-            return seg[:300]
-    return ""
+        if _ANCHORED_CHECK.match(seg) and not _ASKS_ABOUT.search(seg):
+            found.append(seg[:300])
+    return found
 
 
-def check_result(output: str) -> tuple[bool, str]:
-    """(passed, one result line) from run_command's output ("exit code 0\\n..." or "FAILED (exit code N)")."""
+def check_label(command: str) -> str:
+    """The check a command runs, the first of several. '' for none."""
+    return next(iter(check_labels(command)), "")
+
+
+# A failure in a check's own words, a line each. A pipe ends with the exit code of its last command, so
+# `pytest | tail -5` says 0 whatever the tests did (Dec 28: "FAILED (failures=7, errors=4)" was kept as passed).
+_RED_LINE = re.compile(
+    r"^(?:=*[ \t]*(?:\d+ [a-z]+, )*[1-9]\d* (?:failed|errors?)\b[^\n]*\bin \d[\d.]*s\b.*"  # pytest
+    r"|FAILED \(.*"                                # unittest
+    r"|[ \t]*--- FAIL: .*|FAIL(?:[ \t].*)?|test result: FAILED.*"                                # go, cargo
+    r"|[ \t]*(?:Tests|Test Suites|Test Files):?\s+[1-9]\d* failed.*|[#ℹ] fail [1-9]\d*|[ \t]*[1-9]\d* failing"  # jest, vitest, node, mocha
+    r"|Found [1-9]\d* errors?(?:\.| in \d.*| \(\d+ fixed, [1-9]\d* remaining\)\.?)"      # ruff, mypy
+    r"|.*\berror TS\d+: .*|.*✖ \d+ problems? \([1-9]\d* errors?.*|make(?:\[\d+\])?: \*\*\* .*|prepush: FAIL: .*)$", re.M)  # tsc, eslint
+# Signs of one, when the last line of the tests is cut off or never came. Tests that pass may print such lines too.
+_RED_SIGN = re.compile(
+    r"^(?:(?:FAILED|ERROR) \S+(?:\.py|::)\S*(?: - .*)?|\S+::\S+ (?:FAILED|ERROR)\b.*"
+    r"|\S+\.py:\d+: (?:\w+\.)*(?:\w*(?:Error|Exception)|Failed)|(?:FAIL|ERROR): \S+ \(.*|npm (?:ERR!|error) .*"
+    r"|ERROR: (?:file or directory not found|not found|usage): .*|(?:\S*/)?python[\d.]*: (?:No module named|can't open file) .*"
+    r"|(?:\S*/)?(?:ba|da|z)?sh: .*not found)$", re.M)
+_CRASH = re.compile(r"^(?:[\w.]+\.)?\w*(?:Error|Exception)\b(?::.*)?$")   # as the last line: the check itself broke off
+_NO_TESTS = re.compile(r"^=*[ \t]*(?:Ran 0 tests|no tests ran|collected 0 items)\b.*", re.M)
+_ALL_WELL = re.compile(r"^=*[ \t]*[1-9]\d* passed\b.*\bin \d|^Ran [1-9]\d* tests? in .*\n+OK\b|^test result: ok|^ok[ \t]+\S+[ \t]+[\d.(]"
+                       r"|^[ \t]*Tests:?[ \t]+(?:\d+ (?:skipped|todo), )*[1-9]\d* passed|^[#ℹ] fail 0$|^[ \t]*[1-9]\d* passing\b", re.M)
+_GREEN_LINE = re.compile(r"\b[1-9]\d* passed\b|^Ran [1-9]\d* tests? in |^OK\b|^ok\s|^PASS\b|^test result: ok", re.M)
+UNSEEN = "RESULT NOT SEEN: the command cut off how the tests ended"
+_REFUSED = re.compile(r"error: (?:\[[\w-]+\] )?NOT RUN\b")
+_SAYS_SO = re.compile(r"\b(?:pytest|unittest|go test|cargo test)\b")   # these always end with a line on how it went
+
+
+def red_line(output: str) -> str:
+    """The last line in a check's output that says it failed or tested nothing, "" when there is none."""
+    body = output.partition("\n")[2].rstrip()
+    red = _RED_LINE.findall(body)
+    if not red and not _ALL_WELL.search(body):
+        last = body.rsplit("\n", 1)[-1]
+        red = _NO_TESTS.findall(body) or _RED_SIGN.findall(body) or [last] * bool(_CRASH.match(last))
+    return red[-1].strip(" =") if red else ""
+
+
+def check_result(output: str, alone: bool = False) -> tuple[bool, str]:
+    """(passed, one result line) from run_command's output ("exit code 0\\n..." or "FAILED (exit code N)").
+    alone: nothing in the command could hide the check's own exit code, so 0 stands whatever the tests print."""
     ok = output.startswith("exit code 0")
+    if ok and not alone and (red := red_line(output)):
+        return False, red[:100]
     lines = [ln.strip(" =") for ln in output.splitlines()[1:] if ln.strip() and not _COMMIT_LINE.match(ln)]
     hits = [m.group(1).strip(" =") for ln in lines for m in [_RESULT_LINE.search(ln)] if m]
     line = hits[-1] if hits else ("OK" if ok else output.split("\n", 1)[0])
     return ok, line[:100]
+
+
+# A label of check_label that runs tests: `ruff check src tests` only has them in its path.
+_TESTS = re.compile(r"\b(?:pytest|unittest|(?:go|cargo|yarn|pnpm|npm(?: run)?) test|make (?:test|check)|prepush\.sh)\b")
+_PREPUSH_OK = re.compile(r"^prepush: (?:ok$|docs-only push, )", re.M)
+
+
+def hides_exit(command: str) -> bool:
+    """Can the command end well after failed tests? With a pipe, `||`, `;` or `&` after them, or `||` before (they may never run)."""
+    bare = re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", "Q", re.sub(r"(?:\\\n|[ \t])+", " ", command.strip()))
+    tests = _TESTS.search(bare)
+    before, after = (bare[:tests.start()], bare[tests.start():]) if tests else ("", bare)
+    return "||" in before or re.search(r"[|;\n]|(?<![&>])&(?![&>])", after) is not None
+
+
+def check_seen(command: str, output: str) -> tuple[bool | None, str]:
+    """check_result for the action log: None when nobody can know. mentat refused the command, the tool isn't there, `pytest | head -5` cut the
+    last line off, or `pytest | grep FAILED` found nothing and grep's own exit code stands for the tests."""
+    first, _, body = output.partition("\n")
+    if _REFUSED.match(first):
+        return None, "NOT RUN: mentat refused the command"
+    if not _GREEN_LINE.search(body) and not _RED_LINE.search(body) and not _RED_SIGN.search(_NEVER_RAN.sub("", body)) and (gone := _NEVER_RAN.search(body)):
+        return None, "NOT RUN: " + gone.group(0)[:90]
+    masked = hides_exit(command)
+    ok, line = check_result(output, alone=not masked)
+    quiet = ok or not body.strip() and re.search(r"\|\s*[ef]?grep\b", command)
+    if masked and quiet and _SAYS_SO.search(check_label(command)) and not _GREEN_LINE.search(body):
+        return None, UNSEEN
+    return ok, line
+
+
+def test_labels(command: str) -> list[str]:
+    return [label for label in check_labels(command) if _TESTS.search(label)]
+
+
+def check_proven(command: str, output: str) -> tuple[bool | None, str]:
+    """check_seen for what a merge waits for. An exit code that nothing can hide decides alone. Behind a pipe, tests count as
+    passed only when each run's own last line says so: running them again costs less than merging failed ones."""
+    if not hides_exit(command):
+        return check_result(output, alone=True)
+    green, line = check_seen(command, output)
+    body = output.partition("\n")[2]
+    needed = [_PREPUSH_OK if "prepush.sh" in label else _ALL_WELL for label in test_labels(command)]
+    if green and any(len(rx.findall(body)) < needed.count(rx) for rx in needed):
+        return None, UNSEEN
+    return green, line
+
+
+_LEAD = re.compile(r"^\s*(?:[A-Z_][A-Z0-9_]*=\S+\s+|(?:time|uv\s+run|timeout\s+\S+)\s+)*")   # what may stand before a program
+_SCRIPT_RUN = re.compile(r"(?:(?:\S*/)?(?:python[\d.]*|Rscript|node|bun|ruby|perl|php|julia|bash|sh)\s+(?:-(?!m\b|c\b|e\b|n\b|-check\b)[^\s;|&]+\s+)*|\./)"
+                         r"[\"']?((?:[\w.-]*/)*[\w-]+\.\w+)(?=[\"'\s;|&)]|$)")
+
+
+_NEVER_RAN = re.compile(r"^(?:\S*/)?(?:python[\d.]*: No module named \S+|(?:ba|da|z)?sh: .*not found)$", re.M)
+
+
+_BROKE = re.compile(r"Traceback \(most recent call last\)|^\S+: error: |^Execution halted|^\s+at .*:\d+:\d+\)?$|^\w*Error\b.*:", re.M)
+
+
+def scripts_run(command: str, output: str) -> list[str]:
+    """Names of the script files that a command ran without an error. `python a.py | head` ends well when a.py breaks off,
+    so its words count too."""
+    body = output.partition("\n")[2]
+    if not body.strip() or _BROKE.search(body) or red_line(output) or re.search(r"\|\|\s*true|\s(?:--help|-h|--version)(?=\s|$)", command):
+        return []   # no output: `2>/dev/null` may have hidden why
+    found = [m.group(1) for seg in _split_check_segments(command) for m in [_SCRIPT_RUN.match(_LEAD.sub("", seg))] if m]
+    return list(dict.fromkeys(Path(f).name for f in found))
+
+
+def passed(action: dict) -> bool | None:
+    """How the check of one action went, None when its output didn't show it."""
+    return action["passed"] if "passed" in action else action.get("status") == "ok"
 
 
 # ---------- the template ----------

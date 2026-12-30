@@ -10,22 +10,22 @@ import { chat } from "./Log";
 import { HandsOffIcon } from "./Notes";
 import { sigil } from "./Sigil";
 
-// The start screen: the logo, the ghost beside it, the line under the wordmark, and the slide on the first message.
+// The start screen: the logo, the ghost beside it, the line beside the wordmark, and the slide on the first message.
 
 interface Note { text: string; handsOff: boolean; folders: string[] }
 // ghost follows s.incognito, but only once the line's room is held (see hold).
-const [w, setW] = createStore<{ ghost: boolean; note: Note | null; height: string; width: string }>({ ghost: false, note: null, height: "", width: "" });
+const [w, setW] = createStore<{ ghost: boolean; note: Note | null; width: string }>({ ghost: false, note: null, width: "" });
 type State = typeof w;
 function set(change: (x: State) => void): void { setW((x) => { change(x); }); flush(); }
 const line = () => (w.ghost ? "Nothing in this chat is saved." : TAGLINE);
 let box: HTMLElement | undefined, sub: HTMLElement | undefined;
 
-/** The line under the wordmark keeps the room of its first text, so another text there (ghost, a mode notice) never
- *  moves the logo: its height where it is under the wordmark, its width (panel.css --sub-w) where it is beside it. */
+/** The line beside the wordmark keeps the width of its first text (panel.css --sub-w), so another text there (ghost, a mode
+ *  notice) never moves the logo. In a narrow chat it is out of the row and moves nothing. */
 function hold(): void {
-  if (!box || !sub || w.height) return;
-  const height = sub.offsetHeight + "px", width = getComputedStyle(box).flexDirection === "row" ? sub.getBoundingClientRect().width + "px" : "";
-  set((x) => { x.height = height; x.width = width; });
+  if (!sub || w.width || getComputedStyle(sub).position === "absolute") return;
+  const width = sub.getBoundingClientRect().width + "px";
+  set((x) => { x.width = width; });
 }
 
 // The logo plays once when mentat loads, once per new chat, and on hover (Sigil.tsx). In a ghost chat the ghost haunts it:
@@ -36,7 +36,7 @@ export const logoPlaying = (): boolean => !!logo.name();
 export const logoPlays = logo.plays;
 
 // A ghost chat is still mentat: the logo and wordmark stay. A small ghost haunts the logo, then stays at its corner as
-// a badge, and the line under the wordmark says what it means.
+// a badge, and the line beside the wordmark says what it means.
 const Ghost = () => <svg class="w-ghost" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
   <path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16" />
   <ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none" /><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none" />
@@ -44,8 +44,8 @@ const Ghost = () => <svg class="w-ghost" aria-hidden="true" viewBox="0 0 16 16" 
 export const WelcomeBox = () => <div ref={(e) => { box = e; }} class={["welcome", { ghost: w.ghost }]}>
   <span class="w-sigil-slot" onPointerEnter={() => logo.play(true)}>{logo.view()}<Ghost /></span>
   <div class="welcome-title">mentat</div>
-  <div ref={(e) => { sub = e; }} class={["welcome-sub", { note: !!w.note, "hands-off": !!w.note?.handsOff }]} role={w.note ? "status" : undefined} data-tip={w.note?.folders.join("\n") || undefined}
-    style={{ "min-height": w.height || undefined, "--sub-w": w.width || undefined }}>
+  <div ref={(e) => { sub = e; }} class={["welcome-sub", { tag: !w.ghost && !w.note, note: !!w.note, "hands-off": !!w.note?.handsOff }]} role={w.note ? "status" : undefined} data-tip={w.note?.folders.join("\n") || undefined}
+    style={{ "--sub-w": w.width || undefined }}>
     <Show when={w.note} fallback={line()}>{(n) => <><Show when={n().handsOff}><HandsOffIcon /></Show><span>{n().text}</span></>}</Show>
   </div>
 </div>;
@@ -62,7 +62,7 @@ export function showWelcome(fresh: boolean): void {
   else {
     for (const a of wrap.getAnimations()) a.cancel();  // a new chat right after the first message
     for (const e of document.querySelectorAll(".welcome.leaving")) e.remove();
-    set((x) => { x.ghost = s.incognito; x.note = null; x.height = x.width = ""; });
+    set((x) => { x.ghost = s.incognito; x.note = null; x.width = ""; });
     setFreshChat(0);
     put((x) => { x.welcome = true; });
   }
@@ -112,7 +112,7 @@ export function flashWelcomeNote(ev: Ev<"mode_note">): void {
   set((x) => { x.note = { text: ev.text || "", handsOff: ev.mode === "hands-off", folders: ev.folders ?? [] }; });
   noteTimer = window.setTimeout(() => set((x) => { x.note = null; }), 3500);
 }
-/** Incognito changed: the ghost beside the logo and the line under the wordmark. */
+/** Incognito changed: the ghost beside the logo and the line beside the wordmark. */
 export function paintWelcomeGhost(): void {
   if (!s.welcome || w.ghost === s.incognito) return;
   if (!w.note) hold();
@@ -122,8 +122,8 @@ export function paintWelcomeGhost(): void {
   else if (w.ghost) logo.run(lessMotion() ? "haunt-fade" : "haunt");
   else logo.run(lessMotion() ? "fade" : "turn");  // the ghost is gone: a first half turn ends, the rest stops at once
 }
-/** __mentat.pin(): the line at its own height. */
+/** __mentat.pin(): the line at its own width. */
 export function pinWelcome(): void {
-  set((x) => { if (!x.note) x.height = x.width = ""; });
+  set((x) => { if (!x.note) x.width = ""; });
 }
 export function mountWelcome(): void { showWelcome(true); }

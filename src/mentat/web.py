@@ -41,6 +41,8 @@ from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .basics import owner
+
 HOST = "127.0.0.1"
 SCHEME = "http://"
 PORTS = (6767, 7676)
@@ -67,33 +69,6 @@ def policy(nonce: str) -> str:
     """What the page may load and run: its own files, and only scripts that carry this load's nonce."""
     return ("default-src 'none'; connect-src 'self'; img-src data:; style-src 'self' 'unsafe-inline'; "
             f"script-src 'nonce-{nonce}'; base-uri 'none'; form-action 'none'")
-
-
-NOBODY = -1  # no account has this number
-
-
-def owner(peer: tuple[str, int], here: tuple[str, int], proc: Path = Path("/proc/net")) -> int | None:
-    """The account that owns the other end of a connection on this computer: None when the kernel doesn't list it, NOBODY
-    when it is closed already, also one way only. (One that its owner has closed is listed as root's.)"""
-    def spell(address: tuple[str, int], six: bool) -> str:
-        raw = bytes(int(n) for n in address[0].split("."))
-        words = [b"\0" * 4, b"\0" * 4, b"\0\0\xff\xff", raw] if six else [raw]  # tcp6 lists it as ::ffff:127.0.0.1
-        return "".join(f"{int.from_bytes(w, sys.byteorder):08X}" for w in words) + f":{address[1]:04X}"
-
-    closed = None
-    for name, six in (("tcp", False), ("tcp6", True)):
-        want = [spell(peer, six), spell(here, six)]
-        try:
-            rows = (proc / name).read_text().splitlines()[1:]
-        except OSError:
-            continue
-        for row in rows:
-            cells = row.split()
-            if cells[1:3] == want:
-                if cells[3] == "01":
-                    return int(cells[7])
-                closed = NOBODY  # an older one can stand before the open one
-    return closed
 
 
 class PortsTaken(OSError):

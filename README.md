@@ -1,11 +1,7 @@
-<p align="center">
-  <img src="docs/header/icon.svg" width="96" alt="mentat logo">
-</p>
-
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/header/header-dark.svg">
-    <img src="docs/header/header-light.svg" width="420" alt="mentat. I compute. You command.">
+    <img src="docs/header/header-light.svg" width="560" alt="mentat. I compute. You command.">
   </picture>
 </h1>
 

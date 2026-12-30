@@ -164,6 +164,31 @@ def _branches(root: Path, actions: list[dict]) -> dict:
     return {"branch": "`, `".join(dict.fromkeys(names)), "upstream": upstream, "unpushed": unpushed}
 
 
+def _place(command: str) -> str | None:
+    """The folder a command starts in, None when it may go on to another one."""
+    if len(re.findall(r"\b(?:cd|pushd)\s", command)) > 1 or re.search(r"\bpushd\s|\(\s*cd\s|--(?:directory|project|rootdir)\b|\s-C\s", command):
+        return None
+    m = re.search(r"\bcd\s+(\S+)", command)
+    return m.group(1) if m else ""
+
+
+def _targets(label: str) -> list[str] | None:
+    """What a pytest command tests, filters included, None when it is another command."""
+    m = re.search(r"\bpytest\b(.*)", label)
+    return sorted(w for w in re.sub(r"(-[km])\s+", r"\1=", m.group(1)).split() if w not in ("-q", "-v", "-vv", "-x", "-s", "2>&1")
+                  and not w.startswith("--tb")) if m else None
+
+
+def _again(before: tuple[str, str | None, str], now: tuple[str, str | None, str]) -> bool:
+    """now is the failed run before once more: the same tests in the same folder, or all of them, and at least as many."""
+    (a, there, red), (b, here, green) = before, now
+    x, y = _targets(a), _targets(b)
+    n = re.search(r"(\d+) passed", green)
+    if x is None or y is None or here is None or there != here or not n or "deselected" in green:
+        return False
+    return (not y or x == y) and int(n.group(1)) >= max(1, sum(map(int, re.findall(r"(\d+) (?:passed|failed|errors?)\b", red))))
+
+
 def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] | None = None,
            reverts: list[dict] | None = None, asked: str = "") -> dict:
     """Everything the report may state, from the action log, the undo list, the files on disk and git."""
@@ -189,7 +214,8 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
     reverted = list(reverts or []) or [{"path": a.get("what"), "why": ""} for a in actions if a.get("kind") == "edit"
                                        and str(a.get("detail", "")).startswith("REVERTED")]
     checks: dict[str, tuple[bool, str]] = {}
-    not_run: dict[str, str] = {}   # mentat's own checks that could not run (#827)
+    ran_in: dict[str, str | None] = {}
+    not_run: dict[str, str] = {}   # mentat's own checks that could not run (#827), and test runs whose end was cut off
     for a in actions:
         if a.get("kind") != "command":
             continue
@@ -197,7 +223,17 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
         label = (what[len("check: "):] if what.startswith("check: ")
                  else (str(a.get("check") or "") or prtext.check_label(what)))
         if label and a.get("status") in ("ok", "failed", "timed out"):
-            checks[label] = (a.get("status") == "ok", str(a.get("result") or a.get("detail", "")))
+            how = prtext.passed(a)
+            if how is None:
+                not_run[label] = str(a.get("result") or prtext.UNSEEN)
+            else:
+                line = str(a.get("result") or a.get("detail", ""))
+                if how and not what.startswith("check: "):
+                    checks = {k: v for k, v in checks.items() if v[0] or not _again((k, ran_in.get(k), v[1]), (label, _place(what), line))}
+                    if label in checks and not checks[label][0] and _targets(label) is not None:   # the same words, but elsewhere or fewer tests
+                        checks[f"{label} (before)"] = checks[label]
+                checks[label] = (how, line)
+                ran_in[label] = _place(what)
         elif what.startswith("check: ") and a.get("status") in ("declined", "unfinished"):
             not_run[label] = str(a.get("detail", ""))
     git = {"commits": len(_ok(actions, GIT + r"\s+commit\b")), "pushes": len(_ok(actions, GIT + r"\s+push\b")),
@@ -245,7 +281,7 @@ def unbacked(sentence: str, facts: dict) -> str:
         checks = facts["checks"]
         named = _NAMES_TESTS.search(sentence)
         if facts.get("not_run") and not any(ok and "test" in label for label, (ok, _) in checks.items()):
-            return "the tests did not run (see Checks)"
+            return "how the tests ended was cut off (see Checks)" if prtext.UNSEEN in facts["not_run"].values() else "the tests did not run (see Checks)"
         if _ALL_TESTS.search(sentence) and any(d.startswith("NOT FINISHED") for d in facts.get("not_run", {}).values()):
             return "the run of all tests did not finish (see Checks)"
         if _ALL_TESTS.search(sentence) and any("failed in the full run" in line for _, line in checks.values()):
@@ -343,7 +379,9 @@ def data(facts: dict) -> str:
 def _no_copy(text: str, facts: dict) -> str:
     """The model's text without lines of the chart tool, which it repeats all the same."""
     copied = {ln.strip() for answer in facts.get("charts") or [] for ln in answer.splitlines()}
-    return "\n".join(ln for ln in text.splitlines() if not ln.strip() or ln.strip(" -*") not in copied and ln.strip() not in copied)
+    tails = tuple(answer.split("\n")[0] for answer in facts.get("charts") or [])  # its last sentences without the one that says which rows they cover
+    copy = lambda ln: ln in copied or any(head.endswith(f". {ln}") for head in tails)
+    return "\n".join(ln for ln in text.splitlines() if not ln.strip() or not copy(ln.strip(" -*")) and not copy(ln.strip()))
 
 
 def heads(actions: list[dict]) -> list[str]:
@@ -430,7 +468,7 @@ def report(prose: str, facts: dict) -> str:
         return str(prose or "").strip()
     done = "Done." if did_work(facts) and not missing(facts) else ""
     # The panel shows only the start of a long text: what went wrong stands above it, the rest of the facts below.
-    first = [b for b in fb if b == missing(facts) or b.startswith("Checks: ") and re.search(r"FAILED|NOT RUN|NOT FINISHED", b)]
+    first = [b for b in fb if b == missing(facts) or b.startswith("Checks: ") and re.search(r"FAILED|NOT RUN|NOT FINISHED|NOT SEEN", b)]
     top, body = ("\n".join(f"- {b}" for b in fb if (b in first) == up) for up in (True, False))
     if found:
         words = set(re.findall(r"\w+", w.lower()))

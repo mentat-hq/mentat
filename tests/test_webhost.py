@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import approvals, cli, devchannel, roomnet, sietch, starter, tui, web, webhost, webprojects
+from mentat import approvals, cli, devchannel, release, roomnet, sietch, starter, tui, web, webhost, webprojects
 from mentat.webstate import State
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -88,6 +88,16 @@ def test_the_agent_gets_its_answer_on_errors_at_once(host):
     host.on_message({"type": "task", "text": "check"})
     until(lambda: {"type": "diagnostics", "id": "d1", "errors": []} in host.got())
     assert "check_diagnostics" not in host.kinds()
+
+
+def test_a_page_that_shows_ends_the_start_up_windows_way_back(host, monkeypatch, tmp_path):
+    """However it was opened: by the icon, by `mentat web`, or again after an update."""
+    monkeypatch.setenv("MENTAT_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(webhost, "__version__", "0.2.2001")
+    release.replaced("0.2.2000", "0.2.2001")
+    assert not release.was_good("0.2.2001")
+    host.on_message({"type": "webview_ready"})
+    assert release.was_good("0.2.2001")
 
 
 def test_a_page_that_opens_again_gets_the_state_and_the_draft(host):

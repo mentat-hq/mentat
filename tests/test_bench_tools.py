@@ -108,8 +108,9 @@ def test_prepare_strips_origin_and_future_refs(tmp_path: Path):
     git("fetch", cwd=clone, check=False)
     assert git("for-each-ref", "--format=%(refname)", cwd=clone).stdout.splitlines() == ["refs/heads/bench/t1"]
     assert sha_b[:7] not in git("reflog", cwd=clone).stdout
-    git("checkout", "-q", sha_b, "--", "a.py", cwd=clone)
-    assert (clone / "a.py").read_text() == "fixed\n"
+    assert git("cat-file", "-e", sha_b, cwd=clone, check=False).returncode != 0   # #1609: not by its number either
+    assert not (clone / ".git/objects/info/alternates").exists()
+    assert str(src) not in "".join(f.read_text(errors="replace") for f in (clone / ".git").rglob("*") if f.is_file())
 
 
 def test_regression_ignores_reference_only_tests(tmp_path: Path, monkeypatch):

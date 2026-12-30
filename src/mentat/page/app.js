@@ -8456,15 +8456,19 @@
       if (typeof m.text === "string") say({ note: m.text });
     });
     hear("term_push", (m) => {
-      if (asking || typeof m.text !== "string") return;
+      const answer = (yes) => post({
+        type: "term_push",
+        turn: its2,
+        yes: yes ? m.id : ""
+      });
+      if (asking || typeof m.text !== "string") {
+        answer(false);
+        return;
+      }
       asking = true;
       void confirm(m.text, "Push", "tick", m.calm === true).then((yes) => {
         asking = false;
-        if (yes) post({
-          type: "term_push",
-          turn: its2,
-          yes: m.id
-        });
+        answer(yes);
         focusTerminal();
       });
     });

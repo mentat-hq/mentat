@@ -47,8 +47,8 @@ Before adding a task, prove the check: it must fail on the setup state and pass 
 `uv run python bench/selfhost/run.py [--agent mentat|claude] [--model gemma4:12b] [--only id,id] [--out DIR]`
 
 For each task:
-1. `git clone --shared` the source repo into a temp folder (no worktrees, per the person's rule), check out
-   `base`, apply `setup`, commit it. The person's checkout is never touched.
+1. Copy `base` and its history into a new repo in a temp folder (no worktrees, per the person's rule), apply `setup`, commit
+   it. No later commit is in there, so its git can't show the merged fix. The person's checkout is never touched.
 2. Start the agent headless in that clone:
    - mentat: `python3 -m mentat --json --dir CLONE --model M --auto-edit --incognito --orchestrator`
      (same flags as the VS Code panel's defaults, orchestrator on), using the mentat source of the runner's
@@ -60,6 +60,11 @@ For each task:
    decline reads outside the project; return no diagnostics.
 4. Steer probe: 20 s after the first tool call, send a steer message ("quick check: one line on what you're
    doing, then keep going"). Answered = mentat emits `steered` for it before the run ends.
+   On a rented card the main checkout, the other tasks' folders, the results and GitHub are closed to the run's commands
+   meanwhile, and what they leave in `/tmp` or the home folder is deleted (`outside.py`, issue 1609). `apt-get` fails in a
+   run's commands there since then, and so does everything on GitHub. Anywhere else these stay open.
+   A run that looked for the finished code, found or not, gets the category `looked_outside` and never counts as a pass.
+   Scores from before Dec 30 2026 had neither: a pass there may be a copied fix.
 5. Stop at `done`/`error`, or cancel at the time limit (default 15 min), then copy `hidden` tests in and
    run `check` + regression check.
 
@@ -321,11 +326,19 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 **Did it fire?** Every switch above counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
 
-### `CHART_TOOL`: the search and the charts as a tool (ends Jan 9 2027)
+### The search and the charts as a tool: on for good since Dec 30 2026
 
-With `MENTAT_CHART_TOOL=1`, a worker gets the tool `chart` when the person names a csv, tsv or parquet file or the project has one in its first two
-levels. It answers what `mentat chart` answers. The report to the person holds its lines word for word, and leaves out a p value that the model retells.
-The test is `bench/ladder/chart-tool.py`: fourteen made-up files, with the tool and without it. Pass: 11 right, and 3 more than without. No pass by Jan 9: the switch and the tool go.
+A worker gets the tool `chart` when the person names a csv, tsv or parquet file or the project has one in its first two levels, and DuckDB is there or can be fetched. It was the switch
+`CHART_TOOL`. Both tests ran fourteen made-up files with the tool and without it, on a rented 4060 Ti with qwen3.8:27b-q3. The plan was
+`bench/ladder/chart-tool.py` (last on main at d0bd5b61; the second test's version is commit a0cf35b0, on the branch of its pull request).
+
+| test | right with it | right without | median time with it | without | bar |
+| --- | --- | --- | --- | --- | --- |
+| Dec 28, Actions run 52347331748 | 11 of 14 | 9 of 14 | 130 s | 259 s | 3 more right: failed |
+| Dec 29, new files, Actions run 52674212429, $0.29 | 14 of 14 | 6 of 14 | 182 s | 280 s | 11 right, no fewer than without, at most 70% of the time: passed |
+
+The second bar was written after the first test had shown the halved time, and before the second ran. The files were ones that the search alone gets right,
+so this says nothing about files where it is wrong. What the tool's place in the prompt costs a coding task in a project with a data file wasn't measured.
 
 ### `NETGATE`: the sandbox without a network of its own (ends Jan 9 2027)
 

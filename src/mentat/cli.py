@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import functools
+import http.client
 import json
 import os
 import shlex
@@ -507,6 +508,9 @@ def _doctor_engine(args: argparse.Namespace) -> int:
         bad(why)
         return 1
     (ok if have else bad)(f"models: {', '.join(m['name'] for m in have) or 'none downloaded (run: mentat setup)'}")
+    for m in have:
+        if engine.files(m["name"]) and not engine.complete(m["name"]):  # it can still answer
+            warn(f"{m['name']} has files that are missing or not checked yet. To get them: mentat engine get {m['name']}")
     if not server or not have:
         return 1
     try:
@@ -546,9 +550,20 @@ def _doctor_app(wsl: bool, fix: bool) -> int:
             taken[port] = who or "another program"
         else:
             bad("no port for mentat's page: " + ", ".join(f"{who} uses {port}" for port, who in taken.items()) + " (run: mentat setup --app-only)")
-    if not wsl:
+    if wsl:
+        return (not entry) + (len(taken) == len(ports))
+    broken = starter.boot() and starter.gone()
+    if broken and fix:
+        try:
+            starter.boot(True)
+            broken = starter.gone()
+        except ValueError as e:
+            warn(str(e))
+    if broken:
+        bad(f"mentat doesn't start with the computer: {broken} is gone" + ("" if fix else " (run: mentat doctor --fix)"))
+    else:
         print("  [info] starts with the computer: " + ("yes" if starter.boot() else "no (mentat web --boot on)"))
-    return (not entry) + (len(taken) == len(ports))
+    return (not entry) + (len(taken) == len(ports)) + bool(broken)
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
@@ -564,7 +579,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             why = windows.wsl_probe()
             problems += bool(why)
             (bad if why else ok)("WSL internet access (github.com, model registry)" + (f": {why}" if why else ""))
-        print(f"\nRun inside WSL for the rest:  wsl -d {windows.DISTRO} -- ~/.local/bin/mentat doctor")
+        options = "".join(f" --{name}" for name in ("speed", "fix") if getattr(args, name))
+        print(f"\nRun inside WSL for the rest:  wsl -d {windows.DISTRO} -- ~/.local/bin/mentat doctor{options}")
         return int(problems > 0)
 
     problems += _doctor_engine(args)
@@ -783,13 +799,17 @@ def cmd_config(args: argparse.Namespace) -> int:
 
 def _open_page(folders: list[Path]) -> bool:
     """The page in a window of its own, for these folders, which the person trusts. It asks nothing: there may be no terminal."""
-    from . import starter, web, webprojects
+    from . import start, starter, web, webprojects
     wsl = detect_os() == "wsl"
     if not wsl and not starter.has_screen(starter.screen()):
         bad("There is no screen for a window here")
         return False
     if not starter.start():
         bad("mentat's page doesn't start. This says why: mentat web")
+        ports = list(dict.fromkeys((settings.load().get("webPort") or web.PORTS[0], *web.PORTS)))
+        who = [starter.who_has(port, wsl) for port in ports]
+        taken = not {None, "mentat"} & set(who)  # mentat itself: its page hangs
+        start.failed(f"Another program uses its port, {ports[0]}" if taken else "Its page doesn’t answer", taken)
         return False
     address, where, waits = web.told(starter.ask(folders))
     if waits:
@@ -800,7 +820,9 @@ def _open_page(folders: list[Path]) -> bool:
         warn(f"mentat is busy in {where}. Stop that run, then try again")
     if not address or not starter.open_window(address, wsl):
         bad("No browser opened mentat's page. This prints its address: mentat web")
+        start.failed("Its window didn’t open")
         return False
+    start.opened()
     if wsl:
         if sys.stdout.isatty():
             print("  Leave this terminal open while you use the page, or open mentat from the Windows Start menu.", flush=True)
@@ -1134,33 +1156,58 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     if not confirm("Remove mentat from this computer: the program, its engine, its icon and its start with the computer?", args.yes):
         return 1
     share, wsl = engine.DIR.parent, detect_os() == "wsl"
-    models = engine.models()
+    models = [m["name"] for m in engine.models() if engine.files(m["name"])]
     chats = [p for name in CHATS if (p := share / name).exists()]
     if not args.yes and not r.dry_run:  # with --yes only what a flag names
         args.models = args.models or bool(models) and _yes(f"Delete the {len(models)} downloaded models too?")
         args.chats = args.chats or bool(chats) and _yes("Delete your chats, notes and logs too? They can't be brought back.")
         args.settings = args.settings or settings.folder().exists() and _yes("Delete your settings, rules and approvals too?")
-    if sys.platform.startswith("linux"):
+    failed = []
+
+    @contextlib.contextmanager
+    def part(what: str, by_hand: str):
+        """One that fails is said, and the others still go, the mentat command too: without sudo it could else never go."""
+        try:
+            yield
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError, http.client.HTTPException) as e:
+            failed.append(what)
+            warn(f"{what}: {e}\n         To do it by hand: {by_hand}")
+
+    if sys.platform.startswith("linux") and not r.dry_run:
         from . import starter
-        for line in [] if r.dry_run else starter.remove(wsl):
-            print(f"  {line}")
-    offline.turn_off(r, keep=not args.settings)
-    for m in models if args.models else []:
-        print("  would remove " + m["name"] if r.dry_run else "  " + engine.remove(m["name"]))
+        with part("mentat's icon and start", f"delete {starter._unit()} and mentat's files in {starter._data() / 'applications'}"):
+            for line in starter.remove(wsl):
+                print(f"  {line}")
+    with part("Offline mode", f"delete {offline.FLAG}, {offline.RULES_PATH} and {offline.UNIT_PATH}, those that are there"):
+        offline.turn_off(r, keep=not args.settings)
     if not r.dry_run:
-        engine.uninstall()
+        with part("The engine", f"delete {engine.DIR}"):  # stopped before the models go: one that is answering would stay
+            engine.stop()
+    for name in models if args.models else []:
+        with part(name, f"delete {engine.files(name)['model'].parent}"):
+            print(f"  would remove {name}" if r.dry_run else f"  {engine.remove(name)}")
+    if not r.dry_run:
+        with part("The engine", f"delete {engine.DIR}"):
+            engine.uninstall()
     if ollama.DROPIN.exists():
-        ollama.remove_config(r)
+        with part("The settings that an older mentat gave Ollama", f"sudo rm -f {ollama.DROPIN} && sudo systemctl daemon-reload && sudo systemctl restart ollama"):
+            ollama.remove_config(r)
     for p in [*(chats if args.chats else []), *([settings.folder()] if args.settings and settings.folder().exists() else [])]:
-        print(f"  {'would delete' if r.dry_run else 'deleted'} {p}")
-        if not r.dry_run:
-            shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
-    left = ([f"your settings and rules ({settings.folder()})"] if settings.folder().exists() and not args.settings else []) + (
-        [f"your chats ({share})"] if chats and not args.chats else []) + ([f"the models ({engine.MODELS})"] if models and not args.models else []) + (
+        with part(str(p), "delete it"):
+            if not r.dry_run:
+                shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
+            print(f"  {'would delete' if r.dry_run else 'deleted'} {p}")
+    dry = r.dry_run  # then a flag says what would go
+    left = ([f"your settings and rules ({settings.folder()})"] if settings.folder().exists() and not (dry and args.settings) else []) + (
+        [f"your chats ({share})"] if any(p.exists() for p in chats) and not (dry and args.chats) else []) + (
+        [f"the models ({engine.MODELS})"] if any(map(engine.files, models)) and not (dry and args.models) else []) + (
         ["Ollama"] if ollama.installed() else [])
-    gone = _remove_program(r)
-    print("Done." + (f" Still here: {', '.join(left)}." if left else "") + ("" if gone else " " + PROGRAM_STAYS))
-    return 0
+    gone = True
+    with part("The mentat command", "uv tool uninstall mentat"):
+        gone = _remove_program(r)
+    print(("Not everything could be removed, see above." if failed else "Done.") + (f" Still here: {', '.join(left)}." if left else "") + (
+        "" if gone else " " + PROGRAM_STAYS))
+    return int(bool(failed))
 
 
 CHATS = ("sessions", "context", "traces", "cli-history", "scratch", "data", "workspaces", "no-folder", "page.json", "prefill.json", "stats.json", "context-overflow.log")
@@ -1182,7 +1229,7 @@ def _remove_program(r: Runner) -> bool:
         return True
     done = subprocess.run([uv, "tool", "uninstall", "mentat"], capture_output=True, text=True, check=False)
     if done.returncode:
-        warn(f"uv didn't remove the mentat command: {done.stderr.strip()[-300:]}. Run: uv tool uninstall mentat")
+        raise RuntimeError(f"uv didn't remove it: {done.stderr.strip()[-300:] or done.returncode}")
     return True
 
 
@@ -1335,7 +1382,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     d = sub.add_parser("doctor", help="check that everything works")
     d.add_argument("--speed", action="store_true", help="also load the model and measure speed")
-    d.add_argument("--fix", action="store_true", help="put mentat back in your apps if it is missing")
+    d.add_argument("--fix", action="store_true", help="put mentat back in your apps if it is missing, and repair its start with the computer")
     d.set_defaults(func=cmd_doctor)
 
     up = sub.add_parser("update", help="update mentat to the newest release")

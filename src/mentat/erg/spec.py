@@ -37,6 +37,7 @@ MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("grou
 WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "dates": ("step", "measurement", "neither")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
 LISTED = 150
+KEPT = 6  # values of a filter in a sentence
 Columns = dict[str, Column]
 
 
@@ -184,6 +185,13 @@ def _left(where: list, col: str, columns: Columns) -> int:
     if c.values is None or c.kind == "time":
         return min([c.different, *(len(v) if op == "in" else 1 for op, v in mine if op in ("=", "in"))])
     return sum(_passes(where, col, x, c) for x in c.values)
+
+
+def told(where: list) -> str:
+    """The rows to keep, in words for a person. One line, however long a name or a list is."""
+    short = lambda x: " ".join(_text(x).split())[:60]
+    value = lambda v: " or ".join(map(short, v[:KEPT])) + (f" or {len(v) - KEPT:,} more" if len(v) > KEPT else "")
+    return " and ".join(f"{short(c)} {'=' if op == 'in' else op} {value(v if op == 'in' else [v])}" for c, op, v in where)
 
 
 def rows(where: list | None, columns: Columns) -> str:

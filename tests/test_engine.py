@@ -523,6 +523,69 @@ def test_uninstall_takes_mentats_ollama_settings_along(home, monkeypatch, tmp_pa
     assert "run `mentat uninstall --ollama` first" in capsys.readouterr().out
 
 
+def test_uninstall_goes_on_after_a_part_that_fails(home, monkeypatch, tmp_path, capsys):
+    """An answer that runs, a wrong sudo password or a file of someone else's must not leave half of mentat behind."""
+    dropin, mine, chats = tmp_path / "mentat.conf", tmp_path / "settings", home.parent / "sessions"
+    dropin.write_text("")
+    mine.mkdir()
+    chats.mkdir()
+    monkeypatch.setattr(cli.ollama, "DROPIN", dropin)
+    monkeypatch.setattr(cli.ollama, "installed", lambda: False)
+    monkeypatch.setattr(cli.ollama, "sudo_prefix", lambda: ["false"])
+    monkeypatch.setattr(cli.settings, "folder", lambda: mine)
+    monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
+    monkeypatch.setattr(llamacpp, "busy", lambda name: True)
+    engine.start()
+    assert cli.main(["uninstall", "--yes", "--models", "--chats", "--settings"]) == 1
+    said = capsys.readouterr().out
+    assert not engine.files("gemma4:12b") and not llamacpp.running() and not chats.exists() and not mine.exists() and not home.exists()
+    assert f"sudo rm -f {dropin}" in said and "Done." not in said
+    dropin.unlink()
+    chats.mkdir()
+    with monkeypatch.context() as m:
+        m.setattr(cli.shutil, "rmtree", lambda *a, **k: (_ for _ in ()).throw(PermissionError("not yours")))
+        assert cli.main(["uninstall", "--yes", "--chats"]) == 1
+    assert "not yours" in (said := capsys.readouterr().out) and f"your chats ({home.parent})" in said
+    assert cli.main(["uninstall", "--yes", "--chats"]) == 0 and "Done." in capsys.readouterr().out
+
+
+def test_uninstall_keeps_a_model_that_a_server_of_theirs_answers_with(home, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cli.ollama, "installed", lambda: False)
+    monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
+    monkeypatch.setattr(engine, "ours", lambda: True)
+    monkeypatch.setattr(llamacpp, "models", lambda *a, **k: [{"name": n, "loaded": True} for n in ("gemma4:12b", "their-own")])
+    monkeypatch.setattr(llamacpp, "busy", lambda name: True)
+    assert cli.main(["uninstall", "--yes", "--models"]) == 1
+    said = capsys.readouterr().out
+    assert "gemma4:12b" in said and "their-own" not in said and f"the models ({engine.MODELS})" in said
+    assert engine.files("gemma4:12b") and not engine.files("qwen3.5:4b")
+
+
+@pytest.mark.parametrize("uv", ["/bin/false", "/gone/uv"])
+def test_uninstall_says_when_the_command_itself_stays(home, monkeypatch, tmp_path, capsys, uv):
+    monkeypatch.setattr(cli.ollama, "installed", lambda: False)
+    monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
+    monkeypatch.setattr(cli.release, "uv", lambda: uv)
+    tool = tmp_path / "tools" / "mentat"
+    tool.mkdir(parents=True)
+    (tool / "uv-receipt.toml").write_text("")
+    monkeypatch.setattr(cli.sys, "prefix", str(tool))
+    assert cli.main(["uninstall", "--yes"]) == 1
+    assert "uv tool uninstall mentat" in (said := capsys.readouterr().out) and "Done." not in said
+
+
+def test_doctor_names_a_model_that_is_only_half_there(home, monkeypatch, capsys):
+    args = cli.build_parser().parse_args(["doctor"])
+    folder = home.parent / "models" / "gemma4-12b"
+    (folder / "sha256.json").write_text(json.dumps({f.name: "x" for f in folder.glob("*.gguf")}))
+    assert cli._doctor_engine(args) == 0
+    said = capsys.readouterr().out
+    assert "mentat engine get qwen3.5:4b" in said and "engine get gemma4:12b" not in said
+    (folder / "mmproj-F16.gguf").unlink()
+    cli._doctor_engine(args)
+    assert "mentat engine get gemma4:12b" in capsys.readouterr().out
+
+
 def test_a_named_port_that_another_account_listens_on_gets_no_chat(home, monkeypatch):
     srv = serve(monkeypatch, Handler)
     try:

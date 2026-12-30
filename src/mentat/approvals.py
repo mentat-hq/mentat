@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 import uuid
+import warnings
 from pathlib import Path
 from . import access as access_mod, databases, links
 from .cmdrules import GIT, command_prefix, covers, started
@@ -337,24 +338,110 @@ _SHOWS_PASSWORD = [(re.compile(
 
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 
-def push_overwrites(command: str, depth: int = 0) -> str:
+# How a Python script starts another program. In doubt it counts: then the script's texts are read as commands.
+_PY_STARTS = re.compile(r"[pP]open|subprocess|\bpty\b|getoutput|\.system\b(?!\s*\(\))|\bfrom\s+os\s+import|getattr\(\s*os\b|(?<!\.)\beval\s*\("
+                        r"|\b(?:exec(?:[lv]p?e?)?|spawn\w*|posix_spawnp?|fork(?:pty)?)\s*\(|\bos\.(?:exec|spawn|posix_spawn|fork)|shell\s*=|\b(?:ba)?sh\b"
+                        r"|__import__|import_module|\b(?:runpy|ctypes|pexpect|plumbum|paramiko|fabric|invoke)\b")
+# `(pass 5/9)`, `; pass {n}`: a word of a sentence, unless what follows is an option, a quote or what the password manager calls printing.
+_PASS_WORD = re.compile(r"(?<![\w./-])pass(?=\s+(?!(?:show|otp|grep)\b)[\w{%(=<>:])")
+_BESIDE_SCRIPT = {"cd", "cat", "head", "tail", "grep", "tee", "sort", "uniq", "wc", "echo", "printf", "ls", "mkdir", "rm", "cp", "mv", "export", "set", "true", "sleep"}
+
+def _strings(code: str) -> set[str]:
+    """The texts in a Python script, {...} in them as X. Raises SyntaxError or ValueError when it isn't one."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        nodes = list(ast.walk(ast.parse(code)))
+    return {n.value for n in nodes if isinstance(n, ast.Constant) and isinstance(n.value, str)} | {
+        "".join(v.value if isinstance(v, ast.Constant) else "X" for v in n.values) for n in nodes if isinstance(n, ast.JoinedStr)}
+
+def _is_python(code: str) -> bool:
+    with contextlib.suppress(SyntaxError, ValueError, RecursionError, MemoryError):
+        _strings(code)
+        return True
+    return False
+
+def _python_texts(command: str) -> set[str]:
+    """The quoted texts that only stand in a Python script given as a heredoc, when nothing in the command could run them:
+    the script starts no program, and beside it stand only python and commands that never run a text."""
+    if "<<" not in command or "pass" not in command or _PY_STARTS.search(command):
+        return set()
+    try:
+        rest, bodies = _heredocs(command)
+        outer, starts, target = _tokenize(rest), True, False  # starts: a program's name comes next; target: a redirect's file does
+        for w, op in outer:
+            if op:
+                starts = starts or bool(set(re.sub(r"&>|[<>]&", "", w)) & set(";&|()\n"))
+                target = w.rstrip("&")[-1:] in ("<", ">")
+            elif "$(" in w or "`" in w:
+                return set()
+            elif target or "\0" in w:  # the mark of a heredoc
+                target = False
+            elif starts and not (_ASSIGN.match(w) or w in _SHELL_KEYWORDS | {"timeout", "nohup", "env", "uv", "run"} or re.fullmatch(r"-\S*|\d[\d.]*[smhd]?", w)):
+                if w not in _BESIDE_SCRIPT and not re.fullmatch(r"python[\d.]*", Path(w).name):
+                    return set()
+                starts = False
+        found: set[str] = set()
+        for body, fed in bodies:
+            if fed and ("$(" in body or "`" in body):
+                return set()
+            found |= _strings(body)
+            with contextlib.suppress(ValueError):
+                found |= {w for w, op in _tokenize(body) if not op}
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return set()
+    return found - {w for w, _ in outer}
+
+def push_overwrites(command: str, depth: int = 0, prose: set[str] | None = None, shell: bool = True) -> str:
     """Why this push (or gh command) loses something on the remote, or a command changes mentat's settings or prints a password, or "". Reads the words as the shell does, so quotes,
     `X=1 git` and `if ...; then git` hide nothing. Not seen: a git alias, a $VAR or a script that does it. In the write
-    sandbox guard/git and guard/gh see those."""
+    sandbox guard/git and guard/gh see those. Inside, for a text in the command: `shell` when a shell may run it."""
+    prose = _python_texts(command) if prose is None else prose  # texts that only stand in a script and are never run
+    # As it stands, then without the texts of heredocs (an apostrophe there opens no quote) and with $'...' as bash reads it.
+    readings = list(dict.fromkeys((command, stdin_code(command), stdin_code(command, ansi=True))))
+    if why := next((why for r in readings if (why := _overwrites(r, depth, prose, r is readings[-1]))), ""):
+        return why
+    # "$(...)" and "`...`" run too, though they stand inside a word. In a Python script they are only text.
+    if not re.search(r"\$\(|`", readings[-1]) or (not shell and _is_python(command)):
+        return ""
+    return next((why for part, _ in _commands(readings[-1]) if (why := _overwrites(part, depth, prose, False))), "")
+
+_NESTED = 3  # so many texts inside each other are read
+_STARTS = re.compile(_PY_STARTS.pattern + r"|child_process|(?<![.\w])system\b")  # also in Node, Perl and Ruby
+_QUOTED = re.compile(r"""\\.|'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|['"]""", re.S)  # the last one keeps it from starting over at each quote
+
+def _unread(command: str, at: int, depth: int, prose: set[str]) -> str:
+    """push_overwrites for a text whose quotes don't pair as a shell's do. A shell runs the lines before that place. A script
+    in another language has its own quotes: the texts in them count, as prose when it starts no program."""
+    texts, before = set(), {command[:at]}
+    if depth >= _NESTED:
+        return ""
+    if depth:
+        try:
+            texts, before = _strings(command), set()
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            texts = {m[0][1:-1] for m in _QUOTED.finditer(command) if len(m[0]) > 2 and m[0][0] != "\\"}
+        if not _STARTS.search(command):
+            texts = {_PASS_WORD.sub("text", w) for w in texts}
+    return next((why for w in sorted(texts | before) if re.search(r"\s", w) and (why := push_overwrites(w, depth + 1, prose))), "")
+
+def _overwrites(command: str, depth: int, prose: set[str], last: bool) -> str:
+    """push_overwrites for one reading of the command. Only the last one says what to do when it can't be read."""
     try:
         tokens = _tokenize(command)
-    except ValueError:
-        return ""
+    except _Unread as e:
+        return _unread(command, e.at, depth, prose) if last else ""
     # Spaces, quotes and ; & | inside a word (a folder's name, a message) don't end it.
     words = [re.sub(r"[\s;&|'\"\\]|^$", "_", w) if not op else ";" if set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n") else ">"
              for w, op in tokens]
     text = " ".join(words)
     if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS, *_SHOWS_PASSWORD) if rx.search(text)), "") or _changes_release(text):
         return why
-    if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w, op in tokens if not op):
-        return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(w, depth + 1))), "")
+    names = {Path(w).name for w, op in tokens if not op}
+    if depth < _NESTED and names & (_INLINE | {"eval", "foreach"}):
+        shell = bool(names & {*_SHELL_PROGS, "eval", "foreach"})
+        return next((why for w, op in tokens if not op and re.search(r"\s", w) and (why := push_overwrites(_PASS_WORD.sub("text", w) if w in prose else w, depth + 1, prose, shell))), "")
     # git -c alias.x='!git push -f': git runs what follows the !
-    return next((why for w, op in tokens if not op and "=!" in w and depth < 2 and (why := push_overwrites(w.split("=!", 1)[1], depth + 1))), "")
+    return next((why for w, op in tokens if not op and "=!" in w and depth < _NESTED and (why := push_overwrites(w.split("=!", 1)[1], depth + 1, prose))), "")
 
 def _tag_push(command: str, access) -> str:
     from . import tagpush
@@ -1000,14 +1087,20 @@ def _is_inline_code_flag(prog: str, w: str) -> bool:
     return False
 
 
+class _Unread(ValueError):
+    """A quote without its end, or a last backslash. Up to `at` the text can be read: a shell runs those lines first."""
+    def __init__(self, why: str, at: int):
+        super().__init__(why)
+        self.at = at
+
 def _tokenize(command: str) -> list[tuple[str, bool]]:
     """POSIX-style shell tokenizer returning (token, is_op) pairs, where is_op=True ONLY for unquoted
-    shell operators/separators (;&|<>()\\n). Raises ValueError on unclosed quotes or dangling backslash."""
+    shell operators/separators (;&|<>()\\n). Raises ValueError (_Unread) on unclosed quotes or dangling backslash."""
     tokens: list[tuple[str, bool]] = []
     buf: list[str] = []
     in_word = False
     in_sq = in_dq = False
-    i, n = 0, len(command)
+    i, n, line = 0, len(command), 0  # line: where the last line outside quotes starts
     op_chars = ";&|<>()\n"
     while i < n:
         ch = command[i]
@@ -1021,7 +1114,7 @@ def _tokenize(command: str) -> list[tuple[str, bool]]:
         if in_dq:
             if ch == "\\":
                 if i + 1 >= n:
-                    raise ValueError("trailing backslash in double quotes")
+                    raise _Unread("trailing backslash in double quotes", line)
                 nxt = command[i + 1]
                 if nxt == "\n":
                     i += 2  # POSIX line continuation inside double quotes
@@ -1041,7 +1134,7 @@ def _tokenize(command: str) -> list[tuple[str, bool]]:
             continue
         if ch == "\\":
             if i + 1 >= n:
-                raise ValueError("trailing backslash")
+                raise _Unread("trailing backslash", i)
             if command[i + 1] == "\n":
                 # POSIX line continuation: deleted before token recognition (preserves in_word state).
                 i += 2
@@ -1080,6 +1173,7 @@ def _tokenize(command: str) -> list[tuple[str, bool]]:
             if ch == "\n":
                 tokens.append(("\n", True))
                 i += 1
+                line = i
                 continue
             j = i
             while j < n and command[j] in ";&|<>()":
@@ -1091,7 +1185,7 @@ def _tokenize(command: str) -> list[tuple[str, bool]]:
         buf.append(ch)
         i += 1
     if in_sq or in_dq:
-        raise ValueError("unclosed quote")
+        raise _Unread("unclosed quote", line)
     if in_word:
         tokens.append(("".join(buf), False))
     return tokens
@@ -1595,12 +1689,13 @@ _BEFORE_COMMAND = re.compile(r"""(?:[A-Za-z_]\w*\+?=(?:'[^']*'|"(?:\\.|[^"\\])*"
 _HEREDOC = re.compile(r"((?<!<)<<-?(?!<)[ \t]*(['\"]?)(\w+)(?!\w)\2[^\n]*\n).*?(?:^[ \t]*\3[ \t]*$|\Z)", re.S | re.M)
 
 # What decides where a heredoc starts: an escape, quotes, a bracket, ${...}, a comment, <<<, <<TAG and a new line.
-_STEP = re.compile(r"""\\.|"|\$?\(|\)|<<<|<<(?P<dash>-?)[ \t]*(?P<tag>'[^'\n]+'|"[^"\n]+"|\\?[\w.+-]+)(?=[\s;&|()<>]|$)|\n"""
+_STEP = re.compile(r"""\\.|"|\$?\(|\)|<<<|<<(?P<dash>-?)[ \t]*(?P<tag>(?:'[^'\n]+'|"[^"\n]+"|\\[^\n]|[^\s;&|()<>'"\\`])+)(?=[\s;&|()<>]|$)|\n"""
                    r"""|\$'(?:[^'\\]|\\.)*'|'[^']*'|\$\{[^{}\n]*\}|(?:(?<=[\s;&|()<>])|\A)\#[^\n]*""", re.S)
 
-def _heredocs(command: str) -> tuple[str, list[tuple[str, bool]]]:
+def _heredocs(command: str, ansi: bool = False) -> tuple[str, list[tuple[str, bool]]]:
     """The command with a mark (NUL n NUL) where each heredoc starts and one (NUL n. NUL) where its text stood, unless that is
-    inside "...", and the texts, each with whether its $(...) run (a tag without quotes). When it can't be told where one ends, its text stays in the command."""
+    inside "...", and the texts, each with whether its $(...) run (a tag without quotes). When it can't be told where one ends, its text stays in the command.
+    With `ansi`, $'...' outside those texts is written as the plain quotes that bash makes of it."""
     out, texts, waiting, opened, at, done = [], [], [], [], 0, 0  # opened: each " and where each ( is
     while m := _STEP.search(command, at):
         what, at = m[0], m.end()
@@ -1612,10 +1707,13 @@ def _heredocs(command: str) -> tuple[str, list[tuple[str, bool]]]:
             opened.append(at)
         elif what == ")":
             opened = opened[:-1]
+        elif ansi and what[:2] == "$'":
+            out.append(command[done:m.start()] + _ansi(_ANSI_QUOTED.match(what)))
+            done = at
         elif m["tag"] and not any('"' not in (a, b) and b == a + 1 for a, b in zip(opened, opened[1:])):  # not 1 << 2
-            tag = re.escape(m["tag"].strip("'\"\\"))
+            tag = re.escape(re.sub(r"""['"\\]""", "", m["tag"]))
             out.append(f"{command[done:m.start()]} \0{len(texts) + len(waiting)}\0 ")
-            waiting.append((re.compile(rf"^{chr(9) + '*' if m['dash'] else ''}{tag}$", re.M), m["tag"][0] not in "'\"\\"))
+            waiting.append((re.compile(rf"^{chr(9) + '*' if m['dash'] else ''}{tag}$", re.M), not set(m["tag"]) & set("'\"\\")))
             done = at
         elif what == "\n":
             while waiting and (end := waiting[0][0].search(command, at)):
@@ -1649,13 +1747,14 @@ def _runs_stdin(words: list[str]) -> str:
             return prog if _is_inline(prog) and prog not in _SHELL_PROGS else "bash"
     return ""
 
-def stdin_code(command: str, _depth: int = 0) -> str:
+def stdin_code(command: str, _depth: int = 0, ansi: bool = False) -> str:
     """The command without the texts of its heredocs. A text that a shell or another interpreter takes as its code is added
     as `bash -c TEXT`, so that it is checked like any command, and so are `bash <<< TEXT` and `echo TEXT | bash`. The
-    rest (a file, a commit message) is only data."""
-    if "<<" not in command and "|" not in command:
+    rest (a file, a commit message) is only data. `ansi`: see _heredocs."""
+    ansi = ansi and "$'" in command
+    if "<<" not in command and "|" not in command and not ansi:
         return command
-    whole, texts = _heredocs(command)
+    whole, texts = _heredocs(command, ansi)
     rest = re.sub(r"\0\d+\.\0\n", "", whole)
     parts, given = [], []  # given: (a text, the part it stands in, the parts that may take it besides those a pipe feeds)
     for text, fed in _commands(rest):

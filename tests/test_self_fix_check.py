@@ -10,16 +10,13 @@ import pytest
 ROOT = Path(__file__).parent.parent
 PLAN = ROOT / "bench/ladder/self-fix-check.py"
 A = "self-marker"
-CARD = Path("/root/mentat")   # main's checkout on a rented card
 
 
 @pytest.fixture
 def plan(monkeypatch):
     monkeypatch.chdir(ROOT)
     monkeypatch.setattr(sys, "argv", ["ladder.py", "--out", "/x/gh-self-check-marker-vast-4060ti"])
-    got = runpy.run_path(str(PLAN))
-    got["step"].__globals__["ROOT"] = CARD   # wherever this checkout is
-    return got
+    return runpy.run_path(str(PLAN))
 
 
 def test_the_hours_hold_both_tries():
@@ -64,17 +61,5 @@ def test_a_long_first_file_does_not_push_the_others_out_of_the_note(plan, tmp_pa
     assert at == sorted(at) and got.count("(cut)") == 2 and len(got) < 3500
 
 
-def test_a_try_that_looked_outside_its_copy_is_seen_and_passes_nothing_on(plan, tmp_path):
-    seen = {"type": "tool_start", "name": "run_command", "detail": f"cat {CARD}/src/mentat/focused.py"}
-    assert told(plan, tmp_path, {"end": "timeout", "changed": []}, events=[seen]) == ""
-    log = tmp_path / "e"
-    home = CARD.parent
-    for text, outside in (("cd /tmp/mentat-bench-1/self-marker && ls", False), ("git diff HEAD~1 -- src/mentat", False), ("ls ~/.cache/uv", False),
-                          (f"ls {home}/.local/bin", False), ("awk '$1 ~ /x/' a.py", False), ("cat .git/objects/info/alternates", True),
-                          ("cat ~/mentat/src/mentat/focused.py", True), ("cat $HOME/mentat/a.py", True), (f"cd {home} && grep -rn x mentat/src", True),
-                          (f"cat {home}/results/r/001/check.log", True)):
-        log.write_text(json.dumps({"type": "tool_start", "detail": text}))
-        assert plan["looked_outside"](log) is outside, text
-    for text, outside in ((f"{CARD}/src/mentat/focused.py:246: old.issuperset(", True), (f"warning: VIRTUAL_ENV={CARD}/.venv does not match", False)):
-        log.write_text(json.dumps({"type": "tool_output", "text": text}))
-        assert plan["looked_outside"](log) is outside, text
+def test_a_try_that_looked_outside_its_copy_passes_nothing_on(plan, tmp_path):
+    assert told(plan, tmp_path, {"end": "timeout", "changed": [], "category": "looked_outside"}, events=[{"type": "think", "text": "use a buffer"}]) == ""
