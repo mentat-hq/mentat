@@ -37,7 +37,9 @@ def rows(tool, plain, seconds=(60, 100)):
 
 def test_both_arms_take_turns():
     order, step, done = P["ORDER"], P["step"], []
-    assert len(order) == 28 and [a for a, _ in order[:4]] == ["tool", "plain", "plain", "tool"] and order[0][1] == order[1][1]
+    first = {t: a for a, t in reversed(order)}  # which arm a file runs with first
+    assert len(order) == 28 and all(order[i][1] == order[i + 1][1] for i in range(0, 28, 2))
+    assert [[first[t] for t in kind].count("tool") for kind in (P["BIG"], P["SMALL"])] == [4, 3]
     for arm, task in order:
         assert step(done) == (arm, task, 42)
         done += [r for r in rows("r" * 14, "r" * 14) if (r["arm"], r["task"]) == (arm, task)]
@@ -47,6 +49,18 @@ def test_both_arms_take_turns():
 @pytest.mark.parametrize(("tool", "plain", "seconds", "is_"), [
     ("r" * 11 + "www", "r" * 11 + "www", (70, 100), "Pass"), ("r" * 11 + "www", "r" * 11 + "www", (71, 100), "Fail"),
     ("r" * 11 + "www", "r" * 12 + "ww", (60, 100), "Fail"), ("wwww", "", (60, 100), "Fail"), ("www", "r" * 12, (60, 100), "Fail"),
-    ("r" * 10 + "wwwu", "w" * 14, (60, 100), "Open"), ("r" * 12 + "ww", "r" * 12 + "wu", (60, 100), "Open"), ("r" * 13 + "u", "w" * 14, (60, 100), "Pass")])
+    ("r" * 10 + "wwwu", "w" * 14, (60, 100), "Open"), ("r" * 12 + "ww", "r" * 12 + "wu", (60, 100), "Open"), ("r" * 13 + "u", "w" * 14, (60, 100), "Pass"),
+    ("r" * 14, "r" * 14, (126, 180), "Pass"), ("r" * 13 + "u", "w" * 14, (80, 100), "Fail")])
 def test_the_rule(tool, plain, seconds, is_):
     assert P["step"](rows(tool, plain, seconds)).startswith(f"Chart tool: {is_}")
+
+
+def test_a_few_runs_at_the_limit_do_not_decide_the_time():
+    done = rows("r" * 14, "r" * 14)
+    for r in done[:3]:
+        r["wall_s"] = 1200
+    assert P["step"](done).startswith("Chart tool: Pass")
+
+
+def test_the_runner_takes_the_plan():
+    assert runpy.run_path(str(ROOT / "bench/selfhost/ladder.py"))["lacks"](ROOT / "bench/ladder/chart-tool.py") == ""

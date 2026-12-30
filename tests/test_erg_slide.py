@@ -40,7 +40,14 @@ def test_a_slide_does_not_clear_the_press_that_stands_out(slides):
         return {"press": press, "hardness": -3 * late(i) - 2.5 * (press == "P2")}
     said = slides(row)
     assert said.startswith("Apart from that, hardness also falls over time: by about ") and "no single tool" not in said
-    assert "on all 4 tools that ran before and after. This file doesn't show why, and it is a finding of its own: it doesn't explain why press P2 stands out." in said
+    assert "on all 4 tools that ran before and after. This file doesn't show why. That is a separate finding: hardness is still lower with press P2 than with the others." in said
+
+
+def test_the_second_finding_names_the_same_as_the_first(slides):
+    coater = lambda i, r: (lambda c: {"coater": f"C{c}", "hardness": -3 * late(i) - 2.5 * (c == 2)})(1 if r.random() < 0.4 else 2)
+    assert "separate finding: hardness is still lower with coater C2 than with C1." in slides(coater)
+    oven = lambda i, r: (lambda x: {"oven": round(x, 2), "hardness": -3 * late(i) - 1.5 * (x - 60)})(r.gauss(60, 1))
+    assert "separate finding: hardness still moves with oven." in slides(oven)
 
 
 def test_it_rises_and_the_file_has_no_date(slides):
