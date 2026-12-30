@@ -31,6 +31,7 @@ from .answer import Answer, ran
 from .approvals import in_hands_off
 from .asking import CARDS, OVER, Ask, diff_lines
 from .banner import DIM, _c
+from .erg import draw
 from .menu import cut
 from .orchestrator import PERSON_STOP, REACTIONS
 from .screen import BOX, MIN_COLS, MIN_ROWS, Screen, clip
@@ -69,6 +70,8 @@ class UI(JsonUI):
     undo_hint = "/undo takes back the last one"
     ways_on = "answer it in the input row", "press Ctrl-C"     # there are no cards here
     _message = False
+
+    draws = True        # the chart tool sends what a picture shows, and Chat paints it
 
     def next_message(self, timeout: float | None = None) -> dict | None:
         if self._message:
@@ -110,6 +113,8 @@ class Chat:
         self.counted = False                # the one it is on is off that list already
         self.job, self.job_mid = False, ""  # a worker runs, and the message it is for
         self.spoken = ""                    # what the worker said, so its report doesn't say it again
+        self.upright = False        # the person asked for a chart the terminal draws sideways
+        self.plots: dict[str, dict] = {}    # the charts of this run by their first line; a worker's are drawn in its report
         self.tour_due: bool | None = None   # the run ended (True: finished) while a question was open
         self.reacted: tuple[str, str] | None = None     # the message's id and the emoji, which may be the whole answer
         self.asks: list[Ask] = []           # questions of the session; the first is asked
@@ -172,6 +177,7 @@ class Chat:
         self.app._redraw()      # the box at once, or it would flash
 
     def _sent(self, text: str) -> None:
+        self.upright = bool(re.search(r"\b(vertical(ly)?|upright)\b", text, re.IGNORECASE))
         # the colour ends on each row: a row that scrolls in would be filled with it
         rows = "\n".join(f"\033[38;5;255;48;5;238m┃ {line}\033[0m" for line in text.split("\n"))
         self.screen.write("\n" * max(0, 2 - self.screen.breaks) + rows + "\n\n")
@@ -228,6 +234,7 @@ class Chat:
             self._reply_text(text)
             self._later(lambda: self._addresses(text))
         elif kind == "job_start":
+            self.plots = {}
             self.job, self.job_mid, self.reacted, self.spoken = True, self.reacted[0] if self.reacted else "", None, ""
             self._count()
             self._do("thinking")
@@ -251,6 +258,26 @@ class Chat:
                 self.spoken += text
             return False
         return True
+
+    def _draw(self, plot: dict) -> None:
+        rows = draw.paint(plot, self.screen.width, self.screen.color)
+        if self.upright and "boxes" in plot:
+            rows += "\n" + _c(DIM, cut("the terminal draws boxes sideways, with the same numbers", self.screen.width), self.screen.color)
+        self._later(lambda: self.screen.write("\n" * max(0, 2 - self.screen.breaks) + rows + "\n\n"))
+
+    def _with_charts(self, text: str, whole: str) -> None:
+        """A report, each chart that it tells about above its sentences. The others were steps on the way."""
+        wanted, before = {_words(head): plot for head, plot in self.plots.items() if _words(head) in _words(whole)}, []
+        for part in text.split("\n\n"):
+            for head in [h for h in wanted if h in _words(part)]:
+                self._reply_text("\n\n".join(before))
+                self._draw(wanted.pop(head))
+                before = []
+            before.append(part)
+        for plot in wanted.values():       # its sentences are on the screen already
+            self._draw(plot)
+        self._reply_text("\n\n".join(before))
+        self.plots = {}
 
     def _count(self) -> None:
         self.asked, self.counted = self.asked[1:], True
@@ -282,7 +309,7 @@ class Chat:
         """The end of a run or of an answer. A stopped run may say where its work is."""
         self._reaction() if not text else None
         self.reacted = None
-        self._reply_text(self._unsaid(text.replace(PERSON_STOP, "").strip()) if self.job else text if kind == "done" else "")
+        self._with_charts(self._unsaid(text.replace(PERSON_STOP, "").strip()) if self.job else text if kind == "done" else "", text)
         self._tell_now()
         if self.job:
             self.job = False
@@ -321,6 +348,12 @@ class Chat:
                 self.screen.line(diff_lines(ev["diff"], self.screen.color))
             else:
                 self._info(text)
+        elif kind == "chart_plot":
+            head, plot = str(ev.get("head")), ev.get("plot")
+            if not self.job and self.plots.get(head) != plot:       # asked for twice, it is drawn once
+                self.screen.write(self.answer.end())
+                self._draw(plot)
+            self.plots[head] = plot
         elif kind == "open_preview":
             self._info(f"preview: {ev.get('url')}")
         elif kind == "tool_start":
@@ -356,6 +389,8 @@ class Chat:
             self._give_back()
             if conducted := self.conductor and not self.local and not ev.get("idle"):
                 self._reported(kind, text)
+            elif not self.job:
+                self.plots = {}
             if ev.get("blocked"):
                 self._info(blocked.lines(ev["blocked"]))
             if kind != "done":

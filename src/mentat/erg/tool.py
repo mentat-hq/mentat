@@ -78,21 +78,24 @@ def entry(args: dict, result: str) -> dict | None:
             "why": '"why"' in asked and '"where"' not in asked}  # the search over the whole file
 
 
-def reply(path: Path, what: str | dict | None, home: Path | None, stopped: Callable[[], bool], say: Callable[[str], None], shown: bool) -> str:
-    """The text for the model. `shown`: the person gets the lines from mentat itself."""
+def reply(path: Path, what: str | dict | None, home: Path | None, stopped: Callable[[], bool], say: Callable[[str], None], shown: bool,
+          picture: Callable[[str, dict], None] | None = None) -> str:
+    """The text for the model. `shown`: the person gets the lines from mentat itself. `picture` gets the first line and what a picture of it shows."""
     if isinstance(what, str) and what.strip():
         try:
             what = json.loads(re.sub(r"^\s*```\w*|```\s*$", "", what))
         except ValueError:
             return f'error: [fix-arg] "what" has to be one JSON object such as {LIKE}'
     try:
-        found = chart.answer(path, what, home, stopped, say, room=ROOM - len(spec.PAGE) - len(NEXT + LAST))
+        found = chart.answer(path, what, home, stopped, say, room=ROOM - len(spec.PAGE) - len(NEXT + LAST), picture=picture is not None)
     except duck.DataError as e:
         return f"error: [fix-arg] {e}"
     if not what:
         return f"{found.text()}\n\n{NEXT}{spec.PAGE}{LAST}"
     if found.head.startswith(chart.ASK):
         return found.text()
+    if picture and found.plot:
+        picture(found.head, found.plot)
     return f"{found.text()}\n\n{SHOWN if shown else PASS_ON}"
 
 

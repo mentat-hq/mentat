@@ -1,0 +1,158 @@
+"""What a chart's picture is made of, as plain JSON: `Answer.plot`. Whoever draws it, the terminal (draw.py) or a page, only paints these
+numbers and never looks into the file, so that all of them show the same. A plot stays small however many rows the file has.
+"""
+from __future__ import annotations
+
+import datetime
+import math
+from collections.abc import Callable
+
+from . import chart, data, duck, spec
+
+FEW = 5  # with fewer readings each is drawn, for a box would claim more than they show
+GROUPS = 20  # boxes or bars; of more only the first and the last
+SPLIT = 6  # histograms, one for each group
+SERIES = 5  # lines, or groups of points
+ACROSS, UP = 72, 28  # squares of a scatter plot
+DOTS = 100  # places for readings far from a box
+PARTS = 120  # of a line: in each its first, lowest, highest and last value are kept
+
+
+def of(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict | None:
+    """The plot of an answer, None if it has no picture. One that can't be made must not cost the person the answer."""
+    if not found.table or d["chart"] not in KINDS:
+        return None
+    try:
+        made = KINDS[d["chart"]](d, table, found, ask)
+    except Exception as e:  # noqa: BLE001 - said in its place
+        made = {"failed": type(e).__name__}
+    return made and {"kind": d["chart"], "where": spec.told(d["where"]) if d.get("where") else "", **made}
+
+
+def ticks(low: float, high: float, most: int = 7) -> list[float]:
+    """Round numbers for an axis from low to high, the first at or below low, the last at or above high."""
+    if not high > low:
+        low, high = low - (abs(low) * 0.01 or 1), high + (abs(high) * 0.01 or 1)
+    step = 10.0 ** math.floor(math.log10((high - low) / most))
+    step = next(step * k for k in (1, 2, 5, 10, 20) if (high - low) / (step * k) <= most)
+    first = math.floor(low / step + 1e-9)
+    return [float(f"{(first + i) * step:.12g}") for i in range(math.ceil(high / step - 1e-9) - first + 1)]
+
+
+def reach(low: float, high: float, near_low: float, near_high: float) -> tuple[float, float]:
+    """How far an axis goes: a few wild readings must not press all others together."""
+    span = near_high - near_low
+    if not span > 0:
+        return low, high
+    return low if low >= near_low - span else near_low - span / 2, high if high <= near_high + span else near_high + span / 2
+
+
+def _ends(c: str) -> str:
+    return f"[min({c}), max({c}), quantile_cont({c}, 0.01), quantile_cont({c}, 0.99)]"
+
+
+def _ends_of(rows: list) -> tuple[list, int]:
+    """The first and the last of many, and how many are left out between them."""
+    left_out = max(0, len(rows) - GROUPS)
+    return (rows[:GROUPS // 2] + rows[-GROUPS // 2:] if left_out else rows), left_out
+
+
+def _boxes(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
+    rows, left_out = _ends_of(found.rows)
+    fence = {r["g"]: (r["low"] - 1.5 * (r["high"] - r["low"]), r["high"] + 1.5 * (r["high"] - r["low"])) if r["n"] >= FEW else (1, 0) for r in rows}  # (1, 0): none is near
+    ends = [(max(r["least"], fence[r["g"]][0]), min(r["most"], fence[r["g"]][1])) if r["n"] >= FEW else (r["least"], r["most"]) for r in rows]
+    low, high = reach(min(r["least"] for r in rows), max(r["most"] for r in rows), min(e[0] for e in ends), max(e[1] for e in ends))
+    marks = ticks(low, high)
+    dot = (marks[-1] - marks[0]) / DOTS
+    known = ", ".join(f"({duck.text(g)}, {a!r}::DOUBLE, {b!r}::DOUBLE)" for g, (a, b) in fence.items())
+    got = ask(f"""SELECT g, CASE WHEN y BETWEEN a AND b THEN NULL ELSE least({DOTS}, greatest(-1, floor((y - {marks[0]!r}) / {dot!r}))) END::INT dot, count(*) n, min(y)::DOUBLE low, max(y)::DOUBLE high
+      FROM (SELECT g, y::DOUBLE y FROM {chart._rows(d, table)}) JOIN (VALUES {known}) AS known(g, a, b) USING (g) WHERE y IS NOT NULL GROUP BY 1, 2 ORDER BY 1, 2""")[0]
+    inside = lambda r: r["low"] >= marks[0] and r["high"] <= marks[-1]
+    beyond = [r for r in got if r["dot"] is not None and not inside(r)]
+    ends = [r["low"] for r in beyond if r["low"] < marks[0]], [r["high"] for r in beyond if r["high"] > marks[-1]]
+    apart = {g for one in (found.test.split() if found.test else None) or [] for g in one.groups}
+    boxes = []
+    for r in rows:
+        mine = [x for x in got if x["g"] == r["g"]]
+        near = next((x for x in mine if x["dot"] is None), None)
+        boxes.append({"name": r["g"], "n": r["n"], "apart": r["g"] in apart, "box": near and [near["low"], r["low"], r["mid"], r["high"], near["high"]],
+                      "far": [x["low"] for x in mine if x["dot"] is not None and inside(x)], "below": any(x in beyond and x["low"] < marks[0] for x in mine), "above": any(x in beyond and x["high"] > marks[-1] for x in mine)})
+    return {"y": d["y"], "group": d["group"], "marks": marks, "boxes": boxes, "left_out": left_out, "beyond": sum(r["n"] for r in beyond),
+            "farthest": [*map(min, filter(None, ends[:1])), *map(max, filter(None, ends[1:]))]}
+
+
+def _histogram(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
+    names = [r[0] for r in found.table[1:]] if d.get("group") else [""]
+    source = f"(SELECT g, y::DOUBLE y FROM {chart._rows(d, table)} WHERE y IS NOT NULL{' AND g IN (' + ', '.join(map(duck.text, names[:SPLIT])) + ')' if d.get('group') else ''})"
+    low, high = reach(*ask(f"SELECT {_ends('y')} e FROM {source}")[0][0]["e"])
+    marks, whole = ticks(low, high), table.columns[d["y"]].whole
+    step = marks[1] - marks[0]
+    fits = lambda k: (len(marks) - 1) * k <= ACROSS // 2 and (not whole or step / k >= 1 and abs(step / k - round(step / k)) < 1e-9)
+    split = next((k for k in (10, 5, 4, 2) if fits(k)), 1)
+    start, width, bins = marks[0], step / split, (len(marks) - 1) * split
+    if whole and width <= 1:  # each number has its bar, which stands on it
+        start, width = math.floor(low) - 0.5, 1
+        bins = math.ceil(high) - math.floor(low) + 1
+    elif whole:
+        bins += 1
+    end = start + bins * width
+    rows = ask(f"""SELECT g, CASE WHEN y BETWEEN {start!r} AND {end!r} THEN least({bins - 1}, floor((y - {start!r}) / {width!r} + 1e-9)) END::INT b, count(*) n FROM {source} GROUP BY 1, 2""")[0]
+    count = {(r["g"], r["b"]): r["n"] for r in rows}
+    return {"y": d["y"], "group": d.get("group"), "start": start, "width": width, "marks": [m for m in marks if start <= m <= end and (not whole or m == int(m))], "beyond": sum(n for (_, b), n in count.items() if b is None), "left_out": max(0, len(names) - SPLIT),
+            "groups": [{"name": g, "n": sum(n for (of, _), n in count.items() if of == g), "counts": [count.get((g, b), 0) for b in range(bins)]} for g in names[:SPLIT]]}
+
+
+def _bars(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
+    if table.columns[d["x"]].kind in ("time", "number") and len({r["x"] for r in found.rows}) > GROUPS:
+        return _line(d, table, found, ask)
+    rows, left_out = _ends_of(found.rows)
+    return {"what": found.what, "x": d["x"], "bars": [{"name": f"{r['x']} {r['g']}".strip(), "v": r["v"]} for r in rows], "left_out": left_out}
+
+
+def _line(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
+    kind, words = table.columns[d["x"]].kind, []
+    if kind == "time":
+        place = lambda x: datetime.datetime.fromisoformat(x).replace(tzinfo=datetime.timezone.utc).timestamp()
+    elif kind == "number":
+        place = float
+    else:
+        kind, words = "words", list(dict.fromkeys(r["x"] for r in found.rows))
+        place = {x: i for i, x in enumerate(words)}.__getitem__
+    lines: dict[str, list] = {}
+    for r in found.rows:
+        lines.setdefault(r["g"], []).append((place(r["x"]), r["v"]))
+    names = sorted(sorted(lines), key=lambda g: -len(lines[g]))
+    ends = [x for g in names[:SERIES] for x, _ in lines[g]]
+    low, high = min(ends), max(ends)
+    parts = min(PARTS, 3 * PARTS // len(names[:SERIES]))  # all lines together stay small
+    kept = lambda points: points if len(points) <= 4 * parts else _course(points, low, high, parts)
+    return {"what": found.what, "x": d["x"], "group": d.get("group"), "along": kind, "ends": [low, high], "words": words[:PARTS],
+            "lines": [{"name": g, "points": [[x, float(f"{v:.6g}")] for x, v in kept(lines[g])]} for g in names[:SERIES]], "left_out": max(0, len(names) - SERIES)}
+
+
+def _course(points: list, low: float, high: float, count: int) -> list:
+    """A long line with fewer points and the same look: its peaks stay."""
+    parts: dict[int, list] = {}
+    for i, (x, v) in enumerate(points):
+        parts.setdefault(int((x - low) / ((high - low) or 1) * count), []).append((v, i))
+    return [points[i] for i in sorted({i for part in parts.values() for _, i in (min(part), max(part), min(part, key=lambda p: p[1]), max(part, key=lambda p: p[1]))})]
+
+
+def _scatter(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict | None:
+    time = table.columns[d["x"]].kind == "time"
+    source = f"(SELECT * FROM {chart._rows(d, table, 'epoch({x})::DOUBLE' if time else '{x}::DOUBLE', '{y}::DOUBLE')} WHERE x IS NOT NULL AND y IS NOT NULL)"
+    ends = ask(f"SELECT {_ends('x')} x, {_ends('y')} y, count(*) n FROM {source}")[0][0]
+    if not ends["n"]:
+        return None
+    low, high = reach(*ends["x"])
+    marks, across = ticks(*reach(*ends["y"]), 5), ([low, high] if high > low else [low - 1, high + 1]) if time else ticks(low, high)
+    names = [r[0] for r in found.table[1:]] if d.get("group") else []
+    cell = lambda c, m, n: f"least({n} - 1, floor(({c} - {m[0]!r}) * {n / (m[-1] - m[0])!r}))::INT"
+    rows = ask(f"""SELECT a, b, sum(n)::BIGINT n, arg_max(g, n) g FROM (SELECT g, {cell('x', across, ACROSS)} a, {cell('y', marks, UP)} b, count(*) n FROM {source}
+      WHERE x BETWEEN {across[0]!r} AND {across[-1]!r} AND y BETWEEN {marks[0]!r} AND {marks[-1]!r} GROUP BY ALL ORDER BY g) GROUP BY 1, 2 ORDER BY 1, 2""")[0]
+    at = {g: i for i, g in enumerate(names[:SERIES])}
+    return {"x": d["x"], "y": d["y"], "group": d.get("group"), "along": "time" if time else "number", "ends": [low, high], "marks": marks, "across": across, "names": names[:SERIES], "left_out": max(0, len(names) - SERIES),
+            "squares": [[r["a"], r["b"], r["n"], at.get(r["g"], SERIES)] for r in rows], "beyond": ends["n"] - sum(r["n"] for r in rows)}  # column, row from below, points, the group with most of them
+
+
+KINDS = {"compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}
