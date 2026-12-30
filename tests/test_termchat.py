@@ -823,3 +823,160 @@ def test_the_desktop_is_told_only_what_the_person_would_miss(talk, monkeypatch):
     talk.event("ask", id=2, question="And this?")
     talk.until(lambda: len(talk.chat.asks) == 2)
     assert told() == want
+
+
+def _list(talk):
+    """The rows of the list of commands, without its rule. None when it is closed."""
+    rows = talk.term.lines()
+    top = [i for i, r in enumerate(rows[:-5]) if r.startswith("──")]
+    return [r.strip() for r in rows[top[0] + 1:-5]] if top else None
+
+
+def _long(talk):
+    """More chat than fits, with colours over several rows, wide signs and a line that wraps."""
+    talk.event("info", text="colour\nover\nfour\nrows")
+    talk.event("info", text="日本" * 40)
+    for i in range(12):
+        talk.event("info", text=f"row {i} " + "long " * (15 if i % 5 == 4 else 1))
+    talk.shows("row 11")
+
+
+def test_the_list_of_commands_lies_over_the_chat_and_gives_it_back(talk):
+    _long(talk)
+    talk.until(lambda: talk.box_rows() == [-4, -2, -1])
+    before, back = talk.term.lines(), len(talk.term.back)
+    talk.inp.send_text("/")
+    talk.until(lambda: _list(talk))
+    assert len(_list(talk)) == 8 and "1 of 21" in talk.term.all() and _list(talk)[0].startswith("/help")
+    seen = []
+    talk.term.drawn = lambda: seen.append(talk.box_rows()[-3:])     # without the list's own rule
+    talk.inp.send_text("tr")
+    talk.until(lambda: "/trust [on" in _list(talk)[0])
+    assert _list(talk)[1].startswith("/trust-env") and _list(talk)[2:] == [""] * 6    # the height stays
+    talk.event("info", text="came meanwhile")
+    talk.shows("new text below")
+    assert "came meanwhile" not in talk.term.all()
+    talk.inp.send_text("\x1b")
+    talk.shows("came meanwhile")
+    assert talk.session_text() == "/tr" and set(map(tuple, seen)) == {(-4, -2, -1)}
+    assert len(talk.term.back) == back + 1 and talk.term.lines()[:9] == before[1:10]
+    talk.term.drawn = lambda: None
+
+
+def test_enter_and_tab_fill_a_command_in_and_only_then_it_runs(talk):
+    ran = []
+    talk.chat.command = lambda line, sid=None: bool(ran.append(line))
+    talk.inp.send_text("/cl\r")          # in one go: the keys go by the row, not by what was drawn
+    talk.until(lambda: talk.session_text() == "/clear")
+    assert not ran
+    talk.inp.send_text("\r")
+    talk.until(lambda: ran == ["/clear"])
+    talk.inp.send_text("/r\x1b[B\t")
+    talk.until(lambda: talk.session_text() == "/rollback")
+    talk.inp.send_text("\x15/q\x1b[B\t")
+    talk.until(lambda: talk.session_text() == "/exit")
+    talk.inp.send_text("\x15/ad\t")
+    talk.until(lambda: talk.session_text() == "/add-folder " and _list(talk) is None)
+    talk.inp.send_text("\x15/xyz\r")
+    talk.until(lambda: ran == ["/clear", "/xyz"])
+
+
+def test_old_messages_and_pastes_do_not_open_the_list(talk):
+    talk.chat.command = lambda line, sid=None: False
+    talk.inp.send_text("first\r")
+    talk.until(lambda: talk.got)
+    talk.event("done", text="")
+    talk.until(lambda: not talk.chat.doing)
+    talk.inp.send_text("/status\r\r")
+    talk.until(lambda: len(talk.box.session.default_buffer._working_lines) == 3)     # the history is read anew at the next drawing
+    talk.inp.send_text("\x1b[A")
+    talk.until(lambda: talk.session_text() == "/status")
+    assert not talk.chat.list.hits
+    talk.inp.send_text("\x1b[A")
+    talk.until(lambda: talk.session_text() == "first")
+    talk.inp.send_text("\x15\x1b[200~/st\x1b[201~")
+    talk.until(lambda: talk.session_text() == "/st")
+    assert not talk.chat.list.hits
+
+
+def test_during_a_run_only_what_works_then_is_listed_and_the_end_changes_nothing(talk):
+    talk.inp.send_text("go\r")
+    talk.until(lambda: talk.chat.doing)
+    talk.inp.send_text("/")
+    talk.until(lambda: _list(talk))
+    was = _list(talk)
+    assert [r.split()[0] for r in was if r] == ["/help", "/status", "/mode", "/thoughts", "/allowed"]
+    talk.event("done", text="")
+    talk.until(lambda: not talk.chat.doing)
+    talk.inp.send_text("\x1b[B" * 9 + "\t")
+    talk.until(lambda: talk.session_text() == "/allowed ")
+
+
+@pytest.mark.parametrize("size", [(44, 16), (60, 12), (80, 24)])
+def test_the_window_changes_under_the_list(talk, size):
+    _long(talk)
+    talk.inp.send_text("/")
+    talk.until(lambda: _list(talk))
+    talk.term.resize(*size)
+    talk.chat.app.loop.call_soon_threadsafe(talk.chat.app._on_resize)
+    talk.until(lambda: talk.chat.screen.held is None and talk.chat.screen.width == size[0] and _list(talk))
+    talk.inp.send_text("\x1b")
+    talk.until(lambda: _list(talk) is None)
+    every = talk.term.all()
+    assert all(f"row {i} " in every for i in range(12)) and "/help" not in every.split("row 11")[-1]
+    assert "row 11" in "\n".join(talk.term.lines())
+
+
+def _resize(talk, *size):
+    talk.term.resize(*size)
+    talk.chat.app.loop.call_soon_threadsafe(talk.chat.app._on_resize)
+    talk.until(lambda: talk.chat.screen.held is None and (talk.chat.screen.width, talk.chat.screen.height) == size)
+
+
+@pytest.mark.parametrize("size", [(80, 9), (60, 12)])
+def test_text_that_waited_below_the_list_comes_when_the_window_leaves_no_room_for_it(talk, size):
+    _long(talk)
+    talk.inp.send_text("/")
+    talk.until(lambda: _list(talk))
+    talk.event("info", text="waited")
+    talk.shows("new text below")
+    _resize(talk, *size)
+    talk.inp.send_text("\x7f")
+    talk.shows("waited")
+    talk.event("info", text="later")
+    talk.shows("later")
+    assert [talk.term.all().count(x) for x in ("row 0 ", "row 11", "waited", "later")] == ([1] * 4 if size[0] == 60 else [talk.term.all().count("row 0 "), *[1] * 3])
+    assert _list(talk) is None
+
+
+def test_a_question_closes_the_list_and_tab_answers_it(talk):
+    talk.inp.send_text("go\r")
+    talk.until(lambda: talk.chat.doing)
+    talk.inp.send_text("/")
+    talk.until(lambda: _list(talk))
+    talk.event("ask", id="1", question="Which one?")
+    talk.shows("Which one?")
+    talk.until(lambda: _list(talk) is None)
+    talk.inp.send_text("\t")
+    talk.until(lambda: talk.chat.asking)
+    assert talk.session_text() == ""
+
+
+def test_quit_and_a_new_line_under_the_list(talk):
+    ran = []
+    talk.chat.command = lambda line, sid=None: bool(ran.append(line))
+    talk.inp.send_text("/undo\x1b\r")
+    talk.until(lambda: talk.session_text() == "/undo\n")
+    assert not ran
+    talk.inp.send_text("\x15\x7f\x15/quit\r")
+    talk.until(lambda: ran == ["/quit"])
+
+
+def test_quitting_leaves_nothing_of_the_list(talk):
+    talk.inp.send_text("/")
+    talk.until(lambda: _list(talk))
+    talk.event("info", text="waited")
+    talk.shows("new text below")
+    talk.chat.loop.call_soon_threadsafe(talk.chat._leave)
+    talk.shows("waited")
+    talk.until(lambda: "/status" not in talk.term.all())
