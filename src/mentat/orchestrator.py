@@ -478,6 +478,7 @@ class Orchestrator:
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
         self.on_note: Callable[[str, str, bool], None] | None = None  # shows a trouble note: its id, text, "keep it"
         self._left = None      # the last worker's edits stayed uncommitted: its workspace, and worktree.changes() then
+        self.last_run: dict | None = None   # the message in the chat that began the last run
         self.finished = False  # the last background run did its work: not stopped, given up, half-edited or asking back
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
@@ -1527,15 +1528,16 @@ class Orchestrator:
             return False, "no worktree in this chat"
         return self._back_to("" if sha == "start" else sha)
 
-    def keep_leftovers(self, text: str) -> None:
+    def keep_leftovers(self, text: str) -> bool:
         """A new message comes in: what an unfinished request left uncommitted gets an undo point, so that undoing the new
         request doesn't take it back too (#1242). A "continue" goes on with it, and finds it in `git status`. What the person
-        changed there since then isn't mentat's to commit: an undo asks first."""
+        changed there since then isn't mentat's to commit: an undo asks first. Whether it made one."""
         if self._left is None or self.busy or self._open_request(text):
-            return
+            return False
         (ws, mark), self._left = self._left, None
         if self.worktree is not None and ws.worktree.path == self.worktree.path and worktree_mod.changes(self.worktree) == mark:
-            ws.checkpoint("what an unfinished request left")
+            return ws.checkpoint("what an unfinished request left") is not None
+        return False
 
     def undo_step(self) -> str:
         """/undo in a chat with a worktree."""
