@@ -910,6 +910,24 @@
   .done-foot::before { content: "✓"; color: var(--mode-soft); font-weight: 700; margin-right: 6px; }
   .done-foot.stopped::before { content: "■"; color: var(--mode-soft); font-size: 9px; }
   .done-foot.unfinished::before { content: "!"; color: var(--m-danger); font-weight: 700; }
+  /* The button behind it that opens what the run changed. It hangs over the line's edges, so the line stays as high as without. */
+  body .done-foot:has(.run-at), body.vscode-light .done-foot:has(.run-at) { display: flex; align-items: center; min-height: 14px; opacity: 1; overflow: visible; }
+  .done-foot:has(.run-at)::before, .done-foot:has(.run-at) > :first-child { opacity: 0.65; }
+  body.vscode-light .done-foot:has(.run-at)::before, body.vscode-light .done-foot:has(.run-at) > :first-child { opacity: 0.8; }
+  .done-foot > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .done-foot.old { height: var(--m-btn-s); }  /* of an opened chat: nothing but the button */
+  .done-foot.old::before { content: none; }
+  .run-at { display: inline-flex; flex: none; margin: -6px 0 -6px 10px; }
+  .done-foot.old .run-at { margin-left: 0; }
+  .run-btn { box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; height: var(--m-btn-s); margin: 0; padding: 0 7px; border: 1px solid color-mix(in srgb, var(--mode-soft) 45%, transparent); border-radius: var(--m-r-s);
+    background: none; color: var(--vscode-foreground); font-size: var(--m-text-s); opacity: 1; transition: none; }
+  .run-btn svg { width: var(--m-icon); height: var(--m-icon); flex: none; }
+  .run-btn b { font-weight: normal; }
+  .run-btn :is(.stat-add, .stat-del) { font: 11.5px var(--vscode-editor-font-family); }
+  .run-btn:is(button):hover, .run-btn.on { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+  .run-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+  .run-btn.past :is(b, .stat-add, .stat-del) { color: var(--vscode-descriptionForeground); text-decoration: line-through; }
+  .run-btn.off { color: var(--vscode-descriptionForeground); border-style: dashed; }
   .card.ask-card {
     border-left: 2px solid var(--mode-accent);
     background: color-mix(in srgb, var(--vscode-editor-background) 96%, var(--mode-accent) 4%);

@@ -28,6 +28,8 @@ function userItem(text: string, images: string[], mid: string, at: number, react
 function replyItem(html: string, raw: string, at: number): ReplyItem {
   return { k: "reply", id: newId(), ack: "", chips: false, body: null, html, raw, settled: !!raw, at };
 }
+/** The message that this item is, as mentat names it. */
+export const midOf = (id: number): string => all("user").find((i) => i.id === id)?.mid ?? "";
 export function lastUserText(): string { return all("user").pop()?.said ?? ""; }
 
 /** What a reply's bar copies: the one-line ack it started with, then the answer. With a worker its place shows the step
@@ -82,9 +84,9 @@ export function actionsSummary(acts: Action[] | undefined): ActsSummary | null {
 }
 /** The line under a finished answer. `start` is when the run began, moved on by the time it waited
  *  for the person; what a worker did stands on its own line. */
-export function addFoot(how: "Done" | "Stopped" | "Not finished", start: number, acts: Action[] | undefined): void {
+export function addFoot(how: "Done" | "Stopped" | "Not finished", start: number, acts: Action[] | undefined, mid = ""): void {
   add({ k: "foot", text: how + " · " + (start ? since(start, Date.now()) + " · " : "") + clock(Date.now()),
-    cls: how === "Stopped" ? "stopped" : how === "Not finished" ? "unfinished" : "", acts: actionsSummary(acts) });
+    cls: how === "Stopped" ? "stopped" : how === "Not finished" ? "unfinished" : "", acts: actionsSummary(acts), mid });
   scroll();
 }
 
@@ -128,6 +130,11 @@ export function renderHistory(messages: OldMessage[], sent: Item[] = []): void {
     home.chips = true;
     homes.set(ask.mid, { ask: ask.id, home: home.id });
   };
+  // A run that changed files gets its button again, under its report. Without one (no conductor) under the last reply to it.
+  const reported = new Set(messages.map((m) => m.of));
+  let owed = "";
+  const button = (mid: string): void => { if (mid) log.push({ k: "foot", id: newId(), text: "", cls: "old", acts: null, mid }); };
+  const changed = new Set(messages.filter((m) => m.changed).map((m) => m.mid ?? ""));
   let ask: UserItem | undefined;  // the last message whose workers have no line yet
   for (const m of messages) {
     const content = String(m.content || "");
@@ -135,6 +142,8 @@ export function renderHistory(messages: OldMessage[], sent: Item[] = []): void {
       log.push({ k: "summary", id: newId(), html: renderMarkdown(content.replace(/^Summary of earlier work[^:\n]*:\s*/i, ""), false) });
     } else if (m.role === "user") {
       homeJobs(ask);  // its run was stopped before a reply
+      button(owed);
+      owed = m.changed && !reported.has(m.mid) ? m.mid ?? "" : "";
       ask = userItem(content, m.images ?? [], m.mid ?? "", 0, m.reaction);
       log.push(ask);
       const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
@@ -152,9 +161,11 @@ export function renderHistory(messages: OldMessage[], sent: Item[] = []): void {
       log.push(reply);
       homeJobs(ask, reply);
       ask = undefined;
+      if (m.of && changed.delete(m.of)) button(m.of);
     }
   }
   homeJobs(ask);
+  button(owed);
   // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
   const estimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
   for (const i of sent) if (is(i, "user")) remember(i.text);
