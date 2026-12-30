@@ -128,7 +128,7 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
     """Drop agent.messages[i:] (and the conductor's memory of them), and roll the files back unless code=="keep".
     Returns (ok, a short note on what happened to the files)."""
     entry = agent.messages[i]
-    note = ""
+    note, restored = "", False
     if code != "keep":
         p = plan(orchestrator, entry)
         note = p.get("note", "")
@@ -137,6 +137,7 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
             orchestrator._save_worktree()
             if not ok:
                 return False, msg
+            restored = True
             note = "files rolled back" if not msg.startswith("already") else ""
             emit = getattr(orchestrator.ui, "emit", None)
             cps = worktree_mod.list_checkpoints(orchestrator.worktree)
@@ -153,8 +154,9 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
     if hasattr(agent, "chat_record"):
         agent.chat_record.cut(agent.messages[i:])
     # A message sent during a run stands before the report on it. That stays with its request, or the conductor would do it again.
+    # So does the note on a run that the person undid (runundo.py), unless the worktree went back to before that.
     asked = {m["mid"] for m in agent.messages[:i] if m.get("mid")}
-    agent.messages = agent.messages[:i] + [m for m in agent.messages[i:] if m.get("of") in asked]
+    agent.messages = agent.messages[:i] + [m for m in agent.messages[i:] if m.get("of") in asked and not (restored and m.get("undone"))]
     if hasattr(agent, "checkpoints"):
         agent.checkpoints = [c for c in agent.checkpoints if c[0] < i]
     if hasattr(agent, "clear_inflight"):
