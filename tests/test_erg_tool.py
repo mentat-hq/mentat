@@ -48,8 +48,8 @@ def test_the_lines_reach_the_person_as_they_are(place):
     lines = [ln for ln in answer.removesuffix(tool.SHOWN).split("\n") if ln]
     assert len(lines) > 5 and "press P3" in lines[0] and said.startswith(lines[0])
     assert all(ln in said.replace("\n- ", "\n").split("\n") for ln in lines)
-    assert said.removeprefix("\n".join(lines[:1])).replace("\n- ", "\n").strip("\n").split("\n")[-1] == lines[-1]
-    assert not any(x in said for x in ("Look at its settings", "makes the soft ones", "All tests", "Removed claim", "Left out"))
+    assert said.split("\n- ")[-1] == facts.LEFT_OUT and said.split("\n- ")[-2].strip() == lines[-1]
+    assert not any(x in said for x in ("Look at its settings", "makes the soft ones", "All tests", "Removed claim"))
 
 
 SCRIPT = {"kind": "command", "what": "python t.py", "status": "ok", "detail": "exit code 0"}
@@ -76,7 +76,11 @@ def test_the_text_stays_where_only_it_can_tell(place):
     assert "It wore out" in report(answered(place, compare, SCRIPT), FALSE)   # no search: its script may hold the only answer
     a = answered(place, WHY, SCRIPT)
     (place / "soft.png").write_text("x")
-    assert "soft.png" in report(a, "I drew it: soft.png shows P3.") and "It wore out" not in report(a, f"{FALSE} See t.csv and no.png, ~nobody/x.png.")
+    said = report(a, f"{FALSE} I saved soft.png. See t.csv and no.png, ~nobody/x.png.")
+    assert "I saved soft.png." in said and "wore out" not in said and "See t.csv" not in said and facts.LEFT_OUT in said
+    said = report(a, f"{FALSE}\n\n```sql\nSELECT 1\n```")
+    assert "```sql\nSELECT 1\n```" in said and "wore out" not in said
+    assert "It wore out" in facts.report(FALSE, facts.gather(place, a.actions) | {"plan": True})
     old = place / "notes.txt"
     old.write_text("new\n")
     assert "It wore out" in replytext.tidy(facts.report(FALSE, facts.gather(place, a.actions, [(old, None)])))

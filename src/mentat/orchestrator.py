@@ -1804,7 +1804,7 @@ class Orchestrator:
         if self.was_cancelled or str(summary).startswith("error:"):
             return summary
         try:
-            f = facts_mod.gather(self._work_root(), self.actions, self._undo_all, self._edit_reverts, self.asked)
+            f = facts_mod.gather(self._work_root(), self.actions, self._undo_all, self._edit_reverts, self.asked) | {"plan": self.plan_only}
         except Exception:  # noqa: BLE001 - a report is never lost to a fact-gathering bug
             unbacked = check_claims(str(summary), self.actions, self._unpushed())
             return f"{summary}\n\n(mentat check: {unbacked}.)" if unbacked else summary

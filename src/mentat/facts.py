@@ -9,7 +9,7 @@ harness now writes what happened from its own records, below the model's text:
 - checks: each test/lint command the task ran and its real result,
 - git: commits, push state from git itself (`@{u}..HEAD`), the PR link from `gh pr create`'s output, auto-merge,
 - answers about data: the lines of the chart tool as they are (erg/tool.py). The model's own text under them goes (Dec 30: 3 of its
-  14 held a false claim, the lines none), unless the task changed or wrote something, or only a script of its own could answer,
+  14 held a false claim, the lines none), unless the task did other work as well, or only a script of its own could answer,
 - removed claims: a sentence claiming a push, commit, PR, merge or passing tests that no record backs is dropped
   and named, so the person sees it was taken out.
 
@@ -39,9 +39,10 @@ _P_VALUE = re.compile(_P)
 _P_ASIDE = re.compile(rf"\s*\([^()]*{_P}[^()]*\)|(?:\s*[,;–—]\s*|\s+)(?:with|at)\s+(?:an?\s+)?{_P}|\s*[,;–—]\s*(?:an?\s+)?{_P}")  # it leaves a whole sentence behind
 _STOP_LEAD = re.compile(r"^Stopped(?: after|:)[^\n]*")
 _SCRIPT = r"\b(?:python[\d.]*|Rscript|node|awk|duckdb|sqlite3|uv run)\b"
-_FILE = re.compile(r"[\w./~-]*\w\.(?:py|r|jsl|sql|csv|tsv|parquet|xlsx?|png|svg|pdf|html?|md|txt|json)\b", re.I)
-LEFT_OUT = "Left out: what the model worked out with its own script. mentat didn't check it"
-_SCRATCH = re.compile(r"\n\nRemoved scratch files the worker left: [^\n]*\Z")
+_FILE = re.compile(r"(?<![\w./~-])[\w./~-]{1,200}\.(?:py|ipynb|r|jsl|sql|csv|tsv|parquet|xlsx?|docx|png|jpe?g|svg|pdf|html?|md|txt|json)\b", re.I)
+_CODE = re.compile(r"^```(?!te?xt\b)\w+\n.*?\n```$", re.M | re.S)   # what the person asked for, such as a query
+LEFT_OUT = "Left out: the model's own words about the data, which mentat can't check"
+_SCRATCH = re.compile(r"(?:\A|\n\n)Removed scratch files the worker left: [^\n]*\Z")
 
 _GIT_CLAIMS = [
     # (claim in the model's text, the record that must back it, why it's removed)
@@ -381,15 +382,16 @@ def data(facts: dict) -> str:
     return "\n\n".join(out)
 
 
-def _only_data(text: str, facts: dict) -> bool:
+def _only_data(facts: dict) -> bool:
     """The chart tool answered and the task did nothing else that only the model's text could tell. A script of its own beside the
-    search looked at the same question again, unless the text names a file that it made; without the search it may hold the only answer."""
-    if not facts.get("charts") or did_work(facts) or facts["checks"]:
-        return False
-    if not facts.get("scripts"):
-        return True
-    made = (os.path.join(facts["root"], os.path.expanduser(f)) for f in _FILE.findall(text) if Path(f).name not in facts["data"])
-    return bool(facts["searched"]) and not any(os.path.isfile(f) for f in made)
+    search looked at the same question again; without the search it may hold the only answer."""
+    return bool(facts.get("charts")) and not (did_work(facts) or facts["checks"] or facts.get("plan")) and bool(facts.get("searched") or not facts.get("scripts"))
+
+
+def _made(sentence: str, facts: dict) -> bool:
+    """Whether it names a file that is there and isn't the data: a script of this run may have made it."""
+    return bool(facts.get("scripts")) and any(os.path.isfile(os.path.join(facts["root"], os.path.expanduser(f)))
+                                              for f in _FILE.findall(sentence) if Path(f).name not in facts["data"])
 
 
 def _short_answer(text: str, facts: dict) -> bool:
@@ -398,12 +400,19 @@ def _short_answer(text: str, facts: dict) -> bool:
     return 0 < len(text.split()) <= SHORT and bool(named & set(re.findall(r"\w+", text.lower())))
 
 
-def _said(text: str, facts: dict) -> str:
-    """What stays of the model's text under an answer about data: the short answer, or the question at its end, which the chat waits on."""
+def _said(text: str, facts: dict) -> tuple[str, bool]:
+    """(what stays of the model's text under an answer about data, whether more than a word or two went). It keeps the short answer, code,
+    the sentence about a file it made, and the question at its end, which the chat waits on."""
     gone = _SCRATCH.search(text)   # mentat's own line
     text = (text[:gone.start()] if gone else text).strip()
-    last = (sentences(text.splitlines()[-1]) or [""])[-1] if text else ""
-    return "\n\n".join(x for x in (text if _short_answer(text, facts) else last if last.endswith("?") else "", gone.group(0).strip() if gone else "") if x)
+    if _short_answer(text, facts):
+        kept = [text]
+    else:
+        code = _CODE.findall(text)
+        said = [s for ln in _CODE.sub("", text).splitlines() for s in sentences(ln[len(_MARKER.match(ln).group(0)):])]
+        kept = [s for i, s in enumerate(said) if _made(s, facts) or i == len(said) - 1 and text.endswith("?")] + code
+    left = len(text.split()) - sum(len(k.split()) for k in kept) > SHORT
+    return "\n\n".join([*kept, *([gone.group(0).strip()] if gone else [])]), left
 
 
 def _no_copy(text: str, facts: dict) -> str:
@@ -492,9 +501,9 @@ def report(prose: str, facts: dict) -> str:
     text = text[m.end():] if m else text
     if missing(facts):
         text = _DONE_LEAD.sub("", text)
-    alone = _only_data(text, facts)
-    w, removed = why(_said(text, facts) if alone else _no_copy(text, facts), facts)
-    fb, found = bullets(facts, removed) + ([LEFT_OUT] if alone and facts.get("scripts") and not w and len(text.split()) > SHORT else []), data(facts)
+    text, left = _said(_no_copy(text, facts), facts) if _only_data(facts) else (_no_copy(text, facts), False)
+    w, removed = why(text, facts)
+    fb, found = bullets(facts, removed) + [LEFT_OUT] * left, data(facts)
     if not fb and not removed and not found:
         return str(prose or "").strip()
     done = "Done." if did_work(facts) and not missing(facts) else ""

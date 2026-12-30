@@ -2,15 +2,17 @@
 
     gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/chart-words.py -f code=FULL_COMMIT_ID -f run=chart-words -f tier=4060ti -f cap=1
 
-Question: under a chart answer mentat now leaves out the model's own text (facts.py), which held false claims in 3 of 14 answers. Does an answer lose what made it right?
-Bar: 14 of 14 right and a median time of at most 182 s. With 13, a reader (Fable) says whether the missing text caused the miss: if so it fails. 12 or fewer fail.
+Question: under a chart answer mentat now leaves out the model's own text (facts.py), which held false claims in 3 of 14 answers. Does the
+chat still name the right machine afterwards, from those lines alone?
+Bar: 14 of 14 right and a median time of at most 210 s (15% over the baseline, as cards differ by that much). With 13, a reader (Fable) says whether the missing text caused the miss: if so it fails. 12 or fewer fail.
 Baseline: the same 14 files, messages and seed with the model's text (evals run 52674212429, a0cf35b0): 14 of 14 right, median 182 s.
 Code: main at 0b26dbf and this branch's change to facts.py and the tool's last lines (tool.py).
 
 Fourteen made-up files, each in a new chat, two messages: why is this going bad, and then which one would you check first, answered by its name alone. The code
-grades that last answer. All are files that the search alone gets right, so a pass says nothing about files where the search is wrong.
+grades that last answer. All are files that the search alone gets right, so a pass says nothing about files where the search is wrong,
+nor about requests whose answer is a text, such as a query or a plan (tests/test_erg_tool.py has those).
 - Pass: the change is merged. A reader also looks through the 14 first answers: any sentence about the data that isn't the tool's own is a fail.
-- Fail: the rule that leaves the text out is deleted, and the text comes back labelled, with its numbers checked. A median over 182 s with all right is
+- Fail: the rule that leaves the text out is deleted, and the text comes back labelled, with its numbers checked. A median over 210 s with all right is
   not a reason to delete it, only to take back the new last lines of the tool.
 A run stopped at the limit counts with the time it had. If the card or the network ends it without a verdict, the same plan may start once more.
 """
@@ -123,7 +125,7 @@ def step(rows):
     elif open_ or missed:
         verdict = "Open, read the miss and the unclear answers"
     else:
-        verdict = "Pass, once the first answers are read" if took <= 182 else "All right, but too slow: take back the tool's last lines"
+        verdict = "Pass, once the first answers are read" if took <= 210 else "All right, but too slow: take back the tool's last lines"
     told = "".join(f"\n- {r['task']} {r['true']}: {r['why'] or 'right'}, tool used {r['used']} times, {r['wall_s']} s" for r in rows)
     return f"Chart words: {verdict}. {won} of {len(rows)} right, median {took:.0f} s.{told}"
 

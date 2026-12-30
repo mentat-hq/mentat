@@ -737,6 +737,18 @@ def test_a_question_during_a_run_is_answered_while_the_worker_goes_on(talk):
 
 
 @conducted
+def test_what_a_worker_writes_after_the_chart_tool_waits_for_its_report(talk):
+    talk.start()
+    talk.event("say", text="Reading it.\n")
+    talk.event("tool_start", name="chart", detail="t.csv")
+    talk.event("tool_end", name="chart", status="ok")
+    talk.event("say", text="Coater C2 is a second culprit.\nShall I go on?\n")
+    talk.event("done", text="y runs 2 lower with press P3.\n\nShall I go on?")
+    talk.shows("Shall I go on?")
+    assert "Reading it." in talk.term.all() and "press P3" in talk.term.all() and "culprit" not in talk.term.all()
+
+
+@conducted
 def test_two_messages_are_answered_one_after_the_other(talk):
     talk.ask("one", "two")
     talk.event("done", text="first answer", actions=[])

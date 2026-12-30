@@ -25,7 +25,7 @@ LOOKED = 20_000  # files and folders at most, to see whether a project has data
 ROOM = 7_000  # characters of an answer: a longer one would be cut on its way to the model
 SHOWN = ("mentat shows the person the lines above, word for word, and leaves out what you write about the data under them. "
          "If they answer the question and nothing else is left to do, reply with only \"Done.\", or with the name that was asked for, such as P3. "
-         "\"Nothing stands out\" is an answer too. If they don't answer it, call chart again.")
+         "Code that was asked for, a file you made or a question for the person may follow. \"Nothing stands out\" is an answer too. If they don't answer it, call chart again.")
 NEXT = """Now call chart again with the same path, and "what" set to one JSON object as described here. """
 LAST = """For "why is X going bad": {"chart": "why", "y": "X"}. A question for the person goes in "what" as {"ask": "..."}."""
 PASS_ON = "Give the person these lines as they are, and add at most two sentences without numbers."
