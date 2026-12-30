@@ -491,7 +491,17 @@
    "page"
   ],
   "run_changes": [
-   "mentat"
+   "mentat",
+   "page"
+  ],
+  "run_shown": [
+   "page"
+  ],
+  "run_undo": [
+   "page"
+  ],
+  "open_run": [
+   "page"
   ],
   "run_start": [
    "mentat",
