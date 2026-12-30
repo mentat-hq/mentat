@@ -1,6 +1,7 @@
 // What's new in this version, inside mentat: the new features on the left, the chosen one's words on the right with a button
 // that opens it (places.ts). After skipped versions that is all since the one before. The words are the releases' own notes
 // (notes/), which come with mentat, so it works offline, and so do the older versions (Versions.tsx), which open in the same box.
+// Those of a version that isn't installed yet come from GitHub when the person asks for them: Update then stands in place of Open.
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, flush, For, onSettled, Show, untrack } from "solid-js";
 import { capOf } from "../shared/keys";
@@ -37,10 +38,19 @@ const groupOf = (news: Release, id: string): Note[] => news.notes.filter((n) => 
 const nowOf = (its: News): Release => its.versions?.find((v) => v.version === viewed()) ?? its;
 const rowsOf = (its: News, news = nowOf(its)): string[] => [...freshOf(news).map((n) => n.topic), ...Object.keys(GROUPS).filter((id) => groupOf(news, id).length || (id === FIXES && news.security)), ...((its.versions?.length ?? 0) > 1 ? [ALL] : [])];
 
-const Box = (p: { its: News; done: (go: (() => void) | null) => void }): JSX.Element => {
+type Done = (go: (() => void) | null) => void;
+const Head = (p: { name: string; small: JSX.Element; page: string; done: Done; lead?: JSX.Element }): JSX.Element =>
+  <div class="nw-head">{p.lead}<b>{p.name}</b><span class="nw-soft">{p.small}</span>
+    <Show when={p.page}><button class="dl-ib nw-ib" data-tip="Web page, for sharing" aria-label="Web page, for sharing" onClick={() => window.mentatLink?.(p.page)}><Icon name="out" /></button></Show>
+    <button class="dl-ib nw-ib" data-tip="Close" aria-label="Close" onClick={() => p.done(null)}><Icon name="close" /></button></div>;
+const Update = (p: { done: Done }): JSX.Element => <button class="nw-go wide" onClick={() => p.done(() => post({ type: "update" }))}><Icon name="download" />Update</button>;
+const Later = (): JSX.Element => <>not installed<span class="nw-day"> yet</span></>;
+
+const Box = (p: { its: News; done: Done }): JSX.Element => {
   let box: HTMLDivElement | undefined, list: HTMLDivElement | undefined, main: HTMLDivElement | undefined;
   const its = untrack(() => p.its), past = useVersions(its.versions ?? []), all = (): boolean => chosen() === ALL;
   const news = createMemo(() => nowOf(its)), fresh = createMemo(() => freshOf(news())), rows = createMemo(() => rowsOf(its)), group = (id: string): Note[] => groupOf(news(), id);
+  const later = (): boolean => news().later === true;
   const note = (): Note | undefined => fresh().find((n) => n.topic === chosen());
   /** The web page of what shows, in the same place as this version's. */
   const page = (): string => (all() || viewed() ? its.page.replace(/[^/]+\/$/, all() ? "" : viewed() + "/") : its.page);
@@ -69,7 +79,7 @@ const Box = (p: { its: News; done: (go: (() => void) | null) => void }): JSX.Ele
   const find = (): void => { box?.querySelector("input")?.focus(); };
   const land = (): void => {
     const row = box?.querySelector<HTMLElement>('.nw-row[aria-current="true"]'), go = box?.querySelector<HTMLElement>(".nw-go");
-    if (all() && !row?.checkVisibility()) find(); else (row?.checkVisibility() ? row : go ?? box)?.focus();
+    if (all() && !row?.checkVisibility()) find(); else (row?.checkVisibility() ? row : later() ? box : go ?? box)?.focus();
   };
   const to = (id: string): void => { choose(id); setFirst(0); setCopied(""); flush(); fit(); land(); };
   /** A version of the list, at the note that has the line which was found. */
@@ -87,7 +97,8 @@ const Box = (p: { its: News; done: (go: (() => void) | null) => void }): JSX.Ele
   const copy = (text: string): void => { void navigator.clipboard?.writeText(text).then(() => { setCopied(text); flush(); }, () => {}); };
   function press(): void {
     const n = note(), place = placeOf(n);
-    if (all()) find(); else if (n && place) open(n, place); else if (n && commandOf(n)) copy(commandOf(n));
+    if (all()) find(); else if (later()) box?.querySelector<HTMLElement>(".nw-go")?.focus();  // a second Enter updates
+    else if (n && place) open(n, place); else if (n && commandOf(n)) copy(commandOf(n));
   }
   function key(e: KeyboardEvent): void {
     const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
@@ -106,7 +117,7 @@ const Box = (p: { its: News; done: (go: (() => void) | null) => void }): JSX.Ele
     else return;
     e.preventDefault(); e.stopPropagation();
   }
-  byKey = (what) => { if (placeOf(note())?.act === what) press(); };
+  byKey = (what) => { if (!later() && placeOf(note())?.act === what) press(); };
   onSettled(() => {
     queueMicrotask(() => { fit(); land(); });  // after the box layer took the keyboard
     const size = new ResizeObserver(() => fit());
@@ -121,24 +132,23 @@ const Box = (p: { its: News; done: (go: (() => void) | null) => void }): JSX.Ele
   return <div class={["nw-box", { listed: listed() }]} role="dialog" aria-modal="true" aria-label="What's new" tabindex="-1" ref={(el) => { box = el; }} onKeyDown={key}>
     <div class={["nw-list", { tight: room() < fresh().length }]} ref={(el) => { list = el; }}>
       <For each={fresh().slice(from(), from() + room())}>{(n) => <Row id={n.topic} icon={placeOf(n)?.icon ?? NOWHERE[n.where] ?? "spark"} name={plain(n.title)}
-        end={<i class="nw-was"><Show when={opened().includes(n.topic)}><span role="img" aria-label="Opened"><Icon name="tick" /></span></Show></i>} />}</For>
+        end={<i class="nw-was"><Show when={!later() && opened().includes(n.topic)}><span role="img" aria-label="Opened"><Icon name="tick" /></span></Show></i>} />}</For>
       <Show when={room() < fresh().length}><More from={from()} to={Math.min(from() + room(), fresh().length)} of={fresh().length} go={(next) => { const n = fresh()[next]; if (n) to(n.topic); }} /></Show>
       <Show when={fresh().length && rows().some((id) => GROUPS[id])}><div class="nw-sep" /></Show>
       <For each={rows().filter((id) => GROUPS[id])}>{(id) => <Row id={id} icon={GROUPS[id]!.icon} name={GROUPS[id]!.name} end={<em>{group(id).length || ""}</em>} />}</For>
       <Show when={rows().includes(ALL)}><div class="nw-all"><Row id={ALL} icon="list" name="All versions" /></div></Show>
     </div>
-    <div class="nw-head"><button class="dl-ib nw-ib nw-ph" data-tip="All of it" aria-label="All of it" aria-expanded={listed() ? "true" : "false"} onClick={() => { setListed(!listed()); flush(); fit(); land(); }}><Icon name="list" /></button>
-      <b>{all() ? "All versions" : "What's new"}</b><span class="nw-soft">{all() ? "" : !viewed() && its.since ? `since ${its.since}` : `${news().version} · ${day(news().date, "long")}`}</span>
-      <Show when={its.page}><button class="dl-ib nw-ib" data-tip="Web page, for sharing" aria-label="Web page, for sharing" onClick={() => window.mentatLink?.(page())}><Icon name="out" /></button></Show>
-      <button class="dl-ib nw-ib" data-tip="Close" aria-label="Close" onClick={() => p.done(null)}><Icon name="close" /></button></div>
+    <Head name={all() ? "All versions" : "What's new"} page={its.page && page()} done={p.done} lead={<button class="dl-ib nw-ib nw-ph" data-tip="All of it" aria-label="All of it" aria-expanded={listed() ? "true" : "false"} onClick={() => { setListed(!listed()); flush(); fit(); land(); }}><Icon name="list" /></button>}
+      small={<Show when={!all()}>{!viewed() && its.since ? <span class={{ "nw-day": later() }}>since {its.since}{later() ? " · " : ""}</span> : <>{news().version}<span class={{ "nw-day": later() }}> · {day(news().date, "long")}</span>{later() ? " · " : ""}</>}<Show when={later()}><Later /></Show></Show>} />
     <div class="nw-main" ref={(el) => { main = el; }}>
       <Show when={all()}><Versions its={past} take={openAt} more={More} /></Show>
-      <Show when={note()} fallback={<For each={shown()}>{(line) => <div class="nw-line"><span><Words of={line.words} /></span>
-        <Show when={placeOf(line.of)}>{(at) => <button class="dl-ib nw-ib" data-tip={"Open " + at().name} aria-label={"Open " + at().name} onClick={() => { if (line.of) open(line.of, at()); }}><Icon name={at().icon} /></button>}</Show></div>}</For>}>
+      <Show when={note()} fallback={<><Show when={later() && GROUPS[chosen()]}>{(g) => <div class="nw-text"><h3>{g().name}</h3><Update done={p.done} /></div>}</Show><For each={shown()}>{(line) => <div class="nw-line"><span><Words of={line.words} /></span>
+        <Show when={later() ? undefined : placeOf(line.of)}>{(at) => <button class="dl-ib nw-ib" data-tip={"Open " + at().name} aria-label={"Open " + at().name} onClick={() => { if (line.of) open(line.of, at()); }}><Icon name={at().icon} /></button>}</Show></div>}</For></>}>
         {(n) => <div class="nw-text"><h3><Words of={n().title} /></h3>
-          <Show when={placeOf(n())}>{(at) => <button class="nw-go" aria-describedby="nwWords" aria-keyshortcuts={at().act ? capOf(at().act ?? "", MAC).replaceAll(" ", "+") : undefined} onClick={press}><Icon name={at().icon} />Open {at().name}
+          <Show when={later()}><Update done={p.done} /></Show>
+          <Show when={later() ? undefined : placeOf(n())}>{(at) => <button class="nw-go" aria-describedby="nwWords" aria-keyshortcuts={at().act ? capOf(at().act ?? "", MAC).replaceAll(" ", "+") : undefined} onClick={press}><Icon name={at().icon} />Open {at().name}
             <Show when={at().act}>{(act) => <Keycap keys={capOf(act(), MAC)} />}</Show></button>}</Show>
-          <Show when={commandOf(n())}>{(line) => <button class="nw-go plain" aria-describedby="nwWords" data-tip={copied() ? "Copied" : "Copy"} aria-label={"Copy " + line()} onClick={press}><code>{line()}</code><Icon name={copied() ? "tick" : "copy"} /></button>}</Show>
+          <Show when={later() ? "" : commandOf(n())}>{(line) => <button class="nw-go plain" aria-describedby="nwWords" data-tip={copied() ? "Copied" : "Copy"} aria-label={"Copy " + line()} onClick={press}><code>{line()}</code><Icon name={copied() ? "tick" : "copy"} /></button>}</Show>
           <div id="nwWords"><For each={shown()}>{(line) => <p class={{ point: !line.lead }}><Words of={line.words} /></p>}</For></div></div>}
       </Show>
       <Show when={shown().length < lines().length}><More from={first()} to={first() + shown().length} of={lines().length} go={(next) => { setFirst(next); flush(); fit(); }} /></Show>
@@ -148,7 +158,33 @@ const Box = (p: { its: News; done: (go: (() => void) | null) => void }): JSX.Ele
   </div>;
 };
 
-export async function openNews(): Promise<void> {
+/** Of the newer version that a notice offers. Its words may take a moment, or not come: Update is there from the start. */
+const Ahead = (p: { version: string; done: Done }): JSX.Element => {
+  const [got, setGot] = createSignal<(News & { why?: string }) | null>(null);
+  onSettled(() => {
+    let here = true;
+    void ask<News>({ type: "news", out: true }).then((its) => {
+      if (!here) return;
+      if (!its.why) { setOpened(its.opened); choose(rowsOf(its)[0] ?? ""); }
+      setGot(its); flush();
+    });
+    return () => { here = false; };
+  });
+  return <Show when={got()?.why ? null : got()} fallback={<div class="nw-box" role="dialog" aria-modal="true" aria-label="What's new" tabindex="-1" autofocus>
+    <div class="nw-list" /><Head name="What's new" small={<>{p.version} · <Later /></>} page={got()?.page ?? ""} done={p.done} lead={<i class="nw-ib nw-ph" />} />
+    <div class="nw-main"><div class="nw-text"><h3>mentat {p.version}</h3><Update done={p.done} /><div id="nwWords" role="status">{got()?.why ?? <span class="nw-wait">Getting its notes</span>}</div></div></div></div>}>
+    {(its) => <Box its={its()} done={p.done} />}</Show>;
+};
+
+/** out: the version of a newer mentat, else what is new in this one. */
+export async function openNews(out = ""): Promise<void> {
+  if (out) {
+    view(""); choose(""); flush();
+    const go = await show<() => void>((done) => <Ahead version={out} done={done} />);
+    view(""); choose(""); flush();
+    go?.();
+    return;
+  }
   const got = await ask<News>({ type: "news" });
   if (!got.notes?.length && !got.versions?.length) { notice({ notice: "news", level: "warn", text: "Only a released mentat says what's new in it." }); return; }
   setOpened(got.opened);

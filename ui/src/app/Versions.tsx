@@ -5,7 +5,7 @@ import { createSignal, flush, For, Show } from "solid-js";
 import { Filter, type Rows, useRows } from "./dialogList";
 
 export interface Note { topic: string; kind: string; top: boolean; title: string; text: string; points: string[]; where: string; film?: number }  // film: its seconds
-export interface Release { version: string; date: string; security: boolean; notes: Note[]; about?: string }  // about: all of it in one line
+export interface Release { version: string; date: string; security: boolean; notes: Note[]; about?: string; later?: boolean }  // about: all of it in one line. later: not installed yet
 
 const CODE = /(?<![^\s(])`([^`]+)`/;  // not the key in Ctrl+`
 /** Every second part is code. */

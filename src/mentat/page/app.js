@@ -4740,14 +4740,8 @@
           },
           children: (l) => (() => {
             var _el$13 = _tmpl$54();
-            _el$13.addEventListener("click", () => {
-              const { to, press: press3 } = l();
-              if (to) window.mentatLink?.(to);
-              press3?.();
-            });
-            insert(_el$13, createComponent(Icon2, { get name() {
-              return l().to ? "out" : "gift";
-            } }));
+            _el$13.addEventListener("click", () => l().press());
+            insert(_el$13, createComponent(Icon2, { name: "gift" }));
             effect2(() => {
               return {
                 e: l().tip,
@@ -9947,21 +9941,31 @@
 
   // src/app/News.tsx
   var _tmpl$41 = /* @__PURE__ */ template(`<code>`);
-  var _tmpl$219 = /* @__PURE__ */ template(`<button class=nw-row><span></span><!>`);
-  var _tmpl$314 = /* @__PURE__ */ template(`<button class=nw-more>–<!> of <!><!>`);
-  var _tmpl$414 = /* @__PURE__ */ template(`<div class=nw-box role=dialog aria-modal=true aria-label="What's new"tabindex=-1><div class=nw-list><!><!><!><!><!></div><div class=nw-head><button class="dl-ib nw-ib nw-ph"data-tip="All of it"aria-label="All of it"></button><b></b><span class=nw-soft></span><button class="dl-ib nw-ib"data-tip=Close aria-label=Close></button></div><div class=nw-main><!><!><!><span class=nw-said role=status>`);
-  var _tmpl$511 = /* @__PURE__ */ template(`<i class=nw-was>`);
-  var _tmpl$610 = /* @__PURE__ */ template(`<span role=img aria-label=Opened>`);
-  var _tmpl$79 = /* @__PURE__ */ template(`<div class=nw-sep>`);
-  var _tmpl$86 = /* @__PURE__ */ template(`<em>`);
-  var _tmpl$96 = /* @__PURE__ */ template(`<div class=nw-all>`);
-  var _tmpl$104 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib"data-tip="Web page, for sharing"aria-label="Web page, for sharing">`);
-  var _tmpl$114 = /* @__PURE__ */ template(`<div class=nw-line><span>`);
-  var _tmpl$123 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib">`);
-  var _tmpl$133 = /* @__PURE__ */ template(`<div class=nw-text><h3></h3><!><div id=nwWords>`);
-  var _tmpl$142 = /* @__PURE__ */ template(`<button class=nw-go aria-describedby=nwWords>Open <!><!>`);
-  var _tmpl$152 = /* @__PURE__ */ template(`<button class="nw-go plain"aria-describedby=nwWords><code>`);
-  var _tmpl$162 = /* @__PURE__ */ template(`<p>`);
+  var _tmpl$219 = /* @__PURE__ */ template(`<div class=nw-head><b></b><span class=nw-soft></span><button class="dl-ib nw-ib"data-tip=Close aria-label=Close>`);
+  var _tmpl$314 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib"data-tip="Web page, for sharing"aria-label="Web page, for sharing">`);
+  var _tmpl$414 = /* @__PURE__ */ template(`<button class="nw-go wide">Update`);
+  var _tmpl$511 = /* @__PURE__ */ template(`<span class=nw-day> yet`);
+  var _tmpl$610 = /* @__PURE__ */ template(`<button class=nw-row><span></span><!>`);
+  var _tmpl$79 = /* @__PURE__ */ template(`<button class=nw-more>–<!> of <!><!>`);
+  var _tmpl$86 = /* @__PURE__ */ template(`<div class=nw-box role=dialog aria-modal=true aria-label="What's new"tabindex=-1><div class=nw-list><!><!><!><!><!></div><div class=nw-main><!><!><!><span class=nw-said role=status>`);
+  var _tmpl$96 = /* @__PURE__ */ template(`<i class=nw-was>`);
+  var _tmpl$104 = /* @__PURE__ */ template(`<span role=img aria-label=Opened>`);
+  var _tmpl$114 = /* @__PURE__ */ template(`<div class=nw-sep>`);
+  var _tmpl$123 = /* @__PURE__ */ template(`<em>`);
+  var _tmpl$133 = /* @__PURE__ */ template(`<div class=nw-all>`);
+  var _tmpl$142 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib nw-ph"data-tip="All of it"aria-label="All of it">`);
+  var _tmpl$152 = /* @__PURE__ */ template(`<span>since <!><!>`);
+  var _tmpl$162 = /* @__PURE__ */ template(`<span> · `);
+  var _tmpl$172 = /* @__PURE__ */ template(`<div class=nw-text><h3>`);
+  var _tmpl$182 = /* @__PURE__ */ template(`<div class=nw-line><span>`);
+  var _tmpl$192 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib">`);
+  var _tmpl$202 = /* @__PURE__ */ template(`<div class=nw-text><h3></h3><!><!><div id=nwWords>`);
+  var _tmpl$2110 = /* @__PURE__ */ template(`<button class=nw-go aria-describedby=nwWords>Open <!><!>`);
+  var _tmpl$222 = /* @__PURE__ */ template(`<button class="nw-go plain"aria-describedby=nwWords><code>`);
+  var _tmpl$232 = /* @__PURE__ */ template(`<p>`);
+  var _tmpl$242 = /* @__PURE__ */ template(`<div class=nw-box role=dialog aria-modal=true aria-label="What's new"tabindex=-1 autofocus><div class=nw-list></div><div class=nw-main><div class=nw-text><h3>mentat </h3><div id=nwWords role=status>`);
+  var _tmpl$252 = /* @__PURE__ */ template(`<i class="nw-ib nw-ph">`);
+  var _tmpl$262 = /* @__PURE__ */ template(`<span class=nw-wait>Getting its notes`);
   var FIXES = "/fixes";
   var KNOW = "/know";
   var ALL2 = "/all";
@@ -10009,10 +10013,50 @@
     ...Object.keys(GROUPS).filter((id) => groupOf(news3, id).length || id === FIXES && news3.security),
     ...(its3.versions?.length ?? 0) > 1 ? [ALL2] : []
   ];
+  var Head = (p) => (() => {
+    var _el$2 = _tmpl$219();
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.nextSibling;
+    var _el$5 = _el$4.nextSibling;
+    insert(_el$2, () => {
+      return p.lead;
+    }, _el$3);
+    insert(_el$3, () => {
+      return p.name;
+    });
+    insert(_el$4, () => {
+      return p.small;
+    });
+    insert(_el$2, (() => {
+      var _c$ = memo(() => {
+        return !!p.page;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$6 = _tmpl$314();
+          _el$6.addEventListener("click", () => window.mentatLink?.(p.page));
+          insert(_el$6, createComponent(Icon2, { name: "out" }));
+          return _el$6;
+        })() : void 0;
+      };
+    })(), _el$5);
+    _el$5.addEventListener("click", () => p.done(null));
+    insert(_el$5, createComponent(Icon2, { name: "close" }));
+    return _el$2;
+  })();
+  var Update = (p) => (() => {
+    var _el$7 = _tmpl$414();
+    var _el$8 = _el$7.firstChild;
+    _el$7.addEventListener("click", () => p.done(() => post({ type: "update" })));
+    insert(_el$7, createComponent(Icon2, { name: "download" }), _el$8);
+    return _el$7;
+  })();
+  var Later = () => ["not installed", _tmpl$511()];
   var Box = (p) => {
     let box5, list4, main;
     const its3 = untrack(() => p.its), past2 = useVersions(its3.versions ?? []), all2 = () => chosen() === ALL2;
     const news3 = createMemo2(() => nowOf(its3)), fresh3 = createMemo2(() => freshOf(news3())), rows2 = createMemo2(() => rowsOf2(its3)), group = (id) => groupOf(news3(), id);
+    const later = () => news3().later === true;
     const note = () => fresh3().find((n2) => n2.topic === chosen());
     const page3 = () => all2() || viewed() ? its3.page.replace(/[^/]+\/$/, all2() ? "" : viewed() + "/") : its3.page;
     const [listed2, setListed] = createSignal2(false), [copied2, setCopied2] = createSignal2("");
@@ -10057,7 +10101,7 @@
     const land3 = () => {
       const row2 = box5?.querySelector('.nw-row[aria-current="true"]'), go2 = box5?.querySelector(".nw-go");
       if (all2() && !row2?.checkVisibility()) find2();
-      else (row2?.checkVisibility() ? row2 : go2 ?? box5)?.focus();
+      else (row2?.checkVisibility() ? row2 : later() ? box5 : go2 ?? box5)?.focus();
     };
     const to = (id) => {
       choose(id);
@@ -10103,6 +10147,7 @@
     function press3() {
       const n2 = note(), place2 = placeOf(n2);
       if (all2()) find2();
+      else if (later()) box5?.querySelector(".nw-go")?.focus();
       else if (n2 && place2) open3(n2, place2);
       else if (n2 && commandOf(n2)) copy2(commandOf(n2));
     }
@@ -10139,7 +10184,7 @@
       e.stopPropagation();
     }
     byKey = (what) => {
-      if (placeOf(note())?.act === what) press3();
+      if (!later() && placeOf(note())?.act === what) press3();
     };
     onSettled(() => {
       queueMicrotask(() => {
@@ -10154,23 +10199,23 @@
       };
     });
     const Row3 = (r) => (() => {
-      var _el$2 = _tmpl$219();
-      var _el$3 = _el$2.firstChild;
-      var _el$4 = _el$3.nextSibling;
-      _el$2.addEventListener("click", () => {
+      var _el$10 = _tmpl$610();
+      var _el$11 = _el$10.firstChild;
+      var _el$12 = _el$11.nextSibling;
+      _el$10.addEventListener("click", () => {
         setListed(false);
         to(r.id);
         if (r.id === ALL2) find2();
       });
-      insert(_el$2, createComponent(Icon2, { get name() {
+      insert(_el$10, createComponent(Icon2, { get name() {
         return r.icon;
-      } }), _el$3);
-      insert(_el$3, () => {
+      } }), _el$11);
+      insert(_el$11, () => {
         return r.name;
       });
-      insert(_el$2, () => {
+      insert(_el$10, () => {
         return r.end;
-      }, _el$4);
+      }, _el$12);
       effect2(() => {
         return {
           e: !!(chosen() === r.id),
@@ -10179,65 +10224,60 @@
           o: chosen() === r.id ? "0" : "-1"
         };
       }, ({ e, t, a, o }, _p$) => {
-        e !== _p$?.e && _el$2.classList.toggle("on", e);
-        t !== _p$?.t && setAttribute(_el$2, "data-topic", t);
-        a !== _p$?.a && setAttribute(_el$2, "aria-current", a);
-        o !== _p$?.o && setAttribute(_el$2, "tabindex", o);
+        e !== _p$?.e && _el$10.classList.toggle("on", e);
+        t !== _p$?.t && setAttribute(_el$10, "data-topic", t);
+        a !== _p$?.a && setAttribute(_el$10, "aria-current", a);
+        o !== _p$?.o && setAttribute(_el$10, "tabindex", o);
       });
-      return _el$2;
+      return _el$10;
     })();
     const More2 = (m) => (() => {
-      var _el$5 = _tmpl$314();
-      var _el$6 = _el$5.firstChild;
-      var _el$7 = _el$6.nextSibling;
-      var _el$8 = _el$7.nextSibling;
-      var _el$9 = _el$8.nextSibling;
-      var _el$10 = _el$9.nextSibling;
-      _el$5.addEventListener("click", () => m.go(m.to < m.of ? m.to : 0));
-      insert(_el$5, () => {
+      var _el$13 = _tmpl$79();
+      var _el$14 = _el$13.firstChild;
+      var _el$15 = _el$14.nextSibling;
+      var _el$16 = _el$15.nextSibling;
+      var _el$17 = _el$16.nextSibling;
+      var _el$18 = _el$17.nextSibling;
+      _el$13.addEventListener("click", () => m.go(m.to < m.of ? m.to : 0));
+      insert(_el$13, () => {
         return m.from + 1;
-      }, _el$6);
-      insert(_el$5, () => {
+      }, _el$14);
+      insert(_el$13, () => {
         return m.to;
-      }, _el$7);
-      insert(_el$5, () => {
+      }, _el$15);
+      insert(_el$13, () => {
         return m.of;
-      }, _el$9);
-      insert(_el$5, createComponent(Icon2, { name: "back" }), _el$10);
+      }, _el$17);
+      insert(_el$13, createComponent(Icon2, { name: "back" }), _el$18);
       effect2(() => `${m.from + 1} to ${m.to} of ${m.of}: show the next ones`, (_v$, _$p) => {
-        _v$ !== _$p && setAttribute(_el$5, "aria-label", _v$);
+        _v$ !== _$p && setAttribute(_el$13, "aria-label", _v$);
       });
-      return _el$5;
+      return _el$13;
     })();
-    var _el$11 = _tmpl$414();
-    var _el$12 = _el$11.firstChild;
-    var _el$13 = _el$12.firstChild;
-    var _el$14 = _el$13.nextSibling;
-    var _el$15 = _el$14.nextSibling;
-    var _el$16 = _el$15.nextSibling;
-    var _el$17 = _el$16.nextSibling;
-    var _el$18 = _el$12.nextSibling;
-    var _el$19 = _el$18.firstChild;
-    var _el$20 = _el$19.nextSibling;
-    var _el$21 = _el$20.nextSibling;
+    var _el$19 = _tmpl$86();
+    var _el$20 = _el$19.firstChild;
+    var _el$21 = _el$20.firstChild;
     var _el$22 = _el$21.nextSibling;
-    var _el$23 = _el$18.nextSibling;
-    var _el$24 = _el$23.firstChild;
+    var _el$23 = _el$22.nextSibling;
+    var _el$24 = _el$23.nextSibling;
     var _el$25 = _el$24.nextSibling;
-    var _el$26 = _el$25.nextSibling;
-    var _el$27 = _el$26.nextSibling;
-    _el$11.addEventListener("keydown", key3);
+    var _el$26 = _el$20.nextSibling;
+    var _el$27 = _el$26.firstChild;
+    var _el$28 = _el$27.nextSibling;
+    var _el$29 = _el$28.nextSibling;
+    var _el$30 = _el$29.nextSibling;
+    _el$19.addEventListener("keydown", key3);
     ref(() => {
       return (el) => {
         box5 = el;
       };
-    }, _el$11);
+    }, _el$19);
     ref(() => {
       return (el) => {
         list4 = el;
       };
-    }, _el$12);
-    insert(_el$12, createComponent(For, {
+    }, _el$20);
+    insert(_el$20, createComponent(For, {
       get each() {
         return fresh3().slice(from4(), from4() + room3());
       },
@@ -10252,29 +10292,29 @@
           return plain(n2.title);
         },
         get end() {
-          var _el$28 = _tmpl$511();
-          insert(_el$28, (() => {
-            var _c$8 = memo(() => {
-              return !!opened().includes(n2.topic);
+          var _el$31 = _tmpl$96();
+          insert(_el$31, (() => {
+            var _c$7 = memo(() => {
+              return !!(!later() && opened().includes(n2.topic));
             });
             return () => {
-              return _c$8() ? (() => {
-                var _el$29 = _tmpl$610();
-                insert(_el$29, createComponent(Icon2, { name: "tick" }));
-                return _el$29;
+              return _c$7() ? (() => {
+                var _el$32 = _tmpl$104();
+                insert(_el$32, createComponent(Icon2, { name: "tick" }));
+                return _el$32;
               })() : void 0;
             };
           })());
-          return _el$28;
+          return _el$31;
         }
       })
-    }), _el$13);
-    insert(_el$12, (() => {
-      var _c$ = memo(() => {
+    }), _el$21);
+    insert(_el$20, (() => {
+      var _c$2 = memo(() => {
         return room3() < fresh3().length;
       });
       return () => {
-        return _c$() ? createComponent(More2, {
+        return _c$2() ? createComponent(More2, {
           get from() {
             return from4();
           },
@@ -10290,16 +10330,16 @@
           }
         }) : void 0;
       };
-    })(), _el$14);
-    insert(_el$12, (() => {
-      var _c$2 = memo(() => {
+    })(), _el$22);
+    insert(_el$20, (() => {
+      var _c$3 = memo(() => {
         return !!(fresh3().length && rows2().some((id) => GROUPS[id]));
       });
       return () => {
-        return _c$2() ? _tmpl$79() : void 0;
+        return _c$3() ? _tmpl$114() : void 0;
       };
-    })(), _el$15);
-    insert(_el$12, createComponent(For, {
+    })(), _el$23);
+    insert(_el$20, createComponent(For, {
       get each() {
         return rows2().filter((id) => GROUPS[id]);
       },
@@ -10312,107 +10352,171 @@
           return GROUPS[id].name;
         },
         get end() {
-          var _el$31 = _tmpl$86();
-          insert(_el$31, () => {
+          var _el$34 = _tmpl$123();
+          insert(_el$34, () => {
             return group(id).length || "";
           });
-          return _el$31;
+          return _el$34;
         }
       })
-    }), _el$16);
-    insert(_el$12, (() => {
-      var _c$3 = memo(() => {
+    }), _el$24);
+    insert(_el$20, (() => {
+      var _c$4 = memo(() => {
         return !!rows2().includes(ALL2);
       });
       return () => {
-        return _c$3() ? (() => {
-          var _el$32 = _tmpl$96();
-          insert(_el$32, createComponent(Row3, {
+        return _c$4() ? (() => {
+          var _el$35 = _tmpl$133();
+          insert(_el$35, createComponent(Row3, {
             id: ALL2,
             icon: "list",
             name: "All versions"
           }));
-          return _el$32;
+          return _el$35;
         })() : void 0;
       };
-    })(), _el$17);
-    _el$19.addEventListener("click", () => {
-      setListed(!listed2());
-      flush();
-      fit2();
-      land3();
-    });
-    insert(_el$19, createComponent(Icon2, { name: "list" }));
-    insert(_el$20, () => {
-      return all2() ? "All versions" : "What's new";
-    });
-    insert(_el$21, (() => {
-      var _c$4 = memo(() => {
-        return !!all2();
-      });
-      return () => {
-        return _c$4() ? "" : memo(() => {
-          return !!(!viewed() && its3.since);
-        })() ? `since ${its3.since}` : `${news3().version} · ${day(news3().date, "long")}`;
-      };
-    })());
-    insert(_el$18, (() => {
-      var _c$5 = memo(() => {
-        return !!its3.page;
-      });
-      return () => {
-        return _c$5() ? (() => {
-          var _el$33 = _tmpl$104();
-          _el$33.addEventListener("click", () => window.mentatLink?.(page3()));
-          insert(_el$33, createComponent(Icon2, { name: "out" }));
-          return _el$33;
-        })() : void 0;
-      };
-    })(), _el$22);
-    _el$22.addEventListener("click", () => p.done(null));
-    insert(_el$22, createComponent(Icon2, { name: "close" }));
+    })(), _el$25);
+    insert(_el$19, createComponent(Head, {
+      get name() {
+        return all2() ? "All versions" : "What's new";
+      },
+      get page() {
+        return memo(() => {
+          return !!its3.page;
+        })() ? page3() : its3.page;
+      },
+      get done() {
+        return p.done;
+      },
+      get lead() {
+        var _el$36 = _tmpl$142();
+        _el$36.addEventListener("click", () => {
+          setListed(!listed2());
+          flush();
+          fit2();
+          land3();
+        });
+        insert(_el$36, createComponent(Icon2, { name: "list" }));
+        effect2(() => listed2() ? "true" : "false", (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$36, "aria-expanded", _v$);
+        });
+        return _el$36;
+      },
+      get small() {
+        return createComponent(Show, {
+          get when() {
+            return !all2();
+          },
+          get children() {
+            return [memo(() => {
+              return memo(() => {
+                return !!(!viewed() && its3.since);
+              })() ? (() => {
+                var _el$37 = _tmpl$152();
+                var _el$38 = _el$37.firstChild;
+                var _el$39 = _el$38.nextSibling;
+                var _el$40 = _el$39.nextSibling;
+                insert(_el$37, () => {
+                  return its3.since;
+                }, _el$39);
+                insert(_el$37, () => {
+                  return later() ? " · " : "";
+                }, _el$40);
+                effect2(() => !!later(), (_v$, _$p) => {
+                  _v$ !== _$p && _el$37.classList.toggle("nw-day", _v$);
+                });
+                return _el$37;
+              })() : [
+                memo(() => {
+                  return news3().version;
+                }),
+                (() => {
+                  var _el$41 = _tmpl$162();
+                  insert(_el$41, () => {
+                    return day(news3().date, "long");
+                  }, null);
+                  effect2(() => !!later(), (_v$, _$p) => {
+                    _v$ !== _$p && _el$41.classList.toggle("nw-day", _v$);
+                  });
+                  return _el$41;
+                })(),
+                memo(() => {
+                  return later() ? " · " : "";
+                })
+              ];
+            }), createComponent(Show, {
+              get when() {
+                return later();
+              },
+              get children() {
+                return createComponent(Later, {});
+              }
+            })];
+          }
+        });
+      }
+    }), _el$26);
     ref(() => {
       return (el) => {
         main = el;
       };
-    }, _el$23);
-    insert(_el$23, (() => {
-      var _c$6 = memo(() => {
+    }, _el$26);
+    insert(_el$26, (() => {
+      var _c$5 = memo(() => {
         return !!all2();
       });
       return () => {
-        return _c$6() ? createComponent(Versions, {
+        return _c$5() ? createComponent(Versions, {
           its: past2,
           take: openAt,
           more: More2
         }) : void 0;
       };
-    })(), _el$24);
-    insert(_el$23, createComponent(Show, {
+    })(), _el$27);
+    insert(_el$26, createComponent(Show, {
       get when() {
         return note();
       },
       get fallback() {
-        return createComponent(For, {
+        return [createComponent(Show, {
+          get when() {
+            return memo(() => {
+              return !!later();
+            })() ? GROUPS[chosen()] : later();
+          },
+          children: (g) => (() => {
+            var _el$43 = _tmpl$172();
+            var _el$44 = _el$43.firstChild;
+            insert(_el$44, () => {
+              return g().name;
+            });
+            insert(_el$43, createComponent(Update, { get done() {
+              return p.done;
+            } }), null);
+            return _el$43;
+          })()
+        }), createComponent(For, {
           get each() {
             return shown5();
           },
           children: (line) => (() => {
-            var _el$34 = _tmpl$114();
-            var _el$35 = _el$34.firstChild;
-            insert(_el$35, createComponent(Words, { get of() {
+            var _el$45 = _tmpl$182();
+            var _el$46 = _el$45.firstChild;
+            insert(_el$46, createComponent(Words, { get of() {
               return line.words;
             } }));
-            insert(_el$34, createComponent(Show, {
+            insert(_el$45, createComponent(Show, {
               get when() {
-                return placeOf(line.of);
+                return memo(() => {
+                  return !!later();
+                })() ? void 0 : placeOf(line.of);
               },
               children: (at4) => (() => {
-                var _el$36 = _tmpl$123();
-                _el$36.addEventListener("click", () => {
+                var _el$47 = _tmpl$192();
+                _el$47.addEventListener("click", () => {
                   if (line.of) open3(line.of, at4());
                 });
-                insert(_el$36, createComponent(Icon2, { get name() {
+                insert(_el$47, createComponent(Icon2, { get name() {
                   return at4().icon;
                 } }));
                 effect2(() => {
@@ -10421,64 +10525,79 @@
                     t: "Open " + at4().name
                   };
                 }, ({ e, t }, _p$) => {
-                  e !== _p$?.e && setAttribute(_el$36, "data-tip", e);
-                  t !== _p$?.t && setAttribute(_el$36, "aria-label", t);
+                  e !== _p$?.e && setAttribute(_el$47, "data-tip", e);
+                  t !== _p$?.t && setAttribute(_el$47, "aria-label", t);
                 });
-                return _el$36;
+                return _el$47;
               })()
             }), null);
-            return _el$34;
+            return _el$45;
           })()
-        });
+        })];
       },
       children: (n2) => (() => {
-        var _el$37 = _tmpl$133();
-        var _el$38 = _el$37.firstChild;
-        var _el$39 = _el$38.nextSibling;
-        var _el$40 = _el$39.nextSibling;
-        insert(_el$38, createComponent(Words, { get of() {
+        var _el$48 = _tmpl$202();
+        var _el$49 = _el$48.firstChild;
+        var _el$50 = _el$49.nextSibling;
+        var _el$51 = _el$50.nextSibling;
+        var _el$52 = _el$51.nextSibling;
+        insert(_el$49, createComponent(Words, { get of() {
           return n2().title;
         } }));
-        insert(_el$37, createComponent(Show, {
+        insert(_el$48, (() => {
+          var _c$8 = memo(() => {
+            return !!later();
+          });
+          return () => {
+            return _c$8() ? createComponent(Update, { get done() {
+              return p.done;
+            } }) : void 0;
+          };
+        })(), _el$50);
+        insert(_el$48, createComponent(Show, {
           get when() {
-            return placeOf(n2());
+            return memo(() => {
+              return !!later();
+            })() ? void 0 : placeOf(n2());
           },
           children: (at4) => (() => {
-            var _el$41 = _tmpl$142();
-            var _el$42 = _el$41.firstChild;
-            var _el$43 = _el$42.nextSibling;
-            var _el$44 = _el$43.nextSibling;
-            _el$41.addEventListener("click", press3);
-            insert(_el$41, createComponent(Icon2, { get name() {
+            var _el$53 = _tmpl$2110();
+            var _el$54 = _el$53.firstChild;
+            var _el$55 = _el$54.nextSibling;
+            var _el$56 = _el$55.nextSibling;
+            _el$53.addEventListener("click", press3);
+            insert(_el$53, createComponent(Icon2, { get name() {
               return at4().icon;
-            } }), _el$42);
-            insert(_el$41, () => {
+            } }), _el$54);
+            insert(_el$53, () => {
               return at4().name;
-            }, _el$43);
-            insert(_el$41, createComponent(Show, {
+            }, _el$55);
+            insert(_el$53, createComponent(Show, {
               get when() {
                 return at4().act;
               },
               children: (act2) => createComponent(Keycap, { get keys() {
                 return capOf(act2(), MAC);
               } })
-            }), _el$44);
+            }), _el$56);
             effect2(() => at4().act ? capOf(at4().act ?? "", MAC).replaceAll(" ", "+") : void 0, (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$41, "aria-keyshortcuts", _v$);
+              _v$ !== _$p && setAttribute(_el$53, "aria-keyshortcuts", _v$);
             });
-            return _el$41;
+            return _el$53;
           })()
-        }), _el$39);
-        insert(_el$37, createComponent(Show, {
+        }), _el$51);
+        insert(_el$48, createComponent(Show, {
           get when() {
-            return commandOf(n2());
+            return memo(() => {
+              return !!later();
+            })() ? "" : commandOf(n2());
           },
           children: (line) => (() => {
-            var _el$45 = _tmpl$152();
-            var _el$46 = _el$45.firstChild;
-            _el$45.addEventListener("click", press3);
-            insert(_el$46, line);
-            insert(_el$45, createComponent(Icon2, { get name() {
+            var _el$57 = _tmpl$222();
+            var _el$58 = _el$57.firstChild;
+            _el$57.addEventListener("click", press3);
+            insert(_el$58, line);
+            insert(_el$57, createComponent(Icon2, { get name() {
               return copied2() ? "tick" : "copy";
             } }), null);
             effect2(() => {
@@ -10487,36 +10606,36 @@
                 t: "Copy " + line()
               };
             }, ({ e, t }, _p$) => {
-              e !== _p$?.e && setAttribute(_el$45, "data-tip", e);
-              t !== _p$?.t && setAttribute(_el$45, "aria-label", t);
+              e !== _p$?.e && setAttribute(_el$57, "data-tip", e);
+              t !== _p$?.t && setAttribute(_el$57, "aria-label", t);
             });
-            return _el$45;
+            return _el$57;
           })()
-        }), _el$40);
-        insert(_el$40, createComponent(For, {
+        }), _el$52);
+        insert(_el$52, createComponent(For, {
           get each() {
             return shown5();
           },
           children: (line) => (() => {
-            var _el$47 = _tmpl$162();
-            insert(_el$47, createComponent(Words, { get of() {
+            var _el$59 = _tmpl$232();
+            insert(_el$59, createComponent(Words, { get of() {
               return line.words;
             } }));
             effect2(() => !line.lead, (_v$, _$p) => {
-              _v$ !== _$p && _el$47.classList.toggle("point", _v$);
+              _v$ !== _$p && _el$59.classList.toggle("point", _v$);
             });
-            return _el$47;
+            return _el$59;
           })()
         }));
-        return _el$37;
+        return _el$48;
       })()
-    }), _el$25);
-    insert(_el$23, (() => {
-      var _c$7 = memo(() => {
+    }), _el$28);
+    insert(_el$26, (() => {
+      var _c$6 = memo(() => {
         return shown5().length < lines3().length;
       });
       return () => {
-        return _c$7() ? createComponent(More2, {
+        return _c$6() ? createComponent(More2, {
           get from() {
             return first3();
           },
@@ -10533,8 +10652,8 @@
           }
         }) : void 0;
       };
-    })(), _el$26);
-    insert(_el$23, createComponent(Show, {
+    })(), _el$29);
+    insert(_el$26, createComponent(Show, {
       get when() {
         return memo(() => {
           return !!note()?.film;
@@ -10548,24 +10667,111 @@
         },
         ready: fit2
       })
-    }), _el$27);
-    insert(_el$27, () => {
+    }), _el$30);
+    insert(_el$30, () => {
       return copied2() ? "Copied" : "";
     });
     effect2(() => {
       return {
         e: !!listed2(),
-        t: !!(room3() < fresh3().length),
-        a: listed2() ? "true" : "false"
+        t: !!(room3() < fresh3().length)
       };
-    }, ({ e, t, a }, _p$) => {
-      e !== _p$?.e && _el$11.classList.toggle("listed", e);
-      t !== _p$?.t && _el$12.classList.toggle("tight", t);
-      a !== _p$?.a && setAttribute(_el$19, "aria-expanded", a);
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && _el$19.classList.toggle("listed", e);
+      t !== _p$?.t && _el$20.classList.toggle("tight", t);
     });
-    return _el$11;
+    return _el$19;
   };
-  async function openNews() {
+  var Ahead = (p) => {
+    const [got2, setGot2] = createSignal2(null);
+    onSettled(() => {
+      let here2 = true;
+      void ask({
+        type: "news",
+        out: true
+      }).then((its3) => {
+        if (!here2) return;
+        if (!its3.why) {
+          setOpened(its3.opened);
+          choose(rowsOf2(its3)[0] ?? "");
+        }
+        setGot2(its3);
+        flush();
+      });
+      return () => {
+        here2 = false;
+      };
+    });
+    return createComponent(Show, {
+      get when() {
+        return memo(() => {
+          return !!got2()?.why;
+        })() ? null : got2();
+      },
+      get fallback() {
+        var _el$60 = _tmpl$242();
+        var _el$61 = _el$60.firstChild;
+        var _el$62 = _el$61.nextSibling;
+        var _el$63 = _el$62.firstChild;
+        var _el$64 = _el$63.firstChild;
+        var _el$66 = _el$64.nextSibling;
+        insert(_el$60, createComponent(Head, {
+          name: "What's new",
+          get small() {
+            return [
+              memo(() => {
+                return p.version;
+              }),
+              " · ",
+              createComponent(Later, {})
+            ];
+          },
+          get page() {
+            return got2()?.page ?? "";
+          },
+          get done() {
+            return p.done;
+          },
+          get lead() {
+            return _tmpl$252();
+          }
+        }), _el$62);
+        insert(_el$64, () => {
+          return p.version;
+        }, null);
+        insert(_el$63, createComponent(Update, { get done() {
+          return p.done;
+        } }), _el$66);
+        insert(_el$66, () => {
+          return got2()?.why ?? _tmpl$262();
+        });
+        return _el$60;
+      },
+      children: (its3) => createComponent(Box, {
+        get its() {
+          return its3();
+        },
+        get done() {
+          return p.done;
+        }
+      })
+    });
+  };
+  async function openNews(out = "") {
+    if (out) {
+      view("");
+      choose("");
+      flush();
+      const go3 = await show4((done) => createComponent(Ahead, {
+        version: out,
+        done
+      }));
+      view("");
+      choose("");
+      flush();
+      go3?.();
+      return;
+    }
     const got2 = await ask({ type: "news" });
     if (!got2.notes?.length && !got2.versions?.length) {
       notice({
@@ -10717,6 +10923,7 @@
     });
     hear("notice", (m) => {
       if (typeof m.notice !== "string") return;
+      const out = typeof m.out === "string" ? m.out : "";
       notice({
         notice: m.notice,
         text: typeof m.text === "string" ? m.text : "",
@@ -10731,7 +10938,7 @@
             name: m.get
           })
         } } : {},
-        ...typeof m.out === "string" && m.out.startsWith("https://") ? {
+        ...out ? {
           act: {
             label: "Update",
             icon: "download",
@@ -10740,7 +10947,7 @@
           },
           link: {
             tip: "What's new",
-            to: m.out
+            press: () => void openNews(out)
           },
           closed: () => post({ type: "update_later" })
         } : {},

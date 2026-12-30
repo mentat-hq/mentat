@@ -17,6 +17,7 @@ mentat web --boot on|off   start the page with the computer, or no longer
 mentat update              update to the newest release (`mentat try main` runs the newest code beside it)
 mentat update --notes      say what's new since the version you had, as What's new on the page
 mentat update --notes all|VERSION|WORDS   list all versions, show an older one, or find the versions that say WORDS
+                           VERSION can be a newer one that mentat says is out
 mentat update --back       go back to the release that was here before the last update
 mentat models              tiers, what fits, what's downloaded
 mentat demo [--reset|--check]   open a small shop with three bugs to try the agent on; --check: which are fixed
