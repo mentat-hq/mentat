@@ -21,6 +21,10 @@ def probe(model: str, timeout: float = 600) -> str:
     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as resp:
         t = json.loads(resp.read()).get("timings") or {}
     draft = f", drafted {t['draft_n_accepted']}/{t['draft_n']} accepted" if t.get("draft_n") else ""
+    # Counting is easy to guess ahead, and how much gets guessed differs from call to call. Rounds a second don't: on each of three
+    # cards they stayed within 5% while tokens/s went from 58 to 73 (Dec 28 2026). So they say how fast the machine is.
+    rounds = (t.get("predicted_n") or 0) - (t.get("draft_n_accepted") or 0)
+    draft += f", pace {rounds / t['predicted_ms'] * 1000:.2f} rounds/s" if t.get("predicted_ms") and rounds > 0 else ""
     return (f"llama.cpp {model}: first call {time.time() - t0:.1f} s (load included), "
             f"prompt eval rate {float(t.get('prompt_per_second') or 0):.1f} tokens/s, "
             f"eval rate {float(t.get('predicted_per_second') or 0):.1f} tokens/s{draft}")
