@@ -7,6 +7,7 @@ import re
 import socket
 import subprocess
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -291,3 +292,46 @@ _TEXT = 'print("a (pass 5/9)")'
 def test_a_script_that_can_run_it_still_does(tmp_path, command):
     ui = _ui(tmp_path)
     assert "saved password" in approvals.hands_off_asks(ui, command) and "saved password" in approvals.always_ask_reason(command)
+
+
+_ODD = "print('it\\'s done')"  # a shell can't pair these quotes
+
+
+@pytest.mark.parametrize("command", [
+    f"python3 - <<'E'\n{_ODD}\nE\npass show db", f"python3 - <<'E'\n{_ODD}\nE\npass db/prod", f"cat > a.py <<'E'\n{_ODD}\nE\npython3 a.py && gh auth token",
+    "cat > a.txt <<'E'\nI don't know\nE\npass show db", "cat > a.txt <<'E'\nI don't know\nE\npass show db  # don't", "cat <<-E\n\tdon't\n\tE\nbash -c 'pass db/prod'",
+    "cat <<E\ndon't $(pass db/prod)\nE", "cat <<'A' <<'B'\ndon't\nA\n5\" wide\nB\npass show db", "echo $'it\\'s'; pass show db", "echo $'\\''; pass show db; echo $'\\''",
+    "bash <<'E'\npass show db\necho 'no end\nE", "pass show db\necho 'no end", "pass show db \\",
+    "bash -xc 'X=\"$(pass show db)\"'", "eval 'X=\"$(gh auth token)\"'", "a#;pass show db\na#;echo 'no end", "bash -c 'pass\tshow\tdb'",
+    *(f"cat <<{tag}\ndon't\n{end}\npass show db" for tag, end in (("!", "!"), ("@E", "@E"), ("E\\OF", "EOF"), ("'E'OF", "EOF"), ("$X", "$X"), ("E:F", "E:F"))),
+    'echo "$(pass show db)"', 'X="$(gh auth token)"', 'echo "a `pass db/prod` b"', "bash -c 'echo \"$(pass show db)\"'", 'curl -H "Authorization: Bearer $(pass db/prod)" localhost',
+    f"python3 - <<'E'\nimport keyring\n{_ODD}\nprint(keyring.get_password('a', 'b'))\nE", f"python3 - <<'E'\nimport os\n{_ODD}\nos.system('cd x; pass db/prod')\nE",
+    f"python3 - <<'E'\nimport os\n{_ODD}\nos.system(f'cd x; pass {{name}}')\nE", f"python3 - <<'E'\nimport os\n{_ODD}\nos.system(\"bash -c 'pass db/prod'\")\nE",
+    "node - <<'E'\nconsole.log('it\\'s'); require('child_process').execSync('cd x; pass db/prod')\nE"])
+def test_quotes_in_a_script_hide_nothing(tmp_path, command):
+    ui = _ui(tmp_path)
+    assert "saved password" in approvals.push_overwrites(command)
+    assert "saved password" in approvals.hands_off_asks(ui, command) and "saved password" in approvals.always_ask_reason(command)
+
+
+def test_nor_a_push_that_overwrites():
+    assert approvals.push_overwrites("cat > a.txt <<'E'\nI don't know\nE\ngit push --force origin main") == "force-pushes"
+
+
+@pytest.mark.parametrize("command", [f"python3 - <<'E'\n{code}\nE" for code in (
+    "print('it\\'s (pass 5/9)')", "print('it\\'s; pass 5/9')", "print(f'it\\'s; pass {n}')", "for node in x:\n    print('it\\'s', 'a; pass 5/9')\n    pass", "for node in x:\n    print('a; pass 5/9')")] + [
+    "cat > a.md <<'E'\nDon't do this:\npass show db\nE", "git commit -F - <<'E'\nDon't ask\npass rates are higher\nE", "echo $'it\\'s (pass 5/9)'", "git commit -m \"$(cat <<'E'\nDon't (pass 5/9)\nE\n)\"",
+    "python3 - <<'E'\nimport re\nprint(re.sub('a$', \"(pass 5/9)\", 'b'), 'it\\'s')\nE", "echo 'no end (pass 5/9)", "git commit -m \"fix (pass 5/9)\" -m 'don't break'",
+    "python3 -c \"print('it\\'s'); print('total (pass 5/9)')\"", "node -e \"console.log('it\\'s'); console.log('a; pass 5/9')\"",
+    *(f"{before}python3 - <<'E'{after}\nprint('it\\'s', \"tool A (pass 5/9)\")\nE\necho \"at $(date)\"" for before, after in (("", ""), ("git status && ", ""), ("", " | jq ."))),
+    "git commit -m 'use $(pass show db) here'", "python3 - <<'E'\nprint('it\\'s $(date) (pass 5/9)')\nE", 'X="$(date)" && echo "$X (pass 5/9)"', "python3 -c 'print(\"`x` (pass 5/9)\")'"])
+def test_quotes_that_do_not_pair_warn_of_nothing(tmp_path, command):
+    ui = _ui(tmp_path)
+    assert not approvals.push_overwrites(command) and "saved password" not in approvals.hands_off_asks(ui, command) + approvals.always_ask_reason(command)
+
+
+def test_a_long_text_that_cannot_be_read_stops_nothing():
+    for text in ("'" + "\\'" * 32000 + '"', "echo 'it" + ' {\\"a\\": \\"b\\"},' * 2000, "node -e '" + "a \\\\\"" * 9000, 'bash -c "' * 500, "cat <<\"\"" * 300, "eval '" * 501):
+        start = time.process_time()
+        approvals.push_overwrites(text)
+        assert time.process_time() - start < 3
