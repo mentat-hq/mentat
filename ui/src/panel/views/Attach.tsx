@@ -1,5 +1,6 @@
 import { render } from "@solidjs/web";
 import { createStore, flush, For } from "solid-js";
+import { BURST } from "../../shared/chat/icons";
 import { byId, watch } from "../../shared/dom";
 import type { Ev, Starter } from "../events";
 import { post } from "../host";
@@ -15,7 +16,7 @@ import { fitPop } from "./ModePop";
 // (repo) and ~/.mentat/starters/ (user), sent by the extension host. Order: pinned, repo, user, defaults; at most 8;
 // never reordered by use. Right-click hides one. Each starter also runs as /id in chat. ctx asks the host to add
 // context: "file" (active file), "problems" (VS Code diagnostics).
-const SPARK = '<path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2"/>';
+const SPARK = `<path d="${BURST}"/>`;
 const ICONS: Record<string, string> = {
   folder: '<path d="M2 3.5h4.5l1.5 1.5H14v7.5H2z"/>',
   file: '<path d="M4 2h5l3 3v9H4zM9 2v3h3"/>',

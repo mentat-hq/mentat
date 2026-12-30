@@ -23,13 +23,14 @@ function tree(what: "files" | "changes"): void {
   tell({ type: "left_open" });
   focusTree();
 }
-/** The left side, the chat and the column beside it, in turn. */
+/** The left side, the chat, the column beside it and the way back to What's new, in turn. */
 function part(): void {
   const column = page.contains("side-open") ? [...document.querySelectorAll<HTMLElement>(COLUMN)].find((el) => el.offsetWidth && (el.id === "fileView" || !page.contains("fv-open"))) : undefined;
   const stops: [boolean, () => void][] = [
     [inside(at("#left")), focusLeft], [inside(at("#log")) || inside(at(".composer-wrap")), toBox],
     ...(column && !(terminalOn() && !openPath()) ? [[inside(column) && !inTerminal(), () => { if (column.id === "fileView") focusFile(); else column.querySelector<HTMLElement>("button, [tabindex]")?.focus(); }] satisfies [boolean, () => void]] : []),
-    ...(terminalOn() ? [[inTerminal(), focusTerminal] satisfies [boolean, () => void]] : [])];
+    ...(terminalOn() ? [[inTerminal(), focusTerminal] satisfies [boolean, () => void]] : []),
+    ...(at("#notices .dn-news") ? [[inside(at("#notices")), () => at("#notices .dn-news")?.focus()] satisfies [boolean, () => void]] : [])];
   if (!at("#left")?.offsetWidth) stops.shift();
   stops[(stops.findIndex(([here]) => here) + 1) % stops.length]?.[1]();
 }

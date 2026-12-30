@@ -159,14 +159,15 @@ def test_after_an_update_the_page_says_so_until_that_was_closed(host, monkeypatc
     monkeypatch.setattr(updates, "news", lambda: NEWS)
     host.on_message({"type": "webview_ready"})
     until(lambda: notices(host, "now"))
-    assert notices(host, "now")[-1]["text"] == f"mentat is now {webengine.__version__} · 2 new" and notices(host, "now")[-1]["news"] is True
+    assert notices(host, "now")[-1]["text"] == f"2 new in mentat {webengine.__version__}" and notices(host, "now")[-1]["news"] is True
+    assert notices(host, "now")[-1]["tried"] is False
     host.on_message({"type": "update_seen"})
     until(lambda: notices(host, "now")[-1].get("gone"))
     host.engine.now()
     assert notices(host, "now")[-1].get("gone")
     monkeypatch.setattr(webengine, "__version__", "99.9")  # the next update
     host.engine.now()
-    assert notices(host, "now")[-1]["text"] == "mentat is now 99.9 · 2 new"
+    assert notices(host, "now")[-1]["text"] == "2 new in mentat 99.9"
 
 
 def test_what_is_new_opens_on_the_page_and_the_notice_stays_as_the_way_back(host, monkeypatch):  # noqa: F811
@@ -178,7 +179,7 @@ def test_what_is_new_opens_on_the_page_and_the_notice_stays_as_the_way_back(host
     own = {k: v for k, v in NEWS.items() if k != "older"} | {"version": webengine.__version__}
     assert got == {"type": "news", "id": "p1", **own, "since": "", "versions": [own, *NEWS["older"]], "page": "https://x/v1", "opened": []}
     host.engine.now()
-    assert not notices(host, "now")[-1].get("gone")
+    assert not notices(host, "now")[-1].get("gone") and notices(host, "now")[-1]["tried"] is True
     for topic in ("b", "nowhere", 7, "d"):
         host.on_message({"type": "news", "used": topic})
     until(lambda: sorted(host.state.names(webengine.OPENED)) == ["b", "d"])  # each message has a thread of its own

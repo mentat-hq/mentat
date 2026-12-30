@@ -7,10 +7,11 @@ import { createMemo, createSignal, flush, For, onSettled, Show, untrack } from "
 import { capOf } from "../shared/keys";
 import { Keycap, MAC } from "../shared/Keycap";
 import { notice, show } from "./Dialogs";
+import { tried } from "./dialogNotices";
 import { Icon } from "./dialogIcons";
 import { Film, fitFilm } from "./Film";
 import { ask, local, post } from "./host";
-import { EXACT, NOWHERE, type Place, PLACES, visit } from "./places";
+import { EXACT, home, NOWHERE, type Place, PLACES, visit } from "./places";
 import { day, type Note, plain, type Release, split, useVersions, Versions } from "./Versions";
 
 /** since: the version before, if releases were skipped: notes then has theirs too. versions: every one, this one first. */
@@ -37,6 +38,21 @@ const freshOf = (news: Release): Note[] => news.notes.filter((n) => n.kind === "
 const groupOf = (news: Release, id: string): Note[] => news.notes.filter((n) => GROUPS[id]?.kinds.includes(n.kind));
 const nowOf = (its: News): Release => its.versions?.find((v) => v.version === viewed()) ?? its;
 const rowsOf = (its: News, news = nowOf(its)): string[] => [...freshOf(news).map((n) => n.topic), ...Object.keys(GROUPS).filter((id) => groupOf(news, id).length || (id === FIXES && news.security)), ...((its.versions?.length ?? 0) > 1 ? [ALL] : [])];
+
+/** The box shrinks into what brings it back: the small sign in the corner, else its button on the left. Call what comes back once the box is gone. */
+function shrink(box: HTMLElement): () => void {
+  const from = box.getBoundingClientRect(), copy = box.cloneNode(true);
+  return () => {
+    const to = document.querySelector(tried() ? "#notices .dn-sign" : home())?.getBoundingClientRect();
+    if (!to?.width || matchMedia("(prefers-reduced-motion: reduce)").matches || !(copy instanceof HTMLElement)) return;
+    for (const el of copy.querySelectorAll("[id]")) el.removeAttribute("id");
+    copy.inert = true;
+    copy.classList.add("leaves");
+    Object.assign(copy.style, { left: from.left + "px", top: from.top + "px", width: from.width + "px", height: from.height + "px" });
+    document.getElementById("notices")?.append(copy);
+    copy.animate({ transform: ["none", `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width}, ${to.height / from.height})`], opacity: [1, 0.2] }, { duration: 180, easing: "ease-in" }).finished.finally(() => copy.remove());
+  };
+}
 
 type Done = (go: (() => void) | null) => void;
 const Head = (p: { name: string; small: JSX.Element; page: string; done: Done; lead?: JSX.Element }): JSX.Element =>
@@ -92,7 +108,8 @@ const Box = (p: { its: News; done: Done }): JSX.Element => {
   }
   const open = (n: Note, place: Place): void => {
     if (!opened().includes(n.topic)) { setOpened((all) => [...all, n.topic]); post({ type: "news", used: n.topic }); }
-    p.done(() => visit(place, EXACT[n.topic]));
+    const leave = box && shrink(box);
+    p.done(() => { visit(place, EXACT[n.topic]); leave?.(); });
   };
   const copy = (text: string): void => { void navigator.clipboard?.writeText(text).then(() => { setCopied(text); flush(); }, () => {}); };
   function press(): void {
@@ -131,7 +148,7 @@ const Box = (p: { its: News; done: Done }): JSX.Element => {
     <button class="nw-more" aria-label={`${m.from + 1} to ${m.to} of ${m.of}: show the next ones`} onClick={() => m.go(m.to < m.of ? m.to : 0)}>{m.from + 1}–{m.to} of {m.of}<Icon name="back" /></button>;
   return <div class={["nw-box", { listed: listed() }]} role="dialog" aria-modal="true" aria-label="What's new" tabindex="-1" ref={(el) => { box = el; }} onKeyDown={key}>
     <div class={["nw-list", { tight: room() < fresh().length }]} ref={(el) => { list = el; }}>
-      <For each={fresh().slice(from(), from() + room())}>{(n) => <Row id={n.topic} icon={placeOf(n)?.icon ?? NOWHERE[n.where] ?? "spark"} name={plain(n.title)}
+      <For each={fresh().slice(from(), from() + room())}>{(n) => <Row id={n.topic} icon={placeOf(n)?.icon ?? NOWHERE[n.where] ?? "tag"} name={plain(n.title)}
         end={<i class="nw-was"><Show when={!later() && opened().includes(n.topic)}><span role="img" aria-label="Opened"><Icon name="tick" /></span></Show></i>} />}</For>
       <Show when={room() < fresh().length}><More from={from()} to={Math.min(from() + room(), fresh().length)} of={fresh().length} go={(next) => { const n = fresh()[next]; if (n) to(n.topic); }} /></Show>
       <Show when={fresh().length && rows().some((id) => GROUPS[id])}><div class="nw-sep" /></Show>
@@ -197,9 +214,5 @@ export async function openNews(out = ""): Promise<void> {
   if (go) go(); else if (viewed() || chosen() === ALL) { view(""); choose(""); }  // the next time it says what's new again
 }
 export function mountNews(): void {
-  local("settings", ({ msg }) => {  // its row in Settings
-    if (typeof msg !== "object" || msg === null || !("action" in msg) || msg.action !== "news") return false;
-    void openNews();
-    return true;
-  });
+  local("open_news", () => void openNews());  // its button on the left (Left.tsx)
 }

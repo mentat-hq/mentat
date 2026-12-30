@@ -84,12 +84,11 @@ const Tabs = () => <For each={layout()}>{(sec) =>
     <Icon name={sec.id.slice(4)} /><span>{sec.title}</span>
   </button>}</For>;
 
-// Right end of the bar: Update and What's new, without a way through Build.
+// Right end of the bar: Update, without a way through Build.
 const BarBtn = (p: { id: string; icon: string; name: string; tip: string; onGo: () => void }) =>
   <button class="bar-btn" id={p.id} data-tip={p.tip} aria-label={p.tip} onClick={() => p.onGo()}><Icon name={p.icon} /><span>{p.name}</span></button>;
 const BarEnd = () => <Show when={layout().length}>
   <BarBtn id="navUpdate" icon="download" name="Update" tip="Update mentat" onGo={() => send({ type: "action", action: "update" })} />
-  <Show when={s.rows["info:version"]?.news}><BarBtn id="navNews" icon="gift" name="What's new" tip="What's new" onGo={() => send({ type: "action", action: "news" })} /></Show>
 </Show>;
 
 // Tabs: one section shows at a time and the last one is remembered, so a tab never scrolls (person, Dec 19).
