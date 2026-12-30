@@ -171,7 +171,7 @@ def _why(out: str, place: str, branch: str, hook: bool = True) -> str:
 
 
 # Only sentences of mentat's own: a project's check before a push can print anything.
-_BEHIND = "{place} has commits that you don't have. Pull them in your own terminal first"
+_BEHIND = "{place} has commits that you don't have. Run git pull first"
 _HOOK = "the project's own check before a push stopped it: {own} to see why"
 _SAYS = {r"\((?:non-fast-forward|fetch first)\)": _BEHIND,
          r"(?i)protected branch": "{place} protects the branch {branch}",

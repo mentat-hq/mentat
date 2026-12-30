@@ -417,6 +417,9 @@ def secret_name(name: str) -> bool:
     return is_env_file(Path(low)) or low in _SECRET_FILES or bool(_SECRET_NAMES.match(low) or _KEYS.fullmatch(low))
 
 
+DOOR = "mentat-git-"  # typedgit.py's socket, made for the sandbox. It comes and goes with the terminal, which must not end other commands
+
+
 def secrets_in(folder: Path, but: list[Path] = ()) -> list[Path] | None:
     """What stays hidden in an opened folder, however deep: files with passwords or keys, and sockets. Not in `but`, which
     are open anyway. None: too big to look through in time."""
@@ -438,7 +441,7 @@ def secrets_in(folder: Path, but: list[Path] = ()) -> list[Path] | None:
                                 todo.append(e.path)
                             elif e.name in (".venv", "venv") and os.path.isfile(env := os.path.join(e.path, ".env")):
                                 out.append(Path(env))
-                        elif secret_name(e.name) or not e.is_file() and stat.S_ISSOCK(e.stat().st_mode) and not tmp_socket(Path(e.path)):
+                        elif secret_name(e.name) or not e.is_file() and stat.S_ISSOCK(e.stat().st_mode) and not tmp_socket(Path(e.path)) and not e.name.startswith(DOOR):
                             out.append(Path(e.path))
                     except OSError:  # gone since, or not to be looked at: the others still count
                         continue

@@ -112,6 +112,12 @@ started (`envrc.py`). It doesn't see:
 `pr merge` too) when every remote is a repository you trust. A script can't call this, and push hooks still run in the sandbox: `signin.py`,
 `test_signin::test_only_to_remotes_that_the_person_trusts`, `::test_the_push_hook_runs_in_the_sandbox_and_can_stop_the_push`.
 
+**Git typed in the page's terminal.** For `git fetch` and `git pull` mentat downloads what is new with your sign-in, into an empty
+repository of its own: only from a trusted site, and from the address that the open project's remote had before the shell started. No
+setting, hook, submodule or filter of the project counts there. Taking the commits over and merging them happens in the sandbox. Any
+program in the sandbox can ask for such a download, but choose nothing else: `typedgit.py`, `test_typedgit::test_nothing_that_is_planted_in_the_project_runs_outside`,
+`::test_who_asks_chooses_only_from_what_there_is`.
+
 **Trusted sites.** Your project's git remotes are taken over once, the first time Hands-off starts there, for git and gh alone. Only you
 add others, and only for 10 minutes after you allow it: `sites.py`, `test_sites::test_nothing_is_added_until_the_person_allows_it`, `::test_it_ends_by_itself`.
 
