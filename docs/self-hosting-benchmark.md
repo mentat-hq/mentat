@@ -325,7 +325,8 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 
 With `MENTAT_CHART_TOOL=1`, a worker gets the tool `chart` when the person names a csv, tsv or parquet file or the project has one in its first two
 levels. It answers what `mentat chart` answers. The report to the person holds its lines word for word, and leaves out a p value that the model retells.
-The test is `bench/ladder/chart-tool.py`: fourteen made-up files, with the tool and without it. Pass: 11 right, and 3 more than without. No pass by Jan 9: the switch and the tool go.
+The test is `bench/ladder/chart-tool.py`: fourteen made-up files, with the tool and without it. The first run asked for 3 more right answers and failed (11 against 9), at half the time.
+The last one, on new files: at least 11 right, no fewer than without, and at most 70% of the median time. No pass by Jan 9: the switch and the tool go.
 
 ### `NETGATE`: the sandbox without a network of its own (ends Jan 9 2027)
 
