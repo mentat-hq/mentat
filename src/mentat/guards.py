@@ -75,3 +75,20 @@ def written(ws, name: str, since: float) -> bool:
         return True
     code, at = ws._git("log", "-1", "--format=%ct", "--", p.name, cwd=p.parent)
     return code == 0 and at.strip().isdigit() and int(at) >= int(since)
+
+
+def stands_still(agent, still: churn.StillGuard, stuck: str, trip) -> str:
+    """Red tests and nothing changed for many replies: one note, later the message that the run stops with."""
+    verdict = still.verdict()
+    if verdict == "stop" and stuck != "stop":
+        trip("still_stop")
+        msg = still.text(churn.STILL_STOP)
+        agent.messages.append({"role": "assistant", "content": msg})
+        agent.save_session()
+        return msg
+    if verdict == "nudge" and not stuck:
+        still.noted = True
+        trip("still_nudge")
+        agent.ui.info(f"(tests red and nothing changed in {still.still} replies; asking it to fix one or report)")
+        agent.messages.append({"role": "user", "content": still.text(churn.STILL_NOTE)})
+    return ""

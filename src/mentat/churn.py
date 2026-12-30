@@ -484,6 +484,90 @@ class LoopGuard:
         return "nudge"
 
 
+# ---------------------------------------------------------------- failed tests and no progress
+
+STILL_NOTE = ("(Automatic note from mentat, not the person.) The tests have failed for {n} replies in a row while you changed none of "
+              "the task's files. Last result: {last}. Stop investigating. Pick one failing test, decide whether the code or the test "
+              "is wrong, and edit that file now. If you can't tell, finish and say which tests fail and why.")
+STILL_LEAD = "Stopped: the tests kept failing"
+STILL_STOP = STILL_LEAD + " and none of the task's files changed in {n} replies. Last result: {last}. Say what to try next, or 'continue'."
+_TESTS = re.compile(r"test", re.I)   # pytest, unittest, npm test, go test: a red linter is no red test
+
+
+class StillGuard:
+    """Dec 28: with 11 of 20 tests red, a worker read its files again, trimmed them from its memory, and wrote scratch files for
+    93 minutes. Counts the replies since the last progress while tests are red: one of the task's files changed (by an edit or a
+    command), tests that pass, or fewer failures than before. A file that is new since the tests went red, and that the request
+    doesn't name, is a scratch file. Replies that only use a remote host don't count: their work doesn't show here."""
+
+    NOTE = 25
+    STOP = 40
+
+    def __init__(self, task: str = "", path=Path) -> None:
+        self.asked = {m.group(1) for m in _NAMED_FILE.finditer(task or "")} | {os.path.basename(m.group(1)) for m in _NAMED_PATH.finditer(task or "")}
+        self.path = path   # a file's place now: it moves when the run gets its worktree
+        self.files: dict[str, tuple] = {}
+        self.scratch: set[str] = set()
+        self.red: dict[str, str] = {}      # test command -> its last result
+        self.least: dict[str, int] = {}
+        self.still, self.noted, self.here = 0, False, False
+
+    def _stamp(self, name: str) -> tuple:
+        try:
+            st = self.path(name).stat()
+            return st.st_mtime_ns, st.st_size
+        except (OSError, ValueError, RuntimeError):
+            return ()
+
+    def _moved(self) -> None:
+        self.still, self.noted = 0, False
+
+    def record(self, entry: dict | None, tool: str = "") -> None:
+        e = entry or {}
+        self.here |= not tool.startswith("remote_")
+        label = str(e.get("check") or "")
+        if e.get("kind") == "edit" and e.get("status") == "ok":
+            name = os.path.normpath(str(e.get("what")))
+            if self.red and str(e.get("detail", "")).startswith("created") and os.path.basename(name) not in self.asked:
+                self.scratch.add(name)
+            if name not in self.scratch:
+                self.files[name] = self._stamp(name)
+                self._moved()
+        elif not _TESTS.search(label):
+            return
+        elif e.get("passed"):
+            ran = re.search(r"(\d+) passed", str(e.get("result")))
+            most = max((sum(map(int, re.findall(r"(\d+) (?:passed|failed|errors?)\b", r))) for r in self.red.values()), default=0)
+            most = max(most, *self.least.values(), 0)
+            if label in self.red or not ran or int(ran.group(1)) >= most:   # one test alone that passes doesn't make the others green
+                self.red, self.least = {}, {}
+                self._moved()
+        elif e.get("passed") is False:
+            result = str(e.get("result") or "failed")
+            count = sum(int(a or b) for a, b in re.findall(r"(\d+) (?:failed|errors?)\b|(?:failures|errors)=(\d+)", result))
+            if not self.red or label in self.least and 0 < count < self.least[label]:
+                self._moved()
+            if count:
+                self.least[label] = min(count, self.least.get(label, count))
+            self.red.pop(label, None)
+            self.red[label] = result   # the newest last
+
+    def verdict(self) -> str:
+        """After each reply: '' when fine, 'nudge' from NOTE replies without progress until it is sent, 'stop' at STOP."""
+        here, self.here = self.here, False
+        if not self.red or not self.files or not here:   # red before its first edit: it is still finding its way
+            return ""
+        now = {name: self._stamp(name) for name in self.files}
+        if now != self.files:
+            self.files = now
+            self._moved()
+        self.still += 1
+        return "stop" if self.still >= self.STOP else "nudge" if self.still >= self.NOTE and not self.noted else ""
+
+    def text(self, form: str) -> str:
+        return form.format(n=self.still, last=list(self.red.values())[-1].rstrip("."))
+
+
 # ---------------------------------------------------------------- FAT32 disk-image guard (#632)
 
 _FAT_TYPES = frozenset({"vfat", "msdos", "exfat"})
