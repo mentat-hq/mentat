@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from mentat import rewind, runcommits, runundo, worktree
+from mentat import agent, rewind, runcommits, runundo, worktree
 from test_edit_message import Harness, _git, repo   # noqa: F401 - the fixture
 
 
@@ -176,3 +176,64 @@ def test_the_note_stays_as_long_as_it_is_true(chat, plain, repo):   # noqa: F811
 def test_a_turn_taken_back_leaves_the_note_on_an_earlier_run():
     chat = [{"role": "user", "mid": "m1"}, {"role": "user", "mid": "m2"}, {"undone": True, "of": "m1"}, {"undone": True, "of": "m2"}, {"undone": True}]
     assert runundo.cut(chat, 1) == [chat[0], chat[2]]
+
+
+def test_a_brief_answer_has_no_lines_and_an_opened_chat_knows_its_runs(chat):
+    h = chat()
+    _task(h, "f1.txt", 1)
+    got = _ask(h, type="run_changes", mid="m1", brief=True)
+    assert got["brief"] and got["files"] == [{"path": "f1.txt", "state": "new", "at": "now", "sizes": [0, 2], "added": 1, "removed": 0}]
+    asked, report = h.main._visible_messages()[-2:]
+    assert asked["changed"] and report["of"] == "m1"
+    points = len(h.events("checkpoint"))
+    _ask(h, type="run_undo", mid="m1", paths=["f1.txt"])
+    assert len(h.events("checkpoint")) == points + 1 and "of" not in h.main._visible_messages()[-1]
+
+
+def test_a_run_that_changed_nothing_has_no_button():
+    assert not any(runundo.changed(m) for m in ({}, {"steps": []}, {"cp": "a", "cp_end": "a"}, {"cp": ""}))
+    assert runundo.changed({"steps": [[1, 2]]}) and runundo.changed({"cp": "", "cp_end": "a"}) and runundo.changed({"cp": "a", "cp_end": "a", "cp_left": True})
+
+
+@pytest.mark.parametrize("plain", [False, True])
+def test_the_terminal_does_the_same_by_number(chat, plain, repo):   # noqa: F811
+    h = chat(plain)
+
+    def do(words=""):
+        return runundo.typed(h.main, h.orch, words.split())
+    assert do() == "no run in this chat changed files"
+    _task(h, "f1.txt", 1)
+    _task(h, "f2.txt", 2)
+    for m in h.main.messages:
+        m.pop("mid", None)      # as in the terminal
+    at = repo if plain else h.orch.worktree.path
+    assert do().splitlines() == ['"please write f2.txt" changed 1 file:', "   1  f2.txt  +1 new",
+                                 "/undo run all takes them back, /undo run 1 only the first, /undo run show 1 shows its lines", "/undo run @2 shows the run before"]
+    assert "+x" in do("show 1") and do("back all").startswith("nothing to bring back") and do("7").startswith("nothing to undo")
+    assert do("@2 1") == "undid f1.txt" and not (at / "f1.txt").exists() and (at / "f2.txt").exists()
+    assert "undone" in do("@2") and "/undo run @2 back all brings them again" in do("@2")
+    assert do("@2 back all") == "brought back f1.txt" and (at / "f1.txt").exists()
+    (at / "f2.txt").write_text("mine\n")
+    assert "changed after the run, stays" in do() and do("all").startswith("nothing to undo") and do("@3").startswith("this chat has 2 runs")
+    assert {do("x"), do("back show 1"), do("back show"), do("@two all"), do("@")} == {runundo.USAGE}
+
+
+def test_names_and_lines_with_codes_are_only_text_in_the_terminal(chat, monkeypatch):
+    h = chat(True)
+    _task(h, "f1.txt", 1)
+    evil = {"path": "a\n   2  b.txt", "state": "new", "at": "now", "sizes": [0, 9], "added": 1, "removed": 0, "diff": "--- a\n+++ b\n+\x1b[8mhid\x07den\tx\r"}
+    monkeypatch.setattr(runundo, "_seen", lambda *_: {"files": [evil], "gap": False})
+    listed, shown = (runundo.typed(h.main, h.orch, w.split()) for w in ("", "show 1"))
+    assert "\n   2  b.txt" not in listed and "a\\n   2  b.txt" in listed
+    assert shown.split("\n")[-1] == "+\\x1b[8mhid\\x07den\tx"
+
+
+def test_a_first_run_that_leaves_its_new_worktree_alone_changed_nothing(chat, monkeypatch, repo):   # noqa: F811
+    h = chat()
+    kept = next(p for p in repo.iterdir() if p.is_file())
+    write = agent.Workspace.write_file      # the same text again: a worktree, but nothing in it differs
+    monkeypatch.setattr(agent.Workspace, "write_file", lambda ws, name, text: write(ws, kept.name, kept.read_text()))
+    _task(h, "f1.txt", 1)
+    asked = next(m for m in h.main.messages if m.get("mid") == "m1")
+    assert h.orch.worktree is not None and asked["cp"] == "" and not runundo.changed(asked)
+    assert _ask(h, type="run_changes", mid="m1")["files"] == []

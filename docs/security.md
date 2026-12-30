@@ -168,7 +168,8 @@ SSH hosts have their own rules: [Working on other machines over SSH](ssh.md).
 - **Judge what you approve.** A yes on a card runs that command with your rights.
 
 Undo has limits. `/undo` puts back the files that mentat edited, not what a command did. `/rollback` also takes back what
-commands changed or deleted in the project, but not outside it. In a folder without git, mentat keeps copies of the files for
+commands changed or deleted in the project, but not outside it, and so does undoing a run
+(`/undo run`), for the files you choose. In a folder without git, mentat keeps copies of the files for
 that, for 5 days in `~/.local/share/mentat/undo`, which only you can read and Sietch hides. It leaves out `.git`, installed
 packages (`node_modules`, `.venv`), files over 10 MB, home folders, very big projects and ghost chats, and says when something
 can't be put back. Where reading the files takes too long, such as a big project on a Windows drive in WSL, it keeps no copies
