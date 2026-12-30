@@ -647,6 +647,16 @@ def test_tests_that_may_never_have_run_are_no_pass(gate):
     assert not gate("true || pytest -q", GOOD)
 
 
+def test_escaped_double_quotes_dont_hide_a_semicolon_after_tests(gate):
+    cmd = 'echo "a\\"" && pytest; echo "b"'
+    assert prtext.hides_exit(cmd) is True
+    assert prtext.hides_exit('echo "a\\\\" && pytest; echo "b"') is True
+    assert prtext.hides_exit('pytest && echo "a\\"; b"') is False
+    assert prtext.hides_exit('echo \\" && pytest; echo "b"') is True
+    assert prtext.hides_exit("echo \\\\' && pytest; echo 'b'") is False, "a quote opens after an escaped backslash"
+    assert not gate(cmd, BAD, 1)
+
+
 def test_a_run_whose_end_is_cut_off_is_no_pass(gate):
     assert gate("pytest -q tests/test_a.py", GOOD)
     assert not gate("pytest -q | head -1", BAD, 1, edit=False), "a narrow pass doesn't make up for it"
