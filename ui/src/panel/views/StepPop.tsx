@@ -21,7 +21,13 @@ export function showPop(id: number, pinned: boolean): void {
   pop.style.top = (r.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
   steady();
 }
-export function hidePop(): void { if (s.pop) put((x) => { x.pop = null; }); }
+export function hidePop(): void {
+  if (!s.pop) return;
+  if (pop?.contains(document.activeElement)) markEl.get(s.pop.job)?.focus();
+  put((x) => { x.pop = null; });
+}
+/** Opened with a key: Tab goes on in it, though it stands at the end of the page. */
+export function enterPop(): void { pop?.querySelector("button")?.focus(); }
 /** A new spinner is pinned to the page's clock, so it carries on where the last one was (issue 529). */
 export function steady(): void {
   for (const a of pop?.getAnimations({ subtree: true }) ?? []) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;

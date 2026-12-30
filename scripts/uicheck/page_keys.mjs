@@ -61,6 +61,21 @@ async function main() {
   await key("w", CTRL); await gone("#fileView"); ok((await box("#log")).width > 1100, "Ctrl+W closes the file, and the chat has its width back");
   await key("w", CTRL);
 
+  // ---- without a mouse, and read aloud ----
+  await key("i", CTRL + ALT); await cdp("Accessibility.enable");
+  const read = async (sel) => { const { result } = await cdp("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(sel)})` });
+    const n = (await cdp("Accessibility.getPartialAXTree", { objectId: result.result.objectId, fetchRelatives: false })).result.nodes[0]; return `${n.role?.value} ${n.name?.value}`; };
+  ok(await read("#addCtxBtn") === "button Add context or a starter" && await read("#sendBtn") === "button Send", "+ and Send have a name for a screen reader");
+  const back = (sel) => run(`document.querySelector(${JSON.stringify(sel)}).focus()`), open = (sel) => run(`document.querySelector(${JSON.stringify(sel)}).classList.contains("open")`);
+  await back("#addCtxBtn"); await key("Enter"); await at("#ctxMenu"); await key("Escape"); await at("#addCtxBtn");
+  ok(!(await open("#ctxMenu")), "the + menu opens with the keyboard in it, and Escape closes it");
+  await back("#handsOffModeBtn"); for (let i = 0; i < 3 && !(await run(`document.activeElement.id === "ctxUsage"`)); i++) await key("Tab");
+  ok(/^button Context/.test(await read("#ctxUsage")) && await run(`document.activeElement.id === "ctxUsage"`), "Tab reaches the context ring, which says how full it is");
+  await key("Enter"); await until("the usage", () => run(`Boolean(document.querySelector("#usagePop.open #upCompact"))`));
+  for (let i = 0; i < 3 && !(await run(`document.activeElement.id === "upCompact"`)); i++) await key("Tab");
+  await at("#upCompact"); await key("Escape"); await at("#ctxUsage"); ok(!(await open("#usagePop")), "from there Tab goes on to Compact now, and Escape closes it");
+  await key("i", CTRL + ALT);
+
   // ---- the chat ----
   await key("i", CTRL + ALT);
   for (const [i, q] of ["first thing", "second thing", "third thing"].entries()) {

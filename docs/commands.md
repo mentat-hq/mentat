@@ -36,7 +36,7 @@ mentat chart FILE          what is in a CSV, TSV or Parquet file, and how to ask
 mentat loops               started jobs whose result nobody has read yet
 ```
 
-This is not every option: `mentat --help` and `mentat COMMAND -h` print the current list.
+This is not every option: Tab shows what fits next ([in bash, zsh and fish](install.md)), and `mentat --help` and `mentat COMMAND -h` print the current list.
 
 `mentat uninstall` removes the program, its engine, its icon and its start with the computer. It then asks about the downloaded models,
 your chats and your settings, and keeps what you don't say yes to. With `--yes` it asks nothing and deletes only what an option names.

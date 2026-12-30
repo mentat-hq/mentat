@@ -59,7 +59,9 @@ about to download (and downloads it again), then turns offline mode back on if i
 other models.
 
 Setup also installs the `mentat` command (with `uv tool install`), so afterwards `mentat doctor`,
-`mentat demo` and the rest work in a new terminal. `mentat update` installs the
+`mentat demo` and the rest work in a new terminal. There Tab completes its commands, their options and your settings' names, in
+bash (with the `bash-completion` package, which Ubuntu has), zsh and fish. For zsh, with its completion turned on (`compinit`), setup adds one line
+at the end of your `.zshrc`. If mentat was set up before this, run `mentat setup --app-only` once. `mentat uninstall` takes it away again. `mentat update` installs the
 newest release, after checking it against its published SHA256. `mentat update --back` goes back to the release you had
 before, with your chats and settings as they are, and so does the arrow beside Version in Settings, App. In offline mode neither looks for a release. If mentat doesn't know
 the release before, or doesn't start at all, put it in place yourself, here 0.2.1184:

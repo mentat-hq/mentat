@@ -5,7 +5,7 @@ import { isOpen, jobSteps, openSplit, stepsDone } from "../jobs";
 import type { Job } from "../store";
 import { markEl, s } from "../store";
 import { ActsParts } from "./Notes";
-import { hidePop, showPop } from "./StepPop";
+import { enterPop, hidePop, showPop } from "./StepPop";
 
 const MARK = { working: "", needs: "needs you", done: "✓", stopped: "■", failed: "!", unfinished: "!" };
 const HOW = { working: "", needs: "", done: "", stopped: "Stopped", failed: "Failed", unfinished: "Not finished" };
@@ -25,7 +25,7 @@ const ended = (j: Job) => [HOW[j.status], j.steps.length && j.status !== "done" 
 export const JobLine = (p: { job: Job }) => {
   const mark = (e: MouseEvent) => {
     e.stopPropagation();
-    if (s.pop?.job === p.job.id && s.pop.pinned) hidePop(); else showPop(p.job.id, true);
+    if (s.pop?.job === p.job.id && s.pop.pinned) hidePop(); else { showPop(p.job.id, true); if (!e.detail) enterPop(); }
   };
   return (
     <div class={["wchip", p.job.status, { viewing: s.splitJob === p.job.id }]} data-job={p.job.id} onClick={() => openSplit(p.job.id)}>

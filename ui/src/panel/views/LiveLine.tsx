@@ -7,6 +7,7 @@ import type { Progress } from "../events";
 import { post } from "../host";
 import { stepWaiting, workerView } from "../jobs";
 import { pickQuote } from "../quotes";
+import { say } from "../say";
 import { add, all, curJob, drop, ovPending, put, s, v } from "../store";
 import { stopRun } from "./Composer";
 import { scroll } from "./Log";
@@ -162,7 +163,7 @@ function whyStalled(): string {
 
 export function mountLiveLine(): void {
   watch(() => s.stall, (why) => { if (why) byId("stallText").textContent = why; });
-  watch(() => !!s.stall, (on) => byId("stallBar").classList.toggle("on", on));
+  watch(() => !!s.stall, (on) => { byId("stallBar").classList.toggle("on", on); if (on) say(byId("stallText").textContent); });
   byId("stallRetry").onclick = () => { post({ type: "retry" }); lastProgressAt = Date.now(); put((x) => { x.stall = ""; }); };
   byId("stallStop").onclick = () => stopRun();
   // The one clock: every ticking time in the panel is drawn from s.now.

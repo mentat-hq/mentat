@@ -18,7 +18,7 @@ from time import monotonic
 
 from . import links
 from .difftext import unified
-from .undostore import Back, Refused, Store
+from .undostore import Back, Refused, Row, Store
 
 SHOWN = 5
 ONE = 10        # seconds that one state may take
@@ -160,17 +160,20 @@ def seen(root: Path, messages: list[dict]) -> dict:
     ("other") or never kept ("big"). "diff" is None where there is no text to show. Whoever sends this to a page hides
     what a file with keys holds, as webfiles.py does. gap: some of it was not kept. Refused: it is too old, or damaged."""
     steps, gap = _states(messages)
-    files = []
-    for row in Store(Path(root)).rows(steps, ALL_TEXT, TEXT) if steps else []:
-        texts = [_text(x) for x in (row.was, row.now)]
-        there = (row.state != "new", row.state != "deleted")
-        diff = None
-        if row.at != "big" and all(t is not None for t, is_there in zip(texts, there) if is_there):
-            diff = unified(texts[0] or "", texts[1] or "", row.path)
-        lines = (diff or "").split("\n")[2:]
-        files.append({"path": row.path, "state": row.state, "at": row.at, "diff": diff, "sizes": list(row.sizes),
-                      "added": sum(ln.startswith("+") for ln in lines), "removed": sum(ln.startswith("-") for ln in lines)})
-    return {"files": files, "gap": gap}
+    rows = Store(Path(root)).rows(steps, ALL_TEXT, TEXT) if steps else []
+    return {"files": [shown(row) for row in rows], "gap": gap}
+
+
+def shown(row: Row) -> dict:
+    """One file of `seen`."""
+    texts = [_text(x) for x in (row.was, row.now)]
+    there = (row.state != "new", row.state != "deleted")
+    diff = None
+    if row.at != "big" and all(t is not None for t, is_there in zip(texts, there) if is_there):
+        diff = unified(texts[0] or "", texts[1] or "", row.path)
+    lines = (diff or "")[len(f"--- a/{row.path}\n+++ b/{row.path}\n"):].split("\n")     # a name can hold a line break
+    return {"path": row.path, "state": row.state, "at": row.at, "diff": diff, "sizes": list(row.sizes),
+            "added": sum(ln.startswith("+") for ln in lines), "removed": sum(ln.startswith("-") for ln in lines)}
 
 
 def _text(data: bytes | None) -> str | None:

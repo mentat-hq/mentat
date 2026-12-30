@@ -18,7 +18,7 @@ Where to look for what. How the parts work together is in [ARCHITECTURE.md](../A
 | Getting a stuck model going: no progress, silence, bad tool calls, early stops | `churn.py`, `editpush.py`, `silence.py`, `badcalls.py`, `nudges.py` |
 | Messages while it works, Stop | `steer.py`, `stopping.py`, `typedanswer.py` |
 | Tests and lint after edits, taking back an edit that broke something | `checks.py`, `focused.py`, `edittx.py` |
-| Worktrees, undo, editing an earlier message | `worktree.py`, `worktrees.py`, `rewind.py`, `runsteps.py`, `undostore.py` |
+| Worktrees, undo, editing an earlier message | `worktree.py`, `worktrees.py`, `rewind.py`, `runsteps.py`, `runcommits.py`, `undostore.py` |
 | What belongs to one chat, changing chats | `chatrecord.py`, `chatswitch.py`, `chatdates.py` |
 | Pull request text, waiting for a pull request, open jobs | `prtext.py`, `prwatch.py`, `loops.py`, `donegate.py` |
 | Message types between agent and page | `events.json`, checked by `tests/test_events.py` |
@@ -60,6 +60,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 | What the terminal suggests while you type | `completions.py`, its data is made by `scripts/dev/completions.py`, newer tools by `scripts/dev/completions_help.py` |
 | What it remembers between starts | `webstate.py` |
 | The icon in your apps, the start with the computer | `starter.py` |
+| Tab for `mentat` in your own bash, zsh and fish | `shelltab.py` |
 | The window for when mentat can't start | `start.py`, `lost.py` (nothing but the standard library, `release.py`, `basics.py`) |
 | The window: tabs, file tree, editor, menus | `ui/src/app/` |
 | The code editor | `ui/src/editor/` |

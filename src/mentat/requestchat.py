@@ -2,7 +2,7 @@
 and the worker's report. The conductor calls these from its own threads."""
 from __future__ import annotations
 
-from . import rewind, runsteps
+from . import rewind, runsteps, worktree
 
 
 def saved_message(msg: dict, text: str, images: list[str] | None, orchestrator=None) -> dict:
@@ -14,7 +14,9 @@ def saved_message(msg: dict, text: str, images: list[str] | None, orchestrator=N
         entry["mid"] = msg["mid"][:64]
     busy = orchestrator is not None and orchestrator.busy   # read first: a run that ends in between has made its last commit by then
     if not busy and getattr(orchestrator, "worktrees", False):
-        orchestrator.keep_leftovers(text)
+        if orchestrator.keep_leftovers(text) and (run := orchestrator.last_run):
+            run["cp_end"] = rewind.code_mark(orchestrator)
+            run.pop("cp_left", None)
     if (cp := rewind.code_mark(orchestrator)) is not None:
         entry["cp"] = cp  # the code as it was: editing this message rolls back to here
         if busy:
@@ -80,6 +82,11 @@ class RequestInChat:
                 break
             if m.pop("mid_run", False):
                 m["cp"] = rewind.code_mark(self.orchestrator)
+        if self.entry.get("cp") is not None and (end := rewind.code_mark(self.orchestrator)) is not None:
+            self.entry["cp_end"] = end      # with "cp" what this run changed, for runcommits.py
+            if (wt := self.orchestrator.worktree) and worktree.dirty(wt):
+                self.entry["cp_left"] = True    # it ended with changes that no undo point holds yet
+            self.orchestrator.last_run = self.entry
         self.agent.messages.append(report)
         # By id only: without one the panel would mark the last message, maybe a newer one.
         # A run that didn't finish loses its "working on it".
