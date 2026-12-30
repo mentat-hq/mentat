@@ -411,6 +411,13 @@ class ChatRecord:
         except OSError:  # it opens all the same; the next save finds a file that isn't this chat's, and keeps it
             self.stamp = None
 
+    def save_at_start(self) -> None:
+        """Save the open chat. On a full disk mentat starts all the same, and the next save has everything."""
+        try:
+            self.agent.save_session()
+        except OSError:
+            pass
+
     def take(self, saved, sid: str, messages: list[dict]) -> None:
         """A past chat becomes the open one; the chat that was open has just been filed."""
         if self.on_disk():

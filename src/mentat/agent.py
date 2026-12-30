@@ -1254,10 +1254,7 @@ class Agent:
                                       str(self.messages[-1].get("content") or "").strip() != task):
             self.messages.append({"role": "user", "content": task})
         self.messages.append({"role": "assistant", "content": note})
-        try:
-            self.save_session()
-        except OSError:  # a full disk: mentat starts all the same, and the next save has the note
-            pass
+        self.chat_record.save_at_start()
         return note
 
     def save_session(self) -> None:
