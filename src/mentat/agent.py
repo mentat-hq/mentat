@@ -1801,7 +1801,13 @@ class Agent:
             self.quiet = self.condensing = False
             if self.messages and self.messages[-1] is prompt:
                 self.messages.pop()
-        summary = reply.get("content", "").strip()
+        summary = str(reply.get("content") or "").strip()
+        whole_summary = summary and reply.get("done_reason") != "length"
+        if not whole_summary and not quiet:
+            self.messages = whole
+            raise RuntimeError("the model wrote no whole summary, so the chat stays as it was")
+        if not whole_summary:
+            summary = guards.own_record(summary, self.actions)
         task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
         sent = [m for m in self.messages[self._task_idx + 1:] if m.get(corrections.STEER)]
         cut, self.messages = self.messages, whole  # the copy in the history is the chat as it was

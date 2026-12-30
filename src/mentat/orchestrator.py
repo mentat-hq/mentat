@@ -28,7 +28,7 @@ from . import private
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import badcalls, ctxguard, llm, rewind, sietch, skipped, sources, typedanswer
+from . import badcalls, ctxguard, guards, llm, rewind, sietch, skipped, sources, typedanswer
 from .checks import deadline_low
 from .toolfmt import CALL_TAGS, _bad_tool_call
 from .workspace import diff_from_undo
@@ -191,14 +191,6 @@ def stuck_on_file(actions: list[dict]) -> tuple[str, int, str] | None:
             if counts[path] >= STUCK_EDITS:
                 return path, counts[path], failure
     return None
-
-
-def _did(a: dict) -> str:
-    """One action for a brief. `pytest | tail` with failed tests is no "ok"."""
-    red = a.get("status") == "ok" and pr_mod.passed(a) is False
-    return f"{a.get('kind')} {a.get('what')} ({a.get('result') if red else a.get('status')})"
-
-
 RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |that )?(?:last )?step again|"
                          r"do (?:it|that) again|you(?:'re| are) (?:stuck|hung))\b", re.I)
 
@@ -1563,7 +1555,7 @@ class Orchestrator:
         summary = "fedaykin's report: " + str(summary or "")
         if not self.was_cancelled or not self.actions:
             return summary
-        done = "; ".join(map(_did, self.actions[-12:]))
+        done = "; ".join(map(guards.did, self.actions[-12:]))
         return f"{summary}\n{self._where_stopped()}Already done before the stop: {done}"
 
     def _where_stopped(self, with_plan: bool = True) -> str:
@@ -1750,7 +1742,7 @@ class Orchestrator:
         return summary, plan
 
     def _restart_brief(self, request: str, note: str, step: bool = False) -> str:
-        done = "; ".join(map(_did, self.actions[-12:])) or "nothing yet"
+        done = "; ".join(map(guards.did, self.actions[-12:])) or "nothing yet"
         base_hint = (f" and `git diff {self.worktree.base}..HEAD`"
                      if isinstance(self.worktree, worktree_mod.Worktree) and self.worktree.base else
                      " (both in each project's own folder)" if self.worktree is not None else "")

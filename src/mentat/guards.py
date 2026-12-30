@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from . import churn
+from . import churn, prtext
 
 COMPACT_HEAD = ("\n\n(Context was compacted. Summary of your work on this task so far; "
                 "it may be stale, verify git/files for the current state:)\n")
@@ -20,6 +20,25 @@ def condense(agent, mid_run: bool) -> None:
     agent.checkpoints = [(0, undo) for _, undo in turns]
     if mid_run and turns:
         agent.checkpoints[-1] = (1, turns[-1][1])
+
+
+def did(a: dict, most: int = 500) -> str:
+    """One action for a brief. `pytest | tail` with failed tests is no "ok"."""
+    red = a.get("status") == "ok" and prtext.passed(a) is False
+    return f"{a.get('kind')} {str(a.get('what'))[:most]} ({a.get('result') if red else a.get('status')})"
+
+
+def own_record(summary: str, actions: list[dict]) -> str:
+    """What stands in for a summary that the model left empty or that was cut off: its words so far, then what mentat
+    itself saw the run do (Dec 28: a worker went on with "(no summary)" and began its task again)."""
+    edited = dict.fromkeys(str(a.get("what")) for a in actions if a.get("kind") == "edit" and a.get("status") == "ok")
+    checks = [a for a in actions if a.get("check")]
+    lines = [f"- Files changed with the edit tools: {', '.join(edited) or 'none'} (files that commands wrote are not listed)"]
+    if checks:
+        lines.append(f"- Last check: {checks[-1].get('what')}: {checks[-1].get('result')}")
+    if actions:
+        lines.append(f"- Last steps: {'; '.join(did(a, 120) for a in actions[-12:])}")
+    return "\n".join([*([summary, ""] if summary else []), "From mentat's own record of this task:", *lines])
 
 
 def compacted_task(content: str, summary: str) -> str:
