@@ -477,7 +477,8 @@ class Orchestrator:
         self.bg_thread: threading.Thread | None = None
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
         self.on_note: Callable[[str, str, bool], None] | None = None  # shows a trouble note: its id, text, "keep it"
-        self._left = None      # the last worker's edits stayed uncommitted: its workspace, and worktree.changes() then
+        self._begun = True     # this request's first change to the files is behind it
+        self._left = None      # the last worker's edits stayed uncommitted: its workspace, worktree.changes() then, and what was unsaved before it
         self.last_run: dict | None = None   # the message in the chat that began the last run
         self.finished = False  # the last background run did its work: not stopped, given up, half-edited or asking back
         smap = agent_mod.repo_map(self.root)
@@ -561,6 +562,7 @@ class Orchestrator:
         if ws is not None:
             ws.ghost = self.ghost
             ws.steps = self.steps
+            ws.before_change = self._before_change
             # Issue numbers a pull request may name: what the person wrote here and what earlier workers looked up (#311).
             self.issues_read += [str(m.get("content")) for m in self.messages if m.get("role") == "user"
                                  and str(m.get("content")) not in self.issues_read]
@@ -1454,6 +1456,7 @@ class Orchestrator:
         """A request goes to a worker: the panel shows the conductor's one-line ack, then one fixed line for the
         worker (title + status mark); its transcript opens beside the chat."""
         self.jobs += 1
+        self._begun = False
         title = job_title_for(args.get("title"), user_text)
         self.job_title = title
         go_on = self._goes_on(user_text)   # "continue" keeps the last one's
@@ -1534,10 +1537,26 @@ class Orchestrator:
         changed there since then isn't mentat's to commit: an undo asks first. Whether it made one."""
         if self._left is None or self.busy or self._open_request(text):
             return False
-        (ws, mark), self._left = self._left, None
-        if self.worktree is not None and ws.worktree.path == self.worktree.path and worktree_mod.changes(self.worktree) == mark:
-            return ws.checkpoint("what an unfinished request left") is not None
-        return False
+        there, (ws, *_), self._left = self.only_leftovers(), self._left, None
+        return there and ws.checkpoint("what an unfinished request left") is not None
+
+    def only_leftovers(self) -> bool:
+        """What is unsaved in the worktree is what the last worker left there, and nobody changed it since."""
+        if self._left is None or self.worktree is None:
+            return False
+        ws, mark, _ = self._left
+        return ws.worktree.path == self.worktree.path and worktree_mod.changes(self.worktree) == mark
+
+    def _before_change(self) -> None:
+        """Before a request first changes files: those that the person changed in the worktree since are kept as they are, so that
+        undoing this run doesn't take them back too. A "continue" goes on with what an unfinished request left, so that is its work too."""
+        if self._begun:
+            return
+        self._begun = True
+        if self.worktree is not None and self.last_run is not None and self.last_run.get("cp") is not None:
+            kept = worktree_mod.still_unsaved(self.worktree, self._left[2]) if self.only_leftovers() else worktree_mod.keep_before(self.worktree)
+            if kept:
+                self.last_run["before"] = kept
 
     def undo_step(self) -> str:
         """/undo in a chat with a worktree."""
@@ -1668,6 +1687,7 @@ class Orchestrator:
             self.was_cancelled = bool(getattr(worker, "was_cancelled", False))
             used_plan = getattr(worker, "work_plan", None)
         finally:
+            self._before_change()   # it changed nothing: what is unsaved there isn't its work
             # Kept even when Stop raises mid-run, so the stopped run's actions reach the next worker's brief.
             new = list(getattr(worker, "actions", []))
             if kind in ("retry", "restart") and any(a.get("why") for a in new):   # it searched the data again: the worker before it went astray
@@ -1701,7 +1721,7 @@ class Orchestrator:
             # uncommitted so a restarted/retry worker sees them in `git status` and `git diff`.
             self._left = None
             if getattr(ws, "worktree", None) is not None and (restarting or conductor_killed or errored):
-                self._left = ws, worktree_mod.changes(ws.worktree)
+                self._left = ws, worktree_mod.changes(ws.worktree), dict((self.last_run or {}).get("before") or {})
             elif getattr(ws, "worktree", None) is not None:
                 first = next((ln.strip() for ln in str(title or brief).splitlines() if ln.strip()), "")
                 ws.checkpoint(f"{kind}: {first[:80]}")  # whatever the run left unsaved is one more undo point

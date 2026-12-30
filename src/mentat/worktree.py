@@ -11,7 +11,10 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import shutil
+import stat
 import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -319,6 +322,7 @@ def _identity(path: Path) -> list[str]:
 
 
 STARTED = "refs/worktree/mentat-start"      # with the person's uncommitted changes; it goes with the worktree
+BEFORE = "refs/worktree/mentat-before"      # /<commit>: the files before a run that began with unsaved ones; they go with the worktree
 UNDO = "mentat-undo"                        # the trailer of an undo's commit: the commit whose files it brought back
 
 
@@ -377,18 +381,19 @@ def _unborn(at: Path, untracked: set[str]) -> set[str]:
     return {name for name in untracked if name.endswith("/") and git(at / name, "rev-parse", "--verify", "--quiet", "HEAD")[0]}
 
 
-def _add_all(at: Path) -> None:
+def _add_all(at: Path, index: Path | None = None) -> bool:
     """`git add -A` without the repositories that have no commit, in the sandbox where there is one: it runs git in every repository inside, which a command can have made."""
     from . import approvals
     add = ["add", "-A", *(["--", "."] if (skip := sorted(_unborn(at, _untracked(at)))) else []), *(f":(exclude,literal){name}" for name in skip)]
     try:
         if argv := approvals.sandbox_argv(shlex.join(["git", *add]), [at.resolve()], at.resolve(), apart=True):
-            r = subprocess.run(argv, cwd=at, capture_output=True, timeout=60)
+            env = {**os.environ, "GIT_INDEX_FILE": str(index)} if index else None
+            r = subprocess.run(argv, cwd=at, env=env, capture_output=True, timeout=60)
             if not r.returncode or any(".git" in dirs + files and Path(top) != at for top, dirs, files in os.walk(at)):
-                return
+                return not r.returncode
     except (OSError, subprocess.SubprocessError):
         pass
-    git(at, *add)
+    return not git(at, *add, index=index)[0]
 
 
 _UNFINISHED = {"rebase-merge": "rebase", "rebase-apply": "rebase or git am", "MERGE_HEAD": "merge", "CHERRY_PICK_HEAD": "cherry-pick",
@@ -426,6 +431,59 @@ def checkpoint(wt: Worktree, label: str, trailer: str = "", back: str = "") -> d
     cp = {"sha": sha, "label": label, "n": len(wt.checkpoints) + 1, "files": [f for f in files.splitlines() if f][:20]}
     wt.checkpoints.append(cp)
     return cp
+
+
+def _copy_index(src: Path, to: Path) -> None:
+    """With its times, or git reads every file again. A command can have put a link there, to a file that the sandbox hides."""
+    with open(os.open(src, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)), "rb") as f, open(to, "wb") as out:
+        if not stat.S_ISREG((st := os.fstat(f.fileno())).st_mode):
+            raise OSError("not a file")
+        shutil.copyfileobj(f, out)
+    os.utime(to, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+
+def files_now(wt: Worktree) -> str:
+    """The tree of the files as they are, saved in a commit or not. git's own index and the folder stay as they are. "": it failed."""
+    code, own = git(wt.path, "rev-parse", "--absolute-git-dir")
+    if code:
+        return ""
+    try:
+        # in git's folder, where git in the sandbox can write too
+        with tempfile.TemporaryDirectory(prefix="mentat-index-", dir=own) as at:
+            index = Path(at) / "index"
+            _copy_index(Path(own) / "index", index)
+            code, files = git(wt.path, "write-tree", index=index) if _add_all(wt.path, index) else (1, "")
+    except OSError:
+        return ""
+    return files if not code else ""
+
+
+def keep_before(wt: Worktree) -> dict[str, str]:
+    """{project: a commit with its files as they are now}, for each one with files that are in no commit yet. The commit is on no
+    branch, so the changes stay uncommitted for whoever looks. "" for one that could not be kept."""
+    out = {}
+    for n, t in ({"": wt} if isinstance(wt, Worktree) else wt.each()).items():
+        if not dirty(t):
+            continue
+        head_, files = head(t), files_now(t)
+        if files and files == tree(t, head_):
+            continue        # only what the person's checkout had when the worktree was made
+        code, sha = git(t.path, *_identity(t.path), "commit-tree", files, "-p", head_, "-m", "before a run") if files else (1, "")
+        out[n] = sha if not code and not git(t.path, "update-ref", f"{BEFORE}/{sha}", sha)[0] else ""
+    return out
+
+
+def still_unsaved(wt: Worktree, kept: dict[str, str]) -> dict[str, str]:
+    """The part of keep_before()'s answer that no undo point holds by now: one takes in all that is unsaved."""
+    each = {"": wt} if isinstance(wt, Worktree) else wt.each()
+    return {n: sha for n, sha in kept.items() if n in each and not (sha and any(
+        s.startswith(CHECKPOINT_PREFIX) for s in git(each[n].path, "log", "--format=%s", f"{sha}^..HEAD")[1].splitlines()))}
+
+
+def unsaved_since(wt: Worktree, sha: str) -> bool:
+    """Did a run after this commit begin with files that were in no commit? Only the run's own undo points hold them now."""
+    kept = git(wt.path, "for-each-ref", "--format=%(parent)", BEFORE)[1].split()
+    return bool(kept) and not {sha, *git(wt.path, "rev-list", f"{sha}..HEAD")[1].split()}.isdisjoint(kept)
 
 
 def list_checkpoints(wt: Worktree, mentat_only: bool = False) -> list[dict]:

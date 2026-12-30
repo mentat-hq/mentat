@@ -5,7 +5,7 @@ it ("cp") and the one it ended at ("cp_end"), and the difference is the run. A m
 from before mentat kept it. runsteps.py answers the same two questions for
 a run in the project's own folder. Going back is a new commit on the task's branch, so nothing is ever lost.
 What git ignores is in no commit, so it isn't listed and stays as it is. What the person saved there while the run went on
-counts as the run's."""
+counts as the run's. What was unsaved there when the run began is in a commit of its own ("before"), and stays."""
 from __future__ import annotations
 
 import os
@@ -20,6 +20,7 @@ from .undostore import Back, Refused, Row
 from .worktree import Worktree, git
 
 GONE = "The run's commits are not on its branch any more."
+NOT_KEPT = "mentat could not keep the files as they were before this run, so it can't tell your changes from the run's."
 _NOTHING = "000000"
 _SOME = 500     # paths in one command
 
@@ -55,32 +56,52 @@ def _differ(at: Path, *between: str) -> dict[str, tuple]:
     return out
 
 
-def _runs(wt, entry: dict) -> Iterator[tuple[str, Worktree, str, str]]:
-    """(project, its worktree, the files before the run, the files after it) of each worktree the run had."""
+def only_before(wt, entry: dict) -> bool:
+    """All that differs since this run began was there before it."""
+    try:
+        return bool(entry.get("before")) and all(start == end for _, _, start, end, _ in _runs(wt, entry))
+    except Refused:
+        return False
+
+
+def _runs(wt, entry: dict, unsaved: bool = False) -> Iterator[tuple[str, Worktree, str, str, set[str] | None]]:
+    """(project, its worktree, the files before the run, the files after it, those to look at or None for all) of each worktree the run had.
+    unsaved: it left all that is in no commit yet, so that counts too."""
     one = isinstance(wt, Worktree)
     start, end = entry["cp"], entry["cp_end"]
-    if not end:
+    if not end and not unsaved:
         return      # it needed no worktree
     if wt is None:
         raise Refused(GONE)
     before, after = ({"": start}, {"": end}) if one else (wt.at(start), wt.at(end))
+    if unsaved:
+        after = {"": worktree.head(wt)} if one else wt.heads()
     if before is None or after is None:
         raise Refused(GONE)
-    each = {"": wt} if one else wt.each()
+    each, kept = {"": wt} if one else wt.each(), entry.get("before") or {}
     for n, sha in after.items():
         if n not in each:
             raise Refused(f"{n}'s worktree is gone." if n else GONE)
         t, first = each[n], before.get(n) or each[n].base
         if git(t.path, "merge-base", "--is-ancestor", sha, "HEAD")[0] or git(t.path, "cat-file", "-e", f"{first}^{{commit}}")[0]:
             raise Refused(GONE)
-        if first != sha:
-            yield n, t, worktree.tree(t, first), worktree.tree(t, sha)
+        if n in kept and (not kept[n] or git(t.path, "cat-file", "-e", f"{kept[n]}^{{commit}}")[0]):
+            raise Refused(NOT_KEPT)
+        if unsaved or n in kept or first != sha:
+            begun, ended = worktree.tree(t, first), worktree.files_now(t) if unsaved else worktree.tree(t, sha)
+            if not ended:
+                raise Refused("git could not read what the run left.")
+            # What a cut-off run left is in no commit of its own, nor is what was unsaved before it: neither was undone.
+            mine = {*_differ(t.path, begun, ended)} if n in kept and entry.get("cp_left") and not unsaved else None
+            yield n, t, worktree.tree(t, kept[n]) if n in kept else begun, ended, mine
 
 
-def _files(t: Worktree, start: str, end: str) -> list[_File]:
-    """What differs between the two, and where each file stands now."""
-    since_start, since_end, out = _differ(t.path, start), _differ(t.path, end), []
+def _files(t: Worktree, start: str, end: str, mine: set[str] | None, still: bool = False) -> list[_File]:
+    """What differs between the two, and where each file stands now. still: all are as at the end, also those that git doesn't know yet."""
+    since_start, since_end, out = _differ(t.path, start), {} if still else _differ(t.path, end), []
     for name, (was, now) in _differ(t.path, start, end).items():
+        if mine is not None and name not in mine:
+            continue
         f = _File(name, was, now)
         if any(x and x[0] == "160000" for x in (was, now)):
             f.at = "big"        # another repository: its files are not in this one's commits
@@ -147,21 +168,22 @@ def _texts(t: Worktree, files: list[_File], room: int) -> dict[str, tuple[int, b
     return got
 
 
-def seen(wt, entry: dict) -> dict:
+def seen(wt, entry: dict, unsaved: bool = False) -> dict:
     """What the run that this message began changed, as runsteps.seen says it. Whoever sends it to a page hides what a file
-    with keys holds. gap: some of it is in no commit yet, or mentat didn't keep where the run ended. Refused: its commits are gone."""
+    with keys holds. gap: some of it is in no commit yet, or mentat didn't keep where the run ended. Refused: its commits are gone.
+    unsaved: what is in no commit is all the run's, so it is shown too, and stays unsaved."""
     if entry.get("cp") is None or entry.get("cp_end") is None:
         return {"files": [], "gap": True}
     out, room = [], runsteps.ALL_TEXT
-    for project, t, start, end in _runs(wt, entry):
-        files = _files(t, start, end)
+    for project, t, start, end, mine in _runs(wt, entry, unsaved):
+        files = _files(t, start, end, mine, unsaved)
         texts = _texts(t, files, room)
         for f in files:
             was, now = (texts.get(e[1], (0, None)) if e else (0, None) for e in (f.was, f.now))
             room -= sum(len(x[1] or b"") for x in (was, now))
             out.append(runsteps.shown(Row(_named(wt, project, t, f.name), "edited" if f.was and f.now else "new" if f.now else "deleted",
                                           f.at, was[1], now[1], (was[0], now[0]))))
-    return {"files": sorted(out, key=lambda f: f["path"]), "gap": bool(entry.get("cp_left"))}
+    return {"files": sorted(out, key=lambda f: f["path"]), "gap": bool(entry.get("cp_left")) and not unsaved}
 
 
 def move(wt, entry: dict, only: list[str], forward: bool = False) -> Back:
@@ -178,10 +200,10 @@ def move(wt, entry: dict, only: list[str], forward: bool = False) -> Back:
         raise Refused(worktree.UNSAVED)
     here, there = ("was", "now") if forward else ("now", "was")
     ready, asked = [], set(only)
-    for project, t, start, end in runs:
+    for project, t, start, end, mine in runs:
         go: dict[str, tuple[str, str] | None] = {}
         n = 0
-        for f in _files(t, start, end):
+        for f in _files(t, start, end, mine):
             if (name := _named(wt, project, t, f.name)) not in asked:
                 continue
             {there: got.done, here: got.done, "big": got.unsaved, "other": got.kept}[f.at].append(name)

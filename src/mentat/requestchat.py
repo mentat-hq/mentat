@@ -2,7 +2,7 @@
 and the worker's report. The conductor calls these from its own threads."""
 from __future__ import annotations
 
-from . import rewind, runsteps, worktree
+from . import rewind, runcommits, runsteps, worktree
 
 
 def keep_leftovers(orchestrator, text: str = "") -> None:
@@ -10,6 +10,14 @@ def keep_leftovers(orchestrator, text: str = "") -> None:
     if orchestrator.keep_leftovers(text) and (run := orchestrator.last_run):
         run["cp_end"] = rewind.code_mark(orchestrator)
         run.pop("cp_left", None)
+        _only_saved(orchestrator, run)
+
+
+def _only_saved(orchestrator, run: dict) -> None:
+    """A run that saved what was there before it, and changed nothing, begins where it ended."""
+    if runcommits.only_before(orchestrator.worktree, run):
+        run["cp"] = run["cp_end"]
+        del run["before"]
 
 
 def saved_message(msg: dict, text: str, images: list[str] | None, orchestrator=None) -> dict:
@@ -95,6 +103,8 @@ class RequestInChat:
                 self.entry["cp_left"] = True    # it ended with changes that no undo point holds yet
             elif not self.entry["cp"] and end == getattr(wt, "base", None):
                 self.entry["cp_end"] = ""       # a new worktree that it left as it was
+            else:
+                _only_saved(self.orchestrator, self.entry)
         self.agent.messages.append(report)
         # By id only: without one the panel would mark the last message, maybe a newer one.
         # A run that didn't finish loses its "working on it".

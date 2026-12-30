@@ -237,3 +237,129 @@ def test_a_first_run_that_leaves_its_new_worktree_alone_changed_nothing(chat, mo
     asked = next(m for m in h.main.messages if m.get("mid") == "m1")
     assert h.orch.worktree is not None and asked["cp"] == "" and not runundo.changed(asked)
     assert _ask(h, type="run_changes", mid="m1")["files"] == []
+
+
+@pytest.mark.parametrize("told", [False, True])
+def test_what_the_person_saved_between_two_runs_stays(chat, told):
+    h = chat()
+    _task(h, "f1.txt", 1)
+    at = h.orch.worktree.path
+    (at / "a.py").write_text("x = 'mine'\n")
+    (at / "mine.txt").write_text("mine\n")
+    if told:
+        worktree.tell_saved(h.main, h.orch, str(at / "a.py"))
+    _task(h, "f2.txt", 2)
+    assert _at(_ask(h, type="run_changes", mid="m2")) == {"f2.txt": "now"}
+    got = _ask(h, type="run_undo", mid="m2", paths=["f2.txt", "a.py", "mine.txt"])
+    assert got["done"] == ["f2.txt"] and not (at / "f2.txt").exists()
+    assert (at / "a.py").read_text() == "x = 'mine'\n" and (at / "mine.txt").exists()
+    # Editing a message goes back further, over what only that run's undo point holds: it asks.
+    for mid in ("m2", "m1"):
+        h.send({"type": "edit_message", "mid": mid, "text": "please write g.txt"})
+    cards = h.wait("edit_confirm", 2)
+    said = "What you changed yourself in a.py goes too." if told else "What was changed by hand between two runs goes too."
+    assert all(said in c["risks"] for c in cards) and h.events("rewound") == []
+
+
+def test_a_file_that_both_changed_goes_back_to_what_the_person_saved(chat):
+    h = chat()
+    _task(h, "f1.txt", 1)
+    at = h.orch.worktree.path
+    (at / "f1.txt").write_text("mine\n")
+    _task(h, "f1.txt", 2)
+    assert (at / "f1.txt").read_text() == "x\n"
+    assert _ask(h, type="run_undo", mid="m2", paths=["f1.txt"])["done"] == ["f1.txt"] and (at / "f1.txt").read_text() == "mine\n"
+
+
+def test_a_run_that_changed_nothing_does_not_get_what_the_person_saved(chat, monkeypatch):
+    h = chat()
+    _task(h, "f1.txt", 1)
+    at = h.orch.worktree.path
+    (at / "a.py").write_text("x = 'mine'\n")
+    monkeypatch.setattr(h.orch._worker_factory, "run", lambda self, brief, images=None: "Done: looked")
+    _task(h, "f2.txt", 2)
+    entry = next(m for m in h.main.messages if m.get("mid") == "m2")
+    assert not runundo.changed(entry) and (at / "a.py").read_text() == "x = 'mine'\n"
+
+
+def _cut_off(h, monkeypatch) -> list:
+    """The first run ends in an error. What git says is unsaved when each later worker starts."""
+    worker, seen = h.orch._worker_factory, []
+    run = worker.run
+    monkeypatch.setattr(worker, "run", lambda *a, **k: run(*a, **k) and "error: the engine stopped")
+    _task(h, "f1.txt", 1)
+
+    def look(self, brief, images=None):
+        seen.append(_git(self.ws.root, "status", "--porcelain"))
+        return run(self, "write f2.txt", images)
+    monkeypatch.setattr(worker, "run", look)
+    return seen
+
+
+def test_looking_at_what_a_cut_off_run_left_saves_nothing(chat, monkeypatch):
+    h = chat()
+    seen = _cut_off(h, monkeypatch)
+    got = _ask(h, type="run_changes", mid="m1", brief=True)
+    assert _at(got) == {"f1.txt": "now"} and not got["gap"]
+    h.send({"type": "task", "text": "continue", "mid": "m2"})
+    h.wait("done", 2)
+    assert seen == ["?? f1.txt"]
+    assert _at(_ask(h, type="run_changes", mid="m2")) == {"f1.txt": "now", "f2.txt": "now"}     # it went on with them
+
+
+def test_a_continue_keeps_what_the_person_changed_since(chat, monkeypatch):
+    h = chat()
+    seen = _cut_off(h, monkeypatch)
+    at = h.orch.worktree.path
+    (at / "a.py").write_text("x = 'mine'\n")
+    h.send({"type": "task", "text": "continue", "mid": "m2"})
+    h.wait("done", 2)
+    assert "a.py" in seen[0] and "f1.txt" in seen[0]
+    assert _ask(h, type="run_undo", mid="m2", paths=["f2.txt", "a.py"])["done"] == ["f2.txt"]
+    assert (at / "a.py").read_text() == "x = 'mine'\n"
+
+
+def test_without_the_files_before_the_run_nothing_is_undone(chat, monkeypatch):
+    h = chat()
+    _task(h, "f1.txt", 1)
+    at = h.orch.worktree.path
+    (at / "a.py").write_text("x = 'mine'\n")
+    monkeypatch.setattr(worktree, "files_now", lambda t: "")
+    _task(h, "f2.txt", 2)
+    got = _ask(h, type="run_undo", mid="m2", paths=["f2.txt", "a.py"])
+    assert got["why"] == runcommits.NOT_KEPT and (at / "f2.txt").exists() and "mine" in (at / "a.py").read_text()
+
+
+@pytest.mark.parametrize("wrote", [True, False])
+def test_a_cut_off_run_and_its_continue_leave_what_the_person_saved_before_both(chat, monkeypatch, wrote):
+    h = chat()
+    _task(h, "f0.txt", 1)
+    at = h.orch.worktree.path
+    (at / "a.py").write_text("x = 'mine'\n")
+    (at / "mine.txt").write_text("mine\n")
+    worker = h.orch._worker_factory
+    run = worker.run
+    monkeypatch.setattr(worker, "run", lambda *a, **k: (not wrote or run(*a, **k)) and "error: the engine stopped")
+    _task(h, "f1.txt", 2)
+    left = {"f1.txt": "now"} if wrote else {}
+    assert _at(_ask(h, type="run_changes", mid="m2")) == left
+    monkeypatch.setattr(worker, "run", lambda self, brief, images=None: run(self, "write f2.txt", images))
+    h.send({"type": "task", "text": "continue", "mid": "m3"})
+    h.wait("done", 3)
+    assert _at(_ask(h, type="run_changes", mid="m2")) == {}
+    assert _ask(h, type="run_undo", mid="m2", paths=["a.py", "mine.txt"], forward=True)["done"] == []
+    assert _at(_ask(h, type="run_changes", mid="m3")) == left | {"f2.txt": "now"}
+    got = _ask(h, type="run_undo", mid="m3", paths=["f1.txt", "f2.txt", "a.py", "mine.txt"])
+    assert got["done"] == [*left, "f2.txt"] and "mine" in (at / "a.py").read_text() and (at / "mine.txt").exists()
+    assert _ask(h, type="run_undo", mid="m3", paths=["f2.txt", "a.py"], forward=True)["done"] == ["f2.txt"] and "mine" in (at / "a.py").read_text()
+
+
+def test_a_run_that_threw_the_persons_changes_away_can_bring_them_back(chat, monkeypatch):
+    h = chat()
+    _task(h, "f1.txt", 1)
+    at = h.orch.worktree.path
+    (at / "a.py").write_text("x = 'mine'\n")
+    monkeypatch.setattr(h.orch._worker_factory, "run", lambda self, brief, images=None: self.ws.write_file("a.py", "x = 1\n"))
+    _task(h, "f2.txt", 2)
+    assert (at / "a.py").read_text() == "x = 1\n"
+    assert _ask(h, type="run_undo", mid="m2", paths=["a.py"])["done"] == ["a.py"] and "mine" in (at / "a.py").read_text()
