@@ -9721,8 +9721,8 @@
       ].join("\n")
     })), slots);
     const of = (version) => all2.find((r) => r.version === version);
-    const line = (r) => {
-      const words = wordsOf(rows2.find()), lines3 = [r.about ?? "", ...said.get(r.version) ?? []].map((text) => ({
+    const line = (r, exact = false) => {
+      const words = wordsOf(rows2.find()), lines3 = [exact && words.length ? "" : r.about ?? "", ...said.get(r.version) ?? []].map((text) => ({
         text,
         has: words.filter((w) => text.toLowerCase().includes(w)).length
       }));
@@ -9742,7 +9742,7 @@
       },
       take: (open3) => {
         const r = of(rows2.now()?.value ?? "");
-        if (r && told(r)) open3(r, line(r));
+        if (r && told(r)) open3(r, line(r, true));
       }
     };
   }
@@ -9831,13 +9831,21 @@
         }));
         return _el$2;
       })(),
-      createComponent(Show, {
-        get when() {
-          return rows2.more();
-        },
-        get children() {
-          return p.more(rows2.first(), to(), rows2.found().length, (next2) => rows2.go(next2 ? Math.min(next2 + rows2.shown().length, rows2.found().length) - 1 : 0));
-        }
+      memo(() => {
+        return memo(() => {
+          return !!rows2.more();
+        })() ? createComponent(p.more, {
+          get from() {
+            return rows2.first();
+          },
+          get to() {
+            return to();
+          },
+          get of() {
+            return rows2.found().length;
+          },
+          go: (next2) => rows2.go(next2 ? Math.min(next2 + rows2.shown().length, rows2.found().length) - 1 : 0)
+        }) : void 0;
       })
     ];
   };
@@ -9961,7 +9969,7 @@
       fit2();
       land3();
     };
-    function show5(r, line) {
+    function openAt(r, line) {
       const n2 = r.notes.find((x) => [
         x.title,
         x.text,
@@ -10005,7 +10013,7 @@
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       if (e.target instanceof HTMLInputElement) {
         if (!past2.rows.key(e) && e.key !== "Enter") return;
-        if (e.key === "Enter" && !e.repeat) past2.take(show5);
+        if (e.key === "Enter" && !e.repeat) past2.take(openAt);
         e.preventDefault();
         e.stopPropagation();
         return;
@@ -10272,13 +10280,8 @@
       return () => {
         return _c$6() ? createComponent(Versions, {
           its: past2,
-          take: show5,
-          more: (from5, to2, of, go2) => createComponent(More2, {
-            from: from5,
-            to: to2,
-            of,
-            go: go2
-          })
+          take: openAt,
+          more: More2
         }) : void 0;
       };
     })(), _el$24);

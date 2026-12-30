@@ -69,7 +69,7 @@ const Box = (p: { its: News; done: (go: (() => void) | null) => void }): JSX.Ele
   };
   const to = (id: string): void => { choose(id); setFirst(0); setCopied(""); flush(); fit(); land(); };
   /** A version of the list, at the note that has the line which was found. */
-  function show(r: Release, line: string): void {
+  function openAt(r: Release, line: string): void {
     const n = r.notes.find((x) => [x.title, x.text, ...x.points].some((t) => t && plain(t) === line));
     view(r.version); flush();
     to((n?.kind === "new" ? n.topic : Object.keys(GROUPS).find((id) => n && GROUPS[id]?.kinds.includes(n.kind))) ?? rows()[0] ?? ALL);
@@ -90,7 +90,7 @@ const Box = (p: { its: News; done: (go: (() => void) | null) => void }): JSX.Ele
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     if (e.target instanceof HTMLInputElement) {
       if (!past.rows.key(e) && e.key !== "Enter") return;
-      if (e.key === "Enter" && !e.repeat) past.take(show);
+      if (e.key === "Enter" && !e.repeat) past.take(openAt);
       e.preventDefault(); e.stopPropagation();
       return;
     }
@@ -126,7 +126,7 @@ const Box = (p: { its: News; done: (go: (() => void) | null) => void }): JSX.Ele
       <Show when={its.page}><button class="dl-ib nw-ib" data-tip="Web page, for sharing" aria-label="Web page, for sharing" onClick={() => window.mentatLink?.(page())}><Icon name="out" /></button></Show>
       <button class="dl-ib nw-ib" data-tip="Close" aria-label="Close" onClick={() => p.done(null)}><Icon name="close" /></button></div>
     <div class="nw-main" ref={(el) => { main = el; }}>
-      <Show when={all()}><Versions its={past} take={show} more={(from, to, of, go) => <More from={from} to={to} of={of} go={go} />} /></Show>
+      <Show when={all()}><Versions its={past} take={openAt} more={More} /></Show>
       <Show when={note()} fallback={<For each={shown()}>{(line) => <div class="nw-line"><span><Words of={line.words} /></span>
         <Show when={placeOf(line.of)}>{(at) => <button class="dl-ib nw-ib" data-tip={"Open " + at().name} aria-label={"Open " + at().name} onClick={() => { if (line.of) open(line.of, at()); }}><Icon name={at().icon} /></button>}</Show></div>}</For>}>
         {(n) => <div class="nw-text"><h3><Words of={n().title} /></h3>

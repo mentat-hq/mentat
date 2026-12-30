@@ -31,9 +31,9 @@ export function useVersions(all: Release[]) {
   const slots = (): number => Math.max(1, Math.floor(high() / ROW) - ((own?.found().length ?? 0) * ROW > high() ? 1 : 0));
   const rows = own = useRows(() => all.map((r) => ({ value: r.version, label: [day(r.date, "long"), day(r.date, "short"), ...said.get(r.version) ?? []].join("\n") })), slots);
   const of = (version: string): Release | undefined => all.find((r) => r.version === version);
-  /** What a version's row says: its highlights, or the line that has what was typed. */
-  const line = (r: Release): string => {
-    const words = wordsOf(rows.find()), lines = [r.about ?? "", ...said.get(r.version) ?? []].map((text) => ({ text, has: words.filter((w) => text.toLowerCase().includes(w)).length }));
+  /** What a version's row says: its highlights, or the line that has what was typed. exact: only a line of a note. */
+  const line = (r: Release, exact = false): string => {
+    const words = wordsOf(rows.find()), lines = [exact && words.length ? "" : r.about ?? "", ...said.get(r.version) ?? []].map((text) => ({ text, has: words.filter((w) => text.toLowerCase().includes(w)).length }));
     return lines.reduce((best, l) => (l.has > best.has ? l : best)).text;
   };
   return {
@@ -46,7 +46,7 @@ export function useVersions(all: Release[]) {
       flush();
       rows.go(rows.at());
     },
-    take: (open: (r: Release, line: string) => void): void => { const r = of(rows.now()?.value ?? ""); if (r && told(r)) open(r, line(r)); },
+    take: (open: (r: Release, line: string) => void): void => { const r = of(rows.now()?.value ?? ""); if (r && told(r)) open(r, line(r, true)); },
   };
 }
 
@@ -61,7 +61,7 @@ const Marked = (p: { text: string; find: string }): JSX.Element => {
   };
   return <For each={parts()} keyed={false}>{(part, i) => <>{i % 2 ? <mark>{part()}</mark> : part()}</>}</For>;
 };
-export const Versions = (p: { its: Past; take: (r: Release, line: string) => void; more: (from: number, to: number, of: number, go: (next: number) => void) => JSX.Element }): JSX.Element => {
+export const Versions = (p: { its: Past; take: (r: Release, line: string) => void; more: (p: { from: number; to: number; of: number; go: (next: number) => void }) => JSX.Element }): JSX.Element => {
   const rows = p.its.rows, to = (): number => rows.first() + rows.shown().length;
   return <><Filter rows={rows} hint="Search" name="Search all versions" />
     <div class="nw-vers" id="dlRows" role="listbox" aria-label="All versions">
@@ -72,5 +72,5 @@ export const Versions = (p: { its: Past; take: (r: Release, line: string) => voi
           <em>{day(r().date, "short")}</em><em>{r().version}</em><span><Marked text={p.its.line(r())} find={rows.find()} /></span></div>;
       }}</For>
     </div>
-    <Show when={rows.more()}>{p.more(rows.first(), to(), rows.found().length, (next) => rows.go(next ? Math.min(next + rows.shown().length, rows.found().length) - 1 : 0))}</Show></>;
+    <Show when={rows.more()}><p.more from={rows.first()} to={to()} of={rows.found().length} go={(next) => rows.go(next ? Math.min(next + rows.shown().length, rows.found().length) - 1 : 0)} /></Show></>;
 };

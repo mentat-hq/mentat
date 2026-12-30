@@ -268,7 +268,12 @@ def main(argv: list[str] | None = None) -> int:
     elif a.do == "short":
         print(short(since(a.tag)[0]), end="")
     elif a.do == "whole":
-        print(json.dumps(whole(a.tag, published(a.releases.read_text(encoding="utf-8"))), ensure_ascii=False))
+        try:
+            before = published(a.releases.read_text(encoding="utf-8"))
+        except (OSError, ValueError, LookupError, TypeError, AttributeError) as e:  # GitHub's words on why not: this version's notes still go out
+            print(f"::warning::What's new inside mentat lacks older versions: {e!r}", file=sys.stderr)
+            before = []
+        print(json.dumps(whole(a.tag, before), ensure_ascii=False))
     else:
         notes, pulls = since(a.tag)
         print(text(notes, pulls, a.list.read_text(encoding="utf-8"), {int(n) for n in a.no_note.split(",") if n.strip()}), end="")

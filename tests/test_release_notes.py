@@ -139,7 +139,7 @@ def test_details_never_lead_to_a_security_fix(tmp_path):
     assert {n.topic: n.pull for n in rn.since("v1", tmp_path)[0] if n.kind != "security"} == {"beside": 0, "some": 8, "only": 0}
 
 
-def test_a_release_carries_what_the_ones_before_said(tmp_path, capsys):
+def test_a_release_carries_what_the_ones_before_said(tmp_path, monkeypatch, capsys):
     git = lambda *a: subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x", *a], cwd=tmp_path, check=True, capture_output=True)  # noqa: E731
     git("init", "-q")
     (tmp_path / "notes").mkdir()
@@ -156,4 +156,10 @@ def test_a_release_carries_what_the_ones_before_said(tmp_path, capsys):
     assert [n["topic"] for n in got["notes"]] == ["b"] and got["about"] == "Fixes only"
     assert [(r["version"], r["date"], [n["topic"] for n in r["notes"]], r["about"]) for r in got["older"]] == [
         ("0.2.4", "2026-12-04", [], ""), ("0.2.3", "2026-12-03", [], "Fixes only"), ("0.2.2", "2026-12-02", ["a"], "Find text"), ("0.2.1", "2026-12-01", [], "")]
-    assert "no words of 0.2.4" in capsys.readouterr().err  # a note that nobody can read any more takes only its own version along
+    monkeypatch.setattr(rn, "whole", lambda tag, releases: {"older": releases})
+    for bad in ('{"message": "Server Error"}', "<html>", "[]", "7"):
+        (tmp_path / "raw").write_text(bad)
+        assert rn.main(["whole", "v0.2.4", str(tmp_path / "raw")]) == 0
+    out, err = capsys.readouterr()
+    assert out == '{"older": []}\n' * 4 and err.count("lacks older versions") == 4
+    assert "no words of 0.2.4" in err  # a note that nobody can read any more takes only its own version along
