@@ -66,7 +66,7 @@ DIES = [(x, y) for x in range(-14, 15) for y in range(-14, 15) if x * x + y * y 
 MAP = {"chart": "wafer", "x": "die_x", "y": "die_y", "value": "v"}
 
 
-def squares(lines):
+def squares(lines, wide=29):
     """The color of each square of a map, from the top left."""
     out = {}
     for i, line in enumerate(lines[1:]):
@@ -79,7 +79,7 @@ def squares(lines):
                 if ch in "█▄" or low:
                     out[x, 2 * i + 1] = str(int(low) - 10) if low else top
                 x += 1
-            if x > 28:
+            if x >= wide:
                 break
     return out
 
@@ -119,3 +119,49 @@ def test_only_a_terminal_gets_the_drawing(tmp_path, duckdb, monkeypatch):
     say = lambda color: tool.reply(f, dict(BOX), None, lambda: False, print, True, color, lambda *a: got.append(a))
     text = say(None)
     assert not got and say(True) == text and len(got) == 1 and text.startswith(got[0][0]) and "┃" in got[0][1] and "┃" not in text
+
+
+def test_a_histogram_counts_every_reading_and_stands_on_its_numbers(drawn):
+    text = plain(drawn("v", [(v,) for v in range(12) for _ in range(5 if v != 4 else 10)], chart="histogram", y="v"))
+    top, axis, words = text[1], text[9], text[10]
+    each = top.count("█")
+    assert each and top.index("█") == text[8].index("█") + 4 * each and all(ln.count("█") == 12 * each for ln in text[5:9])
+    assert abs(axis.index("┴", words.index(" 4")) - top.index("█")) <= 1
+    groups = plain(drawn("g,v", [(f"G{i % 8}", i % 23) for i in range(400)], chart="histogram", y="v", group="g"))
+    assert sum(ln.startswith("G") for ln in groups) == 6 and groups[-1] == "the 2 smaller groups aren't drawn"
+
+
+def test_bars_are_as_long_as_their_numbers(drawn):
+    text = plain(drawn("tool,v", [("A", 100), ("B", 50), ("C", -50)], chart="bar", x="tool", y="v"))
+    a, b, c = (sum({"█": 2, "▌": 1, "▐": 1}.get(ch, 0) for ch in ln) for ln in text[1:])
+    assert text[0] == "mean of v by tool" and abs(a - 2 * b) <= 2 and abs(b - c) <= 2 and text[1].endswith(" 100") and text[3].index("█") < text[1].index("█")
+    many = plain(drawn("lot,v", [(f"L{i:02}", i) for i in range(40)], chart="bar", x="lot", y="v"))
+    assert len(many) == 22 and "20 in the middle aren't drawn" in many
+
+
+def test_a_line_rises_where_its_numbers_do(drawn):
+    rows = [(f"2026-11-{d:02}", t, d if t == "A" else 30 - d) for d in range(1, 31) for t in "AB"]
+    lines = drawn("day,tool,v", rows, chart="line", x="day", y="v", group="tool")
+    text = plain(lines)
+    up, down = ([(x, y) for (x, y), c in _colors(lines).items() if c == code] for code in draw.SERIES[:2])
+    assert min(up)[1] > max(up)[1] and min(down)[1] < max(down)[1]
+    assert "2026-11-01" in text[-2] and "2026-11-30" in text[-2] and text[-1].split() == ["██", "A", "██", "B"]
+    assert plain(drawn("day,tool,v", rows, color=False, chart="line", x="day", y="v", group="tool"))[0].endswith("NO_COLOR turns them off")
+    assert len(drawn("day,v", [("2026-11-01", 5)], chart="line", x="day", y="v")) == draw.HIGH + 3
+
+
+def _colors(lines):
+    """The squares right of the scale, by column and row."""
+    return squares([lines[0], *(re.sub(r"^.*?\033\[90m[┤│]\033\[0m", "", ln) for ln in lines[1:1 + draw.HIGH])], 80)
+
+
+def test_a_scatter_holds_every_point_but_wild_ones_and_says_so(drawn):
+    r = random.Random(4)
+    rows = [(f"{x:.2f}", f"{x * 2 + r.gauss(0, 3):.2f}") for x in (r.gauss(50, 10) for _ in range(3000))]
+    lines = drawn("a,b", [*rows, (90000, 5)], chart="scatter", x="a", y="b")
+    text, seen = plain(lines), _colors(lines)
+    assert text[-1] == "1 further out is not drawn" and "or more" in text[-2] and set(seen.values()) <= set(draw.RAMP)
+    assert min(seen)[1] > max(seen)[1]
+    assert set(_colors(drawn("a,b", [(1, 1), (2, 5), (3, 2)], chart="scatter", x="a", y="b")).values()) == {draw.ALONE}
+    two = drawn("a,b,g", [(a, b, "PQ"[i % 2]) for i, (a, b) in enumerate(rows)], chart="scatter", x="a", y="b", group="g")
+    assert plain(two)[-1].split() == ["██", "P", "██", "Q"]

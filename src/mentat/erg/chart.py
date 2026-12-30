@@ -28,6 +28,8 @@ class Answer:
     count: str = ""  # how many readings there are, and how many of them the test used
     same: str = ""  # " within the same day", if so
     out: list[str] = field(default_factory=list)  # groups that are in the table but not in the test
+    rows: list[dict] = field(default_factory=list)  # of a bar or line chart: x, g and v of every mark
+    what: str = ""  # and what v is
     map: tuple | None = None  # of a wafer: value per die, every place on it, what a good die has
     drawn: str = ""  # the chart as rows of characters, if asked for
     moves: bool = False  # the gaps between the groups depend on x, which matters more than their average
@@ -420,6 +422,7 @@ def _bar(d: dict, table: data.Table, ask: Callable) -> Answer:
     top, low = max(rows, key=lambda r: r["v"]), min(rows, key=lambda r: r["v"])
     ends = [f"{num(r['v'])} ({r['x']}{', ' + r['g'] if split else ''})" for r in (top, low)]
     found = Answer(f"{what[0].upper()}{what[1:]}: " + (f"all the same, {num(top['v'])}." if top["v"] == low["v"] else f"highest {ends[0]}, lowest {ends[1]}."))
+    found.rows, found.what = rows, what
     groups, week = sorted({r["g"] for r in rows}), d["x"] + (", week from" if d.get("per") == "week" else "")
     if split and len(groups) <= 8:  # one column per group, so that a row can be read across
         by = {(r["x"], r["g"]): num(r["v"]) for r in rows}
