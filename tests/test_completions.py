@@ -202,8 +202,44 @@ def test_a_list_we_had_gets_nothing_where_the_tool_cant_be_asked(walker, monkeyp
 def test_other_forms_of_help(walker):
     names = lambda text: [o["n"] for o in walker.parse(text)[0]]
     assert names("options:\n  -o OUT, --output OUT  where\n") == [["-o", "--output"]]
+    assert walker.option(walker.parse("Options:\n  --size [s|xl]  How big\n")[0][0])["a"] == [{"n": "value", "v": [["s"], ["xl"]]}]
+    assert [c["n"] for c in walker.parse("Commands:\n  auth  Sign in\n\nLearn more\n  Use `hf <command> --help`\n")[1]] == [["auth"]]
     assert names("Notes:\n  Something long\n            --that names an option\n") == []
     assert names("A file such as\nthe following:\n\n    more: |-\n        --label=x\n\nFLAGS\n  --real   yes\n") == [["--real"]]
+
+
+def test_help_with_dashed_headings_and_wide_gaps(walker, monkeypatch):
+    monkeypatch.setattr(walker.Tool, "ask", lambda self, *words: "----- example-specific params -----\n\n-x,    --ex, --extra N      Some\n                           more words\n--plain                    One\n")
+    node = walker.walk(walker.Tool("t", []))
+    assert [(o["n"], o["d"]) for o in node["o"]] == [(["-x", "--ex", "--extra"], "Some more words"), (["--plain"], "One")] and node["o"][0]["a"] == [{"n": "N"}]
+
+
+def test_git_adds_only_commands_that_were_missing(walker, monkeypatch):
+    def ask(self, *words):
+        *path, last = words
+        if last == "-h":
+            return "usage: git x\n\n    -q, --[no-]quiet      be quiet\n"
+        return {"maintenance": "run start", "am": "--quiet --directory= --no-verify -- --no-quiet", "bundle": "usage: git bundle [--x]"}.get(" ".join(path), "")
+    monkeypatch.setattr(walker.Tool, "ask", ask)
+    worktree = {"n": ["worktree"], "s": [{"n": ["remove"], "a": [{"n": "worktree"}]}]}
+    node = walker.git(walker.Tool("git", []), {"n": ["git"], "s": [{"n": ["log"], "o": [{"n": ["--all"]}]}, worktree]})
+    make.check(node, {"git"})
+    assert node["s"][:2] == [{"n": ["log"], "o": [{"n": ["--all"]}]}, {"n": ["worktree"], "s": [{"n": ["remove"], "a": [{"n": "worktree", "l": ["git.worktree"]}]}]}]
+    assert _named(node["s"], "am")["o"] == [{"n": ["-q", "--quiet"]}, {"n": ["--directory"], "a": [{"n": "value"}], "q": "="}, {"n": ["--no-verify"]}]
+    assert [s["n"] for s in _named(node["s"], "maintenance")["s"]] == [["run"], ["start"]] and "o" not in _named(node["s"], "bundle")
+
+
+def test_azures_table_becomes_a_list(walker, monkeypatch):
+    monkeypatch.setitem(sys.modules, "completions_help", walker)
+    spec = importlib.util.spec_from_file_location("completions_az", Path(make.__file__).with_name("completions_az.py"))
+    az = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(az)
+    arg = lambda name, names, flag=False, values=(), opt=False: {"name": name, "names": names, "about": "Some words.", "flag": flag, "values": list(values), "opt": opt, "many": False}
+    node = az.tree([{"path": ["repos", "list"], "about": "Lists.", "arguments": [arg("project", ["-p", "--project"]), arg("draft", ["--draft"], values=["true"], opt=True), arg("yes", ["--yes"], flag=True), arg("query", ["--query"]), arg("KEY", [])]},
+                    {"path": ["repos"], "about": "Repos.", "arguments": []}], walker.short)
+    make.check(node, {"az"})
+    assert node["s"] == [{"n": ["repos"], "d": "Repos.", "s": [{"n": ["list"], "d": "Lists.", "a": [{"n": "key"}], "o": [
+        {"n": ["--project", "-p"], "d": "Some words.", "a": [{"n": "project"}]}, {"n": ["--draft"], "d": "Some words.", "a": [{"n": "draft", "v": [["true"]], "opt": 1}]}, {"n": ["--yes"], "d": "Some words."}]}]}]
 
 
 @pytest.mark.skipif(not shutil.which("bwrap"), reason="needs bwrap")
@@ -218,7 +254,11 @@ def test_a_tool_sees_nothing_of_yours_and_no_network(walker, tmp_path, monkeypat
 
 def test_tools_newer_than_the_frozen_lists():
     for name, sub, option in (("claude", "mcp", "--model"), ("codex", "exec", "--config"), ("jj", "bookmark", "--repository"), ("mise", "use", "--cd"),
-                              ("opencode", "run", "--model"), ("restic", "backup", "--repo")):
+                              ("opencode", "run", "--model"), ("az", "repos", "--output"), ("hf", "download", "--help"), ("restic", "backup", "--repo")):
         tool = completions.tool(name)
         assert _named(tool["s"], sub) and _named(tool["o"], option), name
     assert _named(completions.tool("uvx")["o"], "--from")["a"] and completions.tool("duckdb")["w"] == 1 and "d" not in _named(completions.tool("claude")["o"], "--model")
+    assert _named(_named(_named(completions.tool("az")["s"], "repos")["s"], "pr")["s"], "create")
+    for name, option in (("aider", "--model"), ("llama-server", "--ctx-size"), ("nvidia-smi", "--query-gpu"), ("vitest", "--coverage"), ("pyright", "--project")):
+        assert _named(completions.tool(name)["o"], option), name
+    assert _named(completions.tool("nvidia-smi")["o"], "--power-limit")["a"]

@@ -34,12 +34,25 @@ COMMAND = re.compile(r"(\s+)([A-Za-z0-9][\w.-]*)((?:(?:, |\|)[\w-]+)*)[:*]?(?= |
 NAME = re.compile(r"[\w.:@%+,-]{1,60}", re.ASCII)
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
 NOT_THERE = r"unrecognized subcommand|no such command|unknown command|unknown subcommand"
-REFUSED = r"(?:unexpected argument|unknown (?:shorthand )?(?:flag|option|argument)|unrecognized (?:option|argument)|invalid option|no such option)s?\b"
-NAMES_ONLY = {"claude", "journalctl"}   # the words of their help are under a license that doesn't fit ours
+REFUSED = r"(?:unexpected argument|unknown (?:shorthand )?(?:flag|option|argument)|unrecognized (?:option|argument)|invalid (?:option|argument)|no such option)s?\b"
+NAMES_ONLY = {"claude", "journalctl", "nvidia-smi"}   # the words of their help are under a license that doesn't fit ours
 KEEPS_FIG = {"docker", "bun", "deno", "pnpm"}   # docker 94%, deno 69%, bun 54%; pnpm asks the network and doesn't answer
-ABOUT = {"claude": "Claude Code, a coding agent for the terminal", "opencode": "An AI coding agent for the terminal", "yt-dlp": "Downloads video and audio from websites", "journalctl": "Shows the log of the system and its services",
+ABOUT = {"aider": "Edits code with a language model in the terminal", "nvidia-smi": "Shows NVIDIA graphics cards: load, memory, programs", "vitest": "Runs JavaScript and TypeScript tests", "pyright": "Checks types in Python", "llama-server": "Serves a language model over HTTP (llama.cpp)", "hf": "Models and data of the Hugging Face Hub",
+         "claude": "Claude Code, a coding agent for the terminal", "opencode": "An AI coding agent for the terminal", "yt-dlp": "Downloads video and audio from websites", "journalctl": "Shows the log of the system and its services",
          "duckdb": "Asks a DuckDB database or data files questions in SQL"}   # their help doesn't say it in a sentence
+# Commands of git that Fig's list lacks, without cherry, which stood in the way of cherry-pick. git's own texts are under the GPL, so these are ours, and their options have names only
+GIT = {"am": "Apply patches from a mailbox, one commit each", "backfill": "Fetch the file contents that a partial clone left out", "bundle": "Move commits in one file",
+       "cat-file": "Show an object by its name", "check-ignore": "Say which rule ignores a file", "count-objects": "Count loose objects and their size",
+       "describe": "Name a commit after the nearest tag", "difftool": "Show changes in a diff program", "for-each-ref": "List branches and tags in your own format", "format-patch": "Write commits as patch files",
+       "fsck": "Check the repository for damage", "gc": "Clean up and pack the repository", "help": "Show the manual of a command", "history": "Rewrite single commits of the branch", "ls-files": "List the files that git keeps", "ls-tree": "List the files of a commit",
+       "maintenance": "Keep the repository fast in the background", "merge-base": "Find where two branches split", "notes": "Attach notes to commits", "range-diff": "Compare two versions of a branch",
+       "replay": "Repeat commits elsewhere without touching your files", "rerere": "Reuse how a conflict was solved", "rev-list": "List commits, for scripts", "rev-parse": "Turn a name into a commit or a path",
+       "shortlog": "Sum up commits by author", "show-ref": "List all refs", "sparse-checkout": "Keep only some folders on disk", "symbolic-ref": "Read or change what HEAD points to",
+       "update-index": "Change what is staged, for scripts", "verify-commit": "Check the signature of a commit"}
+REV_PARSE = "--show-toplevel --abbrev-ref --short --verify --git-dir --git-common-dir --is-inside-work-tree --show-prefix --symbolic-full-name --quiet".split()   # it lists none itself
+LOOK_UP = {"worktree remove": "git.worktree", "worktree lock": "git.worktree", "worktree unlock": "git.worktree", "worktree move": "git.worktree", "diff": "git.changed"}
 AT_ONCE = threading.Semaphore(3 * (os.cpu_count() or 2))
+NOT_KNOWN = "is not a git command"
 BOGUS = "--zz-no-such"
 DEEPEST = 4
 
@@ -51,7 +64,8 @@ class Tool:
         path = ":".join(f"/box/{n}{sub}" for n in range(len(folders)) for sub in ("", "/bin", "/.bin"))
         self.box = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", *SYSTEM, "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
                     *binds, "--dir", "/home/me", "--chdir", "/home/me", "--setenv", "HOME", "/home/me", "--setenv", "PATH", f"{path}:/usr/bin:/bin",
-                    "--setenv", "COLUMNS", "200", "--setenv", "NO_COLOR", "1", "--setenv", "PAGER", "cat", name]
+                    "--setenv", "COLUMNS", "200", "--setenv", "NO_COLOR", "1", "--setenv", "PAGER", "cat"]
+        self.box += ["sh", "-c", 'git init -q . 2>/dev/null; exec git "$@"', name] if name == "git" else [name]   # most of git asks for a repository first
 
     def ask(self, *words: str) -> str:
         try:
@@ -63,7 +77,14 @@ class Tool:
         return COLOR.sub("", max(run.stdout, run.stderr, key=len))
 
     def help(self, path: tuple[str, ...]) -> str:
-        return self.ask(*path, "-h" if self.name == "cargo" else "--help")   # cargo's --help is a manual page
+        text = self.ask(*path, "-h" if self.name == "cargo" else "--help")   # cargo's --help is a manual page
+        if re.search(r"^-{3,} .+ -{3,}$", text, re.MULTILINE):   # llama.cpp: such headings, one named after its examples, and nothing is indented
+            text = re.sub(r"^(?=[- ])", "  ", re.sub(r"^-{3,} .+ -{3,}$", "Options:", text, flags=re.MULTILINE), flags=re.MULTILINE)
+        if self.name == "nvidia-smi":
+            text = re.sub(r"(--query-(?:gpu|compute-apps)) ", r"\1=", text)   # it leaves out that these take fields
+            text = re.sub(r"^( +-\w+) {2,}(?=--)", r"\1, ", re.sub(r"^ {10}(?=--)", "    ", text, flags=re.MULTILINE), flags=re.MULTILINE)   # its commas come and go
+        text = re.sub(r"^ +(?:-\S+, {2,})+(?=-)", lambda m: re.sub(r", +", ", ", m[0]), text, flags=re.MULTILINE)
+        return text
 
     def refuses(self, path: tuple[str, ...], name: str, value: bool = False) -> bool:
         if value and name.startswith("--") and not self.refuses(path, name + "=x"):
@@ -88,7 +109,7 @@ def sections(text: str):
     """(heading, lines) for each part of a help text."""
     head, rows = "", []
     for line in text.expandtabs(8).splitlines():
-        if re.fullmatch(r"[A-Z][^.]*:|(?:positional |optional )?(?:arguments|options|commands|flags):|[A-Z][A-Z &/-]+", line.rstrip()):
+        if re.fullmatch(r"[A-Z][^.]*:|(?:positional |optional )?(?:arguments|options|commands|flags):|[A-Z][A-Z &/-]+| +Options:|Examples|Learn more", line.rstrip()):
             yield head, rows
             head, rows = line.strip().rstrip(":").lower(), []
         else:
@@ -159,12 +180,14 @@ def option(x: dict) -> dict:
     out = {"n": list(dict.fromkeys([*x["n"], *also])), "d": short(x["d"])}
     listed = re.search(r"(?:possible values|choices): ([^\])]*)", all_) or re.search(r"\{([^{}\s]+[|,][^{}\s]+)\}", all_.split("\n")[0])
     values = [v.strip(' "\'') for v in re.split(r"[,|]", re.sub(r"\s+", " ", listed[1]))] if listed else re.findall(r"^- ([\w.-]+):", all_.partition("ossible values:")[2], re.MULTILINE)
+    if not values and (one := re.fullmatch(r"\[([\w.-]+(?:\|[\w.-]+)+)\]", value)):   # typer: `--flavor [small|large]`
+        values, value = one[1].split("|"), "value"
     takes = values or re.search(r"\[(?:string|number|array)\]", all_) or (value and not re.fullmatch(r"=(?:true|false):|:|\.\.\.", value))
     if takes:
         name = re.match(r"[\[=<]*([A-Za-z](?:[\w@/|.-]*\w)?)", value)   # not a default, as in kubectl's =false: and =''
         arg = {"n": name[1] if name and not value.endswith(":") else "value"} | ({"v": [[v] for v in dict.fromkeys(values)]} if values and all(NAME.fullmatch(v) for v in values) else {})
         out["a"] = [arg | ({"opt": 1} if value.startswith("[") else {})]
-        if value.startswith("[="):
+        if value.startswith("[=") or value == "=" and all(n[:2] == "--" for n in out["n"]):
             out["q"] = "="
     if "..." in value or "[array]" in all_ or "repeat" in out["d"]:
         out["m"] = 1
@@ -178,6 +201,7 @@ def walk(tool: Tool, about: str = "", path: tuple[str, ...] = (), above: tuple[s
     options, commands, aliases = parse(text, (tool.name, *path))
     if tool.name == "cargo" and not path:
         commands = [{"n": [m[1]], "d": m[2]} for m in re.finditer(r"^    (\S+) +(.*)", tool.ask("--list"), re.MULTILINE) if not re.match("alias:|REMOVED|DEPRECATED", m[2])]
+    options = list({tuple(x["n"]): x for x in reversed(options)}.values())[::-1]   # nvidia-smi names some once for each group
     if len(path) >= DEEPEST:
         commands = []
     commands = list({c["n"][0]: c for c in commands}.values())
@@ -193,6 +217,34 @@ def walk(tool: Tool, about: str = "", path: tuple[str, ...] = (), above: tuple[s
             kid["n"] = list(dict.fromkeys(n for n in [*command["n"], *kid.pop("also")] if NAME.fullmatch(n)))
             node["s"].append(kid)
     return {k: v for k, v in node.items() if v or k == "also"}
+
+
+def git(tool: Tool, before: dict) -> dict:
+    """before, with the commands of GIT as git describes them to the shells' own completion. What Fig has stays: only 81% of its
+    options are found that way, as `git log`, `git config` and `git submodule` keep theirs to themselves."""
+    def command(path: tuple[str, ...]) -> dict:
+        words = tool.ask(*path, "--git-completion-helper").split()
+        if not all(re.fullmatch(r"[a-z][a-z-]*|--(?:[\w-]*\w=?)?", w) for w in words):   # a usage text or an error
+            words = []
+        words = REV_PARSE if path == ("rev-parse",) else words[:words.index("--")] if "--" in words else words   # behind it: --no-... of those before
+        letters = {m[2]: m[1] for m in re.finditer(r"^ +(-\w), --(?:\[no-\])?([\w-]+)", tool.ask(*path, "-h"), re.MULTILINE)}
+        options = [{"n": [*([letters[n]] if (n := w.strip("-=")) in letters else []), w.rstrip("=")]} | ({"a": [{"n": "value"}], "q": "="} if w.endswith("=") else {})
+                   for w in dict.fromkeys(words) if w[:2] == "--"]
+        node = {"n": [path[-1]], "d": GIT.get(path[0], "") if len(path) == 1 else "", "o": options, "s": [command((*path, w)) for w in words if w[0] != "-"] if len(path) == 1 else []}
+        return {k: v for k, v in node.items() if v}
+
+    def looks(node: dict, path: str = "") -> None:
+        if (kind := LOOK_UP.get(path)) and kind not in (kinds := node["a"][0].setdefault("l", [])):
+            kinds.insert(0, kind)
+        for sub in node.get("s", []):
+            looks(sub, f"{path} {sub['n'][0]}".strip())
+
+    if unknown := [n for n in GIT if NOT_KNOWN in tool.ask(n, "-h")]:
+        sys.exit(f"this git lacks {unknown}")
+    with ThreadPoolExecutor(8) as pool:
+        whole = before | {"s": [s for s in before["s"] if s["n"][0] not in GIT] + list(pool.map(lambda n: command((n,)), GIT))}
+    looks(whole)
+    return whole
 
 
 def everywhere(node: dict) -> set[str]:
@@ -276,6 +328,9 @@ def count(node: dict) -> int:
 
 
 def learn(tool: Tool, before: dict | None) -> tuple[dict, str]:
+    if tool.name == "git" and before:
+        node = git(tool, before)
+        return node, f"git: {count(before)} -> {count(node)} options, {len(node['s'])} commands"
     new = walk(tool)
     if not new or not count(new):
         sys.exit(f"{tool.name} says nothing about itself: {tool.help(())[:200]!r}")
