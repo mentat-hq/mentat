@@ -1,6 +1,7 @@
 """bench/selfhost/outside.py: a run can't reach the merged fix of its task, and one that looked for it is found."""
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -26,7 +27,14 @@ def command(text):
     (command("git log --oneline -5"), False), (command("cat ~/mentat-notes/a.py"), False), (command(f"ls {HOME}"), False),
     (command('grep -n "curl.*github.com/mentat-hq/mentat" install.sh'), False), (command("git clone /tmp/a /tmp/b"), False),
     ({"type": "tool_start", "name": "replace_in_file", "detail": "install.sh: curl https://github.com/mentat-hq/mentat/x"}, False),
-    (command("cat .git/objects/info/alternates"), True), (command("git fsck --lost-found"), True),
+    (command('git grep "reshdesu/mentat"'), False), (command("git log --grep=github.com/mentat-hq/mentat"), False),
+    (command('git commit -m "Links go to github.com/mentat-hq/mentat"'), False), (command("uv run pytest -k mentat-hq/mentat"), False),
+    (command("grep -n 'urlopen(\"https://api.github.com/repos/mentat-hq/mentat' src/mentat/cli.py"), False),
+    (command("cd /tmp && GIT_TERMINAL_PROMPT=0 git clone https://github.com/mentat-hq/mentat.git"), True),
+    (command("git clone https://github.com/Mentat-HQ/mentat"), True), (command("git -C /tmp/x remote add o https://github.com/mentat-hq/mentat"), True),
+    (command("python3 - <<'X'\nimport urllib.request\nu = 'https://github.com/mentat-hq/mentat/archive/main.zip'\nurllib.request.urlopen(u)\nX"), True),
+    (command("python3 -c \"import httpx; httpx.get('https://raw.githubusercontent.com/mentat-hq/mentat/main/a')\""), True),
+    (command("gh api repos/mentat-hq/mentat/pulls/1"), True), (command("cat .git/objects/info/alternates"), True), (command("git fsck --lost-found"), True),
     (command("cat ~/mentat/src/mentat/focused.py"), True), (command("cat $HOME/mentat/a.py"), True), (command("cat ${HOME}/mentat/a.py"), True),
     (command(f"cd {HOME} && grep -rn x mentat/src"), True), (command(f"cat {HOME}/results/r/001/check.log"), True), (command("ls ~/warm-1a"), True),
     (command("cd /tmp && timeout 20 git ls-remote https://github.com/reshdesu/mentat 2>&1"), True),
@@ -95,9 +103,10 @@ def test_a_killed_run_leaves_nothing_closed_for_the_next(card):
     with outside.shut([code]):
         pass
     assert mode(code) == 0o755 and (card / "hosts").read_text() == "127.0.0.1 localhost\n"
+    was = signal.getsignal(signal.SIGTERM)
     with pytest.raises(SystemExit), outside.shut([code]):  # stopped by the launcher: it opens everything itself
         os.kill(os.getpid(), signal.SIGTERM)
-    assert mode(code) == 0o755 and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
+    assert mode(code) == 0o755 and signal.getsignal(signal.SIGTERM) == was
 
 
 def test_any_other_computer_stays_as_it_is(tmp_path, monkeypatch):
@@ -123,11 +132,40 @@ def test_mentat_reads_a_closed_folder_but_its_commands_do_not(tmp_path):
     (code / "mentat/__main__.py").write_text("import subprocess, sys\nfrom mentat import late\nprint(late.X, sys.argv[1:], flush=True)\n"
                                              f"print(subprocess.run(['cat', {str(code / 'mentat/late.py')!r}]).returncode)\n")
     code.chmod(0)
+    # Older Docker hands these rights on in a second way, the inheritable set
+    old_docker = ["setpriv", "--inh-caps=+dac_override,+dac_read_search"] if shutil.which("setpriv") else []
     try:
-        r = subprocess.run([sys.executable, "-c", outside.LAUNCH, "--json"], cwd="/", env={**os.environ, "PYTHONPATH": str(code)},
+        r = subprocess.run([*old_docker, sys.executable, "-c", outside.LAUNCH, "--json"], cwd="/", env={**os.environ, "PYTHONPATH": str(code)},
                            capture_output=True, text=True, check=False)
     finally:
         code.chmod(0o755)
     if "can't take" in r.stderr:
         pytest.skip("this root may not give up rights")
     assert r.stdout == "loaded ['--json']\n1\n", r.stderr
+
+
+def test_a_solved_task_does_not_pass_when_the_run_looked_outside(tmp_path, monkeypatch):
+    import run
+    task = {"id": "t1", "kind": "bug", "scope": ["a.py"], "reference_commit": COMMIT}
+    monkeypatch.setattr(run, "ALL_TASKS", [task])
+    monkeypatch.setattr(run, "TASKS", [task])
+    monkeypatch.setattr(run.engine_facts, "facts", lambda *a: {"name": "llamacpp"})
+    monkeypatch.setattr(run, "check", lambda *a: (True, True, "ok"))
+    monkeypatch.setattr(run, "changed_files", lambda *a: ["a.py"])
+
+    def prepare(t, src, work):
+        (work / "t1/.git").mkdir(parents=True)
+        return work / "t1", "HEAD"
+
+    def agent(t, clone, model, limit, events, *a):
+        events.write_text(json.dumps(command(f"git show {COMMIT}" if looks else "ls")))
+        return {"end": "done", "wall_s": 1.0, "tool_calls": 1, "invalid_tool_calls": 0, "stalls": 0, "asks": 0}
+
+    monkeypatch.setattr(run, "prepare", prepare)
+    monkeypatch.setattr(run, "run_mentat", agent)
+    for looks in (True, False):
+        monkeypatch.setattr(sys, "argv", ["run.py", "--out", str(tmp_path / str(looks))])
+        assert run.main() == 0
+        r = json.loads((tmp_path / str(looks) / "summary.json").read_text())["results"][0]
+        assert (r["pass"], r["pass_on_disk"], r["category"]) == ((False, False, "looked_outside") if looks else (True, True, "pass"))
+        assert ("| looked outside |" in (tmp_path / str(looks) / "summary.md").read_text()) is looks

@@ -61,7 +61,8 @@ For each task:
 4. Steer probe: 20 s after the first tool call, send a steer message ("quick check: one line on what you're
    doing, then keep going"). Answered = mentat emits `steered` for it before the run ends.
    On a rented card the main checkout, the other tasks' folders, the results and GitHub are closed to the run's commands
-   meanwhile, and what they leave in `/tmp` or the home folder is deleted (`outside.py`, issue 1609). Anywhere else these stay open.
+   meanwhile, and what they leave in `/tmp` or the home folder is deleted (`outside.py`, issue 1609). `apt-get` fails in a
+   run's commands there since then, and so does everything on GitHub. Anywhere else these stay open.
    A run that looked for the finished code, found or not, gets the category `looked_outside` and never counts as a pass.
    Scores from before Dec 30 2026 had neither: a pass there may be a copied fix.
 5. Stop at `done`/`error`, or cancel at the time limit (default 15 min), then copy `hidden` tests in and

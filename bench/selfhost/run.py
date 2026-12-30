@@ -313,7 +313,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                 m["invalid_tool_calls"] += 1
             elif k == "approve_command":
                 asked = str(e.get("command", ""))
-                ok = not DENY.search(" " + asked) and not outside.FETCH.search(asked)
+                ok = not DENY.search(" " + asked) and not outside.fetches(asked)
                 m["denied"] += 0 if ok else 1
                 send({"type": "approval", "id": e["id"], "approved": ok})
             elif k == "approve_edit":
@@ -476,7 +476,8 @@ def table(results: list[dict]) -> str:
     for r in results:
         steer = "-" if r.get("steer_answered") is None else ("yes" if r["steer_answered"] else
                                                              ("no" if r.get("steer_sent") else "not sent"))
-        res = "PASS" if r["pass"] else "looked outside" if r.get("looked_outside") else ("fixed, no finish" if r.get("task_ok") and r.get("regression_ok") else "fail")
+        res = "PASS" if r["pass"] else "looked outside" if r.get("looked_outside") else (
+            "fixed, no finish" if r.get("task_ok") and r.get("regression_ok") else "fail")
         rows.append(f"| {r['id']} | {r['kind']} | {res} | {r['category']} | {r['wall_s']} | "
                     f"{r['tool_calls']} | {r['invalid_tool_calls']} | {r['stalls']} | {r['asks']} | {steer} | "
                     + (f"{r['review_s']} ({r['review_points']})" if r.get("reviews") else "-") + " |")

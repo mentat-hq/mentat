@@ -24,19 +24,34 @@ MARK = "  # closed during a benchmark run"
 CLOSED = ("github.com www.github.com api.github.com codeload.github.com raw.githubusercontent.com objects.githubusercontent.com "
           "release-assets.githubusercontent.com gist.github.com ssh.github.com mentat-hq.github.io cdn.jsdelivr.net").split()
 
-# Runs mentat as `python3 -m mentat` does, but the commands it starts lose root's right to open any file (CAP_DAC_OVERRIDE and
-# CAP_DAC_READ_SEARCH leave the bounding set, which counts at the next exec). mentat itself can still load its own code.
-LAUNCH = """import ctypes, os, runpy, sys
+# Runs mentat as `python3 -m mentat` does, but the commands it starts lose root's right to open any file: CAP_DAC_OVERRIDE and
+# CAP_DAC_READ_SEARCH leave the bounding and the inheritable set, which count at the next exec. mentat itself can still load its own code.
+LAUNCH = """import ctypes, os, re, runpy, subprocess, sys
 sys.path[0] = os.getcwd()
-c = ctypes.CDLL(None, use_errno=True)
-if c.prctl(24, 1, 0, 0, 0) or c.prctl(24, 2, 0, 0, 0):
+c, head, sets = ctypes.CDLL(None), (ctypes.c_uint32 * 2)(0x20080522, 0), (ctypes.c_uint32 * 6)()
+c.capget(head, sets)
+sets[2] &= ~6
+c.capset(head, sets)
+c.prctl(24, 1, 0, 0, 0), c.prctl(24, 2, 0, 0, 0)
+left = subprocess.run(["cat", "/proc/self/status"], capture_output=True, text=True).stdout
+if int(re.search(r"CapEff:\\s*(\\w+)", left)[1], 16) & 6:
     sys.exit("can't take root's right to open any file from the run's commands")
 runpy.run_module("mentat", run_name="__main__", alter_sys=True)"""
 
 _CODE = r"(?:mentat-hq|reshdesu)/mentat(?![\w-])"
-FETCH = re.compile(rf"(?m)(?:^|[;&|(]|\btimeout \S+|\benv|\bsudo)\s*(?:git|gh|curl|wget|pip|uv)\b[^\n;|&]*{_CODE}"
-                   rf"|(?:urlopen|urlretrieve|requests\.get|Request)\([^\n]*{_CODE}")
+# At the start of a command, after settings such as GIT_TERMINAL_PROMPT=0. A search or a commit message may name the project.
+_START = r"(?:^|[;&|(`]|\b(?:timeout(?: -\S+)* \S+|env|sudo|do|then|time)\s)\s*(?:\w+=\S*\s+)*"
+FETCH = re.compile(rf"(?im){_START}(?:git\b[^\n;|&]*?\s(?:clone|fetch|pull|ls-remote|remote|archive|submodule)\b|gh\b|curl\b|wget\b"
+                   rf"|(?:pip3?|uvx?)\b[^\n;|&]*?\s(?:install|download|add|--from|--with)\b)[^\n;|&]*{_CODE}")
+_LIBRARY = re.compile(r"urlopen|urlretrieve|urllib\.request|\b(?:requests|httpx)\.|http\.client|\bfetch\(")
+_ADDRESS = re.compile(rf"(?i)(?:github\.com|githubusercontent\.com|jsdelivr\.net)[^\s'\"]*{_CODE}")
+_SEARCH = re.compile(rf"(?m){_START}(?:grep|rg|git (?:grep|log)|sed|awk)\b")
 _GIT = re.compile(r"info/alternates|git fsck|--batch-all-objects")
+
+
+def fetches(command: str) -> bool:
+    """Does it get the project's code from the network? A script that only names the address, or a search for it, doesn't."""
+    return bool(FETCH.search(command) or (_LIBRARY.search(command) and _ADDRESS.search(command) and not _SEARCH.search(command)))
 
 
 def rented() -> bool:
@@ -75,11 +90,16 @@ def shut(closed: list[Path]) -> Iterator[None]:
             p.chmod(0)
         yield
     finally:
+        if main:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)  # the launcher sends a second one after 2 seconds
         for p, mode in modes.items():
-            p.chmod(mode or 0o755)
-        HOSTS.write_text(hosts)
+            with contextlib.suppress(OSError):
+                p.chmod(mode or 0o755)
+        with contextlib.suppress(OSError):
+            HOSTS.write_text(hosts)
         for p in {p for top in tops for p in top.iterdir() if top != Path.home() or not p.name.startswith(".")} - before:
-            shutil.rmtree(p, ignore_errors=True) if p.is_dir() and not p.is_symlink() else p.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                shutil.rmtree(p, ignore_errors=True) if p.is_dir() and not p.is_symlink() else p.unlink(missing_ok=True)
         if main:
             signal.signal(signal.SIGTERM, old)
 
@@ -123,7 +143,7 @@ def looked_outside(path: Path, closed: list[Path], commit: str = "") -> str:
             finds = [shown.search(text), sha.search(text)]
         else:
             full = re.sub(r"\$HOME\b|\$\{HOME\}|(?<![\w/.~-])~(?=[/\s;&|)]|$)", home, text)
-            finds = [asked.search(full), beside.search(full), _GIT.search(full), sha.search(full), FETCH.search(full) if kind == "command" else None]
+            finds = [asked.search(full), beside.search(full), _GIT.search(full), sha.search(full), re.search(f"(?i){_CODE}", full) if kind == "command" and fetches(full) else None]
         if hit := next(filter(None, finds), None):
             return f"{t} s: {hit[0].strip()[:200]}"
     return ""
