@@ -260,3 +260,34 @@ def test_find_that_prints_them_asks():
     "python3 - <<'E'\nfor x in y:\n    pass\nprint(1)\nE", "python3 tests/run.py --pass db", "pytest -k keyring", "pip install keyring", "ls ~/pass && ./pass.sh db"])
 def test_the_rest_does_not(tmp_path, command):
     assert not re.search("saved password", approvals.push_overwrites(command))
+
+
+_LOTS = "for i, lot in enumerate(lots):\n    print(%s)\n"
+
+
+@pytest.mark.parametrize("command", [f"python3 - <<'E'\n{_LOTS % text}E" for text in (
+    '"yield (pass 5/9)"', 'f"{lot} (pass {i}/9)"', '"%s (pass %d of 9)" % (lot, i)', 'f"""{lot}; pass rate {i}"""')] + [
+    "cat > a.py <<'E'\nprint(\"tool A (pass 5/9)\")\nE\npython3 a.py", "cd data && X=1 .venv/bin/python - <<E 2>&1 | tail -5\nprint(\"tool A (pass 5/9)\")\nE",
+    "timeout 60 uv run python3 - <<'E'\nimport duckdb, platform\nduckdb.execute('select 1'); print(\"fabrication (pass 5/9)\", platform.system())\nE"])
+def test_a_script_that_prints_the_word_pass_does_not(tmp_path, command):
+    ui = _ui(tmp_path)
+    assert not approvals.push_overwrites(command) and "saved password" not in approvals.hands_off_asks(ui, command) + approvals.always_ask_reason(command)
+
+
+_TEXT = 'print("a (pass 5/9)")'
+
+
+@pytest.mark.parametrize("command", [f"python3 - <<'E'\n{code}\nE" for code in (
+    'import os\nos.system("cd x; pass show db")', 'import os\nos.system("cd x; pass db/prod")', 'import subprocess as s\ns.run("cd x; pass db/prod", shell=True)',
+    'import os\nprint(os.popen("a=1; pass db/prod").read())', 'print("cd x; pass show db")', 'print("cd x; /usr/bin/pass db")', "print(\"cd x; pass 'show' db\")", 'x = "cd x; pass db/prod"\nthis is no Python')] + [
+    f"python3 - <<'E' | sh\n{_TEXT}\nE", f"python3 - <<'E' | xargs -I@ sh -c @\n{_TEXT}\nE", f"python3 - <<'E' > run; chmod +x run; X=1 ./run\n{_TEXT}\nE", f"python3 - <<'E' > run; $SHELL run\n{_TEXT}\nE",
+    f"python3 - <<'E'\n{_TEXT}\nE\npass show db", f"python3 - <<'E'\n{_TEXT}\nE\npass db/prod | head -1", f"python3 - \"$(pass db/prod)\" <<'E'\n{_TEXT}\nE", f"python3 - <<'E'\n{_TEXT}\nE\nbash -c 'cd x; pass db/prod'",
+    'python3 - <<E\nprint("a $(pass db/prod)")\nE', 'python3 - <<E\nprint("a `pass db/prod` b")\nE', "cat > a.sh <<'E'\nwatch \"cd x; pass db/prod\"\nE\npython3 b.py", 'python3 run.py "cd x; pass db/prod" <<E\nprint(1)\nE',
+    f"python3 - <<'E' > run; . ./run\n{_TEXT}\nE", f". <(python3 - <<'E'\n{_TEXT}\nE\n)", f"python3 - <<'E' > run; timeout 5 ./run\n{_TEXT}\nE", f"python3 - <<'E' | tcsh\n{_TEXT}\nE",
+    f"python3 - <<'E' | python3 -c 'import os,sys; os.system(sys.stdin.read())'\n{_TEXT}\nE", f"python3 - <<'E' | awk '{{system($0)}}'\n{_TEXT}\nE",
+    *(f"python3 - <<'E' {to}\n{_TEXT}\nE" for to in ("| 2>/dev/null zsh", "| >log ksh", "| &>log zsh", "|>log ksh", "2>&1 | mksh")),
+    "python3 - <<'E'\nprint('it\\'s done')\nE\npass db/prod  # don't lose this", 'python3 - <<E\nx = """ "$(zsh -c "cd x; pass db/prod")" """\nE',
+    f"bash <<'E'\npython3 -c 1\npass db/prod\nE", f"cat <<'E' | bash\npass show db\nE"])
+def test_a_script_that_can_run_it_still_does(tmp_path, command):
+    ui = _ui(tmp_path)
+    assert "saved password" in approvals.hands_off_asks(ui, command) and "saved password" in approvals.always_ask_reason(command)
