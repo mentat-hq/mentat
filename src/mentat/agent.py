@@ -1232,7 +1232,7 @@ class Agent:
         """After a restart: if the last task never finished, note it in the chat (so 'continue' has the
         context) and return the note. Edits stay on disk; git status shows what changed."""
         f = self._inflight_file()
-        if f is None or not f.is_file():
+        if f is None or not f.is_file() or chatrecord.unread(self.messages[1:]):  # the chat it belongs to isn't open
             return None
         try:
             info = json.loads(f.read_text())
@@ -1254,7 +1254,10 @@ class Agent:
                                       str(self.messages[-1].get("content") or "").strip() != task):
             self.messages.append({"role": "user", "content": task})
         self.messages.append({"role": "assistant", "content": note})
-        self.save_session()
+        try:
+            self.save_session()
+        except OSError:  # a full disk: mentat starts all the same, and the next save has the note
+            pass
         return note
 
     def save_session(self) -> None:
@@ -1276,7 +1279,7 @@ class Agent:
             return 0
         self.messages = [self.messages[0]] + self._rehydrate_messages(saved)
         self.chat_record.load()
-        if not whole:
+        if not whole and not chatrecord.unread(self.messages[1:]):
             self.chat_record.mend()
         self.checkpoints = runsteps.turns(self)
         return len(self.messages) - 1

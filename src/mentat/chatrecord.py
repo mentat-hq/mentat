@@ -18,6 +18,7 @@ from pathlib import Path
 from . import facts, outside, rewind
 
 MAX_FILES = 500  # that a chat remembers; the oldest go first
+TRIES = (0.05, 0.1, 0.2)  # seconds to wait after each failed try to read a file
 WORKS_ON = ("read_file", "outline", "replace_in_file", "replace_lines", "write_file", "append_file")
 
 _last_id = 0
@@ -75,13 +76,35 @@ def title(record: dict, messages: list) -> str:
         return ""
     if own and isinstance(own, str):
         return own
-    return " ".join(str(first["content"]).split())[:80] or "Untitled chat" if said else "Damaged chat"
+    if not said:
+        return "Unreadable chat" if unread(messages) else "Damaged chat"
+    return " ".join(str(first["content"]).split())[:80] or "Untitled chat"
 
 
 def _read(path: Path | None):
     try:
         return json.loads(path.read_text()) if path else None
     except (OSError, ValueError):
+        return None
+
+
+def _bytes(path: Path) -> bytes:
+    """What is in the file. Another program can hold it for a moment, so an error counts only after a few tries."""
+    for wait in TRIES:
+        try:
+            return path.read_bytes()
+        except FileNotFoundError:
+            raise
+        except OSError:
+            time.sleep(wait)
+    return path.read_bytes()
+
+
+def _read_surely(path: Path):
+    """As _read, but None says for sure that there is nothing to lose. An OSError: it is there and can't be read."""
+    try:
+        return json.loads(_bytes(path))
+    except (FileNotFoundError, ValueError):
         return None
 
 
@@ -99,26 +122,35 @@ def put(path: Path, data) -> None:
         raise
 
 
+def unread(messages: list) -> bool:
+    """These messages are only the note that a chat's file can't be read: no chat of its own, and none to save."""
+    return bool(messages) and all(isinstance(m, dict) and m.get("unread") for m in messages)
+
+
+def _unread(e: OSError) -> list[dict]:
+    return [{"role": "assistant", "damaged": True, "unread": True,
+             "content": f"This chat's file can't be read ({e.strerror}), so its messages aren't shown."}]
+
+
 def read_chat(path: Path) -> tuple[list[dict], bool]:
     """The open chat's messages, and whether its file is whole. Of a damaged one, the messages before the damage and a note
-    that says so: it never looks like an empty chat."""
-    why, got = "is damaged, probably by a crash while it was being saved", None
+    that says so: it never looks like an empty chat. Of one that can't be read, only a note (see unread): it may be whole."""
     try:
-        text = path.read_bytes().decode("utf-8", "replace")
+        text = _bytes(path).decode("utf-8", "replace")
         got = json.loads(text)
         if isinstance(got, list):
             return [m for m in got if isinstance(m, dict) and "role" in m], True
     except FileNotFoundError:
         return [], True
     except OSError as e:
-        why = f"can't be read ({e.strerror})"
+        return _unread(e), False
     except ValueError:
         got = _before_the_damage(text)
     said = [m for m in got if isinstance(m, dict) and "role" in m] if isinstance(got, list) else []
     asked = next((i for i, m in enumerate(said[::-1]) if m.get("tool_calls")), 0)  # tool results after the last calls
     for c in said[-1 - asked]["tool_calls"][asked:] if said and said[-1 - asked].get("tool_calls") else ():  # a model needs one for each
         said.append({"role": "tool", "tool_name": (c.get("function") or {}).get("name", ""), "content": "(lost: the chat's file was damaged)"})
-    said.append({"role": "assistant", "damaged": True, "content": f"This chat's file {why}. "
+    said.append({"role": "assistant", "damaged": True, "content": "This chat's file is damaged, probably by a crash while it was being saved. "
                  + ("What came after this point is lost." if said else "None of its messages could be read.")})
     return said, False
 
@@ -147,7 +179,7 @@ def keep_damaged(path: Path, hdir: Path, sid: str, note: dict, move: bool = Fals
         if not move or e.errno in (errno.ENOSPC, errno.EDQUOT):  # on a full disk the save fails too
             raise
         path.replace(copy)
-    note["content"] += f" The damaged file is kept as {copy}."
+    note["content"] += f" The {'' if note.pop('unread', False) else 'damaged '}file is kept as {copy}."
 
 
 def sweep(path: Path | None) -> None:
@@ -199,10 +231,14 @@ def file_chat(hdir: Path, record: dict, messages: list[dict], ms: int) -> str | 
     """Put a chat in the history under its own id, or under a new one if another window filed a version of it with
     something that this one doesn't have. ms: when it last changed."""
     name = title(record, messages)
-    if not name:
+    if not name or unread(messages):
         return None
     hdir.mkdir(parents=True, exist_ok=True)
-    if not _holds(record, messages, _read(hdir / f"{record['id']}.json")):
+    try:
+        fits = _holds(record, messages, _read_surely(hdir / f"{record['id']}.json"))
+    except OSError:
+        fits = False  # nobody knows what is in there
+    if not fits:
         record = {**record, "id": _new()["id"]}
     put(hdir / f"{record['id']}.json",
          {"id": record["id"], "ts": ms // 1000, "ms": ms, "title": name, "chat": record, "messages": messages})
@@ -254,7 +290,11 @@ def filed(hdir: Path | None, size) -> list[dict]:
             continue
         stamp = (st.st_mtime_ns, st.st_size)
         if f not in _rows or _rows[f][0] != stamp:
-            _rows[f] = (stamp, _row(f.stem, _read(f), size))
+            try:
+                _rows[f] = (stamp, _row(f.stem, _read_surely(f), size))
+            except OSError:  # it may be there the next time
+                _rows.pop(f, None)
+                continue
         if row := _rows[f][1]:
             out.append(row)
     return sorted(out, key=lambda r: (r["ms"], int(r["id"])), reverse=True)
@@ -341,14 +381,26 @@ class ChatRecord:
             pass
 
     def load(self) -> None:
-        """The record of the saved chat that was just read."""
-        f, got = self._file(), _read(self._file())
+        """The record of the saved chat that was just read. If one of the two files can't be read, this window has a new chat
+        with only a note, and the saved one stays as it is: the next save finds it there and puts it in the history."""
+        f, got = self._file(), None
+        try:
+            got = _read_surely(f) if f else None
+        except OSError as e:
+            self.agent.messages[1:] = _unread(e)
+        if unread(self.agent.messages[1:]):
+            self.agent.messages[-1]["content"] += " The file stays as it is. Open mentat again to try once more."
+            self.stamp = None
+            return self.start()
         ms = str(self.agent.session_file.stat().st_mtime_ns // 1_000_000)
         self.open(got, str(got.get("id")) if isinstance(got, dict) else ms)
         self.seen()
         self.known = _gathered(got)
         if f and (not isinstance(got, dict) or got.get("id") != self.data["id"] or self.known != _gathered(self.data)):
-            self._write()  # with what is wrong still there, New chat or a save would take it for another window's chat
+            try:
+                self._write()  # with what is wrong still there, New chat or a save would take it for another window's chat
+            except OSError:  # a full disk: it opens all the same
+                pass
 
     def mend(self) -> None:
         """The chat that was just read has a damaged file: keep a copy of it, and save what could be read."""
@@ -373,15 +425,25 @@ class ChatRecord:
         f = self.agent.session_file
         ours = self.on_disk()
         if f.is_file() and (not ours or self._moved()):
-            other, (old, whole) = _read(self._file()), read_chat(f)
+            old, whole = read_chat(f)
             ms = f.stat().st_mtime_ns // 1_000_000
+            try:
+                other, held = _read_surely(self._file()), False
+            except OSError:
+                other, held = None, True
             other = other if isinstance(other, dict) and is_id(str(other.get("id"))) else _new(str(ms))
             if not whole:
                 keep_damaged(f, self.agent._history_dir(), str(other["id"]), old[-1], move=True)
             file_chat(self.agent._history_dir(), other, old, ms)
+            if held:  # as with the messages: out of the way, not replaced
+                hdir = self.agent._history_dir()
+                hdir.mkdir(parents=True, exist_ok=True)
+                self._file().replace(hdir / f"{other['id']}.{int(time.time() * 1000)}.chat.damaged")
             if ours:
                 self.data["id"] = _new()["id"]
         with self.lock:
+            for m in messages:
+                m.pop("unread", None)  # from here on the note is part of a saved chat
             self.data["title"] = title(self.data, messages)  # "" once every message was taken back: the next one names it
             have = {p["file"] for p in self.data["pictures"]}
             for m in messages:
