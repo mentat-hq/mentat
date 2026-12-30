@@ -113,7 +113,12 @@ const Images = () => <For each={s.pendingImages} keyed={false}>{(b, i) => <span 
 
 // ---- the + menu ----
 export const ctxMenu = byId("ctxMenu");
-const closeMenu = () => ctxMenu.classList.remove("open");
+const plus = byId("addCtxBtn");
+/** Closed with a key, from inside: the keyboard goes back to the + button. */
+function closeMenu(e: UIEvent): void {
+  if (!e.detail && ctxMenu.contains(document.activeElement)) plus.focus();
+  ctxMenu.classList.remove("open");
+}
 
 export function mountAttach(): void {
   render(() => <Starters />, byId("startersMenu"));
@@ -122,7 +127,13 @@ export function mountAttach(): void {
   watch(() => s.pendingImages.length > 0, (on) => { bar.classList.toggle("has", on); });
   lightbox.onclick = () => lightbox.classList.remove("open");
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") lightbox.classList.remove("open"); });
-  byId("addCtxBtn").onclick = (e) => { e.stopPropagation(); if (ctxMenu.classList.toggle("open")) fitPop(ctxMenu); };
+  plus.onclick = (e) => {
+    e.stopPropagation();
+    if (!ctxMenu.classList.toggle("open")) return;
+    fitPop(ctxMenu);
+    if (!e.detail) [...ctxMenu.querySelectorAll("button")].find((b) => b.offsetWidth)?.focus();  // pressed with a key: Tab goes on in the menu
+  };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(e); });
   document.addEventListener("click", closeMenu);  // a click on one of its rows too
   byId("addFileBtn").onclick = () => post({ type: "attach_context", selectionOnly: false });
   byId("addSelBtn").onclick = () => post({ type: "attach_context", selectionOnly: true });

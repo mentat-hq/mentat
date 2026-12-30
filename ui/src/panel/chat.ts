@@ -7,6 +7,7 @@ import { chat, scroll } from "./views/Log";
 import { setRing } from "./views/Usage";
 import { clearWelcome } from "./views/Welcome";
 import { newLine } from "./fresh";
+import { say } from "./say";
 
 // What the chat log holds: adding messages, cards and notes, the "replying to" line, and a restored chat.
 
@@ -56,7 +57,7 @@ export function addNote(note: string, text: string): void {
   const id = old?.id ?? addReply(html, text);
   putItem(id, "reply", (i) => { i.note = note; i.html = html; i.raw = text; });
 }
-export function addError(text: string): void { clearWelcome(); add({ k: "error", text, fresh: newLine() }); scroll(); }
+export function addError(text: string): void { clearWelcome(); add({ k: "error", text, fresh: newLine() }); say("Error: " + text); scroll(); }
 export function addReaction(id: number, emoji: string): void { putItem(id, "user", (i) => { i.reaction = emoji; }); }
 
 export function actionsSummary(acts: Action[] | undefined): ActsSummary | null {

@@ -5981,7 +5981,7 @@
   var noteRow = (r) => r.kind === "note" ? r : void 0;
   var thinkRow = (r) => r.kind === "think" ? r : void 0;
   function Group(p) {
-    const line2 = createMemo2(() => groupLine(p.item.rows));
+    const line3 = createMemo2(() => groupLine(p.item.rows));
     var _el$12 = _tmpl$62();
     var _el$13 = _el$12.firstChild;
     var _el$14 = _el$13.firstChild;
@@ -5989,7 +5989,7 @@
     _el$13.addEventListener("click", () => p.toggle(p.item.id));
     insert(_el$14, createComponent(For, {
       get each() {
-        return line2();
+        return line3();
       },
       keyed: false,
       children: (part4) => [memo(() => {
@@ -6599,13 +6599,13 @@
       play2("work");
       playTimer2 = window.setTimeout(() => play2(""), WORK_TURN);
     }
-    function setLive(d, line2) {
-      if (!line2 || !isOpen(d.meta)) {
+    function setLive(d, line3) {
+      if (!line3 || !isOpen(d.meta)) {
         d.live.on = false;
         return;
       }
-      d.live.act = line2.act;
-      d.live.detail = line2.detail;
+      d.live.act = line3.act;
+      d.live.detail = line3.detail;
       tick2(d);
       d.live.on = true;
     }
@@ -6684,7 +6684,7 @@
       },
       // The live line, fed by the chat panel from the worker's progress events (the same text as the chat's own line),
       // so the view shows what the model is doing between steps instead of sitting still. null hides it.
-      live: (line2) => put5((d) => setLive(d, line2)),
+      live: (line3) => put5((d) => setLive(d, line3)),
       play: play2,
       sync: () => {
         flush();
@@ -6993,6 +6993,15 @@
     itemEl.get(id)?.scrollIntoView({ block: "nearest" });
   }
 
+  // src/panel/say.ts
+  var line = byId("say");
+  function say2(text2) {
+    line.textContent = "";
+    setTimeout(() => {
+      line.textContent = text2;
+    }, 50);
+  }
+
   // src/panel/quotes.ts
   var TAGLINE = "I compute. You command.";
   var MENTAT_QUOTES = [
@@ -7085,9 +7094,14 @@
     steady();
   }
   function hidePop() {
-    if (s.pop) put2((x) => {
+    if (!s.pop) return;
+    if (pop?.contains(document.activeElement)) markEl.get(s.pop.job)?.focus();
+    put2((x) => {
       x.pop = null;
     });
+  }
+  function enterPop() {
+    pop?.querySelector("button")?.focus();
   }
   function steady() {
     for (const a of pop?.getAnimations({ subtree: true }) ?? []) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
@@ -7440,26 +7454,26 @@
     }
     const needs2 = needsPerson(), job = curJob();
     let action2 = needs2 ? "Needs you" : s.curAction, label = s.live.label, detail = s.live.detail;
-    const say2 = (t) => {
+    const say3 = (t) => {
       label = t;
       detail = true;
     };
     if (s.stopping) {
       action2 = "Stopping";
-      say2("cancelling the current step");
+      say3("cancelling the current step");
     } else if (lastProgress && v.curPhase !== "tool" && !needs2) {
       action2 = lastProgress.phase === "writing" && !job ? "Answering" : lastProgress.phase === "loading" ? `Loading ${s.modelName || "the model"}` : PHASES[lastProgress.phase] || "Working";
-      say2(detailFor(lastProgress));
+      say3(detailFor(lastProgress));
     } else {
       const what = v.curPhase === "tool" && !needs2 ? firstLine(v.toolCmd).replace(/^\w+\(|\)$/g, "").slice(0, 120) : "";
-      if (what) say2(what);
+      if (what) say3(what);
       else if (detail) {
         detail = false;
         label = pickQuote();
       }
     }
     const stale = s.stopping ? "" : staleNote();
-    if (stale) say2([detail ? label : "", stale].filter(Boolean).join(" · "));
+    if (stale) say3([detail ? label : "", stale].filter(Boolean).join(" · "));
     workTurn(needs2 || s.stopping || v.curPhase === "loading");
     modelLoading(v.curPhase === "loading" && !needs2 && !s.stopping, v.curPhase !== "reading" && !needs2 && !s.stopping);
     const time = fmtElapsed(Math.max(1, Math.round((Date.now() - (v.runStart || Date.now())) / 1e3)));
@@ -7506,7 +7520,10 @@
     watch(() => s.stall, (why) => {
       if (why) byId("stallText").textContent = why;
     });
-    watch(() => !!s.stall, (on2) => byId("stallBar").classList.toggle("on", on2));
+    watch(() => !!s.stall, (on2) => {
+      byId("stallBar").classList.toggle("on", on2);
+      if (on2) say2(byId("stallText").textContent);
+    });
     byId("stallRetry").onclick = () => {
       post({ type: "retry" });
       lastProgressAt = Date.now();
@@ -7692,7 +7709,7 @@
     });
     flush();
   }
-  var line = () => w.ghost ? "Nothing in this chat is saved." : TAGLINE;
+  var line2 = () => w.ghost ? "Nothing in this chat is saved." : TAGLINE;
   var box;
   var sub;
   function hold() {
@@ -7743,7 +7760,7 @@
             return w.note.text;
           });
           return _el$8;
-        })()] : line();
+        })()] : line2();
       };
     })());
     effect2(() => {
@@ -7967,6 +7984,7 @@
       state: "open",
       answer: ""
     });
+    say2(`mentat needs you. ${kind}: ${waits2.title}`);
     scroll();
   }
   var HostIcon = () => _tmpl$30();
@@ -9103,7 +9121,10 @@
     const mark2 = (e) => {
       e.stopPropagation();
       if (s.pop?.job === p.job.id && s.pop.pinned) hidePop();
-      else showPop(p.job.id, true);
+      else {
+        showPop(p.job.id, true);
+        if (!e.detail) enterPop();
+      }
     };
     var _el$ = _tmpl$47();
     var _el$2 = _el$.firstChild;
@@ -9967,7 +9988,11 @@
     })()
   });
   var ctxMenu = byId("ctxMenu");
-  var closeMenu = () => ctxMenu.classList.remove("open");
+  var plus = byId("addCtxBtn");
+  function closeMenu(e) {
+    if (!e.detail && ctxMenu.contains(document.activeElement)) plus.focus();
+    ctxMenu.classList.remove("open");
+  }
   function mountAttach() {
     render(() => createComponent(Starters, {}), byId("startersMenu"));
     const bar = byId("imgBar");
@@ -9979,10 +10004,15 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") lightbox.classList.remove("open");
     });
-    byId("addCtxBtn").onclick = (e) => {
+    plus.onclick = (e) => {
       e.stopPropagation();
-      if (ctxMenu.classList.toggle("open")) fitPop(ctxMenu);
+      if (!ctxMenu.classList.toggle("open")) return;
+      fitPop(ctxMenu);
+      if (!e.detail) [...ctxMenu.querySelectorAll("button")].find((b) => b.offsetWidth)?.focus();
     };
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeMenu(e);
+    });
     document.addEventListener("click", closeMenu);
     byId("addFileBtn").onclick = () => post({
       type: "attach_context",
@@ -10412,15 +10442,15 @@
   };
   var StepLine = (p) => {
     const ack = createMemo2(() => plain2(renderMarkdown2(p.ack, false)).trim());
-    const line2 = createMemo2(() => stepLine(p.job, ack()));
+    const line3 = createMemo2(() => stepLine(p.job, ack()));
     const cut2 = (e) => {
       const el = e.currentTarget;
-      if (el.scrollWidth > el.clientWidth) el.dataset.tip = line2();
+      if (el.scrollWidth > el.clientWidth) el.dataset.tip = line3();
       else delete el.dataset.tip;
     };
     var _el$7 = _tmpl$510();
     _el$7.addEventListener("pointerover", cut2);
-    insert(_el$7, line2);
+    insert(_el$7, line3);
     return _el$7;
   };
   var NewLine = (p) => (() => {
@@ -11364,7 +11394,7 @@
   })()];
   function ringTip() {
     const used = s.ctxUsed >= 1e3 ? (s.ctxUsed / 1e3).toFixed(1) + "k" : String(s.ctxUsed);
-    return (estimated() ? "Context (estimated): ~" : "Context: ") + used + " / " + Math.round(s.ctxTotal / 1024) + "k (" + Math.round(full() * 100) + "%) — click for usage";
+    return (estimated() ? "Context (estimated): ~" : "Context: ") + used + " / " + Math.round(s.ctxTotal / 1024) + "k (" + Math.round(full() * 100) + "%)";
   }
   var [shown2, setShown] = createSignal2(null);
   var usage = () => {
@@ -11377,8 +11407,10 @@
   };
   var wanted = false;
   function setOpen(on2) {
+    if (!on2 && pop3.contains(document.activeElement)) ring.focus();
     pop3.classList.toggle("open", on2);
     ring.classList.toggle("open", on2);
+    ring.ariaExpanded = String(on2);
   }
   function closeUsage() {
     setOpen(false);
@@ -11805,7 +11837,8 @@
   function mountUsage() {
     render(() => createComponent(RingLabel, {}), ring);
     watch(ringTip, (tip) => {
-      ring.dataset.tip = tip;
+      ring.dataset.tip = tip + " — click for usage";
+      ring.ariaLabel = tip;
     });
     watch(full, (pct) => {
       ring.classList.toggle("warn", pct >= 0.7 && pct < 0.85);
@@ -11828,7 +11861,7 @@
         } })
       })];
     } }), pop3);
-    ring.onclick = (e) => {
+    const press = (e) => {
       e.stopPropagation();
       if (pop3.classList.contains("open")) {
         closeUsage();
@@ -11836,6 +11869,13 @@
       }
       wanted = true;
       post({ type: "stats" });
+    };
+    ring.onclick = press;
+    ring.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        press(e);
+      }
     };
     document.addEventListener("click", (e) => {
       if (!(e.target instanceof Node && pop3.contains(e.target))) closeUsage();
@@ -16095,15 +16135,15 @@
     card.classList.add("slim");
     input.classList.remove("capped");
     input.style.height = "";
-    const line2 = parseFloat(getComputedStyle(input).lineHeight);
+    const line3 = parseFloat(getComputedStyle(input).lineHeight);
     const above = !!s.quote || s.pendingImages.length > 0;
-    if (above || input.value && input.scrollHeight >= input.clientHeight + line2 / 2) {
+    if (above || input.value && input.scrollHeight >= input.clientHeight + line3 / 2) {
       card.classList.remove("slim");
       input.style.height = "0px";
       const cs = getComputedStyle(input), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
       const box2 = card.getBoundingClientRect(), at2 = input.getBoundingClientRect();
       const room = s.welcome ? window.innerHeight - at2.top - (box2.bottom - at2.bottom) - (wrap2.getBoundingClientRect().bottom - box2.bottom) : Infinity;
-      const cap = Math.floor(Math.max(line2 + pad, Math.min(8 * line2 + pad, window.innerHeight * 0.4, room)));
+      const cap = Math.floor(Math.max(line3 + pad, Math.min(8 * line3 + pad, window.innerHeight * 0.4, room)));
       const full2 = input.scrollHeight;
       input.classList.toggle("capped", full2 > cap + 1);
       input.style.height = Math.min(full2, cap) + "px";
@@ -16438,6 +16478,7 @@
   function addError(text2) {
     clearWelcome();
     add({ k: "error", text: text2, fresh: newLine() });
+    say2("Error: " + text2);
     scroll();
   }
   function addReaction(id, emoji) {
@@ -16695,8 +16736,8 @@
     }
     const start = text2.slice(0, at2).replace(/\s+\S*$/, "");
     if (!inCode(start)) return start + "…";
-    const line2 = start.lastIndexOf("\n");
-    return (line2 > start.lastIndexOf("```") ? start.slice(0, line2) : start) + "\n…\n```";
+    const line3 = start.lastIndexOf("\n");
+    return (line3 > start.lastIndexOf("```") ? start.slice(0, line3) : start) + "\n…\n```";
   }
   function reportHtml(text2, job) {
     const t = text2.trim();
