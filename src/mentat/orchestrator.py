@@ -28,7 +28,7 @@ from . import private
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import badcalls, ctxguard, guards, llm, rewind, sietch, skipped, sources, typedanswer
+from . import badcalls, churn, ctxguard, guards, llm, rewind, sietch, skipped, sources, typedanswer
 from .checks import deadline_low
 from .toolfmt import CALL_TAGS, _bad_tool_call
 from .workspace import diff_from_undo
@@ -134,6 +134,8 @@ def _stopped(note: str) -> bool:
 
 def _stop_reason(note: str) -> str:
     m = re.match(r"\s*Stopped after (\d+) steps", str(note or ""))
+    if str(note or "").lstrip().startswith(churn.STILL_LEAD):
+        return "its tests kept failing with nothing changed"
     return f"it hit the {m.group(1)}-step limit" if m else "it got stuck repeating itself"
 
 
@@ -1690,7 +1692,8 @@ class Orchestrator:
             restarting = self._restart_note is not None
             conductor_killed = bool(cancelled and self.stop_reason and self.stop_reason != "asked in chat")
             dirty_stop = _dirty_stop(str(summary or ""), worker)
-            self._last_worker_dirty = dirty_stop
+            # Not with red tests and no progress: a fresh worker would look at them for as long again, so the person hears it now.
+            self._last_worker_dirty = dirty_stop and not str(summary).startswith(churn.STILL_LEAD)
             errored = (not worker_ok) or dirty_stop or str(summary or "").startswith(("error:", "NOT finished:"))
             # #575: never checkpoint watchdog-killed, restarted, or errored/unfinished workers; keep their edits
             # uncommitted so a restarted/retry worker sees them in `git status` and `git diff`.

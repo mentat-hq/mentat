@@ -367,6 +367,17 @@ def test_dirty_stop_helper_and_retry_on_dirty_edits_only(tmp_path):
     assert "stopped mid-edit before running final checks" in briefs[1]
     assert "-x = 1" in briefs[1] and "+x = 2" in briefs[1]
 
+    # Red tests and no progress: a fresh worker would look at them for as long again, so the person hears it now.
+    briefs.clear()
+
+    class _Still(_DirtyThenOk):
+        def run(self, brief: str, images=None) -> str:
+            super().run(brief, images)
+            return "Stopped: the tests kept failing and none of the task's files changed in 40 replies."
+
+    assert "the tests kept failing" in Orchestrator(tmp_path, "gemma4:12b", worker_factory=_Still, chat_fn=_dispatch_chat).run("change x to 3")
+    assert len(briefs) == 1
+
     # 2. Clean stop (no edits) in run() -> NO retry; returns original Stopped: message.
     clean_briefs: list[str] = []
 

@@ -2025,6 +2025,7 @@ class Agent:
         reads = self.reads = ReadBudget()
         searches = churn.SearchGuard()   # #159: the same search again and again, by grep or by search
         build_repeat = churn.BuildRepeatGuard()   # #633: same non-zero command + last error line twice in a task
+        still = churn.StillGuard(task, self.ws.raw_path)   # red tests and no edit, reply after reply
         scope_guard = churn.ScopeGuard(task)   # #311: edits to files the request doesn't name get one note each
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
@@ -2280,6 +2281,7 @@ class Agent:
                 steps_done += 1
                 entry = action_entry(name, safe_args, result)
                 self.trace.tool(name, safe_args, entry, ran)
+                still.record(entry, name)
                 if entry:
                     self.actions.append(entry)
                     if entry.get("url"):
@@ -2310,6 +2312,8 @@ class Agent:
                     self.messages.append({"role": "assistant", "content": msg})
                     self.save_session()
                     return msg
+            if msg := guards.stands_still(self, still, stuck, trip):
+                return msg
             if stuck == "nudge":
                 trip("loop_nudge")
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")

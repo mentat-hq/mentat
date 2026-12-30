@@ -32,7 +32,7 @@ FIELDS = ("schema", "version", "run_id", "parent_id", "source", "mentat", "model
           "task_id", "outcome", "error_class", "approvals", "removed_messages",
           "shortened_messages", "via", "chat", "mode", "commit", "changed")
 via = ""   # how this mentat was started: "page", "json" or "terminal" (cli.py)
-ENDS = ("done", "unfinished", "max_turns", "loop_stop", "search_stop", "cancelled", "error")
+ENDS = ("done", "unfinished", "max_turns", "loop_stop", "search_stop", "still_stop", "cancelled", "error")
 ERROR_CLASSES = ("", "ollama_http", "bad_tool_call", "tool_crash", "timeout", "context_overflow", "cancelled",
                  "unknown")
 APPROVAL_KINDS = ("edit", "command", "outside_folder", "ssh")
@@ -80,6 +80,8 @@ def end_of(result: str) -> str:
         return "max_turns"
     if text.startswith("Stopped: mentat ran "):
         return "search_stop"
+    if text.startswith(churn.STILL_LEAD):
+        return "still_stop"
     if text.startswith("Stopped:"):
         return "loop_stop"
     return "done"

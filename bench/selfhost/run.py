@@ -427,12 +427,14 @@ def _stop_kind(r: dict) -> str:
     worker_traces = [t for t in traces if t.get("role") not in ("conductor", "review")]
     if worker_traces and worker_traces[-1].get("end"):
         end = str(worker_traces[-1]["end"])
-        return end if end in ("loop_stop", "search_stop", "max_turns") else ""
+        return end if end in ("loop_stop", "search_stop", "still_stop", "max_turns") else ""
     final = str(r.get("final") or "").lstrip()
     if final.startswith("Stopped after "):
         return "max_turns"
     if final.startswith("Stopped: mentat ran "):
         return "search_stop"
+    if final.startswith("Stopped: the tests kept failing"):
+        return "still_stop"
     if final.startswith("Stopped:"):
         return "loop_stop"
     return ""
