@@ -585,7 +585,7 @@ def test_while_another_process_asks_only_a_recent_enough_listing_is_used(monkeyp
     assert api["calls"] == []
 
 
-def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0, boot=600, create=None, entry="run", plan=None, ladder=None):
+def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0, boot=600, create=None, entry="run", plan=None, ladder=None, hours=2.0):
     """The real run() up to its boot loops, on a fake account; returns (exit code, the run's vast.json)."""
     _clock(monkeypatch)
     for name, fake in (("gate", lambda a: (plan or {"id": "p1"}, "")), ("credit", lambda patient=True: 200.0),
@@ -606,7 +606,7 @@ def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0,
     else:
         monkeypatch.setattr(plans, "reserve", lambda *a, **k: "")
         monkeypatch.setattr(plans, "update", lambda *a, **k: None)
-    a = argparse.Namespace(run="x", tier="high", cap=cap, hours=2.0, commit="a" * 40, allow_cn=False, bench=[],
+    a = argparse.Namespace(run="x", tier="high", cap=cap, hours=hours, commit="a" * 40, allow_cn=False, bench=[],
                            interruptible=False, boot_timeout=boot, model="gemma4:12b", only="", sync_every=300, ladder=ladder)
     rc = getattr(vast, entry)(a)
     return rc, json.loads((tmp_path / "results" / "x-vast-high" / "vast.json").read_text())
@@ -877,18 +877,18 @@ def test_a_log_line_survives_a_dead_reader(tmp_path):
     assert "one" in text and "two" in text
 
 
-@pytest.mark.parametrize("first, rents", [("check", 2), ("ran", 1), ("decided", 1), ("silent", 2), ("ours", 1)])
+@pytest.mark.parametrize("first, rents", [("check", 2), ("ran", 1), ("decided", 1), ("silent", 2), ("ours", 1), ("same", 2)])
 def test_a_decision_test_whose_check_fails_gets_another_machine(monkeypatch, tmp_path, first, rents):
     """Dec 24 2026: a box lost its name lookup before the test's first run, and an hour went by."""
     rented = []
 
     def pull(_target, _path, dest):
-        done = first == "decided" or len(rented) == 2
+        done = first == "decided" or (len(rented) == 2 and first != "same")
         if first == "ran":  # finished, then the runner broke off before it wrote a row
             (dest / "001-a-t-1").mkdir(exist_ok=True)
         if first == "silent" and len(rented) == 2:
             return  # the second box is lost before it has a verdict
-        (dest / "verdict.json").write_text(json.dumps({"verdict": "Go on" if done else f"No verdict: the plan failed: {'AttributeError' if first == 'ours' else 'URLError'}: x", "decided": done, "runs": 0}))
+        (dest / "verdict.json").write_text(json.dumps({"verdict": "Go on" if done else f"No verdict: the plan failed: {'AttributeError' if first == 'ours' else 'ValueError'}: {len(rented)} of 5", "decided": done, "runs": 0}))
 
     monkeypatch.setattr(vast, "setup", lambda *a: "")
     monkeypatch.setattr(vast, "ssh", lambda _t, cmd, **k: (1, "0") if "ps -o stat=" in cmd else (0, "7"))
@@ -897,8 +897,8 @@ def test_a_decision_test_whose_check_fails_gets_another_machine(monkeypatch, tmp
     (test := tmp_path / "plan.py").write_text('MODEL = "gemma4:12b"\nHOURS = 1\n')
     rc, meta = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1), ladder=str(test),
                      create=lambda *a, **k: rented.append(1) or {"new_contract": 42}, entry="run_with_retry")
-    if first == "ours":  # a mistake in the plan would fail on the next box too
-        assert rc == 1 and len(rented) == 1 and "AttributeError" in meta["end"]
+    if first in ("ours", "same"):  # a mistake in the plan would fail on the next box too
+        assert rc == 1 and len(rented) == rents and "the plan failed" in meta["end"]
         return
     assert (rc, len(rented), meta["end"]) == (0, rents, "done")
     folder = tmp_path / "results/x-vast-high"
@@ -950,6 +950,25 @@ def test_a_box_that_goes_offline_is_replaced_and_the_test_goes_on(monkeypatch, t
     assert rc == 1 and len(rented) == boxes and "instance is offline" in meta["end"]
     assert pushed == ([(["001-a-t-1"], "/root/results/x/")] * 2 if rows and boxes == 3 else [])
     assert (dest / "first-try/002-b-t-1").exists() == (rows is not None and boxes == 3)
+
+
+@pytest.mark.parametrize("lost_after, boxes", [(1.0, 2), (1.5, 1)])
+def test_a_box_lost_late_is_replaced_while_runs_may_still_start(monkeypatch, tmp_path, lost_after, boxes):
+    clock, rented, dest = _clock(monkeypatch), [], tmp_path / "results/x-vast-high"
+    (test := tmp_path / "plan.py").write_text('MODEL = "gemma4:12b"\nHOURS = 1.4\n')
+    begun = []
+
+    def instance(iid):
+        begun or begun.append(vast.time.time())
+        return {**BOX, "actual_status": "running" if vast.time.time() - begun[0] < lost_after * 3600 else "offline"}
+    monkeypatch.setattr(vast, "setup", lambda *a: "")
+    monkeypatch.setattr(vast, "ssh", lambda _t, cmd, **k: (0, "7"))
+    monkeypatch.setattr(vast, "attach_key", lambda iid: True)
+    monkeypatch.setattr(vast, "pull", lambda *a: (dest / "rows.jsonl").write_text('{"n": 1}\n'))
+    monkeypatch.setattr(vast, "push", lambda *a: (_ for _ in ()).throw(vast.Stop("far enough")))
+    rc, _ = _boot(monkeypatch, tmp_path, instance, lambda iid: ("h", 1), ladder=str(test), hours=2.65,
+                  create=lambda *a, **k: rented.append(1) or begun.clear() or {"new_contract": 42}, entry="run_with_retry")
+    assert rc and len(rented) == boxes and clock
 
 
 def test_only_the_finished_runs_are_copied_to_the_next_box(monkeypatch, tmp_path):

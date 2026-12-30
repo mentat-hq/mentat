@@ -55,7 +55,7 @@ def kept(folder: Path) -> set[str]:
     for line in (folder / "rows.jsonl").read_text(errors="replace").splitlines():
         try:
             done.add(int(json.loads(line)["n"]))
-        except (ValueError, LookupError, TypeError):  # cut off, or a line that marks a pair as void
+        except (ValueError, LookupError, TypeError, OverflowError, RecursionError):  # cut off, or a line that marks a pair as void
             continue
     return {"rows.jsonl", "start.json", "plan.py"} | {
         f.name for f in folder.iterdir() if (m := re.match(r"(\d+)-", f.name)) and int(m[1]) in done}

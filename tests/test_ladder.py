@@ -1,4 +1,5 @@
 """bench/selfhost/ladder.py: a decision test runs, stops and gives its verdict without anyone watching."""
+import argparse
 import json
 import os
 import signal
@@ -90,6 +91,13 @@ def test_failed_runs_never_count_and_a_missing_setting_ends_it(tmp_path, rows, d
     assert v["decided"] is decided and text in v["verdict"]
 
 
+def test_a_lucky_draft_does_not_make_a_pair_unfair(tmp_path):
+    [(tmp_path / d).mkdir() for d in "ab"]
+    v = _go(tmp_path / "a", PAIR_PLAN, [_row("today", tok_s=43, pace=11.2), _row("medium", tok_s=88, pace=11.4)])
+    assert (v["verdict"], v["runs"]) == ("both ran", 2)
+    assert not _go(tmp_path / "b", PAIR_PLAN, [_row("today", pace=8), _row("medium", pace=11.4)] * 2)["decided"]
+
+
 def test_it_goes_on_after_a_crash_and_refuses_a_changed_rule(tmp_path):
     out, plan = tmp_path / "out", tmp_path / "plan.py"
     plan.write_text(PAIR_PLAN + "\ndef run(arm, task, seed, env, folder):\n"
@@ -114,7 +122,7 @@ def test_a_run_py_task_gets_only_its_arms_settings(tmp_path, monkeypatch):
         "r = {'id': 'pr230', 'end': 'done', 'pass': True, 'category': 'pass', 'wall_s': 5,\n"
         "     'traces': [{'eval_tokens': [100, None, 20], 'eval_ms': [1000, None, 1000]}]}\n"
         "pathlib.Path(sys.argv[-1], 'summary.json').write_text(json.dumps({'results': [r], 'env': env, 'harness': 'abc'}))\n")
-    (tmp_path / "probe.py").write_text("import sys\nprint(f'{sys.argv[1]}: prompt eval rate 900.0 tokens/s, eval rate 60.5 tokens/s')\n")
+    (tmp_path / "probe.py").write_text("import sys\nprint(f'{sys.argv[1]}: prompt eval rate 900.0 tokens/s, eval rate 60.5 tokens/s, drafted 4/5 accepted, pace 11.20 rounds/s')\n")
     monkeypatch.setattr(ladder, "HERE", tmp_path)
     monkeypatch.setattr(ladder, "PROBE", tmp_path / "probe.py")
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -123,7 +131,7 @@ def test_a_run_py_task_gets_only_its_arms_settings(tmp_path, monkeypatch):
     assert ladder.main([str(tmp_path / "plan.py"), "--out", str(tmp_path / "out")]) == 0
     today, medium = ladder.read_rows(tmp_path / "out/rows.jsonl")
     assert today["env"] == {"MENTAT_SEED": "42"} and medium["env"] == {"MENTAT_EFFORT": "medium", "MENTAT_SEED": "42"}
-    assert (today["tokens"], today["tok_s"], today["pass"]) == (120, 60.5, True)
+    assert (today["tokens"], today["tok_s"], today["pace"], today["pass"]) == (120, 60.5, 11.2, True)
 
 
 @pytest.mark.parametrize(("body", "text"), [
@@ -180,12 +188,15 @@ def test_one_pair_per_card_adds_up_to_the_same_verdict(tmp_path):
         assert ladder.main([str(plan), "--out", str(tmp_path / seed), "--pair", f"pr230-{seed}"]) == 0
         said = json.loads((tmp_path / seed / "verdict.json").read_text())
         assert (said["verdict"], said["runs"], said["pair"]) == ("Pair done: today fail, medium pass", 2, f"pr230-{seed}")
-    first = [ladder.read_rows(tmp_path / seed / "rows.jsonl")[0]["arm"] for seed in ("42", "43")]
-    assert sorted(first) == ["medium", "today"]  # the arms take turns
+    assert {ladder.one_pair(argparse.Namespace(ARMS={"a": 1, "b": 2}), f"pr{n}-42")([])[0] for n in (201, 203, 205, 210)} == {"a", "b"}  # they take turns
     cards = [str(tmp_path / seed / "rows.jsonl") for seed in ("42", "43")]
     assert ladder.main([str(plan), "--out", str(tmp_path / "all"), "--replay", *cards]) == 0
     assert ladder.main([str(plan), "--out", str(tmp_path / "part"), "--replay", cards[0]]) == 1
     assert "no saved run left for today pr230 seed 43" in (tmp_path / "part/verdict.md").read_text()
+    with (tmp_path / "43/rows.jsonl").open("a") as f:
+        f.write('{"n": 3, "commit": "def456"}\n{"n": 4, "commit": "abc123"}\n')
+    with pytest.raises(SystemExit, match="their commit differs"):
+        ladder.main([str(plan), "--out", str(tmp_path / "mixed"), "--replay", *cards])
     (tmp_path / "42/verdict.json").unlink()
     with pytest.raises(SystemExit, match="pair changed"):  # not another pair, nor the whole test, in the same folder
         ladder.main([str(plan), "--out", str(tmp_path / "42")])

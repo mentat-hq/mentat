@@ -766,14 +766,24 @@ def ladder_says(path: str, name: str) -> object:
     return got[-1].value if got and isinstance(got[-1], ast.Constant) else None
 
 
+def test_hours(a: argparse.Namespace) -> float:
+    """How long a decision test may still start runs: its plan's HOURS, less for one pair, and less what a lost box already used."""
+    says = ladder_says(a.ladder, "HOURS")
+    hours = says if isinstance(says, (int, float)) and 0 < says < 24 else 1e9
+    if getattr(a, "only", None):  # each arm once, 30 minutes and its grading
+        arms = [n.value for n in ast.parse(Path(a.ladder).read_text()).body if isinstance(n, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == "ARMS" for t in n.targets) and isinstance(n.value, ast.Dict)]
+        hours = min(hours, 0.6 * len(arms[-1].keys)) if arms else hours
+    return hours - (a._used if getattr(a, "_go_on", False) else 0)
+
+
 def own_hours(a: argparse.Namespace) -> float | None:
     """The time limit that follows from what runs: the card's start plus the test's own worst case. It only ends a stuck
     job, since the box goes as soon as the test ends. None = nothing to go by."""
     if getattr(a, "install_test", False):
         return 0.75  # 11 minutes on Dec 24, twice that, and 22 to get a ready card
     if getattr(a, "ladder", None):
-        says = ladder_says(a.ladder, "HOURS")
-        return (says if isinstance(says, (int, float)) and 0 < says < 24 else 1e9) + 1.25  # its last run may start at HOURS and take 30 minutes
+        return test_hours(a) + 1.25  # its last run may start at HOURS and take 30 minutes
     if not a.only or getattr(a, "cells", None):
         return None
     return round(0.5 + 0.6 * len(a.only.split(",")), 2)  # 30 minutes a task, plus cloning and grading
@@ -797,8 +807,8 @@ def run(a: argparse.Namespace) -> int:
         log("refusing to rent: --model none needs --ladder with a plan that has its own run(); tasks need a model")
         return 2
     # Past WIND_DOWN of the hours the test is stopped without a verdict, and the box needs about 15 minutes to be ready.
-    if test and a.hours * WIND_DOWN < float(ladder_says(test, "HOURS") or 1e9) + 0.25:
-        log(f"refusing to rent: {test} may take {ladder_says(test, 'HOURS')} h plus 15 minutes of setup; --hours {a.hours} is too short")
+    if test and ((left := test_hours(a)) <= 0 or a.hours * WIND_DOWN < left + 0.25):
+        log(f"refusing to rent: {test} may take {left:.2f} h plus 15 minutes of setup; --hours {a.hours} is too short")
         return 2
     left = credit()
     if left - a.cap < RESERVE:
@@ -1067,9 +1077,11 @@ def run(a: argparse.Namespace) -> int:
         spent_up = str(e).startswith(("dollar cap", "wall-clock limit"))
         # A decision test goes on elsewhere from the rows that were copied, unless its verdict came along too.
         lost = getattr(a, "ladder", None) and str(e).startswith("instance is") and not (dest / "verdict.json").exists()
-        # A check that fails for another reason than the network is most likely a fault in the plan: the next box would fail the same way.
-        network = str(e).startswith(NEVER_BEGAN) and NETWORK.search(str(e))
-        if ("setup_s" not in meta or lost or network) and meta.get("offer") and not spent_up:  # run_with_retry tries another host
+        # No other box when the plan itself is wrong: a mistake in its code, or the check failed the same way on the last box too.
+        failed = str(e).startswith(NEVER_BEGAN) and re.sub(r"[\d.]+", "", str(e))
+        other = failed and not OURS_TO_FIX.search(failed) and failed != getattr(a, "_failed", None)
+        a._failed = failed
+        if ("setup_s" not in meta or lost or other) and meta.get("offer") and not spent_up:  # run_with_retry tries another host
             a._start_failed = meta["offer"].get("machine_id"), meta["offer"].get("geolocation")
         return 1
     finally:
@@ -1130,8 +1142,7 @@ def run(a: argparse.Namespace) -> int:
 
 
 NEVER_BEGAN = "the test's own check failed before its first run"
-# As ladder.py names it. Not HTTPError: a server answered, so an address in the plan is wrong.
-NETWORK = re.compile(r"the plan failed: (URLError|gaierror|TimeoutError|TimeoutExpired|Connection\w*Error|RemoteDisconnected|SSL\w*Error|IncompleteRead)\b")
+OURS_TO_FIX = re.compile(r"the plan failed: (Name|UnboundLocal|Attribute|Import|ModuleNotFound|Type|Syntax|Indentation|Index|Key)Error\b")  # as ladder.py names it
 
 
 def never_began(dest: Path) -> str:
@@ -1184,6 +1195,7 @@ def run_with_retry(a: argparse.Namespace) -> int:
             + ("going on elsewhere from the finished runs" if a._go_on else "one more try elsewhere"))
         a._avoid, a._start_failed = (*a._avoid, bad), None
         a.cap = round(cap - spent, 4)  # all boxes together stay within the cap, and so within the plan's ceiling
+        a._used = getattr(a, "_used", 0) + (time.time() - began) / 3600
         a.hours = round(a.hours - (time.time() - began) / 3600, 3)  # and within the time: run() refuses when the test no longer fits
         keep = guards.kept(dest) if a._go_on else set()
         shutil.rmtree(dest / tries, ignore_errors=True)

@@ -67,13 +67,15 @@ changes `evals.yml` or what it calls gets `needs-review`, unarmed.
 
 - **A broken machine:** one that fails before the first run (setup, network) is given back, and another is rented in another place if
   there is one. A decision test whose card goes offline later goes on elsewhere from its finished runs. At most two replacements, all
-  within the run's limits for money and time. What they don't need is in `first-try/` and `second-try/`. When the plan's own check
-  fails for any reason but the network, no other card is rented: that is most likely our own fault.
+  within the run's limits for money and time. What they don't need is in `first-try/` and `second-try/`. No other card is rented when the
+  plan's own check fails through a mistake in its code, or a second time in the same way.
 - **One pair per card:** with `only` = TASK-SEED a decision test runs each arm once on that task and seed, and nothing else. Start one
   run per pair, all at once, then read the rule over all of them, for free, with the files from the results:
   `python3 bench/selfhost/ladder.py PLAN.py --out DIR --replay CARD1/rows.jsonl CARD2/rows.jsonl ...`. It gives the verdict, or names the
-  run that is still missing. On the plans of Dec 24 to 26 this cuts the median wait from 94 to 38 minutes (8 minutes of setup
-  a card). It pays from about 5 pairs of long tasks. Each more card costs its setup and download again.
+  run that is still missing. It works for plans whose `step()` reads
+  nothing but `rows`. On 22 tests of Dec 24 to 26 this would have cut the median wait from 94 to 38 minutes, with 8 minutes of setup a
+  card (102 to 46 with 16). It saves time, not money: each more card costs its setup and download, and no pair is skipped by an early stop.
+  So use it from about 3 pairs of long tasks. A pair's time limit follows from its arms, so its cap can be about $0.40.
 - **The end is told:** a run that names a pull request writes its outcome there, which wakes the thread that watches it, also when it
   was refused. One without a pull request writes on issue #345, only if it ended red, and wakes nobody: look at it 5 minutes after its start.
 - **Time limit:** nobody types one. `own_hours` in `vast.py` derives it from what runs: 45 minutes for an install test,

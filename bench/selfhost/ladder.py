@@ -119,10 +119,11 @@ def bench_run(plan, arm: str, task: str, seed: int, env: dict, folder: Path) -> 
                for n, ms in zip(t.get("eval_tokens") or (), t.get("eval_ms") or (), strict=False) if n and ms]
     # Never the run's own speed: it falls as replies and chats get longer, so a long, failing run always looks slow.
     speed = float(re.search(r", eval rate ([\d.]+)", (folder / "probe.txt").read_text())[1])
+    pace = re.search(r", pace ([\d.]+)", (folder / "probe.txt").read_text())
     # The traces leave out a reply that the time limit cut off, so a timed-out run has no token count.
     return {"end": r["end"] if replies else f"{r['end']} without a single timed reply", "pass": r["pass"],
             "category": r["category"], "wall_s": r["wall_s"], "tokens": sum(n for n, _ in replies) if r["end"] == "done" else None,
-            "tok_s": speed, "env": meta["env"], "commit": meta.get("harness"), "model": meta.get("model"), "engine": meta.get("engine")}
+            "tok_s": speed, "pace": float(pace[1]) if pace else None, "env": meta["env"], "commit": meta.get("harness"), "model": meta.get("model"), "engine": meta.get("engine")}
 
 
 def why_void(plan, row: dict) -> str:
@@ -140,9 +141,10 @@ def why_void(plan, row: dict) -> str:
 
 def unfair(rows: list[dict], row: dict) -> dict | None:
     """The other run of the pair (same task and seed, another arm) when their speeds are too far apart."""
+    # By the probe's rounds a second. Its tokens a second jump over 15% between a third of the runs on one card.
     def far(a, b):
         return a and b and min(a, b) < max(a, b) * (1 - PAIR)
-    return next((r for r in valid(rows) if r["arm"] != row["arm"] and key(r)[1:] == key(row)[1:] and far(r.get("tok_s"), row.get("tok_s"))), None)
+    return next((r for r in valid(rows) if r["arm"] != row["arm"] and key(r)[1:] == key(row)[1:] and (far(r["pace"], row["pace"]) if r.get("pace") and row.get("pace") else far(r.get("tok_s"), row.get("tok_s")))), None)
 
 
 def report(out: Path, rows: list[dict], state: str) -> None:
@@ -207,7 +209,7 @@ def climb(plan, out: Path, runner, rows: list[dict], end: float, commit: str) ->
                 continue
             again = any(r.get("pair") == [task, seed] for r in rows)
             add(row, {"voids": [other["n"], n], "pair": [task, seed],
-                      "why": f"{other['tok_s']} and {row['tok_s']} tokens/s, over {PAIR:.0%} apart"})
+                      "why": f"{other['tok_s']} and {row['tok_s']} tokens/s, {other.get('pace')} and {row.get('pace')} rounds/s, over {PAIR:.0%} apart"})
             if again:
                 raise Broken(f"{task} seed {seed}: speeds over {PAIR:.0%} apart, twice")
 
@@ -216,7 +218,7 @@ def one_pair(plan, name: str):
     """The plan's `step` for one card of several: each arm once on this task and seed. The rule itself is read later, with --replay."""
     task, _, seed = name.rpartition("-")
     arms = list(plan.ARMS)
-    if sum(name.encode()) % 2:  # the arms take turns at going first, over the cards
+    if hashlib.sha256(name.encode()).digest()[0] % 2:  # the arms take turns at going first, over the cards
         arms.reverse()
 
     def step(rows):
@@ -228,6 +230,11 @@ def one_pair(plan, name: str):
 
 
 def from_saved(paths: list[Path]):
+    if len(paths) > 1:  # the cards of one test: the same rule, commit and model on each
+        starts = [json.loads(f.read_text()) if (f := path.with_name("start.json")).exists() else {} for path in paths]
+        for name in ("plan_sha256", "commit", "model"):
+            if len(seen := {str(r[name]) for r in [*starts, *(r for path in paths for r in read_rows(path))] if r.get(name)}) > 1:
+                sys.exit(f"these cards don't belong to one test, their {name} differs: {', '.join(sorted(seen))}")
     saved = [r for path in paths for r in read_rows(path) if "voids" not in r]
 
     def runner(arm, task, seed, _env, _folder):
