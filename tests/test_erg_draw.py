@@ -4,12 +4,13 @@ import argparse
 import json
 import random
 import re
+import shlex
 import sys
 
 import pytest
 
 from mentat import cli
-from mentat.erg import chart, data, draw, plot, tool
+from mentat.erg import chart, data, demo, draw, plot, tool
 from mentat.menu import wide
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
@@ -89,7 +90,7 @@ def test_only_a_terminal_gets_the_picture(tmp_path, duckdb, monkeypatch, capsys)
     monkeypatch.setitem(draw.PAINTERS, "compare", lambda *a: [][0])  # nor does one that can't be painted
     assert draw.paint(got[0][1], color=False) == "This chart couldn't be drawn (IndexError)."
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
-    assert cli.cmd_chart(argparse.Namespace(file=str(f), what=json.dumps(BOX))) == 0
+    assert cli.cmd_chart(argparse.Namespace(file=str(f), what=json.dumps(BOX), demo=False)) == 0
     out = capsys.readouterr().out
     assert "couldn't be drawn (IndexError)" in out and got[0][0] in out
 
@@ -238,3 +239,24 @@ def test_an_even_histogram_stays_even_in_a_narrow_window(drawn):
 def test_many_long_lines_stay_small(drawn):
     r = random.Random(3)  # drawn() itself checks the size
     drawn("tool,t,v", [(t, x, f"{r.gauss(20, 5):.5f}") for t in "ABCDE" for x in range(700)], chart="line", x="t", y="v", group="tool")
+
+
+def test_the_demo_draws_every_kind_with_a_command_that_works(tmp_path, duckdb, monkeypatch, capsys):
+    monkeypatch.setattr(data, "folder", lambda: tmp_path / "copies")
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
+    assert {d["chart"] for d in demo.SHOWS} == set(draw.PAINTERS)
+    assert cli.main(["chart", "--demo"]) == 0 and "couldn't be drawn" not in (said := capsys.readouterr().out)
+    made = [shlex.split(line)[1:] for line in said.splitlines() if line.startswith("mentat chart --demo '")]
+    assert [json.loads(m[2]) for m in made] == [*demo.SHOWS, demo.WHY]
+    was = (tmp_path / "copies" / demo.NAME).stat().st_mtime_ns
+    assert cli.main(made[0]) == 0 and "| D2 |" in capsys.readouterr().out  # alone: its table too
+    assert cli.main(made[-1]) == 0 and "lower with dryer D2" in capsys.readouterr().out
+    assert (tmp_path / "copies" / demo.NAME).stat().st_mtime_ns == was  # not made again
+
+
+def test_the_demo_stands_in_place_of_a_file(tmp_path, monkeypatch, capsys):
+    assert cli.main(["chart"]) == 2 and cli.main(["chart", "--demo", "lots.csv", "{}"]) == 2
+    assert capsys.readouterr().err.count("or --demo in its place") == 2
+    (tmp_path / "file").write_text("")
+    monkeypatch.setattr(data, "folder", lambda: tmp_path / "file" / "copies")
+    assert cli.main(["chart", "--demo"]) == 2 and "couldn't be saved" in capsys.readouterr().err

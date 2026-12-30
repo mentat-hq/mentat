@@ -1377,8 +1377,9 @@ def build_parser() -> argparse.ArgumentParser:
     si.set_defaults(func=cmd_sietch)
 
     ch = sub.add_parser("chart", help="numbers and tests from a data file (CSV, TSV, Parquet), for people and agents")
-    ch.add_argument("file", help="CSV, TSV or Parquet")
+    ch.add_argument("file", nargs="?", help="CSV, TSV or Parquet")
     ch.add_argument("what", nargs="?", metavar="DESCRIPTION", help="what to show, as one JSON object; without it you get the file's columns and how to write one")
+    ch.add_argument("--demo", action="store_true", help="instead of a file: every chart on 400 made-up tablet batches, or the one that a DESCRIPTION asks for")
     ch.set_defaults(func=cmd_chart)
 
     lp = sub.add_parser("loops", help="show open loops: launched jobs and promises not yet collected")
@@ -1577,18 +1578,36 @@ def cmd_loops(args) -> int:
 
 
 def cmd_chart(args) -> int:
-    from .erg import chart, duck, spec
+    from .erg import chart, demo, duck, spec
+    path, what = args.file, args.what
+    if args.demo and what or not args.demo and not path:
+        print("Give a file, such as `mentat chart lots.csv`, or --demo in its place.", file=sys.stderr)
+        return 2
+    if args.demo:
+        path, what = "", path
+
+    def show(what, whole=True):
+        found = chart.answer(path, what, say=lambda text: print(text, file=sys.stderr), picture=sys.stdout.isatty())
+        if found.plot:  # a person looks; a script or an agent gets the text alone
+            from .erg import draw
+            print(draw.paint(found.plot, shutil.get_terminal_size().columns, not os.environ.get("NO_COLOR")) + "\n")
+        print(found.text() if whole else found.head)
     try:
-        found = chart.answer(args.file, args.what, say=lambda text: print(text, file=sys.stderr), picture=sys.stdout.isatty())
+        path = path or str(demo.file())
+        if args.demo and not what:
+            for d in demo.SHOWS:
+                print(demo.command(d) + "\n", flush=True)
+                show(d, whole=False)
+                print("\n")
+            print(f"Copy one and change it: alone it also gives its table and test. This one finds what made the tablets soft:\n\n{demo.command(demo.WHY)}\n\n"
+                  "The columns are batch, dryer, press, test_date, moisture_pct and hardness_n.\nFor your own data put a file in place of --demo. `mentat chart FILE` lists its columns.")
+            return 0
+        show(what)
     except duck.DataError as e:
         print(e, file=sys.stderr)
         return 2
-    if found.plot:  # a person looks; a script or an agent gets the text alone
-        from .erg import draw
-        print(draw.paint(found.plot, shutil.get_terminal_size().columns, not os.environ.get("NO_COLOR")) + "\n")
-    print(found.text())
-    if not args.what:
-        print(f"\nNext: mentat chart {shlex.quote(args.file)} '{{...}}'\n{spec.PAGE}", end="")
+    if not what:
+        print(f"\nNext: mentat chart {shlex.quote(path)} '{{...}}'\n{spec.PAGE}", end="")
     return 0
 
 
