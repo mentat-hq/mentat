@@ -8,7 +8,8 @@ the names and short descriptions of options from these tools' own `--help`, each
   MIT: duckdb 2.0.1, gh 2.108.0, mise 2026.12.21, ollama 0.40.26, opencode 1.19.6, ruff 0.17.8, ty 1.5.0
   MIT or Apache-2.0: cargo 1.100.1, uv and uvx 0.11.32
   BSD-3-Clause: pixi 0.87.0. BSD-2-Clause: restic 0.20.0. Unlicense: yt-dlp 2026.12.12
-  Only the names of the options, no descriptions: claude 2.1.358, journalctl (systemd 255)
+  Only the names of the options, no descriptions: claude 2.1.358, journalctl (systemd 255), and git 2.56.1's
+  commands that the lists lacked
 
 The license of @withfig/autocomplete:
 

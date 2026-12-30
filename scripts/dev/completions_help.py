@@ -39,7 +39,19 @@ NAMES_ONLY = {"claude", "journalctl"}   # the words of their help are under a li
 KEEPS_FIG = {"docker", "bun", "deno", "pnpm"}   # docker 94%, deno 69%, bun 54%; pnpm asks the network and doesn't answer
 ABOUT = {"claude": "Claude Code, a coding agent for the terminal", "opencode": "An AI coding agent for the terminal", "yt-dlp": "Downloads video and audio from websites", "journalctl": "Shows the log of the system and its services",
          "duckdb": "Asks a DuckDB database or data files questions in SQL"}   # their help doesn't say it in a sentence
+# Commands of git that Fig's list lacks. git's own texts are under the GPL, so these are ours, and their options have names only
+GIT = {"am": "Apply patches from a mailbox, one commit each", "backfill": "Fetch the file contents that a partial clone left out", "bundle": "Move commits in one file",
+       "cat-file": "Show an object by its name", "check-ignore": "Say which rule ignores a file", "cherry": "Find commits that the other branch lacks", "count-objects": "Count loose objects and their size",
+       "describe": "Name a commit after the nearest tag", "difftool": "Show changes in a diff program", "for-each-ref": "List branches and tags in your own format", "format-patch": "Write commits as patch files",
+       "fsck": "Check the repository for damage", "gc": "Clean up and pack the repository", "help": "Show the manual of a command", "history": "Rewrite single commits of the branch", "ls-files": "List the files that git keeps", "ls-tree": "List the files of a commit",
+       "maintenance": "Keep the repository fast in the background", "merge-base": "Find where two branches split", "notes": "Attach notes to commits", "range-diff": "Compare two versions of a branch",
+       "replay": "Repeat commits elsewhere without touching your files", "rerere": "Reuse how a conflict was solved", "rev-list": "List commits, for scripts", "rev-parse": "Turn a name into a commit or a path",
+       "shortlog": "Sum up commits by author", "show-ref": "List all refs", "sparse-checkout": "Keep only some folders on disk", "symbolic-ref": "Read or change what HEAD points to",
+       "update-index": "Change what is staged, for scripts", "verify-commit": "Check the signature of a commit"}
+REV_PARSE = "--show-toplevel --abbrev-ref --short --verify --git-dir --git-common-dir --is-inside-work-tree --show-prefix --symbolic-full-name --quiet".split()   # it lists none itself
+LOOK_UP = {"worktree remove": "git.worktree", "worktree lock": "git.worktree", "worktree unlock": "git.worktree", "worktree move": "git.worktree", "diff": "git.changed"}
 AT_ONCE = threading.Semaphore(3 * (os.cpu_count() or 2))
+NOT_KNOWN = "is not a git command"
 BOGUS = "--zz-no-such"
 DEEPEST = 4
 
@@ -51,7 +63,8 @@ class Tool:
         path = ":".join(f"/box/{n}{sub}" for n in range(len(folders)) for sub in ("", "/bin", "/.bin"))
         self.box = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", *SYSTEM, "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
                     *binds, "--dir", "/home/me", "--chdir", "/home/me", "--setenv", "HOME", "/home/me", "--setenv", "PATH", f"{path}:/usr/bin:/bin",
-                    "--setenv", "COLUMNS", "200", "--setenv", "NO_COLOR", "1", "--setenv", "PAGER", "cat", name]
+                    "--setenv", "COLUMNS", "200", "--setenv", "NO_COLOR", "1", "--setenv", "PAGER", "cat"]
+        self.box += ["sh", "-c", 'git init -q . 2>/dev/null; exec git "$@"', name] if name == "git" else [name]   # most of git asks for a repository first
 
     def ask(self, *words: str) -> str:
         try:
@@ -195,6 +208,34 @@ def walk(tool: Tool, about: str = "", path: tuple[str, ...] = (), above: tuple[s
     return {k: v for k, v in node.items() if v or k == "also"}
 
 
+def git(tool: Tool, before: dict) -> dict:
+    """before, with the commands of GIT as git describes them to the shells' own completion. What Fig has stays: only 81% of its
+    options are found that way, as `git log`, `git config` and `git submodule` keep theirs to themselves."""
+    def command(path: tuple[str, ...]) -> dict:
+        words = tool.ask(*path, "--git-completion-helper").split()
+        if not all(re.fullmatch(r"[a-z][a-z-]*|--(?:[\w-]*\w=?)?", w) for w in words):   # a usage text or an error
+            words = []
+        words = REV_PARSE if path == ("rev-parse",) else words[:words.index("--")] if "--" in words else words   # behind it: --no-... of those before
+        letters = {m[2]: m[1] for m in re.finditer(r"^ +(-\w), --(?:\[no-\])?([\w-]+)", tool.ask(*path, "-h"), re.MULTILINE)}
+        options = [{"n": [*([letters[n]] if (n := w.strip("-=")) in letters else []), w.rstrip("=")]} | ({"a": [{"n": "value"}], "q": "="} if w.endswith("=") else {})
+                   for w in dict.fromkeys(words) if w[:2] == "--"]
+        node = {"n": [path[-1]], "d": GIT.get(path[0], "") if len(path) == 1 else "", "o": options, "s": [command((*path, w)) for w in words if w[0] != "-"] if len(path) == 1 else []}
+        return {k: v for k, v in node.items() if v}
+
+    def looks(node: dict, path: str = "") -> None:
+        if (kind := LOOK_UP.get(path)) and kind not in (kinds := node["a"][0].setdefault("l", [])):
+            kinds.insert(0, kind)
+        for sub in node.get("s", []):
+            looks(sub, f"{path} {sub['n'][0]}".strip())
+
+    if unknown := [n for n in GIT if NOT_KNOWN in tool.ask(n, "-h")]:
+        sys.exit(f"this git lacks {unknown}")
+    with ThreadPoolExecutor(8) as pool:
+        whole = before | {"s": [s for s in before["s"] if s["n"][0] not in GIT] + list(pool.map(lambda n: command((n,)), GIT))}
+    looks(whole)
+    return whole
+
+
 def everywhere(node: dict) -> set[str]:
     """Marks the options that all subcommands have too (p) and takes them away there."""
     for sub in node.get("s", []):
@@ -276,6 +317,9 @@ def count(node: dict) -> int:
 
 
 def learn(tool: Tool, before: dict | None) -> tuple[dict, str]:
+    if tool.name == "git" and before:
+        node = git(tool, before)
+        return node, f"git: {count(before)} -> {count(node)} options, {len(node['s'])} commands"
     new = walk(tool)
     if not new or not count(new):
         sys.exit(f"{tool.name} says nothing about itself: {tool.help(())[:200]!r}")

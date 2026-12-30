@@ -70,6 +70,47 @@ def test_odd_files_in_a_project(shop):
     assert "k3y" not in str(suggest.rows("git switch ", shop)) and "old" in str(suggest.rows("git switch ", shop))
 
 
+def test_stashes_remotes_tags_worktrees_and_changed_files(shop):
+    git = lambda *a, at=shop: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=at, check=True, capture_output=True)
+    typed = lambda line, at=shop: [r[0].strip() for r in suggest.rows(line, at, shop)]
+    for name in ("same.py", "edit.py", "gone.py", "web/src/a.ts", "two words", "touched.py"):
+        (shop / name).write_text("one\n")
+    git("add", "."), git("commit", "-qm", "files"), git("tag", "v1"), git("remote", "add", "origin", "https://git.example.com/a/b"), git("remote", "add", "fork", "x")
+    git("update-ref", "refs/remotes/origin/later", "HEAD")
+    for n in ("first", "sec\x1bond"):
+        (shop / "edit.py").write_text(n), git("stash", "push", "-m", n)
+    assert suggest.rows("git stash pop ", shop) == [("0 ", "0", "On feature/voucher: sec\x1bond".replace("\x1b", "")), ("1 ", "1", "On feature/voucher: first")]
+    assert typed("git push ") == ["origin", "fork"] and typed("git push origin feat") == ["ure/voucher"]
+    assert "v1" in typed("git checkout ") and "origin/later" in typed("git merge ") and "origin/later" not in typed("git switch ")
+    git("worktree", "add", "-q", "../copy", "old")
+    assert suggest.rows("git worktree remove ", shop) == [("../copy ", "../copy", "old")]
+    assert typed("git stash drop ", shop.parent / "copy") == ["0", "1"] and typed("git add ") == []
+    for version in ("2", "4"):
+        git("update-index", "--index-version", version)
+        (shop / "edit.py").write_text("two\n"), (shop / "gone.py").unlink(), (shop / "web/src/a.ts").write_text("longer\n"), (shop / "two words").write_text("x"), (shop / "new.py").write_text("x")
+        os.utime(shop / "web/src/a.ts", (9e9, 9e9)), os.utime(shop / "touched.py", (8e9, 8e9))
+        assert [r[1:] for r in suggest.rows("git add ", shop) if r[1] != "."] == [("web/src/a.ts", "changed"), ("edit.py", "changed"), ("gone.py", "deleted")]
+        assert typed("git restore a", shop / "web/src") == [".ts"] and typed("git diff ../../e", shop / "web/src") == ["dit.py"]
+        git("checkout", "--", ".")
+    index = (shop / ".git/index").read_bytes()
+    for broken in (b"", index[:100], index[:-60], b"DIRC" + b"\xff" * 90):
+        (shop / ".git/index").write_bytes(broken)
+        typed("git add ")
+
+
+def test_the_most_used_come_first_and_a_big_project_is_quick(tmp_path):
+    assert [r[1] for r in suggest.rows("git ")][:5] == ["status", "add", "commit", "diff", "push"] and [r[1] for r in suggest.rows("gh pr ")][:3] == ["create", "view", "list"]
+    for path, first in suggest.FIRST.items():
+        assert {r[1] for r in suggest.rows(path + " ")} >= set(first)
+    (tmp_path / "src").mkdir()
+    for n in range(8000):
+        (tmp_path / f"src/{n}.py").write_text(str(n))
+    subprocess.run("git init -q && git add . && touch src/*", shell=True, cwd=tmp_path, check=True, capture_output=True)
+    (tmp_path / "src/7.py").write_text("changed")
+    at = time.perf_counter()
+    assert ("src/7.py ", "src/7.py", "changed") in suggest.rows("git add ", tmp_path) and time.perf_counter() - at < 1   # about 0.1 s
+
+
 def test_a_file_that_leads_elsewhere_is_not_read(shop):
     (shop.parent / "secret").write_text("k3y: x\n")
     (shop / "Makefile").unlink(), (shop / "Makefile").symlink_to(shop.parent / "secret")
