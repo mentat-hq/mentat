@@ -302,10 +302,10 @@ def setup_app(r: Runner, m: Machine, ask: bool = False, quiet: bool = False) -> 
     `ask`: somebody can answer. `quiet`: an update, which says only what is new or wrong."""
     if m.os not in ("linux", "wsl"):
         return
-    from . import starter
+    from . import shelltab, starter
     wsl = m.os == "wsl"
     if r.dry_run:
-        print("  (would add mentat to your apps" + ("" if wsl else ", start it with the computer") + " and check its port)")
+        print("  (would add mentat to your apps" + ("" if wsl else ", start it with the computer") + ", let Tab complete its commands in your shell and check its port)")
         return
     for line in starter.install(wsl):
         if not starter.installed(wsl):
@@ -314,6 +314,11 @@ def setup_app(r: Runner, m: Machine, ask: bool = False, quiet: bool = False) -> 
             ok(line)
     if not (wsl or quiet) and starter.tab_only():
         ok("mentat opens as a tab in your browser. With Chromium or Chrome installed, it gets a window of its own.")
+    try:
+        if (said := shelltab.install(build_parser(), setup=not quiet)) and not quiet:
+            ok(said)
+    except (OSError, ValueError) as e:
+        warn(f"Tab doesn't complete mentat's commands in your terminal: {e}")
     _page_port(wsl, ask)
     if wsl or starter.declined():
         return
@@ -728,8 +733,6 @@ def cmd_update(args: argparse.Namespace) -> int:
         ok(f"mentat {__version__} is installed.{_where(m)}")
     if not r.dry_run:
         _replaced()  # before the stamp, which it may read
-        for old in sorted((Path.home() / ".local/share/mentat/sessions").glob("*.json"))[:1]:
-            old.write_text('{"messages": []}', encoding="utf-8")
         stamp = daemons.read_installed_stamp()
         other = stamp != daemons.current_build()
         updated = other and release.before(__version__)
@@ -1180,6 +1183,10 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         with part("mentat's icon and start", f"delete {starter._unit()} and mentat's files in {starter._data() / 'applications'}"):
             for line in starter.remove(wsl):
                 print(f"  {line}")
+        from . import shelltab
+        with part("Tab for mentat's commands", "delete mentat's line at the end of ~/.zshrc"):
+            for gone in shelltab.remove():
+                print(f"  removed {gone}")
     with part("Offline mode", f"delete {offline.FLAG}, {offline.RULES_PATH} and {offline.UNIT_PATH}, those that are there"):
         offline.turn_off(r, keep=not args.settings)
     if not r.dry_run:
@@ -1304,7 +1311,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--model", help="use this model instead of the tier's (e.g. qwen3.8:27b-q3)")
     s.add_argument("--yes", "-y", action="store_true", help="don't ask before starting")
     s.add_argument("--dry-run", action="store_true", help="show what would run, change nothing")
-    s.add_argument("--app-only", action="store_true", help="only mentat's entry in your apps, its port and its start with the computer")
+    s.add_argument("--app-only", action="store_true", help="only mentat's entry in your apps, Tab for its commands, its port and its start with the computer")
     s.add_argument("--skip-vscode", action="store_true", help="does nothing any more: mentat needs no VS Code")  # install.sh knows ours by it
     s.add_argument("--fresh", action="store_true",
                    help="remove mentat's settings and downloaded models first, then set up again (asks you to type 'fresh')")
