@@ -14,6 +14,8 @@ Start it with `python3 scripts/release_notes.py new <topic> "What a user sees"`.
 - **Title:** what the user can do now, in plain words, at most 90 characters, no sign at its end. Then at most one line of text.
 - **where:** an id from `src/mentat/capabilities.json`, needed for `new`. What's new inside mentat then has a button that opens that
   place, or copies the `mentat ...` command that the text names. `ui/src/app/places.ts` says how; an id that it doesn't know goes there too.
+- **Only in the terminal?** Say so in the title: "the terminal chat" is `mentat` in the user's own terminal, "mentat's terminal" is
+  the one beside the chat on the page. The first `mentat ...` command in a new note runs as it is written: people copy it.
 - **Optional lines:** `top: yes` for a highlight, at most 3 per release.
   `ready: no` while the feature is unfinished: the last pull request takes it out. `covers: 1414 1415` for earlier pull requests.
 - **A film for a highlight:** `scripts/uicheck/films/<topic>.mjs` says what happens on mentat's page, in at most 12 seconds. Try it

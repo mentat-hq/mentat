@@ -220,6 +220,7 @@
     "update --dry-run",
     "update --ext-only",
     "update --notes",
+    "/news",
     "uninstall --ollama",
     "uninstall --keep-ollama",
     "uninstall --json"
