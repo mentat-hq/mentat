@@ -40,7 +40,8 @@ _P_ASIDE = re.compile(rf"\s*\([^()]*{_P}[^()]*\)|(?:\s*[,;–—]\s*|\s+)(?:with
 _STOP_LEAD = re.compile(r"^Stopped(?: after|:)[^\n]*")
 _SCRIPT = r"\b(?:python[\d.]*|Rscript|node|awk|duckdb|sqlite3|uv run)\b"
 _FILE = re.compile(r"(?<![\w./~-])[\w./~-]{1,200}\.(?:py|ipynb|r|jsl|sql|csv|tsv|parquet|xlsx?|docx|png|jpe?g|svg|pdf|html?|md|txt|json)\b", re.I)
-_CODE = re.compile(r"^```(?!te?xt\b)\w+\n.*?\n```$", re.M | re.S)   # what the person asked for, such as a query
+_STEP = re.compile(r"^\s*\d+[.)]\s", re.M)
+_CODE = re.compile(r"^(```(?:sql|python|py|r|jsl|bash|sh)\n.*?\n```)$", re.M | re.S | re.I)   # what the person asked for, such as a query
 LEFT_OUT = "Left out: the model's own words about the data, which mentat can't check"
 _SCRATCH = re.compile(r"(?:\A|\n\n)Removed scratch files the worker left: [^\n]*\Z")
 
@@ -382,16 +383,16 @@ def data(facts: dict) -> str:
     return "\n\n".join(out)
 
 
-def _only_data(facts: dict) -> bool:
-    """The chart tool answered and the task did nothing else that only the model's text could tell. A script of its own beside the
+def _only_data(text: str, facts: dict) -> bool:
+    """The chart tool answered and the task did nothing else that only the model's text could tell, such as a plan in Ask mode. A script of its own beside the
     search looked at the same question again; without the search it may hold the only answer."""
-    return bool(facts.get("charts")) and not (did_work(facts) or facts["checks"] or facts.get("plan")) and bool(facts.get("searched") or not facts.get("scripts"))
+    return bool(facts.get("charts")) and not (did_work(facts) or facts["checks"] or facts.get("plan") and len(_STEP.findall(text)) > 1) and bool(facts.get("searched") or not facts.get("scripts"))
 
 
 def _made(sentence: str, facts: dict) -> bool:
-    """Whether it names a file that is there and isn't the data: a script of this run may have made it."""
-    return bool(facts.get("scripts")) and any(os.path.isfile(os.path.join(facts["root"], os.path.expanduser(f)))
-                                              for f in _FILE.findall(sentence) if Path(f).name not in facts["data"])
+    """Whether it names a file that a script of this run wrote."""
+    named = [os.path.join(facts["root"], os.path.expanduser(f)) for f in _FILE.findall(sentence) if Path(f).name not in facts["data"]] if facts.get("scripts") else []
+    return any(os.path.isfile(f) and os.path.getmtime(f) >= facts.get("since", 0) for f in named)
 
 
 def _short_answer(text: str, facts: dict) -> bool:
@@ -405,12 +406,15 @@ def _said(text: str, facts: dict) -> tuple[str, bool]:
     the sentence about a file it made, and the question at its end, which the chat waits on."""
     gone = _SCRATCH.search(text)   # mentat's own line
     text = (text[:gone.start()] if gone else text).strip()
-    if _short_answer(text, facts):
-        kept = [text]
-    else:
-        code = _CODE.findall(text)
-        said = [s for ln in _CODE.sub("", text).splitlines() for s in sentences(ln[len(_MARKER.match(ln).group(0)):])]
-        kept = [s for i, s in enumerate(said) if _made(s, facts) or i == len(said) - 1 and text.endswith("?")] + code
+    kept = []
+    lines = [] if (short := _short_answer(text, facts)) else _CODE.split(text)   # words, code, words, ...
+    for n, part in enumerate(lines):
+        if n % 2:
+            kept.append(part)
+            continue
+        said = [s for ln in part.splitlines() for s in sentences(ln[len(_MARKER.match(ln).group(0)):])]
+        kept += [s for i, s in enumerate(said) if _made(s, facts) or n == len(lines) - 1 and i == len(said) - 1 and s.endswith("?")]
+    kept = [text] if short else kept
     left = len(text.split()) - sum(len(k.split()) for k in kept) > SHORT
     return "\n\n".join([*kept, *([gone.group(0).strip()] if gone else [])]), left
 
@@ -501,7 +505,7 @@ def report(prose: str, facts: dict) -> str:
     text = text[m.end():] if m else text
     if missing(facts):
         text = _DONE_LEAD.sub("", text)
-    text, left = _said(_no_copy(text, facts), facts) if _only_data(facts) else (_no_copy(text, facts), False)
+    text, left = _said(_no_copy(text, facts), facts) if _only_data(text, facts) else (_no_copy(text, facts), False)
     w, removed = why(text, facts)
     fb, found = bullets(facts, removed) + [LEFT_OUT] * left, data(facts)
     if not fb and not removed and not found:

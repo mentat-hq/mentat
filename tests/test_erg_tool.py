@@ -80,7 +80,11 @@ def test_the_text_stays_where_only_it_can_tell(place):
     assert "I saved soft.png." in said and "wore out" not in said and "See t.csv" not in said and facts.LEFT_OUT in said
     said = report(a, f"{FALSE}\n\n```sql\nSELECT 1\n```")
     assert "```sql\nSELECT 1\n```" in said and "wore out" not in said
-    assert "It wore out" in facts.report(FALSE, facts.gather(place, a.actions) | {"plan": True})
+    said = report(a, "```sql\nSELECT 1\n```\n\n```csv\nC2,second culprit\n```\n\nShall I run it?")
+    assert said.index("SELECT 1") < said.index("Shall I run it?") and "culprit" not in said and facts.LEFT_OUT in said
+    f = facts.gather(place, a.actions)
+    assert "wore out" not in facts.report(f"{FALSE} See soft.png.", f | {"since": time.time() + 9})   # it was there before
+    assert "wore out" not in facts.report(FALSE, f | {"plan": True}) and "2. Clean it" in facts.report("1. Stop P3\n2. Clean it", f | {"plan": True})
     old = place / "notes.txt"
     old.write_text("new\n")
     assert "It wore out" in replytext.tidy(facts.report(FALSE, facts.gather(place, a.actions, [(old, None)])))
