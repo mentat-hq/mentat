@@ -40,9 +40,13 @@ MORE = [
     f'Open Database("DSN=x", "SELECT * FROM OPENROWSET(\'SQLNCLI\', \'Server=s;Uid=q;Pwd={P};\', \'SELECT 1\')")', f't = "DSN=a;PWD="; Concat To(t, "{P}")',
     f'Run Program(Executable("plink -ssh qc@h -pw {P} ls"))', f'If(Trim(pwd) == "{P}", 1)', f'Match(password, "{P}", 1, 0)', f'entered = pwd box << Get Text; If(entered == "{P}", 1)',
     f'Associative Array({{"user", "password"}}, {{"qc", "{P}"}})', f'x = "PWD"; y = "="; Open Database("DSN=a;" || x || y || "{P}")', f'x = "user: qc pw: {P}"', f'/* pass {P} */ x',
+    f'If(pw == "{P}", 1)', f'pw = tb << Get Text; If(pw != "{P}", Throw("no"))', f'If(pwd == ("{P}"), 1)', f'pwd == "{P[:4]}" || "{P[4:]}"', f'ok = "{P}"; If(pwd == ok, 1)', f'Equal(pwd, "{P}")',
+    f'Print("Your password is " || x); x = "{P}"', f'Substitute(t, "%password%", "{P}")', f't = If(a, "DSN=p;PWD=", "PWD="); x = t || "{P}"', f'aa << Insert("pw", "{P}")',
     f'Headers({{"Ocp-Apim-Subscription-Key: {P}"}})', f'URL("https://a.example/b?x=1&sig={P}")', "pwd ==", "pwd =", "== pwd", "pwd[", '"pwd"', '"pwd",',
 ]
 SAME = [
+    'If(type == "PWR", 1500, 2500)', 'cols = {"PW", "Period", "Duty"}', 'If(Contains(n, "Token"), 1); dt = Open("lots.jmp");', '["Passivation" => "PV"]', 'Text Box("Password"), Text Box(":")',
+    'If(pwd == "" & :Site == "Fab1", 1)', 'If(type == "PWD", 1500, 2500)',
     'cols = {"Pass", "Fail"}; Value Colors({"Pass" = 4, "Fail" = 3})', 'pwd = Text Edit Box("", <<Password Style(1)); x = "PWD=" || pwd;', 'If(!Is Empty(pwd), 1); pwd == "";',
     'dt << Select Where(:Status == "Pass"); cols = {"Pass", "Code"}; x = {"API", "Key"};',
     'Bivariate(Y(:Thickness), X(:Temp), Fit Line)', 'If(:Result == "Pass", 1, 0)', ':a + 1 // 8" wafers', '"bypass" || "x"', 'pw = 10 * tau; pass = 0;', 'New Column("Pass Rate", Numeric)',
@@ -88,7 +92,7 @@ def test_a_value_under_a_name():
                                     '{"password", ' * 20_000 + "1" + "}" * 20_000, '"' + "pwd={a " * 30_000 + '"', '"' + "mssql://" * 20_000 + '"', "".join(f"a{i} = a{i + 1}; " for i in range(3000)) + '"PWD=" || a0',
                                     '"' + "-p " * 50_000 + '" || pwd', "pwd " + "f({" * 15_000 + "})" * 15_000, "pwd" + "\n\t " * 50_000 + "1",
                                     "pw = " * 8000 + "1", "{" + "pwd, password(1), " * 8000 + "x} = {" + "1, " * 8000 + "1}", '"' + "pwd={a;" * 8000 + '\nx"', '"' + "password" * 8000 + '!"',
-                                    "".join(f'pwd = "abc{i}def"; ' for i in range(9000)) + '"' + "x" * 50_000 + '"', "f(" * 20_000 + "pwd" + ") == 1" * 20_000])
+                                    "".join(f'pwd = "abc{i}def"; ' for i in range(9000)) + '"' + "x" * 50_000 + '"', "f(" * 20_000 + "pwd" + ") == 1" * 20_000, "pw; " + "f(" * 8000 + "x" + ") == 1" * 8000])
 def test_a_long_odd_script_takes_no_time(script):
     start = time.monotonic()
     clean(script)

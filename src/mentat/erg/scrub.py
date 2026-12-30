@@ -27,15 +27,14 @@ _SIGN_IN = re.compile(r"(?i)\b(?:uid|user|user ?id|username|usr|login|dsn|server
 _WHOLE, _LINE = re.compile(_WRAPPED, re.MULTILINE), re.compile(r"[^;\n]*")
 _AFTER = re.compile(r"(?i)\s*(?:[,;)}\]&\n]|$|(?:and|or|group|order)\b)")
 _FLAG = re.compile(r"(?i)(?:^|\s)-(?:pw|p|-?pass\w*)[\s=]*(\S*)")
-_CAPTION = re.compile(r"(?i)(?:\W|\b(?:please|enter|type|your|the|a|user|name|username|login|id|and|or|for|database|db|server|wrong|missing|no|not|invalid|is|was|"
+_CAPTION = re.compile(rf"(?i)(?:[^\w{_VALUE}]|\b(?:please|enter|type|your|the|a|user|name|username|login|id|and|or|for|database|db|server|wrong|missing|no|not|invalid|is|was|"
                       r"required|change|reset|show|hide|forgot|password|passwd|pwd|passphrase|passcode|token|secret|api|access|key|credentials?)\b)*+")
-_LAST = re.compile(rf"(?i){_KEY}\s*$")
 _TOKEN = re.compile(r"""\s+|(?P<c>//[^\r\n]*|/\*)|(?P<s>")|(?P<d>\d[\d.]*(?:[eE][+-]?\d+)?)|(?P<n>[^\W\d][\w.%'\\]*(?:\s+[\w.%'\\]+)*)"""
                     r"""|(?P<o>\|\|=?|=>|==|!=|<=|>=|<<|[-+*/]=|.)""", re.DOTALL)
 _INSIDE = re.compile(r'(?:[^"\\]++|\\!.|\\(?!!))*+', re.DOTALL)  # of a string, where \!" is a quote
 _ESCAPE = re.compile(r"\\!(?:[Uu]([0-9A-Fa-f]{4})|(.))", re.DOTALL)
 _SETS, _SAME = {"=", "||=", "+=", "=>"}, {"==", "!=", "<", ">", "<=", ">="}
-_BUILDS = {"insert", "insertinto", "substitute", "substituteinto", "concat", "concatto", "concatitems", "match", "contains", "munger", "regex", "send", "left", "right", "substr", "reverse", "repeat",
+_BUILDS = {"insert", "insertinto", "substitute", "substituteinto", "concat", "concatto", "concatitems", "match", "contains", "equal", "startswith", "endswith", "munger", "regex", "send", "left", "right", "substr", "reverse", "repeat",
            "foreach", "transformeach", "filtereach"}
 
 
@@ -62,8 +61,7 @@ def clean_value(name: str, value: str) -> str:
 
 
 def _hints(text: str) -> bool:
-    squeezed = _squeezed(text)
-    return any(w in squeezed for w in (*_WORDS, "pw", "pass", "runprogram")) or "://" in text or "\\!u" in text.lower()
+    return bool(re.search("|".join((*_WORDS, "pw", "pass", "runprogram")), _squeezed(text))) or "://" in text or "\\!u" in text.lower()
 
 
 def _squeezed(text: str) -> str:
@@ -94,7 +92,7 @@ def _cut(text: str, cuts: list[tuple[int, int]]) -> str:
 
 def _look(text: str, program: bool = False) -> tuple[list[tuple[int, int]], bool, bool]:
     """Where in a text the secrets are, whether it ends in the middle of one, and whether it speaks of one in another way."""
-    cuts, known, ends = [], [], bool(_LAST.search(text))
+    cuts, known, ends = [], [], False
     sql = re.match(r"(?i)\s*(?:select|with)\b", text) and not _SIGN_IN.search(text)
     keys = [_PAIR] + [_SHORT] * bool(_SIGN_IN.search(text))
     for pattern in keys:
@@ -229,13 +227,16 @@ class _Script:
             i = self.opened[i] - 1
         return self._name(i)
 
+    def _spend(self, tokens: int) -> None:
+        self.work += tokens
+        if self.work > 50 * len(self.tokens):  # no script that people write goes in such circles
+            raise _Unclear
+
     def _blank(self, start: int, end: int, strings_only: bool = False) -> None:
         """Take out every string and number from start to end, and the values of the names there, wherever they get them."""
         if self.covered[0] <= start and end <= self.covered[1]:
             return
-        self.work += end - start
-        if self.work > 50 * len(self.tokens):  # no script that people write goes in such circles
-            raise _Unclear
+        self._spend(end - start)
         if not strings_only:
             self.covered = start, end
         index = 0
@@ -276,8 +277,7 @@ class _Script:
 
     def _joined(self, first: int, pieces: list[tuple[int, int]]) -> None:
         text, places = [], []  # each letter's piece, and its place in that if it is a plain string
-        named, (start, _), (_, end) = self._target(first - 1), pieces[0], pieces[-1]
-        opener = self.up[start]
+        named, opener, (start, _), (_, end) = self._target(first - 1), self.up[pieces[0][0]], pieces[0], pieces[-1]
 
         def add(piece: str, where: list) -> None:
             text.append(piece)
@@ -309,6 +309,8 @@ class _Script:
                     self._blank(*place[:2])
         if ends and named:
             self.open.add(named)
+        elif whole.endswith("=") and ends and opener >= 0 and self.tokens[end - 1].kind == "s":  # If(test, "PWD=", ...): what comes behind it can't be told
+            raise _Unclear
         if cuts or ends or any(self._name(j - 1) in self.holds for _, j in pieces):
             if named:
                 self.holds.add(named)
@@ -351,25 +353,27 @@ class _Script:
 
     def _compared(self, i: int) -> None:
         """Trim(password) == "..." says what it is."""
-        start, end = i - 1, i + 2
+        start, end = i - 1, i + 1
         if self._is(start, ")", "]"):
             start = self.opened[start] - 1
-        if self._is(end, "(", "["):
-            end = self.close[end] + 1
-        self.work += end - start
-        if any(self._name(k) in self.tainted or _is_key(self._name(k)) for k in range(start, min(end, len(self.tokens)))):
-            self._blank(start, end, True)
+        while end < len(self.tokens) and not self._is(end, ";", ",", ")", "}", "]", "&", "|"):
+            end = self.close.get(end, end) + 1
+        self._spend(end - start)
+        names = [self._name(k) for k in range(max(start, 0), end)]
+        strong = any(n in self.tainted or _is_key(n) for n in names)
+        if strong or any(re.search(r"pw\d*$", n) for n in names):
+            self._blank(max(start, 0), end, not strong)
 
     def _keyed(self, i: int) -> None:
         """A string that is a key: {"password", "..."}, ["password" => "..."] or x["password"] = "..." """
         text, around = self.tokens[i].text, self.up[i]
-        m = re.fullmatch(rf"(?i)[\w .-]*(?:({_KEY}|(?<![a-z])pw)|(?<![a-z])pass)[\w-]*[\s:=]*", text) if len(text) < 80 else None
+        m = re.fullmatch(rf"(?i)[\w .$@%^<{{(\[-]*(?:({_KEY})|(?<![a-z])(?:(pw)|pass)(?![a-z]))[\w$@%^>}})\]-]*[\s:=]*", text) if len(text) < 80 else None
         if not m:
             return
         after = i + 2 if self._is(i + 1, "]") and self._is(i + 2, *_SETS) else i + 1
         if m[1] and self._name(self.call[around] - 1) == "associativearray":
             self._blank(self.call[around] + 1, self.close[self.call[around]])
-        elif self._is(after, "=>", ":", "=", "||=") or m[1] and self._is(after, ","):
+        elif self._is(after, "=>", ":", "=", "||=") or (m[1] or m[2] and self._is(around, "(")) and self._is(after, ",") and self._is(i - 1, "(", "{", "[", ","):
             end = self.ends[after + 1]
             self._blank(after + 1, end, not m[1] or self._is(around, "(") and end > after + 2)
 
@@ -397,9 +401,8 @@ class _Script:
     def _across(self, chains: list) -> None:
         """A word for a password that only shows when strings from different places are put side by side: nobody can say what belongs to it."""
         def count(text: str) -> int:
-            return len(re.findall(rf"(?:{'|'.join(_WORDS)})[=:]", re.sub(r"[^\w=:]+|_", "", text).lower()))
-        strings = [t.text for t in self.tokens if t.kind == "s"]
-        if count("".join(strings)) > sum(count("".join(self.tokens[i].text for i, j in pieces if self.tokens[i].kind == "s" and j == i + 1)) for _, pieces in chains):
+            return len(re.findall(rf"(?:{'|'.join(_WORDS)})=", re.sub(r"[^\w=]+|_", "", text).lower()))
+        if count("".join(t.text for t in self.tokens if t.kind == "s")) > sum(count("".join(self.tokens[i].text for i, j in pieces if self.tokens[i].kind == "s" and j == i + 1)) for _, pieces in chains):
             raise _Unclear
 
     def _written(self) -> str:
@@ -410,13 +413,10 @@ class _Script:
         cuts = []
         for i, t in enumerate(self.tokens):
             cut = self.cuts.get(i, ())
-            if t.kind == "s" and t.text.strip() and (i in self.gone or again and again.search("".join(_VALUE if k in cut else c for k, c in enumerate(t.text)))):
+            if t.kind in "sd" and t.text.strip() and (i in self.gone or again and again.search("".join(_VALUE if k in cut else c for k, c in enumerate(t.text)))):
                 cuts.append((t.start, t.end, f'"{GONE}"'))
-            elif i in self.gone and t.kind == "d":
-                cuts.append((t.start, t.end, "0"))
             elif cut:
                 cuts += self._pieces(t, sorted(cut))
-        names = self.tainted | {"pw", "pass"}
         runs: list[list[_Token]] = []  # comments with nothing but space between them are one text to a person
         for c in self.comments:
             if runs and not self.script[runs[-1][-1].end:c.start].strip():
@@ -426,7 +426,7 @@ class _Script:
         for run in runs:
             said = "\n".join(c.text for c in run)
             words = {_plain(w) for w in re.findall(r"[^\W\d]\w*", said)}
-            if _SAYS.search(said) or any(w in _squeezed(said) for w in _WORDS) or words & names or _look(said, True)[0] or again and again.search(said):
+            if _SAYS.search(said) or any(w in _squeezed(said) for w in _WORDS) or words & (self.tainted | {"pw", "pass"}) or _look(said, True)[0] or again and again.search(said):
                 cuts.append((run[0].start, run[-1].end, f"/* {GONE} */"))
         out, last = [], 0
         for start, end, instead in sorted(cuts):
