@@ -209,7 +209,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
     start = ["-c", outside.LAUNCH] if outside.rented() else ["-m", "mentat"]
     cmd = [sys.executable, *start, "--json", "--dir", str(clone), "--model", model,
            "--auto-edit", "--incognito"] + (["--orchestrator"] if orchestrator else [])
-    env = {**os.environ, "PYTHONPATH": ":".join([*filter(None, [os.environ.get("BENCH_PATH_FIRST")]), str(harness / "src")]), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
+    env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
            "MENTAT_TRACE_SOURCE": "bench", "MENTAT_TASK_ID": task["id"],
            "MENTAT_REQUESTS": str(events_path.with_name("requests.jsonl").resolve()),
            "MENTAT_DEADLINE": str(int(time.time() + limit)), **(switches or {})}  # #649: no late retry worker
