@@ -21,7 +21,6 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
 from pathlib import Path
 
 from . import plan as plan_mod
@@ -30,7 +29,7 @@ from . import worktree as worktree_mod
 from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
 from . import steer as steer_mod
-from .requestchat import RequestInChat, ask, saved_message
+from .requestchat import RequestInChat, ask, by_code, no_model, saved_message
 from . import runsteps, runundo
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
@@ -1960,8 +1959,7 @@ class Agent:
         self.save_session()
         return msg
 
-    def run(self, task: str, images: list[str] | None = None, code: Callable[[Callable[[], bool]], str] | None = None) -> str:
-        """code: answers in place of the model (commands.on_page)."""
+    def run(self, task: str, images: list[str] | None = None, code=None) -> str:  # code: answers in place of the model (commands.on_page)
         if self.owns_cancel:
             self.cancel.clear()
         self.retry.clear()
@@ -1974,7 +1972,7 @@ class Agent:
                 self.claims_pending = False
         end = "error"
         try:
-            out = self._by_code(task, code) if code else self._run(task, images)
+            out = by_code(self, task, code) if code else self._run(task, images)
             end = trace_mod.end_of(out)
             return skipped.ends(self, out)
         except (Cancelled, KeyboardInterrupt):  # Ctrl+C in the plain terminal chat
@@ -2003,17 +2001,6 @@ class Agent:
         if callable(emit) and isinstance(self.ui, JsonUI):
             emit({"type": "trace", "trace": rec})
         trace_mod.save(rec, self.incognito)
-
-    def _by_code(self, task: str, code: Callable[[Callable[[], bool]], str]) -> str:
-        self.checkpoints.append((len(self.messages), len(self.ws.undo)))
-        mid, self.next_mid, self.actions = self.next_mid, None, []
-        self.messages.append({"role": "user", "content": task, **({"mid": mid} if mid else {})})
-        out = code(self.cancel.is_set)
-        if self.cancel.is_set():
-            raise Cancelled()
-        self.messages.append({"role": "assistant", "content": out})
-        self.save_session()
-        return out
 
     def _run(self, task: str, images: list[str] | None = None) -> str:
         self.stats["turns"] += 1
@@ -2713,7 +2700,6 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
 
 
 def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:  # terminal: termchat.py runs it, always a new chat
-    from . import commands  # it needs this module's parts
     ui = agent.ui
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
@@ -2833,8 +2819,6 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             demo.received(agent.ws.root, msg)
             ui.emit({"type": "taken", "mid": msg.get("mid"), "run": not msg.get("_stopped")})
             ui.run_log.started(msg, ui, agent)
-            code = None if terminal or images else commands.on_page(agent, text)
-            by_code = {"code": code} if code else {}
             try:
                 if orchestrator is not None:
                     req_text = text or "Inspect this image."
@@ -2852,7 +2836,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
                     try:
                         reply, worker_running = orchestrator.submit(req_text, images=images, on_done=said.done,
                                                                    on_start=said.react, on_note=said.note,
-                                                                   stops=msg.get("_stops"), plan=lambda: agent.plan, **by_code)
+                                                                   stops=msg.get("_stops"), plan=lambda: agent.plan, **no_model(agent, text, images, terminal))
                     except Cancelled as e:
                         said.stopped(str(e))
                         continue
@@ -2887,7 +2871,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
                     agent.claims_pending = bool(msg.get("_counted"))
                     agent.mark_inflight(text or "Inspect this image.")
                     try:
-                        out = agent.run(text or "Inspect this image.", images=images, **by_code)
+                        out = agent.run(text or "Inspect this image.", images=images, **no_model(agent, text, images, terminal))
                     except Exception:
                         agent.clear_inflight()  # not when mentat itself is ended: the next start tells about the task
                         raise
