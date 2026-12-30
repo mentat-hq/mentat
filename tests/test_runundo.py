@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from mentat import rewind, runcommits, worktree
+from mentat import rewind, runcommits, runundo, worktree
 from test_edit_message import Harness, _git, repo   # noqa: F401 - the fixture
 
 
@@ -171,3 +171,8 @@ def test_the_note_stays_as_long_as_it_is_true(chat, plain, repo):   # noqa: F811
     assert there is not plain
     for messages in (h.main.messages, h.orch.messages):
         assert any("the person undid" in str(m.get("content")) for m in messages) is plain
+
+
+def test_a_turn_taken_back_leaves_the_note_on_an_earlier_run():
+    chat = [{"role": "user", "mid": "m1"}, {"role": "user", "mid": "m2"}, {"undone": True, "of": "m1"}, {"undone": True, "of": "m2"}, {"undone": True}]
+    assert runundo.cut(chat, 1) == [chat[0], chat[2]]

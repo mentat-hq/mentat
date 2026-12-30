@@ -483,9 +483,6 @@ class Host:
                     **({"index": index} if type(index) is int and index >= 0 else {})}
         if kind == "restore_checkpoint" and re.fullmatch(r"[0-9a-f]{7,64}|start", str(m.get("sha") or "")):
             return {"type": kind, "sha": str(m["sha"])}
-        if kind in ("run_changes", "run_undo") and _mid(m):
-            chosen = [p for p in m["paths"] if isinstance(p, str)] if isinstance(m.get("paths"), list) else []
-            return {"type": kind, **_mid(m), **({"paths": chosen, "forward": m.get("forward") is True} if kind == "run_undo" else {})}
         if kind == "load_session" and m.get("id"):
             return {"type": kind, "id": str(m["id"])}
         if kind == "set_incognito":

@@ -114,3 +114,9 @@ def _tell(agent, conductor, entry: dict, done: list[str], forward: bool) -> None
     agent.messages.append({**told, "undone": True, "of": entry["mid"]})
     with contextlib.suppress(OSError):      # a full disk: the files are back all the same
         agent.save_session()
+
+
+def cut(messages: list[dict], i: int) -> list[dict]:
+    """The chat without its messages from i on. The note on an earlier run stays: its files are still as the person put them."""
+    asked = {m["mid"] for m in messages[:i] if m.get("mid")}
+    return messages[:i] + [m for m in messages[i:] if m.get("undone") and m.get("of") in asked]

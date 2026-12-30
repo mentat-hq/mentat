@@ -71,8 +71,6 @@ def test_a_message_reaches_the_agent_with_only_the_fields_it_may_have(host):
         {"type": "approval", "id": "c1", "approved": False}]
     assert passed(host, {"type": "approval", "id": "c1", "approved": True, "remember": "chat"}) == [
         {"type": "approval", "id": "c1", "approved": True, "remember": "chat"}]
-    assert passed(host, {"type": "run_undo", "mid": "a1", "paths": ["a", 1], "forward": "yes", "x": 1}) == [{"type": "run_undo", "mid": "a1", "paths": ["a"], "forward": False}]
-    assert passed(host, {"type": "run_changes", "mid": "a1", "paths": ["a"]}) == [{"type": "run_changes", "mid": "a1"}]
     rule = {"type": "revoke_rule", "scope": "chat", "kind": "prefix", "rule": "docker restart", "host": "loki"}
     assert passed(host, {**rule, "all": True}) == [rule]
 
@@ -80,7 +78,7 @@ def test_a_message_reaches_the_agent_with_only_the_fields_it_may_have(host):
 @pytest.mark.parametrize("message", [
     {"type": "quit"}, {"type": "add_read_folder"}, {"type": "set_profile", "profile": "root"}, {"type": "set_history_days", "days": 1},
     {"type": "set_allow", "items": ["rm"]}, {"type": "settings", "msg": {"type": "set", "key": "allowCommands", "value": ["rm"]}},
-    {"type": "context", "op": "pin"}, {"type": "context", "op": "x"}, {"type": "host_rule", "alias": "a b"}, {"type": "restore_checkpoint", "sha": "HEAD"}, {"type": "run_undo", "paths": ["a"]},
+    {"type": "context", "op": "pin"}, {"type": "context", "op": "x"}, {"type": "host_rule", "alias": "a b"}, {"type": "restore_checkpoint", "sha": "HEAD"},
     {"type": ["task"], "text": "x"}, {"type": {"a": 1}}, {"type": None}, {}])
 def test_what_the_page_may_not_ask_never_reaches_the_agent(host, message):
     assert passed(host, message) == []

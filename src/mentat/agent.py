@@ -1844,8 +1844,7 @@ class Agent:
         self.checkpoints.pop()
         # 0: guards.condense took its messages, and with them the states
         note = "".join(f"; {x}" for x in (note, "" if msg_idx else runsteps.GAP) if x)
-        asked = {m["mid"] for m in self.messages[:msg_idx] if m.get("mid")}     # the note on an earlier run stays (runundo.py)
-        self.messages = self.messages[:msg_idx] + [m for m in self.messages[msg_idx:] if m.get("undone") and m.get("of") in asked] if msg_idx else self.messages
+        self.messages = runundo.cut(self.messages, msg_idx) if msg_idx else self.messages
         self.save_session()
         if reverted:
             return f"rolled back turn (reverted {runsteps.named(reverted)}{note})"
