@@ -10,7 +10,7 @@ import sys
 import pytest
 
 from mentat import cli
-from mentat.erg import data, duck, fetched, run, runfile, snowflake
+from mentat.erg import data, duck, fetched, run, snowflake
 from mentat.erg.readonly import ReadError
 from mentat.erg.snowonly import bind
 from mentat.erg.sqlserver import Table
@@ -91,6 +91,23 @@ def test_the_database_is_asked_again_only_for_another_query_input_person_or_on_r
     assert len(server.asked) == 5
 
 
+def test_a_query_that_reads_the_clock_is_always_asked_anew_but_once_for_two_tables(server, go):
+    f = json.loads(json.dumps(FILE))
+    f["tables"]["r"]["from"]["sql"].append("AND made <= CURRENT_TIMESTAMP")
+    go(f), go(f)
+    assert len(server.asked) == 2
+    f = json.loads(json.dumps(FILE))
+    f["tables"]["s"] = json.loads(json.dumps(f["tables"]["r"]))
+    assert not go(f, again=True).wrong and len(server.asked) == 3
+
+
+def test_rows_that_another_window_replaces_meanwhile(server, go, tmp_path):
+    def other(text):
+        if text.startswith("Looking"):
+            go(again=True)
+    assert not go(progress=other).wrong and not go(again=True, progress=other).wrong and not [n for n in kept(tmp_path) if n.startswith(".")]
+
+
 @pytest.mark.parametrize("breaks", ["The query took too long", KeyboardInterrupt])
 def test_a_fetch_that_fails_leaves_nothing(server, go, tmp_path, breaks):
     if isinstance(breaks, str):
@@ -154,6 +171,12 @@ def test_the_first_time_it_shows_the_server_and_the_query_then_it_remembers_who_
     assert cli.main(["run", file]) == 2 and not server.asked
     said = capsys.readouterr().err
     assert NAME in said and "WHERE made >= {since}" in said and "--user" in said
+    long = json.loads(json.dumps(FILE))
+    long["tables"] |= {"s": {"from": {"database": NAME, "sql": ["SELECT a", *["-- nothing"] * 99, "FROM salaries"]}, "expect": {"a": {"kind": "number"}}}}
+    (tmp_path / "long.mentat").write_text(json.dumps(long))
+    assert cli.main(["run", str(tmp_path / "long.mentat")]) == 2 and not server.asked
+    said = capsys.readouterr().err
+    assert "FROM salaries" in said and "WHERE made >= {since}" in said and "--user" in said
     key = tmp_path / "k.p8"
     key.write_text("-----BEGIN PRIVATE KEY-----")
     server.fails = "refused"
@@ -161,10 +184,13 @@ def test_the_first_time_it_shows_the_server_and_the_query_then_it_remembers_who_
     server.fails, server.writes = None, True
     assert cli.main(["run", file, "--with", "since=2026-02-02", "tool=B", "most=905.5", "--user", "QC", "--role", "READER", "--key-file", str(key), "--chart", "box"]) == 0
     out = capsys.readouterr()
-    assert out.out.startswith("By tool\n") and "Since 2026-02-02\n" not in out.out and "could also change data there" in out.err and server.asked[-1][3] == [("date", "2026-02-02"), ("decimal", "905.5")]
+    assert f"Signing in to {NAME} as QC" in out.err and out.out.startswith("By tool\n") and "Since 2026-02-02\n" not in out.out and "could also change data there" in out.err and server.asked[-1][3] == [("date", "2026-02-02"), ("decimal", "905.5")]
     assert json.loads((tmp_path / "own/databases.json").read_text()) == {NAME: {"user": "QC", "role": "READER", "key_file": str(key)}} and os.stat(tmp_path / "own/databases.json").st_mode & 0o77 == 0
     assert cli.main(["run", file]) == 0 and server.asked[-1][1] == snowflake.Login("QC", role="READER", key_file=str(key))
+    capsys.readouterr()
+    assert cli.main(["run", file, "--warehouse", "TYPO"]) == 0 and "Using the rows" in capsys.readouterr().err and "TYPO" not in (tmp_path / "own/databases.json").read_text()  # nobody signed in
     assert cli.main(["run", file, "--again", "--role", "R2"]) == 0 and server.asked[-1][1].role == "R2" and server.asked[-1][1].user == "QC"
+    assert cli.main(["run", file, "--user", "BOB"]) == 0 and server.asked[-1][1] == snowflake.Login("BOB")  # not with the role and key of the one before
 
 
 @pytest.mark.parametrize("words, said", [(["--with", "nope"], "NAME=VALUE"), (["--with", "x=1"], "there is no input x"), (["--with", "most=many"], "a number belongs here"), (["--chart", "nope"], "no chart nope"), (["--key-file", "/nowhere"], "can't be read")])

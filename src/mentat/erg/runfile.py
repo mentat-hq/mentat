@@ -18,6 +18,11 @@ from pathlib import Path
 from . import analysis, data, duck, fetched, run, snowflake
 from .address import Address
 from .readonly import ReadError
+from .winsql import clean
+
+class Unknown(Exception):
+    """Nobody has signed in to this database yet. Shown whole: a Bad would cut a long query, and a stranger's file could hide its end."""
+
 
 ASKED = ("user", "role", "warehouse", "schema", "company", "key_file")  # of a Login, and the options of the command
 
@@ -63,10 +68,13 @@ class Line:
         print(text, file=self.out, flush=True)
 
 
-def _signs_in(f: dict, given: dict, may_ask: bool) -> tuple[Callable[[Address], snowflake.Login], dict[str, snowflake.Login]]:
-    """Who signs in to a database: as the options say, else as the last time. And those that were used."""
+def _signs_in(f: dict, given: dict, may_ask: bool, say: Callable[[str], None]) -> Callable[[Address], snowflake.Login]:
+    """Who signs in to a database: as the options say, else as the last time."""
     kept, used = _kept(), {}
-    bases = {t["from"]["database"]: "\n".join(t["from"]["sql"]) for t in f["tables"].values() if "database" in t["from"]}
+    bases = {}
+    for n, t in f["tables"].items():
+        if "database" in t["from"]:
+            bases.setdefault(t["from"]["database"], []).append("\n".join([f"{n}:", *t["from"]["sql"]]))
     if given and len(bases) > 1:
         raise ReadError(f"This file reads {len(bases)} databases: {', '.join(bases)}. Sign in to each by a file that reads only that one, then run this one without those options.")
 
@@ -74,9 +82,12 @@ def _signs_in(f: dict, given: dict, may_ask: bool) -> tuple[Callable[[Address], 
         if address.name in used:
             return used[address.name]
         if not given and address.name not in kept:
-            raise ReadError(f"mentat has never signed in to {address.name}. The file asks it this:\n\n{bases[address.name]}\n\nIf you trust that server, add --user with your name there. "
-                            "It is asked only once. --role, --warehouse, --company and --key-file say more, see `mentat run -h`.")
-        login = replace(snowflake.Login(""), **kept.get(address.name, {}) | given)
+            raise Unknown(f"mentat has never signed in to {address.name}. The file asks it this:\n\n" + "\n\n".join(bases[address.name]) + "\n\nIf you trust that server, add --user with your name there. "
+                          "It is asked only once. --role, --warehouse, --company and --key-file say more, see `mentat run -h`.")
+        before = kept.get(address.name, {})
+        login = replace(snowflake.Login(""), **(before if given.get("user", before.get("user")) == before.get("user") else {}) | given)
+        if address.name not in kept:
+            say(f"Signing in to {address.name} as {login.user}")
         if login.key_file:
             try:
                 locked = b"ENCRYPTED" in Path(login.key_file).read_bytes()[:4000]
@@ -88,7 +99,7 @@ def _signs_in(f: dict, given: dict, may_ask: bool) -> tuple[Callable[[Address], 
                 login = replace(login, key_password=getpass.getpass(f"Password of {login.key_file}: "))
         used[address.name] = login
         return login
-    return sign_in, used
+    return sign_in
 
 
 def _inputs(f: dict, words: list[str]) -> dict[str, object]:
@@ -121,18 +132,14 @@ def command(args) -> int:
     try:
         path = Path(args.file)
         f = analysis.read(path)
-        sign_in, used = _signs_in(f, given, asks)
-        ways = fetched.Ways(sign_in, page if asks else None, line.show, args.again)
+        ways = fetched.Ways(_signs_in(f, given, asks, line.say), page if asks else None, line.show, args.again, lambda address, login: _keep(address.name, login))
         out = run.Run(path.absolute().parent, say=line.say, ways=ways).go(f, _inputs(f, args.inputs), args.chart or None, picture=sys.stdout.isatty())
-    except (analysis.Bad, duck.DataError, ReadError, OSError) as e:
+    except (Unknown, analysis.Bad, duck.DataError, ReadError, OSError) as e:
         line.show("")
         print(e, file=sys.stderr)
         return 2
     finally:
         line.show("")
-    for n, t in f["tables"].items():
-        if n in out.tables and (login := used.get(t["from"].get("database"))):
-            _keep(t["from"]["database"], login)
     for n, found in out.charts.items():
         print(f"{out.titles[n]}\n")
         if found.plot:
@@ -141,9 +148,9 @@ def command(args) -> int:
         print(f"{found.text()}\n\n{out.under[n]}\n")
     for n, said in out.said.items():
         for s in said:
-            print(f"{n}: {s}", file=sys.stderr)
+            print(clean(f"{n}: {s}"), file=sys.stderr)
     for why in dict.fromkeys(out.wrong.values()):
-        print(why, file=sys.stderr)
+        print(clean(why), file=sys.stderr)
     return (1 if out.charts or out.tables else 2) if out.wrong else 0
 
 

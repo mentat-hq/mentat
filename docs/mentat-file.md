@@ -98,9 +98,11 @@ A change names one part by its path. Several go in one list, which is checked at
 - **One query a table,** checked to be one SELECT before anybody signs in (`snowonly.py`), its inputs bound. An input that means all can't stand in a query.
 - **The rows go into a Parquet file** beside the copies of data files, never to /tmp, and stay there: DuckDB works on the file, and only a chart's small result is loaded.
   The newest 2 of each table are kept, up to 30 days after their last use.
-- **They are fetched once** for the same query, inputs, user and role. Changed steps, charts or `expect` fetch nothing. `mentat run --again` reads them anew, and the
+- **They are fetched once** for the same query, inputs, user and role. Changed steps, charts or `expect` fetch nothing. A query that
+  reads the clock (`CURRENT_DATE`) is always asked anew. `mentat run --again` reads them anew, and the
   line under a chart says when they were read. A fetch that fails or is stopped leaves nothing behind, and the older rows stay.
 - **A typed column is taken as it is:** 9999 isn't a missing value there, and 20260102 is a number or a name.
+- **A day against a time with a zone** (`TIMESTAMP_TZ`, `TIMESTAMP_LTZ`) begins on the clock of the Snowflake user's own `TIMEZONE`, as in Snowflake's page, not on the file's `zone`.
 - **Who signs in** is never in the file. `mentat run FILE --user NAME --role ROLE` says it once for each database. Then it stands in
   `~/.local/share/mentat/databases.json`, without a password. Before that mentat shows the server and the query and signs in nowhere.
 - **How far it is:** "Snowflake is working · 12 s", then "6,200,000 of 15,000,000 rows · 41%". Snowflake says the total once the query is done.

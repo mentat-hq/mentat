@@ -182,10 +182,12 @@ class Run:
                  ways: fetched.Ways | None = None):
         self.folder, self.home, self.stopped, self.say, self.ways = Path(folder), home, stopped, say, ways or fetched.Ways()
         self.kept: dict[str, chart.Answer] = {}
+        self.fetched: set[str] = set()  # queries that this run has asked already
 
     def go(self, f: dict, given: Mapping[str, object] | None = None, charts: Iterable[str] | None = None, picture: bool = False, today: datetime.date | None = None) -> Result:
         """`given`: inputs that the person filled in. `charts`: only these, such as one page's, with the tables they need; else all. Bad if nothing can run."""
         shape(f)
+        self.fetched.clear()
         if f.get("open"):
             raise Bad("open", f"these questions have to be answered first: {' '.join(f['open'])}")
         values = filled_in(f, given, today)
@@ -250,7 +252,7 @@ class Run:
                 raise Bad(f"{at}/steps/{m[1]}", plan.stopped(n, m[1], int(m[2]))) from None
             said += [s for rows in found for row in rows if "step" in row and (s := plan.told(n, row))]
             return _about(f, n, plan, to, before, ask) | {"said": said, "read": when}
-        out.tables[n] = data.once(keys[n], f"{f['id']}/{n}", make, self.home, self.stopped, self.say, fetched.VERSIONS if kind == "database" else VERSIONS)
+        out.tables[n] = data.once(keys[n], f"{f['id']}/{n}", make, self.home, self.stopped, self.say, fetched.VERSIONS if any("database" in f["tables"][x]["from"] for x in _from(f, n)) else VERSIONS)
         out.said[n] = out.tables[n].said
 
     def _chart(self, f: dict, n: str, plan: Steps, keys: dict[str, str], out: Result, picture: bool) -> None:
@@ -311,7 +313,7 @@ def _under(f: dict, n: str, plan: Steps, tables: dict[str, data.Table], shown: d
     """mentat's own line under a chart."""
     table = tables[f["charts"][n]["table"]]
     lineage = [x for x in plan.order if x in _from(f, f["charts"][n]["table"])]
-    names = list(dict.fromkeys(s.get("file") or f"{s['database']} ({datetime.datetime.fromtimestamp(tables[x].read):%Y-%m-%d %H:%M})" for x in lineage if "table" not in (s := f["tables"][x]["from"])))
+    names = list(dict.fromkeys(s.get("file") or f"{s['database']} ({fetched.when(tables[x].read)})" for x in lineage if "table" not in (s := f["tables"][x]["from"])))
     places = (f"charts/{n}", *(f"tables/{x}" for x in lineage))
     used = {which for at, (what, which), _ in plan.refs if what == "input" and any(at == p or at.startswith(f"{p}/") for p in places)}
     steps = sum(len(f["tables"][x].get("steps", [])) for x in lineage)

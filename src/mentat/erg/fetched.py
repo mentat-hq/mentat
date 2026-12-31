@@ -1,7 +1,7 @@
 """Rows of a database for a mentat file (run.py): one query, its inputs bound, fetched into a Parquet file that DuckDB then works on. Snowflake only, so far.
 
 The file lies beside the copies of data files (data.once) and nowhere else, not in /tmp either. The same query with the same inputs, asked by the same
-person, finds it again, so changed steps or charts fetch nothing. `Ways.again` fetches anew, and the chart says when its rows were read."""
+person, finds it again, so changed steps or charts fetch nothing. One that reads the clock is always asked anew. `Ways.again` fetches anew, and the chart says when its rows were read."""
 from __future__ import annotations
 
 import datetime
@@ -16,9 +16,10 @@ from .address import SNOWFLAKE, Address
 from .analysis import Bad
 from .formula import MARK
 from .readonly import ReadError
-from .snowonly import bind
+from .snowonly import bind, one
 
 FORMAT = 1  # of the fetched files: a higher one fetches all of them again
+_CLOCK = {"current_date", "current_time", "current_timestamp", "getdate", "localtime", "localtimestamp", "sysdate"}
 VERSIONS = 2  # of a table's rows that stay, and of the table: they can be many GB
 
 
@@ -33,6 +34,7 @@ class Ways:
     page: Callable[[str], None] | None = None
     progress: Callable[[str], None] = lambda text: None
     again: bool = False
+    signed: Callable[[Address, snowflake.Login], None] = lambda address, login: None  # this one could sign in
 
 
 class Progress:
@@ -81,12 +83,21 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
         bind(sql, inputs)  # whether it only reads, before anybody is asked to sign in
         login = ways.sign_in(address)
         version = json.dumps([FORMAT, address.name, login.user, login.role, login.schema, sql, inputs], default=str)
-        got = data.once(version, f"{plan.f['id']}/{at} rows", lambda tmp, to, ask: _fetch(run, address, login, sql, inputs, tmp, to, ask), run.home, run.stopped, run.say, VERSIONS, ways.again)
+        anew = version not in run.fetched and (ways.again or bool(_CLOCK & {word for *_, word in one(sql)[1]}))  # once a run, also for two tables
+        run.fetched.add(version)
+        began = time.time()
+        got = data.once(version, f"{plan.f['id']}/{at} rows", lambda tmp, to, ask: _fetch(run, address, login, sql, inputs, tmp, to, ask), run.home, run.stopped, run.say, VERSIONS, anew)
     except ReadError as e:
         if run.stopped():
             raise duck.DataError("stopped") from None
         raise Bad(at, str(e)) from None
+    if got.read < began and not anew:
+        run.say(f"Using the rows of {address.name} that were read {when(got.read)}")
     return [version, got.read], lambda: got
+
+
+def when(read: float) -> str:
+    return f"{datetime.datetime.fromtimestamp(read):%Y-%m-%d %H:%M}"
 
 
 def _fetch(run, address: Address, login: snowflake.Login, sql: str, inputs: dict, tmp: Path, to: Path, ask: Callable) -> dict:
@@ -101,6 +112,7 @@ def _fetch(run, address: Address, login: snowflake.Login, sql: str, inputs: dict
         run.ways.page(url)
         far.page()
     t = snowflake.read(address, login, sql, to, inputs=inputs, page=run.ways.page and page, timeout=data.TIMEOUT, stopped=stopped, say=far.came)
+    run.ways.signed(address, login)
     run.ways.progress(f"Looking at {t.rows:,} rows")
     about = data._parquet(to, tmp, to, ask, known=True)
     could = [f"The role that read {address.name} could also change data there. One that can only read is safer"] if t.writes else []

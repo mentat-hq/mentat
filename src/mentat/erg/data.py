@@ -6,6 +6,7 @@ A Parquet file is read where it is, without a copy. For a JMP table the copy als
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -88,14 +89,16 @@ def once(version: str, source: str, make: Callable[[Path, Path, Callable], dict]
             about = make(Path(tmp), new / "table.parquet", ask)
             (new / "about.json").write_text(json.dumps(about | {"source": source}), encoding="utf-8")
             if again:
-                shutil.rmtree(place, ignore_errors=True)
+                with contextlib.suppress(OSError):
+                    place.rename(Path(tmp, "old"))
             try:
                 new.rename(place)
             except OSError:  # another chat was faster
-                pass
-        if (about := _saved(place)) is None:
+                about = _saved(place)
+        if about is None:
             raise duck.DataError(f"the copy of {Path(source).name} couldn't be saved in {home}")
-    os.utime(place)
+    with contextlib.suppress(OSError):  # another chat puts newer rows there
+        os.utime(place)
     file = Path(source) if about["direct"] else place / "table.parquet"
     row, number = "mentat row", "file_row_number"
     while row in about["columns"]:
