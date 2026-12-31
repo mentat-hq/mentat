@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import datetime
+import re
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+ROOT = Path(__file__).resolve().parents[1]
+CI = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+sys.path.insert(0, str(ROOT / "scripts"))
 
 import ci_guards  # noqa: E402
 
@@ -159,3 +163,77 @@ def test_a_pull_request_that_users_get_needs_a_note(monkeypatch, capsys) -> None
     assert ci_guards.main(["--pr-body", "Closes #1"]) == 1 and "notes/README.md" in capsys.readouterr().err
     assert ci_guards.main(["--pr-body", "Closes #1", "--label", "no-note"]) == 0
     assert ci_guards.main([]) == 0  # the prepush check runs before there is a pull request
+
+
+def _ci_step(name: str) -> str:
+    return re.split(r"\n      - |\n\n", CI[CI.index(name):], maxsplit=1)[0]
+
+
+def test_ci_runs_mentat_lock_only_and_allows_contributors(tmp_path: Path, monkeypatch, capsys) -> None:
+    changes = CI[CI.index("\n  changes:"):CI.index("\n  python-and-syntax:")]
+    guard = _ci_step("- name: Mentat branch lock")
+    assert guard in changes and "if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository" in guard and "PR_LABELS" not in guard
+    assert "CI_BASE_REF: refs/remotes/origin/${{ github.base_ref }}" in guard and "run: python3 scripts/ci_guards.py --mentat-branch-lock" in guard
+
+    repo = tmp_path / "repo"
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    (repo / ".github" / "workflows" / "ci.yml").write_text("name: CI\n", encoding="utf-8")
+
+    def git(*a: str, email: str = "mentat@mentat.local") -> None:
+        subprocess.run(["git", "-c", "user.name=t", "-c", f"user.email={email}", *a], cwd=repo, check=True, capture_output=True)
+
+    git("init", "-q", "-b", "main")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("checkout", "-qb", "alice/ci-tweak")
+    (repo / ".github" / "workflows" / "ci.yml").write_text("name: CI\n# tweak\n", encoding="utf-8")
+    git("add", ".github/workflows/ci.yml")
+    git("commit", "-qm", "tweak workflow", email="alice@gmail.com")
+
+    orig_git = ci_guards._git
+    monkeypatch.setenv("CI_BASE_REF", "origin/main")
+    monkeypatch.delenv("PR_LABELS", raising=False)
+    monkeypatch.delenv("GITHUB_BASE_REF", raising=False)
+    monkeypatch.setattr(ci_guards, "_git", lambda *a, **k: orig_git(*a, cwd=repo))
+
+    # Contributor branch with personal email and changed workflow passes this PR step.
+    assert ci_guards.check_commit_emails("origin/main", cwd=repo)
+    monkeypatch.setenv("GITHUB_HEAD_REF", "alice/ci-tweak")
+    assert ci_guards.main(["--mentat-branch-lock"]) == 0
+    # A mentat/* branch altering a workflow fails the lock.
+    monkeypatch.setenv("GITHUB_HEAD_REF", "mentat/self-fix")
+    assert ci_guards.main(["--mentat-branch-lock"]) == 1 and ".github/workflows/ci.yml" in capsys.readouterr().err
+    # So does one with a name that git would quote, and one that moves a locked file away.
+    git("checkout", "-qb", "mentat/odd", "main")
+    (repo / ".github" / "workflows" / "é.yml").write_text("name: x\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "odd name")
+    assert ci_guards.main(["--mentat-branch-lock"]) == 1 and "é.yml" in capsys.readouterr().err
+    git("checkout", "-qb", "mentat/move", "main")
+    git("mv", ".github/workflows/ci.yml", "ci.txt")
+    git("commit", "-qm", "move")
+    assert ci_guards.main(["--mentat-branch-lock"]) == 1 and ".github/workflows/ci.yml" in capsys.readouterr().err
+    assert ci_guards.check_mentat_branch_lock("mentat/x", ["scripts/ci_guards.py"])
+    # Missing base ref fails closed on mentat/* instead of silently passing.
+    monkeypatch.setattr(ci_guards, "_git", lambda *a, **k: "")
+    assert ci_guards.main(["--mentat-branch-lock"]) == 1 and "mentat/*" in capsys.readouterr().err
+    # Honest everyday use: mentat/* editing normal code passes.
+    monkeypatch.setattr(ci_guards, "_git", lambda *a, **k: "src/mentat/switches.py" if a[:2] == ("diff", "--name-only") else orig_git(*a, cwd=repo))
+    assert ci_guards.main(["--mentat-branch-lock"]) == 0
+
+
+def test_ci_pass_tree_uses_quoted_env_not_inline_expression(tmp_path: Path) -> None:
+    step = _ci_step("- name: Leave a pass for the merge queue")
+    assert "TREE: ${{ needs.changes.outputs.tree }}" in step
+    run_line = next(line.split("run:", 1)[1].strip() for line in step.splitlines() if line.strip().startswith("run:"))
+    assert "${{" not in run_line and '"$TREE"' in run_line
+    assert '[[ "$tree" =~ ^[0-9a-f]{40}$ ]] || tree=""' in _ci_step("- name: The files this run tests")
+
+    normal = "a" * 40
+    subprocess.run(["bash", "-e", "-c", run_line], env={"PATH": "/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path), "TREE": normal}, check=True)
+    assert (tmp_path / "ci-pass.txt").read_text(encoding="utf-8") == f"{normal}\n"
+
+    payload = 'x\'$(touch "$RUNNER_TEMP/injected")\''
+    subprocess.run(["bash", "-e", "-c", run_line], env={"PATH": "/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path), "TREE": payload}, check=True)
+    assert not (tmp_path / "injected").exists() and (tmp_path / "ci-pass.txt").read_text(encoding="utf-8") == f"{payload}\n"

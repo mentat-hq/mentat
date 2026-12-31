@@ -33,6 +33,7 @@ MENTAT_LOCKED = (
     "scripts/mockups/catalog.json",
     ".gitleaks.toml",
     "AGENTS.md",
+    "scripts/ci_guards.py",
     ".mentat/rules.md",
 )
 MENTAT_LOCKED_PREFIXES = (".github/workflows/", ".github/actions/")
@@ -48,7 +49,7 @@ def _git(*args: str, cwd: Path = ROOT) -> str:
 
 
 def check_mentat_branch_lock(branch: str, changed: list[str]) -> list[str]:
-    if not branch.startswith("mentat/"):
+    if not branch.removeprefix("refs/heads/").startswith("mentat/"):
         return []
     bad = [
         f for f in changed
@@ -204,9 +205,25 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--pr-body", default=None, help="PR body text (or '-' for stdin) to validate issue-link rules")
     ap.add_argument("--label", action="append", default=[], help="PR label(s), repeatable or comma-separated")
+    ap.add_argument("--mentat-branch-lock", action="store_true", help="Only check the mentat/* branch lock")
     args = ap.parse_args(argv)
 
     branch = os.environ.get("GITHUB_HEAD_REF") or _git("rev-parse", "--abbrev-ref", "HEAD")
+    if args.mentat_branch_lock:
+        if not branch.removeprefix("refs/heads/").startswith("mentat/"):
+            print("ci_guards: ok")
+            return 0
+        raw_base = os.environ.get("CI_BASE_REF") or (f"origin/{os.environ['GITHUB_BASE_REF']}" if os.environ.get("GITHUB_BASE_REF") else "origin/main")
+        base_ref = _git("merge-base", raw_base, "HEAD") or (raw_base if os.environ.get("CI_BASE_REF") and _git("rev-parse", "--verify", raw_base) else "")
+        changed = _git("diff", "--name-only", "--no-renames", "-z", base_ref, "HEAD").split("\0") if base_ref else []
+        errs = check_mentat_branch_lock(branch, changed) if base_ref else [f"REJECTED: mentat/* branch cannot be checked without base ref {raw_base!r}"]
+        if errs:
+            for e in errs:
+                print(f"ci_guards: FAIL: {e}", file=sys.stderr)
+            return 1
+        print("ci_guards: ok")
+        return 0
+
     raw_base = os.environ.get("CI_BASE_REF") or "origin/main"
     base_ref = _git("merge-base", raw_base, "HEAD") or (raw_base if os.environ.get("CI_BASE_REF") else "")
     changed = _git("diff", "--name-only", base_ref, "HEAD").splitlines() if base_ref else []
