@@ -79,7 +79,7 @@ It uses `bwrap` from the `bubblewrap` package. Setup and update install it (`box
 Setup also runs a real command in it and stops where it doesn't hold: `gap` in `sietch.py`,
 `test_boxsetup::test_setup_stops_where_sietch_does_not_protect`. `mentat doctor` repeats the test. The view that a command gets is
 built in `sietch.py`; most of its tests are in `test_sietch.py`. `sietch-attack.yml` signs real tools in with made-up keys and lists
-what a command gets hold of, each night and on changes to the sandbox. Its log has counts only, the names are in an encrypted artifact.
+what a command gets hold of, each night, on changes to the sandbox and before each release. Its log has counts only, the names are in an encrypted artifact.
 
 | A command nobody approved | Test in `test_sietch` |
 |---|---|

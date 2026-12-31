@@ -2,7 +2,7 @@ name: Sandbox inventory
 
 # What a command in the sandbox gets hold of on a computer full of signed-in tools: scripts/dev/sietch_attack.py. The keys are
 # made up. This log is public, so it has counts only; the names are in the encrypted artifact (the evals' key opens it).
-# Not a required check while it is on trial: gone if it fails for nothing more than twice by Jan 11 2027.
+# Not a required check for a pull request, but no release goes out without it (release.yml).
 on:
   pull_request:
     paths: ["src/mentat/sietch.py", "src/mentat/holds.py", "src/mentat/approvals.py", "src/mentat/scope.py", "src/mentat/roomnet.py", "src/mentat/netgate.py",
@@ -10,9 +10,14 @@ on:
   schedule:
     - cron: "17 7 * * *"
   workflow_dispatch:
+  workflow_call:  # by release.yml
+    inputs:
+      release:
+        description: "For a release, which has an issue of its own when it fails"
+        type: boolean
 
 concurrency:
-  group: sietch-attack-${{ github.event.pull_request.number || github.ref }}
+  group: sietch-attack-${{ github.event.pull_request.number || github.run_id }}  # by hand or for a release: never waits for another
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -67,7 +72,7 @@ jobs:
 
   tell:  # a red run at night: one open issue at a time, closed by the next green one
     needs: inventory
-    if: always() && github.event_name == 'schedule'
+    if: always() && github.event_name == 'schedule' && !inputs.release
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
