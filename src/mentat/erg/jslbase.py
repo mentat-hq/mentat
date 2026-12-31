@@ -1,0 +1,671 @@
+"""What jslread.py finds in a JMP script (Found), and the part of it that follows variables, texts, windows, databases and queries."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from . import address
+from .jsl import Node, Script, key
+from .scrub import _is_key, _plain
+
+DAY = 86400
+LONGEST = 200_000  # letters of a text that a script puts together
+QUIET = {"namesdefaulttohere", "show", "print", "write", "wait", "clearlog", "clearglobals", "clearsymbols", "deletesymbols", "caption", "beep",
+         "spacerbox", "picturebox"}
+QUIET_SENT = {"deletetableproperty", "savescripttodatatable", "savescripttojournal", "renametableproperty", "evalformula", "runformulas", "clearselect", "close",
+              "closewindow", "bringwindowtofront", "movewindow", "sizewindow", "setwindowsize", "journal", "optimizedisplay", "setwidth", "gotorow", "colorbycolumn",
+              "markerbycolumn", "suppresseval", "showwindow", "setwrap", "setheight", "enabled", "fontcolor", "setfontsize", "setfontstyle", "framesize", "setdisplaywidth", "updatewindow"}
+HOLDERS = {"vlistbox", "hlistbox", "lineupbox", "panelbox", "outlinebox", "borderbox", "tabbox", "tabpagebox", "scrollbox", "vcenterbox", "hcenterbox", "ifbox",
+           "datafiltercontextbox", "vsplitterbox", "hsplitterbox"}
+ASKING = {"texteditbox": "text", "numbereditbox": "number", "combobox": "choice", "radiobox": "choice", "listbox": "choice"}
+MANY = {"for", "while", "if", "foreach", "foreachrow", "function", "expr", "try", "eval", "parse", "newwindow", "stop", "throw"}
+DAY_FORMATS = {"yyyy-mm-dd", "yyyymmdd", "m/d/y", "d/m/y", "y/m/d", "mm/dd/yyyy", "dd/mm/yyyy", "yyyy/mm/dd", "ddmonyyyy", "date short"}
+DATABASES = (("snowflake", "snowflake"), ("postgres", "postgres"), ("mysql", "mysql"), ("mariadb", "mysql"), ("oracle", "oracle"),
+             ("sql server|native client|sqlncli|msodbcsql", address.SQLSERVER))
+@dataclass
+class Found:
+    inputs: list[dict] = field(default_factory=list)
+    tables: dict[str, dict] = field(default_factory=dict)
+    links: dict[str, dict] = field(default_factory=dict)
+    filters: list[dict] = field(default_factory=list)
+    charts: dict[str, dict] = field(default_factory=dict)
+    menu: list[dict] = field(default_factory=list)  # buttons that only start another script: name, file
+    sources: dict[str, dict] = field(default_factory=dict)  # by table, what the script says of its database: kind, dsn, server, database, warehouse, ...
+    sign_in: dict[str, dict] = field(default_factory=dict)  # by table, who signs in: `name`, or `asked`, the question. Never a part of the analysis
+    left_out: list[str] = field(default_factory=list)  # understood, but a mentat file has no place for it
+    open: list[str] = field(default_factory=list)  # questions for a person
+    unread: list[dict] = field(default_factory=list)  # line, text, why
+    hidden: bool = False  # a password was taken out of the script
+    understood: int = 0  # statements, of which `partly` have a line in left_out or open
+    partly: int = 0
+
+    @property
+    def statements(self) -> int:
+        return self.understood + sum(u["statements"] for u in self.unread)
+
+
+class No(Exception):
+    """Why a part can't be read."""
+
+
+@dataclass(eq=False)
+class Tab:
+    """A data table in a variable. Its name changes when the script takes rows out of a table that something else already uses."""
+    name: str
+    marked: tuple | None = None  # selected rows: the conditions, and whether they are all others
+
+
+@dataclass(eq=False)
+class Col:
+    tab: Tab
+    name: str
+
+
+@dataclass(eq=False)
+class In:
+    """What a person fills in."""
+    name: str
+    ask: str
+    type: str
+    start: object = ""
+    choices: list[str] = field(default_factory=list)
+    empty: str = ""
+
+
+@dataclass(frozen=True)
+class Day:
+    """The day of the run, some days before or after."""
+    days: int
+
+
+@dataclass(frozen=True)
+class Gap:
+    """A piece of a text that isn't known, as the script writes it."""
+    said: str
+
+
+@dataclass(eq=False)
+class Only:
+    """A piece of a text that falls away when the choice that means all is taken."""
+    asked: In
+    parts: list
+
+
+@dataclass(eq=False)
+class Window:
+    boxes: dict
+
+
+class Text(list):
+    """A text with pieces that aren't plain: In, Day, Only, Gap."""
+
+
+COUNT, LOOK, FILE, BUTTON = object(), object(), object(), object()  # a number of rows, a chart or window on the screen, a file that a person picks, OK or Cancel
+
+
+def slug(name: str, taken: object = (), other: str = "table") -> str:
+    """A name as the mentat file wants it: small letters, digits and _."""
+    plain = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or other
+    plain = (plain if plain[0].isalpha() else f"{other[0]}_{plain}")[:36].rstrip("_")
+    n, out = 2, plain
+    while out in taken:
+        out, n = f"{plain}_{n}", n + 1
+    return out
+
+
+class Reader:
+    def __init__(self, script: Script):
+        self.script, self.found, self.names = script, Found(hidden=script.hidden), {}
+        self.titles: dict[str, Tab] = {}
+        self.cols: dict[str, dict[str, str]] = {}  # by table: a column as JMP finds it, and its name here
+        self.asked: list[In] = []
+        self.used: set[str] = set()  # inputs that something uses, and tables that something hangs on
+        self.signs: list[In] = []  # what a person fills in only to sign in
+        self.part, self.undo = False, []
+        self.hint = ""  # the variable that gets the value: a name for a table without a title
+
+    def go(self) -> Found:
+        for node in self.script.statements:
+            self.run(node)
+        self._finish()
+        return self.found
+
+    # ---- statements ----
+    def run(self, node: Node) -> None:
+        if node.kind == "block":
+            for one in node.parts:
+                self.run(one)
+            return
+        if node.kind == "nothing":
+            return
+        outside, self.part, before, self.undo = self.part, False, self.undo, []
+        try:
+            self.value(node)
+            self.found.understood += 1
+            self.found.partly += self.part
+        except No as e:
+            for back in reversed(self.undo):
+                back()
+            self.skip(node, str(e))
+        self.part, self.undo = outside, before
+
+    def skip(self, node: Node, why: str) -> None:
+        self._forget(node)
+        self.found.unread.append({"line": self.script.line(node), "text": self.script.source(node), "why": why, "statements": _size(node)})
+
+    def _forget(self, node: Node) -> None:
+        gap = Gap(self.script.source(node, 80))
+        for one in node.all():
+            if one.kind == "sign" and one.said in ("=", "||=", "+=", "-=", "*=", "/=", "++", "--") and one.parts:
+                for name in one.parts[0].all():
+                    if name.kind == "name":
+                        self.names[name.key] = gap
+            elif one.calls("substituteinto", "insertinto", "concatto", "removefrom") and one.parts:
+                self.names[one.parts[0].key] = gap
+            elif one.kind == "unread":  # what it sets can't be told, except by its first word
+                if m := re.match(r"([^\W\d][\w ]*?)\s*(?:\|\||\+)?=(?!=)", self.script.source(one)):
+                    self.names[key(m[1])] = gap
+
+    # Every change goes through these three, so that a statement that turns out not to be readable leaves nothing behind
+    def put(self, box: dict, name: object, value: object) -> None:
+        had, old = name in box, box.get(name)
+        box[name] = value
+        self.undo.append(lambda: box.__setitem__(name, old) if had else box.pop(name, None))
+
+    def add(self, box: list, value: object) -> None:
+        box.append(value)
+        self.undo.append(lambda: box.remove(value))
+
+    def hang(self, name: str) -> None:
+        """Something uses this input or table."""
+        if name not in self.used:
+            self.used.add(name)
+            self.undo.append(lambda: self.used.discard(name))
+
+    def leave(self, said: str, ask: bool = False) -> None:
+        self.part = True
+        if said not in (where := self.found.open if ask else self.found.left_out):
+            self.add(where, said)
+
+    # ---- values ----
+    def value(self, node: Node) -> object:
+        said = node.said
+        if node.kind == "text":
+            return said
+        if node.kind == "number":
+            return float(said) if re.search(r"[.eE]", said) else int(said)
+        if node.kind == "name":
+            if node.key in self.names:
+                return self.names[node.key]
+            if node.key in QUIET | {"stop", "throw"}:
+                return None
+            raise No(f"{said} isn't known")
+        if node.kind == "list":
+            return [self.value(p) for p in node.parts]
+        if node.kind == "call":
+            return self._call(node)
+        if node.kind == "send" and len(node.parts) == 2:
+            return self._send(node, *node.parts)
+        if node.kind == "sign":
+            return self._sign(node, said, node.parts)
+        if node.kind == "index":
+            return self._index(node)
+        raise No("mentat doesn't know this command" if node.kind != "unread" else "its grammar isn't known")
+
+    def _sign(self, node: Node, said: str, parts: list[Node]) -> object:
+        if said in ("=", "||=") and parts[0].kind == "name":
+            name = parts[0].key
+            if said == "=":
+                self.hint = parts[0].said if parts[1].kind == "call" else ""
+                self.names[name] = self.value(parts[1])
+            else:
+                self.names[name] = _join([self.value(parts[0]), self.text(parts[1])])
+            return self.names[name]
+        if said == "||":
+            return _join([self.text(p) for p in parts])
+        if said in ("+", "-", "*", "/"):
+            values = [self.value(p) for p in parts]
+            if all(type(v) in (int, float) for v in values):
+                return _count(said, values)
+            if said in "+-" and len(values) == 2 and isinstance(values[0], Day) and type(values[1]) in (int, float) and values[1] % DAY == 0:
+                return Day(values[0].days + int(values[1] // DAY) * (1 if said == "+" else -1))
+        raise No("mentat can't work this out without running the script")
+
+    def _index(self, node: Node) -> object:
+        box = self.value(node.parts[0])
+        if isinstance(box, Window) and len(node.parts) == 2 and node.parts[1].kind == "text":
+            if (name := key(node.parts[1].said)) == "button":
+                return BUTTON
+            if name in box.boxes:
+                return box.boxes[name]
+        if box is LOOK:
+            return LOOK
+        raise No("mentat can't work this out without running the script")
+
+    def text(self, node: Node) -> object:
+        """A piece of a text; one that can't be told is a gap."""
+        try:
+            value = self.value(node)
+        except No:
+            return Gap(self.script.source(node, 80))
+        return value if isinstance(value, (str, Text, In, Day, Only, Gap)) else Gap(self.script.source(node, 80))
+
+    def plain(self, node: Node | None) -> str:
+        """A text without gaps, for names and titles. An input stands in it as {name}."""
+        value = self.text(node) if node else ""
+        out = []
+        for part in value if isinstance(value, Text) else [value]:
+            if not isinstance(part, (str, In)):
+                raise No("a part of this text is only known when the script runs")
+            out.append(part.replace("{", "(").replace("}", ")") if isinstance(part, str) else f"{{{self.use(part)}}}")
+        return " ".join("".join(out).split())
+
+    def use(self, asked: In) -> str:
+        self.hang(asked.name)
+        return asked.name
+
+    def _call(self, node: Node) -> object:
+        name, parts = node.key, node.parts
+        if name in QUIET:
+            return None
+        if go := getattr(self, f"_call_{name}", None):
+            return go(node, parts)
+        if name in HOLDERS | ASKING.keys() | {"textbox", "buttonbox"}:
+            return self._window(node)
+        if name in ("concat", "concatenate"):
+            return _join([self.text(p) for p in parts])
+        if name in ("char", "trim", "trimwhitespace", "num") and parts:
+            value = self.value(parts[0])
+            if value is COUNT or isinstance(value, In):
+                return value
+            if name == "char" and type(value) in (int, float) and len(parts) == 1:
+                return str(int(value) if value == int(value) else value)
+            if name.startswith("trim") and isinstance(value, str):
+                return value.strip()
+        if name in ("indays", "inhours", "inminutes") and len(parts) == 1 and type(n := self.value(parts[0])) in (int, float):
+            return n * {"indays": DAY, "inhours": 3600, "inminutes": 60}[name]
+        raise self.unknown(name)
+
+    def unknown(self, name: str) -> No:
+        return No("mentat doesn't know this command" if name not in MANY else "what it does is only known when the script runs")
+
+    def _call_today(self, node: Node, parts: list[Node]) -> object:
+        return Day(0)
+
+    def _call_format(self, node: Node, parts: list[Node]) -> object:
+        value = self.value(parts[0]) if parts else None
+        said = self.value(parts[1]).lower() if len(parts) == 2 and parts[1].kind == "text" else ""
+        if isinstance(value, (Day, In)) and said in DAY_FORMATS:
+            return value
+        raise No("mentat can't work this out without running the script")
+
+    def _call_nrows(self, node: Node, parts: list[Node]) -> object:
+        if len(parts) == 1 and isinstance(self.value(parts[0]), Tab):
+            return COUNT
+        raise No("mentat can't work this out without running the script")
+    _call_nrow = _call_nrows
+
+    def _call_substitute(self, node: Node, parts: list[Node]) -> object:
+        if len(parts) < 3 or len(parts) % 2 == 0:
+            raise No("mentat can't work this out without running the script")
+        text = self.text(parts[0])
+        for old, new in zip(parts[1::2], parts[2::2]):
+            if not isinstance(what := self.value(old), str) or not what or isinstance(text, Gap):
+                raise No("mentat can't work this out without running the script")
+            piece, out = self.text(new), []
+            for part in text if isinstance(text, Text) else [text]:
+                split = part.split(what) if isinstance(part, str) else [part]
+                if len(split) * len(piece if isinstance(piece, str) else "") > LONGEST:
+                    raise No("the text gets too long")
+                for i, one in enumerate(split):
+                    out += [piece, one] if i else [one]
+            text = _join(out)
+        return text
+
+    def _call_substituteinto(self, node: Node, parts: list[Node]) -> object:
+        if not parts or parts[0].kind != "name":
+            raise No("mentat can't work this out without running the script")
+        self.names[parts[0].key] = self._call_substitute(node, parts)
+
+    def _call_if(self, node: Node, parts: list[Node]) -> object:
+        """Only where the answer is known: a table with rows, a window that wasn't cancelled, two plain values."""
+        for i in range(0, len(parts) - 1, 2):
+            if (piece := self._choice(parts[i], parts[i + 1:])) is not None:
+                return piece
+            if self.true(parts[i]):
+                return self._do(parts[i + 1])
+        return self._do(parts[-1]) if len(parts) % 2 else None
+
+    def _do(self, node: Node) -> object:
+        if node.kind in ("text", "number", "name", "list") or node.kind == "sign" and node.said not in ("=", "||="):
+            return self.value(node)
+        self.run(node)
+        return None
+
+    def _choice(self, test: Node, then: list[Node]) -> Only | None:
+        """If( chosen == "All tools", "", " AND tool = '" || chosen || "'" )"""
+        if test.kind != "sign" or test.said != "==" or len(then) != 2 or then[0].kind != "text" or then[0].said:
+            return None
+        asked, means = self.text(test.parts[0]), self.text(test.parts[1])
+        if isinstance(asked, In) and asked.type == "choice" and means in asked.choices:
+            asked.empty = means
+            rest = self.text(then[1])
+            return Only(asked, list(rest) if isinstance(rest, Text) else [rest])
+        return None
+
+    def true(self, test: Node) -> bool:
+        if test.kind == "sign" and test.said in ("==", "!=", ">"):
+            a, b = (self.value(p) for p in test.parts)
+            if a is COUNT and b == 0:
+                return test.said != "=="
+            if a is BUTTON and b in (-1, 1):
+                return (b == 1) == (test.said == "==")
+            if type(a) in (str, int, float) and type(b) in (str, int, float) and test.said != ">":
+                return (a == b) == (test.said == "==")
+        raise No("which way it goes is only known when the script runs")
+
+    def _call_include(self, node: Node, parts: list[Node]) -> object:
+        file = file_name(self.plain(parts[0] if parts else None))
+        self.leave(f"What does {file} do? The script runs it first, and it can change what comes after.", ask=True)
+
+    # ---- windows ----
+    def _call_newwindow(self, node: Node, parts: list[Node]) -> object:
+        boxes: dict[str, object] = {}
+        buttons: list[Node] = []
+        self._boxes(parts[1:] if parts and parts[0].kind != "send" else parts, boxes, buttons, [""])
+        for button in buttons:
+            does = button.parts[1:]
+            if len(does) == 1 and does[0].calls("include") and does[0].parts:
+                self.add(self.found.menu, {"name": self.plain(button.parts[0]), "file": file_name(self.plain(does[0].parts[0]))})
+            else:
+                self._options(does)
+                for one in does:
+                    if one.kind != "send":
+                        self.run(one)
+        return Window(boxes)
+
+    def _options(self, parts: list[Node]) -> None:
+        """<<On Close( ... ) and its like hold a script that runs when something happens."""
+        for p in parts:
+            if p.kind == "send" and len(p.parts) == 1 and any(n.kind in ("call", "block", "sign", "send", "unread") for q in p.parts[0].parts for n in q.all()):
+                self.skip(p, "what it does is only known when the script runs")
+
+    def _window(self, node: Node) -> object:
+        if node.key in ASKING:
+            return self._asks(node, node.said, "")
+        self._boxes([node], {}, [], [""])
+        return LOOK
+
+    def _boxes(self, nodes: list[Node], boxes: dict, buttons: list, label: list[str]) -> None:
+        self._options(nodes)
+        for node in nodes:
+            name, box = "", node
+            if node.kind == "sign" and node.said == "=" and node.parts[0].kind == "name":
+                name, box = node.parts[0].key, node.parts[1]
+            if box.kind in ("send", "name") and len(box.parts) < 2 or box.kind in ("text", "number", "nothing") or box.calls("spacing", "ncol"):
+                continue  # an option, such as <<Modal
+            if box.calls("textbox"):
+                if said := self._said(box):  # of two labels in a row nobody knows which box they mean
+                    label[0] = "\0" if label[0] else said
+            elif box.calls("buttonbox"):
+                buttons.append(box)
+            elif box.calls(*ASKING):
+                self.names[name] = boxes[name] = self._asks(box, name, label[0])
+                label[0] = ""
+                continue
+            elif box.calls(*HOLDERS):
+                if box.calls("panelbox", "outlinebox"):
+                    label[0] = self._said(box) or label[0]
+                self._boxes(box.parts, boxes, buttons, label)
+            else:
+                self.run(node)
+                continue
+            if name:
+                self.names[name] = LOOK
+
+    def _said(self, box: Node) -> str:
+        try:
+            return self.plain(box.parts[0]) if box.parts and box.parts[0].kind != "send" else ""
+        except No:
+            return ""
+
+    def _asks(self, box: Node, name: str, label: str) -> In:
+        self._options(box.parts)
+        kind, first = ASKING[box.key], next((p for p in box.parts if p.kind != "send"), None)
+        for p in box.parts[1:]:
+            if p.kind in ("call", "block", "sign", "send") and len(p.parts) > 1:
+                self.skip(p, "what it does is only known when the script runs")
+        name = re.sub(r"_?(edit)?_?box$", "", name[:40])
+        ask = label.strip(" :\n\0") or name or "Value"
+        short = slug(ask, other="input")
+        asked = In(slug(short if len(short) <= 24 else name or short[:24], {a.name for a in self.asked} | {"now", "today"}, "input"), ask, kind)
+        try:
+            value = self.value(first) if first else ""
+        except No:
+            value = None
+        if box.key == "listbox" and not any(p.calls("maxselected") for p in box.parts):
+            self.leave(f"May several be chosen for {ask}?", ask=True)
+        if kind == "choice":
+            if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+                asked.choices, asked.start = value, value[0]
+            else:
+                asked.type = "text"
+                self.leave(f"Which choices are there for {ask}? The script makes them while it runs.", ask=True)
+        elif isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", value):
+            asked.type, asked.start = "date", value
+        elif type(value) in (str, int, float):
+            asked.start = value
+        elif value is not None or first:
+            self.leave(f"What does {ask} start with? The script makes it while it runs.", ask=True)
+        if len(self.asked) >= 200:
+            raise No("the script asks more than mentat follows")
+        self.add(self.asked, asked)
+        return asked
+
+    # ---- tables ----
+    def table(self, node: Node) -> Tab:
+        if isinstance(value := self.value(node), Tab):
+            return value
+        raise No("which table it means isn't known")
+
+    def _table(self, title: str, source: dict) -> Tab:
+        if len(self.found.tables) >= 200:
+            raise No("the script makes more tables than mentat follows")
+        name = slug(title or "table", self.found.tables)
+        self.put(self.found.tables, name, {"from": source})
+        self.put(self.cols, name, {})
+        tab = Tab(name)
+        if title:
+            self.put(self.titles, key(title), tab)
+        return tab
+
+    def _call_createdatabaseconnection(self, node: Node, parts: list[Node]) -> object:
+        return self.text(parts[0]) if parts else Gap("Create Database Connection()")
+
+    def _call_opendatabase(self, node: Node, parts: list[Node]) -> object:
+        if len(parts) < 2:
+            raise No("it names no query")
+        query, place = self.text(parts[1]), self.text(parts[0])
+        if isinstance(query, str) and re.fullmatch(r'[\w.$#"\[\]]+', query.strip()):
+            query = f"SELECT * FROM {query.strip()}"
+        try:
+            title = self.plain(parts[2]) if len(parts) > 2 and parts[2].kind != "name" or len(parts) > 2 and parts[2].key in self.names else ""
+        except No:
+            title = ""
+        tab = self._table(title or self.hint, {"database": "", "sql": []})
+        self._place(tab, place, title or tab.name)
+        self.found.tables[tab.name]["from"]["sql"] = self._sql(query, title or tab.name)
+        return tab
+    _call_executesql = _call_opendatabase
+
+    def _place(self, tab: Tab, place: object, title: str) -> None:
+        """Which database it is. Who signs in is told apart from that."""
+        parts = place if isinstance(place, Text) else [place]
+        said = "".join(p.replace("\0", "") if isinstance(p, str) else f"\0{i}\0" for i, p in enumerate(parts))
+        pairs = {k: v for k, v in address._pairs(said).items() if v and "[removed]" not in v}
+        first = lambda *names: next((pairs[n] for n in names if n in pairs), "")
+        plain = lambda v: re.sub(r"\0(\d+)\0", lambda m: f"({getattr(parts[int(m[1])], 'ask', 'not known')})", v)
+        if who := first("uid", "user", "user id", "username", "login"):
+            asked = [getattr(parts[int(i)], "ask", "") for i in re.findall(r"\0(\d+)\0", who)]
+            self.put(self.found.sign_in, tab.name, {"asked": asked[0]} if asked else {"name": who})
+        self.signs += [p for p in parts if isinstance(p, In)]
+        about = {"dsn": first("dsn"), "server": first(*address._HOSTS, "account"), "database": first(*address._DATABASES),
+                 **{k: first(k) for k in ("warehouse", "schema", "role", "authenticator")}}
+        told = f"{first('driver')} {about['dsn']} {about['server']} {'snowflake' if about['warehouse'] or about['authenticator'].lower() == 'externalbrowser' else ''}".lower()
+        kind = about["kind"] = next((kind for words, kind in DATABASES if re.search(words, told)), "")
+        self.put(self.found.sources, tab.name, known := {k: plain(v) for k, v in about.items() if v})
+        name = f"{kind}/{about['server'].lower()}/{about['database'].lower()}" if kind and about["server"] and about["database"] and "\0" not in about["server"] + about["database"] else ""
+        try:
+            if name and kind == address.SQLSERVER:
+                name = address._sqlserver(about["server"], about["database"]).name
+            elif name and kind == address.SNOWFLAKE:
+                name = address.read(f"snowflake://{about['server']}/{about['database']}").address.name
+        except address.AddressError:
+            name = ""
+        self.found.tables[tab.name]["from"]["database"] = name
+        if not name:
+            self.leave(f"Which server and database holds {title}?" + (f" The script says: {', '.join(f'{k} {v}' for k, v in known.items())}." if known else ""), ask=True)
+
+    def _sql(self, query: object, title: str) -> list[str]:
+        """The query's lines with {name} for each input, which is bound later and never put into the text."""
+        holes: list[object] = []
+
+        def flat(parts: list) -> str:
+            out = ""
+            for part in parts:
+                if isinstance(part, str):
+                    if re.search(r"[{}]", part):
+                        self.leave(f"The query of {title} holds a {{ or }} of its own. What stands there?", ask=True)
+                    out += part.replace("\0", "")
+                elif isinstance(part, Only):
+                    m = re.match(r"(?is)(\s*(?:and|where)\s)(.*)", rest := flat(part.parts))
+                    if not m or re.search(r"(?i)\b(?:or|group|order|having|union|limit)\b|--|/\*", rest):
+                        holes.append(Gap("a part that is there only sometimes"))
+                        out += f"\0{len(holes) - 1}\0"
+                        continue
+                    holes.append(part.asked)
+                    out += f"{m[1]}(\0{len(holes) - 1}\0 IS NULL OR {m[2].strip()})"
+                else:
+                    holes.append(part)
+                    out += f"\0{len(holes) - 1}\0"
+            return out
+        text = flat(query if isinstance(query, Text) else [query])
+        if not re.match(r"(?is)(?:\s++|--[^\n]*\n|/\*.*?\*/|\()*+(?:select|with|\0)", text):
+            self.leave(f"The query of {title} isn't a SELECT. mentat only reads: which query gives the same rows?", ask=True)
+        if "[removed]" in text:
+            self.leave(f"A password was taken out of the query of {title}. What belongs there?", ask=True)
+
+        def fill(number: str, how: str) -> str:
+            part = holes[int(number)]
+            if isinstance(part, Day):
+                part = self._since(part)
+            if isinstance(part, Gap):
+                self.leave(f"What goes into the query of {title} here: {part.said}", ask=True)
+                return "{?}"
+            if how == "piece":
+                self.leave(f"{part.ask} is only a piece of a longer text in the query of {title}. How should the query compare it?", ask=True)
+            elif how == "bare" and part.type == "text" and re.fullmatch(r"-?\d+(\.\d+)?", str(part.start)):
+                part.type, part.start = "number", float(part.start) if "." in str(part.start) else int(part.start)
+            elif how == "list" or how == "bare" and part.type != "number":
+                self.leave(f"{part.ask} goes into the query of {title} as it is typed. Is it one value, or several with commas?", ask=True)
+            return f"{{{self.use(part)}}}"
+
+        def piece(m: re.Match) -> str:
+            """A text in quotes, a comment, or an input that stands by itself."""
+            if whole := re.fullmatch(r"(?i)(?:date\s*|timestamp\s*|n)?'\0(\d+)\0'", m[0]):
+                return fill(whole[1], "whole")
+            if m[0][0] != "\0":
+                return re.sub(r"\0(\d+)\0", lambda one: fill(one[1], "piece"), m[0])
+            before, after = text[max(m.start() - 40, 0):m.start()], text[m.end():m.end() + 9]
+            if after == " IS NULL " or re.search(r"(?i)(?:[=<>]|\b(?:between|and|top|limit))\s*$", before) and not re.match(r"[^\s;)]", after):
+                return fill(m[1], "null" if after == " IS NULL " else "bare")
+            return fill(m[1], "list" if re.search(r"[(,]\s*$", before) else "piece")
+        text = re.sub(r"(?is)(?:\b(?:date|timestamp)\s*|\bn)?'(?:[^']|'')*+(?:'|$)|--[^\n]*|/\*.*?(?:\*/|$)|\0(\d+)\0", piece, text)
+        lines = [line.rstrip() for line in text.expandtabs(4).splitlines() if line.strip()]
+        edge = min((len(line) - len(line.lstrip()) for line in lines), default=0)
+        return [line[edge:] for line in lines]
+
+    def _since(self, day: Day) -> In:
+        start = f"today-{-day.days}d" if day.days < 0 else f"today+{day.days}d" if day.days else "today"
+        for a in self.asked:
+            if a.type == "date" and a.start == start:
+                return a
+        ask = "Since" if day.days < 0 else "Until"
+        self.add(self.asked, In(slug(ask, {a.name for a in self.asked}), ask, "date", start))
+        return self.asked[-1]
+
+    def _send(self, node: Node, to: Node, message: Node) -> object:
+        target = self.value(to)
+        if message.kind not in ("name", "call"):
+            raise No("mentat doesn't know this command")
+        name, parts = message.key, message.parts
+        if isinstance(self.names.get(name), Tab) and isinstance(target, Col):  # Column("a") << Set Name("b") << dt
+            return target
+        if isinstance(target, In):
+            return self._from_box(target, name, parts)
+        if name in ("settext", "settitle") and parts:  # a note in the window; what it says has to be known
+            pieces = self.text(parts[0])
+            if any(isinstance(p, Gap) and not re.match(r"(?i)char\(\s*n ?rows?\(", p.said) for p in (pieces if isinstance(pieces, Text) else [pieces])):
+                raise No("the text that it shows is worked out while the script runs")
+            return target
+        if name in QUIET_SENT:
+            return target
+        for kind, prefix in ((Tab, "table"), (Col, "col")):
+            if isinstance(target, kind) and (go := getattr(self, f"_{prefix}_{name}", None)):
+                return go(target, message, parts) or target
+        raise self.unknown(name)
+
+    def _from_box(self, asked: In, name: str, parts: list[Node]) -> object:
+        if name in ("gettext", "getselected") or name == "get" and asked.type == "number":
+            return asked
+        if name in QUIET_SENT:
+            return asked
+        raise No("mentat doesn't know this command")
+
+    # ---- the end ----
+    def _finish(self) -> None:
+        for a in self.asked:
+            if a.name not in self.used:
+                if a in self.signs or _is_key(_plain(a.ask)):
+                    continue
+                self.found.left_out.append(f"The question {a.ask}: nothing that was read uses its answer")
+                continue
+            one = {"name": a.name, "ask": a.ask, "type": a.type, "start": None if a.start == a.empty and a.empty else a.start}
+            if a.type == "choice":
+                one["choices"] = [c for c in a.choices if c != a.empty]
+                if a.empty:
+                    one["empty"] = a.empty
+            self.found.inputs.append(one)
+
+
+def _size(node: Node) -> int:
+    """Statements in it: those in the blocks of a loop or a test count one by one."""
+    return max(1, sum(len(n.parts) for n in node.all() if n.kind == "block"))
+
+
+def _join(parts: list) -> object:
+    out = Text()
+    if sum(len(one) if isinstance(one, str) else 100 for part in parts for one in (part if isinstance(part, Text) else [part])) > LONGEST:
+        raise No("the text gets too long")
+    for part in parts:
+        for one in part if isinstance(part, Text) else [part]:
+            if isinstance(one, str) and out and isinstance(out[-1], str):
+                out[-1] += one
+            elif one != "":
+                out.append(one)
+    return "" if not out else out[0] if len(out) == 1 and isinstance(out[0], str) else out
+
+
+def _count(sign: str, values: list) -> object:
+    out = values[0]
+    for v in values[1:]:
+        if sign == "/" and not v:
+            raise No("it divides by zero")
+        out = out + v if sign == "+" else out - v if sign == "-" else out * v if sign == "*" else out / v
+    if abs(out) > 1e15:
+        raise No("the number gets too large")
+    return -out if len(values) == 1 and sign == "-" else out
+
+
+def file_name(path: str) -> str:
+    return re.split(r"[\\/]", path)[-1]

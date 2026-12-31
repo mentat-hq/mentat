@@ -1,0 +1,206 @@
+"""JMP scripts, read without JMP (src/mentat/erg/jsl.py, jslbase.py). Every script here is made up."""
+import random
+import time
+
+import pytest
+
+from mentat.erg.jsl import JslError, Script, key
+from mentat.erg.jslread import read
+
+SIGN = 'conn = "DRIVER=SQL Server;SERVER=FAB-SQL01;DATABASE=Fab;UID=qc_reader;PWD=brass-otter-52";\n'
+WINDOW = SIGN + '''
+New Window( "Thickness",
+    V List Box(
+        Line Up Box( N Col( 2 ),
+            Text Box( "From" ), fromBox = Text Edit Box( "2026-10-01" ),
+            Text Box( "To" ), toBox = Text Edit Box( "2026-12-31" ),
+            Text Box( "Tool" ), toolBox = Combo Box( {"All tools", "CVD-1", "CVD-2"} ),
+            Text Box( "At least (nm)" ), lowBox = Number Edit Box( 95 )
+        ),
+        Button Box( "Run",
+            from = fromBox << Get Text; to = toBox << Get Text;
+            chosen = toolBox << Get Selected; low = lowBox << Get;
+            sql = "SELECT run, tool, nm FROM readings WHERE made BETWEEN '" || from || "' AND '" || to || "' AND nm > " || Char( low )
+                || If( chosen == "All tools", "", " AND tool = '" || chosen || "'" ) || " ORDER BY run";
+            dt = Open Database( conn, sql, "Readings" );
+            If( N Rows( dt ) == 0, note << Set Text( "Nothing found" ), note << Set Text( Char( N Rows( dt ) ) || " rows" ) );
+        ),
+        note = Text Box( "" )
+    )
+);'''
+
+
+def sql(script: str) -> str:
+    [table] = read(script).tables.values()
+    return "\n".join(table["from"]["sql"])
+
+
+def test_a_window_with_a_query():
+    found = read(WINDOW)
+    assert found.inputs == [
+        {"name": "from", "ask": "From", "type": "date", "start": "2026-10-01"},
+        {"name": "to", "ask": "To", "type": "date", "start": "2026-12-31"},
+        {"name": "tool", "ask": "Tool", "type": "choice", "start": None, "choices": ["CVD-1", "CVD-2"], "empty": "All tools"},
+        {"name": "at_least_nm", "ask": "At least (nm)", "type": "number", "start": 95}]
+    assert found.tables["readings"]["from"] == {"database": "sqlserver/fab-sql01/fab", "sql": [
+        "SELECT run, tool, nm FROM readings WHERE made BETWEEN {from} AND {to} AND nm > {at_least_nm} AND ({tool} IS NULL OR tool = {tool}) ORDER BY run"]}
+    assert found.unread == [] and found.open == [] and found.statements == found.understood == 10
+
+
+def test_neither_the_password_nor_who_signs_in_comes_out():
+    found = read(WINDOW)
+    assert found.hidden and "otter" not in repr(found) and found.sign_in == {"readings": {"name": "qc_reader"}}
+    found.sign_in.clear()
+    assert "qc_reader" not in repr(found)
+    assert "qc_reader" not in repr(read(SIGN.replace("conn =", "conn = Fly(") .replace('";', '");')))
+    with pytest.raises(JslError, match="password"):
+        read('Password("brass')
+
+
+@pytest.mark.parametrize(("place", "source", "database"), [
+    ("DSN=FABDB;UID=me", {"dsn": "FABDB"}, ""),
+    ("DSN=Snowflake;SERVER=acme-plant1.snowflakecomputing.com;DATABASE=PLANT", {"dsn": "Snowflake", "server": "acme-plant1.snowflakecomputing.com", "database": "PLANT", "kind": "snowflake"},
+     "snowflake/acme-plant1/plant"),
+    ("DRIVER={ODBC Driver 18 for SQL Server};SERVER=sql01,1444;DATABASE=Fab", {"server": "sql01,1444", "database": "Fab", "kind": "sqlserver"}, "sqlserver/sql01,1444/fab"),
+    ("SERVER=who;DATABASE=knows", {"server": "who", "database": "knows"}, "")])
+def test_where_the_database_is(place, source, database):
+    found = read(f'dt = Open Database( "{place}", "SELECT a FROM t", "Lots" );')
+    assert found.sources == {"lots": source} and found.tables["lots"]["from"]["database"] == database
+    assert bool(found.open) == (not database)  # then a person is asked
+
+
+@pytest.mark.parametrize(("script", "query"), [
+    ('q = "SELECT a FROM t WHERE d > \'{}\'"; Substitute Into( q, "{}", Format( Today() - 30*24*3600, "yyyy-mm-dd" ) );', "SELECT a FROM t WHERE d > {since}"),
+    ('days = 7; q = Substitute( "SELECT a FROM t WHERE d > \'D\'", "D", Format( Today() - In Days( days ), "yyyy-mm-dd" ) );', "SELECT a FROM t WHERE d > {since}"),
+    ('q = "SELECT a"; q ||= " FROM t";', "SELECT a FROM t"),
+    ('q = "\n\tSELECT a\n\n\t  FROM t\n";', "SELECT a\n  FROM t"),
+    ('q = "readings";', "SELECT * FROM readings")])
+def test_how_a_query_is_put_together(script, query):
+    assert sql(SIGN + script + 'Open Database( conn, q, "T" );') == query
+
+
+def test_a_day_counted_from_today_is_asked_with_that_start():
+    found = read(SIGN + 'Open Database( conn, "SELECT a FROM t WHERE d > \'" || Format( Today() - In Days( 30 ), "yyyy-mm-dd" ) || "\'", "T" );')
+    assert found.inputs == [{"name": "since", "ask": "Since", "type": "date", "start": "today-30d"}]
+
+
+@pytest.mark.parametrize(("piece", "left", "asks"), [
+    ("' AND a = ' || Word( 1, x )".replace("'", '"'), "{?}", "What goes into"),  # not known: no input is called ?, so the file is refused until it is answered
+    ('" AND lot IN (" || lots || ")"', "{lots}", "several"),
+    ('" AND lot LIKE \'%" || lots || "%\'"', "{lots}", "piece of a longer text"),
+    ('" AND d = {d 5}"', "{d 5}", "of its own")])
+def test_what_could_change_a_query_is_asked(piece, left, asks):
+    found = read(SIGN + 'New Window( "W", Text Box( "Lots" ), b = Text Edit Box( "L1" ), Button Box( "Run", lots = b << Get Text; '
+                 f'Open Database( conn, "SELECT a FROM t WHERE 1 = 1" || {piece}, "T" ) ) );')
+    assert left in found.tables["t"]["from"]["sql"][0] and any(asks in q for q in found.open) and found.partly
+
+
+def test_snowflake_with_the_account_asked():
+    said = ('New Window( "W", Text Box( "Account" ), a = Text Edit Box( "" ), Button Box( "Run", who = a << Get Text; Open Database( "DRIVER={SnowflakeDSIIDriver};'
+            'SERVER=AB12345.us-east-1.aws.snowflakecomputing.com;UID=" || who || "@plant.example;AUTHENTICATOR=externalbrowser;WAREHOUSE=WH1;DATABASE=PLANT;SCHEMA=RAW;ROLE=READER", '
+            '"SELECT a FROM t", "T" ) ) );')
+    found = read(said)
+    assert found.tables["t"]["from"]["database"] == "snowflake/ab12345.us-east-1.aws/plant" and found.sign_in == {"t": {"asked": "Account"}}
+    assert found.sources["t"] == {"kind": "snowflake", "server": "AB12345.us-east-1.aws.snowflakecomputing.com", "database": "PLANT", "warehouse": "WH1", "schema": "RAW",
+                                  "role": "READER", "authenticator": "externalbrowser"}
+    assert not (found.inputs or found.open or found.left_out or found.unread)
+    found = read(said.replace("AB12345.us-east-1.aws.snowflake", '" || who || ".snowflake'))
+    assert "server (Account).snowflakecomputing.com" in found.open[0] and found.tables["t"]["from"]["database"] == ""
+
+
+@pytest.mark.parametrize(("box", "query", "asks"), [
+    ("Number Edit Box( 5 )", "SELECT a FROM t /* it's */ WHERE lot LIKE 'A\" || Char( n ) || \"%'", "piece"), ('Text Edit Box( "1001" )', "SELECT a FROM t WHERE lot IN (\" || n || \")", "several"),
+    ("Text Edit Box( 5 )", "SELECT a FROM t WHERE b = \" || n || \" AND c = 1", ""), ("Number Edit Box( 5 )", "SELECT a FROM t\" || Char( n ) || \" WHERE b = 1", "piece")])
+def test_an_input_that_is_not_one_plain_value_is_asked_about(box, query, asks):
+    get = "Get" if "Number" in box else "Get Text"
+    found = read(SIGN + f'New Window( "W", b = {box}, Button( "x" ), Button Box( "Run", n = b << {get}; Open Database( conn, "{query}", "T" ) ) );'.replace('\\"', '"').replace('Button( "x" ), ', ""))
+    assert not found.unread and [asks in q for q in found.open] == [True] * bool(asks)
+
+
+def test_labels_and_boxes_in_two_columns_are_not_mixed_up():
+    found = read(SIGN + 'New Window( "W", H List Box( V List Box( Text Box( "From" ), Text Box( "To" ) ), V List Box( startBox = Text Edit Box( "2026-10-01" ), stopBox = Text Edit Box( "2026-12-31" ) ) ),'
+                 ' Button Box( "Run", a = startBox << Get Text; b = stopBox << Get Text; Open Database( conn, "SELECT x FROM t WHERE d BETWEEN \'" || a || "\' AND \'" || b || "\'", "T" ) ) );')
+    assert [i["ask"] for i in found.inputs] == ["start", "stop"]
+
+
+def test_scripts_that_run_only_when_something_happens_are_listed():
+    found = read(SIGN + 'New Window( "W", <<On Close( Close( dt ) ), Button Box( "Run", <<Set Function( Function( {this}, Open Database( conn, "DELETE FROM t", "T" ) ) ) ) );')
+    assert len(found.unread) == 2 and not found.tables
+
+
+def test_a_part_that_is_there_only_sometimes_and_holds_or():
+    said = WINDOW.replace("chosen || \"'\" )", "chosen || \"' OR 1 = 1\" )")
+    assert said != WINDOW and "{?}" in read(said).tables["readings"]["from"]["sql"][0]
+
+
+def test_a_query_that_writes_is_asked_about():
+    assert "isn't a SELECT" in read(SIGN + 'Open Database( conn, "EXECUTE make_table", "T" );').open[0]
+
+
+def test_what_is_not_read_is_listed_and_nothing_is_guessed_from_it():
+    found = read(SIGN + 'q = "SELECT a FROM t";\nFor( i = 1, i <= 3, i++,\n  q = q || " ";\n  Show( i );\n);\nOpen Database( conn, q, "T" );\nFly( To The Moon );')
+    assert [(u["line"], u["statements"]) for u in found.unread] == [(3, 2), (8, 1)]
+    assert found.tables["t"]["from"]["sql"] == ["{?}"] and found.statements == 6
+
+
+def test_a_failed_statement_leaves_nothing_behind():
+    found = read(SIGN + 'x = Fly( Open Database( conn, "SELECT a FROM t", "T" ) ); y = {Open Database( conn, "SELECT a FROM t", "T" ), Fly()};')
+    assert found.tables == found.sources == {} and len(found.unread) == 2
+    found = read(SIGN + 'x = {dt = Open Database( conn, "SELECT a FROM t WHERE d > \'" || Format( Today(), "yyyy-mm-dd" ) || "\'" ), Fly()};')
+    assert found.tables == found.sign_in == {} and found.left_out == found.open == []
+
+
+def test_a_menu():
+    found = read('New Window( "Fab", V List Box( Button Box( "Yield", Include( "C:\\fab\\yield.jsl", <<New Context ) ), Button Box( "Lots", Include( "lots.jsl" ) ) ) );')
+    assert found.menu == [{"name": "Yield", "file": "yield.jsl"}, {"name": "Lots", "file": "lots.jsl"}] and not found.unread
+
+
+def test_which_way_a_test_goes():
+    said = 'w = New Window( "W", <<Modal, b = Text Edit Box( "L1" ), Button Box( "OK" ), Button Box( "Cancel" ) ); If( w["Button"] == -1, Stop() ); mode = 2; '
+    found = read(SIGN + said + 'Open Database( conn, If( mode == 1, "SELECT a FROM one", "SELECT a FROM two" ), "T" );')
+    assert found.tables["t"]["from"]["sql"] == ["SELECT a FROM two"] and not found.unread
+
+
+@pytest.mark.parametrize(("said", "kinds"), [
+    ('a || b || c', ("sign", "||", 3)), ("1 <= :x <= 3", ("sign", "&", 2)), ("a = b = 3", ("sign", "=", 2)), (':Name( "x (nm)" )', ("column", "x (nm)", 0)),
+    ('"x (nm)"n', ("name", "x (nm)", 0)), ("dt:a b", ("column", "a b", 1)), ("dt << New Column( 1, )", ("send", "<<", 2)), ("i++", ("sign", "++", 1)), ("f( a; b, c )", ("call", "f", 2)),
+    ("-.5", ("sign", "-", 1)), ("7 a", ("unread", "", 0)), ("1.2.3", ("unread", "", 0)), ("1 == 2 == 3", ("unread", "", 0))])
+def test_grammar(said, kinds):
+    [node] = Script(said).statements
+    assert (node.kind, node.said, len(node.parts)) == kinds
+
+
+def test_order_of_signs():
+    [node] = Script("!a & b == c || d + e * f ^ 2 | g").statements
+
+    def shown(n):
+        return f"({n.said} {' '.join(map(shown, n.parts))})" if n.parts else n.said
+    assert shown(node) == "(| (& (! a) (== b (|| c (+ d (* e (^ f 2)))))) g)"
+    assert key("Open  Database") == key("opendatabase")
+
+
+def test_a_part_without_grammar_spoils_only_itself():
+    found = read('a = "x"; b = 01Jan2026 + 1; c = "y";')
+    assert len(found.unread) == 1 and found.understood == 2
+
+
+@pytest.mark.parametrize("long", ["(" * 5000 + ")" * 5000, "a=" * 5000 + "1", "-" * 5000 + "1", "a||" * 30000 + "a", "f(" * 3000 + ")" * 3000, "a << " * 5000 + "b", "a - " * 5000 + "1", "x = 1;" * 20000,
+                                  "If(1 == 1, " * 40 + 'x = "a"' + ")" * 40, "q ||= z;" * 20000, 'Open Database( "DSN=A", "' + "/**/" * 40 + 'DROP", "T" )', 'Open Database( "a", "b" );' * 5000, "New Window( 1, a" + "_" * 3000 + " = Text Edit Box() )",
+                                  "x = 1; " + "x = x * 9;" * 3000, "s = {1,2}; " + "s = s || s;" * 60, 't = "a";' + "t = t || t;" * 60])
+def test_no_script_hangs_or_crashes_it(long):
+    began = time.monotonic()
+    try:
+        read(long)
+    except JslError:
+        pass
+    assert time.monotonic() - began < 10
+
+
+def test_damaged_scripts_never_crash_it():
+    dice, signs = random.Random(7), ['"', "(", ")", ",", ";", "||", "<<", "=", ":", "{", "}", "[", "]", "'", "\\!", "If(", "Today()", " "]
+    for _ in range(400):
+        at, much = dice.randrange(len(WINDOW)), dice.randrange(30)
+        try:
+            read(WINDOW[:at] + dice.choice(signs) + WINDOW[at + much:])
+        except JslError:
+            pass

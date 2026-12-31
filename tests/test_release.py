@@ -362,5 +362,5 @@ def test_uv_is_never_a_projects_own(monkeypatch, tmp_path):
     monkeypatch.setenv("PATH", os.pathsep.join([".venv/bin", *(str(tmp_path / p) for p in ("project/.venv/bin", "elsewhere/venv/bin", "tools"))]))
     assert release.uv() == str(tmp_path / "tools/uv")
     monkeypatch.chdir("/")  # no project, though everything lies in it
-    monkeypatch.setattr("mentat.tui.trusted_folders", lambda: [str(tmp_path / "project")])
+    monkeypatch.setenv("PATH", os.pathsep.join(str(tmp_path / p) for p in ("elsewhere/venv/bin", "tools")))
     assert release.uv() == str(tmp_path / "tools/uv")

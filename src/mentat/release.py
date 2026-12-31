@@ -128,14 +128,13 @@ def bin_dir() -> Path:
 
 def uv() -> str | None:
     """uv lies beside the mentat command by default, so a terminal without that folder on its PATH has neither.
-    Never a project's own, such as one in its venv: commands in the sandbox can write there, and this one runs outside."""
-    from . import tui
-
+    Never a project's own, such as one in its venv: commands in the sandbox can write there, and this one runs outside.
+    The way back from a broken mentat uses this too, so nothing else of mentat is asked which folders are projects."""
     beside = (folder / "uv" for folder in (bin_dir(), Path.home() / ".local" / "bin"))
     here = ""
     with contextlib.suppress(FileNotFoundError):  # the folder that the terminal is in was deleted
         here = os.getcwd()
-    projects = [Path(f).resolve() for f in (here, *tui.trusted_folders(), os.environ.get("VIRTUAL_ENV")) if f]
+    projects = [Path(f).resolve() for f in (here, os.environ.get("VIRTUAL_ENV")) if f]
     projects = [f for f in projects if not Path.home().resolve().is_relative_to(f)]  # the home folder and those above it are no project
     path = [p for p in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(p) and not any(q.is_relative_to(f) for q in (Path(p), Path(p).resolve()) for f in projects)]
     return shutil.which("uv", path=os.pathsep.join(path)) or next((str(p) for p in beside if os.access(p, os.X_OK)), None)

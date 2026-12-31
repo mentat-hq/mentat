@@ -1,0 +1,66 @@
+{
+  "mentat": 1,
+  "id": "k7m2q9xw4t",
+  "version": 1,
+  "name": "Yield by tool",
+  "menu": "Fab analyses",
+  "came_from": {
+    "file": "yield.jsl",
+    "sha256": "9240ae81fa1058a4b429f830d5bc225ebc49f21032469a5f13ef04b1ffc49170"
+  },
+  "inputs": [
+    {
+      "name": "from",
+      "ask": "From",
+      "type": "date",
+      "start": "2026-10-01"
+    },
+    {
+      "name": "to",
+      "ask": "To",
+      "type": "date",
+      "start": "2026-12-31"
+    }
+  ],
+  "tables": {
+    "yield": {
+      "from": {
+        "database": "sqlserver/fab-sql01/fab",
+        "sql": [
+          "SELECT tool, 100.0 * SUM(good_dies) / SUM(total_dies) AS yield, COUNT(*) AS wafers",
+          "FROM wafers",
+          "WHERE finished BETWEEN {from} AND {to}",
+          "GROUP BY tool ORDER BY tool"
+        ]
+      },
+      "expect": {
+        "tool": {
+          "kind": "category"
+        },
+        "yield": {
+          "kind": "number",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        "wafers": {
+          "kind": "number"
+        }
+      }
+    }
+  },
+  "left_out": [
+    "The value written above each bar"
+  ],
+  "charts": {
+    "yield_by_tool": {
+      "title": "Yield by tool, {from} to {to}",
+      "table": "yield",
+      "chart": {
+        "chart": "bar",
+        "x": "tool",
+        "y": "yield"
+      }
+    }
+  }
+}

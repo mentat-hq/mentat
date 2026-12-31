@@ -1,0 +1,235 @@
+{
+  "mentat": 1,
+  "id": "q4r7s2t9uv",
+  "version": 3,
+  "name": "Oven queue times",
+  "came_from": {
+    "file": "oven.jsl",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "inputs": [
+    {
+      "name": "since",
+      "ask": "Since",
+      "type": "date",
+      "start": "today-30d"
+    },
+    {
+      "name": "slow",
+      "ask": "Slow from (days)",
+      "type": "number",
+      "start": 2.5
+    }
+  ],
+  "tables": {
+    "runs": {
+      "from": {
+        "database": "postgres/ovens-db/plant",
+        "sql": [
+          "SELECT * FROM oven_runs -- one row a batch",
+          "WHERE queued >= {since} AND note <> 'don''t use'"
+        ]
+      },
+      "expect": {
+        "batch": {
+          "column": "Batch No",
+          "kind": "category"
+        },
+        "product": {
+          "kind": "category"
+        },
+        "oven": {
+          "kind": "number"
+        },
+        "queued": {
+          "kind": "time"
+        },
+        "started": {
+          "kind": "time"
+        }
+      },
+      "steps": [
+        {
+          "id": "family",
+          "step": "add",
+          "column": "family",
+          "as": "part([product], 1, 3)"
+        },
+        {
+          "id": "place",
+          "step": "add",
+          "column": "place",
+          "as": "join('Oven ', [oven])"
+        },
+        {
+          "id": "group_name",
+          "step": "add",
+          "column": "group_name",
+          "as": "match([family], 'ABC', 'Boards', 'XYZ', 'Lids', 'Other')"
+        },
+        {
+          "id": "wait",
+          "step": "add",
+          "column": "wait_days",
+          "as": "days([started], [queued])"
+        },
+        {
+          "id": "slow",
+          "step": "add",
+          "column": "is_slow",
+          "as": "[wait_days] >= {slow} and not is_empty([started])"
+        },
+        {
+          "id": "range",
+          "step": "running",
+          "column": "moving_range",
+          "how": "range",
+          "of": "wait_days",
+          "along": [
+            "queued",
+            "batch"
+          ],
+          "within": [],
+          "over": 2
+        }
+      ],
+      "labels": {
+        "wait_days": "Wait (days)",
+        "moving_range": "Moving range"
+      }
+    },
+    "by_oven": {
+      "from": {
+        "table": "runs"
+      },
+      "steps": [
+        {
+          "id": "g",
+          "step": "group",
+          "by": [
+            "place",
+            "group_name"
+          ],
+          "columns": {
+            "batches": [
+              "count"
+            ],
+            "slow": [
+              "sum",
+              "is_slow"
+            ]
+          }
+        },
+        {
+          "id": "share",
+          "step": "add",
+          "column": "slow_share",
+          "as": "round(100 * [slow] / [batches], 1)"
+        },
+        {
+          "id": "wide",
+          "step": "keep",
+          "where": [
+            [
+              "batches",
+              ">",
+              3
+            ]
+          ],
+          "why": "Too few say nothing"
+        }
+      ]
+    },
+    "per_group": {
+      "from": {
+        "table": "by_oven"
+      },
+      "steps": [
+        {
+          "id": "drop",
+          "step": "group",
+          "by": [
+            "place",
+            "group_name"
+          ],
+          "columns": {
+            "share": [
+              "max",
+              "slow_share"
+            ]
+          }
+        },
+        {
+          "id": "split",
+          "step": "split",
+          "column": "group_name",
+          "value": "share",
+          "columns": {
+            "boards": "Boards",
+            "lids": "Lids"
+          },
+          "stat": "max"
+        }
+      ]
+    }
+  },
+  "left_out": [
+    "The average line"
+  ],
+  "open": [
+    "Which ovens count as old?"
+  ],
+  "charts": {
+    "waits": {
+      "title": "Wait since {since}",
+      "table": "runs",
+      "chart": {
+        "chart": "scatter",
+        "x": "queued",
+        "y": "wait_days",
+        "group": "group_name",
+        "where": [
+          [
+            "wait_days",
+            "<",
+            "{slow}"
+          ],
+          [
+            "queued",
+            ">=",
+            "2026-01-31"
+          ],
+          [
+            "family",
+            "in",
+            [
+              "ABC",
+              "XYZ"
+            ]
+          ]
+        ]
+      }
+    },
+    "boards": {
+      "title": "Slow boards by oven",
+      "table": "per_group",
+      "chart": {
+        "chart": "bar",
+        "x": "place",
+        "y": "boards"
+      }
+    },
+    "compared": {
+      "title": "Wait by family",
+      "table": "runs",
+      "chart": {
+        "chart": "compare",
+        "y": "wait_days",
+        "group": "family",
+        "unit": [
+          "batch"
+        ]
+      }
+    }
+  }
+}
