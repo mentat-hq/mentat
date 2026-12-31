@@ -1,0 +1,25 @@
+name: Snowflake
+
+# Snowflake's real driver against a stand-in server (tests/snowflake_check.py). Made-up data, no account. Not a required check: only when that code changes, or by hand.
+on:
+  pull_request:
+    paths: ["src/mentat/erg/snow*", "src/mentat/erg/keep.py", "src/mentat/erg/inputs.py", "tests/snowflake_check.py", ".github/workflows/snowflake.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: snowflake-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  snowflake-driver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/uv
+      - run: PYTHONPATH=src uv run --with 'fakesnow[server]==0.15.1' python tests/snowflake_check.py

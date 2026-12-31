@@ -17,7 +17,7 @@ import struct
 import threading
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
@@ -46,7 +46,8 @@ class Table:
     rows: int
     database: str  # as the server spells it
     writes: bool  # this sign-in could also change something in this database
-    account: str = ""  # who read them, as the server says it. Only winsql.py asks
+    account: str = ""  # who read them, as the server says it. Only winsql.py and snowflake.py ask
+    spent: Mapping[str, float] = field(default_factory=dict)  # where the time went, in seconds, and the most megabytes held. Only snowflake.py says
 
 
 class Said(Exception):
