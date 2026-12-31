@@ -76,6 +76,8 @@ def test_a_menu_to_pick_from_that_starts_other_scripts():
     menu = 'New Window( "Fab", <<Modal, rb = Radio Box( {"Yield", "Lots"} ), Button Box( "OK", c = rb << Get ) ); If( c == 1, Include( "a.jsl" ), Include( "b.jsl" ) );'
     out, said = convert_menu("fab.jsl", {"fab.jsl": menu, "a.jsl": 'a = Open( "a.csv" ); a << Distribution( Column( :x ) );', "b.jsl": 'b = Open( "b.csv" ); b << Distribution( Column( :x ) );'})
     assert [(m.file["name"], m.file["menu"], list(m.file["tables"])) for m in out.values() if m.file] == [("Yield", "Fab", ["a"]), ("Lots", "Fab", ["b"])] and not said
+    more, _ = convert_menu("fab.jsl", {"fab.jsl": 'Include( "helpers.jsl" );' + menu + 'If( c == 1, d = Open( "d.csv" ), 1 );'})
+    assert any("goes on after a choice" in s for s in more["fab.jsl"].left_out)
 
 
 def test_snowflake_gets_the_schema_of_the_connection():

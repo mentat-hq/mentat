@@ -81,7 +81,7 @@ def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, st
             key, n = f"{file}: {name} {n}", n + 1
         out[key] = made
         chosen = bool(press) and isinstance(press[-1], tuple)  # not a menu of its own
-        waiting += [(b.get("file", file), b["name"] if not chosen or "press" in b else name, menu if chosen else name if press else made.found.title, b.get("press", ())) for b in made.found.menu]
+        waiting += [(b.get("file", file), b["name"], menu if chosen else name if press else made.found.title, b.get("press", ())) for b in made.found.menu]
     return out, said
 
 

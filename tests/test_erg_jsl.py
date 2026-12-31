@@ -232,7 +232,7 @@ LONGER = 'sql = sql || " WHERE nm > 5"'
     (f"f = Function( {{}}, {LONGER} );", "f();", 1), (f"f = Expr( {LONGER} );", "f;", 1), (f"f = Expr( {LONGER} );", "Eval( f );", 1), (f"f = Function( {{}}, {LONGER} );", "New Window( \"x\", Button Box( \"b\", f() ) );", 0),
     (f"f = Function( {{}}, {LONGER} );", "New Window( \"x\", <<Modal, Button Box( \"b\", f() ) );", 1), (f"g = Function( {{}}, {LONGER} ); f = Function( {{}}, g() );", "f();", 1),
     (f"f = Function( {{}}, {LONGER} ); h = f;", "h();", 1), (f"f = Function( {{}}, {LONGER} ); h = f;", "k = 1;", 0),
-    (f"f = Function( {{}}, {{sql}}, {LONGER} );", "f();", 0), (f"f = Function( {{}}, {{Default Local}}, {LONGER} );", "f();", 0), ("f = Function( {sql}, sql = \"x\" );", "f( 1 );", 0),
+    (f"f = Function( {{}}, {{sql}}, {LONGER} );", "f();", 0), ("f = Function( {}, {Default Local}, sql = 5; sql = sql || 1 );", "f();", 0), ("f = Function( {sql}, sql = \"x\" );", "f( 1 );", 0),
     ("f = Function( {a, b}, {c}, c = a || \" WHERE nm > \"; c || b );", "sql = f( sql, \"5\" );", 1), ("f = Function( {a}, Return( a || \" WHERE nm > 5\" ) );", "sql = f( sql );", 1)])
 def test_a_function_is_read_where_it_is_called(define, use, longer):
     for script in ('sql = "SELECT lot, nm FROM readings";' + define, define + 'sql = "SELECT lot, nm FROM readings";'):
@@ -242,10 +242,41 @@ def test_a_function_is_read_where_it_is_called(define, use, longer):
 
 @pytest.mark.parametrize("define", [
     f"g = Function( {{}}, {LONGER} ); f = Function( {{}}, {{Default Local}}, sql = \"x\"; Apply( g, {{}} ) );", f"f = Function( {{}}, {LONGER}; f() );", f"f = Function( {{a = 1}}, {LONGER} );",
+    "f = Function( {}, {sql}, ::sql = 5 );", "f = Function( {}, {sql}, here:sql = 5 );", f"f = Function( {{}}, If( z, Return( 1 ) ); {LONGER} );", f"f = Function( {{}}, {LONGER}; Return(); x = 1 );",
+    f"f = Function( {{}}, {LONGER}; Stop(); x = 1 );", f"g = Function( {{}}, {LONGER} ); f = Function( {{}}, {{sql}}, sql = 1; g() );",
     f"f = Function( {{a}}, {LONGER} );", f"If( z, f = Function( {{}}, {LONGER} ) );", f"f = Function( {{}}, If( z, {LONGER} ) );"])
 def test_a_function_that_is_not_followed_makes_what_it_changes_unknown(define):
     found = read(SIGN + 'sql = "SELECT lot FROM r";' + define + 'f(); dt = Open Database( conn, sql, "R" );')
     assert found.unread and any("{?}" in line for line in found.tables["r"]["from"]["sql"])
+
+
+def test_default_local_that_reads_a_name_first_is_not_sure():
+    found = read(SIGN + f'sql = "SELECT lot FROM r"; f = Function( {{}}, {{Default Local}}, {LONGER} ); f(); dt = Open Database( conn, sql, "R" );')
+    assert found.unread and found.tables["r"]["from"]["sql"] == ["{?}"]
+
+
+@pytest.mark.parametrize("given", ['If( z, sql = "x" )', 'sql = "x"', 'sql ||= "x"'])
+def test_what_is_given_to_a_function_can_change_something_itself(given):
+    found = read(SIGN + f'sql = "SELECT lot FROM r"; go = Function( {{n}}, 1 ); go( {given} ); dt = Open Database( conn, sql, "R" );')
+    assert found.unread and found.tables["r"]["from"]["sql"] == ["{?}"]
+
+
+def test_functions_in_functions_in_ifs_do_not_go_too_deep():
+    read("f0 = Function( {}, x = 1 );" + "".join(f"f{i} = Function( {{}}, " + "If( 1 == 1, " * 10 + f"f{i - 1}()" + " )" * 10 + " );" for i in range(1, 20)) + "f19();")
+
+
+def test_a_test_is_read_once():
+    found = read('If( N Rows( dt = Open( "a.csv" ) ) == 0, Stop() ); dt << Distribution( Column( :x ) );')
+    assert list(found.tables) == ["a"] and len(found.charts) == 1
+
+
+def test_two_choices_one_after_the_other():
+    said = PICK.replace("HOW", "<<Modal,").replace("BOX", "Radio Box").replace("GET", "Get")
+    said += said.replace("c = rb", "d = rc").replace("rb =", "rc =").replace('"Yield", "Trend", "None"', '"Old", "New"') + 'If( c == 1, x = "a", c == 2, x = "b"; Open( "b.csv" ), x = "c" ); If( d == 1, Open( x || "1.csv" ), Open( x || "2.csv" ) );'
+    menu = read(said)
+    assert [m["name"] for m in menu.menu] == ["Yield", "Trend", "None"]
+    inner = read(said, press=menu.menu[0]["press"])
+    assert [m["name"] for m in inner.menu] == ["Yield / Old", "Yield / New"] and list(read(said, press=inner.menu[1]["press"]).tables) == ["a2"]
 
 
 def test_a_menu_whose_buttons_call_the_scripts_own_functions():

@@ -105,6 +105,13 @@ class Kept:
     own: set[str] = field(default_factory=set)
     all_own: bool = False  # {Default Local}
 
+    def names(self) -> set[str]:
+        """What it has for itself."""
+        own = self.own | set(self.takes or ())
+        if self.all_own:
+            own |= {n.key for one in self.body.all() if one.kind == "sign" and one.said in ("=", "||=", "+=", "-=", "*=", "/=") for n in one.parts[0].all() if n.kind == "name" and not n.key.startswith("::")}
+        return own
+
 
 @dataclass(frozen=True)
 class Day:
@@ -172,7 +179,9 @@ class Reader:
         self.odd: list[In] = []  # days that the script writes in another way than 2026-01-31
         self.press: tuple = ()  # the start of each pressed button, and for a choice that is taken the start of its box and its number
         self.following: list[Kept] = []
-        self.followed = 0
+        self.followed = self.nested = self.kept_count = 0  # words read that way, statements inside each other, and functions that the script makes
+        self.sure: dict[Kept, tuple[int, bool]] = {}  # by Kept, how many functions there were, and whether it can be followed
+        self.filed = False  # a choice starts another script
         self.pressing = False  # one of those is being read
         self.later: list[tuple[list[Node], bool]] = []  # by window that doesn't wait, its buttons, and whether a pressed one opened it: nobody can press one before the script is through
         self.part, self.undo = False, []
@@ -199,6 +208,7 @@ class Reader:
         if node.kind == "nothing":
             return
         line, self.at = self.at, self.script.line(node)
+        self.nested += 1
         self._learn(node)
         call = self._follows(node)
         if not call and not (node.kind == "sign" and node.said == "=" and (node.parts[1].calls("function", "expr") or node.parts[1].kind == "name" and isinstance(self.names.get(node.parts[1].key), Kept))):  # to keep it runs nothing
@@ -218,6 +228,7 @@ class Reader:
             self.turn += bool(self.undo)
             self.skip(node, str(e))
         self.part, self.undo, self.at = outside, before, line
+        self.nested -= 1
 
     def skip(self, node: Node, why: str) -> None:
         self._forget(node)
@@ -262,11 +273,13 @@ class Reader:
                 words, sets = self.script.loose(one)
                 if sets and words & {"function", "expr"}:
                     self.own.setdefault(sets[0], {})[id(one)] = one
+                    self.kept_count += 1
             elif one.kind == "sign" and one.said == "=" and len(one.parts) == 2 and any(
                     n.calls("function", "expr") or n.kind in ("name", "column") and n.key.lstrip(":") in self.own for n in one.parts[1].all()):
                 for n in one.parts[0].all():
                     if n.kind == "name" or n.kind == "column" and n.parts:
                         self.own.setdefault(n.key.lstrip(":"), {})[id(one)] = one.parts[1]
+                        self.kept_count += 1
 
     def _follows(self, node: Node) -> tuple[Node | None, Kept, list[Node]] | None:
         """For f( a, b ), x = f( a ), an Expr's name or Eval( it ), as a statement: what gets the value, what runs, and with what. None where that isn't sure."""
@@ -276,17 +289,38 @@ class Reader:
         kept = self.names.get(call.key) if call.kind in ("name", "call") else None
         if not isinstance(kept, Kept) or (kept.takes is None) != (call.kind == "name") or kept.takes is not None and len(kept.takes) != len(call.parts):
             return None
-        if kept in self.following or len(self.following) >= 20 or any(self._named(p) & self.own.keys() for p in call.parts):
+        if kept in self.following or self.nested > 60 or not all(_pure(p) for p in call.parts) or any(self._named(p) & self.own.keys() for p in call.parts) or not self._sure(kept):
             return None
         self.followed += self.script.size(kept.body)
         return (to, kept, call.parts) if self.followed <= MOST_FOLLOWED else None
 
+    def _sure(self, kept: Kept) -> bool:
+        """Whether it runs to its end and its own names stay apart from those outside."""
+        if (known := self.sure.get(kept)) and known[0] == self.kept_count:
+            return known[1]
+        body = kept.body.parts if kept.body.kind == "block" else [kept.body]
+        end = body[-1:] if body[-1].calls("return") and len(body[-1].parts) == 1 else []
+        ok = not any(n.kind in ("call", "name") and n.key in ("return", "recurse") and n not in end or n.kind == "unread" and "return" in self.script.loose(n)[0] for n in kept.body.all())
+        ok = ok and not any(one.kind in ("call", "name") and one.key in ("stop", "throw") for one in body)
+        if ok and (own := kept.names()):
+            for n in kept.body.all():  # ::a and here:a are the one outside
+                ok = ok and not ((n.kind == "column" and n.parts or n.said.startswith("::")) and n.key.lstrip(":") in own)
+            ok = ok and not self._others(kept.body) & own
+        if ok and kept.all_own:  # one that is read before it is set may be the one outside
+            seen: set[str] = set()
+            for n in sorted((n for n in kept.body.all() if n.kind in ("name", "sign") and n.start < n.end), key=lambda n: (n.start, n.kind == "sign")):
+                if n.kind == "sign" and n.said == "=" and n.parts[0].kind == "name":
+                    ok = ok and (n.parts[0].key in seen or n.parts[0].key not in self._named(n.parts[1]))
+                    seen.add(n.parts[0].key)
+                elif n.kind == "sign" and n.said in ("||=", "+=", "-=", "*=", "/=") and n.parts[0].key not in seen | set(kept.takes or ()):
+                    ok = False
+        self.sure[kept] = self.kept_count, ok
+        return ok
+
     def _follow(self, node: Node, to: Node | None, kept: Kept, given: list[Node]) -> None:
         """Reads what the script keeps where it runs. Its own names mean nothing outside of it, and those outside keep what they had."""
         body = kept.body.parts if kept.body.kind == "block" else [kept.body]
-        own = kept.own | set(kept.takes or ())
-        if kept.all_own:
-            own |= {n.key for one in kept.body.all() if one.kind == "sign" and one.said in ("=", "||=", "+=", "-=", "*=", "/=") for n in one.parts[0].all() if n.kind == "name" and not n.key.startswith("::")}
+        own = kept.names()
         values = dict(zip(kept.takes or (), (self._given(p) for p in given), strict=True))
         before = {name: self.names[name] for name in own if name in self.names}
         self.names |= {name: Gap(name) for name in kept.own} | values
@@ -300,12 +334,9 @@ class Reader:
                 value = self.names.get(to.key, Gap(to.said))
         finally:
             self.following.pop()
-            changed = self._changed(self._named(kept.body)) if own else set()  # by another function, which means the name outside
             for name in own:
                 self.names.pop(name, None)
-                if name in changed:
-                    self.names[name] = Gap(name)
-                elif name in before:
+                if name in before:
                     self.names[name] = before[name]
         if to:
             self.names[to.key] = value
@@ -316,18 +347,18 @@ class Reader:
         except No:
             return Gap(self.script.source(node, 80))
 
-    def _changed(self, names: set[str]) -> set[str]:
-        """All that these functions of the script can set, with those that they call."""
-        out, left, seen = set(), [n for n in names if n in self.own], set()
+    def _others(self, body: Node) -> set[str]:
+        """All that the script's other functions name that this one can run, but for what is their own."""
+        out, left, seen = set(), [n for n in self._named(body) if n in self.own], set()
         while left:
             if (name := left.pop()) not in seen:
                 seen.add(name)
-                for number, body in self.own[name].items():
-                    if number not in self.inside:
-                        self.inside[number] = self._named(body)
-                    left += [n for n in self.inside[number] if n in self.own]
-                    out |= self._sets(body)
-                    self.work += self.script.size(body)
+                kept = self.names.get(name)
+                for one in self.own[name].values():
+                    names = self._named(one)
+                    left += [n for n in names if n in self.own]
+                    out |= names - (kept.names() if isinstance(kept, Kept) and one.end >= kept.body.end >= one.start else set())
+                    self.work += self.script.size(one)
                 if self.work > MOST_WORK:
                     raise JslError("The script runs its own functions too often for mentat to follow.")
         return out
@@ -568,9 +599,9 @@ class Reader:
 
     def _pick(self, node: Node, parts: list[Node]) -> bool:
         """If( choice == 1, Include( "a.jsl" ), choice == 2, ... ) on a radio or combo box is a menu, if it tells its choices apart and they start something."""
-        told, asked = set(), None
-        for test in parts[:len(parts) - len(parts) % 2:2]:
-            if test.kind != "sign" or test.said != "==":
+        told, asked = {}, None  # by the number of a choice, what it runs
+        for test, does in zip(parts[::2], parts[1::2], strict=False):
+            if test.kind != "sign" or test.said != "==" or not _pure(test):
                 return False
             a, b = (self._given(p) for p in test.parts)
             one, number = (a.asked, True) if isinstance(a, Pick) else (a, False)
@@ -578,14 +609,20 @@ class Reader:
                 return False
             asked = one
             if type(b) is int and number and 0 < b <= len(one.choices):
-                told.add(b)
+                told.setdefault(b, does)
             elif isinstance(b, str) and not number and b in one.choices:
-                told.add(one.choices.index(b) + 1)
-        if not asked or len(asked.choices) < 2 or len(told) < len(asked.choices) - 1 or not any(self._reach(Node("call", "Button Box", [test, does]))[3] for test, does in zip(parts[::2], parts[1::2], strict=False)):
+                told.setdefault(one.choices.index(b) + 1, does)
+        as_button = lambda does: Node("call", "Button Box", [does, does])
+        if not asked or len(asked.choices) < 2 or len(told) < len(asked.choices) - 1 or not any(self._reach(as_button(does))[3] for does in parts[1::2] + parts[-1:]):
             return False
-        for i, choice in enumerate(asked.choices, 1):
-            if not any(b.get("press", ())[-1:] == ((asked.place, i),) for b in self.found.menu):
-                self.add(self.found.menu, {"name": choice, "press": (*self.press, (asked.place, i))})
+        if self.filed:
+            raise No("the script goes on after a choice that starts another script")
+        if not self.found.picked:  # else that comes up again once the first choice is taken
+            before = [a.choices[n - 1] for a in self.asked if (n := self._which(a))]
+            for i, choice in enumerate(asked.choices, 1):
+                file = self._file_of(as_button(does)) if (does := told.get(i, parts[-1] if len(parts) % 2 else None)) else ""
+                self.filed = self.filed or bool(file)
+                self.add(self.found.menu, {"name": " / ".join([*before, choice]), **({"file": file} if file else {"press": (*self.press, (asked.place, i))})})
         self.found.picked = True
         self._forget(node)
         self._runs(node, True)
@@ -624,9 +661,6 @@ class Reader:
 
     def _call_include(self, node: Node, parts: list[Node]) -> object:
         file = file_name(self.plain(parts[0] if parts else None))
-        if self.press and isinstance(self.press[-1], tuple) and not self.found.tables:  # a menu's choice that only starts another script
-            self.add(self.found.menu, {"name": self.found.title or file, "file": file})
-            return
         self.leave(f"What does {file} do? The script runs it first, and it can change what comes after.", ask=True)
 
     # ---- windows ----
@@ -683,6 +717,8 @@ class Reader:
             self.at = self.script.line(buttons[0])
             self.leave(f"Another menu of the script, from which nothing is picked here: {named([b.start for b in buttons])}")
             buttons = [b for b in buttons if b.start in reach and b.start not in starts]
+        elif menu and self.found.picked:  # it comes up again once the choice is taken
+            buttons = []
         elif menu:
             for b in buttons:
                 if b.start in starts:
