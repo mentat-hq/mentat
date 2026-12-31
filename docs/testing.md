@@ -30,6 +30,7 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
   --theme dark,light`. Pixel baselines: `scripts/uicheck/pngdiff.py`, approve with
   `node scripts/uicheck/approve.mjs`. Turn a saved session into a recipe:
   `python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`.
+  These checks can't reach your desktop: no notices, no windows (`homeEnv()` in `scripts/uicheck/engine_env.mjs`).
 - Mockups and UI fidelity (docs/mockups.md): every recipe shot is a UI state, to be scored 0-100 against its
   approved mockup (scripts/mockups/approved.json), and under 90 fails. Paused since the page left VS Code. The current design
   of every screen: https://claude.ai/artifact/BiizciY6yCt3ktBbS8KGKC (how it is made: docs/mockups.md).
