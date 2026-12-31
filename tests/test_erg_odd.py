@@ -1,10 +1,11 @@
 """Wild readings and placeholders (src/mentat/erg/odd.py, missing.py): neither may hide a bad tool, and the answer says what was done."""
+import datetime
 import random
 import sys
 
 import pytest
 
-from mentat.erg import chart, missing, stats
+from mentat.erg import chart, duck, missing, odd, stats
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
 
@@ -126,3 +127,59 @@ def test_two_tests_that_disagree_find_nothing():
     assert one.p < 0.001
     one.agree(other)
     assert one.p == 1.0 and not one.clear()
+
+
+def large(rows, ask, monkeypatch, **d):
+    """The same comparison once as in a small file and once in the way of one with millions of rows."""
+    small = ask(rows, **d)
+    monkeypatch.setattr(odd, "SORTED", 100)
+    monkeypatch.setattr(odd, "SAMPLE", 1000)
+    monkeypatch.setattr(chart, "MOMENTS", 100)
+    return small, ask(rows, **d)
+
+
+@pytest.mark.parametrize("whole", [False, True])  # whole numbers: many equal readings on one place
+def test_a_large_file_gets_the_same_answer_without_sorting_all_rows(ask, monkeypatch, whole):
+    rows = tools(3, 4000, -0.3)
+    for r in rows:
+        r["y"] = round(r["y"]) if whole else r["y"]
+    for i in range(5, 4000, 400):
+        rows[i]["y"] += 60
+    small, big = large(rows, ask, monkeypatch)
+    assert big.head == small.head and big.table == small.table and "wild readings" in " ".join(big.more)
+    assert big.test.p == pytest.approx(small.test.p, rel=0.5)
+
+
+def test_millions_of_different_times_are_not_each_kept_in_memory(ask, monkeypatch):
+    start = datetime.datetime(2026, 1, 1)
+    rows = [r | {"made": start + datetime.timedelta(seconds=97 * i)} for i, r in enumerate(tools(4, 4000, -0.5))]
+    small, big = large(rows, ask, monkeypatch, x="made")
+    assert big.text() == small.text() and small.same == " within the same hour"
+
+
+def test_places_in_a_large_file_keep_the_order(monkeypatch, duckdb):
+    source = "(SELECT NULL x, y, 'a' g, NULL h, row_number() OVER () i FROM (VALUES (3), (1), (1), (1), (900), (NULL), (2)) t(y))"
+    query = lambda sql: duck.query(sql)
+    exact = duck.query(f"SELECT y FROM {odd.ranks(source, query)} ORDER BY y NULLS LAST")[0]
+    monkeypatch.setattr(odd, "SORTED", 3)
+    sql = odd.ranks(source, query)
+    got = duck.query(f"SELECT y FROM {sql} ORDER BY y NULLS LAST")[0]
+    assert exact[-1]["y"] is None and got[-1]["y"] is None and [r["y"] for r in got[:-1]] == sorted(r["y"] for r in got[:-1])
+
+
+def test_a_few_rows_of_a_large_file_are_ranked_exactly(ask, monkeypatch):
+    rows = [r | {"part": "rare" if i % 40 < 2 else "usual"} for i, r in enumerate(tools(6, 4000, -3))]
+    for i in range(0, 4000, 400):
+        rows[i]["y"] += 60
+    small = ask(rows, where=[["part", "=", "rare"]])
+    monkeypatch.setattr(odd, "SORTED", 1000)
+    monkeypatch.setattr(odd, "SAMPLE", 20)
+    assert ask(rows, where=[["part", "=", "rare"]]).text() == small.text() and "wild reading" in small.text()
+
+
+def test_shared_times_of_a_large_file_are_counted_and_not_estimated(ask, monkeypatch):
+    rows = [{"tool": f"T{i % 2}", "y": r["y"], "made": f"2026-01-01 {i // 2 // 60:02d}:{i // 2 % 60:02d}:00"} for i, r in enumerate(tools(7, 2000))]
+    small = ask(rows, x="made")
+    monkeypatch.setattr(chart, "MOMENTS", 100)
+    monkeypatch.setattr(chart, "PART", 4)
+    assert ask(rows, x="made").text() == small.text() and "all 2,000 readings" in small.text()

@@ -16,6 +16,7 @@ from . import columns, data, duck, odd, points, spec, stats, tall
 SHOWN = 20  # rows of a table in the text
 ASK = "Ask the user: "  # how an answer starts that is a question
 CELLS = 200_000  # groups times shared times
+MOMENTS, PART = odd.SORTED, 64  # with more different times than this one in PART is looked at, for each would need its own place in memory
 
 
 @dataclass
@@ -149,11 +150,11 @@ def _compare(d: dict, table: data.Table, ask: Callable, read: str = "") -> Answe
     given, asked, d = d, d.get("unit"), d | ({"unit": held.by} if held.by and d.get("x") and points.person(d["x"]) else {})
     parts, by = [f"CAST({duck.name(c)} AS VARCHAR)" for c in held.by], " and ".join(held.by)
     source = _rows(d, table, h=f"CASE WHEN {' OR '.join(f'{p} IS NULL' for p in parts)} THEN uuid()::VARCHAR ELSE [{', '.join(parts)}]::VARCHAR END") if parts else _rows(d, table)
-    kept, far, thin_far = odd.wild(source, ask) if not read else (odd.ranks(source) if read == "ranks" else source, {}, [])
+    kept, far, thin_far = odd.wild(source, ask) if not read else (odd.ranks(source, ask) if read == "ranks" else source, {}, [])
     point = f"(SELECT g, h, avg(y)::DOUBLE y FROM {kept} WHERE y IS NOT NULL GROUP BY 1, 2)" if parts else kept
     every = _rows(d, table, h=f"[{', '.join(parts)}]") if parts else source
     left, rows = ask([f"SELECT count(*) FILTER (y IS NULL) y, count(*) FILTER (y IS NOT NULL AND g = '(empty)') g, count(*) FILTER (y IS NOT NULL AND {' AND '.join(f'h[{i}] IS NULL' for i in range(1, len(parts) + 1)) or 'false'}) h FROM {every};", f"""SELECT * FROM
-      (SELECT g, count(*) n, median(y)::DOUBLE mid, quantile_cont(y, 0.25)::DOUBLE low, quantile_cont(y, 0.75)::DOUBLE high, min(y)::DOUBLE least, max(y)::DOUBLE most FROM {source} WHERE y IS NOT NULL AND g <> '(empty)' GROUP BY 1)
+      (SELECT g, n, q[2]::DOUBLE mid, q[1]::DOUBLE low, q[3]::DOUBLE high, least, most FROM (SELECT g, count(*) n, {'[0, 0, 0]' if read == 'ranks' else 'quantile_cont(y, [0.25, 0.5, 0.75])'} q, min(y)::DOUBLE least, max(y)::DOUBLE most FROM {source} WHERE y IS NOT NULL AND g <> '(empty)' GROUP BY 1))
       JOIN (SELECT g, count(*) k, avg(y)::DOUBLE m, coalesce(var_samp(y), 0)::DOUBLE v FROM {point} WHERE y IS NOT NULL GROUP BY 1) USING (g) ORDER BY m DESC, g;"""])
     if not rows:
         return Answer(f"No row has both {d['y']} and {group}" + (" under these filters." if d.get("where") else "."))
@@ -235,8 +236,12 @@ def _over(d: dict, table: data.Table, ask: Callable, source: str, held: bool, gr
     cut = {g: f"date_trunc('{g}', x)" if g else "x" for g in grains}
     mine = f"{source} WHERE y IS NOT NULL AND x IS NOT NULL AND g IN ({', '.join(map(duck.text, names))})"
     every = ask(f"SELECT count(*) n FROM {source} WHERE y IS NOT NULL AND g IN ({', '.join(map(duck.text, names))})")[0][0]["n"]
-    shared = {r["grain"]: r for r in ask(" UNION ALL ".join(f"""SELECT '{g}' grain, count(*) places, coalesce(sum(n), 0)::BIGINT n FROM
-      (SELECT count(*) n FROM {mine} GROUP BY {at} HAVING count(DISTINCT g) = {len(names)})""" for g, at in cut.items()))[0]}
+    part = {g: PART if not g and min(every, table.columns[x].different) > MOMENTS else 1 for g in cut}
+
+    def places(g: str, of: int) -> str:
+        return f"""SELECT '{g}' grain, count(*) * {of} places, coalesce(sum(n), 0)::BIGINT * {of} n FROM
+          (SELECT count(*) n FROM {mine}{f' AND hash(x) % {of} = 0' if of > 1 else ''} GROUP BY {cut[g]} HAVING count(DISTINCT g) = {len(names)})"""
+    shared = {r["grain"]: r for r in ask(" UNION ALL ".join(places(g, part[g]) for g in cut))[0]}
     fits = [g for g in cut if shared[g]["places"] > 1 and 2 * shared[g]["n"] >= every]
     grain = next((g for g in fits if (g == fits[0] or shared[g]["places"] >= stats.FEW) and not (held and _spans(mine, cut[g], ask))), None)  # two months say less than thirty lots
     if fits and grain is None:  # center and edge of one wafer are no two wafers, and a lot that ran for ten days is no ten lots
@@ -254,9 +259,11 @@ def _over(d: dict, table: data.Table, ask: Callable, source: str, held: bool, gr
                 return test, f"{how} Too few {'times' if timed else 'values'} of {x}, so left out of the test: {call(d['group'], *lone[:10])}.", same
             found.out = found.out[:-len(lone)]
     if grain is None or shared[grain]["places"] * len(names) > CELLS:
-        most = max((r for r in shared.values() if r["places"] > 1), key=lambda r: r["n"], default={"n": 0})
-        some = f"Only {most['n']:,} of {every:,} readings have a value of {x} that all groups share" if grain is None and most["n"] else f"The groups don't share values of {x}" if grain is None else f"They share too many values of {x}"
+        most = max((r for r in shared.values() if r["places"] > 1), key=lambda r: r["n"], default={"n": 0, "grain": None})
+        some = f"Only {'about ' if part.get(most['grain'], 1) > 1 else ''}{most['n']:,} of {every:,} readings have a value of {x} that all groups share" if grain is None and most["n"] else f"The groups don't share values of {x}" if grain is None else f"They share too many values of {x}"
         return None, f"{some}, so all {'points' if held else 'readings'} were compared at once" + (": if all of them drift over time, part of a difference can come from that." if timed else "."), ""
+    if part[grain] > 1:  # few enough to count them all
+        shared[grain] = ask(places(grain, 1))[0][0]
     level = timed or points.level(x)  # days and lots have a level of their own; shifts come back and mean the same each time
     cells = ask(f"""SELECT g, p, count(*) n, avg(y)::DOUBLE m, coalesce(var_samp(y), 0)::DOUBLE v FROM (SELECT g, {cut[grain]} p, {'avg(y)' if held else 'y'}::DOUBLE y FROM {mine}{' GROUP BY 1, 2, h' if held else ''})
       GROUP BY 1, 2 QUALIFY count(*) OVER (PARTITION BY p) = {len(names)} ORDER BY p, g""")[0]

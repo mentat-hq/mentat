@@ -11,13 +11,17 @@ from . import duck
 from .missing import LEAST, SKEW
 from .search import CLIP, FAR
 
+SORTED, STEPS, SAMPLE = 1_000_000, 256, 250_000
+
 
 def wild(source: str, ask: Callable) -> tuple[str, dict[str, int], list[str]]:
     """For rows with a group g and a reading y: `source` with the wild readings held in, how many each group has, and the groups with a reading
     that looks wild but too few to tell. The source comes back as it was if there are none."""
     def seen(of: str) -> dict[str, dict]:
-        return {r["g"]: r for r in ask(f"""SELECT g, n, least, q, greatest(1.4826 * s, (q[4] - q[2]) / 1.68) s FROM (SELECT g, count(*) n, min(y)::DOUBLE least,
-          quantile_cont(y, [0.1, 0.2, 0.5, 0.8, 0.9]) q, mad(y) s FROM (SELECT g, {of} y FROM {source} WHERE y IS NOT NULL AND g <> '(empty)') GROUP BY g) WHERE n >= 5 ORDER BY g""")[0]}
+        read = f"(SELECT g, {of} y FROM {source} WHERE y IS NOT NULL AND g <> '(empty)')"  # mad(y) beside the quantiles would hold all readings twice
+        return {r["g"]: r for r in ask([f"CREATE TEMP TABLE mid AS SELECT g, count(*) n, min(y)::DOUBLE least, quantile_cont(y, [0.1, 0.2, 0.5, 0.8, 0.9]) q FROM {read} GROUP BY g HAVING count(*) >= 5;",
+                                        f"""SELECT g, any_value(n) n, any_value(least) least, any_value(q) q, greatest(1.4826 * median(abs(y - q[3])), (any_value(q)[4] - any_value(q)[2]) / 1.68) s
+          FROM {read} JOIN mid USING (g) GROUP BY g ORDER BY g;"""])[0]}
     rows, logs = seen("y::DOUBLE"), {}
     if rows and min(r["least"] for r in rows.values()) > 0 and sum(r["n"] * (r["q"][4] - r["q"][2]) for r in rows.values()) > SKEW * sum(r["n"] * (r["q"][2] - r["q"][0]) for r in rows.values()):
         logs = seen("ln(y::DOUBLE)")  # a long tail upwards is usual there
@@ -47,6 +51,20 @@ def most(far: dict[str, int], sizes: dict[str, int]) -> str:
     return g if chance * len(sizes) < 0.05 else ""
 
 
-def ranks(source: str) -> str:
-    """`source` with each reading's place in the order of all of them, where a wild one is only the next."""
-    return f"(SELECT x, CASE WHEN y IS NOT NULL THEN rank() OVER (ORDER BY y) + (count(*) OVER (PARTITION BY y) - 1) / 2 END::DOUBLE AS y, g, h, i FROM {source})"
+def ranks(source: str, ask: Callable) -> str:
+    """`source` with each reading's place in the order of all of them, where a wild one is only the next. In a large file the place
+    is one of about STEPS, told from some of the rows: sorting all of them takes gigabytes."""
+    rows = ask(f"SELECT count(y) n FROM {source}")[0][0]["n"]  # those that a filter leaves, not all of the file
+    if rows <= SORTED:
+        return f"(SELECT x, CASE WHEN y IS NOT NULL THEN rank() OVER (ORDER BY y) + (count(*) OVER (PARTITION BY y) - 1) / 2 END::DOUBLE AS y, g, h, i FROM {source})"
+    ends = ask(f"SELECT quantile_disc(y::DOUBLE, [{', '.join(str(i / STEPS) for i in range(1, STEPS))}]) e FROM {source} WHERE y IS NOT NULL AND hash(i) % {max(1, rows // SAMPLE)} = 0")[0][0]["e"] or []
+    first = {end: i for i, end in reversed(list(enumerate(ends, 1)))}  # many equal readings take several steps, and stand in their middle
+    steps = sorted(first.items())
+    places = [0, *(i for _, i in steps), STEPS]
+
+    def place(low: int, high: int) -> str:
+        if low == high:
+            return repr((places[low] + places[low + 1]) / 2)
+        middle = (low + high) // 2
+        return f"CASE WHEN y < {steps[middle][0]!r} THEN {place(low, middle)} ELSE {place(middle + 1, high)} END"
+    return f"(SELECT x, CASE WHEN y IS NOT NULL THEN {place(0, len(steps))} END::DOUBLE AS y, g, h, i FROM {source})"
