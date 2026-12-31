@@ -1,30 +1,32 @@
 # Reads one query as the Windows user who is signed in. winsql.py starts it: this text is the -Command argument, so no double quotes in here,
 # and what is asked comes in on stdin, where no list of processes shows it.
-# In: a line of JSON (server, database, sql, who, describe, unproven), then a line that says go. The end of stdin ends this process at any time.
-# Out: a line of JSON (account, database, writes, columns), then the rows as CSV, with U+FFFF for a missing value. Errors and counts: stderr.
-if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Output 'LIMITED'; exit 3 }
+# In: a line of six texts in base64 (server, database, sql, who, describe, unproven), then a line that says go. The end of stdin ends this process at any time.
+# Out: a line of JSON (account, database, writes, columns), then the rows as CSV, with U+FFFF for a missing value and two of them as the end. Errors and counts: stderr.
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { 'LIMITED'; exit 3 }
 & {
   $ErrorActionPreference = 'Stop'
+  $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')  # a WSL that PowerShell 7 started hands down that one's
   $utf = New-Object Text.UTF8Encoding $false
   $err = New-Object IO.StreamWriter ([Console]::OpenStandardError()), $utf
   $err.AutoFlush = $true
   $step = 'open'
   try {
-    $q = [Console]::In.ReadLine() | ConvertFrom-Json
+    # By .NET alone: a company may log what goes into PowerShell's own commands, and that would be the query
+    $server, $database, $sql, $who, $describe, $unproven = foreach ($b in [Console]::In.ReadLine().Split(' ')) { $utf.GetString([Convert]::FromBase64String($b)) }
     $b = New-Object Data.SqlClient.SqlConnectionStringBuilder
-    $b['Data Source'] = $q.server; $b['Initial Catalog'] = $q.database; $b['Integrated Security'] = $true; $b['Application Name'] = 'mentat'
-    $b['Encrypt'] = $true; $b['TrustServerCertificate'] = [bool]$q.unproven; $b['Connect Timeout'] = 15; $b['Pooling'] = $false; $b['ConnectRetryCount'] = 0
+    $b['Data Source'] = $server; $b['Initial Catalog'] = $database; $b['Integrated Security'] = $true; $b['Application Name'] = 'mentat'
+    $b['Encrypt'] = $true; $b['TrustServerCertificate'] = $unproven -eq 'yes'; $b['Connect Timeout'] = 15; $b['Pooling'] = $false; $b['ConnectRetryCount'] = 0
     $con = New-Object Data.SqlClient.SqlConnection $b.ConnectionString
     $con.Open()
     $step = 'read'
     $cmd = $con.CreateCommand()
     $cmd.Transaction = $con.BeginTransaction()  # never committed, so the server rolls back
-    $cmd.CommandText = $q.who
+    $cmd.CommandText = $who
     $r = $cmd.ExecuteReader(); [void]$r.Read()
     $head = @{ database = [string]$r.GetValue(0); writes = [bool]$r.GetValue(1); account = [string]$r.GetValue(2) }
     $r.Close()
-    $cmd.CommandText = $q.describe
-    [void]$cmd.Parameters.AddWithValue('@query', [string]$q.sql)
+    $cmd.CommandText = $describe
+    [void]$cmd.Parameters.AddWithValue('@query', $sql)
     $r = $cmd.ExecuteReader(); $kinds = @()
     $head.columns = @(while ($r.Read()) {
       $kinds += [string]$r.GetValue(1)
@@ -38,11 +40,12 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Outp
     $watch = [PowerShell]::Create()
     [void]$watch.AddScript({ [void][Console]::In.ReadLine(); [Environment]::Exit(4) }).BeginInvoke()
 
-    $cmd.CommandText = $q.sql; $cmd.CommandTimeout = 0
+    $cmd.CommandText = $sql; $cmd.CommandTimeout = 0
     $r = $cmd.ExecuteReader()
     # A step in PowerShell takes about as long as writing ten values, so .NET writes whole rows and only some kinds get a step of their own
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $n = $r.FieldCount; $none = [string][char]0xFFFF; $quote = [string][char]34; $null1 = [DBNull]::Value
+    if ($n -ne $kinds.Count) { throw 'The server gave other columns than it had said.' }
     $texts = @(); $bits = @(); $bytes = @(); $parts = @()
     for ($i = 0; $i -lt $n; $i++) {
       $as = '{' + $i + '}'
@@ -61,7 +64,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Outp
     $marks = [char[]]@([char]0xFFFF, [char]34); $pieces = 1 + 2 * $texts.Count
     $v = New-Object object[] $n; $rows = 0; $single = $false
     while ($r.Read()) {
-      if (-not $single) { try { [void]$r.GetValues($v) } catch { $single = $true } }  # a number of over 28 digits, which .NET's own kind can't hold
+      if (-not $single) { try { [void]$r.GetValues($v) } catch [OverflowException] { $single = $true } }  # a number of over 28 digits, which .NET's own kind can't hold
       if ($single) {
         for ($i = 0; $i -lt $n; $i++) {
           if ($kinds[$i] -match '^(decimal|numeric)' -and -not $r.IsDBNull($i)) { $v[$i] = $r.GetSqlDecimal($i).ToString() } else { $v[$i] = $r.GetValue($i) }
@@ -84,7 +87,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Outp
       if ($rows % 5000 -eq 0) { $err.WriteLine('ROWS ' + $rows) }
     }
     if ($r.NextResult()) { $err.WriteLine('MANY'); [Environment]::Exit(2) }
-    $w.Flush(); $err.WriteLine('ROWS ' + $rows); $err.WriteLine('DONE')
+    $w.Write($none + $none); $w.Flush(); $err.WriteLine('ROWS ' + $rows); $err.WriteLine('DONE')
     [Environment]::Exit(0)
   } catch {
     $e = $_.Exception

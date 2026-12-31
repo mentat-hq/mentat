@@ -16,6 +16,7 @@ from mentat.erg.readonly import ReadError
 
 TO, failed = Path(tempfile.mkdtemp()) / "rows.csv", []
 getcontext().prec = 60
+LONG = "SELECT SUM(SQRT(a.yield * b.yield + 1e9)) n FROM lots a, lots b"
 ODD = {"CAST(12.5 AS decimal(38,30))": "12.500000000000000000000000000000", "CAST('-99999999999999999999999999999999999.99' AS decimal(38,2))": "-99999999999999999999999999999999999.99",
        "CAST(-0.05 AS decimal(5,2))": "-0.05", "CAST(1.5 AS money)": "1.5000", "CAST(0.1 AS real)": "0.1", "CAST(0.1 AS float)": "0.10000000000000001",
        "CAST('2026-12-30 10:11:12.1234567 +05:30' AS datetimeoffset)": "2026-12-30 10:11:12.1234567+05:30", "CAST('2026-12-30T10:11:12.123' AS datetime)": "2026-12-30 10:11:12.123",
@@ -70,8 +71,15 @@ def real(server, account):
     refused("a table that isn't there", ReadError, "no table nope", where, "SELECT a FROM nope", unproven=True)
     refused("a database that isn't there", ReadError, "Your Windows account can't open Nope", address(f"sqlserver://{server}/Nope").address, unproven=True)
     refused("a server that isn't there", ReadError, "doesn't answer", address("sqlserver://nowhere.invalid/FabDemo").address)
-    refused("a query that takes too long", ReadError, "took over", where, "SELECT SUM(SQRT(a.yield * b.yield + 1e9)) n FROM lots a, lots b", timeout=5, unproven=True)
+    refused("a query that takes too long", ReadError, "took over", where, LONG, timeout=5, unproven=True)
     say(not helpers(), "nothing goes on in Windows after that")
+    p = subprocess.Popen([sys.executable, "-c", f"from mentat.erg import winsql, address; winsql.read(address.read('sqlserver://{server}/FabDemo').address, {LONG!r}, winsql.Path({str(TO)!r}), unproven=True)"])
+    time.sleep(6)
+    before = helpers()
+    p.kill()
+    p.wait()
+    time.sleep(3)
+    say((before, helpers()) == (1, 0), "nor after mentat was killed", str(before))
     _, [[left]], _ = rows(where, "SELECT COUNT(*) n FROM sys.dm_exec_sessions WHERE program_name = 'mentat' AND session_id <> @@SPID")
     say(left == "0", "nor on the server", left)
 

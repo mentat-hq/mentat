@@ -1,4 +1,5 @@
 """Rows read as the Windows user (src/mentat/erg/winsql.py), with a stand-in for Windows' PowerShell. The real one: tests/winsql_check.py."""
+import base64
 import json
 import os
 import re
@@ -19,7 +20,7 @@ def _error(number, said="", step="read", level=16):
     return "ERROR " + json.dumps({"step": step, "number": number, "class": level, "said": said}) + "\n"
 
 
-def _read(monkeypatch, tmp_path, sql="SELECT a, b FROM lots", where=FACTORY, *, head=None, out="", err="", code=0, slow=0, **options):
+def _read(monkeypatch, tmp_path, sql="SELECT a, b FROM lots", where=FACTORY, *, head=None, out="", err="", code=0, slow=0, end=True, **options):
     """What the stand-in was told, and what came of it."""
     fake = tmp_path / "bin"
     fake.mkdir(exist_ok=True)
@@ -32,9 +33,10 @@ with open({str(fake / 'told')!r}, "w") as told:
         print(head if isinstance(head, str) else json.dumps(head), flush=True)
         if isinstance(head, dict):
             print(sys.stdin.readline(), end="", file=told)
+    out = {out!r} + ("\uffff\uffff" if {end!r} else "")
 if {slow!r}:
     sys.exit(sys.stdin.read() and 9)
-sys.stdout.buffer.write({out.encode()!r})
+sys.stdout.buffer.write(out.encode())
 sys.stderr.write({err!r})
 sys.exit({code})
 """)
@@ -53,7 +55,7 @@ def test_rows_and_who_read_them(monkeypatch, tmp_path):
     assert table.file.read_text() == '"a","b"""\n1,"x""y"\n,\n2,""\n' and table.file.stat().st_mode & 0o777 == 0o600
     assert (table.account, table.rows, table.writes, table.columns, seen) == ("CORP\\ana", 3, False, {"a": "int", 'b"': "nvarchar(9)"}, [3])
     options, asked, go = (tmp_path / "bin" / "told").read_text().splitlines()
-    assert "lots" not in options and json.loads(asked)["sql"] == "SELECT a, b FROM lots" and not json.loads(asked)["unproven"] and go == "go"
+    assert "lots" not in options and [base64.b64decode(x).decode() for x in asked.split()][:3] + [asked.split()[5]] == ["sql01", "Factory", "SELECT a, b FROM lots", "bm8="] and go == "go"
 
 
 def test_one_missing_value_alone_is_still_a_row(monkeypatch, tmp_path):
@@ -69,11 +71,10 @@ def test_a_mark_on_the_border_of_two_reads():
         def read1(self, _):
             return self.parts.pop(0) if self.parts else b""
     import io
-    every = 'é,"\uffff",\uffff\n"a\nb",\uffff,1\n'.encode()
+    every = 'é,"\uffff",\uffff\n"a\nb",\uffff,1\n\uffff\uffff'.encode()
     for at in range(len(every)):
         f = io.BytesIO()
-        winsql._rows(Out([p for p in (every[:at], every[at:]) if p]), f, b"")
-        assert f.getvalue().decode() == 'é,,\n"a\nb",,1\n'
+        assert winsql._rows(Out([p for p in (every[:at], every[at:]) if p]), f, b"") and f.getvalue().decode() == 'é,,\n"a\nb",,1\n'
 
 
 @pytest.mark.parametrize("answer, kind, words", [
@@ -82,11 +83,13 @@ def test_a_mark_on_the_border_of_two_reads():
     ({"err": _error(-2146893019, "chain", "open", 20), "code": 2}, winsql.Unproven, "can't prove that it is sql01"),
     ({"err": _error(18456, "Login failed", "open", 14), "code": 2}, ReadError, "doesn't let your Windows account in"),
     ({"err": _error(53, "network path", "open", 20), "code": 2}, ReadError, "sql01 doesn't answer"),
+    ({"err": _error(-1, "instance", "open", 20), "code": 2}, ReadError, "sql01 doesn't answer"),
     ({"err": _error(4060, "Cannot open", "open", 11), "code": 2}, ReadError, "^Your Windows account can't open Factory"),
     ({"head": HEAD, "err": _error(229, "The SELECT permission was denied on the object 'lots'."), "code": 2}, ReadError, r"^CORP\\ana may not read lots"),
     ({"head": HEAD, "err": _error(8134, "Divide by zero."), "code": 2}, ReadError, "^sql01 says: Divide by zero"),
     ({"head": HEAD, "err": _error(10054, "reset", level=20), "code": 2}, ReadError, "broke off"),
     ({"head": HEAD, "err": "MANY\n", "code": 2}, ReadError, "more than one query"), ({"head": HEAD, "err": "ODD b\n", "code": 2}, ReadError, "^b holds"),
+    ({"head": HEAD, "out": "1,2\n", "err": "ROWS 1\nDONE\n", "end": False}, ReadError, "broke off before all rows"),
     ({"head": HEAD, "out": "1,2\n", "err": "ROWS 5000\n"}, ReadError, "broke off before all rows"), ({"head": HEAD, "out": "1,2\n", "err": "ROWS 1\nDONE\n", "code": 1}, ReadError, "broke off"),
     ({"head": {**HEAD, "columns": [{"name": "", "kind": "", "error": "208", "said": "Invalid object name 'x'."}]}}, ReadError, "no table x in Factory"),
     ({"head": {**HEAD, "columns": HEAD["columns"][:1] * 2}}, ReadError, "Two columns")])

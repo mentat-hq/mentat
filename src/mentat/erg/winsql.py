@@ -2,9 +2,13 @@
 
 Linux doesn't have that person's Windows sign-in, so Windows' own PowerShell asks the server (winsql.ps1). mentat never sees or keeps a password.
 The rules are those of sqlserver.py: one SELECT, rolled back, always encrypted, and the server has to prove its name. For that Windows' own list
-of certificates counts, which on a company's computer holds the company's too. `unproven` is only for a server that the person accepted."""
+of certificates counts, which on a company's computer holds the company's too. `unproven` is only for a server that the person accepted.
+
+Whoever calls `read` asks the person before the first use of any server, also of one that proves its name: Windows signs in to whatever address
+it is given, and a stranger's server could use that. Neither the model nor a project's file may give that yes, or set `unproven`."""
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 import os
@@ -47,8 +51,8 @@ def read(address: Address, sql: str, to: Path, *, unproven: bool = False, timeou
     sql = one(sql)
     if address.kind != SQLSERVER:
         raise ReadError(f"{address.name} is no SQL Server.")
-    start = [_powershell(), "-NoProfile", "-NonInteractive", "-Command", _HELPER.read_text(encoding="ascii")]
-    ask = {"server": address.server, "database": address.database, "sql": sql, "who": WHO + ", ORIGINAL_LOGIN()", "describe": DESCRIBE.format("@query"), "unproven": unproven}
+    start = [_powershell(), "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-Command", _HELPER.read_text(encoding="ascii")]
+    ask = " ".join(base64.b64encode(s.encode()).decode() for s in (address.server, address.database, sql, WHO + ", ORIGINAL_LOGIN()", DESCRIBE.format("@query"), "yes" if unproven else "no"))
     part, handle = beside(to)
     done, why, told = threading.Event(), [], []
     try:
@@ -80,20 +84,20 @@ def read(address: Address, sql: str, to: Path, *, unproven: bool = False, timeou
                     if word == "ROWS":
                         say(int(rest))
                     told.append((word, rest))
-            head = b""
+            head, whole = b"", False
             ear = threading.Thread(target=listen, daemon=True)
             ear.start()
             threading.Thread(target=watch, daemon=True).start()
             about = {}
             try:
-                _tell(p, json.dumps(ask))
+                _tell(p, ask)
                 head = p.stdout.readline()
                 if head.startswith(b"{"):
                     about = json.loads(head)
                     columns = checked([(c["name"], c["kind"] or None, int(c["error"] or 0), c["said"]) for c in about["columns"]])
                     f.write((",".join(map(cell, columns)) + "\n").encode())
                     _tell(p, "go")
-                    _rows(p.stdout, f, b'""' if len(columns) == 1 else b"")  # an empty line would be no row
+                    whole = _rows(p.stdout, f, b'""' if len(columns) == 1 else b"")  # an empty line would be no row
                 p.wait()
                 ear.join()
             finally:
@@ -104,12 +108,12 @@ def read(address: Address, sql: str, to: Path, *, unproven: bool = False, timeou
         said = dict(told)
         if head.startswith(b"LIMITED"):
             raise NoSignIn("PowerShell is restricted on this computer, most likely by your company, and your Windows sign-in needs it. Use a SQL Server user name.")
-        if not about or p.returncode or "DONE" not in said:
+        if not about or p.returncode or "DONE" not in said or not whole:
             raise _error(said, told, address, about.get("account", ""))
         os.replace(part, to)
         return Table(to, columns, int(said["ROWS"]), about["database"], about["writes"], about["account"])
     except (Said, OSError) as e:
-        failed = _words(e, address)
+        failed = why[0] if why else _words(e, address)
     finally:
         part.unlink(missing_ok=True)
     raise ReadError(failed)
@@ -117,8 +121,9 @@ def read(address: Address, sql: str, to: Path, *, unproven: bool = False, timeou
 
 def _tell(p: subprocess.Popen, line: str) -> None:
     with contextlib.suppress(BrokenPipeError, ValueError):  # it has ended, or was stopped: what it said is why
-        p.stdin.write(line.encode("ascii") + b"\n")
-        p.stdin.flush()
+        rest = line.encode("ascii") + b"\n"
+        while rest:  # past Python's own buffer, whose lock would keep `end` from closing it
+            rest = rest[p.stdin.raw.write(rest):]
 
 
 def _words(e: Exception, address: Address, account: str = "", connected: bool = True) -> str:
@@ -142,15 +147,16 @@ def _error(said: dict[str, str], told: list, address: Address, account: str) -> 
         return Unproven(f"{server} can't prove that it is {server}: {_CERTIFICATE[number]}. Accept it only on your company's network.")
     if number in (18456, 18452):
         return ReadError(f"{server} doesn't let your Windows account in. Ask its owner, or use a SQL Server user name.")
-    if e["class"] >= 20 and (e["step"] == "read" or number > 0):  # the network's own numbers, not the server's
+    if e["class"] >= 20 and (e["step"] == "read" or number > 0 or number in (-1, -2)):  # the network's own numbers, not the server's
         return ReadError(_words(OSError(), address, account, e["step"] == "read"))
     return ReadError(_words(Said(words, number), address, account))
 
 
-def _rows(out, f, none: bytes) -> None:
-    """The helper's rows into the file. They are CSV but for the mark of a missing value, which is a whole cell, so no line's end cuts it."""
+def _rows(out, f, none: bytes) -> bool:
+    """The helper's rows into the file. They are CSV but for the mark of a missing value, which is a whole cell, so no line's end cuts it.
+    Whether all came: the last line is two marks."""
     rest = b""
     while some := out.read1(1 << 20):
         some, line, rest = (rest + some).rpartition(b"\n")
         f.write((some + line).replace(b'"' + _NONE + b'"', none).replace(_NONE, none))
-    f.write(rest)
+    return rest == _NONE * 2
