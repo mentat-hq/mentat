@@ -19,7 +19,7 @@ SERIES = ("36", "33", "35", "32", "31")  # lines or groups in one chart
 ALONE = "39"  # the terminal's own text color
 HIGH = plot.UP // 2  # rows of a chart with a scale at its left
 AIRY = 8  # up to so many boxes or bars have an empty row between them, or grey ones become one block
-NO_PICTURE = {"why": "a search through the whole file answers in sentences; the comparison it names has a picture"}
+NO_PICTURE = {"why": "a search through the whole file answers in sentences; the comparison it names has a picture", "control": "its lines need a look of their own, apart from those of the spec limits"}
 
 
 def paint(p: dict, width: int = WIDE, color: bool = True) -> str:

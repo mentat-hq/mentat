@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from . import readonly
+from .formula import MARK
 from .jsl import Node, Script, key
 from .jslbase import DAY, FILE, LOOK, Col, Day, Gap, In, No, Only, Reader, Tab, Text, _join, file_name, slug
 
@@ -23,6 +25,38 @@ def _counts(node: Node) -> bool:
     return node.calls("preselectrole", "setpreselectrole") and any(p.key not in ("x", "y", "norole") for p in node.parts)
 
 
+def ordered(sql: str) -> str:
+    """The one column of a query's result that its last ORDER BY names, or "" if there are more or it isn't sure."""
+    text = MARK.sub(lambda m: f"@{m[1]} ", sql).replace("{?}", "0")
+    try:
+        found = [(word, text[start:end].strip('"[]')) for start, end, word in readonly.pieces(text)]
+    except readonly.ReadError:
+        return ""
+    items, path, part, depth = [[]], [], "", 0
+    for word, said in found:
+        depth += (word == "(") - (word == ")")
+        if depth or word == ")":
+            path += [word] if part == "order" else []
+        elif word in ("union", "intersect", "except", "limit", "offset", "fetch", "for", "option", "top"):
+            return ""  # other rows, or not in this order
+        elif word in ("select", "from", "order"):
+            part, items = word, [[]] if word == "select" else items
+        elif part == "select" and word == ",":
+            items.append([])
+        elif part == "select" and word not in ("distinct", "as"):
+            items[-1].append(said)
+        elif part == "order" and word not in ("by", "asc", "desc", ";"):
+            path.append(said)
+    if len(path) not in (1, 3) or path[1:2] not in ([], ["."]) or not re.match(r"[^\W\d]", path[-1]):
+        return ""
+    low = [w.lower() for w in path]
+    fits = [i for i in items if len(low) == 1 and i[-1:] and i[-1].lower() == low[0]] or [
+        i for i in items if (words := [w.lower() for w in i]) and (words[:3] == low and len(low) == 3 or words[:1] == low[-1:] and words[1:2] != ["."] or len(low) == 1 and words[1:2] == ["."] and words[2:3] == low)]
+    if len(fits) == 1 and fits[0][-1] != "*" and len(fits[0]) in (1, 2, 3, 4):
+        return fits[0][-1]
+    return path[-1] if not fits and any(i[-1:] == ["*"] for i in items) else ""
+
+
 class Steps(Reader):
     def __init__(self, script: Script, file: str, told: dict[str, str] | None = None):
         super().__init__(script)
@@ -37,6 +71,7 @@ class Steps(Reader):
         self.joined: dict[tuple[str, str], list[str]] = {}  # a column that puts groups together, and those groups
         self.pairs: dict[tuple[str, str], tuple[str, str]] = {}  # by question and table, two columns that may be times
         self.told_of: dict[int, bool] = {}  # rows of a filter that a question is about already
+        self.sorts: dict[str, tuple[Node | None, int]] = {}  # by table, the one column that a sort went by, and how many steps came before it
         self.gone: set[tuple[str, str]] = set()  # a table and a name that a column of it had before Set Name
         self.spoiled: set[tuple[str, str]] = set()  # a table and a column, or "": the script changed them in a way that wasn't read
 
@@ -538,12 +573,30 @@ class Steps(Reader):
 
     def _table_sort(self, tab: Tab, message: Node, parts: list[Node]) -> object:
         self.leave(f"The order of the rows: {self.script.source(message, 80)}")
-        if any(p.calls("replacetable") or p.kind == "name" and p.key == "replacetable" for p in parts):
-            return tab
-        return self.derived(tab, self._output(parts), "sorted")
+        by = [c for p in parts if p.calls("by") for c in p.parts]
+        new = tab if any(p.calls("replacetable") or p.kind == "name" and p.key == "replacetable" for p in parts) else self.derived(tab, self._output(parts), "sorted")
+        self.put(self.sorts, new.name, (by[0] if len(by) == 1 else None, len(self.found.tables[new.name].get("steps", []))))
+        return new
 
     def _table_sortbycolumn(self, tab: Tab, message: Node, parts: list[Node]) -> None:
+        self.put(self.sorts, tab.name, (None, 0))
         self.leave(f"The order of the rows: {self.script.source(message, 80)}")
+
+    def order(self, tab: Tab) -> str:
+        """The one column that the rows of a table go by, from a sort or the end of its query, or "" if that isn't sure."""
+        name = tab.name
+        while True:
+            table = self.found.tables[name]
+            by, done = self.sorts.get(name, (None, 0))
+            if any(s["step"] in ("group", "join", "append", "stack", "split") for s in table.get("steps", [])[done:]):
+                return ""
+            if name in self.sorts or "table" not in table["from"]:
+                break
+            name = table["from"]["table"]
+        if name in self.sorts:
+            return self.column(tab, by) if by else ""
+        said = ordered("\n".join(table["from"].get("sql", [])))
+        return self.col(tab, said) if said else ""
 
     def _output(self, parts: list[Node]) -> str:
         return next((self.plain(p.parts[0]) for p in parts if p.calls("outputtable", "outputtablename") and p.parts), "")

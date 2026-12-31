@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import copy
 
-from .analysis import CHARTS_A_PAGE, NAME, PARTS, Bad, Walk, plain, rekey, shape
+from .analysis import CHARTS_A_PAGE, NAME, PARTS, Bad, Walk, format_of, plain, rekey, shape
 from .formula import near
 
 FIXED = ("mentat", "id", "version", "came_from")
@@ -83,6 +83,7 @@ def _all(f: dict, changes: list[dict]) -> dict:
             _drop(f, parts)
         before = before if e["do"] == "rename" else None
         shape(f)  # so that the next one finds its way
+    f["mentat"] = max(f["mentat"], format_of(f))
     return f
 
 

@@ -284,7 +284,7 @@ class Run:
         beyond = " OR ".join(f"{y} {op} {limit[k]!r}" for k, op in (("low", "<"), ("high", ">")) if k in limit) or "false"
         row = duck.query(f"SELECT count(*) FILTER ({beyond}) AS n, count({y}) AS of_all FROM {table.rows_sql} WHERE {spec.rows(d.get('where'), table.columns)}", table.files, stopped=self.stopped, say=self.say)[0][0]
         said = ", ".join(f"{k} {limit[k]:g}" for k in ("low", "target", "high") if k in limit)
-        return f"Limits of {d['y']}: {said}." + (f" {row['n']:,} of {row['of_all']:,} values are outside." if "low" in limit or "high" in limit else "")
+        return f"{'Spec limits' if d['chart'] == 'control' else 'Limits'} of {d['y']}: {said}." + (f" {row['n']:,} of {row['of_all']:,} values are outside." if "low" in limit or "high" in limit else "")
 
 
 def _from(f: dict, table: str) -> set[str]:

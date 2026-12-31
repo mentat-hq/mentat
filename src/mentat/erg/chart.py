@@ -468,4 +468,9 @@ def _why(d: dict, table: data.Table, ask: Callable) -> Answer:
     return why.answer(d, table, ask)
 
 
-KINDS = {"why": _why, "compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar}
+def _control(d: dict, table: data.Table, ask: Callable) -> Answer:
+    from . import control
+    return control.answer(d, table, ask)
+
+
+KINDS = {"why": _why, "control": _control, "compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar}

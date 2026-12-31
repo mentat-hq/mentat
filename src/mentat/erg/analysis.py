@@ -20,7 +20,7 @@ from . import address, formula, readonly, spec
 from .columns import Column
 from .formula import MARK, NUMBER, TEXT, TRUTH, Type, near
 
-FORMAT, MOST_BYTES = 1, 1024 * 1024
+FORMAT, MOST_BYTES = 2, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
 STATS = ("count", "sum", "mean", "median", "min", "max", "sd")
 CHARTS_A_PAGE, PAGES = 6, 6
 FILTERS = {"pick": ("category", "number"), "search": ("category",), "range": ("number",), "dates": ("time",)}  # and the kinds of column that each takes
@@ -250,7 +250,7 @@ _table = _object({"from": _source}, {"expect": _named(lambda x, at: _expect(x)(x
 _limit = _object({}, {"low": _number, "high": _number, "target": _number})
 _page = _object({"id": _name, "title": _text(), "rows": _list(_list(_name, 0, CHARTS_A_PAGE), 0, CHARTS_A_PAGE, False)})
 PARTS: dict[str, Shape] = {
-    "mentat": _of(FORMAT), "id": _like("[a-z0-9]{10}", "It is ten small letters and digits."), "version": _whole(1, 10**9), "name": _text(), "tables": _named(_table, 1), "charts": _named(_object({
+    "mentat": _whole(1, FORMAT), "id": _like("[a-z0-9]{10}", "It is ten small letters and digits."), "version": _whole(1, 10**9), "name": _text(), "tables": _named(_table, 1), "charts": _named(_object({
         "title": _text(), "table": _name, "chart": lambda x, at: None if isinstance(x, dict) else _raise(at, f"an object that describes the chart belongs here, not {_brief(x)}.")}), 0, CHARTS_A_PAGE * PAGES),
     "menu": _text(), "came_from": _object({"file": _file, "sha256": _like("[0-9a-f]{64}", "It is the SHA-256 of the script's cleaned text.")}, {"script": _text()}), "zone": _text(60),
     "inputs": _items("name", _input, 50), "links": _named(_object({"columns": _named(_columns)}, {"ignore": _list(_of("case", "spaces", "zeros"))})), "limits": _named(_named(_limit, 0, 500)),
@@ -598,6 +598,8 @@ class Walk:
                 raise Bad(at, f"{s['column']} is a {kind[0]}. As {' or '.join(a for a, kinds in FILTERS.items() if kind[0] in kinds)} it can be a filter.")
 
     def _charts(self) -> None:
+        if self.f["mentat"] < (least := format_of(self.f)):
+            raise Bad("mentat", f"with a control chart it has to be {least}, so that an older mentat says that it needs an update.")
         for n, c in self.f["charts"].items():
             at, d = f"charts/{n}", c["chart"]
             cols = self._other(at, c, "table")
@@ -628,6 +630,11 @@ class Walk:
                 raise Bad(at, f"at most {CHARTS_A_PAGE} charts fit on a page.")
         if self.f.get("pages") and (missing := next((n for n in self.f["charts"] if n not in placed), None)):
             raise Bad(f"charts/{missing}", "it stands on no page.")
+
+
+def format_of(f: dict) -> int:
+    """The lowest format that has all the kinds of charts in this file, so that an older mentat still opens what it can."""
+    return 2 if any(c["chart"].get("chart") == "control" for c in f["charts"].values()) else 1
 
 
 def rekey(box: dict, old: str, new: str) -> None:

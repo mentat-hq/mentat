@@ -32,8 +32,9 @@ Leave out what isn't needed. "Why is y low on group A" compares A with the other
 If a column the request needs is missing, or two columns could be meant, reply {"ask": "a short question"} instead.
 Example: {"chart": "compare", "y": "width_um", "group": "line", "where": [["shift", "=", "night"]]}
 """
-NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": ()}
-MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per")}
+NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "control": ("x", "y")}
+MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "control": ("group", "per")}
+UNTOLD = {"control"}  # mentat files and the terminal take it, but PAGE and the sentences that a model reads don't name it before a test shows that it still picks the others right
 WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "dates": ("step", "measurement", "neither")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
 LISTED = 150
@@ -58,7 +59,7 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         return "The description is one JSON object."
     chart = d.get("chart")
     if not isinstance(chart, str) or chart not in NEEDS:
-        return f'"chart" can\'t be {json.dumps(chart)}. It is one of: {", ".join(NEEDS)}.'
+        return f'"chart" can\'t be {json.dumps(chart)}. It is one of: {", ".join(k for k in NEEDS if k not in UNTOLD)}.'
     for f in NEEDS[chart]:
         if d.get(f) is None:
             return f'"{chart}" needs "{f}"' + (f": {', '.join(WORDS[f])}." if f in WORDS else ", a column name.")
@@ -72,6 +73,8 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         return f'"stat": {d["stat"]} needs "y", a number. To count rows leave "stat" out.'
     if chart == "scatter" and columns[d["x"]].kind not in ("number", "time"):
         return f'"x" of a scatter has to be a number or a time, {d["x"]} is {_a(columns[d["x"]])}. "compare" takes it as "group".'
+    if chart == "control" and columns[d["x"]].kind not in ("number", "time"):
+        return f'"x" of a control chart has to be a number or a time, which puts the points in order, {d["x"]} is {_a(columns[d["x"]])}.'
     if (chart == "line" or d.get("per")) and not d.get("x"):
         return '"per" needs "x", a time.'
     if (chart == "line" or d.get("per")) and columns[d["x"]].kind != "time" and (d.get("per") or not columns[d["x"]].whole):  # a line goes along weeks 1 to 53 too

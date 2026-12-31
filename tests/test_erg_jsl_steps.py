@@ -2,6 +2,7 @@
 import pytest
 
 from mentat.erg.jslread import read, stored
+from mentat.erg.jslsteps import ordered
 
 OPEN = 'dt = Open( "C:\\fab\\lots.csv" );\n'
 
@@ -397,3 +398,40 @@ def test_lines_that_are_no_sure_limits_are_named(does, why):
     found = read('who = "fab_reader"; ' + OPEN + does)
     assert "fab_reader" not in repr(found.left_out)
     assert not found.limits and any(why in s for s in found.left_out) and found.charts and not found.unread
+
+
+SINGLE = 'dt << Control Chart( Sample Label( :lot ), Group Size( 1 ), KSigma( 3 ), Chart Col( :nm, Individual Measurement( Show Control Limits( 1 ) ) ) );'
+SORTED = "dt << Sort( By( :made ), Replace Table );"
+
+
+def test_a_control_chart_goes_by_what_the_rows_are_sorted_by():
+    for script in (SORTED + SINGLE, SORTED + "dt2 = dt << Subset( All Rows, Selected columns only( 0 ) );" + SINGLE.replace("dt", "dt2"),
+                   SORTED + "dt << Control Chart Builder( Variables( Y( :nm ) ), Chart( Position( 1 ), Limits( Sigma( \"Moving Range\" ) ) ), Chart( Position( 2 ) ) );"):
+        found = read(OPEN + script)
+        assert not found.unread and [c["chart"] for c in found.charts.values()] == [{"chart": "control", "x": "made", "y": "nm"}], found.unread
+        assert any("go by made" in s for s in found.left_out)
+    found = read(OPEN + SORTED + SINGLE.replace("Limits( 1 )", "Limits( 0 ), Shade Zones( 1 )").replace("KSigma", "Range Span( 3 ), KSigma").replace(") ) );", ") ), By( :tool ) );"))
+    assert found.charts["nm_by_made"]["chart"]["group"] == "tool" and any("hides its control limits and shades the zones" in s for s in found.left_out)
+
+
+@pytest.mark.parametrize(("script", "why"), [
+    (SINGLE, "isn't known"), (SORTED + 'dt2 = dt << Summary( Group( :lot ), Mean( :nm ) );dt2 << Control Chart( Chart Col( :lot, Individual Measurement ) );', "isn't known"),
+    ("dt << Sort( By( :lot, :made ), Replace Table );" + SINGLE, "isn't known"), (SORTED + "dt << Sort( By( :lot, :made ), Replace Table );" + SINGLE, "isn't known"),
+    (SORTED + SINGLE.replace("KSigma( 3 )", "KSigma( 2 )"), "KSigma( 2 )"), (SORTED + SINGLE.replace("Group Size( 1 )", "Sample Size( :lot )"), "Sample Size"),
+    (SORTED + SINGLE.replace("Group Size( 1 )", "Range Span( 3 )"), "two by two"), (SORTED + SINGLE.replace("Group Size( 1 )", "Phase( :tool )"), "Phase"),
+    (SORTED + SINGLE.replace("Show Control Limits( 1 )", "UCL( 5 )"), "from the readings"), (SORTED + SINGLE.replace("Individual Measurement", "XBar"), "XBar"),
+    (SORTED + SINGLE.replace("Individual Measurement( Show Control Limits( 1 ) )", "Run Chart"), "a run chart"), (SORTED + "dt << Control Chart( Chart Col( :nm ) );", "no such chart"),
+    (SORTED + "dt << Control Chart Builder( Variables( Subgroup( :lot ), Y( :nm ) ) );", "Subgroup"), (SORTED + "dt << Control Chart Builder( Variables( Y( :nm ) ), Class( Shewhart Attribute ) );", "Class"),
+    (SORTED + "dt << Control Chart Builder( Variables( Y( :nm ) ), Chart( Limits( Sigma( \"Range\" ) ) ) );", "Limits")])
+def test_another_control_chart_is_refused(script, why):
+    found = read(OPEN + script)
+    assert not found.charts and why in found.unread[-1]["why"], found.unread
+
+
+@pytest.mark.parametrize(("sql", "column"), [
+    ("SELECT a, t.b AS c FROM t ORDER BY t.b DESC;", "c"), ("SELECT * FROM t ORDER BY made", "made"), ("SELECT a.k, b.k2 FROM a JOIN b ON a.i = b.i ORDER BY a.k", "k"),
+    ("SELECT row_number() OVER (ORDER BY z) r, z FROM t ORDER BY z", "z"), ("SELECT a FROM t WHERE d > {since} ORDER BY a", "a"), ("SELECT [Made At] FROM t ORDER BY [Made At]", "Made At"),
+    ("SELECT a FROM t ORDER BY a, b", ""), ("WITH x AS (SELECT q FROM z ORDER BY q) SELECT a FROM x", ""), ("SELECT x + 1 AS made, made FROM t ORDER BY made", ""), ("SELECT max(a) m FROM t GROUP BY b ORDER BY max(a)", ""),
+    ("SELECT a FROM t ORDER BY 1", ""), ("SELECT a FROM t ORDER BY b", ""), ("SELECT a FROM t ORDER BY a LIMIT 5", ""), ("SELECT a FROM t UNION SELECT a FROM u ORDER BY a", ""), ("SELECT a FROM t", "")])
+def test_the_column_that_a_query_ends_its_order_with(sql, column):
+    assert ordered(sql) == column

@@ -15,7 +15,7 @@ analyses there, each under the title of the menu that it comes from. `mentat con
 
 | Part | Holds |
 |---|---|
-| `mentat`, `id`, `version`, `name`, `menu` | format number (1), ten random letters and digits that stay, count of saves, name, the menu it stands under |
+| `mentat`, `id`, `version`, `name`, `menu` | format number (1, or 2 with a `control` chart), ten random letters and digits that stay, count of saves, name, the menu it stands under |
 | `came_from` | the script it was made from: `file`, `sha256` of its cleaned text, and `script` for one inside a table |
 | `zone` | the zone that times are shown in. Needed once a column has a zone |
 | `inputs` | `name`, `ask`, `type` (date, number, text, choice with `choices`), `start`. A date can start at `today-30d` (d, w, m, y). `empty` names the choice that means all |
@@ -93,6 +93,9 @@ A change names one part by its path. Several go in one list, which is checked at
 - **Only what changed is worked out again.** Tables lie beside the copies of data files (`data.once`), the newest 8 versions of each, so an undo costs nothing.
   `charts=` draws only some, such as one page's, with the tables that they need.
 - **An input that means all** leaves its condition out. A formula can't use it then, and says so.
+- **A `control` chart** (`control.py`) takes `x`, a time or number that puts the points in order, `y`, and if needed `group` and `per`. Its limits are the mean and 3 spreads, worked out from
+  how far neighbouring points are apart, as in NIST's handbook, 6.3.2.2. Readings with the same `x` count as one point, their mean. The file's `limits` are spec limits: they
+  don't enter it and are told apart from it. Qwen isn't told of this chart (`spec.UNTOLD`) until a test shows that it still picks the others right.
 - **Not there yet:** SQL Server and postgres (`fetched.py`), `filters`, and `labels` on charts. `limits` are told under a chart, not drawn.
 
 ## Rows from Snowflake
