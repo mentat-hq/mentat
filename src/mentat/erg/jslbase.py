@@ -39,7 +39,7 @@ class Found:
     filters: list[dict] = field(default_factory=list)
     limits: dict[str, dict] = field(default_factory=dict)  # by table and column: low, high, target
     charts: dict[str, dict] = field(default_factory=dict)
-    menu: list[dict] = field(default_factory=list)  # buttons that each start an analysis: name, and the `file` of another script or `press`, for go()
+    menu: list[dict] = field(default_factory=list)  # buttons that each start an analysis: name, and the `file` of another script (with its `path`, if the button names a folder) or `press`, for go()
     picked: bool = False  # what comes after a choice from the menu can't be told without one
     sources: dict[str, dict] = field(default_factory=dict)  # by table, what the script says of its database: kind, dsn, server, database, warehouse, ...
     sign_in: dict[str, dict] = field(default_factory=dict)  # by table, who signs in: `name`, or `asked`, the question. Never a part of the analysis
@@ -648,7 +648,7 @@ class Reader:
                     self.filed = True
                     if file not in [self._file_of(as_button(one)) for one in self.starting]:
                         self.starting.append(does)
-                self.add(self.found.menu, {"name": " / ".join([*before, choice]), **({"file": file} if file else {"press": (*self.press, (asked.place, i))})})
+                self.add(self.found.menu, {"name": " / ".join([*before, choice]), **(self._started(as_button(does)) if file else {"press": (*self.press, (asked.place, i))})})
         self.found.picked = True
         self._forget(node)
         self._runs(node, True)
@@ -709,15 +709,19 @@ class Reader:
 
     def _file_of(self, button: Node) -> str:
         """The script that a button starts, if it does nothing else."""
+        return self._started(button).get("file", "")
+
+    def _started(self, button: Node) -> dict[str, str]:
         does = button.parts[1:]
         try:
-            return file_name(self.plain(does[0].parts[0])) if len(does) == 1 and does[0].calls("include") and does[0].parts else ""
+            path = self.plain(does[0].parts[0]) if len(does) == 1 and does[0].calls("include") and does[0].parts else ""
         except No:
-            return ""
+            path = ""
+        return {} if not (file := file_name(path)) else {"file": file} if file == path else {"file": file, "path": path}
 
     def _pressed(self, button: Node) -> None:
         if file := self._file_of(button):
-            self.add(self.found.menu, {"name": self._said(button) or file, "file": file})
+            self.add(self.found.menu, {"name": self._said(button) or file, **self._started(button)})
             return
         for one in button.parts[1:]:
             if one.kind != "send" or len(one.parts) == 2 and not (one.parts[1].key in QUIET_SENT and one.parts[0].kind == "name" and one.parts[0].key not in self.names):

@@ -47,7 +47,14 @@ search, `/wafer` and `mentat chart` take one like a CSV.
 ## From a script to a mentat file
 
 `src/mentat/erg/jslfile.py` turns that into a mentat file (`analysis.py`): `convert(text, file)`, and `convert_menu(start, scripts)` for a window whose
-buttons start other scripts or analyses of their own, one file per button. Plain code, no model. Nothing in the chat or the page calls it yet.
+buttons start other scripts or analyses of their own, one file per button. Plain code, no model. `mentat convert MENU.jsl` calls it (`src/mentat/erg/convertfile.py`). Nothing in the chat or the page does yet.
+
+- **The command** writes `NAME.mentat` files beside the script, or into `--to FOLDER`. The scripts that the buttons start are looked for in the
+  menu's folder and below it, and asked for if they aren't there.
+- **It asks in the terminal** what the script doesn't say. A server or ODBC source is asked once for all scripts, a table's file and a column's kind for each
+  script by itself. Without a terminal it prints each question with the `--answer NAME=ANSWER` that settles it, and writes no file while one is open.
+- **It tells** what each file lacks of its script, two scripts that read files of one name from different folders, a password that stood in a script, and a database that `mentat run` can't read yet.
+- **A file that is there stays.** One from the same script and button is replaced only with `--replace`, which keeps its `id` and the older file as `NAME.mentat.old`. A stranger's file of that name isn't touched: the new one gets a number.
 
 - **What it gives:** `file`, or none as long as `needs` isn't empty. Those are the questions without whose answer there is no file, such as which
   server is behind an ODBC source. Answer them with `places`, once per source, and convert again.

@@ -141,6 +141,19 @@ def test_some_queries_are_refused_before_anybody_signs_in(server, go, sql, given
     assert words in go(f, given).wrong["tables/r"] and not server.asked
 
 
+def test_an_input_that_means_all_lets_every_row_pass_where_the_query_says_so(server, go):
+    f = json.loads(json.dumps(FILE))
+    f["tables"]["r"]["steps"] = []
+    query = "  SELECT made, tool, nm FROM r WHERE made >= {since} AND nm < {most} AND ({tool} IS NULL OR tool = {tool} AND (1 = 1))"
+    f["tables"]["r"]["from"]["sql"] = [query]
+    every, one = go(f, {"tool": "all"}), go(f, {"tool": "A"})
+    assert "Tool: all." in every.under["box"] and every.tables["r"].rows == sum(at >= datetime.datetime(2026, 2, 1) for at, *_ in ROWS) > one.tables["r"].rows > 0
+    for wrong in (query + " AND tool = {tool}", query.replace("({tool}", "NOT ({tool}"), query.replace("NULL OR", "NULL AND"), query.replace("({tool} IS NULL", "(atool IS NULL"),
+                  query.replace("({tool}", "NOT (({tool}") + ")", query + " = FALSE", query.replace("({tool}", "IFF(({tool}") + ", 0, 1) = 1"):  # these would drop rows
+        f["tables"]["r"]["from"]["sql"] = [wrong]
+        assert "can't mean all" in go(f, {"tool": "all"}).wrong["tables/r"]
+
+
 def test_numbers_and_dates_stay_what_the_database_said(server, go):
     """9999 in a CSV may stand for a missing value and 20260102 for a day. A typed column of a database is taken as it is."""
     f = json.loads(json.dumps(FILE))

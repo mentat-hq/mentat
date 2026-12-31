@@ -1404,7 +1404,7 @@ def build_parser() -> argparse.ArgumentParser:
     ch.set_defaults(func=cmd_chart)
 
     rn = sub.add_parser("run", help="run a saved analysis (FILE.mentat) on its data files or its Snowflake database")
-    rn.add_argument("file", help="the .mentat file")
+    rn.add_argument("file", nargs="?", metavar="FILE", help="the .mentat file. A folder, or nothing for this one, lists the analyses in it")
     rn.add_argument("--with", dest="inputs", nargs="+", action="extend", default=[], metavar="NAME=VALUE", help="what it asks, such as from=2026-01-31 or from=today-30d; the others keep the file's own start")
     rn.add_argument("--chart", action="append", metavar="NAME", help="only this chart, by its name in the file; may be given again")
     rn.add_argument("--again", action="store_true", help="read the database anew. Without it, rows of the same query and inputs that are still here are used")
@@ -1416,6 +1416,13 @@ def build_parser() -> argparse.ArgumentParser:
     who.add_argument("--company", action=argparse.BooleanOptionalAction, default=None, help="sign in with your company's own login")
     who.add_argument("--key-file", metavar="FILE", help="sign in with this private key, without a page")
     rn.set_defaults(func=cmd_run)
+
+    cv = sub.add_parser("convert", help="turn a JMP script (.jsl) into saved analyses, one for each button of its menu")
+    cv.add_argument("file", metavar="MENU.jsl", help="the script. Those that its buttons start are looked for beside it")
+    cv.add_argument("--to", metavar="FOLDER", help="where the .mentat files go (default: beside the script)")
+    cv.add_argument("--answer", action="append", default=[], metavar="NAME=ANSWER", help="answers a question ahead, by the name that the command shows for it; may be given again")
+    cv.add_argument("--replace", action="store_true", help="write over the files of an earlier try")
+    cv.set_defaults(func=cmd_convert)
 
     lp = sub.add_parser("loops", help="show open loops: launched jobs and promises not yet collected")
     lp.add_argument("what", nargs="*", metavar="done TARGET",
@@ -1650,6 +1657,11 @@ def cmd_chart(args) -> int:
 def cmd_run(args) -> int:
     from .erg import runfile
     return runfile.command(args)
+
+
+def cmd_convert(args) -> int:
+    from .erg import convertfile
+    return convertfile.command(args)
 
 
 def cmd_pr(args) -> int:
