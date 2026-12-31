@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import datetime
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -30,13 +30,30 @@ class Bound:
 
 def bind(sql: str, inputs: Mapping[str, Value | list[Value]] | None = None) -> Bound:
     """The query, if it is one SELECT, with its inputs. Every @name in it needs one, and every input has to be in it."""
-    sql, given, used = one(sql), {}, set()
+    sql = one(sql)
+    types, values, out, at, used = {}, {}, [], 0, set()
+    for start, end, name, value in places(sql, list(pieces(sql)), inputs):
+        every = {f"@{name}#{n}": v for n, v in enumerate(value, 1)} if isinstance(value, (list, tuple)) else {f"@{name}": value}  # no input's own name holds a #
+        if name not in used:
+            kinds = {key: typed(name, v) for key, v in every.items()}
+            wide = any(kind == _WIDE for kind, _ in kinds.values())  # one lot with an odd letter: the server would widen the others anyway
+            for key, (kind, text) in kinds.items():
+                types[key], values[key] = _WIDE if wide and kind == _TEXT else kind, text
+        used.add(name)
+        out += [sql[at:start], ", ".join(every)]
+        at = end
+    if len(values) > MOST:
+        raise ReadError(f"The inputs have {len(values):,} values together, and a query takes {MOST:,}.")
+    return Bound("".join([*out, sql[at:]]), ", ".join(f"{name} {kind}" for name, kind in types.items()), values)
+
+
+def places(sql: str, found: list[tuple[int, int, str]], inputs: Mapping | None) -> Iterator[tuple[int, int, str, Value | list[Value]]]:
+    """Where the query, taken apart into `found`, names an input: from, to, its name and its value. Says what doesn't fit."""
+    given, used, before = {}, set(), ["", ""]
     for name, value in (inputs or {}).items():
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,99}", name) or name.lower() in given:
             raise ReadError(f"An input can't be called {name!r}. Use letters, digits and _, and each name once.")
         given[name.lower()] = value
-    types, values, out, at, before = {}, {}, [], 0, ["", ""]
-    found = list(pieces(sql))
     for i, (start, end, word) in enumerate(found):
         if word.startswith("@") and not word.startswith("@@"):
             name = word[1:]
@@ -50,33 +67,21 @@ def bind(sql: str, inputs: Mapping[str, Value | list[Value]] | None = None) -> B
                     raise ReadError(f"The list {name} is empty. Give at least one.")
                 if len(value) > MOST:
                     raise ReadError(f"The list {name} has {len(value):,} values, and a query takes {MOST:,}.")
-                every = {f"@{name}#{n}": v for n, v in enumerate(value, 1)}  # no input's own name holds a #
-            else:
-                every = {f"@{name}": value}
-            if name not in used:
-                typed = {key: _typed(name, v) for key, v in every.items()}
-                wide = any(kind == _WIDE for kind, _ in typed.values())  # one lot with an odd letter: the server would widen the others anyway
-                for key, (kind, text) in typed.items():
-                    types[key], values[key] = _WIDE if wide and kind == _TEXT else kind, text
             used.add(name)
-            out += [sql[at:start], ", ".join(every)]
-            at = end
+            yield start, end, name, value
         before = [before[1], word]
     if left := [name for name in given if name not in used]:
         raise ReadError(f"The query doesn't use the input {left[0]}. Write @{left[0]} in it, without quotes.")
-    if len(values) > MOST:
-        raise ReadError(f"The inputs have {len(values):,} values together, and a query takes {MOST:,}.")
-    return Bound("".join([*out, sql[at:]]), ", ".join(f"{name} {kind}" for name, kind in types.items()), values)
 
 
-def _typed(name: str, value: Value) -> tuple[str, str]:
+def typed(name: str, value: Value) -> tuple[str, str]:
     """The type that the value would have if it stood in the query, and its text. A date gets its own type, since '2026-01-02' can be read as February 1."""
     if isinstance(value, str):
         try:
             if len(value.encode("utf-16-le")) <= 8000:
                 return (_TEXT if value.isascii() else _WIDE), value  # nvarchar for all would keep some servers from using an index
         except UnicodeError:
-            raise ReadError(f"The input {name} holds a character that SQL Server can't take.") from None
+            raise ReadError(f"The input {name} holds a character that the database can't take.") from None
         raise ReadError(f"The input {name} is too long. About 4,000 characters fit.")
     if isinstance(value, datetime.datetime) and not value.tzinfo:
         if value.microsecond:  # a datetime column rounds to 1/300 s, and then neither = nor <= finds the row that a person sees
@@ -91,4 +96,4 @@ def _typed(name: str, value: Value) -> tuple[str, str]:
         whole, _, rest = text.lstrip("-").partition(".")
         if (digits := len(whole.lstrip("0") + rest) or 1) <= 38:
             return f"decimal({digits}, {len(rest)})", text
-    raise ReadError(f"The input {name} is no text, number or date that SQL Server can take.")
+    raise ReadError(f"The input {name} is no text, number or date that the database can take.")
