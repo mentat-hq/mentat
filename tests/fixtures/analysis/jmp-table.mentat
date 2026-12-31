@@ -1,0 +1,71 @@
+{
+  "mentat": 1,
+  "id": "p3v8n5rd2c",
+  "version": 1,
+  "name": "Thickness by tool",
+  "came_from": {
+    "file": "lots.jmp",
+    "script": "Thickness by tool",
+    "sha256": "cca01cba1890d3d1547d8faa3b9a4462b68adab61bec43650a2f98c09107589d"
+  },
+  "inputs": [],
+  "tables": {
+    "lots": {
+      "from": {
+        "file": "lots.jmp"
+      },
+      "expect": {
+        "tool": {
+          "kind": "category"
+        },
+        "nm": {
+          "kind": "number",
+          "unit": "nm"
+        },
+        "target": {
+          "kind": "number"
+        }
+      },
+      "steps": [
+        {
+          "step": "leave_out",
+          "where": [
+            [
+              "tool",
+              "=",
+              "CVD-9"
+            ]
+          ],
+          "why": "The script excludes the test tool",
+          "id": "leave_out_1"
+        },
+        {
+          "step": "add",
+          "column": "off",
+          "as": "[nm] - [target]",
+          "id": "off"
+        }
+      ]
+    }
+  },
+  "left_out": [],
+  "charts": {
+    "off_target_by_tool": {
+      "title": "Off target by tool",
+      "table": "lots",
+      "chart": {
+        "chart": "compare",
+        "y": "off",
+        "group": "tool"
+      }
+    },
+    "all_readings": {
+      "title": "All readings",
+      "table": "lots",
+      "chart": {
+        "chart": "histogram",
+        "y": "nm"
+      }
+    }
+  }
+}

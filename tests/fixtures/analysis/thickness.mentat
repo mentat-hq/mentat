@@ -1,0 +1,83 @@
+{
+  "mentat": 1,
+  "id": "h2f7u3nd9q",
+  "version": 1,
+  "name": "Thickness trend",
+  "menu": "Fab analyses",
+  "came_from": {
+    "file": "thickness.jsl",
+    "sha256": "98f7052bb3830301e7b304139bc1a9dcc0c34d9da396ea74d003f2e5bd5cb80f"
+  },
+  "inputs": [
+    {
+      "name": "from",
+      "ask": "From",
+      "type": "date",
+      "start": "2026-10-01"
+    },
+    {
+      "name": "to",
+      "ask": "To",
+      "type": "date",
+      "start": "2026-12-31"
+    },
+    {
+      "name": "tool",
+      "ask": "Tool",
+      "type": "choice",
+      "choices": [
+        "CVD-1",
+        "CVD-2",
+        "CVD-3"
+      ],
+      "empty": "All tools",
+      "start": null
+    }
+  ],
+  "tables": {
+    "readings": {
+      "from": {
+        "database": "sqlserver/fab-sql01/fab",
+        "sql": [
+          "SELECT run, lot, tool, thickness FROM readings",
+          "WHERE thickness IS NOT NULL AND measured BETWEEN {from} AND {to}",
+          "AND ({tool} IS NULL OR tool = {tool}) ORDER BY run"
+        ]
+      },
+      "expect": {
+        "run": {
+          "kind": "number"
+        },
+        "tool": {
+          "kind": "category"
+        },
+        "thickness": {
+          "kind": "number",
+          "unit": "nm"
+        }
+      }
+    }
+  },
+  "left_out": [
+    "A click in one chart lights up the same rows in the other"
+  ],
+  "charts": {
+    "thickness": {
+      "title": "Thickness, {tool}",
+      "table": "readings",
+      "chart": {
+        "chart": "scatter",
+        "x": "run",
+        "y": "thickness"
+      }
+    },
+    "spread_of_thickness": {
+      "title": "Spread of thickness, {tool}",
+      "table": "readings",
+      "chart": {
+        "chart": "histogram",
+        "y": "thickness"
+      }
+    }
+  }
+}
