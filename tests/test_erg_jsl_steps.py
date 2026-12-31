@@ -13,7 +13,7 @@ def steps(script: str, table: str = "lots") -> list[dict]:
 
 
 @pytest.mark.parametrize(("jsl", "own"), [
-    ("Substr( :part, 5, 3 )", "part([part], 5, 3)"), ('Char( :nr ) || " " || :op', "join(join([nr]), ' ', [op])"), ("(:a + :b) * 2", "([a] + [b]) * 2"), (":a / (:b * 2)", "[a] / ([b] * 2)"),
+    ("Substr( :part, 5, 3 )", "part([part], 5, 3)"), ('Char( :nr ) || " " || :op', "join([nr], ' ', [op])"), ("(:a + :b) * 2", "([a] + [b]) * 2"), (":a / (:b * 2)", "[a] / ([b] * 2)"),
     ("1 <= :a <= 3", "1 <= [a] and [a] <= 3"), ('If( :a > 7, "high", :a > 3, "mid", "low" )', "if([a] > 7, 'high', if([a] > 3, 'mid', 'low'))"),
     ('Match( :t, "Q", "it\'s", "other" )', "match([t], 'Q', 'it''s', 'other')"), ("Root( :a ^ 2 + 1 )", "sqrt([a] * [a] + 1)"), ("(:a + 1) ^ 2", "([a] + 1) * ([a] + 1)"),
     ("!Is Missing( :a ) & (:b == 1 | :b == 2)", "not is_empty([a]) and ([b] = 1 or [b] = 2)"), (":a - (:b - 1)", "[a] - ([b] - 1)"), (":a / (24 * 60)", "[a] / (24 * 60)"), ("-(:a + 1)", "-([a] + 1)"), (":b / :a ^ 2", "[b] / ([a] * [a])")])

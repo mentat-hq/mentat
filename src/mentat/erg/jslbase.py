@@ -35,6 +35,11 @@ class Found:
     left_out: list[str] = field(default_factory=list)  # understood, but a mentat file has no place for it
     open: list[str] = field(default_factory=list)  # questions for a person
     unread: list[dict] = field(default_factory=list)  # line, text, why
+    title: str = ""  # of its first window
+    places: dict[str, str] = field(default_factory=dict)  # by table, the question in `open` which file or database it comes from
+    paths: dict[str, str] = field(default_factory=dict)  # by table, its file as the script writes it, with the folder. It can hold a person's name
+    about: dict[str, list[tuple[str, str]]] = field(default_factory=dict)  # by question in `open`, every ("table", name) or ("input", name) it is asked for
+    lines: dict[object, int] = field(default_factory=dict)  # where a sentence of left_out or open, a ("table", name), ("step", table, id) or ("chart", name) comes from
     hidden: bool = False  # a password was taken out of the script
     understood: int = 0  # statements, of which `partly` have a line in left_out or open
     partly: int = 0
@@ -76,6 +81,7 @@ class In:
 class Day:
     """The day of the run, some days before or after."""
     days: int
+    odd: bool = False  # the script writes it in another way than 2026-01-31
 
 
 @dataclass(frozen=True)
@@ -121,7 +127,11 @@ class Reader:
         self.asked: list[In] = []
         self.used: set[str] = set()  # inputs that something uses, and tables that something hangs on
         self.signs: list[In] = []  # what a person fills in only to sign in
+        self.who: list[In] = []  # who that is
+        self.odd: list[In] = []  # days that the script writes in another way than 2026-01-31
         self.part, self.undo = False, []
+        self.on: tuple[str, str] | None = None  # what the questions are about that come up now
+        self.at = 0  # the line of the statement that is read
         self.hint = ""  # the variable that gets the value: a name for a table without a title
 
     def go(self) -> Found:
@@ -138,7 +148,7 @@ class Reader:
             return
         if node.kind == "nothing":
             return
-        outside, self.part, before, self.undo = self.part, False, self.undo, []
+        outside, self.part, before, self.undo, line, self.at = self.part, False, self.undo, [], self.at, self.script.line(node)
         try:
             self.value(node)
             self.found.understood += 1
@@ -147,7 +157,7 @@ class Reader:
             for back in reversed(self.undo):
                 back()
             self.skip(node, str(e))
-        self.part, self.undo = outside, before
+        self.part, self.undo, self.at = outside, before, line
 
     def skip(self, node: Node, why: str) -> None:
         self._forget(node)
@@ -182,10 +192,18 @@ class Reader:
             self.used.add(name)
             self.undo.append(lambda: self.used.discard(name))
 
-    def leave(self, said: str, ask: bool = False) -> None:
+    def leave(self, said: str, ask: bool = False, about: tuple[str, str] | None = None) -> None:
         self.part = True
         if said not in (where := self.found.open if ask else self.found.left_out):
             self.add(where, said)
+            self.put(self.found.lines, said, self.at)
+        if about := about or self.on:
+            self.put(self.found.about, said, [*self.found.about.get(said, []), about])
+
+    def place(self, table: str, said: str) -> None:
+        """Only a person can tell where this table comes from."""
+        self.leave(said, ask=True)
+        self.put(self.found.places, table, said)
 
     # ---- values ----
     def value(self, node: Node) -> object:
@@ -296,6 +314,10 @@ class Reader:
         value = self.value(parts[0]) if parts else None
         said = self.value(parts[1]).lower() if len(parts) == 2 and parts[1].kind == "text" else ""
         if isinstance(value, (Day, In)) and said in DAY_FORMATS:
+            if said not in ("yyyy-mm-dd", "yyyy/mm/dd", "y/m/d"):
+                if isinstance(value, Day):
+                    return Day(value.days, True)
+                self.odd.append(value)
             return value
         raise No("mentat can't work this out without running the script")
 
@@ -309,6 +331,8 @@ class Reader:
         if len(parts) < 3 or len(parts) % 2 == 0:
             raise No("mentat can't work this out without running the script")
         text = self.text(parts[0])
+        if isinstance(text, In):
+            raise No("it changes what a person types")
         for old, new in zip(parts[1::2], parts[2::2]):
             if not isinstance(what := self.value(old), str) or not what or isinstance(text, Gap):
                 raise No("mentat can't work this out without running the script")
@@ -372,6 +396,8 @@ class Reader:
     def _call_newwindow(self, node: Node, parts: list[Node]) -> object:
         boxes: dict[str, object] = {}
         buttons: list[Node] = []
+        if not self.found.title and parts and parts[0].kind == "text":
+            self.found.title = self._said(node)
         self._boxes(parts[1:] if parts and parts[0].kind != "send" else parts, boxes, buttons, [""])
         for button in buttons:
             does = button.parts[1:]
@@ -444,19 +470,19 @@ class Reader:
         except No:
             value = None
         if box.key == "listbox" and not any(p.calls("maxselected") for p in box.parts):
-            self.leave(f"May several be chosen for {ask}?", ask=True)
+            self.leave(f"May several be chosen for {ask}?", True, ("input", asked.name))
         if kind == "choice":
             if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
                 asked.choices, asked.start = value, value[0]
             else:
                 asked.type = "text"
-                self.leave(f"Which choices are there for {ask}? The script makes them while it runs.", ask=True)
+                self.leave(f"Which choices are there for {ask}? The script makes them while it runs.", True, ("input", asked.name))
         elif isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", value):
             asked.type, asked.start = "date", value
         elif type(value) in (str, int, float):
             asked.start = value
         elif value is not None or first:
-            self.leave(f"What does {ask} start with? The script makes it while it runs.", ask=True)
+            self.leave(f"What does {ask} start with? The script makes it while it runs.", True, ("input", asked.name))
         if len(self.asked) >= 200:
             raise No("the script asks more than mentat follows")
         self.add(self.asked, asked)
@@ -473,6 +499,7 @@ class Reader:
             raise No("the script makes more tables than mentat follows")
         name = slug(title or "table", self.found.tables)
         self.put(self.found.tables, name, {"from": source})
+        self.put(self.found.lines, ("table", name), self.at)
         self.put(self.cols, name, {})
         tab = Tab(name)
         if title:
@@ -493,8 +520,12 @@ class Reader:
         except No:
             title = ""
         tab = self._table(title or self.hint, {"database": "", "sql": []})
-        self._place(tab, place, title or tab.name)
-        self.found.tables[tab.name]["from"]["sql"] = self._sql(query, title or tab.name)
+        self.on = "table", tab.name
+        try:
+            self._place(tab, place, title or tab.name)
+            self.found.tables[tab.name]["from"]["sql"] = self._sql(query, title or tab.name)
+        finally:
+            self.on = None
         return tab
     _call_executesql = _call_opendatabase
 
@@ -507,6 +538,7 @@ class Reader:
         plain = lambda v: re.sub(r"\0(\d+)\0", lambda m: f"({getattr(parts[int(m[1])], 'ask', 'not known')})", v)
         if who := first("uid", "user", "user id", "username", "login"):
             asked = [getattr(parts[int(i)], "ask", "") for i in re.findall(r"\0(\d+)\0", who)]
+            self.who += [parts[int(i)] for i in re.findall(r"\0(\d+)\0", who) if isinstance(parts[int(i)], In)]
             self.put(self.found.sign_in, tab.name, {"asked": asked[0]} if asked else {"name": who})
         self.signs += [p for p in parts if isinstance(p, In)]
         about = {"dsn": first("dsn"), "server": first(*address._HOSTS, "account"), "database": first(*address._DATABASES),
@@ -524,7 +556,7 @@ class Reader:
             name = ""
         self.found.tables[tab.name]["from"]["database"] = name
         if not name:
-            self.leave(f"Which server and database holds {title}?" + (f" The script says: {', '.join(f'{k} {v}' for k, v in known.items())}." if known else ""), ask=True)
+            self.place(tab.name, f"Which server and database holds {title}?" + (f" The script says: {', '.join(f'{k} {v}' for k, v in known.items())}." if known else ""))
 
     def _sql(self, query: object, title: str) -> list[str]:
         """The query's lines with {name} for each input, which is bound later and never put into the text."""
@@ -574,6 +606,13 @@ class Reader:
             """A text in quotes, a comment, or an input that stands by itself."""
             if whole := re.fullmatch(r"(?i)(?:date\s*|timestamp\s*|n)?'\0(\d+)\0'", m[0]):
                 return fill(whole[1], "whole")
+            if m[0][0] in "-/":
+                return re.sub(r"\0\d+\0", "...", m[0])  # a comment
+            quoted, before = re.fullmatch(r"(?s)([nN]?)'(.*)'", m[0]), text[max(m.start() - 40, 0):m.start()]
+            if "\0" in m[0] and quoted and re.search(r"(?i)(?:[=<>,]|\b(?:like|between|and|in\s*\())\s*$", before) and all(self._typed(holes[int(i)]) for i in re.findall(r"\0(\d+)\0", m[0])):
+                # '%{lots}%': the input is bound by itself, and every database puts the pieces together
+                split = re.split(r"\0(\d+)\0", quoted[2])
+                return "CONCAT(" + ", ".join(fill(one, "text") if i % 2 else f"{quoted[1]}'{one}'" for i, one in enumerate(split) if one) + ")"
             if m[0][0] != "\0":
                 return re.sub(r"\0(\d+)\0", lambda one: fill(one[1], "piece"), m[0])
             before, after = text[max(m.start() - 40, 0):m.start()], text[m.end():m.end() + 9]
@@ -584,6 +623,10 @@ class Reader:
         lines = [line.rstrip() for line in text.expandtabs(4).splitlines() if line.strip()]
         edge = min((len(line) - len(line.lstrip()) for line in lines), default=0)
         return [line[edge:] for line in lines]
+
+    def _typed(self, part: object) -> bool:
+        """Whether the database writes this input into a text as the script does. A number can get other digits."""
+        return isinstance(part, Day) and not part.odd or isinstance(part, In) and part.type != "number" and part not in self.odd
 
     def _since(self, day: Day) -> In:
         start = f"today-{-day.days}d" if day.days < 0 else f"today+{day.days}d" if day.days else "today"
@@ -631,7 +674,10 @@ class Reader:
                 self.found.left_out.append(f"The question {a.ask}: nothing that was read uses its answer")
                 continue
             one = {"name": a.name, "ask": a.ask, "type": a.type, "start": None if a.start == a.empty and a.empty else a.start}
-            if a.type == "choice":
+            if a in self.who:
+                one["start"], one["type"] = "", "text"
+                self.found.left_out.append(f"What {a.ask} starts with, or its choices: it is used to sign in too")
+            elif a.type == "choice":
                 one["choices"] = [c for c in a.choices if c != a.empty]
                 if a.empty:
                     one["empty"] = a.empty
