@@ -2,7 +2,24 @@
 and the worker's report. The conductor calls these from its own threads."""
 from __future__ import annotations
 
-from . import rewind, runcommits, runsteps, worktree
+import os
+from pathlib import Path
+
+from . import links, rewind, runcommits, runsteps, worktree
+
+
+def _plain_edited(orchestrator) -> list[str]:
+    """Plain folders of a linked workspace that this run edited: they have no worktree, so commits don't hold them."""
+    wt = getattr(orchestrator, "worktree", None)
+    trees = {} if wt is None or isinstance(wt, worktree.Worktree) else wt.trees
+    home = wt.home if wt is not None and not isinstance(wt, worktree.Worktree) else getattr(orchestrator, "root", None)
+    linked = links.of(home) if home is not None else {}
+    undo = getattr(orchestrator, "_undo_all", ())
+    if not linked or not undo:
+        return []
+    edited = [Path(os.path.realpath(p)) for p, _ in undo]
+    return [n for n, real in linked.items()
+            if n not in trees and any(p == (r := Path(os.path.realpath(real))) or r in p.parents for p in edited)]
 
 
 def keep_leftovers(orchestrator, text: str = "") -> None:
@@ -126,6 +143,8 @@ class RequestInChat:
                 self.entry["cp_end"] = ""       # a new worktree that it left as it was
             else:
                 _only_saved(self.orchestrator, self.entry)
+            if plain := _plain_edited(self.orchestrator):
+                self.entry["plain"] = plain
         self.agent.messages.append(report)
         # By id only: without one the panel would mark the last message, maybe a newer one.
         # A run that didn't finish loses its "working on it".

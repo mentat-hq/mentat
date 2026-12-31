@@ -99,16 +99,19 @@ def test_a_name_that_is_gone_or_whose_values_are_not_known(before):
     assert not found.charts and found.unread
 
 
-@pytest.mark.parametrize("own", ["Function( {}, dt << Select Where( :nm > 5 ); dt << Delete Rows )", "Function( {}, :nm << Set Each Value( 3 ) )", 'Function( {}, dt = Open( "b.csv" ) )', "Function( {}, more() )"])
-def test_a_function_that_can_change_a_table_is_not_passed_over(own):
-    found = read(f'more = Function( {{}}, dt << Delete Rows ); go = {own}; ' + OPEN + 'go(); dt << Oneway( Y( :nm ), X( :tool ) );')
-    assert not found.charts and len(found.unread) == 4
+def test_what_a_function_does_to_a_table():
+    chart = 'dt << Oneway( Y( :nm ), X( :tool ) );'
+    for own, first, unread in (("dt << Select Where( :nm > 5 ); dt << Delete Rows", "leave_out", 0), ("dt << New Column( \"nm2\", Formula( :nm + 1 ) )", "add", 0), ("more()", "", 2)):
+        found = read(f"more = Function( {{}}, dt << Delete Rows ); go = Function( {{}}, {own} ); " + OPEN + "go();" + chart)
+        assert len(found.unread) == unread and bool(found.charts) != bool(unread) and [s["step"] for s in found.tables["lots"].get("steps", [])] == [first] * bool(first)
+    found = read('go = Function( {}, dt = Open( "b.csv" ) ); ' + OPEN + "go();" + chart)
+    assert [c["table"] for c in found.charts.values()] == ["b"] and not found.unread
 
 
-@pytest.mark.parametrize("call", ['go( Data Table( "lots" ) )', 'go( Column( dt, "nm" ) )', "go( :nm )", "::go( dt )", "here:go( {dt} )"])
+@pytest.mark.parametrize("call", ['go( Data Table( "lots" ) )', "go( :nm )", "::go( dt )", "here:go( {dt} )", "Apply( go, {dt} )"])
 def test_what_a_function_gets_counts_as_changed(call):
     found = read("go = Function( {t}, t << Delete Rows ); " + OPEN + call + "; dt << Oneway( Y( :nm ), X( :tool ) );")
-    assert not found.charts and len(found.unread) == 3
+    assert not found.charts and len(found.unread) == 2
 
 
 def test_a_function_that_gets_only_a_number_leaves_the_table_alone():

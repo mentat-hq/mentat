@@ -36,7 +36,7 @@ class Made:
 
 
 def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None,
-            press: tuple[int, ...] = ()) -> Made:
+            press: tuple = ()) -> Made:
     """`script` is a .jsl file's text, or one script of the .jmp called `file`. `places` answers `needs`: a database (as address.py names it, or any
     address that it reads) or a file's name. `kinds` answers whether a column is a number, category or time. `press`: one of the analyses in `found.menu`. Raises JslError if it can't be read."""
     file = file_name(file)
@@ -80,7 +80,8 @@ def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, st
         while key in out:
             key, n = f"{file}: {name} {n}", n + 1
         out[key] = made
-        waiting += [(b.get("file", file), b["name"], name if press else made.found.title, b.get("press", ())) for b in made.found.menu]
+        chosen = bool(press) and isinstance(press[-1], tuple)  # not a menu of its own
+        waiting += [(b.get("file", file), b["name"], menu if chosen else name if press else made.found.title, b.get("press", ())) for b in made.found.menu]
     return out, said
 
 
@@ -108,7 +109,7 @@ class _Maker:
 
     def go(self) -> None:
         found, f, made = self.found, self.f, self.made
-        menu = bool(found.menu) and all("press" in b for b in found.menu) and not found.charts  # each of its analyses has all this too
+        menu = bool(found.menu) and all("press" in b for b in found.menu) and (found.picked or not found.charts)  # each of its analyses has all this too
         for said in found.left_out if not menu else ():
             self.say(said)
         for u in found.unread:

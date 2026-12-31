@@ -345,6 +345,10 @@ def kill_group(name: str, sudo: str = "") -> str:
     return f"p=$(cat ~/.cache/mentat-jobs/{name}.pid 2>/dev/null) && {{ {'; '.join(ends)}; }}; true"
 
 
+LAUNCH_S = 30     # how long the start of a job may take
+NOT_DONE = ("FAILED", "NOT RUN", "REFUSED", "TIMED OUT", "STOPPED")    # how remote_exec says that a command didn't end well
+
+
 class Activity:
     """What mentat runs over ssh right now, across every SSHManager in the process (the orchestrator and its
     workers each have one): commands while they run, tmux jobs until a watcher sees them end. The Hosts view
@@ -427,8 +431,10 @@ class Activity:
             return True
         end = kill_group(item_id, "sudo -n " if item_id in mgr.as_root else "")
         done = f"~/.cache/mentat-jobs/{item_id}.exit"    # there already: the job is over, and its pid may be another's
-        mgr.remote_exec(item["host"], f"[ -f {done} ] || {{ tmux kill-session -t mentat-{item_id} 2>/dev/null; {end}; "
-                                      f"echo 143 > {done}; }}", timeout=15, track=False)
+        out = mgr.remote_exec(item["host"], f"mkdir -p ~/.cache/mentat-jobs; [ -f {done} ] || {{ tmux kill-session -t mentat-{item_id} 2>/dev/null; {end}; "
+                                      f"echo 143 > {done}; }}", timeout=15, track=False, stoppable=False)
+        if out.startswith(NOT_DONE):   # the job goes on there, so it stays listed
+            raise OSError(f"could not end the job: {out}")
         self.remove(item_id)
         mgr.as_root.pop(item_id, None)
         return True
@@ -742,7 +748,7 @@ class SSHManager:
         While it runs it is listed in ACTIVITY (the Hosts view), and its remote pid is kept so Stop can end it.
         stoppable=False: the main Stop waits for it."""
         if not track:
-            return self._exec(host, command, timeout, None)
+            return self._exec(host, command, timeout, None, self.cancel if stoppable else None)
         run_id = secrets.token_hex(4)
         if "sudo" in command:
             self.as_root[run_id] = None
@@ -787,7 +793,8 @@ class SSHManager:
         while True:
             if ACTIVITY.stopping(run_id):  # while a card was open: what was typed there starts nothing
                 return ""
-            if self.cancel is not None and self.cancel.is_set():  # the same for the main Stop, also for what it lets finish once it runs
+            # A look at a job, or its end from the Hosts view, has neither: Stop doesn't hold those back
+            if (run_id or cancel is not None) and self.cancel is not None and self.cancel.is_set():  # the same for the main Stop, also for what it lets finish once it runs
                 return f"STOPPED by the person before it ran on {host}. Nothing ran."
             try:
                 res = self._run(host, sent, timeout, stdin, cancel)
@@ -849,20 +856,34 @@ class SSHManager:
         script = (f"echo $$ > {d}/{job}.pid; ( {command}\n) > {d}/{job}.log 2>&1; "  # subshell: `exit 3` ends only the job
                   f"echo $? > {d}/{job}.exit.tmp && mv {d}/{job}.exit.tmp {d}/{job}.exit")
         inner = "bash -c " + shlex.quote(script)  # `exec` below: its pid has to be the group's, which Stop ends
-        launch = (f"mkdir -p {d} && chmod 700 {d} && if command -v tmux >/dev/null 2>&1; then tmux new-session -d -s mentat-{job} "
+        launch = (f"mkdir -p {d} && chmod 700 {d} && if [ -f {d}/{job}.exit ]; then :; elif command -v tmux >/dev/null 2>&1; then tmux new-session -d -s mentat-{job} "
                   f"{shlex.quote('exec ' + inner)}; else nohup setsid {inner} >/dev/null 2>&1 < /dev/null & fi; echo started")
-        out = self.remote_exec(host, launch, timeout=30, track=False)
-        if out.startswith(("FAILED", "NOT RUN", "REFUSED", "TIMED OUT", "STOPPED")):
-            raise OSError(out)
         item = {"id": job, "host": host, "what": " ".join(command.split())[:160], "kind": "job", "since": int(time.time())}
-        if "sudo" in command:
-            self.as_root[job] = None
-        ACTIVITY.add(item, self)
-        threading.Thread(target=self._watch_job, args=(item, watch_every), daemon=True).start()
+
+        def listed(sure: bool) -> None:
+            if "sudo" in command:
+                self.as_root[job] = None
+            ACTIVITY.add(item, self)
+            threading.Thread(target=self._watch_job, args=(item, watch_every, sure), daemon=True).start()
+        try:
+            out = self.remote_exec(host, launch, timeout=LAUNCH_S, track=False)
+        except KeyboardInterrupt:    # Ctrl+C in the terminal chat
+            listed(sure=False)
+            raise
+        except stopping.Stopped:
+            listed(sure=False)
+            raise OSError(f"Stop ended the start on {host}, so job {job} may have begun there anyway. "
+                          f"Check it with remote_job_status(host=\"{host}\", job=\"{job}\").") from None
+        if out.startswith(NOT_DONE):
+            if out.startswith("TIMED OUT"):
+                listed(sure=False)
+            raise OSError(out)
+        listed(sure=True)
         return job
 
-    def _watch_job(self, item: dict, every: float) -> None:
-        """Poll a job until it ends, then drop it from ACTIVITY and report the end (a notice if the panel is hidden)."""
+    def _watch_job(self, item: dict, every: float, sure: bool = True) -> None:
+        """Poll a job until it ends, then drop it from ACTIVITY and report the end (a notice if the panel is hidden).
+        sure=False: its start was cut short, so it may still begin a little later, and one that never began goes without a word."""
         misses = 0
         while True:
             time.sleep(every)
@@ -875,11 +896,15 @@ class SSHManager:
                 if misses < 20:  # host unreachable for a while: keep the job listed, it is still running there
                     continue
                 st = {"state": "gone", "exit": None, "output": ""}
+            if not sure and st["state"] == "gone" and time.time() - item["since"] < LAUNCH_S + 15:
+                continue
             if st["state"] != "running":
                 ACTIVITY.remove(item["id"])
                 self.as_root.pop(item["id"], None)
-                ACTIVITY.on_job_end(item, st)
+                if sure or st["state"] == "done":
+                    ACTIVITY.on_job_end(item, st)
                 return
+            sure = True
 
     def job_status(self, host: str, job: str, lines: int = 40) -> dict:
         if not JOB_ID.fullmatch(job or ""):
@@ -888,8 +913,8 @@ class SSHManager:
         f = f"$HOME/.cache/mentat-jobs/{job}"
         cmd = (f"if [ -f {f}.exit ]; then echo \"__STATE done $(cat {f}.exit)\"; "
                f"elif [ -f {f}.pid ] && kill -0 \"$(cat {f}.pid)\" 2>/dev/null; then echo '__STATE running'; "
-               f"else echo '__STATE gone'; fi; tail -n {n} {f}.log 2>/dev/null")
-        out = self.remote_exec(host, cmd, timeout=30, track=False)
+               f"else echo '__STATE gone'; fi; tail -n {n} {f}.log 2>/dev/null; true")    # a job that never began has no log
+        out = self.remote_exec(host, cmd, timeout=30, track=False, stoppable=False)
         first, _, rest = out.partition("\n")
         m = re.match(r"__STATE (done|running|gone)(?: (\d+))?", first)
         if not m:
