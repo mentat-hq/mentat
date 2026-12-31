@@ -5,7 +5,6 @@ of the kind "unread" and the rest is read on. Nothing here runs a script."""
 from __future__ import annotations
 
 import bisect
-import itertools
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -80,7 +79,8 @@ class Script:
         """The statement for a person to read, without comments and without its texts: nobody can tell which of them is a name to sign in with."""
         out, end, long = [], node.start, 0
         first = bisect.bisect_left(self.starts, node.start)
-        for t in itertools.islice(self.tokens, first, bisect.bisect_left(self.starts, node.end, first)):
+        for i in range(first, bisect.bisect_left(self.starts, node.end, first)):
+            t = self.tokens[i]
             out += [" "] * (t.start > end) + ['"…"' if t.kind == "s" and re.search(r"\w", t.text) else self.text[t.start:t.end]]
             end, long = t.end, long + len(out[-1])
             if long > most:

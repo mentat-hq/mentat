@@ -58,6 +58,7 @@ class Tab:
     """A data table in a variable. Its name changes when the script takes rows out of a table that something else already uses."""
     name: str
     marked: tuple | None = None  # selected rows: the conditions, and whether they are all others
+    excluded: bool = False  # some rows are left out here that JMP keeps in the table and only passes over
 
 
 @dataclass(eq=False)
@@ -103,7 +104,8 @@ class Window:
 
 
 class Text(list):
-    """A text with pieces that aren't plain: In, Day, Only, Gap."""
+    """A text with pieces that aren't plain: In, Day, Only, Gap. Only _join makes one, and nothing changes it afterwards."""
+    size = 0  # its letters, with 100 for each other piece
 
 
 COUNT, LOOK, FILE, BUTTON = object(), object(), object(), object()  # a number of rows, a chart or window on the screen, a file that a person picks, OK or Cancel
@@ -406,8 +408,8 @@ class Reader:
             else:
                 self._options(does)
                 for one in does:
-                    if one.kind != "send":
-                        self.run(one)
+                    if one.kind != "send" or len(one.parts) == 2 and not (one.parts[1].key in QUIET_SENT and one.parts[0].kind == "name" and one.parts[0].key not in self.names):
+                        self.run(one)  # but not w << Close Window, for the window that is only being made
         return Window(boxes)
 
     def _options(self, parts: list[Node]) -> None:
@@ -690,14 +692,17 @@ def _size(node: Node) -> int:
 
 
 def _join(parts: list) -> object:
-    out = Text()
-    if sum(len(one) if isinstance(one, str) else 100 for part in parts for one in (part if isinstance(part, Text) else [part])) > LONGEST:
+    size = sum(part.size if isinstance(part, Text) else len(part) if isinstance(part, str) else 100 for part in parts)
+    if size > LONGEST:
         raise No("the text gets too long")
-    for part in parts:
+    ahead = parts[:1] if parts and isinstance(parts[0], Text) else []  # taken over whole: a script can add to one text thousands of times
+    out = Text(*ahead)
+    out.size = size
+    for part in parts[len(ahead):]:
         for one in part if isinstance(part, Text) else [part]:
             if isinstance(one, str) and out and isinstance(out[-1], str):
                 out[-1] += one
-            elif one != "":
+            elif not isinstance(one, str) or one:
                 out.append(one)
     return "" if not out else out[0] if len(out) == 1 and isinstance(out[0], str) else out
 
