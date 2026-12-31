@@ -30,6 +30,12 @@ DATE = re.compile(r"today(?:-[0-9]{1,4}[dwmy])?|[0-9]{4}-[0-9]{2}-[0-9]{2}")
 DATABASE = re.compile(r"(sqlserver|snowflake|postgres)/([A-Za-z0-9_$#,.\\-]{1,120})/([\w$# .-]{1,128})")
 # Where other databases end a text or a comment elsewhere than SQL Server, whose rules readonly.py knows: an input could then stand inside one
 _UNSURE = re.compile(r"""(?s)\\|//|\$\w*\$|\[[^\[\]'"]*['"]|/\*(?:(?!\*/|/\*).)*/\*""")
+# For a password or key in a query (_sql_secret): NAME=VALUE, a VALUE that is only an input, the comments, texts and quoted names, and a column compared with a text
+_SQL_PAIR = re.compile(rf"(?im)(?<![\w-])({address._SECRET})[\"'\]]?\s*=\s*((?:{address._WRAPPED})?[^\n;]*)")
+_SQL_PLACE = re.compile(rf"(?i)(?:\{{[a-z][a-z0-9_]{{0,39}}\}}|@@?[A-Za-z_][A-Za-z0-9_]*|(?:[\w\[\]\"]+\.)+[\[\"]?{address._SECRET}[\]\"]?)(?:\s+(?:and|or)\b|\s*$)")
+_SQL_PART = re.compile(r"""(?s)/\*(?P<cbody>(?:(?!\*/).)*)(?:\*/|$)|(?P<line>(?:--|//)[^\n]*(?:\n[^\S\n]*(?:--|//)[^\n]*)*)|(?P<text>(?:(?<![A-Za-z0-9_])[NnEe])?'(?P<sbody>(?:[^']|'')*)(?:'|$)|\$\$(?P<dbody>(?:(?!\$\$).)*)(?:\$\$|$))|(?P<name>"(?P<qbody>(?:[^"]|"")*)(?:"|$)|\[(?P<bbody>(?:[^\]]|\]\])*)(?:\]|$))""")
+_SQL_LOGIN = r"(?:[\w-]*(?:password|passwd|passphrase)|pwd)"  # not every _SECRET: a column such as account_key or token is often compared with a text
+_SQL_EQ = re.compile(rf"(?i)(?:(?<![\w-]){_SQL_LOGIN}[\"'\]]?\s*=\s*'x'|'x'\s*=\s*(?:[\w.\[\]\"]*\.)?[\"'\[]?{_SQL_LOGIN}(?![\w-]))")
 _DEVICE = r"(?i:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)"
 STEPS_IN_ALL, SAID = 300, 700
 Shape = Callable[[object, str], None]
@@ -188,6 +194,31 @@ def _source(x: object, at: str) -> None:
         raise Bad(at, "a file, a database with sql, or another table belongs here, and only one of them.")
     {"file": _object({"file": _file}), "table": _object({"table": _name}), "database": _object({
         "database": _database, "sql": _list(_text(4000, 0, lines=True), 1, 2000, False)})}[kinds[0]](x, at)
+    if kinds[0] == "database" and _sql_secret(x["sql"]):
+        raise Bad(at, "the query holds a password or key.")
+
+
+def _sql_secret(sql: list[str]) -> bool:
+    """Whether a query holds a password or key in a comment, text, quoted name or URL, before SELECT/WITH, or as password = 'text'."""
+    def paired(s: str) -> bool:
+        values = [m[2].strip() for m in _SQL_PAIR.finditer(s)]
+        return any(re.search(r"[^\W_]", address._bare(v)) and not _SQL_PLACE.match(v) for v in values)  # password=% only looks for one
+
+    if address.without_password(". " + " ".join(sql))[1]:
+        return True
+    whole, pos, code = "\n".join(sql), 0, []
+    for m in _SQL_PART.finditer(whole):
+        code.append(whole[pos : m.start()])
+        pos = m.end()
+        kind = next(k for k in ("line", "cbody", "dbody", "sbody", "qbody", "bbody") if m[k] is not None)
+        body = re.sub(r"(?m)^[^\S\n]*(?:--|//)", "", m[0]) if kind == "line" else m[kind]
+        if mark := {"sbody": "'", "qbody": '"', "bbody": "]"}.get(kind):
+            body = body.replace(mark * 2, mark)
+        if paired(body):
+            return True
+        code.append(("'x'" if body else "''") if m["text"] is not None else m[0] if m["name"] is not None else " ")
+    text = "".join([*code, whole[pos:]])
+    return paired(re.split(r"(?i)\b(?:select|with)\b", text, maxsplit=1)[0]) or bool(_SQL_EQ.search(text))
 
 
 def _input(x: dict) -> Shape:
@@ -238,7 +269,7 @@ def plain(x: object, at: str = "", deep: int = 0, secrets_too: bool = True) -> N
             raise Bad(at, f"this text is too long, at most {formula.LONG:,} characters.")
         if odd := next((c for c in x if c not in "\t\n\u200c\u200d" and unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co", "Zl", "Zp")), ""):
             raise Bad(at, f"the character U+{ord(odd):04X} can't stand in a mentat file.")
-        if secrets_too and not re.search(r"/from/sql/[0-9]+$", at) and address.without_password(x)[1]:  # _query looks at a query
+        if secrets_too and not re.fullmatch(r"tables/[^/]+/from/sql/[0-9]+", at) and address.without_password(x)[1]:  # _source looks at a query
             raise Bad(at, "this looks like a password or key, and a mentat file never holds one. mentat asks for the sign-in itself.")
     elif isinstance(x, dict):
         for k, v in x.items():
@@ -415,8 +446,6 @@ class Walk:
     def _query(self, at: str, source: dict) -> None:
         """Each input has to be a value of its own there, as inputs.py will bind it. For SQL Server the whole query is checked already here."""
         sql, whole = source["sql"], "\n".join(source["sql"])
-        if address.without_password("." + " ".join(sql))[1]:
-            raise Bad(at, "the query holds a password or key.")
         for i in range(len(sql)):
             self._marks(at, sql, i, now=True)
         bound, asked = MARK.sub(r"@\1", whole), [f"@{n}" for n in MARK.findall(whole)]

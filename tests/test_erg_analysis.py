@@ -167,6 +167,44 @@ def test_what_only_looks_odd_passes(path, value):
     check(f)
 
 
+def test_a_password_in_a_query_is_refused(tmp_path):
+    base = A["tables"]["yield"]["from"]["sql"]
+    for sql in (["/* Password='' ; Pwd=hunter2 */", *base], ["-- Server=fab;Password=hunter2", *base]):
+        f = put(A, SQL, sql)
+        with pytest.raises(Bad, match="password"):
+            check(f)
+        with pytest.raises(Bad, match="password"):
+            analysis.shape(f)
+        with pytest.raises(Bad, match="password"):
+            write(tmp_path / "bad.mentat", f)
+    assert not (tmp_path / "bad.mentat").exists()
+
+
+def test_honest_queries_naming_passwords_pass():
+    base = A["tables"]["yield"]["from"]["sql"]
+    good = [
+        ["SELECT pwd, password, a.pwd AS p FROM wafers a WHERE finished BETWEEN {from} AND {to} GROUP BY pwd, password ORDER BY password"],
+        ["SELECT tool FROM wafers WHERE finished < {to} AND password = {from}"],
+        ["SELECT tool FROM wafers WHERE finished BETWEEN {from} AND {to} AND password = @@spid"],
+        ["SELECT tool FROM wafers WHERE finished BETWEEN {from} AND {to} AND password IS NULL AND pwd IS NOT NULL"],
+        ["-- password", *base], ["/* password */", *base], ["-- check password column", "-- password IS NULL means empty", *base], ["/* never store a password in this query */", *base],
+        ["SELECT tool, IIF((pwd) = 1, 1, 0) AS flag FROM wafers a JOIN other b ON a.password = b.password WHERE finished BETWEEN {from} AND {to} AND pwd = 0 AND password = '' AND password <> ''"],
+        ["SELECT tool FROM wafers WHERE finished BETWEEN {from} AND {to} AND CHARINDEX('Password=', note) > 0 AND kind = 'password'"],
+        ["SELECT tool FROM wafers WHERE finished BETWEEN {from} AND {to} AND password_status = 'expired' AND token_count = 5"],
+        *[["SELECT tool FROM wafers WHERE finished BETWEEN {from} AND {to} AND " + x] for x in (
+            "token = 'ABC'", "'ABC' = lot_token", "d.account_key = 'A-100'", "rf_pwd = 'HIGH'", "url LIKE '%access_token=%'", "note <> REPLACE(note, 'password=', 'password=***')")],
+        ["-- join on a.token = b.token", *base], ["/* f.account_key = d.account_key AND a.x = b.x */", *base], ["-- password = b.password", *base],
+        ["-- Password=", *base], ["/* Password= */", *base], ["-- WHERE password = @x", *base], ["/* WHERE password = @x */", *base]]
+    for sql in good:
+        check(put(A, SQL, sql))
+    for sql in (["-- WHERE password = {x}", *base], ["/* WHERE password = {x} */", *base], ["-- WHERE password = {x} AND active = 1", *base]):
+        assert not analysis._sql_secret(sql)
+    with pytest.raises(Bad) as e:
+        check(put(A, SQL, ["SELECT tool FROM wafers WHERE finished BETWEEN {from} AND {to} AND password = @x"]))
+    assert "no other @name" in str(e.value) and "password" not in str(e.value)
+    assert not analysis._sql_secret(["SELECT tool FROM wafers WHERE password = @x"])
+
+
 def test_a_long_refusal_is_cut():
     with pytest.raises(Bad) as e:
         check(put(A, STEPS, ADD(f"[{'x' * 15_000}]")))
