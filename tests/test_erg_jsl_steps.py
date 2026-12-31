@@ -358,3 +358,36 @@ def test_a_month_makes_its_column_a_time():
     assert not chain.open and chain.tables["lots"]["steps"][0]["as"] == "days([a], [b]) * 86400"
     assert found.tables["lots"]["expect"]["in"]["kind"] == "time" and not found.open
     assert read(OPEN + 'dt << New Column( "x", Formula( :out * 2 ) ); dt << New Column( "m", Formula( Month( :a, 1 ) ) );').unread
+
+
+def _lined(axis: str, *lines: tuple, chart: str = "Graph Builder( Variables( X( :tool ), Y( :nm ) ), Elements( Points( X, Y ) )") -> str:
+    refs = ", ".join(f'Add Ref Line( {at}, "Solid", "Red", "{label}", 1 )' for at, label in lines)
+    return f'dt << {chart}, SendToReport( Dispatch( {axis}, ScaleBox, {{Min( 0 ), {refs}}} ) ) );'
+
+
+GRAPH, ONEWAY = '{}, "nm"', "Oneway( Y( :nm ), X( :tool )"
+
+
+@pytest.mark.parametrize(("does", "limits"), [
+    (_lined(GRAPH, (5, "LSL 5"), (-1.5, "x")), {"low": 5}), (_lined(GRAPH, ("lo", "LSL"), ("lo + 4", "USL"), (7, "Target")), {"low": 5, "high": 9, "target": 7}),
+    (_lined(GRAPH, (5, "L_LSL-5"), (9, "L_USL 9 nm")), {"low": 5, "high": 9}), (_lined('{"Oneway Analysis"}, "2"', (-5, "Upper Spec Limit"), chart=ONEWAY), {"high": -5}),
+    (_lined('{"nm"}, "1"', (5, "LSL"), chart="Distribution( Continuous Distribution( Column( :nm ) )"), {"low": 5}),
+    (_lined(GRAPH, (5, "LSL")) + _lined('{"x"}, "2"', (5, "LSL"), (9, "USL"), chart=ONEWAY), {"low": 5, "high": 9})])
+def test_labeled_lines_become_limits(does, limits):
+    found = read("lo = 5; " + OPEN + does)
+    assert found.limits == {"lots": {"nm": limits}} and not found.unread
+
+
+@pytest.mark.parametrize(("does", "why"), [
+    (_lined(GRAPH, (5, "LCL"), (9, "UCL 9")), "The line at 9 called UCL 9: only one called LSL"), (_lined(GRAPH, (5, "")), "The line at 5: only"),
+    (_lined(GRAPH, (5, "LSL to USL")), "only one called"), (_lined(GRAPH, (5, "Pulsl")), "only one called"),
+    (_lined(GRAPH, ("Col Mean( :nm )", "LSL")), "only known when the script runs"), (_lined('{}, "tool"', (5, "LSL")), "which column's axis"),
+    (_lined(GRAPH, (5, "LSL"), chart="Bivariate( Y( :nm ), X( :temp )"), "which column's axis"),
+    (_lined(GRAPH, (5, "LSL")).replace("ScaleBox", "ScaleBox( 2 )"), "which column's axis"), (_lined(GRAPH, (5, "LSL")).replace("Y( :nm )", "Y( :nm ), Y( :temp, Position( 1 ) )"), "which column's axis"),
+    (_lined(GRAPH, (5, "LSL"), chart='Graph Builder( Variables( X( :tool ), Y( :nm ) ), Elements( Bar( X, Y, Summary Statistic( "Sum" ) ) )'), "no single values"),
+    (_lined(GRAPH, (5, "Large LSL"), (6, "Small LSL")), "draws several for nm"), (_lined(GRAPH, (5, "LSL")) + _lined(GRAPH, (6, "LSL")), "draws several for nm"),
+    (_lined(GRAPH, (5, "Large LSL"), (6, "Small USL")), "belong to different things"), (_lined(GRAPH, (9, "LSL"), (6, "USL")), "in their order"),
+    (_lined(GRAPH, (5, "LSL")).replace("SendTo", 'Where( :tool == "T1" ), SendTo') + "dt << Distribution( Column( :nm ) );", "show different rows")])
+def test_lines_that_are_no_sure_limits_are_named(does, why):
+    found = read(OPEN + does)
+    assert not found.limits and any(why in s for s in found.left_out) and found.charts and not found.unread

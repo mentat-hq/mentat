@@ -1,7 +1,9 @@
 """The part of jslread.py that turns the charts of a JMP script into mentat's own (erg/spec.py)."""
 from __future__ import annotations
 
-from .jsl import Node
+import re
+
+from .jsl import Node, key
 from .jslbase import LOOK, No, Tab, slug
 from .jslsteps import Steps
 
@@ -14,10 +16,16 @@ PLATFORMS = {"graphbuilder", "distribution", "oneway", "bivariate", "paretoplot"
 NO_CHART = {"controlchart", "controlchartbuilder", "runchart", "fitmodel", "tabulate", "contingency", "chart", "overlayplot", "multivariate", "contourplot", "surfaceplot",
             "scatterplotmatrix", "partition", "cellplot", "bubbleplot", "processcapability", "capability", "timeseries", "neural", "logistic", "matchedpairs", "scatterplot3d",
             "principalcomponents", "hierarchicalcluster", "kmeanscluster", "discriminant", "nonlinear", "lifedistribution", "ternaryplot", "parallelplot", "treemap"}
+# What the label of a line says it is. UCL and LCL come from the readings themselves, so they are no limits of the file
+LIMITS = {"low": "lsl|lower spec|low spec|min spec|spec min", "high": "usl|upper spec|high spec|max spec|spec max", "target": "target"}
 
 
 class Charts(Steps):
     charts = PLATFORMS | NO_CHART
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.drawn: list[dict] = []  # each line at a limit: table, column, which, value, whose, where, line
 
     def _drawn(self, node: Node, parts: list[Node]) -> object:
         return self.chart(self.now(), node)
@@ -93,8 +101,74 @@ class Charts(Steps):
             self.put(self.found.charts, name, {"title": title if title and len(made) == 1 else told, "table": tab.name, "chart": {**d, **({"where": rows} if rows else {})}})
         self.hang(tab.name)
         if before < len(self.found.charts) and any(p.calls("sendtoreport") for p in parts):
-            self.leave("Colors, sizes, axis settings and lines that the script adds to its charts")
+            self.leave("Colors, sizes, axis settings and drawings that the script adds to its charts")
+        for p in parts:
+            if p.calls("sendtoreport"):
+                self._lines(tab, node, p, made, rows)
         return LOOK
+
+    def _lines(self, tab: Tab, node: Node, sent: Node, made: list[dict], rows: list) -> None:
+        """Lines at a value, such as Dispatch( {}, "nm", ScaleBox, {Add Ref Line( 5, "Solid", "Red", "LSL" )} )."""
+        axes = {id(n): self._axis(tab, node, d, made) for d in sent.parts if d.calls("dispatch") and len(d.parts) == 4 for n in d.parts[3].all()}
+        for n in sent.all():
+            if n.calls("addrefrange"):
+                self.leave(f"A shaded range on a chart: {self.script.source(n, 80)}")
+            if not n.calls("addrefline"):
+                continue
+            try:
+                value, label = self.value(n.parts[0]) if n.parts else None, self.plain(n.parts[3]) if len(n.parts) > 3 else ""
+            except No:
+                value = None
+            if type(value) not in (int, float):
+                self.leave(f"A line on a chart, whose place or label is only known when the script runs: {self.script.source(n, 80)}")
+                continue
+            said, column = f"The line at {value:g}" + (f" called {label}" if label else ""), axes.get(id(n), "")
+            which = [k for k, words in LIMITS.items() if re.search(rf"(?i)(?<![^\W\d_])(?:{words})(?![^\W\d_])", label)]
+            if len(which) != 1:
+                self.leave(f"{said}: only one called LSL, USL or target becomes a limit")
+            elif not column:
+                self.leave(f"{said}: which column's axis it stands on isn't known, or that axis shows no single values")
+            else:
+                whose = re.sub(rf"(?i){LIMITS[which[0]]}|limit", " ", re.sub(r"[-+]?\d[\d.,]*\s*\w{0,3}\s*$", "", label))
+                self.add(self.drawn, {"table": tab.name, "column": column, "which": which[0], "value": value, "whose": " ".join(re.findall(r"\w+", whose.replace("_", " ").lower())),
+                                      "where": rows, "said": said, "line": self.script.line(n)})
+
+    def _axis(self, tab: Tab, node: Node, sent: Node, made: list[dict]) -> str:
+        """The column on the axis that a Dispatch means, or "" if that isn't sure or the axis shows no readings of it."""
+        path, name, box, _ = sent.parts
+        shown = {d["y"] for d in made if "y" in d and d.get("stat") not in ("sum", "count")}
+        if box.kind != "name" or box.key != "scalebox":
+            return ""
+        if node.key in ("oneway", "variabilitychart"):  # its other axis has groups
+            return shown.pop() if len(shown) == 1 else ""
+        if node.key == "graphbuilder":
+            shared = any(p.calls("y") and any(q.calls("position") for q in p.parts) for v in node.parts if v.calls("variables") for p in v.parts)
+            said = name.said if path.kind == "list" and not path.parts and not shared else ""
+        else:
+            said = path.parts[0].said if node.key == "distribution" and path.kind == "list" and len(path.parts) == 1 else ""
+        return column if (column := self.cols[tab.name].get(key(said), "")) in shown else ""
+
+    def _finish(self) -> None:
+        super()._finish()
+        for table, column in dict.fromkeys((d["table"], d["column"]) for d in self.drawn):
+            lines = [d for d in self.drawn if (d["table"], d["column"]) == (table, column)]
+            limits = {d["which"]: d["value"] for d in lines}
+            of = [c["chart"].get("where", []) for c in self.found.charts.values() if c["table"] == table and c["chart"].get("y") == column]
+            why = ""
+            if any(limits[d["which"]] != d["value"] for d in lines):
+                why = f"the script draws several for {self._label(Tab(table), column)}, and a mentat file has one low, one target and one high"
+            elif len({d["whose"] for d in lines if d["which"] != "target"}) > 1:
+                why = "the low and the high one belong to different things"
+            elif any(d["where"] != where for d in lines for where in of):
+                why = f"the charts of {self._label(Tab(table), column)} show different rows, and a limit counts for all of them"
+            elif (order := [limits[k] for k in ("low", "target", "high") if k in limits]) != sorted(order):
+                why = "low, target and high aren't in their order"
+            if not why:
+                self.found.limits.setdefault(table, {})[column] = limits
+                continue
+            for d in lines:
+                self.at = d["line"]
+                self.leave(f"{d['said']}: {why}")
 
     def both(self, tab: Tab, columns: list[str]) -> str:
         """One column for groups inside groups, such as "P1 / ETCH02". A step makes it, once for each set of columns."""

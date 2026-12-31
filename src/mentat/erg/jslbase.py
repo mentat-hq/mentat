@@ -31,6 +31,7 @@ class Found:
     tables: dict[str, dict] = field(default_factory=dict)
     links: dict[str, dict] = field(default_factory=dict)
     filters: list[dict] = field(default_factory=list)
+    limits: dict[str, dict] = field(default_factory=dict)  # by table and column: low, high, target
     charts: dict[str, dict] = field(default_factory=dict)
     menu: list[dict] = field(default_factory=list)  # buttons that only start another script: name, file
     sources: dict[str, dict] = field(default_factory=dict)  # by table, what the script says of its database: kind, dsn, server, database, warehouse, ...
