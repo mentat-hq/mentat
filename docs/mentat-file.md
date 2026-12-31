@@ -132,6 +132,16 @@ As from Snowflake: one checked SELECT a table, its inputs bound, rows in a Parqu
 - **Time zones:** `datetime` and `datetime2` have none, so name one in `expect` where it is compared with Snowflake's times. A day against `datetimeoffset` begins at midnight UTC.
 - 1 million rows of 5 columns take about 23 s as a database user, with under 100 MB in the reader (`tests/sqlserver_check.py`).
 
+## Snowflake and SQL Server in one file
+
+- **Each table names its own database,** and a table made from another one joins them by a link: `tests/fixtures/analysis/two-databases.mentat` puts the etcher's runs from
+  SQL Server beside the thickness from Snowflake. DuckDB joins the two files on this computer, so neither server sees the other's rows.
+- **The keys are often written differently.** `"ignore": ["case", "spaces"]` in the link finds `l00012` and ` L00012`. Under the charts it says how many rows found no partner.
+- **Signing in:** a terminal asks for each database in turn. In WSL a no to the Windows sign-in is followed by the question for a database user. `--role`, `--warehouse`, `--schema`, `--company` and `--key-file` go to the one Snowflake database, `--windows` to the one SQL Server,
+  and `--user` is refused, since it could be for either.
+- **One database down:** the charts that need only the other still come.
+- `tests/two_databases_check.py` tries it on a real SQL Server and Snowflake's stand-in.
+
 ## Two hashes
 
 - **`meaning`** is what trust in a file hangs on. The file's name, titles, labels, pages and the order of filters aren't in it. The names of

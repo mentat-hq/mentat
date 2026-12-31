@@ -118,7 +118,7 @@ def analysis(where, account):
         return code, out.getvalue(), err.getvalue()
     kept = folder / "own/mentat/databases.json"
     code, _, err = go("n\n")
-    say(code == 2 and "FROM lots" in err and "didn't sign in" in err and not kept.exists(), "mentat run: without a yes nobody signs in", err[-300:])
+    say(code == 2 and "FROM lots" in err and "Nobody signed in" in err and not kept.exists(), "mentat run: without a yes nobody signs in", err[-300:])
     start = time.monotonic()
     code, out, err = go("y\ny\n")
     _, [[want, mean]], _ = rows(where, "SELECT COUNT(*) n, AVG(IIF(ok = 1, dose, NULL)) m FROM lots WHERE made >= '19900101'")

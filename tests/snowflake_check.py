@@ -2,6 +2,7 @@
 Made-up data, no account. It can't show what a real account allows, or how it takes the query. Run by .github/workflows/snowflake.yml.
 
   PYTHONPATH=src uv run --with 'fakesnow[server]==0.15.1' python tests/snowflake_check.py"""
+import contextlib
 import datetime
 import gzip
 import http.server
@@ -9,6 +10,7 @@ import io
 import json
 import logging
 import os
+import shutil
 import ssl
 import subprocess
 import sys
@@ -31,7 +33,7 @@ from mentat.erg.address import Address
 from mentat.erg.readonly import ReadError
 from mentat.erg.snowflake import Login, PageNeeded
 
-HERE, failed, logins, pieces, asked = Path(tempfile.mkdtemp()), [], [], [], []
+HERE, failed, logins, pieces, asked, pages, fake = Path(tempfile.mkdtemp()), [], [], [], [], [], {}
 PIECE, MANY = 1_000_003, 20
 BIG = f"SELECT SEQ4()::number(9,0) id, UNIFORM(0::float, 1::float, RANDOM()) y, 'L' || (SEQ4() % 997) lot, '2026-01-01'::timestamp_ntz at FROM TABLE(GENERATOR(ROWCOUNT => {PIECE}))"
 FAB, TO = Address("snowflake", "fakesnow", "FAB"), HERE / "rows.parquet"
@@ -228,8 +230,9 @@ def main():
     say(not list(Path.home().glob(".cache/snowflake/credential*")), "nothing in the driver's own file")
 
 
-if __name__ == "__main__":
-    pages = []
+@contextlib.contextmanager
+def standing(*setup):
+    """The stand-in, with mentat's own folder and driver away from those of who runs this. `setup`: SQL of its owner."""
     certificate()
     os.environ["XDG_DATA_HOME"] = str(HERE / "own")
     keep._store = lambda *a, **k: None  # never the store of who runs this
@@ -247,10 +250,20 @@ if __name__ == "__main__":
     snowflake._Helper.start = locally
     snowflake.install(print)
     logging.disable(logging.INFO)
-    with fakesnow.server() as fake:
-        with snowflake_connector.connect(**fake) as owner:
-            for sql in ("CREATE DATABASE FAB", 'CREATE DATABASE "my db"', 'CREATE SCHEMA "my db".PILOT'):
+    with fakesnow.server() as found:
+        fake.update(found)
+        with snowflake_connector.connect(**found) as owner:
+            for sql in ("CREATE DATABASE FAB", *setup):
                 owner.cursor().execute(sql)
+        try:
+            yield
+        finally:
+            snowflake.sign_off()
+            shutil.rmtree(HERE, ignore_errors=True)  # the driver alone has 250 MB
+
+
+if __name__ == "__main__":
+    with standing('CREATE DATABASE "my db"', 'CREATE SCHEMA "my db".PILOT'):
         main()
     print(f"{len(failed)} failed" if failed else "all passed")
     sys.exit(bool(failed))

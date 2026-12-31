@@ -1,10 +1,11 @@
 name: SQL Server
 
-# `mentat run` on a real SQL Server in a container, as a database user (tests/sqlserver_check.py). Made-up data. Not a required check: only when that code changes,
+# `mentat run` on a real SQL Server in a container, as a database user (tests/sqlserver_check.py), then a file that joins it with Snowflake, whose server is
+# a stand-in (tests/two_databases_check.py). Made-up data. Not a required check: only when that code changes,
 # or by hand. The Windows sign-in is in wsl-sql.yml.
 on:
   pull_request:
-    paths: ["src/mentat/erg/sql*.py", "src/mentat/erg/fetched.py", "src/mentat/erg/run*.py", "src/mentat/erg/keep.py", "src/mentat/erg/inputs.py", "src/mentat/erg/readonly.py", "tests/sqlserver_check.py", ".github/workflows/sqlserver.yml"]
+    paths: ["src/mentat/erg/sql*.py", "src/mentat/erg/fetched.py", "src/mentat/erg/run*.py", "src/mentat/erg/keep.py", "src/mentat/erg/inputs.py", "src/mentat/erg/readonly.py", "tests/sqlserver_check.py", "tests/snowflake_check.py", "tests/two_databases_check.py", "tests/fixtures/analysis/two-databases.mentat", ".github/workflows/sqlserver.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -36,3 +37,4 @@ jobs:
           docker logs --tail 30 sql
           exit 1
       - run: PYTHONPATH=src uv run python tests/sqlserver_check.py localhost,14333
+      - run: PYTHONPATH=src uv run --with 'fakesnow[server]==0.15.1' python tests/two_databases_check.py localhost,14333

@@ -218,7 +218,26 @@ def test_a_file_that_is_missing_or_names_two_databases(server, tmp_path, capsys)
     two["tables"]["s"] = json.loads(json.dumps(two["tables"]["r"])) | {"from": {"database": "snowflake/other/fab", "sql": ["SELECT made, tool, nm FROM r"]}}
     (tmp_path / "two.mentat").write_text(json.dumps(two))
     assert cli.main(["run", str(tmp_path / "two.mentat"), "--user", "QC"]) == 2
-    assert "reads 2 databases" in capsys.readouterr().err and not server.asked
+    assert "2 databases that --user could be for" in capsys.readouterr().err and not server.asked
+    assert cli.main(["run", str(tmp_path / "two.mentat")]) == 2 and "run this in a terminal" in capsys.readouterr().err
+    assert cli.main(["run", str(tmp_path / "two.mentat"), "--role", "READER"]) == 2 and "Give it with a file that reads only that one" in capsys.readouterr().err
+    assert cli.main(["run", str(tmp_path / "t.mentat"), "--windows"]) == 2 and "--windows is for a SQL Server, and this file reads none" in capsys.readouterr().err
+
+
+def test_a_terminal_asks_for_the_user_name(server, tmp_path, monkeypatch, capsys):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    def go(typed, *words):
+        monkeypatch.setattr(sys, "stdin", Terminal(typed))
+        monkeypatch.setattr(sys, "stderr", screen := Terminal())
+        return cli.main(["run", str(tmp_path / "t.mentat"), *words]), screen.getvalue()
+    code, said = go("\n", "--role", "READER")
+    assert code == 2 and "FROM r" in said and "didn't say who" in said and not server.asked
+    assert go("n\n")[0] == go("Yes\n")[0] == 2 and not server.asked  # an answer to another question is no name
+    assert go(" QC \n", "--role", "READER")[0] == 0 and server.asked[-1][1] == snowflake.Login("QC", role="READER")
+    assert go("", "--again")[0] == 0 and server.asked[-1][1].user == "QC"
 
 
 def test_the_page_opens_once_and_only_in_a_terminal(server, tmp_path, monkeypatch):

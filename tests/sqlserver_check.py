@@ -10,6 +10,7 @@ import os
 import re
 import resource
 import secrets
+import shutil
 import statistics
 import sys
 import tempfile
@@ -85,7 +86,7 @@ def real(where, accepted, alone):
          "charts": {"trend": {"title": "Trend", "table": "r", "chart": {"chart": "line", "x": "made", "y": "nm", "per": "day"}}, "box": {"title": "By tool", "table": "r", "chart": {"chart": "compare", "y": "nm", "group": "tool"}}}}
     (HERE / "t.mentat").write_text(json.dumps(f))
     code, _, err, _ = mentat()
-    say(code == 2 and "add --user" in err and "FROM lots" in err, "nobody signs in unasked, and the query is shown", err[-300:])
+    say(code == 2 and "type your user name" in err and "FROM lots" in err, "nobody signs in unasked, and the query is shown", err[-300:])
     code, _, err, _ = mentat("--user", "reader", terminal=False)
     say(code == 2 and "needs the password" in err, "without a terminal no password is asked")
     code, _, err, _ = mentat("--user", "reader", password=SECRET, answers="n\n")
@@ -163,6 +164,9 @@ if __name__ == "__main__":
     logging.getLogger("pytds").setLevel(logging.CRITICAL)
     os.environ["XDG_DATA_HOME"] = str(HERE / "own")
     keep._store = lambda *a, **k: None  # never the store of who runs this
-    main(sys.argv[1])
+    try:
+        main(sys.argv[1])
+    finally:
+        shutil.rmtree(HERE, ignore_errors=True)
     print(f"{len(failed)} failed" if failed else "all passed")
     sys.exit(bool(failed))
