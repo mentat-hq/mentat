@@ -27,6 +27,9 @@ search, `/wafer` and `mentat chart` take one like a CSV.
 - **Inputs:** what a person types or picks stands in the query as `{name}`, to be bound later. A day counted from today becomes an input too.
 - **Asks instead of guessing** (`open`): for example which server is behind an ODBC source, or a piece of a query that is only made while the script runs.
 - **Lists what it didn't understand** (`unread`), with line and reason. A variable, table or column that it may have changed counts as unknown from then on.
+- **Refuses what could give a wrong result:** a chart with a frequency or weight column (but a Pareto plot's frequency), a second `Exclude` without a `1`,
+  since that can bring rows back, a new table made from one with excluded rows, except a summary, and any option of a table step that it doesn't know.
+- **A filter that starts with some rows** (`Where` in a Data Filter) is asked about, because JMP may only select them or take the others out of every chart.
 - **Passwords** go first (`scrub.py`), and who signs in is told apart (`sign_in`), never as a part of the analysis.
 - **Common commands only.** The line numbers count in the text without passwords, so they can be off below a longer comment that held one.
 

@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import chart, columns, data, duck, spec
+from . import chart, columns, data, duck, fetched, spec
 from .analysis import DATE, Bad, _digest, _is_day, needs, shape, table_hashes
 from .formula import MARK, near
 from .steps import STOP, ZONED, Steps, clock, view
@@ -91,7 +91,7 @@ def _ago(said: str, today: datetime.date, at: str) -> str:
 Source = tuple[object, Callable[[], data.Table]]
 
 
-def _file(run: Run, source: dict, values: dict[str, object], at: str) -> Source:
+def _file(run: Run, source: dict, plan: Steps, at: str) -> Source:
     path = run.folder / source["file"]
     try:
         was = path.stat()
@@ -100,10 +100,10 @@ def _file(run: Run, source: dict, values: dict[str, object], at: str) -> Source:
     return [data.FORMAT, str(path.resolve()), was.st_size, was.st_mtime_ns], lambda: data.table(path, run.home, run.stopped, run.say)
 
 
-SOURCES: dict[str, Callable[[Run, dict, dict[str, object], str], Source]] = {"file": _file}
+SOURCES: dict[str, Callable[[Run, dict, Steps, str], Source]] = {"file": _file, "database": fetched.source}
 
 
-def _expected(at: str, t: dict, got: data.Table, zone: str, ask: Callable) -> tuple[str, dict[str, str], list[str]]:
+def _expected(at: str, t: dict, name: str, got: data.Table, zone: str, ask: Callable) -> tuple[str, dict[str, str], list[str]]:
     """The source's columns under the file's names and as what the file says they are, or Bad with all that doesn't fit; which column of the source each is, and notes."""
     wrong, picked, sql, ends, clocks, low = [], {}, {}, {}, {}, {c.lower(): c for c in got.columns}
     for c, e in t["expect"].items():
@@ -132,7 +132,7 @@ def _expected(at: str, t: dict, got: data.Table, zone: str, ask: Callable) -> tu
                 wrong.append(f"{c} goes from {chart.num(float(least))} to {chart.num(float(most))}, and {int(n):,} of its values aren't " + " and ".join(
                     f"{say} {e[k]:g}" for k, say in (("min", "at least"), ("max", "at most")) if k in e) + ".")
     if wrong:
-        raise Bad(at, f"{Path(got.source).name} isn't what this file expects: " + " ".join(wrong[:5]) + (f" And {len(wrong) - 5} more." if len(wrong) > 5 else ""))
+        raise Bad(at, f"{name} isn't what this file expects: " + " ".join(wrong[:5]) + (f" And {len(wrong) - 5} more." if len(wrong) > 5 else ""))
     back = {source: c for c, source in picked.items()}
     notes = [n for n in got.notes if ": " not in n] + [f"{back[n.split(': ')[0]]}: {n.split(': ', 1)[1]}" for n in got.notes if n.split(": ")[0] in back]
     odd = ask(f"SELECT {', '.join(clocks.values())} FROM {got.rows_sql}", got.files)[0][0] if clocks else {}
@@ -176,15 +176,18 @@ def _unit(said: str) -> str:
 
 # ---- the run ----
 class Run:
-    """Runs one mentat file as often as it changes. `folder` is where it lies, with its data files; `home` keeps the tables, as for data.table."""
+    """Runs one mentat file as often as it changes. `folder` is where it lies, with its data files; `home` keeps the tables, as for data.table. `ways`: who signs in to a database."""
 
-    def __init__(self, folder: Path, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, say: Callable[[str], None] = lambda text: None):
-        self.folder, self.home, self.stopped, self.say = Path(folder), home, stopped, say
+    def __init__(self, folder: Path, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, say: Callable[[str], None] = lambda text: None,
+                 ways: fetched.Ways | None = None):
+        self.folder, self.home, self.stopped, self.say, self.ways = Path(folder), home, stopped, say, ways or fetched.Ways()
         self.kept: dict[str, chart.Answer] = {}
+        self.fetched: set[str] = set()  # queries that this run has asked already
 
     def go(self, f: dict, given: Mapping[str, object] | None = None, charts: Iterable[str] | None = None, picture: bool = False, today: datetime.date | None = None) -> Result:
         """`given`: inputs that the person filled in. `charts`: only these, such as one page's, with the tables they need; else all. Bad if nothing can run."""
         shape(f)
+        self.fetched.clear()
         if f.get("open"):
             raise Bad("open", f"these questions have to be answered first: {' '.join(f['open'])}")
         values = filled_in(f, given, today)
@@ -224,18 +227,17 @@ class Run:
         if work.unfit:
             raise Bad(at, work.unfit)
         kind = next(iter(t["from"].keys() - {"sql"}))
-        if kind not in ("table", *SOURCES):
-            raise Bad(at, "mentat can't read a database for a mentat file yet.")
-        state, read = SOURCES[kind](self, t["from"], plan.values, at) if kind in SOURCES else (None, None)
+        state, read = SOURCES[kind](self, t["from"], plan, at) if kind in SOURCES else (None, None)
         keys[n] = _digest([FORMAT, duck.VERSION, hashes[n], state, {x: keys[x] for x in others}])
 
         def make(tmp: Path, to: Path, ask: Callable) -> dict:
             out.made.append(n)
-            files, before, said = [o.files[0] for o in others.values()], {}, []
+            files, before, said, when = [o.files[0] for o in others.values()], {}, [], 0
             if read:
                 got = read()
-                rows, picked, said = _expected(at, t, got, plan.zone, ask)
+                rows, picked, said = _expected(at, t, t["from"][kind], got, plan.zone, ask)
                 files += got.files
+                when = got.read
                 before = {(n, "", c): got.columns[source] for c, source in picked.items()}
             else:
                 rows = f"SELECT * FROM {view(t['from']['table'])}"
@@ -249,8 +251,8 @@ class Run:
                     raise
                 raise Bad(f"{at}/steps/{m[1]}", plan.stopped(n, m[1], int(m[2]))) from None
             said += [s for rows in found for row in rows if "step" in row and (s := plan.told(n, row))]
-            return _about(f, n, plan, to, before, ask) | {"said": said}
-        out.tables[n] = data.once(keys[n], f"{f['id']}/{n}", make, self.home, self.stopped, self.say, VERSIONS)
+            return _about(f, n, plan, to, before, ask) | {"said": said, "read": when}
+        out.tables[n] = data.once(keys[n], f"{f['id']}/{n}", make, self.home, self.stopped, self.say, fetched.VERSIONS if any("database" in f["tables"][x]["from"] for x in _from(f, n)) else VERSIONS)
         out.said[n] = out.tables[n].said
 
     def _chart(self, f: dict, n: str, plan: Steps, keys: dict[str, str], out: Result, picture: bool) -> None:
@@ -258,7 +260,7 @@ class Run:
         name, d, table = c["table"], dict(c["chart"]), out.tables[c["table"]]
         shown = {i["name"]: i["empty"] if out.values[i["name"]] is None else str(out.values[i["name"]]) for i in f.get("inputs", [])}
         out.titles[n] = MARK.sub(lambda m: shown[m[1]], c["title"])
-        out.under[n] = _under(f, n, plan, table, shown)
+        out.under[n] = _under(f, n, plan, out.tables, shown)
         if "where" in d:
             d["where"] = [[k, op, v] for k, op, of in d["where"] if (v := plan.filled(of)) is not None]
         limit = f.get("limits", {}).get(name, {}).get(d.get("y"), {})
@@ -307,10 +309,11 @@ def _about(f: dict, n: str, plan: Steps, file: Path, before: dict, ask: Callable
     return about | {"direct": False}
 
 
-def _under(f: dict, n: str, plan: Steps, table: data.Table, shown: dict[str, str]) -> str:
+def _under(f: dict, n: str, plan: Steps, tables: dict[str, data.Table], shown: dict[str, str]) -> str:
     """mentat's own line under a chart."""
+    table = tables[f["charts"][n]["table"]]
     lineage = [x for x in plan.order if x in _from(f, f["charts"][n]["table"])]
-    names = list(dict.fromkeys(s.get("file") or s["database"] for x in lineage if "table" not in (s := f["tables"][x]["from"])))
+    names = list(dict.fromkeys(s.get("file") or f"{s['database']} ({fetched.when(tables[x].read)})" for x in lineage if "table" not in (s := f["tables"][x]["from"])))
     places = (f"charts/{n}", *(f"tables/{x}" for x in lineage))
     used = {which for at, (what, which), _ in plan.refs if what == "input" and any(at == p or at.startswith(f"{p}/") for p in places)}
     steps = sum(len(f["tables"][x].get("steps", [])) for x in lineage)

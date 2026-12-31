@@ -84,7 +84,7 @@ class Cursor:
     def query_result(self, query): time.sleep(plan().get("deaf", 0))
     def get_result_batches(self): return [Piece(n) for n in plan().get("pieces", [])]
 class Piece:
-    def __init__(self, n): self.n, self.uncompressed_size, self._arrow_stream_ptr = n, 60 << 20, 1
+    def __init__(self, n): self.n, self.rowcount, self.uncompressed_size, self._arrow_stream_ptr = n, n, 60 << 20, 1
     def populate_data(self):
         note(fetch=self.n)
         time.sleep(plan().get("stalls", 0))
@@ -152,10 +152,10 @@ def ask(tmp_path, monkeypatch):
 
 def test_rows_arrive_with_their_types_and_the_inputs_go_beside_the_query(ask):
     seen = []
-    table = ask(sql="SELECT * FROM lots WHERE lot IN (@lots) AND y > @y AND made > @d", inputs={"lots": ["L1", "L2"], "y": 0.5, "d": datetime.date(2026, 2, 1)}, say=seen.append, timeout=59.5,
+    table = ask(sql="SELECT * FROM lots WHERE lot IN (@lots) AND y > @y AND made > @d", inputs={"lots": ["L1", "L2"], "y": 0.5, "d": datetime.date(2026, 2, 1)}, say=lambda *a: seen.append(a), timeout=59.5,
                 plan={"columns": [["LOT", 2], ["N", 0, 9, 0], ["BIG", 0, 38, 0], ["Y", 0, 6, 2], ["AT", 7]], "grants": {}})
     assert table.columns == {"LOT": "VARCHAR", "N": "NUMBER(9,0)", "BIG": "NUMBER(38,0)", "Y": "NUMBER(6,2)", "AT": "TIMESTAMP_TZ"}
-    assert (table.rows, table.database, table.account, table.writes, seen) == (9, "FAB", "QC", False, [6, 9])
+    assert (table.rows, table.database, table.account, table.writes, seen) == (9, "FAB", "QC", False, [(0, None), (0, 9), (6, 9), (9, 9)])
     assert set(table.spent) == {"snowflake", "waiting", "unpacking", "writing", "megabytes"} and all(v >= 0 for v in table.spent.values())
     head, *rows = table.file.read_text().splitlines()
     assert rows == ["6", "3"] and json.loads(head) == [[["LOT", ["string"]], ["N", ["int64"]], ["BIG", ["decimal128", 38, 0]], ["Y", ["decimal128", 6, 2]], ["AT", ["timestamp", "us", "UTC"]]], "zstd"]
@@ -316,7 +316,7 @@ def test_two_chats_take_turns(ask):
 
 
 def test_a_caller_that_breaks_off_leaves_nothing_for_the_next_query(ask):
-    def odd(rows):
+    def odd(rows, of):
         raise KeyError("the window has gone")
     with pytest.raises(KeyError):
         ask(say=odd)
@@ -339,7 +339,7 @@ def test_a_link_in_place_of_the_unfinished_file_gets_no_rows(ask, tmp_path):
     victim = tmp_path / "victim"
     victim.write_text("theirs")
 
-    def swap(rows):
+    def swap(rows, of):
         part = tmp_path / "out/.lots.parquet.part"
         if not part.is_symlink():
             part.unlink()

@@ -224,3 +224,11 @@ def test_damaged_scripts_give_a_right_file_or_none():
             made(script, places={"fabdb": "sqlserver/fab-sql01/fab"})
         except JslError:
             pass
+
+
+def test_a_part_that_could_give_a_wrong_result_is_in_the_file_with_its_line_and_reason():
+    out = made(OPEN + "dt << Distribution( Continuous Distribution( Column( :nm ) ) );\ndt << Distribution( Y( :nm ), Freq( :n ) );\n"
+               "dt << Data Filter( Add Filter( Columns( :nm ), Where( :nm > 1 ) ) );\ndt << Summary( Group( :tool ), Mean( :nm ), Include marginal statistics );")
+    assert len(out.file["charts"]) == 1 and list(out.file["tables"]) == ["lots"]
+    assert [s[:7] for s in out.file["left_out"]] == ["Line 3:", "Line 5:"] and "by a weight" in out.file["left_out"][0] and "in a summary" in out.file["left_out"][1]
+    assert len(out.file["open"]) == 1 and out.file["open"][0].startswith("Line 4: Which rows")

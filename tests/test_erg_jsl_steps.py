@@ -147,3 +147,86 @@ def test_a_failed_step_leaves_no_new_table():
 
 def test_oneway_with_two_groups_is_two_charts():
     assert [c["chart"]["group"] for c in read(OPEN + "dt << Oneway( Y( :nm ), X( :a, :b ) );").charts.values()] == ["a", "b"]
+
+
+@pytest.mark.parametrize("jsl", [
+    "Distribution( Y( :nm ), Freq( :n ) )", "Distribution( Continuous Distribution( Column( :nm ), Freq( :n ) ) )", "Oneway( Y( :nm ), X( :tool ), Weight( :n ) )",
+    "Bivariate( Y( :nm ), X( :temp ), Freq( :n ) )", "Variability Chart( Y( :nm ), X( :tool ), Freq( :n ) )", "Pareto Plot( Cause( :why ), Freq( :n ), Weight( :w ) )",
+    "Graph Builder( Variables( X( :tool ), Y( :nm ), Frequency( :n ) ), Elements( Bar( X, Y ) ) )",
+    'Graph Builder( Variables( X( :run ), Y( :nm ) ), Elements( Points( X, Y, Summary Statistic( "Mean" ) ) ) )'])
+def test_a_chart_whose_rows_count_more_than_once_is_not_drawn_without_that(jsl):
+    found = read(OPEN + f"dt << {jsl};")
+    assert found.charts == {} and [u["line"] for u in found.unread] == [2] and "mentat's" in found.unread[0]["why"]
+
+
+def test_the_groups_of_a_pareto_plot_are_listed():
+    found = read(OPEN + "dt << Pareto Plot( Cause( :why ), X( :tool ), Freq( :n ) );")
+    assert len(found.charts) == 1 and "In Pareto Plot: X( :tool )" in found.left_out
+
+
+@pytest.mark.parametrize("again", ["Exclude", "Exclude()", "Hide and Exclude", 'Exclude( "toggle" )', "Exclude( 0 )"])
+def test_a_second_exclude_without_a_1_can_bring_rows_back(again):
+    mark = "dt << Select Where( :a > 1 ); "
+    found = read(OPEN + f"{mark} dt << Exclude; {mark} dt << {again}; dt << Distribution( Column( :nm ) );")
+    assert len(found.tables["lots"]["steps"]) == 1 and not found.charts and [u["why"] for u in found.unread][0] == "mentat can't bring excluded rows back"
+    assert len(steps(f"{mark} dt << Exclude; dt << Select Where( :b > 1 ); dt << Exclude( 1 );")) == 2
+
+
+@pytest.mark.parametrize("does", ["dt << Subset( All Rows );", 'dt << Stack( Columns( :a, :b ), Source Label Column( "W" ), Stacked Data Column( "V" ) );', "dt << Concatenate( b );",
+                                  "b << Concatenate( dt );", "b << Join( With( dt ), By Matching Columns( :a = :a ) );", "dt << Sort( By( :a ) );"])
+def test_only_a_summary_is_sure_to_pass_over_excluded_rows(does):
+    before = 'b = Open( "b.csv" );' + OPEN + "dt << Select Where( :a > 1 ); dt << Exclude;"
+    found = read(before + does)
+    assert len(found.tables) == 2 and "keeps the rows that it excludes" in found.unread[0]["why"]
+    assert not read(before + "dt << Summary( Group( :a ) );").unread
+
+
+@pytest.mark.parametrize("does", ["f = dt << Data Filter( Add Filter( Columns( :a ), Where( :a == 1 ) ) );", "f = dt << Data Filter(); f << Add Filter( Columns( :a ), Where( :a == 1 ) );",
+                                  "dt << Data Filter( Add Filter( Columns( x ), Where( x == 1 ) ) );", "d << Local Data Filter( Add Filter( Columns( :a ), Where( :a == 1 ) ) );",
+                                  'New Window( "w", Data Filter Context Box( dt << Data Filter( Local, Add Filter( Columns( :a ), Where( :a == 1 ) ) ) ) );'])
+def test_a_filter_that_starts_with_some_rows_is_asked_about(does):
+    found = read(OPEN + "d = dt << Distribution( Column( :nm ) );" + does)
+    assert len(found.charts) == 1 and len(found.open) == 1 and found.open[0].startswith("Which rows should the charts and tables show?")
+
+
+def test_a_filter_takes_the_selection_and_can_exclude():
+    found = read(OPEN + "dt << Select Where( :b > 1 ); dt << Data Filter( Add Filter( Columns( :a ), Where( :a == 1 ) ) ); dt << Delete Rows;")
+    assert "steps" not in found.tables["lots"] and "which rows are selected" in found.unread[0]["why"]
+    found = read(OPEN + "dt << Data Filter( Mode( Include( 1 ) ), Add Filter( Columns( :a ), Where( :a == 1 ) ) ); dt << Select Where( :b > 1 ); dt << Exclude;")
+    assert "steps" not in found.tables["lots"] and len(found.unread) == 1
+
+
+@pytest.mark.parametrize("does", ["Summary( Group( :a ), Mean( :b ), Include marginal statistics )", 'Summary( Group( :a ), "Include marginal statistics" )', "Subset( All rows, Randomly )",
+                                  'Stack( Columns( :a, :b ), Source Label Column( "W" ), Stacked Data Column( "V" ), Drop All Rows( 1 ) )', 'Subset( {1, 2} )',
+                                  'Stack( Columns( :a, :b ), Source Label Column( "W" ), Stacked Data Column( "V" ), Contiguous )',
+                                  'Join( With( b ), By Matching Columns( :a = :a ), "Cartesian Join" )'])
+def test_an_option_of_a_table_step_that_is_not_known_is_refused(does):
+    found = read('b = Open( "b.csv" );' + OPEN + f"dt << {does};")
+    assert list(found.tables) == ["b", "lots"] and "steps" not in found.tables["lots"] and "mentat doesn't know" in found.unread[0]["why"]
+
+
+def test_options_that_change_nothing_are_no_reason_to_refuse():
+    assert steps('dt << Stack( Columns( :a, :b ), Source Label Column( "W" ), Stacked Data Column( "V" ), Name( "Non-stacked columns" )( Keep( :c ) ), "invisible", Output Table( "T" ) );', "t")
+    assert steps('dt << Summary( private, Group( :a ), N, Link to Original Data Table( 0 ), Output Table( "S" ) );', "s")
+    assert steps('dt << Summary( Group( :a ), Mean( :b ), Freq( "None" ), Statistics Column Name Format( "column" ), Output Table( "S" ) );', "s")
+    for how in ("Append to first table", '"Append to First Table"', "Append to first table( 1 )"):
+        assert [s["step"] for s in steps(f'b = Open( "b.csv" ); dt << Concatenate( b, {how} );')] == ["append"]
+
+
+def test_all_rows_are_not_only_the_selected_ones():
+    for how in ("All Rows", "All Rows( 1 )"):
+        found = read(OPEN + f"dt << Select Where( :a > 1 ); dt << Subset( {how} );")
+        assert len(found.tables) == 2 and not any("steps" in t for t in found.tables.values())
+
+
+def test_what_a_button_does_to_a_table_is_never_lost():
+    found = read(OPEN + 'w = New Window( "w", Button Box( "Go", dt << Select Where( :a > 1 ) << Exclude, w << Close Window ) );')
+    assert [s["step"] for s in found.tables["lots"]["steps"]] == ["leave_out"] and not found.unread
+    assert read(OPEN + 'New Window( "w", Button Box( "Go", dt << Data Filter( Add Filter( Columns( :a ), Where( :a == 1 ) ) ) ) );').open
+    assert read(OPEN + 'New Window( "w", Button Box( "Go", other << Exclude ) );').unread
+
+
+@pytest.mark.parametrize("does", [":n << Preselect Role( Freq );", 'dt << New Column( "m", Numeric, Preselect Role( Weight ) );', "f = Function( {t}, t << Exclude ); f( dt );"])
+def test_what_changes_every_later_chart_is_not_passed_over(does):
+    found = read(OPEN + does + "dt << Distribution( Column( :nm ) );")
+    assert not found.charts and "in a way that wasn't read" in found.unread[-1]["why"]

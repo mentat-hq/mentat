@@ -114,9 +114,10 @@ def _run(what: str, *command: str | Path) -> None:
 
 
 def read(address: Address, login: Login, sql: str, to: Path, *, inputs: Mapping | None = None, page: Callable[[str], None] | None = None, timeout: float = TIMEOUT,
-         stopped: Callable[[], bool] = lambda: False, say: Callable[[int], None] = lambda rows: None) -> Table:
+         stopped: Callable[[], bool] = lambda: False, say: Callable[[int, int | None], None] = lambda rows, of: None) -> Table:
     """Writes the rows to `to` as Parquet and says what they are and who read them. `to` is there only if all of them came. `inputs`: inputs.py.
-    `page` shows the person an address to sign in at, such as `opens` below, and raises ValueError where it can't."""
+    `page` shows the person an address to sign in at, such as `opens` below, and raises ValueError where it can't.
+    `say` gets 0 and None once the person is signed in, then the rows that are written and how many there will be."""
     query, values = bind(sql, inputs)
     if address.kind != SNOWFLAKE:
         raise ReadError(f"{address.name} is no Snowflake database.")
@@ -275,7 +276,7 @@ def sign_off() -> None:
 class _Talk:
     """What the helper says about one call of `read`, and mentat's answers."""
 
-    def __init__(self, address: Address, login: Login, page: Callable[[str], None] | None, say: Callable[[int], None]):
+    def __init__(self, address: Address, login: Login, page: Callable[[str], None] | None, say: Callable[[int, int | None], None]):
         self.address, self.login, self.page, self.say, self.found, self.dropped = address, login, page, say, {}, {}
         self.begins()
 
@@ -291,8 +292,9 @@ class _Talk:
                 return self._ask(said)
             case "in":
                 self.since, self.database, self.account = time.monotonic(), said["database"], said["account"]
+                self.say(0, None)
             case "rows":
-                self.say(said["rows"])
+                self.say(said["rows"], said["of"])
             case "done":
                 self.rows, self.writes, self.spent = said["rows"], said["writes"], said["spent"]
             case "error":

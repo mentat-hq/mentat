@@ -381,6 +381,25 @@
    "reason": "in the chat a worker asks the same by itself (erg/tool.py); a chart in mentat's page isn't built yet"
   },
   {
+   "id": "run-file",
+   "cli": [
+    "run",
+    "run --again",
+    "run --chart",
+    "run --company",
+    "run --key-file",
+    "run --no-company",
+    "run --role",
+    "run --schema",
+    "run --user",
+    "run --warehouse",
+    "run --with"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "running a saved analysis on mentat's page needs its screens first (issue 1676)"
+  },
+  {
    "id": "wafer",
    "cli": [
     "/wafer"
