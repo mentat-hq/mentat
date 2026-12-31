@@ -36,6 +36,8 @@ class Steps(Reader):
         self.lost = False  # which table is open can't be told any more
         self.blank: set[str] = set()  # columns that the script makes and whose values aren't known: no source has them
 
+        self.told_of: dict[int, bool] = {}  # rows of a filter that a question is about already
+        self.gone: set[tuple[str, str]] = set()  # a table and a name that a column of it had before Set Name
         self.spoiled: set[tuple[str, str]] = set()  # a table and a column, or "": the script changed them in a way that wasn't read
 
     def value(self, node: Node) -> object:
@@ -51,8 +53,10 @@ class Steps(Reader):
 
     def _forget(self, node: Node) -> None:
         super()._forget(node)
-        if any(n.calls("where") for n in node.all()) and any(n.kind == "send" and n.parts[-1].key in FILTERS for n in node.all()):
+        if (rows := [id(n) for n in node.all() if n.calls("where") and id(n) not in self.told_of]) and any(n.kind == "send" and n.parts[-1].key in FILTERS for n in node.all()):
             self._chosen(node)
+            for one in rows:
+                self.put(self.told_of, one, True)
         if any(_counts(n) for n in node.all()):  # from here on it holds for every chart and summary
             self.spoiled |= {(name, "") for name in self.found.tables}
         for one in node.all():
@@ -197,10 +201,15 @@ class Steps(Reader):
         joins = [s for s in t.get("steps", []) if s["step"] == "join"]
         for s in joins:
             if k in self.cols[s["with"]] and not ("table" in t["from"] and k in self.cols[t["from"]["table"]]):
-                short = slug(name, cols.values(), "column")
-                if short != self.cols[s["with"]][k]:
+                want = self.cols[s["with"]][k]
+                if want in self._taken(table):
                     raise No(f"two joined tables have a column {name}")
+                short = want
                 self.add(s["take"], short)
+                if kind := self.kinds.get((s["with"], short)):
+                    self.kinds.setdefault((table, short), kind)
+        if not short and (table, k) in self.gone:
+            raise No(f"the script gave the column {name} another name before this")
         if not short and "table" in t["from"]:
             short = self.col(t["from"]["table"], name)
             if joins and joins[0]["with"] not in self.closed:
@@ -216,6 +225,14 @@ class Steps(Reader):
                 self.put(self.kinds, (table, short), self.told[k])
         self.put(cols, k, short)
         return short
+
+    def _taken(self, table: str) -> set[str]:
+        """The column slugs that this table already brings along from its source."""
+        out: set[str] = set()
+        while table:
+            out |= set(self.cols[table].values())
+            table = "" if table in self.closed else self.found.tables[table]["from"].get("table", "")
+        return out
 
     def _kind(self, tab: Tab, name: str, said: Node) -> None:
         word = said.key if said.kind == "name" else key(said.said) if said.kind == "text" else ""
@@ -250,8 +267,8 @@ class Steps(Reader):
         self.add(steps, {"id": slug(step.get("column") or step["step"], {s["id"] for s in steps}), **step})
         self.put(self.found.lines, ("step", tab.name, steps[-1]["id"]), self.at)
 
-    def away(self, tab: Tab) -> None:
-        """Before rows change: what already hangs on the table keeps it as it was, and the script goes on with a new one."""
+    def away(self, tab: Tab, rows: bool = True) -> None:
+        """Before rows or a column's name change: what already hangs on the table keeps it as it was, and the script goes on with a new one."""
         if tab.name in self.used:
             old = tab.name
             self.undo.append(lambda: setattr(tab, "name", old))
@@ -259,9 +276,11 @@ class Steps(Reader):
             self.put(self.found.tables, tab.name, {"from": {"table": old}})
             self.put(self.cols, tab.name, dict(self.cols[old]))
             self.kinds |= {(tab.name, c): kind for (t, c), kind in self.kinds.items() if t == old}
+            self.spoiled |= {(tab.name, c) for t, c in self.spoiled if t == old}
+            self.gone |= {(tab.name, c) for t, c in self.gone if t == old}
             if old in self.closed:
                 self.closed.add(tab.name)
-            if titles := [c["title"] for c in self.found.charts.values() if c["table"] == old]:
+            if rows and (titles := [c["title"] for c in self.found.charts.values() if c["table"] == old]):
                 self.leave(f"The rows of {old} change after these are drawn: {', '.join(titles)}. Should they show the rows as they were?", ask=True)
 
     def whole(self, tab: Tab) -> None:
@@ -326,9 +345,32 @@ class Steps(Reader):
         if key(col.name) in self.cols[col.tab.name]:
             raise No(f"the script writes over the column {col.name}")
         said = self.formula(col.tab, node)
-        # A choice can give a text or a number, and a column alone is what it was
-        kind = "category" if re.match(r"(?:part|join|match)\(|'", said) else "" if re.match(r"if\(|\[[^\]]*\]$", said) else "number"
-        self.step(col.tab, {"step": "add", "column": self.made(col.tab, col.name, kind), "as": said})
+        self.step(col.tab, {"step": "add", "column": self.made(col.tab, col.name, self._formula_kind(col.tab, node)), "as": said})
+
+    def _formula_kind(self, tab: Tab, node: Node) -> str:
+        """What a translated formula gives, or '' when it can't be told yet."""
+        if node.kind == "number":
+            return "number"
+        if node.kind == "text":
+            return "category"
+        if node.kind == "column" or node.calls("column", "ascolumn") or node.kind == "name" and node.key not in self.names:
+            return self.kinds.get((tab.name, self.column(tab, node)), "")
+        if node.kind == "name":
+            value = self.names[node.key]
+            if isinstance(value, Col):
+                return self.kinds.get((tab.name, self.column(tab, node)), "")
+            if isinstance(value, In):
+                return {"number": "number", "date": "time"}.get(value.type, "category")
+            return "number" if type(value) in (int, float) else "category"
+        if node.kind == "sign":
+            return "category" if node.said == "||" else "number"
+        if node.key in ("substr", "substring", "left", "char", "concat"):
+            return "category"
+        if node.key in ("if", "match"):
+            branches = [*node.parts[1::2], node.parts[-1]] if node.key == "if" else [*node.parts[2:-1:2], node.parts[-1]]
+            kinds = {k for p in branches if (k := self._formula_kind(tab, p))}
+            return kinds.pop() if len(kinds) == 1 else ""
+        return "number"
 
     # ---- texts and tests ----
     def _call_concatitems(self, node: Node, parts: list[Node]) -> object:
@@ -479,7 +521,8 @@ class Steps(Reader):
         by, made = [], [("N Rows", ["count"])]
         for p in parts:
             if p.calls("group"):
-                by = [(c.said, self.column(tab, c)) for c in p.parts]
+                known = {short for _, short in by}
+                by += [(c.said, short) for c in p.parts if (short := self.column(tab, c)) not in known and not known.add(short)]
             elif p.calls(*STATS):
                 for c in p.parts:
                     said = {"stddev": "Std Dev"}.get(p.key, p.key.capitalize())
@@ -488,6 +531,8 @@ class Steps(Reader):
                 self.leave(f"In the summary of {tab.name}: {self.script.source(p, 80)}")
             elif not (p.calls("freq", "weight") and [key(c.said) for c in p.parts] == ["none"] or p.calls("statisticscolumnnameformat") and p.parts and key(self.plain(p.parts[0])) in ("column", "stat(column)")):
                 self._known([p], OUTPUT | {"n"}, "a summary")
+        if sum(p.calls("group") for p in parts) > 1:
+            self.leave(f"Does the summary of {tab.name} group by all of these: {', '.join(said for said, _ in by)}? The script names them one by one.", True, ("table", tab.name))
         if not by:
             raise No("mentat's groups need a column")
         naming = next((key(self.plain(p.parts[0])) for p in parts if p.calls("statisticscolumnnameformat") and p.parts), "")
@@ -532,6 +577,8 @@ class Steps(Reader):
         for c in mine:
             self.cols[new.name][next(k for k, v in self.cols[source].items() if v == c)] = c
         for c in take:
+            if c in self._taken(new.name):
+                raise No(f"two joined tables have a column {c}")
             self.cols[new.name][next(k for k, v in self.cols[other.name].items() if v == c)] = c
         self.step(new, {"step": "join", "with": other.name, "link": link, "take": take, "unmatched": "keep" if keep[0] else "drop"})
         if other.name not in self.closed and not chosen:
@@ -653,5 +700,17 @@ class Steps(Reader):
         said, short, cols = self.plain(parts[0] if parts else None), self.col(col.tab, col.name), self.cols[col.tab.name]
         if not said or cols.get(key(said), short) != short:
             raise No(f"there is already a column {said}")
+        if key(said) != (old := key(col.name)):
+            self.away(col.tab, rows=False)  # a table made from this one keeps the old name
+            table = col.tab.name
+            cols = self.cols[table]
+            del cols[old]
+            self.undo.append(lambda: cols.__setitem__(old, short))
+            self.gone.add((table, old))
+            self.undo.append(lambda: self.gone.discard((table, old)))
+            if (table, old) in self.spoiled:
+                self.spoiled.add((table, key(said)))
         self.put(cols, key(said), short)
+        before, col.name = col.name, said
+        self.undo.append(lambda: setattr(col, "name", before))
         self.put(self.found.tables[col.tab.name].setdefault("labels", {}), short, said)

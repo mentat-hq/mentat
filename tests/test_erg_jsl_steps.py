@@ -22,6 +22,16 @@ def test_formulas(jsl, own):
     assert steps(f'c = dt << New Column( "New (x)" ); c << Set Formula( {jsl} ); c << Eval Formula;')[0]["as"] == own
 
 
+def test_match_and_if_kinds_come_from_their_results():
+    found = read(OPEN + 'dt << New Column( "score", Formula( Match( :grade, "A", 100, "B", 80, 0 ) ) ); dt << New Column( "band", Formula( Match( :grade, "A", "High", "Low" ) ) ); '
+                        'dt << New Column( "flag", Numeric, Nominal, Formula( Match( :grade, "A", 1, 0 ) ) ); dt << New Column( "pick", Formula( Match( :grade, "A", :x, :y ) ) ); '
+                        'dt << Data Filter( Add Filter( Columns( :score, :band ) ) ); dt << Distribution( Column( :score ), Column( :band ), Column( :flag ) ); '
+                        'dt << Graph Builder( Variables( X( :run ), Y( :pick ) ), Elements( Bar( X, Y ) ) );')
+    assert not found.unread and [f["as"] for f in found.filters] == ["range", "pick"]
+    assert [c["chart"] for c in found.charts.values()] == [
+        {"chart": "histogram", "y": "score"}, {"chart": "bar", "x": "band"}, {"chart": "bar", "x": "flag"}, {"chart": "bar", "x": "run", "y": "pick"}]
+
+
 def test_two_times_are_asked_about_because_jmp_counts_in_seconds():
     found = read(OPEN + 'dt << New Column( "Wait", Formula( :done - :began ) ); dt << New Column( "More", Formula( :Wait - :Wait ) );')
     assert found.open == ["Are done and began times? Then JMP counts the seconds between them."]
@@ -41,12 +51,62 @@ def test_summary():
     assert found.tables["lots"]["expect"]["nm_x"] == {"column": "Nm (x)"} and [u["why"] for u in found.unread] == ["the table by_lot has no column gone"]
 
 
+def test_summary_keeps_every_group_column():
+    found = read(OPEN + 's = dt << Summary( Group( :lot ), Mean( :nm ), Group( :tool ), Group( :lot, :step ), Group(), Output Table( "S" ) ); s << Oneway( Y( :Name( "Mean(nm)" ) ), X( :lot ) );')
+    assert found.tables["s"]["steps"] == [{"id": "group", "step": "group", "by": ["lot", "tool", "step"], "columns": {"n_rows": ["count"], "mean_nm": ["mean", "nm"]}}] and not found.unread and len(found.charts) == 1
+    assert steps('dt << Summary( Group( :lot, :lot ), Mean( :nm ), Output Table( "S" ) );', "s")[0]["by"] == ["lot"]
+
+
 def test_join():
     found = read(OPEN + 'b = Open( "tools.csv" ); j = dt << Join( With( b ), Select With( :vendor ), By Matching Columns( :tool = :name ), Drop multiples( 0, 0 ), '
                         'Include Nonmatches( 1, 0 ), Output Table( "Both" ) ); j << Oneway( Y( :nm ), X( :vendor ) );')
     assert found.tables["both"]["steps"] == [{"id": "join", "step": "join", "with": "tools", "link": "lots_tools", "take": ["vendor"], "unmatched": "keep"}]
     assert found.links == {"lots_tools": {"columns": {"both": ["tool"], "tools": ["name"]}}} and not found.unread
     assert read(OPEN + 'b = Open( "t.csv" ); dt << Join( With( b ), By Matching Columns( :a = :a ), Include Nonmatches( 1, 1 ) );').unread
+
+
+def test_set_name_drops_the_old_name_and_updates_the_handle():
+    found = read('dt = Open( "lots.csv", Columns( lot = Character, temp = Numeric ) ); c = Column( dt, "temp" ); c << Set Name( "room_temp" ) << Modeling Type( "Nominal" ); '
+                 'c << Set Name( "ambient" ); dt << New Column( "temp", Formula( :nm + 1 ) ); dt << Oneway( Y( :temp ), X( :ambient ) );')
+    assert not found.unread and found.tables["lots"]["expect"]["temp"] == {"kind": "category"} and found.tables["lots"]["labels"] == {"temp": "ambient", "temp_2": "temp"}
+    assert [c["chart"] for c in found.charts.values()] == [{"chart": "compare", "y": "temp_2", "group": "temp"}]
+    found = read(OPEN + 'f = dt << Summary( Group( :lot ), Mean( :temp ), Output Table( "By lot" ) ); Column( f, "Mean(temp)" ) << Set Name( "temp" ); '
+                        'f << Distribution( Column( :Name( "Mean(temp)" ) ) );')
+    assert found.charts == {} and [u["why"] for u in found.unread] == ["the table by_lot has no column Mean(temp)"]
+    found = read('dt = Open( "lots.csv", Columns( lot = Character, temp = Numeric ) ); Column( dt, "temp" ) << Set Name( "Temp" ); dt << Distribution( Column( :Temp ) );')
+    assert not found.unread and found.tables["lots"]["labels"] == {"temp": "Temp"} and list(found.tables["lots"]["expect"]) == ["lot", "temp"]
+    found = read('dt = Open( "lots.csv", Columns( lot = Character, temp = Numeric ) ); Column( dt, "temp" ) << Set Name( "room_temp" ) << Fly(); dt << Distribution( Column( :temp ) );')
+    assert len(found.unread) == 1 and list(found.tables["lots"]["expect"]) == ["lot", "temp"] and not found.tables["lots"].get("labels")
+    found = read('dt = Open( "lots.csv", Columns( lot = Character, tool = Character ) ); raw = Open( "furnace.csv" ); '
+                 'f = raw << Summary( Group( :lot ), Mean( :temp ), Output Table( "By lot" ) ); Column( f, "Mean(temp)" ) << Set Name( "temp" ); '
+                 'j = dt << Join( With( f ), Select With( :temp ), By Matching Columns( :lot = :lot ), Output Table( "Joined" ) ); j << Oneway( Y( :temp ), X( :tool ) );')
+    assert not found.unread and found.tables["joined"]["steps"][0]["take"] == ["mean_temp"] and [c["chart"] for c in found.charts.values()] == [{"chart": "compare", "y": "mean_temp", "group": "tool"}]
+
+
+def test_a_table_made_before_a_rename_keeps_the_old_name():
+    made = 'dt << New Column( "temp", Formula( :nm + 1 ) ); s = dt << Subset( All Rows( 1 ), Output Table( "S" ) ); Column( dt, "temp" ) << Set Name( "room" ); '
+    found = read(OPEN + made + 's << Oneway( Y( :temp ), X( :tool ) ); dt << Oneway( Y( :room ), X( :tool ) );')
+    assert not found.unread and [(c["table"], c["chart"]["y"]) for c in found.charts.values()] == [("s", "temp"), ("lots_2", "temp")]
+    found = read(OPEN + 'raw = Open( "f.csv" ); f = raw << Summary( Group( :lot ), Mean( :nm ), Output Table( "F" ) ); j = dt << Join( With( f ), By Matching Columns( :lot = :lot ), Output Table( "J" ) ); '
+                        'Column( f, "Mean(nm)" ) << Set Name( "mm" ); j << Oneway( Y( :Name( "Mean(nm)" ) ), X( :tool ) );')
+    assert found.tables["j"]["steps"][0]["take"] == ["mean_nm"] and "mean_nm" not in found.tables["lots"]["expect"]
+
+
+@pytest.mark.parametrize("before", ['Column( dt, "temp" ) << Set Name( "room" ); ', ':room << Set Values( [1, 2] ); Column( dt, "room" ) << Set Name( "temp" ); '])
+def test_a_name_that_is_gone_or_whose_values_are_not_known(before):
+    found = read(OPEN + before + 'dt << Oneway( Y( :temp ), X( :tool ) );')
+    assert not found.charts and found.unread
+
+
+@pytest.mark.parametrize("own", ["Function( {}, dt << Select Where( :nm > 5 ); dt << Delete Rows )", "Function( {}, :nm << Set Each Value( 3 ) )", 'Function( {}, dt = Open( "b.csv" ) )', "Function( {}, more() )"])
+def test_a_function_that_can_change_a_table_is_not_passed_over(own):
+    found = read(f'more = Function( {{}}, dt << Delete Rows ); go = {own}; ' + OPEN + 'go(); dt << Oneway( Y( :nm ), X( :tool ) );')
+    assert not found.charts and len(found.unread) == 4
+
+
+def test_a_filter_in_a_function_is_asked_about_once():
+    found = read('go = Function( {}, dt << Data Filter( Add Filter( Columns( :a ), Where( :a == 1 ) ) ) ); ' + OPEN + 'go(); go(); dt << Oneway( Y( :nm ), X( :tool ) );')
+    assert len(found.open) == 1 and found.lines[found.open[0]] == 1
 
 
 def test_stack_and_append():
