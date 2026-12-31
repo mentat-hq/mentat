@@ -18,7 +18,7 @@ TELLS = 6       # and of a line that gives a file with keys away
 
 def changed(m: dict) -> bool:
     """This message began a run that changed files, as far as it says itself: nothing is read for it."""
-    return bool(m.get("steps")) or "cp_end" in m and (m["cp_end"] != m.get("cp") or bool(m.get("cp_left") or m.get("before")))
+    return bool(m.get("steps") or m.get("plain")) or "cp_end" in m and (m["cp_end"] != m.get("cp") or bool(m.get("cp_left") or m.get("before")))
 
 
 def marked(shown: dict, m: dict) -> dict:
@@ -67,6 +67,8 @@ def _seen(agent, conductor, entry: dict) -> dict:
         got, base = runsteps.seen(agent.ws.root, [entry]), agent.ws.root
         if "steps" not in entry or "cp" in entry and "cp_end" not in entry:     # a ghost chat keeps nothing, and a run may still go on
             got["gap"] = True
+    if entry.get("plain"):
+        got["gap"] = True
     _hide(agent.access, Path(base), got["files"])
     return got
 
@@ -103,11 +105,12 @@ def _lines(f: dict) -> set[str]:
 def _move(agent, conductor, entry: dict, paths: list[str], forward: bool) -> dict:
     if rewind.running(conductor):
         return {"why": rewind.RUNS}
-    if _leftovers(conductor, entry):
-        requestchat.keep_leftovers(conductor)
-        with contextlib.suppress(OSError):
-            agent.save_session()
     try:
+        if _leftovers(conductor, entry):
+            runcommits.on_branch(conductor.worktree)
+            requestchat.keep_leftovers(conductor)
+            with contextlib.suppress(OSError):
+                agent.save_session()
         if entry.get("cp_end"):
             try:
                 got = runcommits.move(conductor.worktree if conductor is not None else None, entry, paths, forward)
@@ -117,7 +120,13 @@ def _move(agent, conductor, entry: dict, paths: list[str], forward: bool) -> dic
             if got.done and (wt := conductor.worktree) and (cps := worktree.list_checkpoints(wt)):
                 agent.ui.emit({"type": "checkpoint", "branch": wt.branch, **cps[-1]})     # the page's list of steps has it too
         else:
-            got = runsteps.move(agent.ws.root, [entry], paths, forward)
+            try:
+                got = runsteps.move(agent.ws.root, [entry], paths, forward)
+            except runsteps.NotAll:
+                agent.ws.forget_passes()
+                raise
+            if got.done:
+                agent.ws.forget_passes()
     except runsteps.NotAll as e:
         return {"why": f"Not everything is {'there again' if forward else 'back'} yet, so do it again when this is solved: {e}"}
     except (Refused, OSError) as e:
@@ -208,7 +217,10 @@ def _list(entry: dict, seen: dict, nth: int, runs: int) -> str:
         size = " ".join(x for x in (f"+{f['added']}" * bool(f["added"]), f"-{f['removed']}" * bool(f["removed"]), f["state"] if f["state"] != "edited" else "",
                                     STANDS.get(f["at"], "")) if x)
         out.append(f"  {n:>2}  {name:<{wide}}  {size}".rstrip())
-    out += ["  mentat could not keep all of it, so what a command changed may be missing here"] * bool(seen["gap"])
+    if plain := entry.get("plain"):
+        out.append(f"  changes in {_names(plain)} are not listed here: {'it has' if len(plain) == 1 else 'they have'} no worktree")
+    if seen["gap"] and not (plain and not entry.get("cp_left")):
+        out.append("  mentat could not keep all of it, so what a command changed may be missing here")
     out += [f"{which}all takes them back, {which}1 only the first, {which}show 1 shows its lines"] * any(f["at"] == "now" for f in files)
     out += [f"{which}back all brings them again"] * any(f["at"] == "was" for f in files)
     out += [f"/undo run @{nth + 1} shows the run before"] * (nth < runs)

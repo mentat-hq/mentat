@@ -1,10 +1,14 @@
 """The page asks what a run changed, and undoes or redoes chosen files, through the agent (runundo.py)."""
 from __future__ import annotations
 
+import io
+
 import pytest
 
-from mentat import agent, rewind, runcommits, runundo, worktree
+from mentat import agent, links, rewind, runcommits, runundo, worktree
 from test_edit_message import Harness, _git, repo   # noqa: F401 - the fixture
+from test_projects import _repo
+from test_take_back import Session
 
 
 @pytest.fixture
@@ -363,3 +367,84 @@ def test_a_run_that_threw_the_persons_changes_away_can_bring_them_back(chat, mon
     _task(h, "f2.txt", 2)
     assert (at / "a.py").read_text() == "x = 1\n"
     assert _ask(h, type="run_undo", mid="m2", paths=["a.py"])["done"] == ["a.py"] and "mine" in (at / "a.py").read_text()
+
+
+def test_a_plain_folder_is_only_marked_missing_for_a_run_that_edited_it(tmp_path):
+    etl = _repo(tmp_path / "etl", {"run.py": "x = 1\n"})
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    home = links.folder([etl, notes])
+    s = Session(home, tmp_path / "logs")
+    s.jobs.append(lambda ws: (ws.write_file("etl/run.py", "x = 2\n"), ws.write_file("notes/todo.txt", "buy milk\n")))
+    s.run({"type": "task", "text": "update both", "mid": "m1"})
+    assert s.conductor.worktree.plain == ["notes"]
+    s.run({"type": "run_changes", "mid": "m1"})
+    got = next(e for e in s.events if e["type"] == "run_changes")
+    assert got["gap"] and [f["path"] for f in got["files"]] == ["etl/run.py"]
+    listed = runundo.typed(s.agent, s.conductor, [])
+    assert "notes" in listed and "no worktree" in listed
+    # A later run that only edits git files must not report a gap, even though wt.plain still lists notes.
+    s.jobs.append(lambda ws: ws.write_file("etl/run.py", "x = 3\n"))
+    s.run({"type": "task", "text": "update git only", "mid": "m2"})
+    s.run({"type": "run_changes", "mid": "m2"})
+    got2 = next(e for e in s.events if e["type"] == "run_changes")
+    assert not got2["gap"] and [f["path"] for f in got2["files"]] == ["etl/run.py"]
+    listed2 = runundo.typed(s.agent, s.conductor, [])
+    assert "notes" not in listed2 and "missing" not in listed2
+    assert runundo.typed(s.agent, s.conductor, ["all"]) == "undid etl/run.py"
+
+
+def test_nothing_changes_when_the_worktree_is_on_another_branch(chat):
+    h = chat()
+    _task(h, "f1.txt", 1)
+    wt = h.orch.worktree
+    _git(wt.path, "checkout", "-q", "-b", "other")
+    other_tip = _git(wt.path, "rev-parse", "other")
+    got = _ask(h, type="run_undo", mid="m1", paths=["f1.txt"])
+    assert "why" in got and "other" in got["why"] and wt.branch in got["why"]
+    assert _git(wt.path, "rev-parse", "other") == other_tip and (wt.path / "f1.txt").exists()
+    _git(wt.path, "checkout", "-q", wt.branch)
+    assert _ask(h, type="run_undo", mid="m1", paths=["f1.txt"])["done"] == ["f1.txt"] and not (wt.path / "f1.txt").exists()
+
+
+def test_undoing_a_run_without_a_worktree_forgets_only_that_its_tests_passed(tmp_path):
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "a.py").write_text("x = 1\n")
+    (root / "test_ok.py").write_text("import unittest\nclass T(unittest.TestCase):\n    def test_ok(self): self.assertTrue(True)\n")
+    a = agent.Agent(root, "m", ui=agent.JsonUI(auto_edit=True, out=io.StringIO()), session_file=tmp_path / "s.json")
+    a.ui.approve_command = lambda *x, **k: True
+    a.ui.check_diagnostics = lambda path: []
+    a.load_session()
+    calls = [
+        [{"function": {"name": "write_file", "arguments": {"path": "a.py", "content": "x = 2\n"}}}],
+        [{"function": {"name": "run_command", "arguments": {"command": "python3 -m unittest test_ok.py"}}}],
+    ]
+    a.chat = lambda *x, **k: {"role": "assistant", "content": "ok", "tool_calls": calls.pop(0) if calls else []}
+    a.run("edit and test")
+    assert (root / "a.py").read_text() == "x = 2\n" and a.ws.tests_passed()
+    said = runundo.typed(a, None, ["all"])
+    assert said.startswith("undid a.py") and (root / "a.py").read_text() == "x = 1\n" and not a.ws.tests_passed()
+    a.ui.approve_command = lambda *x, **k: False
+    assert "run the project's tests first" in a.ws.run_command("gh pr merge 1")
+    assert "has changed since you read it" in a.ws.write_file("a.py", "x = 2\n")    # from what the model still remembers
+    a.ws.read_file("a.py")
+    a.ui.approve_command = lambda *x, **k: False
+    a.ws.write_file("a.py", "x = 3\n")
+    assert "run the project's tests first" in a.ws.run_command("gh pr merge 1")
+    a.ui.approve_command = lambda *x, **k: True
+    a.ws.run_command("python3 -m unittest test_ok.py")
+    assert a.ws.tests_passed()
+    a.ui.approve_command = lambda *x, **k: False
+    assert "declined" in a.ws.run_command("gh pr merge 1")
+
+
+def test_a_failed_check_still_counts_after_an_undo_in_a_folder_of_projects(tmp_path):
+    for name in ("etl", "web"):
+        _repo(tmp_path / "all" / name, {"run.py": "x = 1\n"})
+    ws = agent.Agent(tmp_path / "all", "m", ui=agent.JsonUI(auto_edit=True, out=io.StringIO()), session_file=tmp_path / "s.json").ws
+    ws.checks_seen |= {"bash scripts/prepush.sh in etl": (False, "FAIL"), "pytest -q in etl": (True, "1 passed")}
+    ws.checks_epoch |= {"bash scripts/prepush.sh in etl": 0, "pytest -q in etl": 0}
+    assert "prepush.sh failed" in ws._checks_missing("etl", "merge")
+    ws.forget_passes()
+    assert "prepush.sh failed" in ws._checks_missing("etl", "merge") and list(ws.checks_seen) == ["bash scripts/prepush.sh in etl"]
