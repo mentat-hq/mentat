@@ -33,8 +33,10 @@ search, `/wafer` and `mentat chart` take one like a CSV.
   with nothing more than the value and the column's name, and the axis is surely
   that column's. UCL and LCL are control limits, worked out from the readings, so they are listed as left out, like lines without a label. So are two
   different lows of one column, since a mentat file has one.
-- **The script's own functions and expressions** aren't followed. After one is named, every variable, table and column that it can change counts as unknown, so what
-  hangs on it is refused or asked.
+- **The script's own functions and expressions** are read where a statement calls them: `f( a, b )`, `x = f( a )`, `Eval( e )` or the name of an `Expr`. Names of their own
+  mean nothing outside. Called in any other way, or one that can't be followed (it calls itself, or has start values), every variable, table and column that it
+  can change counts as unknown, so what hangs on it is refused or asked.
+- **A choice that decides what runs** (`If( choice == 1, ... )` or `Match` on a radio or combo box) is a menu too, if it tells the choices apart.
 - **Buttons** are pressed when the script is through, or at once in a window that waits (`<<Modal`). Several that each open data or draw a chart are a
   menu: they stand in `menu`, and `read(text, press=...)` reads the script with that one pressed. Two that build on each other, such as Load and Draw,
   are pressed in their order, and `left_out` says so. It also names the other buttons that could have changed the table or query of the pressed one.

@@ -12,12 +12,12 @@ from .jslcharts import NO_CHART, Charts
 __all__ = ["JslError", "Found", "read", "stored"]
 
 
-def read(script: str, file: str = "", told: dict[str, str] | None = None, press: tuple[int, ...] = ()) -> Found:
+def read(script: str, file: str = "", told: dict[str, str] | None = None, press: tuple = ()) -> Found:
     """`file` is the .jmp file that holds the script, whose table it then works on. `told`: what a person said of columns, number, category or time. Raises JslError when the script can't be read at all."""
     return Charts(Script(script), file, told).go(press)
 
 
-def stored(script: str, file: str, told: dict[str, str] | None = None, press: tuple[int, ...] = ()) -> tuple[str, Found]:
+def stored(script: str, file: str, told: dict[str, str] | None = None, press: tuple = ()) -> tuple[str, Found]:
     """A script from Jmp.scripts, which a table keeps as Its Name( the script ), and that name."""
     whole = Script(script)
     if len(whole.statements) == 1 and (one := whole.statements[0]).kind == "call" and one.parts and (one.key not in NO_CHART | QUIET | MANY or one.parts[0].calls(one.key)) and (one.parts[0].calls(one.key) or not hasattr(Charts, f"_call_{one.key}")):

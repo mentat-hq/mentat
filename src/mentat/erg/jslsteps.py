@@ -61,7 +61,7 @@ class Steps(Reader):
             self.spoiled |= {(name, "") for name in self.found.tables}
         for one in node.all():
             called, given = (one, one.parts) if one.kind == "call" else (one.parts[0], one.parts[1:]) if one.kind == "apply" else (None, [])
-            if called and (called.key in self.names or called.key.lstrip(":") in self.own):  # a function of the script's own can do anything to what it gets
+            if called and (called.key in self.names or any(n.key.lstrip(":") in self.own for n in (called, *(p for p in given if p.kind == "name")))):  # a function of the script's own can do anything to what it gets
                 given = [*given]
                 while given:
                     p = given.pop()
