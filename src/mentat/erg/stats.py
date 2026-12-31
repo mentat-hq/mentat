@@ -223,6 +223,19 @@ class Groups:
         found = [(a, b) if one.gap > 0 else (b, a) for (a, b), one in self.pairs.items() if one.p < LIMIT] if self.p < LIMIT else []
         return sorted(found, key=lambda pair: (-self.pair(*pair).gap, pair))
 
+    def agree(self, other: Groups | None) -> None:
+        """Keeps the sizes, and of every p the larger one of the two tests. A gap that goes the other way there is none."""
+        if not other:
+            return
+        self.p, against = max(self.p, other.p), False
+        for (a, b), one in self.pairs.items():
+            if a in other.means and b in other.means:
+                its = other.pair(a, b)
+                against |= one.gap * its.gap <= 0 and one.p < LIMIT
+                one.p = max(one.p, its.p) if one.gap * its.gap > 0 else 1.0
+        if against and not self.clear():
+            self.p = max(self.p, min(one.p for one in self.pairs.values()))
+
     def letters(self) -> dict[str, str] | None:
         """Groups that share a letter can't be told apart, A for the highest. {} if the overall test isn't clear, None if 26 letters aren't enough."""
         order = sorted(self.means, key=self.means.get, reverse=True)

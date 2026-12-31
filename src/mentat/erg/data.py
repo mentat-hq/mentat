@@ -16,10 +16,10 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from . import columns, duck, jmp, tall
+from . import columns, duck, jmp, missing, tall
 from .columns import MANY, Column
 
-FORMAT = 5  # of the copy: a higher one makes all copies again, as after a change to jmp.py or scrub.py, whose text it keeps
+FORMAT = 6  # of the copy: a higher one makes all copies again, as after a change to jmp.py or scrub.py, whose text it keeps
 KEEP = 30
 ROOM = 8_000  # letters of the SQL that mends columns while a chart reads them, since one statement can't name thousands of them
 TIMEOUT = 3600  # seconds to read a file, once
@@ -302,11 +302,27 @@ def _about(raw: str, file: Path, fixes: dict[str, str], more: dict[str, dict], n
     if not rows:
         raise duck.DataError(f"{file.name} has no rows")
     kinds = {r["column_name"]: r["column_type"] for r in ask(f"DESCRIBE SELECT * FROM {source}", [file])[0]}
-    seen, whole = {}, {c for c, kind in kinds.items() if _WHOLE.match(kind)}
+    whole = {c for c, kind in kinds.items() if _WHOLE.match(kind)}
     size = sum(len(sql) + len(c) for c, sql in fixes.items())
     odd = {c: f"count(*) FILTER (abs({duck.name(c)}) >= 9e15 OR {duck.name(c)} != trunc({duck.name(c)}))" for c, kind in kinds.items() if kind.startswith(("DOUBLE", "FLOAT", "DECIMAL"))}
-    for part in columns.parts(f"[{', '.join(f'({w})::VARCHAR' for w in (f'min({c})', f'max({c})', f'count({c})', f'approx_count_distinct({c})', odd.get(k, 1)))}] AS {c}" for k, c in zip(kinds, map(duck.name, kinds))):
-        seen |= ask(f"SELECT {part} FROM {source}", [file])[0][0]
+
+    def looked(cols, of):
+        every = {}
+        for part in columns.parts(f"[{', '.join(f'({w})::VARCHAR' for w in (f'min({c})', f'max({c})', f'count({c})', f'approx_count_distinct({c})', odd.get(k, 1)))}] AS {c}" for k, c in zip(cols, map(duck.name, cols))):
+            every |= ask(f"SELECT {part} FROM {of}", [file])[0][0]
+        return every
+    seen = looked(kinds, source)
+    # few different values may be steps or codes, where 9999 is one of them
+    coded = {c: codes for c in kinds if (c in whole or c in odd) and int(seen[c][3]) > MANY and not columns.names(c) and columns.calendar(c) is None and (codes := missing.coded(*seen[c][:2]))}
+    emptied = {}
+    for c, (test, note) in missing.placeholders(coded, source, lambda sql: ask(sql, [file])).items():
+        now = fixes.get(c, duck.name(c))
+        if size < ROOM:
+            emptied[c] = f"CASE WHEN NOT {test.format(now)} THEN {now} END"
+            size += len(emptied[c]) + len(c)
+        notes.append(f"{note}, so they count as empty" if c in emptied else f'{note}, but they count in full, since too many columns have such values. Leave them out with "where"')
+    fixes |= emptied
+    seen |= looked(emptied, _fixed(raw, fixes))
     for c in [c for c in odd if seen[c][4] == "0" and seen[c][2] != "0"]:
         if size < ROOM and int(seen[c][3]) <= MANY * 1.2:  # it may be a group, which is then called 7 and not 7.0
             fixes[c] = f"CAST({fixes.get(c, duck.name(c))} AS BIGINT)"

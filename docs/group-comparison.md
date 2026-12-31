@@ -12,6 +12,10 @@
 
 Groups with under 5 points are listed, but the headline doesn't rest on them where each group's own spread is used. Beside much larger groups they stay out of the test, because a few of them would hide what the large ones show.
 
+Wild readings, over 5 spreads from the median of their group (the spread comes from the median too, and from the logarithms where a long tail is usual), stay in, but no reading then counts for more than 3 spreads. Each p is the larger one of that test and of the same test on ranks, and the answer says where the wild ones are and what p is with every reading in full. Groups under 20 readings are left as they are.
+
+In a column with over 53 different values, a placeholder such as -999 or 9999 counts as empty in every chart, with a note, if it comes back and lies farther from the other values than those lie from each other.
+
 `bench/erg/compare_check.py` measures it on made-up files: false alarms have to stay near the 5% that p < 0.05 promises.
 
 The same ideas in the words of other tools:

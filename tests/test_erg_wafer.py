@@ -149,7 +149,9 @@ def test_codes_in_the_file_do_not_reach_the_terminal(ask, asks):
 def test_markers_for_a_missing_value_are_named_and_a_sample_of_dies_is_drawn(ask):
     r = random.Random(1)
     found = ask([(x, y, -999 if (x, y) in ((0, 0), (1, 1)) else f"{r.gauss(100, 1):.2f}") for x, y in DIES], "die_x,die_y,leak")
-    assert "2 dies lie far from the others, such as -999, and count in every mean." in found.head
+    assert found.head.endswith(f"on average over {len(DIES) - 2} dies.") and "2 of its values are -999" in found.more[-1]
+    found = ask([(x, y, -500 if (x, y) in ((0, 0), (1, 1)) else f"{r.gauss(100, 1):.2f}") for x, y in DIES], "die_x,die_y,leak")
+    assert "2 dies lie far from the others, such as -500, and count in every mean." in found.head
     assert "average over 40 dies" in ask([(x, y, 5 + i % 3) for i, (x, y) in enumerate(r.sample(DIES, 40))], "die_x,die_y,leak").head
 
 
