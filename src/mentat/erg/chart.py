@@ -154,7 +154,7 @@ def _compare(d: dict, table: data.Table, ask: Callable, read: str = "") -> Answe
     point = f"(SELECT g, h, avg(y)::DOUBLE y FROM {kept} WHERE y IS NOT NULL GROUP BY 1, 2)" if parts else kept
     every = _rows(d, table, h=f"[{', '.join(parts)}]") if parts else source
     left, rows = ask([f"SELECT count(*) FILTER (y IS NULL) y, count(*) FILTER (y IS NOT NULL AND g = '(empty)') g, count(*) FILTER (y IS NOT NULL AND {' AND '.join(f'h[{i}] IS NULL' for i in range(1, len(parts) + 1)) or 'false'}) h FROM {every};", f"""SELECT * FROM
-      (SELECT g, n, q[2]::DOUBLE mid, q[1]::DOUBLE low, q[3]::DOUBLE high, least, most FROM (SELECT g, count(*) n, quantile_cont(y, [0.25, 0.5, 0.75]) q, min(y)::DOUBLE least, max(y)::DOUBLE most FROM {source} WHERE y IS NOT NULL AND g <> '(empty)' GROUP BY 1))
+      (SELECT g, n, q[2]::DOUBLE mid, q[1]::DOUBLE low, q[3]::DOUBLE high, least, most FROM (SELECT g, count(*) n, {'[0, 0, 0]' if read == 'ranks' else 'quantile_cont(y, [0.25, 0.5, 0.75])'} q, min(y)::DOUBLE least, max(y)::DOUBLE most FROM {source} WHERE y IS NOT NULL AND g <> '(empty)' GROUP BY 1))
       JOIN (SELECT g, count(*) k, avg(y)::DOUBLE m, coalesce(var_samp(y), 0)::DOUBLE v FROM {point} WHERE y IS NOT NULL GROUP BY 1) USING (g) ORDER BY m DESC, g;"""])
     if not rows:
         return Answer(f"No row has both {d['y']} and {group}" + (" under these filters." if d.get("where") else "."))
