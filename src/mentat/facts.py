@@ -264,7 +264,7 @@ def answers(actions: list[dict]) -> tuple[list[str], bool]:
     said = {a["lines"]: a for a in reversed(actions) if a.get("kind") == "chart" and a.get("lines")}   # the newest first
     first = [next((x for x in said if said[x].get(kind)), None) for kind in ("control", "why")]   # both are made because of the question; a look at one group comes after them
     asked = sorted((x for x in first if x), key=lambda x: actions.index(said[x]))
-    rest = [x for x in said if not said[x].get("why") and not said[x].get("control")]
+    rest = sorted((x for x in said if not said[x].get("why") and x not in asked), key=lambda x: not said[x].get("control"))   # an earlier control chart, then the newest
     return [*asked, *rest][:CHARTS_SHOWN], bool(first[1])
 
 

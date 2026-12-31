@@ -24,7 +24,7 @@ PAGE = """Describe the chart as one JSON object. mentat computes it, so never co
   line       a number over time. Needs x and y. group gives one line each.
   control    a control chart (SPC): is a process steady, and which points fall out? Needs x (a time) and y. group gives each its own limits.
              For XBar/R add "within": "range", for XBar/S "within": "sd": a subgroup is then all readings with the same x (a lot is fine) or the same "per".
-             Spec limits are something else: histogram shows whether a number keeps to them, bar with "where" counts the rows beyond one.
+             Its limits come from the readings, never from a spec. For spec limits take histogram, or bar with "where" to count the rows beyond a limit.
   why        what is behind a number that goes bad, or what is related to it. Searches every step, tool and number of the
              file. Needs y only, so don't name a suspect.
 Fields: "chart", "y", "x", "group" as above, always column names from the list, and if needed

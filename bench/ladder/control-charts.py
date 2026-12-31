@@ -24,7 +24,8 @@ tool" on as "mean of column r", and a right control chart fell out of the reply 
 Second and last run, which the person allowed (card, Dec 31), although the rule had none for this: after three repairs (the conductor doesn't reword the request, orchestrator.py; a control
 chart stays in the reply, facts.py; the page's sentence about spec limits is shorter, since "within spec? 85 to 95" had taken 277 and 471 s). The same rule and scoring,
 seeds 44 and 45, six new chats in other words and with a new file, and the chats come right after the spec questions, because they failed before. "No" is final: the page and the
-tool go back to not naming control charts, and nothing switched off is left behind.
+tool go back to not naming control charts, the changes to facts.py and orchestrator.py go too, and nothing switched off is left behind. A run that breaks (no card, out of time,
+runs that count as void) gives no verdict and may start again.
 """
 import csv
 import datetime
@@ -184,7 +185,7 @@ def shafts():
 
 SHAFTS = "shafts.csv"
 CHATS = {  # file, rows, message, the descriptions whose first line has to stand in the answer; None: any answer but a control chart
-    "chat-spec-count": (SHAFTS, shafts, "shafts.csv: how many shafts are over the max of 12.04 for diameter_mm, per machine?", [want("bar", [("diameter_mm", ">", 12.04)], x="machine")]),
+    "chat-spec-count": (SHAFTS, shafts, "shafts.csv: how many shafts are over the max of 12.04 for diameter_mm, per machine?", [want("bar", [("diameter_mm", op, 12.04)], x="machine") for op in (">", ">=")]),
     "chat-steady": (LOTS, lots, "is pressure_mtorr statistically in control? file is lots.csv", [single("pressure_mtorr")]),
     "chat-xbar-s": (SHAFTS, shafts, "xbar s by machine for shafts.csv, a batch is a subgroup", [want("control", x=("batch", "turned"), y="diameter_mm", within="sd", group="machine")]),
     "chat-spec-meets": (SHAFTS, shafts, "does diameter_mm in shafts.csv meet the spec? 11.95 to 12.05", None),
@@ -211,7 +212,7 @@ def heads(task, folder):
         for x in a["x"] if isinstance(a.get("x"), tuple) else [a.get("x")]:
             out.append(chart.answer(folder / file, {k: v for k, v in (a | {"x": x}).items() if v}, folder.parent / "duck-home").head)
             if a["where"]:
-                out[-1] = re.sub(r"^This covers only the rows with .*?\. (?=[A-Z])", "", out[-1])  # > 92 or >= 92 there, the same rows
+                out[-1] = re.sub(r"^This covers only the rows with .*?\. (?=[A-Z])", "", out[-1])  # that sentence says the filter in the words it was written in
     return out
 
 

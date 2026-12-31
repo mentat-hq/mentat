@@ -258,5 +258,5 @@ def test_a_control_chart_stays_in_the_reply():
     first = [made(1, "control"), made(2, "histogram"), made(3, "why"), made(4, "compare")]
     assert facts.answers(first) == (["control 1", "why 3"], True)
     assert facts.answers([made(1, "why"), made(2, "control"), made(3, "line")]) == (["why 1", "control 2"], True)
-    assert facts.answers([made(1, "control"), made(2, "control"), made(3, "line")]) == (["control 2", "line 3"], False)
+    assert facts.answers([made(1, "control"), made(2, "control"), made(3, "line")]) == (["control 2", "control 1"], False)
     assert facts.answers([made(1, "compare"), made(2, "why"), made(3, "line"), made(4, "bar")]) == (["why 2", "bar 4"], True)

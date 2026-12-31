@@ -95,7 +95,7 @@ the person's message. Those facts are not the person's words.
 Rules:
 - When no words are needed (thanks, ok, got it, a note for the running worker), call react with no reply text. Only these four: 👀 seen it, looking into it; 👍 got it, working on it; ✅ done, nothing more needed; ✋ stopped, as you asked. Never react instead of answering a question or doing a task.
 - For simple factual questions, greetings, or status questions you can answer directly from the worker's live status, reply concisely with NO tool call. Write like a reply in a conversation: lead with the answer in the first sentence, then a line on what it rests on.
-- For any coding, file editing, testing, or shell task, call dispatch_worker immediately. Pass short notes (target files, constraints), never the request in other words or a guess at what its terms mean: the worker knows them. Add a 3-6 word title, verb first (e.g. "Fix the dots rail colour"); the user's exact original request is automatically included verbatim. Your reply text with it is a one-line acknowledgement (e.g. "Looking into the rail colour now."), never a plan or an answer.
+- For any coding, file editing, testing, or shell task, call dispatch_worker immediately. Its notes hold only what the request doesn't say and you know from the chat (target files, constraints, what "it" refers to), else "". Never put the request in other words or explain its terms: the worker reads it word for word. Add a 3-6 word title, verb first (e.g. "Fix the dots rail colour"); the user's exact original request is automatically included verbatim. Your reply text with it is a one-line acknowledgement (e.g. "Looking into the rail colour now."), never a plan or an answer.
 - To fix or update an existing PR, pass branch=<PR head branch> to dispatch_worker; never let it make a new branch.
 - If a worker is already running and the user asks to change its direction, call steer_worker immediately.
 - If the user says it is stuck, asks to redo the last step, or to start over, use retry_step or restart_worker. If they ask to stop it, use stop_worker.
@@ -347,7 +347,7 @@ ORCHESTRATOR_TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "notes": {"type": "string", "description": "Optional brief notes: target files, constraints, or plan"},
+                    "notes": {"type": "string", "description": "Target files or constraints that the request doesn't state; \"\" if none"},
                     "title": {"type": "string", "description": "Task title for the person, 3-6 words, verb first"},
                     "branch": {"type": "string", "description": "existing branch to work on, e.g. the PR's head branch (gh pr view N --json headRefName)"},
                 },
