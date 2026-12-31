@@ -23,6 +23,9 @@ ASKING = {"texteditbox": "text", "numbereditbox": "number", "combobox": "choice"
 MANY = {"for", "while", "if", "foreach", "foreachrow", "function", "expr", "try", "eval", "parse", "newwindow", "stop", "throw"}
 PURE = {"concat", "concatenate", "concatitems", "evalinsert", "substitute", "char", "trim", "trimwhitespace", "num", "today", "format", "indays", "inhours", "inminutes", "if"}
 STARTS = {"open", "opendatabase", "executesql", "newsqlquery", "include"}  # a button with one of these, or with a chart, is an analysis of its own
+MAKES = {"summary", "tabulate", "join", "split", "stack", "transpose", "subset"}  # and with one of these it has a table of its own
+CHANGES = {"deleterows", "exclude", "hideandexclude", "newcolumn", "newcolumns", "deletecolumns", "concatenate", "update", "setvalues", "setformula", "formula", "seteachvalue", "setname",
+           "addrows", "recode", "datafilter", "foreachrow", "invertrowselection", "selectwhere", "clearselect"}  # what it does to a table that other buttons may use
 DAY_FORMATS = {"yyyy-mm-dd", "yyyymmdd", "m/d/y", "d/m/y", "y/m/d", "mm/dd/yyyy", "dd/mm/yyyy", "yyyy/mm/dd", "ddmonyyyy", "date short"}
 DATABASES = (("snowflake", "snowflake"), ("postgres", "postgres"), ("mysql", "mysql"), ("mariadb", "mysql"), ("oracle", "oracle"),
              ("sql server|native client|sqlncli|msodbcsql", address.SQLSERVER))
@@ -148,7 +151,8 @@ class Reader:
         self.who: list[In] = []  # who that is
         self.odd: list[In] = []  # days that the script writes in another way than 2026-01-31
         self.press: tuple[int, ...] = ()
-        self.later: list[list[Node]] = []  # by window that doesn't wait, its buttons: nobody can press one before the script is through
+        self.pressing = False  # one of those is being read
+        self.later: list[tuple[list[Node], bool]] = []  # by window that doesn't wait, its buttons, and whether a pressed one opened it: nobody can press one before the script is through
         self.part, self.undo = False, []
         self.on: tuple[str, str] | None = None  # what the questions are about that come up now
         self.at = 0  # the line of the statement that is read
@@ -160,7 +164,7 @@ class Reader:
         for node in self.script.statements:
             self.run(node)
         while self.later:
-            self._press(self.later.pop(0))
+            self._press(*self.later.pop(0))
         self._finish()
         return self.found
 
@@ -488,10 +492,11 @@ class Reader:
             self.waiting.pop(id(button), None)  # for good: also if the window fails, it is read once
             if button.parts[1:2] and not self._file_of(button):
                 self._options(button.parts[1:])
-        if any(p.kind == "send" and len(p.parts) == 1 and p.parts[0].key == "modal" and [q.said for q in p.parts[0].parts] != ["0"] for p in parts):  # it waits for an answer
-            self._press(buttons)
+        options = [p.parts[0] if p.kind == "send" and len(p.parts) == 1 else p for p in parts[1:] or parts]
+        if any(p.key.startswith("modal") and [q.said for q in p.parts] != ["0"] or p.calls("type") and any("modal" in key(q.said) for q in p.parts) for p in options):  # it waits for an answer
+            self._press(buttons, self.pressing)
         elif buttons:
-            self.add(self.later, buttons)
+            self.add(self.later, (buttons, self.pressing))
         return Window(boxes)
 
     def _file_of(self, button: Node) -> str:
@@ -510,33 +515,48 @@ class Reader:
             if one.kind != "send" or len(one.parts) == 2 and not (one.parts[1].key in QUIET_SENT and one.parts[0].kind == "name" and one.parts[0].key not in self.names):
                 self.run(one)  # but not w << Close Window, for a window that has no name yet
 
-    def _press(self, buttons: list[Node]) -> None:
-        """The buttons of one window. Several that start an analysis are a menu, of which one is pressed. Otherwise each is, one after the other."""
+    def _press(self, buttons: list[Node], inside: bool) -> None:
+        """The buttons of one window. Several that start an analysis are a menu, of which one is pressed. Otherwise each is, one after the other.
+        `inside`: a pressed button opened the window."""
+        before, self.pressing = self.pressing, inside
+        reach = {b.start: self._reach(b) for b in buttons if not self._file_of(b)}
+        starts, named = [n for n, (*_, does) in reach.items() if does], lambda which: ", ".join(self._said(b) or f"in line {self.script.line(b)}" for b in buttons if b.start in which)
+        menu = starts and len(starts) + sum(b.start not in reach for b in buttons) > 1
         if chosen := [b for b in buttons if b.start in self.press]:
-            buttons = chosen
-        else:
-            starts = [(b, *self._reach(b)) for b in buttons if not self._file_of(b)]
-            starts = [one for one in starts if one[3]]
-            if len(starts) + sum(bool(self._file_of(b)) for b in buttons) > 1 and starts:
-                if not self._hang_together(starts):
-                    for b in buttons:
-                        if any(b is one[0] for one in starts):
-                            self.add(self.found.menu, {"name": self._said(b) or f"Button in line {self.script.line(b)}", "press": (*self.press, b.start)})
-                        else:
-                            self._pressed(b)
-                    return
-                self.at = self.script.line(starts[0][0])
-                self.leave(f"The buttons {', '.join(self._said(b) or 'without a name' for b, *_ in starts)} build on each other, so here they are pressed once each, in the order they stand in")
+            one, self.at, self.pressing = chosen[0], self.script.line(chosen[0]), True
+            uses = reach.get(one.start, [set()])[0]
+            if others := [n for n, (_, sets, changes, _) in reach.items() if n != one.start and (changes or sets & uses - reach[one.start][1])]:
+                self.leave(f"Other buttons of the window can change the tables or what this one uses, and none of them is pressed before it here: {named(others)}")
+            buttons = [one]
+        elif menu and self._hang_together([reach[n] for n in starts]):
+            self.at = self.script.line(next(b for b in buttons if b.start == starts[0]))
+            self.leave(f"These buttons build on each other, so here each is pressed once, in the order they stand in: {named(starts)}")
+        elif menu and self.press and not inside:
+            self.at = self.script.line(buttons[0])
+            self.leave(f"Another menu of the script, from which nothing is picked here: {named([b.start for b in buttons])}")
+            buttons = [b for b in buttons if b.start in reach and b.start not in starts]
+        elif menu:
+            for b in buttons:
+                if b.start in starts:
+                    self.add(self.found.menu, {"name": self._said(b) or f"Button in line {self.script.line(b)}", "press": (*self.press, b.start)})
+                else:
+                    self._pressed(b)
+            buttons = []
         for button in buttons:
             self._pressed(button)
+        self.pressing = before
 
-    def _reach(self, button: Node) -> tuple[set[str], set[str], set[str]]:
-        """What it names, the variables that it sets, and what it starts, with the script's own functions that it can run."""
-        names, sets, starts, left, seen = set(), set(), set(), button.parts[1:], set()
+    def _reach(self, button: Node) -> tuple[set[str], set[str], bool, set[str]]:
+        """What it names, the variables that it sets, whether it can change a table that it didn't make, and what it starts, with the script's own functions
+        that it can run."""
+        names, sets, does, left, seen, table = set(), set(), set(), button.parts[1:], set(), False
         while left:
             node = left.pop()
             sets |= self._sets(node)
-            starts |= {n.key for n in node.all() if n.kind == "call" and n.key in STARTS | self.charts}
+            for n in node.all():
+                if n.kind in ("call", "name") and n.key in STARTS | MAKES | CHANGES | self.charts:
+                    does.add(n.key)
+                table |= n.kind == "sign" and n.said[-1] == "=" and n.said not in ("==", "!=", "<=", ">=") and any(q.kind == "column" for q in n.parts[:1])
             for name in (more := self._named(node)) - seen:
                 left += self.own.get(name, {}).values()
             seen |= more
@@ -544,14 +564,16 @@ class Reader:
             self.work += self.script.size(node)
             if self.work > MOST_WORK:
                 raise JslError("The script runs its own functions too often for mentat to follow.")
-        return names, sets, starts
+        return names, sets, (table or bool(does & CHANGES)) and not does & STARTS, does - CHANGES
 
-    def _hang_together(self, starts: list[tuple[Node, set, set, set]]) -> bool:
-        """Whether one of these buttons needs what only another one makes, such as Load and Draw."""
-        known = {name.lstrip(":") for name, value in self.names.items() if value is not None and not isinstance(value, Gap)}
-        for b, names, sets, does in starts:
-            others = set().union(*(one[2] for one in starts if one[0] is not b))
-            if (names - sets - known) & others or not does & STARTS and not self.found.tables and not self.file:
+    def _hang_together(self, starts: list[tuple[set, set, bool, set]]) -> bool:
+        """Whether one of these buttons needs what another one makes, such as Load and Draw."""
+        tables = {name.lstrip(":") for name, value in self.names.items() if isinstance(value, Tab)}
+        for names, sets, _, does in starts:
+            others = [one for one in starts if one[0] is not names]
+            if (names - sets) & set().union(*(one[1] for one in others)):
+                return True
+            if not does & STARTS and not names & tables and any(one[3] & STARTS for one in others):  # it draws from the table that is open
                 return True
         return False
 

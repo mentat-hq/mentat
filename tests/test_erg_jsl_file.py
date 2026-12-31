@@ -57,7 +57,7 @@ def test_a_menu_becomes_one_file_for_each_button():
     assert len(said) == 2 and "lots.jsl: " in said[0] and said[1] == "gone.jsl isn't there, which the button C Gone starts."
 
 
-def test_a_menu_in_one_script_becomes_one_file_for_each_button():
+def test_a_menu_in_one_script_becomes_one_file_for_each_button(monkeypatch):
     script = ('dt = Open( "lots.csv" ); New Window( "Fab", Text Box( "Least" ), low = Number Edit Box( 5 ), Button Box( "Thin", dt << Oneway( Y( :nm ), X( :tool ) ) ), '
               'Button Box( "Lots", n = low << Get; dt << Select Where( :nm < n ); dt << Delete Rows; dt << Oneway( Y( :nm ), X( :lot ) ) ), Button Box( "More", Include( "more.jsl" ) ) );')
     out, said = convert_menu("fab.jsl", {"fab.jsl": script, "more.jsl": 'b = Open( "b.csv" ); b << Distribution( Column( :a ) );'})
@@ -67,6 +67,9 @@ def test_a_menu_in_one_script_becomes_one_file_for_each_button():
     assert files["fab.jsl: Lots"]["inputs"][0]["ask"] == "Least" and len(files["fab.jsl: Lots"]["charts"]) == 1
     alone = script.split(', Button Box( "More"')[0] + " );"
     assert convert(alone, "fab.jsl").left_out == ["The script only starts others"] and len(convert_menu("fab.jsl", {"fab.jsl": alone})[0]) == 3
+    monkeypatch.setattr("mentat.erg.jslfile.MOST_LETTERS", len(script) + 1)
+    big, said = convert_menu("fab.jsl", {"fab.jsl": script})
+    assert len(big) == 1 and "too large" in said[0] and "Thin" in said[0]
 
 
 def test_snowflake_gets_the_schema_of_the_connection():

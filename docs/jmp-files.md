@@ -37,7 +37,7 @@ search, `/wafer` and `mentat chart` take one like a CSV.
   hangs on it is refused or asked.
 - **Buttons** are pressed when the script is through, or at once in a window that waits (`<<Modal`). Several that each open data or draw a chart are a
   menu: they stand in `menu`, and `read(text, press=...)` reads the script with that one pressed. Two that build on each other, such as Load and Draw,
-  are pressed in their order, and `left_out` says so.
+  are pressed in their order, and `left_out` says so. It also names the other buttons that could have changed the table or query of the pressed one.
 - **A filter that starts with some rows** (`Where` in a Data Filter) is asked about, because JMP may only select them or take the others out of every chart.
 - **Passwords** go first (`scrub.py`), and who signs in is told apart (`sign_in`), never as a part of the analysis.
 - **Common commands only.** The line numbers count in the text without passwords, so they can be off below a longer comment that held one.

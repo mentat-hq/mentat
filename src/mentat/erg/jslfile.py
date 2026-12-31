@@ -21,7 +21,7 @@ from .jslread import Found, JslError, read, stored
 from .scrub import clean
 
 SENTENCES = 480  # of left_out in the file. Made has them all
-MOST_FILES = 200  # of one menu
+MOST_FILES, MOST_LETTERS = 200, 2_000_000  # of one menu: its analyses, and what is read for them, since each reads its whole script
 _WORDS = {"number": "a number", "category": "a text", "time": "a date or time"}
 
 
@@ -57,13 +57,14 @@ def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, st
     """The script `start` and all that its buttons start, each as a file of its own that stands under the menu's title. `scripts`: text by file name.
     By the script's name, with the button's behind it where it is a part of that script. Beside them what was missing or can't be read."""
     texts, out, said, waiting = {f.lower(): (f, text) for f, text in scripts.items()}, {}, [], [(start, "", "", ())]
-    seen = set()
+    seen, letters = set(), 0
     while waiting:
         file, name, menu, press = waiting.pop(0)
         if (file.lower(), press) in seen:
             continue
-        if len(seen) >= MOST_FILES:
-            said.append(f"The menu starts more than {MOST_FILES} analyses. The others were left out.")
+        letters += len(texts.get(file.lower(), ("", ""))[1])
+        if len(seen) >= MOST_FILES or letters > MOST_LETTERS and seen:
+            said.append(f"The menu is too large. Only its first {len(seen)} parts were read, and this one was left out, with all after it: {name or file}")
             break
         seen.add((file.lower(), press))
         if file.lower() not in texts:
@@ -79,7 +80,7 @@ def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, st
         while key in out:
             key, n = f"{file}: {name} {n}", n + 1
         out[key] = made
-        waiting += [(b.get("file", file), b["name"], made.found.title, b.get("press", ())) for b in made.found.menu]
+        waiting += [(b.get("file", file), b["name"], name if press else made.found.title, b.get("press", ())) for b in made.found.menu]
     return out, said
 
 

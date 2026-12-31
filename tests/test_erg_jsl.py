@@ -328,7 +328,7 @@ def test_buttons_that_each_start_an_analysis_are_a_menu_and_do_not_change_each_o
     assert [b["name"] for b in menu.menu] == ["Thin", "All"] and not menu.charts and [u["text"] for u in menu.unread if "Fly" in u["text"]]
     thin, every = (read(TWO, press=b["press"]) for b in menu.menu)
     assert len(thin.tables["lots"]["steps"]) == 1 and [c["chart"]["group"] for c in thin.charts.values()] == ["tool"]
-    assert "steps" not in every.tables["lots"] and [c["chart"]["group"] for c in every.charts.values()] == ["lot"] and not (thin.menu or every.menu or every.unread)
+    assert any(s.endswith("is pressed before it here: Thin") for s in every.left_out) and not any("pressed" in s for s in thin.left_out) and "steps" not in every.tables["lots"] and [c["chart"]["group"] for c in every.charts.values()] == ["lot"] and not (thin.menu or every.menu or every.unread)
 
 
 def test_a_menu_that_opens_a_menu():
@@ -344,13 +344,38 @@ def test_a_menu_that_opens_a_menu():
 @pytest.mark.parametrize("second", ["dt << Oneway( Y( :nm ), X( :tool ) )", "Oneway( Y( :nm ), X( :tool ) )"])
 def test_buttons_that_build_on_each_other_are_pressed_in_their_order(second):
     found = read(f'New Window( "Fab", Button Box( "Load", dt = Open( "lots.csv" ) ), Button Box( "Draw", {second} ) );')
-    assert not found.menu and len(found.charts) == 1 and any("Load, Draw build on each other" in s for s in found.left_out)
+    assert not found.menu and len(found.charts) == 1 and any(s.endswith("stand in: Load, Draw") for s in found.left_out)
+    found = read(f'dt = Open( "ref.csv" ); New Window( "Fab", Button Box( "Load", dt = Open( "lots.csv" ) ), Button Box( "Draw", {second} ) );')
+    assert not found.menu and [c["table"] for c in found.charts.values()] == ["lots"]
+
+
+def test_a_button_that_changes_the_query_of_the_others_is_named():
+    said = SIGN + 'sql = "SELECT a FROM t"; New Window( "Fab", Button Box( "Narrow", sql ||= " WHERE a > 5" ), Button Box( "One", Open Database( conn, sql, "T" ) ), Button Box( "Two", Open Database( conn, sql, "U" ) ) );'
+    menu = read(said)
+    assert [b["name"] for b in menu.menu] == ["One", "Two"]
+    for b in menu.menu:
+        assert any(s.endswith("before it here: Narrow") for s in read(said, press=b["press"]).left_out)
+
+
+def test_a_button_that_only_makes_a_table_is_in_the_menu_too():
+    menu = read('dt = Open( "a.csv" ); New Window( "Fab", Button Box( "Sum", dt << Summary( Group( :tool ), Mean( :nm ) ) ), Button Box( "Draw", dt << Distribution( Column( :nm ) ) ) );')
+    assert [b["name"] for b in menu.menu] == ["Sum", "Draw"]
+
+
+@pytest.mark.parametrize("how", ["", "<<Modal,"])
+def test_two_menus_do_not_multiply(how):
+    said = "".join(f'New Window( "{w}", {how} ' + ", ".join(f'Button Box( "{w}{i}", x = Open( "{w}{i}.csv" ) )' for i in range(3)) + " );" for w in "ab")
+    menu = read(said)
+    assert [b["name"] for b in menu.menu] == ["a0", "a1", "a2", "b0", "b1", "b2"]
+    one = read(said, press=menu.menu[1]["press"])
+    assert not one.menu and list(one.tables) == ["a1"] and any("nothing is picked here: b0, b1, b2" in s for s in one.left_out)
 
 
 def test_a_button_is_pressed_after_the_script_unless_its_window_waits():
     said = SIGN + 'sql = "SELECT a FROM t"; b = Button Box( "Narrow", sql ||= " WHERE a > 5" ); New Window( "A", HOW b ); Open Database( conn, sql, "T" );'
     assert read(said.replace("HOW", "")).tables["t"]["from"]["sql"] == ["SELECT a FROM t"]
     assert read(said.replace("HOW", "<<Modal( 0 ),")).tables["t"]["from"]["sql"] == ["SELECT a FROM t"]
+    assert read(said.replace("HOW", '<<Type( "Modal Dialog" ),')).tables["t"]["from"]["sql"] == ["SELECT a FROM t WHERE a > 5"]
     assert read(said.replace("HOW", "<<Modal,")).tables["t"]["from"]["sql"] == ["SELECT a FROM t WHERE a > 5"]
 
 
