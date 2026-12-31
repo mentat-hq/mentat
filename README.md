@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-31 05:41 UTC: 2514 finished runs, 164 failed jobs, 23 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-31 05:47 UTC: 2514 finished runs, 164 failed jobs, 24 flakes (a commit that failed and also passed).
 
 Failed in the merge queue and passed on a second try. Each needs an issue and a repair within 48 hours (docs/merge-queue.md):
 
@@ -32,3 +32,4 @@ Failed in the merge queue and passed on a second try. Each needs an issue and a 
 | 1 | `uicheck (1) ` | `UI self-test (uicheck shard 1/4) ` | test-fail | `FAIL message-back-in-box (dark) ` | [52828117488](https://github.com/mentat-hq/mentat/actions/runs/52828117488) |
 | 1 | `python-and-syntax (2/3) ` | `Python tests (part 2/3) ` | test-fail | `FAILED tests/test_bench_steps.py::test_a_run_is_recorded_and_replays_to_its_final_state - AssertionError: assert [('repl ` | [52828117488](https://github.com/mentat-hq/mentat/actions/runs/52828117488) |
 | 1 | `python-and-syntax (1/3) ` | `Python tests (part 1/3) ` | test-fail | `FAILED tests/test_terminal.py::test_the_push_button_asks_and_sends_what_it_asked_about - AssertionError: assert 2 == (2 ` | [52898244229](https://github.com/mentat-hq/mentat/actions/runs/52898244229) |
+| 1 | `python-and-syntax (3/3) ` | `Python tests (part 3/3) ` | test-fail | `FAILED tests/test_erg_jsl.py::test_no_script_hangs_or_crashes_it[long9] - assert (221.449935477 - 209.597253341) < 10 ` | [52909688746](https://github.com/mentat-hq/mentat/actions/runs/52909688746) |
