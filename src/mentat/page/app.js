@@ -11174,6 +11174,7 @@
     const news3 = createMemo2(() => nowOf(its3)), fresh3 = createMemo2(() => freshOf(news3())), rows2 = createMemo2(() => rowsOf2(its3)), group = (id) => groupOf(news3(), id);
     const later = () => news3().later === true;
     const note = () => fresh3().find((n2) => n2.topic === chosen2());
+    const heading = () => later() && !all2() ? GROUPS[chosen2()]?.name ?? `mentat ${news3().version}` : "";
     const page5 = () => all2() || viewed() ? its3.page.replace(/[^/]+\/$/, all2() ? "" : viewed() + "/") : its3.page;
     const [listed2, setListed] = createSignal2(false), [copied2, setCopied2] = createSignal2("");
     const [room3, setRoom2] = createSignal2(untrack(fresh3).length), [first3, setFirst] = createSignal2(0), [fits2, setFits] = createSignal2(1);
@@ -11600,16 +11601,12 @@
       get fallback() {
         return [createComponent(Show, {
           get when() {
-            return memo(() => {
-              return !!later();
-            })() ? GROUPS[chosen2()] : later();
+            return heading();
           },
-          children: (g) => (() => {
+          children: (h) => (() => {
             var _el$43 = _tmpl$172();
             var _el$44 = _el$43.firstChild;
-            insert(_el$44, () => {
-              return g().name;
-            });
+            insert(_el$44, h);
             insert(_el$43, createComponent(Update, { get done() {
               return p.done;
             } }), null);
@@ -11813,7 +11810,7 @@
         if (!here2) return;
         if (!its3.why) {
           setOpened(its3.opened);
-          choose(rowsOf2(its3)[0] ?? "");
+          choose(rowsOf2(its3).find((id) => id !== ALL2) ?? "");
         }
         setGot2(its3);
         flush();
