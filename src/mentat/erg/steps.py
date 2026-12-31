@@ -355,8 +355,8 @@ class Formula:
         return f"CAST(length(coalesce({self._written(parts[0])}, '')) AS DOUBLE)"
 
     def _number_of(self, parts: tuple[Node, ...], _: bool) -> str:
-        x = f"TRY_CAST(trim({self._written(parts[0])}) AS DOUBLE)"
-        return f"CASE WHEN isfinite({x}) THEN {x} END"
+        x = f"trim({self._written(parts[0])})"  # DuckDB reads 12_5 as 125 and knows inf
+        return f"CASE WHEN regexp_full_match({x}, '[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?') THEN TRY_CAST({x} AS DOUBLE) END"
 
     def _calendar(self, part: str, n: Node) -> str:
         """On the file's own clock."""

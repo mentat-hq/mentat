@@ -138,7 +138,7 @@ class Steps(Reader):
                 a, b = waiting.pop((said, table))
                 for s in self.found.tables[table].get("steps", []):
                     if "as" in s:  # alone, or where nothing beside it binds as much
-                        s["as"] = re.sub(rf"(?<![-*/] ){re.escape(f'[{a}] - [{b}]')}(?! [*/])", f"days([{a}], [{b}]) * {DAY}", s["as"])
+                        s["as"] = "".join(p if p[:1] == "'" else re.sub(rf"(?<![-*/] ){re.escape(f'[{a}] - [{b}]')}(?! [*/])", f"days([{a}], [{b}]) * {DAY}", p) for p in re.split("('[^']*')", s["as"]))
                 self.kinds |= {(table, a): "time", (table, b): "time"}
                 if said in self.found.open and sum(q == said for q, _ in self.pairs) == 1:
                     self.found.open.remove(said)
@@ -469,7 +469,8 @@ class Steps(Reader):
             return out
         if name == "match" and n >= 4 and n % 2 == 0:
             return f"match({', '.join(map(go, parts))})"
-        if name in ("substr", "substring") and n == 2:
+        first = parts[1].parts[-1] if name in ("substr", "substring") and n == 2 and parts[1].kind == "sign" and parts[1].said == "+" and parts[1].parts[0].calls("length") else parts[1] if n == 2 else None
+        if name in ("substr", "substring") and n == 2 and first.kind == "number" and float(first.said) >= 1:  # what JMP does before the first letter isn't known
             return f"part({go(parts[0])}, {go(parts[1])}, length({go(parts[0])}))"
         if name == "word" and (n == 2 or n == 3 and parts[2].kind == "text" and parts[2].said):
             return f"word({go(parts[1])}, {go(parts[0])}, {go(parts[2]) if n == 3 else chr(39) + ' ' + chr(39)})"

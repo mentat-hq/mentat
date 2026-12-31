@@ -351,6 +351,9 @@ def test_a_month_makes_its_column_a_time():
     month, wait = 'dt << New Column( "m", Formula( Month( :out ) ) ); ', 'dt << New Column( "wait", Formula( (:out - :in) / 3600 ) ); '
     found, later = read(OPEN + month + wait), read(OPEN + wait + month)
     assert {s["as"] for f in (found, later) for s in f.tables["lots"]["steps"]} == {"month([out])", "days([out], [in]) * 86400 / 3600", "(days([out], [in]) * 86400) / 3600"} and not later.open
+    quoted = read(OPEN + 'dt << New Column( "x", Formula( If( :out - :in > 5, "[out] - [in]", "it\'s" ) ) ); ' + month)
+    assert quoted.tables["lots"]["steps"][0]["as"].endswith(", '[out] - [in]', 'it''s')") and "days(" in quoted.tables["lots"]["steps"][0]["as"]
+    assert read(OPEN + 'dt << New Column( "x", Formula( Substr( :lot, Length( :lot ) - 2 ) ) );').unread
     chain = read(OPEN + 'dt << New Column( "x", Formula( :a - :b ) ); dt << New Column( "y", Formula( :out - :b ) ); ' + month)
     assert not chain.open and chain.tables["lots"]["steps"][0]["as"] == "days([a], [b]) * 86400"
     assert found.tables["lots"]["expect"]["in"]["kind"] == "time" and not found.open
