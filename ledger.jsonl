@@ -3621,3 +3621,4 @@
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 52911796808, "sha": "363bb3d28a5252884cf78902e499f009e2c24789", "ts": "2026-12-31T05:59:47Z", "workflow": "CI"}
 {"attempt": 1, "event": "merge_group", "job": "python-and-syntax (3/3)", "pr": [], "result": "retry", "run": 52911796808, "sha": "363bb3d28a5252884cf78902e499f009e2c24789", "test": "tests/test_erg_jsl.py::test_no_script_hangs_or_crashes_it[long9]", "ts": "2026-12-31T05:59:47Z", "workflow": "CI"}
 {"attempt": 1, "event": "pull_request", "pr": [1675], "result": "pass", "run": 52913054523, "sha": "9af4245f778c63b97719b5c3e51adec5129d71de", "ts": "2026-12-31T06:09:37Z", "workflow": "CI"}
+{"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 52913706626, "sha": "d232e0e5cacc3d3902f84a000fc1f96a88b38bad", "ts": "2026-12-31T06:10:46Z", "workflow": "CI"}
