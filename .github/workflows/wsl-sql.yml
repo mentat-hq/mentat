@@ -1,0 +1,64 @@
+name: WSL SQL
+
+# A SQL Server on Windows, read from WSL as the Windows user (src/mentat/erg/winsql.py). Made-up data. Not a required check: only when
+# that code changes, or by hand. It can't show a company's domain or rules.
+on:
+  pull_request:
+    paths: ["src/mentat/erg/winsql.*", "src/mentat/erg/sqlserver.py", "tests/winsql_check.*", ".github/workflows/wsl-sql.yml"]
+  push:
+    branches: ["claude/project-thread-hh97d6"]
+  workflow_dispatch:
+
+concurrency:
+  group: wsl-sql-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows-user:
+    runs-on: windows-2025  # windows-2022 has no WSL 2
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: powershell  # not pwsh: its module path would reach the powershell.exe that WSL starts
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          persist-credentials: false
+      - name: WSL 2 with a Linux user of another name
+        timeout-minutes: 6
+        run: |
+          $env:WSL_UTF8 = "1"
+          foreach ($try in 1..4) {  # its list of Linux versions can be out of reach for a moment
+            wsl --install -d Ubuntu-24.04 --no-launch
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($try -eq 4) { exit 1 }
+            Start-Sleep -Seconds 20
+          }
+          wsl -d Ubuntu-24.04 -u root -- useradd -m -s /bin/bash fabtester
+          exit $LASTEXITCODE
+      - name: SQL Server Express, which takes only Windows users
+        timeout-minutes: 12
+        run: |
+          $ProgressPreference = "SilentlyContinue"
+          Invoke-WebRequest https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe -OutFile C:\sql.exe
+          Start-Process -Wait C:\sql.exe -ArgumentList /qs, /x:C:\sqlsetup
+          C:\sqlsetup\setup.exe /q /ACTION=Install /INSTANCENAME=MSSQLSERVER /FEATURES=SQLEngine /UPDATEENABLED=0 /SQLSYSADMINACCOUNTS="$(whoami)" /TCPENABLED=1 /IACCEPTSQLSERVERLICENSETERMS
+          if ($LASTEXITCODE -notin 0, 3010) { Get-Content "C:\Program Files\Microsoft SQL Server\160\Setup Bootstrap\Log\Summary.txt" -TotalCount 40; exit 1 }
+          $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine")
+          sqlcmd -C -S localhost -E -b -f 65001 -i tests/winsql_check.sql
+          exit $LASTEXITCODE
+      - name: From WSL, as the Windows user
+        timeout-minutes: 6
+        run: |
+          wsl -d Ubuntu-24.04 -u fabtester -- env PYTHONPATH=src python3 tests/winsql_check.py $env:COMPUTERNAME "$((whoami).Replace('\', '\\'))"
+          exit $LASTEXITCODE
+      - name: PowerShell restricted, as a company may do
+        if: always()
+        timeout-minutes: 2
+        run: |
+          [Environment]::SetEnvironmentVariable("__PSLockdownPolicy", "4", "Machine")
+          wsl -d Ubuntu-24.04 -u fabtester -- env PYTHONPATH=src python3 tests/winsql_check.py --limited
+          exit $LASTEXITCODE
