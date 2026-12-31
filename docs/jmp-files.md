@@ -35,6 +35,9 @@ search, `/wafer` and `mentat chart` take one like a CSV.
   different lows of one column, since a mentat file has one.
 - **The script's own functions and expressions** aren't followed. After one is named, every variable, table and column that it can change counts as unknown, so what
   hangs on it is refused or asked.
+- **Buttons** are pressed when the script is through, or at once in a window that waits (`<<Modal`). Several that each open data or draw a chart are a
+  menu: they stand in `menu`, and `read(text, press=...)` reads the script with that one pressed. Two that build on each other, such as Load and Draw,
+  are pressed in their order, and `left_out` says so.
 - **A filter that starts with some rows** (`Where` in a Data Filter) is asked about, because JMP may only select them or take the others out of every chart.
 - **Passwords** go first (`scrub.py`), and who signs in is told apart (`sign_in`), never as a part of the analysis.
 - **Common commands only.** The line numbers count in the text without passwords, so they can be off below a longer comment that held one.
@@ -42,7 +45,7 @@ search, `/wafer` and `mentat chart` take one like a CSV.
 ## From a script to a mentat file
 
 `src/mentat/erg/jslfile.py` turns that into a mentat file (`analysis.py`): `convert(text, file)`, and `convert_menu(start, scripts)` for a window whose
-buttons start other scripts, one file per button. Plain code, no model. Nothing in the chat or the page calls it yet.
+buttons start other scripts or analyses of their own, one file per button. Plain code, no model. Nothing in the chat or the page calls it yet.
 
 - **What it gives:** `file`, or none as long as `needs` isn't empty. Those are the questions without whose answer there is no file, such as which
   server is behind an ODBC source. Answer them with `places`, once per source, and convert again.

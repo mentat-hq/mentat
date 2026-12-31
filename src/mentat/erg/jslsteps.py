@@ -24,8 +24,6 @@ def _counts(node: Node) -> bool:
 
 
 class Steps(Reader):
-    charts: set[str] = set()  # names of charts and analyses
-
     def __init__(self, script: Script, file: str, told: dict[str, str] | None = None):
         super().__init__(script)
         self.told = {key(name): kind for name, kind in (told or {}).items()}  # what a person said of columns: number, category or time

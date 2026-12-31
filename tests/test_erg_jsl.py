@@ -312,9 +312,46 @@ def test_a_button_of_a_layout_runs_once_and_one_added_later_is_listed():
     assert not later.tables and [u["text"][:6] for u in later.unread] == ["body <", "Button"]
 
 
-def test_a_button_doesnt_run_again_after_a_window_that_failed():
+def test_a_button_in_two_windows_and_one_whose_name_is_not_known():
     found = read(SIGN + 'body = V List Box( Button Box( "Run", dt = Open Database( conn, "SELECT a FROM t", "T" ) ), Button Box( lbl, Include( "x.jsl" ) ) ); New Window( "A", body ); New Window( "B", body );')
-    assert list(found.tables) == ["t"] and [u["text"][:10] for u in found.unread] == ["New Window"]
+    assert found.menu == [{"name": "Run", "press": (found.menu[0]["press"])}, {"name": "x.jsl", "file": "x.jsl"}] and not found.unread
+
+
+TWO = """dt = Open( "lots.csv" );
+New Window( "Fab", V List Box( Text Box( "Tool" ), box = Text Edit Box( "T1" ),
+    Button Box( "Thin", dt << Select Where( :nm < 5 ); dt << Delete Rows; dt << Oneway( Y( :nm ), X( :tool ) ) ),
+    Button Box( "All", dt << Oneway( Y( :nm ), X( :lot ) ) ), Button Box( "Close", Close Window() ), Button Box( "Odd", Fly( 1 ) ) ) );"""
+
+
+def test_buttons_that_each_start_an_analysis_are_a_menu_and_do_not_change_each_other():
+    menu = read(TWO)
+    assert [b["name"] for b in menu.menu] == ["Thin", "All"] and not menu.charts and [u["text"] for u in menu.unread if "Fly" in u["text"]]
+    thin, every = (read(TWO, press=b["press"]) for b in menu.menu)
+    assert len(thin.tables["lots"]["steps"]) == 1 and [c["chart"]["group"] for c in thin.charts.values()] == ["tool"]
+    assert "steps" not in every.tables["lots"] and [c["chart"]["group"] for c in every.charts.values()] == ["lot"] and not (thin.menu or every.menu or every.unread)
+
+
+def test_a_menu_that_opens_a_menu():
+    say = 'New Window( "Fab", Button Box( "Trends", New Window( "Trends", Button Box( "X", a = Open( "x.csv" ) ), Button Box( "Y", a = Open( "y.csv" ) ) ) ), Button Box( "Z", MODAL a = Open( "z.csv" ) ) );'
+    for modal in ("", 'New Window( "Sure?", <<Modal, Button Box( "OK" ) );'):
+        said = say.replace("MODAL", modal)
+        top = read(said)
+        inner = read(said, press=top.menu[0]["press"])
+        assert [b["name"] for b in top.menu + inner.menu] == ["Trends", "Z", "X", "Y"]
+        assert list(read(said, press=inner.menu[1]["press"]).tables) == ["y"] and list(read(said, press=top.menu[1]["press"]).tables) == ["z"]
+
+
+@pytest.mark.parametrize("second", ["dt << Oneway( Y( :nm ), X( :tool ) )", "Oneway( Y( :nm ), X( :tool ) )"])
+def test_buttons_that_build_on_each_other_are_pressed_in_their_order(second):
+    found = read(f'New Window( "Fab", Button Box( "Load", dt = Open( "lots.csv" ) ), Button Box( "Draw", {second} ) );')
+    assert not found.menu and len(found.charts) == 1 and any("Load, Draw build on each other" in s for s in found.left_out)
+
+
+def test_a_button_is_pressed_after_the_script_unless_its_window_waits():
+    said = SIGN + 'sql = "SELECT a FROM t"; b = Button Box( "Narrow", sql ||= " WHERE a > 5" ); New Window( "A", HOW b ); Open Database( conn, sql, "T" );'
+    assert read(said.replace("HOW", "")).tables["t"]["from"]["sql"] == ["SELECT a FROM t"]
+    assert read(said.replace("HOW", "<<Modal( 0 ),")).tables["t"]["from"]["sql"] == ["SELECT a FROM t"]
+    assert read(said.replace("HOW", "<<Modal,")).tables["t"]["from"]["sql"] == ["SELECT a FROM t WHERE a > 5"]
 
 
 def test_a_spacer_in_a_variable_takes_no_label():
