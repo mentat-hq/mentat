@@ -571,7 +571,24 @@ def _doctor_app(wsl: bool, fix: bool) -> int:
     return (not entry) + (len(taken) == len(ports)) + bool(broken)
 
 
+def _doctor_database(where: str) -> int:
+    from .erg import wincheck
+    # Only the person lets Windows sign in, never a command that mentat runs, also not one that brings a terminal of its own
+    if os.environ.get("MENTAT_RUNS_THIS") or where and not sys.stdin.isatty():
+        print("  [no] Run this yourself, in a terminal outside mentat. It asks you before Windows signs in to a server.")
+        return 1
+    answers = []
+    for answer, text in wincheck.check(where, _yes):
+        answers.append(answer)
+        print(f"  [{'yes' if answer else 'not tried' if answer is None else 'no'}] {text}")
+    if not where and all(answers):
+        print("\nNow try a server: mentat doctor --database 'SERVER/DATABASE'")
+    return int(not all(answers))
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
+    if args.database is not None and detect_os() != "windows":
+        return _doctor_database(args.database)
     m = detect()
     problems = 0
     print(f"Machine: {describe(m)}\n")
@@ -585,6 +602,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             problems += bool(why)
             (bad if why else ok)("WSL internet access (github.com, model registry)" + (f": {why}" if why else ""))
         options = "".join(f" --{name}" for name in ("speed", "fix") if getattr(args, name))
+        if args.database is not None:
+            options += " --database" + (f' "{args.database}"' if args.database else "")
         print(f"\nRun inside WSL for the rest:  wsl -d {windows.DISTRO} -- ~/.local/bin/mentat doctor{options}")
         return int(problems > 0)
 
@@ -1426,6 +1445,7 @@ def build_parser() -> argparse.ArgumentParser:
     d = sub.add_parser("doctor", help="check that everything works")
     d.add_argument("--speed", action="store_true", help="also load the model and measure speed")
     d.add_argument("--fix", action="store_true", help="put mentat back in your apps if it is missing, and repair its start with the computer")
+    d.add_argument("--database", nargs="?", const="", metavar="SERVER/DATABASE", help="only this, in WSL: can mentat read a SQL Server with your Windows sign-in? The name of an ODBC source is looked up once")
     d.set_defaults(func=cmd_doctor)
 
     up = sub.add_parser("update", help="update mentat to the newest release")

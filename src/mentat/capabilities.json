@@ -338,6 +338,7 @@
    "id": "doctor",
    "cli": [
     "doctor",
+    "doctor --database",
     "doctor --fix",
     "doctor --speed"
    ],
