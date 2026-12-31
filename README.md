@@ -1,12 +1,13 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-31 05:54 UTC: 2512 finished runs, 163 failed jobs, 23 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-31 06:00 UTC: 2500 finished runs, 163 failed jobs, 23 flakes (a commit that failed and also passed).
 
 Failed in the merge queue and passed on a second try. Each needs an issue and a repair within 48 hours (docs/merge-queue.md):
 
 | Times | Test | Last run |
 |---|---|---|
 | 1 | `tests/test_holds.py::test_other_changes_end_nothing ` | [52336888394](https://github.com/mentat-hq/mentat/actions/runs/52336888394) |
+| 1 | `tests/test_erg_jsl.py::test_no_script_hangs_or_crashes_it[long9] ` | [52911796808](https://github.com/mentat-hq/mentat/actions/runs/52911796808) |
 
 **Bold** = flaked 3 or more times: worth an issue.
 
