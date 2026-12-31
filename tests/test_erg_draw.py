@@ -176,6 +176,14 @@ def test_a_scatter_holds_every_point_but_wild_ones_and_says_so(drawn):
     assert plain(two)[-1].split() == ["██", "P", "██", "Q"]
 
 
+def test_a_scatter_without_color_and_in_a_narrow_window():
+    scatter = {"kind": "scatter", "where": "", "x": "a", "y": "b", "group": None, "along": "number", "ends": [0, 10], "marks": [0, 5, 10], "across": [0, 5, 10], "names": [], "left_out": 0, "beyond": 0}
+    no_color = draw.paint({**scatter, "squares": [[0, 1, 25, 5], [0, 0, 1, 5], [1, 1, 25, 5], [2, 0, 1, 5]]}, color=False).split("\n")
+    assert no_color[draw.HIGH].endswith("┤█▀▄") and "points per square:" not in no_color
+    narrow = draw.paint({**scatter, "squares": [[0, 0, 12, 5], [1, 0, 12, 5]]}, width=40).split("\n")
+    assert "points per square:" in plain(narrow) and "11 or more" in plain(narrow)[-1] and set(_colors(narrow).values()) == {draw.RAMP[3]}
+
+
 @pytest.mark.parametrize("values", [[0, 1] * 50, [1, 2, 3, 4, 5] * 20, [0.3, 0.5, 0.7] * 20, list(range(0, 201)), [7] * 10, [-3, -1, 0]])
 def test_a_histogram_loses_no_reading(drawn, values):
     text = plain(drawn("v", [(v,) for v in values], chart="histogram", y="v"))
