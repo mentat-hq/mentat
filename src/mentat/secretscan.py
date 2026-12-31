@@ -88,6 +88,24 @@ def scan_line(text: str, marks: bool = True) -> tuple[str, str] | None:
     return None
 
 
+def is_config(p: Path) -> bool:
+    """Whether p is a .gitleaks.toml (or what one links to): changing it can turn off secret scanning."""
+    try:
+        real = p.resolve()
+    except (OSError, RuntimeError):
+        real = p
+    if ".gitleaks.toml" in (p.name.lower(), real.name.lower()):
+        return True
+    for d in real.parents:
+        g = d / ".gitleaks.toml"
+        try:
+            if g.is_symlink() and g.resolve() == real:
+                return True
+        except (OSError, RuntimeError):
+            continue
+    return False
+
+
 def _allowed(root: Path):
     """The project's .gitleaks.toml allowlists: a function (file, value) -> bool."""
     try:

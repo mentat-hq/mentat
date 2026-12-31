@@ -554,6 +554,9 @@ def diff_from_undo(root: Path, undo: list[tuple[Path, str | None]], max_chars: i
 ALONE = " Run the test command alone, with nothing after it: `| tail` and the like hide whether it passed."
 
 
+HIDDEN_MOVED = "error: nothing written. A hidden value can only stay in its own line as it is, not be moved or renamed."
+
+
 @dataclass
 class Workspace:
     root: Path
@@ -1012,16 +1015,31 @@ class Workspace:
             return bigfile.outline(p, path)
         return outline_mod.outline(self.rel(p), lineends.shown(p), start, end)
 
+    def _masked_env(self, start: Path, path: str) -> str | None:
+        """The masked text read_file shows when `start` is a .env file (also through a link); None for any other file."""
+        if self.access is None or self.access.env_trusted() or not start.is_file():
+            return None
+        given = Path(os.path.normpath(self.root / Path(path or ".").expanduser()))
+        env = next((p for p in (start.resolve(), start, given) if access_mod.is_env_file(p)), None)
+        if env is None:
+            return None
+        self.access.saw_env(env)
+        try:
+            return self.access.mask(lineends.shown(start), env)
+        except OSError:
+            return ""
+
     def search(self, pattern: str, path: str = ".", glob: str | None = None) -> str:
         start = self.path(path)
+        masked = self._masked_env(start, path)
         rg = shutil.which("rg")
         if rg:
             # A line longer than the whole answer is cut by rg: one line can be a file of gigabytes.
-            cmd = [rg, "--no-config", "--color", "never", "-n", *([] if start.is_file() else ["-H", "--null"]), "--no-heading", "--max-count", "50", "--max-columns", str(MAX_TOOL_OUTPUT), "--max-columns-preview", "-e", pattern, *map(str, (start, *self._linked(start)))]
+            cmd = [rg, "--no-config", "--color", "never", "-n", *([] if start.is_file() else ["-H", "--null"]), "--no-heading", "--max-count", "50", "--max-columns", str(MAX_TOOL_OUTPUT), "--max-columns-preview", "-e", pattern, *(["-"] if masked is not None else map(str, (start, *self._linked(start))))]
             if glob:
                 cmd[1:1] = ["-g", glob]
             try:
-                out = subprocess.run(cmd, capture_output=True, timeout=60).stdout.decode(errors="replace").replace("\r\n", "\n")
+                out = subprocess.run(cmd, input=None if masked is None else masked.encode(), capture_output=True, timeout=60).stdout.decode(errors="replace").replace("\r\n", "\n")
             except subprocess.TimeoutExpired:
                 return "error: [fix-arg] the search took over 60 seconds and was stopped. Search one file or a smaller folder."
             if not start.is_file():  # a file's name can have a colon in it, so rg ends it with a NUL
@@ -1053,6 +1071,15 @@ class Workspace:
                 if not glob_match(f.name, rel_start, rel_root):
                     continue
             if f.resolve().suffix.lower() == ".jmp":  # rg shows no line of it either
+                continue
+            if masked is not None:
+                for n, line in enumerate(lineends.split(masked), 1):
+                    if self._stopped():
+                        break
+                    if rx.search(line):
+                        hits.append(f"{self.rel(f)}:{n}: {line.strip()[:200]}")
+                        if len(hits) >= 50:
+                            break
                 continue
             if self.access is not None and access_mod.is_env_file(f):
                 self.access.saw_env(f.resolve())  # its values are masked in the answer
@@ -1164,7 +1191,7 @@ class Workspace:
         diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
         was = p.resolve()
-        self.ui.edit_held = sietch.git_starts(p)
+        self.ui.edit_held = sietch.git_starts(p) or secretscan.is_config(p)
         self.ui.edit_outside = asks = outside or self.ui.edit_held or sietch.sets_up(p, [self.root], Path.home().resolve())  # always asks, even in Auto; not by changing the mode, which may change while it waits
         try:
             ok = self.ui.approve_edit(self.rel(p), diff or "(no change)", old=old, new=new)
@@ -1195,7 +1222,7 @@ class Workspace:
         place, replaced = p.resolve(), f"error: nothing written. The folder of {self.rel(p)} was replaced meanwhile."
         lost = self.root not in place.parents and self.access is not None and self.access.where(place) == "outside"   # the root itself moves to a new worktree
         if sietch.gits_own(place) or place != was and (outside or self.root == started and not linked or lost
-                                                            or not asks and (sietch.git_starts(place) or sietch.sets_up(place, [self.root], Path.home().resolve()))):
+                                                            or not asks and (sietch.git_starts(place) or secretscan.is_config(place) or sietch.sets_up(place, [self.root], Path.home().resolve()))):
             self._no_step()
             return replaced
         data = p.read_bytes() if p.exists() else None
@@ -1289,6 +1316,8 @@ class Workspace:
         old, _ = strip_line_numbers(old)
         new, _ = strip_line_numbers(new)
         text = lineends.text(p)
+        if (shown := self._masked_env(p, path)) is not None:
+            return self._replace_masked(p, path, text, shown, old, new)
         new, note = drop_line_numbers(new, text)
         n = text.count(old)
         if n == 1:
@@ -1327,12 +1356,45 @@ class Workspace:
         return f"error: the old text appears {n} times in {path}; it must appear exactly once. " \
                f"Read the file and copy the text exactly, with more surrounding lines.{hint}"
 
+    def _replace_masked(self, p: Path, path: str, text: str, shown: str, old: str, new: str) -> str:
+        """replace_in_file for a .env: only whole lines as read_file shows them match, so that no answer tells a hidden value."""
+        lines, seen = lineends.split(text, ends=True), lineends.split(shown)
+        want, put = ([ln.strip() for ln in lineends.split(lineends.plain(x))] for x in (old, new))
+        hits = [i for i in range(len(seen) - len(want) + 1) if [ln.strip() for ln in seen[i:i + len(want)]] == want] if any(want) else []
+        if len(hits) != 1 or len(lines) != len(seen):
+            return (f"error: these lines appear {len(hits)} times in {path} as read_file shows it; they must appear exactly once. "
+                    "Its values are hidden, so give whole lines, copied as shown.")
+        i = hits[0]
+        if (out := self._real_lines(want, lines[i:i + len(want)], put)) is None:
+            return HIDDEN_MOVED
+        out = [ln if ln.endswith("\n") else ln + "\n" for ln in out]
+        if out and i + len(want) == len(lines) and not text.endswith("\n"):
+            out[-1] = out[-1].removesuffix("\n")
+        return self._write(p, "".join(lines[:i] + out + lines[i + len(want):]))
+
+    @staticmethod
+    def _real_lines(seen: list[str], real: list[str], put: list[str]) -> list[str] | None:
+        """The new lines, with the file's own in the place of each hidden one that stays. None: one was made up or changed."""
+        left, out = list(zip((ln.strip() for ln in seen), real)), []
+        for ln in put:
+            if access_mod.MASK in ln:
+                at = next((n for n, (was, _) in enumerate(left) if was == ln.strip()), -1)
+                if at < 0:
+                    return None
+                ln = left.pop(at)[1]
+            out.append(ln)
+        return out
+
     def replace_lines(self, path: str, start: int, end: int, first_line: str, new: str) -> str:
         p = self.path(path, write=True)
         if why := bigfile.no_edit(p, path):
             return why
         text = lineends.text(p)
         lines = lineends.split(text, ends=True)
+        shown = self._masked_env(p, path)
+        seen = lines if shown is None else lineends.split(shown)  # of a .env only what read_file shows is compared
+        if len(seen) != len(lines):
+            return f"error: {path} can't be edited by its line numbers. Its values are hidden."
         try:
             start, end = int(start), int(end)
         except (TypeError, ValueError):
@@ -1341,13 +1403,13 @@ class Workspace:
             return f"error: {path} has {len(lines)} lines; start={start}, end={end} is out of range."
         want, _ = strip_line_numbers(str(first_line))
         want = lineends.plain(want).split("\n")[0].strip() if want.strip() else ""
-        have = lines[start - 1].strip()
+        have = seen[start - 1].strip()
         if want != have and re.sub(r"^\d+ ", "", want).strip() == have:
             want = have  # copied with its read_file line number
         if want != have and re.fullmatch(r"\d+", want) and int(want) == start and not have:
             want = have  # a blank line copied as its bare read_file line number
         if want != have:
-            where = [i + 1 for i, ln in enumerate(lines) if ln.strip() == want][:5] if want else []
+            where = [i + 1 for i, ln in enumerate(seen) if ln.strip() == want][:5] if want else []
             moved = (f" That text is now at line(s) {where}; re-read around there and retry." if where else
                      " Re-read the range with read_file and retry with the current text.")
             return (f"error: nothing written. Line {start} of {path} is {self._masked(p, have)[:120]!r}, not {want[:120]!r}, so your "
@@ -1357,7 +1419,12 @@ class Workspace:
             first_raw = re.sub(r"^ *\d+(?: |$)", "", first_raw, count=1)
         new, _ = strip_line_numbers(str(new))
         new = _strip_short_numbers(new, start)
-        new, dropped = drop_line_numbers(new, text)
+        new, dropped = drop_line_numbers(new, text if shown is None else shown)
+        if shown is not None:
+            put = self._real_lines(seen[start - 1:end], lines[start - 1:end], lineends.split(lineends.plain(new)))
+            if put is None:
+                return HIDDEN_MOVED
+            new = "\n".join(ln.rstrip("\r\n") for ln in put)
         repl = _reindent_replacement([lines[start - 1]], [first_raw], new) if (have and end >= start) else new
         if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
             repl += "\n"
