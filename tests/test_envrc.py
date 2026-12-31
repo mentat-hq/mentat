@@ -272,3 +272,61 @@ def test_a_folder_in_quotes_or_in_a_variable(direnv, line):
     (proj / "scripts/env.sh").touch()
     (proj / ".envrc").write_text(line + "\n")
     assert proj / "scripts/env.sh" in envrc._loads(proj / ".envrc", [proj])
+
+
+def test_a_symlinked_envrc(direnv):
+    home, proj = direnv
+    shared = home / "shared"
+    shared.mkdir()
+    target = shared / "real.envrc"
+    target.write_text("source d.sh\n")
+    link = proj / ".envrc"
+    link.unlink()
+    link.symlink_to(target)
+    for both in (True, False):
+        if both:
+            allow(home, link)
+        allow(home, target)
+        (proj / "free.sh").write_text("export Y=2\n")
+        assert not envrc.edited(proj / "free.sh", proj) and envrc.allowed(link) and envrc.allowed(target)
+        (proj / "d.sh").write_text(f"export X={both}\n")
+        envrc.edited(proj / "d.sh", proj)
+        assert not envrc.allowed(link) and not envrc.allowed(target)
+
+
+def test_two_variables_in_a_loaded_name(direnv):
+    home, proj = direnv
+    (proj / "scripts").mkdir()
+    script, note, prefixed = proj / "scripts/env.sh", proj / "scripts/env.txt", proj / "scripts/pre_env.sh"
+    for f in (script, note, prefixed):
+        f.write_text("export X=1\n")
+    (proj / ".envrc").write_text('D=scripts\nsource "$D/$E.sh"\n')
+    allow(home, proj / ".envrc")
+    note.write_text("note\n")
+    (proj / "free.sh").write_text("export Y=2\n")
+    assert not envrc.edited(note, proj) and not envrc.edited(proj / "free.sh", proj) and envrc.allowed(proj / ".envrc")
+    script.write_text("export X=2\n")
+    envrc.edited(script, proj)
+    assert not envrc.allowed(proj / ".envrc")
+
+    (proj / ".envrc").write_text('D=scripts\nsource "$D/pre_$E.sh"\n')
+    allow(home, proj / ".envrc")
+    script.write_text("export X=3\n")
+    assert not envrc.edited(script, proj) and envrc.allowed(proj / ".envrc")
+    prefixed.write_text("export X=2\n")
+    envrc.edited(prefixed, proj)
+    assert not envrc.allowed(proj / ".envrc")
+
+    for line, name in (('D=.conf\nsource "$D/$E.sh"\n', ".conf/env.sh"), ('D=scripts/deep\nsource "$D/$E.sh"\n', "scripts/deep/env.sh")):
+        (proj / name).parent.mkdir()
+        (proj / name).touch()
+        (proj / ".envrc").write_text(line)
+        allow(home, proj / ".envrc")
+        (proj / name).write_text("export X=2\n")
+        envrc.edited(proj / name, proj)
+        assert not envrc.allowed(proj / ".envrc"), name
+
+    (proj / ".envrc").write_text('source "$D/$E"\n')
+    allow(home, proj / ".envrc")
+    script.write_text("export X=4\n")
+    assert not envrc.edited(script, proj) and envrc.allowed(proj / ".envrc")
