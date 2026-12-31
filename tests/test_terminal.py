@@ -306,7 +306,7 @@ def test_the_push_button_asks_and_sends_what_it_asked_about(page, home, monkeypa
     assert not sent
     had, look = len(said("push")), terminal.pushing.look
     monkeypatch.setattr(terminal.pushing, "look", lambda *a: (time.sleep(0.3), look(*a))[1])
-    page.send("push"), page.send("push"), time.sleep(1)  # two quick clicks, one question
+    page.send("push"), page.send("push"), until(lambda: len(said("push")) > had), time.sleep(1)  # two quick clicks, one question
     assert len(said("push")) == had + 1
     page.send("push", yes=ask()["id"])
     until(lambda: sent)
