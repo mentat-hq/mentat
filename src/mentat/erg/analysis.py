@@ -20,7 +20,7 @@ from . import address, formula, readonly, spec
 from .columns import Column
 from .formula import MARK, NUMBER, TEXT, TRUTH, Type, near
 
-FORMAT, MOST_BYTES = 2, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
+FORMAT, MOST_BYTES = 3, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
 STATS = ("count", "sum", "mean", "median", "min", "max", "sd")
 CHARTS_A_PAGE, PAGES = 6, 6
 FILTERS = {"pick": ("category", "number"), "search": ("category",), "range": ("number",), "dates": ("time",)}  # and the kinds of column that each takes
@@ -159,8 +159,8 @@ def _condition(x: object, at: str) -> None:
 
 
 def _stat(x: object, at: str) -> None:
-    if not isinstance(x, list) or not x or x[0] not in STATS or len(x) != (1 if x[0] == "count" else 2) or not isinstance(x[-1], str):
-        raise Bad(at, f'["count"] or [stat, column] belongs here, and stat is one of {", ".join(STATS)}. Not {_brief(x)}.')
+    if not isinstance(x, list) or not x or x[0] not in STATS or len(x) not in ((1, 2) if x[0] == "count" else (2,)) or not isinstance(x[-1], str):
+        raise Bad(at, f'["count"] for rows or [stat, column] belongs here, and stat is one of {", ".join(STATS)}. Not {_brief(x)}.')
 
 
 def _by(field: str, shapes: dict[str, Shape], say: str) -> Callable[[dict], Shape]:
@@ -604,7 +604,7 @@ class Walk:
 
     def _charts(self) -> None:
         if self.f["mentat"] < (least := format_of(self.f)):
-            raise Bad("mentat", f"with a control chart it has to be {least}, so that an older mentat says that it needs an update.")
+            raise Bad("mentat", f"with what this file holds it has to be {least}, so that an older mentat says that it needs an update.")
         for n, c in self.f["charts"].items():
             at, d = f"charts/{n}", c["chart"]
             cols = self._other(at, c, "table")
@@ -638,7 +638,10 @@ class Walk:
 
 
 def format_of(f: dict) -> int:
-    """The lowest format that has all the kinds of charts in this file, so that an older mentat still opens what it can."""
+    """The lowest format that has all that is in this file, so that an older mentat still opens what it can."""
+    for s in (s for t in f["tables"].values() for s in t.get("steps", [])):
+        if s["step"] == "group" and any(how[0] == "count" and len(how) == 2 for how in s["columns"].values()) or s["step"] == "add" and formula.uses(s["as"], formula.NEW):
+            return 3
     return 2 if any(c["chart"].get("chart") == "control" for c in f["charts"].values()) else 1
 
 

@@ -52,7 +52,7 @@ DB = "tables/yield/from/database"
 SQL, STEPS, CHART = "tables/yield/from/sql", "tables/yield/steps", "charts/yield_by_tool/chart"
 ADD = lambda as_: [{"id": "z", "step": "add", "column": "z", "as": as_}]
 HOSTILE = [
-    ("a newer version", "mentat", 3, "newer mentat"), ("no version", "mentat", True, "no mentat file"), ("rows of data", "rows", [[1]], 'no "rows"'), ("a hash that says trust me", "hash", "0", 'no "hash"'),
+    ("a newer version", "mentat", 4, "newer mentat"), ("no version", "mentat", True, "no mentat file"), ("rows of data", "rows", [[1]], 'no "rows"'), ("a hash that says trust me", "hash", "0", 'no "hash"'),
     ("an id with a path", "id", "../../x", "ten small"), ("a version that isn't one", "version", 0, "whole number"), ("a missing part", "-charts", None, '"charts" is missing'),
     ("a step with code", STEPS, [{"id": "x", "step": "python", "code": "import os"}], "The steps are"), ("a step without a name", STEPS, [{"step": "add", "column": "z", "as": "1"}], '"id"'),
     ("a step of the runner's own", STEPS, [{"id": "x", "step": "matched", "with": "yield", "link": "l"}], "The steps are"), ("a field nobody knows", STEPS, [{"id": "x", "step": "add", "column": "z", "as": "1", "run": "id"}], 'no "run"'),
@@ -250,7 +250,9 @@ def test_two_joins_over_one_link_both_count():
 
 
 def test_the_formats_take_the_charts_of_spec():
-    """A change here changes which files are right, so it raises FORMAT and goes into format_of(). Format 2: control."""
+    """A change here changes which files are right, so it raises FORMAT and goes into format_of(). Format 2: control. Format 3: power, exp and find in a formula, and the count of a column."""
+    assert analysis.FORMAT == 3 and [analysis.format_of({"charts": {}, "tables": {"a": {"steps": [s]}}}) for s in (
+        {"step": "add", "as": "power([a], 4)"}, {"step": "group", "columns": {"n": ["count", "a"]}}, {"step": "group", "columns": {"n": ["count"]}}, {"step": "add", "as": "'power'"})] == [3, 3, 1, 1]
     assert spec.NEEDS == {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "control": ("x", "y")}
     assert {k: set(v) for k, v in spec.MAY.items()} == {"why": {"y", "dates"}, "compare": {"x", "per", "unit"}, "scatter": {"group"}, "histogram": {"group"}, "bar": {"y", "stat", "group", "per"}, "line": {"group", "stat", "per"}, "control": {"group", "per"}}
     assert spec.OPS == ("=", "!=", "<", "<=", ">", ">=", "in") and spec.WORDS["stat"] == ("mean", "median", "min", "max", "sum", "count") and spec.WORDS["per"] == ("hour", "day", "week", "month")
@@ -292,7 +294,8 @@ def test_a_formula_is_read(formula_, tree):
     ("[a] = 'x'", "two of a kind"), ("days([in_zone], [bare])", "[bare] has no zone"), ("days([a], [bare])", "two times"), ("days([bare] + 1, [bare])", "is a time"), ("if([a], 1, 2)", "needs a comparison"), ("if([a] > 1, 1, 'x')", "two of a kind"),
     ("match([t], 'a', 1)", "holds for the rest"), ("part([t], 1)", "how many characters"), ("if([a] > 1, {day}, if([a] > 2, [bare], [in_zone]))", "zone"), ("1e999", "too large"), ("abs", "each with ("), ("ａ", "can't hold"), ("(" * 5000 + "1", "nested too deep"),
     ("-" * 5000 + "1", "nested too deep"), ("not " * 4000 + "[a] = 1", "nested too deep"), ("1" + "+1" * 5000, "nested too deep"), ("1" * 30_000, "too long"), ("{day}[a]", "too many"), ("[A]", "no column A"),
-    ("word([t], 1)", "which word"), ("word([t], 1, [t])", "in quotes"), ("year([t])", "takes a time"), ("month([bare], 1)", "takes one time"), ("upper([bare])", "is a time"), ("length()", "can't hold ')'"), ("upper([t], 1)", "takes one value")])
+    ("word([t], 1)", "which word"), ("word([t], 1, [t])", "in quotes"), ("year([t])", "takes a time"), ("month([bare], 1)", "takes one time"), ("upper([bare])", "is a time"), ("length()", "can't hold ')'"), ("upper([t], 1)", "takes one value"),
+    ("power([a])", "its power"), ("power([t], 2)", "needs a number"), ("exp([t])", "needs a number"), ("find([t])", "what to look for"), ("find([bare], 'x')", "is a time")])
 def test_a_formula_is_refused_with_a_reason(formula_, says):
     with pytest.raises(formula.FormulaError) as e:
         formula.parse(formula_, COLS, INPUTS)

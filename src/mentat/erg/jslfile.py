@@ -51,7 +51,7 @@ def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapp
     of_table = file.lower().endswith(".jmp")
     script_name, found = stored(script, file, kinds, press) if of_table else ("", read(script, told=kinds, press=press))
     made = Made(found=found)
-    f = {"mentat": analysis.format_of({"charts": found.charts}), "id": "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(10)), "version": 1,
+    f = {"mentat": analysis.format_of({"tables": found.tables, "charts": found.charts}), "id": "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(10)), "version": 1,
          "name": _line(name or script_name or ("" if MARK.search(found.title) else found.title) or re.sub(r"\.\w+$", "", file) or "Analysis"), **({"menu": _line(menu)} if menu else {}),
          "came_from": {"file": file if _fits(file) else "script.jsl", "sha256": hashlib.sha256((clean(script) or "").encode()).hexdigest(), **({"script": _line(script_name)} if script_name else {})},
          **copy.deepcopy({"inputs": found.inputs, "tables": found.tables, "links": found.links, "limits": found.limits, "filters": found.filters, "charts": found.charts})}

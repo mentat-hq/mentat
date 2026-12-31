@@ -16,13 +16,17 @@ HARMLESS = OPENS - {"concatenate", "sort"} | {"newcolumn", "newscript", "setname
                                               "label", "color", "marker", "markers", "colors", "setlabelcolumns", "columnname", "ncols", "nrows", "print", "movedselectedcolumns", "runscript"}
 JOIN_WORDS = {"with", "select", "selectwith", "bymatchingcolumns", "includenonmatches", "dropmultiples", "preservemaintableorder", "outputtable", "outputtablename",
               "mergesamenamecolumns", "copyformula", "suppressformulaevaluation", "invisible", "private", "matchflag"}
-OUTPUT = {"outputtable", "outputtablename", "linktooriginaldatatable", "linked", "invisible", "private"}  # options that change nothing in the new table
+OUTPUT = {"outputtable", "outputtablename", "datatablename", "linktooriginaldatatable", "linked", "invisible", "private"}  # options that change nothing in the new table
 FILTERS = {"datafilter", "localdatafilter", "addfilter", "match", "where"}  # messages that can choose the rows of a filter
 
 
 def _counts(node: Node) -> bool:
     """Whether it makes a column the frequency or weight of all that comes later."""
     return node.calls("preselectrole", "setpreselectrole") and any(p.key not in ("x", "y", "norole") for p in node.parts)
+
+
+def _some(node: Node) -> bool:
+    return node.kind == "text" and node.said != ""
 
 
 def _named(item: list[str]) -> tuple[str, list[str]]:
@@ -246,6 +250,9 @@ class Steps(Reader):
                     self.leave(f"Which lines of {file or 'the file'} count? The script says: {self.script.source(q, 60)}.", ask=True)
         return tab
 
+    def _call_filesindirectory(self, node: Node, parts: list[Node]) -> object:
+        return Gap(self.script.source(node, 80))  # to look at a folder changes nothing. What uses the list can't be told
+
     def _call_pickfile(self, node: Node, parts: list[Node]) -> object:
         return FILE
 
@@ -468,6 +475,7 @@ class Steps(Reader):
         """In the mentat file's own small language."""
         said, parts, no = node.said, node.parts, No(f"a formula in mentat has nothing for {self.script.source(node, 60)}")
         go = lambda n, r=0: self.formula(tab, n, r)
+        test = lambda n, r=0: go(n, r) if not self._finds(n) else f"({go(n)} > 0)" if r > 3 else f"{go(n)} > 0"  # a place that is found counts as true
         if node.kind == "number":
             return said
         if node.kind == "text":
@@ -489,10 +497,12 @@ class Steps(Reader):
             if len(parts) == 1:
                 if said not in "-!":
                     raise no
-                return f"-{go(parts[0], 6)}" if said == "-" else f"not {go(parts[0], 6)}"
+                return f"-{go(parts[0], 6)}" if said == "-" else f"not {test(parts[0], 6)}"
             if said == "^" and parts[1].kind == "number" and parts[1].said in ("2", "3"):
                 out = " * ".join([go(parts[0], 6)] * int(parts[1].said))
                 return f"({out})" if rank > 5 else out
+            if said == "^" and not any(p.kind == "sign" and p.said == "^" for p in parts):  # which of two comes first isn't sure
+                return f"power({', '.join(map(go, parts))})"
             if said == "||":
                 return f"join({', '.join(go(p.parts[0] if p.calls('char') and len(p.parts) == 1 else p) for p in parts)})"  # join takes numbers too
             word, own = {"|": ("or", 1), "&": ("and", 2), "==": ("=", 3), "!=": ("!=", 3), "<": ("<", 3), "<=": ("<=", 3), ">": (">", 3), ">=": (">=", 3),
@@ -502,7 +512,7 @@ class Steps(Reader):
             if said == "-" and self._times(tab, parts):
                 out = f"days({go(parts[0])}, {go(parts[1])}) * {DAY}"
                 return f"({out})" if rank > 5 else out
-            out = f" {word} ".join(go(p, own + (i > 0 or own == 3)) for i, p in enumerate(parts))
+            out = f" {word} ".join((test if own < 3 else go)(p, own + (i > 0 or own == 3)) for i, p in enumerate(parts))
             return f"({out})" if own < rank else out
         if node.kind != "call":
             raise no
@@ -510,7 +520,7 @@ class Steps(Reader):
         if name == "if" and n >= 3 and n % 2:
             out = go(parts[-1])
             for i in range(n - 3, -1, -2):
-                out = f"if({go(parts[i])}, {go(parts[i + 1])}, {out})"
+                out = f"if({test(parts[i])}, {go(parts[i + 1])}, {out})"
             return out
         if name == "match" and n >= 4 and n % 2 == 0:
             return f"match({', '.join(map(go, parts))})"
@@ -523,8 +533,23 @@ class Steps(Reader):
             if parts[0].kind == "column" and self.kinds.setdefault((tab.name, self.column(tab, parts[0])), "time") != "time":
                 raise no
             return f"{name}({go(parts[0])})"
+        if name in ("substr", "substring") and n == 2 and self._after_find(parts[1]):
+            return f"part({go(parts[0])}, {go(parts[1])}, length({go(parts[0])}))"
+        if name in ("substr", "substring") and n == 3 and not (parts[1].kind == "number" and float(parts[1].said) >= 1 or self._after_find(parts[1])) or name == "left" and n == 2 and parts[1].kind != "number":
+            raise no  # what JMP does before the first letter isn't known, nor with less than no letters
+        if name in ("substr", "substring") and n == 3 and not self._never_empty(parts[2]):
+            raise no
+        if name in ("substr", "substring") and n == 3 and parts[2].kind != "number":  # a count below 0 is the rest of the text
+            text, start, count = map(go, parts)
+            return f"if({count} < 0, part({text}, {start}, length({text})), part({text}, {start}, {count}))"
         if name in ("substr", "substring") and n == 3 or name == "left" and n == 2:
             return f"part({go(parts[0])}, {go(parts[1]) if n == 3 else 1}, {go(parts[-1])})"
+        if self._finds(node):
+            return f"find({go(parts[0])}, {go(parts[-1])})"
+        if name == "power" and n == 2:
+            return f"power({go(parts[0])}, {go(parts[1])})"
+        if name == "exp" and n == 1:
+            return f"exp({go(parts[0])})"
         if name == "char" and n == 1:
             return f"join({go(parts[0])}, '')"
         if name == "concat" and n > 1:
@@ -538,6 +563,19 @@ class Steps(Reader):
         if name in ("indays", "inhours", "inminutes") and n == 1:
             return f"{go(parts[0], 5)} * {({'indays': DAY, 'inhours': 3600, 'inminutes': 60}[name])}" if rank < 6 else f"({go(parts[0], 5)} * {({'indays': DAY, 'inhours': 3600, 'inminutes': 60}[name])})"
         raise no
+
+    def _finds(self, node: Node) -> bool:
+        """Contains( text, "y" ), or Munger( text, 0, "y" ), which looks for it from the start and is 0 without it."""
+        p = node.parts
+        return node.calls("contains") and len(p) == 2 and _some(p[1]) or node.calls("munger") and len(p) == 3 and p[1].kind == "number" and p[1].said in ("0", "1") and _some(p[2])
+
+    def _never_empty(self, node: Node) -> bool:
+        """A count of letters that is worked out from numbers, searches and lengths."""
+        return node.kind == "number" or self._finds(node) or node.calls("length") and len(node.parts) == 1 or node.kind == "sign" and node.said in ("+", "-") and all(map(self._never_empty, node.parts))
+
+    def _after_find(self, node: Node) -> bool:
+        """A place that a search gives, and at least one behind it: never before the first letter."""
+        return node.kind == "sign" and node.said == "+" and len(node.parts) == 2 and self._finds(node.parts[0]) and node.parts[1].kind == "number" and float(node.parts[1].said) >= 1
 
     def _times(self, tab: Tab, parts: list[Node]) -> bool:
         """Whether these are two times. JMP counts the seconds between them, and a number doesn't say that it is one."""
@@ -614,7 +652,7 @@ class Steps(Reader):
         return self.col(tab, by) if (by := self.rows_by(tab)) else ""
 
     def _output(self, parts: list[Node]) -> str:
-        return next((self.plain(p.parts[0]) for p in parts if p.calls("outputtable", "outputtablename") and p.parts), "")
+        return next((self.plain(p.parts[0]) for p in parts if p.calls("outputtable", "outputtablename", "datatablename") and p.parts), "")
 
     def _table_summary(self, tab: Tab, message: Node, parts: list[Node]) -> object:
         by, made = [], [("N Rows", ["count"])]
@@ -626,6 +664,8 @@ class Steps(Reader):
                 for c in p.parts:
                     said = {"stddev": "Std Dev"}.get(p.key, p.key.capitalize())
                     made.append((f"{said}({c.said})", [STATS[p.key], self.column(tab, c)]))
+            elif p.calls("n") and p.parts:
+                made += [(f"N({c.said})", ["count", self.column(tab, c)]) for c in p.parts]
             elif p.calls("n", "quantiles", "range", "cv", "nmissing", "variance", "%oftotal", "stderr", "interquartilerange"):
                 self.leave(f"In the summary of {tab.name}: {self.script.source(p, 80)}")
             elif not (p.calls("freq", "weight") and [key(c.said) for c in p.parts] == ["none"] or p.calls("statisticscolumnnameformat") and p.parts and key(self.plain(p.parts[0])) in ("column", "stat(column)")):
@@ -644,6 +684,9 @@ class Steps(Reader):
         columns = {}
         for said, how in made:
             inner = said[said.find("(") + 1:-1]
+            if how[0] == "count" and naming == "column" and key(inner) in self.cols[new.name]:
+                self.leave(f"In the summary of {tab.name}: {said}. The script gives it a name that another column has")
+                continue
             columns[self.made(new, inner if naming == "column" and len(how) == 2 else said, "number")] = how
         self.step(new, {"step": "group", "by": [short for _, short in by], "columns": columns})
         self.closed.add(new.name)
