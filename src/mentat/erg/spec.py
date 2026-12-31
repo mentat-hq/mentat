@@ -12,7 +12,7 @@ import re
 from decimal import Decimal
 
 from . import duck, tall
-from .columns import MANY, Column
+from .columns import HUGE, MANY, Column
 
 PAGE = """Describe the chart as one JSON object. mentat computes it, so never compute or invent numbers.
 "chart" is one of:
@@ -33,7 +33,7 @@ If a column the request needs is missing, or two columns could be meant, reply {
 Example: {"chart": "compare", "y": "width_um", "group": "line", "where": [["shift", "=", "night"]]}
 """
 NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "control": ("x", "y")}
-MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "control": ("group", "per", "within")}
+MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "control": ("group", "per", "within", "fixed")}
 UNTOLD = {"control"}  # mentat files and the terminal take it, but PAGE and the sentences that a model reads don't name it before a test shows that it still picks the others right
 WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "dates": ("step", "measurement", "neither"), "within": ("range", "sd")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
@@ -75,6 +75,8 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         return f'"x" of a scatter has to be a number or a time, {d["x"]} is {_a(columns[d["x"]])}. "compare" takes it as "group".'
     if chart == "control" and not d.get("within") and columns[d["x"]].kind not in ("number", "time"):
         return f'"x" of a control chart has to be a number or a time, which puts the points in order, {d["x"]} is {_a(columns[d["x"]])}.'
+    if chart == "control" and "fixed" in d and (wrong := fixed_wrong(d["fixed"], d.get("within"))):
+        return wrong
     if (chart == "line" or d.get("per")) and not d.get("x"):
         return '"per" needs "x", a time.'
     if (chart == "line" or d.get("per")) and columns[d["x"]].kind != "time" and (d.get("per") or not columns[d["x"]].whole):  # a line goes along weeks 1 to 53 too
@@ -114,11 +116,32 @@ def _field(chart: str, f: str, v: object, columns: Columns) -> str:
     if f == "unit":
         missing = next((c for c in (v if isinstance(v, list) and v else [v]) if not isinstance(c, str) or c not in columns and v != "reading"), None)
         return "" if missing is None else f'"unit": there is no column {json.dumps(missing)}.{_near(missing, list(columns))} It names what holds readings together, such as a lot, or is "reading" to count each one.'
-    if not isinstance(v, str):
+    if f != "fixed" and not isinstance(v, str):
         return f'"{f}" takes one name, not {json.dumps(v)}.'
+    if f == "fixed":
+        return ""  # fixed_wrong() looks at it once the rest is known to be right
     if f in WORDS:
         return "" if v in WORDS[f] else f'"{f}" can\'t be {json.dumps(v)}. It is one of: {", ".join(WORDS[f])}.'
     return "" if v in columns else f'"{f}": there is no column {json.dumps(v)}.{_near(v, list(columns))}'
+
+
+def fixed_wrong(v: object, within: str | None) -> str:
+    """What is wrong with control limits that someone typed in, beside those of `within`."""
+    if not isinstance(v, dict) or not v.keys() <= {"low", "center", "high", "within"} or "within" in v and not isinstance(v["within"], dict):
+        return '"fixed" holds the control limits to use: {"low": 45, "center": 50, "high": 55}. "center" can be left out' + (', and "within" can hold those of the ' + ("ranges" if within == "range" else "standard deviations") + "." if within else ".")
+    if "within" in v and not within:
+        return '"fixed": its "within" needs "within": range or sd.'
+    for at, one, needs in (('"fixed"', {k: x for k, x in v.items() if k != "within"}, ("low", "high")), *([('"within" in "fixed"', v["within"], ("high",))] if "within" in v else [])):
+        if missing := next((k for k in needs if k not in one), None):
+            return f'{at} needs "{missing}", a number.'
+        if odd := next((k for k, x in one.items() if k not in ("low", "center", "high") or type(x) not in (int, float) or not abs(x) < HUGE), None):  # NaN isn't below it either
+            return f'{at}: "{odd}" can\'t be {json.dumps(one[odd])}. It takes "low", "center" and "high", each a number.'
+        told = [one[k] for k in ("low", "center", "high") if k in one]
+        if at != '"fixed"' and (min(told) < 0 or not one["high"]):
+            return f"{at}: how far readings lie apart is never below 0, so \"high\" has to be above it."
+        if any(a >= b for a, b in zip(told, told[1:])):
+            return f'{at}: "low" has to be below "high"' + (', and "center" between them.' if "center" in one else ".")
+    return ""
 
 
 def _where(where: object, columns: Columns) -> str:

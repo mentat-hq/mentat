@@ -290,13 +290,13 @@ def _control(p: dict, width: int, paint: Callable) -> list[str]:
         left = max(len(said) for words in scales for said in words.values()) + 1
         room = width - left - 1
         for k, (plane, high, words) in enumerate(zip(planes, rows, scales)):
-            tells = ("too few points to judge" if not plane["what"] else "too few to judge") if not one["judged"] else f"{plane['out']:,} of {plane['of']:,} outside"
+            tells = ("too few points to judge" if not plane["what"] else "too few to judge") if not plane["judged"] else f"{plane['out']:,} of {plane['of']:,} outside"
             tells = f"{plane['what']}: {tells}" if plane["what"] else tells
             if p["group"] and not k:
                 out += [""] * (one is not p["panels"][0]) + [paint(APART if one["out"] else "", cut(_plain(one["name"]), width - len(tells) - 2)) + paint(DIM, f"  {tells}")]
-            elif plane["what"] or not one["judged"]:
+            elif plane["what"] or not plane["judged"]:
                 out.append(paint(DIM, cut(tells, width)))
-            color, under = _control_marks(plane, high, room, last, one["judged"])
+            color, under = _control_marks(plane, high, room, last, plane["judged"])
             squares = _squares(color, room, 2 * high, paint, under)
             out += [f"{words.get(high - 1 - i, ''):>{left - 1}} " + paint(PLAIN, "┤" if high - 1 - i in words else "│") + row for i, row in enumerate(squares)]
         places = [(share, cut(_plain(said), 16)) for share, said in one["places"]]
