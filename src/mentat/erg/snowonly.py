@@ -13,17 +13,25 @@ from .inputs import places, typed
 from .readonly import _ODD, ReadError
 
 _PIECE = re.compile(r"""(?sa)(?P<text>'(?:[^'\\]|''|\\.)*+'|\$\$.*?\$\$)|(?P<name>"(?:[^"]|"")*+")|(?P<space>\s+|--[^\n]*|/\*(?:(?!/\*|\*/).)*+\*/)"""
-                    r"""|(?P<word>[A-Za-z_$][\w$]*|@[A-Za-z_]\w*)|(?P<number>(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(?![\w$])|(?P<mark>->>|::|=>|//|.)""")
+                    r"""|(?P<word>[A-Za-z_$][\w$]*|@[A-Za-z_]\w*)|(?P<number>(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(?![\w$]|\.[A-Za-z_$])|(?P<mark>->>|::|=>|//|.)""")
 _MARKS = {"->>": "chains one more statement. Take one query at a time", ";": "ends the query. Take one query at a time", "//": "isn't clear here. Write -- before a comment",
           "?": "stands for an input. Write @name instead", "@": "reads a file of Snowflake's. mentat reads tables only", "'": "opens a text that isn't closed", '"': "opens a name that isn't closed",
           "\\": "isn't clear here. Take it out"}
 _CHANGES = set("""into insert update delete merge truncate drop create alter grant revoke set unset call execute copy procedure function begin commit rollback
     undrop remove nextval match_recognize""".split())
-# Words of the language that a parenthesis may follow. Not those that never have one, such as FIRST: somebody could have made a function of that name
-_LANGUAGE = set("""all and any as at before between by case cube distinct else except exclude exists from group having ilike in inner intersect
-    is join lateral left like limit match_condition minus not offset on or order over partition pivot qualify rename replace right rlike rollup sample
-    select sets some table tablesample then top union unpivot using values when where with""".split())
-_TYPES = set("""binary char character datetime decimal nchar number numeric nvarchar string text time timestamp timestamp_ltz timestamp_ntz timestamp_tz varbinary varchar""".split())
+# Reserved words of Snowflake that a parenthesis may follow; unquoted functions cannot share these names. Non-reserved ones go in _PLACED below
+_LANGUAGE = set("""all and any as between by distinct else exists from group having ilike in intersect like minus not on or qualify rlike sample select some
+    table tablesample then union values where with""".split())
+_TABLES = {"flatten", "generator", "split_to_table", "strtok_split_to_table"}
+_PLACED = {  # non-reserved words: (regex on up to 3 words before with V for value/table end, regex on words inside)
+    "sets": (r"(?:^| )grouping$", ""), "over": (r"(?:\)|nulls|from V)$", ""), "case": (r"(?<!from)(?<!join)(?<!lateral)$", ""), "when": (r"(?:V|\)|case)$", ""),
+    "exclude": (r"(?:^|(?:select|,|\.|distinct|all|\(|top V) )\*$", ""), "rename": (r"(?:^|(?:select|,|\.|distinct|all|\(|top V) )\*$|\* ilike V$|exclude V$|\)$", ""),
+    "at": (r"(?:V|\))$", r"^\S+ =>"), "before": (r"(?:V|\))$", r"^\S+ =>"), "except": (r"(?:V|\)|by all)$", r"^(?:select|\()"), "lateral": (r"(?:,|join)$", r"^(?:select|with|\()"),
+    "join": (r"(?:V|\)|inner|outer|left|right|full|cross|natural|asof)$", r"^(?!')"), "pivot": (r"(?:V|\))$", r"\bfor\b"), "unpivot": (r"(?:V|\))$", r"\bfor\b"),
+    "match_condition": (r"(?:V|\))$", r"[<>]"), "using": (r"(?:V|\))$", r"^(?!')"), "cube": (r"(?:by|,|\()$", ""), "rollup": (r"(?:by|,|\()$", "")}
+_NO_VAL = _LANGUAGE | _PLACED.keys() | set("""inner is top limit offset order partition grouping nulls outer full cross natural asof regexp escape prior interval for fetch connect start
+    respect ignore""".split())
+_TYPES = set("""binary char character datetime dec decimal nchar number numeric nvarchar nvarchar2 string text time timestamp timestamp_ltz timestamp_ntz timestamp_tz timestampltz timestampntz timestamptz varbinary varchar""".split())
 # Functions that come with Snowflake and only compute. Nobody can make another one of the same name
 _READS = set("""any_value approx_count_distinct approx_percentile approx_top_k avg bitand_agg bitor_agg bitxor_agg booland_agg boolor_agg boolxor_agg corr count count_if covar_pop covar_samp
     grouping grouping_id hash_agg hll kurtosis listagg max max_by median min min_by minhash mode percentile_cont percentile_disc skew stddev stddev_pop stddev_samp sum var_pop var_samp
@@ -39,13 +47,12 @@ _READS = set("""any_value approx_count_distinct approx_percentile approx_top_k a
     time_slice timeadd timediff timefromparts timestamp_from_parts timestamp_ltz_from_parts timestamp_ntz_from_parts timestamp_tz_from_parts timestampadd timestampdiff week weekiso
     weekofyear year yearofweek yearofweekiso
     ascii char base64_decode_string base64_encode bit_length charindex chr collate concat concat_ws contains editdistance endswith hash hex_decode_string hex_encode initcap
-    jarowinkler_similarity len length lower lpad ltrim md5 md5_hex octet_length parse_ip position regexp_count regexp_instr regexp_like regexp_replace regexp_substr regexp_substr_all repeat
-    reverse rpad rtrim rtrimmed_length sha1 sha2 soundex space split split_part startswith strtok strtok_to_array substr substring translate trim unicode upper uuid_string
+    jarowinkler_similarity left len length lower lpad ltrim md5 md5_hex octet_length parse_ip position regexp_count regexp_instr regexp_like regexp_replace regexp_substr regexp_substr_all repeat
+    replace reverse right rpad rtrim rtrimmed_length sha1 sha2 soundex space split split_part startswith strtok strtok_to_array substr substring translate trim unicode upper uuid_string
     array_agg array_append array_flatten array_cat array_compact array_construct array_contains array_distinct array_intersection array_max array_min array_position array_size array_slice
     array_sort array_to_string array_unique_agg arrays_overlap as_char as_varchar as_date as_double as_integer as_number as_real as_boolean check_json get get_ignore_case get_path is_array is_boolean is_char is_date
     is_decimal is_double is_integer is_object is_real is_varchar object_agg object_construct object_construct_keep_null object_keys parse_json strip_null_value to_array to_json to_object
     to_variant try_parse_json typeof
-    flatten generator split_to_table strtok_split_to_table
     current_account current_account_name current_database current_role current_schema current_user current_version current_warehouse""".split())
 
 
@@ -61,7 +68,7 @@ def pieces(sql: str) -> list[tuple[int, int, str]]:
             raise ReadError("A comment in the query isn't closed, or holds another one.")
         if m["mark"] and (why := _MARKS.get(m[0])):
             raise ReadError(f"{m[0]} {why}.")
-        if m["mark"] and re.match(r"[\w$]|[^\x00-\x7f]", m[0]) or m["word"] and "$$" in m[0]:
+        if m["mark"] and re.match(r"[\w$]|[^\x00-\x7f]", m[0]) or m["word"] and ("$$" in m[0] or re.match(r"\$\d+\D", m[0])):
             raise ReadError(f"mentat can't tell what {m[0]} does in the query. Put a name like that in \"quotes\".")
         found.append((m.start(), m.end(), "'" if m["text"] or m["number"] else m[0].lower()))
     return found
@@ -74,33 +81,70 @@ def one(sql: str) -> tuple[str, list[tuple[int, int, str]]]:
     words = [word for *_, word in found]
     if next((w for w in words if w != "("), "") not in ("select", "with"):
         raise ReadError("mentat only reads: the query has to start with SELECT or WITH.")
-    opened, opener, clause = [], {}, [""]  # where each parenthesis was opened that closes at a place, and in each open one whether tables are named there
+
+    def stage(i: int) -> bool:
+        """Whether this piece is a text that could name a file"""
+        return i < len(words) and words[i] == "'" and bool(re.search(r"[@\\]", sql[slice(*found[i][:2])]))
+
+    opened, opener, vparens, ctx, braces, squares = [], {}, set(), [], 0, 0  # open parens, where each began, those of VALUES, what each word stands in, and how deep in { and [
+    frames = [["", False, False, False]]  # for each open paren: its kind (from, arg or neither), and whether GROUP BY, CASE and a clause after FROM came in it
     for i, word in enumerate(words):
+        before, after = words[i - 1] if i else "", words[i + 1] if i + 1 < len(words) else ""
         if word in _CHANGES or word == '"nextval"':
             raise ReadError(f"mentat only reads, and {word.upper()} can do more than that. Take it out, or put a column's name like that in \"quotes\", in capitals.")
-        table = clause[-1] == "from" and words[i - 1] in ("from", "join", ",", "(")
-        if table and word == "'" and re.search(r"[@\\]", sql[slice(*found[i][:2])]):  # a file in a text: FROM '@stage/file'
+        squares += (word == "[") - (word == "]")
+        if word in ("{", "}"):
+            braces += 1 if word == "{" else -1
+        elif word == ":" and after and not (braces > 0 and before == "'"):  # v:name is a part of v, {'a': 1} an object. Any other : is a place for an input
+            part = before in (")", "]") or bool(re.match(r'[a-z_$"]', before)) and (before not in _NO_VAL - {"at", "before"} or i >= 2 and words[i - 2] in (":", "."))
+            if after == "'" and sql[found[i + 1][0]] not in "'$" or re.match(r'[a-z_$"]', after) and not part:
+                raise ReadError(f": {_MARKS['?']}.")
+        compares = i >= 2 and words[i - 1] == "distinct" and words[i - 2] in ("is", "not") or i >= 3 and words[i - 2] == "distinct" and words[i - 3] in ("is", "not")  # IS DISTINCT FROM
+        table = before == "from" and frames[-1][0] != "arg" and not compares or before in ("join", "lateral") or frames[-1][0] == "from" and before in (",", "(")
+        if table and stage(i):  # a file in a text: FROM '@stage/file'
             raise ReadError(f"@ {_MARKS['@']}.")
-        if word in ("select", "from", "where", "group", "order", "having", "qualify", "union", "limit"):
-            clause[-1] = word
+        if word == "from" and frames[-1][0] != "arg" and before not in (".", ":") and not compares:
+            frames[-1][0], frames[-1][3] = "from", False
+        elif word == "select" and (before in ("", "(", "union", "all", "distinct", "intersect", "except", "minus", ")", "name") or frames[-1][0] == "arg"):
+            frames[-1][0] = ""
+        if word == "by" and before == "group":
+            frames[-1][1] = True
+        elif word in ("having", "qualify", "order", "union", "intersect", "except", "minus", "select"):
+            frames[-1][1] = False
+        frames[-1][2] = frames[-1][2] or word == "case"
+        frames[-1][3] = frames[-1][3] or word in ("where", "having", "qualify", "limit", "offset", "fetch", "by")
+        ctx.append((frames[-1][1] and squares <= 0, frames[-1][2], squares <= 0 and table and (before == "join" or not frames[-1][3])))
         if word == "(":
             opened.append(i)
-            clause.append("from" if table else "")
+            is_val = before == "values" or before == "," and i >= 2 and words[i - 2] == ")" and opener[i - 2] in vparens
+            if is_val:
+                vparens.add(i)
+            kind = "from" if table and not is_val and before != "table" else "arg" if re.match(r'[a-z_$"]', before) and before not in _LANGUAGE and before not in _PLACED else ""
+            frames.append([kind, before == "sets", False, False])
+            if before == "table" and stage(i + 1):
+                raise ReadError(f"@ {_MARKS['@']}.")
+            if before == "table" and not (after in _TABLES and words[i + 2:i + 3] == ["("] or after == "'" and sql[found[i + 1][0]] in "'$" and words[i + 2:i + 3] == [")"]):
+                raise ReadError(f"mentat only reads, and it doesn't know the function {after.upper()}. Take it out of the query.")
         elif word == ")":
             if not opened:
                 raise ReadError("A parenthesis in the query closes nothing.")
             opener[i] = opened.pop()
-            clause.pop()
+            frames.pop()
     if opened:
         raise ReadError("A parenthesis in the query isn't closed.")
     ends = {start: end for end, start in opener.items()}
     for i, word in enumerate(words[:-1]):
         if words[i + 1] != "(" or not re.match(r'[a-z_$"]', word):
             continue
-        before = words[i - 1] if i else ""
-        named = word in _TYPES and before == "::" or before in ("as", "sample", "tablesample") or before == ")" and words[opener[i - 1] - 1] != "top"  # AS t (a, b), and (SELECT ...) t (a, b)
-        named = named or words[ends[i + 1] + 1:ends[i + 1] + 3] == ["as", "("]  # WITH t (a, b) AS (SELECT ...)
-        if before in (".", "!", ":") or word not in _LANGUAGE and word not in _READS and not named:
+        before, (in_group, in_case, in_from) = words[i - 1] if i else "", ctx[i]
+        # A type as in a::number(9, 2), or a name that only gives columns theirs: AS t (a, b), (...) t (a, b), WITH t (a, b) AS (...)
+        named = word in _TYPES and before == "::" or before in ("as", "sample", "tablesample", ")") or words[ends[i + 1] + 1:ends[i + 1] + 3] == ["as", "("]
+        tfunc = word in _TABLES and (before in ("from", "join", ",", "lateral") or words[i - 2:i] == ["table", "("])
+        placed = word in _PLACED and (word == "case" or words[max(0, i - 2)] != "top") and {"case": word != "case" or "when" in words[ends[i + 1]:], "when": in_case, "cube": in_group, "rollup": in_group, "lateral": in_from}.get(word, True)
+        if placed:
+            pre = " ".join("V" if w in ("'", "]") or re.match(r'[a-z_$"@]', w) and (w not in _NO_VAL or j and words[j - 1] in (".", ":")) else w for j, w in enumerate(words[max(0, i - 3):i], max(0, i - 3)))
+            placed = bool(re.search(_PLACED[word][0], pre) and re.search(_PLACED[word][1], " ".join(words[i + 2:ends[i + 1]])))
+        if before in (".", "!", ":") or not (word in _LANGUAGE or word in _READS or tfunc or placed or named):
             raise ReadError(f"mentat only reads, and it doesn't know the function {word.upper()}. Take it out of the query.")
     return sql, found
 
