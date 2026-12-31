@@ -281,17 +281,17 @@ def _scatter(p: dict, width: int, paint: Callable) -> list[str]:
     many: dict[tuple, tuple] = {}
     for x, y, n, group in p["squares"]:
         at = x * room // plot.ACROSS, y
-        many[at] = max(many.get(at, (0, 0)), (n, group))
+        many[at] = max(many.get(at, (0, 0)), (n, group)) if several else (many.get(at, (0, 0))[0] + n, group)
     steps, most = [1], max(n for n, _ in many.values())
     if several:
         color = {at: (*SERIES, PLAIN)[group] for at, (_, group) in many.items()}
         key = _legend(p, p["names"], width, paint)
         key += [paint(DIM, f"grey: {p['left_out']:,} more groups")] if p["left_out"] else []
     else:
-        if most >= 20:
+        if most >= 20 and not _colorless(paint):
             steps += [math.ceil(most ** (i / 4)) for i in range(1, 4)]
         color = {at: RAMP[sum(n >= s for s in steps) - 1] if len(steps) > 1 else ALONE for at, (n, _) in many.items()}
-        key = [paint(DIM, "points per square:"), *_folded([(RAMP[i], f"{s:,} or more" if i == 3 else f"from {s:,}") for i, s in enumerate(steps)], width, paint)] if len(steps) > 1 and not _colorless(paint) else []
+        key = [paint(DIM, "points per square:"), *_folded([(RAMP[i], f"{s:,} or more" if i == 3 else f"from {s:,}") for i, s in enumerate(steps)], width, paint)] if len(steps) > 1 else []
     below = _dates(*p["ends"]) if p["along"] == "time" else _numbers(p["across"])
     return [title, *_plane(color, room, scale, below, left, paint, _marked(p, p["marks"][0], p["marks"][-1])), *key, *_beyond(p["beyond"], paint)]
 

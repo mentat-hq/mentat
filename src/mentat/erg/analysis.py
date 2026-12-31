@@ -181,7 +181,12 @@ def _database(x: object, at: str) -> None:
     """Only the name that address.py gives, so that a server can't be written in two ways or in letters that look alike."""
     m = DATABASE.fullmatch(x) if isinstance(x, str) else None
     try:
-        name = x if not m or m[1] == "postgres" else (address._sqlserver(m[2], m[3]) if m[1] == "sqlserver" else address._snowflake(f"{m[2]}/{m[3]}").address).name
+        if m and m[1] == "postgres":  # its database names tell Plant from plant
+            if not address._HOST.fullmatch(m[2]):
+                raise address.AddressError(f"{address._short(m[2])} can't be the name of a Postgres server.")
+            name = f"postgres/{m[2].rstrip('.').lower()}/{address._database(m[3])}"
+        else:
+            name = m and (address._sqlserver(m[2], m[3]) if m[1] == "sqlserver" else address._snowflake(f"{m[2]}/{m[3]}").address).name
     except address.AddressError as e:
         raise Bad(at, str(e)) from None
     if not m or name != x:
@@ -720,11 +725,19 @@ def _without(box: dict[str, dict], key: str) -> dict:
     return {n: {k: v for k, v in one.items() if k != key} for n, one in box.items()}
 
 
+def _said(x: object) -> object:
+    """Without the parts that are empty, which mean the same as none."""
+    if isinstance(x, list):
+        return [_said(v) for v in x]
+    return {k: v for k, one in x.items() if (v := _said(one)) not in ([], {})} if isinstance(x, dict) else x
+
+
 def meaning(f: dict) -> str:
     """The hash that trust in a file hangs on: over all that decides its numbers or that a person was shown before the yes. Its name, titles, labels, pages
-    and the order of filters aren't in it."""
-    left = {k: v for k, v in f.items() if k not in ("id", "version", "name", "menu", "pages") and v not in ([], {})}
-    return _digest(left | {"charts": _without(f["charts"], "title"), "tables": _without(f["tables"], "labels"), "filters": sorted(f.get("filters", []), key=lambda s: s["id"])})
+    and the order of filters and of what a link ignores aren't in it. For a checked file."""
+    left = {k: v for k, v in f.items() if k not in ("id", "version", "name", "menu", "pages")}
+    links = {n: one | {"ignore": sorted(one.get("ignore", []))} for n, one in f.get("links", {}).items()}
+    return _digest(_said(left | {"charts": _without(f["charts"], "title"), "tables": _without(f["tables"], "labels"), "links": links, "filters": sorted(f.get("filters", []), key=lambda s: s["id"])}))
 
 
 def table_hashes(f: dict, values: dict[str, object]) -> dict[str, str]:

@@ -212,8 +212,10 @@ class _Parser:
             self.has("if", TRUTH, parts[0])
             gives = parts[1:]
         else:
+            key = parts[0]
             for p in parts[1:-1:2]:
-                self.same("match", parts[0], p)
+                self.same("match", key, p)
+                key = p if key.type[1] == "any" else key
             gives = [*parts[2:-1:2], parts[-1]]
         first = gives[0]
         for p in gives[1:]:

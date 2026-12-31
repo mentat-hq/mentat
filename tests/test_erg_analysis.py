@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat.erg import analysis, formula, spec
+from mentat.erg import analysis, change, formula, spec
 from mentat.erg.analysis import Bad, check, meaning, parse, read, table_hashes, text, write
 
 FILES = sorted((Path(__file__).parent / "fixtures" / "analysis").glob("*.mentat"))
@@ -151,6 +151,37 @@ def test_the_hash_of_the_meaning():
     assert len({meaning(f) for f in [BIG, *other]}) == len(other) + 1
 
 
+def test_meaning_ignores_flag_order_and_empty_parts():
+    assert meaning(put(BIG, "links/wafer/ignore", ["spaces", "case"])) == meaning(BIG)
+    assert meaning(put(BIG, "links/wafer/ignore", ["zeros", "spaces", "case"])) == meaning(put(BIG, "links/wafer/ignore", ["case", "spaces", "zeros"]))
+    assert meaning(put(BIG, "links/wafer/ignore", ["case", "zeros"])) != meaning(BIG)
+    assert meaning(put(BIG, "links/wafer/ignore", [])) == meaning(put(BIG, "links/wafer/-ignore", None)) != meaning(BIG)
+    assert meaning(put(BIG, "tables/wafers/steps", [])) == meaning(BIG)
+    assert meaning(change.change(BIG, {"do": "remove", "at": "tables/hot/steps/over"})) == meaning(put(BIG, "tables/hot/-steps", None))
+    assert meaning(put(BIG, "tables/sites/steps", BIG["tables"]["sites"]["steps"][::-1])) != meaning(BIG)
+    assert meaning(put(BIG, "charts/wait/chart/where", [])) == meaning(BIG)
+    assert meaning(put(BIG, "charts/wait/chart/where", [["wait_days", ">", 0]])) != meaning(BIG)
+    assert meaning(put(BIG, "limits/hot", {})) == meaning(BIG)
+    assert meaning(put(A, "limits", {"yield": {}})) == meaning(put(A, "links", {})) == meaning(A)
+    assert meaning(put(A, "limits", {"yield": {"yield": {"low": 80}}})) != meaning(A)
+
+
+def test_postgres_address_is_checked_like_the_others():
+    oven = json.loads(next(p for p in FILES if p.stem == "oven-queue").read_text())
+    db = "tables/runs/from/database"
+    for addr in ("postgres/OVENS-DB/plant", "postgres/ovens-db./plant", "postgres/ovens-db/ plant", "postgres/ovens-db/plant "):
+        with pytest.raises(Bad, match="Write it as postgres/ovens-db/plant."):
+            check(put(oven, db, addr))
+    for bad in ("postgres/---/   ", "postgres/ovens-db/   ", "postgres/-ovens/plant", "postgres/ovens..db/plant", "postgres/ovens-db,5432/plant", "postgres/ovens-db\\lab/plant",
+                "postgres/ovens-db/-plant", "postgres/ovens-db/.plant", "postgres/ovens-db/ -plant", "postgres/ov\u0435ns-db/plant", "postgres/ovens-db/plant\n"):
+        with pytest.raises(Bad):
+            check(put(oven, db, bad))
+    for ok in ("postgres/ovens-db/plant", "postgres/ovens-db/Plant", "postgres/ovens-db/öfen", "postgres/db.corp.example/plant_1", "postgres/10.0.0.1/plant-2", "postgres/localhost/my db", "postgres/not-known/not-known"):
+        check(put(oven, db, ok))
+    for ok in ("sqlserver/sql01\\lab,1444/my db", "sqlserver/fab-sql01/öfen", "snowflake/xy12345.us-east-2.aws/plant_1", "snowflake/acme-plant1/öfen"):
+        check(put(A, DB, ok))
+
+
 def test_an_input_that_could_stand_in_a_text_of_another_database_is_refused():
     for sql in ("SELECT $$ {since} $$ a", "SELECT 'a\\' {since} \\' b' a", "SELECT 1 a // {since}", "SELECT v['] {since} ['] a", "SELECT 1 /* /* */ ' */ {since} '"):
         with pytest.raises(Bad):
@@ -271,3 +302,10 @@ def test_a_formula_is_refused_with_a_reason(formula_, says):
 def test_a_new_name_leaves_texts_alone():
     assert formula.renamed("if([a] > {a}, '[a]', [a])", "column", "a", "long_one") == "if([long_one] > {a}, '[a]', [long_one])"
     assert formula.renamed("if([a] > {a}, '[a]', [a])", "input", "a", "n") == "if([a] > {n}, '[a]', [a])"
+
+
+def test_match_on_a_day_refuses_mixed_time_keys():
+    for expr in ("match({day}, [in_zone], 1, [bare], 2, 0)", "match({day}, [bare], 1, [in_zone], 2, 0)", "match({day}, {day}, 1, [in_zone], 2, [bare], 3, 0)"):
+        with pytest.raises(formula.FormulaError, match="has no zone"):
+            formula.parse(expr, COLS, INPUTS)
+    assert formula.parse("match({day}, [in_zone], 1, {day}, 2, 0)", COLS, INPUTS).type == formula.NUMBER

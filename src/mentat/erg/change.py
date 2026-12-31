@@ -200,6 +200,8 @@ def _rows(e: dict) -> object:
     head, *parts = e["at"].split("/")
     if head != "pages" or len(parts) > 1 and parts[1] != "rows":
         return None
+    if not parts:
+        return [p.get("rows") for p in e["to"] if isinstance(p, dict)] if isinstance(e["to"], list) else None
     return e["to"] if len(parts) > 1 else e["to"].get("rows") if isinstance(e["to"], dict) else None
 
 
@@ -250,13 +252,17 @@ def _rename(f: dict, parts: list[str], to: object, before: Walk | None) -> Walk:
         what, (table, step, name) = "column", cols[parts[3]]
         if not step:
             raise Bad("", f"{name} comes from the source of {table}. To show it under another name set tables/{parts[1]}/labels/{name}.")
-        s = next(s for s in f["tables"][table]["steps"] if s["id"] == step)
-        if s["step"] in ("group", "split"):
-            if to in s["columns"]:
-                raise Bad("", f"There is already a column {to}.")
-            rekey(s["columns"], name, to)
+        s = next((s for s in f["tables"].get(table, {}).get("steps", []) if s["id"] == step), {})
+        box = s.get("columns", {}) if s.get("step") in ("group", "split") else s
+        k = name if box is not s else next((k for k in ("column", "name", "value") if s.get(k) == name), None)
+        if k not in box:  # another change of the list renamed it, or its table
+            raise Bad("", f"{parts[1]} has no column {name} any more.")
+        if box is s:
+            s[k] = to
+        elif to in box:
+            raise Bad("", f"There is already a column {to}.")
         else:
-            s[next(k for k in ("column", "name", "value") if s.get(k) == name)] = to
+            rekey(box, name, to)
         which: object = (table, step, name)
     elif len(parts) == 2 and parts[0] in ("tables", "inputs"):
         box, at = _find(f, parts)

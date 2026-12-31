@@ -132,6 +132,22 @@ def test_both_sides_of_an_append_are_renamed_together():
     assert "share" not in json.dumps(new) and "part" in Walk(new).cols["all"]
 
 
+def test_renaming_the_same_column_twice_in_one_list_is_refused():
+    old = {"step": "add", "column": "share", "as": "[good_dies] / [total_dies]"}
+    f = change(BIG, [put("tables/old_wafers/steps/s", old), put("tables/wafers/steps/s", old)])
+    twice = [{"do": "rename", "at": "tables/wafers/columns/share", "to": to} for to in ("part", "other")]
+    with pytest.raises(Bad, match="no column share any more"):
+        change(f, twice)
+    with pytest.raises(Bad, match="no column share any more"):
+        change(f, [twice[0], {"do": "rename", "at": "tables/wafers", "to": "w2"}, {"do": "rename", "at": "tables/all/columns/share", "to": "other"}])
+    grp = lambda: {"step": "group", "by": ["wafer_id", "lot", "tool", "finished", "good_dies", "total_dies"], "columns": {"share": ["count"]}}
+    g = change(BIG, [put("tables/old_wafers/steps/s", grp()), put("tables/wafers/steps/s", grp())])
+    with pytest.raises(Bad, match="no column share any more"):
+        change(g, twice)
+    with pytest.raises(Bad, match="no column boards any more"):
+        change(OVEN, [{"do": "rename", "at": "tables/per_group/columns/boards", "to": to} for to in ("place", "other")])
+
+
 def test_the_zone_does_not_take_tables_along():
     for users in (False, True):
         with pytest.raises(Bad, match='the file needs "zone"'):
@@ -169,3 +185,11 @@ def test_a_list_that_lays_out_the_page_of_its_new_chart_itself():
             assert [p["id"] for p in new["pages"] if any("slow" in r for r in p["rows"])] == ["process"]
     titled = change(BIG, [chart, put("pages/process/title", "slow")])  # a title is no place
     assert "slow" in titled["pages"][-1]["rows"][-1]
+
+
+def test_a_list_that_sets_all_pages_for_its_new_chart():
+    full = change(BIG, [put("pages/process/rows", [["pressure_spread", "nm_by_tool"], ["nm_by_site"]]), put("pages/newest/rows", [["hot_yield", "hot_tool", "new_yield"], ["new_temp", "wait", "temp_by_tool"]])])
+    pages = [p | {"rows": [*p["rows"], ["slow"]]} if p["id"] == "process" else p for p in full["pages"]]
+    for changes in ([put("charts/slow", PRESSURE), put("pages", pages)], [put("pages", pages), put("charts/slow", PRESSURE)]):
+        new = change(full, changes)
+        assert [p["id"] for p in new["pages"] if any("slow" in r for r in p["rows"])] == ["process"]
