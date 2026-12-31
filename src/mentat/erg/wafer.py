@@ -259,12 +259,15 @@ def answer(pick: Pick, table: data.Table, ask: Callable) -> chart.Answer:
             if c in names and len(left) > 1:
                 raise pick.ask(f"Which {c}: {_list(left)}?", left[0])
     one([*wafers, *lots])
+    blank = [c for i, c in enumerate(dims) if c in (*wafers, *lots) and any(r[i] is not None for r in rows) and any(r[i] is None for r in rows)]
+    rows = [r for r in rows if all(r[dims.index(c)] is not None for c in blank)]
     value = _value(pick, cols, place, {*dims, *(long.also if long else ())})
     if what and value in long.value:
         one(what)
     good = _good(pick, value, cols[value], lambda: ask(f"SELECT mode({duck.name(value)})::VARCHAR AS m FROM {table.rows_sql}")[0][0]["m"] or "")
     where = [[c, "=", _said(v)] for c, v in kept]
     held = " AND ".join(["true", *(f"{duck.name(c)}::VARCHAR = {duck.text(v)}" for c, v in kept)])
+    named = " AND ".join(f"{duck.name(c)} IS NOT NULL" for c in blank) or "true"
     v = duck.name(value)
     if cols[value].kind == "number":
         number = f"CASE WHEN {v} IN ({', '.join(str(spec._number(g)) for g in good)}) THEN 0 ELSE 1 END" if good else v
@@ -273,8 +276,8 @@ def answer(pick: Pick, table: data.Table, ask: Callable) -> chart.Answer:
     usable = f"{v} IS NOT NULL" + ("" if good else f" AND abs({v}) < {columns.HUGE!r}")
     how = {"first": "arg_min({}, {})", "last": "arg_max({}, {})"}.get(pick.read, "avg({})").format(f"CASE WHEN {usable} THEN {number} END", duck.name(table.row))
     got, count = ask([f"""SELECT {duck.name(x)}::DOUBLE x, {duck.name(y)}::DOUBLE y, count(CASE WHEN {usable} THEN 1 END) n, ({how})::DOUBLE v
-      FROM {table.rows_sql} WHERE {held} AND {duck.name(x)} IS NOT NULL AND {duck.name(y)} IS NOT NULL GROUP BY 1, 2 ORDER BY 1, 2 LIMIT {ACROSS * ACROSS + 1};""",
-                      f"SELECT count(*) FILTER ({v} IS NOT NULL AND NOT ({usable}))::BIGINT far FROM {table.rows_sql} WHERE {held};"])
+      FROM {table.rows_sql} WHERE {held} AND {named} AND {duck.name(x)} IS NOT NULL AND {duck.name(y)} IS NOT NULL GROUP BY 1, 2 ORDER BY 1, 2 LIMIT {ACROSS * ACROSS + 1};""",
+                      f"SELECT count(*) FILTER ({named} AND {v} IS NOT NULL AND NOT ({usable}))::BIGINT far, count(*) FILTER (NOT ({named}))::BIGINT unnamed FROM {table.rows_sql} WHERE {held};"])
     across, up = _steps([r["x"] for r in got]), _steps([r["y"] for r in got])
     # every place counts for how far the wafer reaches, also one without a value: else a half-tested wafer has its center elsewhere
     places = {(across[r["x"]], up[r["y"]]): (r["x"], r["y"]) for r in got}
@@ -295,6 +298,8 @@ def answer(pick: Pick, table: data.Table, ask: Callable) -> chart.Answer:
         found.head = f"{of}: {found.head}"
     if far := count[0]["far"]:
         found.more.append(f"Left out: {far:,} reading{'s' * (far > 1)} too large to be real.")
+    if unnamed := count[0]["unnamed"]:
+        found.more.append(f"Left out: {unnamed:,} row{'s' * (unnamed > 1)} without {_or(blank)}.")
     found.plot = {"kind": "wafer", "where": of, **_plot(dies, places, good, value, x, y)}
     order = sorted(dies.values())
     low, high = order[len(order) // 4], order[-1 - len(order) // 4]
@@ -337,9 +342,11 @@ def _steps(places: list[float]) -> dict[float, int]:
     same = (places[-1] - places[0]) * 1e-6 if places else 0  # 0.1 + 0.2 is no other place than 0.3
     gaps = [b - a for a, b in zip(places, places[1:])]
     least = min((g for g in gaps if g > same), default=1)
+    small = [g for g in gaps if same < g <= 1.5 * least + same]  # rounded pitch between 2 and 3 mixes gaps of 2 and 3, while missing dies leave 2*least or more
+    step = sum(small) / len(small) if small else 1
     at, out = 0, dict.fromkeys(places[:1], 0)
     for p, gap in zip(places[1:], gaps):
-        at += max(1, round(gap / least)) if gap > same else 0
+        at += max(1, round(gap / step)) if gap > same else 0
         out[p] = at
     return out
 

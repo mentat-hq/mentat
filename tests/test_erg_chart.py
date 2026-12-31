@@ -208,6 +208,16 @@ def test_wafer_numbers_that_come_back_in_every_lot_need_the_lot(of):
     assert "one mean per material_lot, wafer and tool" in of(rows).text()
 
 
+def test_readings_missing_part_of_the_unit_count_one_by_one(of):
+    r = random.Random(1)
+    full = [(t, f"{t}{k}", w, f"{20 + r.gauss(0, 0.5):.2f}") for t in "AB" for k in range(5) for w in range(1, 5) for _ in range(4)]
+    half = [(t, f"{t}9", "", f"{20 + (t == 'B') * 2 + r.gauss(0, 0.5):.2f}") for t in "AB" for _ in range(20)]
+    found = of(_made("tool,material_lot,wafer,y", full + half))
+    assert found.count == "200 readings, 80 points" and "40 without material_lot or wafer count one by one." in found.text()
+    plain = of(_made("tool,material_lot,wafer,y", full))
+    assert plain.count == "160 readings, 40 points" and "count one by one" not in plain.text()
+
+
 def test_an_operator_who_measures_all_lots_does_not_hide_them(of):
     rows = [f"{r},{'operator' if not i else f'O{i % 3}'}" for i, r in enumerate(_lots(per=6))]
     assert "one mean per lot and tool" in of(rows).text()
