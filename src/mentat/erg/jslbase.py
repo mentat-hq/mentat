@@ -182,6 +182,7 @@ class Reader:
         self.followed = self.nested = self.kept_count = 0  # words read that way, statements inside each other, and functions that the script makes
         self.sure: dict[Kept, tuple[int, bool]] = {}  # by Kept, how many functions there were, and whether it can be followed
         self.filed = False  # a choice starts another script
+        self.starting: list[Node] = []  # the Includes of that choice, until something comes after them that they can change
         self.pressing = False  # one of those is being read
         self.later: list[tuple[list[Node], bool]] = []  # by window that doesn't wait, its buttons, and whether a pressed one opened it: nobody can press one before the script is through
         self.part, self.undo = False, []
@@ -215,6 +216,11 @@ class Reader:
             self._runs(node)
         outside, self.part, before, self.undo = self.part, False, self.undo, []
         try:
+            if self.starting and any(n.kind in ("call", "name") and n.key in STARTS | MAKES | CHANGES | self.charts for n in node.all()):
+                files, self.starting = self.starting, []
+                self.undo.append(lambda: setattr(self, "starting", files))
+                for one in files:
+                    self._call_include(one, one.parts)
             if call:
                 self._follow(node, *call)
             elif isinstance(self.value(node), Only) and not (node.kind == "sign" and node.said in ("=", "||=")):
@@ -303,19 +309,36 @@ class Reader:
         ok = not any(n.kind in ("call", "name") and n.key in ("return", "recurse") and n not in end or n.kind == "unread" and "return" in self.script.loose(n)[0] for n in kept.body.all())
         ok = ok and not any(one.kind in ("call", "name") and one.key in ("stop", "throw") for one in body)
         if ok and (own := kept.names()):
-            for n in kept.body.all():  # ::a and here:a are the one outside
-                ok = ok and not ((n.kind == "column" and n.parts or n.said.startswith("::")) and n.key.lstrip(":") in own)
-            ok = ok and not self._others(kept.body) & own
-        if ok and kept.all_own:  # one that is read before it is set may be the one outside
-            seen: set[str] = set()
-            for n in sorted((n for n in kept.body.all() if n.kind in ("name", "sign") and n.start < n.end), key=lambda n: (n.start, n.kind == "sign")):
-                if n.kind == "sign" and n.said == "=" and n.parts[0].kind == "name":
-                    ok = ok and (n.parts[0].key in seen or n.parts[0].key not in self._named(n.parts[1]))
-                    seen.add(n.parts[0].key)
-                elif n.kind == "sign" and n.said in ("||=", "+=", "-=", "*=", "/=") and n.parts[0].key not in seen | set(kept.takes or ()):
-                    ok = False
+            ok = self._apart(kept) and not self._others(kept.body) & own
         self.sure[kept] = self.kept_count, ok
         return ok
+
+    def _apart(self, kept: Kept) -> bool:
+        """Whether its own names can't mean those outside: not by ::a or here:a, and with Default Local none is read before it surely has a value."""
+        own = kept.names()
+        if any((n.kind == "column" and n.parts or n.said.startswith("::")) and n.key.lstrip(":") in own for n in kept.body.all()):
+            return False
+        return not kept.all_own or self._set_first(kept.body, own, set(kept.takes or ()) | kept.own) is not None
+
+    def _set_first(self, node: Node, own: set[str], seen: set[str]) -> set[str] | None:
+        """Which of these names surely have a value after it, or None if it can read one that has none yet."""
+        if node.kind == "name":
+            return None if node.key in own - seen else seen
+        if node.kind == "unread":
+            return None if self._named(node) & (own - seen) else seen
+        if node.kind == "sign" and node.said == "=" and node.parts[0].kind == "name":
+            after = self._set_first(node.parts[1], own, seen)
+            return None if after is None else after | {node.parts[0].key}
+        in_turn = node.kind != "call" or node.calls("for", "while")
+        now, ends = seen, []
+        for one in node.parts:
+            if (after := self._set_first(one, own, now if in_turn else seen)) is None:
+                return None
+            now = after
+            ends.append(after)
+        if node.calls("if") and len(ends) % 2 and len(ends) > 1:
+            return seen | set.intersection(*ends[1::2], ends[-1])
+        return seen if node.kind == "call" else now  # what else a command does with its parts, or whether it gets to them, isn't sure
 
     def _follow(self, node: Node, to: Node | None, kept: Kept, given: list[Node]) -> None:
         """Reads what the script keeps where it runs. Its own names mean nothing outside of it, and those outside keep what they had."""
@@ -357,7 +380,7 @@ class Reader:
                 for one in self.own[name].values():
                     names = self._named(one)
                     left += [n for n in names if n in self.own]
-                    out |= names - (kept.names() if isinstance(kept, Kept) and one.end >= kept.body.end >= one.start else set())
+                    out |= names - (kept.names() if isinstance(kept, Kept) and one.end >= kept.body.end >= one.start and self._apart(kept) else set())
                     self.work += self.script.size(one)
                 if self.work > MOST_WORK:
                     raise JslError("The script runs its own functions too often for mentat to follow.")
@@ -621,7 +644,10 @@ class Reader:
             before = [a.choices[n - 1] for a in self.asked if (n := self._which(a))]
             for i, choice in enumerate(asked.choices, 1):
                 file = self._file_of(as_button(does)) if (does := told.get(i, parts[-1] if len(parts) % 2 else None)) else ""
-                self.filed = self.filed or bool(file)
+                if file:
+                    self.filed = True
+                    if file not in [self._file_of(as_button(one)) for one in self.starting]:
+                        self.starting.append(does)
                 self.add(self.found.menu, {"name": " / ".join([*before, choice]), **({"file": file} if file else {"press": (*self.press, (asked.place, i))})})
         self.found.picked = True
         self._forget(node)
@@ -713,7 +739,7 @@ class Reader:
         elif menu and self._hang_together([reach[n] for n in starts]):
             self.at = self.script.line(next(b for b in buttons if b.start == starts[0]))
             self.leave(f"These buttons build on each other, so here each is pressed once, in the order they stand in: {named(starts)}")
-        elif menu and self.press and not inside:
+        elif menu and (self.filed or self.press and not inside):
             self.at = self.script.line(buttons[0])
             self.leave(f"Another menu of the script, from which nothing is picked here: {named([b.start for b in buttons])}")
             buttons = [b for b in buttons if b.start in reach and b.start not in starts]

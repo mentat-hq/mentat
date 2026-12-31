@@ -521,3 +521,21 @@ def test_damaged_scripts_never_crash_it():
             read(WINDOW[:at] + dice.choice(signs) + WINDOW[at + much:])
         except JslError:
             pass
+
+
+@pytest.mark.parametrize("define", [
+    'f = Function( {}, {Default Local}, If( 1 == 2, sql = "q" ); ' + LONGER + " );",  # set only in a branch that isn't taken
+    'f = Function( {}, {Default Local}, Substitute Into( sql, "lot", "x" ); sql = "x" );',
+    'g = Function( {}, {Default Local}, ' + LONGER + ' ); f = Function( {}, {sql}, sql = "x"; g() );',
+    'g = Function( {}, {sql}, ::sql = "x" ); f = Function( {}, {sql}, sql = "x"; g() );'])
+def test_a_name_that_may_be_the_one_outside_makes_the_query_unsure(define):
+    found = read(SIGN + 'sql = "SELECT lot FROM r"; ' + define + ' f(); Open Database( conn, sql, "R" );')
+    assert found.tables["r"]["from"]["sql"] == ["{?}"] and [u["text"] for u in found.unread] == ["f()"]
+
+
+def test_what_comes_after_a_choice_that_starts_other_scripts_asks_what_they_do():
+    pick = PICK.replace("HOW", "<<Modal,").replace("BOX", "Radio Box").replace("GET", "Get") + 'If( c == 1, Include( "a.jsl" ), c == 2, Include( "b.jsl" ), Include( "a.jsl" ) ); '
+    assert not read(pick + "k = 3;").open  # nothing that they can change
+    assert [q.split("?")[0] for q in read(pick + 'Open( "t.csv" );').open] == ["What does a.jsl do", "What does b.jsl do"]
+    more = read(pick + 'New Window( "More", Button Box( "One", Open( "d.csv" ) ), Button Box( "Two", Open( "e.csv" ) ) );')
+    assert len(more.menu) == 3 and any("One, Two" in said for said in more.left_out)
