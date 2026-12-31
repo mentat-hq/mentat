@@ -355,7 +355,7 @@ def test_a_failed_statement_leaves_nothing_behind():
 
 def test_a_menu():
     found = read('New Window( "Fab", V List Box( Button Box( "Yield", Include( "C:\\fab\\yield.jsl", <<New Context ) ), Button Box( "Lots", Include( "lots.jsl" ) ) ) );')
-    assert found.menu == [{"name": "Yield", "file": "yield.jsl"}, {"name": "Lots", "file": "lots.jsl"}] and not found.unread
+    assert found.menu == [{"name": "Yield", "file": "yield.jsl", "path": "C:\\fab\\yield.jsl"}, {"name": "Lots", "file": "lots.jsl"}] and not found.unread
 
 
 @pytest.mark.parametrize("window", [

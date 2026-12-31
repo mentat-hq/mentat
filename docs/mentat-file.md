@@ -1,13 +1,14 @@
 # The mentat file
 
 One analysis is one JSON file, `NAME.mentat`: where the data comes from, what it asks, the steps, the charts and their pages. **mentat can check,
-change and write such a file from its own code, and `mentat run FILE.mentat` runs it in the terminal** on data files or on Snowflake. Nothing in the chat or the page shows it yet.
+change and write such a file from its own code, and `mentat run FILE.mentat` runs it in the terminal** on data files or on Snowflake. `mentat run` alone, or with a folder, lists the
+analyses there, each under the title of the menu that it comes from. `mentat convert MENU.jsl` makes such files from a JMP script (jmp-files.md). Nothing in the chat or the page shows them yet.
 
 - **It never holds** data rows, a password, who signs in, or code. What mentat doesn't know is refused, never skipped.
 - **It is checked without its data.** Each name is followed to what it stands for, with its kind and time zone: no mean of a text, no days between a time
   with a zone and one without. A refusal names the place and the reason in a sentence.
 - **The code:** `src/mentat/erg/analysis.py` reads, checks, writes and hashes, `formula.py` parses formulas, `change.py` changes one part, `run.py` runs a file,
-  `fetched.py` gets the rows of a database, `runfile.py` is the command and
+  `fetched.py` gets the rows of a database, `runfile.py` and `convertfile.py` are the commands and
   `steps.py` turns its steps and formulas into SQL for DuckDB. Examples are in `tests/fixtures/analysis/`.
 
 ## The parts
@@ -96,7 +97,8 @@ A change names one part by its path. Several go in one list, which is checked at
 
 ## Rows from Snowflake
 
-- **One query a table,** checked to be one SELECT before anybody signs in (`snowonly.py`), its inputs bound. An input that means all can't stand in a query.
+- **One query a table,** checked to be one SELECT before anybody signs in (`snowonly.py`), its inputs bound. An input that means all can stand in a query only as
+  `({tool} IS NULL OR tool = {tool})`, a condition of its own beside others, where every row passes. Anywhere else it stops the run.
 - **The rows go into a Parquet file** beside the copies of data files, never to /tmp, and stay there: DuckDB works on the file, and only a chart's small result is loaded.
   The newest 2 of each table are kept, up to 30 days after their last use.
 - **They are fetched once** for the same query, inputs, user and role. Changed steps, charts or `expect` fetch nothing. A query that
