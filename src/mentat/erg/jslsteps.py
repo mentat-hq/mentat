@@ -19,8 +19,9 @@ JOIN_WORDS = {"with", "select", "selectwith", "bymatchingcolumns", "includenonma
 class Steps(Reader):
     charts: set[str] = set()  # names of charts and analyses
 
-    def __init__(self, script: Script, file: str):
+    def __init__(self, script: Script, file: str, told: dict[str, str] | None = None):
         super().__init__(script)
+        self.told = {key(name): kind for name, kind in (told or {}).items()}  # what a person said of columns: number, category or time
         self.file = file  # the .jmp file that holds the script
         self.closed: set[str] = set()  # tables that have no other columns
         self.kinds: dict[tuple[str, str], str] = {}
@@ -104,7 +105,7 @@ class Steps(Reader):
         if not self.current:
             self.current = self._table("data", {"file": self.file})
             if not self.file:
-                self.leave("Which file or query holds the data? The script takes the table that is open.", ask=True)
+                self.place("data", "Which file or query holds the data? The script takes the table that is open.")
         return self.current
 
     def _call_currentdatatable(self, node: Node, parts: list[Node]) -> object:
@@ -122,10 +123,10 @@ class Steps(Reader):
             raise No("which table it means isn't known")
         if key(title) not in self.titles:
             before = self.current, self.lost
-            self._table(title, {"file": self.file if key(self.file) in (key(title), key(title) + ".jmp") else ""})
+            new = self._table(title, {"file": self.file if key(self.file) in (key(title), key(title) + ".jmp") else ""})
             if before[0]:
                 self.current, self.lost = before
-            self.leave(f"Which file or query holds the table {title}? The script expects it to be open.", ask=True)
+            self.place(new.name, f"Which file or query holds the table {title}? The script expects it to be open.")
         return self.titles[key(title)]
 
     def _call_open(self, node: Node, parts: list[Node]) -> object:
@@ -135,8 +136,10 @@ class Steps(Reader):
             raise No("mentat doesn't open this")
         title = next((self.plain(p.parts[0]) for p in parts if p.calls("outputtable") and p.parts), re.sub(r"\.\w+$", "", file))
         tab = self._table(title, {"file": file})
+        if file:
+            self.put(self.found.paths, tab.name, self.plain(parts[0]))
         if not file:
-            self.leave(f"Which file goes into the table {tab.name}? The script asks for it.", ask=True)
+            self.place(tab.name, f"Which file goes into the table {tab.name}? The script asks for it.")
         for p in parts:
             for col in p.parts if p.calls("columns") else ():
                 if col.kind == "sign" and col.said == "=" and col.parts[1].kind in ("name", "call"):
@@ -183,6 +186,8 @@ class Steps(Reader):
                 raise No(f"the column {name} gets its values in a way that wasn't read")
             short = slug(name, cols.values(), "column")
             self.put(t.setdefault("expect", {}), short, {"column": name} if short != name else {})
+            if k in self.told:
+                self.put(self.kinds, (table, short), self.told[k])
         self.put(cols, k, short)
         return short
 
@@ -217,6 +222,7 @@ class Steps(Reader):
             self.put(self.found.tables[tab.name], "steps", [])
         steps = self.found.tables[tab.name]["steps"]
         self.add(steps, {"id": slug(step.get("column") or step["step"], {s["id"] for s in steps}), **step})
+        self.put(self.found.lines, ("step", tab.name, steps[-1]["id"]), self.at)
 
     def away(self, tab: Tab) -> None:
         """Before rows change: what already hangs on the table keeps it as it was, and the script goes on with a new one."""
@@ -346,13 +352,14 @@ class Steps(Reader):
                 out = " * ".join([go(parts[0], 6)] * int(parts[1].said))
                 return f"({out})" if rank > 5 else out
             if said == "||":
-                return f"join({', '.join(go(p) for p in parts)})"
+                return f"join({', '.join(go(p.parts[0] if p.calls('char') and len(p.parts) == 1 else p) for p in parts)})"  # join takes numbers too
             word, own = {"|": ("or", 1), "&": ("and", 2), "==": ("=", 3), "!=": ("!=", 3), "<": ("<", 3), "<=": ("<=", 3), ">": (">", 3), ">=": (">=", 3),
                          "+": ("+", 4), "-": ("-", 4), "*": ("*", 5), "/": ("/", 5)}.get(said, ("", 0))
             if not word:
                 raise no
-            if said == "-":
-                self._times(tab, parts)
+            if said == "-" and self._times(tab, parts):
+                out = f"days({go(parts[0])}, {go(parts[1])}) * {DAY}"
+                return f"({out})" if rank > 5 else out
             out = f" {word} ".join(go(p, own + (i > 0 or own == 3)) for i, p in enumerate(parts))
             return f"({out})" if own < rank else out
         if node.kind != "call":
@@ -367,7 +374,9 @@ class Steps(Reader):
             return f"match({', '.join(map(go, parts))})"
         if name in ("substr", "substring") and n == 3 or name == "left" and n == 2:
             return f"part({go(parts[0])}, {go(parts[1]) if n == 3 else 1}, {go(parts[-1])})"
-        if name in ("concat", "char") and n and (name == "concat" or n == 1):
+        if name == "char" and n == 1:
+            return f"join({go(parts[0])}, '')"
+        if name == "concat" and n > 1:
             return f"join({', '.join(map(go, parts))})"
         if name == "log10" and n == 1:
             return f"ln({go(parts[0])}) / ln(10)" if rank < 6 else f"(ln({go(parts[0])}) / ln(10))"
@@ -378,12 +387,16 @@ class Steps(Reader):
             return f"{go(parts[0], 5)} * {({'indays': DAY, 'inhours': 3600, 'inminutes': 60}[name])}" if rank < 6 else f"({go(parts[0], 5)} * {({'indays': DAY, 'inhours': 3600, 'inminutes': 60}[name])})"
         raise no
 
-    def _times(self, tab: Tab, parts: list[Node]) -> None:
-        """JMP counts in seconds between two times, and a number doesn't say that it is one."""
+    def _times(self, tab: Tab, parts: list[Node]) -> bool:
+        """Whether these are two times. JMP counts the seconds between them, and a number doesn't say that it is one."""
         if len(parts) == 2 and all(p.kind == "column" for p in parts):
             a, b = (self.column(tab, p) for p in parts)
-            if not {self.kinds.get((tab.name, a)), self.kinds.get((tab.name, b))} & {"number", "category"}:
-                self.leave(f"Are {parts[0].said} and {parts[1].said} times? Then JMP counts the seconds between them.", ask=True)
+            kinds = {self.kinds.get((tab.name, a)), self.kinds.get((tab.name, b))}
+            if kinds == {"time"}:
+                return True
+            if not kinds & {"number", "category"}:
+                self.leave(f"Are {parts[0].said} and {parts[1].said} times? Then JMP counts the seconds between them.", True, ("table", tab.name))
+        return False
 
     def where(self, tab: Tab, node: Node) -> list[list]:
         """Conditions that all have to hold: [column, op, value]."""
@@ -484,7 +497,7 @@ class Steps(Reader):
             self.cols[new.name][next(k for k, v in self.cols[other.name].items() if v == c)] = c
         self.step(new, {"step": "join", "with": other.name, "link": link, "take": take, "unmatched": "keep" if keep[0] else "drop"})
         if other.name not in self.closed and not chosen:
-            self.leave(f"Which columns of {other.name} does {new.name} need? JMP takes all.", ask=True)
+            self.leave(f"{new.name} has only those columns of {other.name} that are used later. JMP takes all")
         return new
 
     def _ones(self, node: Node) -> tuple:

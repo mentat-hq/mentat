@@ -6,5 +6,10 @@
 - What isn't read may have changed something: `skip` forgets variables, `_spoil` marks tables and columns, `lost` means the open table is unknown. A new message that leaves rows and values alone goes into `HARMLESS`.
 - A user name in a connection goes to `sign_in`, never into the sources.
 - Not read: control charts, Split, formulas with words in them, a chart's own filter. JMP itself was never run.
-- Next: the result goes into a mentat file.
+- `jslfile.py` makes the mentat file. `_settle` lets `analysis.check` refuse and takes the refused part out with all that hangs on it, so a new rule there needs nothing here.
+- `Kinds` in it follows columns through the steps. A step that the reader learns to make has to be added there too.
+- For whoever runs these files: an input with `empty` is NULL in the query (`{tool} IS NULL OR ...`), which `inputs.py` can't bind yet. Snowflake writes names without quotes in capitals,
+  so `expect` should find a column whatever its capitals are. An input can't start after today, which some scripts want.
+- For whoever computes formulas: `days(a, b)` has to give parts of a day, and `join` has to write the number 5 as `5`.
+- Not converted: control charts, and `By` (one chart per group).
 - Public scripts without a license are for local tests only: nothing of them goes into the repo.

@@ -80,6 +80,7 @@ class Charts(Steps):
                         self.kinds.setdefault((tab.name, d[f]), want)
             told = " by ".join(self._label(tab, d[f]) for f in ("y", "x", "group") if f in d and (f != "group" or "x" not in d))
             name = slug(title if title and len(made) == 1 else told, self.found.charts, "chart")
+            self.put(self.found.lines, ("chart", name), self.at)
             self.put(self.found.charts, name, {"title": title if title and len(made) == 1 else told, "table": tab.name, "chart": {**d, **({"where": rows} if rows else {})}})
         self.hang(tab.name)
         if before < len(self.found.charts) and any(p.calls("sendtoreport") for p in parts):

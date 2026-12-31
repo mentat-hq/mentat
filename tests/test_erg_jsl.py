@@ -87,9 +87,8 @@ def test_a_day_counted_from_today_is_asked_with_that_start():
 
 
 @pytest.mark.parametrize(("piece", "left", "asks"), [
-    ("' AND a = ' || Word( 1, x )".replace("'", '"'), "{?}", "What goes into"),  # not known: no input is called ?, so the file is refused until it is answered
+    ("' AND a = ' || Word( 1, x )".replace("'", '"'), "{?}", "What goes into"),  # not known: no input is called ?, and the question stops a run
     ('" AND lot IN (" || lots || ")"', "{lots}", "several"),
-    ('" AND lot LIKE \'%" || lots || "%\'"', "{lots}", "piece of a longer text"),
     ('" AND d = {d 5}"', "{d 5}", "of its own")])
 def test_what_could_change_a_query_is_asked(piece, left, asks):
     found = read(SIGN + 'New Window( "W", Text Box( "Lots" ), b = Text Edit Box( "L1" ), Button Box( "Run", lots = b << Get Text; '
@@ -117,6 +116,12 @@ def test_an_input_that_is_not_one_plain_value_is_asked_about(box, query, asks):
     get = "Get" if "Number" in box else "Get Text"
     found = read(SIGN + f'New Window( "W", b = {box}, Button( "x" ), Button Box( "Run", n = b << {get}; Open Database( conn, "{query}", "T" ) ) );'.replace('\\"', '"').replace('Button( "x" ), ', ""))
     assert not found.unread and [asks in q for q in found.open] == [True] * bool(asks)
+
+
+def test_an_input_inside_a_longer_text_is_bound_by_itself():
+    found = read(SIGN + 'New Window( "W", Text Box( "Lot" ), b = Text Edit Box( "L1" ), Button Box( "Run", n = b << Get Text; '
+                 'Open Database( conn, "SELECT a FROM t -- for " || n || "\n WHERE lot LIKE N\'it\'\'s " || n || "%\'", "T" ) ) );')
+    assert "\n".join(found.tables["t"]["from"]["sql"]) == "SELECT a FROM t -- for ...\n WHERE lot LIKE CONCAT(N'it''s ', {lot}, N'%')" and not found.open
 
 
 def test_labels_and_boxes_in_two_columns_are_not_mixed_up():

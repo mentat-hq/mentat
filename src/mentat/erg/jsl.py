@@ -5,6 +5,7 @@ of the kind "unread" and the rest is read on. Nothing here runs a script."""
 from __future__ import annotations
 
 import bisect
+import itertools
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -68,6 +69,7 @@ class Script:
             raise JslError("The script can't be read: a bracket, a quote or a comment in it has no end.") from None
         self.lines = [m.end() for m in re.finditer("\n", safe)]
         self.tokens, self.level = self.cut.tokens, 0
+        self.starts = [t.start for t in self.tokens]
         whole = self._block(0, len(self.tokens))
         self.statements = whole.parts if whole.kind == "block" else [whole] if whole.kind != "nothing" else []
 
@@ -75,7 +77,15 @@ class Script:
         return bisect.bisect(self.lines, node.start) + 1
 
     def source(self, node: Node, most: int = 160) -> str:
-        said = re.sub(r"(?i)\b(uid|user ?(?:id|name)?|login)\s*=\s*[^;\"\s]+(?=[;\"])", r"\1=...", " ".join(self.text[node.start:node.end].split()))
+        """The statement for a person to read, without comments and without its texts: nobody can tell which of them is a name to sign in with."""
+        out, end, long = [], node.start, 0
+        first = bisect.bisect_left(self.starts, node.start)
+        for t in itertools.islice(self.tokens, first, bisect.bisect_left(self.starts, node.end, first)):
+            out += [" "] * (t.start > end) + ['"…"' if t.kind == "s" and re.search(r"\w", t.text) else self.text[t.start:t.end]]
+            end, long = t.end, long + len(out[-1])
+            if long > most:
+                break
+        said = " ".join("".join(out).split())
         return said if len(said) <= most else said[:most - 1] + "…"
 
     def _is(self, i: int, *signs: str) -> bool:

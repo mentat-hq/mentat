@@ -21,7 +21,7 @@ search, `/wafer` and `mentat chart` take one like a CSV.
 
 ## What a script does
 
-`src/mentat/erg/jslread.py` reads a JMP script (a `.jsl` file, or one inside a `.jmp`) without running it: `read(text)`, and `stored(text, file)` for one from a `.jmp`. Nothing in mentat calls it yet.
+`src/mentat/erg/jslread.py` reads a JMP script (a `.jsl` file, or one inside a `.jmp`) without running it: `read(text)`, and `stored(text, file)` for one from a `.jmp`.
 
 - **Finds:** the query, the database it goes to (SQL Server and Snowflake connection texts, or the name of an ODBC source), what the script asks in its windows, steps on tables, and charts. The names are those of the mentat file.
 - **Inputs:** what a person types or picks stands in the query as `{name}`, to be bound later. A day counted from today becomes an input too.
@@ -29,6 +29,25 @@ search, `/wafer` and `mentat chart` take one like a CSV.
 - **Lists what it didn't understand** (`unread`), with line and reason. A variable, table or column that it may have changed counts as unknown from then on.
 - **Passwords** go first (`scrub.py`), and who signs in is told apart (`sign_in`), never as a part of the analysis.
 - **Common commands only.** The line numbers count in the text without passwords, so they can be off below a longer comment that held one.
+
+## From a script to a mentat file
+
+`src/mentat/erg/jslfile.py` turns that into a mentat file (`analysis.py`): `convert(text, file)`, and `convert_menu(start, scripts)` for a window whose
+buttons start other scripts, one file per button. Plain code, no model. Nothing in the chat or the page calls it yet.
+
+- **What it gives:** `file`, or none as long as `needs` isn't empty. Those are the questions without whose answer there is no file, such as which
+  server is behind an ODBC source. Answer them with `places`, once per source, and convert again.
+- **`left_out`** lists what the script did and the file doesn't, with its line and the reason. **`open`** holds questions that stop a run.
+- **All or nothing per table:** when the file's check refuses a step, the table goes, with its charts and all tables made from it. So no chart
+  shows a table with a step missing.
+- **Kinds of columns** (number, text, time) come from what the script does with them. One that is only grouped, matched or joined by counts as a text, and
+  `left_out` says so. For any other the question goes into `open`, and `kinds` answers it.
+- **Two times:** JMP's difference is in seconds. Say with `kinds` that both columns are times, and the formula becomes `days(...) * 86400`.
+- **An input inside a text,** `LIKE '%lot%'`, becomes `CONCAT('%', {lot}, '%')`, so it is still bound and never a part of the query's text.
+  Only a text or a plain day: a number can get other digits in the database, so that is asked.
+- **Snowflake:** the schema of the connection goes in front of each table's name in the query, because a mentat file has no place for it. Where that
+  isn't sure, it is asked. Warehouse and role belong to the sign-in.
+- **Passwords and who signs in** never get into the file. A statement that is quoted in `left_out` shows `"…"` for each of its texts. `found.sign_in` has the user's name for the sign-in card.
 
 ## How this was made
 
