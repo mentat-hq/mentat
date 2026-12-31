@@ -201,7 +201,17 @@ def main():
     row = duck.query(f"SELECT COUNT(*) n, SUM(c1199)::DOUBLE last, MAX(word) word FROM read_parquet({duck.file(TO)})", [TO])[0]
     say(row == [{"n": 7, "last": 7 * 1199.0, "word": "x"}], "over 1,000 columns, whose rows are put together", f"{row} {getattr(table, 'spent', table)}")
     say("no number" in str(read(key, "SELECT PARSE_JSON('{}') v")), "a column that is no number, text or date")
-    pids = {h.p.pid for h in snowflake._helpers.values()}
+    from cryptography.hazmat.primitives import serialization as made
+    whole = made.load_pem_private_key((HERE / "user.p8").read_bytes(), None)
+    (HERE / "locked.p8").write_bytes(whole.private_bytes(made.Encoding.PEM, made.PrivateFormat.PKCS8, made.BestAvailableEncryption(b"right")))
+    (HERE / "public.pem").write_bytes(whole.public_key().public_bytes(made.Encoding.PEM, made.PublicFormat.SubjectPublicKeyInfo))
+    shutil.copy(HERE / "user.p8", HERE / "loose.p8")
+    for file, mode in (("locked.p8", 0o600), ("public.pem", 0o600), ("loose.p8", 0o664)):
+        (HERE / file).chmod(mode)
+    for file, secret, words in (("loose.p8", "", "chmod 600"), ("locked.p8", "wrong", "The password of the key file"), ("locked.p8", "", "The password of the key file"), ("public.pem", "", "holds no private key")):
+        found = str(read(Login("QC", key_file=str(HERE / file), key_password=secret), "SELECT 1 a"))
+        say(words in found, f"{file} with {'a wrong' if secret else 'no'} password", found)
+    pids = {h.p.pid for h in snowflake._helpers.values() if h.p}
     say(len(logins) == 1 and len(pids) == 1, "one sign-in for all of them", str(len(logins)))
     began = time.monotonic()
     table = read(key, BIG)
@@ -211,7 +221,7 @@ def main():
         seen = []
         read(key, BIG, say=lambda rows, of, seen=seen: seen.append(rows), stopped=lambda seen=seen: bool(seen) and seen[-1] > 2 * PIECE)
     again = read(key, BIG)
-    say(getattr(again, "rows", 0) == PIECE * MANY and again.spent["megabytes"] < 500 and {h.p.pid for h in snowflake._helpers.values()} == pids, "still under it after four that were stopped",
+    say(getattr(again, "rows", 0) == PIECE * MANY and again.spent["megabytes"] < 500 and {h.p.pid for h in snowflake._helpers.values() if h.p} == pids, "still under it after four that were stopped",
         str(getattr(again, "spent", again)))
     analysis(key)
     for login, name in ((Login("QC", role="READER"), "OAUTH_AUTHORIZATION_CODE"), (Login("QC", role="READER", company=True), "EXTERNALBROWSER")):
