@@ -26,7 +26,7 @@ _COMMA = re.compile(_BEFORE + r"(\d+,\d+)(?![,.]\d)" + _AFTER)  # 93,47
 _EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,5}")
 _NOBODY = re.compile(r"(?i)git@|.*no-?reply|.*@(example\.|users\.noreply|localhost)")
 _CARD = re.compile(r"(?<![\d.-])(?:\d[ -]?){12,18}\d(?![\d.-])")
-_FILES = r"\.(?:csv|tsv|jsonl?|ndjson|txt|sql|xml|dat|xlsx?|parquet|db|sqlite3?|duckdb)"
+_FILES = r"\.(?:csv|tsv|jsonl?|ndjson|txt|sql|xml|dat|xlsx?|parquet|jmp|db|sqlite3?|duckdb)"
 _DATA = re.compile(r"(?i).+" + _FILES)
 _READS = re.compile(r"(?i)\S" + _FILES + r"\b|(?:^|[\s;&|(])(?:sqlite3|psql|duckdb|mysql|jq|Rscript|node|(?:uv run )?python[\d.]*)\s+(?!-m\s+(?:pytest|unittest|pip|venv)|-V|--version)")
 _NO_DATA = re.compile(r"(?i)((dev|test|docs?)[-_])?(requirements|constraints)([-_.](dev|test|docs?|base|prod|lock))?\.txt|(CMakeLists|robots)\.txt|(package(-lock)?|composer|[jt]sconfig(\.\w+)?|(\w+\.)?config|manifest|settings|launch|tasks)\.jsonc?|licen[cs]es?(\.txt)?|pom\.xml")
@@ -183,7 +183,7 @@ def _post(access, words: list[str], command: str, root: Path) -> tuple[str, str]
     if piped:
         files += re.findall(r"(?<!<)<(?![<(])\s*([^\s;&|]+)", command) + " ".join(_PRINTS.findall(command)).split()
     files = [f.strip("'\"").partition("#")[0].rpartition("=")[2].lstrip("@") for f in files]
-    if any(re.search(r"(?i)\.(csv|tsv|xlsx?|parquet|db|sqlite3?|duckdb)$", f) for f in files):
+    if any(re.search(r"(?i)\.(csv|tsv|xlsx?|parquet|jmp|db|sqlite3?|duckdb)$", f) for f in files):
         return DATA_FILE, site
     folders = [root, *(root / d.strip("'\"") for d in re.findall(r"\bcd\s+([^\s;&|]+)", command))]
     for name in files:

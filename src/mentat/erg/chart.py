@@ -49,7 +49,7 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
     table = data.table(path, home, stopped, say)
     notes = [f"Note: {n}." for n in table.notes[:8]] + ([f"Note: {len(table.notes) - 8} more columns were changed like these."] if len(table.notes) > 8 else [])
     if not description:
-        rest = (f"\n{tall.says(table.tall)}" if table.tall and table.tall.sure else "") + "".join(f"\n{n[:300] if room else n}" for n in notes)
+        rest = (f"\n{tall.says(table.tall)}" if table.tall and table.tall.sure else "") + (f"\n{table.holds}" if table.holds else "") + "".join(f"\n{n[:300] if room else n}" for n in notes)
         return Answer(f"{Path(path).name}: {table.rows:,} rows, {len(table.columns):,} columns\n{spec.listed(table.columns, room and max(1, room - len(rest) - 100))}{rest}")
     try:
         d = json.loads(description) if isinstance(description, str) else description

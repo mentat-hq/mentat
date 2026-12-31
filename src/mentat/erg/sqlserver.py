@@ -26,10 +26,11 @@ from .readonly import ReadError, one
 from .sqltls import EXPIRED, OTHER_NAME, Trust, Unknown, encrypt
 
 TIMEOUT, ANSWERS = 600, 15  # seconds for all the rows, and for the sign-in
+DESCRIBE = "SELECT name, system_type_name, error_number, error_message FROM sys.dm_exec_describe_first_result_set({}, NULL, 0) ORDER BY column_ordinal"
 _CUT = {"image", "geometry", "geography", "hierarchyid", "sql_variant", "xml"}
 # A right by a role on the whole database, on a table, view or synonym, or to run a procedure, which can do anything its owner can. Then any
 # other right given to this sign-in that isn't one to read: on one column, to act as someone else, to create
-_WHO = "SELECT DB_NAME(), CASE WHEN " + " OR ".join(
+WHO = "SELECT DB_NAME(), CASE WHEN " + " OR ".join(
     [f"HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', '{p}') = 1" for p in ("CONTROL", "INSERT", "UPDATE", "DELETE", "ALTER", "EXECUTE", "CREATE TABLE", "ALTER ANY SCHEMA", "ALTER ANY ROLE", "ALTER ANY USER")]
     + [f"EXISTS (SELECT 1 FROM sys.objects WHERE type IN ({kinds}) AND is_ms_shipped = 0 AND HAS_PERMS_BY_NAME(QUOTENAME(SCHEMA_NAME(schema_id)) + '.' + QUOTENAME(name), 'OBJECT', '{p}') = 1)"
        for kinds, some in (("'U', 'V', 'SN'", ("INSERT", "UPDATE", "DELETE", "ALTER")), ("'P', 'PC'", ("EXECUTE", "ALTER"))) for p in some]
@@ -44,6 +45,14 @@ class Table:
     rows: int
     database: str  # as the server spells it
     writes: bool  # this sign-in could also change something in this database
+    account: str = ""  # who read them, as the server says it. Only winsql.py asks
+
+
+class Said(Exception):
+    """An error of the server, by its number."""
+    def __init__(self, said: str, number: int = 0):
+        super().__init__(said)
+        self.number = number
 
 
 def read(address: Address, user: str, password: str, sql: str, to: Path, *, certificate: str = "", timeout: float = TIMEOUT,
@@ -58,34 +67,29 @@ def read(address: Address, user: str, password: str, sql: str, to: Path, *, cert
     if "\\" in user:
         raise ReadError("Company accounts (DOMAIN\\name) don't work here yet. Use a SQL Server user name.")
     done, why, conn, failed = threading.Event(), [], None, None
-    part = to.with_name(f".{to.name}.part")
+    part, handle = beside(to)
     try:
-        part.unlink(missing_ok=True)
-        f = open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8", newline="")  # noqa: SIM115 - closed below, never through a link that lies there
-    except OSError as e:
-        raise ReadError(f"The rows can't be kept in {to.parent}: {e.strerror}.") from None
-    try:
-        with f:
+        with open(handle, "w", encoding="utf-8", newline="") as f:
             conn = _connect(address, user, password, certificate)
             ends = time.monotonic() + timeout
 
             def watch() -> None:  # a query that only counts sends nothing for minutes, so the connection is cut from beside it
                 while not done.wait(0.2):
                     if (now := stopped()) or time.monotonic() > ends:
-                        why.append("stopped" if now else f"The query took over {f'{timeout / 60:.0f} minutes' if timeout >= 120 else f'{timeout:.0f} seconds'} and was stopped.")
+                        why.append("stopped" if now else too_long(timeout))
                         with contextlib.suppress(OSError, AttributeError):  # it may just have ended by itself
                             conn._tds_socket.sock.shutdown(2)
                         return
             threading.Thread(target=watch, daemon=True).start()
             with conn.cursor() as ask:
-                ask.execute(_WHO)
+                ask.execute(WHO)
                 database, writes = ask.fetchone()
                 columns = _columns(ask, sql)
                 ask.execute(sql)
                 rows, real = 0, [kind == "real" for kind in columns.values()]
-                f.write(",".join(map(_cell, columns)) + "\n")
+                f.write(",".join(map(cell, columns)) + "\n")
                 while some := ask.fetchmany(5000):
-                    f.writelines((",".join(map(_cell, row, real)) or '""') + "\n" for row in some)  # an empty line would be no row
+                    f.writelines((",".join(map(cell, row, real)) or '""') + "\n" for row in some)  # an empty line would be no row
                     rows += len(some)
                     say(rows)
                 if ask.nextset():
@@ -93,8 +97,8 @@ def read(address: Address, user: str, password: str, sql: str, to: Path, *, cert
         if not why:
             os.replace(part, to)
             return Table(to, columns, rows, database, bool(writes))
-    except (pytds.Error, OSError, struct.error, UnicodeError) as e:
-        failed = why[0] if why else _plain(e, address, user, conn is not None)
+    except (pytds.Error, Said, OSError, struct.error, UnicodeError) as e:
+        failed = why[0] if why else plain(e, address, user, conn is not None)
     finally:
         done.set()
         if conn:
@@ -103,15 +107,31 @@ def read(address: Address, user: str, password: str, sql: str, to: Path, *, cert
     raise ReadError(failed or why[0])  # out here, so that the other error, which can hold the query or the password, doesn't hang on it
 
 
+def beside(to: Path) -> tuple[Path, int]:
+    """A new file for the rows until all of them are there, never through a link that lies in its place."""
+    part = to.with_name(f".{to.name}.part")
+    try:
+        part.unlink(missing_ok=True)
+        return part, os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except OSError as e:
+        raise ReadError(f"The rows can't be kept in {to.parent}: {e.strerror}.") from None
+
+
+def too_long(timeout: float) -> str:
+    return f"The query took over {f'{timeout / 60:.0f} minutes' if timeout >= 120 else f'{timeout:.0f} seconds'} and was stopped."
+
+
 def _columns(ask, sql: str) -> dict[str, str]:
     """What the query would give, before it runs."""
-    ask.execute("SELECT name, system_type_name, error_number, error_message FROM sys.dm_exec_describe_first_result_set(%s, NULL, 0) ORDER BY column_ordinal", (sql,))
-    found, seen = ask.fetchall(), set()
+    ask.execute(DESCRIBE.format("%s"), (sql,))
+    return checked(ask.fetchall())
+
+
+def checked(found: list) -> dict[str, str]:
+    """The columns of a query, from what the server says about them (DESCRIBE), if each can go into a CSV."""
+    seen = set()
     if bad := next((r for r in found if r[2]), None):
-        import pytds
-        error = pytds.ProgrammingError(bad[3])
-        error.number = bad[2]
-        raise error
+        raise Said(bad[3], bad[2])
     if not found:
         raise ReadError("The query gives no table.")
     for i, (name, kind, *_) in enumerate(found, 1):
@@ -125,7 +145,7 @@ def _columns(ask, sql: str) -> dict[str, str]:
     return {name: kind for name, kind, *_ in found}
 
 
-def _cell(value, real: bool = False) -> str:
+def cell(value, real: bool = False) -> str:
     """A value in the CSV. Texts always have quotes, so that an empty one isn't taken for a missing value."""
     if value is None:
         return ""
@@ -142,7 +162,7 @@ def _cell(value, real: bool = False) -> str:
     return value.isoformat(" ") if isinstance(value, datetime.datetime) else str(value)
 
 
-def _plain(e: Exception, address: Address, user: str, connected: bool = True) -> str:
+def plain(e: Exception, address: Address, user: str, connected: bool = True) -> str:
     """An error of the server or the network in words for the person."""
     number, said, server = getattr(e, "number", 0), str(e.args[0] if e.args else e), address.server
     name = (re.findall(r"'([^']*)'", said) or [""])[0]

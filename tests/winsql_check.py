@@ -1,0 +1,91 @@
+"""A real SQL Server read as the Windows user, from WSL (src/mentat/erg/winsql.py). Run by .github/workflows/wsl-sql.yml with made-up data.
+
+  PYTHONPATH=src python3 tests/winsql_check.py SERVER WINDOWS_ACCOUNT | --limited"""
+import csv
+import datetime
+import subprocess
+import sys
+import tempfile
+import time
+from decimal import Decimal, getcontext
+from pathlib import Path
+
+from mentat.erg import winsql
+from mentat.erg.address import read as address
+from mentat.erg.readonly import ReadError
+
+TO, failed = Path(tempfile.mkdtemp()) / "rows.csv", []
+getcontext().prec = 60
+LONG = "SELECT SUM(SQRT(a.yield * b.yield + 1e9)) n FROM lots a, lots b"
+ODD = {"CAST(12.5 AS decimal(38,30))": "12.500000000000000000000000000000", "CAST('-99999999999999999999999999999999999.99' AS decimal(38,2))": "-99999999999999999999999999999999999.99",
+       "CAST(-0.05 AS decimal(5,2))": "-0.05", "CAST(1.5 AS money)": "1.5000", "CAST(0.1 AS real)": "0.1", "CAST(0.1 AS float)": "0.10000000000000001",
+       "CAST('2026-12-30 10:11:12.1234567 +05:30' AS datetimeoffset)": "2026-12-30 10:11:12.1234567+05:30", "CAST('2026-12-30T10:11:12.123' AS datetime)": "2026-12-30 10:11:12.123",
+       "CAST('0001-01-01' AS date)": "0001-01-01", "CAST('23:59:59.5' AS time(7))": "23:59:59.5000000", "CAST('00:00' AS time(0))": "00:00:00", "0x01FF": "0x01ff",
+       "CAST(1 AS bit)": "1", "CAST(NULL AS bit)": "", "CAST(NULL AS varbinary(3))": "", "N'晶\"圆\",'": '晶"圆",', "N'😀'+NCHAR(13)+NCHAR(10)+N'\\N'": "😀\r\n\\N", "N'NULL {0}'": "NULL {0}"}
+
+
+def say(ok, name, detail=""):
+    print("PASS" if ok else "FAIL", name, detail, flush=True)
+    if not ok:
+        failed.append(name)
+
+
+def refused(name, kind, words, where, sql="SELECT 1 a", **options):
+    start = time.monotonic()
+    try:
+        said = winsql.read(where, sql, TO, **options)
+    except ReadError as e:
+        said = e
+    say(type(said) is kind and words in str(said), name, f"{time.monotonic() - start:.0f} s, {type(said).__name__}: {said}")
+
+
+def rows(where, sql):
+    start = time.monotonic()
+    table = winsql.read(where, sql, TO, unproven=True)
+    took = time.monotonic() - start
+    with TO.open(newline="", encoding="utf-8") as f:
+        return table, list(csv.reader(f))[1:], f"{took:.1f} s, {TO.stat().st_size / 1e6:.0f} MB"
+
+
+def helpers():
+    seen = subprocess.run([winsql._powershell(), "-NoProfile", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { $_.CommandLine }"],
+                          check=False, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace").stdout
+    return seen.count("winsql.py starts it")
+
+
+def real(server, account):
+    where = address(f"sqlserver://{server}/FabDemo").address
+    refused("a certificate that nobody vouches for", winsql.Unproven, "can't prove", where)
+    table, got, took = rows(where, f"SELECT {', '.join(f'{sql} c{i}' for i, sql in enumerate(ODD))} FROM (SELECT 1 x UNION ALL SELECT 2) t")
+    say(table.account.lower() == account.lower(), "the database reports the Windows user", table.account)
+    say(got == [list(ODD.values())] * 2, "odd values", f"{took} {[(a, b) for a, b in zip(got[0], ODD.values()) if a != b]}")
+    _, [want], _ = rows(where, """SELECT COUNT_BIG(*) a, SUM(CAST(big AS decimal(38,0))) b, SUM(CAST(id AS decimal(10,0)) * dose) c, SUM(CAST(DATEDIFF(day, '1900-01-01', made) AS bigint)) d,
+        SUM(CAST(DATALENGTH(note) AS bigint)) e, SUM(CAST(ok AS bigint)) f, COUNT(note) g, COUNT(yield) h FROM lots""")
+    _, got, took = rows(where, "SELECT id, big, dose, yield, made, stamp, shift, ISNULL(note, '?none') note, ok FROM lots")
+    first = datetime.date(1900, 1, 1).toordinal()
+    have = [len(got), sum(int(r[1] or 0) for r in got), sum(int(r[0]) * Decimal(r[2] or 0) for r in got), sum(datetime.date.fromisoformat(r[4]).toordinal() - first for r in got if r[4]),
+            sum(len(r[7].encode("utf-16-le")) for r in got if r[7] != "?none"), sum(int(r[8] or 0) for r in got), sum(r[7] != "?none" for r in got), sum(bool(r[3]) for r in got)]
+    say([Decimal(w) for w in want] == have, "1 million rows add up to the server's own numbers", f"{took} {want if [Decimal(w) for w in want] != have else ''}")
+    wide = ", ".join(f"{('dose', 'yield', 'big', 'id')[i % 4]} c{i}" for i in range(100))
+    say(len(rows(where, f"SELECT TOP 100000 {wide} FROM lots")[1]) == 100000, "100 columns, 100,000 rows", rows(where, f"SELECT TOP 100000 {wide} FROM lots")[2])
+    refused("a table that isn't there", ReadError, "no table nope", where, "SELECT a FROM nope", unproven=True)
+    refused("a database that isn't there", ReadError, "Your Windows account can't open Nope", address(f"sqlserver://{server}/Nope").address, unproven=True)
+    refused("a server that isn't there", ReadError, "doesn't answer", address("sqlserver://nowhere.invalid/FabDemo").address)
+    refused("a query that takes too long", ReadError, "took over", where, LONG, timeout=5, unproven=True)
+    say(not helpers(), "nothing goes on in Windows after that")
+    p = subprocess.Popen([sys.executable, "-c", f"from mentat.erg import winsql, address; winsql.read(address.read('sqlserver://{server}/FabDemo').address, {LONG!r}, winsql.Path({str(TO)!r}), unproven=True)"])
+    time.sleep(6)
+    before = helpers()
+    p.kill()
+    p.wait()
+    time.sleep(3)
+    say((before, helpers()) == (1, 0), "nor after mentat was killed", str(before))
+    _, [[left]], _ = rows(where, "SELECT COUNT(*) n FROM sys.dm_exec_sessions WHERE program_name = 'mentat' AND session_id <> @@SPID")
+    say(left == "0", "nor on the server", left)
+
+
+if sys.argv[1] == "--limited":
+    refused("restricted PowerShell is noticed", winsql.NoSignIn, "restricted on this computer", address("sqlserver://x/y").address)
+else:
+    real(*sys.argv[1:])
+sys.exit(bool(failed))
