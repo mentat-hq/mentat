@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What&#x27;s new in mentat 0.2.1397</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij4KICA8cmVjdCB4PSI0IiB5PSI0IiB3aWR0aD0iMTIwIiBoZWlnaHQ9IjEyMCIgcng9IjI0IiBmaWxsPSIjMTkxYTFiIiBzdHJva2U9IiMzNDM2M2EiIHN0cm9rZS13aWR0aD0iMyIvPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE2IDE2KSBzY2FsZSg0KSByb3RhdGUoLTQ1IDEyIDEyKSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZTg5MTNhIiBzdHJva2Utd2lkdGg9IjIuNiI+CiAgICA8cGF0aCBkPSJNMjIgNyBIMTAgUTcgNyA3IDEwIFYxNyIvPgogICAgPHBhdGggZD0iTTIgMTcgSDE0IFExNyAxNyAxNyAxNCBWNyIvPgogIDwvZz4KPC9zdmc+Cg==">
+<meta name="description" content="Draw a wafer map in the terminal chat · See every chart in the terminal · Compare groups in a data file from the terminal">
+<style>
+/* Copied into every page, so that a published page never changes when this file does. */
+@font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#f2ede3,#121314);--band:light-dark(#ebe5da,#191a1b);--ink:light-dark(#262220,#d6d6d6);--soft:light-dark(#57514a,#9a9a9a);--line:light-dark(#d6cdbd,#2a2b2c);--amber:light-dark(#8f4d0c,#e8913a);--mark:light-dark(#e0c9a4,#5a401f)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+section,header,footer{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+section>*,header>*,footer>*{max-width:1160px;margin-inline:auto}
+header{padding-bottom:0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:300;font-size:20px;letter-spacing:.12em}
+.brand>a{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
+.brand .logo{width:28px;stroke:var(--amber)}
+.brand .all{margin-left:auto;gap:8px;font-weight:400;font-size:15px;letter-spacing:0;color:var(--soft)}
+.brand .all:hover{color:var(--ink)}
+.i{width:16px;height:16px;flex-shrink:0;stroke:currentColor;stroke-width:1.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+h1{font-weight:300;font-size:clamp(34px,5vw,52px);line-height:1.05;margin:28px auto 8px}
+h2{font-weight:400;font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 12px;text-wrap:balance}
+h3{font-size:18px;font-weight:600;margin:0 0 10px;break-after:avoid}
+p{margin:0 0 12px;max-width:62ch}
+code{font:.92em ui-monospace,Menlo,Consolas,monospace}
+header p,footer p{max-width:1160px;margin-inline:auto}
+header p{color:var(--soft)}
+a{color:var(--amber);text-underline-offset:3px}
+a:focus-visible,video:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+ul{list-style:none;margin:0;padding:0}
+
+/* A release: its highlights, then the rest in columns */
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px clamp(20px,3vw,48px)}
+.top:has(video){align-items:center}
+.top+.top{margin-top:clamp(28px,4vw,56px)}
+.top:not(:has(video))+.top:not(:has(video)){border-top:1px solid var(--line);margin-top:28px;padding-top:28px}
+.top ul,li ul{color:var(--soft);font-size:15px}
+.top li,li li{padding:0 0 0 16px;margin:4px 0 0;border:0;position:relative;max-width:62ch}
+.top li::before,li li::before{content:"";position:absolute;left:3px;top:.7em;width:4px;height:4px;border-radius:50%;background:var(--soft)}
+.more{display:inline-block;margin-top:10px;font-size:15px}
+video{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--line);border-radius:8px;background:#121314}
+.rest{background:var(--band)}
+.cols>div+div{margin-top:28px}
+.cols>div>ul{columns:3 300px;column-gap:clamp(24px,4vw,56px)}
+.cols>div>ul>li{padding:12px 0;border-top:1px solid var(--line);break-inside:avoid}
+li b{font-weight:600}
+li .more{margin-top:4px;font-size:14px}
+footer{color:var(--soft);font-size:14px}
+
+/* All versions */
+.find{display:flex;align-items:center;justify-content:space-between;gap:16px 32px;flex-wrap:wrap;margin-bottom:20px}
+.find h1{margin:0}
+.find label{display:flex;align-items:center;gap:10px;width:min(320px,100%);height:40px;padding:0 12px;border:1px solid var(--line);border-radius:6px;color:var(--soft);background:var(--band)}
+.find label:focus-within{border-color:var(--soft)}
+.find input{flex:1;border:0;outline:0;background:none;color:var(--ink);font:inherit}
+.find input::placeholder{color:var(--soft);opacity:1}
+input::-webkit-search-cancel-button{display:none}
+mark{color:inherit;background:var(--mark);border-radius:3px}
+.month{display:grid;grid-template-columns:200px minmax(0,1fr);gap:0 clamp(20px,3vw,48px);border-top:1px solid var(--line);padding:14px 0 18px}
+.month h2{font-size:18px;line-height:40px;margin:0}
+.month time{white-space:nowrap}
+.month a{display:grid;grid-template-columns:64px 88px minmax(0,1fr) 16px;gap:16px;align-items:center;min-height:40px;padding:6px 12px;border-radius:6px;color:var(--ink);text-decoration:none;font-variant-numeric:tabular-nums}
+.month a:hover,.month a:target{background:var(--band)}
+.month a:target:not(:focus-visible){box-shadow:inset 2px 0 var(--amber)}
+.month a span,.month a .i{color:var(--soft)}
+@media(max-width:820px){
+.top,.month{grid-template-columns:minmax(0,1fr)}
+.find label{width:100%}
+.month a{grid-template-columns:58px minmax(0,1fr) 16px;gap:2px 12px;padding:6px 0}
+.month a em{grid-column:1/-1}
+.month a em:empty{display:none}
+.month a .i{grid-area:1/3}
+}
+.month a em{font-style:normal}
+</style>
+</head>
+<body>
+<header><div class="brand"><a href="../"><svg class="logo" viewBox="0 0 24 24" fill="none" stroke-width="2.6" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>mentat</a><a class="all" href="../#v0.2.1397"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/></svg>All versions</a></div>
+<h1>What's new in 0.2.1397</h1><p>December 31, 2026 · Includes security fixes</p></header>
+<main>
+<section class="rest"><div class="cols">
+<div><h3>New</h3><ul>
+<li><b>Draw a wafer map in the terminal chat.</b> <code>/wafer lots.csv 3 thickness_nm</code> draws wafer 3 of your file, colored by that column.<ul><li>It works for measurements, bins, and passes and fails, and counts them for the center, the edge and each half.</li><li>If it isn&#x27;t clear which column or wafer you mean, it asks and gives you the command to copy.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1651" aria-label="Details: Draw a wafer map in the terminal chat">Details</a></li>
+<li><b>See every chart in the terminal.</b> <code>mentat chart --demo</code> draws all five on a made-up file, each with its command to copy. In the terminal chat, just ask about your file.<ul><li>Box plots, histograms, bars, lines and scatter plots. A group that stands out has its own color.</li><li>Scripts and other agents still get the text alone.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1637" aria-label="Details: See every chart in the terminal">Details</a></li>
+<li><b>Compare groups in a data file from the terminal.</b> Try it with <code>mentat chart --demo</code>. <code>mentat chart FILE</code> lists what your own CSV, TSV or Parquet file holds and how to ask about it.<ul><li>It picks the fitting test itself and says what each p means.</li><li>Works without the model, so scripts and other agents can use it too.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1647" aria-label="Details: Compare groups in a data file from the terminal">Details</a></li>
+<li><b>You can now undo a whole run, or only some of its files.</b> The button after &quot;Done&quot; shows all that the run changed. Untick what should stay, then press Ctrl+Enter.<ul><li>It also takes back what commands changed or deleted in the project, and Redo brings it again.</li><li>What you changed yourself before or after the run stays, and so does the chat.</li><li>In a terminal chat it is <code>/undo run</code>. In a folder without git it works for 5 days.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1633" aria-label="Details: You can now undo a whole run, or only some of its files">Details</a></li>
+<li><b>The terminal suggests what comes next while you type a command.</b> It knows the commands and options of about 730 tools, such as git, gh, az, claude, codex and uv, with the most used ones of git and gh first.<ul><li>It also offers your git branches, tags, remotes, stashes, worktrees and changed files, npm scripts and make targets.</li><li>Tab takes a suggestion, Escape closes the list, and Enter always runs what you typed.</li><li>It works in bash. Settings &gt; App &gt; Terminal suggestions turns it off.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1611" aria-label="Details: The terminal suggests what comes next while you type a command">Details</a></li>
+<li><b>Ask in the chat why a measurement in a data file goes bad.</b> Name a CSV, TSV or Parquet file, or open a folder that has one. mentat then tests the numbers instead of writing a script first.<ul><li>What the test found stands in the reply word for word, apart from the model&#x27;s own words.</li><li>An answer about only some of the rows says which ones.</li><li>The first question fetches DuckDB once, about 25 MB. Linux and WSL only, for now.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1608" aria-label="Details: Ask in the chat why a measurement in a data file goes bad">Details</a></li>
+</ul></div>
+<div><h3>Better</h3><ul>
+<li><b>The terminal chat has its own What&#x27;s new.</b> Type <code>/news</code> to see what is new for the terminal, each with what to type.<ul><li>The first chat after an update has a line that points to it.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1646" aria-label="Details: The terminal chat has its own What&#x27;s new">Details</a></li>
+<li><b>What&#x27;s new stays within reach while you try a feature.</b> It becomes a small sign in the corner, and one click brings you back to where you were.<ul><li>It is always beside Settings on the left too, in place of the button inside Settings.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1638" aria-label="Details: What&#x27;s new stays within reach while you try a feature">Details</a></li>
+<li><b><code>gh</code> works in mentat&#x27;s terminal.</b> Type <code>gh pr list</code>, <code>gh pr create --fill</code> or <code>gh pr merge 12 --squash</code> as in any other terminal. mentat signs in for you.<ul><li>For the open project&#x27;s own repository, when its site is a trusted one in Settings, Security.</li><li>What changes GitHub shows a card with exactly what goes out, and waits for your yes.</li><li>Scripts and AI agents in the terminal can read there without asking: pull requests, issues and test logs.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1632" aria-label="Details: gh works in mentat&#x27;s terminal">Details</a></li>
+<li><b>The terminal chat lists its commands while you type /.</b> Each has a short explanation, and more letters leave fewer commands.<ul><li>Up and Down move, Tab or Enter puts the command in the row, and a second Enter runs it.</li><li>Escape closes the list. New text of the chat waits until it is closed.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1630" aria-label="Details: The terminal chat lists its commands while you type /">Details</a></li>
+<li><b>You can read what&#x27;s new in a newer mentat before you update.</b> The gift in the notice opens it inside mentat, with Update beside the words.<ul><li>mentat gets the words from GitHub only when you open them.</li><li>In the terminal: <code>mentat update --notes</code> with that version&#x27;s number.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1625" aria-label="Details: You can read what&#x27;s new in a newer mentat before you update">Details</a></li>
+<li><b>What&#x27;s new shows the newest highlights as short films, also offline.</b> A film starts at a click and plays once. It gives way to the words where the window is small. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1624" aria-label="Details: What&#x27;s new shows the newest highlights as short films, also offline">Details</a></li>
+<li><b>What&#x27;s new lists every version, with a search.</b> A click on an older version opens it in the same place, offline too. After skipped versions you see everything new since the one you had.<ul><li>In the terminal, <code>mentat update --notes all</code> lists them, and <code>mentat update --notes WORD</code> finds the versions that say it.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1622" aria-label="Details: What&#x27;s new lists every version, with a search">Details</a></li>
+<li><b>Tab completes mentat&#x27;s commands in your own terminal.</b> Type mentat and press Tab to see its commands, or go on with an option or the name of a setting.<ul><li>It works in new bash and fish terminals after the update.</li><li>For zsh, run <code>mentat setup --app-only</code> once. It adds one line to your .zshrc.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1620" aria-label="Details: Tab completes mentat&#x27;s commands in your own terminal">Details</a></li>
+<li><b>The small logo turns about every 3 seconds while mentat works.</b> It used to stand still for up to 20 seconds.<ul><li>On a new chat the name stands beside the logo, in a small window too.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1615" aria-label="Details: The small logo turns about every 3 seconds while mentat works">Details</a></li>
+<li><b><code>git fetch</code>, <code>git pull</code> and <code>git push</code> work in mentat&#x27;s terminal for private repositories.</b> Type them as in any other terminal. mentat signs in for you, and a push asks you once before it goes out.<ul><li>For the open project&#x27;s own repository, when its site is a trusted one in Settings, Security.</li><li>A push sends the branch that is checked out. For a force push, tags or another branch use your own terminal.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1607" aria-label="Details: git fetch, git pull and git push work in mentat&#x27;s terminal for private repositories">Details</a></li>
+<li><b>mentat stops and tells you when tests keep failing and nothing changes.</b> It first asks itself for a fix, and stops after 40 replies without one instead of going on for an hour. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1602" aria-label="Details: mentat stops and tells you when tests keep failing and nothing changes">Details</a></li>
+</ul></div>
+<div><h3>Fixed</h3><ul>
+<li><b>A crash or a full disk while mentat saves a chat no longer empties it.</b> A chat whose file was already damaged opens with every message that can still be read, and says so.<ul><li>A chat file that another program holds for a moment stays as it is.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1605" aria-label="Details: A crash or a full disk while mentat saves a chat no longer empties it">Details</a></li>
+<li><b>Undo and uninstall no longer leave something undone without a word.</b> <ul><li>Undoing a run says so when git could not save the result.</li><li><code>mentat uninstall --chats</code> also removes the copies that were kept for undo.</li><li>Setup and uninstall change only mentat&#x27;s own line in your .zshrc, whatever else is in it.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1648" aria-label="Details: Undo and uninstall no longer leave something undone without a word">Details</a></li>
+<li><b>A reply the engine can&#x27;t read no longer ends the run.</b> mentat asks the model again, up to three times in a row, as it already did for most broken tool calls. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1643" aria-label="Details: A reply the engine can&#x27;t read no longer ends the run">Details</a></li>
+<li><b>The keyboard reaches the usage popup, the + menu and &quot;Undo to here&quot;.</b> Escape closes each and brings you back to where you were.<ul><li>A screen reader names the buttons of the message box and says when a card waits, a run fails or stalls.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1619" aria-label="Details: The keyboard reaches the usage popup, the + menu and &quot;Undo to here&quot;">Details</a></li>
+<li><b>Uninstall finishes the rest when one part can&#x27;t be removed.</b> It says what stayed and how to remove it.<ul><li><code>mentat doctor</code> also finds a start with the computer whose mentat is gone, and <code>mentat doctor --fix</code> repairs it.</li><li>It names a model with missing files, and the command that gets them.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1612" aria-label="Details: Uninstall finishes the rest when one part can&#x27;t be removed">Details</a></li>
+<li><b>mentat no longer reports failed tests as passed.</b> It now reads the test results themselves when a command shows only the end of them, also before it merges a pull request. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1595" aria-label="Details: mentat no longer reports failed tests as passed">Details</a></li>
+<li><b>mentat doesn&#x27;t start over while a script you asked for is taking shape.</b> <ul><li>A clean run of the script now counts as progress, also when there are no tests yet.</li><li>Its report no longer counts a version check or a missing test tool as a test result.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1600" aria-label="Details: mentat doesn&#x27;t start over while a script you asked for is taking shape">Details</a></li>
+<li><b>A Python script that prints &quot;(pass 5/9)&quot; no longer asks about a saved password.</b>  <a class="more" href="https://github.com/mentat-hq/mentat/pull/1599" aria-label="Details: A Python script that prints &quot;(pass 5/9)&quot; no longer asks about a saved password">Details</a></li>
+<li><b>Long tasks keep their thread when mentat condenses the chat.</b> Before, an empty summary could make mentat start the task again. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1598" aria-label="Details: Long tasks keep their thread when mentat condenses the chat">Details</a></li>
+</ul></div>
+</div></section>
+</main>
+<footer><p><a href="https://github.com/mentat-hq/mentat/releases/tag/v0.2.1397">Every change, on GitHub</a></p></footer>
+</body>
+</html>
