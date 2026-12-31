@@ -427,6 +427,62 @@ def test_allowed_commands_inside_the_project_still_run(dirs, cmd, sandbox, monke
     assert agent._auto_allowed(ui, cmd)
 
 
+def test_remembered_interpreter_does_not_run_inline_or_stdin_code_unasked(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    ui = agent.TerminalUI(allow=[], color=False)
+    ui.access = access.Access(proj, home=tmp_path / "home")
+
+    for script_cmd, stay_cmd, blocked in (
+        ("python3 run.py", "python3 run.py --port 1", [
+            'python3 -c "import app; app.run()"', 'python3 -Bc "import app"', 'python3 -ic "import app"',
+            "python3 -", "python3", "python3 -m http.server",
+        ]),
+        ("python3.12 run.py", "python3.12 run.py --port 1", [
+            'python3.12 -c "import app"', 'python3.12 -Bc "import app"', "python3.12 -", "python3.12 -m http.server",
+        ]),
+        ("python3 -m pytest -q", "python3 -m pytest -q -k foo", [
+            "python3 -m http.server", 'python3 -c "import app"', "python3 -",
+        ]),
+        ("node app.js", "node app.js --port 3", [
+            "node -e \"require('fs').writeFileSync('out.txt', 'x')\"", "node --eval '1+1'", "node -p '1+1'", "node -", "node --import data:text/javascript,1 app.js", "node --disable-warning x -e 1",
+        ]),
+        ("node --test", "node --check app.js", ["node -e 1"]),
+        ("ruby app.rb", "ruby app.rb --fast", ["ruby -e 'puts 1'", "ruby -v -e 'puts 1'", "ruby -we 'puts 1'", "ruby --disable gems -e 1", "ruby -"]),
+        ("perl app.pl", "perl app.pl --fast", ["perl -e 'print 1'", "perl -pe 's/a/b/' f", "perl -", "perl '-Mstrict;system(q(id))' app.pl", "perl -0777ne 'system q(id)' f", "perl -de 'BEGIN{1}'", "perl -FM -e 'BEGIN{1}'", "perl -M 'strict;system(q(id))' app.pl", "perl -wM 'strict;system(q(id))' app.pl", "perl -Ve 'system(q(id))'", "perl '-F: -e' 'system(q(id))'", "perl '-i.bak -e' 'system(q(id))'"]),
+        ("bash build.sh", "bash build.sh --fast", ["bash -c 'id'", "bash -ic 'id'", "bash -s", "bash -", "bash -oc posix id", "bash -Oc extglob id"]),
+        ("sh build.sh", "sh build.sh --fast", ["sh -c 'id'", "sh -ic 'id'", "sh -"]),
+        ("perl -MList::Util=sum app.pl", "perl -M strict -MForm app.pl --fast", ["perl -M 'strict;x' app.pl", "perl -MExtUtils::Command -Mbignum-touch app.pl f", "perl -M bignum-touch app.pl", "perl -M"]),
+        ("perl -Icustom app.pl", "perl -Isystem -w app.pl", ["perl -Icustom -M 'strict;x' app.pl"]),
+        ("perl -d:NYTProf app.pl", "perl -dt:NYTProf=a,b app.pl", ["perl '-d:PPPort;print(1)' app.pl", "perl '-dt=PPPort;print(1)' app.pl", "perl '-d:-PPPort;print(1)' app.pl"]),
+        ("perl -F, -a app.pl", "perl -F: app.pl", ["perl '-F\"x\");BEGIN{print(1)};(' app.pl", "perl \"-aF'x');BEGIN{print(1)};(\" app.pl"]),
+        ("yarn node app.js", "yarn node app.js", ["yarn node -e 1"]),
+        ("yarn tsx app.ts", "yarn tsx app.ts", ["yarn tsx -e 1"]),
+        ("rustup run stable cargo build", "rustup run stable cargo build --release", ["rustup run stable ./other.sh", "rustup run stable make deploy"]),
+        ("deno run app.ts", "deno run app.ts --port 1", ["deno run data:text/javascript,1", "deno eval 'x'", "deno repl", "deno"]),
+        ("bash -euo pipefail build.sh", "bash -x build.sh", ["bash -euoc pipefail id"]),
+        ("awk '{print $1}' f", "awk -F'|' '$1 > 2 || $2' f", ["awk -F -F 'BEGIN{system(\"id\")}'", "awk 'BEGIN{f=\"sys\" \"tem\"; @f(\"id\")}'", "awk 'BEGIN{system(\"id\")}'", "awk '{print | \"sh\"}' f", "awk 'BEGIN{\"id\" | getline}'"]),
+    ):
+        opts = agent.remember_options(ui, script_cmd)
+        agent.remember(ui, "project", opts["project"])
+        assert approvals.runs_unasked(ui, stay_cmd) == "list", stay_cmd
+        for bad in blocked:
+            assert approvals.runs_unasked(ui, bad) in ("", "calc"), bad  # calc: awk in the read-only sandbox
+
+    # Already-saved wide prefix rules are read safely the same way.
+    saved_ui = agent.TerminalUI(allow=[], color=False)
+    saved_ui.access = access.Access(proj, home=tmp_path / "home2")
+    for rule in ("python3", "python3.12", "node", "ruby", "perl", "bash", "sh"):
+        saved_ui.access.add_command_rule("prefix", rule)
+    assert approvals.runs_unasked(saved_ui, "python3 run.py --port 1") == "list"
+    assert approvals.runs_unasked(saved_ui, "node app.js --port 3") == "list"
+    for bad in ('python3 -c "import app"', 'python3 -Bc "import app"', "python3 -m http.server", "python3 -",
+                'python3.12 -c "import app"', "node -e '1'", "node --eval '1'", "node -p '1'",
+                "ruby -e '1'", "perl -e '1'", "bash -ic 'id'", "sh -c 'id'"):
+        assert not approvals.runs_unasked(saved_ui, bad), bad
+
+
 def test_allowed_commands_of_another_window_count_at_once_but_not_with_allow(tmp_path):
     from types import SimpleNamespace
 
