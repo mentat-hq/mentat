@@ -122,9 +122,9 @@ def analysis(where, account):
     start = time.monotonic()
     code, out, err = go("y\ny\n")
     _, [[want, mean]], _ = rows(where, "SELECT COUNT(*) n, AVG(IIF(ok = 1, dose, NULL)) m FROM lots WHERE made >= '19900101'")
-    shown = [line.split() for line in out.splitlines() if line.strip().startswith("1 ")]
+    shown = [line for line in out.splitlines() if line.startswith("| 1 |")]
     say(code == 0 and f"{int(want):,} rows." in out and "rows so far" in err, "mentat run: rows to a chart, after a yes to the server and one to its certificate", f"{time.monotonic() - start:.0f} s, {want} rows {err[-400:] if code else ''}")
-    say(any(f"{float(mean):.4g}" in line for line in shown), "its mean is the server's", f"{mean} {shown}")
+    say(any(f"| {float(mean):,.0f} |" in line for line in shown), "its mean is the server's", f"{mean} {shown}")
     said = json.loads(kept.read_text()) if kept.exists() else {}
     say(said.get(where.name, {}).get("account", "").lower() == account.lower() and "can't prove" in said[where.name].get("unproven", ""), "what is remembered", str(said))
     code, _, err = go("")
