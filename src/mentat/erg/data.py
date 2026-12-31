@@ -2,7 +2,7 @@
 
 The copy is made once per file and shared by all chats: ~/.local/share/mentat/data/<key>/, never in the project. A changed
 file gets a new one, and a copy nobody used for KEEP days goes away. A ghost chat passes its own `home` and deletes it.
-A Parquet file is read where it is, without a copy.
+A Parquet file is read where it is, without a copy. For a JMP table the copy also holds what JMP keeps beside the values.
 """
 from __future__ import annotations
 
@@ -16,14 +16,14 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from . import columns, duck, tall
+from . import columns, duck, jmp, tall
 from .columns import MANY, Column
 
-FORMAT = 5  # of the copy: a higher one makes all copies again
+FORMAT = 5  # of the copy: a higher one makes all copies again, as after a change to jmp.py or scrub.py, whose text it keeps
 KEEP = 30
 ROOM = 8_000  # letters of the SQL that mends columns while a chart reads them, since one statement can't name thousands of them
 TIMEOUT = 3600  # seconds to read a file, once
-READS = (".csv", ".tsv", ".txt", ".parquet")
+READS = (".csv", ".tsv", ".txt", ".parquet", ".jmp")
 _UNEVEN = "its rows don't all have the same number of cells"
 _WIDE = (b"\xff\xfe", b"\xfe\xff")  # how a UTF-16 file begins
 _WHOLE = re.compile(r"U?(TINY|SMALL|BIG|HUGE)?INT(EGER)?$")
@@ -39,6 +39,8 @@ class Table:
     notes: list[str]  # how it was read, for the answer
     row: str  # the column of rows_sql with a row's place in the file: charts that draw some of the rows draw the same ones under every filter
     tall: tall.Tall | None = None  # one column says what was measured in each row
+    beside: str = ""  # formulas, scripts and notes of a JMP table, as text
+    holds: str = ""  # the same in one sentence
 
 
 def folder() -> Path:
@@ -65,7 +67,7 @@ def table(path: str | Path, home: Path | None = None, stopped: Callable[[], bool
         with duck.scratch(home) as tmp:
             new = Path(tmp, "new")
             new.mkdir()
-            about = (_parquet if path.suffix.lower() == ".parquet" else _text)(path, Path(tmp), new / "table.parquet", ask)
+            about = {".parquet": _parquet, ".jmp": _jmp}.get(path.suffix.lower(), _text)(path, Path(tmp), new / "table.parquet", ask)
             now = path.stat()
             if (now.st_size, now.st_mtime_ns) != (was.st_size, was.st_mtime_ns):
                 raise duck.DataError(f"{path.name} changed while it was read. Try again")
@@ -84,7 +86,7 @@ def table(path: str | Path, home: Path | None = None, stopped: Callable[[], bool
     if number in {c.lower() for c in about["columns"]}:  # DuckDB would take the file's own column of that name
         number = "row_number() OVER ()"
     return Table(_fixed(f"read_parquet({duck.file(file)})", about["fixes"], f", {number} AS {duck.name(row)}"), [file], str(path), about["rows"],
-                 {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], row, tall.Tall(**about["tall"]) if about["tall"] else None)
+                 {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], row, tall.Tall(**about["tall"]) if about["tall"] else None, about.get("beside", ""), about.get("holds", ""))
 
 
 def _saved(place: Path) -> dict | None:
@@ -140,10 +142,7 @@ def _text(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
         why = f"line {line[1]} has {line[3]} cells, not {line[2]}" if line else _UNEVEN if "sniffing" in str(e) else e
         raise duck.DataError(f"{path.name} can't be read as a table: {why}") from None
     fixes, more, notes = columns.read(names, duck.file(raw), ";" in how, lambda sql: ask(sql, [raw]))
-    views = [f"CREATE TEMP VIEW v{i} AS SELECT {part} FROM {duck.file(raw)};"
-             for i, part in enumerate(columns.parts(f"{fixes.get(c, duck.name(c))} AS {duck.name(c)}" for c in names))]
-    every = " POSITIONAL JOIN ".join(f"v{i}" for i in range(len(views)))  # side by side: one statement can't name thousands of columns
-    ask([columns.MACROS, *views, f"COPY (SELECT * FROM {every}) TO {duck.text(to)} (FORMAT parquet, COMPRESSION zstd)"], [raw], write=to)
+    _mended(raw, names, fixes, to, ask)
     if broken:
         notes.insert(0, "it has damaged letters, shown as \ufffd")
     if "header=false" in how:
@@ -153,6 +152,67 @@ def _text(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
     if above:
         notes.insert(0, f"the first {f'{above} lines aren' if above > 1 else 'line isn'}'t part of the table and {'were' if above > 1 else 'was'} left out")
     return {"direct": False, **_about(duck.file(to), to, {}, more, notes, ask)}
+
+
+def _mended(raw: Path, names: list[str], fixes: dict[str, str], to: Path, ask: Callable) -> None:
+    """The copy that stays, with each column as what it is."""
+    views = [f"CREATE TEMP VIEW v{i} AS SELECT {part} FROM {duck.file(raw)};"
+             for i, part in enumerate(columns.parts(f"{fixes.get(c, duck.name(c))} AS {duck.name(c)}" for c in names))]
+    every = " POSITIONAL JOIN ".join(f"v{i}" for i in range(len(views)))  # side by side: one statement can't name thousands of columns
+    ask([columns.MACROS, *views, f"COPY (SELECT * FROM {every}) TO {duck.text(to)} (FORMAT parquet, COMPRESSION zstd)"], [raw], write=to)
+
+
+def _jmp(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
+    """What JMP says about a column goes before what its values look like. Values that JMP counts as missing, such as -999, become empty, with a note."""
+    raw, notes, fixes, tries = tmp / "raw.parquet", [], {}, []
+    found = jmp.convert(path, raw)
+    if not found.rows:
+        raise duck.DataError(f"{path.name} has no rows")
+    texts = {r["column_name"] for r in ask(f"DESCRIBE SELECT * FROM {duck.file(raw)}", [raw])[0] if r["column_type"] == "VARCHAR"}
+    for c in found.columns:
+        name, codes = duck.name(c.name), c.missing()
+        if codes is None or any(isinstance(code, str) != (c.name in texts) for code in codes):
+            notes.append(f"{c.name}: JMP counts some of its values as missing, but mentat couldn't read which, so all are used")
+            codes = []
+        coded = f"coalesce({name} IN ({', '.join(duck.text(code) if isinstance(code, str) else repr(code) for code in codes)}), false)" if codes else "false"
+        fixes[c.name] = real = f"CASE WHEN NOT {coded} THEN {(c.fix or '{}').replace('{}', name)} END"
+        if codes or "make_timestamp" in c.fix:
+            clock = f"count(*) FILTER ({real} != CAST({real} AS DATE))" if "make_timestamp" in c.fix else "1"
+            tries.append(f"[count(*) FILTER ({coded}), {clock}] AS {name}")
+    seen = {}
+    for part in columns.parts(tries):
+        seen |= ask(f"SELECT {part} FROM {duck.file(raw)}", [raw])[0][0]
+    for c in found.columns:
+        coded, clock = seen.get(c.name, (0, 1))
+        if not clock:
+            fixes[c.name] = f"CAST({fixes[c.name]} AS DATE)"
+        if coded:
+            said = " or ".join(code if isinstance(code, str) else f"{code:.15g}" for code in c.missing())
+            notes.append(f"{c.name}: {coded:,} of its values {'is' if coded == 1 else 'are'} {said[:80]}, which JMP counts as missing, so {'it counts' if coded == 1 else 'they count'} as empty")
+    _mended(raw, [c.name for c in found.columns], fixes, to, ask)
+    raw.unlink()
+    about = _parquet(to, tmp, to, ask)
+    for c in found.columns:
+        of = about["columns"][c.name]
+        if of["kind"] == "number":
+            of["unit"], of["jmp"] = c.unit(), c.kind
+        order = {v: i for i, v in enumerate(c.order())}
+        if of["kind"] == "category" and order and of["values"] and set(order) & set(of["values"]):
+            of["values"].sort(key=lambda v: order.get(v, len(order)))
+            of["ranked"] = True
+            about["notes"] = [n for n in about["notes"] if not n.startswith(f"{c.name}: its values were put in the order")]
+    first = [n for n in found.notes if ": " not in n]  # about the whole table: only the first few notes are listed
+    return about | {"direct": False, "notes": first + notes + [n for n in found.notes if n not in first] + about["notes"], "beside": _beside(found), "holds": _holds(found)}
+
+
+def _beside(found: jmp.Jmp) -> str:
+    return "\n".join([f"{c.name}: {said}" for c in found.columns for said in c.said] + [line for script in found.scripts for line in ("", *script.splitlines())]).strip()
+
+
+def _holds(found: jmp.Jmp) -> str:
+    counts = (sum(said.startswith("Formula(") for c in found.columns for said in c.said), "formula"), (len(found.scripts), "script or variable")
+    parts = [f"{n:,} {what if n == 1 else {'formula': 'formulas'}.get(what, 'scripts or variables')}" for n, what in counts if n]
+    return f"JMP keeps beside the table: {' and '.join(parts)}. They are text that nothing runs, and read_file shows them." if parts else ""
 
 
 def _dialect(path: Path, ask: Callable) -> tuple[str, int]:

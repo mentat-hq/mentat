@@ -34,6 +34,7 @@ from . import bigfile, envrc, outside, sietch, signin, sites, difftext, edittx, 
 from . import private, secretscan
 from . import themecheck
 from .erg import tool as chart_tool
+from .erg.duck import DataError
 from .toolfmt import CALL_TAGS
 
 if TYPE_CHECKING:
@@ -946,12 +947,17 @@ class Workspace:
 
     def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
-        if bigfile.size(p) > bigfile.LIMIT:
+        if jmp := p.resolve().suffix.lower() == ".jmp":   # its bytes say nothing, and may hold a password
+            p = self._data_file(p, path)
+        if bigfile.size(p) > bigfile.LIMIT and not jmp:
             shown, text = bigfile.read(p, path, max(1, int(start or 1)), None if end is None else int(end), self._stopped)
             private.read(self.seen, p, text)
             return shown
         mark = _mark(p)   # first: a save that comes now is one the model hasn't read
-        lines = lineends.split(lineends.shown(p))
+        try:
+            lines = lineends.split(chart_tool.read(p, self._data_copies(), self._stopped, self.ui.info) if jmp else lineends.shown(p))
+        except DataError as e:
+            return f"error: [fix-arg] {e}"
         if not lines:
             self.unread.discard(p)
             self.known[p] = mark
@@ -973,27 +979,35 @@ class Workspace:
 
     def chart(self, path: str, what: str | dict | None = None, **flat) -> str:
         """An answer about a data file (erg/tool.py). A ghost chat's copy of the file goes with the chat. flat: the question's fields beside the path."""
-        p = self.path(path)
+        p = self._data_file(self.path(path), path)
+        what = what or flat or None
+        text = chart_tool.reply(p, what, self._data_copies(), lambda: self.cancel is not None and self.cancel.is_set(), self.ui.info, getattr(self, "in_worker", False),
+                                (lambda head, plot: self.ui.emit({"type": "chart_plot", "head": head, "plot": plot})) if getattr(self.ui, "draws", False) else None)
+        private.read(self.seen, p, text)
+        return text
+
+    def _data_file(self, p: Path, path: str) -> Path:
         if self.worktree is not None and self.home is not None and not p.exists() and p.is_relative_to(self.root):
             p = (self.home / p.relative_to(self.root)).resolve()   # data is rarely in git, so the worktree lacks it
             if self.access is not None:
                 self.access.check(p, self.ui)
             elif not p.is_relative_to(self.home):
                 raise PermissionError(f"{path} is outside the project folder")
-        what = what or flat or None
+        return p
+
+    def _data_copies(self) -> Path | None:
+        """Where the copies of data files go: a ghost chat's leave with it."""
         if self.ghost and self._data_home is None:
             for old in Path(tempfile.gettempdir()).glob("mentat-data-*"):   # of a ghost chat that was killed
                 if old.stat().st_uid == os.getuid() and time.time() - old.stat().st_mtime > 86400:
                     shutil.rmtree(old, ignore_errors=True)
             self._data_home = tempfile.TemporaryDirectory(prefix="mentat-data-")
-        home = Path(self._data_home.name) if self._data_home else None
-        text = chart_tool.reply(p, what, home, lambda: self.cancel is not None and self.cancel.is_set(), self.ui.info, getattr(self, "in_worker", False),
-                                (lambda head, plot: self.ui.emit({"type": "chart_plot", "head": head, "plot": plot})) if getattr(self.ui, "draws", False) else None)
-        private.read(self.seen, p, text)
-        return text
+        return Path(self._data_home.name) if self._data_home else None
 
     def outline(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
+        if p.resolve().suffix.lower() == ".jmp":
+            return self.read_file(path, start, end)
         if bigfile.size(p) > bigfile.LIMIT:
             return bigfile.outline(p, path)
         return outline_mod.outline(self.rel(p), lineends.shown(p), start, end)
@@ -1038,6 +1052,8 @@ class Workspace:
                     rel_start = f.name
                 if not glob_match(f.name, rel_start, rel_root):
                     continue
+            if f.resolve().suffix.lower() == ".jmp":  # rg shows no line of it either
+                continue
             if self.access is not None and access_mod.is_env_file(f):
                 self.access.saw_env(f.resolve())  # its values are masked in the answer
             try:
@@ -1130,6 +1146,8 @@ class Workspace:
     @runsteps.step
     def _write(self, p: Path, new: str) -> str:
         started = self.root
+        if p.suffix.lower() == ".jmp":
+            return f"error: [fix-arg] nothing written. mentat reads JMP tables but can't write {self.rel(p)}. Write a .csv, which JMP opens too."
         data = p.read_bytes() if p.exists() else None
         raw, form = (None, lineends.UTF8) if data is None else lineends.decode(data)
         old = None if raw is None else lineends.plain(raw)

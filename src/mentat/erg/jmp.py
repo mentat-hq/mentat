@@ -36,6 +36,7 @@ _TIMES = {0x69, 0x6A, 0x73, 0x74, 0x77, 0x78, 0x79, 0x7B, 0x7C, 0x7D, 0x7E, 0x80
 _SPANS = {0x0C, 0x6B, 0x6C, 0x6D, 0x83, 0x84, 0x85}
 _PLAIN = {0x00, 0x03, 0x42, 0x43, 0x44, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x59, 0x5E, 0x5F, 0x60, 0x63}
 _KINDS = {0: "continuous", 1: "ordinal", 2: "nominal"}
+_VALUE = r'(?:"([^"\\]*)"|([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?))'
 _INT, _DOUBLE, _BYTES = 1, 5, 6  # Parquet's numbers for how values lie in the file
 
 
@@ -45,6 +46,35 @@ class Column:
     kind: str  # continuous, ordinal or nominal, as JMP says it
     said: list[str]  # its formula, value order, notes and so on, as JMP's own text
     fix: str = ""  # SQL that turns the stored value into the real one, with {} for the column
+
+
+    def _list(self, name: str) -> str | None:
+        """What stands between the brackets of a property, None if the column has none of that name."""
+        return next((m[1].strip() for s in self.said if (m := re.fullmatch(rf'"?{name}"?\s*\((.*)\)\s*', s, re.S | re.I))), None)
+
+    def missing(self) -> list[float | str] | None:
+        """The values that JMP counts as missing, such as -999. None if it names some that can't be read."""
+        if (said := self._list("Missing Value Codes")) is not None:
+            return _values(said)
+        return None if any(re.match(r"(\W*Set Property)?\W*Missing Value Code", s, re.I) for s in self.said) else []
+
+    def order(self) -> list[float | str]:
+        """The order JMP puts its values in, if somebody chose one."""
+        said = self._list("Value Order") or self._list("Value Ordering") or ""
+        return _values(custom[1] if (custom := re.search(r"Custom Order\s*\(\s*(\{[^{}]*\})\s*\)", said)) else said) or []
+
+    def unit(self) -> str:
+        said = _values(self._list("Units") or "") or [""]
+        return said[0] if len(said) == 1 and isinstance(said[0], str) else ""
+
+
+def _values(said: str) -> list[float | str] | None:
+    """The numbers and texts of a JMP list, None if anything else is in it."""
+    said = said[1:-1] if said[:1] == "{" and said[-1:] == "}" else said
+    if not re.fullmatch(rf"\s*{_VALUE}\s*(,\s*{_VALUE}\s*)*", said):
+        return None
+    found = [text if number == "" else float(number) for text, number in re.findall(_VALUE, said)]
+    return None if inf in found or -inf in found else found
 
 
 @dataclass
@@ -271,7 +301,7 @@ def _said(data: bytes, text: Callable, found: Jmp) -> Iterator[str]:
             continue
         if n > len(data) - at:
             return
-        if (part := text(data[at:at + n])) and not part.startswith(("Aliases(", '"Value Ordering"')):
+        if (part := text(data[at:at + n])) and not part.startswith("Aliases("):
             yield from _open(part, found)
         at += n
 
@@ -311,7 +341,7 @@ def _column(src: _File, version: int, rows: int, text: Callable, found: Jmp, par
         if kind == 2 and not b and version == 8:  # its length counts itself
             part.left -= 8
     if kind == 3:
-        found.notes.append(f"{col.name} holds JMP's marks and colors for rows and was left out")
+        found.notes.append(f"{col.name}: it holds JMP's marks and colors for rows and was left out")
     elif kind in (1, 252, 254, 255):
         if allowed is not None or width not in (1, 2, 4, 8):
             raise src.stop(f"the numbers of column {col.name} are kept in an unknown way")
@@ -321,7 +351,7 @@ def _column(src: _File, version: int, rows: int, text: Callable, found: Jmp, par
         found.columns.append(col)
         col.fix = "nullif({}, '')"
     elif part.left:
-        found.notes.append(f"{col.name} holds something that can't be shown in a table and was left out")
+        found.notes.append(f"{col.name}: it holds something that can't be shown in a table and was left out")
     else:
         raise src.stop(f"column {col.name} is of a kind that isn't known")
     if len(found.columns) == start:
@@ -358,11 +388,11 @@ def _numbers(part: _Part, width: int, shown: int, col: Column, found: Jmp, parqu
     if dated and not far:
         col.fix = f"CASE WHEN isfinite({{}}) THEN make_timestamp(CAST(round(({{}} - {EPOCH}) * 1000000) AS BIGINT)) END"
     elif shown in _DATES | _TIMES:
-        found.notes.append(f"{col.name} is shown as a date in JMP, but was kept as its number, the seconds since 1904")
+        found.notes.append(f"{col.name}: JMP shows it as a date, but it was kept as its number, the seconds since 1904")
     elif shown in _SPANS:
-        found.notes.append(f"{col.name} is a length of time, in seconds")
+        found.notes.append(f"{col.name}: it is a length of time, in seconds")
     elif shown not in _PLAIN:
-        found.notes.append(f"{col.name} was read as a plain number, since the way JMP shows it isn't known (code {shown})")
+        found.notes.append(f"{col.name}: it was read as a plain number, since the way JMP shows it isn't known (code {shown})")
 
 
 def _texts(part: _Part, version: int, width: int, allowed: bytes | None, rows: int, text: Callable, packed: bool) -> Iterator[tuple[int, bytes]]:

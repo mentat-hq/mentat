@@ -98,6 +98,7 @@ class Column:
     unit: str = ""  # that stood behind each number
     per: str = ""  # week, month or quarter, if its dates only name one: each stands for its first day
     ranked: bool = False  # its words have a known order, which `values` follow
+    jmp: str = ""  # what JMP calls it: numbers that are ordinal or nominal there are groups. "continuous" says little, since every number starts as that
 
     @property
     def use(self) -> str:
@@ -108,7 +109,7 @@ class Column:
 
     def says(self) -> str:
         """What the model reads about it."""
-        gaps = f", {self.empty:,} empty" if self.empty else ""
+        gaps = (f", {self.empty:,} empty" if self.empty else "") + (f", {self.jmp} in JMP" if self.jmp in ("ordinal", "nominal") and self.kind == "number" else "")
         if self.kind == "text":
             return f"text, about {self.different:,} different{gaps}"
         if self.kind == "category":
