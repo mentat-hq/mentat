@@ -175,6 +175,7 @@ SMOKE = {
     "gpu": (["gpu", "--json"], '"engine"'),
     "chart": None,  # fetches DuckDB; covered by test_erg_chart.py
     "run": None,  # the same; covered by test_erg_runfile.py
+    "convert": None,  # asks for what the script leaves open; covered by test_erg_convertfile.py
     "loops": (["loops"], "No open loops."),
     "sietch": (["sietch"], "Trusted sites"),
     "pr": None,  # asks GitHub; covered by test_prwatch.py
