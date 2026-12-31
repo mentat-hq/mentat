@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from mentat.erg import data, duck
+from mentat.erg import chart, data, duck
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
 
@@ -163,3 +163,14 @@ def test_signs_inside_the_cells_and_lines_with_notes(read):
     assert list(read(said[22:] + "tool,y\nA,4.5\nB,5.5\n", "comma.csv").columns) == ["tool", "y"]
     assert list(read("# of units,y\n5,4.5\n6,5.5\n", "units.csv").columns) == ["# of units", "y"]
     assert list(read("tool\tsteps (pre; main)\tyield\n" + "A\tpre;etch\t94.5\nB\tpre;ash\t97\n" * 4, "title.tsv").columns) == ["tool", "steps (pre; main)", "yield"]
+
+
+def test_long_whole_numbers_stay_exact(tmp_path, duckdb):
+    f, small = tmp_path / "serials.parquet", tmp_path / "small.parquet"
+    duck.query(f"COPY (SELECT * FROM (VALUES (123456789012345678::BIGINT, 10.5), (123456789012345679::BIGINT, 11.5)) t(serial_id, nm)) TO {duck.text(f)} (FORMAT parquet)", write=f)
+    duck.query(f"COPY (SELECT * FROM (VALUES (1::BIGINT, 10.5), (2::BIGINT, 11.5)) t(serial_id, nm)) TO {duck.text(small)} (FORMAT parquet)", write=small)
+    t, s = data.table(f, tmp_path / "home"), data.table(small, tmp_path / "home")
+    ans = chart.answer(f, {"chart": "histogram", "y": "nm", "where": [["serial_id", "=", 123456789012345678]]}, tmp_path / "home")
+    ans_small = chart.answer(small, {"chart": "histogram", "y": "nm", "where": [["serial_id", "=", 1]]}, tmp_path / "home")
+    assert t.columns["serial_id"].values == ["123456789012345678", "123456789012345679"] and ans.table[1][:3] == ["all", "1", "10.5"]
+    assert s.columns["serial_id"].values == ["1", "2"] and ans_small.table[1][:3] == ["all", "1", "10.5"]

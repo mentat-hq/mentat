@@ -134,12 +134,13 @@ def _where(where: object, columns: Columns) -> str:
                 return f'"where": write {json.dumps(x)} without a zone. The times of {col} are {c.zone or "as the file shows them, without a zone"}.'
             if c.kind == "number" and _number(x) is None or c.kind == "time" and _time(x) is None:
                 return f'"where": {col} is {_a(c)}, {json.dumps(x)} isn\'t. Write it like {"2026-01-31" if c.kind == "time" else "12.5"}.'
-            if c.values is not None and c.kind == "category" and op in ("=", "!=", "in") and _text(x) not in c.values:
+            if c.values is not None and c.kind == "category" and op in ("=", "!=", "in") and _text(x) not in c.values and not (_text(x) == "" and (c.empty or op in ("!=", "in"))):
                 return f'"where": {col} never is {json.dumps(x)}.{_near(x, c.values)}'
         if c.kind == "time" and len({len(str(x)) == 10 for x in values}) > 1:
             return f'"where": {json.dumps(values)} mixes days and times. Give only days, such as 2026-01-31, or only times.'
     for col, _, _ in where:  # once every filter is known to be right
-        if columns[col].values is not None and not _left(where, col, columns):
+        c = columns[col]
+        if c.values is not None and not _left(where, col, columns) and not _empties(where, col, c):
             return f'"where": no row is left, every filter has to hold at once. For several values of {col} use "in".'
     return ""
 
@@ -171,7 +172,12 @@ def parameters(where: list, long: tall.Tall, columns: Columns) -> tuple[int, lis
     kept = [_text(x) for x in c.values if _passes(where, long.parameter, x, c)] if c.values is not None else None
     if kept is not None and left < len(kept):  # a filter on the column beside it
         kept = None
-    return left + (1 if c.empty and ops == {"!="} else 0), kept
+    return left + (1 if ops and _empties(where, long.parameter, c) else 0), kept
+
+
+def _empties(where: list, col: str, c: Column) -> bool:
+    """Whether the empty cells of a column of words pass the filters on it: "" stands for them, and none is before or after a word."""
+    return bool(c.kind == "category" and c.empty) and all(op in ("=", "!=", "in") for name, op, _ in where if name == col) and _passes(where, col, "", c)
 
 
 def _passes(where: list, col: str, x: object, c: Column) -> bool:
@@ -189,7 +195,7 @@ def _left(where: list, col: str, columns: Columns) -> int:
 
 def told(where: list) -> str:
     """The rows to keep, in words for a person. One line, however long a name or a list is."""
-    short = lambda x: " ".join(_text(x).split())[:60]
+    short = lambda x: " ".join(_text(x).split())[:60] or "empty"
     value = lambda v: " or ".join(map(short, v[:KEPT])) + (f" or {len(v) - KEPT:,} more" if len(v) > KEPT else "")
     return " and ".join(f"{short(c)} {'=' if op == 'in' else op} {value(v if op == 'in' else [v])}" for c, op, v in where)
 
@@ -211,7 +217,15 @@ def rows(where: list | None, columns: Columns) -> str:
             name = f"CAST({name} AS {'DATE' if days else 'TIMESTAMP'})"
             told = [f"{'DATE' if days else 'TIMESTAMP'} '{_time(x):{'%Y-%m-%d' if days else '%Y-%m-%d %H:%M:%S.%f'}}'" for x in values]
         else:
-            name, told = f"CAST({name} AS VARCHAR)", [duck.text(_text(x)) for x in values]
+            if op not in OPS:
+                raise duck.DataError("the filter hasn't been checked")
+            name, texts = f"CAST({name} AS VARCHAR)", [_text(x) for x in values]
+            if op in ("=", "!=", "in") and "" in texts:  # '' stands for an empty cell, as in steps.py
+                some = [duck.text(x) for x in texts if x != ""]
+                blank = f"nullif({name}, '') IS {'NOT ' if op == '!=' else ''}NULL"
+                said.append(f"({blank} OR {name} IN ({', '.join(some)}))" if some else blank)
+                continue
+            told = [duck.text(x) for x in texts]
         if op not in OPS:
             raise duck.DataError("the filter hasn't been checked")
         said.append(f"{name} IN ({', '.join(told)})" if op == "in" else f"{name} {'IS DISTINCT FROM' if op == '!=' else op} {told[0]}")

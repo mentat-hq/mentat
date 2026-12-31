@@ -100,3 +100,16 @@ def test_weeks_cant_be_shown_by_day():
     d = {"chart": "line", "x": "w", "y": "nm"}
     assert spec.problem(d | {"per": "day"}, week) == 'w only says the week, so "per" can\'t be day. Leave "per" out.'
     assert not any(spec.problem(d | more, week) for more in ({}, {"per": "week"}, {"per": "month"}))
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+def test_an_empty_text_in_where_means_an_empty_cell(tmp_path, duckdb):
+    f = tmp_path / "lots.csv"
+    f.write_text("lot,nm\nL1,10\nL2,20\n,500\n")
+    t = data.table(f, tmp_path / "home")
+    for where, want in [([["lot", "!=", ""]], [10, 20]), ([["lot", "=", ""]], [500]), ([["lot", "in", ["L1", ""]]], [10, 500]), ([["lot", "!=", "L1"]], [20, 500])]:
+        assert spec.problem({"chart": "histogram", "y": "nm", "where": where}, t.columns) == ""
+        got = duck.query(f"SELECT nm FROM {t.rows_sql} WHERE {spec.rows(where, t.columns)} ORDER BY nm", t.files)[0]
+        assert [r["nm"] for r in got] == want, where
+    assert "no row is left" in spec.problem({"chart": "histogram", "y": "nm", "where": [["lot", "=", ""], ["lot", "<", "M"]]}, t.columns)
+    assert spec.told([["lot", "in", ["L1", ""]]]) == "lot = L1 or empty"

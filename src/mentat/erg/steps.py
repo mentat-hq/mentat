@@ -63,9 +63,9 @@ class Steps(Walk):
     def _here(self) -> str:
         return f"s{self.now.last}"
 
-    def _stop_if(self, step: str, count: str) -> None:
+    def _stop_if(self, step: str, count: str, why: str = "") -> None:
         """Ends the whole question at this step if the count is above 0, before a later part multiplies the rows."""
-        self.now.parts.append(f"SELECT CASE WHEN n > 0 THEN error({duck.text(f'{STOP} {step} ')} || n) END AS fine FROM ({count});")
+        self.now.parts.append(f"SELECT CASE WHEN n > 0 THEN error({duck.text(f'{STOP} {step} ')} || n || {duck.text(f' {why}' if why else '')}) END AS fine FROM ({count});")
 
     def _tell(self, step: str, **counts: str) -> None:
         self.now.parts.append(f"SELECT {duck.text(step)} AS step, {', '.join(f'({sql}) AS {n}' for n, sql in counts.items())};")
@@ -166,6 +166,9 @@ class Steps(Walk):
             return " AND ".join(f"{a} = {b}" for a, b in zip(keys("a", ignore), keys("b", ignore), strict=True))
         ignore, right = link.get("ignore", []), keys("b", link.get("ignore", []))
         self._stop_if(s["id"], f"SELECT count(*) n FROM (SELECT 1 FROM {other} b WHERE {' AND '.join(f'{k} IS NOT NULL' for k in right)} GROUP BY {', '.join(right)} HAVING count(*) > 1)")
+        if nums := [(a, b) for a, b, kind in zip(keys("a", ignore), keys("b", ignore), kinds, strict=True) if kind == NUMBER]:
+            rounded = " OR ".join(f"(typeof({a}) != typeof({b}) AND 'DOUBLE' IN (typeof({a}), typeof({b})) AND abs(CAST({a} AS DOUBLE)) >= 9007199254740992)" for a, b in nums)
+            self._stop_if(s["id"], f"SELECT count(*) n FROM {before} a JOIN {other} b ON {on(ignore)} WHERE {rounded}", "round")
         counts = {"was": f"SELECT count(*) FROM {before}", "alone": f"SELECT count(*) FROM {before} a ANTI JOIN {other} b ON {on(ignore)}", "unused": f"SELECT count(*) FROM {other} b ANTI JOIN {before} a ON {on(ignore)}"}
         if TEXT in kinds and len(ignore) < 3:
             counts["loosely"] = f"SELECT count(*) FROM {before} a SEMI JOIN {other} b ON {on(['case', 'spaces', 'zeros'])}"
@@ -210,9 +213,11 @@ class Steps(Walk):
         return (f"{s['id']}: {row['alone']:,} of {row['was']:,} rows found no partner in {s['with']}{' and were dropped' if row['alone'] and s['unmatched'] == 'drop' else ''}, and {row['unused']:,} rows of {s['with']} weren't used"
                 + (f". {more:,} more would match if capitals, spaces and zeros in front didn't count" if more > 0 else ""))
 
-    def stopped(self, table: str, step: str, n: int) -> str:
+    def stopped(self, table: str, step: str, n: int, why: str = "") -> str:
         """Why the check of a step ended the question."""
         s = next(s for s in self.f["tables"][table]["steps"] if s["id"] == step)
+        if why == "round":
+            return f"{n:,} {'key' if n == 1 else 'keys'} in the join with {s['with']} would only meet by rounding a whole number to a decimal. Keep both sides as text or whole numbers."
         if s["step"] == "join":
             return f"{n:,} {'key stands' if n == 1 else 'keys stand'} in {s['with']} more than once, so rows would double. Group {s['with']} first."
         return f"{n:,} {'place' if n == 1 else 'places'} along {', '.join(s['along'])} {'holds' if n == 1 else 'hold'} several rows, so their order isn't clear. Add a column to \"along\" or \"within\" that tells them apart."

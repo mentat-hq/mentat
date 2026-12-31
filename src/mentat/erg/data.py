@@ -15,12 +15,13 @@ import shutil
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from decimal import Decimal
 from pathlib import Path
 
 from . import columns, duck, jmp, missing, tall
 from .columns import MANY, Column
 
-FORMAT = 7  # of the copy: a higher one makes all copies again, as after a change to jmp.py or scrub.py, whose text it keeps
+FORMAT = 8  # of the copy: a higher one makes all copies again, as after a change to jmp.py or scrub.py, whose text it keeps
 KEEP = 30
 ROOM = 8_000  # letters of the SQL that mends columns while a chart reads them, since one statement can't name thousands of them
 TIMEOUT = 3600  # seconds to read a file, once
@@ -330,7 +331,8 @@ def _about(raw: str, file: Path, fixes: dict[str, str], more: dict[str, dict], n
     kinds = {r["column_name"]: r["column_type"] for r in ask(f"DESCRIBE SELECT * FROM {source}", [file])[0]}
     whole = {c for c, kind in kinds.items() if _WHOLE.match(kind)}
     size = sum(len(sql) + len(c) for c, sql in fixes.items())
-    odd = {c: f"count(*) FILTER (abs({duck.name(c)}) >= 9e15 OR {duck.name(c)} != trunc({duck.name(c)}))" for c, kind in kinds.items() if kind.startswith(("DOUBLE", "FLOAT", "DECIMAL"))}
+    odd = {c: f"count(*) FILTER ({duck.name(c)} != trunc({duck.name(c)}) OR {f'{duck.name(c)} IS NOT NULL AND TRY_CAST({duck.name(c)} AS BIGINT) IS NULL' if kind.startswith('DECIMAL') else f'abs({duck.name(c)}) >= 9e15'})"
+           for c, kind in kinds.items() if kind.startswith(("DOUBLE", "FLOAT", "DECIMAL"))}
 
     def looked(cols, of):
         every = {}
@@ -354,7 +356,7 @@ def _about(raw: str, file: Path, fixes: dict[str, str], more: dict[str, dict], n
             fixes[c] = f"CAST({fixes.get(c, duck.name(c))} AS BIGINT)"
             size += len(fixes[c]) + len(c)
         whole.add(c)
-        seen[c][:2] = (str(int(float(x))) for x in seen[c][:2])
+        seen[c][:2] = (str(int(Decimal(x))) for x in seen[c][:2])
     dates = set() if known else _dates({c: seen[c] for c in kinds if c in whole and seen[c][2] != "0"}, source, fixes, more, notes, lambda sql: ask(sql, [file]))
     source = _fixed(raw, fixes)
     few = [c for c, s in seen.items() if int(s[3]) <= MANY * 1.2]
@@ -368,8 +370,8 @@ def _about(raw: str, file: Path, fixes: dict[str, str], more: dict[str, dict], n
         what = ("time" if c in dates else "number" if c in whole or kind.startswith(("DOUBLE", "FLOAT", "DECIMAL")) else "time" if kind.startswith(("DATE", "TIMESTAMP"))
                 else "category" if values is not None else "text")
         if values and what == "number":
-            values.sort(key=float)
-            values = [str(int(float(v))) for v in values] if whole_one else values
+            values.sort(key=Decimal)
+            values = [str(int(Decimal(v))) for v in values] if whole_one else values
         if values and what == "category":
             values, ranked = columns.in_order(values)
             if ranked:

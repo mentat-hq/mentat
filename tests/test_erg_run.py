@@ -358,3 +358,47 @@ def test_the_file_isnt_changed_by_a_run(place):
     was = copy.deepcopy(f)
     place(f, a="w,n\nw1,1\n", b="wafer,nm\nw1,10\n")
     assert f == was
+
+
+def test_a_join_between_decimal_and_whole_stops_on_rounding(place):
+    out = place(joined(kind=NUM), a="w,n\n1.5,10\n12345678901234568,20\n", b="wafer,nm\n12345678901234567,100\n12345678901234568,200\n")
+    assert "rounding" in out.wrong["tables/a"]
+    assert rows(place(joined(kind=NUM), a="w,n\n1.5,10\n2,20\n", b="wafer,nm\n2,100\n3,200\n"), order="n") == [(1.5, 10, None), (2.0, 20, 100)]
+    assert rows(place(joined(kind=NUM), a="w,n\n12345678901234568,20\n", b="wafer,nm\n12345678901234567,100\n12345678901234568,200\n")) == [(12345678901234568, 20, 200)]
+
+
+def test_long_decimals_stay_whole_up_to_bigint(tmp_path, duckdb):
+    whole, frac = tmp_path / "a.parquet", tmp_path / "frac.parquet"
+    duck.query(f"COPY (SELECT 12345678901234567::DECIMAL(38,0) AS serial, 10 AS nm UNION ALL SELECT 12345678901234568::DECIMAL(38,0), 20) TO {duck.text(whole)} (FORMAT parquet)", write=whole)
+    duck.query(f"COPY (SELECT 1.5::DECIMAL(18,2) AS serial, 10 AS nm UNION ALL SELECT 2.5::DECIMAL(18,2), 20) TO {duck.text(frac)} (FORMAT parquet)", write=frac)
+    f_num = one({"serial": NUM, "nm": NUM}, {"step": "keep", "where": [["serial", "=", 12345678901234567]]})
+    f_cat = one({"serial": CAT, "nm": NUM})
+    f_frac = one({"serial": NUM, "nm": NUM})
+    for f, name in ((f_num, "a.parquet"), (f_cat, "a.parquet"), (f_frac, "frac.parquet")):
+        f["tables"]["a"]["from"]["file"] = name
+    assert rows(run.Run(tmp_path, tmp_path / "h1").go(f_num, today=TODAY)) == [(12345678901234567, 10)]
+    assert rows(run.Run(tmp_path, tmp_path / "h2").go(f_cat, today=TODAY)) == [("12345678901234567", 10), ("12345678901234568", 20)]
+    assert rows(run.Run(tmp_path, tmp_path / "h3").go(f_frac, today=TODAY)) == [(1.5, 10), (2.5, 20)]
+    f_cat["tables"]["a"]["from"]["file"] = "frac.parquet"
+    assert "not a text" in run.Run(tmp_path, tmp_path / "h4").go(f_cat, today=TODAY).wrong["tables/a"]
+
+
+def test_an_empty_text_in_a_charts_where_leaves_empty_cells_out(place):
+    a_csv = "lot,nm\n" + "".join(f"L{i:02d},10\n" for i in range(1, 55)) + ",500\n,500\n"
+    f = one({"lot": CAT, "nm": NUM}, limits={"a": {"nm": {"high": 100}}}, charts={
+        "non_empty": {"title": "Known lots", "table": "a", "chart": {"chart": "histogram", "y": "nm", "where": [["lot", "!=", ""]]}},
+        "other": {"title": "Not L01", "table": "a", "chart": {"chart": "histogram", "y": "nm", "where": [["lot", "!=", "L01"]]}}})
+    out = place(f, a=a_csv)
+    assert not out.wrong and out.charts["non_empty"].more[-1] == "Limits of nm: high 100. 0 of 54 values are outside."
+    assert out.charts["other"].more[-1] == "Limits of nm: high 100. 2 of 55 values are outside."
+
+
+
+def test_limits_also_show_on_a_why_chart_without_y(place):
+    a_csv = "tool,nm\nA,10\nA,11\nA,12\nB,50\nB,51\nB,52\n"
+    f = one({"tool": CAT, "nm": NUM}, limits={"a": {"nm": {"low": 5, "high": 30}}}, charts={
+        "w": {"title": "Why", "table": "a", "chart": {"chart": "why"}},
+        "with_y": {"title": "Why nm", "table": "a", "chart": {"chart": "why", "y": "nm"}}})
+    out = place(f, a=a_csv)
+    assert not out.wrong and "Limits of nm: low 5, high 30. 3 of 6 values are outside." in out.charts["w"].more
+    assert "Limits of nm: low 5, high 30. 3 of 6 values are outside." in out.charts["with_y"].more
