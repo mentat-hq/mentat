@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from mentat.erg import analysis, change, chart, run, spec
+from mentat.erg import analysis, change, chart, jslread, run, spec, subgroups
 from mentat.erg.columns import Column
 from mentat.erg.duck import DataError
 
@@ -105,3 +105,115 @@ def test_only_a_file_with_a_control_chart_has_the_new_format():
     new = change.change(old, {"do": "set", "at": "charts/d", "to": FILE["charts"]["c"]})
     assert new["mentat"] == 2 and change.change(old, {"do": "set", "at": "charts/c/title", "to": "New"})["mentat"] == 1
     assert change.change(new, {"do": "remove", "at": "charts/d"})["mentat"] == 2
+
+
+def test_the_factors_are_those_of_nist_and_of_a_calculation():
+    nist = {2: (1.880, 0, 3.267), 3: (1.023, 0, 2.575), 4: (.729, 0, 2.282), 5: (.577, 0, 2.115), 6: (.483, 0, 2.004), 7: (.419, .076, 1.924), 8: (.373, .136, 1.864),
+            9: (.337, .184, 1.816), 10: (.308, .223, 1.777)}  # A2, D3, D4 in the e-Handbook, 6.3.2.1
+    for n, said in nist.items():
+        d2, d3 = subgroups.D2[n - 2], subgroups.D3[n - 2]
+        assert (3 / d2 / math.sqrt(n), max(0, 1 - 3 * d3 / d2), 1 + 3 * d3 / d2) == pytest.approx(said, abs=6e-4)
+    step = 0.02
+    below = [0.5 * (1 + math.erf(i * step / math.sqrt(2))) for i in range(-400, 401)]
+    for n, d2 in enumerate(subgroups.D2, 2):
+        assert d2 == pytest.approx(step * sum(1 - f ** n - (1 - f) ** n for f in below), abs=2e-5)
+
+
+def of_subgroups(rows, within):
+    """The limits worked out from their definition, reading by reading: {(group, place): (mean, apart, low, high, apart low, apart high)}."""
+    groups, want, c4 = {}, {}, lambda n: math.sqrt(2 / (n - 1)) * math.gamma(n / 2) / math.gamma((n - 1) / 2)
+    for g, t, v in rows:
+        if "" not in (t, v):
+            groups.setdefault(g, {}).setdefault(t, []).append(float(v))
+    for g, subs in groups.items():
+        mid = (lambda n: subgroups.D2[n - 2]) if within == "range" else c4
+        varies = (lambda n: subgroups.D3[n - 2]) if within == "range" else lambda n: math.sqrt(1 - c4(n) ** 2)
+        apart = {t: max(v) - min(v) if within == "range" else statistics.stdev(v) for t, v in subs.items() if len(v) > 1}
+        s = statistics.fmean(a / mid(len(subs[t])) for t, a in apart.items())
+        center = statistics.fmean(x for v in subs.values() for x in v)
+        for t, v in subs.items():
+            n, inner = len(v), (None, None, None)
+            if t in apart:
+                inner = apart[t], max(0, s * (mid(n) - 3 * varies(n))), s * (mid(n) + 3 * varies(n))
+            want[g, t] = statistics.fmean(v), center - 3 * s / math.sqrt(n), center + 3 * s / math.sqrt(n), *inner
+    return want
+
+
+@pytest.mark.parametrize("within", ["range", "sd"])
+def test_subgroups_of_all_sizes_as_a_plain_calculation_has_them(ask, within):
+    r = random.Random(7)
+    rows = [[f"G{g}", t, "" if r.random() < 0.05 else f"{r.gauss(10 * g, 1 + g):.4f}"] for g in range(4) for t in range(9 + 12 * g) for _ in range(r.choice((1, 3, 5, 9)))]
+    rows += [["G3", 100, v] for v in (60, 61, 95)] + [["G2", 101, 20]] * 7 + [["G3", "", 1]]
+    r.shuffle(rows)
+    found, want = ask("g,t,v", rows, group="g", within=within), of_subgroups(rows, within)
+    for one in found.rows:
+        mine = [w for (g, _), w in want.items() if g == one["g"]]
+        many = one["pairs"] >= 10
+        assert one["k"] == len(mine) and one["out"] == (sum(not w[1] <= w[0] <= w[2] for w in mine) if many else 0)
+        assert one["out_within"] == (sum(not w[4] <= w[3] <= w[5] for w in mine if w[3] is not None) if many else 0)
+        assert any((one["low"], one["high"]) == pytest.approx(w[1:3]) for w in mine)
+    said = found.text()
+    assert "Look at the " + subgroups.NAMES[within][0] + " first" in said and "101 G2 (0, below its limit " in said  # nine equal readings are as odd as wild ones
+    assert "1 to 9 of them" in said and "Subgroups with one reading have no" in said and "Rows without t left out: 1." in said and "none is judged in G0" in said
+
+
+def steady(k, n, seed, between=0.0, sites=0.0):
+    r = random.Random(seed)
+    return [(t, f"{base + r.gauss(0, 1) + sites * (2 * i / (n - 1) - 1):.4f}") for t in range(k) for base in [50 + r.gauss(0, between)] for i in range(n)]
+
+
+def test_what_a_subgroup_chart_says_of_its_limits(ask):
+    found = ask("t,v", steady(40, 5, 3), within="range")
+    assert found.head == "All 40 means of v lie within the control limits 48.54 to 51.22, but 1 of 40 ranges lies outside theirs, 0 to 4.921."
+    assert "for means of that many readings, not for single ones" in found.text() and "differ more" not in found.text() and "closer together" not in found.text()
+    for wild in ({7: 1.5}, {7: 4, 21: -9}):  # one or two bad ones are no difference among all
+        said = ask("t,v", [(t, float(v) + wild.get(t, 0)) for t, v in steady(60, 5, 3)], within="range").text()
+        assert "Means outside: 7 (" in said and "differ more" not in said
+    assert "The subgroups differ more from each other than" in ask("t,v", steady(40, 5, 3, between=1), within="sd").text()
+    assert "The means lie closer together than" in ask("t,v", steady(40, 5, 3, sites=2.5), within="sd").text()
+    named = ask("t,v", [(f"L{t}", v) for t, v in steady(12, 3, 1)], within="range").text()
+    assert "in the order of the names of t" in named and "fewer than 20 subgroups are rough" in named
+    assert ask("t,v", [(t, t) for t in range(20) for _ in range(3)], within="sd").head == "All readings of v within each t are the same, so they give no control limits."
+    singles = ask("t,v", [(t, t % 7) for t in range(100)] + [(t, 3) for t in range(5)], within="range")  # five pairs don't carry limits for a hundred
+    assert singles.head == "There are too few subgroups of v to tell whether one falls out: it takes 10 with two readings or more."
+
+
+def test_what_is_no_subgroup(ask):
+    with pytest.raises(DataError, match='No two readings of v have the same t.*Leave "within" out'):
+        ask("t,v", enumerate(NIST), within="range")
+    with pytest.raises(DataError, match='A range says little about 30 readings.*"within": "sd"'):
+        ask("t,v", [(t, i) for t in range(3) for i in range(30)], within="range")
+    cols = {"lot": Column("category", True, 5, 0, "", "", None), "nm": Column("number", True, 5, 0, "", "", None)}
+    d = {"chart": "control", "x": "lot", "y": "nm"}
+    assert spec.problem(d, cols) and not spec.problem(d | {"within": "sd"}, cols) and "range, sd" in spec.problem(d | {"within": "all"}, cols)
+
+
+OPEN = 'dt = Open( "lots.csv" );\n'
+LEGACY = "dt << Control Chart( Sample Size( :lot ), KSigma( 3 ), Chart Col( :nm, XBar( Show Center Line( 1 ) ), R ) );"
+BUILDER = ('dt << Control Chart Builder( Show Control Panel( 0 ), Variables( Subgroup( :lot ), Y( :nm ) ), Chart( Position( 1 ), Points( Statistic( "Average" ) ), Limits( Sigma( "Standard Deviation" ) ) ), '
+           'Chart( Position( 2 ), Points( Statistic( "Standard Deviation" ) ), Limits( Sigma( "Standard Deviation" ) ), Connecting Line( 1 ) ) );')
+
+
+@pytest.mark.parametrize(("script", "within"), [(LEGACY, "range"), (LEGACY.replace("), R", "), S"), "sd"), (LEGACY.replace("Size", "Label"), "range"), (LEGACY.replace(", R )", " )"), "range"),
+                                                (LEGACY.replace("XBar( Show Center Line( 1 ) ), ", ""), "range"), (BUILDER, "sd"), (BUILDER.replace("Standard Deviation", "Range"), "range")])
+def test_subgroup_charts_of_jmp_scripts(script, within):
+    found = jslread.read(OPEN + script)
+    assert not found.unread and [c["chart"] for c in found.charts.values()] == [{"chart": "control", "x": "lot", "y": "nm", "within": within}], found.unread
+    assert any("same lot are one subgroup" in s for s in found.left_out)
+    assert any("mentat takes the ranges" in s for s in found.left_out) == (script == LEGACY.replace(", R )", " )"))
+
+
+def test_each_column_of_a_jmp_script_has_its_own_spread():
+    found = jslread.read(OPEN + LEGACY.replace(", R )", " ), Chart Col( :temp, S )"))
+    assert {c["chart"]["y"]: c["chart"]["within"] for c in found.charts.values()} == {"nm": "range", "temp": "sd"} and any("has the means too" in s for s in found.left_out)
+
+
+@pytest.mark.parametrize(("script", "why"), [
+    (LEGACY.replace(", R )", ", R ), Chart Col( :temp )"), "mentat has XBar charts with R or S"), (LEGACY.replace(":lot", "5"), "which rows make a subgroup"), (LEGACY.replace("Size( :lot )", "Size( 5 ), Sample Label( :lot )"), "which rows make a subgroup"), (LEGACY.replace("Sample Size( :lot ), ", ""), "which rows make a subgroup"),
+    (LEGACY.replace(", R )", ", R, S )"), "mentat has XBar charts with R or S"), (LEGACY.replace("KSigma( 3 )", "KSigma( 2 )"), "KSigma( 2 )"), (LEGACY.replace("KSigma( 3 )", "KSigma( 3 ), Phase( :tool )"), "Phase"),
+    (LEGACY.replace("Show Center Line( 1 )", "Test 1( 1 )"), "Test 1"), (LEGACY.replace("Show Center Line( 1 )", "UCL( 9 )"), "UCL( 9 )"), (LEGACY.replace(", R )", ", R, EWMA )"), "mentat has XBar charts with R or S"),
+    (BUILDER.replace(":lot", ":lot, :tool"), "one column"), (BUILDER.replace('Sigma( "Standard Deviation" )', 'Sigma( "Range" )', 1), "mentat has XBar charts with R or S"), (BUILDER.replace("Standard Deviation", "Levey Jennings"), "mentat has XBar charts with R or S"),
+    (BUILDER.replace("Y( :nm ) ", "Y( :nm ), Phase( :tool ) "), "Phase"), ('Column( dt, "nm" ) << Set Property( "Control Limits", {Avg( 5 )} );' + LEGACY, "limits of its own")])
+def test_subgroup_charts_with_other_limits_are_not_read(script, why):
+    found = jslread.read(OPEN + script)
+    assert not found.charts and why in repr(found.unread)

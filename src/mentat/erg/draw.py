@@ -282,36 +282,26 @@ def _close(apart: float, far: float) -> Callable[[float], str]:
 
 def _control(p: dict, width: int, paint: Callable) -> list[str]:
     """The points in their order, each as far from the next. What lies outside is an x, so that it shows without colors too."""
-    out, high = [f"control chart of {p['y']} by {p['x']}"], HIGH if len(p["panels"]) == 1 else HIGH // 2
+    out, alone = [f"control chart of {p['y']} by {p['x']}"], len(p["panels"]) == 1
     for one in p["panels"]:
-        bottom, top = one["ends"]
-        up = lambda v, n, bottom=bottom, top=top: max(0, min(n - 1, int((v - bottom) / (top - bottom) * n)))
-        lines = {k: up(one[k], high) for k in ("low", "center", "high")}
-        said = _close(one["high"] - one["low"], max(abs(bottom), abs(top)))
-        words = {lines[k]: said(one[k]) for k in lines}
-        for mark in plot.ticks(bottom, top, high // 2):  # numbers beside those of the limits, where there is room
-            if bottom <= mark <= top and not (row := up(mark, high)) + 1 in words and row not in words and row - 1 not in words:
-                words[row] = said(mark)
-        left = max(map(len, words.values())) + 1
-        room, last = width - left - 1, one["n"] - 1
-        color, under = {}, {(x, high - 1 - y): ("─", PLAIN) for k, y in lines.items() for x in range(0, room, 2 if k == "center" else 1)}
-        far = [q for q in one["points"] if q[2]]
-        for i, v, beyond in one["points"]:
-            if not beyond:  # on its side of the limits, however coarse the rows
-                y = up(v, 2 * high)
-                color[min(room - 1, int(i / last * room)), max(2 * lines["low"] + 1, min(2 * lines["high"], y)) if one["judged"] else y] = ALONE
-        for i, v, _ in far:
-            x, y = min(room - 1, int(i / last * room)), max(up(v, high), lines["high"] + 1) if v > one["center"] else min(up(v, high), lines["low"] - 1)
-            color.pop((x, 2 * y), None), color.pop((x, 2 * y + 1), None)
-            under[x, high - 1 - y] = ("x", APART)
-        tells = f"{one['out']:,} of {one['n']:,} outside" if one["judged"] else "too few points to judge"
-        head = paint(APART if one["out"] else "", cut(_plain(one["name"]), width - len(tells) - 2)) + paint(DIM, f"  {tells}") if p["group"] else "" if one["judged"] else paint(DIM, tells)
-        out += [*([""] if one is not p["panels"][0] else []), head] if head else []
-        out += [f"{words.get(high - 1 - i, ''):>{left - 1}} " + paint(PLAIN, "┤" if high - 1 - i in words else "│") + row for i, row in enumerate(_squares(color, room, 2 * high, paint, under))]
+        planes, last = one["planes"], max(1, one["n"] - 1)
+        rows = [HIGH if alone else HIGH // 2] if len(planes) == 1 else [9, 6] if alone else [7, 5]
+        scales = [_control_scale(plane, high) for plane, high in zip(planes, rows)]
+        left = max(len(said) for words in scales for said in words.values()) + 1
+        room = width - left - 1
+        for k, (plane, high, words) in enumerate(zip(planes, rows, scales)):
+            tells = ("too few points to judge" if not plane["what"] else "too few to judge") if not one["judged"] else f"{plane['out']:,} of {plane['of']:,} outside"
+            tells = f"{plane['what']}: {tells}" if plane["what"] else tells
+            if p["group"] and not k:
+                out += [""] * (one is not p["panels"][0]) + [paint(APART if one["out"] else "", cut(_plain(one["name"]), width - len(tells) - 2)) + paint(DIM, f"  {tells}")]
+            elif plane["what"] or not one["judged"]:
+                out.append(paint(DIM, cut(tells, width)))
+            color, under = _control_marks(plane, high, room, last, one["judged"])
+            squares = _squares(color, room, 2 * high, paint, under)
+            out += [f"{words.get(high - 1 - i, ''):>{left - 1}} " + paint(PLAIN, "┤" if high - 1 - i in words else "│") + row for i, row in enumerate(squares)]
         places = [(share, cut(_plain(said), 16)) for share, said in one["places"]]
         out += _axis(places if sum(wide(said) + 3 for _, said in places) <= room else places[::2], room, left, paint)
-        if one["beyond"]:
-            out.append(paint(DIM, f"{one['beyond']:,} at the edge {'lies' if one['beyond'] == 1 else 'lie'} further out"))
+        out += [paint(DIM, cut(f"{plane['what']}{': ' * bool(plane['what'])}{plane['beyond']:,} at the edge {'lies' if plane['beyond'] == 1 else 'lie'} further out", width)) for plane in planes if plane["beyond"]]
     out.append(paint(DIM, "lines: control limits and center"))
     if any(one["out"] for one in p["panels"]):
         key = paint(APART, "x") + paint(DIM, " outside")
@@ -321,6 +311,45 @@ def _control(p: dict, width: int, paint: Callable) -> list[str]:
     if p["left_outside"]:
         out.append(paint(DIM, f"with points outside: {p['left_outside']:,} of them"))
     return out
+
+
+def _control_row(plane: dict, v: float, n: int) -> int:
+    bottom, top = plane["ends"]
+    return max(0, min(n - 1, int((v - bottom) / (top - bottom) * n)))
+
+
+def _control_scale(plane: dict, high: int) -> dict[int, str]:
+    """The numbers beside the rows: those of the limits, and others where there is room."""
+    (bottom, top), limits = plane["ends"], [v for v in plane["limits"][0] if v is not None] if len(plane["limits"]) == 1 else []
+    said = _close(max(limits) - min(limits) if limits else top - bottom, max(abs(bottom), abs(top)))
+    words = {_control_row(plane, v, high): said(v) for v in limits}
+    for mark in ([0] if not bottom and plane["what"] else []) + plot.ticks(bottom, top, high // 2):
+        if bottom <= mark <= top and not {(row := _control_row(plane, mark, high)) - 1, row, row + 1} & words.keys() or not mark and not bottom and row not in words:
+            words[row] = said(mark)
+    return words
+
+
+def _control_marks(plane: dict, high: int, room: int, last: int, judged: bool) -> tuple[dict, dict]:
+    """The squares of the points inside, and below them the lines and what lies outside."""
+    at = lambda i: min(room - 1, int(i / last * room))
+    points = [(at(i), v, far, *[None if limit is None else _control_row(plane, limit, high) for limit in plane["limits"][own[0] if own else 0]]) for i, v, far, *own in plane["points"]]
+    color, under, k = {}, {}, 0
+    for x in range(room):
+        while k + 1 < len(points) and points[k + 1][0] <= x:
+            k += 1
+        for y, code in zip(points[k][3:], (1, 2, 1)):
+            if y is not None and x % code == 0:
+                under[x, high - 1 - y] = ("─", PLAIN)
+    for x, v, far, low, _, top in points:
+        if not far:  # on its side of the limits, however coarse the rows
+            y = _control_row(plane, v, 2 * high)
+            color[x, max(0 if low is None else 2 * low + 1, min(2 * top, y)) if judged else y] = ALONE
+    for x, v, far, low, _, top in points:
+        if far:
+            y = max(_control_row(plane, v, high), top + 1) if far > 0 else min(_control_row(plane, v, high), low - 1)
+            color.pop((x, 2 * y), None), color.pop((x, 2 * y + 1), None)
+            under[x, high - 1 - y] = ("x", APART)
+    return color, under
 
 
 def _scatter(p: dict, width: int, paint: Callable) -> list[str]:

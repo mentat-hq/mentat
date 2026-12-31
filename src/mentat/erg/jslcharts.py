@@ -77,15 +77,15 @@ class Charts(Steps):
         elif kind == "bivariate":
             made = [{"chart": "scatter", "x": x, "y": y} for y in fit("y") for x in fit("x")]
         elif kind in ("controlchart", "controlchartbuilder"):
-            columns = self._single(node, parts)
+            label, columns = self._subgroups(node, parts) or (None, [(c, "") for c in self._single(node, parts)])
             if re.search(r'(?i)property\s*\(\s*"(?:control limits|sigma)"', self.script.text):
                 raise No("the script gives control limits of its own, and mentat works them out from the readings")
-            if not (x := self.order(tab)):
+            if not (x := self.column(tab, label) if label else self.order(tab)):
                 raise No("which column puts the points of a control chart in order isn't known, and a mentat file keeps no order of rows")
-            if any(self.kinds.get((tab.name, self.column(tab, c))) == "category" for c in columns):
+            if any(self.kinds.get((tab.name, self.column(tab, c))) == "category" for c, _ in columns):
                 raise No("a control chart takes numbers, and one of its columns is a category")
-            made = [{"chart": "control", "x": x, "y": self.column(tab, c)} for c in columns]
-            self.leave(f"The points of a control chart go by {self._label(tab, x)}, as the rows do in the script. Rows with the same {self._label(tab, x)} count as one point, their mean")
+            made = [{"chart": "control", "x": x, "y": self.column(tab, c), **({"within": within} if label else {})} for c, within in columns]
+            self.leave(f"All rows with the same {self._label(tab, x)} are one subgroup, wherever they stand" if label else f"The points of a control chart go by {self._label(tab, x)}, as the rows do in the script. Rows with the same {self._label(tab, x)} count as one point, their mean")
         else:  # Oneway, Variability Chart
             groups = fit("x")
             if kind != "oneway":
@@ -118,6 +118,45 @@ class Charts(Steps):
             if p.calls("sendtoreport"):
                 self._lines(tab, node, p, made, rows)
         return LOOK
+
+    def _subgroups(self, node: Node, parts: list[Node]) -> tuple[Node, list[tuple[Node, str]]] | None:
+        """What tells the subgroups apart, and the columns with where each one's spread comes from. None for a chart of single readings."""
+        builder, labels, sizes, columns, both, odd = node.key == "controlchartbuilder", [], [], [], set(), None
+        word = lambda s: key(s.parts[0].said).replace(" ", "") if s.parts else ""
+        for p in parts:
+            if p.calls("chartcol") and not builder and p.parts:
+                columns.append((p.parts[0], {q.key for q in p.parts[1:]}))
+                odd = odd or next((r for q in p.parts[1:] for r in q.parts if r.key not in SHOWN), None)
+            elif p.calls("samplesize", "samplelabel") and not builder:
+                (sizes if p.key == "samplesize" else labels).extend(p.parts)
+            elif p.calls("variables") and builder:
+                labels += [c for q in p.parts if q.calls("subgroup") for c in q.parts]
+                columns += [(c, both) for q in p.parts if q.calls("y") for c in q.parts]
+                odd = odd or next((q for q in p.parts if not q.calls("subgroup", "y")), None)
+            elif p.calls("chart") and builder:
+                said = {s.key: word(s) for q in p.parts if q.calls("points", "limits") for s in q.parts}
+                spread = said.get("sigma", said.get("statistic") if said.get("statistic") != "average" else None)
+                both |= {"range": {"r"}, "standarddeviation": {"s"}}.get(spread, {f"{spread}"})
+                bad = said.get("statistic") not in ("average", spread) or not said.keys() <= {"statistic", "sigma"}
+                odd = odd or (p if bad else next((q for q in p.parts if not q.calls("position", "points", "limits", "connectingline")), None))
+            elif p.calls("ksigma"):
+                odd = odd or (p if word(p) not in ("3", "3.0") else None)
+            elif p.kind != "nothing" and p.key not in ("by", "where", "sendtoreport", "showcontrolpanel", "size", "invisible", "showtwoshewhartcharts"):
+                odd = odd or p
+        if not (labels if builder else any(seen & {"xbar", "r", "s"} for _, seen in columns)):
+            return None
+        if odd or any(not seen <= {"xbar", "r", "s"} or {"r", "s"} <= seen or not seen and not builder for _, seen in columns):
+            raise No("mentat has XBar charts with R or S, and limits at 3 spreads from the readings, not this one: " + self.script.source(odd or node, 60))
+        label = sizes or labels  # a number of rows says nothing of which belong together, since a mentat file keeps no order of rows
+        if len(label) != 1 or label[0].kind == "number":
+            raise No("which rows make a subgroup isn't known: it takes one column that says so")
+        if builder and not both:
+            raise No("whether the limits come from the ranges or the standard deviations isn't said in " + self.script.source(node, 60))
+        if any(seen in ({"r"}, {"s"}) for _, seen in columns) and not builder:
+            self.leave("The script shows only how far the readings lie apart: mentat's chart has the means too")
+        if any(seen == {"xbar"} for _, seen in columns):
+            self.leave("JMP's own choice of the spread behind the limits of the means: mentat takes the ranges")
+        return label[0], [(c, "sd" if "s" in seen else "range") for c, seen in columns]
 
     def _single(self, node: Node, parts: list[Node]) -> list[Node]:
         """The columns of a control chart of single readings. Another kind has other limits, so whatever could change them is refused."""
