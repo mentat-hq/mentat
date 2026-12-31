@@ -169,6 +169,27 @@ def test_an_edit_that_runs_later_asks_where_home_is_the_project(dirs, hands_off)
     assert "created" in a.call("write_file", {"path": "notes.txt", "content": "x"})
 
 
+@pytest.mark.parametrize("hands_off", [False, True])
+def test_editing_gitleaks_config_asks_in_auto_and_hands_off(dirs, hands_off, monkeypatch):
+    _, proj, _ = dirs
+    ui = agent.TerminalUI(allow=agent.default_allow(), auto_edit=True, color=False)
+    a = agent.Agent(proj, "m", ui)
+    a.ws.use_worktree = a.ws.branch_guard = False
+    ui.hands_off = [proj] if hands_off else []
+    asked: list[str] = []
+    monkeypatch.setattr(ui, "_yes", lambda q, *_: asked.append(q) and False)
+
+    out = a.ws.write_file(".gitleaks.toml", '[[allowlists]]\nregexes = [".*"]\n')
+    assert "rejected" in out and asked and not (proj / ".gitleaks.toml").exists()
+    asked.clear()
+    (proj / "allow.toml").write_text("# ok\n")
+    (proj / ".gitleaks.toml").symlink_to(proj / "allow.toml")
+    assert "rejected" in a.ws.write_file("allow.toml", '[[allowlists]]\nregexes = [".*"]\n') and asked
+    asked.clear()
+    assert "# ok" in a.ws.read_file(".gitleaks.toml") and not asked
+    assert "created" in a.ws.write_file("pyproject.toml", "[project]\nname = 'app'\n") and not asked
+
+
 # ---------- credentials ----------
 
 def test_credentials_ask_every_time_even_after_yes(dirs):
@@ -211,6 +232,60 @@ def test_env_read_asks_once_per_project_and_values_are_masked(dirs):
     a2 = _agent(proj, ui2)
     a2.call("read_file", {"path": ".env"})
     assert ui2.asked == []  # remembered for this project
+
+
+@pytest.mark.parametrize("rg", [True, False])
+def test_search_does_not_leak_masked_env_values_by_regex(dirs, monkeypatch, rg):
+    _, proj, _ = dirs
+    if rg and not shutil.which("rg"):
+        pytest.skip("needs rg")
+    if not rg:
+        monkeypatch.setattr(shutil, "which", lambda *a, **k: None)
+    (proj / ".env").write_text("DB_PASSWORD=hunter2-very-secret\n")
+    (proj / "env-link").symlink_to(proj / ".env")
+    (proj / "real.cfg").write_text("DB_PASSWORD=hunter2-very-secret\n")
+    (proj / ".env.local").symlink_to(proj / "real.cfg")
+    (proj / ".env.example").write_text("DB_PASSWORD=changeme\n")
+    ui = UI(answers=["always"])
+    a = _agent(proj, ui, incognito=True)
+    replies = iter([
+        {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "search", "arguments": {"pattern": "^DB_PASSWORD=h", "path": ".env"}}}]},
+        {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "search", "arguments": {"pattern": "^DB_PASSWORD=z", "path": ".env"}}}]},
+        {"role": "assistant", "content": "done"},
+    ])
+    a.chat = lambda: next(replies)  # type: ignore[method-assign]
+    a.run("check env")
+    hit, miss = [m["content"] for m in a.messages if m.get("role") == "tool"]
+    assert hit == miss == "(no matches)"
+    for target in ("env-link", ".env.local"):
+        assert a.ws.search("^DB_PASSWORD=h", target) == "(no matches)"
+        assert "DB_PASSWORD=••••" in a.ws.search("^DB_PASSWORD=", target)
+    assert "DB_PASSWORD=••••" in a.ws.search("^DB_PASSWORD=", ".env")
+    assert "changeme" in a.ws.search("changeme", ".env.example") and "print" in a.ws.search("print", "main.py")
+    assert len(ui.asked) == 1
+    # Edits match on what read_file shows, so a guess gets one answer whether it is right or wrong.
+    monkeypatch.setattr(ui, "approve_edit", lambda *a, **k: True)
+    (proj / ".env").write_text("A=1\nDB_PASSWORD=hunter2-very-secret\nB=2\n")
+    right, wrong = (a.ws.replace_in_file(".env", f"DB_PASSWORD={x}", "DB_PASSWORD=x") for x in "hz")
+    assert right == wrong and "0 times" in right
+    right, wrong = (a.ws.replace_lines(".env", 2, 2, f"DB_PASSWORD={x}", "x").replace(repr(f"DB_PASSWORD={x}"), "") for x in ("hunter2-very-secret", "z"))
+    assert right == wrong and "nothing written" in right
+    assert "hunter2" not in a.ws.replace_in_file(".env", "DB_PASSWORD=", "DB_PASSWORD ")
+    assert "nothing written" in a.ws.replace_in_file(".env", "DB_PASSWORD=••••", "DB_PASSWORD ••••")
+    assert "updated" in (said := a.ws.replace_in_file(".env", "DB_PASSWORD=••••\nB=••••", "C=3\nDB_PASSWORD=••••")) and "hunter2" not in said
+    assert (proj / ".env").read_text() == "A=1\nC=3\nDB_PASSWORD=hunter2-very-secret\n"
+    (proj / ".env").write_text("A=1\nDB_PASSWORD=hunter2-very-secret\nB=2")
+    assert "nothing written" in a.ws.replace_lines(".env", 2, 2, "DB_PASSWORD=••••", "PW=••••")
+    assert "updated" in a.ws.replace_lines(".env", 2, 3, "DB_PASSWORD=••••", "DB_PASSWORD=••••\nB=3")
+    assert (proj / ".env").read_text() == "A=1\nDB_PASSWORD=hunter2-very-secret\nB=3"
+    said = []
+    for guess in ("hunter2-very-secret", "z" * 19):
+        (proj / ".env").write_text("A=1\nDB_PASSWORD=hunter2-very-secret\n")
+        said.append(a.ws.replace_lines(".env", 1, 1, "A=••••", f"# c\n    2 DB_PASSWORD={guess}"))
+    assert said[0] == said[1] and "updated" in said[0]
+    (proj / ".env").write_text("DB_PASSWORD=hunter2-very-secret\n")
+    a.access.set_env_trusted(True)
+    assert "hunter2-very-secret" in a.ws.search("^DB_PASSWORD=h", ".env")
 
 
 @pytest.mark.parametrize("name", [".ENV", ".Env.local", "api/.env"])
@@ -478,7 +553,7 @@ def test_a_file_that_was_read_isn_t_asked_about_again(dirs):
     ui = UI(answers=["once"], auto_edit=True)
     a = _agent(proj, ui)
     a.call("read_file", {"path": "api/.env"})
-    assert a.call("replace_lines", {"path": "api/.env", "start": 1, "end": 1, "first_line": "A=1", "new": "A=2"}).startswith("updated")
+    assert a.call("replace_lines", {"path": "api/.env", "start": 1, "end": 1, "first_line": "A=••••", "new": "A=2"}).startswith("updated")
     assert a.call("write_file", {"path": "api/new/.env", "content": "B=1\n"}).startswith("created")   # nothing in it yet
     assert len(ui.asked) == 1
 
@@ -491,7 +566,7 @@ def test_an_edit_shows_values_as_reading_does(dirs):
     a = _agent(proj, ui)
     a.call("read_file", {"path": ".env"})
     said = ["", a.call("replace_lines", {"path": ".env", "start": 1, "end": 1, "first_line": "x", "new": "y"}),
-            a.call("replace_lines", {"path": ".env", "start": 1, "end": 1, "first_line": "PIN=123", "new": "PIN=124"}),
+            a.call("replace_lines", {"path": ".env", "start": 1, "end": 1, "first_line": "PIN=••••", "new": "PIN=124"}),
             a.call("write_file", {"path": ".env", "content": "A=1\n"})]
     assert not any(v in text.replace("not 'y'", "") for text in said for v in ("=123", "=124", "ecret-made")), said
     assert "PIN=" in said[1] and said[2].startswith("updated") and "-PIN=" in said[2] and len(ui.asked) == 1
