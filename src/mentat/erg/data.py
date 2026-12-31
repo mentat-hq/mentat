@@ -20,7 +20,7 @@ from pathlib import Path
 from . import columns, duck, jmp, missing, tall
 from .columns import MANY, Column
 
-FORMAT = 6  # of the copy: a higher one makes all copies again, as after a change to jmp.py or scrub.py, whose text it keeps
+FORMAT = 7  # of the copy: a higher one makes all copies again, as after a change to jmp.py or scrub.py, whose text it keeps
 KEEP = 30
 ROOM = 8_000  # letters of the SQL that mends columns while a chart reads them, since one statement can't name thousands of them
 TIMEOUT = 3600  # seconds to read a file, once
@@ -339,9 +339,9 @@ def _about(raw: str, file: Path, fixes: dict[str, str], more: dict[str, dict], n
         return every
     seen = looked(kinds, source)
     # few different values may be steps or codes, where 9999 is one of them
-    coded = {} if known else {c: codes for c in kinds if (c in whole or c in odd) and int(seen[c][3]) > MANY and not columns.names(c) and columns.calendar(c) is None and (codes := missing.coded(*seen[c][:2]))}
+    ends = {} if known else {c: seen[c][:2] for c in kinds if (c in whole or c in odd) and int(seen[c][3]) > MANY and not missing.named(c)}
     emptied = {}
-    for c, (test, note) in missing.placeholders(coded, source, lambda sql: ask(sql, [file])).items():
+    for c, (test, note) in missing.placeholders(ends, source, lambda sql: ask(sql, [file])).items():
         now = fixes.get(c, duck.name(c))
         if size < ROOM:
             emptied[c] = f"CASE WHEN NOT {test.format(now)} THEN {now} END"

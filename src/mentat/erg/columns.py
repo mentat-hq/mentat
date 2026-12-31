@@ -31,8 +31,8 @@ UNIT = re.compile(rf"({_ONE})([/*·.^ -]?({_ONE}|sq|\d|²|³))*")
 _CALENDAR = {"week": {"week", "wk", "kw", "ww", "cw", "woche", "yyyyww", "yearweek", "yyyywk"}, "month": {"month", "mon", "mth", "monat", "yyyymm", "yearmonth"}, "year": {"year", "yr", "jahr"},
              "": {"date", "datum", "period"}}
 _ALONE = {"kw", "cw", "mon"}  # power_kw is no week
-_JOINED = re.compile(r"(?<![a-z])(lot|batch|wafer|part|job|order|serial|run)(id|no|nr|num)(?![a-z])", re.IGNORECASE)  # LOTID
-_NAMING = {"lot", "lots", "batch", "id", "no", "nr", "num", "number", "serial", "sn", "order", "wafer", "part", "code", "key", "item", "job", "run"}  # 20261102 is then a name made from a date
+JOINED = re.compile(r"(?<![a-z])(lot|batch|wafer|part|job|order|serial|run)(id|no|nr|num)(?![a-z])", re.IGNORECASE)  # LOTID
+NAMING = {"lot", "lots", "batch", "id", "no", "nr", "num", "number", "serial", "sn", "order", "wafer", "part", "code", "key", "item", "job", "run"}  # 20261102 is then a name made from a date
 NAMES = "regexp_matches(v, '^[-+]?0\\d|^\\d+[eE]\\d+$')"  # 007 and 23E04 are names
 # A cast to TIMESTAMP drops an offset without a word and one to TIMESTAMPTZ doesn't know -0500, so offsets are counted here
 MACROS = f"""CREATE TEMP MACRO gap(c) AS c IS NULL OR lower(c) IN ('na','n/a','#n/a','nan','null','none','-','--','inf','+inf','-inf','infinity','-infinity');
@@ -119,17 +119,17 @@ class Column:
 
 def calendar(name: str) -> str | None:
     """week, month or year if a column's name says so, "" if it only speaks of dates, None if of neither."""
-    said = _words(name)
-    return next((unit for unit, words in _CALENDAR.items() if said & words - (_ALONE if said - words else set())), None)
+    said = set(words(name))
+    return next((unit for unit, own in _CALENDAR.items() if said & own - (_ALONE if said - own else set())), None)
 
 
 def names(name: str) -> bool:
     """Whether a column says that it names things, so that 20261102 in it is a lot made on that day and no date."""
-    return calendar(name) is None and bool(_words(name) & _NAMING or _JOINED.search(name))
+    return calendar(name) is None and bool(set(words(name)) & NAMING or JOINED.search(name))
 
 
-def _words(name: str) -> set[str]:
-    return {w.lower() for w in re.findall(r"[^\W\d_]+", re.sub(r"([a-z])([A-Z])", r"\1 \2", name))}
+def words(name: str) -> list[str]:
+    return [w.lower() for w in re.findall(r"[^\W\d_]+", re.sub(r"([a-z])([A-Z])", r"\1 \2", name))]
 
 
 def period(name: str, c: Column) -> str:
