@@ -1,10 +1,10 @@
 name: WSL SQL
 
-# A SQL Server on Windows, read from WSL as the Windows user (src/mentat/erg/winsql.py and odbc.py). Made-up data. Not a required check: only when
+# A SQL Server on Windows, read from WSL as the Windows user (src/mentat/erg/winsql.py, odbc.py, wincheck.py). Made-up data. Not a required check: only when
 # that code changes, or by hand. It can't show a company's domain or rules.
 on:
   pull_request:
-    paths: ["src/mentat/erg/winsql.*", "src/mentat/erg/odbc.*", "src/mentat/erg/sqlserver.py", "tests/winsql_check.*", ".github/workflows/wsl-sql.yml"]
+    paths: ["src/mentat/erg/winsql.*", "src/mentat/erg/odbc.*", "src/mentat/erg/wincheck.py", "src/mentat/erg/sqlserver.py", "tests/winsql_check.*", ".github/workflows/wsl-sql.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -59,7 +59,7 @@ jobs:
           Add-OdbcDsn -Name "No database" -DriverName "SQL Server" -DsnType System -Platform 64-bit -SetPropertyValue "Server=$env:COMPUTERNAME", "Trusted_Connection=Yes"
           Add-OdbcDsn -Name "By password" -DriverName $driver -DsnType User -Platform 64-bit -SetPropertyValue $to
           Add-OdbcDsn -Name "Access" -DriverName "Microsoft Access Driver (*.mdb)" -DsnType System -Platform 32-bit
-          Get-OdbcDsn | Format-List
+          Get-OdbcDsn -Platform All | Format-List
       - name: From WSL, as the Windows user
         timeout-minutes: 6
         run: |

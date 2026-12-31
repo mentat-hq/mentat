@@ -28,7 +28,7 @@ mentat config otherAgents AGENT=ask   may Hands-off start this AI agent, such as
 mentat sietch              is the sandbox around commands on? `sietch on` installs what it needs
 mentat sietch sites [add|remove SITE]   the sites mentat may send to; `sietch trust on` allows adding some for 10 minutes
 mentat doctor [--speed] [--fix]   check everything; --fix puts mentat back in your apps
-mentat doctor --database [SOURCE]   in WSL: can mentat read a SQL Server with your Windows sign-in? Without SOURCE it lists Windows' ODBC sources
+mentat doctor --database [SERVER/DATABASE]   in WSL: can mentat read this SQL Server with your Windows sign-in? An ODBC source's name is looked up once
 mentat offline on|off|status   download no models and no engine
 mentat uninstall [--models] [--chats] [--settings]   remove mentat; --ollama: only Ollama and its models
 mentat engine [status|start|stop|install|models|get|unload|remove] [NAME]   the model server; unload --force: also mid-reply

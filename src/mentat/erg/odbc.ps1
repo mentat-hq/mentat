@@ -1,6 +1,5 @@
-# The ODBC sources that Windows knows, for odbc.py. winsql.py starts it: this text is the -Command argument, so no double quotes in here.
-# Out: a line of JSON (account, sources). Of each source only the settings below leave, never all of them: one can hold a password.
-if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { 'LIMITED'; exit 3 }
+# The ODBC sources that Windows knows, for odbc.py. winsql.py starts it (ask): this text is in the -Command argument, so no double quotes in here.
+# Out: a line of JSON, the list of sources. Of each source only the settings below leave, never all of them: one can hold a password.
 & {
   $ErrorActionPreference = 'Stop'
   $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')  # a WSL that PowerShell 7 started hands down that one's
@@ -13,7 +12,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { 'LIMITED';
       }
       $one
     })
-    $said = ConvertTo-Json @{ account = [Security.Principal.WindowsIdentity]::GetCurrent().Name; sources = $all } -Compress -Depth 4
+    $said = ConvertTo-Json @{ sources = $all } -Compress -Depth 4
     $out = $utf.GetBytes($said)
     [Console]::OpenStandardOutput().Write($out, 0, $out.Length)
   } catch {

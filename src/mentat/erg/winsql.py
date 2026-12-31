@@ -12,6 +12,7 @@ import base64
 import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -25,6 +26,7 @@ from .sqlserver import DESCRIBE, TIMEOUT, WHO, Said, Table, beside, cell, checke
 
 _HELPER = Path(__file__).with_name("winsql.ps1")
 _WINDOWS = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+ANSWER = 60  # seconds for a short question. A cold Windows needs a few
 _NONE = "\uffff".encode()  # what the helper writes for a missing value
 _CERTIFICATE = {-2146893019: "Windows doesn't know who made its certificate", -2146893022: "its certificate was made for another name", -2146893016: "its certificate has expired",
                 -2146762487: "Windows doesn't know who made its certificate"}
@@ -45,13 +47,44 @@ class Unproven(ReadError):
     """The server can't prove its name. The person can accept that for this server."""
 
 
-def start(helper: Path) -> subprocess.Popen:
-    """Windows' PowerShell with that script. Its text is an argument, so nothing secret in there."""
+def clean(text: str) -> str:
+    """One line without signs that a terminal would obey."""
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())
+
+
+def start(script: str) -> subprocess.Popen:
+    """Windows' PowerShell with that script. It is an argument, which others on the computer can see, so nothing secret in there."""
     try:
-        return subprocess.Popen([_powershell(), "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-Command", helper.read_text(encoding="ascii")],
+        return subprocess.Popen([_powershell(), "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-Command", script],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd="/mnt/c" if os.path.isdir("/mnt/c") else "/")
     except OSError as e:
         raise NoSignIn(f"Windows doesn't let mentat start PowerShell ({e.strerror}), which your Windows sign-in needs. Use a SQL Server user name.") from None
+
+
+def ask(script: str) -> str:
+    """What a short script says about this Windows. It ends with 2 and a reason if it can't."""
+    p = start("if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { 'LIMITED'; exit 3 }\n" + script)
+    try:
+        out, err = p.communicate(timeout=ANSWER)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.communicate()
+        raise NoSignIn(f"Windows' PowerShell gave no answer in {ANSWER} seconds.") from None
+    if out.startswith(b"LIMITED"):
+        raise Restricted
+    if p.returncode or not out:
+        why = clean(err.decode("utf-8", "replace"))[:300] or "it said nothing"
+        raise ReadError(f"Windows says: {why}") if p.returncode == 2 else NoSignIn(f"Windows' PowerShell didn't start, which your Windows sign-in needs: {why}")
+    return out.decode("utf-8", "replace")
+
+
+def account() -> str:
+    """The Windows user who is signed in. No server is asked."""
+    name = ask("$out = (New-Object Text.UTF8Encoding $false).GetBytes([Security.Principal.WindowsIdentity]::GetCurrent().Name)\n"
+               "[Console]::OpenStandardOutput().Write($out, 0, $out.Length)")
+    if not re.fullmatch(r"[^\\\x00-\x1f]+\\[^\\\x00-\x1f]+", name):
+        raise NoSignIn(f"Windows' PowerShell didn't start, which your Windows sign-in needs: {name[:300]!r}")
+    return name
 
 
 def _powershell() -> str:
@@ -72,7 +105,7 @@ def read(address: Address, sql: str, to: Path, *, unproven: bool = False, timeou
     done, why, told = threading.Event(), [], []
     try:
         with open(handle, "wb") as f:
-            p = start(_HELPER)
+            p = start(_HELPER.read_text(encoding="ascii"))
 
             def end() -> None:  # the helper ends itself when its stdin does. Killing only cuts the Linux side of it
                 with contextlib.suppress(OSError):

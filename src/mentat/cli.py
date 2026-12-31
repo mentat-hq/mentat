@@ -571,18 +571,18 @@ def _doctor_app(wsl: bool, fix: bool) -> int:
     return (not entry) + (len(taken) == len(ports)) + bool(broken)
 
 
-def _doctor_database(name: str) -> int:
-    from .erg import odbc
+def _doctor_database(where: str) -> int:
+    from .erg import wincheck
     # Only the person lets Windows sign in, never a command that mentat runs, also not one that brings a terminal of its own
-    if os.environ.get("MENTAT_RUNS_THIS") or name and not sys.stdin.isatty():
+    if os.environ.get("MENTAT_RUNS_THIS") or where and not sys.stdin.isatty():
         print("  [no] Run this yourself, in a terminal outside mentat. It asks you before Windows signs in to a server.")
         return 1
     answers = []
-    for answer, text in odbc.check(name, _yes):
+    for answer, text in wincheck.check(where, _yes):
         answers.append(answer)
         print(f"  [{'yes' if answer else 'not tried' if answer is None else 'no'}] {text}")
-    if not name and all(answers):
-        print('\nTo try one: mentat doctor --database "NAME"')
+    if not where and all(answers):
+        print("\nNow try a server: mentat doctor --database 'SERVER/DATABASE'")
     return int(not all(answers))
 
 
@@ -1445,7 +1445,7 @@ def build_parser() -> argparse.ArgumentParser:
     d = sub.add_parser("doctor", help="check that everything works")
     d.add_argument("--speed", action="store_true", help="also load the model and measure speed")
     d.add_argument("--fix", action="store_true", help="put mentat back in your apps if it is missing, and repair its start with the computer")
-    d.add_argument("--database", nargs="?", const="", metavar="SOURCE", help="only this, in WSL: can mentat read a SQL Server with your Windows sign-in? SOURCE is the name of an ODBC source, without it the names are listed")
+    d.add_argument("--database", nargs="?", const="", metavar="SERVER/DATABASE", help="only this, in WSL: can mentat read a SQL Server with your Windows sign-in? The name of an ODBC source is looked up once")
     d.set_defaults(func=cmd_doctor)
 
     up = sub.add_parser("update", help="update mentat to the newest release")
