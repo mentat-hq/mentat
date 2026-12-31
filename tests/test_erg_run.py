@@ -381,8 +381,9 @@ def test_one_source_that_is_down_leaves_the_rest(big):
 
 
 def test_a_database_is_refused_until_it_has_a_reader(place):
-    out = place(BIG)
-    assert "can't read sqlserver/" in out.wrong["tables/wafers"]
+    big = json.loads(json.dumps(BIG).replace("sqlserver/", "postgres/"))
+    out = place(big)
+    assert "can't read postgres/" in out.wrong["tables/wafers"]
 
 
 def test_a_stop_ends_the_whole_run(place):
