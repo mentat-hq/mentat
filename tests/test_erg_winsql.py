@@ -78,7 +78,7 @@ def test_a_mark_on_the_border_of_two_reads():
 
 
 @pytest.mark.parametrize("answer, kind, words", [
-    ({"head": "LIMITED", "code": 3}, winsql.NoSignIn, "restricted on this computer"),
+    ({"head": "LIMITED", "code": 3}, winsql.Restricted, "restricted on this computer"),
     ({"err": "This program is blocked by group policy.", "code": 1}, winsql.NoSignIn, "didn't start.*blocked by group policy"),
     ({"err": _error(-2146893019, "chain", "open", 20), "code": 2}, winsql.Unproven, "can't prove that it is sql01"),
     ({"err": _error(18456, "Login failed", "open", 14), "code": 2}, ReadError, "doesn't let your Windows account in"),

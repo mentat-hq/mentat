@@ -1,4 +1,4 @@
-"""A real SQL Server read as the Windows user, from WSL (src/mentat/erg/winsql.py). Run by .github/workflows/wsl-sql.yml with made-up data.
+"""A real SQL Server read as the Windows user, from WSL (src/mentat/erg/winsql.py), and the ODBC sources that lead to it (odbc.py). Run by .github/workflows/wsl-sql.yml with made-up data.
 
   PYTHONPATH=src python3 tests/winsql_check.py SERVER WINDOWS_ACCOUNT | --limited"""
 import csv
@@ -10,7 +10,7 @@ import time
 from decimal import Decimal, getcontext
 from pathlib import Path
 
-from mentat.erg import winsql
+from mentat.erg import odbc, winsql
 from mentat.erg.address import read as address
 from mentat.erg.readonly import ReadError
 
@@ -82,9 +82,30 @@ def real(server, account):
     say((before, helpers()) == (1, 0), "nor after mentat was killed", str(before))
     _, [[left]], _ = rows(where, "SELECT COUNT(*) n FROM sys.dm_exec_sessions WHERE program_name = 'mentat' AND session_id <> @@SPID")
     say(left == "0", "nor on the server", left)
+    by_source(server, account)
+
+
+def by_source(server, account):
+    me, known = odbc.sources()
+    say(me.lower() == account.lower() and {"Access", "By password", "Fab Demo", "No database"} <= {s.name for s in known}, "ODBC sources are listed", str(known))
+    say(odbc.find("fab demo", known).address() == address(f"sqlserver://{server}/FabDemo").address, "the person's own source counts before the computer's")
+    for name, words in (("Access", "isn't Microsoft's driver"), ("By password", "another way"), ("No database", "names no database")):
+        try:
+            said = odbc.find(name, known).address()
+        except ReadError as e:
+            said = e
+        say(words in str(said), f"refused: {name}", str(said))
+    for name in ("Fab Demo", "No database"):
+        asked = []
+        got = list(odbc.check(name, lambda question, asked=asked: not asked.append(question)))
+        say([yes for yes, _ in got] == [True] * 5 and len(asked) == 2, f"the five answers for {name}", f"{got} {asked}")
+    got = list(odbc.check("Fab Demo", lambda question: False))
+    say([yes for yes, _ in got] == [True] * 3 + [False, None], "without a yes nobody signs in", str(got[3:]))
 
 
 if sys.argv[1] == "--limited":
+    got = list(odbc.check("Fab Demo", lambda question: True))
+    say([yes for yes, _ in got] == [True, False, None, None, None], "the five answers when PowerShell is restricted", str(got))
     refused("restricted PowerShell is noticed", winsql.NoSignIn, "restricted on this computer", address("sqlserver://x/y").address)
 else:
     real(*sys.argv[1:])

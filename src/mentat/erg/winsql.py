@@ -34,8 +34,24 @@ class NoSignIn(ReadError):
     """The Windows sign-in can't be used on this computer, whatever the server. A SQL Server user name still can."""
 
 
+class Restricted(NoSignIn):
+    """PowerShell starts, but the computer's rules keep it from doing this."""
+
+    def __init__(self) -> None:
+        super().__init__("PowerShell is restricted on this computer, most likely by your company, and your Windows sign-in needs it. Use a SQL Server user name.")
+
+
 class Unproven(ReadError):
     """The server can't prove its name. The person can accept that for this server."""
+
+
+def start(helper: Path) -> subprocess.Popen:
+    """Windows' PowerShell with that script. Its text is an argument, so nothing secret in there."""
+    try:
+        return subprocess.Popen([_powershell(), "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-Command", helper.read_text(encoding="ascii")],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd="/mnt/c" if os.path.isdir("/mnt/c") else "/")
+    except OSError as e:
+        raise NoSignIn(f"Windows doesn't let mentat start PowerShell ({e.strerror}), which your Windows sign-in needs. Use a SQL Server user name.") from None
 
 
 def _powershell() -> str:
@@ -51,16 +67,12 @@ def read(address: Address, sql: str, to: Path, *, unproven: bool = False, timeou
     sql = one(sql)
     if address.kind != SQLSERVER:
         raise ReadError(f"{address.name} is no SQL Server.")
-    start = [_powershell(), "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-Command", _HELPER.read_text(encoding="ascii")]
     ask = " ".join(base64.b64encode(s.encode()).decode() for s in (address.server, address.database, sql, WHO + ", ORIGINAL_LOGIN()", DESCRIBE.format("@query"), "yes" if unproven else "no"))
     part, handle = beside(to)
     done, why, told = threading.Event(), [], []
     try:
         with open(handle, "wb") as f:
-            try:
-                p = subprocess.Popen(start, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd="/mnt/c" if os.path.isdir("/mnt/c") else "/")
-            except OSError as e:
-                raise NoSignIn(f"Windows doesn't let mentat start PowerShell ({e.strerror}), which your Windows sign-in needs. Use a SQL Server user name.") from None
+            p = start(_HELPER)
 
             def end() -> None:  # the helper ends itself when its stdin does. Killing only cuts the Linux side of it
                 with contextlib.suppress(OSError):
@@ -107,7 +119,7 @@ def read(address: Address, sql: str, to: Path, *, unproven: bool = False, timeou
             raise ReadError(why[0])
         said = dict(told)
         if head.startswith(b"LIMITED"):
-            raise NoSignIn("PowerShell is restricted on this computer, most likely by your company, and your Windows sign-in needs it. Use a SQL Server user name.")
+            raise Restricted
         if not about or p.returncode or "DONE" not in said or not whole:
             raise _error(said, told, address, about.get("account", ""))
         os.replace(part, to)
