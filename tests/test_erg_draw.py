@@ -367,3 +367,51 @@ def test_long_names_and_far_points_keep_a_control_chart_in_its_window(drawn):
                                                ("2026-01-01 06:00:01", "2026-01-01 06:00:40", "06:00:01"), ("1.4285714285714286", "9.5", "1.429"), ("2026", "2030", "2026"), ("lot.7", "lot.9", "lot.7")])
 def test_a_place_is_as_short_as_it_stays_clear(first, last, said):
     assert plot._short(first, first, last) == said
+
+
+def pairs(n, size=5, wild=(), spread=()):
+    r = random.Random(4)
+    return [(f"2026-{1 + i // 28:02}-{1 + i % 28:02}", f"{50 + dict(wild).get(i, 0) + r.gauss(0, dict(spread).get(i, 1)):.4f}") for i in range(n) for _ in range(size(i) if callable(size) else size)]
+
+
+@pytest.mark.parametrize("within, what", [("range", "ranges"), ("sd", "standard deviations")])
+def test_subgroups_have_their_spread_below_their_means(drawn, within, what):
+    lines = plain(drawn("t,v", pairs(48, wild={30: 3}, spread={12: 5}), **CONTROL, within=within))
+    cut_at = next(i for i, line in enumerate(lines) if line.startswith(f"{what}: "))
+    assert lines[1].startswith("means: ") and lines[1].endswith(" of 48 outside") and lines[cut_at] == f"{what}: 1 of 48 outside"
+    (top, bottom), inside, outside = sides(lines[2:cut_at])
+    assert outside and min(outside) < top and top <= min(inside) and max(inside) <= bottom
+    solid, _, outside = sides(lines[cut_at + 1:])
+    assert len(solid) == 1 and outside == [solid[0] - 1]  # no lower limit for five readings: below 0 there is nothing
+    assert sum("└" in line for line in lines) == 1 and len(lines) < 25
+
+
+def test_limits_of_subgroups_step_with_their_size(drawn):
+    lines = plain(drawn("t,v", pairs(48, size=lambda i: 3 if i < 24 else 12), **CONTROL, within="sd"))
+    solid = [line for line in lines[:12] if "──────" in line]
+    assert len(solid) == 4 and [len(line.rstrip()) > 60 for line in solid] == [False, True, True, False]
+
+
+def test_groups_of_subgroups_stay_on_one_screen(drawn):
+    rows = [(f"T{g}", *row) for g in range(4) for row in pairs(60, size=lambda i: 1 + i % 4, wild={9: 6} if g == 3 else {})]
+    lines = plain(drawn("tool,t,v", rows, group="tool", **CONTROL, within="range"))
+    assert lines[1].startswith("T3  means: ") and "2 more groups aren't drawn" in lines and len(lines) < 42
+
+
+def test_many_uneven_subgroups_stay_small(drawn):
+    r = random.Random(6)
+    rows = [(g, f"2026-01-{1 + i // 96:02} {i % 96 // 4:02}:{i % 4 * 15:02}", f"{r.gauss(50, 1):.4f}") for g in "AB" for i in range(1500) for _ in range(1 + i % 5)]
+    drawn("tool,t,v", rows, group="tool", **CONTROL, within="range")
+
+
+def test_a_subgroup_outside_its_own_limits_is_not_lost_among_many(drawn):
+    r = random.Random(8)
+    rows = [(i, f"{50 + (0.9 if i == 990 else 0) + r.gauss(0, 1):.4f}") for i in range(2000) for _ in range(25 if i == 990 else 2)]
+    lines = plain(drawn("t,v", rows, **CONTROL, within="range"))
+    assert drawn.found.rows[0]["out"] and any(i == 990 and out for i, _, out, *_ in drawn.found.plot["panels"][0]["planes"][0]["points"]) and any("x" in line for line in lines[2:11])
+
+
+def test_a_spread_below_its_limit_has_its_x_below_the_line(drawn):
+    lines = plain(drawn("t,v", pairs(40, size=12, spread={9: 0.01}), **CONTROL, within="sd"))
+    solid, _, outside = sides(lines[next(i for i, line in enumerate(lines) if line.startswith("standard")) + 1:])
+    assert len(solid) == 2 and outside == [solid[1] + 1]

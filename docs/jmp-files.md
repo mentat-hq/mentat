@@ -38,8 +38,9 @@ search, `/wafer` and `mentat chart` take one like a CSV.
   can change counts as unknown, so what hangs on it is refused or asked. A `Return()` in the middle counts as one of those, except in
   `If( N Rows( dt ) == 0, Return() )`: what comes after it is read as if the table had rows.
 - **A choice that decides what runs** (`If( choice == 1, ... )` or `Match` on a radio or combo box) is a menu too, if it tells the choices apart.
-- **Control charts** of single readings are read when it is known which one column the rows go by: a `Sort`, or the query's last `ORDER BY`. A mentat file keeps no order of rows. Means of
-  subgroups (XBar, R, S), run charts, phases, typed limits and other widths than 3 spreads are refused by name. Control Chart Builder is read from JMP's help: no public script had one.
+- **Control charts** of single readings are read when it is known which one column the rows go by: a `Sort`, or the query's last `ORDER BY`. A mentat file keeps no order of rows. **XBar with R
+  or S** needs no order, but one column that tells the subgroups apart (`Sample Size( :lot )`, `Sample Label`, or `Subgroup`): a number of rows as `Sample Size` is refused. Run charts,
+  phases, typed limits, tests and other widths than 3 spreads are refused by name. No public script had a Control Chart Builder or an XBar chart: both are read from JMP's help.
 - **Typed lots** (`Words( lots, "," )` with `Concat Items`, or `Substitute( lots, ",", "','" )`) become an input that takes several values, where the query says
   `IN ('...')`. Put together in any other way, they are asked about, and a box that is one value elsewhere is refused. `Munger` with a new text changes only the first comma,
   so it isn't read as a list. mentat splits at commas, semicolons, tabs and new lines alike, and takes away spaces around a value, empty values and doubles, which JMP doesn't. Where that

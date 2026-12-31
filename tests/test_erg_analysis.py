@@ -282,11 +282,11 @@ def refused(f):
 
 
 def test_the_formats_take_the_charts_of_spec():
-    """A change here changes which files are right, so it raises FORMAT and goes into format_of(). Format 2: control. Format 3: power, exp and find in a formula, and the count of a column. Format 4: an input that is a list."""
+    """A change here changes which files are right, so it raises FORMAT and goes into format_of(), once a release has the format. Format 2: control, with `within`. Format 3: power, exp and find in a formula, and the count of a column. Format 4: an input that is a list."""
     assert analysis.FORMAT == 4 and analysis.format_of({"inputs": [{"type": "list"}], "tables": {}, "charts": {}}) == 4 and [analysis.format_of({"charts": {}, "tables": {"a": {"steps": [s]}}}) for s in (
         {"step": "add", "as": "power([a], 4)"}, {"step": "group", "columns": {"n": ["count", "a"]}}, {"step": "group", "columns": {"n": ["count"]}}, {"step": "add", "as": "'power'"})] == [3, 3, 1, 1]
     assert spec.NEEDS == {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "control": ("x", "y")}
-    assert {k: set(v) for k, v in spec.MAY.items()} == {"why": {"y", "dates"}, "compare": {"x", "per", "unit"}, "scatter": {"group"}, "histogram": {"group"}, "bar": {"y", "stat", "group", "per"}, "line": {"group", "stat", "per"}, "control": {"group", "per"}}
+    assert {k: set(v) for k, v in spec.MAY.items()} == {"why": {"y", "dates"}, "compare": {"x", "per", "unit"}, "scatter": {"group"}, "histogram": {"group"}, "bar": {"y", "stat", "group", "per"}, "line": {"group", "stat", "per"}, "control": {"group", "per", "within"}}
     assert spec.OPS == ("=", "!=", "<", "<=", ">", ">=", "in") and spec.WORDS["stat"] == ("mean", "median", "min", "max", "sum", "count") and spec.WORDS["per"] == ("hour", "day", "week", "month")
 
 

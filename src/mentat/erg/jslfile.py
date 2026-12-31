@@ -494,7 +494,7 @@ class Kinds:
         self.note(cols.get(d.get("group")), None, "category")
         if d["chart"] == "bar":
             self.note(cols.get(d["x"]), None, "category")
-        elif d["chart"] in ("scatter", "line", "control"):
+        elif d["chart"] in ("scatter", "line") or d["chart"] == "control" and "within" not in d:
             self.likely[cols.get(d["x"]) or ("", "")] = "number"  # or a time, which has to be asked
 
     def _table(self, t: str, table: dict) -> dict[str, Place]:

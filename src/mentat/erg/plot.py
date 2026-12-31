@@ -183,26 +183,46 @@ def _short(place: str, first: str, last: str) -> str:
 
 
 def _control(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict | None:
-    from . import control
-    able = sorted((r for r in found.rows if r["sigma"]), key=lambda r: (-r["out"], r["g"]))
-    if not able:
+    from . import control, subgroups
+    within = d.get("within")
+    outside = lambda r: r["out"] + r.get("out_within", 0)
+    able = sorted((r for r in found.rows if r["sigma"]), key=lambda r: (-outside(r), r["g"]))
+    shown = able[:PANELS - 1 if within else PANELS]
+    if not shown:
         return None
-    first = [r["g"] for r in able[:PANELS]]
-    rows = ask(f"SELECT g, CAST(x AS VARCHAR) place, v FROM {control.points_of(d, table)} WHERE g IN ({', '.join(map(duck.text, first))}) ORDER BY g, x")[0]
+    source = subgroups.limited(d, table, shown) if within else control.points_of(d, table)
+    rows = ask(f"SELECT * EXCLUDE x, CAST(x AS VARCHAR) place FROM {source} WHERE g IN ({', '.join(duck.text(r['g']) for r in shown)}) ORDER BY g, x")[0]
     panels = []
-    for r in able[:PANELS]:
-        mine, places = [p for p in rows if p["g"] == r["g"]], 6 - math.floor(math.log10(r["high"] - r["low"]))
-        points = [[i, p["v"]] for i, p in enumerate(mine)]
-        if len(points) > 4 * PARTS:
-            points = _course(points, 0, len(points) - 1, PARTS)
-        low, high = reach(min(p["v"] for p in mine), max(p["v"] for p in mine), r["low"], r["high"])
-        for _ in range(12):  # settles on a free row of the smallest drawing, one of 7, beyond each limit
-            row = (high - low) / 6.5
-            low, high = min(low, r["low"] - row), max(high, r["high"] + row)
-        panels.append({"name": r["g"], "n": r["k"], "out": r["out"], "judged": r["judged"], "center": r["m"], "low": r["low"], "high": r["high"], "ends": [low, high], "beyond": sum(not low <= p["v"] <= high for p in mine),
-                       "points": [[i, round(v, places), int(r["judged"] and not r["low"] <= v <= r["high"])] for i, v in points],
+    for r in shown:
+        mine = [p for p in rows if p["g"] == r["g"]]
+        if within:
+            planes = [_control_plane("means", [(i, p["v"], p["v_low"], p["m"], p["v_high"]) for i, p in enumerate(mine)], r, r["out"], r["k"], 7),
+                      _control_plane(subgroups.NAMES[within][0], [(i, p["w"], p["w_low"] or None, p["w_mid"], p["w_high"]) for i, p in enumerate(mine) if p["n"] > 1], r, r["out_within"], r["pairs"], 5)]
+        else:
+            planes = [_control_plane("", [(i, p["v"], r["low"], r["m"], r["high"]) for i, p in enumerate(mine)], r, r["out"], r["k"], 7)]
+        panels.append({"name": r["g"], "n": r["k"], "out": outside(r), "judged": r["judged"], "planes": planes,
                        "places": [[i / 4, _short(mine[round(i * (len(mine) - 1) / 4)]["place"], mine[0]["place"], mine[-1]["place"])] for i in range(5)]})
-    return {"y": d["y"], "x": d["x"], "group": d.get("group"), "panels": panels, "left_out": len(found.rows) - len(panels), "left_outside": sum(r["out"] > 0 for r in able[PANELS:])}
+    return {"y": d["y"], "x": d["x"], "group": d.get("group"), "panels": panels, "left_out": len(found.rows) - len(panels), "left_outside": sum(outside(r) > 0 for r in able[len(shown):])}
+
+
+def _control_plane(what: str, points: list[tuple], r: dict, out: int, of: int, least: int) -> dict:
+    """Points with their limits: once for all, or by number beside each point where they differ. least: the rows of the smallest drawing."""
+    lows, highs = [low for _, _, low, _, _ in points if low is not None], [high for *_, high in points]
+    bottom, top = min(lows, default=0), max(highs)
+    low, high = reach(min(v for _, v, *_ in points), max(v for _, v, *_ in points), bottom, top)
+    for _ in range(12):  # settles on a free row beyond each limit
+        row = (high - low) / (least - 0.5)
+        low, high = min(low, bottom - row) if lows else 0, max(high, top + row)
+    places = 6 - math.floor(math.log10(top - bottom))
+    kept = points
+    if len(points) > 4 * PARTS:
+        far = [(i, v) for i, v, low, _, high in points if v > high or low is not None and v < low]  # a thinned one could hide among others with wider limits
+        some = {i for these, parts in (([(i, v) for i, v, *_ in points], PARTS), (far, PARTS // 2)) for i, _ in _course(these, 0, points[-1][0], parts)}
+        kept = [p for p in points if p[0] in some]
+    limits = list(dict.fromkeys(tuple(own) for _, _, *own in kept))  # few, since only the size of a subgroup changes them
+    which = {own: i for i, own in enumerate(limits)}
+    return {"what": what, "out": out, "of": of, "limits": limits, "ends": [low, high], "beyond": sum(not low <= v <= high for _, v, *_ in points),
+            "points": [[i, round(v, places), 0 if not r["judged"] else 1 if v > high else -1 if low is not None and v < low else 0, *([which[low, mid, high]] if len(limits) > 1 else [])] for i, v, low, mid, high in kept]}
 
 
 KINDS = {"control": _control, "compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}
