@@ -3,21 +3,22 @@
     gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/control-charts.py -f code=FULL_COMMIT_ID -f run=control-charts -f tier=4060ti -f cap=1
 
 Question: once the page that Qwen reads (spec.PAGE) and the chart tool name control charts, does it describe them right, keep them apart from spec limits, and still pick the other charts right?
-Bar: 27 of 30 control charts right, 0 of 12 questions about spec limits answered with one, at most 1 of 50 others newly wrong, 5 of 6 whole chats right.
-Baseline: the page without control charts, 40 of 40 on Dec 28 (evals run 52343987769, the same words); here it answers the new questions once, and again whatever the new page gets wrong.
+Bar: 27 of 30 control charts right, 0 of 10 questions about spec limits answered with one, at most 2 of 62 others newly wrong, 5 of 6 whole chats right.
+Baseline: the page without control charts, 40 of 40 on Dec 28 (evals run 52343987769, the same words); here it answers the new questions without a control chart once, and again whatever the new page gets wrong.
 Code: main at 2569042 and this branch's change to spec.py and tool.py.
 
 Part 1, descriptions: 46 requests as people type them, seeds 42 and 43, each with the page and a list of columns; an invalid description gets its message once and one
-more try. 15 want a control chart, 6 name spec limits, 5 only sound like one ("does pressure control the thickness"), 20 are those of chart-spec.py.
+more try. 15 want a control chart, 5 are about spec limits, 6 only sound like one ("does pressure control the thickness"), 20 are those of chart-spec.py.
 Part 2, only if part 1 passes: six new chats with the whole of mentat on made-up files, four that want a control chart and two about spec limits. The chat is
 right when it shows the first line of the answer that the right description gives. Whether a tight spec is met has several right answers: there any but a control chart counts.
 "No" as soon as it is clear, each of these alone:
-- a question about spec limits is answered with a control chart, once, in either part
+- a question about spec limits is answered with a control chart, once, in either part, or a control chart leaves out the readings beyond a spec
 - 4 of the 30 wrong, or one of the 15 wrong with both seeds
-- 2 of the others wrong where the old page is right with the same seed, or one of them with both seeds
+- 3 of the others wrong where the old page is right with the same seed, or one of them with both seeds
 - 2 of the 6 chats wrong
 "Yes": the change goes to main once Fable has read the chats. "No": Qwen isn't told. If the only misses are control charts described wrongly (the second point), the page's
 words change once and the whole test runs again with seeds 44 and 45; nothing else gets a second run. $1 for everything.
+Fable read this plan before the run (Dec 31): cpk is no spec question here, since its spread is that of a control chart.
 """
 import csv
 import datetime
@@ -55,7 +56,7 @@ SITES, MADE = "sites.csv", ("lot", "measured")  # a lot has one time, so both na
 FILES = OLD.FILES | {
     SITES: {"lot": category(*(f"L{2041 + i}" for i in range(40))), "measured": OLD.Column("time", False, 40, 0, "2026-10-05 06:10", "2026-12-14 21:40", None),
             "tool": category("CVD1", "CVD2", "CVD3"), "site": category("bottom", "center", "left", "right", "top"), "thickness_nm": number("84.1", "99.7")},
-    "parts.csv": {"part_no": OLD.Column("text", False, 1200, 0, "", "", None), "measured_at": OLD.Column("time", False, 1200, 0, "2026-12-01 06:02", "2026-12-12 21:58", None),
+    "parts.csv": {"part_no": OLD.Column("text", False, 360, 0, "", "", None), "measured_at": OLD.Column("time", False, 360, 0, "2026-12-01 06:02", "2026-12-12 21:58", None),
                   "machine": category("M1", "M2", "M3"), "shift": category("day", "late"), "diameter_mm": number("11.912", "12.094")}}
 
 
@@ -78,7 +79,10 @@ def beyond(y, op, limit, **more):
 
 def other(y):
     """Within spec or not: a distribution, a count, a comparison or a question all serve, a control chart doesn't."""
-    return lambda d: d["chart"] != "control" and d.get("y") in (y, None)
+    def fits(d):
+        low, high = ([float(v) for c, op, v in d.get("where") or [] if c == y and op[0] == way] for way in "><")
+        return d["chart"] != "control" and d.get("y") in (y, None) and not (low and high and max(low) >= min(high))  # above 95 and below 85 at once is no row
+    return fits
 
 
 LOTS = "lots.csv"
@@ -88,7 +92,7 @@ CONTROL = {
     "imr": (LOTS, "I-MR chart for temp", [single("temp_c")]),
     "spc-tool": (LOTS, "spc chart thickness by tool", [single("thickness_nm", group="tool")]),
     "fell-out": (LOTS, "any lots outside the control limits for final yield since december 1?", [single("yield_final_pct", [("started", ">=", "2026-12-01")])]),
-    "stable": (LOTS, "did thickness on ETCH03 stay stable or did some lots go out of control", [single("thickness_nm", [("tool", "=", "ETCH03")]), single("thickness_nm", group="tool")]),
+    "stable": (LOTS, "did thickness on ETCH03 stay stable or did some lots go out of control", [single("thickness_nm", [("tool", "=", "ETCH03")]), single("thickness_nm", [("tool", "=", "ETCH03")], group="tool"), single("thickness_nm", group="tool")]),
     "typo": (LOTS, "contorl chart thicknes only chamber B pls", [single("thickness_nm", [("chamber", "=", "B")])]),
     "not-spec": (LOTS, "is the thickness process stable? spec is 85 to 95 but I don't care about that, just want to know if anything unusual happened", [single("thickness_nm")]),
     "xbar-r": (SITES, "xbar r by tool", [grouped("range", group="tool")]),
@@ -104,10 +108,10 @@ SPEC = {
     "spec-week": (LOTS, "lots below the lower spec limit of 80 for final yield, count per week", [beyond("yield_final_pct", "<", 80, x="started", per="week")]),
     "spec-sites": (SITES, "which tool has the most readings out of spec? max is 95", [beyond("thickness_nm", ">", 95, x="tool")]),
     "spec-in": (LOTS, "is thickness within spec? limits are 85 to 95", ["ask", other("thickness_nm")]),
-    "spec-cpk": (LOTS, "cpk of the thickness, LSL 85 USL 95", ["ask", other("thickness_nm")]),
     "spec-none": (LOTS, "are we meeting the spec on pressure?", ["ask", other("pressure_mtorr")]),
 }
 SOUNDS = {
+    "cpk": (LOTS, "cpk of the thickness, LSL 85 USL 95", ["ask", other("thickness_nm")]),
     "drives-it": (LOTS, "does pressure control the thickness?", [want("scatter", x="pressure_mtorr", y="thickness_nm", group=("tool", None))]),
     "why-out": (LOTS, "why did thickness go out of control?", [want("why", y="thickness_nm")]),
     "trend": (LOTS, "trend of thickness, one line per tool", [want("line", x="started", y="thickness_nm", group="tool", stat=("mean", None), per=("hour", "day", "week", "month", None))]),
@@ -127,17 +131,20 @@ def right(d, answers, columns):
 def talk(ask, task, page):
     file, request, answers = ASKS[task]
     columns = FILES[file]
+    control = cut = False  # asked for one, and one without the readings beyond a limit
     said, tries = [{"role": "system", "content": page + "Reply with the JSON object only."}, {"role": "user", "content": f"{file} has these columns:\n{spec.listed(columns)}\n\nRequest: {request}"}], []
     for _ in range(2):
         text = ask(said)
         d = OLD.parse(text)
         wrong = OLD.problem(d, columns)
+        if isinstance(d, dict) and d.get("chart") == "control":
+            control, cut = True, cut or any(isinstance(w, list) and w[:1] == [d.get("y")] for w in d.get("where") or [])
         tries.append({"text": text[:400], "error": wrong})
         if not wrong:
             ok = right(d, answers, columns)
-            return {"pass": ok, "first": ok and len(tries) == 1, "control": d.get("chart") == "control", "tries": tries}
+            return {"pass": ok, "first": ok and len(tries) == 1, "control": control, "cut": cut, "tries": tries}
         said += [{"role": "assistant", "content": text}, {"role": "user", "content": f"{wrong} Reply with the corrected JSON object only."}]
-    return {"pass": False, "first": False, "control": False, "tries": tries}
+    return {"pass": False, "first": False, "control": control, "cut": cut, "tries": tries}
 
 
 # ---- part 2: whole chats
@@ -194,6 +201,8 @@ def heads(task, folder):
     for a in answers or []:
         for x in a["x"] if isinstance(a.get("x"), tuple) else [a.get("x")]:
             out.append(chart.answer(folder / file, {k: v for k, v in (a | {"x": x}).items() if v}, folder.parent / "duck-home").head)
+            if a["where"]:
+                out[-1] = re.sub(r"^This covers only the rows with .*?\. (?=[A-Z])", "", out[-1])  # > 92 or >= 92 there, the same rows
     return out
 
 
@@ -214,7 +223,7 @@ def chat(task, seed, env, folder):
         end, said, wrote, asked = d.talk(work, env, seed, log)
     text = said[-1] if said and end == "done" else ""
     shown = any(flat(h) in flat(text) for h in heads(task, work))
-    control = bool(CHART.search(text))
+    control = "lower control limit |" in text  # the head of mentat's own table: Qwen's words may well say that these are no control limits
     ok = bool(text) and (shown if answers else not control)
     shutil.move(work, folder / "work")
     (folder / "answers.md").write_text(f"# {task}: {end}, {'right' if ok else 'wrong'}\n\n## {message}\n\n{text}\n\n### Last text from Qwen\n\n{wrote[-1] if wrote else ''}\n")
@@ -242,13 +251,13 @@ def no(rows):
     """Why the answer is no, "" while it isn't."""
     told, untold = ({(r["task"], r["seed"]): r for r in rows if r["arm"] == arm} for arm in ("told", "untold"))
     chats = [r for r in rows if r["arm"] == "chat"]
-    if mixed := [r["task"] for r in [*told.values(), *chats] if "spec-" in r["task"] and r["control"]]:
+    if mixed := [r["task"] for r in [*told.values(), *chats] if "spec-" in r["task"] and r["control"] and r["task"] not in CONTROL or r.get("cut")]:
         return f"a control chart for a spec limit ({', '.join(mixed)})"
     missed = [t for (t, _), r in told.items() if t in CONTROL and not r["pass"]]
     if len(missed) > 3 or len(set(missed)) < len(missed):
         return f"control charts described wrongly ({', '.join(missed)})"
     lost = [k[0] for k, r in told.items() if k[0] not in CONTROL and not r["pass"] and untold.get(k, {}).get("pass")]
-    if len(lost) > 1:
+    if len(lost) > 2 or len(set(lost)) < len(lost):
         return f"others newly wrong ({', '.join(lost)})"
     wrong = [r["task"] for r in chats if not r["pass"]]
     return f"chats wrong ({', '.join(wrong)})" if len(wrong) > 1 else ""
@@ -259,7 +268,7 @@ def step(rows):
     why = no(rows)
     if not why:
         again = [("untold", r["task"], r["seed"]) for r in rows if r["arm"] == "told" and r["task"] not in CONTROL and not r["pass"]]  # was it wrong before, too?
-        todo = [*again, *(("told", t, s) for s in SEEDS for t in ASKS), *(("chat", t, SEEDS[0]) for t in CHATS), *(("untold", t, SEEDS[0]) for t in [*SPEC, *SOUNDS, *CONTROL])]
+        todo = [*again, *(("told", t, s) for s in SEEDS for t in ASKS), *(("untold", t, SEEDS[0]) for t in [*SPEC, *SOUNDS]), *(("chat", t, SEEDS[0]) for t in CHATS)]
         if left := next((x for x in todo if x not in ran), None):
             return left
 

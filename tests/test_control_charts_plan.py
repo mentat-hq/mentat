@@ -43,6 +43,19 @@ def test_every_request_has_a_valid_answer_and_a_control_chart_fits_only_where_as
     assert not p["right"](COUNTS["spec-tool"] | {"where": []}, p["ASKS"]["spec-tool"][2], p["FILES"]["lots.csv"])
 
 
+def test_spec_limits_and_control_limits_are_kept_apart(p):
+    lots, talk = p["FILES"]["lots.csv"], p["talk"]
+    def said(task, **d):
+        return talk(lambda _: json.dumps(d), task, "")
+    cut = said("not-spec", chart="control", x="started", y="thickness_nm", where=[["thickness_nm", ">=", 85], ["thickness_nm", "<=", 95]])
+    assert cut["cut"] and not cut["pass"] and said("spec-in", chart="control", x="started", y="thickness_nm")["control"]
+    good = said("not-spec", chart="control", x="started", y="thickness_nm")
+    assert good["pass"] and good["control"] and not good["cut"]
+    for low, high, ok in ((85, 95, True), (95, 85, False)):  # above 95 and below 85 at once is no row
+        d = {"chart": "bar", "x": "tool", "where": [["thickness_nm", ">", low], ["thickness_nm", "<", high]]}
+        assert p["right"](d, p["ASKS"]["spec-in"][2], lots) is ok
+
+
 def test_the_page_before_names_no_control_chart(p):
     assert "control" in spec.PAGE and "control" not in p["UNTOLD"] and "XBar" not in p["UNTOLD"] and "  why  " in p["UNTOLD"] and hashlib.sha1(p["UNTOLD"].encode()).hexdigest().startswith("6311efc0")  # that of Dec 28
 
@@ -57,8 +70,10 @@ def test_the_rule(p):
     assert "No, a control chart for a spec limit" in step([row("spec-in", ok=False, control=True)])
     assert "No, a control chart for a spec limit" in step([row("chat-spec-in", arm="chat", control=True, ok=False)])
     assert step([row("trend", ok=False)]) == ("untold", "trend", 42)
-    lost = [row("trend", ok=False), row("trend", arm="untold")]
+    lost = [x for t in ("trend", "old-dots") for x in (row(t, ok=False), row(t, arm="untold"))]
     assert step(lost)[0] == "told" and "newly wrong" in step([*lost, row("spec-in", ok=False), row("spec-in", arm="untold")])
+    assert "newly wrong" in step([*lost[:2], row("trend", 43, ok=False), row("trend", 43, arm="untold")])
+    assert "for a spec limit (not-spec)" in step([row("not-spec", ok=False, control=True) | {"cut": True}]) and step([row("not-spec", control=True)])[0] == "told"
     both = [row(t, ok=False, arm=a) for t in ("trend", "over-time") for a in ("told", "untold")]
     assert step(both)[0] == "told"  # wrong before, too
     assert "described wrongly" in step([row("imr", ok=False), row("imr", 43, ok=False)]) and "described wrongly" in step([row(t, ok=False) for t in ("imr", "typo", "daily", "hourly")])
