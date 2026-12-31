@@ -4,12 +4,13 @@
 
 Made-up files of the kinds that fool a plain ANOVA: wafers of one lot, one operator's readings, times to the minute that hardly ever
 repeat while everything drifts, shifts and lots together. Bar for every kind: at most 7.5% false alarms (5% is what p < 0.05 promises,
-and 400 runs scatter by 1.1), and a planted difference seen at least as often as KINDS says. Takes about 30 minutes on 4 cores.
+and 400 runs scatter by 1.1), and a planted difference seen at least as often as KINDS says. Takes about 40 minutes on 4 cores.
 """
 from __future__ import annotations
 
 import argparse
 import datetime
+import math
 import os
 import random
 import sys
@@ -134,6 +135,22 @@ def own_lots(r: random.Random, gap: float, many: int = 2, tools: int = 2, per: i
                     yield {"tool": f"T{t}", "operator": f"O{o}", "lot": f"L{t}{o}{k}", "y": level + r.gauss(0, 0.5)}
 
 
+def wild(make, share: float = 0.03, only: str = "", far: float = 40):
+    """The same file with a few readings far off, up or down, on all tools or on one."""
+    def made(r: random.Random, gap: float) -> Iterator[dict]:
+        for row in make(r, gap):
+            hit = r.random() < share and (not only or row["tool"] == only)
+            yield row | {"y": row["y"] + (r.choice((-far, far)) if not only else far) * hit}
+    return made
+
+
+def skewed(r: random.Random, gap: float) -> Iterator[dict]:
+    """Many small readings and a long tail, two tools, everything drifts. None of it is wild."""
+    for i in range(300):
+        t = r.randrange(2)
+        yield {"tool": f"T{t}", "y": math.exp(r.gauss(0.002 * i + gap * (t == 0), 0.8))}
+
+
 # With 2 operators a quarter of the files look as if the gaps change by chance, whatever the gap, and those are seldom clear
 KINDS = {  # rows, a gap to plant, and how often it has to be seen
     "6 lots a tool": (lots, 2.5, 0.85),
@@ -153,6 +170,12 @@ KINDS = {  # rows, a gap to plant, and how often it has to be seen
     "own lots, 3 operators": (lambda r, gap: own_lots(r, gap, 3, 3, 3), 5, 0.8),
     "own lots, small habits": (lambda r, gap: own_lots(r, gap, 4, 2, 2, habit=1), 5, 0.65),
     "center and edge": (center_and_edge, 2.5, 0.8),
+    "wild, one by one": (wild(lambda r, gap: ({"tool": f"T{i % 4}", "y": r.gauss(gap * (i % 4 == 0), 1)} for i in range(240))), 0.8, 0.85),
+    "wild, 6 lots a tool": (wild(lots), 2.5, 0.8),
+    "wild, to the minute": (wild(minutes), 0.8, 0.8),
+    "wild, every operator": (wild(every_operator), 1.4, 0.8),
+    "wild on one tool": (wild(lambda r, gap: ({"tool": f"T{i % 4}", "y": r.gauss(gap * (i % 4 == 0), 1)} for i in range(160)), 0.05, "T1"), 0.8, 0.85),
+    "skewed": (skewed, 0.4, 0.8),
 }
 
 

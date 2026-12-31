@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import columns, data, duck, points, spec, stats, tall
+from . import columns, data, duck, odd, points, spec, stats, tall
 
 SHOWN = 20  # rows of a table in the text
 ASK = "Ask the user: "  # how an answer starts that is a question
@@ -134,21 +134,23 @@ def _rows(d: dict, table: data.Table, x: str = "{x}", y: str = "{y}", h: str = "
 
 # ---- groups ----
 
-def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
+def _compare(d: dict, table: data.Table, ask: Callable, read: str = "") -> Answer:
+    """`read`: "full" takes wild readings as they are, "ranks" takes each reading's place in the order of all. Else both are done beside it if there are wild ones."""
     group, held = d["group"], points.find(d, table.columns, table.rows, lambda h: _rows(d, table, h=h), ask)
     if held.within:
-        found = _compare(d | {"x": held.within, "unit": held.by or "reading"}, table, ask)
+        found = _compare(d | {"x": held.within, "unit": held.by or "reading"}, table, ask, read)
         if not found.same:
-            return _compare(d | {"unit": held.within}, table, ask)
+            return _compare(d | {"unit": held.within}, table, ask, read)
         if found.test:
             line = f'If the same {held.within} means something else in every {group}, add "unit": "{held.within}".'
             found.said.insert(2, line)
             found.more.append(line)
         return found
-    asked, d = d.get("unit"), d | ({"unit": held.by} if held.by and d.get("x") and points.person(d["x"]) else {})
+    given, asked, d = d, d.get("unit"), d | ({"unit": held.by} if held.by and d.get("x") and points.person(d["x"]) else {})
     parts, by = [f"CAST({duck.name(c)} AS VARCHAR)" for c in held.by], " and ".join(held.by)
     source = _rows(d, table, h=f"CASE WHEN {' OR '.join(f'{p} IS NULL' for p in parts)} THEN uuid()::VARCHAR ELSE [{', '.join(parts)}]::VARCHAR END") if parts else _rows(d, table)
-    point = f"(SELECT g, h, avg(y)::DOUBLE y FROM {source} WHERE y IS NOT NULL GROUP BY 1, 2)" if parts else source
+    kept, far, thin_far = odd.wild(source, ask) if not read else (odd.ranks(source) if read == "ranks" else source, {}, [])
+    point = f"(SELECT g, h, avg(y)::DOUBLE y FROM {kept} WHERE y IS NOT NULL GROUP BY 1, 2)" if parts else kept
     every = _rows(d, table, h=f"[{', '.join(parts)}]") if parts else source
     left, rows = ask([f"SELECT count(*) FILTER (y IS NULL) y, count(*) FILTER (y IS NOT NULL AND g = '(empty)') g, count(*) FILTER (y IS NOT NULL AND {' AND '.join(f'h[{i}] IS NULL' for i in range(1, len(parts) + 1)) or 'false'}) h FROM {every};", f"""SELECT * FROM
       (SELECT g, count(*) n, median(y)::DOUBLE mid, quantile_cont(y, 0.25)::DOUBLE low, quantile_cont(y, 0.75)::DOUBLE high, min(y)::DOUBLE least, max(y)::DOUBLE most FROM {source} WHERE y IS NOT NULL AND g <> '(empty)' GROUP BY 1)
@@ -167,14 +169,14 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
     elif len(groups) < 2:
         found.head = f"There is nothing to compare: {'only ' + rows[0]['g'] + ' is left' if len(rows) == 1 else 'fewer than two groups have two ' + ('points' if by else 'readings') + ' or more'}."
     else:
-        test, how, found.same = _over(d, table, ask, source, bool(by), groups, found) if d.get("x") else (None, "", "")
+        test, how, found.same = _over(d, table, ask, kept, bool(by), groups, found) if d.get("x") else (None, "", "")
         if found.same is None:  # the lots, or the operators, go on over several x
-            found = _compare({f: v for f, v in d.items() if f not in ("x", "per")} | ({"unit": asked} if asked else {}), table, ask)
+            found = _compare({f: v for f, v in d.items() if f not in ("x", "per")} | ({"unit": asked} if asked else {}), table, ask, read)
             found.said.insert(1, how)
             found.more.append(how)
             return found
         if not test and d.get("x") and points.holds(d["x"]) and not asked:  # every lot ran on one tool only
-            found = _compare({f: v for f, v in d.items() if f not in ("x", "unit")} | ({} if points.person(d["x"]) else {"unit": d["x"]}), table, ask)
+            found = _compare({f: v for f, v in d.items() if f not in ("x", "unit")} | ({} if points.person(d["x"]) else {"unit": d["x"]}), table, ask, read)
             found.said.insert(1, line := f"No {d['x']} is shared by the groups, so they can't be compared within one.")
             found.more.append(line)
             return found
@@ -185,12 +187,17 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
         test = found.test = test or (stats.pooled if thin else stats.welch)({g: v for g, v in groups.items() if g not in unsure})
         if found.test.of == "means":  # one per day and group, whatever the readings of a day belong to
             by, held.said, found.count = "", [], found.count.replace(f", {counted:,} points", "")
+        if far:  # a gap has to be clear in the order of the readings too: many wild ones on one tool move even a mean that holds them in
+            full, ranks = (_compare(given, table, ask, kind).test for kind in ("full", "ranks"))
+            test.agree(ranks)
         test.of, means = "points" if by else "readings", means | test.means
         rows.sort(key=lambda r: (-means[r["g"]], r["g"]))
         found.head = _headline(d, test, found)
+        if far and (g := odd.most(far, {r["g"]: r["n"] for r in rows})):
+            found.head += f" {call(group, g)} has {far[g]:,} of the {sum(far.values()):,} wild readings, more than its share, so look at those too."
         equal, small = [g for g, (_, _, v) in groups.items() if not v and g not in unsure], [g for g, n in test.counts.items() if n < stats.FEW and g not in test.solid()]
         one = test.of[:-1]
-        found.said = [verdict(group, test)] + [held.first] * bool(held.first) + [how] * bool(how) + (
+        found.said = [verdict(group, test)] + ([_wild(group, far, full)] if far else []) + [held.first] * bool(held.first) + [how] * bool(how) + (
             [f"{readings:,} readings count as {counted:,} points: one mean per {', '.join(held.by)} and {group}, because readings of the same {by} resemble each other." + (f" {left[0]['h']:,} without {by} count one by one." if left[0]["h"] else "")] if by else []) + held.said + (
             [f"Under {stats.FEW} {one}s, so the headline doesn't rest on them: {call(group, *small[:10])}."] if small else []) + (
             [f"All {one}s are the same in {call(group, *equal[:10])}, so chance looks smaller there than it may be."] if equal else []) + (
@@ -198,11 +205,22 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
             [f"Under {stats.FEW} {one}s, too few to test beside the others: {call(group, *unsure[:10])}."] if unsure else [])
     found.rows = rows
     letters = found.test.letters() if found.test else None
-    found.table = [[group, "readings", *(["points"] if by else []), "mean", "median", "middle half", "spread (SD)", *(["same letter = can't be told apart"] if letters else [])]] + [
+    found.table = [[group, "readings", *(["points"] if by else []), "mean, wild ones held in" if far else "mean", "median", "middle half", "spread (SD)", *(["same letter = can't be told apart"] if letters else [])]] + [
         [r["g"], f"{r['n']:,}", *([f"{r['k']:,}"] if by else []), num(means[r["g"]]), num(r["mid"]), f"{num(r['low'])} to {num(r['high'])}", num(math.sqrt(r["v"])) if r["k"] > 1 else "", *([letters.get(r["g"], "")] if letters else [])] for r in rows]
+    if thin_far and found.test:
+        found.said.append(f"Some readings in {call(group, *thin_far[:10])} lie far from the rest there, but under {odd.LEAST} readings are too few to tell whether they are wild, so they count in full.")
     found.said += notes
     found.more += [*found.said[:1], *(pairs(found.test) if found.test else []), *found.said[1:]]
     return found
+
+
+def _wild(group: str, far: dict[str, int], plain: stats.Groups | None) -> str:
+    """Where the wild readings are, what was done about them, and what the test gives without that."""
+    n, first = sum(far.values()), list(far.items())[:6]
+    where = f" in {call(group, *far)}" if len(far) == 1 else ": " + ", ".join(f"{k:,} in {call(group, g)}" for g, k in first) + (f" and {n - sum(k for _, k in first):,} in others" if len(far) > 6 else "")
+    return (f"{n:,} wild reading{'s lie' if n > 1 else ' lies'} far from the rest of the same {group}{where}. Nothing was left out, but no reading counts for more than "
+            f"{odd.CLIP} spreads from the middle of its {group}, also in the mean and the SD: a few wild ones can hide or make a difference. The p is the larger of this test's and of the same test on ranks."
+            + (f" With every reading in full the test gives {chance(plain.p)}." if plain else ""))
 
 
 GRAINS = ("", "hour", "day", "week", "month")
