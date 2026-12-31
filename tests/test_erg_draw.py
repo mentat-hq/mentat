@@ -260,3 +260,34 @@ def test_the_demo_stands_in_place_of_a_file(tmp_path, monkeypatch, capsys):
     (tmp_path / "file").write_text("")
     monkeypatch.setattr(data, "folder", lambda: tmp_path / "file" / "copies")
     assert cli.main(["chart", "--demo"]) == 2 and "couldn't be saved" in capsys.readouterr().err
+
+
+TWO_BOXES = {"kind": "compare", "where": "", "y": "nm", "group": "tool", "marks": [40, 45, 50, 55, 60], "left_out": 0, "beyond": 0, "farthest": [],
+       "boxes": [{"name": g, "n": 9, "apart": False, "box": [48, 49, 50, 51, 52], "far": [], "below": False, "above": False} for g in "AB"]}
+
+
+def test_limits_stand_where_they_belong_and_are_named():
+    rows = draw.paint(TWO_BOXES | {"limits": {"low": 45, "high": 70}}, 80, False).splitlines()
+    foot = next(r for r in rows if "└" in r)
+    at = [i for i, c in enumerate(foot) if c == "┴"][1]  # the mark of 45
+    assert all(r[at] == "│" for r in rows[1:4]) and rows[-1] == "limits: low 45  high 70 (right of the chart)"
+    assert all(len(r) <= 40 for r in draw.paint(TWO_BOXES | {"limits": {"low": 45, "target": 50, "high": 70}}, 40, False).splitlines())
+
+
+def test_a_histogram_draws_or_names_a_limit_by_one_and_the_same_axis():
+    p = {"kind": "histogram", "where": "", "y": "n", "group": None, "start": -0.5, "width": 1, "marks": [0, 100, 200], "beyond": 0, "left_out": 0, "groups": [{"name": "", "n": 200, "counts": [1] * 200}]}
+    for limit in (150, 200.2, 260):
+        said = draw.paint(p | {"limits": {"high": limit}}, 80, False)
+        assert ("right of" in said) == (limit > 201.5), said
+
+
+def test_an_axis_makes_room_for_a_near_limit_only():
+    assert plot.with_limits(10, 20, {"low": 0, "high": 31}) == (0, 20) and plot.with_limits(10, 20, None) == (10, 20)
+
+
+def test_low_and_high_are_not_drawn_on_a_course_of_means(tmp_path, duckdb):
+    f = tmp_path / "t.csv"
+    f.write_text("made,nm\n" + "".join(f"2026-01-{1 + i // 2:02d} {i % 2:02d}:00,{10 + i % 5}\n" for i in range(40)))
+    limits = {"low": 5, "target": 12, "high": 20}
+    drawn = lambda **d: chart.answer(f, {"chart": "line", "x": "made", "y": "nm", **d}, tmp_path / "home", picture=True, limits=limits).plot.get("limits")
+    assert drawn(per="day") == {"target": 12} and drawn() == limits and drawn(per="day", stat="max") == limits and drawn(per="day", stat="sum") is None

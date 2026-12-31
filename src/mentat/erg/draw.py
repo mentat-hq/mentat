@@ -106,7 +106,7 @@ def _runs(line: list[tuple[str, str]], paint: Callable) -> str:
     return out
 
 
-LIMITS = {"low": BAD, "target": ALONE, "high": BAD}
+LIMITS = {"low": BAD, "target": PLAIN, "high": BAD}
 
 
 def _marked(p: dict, start: float, end: float) -> list[tuple[float, str]]:
@@ -117,16 +117,18 @@ def _marked(p: dict, start: float, end: float) -> list[tuple[float, str]]:
 def _limits(p: dict, width: int, paint: Callable) -> list[str]:
     """What the lines of the limits say, below the chart."""
     if p["kind"] == "histogram":
-        first, last = p["start"], p["start"] + p["width"] * len(p["groups"][0]["counts"])
+        first, last = p["start"], p["start"] + p["width"] * _bins(p, width)[1]
     else:
         first, *_, last = p.get("marks") or plot.ticks(*plot.with_limits(min(ends := [v for one in p["lines"] for _, v in one["points"]]), max(ends), p["limits"]), 5)
-    far = {k: " (too low to draw)" if p["limits"][k] < first else " (too high to draw)" if p["limits"][k] > last else "" for k in p["limits"]}
-    said = [(k, f"{k} {chart.num(p['limits'][k])}{far[k]}") for k in LIMITS if k in p["limits"]]
+    far = {k: " (below the chart)" if p["limits"][k] < first else " (above the chart)" if p["limits"][k] > last else "" for k in p["limits"]}
+    if p["kind"] in ("histogram", "compare"):
+        far = {k: said.replace("below", "left of").replace("above", "right of") for k, said in far.items()}
+    said = [(k, f"{k} {chart.num(p['limits'][k])}", far[k]) for k in LIMITS if k in p["limits"]]
     row, used = "", 0
-    for k, words in said:
-        used += len(words) + (2 if used else 0)
-        row += ("  " if row else "") + paint(LIMITS[k], words)
-    return [paint(DIM, "limits: ") + row] if used + 8 <= width else [paint(LIMITS[k], words) for k, words in said]
+    for k, words, away in said:
+        used += len(words + away) + (2 if used else 0)
+        row += ("  " if row else "") + paint(LIMITS[k], words) + paint(DIM, away)
+    return [paint(DIM, "limits: ") + row] if used + 8 <= width else [paint(LIMITS[k], words) + paint(DIM, away) for k, words, away in said]
 
 
 def _squares(color: dict, across: int, up: int, paint: Callable, under: dict | None = None) -> list[str]:
@@ -142,7 +144,7 @@ def _squares(color: dict, across: int, up: int, paint: Callable, under: dict | N
 def _plane(color: dict, room: int, marks: list[tuple[float, str]], below: list[tuple[float, str]], left: int, paint: Callable, limits: list[tuple[float, str]] = ()) -> list[str]:
     """Squares between a scale for y and the line for x."""
     words = {HIGH - 1 - min(HIGH - 1, int(share * HIGH)): said for share, said in marks}
-    under = {(x, HIGH - 1 - min(HIGH - 1, int(share * HIGH))): ("─", code) for share, code in limits for x in range(0, room, 2)}
+    under = {(x, HIGH - 1 - min(HIGH - 1, int(share * HIGH))): ("─", code) for share, code in limits for x in range(0, room, 2 if code == PLAIN else 1)}
     return [f"{words.get(i, ''):>{left - 1}} " + paint(PLAIN, "┤" if i in words else "│") + row for i, row in enumerate(_squares(color, room, 2 * HIGH, paint, under))] + _axis(below, room, left, paint)
 
 
@@ -194,11 +196,16 @@ def _boxes(p: dict, width: int, paint: Callable) -> list[str]:
     return out
 
 
+def _bins(p: dict, width: int) -> tuple[int, int, int]:
+    """The width of the names, how many bins the axis covers, and how many of them share a column: as many in every one, or an even course gets peaks."""
+    left = min(16, max(4, *(wide(_plain(g["name"])) for g in p["groups"]))) + 1 if p["group"] else 1
+    some = math.ceil(len(p["groups"][0]["counts"]) / (width - left - 1))
+    return left, math.ceil(len(p["groups"][0]["counts"]) / some) * some, some
+
+
 def _histogram(p: dict, width: int, paint: Callable) -> list[str]:
-    groups, bins = p["groups"], len(p["groups"][0]["counts"])
-    left = min(16, max(4, *(wide(_plain(g["name"])) for g in groups))) + 1 if p["group"] else 1
-    some = math.ceil(bins / (width - left - 1))  # as many in every column, or an even course gets peaks
-    bins = math.ceil(bins / some)
+    groups, (left, every, some) = p["groups"], _bins(p, width)
+    bins = every // some
     each = (width - left - 1) // bins
     room = each * bins
     share = lambda g, x: sum(g["counts"][x // each * some:(x // each + 1) * some]) / g["n"] if g["n"] else 0

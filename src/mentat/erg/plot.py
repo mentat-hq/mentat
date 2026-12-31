@@ -23,11 +23,15 @@ def of(d: dict, table: data.Table, found: chart.Answer, ask: Callable, limits: d
     `limits`: low, target and high of y, drawn where they lie near the values."""
     if not found.table or d["chart"] not in KINDS:
         return None
+    if d["chart"] == "bar" or d.get("stat") in ("sum", "count"):
+        limits = None
+    elif d["chart"] == "line" and d.get("stat") in (None, "mean", "median") and any(r["n"] > 1 for r in found.rows):  # low and high are for single readings, and a mean inside them says little
+        limits = {k: v for k, v in (limits or {}).items() if k == "target"}
     try:
         made = KINDS[d["chart"]]({**d, "limits": limits} if limits else d, table, found, ask)
     except Exception as e:  # noqa: BLE001 - said in its place
         made = {"failed": type(e).__name__}
-    return made and {"kind": d["chart"], "where": spec.told(d["where"]) if d.get("where") else "", **({"limits": limits} if limits and (d["chart"] != "bar" and d.get("stat") not in ("sum", "count")) else {}), **made}
+    return made and {"kind": d["chart"], "where": spec.told(d["where"]) if d.get("where") else "", **({"limits": limits} if limits else {}), **made}
 
 
 def ticks(low: float, high: float, most: int = 7) -> list[float]:
