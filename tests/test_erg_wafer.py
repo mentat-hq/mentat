@@ -199,3 +199,19 @@ def test_the_command_in_a_pipe_and_in_a_ghost_chat(tmp_path, duckdb, monkeypatch
     agent.ws.ghost = False
     assert commands.answer(agent, "/wafer 'my lots.csv'", None, None) == said and (tmp_path / "copies").exists()
     assert commands.answer(agent, "/wafer", None, None) == wafer.USAGE and "there is no file nope.csv" in commands.answer(agent, "/wafer nope.csv", None, None)
+
+
+def test_rounded_pitch_near_two_or_three_has_no_extra_gaps(ask):
+    found = ask([(round(2.8 * x), round(2.8 * y), "fail" if (x, y) == (0, 0) else "pass") for x, y in DIES])
+    assert (len(found.plot["squares"][0]), len(found.plot["squares"])) == (29, 29)
+    gap = ask([(x, y, "fail" if (x, y) == (1, 0) else "pass") for x, y in DIES if x != 0])
+    assert (len(gap.plot["squares"][0]), len(gap.plot["squares"])) == (29, 29) and all(row[14] is None for row in gap.plot["squares"])
+
+
+def test_rows_without_a_lot_are_left_out_and_counted(ask):
+    head = "lot,wafer,die_x,die_y,thickness"
+    rows = [("L1", 1, -2, 0, 100.0), ("L1", 1, -1, 0, 100.0), ("L1", 1, 0, 0, 100.0), ("", 1, 1, 0, 200.0), ("", 1, 2, 0, 200.0)]
+    found = ask(rows, head)
+    assert found.plot["dies"] == 3 and "100" in found.head and "Left out: 2 rows without lot." in found.more
+    full = ask([("L1", *r[1:]) for r in rows], head)
+    assert full.plot["dies"] == 5 and "140" in full.head and "Left out:" not in full.text()
