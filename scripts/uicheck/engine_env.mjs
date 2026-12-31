@@ -27,8 +27,13 @@ export function writePrefill(home, root, text) {
 export function homeEnv(home, real) {
   const mine = path.join(os.homedir(), ".local", "share", "mentat"), cache = path.join(os.homedir(), ".cache", "mentat");
   for (const d of [".config", ".cache", "Downloads", path.join(".local", "share")]) fs.mkdirSync(path.join(home, d), { recursive: true });
+  const run = path.join(home, ".run");
+  fs.mkdirSync(run, { recursive: true, mode: 0o700 });
   return { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_CACHE_HOME: path.join(home, ".cache"),
     XDG_DATA_HOME: path.join(home, ".local", "share"),
+    // No way to the person's desktop: a check sent mentat's notice there and opened files in their VS Code (Dec 29 and 31).
+    // Empty, not left out: without them mentat asks systemd for the real ones (starter.screen), which it finds in XDG_RUNTIME_DIR.
+    DISPLAY: "", WAYLAND_DISPLAY: "", DBUS_SESSION_BUS_ADDRESS: "", XDG_RUNTIME_DIR: run,
     // The real model needs its key, its files and its turn on the GPU. The fake one must never wait for the GPU.
     ...(real ? { MENTAT_LLAMACPP_KEY_FILE: path.join(mine, "engine", "key"), MENTAT_MODELS_DIR: process.env.MENTAT_MODELS_DIR || path.join(mine, "models"),
       MENTAT_GPU_LOCK: process.env.MENTAT_GPU_LOCK || path.join(cache, "gpu.lock"),

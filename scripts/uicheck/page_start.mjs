@@ -28,6 +28,10 @@ import os, runpy, sys
 from mentat import web, webhost
 door, files_of, views = web.Door, webhost.page_and_files, os.environ.get("MENTAT_UICHECK_VIEWS")
 web.Door = lambda *a: door(*a[:4], (0,) * 4)
+def no_windows(*a, **k):
+    raise ValueError("a check doesn't reach Windows")
+if hasattr(webhost, "starter"):  # under WSL notices and windows go through PowerShell, whatever the environment says
+    webhost.starter._powershell = no_windows
 def with_views(*a):
     page, files = files_of(*a)
     for name in ("views.js", "app.js"):
