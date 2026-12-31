@@ -299,3 +299,95 @@ def test_limits_go_into_the_file_and_leave_with_their_table():
     assert "limits" not in (out.file or {}) and any("The limits of nm_x: " in s for s in out.left_out)
     out = made(OPEN + 'dt << New Column( "bad", Formula( :tool * 2 ) );' + chart + 'b = Open( "more.csv" ); b << Distribution( Column( :a ) );', kinds={"tool": "category"})
     assert list(out.file["tables"]) == ["more"] and "limits" not in out.file and any("The limits of nm_x: it needs the table lots" in s for s in out.left_out)
+
+
+# ---- menus whose choices open scripts of their own ----
+CONN = 'Names Default To Here( 1 ); ::conn = "Driver={SQL Server};Server=fab-sql01;Database=fab;UID=fab_reader;PWD=brass-otter-52;"; ::title = "Lots";'
+LOTS = 'Names Default To Here( 1 ); dt = Open Database( ::conn, "SELECT tool, nm FROM lots", ::title ); dt << Oneway( Y( :nm ), X( :tool ) );'
+BINS = LOTS.replace("lots", "bins")
+BOX = 'nw = New Window( "Fab", <<Modal, cb = {}, Button Box( "OK", c = cb << {} ) ); '
+
+
+def buttons(a: str, b: str, before: str = "", window: str = "nw = ") -> str:
+    return f'{before}{window}New Window( "Fab", V List Box( Button Box( "Lots", {a} ), Button Box( "Bins", {b} ) ) );'
+
+
+def started(menu: str, **scripts: str) -> dict[str, tuple[str, str]]:
+    """What each file of the menu is called, and its query."""
+    out, said = convert_menu("menu.jsl", {"menu.jsl": menu, "conn.jsl": CONN, "lots.jsl": f'Include( "conn.jsl" ); {LOTS}', "bins.jsl": f'Include( "conn.jsl" ); {BINS}', **{f"{k}.jsl": v for k, v in scripts.items()}})
+    assert not said and "otter" not in repr(out)
+    files = [m.file for m in out.values() if m.file]
+    assert all(f["menu"] == "Fab" and "open" not in f and len(f["charts"]) == 1 and next(iter(f["tables"].values()))["from"]["database"] == "sqlserver/fab-sql01/fab" for f in files)
+    return {f["name"]: next(iter(f["tables"].values()))["from"]["sql"][0] for f in files}
+
+
+BOTH = {"Lots": "SELECT tool, nm FROM lots", "Bins": "SELECT tool, nm FROM bins"}
+
+
+@pytest.mark.parametrize("menu", [
+    buttons('nw << Close Window; Include( "lots.jsl" )', 'Include( "bins.jsl" ); nw << Close Window'),
+    buttons('Include( dir || "lots.jsl" )', 'Include( dir || "/bins.jsl" )', "dir = Get Default Directory(); "),
+    buttons('Try( Include( "$DOCUMENTS/fab/lots.jsl" ), Caption( "no" ) )', 'Include( Get Path Variable( "DOCUMENTS" ) || "fab/bins.jsl", <<New Context )'),
+    buttons('<<Set Function( Function( {this}, Include( "lots.jsl" ) ) )', '<<Set Script( Include( "bins.jsl" ) )', window=""),
+    buttons('<<Set Icon( "Lots" ), Include( "lots.jsl" )', 'Show( "bins" ); Include( "bins.jsl" )'),
+    buttons('go( "lots" )', 'go( "bins" )', 'go = Function( {f}, Include( "scripts/" || f || ".jsl" ) ); '),
+    BOX.format('List Box( {"Lots", "Bins"}, Max Selected( 1 ) )', "Get Selected") + 'If( c[1] == "Lots", Include( "lots.jsl" ), c[1] == "Bins", Include( "bins.jsl" ) );',
+    BOX.format('List Box( {"Lots", "Bins"} )', "Get Selected Indices") + 'If( c[1] == 1, Include( "lots.jsl" ) ); If( c[1] == 2, Include( "bins.jsl" ) );',
+    BOX.format('Radio Box( {"Lots", "Bins"} )', "Get") + 'If( c == 1, Include( "lots.jsl" ) ); If( c == 2, Include( "bins.jsl" ) );',
+    BOX.format('Check Box( {"Lots", "Bins"} )', "Get Selected") + 'If( Contains( c, "Lots" ), Include( "lots.jsl" ) ); If( Contains( c, "Bins" ) > 0, Include( "bins.jsl" ) );',
+    'New Window( "Fab", <<Modal, a = Check Box( "Lots" ), b = Check Box( {"Bins"} ), Button Box( "OK", x = a << Get; y = b << Get( 1 ) ) ); If( x, Include( "lots.jsl" ) ); If( y == 1, Include( "bins.jsl" ) );',
+])
+def test_the_ways_to_start_a_script_from_a_menu(menu):
+    assert started(menu) == BOTH
+
+
+@pytest.mark.parametrize("before", ['Include( "conn.jsl" ); ', CONN + " "])
+def test_a_connection_that_the_menu_makes_reaches_the_scripts_it_starts(before):
+    assert started(buttons('Include( "lots.jsl" )', 'Include( "bins.jsl" )', before), lots=LOTS, bins=BINS) == BOTH
+
+
+def test_each_tick_of_a_check_box_can_be_an_analysis_in_the_script_itself():
+    out, _ = convert_menu("m.jsl", {"m.jsl": BOX.format('Check Box( {"Lots", "Bins"} )', "Get Selected") + f'{CONN} If( Contains( c, "Lots" ), {LOTS} ); If( Contains( c, "Bins" ), {BINS} );'})
+    assert {m.name: list(m.file["tables"].values())[0]["from"]["sql"] for m in out.values() if m.file} == {name: [sql] for name, sql in BOTH.items()}
+    assert not [s for m in out.values() for s in m.left_out if "nothing that was read" in s]
+
+
+def test_a_script_that_a_button_starts_can_be_a_menu_and_one_that_starts_itself_ends():
+    inner = buttons('nw << Close Window; Include( "lots.jsl" )', 'Include( "bins.jsl" )')
+    for menu in ('nw = New Window( "All", Button Box( "More", nw << Close Window; Include( "more.jsl" ) ) );', 'Include( "more.jsl" );', 'New Window( "All", Button Box( "More", go = 1; Include( "more.jsl" ) ) );'):
+        out, said = convert_menu("menu.jsl", {"menu.jsl": menu, "more.jsl": inner, "lots.jsl": f"{CONN} {LOTS}", "bins.jsl": f"{CONN} {BINS}"})
+        assert [(m.name, m.menu) for m in out.values() if m.file] == [("Lots", "All" if "go = 1" in menu else "Fab"), ("Bins", "All" if "go = 1" in menu else "Fab")] and not said, menu
+    out, _ = convert_menu("a.jsl", {"a.jsl": 'Include( "b.jsl" );', "b.jsl": 'Include( "c.jsl" );', "c.jsl": 'Include( "b.jsl" ); d = Open( "d.csv" ); d << Distribution( Column( :x ) );'})
+    assert "What does b.jsl do?" in out["a.jsl"].open[0] and out["a.jsl"].file["charts"]
+
+
+def test_lines_of_an_included_script_are_told_with_its_name():
+    out, _ = convert_menu("a.jsl", {"a.jsl": '\n\nInclude( "b.jsl" );\nsorry( 1 );', "b.jsl": '//!\nd = Open( "d.csv" );\nd << Distribution( Column( :x ) );\nodd( "2" );'})
+    assert [s.partition(":")[0] for s in out["a.jsl"].left_out] == ["Line 4 of b.jsl", "Line 4"]
+
+
+def test_what_an_included_script_sets_is_known_only_where_jmp_shares_it():
+    use = 'Include( "b.jsl"{} ); dt = Open Database( "Driver=SQL Server;Server=s;Database=d", q, "T" ); dt << Distribution( Column( :x ) );'
+    for option, own, sql in (("", "q", "SELECT x FROM b"), (", <<New Context", "q", "SELECT x FROM a"), (", <<New Context", "::q", "{?}")):
+        out, _ = convert_menu("a.jsl", {"a.jsl": 'q = "SELECT x FROM a"; ' + use.format(option), "b.jsl": f'{own} = "SELECT x FROM b";'})
+        assert out["a.jsl"].found.tables["t"]["from"]["sql"] == [sql], (option, own)
+    out, _ = convert_menu("a.jsl", {"a.jsl": 'q = "SELECT x FROM a"; ' + use.format(", <<Parse Only"), "b.jsl": 'q = "SELECT x FROM b";'})
+    assert "What does b.jsl do?" in out["a.jsl"].open[0]
+
+
+def test_a_button_that_sets_a_variable_keeps_it_from_the_scripts_of_the_others():
+    out, _ = convert_menu("m.jsl", {"m.jsl": 'New Window( "Fab", Button Box( "Test", ::t = "bins" ), Button Box( "A", Include( "a.jsl" ) ), Button Box( "B", Include( "b.jsl" ) ) ); ::t = "lots"; ::u = "x";',
+                                   "a.jsl": 'dt = Open Database( "Driver=SQL Server;Server=s;Database=d", "SELECT x FROM " || ::t || ::u, "T" );', "b.jsl": "1;"})
+    assert out["a.jsl"].found.tables["t"]["from"]["sql"] == ["SELECT x FROM {?}x"]
+
+
+def test_a_password_that_shows_only_with_both_scripts_stays_out():
+    out, _ = convert_menu("a.jsl", {"a.jsl": 'Include( "b.jsl" ); dt = Open Database( "Server=s;Database=d;UID=me;PWD=" || k, "SELECT x FROM t", "T" );', "b.jsl": 'k = "brass-otter-52"; tool = "x";'})
+    assert "otter" not in repr(out) and any("What does b.jsl do?" in said for said in out["a.jsl"].open)
+    out, _ = convert_menu("m.jsl", {"m.jsl": buttons('Include( "a.jsl" )', 'Include( "b.jsl" )', 'k = "brass-otter-52"; '), "a.jsl": 'dt = Open Database( "Server=s;Database=d;UID=me;PWD=" || k, "SELECT x FROM t WHERE k = \'" || k || "\'", "T" );', "b.jsl": "1;"})
+    assert "otter" not in repr(out["a.jsl"])
+
+
+def test_a_button_that_opens_a_script_and_two_folders_for_an_included_one_are_told():
+    out, said = convert_menu("m.jsl", {"m.jsl": buttons('Open( "a.jsl" )', 'Open( "b.jsl" )'), "a.jsl": 'Include( "x/c.jsl" );', "b.jsl": '//!\nInclude( "y/c.jsl" );', "c.jsl": "1;"})
+    assert len(said) == 2 and "opens a.jsl, which JMP only shows" in said[0] and "b.jsl includes y/c.jsl" in said[1]

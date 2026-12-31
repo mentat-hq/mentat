@@ -153,13 +153,14 @@ def _read(start: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Qu
     while True:
         out, said = convert_menu(start.name, texts, answers.shared, own=answers.own)
         there, new, left = {name.lower() for name in texts}, False, []
-        for b in (b for made in list(out.values()) for b in made.found.menu if "file" in b):
-            file = b["file"]
+        wanted = [(b["file"], b.get("path", b["file"]), f"the button {b['name']} starts") for made in out.values() for b in made.found.menu if "file" in b]
+        wanted += [(file, path, f"{entry.partition(': ')[0]} includes") for entry, made in out.items() for path, file in made.found.includes.items()]
+        for file, said_path, by in wanted:
             if file.lower() in there or file.lower() in gone:
                 continue
-            (path, exact), q = _beside(start.parent, b.get("path", file)), Question(file, f"Where is {file}, which the button {b['name']} starts? Its path:", key=file, what="script")
+            (path, exact), q = _beside(start.parent, said_path), Question(file, f"Where is {file}, which {by}? Its path:", key=file, what="script")
             if not exact:
-                moved.append(f"The button {b['name']} starts {b['path']}, and there is none in the menu's folder. {file} beside the menu was read in its place.")
+                moved.append(f"{by[0].upper()}{by[1:]} {said_path}, and there is none in the menu's folder. {file} beside the menu was read in its place.")
             while not path and (answer := talk.answer(q, {})):
                 path = Path(answer).expanduser()
                 if not path.is_file():
@@ -186,7 +187,7 @@ def _read(start: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Qu
             else:
                 left.append(q)
         if not new:
-            return out, moved + said, left + [Question(b["file"], "", what="script") for made in out.values() for b in made.found.menu if b.get("file", "").lower() in gone]
+            return out, moved + said, left + [Question(file, "", what="script") for file in dict.fromkeys(file for file, *_ in wanted) if file.lower() in gone]
 
 
 def _same(f: dict) -> dict:
@@ -286,8 +287,8 @@ def _tell(out: dict[str, Made], said: list[str], left: list[Question], folder: P
     if odd := [word for i, word in enumerate(talk.given) if i not in talk.used]:
         whole = False
         print(f"\nNothing asked for {', '.join(clean(word.partition('=')[0]) for word in odd)}.")
-    if hidden := [entry for entry, made in out.items() if made.found.hidden]:
-        print(f"\nA password stood in {clean(', '.join(dict.fromkeys(e.partition(': ')[0] for e in hidden)))}. It isn't in the new files. Whoever has the script can read it, so have it changed.")
+    if hidden := [e for entry, made in out.items() for e in [entry.partition(": ")[0]] * made.found.hidden + made.found.hidden_in]:
+        print(f"\nA password stood in {clean(', '.join(dict.fromkeys(hidden)))}. It isn't in the new files. Whoever has the script can read it, so have it changed.")
     bases = {t["from"]["database"] for f in written.values() for t in f["tables"].values() if "database" in t["from"]}
     if none := sorted(b for b in bases if b.partition("/")[0] not in fetched.KINDS):
         whole = False
