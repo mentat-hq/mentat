@@ -16,14 +16,22 @@ WANDERS, LONG = 1.25, 50  # so much wider than neighbours tell, in so many point
 NAMED = 10  # points outside that are listed
 
 
+def _source(d: dict, table: data.Table) -> str:
+    return chart._rows(d, table, f"date_trunc('{d['per']}', {{x}})" if d.get("per") else "{x}", "{y}::DOUBLE")
+
+
+def points_of(d: dict, table: data.Table) -> str:
+    return f"(SELECT g, x, avg(y) v, count(*) n FROM {_source(d, table)} WHERE y IS NOT NULL AND x IS NOT NULL GROUP BY g, x)"
+
+
 def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
     y, x, group, timed = d["y"], d["x"], d.get("group"), table.columns[d["x"]].kind == "time"
-    source = chart._rows(d, table, f"date_trunc('{d['per']}', {{x}})" if d.get("per") else "{x}", "{y}::DOUBLE")
+    source = _source(d, table)
     left, size = (one[0] for one in ask([f"SELECT count(*) FILTER (y IS NULL) y, count(*) FILTER (y IS NOT NULL AND x IS NULL) x FROM {source};",
                                          f"SELECT approx_count_distinct(hash(g, x)) n FROM {source} WHERE y IS NOT NULL AND x IS NOT NULL;"]))
     if size["n"] > chart.CELLS:
         raise duck.DataError(f"About {size['n']:,} points are too many for a control chart. " + ('Add "per": hour, day, week or month, or keep some rows with "where".' if timed else 'Keep some rows with "where".'))
-    points = f"(SELECT g, x, avg(y) v, count(*) n FROM {source} WHERE y IS NOT NULL AND x IS NOT NULL GROUP BY g, x)"
+    points = points_of(d, table)
     rows = ask(f"""SELECT g, count(*) k, sum(n)::BIGINT n, min(n) least, max(n) most, avg(v) m, stddev_samp(v) sd, avg(gap) gap, count(*) FILTER (gap = 0) same, max(abs(v)) size
       FROM (SELECT *, abs(v - lag(v) OVER (PARTITION BY g ORDER BY x)) gap FROM {points}) GROUP BY g ORDER BY g""")[0]
     if not rows:
