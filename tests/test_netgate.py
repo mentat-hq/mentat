@@ -162,3 +162,32 @@ def test_after_outside_text_only_places_that_take_nothing_stay_open():
     for host in ("github.com", "registry.npmjs.org", "registry.yarnpkg.com", "plugins.gradle.org", "huggingface.co", "objects.githubusercontent.com", "harbor.corp"):
         assert not netgate.allowed(host, 443, None), host
     assert netgate.allowed("registry.npmjs.org", 443, []) and netgate.allowed("files.pythonhosted.org", 443, None)
+
+
+def test_a_plain_request_on_443_is_refused_while_connect_and_plain_ports_work(gate, monkeypatch):
+    seen = []
+    with socket.create_server(("127.0.0.1", 0)) as there:
+        def serve():
+            while True:
+                try:
+                    c, _ = there.accept()
+                except OSError:
+                    return
+                with c:
+                    seen.append(c.recv(4096))
+                    c.sendall(b"HTTP/1.1 200 ok\r\n\r\n")
+        threading.Thread(target=serve, daemon=True).start()
+        monkeypatch.setattr(netgate, "_connect", lambda *a: socket.create_connection(there.getsockname()))
+        gate.list.extend(["harbor.corp", "http.corp:80"])
+        for host in ("harbor.corp", "pypi.org"):
+            assert ask(gate, f"GET http://{host}:443/ HTTP/1.1\r\nHost: {host}\r\n\r\n".encode()).startswith(f"HTTP/1.1 403 mentat: {host} gets no plain http".encode())
+        gate.open(("harbor.corp:443",))
+        assert ask(gate, b"GET http://harbor.corp:443/ HTTP/1.1\r\nHost: harbor.corp\r\n\r\n").startswith(b"HTTP/1.1 403 mentat: harbor.corp gets no plain http")
+        gate.open(())
+        assert not seen and not netgate.allowed("harbor.corp", 443, ["harbor.corp"], plain=True)
+        gate.list.append("git.corp:22")
+        assert ask(gate, b"GET http://git.corp:22/ HTTP/1.1\r\nHost: git.corp\r\n\r\n").startswith(b"HTTP/1.1 403 mentat: git.corp gets no plain http") and not seen
+        assert netgate.allowed("git.corp", 22, ["git.corp:22"]) and not netgate.allowed("git.corp", 22, ["git.corp:22"], plain=True)
+        assert ask(gate, b"CONNECT harbor.corp:443 HTTP/1.1\r\nHost: harbor.corp:443\r\n\r\n", b"hi").startswith(b"HTTP/1.1 200") and seen[-1] == b"hi"
+        assert ask(gate, b"CONNECT pypi.org:443 HTTP/1.1\r\nHost: pypi.org:443\r\n\r\n", b"pkg").startswith(b"HTTP/1.1 200") and seen[-1] == b"pkg"
+        assert ask(gate, b"GET http://http.corp/ HTTP/1.1\r\nHost: http.corp\r\n\r\n").startswith(b"HTTP/1.1 200") and seen[-1].startswith(b"GET / HTTP/1.1\r\n")
