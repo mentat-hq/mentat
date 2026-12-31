@@ -107,7 +107,7 @@ def by_source(server, account):
 if sys.argv[1] == "--limited":
     got = list(wincheck.check("x/y", lambda question: True))
     say([yes for yes, _ in got] == [True, False, None, None], "the check when PowerShell is restricted", str(got))
-    refused("restricted PowerShell is noticed", winsql.NoSignIn, "restricted on this computer", address("sqlserver://x/y").address)
+    refused("restricted PowerShell is noticed", winsql.Restricted, "restricted on this computer", address("sqlserver://x/y").address)
 else:
     real(*sys.argv[1:])
 sys.exit(bool(failed))
