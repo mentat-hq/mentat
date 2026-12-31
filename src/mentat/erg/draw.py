@@ -19,7 +19,7 @@ SERIES = ("36", "33", "35", "32", "31")  # lines or groups in one chart
 ALONE = "39"  # the terminal's own text color
 HIGH = plot.UP // 2  # rows of a chart with a scale at its left
 AIRY = 8  # up to so many boxes or bars have an empty row between them, or grey ones become one block
-NO_PICTURE = {"why": "a search through the whole file answers in sentences; the comparison it names has a picture", "control": "its lines need a look of their own, apart from those of the spec limits"}
+NO_PICTURE = {"why": "a search through the whole file answers in sentences; the comparison it names has a picture"}
 
 
 def paint(p: dict, width: int = WIDE, color: bool = True) -> str:
@@ -141,11 +141,11 @@ def _squares(color: dict, across: int, up: int, paint: Callable, under: dict | N
     return rows
 
 
-def _plane(color: dict, room: int, marks: list[tuple[float, str]], below: list[tuple[float, str]], left: int, paint: Callable, limits: list[tuple[float, str]] = ()) -> list[str]:
+def _plane(color: dict, room: int, marks: list[tuple[float, str]], below: list[tuple[float, str]], left: int, paint: Callable, limits: list[tuple[float, str]] = (), high: int = HIGH) -> list[str]:
     """Squares between a scale for y and the line for x."""
-    words = {HIGH - 1 - min(HIGH - 1, int(share * HIGH)): said for share, said in marks}
-    under = {(x, HIGH - 1 - min(HIGH - 1, int(share * HIGH))): ("─", code) for share, code in limits for x in range(0, room, 2 if code == PLAIN else 1)}
-    return [f"{words.get(i, ''):>{left - 1}} " + paint(PLAIN, "┤" if i in words else "│") + row for i, row in enumerate(_squares(color, room, 2 * HIGH, paint, under))] + _axis(below, room, left, paint)
+    words = {high - 1 - min(high - 1, int(share * high)): said for share, said in marks}
+    under = {(x, high - 1 - min(high - 1, int(share * high))): ("─", code) for share, code in limits for x in range(0, room, 2 if code == PLAIN else 1)}
+    return [f"{words.get(i, ''):>{left - 1}} " + paint(PLAIN, "┤" if i in words else "│") + row for i, row in enumerate(_squares(color, room, 2 * high, paint, under))] + _axis(below, room, left, paint)
 
 
 def _beyond(n: int, paint: Callable) -> list[str]:
@@ -272,6 +272,57 @@ def _line(p: dict, width: int, paint: Callable) -> list[str]:
     return [title, *_plane(color, room, scale, below, left, paint, _marked(p, marks[0], marks[-1])), *(_legend(p, [one["name"] for one in lines], width, paint) if len(lines) > 1 else []), *more]
 
 
+def _close(apart: float, far: float) -> Callable[[float], str]:
+    """How to write numbers that lie this close together, so that they differ."""
+    places = max(0, 2 - math.floor(math.log10(apart)))
+    if places > 9 or far >= 1e12:
+        return lambda v: f"{v:.10g}" if far > 1e4 * apart else chart.num(v)
+    return lambda v: (s.rstrip("0").rstrip(".") if "." in (s := f"{v:,.{places}f}") else s)
+
+
+def _control(p: dict, width: int, paint: Callable) -> list[str]:
+    """The points in their order, each as far from the next. What lies outside is an x, so that it shows without colors too."""
+    out, high = [f"control chart of {p['y']} by {p['x']}"], HIGH if len(p["panels"]) == 1 else HIGH // 2
+    for one in p["panels"]:
+        bottom, top = one["ends"]
+        up = lambda v, n, bottom=bottom, top=top: max(0, min(n - 1, int((v - bottom) / (top - bottom) * n)))
+        lines = {k: up(one[k], high) for k in ("low", "center", "high")}
+        said = _close(one["high"] - one["low"], max(abs(bottom), abs(top)))
+        words = {lines[k]: said(one[k]) for k in lines}
+        for mark in plot.ticks(bottom, top, high // 2):  # numbers beside those of the limits, where there is room
+            if bottom <= mark <= top and not (row := up(mark, high)) + 1 in words and row not in words and row - 1 not in words:
+                words[row] = said(mark)
+        left = max(map(len, words.values())) + 1
+        room, last = width - left - 1, one["n"] - 1
+        color, under = {}, {(x, high - 1 - y): ("─", PLAIN) for k, y in lines.items() for x in range(0, room, 2 if k == "center" else 1)}
+        far = [q for q in one["points"] if q[2]]
+        for i, v, beyond in one["points"]:
+            if not beyond:  # on its side of the limits, however coarse the rows
+                y = up(v, 2 * high)
+                color[min(room - 1, int(i / last * room)), max(2 * lines["low"] + 1, min(2 * lines["high"], y)) if one["judged"] else y] = ALONE
+        for i, v, _ in far:
+            x, y = min(room - 1, int(i / last * room)), max(up(v, high), lines["high"] + 1) if v > one["center"] else min(up(v, high), lines["low"] - 1)
+            color.pop((x, 2 * y), None), color.pop((x, 2 * y + 1), None)
+            under[x, high - 1 - y] = ("x", APART)
+        tells = f"{one['out']:,} of {one['n']:,} outside" if one["judged"] else "too few points to judge"
+        head = paint(APART if one["out"] else "", cut(_plain(one["name"]), width - len(tells) - 2)) + paint(DIM, f"  {tells}") if p["group"] else "" if one["judged"] else paint(DIM, tells)
+        out += [*([""] if one is not p["panels"][0] else []), head] if head else []
+        out += [f"{words.get(high - 1 - i, ''):>{left - 1}} " + paint(PLAIN, "┤" if high - 1 - i in words else "│") + row for i, row in enumerate(_squares(color, room, 2 * high, paint, under))]
+        places = [(share, cut(_plain(said), 16)) for share, said in one["places"]]
+        out += _axis(places if sum(wide(said) + 3 for _, said in places) <= room else places[::2], room, left, paint)
+        if one["beyond"]:
+            out.append(paint(DIM, f"{one['beyond']:,} at the edge {'lies' if one['beyond'] == 1 else 'lie'} further out"))
+    out.append(paint(DIM, "lines: control limits and center"))
+    if any(one["out"] for one in p["panels"]):
+        key = paint(APART, "x") + paint(DIM, " outside")
+        out = [*out[:-1], out[-1] + "  " + key] if width >= 43 else [*out, key]
+    if p["left_out"]:
+        out.append(paint(DIM, f"{p['left_out']:,} more group{'s aren' if p['left_out'] > 1 else ' isn'}'t drawn"))
+    if p["left_outside"]:
+        out.append(paint(DIM, f"with points outside: {p['left_outside']:,} of them"))
+    return out
+
+
 def _scatter(p: dict, width: int, paint: Callable) -> list[str]:
     title, several, scale = f"{p['y']} by {p['x']}", len(p["names"]) > 1, _numbers(p["marks"])
     if several and _colorless(paint):
@@ -333,4 +384,4 @@ def _wafer(p: dict, width: int, paint: Callable) -> list[str]:
     return [title] + [r + ("   " + beside[i - first] if 0 <= i - first < len(beside) else "") for i, r in enumerate(rows)]
 
 
-PAINTERS = {"compare": _boxes, "wafer": _wafer, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}
+PAINTERS = {"control": _control, "compare": _boxes, "wafer": _wafer, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}

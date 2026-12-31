@@ -12,6 +12,7 @@ from . import chart, data, duck, spec
 FEW = 5  # with fewer readings each is drawn, for a box would claim more than they show
 GROUPS = 20  # boxes or bars; of more only the first and the last
 SPLIT = 6  # histograms, one for each group
+PANELS = 3  # control charts, one for each group
 SERIES = 5  # lines, or groups of points
 ACROSS, UP = 72, 28  # squares of a scatter plot
 DOTS = 100  # places for readings far from a box
@@ -23,7 +24,7 @@ def of(d: dict, table: data.Table, found: chart.Answer, ask: Callable, limits: d
     `limits`: low, target and high of y, drawn where they lie near the values."""
     if not found.table or d["chart"] not in KINDS:
         return None
-    if d["chart"] == "bar" or d.get("stat") in ("sum", "count"):
+    if d["chart"] in ("bar", "control") or d.get("stat") in ("sum", "count"):  # spec limits beside control limits would be taken for them
         limits = None
     elif d["chart"] == "line" and d.get("stat") in (None, "mean", "median") and any(r["n"] > 1 for r in found.rows):  # low and high are for single readings, and a mean inside them says little
         limits = {k: v for k, v in (limits or {}).items() if k == "target"}
@@ -172,4 +173,36 @@ def _scatter(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> 
             "squares": [[r["a"], r["b"], r["n"], at.get(r["g"], SERIES)] for r in rows], "beyond": ends["n"] - sum(r["n"] for r in rows)}  # column, row from below, points, the group with most of them
 
 
-KINDS = {"compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}
+def _short(place: str, first: str, last: str) -> str:
+    """A place on the axis, as short as it stays clear: of a time the day where the chart covers several, else the time of the day."""
+    if "." in place and place.replace(".", "").removeprefix("-").isdigit():
+        return chart.num(float(place))
+    if len(place) < 16 or place[4:5] + place[7:8] + place[13:14] != "--:":
+        return place
+    return place[:10] if first[:10] != last[:10] else place[11:16 if first[:16] != last[:16] else 19]
+
+
+def _control(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict | None:
+    from . import control
+    able = sorted((r for r in found.rows if r["sigma"]), key=lambda r: (-r["out"], r["g"]))
+    if not able:
+        return None
+    first = [r["g"] for r in able[:PANELS]]
+    rows = ask(f"SELECT g, CAST(x AS VARCHAR) place, v FROM {control.points_of(d, table)} WHERE g IN ({', '.join(map(duck.text, first))}) ORDER BY g, x")[0]
+    panels = []
+    for r in able[:PANELS]:
+        mine, places = [p for p in rows if p["g"] == r["g"]], 6 - math.floor(math.log10(r["high"] - r["low"]))
+        points = [[i, p["v"]] for i, p in enumerate(mine)]
+        if len(points) > 4 * PARTS:
+            points = _course(points, 0, len(points) - 1, PARTS)
+        low, high = reach(min(p["v"] for p in mine), max(p["v"] for p in mine), r["low"], r["high"])
+        for _ in range(12):  # settles on a free row of the smallest drawing, one of 7, beyond each limit
+            row = (high - low) / 6.5
+            low, high = min(low, r["low"] - row), max(high, r["high"] + row)
+        panels.append({"name": r["g"], "n": r["k"], "out": r["out"], "judged": r["judged"], "center": r["m"], "low": r["low"], "high": r["high"], "ends": [low, high], "beyond": sum(not low <= p["v"] <= high for p in mine),
+                       "points": [[i, round(v, places), int(r["judged"] and not r["low"] <= v <= r["high"])] for i, v in points],
+                       "places": [[i / 4, _short(mine[round(i * (len(mine) - 1) / 4)]["place"], mine[0]["place"], mine[-1]["place"])] for i in range(5)]})
+    return {"y": d["y"], "x": d["x"], "group": d.get("group"), "panels": panels, "left_out": len(found.rows) - len(panels), "left_outside": sum(r["out"] > 0 for r in able[PANELS:])}
+
+
+KINDS = {"control": _control, "compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}

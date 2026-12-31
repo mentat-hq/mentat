@@ -299,3 +299,71 @@ def test_low_and_high_are_not_drawn_on_a_course_of_means(tmp_path, duckdb):
     limits = {"low": 5, "target": 12, "high": 20}
     drawn = lambda **d: chart.answer(f, {"chart": "line", "x": "made", "y": "nm", **d}, tmp_path / "home", picture=True, limits=limits).plot.get("limits")
     assert drawn(per="day") == {"target": 12} and drawn() == limits and drawn(per="day", stat="max") == limits and drawn(per="day", stat="sum") is None
+
+
+def steady(n, wild=(), size=1.0, middle=50.0):
+    r = random.Random(4)
+    return [(f"2026-{1 + i // 28:02}-{1 + i % 28:02}", dict(wild).get(i, f"{r.gauss(middle, size):.4f}")) for i in range(n)]
+
+
+CONTROL = {"chart": "control", "x": "t", "y": "v"}
+
+
+def sides(lines):
+    """Of one plane: the rows of the limits, of the points inside and of the x."""
+    rows = [(line.split("│" if "│" in line else "┤", 1) + [""])[1] for line in lines if "│" in line or "┤" in line]
+    solid = [i for i, r in enumerate(rows) if "──" in r]
+    return solid, [i for i, r in enumerate(rows) if set(r) & set("▀▄█")], [i for i, r in enumerate(rows) if "x" in r]
+
+
+@pytest.mark.parametrize("color", [True, False])
+def test_a_control_chart_marks_what_lies_outside_without_red(drawn, color):
+    lines = drawn("t,v", steady(90, {31: 55.6, 55: 45.1}), color=color, **CONTROL)
+    (top, bottom), inside, outside = sides(plain(lines))
+    assert len(outside) == 2 and outside[0] < top < bottom < outside[1] and top <= min(inside) and max(inside) <= bottom
+    assert not any("91" in code.split(";") for code, _ in CODE.findall("\n".join(lines)))  # red is for spec limits
+    assert plain(lines)[-1] == "lines: control limits and center  x outside"
+
+
+def test_each_group_has_its_own_limits_and_the_ones_outside_come_first(drawn):
+    rows = [(f"T{g}", *row) for g in range(5) for row in steady(5000 if g == 4 else 40, {7: 58} if g in (1, 2) else {}, middle=50 + g)[:40 if g < 4 else 336]]
+    lines = plain(drawn("tool,t,v", rows, group="tool", **CONTROL))
+    heads = [line.split()[0] for line in lines if line.endswith(" outside") and " of " in line]
+    assert heads[:2] == ["T1", "T2"] and len(heads) == 3 and "2 more groups aren't drawn" in lines
+    assert sum(line.count("x") for line in lines if "│" in line or "┤" in line) >= 2
+
+
+def test_every_point_outside_is_drawn_in_the_small_planes_too(drawn):
+    r = random.Random(1)
+    for spots in ({20: 57.5, 30: 46.3}, {20: 54.2}, {20: 45.8}):
+        rows = [(g, f"2026-01-{1 + i % 28:02} {i // 28:02}:00", spots.get(i, f"{r.gauss(50, 1):.3f}") if g == "A" else f"{r.gauss(50, 1):.3f}") for g in "ABC" for i in range(50)]
+        panels = {p["name"]: p for p in (drawn("tool,t,v", rows, group="tool", **CONTROL), drawn.found.plot)[1]["panels"]}
+        for p in panels.values():
+            solid, _, outside = sides(plain(draw.paint(drawn.found.plot | {"panels": [p, p]}, 80).split("\n"))[:12])
+            assert len(solid) == 2 and bool(outside) == bool(p["out"]) and not set(outside) & set(solid)
+
+
+def test_few_points_are_drawn_where_they_lie_and_not_judged(drawn):
+    lines = plain(drawn("t,v", [(f"2026-01-0{1 + i}", v) for i, v in enumerate([0, .1, 0, .1, 0, .1, 0, .1, 10])], **CONTROL))
+    (top, _), points, outside = sides(lines)
+    assert "too few points to judge" in lines and not outside and min(points) < top
+
+
+@pytest.mark.parametrize("middle, size", [(101325, .02), (775, .006), (1e-7, 1e-9), (3e8, 1e6), (0, 1)])
+def test_the_numbers_beside_the_limits_differ(drawn, middle, size):
+    r = random.Random(2)
+    lines = plain(drawn("t,v", [(f"2026-01-{1 + i}" if i > 8 else f"2026-01-0{1 + i}", repr(r.gauss(middle, size))) for i in range(28)], **CONTROL))
+    said = [line.split("┤")[0].strip() for line in lines if "┤" in line]
+    assert len(said) >= 3 and len(set(said)) == len(said)
+
+
+def test_long_names_and_far_points_keep_a_control_chart_in_its_window(drawn):
+    rows = [("T" * 55 + g, *row) for g in "ABCD" for row in steady(30, {9: 1e6})]
+    lines = plain(drawn("tool,t,v", rows, group="tool", **CONTROL))  # drawn() looks at the widths
+    assert "1 at the edge lies further out" in lines and "with points outside: 1 of them" in lines
+
+
+@pytest.mark.parametrize("first, last, said", [("2026-01-01 00:00:00", "2026-03-01 00:00:00", "2026-01-01"), ("2026-01-01 06:00:00", "2026-01-01 09:00:00", "06:00"),
+                                               ("2026-01-01 06:00:01", "2026-01-01 06:00:40", "06:00:01"), ("1.4285714285714286", "9.5", "1.429"), ("2026", "2030", "2026"), ("lot.7", "lot.9", "lot.7")])
+def test_a_place_is_as_short_as_it_stays_clear(first, last, said):
+    assert plot._short(first, first, last) == said
