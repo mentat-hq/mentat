@@ -2,14 +2,15 @@
   "name": "approval-remembered",
   "sandbox": true,
   "userSettings": {"mentat.allowCommands": []},
-  "about": "Approval card (node -e: inline python would run unasked in the read-only sandbox) with 'This chat' remembers the command prefix so the second run executes without asking again.",
+  "files": {"say.js": "console.log(process.argv[2])\n"},
+  "about": "Approval card (a script: inline code asks each time) with 'This chat' remembers the program so its second run executes without asking again.",
   "model": {
     "model": "fake:1b",
     "turns": [
       {
         "when": "first run",
         "steps": [
-          {"tool": {"name": "run_command", "arguments": {"command": "node -e \"console.log('one')\""}}}
+          {"tool": {"name": "run_command", "arguments": {"command": "node say.js one"}}}
         ]
       },
       {
@@ -20,7 +21,7 @@
       {
         "when": "second run",
         "steps": [
-          {"tool": {"name": "run_command", "arguments": {"command": "node -e \"console.log('two')\""}}}
+          {"tool": {"name": "run_command", "arguments": {"command": "node say.js two"}}}
         ]
       },
       {
