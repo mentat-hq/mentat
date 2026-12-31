@@ -157,3 +157,15 @@ def test_the_order_of_things():
     assert ids(change(BIG, {"do": "move", "at": "pages/yield", "after": "tools"})) == ["process", "tools", "yield", "lots", "thickness", "newest"]
     assert [s["id"] for s in change(BIG, put("filters/p", {"table": "all", "column": "pressure", "as": "range"}, after=None))["filters"]][0] == "p"
     assert meaning(change(BIG, {"do": "move", "at": "filters/temp", "after": None})) == meaning(BIG)
+
+
+def test_a_list_that_lays_out_the_page_of_its_new_chart_itself():
+    chart, row = put("charts/slow", PRESSURE), ["pressure_spread", "slow"]
+    page = next(p for p in BIG["pages"] if p["id"] == "process")
+    whole = put("pages/process", page | {"rows": [row, ["nm_by_tool", "nm_by_site", "wait"], ["temp_by_tool"]]})
+    for rows in (put("pages/process/rows", whole["to"]["rows"]), whole):
+        for changes in ([chart, rows], [rows, chart]):
+            new = change(BIG, changes)
+            assert [p["id"] for p in new["pages"] if any("slow" in r for r in p["rows"])] == ["process"]
+    titled = change(BIG, [chart, put("pages/process/title", "slow")])  # a title is no place
+    assert "slow" in titled["pages"][-1]["rows"][-1]
