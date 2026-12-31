@@ -138,7 +138,8 @@ def writes(cursor, user: str, role: str, database: str) -> bool:
             right, on, what = (str(row[at[c]]) for c in ("privilege", "granted_on", "name"))
             on = on.replace("_", " ")
             if on in ("ROLE", "DATABASE ROLE"):
-                if right == "USAGE" and who[0] != "USER":
+                # a database role holds rights in its own database only, and PUBLIC has a dozen in SNOWFLAKE that take 13 s to look through
+                if right == "USAGE" and who[0] != "USER" and (on == "ROLE" or parts(what)[:1] == [database]):
                     left.append((on, ".".join(map(quoted, parts(what) if on != "ROLE" else [what.strip('"')]))))
             elif right == "MANAGE GRANTS" or parts(what)[:1] == [database] and (right not in HARMLESS or on == "PROCEDURE"):
                 return True

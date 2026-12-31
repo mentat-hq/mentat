@@ -43,7 +43,7 @@ from .sqlserver import TIMEOUT, Said, Table, beside, checked, too_long
 _PACKAGES = Path(__file__).with_name("snowflake.lock")
 _HELPER = Path(__file__).with_name("snowdriver.py")
 ANSWERS, SIGN_IN, STOPS = 40, 180, 5  # seconds for Snowflake to answer, with a slow password store, for the person to sign in on the page, and for a query to stop
-DOWNLOADS, MEMORY, PIECE = 4, 192, 48  # pieces fetched at once, up to 10, and megabytes: of those together, and of one unpacked (Snowflake's least)
+DOWNLOADS, MEMORY, PIECE = 8, 192, 48  # pieces fetched at once, up to 10 (on a real account 8 beat 4 and 10), and megabytes: of those together, and of one unpacked (Snowflake's least)
 # Tried against a stand-in: at most 459 MB for 20 million rows, also after stopped queries, and for 40,000 rows of 5,000 columns. Each 25,000 more of
 # those wide rows need 50 MB more, because Parquet keeps a list of every piece of every column until the file ends
 _ENDED = {390104, 390110, 390111, 390112, 390114, 390195}  # Snowflake's numbers for a sign-in that is over
