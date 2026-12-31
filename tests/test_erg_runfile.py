@@ -229,3 +229,29 @@ def test_the_page_opens_once_and_only_in_a_terminal(server, tmp_path, monkeypatc
     with pytest.raises(ValueError, match="already open once"):  # a second table, which snowflake.read turns into words
         asks[-1]("https://acme.example/sign-in")
     assert len(opened) == 1
+
+
+def test_kept_rows_tell_input_types_apart(tmp_path, duckdb, monkeypatch):
+    asked = []
+
+    def read(address, login, sql, to, *, inputs, page, timeout, stopped, say):
+        query, values = bind(sql, inputs)
+        asked.append((query, values))
+        say(0, None), say(0, 1)
+        for kind, text in values:
+            query = query.replace("?", f"DATE {duck.text(text)}" if kind == "date" else duck.text(text), 1)
+        duck.query(f"COPY ({query}) TO {duck.text(to)} (FORMAT parquet)", write=to)
+        n = duck.query(f"SELECT count(*) n FROM read_parquet({duck.file(to)})", [to])[0][0]["n"]
+        say(n, 1)
+        return Table(to, {}, n, "FAB", False)
+    monkeypatch.setattr(snowflake, "read", read)
+    monkeypatch.setattr(snowflake, "install", lambda say: None)
+    f_text = {"mentat": 1, "id": "aaaaaaaaaa", "version": 1, "name": "Text", "inputs": [{"name": "d", "ask": "D", "type": "text", "start": "2026-02-01"}],
+              "tables": {"r": {"from": {"database": NAME, "sql": ["SELECT {d} AS v"]}, "expect": {"v": {"kind": "category"}}}}, "charts": {}}
+    f_date = {"mentat": 1, "id": "bbbbbbbbbb", "version": 1, "name": "Date", "inputs": [{"name": "d", "ask": "D", "type": "date", "start": "2026-02-01"}],
+              "tables": {"r": {"from": {"database": NAME, "sql": ["SELECT {d} AS v"]}, "expect": {"v": {"kind": "time"}}}}, "charts": {}}
+    runner = run.Run(tmp_path, tmp_path / "home", ways=fetched.Ways(lambda address: snowflake.Login("QC")))
+    out_text, out_date = runner.go(f_text), runner.go(f_date)
+    again = runner.go(f_date)
+    assert not out_text.wrong and out_text.tables["r"].columns["v"].kind == "category"
+    assert not out_date.wrong and out_date.tables["r"].columns["v"].kind == "time" and len(asked) == 2 and again.tables["r"].read == out_date.tables["r"].read

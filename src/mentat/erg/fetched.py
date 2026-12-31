@@ -80,9 +80,9 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
     inputs = {n: datetime.date.fromisoformat(v) if plan.inputs[n][0] == "time" else v for n, v in inputs.items()}
     sql, address, ways = MARK.sub(r"@\1", text), Address(SNOWFLAKE, host, name), run.ways
     try:
-        bind(sql, inputs)  # whether it only reads, before anybody is asked to sign in
+        _, bound = bind(sql, inputs)  # whether it only reads, before anybody is asked to sign in
         login = ways.sign_in(address)
-        version = json.dumps([FORMAT, address.name, login.user, login.role, login.schema, sql, inputs], default=str)
+        version = json.dumps([FORMAT, address.name, login.user, login.role, login.schema, sql, bound])
         anew = version not in run.fetched and (ways.again or bool(_CLOCK & {word for *_, word in one(sql)[1]}))  # once a run, also for two tables
         run.fetched.add(version)
         began = time.time()

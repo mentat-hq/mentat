@@ -13,6 +13,7 @@ import unicodedata
 import zoneinfo
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 
 from . import chart, columns, data, duck, fetched, spec
@@ -23,7 +24,7 @@ from .steps import STOP, ZONED, Steps, clock, view
 FORMAT = 1  # of the kept tables: a higher one works all of them out again, as after a change to steps.py, formula.py or spec.rows
 VERSIONS = 8  # of a table that stay, so that undoing a few changes costs nothing
 DRAWN = 500  # charts that a Run remembers
-_STOPPED = re.compile(rf"{STOP} ([a-z0-9_]+) ([0-9]+)")
+_STOPPED = re.compile(rf"{STOP} ([a-z0-9_]+) ([0-9]+)(?: ([a-z]+))?")
 _OFFSET = re.compile(r"UTC(?:([-+])(\d\d):(\d\d))?")
 _SAY = {"number": "a number", "time": "a time", "category": "a text", "text": "a text"}
 
@@ -143,7 +144,7 @@ def _expected(at: str, t: dict, name: str, got: data.Table, zone: str, ask: Call
 def _as(e: dict, about: columns.Column, x: str, rows: int, zone: str) -> str:
     """The column x as what the file expects, or ValueError with what it is instead."""
     kind = "category" if about.kind == "text" else about.kind
-    whole = about.whole and all(abs(float(v or 0)) < 2**63 for v in (about.low, about.high)) if kind == "number" else False
+    whole = about.whole and all(-2**63 <= Decimal(v or 0) < 2**63 for v in (about.low, about.high)) if kind == "number" else False
     if about.empty == rows:
         return f"CAST(NULL AS {'DOUBLE' if e['kind'] == 'number' else 'VARCHAR' if e['kind'] == 'category' else 'TIMESTAMP WITH TIME ZONE' if 'zone' in e else 'TIMESTAMP'})"
     if e["kind"] == "category" and kind == "number" and whole:  # lot 1207 is a name
@@ -249,7 +250,7 @@ class Run:
             except duck.DataError as e:
                 if not (m := _STOPPED.search(str(e))):
                     raise
-                raise Bad(f"{at}/steps/{m[1]}", plan.stopped(n, m[1], int(m[2]))) from None
+                raise Bad(f"{at}/steps/{m[1]}", plan.stopped(n, m[1], int(m[2]), m[3] or "")) from None
             said += [s for rows in found for row in rows if "step" in row and (s := plan.told(n, row))]
             return _about(f, n, plan, to, before, ask) | {"said": said, "read": when}
         out.tables[n] = data.once(keys[n], f"{f['id']}/{n}", make, self.home, self.stopped, self.say, fetched.VERSIONS if any("database" in f["tables"][x]["from"] for x in _from(f, n)) else VERSIONS)
@@ -263,13 +264,13 @@ class Run:
         out.under[n] = _under(f, n, plan, out.tables, shown)
         if "where" in d:
             d["where"] = [[k, op, v] for k, op, of in d["where"] if (v := plan.filled(of)) is not None]
-        limit = f.get("limits", {}).get(name, {}).get(d.get("y"), {})
+        limits = f.get("limits", {}).get(name, {})
         if not table.rows:
             raise duck.DataError(f"no row is left in {name}.")
-        key = _digest([keys[name], d, limit, picture])
+        key = _digest([keys[name], d, limits if d.get("chart") == "why" and not d.get("y") else limits.get(d.get("y"), {}), picture])
         if key not in self.kept:
-            found = chart.answer(table, d, self.home, self.stopped, self.say, picture=picture, limits=limit)
-            if limit:
+            found = chart.answer(table, d, self.home, self.stopped, self.say, picture=picture, limits=limits.get(d.get("y"), {}))
+            if limit := limits.get(d.get("y"), {}):  # why without y picks its y inside answer()
                 found.more.append(self._outside(table, d, limit))
             out.drawn.append(n)
             self.kept[key] = found
