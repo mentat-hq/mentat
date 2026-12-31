@@ -19,6 +19,19 @@ search, `/wafer` and `mentat chart` take one like a CSV.
 - **Scripts are text.** Nothing runs them. Passwords and keys are taken out first (`src/mentat/erg/scrub.py`), and a script that can't be
   made safe is left out with a note. The `.jmp` file itself is never changed.
 
+## What a script does
+
+`src/mentat/erg/jslread.py` reads a JMP script (a `.jsl` file, or one inside a `.jmp`) without running it: `read(text)`. Nothing in mentat calls it yet.
+
+- **Finds:** the query, the database it goes to (SQL Server and Snowflake connection texts, or the name of an ODBC source), and what the script asks in its windows. The names are those of the mentat file.
+- **Inputs:** what a person types or picks stands in the query as `{name}`, to be bound later. A day counted from today becomes an input too.
+- **Asks instead of guessing** (`open`): for example which server is behind an ODBC source, or a piece of a query that is only made while the script runs.
+- **Lists what it didn't understand** (`unread`), with line and reason. A variable set there counts as unknown from then on.
+- **Passwords** go first (`scrub.py`), and who signs in is told apart (`sign_in`), never as a part of the analysis.
+- **Common commands only.** The line numbers count in the text without passwords, so they can be off below a longer comment that held one.
+
+## How this was made
+
 JMP has not published the format. The reader builds on what others found out, all under the MIT license: readjmp, JMPReader.jl, JMPReader and
 jmpread. Their notices are in `THIRD_PARTY_NOTICES.md`. No JMP was used to make or test it: the tests make their own files, byte by byte.
 JMP is a trademark of JMP Statistical Discovery LLC, which has nothing to do with mentat.
