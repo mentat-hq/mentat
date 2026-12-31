@@ -1,26 +1,72 @@
-"""Snowflake's own driver for Python, no ODBC: a few pinned packages, each checked against its sha256 in snowflake.lock.
+"""Rows from Snowflake into a Parquet file, by one SELECT. The rules are those of sqlserver.py: mentat asks itself, beside the sandbox (sietch.py),
+no script sees the sign-in, and `Table.writes` says when the role could change something.
 
+Three ways to sign in. In the browser on Snowflake's own page, or on the company's (`company`), which needs a setting of the account to be remembered.
+Or with a key file. A page opens only if the caller gives `page`, at most once per call, and never by itself again: whoever calls passes it only right
+after the person asked for it. What the browser sign-in leaves is kept by keep.py, not in the driver's own file.
+
+The driver is Snowflake's own for Python, no ODBC, and runs as a program of its own (snowdriver.py). That one stays signed in until mentat ends or
+four hours pass without a query, so that a company whose sign-ins aren't remembered asks once, not for each query. It takes one query at a time.
+
+The driver is a few pinned packages, each checked against its sha256 in snowflake.lock.
 They are fetched with uv the first time somebody asks Snowflake, about 85 MB (250 MB on disk), into ~/.local/share/mentat/engine/snowflake/, apart from
 mentat's own packages. A computer without internet gets that folder copied over.
 To move to newer ones, write the lines `snowflake-connector-python` and `pyarrow` into a file and run
 `uv pip compile FILE --universal --python-version 3.11 --generate-hashes --no-header --no-annotate -o src/mentat/erg/snowflake.lock`, then the tests."""
 from __future__ import annotations
 
+import atexit
+import contextlib
+import errno
 import hashlib
+import json
+import math
+import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
-from collections.abc import Callable
+import threading
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import engine, offline, release
-from . import duck
-from .address import without_password
+from .. import engine, offline, release, starter
+from . import duck, keep
+from .address import SNOWFLAKE, Address, without_password
 from .readonly import ReadError
+from .snowonly import bind
+from .sqlserver import TIMEOUT, Said, Table, beside, checked, too_long
 
 _PACKAGES = Path(__file__).with_name("snowflake.lock")
+_HELPER = Path(__file__).with_name("snowdriver.py")
+ANSWERS, SIGN_IN, STOPS = 40, 180, 5  # seconds for Snowflake to answer, with a slow password store, for the person to sign in on the page, and for a query to stop
+DOWNLOADS, MEMORY, PIECE = 4, 192, 48  # pieces fetched at once, up to 10, and megabytes: of those together, and of one unpacked (Snowflake's least)
+# Tried against a stand-in: at most 459 MB for 20 million rows, also after stopped queries, and for 40,000 rows of 5,000 columns. Each 25,000 more of
+# those wide rows need 50 MB more, because Parquet keeps a list of every piece of every column until the file ends
+_ENDED = {390104, 390110, 390111, 390112, 390114, 390195}  # Snowflake's numbers for a sign-in that is over
 _STARTS = "import sys; sys.path.insert(0, sys.argv[1]); import pyarrow.parquet, snowflake.connector"
+
+
+@dataclass(frozen=True)
+class Login:
+    user: str  # without it the driver can't remember a sign-in, and opens a page each time
+    role: str = ""  # "": the user's usual one. Never the others beside it
+    warehouse: str = ""  # "": the user's usual one. Who has none gets the one used before
+    schema: str = ""  # "": the database's PUBLIC
+    company: bool = False
+    key_file: str = ""
+    key_password: str = field(default="", repr=False)
+
+
+class PageNeeded(ReadError):
+    """No sign-in is remembered, or it no longer counts. The person can sign in on a page: call again with `page`."""
+
+
+class _Over(Exception):
+    """This sign-in has ended, or another chat has a newer one. Once more, from the start."""
 
 
 def folder() -> Path:
@@ -65,3 +111,246 @@ def _run(what: str, *command: str | Path) -> None:
             return
         why = " ".join(without_password(re.sub(r"//[^/\s]*@", "//", done.stderr))[0].split())[-300:]  # it names the address of the source, which can hold a password
     raise ReadError(f"Snowflake's driver {what}: {why}")
+
+
+def read(address: Address, login: Login, sql: str, to: Path, *, inputs: Mapping | None = None, page: Callable[[str], None] | None = None, timeout: float = TIMEOUT,
+         stopped: Callable[[], bool] = lambda: False, say: Callable[[int], None] = lambda rows: None) -> Table:
+    """Writes the rows to `to` as Parquet and says what they are and who read them. `to` is there only if all of them came. `inputs`: inputs.py.
+    `page` shows the person an address to sign in at, such as `opens` below, and raises ValueError where it can't."""
+    query, values = bind(sql, inputs)
+    if address.kind != SNOWFLAKE:
+        raise ReadError(f"{address.name} is no Snowflake database.")
+    if not login.user:
+        raise ReadError("Which user name do you have in Snowflake? Without it you would have to sign in each time.")
+    install()
+    question = {"sql": query, "values": values, "database": address.database, "schema": login.schema, "warehouse": login.warehouse, "timeout": math.ceil(timeout), "downloads": DOWNLOADS, "waiting": MEMORY}
+    with _lock:
+        helper = _helpers.setdefault((address.host.lower(), login.user, login.role, login.company, login.key_file, login.key_password), _Helper(address, login))
+    while not helper.free.acquire(timeout=0.2):  # another chat's query
+        if stopped():
+            raise ReadError("stopped")
+    part, talk = None, _Talk(address, login, page, say)
+    try:
+        for last in (False, True):
+            part, handle = beside(to)
+            try:
+                helper.ask(question, handle, talk, timeout, stopped)
+                break
+            except _Over:
+                helper.end()
+                if last:
+                    raise PageNeeded(f"The sign-in of {login.user} at Snowflake has ended.") from None
+            finally:
+                os.close(handle)
+        os.replace(part, to)
+        return Table(to, talk.columns, talk.rows, talk.database, talk.writes, talk.account, talk.spent)
+    except OSError as e:
+        failed = f"The rows of {address.host} can't be read: {e.strerror}."
+    except Said as e:
+        failed = _plain(e, address, login)
+    finally:
+        if part:
+            part.unlink(missing_ok=True)
+        helper.free.release()
+    raise ReadError(failed)
+
+
+def opens(show: Callable[[str], None]) -> Callable[[str], None]:
+    """A `page` for `read`: the person's browser, or the address as text for `show` where none opens. It has to be opened on this computer, where the answer
+    comes back to. It holds the account and the user name, so it is only for the person to see and never for a log or a saved chat."""
+    def page(url: str) -> None:
+        try:
+            starter.open_link(url)
+        except (ValueError, OSError):
+            show(url)
+    return page
+
+
+class _Helper:
+    """snowdriver.py, signed in as one person with one role at one account."""
+
+    def __init__(self, address: Address, login: Login):
+        self.free, self.writing, self.p, self.files, self.signed, self.number = threading.Lock(), threading.Lock(), None, None, False, 0
+        self.connect = {"account": address.host, "user": login.user, "secondary_roles": "NONE", "application": "mentat", "login_timeout": ANSWERS + SIGN_IN,
+                        "authenticator": "SNOWFLAKE_JWT" if login.key_file else "EXTERNALBROWSER" if login.company else "OAUTH_AUTHORIZATION_CODE",
+                        "client_store_temporary_credential": not login.key_file,
+                        "session_parameters": {"ABORT_DETACHED_QUERY": True, "MULTI_STATEMENT_COUNT": 1, "CLIENT_TELEMETRY_ENABLED": False, "CLIENT_RESULT_CHUNK_SIZE": PIECE},
+                        **{k: v for k, v in (("role", login.role), ("private_key_file", login.key_file), ("private_key_password", login.key_password)) if v}}
+
+    def start(self) -> None:
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("SNOWFLAKE_", "SF_"))}  # settings that no one sees here
+        env |= {"ARROW_DEFAULT_MEMORY_POOL": "system", "MALLOC_ARENA_MAX": "2"}  # gives back what an earlier query held
+        self.files, theirs = socket.socketpair()
+        with theirs:  # a session of its own, so that Ctrl+C in the terminal doesn't end the sign-in
+            self.p = subprocess.Popen([sys.executable, "-I", "-S", str(_HELPER), str(theirs.fileno())], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd="/",
+                                      env=env, encoding="utf-8", pass_fds=[theirs.fileno()], start_new_session=True)
+        self.tell({"driver": str(folder()), "connect": self.connect})
+
+    def tell(self, what: dict) -> None:
+        with contextlib.suppress(OSError, ValueError, AttributeError), self.writing:  # it has ended: what it said is why
+            self.p.stdin.write(json.dumps(what) + "\n")
+            self.p.stdin.flush()
+
+    def end(self) -> None:
+        """It stops the query, signs off and goes when its input ends."""
+        p, self.p, self.signed = self.p, None, False
+        if not p:
+            return
+        with contextlib.suppress(OSError):
+            p.stdin.close()
+        try:
+            p.wait(STOPS + 3)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+        p.stdout.close()
+        self.files.close()
+
+    def ask(self, question: dict, handle: int, talk: _Talk, timeout: float, stopped: Callable[[], bool]) -> None:
+        """One query. A stop keeps the sign-in, unless the helper doesn't answer to it."""
+        if self.p and self.p.poll() is not None:
+            self.end()
+        if not self.p:
+            self.start()
+        old, p, done, why = self.signed, self.p, threading.Event(), []
+        number = self.number = self.number + 1
+        talk.begins()
+
+        def watch() -> None:
+            while not done.wait(0.2):
+                most, late = (timeout, too_long(timeout)) if talk.database else (SIGN_IN, f"Nobody signed in to {talk.address.host} within {SIGN_IN // 60} minutes.") if talk.opened else (
+                    ANSWERS, f"{talk.address.host} doesn't answer. Check the VPN or the address.")
+                if (now := stopped()) or time.monotonic() - talk.since > most:
+                    why.append("stopped" if now else late)
+                    self.tell({"stop": number})
+                    if not (old or talk.database) or not done.wait(STOPS):
+                        p.kill()
+                    return
+        threading.Thread(target=watch, daemon=True).start()
+        try:
+            with contextlib.suppress(OSError):
+                socket.send_fds(self.files, [b"f"], [handle])
+            self.tell({"number": number, **question})
+            for line in p.stdout:
+                if (answer := talk.hear(json.loads(line))) is not None:
+                    self.tell({"answer": answer})
+                if talk.rows is not None:
+                    break
+            else:
+                if old and not talk.database:  # it went by itself since the last query
+                    raise _Over
+                raise ReadError(f"Snowflake's driver broke off (code {p.wait()}).")
+        except json.JSONDecodeError:  # a line cut off by the kill
+            raise ReadError(why[0] if why else "Snowflake's driver broke off.") from None
+        except Said as e:
+            if why:
+                raise ReadError(why[0]) from None
+            raise (_Over() if old and e.number in _ENDED else e) from None
+        except (ReadError, _Over):
+            if why:
+                raise ReadError(why[0]) from None
+            raise
+        finally:
+            done.set()
+            self.signed = self.signed or talk.signed
+            if not (self.signed and talk.over) or p.poll() is not None:  # one that is left in the middle of a question would answer the next with it
+                self.end()
+        if why:
+            raise ReadError(why[0])
+
+
+_helpers: dict[tuple, _Helper] = {}
+_lock = threading.Lock()
+
+
+@atexit.register
+def sign_off() -> None:
+    """Every sign-in that is still open ends. Nobody waits for it: the helpers sign off by themselves when their input closes."""
+    for helper in _helpers.values():
+        if helper.p:
+            with contextlib.suppress(OSError):
+                helper.p.stdin.close()
+
+
+class _Talk:
+    """What the helper says about one call of `read`, and mentat's answers."""
+
+    def __init__(self, address: Address, login: Login, page: Callable[[str], None] | None, say: Callable[[int], None]):
+        self.address, self.login, self.page, self.say, self.found, self.dropped = address, login, page, say, {}, {}
+        self.begins()
+
+    def begins(self) -> None:
+        self.refused, self.opened, self.over, self.signed = None, False, False, False
+        self.since, self.database, self.account, self.columns, self.rows, self.writes, self.spent = time.monotonic(), "", "", {}, None, True, {}
+
+    def hear(self, said: dict):
+        """An answer for the helper, or None if it waits for none."""
+        self.over, self.signed = said["is"] in ("done", "error"), self.signed or said["is"] == "in" or said.get("signed", False)
+        match said["is"]:
+            case "ask":
+                return self._ask(said)
+            case "in":
+                self.since, self.database, self.account = time.monotonic(), said["database"], said["account"]
+            case "rows":
+                self.say(said["rows"])
+            case "done":
+                self.rows, self.writes, self.spent = said["rows"], said["writes"], said["spent"]
+            case "error":
+                raise self.refused or Said(said["said"], said["number"])
+        return None
+
+    def _ask(self, said: dict):
+        name = f"snowflake {self.address.host.lower()} {said.get('name', '')}"
+        match said["what"]:
+            case "columns":
+                try:
+                    self.columns = checked([(name, kind, 0, "") for name, kind in said["columns"]])
+                except ReadError as e:
+                    self.refused = e
+                    return False
+            case "find":
+                self.found[name] = keep.find(name) or ""
+                return self.found[name]
+            case "put":
+                self.found[name] = said["secret"]
+                keep.put(name, said["secret"])
+            case "drop":
+                if secret := self.found.pop(name, ""):
+                    self.dropped[name] = secret
+                    keep.drop(name, secret)
+            case "page":
+                return self._page(said["url"])
+        return True
+
+    def _page(self, url: str) -> bool:
+        if any((new := keep.find(name)) and new != old for name, old in self.dropped.items()):
+            self.dropped, self.refused = {}, _Over()  # somebody signed in meanwhile, in another chat or window
+            return False
+        try:
+            if not self.page:
+                raise PageNeeded(f"Snowflake wants {self.login.user} to sign in in the browser.")
+            page, self.page = self.page, None  # once, whatever happens
+            page(url)
+            self.since, self.opened = time.monotonic(), True
+        except (PageNeeded, ValueError) as e:
+            self.refused = e if isinstance(e, PageNeeded) else ReadError(f"The page to sign in to Snowflake can't be opened: {e}.")
+            return False
+        return True
+
+
+def _plain(e: Said, address: Address, login: Login) -> str:
+    """An error of the server or the driver in words for the person."""
+    said = re.sub(r"https?://\S+", "(an address)", " ".join(str(e).split()))
+    name = (re.findall(r"'([^']*)'", said) or [""])[0]
+    return {-errno.ENOSPC: "There is no space left on this computer for the rows.",
+            -errno.EDQUOT: "There is no space left on this computer for the rows.",
+            390100: f"{address.host} refuses {login.user}.",
+            390144: f"{address.host} refuses this key for {login.user}. Its public half has to be set for this user.",
+            390189: f"{login.user} may not use the role {login.role}, or it doesn't exist.",
+            606: "Snowflake needs a warehouse to run a query, and none is set. Which one may you use?",
+            904: f"There is no column {name}." if name else "",
+            2003: f"There is no table {name}, or this role may not read it." if name else "",
+            2043: f"{login.user} can't open {address.database}{f', its schema {login.schema}' if login.schema else ''}{f' or the warehouse {login.warehouse}' if login.warehouse else ''}: "
+                  "it doesn't exist, or this role may not use it.",
+            630: "The query took too long, and Snowflake stopped it.",
+            }.get(e.number) or f"Snowflake says: {said[:300]}"
