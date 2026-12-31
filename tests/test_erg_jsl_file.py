@@ -57,6 +57,21 @@ def test_a_menu_becomes_one_file_for_each_button():
     assert len(said) == 2 and "lots.jsl: " in said[0] and said[1] == "gone.jsl isn't there, which the button C Gone starts."
 
 
+def test_a_menu_in_one_script_becomes_one_file_for_each_button(monkeypatch):
+    script = ('dt = Open( "lots.csv" ); New Window( "Fab", Text Box( "Least" ), low = Number Edit Box( 5 ), Button Box( "Thin", dt << Oneway( Y( :nm ), X( :tool ) ) ), '
+              'Button Box( "Lots", n = low << Get; dt << Select Where( :nm < n ); dt << Delete Rows; dt << Oneway( Y( :nm ), X( :lot ) ) ), Button Box( "More", Include( "more.jsl" ) ) );')
+    out, said = convert_menu("fab.jsl", {"fab.jsl": script, "more.jsl": 'b = Open( "b.csv" ); b << Distribution( Column( :a ) );'})
+    assert list(out) == ["fab.jsl", "fab.jsl: Thin", "fab.jsl: Lots", "more.jsl"] and not said
+    files = {k: m.file for k, m in out.items() if m.file}
+    assert [(f["name"], f["menu"]) for f in files.values()] == [("Thin", "Fab"), ("Lots", "Fab"), ("More", "Fab")] and "steps" not in files["fab.jsl: Thin"]["tables"]["lots"]
+    assert files["fab.jsl: Lots"]["inputs"][0]["ask"] == "Least" and len(files["fab.jsl: Lots"]["charts"]) == 1
+    alone = script.split(', Button Box( "More"')[0] + " );"
+    assert convert(alone, "fab.jsl").left_out == ["The script only starts others"] and len(convert_menu("fab.jsl", {"fab.jsl": alone})[0]) == 3
+    monkeypatch.setattr("mentat.erg.jslfile.MOST_LETTERS", len(script) + 1)
+    big, said = convert_menu("fab.jsl", {"fab.jsl": script})
+    assert len(big) == 1 and "too large" in said[0] and "Thin" in said[0]
+
+
 def test_snowflake_gets_the_schema_of_the_connection():
     out = made(SNOW.replace("QUERY", "SELECT tool, nm FROM lots"))
     assert out.file["tables"]["lots"] == {"from": {"database": "snowflake/acme-plant1/plant", "sql": ["SELECT tool, nm FROM RAW.lots"]},
@@ -203,7 +218,7 @@ def test_a_file_that_is_picked_has_to_be_named():
 
 @pytest.mark.parametrize(("box", "start", "asks"), [("Number Edit Box()", 0, True), ("Number Edit Box( 5 )", 5, False), ("Text Edit Box()", "", False)])
 def test_what_an_input_starts_with(box, start, asks):
-    out = made(f'New Window( "W", Text Box( "Limit" ), b = {box}, Button Box( "Run", n = b << Get; m = b << Get Text ) );\n' + OPEN + f'dt << New Column( "x", Formula( Match( {"n" if "Number" in box else "m"}, :a, 1, 0 ) ) );')
+    out = made(f'New Window( "W", <<Modal, Text Box( "Limit" ), b = {box}, Button Box( "Run", n = b << Get; m = b << Get Text ) );\n' + OPEN + f'dt << New Column( "x", Formula( Match( {"n" if "Number" in box else "m"}, :a, 1, 0 ) ) );')
     assert out.file["inputs"][0]["start"] == start and bool(out.open) == asks
 
 

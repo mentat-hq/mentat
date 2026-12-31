@@ -21,6 +21,7 @@ from .jslread import Found, JslError, read, stored
 from .scrub import clean
 
 SENTENCES = 480  # of left_out in the file. Made has them all
+MOST_FILES, MOST_LETTERS = 200, 2_000_000  # of one menu: its analyses, and what is read for them, since each reads its whole script
 _WORDS = {"number": "a number", "category": "a text", "time": "a date or time"}
 
 
@@ -34,14 +35,15 @@ class Made:
     found: Found = field(default_factory=Found)  # with `sign_in` and `sources`, for the sign-in card
 
 
-def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None) -> Made:
+def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None,
+            press: tuple[int, ...] = ()) -> Made:
     """`script` is a .jsl file's text, or one script of the .jmp called `file`. `places` answers `needs`: a database (as address.py names it, or any
-    address that it reads) or a file's name. `kinds` answers whether a column is a number, category or time. Raises JslError if it can't be read."""
+    address that it reads) or a file's name. `kinds` answers whether a column is a number, category or time. `press`: one of the analyses in `found.menu`. Raises JslError if it can't be read."""
     file = file_name(file)
     if re.search("[\ud800-\udfff]", script):
         raise JslError("The script holds a character that isn't one. Save it as UTF-8 again.")
     of_table = file.lower().endswith(".jmp")
-    own, found = stored(script, file, kinds) if of_table else ("", read(script, told=kinds))
+    own, found = stored(script, file, kinds, press) if of_table else ("", read(script, told=kinds, press=press))
     made = Made(found=found)
     f = {"mentat": analysis.FORMAT, "id": "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(10)), "version": 1,
          "name": _line(name or own or ("" if MARK.search(found.title) else found.title) or re.sub(r"\.\w+$", "", file) or "Analysis"), **({"menu": _line(menu)} if menu else {}),
@@ -53,25 +55,32 @@ def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapp
 
 def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None) -> tuple[dict[str, Made], list[str]]:
     """The script `start` and all that its buttons start, each as a file of its own that stands under the menu's title. `scripts`: text by file name.
-    Beside them what was missing or can't be read."""
-    texts, out, said, waiting = {f.lower(): (f, text) for f, text in scripts.items()}, {}, [], [(start, "", "")]
-    seen = set()
+    By the script's name, with the button's behind it where it is a part of that script. Beside them what was missing or can't be read."""
+    texts, out, said, waiting = {f.lower(): (f, text) for f, text in scripts.items()}, {}, [], [(start, "", "", ())]
+    seen, letters = set(), 0
     while waiting:
-        file, name, menu = waiting.pop(0)
-        if file.lower() in seen:
+        file, name, menu, press = waiting.pop(0)
+        if (file.lower(), press) in seen:
             continue
-        seen.add(file.lower())
+        letters += len(texts.get(file.lower(), ("", ""))[1])
+        if len(seen) >= MOST_FILES or letters > MOST_LETTERS and seen:
+            said.append(f"The menu is too large. Only its first {len(seen)} parts were read, and this one was left out, with all after it: {name or file}")
+            break
+        seen.add((file.lower(), press))
         if file.lower() not in texts:
             said.append(f"{file} isn't there" + (f", which the button {name} starts" if name else "") + ".")
             continue
         file, text = texts[file.lower()]
         try:
-            made = convert(text, file, name, menu, places, kinds)
+            made = convert(text, file, name, menu, places, kinds, press)
         except JslError as e:
             said.append(f"{file}: {e}")
             continue
-        out[file] = made
-        waiting += [(b["file"], b["name"], made.found.title) for b in made.found.menu]
+        key, n = f"{file}: {name}" if press else file, 2
+        while key in out:
+            key, n = f"{file}: {name} {n}", n + 1
+        out[key] = made
+        waiting += [(b.get("file", file), b["name"], name if press else made.found.title, b.get("press", ())) for b in made.found.menu]
     return out, said
 
 
@@ -99,7 +108,8 @@ class _Maker:
 
     def go(self) -> None:
         found, f, made = self.found, self.f, self.made
-        for said in found.left_out:
+        menu = bool(found.menu) and all("press" in b for b in found.menu) and not found.charts  # each of its analyses has all this too
+        for said in found.left_out if not menu else ():
             self.say(said)
         for u in found.unread:
             self.say(f"Not understood: {u['text']} ({u['why']})", u["line"])
@@ -109,6 +119,9 @@ class _Maker:
         for said in found.open:
             if said not in found.places.values():
                 self.ask(said, *found.about.get(said, []))
+        if menu:
+            f["tables"], f["links"], f["limits"], f["filters"] = {}, {}, {}, []
+            made.left_out = [s for s in made.left_out if "Not understood: " in s]
         self._settle()
         there = {("table", t) for t in f["tables"]} | {("input", i["name"]) for i in f["inputs"]}
         for said, about in self.questions.items():  # one about something that is gone would only be in the way
