@@ -22,11 +22,14 @@ PAGE = """Describe the chart as one JSON object. mentat computes it, so never co
   histogram  how the values of one number are distributed. Needs y. group splits it.
   bar        one bar per category. Needs x. Counts rows, or give y and stat. group splits the bars.
   line       a number over time. Needs x and y. group gives one line each.
+  control    a control chart (SPC): is a process steady, and which points fall out? Needs x (a time) and y. group gives each its own limits.
+             For XBar/R add "within": "range", for XBar/S "within": "sd": a subgroup is then all readings with the same x (a lot is fine) or the same "per".
+             Its limits come from the readings, never from a spec. For a spec limit count the rows beyond it: bar with "where".
   why        what is behind a number that goes bad, or what is related to it. Searches every step, tool and number of the
              file. Needs y only, so don't name a suspect.
 Fields: "chart", "y", "x", "group" as above, always column names from the list, and if needed
   "stat": mean, median, min, max, sum or count (bar and line; mean if left out)
-  "per": hour, day, week or month (line and bar over time)
+  "per": hour, day, week or month (line, bar and control over time)
   "where": rows to keep, a list of [column, op, value] with op =, !=, <, <=, >, >= or in; every one has to hold; dates as 2026-01-31
 Leave out what isn't needed. "Why is y low on group A" compares A with the other groups, so don't filter to A.
 If a column the request needs is missing, or two columns could be meant, reply {"ask": "a short question"} instead.
@@ -34,7 +37,6 @@ Example: {"chart": "compare", "y": "width_um", "group": "line", "where": [["shif
 """
 NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "control": ("x", "y")}
 MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "control": ("group", "per", "within")}
-UNTOLD = {"control"}  # mentat files and the terminal take it, but PAGE and the sentences that a model reads don't name it before a test shows that it still picks the others right
 WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "dates": ("step", "measurement", "neither"), "within": ("range", "sd")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
 LISTED = 150
@@ -59,7 +61,7 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         return "The description is one JSON object."
     chart = d.get("chart")
     if not isinstance(chart, str) or chart not in NEEDS:
-        return f'"chart" can\'t be {json.dumps(chart)}. It is one of: {", ".join(k for k in NEEDS if k not in UNTOLD)}.'
+        return f'"chart" can\'t be {json.dumps(chart)}. It is one of: {", ".join(NEEDS)}.'
     for f in NEEDS[chart]:
         if d.get(f) is None:
             return f'"{chart}" needs "{f}"' + (f": {', '.join(WORDS[f])}." if f in WORDS else ", a column name.")
