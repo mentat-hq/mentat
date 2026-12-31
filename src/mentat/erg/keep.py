@@ -40,6 +40,11 @@ def _store(verb: str, name: str, *more: str, text: str = "", wait: float | None 
     return None if done.returncode else done.stdout.decode(errors="replace")
 
 
+def lasts() -> bool:
+    """Whether a secret stays here after mentat ends, as far as one can tell without asking the store."""
+    return bool(shutil.which("secret-tool", path=_PLACES) and _bus())
+
+
 def find(name: str) -> str | None:
     if name not in _known and (kept := _store("lookup", name)):
         _known.setdefault(name, kept)  # one that came in meanwhile is newer

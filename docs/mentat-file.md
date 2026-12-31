@@ -1,7 +1,7 @@
 # The mentat file
 
 One analysis is one JSON file, `NAME.mentat`: where the data comes from, what it asks, the steps, the charts and their pages. **mentat can check,
-change and write such a file from its own code, and `mentat run FILE.mentat` runs it in the terminal** on data files or on Snowflake. `mentat run` alone, or with a folder, lists the
+change and write such a file from its own code, and `mentat run FILE.mentat` runs it in the terminal** on data files, on Snowflake or on SQL Server. `mentat run` alone, or with a folder, lists the
 analyses there, each under the title of the menu that it comes from. `mentat convert MENU.jsl` makes such files from a JMP script (jmp-files.md). Nothing in the chat or the page shows them yet.
 
 - **It never holds** data rows, a password, who signs in, or code. What mentat doesn't know is refused, never skipped.
@@ -97,7 +97,7 @@ A change names one part by its path. Several go in one list, which is checked at
   how far neighbouring points are apart, as in NIST's handbook, 6.3.2.2. Readings with the same `x` count as one point, their mean. The file's `limits` are spec limits: they
   don't enter it and are told apart from it. With `within` (`range` or `sd`, `subgroups.py`) all readings with the same `x` or `per` are a subgroup: XBar with R or S, 6.3.2.1. `x` may be
   a category then, such as a lot. Subgroups of different sizes have limits of their own. Qwen isn't told of this chart (`spec.UNTOLD`) until a test shows that it still picks the others right.
-- **Not there yet:** SQL Server and postgres (`fetched.py`), `filters`, and `labels` on charts. `limits` are told under a chart, not drawn.
+- **Not there yet:** postgres (`fetched.py`), `filters`, and `labels` on charts. `limits` are told under a chart, not drawn.
 
 ## Rows from Snowflake
 
@@ -114,6 +114,23 @@ A change names one part by its path. Several go in one list, which is checked at
   `~/.local/share/mentat/databases.json`, without a password. Before that mentat shows the server and the query and signs in nowhere.
 - **How far it is:** "Snowflake is working · 12 s", then "6,200,000 of 15,000,000 rows · 41%". Snowflake says the total once the query is done.
 - 15 million rows of 3 columns to a trend and a box plot: 13 s against the stand-in server, at most 250 MB in the reader and 620 MB in DuckDB (`tests/snowflake_check.py`).
+
+## Rows from SQL Server
+
+As from Snowflake: one checked SELECT a table, its inputs bound, rows in a Parquet file that stays, fetched once. What differs (`sqlfetch.py`):
+
+- **Two sign-ins.** In WSL your Windows one: mentat shows the server, the queries and the account, and asks once whether you know that server.
+  Anywhere `--user NAME`, a database user, whose password is asked in the terminal. It is kept only in the desktop's password store. Without one, as in WSL and
+  on most servers, it is asked whenever rows are fetched. `--windows` goes back from a kept user.
+- **Only you can say yes,** in a terminal. A command that mentat runs can't sign in to a SQL Server at all.
+- **A server that can't prove its name** is a question of its own. For a database user mentat remembers that one certificate, and another one asks again.
+  For Windows it remembers the reason, and says at each run that the server still can't.
+- **A refused password** is forgotten at once and not tried again in that run, so that it can't lock the user.
+- **How far it is:** "Asking fab-sql01 · 12 s", then "6,200,000 rows so far". SQL Server never says how many will come.
+- **Columns are what the server says they are,** never guessed. `char(n)` loses the blanks that the server fills it up with, and `said` tells so. Parts of a second keep
+  six digits, `bit` is 0 or 1. A row over 16 MB or a type that is no number, text or date stops the table.
+- **Time zones:** `datetime` and `datetime2` have none, so name one in `expect` where it is compared with Snowflake's times. A day against `datetimeoffset` begins at midnight UTC.
+- 1 million rows of 5 columns take about 23 s as a database user, with under 100 MB in the reader (`tests/sqlserver_check.py`).
 
 ## Two hashes
 

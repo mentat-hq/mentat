@@ -261,7 +261,7 @@ def _tell(out: dict[str, Made], said: list[str], left: list[Question], folder: P
             path, how, new = _write(folder, f, taken, replace)
             written[path], whole = f, whole and new
             bases = [t["from"]["database"] for t in f["tables"].values() if "database" in t["from"]]
-            if new and not made.open and all(b.startswith(f"{fetched.SNOWFLAKE}/") for b in bases):
+            if new and not made.open and all(b.partition("/")[0] in fetched.KINDS for b in bases):
                 ready.append(path)
             print(f"  {clean(made.name)}: {clean(str(path))}" + (f" ({how})" if how else ""))
         elif made.found.menu:
@@ -289,9 +289,9 @@ def _tell(out: dict[str, Made], said: list[str], left: list[Question], folder: P
     if hidden := [entry for entry, made in out.items() if made.found.hidden]:
         print(f"\nA password stood in {clean(', '.join(dict.fromkeys(e.partition(': ')[0] for e in hidden)))}. It isn't in the new files. Whoever has the script can read it, so have it changed.")
     bases = {t["from"]["database"] for f in written.values() for t in f["tables"].values() if "database" in t["from"]}
-    if none := sorted(b for b in bases if not b.startswith(f"{fetched.SNOWFLAKE}/")):
+    if none := sorted(b for b in bases if b.partition("/")[0] not in fetched.KINDS):
         whole = False
-        print(f"\nmentat can't run these on {', '.join(none)} yet, only on Snowflake and on data files.")
+        print(f"\nmentat can't run these on {', '.join(none)} yet, only on Snowflake, SQL Server and data files.")
     if ready:
         print(f"\nNext: mentat run {shlex.quote(str(ready[0]))}\nTo list them: mentat run {shlex.quote(str(folder))}")
     return 2 if not written else 0 if whole else 1
