@@ -72,7 +72,7 @@ def test_the_sandbox_is_attacked_at_the_commit_that_is_released():
     text = (FOLDER / "workflows/sietch-attack.yml").read_text(encoding="utf-8")
     assert "uses: ./.github/workflows/sietch-attack.yml" in JOBS["sandbox"] and re.search(r"^  workflow_call:", text, re.M)
     assert re.findall(r"^ +([\w-]+: write)", text, re.M) == re.findall(r"^ +([\w-]+: write)", JOBS["sandbox"], re.M)  # more than its caller gives stops every release
-    assert "ref:" not in text and "|| github.run_id }}" in text and "&& !inputs.release" in text
+    assert "ref:" not in text and "|| github.run_id }}" in text and "|| inputs.release)" in text and "      - if: ${{ !inputs.release }}\n" in text
 
 
 def test_the_films_never_stop_a_release():

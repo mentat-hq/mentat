@@ -72,7 +72,7 @@ jobs:
 
   tell:  # a red run at night: one open issue at a time, closed by the next green one
     needs: inventory
-    if: always() && github.event_name == 'schedule' && !inputs.release
+    if: always() && (github.event_name == 'schedule' || inputs.release)  # for a release it does nothing, but a skipped job could skip those that wait for this workflow
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -84,7 +84,8 @@ jobs:
       RESULT: ${{ needs.inventory.result }}
       RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - run: |
+      - if: ${{ !inputs.release }}
+        run: |
           open=$(gh issue list --state open --app github-actions --search "in:title \"$TITLE\"" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
           case $RESULT in
             success) [ -z "$open" ] || gh issue close "$open" --comment "Green again: $RUN" ;;
