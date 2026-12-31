@@ -126,7 +126,7 @@ class ParquetWriter:
 @pytest.fixture
 def ask(tmp_path, monkeypatch):
     for name, text in {"snowflake/connector/__init__.py": DRIVER, "snowflake/connector/token_cache.py": "def set_token_cache_backend(it):\n    global kept\n    kept = it\n",
-                       "snowflake/connector/_internal/arrow_stream_utils.py": "def release_arrow_stream(it): pass\n", "pyarrow/__init__.py": ARROW, "pyarrow/parquet.py": PARQUET}.items():
+                       "snowflake/connector/_internal/arrow_stream_utils.py": "create_table_iterator = None\ndef release_arrow_stream(it): pass\n", "pyarrow/__init__.py": ARROW, "pyarrow/parquet.py": PARQUET}.items():
         (tmp_path / "driver" / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / "driver" / name).write_text(text)
     monkeypatch.setattr(snowflake, "folder", lambda: tmp_path / "driver")

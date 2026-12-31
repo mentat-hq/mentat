@@ -36,3 +36,15 @@ class Cursor:
     ({'ROLE "READER"': [["USAGE", "ROLE", "UP"]], 'ROLE "UP"': [["MANAGE GRANTS", "ACCOUNT", "ACME"]]}, "", True), ({}, json.dumps({"roles": "ACCOUNTADMIN", "value": "ALL"}), True)])
 def test_whether_a_role_could_change_something(grants, others, could):
     assert snowdriver.writes(Cursor(grants, others), "QC", "READER", "FAB") is could
+
+
+def test_database_roles_of_other_databases_are_not_asked_for():
+    asked = []
+
+    class Counting(Cursor):
+        def execute(self, sql):
+            asked.append(sql)
+            return super().execute(sql)
+    many = [["USAGE", "DATABASE_ROLE", f"SNOWFLAKE.R{i}"] for i in range(30)]
+    assert snowdriver.writes(Counting({'ROLE "PUBLIC"': [*many, ["USAGE", "DATABASE_ROLE", "FAB.W"]]}), "QC", "READER", "FAB") is False
+    assert [a for a in asked if "DATABASE ROLE" in a] == ['SHOW GRANTS TO DATABASE ROLE "FAB"."W"']

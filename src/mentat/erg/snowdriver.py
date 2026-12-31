@@ -6,7 +6,9 @@ to sign in, the questions, an answer to each "ask" (a kept sign-in, or whether a
 When its input ends, it stops the query on the server, signs off and goes."""
 import collections
 import concurrent.futures
+import ctypes
 import datetime
+import itertools
 import json
 import os
 import queue
@@ -138,17 +140,35 @@ def writes(cursor, user: str, role: str, database: str) -> bool:
             right, on, what = (str(row[at[c]]) for c in ("privilege", "granted_on", "name"))
             on = on.replace("_", " ")
             if on in ("ROLE", "DATABASE ROLE"):
-                if right == "USAGE" and who[0] != "USER":
+                # a database role holds rights in its own database only, and PUBLIC has a dozen in SNOWFLAKE that take 13 s to look through
+                if right == "USAGE" and who[0] != "USER" and (on == "ROLE" or parts(what)[0] == database or len(parts(what)) != 2):
                     left.append((on, ".".join(map(quoted, parts(what) if on != "ROLE" else [what.strip('"')]))))
             elif right == "MANAGE GRANTS" or parts(what)[:1] == [database] and (right not in HARMLESS or on == "PROCEDURE"):
                 return True
     return False
 
 
-def pieces(left: list, downloads: int, most: int):
+def give_back() -> None:
+    """Freed memory goes back to the system, where the C library is one that keeps it otherwise."""
+    try:
+        ctypes.CDLL(None).malloc_trim(0)
+    except (AttributeError, OSError, TypeError):  # not Linux with glibc
+        pass
+
+
+def together(batches):
+    """5,000 columns come 3 to 29 rows at a time, and all the small arrays of a piece held ten times what is in them. So a few batches at a time become one."""
+    import pyarrow as pa
+    while few := list(itertools.islice(batches, 4)):
+        few = pa.Table.from_batches(few).combine_chunks().to_batches()
+        give_back()
+        yield from few
+
+
+def pieces(left: list, downloads: int, most: int, wide: bool = False):
     """The rows, piece by piece as Snowflake cut them, with the next ones already on their way: so many at once, and no more megabytes than `most`.
     The driver's own way holds twice as many pieces as it has downloads, however large, and doesn't keep to its client_memory_limit."""
-    from snowflake.connector._internal.arrow_stream_utils import release_arrow_stream
+    from snowflake.connector._internal.arrow_stream_utils import create_table_iterator, release_arrow_stream
     left, coming, size, pool = left[::-1], collections.deque(), 0, concurrent.futures.ThreadPoolExecutor(downloads)
     try:
         while left or coming:
@@ -158,10 +178,13 @@ def pieces(left: list, downloads: int, most: int):
             while not concurrent.futures.wait([coming[0]], 0.5).done:
                 go_on()
             piece = coming.popleft().result()
-            table = piece.to_arrow(number_to_decimal=True, force_microsecond_precision=True)
+            how = {"number_to_decimal": True, "force_microsecond_precision": True}
+            if wide:
+                yield from together(create_table_iterator(piece._take_arrow_stream_ptr(), context=piece._arrow_context, use_core_arrow=piece._use_core_arrow, **how))
+            else:
+                yield from piece.to_arrow(**how).to_batches()
             size -= piece.uncompressed_size or 0
             del piece
-            yield from table.to_batches()
     finally:  # the driver doesn't free by itself what was fetched and never unpacked
         pool.shutdown(wait=False, cancel_futures=True)
         for f in coming:
@@ -206,6 +229,7 @@ def use(cursor, where: dict, q: dict) -> str:
 def answer(q: dict, where: dict, file) -> None:
     import pyarrow as pa
     import pyarrow.parquet as pq
+    give_back()  # what a stopped query held
     most_memory(again=True)
     cursor, spent, clock = Now.connection.cursor(), {}, time.monotonic
     database = use(cursor, where, q)
@@ -225,7 +249,7 @@ def answer(q: dict, where: dict, file) -> None:
     go_on()
     while Now.connection.is_still_running(Now.connection.get_query_status_throw_if_error(Now.query)):  # the driver's own waiting looks again only after up to 5 s
         time.sleep(wait)
-        wait = min(wait * 1.5, 1)
+        wait = min(max(wait, (clock() - began) / 10), 1)  # at most a tenth late
         go_on()
     cursor.query_result(Now.query)
     spent["snowflake"] = clock() - began
@@ -233,7 +257,8 @@ def answer(q: dict, where: dict, file) -> None:
     left = cursor.get_result_batches() or []
     of = sum(b.rowcount or 0 for b in left)
     tell("rows", rows=0, of=of)
-    batches = pieces(left, q["downloads"], q["waiting"] // (2 if len(schema) > 1000 else 1))
+    wide = len(schema) > 1000
+    batches = pieces(left, q["downloads"], q["waiting"] // (4 if wide else 1), wide)
     with pq.ParquetWriter(file, schema, compression="zstd") as parquet:
         def write():
             table = pa.concat_tables(held)

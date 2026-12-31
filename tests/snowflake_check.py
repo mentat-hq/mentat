@@ -195,6 +195,9 @@ def main():
     table = read(Login("QC", role="READER", schema="PILOT", key_file=str(HERE / "user.p8")), "SELECT '10:20:30.123456789'::time(9) t", at=Address("snowflake", "fakesnow", "my db"))
     row = duck.query(f"SELECT x.t::VARCHAR t FROM read_parquet({duck.file(TO)}) x", [TO])[0] if getattr(table, "rows", 0) else ""
     say(getattr(table, "database", "") == "my db" and row == [{"t": "10:20:30.123456"}], "another database, a schema and a time with nine digits", f"{row} {getattr(table, 'database', table)}")
+    table = read(key, "SELECT " + ", ".join(f"{i}::number(9,2) c{i}" for i in range(1200)) + ", 'x' word FROM TABLE(GENERATOR(ROWCOUNT => 7))")
+    row = duck.query(f"SELECT COUNT(*) n, SUM(c1199)::DOUBLE last, MAX(word) word FROM read_parquet({duck.file(TO)})", [TO])[0]
+    say(row == [{"n": 7, "last": 7 * 1199.0, "word": "x"}], "over 1,000 columns, whose rows are put together", f"{row} {getattr(table, 'spent', table)}")
     say("no number" in str(read(key, "SELECT PARSE_JSON('{}') v")), "a column that is no number, text or date")
     pids = {h.p.pid for h in snowflake._helpers.values()}
     say(len(logins) == 1 and len(pids) == 1, "one sign-in for all of them", str(len(logins)))
