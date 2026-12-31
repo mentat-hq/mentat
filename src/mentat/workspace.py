@@ -31,7 +31,7 @@ from . import worktree as worktree_mod, worktrees
 from . import runsteps
 from .cmdoutput import Output
 from . import bigfile, envrc, outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
-from . import private, secretscan
+from . import chartpage, private, secretscan
 from . import themecheck
 from .erg import tool as chart_tool
 from .erg.duck import DataError
@@ -596,6 +596,7 @@ class Workspace:
     issues_read: list = field(default_factory=list)  # messages and `gh issue ...` output: issue numbers a PR may name
     seen: private.Seen = field(default_factory=private.Seen)  # figures from read files, which no search may hold
     _data_home: "tempfile.TemporaryDirectory | None" = None
+    drawn: dict | None = None  # the chart that the last answer about data is made of (chartpage.py)
     data_for: tuple = (None, False)  # a task, and whether there is a data file for it (erg/tool.py)
     prepush_failed_at: int | None = None  # len(undo) when scripts/prepush.sh failed: blocks PR create/merge until fixed
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
@@ -983,10 +984,12 @@ class Workspace:
     def chart(self, path: str, what: str | dict | None = None, **flat) -> str:
         """An answer about a data file (erg/tool.py). A ghost chat's copy of the file goes with the chat. flat: the question's fields beside the path."""
         p = self._data_file(self.path(path), path)
-        what = what or flat or None
+        what, read, self.drawn = what or flat or None, chartpage.stamp(p), None
         text = chart_tool.reply(p, what, self._data_copies(), lambda: self.cancel is not None and self.cancel.is_set(), self.ui.info, getattr(self, "in_worker", False),
                                 (lambda head, plot: self.ui.emit({"type": "chart_plot", "head": head, "plot": plot})) if getattr(self.ui, "draws", False) else None)
         private.read(self.seen, p, text)
+        if chart_tool.lines(text) and (d := chart_tool.described(what)) and d.get("chart") in chartpage.DRAWS:
+            self.drawn = {"path": self.rel(p) if p.is_relative_to(self.root) else str(p.relative_to(self.home)) if self.home and p.is_relative_to(self.home) else str(p), "what": d, "was": chartpage.mark(p, read)}
         return text
 
     def _data_file(self, p: Path, path: str) -> Path:
