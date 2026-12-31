@@ -1,16 +1,29 @@
-"""What a JMP script does, read without running it: its database and query, and what it asks. Steps on tables and charts are listed as unread so far.
+"""What a JMP script does, read without running it: its database and query, what it asks, the steps on its tables, its charts.
 
-The names are those of the mentat file: `inputs`, `tables` with `from`, `left_out`, `open`. It is no such file yet: what only a person knows is a
-question in `open`. A statement that isn't understood is listed in `unread` and nothing is guessed from it: a variable that it sets counts as
-unknown from there on."""
+The names are those of the mentat file: `inputs`, `tables` with `from`, `expect` and `steps`, `links`, `filters`, `charts`, `left_out`, `open`.
+It is no such file yet: a kind that the script doesn't tell is missing, and so is what only a person knows (`open`). Common commands only. A
+statement that isn't understood is listed in `unread` and nothing is guessed from it: a variable that it sets counts as unknown from there on."""
 from __future__ import annotations
 
-from .jsl import JslError, Script
-from .jslbase import Found, Reader
+from .jsl import JslError, Script, key
+from .jslbase import MANY, QUIET, Found
+from .jslcharts import NO_CHART, Charts
 
-__all__ = ["JslError", "Found", "read"]
+__all__ = ["JslError", "Found", "read", "stored"]
 
 
-def read(script: str) -> Found:
-    """Raises JslError when the script can't be read at all."""
-    return Reader(Script(script)).go()
+def read(script: str, file: str = "") -> Found:
+    """`file` is the .jmp file that holds the script, whose table it then works on. Raises JslError when the script can't be read at all."""
+    return Charts(Script(script), file).go()
+
+
+def stored(script: str, file: str) -> tuple[str, Found]:
+    """A script from Jmp.scripts, which a table keeps as Its Name( the script ), and that name."""
+    whole = Script(script)
+    if len(whole.statements) == 1 and (one := whole.statements[0]).kind == "call" and one.parts and (one.key not in NO_CHART | QUIET | MANY or one.parts[0].calls(one.key)) and (one.parts[0].calls(one.key) or not hasattr(Charts, f"_call_{one.key}")):
+        name, parts = one.said, one.parts
+        if one.key == "newscript" and parts[0].kind == "text":
+            name, parts = parts[0].said, parts[1:]
+        whole.statements = parts
+        return name, Charts(whole, "" if key(name) == "source" else file).go()  # Source says where the table came from
+    return "", Charts(whole, file).go()

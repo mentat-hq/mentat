@@ -21,12 +21,12 @@ search, `/wafer` and `mentat chart` take one like a CSV.
 
 ## What a script does
 
-`src/mentat/erg/jslread.py` reads a JMP script (a `.jsl` file, or one inside a `.jmp`) without running it: `read(text)`. Nothing in mentat calls it yet.
+`src/mentat/erg/jslread.py` reads a JMP script (a `.jsl` file, or one inside a `.jmp`) without running it: `read(text)`, and `stored(text, file)` for one from a `.jmp`. Nothing in mentat calls it yet.
 
-- **Finds:** the query, the database it goes to (SQL Server and Snowflake connection texts, or the name of an ODBC source), and what the script asks in its windows. The names are those of the mentat file.
+- **Finds:** the query, the database it goes to (SQL Server and Snowflake connection texts, or the name of an ODBC source), what the script asks in its windows, steps on tables, and charts. The names are those of the mentat file.
 - **Inputs:** what a person types or picks stands in the query as `{name}`, to be bound later. A day counted from today becomes an input too.
 - **Asks instead of guessing** (`open`): for example which server is behind an ODBC source, or a piece of a query that is only made while the script runs.
-- **Lists what it didn't understand** (`unread`), with line and reason. A variable set there counts as unknown from then on.
+- **Lists what it didn't understand** (`unread`), with line and reason. A variable, table or column that it may have changed counts as unknown from then on.
 - **Passwords** go first (`scrub.py`), and who signs in is told apart (`sign_in`), never as a part of the analysis.
 - **Common commands only.** The line numbers count in the text without passwords, so they can be off below a longer comment that held one.
 
