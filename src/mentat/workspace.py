@@ -1934,11 +1934,8 @@ class Workspace:
         self.undo.pop()
         self.undo_raw.pop(len(self.undo), None)
         self._forget_checks_of_undone_code()
-        if not same:
-            self.tests_ok_at = None   # the edit is still in the file, so a check from before it says nothing
-            self.tests_ok_in.clear()
-            self.checks_epoch.clear()
-            self.checks_seen.clear()
+        if not same:   # the edit is still in the file
+            self.forget_passes()
         return self.rel(p), done
 
     def undo_last(self) -> str | None:
@@ -1965,6 +1962,13 @@ class Workspace:
         self.undo.clear()
         self.undo_raw.clear()
         self._forget_checks_of_undone_code()
+
+    def forget_passes(self) -> None:
+        """The files changed without an edit, as when a run is undone: no check that passed before says anything about them. One that failed still counts."""
+        self.tests_ok_at = None
+        self.tests_ok_in.clear()
+        self.checks_epoch.clear()
+        self.checks_seen.clear()
 
     def take_undo(self, other: "Workspace") -> None:
         """The edits of a worker that is done can be taken back here."""

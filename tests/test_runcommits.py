@@ -374,3 +374,79 @@ def test_a_link_in_place_of_gits_index_is_not_read(wt, tmp_path):
     index.unlink()
     index.symlink_to(tmp_path / "key")
     assert worktree.files_now(wt) == ""
+
+
+def _case_insensitive(monkeypatch, root: Path) -> None:
+    """Imitate a case-insensitive, case-preserving disk for stat/lstat under `root`."""
+    top, real_stat, real_lstat, busy = root.resolve(), os.stat, os.lstat, []
+
+    def _look(path, dir_fd):
+        if isinstance(path, int):
+            return None
+        raw = os.fsdecode(path)
+        base = Path(os.readlink(f"/proc/self/fd/{dir_fd}")) if dir_fd is not None else Path.cwd()
+        full = Path(raw) if os.path.isabs(raw) else base / raw
+        try:
+            if not full.parent.resolve().is_relative_to(top):
+                return None
+            with os.scandir(full.parent) as entries:
+                for entry in entries:
+                    if entry.name.casefold() == full.name.casefold():
+                        return entry.name if dir_fd is not None else str(full.parent / entry.name)
+        except OSError:
+            return None
+        return None
+
+    def _wrap(real):
+        def wrapped(path, *, dir_fd=None, **kw):
+            try:
+                return real(path, dir_fd=dir_fd, **kw)
+            except FileNotFoundError:
+                if not busy:
+                    busy.append(1)
+                    try:
+                        if (hit := _look(path, dir_fd)) is not None:
+                            return real(hit, dir_fd=dir_fd, **kw)
+                    finally:
+                        busy.pop()
+                raise
+        return wrapped
+
+    monkeypatch.setattr(os, "stat", _wrap(real_stat))
+    monkeypatch.setattr(os, "lstat", _wrap(real_lstat))
+
+
+def test_a_case_only_rename_goes_back_and_comes_again_on_a_case_insensitive_disk(wt, monkeypatch):
+    _run(wt, lambda at: (at / "Foo.py").write_text("x = 1\n"))
+    run = _run(wt, lambda at: (at / "Foo.py").rename(at / "foo.py"))
+    with monkeypatch.context() as m:
+        _case_insensitive(m, wt.path)
+        assert _at(wt, run) == {"Foo.py": "now", "foo.py": "now"}
+        runcommits.move(wt, run, ["Foo.py", "foo.py"])
+    names = os.listdir(wt.path)
+    assert "Foo.py" in names and "foo.py" not in names and (wt.path / "Foo.py").read_text() == "x = 1\n"
+    with monkeypatch.context() as m:
+        _case_insensitive(m, wt.path)
+        runcommits.move(wt, run, ["Foo.py", "foo.py"], forward=True)
+    names = os.listdir(wt.path)
+    assert "foo.py" in names and "Foo.py" not in names and (wt.path / "foo.py").read_text() == "x = 1\n"
+    # An ignored file of another case written by the person is still left alone.
+    del_run = _run(wt, lambda at: (at / "foo.py").unlink())
+    (wt.path / "Foo.py").write_text("mine\n")
+    with monkeypatch.context() as m:
+        _case_insensitive(m, wt.path)
+        assert _at(wt, del_run) == {"foo.py": "other"}
+
+
+def test_nothing_changes_on_another_branch_but_a_detached_worktree_works(wt):
+    det, _ = worktree.create(wt.home, "det", branch="main")
+    assert det.detached
+    det_run = _run(det, lambda at: (at / "a.py").write_text("x = 2\n"))
+    assert runcommits.move(det, det_run, ["a.py"]).done == ["a.py"] and (det.path / "a.py").read_text() == "x = 1\n"
+    run = _run(wt, lambda at: (at / "a.py").write_text("x = 2\n"))
+    _git(wt.path, "checkout", "-q", "-b", "other")
+    tip = _git(wt.path, "rev-parse", "other")
+    with pytest.raises(Refused) as err:
+        runcommits.move(wt, run, ["a.py"])
+    assert "other" in str(err.value) and wt.branch in str(err.value)
+    assert _git(wt.path, "rev-parse", "other") == tip and (wt.path / "a.py").read_text() == "x = 2\n"
