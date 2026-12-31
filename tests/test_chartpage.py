@@ -1,0 +1,153 @@
+"""The charts of an answer on mentat's page (src/mentat/chartpage.py): which ones it keeps, and their numbers when one is opened."""
+import datetime
+import json
+import os
+import random
+import sys
+from types import SimpleNamespace
+
+import pytest
+from test_agent import FakeUI
+from test_erg_tool import WHY, worker
+
+from mentat import agent, chartpage
+from mentat.erg import chart, demo
+
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+BOXES = {"chart": "compare", "y": "hardness_n", "group": "dryer"}
+
+
+@pytest.fixture
+def place(tmp_path, monkeypatch, duckdb):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
+    root = tmp_path / "p"
+    root.mkdir()
+    (root / "tablets.csv").write_text(demo.rows())
+    return root
+
+
+class UI(FakeUI):
+    def __init__(self):
+        super().__init__()
+        self.sent = []
+
+    def emit(self, m):
+        self.sent.append(m)
+
+
+def opened(root, conductor=None, **msg):
+    a = agent.Agent(root, "m", UI())
+    chartpage.message(a.ui, a, conductor, {"id": "p-1", "path": "tablets.csv", "what": BOXES, **msg})
+    [got] = a.ui.sent
+    assert got["type"] == "chart_shown" and got["id"] == "p-1"
+    return json.loads(json.dumps(got))
+
+
+def test_the_page_gets_the_numbers_that_the_terminal_draws(place):
+    got = opened(place)
+    same = chart.answer(place / "tablets.csv", BOXES, picture=True)
+    weeks = chart.answer(place / "tablets.csv", {"chart": "line", "x": "test_date", "y": "hardness_n", "group": "dryer", "per": "week"}, picture=True)
+    ends = {r["g"]: (r["least"], r["most"]) for r in same.rows}
+    assert got["compare"] == same.plot | {"boxes": [b | {"ends": list(ends[b["name"]])} for b in same.plot["boxes"]]} and any(b["ends"][1] > b["box"][4] for b in got["compare"]["boxes"])
+    assert got["title"] == same.head and got["about"].endswith("significant*.") and not got["changed"] and "why" not in got
+    assert got["line"] == weeks.plot | {"marks": same.plot["marks"], "beyond": 0, "per": "week", "long": 604800}
+    alone = opened(place, what={"chart": "line", "x": "test_date", "y": "hardness_n", "per": "week"})
+    values = [v for _, v in alone["line"]["lines"][0]["points"]]
+    assert "compare" not in alone and alone["line"]["marks"][0] <= min(values) and max(values) <= alone["line"]["marks"][-1]
+
+
+def test_an_odd_group_with_few_readings_gets_its_line(place):
+    r, t = random.Random(5), datetime.datetime(2026, 9, 1)
+    rows = ["at,coater,weight"]
+    for i in range(900):
+        k = 8 if i % 40 == 0 else i % 7 + 1
+        rows.append(f"{t + datetime.timedelta(hours=2 * i):%Y-%m-%d %H:%M},C{k},{r.gauss(250, 3) - 15 * (k == 8):.1f}")
+    (place / "c.csv").write_text("\n".join(rows))
+    got = opened(place, path="c.csv", what={"chart": "compare", "y": "weight", "group": "coater"})
+    names = [one["name"] for one in got["line"]["lines"]]
+    assert [b["name"] for b in got["compare"]["boxes"] if b["apart"]] == ["C8"] and "C8" in names and len(names) + got["line"]["left_out"] == 8
+
+
+def test_without_one_clear_time_there_are_only_the_boxes(place):
+    (place / "n.csv").write_text("g,y,a,b\n" + "\n".join(f"{'ab'[i % 2]},{i % 7},2026-01-{i % 28 + 1:02},2026-02-{i % 28 + 1:02}" for i in range(60)))
+    what = {"chart": "compare", "y": "y", "group": "g"}
+    assert "line" not in opened(place, path="n.csv", what=what)
+    assert opened(place, path="n.csv", what=what | {"x": "b"})["line"]["x"] == "b"
+
+
+def test_a_file_that_changed_is_drawn_anew_and_says_so(place):
+    f = place / "tablets.csv"
+    was = chartpage.mark(f)
+    os.utime(f, ns=(1, 1))   # git writes the same file with a new time
+    assert not opened(place, was=was)["changed"]
+    f.write_text(f.read_text() + "B9999,D2,P1,2026-11-28 10:00,2.4,80.0\n")
+    got = opened(place, was=was)
+    assert got["changed"] and sum(b["n"] for b in got["compare"]["boxes"]) == 401
+    f.unlink()
+    assert opened(place, was=was) == {"type": "chart_shown", "id": "p-1", "why": "tablets.csv isn't there any more."}
+
+
+def test_what_mentat_may_not_read_is_refused_without_a_question(place, tmp_path):
+    out = tmp_path / "other"
+    out.mkdir()
+    (out / "tablets.csv").write_text(demo.rows())
+    (place / "link.csv").symlink_to(out / "tablets.csv")
+    for path in (str(out / "tablets.csv"), "../other/tablets.csv", "link.csv"):
+        assert opened(place, path=path)["why"] == "mentat may not read tablets.csv on its own. Ask about it in the chat again."
+
+
+@pytest.mark.parametrize("what", [{"chart": "why", "y": "hardness_n"}, {"chart": ["x"]}, None, {"chart": "compare", "y": "nope", "group": "dryer"}])
+def test_what_cannot_be_drawn_says_why(place, what):
+    assert set(opened(place, what=what)) == {"type", "id", "why"}
+
+
+def test_the_worktrees_file_comes_before_the_projects(place, monkeypatch):
+    tree = place / ".mentat" / "worktrees" / "w"
+    tree.mkdir(parents=True)
+    conductor = SimpleNamespace(worktree=SimpleNamespace(root=tree))
+    assert opened(place, conductor)["compare"]["boxes"]
+    (tree / "tablets.csv").write_text("\n".join(demo.rows().split("\n")[:201]) + "\n")
+    assert sum(b["n"] for b in opened(place, conductor)["compare"]["boxes"]) == 200
+
+
+def test_the_answer_keeps_what_its_charts_show_and_no_numbers(place):
+    ask = {"path": "tablets.csv", "what": "```json\n" + json.dumps(BOXES) + "\n```"}
+    week = {"path": "tablets.csv", "chart": "line", "x": "test_date", "y": "hardness_n", "per": "week"}
+    a = worker(place, {"path": "tablets.csv"}, ask, ask, week, {**WHY, "path": "tablets.csv", "what": '{"chart": "compare", "y": "no", "group": "dryer"}'}, "Done.")
+    a.run("compare the dryers")
+    line, boxes = kept = chartpage.shown(a.actions)
+    assert boxes["what"] == BOXES and line["what"] == {k: v for k, v in week.items() if k != "path"}
+    assert all(set(c) == {"path", "what", "was", "head"} and c["path"] == "tablets.csv" for c in kept) and boxes["head"].startswith("D2 runs") and len(json.dumps(kept)) < 1000
+    assert len(chartpage.shown([*a.actions, {"kind": "chart", "lines": "x", "why": True}])) == 1   # as many as the answer has lines of
+    assert "compare" in opened(place, **{k: boxes[k] for k in ("path", "what", "was")})
+
+
+def test_the_done_message_and_the_reopened_chat_carry_them(tmp_path, monkeypatch):
+    from mentat import requestchat
+    monkeypatch.setattr(requestchat.rewind, "code_mark", lambda o: None)
+    a = agent.Agent(tmp_path, "m", UI())
+    a.messages.append(entry := {"role": "user", "content": "hi", "mid": "m1"})
+    c = {"path": "t.csv", "what": BOXES, "was": []}
+    requestchat.RequestInChat(a, SimpleNamespace(finished=True, worktree=None, stop_reason=""), entry).done("Said.", False, [{"kind": "chart", "lines": "D2 is low.\n\nmore", "drawn": c}])
+    want = [{**c, "head": "D2 is low."}]
+    assert next(m for m in a.ui.sent if m["type"] == "done")["charts"] == want and a._visible_messages()[-1]["charts"] == want
+
+
+def test_a_button_stands_only_under_an_answer_with_that_charts_lines():
+    c = {"path": "t.csv", "what": BOXES, "was": []}
+    acts = [{"kind": "chart", "lines": "boxes", "drawn": c}, {"kind": "chart", "lines": "bars"}, {"kind": "chart", "lines": "dots"}]
+    assert chartpage.shown(acts) == [] and chartpage.shown(acts[:2]) == [{**c, "head": "boxes"}]
+
+
+def test_the_trend_stays_when_the_odd_groups_own_line_fails(place):
+    r, t, odd = random.Random(5), datetime.datetime(2026, 9, 1), "C" * 70
+    rows = [f"{t + datetime.timedelta(hours=2 * i):%Y-%m-%d %H:%M},{odd if i % 40 == 0 else 'C' + str(i % 7)},{r.gauss(250, 3) - 15 * (i % 40 == 0):.1f}" for i in range(900)]
+    (place / "c.csv").write_text("at,coater,weight\n" + "\n".join(rows))
+    assert opened(place, path="c.csv", what={"chart": "compare", "y": "weight", "group": "coater"})["line"]["lines"]
+
+
+def test_a_file_written_while_it_was_read_counts_as_changed(place):
+    f = place / "tablets.csv"
+    read = chartpage.stamp(f)
+    os.utime(f, ns=(1, 1))
+    assert opened(place, was=chartpage.mark(f, read))["changed"]

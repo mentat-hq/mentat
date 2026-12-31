@@ -257,6 +257,7 @@
   .msg.assistant th, .msg.assistant td {
     border: 1px solid var(--vscode-panel-border); padding: 4px 7px; text-align: left;
   }
+  .msg.assistant :is(th, td) { word-break: normal; overflow-wrap: break-word; }  /* a number or a short name never breaks in the middle */
   .msg.assistant td:first-child { white-space: nowrap; }
   .msg.assistant th { background: rgba(127, 127, 127, 0.12); font-weight: 600; }
   .file-link {

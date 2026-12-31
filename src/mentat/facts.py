@@ -254,12 +254,18 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
     ran = sum(1 for a in _ok(actions, r"\S") if not a["what"].startswith("check: ")
               and not all(_LOOKING.match(p) for p in re.split(r"&&|\|\|?|;", a["what"])))
     looked = bool(_ok(actions, r"\bgh\s+(?:run\s+(?:view|list|watch)|pr\s+(?:checks|view))\b|\b(?:cat|head|tail|grep|less)\s[^|;&]*\.log\b"))
+    charts, searched = answers(actions)
+    return {"asked": asked, "ran": ran, "looked": looked, "charts": charts, "searched": searched, "scripts": len(_ok(actions, _SCRIPT)), "root": root, "data": {Path(a["what"]).name for a in actions if a.get("kind") == "chart"}, "files": files, "reverted": reverted, "checks": checks, "git": git,
+            "not_run": {k: v for k, v in not_run.items() if k not in checks}}
+
+
+def answers(actions: list[dict]) -> tuple[list[str], bool]:
+    """The chart tool's answers that the person gets to read, and whether the search over the whole file is one."""
     said = {a["lines"]: a.get("why") for a in reversed(actions) if a.get("kind") == "chart" and a.get("lines")}   # the newest first
     charts = sorted(said, key=lambda x: not said[x])   # the search's answer before a look at one group
     if any(said.values()):
         charts = charts[:1] + [x for x in charts if not said[x]]
-    return {"asked": asked, "ran": ran, "looked": looked, "charts": charts[:CHARTS_SHOWN], "searched": any(said.values()), "scripts": len(_ok(actions, _SCRIPT)), "root": root, "data": {Path(a["what"]).name for a in actions if a.get("kind") == "chart"}, "files": files, "reverted": reverted, "checks": checks, "git": git,
-            "not_run": {k: v for k, v in not_run.items() if k not in checks}}
+    return charts[:CHARTS_SHOWN], any(said.values())
 
 
 def _backed(kind: str, git: dict) -> bool:
@@ -379,7 +385,7 @@ def data(facts: dict) -> str:
     for answer in facts.get("charts") or []:
         for block in answer.split("\n\n"):
             rows = block.split("\n")
-            out.append(block if block.startswith("|") or block == answer.split("\n\n")[0] else "\n".join(f"- {r}" for r in rows))
+            out.append(block if block.startswith("|") or block == answer.split("\n\n")[0] else "\n".join(f"  {r}" if r.startswith("- ") else f"- {r}" for r in rows))
     return "\n\n".join(out)
 
 
