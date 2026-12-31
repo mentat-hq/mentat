@@ -35,7 +35,8 @@ search, `/wafer` and `mentat chart` take one like a CSV.
   different lows of one column, since a mentat file has one.
 - **The script's own functions and expressions** are read where a statement calls them: `f( a, b )`, `x = f( a )`, `Eval( e )` or the name of an `Expr`. Names of their own
   mean nothing outside. Called in any other way, or one that can't be followed (it calls itself, or has start values), every variable, table and column that it
-  can change counts as unknown, so what hangs on it is refused or asked.
+  can change counts as unknown, so what hangs on it is refused or asked. A `Return()` in the middle counts as one of those, except in
+  `If( N Rows( dt ) == 0, Return() )`: what comes after it is read as if the table had rows.
 - **A choice that decides what runs** (`If( choice == 1, ... )` or `Match` on a radio or combo box) is a menu too, if it tells the choices apart.
 - **Buttons** are pressed when the script is through, or at once in a window that waits (`<<Modal`). Several that each open data or draw a chart are a
   menu: they stand in `menu`, and `read(text, press=...)` reads the script with that one pressed. Two that build on each other, such as Load and Draw,
@@ -47,7 +48,14 @@ search, `/wafer` and `mentat chart` take one like a CSV.
 ## From a script to a mentat file
 
 `src/mentat/erg/jslfile.py` turns that into a mentat file (`analysis.py`): `convert(text, file)`, and `convert_menu(start, scripts)` for a window whose
-buttons start other scripts or analyses of their own, one file per button. Plain code, no model. Nothing in the chat or the page calls it yet.
+buttons start other scripts or analyses of their own, one file per button. Plain code, no model. `mentat convert MENU.jsl` calls it (`src/mentat/erg/convertfile.py`). Nothing in the chat or the page does yet.
+
+- **The command** writes `NAME.mentat` files beside the script, or into `--to FOLDER`. The scripts that the buttons start are looked for in the
+  menu's folder and below it, and asked for if they aren't there.
+- **It asks in the terminal** what the script doesn't say. A server or ODBC source is asked once for all scripts, a table's file and a column's kind for each
+  script by itself. Without a terminal it prints each question with the `--answer NAME=ANSWER` that settles it, and writes no file while one is open.
+- **It tells** what each file lacks of its script, two scripts that read files of one name from different folders, a password that stood in a script, and a database that `mentat run` can't read yet.
+- **A file that is there stays.** One from the same script and button is replaced only with `--replace`, which keeps its `id` and the older file as `NAME.mentat.old`. A stranger's file of that name isn't touched: the new one gets a number.
 
 - **What it gives:** `file`, or none as long as `needs` isn't empty. Those are the questions without whose answer there is no file, such as which
   server is behind an ODBC source. Answer them with `places`, once per source, and convert again.

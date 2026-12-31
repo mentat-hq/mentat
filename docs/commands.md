@@ -38,6 +38,8 @@ mentat gpu                 who uses the graphics card now, and what waits
 mentat chart FILE          what is in a CSV, TSV or Parquet file, and how to ask for numbers and tests, or why a measurement goes bad
 mentat chart --demo        every chart on a made-up file, each with the command that made it
 mentat run FILE.mentat     run a saved analysis on its data files or its Snowflake database; --with NAME=VALUE fills in what it asks
+mentat run [FOLDER]        list the saved analyses of a folder, each under the menu that it comes from
+mentat convert MENU.jsl    turn a JMP script into saved analyses, one for each button of its menu; it asks what the script doesn't say
 mentat run FILE.mentat --user NAME --role ROLE   the first time with a Snowflake database: who signs in; --key-file or --company say how
 mentat loops               started jobs whose result nobody has read yet
 ```

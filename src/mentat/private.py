@@ -225,7 +225,7 @@ def _away(access, command: str, depth: int = 0, root: Path | None = None) -> lis
         elif re.match(r"python|node|ruby|perl|php|uv$|Rscript|deno|bun", prog) and _CALLS.search(command):
             places = _ADDRESS.findall(command)
         for p in places:
-            if not _LOCAL.match(p) and not (access and sites.trusts(access, p)):
+            if not _LOCAL.match(p) and not (access and sites.trusts(access, p if "://" in p else ("https://" if prog in ("https", "xhs") else "http://") + p)):  # as they read a bare name
                 out.append((" ".join(words), re.sub(r"^\w+://", "", p).split("/")[0].split("?")[0].rpartition("@")[2][:80], False))
     return out
 

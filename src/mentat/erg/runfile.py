@@ -1,4 +1,5 @@
 """`mentat run FILE.mentat` in the terminal: a mentat file's charts, with what its inputs are this time and who signs in to its database.
+Without a file, or with a folder, it lists the analyses there.
 
 Who signs in stands in databases.json beside the copies of the data, one entry for each database, once it worked: the user, the role and so on, and where
 the key file is. Never a password, and never in the mentat file. Until then nobody is signed in to a server just because a file names it."""
@@ -9,6 +10,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import sys
 from collections.abc import Callable
@@ -115,8 +117,43 @@ def _inputs(f: dict, words: list[str]) -> dict[str, object]:
     return given
 
 
+def listed(folder: Path) -> int:
+    """The saved analyses of a folder, each under the title of the menu that it comes from. 0 if there is one, else 2."""
+    menus: dict[str, list[tuple[str, str]]] = {}
+    for path in sorted(folder.glob("*.mentat")):
+        if path.name.startswith(".") or not path.is_file():
+            continue
+        menu, said = "", ""
+        try:
+            f = analysis.read(path)
+            menu, said = f.get("menu", ""), f["name"]
+            if f.get("open"):
+                said += " (has open questions, so it can't run yet)"
+            elif asks := [i["ask"] for i in f.get("inputs", [])]:
+                said += f" (asks: {', '.join(asks)})"
+        except (analysis.Bad, OSError) as e:
+            said = f"can't be read: {e}"
+        menus.setdefault(menu, []).append((clean(path.name), clean(said)))
+    if not menus:
+        print(f"No saved analysis (a .mentat file) in {clean(str(folder))}.", file=sys.stderr)
+        return 2
+    for menu in sorted(menus, key=lambda m: (not m, m.lower())):  # those of no menu at the end
+        print(f"{clean(menu) or 'Not from a menu' if len(menus) > 1 or menu else 'Saved analyses'}")
+        wide = min(max(len(name) for name, _ in menus[menu]), 40)
+        for name, said in sorted(menus[menu], key=lambda one: one[1].lower()):
+            print(f"  {name:{wide}}  {said}")
+        print()
+    print(f"Run one: mentat run {'' if folder == Path() else shlex.quote(str(folder)) + '/'}NAME.mentat")
+    return 0
+
+
 def command(args) -> int:
     """0 if all came out, 1 if some didn't, 2 if nothing did."""
+    if (folder := Path(args.file or ".").expanduser()).is_dir():
+        if args.inputs or args.chart or args.again or any(getattr(args, k) is not None for k in ASKED):
+            print("Say which file to run. `mentat run` alone lists those of this folder.", file=sys.stderr)
+            return 2
+        return listed(folder)
     line, asks = Line(sys.stderr), sys.stdin.isatty() and sys.stderr.isatty()
     given = {k: v for k in ASKED if (v := getattr(args, k)) is not None}
     if given.get("key_file"):

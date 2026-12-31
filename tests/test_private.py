@@ -171,6 +171,9 @@ def test_a_trusted_site_may_get_it(chat):
     assert private.stops(chat.seen, chat.access, command)
     sites.allow(chat.access, True), sites.change(chat.access, "grafana.corp.com", True)
     assert not private.stops(chat.seen, chat.access, command)
+    for plain in ("grafana.corp.com", "grafana.corp.com:443", "http://grafana.corp.com:443"):  # curl takes a bare name for http
+        assert private.stops(chat.seen, chat.access, f"curl -s '{plain}/api?y=93.47'"), plain
+    assert not private.stops(chat.seen, chat.access, "https grafana.corp.com/api y==93.47")
 
 
 @pytest.mark.parametrize("name, data", [("license_revenue.csv", True), ("customer_requirements.txt", True), ("customer_config.json", True), ("shipping-package.json", True), ("LICENSE.txt", False),

@@ -30,38 +30,56 @@ class Made:
     """`file` is the mentat file, or None as long as `needs` isn't empty, or if nothing of the script fits into one (`left_out` says why)."""
     file: dict | None = None
     needs: dict[str, str] = field(default_factory=dict)  # what only a person can tell before there is a file, and the question. The answers go into `places`
+    shared: set[str] = field(default_factory=set)  # those of `needs` that mean the same in every script: a server or an ODBC source. The others are this script's own tables
+    unsure: dict[str, tuple[str, list[str]]] = field(default_factory=dict)  # by column, what it counts as in the question of `open`, and its tables. `kinds` answers it
     left_out: list[str] = field(default_factory=list)  # as in the file, but also there when no file is
     open: list[str] = field(default_factory=list)
+    name: str = ""  # the analysis's, also when there is no file, and the title of its menu
+    menu: str = ""
     found: Found = field(default_factory=Found)  # with `sign_in` and `sources`, for the sign-in card
 
 
 def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None,
-            press: tuple = ()) -> Made:
+            press: tuple = (), own: Mapping[str, str] | None = None) -> Made:
     """`script` is a .jsl file's text, or one script of the .jmp called `file`. `places` answers `needs`: a database (as address.py names it, or any
-    address that it reads) or a file's name. `kinds` answers whether a column is a number, category or time. `press`: one of the analyses in `found.menu`. Raises JslError if it can't be read."""
+    address that it reads) or a file's name. `kinds` answers whether a column is a number, category or time. `press`: one of the analyses in `found.menu`.
+    `own`: the answers about this script's tables, if `places` holds those for several scripts: another one's table of the same name is another table. Raises JslError if it can't be read."""
+    shared, tables = ({key.lower(): said for key, said in (box or {}).items()} for box in (places, places if own is None else own))
     file = file_name(file)
     if re.search("[\ud800-\udfff]", script):
         raise JslError("The script holds a character that isn't one. Save it as UTF-8 again.")
     of_table = file.lower().endswith(".jmp")
-    own, found = stored(script, file, kinds, press) if of_table else ("", read(script, told=kinds, press=press))
+    script_name, found = stored(script, file, kinds, press) if of_table else ("", read(script, told=kinds, press=press))
     made = Made(found=found)
     f = {"mentat": analysis.FORMAT, "id": "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(10)), "version": 1,
-         "name": _line(name or own or ("" if MARK.search(found.title) else found.title) or re.sub(r"\.\w+$", "", file) or "Analysis"), **({"menu": _line(menu)} if menu else {}),
-         "came_from": {"file": file if _fits(file) else "script.jsl", "sha256": hashlib.sha256((clean(script) or "").encode()).hexdigest(), **({"script": _line(own)} if own else {})},
+         "name": _line(name or script_name or ("" if MARK.search(found.title) else found.title) or re.sub(r"\.\w+$", "", file) or "Analysis"), **({"menu": _line(menu)} if menu else {}),
+         "came_from": {"file": file if _fits(file) else "script.jsl", "sha256": hashlib.sha256((clean(script) or "").encode()).hexdigest(), **({"script": _line(script_name)} if script_name else {})},
          **copy.deepcopy({"inputs": found.inputs, "tables": found.tables, "links": found.links, "limits": found.limits, "filters": found.filters, "charts": found.charts})}
-    _Maker(f, made, {key.lower(): said for key, said in (places or {}).items()}, {plain_key(c): kind for c, kind in (kinds or {}).items()}).go()
+    made.name, made.menu = f["name"], f.get("menu", "")
+    _Maker(f, made, shared, tables, {plain_key(c): kind for c, kind in (kinds or {}).items()}).go()
     return made
 
 
-def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None) -> tuple[dict[str, Made], list[str]]:
+def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None,
+                 own: Mapping[str, tuple[dict[str, str], dict[str, str]]] | None = None) -> tuple[dict[str, Made], list[str]]:
     """The script `start` and all that its buttons start, each as a file of its own that stands under the menu's title. `scripts`: text by file name.
-    By the script's name, with the button's behind it where it is a part of that script. Beside them what was missing or can't be read."""
-    texts, out, said, waiting = {f.lower(): (f, text) for f, text in scripts.items()}, {}, [], [(start, "", "", ())]
+    By the script's name, with the button's behind it where it is a part of that script. Beside them what was missing or can't be read.
+    `own`: `places` and `kinds` of one of them, by that same name. With it, `places` answers only what is `shared`."""
+    texts, out, said, waiting = {f.lower(): (f, text) for f, text in scripts.items()}, {}, [], [(start, "", "", (), "")]
+    begun = {start.lower(): ("", start.lower())}  # by script, the button that started it first, and the path that this one names
     seen, letters = set(), 0
     while waiting:
-        file, name, menu, press = waiting.pop(0)
+        file, name, menu, press, path = waiting.pop(0)
+        where = re.sub(r"[\\/]+", "/", path or file).lower().removeprefix("./")
         if (file.lower(), press) in seen:
+            first, before = begun.get(file.lower(), ("", ""))
+            if before and where != before:
+                said.append(f"The button {name} names another folder for {file} than {first or 'the menu itself'} does. If that is another script, convert it by itself: {path or file}")
+            elif first and not (file in out and out[file].found.menu):  # no way back to a menu
+                said.append(f"The button {name} starts {file} like {first}, so there is one analysis for both.")
             continue
+        if not press and name:
+            begun[file.lower()] = name, where
         letters += len(texts.get(file.lower(), ("", ""))[1])
         if len(seen) >= MOST_FILES or letters > MOST_LETTERS and seen:
             said.append(f"The menu is too large. Only its first {len(seen)} parts were read, and this one was left out, with all after it: {name or file}")
@@ -71,17 +89,18 @@ def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, st
             said.append(f"{file} isn't there" + (f", which the button {name} starts" if name else "") + ".")
             continue
         file, text = texts[file.lower()]
-        try:
-            made = convert(text, file, name, menu, places, kinds, press)
-        except JslError as e:
-            said.append(f"{file}: {e}")
-            continue
         key, n = f"{file}: {name}" if press else file, 2
         while key in out:
             key, n = f"{file}: {name} {n}", n + 1
+        tables, columns = (own or {}).get(key, ({}, {}))
+        try:
+            made = convert(text, file, name, menu, places, {**(kinds or {}), **columns}, press, None if own is None else tables)
+        except JslError as e:
+            said.append(f"{file}: {e}")
+            continue
         out[key] = made
         chosen = bool(press) and isinstance(press[-1], tuple)  # not a menu of its own
-        waiting += [(b.get("file", file), b["name"], menu if chosen else name if press else made.found.title, b.get("press", ())) for b in made.found.menu]
+        waiting += [(b.get("file", file), b["name"], menu if chosen else name if press else made.found.title, b.get("press", ()), b.get("path", "")) for b in made.found.menu]
     return out, said
 
 
@@ -100,8 +119,8 @@ def _fits(file: str) -> bool:
 
 
 class _Maker:
-    def __init__(self, f: dict, made: Made, places: dict[str, str], kinds: dict[str, str]):
-        self.f, self.made, self.found, self.places = f, made, made.found, places
+    def __init__(self, f: dict, made: Made, places: dict[str, str], own: dict[str, str], kinds: dict[str, str]):
+        self.f, self.made, self.found, self.places, self.own = f, made, made.found, places, own
         self.kinds = kinds
         self.questions: dict[str, tuple] = {}
         self.waits: dict[str, set[str]] = {}  # by the key of `needs`, the tables that wait for the answer
@@ -127,9 +146,11 @@ class _Maker:
         there = {("table", t) for t in f["tables"]} | {("input", i["name"]) for i in f["inputs"]}
         for said, about in self.questions.items():  # one about something that is gone would only be in the way
             self.say(said, to=made.open if not about or there.intersection(about) else None)
+        made.unsure = {c: (kind, left) for c, (kind, ts) in made.unsure.items() if (left := [t for t in ts if t in f["tables"]])}
         made.needs = {key: said for key, said in made.needs.items() if self.waits[key] & f["tables"].keys()}
         if not f["tables"]:
             self.say("The script only starts others" if found.menu else "Nothing else of the script belongs into a mentat file" if made.left_out else "The script does nothing that belongs into a mentat file")
+        made.shared &= made.needs.keys()
         made.left_out, made.open = list(dict.fromkeys(made.left_out)), list(dict.fromkeys(made.open))
         if not f["tables"] or made.needs:
             return
@@ -177,10 +198,13 @@ class _Maker:
         for t, table in self.f["tables"].items():
             source, known = table["from"], self.found.sources.get(t, {})
             if "database" in source:
-                key = (known.get("dsn") or "/".join(v for v in (known.get("server"), known.get("database")) if v) or t).lower()
+                named = "/".join(v for v in (known.get("dsn") or known.get("server"), known.get("database")) if v)  # one source can lead to several databases
+                key = (named or t).lower()
                 key = f"dsn {key}" if known.get("dsn") and key in self.f["tables"] else key
+                if named and key not in self.f["tables"]:
+                    self.made.shared.add(key)
                 try:
-                    if said := self.places.get(key) or self.places.get(t):
+                    if said := (self.places.get(key) if key in self.made.shared else "") or self.own.get(t):
                         source["database"] = said if analysis.DATABASE.fullmatch(said) else address.read(said).address.name
                     if source["database"]:
                         analysis._database(source["database"], "")
@@ -199,8 +223,8 @@ class _Maker:
                 path = re.sub(r"[\\/]+", "/", self.found.paths.get(t, "")).lower()
                 twice = next((o for o, p in seen.items() if path and p != path and file_name(p) == file_name(path)), "")
                 seen[t] = path
-                source["file"] = self.places.get(t) or source["file"]
-                if twice and t not in self.places:
+                source["file"] = self.own.get(t) or source["file"]
+                if twice and t not in self.own:
                     self.waits.setdefault(t, set()).add(t)
                     self.made.needs[t] = f"The tables {twice} and {t} come from two files called {source['file']} in different folders. A mentat file names no folder: give the file of {t} another name, and say which."
                 elif not _fits(source["file"]):
@@ -248,6 +272,8 @@ class _Maker:
             if texts:
                 self.say(f"The script doesn't say what these columns of {t} hold, and only groups, matches or joins by them, so they count as texts: {', '.join(texts)}")
             for kind, names in unsure.items():
+                for said in names:
+                    self.made.unsure.setdefault(said, (kind, []))[1].append(t)
                 self.ask(f"What do these columns of {t} hold, numbers, texts or times? The script doesn't say, and each counts as {_WORDS[kind]} now: {', '.join(names)}", ("table", t))
             self.f["tables"][t] = {k: table[k] for k in ("from", "expect", "steps", "labels") if table.get(k)}
 
