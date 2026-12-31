@@ -42,6 +42,14 @@ _CALLS = re.compile(r"urlopen|requests\.|httpx|fetch\(|http\.client|urllib")
 _ADDRESS = re.compile(r"(?i)https?://[^\s'\"`<>|\\)]+")
 _LOCAL = re.compile(r"(?i)(?:https?://)?(?:localhost|[\w.-]+\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])(?:[:/?]|$)")
 _BARE = re.compile(r"(?i)(?!-)(?:[a-z0-9-]+\.)+[a-z]{2,24}(?::\d+)?(?:[/?].*)?|\d+\.\d+\.\d+\.\d+(?::\d+)?(?:[/?].*)?")
+_USER = re.compile(r"(?i)^(https?://)?[^/?#]+@")  # name@ or name:password@ before a site
+_ODD = re.compile(r"(?i)^(?:https?://)?[^/?#]*\\")  # programs disagree on where such an address leads, so it never counts as local
+_ITEM = re.compile(r"[\w-]+[:=][^/?]*")  # to=ann@corp.example after httpie's address
+_CLUSTER = re.compile(r"-[sSLkfivgGIN]+[udFbHAe]")  # curl -su NAME
+_HTTPIE = {"http", "https", "xh", "xhs"}
+_NO_PLACE = {"curl": {"-u", "-U", "--user", "--proxy-user", "--mail-from", "--mail-rcpt", "-d", "--data", "--data-raw", "--data-urlencode", "--data-binary", "--data-ascii", "--json", "-F", "--form",
+                      "--form-string", "--url-query", "--header", "--user-agent", "--referer", "-b", "--cookie", "--oauth2-bearer", "--output", "-T", "--upload-file", "-E", "--cert", "--key"},
+             "wget": {"--user", "--password", "--http-user", "--post-data", "--header", "-U", "--user-agent", "-P"}, **{name: {"-a", "--auth"} for name in _HTTPIE}}  # what follows is no address, though it can hold an @
 _NAMED_FILE = re.compile(r"(?i)[^/?]+\.(?:html?|txt|json|csv|tgz|gz|zip|png|pdf|md|py|sh|log|xml|whl|out|tmp)")
 _ISSUE = re.compile(r"(?<!\w)(?:[\w.-]{1,100}/[\w.-]{1,100})?#\d{1,6}\b|https?://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull|discussions)/\d+\b")
 _PRINTS = re.compile(r"\b(?:cat|tac|nl|head|tail|sed|awk|grep|cut|sort|uniq|jq)\s([^;&|]*)")  # commands whose output is part of a file
@@ -213,7 +221,13 @@ def _away(access, command: str, depth: int = 0, root: Path | None = None) -> lis
         if prog in _FETCH:
             if "$" in text or "xargs" in text:
                 words = [*words, *_given(command)]
-            places = [w for i, w in enumerate(words[1:], 1) if _ADDRESS.match(w) or _BARE.fullmatch(w) and not (_NAMED_FILE.fullmatch(w) or words[i - 1] in ("-o", "-O", "-H", "-A", "-e"))]
+            near = False  # an address on this computer came before
+            for i, w in enumerate(words[1:], 1):
+                before = words[i - 1]
+                value = w.startswith("-") or before in _NO_PLACE.get(prog, ()) or prog == "curl" and _CLUSTER.fullmatch(before) or prog in _HTTPIE and _ITEM.fullmatch(w) and (places or near)
+                if _ADDRESS.match(w) or _BARE.fullmatch(w if value else _USER.sub("", w)) and not (_NAMED_FILE.fullmatch(w) or before in ("-o", "-O", "-H", "-A", "-e")):
+                    places.append(w)
+                near = near or w.startswith(":") or bool(_LOCAL.match(w))
         elif prog in _FINDS and len(words) > 1:
             out.append((" ".join(words), "a search site", False))
         elif prog == "gh" and access:
@@ -225,7 +239,7 @@ def _away(access, command: str, depth: int = 0, root: Path | None = None) -> lis
         elif re.match(r"python|node|ruby|perl|php|uv$|Rscript|deno|bun", prog) and _CALLS.search(command):
             places = _ADDRESS.findall(command)
         for p in places:
-            if not _LOCAL.match(p) and not (access and sites.trusts(access, p if "://" in p else ("https://" if prog in ("https", "xhs") else "http://") + p)):  # as they read a bare name
+            if (_ODD.match(p) or not _LOCAL.match(_USER.sub(r"\1", p))) and not (access and sites.trusts(access, p if "://" in p else ("https://" if prog in ("https", "xhs") else "http://") + p)):  # as they read a bare name
                 out.append((" ".join(words), re.sub(r"^\w+://", "", p).split("/")[0].split("?")[0].rpartition("@")[2][:80], False))
     return out
 
