@@ -1386,7 +1386,7 @@ class Agent:
         except ValueError as e:
             return f"error: [fix-arg] {e}"
         except OSError as e:
-            return f"error: [retry] {e}"
+            return str(e) if self.cancel.is_set() else f"error: [retry] {e}"
 
     def ssh_task_note(self, task: str) -> str:
         """A task that names an SSH host gets a line saying so; without it gemma ran local commands (Dec 18)."""
