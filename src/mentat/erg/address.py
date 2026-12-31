@@ -22,10 +22,12 @@ _SECRET = r"[\w-]*(?:password|passwd|pwd|passphrase|token|secret|private_key|(?:
 # A value with what may stand around it: {a;b}}c} in ODBC, "a;b" or 'a;b' in .NET. One that isn't closed goes on to the end of the line.
 _WRAPPED = r"""\{(?:[^}\n]|\}\})*(?:\}|$)|"(?:[^"\n]|"")*(?:"|$)|'(?:[^'\n]|'')*(?:'|$)"""
 # Only at a line's start or behind a ; so that a query's own `WHERE token = @t` stays. A bare value can hold spaces and &.
-_PAIR = re.compile(rf"(?im)((?:^|(?<=;))[^\S\n]*{_SECRET}[^\S\n]*=[^\S\n]*)((?:{_WRAPPED})?[^\n;]*(?:;(?![^\S\n]|[^;=\n]*=|$)[^;\n]*)*)")
+_PAIR = re.compile(rf"(?im)((?:^|(?<=;))[^\S\n]*{_SECRET}[^\S\n]*=[^\S\n]*)((?:{_WRAPPED})?(?:[^\n;]+(?:;(?![^\S\n]|;|[^;=\n]*=|$)[^;\n]*)*)?)")
 _IN_QUERY = re.compile(rf"(?i)([?&]{_SECRET}=)([^\s;&]+)")
-_URL = re.compile(r"(?ia)(?<![\w+.-])([a-z][\w+.-]*)://")
-_USER = re.compile(r"(?ia)(?:[^:/?;]*@)?(?:\[[\da-f:.]*\])?[^:/?;]*")  # or the server, whose IPv6 address holds a :
+_URL = re.compile(r"(?ia)(?<![\w+.-])([\w+.-]+)://")
+_WEB = re.compile(r"(?ia)(?:.*[\d_.-])?https?")
+_FILES = re.compile(r"(?ia)(?:.*\+)?(?:ssh|sftp|scp|rsync|git)")  # user@server:folder is usual there
+_USER = re.compile(r"(?ia)(?:[^:/;]*@)?(?:\[[\da-f:.]*\])?[^:/;]*")  # or the server, whose IPv6 address holds a :
 _PORT = re.compile(r"""(?a)\d{1,5}(?:(?=[/;?,\\"')>\]])|\.?$)""")
 
 
@@ -68,20 +70,20 @@ def _password_spans(word: str) -> tuple[list[tuple[int, int]], bool]:
     A password that isn't escaped can hold anything, so it goes on to the word's last @: too much is cut before too little."""
     spans, unsure, last, at = [], False, word.rfind("@"), 0
     while m := _URL.search(word, at):
-        at, web = m.end(), m[1].lower() in ("http", "https")
+        at, web = m.end(), _WEB.fullmatch(m[1])
         start = _USER.match(word, at).end() + 1
-        if word[start - 1:start] != ":" or web and "#" in word[at:start]:
+        if word[start - 1:start] != ":":
             continue
         if port := _PORT.match(word, start):  # a server and its port, unless an @ follows that is in no value of an option
             after = _URL.search(word, start)
             path, *options = re.split("[;&?]", re.sub(f"=(?:{_WRAPPED})", "=", word[port.end():after.start() if after else None]))
-            if web and word[port.end():port.end() + 1] == "/" or "@" not in path and all("=" in o.partition("@")[0] for o in options if "@" in o):
+            if web and word[port.end():port.end() + 1] == "/" or (web or not after or last < after.start()) and "@" not in path and all("=" in o.partition("@")[0] for o in options if "@" in o):
                 continue
         if last > start:
             spans.append((start, last))
             unsure = unsure or bool(re.search("[/?;]", word[start:last]))
             at = last
-        elif last < start < len(word) and not web and not port and word[start] != "/":  # no @ yet
+        elif last < start < len(word) and not web and not port and word[start] != "/" and not ("@" in word[at:start] and _FILES.fullmatch(m[1])):  # no @ yet
             spans.append((start, len(word)))
             break
     return spans, unsure
