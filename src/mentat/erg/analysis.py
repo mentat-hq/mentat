@@ -20,9 +20,9 @@ from . import address, formula, readonly, spec
 from .columns import Column
 from .formula import MARK, NUMBER, TEXT, TRUTH, Type, near
 
-FORMAT, MOST_BYTES = 3, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
+FORMAT, MOST_BYTES = 4, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
 STATS = ("count", "sum", "mean", "median", "min", "max", "sd")
-CHARTS_A_PAGE, PAGES = 6, 6
+CHARTS_A_PAGE, PAGES, LISTED = 6, 6, 2000
 FILTERS = {"pick": ("category", "number"), "search": ("category",), "range": ("number",), "dates": ("time",)}  # and the kinds of column that each takes
 KEPT = ("now", "today")  # no input can be called that
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -228,9 +228,9 @@ def _sql_secret(sql: list[str]) -> bool:
 
 def _input(x: dict) -> Shape:
     kind = x.get("type")
-    one = {"date": _like(DATE.pattern, "A date is written like 2026-01-31, today or today-30d (d, w, m or y)."), "number": _number}.get(kind if isinstance(kind, str) else "", _scalar if kind == "choice" else _text(least=0))
+    one = {"date": _like(DATE.pattern, "A date is written like 2026-01-31, today or today-30d (d, w, m or y)."), "number": _number, "list": _list(_text(300), 0, LISTED)}.get(kind if isinstance(kind, str) else "", _scalar if kind == "choice" else _text(least=0))
     start = (lambda v, at: None if v is None else one(v, at)) if "empty" in x else one
-    return _object({"name": _name, "ask": _text(), "type": _of("date", "number", "text", "choice"), "start": start, **({"choices": _list(_scalar, 1, 500)} if kind == "choice" else {})}, {"empty": _text()})
+    return _object({"name": _name, "ask": _text(), "type": _of("date", "number", "text", "choice", "list"), "start": start, **({"choices": _list(_scalar, 1, 500)} if kind == "choice" else {})}, {} if kind == "list" else {"empty": _text()})
 
 
 _name = _like(NAME.pattern, "A name has small letters, digits and _ only, starts with a letter and has at most 40 of them. What people read goes in a title or label.")
@@ -336,7 +336,7 @@ class Walk:
         if i["type"] == "date" and i["start"] and i["start"][0].isdigit() and not _is_day(i["start"]):
             raise Bad(at, f"there is no day {i['start']}.")
         if i["type"] != "choice":
-            return {"date": ("time", "any"), "number": NUMBER, "text": TEXT}[i["type"]]
+            return {"date": ("time", "any"), "number": NUMBER, "text": TEXT, "list": ("list", "")}[i["type"]]
         kinds = {type(c) is str for c in i["choices"] if c != i.get("empty")}
         if len(kinds) != 1:
             raise Bad(at, "the choices have to be all texts or all numbers.")
@@ -462,6 +462,10 @@ class Walk:
                 raise Bad(at, f"beside {_brief(odd[0][:20])} mentat can't be sure yet that an input doesn't stand inside a text or comment. Write the query without it.")
         except readonly.ReadError as e:
             raise Bad(at, str(e)) from None
+        words = [w for *_, w in readonly.pieces(bound)]
+        for i, w in enumerate(words):
+            if self.inputs.get(w[1:] if w[:1] == "@" else "", ("",))[0] == "list" and (words[max(i - 2, 0):i] != ["in", "("] or words[i + 1:i + 2] != [")"]):
+                raise Bad(at, f"{{{w[1:]}}} is a list, and it stands in a query only as IN ({{{w[1:]}}}).")
         if found != asked:
             raise Bad(at, "an input stands in {braces} by itself, not inside quotes, brackets or a comment, and the query holds no other @name.")
 
@@ -639,6 +643,8 @@ class Walk:
 
 def format_of(f: dict) -> int:
     """The lowest format that has all that is in this file, so that an older mentat still opens what it can."""
+    if any(i["type"] == "list" for i in f.get("inputs", [])):
+        return 4
     for s in (s for t in f["tables"].values() for s in t.get("steps", [])):
         if s["step"] == "group" and any(how[0] == "count" and len(how) == 2 for how in s["columns"].values()) or s["step"] == "add" and formula.uses(s["as"], formula.NEW):
             return 3

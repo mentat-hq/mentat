@@ -218,6 +218,14 @@ def test_inputs_start_and_are_checked():
             fill(**bad)
 
 
+def test_several_values_are_typed_with_commas():
+    fill = lambda v, start=(): run.filled_in({"inputs": [{"name": "lots", "ask": "Lots", "type": "list", "start": list(start)}]}, {} if v is None else {"lots": v}, TODAY)["lots"]
+    assert fill("L1, L 2,,L1;L3\r\nL4") == ["L1", "L 2", "L3", "L4"] and fill(["a,b"]) == ["a,b"] and fill(None, ["L1"]) == ["L1"]
+    for bad in (None, "", " , ", [], 5, [5], "x" * 301, ",".join(map(str, range(2001)))):
+        with pytest.raises(Bad, match="Lots: "):
+            fill(bad)
+
+
 def test_an_input_that_means_all_leaves_its_condition_out(place):
     f = one(LOT, {"step": "keep", "where": [["tool", "=", "{tool}"], ["n", "<", 5]]}, {"step": "leave_out", "where": [["tool", "=", "{tool}"]], "why": "x"}, {"step": "last", "n": "{n}", "of": ["lot"], "by": "n"},
             inputs=INPUTS[1:], charts={"c": {"title": "Last {n}, {tool}", "table": "a", "chart": {"chart": "histogram", "y": "n", "where": [["tool", "=", "{tool}"]]}}})

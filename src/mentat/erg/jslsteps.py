@@ -6,7 +6,7 @@ import re
 from . import readonly
 from .formula import MARK
 from .jsl import Node, Script, key
-from .jslbase import DAY, FILE, LOOK, Col, Day, Gap, In, No, Only, Reader, Tab, Text, _join, file_name, slug
+from .jslbase import DAY, FILE, LOOK, Col, Day, Gap, In, No, Only, Reader, Several, Tab, Text, _join, file_name, slug
 
 STATS = {"mean": "mean", "median": "median", "min": "min", "max": "max", "sum": "sum", "stddev": "sd"}
 OPENS = {"open", "opendatabase", "executesql", "newsqlquery", "newtable", "summary", "split", "join", "stack", "transpose", "subset", "sort", "concatenate", "tabulate",
@@ -445,6 +445,8 @@ class Steps(Reader):
     # ---- texts and tests ----
     def _call_concatitems(self, node: Node, parts: list[Node]) -> object:
         between = self.value(parts[1]) if len(parts) == 2 else " "
+        if parts and parts[0].kind in ("name", "call") and isinstance(several := self.value(parts[0]), Several) and several.between is None and isinstance(between, str):
+            return Several(several.asked, between)
         if not parts or parts[0].kind != "list" or not isinstance(between, str):
             raise No("mentat can't work this out without running the script")
         out = []

@@ -550,3 +550,43 @@ def test_a_function_that_stops_without_rows_is_read_as_if_there_were_some():
                   "If( z == 0, Return() )", "If( N Rows( dt ) == 0, If( z, Return() ); Return() )"):
         found = read(body.replace("GUARD", other))
         assert not found.charts and found.unread, other
+
+
+TYPED = 'a = New Window( "Lots", <<Modal, Text Box( "Lot IDs" ), b = Text Edit Box( "L1, L2" ), Button Box( "OK" ) ); lots = b << Get Text;\n'
+ASK = 'Open Database( "Driver=SQL Server;Server=s;Database=d", "SELECT lot FROM t WHERE lot ' + "{}" + '", "T" );'
+
+
+@pytest.mark.parametrize("put", ["IN ('\" || Concat Items( Words( lots, \",\" ), \"','\" ) || \"')", "NOT IN ( '\" || Substitute( lots, \",\", \"', '\" ) || \"' ) AND x = 1", "IN (N'\" || Substitute( lots, \",\", \"','\" ) || \"')"])
+def test_typed_values_with_commas_become_a_list(put):
+    found = read(TYPED + ASK.format(put))
+    assert found.inputs == [{"name": "lot_ids", "ask": "Lot IDs", "type": "list", "start": ["L1", "L2"]}] and not found.unread + found.open + found.left_out
+    assert "IN ({lot_ids})" in "".join(found.tables["t"]["from"]["sql"]).replace("( ", "(").replace(" )", ")")
+
+
+@pytest.mark.parametrize("put", [
+    "IN (\" || Substitute( lots, \",\", \",\" ) || \")", "= '\" || Substitute( lots, \",\", \"' OR lot = '\" ) || \"'", "IN ('\" || Substitute( lots, \",\", \"','x\" ) || \"')", "= '\" || Substitute( lots, \",\", \"','\" ) || \"'",
+    "IN ('A', '\" || Substitute( lots, \",\", \"','\" ) || \"')", "IN ('\" || Munger( lots, 0, \",\", \"','\" ) || \"')", "IN ('\" || Concat Items( Words( lots, \"-\" ), \"','\" ) || \"')"])
+def test_a_list_put_together_in_another_way_is_asked_about(put):
+    found = read(TYPED + ASK.format(put))
+    assert found.open and "{?}" in "".join(found.tables["t"]["from"]["sql"]) and not found.inputs
+
+
+def test_one_answer_is_never_both_a_value_and_a_list():
+    both = ASK.format("= '\" || lots || \"' OR lot IN ('\" || Substitute( lots, \",\", \"','\" ) || \"')")
+    assert "as one value and as several" in read(TYPED + both).unread[0]["why"]
+    found = read(TYPED + ASK.format("IN ('\" || Substitute( lots, \",\", \"','\" ) || \"')") + 'dt = Current Data Table(); dt << Select Where( :lot == lots );')
+    assert len(found.unread) == 1 and found.inputs[0]["type"] == "list"
+    spaced = read(TYPED + ASK.format("IN ('\" || Concat Items( Words( lots, \", \" ), \"','\" ) || \"')"))
+    assert "A space separates" in spaced.left_out[0]
+
+
+@pytest.mark.parametrize(("start", "at", "says"), [("L1;L2", ";", "in the script it doesn't"), ("A;B, C", ",", "in another way than the script: A, B, C"), ("A,,B", ",", "in another way than the script: A, B"), (",A", ",", "script: A"), (",", ",", "script: none")])
+def test_values_that_mentat_takes_apart_differently_are_named(start, at, says):
+    found = read(TYPED.replace("L1, L2", start) + ASK.format(f"IN ('\" || Substitute( lots, \"{at}\", \"','\" ) || \"')"))
+    assert found.inputs[0]["type"] == "list" and says in found.left_out[0]
+
+
+def test_two_queries_take_the_same_list():
+    ask = ASK.format("IN ('\" || Substitute( lots, \",\", \"','\" ) || \"')")
+    found = read(TYPED + ask + ask.replace('"T"', '"U"'))
+    assert all("IN ({lot_ids})" in "".join(found.tables[t]["from"]["sql"]) for t in "tu") and not found.open + found.unread and len(found.inputs) == 1

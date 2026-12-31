@@ -114,9 +114,9 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
     try:
         if every:
             sql = _all(sql, every, at)
-        _, bound = bind(sql, inputs)  # whether it only reads, before anybody is asked to sign in
+        filled, bound = bind(sql, inputs)  # whether it only reads, before anybody is asked to sign in
         login = ways.sign_in(address)
-        version = json.dumps([FORMAT, address.name, login.user, login.role, login.schema, sql, bound])
+        version = json.dumps([FORMAT, address.name, login.user, login.role, login.schema, sql, filled, bound])  # `filled` tells how many values each list has
         anew = version not in run.fetched and (ways.again or bool(_CLOCK & {word for *_, word in one(sql)[1]}))  # once a run, also for two tables
         run.fetched.add(version)
         began = time.time()

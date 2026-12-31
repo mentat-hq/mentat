@@ -166,6 +166,8 @@ class _Parser:
             known = self.columns if what == "column" else self.inputs
             if value not in known:
                 raise FormulaError(f"There is no {what} {value}.{near(value, known)}")
+            if known[value][0] == "list":
+                raise FormulaError(f"{{{value}}} is a list, and a formula needs one value.")
             return self.node(what, value, known[value])
         if value == "(":
             inside = self.row(0, deep + 1)
