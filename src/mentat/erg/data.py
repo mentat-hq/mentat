@@ -42,6 +42,7 @@ class Table:
     beside: str = ""  # formulas, scripts and notes of a JMP table, as text
     holds: str = ""  # the same in one sentence
     said: list[str] = field(default_factory=list)  # what the steps of a mentat file did to its rows
+    read: float = 0  # when a database was asked for them (fetched.py)
 
 
 def folder() -> Path:
@@ -68,13 +69,14 @@ def table(path: str | Path, home: Path | None = None, stopped: Callable[[], bool
 
 
 def once(version: str, source: str, make: Callable[[Path, Path, Callable], dict], home: Path | None = None, stopped: Callable[[], bool] = lambda: False,
-         say: Callable[[str], None] = lambda text: None, versions: int = 1) -> Table:
-    """The table that `make` puts at its second argument and tells about, made only if this version isn't kept yet. Of one `source` the newest `versions` stay.
+         say: Callable[[str], None] = lambda text: None, versions: int = 1, again: bool = False) -> Table:
+    """The table that `make` puts at its second argument and tells about, made only if this version isn't kept yet. Of one `source` the newest `versions` stay. `again` makes it anew, and
+    the one that is kept stays until then.
     `make` gets a folder for its own use, and duck.query as `ask`."""
     home = home or folder()
     place = home / hashlib.sha256(f"{FORMAT}\n{version}".encode("utf-8", "surrogateescape")).hexdigest()[:20]
     about = _saved(place)
-    if about is None:
+    if about is None or again:
         home.mkdir(parents=True, exist_ok=True, mode=0o700)
         _sweep(home, source, place, versions)
 
@@ -85,6 +87,8 @@ def once(version: str, source: str, make: Callable[[Path, Path, Callable], dict]
             new.mkdir()
             about = make(Path(tmp), new / "table.parquet", ask)
             (new / "about.json").write_text(json.dumps(about | {"source": source}), encoding="utf-8")
+            if again:
+                shutil.rmtree(place, ignore_errors=True)
             try:
                 new.rename(place)
             except OSError:  # another chat was faster
@@ -99,7 +103,7 @@ def once(version: str, source: str, make: Callable[[Path, Path, Callable], dict]
     if number in {c.lower() for c in about["columns"]}:  # DuckDB would take the file's own column of that name
         number = "row_number() OVER ()"
     return Table(_fixed(f"read_parquet({duck.file(file)})", about["fixes"], f", {number} AS {duck.name(row)}"), [file], source, about["rows"],
-                 {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], row, tall.Tall(**about["tall"]) if about["tall"] else None, about.get("beside", ""), about.get("holds", ""), about.get("said", []))
+                 {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], row, tall.Tall(**about["tall"]) if about["tall"] else None, about.get("beside", ""), about.get("holds", ""), about.get("said", []), about.get("read", 0))
 
 
 def _saved(place: Path) -> dict | None:
@@ -290,7 +294,7 @@ def _utf8(path: Path, to: Path, letters: str) -> Path:
     return to
 
 
-def _parquet(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
+def _parquet(path: Path, tmp: Path, to: Path, ask: Callable, known: bool = False) -> dict:
     """Read where it lies. Moments with a zone become UTC times, which no setting of this computer changes, and infinity is no value."""
     fixes, more, floats, texts = {}, {}, [], []
     for r in ask(f"DESCRIBE SELECT * FROM read_parquet({duck.file(path)})", [path])[0]:
@@ -305,7 +309,7 @@ def _parquet(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
         fixes |= {k: f"CASE WHEN isfinite({duck.name(k)}) THEN {duck.name(k)} END" for k, n in ask(f"SELECT {part} FROM read_parquet({duck.file(path)})", [path])[0][0].items() if n}
     like = columns.read(texts, f"(SELECT * FROM read_parquet({duck.file(path)}) LIMIT 10000)", False, lambda sql: ask(sql, [path]))[0] if texts else {}
     notes = [f"{c}: the file holds it as text, though it looks like {'dates' if re.search('DATE|wall|utc|strptime|of_', sql.replace(duck.name(c), '')) else 'numbers'}, so it stays text" for c, sql in like.items()]
-    return {"direct": True, **_about(f"read_parquet({duck.file(path)})", path, fixes, more, notes, ask)}
+    return {"direct": True, **_about(f"read_parquet({duck.file(path)})", path, fixes, more, notes, ask, known)}
 
 
 def _fixed(source: str, fixes: dict[str, str], more: str = "") -> str:

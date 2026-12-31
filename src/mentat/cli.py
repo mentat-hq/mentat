@@ -1403,6 +1403,20 @@ def build_parser() -> argparse.ArgumentParser:
     ch.add_argument("--demo", action="store_true", help="instead of a file: every chart on 400 made-up tablet batches, or the one that a DESCRIPTION asks for")
     ch.set_defaults(func=cmd_chart)
 
+    rn = sub.add_parser("run", help="run a saved analysis (FILE.mentat) on its data files or its Snowflake database")
+    rn.add_argument("file", help="the .mentat file")
+    rn.add_argument("--with", dest="inputs", nargs="+", action="extend", default=[], metavar="NAME=VALUE", help="what it asks, such as from=2026-01-31 or from=today-30d; the others keep the file's own start")
+    rn.add_argument("--chart", action="append", metavar="NAME", help="only this chart, by its name in the file; may be given again")
+    rn.add_argument("--again", action="store_true", help="read the database anew. Without it, rows of the same query and inputs that are still here are used")
+    who = rn.add_argument_group("signing in to Snowflake", "Once for each database, then mentat remembers it, but no password. Without --key-file a page opens in your browser.")
+    who.add_argument("--user", help="your user name there")
+    who.add_argument("--role", help="best one that can only read")
+    who.add_argument("--warehouse", help="which one runs the query")
+    who.add_argument("--schema", help="where tables without a schema are looked for")
+    who.add_argument("--company", action=argparse.BooleanOptionalAction, default=None, help="sign in with your company's own login")
+    who.add_argument("--key-file", metavar="FILE", help="sign in with this private key, without a page")
+    rn.set_defaults(func=cmd_run)
+
     lp = sub.add_parser("loops", help="show open loops: launched jobs and promises not yet collected")
     lp.add_argument("what", nargs="*", metavar="done TARGET",
                     help="`done <thread-or-PR>`: exit 0 only if its PRs are merged and its loops are closed")
@@ -1631,6 +1645,11 @@ def cmd_chart(args) -> int:
     if not what:
         print(f"\nNext: mentat chart {shlex.quote(path)} '{{...}}'\n{spec.PAGE}", end="")
     return 0
+
+
+def cmd_run(args) -> int:
+    from .erg import runfile
+    return runfile.command(args)
 
 
 def cmd_pr(args) -> int:

@@ -3,7 +3,7 @@ name: Snowflake
 # Snowflake's real driver against a stand-in server (tests/snowflake_check.py). Made-up data, no account. Not a required check: only when that code changes, or by hand.
 on:
   pull_request:
-    paths: ["src/mentat/erg/snow*", "src/mentat/erg/keep.py", "src/mentat/erg/inputs.py", "tests/snowflake_check.py", ".github/workflows/snowflake.yml"]
+    paths: ["src/mentat/erg/snow*", "src/mentat/erg/fetched.py", "src/mentat/erg/run*.py", "src/mentat/erg/keep.py", "src/mentat/erg/inputs.py", "tests/snowflake_check.py", ".github/workflows/snowflake.yml"]
   workflow_dispatch:
 
 concurrency:

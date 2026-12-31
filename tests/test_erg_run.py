@@ -280,8 +280,8 @@ def big(place, monkeypatch):
     for name, lines in (("sqlserver", wafers), ("snowflake", sensors), ("metrology", sites), ("old_plant", old)):
         (folder / f"{name}.csv").write_text("\n".join(lines) + "\n")
 
-    def database(of, source, values, at):
-        assert values["since"] == "2026-10-01"
+    def database(of, source, plan, at):
+        assert plan.values["since"] == "2026-10-01"
         path = folder / f"{source['database'].split('/')[0]}.csv"
         if not path.exists():
             raise Bad(at, f"{source['database']} doesn't answer.")
@@ -331,7 +331,7 @@ def test_one_source_that_is_down_leaves_the_rest(big):
 
 def test_a_database_is_refused_until_it_has_a_reader(place):
     out = place(BIG)
-    assert "can't read a database" in out.wrong["tables/wafers"]
+    assert "can't read sqlserver/" in out.wrong["tables/wafers"]
 
 
 def test_a_stop_ends_the_whole_run(place):

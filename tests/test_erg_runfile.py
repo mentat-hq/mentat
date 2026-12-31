@@ -1,0 +1,205 @@
+"""A mentat file that asks Snowflake (src/mentat/erg/fetched.py) and its command, `mentat run` (runfile.py). DuckDB answers in Snowflake's place;
+tests/snowflake_check.py runs the same with Snowflake's real driver."""
+import datetime
+import io
+import json
+import os
+import statistics
+import sys
+
+import pytest
+
+from mentat import cli
+from mentat.erg import data, duck, fetched, run, runfile, snowflake
+from mentat.erg.readonly import ReadError
+from mentat.erg.snowonly import bind
+from mentat.erg.sqlserver import Table
+
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+NAME = "snowflake/acme-plant1/fab"
+FILE = {"mentat": 1, "id": "a1b2c3d4e5", "version": 1, "name": "Thickness", "zone": "Europe/Berlin",
+        "inputs": [{"name": "since", "ask": "Since", "type": "date", "start": "2026-02-01"}, {"name": "tool", "ask": "Tool", "type": "choice", "choices": ["all", "A", "B"], "start": "A", "empty": "all"},
+                   {"name": "most", "ask": "At most", "type": "number", "start": 900}],
+        "tables": {"r": {"from": {"database": NAME, "sql": ["SELECT made, tool, nm FROM r", "WHERE made >= {since} AND nm < {most}"]},
+                         "expect": {"made": {"kind": "time", "column": "MADE", "zone": "offset"}, "tool": {"kind": "category", "column": "TOOL"}, "nm": {"kind": "number", "column": "NM", "unit": "nm", "min": 0, "max": 900}},
+                         "steps": [{"id": "s1", "step": "keep", "where": [["tool", "=", "{tool}"]]}]}},
+        "charts": {"trend": {"title": "Since {since}", "table": "r", "chart": {"chart": "line", "x": "made", "y": "nm", "per": "day"}}, "box": {"title": "By tool", "table": "r", "chart": {"chart": "compare", "y": "nm", "group": "tool"}}}}
+ROWS = [(datetime.datetime(2026, 1, 28, 12) + datetime.timedelta(hours=7 * i), "AB"[i % 2], 100 + i % 7 + i % 2 * 5) for i in range(60)]
+
+
+@pytest.fixture
+def server(tmp_path, duckdb, monkeypatch):
+    """What was asked, in `asked`; `fails` and `writes` say how it answers."""
+    class Server:
+        asked, fails, writes, extra = [], None, False, ""
+
+    def read(address, login, sql, to, *, inputs, page, timeout, stopped, say):
+        query, values = bind(sql, inputs)
+        Server.asked.append((address.name, login, query, values))
+        if Server.fails:
+            raise ReadError(Server.fails)
+        say(0, None)
+        say(0, 60)
+        for _, text in values:
+            query = query.replace("?", duck.text(text), 1)
+        rows = ", ".join(f"('{at:%Y-%m-%d %H:%M}+00'::TIMESTAMPTZ, '{tool}', {nm}::DECIMAL(9,2){Server.extra})" for at, tool, nm in ROWS)
+        duck.query(f'COPY (WITH r AS (FROM (VALUES {rows}) t("MADE", "TOOL", "NM")) {query}) TO {duck.text(to)} (FORMAT parquet)', write=to)
+        n = duck.query(f"SELECT count(*) n FROM read_parquet({duck.file(to)})", [to])[0][0]["n"]
+        say(n, 60)
+        assert not stopped()
+        return Table(to, {}, n, "FAB", Server.writes)
+    monkeypatch.setattr(snowflake, "read", read)
+    monkeypatch.setattr(snowflake, "install", lambda say: None)
+    Server.asked = []
+    monkeypatch.setattr(data, "folder", lambda: tmp_path / "own" / "data")
+    (tmp_path / "t.mentat").write_text(json.dumps(FILE))
+    return Server
+
+
+@pytest.fixture
+def go(server, tmp_path):
+    def go(f=FILE, given=None, again=False, **ways):
+        return run.Run(tmp_path, tmp_path / "home", ways=fetched.Ways(lambda address: snowflake.Login("QC"), again=again, **ways)).go(f, given)
+    return go
+
+
+def kept(tmp_path):
+    return sorted(p.name for p in (tmp_path / "home").iterdir())
+
+
+def test_the_numbers_are_those_of_the_rows_and_the_inputs_are_bound(server, go):
+    out = go()
+    assert not out.wrong
+    (_, _, query, values), = server.asked
+    assert query == "SELECT made, tool, nm FROM r\nWHERE made >= ? AND nm < ?" and values == [("date", "2026-02-01"), ("int", "900")]
+    mine = [nm for at, tool, nm in ROWS if at >= datetime.datetime(2026, 2, 1) and tool == "A"]
+    assert out.tables["r"].rows == len(mine) and out.charts["box"].table[1][:3] == ["A", str(len(mine)), f"{statistics.mean(mine):.4g}"]
+    assert out.under["trend"].startswith(f"From {NAME} ({datetime.date.today():%Y-}") and "Since: 2026-02-01." in out.under["trend"] and out.tables["r"].columns["made"].zone == "Europe/Berlin"
+
+
+def test_the_database_is_asked_again_only_for_another_query_input_person_or_on_request(server, go, tmp_path):
+    first = go()
+    assert go(given={"tool": "B"}).tables["r"].read == first.tables["r"].read and len(server.asked) == 1  # only a step uses it
+    go(given={"since": "2026-02-03"})
+    assert len(server.asked) == 2
+    new = go(again=True)
+    assert len(server.asked) == 3 and new.made == ["r"] and new.tables["r"].read > first.tables["r"].read
+    server.fails = "The query took over 60 minutes and was stopped."
+    assert "tables/r: The query took over" in go(again=True).wrong["charts/box"]
+    assert go().tables["r"].read == new.tables["r"].read  # the rows from before are still there
+    run.Run(tmp_path, tmp_path / "home", ways=fetched.Ways(lambda address: snowflake.Login("QC", role="OTHER"))).go(FILE)
+    assert len(server.asked) == 5
+
+
+@pytest.mark.parametrize("breaks", ["The query took too long", KeyboardInterrupt])
+def test_a_fetch_that_fails_leaves_nothing(server, go, tmp_path, breaks):
+    if isinstance(breaks, str):
+        server.fails = breaks
+        assert breaks in go().wrong["tables/r"]
+    else:
+        def gone(text):
+            if "of" in text:
+                raise breaks
+        with pytest.raises(breaks):
+            go(progress=gone)
+    assert not kept(tmp_path)
+
+
+def test_what_comes_back_has_to_be_what_the_file_expects(server, go):
+    f = json.loads(json.dumps(FILE))
+    f["tables"]["r"]["expect"] |= {"nm": {"kind": "number", "column": "NM", "max": 103}, "lot": {"kind": "category"}, "at": {"kind": "number", "column": "MADE"}}
+    said = go(f).wrong["tables/r"]
+    assert f"{NAME} isn't what this file expects" in said and "no column lot" in said and "MADE is a time there" in said and "nm goes from 100 to 111" in said
+    f["tables"]["r"]["expect"] = FILE["tables"]["r"]["expect"]
+    assert not go(f).wrong and len(server.asked) == 1  # its rows are kept, so mending the file fetches nothing
+
+
+@pytest.mark.parametrize("sql, given, words", [
+    (["DELETE FROM r WHERE made >= {since} AND nm < {most}"], {}, "only reads"), (["SELECT made, tool, nm, SYSTEM$WAIT(9) x FROM r WHERE made >= {since} AND nm < {most}"], {}, "the function SYSTEM$WAIT"),
+    (["SELECT made, tool, nm FROM r WHERE made >= {since} AND nm < {most} AND made < {now}"], {}, "{now} can't be filled in"),
+    (["SELECT made, tool, nm FROM r WHERE made >= {since} AND nm < {most} AND tool = {tool}"], {"tool": "all"}, "can't mean all")])
+def test_some_queries_are_refused_before_anybody_signs_in(server, go, sql, given, words):
+    f = json.loads(json.dumps(FILE))
+    f["tables"]["r"]["from"]["sql"] = sql
+    assert words in go(f, given).wrong["tables/r"] and not server.asked
+
+
+def test_numbers_and_dates_stay_what_the_database_said(server, go):
+    """9999 in a CSV may stand for a missing value and 20260102 for a day. A typed column of a database is taken as it is."""
+    f = json.loads(json.dumps(FILE))
+    f["tables"]["r"]["from"]["sql"] = ["SELECT made, tool, CASE WHEN nm > 105 THEN 9999 ELSE nm END nm, 20260102 AS lot FROM r WHERE made >= {since} AND nm < {most}"]
+    f["tables"]["r"]["expect"] = {"made": {"kind": "time", "column": "MADE", "zone": "offset"}, "tool": {"kind": "category", "column": "TOOL"}, "nm": {"kind": "number"}, "lot": {"kind": "category"}}
+    out = go(f)
+    assert not out.wrong and float(out.tables["r"].columns["nm"].high) == 9999 and out.tables["r"].columns["lot"].values == ["20260102"]
+
+
+def test_how_far_a_query_is():
+    seen = []
+    far = fetched.Progress(seen.append)
+    far.tick()
+    far.page()
+    far.tick()
+    far.came(0, None)
+    far.since -= 72
+    for rows, of in ((0, 15_000_000), (6_200_000, 15_000_000), (6_200_000, 15_000_000), (15_000_000, 15_000_000), (0, 0)):
+        far.tick()
+        far.came(rows, of)
+    assert seen == ["Signing in to Snowflake", "Waiting for you to sign in on the page", "Snowflake is working · 0 s", "Snowflake is working · 1 min 12 s", "0 of 15,000,000 rows · 0%",
+                    "6,200,000 of 15,000,000 rows · 41%", "15,000,000 of 15,000,000 rows · 100%", "0 of 0 rows"]
+
+
+# ---- the command ----
+def test_the_first_time_it_shows_the_server_and_the_query_then_it_remembers_who_signs_in(server, tmp_path, capsys):
+    file = str(tmp_path / "t.mentat")
+    assert cli.main(["run", file]) == 2 and not server.asked
+    said = capsys.readouterr().err
+    assert NAME in said and "WHERE made >= {since}" in said and "--user" in said
+    key = tmp_path / "k.p8"
+    key.write_text("-----BEGIN PRIVATE KEY-----")
+    server.fails = "refused"
+    assert cli.main(["run", file, "--user", "QX"]) == 2 and not (tmp_path / "own/databases.json").exists()
+    server.fails, server.writes = None, True
+    assert cli.main(["run", file, "--with", "since=2026-02-02", "tool=B", "most=905.5", "--user", "QC", "--role", "READER", "--key-file", str(key), "--chart", "box"]) == 0
+    out = capsys.readouterr()
+    assert out.out.startswith("By tool\n") and "Since 2026-02-02\n" not in out.out and "could also change data there" in out.err and server.asked[-1][3] == [("date", "2026-02-02"), ("decimal", "905.5")]
+    assert json.loads((tmp_path / "own/databases.json").read_text()) == {NAME: {"user": "QC", "role": "READER", "key_file": str(key)}} and os.stat(tmp_path / "own/databases.json").st_mode & 0o77 == 0
+    assert cli.main(["run", file]) == 0 and server.asked[-1][1] == snowflake.Login("QC", role="READER", key_file=str(key))
+    assert cli.main(["run", file, "--again", "--role", "R2"]) == 0 and server.asked[-1][1].role == "R2" and server.asked[-1][1].user == "QC"
+
+
+@pytest.mark.parametrize("words, said", [(["--with", "nope"], "NAME=VALUE"), (["--with", "x=1"], "there is no input x"), (["--with", "most=many"], "a number belongs here"), (["--chart", "nope"], "no chart nope"), (["--key-file", "/nowhere"], "can't be read")])
+def test_what_is_typed_wrong_is_said(server, tmp_path, capsys, words, said):
+    assert cli.main(["run", str(tmp_path / "t.mentat"), "--user", "QC", *words]) == 2
+    assert said in capsys.readouterr().err and not server.asked
+
+
+def test_a_file_that_is_missing_or_names_two_databases(server, tmp_path, capsys):
+    assert cli.main(["run", str(tmp_path / "no.mentat")]) == 2
+    two = json.loads(json.dumps(FILE))
+    two["tables"]["s"] = json.loads(json.dumps(two["tables"]["r"])) | {"from": {"database": "snowflake/other/fab", "sql": ["SELECT made, tool, nm FROM r"]}}
+    (tmp_path / "two.mentat").write_text(json.dumps(two))
+    assert cli.main(["run", str(tmp_path / "two.mentat"), "--user", "QC"]) == 2
+    assert "reads 2 databases" in capsys.readouterr().err and not server.asked
+
+
+def test_the_page_opens_once_and_only_in_a_terminal(server, tmp_path, monkeypatch):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+    opened, screen, asks = [], Terminal(), []
+    monkeypatch.setattr(snowflake.starter, "open_link", opened.append)
+
+    def read(*a, page, **more):
+        asks.append(page)
+        if page:
+            page("https://acme.example/sign-in")
+        raise ReadError("nobody signed in")
+    monkeypatch.setattr(snowflake, "read", read)
+    command = ["run", str(tmp_path / "t.mentat"), "--user", "QC"]
+    assert cli.main(command) == 2 and asks == [None] and not opened
+    monkeypatch.setattr(sys, "stdin", Terminal())
+    monkeypatch.setattr(sys, "stderr", screen)
+    assert cli.main(command) == 2 and opened == ["https://acme.example/sign-in"] and "The page opens in your browser" in screen.getvalue()
+    with pytest.raises(ValueError, match="already open once"):  # a second table, which snowflake.read turns into words
+        asks[-1]("https://acme.example/sign-in")
+    assert len(opened) == 1
