@@ -33,6 +33,7 @@ def paint(p: dict, width: int = WIDE, color: bool = True) -> str:
         rows = PAINTERS[p["kind"]](p, width, (lambda code, text: f"\033[{code}m{text}\033[0m" if text else "") if color else lambda code, text: text)
     except Exception as e:  # noqa: BLE001 - said in its place
         return paint({"failed": type(e).__name__}, width, color)
+    rows += _limits(p, width, (lambda code, text: f"\033[{code}m{text}\033[0m" if text else "") if color else lambda code, text: text) if p.get("limits") and len(rows) > 1 else []
     rows[0] = cut(_plain(rows[0] + (f", {p['where']}" if p["where"] else "")), width)
     return "\n".join(r.rstrip() for r in rows)
 
@@ -105,20 +106,44 @@ def _runs(line: list[tuple[str, str]], paint: Callable) -> str:
     return out
 
 
-def _squares(color: dict, across: int, up: int, paint: Callable) -> list[str]:
-    """Rows of a picture out of colored squares, (0, 0) at the bottom left, two of them in each character."""
+LIMITS = {"low": BAD, "target": ALONE, "high": BAD}
+
+
+def _marked(p: dict, start: float, end: float) -> list[tuple[float, str]]:
+    """Where the limits stand that the axis reaches, from 0 to 1, and their colors."""
+    return [((p["limits"][k] - start) / (end - start), code) for k, code in LIMITS.items() if k in p.get("limits", {}) and start <= p["limits"][k] <= end]
+
+
+def _limits(p: dict, width: int, paint: Callable) -> list[str]:
+    """What the lines of the limits say, below the chart."""
+    if p["kind"] == "histogram":
+        first, last = p["start"], p["start"] + p["width"] * len(p["groups"][0]["counts"])
+    else:
+        first, *_, last = p.get("marks") or plot.ticks(*plot.with_limits(min(ends := [v for one in p["lines"] for _, v in one["points"]]), max(ends), p["limits"]), 5)
+    far = {k: " (too low to draw)" if p["limits"][k] < first else " (too high to draw)" if p["limits"][k] > last else "" for k in p["limits"]}
+    said = [(k, f"{k} {chart.num(p['limits'][k])}{far[k]}") for k in LIMITS if k in p["limits"]]
+    row, used = "", 0
+    for k, words in said:
+        used += len(words) + (2 if used else 0)
+        row += ("  " if row else "") + paint(LIMITS[k], words)
+    return [paint(DIM, "limits: ") + row] if used + 8 <= width else [paint(LIMITS[k], words) for k, words in said]
+
+
+def _squares(color: dict, across: int, up: int, paint: Callable, under: dict | None = None) -> list[str]:
+    """Rows of a picture out of colored squares, (0, 0) at the bottom left, two of them in each character. `under`: what an empty character shows instead, by column and row from above."""
     rows = []
-    for top in range(up - 1, -1, -2):
-        line = [((" ", "") if not a and not b else ("█", a) if a == b else ("▀", a) if not b else ("▄", b) if not a else ("▀", f"{a};{int(b) + 10}"))
-                for a, b in ((color.get((x, top)), color.get((x, top - 1))) for x in range(across))]
+    for i, top in enumerate(range(up - 1, -1, -2)):
+        line = [((under or {}).get((x, i), (" ", "")) if not a and not b else ("█", a) if a == b else ("▀", a) if not b else ("▄", b) if not a else ("▀", f"{a};{int(b) + 10}"))
+                for x, a, b in ((x, color.get((x, top)), color.get((x, top - 1))) for x in range(across))]
         rows.append(_runs(line, paint))
     return rows
 
 
-def _plane(color: dict, room: int, marks: list[tuple[float, str]], below: list[tuple[float, str]], left: int, paint: Callable) -> list[str]:
+def _plane(color: dict, room: int, marks: list[tuple[float, str]], below: list[tuple[float, str]], left: int, paint: Callable, limits: list[tuple[float, str]] = ()) -> list[str]:
     """Squares between a scale for y and the line for x."""
     words = {HIGH - 1 - min(HIGH - 1, int(share * HIGH)): said for share, said in marks}
-    return [f"{words.get(i, ''):>{left - 1}} " + paint(PLAIN, "┤" if i in words else "│") + row for i, row in enumerate(_squares(color, room, 2 * HIGH, paint))] + _axis(below, room, left, paint)
+    under = {(x, HIGH - 1 - min(HIGH - 1, int(share * HIGH))): ("─", code) for share, code in limits for x in range(0, room, 2)}
+    return [f"{words.get(i, ''):>{left - 1}} " + paint(PLAIN, "┤" if i in words else "│") + row for i, row in enumerate(_squares(color, room, 2 * HIGH, paint, under))] + _axis(below, room, left, paint)
 
 
 def _beyond(n: int, paint: Callable) -> list[str]:
@@ -134,9 +159,14 @@ def _boxes(p: dict, width: int, paint: Callable) -> list[str]:
     name = min(16, max(wide(_plain(b["name"])) for b in boxes))
     room = width - name - 3
     at = lambda v: min(2 * room - 1, max(0, int((v - marks[0]) / (marks[-1] - marks[0]) * 2 * room)))  # half a character each
-    out = [f"{p['y']} by {p['group']}"]
+    out, limits = [f"{p['y']} by {p['group']}"], _marked(p, marks[0], marks[-1])
+    between = [(" ", "")] * room
+    for share, code in limits:
+        between[min(room - 1, int(share * room))] = ("│", code)
     for i, b in enumerate(boxes):
         line, color = [(" ", "")] * room, APART if b["apart"] else PLAIN
+        for share, code in limits:
+            line[min(room - 1, int(share * room))] = ("│", code)
         if b["box"]:
             low, q1, mid, q3, high = map(at, b["box"])
             line[low // 2:high // 2 + 1] = [("─", color)] * (high // 2 - low // 2 + 1)
@@ -153,7 +183,7 @@ def _boxes(p: dict, width: int, paint: Callable) -> list[str]:
         if p["left_out"] and i == len(boxes) // 2:
             out.append(paint(DIM, f"{p['left_out']:,} groups in the middle aren't drawn"))
         elif i and len(boxes) <= AIRY:
-            out.append(" " * (name + 1) + paint(PLAIN, "│"))
+            out.append(" " * (name + 1) + paint(PLAIN, "│") + _runs(between, paint))
         out.append(_short(b["name"], name) + " " + paint(PLAIN, "│") + _runs(line, paint))
     out += _axis(_numbers(marks), room, name + 1, paint)
     if p["beyond"]:
@@ -176,7 +206,8 @@ def _histogram(p: dict, width: int, paint: Callable) -> list[str]:
     lines = [f"{p['y']}{' by ' + p['group'] if p['group'] else ''}"]
     for g in groups:
         color = {(x, y): PLAIN for x in range(room) if (s := share(g, x)) for y in range(max(1, round(s / top * high)))}
-        strip = _squares(color, room, high, paint)
+        under = {(min(room - 1, int(s * room)), i): ("│", code) for s, code in _marked(p, p["start"], p["start"] + p["width"] * bins * some) for i in range(high // 2)}
+        strip = _squares(color, room, high, paint, under)
         lines += [(_short(g["name"], left - 1) + " " if p["group"] and i == len(strip) - 1 else " " * left) + paint(PLAIN, "│") + row for i, row in enumerate(strip)]
     lines += _axis(_numbers(p["marks"], p["start"], p["start"] + p["width"] * bins * some), room, left, paint)
     lines.append(paint(DIM, f"highest: {top:.0%} of its group" if len(groups) > 1 else f"highest: {round(top * groups[0]['n']):,} of {groups[0]['n']:,}"))
@@ -213,7 +244,7 @@ def _line(p: dict, width: int, paint: Callable) -> list[str]:
     if len(lines) > 1 and _colorless(paint):
         return [f"{title}: several lines need colors, and NO_COLOR turns them off"]
     values = [v for one in lines for _, v in one["points"]]
-    marks = plot.ticks(min(values), max(values), 5)
+    marks = plot.ticks(*plot.with_limits(min(values), max(values), p.get("limits")), 5)
     if p["along"] == "number":
         across = plot.ticks(low, high)
         start, end, below = across[0], across[-1], _numbers(across)
@@ -231,7 +262,7 @@ def _line(p: dict, width: int, paint: Callable) -> list[str]:
             for i in range(n + 1):
                 color[x0 + round((x1 - x0) * i / n), y0 + round((y1 - y0) * i / n)] = code
     more = [paint(DIM, f"{p['left_out']:,} more groups aren't drawn")] if p["left_out"] else []
-    return [title, *_plane(color, room, scale, below, left, paint), *(_legend(p, [one["name"] for one in lines], width, paint) if len(lines) > 1 else []), *more]
+    return [title, *_plane(color, room, scale, below, left, paint, _marked(p, marks[0], marks[-1])), *(_legend(p, [one["name"] for one in lines], width, paint) if len(lines) > 1 else []), *more]
 
 
 def _scatter(p: dict, width: int, paint: Callable) -> list[str]:
@@ -255,7 +286,7 @@ def _scatter(p: dict, width: int, paint: Callable) -> list[str]:
         color = {at: RAMP[sum(n >= s for s in steps) - 1] if len(steps) > 1 else ALONE for at, (n, _) in many.items()}
         key = [paint(DIM, "points per square:"), *_folded([(RAMP[i], f"{s:,} or more" if i == 3 else f"from {s:,}") for i, s in enumerate(steps)], width, paint)] if len(steps) > 1 and not _colorless(paint) else []
     below = _dates(*p["ends"]) if p["along"] == "time" else _numbers(p["across"])
-    return [title, *_plane(color, room, scale, below, left, paint), *key, *_beyond(p["beyond"], paint)]
+    return [title, *_plane(color, room, scale, below, left, paint, _marked(p, p["marks"][0], p["marks"][-1])), *key, *_beyond(p["beyond"], paint)]
 
 
 def _wafer(p: dict, width: int, paint: Callable) -> list[str]:

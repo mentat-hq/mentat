@@ -268,7 +268,7 @@ class Run:
             raise duck.DataError(f"no row is left in {name}.")
         key = _digest([keys[name], d, limit, picture])
         if key not in self.kept:
-            found = chart.answer(table, d, self.home, self.stopped, self.say, picture=picture)
+            found = chart.answer(table, d, self.home, self.stopped, self.say, picture=picture, limits=limit)
             if limit:
                 found.more.append(self._outside(table, d, limit))
             out.drawn.append(n)
