@@ -31,6 +31,7 @@ class Unknown(Exception):
 
 ASKED = ("user", "role", "warehouse", "schema", "company", "key_file")  # of a Login, and the options of the command
 OPTIONS = (*ASKED, "windows")
+PHRASES = ("PRIVATE_KEY_PASSPHRASE", "SNOWSQL_PRIVATE_KEY_PASSPHRASE")  # where a job without a terminal has the key file's password. The names of Snowflake's own `snow` and SnowSQL, so that one setup serves both
 KEPT = {SNOWFLAKE: ASKED, SQLSERVER: ("user", "account", "unproven", "certificate")}  # in databases.json
 
 
@@ -80,6 +81,7 @@ class SignIns:
 
     def __init__(self, path: Path, f: dict, given: dict, may_ask: bool, say: Callable[[str], None]):
         self.path, self.given, self.may_ask, self.say, self.kept, self.used, self.no = path, given, may_ask, say, _kept(), {}, {}
+        self.phrases = [(name, phrase) for name in PHRASES if (phrase := os.environ.pop(name, ""))]  # no program that mentat starts gets it
         self.asks: dict[str, list[str]] = {}
         for n, t in f["tables"].items():
             if "database" in t["from"]:
@@ -122,9 +124,13 @@ class SignIns:
                 locked = b"ENCRYPTED" in Path(login.key_file).read_bytes()[:4000]
             except OSError as e:
                 raise ReadError(f"The key file {login.key_file} can't be read: {e.strerror}.") from None
-            if locked and not self.may_ask:
-                raise ReadError(f"The key file {login.key_file} has a password. Run this in a terminal, where you can type it.")
-            if locked:
+            if locked and self.phrases:
+                (name, phrase), *_ = self.phrases
+                self.say(f"Taking the password of {login.key_file} from {name}")
+                login = replace(login, key_password=phrase)
+            elif locked and not self.may_ask:
+                raise ReadError(f"The key file {login.key_file} has a password. Run this in a terminal, where you can type it, or set the variable {PHRASES[0]} for a job that has none.")
+            elif locked:
                 login = replace(login, key_password=getpass.getpass(f"Password of {login.key_file}: "))
         return login
 
