@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -122,6 +123,20 @@ if (topic === "hangs") { fs.appendFileSync(to + "/pids", spawn("sleep", ["60"], 
 process.exit(1);"""
 
 
+def until(ready):
+    end = time.monotonic() + 30
+    while not ready():
+        assert time.monotonic() < end
+        time.sleep(0.02)
+
+
+def running(pid):
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+
+
 @pytest.mark.parametrize("topic, kept", [("fails", False), ("second", True), ("hangs", False), ("unknown", False)])
 def test_a_film_gets_a_second_try_and_leaves_nothing_half(tmp_path, monkeypatch, capsys, topic, kept):
     films, to = tmp_path / "films", tmp_path / "to"
@@ -131,13 +146,23 @@ def test_a_film_gets_a_second_try_and_leaves_nothing_half(tmp_path, monkeypatch,
         (films / f"{topic}.mjs").touch()
     (tmp_path / "film.mjs").write_text(FILM, encoding="utf-8")
     monkeypatch.setattr(rp, "FILMS", films)
-    monkeypatch.setattr(rp, "LONG", 1 if topic == "hangs" else 30)
+    pids, tries, wait = to / "pids", [], subprocess.Popen.wait
+
+    def started(run, timeout=None):
+        """The time limit of a film that hangs counts from when it hangs: on a busy computer node alone can take longer to start."""
+        if topic == "hangs" and timeout:
+            assert timeout == rp.LONG
+            tries.append(run)
+            until(lambda: pids.exists() and pids.read_text().count("\n") == len(tries))
+            timeout = 0.1
+        return wait(run, timeout)
+    monkeypatch.setattr(subprocess.Popen, "wait", started)
     rp.film(topic, to)
     assert (to / f"{topic}.mp4").exists() == kept
     assert ("::warning::" in capsys.readouterr().out) == (topic in ("fails", "hangs"))
-    for pid in (to / "pids").read_text().split() if topic == "hangs" else ():
-        stat = Path(f"/proc/{pid}/stat")
-        assert not stat.exists() or stat.read_text().split()[2] == "Z", "what the film started still runs"
+    if topic == "hangs":
+        assert len(tries) == rp.TRIES
+        until(lambda: not any(running(pid) for pid in pids.read_text().split()))  # what the film started is stopped, too
 
 
 def test_every_film_belongs_to_a_highlight():

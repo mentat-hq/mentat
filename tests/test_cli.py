@@ -93,7 +93,6 @@ class Term:
         self._decode = codecs.getincrementaldecoder("utf-8")(errors="replace").decode
         self.pid, self.fd = pty.fork()
         if self.pid == 0:  # child
-            signal.signal(signal.SIGINT, signal.SIG_DFL)  # the pre-push hook runs us in the background, where Ctrl+C is ignored
             os.chdir(cwd)
             os.execvpe(sys.executable, [sys.executable, "-m", "mentat", *args], env)
         import fcntl

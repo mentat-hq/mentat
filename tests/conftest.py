@@ -7,12 +7,19 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import sys
 import tempfile
 import zlib
 from pathlib import Path
 
 import pytest
+
+# A script that starts us with `&`, as scripts/prepush.sh does, has Ctrl+C (and Ctrl+\) ignored in us, in every worker and in
+# every program that a test starts. The tests about Ctrl+C could only fail then, so both work again before anything starts.
+for _sign, _usual in ((signal.SIGINT, signal.default_int_handler), (getattr(signal, "SIGQUIT", None), signal.SIG_DFL)):
+    if _sign and signal.getsignal(_sign) is signal.SIG_IGN:
+        signal.signal(_sign, _usual)
 
 _COUNT = itertools.count()
 _which = shutil.which  # tests put their own in its place

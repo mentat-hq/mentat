@@ -1,5 +1,6 @@
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -181,6 +182,20 @@ def test_a_stopped_push_leaves_no_test_run_or_place_in_the_queue(tmp_path: Path)
         script.terminate()
         assert script.wait(10) == 143
         until(lambda pids=left: not any(_running(p) for p in pids))
+
+
+def test_ctrl_c_stops_what_a_test_starts():
+    r = subprocess.run(["sh", "-c", "kill -INT $$; echo still here"], capture_output=True, text=True)
+    assert (r.returncode, r.stdout) == (-signal.SIGINT, "")
+    assert signal.getsignal(signal.SIGQUIT) is not signal.SIG_IGN  # Ctrl+\, only asked: sending it can leave a crash report
+
+
+def test_ctrl_c_works_in_tests_that_a_script_starts_in_the_background():
+    """As prepush.sh starts them: with `&`, where bash has Ctrl+C ignored, and in a worker."""
+    probe = f"{Path(__file__).resolve()}::{test_ctrl_c_stops_what_a_test_starts.__name__}"
+    r = subprocess.run(["bash", "-c", '"$@" & wait $!', "_", sys.executable, "-m", "pytest", "-q", "-n", "1", "-p", "no:cacheprovider", probe],
+                       cwd=ROOT, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0 and "1 passed" in r.stdout, r.stdout + r.stderr
 
 
 def _running(pid: str) -> bool:
