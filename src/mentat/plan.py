@@ -245,6 +245,16 @@ def clauses(text: str) -> list[str]:
     return [b.strip(" .") for b in bits if len(_words(b)) >= 2]
 
 
+_YES = {"y", "yes", "ok", "okay", "go", "do", "sure", "fine", "lgtm", "approve", "approved", "good", "great", "perfect", "👍"}
+_BESIDE_YES = {"ahead", "it", "this", "that", "that's", "the", "plan", "for", "with", "by", "me", "looks", "sounds", "all", "please", "thanks", "thank", "you"}
+
+
+def plain_yes(answer: str) -> bool:
+    """Nothing but a yes. Any other word may be a no or a wish, so "ok, no" and "yes, add tests" aren't one."""
+    words = set(re.split(r"[\s,.!:;-]+", answer.lower().replace("’", "'"))) - {""}
+    return bool(words & _YES) and words <= _YES | _BESIDE_YES
+
+
 def covered(point: str, plan_text: str) -> bool:
     words = _words(point)
     if not words:
