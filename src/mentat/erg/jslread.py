@@ -1,6 +1,6 @@
 """What a JMP script does, read without running it: its database and query, what it asks, the steps on its tables, its charts.
 
-The names are those of the mentat file: `inputs`, `tables` with `from`, `expect` and `steps`, `links`, `filters`, `charts`, `left_out`, `open`.
+The names are those of the mentat file: `inputs`, `tables` with `from`, `expect` and `steps`, `links`, `limits`, `filters`, `charts`, `left_out`, `open`.
 It is no such file yet: a kind that the script doesn't tell is missing, and so is what only a person knows (`open`). Common commands only. A
 statement that isn't understood is listed in `unread` and nothing is guessed from it: a variable that it sets counts as unknown from there on."""
 from __future__ import annotations
