@@ -149,6 +149,19 @@ def test_says_what_is_wrong(home, monkeypatch, tmp_path):
         engine.start()
 
 
+def test_a_start_that_takes_too_long_says_so(home):
+    server = home / "llama.cpp" / "b1" / "llama-server"
+    server.write_text("#!/bin/sh\nexit 7\n")
+    with pytest.raises(RuntimeError, match="didn't start: exit code 7$"):
+        engine.start()
+    server.write_text("#!/bin/sh\nexec sleep 60\n")
+    with pytest.raises(RuntimeError, match=r"didn't start within 0\.2 seconds: it said nothing$"):
+        engine.start(wait=0.2)
+    server.write_text("#!/bin/sh\necho loading the model\nexec sleep 60\n")
+    with pytest.raises(RuntimeError, match="didn't start within 1 seconds: loading the model$"):
+        engine.start(wait=1)
+
+
 def test_never_replaces_a_server_it_cant_reach_or_trusts_a_stranger(home, monkeypatch):
     engine.start()
     key = (home / "key").read_text()
