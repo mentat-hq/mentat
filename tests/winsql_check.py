@@ -1,8 +1,14 @@
 """A real SQL Server read as the Windows user, from WSL (src/mentat/erg/winsql.py), the check that a person runs (wincheck.py), and the ODBC sources that lead to it (odbc.py). Run by .github/workflows/wsl-sql.yml with made-up data.
 
   PYTHONPATH=src python3 tests/winsql_check.py SERVER WINDOWS_ACCOUNT | --limited"""
+import argparse
+import contextlib
 import csv
 import datetime
+import io
+import json
+import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -10,7 +16,7 @@ import time
 from decimal import Decimal, getcontext
 from pathlib import Path
 
-from mentat.erg import odbc, wincheck, winsql
+from mentat.erg import odbc, runfile, wincheck, winsql
 from mentat.erg.address import read as address
 from mentat.erg.readonly import ReadError
 
@@ -87,7 +93,59 @@ def real(server, account):
     say((before, helpers()) == (1, 0), "nor after mentat was killed", str(before))
     _, [[left]], _ = rows(where, "SELECT COUNT(*) n FROM sys.dm_exec_sessions WHERE program_name = 'mentat' AND session_id <> @@SPID")
     say(left == "0", "nor on the server", left)
+    with socket.create_server((subprocess.check_output(["hostname", "-I"], text=True).split()[0], 0)) as silent:  # it takes the call and never says a word, so the sign-in hangs
+        here = "{}:{}".format(*silent.getsockname())
+        p = subprocess.Popen([sys.executable, "-c", f"from mentat.erg import winsql, address; winsql.read(address.read('sqlserver://{here}/FabDemo').address, 'SELECT 1 a', winsql.Path({str(TO)!r}))"])
+        silent.settimeout(12)
+        call = silent.accept()[0]
+        before = helpers()
+        p.kill()
+        p.wait()
+        time.sleep(2)
+        say((before, helpers()) == (1, 0), "nor after mentat was killed while it signs in", str(before))
+        call.close()
     by_source(server, account)
+    analysis(where, account)
+
+
+class Terminal(io.StringIO):
+    def isatty(self):
+        return True
+
+
+def analysis(where, account):
+    """`mentat run` on a mentat file whose table is on that server."""
+    folder = TO.parent
+    os.environ["XDG_DATA_HOME"] = str(folder / "own")
+    f = {"mentat": 1, "id": "a1b2c3d4e5", "version": 1, "name": "Yield", "inputs": [{"name": "since", "ask": "Since", "type": "date", "start": "1990-01-01"}],
+         "tables": {"r": {"from": {"database": where.name, "sql": ["SELECT made, ok, dose, note, stamp, big FROM lots", "WHERE made >= {since}"]},
+                          "expect": {"made": {"kind": "time"}, "ok": {"kind": "category"}, "dose": {"kind": "number"}, "note": {"kind": "category"}, "stamp": {"kind": "time"}, "big": {"kind": "number"}}}},
+         "charts": {"box": {"title": "By ok", "table": "r", "chart": {"chart": "compare", "y": "dose", "group": "ok"}}}}
+    (folder / "t.mentat").write_text(json.dumps(f))
+
+    def go(answers, **options):
+        out, err, sys.stdin = io.StringIO(), Terminal(), Terminal(answers)
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = runfile.command(argparse.Namespace(**{k: None for k in runfile.OPTIONS} | {"file": str(folder / "t.mentat"), "inputs": [], "chart": None, "again": False} | options))
+        return code, out.getvalue(), err.getvalue()
+    kept = folder / "own/mentat/databases.json"
+    code, _, err = go("n\n")
+    say(code == 2 and "FROM lots" in err and "Nobody signed in" in err and not kept.exists(), "mentat run: without a yes nobody signs in", err[-300:])
+    start = time.monotonic()
+    code, out, err = go("y\ny\n")
+    _, [[want, mean]], _ = rows(where, "SELECT COUNT(*) n, AVG(IIF(ok = 1, dose, NULL)) m FROM lots WHERE made >= '19900101'")
+    shown = [line for line in out.splitlines() if line.startswith("| 1 |")]
+    say(code == 0 and f"{int(want):,} rows." in out and "rows so far" in err, "mentat run: rows to a chart, after a yes to the server and one to its certificate", f"{time.monotonic() - start:.0f} s, {want} rows {err[-400:] if code else ''}")
+    say(any(f"| {float(mean):,.0f} |" in line for line in shown), "its mean is the server's", f"{mean} {shown}")
+    said = json.loads(kept.read_text()) if kept.exists() else {}
+    say(said.get(where.name, {}).get("account", "").lower() == account.lower() and "can't prove" in said[where.name].get("unproven", ""), "what is remembered", str(said))
+    code, _, err = go("")
+    say(code == 0 and "Using the rows" in err, "a second run fetches nothing and asks nothing", err[-200:])
+    code, _, err = go("", again=True)
+    say(code == 0 and "still can't prove" in err, "read anew without a question, and it says what was accepted", err[-300:])
+    os.environ["MENTAT_RUNS_THIS"] = "1"
+    say(go("y\ny\n", again=True)[0] == 2, "no command that mentat runs signs in")
+    del os.environ["MENTAT_RUNS_THIS"]
 
 
 def by_source(server, account):

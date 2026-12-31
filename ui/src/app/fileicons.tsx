@@ -1,5 +1,6 @@
 // Line icons of the file view, 16 x 16.
 import type { JSX } from "@solidjs/web";
+import { CHART_ICON } from "../shared/charts";
 import { PROMPT, REDO, UNDO } from "../shared/chat/icons";
 
 const PAGE = "M4 1.8h5.5L12 4.3v9.9H4z";
@@ -19,6 +20,7 @@ const ICON = {
   fold: "M4.5 6.5 8 10l3.5-3.5", folded: "M6.5 4.5 10 8l-3.5 3.5",
   tick: "M4.4 8.3 6.9 10.8 11.6 5.4", some: "M4.5 8h7",
   hide: "M4 11.5h8",
+  chart: CHART_ICON, warn: "M8 2.2l6.2 11H1.8zM8 6.6v3.2M8 11.4v.2",
   close: "M4 4l8 8M12 4l-8 8",
 };
 export type FileIconName = keyof typeof ICON;

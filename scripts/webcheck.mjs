@@ -33,7 +33,7 @@ for (const [dir, abs] of pages) {
 }
 // Icons and buttons have the sizes of palette.css (--m-icon, --m-btn ...), so every screen looks like one family: no px
 // of their own in a rule for a button, .btn, .yn or svg. On purpose odd: say why in the rule, /* odd: reason */.
-for (const [dir, f] of [["page", "dialogs.css"], ["page", "files.css"], ["page", "left.css"], ["page", "news.css"], ["page", "tree.css"], ["media", "settings.css"], ["media", "panel.css"], ["media", "worker.css"], ["media", "rail.css"]]) {
+for (const [dir, f] of [["page", "chart.css"], ["page", "dialogs.css"], ["page", "files.css"], ["page", "left.css"], ["page", "news.css"], ["page", "tree.css"], ["media", "settings.css"], ["media", "panel.css"], ["media", "worker.css"], ["media", "rail.css"]]) {
   const t = fs.readFileSync(path.join(dir === "page" ? page : media, f), "utf8");
   for (const m of t.matchAll(/([^{};]*)\{([^{}]*)\}(?=([^\n]*))/g)) {
     if (m[2].includes("--m-icon-s)") && !m[2].includes("--m-line-s)")) { ok = false; console.log(`FAILED: ${dir}/${f}: a small icon needs its line, stroke-width: var(--m-line-s): ${m[1].trim().slice(-60)}`); }

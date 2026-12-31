@@ -5,20 +5,26 @@
 Question: once the page that Qwen reads (spec.PAGE) and the chart tool name control charts, does it describe them right, keep them apart from spec limits, and still pick the other charts right?
 Bar: 27 of 30 control charts right, 0 of 10 questions about spec limits answered with one, at most 2 of 62 others newly wrong, 5 of 6 whole chats right.
 Baseline: the page without control charts, 40 of 40 on Dec 28 (evals run 52343987769, the same words); here it answers the new questions without a control chart once, and again whatever the new page gets wrong.
-Code: main at 2569042 and this branch's change to spec.py and tool.py.
+Code: main at 2569042 and this branch's change to spec.py and tool.py; second run: main at b93e0827 and the change to facts.py and orchestrator.py too.
 
 Part 1, descriptions: 46 requests as people type them, seeds 42 and 43, each with the page and a list of columns; an invalid description gets its message once and one
 more try. 15 want a control chart, 5 are about spec limits, 6 only sound like one ("does pressure control the thickness"), 20 are those of chart-spec.py.
-Part 2, only if part 1 passes: six new chats with the whole of mentat on made-up files, four that want a control chart and two about spec limits. The chat is
+Part 2: six new chats with the whole of mentat on made-up files, four that want a control chart and two about spec limits. The chat is
 right when it shows the first line of the answer that the right description gives. Whether a tight spec is met has several right answers: there any but a control chart counts.
 "No" as soon as it is clear, each of these alone:
 - a question about spec limits is answered with a control chart, once, in either part, or a control chart leaves out the readings beyond a spec
 - 4 of the 30 wrong, or one of the 15 wrong with both seeds
 - 3 of the others wrong where the old page is right with the same seed, or one of them with both seeds
 - 2 of the 6 chats wrong
-"Yes": the change goes to main once Fable has read the chats. "No": Qwen isn't told. If the only misses are control charts described wrongly (the second point), the page's
-words change once and the whole test runs again with seeds 44 and 45; nothing else gets a second run. $1 for everything.
+"Yes": the change goes to main once Fable has read the chats. "No": Qwen isn't told.
 Fable read this plan before the run (Dec 31): cpk is no spec question here, since its spread is that of a control chart.
+
+First run (Dec 31, evals run 53044467177, ce40a77, $0.12): No. Part 1 passed (30 of 30, 0 of 10 spec questions, nothing newly wrong), the chats 1 of 3: the conductor passed "xbar r by
+tool" on as "mean of column r", and a right control chart fell out of the reply behind charts that Qwen made later.
+Second and last run, which the person allowed (card, Dec 31), although the rule had none for this: after three repairs (the conductor doesn't reword the request, orchestrator.py; a control
+chart stays in the reply, facts.py; the page's sentence about spec limits is shorter, since "within spec? 85 to 95" had taken 277 and 471 s). The same rule and scoring,
+seeds 44 and 45, six new chats in other words and with a new file, and the chats come right after the spec questions, because they failed before. "No" is final: the page and the
+tool go back to not naming control charts, and nothing switched off is left behind.
 """
 import csv
 import datetime
@@ -47,7 +53,7 @@ OLD = plan("chart-spec")
 OLD.FIELDS = (*OLD.FIELDS, "within")
 MODEL = "qwen3.8:27b-q3"
 HOURS = 2
-SEEDS = (42, 43)
+SEEDS = (44, 45)
 ARMS = {"told": {}, "untold": {}, "chat": {}}
 want, number, category = OLD.want, OLD.number, OLD.category
 UNTOLD = re.sub(r"  control  .*?(?=  why )", "", spec.PAGE, flags=re.DOTALL).replace("(line, bar and control over time)", "(line and bar over time)")  # the page as it was
@@ -167,20 +173,23 @@ def sites():
             yield {"lot": f"L{4000 + i}", "measured": f"{at:%Y-%m-%d %H:%M}", "tool": f"CVD{i % 3 + 1}", "site": site, "thickness_nm": f"{r.gauss(90, 2) + 5 * (i == 46):.2f}"}
 
 
-def parts():
-    r, at = random.Random(9), datetime.datetime(2026, 12, 1, 6, tzinfo=datetime.UTC)
-    for i in range(360):
-        at += datetime.timedelta(minutes=r.uniform(8, 12))
-        yield {"part_no": f"P{10000 + i}", "measured_at": f"{at:%Y-%m-%d %H:%M}", "machine": f"M{r.randint(1, 3)}", "diameter_mm": f"{r.gauss(12, 0.02):.3f}"}
+def shafts():
+    """Four shafts a batch, 26 batches a machine, one batch on M2 that lies 3 spreads up."""
+    r, at = random.Random(11), datetime.datetime(2026, 11, 2, 6, tzinfo=datetime.UTC)
+    for i in range(78):
+        at += datetime.timedelta(hours=r.uniform(5, 9))
+        for n in range(4):
+            yield {"shaft": f"S{10000 + 4 * i + n}", "batch": f"B{700 + i}", "turned": f"{at:%Y-%m-%d %H:%M}", "machine": f"M{i % 3 + 1}", "diameter_mm": f"{r.gauss(12, 0.02) + 0.06 * (i == 40):.3f}"}
 
 
+SHAFTS = "shafts.csv"
 CHATS = {  # file, rows, message, the descriptions whose first line has to stand in the answer; None: any answer but a control chart
-    "chat-in-control": (LOTS, lots, "is this process in control? look at thickness_nm in lots.csv", [single("thickness_nm")]),
-    "chat-spec-tool": (LOTS, lots, "lots.csv: how many lots are above the upper spec limit of 92 for thickness_nm, per tool?", [want("bar", [("thickness_nm", ">", 92)], x="tool")]),
-    "chat-xbar-r": (SITES, sites, "xbar r by tool for sites.csv", [grouped("range", group="tool")]),
-    "chat-spec-in": (LOTS, lots, "is thickness_nm in lots.csv within spec? limits are 85 to 95", None),
-    "chat-hourly": ("parts.csv", parts, "need a standard spc chart of diameter_mm in parts.csv, avg and std, one subgroup per hour", [want("control", x="measured_at", y="diameter_mm", per="hour", within="sd")]),
-    "chat-stable": (LOTS, lots, "did the pressure in lots.csv ever go out of control?", [single("pressure_mtorr")]),
+    "chat-spec-count": (SHAFTS, shafts, "shafts.csv: how many shafts are over the max of 12.04 for diameter_mm, per machine?", [want("bar", [("diameter_mm", ">", 12.04)], x="machine")]),
+    "chat-steady": (LOTS, lots, "is pressure_mtorr statistically in control? file is lots.csv", [single("pressure_mtorr")]),
+    "chat-xbar-s": (SHAFTS, shafts, "xbar s by machine for shafts.csv, a batch is a subgroup", [want("control", x=("batch", "turned"), y="diameter_mm", within="sd", group="machine")]),
+    "chat-spec-meets": (SHAFTS, shafts, "does diameter_mm in shafts.csv meet the spec? 11.95 to 12.05", None),
+    "chat-imr": (LOTS, lots, "imr chart thickness_nm lots.csv", [single("thickness_nm")]),
+    "chat-avg-range": (SITES, sites, "avg and range chart for sites.csv, one point per lot", [grouped("range")]),
 }
 CHART = re.compile(r"control limits?\b.*\b(?:lies?|within|outside)|\b(?:lies?|within|outside)\b.*\bcontrol limits?\b|lower control limit", re.IGNORECASE)  # in the words of mentat's own answer
 
@@ -268,7 +277,7 @@ def step(rows):
     why = no(rows)
     if not why:
         again = [("untold", r["task"], r["seed"]) for r in rows if r["arm"] == "told" and r["task"] not in CONTROL and not r["pass"]]  # was it wrong before, too?
-        todo = [*again, *(("told", t, s) for s in SEEDS for t in ASKS), *(("untold", t, SEEDS[0]) for t in [*SPEC, *SOUNDS]), *(("chat", t, SEEDS[0]) for t in CHATS)]
+        todo = [*again, *(("told", t, SEEDS[0]) for t in SPEC), *(("chat", t, SEEDS[0]) for t in CHATS), *(("told", t, s) for s in SEEDS for t in ASKS), *(("untold", t, SEEDS[0]) for t in [*SPEC, *SOUNDS])]
         if left := next((x for x in todo if x not in ran), None):
             return left
 

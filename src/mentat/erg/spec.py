@@ -12,7 +12,7 @@ import re
 from decimal import Decimal
 
 from . import duck, tall
-from .columns import MANY, Column
+from .columns import HUGE, MANY, Column
 
 PAGE = """Describe the chart as one JSON object. mentat computes it, so never compute or invent numbers.
 "chart" is one of:
@@ -24,7 +24,7 @@ PAGE = """Describe the chart as one JSON object. mentat computes it, so never co
   line       a number over time. Needs x and y. group gives one line each.
   control    a control chart (SPC): is a process steady, and which points fall out? Needs x (a time) and y. group gives each its own limits.
              For XBar/R add "within": "range", for XBar/S "within": "sd": a subgroup is then all readings with the same x (a lot is fine) or the same "per".
-             Its limits come from the readings, never from a spec. For a spec limit count the rows beyond it: bar with "where", one limit at a time.
+             Spec limits are something else: histogram shows whether a number keeps to them, bar with "where" counts the rows beyond one.
   why        what is behind a number that goes bad, or what is related to it. Searches every step, tool and number of the
              file. Needs y only, so don't name a suspect.
 Fields: "chart", "y", "x", "group" as above, always column names from the list, and if needed
@@ -36,7 +36,7 @@ If a column the request needs is missing, or two columns could be meant, reply {
 Example: {"chart": "compare", "y": "width_um", "group": "line", "where": [["shift", "=", "night"]]}
 """
 NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "control": ("x", "y")}
-MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "control": ("group", "per", "within")}
+MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "control": ("group", "per", "within", "fixed", "phase")}
 WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "dates": ("step", "measurement", "neither"), "within": ("range", "sd")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
 LISTED = 150
@@ -77,6 +77,8 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         return f'"x" of a scatter has to be a number or a time, {d["x"]} is {_a(columns[d["x"]])}. "compare" takes it as "group".'
     if chart == "control" and not d.get("within") and columns[d["x"]].kind not in ("number", "time"):
         return f'"x" of a control chart has to be a number or a time, which puts the points in order, {d["x"]} is {_a(columns[d["x"]])}.'
+    if chart == "control" and "fixed" in d and (wrong := fixed_wrong(d["fixed"], d.get("within"), d.get("phase"))):
+        return wrong
     if (chart == "line" or d.get("per")) and not d.get("x"):
         return '"per" needs "x", a time.'
     if (chart == "line" or d.get("per")) and columns[d["x"]].kind != "time" and (d.get("per") or not columns[d["x"]].whole):  # a line goes along weeks 1 to 53 too
@@ -88,9 +90,11 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         return wrong
     if long and (wrong := tall.wrong(d, long, *parameters(where, long, columns))):
         return wrong
-    for f in ("group", "x"):
+    if d.get("phase") and d["phase"] in (d.get("group"), d["x"], d["y"]):
+        return f'"phase": {d["phase"]} already is another part of this chart. A phase is a stretch with control limits of its own, such as before and after a change.'
+    for f in ("group", "phase", "x"):
         col = d.get(f)
-        if col and (f == "group" or chart in ("compare", "bar") and columns[col].kind != "time") and _left(where, col, columns) > MANY:
+        if col and (f != "x" or chart in ("compare", "bar") and columns[col].kind != "time") and _left(where, col, columns) > MANY:
             return f'"{f}": {col} has about {columns[col].different:,} different values, at most {MANY} fit. Take another column, or keep some of them with "where".'
     return ""
 
@@ -116,11 +120,48 @@ def _field(chart: str, f: str, v: object, columns: Columns) -> str:
     if f == "unit":
         missing = next((c for c in (v if isinstance(v, list) and v else [v]) if not isinstance(c, str) or c not in columns and v != "reading"), None)
         return "" if missing is None else f'"unit": there is no column {json.dumps(missing)}.{_near(missing, list(columns))} It names what holds readings together, such as a lot, or is "reading" to count each one.'
-    if not isinstance(v, str):
+    if f != "fixed" and not isinstance(v, str):
         return f'"{f}" takes one name, not {json.dumps(v)}.'
+    if f == "fixed":
+        return ""  # fixed_wrong() looks at it once the rest is known to be right
     if f in WORDS:
         return "" if v in WORDS[f] else f'"{f}" can\'t be {json.dumps(v)}. It is one of: {", ".join(WORDS[f])}.'
     return "" if v in columns else f'"{f}": there is no column {json.dumps(v)}.{_near(v, list(columns))}'
+
+
+def same(typed: object, name: str) -> bool:
+    """Whether a phase in `fixed` is the one of this name: 1, "1" and 1.0 are."""
+    if " ".join(str(typed).split())[:60] == name:
+        return True
+    try:
+        return float(typed) == float(name)
+    except ValueError:
+        return False
+
+
+def fixed_wrong(v: object, within: str | None, phase: str | None = None) -> str:
+    """What is wrong with control limits that someone typed in, beside those of `within`: one set, or with phases a list of them."""
+    if phase:
+        if not isinstance(v, list) or not v or not all(isinstance(one, dict) and type(one.get("phase")) in (str, int, float) for one in v):
+            return '"fixed" is a list with "phase": [{"phase": "before", "low": 45, "high": 55}, ...]. A phase without limits there gets them from its readings.'
+        if any(same(a["phase"], str(b["phase"])) for i, a in enumerate(v) for b in v[:i]):
+            return '"fixed" names a phase twice.'
+        return next((f'{wrong} That is phase {json.dumps(one["phase"])}.' for one in v if (wrong := fixed_wrong({k: x for k, x in one.items() if k != "phase"}, within))), "")
+    if not isinstance(v, dict) or not v.keys() <= {"low", "center", "high", "within"} or "within" in v and not isinstance(v["within"], dict):
+        return '"fixed" holds the control limits to use: {"low": 45, "center": 50, "high": 55}. "center" can be left out' + (', and "within" can hold those of the ' + ("ranges" if within == "range" else "standard deviations") + "." if within else ".")
+    if "within" in v and not within:
+        return '"fixed": its "within" needs "within": range or sd.'
+    for at, one, needs in (('"fixed"', {k: x for k, x in v.items() if k != "within"}, ("low", "high")), *([('"within" in "fixed"', v["within"], ("high",))] if "within" in v else [])):
+        if missing := next((k for k in needs if k not in one), None):
+            return f'{at} needs "{missing}", a number.'
+        if odd := next((k for k, x in one.items() if k not in ("low", "center", "high") or type(x) not in (int, float) or not abs(x) < HUGE), None):  # NaN isn't below it either
+            return f'{at}: "{odd}" can\'t be {json.dumps(one[odd])}. It takes "low", "center" and "high", each a number.'
+        told = [one[k] for k in ("low", "center", "high") if k in one]
+        if at != '"fixed"' and (min(told) < 0 or not one["high"]):
+            return f"{at}: how far readings lie apart is never below 0, so \"high\" has to be above it."
+        if any(a >= b for a, b in zip(told, told[1:])):
+            return f'{at}: "low" has to be below "high"' + (', and "center" between them.' if "center" in one else ".")
+    return ""
 
 
 def _where(where: object, columns: Columns) -> str:

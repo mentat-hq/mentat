@@ -40,7 +40,10 @@ search, `/wafer` and `mentat chart` take one like a CSV.
 - **A choice that decides what runs** (`If( choice == 1, ... )` or `Match` on a radio or combo box) is a menu too, if it tells the choices apart.
 - **Control charts** of single readings are read when it is known which one column the rows go by: a `Sort`, or the query's last `ORDER BY`. A mentat file keeps no order of rows. **XBar with R
   or S** needs no order, but one column that tells the subgroups apart (`Sample Size( :lot )`, `Sample Label`, or `Subgroup`): a number of rows as `Sample Size` is refused. Run charts,
-  phases, typed limits, tests and other widths than 3 spreads are refused by name. No public script had a Control Chart Builder or an XBar chart: both are read from JMP's help.
+  tests and other widths than 3 spreads are refused by name. **`Phase( :column )`** comes along with one column,
+  and `Phase Level( "1", LCL( 4 ), UCL( 5 ) )` as typed limits of that phase. One set of typed limits beside phases is refused. **Typed control limits** come along as `fixed`: `LCL`, `UCL` and `Avg` in `XBar( ... )`, `R`, `S` or
+  `Individual Measurement`, `Set Control Limits( {...} )` in a `Chart` with its `Position`, or the column's property `Control Limits` that the script sets before the chart. Only one of the two,
+  a `Sigma` alone, limits for another kind of chart, or a property in a new column or for a whole table: refused. A property that only the .jmp file holds isn't seen. No public script had a Control Chart Builder or an XBar chart: both are read from JMP's help.
 - **Typed lots** (`Words( lots, "," )` with `Concat Items`, or `Substitute( lots, ",", "','" )`) become an input that takes several values, where the query says
   `IN ('...')`. Put together in any other way, they are asked about, and a box that is one value elsewhere is refused. `Munger` with a new text changes only the first comma,
   so it isn't read as a list. mentat splits at commas, semicolons, tabs and new lines alike, and takes away spaces around a value, empty values and doubles, which JMP doesn't. Where that

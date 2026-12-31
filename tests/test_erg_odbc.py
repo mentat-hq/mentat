@@ -37,13 +37,13 @@ def server(monkeypatch):
     """A SQL Server that says who came, and what it was asked."""
     asked = []
 
-    def put(account=ME, came=wincheck._CAME, proven=True):
+    def put(account=ME, came=wincheck._CAME, proven=True, database=None):
         def read(where, sql, to, *, unproven=False):
             asked.append((where.name, unproven))
             if not proven and not unproven:
                 raise winsql.Unproven("sql01 can't prove that it is sql01.")
             to.write_text(came, encoding="utf-8")
-            return winsql.Table(to, {}, 1, where.database, False, account)
+            return winsql.Table(to, {}, 1, where.database if database is None else database, False, account)
         monkeypatch.setattr(winsql, "read", read)
         return asked
     return put
@@ -55,6 +55,16 @@ def test_a_source_leads_to_its_server(windows):
     assert odbc.look_up("FAB").address("Pilot").database == "Pilot"
     with pytest.raises(ReadError, match='no ODBC source called "Fob". For a server, write SERVER/DATABASE. It has Fab, Lab'):
         odbc.look_up("Fob")
+
+
+def test_sources_whose_names_differ_only_in_spaces(windows):
+    windows({**FAB, "name": "Fab  1", "server": "dev-sql", "database": "Fab  Prod"}, {**FAB, "name": "Fab 1", "type": "System", "server": "prod-sql", "database": "Factory"},
+            {**FAB, "name": "Bad\x1b[2J", "driver": "Evil\x1b[2J"})
+    assert odbc.look_up("Fab 1").server == "prod-sql" and odbc.look_up(" fab 1 ").address() == Address("sqlserver", "prod-sql", "Factory")
+    assert odbc.look_up("Fab  1").address() == Address("sqlserver", "dev-sql", "Fab  Prod")
+    with pytest.raises(ReadError, match=r'^"Bad \[2J" uses Evil \[2J') as e:
+        odbc.look_up("bad\x1b[2j").address()
+    assert "\x1b" not in str(e.value)
 
 
 @pytest.mark.parametrize("change, words", [
@@ -103,7 +113,9 @@ def test_a_server_that_knows_the_person(windows, server, where, name):
 
 @pytest.mark.parametrize("where, how, says, answers, words", [
     ("a/b", {}, [False], [False, None], "you didn't say yes"), ("a/b", {"proven": False}, [True, False], [False, None], "can't prove"),
-    ("a/b", {"account": "SQL01\\\x1b[2Jguest"}, [True], [False, None], "knows you as SQL01\\ [2Jguest"), ("a/b", {"came": "x"}, [True], [True, False], "arrived changed"),
+    ("a/b", {"account": "SQL01\\\x1b[2Jguest"}, [True], [False, None], "knows you as SQL01\\ [2Jguest"),
+    ("sql01/Factory", {"database": "master"}, [True], [False, None], "answered is master, not Factory"),
+    ("a/b", {"came": "x"}, [True], [True, False], "arrived changed"),
     ("snowflake://acme-x/db", {}, [], [False, None], "is no SQL Server"), ("a b/c", {}, [], [False, None], "can't be the name"), ("nope", {}, [], [False, None], "no ODBC source")])
 def test_the_check_stops_at_a_no(windows, server, where, how, says, answers, words):
     windows(FAB)
@@ -111,6 +123,19 @@ def test_the_check_stops_at_a_no(windows, server, where, how, says, answers, wor
     got = list(wincheck.check(where, lambda question: left.pop(0)))
     assert [yes for yes, _ in got] == [True] * 2 + answers and words in got[2 + answers.index(False)][1]
     assert not left and len(asked) == (says[:1] == [True])
+
+
+def test_the_check_accepts_another_case_or_no_database(windows, server, monkeypatch):
+    windows()
+    server(database="Factory")
+    questions = []
+    got = list(wincheck.check("sql01/factory", lambda question: not questions.append(question)))
+    assert [yes for yes, _ in got] == [True] * 4 and len(questions) == 1 and "database Factory, knows you" in got[2][1]
+    monkeypatch.setattr(wincheck, "_address", lambda _: Address("sqlserver", "sql01", ""))
+    server(database="master")
+    questions.clear()
+    got = list(wincheck.check("sql01", lambda question: not questions.append(question)))
+    assert [yes for yes, _ in got] == [True] * 4 and len(questions) == 1 and "database master, knows you" in got[2][1]
 
 
 def test_in_the_terminal(windows, server, monkeypatch, capsys):

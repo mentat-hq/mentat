@@ -158,8 +158,9 @@ def test_a_file_that_is_there_stays_unless_it_may_be_replaced(fab, capsys):
 
 def test_a_database_that_cant_be_run_yet_is_told_and_other_files_are_refused(fab, capsys, tmp_path):
     folder = fab(BARS)
-    assert cli.main(["convert", str(folder / "menu.jsl"), "--answer", "fabdb=sqlserver/fab-sql01/fab"]) == 1
-    assert "can't run these on sqlserver/fab-sql01/fab yet" in (said := capsys.readouterr().out) and "Next:" not in said
+    assert cli.main(["convert", str(folder / "menu.jsl"), "--answer", "fabdb=postgres/fab-pg01/fab"]) == 1
+    assert "can't run these on postgres/fab-pg01/fab yet" in (said := capsys.readouterr().out) and "Next:" not in said
+    assert cli.main(["convert", str(folder / "menu.jsl"), "--answer", "fabdb=sqlserver/fab-sql01/fab", "--replace"]) == 0 and "Next: mentat run" in capsys.readouterr().out
     for wrong in ("menu.txt", "none.jsl"):
         assert cli.main(["convert", str(tmp_path / wrong)]) == 2
     assert cli.main(["convert", str(folder / "menu.jsl"), "--to", str(tmp_path / "none")]) == 2 and "There is no folder" in capsys.readouterr().err

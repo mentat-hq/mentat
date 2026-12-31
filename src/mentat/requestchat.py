@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from . import links, rewind, runcommits, runsteps, worktree
+from . import chartpage, links, rewind, runcommits, runsteps, worktree
 
 
 def _plain_edited(orchestrator) -> list[str]:
@@ -130,6 +130,8 @@ class RequestInChat:
         title = getattr(self.orchestrator, "job_title", "")
         if isinstance(title, str) and title:
             report["re"] = title
+        if charts := chartpage.shown(actions) if not was_cancelled else []:
+            report["charts"] = charts
         for m in reversed(self.agent.messages):
             if m is self.entry:
                 break
@@ -156,4 +158,4 @@ class RequestInChat:
         self.agent.clear_inflight()
         # by: the conductor gave up on it, so the person doesn't know yet
         gave_up = {"by": "mentat"} if was_cancelled and self.orchestrator.stop_reason not in ("", "asked in chat") else {}
-        self.agent.ui.emit({"type": "cancelled" if was_cancelled else "done", "text": summary, "actions": actions, **gave_up})
+        self.agent.ui.emit({"type": "cancelled" if was_cancelled else "done", "text": summary, "actions": actions, **gave_up, **({"charts": charts} if charts else {})})

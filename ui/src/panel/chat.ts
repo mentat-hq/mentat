@@ -1,3 +1,4 @@
+import type { Chart } from "../shared/charts";
 import { clock, fmtElapsed } from "../shared/format";
 import type { Action, OldMessage } from "./events";
 import type { ActsSummary, Item, ReplyItem, UserItem } from "./store";
@@ -52,6 +53,11 @@ export function addReply(html: string, raw = "", fresh: Item["fresh"] = undefine
   const id = add({ ...replyItem(html, raw, Date.now()), fresh });
   scroll();
   return id;
+}
+/** The charts of an answer, under its text: the last reply is the answer that just came. */
+export function addCharts(charts: Chart[] | undefined): void {
+  const last = all("reply").findLast((i) => !i.note);
+  if (charts?.length && last) { putItem(last.id, "reply", (i) => { i.charts = charts; }); scroll(); }
 }
 /** A trouble note, or new text for the one with that id. */
 export function addNote(note: string, text: string): void {
@@ -157,7 +163,7 @@ export function renderHistory(messages: OldMessage[], sent: Item[] = []): void {
         const want = norm(m.re_ask || "");
         log.push({ k: "head", id: newId(), title: m.re, ask: (want && users().reverse().find((u) => norm(plain(u.html)) === want)?.id) || 0 });
       }
-      const reply = replyItem(renderMarkdown(content, false), content, 0);
+      const reply: ReplyItem = { ...replyItem(renderMarkdown(content, false), content, 0), charts: m.charts };
       log.push(reply);
       homeJobs(ask, reply);
       ask = undefined;

@@ -492,6 +492,7 @@ class Kinds:
         if d.get("stat") != "count":
             self.note(cols.get(d.get("y")), "number")
         self.note(cols.get(d.get("group")), None, "category")
+        self.note(cols.get(d.get("phase")), None, "category")
         if d["chart"] == "bar":
             self.note(cols.get(d["x"]), None, "category")
         elif d["chart"] in ("scatter", "line") or d["chart"] == "control" and "within" not in d:

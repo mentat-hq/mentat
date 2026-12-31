@@ -4,7 +4,7 @@ name: WSL SQL
 # that code changes, or by hand. It can't show a company's domain or rules.
 on:
   pull_request:
-    paths: ["src/mentat/erg/winsql.*", "src/mentat/erg/odbc.*", "src/mentat/erg/wincheck.py", "src/mentat/erg/sqlserver.py", "src/mentat/erg/inputs.py", "src/mentat/erg/readonly.py", "tests/winsql_check.*", ".github/workflows/wsl-sql.yml"]
+    paths: ["src/mentat/erg/winsql.*", "src/mentat/erg/odbc.*", "src/mentat/erg/wincheck.py", "src/mentat/erg/sqlserver.py", "src/mentat/erg/sqlfetch.py", "src/mentat/erg/fetched.py", "src/mentat/erg/runfile.py", "src/mentat/erg/inputs.py", "src/mentat/erg/readonly.py", "tests/winsql_check.*", ".github/workflows/wsl-sql.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -56,6 +56,7 @@ jobs:
           $to = "Server=$env:COMPUTERNAME", "Database=FabDemo"
           Add-OdbcDsn -Name "Fab Demo" -DriverName $driver -DsnType User -Platform 64-bit -SetPropertyValue ($to + "Trusted_Connection=Yes")
           Add-OdbcDsn -Name "Fab Demo" -DriverName "SQL Server" -DsnType System -Platform 64-bit -SetPropertyValue "Server=wrong.invalid", "Trusted_Connection=Yes"
+          Add-OdbcDsn -Name "Fab  Demo" -DriverName "SQL Server" -DsnType User -Platform 64-bit -SetPropertyValue "Server=wrong.invalid", "Trusted_Connection=Yes"
           Add-OdbcDsn -Name "No database" -DriverName "SQL Server" -DsnType System -Platform 64-bit -SetPropertyValue "Server=$env:COMPUTERNAME", "Trusted_Connection=Yes"
           Add-OdbcDsn -Name "By password" -DriverName $driver -DsnType User -Platform 64-bit -SetPropertyValue $to
           Add-OdbcDsn -Name "Access" -DriverName "Microsoft Access Driver (*.mdb)" -DsnType System -Platform 32-bit

@@ -1,3 +1,4 @@
+import type { Chart } from "../shared/charts";
 import type { Queued } from "./store";
 import type { OvSent } from "./views/Overview";
 import type names from "../../../src/mentat/events.json";
@@ -11,7 +12,7 @@ export type Name = keyof (typeof names)["events"];
 export type Mode = "ask" | "edit" | "auto" | "hands-off";
 export interface Action { kind: string; what: string; status: string; url?: string }
 export interface Preset { name: string; label: string; about?: string }
-export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string; note?: string; changed?: boolean; of?: string }
+export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string; charts?: Chart[]; note?: string; changed?: boolean; of?: string }
 /** What the agent keeps with a chat (src/mentat/chatrecord.py), as far as the panel shows it. Times are in seconds. */
 export interface PastJob { n: number; title: string; mid: string; state: string; ended: number; branch: string; pr: string }
 export interface ChatRecord { jobs: PastJob[]; files?: string[] }
@@ -61,7 +62,7 @@ export interface Shapes {
   context: { op?: string; error?: string; context?: ContextData };
   context_changed: object;
   diff_shown: { id: string };  // the waiting change that is open beside the chat, "" for none
-  done: { text?: string; reacted?: boolean; actions?: Action[]; unfinished?: string[]; waited?: number };  // waited: ms its cards stood open
+  done: { text?: string; charts?: Chart[]; reacted?: boolean; actions?: Action[]; unfinished?: string[]; waited?: number };  // waited: ms its cards stood open
   edit_confirm: { risks?: string[]; keep_only?: boolean };
   end: { how: string; text?: string };
   error: { text?: string; waited?: number; gone?: boolean };

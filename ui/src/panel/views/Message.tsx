@@ -4,6 +4,9 @@ import { Markdown } from "../../shared/Markdown";
 import { ownText, plain } from "../chat";
 import type { Job, ReplyItem, UserItem } from "../store";
 import { itemEl, s } from "../store";
+import { CHART_ICON, nameOf } from "../../shared/charts";
+import { LineIcon } from "../../shared/chat/icons";
+import { post } from "../host";
 import { imgSrc, openLightbox } from "./Attach";
 import { EditBox } from "./EditMessage";
 import { stepLine } from "../jobs";
@@ -77,6 +80,8 @@ export const Reply = (p: { item: ReplyItem }) => (
     <Show when={(p.item.chips || !!p.item.ack) && p.item.fresh}>{(f) => <NewLine is={f()} />}</Show>
     {nodes(p.item.html)}
     <Show when={p.item.body !== null}><Markdown html={p.item.body ?? ""} /></Show>
+    <Show when={p.item.charts?.length}><div class="ch-chips"><For each={p.item.charts ?? []}>{(c) =>
+      <button type="button" class="ch-chip" onClick={() => post({ type: "chart_show", chart: c })}><LineIcon d={CHART_ICON} w={1.4} /><span>{nameOf(c)}</span></button>}</For></div></Show>
     <Show when={p.item.settled && ownText(p.item)}>{(text) => <MessageBar id={p.item.id} text={text()} sent={false} />}</Show>
     <PickQuote id={p.item.id} />
   </div>

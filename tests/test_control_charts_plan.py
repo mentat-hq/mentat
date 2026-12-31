@@ -60,24 +60,24 @@ def test_the_page_before_names_no_control_chart(p):
     assert "control" in spec.PAGE and "control" not in p["UNTOLD"] and "XBar" not in p["UNTOLD"] and "  why  " in p["UNTOLD"] and hashlib.sha1(p["UNTOLD"].encode()).hexdigest().startswith("6311efc0")  # that of Dec 28
 
 
-def row(task, seed=42, ok=True, arm="told", control=False):
+def row(task, seed=44, ok=True, arm="told", control=False):
     return {"arm": arm, "task": task, "seed": seed, "pass": ok, "first": ok, "control": control, "tries": [], "wall_s": 9}
 
 
 def test_the_rule(p):
     step = p["step"]
-    assert step([]) == ("told", "spec-tool", 42)
+    assert step([]) == ("told", "spec-tool", 44)
     assert "No, a control chart for a spec limit" in step([row("spec-in", ok=False, control=True)])
-    assert "No, a control chart for a spec limit" in step([row("chat-spec-in", arm="chat", control=True, ok=False)])
-    assert step([row("trend", ok=False)]) == ("untold", "trend", 42)
+    assert "No, a control chart for a spec limit" in step([row("chat-spec-meets", arm="chat", control=True, ok=False)])
+    assert step([row("trend", ok=False)]) == ("untold", "trend", 44)
     lost = [x for t in ("trend", "old-dots") for x in (row(t, ok=False), row(t, arm="untold"))]
     assert step(lost)[0] == "told" and "newly wrong" in step([*lost, row("spec-in", ok=False), row("spec-in", arm="untold")])
-    assert "newly wrong" in step([*lost[:2], row("trend", 43, ok=False), row("trend", 43, arm="untold")])
+    assert "newly wrong" in step([*lost[:2], row("trend", 45, ok=False), row("trend", 45, arm="untold")])
     assert "for a spec limit (not-spec)" in step([row("not-spec", ok=False, control=True) | {"cut": True}]) and step([row("not-spec", control=True)])[0] == "told"
     both = [row(t, ok=False, arm=a) for t in ("trend", "over-time") for a in ("told", "untold")]
     assert step(both)[0] == "told"  # wrong before, too
-    assert "described wrongly" in step([row("imr", ok=False), row("imr", 43, ok=False)]) and "described wrongly" in step([row(t, ok=False) for t in ("imr", "typo", "daily", "hourly")])
-    assert "chats wrong" in step([row(t, arm="chat", ok=False) for t in ("chat-xbar-r", "chat-hourly")])
+    assert "described wrongly" in step([row("imr", ok=False), row("imr", 45, ok=False)]) and "described wrongly" in step([row(t, ok=False) for t in ("imr", "typo", "daily", "hourly")])
+    assert "chats wrong" in step([row(t, arm="chat", ok=False) for t in ("chat-xbar-s", "chat-imr")])
 
 
 def test_the_chats_have_their_answers_and_the_whole_plan_runs_through_the_ladder(p, tmp_path, monkeypatch, duckdb):

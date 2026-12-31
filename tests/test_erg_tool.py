@@ -1,4 +1,5 @@
 """The chart tool (src/mentat/erg/tool.py): when the model gets it, and the way of its lines to the person."""
+import json
 import platform
 import random
 import sys
@@ -248,3 +249,14 @@ def test_an_answer_about_a_part_says_which(place):
 def test_a_link_to_itself_ends_nothing(tmp_path):
     (tmp_path / "loop").symlink_to("loop"), (tmp_path / "loop.csv").symlink_to("loop.csv")
     assert not tool.wanted(tmp_path, "")
+
+
+def test_a_control_chart_stays_in_the_reply():
+    """Dec 31: Qwen answered "is this process in control?" with one, then looked at a histogram, the search, a comparison and a line, and the reply showed only those."""
+    def made(n, chart, **more):
+        return tool.entry({"path": "t.csv", "what": json.dumps({"chart": chart, "y": "nm"} | more)}, f"{chart} {n}\n\n{tool.SHOWN}")
+    first = [made(1, "control"), made(2, "histogram"), made(3, "why"), made(4, "compare")]
+    assert facts.answers(first) == (["control 1", "why 3"], True)
+    assert facts.answers([made(1, "why"), made(2, "control"), made(3, "line")]) == (["why 1", "control 2"], True)
+    assert facts.answers([made(1, "control"), made(2, "control"), made(3, "line")]) == (["control 2", "line 3"], False)
+    assert facts.answers([made(1, "compare"), made(2, "why"), made(3, "line"), made(4, "bar")]) == (["why 2", "bar 4"], True)

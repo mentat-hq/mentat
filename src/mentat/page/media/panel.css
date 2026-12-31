@@ -257,6 +257,7 @@
   .msg.assistant th, .msg.assistant td {
     border: 1px solid var(--vscode-panel-border); padding: 4px 7px; text-align: left;
   }
+  .msg.assistant :is(th, td) { word-break: normal; overflow-wrap: break-word; }  /* a number or a short name never breaks in the middle */
   .msg.assistant td:first-child { white-space: nowrap; }
   .msg.assistant th { background: rgba(127, 127, 127, 0.12); font-weight: 600; }
   .file-link {
@@ -923,6 +924,13 @@
     background: none; color: var(--vscode-foreground); font-size: var(--m-text-s); opacity: 1; transition: none; }
   .run-btn svg { width: var(--m-icon); height: var(--m-icon); flex: none; }
   .run-btn b { font-weight: normal; }
+  .ch-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+  .ch-chip { box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; max-width: 100%; height: var(--m-btn); margin: 0; padding: 0 10px 0 8px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); border-radius: var(--m-r);
+    background: none; color: var(--vscode-foreground); font-size: var(--m-text-s); opacity: 1; transition: none; }
+  .ch-chip svg { width: var(--m-icon); height: var(--m-icon); flex: none; }
+  .ch-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ch-chip:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+  .ch-chip:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
   .run-btn :is(.stat-add, .stat-del) { font: 11.5px var(--vscode-editor-font-family); }
   .run-btn:is(button):hover, .run-btn.on { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
   .run-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
