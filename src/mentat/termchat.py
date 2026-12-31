@@ -112,6 +112,7 @@ class Chat:
         self.asked: list[str] = []          # messages it has not answered yet
         self.counted = False                # the one it is on is off that list already
         self.job, self.job_mid = False, ""  # a worker runs, and the message it is for
+        self.charted = False                # the worker asked the chart tool: only its report says what stays of its words
         self.spoken = ""                    # what the worker said, so its report doesn't say it again
         self.upright = False        # the person asked for a chart the terminal draws sideways
         self.plots: dict[str, dict] = {}    # the charts of this run by their first line; a worker's are drawn in its report
@@ -234,7 +235,7 @@ class Chat:
             self._reply_text(text)
             self._later(lambda: self._addresses(text))
         elif kind == "job_start":
-            self.plots = {}
+            self.plots, self.charted = {}, False
             self.job, self.job_mid, self.reacted, self.spoken = True, self.reacted[0] if self.reacted else "", None, ""
             self._count()
             self._do("thinking")
@@ -254,7 +255,11 @@ class Chat:
         elif kind == "error" and self.job:
             self._later(lambda: self._info(text))       # the worker goes on
         else:
+            if kind == "tool_start" and ev.get("name") == "chart":
+                self.charted = True
             if kind == "say":
+                if self.charted and self.job:
+                    return True
                 self.spoken += text
             return False
         return True
