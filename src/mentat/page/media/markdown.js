@@ -172,7 +172,7 @@
         .replace(/<\/h([1-6])>\n+/g, "</h$1>")
         .replace(/\n*\x00HR\x00\n*/g, "<hr>")
         .replace(/\*\*([^\*]+)\*\*/g, "<strong>$1</strong>")
-        .replace(/\*(?=\S)([^\*\n]*?\S)\*/g, "<em>$1</em>")
+        .replace(/(?<!\w)\*(?=\S)([^\*\n]*?\S)\*/g, "<em>$1</em>")
         .replace(FILES, (all, file, line) => keep(fileLink(file, line, all)))
         .replace(NUMBERED, numbered)
         .replace(/\x00CODE(\d+)\x00/g, (_, i) => codes[Number(i)]);

@@ -1179,7 +1179,7 @@ class Agent:
                     entry["undone"] = True  # for the model only: the page leaves it out
                 if m.get("mid"):
                     entry["mid"] = m["mid"]  # the panel's id for the bubble, so it can be edited later
-                for k in ("re", "re_ask"):
+                for k in ("re", "re_ask", "charts"):
                     if m.get(k):
                         entry[k] = m[k]
                 visible.append(runundo.marked(entry, m))
@@ -2278,6 +2278,8 @@ class Agent:
                 self.trace.tool(name, safe_args, entry, ran)
                 still.record(entry, name)
                 if entry:
+                    if name == "chart" and self.ws.drawn:
+                        entry["drawn"] = self.ws.drawn
                     self.actions.append(entry)
                     if entry.get("url"):
                         self.chat_record.pr(entry["url"])

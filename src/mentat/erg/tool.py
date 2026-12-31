@@ -79,13 +79,19 @@ def entry(args: dict, result: str) -> dict | None:
             "why": '"why"' in asked and '"where"' not in asked}  # the search over the whole file
 
 
+def described(what: str | dict | None) -> dict | None:
+    """The chart's description as an object, also out of a code block. None: it isn't JSON."""
+    try:
+        return json.loads(re.sub(r"^\s*```\w*|```\s*$", "", what)) if isinstance(what, str) else what
+    except ValueError:
+        return None
+
+
 def reply(path: Path, what: str | dict | None, home: Path | None, stopped: Callable[[], bool], say: Callable[[str], None], shown: bool,
           picture: Callable[[str, dict], None] | None = None) -> str:
     """The text for the model. `shown`: the person gets the lines from mentat itself. `picture` gets the first line and what a picture of it shows."""
     if isinstance(what, str) and what.strip():
-        try:
-            what = json.loads(re.sub(r"^\s*```\w*|```\s*$", "", what))
-        except ValueError:
+        if (what := described(what)) is None:
             return f'error: [fix-arg] "what" has to be one JSON object such as {LIKE}'
     try:
         found = chart.answer(path, what, home, stopped, say, room=ROOM - len(spec.PAGE) - len(NEXT + LAST), picture=picture is not None)

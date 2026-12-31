@@ -162,3 +162,8 @@ def test_long_input_takes_no_long_time():
         js = "global.window = {}; require(process.argv[1]); const t = Date.now(); const text = require('fs').readFileSync(0, 'utf8'); for (const grows of [false, true]) window.mentatMd.renderMarkdown(text, grows); console.log(Date.now() - t)"
         took = subprocess.run(["node", "-e", js, str(MARKDOWN)], input=text, capture_output=True, text=True, check=True).stdout
         assert int(took) < 1500, text[:30]
+
+
+def test_the_star_of_a_significant_number_makes_nothing_lean():
+    got = html("- so this is significant*. If all\n- D3 is above D2 (p < 0.001*)\n- D1 is above D2 (p = 0.002*), and *this* leans")
+    assert got.count("<em>") == 1 and "<em>this</em>" in got and got.count("*") == 3
