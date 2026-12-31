@@ -13,7 +13,7 @@ import re
 import shutil
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from . import columns, duck, jmp, missing, tall
@@ -41,6 +41,7 @@ class Table:
     tall: tall.Tall | None = None  # one column says what was measured in each row
     beside: str = ""  # formulas, scripts and notes of a JMP table, as text
     holds: str = ""  # the same in one sentence
+    said: list[str] = field(default_factory=list)  # what the steps of a mentat file did to its rows
 
 
 def folder() -> Path:
@@ -49,44 +50,56 @@ def folder() -> Path:
 
 def table(path: str | Path, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, say: Callable[[str], None] = lambda text: None) -> Table:
     """The file as a table, read and copied now if this version of it is new."""
-    path, home = Path(path).resolve(), home or folder()
+    path = Path(path).resolve()
     if not path.is_file():
         raise duck.DataError(f"there is no file {path.name}")
     if path.suffix.lower() not in READS:
         raise duck.DataError(f"{path.name} can't be read as a table. It works with {', '.join(READS)}")
     was = path.stat()
-    place = home / hashlib.sha256(f"{FORMAT}\n{path}\n{was.st_size}\n{was.st_mtime_ns}".encode("utf-8", "surrogateescape")).hexdigest()[:20]
+
+    def make(tmp: Path, to: Path, ask: Callable) -> dict:
+        say(f"Reading {path.name} ({was.st_size / 1e6:,.0f} MB), once" if was.st_size > 50e6 else f"Reading {path.name}")
+        about = {".parquet": _parquet, ".jmp": _jmp}.get(path.suffix.lower(), _text)(path, tmp, to, ask)
+        now = path.stat()
+        if (now.st_size, now.st_mtime_ns) != (was.st_size, was.st_mtime_ns):
+            raise duck.DataError(f"{path.name} changed while it was read. Try again")
+        return about
+    return once(f"{path}\n{was.st_size}\n{was.st_mtime_ns}", str(path), make, home, stopped, say)
+
+
+def once(version: str, source: str, make: Callable[[Path, Path, Callable], dict], home: Path | None = None, stopped: Callable[[], bool] = lambda: False,
+         say: Callable[[str], None] = lambda text: None, versions: int = 1) -> Table:
+    """The table that `make` puts at its second argument and tells about, made only if this version isn't kept yet. Of one `source` the newest `versions` stay.
+    `make` gets a folder for its own use, and duck.query as `ask`."""
+    home = home or folder()
+    place = home / hashlib.sha256(f"{FORMAT}\n{version}".encode("utf-8", "surrogateescape")).hexdigest()[:20]
     about = _saved(place)
     if about is None:
         home.mkdir(parents=True, exist_ok=True, mode=0o700)
-        _sweep(home, str(path), place)
-        say(f"Reading {path.name} ({was.st_size / 1e6:,.0f} MB), once" if was.st_size > 50e6 else f"Reading {path.name}")
+        _sweep(home, source, place, versions)
 
         def ask(sql, files, **more):
             return duck.query(sql, files, stopped=stopped, say=say, timeout=TIMEOUT, **more)
         with duck.scratch(home) as tmp:
             new = Path(tmp, "new")
             new.mkdir()
-            about = {".parquet": _parquet, ".jmp": _jmp}.get(path.suffix.lower(), _text)(path, Path(tmp), new / "table.parquet", ask)
-            now = path.stat()
-            if (now.st_size, now.st_mtime_ns) != (was.st_size, was.st_mtime_ns):
-                raise duck.DataError(f"{path.name} changed while it was read. Try again")
-            (new / "about.json").write_text(json.dumps(about | {"source": str(path)}), encoding="utf-8")
+            about = make(Path(tmp), new / "table.parquet", ask)
+            (new / "about.json").write_text(json.dumps(about | {"source": source}), encoding="utf-8")
             try:
                 new.rename(place)
             except OSError:  # another chat was faster
                 pass
         if (about := _saved(place)) is None:
-            raise duck.DataError(f"the copy of {path.name} couldn't be saved in {home}")
+            raise duck.DataError(f"the copy of {Path(source).name} couldn't be saved in {home}")
     os.utime(place)
-    file = path if about["direct"] else place / "table.parquet"
+    file = Path(source) if about["direct"] else place / "table.parquet"
     row, number = "mentat row", "file_row_number"
     while row in about["columns"]:
         row += " "
     if number in {c.lower() for c in about["columns"]}:  # DuckDB would take the file's own column of that name
         number = "row_number() OVER ()"
-    return Table(_fixed(f"read_parquet({duck.file(file)})", about["fixes"], f", {number} AS {duck.name(row)}"), [file], str(path), about["rows"],
-                 {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], row, tall.Tall(**about["tall"]) if about["tall"] else None, about.get("beside", ""), about.get("holds", ""))
+    return Table(_fixed(f"read_parquet({duck.file(file)})", about["fixes"], f", {number} AS {duck.name(row)}"), [file], source, about["rows"],
+                 {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], row, tall.Tall(**about["tall"]) if about["tall"] else None, about.get("beside", ""), about.get("holds", ""), about.get("said", []))
 
 
 def _saved(place: Path) -> dict | None:
@@ -99,15 +112,20 @@ def _saved(place: Path) -> dict | None:
         return None
 
 
-def _sweep(home: Path, source: str, keep: Path) -> None:
-    """Copies of older versions of this file, and those not used for long."""
+def _sweep(home: Path, source: str, keep: Path, versions: int = 1) -> None:
+    """Copies that nobody used for long, and all but the newest of this source: with `keep`, which is new, `versions` stay."""
+    found = []
     for place in home.glob("[0-9a-f]*"):
         try:
-            old = time.time() - place.stat().st_mtime > KEEP * 86400
-            if place != keep and (old or (_saved(place) or {}).get("source") == source):
-                shutil.rmtree(place, ignore_errors=True)
+            found.append((place.stat().st_mtime, place))
         except OSError:
             continue
+    same = 1
+    for used, place in sorted(found, reverse=True):
+        mine = place != keep and (_saved(place) or {}).get("source") == source
+        same += mine
+        if place != keep and (mine and same > versions or time.time() - used > KEEP * 86400):
+            shutil.rmtree(place, ignore_errors=True)
 
 
 def _text(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
@@ -295,11 +313,12 @@ def _fixed(source: str, fixes: dict[str, str], more: str = "") -> str:
     return f"(SELECT * {f'REPLACE ({fixed}) ' if fixed else ''}{more} FROM {source})"
 
 
-def _about(raw: str, file: Path, fixes: dict[str, str], more: dict[str, dict], notes: list[str], ask: Callable) -> dict:
-    """How many rows, and what is in each column. Decimals that are all whole become whole numbers, and 20261102 a date."""
+def _about(raw: str, file: Path, fixes: dict[str, str], more: dict[str, dict], notes: list[str], ask: Callable, known: bool = False) -> dict:
+    """How many rows, and what is in each column. Decimals that are all whole become whole numbers, and 20261102 a date.
+    `known`: a mentat file says what each column is, so nothing is taken for a date or for a missing value, and there may be no row."""
     source = _fixed(raw, fixes)
     rows = ask(f"SELECT count(*) n FROM {source}", [file])[0][0]["n"]
-    if not rows:
+    if not rows and not known:
         raise duck.DataError(f"{file.name} has no rows")
     kinds = {r["column_name"]: r["column_type"] for r in ask(f"DESCRIBE SELECT * FROM {source}", [file])[0]}
     whole = {c for c, kind in kinds.items() if _WHOLE.match(kind)}
@@ -313,7 +332,7 @@ def _about(raw: str, file: Path, fixes: dict[str, str], more: dict[str, dict], n
         return every
     seen = looked(kinds, source)
     # few different values may be steps or codes, where 9999 is one of them
-    coded = {c: codes for c in kinds if (c in whole or c in odd) and int(seen[c][3]) > MANY and not columns.names(c) and columns.calendar(c) is None and (codes := missing.coded(*seen[c][:2]))}
+    coded = {} if known else {c: codes for c in kinds if (c in whole or c in odd) and int(seen[c][3]) > MANY and not columns.names(c) and columns.calendar(c) is None and (codes := missing.coded(*seen[c][:2]))}
     emptied = {}
     for c, (test, note) in missing.placeholders(coded, source, lambda sql: ask(sql, [file])).items():
         now = fixes.get(c, duck.name(c))
@@ -329,7 +348,7 @@ def _about(raw: str, file: Path, fixes: dict[str, str], more: dict[str, dict], n
             size += len(fixes[c]) + len(c)
         whole.add(c)
         seen[c][:2] = (str(int(float(x))) for x in seen[c][:2])
-    dates = _dates({c: seen[c] for c in kinds if c in whole and seen[c][2] != "0"}, source, fixes, more, notes, lambda sql: ask(sql, [file]))
+    dates = set() if known else _dates({c: seen[c] for c in kinds if c in whole and seen[c][2] != "0"}, source, fixes, more, notes, lambda sql: ask(sql, [file]))
     source = _fixed(raw, fixes)
     few = [c for c, s in seen.items() if int(s[3]) <= MANY * 1.2]
     listed = {c: v for c, (v,) in columns.each(few, source, lambda sql: ask(sql, [file]), "list(DISTINCT v ORDER BY v)").items()}

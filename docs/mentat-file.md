@@ -1,13 +1,13 @@
 # The mentat file
 
-One analysis is one JSON file, `NAME.mentat`: where the data comes from, what it asks, the steps, the charts and their pages. **mentat can check, change and
-write such a file, but not run one yet**, so nothing in the chat or the page shows it.
+One analysis is one JSON file, `NAME.mentat`: where the data comes from, what it asks, the steps, the charts and their pages. **mentat can check,
+change, write and run such a file from its own code**, but nothing in the chat or the page shows it yet, and it can't read databases for one yet.
 
 - **It never holds** data rows, a password, who signs in, or code. What mentat doesn't know is refused, never skipped.
 - **It is checked without its data.** Each name is followed to what it stands for, with its kind and time zone: no mean of a text, no days between a time
   with a zone and one without. A refusal names the place and the reason in a sentence.
-- **The code:** `src/mentat/erg/analysis.py` reads, checks, writes and hashes, `formula.py` parses formulas, `change.py` changes one part. Examples are in
-  `tests/fixtures/analysis/`.
+- **The code:** `src/mentat/erg/analysis.py` reads, checks, writes and hashes, `formula.py` parses formulas, `change.py` changes one part, `run.py` runs a file and
+  `steps.py` turns its steps and formulas into SQL for DuckDB. Examples are in `tests/fixtures/analysis/`.
 
 ## The parts
 
@@ -26,7 +26,7 @@ write such a file, but not run one yet**, so nothing in the chat or the page sho
 | `left_out`, `open` | what the script did and this file doesn't. Unanswered questions, which stop a run |
 
 A database is written like `sqlserver/fab-sql01/fab`: the one name that `address.py` gives it, for sqlserver, snowflake and postgres.
-Once mentat can run these files, every new part, step or field raises the format number, so that an older mentat says that it needs an update.
+Now that mentat runs these files, every new part, step or field raises the format number, so that an older mentat says that it needs an update.
 
 Names have small letters, digits and `_`. What people read is a title or a label.
 
@@ -43,7 +43,7 @@ Each has an `id` and its verb in `step`. They run in their order.
 | `last` | `n`, `of`, `by`: the last n lots, wafers or weeks |
 | `join` | `with`, `link`, `take`, `unmatched` (keep, drop). With an empty `take` and drop it only keeps the rows that have a partner |
 | `append` | `with`, a table with the same columns |
-| `stack` | `columns`, `name`, `value`: several columns become two |
+| `stack` | `columns`, `name`, `value`: several columns become two. Empty cells keep their rows |
 | `split` | `column`, `value`, `columns` (`{"new": "value"}`), `stat`: the opposite |
 
 ## Inputs and formulas
@@ -54,6 +54,10 @@ Each has an `id` and its verb in `step`. They run in their order.
   `if(test, a, b)`, `is_empty`, `part(text, start, length)`, `join(a, b)`, `days(later, earlier)` and `match(x, a, b, ..., else)`.
 - Texts are equal only with the same capitals, and have no order: `<` is for numbers and times. `round` takes a half away from zero. `days` gives parts of a day too.
 - A comparison as a column holds 1 or 0.
+- **Empty values**, as in JMP: a sum with one is empty, a comparison of numbers or times with one is empty, and `if` and `match` then take their last value. An empty text is
+  equal to `''` only, and `join` passes over it. What can't be worked out (a division by 0, `ln` of 0) is empty.
+- A day that an input fills in covers all of that day, on the file's own clock: `[made] <= {to}` holds until midnight.
+- Numbers in a formula have about 15 digits, so a longer serial number is compared with `keep` or read as a category. `part` counts from 1, and from the end below 0.
 
 ## Changes
 
@@ -73,6 +77,20 @@ A change names one part by its path. Several go in one list, which is checked at
 - **remove** is refused with the list of what still uses the part. `"users": true` removes those too, and that is a person's choice.
   A table's limits and its place in links go with it, and so does a chart's place on a page.
 - `id`, `version` and `came_from` can't be changed this way.
+
+## A run
+
+`run.Run(folder).go(f, given)` runs a file on the data files beside it (CSV, Parquet, .jmp) and gives its tables and charts, or for each one a sentence that says why not.
+
+- **`expect` first:** a missing column, another kind or unit, a value beyond `min` or `max`, or times with a zone where the file names none stop that table. Whole numbers
+  pass as a category. Times with a zone are kept as moments and shown on the clock of `zone`.
+- **Rows never double or vanish in silence:** a key that stands twice on the joined side stops the join, `running` stops where its order has ties, and `said` tells what each
+  step left out or found no partner for.
+- **One failure stays small:** the tables and charts that don't need the failed table still come out.
+- **Only what changed is worked out again.** Tables lie beside the copies of data files (`data.once`), the newest 8 versions of each, so an undo costs nothing.
+  `charts=` draws only some, such as one page's, with the tables that they need.
+- **An input that means all** leaves its condition out. A formula can't use it then, and says so.
+- **Not there yet:** databases (one more function in `run.SOURCES`, with a read-only checker of its own), `filters`, and `labels` on charts. `limits` are told under a chart, not drawn.
 
 ## Two hashes
 

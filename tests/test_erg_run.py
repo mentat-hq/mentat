@@ -1,0 +1,357 @@
+"""A mentat file is run on its data files: right numbers, or a sentence that says why not (src/mentat/erg/run.py, steps.py)."""
+import copy
+import datetime
+import json
+import os
+import random
+import statistics
+import sys
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+from test_erg_jmp import listed, numbers, prop, table
+
+from mentat.erg import data, duck, jslfile, run
+from mentat.erg.analysis import Bad
+from mentat.erg.change import change
+
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+FIXTURES = Path(__file__).parent / "fixtures" / "analysis"
+TODAY = datetime.date(2026, 3, 31)
+NUM, CAT = {"kind": "number"}, {"kind": "category"}
+
+
+def one(expect, *steps, charts=None, **more):
+    """A file with one table, a, from a.csv."""
+    return {"mentat": 1, "id": "a1b2c3d4e5", "version": 1, "name": "Test", "tables": {"a": {"from": {"file": "a.csv"}, "expect": expect, "steps": [{"id": f"s{i}", **s} for i, s in enumerate(steps, 1)]}},
+            "charts": charts or {}, **more}
+
+
+@pytest.fixture
+def place(tmp_path, duckdb):
+    def go(f, given=None, again=None, **files):
+        for name, content in files.items():
+            (tmp_path / f"{name}.csv").write_text(content)
+        return (again or run.Run(tmp_path, tmp_path / "home")).go(f, given, today=TODAY)
+    go.folder = tmp_path
+    return go
+
+
+def rows(out, name="a", order="ALL"):
+    assert not out.wrong
+    t = out.tables[name]
+    found = duck.query(f"SELECT {', '.join(map(duck.name, t.columns))} FROM {t.rows_sql} ORDER BY {order}", t.files)[0]
+    return [tuple(r.values()) for r in found]
+
+
+LOTS = "lot,tool,n,nm\nL1,A,1,10\nL1,B,2,20\nL2,A,3,\nL2,B,4,40\n,A,5,50\n"
+LOT = {"lot": CAT, "tool": CAT, "n": NUM, "nm": NUM}
+
+
+@pytest.mark.parametrize(("steps", "result"), [
+    ([{"step": "keep", "where": [["tool", "=", "A"], ["n", "<", 5]]}], [("L1", "A", 1, 10), ("L2", "A", 3, None)]),
+    ([{"step": "leave_out", "where": [["nm", ">", 15]], "why": "Too thick"}], [("L1", "A", 1, 10), ("L2", "A", 3, None)]),
+    ([{"step": "keep", "where": [["lot", "=", ""]]}], [(None, "A", 5, 50)]),
+    ([{"step": "group", "by": ["lot"], "columns": {"rows": ["count"], "s": ["sum", "nm"], "m": ["mean", "nm"], "md": ["median", "n"], "lo": ["min", "nm"], "hi": ["max", "n"], "sd": ["sd", "n"]}}],
+     [("L1", 2, 30, 15, 1.5, 10, 2, 0.5 ** 0.5), ("L2", 2, 40, 40, 3.5, 40, 4, 0.5 ** 0.5), (None, 1, 50, 50, 5, 50, 5, None)]),
+    ([{"step": "keep", "where": [["lot", "in", ["", "L2"]], ["tool", "=", "A"]]}], [("L2", "A", 3, None), (None, "A", 5, 50)]),
+    ([{"step": "group", "by": [], "columns": {"rows": ["count"]}}], [(5,)]),
+    ([{"step": "last", "n": 1, "of": ["lot"], "by": "n"}], [("L2", "A", 3, None), ("L2", "B", 4, 40)]),
+    ([{"step": "running", "column": "r", "how": "sum", "of": "n", "along": ["n"], "within": ["tool"]}, {"step": "group", "by": ["n", "r"], "columns": {}}], None),
+    ([{"step": "running", "column": "r", "how": "range", "of": "nm", "along": ["n"], "within": [], "over": 2}, {"step": "keep", "where": [["r", ">=", 0]]}], [("L1", "B", 2, 20, 10), (None, "A", 5, 50, 10)]),
+    ([{"step": "stack", "columns": ["n", "nm"], "name": "what", "value": "v"}, {"step": "keep", "where": [["lot", "=", "L2"]]}], [("L2", "A", "n", 3), ("L2", "A", "nm", None), ("L2", "B", "n", 4), ("L2", "B", "nm", 40)]),
+    ([{"step": "keep", "where": [["lot", "!=", ""]]}, {"step": "add", "column": "x", "as": "[n]"}, {"step": "group", "by": ["lot", "tool"], "columns": {"v": ["sum", "n"]}},
+      {"step": "split", "column": "tool", "value": "v", "columns": {"on_a": "A", "on_c": "C"}, "stat": "sum"}], [("L1", 1, None), ("L2", 3, None)])])
+def test_each_step_gives_the_right_rows(place, steps, result):
+    if result is None:  # a group needs a new column
+        steps[1]["columns"] = {"k": ["count"]}
+        result = [(1, 1, 1), (2, 2, 1), (3, 4, 1), (4, 6, 1), (5, 9, 1)]
+    assert [tuple(pytest.approx(v) if isinstance(v, float) else v for v in r) for r in result] == rows(place(one(LOT, *steps), a=LOTS))
+
+
+def test_what_the_steps_did_is_told(place):
+    f = one(LOT, {"step": "leave_out", "where": [["nm", ">", 15]], "why": "Too thick"}, {"step": "split", "column": "tool", "value": "n", "columns": {"b": "B"}, "stat": "count"})
+    assert place(f, a=LOTS).said["a"] == ["s1 left out 3 of 5 rows (Too thick)", "s2: 2 rows have another tool than the ones asked for and aren't used"]
+
+
+def test_a_tie_at_the_last_place_and_an_unclear_hour_are_told(place):
+    f = one({"lot": CAT, "at": {"kind": "time", "zone": "America/New_York"}}, {"step": "last", "n": 1, "of": ["lot"], "by": "at"}, zone="America/New_York")
+    out = place(f, a="lot,at\nA,2026-11-01 01:30\nB,2026-11-01 01:30\nC,2026-03-08 02:30\nD,2026-03-08 03:30\n")
+    assert out.said["a"] == ["at: 3 of its times fall in the hour that the clocks skip or show twice, so they can be an hour off",
+                             "s1 kept 1 of 4 rows. 1 more of lot had the same at as the last one kept, and their names decided"]
+
+
+def test_an_empty_text_of_a_parquet_file_is_an_empty_cell(place, tmp_path):
+    to = tmp_path / "a.parquet"
+    duck.query(f"COPY (SELECT * FROM (VALUES ('', 1, true), (NULL, 2, false), ('L1', 3, true)) t(lot, n, ok)) TO {duck.text(to)} (FORMAT parquet)", write=to)
+    f = one({"lot": CAT, "n": NUM, "ok": CAT}, {"step": "keep", "where": [["lot", "=", ""]]})
+    f["tables"]["a"]["from"]["file"] = "a.parquet"
+    assert rows(place(f), order="n") == [(None, 1, "true"), (None, 2, "false")]
+
+
+def test_a_file_that_nobody_checked_reads_nothing_outside(place):
+    f = one(LOT)
+    f["tables"]["a"]["from"]["file"] = "../a.csv"
+    with pytest.raises(Bad, match="without its folder"):
+        place(f)
+
+
+CELLS = ("id,t,n,w,big,at,off,none\n1,ab'c,2.5,007,1234567890123456,2026-03-08 01:30,2026-03-08T06:30:00Z,\n"
+         "2,,0,010,2,2026-03-08 03:30,2026-03-08T07:30:00Z,\n3,xyz,-4,100,3,,,\n")
+KINDS = {"id": NUM, "t": CAT, "n": NUM, "w": CAT, "big": NUM, "at": {"kind": "time", "zone": "America/New_York"}, "off": {"kind": "time", "zone": "offset"}, "none": NUM}
+SAID = [
+    ("100 * [n] / [id]", [250, 0, -400 / 3]), ("1 / [n]", [0.4, None, -0.25]), ("ln([n])", [0.9162907318741551, None, None]), ("sqrt([n])", [2.5 ** 0.5, 0, None]), ("round([n])", [3, 0, -4]), ("round([n] / 3, 2)", [0.83, 0, -1.33]),
+    ("if([n] > 0, 'pos', 'neg')", ["pos", "neg", "neg"]), ("if([none] > 0, 1, 2)", [2, 2, 2]), ("[none] > 0", [None] * 3), ("is_empty([t])", [0, 1, 0]), ("[t] = ''", [0, 1, 0]), ("[t] != 'xyz'", [1, 1, 0]), ("[t] = 'ab''c'", [1, 0, 0]),
+    ("join([id], '-', [t])", ["1-ab'c", "2-", "3-xyz"]), ("join([big], '')", ["1234567890123456", "2", "3"]), ("join([n], '')", ["2.5", "0", "-4"]), ("part([t], 2, 1)", ["b", None, "y"]), ("part([w], 1, 2)", ["00", "01", "10"]), ("part([t], 1, 0)", [None] * 3),
+    ("match([t], 'xyz', 'X', '', 'none', 'other')", ["other", "none", "X"]), ("match([id], 1, 10, 2, 20, 0)", [10, 20, 0]), ("[n] >= 0 and not [id] = 1", [0, 1, 0]), ("[id] = 1 or [none] > 1", [1, None, None]),
+    ("days([off], [at])", [0, 0, None]), ("[at] <= {day}", [1, 1, None]), ("[at] <= if([id] > 0, {day}, {day})", [1, 1, None]), ("days([at], {day})", [1.5 / 24, 2.5 / 24, None]),  # the clocks went forward between the two
+    ("[n] * 1e60 * 1e60 * 1e60 * 1e60 * 1e60 * 1e60", [None, 0, None]), ("[n] - [none]", [None] * 3), ("-abs([n])", [-2.5, 0, -4])]
+
+
+def test_formulas_give_the_right_values(place):
+    asked = [(f"z{i}", text, result) for i, (text, result) in enumerate(SAID) if result]
+    f = one(KINDS, *({"step": "add", "column": z, "as": text} for z, text, _ in asked), zone="America/New_York", inputs=[{"name": "day", "ask": "Day", "type": "date", "start": "2026-03-08"}])
+    out = place(f, a=CELLS)
+    assert not out.wrong
+    t = out.tables["a"]
+    got = duck.query(f"SELECT * FROM {t.rows_sql} ORDER BY id", t.files)[0]
+    assert {text: [r[z] for r in got] for z, text, _ in asked} == {text: [pytest.approx(v) if isinstance(v, float) else v for v in result] for _, text, result in asked}
+
+
+def test_a_formula_of_an_input_that_means_all_is_refused_and_one_too_long_too(place):
+    f = one(LOT, {"step": "add", "column": "z", "as": "if([tool] = {tool}, 1, 0)"}, inputs=[{"name": "tool", "ask": "Tool", "type": "text", "start": None, "empty": "All"}])
+    assert "needs one value" in place(f, a=LOTS).wrong["tables/a"]
+    nested = "[n]"
+    for _ in range(25):
+        nested = f"sqrt({nested})"
+    assert "Make two columns" in place(one(LOT, {"step": "add", "column": "z", "as": nested})).wrong["tables/a"]
+
+
+def test_names_and_texts_of_the_data_run_nothing(place):
+    odd = """x"); .shell touch hit; --'"""
+    f = one({"tool": {"kind": "category", "column": odd}, "v": NUM}, {"step": "keep", "where": [["tool", "!=", odd]]}, {"step": "keep", "where": [["tool", "=", "{t}"]]}, {"step": "add", "column": "z", "as": "join({t}, '''; .shell touch hit')"},
+            inputs=[{"name": "t", "ask": "T", "type": "text", "start": "a"}])
+    text = "'; SELECT error('x') --"
+    out = place(f, {"t": text}, a='"' + odd.replace('"', '""') + f'",v\n"{text}",1\n"{odd.replace(chr(34), chr(34) * 2)}",2\n')
+    assert rows(out) == [(text, 1, f"{text}'; .shell touch hit")] and not list(place.folder.rglob("hit"))
+
+
+@pytest.mark.parametrize(("expect", "cells", "says"), [
+    ({"yeild": NUM}, "yield\n1\n2\n", "no column yeild. Did you mean yield?"), ({"v": NUM}, "v\na\nb\n", "is a text there and not a number"), ({"v": {"kind": "time"}}, "v\n1\n2\n", "is a number there and not a time"),
+    ({"v": {"kind": "number", "min": 0, "max": 100}}, "v\n1\n100.00001\n-3\n", "goes from -3 to 100, and 2 of its values aren't at least 0 and at most 100"), ({"v": {"kind": "number", "unit": "um"}}, "v\n1.5 nm\n2.5 nm\n", "is in nm there and not in um"),
+    ({"v": {"kind": "time"}}, "v\n2026-01-01T10:00:00Z\n", '"zone": "offset"'), ({"v": {"kind": "time", "zone": "offset"}}, "v\n2026-01-01 10:00\n", "Say which zone"), ({"v": {"kind": "time", "zone": "Europe/Berlin"}}, "v\n2026-01-01T10:00:00Z\n", 'has to be "offset"'),
+    ({"v": NUM, "w": NUM}, "v,w\na,b\n", "v is a text there and not a number. w is a text"), ({"v": CAT}, "v\n2\n1.5\n", "is a number there and not a text"), ({"v": NUM}, None, "no file a.csv")])
+def test_data_that_isnt_what_the_file_expects_is_refused(place, expect, cells, says):
+    out = place(one(expect, zone="America/New_York"), **({"a": cells} if cells else {}))
+    assert says in out.wrong["tables/a"] and not out.tables
+
+
+def test_what_fits_in_another_dress_is_taken(place):
+    f = one({"lot": {"kind": "category", "column": "LOT NO"}, "none": {"kind": "time"}, "um": {"kind": "number", "unit": "\u00b5m"}})
+    assert rows(place(f, a="Lot No,none,um\n1207,,1.5 \u03bcm\n1208,,2.5 \u03bcm\n")) == [("1207", None, 1.5), ("1208", None, 2.5)]
+
+
+def joined(ignore=(), unmatched="keep", kind=CAT):
+    f = one({"w": kind, "n": NUM}, {"step": "join", "with": "b", "link": "w", "take": ["nm"], "unmatched": unmatched}, links={"w": {"columns": {"a": ["w"], "b": ["wafer"]}, "ignore": list(ignore)}})
+    f["tables"]["b"] = {"from": {"file": "b.csv"}, "expect": {"wafer": kind, "nm": NUM}}
+    return f
+
+
+def test_a_join_counts_who_finds_no_partner(place):
+    a, b = "w,n\nW 01,1\nW2,2\n,3\n000x,4\n", "wafer,nm\nw1,10\nW2,20\nW9,90\n,99\n0x,7\n"
+    assert rows(out := place(joined(), a=a, b=b), order="n") == [("W 01", 1, None), ("W2", 2, 20), (None, 3, None), ("000x", 4, None)]
+    assert out.said["a"] == ["s1: 3 of 4 rows found no partner in b, and 4 rows of b weren't used. 1 more would match if capitals, spaces and zeros in front didn't count"]
+    assert rows(place(joined(["zeros"], "drop")), order="n") == [("W2", 2, 20), ("000x", 4, 7)]
+    assert rows(place(joined(["case", "spaces"]), a="w,n\nW 1,1\n"), order="n") == [("W 1", 1, 10)]
+    f = joined(unmatched="drop")
+    f["tables"]["a"]["steps"][0]["take"] = []
+    assert rows(place(f, a=a)) == [("W2", 2)]
+    assert rows(place(joined(kind=NUM), a="w,n\n7,1\n", b="wafer,nm\n7.0,10\n7.5,20\n")) == [(7, 1, 10)]
+
+
+def test_a_key_found_twice_stops_the_join_and_what_needs_it(place):
+    f = joined(["case"])
+    f["tables"]["c"] = {"from": {"table": "a"}}
+    f["charts"] = {"c": {"title": "C", "table": "c", "chart": {"chart": "histogram", "y": "nm"}}, "b": {"title": "B", "table": "b", "chart": {"chart": "histogram", "y": "nm"}}}
+    out = place(f, a="w,n\nw1,1\n", b="wafer,nm\nw1,10\nW1,20\nw2,5\n")
+    assert out.wrong["tables/a"] == out.wrong["tables/c"] == out.wrong["charts/c"] == "tables/a/steps/s1: 1 key stands in b more than once, so rows would double. Group b first."
+    assert list(out.charts) == ["b"] and list(out.tables) == ["b"]
+
+
+def test_an_order_with_ties_is_refused(place):
+    out = place(one(LOT, {"step": "running", "column": "r", "how": "sum", "of": "n", "along": ["lot"], "within": []}), a=LOTS)
+    assert "2 places along lot hold several rows" in out.wrong["tables/a"]
+
+
+def test_append_and_the_hour_that_comes_twice(place):
+    """05:30 and 06:30 UTC both stand as 01:30 on New York's clocks, an hour apart."""
+    f = one({"at": {"kind": "time", "zone": "offset"}, "n": NUM}, {"step": "append", "with": "b"}, {"step": "group", "by": [], "columns": {"first": ["min", "at"], "last": ["max", "at"], "s": ["sum", "n"]}}, {"step": "add", "column": "d", "as": "24 * days([last], [first])"},
+            zone="America/New_York")
+    f["tables"]["b"] = {"from": {"file": "b.csv"}, "expect": {"at": {"kind": "time", "zone": "America/New_York"}, "n": {"kind": "number", "column": "N"}}}
+    out = place(f, a="at,n\n2026-11-01T05:30:00Z,1\n2026-11-01T06:30:00Z,2\n", b="N,at\n0.5,2026-11-01 00:30\n")
+    assert rows(out) == [("2026-11-01 00:30:00", "2026-11-01 01:30:00", 3.5, 2)] and out.tables["a"].columns["last"].zone == "America/New_York"
+
+
+def test_a_day_covers_all_of_it_on_the_files_own_clock(place):
+    f = one({"at": {"kind": "time", "zone": "offset"}}, {"step": "keep", "where": [["at", "<=", "{to}"], ["at", ">=", "2026-01-01"]]}, zone="America/New_York", inputs=[{"name": "to", "ask": "To", "type": "date", "start": "today-3m"}])
+    out = place(f, {"to": "2026-01-02"}, a="at\n2026-01-01T04:59:00Z\n2026-01-01T05:00:00Z\n2026-01-03T04:59:00Z\n2026-01-03T05:00:00Z\n")
+    assert rows(out) == [("2026-01-01 00:00:00",), ("2026-01-02 23:59:00",)]
+
+
+INPUTS = [{"name": "since", "ask": "Since", "type": "date", "start": "today-1m"}, {"name": "n", "ask": "Lots", "type": "number", "start": 3, "empty": "All lots"}, {"name": "tool", "ask": "Tool", "type": "choice", "choices": ["A", "B", "All"], "start": None, "empty": "All"}]
+
+
+def test_inputs_start_and_are_checked():
+    fill = lambda **given: run.filled_in({"inputs": INPUTS}, given, TODAY)
+    assert fill() == {"since": "2026-02-28", "n": 3, "tool": None} and fill(since="today-2y", n=4.0, tool="A") == {"since": "2024-03-31", "n": 4, "tool": "A"}
+    assert fill(since=datetime.date(2026, 1, 2), n="All lots", tool="All") == {"since": "2026-01-02", "n": None, "tool": None}
+    for bad in ({"since": "2026-02-30"}, {"since": "yesterday"}, {"since": 5}, {"since": None}, {"n": "4"}, {"n": True}, {"n": float("nan")}, {"tool": "C"}, {"tool": 1}, {"nope": 1}, {"since": "today-9999y"}):
+        with pytest.raises(Bad):
+            fill(**bad)
+
+
+def test_an_input_that_means_all_leaves_its_condition_out(place):
+    f = one(LOT, {"step": "keep", "where": [["tool", "=", "{tool}"], ["n", "<", 5]]}, {"step": "leave_out", "where": [["tool", "=", "{tool}"]], "why": "x"}, {"step": "last", "n": "{n}", "of": ["lot"], "by": "n"},
+            inputs=INPUTS[1:], charts={"c": {"title": "Last {n}, {tool}", "table": "a", "chart": {"chart": "histogram", "y": "n", "where": [["tool", "=", "{tool}"]]}}})
+    out = place(f, {"n": "All lots"}, a=LOTS)
+    assert len(rows(out)) == 4 and out.titles["c"] == "Last All lots, All" and out.under["c"] == "From a.csv. Lots: All lots. Tool: All. 4 rows after 3 steps."
+    assert "whole number" in place(f, {"n": 2.5}).wrong["charts/c"]
+
+
+def test_open_questions_stop_a_run(place):
+    with pytest.raises(Bad, match="Which ovens"):
+        place(one(LOT, open=["Which ovens count as old?"]), a=LOTS)
+
+
+def test_no_rows_left_is_said_and_harms_no_other_table(place):
+    f = one(LOT, {"step": "keep", "where": [["n", ">", 99]]}, charts={"c": {"title": "C", "table": "a", "chart": {"chart": "histogram", "y": "n"}}, "d": {"title": "D", "table": "b", "chart": {"chart": "histogram", "y": "n"}}})
+    f["tables"]["b"] = {"from": {"file": "a.csv"}, "expect": LOT, "steps": [{"id": "x", "step": "append", "with": "a"}]}
+    out = place(f, a=LOTS)
+    assert out.wrong == {"charts/c": "charts/c: no row is left in a."} and out.tables["a"].rows == 0 and out.tables["b"].rows == 5 and "d" in out.charts
+
+
+def test_limits_are_told_under_the_chart(place):
+    f = one(LOT, charts={"c": {"title": "C", "table": "a", "chart": {"chart": "histogram", "y": "nm", "where": [["tool", "=", "B"]]}}}, limits={"a": {"nm": {"low": 15, "high": 30, "target": 20}}})
+    assert place(f, a=LOTS).charts["c"].more[-1] == "Limits of nm: low 15, target 20, high 30. 1 of 2 values are outside."
+
+
+def test_a_number_of_a_step_is_never_taken_for_a_date_or_a_gap(place):
+    cells = "n\n" + "".join(f"{i % 30}\n" for i in range(200))
+    f = one({"n": NUM}, {"step": "add", "column": "code", "as": "if([n] = 7, 9999, [n] + 0.5)"}, {"step": "add", "column": "day", "as": "20260101 + [n]"})
+    t = place(f, a=cells).tables["a"]
+    assert t.columns["code"].high == "9999" and t.columns["code"].empty == 0 and t.columns["day"].kind == "number"
+
+
+def test_a_jmp_table_runs(place):
+    f = json.loads((FIXTURES / "jmp-table.mentat").read_text())
+    (place.folder / "lots.jmp").write_bytes(table(6, listed("tool", [1, 0, 1, 0, 1, 2], ["CVD-2", "CVD-1", "CVD-9"]), numbers("nm", [101, 98, 103, 99, 102, 500], said=prop('Units("nm")')), numbers("target", [100] * 6)))
+    out = place(f)
+    assert rows(out, "lots", "nm") == [("CVD-2", 98, 100, -2), ("CVD-2", 99, 100, -1), ("CVD-1", 101, 100, 1), ("CVD-1", 102, 100, 2), ("CVD-1", 103, 100, 3)]
+    assert out.tables["lots"].columns["nm"].unit == "nm" and set(out.charts) == {"off_target_by_tool", "all_readings"} and "CVD-1" in out.charts["off_target_by_tool"].text()
+
+
+def test_a_converted_jmp_script_runs(place):
+    made = jslfile.convert('dt = Open( "C:\\fab\\a.csv" );\ndt << Oneway( Y( :nm ), X( :tool ) );', "a.jsl")
+    assert not (made.left_out or made.open)
+    out = place(made.file, a=LOTS)
+    assert not out.wrong and len(out.charts) == 1
+
+
+# ---- the big example: 12 tables, 33 charts, six pages. CSV files stand in for its two databases, as a new kind of source would be added ----
+BIG, PAGE = json.loads((FIXTURES / "big.mentat").read_text()), ["yield_by_tool", "temp_yield", "nm_by_site", "lots"]
+ZONE = ZoneInfo("America/New_York")
+
+
+@pytest.fixture
+def big(place, monkeypatch):
+    r, truth, folder = random.Random(7), {}, place.folder
+    wafers, sensors, sites = ["wafer_id,lot,tool,finished,good_dies,total_dies"], ["WAFER,ETCHED_AT,ETCH_TEMP,PRESSURE"], ["wafer,site1,site2,site3,site4,site5"]
+    for i in range(240):
+        w, tool, temp = f"W{i:05}", f"ETCH0{r.randint(1, 3)}", r.gauss(65, 2)
+        end = datetime.datetime(2026, 10, 2, 6) + datetime.timedelta(hours=8 * i)
+        etched, nm = end - datetime.timedelta(hours=r.randint(6, 70)), [round(r.gauss(100, 2), 2) for _ in range(5)]
+        t = truth[w] = {"tool": tool, "good": r.randint(150, 200), "temp": temp if i % 40 else None, "nm": nm, "wait": (end.replace(tzinfo=ZONE).timestamp() - etched.replace(tzinfo=ZONE).timestamp()) / 86400}
+        wafers.append(f"{w},L{100 + i // 25},{tool},{end},{t['good']},200")
+        sites.append(",".join([w, *map(str, nm)]))
+        if t["temp"]:
+            sensors.append(f"{w.lower()},{etched.replace(tzinfo=ZONE).astimezone(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ},{temp},{r.gauss(50, 3)}")
+    old = ["wafer_id,lot,tool,finished,good_dies,total_dies", *(f"P{i},P0,ETCH09,2026-09-01 {i:02}:00,{150 + i},200" for i in range(20))]
+    for name, lines in (("sqlserver", wafers), ("snowflake", sensors), ("metrology", sites), ("old_plant", old)):
+        (folder / f"{name}.csv").write_text("\n".join(lines) + "\n")
+
+    def database(of, source, values, at):
+        assert values["since"] == "2026-10-01"
+        path = folder / f"{source['database'].split('/')[0]}.csv"
+        if not path.exists():
+            raise Bad(at, f"{source['database']} doesn't answer.")
+        return path.stat().st_mtime_ns, lambda: data.table(path, of.home, of.stopped, of.say)
+    monkeypatch.setitem(run.SOURCES, "database", database)
+    return run.Run(folder, folder / "home"), truth
+
+
+def test_a_big_analysis_has_the_right_numbers_and_follows_its_changes(big):
+    r, truth = big
+    out = r.go(BIG, charts=PAGE)
+    assert not out.wrong and list(out.charts) == PAGE and set(out.made) == {"wafers", "old_wafers", "sensors", "sites", "nm_by_wafer", "all", "by_lot"}
+    t = out.tables["all"]
+    got = duck.query(f"SELECT * FROM {t.rows_sql}", t.files)[0]
+    assert len(got) == 260 and out.tables["by_lot"].rows == 10
+    for x in (x for x in got if x["wafer_id"][0] == "W"):
+        w = truth[x["wafer_id"]]
+        assert x["yield_pct"] == w["good"] / 2 and x["nm_mean"] == pytest.approx(statistics.mean(w["nm"])) and x["nm_sd"] == pytest.approx(statistics.stdev(w["nm"]))
+        assert x["etch_temp"] == w["temp"] and x["wait_days"] == (pytest.approx(w["wait"]) if w["temp"] else None)
+    again = r.go(BIG, charts=PAGE)
+    assert again.made == again.drawn == [] and again.charts["lots"] is out.charts["lots"]
+
+    def after(f, given=None):
+        one = r.go(f, given, charts=PAGE)
+        assert not one.wrong
+        return one.made, one.drawn
+    f = change(BIG, {"do": "set", "at": "charts/temp_yield/chart/group", "to": "tool"})
+    assert after(f) == ([], ["temp_yield"])
+    g = change(f, {"do": "set", "at": "tables/sites/steps/bad/where", "to": [["nm", ">", 103]]})
+    made, drawn = after(g)
+    assert made == ["sites", "nm_by_wafer", "all", "by_lot"] and set(drawn) == set(PAGE)
+    assert after(f) == ([], [])  # an undo
+    assert after(f, {"roll": 5}) == (["by_lot"], ["lots"])
+    path = r.folder / "old_plant.csv"
+    path.write_text(path.read_text().replace("150,200", "151,200"))
+    assert after(f)[0] == ["old_wafers", "all", "by_lot"]
+    fresh = run.Run(r.folder, r.folder / "other").go(f, charts=PAGE)
+    assert {n: a.text() for n, a in fresh.charts.items()} == {n: a.text() for n, a in r.go(f, charts=PAGE).charts.items()}
+
+
+def test_one_source_that_is_down_leaves_the_rest(big):
+    r, _ = big
+    (r.folder / "snowflake.csv").unlink()
+    out = r.go(BIG, charts=PAGE)
+    assert list(out.charts) == ["nm_by_site"] and all("snowflake/acme-plant1/plant doesn't answer" in out.wrong[f"charts/{n}"] for n in PAGE if n != "nm_by_site")
+
+
+def test_a_database_is_refused_until_it_has_a_reader(place):
+    out = place(BIG)
+    assert "can't read a database" in out.wrong["tables/wafers"]
+
+
+def test_a_stop_ends_the_whole_run(place):
+    (place.folder / "a.csv").write_text(LOTS)
+    with pytest.raises(duck.DataError, match="stopped"):
+        run.Run(place.folder, place.folder / "home", stopped=lambda: True).go(one(LOT))
+
+
+def test_older_versions_stay_for_an_undo_but_not_all(place):
+    home = place.folder / "home"
+    for n in range(12):
+        place(one(LOT, {"step": "keep", "where": [["n", ">", n]]}), a=LOTS)
+        for i, p in enumerate(sorted(home.glob("[0-9a-f]*"), key=os.path.getmtime)):
+            os.utime(p, (p.stat().st_mtime - 10 + i / 100,) * 2)
+    about = [json.loads((p / "about.json").read_text())["source"] for p in home.glob("[0-9a-f]*")]
+    assert about.count("a1b2c3d4e5/a") == run.VERSIONS
+
+
+def test_the_file_isnt_changed_by_a_run(place):
+    f = joined()
+    was = copy.deepcopy(f)
+    place(f, a="w,n\nw1,1\n", b="wafer,nm\nw1,10\n")
+    assert f == was
