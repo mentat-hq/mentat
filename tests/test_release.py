@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -23,6 +24,7 @@ def github(tmp_path, monkeypatch):
     ran = []
     monkeypatch.setenv("MENTAT_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("UV_TOOL_BIN_DIR", str(tmp_path / "bin"))
+    monkeypatch.setenv("PATH", "/bin")
     monkeypatch.setattr(release, "RELEASES", tmp_path.as_uri())
     monkeypatch.setattr(cli, "__version__", "0.2.9")
     monkeypatch.setattr("shutil.which", lambda name, path="/bin": f"{path}/{name}")
@@ -348,3 +350,17 @@ def test_an_update_ends_with_what_is_new(github, monkeypatch, tmp_path, capsys, 
             (tmp_path / "news.txt").write_bytes(raw)
         cli._news()
         assert capsys.readouterr().out == ""
+
+
+def test_uv_is_never_a_projects_own(monkeypatch, tmp_path):
+    for name in ("project/.venv/bin", "elsewhere/venv/bin", "tools"):
+        (tmp_path / name).mkdir(parents=True)
+        (tmp_path / name / "uv").write_text("#!/bin/sh\n")
+        (tmp_path / name / "uv").chmod(0o755)
+    monkeypatch.chdir(tmp_path / "project")
+    monkeypatch.setenv("VIRTUAL_ENV", str(tmp_path / "elsewhere/venv"))
+    monkeypatch.setenv("PATH", os.pathsep.join([".venv/bin", *(str(tmp_path / p) for p in ("project/.venv/bin", "elsewhere/venv/bin", "tools"))]))
+    assert release.uv() == str(tmp_path / "tools/uv")
+    monkeypatch.chdir("/")  # no project, though everything lies in it
+    monkeypatch.setenv("PATH", os.pathsep.join(str(tmp_path / p) for p in ("elsewhere/venv/bin", "tools")))
+    assert release.uv() == str(tmp_path / "tools/uv")
