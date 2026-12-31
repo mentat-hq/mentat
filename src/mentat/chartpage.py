@@ -10,9 +10,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import facts
-from .erg import chart, control, data, duck, plot, spec
+from .erg import chart, control, data, dots, duck, plot, spec
 
-DRAWS = {"compare", "line", "control"}  # the kinds that the page can paint (ui/src/chart)
+DRAWS = {"compare", "line", "control", "histogram", "bar", "scatter"}  # the kinds that the page can paint (ui/src/chart)
 WHOLE = 256_000_000  # bytes of a file that is compared by what is in it: a copy, or git, gives the same data a new time
 PER = ((3, "hour"), (62, "day"), (800, "week"))  # the first whose days hold the file's, so that a line has some 10 to 100 points
 SECONDS = {"hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30.4 * 86400, "quarter": 91.3 * 86400}
@@ -98,49 +98,77 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
     table = data.table(path, home, stopped)
     found = chart.answer(table, what, home, stopped, picture=True)
     if not found.plot or found.plot.get("failed"):
-        raise duck.DataError(found.head if what["chart"] == "control" and not found.plot else "This chart couldn't be drawn.")
+        raise duck.DataError(found.head if not found.plot else "This chart couldn't be drawn.")
     if what["chart"] == "control":
         about = next((line for line in found.more if line.startswith(("Each point is ", "A subgroup is "))), f"The points follow {what['x']}.")
         return {"title": found.head, "about": about.split(" of them. ")[0] + " of them." if " of them. " in about else about,
-                "control": _named(what, table, _third(what, table, found, stopped), stopped)}
+                "control": _named(what, table, found, _third(what, table, found, stopped), stopped)}
     said: dict = {"title": found.head, "about": found.said[0].split(". ")[0].rstrip(".") + "." if found.said else ""}
-    if what["chart"] == "line":
+    if what["chart"] == "histogram":
+        groups = [g | {"share": [round(100 * n / g["n"], 3) if g["n"] else 0 for n in g["counts"]]} for g in found.plot["groups"]]  # in %
+        return said | {"histogram": found.plot | {"whole": table.columns[what["y"]].whole, "groups": groups}}
+    if what["chart"] == "scatter":
+        across = found.plot["across"] if found.plot["along"] == "number" else found.plot["ends"]
+        single = dots.of(what, table, across, found.plot["marks"], found.plot["names"], lambda sql: duck.query(sql, table.files, stopped=stopped))
+        return said | {"scatter": {k: v for k, v in found.plot.items() if k != "squares"} | {"across": across, "dots": single}}
+    if "bars" in found.plot:
+        return said | {"bars": found.plot}
+    if "lines" in found.plot:  # also bars, if there are many along a time or a number
         values = [v for one in found.plot["lines"] for _, v in one["points"]]
         return said | {"line": _over(found.plot, plot.ticks(min(values), max(values)), what.get("per") or table.columns[what["x"]].per)}
     ends = {r["g"]: (r["least"], r["most"]) for r in found.rows}
     said["compare"] = found.plot | {"boxes": [b | {"ends": ends[b["name"]]} for b in found.plot["boxes"]]}  # the whiskers stop before the readings far out
     if course := _course(what, table, found.plot, home, stopped):
-        said["line"] = course
+        said["line"] = course | _single(what, table, found.plot, course, stopped)
     return said
+
+
+def _single(what: dict, table: data.Table, boxes: dict, course: dict, stopped: Callable[[], bool]) -> dict:
+    """The readings behind the trend, for its switch. Their groups are numbered as the boxes are."""
+    d = {"x": course["x"], "y": what["y"], "group": what["group"], "where": what.get("where") or []}
+    ends = [course["ends"][0], course["ends"][1] + 1.05 * course["long"]]  # a month can be longer than `long` says
+    try:
+        return {"dots": dots.of(d, table, ends, boxes["marks"], [b["name"] for b in boxes["boxes"]], lambda sql: duck.query(sql, table.files, stopped=stopped), only=True)}
+    except duck.DataError:
+        return {}  # then without the switch
 
 
 def _third(what: dict, table: data.Table, found: chart.Answer, stopped: Callable[[], bool]) -> dict:
     """The control charts. Of subgroups the terminal has room for two groups, the page shows one at a time and takes a third."""
-    made, outside = found.plot, lambda r: r["out"] + r.get("out_within", 0)
-    left = [r for r in found.rows if r["low"] is not None and r["g"] not in {p["name"] for p in made["panels"]}]
+    made, groups = found.plot, {}
+    for r in found.rows:  # one for each phase
+        groups.setdefault(r["group"], []).append(r)
+    outside = lambda g: sum(r["out"] + r.get("out_within", 0) for r in groups[g])
+    left = [g for g, some in groups.items() if any(r["low"] is not None for r in some) and g not in {p["name"] for p in made["panels"]}]
     if not left or len(made["panels"]) >= plot.PANELS:
         return made
-    most = min(left, key=lambda r: (-outside(r), r["g"]))
+    most = min(left, key=lambda g: (-outside(g), g))
     try:
-        more = plot.KINDS["control"](what, table, SimpleNamespace(rows=[r for r in found.rows if r["g"] == most["g"]]), lambda sql: duck.query(sql, table.files, stopped=stopped))
+        more = plot.KINDS["control"](what, table, SimpleNamespace(rows=groups[most]), lambda sql: duck.query(sql, table.files, stopped=stopped))
     except Exception:  # noqa: BLE001  (then with two)
         return made
-    if [p["name"] for p in more["panels"]] != [most["g"]]:
+    if [p["name"] for p in more["panels"]] != [most]:
         return made
     return made | {"panels": made["panels"] + more["panels"], "left_out": made["left_out"] - 1, "left_outside": made["left_outside"] - (outside(most) > 0)}
 
 
-def _named(what: dict, table: data.Table, made: dict, stopped: Callable[[], bool]) -> dict:
-    """Also where each drawn point stands, by its number: its day or batch, which the page says under the pointer."""
-    names = ", ".join(duck.text(p["name"]) for p in made["panels"])
+def _named(what: dict, table: data.Table, found: chart.Answer, made: dict, stopped: Callable[[], bool]) -> dict:
+    """Also where each drawn point stands, by its number: its day or batch, which the page says under the pointer. And what is written over a phase."""
+    drawn = {p["name"] for p in made["panels"]}
+    parts = [r["g"] for r in found.rows if r["group"] in drawn]
     try:
-        rows = duck.query(f"SELECT g, CAST(x AS VARCHAR) place FROM {control.points_of(what, table)} WHERE g IN ({names}) ORDER BY g, x", table.files, stopped=stopped)[0]
+        rows = duck.query(f"SELECT g, CAST(x AS VARCHAR) place FROM {control.points_of(what, table)} WHERE g IN ({', '.join(map(duck.text, parts))}) ORDER BY g, x", table.files, stopped=stopped)[0]
     except duck.DataError:
         rows = []
+    places: dict[str, list[str]] = {}
+    for r in rows:
+        places.setdefault(r["g"], []).append(r["place"])
     panels = []
     for p in made["panels"]:
-        its, drawn = [r["place"] for r in rows if r["g"] == p["name"]], sorted({one[0] for plane in p["planes"] for one in plane["points"]})
-        panels.append(p | {"at": {i: its[i].removesuffix(" 00:00:00") for i in drawn} if len(its) == p["n"] else {}})
+        its = [place for r in found.rows if r["group"] == p["name"] for place in places.get(r["g"], [])]
+        some = sorted({one[0] for plane in p["planes"] for one in plane["points"]})
+        phases = [{"at": ph["at"], "says": chart.call(what["phase"], ph["name"]), "limits": " to ".join(map(chart.num, ph["limits"])).replace("-", "\u2212") if ph["limits"] else ""} for ph in p.get("phases", [])]
+        panels.append(p | {"at": {i: its[i].removesuffix(" 00:00:00") for i in some} if len(its) == p["n"] else {}} | ({"phases": phases} if phases else {}))
     return made | {"panels": panels}
 
 

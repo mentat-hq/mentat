@@ -51,7 +51,7 @@ def test_the_page_gets_the_numbers_that_the_terminal_draws(place):
     ends = {r["g"]: (r["least"], r["most"]) for r in same.rows}
     assert got["compare"] == same.plot | {"boxes": [b | {"ends": list(ends[b["name"]])} for b in same.plot["boxes"]]} and any(b["ends"][1] > b["box"][4] for b in got["compare"]["boxes"])
     assert got["title"] == same.head and got["about"].endswith("significant*.") and not got["changed"] and "why" not in got
-    assert got["line"] == weeks.plot | {"marks": same.plot["marks"], "beyond": 0, "per": "week", "long": 604800}
+    assert {k: v for k, v in got["line"].items() if k != "dots"} == weeks.plot | {"marks": same.plot["marks"], "beyond": 0, "per": "week", "long": 604800}
     alone = opened(place, what={"chart": "line", "x": "test_date", "y": "hardness_n", "per": "week"})
     values = [v for _, v in alone["line"]["lines"][0]["points"]]
     assert "compare" not in alone and alone["line"]["marks"][0] <= min(values) and max(values) <= alone["line"]["marks"][-1]
@@ -204,3 +204,65 @@ def test_a_file_written_while_it_was_read_counts_as_changed(place):
     read = chartpage.stamp(f)
     os.utime(f, ns=(1, 1))
     assert opened(place, was=chartpage.mark(f, read))["changed"]
+
+
+def test_every_other_kind_has_the_terminals_numbers(place):
+    for name, what in {"histogram": {"chart": "histogram", "y": "hardness_n", "group": "dryer"}, "bars": {"chart": "bar", "x": "press"}}.items():
+        got, same = opened(place, what=what), chart.answer(place / "tablets.csv", what, picture=True)
+        assert got["title"] == same.head and got[name] == json.loads(json.dumps(same.plot)) | ({"whole": False, "groups": [g | {"share": [round(100 * n / g["n"], 3) for n in g["counts"]]} for g in same.plot["groups"]]} if name == "histogram" else {})
+    days = opened(place, what={"chart": "bar", "x": "test_date", "per": "day"})
+    assert "bars" not in days and len(days["line"]["lines"][0]["points"]) > 100   # too many bars are a line, as in the terminal
+
+
+def test_a_scatter_plot_and_a_trend_have_every_single_reading(place):
+    rows = [r.split(",") for r in demo.rows().strip().split("\n")[1:]]
+    got = opened(place, what={"chart": "scatter", "x": "moisture_pct", "y": "hardness_n", "group": "dryer"})["scatter"]
+    assert "squares" not in got and got["dots"]["of"] == 400
+    assert sorted((x, y, got["names"][g]) for x, y, g in got["dots"]["points"]) == sorted((float(r[4]), float(r[5]), r[1]) for r in rows)
+    trend = opened(place)
+    names = [b["name"] for b in trend["compare"]["boxes"]]
+    when = lambda s: datetime.datetime.strptime(s, "%Y-%m-%d %H:%M").replace(tzinfo=datetime.timezone.utc).timestamp()
+    assert sorted((x, y, names[g]) for x, y, g in trend["line"]["dots"]["points"]) == sorted((when(r[3]), float(r[5]), r[1]) for r in rows)
+
+
+def test_of_many_readings_some_are_drawn_always_the_same_and_every_lone_one(place):
+    r = random.Random(4)
+    rows = [f"{r.gauss(0, 1):.4f},{r.gauss(0, 1):.4f}" for _ in range(30_000)] + ["7.5,7.5"]
+    (place / "many.csv").write_text("a,b\n" + "\n".join(rows))
+    got, again = (opened(place, path="many.csv", what={"chart": "scatter", "x": "a", "y": "b"})["scatter"] for _ in range(2))
+    points = got["dots"]["points"]
+    assert got == again and got["dots"]["of"] + got["beyond"] == 30_001 and 1900 < len(points) < 4100
+    assert all(f"{x:.4f},{y:.4f}" in rows for x, y, _ in points[:50]) and len({(x, y) for x, y, _ in points}) > 0.99 * len(points)
+    middle = sum(abs(x) < 1 and abs(y) < 1 for x, y, _ in points) / len(points)
+    assert 0.25 < middle < 0.5   # dense where the readings are, 47% of them
+    lone = [i for i in map(lambda s: tuple(map(float, s.split(","))), rows) if max(map(abs, i)) > 3.6 and max(map(abs, i)) < 4]
+    assert all(any(abs(x - a) < 0.3 and abs(y - b) < 0.3 for x, y, _ in points) for a, b in lone)
+
+
+def test_phases_have_their_names_and_every_point_its_place(place):
+    rows = [f"{tool},{'old' if i < 15 else 'new'},{i + 1},{50 + (i * 7) % 5 + (40 if i == 20 and tool == 'B' else 0)}" for tool in "AB" for i in range(30)]
+    (place / "p.csv").write_text("tool,pump,lot,v\n" + "\n".join(rows))
+    what = {"chart": "control", "x": "lot", "y": "v", "phase": "pump", "group": "tool"}
+    panels = opened(place, path="p.csv", what=what)["control"]["panels"]
+    assert [p["name"] for p in panels] == ["B", "A"] and all(p["at"] == {str(i): str(i + 1) for i in range(30)} for p in panels)
+    assert [(ph["at"], ph["says"]) for ph in panels[1]["phases"]] == [(0, "old"), (15, "new")] and " to " in panels[1]["phases"][0]["limits"]
+
+
+def test_subgroups_with_phases_have_a_third_group_too(place):
+    rows = [f"{b},{t},{1 + b // 11},{50 + (i * 7 + b * 3) % 5}" for t in "ABCD" for b in range(1, 25) for i in range(4)]
+    (place / "s.csv").write_text("lot,tool,pump,v\n" + "\n".join(rows))
+    got = opened(place, path="s.csv", what={"chart": "control", "x": "lot", "y": "v", "group": "tool", "phase": "pump", "within": "range"})["control"]
+    assert len(got["panels"]) == 3 and got["left_out"] == 1 and all([ph["says"] for ph in p["phases"]] == ["pump 1", "pump 2", "pump 3"] and p["at"]["23"] == "24" for p in got["panels"])
+
+
+def test_no_values_are_said(place):
+    assert opened(place, what={"chart": "histogram", "y": "hardness_n", "where": [["hardness_n", ">", 1000]]})["why"].startswith("This covers only")
+
+
+def test_a_trend_of_months_has_its_last_day_and_no_dots_of_groups_without_a_box(place):
+    t, r = datetime.datetime(2024, 1, 1), random.Random(1)
+    (place / "m.csv").write_text("at,g,v\n" + "\n".join(f"{t + datetime.timedelta(hours=12 * i + 11.9):%Y-%m-%d %H:%M},{'' if i % 9 == 0 else 'G' + str(i % 30)},{r.gauss(5, 1):.3f}" for i in range(2192)))
+    got = opened(place, path="m.csv", what={"chart": "compare", "y": "v", "group": "g"})
+    assert got["line"]["per"] == "month" and got["compare"]["left_out"] == 10
+    points, boxes = got["line"]["dots"]["points"], got["compare"]["boxes"]
+    assert got["line"]["dots"]["of"] + got["line"]["dots"]["aside"] + got["compare"]["beyond"] == sum(b["n"] for b in boxes) == len(points) and {g for *_, g in points} == set(range(len(boxes)))

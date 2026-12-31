@@ -7,10 +7,12 @@ type Limits = readonly [low: number | null, center: number | null, high: number 
 /** A point: its number, value, 1 above and -1 below its limits, and which of `limits` are its own where there are several. */
 type Point = readonly [at: number, v: number, out: number, own?: number];
 export interface Plane { what: string; judged: boolean; out: number; of: number; limits: readonly Limits[]; ends: readonly [number, number]; beyond: number; points: readonly Point[] }
-export interface Panel { name: string; n: number; out: number; planes: readonly Plane[]; places: readonly (readonly [number, string])[]; at: Readonly<Record<string, string>> }
+/** Where a phase begins, what is written over it, and its limits in words if one pair holds for all of it. */
+export interface Phase { at: number; says: string; limits: string }
+export interface Panel { name: string; n: number; out: number; planes: readonly Plane[]; places: readonly (readonly [number, string])[]; at: Readonly<Record<string, string>>; phases?: readonly Phase[] }
 export interface Control { y: string; x: string; group: string | null; panels: readonly Panel[]; left_out: number; left_outside: number }
 
-const HEAD = 24, SIDE = 6, BETWEEN = 22, NAMES: Readonly<Record<string, string>> = { means: "mean", ranges: "range", "standard deviations": "SD" };
+const HEAD = 24, PHASE = 18, SIDE = 6, BETWEEN = 22, NAMES: Readonly<Record<string, string>> = { means: "mean", ranges: "range", "standard deviations": "SD" };
 export const outside = (p: Panel): string => p.planes.reduce((n, q) => n + q.out, 0).toLocaleString("en");
 export const unjudged = (q: Plane): string => (q.what ? `${q.what} too few to judge` : "too few points to judge");
 /** Of thousands of points not every one is drawn. */
@@ -18,7 +20,7 @@ export const thinned = (q: Plane): string => (q.points.length < q.of ? `${q.poin
 const own = (q: Plane, p: Point): Limits => q.limits[p[3] ?? 0] ?? [null, null, null];
 
 /** One plane in `r`. Returns where a value stands. */
-function plane(svg: Element, r: Rect, q: Plane, name: string, x: (i: number) => number): (v: number) => number {
+function plane(svg: Element, r: Rect, q: Plane, name: string, x: (i: number) => number, parts: readonly number[]): (v: number) => number {
   const [lo, hi] = q.ends, foot = r.y + r.h, y = (v: number): number => foot - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * r.h;
   const slack = (hi - lo) * 1e-5, within = (v: number | null): boolean => v !== null && v >= lo - slack && v <= hi + slack;  // plot.py rounds the points, not the ends
   const label = (v: number, step: number): void => { add(svg, "text", { x: r.x - 8, y: y(v) + 4, class: "tick", "text-anchor": "end" }, said(v, step)); };
@@ -34,9 +36,11 @@ function plane(svg: Element, r: Rect, q: Plane, name: string, x: (i: number) => 
     let d = "", was: number | null = null;
     q.points.forEach((p, i) => {
       const line = (one: Point): number | null => { const v = own(q, one)[k] ?? null; return within(v) ? v : null; };
-      const v = line(p), before = q.points[i - 1], after = q.points[i + 1];
-      if (v !== was && v !== null) d += `${was === null ? "M" : "V"}${was === null ? `${before ? (x(before[0]) + x(p[0])) / 2 : r.x} ` : ""}${y(v)}`;
-      if (v !== null && (!after || line(after) !== v)) d += `H${after ? (x(p[0]) + x(after[0])) / 2 : r.x + r.w}`;
+      const before = q.points[i - 1], after = q.points[i + 1], v = line(p), part = (one: Point): number => parts.findLast((at) => at <= one[0]) ?? 0;
+      if (before && part(before) !== part(p)) was = null;  // each phase has its own lines
+      const edge = (a: Point, b: Point): number => { const at = part(b); return part(a) === at ? (x(a[0]) + x(b[0])) / 2 : (x(at - 1) + x(at)) / 2; };
+      if (v !== was && v !== null) d += `${was === null ? "M" : "V"}${was === null ? `${before ? edge(before, p) : r.x} ` : ""}${y(v)}`;
+      if (v !== null && (!after || line(after) !== v || part(after) !== part(p))) d += `H${after ? edge(p, after) : r.x + r.w}`;
       was = v;
     });
     if (d) add(svg, "path", { d, class: k === 1 ? "center" : "limit" });
@@ -50,7 +54,7 @@ function plane(svg: Element, r: Rect, q: Plane, name: string, x: (i: number) => 
     else if (p[2]) add(svg, "path", { d: `M${at - 4} ${v - 4}l8 8m0 -8l-8 8`, class: "wrong" });
     else add(svg, "circle", { cx: at, cy: v, r: q.points.length > 150 ? 1.6 : 2.3, class: "point" });
   }
-  if (name) add(svg, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(12 ${r.y + r.h / 2}) rotate(-90)` }, name);
+  if (name) add(svg, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(11 ${r.y + r.h / 2}) rotate(-90)` }, name);
   return y;
 }
 
@@ -61,23 +65,35 @@ function places(svg: Element, r: Rect, p: Panel, x: (i: number) => number): void
   all.forEach((one, i) => { if (one) add(svg, "text", { x: x(even(one[0] * last)), y: r.y + r.h + 18, class: "tick", "text-anchor": last < 1 ? "middle" : i === 0 ? "start" : i === all.length - 1 ? "end" : "middle" }, cut(one[1], r.w / all.length - 8)); });
 }
 
+/** The names of the phases over the plot, with their limits where there is room, and a line where one ends. */
+function phases(svg: Element, p: Panel, r: Rect, x: (i: number) => number): void {
+  const all = p.phases ?? [], from = all.map((ph) => (ph.at ? (x(ph.at - 1) + x(ph.at)) / 2 : r.x));
+  all.forEach((ph, i) => {
+    const at = from[i] ?? r.x, room = (from[i + 1] ?? r.x + r.w) - at - 10;
+    if (i) add(svg, "line", { x1: at, x2: at, y1: r.y - PHASE + 4, y2: r.y + r.h, class: "phase" });
+    const name = add(svg, "text", { x: at + (i ? 6 : 0), y: r.y - 6, class: "part" }, cut(ph.says, room)), wide = name instanceof SVGTextElement ? name.getComputedTextLength() : 0;
+    if (ph.limits && wide && wide + 10 + ph.limits.length * 6.2 <= room) add(svg, "text", { x: at + (i ? 6 : 0) + wide + 10, y: r.y - 6, class: "tick" }, ph.limits);
+  });
+}
+
 /** Single readings: a row for each group. Subgroups: the group `pick`, its means above and how far their readings lie apart below. */
 export function controls(host: HTMLElement, title: string, c: Control, pick: number): Painted {
   const w = host.clientWidth, h = host.clientHeight, svg = add(host, "svg", { width: w, height: h, role: "img", "aria-label": title });
   host.replaceChildren(svg);
-  const shown = pick < 0 ? c.panels : c.panels.slice(pick, pick + 1), each = h / Math.max(1, shown.length), wide = Math.max(0, w - LEFT - 4), top = pick < 0 && c.group ? HEAD : 8;
+  const shown = pick < 0 ? c.panels : c.panels.slice(pick, pick + 1), each = h / Math.max(1, shown.length), wide = Math.max(0, w - LEFT - 4), head = pick < 0 && c.group ? HEAD : 8, top = head + (shown.some((p) => p.phases) ? PHASE : 0);
   const rows = shown.map((p, i) => {
     const y = i * each, room = Math.max(0, each - top - FOOT - (shown.length > 1 ? SIDE : 0)), first = p.planes.length > 1 ? (room - BETWEEN) * 0.62 : room, x = (k: number): number => LEFT + SIDE + (p.n > 1 ? k / (p.n - 1) : 0.5) * (wide - 2 * SIDE);
-    if (top === HEAD) {
-      const head = add(svg, "text", { x: LEFT, y: y + 13, class: "head" }, cut(p.name, wide * 0.6)), q = p.planes[0];
-      if (q) add(svg, "text", { x: LEFT + (head instanceof SVGTextElement ? head.getComputedTextLength() : 0) + 12, y: y + 13, class: "tick" }, q.judged ? `${q.out.toLocaleString("en")} of ${q.of.toLocaleString("en")} outside${thinned(q) && `, ${q.points.length.toLocaleString("en")} drawn`}` : unjudged(q));
+    if (head === HEAD) {
+      const name = add(svg, "text", { x: LEFT, y: y + 13, class: "head" }, cut(p.name, wide * 0.6)), q = p.planes[0];
+      if (q) add(svg, "text", { x: LEFT + (name instanceof SVGTextElement ? name.getComputedTextLength() : 0) + 12, y: y + 13, class: "tick" }, q.judged ? `${q.out.toLocaleString("en")} of ${q.of.toLocaleString("en")} outside${thinned(q) && `, ${q.points.length.toLocaleString("en")} drawn`}` : unjudged(q));
     }
     const planes = p.planes.map((q, k) => {
       const r: Rect = { x: LEFT, y: y + top + (k ? first + BETWEEN : 0), w: wide, h: Math.max(1, k ? room - BETWEEN - first : first) };
-      return { q, r, y: plane(svg, r, q, NAMES[q.what] ?? (shown.length > 1 ? "" : c.y), x) };
+      return { q, r, y: plane(svg, r, q, NAMES[q.what] ?? (shown.length > 1 ? "" : c.y), x, p.phases?.map((ph) => ph.at) ?? []) };
     });
-    const under = planes.at(-1)?.r;
+    const over = planes[0]?.r, under = planes.at(-1)?.r;
     if (under) places(svg, under, p, x);
+    if (over && under) phases(svg, p, { ...over, h: under.y + under.h - over.y }, x);
     return { p, x, planes, y, foot: y + top + room };
   });
 
@@ -95,7 +111,8 @@ export function controls(host: HTMLElement, title: string, c: Control, pick: num
       const [low, , high] = own(q, p), line = (name: string, v: number | null): { name: string; tone: string; says: string }[] => (q.limits.length > 1 && v !== null ? [{ name, tone: "", says: said(v, step) }] : []);
       return [...line("upper limit", high), { name: (NAMES[q.what] ?? c.y) + (p[2] > 0 ? ", above its limit" : p[2] < 0 ? ", below its limit" : ""), tone: "", says: said(p[1], step) }, ...line("lower limit", low)];
     });
-    return { x, y: Math.min(row.y + top + 6, Math.max(0, h - 34 - says.length * 20)), head: `${row.p.at[near] ?? `Point ${(near + 1).toLocaleString("en")}`}${pick < 0 && row.p.name ? `, ${row.p.name}` : ""}`, rows: says };
+    const part = row.p.phases?.findLast((ph) => ph.at <= near)?.says;
+    return { x, y: Math.min(row.y + top + 6, Math.max(0, h - 34 - says.length * 20)), head: `${row.p.at[near] ?? `Point ${(near + 1).toLocaleString("en")}`}${pick < 0 && row.p.name ? `, ${row.p.name}` : ""}${part ? `, ${part}` : ""}`, rows: says };
   };
   return { rects: { y: { x: 0, y: top, w: LEFT, h: Math.max(0, h - top - FOOT) }, x: { x: LEFT, y: h - FOOT, w: wide, h: FOOT }, plot: { x: LEFT, y: top, w: wide, h: Math.max(0, h - top - FOOT) } }, at };
 }
