@@ -54,11 +54,13 @@ class _Pipe:
 
     def __init__(self, p: subprocess.Popen, pipe, stop: Callable[[], bool]) -> None:
         self.p, self.raw, self.stop, self.buf, self.ends = p, pipe.raw, stop, b"", 0.0
+        self.poll = select.poll()  # select.select takes no file number above 1023
+        self.poll.register(self.raw, select.POLLIN)
 
     def _more(self, n: int) -> bytes:
         with contextlib.suppress(OSError, ValueError):
             while not self.stop() and not (self.ends and time.monotonic() >= self.ends):
-                if select.select([self.raw], [], [], 0.2)[0]:
+                if self.poll.poll(200):
                     if not self.ends and self.p.poll() is not None:
                         self.ends = time.monotonic() + 1.5
                     return os.read(self.raw.fileno(), n)
@@ -220,9 +222,11 @@ def read(address: Address, sql: str, to: Path, *, inputs: Mapping | None = None,
                     f.write((",".join(map(cell, columns)) + "\n").encode())
                     _tell(p, "go")
                     whole = _rows(out, f, b'""' if len(columns) == 1 else b"")  # an empty line would be no row
+                elif head.startswith(b"{"):
+                    end()
                 if not why:
                     p.wait()
-                    ear.join(2)
+                    ear.join()  # its pipe has an end of its own, and a slow `say` may take its time
             finally:
                 done.set()
                 end()

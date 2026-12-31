@@ -32,13 +32,13 @@ class Source:
             raise ReadError(f'"{shown}" uses {winsql.clean(self.driver) or "no driver"}, which isn\'t Microsoft\'s driver for SQL Server.')
         if not self.windows:
             raise ReadError(f'"{shown}" doesn\'t sign in with your Windows account but another way, such as a SQL Server user name.')
-        if not self.server.strip():
+        if not (server := self.server.strip()):
             raise ReadError(f'"{shown}" names no server.')
         if not (database := (database or self.database).strip()):
             raise ReadError(f'"{shown}" leads to {winsql.clean(self.server)} but names no database. Say which one: SERVER/DATABASE.')
-        if any(not c.isprintable() for c in self.server + database):
-            raise ReadError(f'"{shown}" can\'t be used: its server or database holds a control character.')
-        server, database = (text.replace("}", "}}") for text in (self.server, database))
+        if any(not c.isprintable() for c in server + database):
+            raise ReadError(f'"{shown}" can\'t be used: its server or database holds a character that no name can hold.')
+        server, database = (text.replace("}", "}}") for text in (server, database))
         try:
             return read_address(f"Server={{{server}}};Database={{{database}}}").address
         except AddressError as e:

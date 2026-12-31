@@ -14,15 +14,16 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { 'LIMITED';
   try {
     $asked = [Console]::In.ReadLine(); if (-not $asked) { [Environment]::Exit(4) }
     # Open and a query that only counts send nothing for a long time, so beside them somebody waits for the end of stdin. A plain exit would wait for that one
-    $go = New-Object Threading.ManualResetEvent $false
+    $go = New-Object Threading.ManualResetEvent $false; $ready = New-Object Threading.ManualResetEvent $false
     $watch = [PowerShell]::Create()
-    [void]$watch.AddScript({ param($go); if ([Console]::In.ReadLine() -eq 'go') { [void]$go.Set(); [void][Console]::In.ReadLine() }; [Environment]::Exit(4) }).AddArgument($go).BeginInvoke()
+    [void]$watch.AddScript({ param($go, $ready); [void]$ready.Set(); if ([Console]::In.ReadLine() -eq 'go') { [void]$go.Set(); [void][Console]::In.ReadLine() }; [Environment]::Exit(4) }).AddArgument($go).AddArgument($ready).BeginInvoke()
     # By .NET alone: a company may log what goes into PowerShell's own commands, and that would be the query
     $server, $database, $who, $describe, $unproven, $call, $takes = foreach ($b in $asked.Split(' ')) { $utf.GetString([Convert]::FromBase64String($b)) }
     $b = New-Object Data.SqlClient.SqlConnectionStringBuilder
     $b['Data Source'] = $server; $b['Initial Catalog'] = $database; $b['Integrated Security'] = $true; $b['Application Name'] = 'mentat'
     $b['Encrypt'] = $true; $b['TrustServerCertificate'] = $unproven -eq 'yes'; $b['Connect Timeout'] = 15; $b['Pooling'] = $false; $b['ConnectRetryCount'] = 0
     $con = New-Object Data.SqlClient.SqlConnection $b.ConnectionString
+    [void]$ready.WaitOne(5000)
     $con.Open()
     $step = 'read'
     $cmd = $con.CreateCommand()

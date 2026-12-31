@@ -163,6 +163,31 @@ def test_stderr_held_open_after_the_helper_ended(monkeypatch, tmp_path):
     assert winsql.account() == "CORP\\ana" and time.monotonic() - start < 6
 
 
+def test_a_slow_listener_and_many_open_files(monkeypatch, tmp_path):
+    err = "".join(f"ROWS {n}\n" for n in range(1, 60)) + "DONE\n"
+    assert _read(monkeypatch, tmp_path, head=HEAD, out="1,2\n", err=err, say=lambda n: time.sleep(0.05)).rows == 59
+    import resource  # not on Windows
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if hard != resource.RLIM_INFINITY and hard < 1300:
+        pytest.skip("this computer lets a program open too few files")
+    resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, 1300), hard))
+    files = [os.open(os.devnull, os.O_RDONLY) for _ in range(1100)]
+    try:
+        assert _read(monkeypatch, tmp_path, **TWO).rows
+    finally:
+        for f in files:
+            os.close(f)
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+
+
+def test_an_odd_answer_ends_the_helper_at_once(monkeypatch, tmp_path):
+    _exe(monkeypatch, tmp_path, "import sys\nsys.stdin.readline()\nprint('{}', flush=True)\nsys.stdin.readline()\n")
+    start = time.monotonic()
+    with pytest.raises(ReadError, match="broke off"):
+        winsql.read(FACTORY, "SELECT 1 a", tmp_path / "x.csv", timeout=30)
+    assert time.monotonic() - start < 5
+
+
 def test_nothing_starts_for_what_can_not_work(monkeypatch, tmp_path):
     for sql, where in (("DELETE lots", FACTORY), ("SELECT 1 a; SELECT 2 b", FACTORY), ("SELECT N'\ud800' AS a", FACTORY), ("SELECT 1 a", Address("snowflake", "a-b", "x"))):
         with pytest.raises(ReadError):
