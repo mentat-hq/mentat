@@ -9359,7 +9359,8 @@
   var CHART = "M2 2v12h12M5 6h3v5H5zM6.5 3.5V6M6.5 11v1.5M12 3v2M12 10v2M10.5 5h3v5h-3z";
   var CHART_ICON = CHART;
   function nameOf(c) {
-    const { chart, y, group: group2 } = c.what, by = typeof group2 === "string" ? ` by ${group2}` : "";
+    const { chart, y, group: group2, within } = c.what, by = typeof group2 === "string" ? ` by ${group2}` : "";
+    if (chart === "control") return `${String(y)}, ${within === "range" ? "XBar/R" : within === "sd" ? "XBar/S" : "control"}`;
     return `${String(y)}${chart === "line" ? " over time" : ""}${by}`;
   }
 
