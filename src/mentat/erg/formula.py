@@ -13,7 +13,8 @@ from . import spec
 
 NUMBER, TEXT, TRUTH = ("number", ""), ("category", ""), ("truth", "")
 Type = tuple[str, str]  # number, category, time or truth; and for a time "zone", "" (it has none) or "any" (a day that somebody fills in fits both)
-FUNCTIONS = ("abs", "days", "if", "is_empty", "join", "ln", "match", "part", "round", "sqrt")
+CALENDAR = ("year", "month", "day", "hour")
+FUNCTIONS = ("abs", "day", "days", "hour", "if", "is_empty", "join", "length", "ln", "lower", "match", "month", "number", "part", "round", "sqrt", "trim", "upper", "word", "year")
 DEEP, LONG = 60, 20_000
 _TOKEN = re.compile(r"""(?a)\s*(?:(?P<number>(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)|(?P<word>[A-Za-z_]\w*)|'(?P<text>(?:[^']|'')*)'"""
                     r"""|\[(?P<column>[^\[\]]*)\]|\{(?P<input>[^{}]*)\}|(?P<mark><=|>=|!=|[-+*/()=<>,]))""")
@@ -176,30 +177,37 @@ class _Parser:
     def call(self, name: str, parts: list[Node]) -> Type:
         """What the function gives, once its parts are right."""
         n = len(parts)
-        takes = {"round": (1, 2), "part": (3, 3), "join": (2, 100), "days": (2, 2), "if": (3, 3), "match": (4, 2000)}.get(name, (1, 1))
+        takes = {"round": (1, 2), "part": (3, 3), "join": (2, 100), "days": (2, 2), "if": (3, 3), "match": (4, 2000), "word": (3, 3)}.get(name, (1, 1))
         if not takes[0] <= n <= takes[1] or name == "match" and n % 2:
             raise FormulaError({"part": "part takes a text, where to start and how many characters: part([lot], 1, 3).", "days": "days takes two times: days([later], [earlier]).",
                                 "if": "if takes a comparison and two values: if([a] > 1, 'high', 'low').", "join": "join takes two or more parts: join([tool], ' ', [step]).",
+                                "word": "word takes a text, which word and what stands between them: word([lot], 1, '-').", **{f: f"{f} takes one time: {f}([made])." for f in CALENDAR},
                                 "match": "match takes a value, pairs, and what holds for the rest: match([type], 'P', 'Production', 'Other')."}.get(name, f"{name} takes one number."
-                                if name != "is_empty" else "is_empty takes one value."))
+                                if name in ("abs", "ln", "sqrt", "round") else f"{name} takes one value."))
         if name in ("abs", "ln", "sqrt", "round"):
             for p in parts:
                 self.has(name, NUMBER, p)
             return NUMBER
         if name == "is_empty":
             return TRUTH
+        if name in CALENDAR:
+            if parts[0].type[0] != "time":
+                raise FormulaError(f"{name} takes a time, and {_named(parts[0])} is {_SAY[parts[0].type[0]]}.")
+            return NUMBER
         if name == "days":
             if any(p.type[0] != "time" for p in parts):
                 raise FormulaError("days takes two times: days([later], [earlier]).")
             self.same("days", *parts)
             return NUMBER
-        if name in ("part", "join"):
-            for p in parts[:1] if name == "part" else parts:
+        if name == "word" and (parts[2].what != "text" or not parts[2].value):
+            raise FormulaError("word needs what stands between the words as a text in quotes: word([lot], 1, '-').")
+        if name in ("part", "join", "word", "upper", "lower", "trim", "length", "number"):
+            for p in parts[:1] if name in ("part", "word") else parts:
                 if p.type[0] not in ("category", "number"):
                     raise FormulaError(f"{name} takes texts and numbers, and {_named(p)} is {_SAY[p.type[0]]}.")
-            for p in parts[1:] if name == "part" else ():
+            for p in {"part": parts[1:], "word": parts[1:2]}.get(name, ()):
                 self.has(name, NUMBER, p)
-            return TEXT
+            return NUMBER if name in ("length", "number") else TEXT
         if name == "if":
             self.has("if", TRUTH, parts[0])
             gives = parts[1:]

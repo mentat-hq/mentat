@@ -105,6 +105,9 @@ SAID = [
     ("if([n] > 0, 'pos', 'neg')", ["pos", "neg", "neg"]), ("if([none] > 0, 1, 2)", [2, 2, 2]), ("[none] > 0", [None] * 3), ("is_empty([t])", [0, 1, 0]), ("[t] = ''", [0, 1, 0]), ("[t] != 'xyz'", [1, 1, 0]), ("[t] = 'ab''c'", [1, 0, 0]),
     ("join([id], '-', [t])", ["1-ab'c", "2-", "3-xyz"]), ("join([big], '')", ["1234567890123456", "2", "3"]), ("join([n], '')", ["2.5", "0", "-4"]), ("part([t], 2, 1)", ["b", None, "y"]), ("part([w], 1, 2)", ["00", "01", "10"]), ("part([t], 1, 0)", [None] * 3),
     ("match([t], 'xyz', 'X', '', 'none', 'other')", ["other", "none", "X"]), ("match([id], 1, 10, 2, 20, 0)", [10, 20, 0]), ("[n] >= 0 and not [id] = 1", [0, 1, 0]), ("[id] = 1 or [none] > 1", [1, None, None]),
+    ("word([t], 1, 'y')", ["ab'c", None, "x"]), ("word([t], 2, '''b')", ["c", None, None]), ("word('a--b-]', -1, '-]')", ["b"] * 3), ("upper([t])", ["AB'C", None, "XYZ"]),
+    ("lower('ÄB ')", ["äb "] * 3), ("trim('  a b ')", ["a b"] * 3), ("length([t])", [4, 0, 3]), ("number([w]) + 1", [8, 11, 101]), ("number([t])", [None] * 3), ("number('12_5')", [None] * 3), ("number(' -1.5e1')", [-15] * 3), ("number('inf')", [None] * 3), ("year([at])", [2026, 2026, None]),
+    ("hour([off])", [1, 3, None]), ("month([at]) * 100 + day([off])", [308, 308, None]), ("year({day})", [2026] * 3),
     ("days([off], [at])", [0, 0, None]), ("[at] <= {day}", [1, 1, None]), ("[at] <= if([id] > 0, {day}, {day})", [1, 1, None]), ("days([at], {day})", [1.5 / 24, 2.5 / 24, None]),  # the clocks went forward between the two
     ("[n] * 1e60 * 1e60 * 1e60 * 1e60 * 1e60 * 1e60", [None, 0, None]), ("[n] - [none]", [None] * 3), ("-abs([n])", [-2.5, 0, -4])]
 

@@ -4,6 +4,7 @@ It walks the file as the check does, so a step can't mean one thing there and an
 (TIMESTAMP WITH TIME ZONE) and only looked at on the file's own clock. An empty value stays empty."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from . import duck, formula, spec
@@ -291,7 +292,9 @@ class Formula:
         return f"CAST({clock(x, self.zone) if zoned else x} AS DATE)"
 
     def _call(self, n: Node, zoned: bool) -> str:
-        return getattr(self, f"_{n.value}")(n.parts, zoned)
+        if n.value in formula.CALENDAR:
+            return self._calendar(n.value, n.parts[0])
+        return getattr(self, "_number_of" if n.value == "number" else f"_{n.value}")(n.parts, zoned)
 
     def _abs(self, parts: tuple[Node, ...], _: bool) -> str:
         return f"abs({self.go(parts[0])})"
@@ -333,6 +336,32 @@ class Formula:
 
     def _part(self, parts: tuple[Node, ...], _: bool) -> str:
         return f"substr({self._written(parts[0])}, {self._whole(parts[1], 1_000_000)}, greatest(0, {self._whole(parts[2], 1_000_000)}))"
+
+    def _word(self, parts: tuple[Node, ...], _: bool) -> str:
+        """Several of the letters between two words count as one, as in JMP. -1 is the last word."""
+        between = "[" + re.sub(r"([\\\]\[^-])", r"\\\1", str(parts[2].value)) + "]+"
+        return f"list_filter(regexp_split_to_array({self._written(parts[0])}, {duck.text(between)}), lambda w: w <> '')[{self._whole(parts[1], 1_000_000)}]"
+
+    def _upper(self, parts: tuple[Node, ...], _: bool) -> str:
+        return f"upper({self._written(parts[0])})"
+
+    def _lower(self, parts: tuple[Node, ...], _: bool) -> str:
+        return f"lower({self._written(parts[0])})"
+
+    def _trim(self, parts: tuple[Node, ...], _: bool) -> str:
+        return f"trim({self._written(parts[0])}, ' \t\r\n')"
+
+    def _length(self, parts: tuple[Node, ...], _: bool) -> str:
+        return f"CAST(length(coalesce({self._written(parts[0])}, '')) AS DOUBLE)"
+
+    def _number_of(self, parts: tuple[Node, ...], _: bool) -> str:
+        x = f"trim({self._written(parts[0])})"  # DuckDB reads 12_5 as 125 and knows inf
+        return f"CASE WHEN regexp_full_match({x}, '[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?') THEN TRY_CAST({x} AS DOUBLE) END"
+
+    def _calendar(self, part: str, n: Node) -> str:
+        """On the file's own clock."""
+        x = self.go(n)
+        return f"CAST({part}({clock(x, self.zone) if n.type == ZONED else x}) AS DOUBLE)"
 
     def _if(self, parts: tuple[Node, ...], zoned: bool) -> str:
         test, a, b = parts

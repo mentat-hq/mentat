@@ -15,7 +15,8 @@ def steps(script: str, table: str = "lots") -> list[dict]:
 @pytest.mark.parametrize(("jsl", "own"), [
     ("Substr( :part, 5, 3 )", "part([part], 5, 3)"), ('Char( :nr ) || " " || :op', "join([nr], ' ', [op])"), ("(:a + :b) * 2", "([a] + [b]) * 2"), (":a / (:b * 2)", "[a] / ([b] * 2)"),
     ("1 <= :a <= 3", "1 <= [a] and [a] <= 3"), ('If( :a > 7, "high", :a > 3, "mid", "low" )', "if([a] > 7, 'high', if([a] > 3, 'mid', 'low'))"),
-    ('Match( :t, "Q", "it\'s", "other" )', "match([t], 'Q', 'it''s', 'other')"), ("Root( :a ^ 2 + 1 )", "sqrt([a] * [a] + 1)"), ("(:a + 1) ^ 2", "([a] + 1) * ([a] + 1)"),
+    ('Match( :t, "Q", "it\'s", "other" )', "match([t], 'Q', 'it''s', 'other')"), ('Word( 1, :lot, "-" )', "word([lot], 1, '-')"), ("Word( 2, :lot )", "word([lot], 2, ' ')"),
+    ("Trim( Uppercase( :op ) )", "trim(upper([op]))"), ("Substr( :lot, Length( :part ) + 2 )", "part([lot], length([part]) + 2, length([lot]))"), ("Num( :nr ) + 1", "number([nr]) + 1"), ("Root( :a ^ 2 + 1 )", "sqrt([a] * [a] + 1)"), ("(:a + 1) ^ 2", "([a] + 1) * ([a] + 1)"),
     ("!Is Missing( :a ) & (:b == 1 | :b == 2)", "not is_empty([a]) and ([b] = 1 or [b] = 2)"), (":a - (:b - 1)", "[a] - ([b] - 1)"), (":a / (24 * 60)", "[a] / (24 * 60)"), ("-(:a + 1)", "-([a] + 1)"), (":b / :a ^ 2", "[b] / ([a] * [a])")])
 def test_formulas(jsl, own):
     assert steps(f'dt << New Column( "New (x)", Numeric, Formula( {jsl} ) );') == [{"id": "new_x", "step": "add", "column": "new_x", "as": own}]
@@ -38,7 +39,7 @@ def test_two_times_are_asked_about_because_jmp_counts_in_seconds():
 
 
 def test_a_column_whose_formula_is_not_read_is_never_looked_for_in_the_data():
-    found = read(OPEN + 'c = dt << New Column( "Mask" ); c << Set Formula( Word( 1, :lot, "-" ) ); dt << Oneway( Y( :nm ), X( :Mask ) );')
+    found = read(OPEN + 'c = dt << New Column( "Mask" ); c << Set Formula( Munger( :lot, 1, "-", "" ) ); dt << Oneway( Y( :nm ), X( :Mask ) );')
     assert "mask" not in found.tables["lots"].get("expect", {}) and found.charts == {} and len(found.unread) == 2
 
 
@@ -301,3 +302,59 @@ def test_what_a_button_does_to_a_table_is_never_lost():
 def test_what_changes_every_later_chart_is_not_passed_over(does):
     found = read(OPEN + does + "dt << Distribution( Column( :nm ) );")
     assert not found.charts and "in a way that wasn't read" in found.unread[-1]["why"]
+
+
+def drawn(script):
+    found = read(OPEN + script)
+    assert not found.unread, found.unread
+    return [c["chart"] for c in found.charts.values()], found.tables["lots"].get("steps", []), [x for x in found.left_out if "Colors" not in x]
+
+
+def test_groups_inside_groups_become_one_column():
+    charts, made, left = drawn("Variability Chart( Y( :v, :w ), X( :tool, :Lot No ) );")
+    assert charts == [{"chart": "compare", "y": y, "group": "tool_lot_no"} for y in "vw"] and not left
+    assert made == [{"id": "tool_lot_no", "step": "add", "column": "tool_lot_no", "as": "join([tool], ' / ', [lot_no])"}]  # once for both
+    charts, _, left = drawn("Graph Builder( Variables( X( :tool ), X( :part, Position( 1 ) ), Y( :v ) ), Elements( Box Plot( X, Y ) ) );")
+    assert charts == [{"chart": "compare", "y": "v", "group": "tool_part"}] and not left
+    charts, made, _ = drawn("Variability Chart( Y( :v ), X( :tool, :lot ), By( :part ) ); Variability Chart( Y( :v ), X( :part, :tool, :lot ) );")
+    assert [c["group"] for c in charts] == ["part_tool_lot"] * 2 and len(made) == 2 and made[-1]["as"] == "join([part], ' / ', [tool], ' / ', [lot])"
+    assert "More columns" in " ".join(drawn("Graph Builder( Variables( X( :tool ), X( :part ), Y( :v ) ), Elements( Box Plot( X, Y ) ) );")[2])  # side by side in JMP
+
+
+@pytest.mark.parametrize(("jsl", "chart"), [
+    ("Distribution( Continuous Distribution( Column( :v ) ), By( :tool ) );", {"chart": "histogram", "y": "v", "group": "tool"}),
+    ("Bivariate( Y( :v ), X( :w ), By( :tool, :part ) );", {"chart": "scatter", "x": "w", "y": "v", "group": "tool_part"}),
+    ("Oneway( Y( :v ), X( :tool ), By( :part ) );", {"chart": "compare", "y": "v", "group": "part_tool"}),
+    ("Graph Builder( Variables( X( :day ), Y( :v ), Wrap( :part ) ), Elements( Line( X, Y ) ) );", {"chart": "line", "x": "day", "y": "v", "group": "part"}),
+    ("Graph Builder( Variables( X( :day ), Y( :v ), Overlay( :tool ), Group X( :part ) ), Elements( Line( X, Y ) ) );", {"chart": "line", "x": "day", "y": "v", "group": "part_tool"}),
+])
+def test_one_chart_for_each_group_becomes_groups_in_one(jsl, chart):
+    charts, _, left = drawn(jsl)
+    assert charts == [chart] and len(left) == 1 and left[0].count("One chart for each ") == 1 and ("its test takes all" in left[0]) == (chart["chart"] == "compare")
+
+
+def test_a_number_written_on_a_chart_is_lost_only_if_the_table_lacks_it():
+    box = 'Graph Builder( Variables( X( :tool ), Y( :v ) ), Elements( Box Plot( X, Y ), Caption Box( X, Y, Summary Statistic( "%s" ) ) ) );'
+    assert not drawn(box % "Mean")[2] and not drawn(box % "N")[2] and "Caption Box" in drawn(box % "Max")[2][0]
+    bar = 'Graph Builder( Variables( X( :tool ), Y( :v ) ), Elements( Bar( X, Y, Summary Statistic( "%s" ) ), Caption Box( X, Y, Summary Statistic( "%s" ) ) ) );'
+    assert not drawn(bar % ("Sum", "Sum"))[2] and drawn(bar % ("Sum", "Mean"))[2]
+
+
+def test_clearing_a_selection_changes_no_chart():
+    assert drawn("dt << Clear Row Selection; Oneway( Y( :v ), X( :tool ) );")[0]
+
+
+def test_a_month_makes_its_column_a_time():
+    found = read(OPEN + 'dt << New Column( "Month", Character, Formula( Char( Year( :out ) ) || "-" || If( Length( Char( Month( :out ) ) ) == 1, "0" || Char( Month( :out ) ), Char( Month( :out ) ) ) ) );'
+                 "dt << Graph Builder( Variables( X( :Month ), Y( :v ) ), Elements( Bar( X, Y ) ) );")
+    assert not found.unread and found.tables["lots"]["expect"]["out"]["kind"] == "time"
+    month, wait = 'dt << New Column( "m", Formula( Month( :out ) ) ); ', 'dt << New Column( "wait", Formula( (:out - :in) / 3600 ) ); '
+    found, later = read(OPEN + month + wait), read(OPEN + wait + month)
+    assert {s["as"] for f in (found, later) for s in f.tables["lots"]["steps"]} == {"month([out])", "days([out], [in]) * 86400 / 3600", "(days([out], [in]) * 86400) / 3600"} and not later.open
+    quoted = read(OPEN + 'dt << New Column( "x", Formula( If( :out - :in > 5, "[out] - [in]", "it\'s" ) ) ); ' + month)
+    assert quoted.tables["lots"]["steps"][0]["as"].endswith(", '[out] - [in]', 'it''s')") and "days(" in quoted.tables["lots"]["steps"][0]["as"]
+    assert read(OPEN + 'dt << New Column( "x", Formula( Substr( :lot, Length( :lot ) - 2 ) ) );').unread
+    chain = read(OPEN + 'dt << New Column( "x", Formula( :a - :b ) ); dt << New Column( "y", Formula( :out - :b ) ); ' + month)
+    assert not chain.open and chain.tables["lots"]["steps"][0]["as"] == "days([a], [b]) * 86400"
+    assert found.tables["lots"]["expect"]["in"]["kind"] == "time" and not found.open
+    assert read(OPEN + 'dt << New Column( "x", Formula( :out * 2 ) ); dt << New Column( "m", Formula( Month( :a, 1 ) ) );').unread

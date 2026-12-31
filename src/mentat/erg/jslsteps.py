@@ -36,6 +36,8 @@ class Steps(Reader):
         self.lost = False  # which table is open can't be told any more
         self.blank: set[str] = set()  # columns that the script makes and whose values aren't known: no source has them
 
+        self.joined: dict[tuple[str, str], list[str]] = {}  # a column that puts groups together, and those groups
+        self.pairs: dict[tuple[str, str], tuple[str, str]] = {}  # by question and table, two columns that may be times
         self.told_of: dict[int, bool] = {}  # rows of a filter that a question is about already
         self.gone: set[tuple[str, str]] = set()  # a table and a name that a column of it had before Set Name
         self.spoiled: set[tuple[str, str]] = set()  # a table and a column, or "": the script changed them in a way that wasn't read
@@ -130,6 +132,16 @@ class Steps(Reader):
 
     def _finish(self) -> None:
         super()._finish()
+        waiting = {k: v for k, v in self.pairs.items() if k[1] in self.found.tables}
+        while known := [k for k, pair in waiting.items() if "time" in (kinds := {self.kinds.get((k[1], c)) for c in pair}) and kinds <= {"time", None}]:
+            for said, table in known:  # a later line of the script shows that they are times, and one pair can tell of the next
+                a, b = waiting.pop((said, table))
+                for s in self.found.tables[table].get("steps", []):
+                    if "as" in s:  # alone, or where nothing beside it binds as much
+                        s["as"] = "".join(p if p[:1] == "'" else re.sub(rf"(?<![-*/] ){re.escape(f'[{a}] - [{b}]')}(?! [*/])", f"days([{a}], [{b}]) * {DAY}", p) for p in re.split("('[^']*')", s["as"]))
+                self.kinds |= {(table, a): "time", (table, b): "time"}
+                if said in self.found.open and sum(q == said for q, _ in self.pairs) == 1:
+                    self.found.open.remove(said)
         for (table, short), kind in self.kinds.items():
             if table in self.found.tables and short in (expect := self.found.tables[table].get("expect", {})):
                 expect[short]["kind"] = kind
@@ -370,7 +382,7 @@ class Steps(Reader):
             return "number" if type(value) in (int, float) else "category"
         if node.kind == "sign":
             return "category" if node.said == "||" else "number"
-        if node.key in ("substr", "substring", "left", "char", "concat"):
+        if node.key in ("substr", "substring", "left", "char", "concat", "word", "uppercase", "lowercase", "trim", "trimwhitespace"):
             return "category"
         if node.key in ("if", "match"):
             branches = [*node.parts[1::2], node.parts[-1]] if node.key == "if" else [*node.parts[2:-1:2], node.parts[-1]]
@@ -457,6 +469,15 @@ class Steps(Reader):
             return out
         if name == "match" and n >= 4 and n % 2 == 0:
             return f"match({', '.join(map(go, parts))})"
+        first = parts[1].parts[-1] if name in ("substr", "substring") and n == 2 and parts[1].kind == "sign" and parts[1].said == "+" and parts[1].parts[0].calls("length") else parts[1] if n == 2 else None
+        if name in ("substr", "substring") and n == 2 and first.kind == "number" and float(first.said) >= 1:  # what JMP does before the first letter isn't known
+            return f"part({go(parts[0])}, {go(parts[1])}, length({go(parts[0])}))"
+        if name == "word" and (n == 2 or n == 3 and parts[2].kind == "text" and parts[2].said):
+            return f"word({go(parts[1])}, {go(parts[0])}, {go(parts[2]) if n == 3 else chr(39) + ' ' + chr(39)})"
+        if name in ("year", "month", "day", "hour") and n == 1:
+            if parts[0].kind == "column" and self.kinds.setdefault((tab.name, self.column(tab, parts[0])), "time") != "time":
+                raise no
+            return f"{name}({go(parts[0])})"
         if name in ("substr", "substring") and n == 3 or name == "left" and n == 2:
             return f"part({go(parts[0])}, {go(parts[1]) if n == 3 else 1}, {go(parts[-1])})"
         if name == "char" and n == 1:
@@ -465,7 +486,8 @@ class Steps(Reader):
             return f"join({', '.join(map(go, parts))})"
         if name == "log10" and n == 1:
             return f"ln({go(parts[0])}) / ln(10)" if rank < 6 else f"(ln({go(parts[0])}) / ln(10))"
-        plain = {"abs": "abs", "ismissing": "is_empty", "log": "ln", "ln": "ln", "sqrt": "sqrt", "root": "sqrt"}.get(name)
+        plain = {"abs": "abs", "ismissing": "is_empty", "log": "ln", "ln": "ln", "sqrt": "sqrt", "root": "sqrt", "uppercase": "upper", "lowercase": "lower",
+                 "trim": "trim", "trimwhitespace": "trim", "length": "length", "num": "number"}.get(name)
         if plain and n == 1 or name == "round" and n in (1, 2):
             return f"{plain or 'round'}({', '.join(map(go, parts))})"
         if name in ("indays", "inhours", "inminutes") and n == 1:
@@ -477,10 +499,14 @@ class Steps(Reader):
         if len(parts) == 2 and all(p.kind == "column" for p in parts):
             a, b = (self.column(tab, p) for p in parts)
             kinds = {self.kinds.get((tab.name, a)), self.kinds.get((tab.name, b))}
-            if kinds == {"time"}:
+            if kinds in ({"time"}, {"time", None}):  # if the other one is a number after all, `expect` refuses the data
+                for c in (a, b):
+                    self.kinds.setdefault((tab.name, c), "time")
                 return True
             if not kinds & {"number", "category"}:
-                self.leave(f"Are {parts[0].said} and {parts[1].said} times? Then JMP counts the seconds between them.", True, ("table", tab.name))
+                said = f"Are {parts[0].said} and {parts[1].said} times? Then JMP counts the seconds between them."
+                self.leave(said, True, ("table", tab.name))
+                self.pairs[said, tab.name] = (a, b)
         return False
 
     def where(self, tab: Tab, node: Node) -> list[list]:
@@ -628,6 +654,9 @@ class Steps(Reader):
         if len(parts) != 1:
             raise No("mentat has no such condition for rows")
         tab.marked = (self.where(tab, parts[0]), False)
+
+    def _table_clearrowselection(self, tab: Tab, message: Node, parts: list[Node]) -> None:
+        self._table_clearselect(tab, message, parts)
 
     def _table_clearselect(self, tab: Tab, message: Node, parts: list[Node]) -> None:
         tab.marked = None
