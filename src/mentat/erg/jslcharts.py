@@ -122,16 +122,23 @@ class Charts(Steps):
             if type(value) not in (int, float):
                 self.leave(f"A line on a chart, whose place or label is only known when the script runs: {self.script.source(n, 80)}")
                 continue
-            said, column = f"The line at {value:g}" + (f" called {label}" if label else ""), axes.get(id(n), "")
-            which = [k for k, words in LIMITS.items() if re.search(rf"(?i)(?<![^\W\d_])(?:{words})(?![^\W\d_])", label)]
-            if len(which) != 1:
-                self.leave(f"{said}: only one called LSL, USL or target becomes a limit")
+            told = f" called {label}" if label and n.parts[3].kind == "text" else f": {self.script.source(n, 80)}" if label else ""  # from a variable it can be a name to sign in with
+            said, column = f"The line at {value:.12g}{told}", axes.get(id(n), "")
+            which = self._limit(label, value, self._label(tab, column) if column else "")
+            if not which:
+                self.leave(f"{said}: only one called LSL, USL or target, and nothing more than its value and column, becomes a limit")
             elif not column:
                 self.leave(f"{said}: which column's axis it stands on isn't known, or that axis shows no single values")
             else:
-                whose = re.sub(rf"(?i){LIMITS[which[0]]}|limit", " ", re.sub(r"[-+]?\d[\d.,]*\s*\w{0,3}\s*$", "", label))
-                self.add(self.drawn, {"table": tab.name, "column": column, "which": which[0], "value": value, "whose": " ".join(re.findall(r"\w+", whose.replace("_", " ").lower())),
-                                      "where": rows, "said": said, "line": self.script.line(n)})
+                self.add(self.drawn, {"table": tab.name, "column": column, "which": which, "value": value, "where": rows, "said": said, "line": self.script.line(n)})
+
+    def _limit(self, label: str, value: float, column: str) -> str:
+        """Which limit a label means: "LSL", "nm USL = 5 mm". Not "80% of USL", "Target max" or "USL" at a value that isn't its own."""
+        label = label.lower().removeprefix(column.lower()) if len(label) < 100 else ""
+        for which, words in LIMITS.items():
+            if m := re.fullmatch(rf"[\s:_-]*(?:{words})(?: limit)?[\s:=_-]*(?:(\d+\.?\d*)\s*[^\W\d_]{{0,5}})?\s*", label):
+                return which if m[1] is None or round(abs(value), len(m[1].partition(".")[2])) == float(m[1]) else ""
+        return ""
 
     def _axis(self, tab: Tab, node: Node, sent: Node, made: list[dict]) -> str:
         """The column on the axis that a Dispatch means, or "" if that isn't sure or the axis shows no readings of it."""
@@ -140,12 +147,12 @@ class Charts(Steps):
         if box.kind != "name" or box.key != "scalebox":
             return ""
         if node.key in ("oneway", "variabilitychart"):  # its other axis has groups
-            return shown.pop() if len(shown) == 1 else ""
+            return shown.pop() if len(shown) == 1 and name.said.isdigit() else ""
         if node.key == "graphbuilder":
             shared = any(p.calls("y") and any(q.calls("position") for q in p.parts) for v in node.parts if v.calls("variables") for p in v.parts)
             said = name.said if path.kind == "list" and not path.parts and not shared else ""
         else:
-            said = path.parts[0].said if node.key == "distribution" and path.kind == "list" and len(path.parts) == 1 else ""
+            said = path.parts[0].said if node.key == "distribution" and path.kind == "list" and len(path.parts) == 1 and name.said == "1" else ""
         return column if (column := self.cols[tab.name].get(key(said), "")) in shown else ""
 
     def _finish(self) -> None:
@@ -157,8 +164,6 @@ class Charts(Steps):
             why = ""
             if any(limits[d["which"]] != d["value"] for d in lines):
                 why = f"the script draws several for {self._label(Tab(table), column)}, and a mentat file has one low, one target and one high"
-            elif len({d["whose"] for d in lines if d["which"] != "target"}) > 1:
-                why = "the low and the high one belong to different things"
             elif any(d["where"] != where for d in lines for where in of):
                 why = f"the charts of {self._label(Tab(table), column)} show different rows, and a limit counts for all of them"
             elif (order := [limits[k] for k in ("low", "target", "high") if k in limits]) != sorted(order):

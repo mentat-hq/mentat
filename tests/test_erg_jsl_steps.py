@@ -370,7 +370,7 @@ GRAPH, ONEWAY = '{}, "nm"', "Oneway( Y( :nm ), X( :tool )"
 
 @pytest.mark.parametrize(("does", "limits"), [
     (_lined(GRAPH, (5, "LSL 5"), (-1.5, "x")), {"low": 5}), (_lined(GRAPH, ("lo", "LSL"), ("lo + 4", "USL"), (7, "Target")), {"low": 5, "high": 9, "target": 7}),
-    (_lined(GRAPH, (5, "L_LSL-5"), (9, "L_USL 9 nm")), {"low": 5, "high": 9}), (_lined('{"Oneway Analysis"}, "2"', (-5, "Upper Spec Limit"), chart=ONEWAY), {"high": -5}),
+    (_lined(GRAPH, (5, "nm LSL-5"), (9, "USL: 9 Ohms")), {"low": 5, "high": 9}), (_lined('{"Oneway Analysis"}, "2"', (-5, "Upper Spec Limit"), chart=ONEWAY), {"high": -5}),
     (_lined('{"nm"}, "1"', (5, "LSL"), chart="Distribution( Continuous Distribution( Column( :nm ) )"), {"low": 5}),
     (_lined(GRAPH, (5, "LSL")) + _lined('{"x"}, "2"', (5, "LSL"), (9, "USL"), chart=ONEWAY), {"low": 5, "high": 9})])
 def test_labeled_lines_become_limits(does, limits):
@@ -385,9 +385,12 @@ def test_labeled_lines_become_limits(does, limits):
     (_lined(GRAPH, (5, "LSL"), chart="Bivariate( Y( :nm ), X( :temp )"), "which column's axis"),
     (_lined(GRAPH, (5, "LSL")).replace("ScaleBox", "ScaleBox( 2 )"), "which column's axis"), (_lined(GRAPH, (5, "LSL")).replace("Y( :nm )", "Y( :nm ), Y( :temp, Position( 1 ) )"), "which column's axis"),
     (_lined(GRAPH, (5, "LSL"), chart='Graph Builder( Variables( X( :tool ), Y( :nm ) ), Elements( Bar( X, Y, Summary Statistic( "Sum" ) ) )'), "no single values"),
-    (_lined(GRAPH, (5, "Large LSL"), (6, "Small LSL")), "draws several for nm"), (_lined(GRAPH, (5, "LSL")) + _lined(GRAPH, (6, "LSL")), "draws several for nm"),
-    (_lined(GRAPH, (5, "Large LSL"), (6, "Small USL")), "belong to different things"), (_lined(GRAPH, (9, "LSL"), (6, "USL")), "in their order"),
+    *((_lined(GRAPH, (8, label)), "only one called") for label in ("80% of USL", "USL/2", "LSL - 3 sigma", "Target max", "No USL", "UCL target", "Large LSL", "USL 9", "LSL " + "1" * 90000 + " x")),
+    ('Open Database( "DSN=FAB;UID=" || who, "SELECT a FROM t", "T" );' + _lined(GRAPH, (5, "WHO")).replace('"WHO"', "who").replace("dt <<", 'Data Table( "lots" ) <<'), "The line at 5: Add Ref Line( 5"),
+    (_lined('{"Oneway"}, "Std Dev"', (5, "USL"), chart=ONEWAY), "which column's axis"), (_lined(GRAPH, (5, "LSL"), (6, "LSL")), "draws several for nm"), (_lined(GRAPH, (5, "LSL")) + _lined(GRAPH, (6, "LSL")), "draws several for nm"),
+    (_lined(GRAPH, (9, "LSL"), (6, "USL")), "in their order"),
     (_lined(GRAPH, (5, "LSL")).replace("SendTo", 'Where( :tool == "T1" ), SendTo') + "dt << Distribution( Column( :nm ) );", "show different rows")])
 def test_lines_that_are_no_sure_limits_are_named(does, why):
-    found = read(OPEN + does)
+    found = read('who = "fab_reader"; ' + OPEN + does)
+    assert "fab_reader" not in repr(found.left_out)
     assert not found.limits and any(why in s for s in found.left_out) and found.charts and not found.unread
