@@ -18,7 +18,7 @@ from pathlib import Path
 
 _APART = r"\\\s;&|<>(){}`\"'$"
 _PIECES = [re.compile(x) for x in (rf"(?:\\.|[^{_APART}=,:#])+", rf"(?:\\.|[^{_APART}])+", r"(?:\\.|[^\\\n;&|<>(){}`\"'$])+")]  # x.sh in A=x.sh:y, then a=b.sh, then "x y.sh"
-_WHOLE = re.compile(r"""(?:"[^"\n]*"|'[^'\n]*'|\\.|[^\s;&|<>()`"'\\])+""")  # "a b"/c.sh and a"b".sh as the shell joins them
+_WHOLE = re.compile(r"""(?:"[^"\n]*"|'[^'\n]*'|\$\([^()\n]*\)|\\.|[^\s;&|<>()`"'\\])+""")  # "a b"/c.sh and a"b".sh as the shell joins them
 _EACH = re.compile(r"\bfor\s+\w+\s+in\s+([^;\n]+)")
 _AGAIN = re.compile(r"\bwatch_(?:file|dir)\b(?:\\\n|[^\n;&|`$()])*")  # only makes direnv load again
 _LOADS = re.compile(r"""\b(?:source\w*|eval|dotenv\w*|PATH_add|path_add|load_prefix)\b|(?:^|[;&|({"'`]|\b(?:then|do|else)\b)[ \t]{0,9}\.[ \t]|(?<![\w.-])\w{0,4}sh(?:[ \t]|$)|export[ \t]+["']?[$`]|(?<!<)<(?!<)""")  # a line that loads something
@@ -26,7 +26,7 @@ _NEXT = re.compile(r"""(?:^|[\s;&|({"'`])(?:source\w*|\.|\w*sh|cat)[ \t]+(?:--[ 
 _VALUE = re.compile(r"""(?:^|(?<=[\s;&|(]))(\w+)=((?:"[^"\n]*"|'[^'\n]*'|[^\s;&|()"'`])*)(?=[\s;&|)]|$)""", re.M)
 _USED = re.compile(r"(?:BASH_)?ENV|PATH|LD_\w+|\w*(?:STARTUP|OPT|OPTS|OPTIONS|COMMAND|ASKPASS|EDITOR|PAGER|SHELL|GIT_SSH|WRAPPER|RUNNER|LAUNCHER|DIFF|CONFIG_FILE|USERCONFIG)"
                    r"|GIT_CONFIG\w*|VISUAL|BROWSER|CC|CXX|LESSOPEN")  # shells and tools run what these name
-_INSIDE = re.compile(r"(?<=[\w./-])\$(?:\w+|\{[^{}\n]*\}|\([^()\n]*\))")
+_INSIDE = re.compile(r"\$(?:\w+|\{[^{}\n]*\}|\([^()\n]*\))")
 _DATA = r".*\.(?:jsonl?|ya?ml|toml|lock|md|txt|csv|tsv|log|db|sqlite3?|duckdb|parquet)"  # commands change these all the time, and nothing runs them
 _OTHER = _DATA + r"|.*\.(?:pyi?|[cm]?[jt]sx?|rb|pl|lua|php|go|rs|[ch]|cpp|java|html?|css|svg)"
 _SYSTEM = tuple(map(Path, ("/usr", "/etc", "/bin", "/sbin", "/proc", "/sys", "/dev")))
@@ -53,8 +53,9 @@ def _read(data: Path, at: int) -> list[tuple[Path, Path]]:
 def allowed(envrc: Path) -> int:
     """When the person allowed this text of it. 0: they didn't."""
     with contextlib.suppress(OSError):
-        mark = hashlib.sha256(os.fsencode(envrc) + b"\n" + envrc.read_bytes()).hexdigest()
-        return next((f.stat().st_mtime_ns for f, _ in _allowances() if f.name == mark), 0)
+        raw = envrc.read_bytes()
+        marks = {hashlib.sha256(os.fsencode(p) + b"\n" + raw).hexdigest() for p in (envrc, Path(os.path.realpath(envrc)))}
+        return max((f.stat().st_mtime_ns for f, _ in _allowances() if f.name in marks), default=0)
     return 0
 
 
@@ -112,10 +113,23 @@ def _words(p: Path, near: bool, raw: bytes, elsewhere: frozenset[str]) -> tuple[
 
     text = _VALUE.sub(value, text)
     each = {w for words in _EACH.findall(text) for w in words.split()}
-    text = _braces(re.sub(r"(?<![\w/])~(?=/)|\$(?:HOME\b|\{HOME\})", lambda _: str(Path.home()), text))
+    text = _braces(re.sub(r"\$(?:PWD\b|\{PWD\})", ".", re.sub(r"(?<![\w/])~(?=/)|\$(?:HOME\b|\{HOME\})", lambda _: str(Path.home()), text)))
     loading = "\n".join(x for x in text.split("\n") if _LOADS.search(x.strip()))
-    whole = {re.sub(r"[\"']|\\(?=.)", "", w) for w in _WHOLE.findall(_VARIABLE.sub("$", loading)) if re.search("[\"']", w) and "$" not in w}
-    loaded = dict.fromkeys(whole) | _pieces(_VARIABLE.sub("$", loading)) | _pieces(_VARIABLE.sub("$", _INSIDE.sub("*", loading)))
+    whole: dict[str, None] = {}
+    given: dict[str, set[str]] = {}
+    for m in _VALUE.finditer(text):
+        given.setdefault(m[1], set()).add(re.sub(r"[\"']", "", m[2]))
+    known = {name: v for name, (v, *more) in ((n, tuple(vs)) for n, vs in given.items()) if not more and v and "$" not in v}
+    for w in _WHOLE.findall(loading):
+        u = re.sub(r"[\"']|\\(?=.)", "", w)
+        u = re.sub(r"\$(?:(\w+)|\{(\w+)\})", lambda m: known.get(m[1] or m[2], m[0]), u) if u.count("$") > 1 else u
+        if "$" in u:
+            g = re.sub(r"\*+", "*", _INSIDE.sub("*", _INSIDE.sub("*", u)))  # shell-computed parts stand for any name that fits the written parts
+            if "$" not in g and not re.search(r"(?:^|\s)\*(?:\s|$)", g):
+                whole[g] = None
+        elif re.search("[\"']", w):
+            whole[u] = None
+    loaded = whole | _pieces(_VARIABLE.sub("$", loading)) | _pieces(_VARIABLE.sub("$", _INSIDE.sub("*", loading)))
     found = [w for w in loaded | _pieces(_VARIABLE.sub("$", text)) if w in loaded or w in each or not (re.fullmatch(_DATA, w, re.I) or "*" in w)]
     if not near:
         after = set(_NEXT.findall(loading))
@@ -134,7 +148,7 @@ def _names(names: list[str], up: bool, bases: tuple[Path, ...], zones: list[Path
         at = os.path.normpath(os.path.join(base, w))
         if re.match(r"/+[^/]*[*?[]", at) or len([x for x in at.split("/") if _STAR.search(x)]) > 3:  # half the computer
             return
-        for q in sorted(glob.glob(at)) if _STAR.search(w) else [at]:
+        for q in sorted(glob.glob(at, include_hidden=True)) if _STAR.search(w) else [at]:
             if os.path.isfile(q):
                 out[Path(q)] = None
                 folders[Path(q).parent] = None  # activate puts its own into PATH
@@ -195,7 +209,14 @@ def _of(zones: list[Path]) -> list[Path]:
     """The allowed .envrc files in these folders and above them, also one that is away just now."""
     def near(at: Path) -> bool:
         return any(z == at or z in at.parents or at in z.parents for z in zones)
-    return [e for e in dict.fromkeys(e for _, e in _allowances()) if near(e.parent) or near(Path(os.path.realpath(e.parent)))]
+    have = list(dict.fromkeys(e for _, e in _allowances()))
+    reals = {os.path.realpath(e) for e in have}
+    out = {e: None for e in have if near(e.parent) or near(Path(os.path.realpath(e.parent)))}
+    for z in zones:
+        for d in (z, *z.parents):
+            if (at := d / ".envrc").is_symlink() and os.path.realpath(at) in reals:  # direnv may note only the target
+                out[at] = None
+    return list(out)
 
 
 _BIG = 5_000_000
@@ -223,11 +244,11 @@ def _mark(p: Path) -> tuple | None:
     return (os.path.realpath(p), (_digest(p, at), at[-1]) if (at := _state(p)) else None) if os.path.lexists(p) else None
 
 
-def _take_back(envrc: Path) -> bool:
+def _take_back(envrc: Path, also: str = "") -> bool:
     """What `direnv deny` does, for each text of it that was allowed."""
-    done = False
+    done, targets = False, {os.path.realpath(envrc)} | ({also} if also else set())
     for f, e in _allowances():
-        if e == envrc:
+        if e == envrc or os.path.realpath(e) in targets:
             with contextlib.suppress(OSError):
                 f.unlink()
                 done = True
@@ -280,8 +301,8 @@ class _Watch:
                     self._again(e, late[0])
 
     def _again(self, envrc: Path, changed: Path) -> None:
-        del self.seen[envrc]  # until the person allows it again
-        if _take_back(envrc):
+        was = self.seen.pop(envrc).get(envrc)  # until the person allows it again
+        if _take_back(envrc, was[0] if was else ""):
             self.news.append(_say(changed, envrc))
 
     def _wait(self) -> None:
@@ -329,9 +350,10 @@ WATCH = _Watch()
 
 def edited(p: Path, root: Path) -> str:
     """After an edit of mentat's."""
-    zones = list({Path(os.path.realpath(root)), p.parent})
+    real = Path(os.path.realpath(p))
+    zones = list(dict.fromkeys([Path(os.path.realpath(root)), p.parent, real.parent]))
     def loads(e: Path) -> bool:
         with contextlib.suppress(OSError, RuntimeError, ValueError):
-            return p in {Path(os.path.realpath(x)) for x in _loads(e, zones)}
+            return real in {Path(os.path.realpath(x)) for x in _loads(e, zones)}
         return True
     return " ".join(_say(p, e) for e in _of(zones) if loads(e) and _take_back(e))
