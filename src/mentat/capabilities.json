@@ -388,6 +388,7 @@
     "run --chart",
     "run --company",
     "run --key-file",
+    "run --windows",
     "run --no-company",
     "run --role",
     "run --schema",
