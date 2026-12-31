@@ -69,6 +69,7 @@ class Script:
         self.lines = [m.end() for m in re.finditer("\n", safe)]
         self.tokens, self.level = self.cut.tokens, 0
         self.starts = [t.start for t in self.tokens]
+        self.loosely: dict[tuple[int, int], tuple[set[str], list[str]]] = {}
         whole = self._block(0, len(self.tokens))
         self.statements = whole.parts if whole.kind == "block" else [whole] if whole.kind != "nothing" else []
 
@@ -87,6 +88,27 @@ class Script:
                 break
         said = " ".join("".join(out).split())
         return said if len(said) <= most else said[:most - 1] + "…"
+
+    def loose(self, node: Node) -> tuple[set[str], list[str]]:
+        """Of a part without grammar: the names in it, and those that get a value, in their order."""
+        if (known := self.loosely.get((node.start, node.end))) is not None:
+            return known
+        first, names, sets = bisect.bisect_left(self.starts, node.start), set(), []
+        for i in range(first, bisect.bisect_left(self.starts, node.end, first)):
+            if self.tokens[i].kind == "n":
+                names.add(key(self._spelled(i)))
+            elif self._is(i, "=", "||=", "+=", "-=", "*=", "/="):
+                at = i - 1
+                while self._is(at, "]"):
+                    at = self.cut.opened[at] - 1
+                if at >= first and self.tokens[at].kind == "n":
+                    sets.append(key(self._spelled(at)))
+        self.loosely[node.start, node.end] = names, sets
+        return names, sets
+
+    def size(self, node: Node) -> int:
+        """Its words and signs."""
+        return bisect.bisect_left(self.starts, node.end) - bisect.bisect_left(self.starts, node.start)
 
     def _is(self, i: int, *signs: str) -> bool:
         return self.cut._is(i, *signs)
@@ -175,7 +197,9 @@ class Script:
         if t.text in ("-", "!", "+", "<<"):
             node, at = self._expression(i + 1, 9 if t.text != "<<" else 6, stop)
             return self._node(*(("send", "") if t.text == "<<" else ("sign", t.text)), [node], i, at), at
-        if t.text == "." and i + 1 < stop and self.tokens[i + 1].kind == "d":
+        if t.text == "." and i + 1 < stop and self.tokens[i + 1].kind == "d" and self.tokens[i + 1].start == t.end:
+            if not re.fullmatch(r"\d{1,40}([eE][+-]?\d{1,2})?", self.tokens[i + 1].text):
+                raise _Bad
             return self._node("number", f".{self.tokens[i + 1].text}", [], i, i + 2), i + 2
         if t.text == ".":
             return self._node("missing", "", [], i, i + 1), i + 1

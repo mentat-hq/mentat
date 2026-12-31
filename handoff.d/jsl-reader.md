@@ -6,6 +6,8 @@
 - What isn't read may have changed something: `skip` forgets variables, `_spoil` marks tables and columns, `lost` means the open table is unknown. A new message that leaves rows and values alone goes into `HARMLESS`.
 - An option that a table step doesn't know is refused by `_known`. A new harmless one goes into `OUTPUT` or that step's own list.
 - `Tab.excluded`: `leave_out` drops rows that JMP keeps in the table, so only charts and a summary may follow (`whole`).
+- `_runs`: a statement that names one of the script's own functions (`own`) sends its body through `_forget` again.
+- `Set Name` on a table in use goes on with a new one (`away`), so an older join keeps the old name.
 - A table handed to a function of the script's own counts as unknown afterwards, even if the function only draws.
 - Not looked at: options of `Open` that aren't read are passed over without a word. A `.jmp` can come with rows already excluded (`jmp.py` notes marked rows): ask once per table before a converted file runs on one.
 - A user name in a connection goes to `sign_in`, never into the sources.

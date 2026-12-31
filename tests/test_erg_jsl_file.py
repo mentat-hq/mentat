@@ -232,3 +232,36 @@ def test_a_part_that_could_give_a_wrong_result_is_in_the_file_with_its_line_and_
     assert len(out.file["charts"]) == 1 and list(out.file["tables"]) == ["lots"]
     assert [s[:7] for s in out.file["left_out"]] == ["Line 3:", "Line 5:"] and "by a weight" in out.file["left_out"][0] and "in a summary" in out.file["left_out"][1]
     assert len(out.file["open"]) == 1 and out.file["open"][0].startswith("Line 4: Which rows")
+
+
+def test_summary_with_separate_groups_keeps_them_all():
+    out = made('dt = Open( "C:\\fab\\wafers.csv", Columns( lot = Character, tool = Character, nm = Numeric ) );\n'
+               's = dt << Summary( Group( :lot ), Group( :tool ), Mean( :nm ), Output Table( "Lot means" ) );\ns << Oneway( Y( :Name( "Mean(nm)" ) ), X( :tool ) );', "lot_means.jsl")
+    assert out.file["tables"]["lot_means"]["steps"] == [{"id": "group", "step": "group", "by": ["lot", "tool"], "columns": {"n_rows": ["count"], "mean_nm": ["mean", "nm"]}}]
+    assert not out.left_out and out.open == ["Line 2: Does the summary of wafers group by all of these: lot, tool? The script names them one by one."]
+
+
+def test_a_renamed_column_does_not_shadow_a_joined_column_of_the_old_name():
+    script = ('dt = Open( "C:\\fab\\lots.csv", Columns( lot = Character, tool = Character, temp = Numeric ) );\nColumn( dt, "temp" ) << Set Name( "room_temp" );\n'
+              'raw = Open( "C:\\fab\\furnace.csv" );\nf = raw << Summary( Group( :lot ), Mean( :temp ), Output Table( "By lot" ) );\nColumn( f, "Mean(temp)" ) << Set Name( "temp" );\n'
+              'j = dt << Join( With( f ), By Matching Columns( :lot = :lot ), Output Table( "Joined" ) );\nj << Oneway( Y( :temp ), X( :tool ) );')
+    out = made(script, "temps.jsl")
+    assert out.file["tables"]["joined"]["steps"][0]["take"] == ["mean_temp"] and [c["chart"] for c in out.file["charts"].values()] == [{"chart": "compare", "y": "mean_temp", "group": "tool"}]
+    assert not (out.left_out or out.open or out.needs)
+    clash = made(script.replace('Mean( :temp ), Output Table', 'Mean( :temp ), Statistics Column Name Format( "column" ), Output Table').replace('Column( f, "Mean(temp)" ) << Set Name( "temp" );\n', ''), "temps.jsl")
+    assert clash.file["charts"] == {} and any("two joined tables have a column temp" in s for s in clash.left_out)
+    clean = made(script.replace(', temp = Numeric', '').replace('Column( dt, "temp" ) << Set Name( "room_temp" );\n', ''), "temps.jsl")
+    assert clean.file["tables"]["joined"]["steps"][0]["take"] == ["mean_temp"] and not (clean.left_out or clean.open or clean.needs)
+
+
+def test_match_formulas_keep_their_kind_in_charts():
+    score = OPEN + 'dt << New Column( "score", Formula( Match( :grade, "A", 100, "B", 80, 0 ) ) );\n'
+    bar = made(score + 'dt << Graph Builder( Variables( X( :run ), Y( :score ) ), Elements( Bar( X, Y ) ) );', "score.jsl")
+    assert [c["chart"] for c in bar.file["charts"].values()] == [{"chart": "bar", "x": "run", "y": "score"}] and not (bar.left_out or bar.open or bar.needs)
+    hist = made(score + 'dt << Distribution( Column( :score ) );', "score.jsl")
+    assert [c["chart"] for c in hist.file["charts"].values()] == [{"chart": "histogram", "y": "score"}] and not (hist.left_out or hist.open or hist.needs)
+    band = OPEN + 'dt << New Column( "band", Formula( Match( :grade, "A", "High", "B", "Mid", "Low" ) ) );\n'
+    lying = made(band + 'dt << Graph Builder( Variables( X( :nm ), Y( :band ) ), Elements( Bar( X, Y ) ) ); dt << Distribution( Column( :band ) );', "band.jsl")
+    assert [c["chart"] for c in lying.file["charts"].values()] == [{"chart": "bar", "x": "band", "y": "nm"}, {"chart": "bar", "x": "band"}] and not (lying.left_out or lying.open or lying.needs)
+    if_text = made(OPEN + 'dt << New Column( "band", Formula( If( :nm > 10, "high", "low" ) ) ); dt << Distribution( Column( :band ) );', "band.jsl")
+    assert [c["chart"] for c in if_text.file["charts"].values()] == [{"chart": "bar", "x": "band"}] and not (if_text.left_out or if_text.open or if_text.needs)
