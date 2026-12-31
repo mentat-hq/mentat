@@ -15,7 +15,7 @@ analyses there, each under the title of the menu that it comes from. `mentat con
 
 | Part | Holds |
 |---|---|
-| `mentat`, `id`, `version`, `name`, `menu` | format number (1, or 2 with a `control` chart), ten random letters and digits that stay, count of saves, name, the menu it stands under |
+| `mentat`, `id`, `version`, `name`, `menu` | format number (1, or 2 once it has had a `control` chart), ten random letters and digits that stay, count of saves, name, the menu it stands under |
 | `came_from` | the script it was made from: `file`, `sha256` of its cleaned text, and `script` for one inside a table |
 | `zone` | the zone that times are shown in. Needed once a column has a zone |
 | `inputs` | `name`, `ask`, `type` (date, number, text, choice with `choices`), `start`. A date can start at `today-30d` (d, w, m, y). `empty` names the choice that means all |

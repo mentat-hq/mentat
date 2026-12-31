@@ -63,6 +63,8 @@ def test_equal_wandering_and_rounded_points(ask):
     assert "v wanders or jumps: its points are spread" in said and "3 of 1,000" not in said
     assert "A third of the neighbouring points or more are equal." in ask("t,v", [(t, int(t % 7 == 0)) for t in range(60)]).text()
     assert ask("t,v", enumerate((1, 2, 3))).head == "There are too few points of v to tell whether one falls out: it takes 10."
+    mixed = ask("g,t,v", [("A", t, 5) for t in range(50)] + [("B", t, t) for t in range(3)], group="g")
+    assert mixed.head == "No g has points of v that can be judged by control limits." and "none is judged in B" in mixed.text() and "no limits in A" in mixed.text()
     assert ask("t,v", [(1, 5)]).rows[0]["low"] is None
 
 

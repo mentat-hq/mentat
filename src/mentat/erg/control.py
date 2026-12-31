@@ -68,7 +68,7 @@ def _head(y: str, group: str | None, rows: list[dict], judged: list[dict]) -> st
     n, out = sum(r["k"] for r in judged), sum(r["out"] for r in judged)
     if not judged:
         flat = [r for r in rows if r["flat"]]
-        return (f"All points of {y} are the same, so they give no control limits." if len(flat) == len(rows) else
+        return (f"All points of {y} are the same{f' within each {group}' if group else ''}, so they give no control limits." if len(flat) == len(rows) else f"No {group} has points of {y} that can be judged by control limits." if flat else
                 f"There are too few points of {y}{f' in any {group}' if group else ''} to tell whether one falls out: it takes {FEW}.")
     limits = f"the control limits {chart.num(judged[0]['low'])} to {chart.num(judged[0]['high'])}" if not group else f"the control limits of their {group}"
     if not out:
@@ -96,8 +96,8 @@ def _notes(d: dict, rows: list[dict], judged: list[dict], many: bool) -> list[st
         said.append("Even in a steady process about 3 of 1,000 points fall outside by chance.")
     if rough := [r for r in judged if r["k"] < ROUGH]:
         said.append(f"Limits from fewer than {ROUGH} points are rough{of(rough)}.")
-    if few := [r for r in rows if not r["judged"] and not r["flat"]] if judged else []:
+    if few := [r for r in rows if not r["judged"] and not r["flat"]] if group else []:
         said.append(f"Fewer than {FEW} points, so none is judged{of(few)}.")
-    if flat := [r for r in rows if r["flat"]] if judged else []:
+    if flat := [r for r in rows if r["flat"]] if group else []:
         said.append(f"All points are the same, so there are no limits{of(flat)}.")
     return said

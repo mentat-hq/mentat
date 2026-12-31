@@ -17,7 +17,7 @@ NO_CHART = {"runchart", "fitmodel", "tabulate", "contingency", "chart", "overlay
             "scatterplotmatrix", "partition", "cellplot", "bubbleplot", "processcapability", "capability", "timeseries", "neural", "logistic", "matchedpairs", "scatterplot3d",
             "principalcomponents", "hierarchicalcluster", "kmeanscluster", "discriminant", "nonlinear", "lifedistribution", "ternaryplot", "parallelplot", "treemap"}
 SHOWN = {"showcenterline", "showcontrollimits", "shadezones", "connectpoints", "showpoints", "needle"}  # what a control chart shows, which changes no number
-OF_CONTROL = {"samplesize", "groupsize", "ksigma", "rangespan", "samplelabel", "chartcol", "variables", "chart"}  # _single() looks at them
+OF_CONTROL = {"samplesize", "groupsize", "ksigma", "rangespan", "samplelabel", "chartcol", "variables", "chart", "showtwoshewhartcharts"}  # _single() looks at them
 # What the label of a line says it is. UCL and LCL come from the readings themselves, so they are no limits of the file
 LIMITS = {"low": "lsl|lower spec|low spec|min spec|spec min", "high": "usl|upper spec|high spec|max spec|spec max", "target": "target"}
 
@@ -78,8 +78,12 @@ class Charts(Steps):
             made = [{"chart": "scatter", "x": x, "y": y} for y in fit("y") for x in fit("x")]
         elif kind in ("controlchart", "controlchartbuilder"):
             columns = self._single(node, parts)
+            if re.search(r'(?i)property\s*\(\s*"(?:control limits|sigma)"', self.script.text):
+                raise No("the script gives control limits of its own, and mentat works them out from the readings")
             if not (x := self.order(tab)):
                 raise No("which column puts the points of a control chart in order isn't known, and a mentat file keeps no order of rows")
+            if any(self.kinds.get((tab.name, self.column(tab, c))) == "category" for c in columns):
+                raise No("a control chart takes numbers, and one of its columns is a category")
             made = [{"chart": "control", "x": x, "y": self.column(tab, c)} for c in columns]
             self.leave(f"The points of a control chart go by {self._label(tab, x)}, as the rows do in the script. Rows with the same {self._label(tab, x)} count as one point, their mean")
         else:  # Oneway, Variability Chart
@@ -142,13 +146,15 @@ class Charts(Steps):
                         zones |= any(r.calls("shadezones") and r.parts and r.parts[0].said == "1" for r in q.parts)
             elif p.calls("variables") and builder and p.parts and all(q.calls("y") for q in p.parts):
                 columns += [c for q in p.parts for c in q.parts]
-            elif p.calls("chart") and builder and all(q.calls("position") or q.calls("pointsstatistic") and q.parts and key(q.parts[0].said).replace(" ", "") in ("individual", "movingrange")
-                                                      or q.calls("limits") and all(s.calls("sigma") and s.parts and key(s.parts[0].said).replace(" ", "") == "movingrange" for s in q.parts) for q in p.parts):
+            elif p.calls("chart") and builder and all(q.calls("position") or q.calls("points", "limits") and all(
+                    s.calls("statistic", "sigma") and s.parts and key(s.parts[0].said).replace(" ", "") in (("individual", "movingrange") if s.key == "statistic" else ("movingrange",)) for s in q.parts) for q in p.parts):
                 continue
-            elif p.kind != "nothing" and p.key not in ("by", "where", "sendtoreport", "showcontrolpanel", "size", "invisible"):
+            elif p.kind != "nothing" and p.key not in ("by", "where", "sendtoreport", "showcontrolpanel", "size", "invisible", "showtwoshewhartcharts"):
                 raise No("mentat has control charts of single readings only, and doesn't know this in one: " + self.script.source(p, 60))
         if not columns:  # JMP takes means of five rows then
             raise No("mentat has no such chart or analysis")
+        if builder:
+            self.leave("The chart of the moving ranges")
         if span != 2 and not hidden:
             raise No("mentat's control limits come from neighbouring points two by two, not from more")
         if hidden:
