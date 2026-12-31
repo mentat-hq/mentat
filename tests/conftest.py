@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import os
 import re
+import runpy
 import shlex
 import shutil
 import signal
@@ -22,6 +23,8 @@ for _sign, _usual in ((signal.SIGINT, signal.default_int_handler), (getattr(sign
         signal.signal(_sign, _usual)
 
 _COUNT = itertools.count()
+# All of it stays in the usual place, also where that is memory: it is small, and some tests are about a project in /tmp.
+_TEMP = os.environ.setdefault("PYTEST_DEBUG_TEMPROOT", tempfile.gettempdir())
 _which = shutil.which  # tests put their own in its place
 # Programs that show something on the person's screen, or change the computer. A test makes up its own, in a folder of its own.
 _SHOWS = {"code", "code-insiders", "codium", "cursor", "xdg-open", "gio", "gtk-launch", "wslview", "open", "notify-send", "firefox", "explorer.exe", "cmd.exe", "powershell.exe"}
@@ -35,7 +38,8 @@ def _made_up_home() -> tuple[Path, Path | None]:
     real = Path(os.environ.setdefault("MENTAT_TESTS_REAL_HOME", str(Path.home())))
     if os.environ.get("MENTAT_TESTS_HOME") == str(Path.home()):  # a worker of pytest-xdist: the first process made it
         return real, None
-    made = Path(tempfile.mkdtemp(prefix="mentat-tests-home-"))
+    folder = runpy.run_path(str(Path(__file__).resolve().parents[1] / "bench/selfhost/scratch.py"))["folder"]
+    made, tmp = (folder(f"mentat-tests-{x}-", Path(_TEMP)) for x in ("run", "tmp"))  # apart: mentat's sandbox shows `made` to every command
     home, bin_, run = (made / x for x in ("home", "bin", "run"))  # `run` is empty: mentat names the real one itself where the variable is missing
     home.mkdir(), bin_.mkdir(), run.mkdir(0o700)
     for name in _SHOWS | _CHANGE:  # for the shells and programs that a test starts, where the guard below doesn't see it
@@ -52,6 +56,7 @@ def _made_up_home() -> tuple[Path, Path | None]:
             del os.environ[name]
     os.environ["HOME"] = os.environ["USERPROFILE"] = os.environ["MENTAT_TESTS_HOME"] = str(home)
     os.environ.update(XDG_RUNTIME_DIR=str(run), PATH=f"{bin_}{os.pathsep}{os.environ['PATH']}")
+    os.environ["TMPDIR"] = tempfile.tempdir = str(tmp)  # what a test or its programs leave in there goes with it
     return real, made
 
 
@@ -66,7 +71,7 @@ def _may_change() -> tuple[str, ...]:
     """What tests may change in the person's home: this checkout, with its own git folder when it is a worktree, and uv's cache."""
     git = _REPO / ".git"
     own = git.read_text().split("gitdir:")[-1].strip() if git.is_file() else git
-    return tuple({f(p) + os.sep for p in (_REPO, own, os.environ["UV_CACHE_DIR"], tempfile.gettempdir()) for f in (os.path.abspath, os.path.realpath)})
+    return tuple({f(p) + os.sep for p in (_REPO, own, os.environ["UV_CACHE_DIR"], _TEMP) for f in (os.path.abspath, os.path.realpath)})
 
 
 _REAL, _FREE = tuple({f(REAL_HOME) + os.sep for f in (os.path.abspath, os.path.realpath)}), _may_change()
@@ -86,10 +91,10 @@ def _program(words, env) -> None:
     if not (name in _SHOWS or name in _CHANGE and not (name == "systemctl" and _LOOKS & set(words)) or tool):
         return
     env = os.environ if env is None else {os.fsdecode(k): os.fsdecode(v) for k, v in env.items()}
-    if tool and all(os.path.realpath(env.get(k, "/")).startswith(os.path.realpath(tempfile.gettempdir()) + os.sep) for k in ("HOME", "UV_TOOL_DIR", "UV_TOOL_BIN_DIR")):
+    if tool and all(os.path.realpath(env.get(k, "/")).startswith(os.path.realpath(_TEMP) + os.sep) for k in ("HOME", "UV_TOOL_DIR", "UV_TOOL_BIN_DIR")):
         return  # the real uv, but all that it installs goes into the test's own folder
     at = _which(words[0], path=env.get("PATH", os.defpath))
-    if at and (os.path.dirname(at) == _BIN or not os.path.realpath(at).startswith(os.path.realpath(tempfile.gettempdir()) + os.sep)):
+    if at and (os.path.dirname(at) == _BIN or not os.path.realpath(at).startswith(os.path.realpath(_TEMP) + os.sep)):
         _stop(f"start a program of this computer: {' '.join(words)[:200]}")
 
 
