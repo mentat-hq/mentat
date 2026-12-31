@@ -46,7 +46,7 @@ Each has an `id` and its verb in `step`. They run in their order.
 | `join` | `with`, `link`, `take`, `unmatched` (keep, drop). With an empty `take` and drop it only keeps the rows that have a partner |
 | `append` | `with`, a table with the same columns |
 | `stack` | `columns`, `name`, `value`: several columns become two. Empty cells keep their rows |
-| `split` | `column`, `value`, `columns` (`{"new": "value"}`), `stat`: the opposite |
+| `split` | `column`, `value`, `columns` (`{"new": "value"}`), `stat`: the opposite. Its count is of rows |
 
 ## Inputs and formulas
 

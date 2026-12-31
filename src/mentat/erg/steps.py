@@ -359,8 +359,9 @@ class Formula:
         return f"list_filter(regexp_split_to_array({self._written(parts[0])}, {duck.text(between)}), lambda w: w <> '')[{self._whole(parts[1], 1_000_000)}]"
 
     def _find(self, parts: tuple[Node, ...], _: bool) -> str:
-        """Where the second text begins in the first, from 1 on, or 0 if it isn't there. Capitals count."""
-        return f"CAST(strpos({self._written(parts[0])}, nullif({self._written(parts[1])}, '')) AS DOUBLE)"
+        """Where the second text begins in the first, from 1 on, or 0 if it isn't there. Capitals count, and an empty cell holds nothing."""
+        what = self._written(parts[1])
+        return f"CAST(CASE WHEN {what} <> '' THEN coalesce(strpos({self._written(parts[0])}, {what}), 0) END AS DOUBLE)"
 
     def _upper(self, parts: tuple[Node, ...], _: bool) -> str:
         return f"upper({self._written(parts[0])})"

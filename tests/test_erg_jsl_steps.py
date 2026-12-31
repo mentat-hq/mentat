@@ -20,6 +20,7 @@ def steps(script: str, table: str = "lots") -> list[dict]:
     ("Trim( Uppercase( :op ) )", "trim(upper([op]))"), ("Substr( :lot, Length( :part ) + 2 )", "part([lot], length([part]) + 2, length([lot]))"), ("Num( :nr ) + 1", "number([nr]) + 1"), ("Root( :a ^ 2 + 1 )", "sqrt([a] * [a] + 1)"), ("(:a + 1) ^ 2", "([a] + 1) * ([a] + 1)"),
     ("!Is Missing( :a ) & (:b == 1 | :b == 2)", "not is_empty([a]) and ([b] = 1 or [b] = 2)"), (":a - (:b - 1)", "[a] - ([b] - 1)"), (":a / (24 * 60)", "[a] / (24 * 60)"), ("-(:a + 1)", "-([a] + 1)"), (":b / :a ^ 2", "[b] / ([a] * [a])"),
     ("(:a - 1) ^ 4 / 2", "power([a] - 1, 4) / 2"), ("Power( :a, :b )", "power([a], [b])"), ("Exp( :a * 10 )", "exp([a] * 10)"), ('Munger( :die, 0, "y" )', "find([die], 'y')"), ('Contains( :lot, "-" ) > 0', "find([lot], '-') > 0"),
+    ('If( Contains( :t, "x" ), 1, 0 )', "if(find([t], 'x') > 0, 1, 0)"), ('!Contains( :t, "x" ) & :a > 1', "not (find([t], 'x') > 0) and [a] > 1"), ('Contains( :t, "x" ) | :a > 1', "find([t], 'x') > 0 or [a] > 1"),
     ('Substr( :die, Munger( :die, 0, "y" ) + 1 )', "part([die], find([die], 'y') + 1, length([die]))"),
     ('Substr( :die, 2, Contains( :die, "y" ) - 2 )', "if(find([die], 'y') - 2 < 0, part([die], 2, length([die])), part([die], 2, find([die], 'y') - 2))")])
 def test_formulas(jsl, own):
@@ -63,7 +64,8 @@ def test_a_summary_counts_the_values_of_a_column():
     assert list(found.tables["s"]["steps"][0]["columns"]) == ["n_rows", "nm"] and ["N(nm)" in s for s in found.left_out] == [True]
 
 
-@pytest.mark.parametrize("jsl", ['Munger( :die, 3, "y" )', "Munger( :die, 0, 4 )", 'Munger( :die, 0, "" )', 'Munger( :die, 0, "y", "" )', 'Contains( :die, "y", 2 )', 'Substr( :die, Munger( :die, 0, "y" ) )', 'Substr( :die, Munger( :die, 0, "y" ) - 1 )'])
+@pytest.mark.parametrize("jsl", ['Munger( :die, 3, "y" )', "Munger( :die, 0, 4 )", 'Munger( :die, 0, "" )', 'Munger( :die, 0, "y", "" )', 'Contains( :die, "y", 2 )', 'Substr( :die, Munger( :die, 0, "y" ) )', 'Substr( :die, Munger( :die, 0, "y" ) - 1 )',
+                                 'Substr( :die, Munger( :die, 0, "y" ), 2 )', 'Substr( :die, 2, :a )', 'Left( :die, Contains( :die, "y" ) - 1 )', ":a ^ 2 ^ 3", "Power( :a )"])
 def test_a_search_whose_result_is_not_sure_is_refused(jsl):
     found = read(OPEN + f'dt << New Column( "z", Formula( {jsl} ) );')
     assert len(found.unread) == 1 and "steps" not in found.tables["lots"]
