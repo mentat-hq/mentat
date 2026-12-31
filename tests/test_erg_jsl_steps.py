@@ -104,6 +104,17 @@ def test_a_function_that_can_change_a_table_is_not_passed_over(own):
     assert not found.charts and len(found.unread) == 4
 
 
+@pytest.mark.parametrize("call", ['go( Data Table( "lots" ) )', 'go( Column( dt, "nm" ) )', "go( :nm )", "::go( dt )", "here:go( {dt} )"])
+def test_what_a_function_gets_counts_as_changed(call):
+    found = read("go = Function( {t}, t << Delete Rows ); " + OPEN + call + "; dt << Oneway( Y( :nm ), X( :tool ) );")
+    assert not found.charts and len(found.unread) == 3
+
+
+def test_a_function_that_gets_only_a_number_leaves_the_table_alone():
+    found = read("say = Function( {n}, Show( n ) ); " + OPEN + "say( N Rows( dt ) ); dt << Oneway( Y( :nm ), X( :tool ) );")
+    assert len(found.charts) == 1
+
+
 def test_a_filter_in_a_function_is_asked_about_once():
     found = read('go = Function( {}, dt << Data Filter( Add Filter( Columns( :a ), Where( :a == 1 ) ) ) ); ' + OPEN + 'go(); go(); dt << Oneway( Y( :nm ), X( :tool ) );')
     assert len(found.open) == 1 and found.lines[found.open[0]] == 1

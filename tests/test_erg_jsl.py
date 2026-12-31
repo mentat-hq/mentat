@@ -236,6 +236,36 @@ def test_a_function_whose_grammar_is_not_known_can_still_change_a_query():
     assert found.tables["t"]["from"]["sql"] == ["{?}"] and found.open
 
 
+@pytest.mark.parametrize(("define", "use"), [("here:f = ", "f()"), ("f = ", "here:f()"), ("::f = ", "here:f()")])
+def test_a_function_with_a_scope_before_its_name(define, use):
+    found = read(SIGN + f'{define}Function( {{}}, sql = sql || " WHERE nm > 5" ); sql = "SELECT lot FROM r"; {use}; Open Database( conn, sql, "R" );')
+    assert found.tables["r"]["from"]["sql"] == ["{?}"] and found.open
+
+
+@pytest.mark.parametrize("change", ['::sql = "SELECT b FROM u"', 'here:sql ||= " WHERE a > 5"', 'New Namespace( "ns", {f = Function( {}, sql = "x" )} ); ns:f()'])
+def test_a_variable_with_a_scope_can_be_the_same_one(change):
+    found = read(SIGN + f'sql = "SELECT a FROM t"; {change}; Open Database( conn, sql, "T" );')
+    assert found.tables["t"]["from"]["sql"] == ["{?}"] and found.open
+
+
+def test_a_function_called_often_doesnt_refuse_the_script():
+    found = read("log = Function( {m}, " + "n = n + 1;" * 100 + " ); " + 'log( "a" ); k = 1; ' * 200 + SIGN + 'Open Database( conn, "SELECT a FROM t", "T" );')
+    assert found.tables["t"]["from"]["sql"] == ["SELECT a FROM t"] and not found.open
+
+
+def test_a_choice_is_empty_only_where_it_takes_a_part_out_of_a_query():
+    ask = SIGN + 'New Window( "W", Text Box( "Grade" ), box = Combo Box( {"A", "B"} ), Button Box( "Run", g = box << Get Selected; '
+    label = read(ask + 'label = If( g == "A", "", " (B)" ); Open Database( conn, "SELECT run FROM t WHERE grade = \'" || g || "\'", "T" ) ) );')
+    assert label.inputs == [{"name": "grade", "ask": "Grade", "type": "choice", "start": "A", "choices": ["A", "B"]}] and not label.open
+    both = read(ask + 'Open Database( conn, "SELECT run FROM t WHERE grade = \'" || g || "\'" || If( g == "A", "", " AND nm > 5" ), "T" ) ) );')
+    assert len(both.open) == 1 and "What happens with A" in both.open[0]
+
+
+def test_a_number_gets_no_text_added():
+    found = read(SIGN + 'n = 5; n ||= " x"; Open Database( conn, "SELECT a FROM t WHERE b = " || n, "T" );')
+    assert found.unread and found.tables["t"]["from"]["sql"] == ["SELECT a FROM t WHERE b = {?}"]
+
+
 def test_a_function_that_changes_nothing_of_the_query_leaves_it_alone():
     found = read(SIGN + 'say = Function( {x}, note = x ); sql = "SELECT a FROM t"; say( 1 ); n = say( 2 ); Open Database( conn, sql, "T" );')
     assert found.tables["t"]["from"]["sql"] == ["SELECT a FROM t"] and not found.open
@@ -282,6 +312,16 @@ def test_a_button_of_a_layout_runs_once_and_one_added_later_is_listed():
     assert not later.tables and [u["text"][:6] for u in later.unread] == ["body <", "Button"]
 
 
+def test_a_button_doesnt_run_again_after_a_window_that_failed():
+    found = read(SIGN + 'body = V List Box( Button Box( "Run", dt = Open Database( conn, "SELECT a FROM t", "T" ) ), Button Box( lbl, Include( "x.jsl" ) ) ); New Window( "A", body ); New Window( "B", body );')
+    assert list(found.tables) == ["t"] and [u["text"][:10] for u in found.unread] == ["New Window"]
+
+
+def test_a_spacer_in_a_variable_takes_no_label():
+    found = read(SIGN + 'sp = Spacer Box(); New Window( "A", Text Box( "Lot" ), sp, tb = Text Edit Box( "x" ), Button Box( "Go", l = tb << Get Text; Open Database( conn, "SELECT a FROM t WHERE lot = \'" || l || "\'", "T" ) ) );')
+    assert [i["ask"] for i in found.inputs] == ["Lot"]
+
+
 def test_which_way_a_test_goes():
     said = 'w = New Window( "W", <<Modal, b = Text Edit Box( "L1" ), Button Box( "OK" ), Button Box( "Cancel" ) ); If( w["Button"] == -1, Stop() ); mode = 2; '
     found = read(SIGN + said + 'Open Database( conn, If( mode == 1, "SELECT a FROM one", "SELECT a FROM two" ), "T" );')
@@ -326,7 +366,7 @@ def test_valid_leading_dot_numbers_and_missing_still_work():
 @pytest.mark.parametrize("long", ["(" * 5000 + ")" * 5000, "a=" * 5000 + "1", "-" * 5000 + "1", "a||" * 30000 + "a", "f(" * 3000 + ")" * 3000, "a << " * 5000 + "b", "a - " * 5000 + "1", "x = 1;" * 20000,
                                   "If(1 == 1, " * 40 + 'x = "a"' + ")" * 40, "q ||= z;" * 20000, 'Open Database( "DSN=A", "' + "/**/" * 40 + 'DROP", "T" )', 'Open Database( "a", "b" );' * 5000, "New Window( 1, a" + "_" * 3000 + " = Text Edit Box() )",
                                   "x = 1; " + "x = x * 9;" * 3000, 'b = Button Box( "a", f() );' * 20000, 'b0 = Button Box( "a", x = 1 );' + "".join(f"b{i} = V List Box( b{i - 1}, b{i - 1} );" for i in range(1, 40)),
-                                  "f = Function( {}, " + "x = 1;" * 5000 + ");" + "f();" * 10000, "".join(f"f{i} = Function( {{}}, f{i - 1}(); x{i} = 1 );" for i in range(3000)), "s = {1,2}; " + "s = s || s;" * 60, 't = "a";' + "t = t || t;" * 60])
+                                  "f = Function( {}, " + "x = 1;" * 5000 + ");" + "f();" * 10000, "f = Function( {}, " + "x = 1;" * 2000 + ") 5;" + "f();" * 2000, "".join(f"f{i} = Function( {{}}, f{i - 1}(); x{i} = 1 );" for i in range(3000)), "s = {1,2}; " + "s = s || s;" * 60, 't = "a";' + "t = t || t;" * 60])
 def test_no_script_hangs_or_crashes_it(long):
     began = time.monotonic()
     try:

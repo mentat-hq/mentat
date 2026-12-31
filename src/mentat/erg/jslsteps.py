@@ -60,9 +60,15 @@ class Steps(Reader):
         if any(_counts(n) for n in node.all()):  # from here on it holds for every chart and summary
             self.spoiled |= {(name, "") for name in self.found.tables}
         for one in node.all():
-            if one.kind == "call" and one.key in self.names:  # a function of the script's own can do anything to what it gets
-                for p in one.parts:
-                    if p.kind == "name" and isinstance(self.names.get(p.key), (Tab, Col)):
+            called, given = (one, one.parts) if one.kind == "call" else (one.parts[0], one.parts[1:]) if one.kind == "apply" else (None, [])
+            if called and (called.key in self.names or called.key.lstrip(":") in self.own):  # a function of the script's own can do anything to what it gets
+                given = [*given]
+                while given:
+                    p = given.pop()
+                    if p.kind == "list":
+                        given += p.parts
+                    elif (p.kind == "name" and isinstance(self.names.get(p.key), (Tab, Col)) or p.kind == "column" or p.calls("column", "ascolumn", "datatable", "currentdatatable")
+                          or p.kind == "send" and not p.parts[-1].key.startswith("get")):  # not N Rows( dt ): that gives it a number
                         self._spoil(p, "setvalues")
             if one.kind == "unread" or one.calls(*OPENS) or one.kind == "name" and one.key in OPENS:  # JMP works on with a table that isn't known here
                 self.lost = True
@@ -492,6 +498,7 @@ class Steps(Reader):
             if a.kind == "column":
                 value = self.value(b) if op != "!=" else None  # an empty cell passes that in JMP only for texts
                 if isinstance(value, In):
+                    self.direct.add(value.name)
                     return [[self.column(tab, a), "=" if op == "==" else op, f"{{{self.use(value)}}}"]]
                 if isinstance(value, str) and value and not re.search(r"[{}]", value) or type(value) in (int, float) and abs(value) < 1e9:  # a date is a larger number
                     return [[self.column(tab, a), "=" if op == "==" else op, value]]

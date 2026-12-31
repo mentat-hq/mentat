@@ -69,6 +69,7 @@ class Script:
         self.lines = [m.end() for m in re.finditer("\n", safe)]
         self.tokens, self.level = self.cut.tokens, 0
         self.starts = [t.start for t in self.tokens]
+        self.loosely: dict[tuple[int, int], tuple[set[str], list[str]]] = {}
         whole = self._block(0, len(self.tokens))
         self.statements = whole.parts if whole.kind == "block" else [whole] if whole.kind != "nothing" else []
 
@@ -90,6 +91,8 @@ class Script:
 
     def loose(self, node: Node) -> tuple[set[str], list[str]]:
         """Of a part without grammar: the names in it, and those that get a value, in their order."""
+        if (known := self.loosely.get((node.start, node.end))) is not None:
+            return known
         first, names, sets = bisect.bisect_left(self.starts, node.start), set(), []
         for i in range(first, bisect.bisect_left(self.starts, node.end, first)):
             if self.tokens[i].kind == "n":
@@ -100,7 +103,12 @@ class Script:
                     at = self.cut.opened[at] - 1
                 if at >= first and self.tokens[at].kind == "n":
                     sets.append(key(self._spelled(at)))
+        self.loosely[node.start, node.end] = names, sets
         return names, sets
+
+    def size(self, node: Node) -> int:
+        """Its words and signs."""
+        return bisect.bisect_left(self.starts, node.end) - bisect.bisect_left(self.starts, node.start)
 
     def _is(self, i: int, *signs: str) -> bool:
         return self.cut._is(i, *signs)

@@ -11,7 +11,7 @@ from .scrub import _is_key, _plain
 
 DAY = 86400
 LONGEST = 200_000  # letters of a text that a script puts together
-MOST_WORK = 200_000  # parts of a script looked at to follow its own functions
+MOST_WORK = 500_000  # words and signs of its own functions looked at to follow a script
 QUIET = {"namesdefaulttohere", "show", "print", "write", "wait", "clearlog", "clearglobals", "clearsymbols", "deletesymbols", "caption", "beep",
          "spacerbox", "picturebox"}
 QUIET_SENT = {"deletetableproperty", "savescripttodatatable", "savescripttojournal", "renametableproperty", "evalformula", "runformulas", "clearselect", "close",
@@ -99,6 +99,7 @@ class Only:
     """A piece of a text that falls away when the choice that means all is taken."""
     asked: In
     parts: list
+    empty: str = ""  # that choice
 
 
 @dataclass(eq=False)
@@ -129,12 +130,15 @@ class Reader:
     def __init__(self, script: Script):
         self.script, self.found, self.names = script, Found(hidden=script.hidden), {}
         self.own: dict[str, dict[int, Node]] = {}  # by name, what the script keeps to run later: a Function, an Expr, or another name of one
-        self.work = 0
+        self.inside: dict[int, set[str]] = {}  # what each of those names
+        self.ran: dict[int, int] = {}  # and the turn at which what it changes was forgotten last
+        self.turn = self.work = 0  # a turn ends when a statement changes what is known
         self.titles: dict[str, Tab] = {}
         self.cols: dict[str, dict[str, str]] = {}  # by table: a column as JMP finds it, and its name here
         self.asked: list[In] = []
         self.waiting: dict[int, Node] = {}  # buttons of a layout in a variable that no window shows yet
         self.used: set[str] = set()  # inputs that something uses, and tables that something hangs on
+        self.direct: set[str] = set()  # inputs that a query or a condition compares with, whatever is chosen
         self.signs: list[In] = []  # what a person fills in only to sign in
         self.who: list[In] = []  # who that is
         self.odd: list[In] = []  # days that the script writes in another way than 2026-01-31
@@ -165,9 +169,11 @@ class Reader:
                 raise No("which way it goes is only known when the script runs")
             self.found.understood += 1
             self.found.partly += self.part
+            self.turn += 1
         except No as e:
             for back in reversed(self.undo):
                 back()
+            self.turn += bool(self.undo)
             self.skip(node, str(e))
         self.part, self.undo, self.at = outside, before, line
 
@@ -188,44 +194,56 @@ class Reader:
         out: set[str] = set()
         for one in node.all():
             if one.kind == "sign" and one.said in ("=", "||=", "+=", "-=", "*=", "/=", "++", "--") and one.parts:
-                out |= {n.key.lstrip(":") for n in one.parts[0].all() if n.kind == "name"}
+                out |= {n.key.lstrip(":") for n in one.parts[0].all() if n.kind == "name" or n.kind == "column" and n.parts and not isinstance(self.names.get(n.parts[0].key), Tab)}
             elif one.calls("substituteinto", "insertinto", "concatto", "removefrom") and one.parts:
                 out.add(one.parts[0].key.lstrip(":"))
             elif one.kind == "unread":
                 out |= set(self.script.loose(one)[1])
         return out
 
+    def _named(self, node: Node) -> set[str]:
+        """The variables and functions that it names, without ::."""
+        out: set[str] = set()
+        for one in node.all():
+            if one.kind in ("name", "call") or one.kind == "column" and one.parts:  # here:f is a name too
+                out.add(one.key.lstrip(":"))
+            elif one.kind == "text" and "^" in one.said:  # Eval Insert( "^f()^" )
+                out |= {key(w) for piece in one.said.split("^")[1::2] for w in re.findall(r"[^\W\d][\w ]*+", piece)}
+            elif one.kind == "unread":
+                out |= self.script.loose(one)[0]
+        return out
+
     def _runs(self, node: Node) -> None:
         """A function or an expression of the script's own that this names can run now, and all that it changes isn't known any more."""
-        named: set[str] = set()
         for one in node.all():
-            self.work += 1
-            if one.kind in ("name", "call"):
-                named.add(one.key.lstrip(":"))
-            elif one.kind == "text" and "^" in one.said:  # Eval Insert( "^f()^" )
-                named |= {key(w) for piece in one.said.split("^")[1::2] for w in re.findall(r"[^\W\d][\w ]*+", piece)}
-            elif one.kind == "unread":
+            if one.kind == "unread":
                 words, sets = self.script.loose(one)
-                named |= words
                 if sets and words & {"function", "expr"}:
                     self.own.setdefault(sets[0], {})[id(one)] = one
             elif one.kind == "sign" and one.said == "=" and len(one.parts) == 2 and any(
-                    n.calls("function", "expr") or n.kind == "name" and n.key.lstrip(":") in self.own for n in one.parts[1].all()):
+                    n.calls("function", "expr") or n.kind in ("name", "column") and n.key.lstrip(":") in self.own for n in one.parts[1].all()):
                 for n in one.parts[0].all():
-                    if n.kind == "name":
+                    if n.kind == "name" or n.kind == "column" and n.parts:
                         self.own.setdefault(n.key.lstrip(":"), {})[id(one)] = one.parts[1]
-        left, seen = [n for n in named if n in self.own], set()
+        if not self.own:
+            return
+        left, seen = [n for n in self._named(node) if n in self.own], set()
         while left:
             if (name := left.pop()) in seen:
                 continue
             seen.add(name)
-            for body in list(self.own[name].values()):
-                self.work += sum(1 for _ in body.all())
-                if self.work > MOST_WORK:
-                    raise JslError("The script runs its own functions too often for mentat to follow.")
+            for number, body in list(self.own[name].items()):
+                if number not in self.inside:
+                    self.inside[number] = self._named(body)
+                left += [n for n in self.inside[number] if n in self.own and n not in seen]
+                self.work += 1 + len(self.inside[number])
+                if self.ran.get(number) == self.turn:
+                    continue  # nothing was understood since it was forgotten last
+                self.ran[number] = self.turn
+                self.work += self.script.size(body)
                 self._forget(body)
-                left += [n.key.lstrip(":") for n in body.all() if n.kind in ("name", "call") and n.key.lstrip(":") in self.own]
-                left += [w for n in body.all() if n.kind == "unread" for w in self.script.loose(n)[0] if w in self.own]
+            if self.work > MOST_WORK:
+                raise JslError("The script runs its own functions too often for mentat to follow.")
 
     # Every change goes through these three, so that a statement that turns out not to be readable leaves nothing behind
     def put(self, box: dict, name: object, value: object) -> None:
@@ -288,7 +306,11 @@ class Reader:
                 self.hint = parts[0].said if parts[1].kind == "call" else ""
                 self.names[name] = self.value(parts[1])
             else:
-                self.names[name] = _join([self.value(parts[0]), self.text(parts[1])])
+                if not isinstance(had := self.value(parts[0]), (str, Text, In, Day, Only, Gap)):
+                    raise No("mentat can't work this out without running the script")
+                self.names[name] = _join([had, self.text(parts[1])])
+            if (twin := name[2:] if name.startswith("::") else f"::{name}") in self.names:  # nobody can tell whether it is the same variable
+                self.names[twin] = Gap(self.script.source(node, 80))
             return self.names[name]
         if said == "||":
             return _join([self.text(p) for p in parts])
@@ -424,11 +446,9 @@ class Reader:
         if test.kind != "sign" or test.said != "==" or len(then) != 2 or then[0].kind != "text" or then[0].said or not _pure(then[1]):
             return None
         asked, means = self.text(test.parts[0]), self.text(test.parts[1])
-        if isinstance(asked, In) and asked.type == "choice" and means in asked.choices and asked.empty in ("", means):
-            old, asked.empty = asked.empty, means
-            self.undo.append(lambda: setattr(asked, "empty", old))
+        if isinstance(asked, In) and asked.type == "choice" and means in asked.choices:
             rest = self.text(then[1])
-            return Only(asked, list(rest) if isinstance(rest, Text) else [rest])
+            return Only(asked, list(rest) if isinstance(rest, Text) else [rest], means)
         return None
 
     def true(self, test: Node) -> bool:
@@ -454,9 +474,7 @@ class Reader:
             self.found.title = self._said(node)
         self._boxes(parts[1:] if parts and parts[0].kind != "send" else parts, boxes, buttons, [""])
         for button in buttons:
-            if id(button) in self.waiting:
-                del self.waiting[id(button)]
-                self.undo.append(lambda b=button: self.waiting.__setitem__(id(b), b))
+            self.waiting.pop(id(button), None)  # for good: what its statements do stays, also if the window fails
             does = button.parts[1:]
             if len(does) == 1 and does[0].calls("include") and does[0].parts:
                 self.add(self.found.menu, {"name": self.plain(button.parts[0]), "file": file_name(self.plain(does[0].parts[0]))})
@@ -492,7 +510,7 @@ class Reader:
             name, box = "", node
             if node.kind == "sign" and node.said == "=" and node.parts[0].kind == "name":
                 name, box = node.parts[0].key, node.parts[1]
-            if box.kind == "name" and box.key in self.names:
+            if box.kind == "name" and isinstance(self.names.get(box.key), (In, Window)):
                 label[0] = ""  # it was for this box
             if box.kind == "name" and isinstance(held := self.names.get(box.key), Window):
                 boxes.update(held.boxes)
@@ -634,7 +652,7 @@ class Reader:
         """The query's lines with {name} for each input, which is bound later and never put into the text."""
         holes: list[object] = []
 
-        def flat(parts: list) -> str:
+        def flat(parts: list, sometimes: bool = False) -> str:
             out = ""
             for part in parts:
                 if isinstance(part, str):
@@ -642,14 +660,18 @@ class Reader:
                         self.leave(f"The query of {title} holds a {{ or }} of its own. What stands there?", ask=True)
                     out += part.replace("\0", "")
                 elif isinstance(part, Only):
-                    m = re.match(r"(?is)(\s*(?:and|where)\s)(.*)", rest := flat(part.parts))
-                    if not m or re.search(r"(?i)\b(?:or|group|order|having|union|limit)\b|--|/\*", rest):
+                    m = re.match(r"(?is)(\s*(?:and|where)\s)(.*)", rest := flat(part.parts, True))
+                    if not m or part.asked.empty not in ("", part.empty) or re.search(r"(?i)\b(?:or|group|order|having|union|limit)\b|--|/\*", rest):
                         holes.append(Gap("a part that is there only sometimes"))
                         out += f"\0{len(holes) - 1}\0"
                         continue
+                    self.undo.append(lambda a=part.asked, old=part.asked.empty: setattr(a, "empty", old))
+                    part.asked.empty = part.empty
                     holes.append(part.asked)
                     out += f"{m[1]}(\0{len(holes) - 1}\0 IS NULL OR {m[2].strip()})"
                 else:
+                    if isinstance(part, In) and not sometimes:
+                        self.direct.add(part.name)
                     holes.append(part)
                     out += f"\0{len(holes) - 1}\0"
             return out
@@ -747,6 +769,8 @@ class Reader:
                     continue
                 self.found.left_out.append(f"The question {a.ask}: nothing that was read uses its answer")
                 continue
+            if a.empty and a.name in self.direct:
+                self.found.open.append(f"What happens with {a.empty} for {a.ask}? The script leaves a part of a query out then, and compares with it elsewhere.")
             one = {"name": a.name, "ask": a.ask, "type": a.type, "start": None if a.start == a.empty and a.empty else a.start}
             if a in self.who:
                 one["start"], one["type"] = "", "text"
