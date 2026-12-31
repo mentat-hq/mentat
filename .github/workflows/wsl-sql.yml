@@ -4,7 +4,7 @@ name: WSL SQL
 # that code changes, or by hand. It can't show a company's domain or rules.
 on:
   pull_request:
-    paths: ["src/mentat/erg/winsql.*", "src/mentat/erg/odbc.*", "src/mentat/erg/wincheck.py", "src/mentat/erg/sqlserver.py", "tests/winsql_check.*", ".github/workflows/wsl-sql.yml"]
+    paths: ["src/mentat/erg/winsql.*", "src/mentat/erg/odbc.*", "src/mentat/erg/wincheck.py", "src/mentat/erg/sqlserver.py", "src/mentat/erg/inputs.py", "src/mentat/erg/readonly.py", "tests/winsql_check.*", ".github/workflows/wsl-sql.yml"]
   workflow_dispatch:
 
 concurrency:

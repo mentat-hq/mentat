@@ -51,11 +51,13 @@ sys.exit({code})
 
 def test_rows_and_who_read_them(monkeypatch, tmp_path):
     seen = []
-    table = _read(monkeypatch, tmp_path, **TWO, say=seen.append)
+    table = _read(monkeypatch, tmp_path, "SELECT a, b FROM lots WHERE lot IN (@lots)", **TWO, say=seen.append, inputs={"lots": ["L1", ""]})
     assert table.file.read_text() == '"a","b"""\n1,"x""y"\n,\n2,""\n' and table.file.stat().st_mode & 0o777 == 0o600
     assert (table.account, table.rows, table.writes, table.columns, seen) == ("CORP\\ana", 3, False, {"a": "int", 'b"': "nvarchar(9)"}, [3])
     options, asked, go = (tmp_path / "bin" / "told").read_text().splitlines()
-    assert "lots" not in options and [base64.b64decode(x).decode() for x in asked.split()][:3] + [asked.split()[5]] == ["sql01", "Factory", "SELECT a, b FROM lots", "bm8="] and go == "go"
+    asked = [base64.b64decode(x).decode() for x in asked.split(" ")]
+    assert "lots" not in options and asked[:2] == ["sql01", "Factory"] and go == "go"
+    assert asked[4:] == ["no", "EXEC sys.sp_executesql @p0, @p1, @lots#1 = @p2, @lots#2 = @p3", "SELECT a, b FROM lots WHERE lot IN (@lots#1, @lots#2)", "@lots#1 varchar(8000), @lots#2 varchar(8000)", "L1", ""]
 
 
 def test_one_missing_value_alone_is_still_a_row(monkeypatch, tmp_path):

@@ -39,9 +39,9 @@ def refused(name, kind, words, where, sql="SELECT 1 a", **options):
     say(type(said) is kind and words in str(said), name, f"{time.monotonic() - start:.0f} s, {type(said).__name__}: {said}")
 
 
-def rows(where, sql):
+def rows(where, sql, **inputs):
     start = time.monotonic()
-    table = winsql.read(where, sql, TO, unproven=True)
+    table = winsql.read(where, sql, TO, unproven=True, inputs=inputs)
     took = time.monotonic() - start
     with TO.open(newline="", encoding="utf-8") as f:
         return table, list(csv.reader(f))[1:], f"{took:.1f} s, {TO.stat().st_size / 1e6:.0f} MB"
@@ -59,6 +59,11 @@ def real(server, account):
     table, got, took = rows(where, f"SELECT {', '.join(f'{sql} c{i}' for i, sql in enumerate(ODD))} FROM (SELECT 1 x UNION ALL SELECT 2) t")
     say(table.account.lower() == account.lower(), "the database reports the Windows user", table.account)
     say(got == [list(ODD.values())] * 2, "odd values", f"{took} {[(a, b) for a, b in zip(got[0], ODD.values()) if a != b]}")
+    odd, days = "x'; DROP TABLE lots--{0}", [datetime.date(1901, 2, 1), datetime.date(1901, 12, 31)]
+    _, got, took = rows(where, "SELECT @odd a, @wide b, @moment c, @x d, COUNT(*) e, MIN(made) f, MAX(made) g, @stmt h, @params i, @p0 j FROM lots WHERE made BETWEEN @from AND @to AND id NOT IN (@ids)",
+                        odd=odd, wide="晶\"😀", moment=datetime.datetime(2026, 2, 1, 9, 5), x=5.2, stmt="SELECT 99 z", params="", p0="p", ids=list(range(1, 1991)), **{"from": days[0], "to": days[1]})
+    _, [[want]], _ = rows(where, "SELECT COUNT(*) n FROM lots WHERE made BETWEEN '19010201' AND '19011231' AND id > 1990")
+    say(int(want) > 3000 and got == [[odd, "晶\"😀", "2026-02-01 09:05:00", "5.2", want, *map(str, days), "SELECT 99 z", "", "p"]], "inputs arrive as they are", f"{took} {got} {want}")
     _, [want], _ = rows(where, """SELECT COUNT_BIG(*) a, SUM(CAST(big AS decimal(38,0))) b, SUM(CAST(id AS decimal(10,0)) * dose) c, SUM(CAST(DATEDIFF(day, '1900-01-01', made) AS bigint)) d,
         SUM(CAST(DATALENGTH(note) AS bigint)) e, SUM(CAST(ok AS bigint)) f, COUNT(note) g, COUNT(yield) h FROM lots""")
     _, got, took = rows(where, "SELECT id, big, dose, yield, made, stamp, shift, ISNULL(note, '?none') note, ok FROM lots")

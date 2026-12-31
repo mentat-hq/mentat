@@ -152,6 +152,10 @@ def test_a_real_server(tmp_path):
     mark = e.value.fingerprint
     table = sqlserver.read(found.address, found.user, password, "SELECT 'a'+CHAR(9) t, NULL n, REPLICATE(CAST('y' AS varchar(max)), 9000) m, CAST(0.1 AS real) r, '%s' [100%]", to, certificate=mark)
     assert table.rows == 1 and list(csv.reader(to.open(newline="")))[1] == ["a\t", "", "y" * 9000, "0.1", "%s"]
+    odd, day, moment = "x'; DROP TABLE lots--%s", datetime.date(2026, 2, 1), datetime.datetime(2026, 2, 1, 9, 5)
+    sqlserver.read(found.address, found.user, password, "SELECT @odd a, @wide b, @day c, @moment d, @n e, @x f, @stmt + @params + @P1 g FROM sys.databases WHERE name IN (@names) AND name NOT IN (@others)", to, certificate=mark,
+                   inputs={"odd": odd, "wide": "晶😀", "day": day, "moment": moment, "n": 2**40, "x": 5.2, "stmt": "SELECT 99 z", "params": "", "P1": "p", "names": ["master", "tempdb"], "others": ["tempdb"] * 1980})
+    assert list(csv.reader(to.open(newline="")))[1:] == [[odd, "晶😀", "2026-02-01", "2026-02-01 09:05:00", str(2**40), "5.2", "SELECT 99 zp"]]
     for sql, secret, words in (("SELECT x FROM dbo.nope", password, "no table dbo.nope"), ("SELECT nope FROM sys.objects", password, "no column nope"), ("SELECT 1 a", "wrong", "refuses this")):
         with pytest.raises(ReadError, match=words):
             sqlserver.read(found.address, found.user, secret, sql, to, certificate=mark)

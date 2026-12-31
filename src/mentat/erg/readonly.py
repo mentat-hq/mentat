@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterator
 
 # One piece of a query at a time, from left to right, as the server takes it apart. Comments in comments need counting, so they aren't here.
 _PIECE = re.compile(r"""(?s)(?P<closed>'(?:[^']|'')*'|"(?:[^"]|"")*"|\[(?:[^\]]|\]\])*\])|(?P<space>\s+|--[^\r\n]*)|(?P<word>(?:[A-Za-z_@#]|[^\x00-\x7f\s])(?:[A-Za-z0-9_@#$]|[^\x00-\x7f\s])*)"""
@@ -53,9 +54,9 @@ class ReadError(RuntimeError):
     """What went wrong, in words for the person."""
 
 
-def _words(sql: str) -> list[str]:
-    """The query's words and marks, without comments. A sign stays for each text and number, and [] for each name in brackets or quotes."""
-    out, i = [], 0
+def pieces(sql: str) -> Iterator[tuple[int, int, str]]:
+    """The query's words and marks, without comments, and where each begins and ends. A sign stays for each text and number, and [] for each name in brackets or quotes."""
+    i = 0
     if _ODD.search(sql):
         raise ReadError("The query holds an invisible character that mentat can't read. Type it again instead of pasting it.")
     while i < len(sql):
@@ -73,9 +74,8 @@ def _words(sql: str) -> list[str]:
         if m["mark"] and m["mark"] in "'\"[":
             raise ReadError("A quote or bracket in the query isn't closed.")
         if not m["space"]:
-            out.append(m[0].lower() if m["word"] or m["mark"] else "[]" if m[0][0] in '["' else "?")
+            yield i, m.end(), m[0].lower() if m["word"] or m["mark"] else "[]" if m[0][0] in '["' else "?"
         i = m.end()
-    return out
 
 
 def _calls(words: list[str]) -> None:
@@ -111,7 +111,7 @@ def _calls(words: list[str]) -> None:
 def one(sql: str) -> str:
     """The query, if it is one SELECT and nothing else."""
     sql = sql.strip().lstrip(";").rstrip("; \t\r\n")
-    words = _words(sql)
+    words = [word for *_, word in pieces(sql)]
     if next((w for w in words if w != "("), "") not in ("select", "with"):
         raise ReadError("mentat only reads: the query has to start with SELECT or WITH.")
     depth, selects = 0, int(words[0] == "(")
