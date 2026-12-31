@@ -14,7 +14,7 @@ Groups with under 5 points are listed, but the headline doesn't rest on them whe
 
 Wild readings, over 5 spreads from the median of their group (the spread comes from the median too, and from the logarithms where a long tail is usual), stay in, but no reading then counts for more than 3 spreads. Each p is the larger one of that test and of the same test on ranks, and the answer says where the wild ones are and what p is with every reading in full. Groups under 20 readings are left as they are.
 
-In a column with over 53 different values, a placeholder such as -999 or 9999 counts as empty in every chart, with a note, if it comes back and lies farther from the other values than those lie from each other.
+In a column with over 53 different values, a placeholder such as -999 or 9999 counts as empty in every chart, with a note, if it comes back and lies farther from the other values than those lie from each other. If other readings lie even farther out, only a negative one among positive readings counts, and only if it comes more often than the readings close to it. Columns that name things (`lot_id`, `run_no`) are left alone.
 
 `bench/erg/compare_check.py` measures it on made-up files: false alarms have to stay near the 5% that p < 0.05 promises.
 

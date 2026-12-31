@@ -118,7 +118,7 @@ def test_agree_keeps_the_larger_p_and_no_gap_that_goes_the_other_way():
     one, other = stats.welch({"a": (30, 1.0, 1.0), "b": (30, 2.0, 1.0)}), stats.welch({"a": (30, 5.0, 1.0), "b": (30, 4.0, 1.0)})
     one.agree(other)
     assert one.pair("a", "b").p == 1.0
-    assert missing.coded("-999", "4") and not missing.coded("-998", "4")
+    assert -999 in missing.possible("-999", "4") and -999 not in missing.possible("-998", "4")
 
 
 def test_two_tests_that_disagree_find_nothing():
