@@ -14,6 +14,13 @@ HARMLESS = OPENS - {"concatenate", "sort"} | {"newcolumn", "newscript", "setname
                                               "label", "color", "marker", "markers", "colors", "setlabelcolumns", "columnname", "ncols", "nrows", "print", "movedselectedcolumns", "runscript"}
 JOIN_WORDS = {"with", "select", "selectwith", "bymatchingcolumns", "includenonmatches", "dropmultiples", "preservemaintableorder", "outputtable", "outputtablename",
               "mergesamenamecolumns", "copyformula", "suppressformulaevaluation", "invisible", "private", "matchflag"}
+OUTPUT = {"outputtable", "outputtablename", "linktooriginaldatatable", "linked", "invisible", "private"}  # options that change nothing in the new table
+FILTERS = {"datafilter", "localdatafilter", "addfilter", "match", "where"}  # messages that can choose the rows of a filter
+
+
+def _counts(node: Node) -> bool:
+    """Whether it makes a column the frequency or weight of all that comes later."""
+    return node.calls("preselectrole", "setpreselectrole") and any(p.key not in ("x", "y", "norole") for p in node.parts)
 
 
 class Steps(Reader):
@@ -44,7 +51,15 @@ class Steps(Reader):
 
     def _forget(self, node: Node) -> None:
         super()._forget(node)
+        if any(n.calls("where") for n in node.all()) and any(n.kind == "send" and n.parts[-1].key in FILTERS for n in node.all()):
+            self._chosen(node)
+        if any(_counts(n) for n in node.all()):  # from here on it holds for every chart and summary
+            self.spoiled |= {(name, "") for name in self.found.tables}
         for one in node.all():
+            if one.kind == "call" and one.key in self.names:  # a function of the script's own can do anything to what it gets
+                for p in one.parts:
+                    if p.kind == "name" and isinstance(self.names.get(p.key), (Tab, Col)):
+                        self._spoil(p, "setvalues")
             if one.kind == "unread" or one.calls(*OPENS) or one.kind == "name" and one.key in OPENS:  # JMP works on with a table that isn't known here
                 self.lost = True
             if one.calls("newcolumn") and one.parts and one.parts[0].kind == "text":
@@ -83,6 +98,17 @@ class Steps(Reader):
     def sound(self, tab: Tab) -> None:
         if (tab.name, "") in self.spoiled:
             raise No(f"the script changed the table {tab.name} before this in a way that wasn't read")
+
+    def _chosen(self, node: Node, tab: Tab | None = None) -> None:
+        """A filter that starts with some rows only selects them, or takes the others out of every chart, also those before it. That has to be asked."""
+        self.leave(f"Which rows should the charts and tables show? All of them count now, and the script sets a filter: {self.script.source(node, 100)}", True, ("table", tab.name) if tab else None)
+
+    def _known(self, parts: list[Node], known: set[str], what: str) -> None:
+        """Refuses an option of a table step that isn't known: it may change the rows."""
+        for p in parts:
+            word = (p.parts[0].key if p.kind == "apply" else p.key).replace("-", "")  # Name( "Non-stacked columns" )( ... )
+            if p.kind != "nothing" and (p.kind not in ("name", "call", "apply") or word not in known) and not (p.kind == "text" and key(p.said) in ("invisible", "private")):
+                raise No(f"mentat doesn't know {self.script.source(p, 60)} in {what}")
 
     def _call_include(self, node: Node, parts: list[Node]) -> object:
         super()._call_include(node, parts)
@@ -238,9 +264,18 @@ class Steps(Reader):
             if titles := [c["title"] for c in self.found.charts.values() if c["table"] == old]:
                 self.leave(f"The rows of {old} change after these are drawn: {', '.join(titles)}. Should they show the rows as they were?", ask=True)
 
-    def derived(self, tab: Tab, title: str, how: str) -> Tab:
-        """A new table made from this one, whose columns it knows."""
+    def whole(self, tab: Tab) -> None:
+        """Before a new table takes the rows of this one."""
         self.sound(tab)
+        if tab.excluded:
+            raise No(f"JMP keeps the rows that it excludes in {tab.name}, and whether the new table gets them isn't known")
+
+    def derived(self, tab: Tab, title: str, how: str, grouped: bool = False) -> Tab:
+        """A new table made from this one, whose columns it knows."""
+        if grouped:  # a summary passes over excluded rows
+            self.sound(tab)
+        else:
+            self.whole(tab)
         self.hang(tab.name)
         new = self._table(title or f"{tab.name} {how}", {"table": tab.name})
         self.spoiled |= {(new.name, c) for t, c in self.spoiled if t == tab.name}
@@ -274,6 +309,8 @@ class Steps(Reader):
         if key(name) in self.cols[tab.name]:
             raise No(f"the script writes over the column {name}")
         made = Col(tab, name)
+        if any(_counts(p) for p in parts[1:]):
+            raise No("mentat can't count rows by the numbers of a column")
         for p in parts[1:]:
             if p.calls("formula", "setformula", "seteachvalue") and p.parts:
                 self._formula(made, p.parts[0])
@@ -449,13 +486,13 @@ class Steps(Reader):
                     made.append((f"{said}({c.said})", [STATS[p.key], self.column(tab, c)]))
             elif p.calls("n", "quantiles", "range", "cv", "nmissing", "variance", "%oftotal", "stderr", "interquartilerange"):
                 self.leave(f"In the summary of {tab.name}: {self.script.source(p, 80)}")
-            elif not (p.calls("outputtable", "outputtablename", "linktooriginaldatatable") or p.kind in ("name", "send", "nothing")):
-                raise No(f"mentat doesn't know {self.script.source(p, 60)} in a summary")
+            elif not (p.calls("freq", "weight") and [key(c.said) for c in p.parts] == ["none"] or p.calls("statisticscolumnnameformat") and p.parts and key(self.plain(p.parts[0])) in ("column", "stat(column)")):
+                self._known([p], OUTPUT | {"n"}, "a summary")
         if not by:
             raise No("mentat's groups need a column")
         naming = next((key(self.plain(p.parts[0])) for p in parts if p.calls("statisticscolumnnameformat") and p.parts), "")
         source = tab.name
-        new = self.derived(tab, self._output(parts), f"by {by[0][1]}")
+        new = self.derived(tab, self._output(parts), f"by {by[0][1]}", grouped=True)
         for said, short in by:
             self.cols[new.name][key(said)] = short
             if kind := self.kinds.get((source, short)):
@@ -479,14 +516,15 @@ class Steps(Reader):
                 raise No("mentat joins two tables by columns that match")
             mine.append(self.column(tab, p.parts[0]))
             theirs.append(self.column(other, p.parts[1]))
-        if any(p.kind in ("name", "call") and p.key not in JOIN_WORDS or p.calls("dropmultiples") and 1 in self._ones(p) for p in parts):
+        self._known(parts, JOIN_WORDS, "a join")
+        if any(p.calls("dropmultiples") and 1 in self._ones(p) for p in parts):
             raise No("mentat has no such join")
         keep = next((self._ones(p) for p in parts if p.calls("includenonmatches")), (0, 0))
         if keep not in ((0, 0), (1, 0)):
             raise No("mentat keeps rows without a partner only from the first table")
         chosen = [c for p in parts if p.calls("selectwith") for c in p.parts]
         take = [self.column(other, c) for c in chosen]
-        self.sound(other)
+        self.whole(other)
         self.hang(other.name)
         source, new = tab.name, self.derived(tab, self._output(parts), f"with {other.name}")
         link = slug(f"{source} {other.name}", self.found.links)
@@ -507,6 +545,7 @@ class Steps(Reader):
         told = {p.key: p.parts for p in parts if p.kind == "call"}
         if not told.get("columns") or not told.get("sourcelabelcolumn") or not told.get("stackeddatacolumn") or "numberofseries" in told:
             raise No("mentat stacks columns only with a name for both new ones")
+        self._known(parts, OUTPUT | {"columns", "sourcelabelcolumn", "stackeddatacolumn", "nonstackedcolumns", "keep", "drop"}, "a stack")
         columns = [self.column(tab, c) for c in told["columns"]]
         name, value = self.plain(told["sourcelabelcolumn"][0]), self.plain(told["stackeddatacolumn"][0])
         new = self.derived(tab, self._output(parts), "stacked")
@@ -515,15 +554,17 @@ class Steps(Reader):
         return new
 
     def _table_concatenate(self, tab: Tab, message: Node, parts: list[Node]) -> object:
-        others = [self.table(p) for p in parts if p.kind in ("name", "call") and p.key not in ("appendtofirsttable", "invisible", "createsourcecolumn") and not p.calls("outputtable")]
+        own = OUTPUT | {"appendtofirsttable", "createsourcecolumn"}
+        self._known([p for p in parts if p.kind not in ("name", "call") and not (p.kind == "text" and key(p.said) in own)], own, "this step")
+        others = [self.table(p) for p in parts if p.kind in ("name", "call") and p.key not in own]
         if not others:
             raise No("which table it adds isn't known")
-        here = any(p.kind == "name" and p.key == "appendtofirsttable" for p in parts)
+        here = any("appendtofirsttable" in (p.key, key(p.said)) and self._ones(p) != (0,) for p in parts)
         if here:
             self.away(tab)
         new = tab if here else self.derived(tab, self._output(parts), "and more")
         for other in others:
-            self.sound(other)
+            self.whole(other)
             self.hang(other.name)
             self.step(new, {"step": "append", "with": other.name})
         return new
@@ -560,16 +601,19 @@ class Steps(Reader):
         self._rows(tab, False, "The script deletes these rows")
 
     def _table_exclude(self, tab: Tab, message: Node, parts: list[Node]) -> None:
-        if parts and self._ones(message) != (1,):
+        if parts and self._ones(message) != (1,) or not parts and tab.excluded:  # without a 1 it brings back those that are excluded
             raise No("mentat can't bring excluded rows back")
         self._rows(tab, False, "The script excludes these rows")
+        self._excluded(tab)
     _table_hideandexclude = _table_exclude
 
+    def _excluded(self, tab: Tab) -> None:
+        before, tab.excluded = tab.excluded, True
+        self.undo.append(lambda: setattr(tab, "excluded", before))
+
     def _table_subset(self, tab: Tab, message: Node, parts: list[Node]) -> object:
-        for p in parts:
-            if not p.calls("outputtable", "outputtablename", "selectedrows", "columns", "allcolumns", "linktooriginaldatatable", "selectedcolumnsonly", "selectedcolumns") and p.kind == "call":
-                raise No(f"mentat doesn't know {self.script.source(p, 60)} in a subset")
-        chosen = not any(p.kind == "name" and p.key == "allrows" or p.calls("selectedrows") and self._ones(p) == (0,) for p in parts)
+        self._known(parts, OUTPUT | {"selectedrows", "allrows", "columns", "allcolumns", "selectedcolumnsonly", "selectedcolumns", "suppressformulaevaluation"}, "a subset")
+        chosen = not any(p.key == "allrows" and self._ones(p) != (0,) or p.calls("selectedrows") and self._ones(p) == (0,) for p in parts)
         if chosen and not tab.marked:
             raise No("which rows are selected isn't known")
         marked, new = tab.marked, self.derived(tab, self._output(parts), "part")
@@ -588,7 +632,10 @@ class Steps(Reader):
                                           "as": {"number": "range", "time": "dates"}.get(self.kinds.get((tab.name, short), ""), "pick")})
         self.hang(tab.name)
         if any(p.calls("where") for p in message.all()):
-            self.leave(f"What the filter starts with: {self.script.source(message, 100)}")
+            self._chosen(message, tab)
+            if any(p.calls("include") for p in message.all()):
+                self._excluded(tab)
+        tab.marked = None  # a filter selects rows itself
         return LOOK
 
     # ---- messages to a column ----

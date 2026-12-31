@@ -6,7 +6,7 @@ from .jslbase import LOOK, No, Tab, slug
 from .jslsteps import Steps
 
 LOOKS = {"sendtoreport", "size", "showcontrolpanel", "showlegend", "fittowindow", "legend", "invisible", "position", "jitter", "roworder", "nlegend", "showpoints",
-         "framesize", "automaticrecalc", "summarystatistic", "barstyle", "label", "points", "x", "y", "variables", "elements", "freq", "cause", "column", "quantiles",
+         "framesize", "automaticrecalc", "summarystatistic", "barstyle", "label", "points", "x", "y", "variables", "elements", "cause", "column", "quantiles",
          "smoothness", "side", "boxplottype", "horizontallayout", "vertical", "moments", "moremoments", "summarystatistics", "histogram", "outlierboxplot", "stack"}
 # What an element of Graph Builder becomes
 SHAPES = {"bar": "bar", "points": "scatter", "line": "line", "boxplot": "compare", "histogram": "histogram"}
@@ -42,6 +42,8 @@ class Charts(Steps):
         kind, parts, before = node.key, node.parts, len(self.found.charts)
         if any(p.calls("where") for q in parts if "datafilter" in q.key for p in q.all()):
             raise No("which rows its own filter leaves isn't known")
+        if any(p.calls("freq", "frequency", "weight") and not (kind == "paretoplot" and p.key == "freq" and p in parts) for p in node.all()):
+            raise No("mentat's charts can't count a row more than once, or by a weight")
         role = lambda name, box=parts: [c for p in box if p.calls(name) for c in p.parts if c.kind != "call" or c.calls("column")]
         fit = lambda *names: [self.column(tab, c) for name in names for c in role(name)]
         rows = next((self.where(tab, p.parts[0]) for p in parts if p.calls("where") and p.parts), [])
@@ -52,6 +54,9 @@ class Charts(Steps):
             cause, freq = fit("cause", "y"), fit("freq")
             made = [{"chart": "bar", "x": c, **({"y": freq[0], "stat": "sum"} if freq else {})} for c in cause]
             self.leave("The order of a Pareto plot, largest first, and its line of running percent")
+            for p in parts:
+                if p.calls("x"):
+                    self.leave(f"In {node.said}: {self.script.source(p, 80)}")
         elif kind == "distribution":
             for p in parts:
                 if p.calls("continuousdistribution", "nominaldistribution", "y", "column", "columns"):
@@ -69,7 +74,7 @@ class Charts(Steps):
         if not made:
             raise No("which columns it draws isn't known")
         for p in parts:
-            if p.kind in ("call", "name") and p.key not in LOOKS and p.key not in ("where", "continuousdistribution", "nominaldistribution", "columns"):
+            if p.kind in ("call", "name") and p.key not in LOOKS and p.key not in ("where", "continuousdistribution", "nominaldistribution", "columns", "freq"):
                 self.leave(f"In {node.said}: {self.script.source(p, 80)}")
         title = self._title(node)
         for d in made:
@@ -118,7 +123,10 @@ class Charts(Steps):
             if e is not shape:
                 self.leave(f"In the same graph: {self.script.source(Node(e.kind, e.said, [], e.start, e.start + len(e.said)), 40)}")
         kind, kinds = SHAPES[shape.key], self.kinds
-        stat = next((s.parts[0].said.lower() for s in shape.parts if s.calls("summarystatistic") and s.parts), "mean")
+        told = next((s.parts[0].said.lower() for s in shape.parts if s.calls("summarystatistic") and s.parts), "")
+        if kind == "scatter" and told not in ("", "none"):
+            raise No(f"mentat's points are the rows, not their {told}")
+        stat = told or "mean"
         text = lambda c: kinds.get((tab.name, c)) == "category"
         if kind == "bar" and x and y and text(y[0]) and not text(x[0]):  # lying bars
             x, y = y, x
