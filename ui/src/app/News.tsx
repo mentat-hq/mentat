@@ -68,6 +68,7 @@ const Box = (p: { its: News; done: Done }): JSX.Element => {
   const news = createMemo(() => nowOf(its)), fresh = createMemo(() => freshOf(news())), rows = createMemo(() => rowsOf(its)), group = (id: string): Note[] => groupOf(news(), id);
   const later = (): boolean => news().later === true;
   const note = (): Note | undefined => fresh().find((n) => n.topic === chosen());
+  const heading = (): string => (later() && !all() ? GROUPS[chosen()]?.name ?? `mentat ${news().version}` : "");
   /** The web page of what shows, in the same place as this version's. */
   const page = (): string => (all() || viewed() ? its.page.replace(/[^/]+\/$/, all() ? "" : viewed() + "/") : its.page);
   const [listed, setListed] = createSignal(false), [copied, setCopied] = createSignal("");  // listed: the list, in a narrow window
@@ -159,7 +160,7 @@ const Box = (p: { its: News; done: Done }): JSX.Element => {
       small={<Show when={!all()}>{!viewed() && its.since ? <span class={{ "nw-day": later() }}>since {its.since}{later() ? " · " : ""}</span> : <>{news().version}<span class={{ "nw-day": later() }}> · {day(news().date, "long")}</span>{later() ? " · " : ""}</>}<Show when={later()}><Later /></Show></Show>} />
     <div class="nw-main" ref={(el) => { main = el; }}>
       <Show when={all()}><Versions its={past} take={openAt} more={More} /></Show>
-      <Show when={note()} fallback={<><Show when={later() && GROUPS[chosen()]}>{(g) => <div class="nw-text"><h3>{g().name}</h3><Update done={p.done} /></div>}</Show><For each={shown()}>{(line) => <div class="nw-line"><span><Words of={line.words} /></span>
+      <Show when={note()} fallback={<><Show when={heading()}>{(h) => <div class="nw-text"><h3>{h()}</h3><Update done={p.done} /></div>}</Show><For each={shown()}>{(line) => <div class="nw-line"><span><Words of={line.words} /></span>
         <Show when={later() ? undefined : placeOf(line.of)}>{(at) => <button class="dl-ib nw-ib" data-tip={"Open " + at().name} aria-label={"Open " + at().name} onClick={() => { if (line.of) open(line.of, at()); }}><Icon name={at().icon} /></button>}</Show></div>}</For></>}>
         {(n) => <div class="nw-text"><h3><Words of={n().title} /></h3>
           <Show when={later()}><Update done={p.done} /></Show>
@@ -182,7 +183,7 @@ const Ahead = (p: { version: string; done: Done }): JSX.Element => {
     let here = true;
     void ask<News>({ type: "news", out: p.version }).then((its) => {
       if (!here) return;
-      if (!its.why) { setOpened(its.opened); choose(rowsOf(its)[0] ?? ""); }
+      if (!its.why) { setOpened(its.opened); choose(rowsOf(its).find((id) => id !== ALL) ?? ""); }
       setGot(its); flush();
     });
     return () => { here = false; };
