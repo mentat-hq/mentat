@@ -27,7 +27,6 @@ _WAIT, _IDLE, _LAST, _MOST = 20, 600, 60, 64  # seconds to connect, without a by
 _TAKES = ("github.com", "github-cloud.githubusercontent.com", "objects.githubusercontent.com", "huggingface.co", "proxy.golang.org", "sum.golang.org",
           "registry.npmjs.org", "registry.yarnpkg.com", "plugins.gradle.org")
 _NAMES = 500  # hosts to count
-_KEYS = ("100.100.100.200", "fd00:ec2::254")  # a cloud computer gives out its keys there, and on link-local addresses
 
 
 class Refused(ValueError):
@@ -38,9 +37,12 @@ def packages(host: str) -> bool:
     return any(host == p or p.startswith(".") and host.endswith(p) for p in PACKAGES)
 
 
-def allowed(host: str, port: int, trusted: list[str] | None) -> bool:
+def allowed(host: str, port: int, trusted: list[str] | None, plain: bool = False) -> bool:
     """A site that names one repository opens its host: the proxy can't see more than the host. None: only places that packages
-    come from and that nobody can send something to, for a chat that has read something from outside."""
+    come from and that nobody can send something to, for a chat that has read something from outside. `plain`: unencrypted http, never on 443 or 22. What goes
+    through a tunnel to 443 isn't looked at."""
+    if plain and port in (22, 443):
+        return False
     if trusted is None:
         return packages(host) and host not in _TAKES and not host.startswith("cas-server.") and port == 443
     if packages(host):
@@ -104,9 +106,8 @@ def _connect(host: str, port: int, far: bool = False) -> socket.socket:
         return s
     problem: OSError | None = None
     for *_, address in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
-        ip = ipaddress.ip_address(address[0].partition("%")[0])
-        ip = getattr(ip, "ipv4_mapped", None) or ip
-        if ip.is_link_local or ip.is_unspecified or ip.is_multicast or str(ip) in _KEYS or packages(host) and not ip.is_global:
+        ip = sites._plain_ip(address[0])
+        if ip.is_link_local or ip.is_unspecified or ip.is_multicast or str(ip) in sites._KEYS or packages(host) and not ip.is_global:
             continue
         try:
             if far and ip.is_loopback:
@@ -203,7 +204,9 @@ class Gate:
             first, *lines = head.split("\r\n")
             host, port, line = _target(first)
             name = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
-            if name not in self.let and not allowed(host, port, self.trusted()):
+            if line and port in (22, 443):
+                raise Refused(f"mentat: {host} gets no plain http on port {port}: use https")
+            if name not in self.let and not allowed(host, port, self.trusted(), bool(line)):
                 self._count(self.refused, name, 1)
                 if name in self.refused:
                     self.fresh[name] = None
@@ -215,7 +218,7 @@ class Gate:
             with self.lock:
                 if name in self.let:
                     self.held.add(server)
-                elif not allowed(host, port, self.trusted()):  # the command ended meanwhile
+                elif not allowed(host, port, self.trusted(), bool(line)):  # the command ended meanwhile
                     server.close()
                     raise OSError("it is closed again")
         except (OSError, ValueError) as e:  # ValueError: a name or an answer that can't be read

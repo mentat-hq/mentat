@@ -32,6 +32,7 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 import engine_facts  # noqa: E402
 import outside  # noqa: E402
+import scratch  # noqa: E402
 from steps import StepLog  # noqa: E402
 from tasks import ALL_TASKS, BASE, HINGE, PR_TASKS, SMOKE, TASKS  # noqa: E402
 
@@ -679,7 +680,7 @@ def main() -> int:
         engine = engine_facts.facts(name, model, Path(a.harness))
     out = Path(a.out or HERE / "results" / f"{a.agent}-{(model or 'default').replace(':', '_')}-{time.strftime('%Y%m%d-%H%M')}")
     out.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix="mentat-bench-"))
+    work = Path(tempfile.mkdtemp(prefix="mentat-bench-kept-", dir=scratch.base())) if a.keep else scratch.folder("mentat-bench-run-")
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=a.harness, capture_output=True, text=True).stdout.strip()
     meta = {"agent": a.agent, "model": model, "harness": head, "commit": head, "base": BASE, "orchestrator": not a.no_orchestrator,
             "engine": engine, "conductor": a.conductor or model, "switches": switches,

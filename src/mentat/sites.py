@@ -31,7 +31,9 @@ _NO_OWNER = {"api", "login", "logout", "site", "sites", "orgs", "users", "groups
              "marketplace", "topics", "sessions", "user", "projects", "-", "datasets", "spaces", "models", "papers", "docs", "join", "new", "graphql", "v1", "v2", "snippets", "gists", "uploads"}
 _HOST = re.compile(r"(?=.{1,253}$)(?!-)[a-z0-9_-]{1,63}(\.(?!-)[a-z0-9_-]{1,63})*")
 _NAME = re.compile(r"[\w.+ -]+")
-_USUAL = {"http": 80, "https": 443, "ssh": 22, "git": 9418}
+_USUAL = {"http": 80, "https": 443, "ssh": 22, "git+ssh": 22, "git": 9418}
+_KEYS = ("100.100.100.200", "fd00:ec2::254", "fd00:ec2::23", "fd20:ce::254")  # a cloud computer gives out its keys there, and on link-local addresses
+_V4_IN_V6 = (b"\x00" * 12, b"\x00" * 8 + b"\xff\xff\x00\x00", b"\x00\x64\xff\x9b" + b"\x00" * 8)  # IPv4-compatible, translated, NAT64
 
 
 def read(text: str) -> tuple[str, int | None, list[str]]:
@@ -39,6 +41,8 @@ def read(text: str) -> tuple[str, int | None, list[str]]:
     text = text.strip()
     if any(ord(c) < 33 and c != " " for c in text) or "\\" in text:
         raise ValueError("it has characters that no address has")
+    if ip := _ip(text):
+        return str(ip), None, []
     if m := re.fullmatch(r"(?:[\w.-]+@)?([\w.-]+):(?!//)(?!-?\d+(?:/|$))(.+)", text):
         host, port, path = m[1], 22, m[2]
     else:
@@ -53,9 +57,10 @@ def read(text: str) -> tuple[str, int | None, list[str]]:
     names = [unquote(x) for x in path.split("/") if x]
     if host == "ssh.dev.azure.com" and names[:1] == ["v3"]:
         host, names = "dev.azure.com", names[1:]
-    if ".." in names or "." in names or not (_HOST.fullmatch(host) or _ip(host)):
+    ip = _ip(host)
+    if ".." in names or "." in names or not (_HOST.fullmatch(host) or ip):
         raise ValueError("it isn't a site's name")
-    return host, port, names
+    return str(ip) if ip else host, port, names
 
 
 def _ip(host: str):
@@ -65,15 +70,27 @@ def _ip(host: str):
         return None
 
 
+def _plain_ip(ip):
+    """The address without a zone id, or the IPv4 address carried inside an IPv6 form."""
+    ip = ipaddress.ip_address(str(ip).partition("%")[0])
+    if ip.version == 6:
+        if v4 := ip.ipv4_mapped or ip.sixtofour:
+            return v4
+        if ip.packed[:12] in _V4_IN_V6 and not (ip.is_loopback or ip.is_unspecified):
+            return ipaddress.IPv4Address(ip.packed[12:])
+    return ip
+
+
 def check(text: str) -> str:
     """The site as it is saved. ValueError with the reason when it can't be one."""
     host, port, names = read(text)
     ip = _ip(host)
-    if host == "localhost" or host.endswith(".localhost") or ip and (ip.is_loopback or ip.is_unspecified):
+    plain = _plain_ip(ip) if ip else None
+    if host == "localhost" or host.endswith(".localhost") or plain and (plain.is_loopback or plain.is_unspecified):
         raise ValueError("this computer needs no trust")
-    if ip and ip.is_link_local or host in ("metadata.google.internal", "100.100.100.200"):
+    if plain and (plain.is_link_local or str(plain) in _KEYS) or host == "metadata.google.internal":
         raise ValueError("a cloud computer gives out its keys there")
-    if not ip and re.fullmatch(r"[\d.]+|0x[\da-f.x]+", host):
+    if not ip and re.fullmatch(r"(?:(?:\d+|0x[\da-f]*)(?:\.|$))+", host):
         raise ValueError("it isn't a site's name")
     if _OPEN.fullmatch(host):
         raise ValueError(f"anyone can receive data at {host}, so it asks each time")
@@ -115,10 +132,15 @@ def covers(site: str, address: str) -> bool:
     """Whether this address is on the site. A site without a port covers https and ssh, not http, which anyone on the way can read."""
     try:
         want, want_port, within = read(site)
-        host, port, names = read(address if "://" in address else "https://" + address)
+        addr = address.strip()
+        full = addr if "://" in addr else "https://" + addr
+        host, port, names = read(full)
+        scheme = urlsplit(full).scheme
     except ValueError:
         return False
-    if host != want or not (port == want_port or want_port is None and port in (None, 22, 443)):
+    if scheme == "http" and port in (22, 443):  # `check` adds the 22 of an ssh address by itself
+        return False
+    if host != want or not (port == want_port if want_port is not None else scheme == "https" and port == 443 or scheme in ("ssh", "git+ssh") and port in (22, 443)):
         return False
     if host in SHARED:
         try:
