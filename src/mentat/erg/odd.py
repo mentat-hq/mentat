@@ -51,9 +51,10 @@ def most(far: dict[str, int], sizes: dict[str, int]) -> str:
     return g if chance * len(sizes) < 0.05 else ""
 
 
-def ranks(source: str, rows: int, ask: Callable) -> str:
+def ranks(source: str, ask: Callable) -> str:
     """`source` with each reading's place in the order of all of them, where a wild one is only the next. In a large file the place
     is one of about STEPS, told from some of the rows: sorting all of them takes gigabytes."""
+    rows = ask(f"SELECT count(y) n FROM {source}")[0][0]["n"]  # those that a filter leaves, not all of the file
     if rows <= SORTED:
         return f"(SELECT x, CASE WHEN y IS NOT NULL THEN rank() OVER (ORDER BY y) + (count(*) OVER (PARTITION BY y) - 1) / 2 END::DOUBLE AS y, g, h, i FROM {source})"
     ends = ask(f"SELECT quantile_disc(y::DOUBLE, [{', '.join(str(i / STEPS) for i in range(1, STEPS))}]) e FROM {source} WHERE y IS NOT NULL AND hash(i) % {max(1, rows // SAMPLE)} = 0")[0][0]["e"] or []

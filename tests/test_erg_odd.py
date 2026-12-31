@@ -133,6 +133,7 @@ def large(rows, ask, monkeypatch, **d):
     """The same comparison once as in a small file and once in the way of one with millions of rows."""
     small = ask(rows, **d)
     monkeypatch.setattr(odd, "SORTED", 100)
+    monkeypatch.setattr(odd, "SAMPLE", 1000)
     monkeypatch.setattr(chart, "MOMENTS", 100)
     return small, ask(rows, **d)
 
@@ -156,10 +157,29 @@ def test_millions_of_different_times_are_not_each_kept_in_memory(ask, monkeypatc
     assert big.text() == small.text() and small.same == " within the same hour"
 
 
-def test_places_in_a_large_file_keep_the_order(ask, tmp_path, duckdb):
+def test_places_in_a_large_file_keep_the_order(monkeypatch, duckdb):
     source = "(SELECT NULL x, y, 'a' g, NULL h, row_number() OVER () i FROM (VALUES (3), (1), (1), (1), (900), (NULL), (2)) t(y))"
     query = lambda sql: duck.query(sql)
-    sql = odd.ranks(source, 5_000_000, query)
+    exact = duck.query(f"SELECT y FROM {odd.ranks(source, query)} ORDER BY y NULLS LAST")[0]
+    monkeypatch.setattr(odd, "SORTED", 3)
+    sql = odd.ranks(source, query)
     got = duck.query(f"SELECT y FROM {sql} ORDER BY y NULLS LAST")[0]
-    exact = duck.query(f"SELECT y FROM {odd.ranks(source, 7, query)} ORDER BY y NULLS LAST")[0]
     assert exact[-1]["y"] is None and got[-1]["y"] is None and [r["y"] for r in got[:-1]] == sorted(r["y"] for r in got[:-1])
+
+
+def test_a_few_rows_of_a_large_file_are_ranked_exactly(ask, monkeypatch):
+    rows = [r | {"part": "rare" if i % 40 < 2 else "usual"} for i, r in enumerate(tools(6, 4000, -3))]
+    for i in range(0, 4000, 400):
+        rows[i]["y"] += 60
+    small = ask(rows, where=[["part", "=", "rare"]])
+    monkeypatch.setattr(odd, "SORTED", 1000)
+    monkeypatch.setattr(odd, "SAMPLE", 20)
+    assert ask(rows, where=[["part", "=", "rare"]]).text() == small.text() and "wild reading" in small.text()
+
+
+def test_shared_times_of_a_large_file_are_counted_and_not_estimated(ask, monkeypatch):
+    rows = [{"tool": f"T{i % 2}", "y": r["y"], "made": f"2026-01-01 {i // 2 // 60:02d}:{i // 2 % 60:02d}:00"} for i, r in enumerate(tools(7, 2000))]
+    small = ask(rows, x="made")
+    monkeypatch.setattr(chart, "MOMENTS", 100)
+    monkeypatch.setattr(chart, "PART", 4)
+    assert ask(rows, x="made").text() == small.text() and "all 2,000 readings" in small.text()

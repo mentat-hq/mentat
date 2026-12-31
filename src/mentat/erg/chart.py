@@ -150,7 +150,7 @@ def _compare(d: dict, table: data.Table, ask: Callable, read: str = "") -> Answe
     given, asked, d = d, d.get("unit"), d | ({"unit": held.by} if held.by and d.get("x") and points.person(d["x"]) else {})
     parts, by = [f"CAST({duck.name(c)} AS VARCHAR)" for c in held.by], " and ".join(held.by)
     source = _rows(d, table, h=f"CASE WHEN {' OR '.join(f'{p} IS NULL' for p in parts)} THEN uuid()::VARCHAR ELSE [{', '.join(parts)}]::VARCHAR END") if parts else _rows(d, table)
-    kept, far, thin_far = odd.wild(source, ask) if not read else (odd.ranks(source, table.rows, ask) if read == "ranks" else source, {}, [])
+    kept, far, thin_far = odd.wild(source, ask) if not read else (odd.ranks(source, ask) if read == "ranks" else source, {}, [])
     point = f"(SELECT g, h, avg(y)::DOUBLE y FROM {kept} WHERE y IS NOT NULL GROUP BY 1, 2)" if parts else kept
     every = _rows(d, table, h=f"[{', '.join(parts)}]") if parts else source
     left, rows = ask([f"SELECT count(*) FILTER (y IS NULL) y, count(*) FILTER (y IS NOT NULL AND g = '(empty)') g, count(*) FILTER (y IS NOT NULL AND {' AND '.join(f'h[{i}] IS NULL' for i in range(1, len(parts) + 1)) or 'false'}) h FROM {every};", f"""SELECT * FROM
@@ -236,9 +236,12 @@ def _over(d: dict, table: data.Table, ask: Callable, source: str, held: bool, gr
     cut = {g: f"date_trunc('{g}', x)" if g else "x" for g in grains}
     mine = f"{source} WHERE y IS NOT NULL AND x IS NOT NULL AND g IN ({', '.join(map(duck.text, names))})"
     every = ask(f"SELECT count(*) n FROM {source} WHERE y IS NOT NULL AND g IN ({', '.join(map(duck.text, names))})")[0][0]["n"]
-    part = {g: PART if not g and table.columns[x].different > MOMENTS else 1 for g in cut}
-    shared = {r["grain"]: r for r in ask(" UNION ALL ".join(f"""SELECT '{g}' grain, count(*) * {part[g]} places, coalesce(sum(n), 0)::BIGINT * {part[g]} n FROM
-      (SELECT count(*) n FROM {mine}{f' AND hash(x) % {PART} = 0' if part[g] > 1 else ''} GROUP BY {at} HAVING count(DISTINCT g) = {len(names)})""" for g, at in cut.items()))[0]}
+    part = {g: PART if not g and min(every, table.columns[x].different) > MOMENTS else 1 for g in cut}
+
+    def places(g: str, of: int) -> str:
+        return f"""SELECT '{g}' grain, count(*) * {of} places, coalesce(sum(n), 0)::BIGINT * {of} n FROM
+          (SELECT count(*) n FROM {mine}{f' AND hash(x) % {of} = 0' if of > 1 else ''} GROUP BY {cut[g]} HAVING count(DISTINCT g) = {len(names)})"""
+    shared = {r["grain"]: r for r in ask(" UNION ALL ".join(places(g, part[g]) for g in cut))[0]}
     fits = [g for g in cut if shared[g]["places"] > 1 and 2 * shared[g]["n"] >= every]
     grain = next((g for g in fits if (g == fits[0] or shared[g]["places"] >= stats.FEW) and not (held and _spans(mine, cut[g], ask))), None)  # two months say less than thirty lots
     if fits and grain is None:  # center and edge of one wafer are no two wafers, and a lot that ran for ten days is no ten lots
@@ -259,6 +262,8 @@ def _over(d: dict, table: data.Table, ask: Callable, source: str, held: bool, gr
         most = max((r for r in shared.values() if r["places"] > 1), key=lambda r: r["n"], default={"n": 0, "grain": None})
         some = f"Only {'about ' if part.get(most['grain'], 1) > 1 else ''}{most['n']:,} of {every:,} readings have a value of {x} that all groups share" if grain is None and most["n"] else f"The groups don't share values of {x}" if grain is None else f"They share too many values of {x}"
         return None, f"{some}, so all {'points' if held else 'readings'} were compared at once" + (": if all of them drift over time, part of a difference can come from that." if timed else "."), ""
+    if part[grain] > 1:  # few enough to count them all
+        shared[grain] = ask(places(grain, 1))[0][0]
     level = timed or points.level(x)  # days and lots have a level of their own; shifts come back and mean the same each time
     cells = ask(f"""SELECT g, p, count(*) n, avg(y)::DOUBLE m, coalesce(var_samp(y), 0)::DOUBLE v FROM (SELECT g, {cut[grain]} p, {'avg(y)' if held else 'y'}::DOUBLE y FROM {mine}{' GROUP BY 1, 2, h' if held else ''})
       GROUP BY 1, 2 QUALIFY count(*) OVER (PARTITION BY p) = {len(names)} ORDER BY p, g""")[0]
