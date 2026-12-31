@@ -209,19 +209,13 @@ def test_what_is_not_read_is_listed_and_nothing_is_guessed_from_it():
 
 
 @pytest.mark.parametrize(("define", "use"), [
-    ('f = Function( {}, sql = sql || " WHERE nm > 5" );', 'f();'),
-    ('f = Expr( sql = sql || " WHERE nm > 5" );', 'f;'),
     ('f = Expr( sql = sql || " WHERE nm > 5" );', 'Eval( Name Expr( f ) );'),
     ('f = {Expr( sql = sql || " WHERE nm > 5" )};', 'Eval( f[1] );'),
-    ('g = Function( {}, sql = sql || " WHERE nm > 5" ); f = Function( {}, g() );', 'f();'),
-    ('f = Function( {}, sql = sql || " WHERE nm > 5" ); h = f;', 'h();'),
     ('f = Function( {}, sql = sql || " WHERE nm > 5" );', 'Apply( f, {1} );'),
     ('f = Function( {}, sql = sql || " WHERE nm > 5"; "a" );', 'y = "b" || f();'),
     ('::f = Function( {}, sql = sql || " WHERE nm > 5" );', '::f();'),
-    ('Name( "f" ) = Function( {}, sql = sql || " WHERE nm > 5" );', 'f();'),
     ('f = Function( {}, {Default Local}, ::sql = sql || " WHERE nm > 5" );', 'f();'),
     ('f = Expr( sql = sql || " WHERE nm > 5" );', 'x = Eval Insert( "^f^" );'),
-    ('f = Function( {}, sql = sql || " WHERE nm > 5" );', 'New Window( "x", Button Box( "b", f() ) );'),
     ('f = Function( {}, sql = sql || " WHERE nm > 5"; conn );', 'dt = Open Database( f(), sql, "Readings" );')])
 def test_a_function_or_expr_that_can_change_a_query_is_not_passed_over(define, use):
     query = 'sql = "SELECT lot, nm FROM readings";\n'
@@ -229,6 +223,56 @@ def test_a_function_or_expr_that_can_change_a_query_is_not_passed_over(define, u
     for script in (SIGN + query + define + "\n" + use + tail, SIGN + define + "\n" + query + use + tail):
         found = read(script)
         assert found.tables["readings"]["from"]["sql"] == ["{?}"] and found.open
+
+
+LONGER = 'sql = sql || " WHERE nm > 5"'
+
+
+@pytest.mark.parametrize(("define", "use", "longer"), [
+    (f"f = Function( {{}}, {LONGER} );", "f();", 1), (f"f = Expr( {LONGER} );", "f;", 1), (f"f = Expr( {LONGER} );", "Eval( f );", 1), (f"f = Function( {{}}, {LONGER} );", "New Window( \"x\", Button Box( \"b\", f() ) );", 0),
+    (f"f = Function( {{}}, {LONGER} );", "New Window( \"x\", <<Modal, Button Box( \"b\", f() ) );", 1), (f"g = Function( {{}}, {LONGER} ); f = Function( {{}}, g() );", "f();", 1),
+    (f"f = Function( {{}}, {LONGER} ); h = f;", "h();", 1), (f"f = Function( {{}}, {LONGER} ); h = f;", "k = 1;", 0),
+    (f"f = Function( {{}}, {{sql}}, {LONGER} );", "f();", 0), (f"f = Function( {{}}, {{Default Local}}, {LONGER} );", "f();", 0), ("f = Function( {sql}, sql = \"x\" );", "f( 1 );", 0),
+    ("f = Function( {a, b}, {c}, c = a || \" WHERE nm > \"; c || b );", "sql = f( sql, \"5\" );", 1), ("f = Function( {a}, Return( a || \" WHERE nm > 5\" ) );", "sql = f( sql );", 1)])
+def test_a_function_is_read_where_it_is_called(define, use, longer):
+    for script in ('sql = "SELECT lot, nm FROM readings";' + define, define + 'sql = "SELECT lot, nm FROM readings";'):
+        found = read(SIGN + script + use + 'dt = Open Database( conn, sql, "Readings" );')
+        assert found.tables["readings"]["from"]["sql"] == ["SELECT lot, nm FROM readings" + " WHERE nm > 5" * longer] and not found.unread
+
+
+@pytest.mark.parametrize("define", [
+    f"g = Function( {{}}, {LONGER} ); f = Function( {{}}, {{Default Local}}, sql = \"x\"; Apply( g, {{}} ) );", f"f = Function( {{}}, {LONGER}; f() );", f"f = Function( {{a = 1}}, {LONGER} );",
+    f"f = Function( {{a}}, {LONGER} );", f"If( z, f = Function( {{}}, {LONGER} ) );", f"f = Function( {{}}, If( z, {LONGER} ) );"])
+def test_a_function_that_is_not_followed_makes_what_it_changes_unknown(define):
+    found = read(SIGN + 'sql = "SELECT lot FROM r";' + define + 'f(); dt = Open Database( conn, sql, "R" );')
+    assert found.unread and any("{?}" in line for line in found.tables["r"]["from"]["sql"])
+
+
+def test_a_menu_whose_buttons_call_the_scripts_own_functions():
+    said = (SIGN + 'runA = Expr( dt = Open Database( conn, "SELECT a FROM t", "A" ); dt << Distribution( Column( :a ) ) ); runB = Function( {what}, {dt}, dt = Open Database( conn, "SELECT b FROM " || what, "B" ) );'
+            'New Window( "Fab", Button Box( "One", runA ), Button Box( "Two", runB( "u" ) ), Button Box( "Close", w << Close Window ) );')
+    menu = read(said)
+    assert [b["name"] for b in menu.menu] == ["One", "Two"] and not menu.unread
+    one, two = (read(said, press=b["press"]) for b in menu.menu)
+    assert list(one.tables) == ["a"] and len(one.charts) == 1 and two.tables["b"]["from"]["sql"] == ["SELECT b FROM u"] and not (one.unread or two.unread or two.left_out)
+
+
+PICK = 'New Window( "Fab", HOW rb = BOX( {"Yield", "Trend", "None"} ), Button Box( "OK", c = rb << GET ) ); '
+
+
+@pytest.mark.parametrize(("box", "get", "a", "b"), [("Radio Box", "Get", "1", "2"), ("Combo Box", "Get Selected", '"Yield"', '"Trend"')])
+@pytest.mark.parametrize("how", ["If( c == A, a = Open( \"a.csv\" ), c == B, b = Open( \"b.csv\" ) );", "Match( c, A, a = Open( \"a.csv\" ), B, b = Open( \"b.csv\" ) );"])
+def test_a_menu_to_pick_from(box, get, a, b, how):
+    said = (PICK.replace("HOW", "<<Modal,").replace("BOX", box).replace("GET", get) + how.replace("c == A", f"c == {a}").replace("c == B", f"c == {b}").replace("A,", f"{a},").replace(" B,", f" {b},"))
+    menu = read(said)
+    assert [m["name"] for m in menu.menu] == ["Yield", "Trend", "None"] and not (menu.tables or menu.unread)
+    assert [list(read(said, press=m["press"]).tables) for m in menu.menu] == [["a"], ["b"], []] and not read(said, press=menu.menu[0]["press"]).left_out
+
+
+@pytest.mark.parametrize("how", ['If( c == "Yield", a = Open( "a.csv" ) );', 'If( c == "Yield", x = 1, c == "Trend", x = 2 );', 'If( c == "Yield", a = Open( "a.csv" ), z == 2, b = Open( "b.csv" ) );'])
+def test_a_choice_that_is_no_menu(how):
+    found = read(PICK.replace("HOW", "<<Modal,").replace("BOX", "Combo Box").replace("GET", "Get Selected") + how)
+    assert not found.menu and len(found.unread) == 1
 
 
 def test_a_function_whose_grammar_is_not_known_can_still_change_a_query():

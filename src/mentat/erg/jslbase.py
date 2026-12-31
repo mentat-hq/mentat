@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from . import address
@@ -11,6 +12,7 @@ from .scrub import _is_key, _plain
 
 DAY = 86400
 LONGEST = 200_000  # letters of a text that a script puts together
+MOST_FOLLOWED = 200_000  # words and signs of its own functions that are read where they are called
 MOST_WORK = 500_000  # words and signs of its own functions looked at to follow a script
 QUIET = {"namesdefaulttohere", "show", "print", "write", "wait", "clearlog", "clearglobals", "clearsymbols", "deletesymbols", "caption", "beep",
          "spacerbox", "picturebox"}
@@ -38,6 +40,7 @@ class Found:
     limits: dict[str, dict] = field(default_factory=dict)  # by table and column: low, high, target
     charts: dict[str, dict] = field(default_factory=dict)
     menu: list[dict] = field(default_factory=list)  # buttons that each start an analysis: name, and the `file` of another script or `press`, for go()
+    picked: bool = False  # what comes after a choice from the menu can't be told without one
     sources: dict[str, dict] = field(default_factory=dict)  # by table, what the script says of its database: kind, dsn, server, database, warehouse, ...
     sign_in: dict[str, dict] = field(default_factory=dict)  # by table, who signs in: `name`, or `asked`, the question. Never a part of the analysis
     left_out: list[str] = field(default_factory=list)  # understood, but a mentat file has no place for it
@@ -84,6 +87,23 @@ class In:
     start: object = ""
     choices: list[str] = field(default_factory=list)
     empty: str = ""
+    box: str = ""  # its kind, as in ASKING
+    place: int = 0  # where it starts in the script
+
+
+@dataclass(frozen=True)
+class Pick:
+    """The number of the choice that a person takes, from 1 on."""
+    asked: In
+
+
+@dataclass(eq=False)
+class Kept:
+    """What the script keeps to run later: a Function with the names it takes and those of its own, or an Expr."""
+    body: Node
+    takes: list[str] | None = None  # None: an Expr
+    own: set[str] = field(default_factory=set)
+    all_own: bool = False  # {Default Local}
 
 
 @dataclass(frozen=True)
@@ -150,7 +170,9 @@ class Reader:
         self.signs: list[In] = []  # what a person fills in only to sign in
         self.who: list[In] = []  # who that is
         self.odd: list[In] = []  # days that the script writes in another way than 2026-01-31
-        self.press: tuple[int, ...] = ()
+        self.press: tuple = ()  # the start of each pressed button, and for a choice that is taken the start of its box and its number
+        self.following: list[Kept] = []
+        self.followed = 0
         self.pressing = False  # one of those is being read
         self.later: list[tuple[list[Node], bool]] = []  # by window that doesn't wait, its buttons, and whether a pressed one opened it: nobody can press one before the script is through
         self.part, self.undo = False, []
@@ -158,7 +180,7 @@ class Reader:
         self.at = 0  # the line of the statement that is read
         self.hint = ""  # the variable that gets the value: a name for a table without a title
 
-    def go(self, press: tuple[int, ...] = ()) -> Found:
+    def go(self, press: tuple = ()) -> Found:
         """`press`: which buttons of a menu are pressed, as `menu` names them. Without it the analyses that a menu starts stand only there."""
         self.press = press
         for node in self.script.statements:
@@ -177,10 +199,15 @@ class Reader:
         if node.kind == "nothing":
             return
         line, self.at = self.at, self.script.line(node)
-        self._runs(node)
+        self._learn(node)
+        call = self._follows(node)
+        if not call and not (node.kind == "sign" and node.said == "=" and (node.parts[1].calls("function", "expr") or node.parts[1].kind == "name" and isinstance(self.names.get(node.parts[1].key), Kept))):  # to keep it runs nothing
+            self._runs(node)
         outside, self.part, before, self.undo = self.part, False, self.undo, []
         try:
-            if isinstance(self.value(node), Only) and not (node.kind == "sign" and node.said in ("=", "||=")):
+            if call:
+                self._follow(node, *call)
+            elif isinstance(self.value(node), Only) and not (node.kind == "sign" and node.said in ("=", "||=")):
                 raise No("which way it goes is only known when the script runs")
             self.found.understood += 1
             self.found.partly += self.part
@@ -194,7 +221,7 @@ class Reader:
 
     def skip(self, node: Node, why: str) -> None:
         self._forget(node)
-        self._runs(node)
+        self._runs(node, True)
         self.found.unread.append({"line": self.script.line(node), "text": self.script.source(node), "why": why, "statements": _size(node)})
 
     def _forget(self, node: Node) -> None:
@@ -216,10 +243,10 @@ class Reader:
                 out |= set(self.script.loose(one)[1])
         return out
 
-    def _named(self, node: Node) -> set[str]:
-        """The variables and functions that it names, without ::."""
+    def _named(self, node: Node, buttons: bool = True) -> set[str]:
+        """The variables and functions that it names, without ::. Without `buttons`: not those in the scripts of its buttons."""
         out: set[str] = set()
-        for one in node.all():
+        for one in node.all() if buttons else _pruned(node):
             if one.kind in ("name", "call") or one.kind == "column" and one.parts:  # here:f is a name too
                 out.add(one.key.lstrip(":"))
             elif one.kind == "text" and "^" in one.said:  # Eval Insert( "^f()^" )
@@ -228,8 +255,8 @@ class Reader:
                 out |= self.script.loose(one)[0]
         return out
 
-    def _runs(self, node: Node) -> None:
-        """A function or an expression of the script's own that this names can run now, and all that it changes isn't known any more."""
+    def _learn(self, node: Node) -> None:
+        """The functions and expressions of the script's own that it makes."""
         for one in node.all():
             if one.kind == "unread":
                 words, sets = self.script.loose(one)
@@ -240,9 +267,76 @@ class Reader:
                 for n in one.parts[0].all():
                     if n.kind == "name" or n.kind == "column" and n.parts:
                         self.own.setdefault(n.key.lstrip(":"), {})[id(one)] = one.parts[1]
+
+    def _follows(self, node: Node) -> tuple[Node | None, Kept, list[Node]] | None:
+        """For f( a, b ), x = f( a ), an Expr's name or Eval( it ), as a statement: what gets the value, what runs, and with what. None where that isn't sure."""
+        to, call = node.parts if node.kind == "sign" and node.said == "=" and node.parts[0].kind == "name" else (None, node)
+        if call.calls("eval") and len(call.parts) == 1 and call.parts[0].kind == "name":
+            call = call.parts[0]
+        kept = self.names.get(call.key) if call.kind in ("name", "call") else None
+        if not isinstance(kept, Kept) or (kept.takes is None) != (call.kind == "name") or kept.takes is not None and len(kept.takes) != len(call.parts):
+            return None
+        if kept in self.following or len(self.following) >= 20 or any(self._named(p) & self.own.keys() for p in call.parts):
+            return None
+        self.followed += self.script.size(kept.body)
+        return (to, kept, call.parts) if self.followed <= MOST_FOLLOWED else None
+
+    def _follow(self, node: Node, to: Node | None, kept: Kept, given: list[Node]) -> None:
+        """Reads what the script keeps where it runs. Its own names mean nothing outside of it, and those outside keep what they had."""
+        body = kept.body.parts if kept.body.kind == "block" else [kept.body]
+        own = kept.own | set(kept.takes or ())
+        if kept.all_own:
+            own |= {n.key for one in kept.body.all() if one.kind == "sign" and one.said in ("=", "||=", "+=", "-=", "*=", "/=") for n in one.parts[0].all() if n.kind == "name" and not n.key.startswith("::")}
+        values = dict(zip(kept.takes or (), (self._given(p) for p in given), strict=True))
+        before = {name: self.names[name] for name in own if name in self.names}
+        self.names |= {name: Gap(name) for name in kept.own} | values
+        self.following.append(kept)
+        try:
+            for one in body[:-1] if to else body:
+                self.run(one)
+            if to:
+                last = body[-1].parts[0] if body[-1].calls("return") and len(body[-1].parts) == 1 else body[-1]
+                self.run(Node("sign", "=", [to, last], last.start, last.end))
+                value = self.names.get(to.key, Gap(to.said))
+        finally:
+            self.following.pop()
+            changed = self._changed(self._named(kept.body)) if own else set()  # by another function, which means the name outside
+            for name in own:
+                self.names.pop(name, None)
+                if name in changed:
+                    self.names[name] = Gap(name)
+                elif name in before:
+                    self.names[name] = before[name]
+        if to:
+            self.names[to.key] = value
+
+    def _given(self, node: Node) -> object:
+        try:
+            return self.value(node) if node.kind != "column" else Gap(node.said)  # a column's name alone means its value in one row
+        except No:
+            return Gap(self.script.source(node, 80))
+
+    def _changed(self, names: set[str]) -> set[str]:
+        """All that these functions of the script can set, with those that they call."""
+        out, left, seen = set(), [n for n in names if n in self.own], set()
+        while left:
+            if (name := left.pop()) not in seen:
+                seen.add(name)
+                for number, body in self.own[name].items():
+                    if number not in self.inside:
+                        self.inside[number] = self._named(body)
+                    left += [n for n in self.inside[number] if n in self.own]
+                    out |= self._sets(body)
+                    self.work += self.script.size(body)
+                if self.work > MOST_WORK:
+                    raise JslError("The script runs its own functions too often for mentat to follow.")
+        return out
+
+    def _runs(self, node: Node, buttons: bool = False) -> None:
+        """A function or an expression of the script's own that this names can run now, and all that it changes isn't known any more. What a button does comes later."""
         if not self.own:
             return
-        left, seen = [n for n in self._named(node) if n in self.own], set()
+        left, seen = [n for n in self._named(node, buttons) if n in self.own], set()
         while left:
             if (name := left.pop()) in seen:
                 continue
@@ -298,6 +392,8 @@ class Reader:
             return float(said) if re.search(r"[.eE]", said) else int(said)
         if node.kind == "name":
             if node.key in self.names:
+                if isinstance(self.names[node.key], Kept) and self.names[node.key].takes is None:
+                    raise No("what it does is only known when the script runs")
                 return self.names[node.key]
             if node.key in QUIET | {"stop", "throw"}:
                 return None
@@ -397,6 +493,17 @@ class Reader:
     def unknown(self, name: str) -> No:
         return No("mentat doesn't know this command" if name not in MANY else "what it does is only known when the script runs")
 
+    def _call_expr(self, node: Node, parts: list[Node]) -> object:
+        if len(parts) != 1:
+            raise self.unknown("expr")
+        return Kept(parts[0])
+
+    def _call_function(self, node: Node, parts: list[Node]) -> object:
+        own = parts[1].parts if len(parts) > 2 and parts[1].kind == "list" else []
+        if len(parts) != 2 + bool(len(parts) > 2 and parts[1].kind == "list") or parts[0].kind != "list" or any(p.kind != "name" for p in parts[0].parts + own):
+            raise self.unknown("function")  # one with a start value for what it takes, for example
+        return Kept(parts[-1], [p.key for p in parts[0].parts], {p.key for p in own if p.key != "defaultlocal"}, any(p.key == "defaultlocal" for p in own))
+
     def _call_today(self, node: Node, parts: list[Node]) -> object:
         return Day(0)
 
@@ -443,12 +550,50 @@ class Reader:
 
     def _call_if(self, node: Node, parts: list[Node]) -> object:
         """Only where the answer is known: a table with rows, a window that wasn't cancelled, two plain values."""
+        if self._pick(node, parts):
+            return None
         for i in range(0, len(parts) - 1, 2):
             if (piece := self._choice(parts[i], parts[i + 1:])) is not None:
                 return piece
             if self.true(parts[i]):
                 return self._do(parts[i + 1])
         return self._do(parts[-1]) if len(parts) % 2 else None
+
+    def _call_match(self, node: Node, parts: list[Node]) -> object:
+        """Match( choice, 1, a, 2, b, c ) is If( choice == 1, a, choice == 2, b, c )."""
+        if len(parts) < 3:
+            raise self.unknown("if")
+        tests = [Node("sign", "==", [parts[0], p], p.start, p.end) if i % 2 == 0 and i + 2 < len(parts) else p for i, p in enumerate(parts[1:])]
+        return self._call_if(node, tests)
+
+    def _pick(self, node: Node, parts: list[Node]) -> bool:
+        """If( choice == 1, Include( "a.jsl" ), choice == 2, ... ) on a radio or combo box is a menu, if it tells its choices apart and they start something."""
+        told, asked = set(), None
+        for test in parts[:len(parts) - len(parts) % 2:2]:
+            if test.kind != "sign" or test.said != "==":
+                return False
+            a, b = (self._given(p) for p in test.parts)
+            one, number = (a.asked, True) if isinstance(a, Pick) else (a, False)
+            if not isinstance(one, In) or one.box not in ("radiobox", "combobox") or one.type != "choice" or asked and one is not asked:
+                return False
+            asked = one
+            if type(b) is int and number and 0 < b <= len(one.choices):
+                told.add(b)
+            elif isinstance(b, str) and not number and b in one.choices:
+                told.add(one.choices.index(b) + 1)
+        if not asked or len(asked.choices) < 2 or len(told) < len(asked.choices) - 1 or not any(self._reach(Node("call", "Button Box", [test, does]))[3] for test, does in zip(parts[::2], parts[1::2], strict=False)):
+            return False
+        for i, choice in enumerate(asked.choices, 1):
+            if not any(b.get("press", ())[-1:] == ((asked.place, i),) for b in self.found.menu):
+                self.add(self.found.menu, {"name": choice, "press": (*self.press, (asked.place, i))})
+        self.found.picked = True
+        self._forget(node)
+        self._runs(node, True)
+        return True
+
+    def _which(self, asked: In) -> int:
+        """The number of the choice that is taken in this reading, or 0."""
+        return next((p[1] for p in self.press if isinstance(p, tuple) and p[0] == asked.place), 0)
 
     def _do(self, node: Node) -> object:
         if node.kind in ("text", "number", "name", "list") or node.kind == "sign" and node.said not in ("=", "||="):
@@ -479,6 +624,9 @@ class Reader:
 
     def _call_include(self, node: Node, parts: list[Node]) -> object:
         file = file_name(self.plain(parts[0] if parts else None))
+        if self.press and isinstance(self.press[-1], tuple) and not self.found.tables:  # a menu's choice that only starts another script
+            self.add(self.found.menu, {"name": self.found.title or file, "file": file})
+            return
         self.leave(f"What does {file} do? The script runs it first, and it can change what comes after.", ask=True)
 
     # ---- windows ----
@@ -646,7 +794,7 @@ class Reader:
         name = re.sub(r"_?(edit)?_?box$", "", name[:40])
         ask = label.strip(" :\n\0") or name or "Value"
         short = slug(ask, other="input")
-        asked = In(slug(short if len(short) <= 24 else name or short[:24], {a.name for a in self.asked} | {"now", "today"}, "input"), ask, kind)
+        asked = In(slug(short if len(short) <= 24 else name or short[:24], {a.name for a in self.asked} | {"now", "today"}, "input"), ask, kind, box=box.key, place=box.start)
         try:
             value = self.value(first) if first else ""
         except No:
@@ -845,6 +993,10 @@ class Reader:
         raise self.unknown(name)
 
     def _from_box(self, asked: In, name: str, parts: list[Node]) -> object:
+        if (at := self._which(asked)) and at <= len(asked.choices) and name in ("get", "gettext", "getselected"):
+            return at if name == "get" else asked.choices[at - 1]
+        if name == "get" and asked.box in ("radiobox", "combobox"):
+            return Pick(asked)
         if name in ("gettext", "getselected") or name == "get" and asked.type == "number":
             return asked
         if name in QUIET_SENT:
@@ -857,7 +1009,7 @@ class Reader:
             self.skip(button, "what it does is only known when the script runs")
         for a in self.asked:
             if a.name not in self.used:
-                if a in self.signs or _is_key(_plain(a.ask)):
+                if self._which(a) or a in self.signs or _is_key(_plain(a.ask)):
                     continue
                 self.found.left_out.append(f"The question {a.ask}: nothing that was read uses its answer")
                 continue
@@ -872,6 +1024,14 @@ class Reader:
                 if a.empty:
                     one["empty"] = a.empty
             self.found.inputs.append(one)
+
+
+def _pruned(node: Node) -> Iterator[Node]:
+    """All in it but what its buttons do."""
+    left = [node]
+    while left:
+        yield (one := left.pop())
+        left += one.parts[:1] if one.calls("buttonbox") else one.parts
 
 
 def _pure(node: Node) -> bool:
