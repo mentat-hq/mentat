@@ -8,7 +8,7 @@ import math
 from collections.abc import Callable
 
 from . import chart, data, duck
-from .control import FEW, NAMED, ROUGH, SPREADS, fits, named, source_of
+from .control import FEW, NAMED, ROUGH, SPREADS, fits, named, set_by_hand, source_of, typed
 
 D2 = (1.12838, 1.69257, 2.05875, 2.32593, 2.53441, 2.70436, 2.84720, 2.97003, 3.07751, 3.17287, 3.25846, 3.33598, 3.40676, 3.47183, 3.53198, 3.58788,
       3.64006, 3.68896, 3.73495, 3.77834, 3.81938, 3.85832, 3.89535, 3.93063)  # the mean range of 2, 3, ... 25 readings, in spreads
@@ -36,14 +36,19 @@ def _points(d: dict, table: data.Table) -> str:
 def limited(d: dict, table: data.Table, rows: list[dict]) -> str:
     """The subgroups of these groups, each with its own limits: v and w with v_low, v_high, w_mid, w_low, w_high."""
     mid, varies = _factors(d["within"])
-    known = ", ".join(f"({duck.text(r['g'])}, {r['m']!r}::DOUBLE, {r['sigma']!r}::DOUBLE)" for r in rows)
-    return (f"(SELECT g, x, v, n, w, m, m - {SPREADS} * s / sqrt(n) v_low, m + {SPREADS} * s / sqrt(n) v_high, CASE WHEN n > 1 THEN s * {mid} END w_mid, "
-            f"CASE WHEN n > 1 THEN greatest(0, s * ({mid} - {SPREADS} * {varies})) END w_low, CASE WHEN n > 1 THEN s * ({mid} + {SPREADS} * {varies}) END w_high "
+    known = ", ".join(f"({duck.text(r['g'])}, {r['m']!r}::DOUBLE, {r['sigma'] or 'NULL'}::DOUBLE)" for r in rows)
+    fixed = d.get("fixed") or {}
+    own = {"v_low": f"m - {SPREADS} * s / sqrt(n)", "v_high": f"m + {SPREADS} * s / sqrt(n)"} | {f"v_{k}": f"{fixed[k]!r}::DOUBLE" for k in ("low", "high") if k in fixed}
+    apart = {"w_mid": f"s * {mid}", "w_low": f"greatest(0, s * ({mid} - {SPREADS} * {varies}))", "w_high": f"s * ({mid} + {SPREADS} * {varies})"}
+    if "within" in fixed:
+        apart |= {"w_low": "0", "w_mid": "avg(w) OVER (PARTITION BY g)"} | {f"w_{k.replace('center', 'mid')}": f"{v!r}::DOUBLE" for k, v in fixed["within"].items()}
+    return (f"(SELECT g, x, v, n, w, m, {', '.join(f'{sql} {name}' for name, sql in own.items())}, {', '.join(f'CASE WHEN n > 1 THEN {sql} END {name}' for name, sql in apart.items())} "
             f"FROM {_points(d, table)} JOIN (VALUES {known}) known(g, m, s) USING (g))")
 
 
 def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
     y, x, group, within = d["y"], d["x"], d.get("group"), d["within"]
+    fixed = d.get("fixed") or {}
     left = fits(d, table, ask)
     points = _points(d, table)
     if within == "range" and (most := ask(f"SELECT max(n) n FROM {points}")[0][0]["n"] or 0) > MOST:
@@ -60,9 +65,13 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
         r["flat"] = bool(r["pairs"]) and r["sigma"] <= 1e-12 * r["size"]
         r["sigma"] = None if r["flat"] else r["sigma"]
         r["judged"], r["out"], r["out_within"] = bool(r["sigma"]) and r["pairs"] >= FEW, 0, 0
+        r["judged_within"] = r["judged"] or "within" in fixed and r["pairs"] > 0
         for f in ("low", "high", "mid", "within_low", "within_high"):
             r[f] = None
-    able = [r for r in rows if r["sigma"]]
+        if fixed and r["sigma"]:
+            r["low"], r["high"] = (r["m"] + side * SPREADS * r["sigma"] / math.sqrt(r["usual"]) for side in (-1, 1))
+        set_by_hand(r, fixed)
+    able = [r for r in rows if r["sigma"] or fixed]
     out = []
     if able:
         for one in ask(f"""SELECT g, n, any_value(v_low) low, any_value(v_high) high, any_value(w_mid) mid, any_value(w_low) within_low, any_value(w_high) within_high,
@@ -71,7 +80,7 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
             r.setdefault("sizes", []).append(one)
             if one["n"] == r["usual"]:  # for the table
                 r.update({f: one[f] for f in ("low", "high", "mid", "within_low", "within_high")})
-        for r in able:  # how far the means lie apart, against what the readings within tell. Without those outside, so that a single bad one doesn't count as all differing
+        for r in able if not fixed else []:  # how far the means lie apart, against what the readings within tell. Without those outside, so that a single bad one doesn't count as all differing
             steady = sum(one["steady"] for one in r["sizes"])
             r["apart"] = math.sqrt(sum(one["far"] for one in r["sizes"]) / (steady - 1)) / r["sigma"] if steady > 1 else None
     judged = [r for r in rows if r["judged"]]
@@ -79,12 +88,13 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
         lies = "UNION ALL ".join(f"SELECT g, x, '{of}' part, {c} v, n, {c} > {c}_high above, CASE WHEN {c} > {c}_high THEN {c}_high ELSE {c}_low END line FROM lim WHERE {c} < {c}_low OR {c} > {c}_high " for of, c in (("mean", "v"), ("within", "w")))
         out = ask(f"WITH lim AS {limited(d, table, judged)} SELECT g, CAST(x AS VARCHAR) place, part, v, n, above, line, count(*) OVER (PARTITION BY g, part) AS total FROM ({lies}) "
                   f"QUALIFY row_number() OVER (PARTITION BY g, part ORDER BY x) <= {NAMED} ORDER BY part, g, x")[0]
+        out = [o for o in out if o["part"] == "mean" or next(r for r in judged if r["g"] == o["g"])["judged_within"]]
     for o in out:
         next(r for r in judged if r["g"] == o["g"])["out" if o["part"] == "mean" else "out_within"] = o["total"]
     many, one = NAMES[within]
     found = chart.Answer(_head(d, rows, judged), [[group or "all", "subgroups", "readings", "center", "lower control limit", "upper control limit", "means outside", f"mean {one}", "its lower limit", "its upper limit", f"{many} outside"]] + [
         [r["g"] or "all", f"{r['k']:,}", f"{r['n']:,}", chart.num(r["m"]), chart.num(r["low"]), chart.num(r["high"]), f"{r['out']:,}" if r["judged"] else "",
-         chart.num(r["mid"]), chart.num(r["within_low"]) if r["within_low"] else "", chart.num(r["within_high"]), f"{r['out_within']:,}" if r["judged"] else ""] for r in rows])
+         chart.num(r["mid"]), chart.num(r["within_low"]) if r["within_low"] else "", chart.num(r["within_high"]), f"{r['out_within']:,}" if r["judged_within"] else ""] for r in rows])
     found.rows = rows
     found.more = [*_named([o for o in out if o["part"] == "within"], many, group, rows), *_named([o for o in out if o["part"] == "mean"], "means", group, rows), *_notes(d, table, rows, judged)]
     found.more += [f"Rows without {c} left out: {left[f]:,}." for f, c in (("y", y), ("x", x)) if left[f]]
@@ -103,14 +113,16 @@ def _head(d: dict, rows: list[dict], judged: list[dict]) -> str:
         flat = [r for r in rows if r["flat"]]
         return (f"All readings of {y} within each {d.get('per') or d['x']} are the same, so they give no control limits." if len(flat) == len(rows) else
                 f"There are too few subgroups of {y}{f' in any {group}' if group else ''} to tell whether one falls out: it takes {FEW} with two readings or more.")
-    k, pairs, out, beside = (sum(r[f] for r in judged) for f in ("k", "pairs", "out", "out_within"))
+    k, out, beside = (sum(r[f] for r in judged) for f in ("k", "out", "out_within"))
+    pairs = sum(r["pairs"] for r in judged if r["judged_within"])
     one = judged[0]
-    limits = "control limits" if group or one["least"] < one["most"] else f"control limits {chart.num(one['low'])} to {chart.num(one['high'])}"
+    limits = "control limits" if (group or one["least"] < one["most"]) and "fixed" not in d else f"{'typed ' * ('fixed' in d)}control limits {chart.num(one['low'])} to {chart.num(one['high'])}"
     inside = f"{chart.num(one['within_low'])} to {chart.num(one['within_high'])}" if not group and one["least"] == one["most"] else ""
     says = lambda n, of, what: f"{n:,} of {of:,} {what} {'lies' if n == 1 else 'lie'} outside" if n else f"all {of:,} {what} lie within"
     where = "" if not (group and out + beside) else ": " + ", ".join(
         f"{r['out'] + r['out_within']:,} in {chart.call(group, r['g'])}" for r in sorted(judged, key=lambda r: (-r["out"] - r["out_within"], r["g"]))[:6] if r["out"] + r["out_within"])
-    said = f"{says(out, k, f'means of {y}')} the {limits}, {'and' if bool(out) == bool(beside) else 'but'} {says(beside, pairs, many)} theirs{f', {inside}' if inside else ''}{where}."
+    ranges = f", {'and' if bool(out) == bool(beside) else 'but'} {says(beside, pairs, many)} theirs{f', {inside}' if inside else ''}" if pairs else ""
+    said = f"{says(out, k, f'means of {y}')} the {limits}{ranges}{where}."
     return said[0].upper() + said[1:]
 
 
@@ -123,7 +135,13 @@ def _notes(d: dict, table: data.Table, rows: list[dict], judged: list[dict]) -> 
     x, group, (many, one) = d["x"], d.get("group"), NAMES[d["within"]]
     of = lambda some: f" in {chart.call(group, *(r['g'] for r in some[:6]))}{f' and {len(some) - 6} more' if len(some) > 6 else ''}" if group else ""
     least, most = min(r["least"] for r in rows), max(r["most"] for r in rows)
-    said = [f"A subgroup is all readings with the same {d.get('per') or x}, {least:,}{f' to {most:,}' if most > least else ''} of them. The limits are {SPREADS} spreads to each side, and the spread comes from the {many} within the subgroups. "
+    said = [f"A subgroup is all readings with the same {d.get('per') or x}, {least:,}{f' to {most:,}' if most > least else ''} of them."]
+    order = [f"The subgroups stand in the order of the names of {x}, which need not be the order in time."] if table.columns[x].kind == "category" else []
+    if "fixed" in d:
+        given, few = "within" in d["fixed"], [r for r in rows if not r["judged_within"]]
+        said[0] += f" {typed(d, rows)}" + ("" if most == least else " They count for subgroups of every size.")
+        return said + order + ([] if given else [f"The limits of the {many} come from these readings."]) + ([f"The {many} aren't judged{of(few)}: that takes {FEW} subgroups with two readings or more that differ."] if few and not given else [])
+    said = [f"{said[0]} The limits are {SPREADS} spreads to each side, and the spread comes from the {many} within the subgroups. "
             f"They hold for means of that many readings, not for single ones, and tell whether the process is steady, not whether parts are good: only spec limits say that."]
     if any(r["out_within"] for r in rows):
         said.append(f"Look at the {many} first: the limits of the means are worked out from them.")
@@ -137,8 +155,7 @@ def _notes(d: dict, table: data.Table, rows: list[dict], judged: list[dict]) -> 
         said.append(f"The means lie closer together{of(close)} than the readings within a subgroup tell. Such a subgroup often mixes places or parts that always differ. The limits are too wide then, and hide what falls out.")
     if judged and not wide and not close:
         said.append(f"Even in a steady process about 3 of 1,000 means and up to 9 of 1,000 {many} fall outside by chance.")
-    if table.columns[x].kind == "category":
-        said.append(f"The subgroups stand in the order of the names of {x}, which need not be the order in time.")
+    said += order
     if rough := [r for r in judged if r["pairs"] < ROUGH]:
         said.append(f"Limits from fewer than {ROUGH} subgroups are rough{of(rough)}.")
     if group and (few := [r for r in rows if not r["judged"] and not r["flat"]]):

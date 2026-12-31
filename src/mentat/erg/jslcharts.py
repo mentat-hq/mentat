@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import re
 
+from . import spec
 from .jsl import Node, key
-from .jslbase import LOOK, No, Tab, slug
+from .jslbase import LOOK, Col, No, Tab, slug
 from .jslsteps import Steps
 
 LOOKS = {"sendtoreport", "size", "showcontrolpanel", "showlegend", "fittowindow", "legend", "invisible", "position", "jitter", "roworder", "nlegend", "showpoints",
@@ -18,6 +19,7 @@ NO_CHART = {"runchart", "fitmodel", "tabulate", "contingency", "chart", "overlay
             "principalcomponents", "hierarchicalcluster", "kmeanscluster", "discriminant", "nonlinear", "lifedistribution", "ternaryplot", "parallelplot", "treemap"}
 SHOWN = {"showcenterline", "showcontrollimits", "shadezones", "connectpoints", "showpoints", "needle"}  # what a control chart shows, which changes no number
 OF_CONTROL = {"samplesize", "groupsize", "ksigma", "rangespan", "samplelabel", "chartcol", "variables", "chart", "showtwoshewhartcharts"}  # _single() looks at them
+TYPED = {"lcl": "low", "avg": "center", "ucl": "high", "sigma": "sigma"}  # control limits that the script gives itself
 # What the label of a line says it is. UCL and LCL come from the readings themselves, so they are no limits of the file
 LIMITS = {"low": "lsl|lower spec|low spec|min spec|spec min", "high": "usl|upper spec|high spec|max spec|spec max", "target": "target"}
 
@@ -27,6 +29,7 @@ class Charts(Steps):
 
     def __init__(self, *args):
         super().__init__(*args)
+        self.typed: list[tuple[Tab, str, list[Node]]] = []  # the control limits that a column has, such as XBar( LCL( 45 ), UCL( 55 ) )
         self.drawn: list[dict] = []  # each line at a limit: table, column, which, value, whose, where, line
 
     def _drawn(self, node: Node, parts: list[Node]) -> object:
@@ -77,14 +80,20 @@ class Charts(Steps):
         elif kind == "bivariate":
             made = [{"chart": "scatter", "x": x, "y": y} for y in fit("y") for x in fit("x")]
         elif kind in ("controlchart", "controlchartbuilder"):
-            label, columns = self._subgroups(node, parts) or (None, [(c, "") for c in self._single(node, parts)])
-            if re.search(r'(?i)property\s*\(\s*"(?:control limits|sigma)"', self.script.text):
-                raise No("the script gives control limits of its own, and mentat works them out from the readings")
+            label, columns = self._subgroups(node, parts) or (None, [(c, "", own) for c, own in self._single(node, parts)])
+            if len(columns) > 1 and node.key == "controlchartbuilder" and any(own for *_, own in columns):
+                raise No("which of its columns the control limits are for isn't sure")
+            columns = [(c, within, self._fixed(own, self._of_column(tab, c), within)) for c, within, own in columns]
             if not (x := self.column(tab, label) if label else self.order(tab)):
                 raise No("which column puts the points of a control chart in order isn't known, and a mentat file keeps no order of rows")
-            if any(self.kinds.get((tab.name, self.column(tab, c))) == "category" for c, _ in columns):
+            if any(self.kinds.get((tab.name, self.column(tab, c))) == "category" for c, *_ in columns):
                 raise No("a control chart takes numbers, and one of its columns is a category")
-            made = [{"chart": "control", "x": x, "y": self.column(tab, c), **({"within": within} if label else {})} for c, within in columns]
+            made = [{"chart": "control", "x": x, "y": self.column(tab, c), **({"within": within} if label else {}), **({"fixed": fixed} if fixed else {})} for c, within, fixed in columns]
+            source = self.found.tables[tab.name]["from"]
+            while "table" in source:
+                source = self.found.tables[source["table"]]["from"]
+            if source.get("file", "").lower().endswith(".jmp") and not all("fixed" in d and ("within" in d["fixed"] or not label) for d in made):
+                self.leave("Control limits that a column of the JMP table may hold itself: mentat doesn't look for them and works the limits out from the readings")
             self.leave(f"All rows with the same {self._label(tab, x)} are one subgroup, wherever they stand" if label else f"The points of a control chart go by {self._label(tab, x)}, as the rows do in the script. Rows with the same {self._label(tab, x)} count as one point, their mean")
         else:  # Oneway, Variability Chart
             groups = fit("x")
@@ -119,48 +128,130 @@ class Charts(Steps):
                 self._lines(tab, node, p, made, rows)
         return LOOK
 
-    def _subgroups(self, node: Node, parts: list[Node]) -> tuple[Node, list[tuple[Node, str]]] | None:
-        """What tells the subgroups apart, and the columns with where each one's spread comes from. None for a chart of single readings."""
-        builder, labels, sizes, columns, both, odd = node.key == "controlchartbuilder", [], [], [], set(), None
+    def _col_setproperty(self, col: Col, message: Node, parts: list[Node]) -> None:
+        """Only control limits matter: any other property changes no number of a chart."""
+        try:
+            what = key(said).replace(" ", "") if parts and isinstance(said := self.value(parts[0]), str) else None
+        except No:
+            what = None
+        if what == "controllimits" or parts and parts[0].kind != "text" and what in ("sigma", None):  # with its name in a variable _of_column() counts one too many, and refuses
+            self.add(self.typed, (col.tab, col.name, [c for p in parts[1:] for c in (p.parts if p.kind == "list" else [p])]))
+
+    def _of_column(self, tab: Tab, node: Node) -> dict[str, list[Node]]:
+        """The control limits that the script gave this column before."""
+        said = len(re.findall(r'(?i)property\s*\(\s*"\s*(?:control\s*limits|sigma)\s*"', self.script.text))
+        if said != len(self.typed):  # in a new column, for a whole table, after the chart, or a sigma
+            raise No("the script gives control limits of its own in a way that mentat doesn't read")
+        short, names = self.column(tab, node), [self.key(name, tab.name) for _, name, _ in self.typed]
+        mine = [(at, own) for (at, _, own), name in zip(self.typed, names) if self.cols[tab.name].get(name) == short]
+        if len(mine) > 1 or mine and mine[0][0] is not tab or any((tab.name, name) in self.gone for name in names):
+            raise No("which of the script's own control limits count for this chart isn't sure")
+        given = mine[0][1] if mine else []
+        if any(c.key in TYPED for c in given):
+            raise No("the script gives control limits without the kind of chart they are for")
+        if len({c.key for c in given}) < len(given) or any(c.kind != "call" or not c.parts or any(p.key not in TYPED for p in c.parts) for c in given):
+            raise No("the script gives control limits of its own in a way that mentat doesn't read")
+        return {c.key: c.parts for c in given}
+
+    def _fixed(self, own: dict[str, list[Node]], column: dict[str, list[Node]], within: str) -> dict:
+        """Typed control limits as a mentat chart has them, from what each part of the chart says of its own, or its column."""
+        if own and column:
+            raise No("both the chart and its column have control limits of their own, and which JMP takes isn't known")
+        own = own or column
+        means = {"xbar"} if within else {"individualmeasurement"}
+        spread = {"range": "r", "sd": "s", "": "movingrange"}[within]
+        limits = {k: self._three(parts) for k, parts in own.items()}
+        if odd := limits.keys() - means - {spread}:
+            raise No(f"the script gives control limits for another kind of chart: {', '.join(sorted(odd))}")
+        limits = {k: v for k, v in limits.items() if v}
+        if not limits.keys() - {"movingrange"}:
+            return {}
+        fixed, beside = next((v for k, v in limits.items() if k in means), {}), limits.get(spread, {}) if within else {}
+        if not {"low", "high"} <= fixed.keys() or beside and not {"low", "high"} <= beside.keys():
+            raise No("the script gives only some of the control limits, and what JMP takes for the others isn't known")
+        fixed = fixed | ({"within": beside} if beside else {})
+        if wrong := spec.fixed_wrong(fixed, within or None):
+            raise No(f"the control limits that the script gives don't fit: {wrong}")
+        return fixed
+
+    def _three(self, parts: list[Node]) -> dict:
+        """LCL( 45 ), Avg( 50 ), UCL( 55 ), and nothing for a part without a number."""
+        out = {}
+        for p in parts:
+            if (which := TYPED.get(p.key)) and p.kind == "call":
+                try:
+                    value = self.value(p.parts[0]) if len(p.parts) == 1 else None
+                except No:
+                    value = None
+                if type(value) not in (int, float) or which in out:
+                    raise No("a control limit in the script isn't a plain number, or is there twice: " + self.script.source(p, 60))
+                out[which] = value
+        if (sigma := out.pop("sigma", None)) is not None:
+            if not {"low", "high"} <= out.keys():
+                raise No("the script gives the spread itself, and mentat works it out from the readings")
+            self.leave(f"The spread that the script gives beside its control limits, {sigma:.12g}: mentat takes the limits as they are, and works out from the readings what isn't given")
+        return {k: out[k] for k in ("low", "center", "high") if k in out}
+
+    def _subgroups(self, node: Node, parts: list[Node]) -> tuple[Node, list[tuple[Node, str, dict]]] | None:
+        """What tells the subgroups apart, and the columns with where each one's spread comes from and the limits typed for it. None for a chart of single readings."""
+        builder, labels, sizes, columns, both, odd, shared, shown = node.key == "controlchartbuilder", [], [], [], set(), None, {}, []
         word = lambda s: key(s.parts[0].said).replace(" ", "") if s.parts else ""
         for p in parts:
             if p.calls("chartcol") and not builder and p.parts:
-                columns.append((p.parts[0], {q.key for q in p.parts[1:]}))
-                odd = odd or next((r for q in p.parts[1:] for r in q.parts if r.key not in SHOWN), None)
+                columns.append((p.parts[0], {q.key for q in p.parts[1:]}, {q.key: [r for r in q.parts if r.key in TYPED] for q in p.parts[1:]}))
+                odd = odd or next((r for q in p.parts[1:] for r in q.parts if r.key not in SHOWN | TYPED.keys()), None)
             elif p.calls("samplesize", "samplelabel") and not builder:
                 (sizes if p.key == "samplesize" else labels).extend(p.parts)
             elif p.calls("variables") and builder:
                 labels += [c for q in p.parts if q.calls("subgroup") for c in q.parts]
-                columns += [(c, both) for q in p.parts if q.calls("y") for c in q.parts]
+                columns += [(c, both, shared) for q in p.parts if q.calls("y") for c in q.parts]
                 odd = odd or next((q for q in p.parts if not q.calls("subgroup", "y")), None)
             elif p.calls("chart") and builder:
                 said = {s.key: word(s) for q in p.parts if q.calls("points", "limits") for s in q.parts}
                 spread = said.get("sigma", said.get("statistic") if said.get("statistic") != "average" else None)
                 both |= {"range": {"r"}, "standarddeviation": {"s"}}.get(spread, {f"{spread}"})
                 bad = said.get("statistic") not in ("average", spread) or not said.keys() <= {"statistic", "sigma"}
-                odd = odd or (p if bad else next((q for q in p.parts if not q.calls("position", "points", "limits", "connectingline")), None))
+                odd = odd or (p if bad else next((q for q in p.parts if not q.calls("position", "points", "limits", "connectingline", "setcontrollimits")), None))
+                shown.append((p, {"range": "r", "standarddeviation": "s"}.get(spread, ""), said.get("statistic") == "average"))
             elif p.calls("ksigma"):
                 odd = odd or (p if word(p) not in ("3", "3.0") else None)
             elif p.kind != "nothing" and p.key not in ("by", "where", "sendtoreport", "showcontrolpanel", "size", "invisible", "showtwoshewhartcharts"):
                 odd = odd or p
-        if not (labels if builder else any(seen & {"xbar", "r", "s"} for _, seen in columns)):
+        if not (labels if builder else any(seen & {"xbar", "r", "s"} for _, seen, _ in columns)):
             return None
-        if odd or any(not seen <= {"xbar", "r", "s"} or {"r", "s"} <= seen or not seen and not builder for _, seen in columns):
+        for p, spread, means in shown:
+            own = self._set_limits(p, "xbar", spread, shared)
+            if own and ("xbar" in own) != means:
+                raise No("whose control limits these are isn't sure: " + self.script.source(p, 60))
+            shared |= own
+        if odd or any(not seen <= {"xbar", "r", "s"} or {"r", "s"} <= seen or not seen and not builder for _, seen, _ in columns):
             raise No("mentat has XBar charts with R or S, and limits at 3 spreads from the readings, not this one: " + self.script.source(odd or node, 60))
         label = sizes or labels  # a number of rows says nothing of which belong together, since a mentat file keeps no order of rows
         if len(label) != 1 or label[0].kind == "number":
             raise No("which rows make a subgroup isn't known: it takes one column that says so")
         if builder and not both:
             raise No("whether the limits come from the ranges or the standard deviations isn't said in " + self.script.source(node, 60))
-        if any(seen in ({"r"}, {"s"}) for _, seen in columns) and not builder:
+        if any(seen in ({"r"}, {"s"}) for _, seen, _ in columns) and not builder:
             self.leave("The script shows only how far the readings lie apart: mentat's chart has the means too")
-        if any(seen == {"xbar"} for _, seen in columns):
+        if any(seen == {"xbar"} for _, seen, _ in columns):
             self.leave("JMP's own choice of the spread behind the limits of the means: mentat takes the ranges")
-        return label[0], [(c, "sd" if "s" in seen else "range") for c, seen in columns]
+        return label[0], [(c, "sd" if "s" in seen else "range", {k: v for k, v in own.items() if v}) for c, seen, own in columns]
 
-    def _single(self, node: Node, parts: list[Node]) -> list[Node]:
-        """The columns of a control chart of single readings. Another kind has other limits, so whatever could change them is refused."""
-        builder, columns, hidden, zones, span = node.key == "controlchartbuilder", [], False, False, 2
+    def _set_limits(self, chart: Node, means: str, spread: str, before: dict) -> dict[str, list[Node]]:
+        """Chart( Position( 1 ), Set Control Limits( {LCL( 45 ), UCL( 55 )} ) ) of a Control Chart Builder: whose limits, and which."""
+        given = [q for q in chart.parts if q.calls("setcontrollimits")]
+        if not given:
+            return {}
+        place = [q.parts[0].said for q in chart.parts if q.calls("position") and len(q.parts) == 1]
+        if len(given) > 1 or place not in (["1"], ["2"]) or len(given[0].parts) != 1 or given[0].parts[0].kind != "list" or any(q.key not in TYPED for q in given[0].parts[0].parts):
+            raise No("whose control limits these are isn't sure: " + self.script.source(given[0], 60))
+        if (whose := means if place == ["1"] else spread) in before:
+            raise No("the script gives two sets of control limits for one chart")
+        return {whose: given[0].parts[0].parts}
+
+    def _single(self, node: Node, parts: list[Node]) -> list[tuple[Node, dict]]:
+        """The columns of a control chart of single readings, each with the limits typed for it. Another kind has other limits, so whatever could change them is refused."""
+        builder, columns, shared, hidden, zones, span = node.key == "controlchartbuilder", [], {}, False, False, 2
         for p in parts:
             one = p.parts[0] if p.kind == "call" and len(p.parts) == 1 else None
             if p.calls("samplesize", "groupsize", "ksigma", "rangespan") and not builder:
@@ -175,19 +266,19 @@ class Charts(Steps):
                 for q in p.parts[1:]:
                     if q.key == "runchart":
                         raise No("a run chart only shows the points in the order of the rows, and a mentat file keeps no such order")
-                    if q.key not in ("individualmeasurement", "movingrange") or any(r.key not in SHOWN for r in q.parts):
+                    if q.key not in ("individualmeasurement", "movingrange") or any(r.key not in SHOWN | TYPED.keys() for r in q.parts):
                         raise No("mentat has control charts of single readings with limits from the readings, not this one: " + self.script.source(q, 60))
                     if q.key == "movingrange":
                         self.leave("The chart of the moving ranges")
                     else:
-                        columns.append(p.parts[0])
+                        columns.append((p.parts[0], {"individualmeasurement": own} if (own := [r for r in q.parts if r.key in TYPED]) else {}))
                         hidden |= any(r.calls("showcontrollimits") and r.parts and r.parts[0].said == "0" for r in q.parts)
                         zones |= any(r.calls("shadezones") and r.parts and r.parts[0].said == "1" for r in q.parts)
             elif p.calls("variables") and builder and p.parts and all(q.calls("y") for q in p.parts):
-                columns += [c for q in p.parts for c in q.parts]
-            elif p.calls("chart") and builder and all(q.calls("position") or q.calls("points", "limits") and all(
+                columns += [(c, shared) for q in p.parts for c in q.parts]
+            elif p.calls("chart") and builder and all(q.calls("position", "setcontrollimits") or q.calls("points", "limits") and all(
                     s.calls("statistic", "sigma") and s.parts and key(s.parts[0].said).replace(" ", "") in (("individual", "movingrange") if s.key == "statistic" else ("movingrange",)) for s in q.parts) for q in p.parts):
-                continue
+                shared |= self._set_limits(p, "individualmeasurement", "movingrange", shared)
             elif p.kind != "nothing" and p.key not in ("by", "where", "sendtoreport", "showcontrolpanel", "size", "invisible", "showtwoshewhartcharts"):
                 raise No("mentat has control charts of single readings only, and doesn't know this in one: " + self.script.source(p, 60))
         if not columns:  # JMP takes means of five rows then

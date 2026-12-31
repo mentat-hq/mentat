@@ -186,7 +186,7 @@ def _control(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> 
     from . import control, subgroups
     within = d.get("within")
     outside = lambda r: r["out"] + r.get("out_within", 0)
-    able = sorted((r for r in found.rows if r["sigma"]), key=lambda r: (-outside(r), r["g"]))
+    able = sorted((r for r in found.rows if r["low"] is not None), key=lambda r: (-outside(r), r["g"]))
     shown = able[:PANELS - 1 if within else PANELS]
     if not shown:
         return None
@@ -197,7 +197,8 @@ def _control(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> 
         mine = [p for p in rows if p["g"] == r["g"]]
         if within:
             planes = [_control_plane("means", [(i, p["v"], p["v_low"], p["m"], p["v_high"]) for i, p in enumerate(mine)], r, r["out"], r["k"], 7),
-                      _control_plane(subgroups.NAMES[within][0], [(i, p["w"], p["w_low"] or None, p["w_mid"], p["w_high"]) for i, p in enumerate(mine) if p["n"] > 1], r, r["out_within"], r["pairs"], 5)]
+                      _control_plane(subgroups.NAMES[within][0], [(i, p["w"], p["w_low"] or None, p["w_mid"], p["w_high"]) for i, p in enumerate(mine) if p["n"] > 1], r, r["out_within"], r["pairs"], 5, r["judged_within"])]
+            planes = [p for p in planes if p]
         else:
             planes = [_control_plane("", [(i, p["v"], r["low"], r["m"], r["high"]) for i, p in enumerate(mine)], r, r["out"], r["k"], 7)]
         panels.append({"name": r["g"], "n": r["k"], "out": outside(r), "judged": r["judged"], "planes": planes,
@@ -205,8 +206,11 @@ def _control(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> 
     return {"y": d["y"], "x": d["x"], "group": d.get("group"), "panels": panels, "left_out": len(found.rows) - len(panels), "left_outside": sum(outside(r) > 0 for r in able[len(shown):])}
 
 
-def _control_plane(what: str, points: list[tuple], r: dict, out: int, of: int, least: int) -> dict:
+def _control_plane(what: str, points: list[tuple], r: dict, out: int, of: int, least: int, judged: bool | None = None) -> dict | None:
     """Points with their limits: once for all, or by number beside each point where they differ. least: the rows of the smallest drawing."""
+    judged = r["judged"] if judged is None else judged
+    if not any(high is not None for *_, high in points):  # readings that are all the same, beside typed limits for the means
+        return None
     lows, highs = [low for _, _, low, _, _ in points if low is not None], [high for *_, high in points]
     bottom, top = min(lows, default=0), max(highs)
     low, high = reach(min(v for _, v, *_ in points), max(v for _, v, *_ in points), bottom, top)
@@ -221,8 +225,8 @@ def _control_plane(what: str, points: list[tuple], r: dict, out: int, of: int, l
         kept = [p for p in points if p[0] in some]
     limits = list(dict.fromkeys(tuple(own) for _, _, *own in kept))  # few, since only the size of a subgroup changes them
     which = {own: i for i, own in enumerate(limits)}
-    return {"what": what, "out": out, "of": of, "limits": limits, "ends": [low, high], "beyond": sum(not low <= v <= high for _, v, *_ in points),
-            "points": [[i, round(v, places), 0 if not r["judged"] else 1 if v > high else -1 if low is not None and v < low else 0, *([which[low, mid, high]] if len(limits) > 1 else [])] for i, v, low, mid, high in kept]}
+    return {"what": what, "judged": judged, "out": out, "of": of, "limits": limits, "ends": [low, high], "beyond": sum(not low <= v <= high for _, v, *_ in points),
+            "points": [[i, round(v, places), 0 if not judged else 1 if v > high else -1 if low is not None and v < low else 0, *([which[low, mid, high]] if len(limits) > 1 else [])] for i, v, low, mid, high in kept]}
 
 
 KINDS = {"control": _control, "compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}

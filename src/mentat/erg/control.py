@@ -1,7 +1,8 @@
 """Control charts of single readings: is a process steady, and which points fall out of what it usually does?
 
 The limits lie 3 spreads around the mean, and the spread comes from how far neighbours are apart (NIST/SEMATECH e-Handbook, 6.3.2.2). So the order of the
-points decides, and x has to give it. They come from the readings and say nothing about good or bad parts: that is what the limits of a mentat file are for."""
+points decides, and x has to give it. They come from the readings and say nothing about good or bad parts: that is what the limits of a mentat file are for.
+Limits that someone set earlier, `fixed`, count instead of them, however few the points are."""
 from __future__ import annotations
 
 import math
@@ -49,17 +50,25 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
         r["sigma"] = r["gap"] / D2 if r["k"] > 1 and not r["flat"] else None
         r["low"], r["high"] = (r["m"] - SPREADS * r["sigma"], r["m"] + SPREADS * r["sigma"]) if r["sigma"] else (None, None)
         r["judged"], r["out"] = bool(r["sigma"]) and r["k"] >= FEW, 0
+        set_by_hand(r, d.get("fixed"))
     judged = [r for r in rows if r["judged"]]
     out = _outside(points, judged, ask)
     for o in out:
         next(r for r in judged if r["g"] == o["g"])["out"] = o["total"]
     many = any(r["most"] > 1 for r in rows)
-    found = chart.Answer(_head(y, group, rows, judged), [[group or "all", "points", *(["readings"] if many else []), "center", "lower control limit", "upper control limit", "outside"]] + [
+    found = chart.Answer(_head(y, group, rows, judged, "fixed" in d), [[group or "all", "points", *(["readings"] if many else []), "center", "lower control limit", "upper control limit", "outside"]] + [
         [r["g"] or "all", f"{r['k']:,}", *([f"{r['n']:,}"] if many else []), chart.num(r["m"]), chart.num(r["low"]), chart.num(r["high"]), f"{r['out']:,}" if r["judged"] else ""] for r in rows])
     found.rows = rows
     found.more = [*named(out, bool(group)), *_notes(d, rows, judged, many)]
     found.more += [f"Rows without {c} left out: {left[f]:,}." for f, c in (("y", y), ("x", x)) if left[f]]
     return found
+
+
+def set_by_hand(r: dict, fixed: dict | None) -> None:
+    """These control limits in place of those from the readings, which stay beside them as `own`."""
+    if fixed:
+        r["own"] = (r["low"], r["high"])
+        r["low"], r["high"], r["m"], r["judged"] = fixed["low"], fixed["high"], fixed.get("center", r["m"]), True
 
 
 def _outside(points: str, judged: list[dict], ask: Callable) -> list[dict]:
@@ -80,13 +89,15 @@ def named(out: list[dict], split: bool) -> list[str]:
             + (f" and {every - len(shown):,} more" if every > len(shown) else "") + "."]
 
 
-def _head(y: str, group: str | None, rows: list[dict], judged: list[dict]) -> str:
+def _head(y: str, group: str | None, rows: list[dict], judged: list[dict], fixed: bool = False) -> str:
     n, out = sum(r["k"] for r in judged), sum(r["out"] for r in judged)
     if not judged:
         flat = [r for r in rows if r["flat"]]
         return (f"All points of {y} are the same{f' within each {group}' if group else ''}, so they give no control limits." if len(flat) == len(rows) else f"No {group} has points of {y} that can be judged by control limits." if flat else
                 f"There are too few points of {y}{f' in any {group}' if group else ''} to tell whether one falls out: it takes {FEW}.")
-    limits = f"the control limits {chart.num(judged[0]['low'])} to {chart.num(judged[0]['high'])}" if not group else f"the control limits of their {group}"
+    limits = f"the {'typed ' * fixed}control limits {chart.num(judged[0]['low'])} to {chart.num(judged[0]['high'])}" if not group or fixed else f"the control limits of their {group}"
+    if not out and n == 1:
+        return f"The only point of {y} lies within {limits}."
     if not out:
         return f"All {n:,} points of {y} lie within {limits}."
     worst = sorted((r for r in judged if r["out"]), key=lambda r: (-r["out"], r["g"]))
@@ -94,15 +105,27 @@ def _head(y: str, group: str | None, rows: list[dict], judged: list[dict]) -> st
     return f"{out:,} of {n:,} points of {y} {'lies' if out == 1 else 'lie'} outside {limits}{where}."
 
 
+def typed(d: dict, rows: list[dict]) -> str:
+    """Where such limits come from, and what the readings themselves would give."""
+    own, low, high = rows[0]["own"], d["fixed"]["low"], d["fixed"]["high"]
+    size = f" for subgroups of {rows[0]['usual']:,}" if rows[0]["least"] < rows[0]["most"] and "usual" in rows[0] else ""
+    would = f" These readings would give {chart.num(own[0])} to {chart.num(own[1])}{size}." if len(rows) == 1 and own[0] is not None else ""
+    return (f"The control limits {chart.num(low)} to {chart.num(high)} were typed in, not worked out from these readings"
+            + (f", and are the same for each {d['group']}" if d.get("group") else "") + "." + ("" if "center" in d["fixed"] else " The center is the mean of these readings.") + f"{would} They tell whether the process still is where it was when they were set, not whether parts are good: only spec limits say that.")
+
+
 def _notes(d: dict, rows: list[dict], judged: list[dict], many: bool) -> list[str]:
     y, x, group = d["y"], d["x"], d.get("group")
     of = lambda some: f" in {chart.call(group, *(r['g'] for r in some[:6]))}{f' and {len(some) - 6} more' if len(some) > 6 else ''}" if group else ""
     uneven = [r for r in rows if r["most"] > r["least"]]
-    said = [f"The points follow {x}. The limits are the mean and {SPREADS} spreads to each side, and the spread comes from how far neighbouring points are apart. They come from these readings and tell whether "
+    fixed = "fixed" in d
+    said = [f"The points follow {x}. {typed(d, rows)}" if fixed else f"The points follow {x}. The limits are the mean and {SPREADS} spreads to each side, and the spread comes from how far neighbouring points are apart. They come from these readings and tell whether "
             "the process is steady, not whether parts are good: only spec limits say that."]
     if many:
         said.append(f"Each point is the mean of all readings with the same {d.get('per') or x}, {min(r['least'] for r in rows):,} to {max(r['most'] for r in rows):,} of them. How far those are apart isn't looked at, so a single bad reading can hide; \"within\": range or sd does."
                     + (" Points from few readings scatter more than the others, so they fall outside more easily." if uneven else ""))
+    if fixed:  # the rest is about limits from the readings
+        return said
     if wide := [r for r in judged if r["k"] >= LONG and r["sd"] > WANDERS * r["sigma"]]:
         said.append(f"{y} wanders or jumps{of(wide)}: its points are spread {chart.num(max(r['sd'] / r['sigma'] for r in wide))} times as wide as neighbours tell. The limits are too tight for that, so points outside "
                     'show the wandering rather than single bad ones. "why" searches for what is behind it.')

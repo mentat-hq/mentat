@@ -10,3 +10,5 @@ Measured on 41 public scripts (no license, so not in the repo): 14 convert with 
   `Expr( :column )` (3 scripts), quantiles in a summary, `Subgroup` in a summary, a choice by `Match` between lists such as die sizes (4 scripts).
 - Nothing was compared with JMP itself. A real script from work would show more than the public ones.
 - The page has no box for inputs yet; when it gets one, a `list` needs a box for several values.
+- Typed control limits (`fixed` in `erg/spec.py`) come from scripts too. Next: phases, as `"phase": column`, each with its own limits; typed ones as a list of `{"phase": value, "low": ...}`,
+  since keys of JSON lose numbers and dates. After that the menus step and the test on the 2026 scripts (`/mnt/project-files/jmp-convert/order-dec31.md`).
