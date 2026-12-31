@@ -437,3 +437,14 @@ def test_undoing_a_run_without_a_worktree_forgets_only_that_its_tests_passed(tmp
     assert a.ws.tests_passed()
     a.ui.approve_command = lambda *x, **k: False
     assert "declined" in a.ws.run_command("gh pr merge 1")
+
+
+def test_a_failed_check_still_counts_after_an_undo_in_a_folder_of_projects(tmp_path):
+    for name in ("etl", "web"):
+        _repo(tmp_path / "all" / name, {"run.py": "x = 1\n"})
+    ws = agent.Agent(tmp_path / "all", "m", ui=agent.JsonUI(auto_edit=True, out=io.StringIO()), session_file=tmp_path / "s.json").ws
+    ws.checks_seen |= {"bash scripts/prepush.sh in etl": (False, "FAIL"), "pytest -q in etl": (True, "1 passed")}
+    ws.checks_epoch |= {"bash scripts/prepush.sh in etl": 0, "pytest -q in etl": 0}
+    assert "prepush.sh failed" in ws._checks_missing("etl", "merge")
+    ws.forget_passes()
+    assert "prepush.sh failed" in ws._checks_missing("etl", "merge") and list(ws.checks_seen) == ["bash scripts/prepush.sh in etl"]

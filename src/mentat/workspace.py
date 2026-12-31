@@ -1967,8 +1967,8 @@ class Workspace:
         """The files changed without an edit, as when a run is undone: no check that passed before says anything about them. One that failed still counts."""
         self.tests_ok_at = None
         self.tests_ok_in.clear()
-        self.checks_epoch.clear()
-        self.checks_seen.clear()
+        self.checks_seen = {k: v for k, v in self.checks_seen.items() if not v[0]}
+        self.checks_epoch = {k: at for k, at in self.checks_epoch.items() if k in self.checks_seen}
 
     def take_undo(self, other: "Workspace") -> None:
         """The edits of a worker that is done can be taken back here."""
