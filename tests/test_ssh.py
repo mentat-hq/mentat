@@ -255,6 +255,17 @@ def test_a_job_that_begins_after_its_start_was_cut_short_stays_listed(tmp_path, 
         ssh.ACTIVITY.clear()
 
 
+def test_a_job_that_ends_while_its_state_is_read_is_done_and_not_gone(tmp_path, monkeypatch):
+    m = SSHManager(config_path=tmp_path / "none", rules_path=tmp_path / "hosts.json", control_dir=tmp_path / "cm")
+    jobs = tmp_path / ".cache/mentat-jobs"
+    jobs.mkdir(parents=True)
+    (jobs / "0a1b2c3d.pid").write_text("1")
+    ends = f"kill() {{ echo 3 > {shlex.quote(str(jobs / '0a1b2c3d.exit'))}; return 1; }}"  # the job ends just before mentat looks for its process
+    monkeypatch.setattr(m, "build_ssh_cmd", lambda _h, cmd: ["bash", "-c", f"export HOME={shlex.quote(str(tmp_path))}; {ends}; {cmd}"])
+    st = m.job_status("box", "0a1b2c3d")
+    assert (st["state"], st["exit"]) == ("done", 3)
+
+
 def test_a_job_ended_before_it_began_does_not_begin_later(tmp_path, monkeypatch):
     ssh.ACTIVITY.clear()
     m = SSHManager(config_path=tmp_path / "none", rules_path=tmp_path / "hosts.json", control_dir=tmp_path / "cm")

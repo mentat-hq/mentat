@@ -913,6 +913,7 @@ class SSHManager:
         f = f"$HOME/.cache/mentat-jobs/{job}"
         cmd = (f"if [ -f {f}.exit ]; then echo \"__STATE done $(cat {f}.exit)\"; "
                f"elif [ -f {f}.pid ] && kill -0 \"$(cat {f}.pid)\" 2>/dev/null; then echo '__STATE running'; "
+               f"elif [ -f {f}.exit ]; then echo \"__STATE done $(cat {f}.exit)\"; "    # it ended between the two looks above
                f"else echo '__STATE gone'; fi; tail -n {n} {f}.log 2>/dev/null; true")    # a job that never began has no log
         out = self.remote_exec(host, cmd, timeout=30, track=False, stoppable=False)
         first, _, rest = out.partition("\n")

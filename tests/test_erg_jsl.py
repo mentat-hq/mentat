@@ -355,7 +355,7 @@ def test_a_failed_statement_leaves_nothing_behind():
 
 def test_a_menu():
     found = read('New Window( "Fab", V List Box( Button Box( "Yield", Include( "C:\\fab\\yield.jsl", <<New Context ) ), Button Box( "Lots", Include( "lots.jsl" ) ) ) );')
-    assert found.menu == [{"name": "Yield", "file": "yield.jsl"}, {"name": "Lots", "file": "lots.jsl"}] and not found.unread
+    assert found.menu == [{"name": "Yield", "file": "yield.jsl", "path": "C:\\fab\\yield.jsl"}, {"name": "Lots", "file": "lots.jsl"}] and not found.unread
 
 
 @pytest.mark.parametrize("window", [
@@ -539,3 +539,14 @@ def test_what_comes_after_a_choice_that_starts_other_scripts_asks_what_they_do()
     assert [q.split("?")[0] for q in read(pick + 'Open( "t.csv" );').open] == ["What does a.jsl do", "What does b.jsl do"]
     more = read(pick + 'New Window( "More", Button Box( "One", Open( "d.csv" ) ), Button Box( "Two", Open( "e.csv" ) ) );')
     assert len(more.menu) == 3 and any("One, Two" in said for said in more.left_out)
+
+
+def test_a_function_that_stops_without_rows_is_read_as_if_there_were_some():
+    body = ('run = Function( {q}, {Default Local}, dt = Open Database( "DSN=F", q, "T" ); GUARD; dt << Oneway( Y( :nm ), X( :tool ) ); ); run( "SELECT tool, nm FROM lots" );')
+    for guard in ("If( N Rows( dt ) == 0, Return() )", 'If( N Row( dt ) == 0, Caption( "none" ); Return( 0 ) )', "If( N Rows( dt ) == 0, Return )"):
+        found = read(body.replace("GUARD", guard))
+        assert len(found.charts) == 1 and not found.unread, guard
+    for other in ("If( N Rows( dt ) == 5, Return() )", "If( N Rows( dt ) != 0, Return() )", "If( N Rows( zz ) == 0, Return() )", "If( N Rows( dt ) == 0, Return(), 1 )", "If( N Rows( dt ) == 0, Return(); dt << Delete Rows )",
+                  "If( z == 0, Return() )", "If( N Rows( dt ) == 0, If( z, Return() ); Return() )"):
+        found = read(body.replace("GUARD", other))
+        assert not found.charts and found.unread, other

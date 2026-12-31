@@ -400,6 +400,18 @@
    "reason": "running a saved analysis on mentat's page needs its screens first (issue 1676)"
   },
   {
+   "id": "convert-jmp",
+   "cli": [
+    "convert",
+    "convert --answer",
+    "convert --replace",
+    "convert --to"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "converting a script and the list of saved analyses on mentat's page need their screens first (issue 1696)"
+  },
+  {
    "id": "wafer",
    "cli": [
     "/wafer"
