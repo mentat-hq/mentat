@@ -148,6 +148,15 @@ class Text(list):
 COUNT, LOOK, FILE, BUTTON = object(), object(), object(), object()  # a number of rows, a chart or window on the screen, a file that a person picks, OK or Cancel
 
 
+def _guard(node: Node) -> Node | None:
+    """The Return of `If( N Rows( dt ) == 0, ...; Return() )`: a chart needs rows anyway, so what comes after it is read as if there were some."""
+    if not node.calls("if") or len(node.parts) != 2 or node.parts[0].kind != "sign" or node.parts[0].said != "==":
+        return None
+    rows, none = node.parts[0].parts
+    last = node.parts[1].parts[-1] if node.parts[1].kind == "block" and node.parts[1].parts else node.parts[1]
+    return last if rows.calls("nrows", "nrow") and none.kind == "number" and none.said == "0" and last.kind in ("call", "name") and last.key == "return" else None
+
+
 def slug(name: str, taken: object = (), other: str = "table") -> str:
     """A name as the mentat file wants it: small letters, digits and _."""
     plain = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or other
@@ -306,6 +315,7 @@ class Reader:
             return known[1]
         body = kept.body.parts if kept.body.kind == "block" else [kept.body]
         end = body[-1:] if body[-1].calls("return") and len(body[-1].parts) == 1 else []
+        end += [_guard(one) for one in body if _guard(one)]
         ok = not any(n.kind in ("call", "name") and n.key in ("return", "recurse") and n not in end or n.kind == "unread" and "return" in self.script.loose(n)[0] for n in kept.body.all())
         ok = ok and not any(one.kind in ("call", "name") and one.key in ("stop", "throw") for one in body)
         if ok and (own := kept.names()):
@@ -350,6 +360,8 @@ class Reader:
         self.following.append(kept)
         try:
             for one in body[:-1] if to else body:
+                if _guard(one) and self.true(one.parts[0]):  # raises No where it can't be told, since then the rest may never run
+                    raise No("it stops here when there is no row")
                 self.run(one)
             if to:
                 last = body[-1].parts[0] if body[-1].calls("return") and len(body[-1].parts) == 1 else body[-1]
