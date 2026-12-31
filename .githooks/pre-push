@@ -1,7 +1,18 @@
 #!/usr/bin/env bash
 # Runs the local gate before a push (scripts/prepush.sh). Enable once per clone: git config core.hooksPath .githooks
-# Never bypass with --no-verify: fix the failure. Deleting a branch skips it.
-while read -r _ local_sha _ _; do
-  [ "$local_sha" = "0000000000000000000000000000000000000000" ] && exit 0
+# Never bypass with --no-verify: fix the failure. Deleting a branch skips it, and so does a
+# push whose files are all on that branch already (an empty commit such as "Abandoned: WHY").
+same_files() {
+  local a b
+  a=$(git rev-parse -q --verify "$1^{tree}" 2>/dev/null) && b=$(git rev-parse -q --verify "$2^{tree}" 2>/dev/null) && [ "$a" = "$b" ]
+}
+skip=
+while read -r _ local_sha _ remote_sha; do
+  if [ "$local_sha" = "0000000000000000000000000000000000000000" ] || same_files "$remote_sha" "$local_sha"; then
+    skip=${skip:-1}
+  else
+    skip=0
+  fi
 done
+[ "$skip" = 1 ] && exit 0
 exec "$(git rev-parse --show-toplevel)/scripts/prepush.sh"

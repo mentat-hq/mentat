@@ -49,7 +49,8 @@ class GitHub:
     """Refs, pull requests and commit dates of a made-up repository, and what was asked to change."""
     repo = "o/r"
 
-    def __init__(self, days, prs=(), refuse=(), protected=False, pushed=None, in_use=()):
+    def __init__(self, days, prs=(), refuse=(), protected=False, pushed=None, in_use=(), message="Work"):
+        self.message = message
         self.pushed, self.in_use = pushed, in_use  # days since the last push, and (head, base) of open pull requests
         self.refs, self.prs, self.refuse, self.protected, self.writes = {"heads/" + n: "tip" + n[-1] * 12 for n in days}, prs, refuse, protected, []
         self.dates = {self.refs["heads/" + n]: datetime.now(timezone.utc) - timedelta(days=d) for n, d in days.items()}
@@ -73,7 +74,7 @@ class GitHub:
         if path.startswith("compare/"):
             return {"ahead_by": 3}
         if path.startswith("commits/"):
-            return {"commit": {"committer": {"date": self.dates[path.removeprefix("commits/")].strftime("%Y-%m-%dT%H:%M:%SZ")}}}
+            return {"commit": {"committer": {"date": self.dates[path.removeprefix("commits/")].strftime("%Y-%m-%dT%H:%M:%SZ")}, "message": self.message}}
         ref = path.removeprefix("git/ref/")
         if ref not in self.refs:
             raise urllib.error.HTTPError(path, 404, "Not Found", None, None)
@@ -97,6 +98,21 @@ def test_an_agents_branch_is_archived_and_then_deleted_after_seven_days(capsys):
                         "heads/gh-readonly-queue/main/claude/f": "tip" + "f" * 12, "archive/claude/a": "tip" + "a" * 12,
                         "archive/agy/b": "tip" + "b" * 12, "archive/mentat/c": "tip" + "c" * 12}
     assert "saved as refs/archive/claude/a at tipaaaaaaaaaaaa" in capsys.readouterr().out
+
+
+def test_a_branch_marked_abandoned_is_archived_after_one_day(capsys):
+    for days, message, gone in ((1.1, "Abandoned: lost its test\n\nCo-Authored-By: x", True), (0.9, "Abandoned: lost its test", False),
+                                (6, "Work\n\nAbandoned: not the first line", False)):
+        hub = GitHub({"claude/a": days}, message=message)
+        assert bc.run(hub) == 0
+        assert set(hub.refs) == {"archive/claude/a" if gone else "heads/claude/a"}
+        assert ("abandoned, last work" in capsys.readouterr().out) is gone
+    hub = GitHub({"claude/a": 80}, pushed=0.5, message="Abandoned: x")  # the day counts from the push
+    bc.run(hub)
+    assert not hub.writes
+    hub = GitHub({"claude/a": 1.1}, [p(merged=False, sha="older")], message="Abandoned: x")
+    bc.run(hub)
+    assert set(hub.refs) == {"archive/claude/a"}
 
 
 def test_commits_after_a_finished_pr_count_as_work_without_one():
