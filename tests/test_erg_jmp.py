@@ -260,3 +260,22 @@ def test_many_empty_texts_count_as_memory_too(tmp_path, monkeypatch):
     file.write_bytes(table(rows, packed("t", (9, 2, 0, 0, 0, 0), 2, struct.pack("<Q", len(text) + 8) + text), version=8))
     with pytest.raises(duck.DataError, match="larger than mentat reads at once"):
         jmp.convert(file, tmp_path / "many.parquet")
+
+
+def test_a_skipped_packed_column_cannot_unpack_to_gigabytes(read, tmp_path, monkeypatch):
+    raw_len = 500 * 1024 * 1024
+    zipped = gzip.compress(b"\0" * raw_len, compresslevel=9)
+    bomb = column("marks", (10, 0, 0, 0, 0, 0), bytes([3]) + b"\1\0\0\xef\xbe\xfe\xca" + struct.pack("<QQ", len(zipped), raw_len) + zipped)
+    jmp_bytes = table(1, bomb, numbers("x", [1.0]))
+    unpacked, orig_more = 0, jmp._Packed._more
+
+    def count_more(self, n):
+        nonlocal unpacked
+        got = orig_more(self, n)
+        unpacked += len(got)
+        return got
+    monkeypatch.setattr(jmp._Packed, "_more", count_more)
+    with pytest.raises(duck.DataError, match="far more"):
+        read(jmp_bytes)
+    assert unpacked <= 20 * len(jmp_bytes)
+    assert read(table(1, packed("marks", (10, 0, 0, 0, 0, 0), 3, bytes(8)), numbers("x", [1.0])))[1] == {"x": [1.0]}

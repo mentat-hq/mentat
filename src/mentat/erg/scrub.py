@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 
-from .address import _IN_URL, _TYPING, _WRAPPED
+from .address import _IN_URL, _TYPING
 
 GONE = "[removed]"
 LONGEST = 1_000_000  # letters of a script that has to be looked at closely
@@ -24,7 +24,10 @@ _IS = r"""\\?["'\]]{0,2}\s*(?:=>|:=|==?|:)\s*"""
 _PAIR = re.compile(rf"(?i){_KEY}\w{{0,40}}{_IS}|[?&]sig=|\bbearer\s+|\bidentified\s+by\s+(?:values\s+)?")
 _SHORT = re.compile(rf"(?i)(?<![a-z0-9])(?:pw|pass|passw){_IS}")  # only beside a user or a server
 _SIGN_IN = re.compile(r"(?i)\b(?:uid|user|user ?id|username|usr|login|dsn|server|host|driver|data source)\s*[=:]")
-_WHOLE, _LINE = re.compile(_WRAPPED, re.MULTILINE), re.compile(r"[^;\n]*")
+_UNLIKE = re.compile(rf"(?i){_KEY}\w{{0,40}}[\"\]]?\s*(?:<>|!=|(?:not\s+)?like\b)\s*(?=N?')")  # in a query
+_WHOLE = re.compile(r"""\{(?:[^}]++|\}\})*+(?:\}|$)|"(?:[^"]++|"")*+(?:"|$)|'(?:[^']++|'')*+(?:'|$)""")
+_LINE = re.compile(r"[^;\n]*")
+_SQL_PART = re.compile(r"--[^\n]*|/\*[\s\S]*?(?:\*/|$)|'(?:[^']++|'')*(?:'|$)")
 _AFTER = re.compile(r"(?i)\s*(?:[,;)}\]&\n]|$|(?:and|or|group|order)\b)")
 _FLAG = re.compile(r"(?i)(?:^|\s)-(?:pw|p|-?pass\w*)[\s=]*(\S*)")
 _CAPTION = re.compile(rf"(?i)(?:[^\w{_VALUE}]|\b(?:please|enter|type|your|the|a|user|name|username|login|id|and|or|for|database|db|server|wrong|missing|no|not|invalid|is|was|"
@@ -34,8 +37,11 @@ _TOKEN = re.compile(r"""\s+|(?P<c>//[^\r\n]*|/\*)|(?P<s>")|(?P<d>\d[\d.]*(?:[eE]
 _INSIDE = re.compile(r'(?:[^"\\]++|\\!.|\\(?!!))*+', re.DOTALL)  # of a string, where \!" is a quote
 _ESCAPE = re.compile(r"\\!(?:[Uu]([0-9A-Fa-f]{4})|(.))", re.DOTALL)
 _SETS, _SAME = {"=", "||=", "+=", "=>"}, {"==", "!=", "<", ">", "<=", ">="}
-_BUILDS = {"insert", "insertinto", "substitute", "substituteinto", "concat", "concatto", "concatitems", "match", "contains", "equal", "startswith", "endswith", "munger", "regex", "send", "left", "right", "substr", "reverse", "repeat",
+_BUILDS = {"insert", "insertinto", "substitute", "substituteinto", "concat", "concatenate", "concatto", "concatitems", "match", "contains", "equal", "startswith", "endswith", "munger", "regex", "send", "left", "right", "substr", "reverse", "repeat",
            "foreach", "transformeach", "filtereach"}
+_CODES = {"missingvaluecodes", "valueorder", "valueordering", "customorder", "valuelabels", "valuecolors"}
+_KEY_CALLS = {"insert", "insertinto", "header", "newtablevariable", "settablevariable", "setenvironmentvariable"}
+_COL_MSGS = {"setproperty", "setvalues", "format", "setname", "datatype", "setdatatype", "modelingtype", "setmodelingtype", "setdisplaywidth", "formula", "setformula", "setselected", "setlock", "colorcells"}
 
 
 class _Unclear(Exception):
@@ -61,7 +67,8 @@ def clean_value(name: str, value: str) -> str:
 
 
 def _hints(text: str) -> bool:
-    return bool(re.search("|".join((*_WORDS, "pw", "pass", "runprogram")), _squeezed(text))) or "://" in text or "\\!u" in text.lower()
+    return (bool(re.search("|".join((*_WORDS, "pw", "pass", "runprogram")), _squeezed(text))) or "\\!u" in text.lower()
+            or bool(re.search(r'(?i):(?:["\s|(),]|concat(?:enate)?)*+/(?:["\s|(),]|concat(?:enate)?)*+/|"[^":\r\n]*+:[^"@\r\n]*+@', text)))
 
 
 def _squeezed(text: str) -> str:
@@ -90,15 +97,15 @@ def _cut(text: str, cuts: list[tuple[int, int]]) -> str:
     return "".join(out) + text[at:]
 
 
-def _look(text: str, program: bool = False) -> tuple[list[tuple[int, int]], bool, bool]:
+def _look(text: str, program: bool = False, allow_sql: bool = True) -> tuple[list[tuple[int, int]], bool, bool]:
     """Where in a text the secrets are, whether it ends in the middle of one, and whether it speaks of one in another way."""
     cuts, known, ends = [], [], False
-    sql = re.match(r"(?i)\s*(?:select|with)\b", text) and not _SIGN_IN.search(text)
-    keys = [_PAIR] + [_SHORT] * bool(_SIGN_IN.search(text))
+    sql = allow_sql and re.match(r"(?i)\s*(?:select|with)\b", text) and not _SIGN_IN.search(text)
+    keys = [_PAIR] + [_SHORT] * bool(_SIGN_IN.search(text)) + [_UNLIKE] * bool(sql)
     for pattern in keys:
         at = 0
         while m := pattern.search(text, at):
-            at = end = m.end()
+            at = end = m.end() + (bool(sql) and text[m.end():m.end() + 2] in ("N'", "n'"))
             if whole := _WHOLE.match(text, at):
                 end = whole.end()
                 if len(whole[0]) < 2 or whole[0][-1] not in "}\"'" or not _AFTER.match(text, end):
@@ -110,6 +117,18 @@ def _look(text: str, program: bool = False) -> tuple[list[tuple[int, int]], bool
                 cuts.append((at, end))
             ends |= end == len(text)
             at = max(end, at)
+    if sql:  # strings and comments inside a query are text, not column names
+        for m in _SQL_PART.finditer(text):
+            s = m[0]
+            a = m.start() + (1 if s[0] == "'" else 2)
+            b = m.end() - (1 if s[0] == "'" and len(s) > 1 and s[-1] == "'" else 2 if s[:2] == "/*" and len(s) > 3 and s[-2:] == "*/" else 0)
+            inner = text[a:b]
+            if inner and (program or _SAYS.search(inner) or _PAIR.search(inner) or "://" in inner):
+                more, tail, bad = _look(inner, program, False)
+                found = [(a, b)] if bad else [(a + s, a + t) for s, t in more]
+                cuts += found
+                known += found
+                ends |= tail and m.end() == len(text)
     for word in re.finditer(r"\S+", text) if "://" in text else ():
         cut = word[0].rfind("@") + 1  # looking for the last @ once per word keeps a long line quick
         for pattern, part, start in ((_IN_URL, word[0][:cut], word.start()), (_TYPING, word[0][cut:], word.start() + cut)):
@@ -181,6 +200,10 @@ class _Script:
             self.ends[i] = i if self._is(i, ";", ",", ")", "}", "]") else self.ends[self.close.get(i, i) + 1]
         self.functions = {self._target(i - 1) for i, t in enumerate(self.tokens) if t.kind == "n" and t.text in ("function", "method")} - {""}
         self.assigned = {self._target(i) for i, t in enumerate(self.tokens) if t.kind == "o" and t.text in _SETS}
+        words = [(i, _plain(t.text)) for i, t in enumerate(self.tokens) if t.kind == "s" and len(t.text) < 40]
+        self.signs = {self.up[i] for i, w in words if w in ("user", "username", "userid", "uid", "usr", "login", "host", "server")}
+        self.fails = {self.up[i] for i, w in words if w in ("fail", "failed")}
+        self.results = self.fails - self.signs - {-1} if self.signs else self.fails  # where "Pass" is a result
         # Names: of passwords, of texts that end inside one, of texts with one, of functions that get one
         self.tainted, self.open, self.holds, self.taken = set(), set(), set(), set()
         self.covered, self.work = (0, 0), 0
@@ -249,11 +272,40 @@ class _Script:
             elif self._is(i, "[") and i > start and self.tokens[i - 1].kind == "n":
                 index = max(index, self.close[i])  # which one of a list is no secret
 
+    def _flat(self, pieces: list[tuple[int, int]], done: set[int]) -> list[tuple[int, int]]:
+        """Inline plain Concat/Concatenate calls so they behave like ||."""
+        out, todo = [], list(reversed(pieces))
+        while todo:
+            p, q = todo.pop()
+            if self._name(p) in ("concat", "concatenate") and self._is(p + 1, "(") and self.close[p + 1] == q - 1:
+                i, end, start, sub = p + 2, q - 1, p + 2, []
+                while i < end:
+                    t = self.tokens[i]
+                    if t.kind == "o" and t.text not in ("(", "{", "[", ":"):
+                        if t.text not in ("||", ","):
+                            break
+                        if i > start:
+                            sub.append((start, i))
+                        start = i + 1
+                    elif i > start and "s" in (t.kind, self.tokens[i - 1].kind):
+                        break
+                    i = self.close.get(i, i) + 1
+                else:
+                    if sub or end > start:
+                        done.add(p + 1)
+                        todo.extend(reversed(sub + ([(start, end)] if end > start else [])))
+                        continue
+            out.append((p, q))
+        return out
+
     def _chains(self) -> Iterator[tuple[int, list[tuple[int, int]]]]:
         """Each joined text, "a" || b || "c", as where it starts and its pieces, from token to token. A lone string is one too."""
-        for opener in (-1, *self.close):
+        done: set[int] = set()
+        for opener in (-1, *sorted(self.close)):
+            if opener in done:
+                continue
             called = self._name(opener - 1)
-            joins = called == "concat" or self._is(opener, "{") and self._is(opener - 1, "(") and self._name(opener - 2) == "concatitems"
+            joins = called in ("concat", "concatenate") or self._is(opener, "{") and self._is(opener - 1, "(") and self._name(opener - 2) == "concatitems"
             i, end, pieces, start = opener + 1, self.close.get(opener, len(self.tokens)), [], opener + 1
             first = i
             while i < end:
@@ -264,20 +316,20 @@ class _Script:
                     start = i + 1
                     if t.text != "||" and not (joins and t.text == ","):
                         if pieces:
-                            yield first, pieces
+                            yield first, self._flat(pieces, done)
                         pieces, first = [], i + 1
                 elif i > start and "s" in (t.kind, self.tokens[i - 1].kind):
-                    yield first, [*pieces, (start, i)]
+                    yield first, self._flat([*pieces, (start, i)], done)
                     pieces, first, start = [], i, i
                 i = self.close.get(i, i) + 1
             if end > start:
                 pieces.append((start, end))
             if pieces:
-                yield first, pieces
+                yield first, self._flat(pieces, done)
 
     def _joined(self, first: int, pieces: list[tuple[int, int]]) -> None:
         text, places = [], []  # each letter's piece, and its place in that if it is a plain string
-        named, opener, (start, _), (_, end) = self._target(first - 1), self.up[pieces[0][0]], pieces[0], pieces[-1]
+        named, opener, (start, _), (_, end) = self._target(first - 1), self.up[first], pieces[0], pieces[-1]
 
         def add(piece: str, where: list) -> None:
             text.append(piece)
@@ -333,14 +385,18 @@ class _Script:
             return
         if self._is(after, "["):
             after = self.close[after] + 1
-        if self._is(after, *_SETS, "<<"):
+        if self._is(after, *_SETS) or self._is(after, "<<") and (strong or self._name(after + 1) not in _COL_MSGS | _CODES):
             self._blank(after + 1, self.ends[after + 1], not strong)
         if not strong:
             return
         if self._is(after, "("):
             self._blank(after + 1, self.close[after])
-        elif self._is(i - 1, *_SETS) and (self._is(after, "<<", ";") or after == len(self.tokens)):  # typed = password << Get Text
-            self.tainted.add(self._target(i - 1))
+        elif self._is(i - 1, *_SETS) and (self._is(after, "<<", ";", ",", ")", "}", "]") or after == len(self.tokens)):  # typed = password << Get Text
+            if target := self._target(i - 1):
+                self.tainted.add(target)
+        elif self._name(opener - 1) == "if" and self._is(opener - 2, *_SETS) and self._is(i - 1, ",") and self._is(after, "<<", ",", ")"):
+            if target := self._target(opener - 2):
+                self.tainted.add(target)
         if self._is(opener, "{"):
             if self._is(self.close[opener] + 1, *_SETS):  # {user, password} = {"me", "..."}
                 self._blank(self.close[opener] + 2, self.ends[self.close[opener] + 2])
@@ -367,13 +423,16 @@ class _Script:
     def _keyed(self, i: int) -> None:
         """A string that is a key: {"password", "..."}, ["password" => "..."] or x["password"] = "..." """
         text, around = self.tokens[i].text, self.up[i]
-        m = re.fullmatch(rf"(?i)[\w .$@%^<{{(\[-]*(?:({_KEY})|(?<![a-z])(?:(pw)|pass)(?![a-z]))[\w$@%^>}})\]-]*[\s:=]*", text) if len(text) < 80 else None
-        if not m:
+        call = self.call[around]
+        if call > 0 and (self.tokens[call - 1].kind in "ns" and _plain(self.tokens[call - 1].text) in _CODES or self._name(call - 1) == "setproperty" and self.tokens[call + 1].kind == "s" and _plain(self.tokens[call + 1].text) in _CODES):
             return
+        m = re.fullmatch(rf"(?i)[\w .$@%^<{{(\[-]*(?:({_KEY})|(?<![a-z])(pw|pass)(?![a-z]))[\w$@%^>}})\]-]*[\s:=]*", text) if len(text) < 80 else None
+        if not m or (m[2] or "").lower() == "pass" and (around in self.results if self.signs else self.fails):
+            return  # "Pass" is a result too, in a script with a "Fail": beside it, or anywhere if no user or server is named
         after = i + 2 if self._is(i + 1, "]") and self._is(i + 2, *_SETS) else i + 1
-        if m[1] and self._name(self.call[around] - 1) == "associativearray":
-            self._blank(self.call[around] + 1, self.close[self.call[around]])
-        elif self._is(after, "=>", ":", "=", "||=") or (m[1] or m[2] and self._is(around, "(")) and self._is(after, ",") and self._is(i - 1, "(", "{", "[", ","):
+        if m[1] and self._name(call - 1) == "associativearray":
+            self._blank(call + 1, self.close[call])
+        elif self._is(after, "=>", ":", "=", "||=") or (m[1] or m[2] and self._is(around, "(") and (self._name(around - 1) in _KEY_CALLS or m[2].lower() == "pw" and not text.isalnum())) and self._is(after, ",") and self._is(i - 1, "(", "{", "[", ","):
             end = self.ends[after + 1]
             self._blank(after + 1, end, not m[1] or self._is(around, "(") and end > after + 2)
 
