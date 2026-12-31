@@ -51,7 +51,7 @@ def reach(low: float, high: float, near_low: float, near_high: float) -> tuple[f
 
 
 def _ends(c: str) -> str:
-    return f"[min({c}), max({c}), quantile_cont({c}, 0.01), quantile_cont({c}, 0.99)]"
+    return f"list_concat([min({c}), max({c})], quantile_cont({c}, [0.01, 0.99]))"
 
 
 def _ends_of(rows: list) -> tuple[list, int]:
@@ -146,7 +146,7 @@ def _course(points: list, low: float, high: float, count: int) -> list:
 def _scatter(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict | None:
     time = table.columns[d["x"]].kind == "time"
     source = f"(SELECT * FROM {chart._rows(d, table, 'epoch({x})::DOUBLE' if time else '{x}::DOUBLE', '{y}::DOUBLE')} WHERE x IS NOT NULL AND y IS NOT NULL)"
-    ends = ask(f"SELECT {_ends('x')} x, {_ends('y')} y, count(*) n FROM {source}")[0][0]
+    ends = {k: v for one in ask([f"SELECT {_ends('x')} x, count(*) n FROM {source};", f"SELECT {_ends('y')} y FROM {source};"]) for k, v in one[0].items()}  # one after the other: each holds all its values
     if not ends["n"]:
         return None
     low, high = reach(*ends["x"])
