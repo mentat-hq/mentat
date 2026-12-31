@@ -73,6 +73,8 @@ def test_where_the_database_is(place, source, database):
     ('q = "SELECT a FROM t WHERE d > \'{}\'"; Substitute Into( q, "{}", Format( Today() - 30*24*3600, "yyyy-mm-dd" ) );', "SELECT a FROM t WHERE d > {since}"),
     ('days = 7; q = Substitute( "SELECT a FROM t WHERE d > \'D\'", "D", Format( Today() - In Days( days ), "yyyy-mm-dd" ) );', "SELECT a FROM t WHERE d > {since}"),
     ('q = "SELECT a"; q ||= " FROM t";', "SELECT a FROM t"),
+    ('op = "ETCH"; q = Eval Insert( "SELECT a FROM t WHERE op = \'^op^\'" );', "SELECT a FROM t WHERE op = 'ETCH'"),
+    ('q = Concat Items( {"SELECT a", "FROM t"}, " " );', "SELECT a FROM t"),
     ('q = "\n\tSELECT a\n\n\t  FROM t\n";', "SELECT a\n  FROM t"),
     ('q = "readings";', "SELECT * FROM readings")])
 def test_how_a_query_is_put_together(script, query):
@@ -126,6 +128,11 @@ def test_labels_and_boxes_in_two_columns_are_not_mixed_up():
 def test_scripts_that_run_only_when_something_happens_are_listed():
     found = read(SIGN + 'New Window( "W", <<On Close( Close( dt ) ), Button Box( "Run", <<Set Function( Function( {this}, Open Database( conn, "DELETE FROM t", "T" ) ) ) ) );')
     assert len(found.unread) == 2 and not found.tables
+
+
+def test_what_comes_after_an_error_is_not_guessed():
+    assert read(SIGN + 'Try( q = "SELECT b FROM u"; Throw( "x" ), q = "SELECT c FROM v" ); Open Database( conn, q, "T" );').tables["t"]["from"]["sql"] == ["{?}"]
+    assert read(SIGN + 'Try( Fly(); q = "SELECT b FROM u", q = "SELECT c FROM v" ); Open Database( conn, q, "T" );').tables["t"]["from"]["sql"] == ["{?}"]
 
 
 def test_a_part_that_is_there_only_sometimes_and_holds_or():

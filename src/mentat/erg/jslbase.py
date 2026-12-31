@@ -603,6 +603,9 @@ class Reader:
             return target
         if isinstance(target, In):
             return self._from_box(target, name, parts)
+        for kind, prefix in ((Tab, "table"), (Col, "col")):
+            if isinstance(target, kind) and (go := getattr(self, f"_{prefix}_{name}", None)):
+                return go(target, message, parts) or target
         if name in ("settext", "settitle") and parts:  # a note in the window; what it says has to be known
             pieces = self.text(parts[0])
             if any(isinstance(p, Gap) and not re.match(r"(?i)char\(\s*n ?rows?\(", p.said) for p in (pieces if isinstance(pieces, Text) else [pieces])):
@@ -610,9 +613,6 @@ class Reader:
             return target
         if name in QUIET_SENT:
             return target
-        for kind, prefix in ((Tab, "table"), (Col, "col")):
-            if isinstance(target, kind) and (go := getattr(self, f"_{prefix}_{name}", None)):
-                return go(target, message, parts) or target
         raise self.unknown(name)
 
     def _from_box(self, asked: In, name: str, parts: list[Node]) -> object:
