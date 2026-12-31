@@ -449,7 +449,7 @@ def test_a_table_keeps_the_order_that_it_was_made_with():
     ('Column( dt, "nm" ) << Set Property( "Control Limits", {Avg( 5 )} );' + SORTED + SINGLE, "without the kind of chart"), (SINGLE, "isn't known"), (SORTED + 'dt2 = dt << Summary( Group( :lot ), Mean( :nm ) );dt2 << Control Chart( Chart Col( :lot, Individual Measurement ) );', "isn't known"),
     ("dt << Sort( By( :lot, :made ), Replace Table );" + SINGLE, "isn't known"), (SORTED + "dt << Sort( By( :lot, :made ), Replace Table );" + SINGLE, "isn't known"),
     (SORTED + SINGLE.replace("KSigma( 3 )", "KSigma( 2 )"), "KSigma( 2 )"), (SORTED + SINGLE.replace("Group Size( 1 )", "Sample Size( :lot )"), "Sample Size"),
-    (SORTED + SINGLE.replace("Group Size( 1 )", "Range Span( 3 )"), "two by two"), (SORTED + SINGLE.replace("Group Size( 1 )", "Phase( :tool )"), "Phase"),
+    (SORTED + SINGLE.replace("Group Size( 1 )", "Range Span( 3 )"), "two by two"),
     (SORTED + SINGLE.replace("Show Control Limits( 1 )", "UCL( 5 )"), "only some of the control limits"), (SORTED + SINGLE.replace("Individual Measurement", "XBar"), "XBar"),
     (SORTED + SINGLE.replace("Individual Measurement( Show Control Limits( 1 ) )", "Run Chart"), "a run chart"), (SORTED + "dt << Control Chart( Chart Col( :nm ) );", "no such chart"),
     (SORTED + "dt << Control Chart Builder( Variables( Subgroup( :lot ), Y( :nm ) ) );", "Subgroup"), (SORTED + "dt << Control Chart Builder( Variables( Y( :nm ) ), Class( Shewhart Attribute ) );", "Class"),

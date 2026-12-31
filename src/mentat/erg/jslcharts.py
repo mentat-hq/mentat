@@ -18,8 +18,9 @@ NO_CHART = {"runchart", "fitmodel", "tabulate", "contingency", "chart", "overlay
             "scatterplotmatrix", "partition", "cellplot", "bubbleplot", "processcapability", "capability", "timeseries", "neural", "logistic", "matchedpairs", "scatterplot3d",
             "principalcomponents", "hierarchicalcluster", "kmeanscluster", "discriminant", "nonlinear", "lifedistribution", "ternaryplot", "parallelplot", "treemap"}
 SHOWN = {"showcenterline", "showcontrollimits", "shadezones", "connectpoints", "showpoints", "needle"}  # what a control chart shows, which changes no number
-OF_CONTROL = {"samplesize", "groupsize", "ksigma", "rangespan", "samplelabel", "chartcol", "variables", "chart", "showtwoshewhartcharts"}  # _single() looks at them
+OF_CONTROL = {"samplesize", "groupsize", "ksigma", "rangespan", "samplelabel", "chartcol", "variables", "phase", "chart", "showtwoshewhartcharts"}  # _single() looks at them
 TYPED = {"lcl": "low", "avg": "center", "ucl": "high", "sigma": "sigma"}  # control limits that the script gives itself
+OWN = TYPED.keys() | {"phaselevel"}
 # What the label of a line says it is. UCL and LCL come from the readings themselves, so they are no limits of the file
 LIMITS = {"low": "lsl|lower spec|low spec|min spec|spec min", "high": "usl|upper spec|high spec|max spec|spec max", "target": "target"}
 
@@ -80,19 +81,22 @@ class Charts(Steps):
         elif kind == "bivariate":
             made = [{"chart": "scatter", "x": x, "y": y} for y in fit("y") for x in fit("x")]
         elif kind in ("controlchart", "controlchartbuilder"):
+            phase = self._phase(node, parts)
             label, columns = self._subgroups(node, parts) or (None, [(c, "", own) for c, own in self._single(node, parts)])
             if len(columns) > 1 and node.key == "controlchartbuilder" and any(own for *_, own in columns):
                 raise No("which of its columns the control limits are for isn't sure")
-            columns = [(c, within, self._fixed(own, self._of_column(tab, c), within)) for c, within, own in columns]
+            columns = [(c, within, self._fixed(own, self._of_column(tab, c), within, phase is not None)) for c, within, own in columns]
             if not (x := self.column(tab, label) if label else self.order(tab)):
                 raise No("which column puts the points of a control chart in order isn't known, and a mentat file keeps no order of rows")
             if any(self.kinds.get((tab.name, self.column(tab, c))) == "category" for c, *_ in columns):
                 raise No("a control chart takes numbers, and one of its columns is a category")
-            made = [{"chart": "control", "x": x, "y": self.column(tab, c), **({"within": within} if label else {}), **({"fixed": fixed} if fixed else {})} for c, within, fixed in columns]
+            made = [{"chart": "control", "x": x, "y": self.column(tab, c), **({"within": within} if label else {}), **({"fixed": fixed} if fixed else {}), **({"phase": self.column(tab, phase)} if phase else {})} for c, within, fixed in columns]
+            if phase:
+                self.leave(f"The phases follow each other by their first {self._label(tab, x)}. If that is a number or a time, a {self._label(tab, made[0]['phase'])} that comes back later is a phase of its own; what JMP does then wasn't compared")
             source = self.found.tables[tab.name]["from"]
             while "table" in source:
                 source = self.found.tables[source["table"]]["from"]
-            if source.get("file", "").lower().endswith(".jmp") and not all("fixed" in d and ("within" in d["fixed"] or not label) for d in made):
+            if source.get("file", "").lower().endswith(".jmp") and not all(isinstance(d.get("fixed"), dict) and ("within" in d["fixed"] or not label) for d in made):
                 self.leave("Control limits that a column of the JMP table may hold itself: mentat doesn't look for them and works the limits out from the readings")
             self.leave(f"All rows with the same {self._label(tab, x)} are one subgroup, wherever they stand" if label else f"The points of a control chart go by {self._label(tab, x)}, as the rows do in the script. Rows with the same {self._label(tab, x)} count as one point, their mean")
         else:  # Oneway, Variability Chart
@@ -106,12 +110,14 @@ class Charts(Steps):
             for d in made:
                 d["group"] = self.both(tab, [*each, *([d["group"]] if "group" in d and d["group"] not in each else [])])
             self.leave(f"One chart for each {' and '.join(self._label(tab, c) for c in each)}: mentat shows them as groups in one chart" + (", and its test takes all of them together" if any(d["chart"] == "compare" for d in made) else ""))
+        if any(d.get("phase") and d["phase"] in (d["x"], d["y"], d.get("group")) for d in made):
+            raise No("the column of the phases already is another part of the chart")
         for p in parts:
             if p.kind in ("call", "name") and p.key not in LOOKS and not (kind.startswith("controlchart") and p.key in OF_CONTROL) and p.key not in ("where", "continuousdistribution", "nominaldistribution", "columns", "freq", "by"):
                 self.leave(f"In {node.said}: {self.script.source(p, 80)}")
         title = self._title(node)
         for d in made:
-            for f in ("y", "group", "x"):
+            for f in ("y", "group", "phase", "x"):
                 if f in d and not (f == "x" and d["chart"] not in ("bar", "scatter")) and d.get("stat") != "count":
                     want = "number" if f == "y" or d["chart"] == "scatter" else "category"
                     if f != "x" or d["chart"] == "bar":
@@ -153,8 +159,33 @@ class Charts(Steps):
             raise No("the script gives control limits of its own in a way that mentat doesn't read")
         return {c.key: c.parts for c in given}
 
-    def _fixed(self, own: dict[str, list[Node]], column: dict[str, list[Node]], within: str) -> dict:
+    def _phase(self, node: Node, parts: list[Node]) -> Node | None:
+        """The column whose values each have control limits of their own."""
+        said = [c for p in parts for q in (p.parts if p.calls("variables") else [p]) if q.calls("phase") for c in q.parts]
+        if len(said) > 1:
+            raise No("mentat takes one column for the phases of a control chart, not several: " + self.script.source(node, 60))
+        return said[0] if said else None
+
+    def _fixed(self, own: dict[str, list[Node]], column: dict[str, list[Node]], within: str, phases: bool = False) -> dict | list[dict]:
         """Typed control limits as a mentat chart has them, from what each part of the chart says of its own, or its column."""
+        if phases and (own or column):
+            if column or any(p.key != "phaselevel" for given in own.values() for p in given):
+                raise No("the script gives one set of control limits for a chart with phases, and which of them it counts for isn't known")
+            levels: dict[str, dict[str, list[Node]]] = {}
+            for part, given in own.items():
+                for level in given:
+                    name = level.parts[0] if level.kind == "call" and level.parts else None
+                    if not name or name.kind not in ("text", "number") or part in levels.setdefault(name.said, {}):
+                        raise No("which phase the control limits are for isn't sure: " + self.script.source(level, 60))
+                    if any(p.key not in TYPED for p in level.parts[1:]):
+                        raise No("mentat doesn't know all of what the script says of a phase: " + self.script.source(level, 60))
+                    levels[name.said][part] = level.parts[1:]
+            fixed = [{"phase": name, **one} for name, of in levels.items() if (one := self._fixed({k: v for k, v in of.items() if v}, {}, within))]
+            if wrong := spec.fixed_wrong(fixed, within or None, "phase") if fixed else "":
+                raise No(f"the control limits that the script gives don't fit: {wrong}")
+            return fixed
+        if any(p.key == "phaselevel" for given in own.values() for p in given):
+            raise No("the script gives limits for phases without saying which column holds the phases")
         if own and column:
             raise No("both the chart and its column have control limits of their own, and which JMP takes isn't known")
         own = own or column
@@ -198,14 +229,14 @@ class Charts(Steps):
         word = lambda s: key(s.parts[0].said).replace(" ", "") if s.parts else ""
         for p in parts:
             if p.calls("chartcol") and not builder and p.parts:
-                columns.append((p.parts[0], {q.key for q in p.parts[1:]}, {q.key: [r for r in q.parts if r.key in TYPED] for q in p.parts[1:]}))
-                odd = odd or next((r for q in p.parts[1:] for r in q.parts if r.key not in SHOWN | TYPED.keys()), None)
+                columns.append((p.parts[0], {q.key for q in p.parts[1:]}, {q.key: [r for r in q.parts if r.key in OWN] for q in p.parts[1:]}))
+                odd = odd or next((r for q in p.parts[1:] for r in q.parts if r.key not in SHOWN | OWN), None)
             elif p.calls("samplesize", "samplelabel") and not builder:
                 (sizes if p.key == "samplesize" else labels).extend(p.parts)
             elif p.calls("variables") and builder:
                 labels += [c for q in p.parts if q.calls("subgroup") for c in q.parts]
                 columns += [(c, both, shared) for q in p.parts if q.calls("y") for c in q.parts]
-                odd = odd or next((q for q in p.parts if not q.calls("subgroup", "y")), None)
+                odd = odd or next((q for q in p.parts if not q.calls("subgroup", "y", "phase")), None)
             elif p.calls("chart") and builder:
                 said = {s.key: word(s) for q in p.parts if q.calls("points", "limits") for s in q.parts}
                 spread = said.get("sigma", said.get("statistic") if said.get("statistic") != "average" else None)
@@ -215,7 +246,7 @@ class Charts(Steps):
                 shown.append((p, {"range": "r", "standarddeviation": "s"}.get(spread, ""), said.get("statistic") == "average"))
             elif p.calls("ksigma"):
                 odd = odd or (p if word(p) not in ("3", "3.0") else None)
-            elif p.kind != "nothing" and p.key not in ("by", "where", "sendtoreport", "showcontrolpanel", "size", "invisible", "showtwoshewhartcharts"):
+            elif p.kind != "nothing" and p.key not in ("by", "where", "phase", "sendtoreport", "showcontrolpanel", "size", "invisible", "showtwoshewhartcharts"):
                 odd = odd or p
         if not (labels if builder else any(seen & {"xbar", "r", "s"} for _, seen, _ in columns)):
             return None
@@ -266,20 +297,20 @@ class Charts(Steps):
                 for q in p.parts[1:]:
                     if q.key == "runchart":
                         raise No("a run chart only shows the points in the order of the rows, and a mentat file keeps no such order")
-                    if q.key not in ("individualmeasurement", "movingrange") or any(r.key not in SHOWN | TYPED.keys() for r in q.parts):
+                    if q.key not in ("individualmeasurement", "movingrange") or any(r.key not in SHOWN | OWN for r in q.parts):
                         raise No("mentat has control charts of single readings with limits from the readings, not this one: " + self.script.source(q, 60))
                     if q.key == "movingrange":
                         self.leave("The chart of the moving ranges")
                     else:
-                        columns.append((p.parts[0], {"individualmeasurement": own} if (own := [r for r in q.parts if r.key in TYPED]) else {}))
+                        columns.append((p.parts[0], {"individualmeasurement": own} if (own := [r for r in q.parts if r.key in OWN]) else {}))
                         hidden |= any(r.calls("showcontrollimits") and r.parts and r.parts[0].said == "0" for r in q.parts)
                         zones |= any(r.calls("shadezones") and r.parts and r.parts[0].said == "1" for r in q.parts)
-            elif p.calls("variables") and builder and p.parts and all(q.calls("y") for q in p.parts):
-                columns += [(c, shared) for q in p.parts for c in q.parts]
+            elif p.calls("variables") and builder and p.parts and all(q.calls("y", "phase") for q in p.parts):
+                columns += [(c, shared) for q in p.parts if q.calls("y") for c in q.parts]
             elif p.calls("chart") and builder and all(q.calls("position", "setcontrollimits") or q.calls("points", "limits") and all(
                     s.calls("statistic", "sigma") and s.parts and key(s.parts[0].said).replace(" ", "") in (("individual", "movingrange") if s.key == "statistic" else ("movingrange",)) for s in q.parts) for q in p.parts):
                 shared |= self._set_limits(p, "individualmeasurement", "movingrange", shared)
-            elif p.kind != "nothing" and p.key not in ("by", "where", "sendtoreport", "showcontrolpanel", "size", "invisible", "showtwoshewhartcharts"):
+            elif p.kind != "nothing" and p.key not in ("by", "where", "phase", "sendtoreport", "showcontrolpanel", "size", "invisible", "showtwoshewhartcharts"):
                 raise No("mentat has control charts of single readings only, and doesn't know this in one: " + self.script.source(p, 60))
         if not columns:  # JMP takes means of five rows then
             raise No("mentat has no such chart or analysis")

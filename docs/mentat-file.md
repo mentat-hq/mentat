@@ -15,7 +15,7 @@ analyses there, each under the title of the menu that it comes from. `mentat con
 
 | Part | Holds |
 |---|---|
-| `mentat`, `id`, `version`, `name`, `menu` | format number (1, 2 once it has had a `control` chart, 3 with `exp`, `power`, `find` or the count of a column, 4 with a `list` input, 5 with typed control limits), ten random letters and digits that stay, count of saves, name, the menu it stands under |
+| `mentat`, `id`, `version`, `name`, `menu` | format number (1, 2 once it has had a `control` chart, 3 with `exp`, `power`, `find` or the count of a column, 4 with a `list` input, 5 with typed control limits or phases), ten random letters and digits that stay, count of saves, name, the menu it stands under |
 | `came_from` | the script it was made from: `file`, `sha256` of its cleaned text, and `script` for one inside a table |
 | `zone` | the zone that times are shown in. Needed once a column has a zone |
 | `inputs` | `name`, `ask`, `type` (date, number, text, choice with `choices`, list), `start`. A date can start at `today-30d` (d, w, m, y). `empty` names the choice that means all |
@@ -98,7 +98,9 @@ A change names one part by its path. Several go in one list, which is checked at
   don't enter it and are told apart from it. With `within` (`range` or `sd`, `subgroups.py`) all readings with the same `x` or `per` are a subgroup: XBar with R or S, 6.3.2.1. `x` may be
   a category then, such as a lot. Subgroups of different sizes have limits of their own.
   `fixed` holds control limits that someone set earlier, `{"low": 45, "center": 50, "high": 55}`, and with `within` also those of the ranges or standard deviations under `"within"`.
-  They count for every group and size and however few the points are; the answer still says what the readings would give. Qwen isn't told of this chart (`spec.UNTOLD`) until a test shows that it still picks the others right.
+  They count for every group and size and however few the points are; the answer still says what the readings would give.
+  `phase` names a column whose values each have control limits of their own, such as before and after a repair; no gap between two phases counts. They follow each other by their first `x`, and a value that comes back later is a phase of its own (not if `x` is a category).
+  `fixed` is a list then, `[{"phase": "before", "low": 45, "high": 55}]`, and a phase that isn't in it gets its limits from the readings. Qwen isn't told of this chart (`spec.UNTOLD`) until a test shows that it still picks the others right.
 - **Not there yet:** postgres (`fetched.py`), `filters`, and `labels` on charts. `limits` are told under a chart, not drawn.
 
 ## Rows from Snowflake

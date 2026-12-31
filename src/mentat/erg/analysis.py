@@ -619,7 +619,7 @@ class Walk:
                 _list(_condition, 0, 50, False)(d["where"], at)
             if wrong := spec.problem(d | ({"where": self._rows(at, c["table"], cols, d["where"])} if "where" in d else {}), self._known(cols)):
                 raise Bad(at, wrong)
-            for k in ("x", "y", "group"):
+            for k in ("x", "y", "group", "phase"):
                 if k in d:
                     self._column(at, c["table"], cols, d, k)
             for box, k in ([(d["unit"], i) for i in range(len(d["unit"]))] if isinstance(d.get("unit"), list) else [(d, "unit")] if "unit" in d else []):
@@ -643,7 +643,7 @@ class Walk:
 
 def format_of(f: dict) -> int:
     """The lowest format that has all that is in this file, so that an older mentat still opens what it can."""
-    if any("fixed" in c["chart"] for c in f["charts"].values()):
+    if any({"fixed", "phase"} & c["chart"].keys() for c in f["charts"].values()):
         return 5
     if any(i["type"] == "list" for i in f.get("inputs", [])):
         return 4

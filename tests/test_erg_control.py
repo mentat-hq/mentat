@@ -210,10 +210,10 @@ def test_each_column_of_a_jmp_script_has_its_own_spread():
 
 @pytest.mark.parametrize(("script", "why"), [
     (LEGACY.replace(", R )", ", R ), Chart Col( :temp )"), "mentat has XBar charts with R or S"), (LEGACY.replace(":lot", "5"), "which rows make a subgroup"), (LEGACY.replace("Size( :lot )", "Size( 5 ), Sample Label( :lot )"), "which rows make a subgroup"), (LEGACY.replace("Sample Size( :lot ), ", ""), "which rows make a subgroup"),
-    (LEGACY.replace(", R )", ", R, S )"), "mentat has XBar charts with R or S"), (LEGACY.replace("KSigma( 3 )", "KSigma( 2 )"), "KSigma( 2 )"), (LEGACY.replace("KSigma( 3 )", "KSigma( 3 ), Phase( :tool )"), "Phase"),
+    (LEGACY.replace(", R )", ", R, S )"), "mentat has XBar charts with R or S"), (LEGACY.replace("KSigma( 3 )", "KSigma( 2 )"), "KSigma( 2 )"),
     (LEGACY.replace("Show Center Line( 1 )", "Test 1( 1 )"), "Test 1"), (LEGACY.replace("Show Center Line( 1 )", "UCL( 9 )"), "only some of the control limits"), (LEGACY.replace(", R )", ", R, EWMA )"), "mentat has XBar charts with R or S"),
     (BUILDER.replace(":lot", ":lot, :tool"), "one column"), (BUILDER.replace('Sigma( "Standard Deviation" )', 'Sigma( "Range" )', 1), "mentat has XBar charts with R or S"), (BUILDER.replace("Standard Deviation", "Levey Jennings"), "mentat has XBar charts with R or S"),
-    (BUILDER.replace("Y( :nm ) ", "Y( :nm ), Phase( :tool ) "), "Phase"), ('Column( dt, "nm" ) << Set Property( "Control Limits", {Avg( 5 )} );' + LEGACY, "without the kind of chart")])
+    ('Column( dt, "nm" ) << Set Property( "Control Limits", {Avg( 5 )} );' + LEGACY, "without the kind of chart")])
 def test_subgroup_charts_with_other_limits_are_not_read(script, why):
     found = jslread.read(OPEN + script)
     assert not found.charts and why in repr(found.unread)
