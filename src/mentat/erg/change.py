@@ -61,10 +61,11 @@ def _looks_right(e: object) -> None:
 
 def _all(f: dict, changes: list[dict]) -> dict:
     f, before = copy.deepcopy(f), None
-    for e in copy.deepcopy(changes):
+    changes = copy.deepcopy(changes)
+    for i, e in enumerate(changes):
         parts = e["at"].split("/")
         if e["do"] == "set":
-            _set(f, parts, e)
+            _set(f, parts, e, [_rows(c) for c in changes[i + 1:] if c["do"] == "set"])
         elif e["do"] == "move":
             box, at = _find(f, parts)
             if not isinstance(box, list):
@@ -164,7 +165,7 @@ def _place(box: list, by: str, after: str | None) -> int:
 
 
 # ---- the four changes ----
-def _set(f: dict, parts: list[str], e: dict) -> None:
+def _set(f: dict, parts: list[str], e: dict, pages: list) -> None:
     at, to = e["at"], e["to"]
     if len(parts) > 2 and _goes_by(parts[:-2]) == parts[-1]:
         raise Bad("", f"{at}: this name stays. Inputs can be renamed, for the others add a new one and remove this.")
@@ -177,7 +178,8 @@ def _set(f: dict, parts: list[str], e: dict) -> None:
     if isinstance(box, dict):
         box[k] = to
         if parts[0] == "charts" and len(parts) == 2 and fresh:
-            _on_a_page(f, parts[1], e.get("page"))
+            if "page" in e or not _holds([*pages, [p["rows"] for p in f.get("pages", [])]], parts[1]):  # the list may lay out its page itself
+                _on_a_page(f, parts[1], e.get("page"))
         return
     by = _goes_by(parts[:-1])
     if not isinstance(to, dict) or to.get(by, parts[-1]) != parts[-1]:
@@ -187,6 +189,18 @@ def _set(f: dict, parts: list[str], e: dict) -> None:
         box.insert(_place(box, by, e["after"]) if "after" in e else len(box), item)
     else:
         box[k] = item
+
+
+def _holds(what: object, name: str) -> bool:
+    return what == name or isinstance(what, list) and any(_holds(x, name) for x in what)
+
+
+def _rows(e: dict) -> object:
+    """The rows of a page that a change sets, or a part of them."""
+    head, *parts = e["at"].split("/")
+    if head != "pages" or len(parts) > 1 and parts[1] != "rows":
+        return None
+    return e["to"] if len(parts) > 1 else e["to"].get("rows") if isinstance(e["to"], dict) else None
 
 
 def _on_a_page(f: dict, chart: str, page: str | None) -> None:
