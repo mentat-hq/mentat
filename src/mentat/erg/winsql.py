@@ -17,11 +17,12 @@ import shutil
 import subprocess
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from .address import SQLSERVER, Address
-from .readonly import ReadError, one
+from .inputs import bind
+from .readonly import ReadError
 from .sqlserver import DESCRIBE, TIMEOUT, WHO, Said, Table, beside, cell, checked, plain, too_long
 
 _HELPER = Path(__file__).with_name("winsql.ps1")
@@ -94,13 +95,14 @@ def _powershell() -> str:
     return exe
 
 
-def read(address: Address, sql: str, to: Path, *, unproven: bool = False, timeout: float = TIMEOUT,
+def read(address: Address, sql: str, to: Path, *, inputs: Mapping | None = None, unproven: bool = False, timeout: float = TIMEOUT,
          stopped: Callable[[], bool] = lambda: False, say: Callable[[int], None] = lambda rows: None) -> Table:
-    """Writes the rows to `to` as CSV and says what they are and who read them. `to` is there only if all of them came."""
-    sql = one(sql)
+    """Writes the rows to `to` as CSV and says what they are and who read them. `to` is there only if all of them came. `inputs`: inputs.py."""
+    query = bind(sql, inputs)
     if address.kind != SQLSERVER:
         raise ReadError(f"{address.name} is no SQL Server.")
-    ask = " ".join(base64.b64encode(s.encode()).decode() for s in (address.server, address.database, sql, WHO + ", ORIGINAL_LOGIN()", DESCRIBE.format("@query"), "yes" if unproven else "no"))
+    ask = " ".join(base64.b64encode(s.encode()).decode() for s in (
+        address.server, address.database, WHO + ", ORIGINAL_LOGIN()", DESCRIBE.format("@p0", "@p1"), "yes" if unproven else "no", query.call("@p{}"), query.sql, query.types, *query.values.values()))
     part, handle = beside(to)
     done, why, told = threading.Event(), [], []
     try:

@@ -16,17 +16,18 @@ import ssl
 import struct
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
 from .address import SQLSERVER, Address
-from .readonly import ReadError, one
+from .inputs import Bound, bind
+from .readonly import ReadError
 from .sqltls import EXPIRED, OTHER_NAME, Trust, Unknown, encrypt
 
 TIMEOUT, ANSWERS = 600, 15  # seconds for all the rows, and for the sign-in
-DESCRIBE = "SELECT name, system_type_name, error_number, error_message FROM sys.dm_exec_describe_first_result_set({}, NULL, 0) ORDER BY column_ordinal"
+DESCRIBE = "SELECT name, system_type_name, error_number, error_message FROM sys.dm_exec_describe_first_result_set({}, {}, 0) ORDER BY column_ordinal"
 _CUT = {"image", "geometry", "geography", "hierarchyid", "sql_variant", "xml"}
 # A right by a role on the whole database, on a table, view or synonym, or to run a procedure, which can do anything its owner can. Then any
 # other right given to this sign-in that isn't one to read: on one column, to act as someone else, to create
@@ -55,11 +56,11 @@ class Said(Exception):
         self.number = number
 
 
-def read(address: Address, user: str, password: str, sql: str, to: Path, *, certificate: str = "", timeout: float = TIMEOUT,
+def read(address: Address, user: str, password: str, sql: str, to: Path, *, inputs: Mapping | None = None, certificate: str = "", timeout: float = TIMEOUT,
          stopped: Callable[[], bool] = lambda: False, say: Callable[[int], None] = lambda rows: None) -> Table:
-    """Writes the rows to `to` as CSV and says what they are. `to` is there only if all of them came."""
+    """Writes the rows to `to` as CSV and says what they are. `to` is there only if all of them came. `inputs`: inputs.py."""
     import pytds
-    sql = one(sql)
+    query = bind(sql, inputs)
     if address.kind != SQLSERVER:
         raise ReadError(f"{address.name} is no SQL Server.")
     if max(len(user), len(password)) > 128:
@@ -84,8 +85,8 @@ def read(address: Address, user: str, password: str, sql: str, to: Path, *, cert
             with conn.cursor() as ask:
                 ask.execute(WHO)
                 database, writes = ask.fetchone()
-                columns = _columns(ask, sql)
-                ask.execute(sql)
+                columns = _columns(ask, query)
+                ask.execute(query.call("%s"), (query.sql, query.types, *query.values.values()))
                 rows, real = 0, [kind == "real" for kind in columns.values()]
                 f.write(",".join(map(cell, columns)) + "\n")
                 while some := ask.fetchmany(5000):
@@ -121,9 +122,9 @@ def too_long(timeout: float) -> str:
     return f"The query took over {f'{timeout / 60:.0f} minutes' if timeout >= 120 else f'{timeout:.0f} seconds'} and was stopped."
 
 
-def _columns(ask, sql: str) -> dict[str, str]:
+def _columns(ask, query: Bound) -> dict[str, str]:
     """What the query would give, before it runs."""
-    ask.execute(DESCRIBE.format("%s"), (sql,))
+    ask.execute(DESCRIBE.format("%s", "%s"), (query.sql, query.types))
     return checked(ask.fetchall())
 
 
