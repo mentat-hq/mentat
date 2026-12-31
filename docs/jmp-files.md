@@ -44,6 +44,9 @@ search, `/wafer` and `mentat chart` take one like a CSV.
   `IN ('...')`. Put together in any other way, they are asked about, and a box that is one value elsewhere is refused. `Munger` with a new text changes only the first comma,
   so it isn't read as a list. mentat splits at commas, semicolons, tabs and new lines alike, and takes away spaces around a value, empty values and doubles, which JMP doesn't. Where that
   changes what the box starts with, it is listed. An empty box is refused at the run, where JMP would ask for an empty text.
+- **Two columns whose names differ only in spaces** (`Lot Type`, made from `:lottype`) are told apart if the new column's formula is the first to name the other: the exact name
+  comes first, as a user found by trying in JMP's forum. If the other was used before, if the names differ only in capitals, or with a third spelling, it is refused.
+- **Selected rows** that meet one of several conditions (`|`) can be left out, one condition after the other, but not kept. `For Each Row` is read only where it excludes the selected rows.
 - **A search in a text** (`Munger( text, 0, "y" )`, `Contains`) is read from the start of the text only. Capitals count: JMP's people say so of `Contains`, for `Munger` it is
   an assumption. Without a hit it is 0. A `Substr` with a count below 0 takes the rest of the text, and one that could start before the first letter is refused.
 - **Buttons** are pressed when the script is through, or at once in a window that waits (`<<Modal`). Several that each open data or draw a chart are a

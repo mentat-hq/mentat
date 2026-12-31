@@ -293,6 +293,22 @@ def test_a_converted_script_gives_the_numbers_of_a_separate_calculation(place):
     assert rows(out, "t") == wanted
 
 
+def test_twin_columns_and_rows_left_out_by_any_condition_give_the_numbers_of_a_separate_calculation(place):
+    made = jslfile.convert("""dt = Open( "a.csv" );
+        c = dt << New Column( "Lot Type", Character ); c << Set Formula( Match( :lottype, "P", "PROD", "E", "ENG", "other" ) );
+        dt << Select Where( :nm > 90 | :nm < 10 | (:lottype == "P" & :site == 1) );
+        For Each Row( If( Selected( Row State() ) == 1, Hidden( Row State() ) = 1; Excluded( Row State() ) = 1; ) );
+        dt << Summary( Group( :Lot Type, :lottype ), Mean( :nm ), Output Table Name( "S" ) );""", "a.jsl")
+    assert not made.open and all("count as texts" in s for s in made.left_out)
+    r = random.Random(3)
+    rows_ = [(r.choice("PEX"), r.choice((1, 2)), r.choice((None, r.randint(0, 100)))) for _ in range(200)]
+    out, has = place(made.file, a="lottype,site,nm\n" + "".join(f"{t},{s},{'' if nm is None else nm}\n" for t, s, nm in rows_)), {}
+    for t, s, nm in rows_:
+        if not (nm is not None and (nm > 90 or nm < 10) or t == "P" and s == 1):
+            has.setdefault(({"P": "PROD", "E": "ENG"}.get(t, "other"), t), []).append(nm)
+    assert sorted(rows(out, "s")) == [(*k, len(v), pytest.approx(statistics.mean(x for x in v if x is not None))) for k, v in sorted(has.items())]
+
+
 # ---- the big example: 12 tables, 33 charts, six pages. CSV files stand in for its two databases, as a new kind of source would be added ----
 BIG, PAGE = json.loads((FIXTURES / "big.mentat").read_text()), ["yield_by_tool", "temp_yield", "nm_by_site", "lots"]
 ZONE = ZoneInfo("America/New_York")
