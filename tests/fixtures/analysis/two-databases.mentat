@@ -1,0 +1,141 @@
+{
+  "mentat": 1,
+  "id": "t2w6b9c4xk",
+  "version": 1,
+  "name": "Thickness by etcher",
+  "inputs": [
+    {
+      "name": "since",
+      "ask": "Since",
+      "type": "date",
+      "start": "2026-10-01"
+    }
+  ],
+  "tables": {
+    "runs": {
+      "from": {
+        "database": "sqlserver/fab-sql01/fab",
+        "sql": [
+          "SELECT lot, tool, started, cleaned",
+          "FROM etch_runs",
+          "WHERE started >= {since}"
+        ]
+      },
+      "expect": {
+        "lot": {
+          "kind": "category"
+        },
+        "tool": {
+          "kind": "category"
+        },
+        "started": {
+          "kind": "time"
+        },
+        "cleaned": {
+          "kind": "time"
+        }
+      },
+      "steps": [
+        {
+          "id": "age",
+          "step": "add",
+          "column": "days_since_clean",
+          "as": "days([started], [cleaned])"
+        }
+      ]
+    },
+    "measured": {
+      "from": {
+        "database": "snowflake/acme-plant1/fab",
+        "sql": [
+          "SELECT lot, product, measured, nm",
+          "FROM thickness",
+          "WHERE measured >= {since}"
+        ]
+      },
+      "expect": {
+        "lot": {
+          "kind": "category"
+        },
+        "product": {
+          "kind": "category"
+        },
+        "measured": {
+          "kind": "time"
+        },
+        "nm": {
+          "kind": "number",
+          "unit": "nm",
+          "min": 0
+        }
+      }
+    },
+    "both": {
+      "from": {
+        "table": "measured"
+      },
+      "steps": [
+        {
+          "id": "etch",
+          "step": "join",
+          "with": "runs",
+          "link": "lot",
+          "take": [
+            "tool",
+            "days_since_clean"
+          ],
+          "unmatched": "drop"
+        }
+      ]
+    }
+  },
+  "links": {
+    "lot": {
+      "columns": {
+        "runs": [
+          "lot"
+        ],
+        "measured": [
+          "lot"
+        ],
+        "both": [
+          "lot"
+        ]
+      },
+      "ignore": [
+        "case",
+        "spaces"
+      ]
+    }
+  },
+  "charts": {
+    "by_product": {
+      "title": "Thickness by product",
+      "table": "measured",
+      "chart": {
+        "chart": "compare",
+        "y": "nm",
+        "group": "product"
+      }
+    },
+    "by_tool": {
+      "title": "Thickness by etcher since {since}",
+      "table": "both",
+      "chart": {
+        "chart": "compare",
+        "y": "nm",
+        "group": "tool"
+      }
+    },
+    "by_age": {
+      "title": "Thickness against days since the etcher was cleaned",
+      "table": "both",
+      "chart": {
+        "chart": "scatter",
+        "x": "days_since_clean",
+        "y": "nm",
+        "group": "tool"
+      }
+    }
+  }
+}

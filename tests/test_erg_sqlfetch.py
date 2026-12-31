@@ -86,7 +86,8 @@ def test_windows_signs_in_only_after_a_yes_in_a_terminal_which_is_remembered(ser
     code, said = go()
     assert code == 2 and "as CORP\\me" in said and "  | SELECT tool, nm, at FROM r" in said and f"t.mentat asks {NAME} this" in said
     code, said = go(answers="\n")
-    assert code == 2 and "didn't sign in" in said and not server.asked and kept(tmp_path) is None
+    assert code == 2 and "Nobody signed in" in said and not server.asked and kept(tmp_path) is None
+    assert go(answers="n\nreader\n", password="wrong")[0] == 2 and server.asked.pop()[1] == "reader" and kept(tmp_path) is None  # no to Windows, but a database user
     code, said = go(answers="y\n")
     assert code == 0 and [a[1:3] for a in server.asked] == [("windows", False)] and kept(tmp_path) == {NAME: {"account": "CORP\\me"}}
     assert "Signing in to sqlserver/fab-sql01/fab as CORP\\me" in said and "5,000 rows so far" in said
@@ -183,9 +184,11 @@ def test_without_a_windows_sign_in_it_says_what_to_do(server, go, monkeypatch):
     def nobody():
         raise winsql.NoSignIn("Only a mentat in WSL on Windows can sign in with your Windows account.")
     monkeypatch.setattr(sqlfetch, "account", nobody)
-    code, said = go(answers="y\n")
+    code, said = go()
     assert code == 2 and "add --user" in said and "FROM r" in said
-    assert "--role is for Snowflake" in go("--role", "X")[1] and not server.asked
+    assert "--role is for Snowflake" in go("--role", "X")[1] and go(answers="\n")[0] == 2 and not server.asked
+    code, said = go(answers="reader\n", password="right")
+    assert code == 0 and said.count("FROM r") == 1 and server.asked[-1][1:3] == ("reader", "right")
 
 
 # ---- the rows ----

@@ -7,6 +7,7 @@ just because a file names it. For a SQL Server only the person can say yes, in a
 whatever address it is given."""
 from __future__ import annotations
 
+import contextlib
 import getpass
 import json
 import os
@@ -83,10 +84,19 @@ class SignIns:
         for n, t in f["tables"].items():
             if "database" in t["from"]:
                 self.asks.setdefault(t["from"]["database"], []).append("\n".join([f"  {n}:", *(f"  | {clean(line)}" for line in t["from"]["sql"])]))
-        if given and len(self.asks) > 1:
-            raise ReadError(f"This file reads {len(self.asks)} databases: {', '.join(self.asks)}. Sign in to each by a file that reads only that one, then run this one without those options.")
+        self.shown: set[str] = set()
+        self.how = "add --user with your name there" if len(self.asks) == 1 else "run this in a terminal, which asks for your name there"
+        for option in given:
+            told, kinds = f"--{option.replace('_', '-')}", (SNOWFLAKE, SQLSERVER) if option == "user" else (SQLSERVER,) if option == "windows" else (SNOWFLAKE,)
+            could = [name for name in self.asks if name.partition("/")[0] in kinds]
+            if not could:
+                raise ReadError(f"{told} is for {'a SQL Server' if option == 'windows' else 'Snowflake' if option != 'user' else 'a database'}, and this file reads none.")
+            if len(could) > 1:
+                raise ReadError(f"This file reads {len(could)} databases that {told} could be for: {', '.join(could)}. "
+                                + ("Leave it out: a terminal asks who signs in to each." if option == "user" else "Give it with a file that reads only that one, once."))
 
     def what(self, name: str) -> str:
+        self.shown.add(name)
         return f"{clean(str(self.path))} asks {name} this:\n\n" + "\n\n".join(self.asks[name])
 
     def sign_in(self, address: Address) -> fetched.Login:
@@ -97,11 +107,11 @@ class SignIns:
         return self.used[address.name]
 
     def _snowflake(self, address: Address) -> snowflake.Login:
-        if self.given.get("windows"):
-            raise ReadError(f"--windows is for a SQL Server, and {address.name} is Snowflake.")
         kept, given = self.kept, {k: v for k, v in self.given.items() if k in ASKED}
+        if address.name not in kept and "user" not in given and self.may_ask:
+            given["user"] = self._name(address)
         if not given and address.name not in kept:
-            raise Unknown(f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\nIf you trust that server, add --user with your name there. "
+            raise Unknown(f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\nIf you trust that server, {self.how}. "
                           "It is asked only once. --role, --warehouse, --company and --key-file say more, see `mentat run -h`.")
         before = kept.get(address.name, {})
         login = replace(snowflake.Login(""), **(before if given.get("user", before.get("user")) == before.get("user") else {}) | given)
@@ -121,8 +131,6 @@ class SignIns:
     def _sqlserver(self, address: Address) -> sqlfetch.Login:
         if os.environ.get("MENTAT_RUNS_THIS"):
             raise ReadError(f"Run this yourself, in a terminal outside mentat. No command that mentat runs can sign in to {address.server}.")
-        if odd := [k for k in self.given if k not in ("user", "windows")]:
-            raise ReadError(f"--{odd[0].replace('_', '-')} is for Snowflake, and {address.name} is a SQL Server.")
         before, windows = self.kept.get(address.name, {}), self.given.get("windows")
         if user := self.given.get("user") or not windows and before.get("user"):
             return sqlfetch.Login(user, certificate=before.get("certificate", ""), password=keep.find(_secret(address, user)) or "")
@@ -131,13 +139,15 @@ class SignIns:
         try:
             me = sqlfetch.account()
         except winsql.NoSignIn as e:
-            raise Unknown(f"{e} If you trust {address.name}, add --user with that name. {self.what(address.name)}") from None
+            if self.may_ask:
+                self.say(str(e))
+                return sqlfetch.Login(user := self._name(address), password=keep.find(_secret(address, user)) or "")
+            raise Unknown(f"{e} If you trust {address.name}, {self.how}. {self.what(address.name)}") from None
         would = f"Windows would sign in to {address.server}, database {address.database}, as {clean(me)}."  # below the queries, which a stranger may have written to look like it
         if not self.may_ask:
             raise Unknown(f"{self.what(address.name)}\n\n{would} If you know that server, run this in a terminal and say yes. It is asked only once.")
         if not self._yes(f"{self.what(address.name)}\n\n{would} Is {address.server} a server you know?"):
-            self.no[address.name] = ReadError(f"Windows didn't sign in to {address.server}, because you didn't say yes.")
-            raise self.no[address.name]
+            return sqlfetch.Login(user := self._name(address, "Windows doesn't sign in then. A database user can."), password=keep.find(_secret(address, user)) or "")
         return sqlfetch.Login(account=me)
 
     def accept(self, address: Address, login: sqlfetch.Login, why: ReadError) -> sqlfetch.Login:
@@ -149,7 +159,8 @@ class SignIns:
         if isinstance(why, sqlserver.Refused):
             keep.drop(_secret(address, login.user), login.password)
         elif isinstance(why, sqlfetch.NoPassword) and self.may_ask:
-            self.say(f"{'' if address.name in self.kept else f'mentat has never signed in to {address.name}. '}{self.what(address.name)}\n")
+            if address.name not in self.shown:
+                self.say(f"{'' if address.name in self.kept else f'mentat has never signed in to {address.name}. '}{self.what(address.name)}\n")
             login, why = replace(login, password=getpass.getpass(f"Password of {login.user} on {address.server}: ")), None
         elif self.may_ask:
             said = f"{clean(str(why))}\n{clean(str(self.path))} names this server. "
@@ -173,9 +184,23 @@ class SignIns:
             if not keep.lasts():
                 self.say("This computer has no password store that mentat can use, so it asks for the password again next time.")
 
+    def _name(self, address: Address, why: str = "") -> str:
+        if address.name not in self.shown:
+            why = f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\n"
+        if (name := self._typed(f"{why} If you trust {address.server}, type your user name there, else only Enter:".strip())).lower() not in ("", "y", "yes", "n", "no"):  # no name, but the answer to a question that isn't this one
+            return name
+        self.no[address.name] = ReadError(f"Nobody signed in to {address.name}, because you didn't say who.")
+        raise self.no[address.name]
+
     def _yes(self, question: str) -> bool:
-        self.say(f"{question} [y/N]")
-        return sys.stdin.readline().strip().lower() in ("y", "yes")
+        return self._typed(f"{question} [y/N]").lower() in ("y", "yes")
+
+    def _typed(self, question: str) -> str:
+        self.say(question)
+        with contextlib.suppress(ImportError, OSError, ValueError):  # typed before the question was there, so it answers another one
+            import termios
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+        return sys.stdin.readline().strip()
 
 
 def _secret(address: Address, user: str) -> str:
