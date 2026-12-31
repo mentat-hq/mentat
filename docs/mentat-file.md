@@ -1,12 +1,13 @@
 # The mentat file
 
 One analysis is one JSON file, `NAME.mentat`: where the data comes from, what it asks, the steps, the charts and their pages. **mentat can check,
-change, write and run such a file from its own code**, but nothing in the chat or the page shows it yet, and it can't read databases for one yet.
+change and write such a file from its own code, and `mentat run FILE.mentat` runs it in the terminal** on data files or on Snowflake. Nothing in the chat or the page shows it yet.
 
 - **It never holds** data rows, a password, who signs in, or code. What mentat doesn't know is refused, never skipped.
 - **It is checked without its data.** Each name is followed to what it stands for, with its kind and time zone: no mean of a text, no days between a time
   with a zone and one without. A refusal names the place and the reason in a sentence.
-- **The code:** `src/mentat/erg/analysis.py` reads, checks, writes and hashes, `formula.py` parses formulas, `change.py` changes one part, `run.py` runs a file and
+- **The code:** `src/mentat/erg/analysis.py` reads, checks, writes and hashes, `formula.py` parses formulas, `change.py` changes one part, `run.py` runs a file,
+  `fetched.py` gets the rows of a database, `runfile.py` is the command and
   `steps.py` turns its steps and formulas into SQL for DuckDB. Examples are in `tests/fixtures/analysis/`.
 
 ## The parts
@@ -49,7 +50,7 @@ Each has an `id` and its verb in `step`. They run in their order.
 ## Inputs and formulas
 
 - `{name}` puts an input into a query, formula, condition or title. In a query it is a bound value, so it never stands in quotes, brackets or a comment.
-  In a condition it stands alone. `{now}` in a query is the start of the run.
+  In a condition it stands alone. `{now}` in a query is the start of the run (not filled in yet: a run refuses it).
 - A formula has `[columns]`, `{inputs}`, `'texts'`, numbers, `+ - * /`, `= != < <= > >=`, `and or not`, and the functions `abs`, `round`, `ln`, `sqrt`,
   `if(test, a, b)`, `is_empty`, `part(text, start, length)`, `join(a, b)`, `days(later, earlier)` and `match(x, a, b, ..., else)`.
 - Texts are equal only with the same capitals, and have no order: `<` is for numbers and times. `round` takes a half away from zero. `days` gives parts of a day too.
@@ -90,7 +91,22 @@ A change names one part by its path. Several go in one list, which is checked at
 - **Only what changed is worked out again.** Tables lie beside the copies of data files (`data.once`), the newest 8 versions of each, so an undo costs nothing.
   `charts=` draws only some, such as one page's, with the tables that they need.
 - **An input that means all** leaves its condition out. A formula can't use it then, and says so.
-- **Not there yet:** databases (one more function in `run.SOURCES`, with a read-only checker of its own), `filters`, and `labels` on charts. `limits` are told under a chart, not drawn.
+- **Not there yet:** SQL Server and postgres (`fetched.py`), `filters`, and `labels` on charts. `limits` are told under a chart, not drawn.
+
+## Rows from Snowflake
+
+- **One query a table,** checked to be one SELECT before anybody signs in (`snowonly.py`), its inputs bound. An input that means all can't stand in a query.
+- **The rows go into a Parquet file** beside the copies of data files, never to /tmp, and stay there: DuckDB works on the file, and only a chart's small result is loaded.
+  The newest 2 of each table are kept, up to 30 days after their last use.
+- **They are fetched once** for the same query, inputs, user and role. Changed steps, charts or `expect` fetch nothing. A query that
+  reads the clock (`CURRENT_DATE`) is always asked anew. `mentat run --again` reads them anew, and the
+  line under a chart says when they were read. A fetch that fails or is stopped leaves nothing behind, and the older rows stay.
+- **A typed column is taken as it is:** 9999 isn't a missing value there, and 20260102 is a number or a name.
+- **A day against a time with a zone** (`TIMESTAMP_TZ`, `TIMESTAMP_LTZ`) begins on the clock of the Snowflake user's own `TIMEZONE`, as in Snowflake's page, not on the file's `zone`.
+- **Who signs in** is never in the file. `mentat run FILE --user NAME --role ROLE` says it once for each database. Then it stands in
+  `~/.local/share/mentat/databases.json`, without a password. Before that mentat shows the server and the query and signs in nowhere.
+- **How far it is:** "Snowflake is working · 12 s", then "6,200,000 of 15,000,000 rows · 41%". Snowflake says the total once the query is done.
+- 15 million rows of 3 columns to a trend and a box plot: 13 s against the stand-in server, at most 250 MB in the reader and 620 MB in DuckDB (`tests/snowflake_check.py`).
 
 ## Two hashes
 

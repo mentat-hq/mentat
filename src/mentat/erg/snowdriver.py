@@ -230,13 +230,16 @@ def answer(q: dict, where: dict, file) -> None:
     cursor.query_result(Now.query)
     spent["snowflake"] = clock() - began
     rows, waited, wrote, held, size, others = 0, 0.0, 0.0, [], 0, time.process_time() - time.thread_time()
-    batches = pieces(cursor.get_result_batches() or [], q["downloads"], q["waiting"] // (2 if len(schema) > 1000 else 1))
+    left = cursor.get_result_batches() or []
+    of = sum(b.rowcount or 0 for b in left)
+    tell("rows", rows=0, of=of)
+    batches = pieces(left, q["downloads"], q["waiting"] // (2 if len(schema) > 1000 else 1))
     with pq.ParquetWriter(file, schema, compression="zstd") as parquet:
         def write():
             table = pa.concat_tables(held)
             parquet.write_table(table, row_group_size=table.num_rows)
             held.clear()
-            tell("rows", rows=rows)
+            tell("rows", rows=rows, of=of)
         while True:
             began = clock()
             batch = next(batches, None)

@@ -5,6 +5,7 @@ Made-up data, no account. It can't show what a real account allows, or how it ta
 import datetime
 import gzip
 import http.server
+import io
 import json
 import logging
 import os
@@ -24,7 +25,8 @@ import fakesnow
 import pyarrow as pa
 import snowflake.connector as snowflake_connector
 
-from mentat.erg import duck, keep, snowflake
+from mentat import cli
+from mentat.erg import duck, fetched, keep, run, snowflake
 from mentat.erg.address import Address
 from mentat.erg.readonly import ReadError
 from mentat.erg.snowflake import Login, PageNeeded
@@ -126,6 +128,56 @@ def read(login, sql="SELECT 1 a", at=FAB, **options):
         return e
 
 
+class Terminal(io.StringIO):
+    def isatty(self):
+        return True
+
+
+def analysis(login):
+    """`mentat run` on a mentat file: 15 million rows to a trend and a box plot. The server works out the same numbers by itself, over one of the 15 equal pieces."""
+    global MANY
+    MANY = 15
+    rows = (f"SELECT DATEADD(minute, n % 43200, '2026-01-01'::timestamp_ntz) made, 'E' || (n % 4) tool, 100 + (n * 7919 % 1000) / 100 + IFF(n % 4 = 3, 2, 0) + (n % 43200) / 1440 nm "
+            f"FROM (SELECT SEQ4()::number(18,0) n FROM TABLE(GENERATOR(ROWCOUNT => {PIECE})))")
+    f = {"mentat": 1, "id": "a1b2c3d4e5", "version": 1, "name": "Thickness", "inputs": [{"name": "since", "ask": "Since", "type": "date", "start": "2026-01-01"}],
+         "tables": {"r": {"from": {"database": "snowflake/fakesnow/fab", "sql": [f"SELECT made, tool, nm FROM ({rows})", "WHERE made >= {since}"]},
+                          "expect": {"made": {"kind": "time", "column": "MADE"}, "tool": {"kind": "category", "column": "TOOL"}, "nm": {"kind": "number", "column": "NM", "min": 90, "max": 150}}}},
+         "charts": {"trend": {"title": "Trend", "table": "r", "chart": {"chart": "line", "x": "made", "y": "nm", "per": "day"}}, "box": {"title": "By tool", "table": "r", "chart": {"chart": "compare", "y": "nm", "group": "tool"}}}}
+    path = HERE / "t.mentat"
+    path.write_text(json.dumps(f))
+    began, sys.stderr, sys.stdout = time.monotonic(), Terminal(), io.StringIO()
+    try:
+        code = cli.main(["run", str(path), "--user", login.user, "--role", login.role, "--warehouse", login.warehouse, "--key-file", login.key_file])
+    finally:
+        (out, sys.stdout), (err, sys.stderr) = (sys.stdout.getvalue(), sys.__stdout__), (sys.stderr.getvalue(), sys.__stderr__)
+    say(code == 0 and f"{PIECE * MANY:,} rows." in out, f"mentat run: {PIECE * MANY:,} rows to two charts", f"{time.monotonic() - began:.1f} s {err[-300:] if code else ''}")
+    lines = err.split("\r\x1b[K")
+    say(any("Snowflake is working" in x for x in lines) and any(x.startswith("0 of 15,0") for x in lines) and "100%" in err, "the line that shows how far it is", " | ".join(lines[:4] + lines[-4:]))
+    fetched_before = len(asked)
+    got = run.Run(HERE, ways=fetched.Ways(lambda address: login)).go(f, picture=True)
+    say(not got.wrong and not got.made and not [q for q in asked[fetched_before:] if "GENERATOR" in q], "a second run fetches nothing", str(got.wrong))
+    before = sorted(p.name for p in (HERE / "own/mentat/data").iterdir())
+
+    def leaves(text):  # Ctrl+C in the middle of the rows
+        if "%" in text and not text.startswith("0 "):
+            raise KeyboardInterrupt
+    try:
+        run.Run(HERE, ways=fetched.Ways(lambda address: login, progress=leaves, again=True)).go(f)
+        broke = False
+    except KeyboardInterrupt:
+        broke = True
+    say(broke and before == sorted(p.name for p in (HERE / "own/mentat/data").iterdir()), "Ctrl+C leaves nothing behind, and the rows from before stay")
+    lone = f"SELECT WHAT FROM ({rows}) GROUP BY 1 ORDER BY 1"
+    read(login, lone.replace("WHAT", "DATE_TRUNC('day', made) d, AVG(nm)::float m, COUNT(*) n"))
+    days = duck.query(f"SELECT d::VARCHAR AS d, m AS m, n AS n FROM read_parquet({duck.file(TO)})", [TO])[0]
+    here = got.charts["trend"].rows
+    say(len(here) == len(days) == 30 and all(a["x"][:10] == b["d"][:10] and abs(a["v"] - b["m"]) < 1e-9 and a["n"] == int(b["n"]) * MANY for a, b in zip(here, days)), "the trend is what the server says", f"{here[:1]} {days[:1]}")
+    read(login, lone.replace("WHAT", "tool, MIN(nm)::float a, PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY nm)::float b, MEDIAN(nm)::float c, PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY nm)::float d, MAX(nm)::float e, AVG(nm)::float m, COUNT(*) n"))
+    tools = duck.query(f"SELECT tool AS tool, [a, b, c, d, e, m] AS box, n AS n FROM read_parquet({duck.file(TO)})", [TO])[0]
+    boxes = {b["name"]: [*b["box"], b["n"]] for b in got.charts["box"].plot["boxes"]}
+    say(set(boxes) == {t["tool"] for t in tools} and all(abs(a - b) < 1e-3 for t in tools for a, b in zip(boxes[t["tool"]], [*t["box"][:5], int(t["n"]) * MANY])), "so is the box plot", f"{boxes} {tools}")
+
+
 def main():
     say(True, "driver fetched", str(snowflake.folder().name))
     key = Login("QC", role="READER", warehouse="WH", key_file=str(HERE / "user.p8"))
@@ -152,10 +204,11 @@ def main():
     say(getattr(table, "spent", {}).get("megabytes", 999) < 500, "under 500 MB")
     for _ in range(4):
         seen = []
-        read(key, BIG, say=seen.append, stopped=lambda seen=seen: bool(seen) and seen[-1] > 2 * PIECE)
+        read(key, BIG, say=lambda rows, of, seen=seen: seen.append(rows), stopped=lambda seen=seen: bool(seen) and seen[-1] > 2 * PIECE)
     again = read(key, BIG)
     say(getattr(again, "rows", 0) == PIECE * MANY and again.spent["megabytes"] < 500 and {h.p.pid for h in snowflake._helpers.values()} == pids, "still under it after four that were stopped",
         str(getattr(again, "spent", again)))
+    analysis(key)
     for login, name in ((Login("QC", role="READER"), "OAUTH_AUTHORIZATION_CODE"), (Login("QC", role="READER", company=True), "EXTERNALBROWSER")):
         pages.clear()
         keep._known.clear()
@@ -175,6 +228,7 @@ def main():
 if __name__ == "__main__":
     pages = []
     certificate()
+    os.environ["XDG_DATA_HOME"] = str(HERE / "own")
     keep._store = lambda *a, **k: None  # never the store of who runs this
     snowflake.engine.DIR = duck.engine.DIR = Path(os.environ.get("CHECK_ENGINE") or HERE / "engine")
     front = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Front)
