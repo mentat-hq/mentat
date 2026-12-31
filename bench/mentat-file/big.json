@@ -1,0 +1,864 @@
+{
+ "mentat": 1,
+ "id": "b4t8m2k6qs",
+ "version": 1,
+ "name": "Etch yield and chamber sensors",
+ "menu": "Fab analyses",
+ "zone": "America/New_York",
+ "inputs": [
+  {
+   "name": "since",
+   "ask": "Finished since",
+   "type": "date",
+   "start": "2026-10-01"
+  },
+  {
+   "name": "roll",
+   "ask": "Lots to show",
+   "type": "number",
+   "start": 10
+  }
+ ],
+ "tables": {
+  "wafers": {
+   "from": {
+    "database": "sqlserver/fab-sql01/fab",
+    "sql": [
+     "SELECT wafer_id, lot, tool, finished, good_dies, total_dies",
+     "FROM wafers",
+     "WHERE finished >= {since} AND finished < {now}"
+    ]
+   },
+   "expect": {
+    "wafer_id": {
+     "kind": "category"
+    },
+    "lot": {
+     "kind": "category"
+    },
+    "tool": {
+     "kind": "category"
+    },
+    "finished": {
+     "kind": "time",
+     "zone": "America/New_York"
+    },
+    "good_dies": {
+     "kind": "number",
+     "min": 0
+    },
+    "total_dies": {
+     "kind": "number",
+     "min": 1
+    }
+   }
+  },
+  "old_wafers": {
+   "from": {
+    "file": "old_plant.csv"
+   },
+   "expect": {
+    "wafer_id": {
+     "kind": "category"
+    },
+    "lot": {
+     "kind": "category"
+    },
+    "tool": {
+     "kind": "category"
+    },
+    "finished": {
+     "kind": "time",
+     "zone": "America/New_York"
+    },
+    "good_dies": {
+     "kind": "number"
+    },
+    "total_dies": {
+     "kind": "number"
+    }
+   }
+  },
+  "sensors": {
+   "from": {
+    "database": "snowflake/acme-plant1/plant",
+    "sql": [
+     "SELECT wafer, MIN(measured_at) AS etched_at,",
+     "  AVG(CASE WHEN parameter = 'ETCH_TEMP' THEN value END) AS etch_temp,",
+     "  AVG(CASE WHEN parameter = 'PRESSURE' THEN value END) AS pressure",
+     "FROM sensor_values",
+     "WHERE measured_at >= {since} AND measured_at < {now} AND parameter IN ('ETCH_TEMP', 'PRESSURE')",
+     "GROUP BY wafer"
+    ]
+   },
+   "expect": {
+    "wafer": {
+     "kind": "category"
+    },
+    "etched_at": {
+     "kind": "time",
+     "zone": "offset"
+    },
+    "etch_temp": {
+     "kind": "number",
+     "unit": "C"
+    },
+    "pressure": {
+     "kind": "number",
+     "unit": "mTorr"
+    }
+   }
+  },
+  "sites": {
+   "from": {
+    "file": "metrology.csv"
+   },
+   "expect": {
+    "wafer": {
+     "kind": "category"
+    },
+    "site1": {
+     "kind": "number",
+     "unit": "nm"
+    },
+    "site2": {
+     "kind": "number",
+     "unit": "nm"
+    },
+    "site3": {
+     "kind": "number",
+     "unit": "nm"
+    },
+    "site4": {
+     "kind": "number",
+     "unit": "nm"
+    },
+    "site5": {
+     "kind": "number",
+     "unit": "nm"
+    }
+   },
+   "steps": [
+    {
+     "id": "tall",
+     "step": "stack",
+     "columns": [
+      "site1",
+      "site2",
+      "site3",
+      "site4",
+      "site5"
+     ],
+     "name": "site",
+     "value": "nm"
+    },
+    {
+     "id": "bad",
+     "step": "leave_out",
+     "where": [
+      [
+       "nm",
+       "=",
+       999
+      ]
+     ],
+     "why": "999 is what the gauge writes when it fails"
+    }
+   ]
+  },
+  "nm_by_wafer": {
+   "from": {
+    "table": "sites"
+   },
+   "steps": [
+    {
+     "id": "per_wafer",
+     "step": "group",
+     "by": [
+      "wafer"
+     ],
+     "columns": {
+      "nm_mean": [
+       "mean",
+       "nm"
+      ],
+      "nm_sd": [
+       "sd",
+       "nm"
+      ]
+     }
+    }
+   ]
+  },
+  "all": {
+   "from": {
+    "table": "wafers"
+   },
+   "steps": [
+    {
+     "id": "old",
+     "step": "append",
+     "with": "old_wafers"
+    },
+    {
+     "id": "yield",
+     "step": "add",
+     "column": "yield_pct",
+     "as": "100 * [good_dies] / [total_dies]"
+    },
+    {
+     "id": "sensors",
+     "step": "join",
+     "with": "sensors",
+     "link": "wafer",
+     "take": [
+      "etched_at",
+      "etch_temp",
+      "pressure"
+     ],
+     "unmatched": "keep"
+    },
+    {
+     "id": "nm",
+     "step": "join",
+     "with": "nm_by_wafer",
+     "link": "wafer",
+     "take": [
+      "nm_mean",
+      "nm_sd"
+     ],
+     "unmatched": "keep"
+    },
+    {
+     "id": "wait",
+     "step": "add",
+     "column": "wait_days",
+     "as": "days([finished], [etched_at])"
+    },
+    {
+     "id": "rolling",
+     "step": "running",
+     "column": "yield_rolling",
+     "how": "mean",
+     "of": "yield_pct",
+     "over": 10,
+     "along": [
+      "finished",
+      "wafer_id"
+     ],
+     "within": [
+      "tool"
+     ]
+    }
+   ]
+  },
+  "by_lot": {
+   "from": {
+    "table": "all"
+   },
+   "steps": [
+    {
+     "id": "per_lot",
+     "step": "group",
+     "by": [
+      "lot"
+     ],
+     "columns": {
+      "wafers": [
+       "count"
+      ],
+      "lot_yield": [
+       "mean",
+       "yield_pct"
+      ],
+      "lot_start": [
+       "min",
+       "finished"
+      ]
+     }
+    },
+    {
+     "id": "recent",
+     "step": "last",
+     "n": "{roll}",
+     "of": [
+      "lot"
+     ],
+     "by": "lot_start"
+    }
+   ]
+  },
+  "by_tool": {
+   "from": {
+    "table": "all"
+   },
+   "steps": [
+    {
+     "id": "g",
+     "step": "group",
+     "by": [
+      "tool"
+     ],
+     "columns": {
+      "wafers": [
+       "count"
+      ],
+      "tool_yield": [
+       "mean",
+       "yield_pct"
+      ],
+      "temp_sd": [
+       "sd",
+       "etch_temp"
+      ]
+     }
+    }
+   ]
+  },
+  "lot_process": {
+   "from": {
+    "table": "all"
+   },
+   "steps": [
+    {
+     "id": "g",
+     "step": "group",
+     "by": [
+      "lot"
+     ],
+     "columns": {
+      "lot_temp": [
+       "mean",
+       "etch_temp"
+      ],
+      "lot_pressure": [
+       "mean",
+       "pressure"
+      ],
+      "lot_nm": [
+       "mean",
+       "nm_mean"
+      ]
+     }
+    }
+   ]
+  },
+  "site_stats": {
+   "from": {
+    "table": "sites"
+   },
+   "steps": [
+    {
+     "id": "g",
+     "step": "group",
+     "by": [
+      "site"
+     ],
+     "columns": {
+      "readings": [
+       "count"
+      ],
+      "site_mean": [
+       "mean",
+       "nm"
+      ],
+      "site_sd": [
+       "sd",
+       "nm"
+      ]
+     }
+    }
+   ]
+  },
+  "hot": {
+   "from": {
+    "table": "all"
+   },
+   "steps": [
+    {
+     "id": "over",
+     "step": "keep",
+     "where": [
+      [
+       "etch_temp",
+       ">",
+       67
+      ]
+     ]
+    }
+   ]
+  },
+  "newest": {
+   "from": {
+    "table": "all"
+   },
+   "steps": [
+    {
+     "id": "last",
+     "step": "last",
+     "n": 100,
+     "of": [
+      "wafer_id"
+     ],
+     "by": "finished"
+    }
+   ]
+  }
+ },
+ "links": {
+  "wafer": {
+   "columns": {
+    "all": [
+     "wafer_id"
+    ],
+    "sensors": [
+     "wafer"
+    ],
+    "nm_by_wafer": [
+     "wafer"
+    ],
+    "sites": [
+     "wafer"
+    ]
+   },
+   "ignore": [
+    "case",
+    "spaces"
+   ]
+  }
+ },
+ "limits": {
+  "all": {
+   "nm_mean": {
+    "low": 95,
+    "high": 105,
+    "target": 100
+   },
+   "yield_pct": {
+    "low": 80
+   }
+  }
+ },
+ "filters": [
+  {
+   "id": "tool",
+   "table": "all",
+   "column": "tool",
+   "as": "pick"
+  },
+  {
+   "id": "lot",
+   "table": "all",
+   "column": "lot",
+   "as": "search"
+  },
+  {
+   "id": "finished",
+   "table": "all",
+   "column": "finished",
+   "as": "dates"
+  },
+  {
+   "id": "temp",
+   "table": "all",
+   "column": "etch_temp",
+   "as": "range"
+  }
+ ],
+ "charts": {
+  "yield_by_tool": {
+   "title": "Yield by tool",
+   "table": "all",
+   "chart": {
+    "chart": "compare",
+    "y": "yield_pct",
+    "group": "tool"
+   }
+  },
+  "yield_trend": {
+   "title": "Rolling yield since {since}",
+   "table": "all",
+   "chart": {
+    "chart": "scatter",
+    "x": "finished",
+    "y": "yield_rolling",
+    "group": "tool"
+   }
+  },
+  "temp_yield": {
+   "title": "Etch temperature and yield",
+   "table": "all",
+   "chart": {
+    "chart": "scatter",
+    "x": "etch_temp",
+    "y": "yield_pct"
+   }
+  },
+  "pressure_spread": {
+   "title": "Chamber pressure",
+   "table": "all",
+   "chart": {
+    "chart": "histogram",
+    "y": "pressure",
+    "group": "tool"
+   }
+  },
+  "nm_by_tool": {
+   "title": "Thickness by tool",
+   "table": "all",
+   "chart": {
+    "chart": "compare",
+    "y": "nm_mean",
+    "group": "tool"
+   }
+  },
+  "nm_by_site": {
+   "title": "Thickness by site",
+   "table": "sites",
+   "chart": {
+    "chart": "bar",
+    "x": "site",
+    "y": "nm"
+   }
+  },
+  "lots": {
+   "title": "Last {roll} lots",
+   "table": "by_lot",
+   "chart": {
+    "chart": "bar",
+    "x": "lot",
+    "y": "lot_yield"
+   }
+  },
+  "wait": {
+   "title": "Days from etch to finish",
+   "table": "all",
+   "chart": {
+    "chart": "histogram",
+    "y": "wait_days"
+   }
+  },
+  "yield_hist": {
+   "title": "Spread of yield",
+   "table": "all",
+   "chart": {
+    "chart": "histogram",
+    "y": "yield_pct"
+   }
+  },
+  "yield_by_lot": {
+   "title": "Yield by lot",
+   "table": "all",
+   "chart": {
+    "chart": "compare",
+    "y": "yield_pct",
+    "group": "lot"
+   }
+  },
+  "temp_by_tool": {
+   "title": "Etch temperature by tool",
+   "table": "all",
+   "chart": {
+    "chart": "compare",
+    "y": "etch_temp",
+    "group": "tool"
+   }
+  },
+  "tool_yield": {
+   "title": "Mean yield of each tool",
+   "table": "by_tool",
+   "chart": {
+    "chart": "bar",
+    "x": "tool",
+    "y": "tool_yield"
+   }
+  },
+  "tool_count": {
+   "title": "Wafers of each tool",
+   "table": "by_tool",
+   "chart": {
+    "chart": "bar",
+    "x": "tool",
+    "y": "wafers"
+   }
+  },
+  "tool_temp_sd": {
+   "title": "How much the temperature varies",
+   "table": "by_tool",
+   "chart": {
+    "chart": "bar",
+    "x": "tool",
+    "y": "temp_sd"
+   }
+  },
+  "tool_nm_sd": {
+   "title": "Unevenness by tool",
+   "table": "all",
+   "chart": {
+    "chart": "compare",
+    "y": "nm_sd",
+    "group": "tool"
+   }
+  },
+  "temp_time": {
+   "title": "Etch temperature over time",
+   "table": "all",
+   "chart": {
+    "chart": "scatter",
+    "x": "finished",
+    "y": "etch_temp",
+    "group": "tool"
+   }
+  },
+  "pressure_time": {
+   "title": "Pressure over time",
+   "table": "all",
+   "chart": {
+    "chart": "scatter",
+    "x": "finished",
+    "y": "pressure",
+    "group": "tool"
+   }
+  },
+  "lot_temp": {
+   "title": "Temperature of each lot",
+   "table": "lot_process",
+   "chart": {
+    "chart": "bar",
+    "x": "lot",
+    "y": "lot_temp"
+   }
+  },
+  "lot_pressure": {
+   "title": "Pressure of each lot",
+   "table": "lot_process",
+   "chart": {
+    "chart": "bar",
+    "x": "lot",
+    "y": "lot_pressure"
+   }
+  },
+  "lot_nm": {
+   "title": "Thickness of each lot",
+   "table": "lot_process",
+   "chart": {
+    "chart": "bar",
+    "x": "lot",
+    "y": "lot_nm"
+   }
+  },
+  "lot_temp_nm": {
+   "title": "Lot temperature and thickness",
+   "table": "lot_process",
+   "chart": {
+    "chart": "scatter",
+    "x": "lot_temp",
+    "y": "lot_nm"
+   }
+  },
+  "lot_size": {
+   "title": "Wafers of the last lots",
+   "table": "by_lot",
+   "chart": {
+    "chart": "bar",
+    "x": "lot",
+    "y": "wafers"
+   }
+  },
+  "lot_hist": {
+   "title": "Spread of lot yield",
+   "table": "by_lot",
+   "chart": {
+    "chart": "histogram",
+    "y": "lot_yield"
+   }
+  },
+  "site_mean": {
+   "title": "Mean of each site",
+   "table": "site_stats",
+   "chart": {
+    "chart": "bar",
+    "x": "site",
+    "y": "site_mean"
+   }
+  },
+  "site_sd": {
+   "title": "Variation of each site",
+   "table": "site_stats",
+   "chart": {
+    "chart": "bar",
+    "x": "site",
+    "y": "site_sd"
+   }
+  },
+  "nm_hist": {
+   "title": "Spread of all thickness readings",
+   "table": "sites",
+   "chart": {
+    "chart": "histogram",
+    "y": "nm"
+   }
+  },
+  "nm_time": {
+   "title": "Thickness over time",
+   "table": "all",
+   "chart": {
+    "chart": "scatter",
+    "x": "finished",
+    "y": "nm_mean",
+    "group": "tool"
+   }
+  },
+  "nm_yield": {
+   "title": "Thickness and yield",
+   "table": "all",
+   "chart": {
+    "chart": "scatter",
+    "x": "nm_mean",
+    "y": "yield_pct"
+   }
+  },
+  "nm_temp": {
+   "title": "Etch temperature and thickness",
+   "table": "all",
+   "chart": {
+    "chart": "scatter",
+    "x": "etch_temp",
+    "y": "nm_mean"
+   }
+  },
+  "hot_yield": {
+   "title": "Yield of hot wafers",
+   "table": "hot",
+   "chart": {
+    "chart": "histogram",
+    "y": "yield_pct"
+   }
+  },
+  "hot_tool": {
+   "title": "Yield of hot wafers by tool",
+   "table": "hot",
+   "chart": {
+    "chart": "compare",
+    "y": "yield_pct",
+    "group": "tool"
+   }
+  },
+  "new_yield": {
+   "title": "Yield of the newest 100 wafers",
+   "table": "newest",
+   "chart": {
+    "chart": "histogram",
+    "y": "yield_pct"
+   }
+  },
+  "new_temp": {
+   "title": "Temperature of the newest 100 wafers",
+   "table": "newest",
+   "chart": {
+    "chart": "histogram",
+    "y": "etch_temp"
+   }
+  }
+ },
+ "pages": [
+  {
+   "id": "yield",
+   "title": "Yield",
+   "rows": [
+    [
+     "yield_by_tool",
+     "yield_trend"
+    ],
+    [
+     "temp_yield",
+     "lots"
+    ],
+    [
+     "yield_hist",
+     "yield_by_lot"
+    ]
+   ]
+  },
+  {
+   "id": "process",
+   "title": "Process",
+   "rows": [
+    [
+     "pressure_spread",
+     "nm_by_tool"
+    ],
+    [
+     "nm_by_site",
+     "wait"
+    ],
+    [
+     "temp_by_tool"
+    ]
+   ]
+  },
+  {
+   "id": "tools",
+   "title": "Tools",
+   "rows": [
+    [
+     "tool_yield",
+     "tool_count",
+     "tool_temp_sd"
+    ],
+    [
+     "tool_nm_sd",
+     "temp_time",
+     "pressure_time"
+    ]
+   ]
+  },
+  {
+   "id": "lots",
+   "title": "Lots",
+   "rows": [
+    [
+     "lot_temp",
+     "lot_pressure",
+     "lot_nm"
+    ],
+    [
+     "lot_temp_nm",
+     "lot_size",
+     "lot_hist"
+    ]
+   ]
+  },
+  {
+   "id": "thickness",
+   "title": "Thickness",
+   "rows": [
+    [
+     "site_mean",
+     "site_sd",
+     "nm_hist"
+    ],
+    [
+     "nm_time",
+     "nm_yield",
+     "nm_temp"
+    ]
+   ]
+  },
+  {
+   "id": "newest",
+   "title": "Newest",
+   "rows": [
+    [
+     "hot_yield",
+     "hot_tool",
+     "new_yield"
+    ],
+    [
+     "new_temp"
+    ]
+   ]
+  }
+ ],
+ "left_out": []
+}
