@@ -27,27 +27,31 @@ class Source:
 
     def address(self, database: str = "") -> Address:
         """Where it leads. `database` is the one that a script names beside the source, which counts more."""
-        if not _SQLSERVER.fullmatch(self.driver):
-            raise ReadError(f'"{self.name}" uses {self.driver or "no driver"}, which isn\'t Microsoft\'s driver for SQL Server.')
+        shown = winsql.clean(self.name)
+        if not _SQLSERVER.fullmatch(self.driver.strip()):
+            raise ReadError(f'"{shown}" uses {winsql.clean(self.driver) or "no driver"}, which isn\'t Microsoft\'s driver for SQL Server.')
         if not self.windows:
-            raise ReadError(f'"{self.name}" doesn\'t sign in with your Windows account but another way, such as a SQL Server user name.')
-        if not self.server:
-            raise ReadError(f'"{self.name}" names no server.')
-        if not (database := database or self.database):
-            raise ReadError(f'"{self.name}" leads to {self.server} but names no database. Say which one: SERVER/DATABASE.')
+            raise ReadError(f'"{shown}" doesn\'t sign in with your Windows account but another way, such as a SQL Server user name.')
+        if not self.server.strip():
+            raise ReadError(f'"{shown}" names no server.')
+        if not (database := (database or self.database).strip()):
+            raise ReadError(f'"{shown}" leads to {winsql.clean(self.server)} but names no database. Say which one: SERVER/DATABASE.')
+        if any(not c.isprintable() for c in self.server + database):
+            raise ReadError(f'"{shown}" can\'t be used: its server or database holds a control character.')
         server, database = (text.replace("}", "}}") for text in (self.server, database))
         try:
             return read_address(f"Server={{{server}}};Database={{{database}}}").address
         except AddressError as e:
-            raise ReadError(f'"{self.name}" can\'t be used: {e}') from None
+            raise ReadError(f'"{shown}" can\'t be used: {e}') from None
 
 
 def look_up(name: str) -> Source:
     known = _sources()
-    for s in known:
-        if s.name.lower() == name.strip().lower():
-            return s
-    raise ReadError(f'Windows has no ODBC source called "{name}". For a server, write SERVER/DATABASE. ' + (f"It has {', '.join(s.name for s in known[:20])}." if known else "It has none."))
+    by_name = {s.name.lower(): s for s in known}  # as Windows spells them, falling back to stripped input only when no name has those spaces
+    if found := by_name.get(name.lower()) or by_name.get(name.strip().lower()):
+        return found
+    raise ReadError(f'Windows has no ODBC source called "{winsql.clean(name)}". For a server, write SERVER/DATABASE. '
+                    + (f"It has {', '.join(winsql.clean(s.name) for s in known[:20])}." if known else "It has none."))
 
 
 def _sources() -> list[Source]:
@@ -56,8 +60,11 @@ def _sources() -> list[Source]:
     try:
         # As a 64-bit program finds them: the person's own before the computer's
         for s in sorted(json.loads(said)["sources"], key=lambda s: (s["type"] != "User", s["platform"] == "32-bit")):
+            values = [s["name"], *(s.get(k, "") for k in ("driver", "server", "database"))]
+            if not all(isinstance(v, str) for v in (*values, s.get("trusted_connection", ""))):
+                raise TypeError
             windows = s.get("trusted_connection", "").lower() == "yes" and not s.get("authentication")
-            found.setdefault(s["name"].lower(), Source(*(winsql.clean(s.get(k, "")) for k in ("name", "driver", "server", "database")), windows))
+            found.setdefault(s["name"].lower(), Source(*values, windows))
     except (ValueError, KeyError, TypeError):
         raise ReadError("Windows listed its ODBC sources in a way that mentat can't read.") from None
     return sorted(found.values(), key=lambda s: s.name.lower())

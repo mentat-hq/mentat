@@ -38,12 +38,13 @@ def _steps(where: str, may: Callable[[str], bool]) -> Iterator[str]:
     yield FREE
     if not where:
         return
-    address = _address(where)
-    source = "" if address else f' (from the ODBC source "{where}")'
+    address, source = _address(where), ""
     if not address:
         from . import odbc
-        address = odbc.look_up(where).address()
-    if not may(f"Windows will sign in to {address.server}, database {address.database}{source}, as {me}. Is that a server you know?"):
+        found = odbc.look_up(where)
+        address, source = found.address(), f' (from the ODBC source "{winsql.clean(found.name)}")'
+    in_database = f", database {address.database}" if address.database else ""
+    if not may(f"Windows will sign in to {address.server}{in_database}{source}, as {me}. Is that a server you know?"):
         raise ReadError("Windows didn't sign in, because you didn't say yes.")
     with tempfile.TemporaryDirectory() as folder:
         to = Path(folder) / "row.csv"
@@ -57,6 +58,8 @@ def _steps(where: str, may: Callable[[str], bool]) -> Iterator[str]:
         came = to.read_text(encoding="utf-8")
     if table.account.lower() != me.lower():
         raise ReadError(f"The database knows you as {table.account}, but Windows as {me}.")
+    if address.database and table.database.lower() != address.database.lower():
+        raise ReadError(f"The database that answered is {table.database or 'none'}, not {address.database}.")
     yield f"{address.server}, database {table.database}, knows you as {table.account}"
     if came != _CAME:
         raise ReadError(f"A row arrived changed: {came!r}")

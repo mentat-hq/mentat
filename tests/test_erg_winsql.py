@@ -20,6 +20,13 @@ def _error(number, said="", step="read", level=16):
     return "ERROR " + json.dumps({"step": step, "number": number, "class": level, "said": said}) + "\n"
 
 
+def _exe(monkeypatch, tmp_path, script):
+    exe = tmp_path / "exe"
+    exe.write_text("#!/usr/bin/env python3\n" + script)
+    exe.chmod(0o755)
+    monkeypatch.setattr(winsql, "_WINDOWS", str(exe))
+
+
 def _read(monkeypatch, tmp_path, sql="SELECT a, b FROM lots", where=FACTORY, *, head=None, out="", err="", code=0, slow=0, end=True, **options):
     """What the stand-in was told, and what came of it."""
     fake = tmp_path / "bin"
@@ -65,6 +72,24 @@ def test_one_missing_value_alone_is_still_a_row(monkeypatch, tmp_path):
     assert table.file.read_text() == '"a"\n""\n'
 
 
+def test_everyday_unicode_and_replacing_an_old_file(monkeypatch, tmp_path):
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "lots.csv").write_text("old\n")
+    head = '{"account":"CORP\\\\ana","database":"Factory","writes":false,"columns":[{"name":"note \\ud83d\\ude00","kind":"nvarchar(20)","error":"","said":""}]}'
+    table = _read(monkeypatch, tmp_path, "SELECT N'Prüfgerät 晶圆 😀' AS [note 😀] FROM lots WHERE lot = @lot",
+                  head=head, out='"Prüfgerät 晶圆 😀"\n', err="ROWS 1\nDONE\n", inputs={"lot": "晶圆-1"})
+    assert table.columns == {"note 😀": "nvarchar(20)"} and table.file.read_text(encoding="utf-8") == '"note 😀"\n"Prüfgerät 晶圆 😀"\n'
+
+
+def test_account_and_a_slow_open(monkeypatch, tmp_path):
+    _exe(monkeypatch, tmp_path, "import sys\nsys.stdout.write('CORP\\\\ana')\n")
+    assert winsql.account() == "CORP\\ana"
+    _exe(monkeypatch, tmp_path, f"import json, sys, time\nsys.stdin.readline()\ntime.sleep(0.3)\nprint({json.dumps(HEAD)!r}, flush=True)\n"
+         "sys.stdin.readline()\nsys.stdout.buffer.write('1,\"ok\"\\n\\uffff\\uffff'.encode())\nsys.stderr.write('ROWS 1\\nDONE\\n')\n")
+    table = winsql.read(FACTORY, "SELECT a, b FROM lots", tmp_path / "lots.csv")
+    assert table.rows == 1 and table.account == "CORP\\ana"
+
+
 def test_a_mark_on_the_border_of_two_reads():
     class Out:
         def __init__(self, parts):
@@ -94,11 +119,23 @@ def test_a_mark_on_the_border_of_two_reads():
     ({"head": HEAD, "out": "1,2\n", "err": "ROWS 1\nDONE\n", "end": False}, ReadError, "broke off before all rows"),
     ({"head": HEAD, "out": "1,2\n", "err": "ROWS 5000\n"}, ReadError, "broke off before all rows"), ({"head": HEAD, "out": "1,2\n", "err": "ROWS 1\nDONE\n", "code": 1}, ReadError, "broke off"),
     ({"head": {**HEAD, "columns": [{"name": "", "kind": "", "error": "208", "said": "Invalid object name 'x'."}]}}, ReadError, "no table x in Factory"),
-    ({"head": {**HEAD, "columns": HEAD["columns"][:1] * 2}}, ReadError, "Two columns")])
+    ({"head": {**HEAD, "columns": HEAD["columns"][:1] * 2}}, ReadError, "Two columns"),
+    ({"head": '{"account":"CORP', "code": 1}, ReadError, "broke off before all rows"),
+    ({"err": 'ERROR {"step":"open"\n', "code": 2}, ReadError, "broke off before all rows"),
+    ({"err": "ERROR Access denied by policy\n", "code": 1}, winsql.NoSignIn, "didn't start.*Access denied by policy"),
+    ({"head": '{"account":"CORP\\\\a","database":"F","writes":false,"columns":[{"name":"\\ud800","kind":"int","error":"","said":""}]}'}, ReadError, "^Column 1 .*name"),
+    ({"head": HEAD, "err": _error(18456, "Login failed for user 'NT AUTHORITY\\ANONYMOUS LOGON'.", level=14), "code": 2}, ReadError, r"^sql01 says: Login failed for user 'NT AUTHORITY\\ANONYMOUS LOGON'")])
 def test_what_went_wrong(monkeypatch, tmp_path, answer, kind, words):
     with pytest.raises(kind, match=words) as e:
         _read(monkeypatch, tmp_path, **answer)
-    assert type(e.value) is kind and not (tmp_path / "out" / "lots.csv").exists()
+    assert type(e.value) is kind and str(e.value).encode() and not (tmp_path / "out" / "lots.csv").exists()
+
+
+def test_when_the_file_can_not_be_written(monkeypatch, tmp_path):
+    (tmp_path / "out" / "lots.csv").mkdir(parents=True)
+    with pytest.raises(ReadError, match="lots.csv") as e:
+        _read(monkeypatch, tmp_path, **TWO)
+    assert "broke off" not in str(e.value)
 
 
 def test_a_long_query_can_be_stopped(monkeypatch, tmp_path):
@@ -107,10 +144,27 @@ def test_a_long_query_can_be_stopped(monkeypatch, tmp_path):
         with pytest.raises(ReadError, match=words):
             _read(monkeypatch, tmp_path, head=HEAD, slow=1, **options)
         assert time.monotonic() - start < 4  # it ended by itself, before it is killed
+    _exe(monkeypatch, tmp_path, "import sys, time\nsys.stdin.readline()\ntime.sleep(10)\n")
+    start = time.monotonic()
+    with pytest.raises(ReadError, match="stopped"):
+        winsql.read(FACTORY, "SELECT 1 a", tmp_path / "x.csv", stopped=lambda: True)
+    assert time.monotonic() - start < 4
+
+
+def test_stderr_held_open_after_the_helper_ended(monkeypatch, tmp_path):
+    _exe(monkeypatch, tmp_path, "import subprocess, sys\nsubprocess.Popen([sys.executable, '-c', 'import time; time.sleep(9)'], close_fds=False)\nsys.exit(1)\n")
+    start = time.monotonic()
+    with pytest.raises(ReadError):
+        winsql.read(FACTORY, "SELECT 1 a", tmp_path / "x.csv", timeout=0.2)
+    assert time.monotonic() - start < 6
+    _exe(monkeypatch, tmp_path, "import subprocess, sys\nsys.stdout.write('CORP\\\\ana')\nsys.stdout.flush()\n"
+         "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(9)'], stdout=subprocess.DEVNULL, close_fds=False)\n")
+    start = time.monotonic()
+    assert winsql.account() == "CORP\\ana" and time.monotonic() - start < 6
 
 
 def test_nothing_starts_for_what_can_not_work(monkeypatch, tmp_path):
-    for sql, where in (("DELETE lots", FACTORY), ("SELECT 1 a; SELECT 2 b", FACTORY), ("SELECT 1 a", Address("snowflake", "a-b", "x"))):
+    for sql, where in (("DELETE lots", FACTORY), ("SELECT 1 a; SELECT 2 b", FACTORY), ("SELECT N'\ud800' AS a", FACTORY), ("SELECT 1 a", Address("snowflake", "a-b", "x"))):
         with pytest.raises(ReadError):
             _read(monkeypatch, tmp_path, sql, where)
         assert not (tmp_path / "bin" / "told").exists()
@@ -127,3 +181,4 @@ def test_the_helper_can_be_one_argument():
     text = winsql._HELPER.read_text(encoding="ascii")
     assert '"' not in text and len(text) < 30_000  # Windows takes 32,767 characters
     assert re.search(r"Integrated Security'\] = \$true", text) and "Commit" not in text and "Encrypt'] = $true" in text
+    assert text.index("$watch = [PowerShell]") < text.index("$con.Open()")

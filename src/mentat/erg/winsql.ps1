@@ -12,8 +12,13 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { 'LIMITED';
   $err.AutoFlush = $true
   $step = 'open'
   try {
+    $asked = [Console]::In.ReadLine(); if (-not $asked) { [Environment]::Exit(4) }
+    # Open and a query that only counts send nothing for a long time, so beside them somebody waits for the end of stdin. A plain exit would wait for that one
+    $go = New-Object Threading.ManualResetEvent $false
+    $watch = [PowerShell]::Create()
+    [void]$watch.AddScript({ param($go); if ([Console]::In.ReadLine() -eq 'go') { [void]$go.Set(); [void][Console]::In.ReadLine() }; [Environment]::Exit(4) }).AddArgument($go).BeginInvoke()
     # By .NET alone: a company may log what goes into PowerShell's own commands, and that would be the query
-    $server, $database, $who, $describe, $unproven, $call, $takes = foreach ($b in [Console]::In.ReadLine().Split(' ')) { $utf.GetString([Convert]::FromBase64String($b)) }
+    $server, $database, $who, $describe, $unproven, $call, $takes = foreach ($b in $asked.Split(' ')) { $utf.GetString([Convert]::FromBase64String($b)) }
     $b = New-Object Data.SqlClient.SqlConnectionStringBuilder
     $b['Data Source'] = $server; $b['Initial Catalog'] = $database; $b['Integrated Security'] = $true; $b['Application Name'] = 'mentat'
     $b['Encrypt'] = $true; $b['TrustServerCertificate'] = $unproven -eq 'yes'; $b['Connect Timeout'] = 15; $b['Pooling'] = $false; $b['ConnectRetryCount'] = 0
@@ -37,10 +42,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { 'LIMITED';
     for ($i = 2; $i -lt $takes.Count; $i++) { [void]$cmd.Parameters.AddWithValue('@p' + $i, [string]$takes[$i]) }
     $w = New-Object IO.StreamWriter ([Console]::OpenStandardOutput()), $utf, 1048576
     $w.Write((ConvertTo-Json $head -Compress -Depth 4)); $w.Write([char]10); $w.Flush()
-    if ([Console]::In.ReadLine() -ne 'go') { [Environment]::Exit(4) }
-    # A query that only counts sends nothing for minutes, so beside it somebody waits for the end of stdin. A plain exit would wait for that one
-    $watch = [PowerShell]::Create()
-    [void]$watch.AddScript({ [void][Console]::In.ReadLine(); [Environment]::Exit(4) }).BeginInvoke()
+    [void]$go.WaitOne()
 
     $cmd.CommandText = $call; $cmd.CommandTimeout = 0
     $r = $cmd.ExecuteReader()

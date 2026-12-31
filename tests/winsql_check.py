@@ -8,6 +8,7 @@ import datetime
 import io
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -92,6 +93,15 @@ def real(server, account):
     say((before, helpers()) == (1, 0), "nor after mentat was killed", str(before))
     _, [[left]], _ = rows(where, "SELECT COUNT(*) n FROM sys.dm_exec_sessions WHERE program_name = 'mentat' AND session_id <> @@SPID")
     say(left == "0", "nor on the server", left)
+    with socket.create_server(("0.0.0.0", 0)) as silent:  # it takes the call and never says a word, so the sign-in hangs
+        here = f"{subprocess.check_output(['hostname', '-I'], text=True).split()[0]}:{silent.getsockname()[1]}"
+        p = subprocess.Popen([sys.executable, "-c", f"from mentat.erg import winsql, address; winsql.read(address.read('sqlserver://{here}/FabDemo').address, 'SELECT 1 a', winsql.Path({str(TO)!r}))"])
+        time.sleep(3)
+        before = helpers()
+        p.kill()
+        p.wait()
+        time.sleep(1)
+        say((before, helpers()) == (1, 0), "nor after mentat was killed while it signs in", str(before))
     by_source(server, account)
     analysis(where, account)
 
