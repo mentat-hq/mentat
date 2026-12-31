@@ -29,6 +29,10 @@ search, `/wafer` and `mentat chart` take one like a CSV.
 - **Lists what it didn't understand** (`unread`), with line and reason. A variable, table or column that it may have changed counts as unknown from then on.
 - **Refuses what could give a wrong result:** a chart with a frequency or weight column (but a Pareto plot's frequency), a second `Exclude` without a `1`,
   since that can bring rows back, a new table made from one with excluded rows, except a summary, and any option of a table step that it doesn't know.
+- **Lines at a value** (`Add Ref Line`) become the low, high or target limit of their column when their label says LSL, USL or target,
+  with nothing more than the value and the column's name, and the axis is surely
+  that column's. UCL and LCL are control limits, worked out from the readings, so they are listed as left out, like lines without a label. So are two
+  different lows of one column, since a mentat file has one.
 - **The script's own functions and expressions** aren't followed. After one is named, every variable, table and column that it can change counts as unknown, so what
   hangs on it is refused or asked.
 - **A filter that starts with some rows** (`Where` in a Data Filter) is asked about, because JMP may only select them or take the others out of every chart.

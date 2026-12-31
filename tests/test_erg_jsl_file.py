@@ -265,3 +265,14 @@ def test_match_formulas_keep_their_kind_in_charts():
     assert [c["chart"] for c in lying.file["charts"].values()] == [{"chart": "bar", "x": "band", "y": "nm"}, {"chart": "bar", "x": "band"}] and not (lying.left_out or lying.open or lying.needs)
     if_text = made(OPEN + 'dt << New Column( "band", Formula( If( :nm > 10, "high", "low" ) ) ); dt << Distribution( Column( :band ) );', "band.jsl")
     assert [c["chart"] for c in if_text.file["charts"].values()] == [{"chart": "bar", "x": "band"}] and not (if_text.left_out or if_text.open or if_text.needs)
+
+
+def test_limits_go_into_the_file_and_leave_with_their_table():
+    lines = 'SendToReport( Dispatch( {}, "Nm x", ScaleBox, {Add Ref Line( 5, "Solid", "Red", "LSL" ), Add Ref Line( 9, "Solid", "Red", "UCL" )} ) ) );'
+    chart = 'dt << Graph Builder( Variables( X( :tool ), Y( :Nm x ) ), Elements( Points( X, Y ) ), ' + lines
+    out = made(OPEN + chart)
+    assert out.file["limits"] == {"lots": {"nm_x": {"low": 5}}} and any("Line 2: The line at 9 called UCL" in s for s in out.left_out)
+    out = made(OPEN + chart, kinds={"Nm x": "category"})
+    assert "limits" not in (out.file or {}) and any("The limits of nm_x: " in s for s in out.left_out)
+    out = made(OPEN + 'dt << New Column( "bad", Formula( :tool * 2 ) );' + chart + 'b = Open( "more.csv" ); b << Distribution( Column( :a ) );', kinds={"tool": "category"})
+    assert list(out.file["tables"]) == ["more"] and "limits" not in out.file and any("The limits of nm_x: it needs the table lots" in s for s in out.left_out)

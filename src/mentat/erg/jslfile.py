@@ -46,7 +46,7 @@ def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapp
     f = {"mentat": analysis.FORMAT, "id": "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(10)), "version": 1,
          "name": _line(name or own or ("" if MARK.search(found.title) else found.title) or re.sub(r"\.\w+$", "", file) or "Analysis"), **({"menu": _line(menu)} if menu else {}),
          "came_from": {"file": file if _fits(file) else "script.jsl", "sha256": hashlib.sha256((clean(script) or "").encode()).hexdigest(), **({"script": _line(own)} if own else {})},
-         **copy.deepcopy({"inputs": found.inputs, "tables": found.tables, "links": found.links, "filters": found.filters, "charts": found.charts})}
+         **copy.deepcopy({"inputs": found.inputs, "tables": found.tables, "links": found.links, "limits": found.limits, "filters": found.filters, "charts": found.charts})}
     _Maker(f, made, {key.lower(): said for key, said in (places or {}).items()}, {plain_key(c): kind for c, kind in (kinds or {}).items()}).go()
     return made
 
@@ -270,6 +270,8 @@ class _Maker:
             else:
                 del box[which]
                 self.say(f"The link {which}: {why}")
+        elif part == "limits" and which in box:
+            self._drop_limits(which, why, rest)
         elif part in ("inputs", "filters") and box:
             key = {"inputs": "name", "filters": "id"}[part]
             one = next((x for i, x in enumerate(box, 1) if which in (x[key], str(i))), box[-1])
@@ -282,6 +284,14 @@ class _Maker:
     def _drop_chart(self, name: str, why: str) -> None:
         self.say(f"The chart {self.f['charts'].pop(name)['title']}: {why}", self.found.lines.get(("chart", name), 0))
 
+    def _drop_limits(self, table: str, why: str, column: str = "") -> None:
+        limits = self.f["limits"].get(table, {})
+        for c in [column] if column in limits else list(limits):
+            del limits[c]
+            self.say(f"The limits of {c}: {why}")
+        if not limits:
+            self.f["limits"].pop(table, None)
+
     def _drop_table(self, name: str, why: str, step: str = "") -> None:
         f = self.f
         if "expect" not in f["tables"][name] and why.startswith('"expect"'):
@@ -292,6 +302,7 @@ class _Maker:
         gone = f"it needs the table {name}, which isn't converted"
         for c in [c for c, one in f["charts"].items() if one["table"] == name]:
             self._drop_chart(c, gone)
+        self._drop_limits(name, gone)
         for s in [s for s in f["filters"] if s["table"] == name]:
             f["filters"].remove(s)
             self.say(f"The filter on {s['column']}: {gone}")
