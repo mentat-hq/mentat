@@ -3,8 +3,11 @@
 
 A branch is deleted when its latest PR is merged or closed AND the branch still points at that PR's last commit (so
 nothing pushed after is lost; a closed PR's commits stay reachable at refs/pull/N/head), or when it has no PR and is
-fully contained in main. A claude/, agy/ or mentat/ branch with other work and no open PR goes DEAD_DAYS after its last
-push or commit, once its tip is saved as refs/archive/NAME. To keep one, merge main into it or open its PR. To get one back:
+fully contained in main. A claude/, agy/ or mentat/ branch with other work and no open PR goes PAUSED_DAYS after its last
+push or commit, once its tip is saved as refs/archive/NAME. To keep one, merge main into it or open its PR. Given up on it?
+Then say so in its last commit, and it goes after ABANDONED_DAYS (any later commit takes that back):
+  git commit --allow-empty -m "Abandoned: WHY" && git push
+To get one back:
   git fetch origin refs/archive/NAME:refs/heads/NAME      (all of them: git ls-remote origin 'refs/archive/*')
 Never touched: main, fidelity-history, issue-assets, flake-ledger, gh-pages, protected branches, any
 branch with an open PR, other people's branches with commits no PR carries.
@@ -30,7 +33,9 @@ KEEP = {"main", "fidelity-history", "issue-assets", "flake-ledger", "gh-pages"}
 QUEUE_PREFIX = "gh-readonly-queue/"  # merge queue's own temporary branches; GitHub creates and deletes them
 
 AGENTS = ("claude/", "agy/", "mentat/")
-DEAD_DAYS = 7
+PAUSED_DAYS = 7
+ABANDONED_DAYS = 1
+ABANDONED = "Abandoned:"  # how the last commit of a branch that nobody will finish starts
 
 
 def decide(branch: dict, prs: list[dict], ahead_by: int | None) -> tuple[bool, str]:
@@ -52,17 +57,20 @@ def decide(branch: dict, prs: list[dict], ahead_by: int | None) -> tuple[bool, s
     return False, "no PR, has commits not in main"
 
 
-def dead(branch: dict, prs: list[dict], last: datetime, now: datetime) -> bool:
-    """An agent's branch that decide() keeps for its commits, and that nobody has worked on for DEAD_DAYS."""
+def dead(branch: dict, prs: list[dict], last: datetime, now: datetime, message: str = "") -> bool:
+    """An agent's branch that decide() keeps for its commits, and that nobody has worked on for long enough. `message` is its
+    last commit's."""
+    days = ABANDONED_DAYS if message.startswith(ABANDONED) else PAUSED_DAYS
     return (branch["name"].startswith(AGENTS) and branch["name"] not in KEEP and not branch.get("protected")
-            and not any(p["state"] == "open" for p in prs) and now - last > timedelta(days=DEAD_DAYS))
+            and not any(p["state"] == "open" for p in prs) and now - last > timedelta(days=days))
 
 
-def _last_work(api, name: str, sha: str) -> datetime:
-    """When the branch was last pushed to, or its newest commit made if that is later. An old commit pushed today is new work."""
+def _last_work(api, name: str, sha: str) -> tuple[datetime, str]:
+    """When the branch was last pushed to, or its newest commit made if that is later (an old commit pushed today is new work),
+    and that commit's message."""
     pushes = api.get(f"/repos/{api.repo}/activity?ref={urllib.parse.quote('refs/heads/' + name, safe='')}&per_page=1") or []
-    made = api.get(f"/repos/{api.repo}/commits/{sha}")["commit"]["committer"]["date"]
-    return max(datetime.fromisoformat(d) for d in (made, *(x["timestamp"] for x in pushes)))
+    commit = api.get(f"/repos/{api.repo}/commits/{sha}")["commit"]
+    return max(datetime.fromisoformat(d) for d in (commit["committer"]["date"], *(x["timestamp"] for x in pushes))), commit["message"]
 
 
 def _pages(api, path: str) -> list[dict]:
@@ -118,9 +126,9 @@ def run(api, dry: bool = False) -> int:
         if go and name in in_use:
             go, why = False, "an open PR uses it"
         elif not go and name.startswith(AGENTS) and name not in in_use:
-            last = _last_work(api, name, sha)
-            if old := dead(b, prs, last, now):
-                go, why = True, f"{why}, last work on {last:%Y-%m-%d}: archived first"
+            last, message = _last_work(api, name, sha)
+            if old := dead(b, prs, last, now, message):
+                go, why = True, f"{why}, {'abandoned, ' if message.startswith(ABANDONED) else ''}last work on {last:%Y-%m-%d}: archived first"
         print(f"{'DELETE' if go else 'keep  '} {name}: {why}")
         if go and not dry:
             try:

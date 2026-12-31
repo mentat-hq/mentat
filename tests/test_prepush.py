@@ -42,6 +42,33 @@ def test_hook_skips_branch_deletes():
     assert r.returncode == 0 and not r.stdout
 
 
+def test_hook_skips_only_a_push_that_changes_no_file(tmp_path: Path):
+    def git(*a):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True, text=True, capture_output=True).stdout.strip()
+    git("init", "-q")
+    (tmp_path / "scripts").mkdir()
+    gate = tmp_path / "scripts/prepush.sh"
+    gate.write_text("#!/bin/sh\necho gate\n")
+    gate.chmod(0o755)
+    shas = []
+    for message in ("Work", "Abandoned: why", "More work"):
+        if message == "More work":
+            (tmp_path / "f").write_text("x")
+        git("add", ".")
+        git("commit", "-q", "--allow-empty", "-m", message)
+        shas.append(git("rev-parse", "HEAD"))
+    work, empty, more = shas
+
+    def ran(*pairs):
+        lines = "".join(f"refs/heads/x {local} refs/heads/x {remote}\n" for local, remote in pairs)
+        r = subprocess.run([str(ROOT / ".githooks/pre-push")], input=lines, cwd=tmp_path, text=True, capture_output=True)
+        assert r.returncode == 0
+        return "gate" in r.stdout
+    assert not ran((empty, work))
+    assert ran((more, empty)) and ran((empty, "0" * 40)) and ran((empty, "1" * 40))
+    assert ran((empty, work), (more, empty)) and ran((more, empty), (empty, work)) and ran(("0" * 40, work), (more, empty))
+
+
 def test_git_env_cleared_in_prepush_workspace_and_conftest():
     prepush = (ROOT / "scripts/prepush.sh").read_text()
     assert "unset" in prepush and "git rev-parse --local-env-vars" in prepush and "GIT_DIR" in prepush

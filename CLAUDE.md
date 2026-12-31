@@ -55,6 +55,10 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
   finished, at most 10 minutes after the first red.
 - 48 hours is the limit for a branch, not an open PR. Unfinished work stays on its pushed branch with no PR.
   After 7 days without a push the hourly cleanup moves it to `refs/archive/NAME` (scripts/branch_cleanup.py).
+- Done with a branch that won't merge and has no open PR (a finished test, a dropped try)? Before you end, run
+  `git commit --allow-empty -m "Abandoned: WHY"` and push: it is archived after 1 day. A merged or closed PR's branch goes
+  by itself within the hour, unless something was pushed after it.
+  To bring one back: `git fetch origin refs/archive/NAME:refs/heads/NAME`.
 - Size (`scripts/pr_size.py` fails `claude/*` PRs above it, and prints the lines it counts):
   - What counts: added lines that match no removed line in the same PR, whitespace ignored. Deleted and moved lines,
     tests, generated files, lockfiles and snapshots don't count.
