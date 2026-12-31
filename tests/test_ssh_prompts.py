@@ -202,7 +202,7 @@ def test_agent_job_tools_follow_host_rules(tmp_path, mgr):
     names = {t["function"]["name"] for t in a.tools()}
     assert {"remote_job_start", "remote_job_status"} <= names
     fake = FakeSSH([(0, "", "")])
-    with patch("mentat.ssh.subprocess.run", side_effect=fake):
+    with patch("mentat.ssh.subprocess.run", side_effect=fake), patch("mentat.ssh.stopping.run", side_effect=fake):
         out = a.call("remote_job_start", {"host": "box", "command": "apt-get upgrade -y"})
     assert cards == ["apt-get upgrade -y"] and "job" in out
     ssh.set_host_mode("box", "read-only", path=mgr.rules_path)

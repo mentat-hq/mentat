@@ -224,7 +224,17 @@ def test_subcommand_runs(name, fake, proj):
     assert "Traceback" not in out, out
     assert expect in out, out
     # doctor fails on a machine without Ollama installed; everything else must succeed
-    assert r.returncode == (r.returncode if name == "doctor" else 0), out
+    assert r.returncode in ((0, 1) if name == "doctor" else (0,)), out
+
+
+def test_doctor_smoke_test_accepts_only_working_exit_codes(tmp_path, monkeypatch):
+    for code in (0, 1):
+        monkeypatch.setattr(sys.modules[__name__], "run", lambda args, env, cwd, c=code: subprocess.CompletedProcess(args, c, "Machine: test\n", ""))
+        test_subcommand_runs("doctor", lambda script: {}, tmp_path)
+    for code in (2, 139):
+        monkeypatch.setattr(sys.modules[__name__], "run", lambda args, env, cwd, c=code: subprocess.CompletedProcess(args, c, "Machine: test\n", ""))
+        with pytest.raises(AssertionError):
+            test_subcommand_runs("doctor", lambda script: {}, tmp_path)
 
 
 def test_version(fake, tmp_path):
