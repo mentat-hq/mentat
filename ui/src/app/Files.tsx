@@ -3,6 +3,9 @@
 import { createMemo, createSignal, flush, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
+import { chartOf } from "../shared/charts";
+import type { Chart } from "../shared/charts";
+import { ChartTab, forget, forgetAll } from "./ChartTab";
 import { notice } from "./Dialogs";
 import { asked, calm, drop, editing, give, gone, left, mark, savesOf, Text, typedIn } from "./Editor";
 import type { Got, Mark } from "./Editor";
@@ -18,11 +21,11 @@ import { ask, hear, local, post, tell } from "./host";
 import type { Msg } from "./host";
 import { closeRun, mountRun, runOpen, RunPage } from "./RunPage";
 import { coversFile, hideTerminal, inTerminal, terminalOn, TerminalPane, terminalRuns, turnTerminal } from "./Terminal";
-import { beside, keep, lastUsed, openTabs, setAll, show as showTab, tabOf, Tabs, take, takeBack, usedBefore } from "./Tabs";
+import { beside, chartKey, discard, keep, lastUsed, openTabs, setAll, show as showTab, tabOf, Tabs, take, takeBack, usedBefore } from "./Tabs";
 import type { Tab, View } from "./Tabs";
 
 /** line: the asked one, marked. near: only where to look. card: the approval whose change this is, still to be allowed. */
-interface At { view: View; path: string; line: number; near: number; card: string }
+interface At { view: View; path: string; line: number; near: number; card: string; chart?: Chart }
 /** What is drawn: it stays until the next one is here, so nothing flashes. */
 interface Body { key: string; file?: { path: string; got: Got }; sheet?: Sheet; picture?: string; why?: string; more?: boolean }
 
@@ -62,11 +65,12 @@ function go(next: Partial<At> & { view: View }, still = false): void {
   if (page.contains("set-open")) tell({ type: "chats_act", act: "open", id: "" });  // Settings lies over everything
   if ((at()?.card ?? "") !== (next.card ?? "")) tell({ type: "diff_shown", id: cards.get(next.card ?? "")?.id ?? "" });  // the card hides its own button
   setAt({ path: "", line: 0, near: 0, card: "", ...next });
-  if (next.path) showTab(next.path, next.view, next.card ?? "", typedIn(next.path));  // with typing that waits it stays
+  if (next.path) showTab(next.path, next.view, next.card ?? "", Boolean(next.chart) || typedIn(next.path), next.chart);  // with typing that waits it stays
   flush();
   remember();
   if (body()?.file && body()?.key === "file " + next.path && (next.line || next.near)) editing()?.show(next.line || next.near || 0, Boolean(next.line));
   if (!still) focusView();
+  if (next.chart) { turn++; setBody(null); flush(); return; }
   void load();
   if (next.path) tell({ type: "file_shown", path: short(next.path) });
 }
@@ -99,13 +103,14 @@ function close(back = true): void {
 }
 // ---- Its tabs ----
 
-const toTab = (t: Tab | undefined, still = false): void => { if (t && t.path !== at()?.path) go({ view: t.view, path: t.path, card: its(t) }, still); };
+const toTab = (t: Tab | undefined, still = false): void => { if (t && t.path !== at()?.path) go({ view: t.view, path: t.path, card: its(t), ...(t.chart ? { chart: t.chart } : {}) }, still); };
 /** Its card, while that waits. The numbers start again with mentat, so the file counts too. */
 const its = (t: Tab): string => (waiting.has(t.card) && short(cards.get(t.card)?.path ?? "") === short(t.path) ? t.card : "");
 /** Without a path: the shown one. With the last one the column closes. */
 export function closeTab(path = at()?.path ?? ""): void {
   if (!tabOf(path)) return;
   const shown = at()?.path === path, next = take(path);
+  forget(path);
   if (shown) { if (next) toTab(next); else close(); } else focusView();
   left(path);
   remember();
@@ -122,13 +127,24 @@ export function turnColumn(): void {
 
 /** For a reload of the page. */
 const TABS = "mentat-tabs";
+let ghost = false;
+const unsaved = new Set<string>();  // charts of a ghost chat: they go with it
+function setGhost(on: boolean): void {
+  ghost = on;
+  if (!on) for (const path of unsaved) { const shown = at()?.path === path, next = discard(path); forget(path); if (shown) { if (next) toTab(next); else close(); } }
+  if (!on) { unsaved.clear(); remember(); }
+}
 let owed: Tab | null = null;  // its card isn't here yet
-function remember(): void { if (folder) sessionStorage.setItem(TABS, JSON.stringify({ folder, on: at()?.path ?? "", tabs: openTabs() })); }
+function remember(): void { if (folder) sessionStorage.setItem(TABS, JSON.stringify({ folder, on: unsaved.has(at()?.path ?? "") ? "" : at()?.path ?? "", tabs: openTabs().filter((t) => !unsaved.has(t.path)) })); }
 function backAgain(): void {
   let was: { folder?: unknown; on?: unknown; tabs?: unknown };
   try { was = obj(JSON.parse(sessionStorage.getItem(TABS) ?? "")); } catch { return; }
   if (was.folder !== folder || !Array.isArray(was.tabs) || openTabs().length) return;
-  setAll(was.tabs.map(obj).map((t) => ({ path: str(t.path), view: t.view === "change" ? "change" : "file", card: str(t.card), keep: t.keep === true })));
+  setAll(was.tabs.map(obj).flatMap((t): Tab[] => {
+    const chart = chartOf(t.chart);
+    if (t.view === "chart") return chart ? [{ path: chartKey(chart), view: "chart", card: "", keep: true, chart }] : [];
+    return [{ path: str(t.path), view: t.view === "change" ? "change" : "file", card: str(t.card), keep: t.keep === true }];
+  }));
   const shown = tabOf(str(was.on));
   if (!shown || (page.contains("side-open") && !terminalOn())) return;
   if (shown.card && !its(shown)) owed = shown; else toTab(shown, true);
@@ -138,7 +154,9 @@ function backAgain(): void {
 export function openFile(path: string, line = 0): void { if (path) go({ view: "file", path, line, near: line }); }
 export function openChange(path: string): void { go({ view: "change", path }); }
 /** The open file, as the project names it. "" when there is none. */
-export const openPath = (): string => { const now = at(); return now ? short(now.path) : ""; };
+export const openPath = (): string => { const now = at(); return now && !now.chart ? short(now.path) : ""; };
+/** A file or a chart is open. */
+export const columnUsed = (): boolean => Boolean(at());
 /** The change of the open file, or all of it, at the same place. */
 function turnTo(view: "file" | "change", line = 0): void {
   const now = at(), sheet = body()?.sheet;
@@ -150,7 +168,7 @@ function toEditor(): void { const now = at(); if (now) post({ type: "editor_open
 
 async function load(): Promise<void> {
   const now = at(), mine = ++turn;
-  if (!now) return;
+  if (!now || now.chart) return;
   const key = now.view + " " + now.path;
   const show = (b: Omit<Body, "key">): void => {
     if (mine !== turn) return;
@@ -264,8 +282,9 @@ const Page = (): JSX.Element => <><Show when={at()}>{(now) => <>
     <Large tip="More room for the file" />
     <Button icon="close" tip={now().view === "file" ? "Close" : "Close (Esc)"} press={close} />
   </Tabs>
-  <PathRow at={now()} />
+  <Show when={!now().chart}><PathRow at={now()} /></Show>
   <div class="fv-body" tabindex="-1">
+    <Show when={now().chart} keyed>{(c) => <ChartTab id={chartKey(c)} chart={c} />}</Show>
     <Show when={body()?.file} keyed>{(file) => <Text path={file.path} got={file.got} line={now().line} near={now().near} more={body()?.more ?? false} onType={keepTab}
       ready={() => { mark(file.path, lines); hold(); if (holds()) focusView(); }} onMark={(line) => turnTo("change", line)} />}</Show>
     <Show when={body()?.sheet}>{(sheet) => <FileText sheet={sheet()} name={nameOf(now().path)} />}</Show>
@@ -297,7 +316,7 @@ const hold = (): void => { const its = new Set([...waiting].map((id) => short(ca
 let soon = 0;
 const again = (): void => { clearTimeout(soon); if (at()) soon = window.setTimeout(() => void load(), 120); };
 /** Another project. */
-function leave(): void { cards.clear(); worktree = ""; folder = ""; drop(); close(); drop(); setAll([]); }
+function leave(): void { forgetAll(); cards.clear(); worktree = ""; folder = ""; drop(); close(); drop(); setAll([]); }
 async function askFolder(): Promise<void> {
   const now = str((await ask<{ now?: string }>({ type: "projects" })).now);
   if (folder && now !== folder) leave();
@@ -321,6 +340,7 @@ export function mountFiles(): void {
   window.addEventListener("focus", again);  // back from the editor, where the file may have changed
 
   local("open_file", (m) => openFile(str(m.path), num(m.line) > 1 ? num(m.line) : 0));  // a link without a line says 1
+  local("chart_show", (m) => { const chart = chartOf(m.chart); if (!chart) return; const path = chartKey(chart); if (ghost) unsaved.add(path); go({ view: "chart", path, chart }); });  // also the shown one: its file may be another by now
   local("show_diff", (m) => { const c = cards.get(card(m)); if (c) go({ view: "change", path: c.path, card: card(m) }); });
   local("approval", (m) => {  // only looked at: yes, and the change is about to be the file's; no, and it is nothing
     waiting.delete(card(m)); hold();
@@ -339,6 +359,7 @@ export function mountFiles(): void {
   for (const type of ["open_path", "rules_file", "presets_file"]) hear(type, (m) => { openFile(str(m.path), num(m.line)); if (m.reset) notice({ text: "mentat's rules are the built-in ones again." }); });
   hear("file_saved", () => void loadChanges().then(loadMarks));
   hear("edit", again); hear("done", again); hear("cancelled", again);
-  hear("ready", () => void askFolder());
+  hear("ready", (m) => { setGhost(m.incognito === true); void askFolder(); });
+  hear("incognito", (m) => setGhost(m.on === true));
   hear("project", (m) => { listed++; waiting.clear(); leave(); folder = str(m.path); });
 }

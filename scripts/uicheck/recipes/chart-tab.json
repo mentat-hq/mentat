@@ -1,0 +1,180 @@
+{
+ "name": "chart-tab",
+ "about": "An answer about data has a button for each chart, which opens it in a tab: the trend and the boxes hold the numbers that mentat sent, nothing moves while it loads, grows or comes back, and a reopened chat has the buttons too.",
+ "page": true,
+ "orchestrator": true,
+ "tablets": true,
+ "fixed": [],
+ "sizes": [
+  "1440x900"
+ ],
+ "model": {
+  "model": "fake:1b",
+  "default": "OK.",
+  "turns": [
+   {
+    "when": "^is a dryer worse",
+    "steps": [
+     {
+      "say": "I'll look."
+     },
+     {
+      "tool": {
+       "name": "dispatch_worker",
+       "arguments": {
+        "notes": "d-notes",
+        "title": "Compare dryers"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "d-notes",
+    "steps": [
+     {
+      "tool": {
+       "name": "chart",
+       "arguments": {
+        "path": "tablets.csv",
+        "what": "{\"chart\": \"line\", \"x\": \"test_date\", \"y\": \"hardness_n\", \"per\": \"week\"}"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "d-notes",
+    "steps": [
+     {
+      "tool": {
+       "name": "chart",
+       "arguments": {
+        "path": "tablets.csv",
+        "what": "{\"chart\": \"compare\", \"y\": \"hardness_n\", \"group\": \"dryer\"}"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "d-notes",
+    "steps": [
+     {
+      "say": "Look at dryer D2 first."
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {
+   "js": "(() => { window.__got = []; addEventListener(\"message\", (e) => { if (e.data && e.data.compare) __got.push(e.data); });\n const at = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join() : \"\"; };\n window.__at = () => [\"#fileView .fv-head\", \".ch h2\", \".ch-legend\", \".ch-plot\", \".ch .base\"].map(at).join(\" \");\n window.__seen = new Set(); window.__on = true;\n (function look() { if (__on && document.querySelector(\".ch .base\")) __seen.add([\"#fileView .fv-head\", \".ch h2\", \".ch-legend\", \".ch-plot\"].map(at).join(\" \")); requestAnimationFrame(look); })();\n window.__wrong = () => {\n  const got = __got.at(-1), svg = document.querySelector(\".ch-box svg\"), n = (s) => Number(s.replace(\"\\u2212\", \"-\")), out = [];\n  const ticks = [...svg.querySelectorAll(\"text.tick[text-anchor=end]\")].map((t) => [n(t.textContent), t.getAttribute(\"y\") - 4]), a = ticks[0], b = ticks.at(-1), per = (b[0] - a[0]) / (b[1] - a[1]);\n  const said = ticks.map((t) => t[0]).join(), v = (y) => a[0] + (y - a[1]) * per, near = (p, q, what) => { if (Math.abs(p - q) > Math.abs(per) * 0.06) out.push(`${what}: ${p} is ${q}`); };\n  if (said !== got.compare.marks.join()) out.push(\"marks \" + said);\n  let count = 0;\n  for (const l of got.line.lines) {\n    const drawn = [...svg.querySelector(`path.line[data-name=\"${l.name}\"]`).getAttribute(\"d\").matchAll(/[ML]([\\d.]+) ([\\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);\n    if (drawn.length !== l.points.length) out.push(l.name + \" has \" + drawn.length);\n    const p = l.points, wide = (drawn.at(-1)[0] - drawn[0][0]) / (p.at(-1)[0] - p[0][0]);\n    drawn.forEach(([x, y], i) => { count++; near(v(y), p[i][1], l.name); if (Math.abs(drawn[0][0] + (p[i][0] - p[0][0]) * wide - x) > 0.15) out.push(\"x of \" + l.name); });\n  }\n  for (const g of got.compare.boxes) {\n    const r = svg.querySelector(`rect[data-name=\"${g.name}\"]`), top = Number(r.getAttribute(\"y\")), ends = r.previousElementSibling.getAttribute(\"d\").match(/[\\d.]+/g).map(Number), mid = Number(r.nextElementSibling.getAttribute(\"d\").match(/ ([\\d.]+)h/)[1]);\n    [[ends[1], 0], [top + Number(r.getAttribute(\"height\")), 1], [mid, 2], [top, 3], [ends[5], 4]].forEach(([y, k]) => { count++; near(v(y), g.box[k], g.name + \" \" + k); });\n  }\n  if (svg.querySelectorAll(\"circle.dot\").length !== got.compare.boxes.reduce((s, g) => s + g.far.length, 0)) out.push(\"dots\");\n  return count > 60 ? out.join(\"; \") : \"only \" + count;\n }; })()"
+  },
+  {
+   "send": "is a dryer worse in tablets.csv?"
+  },
+  {
+   "wait": "!s.busy && document.querySelectorAll('.ch-chip').length === 2",
+   "timeout": 40000,
+   "msg": "a button for each chart"
+  },
+  {
+   "assert": "[...document.querySelectorAll('.ch-chip')].map((b) => b.innerText).join() === 'hardness_n by dryer,hardness_n over time'"
+  },
+  {
+   "shot": "answer"
+  },
+  {
+   "click": ".ch-chip"
+  },
+  {
+   "wait": "Boolean(document.querySelector('.ch path.line'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "__wrong() === ''",
+   "msg": "every painted number is the one that mentat sent"
+  },
+  {
+   "assert": "__seen.size === 1",
+   "msg": "nothing moves while it loads"
+  },
+  {
+   "assert": "document.querySelector('#fileView .fv-tab[aria-selected=true]').innerText.trim() === 'hardness_n by dryer'"
+  },
+  {
+   "shot": "tab"
+  },
+  {
+   "js": "__on = false; window.__was = __at()"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = \"560px\""
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__at() !== __was && __wrong() === ''",
+   "msg": "smaller, with the same numbers"
+  },
+  {
+   "assert": "[...document.querySelectorAll('#fileView .fv-body, .ch, .ch-plot, .ch-box')].every((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight)",
+   "msg": "no scrolling"
+  },
+  {
+   "shot": "small"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = \"\""
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__at() === __was && __wrong() === ''",
+   "msg": "back where it was"
+  },
+  {
+   "js": "document.querySelectorAll('.ch-chip')[1].click()"
+  },
+  {
+   "wait": "document.querySelectorAll('.ch path.line').length === 1 && document.querySelectorAll('#fileView .fv-tab').length === 2",
+   "timeout": 20000
+  },
+  {
+   "shot": "line"
+  },
+  {
+   "js": "document.querySelector('.ch-chip').click()"
+  },
+  {
+   "assert": "document.querySelectorAll('.ch path.line').length === 3 && __at() === __was && document.querySelectorAll('#fileView .fv-tab').length === 2",
+   "msg": "its tab again, at once and in place"
+  },
+  {
+   "wait": "__got.length === 2"
+  },
+  {
+   "hover": ".ch-box"
+  },
+  {
+   "wait": "Boolean(document.querySelector('.ch-tip'))"
+  },
+  {
+   "shot": "hover"
+  },
+  {
+   "hover": null
+  },
+  {
+   "reload": true
+  },
+  {
+   "wait": "document.querySelectorAll('.ch-chip').length === 2 && document.querySelectorAll('.ch path.line').length === 3",
+   "timeout": 20000,
+   "msg": "the reopened chat has its buttons, and the tab its chart"
+  }
+ ]
+}

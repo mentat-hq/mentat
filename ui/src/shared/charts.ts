@@ -1,0 +1,16 @@
+// A chart of an answer, as mentat keeps it with the chat (src/mentat/chartpage.py): what it shows, never its numbers.
+export interface Chart { path: string; what: Readonly<Record<string, unknown>>; was?: unknown; head: string }
+
+const CHART = "M2 2v12h12M5 6h3v5H5zM6.5 3.5V6M6.5 11v1.5M12 3v2M12 10v2M10.5 5h3v5h-3z";
+export const CHART_ICON = CHART;
+/** A few words for its button and its tab. */
+export function nameOf(c: Chart): string {
+  const { chart, y, group } = c.what, by = typeof group === "string" ? ` by ${group}` : "";
+  return `${String(y)}${chart === "line" ? " over time" : ""}${by}`;
+}
+const obj = (x: unknown): Readonly<Record<string, unknown>> | undefined => (typeof x === "object" && x && !Array.isArray(x) ? Object.fromEntries(Object.entries(x)) : undefined);
+/** From a message or from before a reload. */
+export function chartOf(x: unknown): Chart | undefined {
+  const c = obj(x), what = obj(c?.what);
+  return c && what && typeof c.path === "string" && c.path ? { path: c.path, what, was: c.was, head: typeof c.head === "string" ? c.head : "" } : undefined;
+}

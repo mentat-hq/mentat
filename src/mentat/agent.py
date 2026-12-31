@@ -27,7 +27,7 @@ from . import plan as plan_mod
 from . import modes as modes_mod
 from . import worktree as worktree_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
+from . import chartpage, chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
 from . import steer as steer_mod
 from .requestchat import RequestInChat, ask, by_code, no_model, saved_message
 from . import runsteps, runundo
@@ -2278,8 +2278,7 @@ class Agent:
                 self.trace.tool(name, safe_args, entry, ran)
                 still.record(entry, name)
                 if entry:
-                    if name == "chart" and self.ws.drawn:
-                        entry["drawn"] = self.ws.drawn
+                    chartpage.keep(entry, self.ws.drawn)
                     self.actions.append(entry)
                     if entry.get("url"):
                         self.chat_record.pr(entry["url"])
@@ -2416,6 +2415,8 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
+                elif kind == "chart_open":  # at once too, and a big file takes a while to read
+                    threading.Thread(target=chartpage.message, args=(self, agent, orchestrator, msg), daemon=True).start()
                 elif kind in ("sites", "blocked"):  # at once, during a run too
                     blocked.message(self, agent.access, msg)
                 elif kind in modes_mod.POPOVERS:  # at once: a run must not hold up a popover

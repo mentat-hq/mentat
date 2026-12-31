@@ -1,0 +1,210 @@
+{
+ "name": "chart-states",
+ "about": "A chart's tab with more groups than colors, with readings too few for a box or beyond the axis, without a time, for a file that changed, and for one that is gone.",
+ "page": true,
+ "mute": [
+  "chart_open"
+ ],
+ "fixed": [],
+ "sizes": [
+  "1440x900",
+  "1024x640"
+ ],
+ "files": {
+  "a.md": "a\n"
+ },
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "steps": [
+  {
+   "wait": "document.getElementById('modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "host": {
+    "type": "restored",
+    "messages": [
+     {
+      "role": "user",
+      "content": "which coater is worse?"
+     },
+     {
+      "role": "assistant",
+      "content": "Chamber D.",
+      "charts": [
+       {
+        "path": "data/coating.csv",
+        "what": {
+         "chart": "compare",
+         "y": "weight_mg",
+         "group": "coater"
+        },
+        "was": [
+         1,
+         2,
+         "x"
+        ],
+        "head": "Etch Chamber D runs 4.8 or more below every other coater in weight_mg (p < 0.001*)."
+       },
+       {
+        "path": "data/coating.csv",
+        "what": {
+         "chart": "compare",
+         "y": "weight_mg",
+         "group": "tool"
+        },
+        "was": [
+         1,
+         2,
+         "x"
+        ],
+        "head": "Etch Chamber D runs 4.8 or more below every other coater in weight_mg (p < 0.001*)."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "wait": "[...document.querySelectorAll('.ch-chip')].length === 2"
+  },
+  {
+   "click": ".ch-chip"
+  },
+  {
+   "wait": "__sent.filter((m) => m.type === 'chart_open').length === 1"
+  },
+  {
+   "assert": "/^Etch Chamber D/.test(document.querySelector('.ch h2').innerText) && document.querySelector('.ch-top p').innerText === 'Reading coating.csv' && !document.querySelector('.ch-tip')"
+  },
+  {
+   "shot": "loading"
+  },
+  {
+   "js": "window.postMessage({type: 'chart_shown', ...{\"title\": \"Etch Chamber D runs 4.8 or more below every other coater in weight_mg (p < 0.001*).\", \"about\": \"Welch's ANOVA: p < 0.001 is below 0.05, so this is significant*.\", \"changed\": true, \"compare\": {\"kind\": \"compare\", \"where\": \"\", \"y\": \"weight_mg\", \"group\": \"coater\", \"marks\": [230, 240, 250, 260, 270], \"boxes\": [{\"name\": \"Etch Chamber A\", \"n\": 98, \"apart\": false, \"box\": [244.0, 248.0, 250.0, 252.0, 256.0], \"far\": [242.0], \"below\": false, \"above\": false, \"ends\": [242.0, 256.0]}, {\"name\": \"Etch Chamber B\", \"n\": 98, \"apart\": false, \"box\": [244.2, 248.2, 250.2, 252.2, 256.2], \"far\": [242.2], \"below\": true, \"above\": false, \"ends\": [242.2, 256.2]}, {\"name\": \"Etch Chamber C\", \"n\": 98, \"apart\": false, \"box\": [244.4, 248.4, 250.4, 252.4, 256.4], \"far\": [242.4], \"below\": false, \"above\": true, \"ends\": [242.4, 256.4]}, {\"name\": \"Etch Chamber D\", \"n\": 98, \"apart\": true, \"box\": [239.6, 243.6, 245.6, 247.6, 251.6], \"far\": [237.6], \"below\": false, \"above\": false, \"ends\": [237.6, 251.6]}, {\"name\": \"Etch Chamber E\", \"n\": 98, \"apart\": false, \"box\": [244.8, 248.8, 250.8, 252.8, 256.8], \"far\": [242.8], \"below\": false, \"above\": false, \"ends\": [242.8, 256.8]}, {\"name\": \"Etch Chamber F\", \"n\": 98, \"apart\": false, \"box\": [245.0, 249.0, 251.0, 253.0, 257.0], \"far\": [243.0], \"below\": false, \"above\": false, \"ends\": [243.0, 257.0]}, {\"name\": \"Etch Chamber G\", \"n\": 98, \"apart\": false, \"box\": [245.2, 249.2, 251.2, 253.2, 257.2], \"far\": [243.2], \"below\": false, \"above\": false, \"ends\": [243.2, 257.2]}, {\"name\": \"Etch Chamber H\", \"n\": 3, \"apart\": false, \"box\": null, \"far\": [250.4, 252.4, 254.4], \"below\": false, \"above\": false, \"ends\": [250.4, 254.4]}], \"left_out\": 0, \"beyond\": 2}, \"line\": {\"kind\": \"line\", \"what\": \"mean of weight_mg\", \"x\": \"at\", \"along\": \"time\", \"marks\": [230, 240, 250, 260, 270], \"ends\": [1788220800, 1793664000], \"long\": 604800, \"per\": \"week\", \"beyond\": 1, \"left_out\": 3, \"lines\": [{\"name\": \"Etch Chamber A\", \"points\": [[1788220800, 251.03], [1788825600, 251.16], [1789430400, 250.05], [1790035200, 249.39], [1790640000, 249.13], [1791244800, 250.03], [1791849600, 249.18], [1792454400, 248.85], [1793059200, 250.16], [1793664000, 250.11]]}, {\"name\": \"Etch Chamber B\", \"points\": [[1788220800, 250.44], [1788825600, 249.27], [1789430400, 250.0], [1790035200, 249.95], [1790640000, 281], [1791244800, 250.43], [1791849600, 250.26], [1792454400, 251.91], [1793059200, 250.16], [1793664000, 249.88]]}, {\"name\": \"Etch Chamber C\", \"points\": [[1788220800, 250.99], [1788825600, 250.16], [1789430400, 250.73], [1790035200, 249.71], [1790640000, 250.17], [1791244800, 250.82], [1791849600, 250.56], [1792454400, 250.1], [1793059200, 249.13], [1793664000, 250.36]]}, {\"name\": \"Etch Chamber D\", \"points\": [[1788220800, 245.06], [1788825600, 245.58], [1789430400, 245.17], [1790035200, 245.87], [1790640000, 244.96], [1791244800, 245.16], [1791849600, 245.53], [1792454400, 244.13], [1793059200, 244.68], [1793664000, 244.6]]}, {\"name\": \"Etch Chamber E\", \"points\": [[1788220800, 251.58], [1788825600, 249.93], [1789430400, 250.52], [1790035200, 250.5], [1790640000, 249.78], [1791244800, 248.76], [1791849600, 250.77], [1792454400, 249.67], [1793059200, 250.57], [1793664000, 248.96]]}]}}, id: __sent.findLast((m) => m.type === 'chart_open').id})"
+  },
+  {
+   "wait": "document.querySelectorAll('.ch path.line').length === 5"
+  },
+  {
+   "assert": "document.querySelector('.ch-legend').innerText.replace(/\\s+/g, ' ').trim() === 'Etch Chamber D the others, 3 without a line 2 readings, 1 point beyond the axis'",
+   "msg": "the legend names the odd one and says what isn't drawn"
+  },
+  {
+   "assert": "document.querySelectorAll('.ch .line.g2.odd').length === 1 && document.querySelectorAll('.ch .line.g0').length === 4 && document.querySelectorAll('.ch rect.box').length === 7"
+  },
+  {
+   "assert": "(() => { const all = [...document.querySelectorAll('.ch-box text[text-anchor=middle].tick')].map((t) => t.getBoundingClientRect()).filter((r) => r.width).sort((a, b) => a.x - b.x); return all.every((r, i) => !i || r.x >= all[i - 1].right - 1); })()",
+   "msg": "no label lies on another"
+  },
+  {
+   "assert": "document.querySelector('.ch-new').dataset.tip === 'coating.csv changed since the answer'"
+  },
+  {
+   "assert": "document.querySelectorAll('.ch path.dot.out').length === 3 && [...document.querySelectorAll('.ch path.line')].filter((p) => (p.getAttribute('d').match(/M/g)).length === 2).length === 1",
+   "msg": "a line stops where it leaves the axis, with a sign at the edge"
+  },
+  {
+   "js": "(() => { const b = document.querySelector('.ch-plot'), r = b.getBoundingClientRect(), m = [...document.querySelectorAll('.ch rect.box')][3].getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: m.x + m.width / 2, clientY: r.y + 100 })); })()"
+  },
+  {
+   "assert": "/highest\\s*251\\.\\d+[^]*lowest\\s*237\\.\\d+/.test(document.querySelector('.ch-tip').innerText)",
+   "msg": "the lowest reading is the dot, not the whisker's end"
+  },
+  {
+   "js": "document.querySelector('.ch-plot').dispatchEvent(new PointerEvent('pointerleave'))"
+  },
+  {
+   "shot": "many"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')][1].click()"
+  },
+  {
+   "wait": "__sent.filter((m) => m.type === 'chart_open').length === 2"
+  },
+  {
+   "js": "window.postMessage({type: 'chart_shown', ...{\"title\": \"Etch Chamber D runs 4.8 or more below every other coater in weight_mg (p < 0.001*).\", \"about\": \"Welch's ANOVA: p < 0.001 is below 0.05, so this is significant*.\", \"changed\": false, \"compare\": {\"kind\": \"compare\", \"where\": \"\", \"y\": \"weight_mg\", \"group\": \"coater\", \"marks\": [230, 240, 250, 260, 270], \"boxes\": [{\"name\": \"T1\", \"n\": 98, \"apart\": false, \"box\": [244.0, 248.0, 250.0, 252.0, 256.0], \"far\": [242.0], \"below\": false, \"above\": false, \"ends\": [242.0, 256.0]}, {\"name\": \"T2\", \"n\": 98, \"apart\": false, \"box\": [244.2, 248.2, 250.2, 252.2, 256.2], \"far\": [242.2], \"below\": true, \"above\": false, \"ends\": [242.2, 256.2]}, {\"name\": \"T3\", \"n\": 98, \"apart\": false, \"box\": [244.4, 248.4, 250.4, 252.4, 256.4], \"far\": [242.4], \"below\": false, \"above\": true, \"ends\": [242.4, 256.4]}, {\"name\": \"T4\", \"n\": 98, \"apart\": false, \"box\": [239.6, 243.6, 245.6, 247.6, 251.6], \"far\": [237.6], \"below\": false, \"above\": false, \"ends\": [237.6, 251.6]}, {\"name\": \"T5\", \"n\": 98, \"apart\": false, \"box\": [244.8, 248.8, 250.8, 252.8, 256.8], \"far\": [242.8], \"below\": false, \"above\": false, \"ends\": [242.8, 256.8]}, {\"name\": \"T6\", \"n\": 98, \"apart\": false, \"box\": [245.0, 249.0, 251.0, 253.0, 257.0], \"far\": [243.0], \"below\": false, \"above\": false, \"ends\": [243.0, 257.0]}, {\"name\": \"T7\", \"n\": 98, \"apart\": false, \"box\": [245.2, 249.2, 251.2, 253.2, 257.2], \"far\": [243.2], \"below\": false, \"above\": false, \"ends\": [243.2, 257.2]}, {\"name\": \"T8\", \"n\": 98, \"apart\": false, \"box\": [244.0, 248.0, 250.0, 252.0, 256.0], \"far\": [242.0], \"below\": false, \"above\": false, \"ends\": [242.0, 256.0]}, {\"name\": \"T9\", \"n\": 98, \"apart\": false, \"box\": [244.2, 248.2, 250.2, 252.2, 256.2], \"far\": [242.2], \"below\": true, \"above\": false, \"ends\": [242.2, 256.2]}, {\"name\": \"T10\", \"n\": 98, \"apart\": false, \"box\": [244.4, 248.4, 250.4, 252.4, 256.4], \"far\": [242.4], \"below\": false, \"above\": true, \"ends\": [242.4, 256.4]}, {\"name\": \"T11\", \"n\": 98, \"apart\": false, \"box\": [239.6, 243.6, 245.6, 247.6, 251.6], \"far\": [237.6], \"below\": false, \"above\": false, \"ends\": [237.6, 251.6]}, {\"name\": \"T12\", \"n\": 98, \"apart\": false, \"box\": [244.8, 248.8, 250.8, 252.8, 256.8], \"far\": [242.8], \"below\": false, \"above\": false, \"ends\": [242.8, 256.8]}, {\"name\": \"T13\", \"n\": 98, \"apart\": false, \"box\": [245.0, 249.0, 251.0, 253.0, 257.0], \"far\": [243.0], \"below\": false, \"above\": false, \"ends\": [243.0, 257.0]}, {\"name\": \"T14\", \"n\": 98, \"apart\": false, \"box\": [245.2, 249.2, 251.2, 253.2, 257.2], \"far\": [243.2], \"below\": false, \"above\": false, \"ends\": [243.2, 257.2]}, {\"name\": \"T15\", \"n\": 98, \"apart\": false, \"box\": [244.0, 248.0, 250.0, 252.0, 256.0], \"far\": [242.0], \"below\": false, \"above\": false, \"ends\": [242.0, 256.0]}, {\"name\": \"T16\", \"n\": 98, \"apart\": false, \"box\": [244.2, 248.2, 250.2, 252.2, 256.2], \"far\": [242.2], \"below\": true, \"above\": false, \"ends\": [242.2, 256.2]}, {\"name\": \"T17\", \"n\": 98, \"apart\": false, \"box\": [244.4, 248.4, 250.4, 252.4, 256.4], \"far\": [242.4], \"below\": false, \"above\": true, \"ends\": [242.4, 256.4]}, {\"name\": \"T18\", \"n\": 98, \"apart\": false, \"box\": [239.6, 243.6, 245.6, 247.6, 251.6], \"far\": [237.6], \"below\": false, \"above\": false, \"ends\": [237.6, 251.6]}, {\"name\": \"T19\", \"n\": 98, \"apart\": false, \"box\": [244.8, 248.8, 250.8, 252.8, 256.8], \"far\": [242.8], \"below\": false, \"above\": false, \"ends\": [242.8, 256.8]}, {\"name\": \"T20\", \"n\": 98, \"apart\": false, \"box\": [245.0, 249.0, 251.0, 253.0, 257.0], \"far\": [243.0], \"below\": false, \"above\": false, \"ends\": [243.0, 257.0]}], \"left_out\": 12, \"beyond\": 0}}, id: __sent.findLast((m) => m.type === 'chart_open').id})"
+  },
+  {
+   "wait": "document.querySelectorAll('.ch rect.box').length > 15"
+  },
+  {
+   "assert": "!document.querySelector('.ch path.line') && /20 groups/.test(document.querySelector('.ch-legend').innerText) && /12 more groups not drawn/.test(document.querySelector('.ch-legend').innerText)"
+  },
+  {
+   "shot": "boxes"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')][1].click()"
+  },
+  {
+   "wait": "__sent.filter((m) => m.type === 'chart_open').length === 3"
+  },
+  {
+   "assert": "document.querySelectorAll('.ch rect.box').length > 15 && document.querySelectorAll('#fileView .fv-tab').length === 2",
+   "msg": "a click on the shown one reads the file again, and the picture stays until then"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')][0].click()"
+  },
+  {
+   "wait": "__sent.filter((m) => m.type === 'chart_open').length === 4"
+  },
+  {
+   "js": "window.postMessage({type: 'chart_shown', ...{\"why\": \"coating.csv isn't there any more.\"}, id: __sent.findLast((m) => m.type === 'chart_open').id})"
+  },
+  {
+   "wait": "/isn't there any more/.test(document.querySelector('#fileView .fv-why')?.innerText)"
+  },
+  {
+   "shot": "gone"
+  },
+  {
+   "js": "document.querySelector('#fileView .fv-tab[aria-selected=true] button').click()"
+  },
+  {
+   "assert": "document.querySelectorAll('#fileView .fv-tab').length === 1 && Boolean(document.querySelector('.ch rect.box'))",
+   "msg": "closing a tab shows the one before"
+  },
+  {
+   "js": "document.querySelector('#fileView .fv-body').focus()"
+  },
+  {
+   "key": "Escape"
+  },
+  {
+   "wait": "!document.body.classList.contains('fv-open')"
+  },
+  {
+   "host": {
+    "type": "incognito",
+    "on": true
+   }
+  },
+  {
+   "wait": "s.incognito"
+  },
+  {
+   "click": ".ch-chip"
+  },
+  {
+   "wait": "document.querySelectorAll('#fileView .fv-tab').length > 0"
+  },
+  {
+   "assert": "(() => { const kept = JSON.parse(sessionStorage.getItem('mentat-tabs')); return !kept.on && !kept.tabs.some((t) => t.chart?.what.group === 'coater'); })()",
+   "msg": "a ghost chat's chart isn't kept for a reload"
+  },
+  {
+   "host": {
+    "type": "incognito",
+    "on": false
+   }
+  },
+  {
+   "wait": "![...document.querySelectorAll('#fileView .fv-tab')].some((t) => /by coater/.test(t.innerText))"
+  }
+ ]
+}

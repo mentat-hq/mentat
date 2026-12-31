@@ -1,7 +1,7 @@
 // What mentat's shortcuts do on the page. Which keys they are: shared/keys.ts.
 import { actOf } from "../shared/keys";
 import { focusTerminal, inTerminal, terminalOn, turnTerminal } from "./Terminal";
-import { closeTab, focusFile, nextTab, openPath, tabAt, tabBack, tabBefore, turnColumn } from "./Files";
+import { closeTab, focusFile, nextTab, columnUsed, tabAt, tabBack, tabBefore, turnColumn } from "./Files";
 import { post, tell } from "./host";
 import { act, focusLeft } from "./Left";
 import { closePopup } from "./leftProjects";
@@ -28,7 +28,7 @@ function part(): void {
   const column = page.contains("side-open") ? [...document.querySelectorAll<HTMLElement>(COLUMN)].find((el) => el.offsetWidth && (el.id === "fileView" || !page.contains("fv-open"))) : undefined;
   const stops: [boolean, () => void][] = [
     [inside(at("#left")), focusLeft], [inside(at("#log")) || inside(at(".composer-wrap")), toBox],
-    ...(column && !(terminalOn() && !openPath()) ? [[inside(column) && !inTerminal(), () => { if (column.id === "fileView") focusFile(); else column.querySelector<HTMLElement>("button, [tabindex]")?.focus(); }] satisfies [boolean, () => void]] : []),
+    ...(column && !(terminalOn() && !columnUsed()) ? [[inside(column) && !inTerminal(), () => { if (column.id === "fileView") focusFile(); else column.querySelector<HTMLElement>("button, [tabindex]")?.focus(); }] satisfies [boolean, () => void]] : []),
     ...(terminalOn() ? [[inTerminal(), focusTerminal] satisfies [boolean, () => void]] : []),
     ...(at("#notices .dn-news") ? [[inside(at("#notices")), () => at("#notices .dn-news")?.focus()] satisfies [boolean, () => void]] : [])];
   if (!at("#left")?.offsetWidth) stops.shift();

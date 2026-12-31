@@ -4,6 +4,7 @@ import json
 import os
 import random
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -120,6 +121,24 @@ def test_the_answer_keeps_what_its_charts_show_and_no_numbers(place):
     assert all(set(c) == {"path", "what", "was", "head"} and c["path"] == "tablets.csv" for c in kept) and boxes["head"].startswith("D2 runs") and len(json.dumps(kept)) < 1000
     assert len(chartpage.shown([*a.actions, {"kind": "chart", "lines": "x", "why": True}])) == 1   # as many as the answer has lines of
     assert "compare" in opened(place, **{k: boxes[k] for k in ("path", "what", "was")})
+
+
+def test_a_chart_opens_while_mentat_works(place, monkeypatch):
+    from test_edit_message import Harness, _git
+    _git(place, "init", "-q")
+    _git(place, "add", ".")
+    _git(place, "-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qm", "x")
+    h = Harness(place, place.parent, block=True)
+    try:
+        h.send({"type": "task", "text": "please write f1.txt", "mid": "m1"})
+        end = time.time() + 10
+        while not h.briefs and time.time() < end:
+            time.sleep(0.02)
+        h.send({"type": "chart_open", "id": "p-9", "path": "tablets.csv", "what": BOXES})
+        assert h.wait("chart_shown", timeout=20)[0]["title"].startswith("D2 runs") and not h.events("done")
+    finally:
+        h.release.set()
+        h.close()
 
 
 def test_the_done_message_and_the_reopened_chat_carry_them(tmp_path, monkeypatch):

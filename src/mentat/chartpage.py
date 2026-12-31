@@ -51,6 +51,12 @@ def _changed(p: Path, was: object) -> bool:
     return now.st_size != was[0] or not was[2] or mark(p)[2:] != was[2:]
 
 
+def keep(entry: dict, drawn: dict | None) -> None:
+    """The action log's line of an answer also says which chart it is (workspace.py, `drawn`)."""
+    if entry.get("kind") == "chart" and drawn:
+        entry["drawn"] = drawn
+
+
 def shown(actions: list[dict]) -> list[dict]:
     """The charts behind the lines of an answer."""
     drawn = {a["lines"]: a["drawn"] for a in actions if a.get("kind") == "chart" and a.get("lines") and a.get("drawn")}
