@@ -44,9 +44,9 @@ class Answer:
 
 
 def answer(path: str | Path | data.Table, description: str | dict | None = None, home: Path | None = None, stopped: Callable[[], bool] = lambda: False,
-           say: Callable[[str], None] = lambda text: None, room: int = 0, picture: bool = False) -> Answer:
+           say: Callable[[str], None] = lambda text: None, room: int = 0, picture: bool = False, limits: dict | None = None) -> Answer:
     """The text for one chart, or what is in the file if there is no description, in about `room` characters.
-    `picture`: also with what a picture of it shows. Raises DataError with a sentence that says how to fix it."""
+    `picture`: also with what a picture of it shows, `limits` of y in it. Raises DataError with a sentence that says how to fix it."""
     table = path if isinstance(path, data.Table) else data.table(path, home, stopped, say)
     notes = [f"Note: {n}." for n in table.notes[:8]] + ([f"Note: {len(table.notes) - 8} more columns were changed like these."] if len(table.notes) > 8 else [])
     if not description:
@@ -70,7 +70,7 @@ def answer(path: str | Path | data.Table, description: str | dict | None = None,
         raise duck.DataError(f"The numbers of {d.get('y') or d.get('x')} are too large or too far apart to compute with. Keep the plausible ones with \"where\".") from None
     if picture and not found.head.startswith(ASK):
         from . import plot
-        found.plot = plot.of(d, table, found, ask)
+        found.plot = plot.of(d, table, found, ask, limits)
     if d.get("where") and not found.head.startswith(ASK):  # in the first sentence: an answer about a part stood below the whole file's and seemed to contradict it
         found.head = f"This covers only the rows with {spec.told(d['where'])}. {found.head}"
     used = {d.get(f) for f in ("x", "y", "group")} | {w[0] for w in d.get("where") or []}
