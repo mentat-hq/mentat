@@ -117,7 +117,7 @@ def test_dates_are_exact_and_lengths_of_time_stay_seconds(read):
     assert [str(v).replace("T", " ") for v in got["day"]] == ["1970-01-02 00:00:00", "None"]
     assert [str(v).replace("T", " ")[:22] for v in got["at"]] == ["1904-01-01 00:00:00", "1970-01-01 00:00:00.25"]
     assert got["took"] == [90, 1] and got["odd"] == [5, 6] and got["bad"] == [1e300, 0]
-    assert [n.split(" ")[0] for n in found.notes] == ["took", "odd", "bad"]
+    assert [n.split(" ")[0] for n in found.notes] == ["took:", "odd:", "bad:"]
 
 
 @pytest.mark.parametrize("rows", [0, jmp.PAGE, jmp.PAGE + 1])

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from . import columns, duck
 from .columns import MANY
 from .data import Table
+from .jmp import MARK
 
 _DATE = {"date", "time", "dt", "ts", "timestamp", "datetime", "day", "at", "on"}
 ROLE = {"tool", "tools", "eqp", "equipment", "machine", "chamber", "recipe", "id", "name", "entity", "operator", "used"}
@@ -119,11 +120,11 @@ def pair(order: list[str], steps: list[str], numbers: list[str], dates: list[str
 def read(table: Table, ask: Callable, answered: str = "") -> Layout:
     """The layout of this file. `ask` runs SQL on it."""
     of = table.columns
-    names = [c for c, about in of.items() if about.different + (about.kind == "category" and about.different > 0 and about.empty > 0) > 1]  # "yes" or nothing tells two apart
+    names = [c for c, about in of.items() if c != MARK and about.different + (about.kind == "category" and about.different > 0 and about.empty > 0) > 1]  # "yes" or nothing tells two apart
     steps = [c for c in names if of[c].kind == "category"]
     dates = [c for c in names if of[c].kind == "time"]
     numbers = [c for c in names if of[c].kind == "number"]
-    coded = [n for n in numbers if (of[n].whole or of[n].unit) and of[n].different <= MANY and not _MEASURED & set(key(n)[0])]
+    coded = [n for n in numbers if of[n].different <= MANY and (of[n].jmp in ("ordinal", "nominal") or (of[n].whole or of[n].unit and not of[n].jmp) and not _MEASURED & set(key(n)[0]))]
     unit, units, split, repeats = _unit(table, steps, coded, ask)
     if unit:
         steps, numbers = [s for s in steps if s != unit], [n for n in numbers if n != unit]
