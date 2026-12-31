@@ -245,13 +245,15 @@ def clauses(text: str) -> list[str]:
     return [b.strip(" .") for b in bits if len(_words(b)) >= 2]
 
 
-_YES = {"y", "yes", "ok", "okay", "go", "do", "sure", "fine", "lgtm", "approve", "approved", "good", "great", "perfect", "👍"}
-_BESIDE_YES = {"ahead", "it", "this", "that", "that's", "the", "plan", "for", "with", "by", "me", "looks", "sounds", "all", "please", "thanks", "thank", "you"}
+_YES = {"y", "yes", "yep", "yeah", "yup", "ok", "okay", "k", "go", "do", "sure", "fine", "alright", "agreed", "accept", "lgtm", "approve", "approved", "proceed", "continue",
+        "good", "great", "perfect", "👍"}
+_BESIDE_YES = {"ahead", "on", "it", "it's", "this", "that", "that's", "the", "plan", "for", "to", "with", "by", "me", "looks", "sounds", "all", "of", "course", "then", "now", "and",
+               "let's", "start", "cool", "thing", "right", "please", "pls", "thanks", "thank", "thx", "you", ":)"}
 
 
 def plain_yes(answer: str) -> bool:
     """Nothing but a yes. Any other word may be a no or a wish, so "ok, no" and "yes, add tests" aren't one."""
-    words = set(re.split(r"[\s,.!:;-]+", answer.lower().replace("’", "'"))) - {""}
+    words = set(re.split(r"[\s,.!;…–—/-]+|:(?!\))", answer.lower().replace("’", "'"))) - {""}
     return bool(words & _YES) and words <= _YES | _BESIDE_YES
 
 

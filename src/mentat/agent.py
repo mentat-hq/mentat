@@ -1766,12 +1766,11 @@ class Agent:
             if answer and not plan_mod.plain_yes(answer):
                 yes = re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b(?![\s,.!:;-]*(?:no|not|don.?t|wait|stop|back)\b)[\s,.!:;-]*", answer, re.I)
                 extra, self.plan_rejects = answer[yes.end():].strip() if yes else "", 0
+                # "Yes, and also add a test" was taken as a plain yes and the addition was dropped (Dec 18, #161).
+                self.plan_needs = [*getattr(self, "plan_needs", []), *(plan_mod.points(extra) or plan_mod.clauses(extra) or [extra])] if extra else plan_mod.points(answer) or plan_mod.clauses(answer)
                 if len(extra.split()) >= 3:
-                    self.plan_needs = list(getattr(self, "plan_needs", [])) + (plan_mod.points(extra) or plan_mod.clauses(extra))
-                    # "Yes, and also add a test" was taken as a plain yes and the addition was dropped (Dec 18, #161).
                     return (f"NOT ACCEPTED YET: the person agrees and wants this added to the plan: {extra}\n"
                             "Add it as steps and call submit_plan again.")
-                self.plan_needs = plan_mod.points(answer) or plan_mod.clauses(answer)
                 return f"NOT ACCEPTED: the person wants changes to the plan: {answer}\nRevise it and call submit_plan again."
         self.work_plan = plan
         if plan.big and self.stepwise and len(plan.steps) > 1:
