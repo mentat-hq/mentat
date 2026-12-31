@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 
-from .address import _IN_URL, _TYPING
+from .address import _password_spans
 
 GONE = "[removed]"
 LONGEST = 1_000_000  # letters of a script that has to be looked at closely
@@ -130,10 +130,8 @@ def _look(text: str, program: bool = False, allow_sql: bool = True) -> tuple[lis
                 known += found
                 ends |= tail and m.end() == len(text)
     for word in re.finditer(r"\S+", text) if "://" in text else ():
-        cut = word[0].rfind("@") + 1  # looking for the last @ once per word keeps a long line quick
-        for pattern, part, start in ((_IN_URL, word[0][:cut], word.start()), (_TYPING, word[0][cut:], word.start() + cut)):
-            cuts += [(start + m.start(m.lastindex), start + m.end(m.lastindex)) for m in pattern.finditer(part) if m[m.lastindex]]
-        ends |= word.end() == len(text) and bool(re.search(r"://[^\s/@:]+:(?!\d{1,5}$)[^\s/@]*$", word[0]))
+        cuts += [(word.start() + a, word.start() + b) for a, b in _password_spans(word[0])[0]]
+        ends |= word.end() == len(text) and bool(re.search(r"://[^\s/:]+:(?!\d{1,5}$)[^\s/@]*$", word[0]))
     if program:
         cuts += [m.span(1) for m in _FLAG.finditer(text) if m[1]]
     rest, at = [], 0

@@ -126,10 +126,15 @@ def test_concatenate_and_concat_follow_passwords_like_bars():
 
 def test_split_or_slashed_urls_lose_their_passwords_and_ports_stay():
     for secret in (f'New HTTP Request(URL("https:" || "//qc:{P}@api.example/v1"))',
-                   f'New HTTP Request(URL("https://qc:a/{P}@api.example/v1"))'):
+                   f'New HTTP Request(URL("https://qc:a/{P}@api.example/v1"))',
+                   f'Open Database("mssql://ana@corp.example:Qc" || "{P}@sql01.corp.example/Factory", "SELECT 1")',
+                   f'a = "mssql://ana@corp.example:Qc"; a ||= "{P}@sql01.corp.example/Factory"; Open Database(a, "SELECT 1")'):
         out = clean(secret)
         assert out is None or P not in out
-    plain = 'New HTTP Request(URL("https:" || "//api.example/v1")); Web("http://localhost:8080/a@b")'
+    assert clean(f'Open Database("mssql://ana@corp.example:Qc@{P}@sql01.corp.example/Factory", "SELECT 1")') == (
+        f'Open Database("mssql://ana@corp.example:{GONE}@sql01.corp.example/Factory", "SELECT 1")')
+    plain = ('New HTTP Request(URL("https:" || "//api.example/v1")); Web("http://localhost:8080/a@b"); '
+             'Open Database("jdbc:sqlserver://sql01.corp.example:1444;user=ana@corp.example;databaseName=Factory", "SELECT 1")')
     assert clean(plain) == plain
 
 
