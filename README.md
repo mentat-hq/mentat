@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-31 03:13 UTC: 2629 finished runs, 165 failed jobs, 23 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-31 04:05 UTC: 2587 finished runs, 164 failed jobs, 22 flakes (a commit that failed and also passed).
 
 Failed in the merge queue and passed on a second try. Each needs an issue and a repair within 48 hours (docs/merge-queue.md):
 
@@ -15,7 +15,6 @@ Failed in the merge queue and passed on a second try. Each needs an issue and a 
 | 2 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_uicheck_browser.py::test_ctrl_c_leaves_no_browser[during a run] - AssertionError: ` | [51921982914](https://github.com/mentat-hq/mentat/actions/runs/51921982914) |
 | 2 | `draw 12/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-start (light) ` | [51701725103](https://github.com/mentat-hq/mentat/actions/runs/51701725103) |
 | 2 | `draw 11/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-restart (dark) ` | [52005374840](https://github.com/mentat-hq/mentat/actions/runs/52005374840) |
-| 1 | `draw 6/12 ` | `Shard result ` | test-fail | `FAIL full-screen-file (light) ` | [51500815754](https://github.com/mentat-hq/mentat/actions/runs/51500815754) |
 | 1 | `draw 3/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-swap (dark) ` | [51695856452](https://github.com/mentat-hq/mentat/actions/runs/51695856452) |
 | 1 | `draw 4/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-swap (light) ` | [51699594500](https://github.com/mentat-hq/mentat/actions/runs/51699594500) |
 | 1 | `overwrite 4 ` | `Run [ "1" != 1 ] ` | test-fail | `step 'Run [ "1" != 1 ]' failed ` | [51712719577](https://github.com/mentat-hq/mentat/actions/runs/51712719577) |
