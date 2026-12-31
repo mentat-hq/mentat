@@ -12,10 +12,12 @@ LOOKS = {"sendtoreport", "size", "showcontrolpanel", "showlegend", "fittowindow"
          "smoothness", "side", "boxplottype", "horizontallayout", "vertical", "moments", "moremoments", "summarystatistics", "histogram", "outlierboxplot", "stack"}
 # What an element of Graph Builder becomes
 SHAPES = {"bar": "bar", "points": "scatter", "line": "line", "boxplot": "compare", "histogram": "histogram"}
-PLATFORMS = {"graphbuilder", "distribution", "oneway", "bivariate", "paretoplot", "variabilitychart"}
-NO_CHART = {"controlchart", "controlchartbuilder", "runchart", "fitmodel", "tabulate", "contingency", "chart", "overlayplot", "multivariate", "contourplot", "surfaceplot",
+PLATFORMS = {"controlchart", "controlchartbuilder", "graphbuilder", "distribution", "oneway", "bivariate", "paretoplot", "variabilitychart"}
+NO_CHART = {"runchart", "fitmodel", "tabulate", "contingency", "chart", "overlayplot", "multivariate", "contourplot", "surfaceplot",
             "scatterplotmatrix", "partition", "cellplot", "bubbleplot", "processcapability", "capability", "timeseries", "neural", "logistic", "matchedpairs", "scatterplot3d",
             "principalcomponents", "hierarchicalcluster", "kmeanscluster", "discriminant", "nonlinear", "lifedistribution", "ternaryplot", "parallelplot", "treemap"}
+SHOWN = {"showcenterline", "showcontrollimits", "shadezones", "connectpoints", "showpoints", "needle"}  # what a control chart shows, which changes no number
+OF_CONTROL = {"samplesize", "groupsize", "ksigma", "rangespan", "samplelabel", "chartcol", "variables", "chart", "showtwoshewhartcharts"}  # _single() looks at them
 # What the label of a line says it is. UCL and LCL come from the readings themselves, so they are no limits of the file
 LIMITS = {"low": "lsl|lower spec|low spec|min spec|spec min", "high": "usl|upper spec|high spec|max spec|spec max", "target": "target"}
 
@@ -29,11 +31,11 @@ class Charts(Steps):
 
     def _drawn(self, node: Node, parts: list[Node]) -> object:
         return self.chart(self.now(), node)
-    _call_graphbuilder = _call_distribution = _call_oneway = _call_bivariate = _call_paretoplot = _call_variabilitychart = _drawn
+    _call_graphbuilder = _call_distribution = _call_oneway = _call_bivariate = _call_paretoplot = _call_variabilitychart = _call_controlchart = _call_controlchartbuilder = _drawn
 
     def _table_graphbuilder(self, tab: Tab, message: Node, parts: list[Node]) -> object:
         return self.chart(tab, message)
-    _table_distribution = _table_oneway = _table_bivariate = _table_paretoplot = _table_variabilitychart = _table_graphbuilder
+    _table_distribution = _table_oneway = _table_bivariate = _table_paretoplot = _table_variabilitychart = _table_controlchart = _table_controlchartbuilder = _table_graphbuilder
 
     def unknown(self, name: str) -> No:
         return No("mentat has no such chart or analysis") if name in NO_CHART else super().unknown(name)
@@ -74,6 +76,16 @@ class Charts(Steps):
                         made.append({"chart": "histogram", "y": short} if plain else {"chart": "bar", "x": short})
         elif kind == "bivariate":
             made = [{"chart": "scatter", "x": x, "y": y} for y in fit("y") for x in fit("x")]
+        elif kind in ("controlchart", "controlchartbuilder"):
+            columns = self._single(node, parts)
+            if re.search(r'(?i)property\s*\(\s*"(?:control limits|sigma)"', self.script.text):
+                raise No("the script gives control limits of its own, and mentat works them out from the readings")
+            if not (x := self.order(tab)):
+                raise No("which column puts the points of a control chart in order isn't known, and a mentat file keeps no order of rows")
+            if any(self.kinds.get((tab.name, self.column(tab, c))) == "category" for c in columns):
+                raise No("a control chart takes numbers, and one of its columns is a category")
+            made = [{"chart": "control", "x": x, "y": self.column(tab, c)} for c in columns]
+            self.leave(f"The points of a control chart go by {self._label(tab, x)}, as the rows do in the script. Rows with the same {self._label(tab, x)} count as one point, their mean")
         else:  # Oneway, Variability Chart
             groups = fit("x")
             if kind != "oneway":
@@ -86,7 +98,7 @@ class Charts(Steps):
                 d["group"] = self.both(tab, [*each, *([d["group"]] if "group" in d and d["group"] not in each else [])])
             self.leave(f"One chart for each {' and '.join(self._label(tab, c) for c in each)}: mentat shows them as groups in one chart" + (", and its test takes all of them together" if any(d["chart"] == "compare" for d in made) else ""))
         for p in parts:
-            if p.kind in ("call", "name") and p.key not in LOOKS and p.key not in ("where", "continuousdistribution", "nominaldistribution", "columns", "freq", "by"):
+            if p.kind in ("call", "name") and p.key not in LOOKS and not (kind.startswith("controlchart") and p.key in OF_CONTROL) and p.key not in ("where", "continuousdistribution", "nominaldistribution", "columns", "freq", "by"):
                 self.leave(f"In {node.said}: {self.script.source(p, 80)}")
         title = self._title(node)
         for d in made:
@@ -106,6 +118,48 @@ class Charts(Steps):
             if p.calls("sendtoreport"):
                 self._lines(tab, node, p, made, rows)
         return LOOK
+
+    def _single(self, node: Node, parts: list[Node]) -> list[Node]:
+        """The columns of a control chart of single readings. Another kind has other limits, so whatever could change them is refused."""
+        builder, columns, hidden, zones, span = node.key == "controlchartbuilder", [], False, False, 2
+        for p in parts:
+            one = p.parts[0] if p.kind == "call" and len(p.parts) == 1 else None
+            if p.calls("samplesize", "groupsize", "ksigma", "rangespan") and not builder:
+                value = float(one.said) if one and one.kind == "number" else None
+                if p.key == "rangespan" and value:
+                    span = value
+                elif value != (3 if p.key == "ksigma" else 1):
+                    raise No("mentat has control charts of single readings with limits at 3 spreads, not this one: " + self.script.source(p, 60))
+            elif p.calls("samplelabel") and not builder:
+                self.leave(f"The names of the points: {self.script.source(p, 80)}")
+            elif p.calls("chartcol") and not builder and p.parts:
+                for q in p.parts[1:]:
+                    if q.key == "runchart":
+                        raise No("a run chart only shows the points in the order of the rows, and a mentat file keeps no such order")
+                    if q.key not in ("individualmeasurement", "movingrange") or any(r.key not in SHOWN for r in q.parts):
+                        raise No("mentat has control charts of single readings with limits from the readings, not this one: " + self.script.source(q, 60))
+                    if q.key == "movingrange":
+                        self.leave("The chart of the moving ranges")
+                    else:
+                        columns.append(p.parts[0])
+                        hidden |= any(r.calls("showcontrollimits") and r.parts and r.parts[0].said == "0" for r in q.parts)
+                        zones |= any(r.calls("shadezones") and r.parts and r.parts[0].said == "1" for r in q.parts)
+            elif p.calls("variables") and builder and p.parts and all(q.calls("y") for q in p.parts):
+                columns += [c for q in p.parts for c in q.parts]
+            elif p.calls("chart") and builder and all(q.calls("position") or q.calls("points", "limits") and all(
+                    s.calls("statistic", "sigma") and s.parts and key(s.parts[0].said).replace(" ", "") in (("individual", "movingrange") if s.key == "statistic" else ("movingrange",)) for s in q.parts) for q in p.parts):
+                continue
+            elif p.kind != "nothing" and p.key not in ("by", "where", "sendtoreport", "showcontrolpanel", "size", "invisible", "showtwoshewhartcharts"):
+                raise No("mentat has control charts of single readings only, and doesn't know this in one: " + self.script.source(p, 60))
+        if not columns:  # JMP takes means of five rows then
+            raise No("mentat has no such chart or analysis")
+        if builder:
+            self.leave("The chart of the moving ranges")
+        if span != 2 and not hidden:
+            raise No("mentat's control limits come from neighbouring points two by two, not from more")
+        if hidden:
+            self.leave("The script hides its control limits" + (" and shades the zones between them" if zones else "") + ", and mentat works them out and tells them")
+        return columns
 
     def _lines(self, tab: Tab, node: Node, sent: Node, made: list[dict], rows: list) -> None:
         """Lines at a value, such as Dispatch( {}, "nm", ScaleBox, {Add Ref Line( 5, "Solid", "Red", "LSL" )} )."""

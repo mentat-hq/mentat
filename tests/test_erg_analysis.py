@@ -52,7 +52,7 @@ DB = "tables/yield/from/database"
 SQL, STEPS, CHART = "tables/yield/from/sql", "tables/yield/steps", "charts/yield_by_tool/chart"
 ADD = lambda as_: [{"id": "z", "step": "add", "column": "z", "as": as_}]
 HOSTILE = [
-    ("a newer version", "mentat", 2, "newer mentat"), ("no version", "mentat", True, "no mentat file"), ("rows of data", "rows", [[1]], 'no "rows"'), ("a hash that says trust me", "hash", "0", 'no "hash"'),
+    ("a newer version", "mentat", 3, "newer mentat"), ("no version", "mentat", True, "no mentat file"), ("rows of data", "rows", [[1]], 'no "rows"'), ("a hash that says trust me", "hash", "0", 'no "hash"'),
     ("an id with a path", "id", "../../x", "ten small"), ("a version that isn't one", "version", 0, "whole number"), ("a missing part", "-charts", None, '"charts" is missing'),
     ("a step with code", STEPS, [{"id": "x", "step": "python", "code": "import os"}], "The steps are"), ("a step without a name", STEPS, [{"step": "add", "column": "z", "as": "1"}], '"id"'),
     ("a step of the runner's own", STEPS, [{"id": "x", "step": "matched", "with": "yield", "link": "l"}], "The steps are"), ("a field nobody knows", STEPS, [{"id": "x", "step": "add", "column": "z", "as": "1", "run": "id"}], 'no "run"'),
@@ -249,10 +249,10 @@ def test_two_joins_over_one_link_both_count():
     assert table_hashes(f, v)["all"] != table_hashes(g, v)["all"]
 
 
-def test_format_1_takes_the_charts_of_spec():
-    """A change here changes which files are right: raise FORMAT once files are run."""
-    assert spec.NEEDS == {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": ()}
-    assert {k: set(v) for k, v in spec.MAY.items()} == {"why": {"y", "dates"}, "compare": {"x", "per", "unit"}, "scatter": {"group"}, "histogram": {"group"}, "bar": {"y", "stat", "group", "per"}, "line": {"group", "stat", "per"}}
+def test_the_formats_take_the_charts_of_spec():
+    """A change here changes which files are right, so it raises FORMAT and goes into format_of(). Format 2: control."""
+    assert spec.NEEDS == {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "control": ("x", "y")}
+    assert {k: set(v) for k, v in spec.MAY.items()} == {"why": {"y", "dates"}, "compare": {"x", "per", "unit"}, "scatter": {"group"}, "histogram": {"group"}, "bar": {"y", "stat", "group", "per"}, "line": {"group", "stat", "per"}, "control": {"group", "per"}}
     assert spec.OPS == ("=", "!=", "<", "<=", ">", ">=", "in") and spec.WORDS["stat"] == ("mean", "median", "min", "max", "sum", "count") and spec.WORDS["per"] == ("hour", "day", "week", "month")
 
 

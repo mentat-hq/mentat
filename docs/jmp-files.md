@@ -38,6 +38,8 @@ search, `/wafer` and `mentat chart` take one like a CSV.
   can change counts as unknown, so what hangs on it is refused or asked. A `Return()` in the middle counts as one of those, except in
   `If( N Rows( dt ) == 0, Return() )`: what comes after it is read as if the table had rows.
 - **A choice that decides what runs** (`If( choice == 1, ... )` or `Match` on a radio or combo box) is a menu too, if it tells the choices apart.
+- **Control charts** of single readings are read when it is known which one column the rows go by: a `Sort`, or the query's last `ORDER BY`. A mentat file keeps no order of rows. Means of
+  subgroups (XBar, R, S), run charts, phases, typed limits and other widths than 3 spreads are refused by name. Control Chart Builder is read from JMP's help: no public script had one.
 - **Buttons** are pressed when the script is through, or at once in a window that waits (`<<Modal`). Several that each open data or draw a chart are a
   menu: they stand in `menu`, and `read(text, press=...)` reads the script with that one pressed. Two that build on each other, such as Load and Draw,
   are pressed in their order, and `left_out` says so. It also names the other buttons that could have changed the table or query of the pressed one.
