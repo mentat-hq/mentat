@@ -1,0 +1,74 @@
+name: Rehearsal
+
+# Throwaway: gone before the pull request.
+on:
+  push:
+    branches: [claude/project-thread-uqa3ro]
+
+permissions:
+  contents: read
+
+jobs:
+  try:  # still offered to nobody
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      AT: ${{ github.server_url }}/${{ github.repository }}/releases/download/v0.2.1397
+      TAG: v0.2.1397
+      MENTAT_MODEL_ENSURE: "off"  # no model is downloaded
+    steps:
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
+        with:
+          enable-cache: false
+      - name: Install it from its real address
+        shell: bash  # with pipefail
+        run: |  # install.sh checks the wheel, and mentat setup then installs from the wheel's address: the whole of it is windows-setup's
+          curl -fsSL --retry 5 --retry-all-errors "$AT/install.sh" | sh -s -- --app-only --yes
+          uv tool install "$AT/mentat-${TAG#v}-py3-none-any.whl"
+          [ "$(mentat --version)" = "${TAG#v}" ]
+          mentat update --ext-only
+
+  flags:  # REHEARSAL: sets on two published releases what they have already, so nothing changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          all="repos/$GH_REPO/releases"
+          look() { gh api "$all?per_page=5" --jq '.[] | "\(.tag_name) \(.prerelease) \(.immutable)"'; gh api "$all/latest" --jq .tag_name; }
+          look | tee before
+          [ "$(tail -n 1 before)" = v0.2.1397 ] || exit 1
+          bad=
+          id=$(gh api "$all/tags/v0.2.1353" --jq .id); gh api -X PATCH "$all/$id" -F prerelease=false -f make_latest=false --jq .html_url || bad=1
+          id=$(gh api "$all/tags/v0.2.1397" --jq .id); gh api -X PATCH "$all/$id" -F prerelease=false -f make_latest=true --jq .html_url || bad=1
+          look >after; diff before after
+          [ -z "$bad" ]
+
+  update:  # only now can it be tested: mentat update asks for the latest one
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      ALL: ${{ github.server_url }}/${{ github.repository }}/releases
+      TAG: v0.2.1397
+      BEFORE: v0.2.1353
+      MENTAT_MODEL_ENSURE: "off"
+    steps:
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
+        with:
+          enable-cache: false
+      - name: Update to it from the release before
+        shell: bash
+        run: |
+          for try in 1 2 3; do uv tool install "$ALL/download/$BEFORE/mentat-${BEFORE#v}-py3-none-any.whl" && break; sleep 15; done
+          mentat update --ext-only
+          for try in $(seq 8); do  # GitHub can name the old one for a moment
+            mentat update || echo "try $try failed"
+            [ "$(mentat --version)" != "${TAG#v}" ] || break
+            sleep 15
+          done
+          [ "$(mentat --version)" = "${TAG#v}" ]
+          curl -fsSL --retry 5 --retry-all-errors "$ALL/latest/download/install.sh" | grep -F "/$TAG/mentat-${TAG#v}-"
