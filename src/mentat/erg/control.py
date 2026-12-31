@@ -16,22 +16,30 @@ WANDERS, LONG = 1.25, 50  # so much wider than neighbours tell, in so many point
 NAMED = 10  # points outside that are listed
 
 
-def _source(d: dict, table: data.Table) -> str:
+def source_of(d: dict, table: data.Table) -> str:
     return chart._rows(d, table, f"date_trunc('{d['per']}', {{x}})" if d.get("per") else "{x}", "{y}::DOUBLE")
 
 
 def points_of(d: dict, table: data.Table) -> str:
-    return f"(SELECT g, x, avg(y) v, count(*) n FROM {_source(d, table)} WHERE y IS NOT NULL AND x IS NOT NULL GROUP BY g, x)"
+    return f"(SELECT g, x, avg(y) v, count(*) n FROM {source_of(d, table)} WHERE y IS NOT NULL AND x IS NOT NULL GROUP BY g, x)"
 
 
-def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
-    y, x, group, timed = d["y"], d["x"], d.get("group"), table.columns[d["x"]].kind == "time"
-    source = _source(d, table)
+def fits(d: dict, table: data.Table, ask: Callable) -> dict:
+    """How many rows lack a number or a place. Too many points are refused."""
+    source, timed = source_of(d, table), table.columns[d["x"]].kind == "time"
     left, size = (one[0] for one in ask([f"SELECT count(*) FILTER (y IS NULL) y, count(*) FILTER (y IS NOT NULL AND x IS NULL) x FROM {source};",
                                          f"SELECT approx_count_distinct(hash(g, x)) n FROM {source} WHERE y IS NOT NULL AND x IS NOT NULL;"]))
     if size["n"] > chart.CELLS:
         raise duck.DataError(f"About {size['n']:,} points are too many for a control chart. " + ('Add "per": hour, day, week or month, or keep some rows with "where".' if timed else 'Keep some rows with "where".'))
-    points = points_of(d, table)
+    return left
+
+
+def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
+    if d.get("within"):
+        from . import subgroups
+        return subgroups.answer(d, table, ask)
+    y, x, group = d["y"], d["x"], d.get("group")
+    left, points = fits(d, table, ask), points_of(d, table)
     rows = ask(f"""SELECT g, count(*) k, sum(n)::BIGINT n, min(n) least, max(n) most, avg(v) m, stddev_samp(v) sd, avg(gap) gap, count(*) FILTER (gap = 0) same, max(abs(v)) size
       FROM (SELECT *, abs(v - lag(v) OVER (PARTITION BY g ORDER BY x)) gap FROM {points}) GROUP BY g ORDER BY g""")[0]
     if not rows:
@@ -49,7 +57,7 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
     found = chart.Answer(_head(y, group, rows, judged), [[group or "all", "points", *(["readings"] if many else []), "center", "lower control limit", "upper control limit", "outside"]] + [
         [r["g"] or "all", f"{r['k']:,}", *([f"{r['n']:,}"] if many else []), chart.num(r["m"]), chart.num(r["low"]), chart.num(r["high"]), f"{r['out']:,}" if r["judged"] else ""] for r in rows])
     found.rows = rows
-    found.more = [*_named(out, bool(group)), *_notes(d, rows, judged, many)]
+    found.more = [*named(out, bool(group)), *_notes(d, rows, judged, many)]
     found.more += [f"Rows without {c} left out: {left[f]:,}." for f, c in (("y", y), ("x", x)) if left[f]]
     return found
 
@@ -63,12 +71,12 @@ def _outside(points: str, judged: list[dict], ask: Callable) -> list[dict]:
       WHERE v < low OR v > high QUALIFY row_number() OVER (PARTITION BY g ORDER BY x) <= {NAMED} ORDER BY g, x""")[0]
 
 
-def _named(out: list[dict], split: bool) -> list[str]:
+def named(out: list[dict], split: bool) -> list[str]:
     if not out:
         return []
     shown = out[:NAMED]
     every = sum({o["g"]: o["total"] for o in out}.values())
-    return ["Outside: " + ", ".join(f"{o['place'].removesuffix(' 00:00:00')}{' ' + o['g'] if split else ''} ({chart.num(o['v'])}, {'above' if o['above'] else 'below'})" for o in shown)
+    return ["Outside: " + ", ".join(f"{o['place'].removesuffix(' 00:00:00')}{' ' + o['g'] if split else ''} ({chart.num(o['v'])}, {'above' if o['above'] else 'below'}{' its limit ' + chart.num(o['line']) if o.get('line') is not None else ''})" for o in shown)
             + (f" and {every - len(shown):,} more" if every > len(shown) else "") + "."]
 
 
@@ -93,7 +101,7 @@ def _notes(d: dict, rows: list[dict], judged: list[dict], many: bool) -> list[st
     said = [f"The points follow {x}. The limits are the mean and {SPREADS} spreads to each side, and the spread comes from how far neighbouring points are apart. They come from these readings and tell whether "
             "the process is steady, not whether parts are good: only spec limits say that."]
     if many:
-        said.append(f"Each point is the mean of all readings with the same {d.get('per') or x}, {min(r['least'] for r in rows):,} to {max(r['most'] for r in rows):,} of them. How far those are apart isn't looked at, so a single bad reading can hide."
+        said.append(f"Each point is the mean of all readings with the same {d.get('per') or x}, {min(r['least'] for r in rows):,} to {max(r['most'] for r in rows):,} of them. How far those are apart isn't looked at, so a single bad reading can hide; \"within\": range or sd does."
                     + (" Points from few readings scatter more than the others, so they fall outside more easily." if uneven else ""))
     if wide := [r for r in judged if r["k"] >= LONG and r["sd"] > WANDERS * r["sigma"]]:
         said.append(f"{y} wanders or jumps{of(wide)}: its points are spread {chart.num(max(r['sd'] / r['sigma'] for r in wide))} times as wide as neighbours tell. The limits are too tight for that, so points outside "
