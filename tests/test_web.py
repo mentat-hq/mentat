@@ -190,6 +190,52 @@ def test_a_key_ends_some_time_after_its_tab_closed_but_not_while_it_is_open(door
     assert not door.has_key(key)
 
 
+def test_tabless_requests_do_not_renew_a_key_after_its_tab_closed(door, monkeypatch):
+    offset, real = [0.0], time.monotonic
+    monkeypatch.setattr(web.time, "monotonic", lambda: real() + offset[0])
+    key = enter(door)
+    stream = ask(door, "POST", "/events", b"", **mine(door, key))
+    assert stream.status == 200 and stream.readline() == b"\n"
+    stream.close()
+    until(lambda: (door.publish({"type": "ping"}), door._tab is None)[1])
+
+    offset[0] += web.KEY_LIFE * 0.6
+    assert ask(door, "POST", "/send", {"type": "draft", "text": "ping"}, **mine(door, key)).status == 204
+    offset[0] += web.KEY_LIFE * 0.6
+    late = ask(door, "POST", "/send", {"type": "task", "text": "after-close"}, **mine(door, key))
+    assert late.status == 403 and {"type": "task", "text": "after-close"} not in door.got
+
+
+def test_a_page_keeps_working_after_sleep_or_a_brief_break(door, monkeypatch):
+    offset, real = [0.0], time.monotonic
+    monkeypatch.setattr(web.time, "monotonic", lambda: real() + offset[0])
+    key = enter(door)
+
+    # Open longer than KEY_LIFE (e.g. overnight or after sleep), then a brief break and reload.
+    s1 = ask(door, "POST", "/events", b"", **mine(door, key))
+    assert s1.status == 200 and s1.readline() == b"\n"
+    offset[0] += web.KEY_LIFE * 1.5
+    assert ask(door, "POST", "/send", {"text": "awake"}, **mine(door, key)).status == 204
+    s1.close()
+    until(lambda: (door.publish({"type": "ping"}), door._tab is None)[1])
+    assert ask(door, "POST", "/send", {"type": "draft", "text": "saved"}, **mine(door, key)).status == 204
+
+    s2 = ask(door, "POST", "/events", b"", **mine(door, key))
+    assert s2.status == 200 and s2.readline() == b"\n"
+    offset[0] += web.KEY_LIFE * 1.5
+    assert ask(door, "POST", "/send", {"text": "reconnected"}, **mine(door, key)).status == 204
+
+    # Reopening a tab before KEY_LIFE expires keeps the key alive again.
+    s2.close()
+    until(lambda: (door.publish({"type": "ping"}), door._tab is None)[1])
+    offset[0] += web.KEY_LIFE * 0.6
+    s3 = ask(door, "POST", "/events", b"", **mine(door, key))
+    assert s3.status == 200 and s3.readline() == b"\n"
+    offset[0] += web.KEY_LIFE * 0.6
+    assert ask(door, "POST", "/send", {"text": "still-open"}, **mine(door, key)).status == 204
+    s3.close()
+
+
 def test_a_port_that_another_program_has_is_left_alone(door):
     with socket.create_server(("127.0.0.1", 0)) as free:
         spare = free.getsockname()[1]

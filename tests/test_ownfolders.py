@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from mentat import ownfolders
+from mentat import ownfolders, trace
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch) -> Path:
-    for name in ("XDG_DATA_HOME", "XDG_CACHE_HOME", "MENTAT_CACHE_DIR"):
+    for name in ("XDG_DATA_HOME", "XDG_CACHE_HOME", "MENTAT_CACHE_DIR", "MENTAT_BENCH_TRACES"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(ownfolders, "close", REAL)
@@ -36,6 +36,28 @@ def test_closed_where_they_are_and_where_a_link_leads(home, monkeypatch, capsys)
     assert [_mode(p) for p in (home / "big", home / ".config/mentat", home / ".local/share/mentat", named / "daemons", named / "release")] == [0o700] * 5
     assert _mode(named) != 0o700   # the person's own folder, perhaps with more in it
     assert capsys.readouterr().err == ""
+
+
+def test_bench_traces_are_closed_to_other_users(home, monkeypatch):
+    traces = home / "bench-traces"
+    monkeypatch.setenv("MENTAT_BENCH_TRACES", str(traces))
+    old_umask = os.umask(0o022)
+    try:
+        saved = trace.save_bench([trace.Trace("m", "agent").finish("done")], task_id="t1", outcome="pass")
+        ownfolders.close()
+        assert saved is not None and _mode(traces) == 0o700 and _mode(saved) == 0o600
+        os.chmod(traces, 0o755)  # shared on purpose: the folder stays as it is, what mentat writes in it is closed
+        os.chmod(saved, 0o644)
+        ownfolders.close()
+        assert trace.save_bench([trace.Trace("m", "agent").finish("done")]) == saved and _mode(traces) == 0o755 and _mode(saved) == 0o600
+        mine = home / "tool.sh"  # a link that somebody else left there
+        mine.write_text("x"), mine.chmod(0o755), saved.unlink(), saved.symlink_to(mine)
+        assert trace.save_bench([trace.Trace("m", "agent").finish("done")]) is None and mine.read_text() == "x" and _mode(mine) == 0o755
+        monkeypatch.delenv("MENTAT_BENCH_TRACES")
+        usual = trace.save_bench([trace.Trace("m", "agent").finish("done")], task_id="t2", outcome="pass")
+        assert usual is not None and usual.is_file() and _mode(usual) == 0o600 and '"t2"' in usual.read_text()
+    finally:
+        os.umask(old_umask)
 
 
 def test_says_so_when_one_stays_open(home, monkeypatch, capsys):
