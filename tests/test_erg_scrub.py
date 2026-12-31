@@ -91,9 +91,82 @@ def test_a_value_under_a_name():
                                     "pwd = " * 30_000, '"pwd=" || ' * 30_000 + '"a"', "a = b; " * 30_000 + 'x = "PWD=" || a', "/*" * 50_000, "ab-" * 40_000 + "pwd",
                                     '{"password", ' * 20_000 + "1" + "}" * 20_000, '"' + "pwd={a " * 30_000 + '"', '"' + "mssql://" * 20_000 + '"', "".join(f"a{i} = a{i + 1}; " for i in range(3000)) + '"PWD=" || a0',
                                     '"' + "-p " * 50_000 + '" || pwd', "pwd " + "f({" * 15_000 + "})" * 15_000, "pwd" + "\n\t " * 50_000 + "1",
-                                    "pw = " * 8000 + "1", "{" + "pwd, password(1), " * 8000 + "x} = {" + "1, " * 8000 + "1}", '"' + "pwd={a;" * 8000 + '\nx"', '"' + "password" * 8000 + '!"',
+                                    'u = "user"; ' + '{"fail"};' * 40_000 + '"pass";' * 40_000, "pw = " * 8000 + "1", "pass=1;x=Concat(" + "a," * 100_000 + "a)", "{" + "pwd, password(1), " * 8000 + "x} = {" + "1, " * 8000 + "1}", '"' + "pwd={a;" * 8000 + '\nx"', '"' + "password" * 8000 + '!"',
                                     "".join(f'pwd = "abc{i}def"; ' for i in range(9000)) + '"' + "x" * 50_000 + '"', "f(" * 20_000 + "pwd" + ") == 1" * 20_000, "pw; " + "f(" * 8000 + "x" + ") == 1" * 8000])
 def test_a_long_odd_script_takes_no_time(script):
     start = time.monotonic()
     clean(script)
     assert time.monotonic() - start < 5
+
+
+def test_passwords_in_a_selects_text_or_comment_go_and_columns_stay():
+    secret = f'Open Database("DSN=fab", "SELECT * FROM t WHERE auth = \'Bearer {P}\' AND conn = \'PWD={P}\' -- password is {P}")'
+    plain = 'Open Database("DSN=fab", "SELECT token, lot FROM t WHERE t.token = s.token AND note = \'ok\' -- lot filter")'
+    out = clean(secret)
+    assert (out is None or P not in out) and clean(plain) == plain
+    commented = clean(f'"SELECT lot /* token: {P} */ FROM t"')
+    assert commented == f'"SELECT lot /* token: {GONE}*/ FROM t"' and clean(f'"SELECT lot -- password is {P}"') == f'"SELECT lot --{GONE}"'
+
+
+def test_a_wrapped_password_with_a_line_break_goes_and_other_lines_stay():
+    secret = rf'Open Database("DSN=fab;PWD={{first\!n{P}}};UID=qc", "SELECT 1")'
+    plain = r'Open Database("DSN=fab;UID=qc", "SELECT \'a\!nb\' FROM t")'
+    out = clean(secret)
+    assert (out is None or P not in out) and clean(plain) == plain
+
+
+def test_concatenate_and_concat_follow_passwords_like_bars():
+    for secret in (f'Open Database(Concatenate("DSN=fab;PWD=pre", "{P}"), "SELECT 1")',
+                   f'x = Concat("DSN=fab;PWD=", "pre"); Open Database(x || "{P}", "SELECT 1")'):
+        out = clean(secret)
+        assert out is None or P not in out
+    plain = 'label = Concatenate("Lot ", :lot); title = Concat("Pass", " Rate");'
+    assert clean(plain) == plain
+
+
+def test_split_or_slashed_urls_lose_their_passwords_and_ports_stay():
+    for secret in (f'New HTTP Request(URL("https:" || "//qc:{P}@api.example/v1"))',
+                   f'New HTTP Request(URL("https://qc:a/{P}@api.example/v1"))'):
+        out = clean(secret)
+        assert out is None or P not in out
+    plain = 'New HTTP Request(URL("https:" || "//api.example/v1")); Web("http://localhost:8080/a@b")'
+    assert clean(plain) == plain
+
+
+def test_a_copy_of_a_password_inside_if_goes_and_other_copies_stay():
+    for secret in (f'If(ok, entered = pwd, entered = ""); If(entered == "{P}", 1);',
+                   f'entered = If(ok, pwd, ""); If(entered == "{P}", 1);'):
+        out = clean(secret)
+        assert out is None or P not in out
+    plain = 'If(ok, entered = lot, entered = ""); If(entered == "L123", 1);'
+    assert clean(plain) == plain
+
+
+def test_pass_in_a_map_and_pw_as_a_column_stay_while_sign_ins_go():
+    plain = ('status = ["Pass" => "Good", "Fail" => "Bad"];\n'
+             'dt << New Column("PW", "Numeric", Formula(Match(:param, "PW", "Pulse Width", "VT", "Threshold")));\n'
+             'dt << New Column("PW", Numeric); dt:PW << Set Property("Units", "ns"); dt:Pass << Set Values({"Pass", "Fail"}); dt:PW << Format("Fixed Dec", 6, 2);')
+    assert clean(plain) == plain
+    for secret, left in ((f'conn = ["user" => "qc", "pass" => "{P}"];', f'conn = ["user" => "qc", "pass" => "{GONE}"];'),
+                         (f'conn["user"] = "qc"; conn["pass"] = "{P}";', f'conn["user"] = "qc"; conn["pass"] = "{GONE}";'),
+                         (f'"SELECT a FROM t WHERE password = N\'{P}\' AND token <> \'{P}\'"', f'"SELECT a FROM t WHERE password = N{GONE} AND token <> {GONE}"')):
+        assert clean(secret) == left
+    labels = 'dt:Pass << Value Labels({"P" = "Pass", "F" = "Fail"}); u = ["user" => "x"]; s = ["Pass" => "Good", "Fail" => "Bad"];'
+    assert clean(labels) == labels
+    for secret in (f'Pass = "{P}";', f'Open Database("DSN=fab;Pass={P}", "SELECT 1")', f'aa << Insert("pw", "{P}")',
+                   f'Insert(m, "PW", "{P}")', f'dt:password << Set Property("Units", "{P}")'):
+        out = clean(secret)
+        assert out is None or P not in out
+
+
+def test_a_map_or_a_call_with_pass_or_pw_loses_it_without_a_user_named():
+    for secret in (f'conn = Associative Array(); conn["pass"] = "{P}";', f'cred = ["id" => "qc", "pass" => "{P}"];', f'cred = ["db_user" => "qc", "db_pass" => "{P}"];',
+                   f'cred = ["user" => "qc", "pass" => "{P}", "retry" => "fail"];', f'Insert Into(aa, "pw", "{P}");',
+                   f'Open Database(Substitute(tmpl, "%PW%", "{P}"), "SELECT 1");', f'Open Database(Substitute(tmpl, "__PW__", "{P}"), "SELECT 1");',
+                   f'Run Program(Executable("x"), Options(Concat("-u qc PW=", Char To Hex("{P}"))));'):
+        out = clean(secret)
+        assert out is None or P not in out, secret
+    for plain in ('Match(key, "PW", "Pulse Width");', 'x = Substitute(name, "PW", "Pulse Width");', 'counts["Pass"] = "12"; counts["Fail"] = "3";',
+                  'dt << New Column("First Pass", "Numeric", "Continuous", Formula(:Good / :N)); dt << New Column("PASS_FLAG", "Character", "Nominal");',
+                  'url = "http://[::1]:8080/api/lots?owner=qc@fab.example";'):
+        assert clean(plain) == plain

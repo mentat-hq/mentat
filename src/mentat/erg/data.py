@@ -21,7 +21,7 @@ from pathlib import Path
 from . import columns, duck, jmp, missing, tall
 from .columns import MANY, Column
 
-FORMAT = 8  # of the copy: a higher one makes all copies again, as after a change to jmp.py or scrub.py, whose text it keeps
+FORMAT = 9  # of the copy: a higher one makes all copies again, as after a change to jmp.py or scrub.py, whose text it keeps
 KEEP = 30
 ROOM = 8_000  # letters of the SQL that mends columns while a chart reads them, since one statement can't name thousands of them
 TIMEOUT = 3600  # seconds to read a file, once

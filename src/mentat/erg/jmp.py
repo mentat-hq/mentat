@@ -90,7 +90,8 @@ class _File:
     """The file from its place on. No read goes past its end, however long a record claims to be."""
 
     def __init__(self, f: BinaryIO, name: str):
-        self.f, self.name, self.left = f, name, os.fstat(f.fileno()).st_size
+        self.f, self.name, self.size = f, name, os.fstat(f.fileno()).st_size
+        self.left = self.size
 
     def stop(self, why: str) -> duck.DataError:
         return duck.DataError(f"{self.name} can't be read: {why}. Save it as CSV in JMP and open that")
@@ -241,7 +242,7 @@ def _table(src: _File, version: int, rows: int, wide: int, out: BinaryIO | None)
         starts = struct.unpack(f"<{wide}I", data[:4 * wide]) if len(data := src.take(src.one("H"))) >= 4 * wide else ()
     if len(starts) != wide and out or wide > src.left:
         raise src.stop("its list of columns is damaged")
-    parquet = _Parquet(out, rows, src) if out else None
+    parquet = _Parquet(out, rows, wide, src) if out else None
     for start in starts or repeat(0, wide):
         if start and start != src.f.tell():
             raise src.stop("a column doesn't start where the file says")
@@ -336,6 +337,10 @@ def _column(src: _File, version: int, rows: int, text: Callable, found: Jmp, par
     width = {1: c, 255: 1, 254: 2, 252: 4}.get(kind, b)
     if packed:
         part = _Packed(src)
+        skip_most = min(4 << 30, (1 << 20) + rows * 64) + 20 * src.size
+        if parquet.unpacked + part.left > parquet.most or kind not in (1, 2, 252, 254, 255) and part.left > skip_most:
+            raise src.stop("it unpacks to far more than a table of its size should hold")
+        parquet.unpacked += part.left
     else:
         part = _Part(src, src.one("Q") if kind == 2 and not width else width * rows)
         if kind == 2 and not b and version == 8:  # its length counts itself
@@ -480,9 +485,9 @@ class _Parquet:
     """The plainest Parquet file there is: one group of rows, nothing packed, no gaps marked. JMP's numbers go in as they are, without being
     turned into Python's one by one. DuckDB reads it once and writes the packed copy that stays."""
 
-    def __init__(self, out: BinaryIO, rows: int, src: _File):
-        self.out, self.rows, self.src, self.columns = out, rows, src, []
-        self.most = (4 << 30) + 20 * os.fstat(src.f.fileno()).st_size
+    def __init__(self, out: BinaryIO, rows: int, wide: int, src: _File):
+        self.out, self.rows, self.src, self.columns, self.unpacked = out, rows, src, [], 0
+        self.most = min(4 << 30, (1 << 30) + rows * wide * 256) + 20 * src.size
         out.write(b"PAR1")
 
     def write(self, name: str, kind: int, pages: Iterable[tuple[int, bytes]]) -> None:

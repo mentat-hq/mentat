@@ -25,7 +25,7 @@ _WRAPPED = r"""\{(?:[^}\n]|\}\})*(?:\}|$)|"(?:[^"\n]|"")*(?:"|$)|'(?:[^'\n]|'')*
 _PAIR = re.compile(rf"(?im)((?:^|(?<=;))[^\S\n]*{_SECRET}[^\S\n]*=[^\S\n]*)((?:{_WRAPPED})?[^\n;]*)")
 _IN_QUERY = re.compile(rf"(?i)([?&]{_SECRET}=)([^\s;&]+)")
 _SCHEME = r"(?<![\w+.-])(?:(?!https?:)[a-z][\w+.-]*)://[^\s/@:;]*"
-_IN_URL = re.compile(rf"(?i)({_SCHEME}):(\S*)@|(https?://[^\s/:;]*):([^\s/]*)@")
+_IN_URL = re.compile(rf"(?i)({_SCHEME}):(\S*)@|(https?://(?:\[[\da-f:.]*\])?+[^\s/:;]*):(?!\d{{1,5}}/)(\S*)@")
 _TYPING = re.compile(rf"(?i)({_SCHEME}):(?!\d{{1,5}}(?:[/;?,\\\s\"')>\]]|\.?(?:\s|$))|/)([^\s@]+)")  # no @ yet, and no port
 
 
