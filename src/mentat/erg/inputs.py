@@ -17,6 +17,11 @@ _TEXT, _WIDE = "varchar(8000)", "nvarchar(4000)"
 MOST = 2000  # values. SQL Server takes 2,100 with its own
 
 
+def listed(text: str) -> list[str]:
+    """What somebody typed as several values."""
+    return list(dict.fromkeys(one for part in re.split(r"[,;\t\r\n]", text) if (one := part.strip())))
+
+
 @dataclass(frozen=True)
 class Bound:
     sql: str

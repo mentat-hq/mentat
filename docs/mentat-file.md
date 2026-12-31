@@ -15,10 +15,10 @@ analyses there, each under the title of the menu that it comes from. `mentat con
 
 | Part | Holds |
 |---|---|
-| `mentat`, `id`, `version`, `name`, `menu` | format number (1, 2 once it has had a `control` chart, 3 with `exp`, `power`, `find` or the count of a column), ten random letters and digits that stay, count of saves, name, the menu it stands under |
+| `mentat`, `id`, `version`, `name`, `menu` | format number (1, 2 once it has had a `control` chart, 3 with `exp`, `power`, `find` or the count of a column, 4 with a `list` input), ten random letters and digits that stay, count of saves, name, the menu it stands under |
 | `came_from` | the script it was made from: `file`, `sha256` of its cleaned text, and `script` for one inside a table |
 | `zone` | the zone that times are shown in. Needed once a column has a zone |
-| `inputs` | `name`, `ask`, `type` (date, number, text, choice with `choices`), `start`. A date can start at `today-30d` (d, w, m, y). `empty` names the choice that means all |
+| `inputs` | `name`, `ask`, `type` (date, number, text, choice with `choices`, list), `start`. A date can start at `today-30d` (d, w, m, y). `empty` names the choice that means all |
 | `tables`, by name | `from` a file, a database with `sql` (a list of lines), or another table. `expect`: every column that is used later, with `kind` (number, time, category), `column` if the source names it differently, `unit`, `min`, `max`, `zone`. `steps`. `labels` for charts |
 | `links` | which columns name the same thing in several tables, and what to `ignore`: case, spaces, zeros (in front) |
 | `limits` | per table and column: `low`, `high`, `target` |
@@ -51,7 +51,7 @@ Each has an `id` and its verb in `step`. They run in their order.
 ## Inputs and formulas
 
 - `{name}` puts an input into a query, formula, condition or title. In a query it is a bound value, so it never stands in quotes, brackets or a comment.
-  In a condition it stands alone. `{now}` in a query is the start of the run (not filled in yet: a run refuses it).
+  In a condition it stands alone. A `list` holds several texts, typed with commas, semicolons, tabs or new lines between them. It stands only in a query, as `IN ({lots})`, or in a title. `{now}` in a query is the start of the run (not filled in yet: a run refuses it).
 - A formula has `[columns]`, `{inputs}`, `'texts'`, numbers, `+ - * /`, `= != < <= > >=`, `and or not`, and the functions `abs`, `round`, `ln`, `exp`, `power(x, 4)`, `sqrt`,
   `if(test, a, b)`, `is_empty`, `part(text, start, length)`, `word(text, n, '-')`, `find(text, 'y')` (where it begins, 0 if it isn't there), `join(a, b)`, `upper`, `lower`, `trim`, `length`,
   `number(text)` (empty if it isn't one), `year`, `month`, `day` and `hour` of a time on the file's own clock, `days(later, earlier)` and `match(x, a, b, ..., else)`.

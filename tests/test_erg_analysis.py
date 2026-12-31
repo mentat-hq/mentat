@@ -52,7 +52,7 @@ DB = "tables/yield/from/database"
 SQL, STEPS, CHART = "tables/yield/from/sql", "tables/yield/steps", "charts/yield_by_tool/chart"
 ADD = lambda as_: [{"id": "z", "step": "add", "column": "z", "as": as_}]
 HOSTILE = [
-    ("a newer version", "mentat", 4, "newer mentat"), ("no version", "mentat", True, "no mentat file"), ("rows of data", "rows", [[1]], 'no "rows"'), ("a hash that says trust me", "hash", "0", 'no "hash"'),
+    ("a newer version", "mentat", 5, "newer mentat"), ("no version", "mentat", True, "no mentat file"), ("rows of data", "rows", [[1]], 'no "rows"'), ("a hash that says trust me", "hash", "0", 'no "hash"'),
     ("an id with a path", "id", "../../x", "ten small"), ("a version that isn't one", "version", 0, "whole number"), ("a missing part", "-charts", None, '"charts" is missing'),
     ("a step with code", STEPS, [{"id": "x", "step": "python", "code": "import os"}], "The steps are"), ("a step without a name", STEPS, [{"step": "add", "column": "z", "as": "1"}], '"id"'),
     ("a step of the runner's own", STEPS, [{"id": "x", "step": "matched", "with": "yield", "link": "l"}], "The steps are"), ("a field nobody knows", STEPS, [{"id": "x", "step": "add", "column": "z", "as": "1", "run": "id"}], 'no "run"'),
@@ -249,9 +249,41 @@ def test_two_joins_over_one_link_both_count():
     assert table_hashes(f, v)["all"] != table_hashes(g, v)["all"]
 
 
+LISTED = {**json.loads(json.dumps(A)), "mentat": 4, "inputs": [*A["inputs"], {"name": "lots", "ask": "Lots", "type": "list", "start": ["L1"]}]}
+
+
+def with_lots(where, at=SQL, base=LISTED):
+    return put(base, at, ["SELECT tool FROM w WHERE d > {from} AND d < {to} AND " + where] if at == SQL else where)
+
+
+@pytest.mark.parametrize("where", ["lot IN ({lots})", "lot NOT IN ( {lots} )", "lot in\n({lots}) OR sub IN ({lots})"])
+def test_a_list_stands_behind_in(where):
+    assert "stands in a query only" not in refused(with_lots(where))
+
+
+@pytest.mark.parametrize("where", ["lot = {lots}", "lot IN ('x', {lots})", "lot IN ({lots}, 'x')", "({lots} IS NULL OR lot IN ({lots}))", "lot IN (UPPER({lots}))", "lot IN {lots}", "lot LIKE ({lots})"])
+def test_a_list_stands_nowhere_else_in_a_query(where):
+    assert "{lots} is a list, and it stands in a query only as IN ({lots})" in refused(with_lots(where))
+
+
+@pytest.mark.parametrize(("path", "value", "says"), [
+    (STEPS, [{"id": "x", "step": "add", "column": "z", "as": "{lots}"}], "a formula needs one value"), (STEPS, [{"id": "x", "step": "keep", "where": [["tool", "=", "{lots}"]]}], "the input {lots} a list"),
+    ("inputs/2/start", "A,B", ""), ("inputs/2/start", [1], ""), ("inputs/2/start", ["x" * 301], ""), ("inputs/2/start", ["x"] * 2001, ""), ("inputs/2/empty", "all", 'no "empty"'), ("inputs/2/choices", ["a"], 'no "choices"')])
+def test_a_list_is_checked_like_the_other_inputs(path, value, says):
+    assert (text := refused(put(with_lots("lot IN ({lots})"), path, value))) and says in text
+
+
+def refused(f):
+    try:
+        check(f)
+    except Bad as e:
+        return str(e)
+    return ""
+
+
 def test_the_formats_take_the_charts_of_spec():
-    """A change here changes which files are right, so it raises FORMAT and goes into format_of(). Format 2: control. Format 3: power, exp and find in a formula, and the count of a column."""
-    assert analysis.FORMAT == 3 and [analysis.format_of({"charts": {}, "tables": {"a": {"steps": [s]}}}) for s in (
+    """A change here changes which files are right, so it raises FORMAT and goes into format_of(). Format 2: control. Format 3: power, exp and find in a formula, and the count of a column. Format 4: an input that is a list."""
+    assert analysis.FORMAT == 4 and analysis.format_of({"inputs": [{"type": "list"}], "tables": {}, "charts": {}}) == 4 and [analysis.format_of({"charts": {}, "tables": {"a": {"steps": [s]}}}) for s in (
         {"step": "add", "as": "power([a], 4)"}, {"step": "group", "columns": {"n": ["count", "a"]}}, {"step": "group", "columns": {"n": ["count"]}}, {"step": "add", "as": "'power'"})] == [3, 3, 1, 1]
     assert spec.NEEDS == {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "control": ("x", "y")}
     assert {k: set(v) for k, v in spec.MAY.items()} == {"why": {"y", "dates"}, "compare": {"x", "per", "unit"}, "scatter": {"group"}, "histogram": {"group"}, "bar": {"y", "stat", "group", "per"}, "line": {"group", "stat", "per"}, "control": {"group", "per"}}

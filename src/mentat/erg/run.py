@@ -17,8 +17,9 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import chart, columns, data, duck, fetched, spec
-from .analysis import DATE, Bad, _digest, _is_day, needs, shape, table_hashes
+from .analysis import DATE, LISTED, Bad, _digest, _is_day, needs, shape, table_hashes
 from .formula import MARK, near
+from .inputs import listed
 from .steps import STOP, ZONED, Steps, clock, view
 
 FORMAT = 1  # of the kept tables: a higher one works all of them out again, as after a change to steps.py, formula.py or spec.rows
@@ -70,6 +71,13 @@ def _value(i: dict, v: object, today: datetime.date) -> object:
         if not any(v == c and type(v) is not bool and isinstance(v, str) == isinstance(c, str) for c in i["choices"]):
             raise Bad(at, f"{i['ask']}: {json.dumps(v, ensure_ascii=False, default=str)[:60]} is none of its choices.")
         return v
+    if kind == "list":
+        found = listed(v) if isinstance(v, str) else v if isinstance(v, list) else [None]
+        if any(not isinstance(one, str) or len(one) > 300 or "\0" in one for one in found) or len(found) > LISTED:
+            raise Bad(at, f"{i['ask']}: texts with commas between them belong here, at most {LISTED:,} and each at most 300 characters.")
+        if not found:
+            raise Bad(at, f"{i['ask']}: give at least one, or several with commas between them.")
+        return found
     if not isinstance(v, str) or len(v) > 300 or "\0" in v:
         raise Bad(at, f"{i['ask']}: a text of at most 300 characters belongs here.")
     return v
@@ -259,7 +267,7 @@ class Run:
     def _chart(self, f: dict, n: str, plan: Steps, keys: dict[str, str], out: Result, picture: bool) -> None:
         c = f["charts"][n]
         name, d, table = c["table"], dict(c["chart"]), out.tables[c["table"]]
-        shown = {i["name"]: i["empty"] if out.values[i["name"]] is None else str(out.values[i["name"]]) for i in f.get("inputs", [])}
+        shown = {i["name"]: i["empty"] if out.values[i["name"]] is None else ", ".join(v) if isinstance(v := out.values[i["name"]], list) else str(v) for i in f.get("inputs", [])}
         out.titles[n] = MARK.sub(lambda m: shown[m[1]], c["title"])
         out.under[n] = _under(f, n, plan, out.tables, shown)
         if "where" in d:

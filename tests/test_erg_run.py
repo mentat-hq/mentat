@@ -218,6 +218,14 @@ def test_inputs_start_and_are_checked():
             fill(**bad)
 
 
+def test_several_values_are_typed_with_commas():
+    fill = lambda v, start=(): run.filled_in({"inputs": [{"name": "lots", "ask": "Lots", "type": "list", "start": list(start)}]}, {} if v is None else {"lots": v}, TODAY)["lots"]
+    assert fill("L1, L 2,,L1;L3\r\nL4") == ["L1", "L 2", "L3", "L4"] and fill(["a,b"]) == ["a,b"] and fill(None, ["L1"]) == ["L1"]
+    for bad in (None, "", " , ", [], 5, [5], "x" * 301, ",".join(map(str, range(2001)))):
+        with pytest.raises(Bad, match="Lots: "):
+            fill(bad)
+
+
 def test_an_input_that_means_all_leaves_its_condition_out(place):
     f = one(LOT, {"step": "keep", "where": [["tool", "=", "{tool}"], ["n", "<", 5]]}, {"step": "leave_out", "where": [["tool", "=", "{tool}"]], "why": "x"}, {"step": "last", "n": "{n}", "of": ["lot"], "by": "n"},
             inputs=INPUTS[1:], charts={"c": {"title": "Last {n}, {tool}", "table": "a", "chart": {"chart": "histogram", "y": "n", "where": [["tool", "=", "{tool}"]]}}})
@@ -283,6 +291,22 @@ def test_a_converted_script_gives_the_numbers_of_a_separate_calculation(place):
         xy = [(int(m[1]), int(m[2]) if m[2] else 0) for die, _ in has if (m := re.fullmatch(r"x(\d+)(?:y(\d+))?", die))]
         wanted.append((lot, len(has), pytest.approx(sum(((v - mean) / sd) ** 4 for v in nm)), len(nm), sum(x for x, _ in xy), sum(y for _, y in xy)))
     assert rows(out, "t") == wanted
+
+
+def test_twin_columns_and_rows_left_out_by_any_condition_give_the_numbers_of_a_separate_calculation(place):
+    made = jslfile.convert("""dt = Open( "a.csv" );
+        c = dt << New Column( "Lot Type", Character ); c << Set Formula( Match( :lottype, "P", "PROD", "E", "ENG", "other" ) );
+        dt << Select Where( :nm > 90 | :nm < 10 | (:lottype == "P" & :site == 1) );
+        For Each Row( If( Selected( Row State() ) == 1, Hidden( Row State() ) = 1; Excluded( Row State() ) = 1; ) );
+        dt << Summary( Group( :Lot Type, :lottype ), Mean( :nm ), Output Table Name( "S" ) );""", "a.jsl")
+    assert not made.open and all("count as texts" in s for s in made.left_out)
+    r = random.Random(3)
+    rows_ = [(r.choice("PEX"), r.choice((1, 2)), r.choice((None, r.randint(0, 100)))) for _ in range(200)]
+    out, has = place(made.file, a="lottype,site,nm\n" + "".join(f"{t},{s},{'' if nm is None else nm}\n" for t, s, nm in rows_)), {}
+    for t, s, nm in rows_:
+        if not (nm is not None and (nm > 90 or nm < 10) or t == "P" and s == 1):
+            has.setdefault(({"P": "PROD", "E": "ENG"}.get(t, "other"), t), []).append(nm)
+    assert sorted(rows(out, "s")) == [(*k, len(v), pytest.approx(statistics.mean(x for x in v if x is not None))) for k, v in sorted(has.items())]
 
 
 # ---- the big example: 12 tables, 33 charts, six pages. CSV files stand in for its two databases, as a new kind of source would be added ----

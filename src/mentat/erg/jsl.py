@@ -193,7 +193,9 @@ class Script:
         if t.text == ":":
             at = i + 2 if self._is(i + 1, ":") else i + 1  # ::x is a variable of all scripts
             if at < stop and self.tokens[at].kind in "ns":  # :"a b" is a column too
-                return self._node("column" if at == i + 1 else "name", "::" * (at > i + 1) + self._spelled(at), [], i, at + 1), at + 1
+                sharp = at == i + 1 and self.tokens[at].kind == "n" and self._is(at + 1, "#") and '"' not in self.text[self.tokens[at].start:self.tokens[at].end]  # :Test # is a column
+                said = self._spelled(at) + sharp * f"{' ' * (self.tokens[at + 1].start > self.tokens[at].end if sharp else 0)}#"
+                return self._node("column" if at == i + 1 else "name", "::" * (at > i + 1) + said, [], i, at + 1 + sharp), at + 1 + sharp
         if t.text in ("-", "!", "+", "<<"):
             node, at = self._expression(i + 1, 9 if t.text != "<<" else 6, stop)
             return self._node(*(("send", "") if t.text == "<<" else ("sign", t.text)), [node], i, at), at

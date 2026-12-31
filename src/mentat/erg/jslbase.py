@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from . import address
+from .inputs import listed
 from .jsl import JslError, Node, Script, key
 from .scrub import _is_key, _plain
 
@@ -89,6 +90,13 @@ class In:
     empty: str = ""
     box: str = ""  # its kind, as in ASKING
     place: int = 0  # where it starts in the script
+
+
+@dataclass(frozen=True)
+class Several:
+    """What a person types as several values with commas between them. `between`: what the script puts there instead, or None while it is a list."""
+    asked: In
+    between: str | None = None
 
 
 @dataclass(frozen=True)
@@ -183,6 +191,7 @@ class Reader:
         self.waiting: dict[int, Node] = {}  # buttons of a layout in a variable that no window shows yet
         self.used: set[str] = set()  # inputs that something uses, and tables that something hangs on
         self.direct: set[str] = set()  # inputs that a query or a condition compares with, whatever is chosen
+        self.single: set[str] = set()  # inputs that are one value somewhere, so they can't be a list
         self.signs: list[In] = []  # what a person fills in only to sign in
         self.who: list[In] = []  # who that is
         self.odd: list[In] = []  # days that the script writes in another way than 2026-01-31
@@ -483,7 +492,7 @@ class Reader:
                 self.hint = parts[0].said if parts[1].kind == "call" else ""
                 self.names[name] = self.value(parts[1])
             else:
-                if not isinstance(had := self.value(parts[0]), (str, Text, In, Day, Only, Gap)):
+                if not isinstance(had := self.value(parts[0]), (str, Text, In, Day, Only, Several, Gap)):
                     raise No("mentat can't work this out without running the script")
                 self.names[name] = _join([had, self.text(parts[1])])
             if (twin := name[2:] if name.startswith("::") else f"::{name}") in self.names:  # nobody can tell whether it is the same variable
@@ -516,7 +525,7 @@ class Reader:
             value = self.value(node)
         except No:
             return Gap(self.script.source(node, 80))
-        return value if isinstance(value, (str, Text, In, Day, Only, Gap)) else Gap(self.script.source(node, 80))
+        return value if isinstance(value, (str, Text, In, Day, Only, Several, Gap)) else Gap(self.script.source(node, 80))
 
     def plain(self, node: Node | None) -> str:
         """A text without gaps, for names and titles. An input stands in it as {name}."""
@@ -525,10 +534,23 @@ class Reader:
         for part in value if isinstance(value, Text) else [value]:
             if not isinstance(part, (str, In)):
                 raise No("a part of this text is only known when the script runs")
-            out.append(part.replace("{", "(").replace("}", ")") if isinstance(part, str) else f"{{{self.use(part)}}}")
+            out.append(part.replace("{", "(").replace("}", ")") if isinstance(part, str) else f"{{{self.titled(part)}}}")
         return " ".join("".join(out).split())
 
-    def use(self, asked: In) -> str:
+    def titled(self, asked: In) -> str:
+        self.hang(asked.name)
+        return asked.name
+
+    def use(self, asked: In, several: bool = False) -> str:
+        """`several`: as a list of values. An input can't be both, but for a title."""
+        if several and asked.name in self.single or not several and asked.type == "list":
+            raise No(f"the script takes {asked.ask} as one value and as several")
+        if several:
+            before, asked.type = asked.type, "list"
+            self.undo.append(lambda: setattr(asked, "type", before))
+        elif asked.name not in self.single:
+            self.single.add(asked.name)
+            self.undo.append(lambda: self.single.discard(asked.name))
         self.hang(asked.name)
         return asked.name
 
@@ -594,7 +616,11 @@ class Reader:
         if len(parts) < 3 or len(parts) % 2 == 0:
             raise No("mentat can't work this out without running the script")
         text = self.text(parts[0])
-        if isinstance(text, In):
+        if isinstance(text, In) and len(parts) == 3 and isinstance(new := self.value(parts[2]), str):
+            return self._several(text, self.value(parts[1]), new)
+        if isinstance(text, (In, Several)):
+            raise No("it changes what a person types")
+        if any(isinstance(p, Several) for p in (text if isinstance(text, Text) else [])) and any("," in str(self.value(p)) or "'" in str(self.value(p)) for p in parts[1::2]):
             raise No("it changes what a person types")
         for old, new in zip(parts[1::2], parts[2::2]):
             if not isinstance(what := self.value(old), str) or not what or isinstance(text, Gap):
@@ -608,6 +634,22 @@ class Reader:
                     out += [piece, one] if i else [one]
             text = _join(out)
         return text
+
+    def _several(self, asked: object, at: object, between: str | None = None) -> Several:
+        """`at`: the letters that each separate two values, or for a replacement the one text that does."""
+        if not isinstance(asked, In) or asked.type not in ("text", "list") or not isinstance(at, str) or not at or not set(at) <= set(",;\t\r\n ") or not set(at) - {" "} or between is not None and len(at) > 1:
+            raise No("it changes what a person types")
+        if " " in at:
+            self.leave(f"A space separates two values of {asked.ask} in the script too. In mentat only a comma, a semicolon or a new line does")
+        if "," not in at:
+            self.leave(f"A comma separates two values of {asked.ask} in mentat too, and in the script it doesn't")
+        start = [one.strip() for one in re.split(f"[{re.escape(at)}]", str(asked.start or ""))]
+        if between is not None and len(start) > 1 and "" in start or [one for one in dict.fromkeys(start) if one] != listed(str(asked.start or "")):
+            self.leave(f"mentat takes the values that {asked.ask} starts with apart in another way than the script: {', '.join(listed(str(asked.start or ''))) or 'none'}")
+        return Several(asked, between)
+
+    def _call_words(self, node: Node, parts: list[Node]) -> object:
+        return self._several(self.value(parts[0]) if parts else None, self.value(parts[1]) if len(parts) == 2 else " ")
 
     def _call_substituteinto(self, node: Node, parts: list[Node]) -> object:
         if not parts or parts[0].kind != "name":
@@ -1003,6 +1045,10 @@ class Reader:
             part = holes[int(number)]
             if isinstance(part, Day):
                 part = self._since(part)
+            if isinstance(part, Several) and how == "in" and re.fullmatch(r"'\s*,\s*'", part.between or ""):
+                return f"{{{self.use(part.asked, True)}}}"
+            if isinstance(part, Several):
+                part = Gap(f"the values of {part.asked.ask}, put together in a way that mentat can't tell")
             if isinstance(part, Gap):
                 self.leave(f"What goes into the query of {title} here: {part.said}", ask=True)
                 return "{?}"
@@ -1017,7 +1063,7 @@ class Reader:
         def piece(m: re.Match) -> str:
             """A text in quotes, a comment, or an input that stands by itself."""
             if whole := re.fullmatch(r"(?i)(?:date\s*|timestamp\s*|n)?'\0(\d+)\0'", m[0]):
-                return fill(whole[1], "whole")
+                return fill(whole[1], "in" if m[0][0] in "'Nn" and re.search(r"(?i)\bin\s*\(\s*$", text[max(m.start() - 40, 0):m.start()]) and re.match(r"\s*\)", text[m.end():]) else "whole")
             if m[0][0] in "-/":
                 return re.sub(r"\0\d+\0", "...", m[0])  # a comment
             quoted, before = re.fullmatch(r"(?s)([nN]?)'(.*)'", m[0]), text[max(m.start() - 40, 0):m.start()]
@@ -1093,9 +1139,9 @@ class Reader:
                 continue
             if a.empty and a.name in self.direct:
                 self.found.open.append(f"What happens with {a.empty} for {a.ask}? The script leaves a part of a query out then, and compares with it elsewhere.")
-            one = {"name": a.name, "ask": a.ask, "type": a.type, "start": None if a.start == a.empty and a.empty else a.start}
+            one = {"name": a.name, "ask": a.ask, "type": a.type, "start": listed(str(a.start or "")) if a.type == "list" else None if a.start == a.empty and a.empty else a.start}
             if a in self.who:
-                one["start"], one["type"] = "", "text"
+                one["start"], one["type"] = ([], "list") if a.type == "list" else ("", "text")
                 self.found.left_out.append(f"What {a.ask} starts with, or its choices: it is used to sign in too")
             elif a.type == "choice":
                 one["choices"] = [c for c in a.choices if c != a.empty]
