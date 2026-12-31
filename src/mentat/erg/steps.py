@@ -123,7 +123,7 @@ class Steps(Walk):
 
     def _group(self, at: str, name: str, cols: dict, s: dict) -> dict:
         out = super()._group(at, name, cols, s)
-        found = [names(s["by"])] * bool(s["by"]) + [f"{self._stat(how[0], how[-1])} AS {duck.name(c)}" for c, how in s["columns"].items()]
+        found = [names(s["by"])] * bool(s["by"]) + [f"{self._stat(how[0], how[-1]) if how[0] != 'count' or len(how) == 1 else f'count(nullif(CAST({duck.name(how[1])} AS VARCHAR), {chr(39) * 2}))'} AS {duck.name(c)}" for c, how in s["columns"].items()]
         self._view(f"SELECT {', '.join(found)} FROM {self._here}" + (f" GROUP BY {names(s['by'])}" if s["by"] else ""))
         return out
 
@@ -235,6 +235,11 @@ def _key(x: str, kind: Type, ignore: list[str]) -> str:
     return x
 
 
+def _finite(x: str) -> str:
+    """Empty where it isn't a number that can be written: DuckDB would count that as larger than all others."""
+    return f"list_filter([{x}], lambda v: isfinite(v))[1]"  # so that it is worked out once, also inside each other
+
+
 class Formula:
     """A formula's tree as SQL. All numbers in it are DOUBLE. As in JMP, `if` and `match` take their last value where the comparison is empty,
     and an empty text is equal to '' and to nothing else."""
@@ -307,6 +312,12 @@ class Formula:
     def _ln(self, parts: tuple[Node, ...], _: bool) -> str:
         return f"ln(nullif(greatest({self.go(parts[0])}, 0), 0))"  # DuckDB would stop at a 0. greatest() passes over an empty value
 
+    def _exp(self, parts: tuple[Node, ...], _: bool) -> str:
+        return _finite(f"exp({self.go(parts[0])})")
+
+    def _power(self, parts: tuple[Node, ...], _: bool) -> str:
+        return _finite(f"power({self.go(parts[0])}, {self.go(parts[1])})")
+
     def _sqrt(self, parts: tuple[Node, ...], _: bool) -> str:
         x = self.go(parts[0])
         return f"CASE WHEN {x} >= 0 THEN sqrt({x}) END"
@@ -346,6 +357,10 @@ class Formula:
         """Several of the letters between two words count as one, as in JMP. -1 is the last word."""
         between = "[" + re.sub(r"([\\\]\[^-])", r"\\\1", str(parts[2].value)) + "]+"
         return f"list_filter(regexp_split_to_array({self._written(parts[0])}, {duck.text(between)}), lambda w: w <> '')[{self._whole(parts[1], 1_000_000)}]"
+
+    def _find(self, parts: tuple[Node, ...], _: bool) -> str:
+        """Where the second text begins in the first, from 1 on, or 0 if it isn't there. Capitals count."""
+        return f"CAST(strpos({self._written(parts[0])}, nullif({self._written(parts[1])}, '')) AS DOUBLE)"
 
     def _upper(self, parts: tuple[Node, ...], _: bool) -> str:
         return f"upper({self._written(parts[0])})"

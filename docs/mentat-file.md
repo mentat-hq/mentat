@@ -15,7 +15,7 @@ analyses there, each under the title of the menu that it comes from. `mentat con
 
 | Part | Holds |
 |---|---|
-| `mentat`, `id`, `version`, `name`, `menu` | format number (1, or 2 once it has had a `control` chart), ten random letters and digits that stay, count of saves, name, the menu it stands under |
+| `mentat`, `id`, `version`, `name`, `menu` | format number (1, 2 once it has had a `control` chart, 3 with `exp`, `power`, `find` or the count of a column), ten random letters and digits that stay, count of saves, name, the menu it stands under |
 | `came_from` | the script it was made from: `file`, `sha256` of its cleaned text, and `script` for one inside a table |
 | `zone` | the zone that times are shown in. Needed once a column has a zone |
 | `inputs` | `name`, `ask`, `type` (date, number, text, choice with `choices`), `start`. A date can start at `today-30d` (d, w, m, y). `empty` names the choice that means all |
@@ -40,7 +40,7 @@ Each has an `id` and its verb in `step`. They run in their order.
 |---|---|
 | `keep`, `leave_out` | `where`, a list of `[column, op, value]` that all have to hold. `leave_out` also needs `why` |
 | `add` | `column`, `as` (a formula) |
-| `group` | `by`, `columns`: `{"new": ["mean", "old"]}` or `["count"]`. count, sum, mean, median, min, max, sd (divided by n - 1). An empty `by` gives one row for all |
+| `group` | `by`, `columns`: `{"new": ["mean", "old"]}` or `["count"]`, all rows. count (rows that hold a value), sum, mean, median, min, max, sd (divided by n - 1). An empty `by` gives one row for all |
 | `running` | `column`, `how` (sum, mean, range), `of`, `along`, `within`, `over` (rows) |
 | `last` | `n`, `of`, `by`: the last n lots, wafers or weeks |
 | `join` | `with`, `link`, `take`, `unmatched` (keep, drop). With an empty `take` and drop it only keeps the rows that have a partner |
@@ -52,8 +52,8 @@ Each has an `id` and its verb in `step`. They run in their order.
 
 - `{name}` puts an input into a query, formula, condition or title. In a query it is a bound value, so it never stands in quotes, brackets or a comment.
   In a condition it stands alone. `{now}` in a query is the start of the run (not filled in yet: a run refuses it).
-- A formula has `[columns]`, `{inputs}`, `'texts'`, numbers, `+ - * /`, `= != < <= > >=`, `and or not`, and the functions `abs`, `round`, `ln`, `sqrt`,
-  `if(test, a, b)`, `is_empty`, `part(text, start, length)`, `word(text, n, '-')`, `join(a, b)`, `upper`, `lower`, `trim`, `length`,
+- A formula has `[columns]`, `{inputs}`, `'texts'`, numbers, `+ - * /`, `= != < <= > >=`, `and or not`, and the functions `abs`, `round`, `ln`, `exp`, `power(x, 4)`, `sqrt`,
+  `if(test, a, b)`, `is_empty`, `part(text, start, length)`, `word(text, n, '-')`, `find(text, 'y')` (where it begins, 0 if it isn't there), `join(a, b)`, `upper`, `lower`, `trim`, `length`,
   `number(text)` (empty if it isn't one), `year`, `month`, `day` and `hour` of a time on the file's own clock, `days(later, earlier)` and `match(x, a, b, ..., else)`.
 - Texts are equal only with the same capitals, and have no order: `<` is for numbers and times. `round` takes a half away from zero. `days` gives parts of a day too.
 - A comparison as a column holds 1 or 0.

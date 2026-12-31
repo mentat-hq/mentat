@@ -18,7 +18,10 @@ def steps(script: str, table: str = "lots") -> list[dict]:
     ("1 <= :a <= 3", "1 <= [a] and [a] <= 3"), ('If( :a > 7, "high", :a > 3, "mid", "low" )', "if([a] > 7, 'high', if([a] > 3, 'mid', 'low'))"),
     ('Match( :t, "Q", "it\'s", "other" )', "match([t], 'Q', 'it''s', 'other')"), ('Word( 1, :lot, "-" )', "word([lot], 1, '-')"), ("Word( 2, :lot )", "word([lot], 2, ' ')"),
     ("Trim( Uppercase( :op ) )", "trim(upper([op]))"), ("Substr( :lot, Length( :part ) + 2 )", "part([lot], length([part]) + 2, length([lot]))"), ("Num( :nr ) + 1", "number([nr]) + 1"), ("Root( :a ^ 2 + 1 )", "sqrt([a] * [a] + 1)"), ("(:a + 1) ^ 2", "([a] + 1) * ([a] + 1)"),
-    ("!Is Missing( :a ) & (:b == 1 | :b == 2)", "not is_empty([a]) and ([b] = 1 or [b] = 2)"), (":a - (:b - 1)", "[a] - ([b] - 1)"), (":a / (24 * 60)", "[a] / (24 * 60)"), ("-(:a + 1)", "-([a] + 1)"), (":b / :a ^ 2", "[b] / ([a] * [a])")])
+    ("!Is Missing( :a ) & (:b == 1 | :b == 2)", "not is_empty([a]) and ([b] = 1 or [b] = 2)"), (":a - (:b - 1)", "[a] - ([b] - 1)"), (":a / (24 * 60)", "[a] / (24 * 60)"), ("-(:a + 1)", "-([a] + 1)"), (":b / :a ^ 2", "[b] / ([a] * [a])"),
+    ("(:a - 1) ^ 4 / 2", "power([a] - 1, 4) / 2"), ("Power( :a, :b )", "power([a], [b])"), ("Exp( :a * 10 )", "exp([a] * 10)"), ('Munger( :die, 0, "y" )', "find([die], 'y')"), ('Contains( :lot, "-" ) > 0', "find([lot], '-') > 0"),
+    ('Substr( :die, Munger( :die, 0, "y" ) + 1 )', "part([die], find([die], 'y') + 1, length([die]))"),
+    ('Substr( :die, 2, Contains( :die, "y" ) - 2 )', "if(find([die], 'y') - 2 < 0, part([die], 2, length([die])), part([die], 2, find([die], 'y') - 2))")])
 def test_formulas(jsl, own):
     assert steps(f'dt << New Column( "New (x)", Numeric, Formula( {jsl} ) );') == [{"id": "new_x", "step": "add", "column": "new_x", "as": own}]
     assert steps(f'c = dt << New Column( "New (x)" ); c << Set Formula( {jsl} ); c << Eval Formula;')[0]["as"] == own
@@ -51,6 +54,24 @@ def test_summary():
         {"id": "group", "step": "group", "by": ["lot", "tool"], "columns": {"n_rows": ["count"], "mean_nm_x": ["mean", "nm_x"], "std_dev_nm_x": ["sd", "nm_x"]}},
         {"id": "cv", "step": "add", "column": "cv", "as": "[std_dev_nm_x] / [mean_nm_x]"}]}
     assert found.tables["lots"]["expect"]["nm_x"] == {"column": "Nm (x)"} and [u["why"] for u in found.unread] == ["the table by_lot has no column gone"]
+
+
+def test_a_summary_counts_the_values_of_a_column():
+    found = read(OPEN + 'dt << Summary( Group( :lot ), N( :nm, :tool ), Mean( :nm ), data table name( "S 2" ) );')
+    assert found.tables["s_2"]["steps"][0]["columns"] == {"n_rows": ["count"], "n_nm": ["count", "nm"], "n_tool": ["count", "tool"], "mean_nm": ["mean", "nm"]} and not found.unread + found.left_out
+    found = read(OPEN + 'dt << Summary( Group( :lot ), Mean( :nm ), N( :nm ), statistics column name format( "column" ), Output Table( "S" ) );')
+    assert list(found.tables["s"]["steps"][0]["columns"]) == ["n_rows", "nm"] and ["N(nm)" in s for s in found.left_out] == [True]
+
+
+@pytest.mark.parametrize("jsl", ['Munger( :die, 3, "y" )', "Munger( :die, 0, 4 )", 'Munger( :die, 0, "" )', 'Munger( :die, 0, "y", "" )', 'Contains( :die, "y", 2 )', 'Substr( :die, Munger( :die, 0, "y" ) )', 'Substr( :die, Munger( :die, 0, "y" ) - 1 )'])
+def test_a_search_whose_result_is_not_sure_is_refused(jsl):
+    found = read(OPEN + f'dt << New Column( "z", Formula( {jsl} ) );')
+    assert len(found.unread) == 1 and "steps" not in found.tables["lots"]
+
+
+def test_a_look_at_a_folder_changes_nothing_but_what_uses_the_list_is_not_read():
+    found = read('files = Files In Directory( "C:\\fab" ); Show( files ); ' + OPEN + 'dt << Oneway( Y( :nm ), X( :tool ) ); Open( files[1] );')
+    assert len(found.charts) == 1 and [u["text"] for u in found.unread] == ["Open( files[1] )"]
 
 
 def test_summary_keeps_every_group_column():
