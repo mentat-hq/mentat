@@ -215,3 +215,66 @@ def test_remote_job_start_works_normally_and_agent_reports_interrupted_start(tmp
         assert not stopped.startswith("error: [retry]") and "may have begun" in stopped and "remote_job_status" in stopped
     finally:
         ssh.ACTIVITY.clear()
+
+
+@pytest.mark.parametrize("cut", ["stop", "timeout", "ctrl-c"])
+def test_a_job_that_begins_after_its_start_was_cut_short_stays_listed(tmp_path, monkeypatch, cut):
+    ssh.ACTIVITY.clear()
+    ended = []
+    monkeypatch.setattr(ssh.ACTIVITY, "on_job_end", lambda item, st: ended.append(st["state"]))
+    m = SSHManager(config_path=tmp_path / "none", rules_path=tmp_path / "hosts.json", control_dir=tmp_path / "cm")
+    m.cancel = threading.Event()
+    real, late = m._run, []
+
+    def slow(host, cmd, timeout, stdin=None, cancel=None):    # the host is slow: it begins only later
+        if cancel is None:
+            return real(host, cmd, timeout, stdin, None)
+        late.append(cmd)
+        if cut == "stop":
+            m.cancel.set()
+        raise {"stop": stopping.Stopped("stopped"), "timeout": subprocess.TimeoutExpired("ssh", timeout), "ctrl-c": KeyboardInterrupt()}[cut]
+    monkeypatch.setattr(m, "_run", slow)
+    monkeypatch.setattr(m, "build_ssh_cmd", lambda _h, cmd: ["bash", "-c", f"export HOME={shlex.quote(str(tmp_path))}; {cmd.replace('command -v tmux', 'false')}"])
+    polls, status = [], m.job_status
+    monkeypatch.setattr(m, "job_status", lambda *a, **k: (polls.append(status(*a, **k)), polls[-1])[1])
+
+    def until(what):
+        end = time.monotonic() + 10
+        while not what():
+            assert time.monotonic() < end
+            time.sleep(0.01)
+    try:
+        with pytest.raises(KeyboardInterrupt if cut == "ctrl-c" else OSError):
+            m.job_start("box", "sleep 0.5; exit 3", watch_every=0.05)
+        until(lambda: len(polls) > 1)
+        assert polls[0]["state"] == "gone" and len(ssh.ACTIVITY.snapshot()) == 1
+        real("box", late[0], 10)
+        until(lambda: ended)
+        assert ended == ["done"] and not ssh.ACTIVITY.snapshot()
+    finally:
+        ssh.ACTIVITY.clear()
+
+
+def test_a_job_ended_before_it_began_does_not_begin_later(tmp_path, monkeypatch):
+    ssh.ACTIVITY.clear()
+    m = SSHManager(config_path=tmp_path / "none", rules_path=tmp_path / "hosts.json", control_dir=tmp_path / "cm")
+    m.cancel = threading.Event()
+    real, late = m._run, []
+
+    def never(host, cmd, timeout, stdin=None, cancel=None):
+        if cancel is None:
+            return real(host, cmd, timeout, stdin, None)
+        late.append(cmd)
+        raise stopping.Stopped("stopped")
+    monkeypatch.setattr(m, "_run", never)
+    monkeypatch.setattr(m, "build_ssh_cmd", lambda _h, cmd: ["bash", "-c", f"export HOME={shlex.quote(str(tmp_path))}; {cmd.replace('command -v tmux', 'false')}"])
+    try:
+        with pytest.raises(OSError, match="may have begun"):
+            m.job_start("box", f"touch {shlex.quote(str(tmp_path / 'ran'))}", watch_every=60)
+        (job,) = [a["id"] for a in ssh.ACTIVITY.snapshot()]
+        assert ssh.ACTIVITY.stop(job) and not ssh.ACTIVITY.snapshot()    # the host has no folder for jobs yet
+        real("box", late[0], 10)
+        time.sleep(0.3)
+        assert not (tmp_path / "ran").exists() and not (tmp_path / f".cache/mentat-jobs/{job}.pid").exists()
+    finally:
+        ssh.ACTIVITY.clear()

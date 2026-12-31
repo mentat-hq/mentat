@@ -345,6 +345,7 @@ def kill_group(name: str, sudo: str = "") -> str:
     return f"p=$(cat ~/.cache/mentat-jobs/{name}.pid 2>/dev/null) && {{ {'; '.join(ends)}; }}; true"
 
 
+LAUNCH_S = 30     # how long the start of a job may take
 NOT_DONE = ("FAILED", "NOT RUN", "REFUSED", "TIMED OUT", "STOPPED")    # how remote_exec says that a command didn't end well
 
 
@@ -430,7 +431,7 @@ class Activity:
             return True
         end = kill_group(item_id, "sudo -n " if item_id in mgr.as_root else "")
         done = f"~/.cache/mentat-jobs/{item_id}.exit"    # there already: the job is over, and its pid may be another's
-        out = mgr.remote_exec(item["host"], f"[ -f {done} ] || {{ tmux kill-session -t mentat-{item_id} 2>/dev/null; {end}; "
+        out = mgr.remote_exec(item["host"], f"mkdir -p ~/.cache/mentat-jobs; [ -f {done} ] || {{ tmux kill-session -t mentat-{item_id} 2>/dev/null; {end}; "
                                       f"echo 143 > {done}; }}", timeout=15, track=False, stoppable=False)
         if out.startswith(NOT_DONE):   # the job goes on there, so it stays listed
             raise OSError(f"could not end the job: {out}")
@@ -855,7 +856,7 @@ class SSHManager:
         script = (f"echo $$ > {d}/{job}.pid; ( {command}\n) > {d}/{job}.log 2>&1; "  # subshell: `exit 3` ends only the job
                   f"echo $? > {d}/{job}.exit.tmp && mv {d}/{job}.exit.tmp {d}/{job}.exit")
         inner = "bash -c " + shlex.quote(script)  # `exec` below: its pid has to be the group's, which Stop ends
-        launch = (f"mkdir -p {d} && chmod 700 {d} && if command -v tmux >/dev/null 2>&1; then tmux new-session -d -s mentat-{job} "
+        launch = (f"mkdir -p {d} && chmod 700 {d} && if [ -f {d}/{job}.exit ]; then :; elif command -v tmux >/dev/null 2>&1; then tmux new-session -d -s mentat-{job} "
                   f"{shlex.quote('exec ' + inner)}; else nohup setsid {inner} >/dev/null 2>&1 < /dev/null & fi; echo started")
         item = {"id": job, "host": host, "what": " ".join(command.split())[:160], "kind": "job", "since": int(time.time())}
 
@@ -865,19 +866,24 @@ class SSHManager:
             ACTIVITY.add(item, self)
             threading.Thread(target=self._watch_job, args=(item, watch_every, sure), daemon=True).start()
         try:
-            out = self.remote_exec(host, launch, timeout=30, track=False)
+            out = self.remote_exec(host, launch, timeout=LAUNCH_S, track=False)
+        except KeyboardInterrupt:    # Ctrl+C in the terminal chat
+            listed(sure=False)
+            raise
         except stopping.Stopped:
             listed(sure=False)
             raise OSError(f"Stop ended the start on {host}, so job {job} may have begun there anyway. "
                           f"Check it with remote_job_status(host=\"{host}\", job=\"{job}\").") from None
         if out.startswith(NOT_DONE):
+            if out.startswith("TIMED OUT"):
+                listed(sure=False)
             raise OSError(out)
         listed(sure=True)
         return job
 
     def _watch_job(self, item: dict, every: float, sure: bool = True) -> None:
         """Poll a job until it ends, then drop it from ACTIVITY and report the end (a notice if the panel is hidden).
-        sure=False: Stop came while it was started, so one that never began goes without a word."""
+        sure=False: its start was cut short, so it may still begin a little later, and one that never began goes without a word."""
         misses = 0
         while True:
             time.sleep(every)
@@ -890,6 +896,8 @@ class SSHManager:
                 if misses < 20:  # host unreachable for a while: keep the job listed, it is still running there
                     continue
                 st = {"state": "gone", "exit": None, "output": ""}
+            if not sure and st["state"] == "gone" and time.time() - item["since"] < LAUNCH_S + 15:
+                continue
             if st["state"] != "running":
                 ACTIVITY.remove(item["id"])
                 self.as_root.pop(item["id"], None)
