@@ -45,7 +45,7 @@ def plan(name):
 
 OLD = plan("chart-spec")
 OLD.FIELDS = (*OLD.FIELDS, "within")
-MODEL = OLD.MODEL
+MODEL = "qwen3.8:27b-q3"
 HOURS = 2
 SEEDS = (42, 43)
 ARMS = {"told": {}, "untold": {}, "chat": {}}
