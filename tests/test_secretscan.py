@@ -188,8 +188,29 @@ def test_a_push_by_address_or_of_a_named_commit_is_read_too(repo, tmp_path):
     assert scan("git push origin work", repo) == []
     assert len(scan("git push origin $(git rev-parse refs/hidden/x):refs/heads/x", repo)) == 1
     assert len(scan("git -c remote.origin.push=refs/hidden/x:refs/heads/x push origin", repo)) == 1
+    for command in ("R=refs/hidden; git push origin \"$R/*:refs/heads/*\"", "git push origin $(git rev-parse HEAD@{1}):refs/heads/x",
+                    "git push origin $(git rev-parse ORIG_HEAD):refs/heads/x", f"A={leak}; git push origin $A:refs/heads/x",
+                    "git -c remote.origin.pu''sh=refs/hidden/x:refs/heads/x push origin", "git -c include.path=/x push origin"):
+        assert len(scan(command, repo)) == 1, command
+    assert scan("git push origin --delete nosuch", repo) == []
+    git(repo, "config", "remote.other.push", "refs/hidden/*:refs/for/*")
+    assert scan("git push origin work", repo) == [] and len(scan("git push origin", repo)) == 1
+    git(repo, "config", "--unset", "remote.other.push")
+    git(repo, "config", "remote.origin.mirror", "true")
+    assert len(scan("git push origin", repo)) == 1
+    git(repo, "config", "--unset", "remote.origin.mirror")
     for spec in (f"{leak}:refs/heads/x", "+refs/hidden/x:refs/heads/x", "'refs/hidden/*:refs/heads/*'"):
         assert len(scan(f"git push origin {spec}", repo)) == 1, spec
+
+
+def test_a_secret_set_aside_holds_back_only_a_push_that_speaks_of_it(repo):
+    (repo / "a.py").write_text(f"k = '{AWS}'\n")
+    git(repo, "stash", "-q")
+    for command in ("git push origin $(git rev-parse refs/stash):refs/heads/x", "git -c remote.origin.push=refs/stash:refs/heads/x push origin",
+                    'git push origin "$(git stash list -1 --format=%H)":refs/heads/x'):
+        assert len(scan(command, repo)) == 1, command
+    for command in ("git push origin work", "git push origin $(git branch --show-current)", "git push origin $BRANCH", "git push --mirror origin"):
+        assert scan(command, repo) == [], command
 
 
 def test_a_fork_that_is_behind_gets_old_commits_of_its_origin(repo, tmp_path):

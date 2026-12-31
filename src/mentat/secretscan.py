@@ -394,6 +394,7 @@ def _named(file: str, repo: Path, tops: list[tuple[str, Path]]) -> str:
 def _push_words(words: list[str]) -> tuple[str, list[str]]:
     """The remote that a `git push` names, and what of this repository it sends by name."""
     plain: list[str] = []
+    gone = False
     args, remote = iter(w for p, w in zip(["", *words], words) if not (_REDIRECT.match(w) or _REDIRECT.fullmatch(p))), ""
     for w in args:
         if w == "--":
@@ -404,19 +405,32 @@ def _push_words(words: list[str]) -> tuple[str, list[str]]:
         elif w in ("-o", "--push-option", "--repo", "--receive-pack", "--exec"):
             val = next(args, "")
             remote = val if w == "--repo" else remote
+        elif w in ("-d", "--delete") or w.startswith("--no-d"):
+            gone = not w.startswith("--no")
         elif not w.startswith("-"):
             plain.append(w)
+    if gone:   # takes branches away there and sends nothing
+        return plain[0] if plain else remote, []
     return plain[0] if plain else remote, ["--all"] * ("--mirror" in words) + [x for w in plain[1:] if (x := w.lstrip("+").split(":")[0]) and x != "tag"]
 
 
 def _sent(repo: Path, names: list[str], command: str, pushing) -> list[str]:
     """What `git log` has to read for these names. All there is when only the shell or a setting can say what goes out."""
+    plain = re.sub(r"['\"\\]", "", command)
     every = ["--exclude=refs/stash", "--all"]
-    if re.search(r"\bremote\.\S+\.push\b", command, re.I) or pushing._git(repo, "config", "--get-regexp", r"^remote\..*\.push$"):
+    # Taken back and set aside commits too, when the command itself speaks of them.
+    if other := re.search(r"stash|reflog|_HEAD\b|@\{|\binclude(if)?\.|--config-env|GIT_CONFIG", plain, re.I):
+        every = ["--all", "--reflog"]
+    ids = [*re.findall(r"\b[0-9a-f]{7,40}\b", plain), *(["ORIG_HEAD", "FETCH_HEAD"] if other else [])]
+    every += [sha for x in dict.fromkeys(ids) if (sha := pushing._git(repo, "rev-parse", "-q", "--verify", x + "^{commit}"))]
+    if re.search(r"\bremote\.\S+\.(push|mirror)\b|\binclude(if)?\.|--config-env|GIT_CONFIG", plain, re.I):
         return every
+    if not names:   # the settings only count without a name in the command
+        kept = [ln.partition(" ") for ln in pushing._git(repo, "config", "--get-regexp", r"^remote\..*\.(push|mirror)$").splitlines()]
+        names = [x for key, _, val in kept for x in ["--all" if key.endswith(".mirror") else val.lstrip("+").split(":")[0]] if x and x[0] != "^"]
     out = []
     for x in names:
-        if x == "--all":
+        if x == "--all" or "$" in x or "`" in x:
             return every
         if not x.startswith("-"):
             sha = f"--glob={x}" if "*" in x else pushing._git(repo, "rev-parse", "-q", "--verify", x + "^{commit}")
