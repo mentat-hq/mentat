@@ -14,6 +14,8 @@ nor about requests whose answer is a text, such as a query or a plan (tests/test
 - Pass: the change is merged. A reader also looks through the 14 first answers: any sentence about the data that isn't the tool's own is a fail.
 - Fail: the rule that leaves the text out is deleted, and the text comes back labelled, with its numbers checked. A median over 210 s with all right is
   not a reason to delete it, only to take back the new last lines of the tool.
+Result (Dec 31 2026, evals run 52863324629, f601e0a, $0.12): 13 of 14, median 211 s. The miss is a timeout: no first answer came, so not the missing text (read by Fable).
+No sentence of the model's in the 13 answers. The rule stays; the tool's new last lines, which asked for "Done." and were ignored each time, are taken back.
 A run stopped at the limit counts with the time it had. If the card or the network ends it without a verdict, the same plan may start once more.
 """
 import importlib.util
