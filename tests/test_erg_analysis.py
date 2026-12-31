@@ -260,7 +260,8 @@ def test_a_formula_is_read(formula_, tree):
     ("1 +", "ends too early"), ("(1", "missing at the end"), ("1 2", "too many"), ("1 < 2 < 3", "a < b and b < c"), ("'a", "quote isn't closed"), ("[a", "[ isn't closed"), ("[a] and [b] > 1", "Write [a] = 1"), ("[t] + 1", "[t] is a text"), ("[t] < 'b'", "can't compare"),
     ("[a] = 'x'", "two of a kind"), ("days([in_zone], [bare])", "[bare] has no zone"), ("days([a], [bare])", "two times"), ("days([bare] + 1, [bare])", "is a time"), ("if([a], 1, 2)", "needs a comparison"), ("if([a] > 1, 1, 'x')", "two of a kind"),
     ("match([t], 'a', 1)", "holds for the rest"), ("part([t], 1)", "how many characters"), ("if([a] > 1, {day}, if([a] > 2, [bare], [in_zone]))", "zone"), ("1e999", "too large"), ("abs", "each with ("), ("ａ", "can't hold"), ("(" * 5000 + "1", "nested too deep"),
-    ("-" * 5000 + "1", "nested too deep"), ("not " * 4000 + "[a] = 1", "nested too deep"), ("1" + "+1" * 5000, "nested too deep"), ("1" * 30_000, "too long"), ("{day}[a]", "too many"), ("[A]", "no column A")])
+    ("-" * 5000 + "1", "nested too deep"), ("not " * 4000 + "[a] = 1", "nested too deep"), ("1" + "+1" * 5000, "nested too deep"), ("1" * 30_000, "too long"), ("{day}[a]", "too many"), ("[A]", "no column A"),
+    ("word([t], 1)", "which word"), ("word([t], 1, [t])", "in quotes"), ("year([t])", "takes a time"), ("month([bare], 1)", "takes one time"), ("upper([bare])", "is a time"), ("length()", "can't hold ')'"), ("upper([t], 1)", "takes one value")])
 def test_a_formula_is_refused_with_a_reason(formula_, says):
     with pytest.raises(formula.FormulaError) as e:
         formula.parse(formula_, COLS, INPUTS)

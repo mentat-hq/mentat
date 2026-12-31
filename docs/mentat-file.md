@@ -52,7 +52,8 @@ Each has an `id` and its verb in `step`. They run in their order.
 - `{name}` puts an input into a query, formula, condition or title. In a query it is a bound value, so it never stands in quotes, brackets or a comment.
   In a condition it stands alone. `{now}` in a query is the start of the run (not filled in yet: a run refuses it).
 - A formula has `[columns]`, `{inputs}`, `'texts'`, numbers, `+ - * /`, `= != < <= > >=`, `and or not`, and the functions `abs`, `round`, `ln`, `sqrt`,
-  `if(test, a, b)`, `is_empty`, `part(text, start, length)`, `join(a, b)`, `days(later, earlier)` and `match(x, a, b, ..., else)`.
+  `if(test, a, b)`, `is_empty`, `part(text, start, length)`, `word(text, n, '-')`, `join(a, b)`, `upper`, `lower`, `trim`, `length`,
+  `number(text)` (empty if it isn't one), `year`, `month`, `day` and `hour` of a time on the file's own clock, `days(later, earlier)` and `match(x, a, b, ..., else)`.
 - Texts are equal only with the same capitals, and have no order: `<` is for numbers and times. `round` takes a half away from zero. `days` gives parts of a day too.
 - A comparison as a column holds 1 or 0.
 - **Empty values**, as in JMP: a sum with one is empty, a comparison of numbers or times with one is empty, and `if` and `match` then take their last value. An empty text is

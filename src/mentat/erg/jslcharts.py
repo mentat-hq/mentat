@@ -68,13 +68,17 @@ class Charts(Steps):
             made = [{"chart": "scatter", "x": x, "y": y} for y in fit("y") for x in fit("x")]
         else:  # Oneway, Variability Chart
             groups = fit("x")
-            made = [{"chart": "compare", "y": y, "group": g} for y in fit("y") for g in (groups if kind == "oneway" else groups[:1])]
-            if len(groups) > 1 and kind != "oneway":
-                self.leave(f"Groups inside groups: {', '.join(groups[1:])}")
+            if kind != "oneway":
+                groups = [self.both(tab, groups)] if groups else []
+            made = [{"chart": "compare", "y": y, "group": g} for y in fit("y") for g in groups]
         if not made:
             raise No("which columns it draws isn't known")
+        if each := fit("by") + ([self.column(tab, c) for p in parts if p.calls("variables") for name in ("groupx", "groupy", "wrap", "page") for c in role(name, p.parts)] if kind == "graphbuilder" else []):
+            for d in made:
+                d["group"] = self.both(tab, [*each, *([d["group"]] if "group" in d and d["group"] not in each else [])])
+            self.leave(f"One chart for each {' and '.join(self._label(tab, c) for c in each)}: mentat shows them as groups in one chart" + (", and its test takes all of them together" if any(d["chart"] == "compare" for d in made) else ""))
         for p in parts:
-            if p.kind in ("call", "name") and p.key not in LOOKS and p.key not in ("where", "continuousdistribution", "nominaldistribution", "columns", "freq"):
+            if p.kind in ("call", "name") and p.key not in LOOKS and p.key not in ("where", "continuousdistribution", "nominaldistribution", "columns", "freq", "by"):
                 self.leave(f"In {node.said}: {self.script.source(p, 80)}")
         title = self._title(node)
         for d in made:
@@ -91,6 +95,22 @@ class Charts(Steps):
         if before < len(self.found.charts) and any(p.calls("sendtoreport") for p in parts):
             self.leave("Colors, sizes, axis settings and lines that the script adds to its charts")
         return LOOK
+
+    def both(self, tab: Tab, columns: list[str]) -> str:
+        """One column for groups inside groups, such as "P1 / ETCH02". A step makes it, once for each set of columns."""
+        columns = list(dict.fromkeys(c for one in columns for c in self.joined.get((tab.name, one), [one])))
+        if len(columns) == 1:
+            return columns[0]
+        for c in columns:
+            if self.kinds.setdefault((tab.name, c), "category") == "time":
+                raise No("mentat can't put a time together with another group")
+        formula = f"join({', '.join(f'[{c}]' + (chr(44) + ' ' + chr(39) + ' / ' + chr(39) if i < len(columns) - 1 else '') for i, c in enumerate(columns))})"
+        if there := next((s["column"] for s in self.found.tables[tab.name].get("steps", []) if s["step"] == "add" and s["as"] == formula), None):
+            return there
+        name = " / ".join(self._label(tab, c) for c in columns)
+        self.step(tab, {"step": "add", "column": (short := self.made(tab, name, "category")), "as": formula})
+        self.joined[tab.name, short] = columns
+        return short
 
     def _label(self, tab: Tab, short: str) -> str:
         return next((said for table in self.found.tables.values() for said in [table.get("labels", {}).get(short) or table.get("expect", {}).get(short, {}).get("column")] if said), short)
@@ -112,29 +132,34 @@ class Charts(Steps):
         fit = lambda name: [self.column(tab, c) for c in role(name, variables)]
         x, y, group = fit("x"), fit("y"), fit("overlay") or fit("color")
         for p in variables:
-            if p.kind == "call" and p.key not in ("x", "y", "overlay") and not (p.key == "color" and not fit("overlay")):
+            if p.kind == "call" and p.key not in ("x", "y", "overlay", "groupx", "groupy", "wrap", "page") and not (p.key == "color" and not fit("overlay")):
                 self.leave(f"In Graph Builder: {self.script.source(p, 80)}")
         drawn = [e for p in parts if p.calls("elements") for e in p.parts if e.kind == "call" and e.key != "position"]
         shapes = [e for e in drawn if e.key in SHAPES]
         if not shapes:
             raise No("mentat has no such chart")
         shape = min(shapes, key=lambda e: ["line", "bar", "boxplot", "histogram", "points"].index(e.key))
-        for e in drawn:
-            if e is not shape:
-                self.leave(f"In the same graph: {self.script.source(Node(e.kind, e.said, [], e.start, e.start + len(e.said)), 40)}")
         kind, kinds = SHAPES[shape.key], self.kinds
         told = next((s.parts[0].said.lower() for s in shape.parts if s.calls("summarystatistic") and s.parts), "")
+        text = lambda c: kinds.get((tab.name, c)) == "category"
+        boxes = kind == "compare" or kind == "scatter" and x and text(x[0])
+        for e in drawn:
+            says = next((s.parts[0].said.lower() for s in e.parts if s.calls("summarystatistic") and s.parts), "mean") if e.key == "captionbox" else ""
+            if e is not shape and says not in (("mean", "median", "n", "std dev") if boxes else (told or "mean",) if kind == "bar" else ()):  # those stand in the chart's table
+                self.leave(f"In the same graph: {self.script.source(Node(e.kind, e.said, [], e.start, e.start + len(e.said)), 40)}")
         if kind == "scatter" and told not in ("", "none"):
             raise No(f"mentat's points are the rows, not their {told}")
         stat = told or "mean"
-        text = lambda c: kinds.get((tab.name, c)) == "category"
+        inside = [p for p in variables if p.calls("x") and any(q.calls("position") for q in p.parts)]
+        if boxes and len(x) > 1 and len(inside) == len(x) - 1:  # a second column on the same axis
+            x = [self.both(tab, x)]
         if kind == "bar" and x and y and text(y[0]) and not text(x[0]):  # lying bars
             x, y = y, x
         out = []
         for one in y or [""]:
             if kind == "histogram":
                 d = {"chart": kind, "y": one or (x or [""])[0]}
-            elif kind == "compare" or kind == "scatter" and x and text(x[0]):
+            elif boxes:
                 d = {"chart": "compare", "y": one, "group": (x or group or [""])[0]}
             elif kind == "line" and x and text(x[0]):
                 self.leave("The line between the groups: mentat draws bars")
