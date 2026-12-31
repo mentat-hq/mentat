@@ -1,5 +1,5 @@
 kind: new
-where: run-file
+where: chart
 
 Run a saved analysis on Snowflake from your terminal
 `mentat run FILE.mentat` fetches the rows once and draws the file's charts.
