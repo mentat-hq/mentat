@@ -376,9 +376,9 @@
     "chart",
     "chart --demo"
    ],
-   "ui": [],
-   "exempt": "cli-only",
-   "reason": "in the chat a worker asks the same by itself (erg/tool.py); a chart in mentat's page isn't built yet"
+   "ui": [
+    "event:chart_open"
+   ]
   },
   {
    "id": "run-file",

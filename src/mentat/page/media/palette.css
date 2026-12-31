@@ -15,6 +15,9 @@ body.vscode-light { --m-spice: #98450b; --m-sand: #665e28; --m-ember: #a33c16; -
 body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-edited: var(--m-sand); --m-shine: color-mix(in srgb, var(--m-sand) 85%, var(--m-spice)); --m-shine-lit: color-mix(in srgb, var(--m-shine) 75%, var(--vscode-foreground)); --m-added: var(--m-teal); --m-on-accent: #fffbf4; --m-shadow: rgba(0, 0, 0, 0.35); }
 body.vscode-light { --m-warn: #815400; --m-danger: #9a211a; --m-edited: #554d1f; --m-shine-lit: #dca11a; --m-diff-del: #9a2f15; --m-added: #1f7a34;
   --m-inset: #dfd7c8; }  /* inset: sunken wells, code and diffs inside cards, darker than the card as in dark */
+/* The groups of a chart, by name: the only other place with several colors. g0 is a group that doesn't stand apart. */
+body { --m-g0: var(--vscode-descriptionForeground); --m-g1: #4a8cff; --m-g2: #d97a1f; --m-g3: #2fae95; --m-g4: #b07cc6; }
+body.vscode-light { --m-g1: #2250c8; --m-g2: #b85a10; --m-g3: #088a6e; --m-g4: #8a3d8f; }
 /* File icons by type (ui/src/app/filetypes.tsx): Seti's colours, as VS Code has them; darker on light themes for 3:1. */
 body { --m-file-blue: #519aba; --m-file-red: #cc3e44; --m-file-purple: #a074c4; --m-file-yellow: #cbcb41; --m-file-green: #8dc149; --m-file-orange: #e37933; --m-file-grey: #6d8086; --m-file-pink: #f55385; --m-file-folder: #c98d55; }
 body.vscode-light { --m-file-blue: #3a7d9a; --m-file-red: #b8383d; --m-file-purple: #8459a6; --m-file-yellow: #857a12; --m-file-green: #577f24; --m-file-orange: #b85a1f; --m-file-grey: #627379; --m-file-pink: #c93a68; --m-file-folder: #a8721a; }

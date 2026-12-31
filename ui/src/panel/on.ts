@@ -1,6 +1,6 @@
 import { flush } from "solid-js";
 import { cleanOut, shortTitle } from "../shared/format";
-import { actionsSummary, addError, addFoot, addNote, addReaction, addReply, addUserMsg, clearLog, lastUserText, midOf, noteAfter, renderHistory, userAfter, ensureReply } from "./chat";
+import { actionsSummary, addCharts, addError, addFoot, addNote, addReaction, addReply, addUserMsg, clearLog, lastUserText, midOf, noteAfter, renderHistory, userAfter, ensureReply } from "./chat";
 import { cancelEdit, editConfirm } from "./edit";
 import type { ChatRecord, Ev, Msg } from "./events";
 import { post, save } from "./host";
@@ -370,6 +370,7 @@ function onDone(ev: Ev<"done">): void {
     if (text && !out.endsWith(text)) out = (out ? out + "\n\n" : "") + text;
     settleReply(reportHtml(out, job), out);
   } else if (text) addReply(reportHtml(text, job), text, newLine());
+  if (text) addCharts(ev.charts);
 
   const left = ev.unfinished ?? [], unfinished = left.length > 0 || /^(\*\*)?not finished/i.test(text);
   const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0, start = v.runStart || v.workStart, waited = ev.waited ?? 0, mid = midOf(v.runAsk);

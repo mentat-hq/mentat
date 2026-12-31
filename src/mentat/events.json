@@ -78,8 +78,14 @@
   "changes": [
    "page"
   ],
+  "chart_open": [
+   "page"
+  ],
   "chart_plot": [
    "mentat"
+  ],
+  "chart_show": [
+   "page"
   ],
   "chart_shown": [
    "mentat"

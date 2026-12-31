@@ -1,0 +1,38 @@
+/* A chart beside the chat (ui/src/app/ChartTab.tsx, painted by ui/src/chart/paint.ts). Its colors, one a group, are palette.css's --m-g0 to --m-g4. */
+#fileView .ch { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 14px 16px 12px; color: var(--vscode-foreground); }
+.ch-top { display: flex; gap: 10px; align-items: flex-start; flex: none; }
+.ch-top > div { flex: 1; min-width: 0; }
+.ch h2 { height: 40px; margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ch-top p { height: 18px; margin: 4px 0 0; font-size: 12px; line-height: 18px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ch-new { display: grid; place-items: center; flex: none; width: var(--m-btn); height: var(--m-btn); border-radius: var(--m-r); color: var(--m-warn); }
+.ch-new svg { width: var(--m-icon); height: var(--m-icon); }
+.ch-new:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+.ch-legend { display: flex; align-items: center; gap: 16px; flex: none; height: 28px; margin: 8px 0 4px; font-size: 12px; white-space: nowrap; overflow: hidden; }
+.ch-legend > span { flex: none; }
+.ch-legend > em { min-width: 0; font-style: normal; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+.ch :is(.ch-legend, .ch-tip) i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; background: var(--c); }
+.ch-plot { position: relative; flex: 1; min-height: 0; }
+.ch-box { position: absolute; inset: 0; overflow: hidden; }
+.ch-box svg { position: absolute; inset: 0; }
+.ch .g0 { --c: var(--m-g0); } .ch .g1 { --c: var(--m-g1); } .ch .g2 { --c: var(--m-g2); } .ch .g3 { --c: var(--m-g3); } .ch .g4 { --c: var(--m-g4); }
+.ch .grid { stroke: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+.ch .base { stroke: color-mix(in srgb, var(--vscode-foreground) 28%, transparent); }
+.ch text { font-size: 11px; fill: var(--dim); font-variant-numeric: tabular-nums; }
+.ch text.on { fill: var(--vscode-foreground); font-weight: 600; }
+.ch .halo { fill: none; stroke: var(--back); stroke-width: 4; stroke-linejoin: round; }
+.ch .line { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-linejoin: round; }
+.ch .line.g0 { stroke-width: 1.2; opacity: 0.55; }
+.ch .line.odd { stroke-width: 2.8; }
+.ch .dot { fill: var(--c); }
+.ch .box { fill: none; stroke: var(--c); stroke-width: 1.4; }
+.ch .box.fill { fill: var(--c); fill-opacity: 0.12; }
+.ch .box.odd { stroke-width: 2; }
+.ch .mid { stroke: var(--c); stroke-width: 2; }
+.ch .mid.odd { stroke-width: 2.8; }
+.ch .cross { stroke: color-mix(in srgb, var(--vscode-foreground) 40%, transparent); }
+.ch .at { fill: var(--c); stroke: var(--back); stroke-width: 2; }
+.ch-tip { position: absolute; left: calc(var(--x) + 12px); top: var(--y); display: grid; gap: 3px; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--m-r); background: var(--vscode-editorWidget-background); font-size: 12px;
+  white-space: nowrap; pointer-events: none; box-shadow: 0 4px 14px var(--m-shadow); }
+.ch-tip.left { left: auto; right: calc(100% - var(--x) + 12px); }
+.ch-tip b { font-weight: normal; color: var(--dim); }
+.ch-tip em { float: right; margin-left: 16px; font-style: normal; font-variant-numeric: tabular-nums; }
