@@ -3,3 +3,4 @@
 # Compiled by ui/build.mjs; CI compares them byte for byte
 src/mentat/page/media/views.js text eol=lf linguist-generated
 src/mentat/page/app.js text eol=lf linguist-generated
+*.ps1 text eol=lf
