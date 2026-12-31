@@ -4,8 +4,9 @@ import time
 from pathlib import Path
 
 import pytest
+from test_signin import place, real  # noqa: F401  (place is a fixture)
 
-from mentat import agent, links, projects, secretscan
+from mentat import agent, links, projects, pushing, secretscan
 
 AWS = "AKIA" + "Q3XJ7ZPLM2KVNT5W"
 GITHUB = "ghp_" + "a8Kd0Lq2Zx7Vn4Rt6Yb1Mc9Wp3Hs5Jf0GeQu"
@@ -98,6 +99,203 @@ def test_a_push_reads_every_commit_no_remote_has(repo):
     assert scan("git push", repo) == []
 
 
+def test_a_merge_commit_and_nodiff_files_are_scanned(repo):
+    # A secret already on origin, merged into a topic branch, must not be reported again.
+    (repo / "old.py").write_text(f"old = '{AWS}'\n")
+    git(repo, "add", "old.py")
+    git(repo, "commit", "-qm", "on origin")
+    git(repo, "push", "-q", "origin", "work")
+    git(repo, "switch", "-qc", "topic", "HEAD~1")
+    (repo / "t.py").write_text("t = 1\n")
+    git(repo, "add", "t.py")
+    git(repo, "commit", "-qm", "topic")
+    git(repo, "merge", "--no-ff", "-qm", "merge origin", "work")
+    assert scan("git push origin topic", repo) == []
+
+    # A binary file with NUL bytes is skipped cleanly and does not block normal pushes.
+    (repo / "img.bin").write_bytes(b"\x89PNG\r\n\x1a\n\x00" + b"\x00\xff" * 2048)
+    git(repo, "add", "img.bin")
+    assert scan("git commit -m bin", repo) == []
+    git(repo, "commit", "-qm", "binary")
+    assert scan("git push origin topic", repo) == []
+
+    # What a merge commit adds itself (not in any parent) and a -diff text file are both caught.
+    git(repo, "switch", "-qc", "side")
+    (repo / "side.py").write_text("s = 1\n")
+    git(repo, "add", "side.py")
+    git(repo, "commit", "-qm", "side")
+    git(repo, "switch", "-q", "topic")
+    (repo / "a.py").write_text("x = 2\n")
+    git(repo, "commit", "-qam", "topic change")
+    git(repo, "merge", "--no-ff", "--no-commit", "side")
+    (repo / "merged.py").write_text(f"k = '{AWS}'\n")
+    (repo / "side.py").write_text(f"s = 1\nevil = '{AWS}'\n")
+    git(repo, "add", "merged.py", "side.py")
+    git(repo, "commit", "-qm", "merge with secret")
+    (repo / ".gitattributes").write_text("opaque.txt -diff\n")
+    (repo / "opaque.txt").write_text(f"t = '{GITHUB}'\n")
+    assert scan("git add .gitattributes opaque.txt && git commit -m x", repo) == ["opaque.txt:1 (github-pat)"]
+    git(repo, "add", ".gitattributes", "opaque.txt")
+    git(repo, "commit", "-qm", "add opaque secret")
+    out = agent.Workspace(repo, _UI()).run_command("git push origin topic")
+    assert "NOT RUN: this looks like a secret" in out and "merged.py:1" in out and "side.py:2" in out and "opaque.txt:1" in out
+
+
+def test_a_forged_remote_ref_does_not_hide_a_secret_on_push(repo, tmp_path):
+    # Honest push: origin has a branch tip this clone doesn't have, and the command redirects stderr.
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", str(tmp_path / "origin.git"), str(other))
+    git(other, "switch", "-qc", "elsewhere")
+    (other / "o.py").write_text("o = 1\n")
+    git(other, "add", "o.py")
+    git(other, "commit", "-qm", "other branch")
+    git(other, "push", "-q", "origin", "elsewhere")
+    (repo / "a.py").write_text("x = 2\n")
+    git(repo, "commit", "-qam", "clean")
+    assert scan("git push origin work", repo) == scan("git push 2>&1", repo) == []
+
+    # origin's only branch that was known here moved on: the noted commits count as out, and nothing is said twice.
+    git(repo, "push", "-q", "origin", "work")
+    git(other, "fetch", "-q", "origin", "work")
+    git(other, "merge", "-q", "--no-edit", "--allow-unrelated-histories", "FETCH_HEAD")
+    git(other, "push", "-qf", "origin", "elsewhere:work")
+    (repo / "b.py").write_text("b = 1\n")
+    git(repo, "add", "b.py")
+    git(repo, "commit", "-qm", "clean too")
+    assert scan("git push origin work", repo) == []
+
+    # A forged remote-tracking ref or replace ref cannot hide a secret that origin doesn't have.
+    (repo / "a.py").write_text(f"k = '{AWS}'\n")
+    git(repo, "commit", "-qam", "leak")
+    git(repo, "update-ref", "refs/remotes/origin/work", "HEAD")
+    git(repo, "replace", "HEAD", "HEAD~1")
+    out = agent.Workspace(repo, _UI()).run_command("git push origin work")
+    assert "NOT RUN: this looks like a secret" in out and "a.py:1" in out
+
+
+def test_a_push_by_address_or_of_a_named_commit_is_read_too(repo, tmp_path):
+    (repo / "a.py").write_text(f"k = '{AWS}'\n")
+    git(repo, "commit", "-qam", "leak")
+    leak = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "update-ref", "refs/remotes/origin/work", leak)
+    origin = str(tmp_path / "origin.git")
+    for command in (f"git push {origin} work", f"git push file://{origin} work"):
+        assert scan(command, repo) == [f"a.py:1 (aws-access-token, commit {leak[:8]})"], command
+    git(repo, "remote", "set-url", "origin", origin)
+    git(repo, "update-ref", "refs/hidden/x", leak)
+    git(repo, "reset", "-q", "--hard", "HEAD~1")
+    git(repo, "update-ref", "refs/remotes/origin/work", "HEAD")
+    assert scan("git push origin work", repo) == []
+    assert len(scan("git push origin $(git rev-parse refs/hidden/x):refs/heads/x", repo)) == 1
+    assert len(scan("git -c remote.origin.push=refs/hidden/x:refs/heads/x push origin", repo)) == 1
+    for command in ("R=refs/hidden; git push origin \"$R/*:refs/heads/*\"", "git push origin $(git rev-parse HEAD@{1}):refs/heads/x",
+                    "git push origin $(git rev-parse ORIG_HEAD):refs/heads/x", f"A={leak}; git push origin $A:refs/heads/x",
+                    "git -c remote.origin.pu''sh=refs/hidden/x:refs/heads/x push origin", "git -c include.path=/x push origin"):
+        assert len(scan(command, repo)) == 1, command
+    assert scan("git push origin --delete nosuch", repo) == []
+    git(repo, "config", "remote.other.push", "refs/hidden/*:refs/for/*")
+    assert scan("git push origin work", repo) == [] and len(scan("git push origin", repo)) == 1
+    git(repo, "config", "--unset", "remote.other.push")
+    git(repo, "config", "remote.origin.mirror", "true")
+    assert len(scan("git push origin", repo)) == 1
+    git(repo, "config", "--unset", "remote.origin.mirror")
+    for spec in (f"{leak}:refs/heads/x", "+refs/hidden/x:refs/heads/x", "'refs/hidden/*:refs/heads/*'"):
+        assert len(scan(f"git push origin {spec}", repo)) == 1, spec
+
+
+def test_a_secret_set_aside_holds_back_only_a_push_that_speaks_of_it(repo):
+    (repo / "a.py").write_text(f"k = '{AWS}'\n")
+    git(repo, "stash", "-q")
+    for command in ("git push origin $(git rev-parse refs/stash):refs/heads/x", "git -c remote.origin.push=refs/stash:refs/heads/x push origin",
+                    'git push origin "$(git stash list -1 --format=%H)":refs/heads/x'):
+        assert len(scan(command, repo)) == 1, command
+    for command in ("git push origin work", "git push origin $(git branch --show-current)", "git push origin $BRANCH", "git push --mirror origin"):
+        assert scan(command, repo) == [], command
+
+
+def test_a_fork_that_is_behind_gets_old_commits_of_its_origin(repo, tmp_path):
+    git(tmp_path, "init", "-q", "--bare", "fork.git")
+    git(repo, "remote", "add", "fork", str(tmp_path / "fork.git"))
+    git(repo, "push", "-q", "fork", "work")
+    (repo / "old.py").write_text(f"k = '{AWS}'\n")
+    git(repo, "add", "old.py")
+    git(repo, "commit", "-qm", "out already")
+    git(repo, "push", "-q", "origin", "work")
+    (repo / "b.py").write_text("b = 1\n")
+    git(repo, "add", "b.py")
+    git(repo, "commit", "-qm", "clean")
+    assert scan("git push fork work", repo) == []
+    hidden = git(repo, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "same").strip()
+    (repo / "c.py").write_text(f"c = '{GITHUB}'\n")
+    git(repo, "add", "c.py")
+    git(repo, "commit", "-qm", "leak on no branch")
+    leak = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "reset", "-q", "--hard", "HEAD~1")
+    assert len(scan(f"git push origin {leak}:refs/heads/x && git push origin work", repo)) == 1
+    assert scan(f"git push fork {hidden}:refs/heads/y", repo) == []
+    (repo / "b.py").write_text(f"b = '{GITHUB}'\n")
+    git(repo, "commit", "-qam", "leak")
+    assert [f.split(",")[0] for f in scan("git push fork work", repo)] == ["b.py:1 (github-pat"]
+
+
+def test_a_push_asks_its_site_and_warns_when_it_cannot(repo, monkeypatch):
+    git(repo, "remote", "set-url", "origin", "git@git.corp:me/app.git")
+    first = git(repo, "rev-parse", "HEAD").strip()
+    asked: list[tuple] = []
+
+    def fake_site(at, remote, where, seconds=pushing.ASKS, access=None):
+        asked.append((at, remote, where, seconds))
+        return {"main": first, "only_remote": "0" * 40}, "main"
+
+    monkeypatch.setattr(pushing, "_site", fake_site)
+    (repo / "b.py").write_text("b = 1\n")
+    git(repo, "add", "b.py")
+    git(repo, "commit", "-qm", "clean")
+    assert scan("git push origin work", repo) == [] and asked == [(repo, "origin", "git.corp/me/app", 10)]
+
+    (repo / "a.py").write_text(f"k = '{AWS}'\n")
+    git(repo, "commit", "-qam", "leak")
+    git(repo, "update-ref", "refs/remotes/origin/work", "HEAD")
+    assert any("a.py:1" in f for f in scan("git push origin work", repo))
+
+    # When the site doesn't answer, fall back to today's scan: catch unhidden secrets, warn on clean.
+    monkeypatch.setattr(pushing, "_site", lambda *a, **kw: (_ for _ in ()).throw(ValueError("git.corp/me/app can't be reached")))
+    git(repo, "update-ref", "-d", "refs/remotes/origin/work")
+    assert any("a.py:1" in f for f in scan("git push origin work", repo))
+    git(repo, "reset", "-q", "--hard", first)
+    with pytest.raises(secretscan.PartlyScanned, match="can't be reached"):
+        scan("git push origin work", repo)
+    # A URL mentat may not ask warns without calling _site.
+    asked.clear()
+    monkeypatch.setattr(pushing, "_site", fake_site)
+    with pytest.raises(secretscan.PartlyScanned, match="couldn't check"):
+        scan("git push https://evil.example/a/b.git work", repo)
+    assert asked == []
+
+
+@real
+def test_a_push_to_a_trusted_site_checks_it_with_ls_remote(place):  # noqa: F811
+    # Honest use: a secret already on the remote stays quiet even without a local remote-tracking ref.
+    (place.proj / "old.py").write_text(f"k = '{AWS}'\n")
+    git(place.proj, "add", "old.py")
+    git(place.proj, "commit", "-qm", "already out")
+    git(place.proj, "push", "-q", "origin", "HEAD:refs/heads/old")
+    git(place.proj, "update-ref", "-d", "refs/remotes/origin/old")
+    (place.proj / "clean.py").write_text("x = 1\n")
+    git(place.proj, "add", "clean.py")
+    git(place.proj, "commit", "-qm", "clean")
+    (place.home / "beside").unlink(missing_ok=True)
+    assert scan("git push origin mentat/x", place.proj) == [] and (place.home / "beside").exists()
+
+    # Forged ref cannot hide a new secret from the push scan.
+    (place.proj / "a.py").write_text(f"k = '{AWS}'\n")
+    git(place.proj, "commit", "-qam", "leak")
+    git(place.proj, "update-ref", "refs/remotes/origin/mentat/x", "HEAD")
+    out = agent.Workspace(place.proj, _UI()).run_command("git push origin mentat/x")
+    assert "NOT RUN: this looks like a secret" in out and "a.py:1" in out
+    assert not git(place.server, "for-each-ref", "refs/heads/mentat/x").strip()
+
+
 def test_commit_and_push_go_apart(repo):
     out = agent.Workspace(repo, _UI()).run_command("echo k > new.py && git add -A && git commit -m x && git push")
     assert "Run the push as its own command" in out and not (repo / "new.py").exists()
@@ -116,6 +314,8 @@ def test_a_long_line_is_quick():
     for text in ("a1b2" * 50_000, "token" * 40_000):
         assert secretscan.scan_line(text) is None
     assert time.monotonic() - start < 2
+    assert secretscan.scan_line('{"a":"' + "x" * 6000 + f'","client_secret":"{RANDOM}"' + "}") == ("generic-api-key", RANDOM)
+    assert secretscan.scan_line('{"a":"' + "x" * 6000 + '","password":"your-password-goes-here-1","max_tokens":4096}') is None
 
 
 def test_private_keys_need_a_body(repo):

@@ -1848,7 +1848,7 @@ class Workspace:
         except secretscan.PushApart:
             return ("error: [fix-arg] NOT RUN: this commits and pushes in one command, so the commit can't be checked "
                     "for secrets first. Nothing happened. Run the push as its own command.")
-        except (OSError, StopIteration) as e:
+        except (OSError, StopIteration, ValueError) as e:
             what = "for a part of" if isinstance(e, secretscan.PartlyScanned) else "before"
             self.ui.info(f"(no secret scan {what} this command: {str(e)[:120]})")
             return ""
@@ -1858,8 +1858,9 @@ class Workspace:
         where = ", ".join(map(str, found[:5])) + (f" and {more} more" if more else "")
         self.ui.secret_found([asdict(f) for f in found[:5]], more, where)
         if any(f.commit for f in found):
-            return (f"error: [fix-arg] NOT RUN: this looks like a secret: {where}. Nothing happened. It is in a commit no "
-                    "remote has yet, so changing the file now does not take it out. Stop and tell the person: they decide "
+            return (f"error: [fix-arg] NOT RUN: this looks like a secret: {where}. Nothing happened. It is in a commit "
+                    "that the remote isn't known to have, so changing the file now does not take it out. If the remote has newer "
+                    "commits, run `git fetch` and try once more. Else stop and tell the person: they decide "
                     "whether to rewrite that commit or, if the value is made up, to list the file in .gitleaks.toml.")
         return (f"error: [fix-arg] NOT RUN: this looks like a secret: {where}. Nothing happened. Read it from an "
                 "environment variable or a file git ignores, then try again. If the value is made up, ask the person: "

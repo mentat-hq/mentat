@@ -71,13 +71,13 @@ def _git(at: Path, *args: str, given: str | None = None) -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
-def _site(at: Path, remote: str, place: str) -> tuple[dict[str, str], str]:
+def _site(at: Path, remote: str, place: str, seconds: float = ASKS, access: Access | None = None) -> tuple[dict[str, str], str]:
     """The site's branches with their commits, and the one that others build on. Asked there, since what the repository notes about
     it (refs/remotes) can be written in the sandbox."""
-    access, env = Access(at), command_env()
+    access, env = access or Access(at), command_env()
     if not sites.trusts(access, "https://" + place, git=True):
         raise ValueError(f"{place} isn't one of this project's trusted sites (Settings, Security)")
-    code, out, err = _run(_signed(f"git ls-remote --symref {remote} HEAD 'refs/heads/*'", at, access, env, own=True), at, env, ASKS)
+    code, out, err = _run(_signed(f"git ls-remote --symref {remote} HEAD 'refs/heads/*'", at, access, env, own=True), at, env, seconds)
     if code:
         raise ValueError(_why(err, place, "", hook=False))
     rows = [ln.split("\t") for ln in out.splitlines() if ln.count("\t") == 1]
@@ -92,6 +92,15 @@ def _new(at: Path, sha: str, has: Iterable[str]) -> tuple[int, tuple[str, ...]]:
     return n, tuple(ln[1:] for ln in lines if ln[0] == "-")[:MOST] if n else (sha,)
 
 
+def _ways(at: Path, remote: str) -> tuple[str, list[list[str]]]:
+    ways = [_git(at, "remote", "get-url", *way, "--all", remote).splitlines() for way in (["--push"], [])] if re.fullmatch(r"\w[\w.-]*", remote, re.ASCII) else [[], []]
+    try:
+        places = {sites._remote(a) for way in ways for a in way}  # one that is asked elsewhere than it is pushed to can't be compared
+        return (places.pop() if len(places) == len(ways[0]) == 1 else ""), ways
+    except ValueError:
+        return "", ways
+
+
 def look(at: Path, was: tuple) -> Push:
     """What a push from the project's folder `at` would send, and where. ValueError: why there is none."""
     if not was or mark(at) != was:
@@ -102,12 +111,7 @@ def look(at: Path, was: tuple) -> Push:
     if not re.fullmatch(r"\w[\w./+@#-]{0,199}", branch, re.ASCII):
         raise ValueError(f"the branch's name has a sign in it that mentat doesn't pass on: {OWN}")
     remote = _git(at, "for-each-ref", "--format=%(push:remotename)", f"refs/heads/{branch}") or "origin"
-    ways = [_git(at, "remote", "get-url", *way, "--all", remote).splitlines() for way in (["--push"], [])] if re.fullmatch(r"\w[\w.-]*", remote, re.ASCII) else [[]]
-    try:
-        places = {sites._remote(a) for way in ways for a in way}  # one that is asked elsewhere than it is pushed to can't be compared
-        place = places.pop() if len(places) == len(ways[0]) == 1 else ""
-    except ValueError:
-        place = ""
+    place, _ = _ways(at, remote)
     if not place:
         raise NoSite("this branch has no single place on a site to push to")
     theirs, usual = _site(at, remote, place)
@@ -134,7 +138,7 @@ def _words(p: Push) -> tuple[list[str], dict[str, str]]:
     if tag := tagpush.why(p.command, SimpleNamespace(root=p.at)):
         raise ValueError(f"this {tag}: {OWN}")
     try:
-        found = secretscan.scan_diff(secretscan._git(p.at, *_TRUE, "log", "-p", "--format=commit %H", *secretscan.DIFF, p.sha, "--not", *p.base), p.at)
+        found = secretscan.scan_diff(secretscan._git(p.at, *_TRUE, "log", "-p", "-c", "--format=commit %H", *secretscan.DIFF, p.sha, "--not", *p.base), p.at)
     except OSError:
         raise ValueError(f"the commits couldn't be looked through for secrets: {OWN}") from None
     if found:

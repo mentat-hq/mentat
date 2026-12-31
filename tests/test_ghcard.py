@@ -73,6 +73,14 @@ def test_a_key_does_not_go_out(option):
         look(["pr", "edit", "12", option, "ghp_" + "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dF3gH5"])
 
 
+def test_a_password_on_a_long_line_does_not_go_out():
+    secret = 'password = "' + "q8Zr2Lx0" + "Vn5Tc7Yb3Mw9Kd1P" + '"'
+    with pytest.raises(typedgh.No, match="key or password"):
+        look(["pr", "comment", "12", "-b", "x" * 5000 + " " + secret])
+    card, said, _ = look(["pr", "comment", "12", "-b", "x" * 5000 + ' password = "your-password-goes-here-1"'])
+    assert said == "Comment on pull request 12 in P?" and card.shows["body"].endswith('"your-password-goes-here-1"')
+
+
 def test_which_command_it_is():
     assert [ghcard.command(x.split()) for x in ("pr merge 1", "-R a/b pr --repo=a/b merge", "pr -c close reopen 7", "-c pr close 7", "pr view 1", "pr", "")] == ["pr merge", "pr merge", "", "", "", "", ""]
 

@@ -1,11 +1,12 @@
-"""Secrets in what a git command is about to commit or push (#373). Local, no network, no extra program.
+"""Secrets in what a git command is about to commit or push (#373). No extra program. Only a push asks its site.
 
 A commit is looked at before it runs: its `git add`s and `-a` are repeated on a copy of the index, with new objects in a
-temporary folder, and the added lines are scanned. A push or a new pull request scans every commit no remote has yet,
+temporary folder, and the added lines are scanned. A push or a new pull request scans every commit the remote isn't known to have,
 which also covers mentat's own checkpoints. Findings name the file, line and rule, never the value."""
 
 from __future__ import annotations
 
+import contextlib
 import math
 import os
 import re
@@ -45,15 +46,14 @@ PRIVATE_KEY = re.compile(r"-----BEGIN[ A-Z0-9]{0,40}PRIVATE KEY(?: BLOCK)?-----(
 KEY_BODY = re.compile(r"""[\s"'+]*(?![0-9a-fA-F]+\W*$)[A-Za-z0-9+/=]{40,}(?:\\n)?[\s"',;+\\]*""")
 # password = "...", API_KEY=..., "client_secret": "...": only a long, random-looking value counts, so not a path, a
 # setting's name or a class: one piece of it is a UUID, or has 12 characters with digits in two places.
-GENERIC = re.compile(r"""(?i)(?:api_?-?key|token|secret|passw(?:or)?d|credential|private_?-?key|access_?-?key)[\w.-]{0,60}"""
-                     r"""["']?\s*(?::|=|:=|=>)\s*["']?([\w.=+/~-]{20,600})["']?(?:[\s,;)}]|$)""")
+GENERIC = re.compile(r"""(?i)(?:api_?-?key|token|secret|passw(?:or)?d|credential|private_?-?key|access_?-?key)[\w.-]{0,60}+"""
+                     r"""["']?\s*+(?::|=|:=|=>)\s*+["']?([\w.=+/~-]{20,600}+)["']?(?:[\s,;)}]|$)""")
 RANDOM = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|"
                     r"(?=[A-Za-z+=~]*\d+[A-Za-z+=~]+\d)[A-Za-z0-9+=~]{12,}")
 STOPWORDS = re.compile(r"(?i)example|placeholder|changeme|dummy|fake|sample|redacted|your[_-]|xxxx|1234567|abcdef|\.\.")
 NOT_READ = re.compile(r"(?:^|/)(?:\.gitleaks\.toml|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|uv\.lock|poetry\.lock|"
                       r"Cargo\.lock|go\.sum|composer\.lock|Gemfile\.lock|bun\.lock)$")
 ALLOW = "gitleaks:allow"  # at the end of a line, as in gitleaks
-LONG_LINE = 5000  # minified code and data: only the rules that name a kind of key
 KEY_LINES = 4     # a private key's body starts at most this many lines below its header
 SECONDS = 30
 
@@ -81,7 +81,7 @@ def scan_line(text: str, marks: bool = True) -> tuple[str, str] | None:
         m = rx.search(text)
         if m and not STOPWORDS.search(m[1]) and _entropy(m[1]) > 2.5:
             return name, m[1]
-    for m in GENERIC.finditer(text) if len(text) <= LONG_LINE else ():
+    for m in GENERIC.finditer(text):
         value = m[1]
         if RANDOM.search(value) and not STOPWORDS.search(value) and _entropy(value) >= 3.5:
             return "generic-api-key", value
@@ -106,37 +106,43 @@ def _allowed(root: Path):
     return allowed
 
 
-def scan_diff(diff: Iterable[str], root: Path) -> list[Finding]:
-    """Secrets on the added lines of a `git diff -U0` or `git log -p -U0`, given line by line."""
-    allowed, found = _allowed(root), []
-    file, line, commit, key_at = "", 0, "", 0
+def scan_diff(diff: Iterable[str], root: Path, found: list[Finding] | None = None) -> list[Finding]:
+    """Secrets on the added lines of a `git diff -U0` or `git log -p -c -U0`, given line by line. `found` also has them when
+    git stops halfway."""
+    allowed, found = _allowed(root), [] if found is None else found
+    file, line, commit, key_at, cols = "", 0, "", 0, 1
     in_hunk = False
     for ln in diff:
         if ln.startswith("commit ") and not in_hunk or re.fullmatch(r"commit [0-9a-f]{7,40}", ln):
             commit, in_hunk = ln[7:15], False
-        elif ln.startswith("diff --git "):
+        elif ln.startswith(("diff --git ", "diff --combined ", "diff --cc ")):
             in_hunk, file, key_at = False, "", 0
         elif not in_hunk and ln.startswith("+++ "):
             file = ln[4:].rstrip("\t")
             file = "" if file == "/dev/null" else file.strip('"').removeprefix("b/")
-        elif m := re.match(r"@@ -\S+ \+(\d+)", ln):
-            in_hunk, line, key_at = True, int(m[1]), 0
-        elif in_hunk and ln.startswith("+") and file:
-            text, hit = ln[1:], None
-            if line > key_at + KEY_LINES:
-                key_at = 0
-            if key_at and KEY_BODY.fullmatch(text):
-                hit, key_at = ("private-key", text, key_at), 0
-            elif not NOT_READ.search(file):
-                if (k := PRIVATE_KEY.search(text)) and ALLOW not in text:
-                    key_at = line
-                    if re.search(r"[A-Za-z0-9+/=]{40,}", k[1]):
-                        hit, key_at = ("private-key", text, line), 0
-                elif s := scan_line(text):
-                    hit = (*s, line)
-            if hit and not allowed(file, hit[1]):
-                found.append(Finding(file, hit[2], hit[0], commit))
-            line += 1
+        elif m := re.match(r"(@+)@ (?:-\S+ )+\+(\d+)", ln):
+            in_hunk, cols, line, key_at = True, len(m[1]), int(m[2]), 0
+        elif in_hunk and file:
+            if "\x00" in ln:  # real binary file shown because of --text
+                file = ""
+            elif ln[:cols] == "+" * cols:
+                text, hit = ln[cols:], None
+                if line > key_at + KEY_LINES:
+                    key_at = 0
+                if key_at and KEY_BODY.fullmatch(text):
+                    hit, key_at = ("private-key", text, key_at), 0
+                elif not NOT_READ.search(file):
+                    if (k := PRIVATE_KEY.search(text)) and ALLOW not in text:
+                        key_at = line
+                        if re.search(r"[A-Za-z0-9+/=]{40,}", k[1]):
+                            hit, key_at = ("private-key", text, line), 0
+                    elif s := scan_line(text):
+                        hit = (*s, line)
+                if hit and not allowed(file, hit[1]):
+                    found.append(Finding(file, hit[2], hit[0], commit))
+                line += 1
+            elif len(ln) >= cols and not (set(ln[:cols]) - {"+", " "}):
+                line += 1
     return list(dict.fromkeys(found))
 
 
@@ -149,7 +155,16 @@ def _git(cwd: Path, *args: str, env: dict | None = None) -> Iterator[str]:
         timer = threading.Timer(SECONDS, lambda: (late.set(), p.kill()))
         timer.start()
         try:
+            skip = False
             for raw in p.stdout or ():
+                if skip:
+                    if not raw.startswith((b"diff --git ", b"diff --combined ", b"diff --cc ", b"commit ")) or b"\x00" in raw:
+                        continue
+                    skip = False
+                elif b"\x00" in raw:  # skip decoding the rest of a binary file under --text
+                    skip = True
+                    yield "\x00"
+                    continue
                 yield raw.decode(errors="replace").rstrip("\n")
             p.wait()
         finally:
@@ -175,7 +190,7 @@ def _store(repo: Path) -> Path:
     return at.parent.parent if at.parent.name == "worktrees" else at
 
 
-DIFF = ("--no-color", "--no-ext-diff", "--no-textconv", "-U0", "--src-prefix=a/", "--dst-prefix=b/")
+DIFF = ("--no-color", "--no-ext-diff", "--no-textconv", "--text", "-U0", "--src-prefix=a/", "--dst-prefix=b/")
 _ADD_FLAGS = {"-A", "--all", "-u", "--update", "-f", "--force", "--no-ignore-removal"}
 _REDIRECT = re.compile(r"\d*&?[<>]+&?")
 _MARKS = re.compile(_HEREDOC.pattern + r"|\\.|\$\(|[()'\"#\n]", re.S | re.M)
@@ -376,6 +391,96 @@ def _named(file: str, repo: Path, tops: list[tuple[str, Path]]) -> str:
     return f"{repo.name}/{file}" if tops else file
 
 
+def _push_words(words: list[str]) -> tuple[str, list[str]]:
+    """The remote that a `git push` names, and what of this repository it sends by name."""
+    plain: list[str] = []
+    gone = False
+    args, remote = iter(w for p, w in zip(["", *words], words) if not (_REDIRECT.match(w) or _REDIRECT.fullmatch(p))), ""
+    for w in args:
+        if w == "--":
+            plain += args
+            break
+        if w.startswith("--repo="):
+            remote = w.split("=", 1)[1]
+        elif w in ("-o", "--push-option", "--repo", "--receive-pack", "--exec"):
+            val = next(args, "")
+            remote = val if w == "--repo" else remote
+        elif w in ("-d", "--delete") or w.startswith("--no-d"):
+            gone = not w.startswith("--no")
+        elif not w.startswith("-"):
+            plain.append(w)
+    if gone:   # takes branches away there and sends nothing
+        return plain[0] if plain else remote, []
+    return plain[0] if plain else remote, ["--all"] * ("--mirror" in words) + [x for w in plain[1:] if (x := w.lstrip("+").split(":")[0]) and x != "tag"]
+
+
+def _sent(repo: Path, names: list[str], command: str, pushing) -> list[str]:
+    """What `git log` has to read for these names. All there is when only the shell or a setting can say what goes out."""
+    plain = re.sub(r"['\"\\]", "", command)
+    every = ["--exclude=refs/stash", "--all"]
+    # Taken back and set aside commits too, when the command itself speaks of them.
+    if other := re.search(r"stash|reflog|_HEAD\b|@\{|\binclude(if)?\.|--config-env|GIT_CONFIG", plain, re.I):
+        every = ["--all", "--reflog"]
+    ids = [*re.findall(r"\b[0-9a-f]{7,40}\b", plain), *(["ORIG_HEAD", "FETCH_HEAD"] if other else [])]
+    every += [sha for x in dict.fromkeys(ids) if (sha := pushing._git(repo, "rev-parse", "-q", "--verify", x + "^{commit}"))]
+    if re.search(r"\bremote\.\S+\.(push|mirror)\b|\binclude(if)?\.|--config-env|GIT_CONFIG", plain, re.I):
+        return every
+    if not names:   # the settings only count without a name in the command
+        kept = [ln.partition(" ") for ln in pushing._git(repo, "config", "--get-regexp", r"^remote\..*\.(push|mirror)$").splitlines()]
+        names = [x for key, _, val in kept for x in ["--all" if key.endswith(".mirror") else val.lstrip("+").split(":")[0]] if x and x[0] != "^"]
+    out = []
+    for x in names:
+        if x == "--all" or "$" in x or "`" in x:
+            return every
+        if not x.startswith("-"):
+            sha = f"--glob={x}" if "*" in x else pushing._git(repo, "rev-parse", "-q", "--verify", x + "^{commit}")
+            if not sha:
+                return every
+            out.append(sha)
+    return out
+
+
+def _named_remote(repo: Path, remote: str, pushing) -> str:
+    """The name of the remote whose address this is, else the same."""
+    names = pushing._git(repo, "remote").splitlines()
+    if remote in names or not remote:
+        return remote
+    try:
+        place = pushing.sites._remote(remote)
+    except ValueError:
+        place = ""
+    for name in names:
+        at, ways = pushing._ways(repo, name)
+        if any(remote in way for way in ways) or place and at == place:
+            return name
+    return remote
+
+
+def _remote_tips(repo: Path, remote: str, access_root: Path, pushing) -> tuple[tuple[str, ...] | None, str]:
+    """Commit tips `remote` really has that exist in `repo`, or (None, reason) when mentat can't ask it. With a reason beside
+    the tips, it also has some that aren't here yet."""
+    from .access import Access
+    try:
+        if not remote:
+            branch = pushing._git(repo, "symbolic-ref", "-q", "HEAD").removeprefix("refs/heads/")
+            remote = (pushing._git(repo, "for-each-ref", "--format=%(push:remotename)", f"refs/heads/{branch}") if branch else pushing._git(repo, "config", "--get", "remote.pushDefault")) or "origin"
+        place, ways = pushing._ways(repo, remote := _named_remote(repo, remote, pushing))
+        ways = ways if ways[0] else [[remote], [remote]]  # a path, as it stands in the command
+        if place:
+            shas = list(pushing._site(repo, remote, place, seconds=10, access=Access(access_root))[0].values())
+        elif (len(ways[0]) == 1 and ways[0] == ways[1] and ("://" not in (u := ways[0][0]) and ":" not in u or u.startswith("file://"))
+              and (at := (repo / re.sub(r"^file://(?:localhost)?(?=/)", "", u)).resolve())
+              and (at / "HEAD").is_file() and (at / "objects").is_dir() and not at.is_relative_to(repo.resolve()) and not at.is_relative_to(_store(repo).resolve())):
+            shas = subprocess.run(["git", *pushing._TRUE, *sietch._QUIET, "--git-dir", str(at), "for-each-ref", "--format=%(objectname)", "refs/heads"], capture_output=True, text=True, errors="replace", timeout=10, check=True, env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none", "GIT_TERMINAL_PROMPT": "0"}).stdout.split()
+        else:
+            return None, f"couldn't check {remote[:40]}"
+        out = pushing._git(repo, "cat-file", "--batch-check=%(objecttype) %(objectname)", given="\n".join(dict.fromkeys(shas)) + "\n") if shas else ""
+        here = tuple(ln.split()[1] for ln in out.splitlines() if ln.startswith("commit "))
+        return here[:pushing.MOST], "" if len(here) == len(set(shas)) else f"{remote[:40]} has newer commits: `git fetch` first for a full check"
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        return None, f"couldn't check {(remote or 'remote')[:40]}: {e}"
+
+
 def scan_command(command: str, root: Path, home: Path | None = None, inside: list[str] | tuple[str, ...] = ()) -> list[Finding]:
     """The secrets a command would commit or send, in every project it does so in, each by its own .gitleaks.toml. Raises
     OSError when git can't say, PartlyScanned when that holds for a part. git only runs in the project (with `home`, a
@@ -411,13 +516,33 @@ def scan_command(command: str, root: Path, home: Path | None = None, inside: lis
     missed += [f"it works {'in another' if repo else 'outside a'} git project" for repo in does if repo not in known]
     for repo in known:
         # Every branch and tag: which one goes out is not always in the command.
-        diff = _staged(work[repo], repo, unseen, missed) if "commit" in does[repo] else _git(
-            repo, "log", "-p", "--format=commit %H", *DIFF, "--branches", "--tags", "HEAD", "--not", "--remotes")
-        try:
-            found += [replace(f, file=_named(f.file, repo, tops)) for f in scan_diff(diff, repo)]
-            scanned += 1
-        except OSError as e:
-            missed.append(str(e))
+        if "commit" in does[repo]:
+            scans = [_staged(work[repo], repo, unseen, missed)]
+        else:
+            from . import pushing  # late: pushing imports this module
+            scans, every = [], []
+            for remote, *sent in dict.fromkeys((at, *names) for _, sub, w in work[repo] if sub == "push" for at, names in [_push_words(w)]):
+                sent = _sent(repo, sent, command, pushing)
+                every += sent
+                tips, why = _remote_tips(repo, remote, home or root, pushing)
+                missed += [why] * (tips is None)
+                noted = ["--not", "--remotes"]  # what the repository notes about its remotes: a command can write that
+                # The noted ones alone are quick to look through. All that the site isn't known to have can take too long.
+                for has in [noted] if tips is None else [["--not", *tips]] if tips and not why else [noted, ["--not", *tips] if tips else []]:
+                    scans.append(_git(repo, *pushing._TRUE, "log", "-p", "-c", "--format=commit %H", *DIFF, "--branches", "--tags", "HEAD", *sent, *has))
+        got: list[Finding] = []
+        for diff in scans:
+            try:
+                scan_diff(diff, repo, got)
+                scanned += 1
+            except OSError as e:
+                missed.append(str(e))
+        if got and "commit" not in does[repo] and tips is not None and len(others := pushing._git(repo, "remote").splitlines()) > 1:
+            # Old commits of the project that a fork was made of are out already, when that site says so.
+            out = [*tips, *(sha for name in others for sha in _remote_tips(repo, name, home or root, pushing)[0] or ())]
+            with contextlib.suppress(OSError):
+                got = scan_diff(_git(repo, *pushing._TRUE, "log", "-p", "-c", "--format=commit %H", *DIFF, "--branches", "--tags", "HEAD", *every, *(["--not", *out] if out else [])), repo)
+        found += [replace(f, file=_named(f.file, repo, tops)) for f in got]
     # With nothing else in the command that could make the file, or lead elsewhere, git won't find it either.
     plain = all(os.path.isdir(folder) for folder, _, _ in steps) and len(steps) == sum(1 for _ in _commands(command))
     for (_, _, words), ats in zip(steps, places):
