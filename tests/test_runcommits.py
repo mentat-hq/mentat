@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import random
+import threading
 from pathlib import Path
 
 import pytest
@@ -378,7 +379,7 @@ def test_a_link_in_place_of_gits_index_is_not_read(wt, tmp_path):
 
 def _case_insensitive(monkeypatch, root: Path) -> None:
     """Imitate a case-insensitive, case-preserving disk for stat/lstat under `root`."""
-    top, real_stat, real_lstat, busy = root.resolve(), os.stat, os.lstat, []
+    top, real_stat, real_lstat, busy = root.resolve(), os.stat, os.lstat, threading.local()    # busy: of each thread, since others look too
 
     def _look(path, dir_fd):
         if isinstance(path, int):
@@ -402,13 +403,13 @@ def _case_insensitive(monkeypatch, root: Path) -> None:
             try:
                 return real(path, dir_fd=dir_fd, **kw)
             except FileNotFoundError:
-                if not busy:
-                    busy.append(1)
+                if not getattr(busy, "now", False):
+                    busy.now = True
                     try:
                         if (hit := _look(path, dir_fd)) is not None:
                             return real(hit, dir_fd=dir_fd, **kw)
                     finally:
-                        busy.pop()
+                        busy.now = False
                 raise
         return wrapped
 
