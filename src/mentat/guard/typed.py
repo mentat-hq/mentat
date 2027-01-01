@@ -11,6 +11,8 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(HERE)  # python -I leaves it out
+import ghwords  # noqa: E402
 OWN = "for this, try it in your own terminal"
 WITH_WORD = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"}
 TAKES_WORD = {"-j", "--jobs", "-s", "--strategy", "-X", "--strategy-option", "-o", "--server-option", "--depth", "--negotiation-tip", "--refmap",
@@ -83,37 +85,36 @@ def pushes(git, options, words):
 
 def texts(args, branch, ask):
     """gh's words with the text itself in the place of --body-file and --fill: nothing outside reads a file for the sandbox. A sentence: why not."""
-    args = list(args)
-    for i, w in enumerate(args):
-        name, is_, file = w.partition("=")
-        if name in ("-F", "--body-file") and (is_ or args[i + 1:]):
-            file = file if is_ else args.pop(i + 1)
+    args, options = list(args), ghwords.read(args)[1]
+    for name, file, i, n in reversed(options):
+        if name in ("-F", "--body-file") and args[i].partition("=")[0] == name and ("=" in args[i] or args[i + 1:]):
             try:
                 with open(0 if file == "-" else file, "rb", closefd=file != "-") as f:
                     text = f.read(MOST + 1)
                 if len(text) > MOST:
                     return TOO_LONG
-                args[i] = "--body=" + text.decode()
+                args[i:i + n] = ["--body=" + text.decode()]
             except OSError as e:
                 return f"{file}: {e.strerror}"
             except ValueError:
                 return f"{file} is no text"
-    if args[:2] == ["pr", "create"] and {"-f", "--fill", "-df", "-fd"} & {*args}:
+    options = ghwords.read(args)[1]
+    if args[:2] == ["pr", "create"] and (fills := {i for name, _, i, _ in options if name in ("-f", "--fill")}):
         remote = ask("for-each-ref", "--format=%(push:remotename)", f"refs/heads/{branch}") or "origin"
-        base = next((a.partition("=")[2] or b for a, b in zip(args, [*args[1:], ""]) if a in ("-B", "--base") or a.startswith("--base=")), "")
+        base = (ghwords.values(options, "-B", "--base") or [""])[-1]
         base = f"{remote}/{base}" if base else ask("symbolic-ref", "-q", "--short", f"refs/remotes/{remote}/HEAD") or f"{remote}/main"
         new = [c.split("\0") for c in ask("log", "--reverse", "--format=%s%x00%b%x01", f"{base}..HEAD").split("\1") if c.strip()]
         if not new:
             return f"there is no commit that {base} hasn't. Name another branch with --base, or write --title and --body"
         title, body = (new[0][0], new[0][1].strip()) if len(new) == 1 else (re.sub("[-_]+", " ", branch), "\n".join("- " + c[0].strip() for c in new))
-        args = ["pr", "create", "--title=" + title, "--body=" + body, *("-d" if a in ("-df", "-fd") else a for a in args[2:] if a not in ("-f", "--fill"))]
+        args = ["pr", "create", "--title=" + title, "--body=" + body, *(w.replace("f", "", 1) if i in fills else w for i, w in enumerate(args) if i > 1 and not (i in fills and w in ("-f", "--fill")))]
     return TOO_LONG if sum(len(a.encode("utf-8", "surrogateescape")) for a in args) > MOST else args
 
 
 def gh(args):
     """What gh says comes from mentat (typedgh.py). None: the gh of this shell answers, as for help or with a sign-in that was set here."""
     door = os.environ.pop("MENTAT_DOOR", "")
-    if os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or not args or {"-h", "--help", "--version"} & {*args} or args[0] in ("help", "version", "completion"):
+    if os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or not args or {"-h", "--help", "--version"} & {name for name, *_ in ghwords.read(args)[1]} or args[0] in ("help", "version", "completion"):
         return None
     ask = lambda *a: subprocess.run(["git", *a], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout.strip()
     branch = ask("symbolic-ref", "-q", "--short", "HEAD")

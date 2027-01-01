@@ -16,11 +16,11 @@ import time
 from pathlib import Path
 
 from . import approvals, databases, netgate, other_agents, private, sietch, signin, sites, switches, uploads
+from .guard import ghwords
 
 # gh commands whose answer holds text that others wrote. None: each of its verbs does.
 _GH = {"issue": {"view", "list"}, "pr": {"view", "list", "diff", "checkout"}, "run": {"view", "download"}, "release": {"view", "list", "download"},
        "repo": {"view", "clone"}, "gist": {"view", "list", "clone"}, "discussion": {"view", "list"}, "search": None, "api": None, "status": None}
-_GH_TAKES = {"-R", "--repo", "--json", "-q", "--jq", "-L", "--limit", "-t", "--template", "--hostname", "-H", "--header", "-X", "--method", "-s", "--state", "-l", "--label", "-S", "--search"}
 # Fields of a ticket or pull request that are a state, a number or a date.
 _STATES = re.compile(r"number|state\w*|merge\w*|isDraft|changedFiles|additions|deletions|url|id|\w+At|\w+RefOid|baseRefName|reviewDecision|statusCheckRollup|autoMergeRequest|closed")
 _GIT_TAKES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
@@ -146,7 +146,7 @@ def reach(ui, names: list[str], out: str, run) -> str:
     """A command didn't get to these sites (netgate.py saw them): a card, and with a yes it runs again in the sandbox with only
     them open. "" when there is nothing to ask: the person said no to them in this chat, or a name can't be shown as it is."""
     it = of(ui)
-    to = tuple(x for x in names if x not in it.refused and not private._LOCAL.match(x) and not netgate.here(x.rpartition(":")[0]) and re.fullmatch(r"[\w.:\[\]-]{1,120}", x, re.A))[:3]
+    to = tuple(x for x in names if x not in it.refused and not uploads.local(x) and not netgate.here(x.rpartition(":")[0]) and re.fullmatch(r"[\w.:\[\]-]{1,120}", x, re.A))[:3]
     if not sietch.ROOM.alone or not to:
         return ""
     shown = " and ".join(x.removesuffix(":443") for x in to)
@@ -204,7 +204,7 @@ def _asked(root: Path, *args: str) -> str:
 
 
 def _gh_writes(words: list[str], command: str) -> str:
-    group, verb, *_ = _words(words, _GH_TAKES) + ["", ""]
+    group, verb, *_ = ghwords.read(words)[0] + ["", ""]
     known = _GH.get(group, ())
     if group == "auth":
         return "" if verb == "status" and not any(w.startswith(("-t", "--show-token")) for w in words) else "uses your GitHub sign-in"
@@ -238,7 +238,7 @@ def _value(words: list[str], *names: str) -> str:
 
 
 def _gh(words: list[str]) -> str:
-    group, verb, *rest = _words(words, _GH_TAKES) + ["", ""]
+    group, verb, *rest = ghwords.read(words)[0] + ["", ""]
     known = _GH.get(group, ())
     fields = _value(words, "--json")
     if not (known is None or verb in known) or fields and group != "search" and all(map(_STATES.fullmatch, fields.split(","))):

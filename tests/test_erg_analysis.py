@@ -211,6 +211,18 @@ def test_a_password_in_a_query_is_refused(tmp_path):
     assert not (tmp_path / "bad.mentat").exists()
 
 
+@pytest.mark.parametrize("note", ["-- password: hunter2", "/* password: value */", "-- pwd: hunter2 for fab", "-- SECRET_KEY = 'x'", "-- AWS_SECRET_KEY=abc", "-- api_key := abc123", '-- {"token": "abc def"}', "-- access_token: a1b2c3", "/* user: me\n password : hunter */"])
+def test_a_password_in_a_comment_is_found(note):
+    for sql in ([note, "SELECT a FROM b"], ["SELECT a", note, "FROM b"]):
+        assert analysis._sql_secret(sql), sql
+
+
+@pytest.mark.parametrize("note", ["-- password: when it was last changed", "-- token: varchar", "-- token::varchar", "-- password: {from}", "-- Password: @word", "/* secret: the lots of 2026 */", "-- password:", "-- password: ***", "-- token: id of the lot, 12 letters", "-- see pwd://x"])
+def test_a_note_about_a_column_passes(note):
+    for sql in ([note, "SELECT a FROM b"], ["SELECT a", note, "FROM b WHERE secret_key = 5 AND v:token::string = 'A'"]):
+        assert not analysis._sql_secret(sql), sql
+
+
 def test_honest_queries_naming_passwords_pass():
     base = A["tables"]["yield"]["from"]["sql"]
     good = [
