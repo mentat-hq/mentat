@@ -10,6 +10,8 @@ export const ASK = "Orders of exactly $50 should ship free from now on";
 export const TURNS = [
   { when: "ship free", steps: [{ tool: { name: "replace_in_file", arguments: { path: "checkout.py", old: "amount > FREE", new: "amount >= FREE" } } }] },
   { when: "ship free", steps: [{ ms: 45, say: "Orders of exactly $50.00 now ship free. In `checkout.py`, `shipping` compared with `>`; it is `>=` now." }] }];
+/** The made-up data file of `mentat chart --demo`. */
+export const tablets = () => execFileSync(python(ROOT), ["-c", "from mentat.erg import demo; print(demo.rows(), end='')"], { env: { ...process.env, PYTHONPATH: path.join(ROOT, "src") }, encoding: "utf8" });
 const FILES = { "checkout.py": `"""What an order costs, in cents."""
 
 FREE_FROM = 50_00
@@ -33,15 +35,16 @@ def total(items):
     return amount + shipping(amount)
 ` };
 
-/** Opens mentat on the shop with an empty chat. Its files are changed only by what is done with what comes back. */
-export async function openShop({ model, files = {}, turns = TURNS, env: more = {} }) {
-  const home = path.join(temp, "home"), shop = path.join(home, "shop"), str = JSON.stringify;
+/** real: the address of this machine's own model server, in place of the scripted model.
+ *  Opens mentat on the shop, or on the project `name` with `files` alone, with an empty chat. Its files are changed only by what is done with what comes back. */
+export async function openShop({ model, real = "", name = "shop", files = {}, turns = TURNS, env: more = {}, chats = ["Add a discount code for spring", "Explain checkout.py", "What does the receipt show?"] }) {
+  const home = path.join(temp, "home"), shop = path.join(home, name), str = JSON.stringify;
   fs.mkdirSync(shop, { recursive: true });
-  for (const [name, text] of Object.entries({ ...FILES, ...files })) fs.writeFileSync(path.join(shop, name), text);
+  for (const [file, text] of Object.entries({ ...(name === "shop" ? FILES : {}), ...files })) fs.writeFileSync(path.join(shop, file), text);
   const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: shop });
   git("init", "-q", "-b", "main"); git("add", "."); git("commit", "-qm", "start");
-  const url = await fakeModel({ model, default: "Done.", turns });
-  const env = { ...pageHome(ROOT, home, shop, { model, orchestrator: false, workerWorktrees: false, autoChecks: false }, url), ...more };
+  const url = real || await fakeModel({ model, default: "Done.", turns });
+  const env = { ...pageHome(ROOT, home, shop, real ? { model } : { model, orchestrator: false, workerWorktrees: false, autoChecks: false }, url, Boolean(real)), ...more };
   const web = start(python(ROOT), anyPort(shop), env), { cdp, run } = await (await browser()).open(await address(web));
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1200, height: 675, deviceScaleFactor: 2, mobile: false });
   const look = (scheme, motion) => cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: motion }] });
@@ -50,8 +53,8 @@ export async function openShop({ model, files = {}, turns = TURNS, env: more = {
   const said = (text) => until(text, () => run(`document.querySelector("#log").innerText.includes(${str(text)})`));
   await until("the model's name", () => run('document.querySelector("#modelBadge")?.textContent.length > 0'));
   // The scripted model answers at once, so its times would promise a speed that no real model has
-  await run('document.head.append(Object.assign(document.createElement("style"), { textContent: ".done-foot, .live-time, .live-quote.detail, .wchip:is(.working, .needs) .wc-meta { visibility: hidden }" }))');
-  for (const text of ["Add a discount code for spring", "Explain checkout.py", "What does the receipt show?"]) {
+  if (!real) await run('document.head.append(Object.assign(document.createElement("style"), { textContent: ".done-foot, .live-time, .live-quote.detail, .wchip:is(.working, .needs) .wc-meta { visibility: hidden }" }))');
+  for (const text of chats) {
     await run(`__mentat.send(${str(text)})`);
     await said("Done.");
     await rest();
