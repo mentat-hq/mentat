@@ -7,21 +7,30 @@ from pathlib import Path
 
 from . import chartpage
 from .erg import chart, data, duck, spec
-from .erg.columns import FEW, MANY, Column
+from .erg.columns import MANY, Column
+from .erg.control import FEW
 from .erg.plot import GROUPS
 
 PLACES = ("y", "x", "group")
 NEEDS = {"trend": "needs y and group", "line": "needs a date on x", "scatter": "needs two numbers", "histogram": "takes one number", "bar": "needs text or date",
-         "control": "needs a date"}  # in the order in which the first that fits is drawn
-STEPS = spec.WORDS["per"]
+         "control": "needs a date or whole numbers"}  # in the order in which the first that fits is drawn
+EACH = "reading"  # the step that leaves every reading a point of its own
+STEPS = (EACH, *spec.WORDS["per"])
+DRAWN = 2000  # with more points than this each step is as full as the next, and single readings of a big file take long
 _newest: list[object] = [None]
 
 
-def message(ui, agent, conductor, msg: dict) -> None:
-    """The page's chart_file {id, path} and chart_build {id, path, at, kind, per, where}. A newer chart_build ends one that still counts: that one says `dropped`."""
-    build, mine = msg.get("type") == "chart_build", object()
-    if build:
+def newest(msg: dict) -> object:
+    """Marks a chart_build as the newest. Where the messages are read, for threads may start in another order."""
+    mine = object()
+    if msg.get("type") == "chart_build":
         _newest[0] = mine
+    return mine
+
+
+def message(ui, agent, conductor, msg: dict, mine: object) -> None:
+    """The page's chart_file {id, path} and chart_build {id, path, at, kind, per, where}. A newer chart_build ends one that still counts: that one says `dropped`."""
+    build = msg.get("type") == "chart_build"
     stopped = lambda: build and _newest[0] is not mine
     said: dict = {}
     try:
@@ -39,13 +48,14 @@ def message(ui, agent, conductor, msg: dict) -> None:
 
 
 def file(path: Path, home: Path | None = None) -> dict:
-    """Its columns. `no`: why one can't go on a place. `first`: the places where a click puts it, the likeliest first."""
+    """Its columns. `no`: why one can't go on a place. `first`: the places where a click puts it, the likeliest first. `tall`: the column that says what was measured, if one does."""
     table, found = data.table(path, home), []
     for name, c in table.columns.items():
         no = {p: why for p in PLACES if (why := _no(p, name, table.columns))}
         order = {"number": ("y", "x", "group"), "time": ("x",)}.get(c.kind, ("group", "x"))
         found.append({"name": name, "kind": {"number": "number", "time": "time"}.get(c.kind, "words"), "low": c.low, "high": c.high, "different": c.different, "no": no, "first": [p for p in order if p not in no]})
-    return {"rows": table.rows, "columns": found}
+    of = table.tall if table.tall and table.tall.sure else None
+    return {"rows": table.rows, "columns": found, **({"tall": {"parameter": of.parameter, "value": of.value, "values": of.named, "many": of.many}} if of else {})}
 
 
 def _no(place: str, name: str, columns: dict[str, Column]) -> str:
@@ -57,7 +67,7 @@ def _no(place: str, name: str, columns: dict[str, Column]) -> str:
         return "y needs a number" if spec.problem({"chart": "histogram", "y": name}, columns) else ""
     if place == "x" and c.kind in ("number", "time"):
         return ""
-    if place == "group" and (c.kind == "time" or c.kind == "number" and not (c.whole and c.different <= FEW or c.jmp in ("ordinal", "nominal"))):
+    if place == "group" and (c.kind == "time" or c.kind == "number" and not (c.whole and c.different <= MANY or c.jmp in ("ordinal", "nominal"))):
         return "group needs text"
     return f"{c.different:,} values, at most {MANY} fit" if spec.problem({"chart": "bar", "x": name}, columns) else ""
 
@@ -77,15 +87,18 @@ def _described(kind: str, y: str | None, x: str | None, group: str | None, colum
     return {"chart": "compare" if kind == "trend" else kind, **{k: v for k, v in d.items() if v}}
 
 
-def _steps(y: str | None, x: str, where: list, table: data.Table, ask: Callable) -> dict[str, int]:
-    """How many hours, days, weeks and months with readings there are, without those that the column doesn't tell apart. Of two steps that cut the readings alike only the wider stays."""
+def _steps(y: str | None, x: str, group: str | None, where: list, table: data.Table, ask: Callable) -> dict[str, int]:
+    """The steps of a time, from every reading to months, and how many points the longest group then has. Of steps that cut the readings alike only the widest stays."""
     own = table.columns[x].per
-    able = STEPS[(*STEPS, "quarter").index(own) if own else 0:]
-    if not able:
-        return {}
-    counts = ", ".join(f"count(DISTINCT date_trunc('{s}', x)) {duck.name(s)}" for s in able)
-    seen = ask(f"SELECT {counts} FROM {chart._rows({'x': x, 'y': y, 'where': where}, table)} WHERE x IS NOT NULL{' AND y IS NOT NULL' if y else ''}")[0][0]
-    return {s: n for s, n in seen.items() if n > 1 and n not in [seen[wider] for wider in able[able.index(s) + 1:]]}
+    able = [EACH, *STEPS[(*STEPS, "quarter").index(own) if own else 1:]]
+    cut = {s: "x" if s == EACH else f"date_trunc('{s}', x)" for s in able}
+    wider = [(s, w) for i, s in enumerate(able) for w in able[i + 1:]]
+    counts = ", ".join([*(f"count(DISTINCT {cut[s]}) {duck.name(s)}" for s in able), *(f"count(DISTINCT ({cut[s]}, {cut[w]})) {duck.name(s + ' ' + w)}" for s, w in wider if (s, w) == ("week", "month"))])
+    rows = f"{chart._rows({'x': x, 'y': y, 'group': group, 'where': where}, table)} WHERE x IS NOT NULL{' AND y IS NOT NULL' if y else ''}"
+    seen = ask(f"SELECT {counts} FROM {rows}")[0][0]
+    most = ask(f"SELECT {', '.join(f'max({duck.name(s)}) {duck.name(s)}' for s in able)} FROM (SELECT g, {', '.join(f'count(DISTINCT {cut[s]}) {duck.name(s)}' for s in able)} FROM {rows} GROUP BY g)")[0][0] if group else seen
+    alike = lambda s, w: seen[s] == seen[w] == seen.get(f"{s} {w}", seen[s])  # a week can lie in two months, all else lies in one
+    return {s: most[s] for s in able if seen[s] > 1 and not any(alike(s, w) for a, w in wider if a == s)}
 
 
 def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[], bool] = lambda: False) -> dict:
@@ -104,9 +117,12 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
     if wrong := spec._where(where, table.columns):
         raise duck.DataError(wrong)
     timed = bool(x) and table.columns[x].kind == "time"
-    steps = _steps(y, x, where, table, ask) if timed else {}
+    steps = _steps(y, x, group, where, table, ask) if timed else {}
     groups = table.columns[group].different if group and x else 1
-    fine = [s for s, n in steps.items() if n * groups <= GROUPS or n > GROUPS and not y]  # more bars than that are drawn as lines, and with a y that is what "line" does
+    able = {"trend": [s for s, n in steps.items() if s != EACH], "line": [s for s, n in steps.items() if s != EACH or n <= DRAWN], "control": [s for s, n in steps.items() if n >= FEW and (s != EACH or n <= DRAWN)],
+            "bar": [s for s, n in steps.items() if s != EACH and (n * groups <= GROUPS or n > GROUPS and not y)]}  # more bars than that are drawn as lines, and with a y that is what "line" does
+    if steps and not able["trend"]:  # all within an hour
+        able["trend"] = able["line"]
     kinds, described = {}, {}
     for kind, needs in NEEDS.items():
         d = _described(kind, y, x, group, table.columns)
@@ -115,23 +131,31 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
         elif y and group and kind == "trend":
             needs = "needs a date on x, or nothing"
         elif kind == "bar" and x and table.columns[x].kind == "number":
-            needs = f"{table.columns[x].different:,} values, at most {MANY} fit"
-        wrong = needs if d is None or spec.problem(d, table.columns) else spec.problem(d | {"where": where}, table.columns, table.tall)  # of a tall table its whole sentence
-        if not wrong and kind == "bar" and x and (not fine if timed and steps else not timed and groups > 1 and table.columns[x].different * groups > GROUPS):
+            needs = f"{table.columns[x].different:,} values, at most {GROUPS} fit"
+        wrong = needs if d is None or spec.problem(d, table.columns) else spec.problem(d | {"where": where}, table.columns)
+        if not wrong and spec.problem(d | {"where": where}, table.columns, table.tall):  # its sentence is for a model
+            wrong = f"needs one {table.tall.parameter}"
+        numbered = not timed and bool(x) and table.columns[x].kind == "number"  # of these, too, more than GROUPS bars are a line
+        if not wrong and kind == "bar" and x and (not able["bar"] if timed and steps else not timed and (groups > 1 or numbered) and table.columns[x].different * groups > GROUPS):
             wrong = f"more than {GROUPS} bars"
         kinds[kind], described[kind] = wrong, d
-    kind = msg.get("kind") if kinds.get(msg.get("kind")) == "" else next((k for k, wrong in kinds.items() if not wrong), None)
+    asked = msg.get("kind") if isinstance(msg.get("kind"), str) else ""
+    kind = asked if kinds.get(asked) == "" else next((k for k, wrong in kinds.items() if not wrong), None)
     said = {"kind": kind, "kinds": kinds, "steps": [], "per": None, "of": table.rows, "rows": ask(f"SELECT count(*) n FROM {table.rows_sql} WHERE {spec.rows(where, table.columns)}")[0][0]["n"] if where else table.rows}
     if kind is None:
         return said
     d, per = described[kind] | ({"where": where} if where else {}), None
     if timed and kind in ("trend", "line", "bar", "control"):
-        said["steps"] = able = fine if kind == "bar" else list(steps)
+        fine = said["steps"] = able[kind]
         usual = chartpage._per(table.columns[x]) or table.columns[x].per
-        per = said["per"] = msg.get("per") if msg.get("per") in able else next((s for s in able if usual in STEPS and STEPS.index(s) >= STEPS.index(usual)), able[-1] if able else usual if usual in STEPS else None)
-        if len(able) < 2:
+        if kind == "control" and EACH in fine:  # its points are single readings unless someone wants means
+            first = EACH
+        else:
+            first = next((s for s in fine if usual in STEPS and STEPS.index(s) >= STEPS.index(usual)), fine[-1] if fine else usual if usual in STEPS and kind != "control" else None)
+        per = said["per"] = msg.get("per") if msg.get("per") in fine else first
+        if len(fine) < 2:
             said["steps"] = []
-        if per and kind != "trend":  # the test between groups finds its own step: by month it has too few points and sees no difference
+        if per and per != EACH and kind != "trend":  # the test between groups finds its own step: by month it has too few points and sees no difference
             d["per"] = per
     try:
         return said | chartpage.numbers(path, d, home, stopped, (per if timed else "") if kind == "trend" else None)

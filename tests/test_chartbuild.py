@@ -17,7 +17,8 @@ ALL = {"y": "hardness_n", "x": "test_date", "group": "dryer"}
 
 def sent(root, **msg):
     a = agent.Agent(root, "m", UI())
-    chartbuild.message(a.ui, a, None, {"type": "chart_build", "id": "p-1", "path": "tablets.csv", **msg})
+    msg = {"type": "chart_build", "id": "p-1", "path": "tablets.csv", **msg}
+    chartbuild.message(a.ui, a, None, msg, chartbuild.newest(msg))
     [got] = a.ui.sent
     assert got["id"] == "p-1"
     return json.loads(json.dumps(got))
@@ -126,7 +127,10 @@ def test_a_newer_request_ends_the_one_that_still_counts(place, monkeypatch):  # 
                 time.sleep(0.01)
         return real(path, msg, home, stopped)
     monkeypatch.setattr(chartbuild, "built", counts)
-    send = lambda name: chartbuild.message(a.ui, a, None, {"type": "chart_build", "id": name, "path": "tablets.csv", "at": ALL})
+
+    def send(name):
+        msg = {"type": "chart_build", "id": name, "path": "tablets.csv", "at": ALL}
+        chartbuild.message(a.ui, a, None, msg, chartbuild.newest(msg))
     old = threading.Thread(target=send, args=("old",))
     old.start()
     assert slow.wait(20)
@@ -134,3 +138,38 @@ def test_a_newer_request_ends_the_one_that_still_counts(place, monkeypatch):  # 
     old.join(20)
     got = {m["id"]: m for m in a.ui.sent}
     assert got["old"] == {"type": "chart_built", "id": "old", "dropped": True} and got["new"]["title"].startswith("D2 runs")
+
+
+def test_readings_close_together_have_steps_that_leave_enough_points(place):  # noqa: F811
+    """Fable's finds: 200 readings in 8 hours were 8 points by hour, too few for limits, and those of one hour a single point."""
+    for name, apart, steps in (("shift.csv", 144, {"control": [], "line": ["reading", "hour"]}), ("hour.csv", 15, {"control": [], "line": []})):
+        (place / name).write_text("at,v,g\n" + "\n".join(f"2026-03-02 {8 + i * apart // 3600:02}:{i * apart // 60 % 60:02}:{i * apart % 60:02},{50 + (i * 7) % 5},{'ab'[i % 2]}" for i in range(200)))
+        for kind, offered in steps.items():
+            got = built(place, name, kind=kind, y="v", x="at")
+            assert "why" not in got and got["steps"] == offered, (name, kind)
+            assert len(got["control"]["panels"][0]["planes"][0]["points"] if kind == "control" else got["line"]["lines"][0]["points"]) > (7 if kind == "line" else 99)
+        assert len(built(place, name, y="v", x="at", group="g")["line"]["lines"][0]["points"]) > 7
+
+
+def test_weeks_and_months_that_cut_otherwise_both_stay(place):  # noqa: F811
+    """Two weeks within two months: as many of each, and yet other points."""
+    (place / "w.csv").write_text("at,v\n" + "\n".join(f"{d},{i % 5}" for i, d in enumerate(["2026-03-30", "2026-03-31", "2026-04-01", "2026-04-02", "2026-04-07"] * 4)))
+    got = built(place, "w.csv", kind="line", y="v", x="at")
+    assert got["steps"] == ["day", "week", "month"]
+
+
+def test_a_table_with_a_row_for_each_measurement_says_so(place):  # noqa: F811
+    (place / "tall.csv").write_text("batch,parameter,value\n" + "\n".join(f"B{i},{p},{v + i % 7}" for i in range(60) for p, v in (("hardness", 90), ("weight", 250))))
+    got = sent(place, type="chart_file", path="tall.csv")["tall"]
+    assert got["parameter"] == "parameter" and set(got["values"]) == {"hardness", "weight"} and got["value"] == ["value"]
+    assert built(place, "tall.csv", y="value")["kinds"]["histogram"] == "needs one parameter"
+    assert built(place, "tall.csv", y="value", where=[["parameter", "=", "weight"]])["kind"] == "histogram"
+
+
+def test_codes_with_up_to_53_numbers_are_groups_and_no_row_of_bars(place):  # noqa: F811
+    (place / "wafers.csv").write_text("wafer,v\n" + "\n".join(f"{i % 25 + 1},{50 + (i * 7) % 11}" for i in range(300)))
+    assert "group" in next(c for c in sent(place, type="chart_file", path="wafers.csv")["columns"] if c["name"] == "wafer")["first"]
+    assert built(place, "wafers.csv", y="v", group="wafer")["kind"] == "trend"
+    got = built(place, "wafers.csv", y="v", x="wafer")
+    assert got["kinds"]["bar"] == "more than 20 bars" and not got["kinds"]["line"]
+    assert built(place, "wafers.csv", kind=["bar"], y="v")["kind"] == "histogram"

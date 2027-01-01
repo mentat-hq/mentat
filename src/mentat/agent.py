@@ -2414,7 +2414,7 @@ class JsonUI(TerminalUI):
                 elif kind == "chart_open":  # at once too, and a big file takes a while to read
                     threading.Thread(target=chartpage.message, args=(self, agent, orchestrator, msg), daemon=True).start()
                 elif kind in ("chart_file", "chart_build"):
-                    threading.Thread(target=chartbuild.message, args=(self, agent, orchestrator, msg), daemon=True).start()
+                    threading.Thread(target=chartbuild.message, args=(self, agent, orchestrator, msg, chartbuild.newest(msg)), daemon=True).start()
                 elif kind in ("sites", "blocked"):  # at once, during a run too
                     blocked.message(self, agent.access, msg)
                 elif kind in modes_mod.POPOVERS:  # at once: a run must not hold up a popover

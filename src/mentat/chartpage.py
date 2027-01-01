@@ -94,7 +94,7 @@ def _file(agent, conductor, name: str) -> Path:
 
 def numbers(path: Path, what: object, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, per: str | None = None) -> dict:
     """What the page paints: the answer's sentence and its plots as plot.py makes them. A comparison also gets its course over time, on the same axis.
-    `per`: the step of that course if it isn't the test's, "" for none."""
+    `per`: the step of that course if it isn't the test's, "reading" for a point each, "" for no course."""
     if not isinstance(what, dict) or what.get("chart") not in DRAWS:
         raise duck.DataError("mentat's page can't draw this kind of chart yet.")
     table = data.table(path, home, stopped)
@@ -213,7 +213,7 @@ def _course(what: dict, table: data.Table, boxes: dict, home: Path | None, stopp
     if x is None:
         return None
     d = {"chart": "line", "x": x, "y": what["y"], "group": what["group"], "where": what.get("where") or []}
-    if per := per or _per(table.columns[x]):
+    if (per := per or _per(table.columns[x])) and per != "reading":
         d["per"] = per
     try:
         line = chart.answer(table, d, home, stopped, picture=True).plot
