@@ -150,7 +150,7 @@ def test_labels_and_boxes_in_two_columns_are_not_mixed_up():
 
 def test_scripts_that_run_only_when_something_happens_are_listed():
     found = read(SIGN + 'New Window( "W", <<On Close( Close( dt ) ), Button Box( "Run", <<Set Function( Function( {this}, Open Database( conn, "DELETE FROM t", "T" ) ) ) ) );')
-    assert len(found.unread) == 2 and not found.tables
+    assert len(found.unread) == 1 and any("isn't a SELECT" in said for said in found.open)
 
 
 def test_what_comes_after_an_error_is_not_guessed():

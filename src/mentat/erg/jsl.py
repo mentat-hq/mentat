@@ -56,29 +56,42 @@ def key(name: str) -> str:
 
 
 class Script:
-    def __init__(self, text: str):
-        """`text` may still hold passwords: they are taken out first."""
+    def __init__(self, text: str, base: int = 0, above: int = 0):
+        """`text` may still hold passwords: they are taken out first. One that another script includes counts its letters from `base` on, and its lines from `above` on."""
         safe = clean(text)
         if safe is None:
             raise JslError("The script speaks of a password in a way that mentat can't take out for sure, so it isn't read.")
-        self.text, self.hidden = safe, safe != text
+        self.text, self.hidden, self.base, self.above = safe, safe != text, base, above
+        self.included: list[Script] = []
         try:
             self.cut = _Script(safe)
         except (_Unclear, LookupError):
             raise JslError("The script can't be read: a bracket, a quote or a comment in it has no end.") from None
         self.lines = [m.end() for m in re.finditer("\n", safe)]
         self.tokens, self.level = self.cut.tokens, 0
-        self.starts = [t.start for t in self.tokens]
+        self.starts = [base + t.start for t in self.tokens]
         self.loosely: dict[tuple[int, int], tuple[set[str], list[str]]] = {}
         whole = self._block(0, len(self.tokens))
         self.statements = whole.parts if whole.kind == "block" else [whole] if whole.kind != "nothing" else []
 
+    def include(self, text: str) -> Script:
+        """Another script whose nodes this one can tell of too."""
+        last = self.included[-1] if self.included else self
+        self.included.append(script := Script(text, last.base + len(last.text) + 1, last.above + len(last.lines) + 1))
+        return script
+
+    def _of(self, node: Node) -> Script:
+        return next((s for s in reversed(self.included) if s.base <= node.start), self)
+
     def line(self, node: Node) -> int:
-        return bisect.bisect(self.lines, node.start) + 1
+        of = self._of(node)
+        return of.above + bisect.bisect(of.lines, node.start - of.base) + 1
 
     def source(self, node: Node, most: int = 160) -> str:
         """The statement for a person to read, without comments and without its texts: nobody can tell which of them is a name to sign in with."""
-        out, end, long = [], node.start, 0
+        if (of := self._of(node)) is not self:
+            return of.source(node, most)
+        out, end, long = [], node.start - self.base, 0
         first = bisect.bisect_left(self.starts, node.start)
         for i in range(first, bisect.bisect_left(self.starts, node.end, first)):
             t = self.tokens[i]
@@ -91,6 +104,8 @@ class Script:
 
     def loose(self, node: Node) -> tuple[set[str], list[str]]:
         """Of a part without grammar: the names in it, and those that get a value, in their order."""
+        if (of := self._of(node)) is not self:
+            return of.loose(node)
         if (known := self.loosely.get((node.start, node.end))) is not None:
             return known
         first, names, sets = bisect.bisect_left(self.starts, node.start), set(), []
@@ -108,13 +123,14 @@ class Script:
 
     def size(self, node: Node) -> int:
         """Its words and signs."""
-        return bisect.bisect_left(self.starts, node.end) - bisect.bisect_left(self.starts, node.start)
+        starts = self._of(node).starts
+        return bisect.bisect_left(starts, node.end) - bisect.bisect_left(starts, node.start)
 
     def _is(self, i: int, *signs: str) -> bool:
         return self.cut._is(i, *signs)
 
     def _node(self, kind: str, said: str, parts: list[Node], first: int, behind: int) -> Node:
-        node = Node(kind, said, parts, self.tokens[first].start, self.tokens[behind - 1].end, 1 + max((p.deep for p in parts), default=0))
+        node = Node(kind, said, parts, self.starts[first], self.base + self.tokens[behind - 1].end, 1 + max((p.deep for p in parts), default=0))
         if node.deep > 2 * DEEP:
             raise _Bad
         return node
@@ -128,7 +144,7 @@ class Script:
             i = stop + 1
         if not parts:
             return Node("nothing", "")
-        return parts[0] if len(parts) == 1 else Node("block", "", parts, self.tokens[first].start, parts[-1].end, 1 + max(p.deep for p in parts))
+        return parts[0] if len(parts) == 1 else Node("block", "", parts, self.starts[first], parts[-1].end, 1 + max(p.deep for p in parts))
 
     def _whole(self, i: int, stop: int) -> Node:
         """One expression, which has to end at `stop`. If it doesn't, or isn't understood, only this one is unread."""
@@ -138,7 +154,7 @@ class Script:
                 return node
         except _Bad:
             pass
-        return Node("unread", "", [], self.tokens[i].start, self.tokens[stop - 1].end)
+        return Node("unread", "", [], self.starts[i], self.base + self.tokens[stop - 1].end)
 
     def _inside(self, opener: int) -> list[Node]:
         """What stands in a bracket, with commas between."""
