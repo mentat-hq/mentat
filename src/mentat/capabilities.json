@@ -380,7 +380,8 @@
     "event:chart_open",
     "event:chart_file",
     "event:chart_build",
-    "event:chart_filter"
+    "event:chart_filter",
+    "event:chart_ask"
    ]
   },
   {
