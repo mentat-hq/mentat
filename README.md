@@ -41,7 +41,7 @@ It is slower and less capable than cloud assistants.
 
 ## Try it
 
-You need Windows 11 or Linux. mentat has been tested only with NVIDIA graphics cards with 16 GB of memory, where the model is a
+You need Windows 11 or Linux. The default model has been tested only on NVIDIA graphics cards with 16 GB of memory, where it is a
 14 GB download.
 
 Setup may ask for your password to install one system package. It stops where mentat can't protect the computer, and says what to
@@ -157,7 +157,8 @@ pick another one from mentat's list: see [Models and download sources](docs/mode
 
 **Project rules.** mentat reads `.mentat/rules.md` and `AGENTS.md` from your project: see [Rules and attribution](docs/rules.md).
 
-**Tested on.** Linux with an RTX 4060 Ti 16 GB, and Windows with WSL2 on an RTX A4000 16 GB.
+**Tested on.** Linux with an RTX 4060 Ti 16 GB, and Windows 11 with WSL2 in a virtual machine
+without a graphics card, running a small model.
 How we measure mentat, including where it fails: [the self-hosting benchmark](docs/self-hosting-benchmark.md).
 
 **Contributing.** [Set up your machine](docs/maintainers.md), then send a pull request.
