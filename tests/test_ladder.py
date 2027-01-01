@@ -189,6 +189,8 @@ def test_one_pair_per_card_adds_up_to_the_same_verdict(tmp_path):
         said = json.loads((tmp_path / seed / "verdict.json").read_text())
         assert (said["verdict"], said["runs"], said["pair"]) == ("Pair done: today fail, medium pass", 2, f"pr230-{seed}")
     assert {ladder.one_pair(argparse.Namespace(ARMS={"a": 1, "b": 2}), f"pr{n}-42")([])[0] for n in (201, 203, 205, 210)} == {"a", "b"}  # they take turns
+    only = ladder.one_pair(argparse.Namespace(ARMS={"result-hidden": {}}), "t20-42")  # a sealed task says `solved`, since a run's `pass` is public
+    assert only([{"arm": "result-hidden", "solved": True}]) == "Pair done: result-hidden pass"
     cards = [str(tmp_path / seed / "rows.jsonl") for seed in ("42", "43")]
     assert ladder.main([str(plan), "--out", str(tmp_path / "all"), "--replay", *cards]) == 0
     assert ladder.main([str(plan), "--out", str(tmp_path / "part"), "--replay", cards[0]]) == 1
