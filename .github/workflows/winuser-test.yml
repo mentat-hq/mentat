@@ -1,0 +1,28 @@
+name: Windows user test
+on:
+  push:
+    branches: [claude/project-thread-bxv6fo]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          persist-credentials: false
+      - name: On Windows
+        run: |
+          ./scripts/winuser/look.ps1
+          exit 0
+      - name: From WSL
+        run: |
+          $env:WSL_UTF8 = "1"
+          foreach ($try in 1..4) { wsl --install -d Ubuntu-24.04 --no-launch; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep -Seconds 20 }
+          wsl -d Ubuntu-24.04 -u root -- useradd -m -s /bin/bash fabtester
+          wsl -d Ubuntu-24.04 -u fabtester -- python3 scripts/winuser/wsl.py
+          exit $LASTEXITCODE
