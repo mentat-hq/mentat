@@ -399,6 +399,7 @@ def _scatter(d: dict, table: data.Table, ask: Callable) -> Answer:
     found = Answer("", [[d.get("group") or "all", "points", "r", f"{d['y']}{step}", *([] if time else ["95% range", "p"])]] + [
         [r["g"] or "all", f"{r['n']:,}", *((f"{one.r + 0:.2f}".replace("-0.00", "0.00"), num(one.slope), *([] if time else [f"{num(one.low)} to {num(one.high)}", chance(p) + "*" * (p < stats.LIMIT)])) if one
           else ("", "", *([] if time else ["", "too few or all the same"])))] for (r, one), p in zip(lines, ps)])
+    found.rows = [r | ({"r": one.r, "slope": one.slope} | ({} if time else {"low": one.low, "high": one.high, "p": p}) if one else {}) for (r, one), p in zip(lines, ps)]
     both = [(r, one, p) for (r, one), p in zip(lines, ps) if one]
     clear = [b for b in both if b[2] is not None and b[2] < stats.LIMIT]
     if not both:
@@ -426,7 +427,7 @@ def _histogram(d: dict, table: data.Table, ask: Callable) -> Answer:
         return Answer(f"No row has a value of {d['y']}" + (" under these filters." if d.get("where") else "."))
     found = Answer("", [[d.get("group") or "all", "values", "mean", "spread (SD)", "lowest", "1%", "25%", "median", "75%", "99%", "highest"]] + [
         [r["g"] or "all", f"{r['n']:,}", num(r["m"]), num(r["s"]), *map(num, r["q"])] for r in rows])
-    r = rows[0]
+    found.rows, r = rows, rows[0]
     found.head = f"Half of the {d['y']} values{' of ' + r['g'] if r['g'] else ''} lie between {num(r['q'][2])} and {num(r['q'][4])}, the median is {num(r['q'][3])}."
     if gaps:
         found.more.append(f"Rows without a value of {d['y']}: {gaps:,}.")

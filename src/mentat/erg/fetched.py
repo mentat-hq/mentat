@@ -9,10 +9,10 @@ import datetime
 import json
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import data, duck, inputs, readonly, snowflake, snowonly, sqlfetch
+from . import data, duck, inputs, readonly, snowflake, snowonly, sqlfetch, sqlserver, sqltls, winsql
 from .address import SNOWFLAKE, SQLSERVER, Address, _sqlserver as at_server
 from .analysis import Bad
 from .formula import MARK
@@ -24,6 +24,9 @@ Login = snowflake.Login | sqlfetch.Login
 # Words that give something else each time
 _CLOCK = {"current_date", "current_time", "current_timestamp", "getdate", "localtime", "localtimestamp", "sysdate", "getutcdate", "sysdatetime", "sysutcdatetime", "sysdatetimeoffset", "newid", "rand"}
 VERSIONS = 2  # of a table's rows that stay, and of the table: they can be many GB
+
+
+NEEDED = (snowflake.PageNeeded, sqlfetch.NoPassword, sqlserver.Refused, sqltls.Unknown, winsql.NoSignIn, winsql.Unproven)  # only the person can go on from there
 
 
 def _nobody(address: Address) -> Login:
@@ -43,6 +46,8 @@ class Ways:
     again: bool = False
     signed: Callable[[Address, Login], None] = lambda address, login: None  # this one could sign in
     accept: Callable[[Address, sqlfetch.Login, ReadError], sqlfetch.Login] = _refuse  # as for sqlfetch.fetch
+    connected: Callable[[Address, Login], None] = lambda address, login: None  # it is signed in to Snowflake, and the query begins
+    waits: set[str] = field(default_factory=set)  # databases that gave nothing because somebody has to sign in first
 
 
 class Progress:
@@ -139,6 +144,8 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
     except ReadError as e:
         if run.stopped():
             raise duck.DataError("stopped") from None
+        if isinstance(e, NEEDED):
+            ways.waits.add(address.name)
         raise Bad(at, str(e)) from None
     if got.read < began and not anew:
         run.say(f"Using the rows of {address.name} that were read {when(got.read)}")
@@ -164,7 +171,12 @@ def _snowflake(run, address: Address, login: snowflake.Login, sql: str, given: d
     def page(url: str) -> None:
         run.ways.page(url)
         far.page()
-    t = snowflake.read(address, login, sql, to, inputs=given, page=run.ways.page and page, timeout=data.TIMEOUT, stopped=_ticks(run, far), say=far.came)
+
+    def came(rows: int, of: int | None) -> None:
+        if of is None:
+            run.ways.connected(address, login)
+        far.came(rows, of)
+    t = snowflake.read(address, login, sql, to, inputs=given, page=run.ways.page and page, timeout=data.TIMEOUT, stopped=_ticks(run, far), say=came)
     run.ways.signed(address, login)
     return _looked(run, t, read, f"The role that read {address.name}", [], tmp, to, ask)
 
