@@ -36,7 +36,7 @@ class _Holds:
             try:
                 self._hold(words, {settings[i + 2] for i in range(0, len(settings), 3)}, later)
             except (OSError, RuntimeError, ValueError, AttributeError):
-                self.blind = "mentat couldn't watch this project's git settings and hooks for changes"
+                self.blind = "mentat couldn't watch the files that the sandbox protects, such as git's settings and hooks"
 
     def _hold(self, words: list[str], git: set[str], later: set[str]) -> None:
         self.look()

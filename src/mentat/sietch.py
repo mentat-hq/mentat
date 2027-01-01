@@ -1811,7 +1811,7 @@ def gap() -> str:
 def _update() -> str:
     """How this computer gets the Linux that Sietch needs."""
     kernel = os.uname().release
-    how = ("Switch on its Landlock protection" if tuple(map(int, re.findall(r"\d+", kernel)[:2])) >= (6, 12) else
+    how = ("Switch on Linux's Landlock protection" if tuple(map(int, re.findall(r"\d+", kernel)[:2])) >= (6, 12) else
            "In Windows, run: wsl --update" if "microsoft" in kernel.lower() else
            "Run: sudo apt install linux-generic-hwe-24.04" if _ubuntu_2404(kernel) else "Update its kernel or the system")
     return f"{how}, then restart"
@@ -1884,7 +1884,7 @@ def missing() -> str:
         return "To turn it on, run: mentat sietch on"
     return "Ubuntu blocks bubblewrap here. To allow it, run: mentat sietch on" if blocked() else "This system doesn't let bubblewrap start" + (
         ", since it is a container. Use a virtual machine instead" if any(map(os.path.exists, ("/.dockerenv", "/run/.containerenv"))) else
-        ". It needs user namespaces: switch them on, or ask whoever looks after this computer")
+        ". User namespaces may be off: ask whoever looks after this computer")
 
 
 def blocked() -> bool:

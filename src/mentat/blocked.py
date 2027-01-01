@@ -161,7 +161,7 @@ def typed(ui, text: str) -> str:
         if text:
             return f"trusted in this project: {sites.change(ui.access, text, True, only=True)}"
     except (ValueError, OSError) as e:
-        return f"not trusted: {e or 'it could not be saved'}"
+        return f"not trusted: {sites.typed_why(e) or 'it could not be saved'}"
     numbers, more = of(ui).last
     return lines({"sites": _rows(ui, numbers), "more": more}) or "no site was blocked"
 
