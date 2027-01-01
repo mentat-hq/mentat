@@ -5,40 +5,84 @@
   </picture>
 </h1>
 
-**Your own AI coding helper, running entirely on your computer.**
+**Your own assistant for data analysis and code, running entirely on your computer.**
 
-Ask in plain words, in a window of its own or in your terminal. mentat reads your project, suggests changes, and by
-default asks before it edits a file. The AI model runs on your own computer, and mentat sends its
-model requests nowhere else. No account, no subscription, no telemetry.
+Ask about a data file or a project in plain words, in a window of its own or in your terminal. mentat is built first for engineers
+who look for the cause of a bad measurement, and whose data may not go to a cloud service. The AI model runs on your own computer, and
+mentat sends its model requests nowhere else. No account, no subscription, no telemetry. What can still reach the internet is
+[listed below](#what-stays-on-your-computer).
 
-It isn't very good yet. We're working on making it better.
+mentat is young. Today it helps most with statistics and charts from your data files, with explaining code, and with small fixes. It still
+makes mistakes, so check its work before you rely on it.
+
+[Latest release](https://github.com/mentat-hq/mentat/releases/latest) · [What changed](https://github.com/mentat-hq/mentat/releases) · [Install](#try-it)
+
+Needs Windows 11 or Linux. Tested on NVIDIA graphics cards with 16 GB of memory.
+
+## Analyze your data
+
+The films show mentat itself, on a made-up file of 400 tablet batches.
+
+### Ask why something goes bad
+
+<img src="docs/pictures/ask-data.webp" alt="In mentat's chat somebody asks why the hardness in tablets.csv goes bad. mentat names dryer D2, and a click opens the chart that shows it.">
+
+1. In a terminal, go to the folder with your data file and type `mentat web`. On Windows use Ubuntu's terminal, where your `C:` drive is `/mnt/c`.
+   mentat reads CSV, TSV, Parquet and JMP tables (`.jmp` from JMP 12 on, without JMP).
+2. Ask, and name the file: "Why is the hardness in `tablets.csv` going bad?"
+3. Click the chart under the answer.
+
+The AI model chooses what to look at. mentat's own code then picks the test, such as an ANOVA, works out the numbers and says what the p
+value means. If the model wrote a script of its own instead, the numbers are that script's, so check them.
+
+### Build a chart yourself
+
+<img src="docs/pictures/chart-builder.webp" alt="The Chart Builder: hardness, date and dryer are dragged onto an empty chart, which becomes a trend with box plots and a p value.">
+
+Open a data file and press its chart button. Drag columns onto the chart, or click them, and the chart follows, with a p value where it compares groups. It makes
+trends with box plots, lines, scatter plots, histograms, bars and control charts. You can filter, and split into one chart per value. No AI
+model takes part.
+
+### Bring your JMP scripts
+
+<img src="docs/pictures/jmp-script.webp" alt="In a terminal, mentat convert turns a JMP script with two buttons into two saved analyses, and mentat run draws the first one as box plots with its ANOVA.">
+
+```
+mentat convert review.jsl                 one saved analysis for each button of the script's menu
+mentat run hardness-by-dryer.mentat       run one, as often as you like
+```
+
+Type these in a terminal of your computer (on Windows, Ubuntu's). The Terminal inside mentat's window can't run them yet. JMP isn't
+needed: mentat reads the script as text and never runs it, and no AI model takes part. It asks what the script doesn't say, and lists what it
+had to leave out. A saved analysis can also read Snowflake and SQL Server, or join the two.
+
+## Work on code
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/mentat-dark.png">
   <img src="docs/pictures/mentat-light.png" alt="mentat's window: the project and its changed file on the left, the chat in the middle, the change itself on the right.">
 </picture>
 
-[Latest release](https://github.com/mentat-hq/mentat/releases/latest) · [What changed](https://github.com/mentat-hq/mentat/releases)
-
-## What you can ask
+mentat reads your project, suggests changes, and by default asks before it edits a file. Try:
 
 - "What does this file do?"
 - "Why is this test failing?"
 - "Fix the typo in the error message in `checkout.py`."
-- "Add a test for the empty-list case."
 - "Explain this error" (with the default model you can paste a screenshot)
 
 ## Where it is today
 
 | Works today | Doesn't yet |
 |---|---|
-| Explaining code | Changes across several files: not properly tested yet |
-| Small fixes in one file. It gets these wrong often, so read every change | macOS: setup stops with a message |
-| Running with no internet once setup has downloaded the models | Graphics cards under 16 GB, or none: setup picks a smaller model, not properly tested yet |
-| Reading and editing files in its own window | Charts in its own window: it answers there in words, and draws only in the terminal |
-| Statistics and charts from your data files (CSV, TSV, Parquet, JMP tables), tested mostly on made-up data | |
+| Statistics and charts from your data files, tested mostly on made-up data | Excel files: save them as CSV first |
+| The Chart Builder, and charts beside the chat | Running saved analyses, converting JMP scripts or reading databases in its window: use a terminal of your computer |
+| JMP scripts made of common commands become saved analyses, and mentat lists what it left out. What they give was never compared with JMP itself | JMP scripts to Python: small ones work if you ask in the chat, but [quantiles and dates came out wrong, and mentat still said they matched](docs/jsl-to-python.md) |
+| Reading Snowflake and SQL Server from saved analyses. mentat only reads there | Changes across several files: not properly tested yet |
+| Explaining code | macOS: setup stops with a message |
+| Small fixes in one file. It gets these wrong often, so read every change | Graphics cards under 16 GB, or none: setup picks a smaller model, not properly tested yet |
+| Running with no internet once the models and tools it needs are downloaded | |
 
-It is slower and less capable than cloud assistants.
+Cloud assistants are faster and can do more. With mentat, the model and your data stay with you.
 
 ## Try it
 
@@ -64,13 +108,14 @@ curl -fsSL https://github.com/mentat-hq/mentat/releases/latest/download/install.
 **Then, your first five minutes:** search for **mentat** in your apps, as for any other program, or run `mentat web`. It opens
 in a window of its own. On Linux it starts with the computer and loads no model until you write.
 
-To try it on something harmless, run this in a terminal (on Windows, in Ubuntu's):
+To try it on something harmless, run one of these in a terminal of your computer (on Windows, Ubuntu's):
 
 ```bash
+mentat chart --demo
 mentat demo
 ```
 
-This opens a small shop whose customers reported three problems. Follow `TRY.md` to hand mentat the reports.
+The first draws six kinds of charts from a made-up file. The second opens a small shop whose customers reported three problems. Follow `TRY.md` to hand mentat the reports.
 `mentat demo --check` tells which ones are really fixed, and `mentat demo --reset` starts it over.
 
 Something not working? Run `mentat doctor`, or see [Install help and repair](docs/install.md).
@@ -88,11 +133,13 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 - **The model** runs on your computer. mentat refuses to send model requests to any other address.
 - **mentat itself** uses the internet for setup, downloads, updates and pull requests. It asks GitHub whether a newer version is out,
   gets what's new in it when you open that, and installs none by itself. Settings, App turns that question off.
+- **Your data files** stay on your computer, and so do rows from Snowflake or SQL Server. mentat keeps a working copy in
+  `~/.local/share/mentat/data` until 30 days after its last use. A command that it runs can still reach the internet, see the next lines.
 - **Commands it runs**, such as `git push` or `pip install`, can use the internet like any command you type.
 - **Other AI agents** you have installed, such as Claude Code, send what they read to their own service. Hands-off starts none unless
   you allow it in Settings.
 - **Only you get in:** its window refuses other computers, other accounts on this one and websites you have open.
-- **No internet?** mentat works without it once its model is there. [Offline install](docs/offline.md) sets up a computer that has none.
+- **No internet?** mentat works without it once its model is there, and DuckDB for data files (25 MB, fetched with your first question about one). [Offline install](docs/offline.md) sets up a computer that has none.
 
 ## You stay in control
 
@@ -142,6 +189,9 @@ one open-weight model on your computer. More in [Architecture](ARCHITECTURE.md),
 mentat                 chat in this folder
 mentat web             the same in a window of its own
 mentat demo            open the practice project
+mentat chart FILE      what's in a data file, and how to ask for its charts
+mentat convert X.jsl   turn a JMP script into saved analyses
+mentat run X.mentat    run a saved analysis
 mentat doctor          check that everything works
 mentat models          what fits your machine, what's downloaded
 mentat update          install the newest release; --back returns to the one before
