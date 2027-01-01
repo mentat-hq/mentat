@@ -4320,10 +4320,12 @@
   var _tmpl$4 = /* @__PURE__ */ template(`<i>`);
   function Plot(p) {
     const [tip, setTip] = createSignal2(null);
-    let box6, seen4, glide;
+    let box6, seen4, glide, drawn3 = "";
+    const size2 = () => `${box6?.clientWidth} ${box6?.clientHeight}`;
     const show5 = (now4, smooth) => {
       setTip(null);
       flush();
+      drawn3 = size2();
       seen4 = glide?.show(now4.title ?? untrack(() => p.label), (on) => draw(on, now4), smooth) ?? seen4;
       if (seen4) p.drawn?.(seen4);
     };
@@ -4331,10 +4333,12 @@
       queueMicrotask(() => show5(now4, true));
     });
     onSettled(() => {
-      const size2 = new ResizeObserver(() => show5(untrack(() => p.its), false));
-      if (box6) size2.observe(box6);
+      const watch2 = new ResizeObserver(() => {
+        if (size2() !== drawn3) show5(untrack(() => p.its), false);
+      });
+      if (box6) watch2.observe(box6);
       return () => {
-        size2.disconnect();
+        watch2.disconnect();
         glide?.end();
         glide = void 0;
       };
