@@ -103,6 +103,7 @@ def test_mentats_python_is_downloaded_once_and_a_failure_installs_nothing(box):
 def test_everything_names_the_python_that_the_tests_run_on():
     want = release.PYTHON[1]
     assert (ROOT / ".python-version").read_text().strip() == want
+    assert f'WANT="{want}"' in runpy.run_path(str(ROOT / "scripts" / "build_offline_bundle.py"))["INSTALL_SH"] and f'requires-python = "{want.split(",")[0]}"' in (ROOT / "pyproject.toml").read_text()
     assert f'want="{want}"' in (ROOT / "install.sh").read_text() and f'"--python", "{want}"' in (ROOT / "install.ps1").read_text()
     assert str(Path.home() / ".local/share/mentat/python") == release.own_python()["UV_PYTHON_INSTALL_DIR"] and 'own="$HOME/.local/share/mentat/python"' in (ROOT / "install.sh").read_text()
 
@@ -191,4 +192,4 @@ def test_the_offline_bundle_carries_every_wheel_mentat_needs():
     assert all(w["url"].endswith("-none-any.whl") and w["hash"].startswith("sha256:") for w in wheels)
     with pytest.raises(ValueError, match="no wheel that fits every computer"):
         bundle["needed_wheels"]({"package": [{"name": "mentat", "dependencies": [{"name": "a"}]}, {"name": "a", "wheels": []}]})
-    assert bundle["INSTALL_SH"].count('--no-index --find-links "$DIR"') == 2 and "--no-deps" not in bundle["INSTALL_SH"]
+    assert bundle["INSTALL_SH"].count('--no-index --find-links "$DIR"') == 1 and "--no-deps" not in bundle["INSTALL_SH"]

@@ -439,7 +439,8 @@ def test_release_wheel_never_replaces_a_newer_mentat_of_ours_in_linux(tmp_path, 
     import subprocess
     bin_dir = tmp_path / ".local" / "bin"
     bin_dir.mkdir(parents=True)
-    (bin_dir / "uvx").write_text('#!/bin/sh\necho "uvx $*"\n')
+    (bin_dir / "uvx").write_text('#!/bin/sh\necho "uvx $*"; [ -z "$UV_PYTHON_PREFERENCE" ]\n')
+    (bin_dir / "uv").write_text('#!/bin/sh\n[ "$UV_PYTHON_INSTALL_DIR $UV_PYTHON_PREFERENCE" = "$HOME/.local/share/mentat/python only-managed" ] || exit 1; [ "$2" != find ] || echo /own/python3.14\n')
     if have:
         (bin_dir / "mentat").write_text(
             f"#!/bin/sh\ncase \"$*\" in\n--version) echo {have} ;;\n'setup --help') echo '{usage}' ;;\n*) echo \"kept $*\" ;;\nesac\n")
@@ -450,7 +451,7 @@ def test_release_wheel_never_replaces_a_newer_mentat_of_ours_in_linux(tmp_path, 
                          env={"HOME": str(tmp_path), "PATH": f"{bin_dir}:/usr/bin:/bin"}, check=True).stdout
     last = out.splitlines()[-1]
     assert last.startswith(runs) and "setup --from-windows --yes" in last
-    assert (f"--source {wheel}" in last) == (runs == "uvx")
+    assert (f"--source {wheel}" in last) == ("--python /own/python3.14 --from" in last) == (runs == "uvx")
     assert ("a different program" in out) == (have == "1.0.5")
 
 
