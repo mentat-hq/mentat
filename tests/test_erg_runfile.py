@@ -316,7 +316,7 @@ def test_a_terminal_also_takes_a_key_file_without_single_sign_on(server, tmp_pat
     with monkeypatch.context() as here:
         here.setenv("MENTAT_RUNS_THIS", "1")
         code, said = go(f"k\nQC\n{key}\n")
-        assert code == 2 and "didn't say yes" in said
+        assert code == 2 and "outside mentat" in said and "Or type k" not in said
     assert not server.asked and not (tmp_path / "own/databases.json").exists()
     monkeypatch.setenv("NO_COLOR", "1")
     code, said = go(f"K\nQC\n{shlex.quote(str(key))}\n", "--role", "READER")
@@ -328,6 +328,51 @@ def test_a_terminal_also_takes_a_key_file_without_single_sign_on(server, tmp_pat
     (tmp_path / "t.mentat").write_text(json.dumps(two))
     assert go(f"y\nk\nQC\n{key}\n", "--again")[0] == 0  # one of the account on the page, the other with a key file
     assert json.loads((tmp_path / "own/databases.json").read_text()) == {NAME: {"user": "ANN"}, other: {"user": "QC", "key_file": str(key)}}
+
+
+def test_a_command_that_mentat_runs_signs_in_only_where_the_person_did(server, tmp_path, monkeypatch, capsys):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    def go(*words, asks=NAME, sql=None):
+        two = json.loads(json.dumps(FILE))
+        two["tables"]["r"]["from"] = {"database": asks, "sql": sql or FILE["tables"]["r"]["from"]["sql"]}
+        (tmp_path / "t.mentat").write_text(json.dumps(two))
+        monkeypatch.setattr(sys, "stdin", Terminal("y\nk\nQC\n"))  # one that brings a terminal of its own
+        code, before = cli.main(["run", str(tmp_path / "t.mentat"), "--again", *words]), len(server.asked)
+        return code, capsys.readouterr().err, before
+    (key := tmp_path / "k.p8").write_text("-----BEGIN PRIVATE KEY-----")
+    account = NAME.rpartition("/")[0]
+    assert go("--user", "QC", "--role", "READER")[0] == 0
+    who = (tmp_path / "own/databases.json").read_text()
+    monkeypatch.setattr(sys, "stderr", sys.stderr)
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True, raising=False)
+    monkeypatch.setenv("MENTAT_RUNS_THIS", "1")
+    for words in ([], ["--user", "QC"], ["--user", "QC", "--key-file", str(key)], ["--company"]):
+        code, said, asked = go(*words, asks=f"{account}/other")
+        assert code == 2 and f"{account}/other" in said and "outside mentat" in said and "[y/N]" not in said and asked == 1, words
+    for words in (["--user", "BOB"], ["--role", "ADMIN"], ["--key-file", str(key)], ["--company"]):
+        code, said, asked = go(*words)
+        assert code == 2 and "who signs in" in said and "outside mentat" in said and asked == 1, words
+    for table in ("other.public.r", '"OTHER" . "PUBLIC".r', "other..r", "(SELECT * FROM fab.public.r, other.public.r)", '"fab".public.r', "TABLE('other.public.r')"):
+        code, said, asked = go(sql=[f"SELECT made, tool, nm FROM {table} WHERE made >= {{since}} AND nm < {{most}}"])
+        assert code == 2 and "outside mentat" in said and asked == 1, table
+    assert go()[0] == 0 and go("--user", "QC", "--role", "READER", "--warehouse", "W2")[0] == 0 and server.asked[-1][1] == snowflake.Login("QC", role="READER", warehouse="W2")
+    assert (tmp_path / "own/databases.json").read_text() == who  # nothing it says is kept
+    runfile._keep(f"{account}/other", snowflake.Login("QC"))  # the person signed in there too
+    asked = len(server.asked)
+    there = ["SELECT made, tool, nm FROM other.public.r WHERE made >= {since} AND nm < {most}"]
+    assert "outside mentat" in go(sql=there)[1] and len(server.asked) == asked  # as another role
+    runfile._keep(f"{account}/other", snowflake.Login("QC", role="READER"))
+    go(sql=there)
+    assert len(server.asked) == asked + 1
+    for at, same, others in (("fab-data", "fab-data", "FAB-DATA"), ("fab\u00e9", "fab\u00e9", "FAB\u00c9"), ("fab", "FAB", "fab")):
+        runfile._keep(f"{account}/{at}", snowflake.Login("QC"))
+        who = runfile.SignIns(tmp_path / "t.mentat", FILE, {}, False, print)
+        who.asking(Address("snowflake", "acme-plant1", at), {same})
+        with pytest.raises(ReadError, match="another database"):
+            who.asking(Address("snowflake", "acme-plant1", at), {others})
 
 
 def test_a_job_without_a_terminal_has_the_password_of_the_key_in_a_variable(server, tmp_path, monkeypatch, capsys):

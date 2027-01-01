@@ -47,6 +47,7 @@ class Ways:
     signed: Callable[[Address, Login], None] = lambda address, login: None  # this one could sign in
     accept: Callable[[Address, sqlfetch.Login, ReadError], sqlfetch.Login] = _refuse  # as for sqlfetch.fetch
     connected: Callable[[Address, Login, str], None] = lambda address, login, account: None  # it is signed in to Snowflake as this user, and the query begins
+    asking: Callable[[Address, set[str]], None] = lambda address, named: None  # before a query goes to Snowflake, with the databases that it names itself. Raises ReadError
     waits: set[str] = field(default_factory=set)  # databases that gave nothing because somebody has to sign in first
 
 
@@ -131,6 +132,7 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
             sql = _all(asked, found, every, at)
         if kind == SNOWFLAKE:  # whether it only reads, before anybody is asked to sign in
             filled, bound = snowonly.bind(sql, given)
+            ways.asking(address, snowonly.databases(asked, found))
         else:
             query = inputs.bind(sql, given)
             filled, bound = query.sql, [query.types, query.values]
