@@ -50,6 +50,7 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cach
              "dist", "build", ".next", ".cache", ".tox", ".idea", ".vscode"}
 
 MAX_TOOL_OUTPUT = 8000  # characters of a tool result sent to the model
+JSL = Path(__file__).with_name("jsl-python.md")  # where JMP's language and pandas give different numbers
 COMMAND_NOTES = 2500    # room beside a command's output for its exit code, its notes and the end of a first try
 
 MAX_COMMAND_SECONDS = 1800  # hard ceiling on any run_command timeout, whatever the model asks for
@@ -980,6 +981,8 @@ class Workspace:
             body += f"\n...(showing lines {s}-{default_end} of {len(lines)}; pass start/end for more)"
             if len(lines) > outline_mod.BIG_FILE:
                 body += f"\nThis is a big file: call outline(path='{path}') to find the part you need instead of paging."
+        if p.suffix.lower() == ".jsl" and s == 1 and (note := JSL.read_text(encoding="utf-8").strip()):   # a model gets JMP's quantiles and dates wrong in Python without it
+            return f"{path}, after a note from mentat that isn't part of it:\n{note}\n\n{body}"   # first, since a long result loses its end
         return body
 
     def chart(self, path: str, what: str | dict | None = None, **flat) -> str:
