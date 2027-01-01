@@ -1,47 +1,52 @@
 name: Release
 
-# A tag v<version> publishes the wheel, the offline bundle, install.ps1, install.sh, news.json and their SHA256SUMS as a
-# GitHub Release. mentat's page is in the wheel. Those installers install exactly that wheel: its URL and SHA256 are filled
-# in here. The jobs that test and build can only read, and those that may write run no test and no build.
-# Run it by hand to try the build: nothing is published, the files are kept on the run, and its summary names the tag that
-# would release that commit.
-# On trial, until January 10 at the latest: Monday, Wednesday and Friday it does the same by itself, with every check that a
-# release needs, and publishes nothing but one trial release, once, that it removes at once. A red check gets one more try (release-again.yml), and an issue says which.
-# Three faults put in on purpose must turn it red, and three of these runs must pass. Else the trial is deleted.
+# Monday, Wednesday and Friday GitHub publishes the newest commit on main by itself, if there are new release notes, every check
+# passes and no open issue has the label hold-release. This is the only way a release goes out. A release is the wheel, the offline
+# bundle, install.ps1, install.sh, news.json and their SHA256SUMS. mentat's page is in the wheel. Those installers install
+# exactly that wheel: its URL and SHA256 are filled in here.
+# First it is a prerelease, which nobody is offered. Installed from its real address it becomes the latest one, and if
+# an update to it then fails, `back` makes the one before the latest again and holds back the next ones.
+# The jobs that test and build can only read, and those that may write run no test and no build.
+# By hand it publishes nothing: the files are kept on the run. With `publish`, on main only, it is a release for something urgent.
+# A red check gets one more try (release-again.yml), and an issue says which.
 
 on:
   schedule:
     - cron: "0 14 * * 1,3,5"  # GitHub can start it hours later
-    - cron: "0 14 31 12 *"  # December 31: this run also makes the trial release
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish it now, as on a Monday. Only from main"
+        type: boolean
+
+concurrency:  # one release after the other, so that the one before stays the one before
+  group: release-${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish) && 'out' || github.run_id }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  due:  # a scheduled run ends here, green, when there is nothing to release
+  due:  # a run that would publish ends here, green, when there is nothing to release
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       issues: read
     outputs:
-      go: ${{ github.event_name != 'schedule' || steps.look.outputs.go }}
+      go: ${{ (github.event_name != 'schedule' && !inputs.publish) || steps.look.outputs.go }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
-        if: github.event_name != 'push'
         with:
           fetch-depth: 0  # with the tags
           persist-credentials: false
       - name: Is there something to release?
         id: look
-        if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
+          if [ "$PUBLISH" = true ] && [ "$GITHUB_REF" != refs/heads/main ]; then echo "::error::only main can be published"; exit 1; fi
           last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           new=$(python3 scripts/release_notes.py short "$last")
           tag=$(git tag --points-at HEAD 'v*')
@@ -56,7 +61,7 @@ jobs:
     needs: due
     if: needs.due.outputs.go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30  # usually 10 to 12, once 18. A job that this ends gets no second try
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
@@ -120,18 +125,12 @@ jobs:
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
         with:
           enable-cache: false
-      - name: The tag names the version being built
+      - name: The version being built
         id: version
         run: |
           v="v$(python3 -c 'import sys; sys.path.insert(0, "src"); from pathlib import Path; from mentat.version import build_version; print(build_version(Path(".")))')"
           echo "Tag for this commit: \`$v\`" >>"$GITHUB_STEP_SUMMARY"
           echo "tag=$v" >>"$GITHUB_OUTPUT"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$v" ]; then
-            echo "::error::tag $GITHUB_REF_NAME, but this commit builds $v"; exit 1
-          fi
-          if [ "$GITHUB_REF_TYPE" = tag ] && ! git merge-base --is-ancestor HEAD origin/main; then
-            echo "::error::tag $GITHUB_REF_NAME is not on main"; exit 1
-          fi
       - name: What is new, for mentat update
         env:
           GH_TOKEN: ${{ github.token }}
@@ -221,84 +220,213 @@ jobs:
           retention-days: 7
           overwrite: true  # a second try of the run
 
-  # The checks that a release by itself needs, on the files built above. A pushed tag was tested by hand
   windows-page:  # and the update from the last release
     needs: build
-    if: github.event_name != 'push'
     uses: ./.github/workflows/wsl-page.yml
     with:
       wheel: true
 
   windows-setup:
     needs: build
-    if: github.event_name != 'push'
     uses: ./.github/workflows/wsl-setup.yml
     with:
       wheel: true
 
-  sandbox:  # attacked every night (sietch-attack.yml): its last result on main counts, no second run
+  sandbox:  # attacked at this very commit: last night's result can be older than a change to it
     needs: due
-    if: needs.due.outputs.go == 'true' && github.event_name != 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      actions: read
-    steps:
-      - name: The last attack on the sandbox failed to get out
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |  # not a pull request's: a fork's branch can be called main too
-          read -r result at url < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/sietch-attack.yml/runs?branch=main&status=completed&per_page=50" \
-            --jq '[.workflow_runs[] | select(.event != "pull_request")][0] | "\(.conclusion) \(.run_started_at) \(.html_url)"')
-          echo "$result, $at: $url" | tee -a "$GITHUB_STEP_SUMMARY"
-          [ "$result" = success ] || { echo "::error::the sandbox attack ended with: $result"; exit 1; }
-          [ "$(date -d "$at" +%s)" -gt "$(date -d '48 hours ago' +%s)" ] || { echo "::error::no sandbox attack ran in the last 48 hours"; exit 1; }
+    if: needs.due.outputs.go == 'true'
+    permissions:  # all that sietch-attack.yml asks for: with less, no release starts at all
+      contents: read
+      issues: write
+    uses: ./.github/workflows/sietch-attack.yml
+    with:
+      release: true
 
-  trial-release:  # may a run without a pushed tag publish? Named trial-..., so no version is used up. Goes when publishing is switched on
+  publish:  # as a prerelease: nobody is offered it
     needs: [tests, build, notes, windows-page, windows-setup, sandbox]
-    if: github.event.schedule == '0 14 31 12 *'  # one time only, see `on`
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: release
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: trial-${{ github.run_id }}-${{ github.run_attempt }}
+      issues: read
+    outputs:
+      before: ${{ steps.out.outputs.before }}
     steps:  # no checkout: nothing of the project runs here
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
         with:
           name: release-files
           path: dist
-      - name: Publish a prerelease that nobody is offered
-        timeout-minutes: 3  # the rest is for the removal
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: release-notes
+      - name: Publish it as a prerelease
+        id: out
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
           SUMS: ${{ needs.build.outputs.sums }}
+          NOTES: ${{ needs.notes.outputs.sum }}
         run: |
-          echo "$SUMS  dist/SHA256SUMS" | sha256sum --strict -c
-          cd dist && sha256sum --strict -c SHA256SUMS
+          stop() { echo "::error::$1"; exit 1; }
+          printf '%s  %s\n' "$SUMS" dist/SHA256SUMS "$NOTES" notes.md | sha256sum --strict -c
+          cd dist
+          files=(mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh news.json SHA256SUMS)
+          [ "$(ls -A | wc -l)" = 6 ] && [ "${#files[@]}" = 6 ] || { ls -A; stop "expected six files"; }
+          sha256sum --strict -c SHA256SUMS
           before=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
-          gh release create "$TAG" * --target "$GITHUB_SHA" --prerelease --latest=false --title "$TAG" --notes "A test of mentat's release run. It is removed right away. Please don't install it."
-          [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA" ] || { echo "::error::the tag isn't at the tested commit"; exit 1; }
-          [ "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "$before" ] || { echo "::error::the trial release became the latest"; exit 1; }
-          mkdir ../got && gh release download "$TAG" --dir ../got && diff -r . ../got
-      - name: Remove it
-        if: always()
+          [ "$before" != "$TAG" ] && [ "$(printf '%s\n' "$before" "$TAG" | sort -V | tail -n 1)" = "$TAG" ] || stop "$TAG isn't newer than $before"
+          hold=$(gh api "repos/$GH_REPO/issues?labels=hold-release&state=open" --jq '.[].html_url')
+          [ -z "$hold" ] || stop "held back by $hold"
+          at=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
+          [ -z "$at" ] || [ "$at" = "$GITHUB_SHA" ] || stop "there is a tag $TAG at another commit"
+          # A second try finds what the first left: a draft whose upload was cut off, or the prerelease
+          gh api "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"" >../there
+          out=
+          while read -r id draft; do
+            case $draft in true) gh api -X DELETE "repos/$GH_REPO/releases/$id" ;; false) out=1 ;; esac
+          done <../there
+          # A draft until every file is up (gh does that by itself)
+          [ -n "$out" ] || gh release create "$TAG" "${files[@]}" --target "$GITHUB_SHA" --prerelease --latest=false --title "$TAG" --notes-file ../notes.md
+          [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA" ] || stop "the tag isn't at the tested commit"
+          mkdir ../got  # each on its own line: in a && b, bash goes on after a failed a
+          gh release download "$TAG" --dir ../got
+          diff -r . ../got
+          echo "before=$before" >>"$GITHUB_OUTPUT"
+
+  try:  # still offered to nobody
+    needs: [build, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      AT: ${{ github.server_url }}/${{ github.repository }}/releases/download/${{ needs.build.outputs.tag }}
+      TAG: ${{ needs.build.outputs.tag }}
+      MENTAT_MODEL_ENSURE: "off"  # no model is downloaded
+    steps:
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
+        with:
+          enable-cache: false
+      - name: Install it from its real address
+        shell: bash  # with pipefail
+        run: |  # install.sh checks the wheel, and mentat setup then installs from the wheel's address: the whole of it is windows-setup's
+          curl -fsSL --retry 5 --retry-all-errors "$AT/install.sh" | sh -s -- --app-only --yes
+          uv tool install "$AT/mentat-${TAG#v}-py3-none-any.whl"
+          [ "$(mentat --version)" = "${TAG#v}" ]
+          mentat update --ext-only
+
+  latest:
+    needs: [build, publish, try]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: write
+      issues: read
+    steps:
+      - name: Offer it to everybody
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          BEFORE: ${{ needs.publish.outputs.before }}
         run: |
-          trials() {  # every one, so that a second try finds what the first left
-            gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name | startswith("trial-")) | .id' >releases.txt
-            gh api "repos/$GH_REPO/git/matching-refs/tags/trial-" --jq '.[].ref' >tags.txt
+          hold=$(gh api "repos/$GH_REPO/issues?labels=hold-release&state=open" --jq '.[].html_url')
+          [ -z "$hold" ] || { echo "::error::held back by $hold"; exit 1; }
+          now=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          [ "$now" = "$BEFORE" ] || [ "$now" = "$TAG" ] || { echo "::error::$now came out in the meantime"; exit 1; }
+          id=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq .id)
+          gh api -X PATCH "repos/$GH_REPO/releases/$id" -F prerelease=false -f make_latest=true --jq .html_url
+
+  update:  # only now can it be tested: mentat update asks for the latest one
+    needs: [build, publish, latest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      ALL: ${{ github.server_url }}/${{ github.repository }}/releases
+      TAG: ${{ needs.build.outputs.tag }}
+      BEFORE: ${{ needs.publish.outputs.before }}
+      MENTAT_MODEL_ENSURE: "off"
+    steps:
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
+        with:
+          enable-cache: false
+      - name: Update to it from the release before
+        shell: bash
+        run: |
+          for try in 1 2 3; do uv tool install "$ALL/download/$BEFORE/mentat-${BEFORE#v}-py3-none-any.whl" && break; sleep 15; done
+          mentat update --ext-only
+          for try in $(seq 8); do  # GitHub can name the old one for a moment
+            mentat update || echo "try $try failed"
+            [ "$(mentat --version)" != "${TAG#v}" ] || break
+            sleep 15
+          done
+          [ "$(mentat --version)" = "${TAG#v}" ]
+          curl -fsSL --retry 5 --retry-all-errors "$ALL/latest/download/install.sh" | grep -F "/$TAG/mentat-${TAG#v}-"
+
+  back:  # also after a time limit or a cancelled run
+    needs: [build, publish, latest, update]
+    if: always() && needs.publish.result == 'success' && needs.latest.result != 'skipped' && needs.update.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+      issues: write
+    steps:  # tests/test_release_workflow.py runs it against a made-up GitHub
+      - name: Offer the one before again, and hold back the next ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          BEFORE: ${{ needs.publish.outputs.before }}
+          MADE_LATEST: ${{ needs.latest.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |  # every step is tried, whatever became of the one before
+          set +e
+          ask() {  # GitHub's answer. An error's text is no answer
+            local said wait
+            for wait in 5 15 30 0; do
+              said=$(gh api "$@") && { printf '%s\n' "$said"; return; }
+              sleep "$wait"
+            done
+            return 1
           }
-          trials
-          while read -r id; do gh api -X DELETE "repos/$GH_REPO/releases/$id"; done <releases.txt
-          while read -r ref; do gh api -X DELETE "repos/$GH_REPO/git/$ref"; done <tags.txt
-          sleep 5
-          trials
-          if [ -s releases.txt ] || [ -s tags.txt ]; then echo "::error::still there"; cat releases.txt tags.txt; exit 1; fi
+          all="repos/$GH_REPO/releases" failed=
+          change() { local id; id=$(ask "$all/tags/$1" --jq .id) && ask -X PATCH "$all/$id" "${@:2}" --jq .html_url || echo "::warning::could not change $1"; }
+          if [ "$MADE_LATEST" != success ] && [ "$(ask "$all/tags/$TAG" --jq .prerelease)" = true ]; then
+            echo "$TAG was never offered to anybody: nothing to take back" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          now=$(ask "$all/latest" --jq .tag_name)
+          case $now in
+            "$TAG" | "$BEFORE" | "") change "$BEFORE" -f make_latest=true ;;  # first, so that there is always a latest one
+            *) echo "$now came out since and stays the latest"; change "$TAG" -F prerelease=true -f make_latest=false; exit ;;
+          esac
+          change "$TAG" -F prerelease=true -f make_latest=false
+          now=$(ask "$all/latest" --jq .tag_name)
+          [ "$now" = "$BEFORE" ] || { echo "::error::the latest release is ${now:-unknown}, not $BEFORE"; failed=1; }  # either change alone can bring that
+          title="$TAG was taken back"
+          open=$(ask "repos/$GH_REPO/issues?labels=hold-release&state=open" --jq ".[] | select(.title == \"$title\") | .number")
+          if [ -z "$open" ]; then
+            printf '%s\n\n' "The update to $TAG failed after it was published: $RUN" "The latest release is now: ${now:-unknown}. It should be $BEFORE." \
+              "No release goes out while this issue is open. Close it when the cause is repaired." "Whoever has $TAG already can go back with \`mentat update --back\`." >body.md
+            gh issue create --title "$title" --label hold-release --body-file body.md || { sleep 20; gh issue create --title "$title" --label hold-release --body-file body.md; } || failed=1
+          fi
+          [ -z "$failed" ]
+
+  page:  # a job of its own: the release is out, whatever happens here
+    needs: [build, update]
+    permissions:  # all that release-page.yml asks for: with less, no release starts at all
+      contents: write
+      pages: write
+    uses: ./.github/workflows/release-page.yml
+    with:
+      tag: ${{ needs.build.outputs.tag }}
 
   tell:  # one open issue at a time, closed by the second try if that is green, or by the next green run
-    needs: [due, tests, build, notes, windows-page, windows-setup, sandbox, trial-release]
-    if: always() && github.event_name == 'schedule'
+    needs: [due, tests, build, notes, windows-page, windows-setup, sandbox, publish, try, latest, update, back, page]
+    if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish)
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -307,7 +435,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TITLE: A check for the next release failed
+      TITLE: The last release run failed
       RESULTS: ${{ join(needs.*.result, ' ') }}
       TESTED: ${{ needs.tests.result }}
       RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -322,46 +450,3 @@ jobs:
             --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- \(.name): \([.steps[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | join(", "))"' >body.md
           printf '\nTry %s: %s\n' "$GITHUB_RUN_ATTEMPT" "$RUN" >>body.md
           if [ -n "$open" ]; then gh issue comment "$open" --body-file body.md; else gh issue create --title "$TITLE" --body-file body.md; fi
-
-  publish:
-    needs: [tests, build, notes]
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: release
-    permissions:
-      contents: write
-    steps:  # no checkout: nothing of the project runs here
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
-        with:
-          name: release-files
-          path: dist
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
-        with:
-          name: release-notes
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.build.outputs.tag }}
-          SUMS: ${{ needs.build.outputs.sums }}
-          NOTES: ${{ needs.notes.outputs.sum }}
-        run: |
-          printf '%s  %s\n' "$SUMS" dist/SHA256SUMS "$NOTES" notes.md | sha256sum --strict -c
-          cd dist
-          files=(mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh news.json SHA256SUMS)
-          [ "$(ls -A | wc -l)" = 6 ] && [ "${#files[@]}" = 6 ] || { echo "::error::expected six files"; ls -A; exit 1; }
-          sha256sum --strict -c SHA256SUMS
-          [ "$TAG" = "$GITHUB_REF_NAME" ] && [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA" ] || { echo "::error::the tag moved since the build"; exit 1; }
-          # A draft until every file is up (gh does that by itself)
-          gh release create "$TAG" "${files[@]}" --verify-tag --latest --title "$TAG" --notes-file ../notes.md
-
-  page:  # a job of its own: the release is out, whatever happens here
-    needs: publish
-    if: github.event_name == 'push'
-    permissions:  # all that release-page.yml asks for: with less, no release starts at all
-      contents: write
-      pages: write
-    uses: ./.github/workflows/release-page.yml
-    with:
-      tag: ${{ github.ref_name }}
