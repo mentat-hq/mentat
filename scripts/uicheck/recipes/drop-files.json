@@ -1,0 +1,160 @@
+{
+ "name": "drop-files",
+ "about": "Files dropped on the page go into the open project or become one of their own: where they are let go is the answer. A large one shows how far it is, with Stop.",
+ "page": true,
+ "fixed": [],
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "tablets": true,
+ "sizes": [
+  "1440x900"
+ ],
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s);\n window.__at = (place) => { const e = place && q(`[data-place=${place}]`); return e || document.body; };\n window.__files = (list) => { const t = new DataTransfer(); for (const [n, text] of list) t.items.add(new File([text], n)); return t; };\n window.__drag = (type, t, place) => __at(place).dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: t }));\n window.__hang = (list, place) => { const t = __files(list); __drag(\"dragover\", t); __drag(\"dragover\", t, place); return t; };\n window.__drop = (list, place) => { const t = __hang(list, place); __drag(\"drop\", t, place); };\n window.__notes = () => [...document.querySelectorAll(\"#notices .nt, #notices [role]\")].map((e) => e.textContent).join(\" | \") || q(\"#notices\").textContent;\n window.__name = () => q(\".l-project .row > span\").textContent;\n window.__slow = (ms) => { const was = window.__piece ??= window.mentatPiece; window.mentatPiece = async (w, d) => { await new Promise((r) => setTimeout(r, ms)); return was(w, d); }; };\n})()"
+  },
+  {
+   "wait": "!!(document.querySelector('#modelBadge')?.textContent.includes('fake:1b'))",
+   "timeout": 20000
+  },
+  {
+   "js": "window.__ws = __name(); window.__t = __hang([['presses.csv','x']], 'here')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "two-places"
+  },
+  {
+   "assert": "document.querySelectorAll('.drop-all > div').length === 2 && document.querySelector('[data-place=here]').classList.contains('on') && !document.querySelector('[data-place=new]').classList.contains('on')",
+   "msg": "the half under the pointer is lit"
+  },
+  {
+   "assert": "document.querySelector('[data-place=here] b').textContent === 'Add to ' + __ws",
+   "msg": "it names the open project"
+  },
+  {
+   "wait": "!!(!document.querySelector('.drop-all'))",
+   "timeout": 20000
+  },
+  {
+   "js": "document.dispatchEvent(new DragEvent('dragstart',{bubbles:true})); __hang([['a.csv','x']]); window.__own = !document.querySelector('.drop-all'); document.dispatchEvent(new DragEvent('dragend',{bubbles:true})); 1"
+  },
+  {
+   "assert": "__own",
+   "msg": "something of the page itself is no file"
+  },
+  {
+   "js": "document.querySelector('#input').value='compare the presses'; document.querySelector('#input').dispatchEvent(new Event('input',{bubbles:true})); 1"
+  },
+  {
+   "js": "__drop([['note.sql','select 1'],['presses.csv','lot,mg\\nA,1\\nB,2\\nC,3\\n']], 'here')"
+  },
+  {
+   "wait": "!!(document.querySelector('.fv-many')?.textContent === '3 rows, 2 columns')",
+   "timeout": 40000
+  },
+  {
+   "assert": "__name() === __ws && document.querySelector('.fv-path b').textContent === 'presses.csv' && !document.querySelector('.drop-all')",
+   "msg": "the data file opens in the open project"
+  },
+  {
+   "wait": "!!([...document.querySelectorAll('.t-rows .row')].some((r) => r.textContent.includes('note.sql')))",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "added"
+  },
+  {
+   "js": "__drop([['presses.csv','lot,mg\\nA,9\\n']], 'here')"
+  },
+  {
+   "wait": "!!(__notes().includes('another presses.csv'))",
+   "timeout": 20000
+  },
+  {
+   "js": "__drop([['plan.xlsx','x']], 'here')"
+  },
+  {
+   "wait": "!!(__notes().includes('Save plan.xlsx as CSV first'))",
+   "timeout": 20000
+  },
+  {
+   "js": "__drop([['query.jsl','dbc = Create Database Connection( \"DSN=qa;UID=lab;PWD=Hunter2;\" );']], 'here')"
+  },
+  {
+   "wait": "!!(__notes().includes('Password removed from query.jsl. Have it changed.') && document.querySelector('.fv-path b').textContent === 'query.jsl' && document.querySelector('#fileView .cm-content')?.textContent.includes('[removed]'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "!document.querySelector('#fileView').textContent.includes('Hunter2')",
+   "msg": "the password is gone"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "password"
+  },
+  {
+   "js": "for (const b of document.querySelectorAll('#notices button')) b.click(); window.__big = 'lot,mg\\n' + 'A,1\\n'.repeat(5e6); __slow(900); __drop([['dissolution.csv', __big]], 'new'); 1"
+  },
+  {
+   "wait": "!!(document.querySelector('.cp-wait b')?.textContent === '40%' || document.querySelector('.cp-wait b')?.textContent === '41%')",
+   "timeout": 20000
+  },
+  {
+   "shot": "copying"
+  },
+  {
+   "assert": "/^8\\.\\d of 20\\.0 MB copied$/.test(document.querySelector('.cp-wait span').textContent) && document.querySelector('.fv-tab[aria-selected=true]').textContent.includes('dissolution.csv') && __name() === __ws",
+   "msg": "how far it is, and the project stays"
+  },
+  {
+   "click": "#fileView [aria-label=\"Stop\"]"
+  },
+  {
+   "wait": "!!(!document.querySelector('.cp-wait') && ![...document.querySelectorAll('.fv-tab')].some((t) => t.textContent.includes('dissolution')))",
+   "timeout": 20000
+  },
+  {
+   "assert": "document.querySelector('.fv-path b').textContent === 'query.jsl'",
+   "msg": "Stop goes back to the file before"
+  },
+  {
+   "js": "__slow(150); __drop([['dissolution.csv', __big]], 'new'); 1"
+  },
+  {
+   "wait": "!!(__name() === 'dissolution' && document.querySelector('.fv-many')?.textContent === '5,000,000 rows, 2 columns')",
+   "timeout": 60000
+  },
+  {
+   "assert": "document.querySelectorAll('.fv-tab').length === 1 && document.querySelector('#input').value === 'compare the presses'",
+   "msg": "the new project opens with its file, and what was typed stays"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "own-project"
+  },
+  {
+   "js": "__slow(0); __drop([['dissolution.csv', __big]], 'new'); 1"
+  },
+  {
+   "wait": "!!(!document.querySelector('.cp-wait') && document.querySelector('.fv-many')?.textContent === '5,000,000 rows, 2 columns')",
+   "timeout": 60000
+  },
+  {
+   "assert": "__name() === 'dissolution'",
+   "msg": "the same file again is the same project"
+  }
+ ]
+}

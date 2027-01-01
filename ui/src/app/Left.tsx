@@ -23,6 +23,8 @@ const wide = matchMedia("(min-width: 900px)");
 const body = document.body.classList;
 const [got, setGot] = createSignal(asRows({ type: "chats" }));
 const [high, setHigh] = createSignal(0);
+/** A run is on, so nothing may leave the open chat. */
+export const leftBusy = (): boolean => got().busy;
 let old = false;  // the rows are still the last project's, until the new one has sent its own
 let list: HTMLDivElement | undefined, side: HTMLElement | undefined;
 let dropped = -1;  // the row that the keyboard was on when its chat was deleted

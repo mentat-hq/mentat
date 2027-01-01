@@ -54,7 +54,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 | The agent behind the page, what the page may ask it (`_from_page`) | `webhost.py` |
 | Projects, files and changes, settings, engine and updates, notifications | `webprojects.py`, `webfiles.py`, `websettings.py`, `webengine.py`, `webnotify.py` |
 | Saving from the editor | `filesave.py` |
-| Files dropped on the page | `webdrop.py` |
+| Files dropped on the page | `webdrop.py`, on the page `Drop.tsx` |
 | The terminal: your shell in the sandbox, the button to your own terminal | `terminal.py`, `ownterminal.py` |
 | The push button of the page's terminal | `pushing.py`, by way of `signin.py` |
 | `git fetch`, `git pull` and `git push` typed there | `typedgit.py`, in the sandbox `guard/typed.py` |
