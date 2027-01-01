@@ -18,7 +18,7 @@ import pytest
 from mentat import basics, web
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
-ROUTES = [("GET", "/"), ("GET", "/media/a.js"), ("GET", "/none"), ("POST", "/key"), ("POST", "/send"), ("POST", "/events"), ("POST", "/proof")]
+ROUTES = [("GET", "/"), ("GET", "/media/a.js"), ("GET", "/none"), ("POST", "/key"), ("POST", "/send"), ("POST", "/events"), ("POST", "/proof"), ("POST", "/piece")]
 
 
 def _has_six() -> bool:
@@ -311,6 +311,16 @@ def test_a_message_too_big_or_without_a_length_is_refused_unread(door):
     for length in (str(web.MAX_BODY + 1), "-1", "\xb2"):
         assert ask(door, "POST", "/send", b"", **mine(door, key), Content_Length=length).status == 403
     assert ask(door, "POST", "/send", **mine(door, key)).status == 403
+
+
+def test_a_piece_of_a_file_arrives_as_it_is(door):
+    got, key = [], enter(door)
+    assert ask(door, "POST", "/piece", b"x", **mine(door, key), X_Mentat_Piece="a 0 0").status == 409  # nobody takes them
+    door.on_piece = lambda word, data: not got.append((word, data))
+    assert ask(door, "POST", "/piece", b"\0\xff{", **mine(door, key), X_Mentat_Piece="a 0 0").status == 204
+    assert got == [("a 0 0", b"\0\xff{")] and door.got == []
+    assert ask(door, "POST", "/piece", b"", **{**mine(door, key), "Content_Length": str(web.MAX_PIECE + 1)}).status == 403
+    assert ask(door, "POST", "/piece", b"x", **mine(door), X_Mentat_Piece="a 0 0").status == 403 and len(got) == 1
 
 
 def test_a_new_tab_ends_the_stream_of_the_old_one(door):

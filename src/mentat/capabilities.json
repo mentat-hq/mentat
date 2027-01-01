@@ -669,10 +669,13 @@
     "event:table_bars",
     "event:context_open",
     "event:editor_open",
+    "event:drop_begin",
+    "event:drop_end",
+    "event:drop_stop",
     "setting:editor"
    ],
    "exempt": "ui-only",
-   "reason": "the page's files, changes and editor; a terminal has ls, git diff and your editor"
+   "reason": "the page's files, changes, editor and dropped files; a terminal has ls, git diff, your editor and cp"
   },
   {
    "id": "rail-style",

@@ -621,3 +621,24 @@ def test_settings_reach_an_idle_agent_at_once_and_a_busy_one_after_its_run(host)
     until(lambda: not host.running)
     host.on_message({"type": "task", "text": "more"})
     assert host.proc is not second and not host.stale
+
+
+def test_files_that_are_being_dropped_hold_the_project_until_the_page_is_a_new_one(host, tmp_path):
+    host.on_message({"type": "drop_begin", "id": "1", "files": [{"name": "a.csv", "size": 5}]})
+    until(lambda: host.drops.now)
+    assert host.busy() == "Files are still being added." and host.drops.piece(f"{host.drops.now.id} 0 0", b"123")
+    host.on_message({"type": "webview_ready"})
+    until(lambda: not host.drops.now and not list(host.drops.waits.iterdir()))
+    assert not host.drops.busy()
+
+
+def test_a_drop_says_that_the_chats_own_copy_has_not_got_the_file(host, tmp_path):
+    (tmp_path / "copy").mkdir()
+    for at, apart in ((None, False), (tmp_path / "copy", True)):
+        if at:
+            host._from_agent({"type": "worktree", "path": str(at), "base": "abc", "branch": "b"})
+        host.on_message({"type": "drop_begin", "id": "1", "files": [{"name": "a.csv", "size": 0}]})
+        drop = until(lambda: host.drops.now)
+        host.page.clear()
+        host.on_message({"type": "drop_end", "id": "2", "drop": drop.id})
+        assert until(lambda: next((m for m in host.page if m.get("type") == "drop_end"), None))["apart"] is apart

@@ -60,7 +60,7 @@ def ui_surfaces() -> set[str]:
 def _messages(webhost) -> set[str]:
     src = Path(webhost.__file__).read_text()
     types = set(webhost.PLAIN)
-    for part in (webhost.Projects, webhost.Settings, webhost.Engine, webhost.Files):
+    for part in (webhost.Projects, webhost.Settings, webhost.Engine, webhost.Drops, webhost.Files):
         types |= part.KINDS
     for name in ("on_message", "_from_page"):
         body = re.search(rf"\n    def {name}\b.*?(?=\n    def |\n\n\n)", src, re.S).group()

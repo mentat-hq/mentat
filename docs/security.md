@@ -161,6 +161,7 @@ The last rule finds exact figures, not rounded ones, and not what a script sends
 | A command in the sandbox can't use the page | `web.own_ports`, `sietch.py` | `test_webhost::test_a_sandboxed_command_cannot_ask_for_an_address` |
 | mentat's edit tools never write a file of git itself. A hook in the project, or a file that git's settings include, asks in every mode | `sietch.py` (`gits_own`, `git_starts`) | `test_paths_held::test_file_tools_leave_git_folders_alone`, `::test_an_edit_of_what_git_runs_asks` |
 | The page's editor saves only over an existing file of the project, never in `.git`, `.env`, credentials or mentat's own folders | `filesave.py` | `test_filesave::test_git_and_secrets_are_refused`, `::test_outside_is_refused_also_through_a_link` |
+| A file dropped on the page goes only into the open project or a new one in `~/mentat-projects`, never over another file. Only data files and scripts get in, and a JMP script loses its passwords first | `webdrop.py` | `test_webdrop::test_what_does_something_by_itself_or_cannot_be_read_stays_out`, `::test_a_jmp_script_loses_its_password_before_it_is_on_the_disk` |
 | mentat starts no MCP server | nothing to read: the code is gone | `test_no_mcp.py` |
 
 SSH hosts have their own rules: [Working on other machines over SSH](ssh.md).
