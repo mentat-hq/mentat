@@ -120,6 +120,7 @@ class Front(http.server.BaseHTTPRequestHandler):
 def certificate():
     def run(*a):
         subprocess.run(["openssl", *a], cwd=HERE, check=True, capture_output=True)
+    # a bare root on purpose, with no key usage in it, like some companies' own: Python 3.13 and newer refuse it unless told otherwise
     run("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "2", "-subj", "/CN=mentat test")
     run("req", "-newkey", "rsa:2048", "-nodes", "-keyout", "key.pem", "-out", "csr.pem", "-subj", "/CN=localhost")
     (HERE / "ext").write_text("subjectAltName=DNS:localhost\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n")
