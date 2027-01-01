@@ -1,9 +1,9 @@
-// The Chart Builder: the file's columns on the left, and y, x and group as places on the chart itself. It lies over the chat and never moves it.
+// The Chart Builder: the file's columns on the left, and y, x, group and split as places on the chart itself. It lies over the chat and never moves it.
 // Every change is one commit() of one state (building.ts). The old picture stays until mentat's numbers for the new one are here, then it glides.
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { calm } from "../chart/glide";
-import { legend } from "../chart/view";
+import { large, legend } from "../chart/view";
 import type { Its } from "../chart/view";
 import type { Chart } from "../shared/charts";
 import { empty, first, found, held, ideas, inside, KINDS, off, ORDER, PLACES, put, route, same, says as wouldSay, stateOf, TAKES } from "./building";
@@ -13,6 +13,7 @@ import type { Carried, Spot } from "./carry";
 import { FileIcon } from "./fileicons";
 import { filters } from "./Filters";
 import { ask, hear } from "./host";
+import { many } from "./Many";
 import { Plot } from "./Plot";
 import { inTerminal } from "./Terminal";
 
@@ -29,7 +30,7 @@ for (const type of ["restored", "cleared"]) hear(type, () => aside());
 
 const ROWS = 200, SLOW = 300, FLY = 220, LOOK = 150, GONE = 90, EDGE = 10, EASE = "cubic-bezier(.2,.7,.2,1)";
 /** What its numbers depend on. Single readings come with them. */
-const asked = (s: State): string => JSON.stringify([s.at, s.kind, s.per, s.where, s.course]);
+const asked = (s: State): string => JSON.stringify([s.at, s.kind, s.per, s.by, s.sort, s.where, s.course]);
 
 /** Words that fade in when they change. */
 function Say(p: { text: string }): JSX.Element {
@@ -43,7 +44,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   const start = stateOf(chart, its), kept: Draft = drafts.get(id) ?? { s: start, past: [], start, now: its, of: asked(start), seen: new Map<string, Built>() };
   drafts.set(id, kept);
   const [s, setS] = createSignal(kept.s), [now, setNow] = createSignal<Built>(kept.now), [file, setFile] = createSignal<Columns | undefined>(kept.file), [past, setPast] = createSignal(kept.past);
-  const [aimed, setAimed] = createSignal<Place | "filter" | null>(null), [sought, setSought] = createSignal(""), [line, setLine] = createSignal(""), [slow, setSlow] = createSignal(false), [menu, setMenu] = createSignal(false);
+  const [aimed, setAimed] = createSignal<Place | "filter" | null>(null), [sought, setSought] = createSignal(""), [line, setLine] = createSignal(""), [slow, setSlow] = createSignal(false), [menu, setMenu] = createSignal<Place | null>(null);
   const [over, setOver] = createSignal<Kind | null>(null), [row, setRow] = createSignal(""), [flying, setFlying] = createSignal<readonly string[]>([]), [spot, setSpot] = createSignal({ x: 0, y: 0 }), [size, setSize] = createSignal({ w: 0, h: 0, up: 0 });
   // While a column is carried: which, the place it is over, and the chart that it would make there. That one is only looked at, `s` and `now` stay.
   const [carried, setCarried] = createSignal<Column | null>(null), [onto, setOnto] = createSignal<Place | null>(null), [trial, setTrial] = createSignal<{ s: State; its: Built } | null>(null), [sifting, setSifting] = createSignal(false);  // sifting: it is over the place for filters
@@ -56,13 +57,14 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   const says = (k: Kind): string => { const no = kinds()?.[k]; return no ? `${k === "trend" ? "Trend" : KINDS[k]}: ${no}` : nameOf(k); };
   const called = createMemo(() => { const o = over(), k = kind(); const mine = ORDER.find((one) => one === k); return o ? says(o) : mine ? nameOf(mine) : "Chart type"; });
   const shown = createMemo<Its>(() => (bare() || answer().why ? {} : { ...answer(), dots: s().dots }));
+  const side = many(shown), face = createMemo<Built>(() => (bare() ? undefined : large(side.its())) ?? answer()), chosen = createMemo(() => now().split);
   const key = createMemo(() => legend(shown()));
   const steps = createMemo(() => now().steps ?? []);
   const hits = createMemo(() => all().flatMap((c) => { const on = found(c.name, sought()); return on ? [{ c, on }] : []; }));
   const tab = createMemo(() => { const some = hits().slice(0, ROWS); return (some.find((h) => h.c.name === row()) ?? some[0])?.c.name; });  // the one row that Tab stops at
-  const dots = createMemo(() => answer().kind === "trend" && Boolean(answer().line?.dots));
-  const title = createMemo(() => (bare() ? "New chart" : answer().why ?? answer().title ?? (answer().kind === null ? "No chart fits these columns" : `Reading ${name}`)));
-  const about = createMemo(() => (bare() || answer().why || !answer().title ? (file() ? `${name}, ${(file()?.rows ?? 0).toLocaleString("en")} rows and ${all().length.toLocaleString("en")} columns` : "") : answer().about ?? ""));
+  const dots = createMemo(() => answer().kind === "trend" && Boolean((answer().split?.tiles[0] ?? answer()).line?.dots));
+  const title = createMemo(() => (bare() ? "New chart" : answer().why ?? face().title ?? (answer().kind === null ? "No chart fits these columns" : `Reading ${name}`)));
+  const about = createMemo(() => (bare() || answer().why || !answer().title ? (file() ? `${name}, ${(file()?.rows ?? 0).toLocaleString("en")} rows and ${all().length.toLocaleString("en")} columns` : "") : face().about ?? ""));
   const cant = (c: Column): boolean => { const a = aimed(); return a === "filter" ? !c.different : Boolean(a && c.no[a]); };
   const words = (q: Place): { no: boolean; what: string; more: string } => { const c = carried(); return c ? wouldSay(s(), all(), c, q) : { no: false, what: q, more: TAKES[q] }; };
 
@@ -76,7 +78,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   function request(want: State): Promise<Built> {
     const key = asked(want);
     if (asking?.key === key) return asking.got;
-    const got = ask<Built>({ type: "chart_build", path: chart.path, at: want.at, ...(want.kind && { kind: want.kind }), ...(want.per && { per: want.per }), where: want.where, course: want.course });
+    const got = ask<Built>({ type: "chart_build", path: chart.path, at: want.at, ...(want.kind && { kind: want.kind }), ...(want.per && { per: want.per }), ...(want.by && { by: want.by }), ...(want.sort && { sort: want.sort }), where: want.where, course: want.course });
     const mine = { key, got };
     asking = mine; void got.finally(() => { if (asking === mine) asking = null; });
     return got;
@@ -126,7 +128,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
       if (!e) continue;
       const old = rest.get(q), from = middle(e.getBoundingClientRect());
       for (const a of e.getAnimations()) a.cancel();
-      const to = middle(e.getBoundingClientRect()), edge = q === "group" ? e.offsetWidth / 2 : 0;  // that one begins at its left end
+      const to = middle(e.getBoundingClientRect()), edge = q === "group" || q === "split" ? e.offsetWidth / 2 : 0;  // these begin at their left end
       rest.set(q, [to[0] - edge, to[1]]);
       const x = (e.dataset.runs ? from[0] - edge : old?.[0] ?? to[0]) - to[0] + edge, y = (old?.[1] ?? to[1]) - to[1];
       if (!smooth || !old || calm() || Math.abs(x) + Math.abs(y) < 1) continue;
@@ -150,7 +152,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     const had = kept.seen.get(asked(next));  // in the same step, so that the picture never turns back on its way
     if (had) { setNow(had); kept.of = asked(next); }
     leaving = false;
-    setS(next); setAimed(null); setMenu(false); setTrial((t) => ((by || heldOn) && t && !had ? { s: next, its: t.its } : null)); setCarried(null); tell(""); flush();
+    setS(next); setAimed(null); setMenu(null); setTrial((t) => ((by || heldOn) && t && !had ? { s: next, its: t.its } : null)); setCarried(null); tell(""); flush();
     if (calm()) by?.e.remove();
     else {
       const turned = (q?: Place): number => (q === "y" ? -90 : 0);
@@ -166,6 +168,11 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     if (asked(next) !== asked(was)) void numbers();
   }
 
+  /** While a knob is held the small charts stay where they are, also when another one is clearer now. */
+  function inPlace(next: Built): Built {
+    const old = untrack(now).split?.tiles.map((t) => t.name), { split } = next, at = (name: string): number => { const i = old?.indexOf(name) ?? -1; return i < 0 ? Infinity : i; };
+    return split && old ? { ...next, split: { ...split, tiles: [...split.tiles].sort((a, b) => (at(a.name) === at(b.name) ? 0 : at(a.name) - at(b.name))) } } : next;
+  }
   // ---- Filters. While a knob is held the chart follows it: one question at a time, and after it only the newest one.
   async function follow(): Promise<void> {
     if (sliding) return;
@@ -174,7 +181,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
       const had = kept.seen.get(asked(want)), got = had ?? await request(want);
       if (got.dropped) continue;
       const its = had ?? keep(want, got);
-      if (slideTo) { setTrial({ s: want, its }); flush(); }
+      if (slideTo) { setTrial({ s: want, its: inPlace(its) }); flush(); }
     }
     sliding = false;
   }
@@ -192,9 +199,9 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   function begin(name: string): void {
     for (const end of [...flights.values()]) end();
     leaving = false;  // who takes up a column wants to stay
-    setAimed(null); setMenu(false); setOver(null); tell(""); setCarried(untrack(all).find((c) => c.name === name) ?? null); flush();
+    setAimed(null); setMenu(null); setOver(null); tell(""); setCarried(untrack(all).find((c) => c.name === name) ?? null); flush();
   }
-  const under = (x: number, y: number): Place | undefined => (["y", "x", "group"] as const).find((q) => { const r = root?.querySelector(`.cb-zone.${q}`)?.getBoundingClientRect(); return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+  const under = (x: number, y: number): Place | undefined => (["y", "x", "split", "group"] as const).find((q) => { const r = root?.querySelector(`.cb-zone.${q}`)?.getBoundingClientRect(); return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
   function hover(x: number, y: number): void {
     const r = sift.place()?.getBoundingClientRect(), on = Boolean(r && x >= r.left && x <= r.right && y >= r.top - EDGE && y <= r.bottom + EDGE);
     if (on !== untrack(sifting)) { setSifting(on); flush(); }
@@ -244,8 +251,8 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     if (no) tell(says(k)); else if (k !== untrack(kind) && !untrack(bare)) commit({ ...untrack(s), kind: k });
     flush();
   }
-  const closeMenu = (): void => { setMenu(false); flush(); root?.querySelector<HTMLElement>(".cb-per")?.focus(); };
-  function openMenu(): void { setMenu(!untrack(menu)); flush(); root?.querySelector<HTMLElement>('.cb-pop [aria-checked="true"]')?.focus(); }
+  const closeMenu = (): void => { const q = untrack(menu); setMenu(null); flush(); root?.querySelector<HTMLElement>(`.cb-slot.${q} .cb-per`)?.focus(); };
+  function openMenu(q: Place): void { setMenu(untrack(menu) === q ? null : q); flush(); root?.querySelector<HTMLElement>('.cb-pop [aria-checked="true"]')?.focus(); }
 
   /** Back to the chat. What was changed stays as a chart of its own beside the first one. */
   function back(): void {
@@ -267,8 +274,9 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     }
     if (e.key === "Escape" && sift.letGo()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     const typed = at instanceof HTMLInputElement ? at.value : "", sifted = at.closest(".cb-filters, .cb-fchips");
-    if (e.key === "Escape") { if (untrack(menu)) closeMenu(); else if (untrack(aimed)) { setAimed(null); tell(""); } else if (sifted && at instanceof HTMLInputElement) root.focus({ preventScroll: true }); else if (typed && !sifted) setSought(""); else back(); }
+    if (e.key === "Escape") { if (untrack(menu)) closeMenu(); else if (untrack(aimed)) { setAimed(null); tell(""); } else if (sifted && at instanceof HTMLInputElement) root.focus({ preventScroll: true }); else if (typed && !sifted) setSought(""); else if (!side.all()) back(); }
     else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && !typed) undo();
+    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.ctrlKey && !e.metaKey && !e.altKey && !at.closest("input, .cb-filters, .cb-pop, [role=slider]") && side.go(e.key === "ArrowRight" ? 1 : -1)) { /* the next page, or the next large one */ }
     else return;
     flush(); e.preventDefault(); e.stopImmediatePropagation();
   }
@@ -276,7 +284,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   const step = (e: KeyboardEvent, of: string, by: number): void => { const rows = [...root?.querySelectorAll<HTMLElement>(of) ?? []]; e.preventDefault(); rows[rows.findIndex((x) => x === document.activeElement) + by]?.focus(); };
   function rowKey(e: KeyboardEvent, c: Column): void {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const to = ({ y: "y", x: "x", g: "group", f: "filter" } as const)[e.key.toLowerCase()], at = held(untrack(s), c.name);
+    const to = ({ y: "y", x: "x", g: "group", s: "split", f: "filter" } as const)[e.key.toLowerCase()], at = held(untrack(s), c.name);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") step(e, ".cb-col", e.key === "ArrowDown" ? 1 : -1);
     else if (to) { e.preventDefault(); place(c, to); }
     else if ((e.key === "Delete" || e.key === "Backspace") && at) { e.preventDefault(); takeOff(at); }
@@ -307,25 +315,28 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
 
   // ---- The empty screen's places: large, where the chart's own are. The plot and the row above it are group's.
   const areas = createMemo(() => {
-    const { w: inner, h, up } = size(), w = inner + 2 * EDGE, yw = Math.min(240, w * 0.2), xh = Math.min(120, h * 0.2), gap = 8, R = 12, right = w, foot = h - xh - gap + up, a = up - 4, b = yw + gap;
-    return { w, yw, xh, gap, up, high: foot, d: `M${R} 1H${right - R - 1}a${R} ${R} 0 0 1 ${R} ${R}V${foot - R - 1}a${R} ${R} 0 0 1 -${R} ${R}H${b + R}a${R} ${R} 0 0 1 -${R} -${R}V${a + R}a${R} ${R} 0 0 0 -${R} -${R}H${R}a${R} ${R} 0 0 1 -${R - 1} -${R}V${R + 1}a${R} ${R} 0 0 1 ${R - 1} -${R}z` };
+    const { w: inner, h, up } = size(), w = inner + 2 * EDGE, yw = Math.min(240, w * 0.2), xh = Math.min(120, h * 0.2), gap = 8, sw = Math.min(190, inner * 0.18), R = 12, right = w - sw - gap, foot = h - xh - gap + up, a = up - 4, b = yw + gap;
+    return { w, yw, xh, sw, gap, up, high: foot, d: `M${R} 1H${right - R - 1}a${R} ${R} 0 0 1 ${R} ${R}V${foot - R - 1}a${R} ${R} 0 0 1 -${R} ${R}H${b + R}a${R} ${R} 0 0 1 -${R} -${R}V${a + R}a${R} ${R} 0 0 0 -${R} -${R}H${R}a${R} ${R} 0 0 1 -${R - 1} -${R}V${R + 1}a${R} ${R} 0 0 1 ${R - 1} -${R}z` };
   });
-  const box = (q: Place): JSX.CSSProperties => { const a = areas(); return q === "y" ? { left: -EDGE + "px", top: 0, width: a.yw + "px", height: a.high - a.up + "px" } : q === "x" ? { left: -EDGE + "px", bottom: 0, width: a.w + "px", height: a.xh + "px" } : { left: -EDGE + "px", top: -a.up + "px", width: a.w + "px", height: a.high + "px" }; };
+  const box = (q: Place): JSX.CSSProperties => { const a = areas(); return q === "split" ? { right: -EDGE + "px", top: -a.up + "px", width: a.sw + "px", height: a.high + "px" } : q === "y" ? { left: -EDGE + "px", top: 0, width: a.yw + "px", height: a.high - a.up + "px" } : q === "x" ? { left: -EDGE + "px", bottom: 0, width: a.w + "px", height: a.xh + "px" } : { left: -EDGE + "px", top: -a.up + "px", width: a.w - a.sw - a.gap + "px", height: a.high + "px" }; };
   const Words = (q: { of: Place }): JSX.Element => <><Show when={words(q.of).no}><FileIcon name="no" /></Show><b>{words(q.of).what}</b><Show when={words(q.of).more}><span>{words(q.of).more}</span></Show></>;
   const Slot = (q: { of: Place }): JSX.Element => {
     const at = untrack(() => q.of), last = createMemo<string>((was) => s().at[at] ?? was ?? ""), col = createMemo(() => all().find((c) => c.name === last()));
+    const grains = createMemo<readonly string[]>(() => (at === "x" ? steps() : at === "split" ? chosen()?.units ?? [] : [])), grain = (): string => (at === "x" ? now().per : chosen()?.by) ?? "", each = at === "x" ? "One point" : "One chart";
     return <span class={["cb-slot", at]} style={at === "x" ? { left: spot().x + "px" } : at === "y" ? { top: spot().y + "px" } : {}}>
       <button type="button" class={["cb-chip", "free", { gone: Boolean(s().at[at]) || bare(), aim: aimed() === at }]} aria-label={`Choose a column for ${at}`} onClick={() => aim(at)}><b>{at}</b><span>{TAKES[at]}</span></button>
       <span data-col={last()} class={["cb-chip", "held", { gone: !s().at[at], coming: flying().includes(last()) }]}><FileIcon name={col()?.kind ?? "words"} /><span>{last()}</span>
-        <Show when={at === "x" && steps().length > 1}><button type="button" class="cb-per" aria-haspopup="menu" aria-expanded={menu() ? "true" : "false"} aria-label={`One point per ${now().per ?? ""}`} onClick={openMenu}>{now().per}</button></Show>
+        <Show when={grains().length > 1}><button type="button" class="cb-per" aria-haspopup="menu" aria-expanded={menu() === at ? "true" : "false"} aria-label={`${each} per ${grain()}`} onClick={() => openMenu(at)}>{grain()}</button></Show>
+        <Show when={at === "split"}><side.Bar><Show when={chosen() && !chosen()?.sort.own}><button type="button" class="ch-nav cb-sort" data-tip={chosen()?.sort.says} aria-label={chosen()?.sort.says ?? ""} aria-disabled={chosen()?.sort.can ? "false" : "true"} aria-pressed={chosen()?.sort.on ? "true" : "false"}
+          onClick={() => { const sort = chosen()?.sort; if (sort?.can) { commit({ ...untrack(s), sort: sort.on ? "own" : "" }); side.first(); } }}><FileIcon name="sort" /></button></Show></side.Bar></Show>
         <button type="button" class="cb-off" data-tip="Take off" aria-label={`Take ${last()} off ${at}`} onClick={() => takeOff(at)}><FileIcon name="close" /></button></span>
-      <Show when={at === "x" && menu()}><span class="cb-pop" role="menu" aria-label="One point per"><For each={steps()}>{(one) =>
-        <button type="button" role="menuitemradio" aria-checked={one === now().per ? "true" : "false"} onClick={() => { closeMenu(); commit({ ...untrack(s), per: one }); }}
+      <Show when={menu() === at}><span class="cb-pop" role="menu" aria-label={`${each} per`}><For each={grains()}>{(one) =>
+        <button type="button" role="menuitemradio" aria-checked={one === grain() ? "true" : "false"} onClick={() => { closeMenu(); commit({ ...untrack(s), [at === "x" ? "per" : "by"]: one }); }}
           onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowDown") step(e, ".cb-pop button", 1); else if (e.key === "ArrowLeft" || e.key === "ArrowUp") step(e, ".cb-pop button", -1); }}>{one}</button>}</For></span></Show>
       <Show when={at === "group"}><span class={["cb-word", { no: words(at).no, hot: onto() === at }]}><Words of={at} /></span></Show></span>;
   };
 
-  return <div class={["cb", { empty: bare() && !carried(), dragging: Boolean(carried()), back: Boolean(carried()) && !trial() }]} tabindex="-1" role="region" aria-label="Chart Builder" ref={(el) => { root = el; }} onPointerDown={(e) => { if (menu() && e.target instanceof Element && !e.target.closest(".cb-pop, .cb-per")) { setMenu(false); flush(); } }}>
+  return <div class={["cb", { empty: bare() && !carried(), dragging: Boolean(carried()), back: Boolean(carried()) && !trial() }]} tabindex="-1" role="region" aria-label="Chart Builder" ref={(el) => { root = el; }} onPointerDown={(e) => { if (menu() && e.target instanceof Element && !e.target.closest(".cb-pop, .cb-per")) { setMenu(null); flush(); } }}>
     <aside class="cb-side">
       <p class={["cb-kname", { other: over() !== null && over() !== kind() }]} role="status">{called()}</p>
       <span class="fv-turn cb-kinds" role="group" aria-label="Chart type" onPointerLeave={() => { setOver(null); flush(); }} onFocusOut={() => { setOver(null); flush(); }}><For each={ORDER}>{(k) =>
@@ -335,7 +346,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
         const c = untrack(() => h().c), at = createMemo(() => held(look(), c.name));
         return <button type="button" class={["cb-col", { used: Boolean(at()), on: carried()?.name === c.name, kept: sift.on(c.name), cant: cant(c) }]} data-col={c.name} tabindex={tab() === c.name ? 0 : -1} aria-label={`${c.name}, ${at() ? `on ${at()}` : inside(c)}`} onFocus={() => { setRow(c.name); flush(); }} onKeyDown={(e) => rowKey(e, c)}
           onClick={(e) => { const q = e.target instanceof Element ? e.target.closest<HTMLElement>("kbd")?.dataset.place : undefined, to = q === "filter" ? q : PLACES.find((x) => x === q); if (to && to !== "filter" && at() === to) takeOff(to); else place(c, to); }}>
-          <FileIcon name={c.kind} /><span><For each={[...c.name]}>{(letter, i) => <Show when={h().on.has(i())} fallback={letter}><b>{letter}</b></Show>}</For></span><em>{at() ? (at() === "group" ? "group" : `${at()} axis`) : inside(c)}</em>
+          <FileIcon name={c.kind} /><span><For each={[...c.name]}>{(letter, i) => <Show when={h().on.has(i())} fallback={letter}><b>{letter}</b></Show>}</For></span><em>{at() ? (at() === "group" || at() === "split" ? at() : `${at()} axis`) : inside(c)}</em>
           <i class="cb-keys" aria-hidden="true"><For each={PLACES.filter((q) => !c.no[q])}>{(q) => <kbd data-place={q} class={{ at: at() === q }}>{q}</kbd>}</For><Show when={c.different}><kbd data-place="filter"><FileIcon name="funnel" /></kbd></Show></i></button>;
       }}</For>
         <Show when={file() && hits().length === 0}><p class="cb-none">No column has that in its name</p></Show>
@@ -348,12 +359,12 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
         <button type="button" class="fv-btn cb-undo" data-tip="Undo (Ctrl+Z)" aria-label="Undo" aria-disabled={past().length ? "false" : "true"} onClick={undo}><FileIcon name="undo" /></button>
         <button type="button" class="fv-btn ch-dots" data-tip={dots() ? "Single readings" : "Single readings: needs a trend"} aria-label="Single readings" aria-disabled={dots() ? "false" : "true"} aria-pressed={dots() && s().dots ? "true" : "false"} onClick={() => { if (dots()) commit({ ...s(), dots: !s().dots }); }}><FileIcon name="dots" /></button>
         <button type="button" class="fv-btn ch-pen" data-tip="Back to the chat (Esc)" aria-label="Back to the chat" aria-pressed="true" onClick={back}><FileIcon name="pen" /></button></div>
-      <div class="ch-legend"><For each={key().names}>{([n, tone]) => <span><i class={tone} />{n}</span>}</For><Slot of="group" /><em>{key().more.join(", ")}</em><sift.Chips /></div>
+      <div class="ch-legend"><div class="cb-lead"><For each={key().names}>{([n, tone]) => <span><i class={tone} />{n}</span>}</For><Slot of="group" /></div><Slot of="split" /><em>{key().more.join(", ")}</em><sift.Chips /></div>
       <div class="cb-stage" ref={(el) => { stage = el; }}>
-        <Plot its={shown()} label={chart.head} drawn={(q) => { const mid = q.mid ?? q.rects.plot.x + q.rects.plot.w / 2, y = q.rects.plot.y + q.rects.plot.h / 2, old = untrack(spot); if (mid !== old.x || y !== old.y) { setSpot({ x: mid, y }); flush(); } slide(true); }} />
-        <div class="cb-zones"><For each={["group", "y", "x"] as const}>{(q) => <button type="button" class={["cb-zone", q, { aim: aimed() === q, hot: onto() === q, no: words(q).no }]} style={box(q)} aria-label={`Choose a column for ${q}`} onClick={() => aim(q)}>
+        <Plot its={side.its()} label={chart.head} pick={side.pick} drawn={(q) => { side.drawn(q); const mid = q.mid ?? q.rects.plot.x + q.rects.plot.w / 2, y = q.rects.plot.y + q.rects.plot.h / 2, old = untrack(spot); if (mid !== old.x || y !== old.y) { setSpot({ x: mid, y }); flush(); } slide(true); }} />
+        <div class="cb-zones"><For each={["group", "split", "y", "x"] as const}>{(q) => <button type="button" class={["cb-zone", q, { aim: aimed() === q, hot: onto() === q, no: words(q).no }]} style={box(q)} aria-label={`Choose a column for ${q}`} onClick={() => aim(q)}>
           <Show when={q === "group"} fallback={<span class="cb-say"><Words of={q} /></span>}><svg aria-hidden="true"><path d={areas().d} /></svg></Show></button>}</For>
-          <div class="cb-start" style={{ left: areas().yw + areas().gap - EDGE + "px", height: areas().high - areas().up + "px" }}><p>Click a column, or drag it onto a place</p><div><For each={ideas(all())}>{(one) =>
+          <div class="cb-start" style={{ left: areas().yw + areas().gap - EDGE + "px", right: areas().sw + areas().gap - EDGE + "px", height: areas().high - areas().up + "px" }}><p>Click a column, or drag it onto a place</p><div><For each={ideas(all())}>{(one) =>
             <button type="button" class="cb-idea" onClick={() => { commit({ ...s(), at: one.at, kind: one.kind, per: "", course: false }); root?.focus(); }}><FileIcon name={one.kind} /><span>{one.says}</span></button>}</For></div></div></div>
         <Slot of="y" /><Slot of="x" />
       </div>

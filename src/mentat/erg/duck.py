@@ -7,6 +7,7 @@ To move to a newer one: change VERSION and BUILDS (pypi.org/project/duckdb-cli h
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import ctypes
 import json
 import os
@@ -37,6 +38,7 @@ LONGEST = 128 * 1024 - 1  # bytes in one argument, as Linux allows
 PAUSE = 600  # seconds after a fetch that failed
 _again = 0.0  # when it may be tried in the chat again
 _libc = ctypes.CDLL(None) if sys.platform == "linux" else None
+INSTEAD: contextvars.ContextVar[Callable | None] = contextvars.ContextVar("instead", default=None)  # answers the questions of one chart among many (together.py)
 
 
 class DataError(RuntimeError):
@@ -191,6 +193,8 @@ def query(sql: str | list[str], files: Iterable[Path] = (), *, write: Path | Non
     Paths, names and values go in with file(), name() and text(). Sums of whole numbers and decimals come back as text: cast
     them to DOUBLE or BIGINT. Two columns of one name in a SELECT come back as one."""
     files = [Path(f) for f in files]
+    if not write and (instead := INSTEAD.get()):
+        return instead(sql, files)
     for f in files:
         if not f.is_file():
             raise DataError(f"{f.name} isn't there any more")

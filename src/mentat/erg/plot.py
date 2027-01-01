@@ -145,7 +145,7 @@ def moment(t: float, form: str) -> str:
 
 
 def _bars(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
-    if table.columns[d["x"]].kind in ("time", "number") and len({r["x"] for r in found.rows}) > GROUPS:
+    if table.columns[d["x"]].kind in ("time", "number") and (_held(d, "lines") or len({r["x"] for r in found.rows}) > GROUPS):
         return _line(d, table, found, ask)
     rows, left_out = _ends_of(found.rows)
     return {"what": found.what, "x": d["x"], "bars": [{"name": f"{r['x']} {r['g']}".strip(), "v": r["v"]} for r in rows], "left_out": left_out}

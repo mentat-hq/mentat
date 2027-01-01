@@ -37,9 +37,9 @@ def test_the_columns_say_where_they_can_go(place):  # noqa: F811
     got = sent(place, type="chart_file")
     assert got["type"] == "chart_columns" and got["rows"] == 400
     of = {c["name"]: c for c in got["columns"]}
-    assert of["hardness_n"]["first"] == ["y", "x"] and of["hardness_n"]["no"] == {"group": "group needs text"} and (of["hardness_n"]["low"], of["hardness_n"]["high"]) == ("71.5", "113.9")
+    assert of["hardness_n"]["first"] == ["y", "x"] and of["hardness_n"]["no"] == {"group": "group needs text", "split": "split needs text or a date"} and (of["hardness_n"]["low"], of["hardness_n"]["high"]) == ("71.5", "113.9")
     assert of["dryer"]["first"] == ["group", "x"] and of["dryer"]["no"] == {"y": "y needs a number"} and of["dryer"]["different"] == 3
-    assert of["test_date"]["first"] == ["x"] and of["batch"]["first"] == [] and of["batch"]["no"]["x"] == "399 values, at most 53 fit"
+    assert of["test_date"]["first"] == ["x"] and of["batch"]["first"] == [] and of["batch"]["no"]["x"] == "399 values, at most 53 fit" and of["batch"]["no"]["split"] == "about 1 row per batch"
     (place / "codes.csv").write_text("line,v,none\n" + "\n".join(f"{i % 3 + 1},{i / 7:.2f}," for i in range(60)))
     of = {c["name"]: c for c in sent(place, type="chart_file", path="codes.csv")["columns"]}
     assert of["line"]["first"] == ["y", "x", "group"] and set(of["none"]["no"].values()) == {"it is empty"}  # a code of a few whole numbers is a group too

@@ -4,8 +4,9 @@ import { add, cut } from "./paint";
 import type { Painted, Rect, Tip } from "./paint";
 import type { Sheet } from "./glide";
 
-/** key: a p, an r, a median. sure: it is significant, and why says so in a sentence. pair: the groups that the p compares. r: what stands behind a group's name. */
-export interface Inside { file: string; key: string; sure: boolean; why: string; test: string; of: string; filters: readonly string[]; pair: readonly string[]; r: Readonly<Record<string, string>> }
+/** key: a p, an r, a median. sure: it is significant, and why says so in a sentence. pair: the groups that the p compares. r: what stands behind a group's name.
+ *  parts: of one chart among many, which one it is and how its p counts the others. star: a p in the chart has one. */
+export interface Inside { file: string; key: string; sure: boolean; why: string; test: string; of: string; filters: readonly string[]; parts?: readonly string[]; star?: boolean; pair: readonly string[]; r: Readonly<Record<string, string>> }
 export const NOTE = 26;
 const BASE = 14, GAP = 14, DOT = " \u00b7 ";
 
@@ -20,7 +21,7 @@ export function note(on: Sheet, its: Inside, names: readonly (readonly [name: st
     on.put(`note:${name}`, "text", { x: left, y, class: `head of ${tone}` }, says);
     left += wide + 12;
   }
-  const star = its.sure ? ["* below 0.05"] : [], words = [its.test, its.of, ...its.filters].filter(Boolean), wide = (all: readonly string[]): number => on.wide(all.join(DOT), "tick");
+  const parts = its.parts ?? [], star = its.sure || its.star ? ["* below 0.05"] : [], words = [its.test, ...parts, its.of, ...its.filters].filter(Boolean), wide = (all: readonly string[]): number => on.wide(all.join(DOT), "tick");
   if (its.key) {
     const long = on.wide(its.key, its.sure ? "sure" : "tick on"), xs = its.pair.flatMap((name) => below.places?.get(name) ?? []).sort((a, b) => a - b), [a] = xs, b = xs.at(-1);
     let middle = edge - long / 2;
@@ -34,9 +35,9 @@ export function note(on: Sheet, its: Inside, names: readonly (readonly [name: st
     right = middle - long / 2 - GAP;
     zone = { x: right, y: on.y, w: long + 2 * GAP, h: NOTE };
   }
-  const room = right - left, few = [its.test, its.of, ...(its.filters.length > 1 ? [`${its.filters.length} filters`] : its.filters)].filter(Boolean);
+  const room = right - left, sifted = its.filters.length > 1 ? [`${its.filters.length} filters`] : its.filters, few = (of: string, test = ""): string[] => [test, ...parts, of, ...sifted].filter(Boolean);
   // what goes first when there is little room: what the star means, the file, the filters' words, the test, the count
-  const line = [[its.file, ...words, ...star], [its.file, ...words], words, few, few.slice(its.test ? 1 : 0), few.slice(words.length - its.filters.length)].find((all) => wide(all) <= room)?.join(DOT);
+  const line = [[its.file, ...words, ...star], ...(parts.length ? [[...words, ...star]] : []), [its.file, ...words], words, few(its.of, its.test), few(its.of), few(""), parts.length ? [...parts.slice(0, 1), ...sifted] : []].find((all) => wide(all) <= room)?.join(DOT);
   if (line) on.put("note", "text", { x: left, y, class: "tick" }, line);
   return (px, py) => {
     if (!zone || !its.why || px < zone.x || px > zone.x + zone.w || py < zone.y || py >= zone.y + zone.h) return null;

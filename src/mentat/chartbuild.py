@@ -1,4 +1,4 @@
-"""Behind the Chart Builder on mentat's page: what each column of a file can do, and for a set of places (y, x, group) the kinds of chart that
+"""Behind the Chart Builder on mentat's page: what each column of a file can do, and for a set of places (y, x, group, split) the kinds of chart that
 fit, why the others don't, and the numbers of one. What fits is spec.problem()'s word. Here are only the few that a person reads, and the steps of a time."""
 from __future__ import annotations
 
@@ -6,13 +6,13 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from . import chartfilter, chartpage
+from . import chartfilter, chartpage, chartsplit
 from .erg import chart, data, duck, spec
 from .erg.columns import MANY, Column
 from .erg.control import FEW
 from .erg.plot import GROUPS
 
-PLACES = ("y", "x", "group")
+PLACES = ("y", "x", "group", "split")
 NEEDS = {"trend": "needs y and group", "line": "needs a date on x", "scatter": "needs two numbers", "histogram": "takes one number", "bar": "needs text or date",
          "control": "needs a date on x"}  # in the order in which the first that fits is drawn
 EACH = "reading"  # the step that leaves every reading a point of its own
@@ -39,7 +39,7 @@ ASKS = {"chart_build": ({"type": "chart_built"}, lambda p, msg, home, stopped: b
 
 
 def message(ui, agent, conductor, msg: dict, mine: object) -> None:
-    """The page's chart_file {id, path}, chart_build {id, path, at, kind, per, where, course} and chart_filter {id, path, where, cards}. A newer one of the last two ends one
+    """The page's chart_file {id, path}, chart_build {id, path, at, kind, per, by, sort, where, course} and chart_filter {id, path, where, cards}. A newer one of the last two ends one
     that still counts: that one says `dropped`."""
     kind = str(msg.get("type"))
     stopped = lambda: kind != "chart_file" and _newest.get(kind) is not mine
@@ -59,21 +59,23 @@ def message(ui, agent, conductor, msg: dict, mine: object) -> None:
 
 
 def file(path: Path, home: Path | None = None) -> dict:
-    """Its columns. `no`: why one can't go on a place. `first`: the places where a click puts it, the likeliest first. `tall`: the column that says what was measured, if one does."""
+    """Its columns. `no`: why one can't go on a place. `first`: the places where a click puts it, the likeliest first; split is only chosen. `tall`: the column that says what was measured, if one does."""
     table, found = data.table(path, home), []
     for name, c in table.columns.items():
-        no = {p: why for p in PLACES if (why := _no(p, name, table.columns))}
+        no = {p: why for p in PLACES if (why := _no(p, name, table.columns, table.rows))}
         order = {"number": ("y", "x", "group"), "time": ("x",)}.get(c.kind, ("group", "x"))
         found.append({"name": name, "kind": {"number": "number", "time": "time"}.get(c.kind, "words"), "low": c.low, "high": c.high, "different": c.different, "no": no, "first": [p for p in order if p not in no]})
     of = table.tall if table.tall and table.tall.sure else None
     return {"rows": table.rows, "columns": found, "kinds": NEEDS, **({"tall": {"parameter": of.parameter, "value": of.value, "values": of.named, "many": of.many}} if of else {})}
 
 
-def _no(place: str, name: str, columns: dict[str, Column]) -> str:
+def _no(place: str, name: str, columns: dict[str, Column], rows: int) -> str:
     """Why this column can't go on this place, in a few words."""
     c = columns[name]
     if not c.different:
         return "it is empty"
+    if place == "split":
+        return chartsplit.no(name, c, rows)
     if place == "y":
         return "y needs a number" if spec.problem({"chart": "histogram", "y": name}, columns) else ""
     if place == "x" and c.kind in ("number", "time"):
@@ -116,13 +118,13 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
     """`kinds`: each with why it doesn't fit, or nothing. `kind`: the one asked for, else the first that fits. `steps`: the choices for its time, none where
     they would change nothing. `per`: the step that is drawn. `rows`: how many of the file's `where` leaves. `what`: the chart's description, to open it again. And the numbers, as for a chart of an answer."""
     table, at = data.table(path, home, stopped), msg.get("at") if isinstance(msg.get("at"), dict) else {}
-    y, x, group = (at.get(p) or None for p in PLACES)
-    for p, name in (("y", y), ("x", x), ("group", group)):
+    y, x, group, split = (at.get(p) or None for p in PLACES)
+    for p, name in (("y", y), ("x", x), ("group", group), ("split", split)):
         if name is not None and (not isinstance(name, str) or name not in table.columns):
             raise duck.DataError(f"There is no column {name} any more.")
-        if name and (no := _no(p, name, table.columns)):
+        if name and (no := _no(p, name, table.columns, table.rows)):
             raise duck.DataError(f"{name}: {no}.")
-    if not (y or x or group):
+    if not (y or x or group or split):
         raise duck.DataError("No column has been chosen yet.")
     where, ask = msg.get("where") or [], lambda sql: duck.query(sql, table.files, stopped=stopped)
     if wrong := spec._where(where, table.columns):
@@ -145,6 +147,8 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
         elif kind == "bar" and x and table.columns[x].kind == "number":
             needs = f"{table.columns[x].different:,} values, at most {GROUPS} fit"
         wrong = needs if d is None or spec.problem(d, table.columns) else spec.problem(d | {"where": where}, table.columns)
+        if not wrong and kind == "control" and group and split:
+            wrong = "group or split, not both"
         if not wrong and spec.problem(d | {"where": where}, table.columns, table.tall):  # its sentence is for a model
             wrong = f"needs one {table.tall.parameter}"
         numbered = not timed and bool(x) and table.columns[x].kind == "number"  # of these, too, more than GROUPS bars are a line
@@ -159,6 +163,8 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
     if kind == "trend" and timed and msg.get("course") is True:  # the chart came without a date: that only draws the course, and the test stays the chart's
         described[kind].pop("x")
     d, per = described[kind] | ({"where": where} if where else {}), None
+    if split:
+        d |= {"split": split} | {f: msg[f] for f in ("by", "sort") if isinstance(msg.get(f), str) and msg[f]}
     if timed and kind in ("trend", "line", "bar", "control"):
         fine = said["steps"] = able[kind]
         usual = chartpage._per(table.columns[x]) or table.columns[x].per

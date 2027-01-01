@@ -9,6 +9,10 @@ const CHART = "M2 2v12h12M5 6h3v5H5zM6.5 3.5V6M6.5 11v1.5M12 3v2M12 10v2M10.5 5h
 export const CHART_ICON = CHART;
 /** A few words for its button and its tab. */
 export function nameOf(c: Chart): string {
+  const { split, by: step } = c.what;
+  return typeof split === "string" ? `${nameOfOne(c)}, each ${typeof step === "string" && step ? step : split}` : nameOfOne(c);
+}
+function nameOfOne(c: Chart): string {
   const { chart, x, y, group, within } = c.what, by = typeof group === "string" ? ` by ${group}` : "";
   if (chart === "control") return `${String(y)}, ${within === "range" ? "XBar/R" : within === "sd" ? "XBar/S" : "control"}`;
   if (chart === "histogram") return String(y) + (by && `, histogram${by}`);
