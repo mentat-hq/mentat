@@ -107,6 +107,7 @@ def install(say: Callable[[str], None] = lambda text: None) -> None:
 def scratch(home: Path | None = None) -> tempfile.TemporaryDirectory:
     """A folder in `home` that goes away afterwards. Those of a mentat that was killed go away now."""
     home = home or program().parent.parent
+    home.mkdir(parents=True, exist_ok=True, mode=0o700)  # a sign-in to a database can come before anything was read here
     for left in home.glob(".tmp-*-*"):
         try:
             os.kill(int(left.name.split("-")[1]), 0)

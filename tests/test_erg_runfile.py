@@ -11,7 +11,7 @@ import types
 
 import pytest
 
-from mentat import cli
+from mentat import cli, engine
 from mentat.erg import data, duck, fetched, jslfile, keep, run, runfile, snowflake
 from mentat.erg.address import Address
 from mentat.erg.readonly import ReadError
@@ -266,6 +266,27 @@ def test_a_terminal_asks_first_and_then_it_is_whoever_signs_in(server, tmp_path,
     asked = len(server.asked)
     code, said = go("y\ny\n")  # one page for both databases of the account, but a question for each
     assert code == 0 and said.count("has never signed in") == 2 and [(name, login.user) for name, login, *_ in server.asked[asked:]] == [(NAME, ""), (other, "ANN")]  # the rows of the first are kept
+
+
+def test_the_first_sign_in_on_a_computer_that_never_had_duckdb(tmp_path, monkeypatch):
+    """Without the `duckdb` fixture, which makes the folder that a new install doesn't have."""
+    class Screen(io.StringIO):
+        def isatty(self):
+            return True
+    asked = []
+
+    def read(address, login, sql, to, **more):
+        asked.append((login.user, sql, to.parent.is_dir()))
+        raise ReadError("That is as far as this test goes.")
+    monkeypatch.setattr(engine, "DIR", tmp_path / "new" / "engine")
+    monkeypatch.setattr(data, "folder", lambda: tmp_path / "own" / "data")
+    monkeypatch.setattr(snowflake, "install", lambda say: None)
+    monkeypatch.setattr(snowflake, "read", read)
+    monkeypatch.setattr(sys, "stdin", Screen("y\n"))
+    monkeypatch.setattr(sys, "stderr", Screen())
+    (tmp_path / "t.mentat").write_text(json.dumps(FILE))
+    assert cli.main(["run", str(tmp_path / "t.mentat")]) == 2
+    assert asked == [("", "SELECT 1 A", True)], sys.stderr.getvalue()
 
 
 def test_a_terminal_also_takes_a_key_file_without_single_sign_on(server, tmp_path, monkeypatch):
