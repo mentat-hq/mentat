@@ -105,6 +105,34 @@
    "msg": "a click"
   },
   {
+   "mouse": ".cb-col[data-col=\"press\"] > span",
+   "to": ".cb-zone.x",
+   "hold": true
+  },
+  {
+   "assert": "(() => { const g = document.querySelector('.cb-ghost'), b = document.querySelector('.cb').getBoundingClientRect(); return g && Math.abs(g.getBoundingClientRect().left - (() => { const r = document.querySelector('.cb-zone.x').getBoundingClientRect(); return r.left + r.width / 2 + 14; })()) < 1.5 && !g.getAnimations().length && [...document.querySelectorAll('.cb-zone')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= b.left && r.right <= innerWidth && r.bottom <= innerHeight; }) && [...document.querySelectorAll('.cb-say')].every((e) => [e, ...e.children].every((x) => x.scrollWidth <= x.clientWidth || x.tagName === 'svg') && e.getBoundingClientRect().height <= e.parentElement.getBoundingClientRect().height); })()",
+   "msg": "without motion the chip is at the pointer at once, and the places with their words fit"
+  },
+  {
+   "wait": "!document.querySelector('.cb.back')",
+   "timeout": 20000
+  },
+  {
+   "shot": "drag"
+  },
+  {
+   "mouse": ".cb-zone.x",
+   "held": true
+  },
+  {
+   "assert": "!document.querySelector('.cb-ghost') && !document.querySelector('.cb-chip.coming') && __on() === 'hardness_n,press,dryer'",
+   "msg": "let go, it stands there at once"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
    "js": "(async () => { for (const p of ['x', 'group', 'y']) document.querySelector(`.cb-slot.${p} .cb-off`).click(); await __calm(); })()",
    "timeout": 40000
   },

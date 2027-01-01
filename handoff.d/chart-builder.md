@@ -1,10 +1,9 @@
 # The Chart Builder on mentat's page
 
-Built so far, behind the setting `chartBuilder` (off): the builder by click and key. The pencil on a chart opens it.
+Built so far, behind the setting `chartBuilder` (off): the builder by click, key and dragging. The pencil on a chart opens it.
 Design, motion and slice plan: the project's files, mentat-ui/chart-builder/ (README.md, then filter/README.md with "For the slices").
 
 Left, in this order, each from a fresh main:
-- 4 Dragging: the carried chip, places that say what happens, preview, swap. `put()` in building.ts already swaps.
 - 5a Filters, two pull requests. `where` is in the state, in undo and in the request; nothing on the screen changes it yet.
   The answer still lacks axis ranges without the filters and counts per value.
 - 5b One chart per value (split): a fourth entry in `PLACES`, and marks need a prefix per small chart (glide.ts names).
@@ -15,8 +14,9 @@ Left, in this order, each from a fresh main:
 How it is built:
 - `ui/src/app/building.ts` the state and its steps, `Builder.tsx` the screen, `src/mentat/page/chartbuild.css`. Every change is one `commit()`.
 - `src/mentat/chartbuild.py` says which charts fit, their steps and the numbers. A choice that would change nothing isn't offered.
+- `carry.ts` the chip at the pointer. While one is carried, `trial` is what is looked at; `s` and `now` stay.
 - `ui/src/chart/view.ts` and `Plot.tsx` draw for the tab and the builder alike.
-- Recipes: chart-builder, chart-builder-small.
+- Recipes: chart-builder, chart-builder-drag, chart-builder-small.
 
 Traps:
 - No pencil on charts that the places can't say, such as XBar/R, phases or typed limits: a change would lose them.
