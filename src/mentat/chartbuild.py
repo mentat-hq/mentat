@@ -14,7 +14,7 @@ from .erg.plot import GROUPS
 
 PLACES = ("y", "x", "group")
 NEEDS = {"trend": "needs y and group", "line": "needs a date on x", "scatter": "needs two numbers", "histogram": "takes one number", "bar": "needs text or date",
-         "control": "needs a date or whole numbers"}  # in the order in which the first that fits is drawn
+         "control": "needs a date on x"}  # in the order in which the first that fits is drawn
 EACH = "reading"  # the step that leaves every reading a point of its own
 STEPS = (EACH, *spec.WORDS["per"])
 DRAWN = 2000  # with more points than this each step is as full as the next, and single readings of a big file take long
@@ -36,7 +36,7 @@ def start(ui, agent, conductor, msg: dict) -> None:
 
 
 def message(ui, agent, conductor, msg: dict, mine: object) -> None:
-    """The page's chart_file {id, path} and chart_build {id, path, at, kind, per, where}. A newer chart_build ends one that still counts: that one says `dropped`."""
+    """The page's chart_file {id, path} and chart_build {id, path, at, kind, per, where, course}. A newer chart_build ends one that still counts: that one says `dropped`."""
     build = msg.get("type") == "chart_build"
     stopped = lambda: build and _newest[0] is not mine
     said: dict = {}
@@ -151,6 +151,8 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
     said = {"kind": kind, "kinds": kinds, "steps": [], "per": None, "of": table.rows, "rows": ask(f"SELECT count(*) n FROM {table.rows_sql} WHERE {spec.rows(where, table.columns)}")[0][0]["n"] if where else table.rows}
     if kind is None:
         return said
+    if kind == "trend" and timed and msg.get("course") is True:  # the chart came without a date: that only draws the course, and the test stays the chart's
+        described[kind].pop("x")
     d, per = described[kind] | ({"where": where} if where else {}), None
     if timed and kind in ("trend", "line", "bar", "control"):
         fine = said["steps"] = able[kind]

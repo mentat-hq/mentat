@@ -15,7 +15,9 @@ export const ORDER: readonly Kind[] = ["trend", "line", "scatter", "histogram", 
 export interface Column { name: string; kind: "number" | "time" | "words"; low: string; high: string; different: number; no: Partial<Record<Place, string>>; first: readonly Place[] }
 export interface Columns { rows: number; columns: readonly Column[]; kinds: Partial<Record<Kind, string>> }
 /** All that the person chose, so undo puts all of it back. kind and per are empty until they choose: then what fits best is drawn. */
-export interface State { at: Partial<Record<Place, string>>; kind: string; per: string; dots: boolean; where: readonly unknown[] }
+export interface State { at: Partial<Record<Place, string>>; kind: string; per: string; dots: boolean; where: readonly unknown[];
+  /** The chart came without its date on x: that draws the course alone, until the person puts something else on x. */
+  course: boolean }
 /** What mentat answers to a state. */
 export interface Built extends Its { kind?: Kind | null; kinds?: Partial<Record<Kind, string>>; steps?: readonly string[]; per?: string | null; rows?: number; of?: number; what?: Chart["what"]; dropped?: boolean }
 
@@ -26,7 +28,7 @@ export function stateOf(c: Chart, its: Its): State {
   const x = text(w.x) || (kind === "trend" ? its.line?.x ?? "" : "");
   for (const [p, name] of [["y", text(w.y)], ["x", x], ["group", text(w.group)]] as const) if (name) at[p] = name;
   const per = c.step ?? (text(w.per) || (kind === "trend" && its.line ? its.line.per || "reading" : kind === "line" || kind === "control" ? "reading" : ""));
-  return { at, kind, per, dots: its.dots ?? false, where: Array.isArray(w.where) ? w.where : [] };
+  return { at, kind, per, dots: its.dots ?? false, where: Array.isArray(w.where) ? w.where : [], course: kind === "trend" && !w.x && Boolean(x) };
 }
 export const same = (a: State, b: State): boolean => JSON.stringify(a) === JSON.stringify(b);
 export const empty = (s: State): boolean => !PLACES.some((p) => s.at[p]);
@@ -38,11 +40,11 @@ export const first = (s: State, c: Column): Place | undefined => c.first.find((p
 export function put(s: State, all: readonly Column[], name: string, p: Place): State {
   const from = held(s, name), was = s.at[p], at = { ...s.at, [p]: name };
   if (from && from !== p) { if (was && !all.find((c) => c.name === was)?.no[from]) at[from] = was; else delete at[from]; }
-  return inPlaces({ ...s, at });
+  return inPlaces({ ...s, at }, s);
 }
-export function off(s: State, p: Place): State { const at = { ...s.at }; delete at[p]; return inPlaces({ ...s, at }); }
+export function off(s: State, p: Place): State { const at = { ...s.at }; delete at[p]; return inPlaces({ ...s, at }, s); }
 /** In one order, so that the same places are the same state. */
-const inPlaces = (s: State): State => ({ ...s, at: Object.fromEntries(PLACES.flatMap((p) => (s.at[p] ? [[p, s.at[p]]] : []))) });
+const inPlaces = (s: State, was: State): State => ({ ...s, course: s.course && Boolean(s.at.x) && s.at.x === was.at.x, at: Object.fromEntries(PLACES.flatMap((p) => (s.at[p] ? [[p, s.at[p]]] : []))) });
 
 const num = (v: string): string => Number(v).toLocaleString("en", { maximumSignificantDigits: 5 }).replace("-", "\u2212");
 const day = (v: string, last?: number): string => { const t = Date.parse(v.slice(0, 10)); return Number.isNaN(t) ? v : when(t, 86400e3, last); };

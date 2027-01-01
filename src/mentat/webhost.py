@@ -467,7 +467,7 @@ class Host:
         if kind == "chart_open" and all(isinstance(m.get(k), str) and m[k] for k in ("id", "path")) and isinstance(m.get("what"), dict):
             return {"type": kind, **_only(m, "id", "path", "what", "was", "step")}
         if kind in ("chart_file", "chart_build") and all(isinstance(m.get(k), str) and m[k] for k in ("id", "path")):
-            return {"type": kind, **_only(m, "id", "path"), **(_only(m, "at", "kind", "per", "where") if kind == "chart_build" else {})}
+            return {"type": kind, **_only(m, "id", "path"), **(_only(m, "at", "kind", "per", "where", "course") if kind == "chart_build" else {})}
         if kind == "auto_menu":
             return {"type": "auto_menu", "current": self.preset}
         if kind == "set_auto_preset":

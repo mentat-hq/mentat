@@ -8,15 +8,16 @@ import { first, left, legend, picked, turned } from "../chart/view";
 import type { Its } from "../chart/view";
 import type { Chart } from "../shared/charts";
 import { nameOf } from "../shared/charts";
-import { Builder, forgetDraft, hasDraft } from "./Builder";
+import { Builder, forgetDraft, forgetDrafts, hasDraft } from "./Builder";
 import { FileIcon } from "./fileicons";
 import { ask, post } from "./host";
 import { Plot } from "./Plot";
 import { chartKey } from "./Tabs";
 
 let kept = new Map<string, Its>();  // of the open tabs, so that going back to one shows it at once
-export const forget = (key: string): void => { kept.delete(key); forgetDraft(key); };
-export const forgetAll = (): void => { kept = new Map(); forgetDraft(); };
+/** good: it can't be opened again. */
+export const forget = (key: string, good = false): void => { kept.delete(key); forgetDraft(key, good); };
+export const forgetAll = (): void => { kept = new Map(); forgetDrafts(); };
 
 export function ChartTab(p: { chart: Chart; id: string }): JSX.Element {
   const id = untrack(() => p.id), chart = untrack(() => p.chart), file = chart.path.split("/").pop() ?? chart.path;

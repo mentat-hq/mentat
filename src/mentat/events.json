@@ -78,11 +78,17 @@
   "changes": [
    "page"
   ],
+  "chart_build": [
+   "page"
+  ],
   "chart_built": [
    "mentat"
   ],
   "chart_columns": [
    "mentat"
+  ],
+  "chart_file": [
+   "page"
   ],
   "chart_open": [
    "page"

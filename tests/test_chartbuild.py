@@ -175,3 +175,11 @@ def test_codes_with_up_to_53_numbers_are_groups_and_no_row_of_bars(place):  # no
     got = built(place, "wafers.csv", y="v", x="wafer")
     assert got["kinds"]["bar"] == "more than 20 bars" and not got["kinds"]["line"]
     assert built(place, "wafers.csv", kind=["bar"], y="v")["kind"] == "histogram"
+
+
+def test_a_date_that_only_draws_the_course_stays_out_of_the_test(place):  # noqa: F811
+    """A chart that came without one keeps its test, whatever step its course is drawn with."""
+    came = chartpage.numbers(place / "tablets.csv", {"chart": "compare", "y": "hardness_n", "group": "dryer"})
+    weeks, months, put = (sent(place, at=ALL, kind="trend", per=per, course=course) for per, course in (("week", True), ("month", True), ("month", False)))
+    assert weeks["title"] == months["title"] == came["title"] != put["title"] and drawn(weeks) == json.loads(json.dumps(drawn(came)))
+    assert months["line"]["per"] == "month" and "x" not in months["what"] and put["what"]["x"] == "test_date"
