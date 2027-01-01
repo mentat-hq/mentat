@@ -33,7 +33,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
-from . import blocked as blocked_sites, scope, sites, switches
+from . import blocked as blocked_sites, links, scope, sites, switches
 from .access import _SECRET_FILES, _SECRET_NAMES, is_env_file
 
 # What a command gets of ~/.cache, each with the program that keeps its downloads there: folders of this project's own, which last
@@ -352,7 +352,7 @@ def _plainly(text: str, folder: Path) -> list[Path]:
     """Where it leads, when the text says it in full and by no way through the project."""
     p = Path(re.sub("/+", "/", text))
     try:
-        if not p.is_absolute() or ".." in p.parts or any(_in(p, Path(x)) for x in ("/proc", "/dev", "/sys")) or any(_in(x.resolve(), folder) for x in (p, *p.parents)):
+        if not p.is_absolute() or ".." in p.parts or any(_in(p, Path(x)) for x in ("/proc", "/dev", "/sys")) or any(_in(links.real(x), folder) for x in (p, *p.parents)):
             return []
         return [p.resolve()]
     except (OSError, RuntimeError, ValueError):  # it leads round in a circle
@@ -1381,7 +1381,7 @@ def _state(git: Path, zones: list[Path]) -> str:
     def text(p: Path) -> list | None:  # not its time: tools write their hooks again as they were
         try:
             if p.is_symlink():
-                return [os.readlink(p), None if p.is_dir() else text(p.resolve())]
+                return [os.readlink(p), None if p.is_dir() else text(links.real(p))]
             s = p.stat()
             return look(p) if not p.is_file() or s.st_size > 1_000_000 or len(names) > 1000 else [s.st_mode, hashlib.sha256(p.read_bytes()).hexdigest()]
         except (OSError, RuntimeError):
