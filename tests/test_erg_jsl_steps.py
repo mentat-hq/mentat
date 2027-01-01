@@ -2,7 +2,7 @@
 import pytest
 
 from mentat.erg.jslread import read, stored
-from mentat.erg.jslsteps import ordered
+from mentat.erg.jslsteps import WEEKS, ordered
 
 OPEN = 'dt = Open( "C:\\fab\\lots.csv" );\n'
 
@@ -615,3 +615,22 @@ def test_a_column_of_another_table_or_of_an_earlier_copy_makes_no_twin():
     found = read(OPEN + 'p = dt << Subset( All Rows, Output Table( "p" ) );' + TWIN + "p << Oneway( Y( :nm ), X( :Lot Type ) );")
     assert found.unread and not found.charts
     assert not read(OPEN + 'c = dt << New Column( "Lot Type" ); c << Set Each Value( Uppercase( :lottype ) );').unread
+
+
+@pytest.mark.parametrize(("jsl", "own"), [
+    ('Date Increment( :t, "Week", 0, "start" )', "start([t], 'sunday')"), ('Date Increment( :t, "week" )', "later(start([t], 'sunday'), 1, 'week')"), ('Date Increment( :t, "Month", -2 )', "later(start([t], 'month'), -2, 'month')"),
+    ('Date Increment( :t, "Day", 3, "actual" )', "later([t], 3, 'day')"), ('Date Increment( :t, "Week", 0 ) + In Days( 1 )', "later(start([t], 'sunday'), 1, 'day')"),
+    ('Date Increment( :t, "Day", 0 ) + In Days( 1 ) + In Hours( 2 )', "later(later(start([t], 'day'), 1, 'day'), 2, 'hour')"),
+    ('Date Increment( Date Increment( :t, "Day", 0 ) - In Hours( 6 ), "Day", 0 )', "start(later(start([t], 'day'), -6, 'hour'), 'day')"), ('Year( Date Increment( :t, "Quarter", 0 ) )', "year(start([t], 'quarter'))")])
+def test_date_increment(jsl, own):
+    """A week in JMP begins on Sunday. "start", which holds without a word too, goes from the beginning of the week, month ... on."""
+    found = read(OPEN + f'dt << New Column( "w", Numeric, Formula( {jsl} ) );')
+    table, = found.tables.values()
+    assert [s["as"] for s in table["steps"]] == [own] and not found.open and found.left_out == ([WEEKS] if "week" in jsl.lower() else [])
+
+
+@pytest.mark.parametrize("jsl", ['Date Increment( :t, "Month", 1, "actual" )', 'Date Increment( :t, "Day", 1.5, "fractional" )', 'Date Increment( :t, "Day", 1.5 )', 'Date Increment( :t, unit, 0 )', 'Date Increment( :t, "Fortnight", 0 )',
+                                 'Date Increment( :t, "Day", :n )', 'Date Increment( 5, "Day", 0 )'])
+def test_a_date_increment_that_isnt_sure_is_not_translated(jsl):
+    found = read(OPEN + f'dt << New Column( "w", Numeric, Formula( {jsl} ) );')
+    assert not any(t.get("steps") for t in found.tables.values()) and found.unread

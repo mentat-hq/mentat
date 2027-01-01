@@ -15,7 +15,7 @@ analyses there, each under the title of the menu that it comes from. `mentat con
 
 | Part | Holds |
 |---|---|
-| `mentat`, `id`, `version`, `name`, `menu` | format number (1, 2 once it has had a `control` chart, 3 with `exp`, `power`, `find` or the count of a column, 4 with a `list` input, 5 with typed control limits or phases), ten random letters and digits that stay, count of saves, name, the menu it stands under |
+| `mentat`, `id`, `version`, `name`, `menu` | format number (1, 2 once it has had a `control` chart, 3 with `exp`, `power`, `find` or the count of a column, 4 with a `list` input, 5 with typed control limits or phases, 6 with `start` or `later`), ten random letters and digits that stay, count of saves, name, the menu it stands under |
 | `came_from` | the script it was made from: `file`, `sha256` of its cleaned text, and `script` for one inside a table |
 | `zone` | the zone that times are shown in. Needed once a column has a zone |
 | `inputs` | `name`, `ask`, `type` (date, number, text, choice with `choices`, list), `start`. A date can start at `today-30d` (d, w, m, y). `empty` names the choice that means all |
@@ -54,8 +54,11 @@ Each has an `id` and its verb in `step`. They run in their order.
   In a condition it stands alone. A `list` holds several texts, typed with commas, semicolons, tabs or new lines between them. It stands only in a query, as `IN ({lots})`, or in a title. `{now}` in a query is the start of the run (not filled in yet: a run refuses it).
 - A formula has `[columns]`, `{inputs}`, `'texts'`, numbers, `+ - * /`, `= != < <= > >=`, `and or not`, and the functions `abs`, `round`, `ln`, `exp`, `power(x, 4)`, `sqrt`,
   `if(test, a, b)`, `is_empty`, `part(text, start, length)`, `word(text, n, '-')`, `find(text, 'y')` (where it begins, 0 if it isn't there), `join(a, b)`, `upper`, `lower`, `trim`, `length`,
-  `number(text)` (empty if it isn't one), `year`, `month`, `day` and `hour` of a time on the file's own clock, `days(later, earlier)` and `match(x, a, b, ..., else)`.
+  `number(text)` (empty if it isn't one), `year`, `month`, `day` and `hour` of a time on the file's own clock, `days(later, earlier)`, `start(time, 'week')`, `later(time, 2, 'day')` and `match(x, a, b, ..., else)`.
 - Texts are equal only with the same capitals, and have no order: `<` is for numbers and times. `round` takes a half away from zero. `days` gives parts of a day too.
+- `start` gives the first moment of the second, minute, hour, day, week, month, quarter or year that a time lies in, on the file's own clock. `'week'` begins on Monday, as in the charts,
+  and `'sunday'` gives a week that begins on Sunday, as in JMP. `later` moves a time by so many of them, back with a number below 0. Hours count as they pass, days and longer
+  keep the time of day, and a month that is too short gives its last day. Of months, quarters and years it takes whole ones only, and of days and weeks too where the day comes from an input.
 - A comparison as a column holds 1 or 0.
 - **Empty values**, as in JMP: a sum with one is empty, a comparison of numbers or times with one is empty, and `if` and `match` then take their last value. An empty text is
   equal to `''` only, and `join` passes over it. What can't be worked out (a division by 0, `ln` of 0) is empty.
