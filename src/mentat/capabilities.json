@@ -664,6 +664,8 @@
     "event:file_save",
     "event:changes",
     "event:change",
+    "event:table_open",
+    "event:table_rows",
     "event:context_open",
     "event:editor_open",
     "setting:editor"

@@ -1,0 +1,193 @@
+{
+ "name": "data-table",
+ "about": "A data file opens as a table: its columns with what is in them, its rows as the person scrolls, its text one click away.",
+ "page": true,
+ "fixed": [],
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "tablets": true,
+ "sizes": [
+  "1440x900",
+  "760x700"
+ ],
+ "files": {
+  "note.csv": "lot,value\nA,1\nB,2\n",
+  "empty.csv": "",
+  "odd.csv": "lot,mg\nL000,100.0\nL001,103.7\nL002,107.4\nL003,103.1\nL004,-999\nL005,102.5\nL006,106.2\nL007,101.9\nL008,105.6\nL009,-999\nL010,105.0\nL011,100.7\nL012,104.4\nL013,100.1\nL014,103.8\nL015,107.5\nL016,103.2\nL017,106.9\nL018,102.6\nL019,106.3\nL020,102.0\nL021,105.7\nL022,101.4\nL023,105.1\nL024,100.8\nL025,104.5\nL026,100.2\nL027,103.9\nL028,107.6\nL029,103.3\nL030,107.0\nL031,102.7\nL032,106.4\nL033,102.1\nL034,105.8\nL035,101.5\nL036,105.2\nL037,100.9\nL038,104.6\nL039,100.3\nL040,-999\nL041,107.7\nL042,103.4\nL043,107.1\nL044,102.8\nL045,106.5\nL046,102.2\nL047,105.9\nL048,101.6\nL049,105.3\nL050,101.0\nL051,104.7\nL052,100.4\nL053,104.1\nL054,107.8\nL055,103.5\nL056,107.2\nL057,102.9\nL058,106.6\nL059,102.3\nL060,106.0\nL061,101.7\nL062,105.4\nL063,101.1\nL064,104.8\nL065,100.5\nL066,104.2\nL067,107.9\nL068,103.6\nL069,107.3\nL070,103.0\nL071,106.7\nL072,102.4\nL073,106.1\nL074,101.8\nL075,105.5\nL076,101.2\nL077,104.9\nL078,100.6\nL079,104.3\n"
+ },
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__in = () => q(\".dt-in\");\n // the rows in view as {number: [cells]}, each row's own first column in front\n window.__rows = () => { const b = __in().getBoundingClientRect(), top = q(\".dt-head\").getBoundingClientRect().bottom, out = {}; for (const r of all(\".dt-l\")) { const a = r.getBoundingClientRect(); if (a.bottom > top + 1 && a.top < b.bottom - 1) out[r.querySelector(\".dt-no\").textContent] = [...r.querySelectorAll(\".dt-c\")].map((c) => c.textContent); } return out; };\n window.__full = () => { const r = Object.values(__rows()); return r.length > 3 && r.every((x) => x[0]); };\n // each cell stands under its column's name\n window.__under = () => { const at = Object.fromEntries(all(\".dt-h\").map((h) => [h.getAttribute(\"aria-colindex\"), h.getBoundingClientRect()])); return all(\".dt-c\").every((c) => { const a = c.getBoundingClientRect(), b = at[c.getAttribute(\"aria-colindex\")]; return b && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.width - b.width) < 0.6; }); };\n window.__press = (key, more = {}) => __in().dispatchEvent(new KeyboardEvent(\"keydown\", { key, bubbles: true, cancelable: true, ...more }));\n window.__seat = () => all(\".dt-h, .dt-foot, .fv-path > *\").filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width].map(Math.round).join(); }).join(\" \");\n})()"
+  },
+  {
+   "wait": "document.querySelector('#modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "js": "mentatApp.Files.openFile('tablets.csv')"
+  },
+  {
+   "wait": "!!(document.querySelector('.dt-l') && __full())",
+   "timeout": 40000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "top"
+  },
+  {
+   "assert": "document.querySelector('.fv-many').textContent === '400 rows, 6 columns' && document.querySelector('.dt-in').getAttribute('aria-rowcount') === '401'",
+   "msg": "it says how large the file is"
+  },
+  {
+   "assert": "document.querySelector('.dt-h').textContent.startsWith('batch') && __under()",
+   "msg": "each cell stands under its column"
+  },
+  {
+   "js": "mentatApp.Files.openFile('odd.csv')"
+  },
+  {
+   "wait": "!!(document.querySelector('.fv-many')?.textContent === '80 rows, 2 columns' && __full())",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "odd"
+  },
+  {
+   "assert": "[...document.querySelectorAll('.dt-c.void')].some((c) => c.textContent === '\u2212999') && document.querySelector('.dt-foot').textContent.includes('mg: 3 of')",
+   "msg": "what counts as empty is struck out, and the foot says why"
+  },
+  {
+   "js": "mentatApp.Files.openFile('tablets.csv')"
+  },
+  {
+   "wait": "!!(__full() && Object.keys(__rows()).length > 8 && document.querySelector('.fv-many').textContent === '400 rows, 6 columns')",
+   "timeout": 20000
+  },
+  {
+   "assert": "document.activeElement === __in() && !document.querySelector('#fileView .ed')",
+   "msg": "the keyboard is in the table"
+  },
+  {
+   "js": "window.__was = __seat(); __press('PageDown'); __press('ArrowDown')"
+  },
+  {
+   "wait": "!!(__full() && !__rows()['1'])",
+   "timeout": 20000
+  },
+  {
+   "assert": "__seat() === __was",
+   "msg": "nothing above or below the rows moves"
+  },
+  {
+   "js": "__press('End', { ctrlKey: true })"
+  },
+  {
+   "wait": "!!(__full() && __rows()['400'])",
+   "timeout": 20000
+  },
+  {
+   "js": "__press('End')"
+  },
+  {
+   "wait": "!!(__in().scrollLeft >= __in().scrollWidth - __in().clientWidth - 1 && [...document.querySelectorAll('.dt-h b')].at(-1).textContent === 'hardness_n' && Object.values(__rows()).at(-1).at(-1))",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "end"
+  },
+  {
+   "assert": "__under() && document.querySelector('.dt-h.key').getBoundingClientRect().right > __in().getBoundingClientRect().left + 60",
+   "msg": "the first column stays in view"
+  },
+  {
+   "assert": "Object.values(__rows()).at(-1)[0].startsWith('B')",
+   "msg": "the last row is whole"
+  },
+  {
+   "click": "#fileView [aria-label=\"Text\"]"
+  },
+  {
+   "wait": "!!(document.querySelector('#fileView .cm-content')?.textContent.includes('batch,dryer'))",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "text"
+  },
+  {
+   "assert": "!document.querySelector('.dt') && !document.querySelector('.fv-many')",
+   "msg": "only the text is there"
+  },
+  {
+   "click": "#fileView [aria-label=\"Table\"]"
+  },
+  {
+   "wait": "!!(document.querySelector('.dt-l') && __full() && __rows()['400'])",
+   "timeout": 20000
+  },
+  {
+   "assert": "__in().scrollLeft > 0 || __in().scrollWidth <= __in().clientWidth + 1",
+   "msg": "the table is where it was"
+  },
+  {
+   "js": "mentatApp.Files.openFile('tablets.csv', 3)"
+  },
+  {
+   "wait": "!!(document.querySelector('#fileView .cm-content'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "!document.querySelector('.dt')",
+   "msg": "a link to a line shows the text"
+  },
+  {
+   "js": "mentatApp.Files.openFile('note.csv')"
+  },
+  {
+   "wait": "!!(document.querySelector('.fv-many')?.textContent === '2 rows, 2 columns')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "small"
+  },
+  {
+   "assert": "!document.querySelector('.dt-bar') && !document.querySelector('.dt-foot')",
+   "msg": "all of it is in view"
+  },
+  {
+   "js": "mentatApp.Files.openFile('empty.csv')"
+  },
+  {
+   "wait": "!!(document.querySelector('.fv-path b')?.textContent === 'empty.csv' && document.querySelector('#fileView .ed') && !document.querySelector('.dt'))",
+   "timeout": 20000
+  },
+  {
+   "click": "#fileView [aria-label=\"Table\"]"
+  },
+  {
+   "wait": "!!(document.body.textContent.includes('empty') && document.querySelector('#fileView .ed') && document.querySelector('#fileView [aria-label=\"Text\"]').getAttribute('aria-pressed') === 'true')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "none"
+  }
+ ]
+}

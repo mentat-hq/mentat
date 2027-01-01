@@ -45,6 +45,8 @@ class Table:
     holds: str = ""  # the same in one sentence
     said: list[str] = field(default_factory=list)  # what the steps of a mentat file did to its rows
     read: float = 0  # when a database was asked for them (fetched.py)
+    mended: list[str] = field(default_factory=list)  # columns whose cells rows_sql changes as it reads them
+    as_is: str = ""  # rows_sql with each row's number, from 0, and behind it those columns as the file has them
 
 
 def folder() -> Path:
@@ -101,13 +103,15 @@ def once(version: str, source: str, make: Callable[[Path, Path, Callable], dict]
     with contextlib.suppress(OSError):  # another chat puts newer rows there
         os.utime(place)
     file = Path(source) if about["direct"] else place / "table.parquet"
-    row, number = "mentat row", "file_row_number"
+    row, number, zero = "mentat row", "file_row_number", "file_row_number"
     while row in about["columns"]:
         row += " "
     if number in {c.lower() for c in about["columns"]}:  # DuckDB would take the file's own column of that name
-        number = "row_number() OVER ()"
-    return Table(_fixed(f"read_parquet({duck.file(file)})", about["fixes"], f", {number} AS {duck.name(row)}"), [file], source, about["rows"],
-                 {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], row, tall.Tall(**about["tall"]) if about["tall"] else None, about.get("beside", ""), about.get("holds", ""), about.get("said", []), about.get("read", 0))
+        number, zero = "row_number() OVER ()", "row_number() OVER () - 1"
+    raw = f"read_parquet({duck.file(file)})"
+    return Table(_fixed(raw, about["fixes"], f", {number} AS {duck.name(row)}"), [file], source, about["rows"],
+                 {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], row, tall.Tall(**about["tall"]) if about["tall"] else None, about.get("beside", ""), about.get("holds", ""), about.get("said", []), about.get("read", 0),
+                 [*about["fixes"]], _fixed(raw, about["fixes"], "".join(f", {part}" for part in (zero, *map(duck.name, about["fixes"])))))
 
 
 def _saved(place: Path) -> dict | None:

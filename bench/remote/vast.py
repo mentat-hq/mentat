@@ -65,7 +65,7 @@ REPO_URL = "https://github.com/mentat-hq/mentat.git"
 # its `kill`, another run's and another machine's `sweep` never touch each other's boxes.
 LAUNCHER = os.environ.get("MENTAT_LAUNCHER", "")
 LABEL = f"mentat-{LAUNCHER}" if LAUNCHER else "mentat-bench"
-BASE_IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; mentat's llama.cpp build brings its own CUDA runtime
+BASE_IMAGE = "ubuntu:24.04"  # python 3.12 for the scripts here, uv brings mentat its own; mentat's llama.cpp build brings its own CUDA runtime
 MIN_DISK_GB = 40  # the least a box is rented with; disk_gb() asks for more when the run downloads more
 SYSTEM_GB = 13  # engine, checkout, venvs and system on a real card (Dec 24 2026: 40 rented, 27.0 free with no model)
 RUN_GB = 7  # room for the runs themselves

@@ -12,6 +12,8 @@ import ctypes
 import json
 import os
 import platform
+import re
+import select
 import shutil
 import signal
 import subprocess
@@ -159,13 +161,13 @@ def limits() -> tuple[int, int]:
     return max(1, cores // 2), int(max(512, min(8192, total / 4, (free or total) / 2)))
 
 
-def _settings(files: Iterable[Path], tmp: str) -> str:
+def _settings(files: Iterable[Path], tmp: str, more: str = "") -> str:
     """It may touch the named files and its own scratch folder, nothing else, and the query can't change that."""
     threads, memory = limits()
     allowed = ",".join(f"{file(f)},{text(Path(f).absolute())}" for f in files)  # it looks for both
     return (f"SET autoinstall_known_extensions=false;SET autoload_known_extensions=false;SET threads={threads};SET memory_limit='{memory}MB';"
             f"SET temp_directory={text(tmp)};SET max_temp_directory_size='{shutil.disk_usage(tmp).free // 2_000_000}MB';"
-            f"SET allowed_paths=[{allowed}];SET allowed_directories=[{text(tmp)}];SET enable_external_access=false;SET lock_configuration=true;\n")
+            f"{more}SET allowed_paths=[{allowed}];SET allowed_directories=[{text(tmp)}];SET enable_external_access=false;SET lock_configuration=true;\n")
 
 
 def _dies_with_mentat() -> None:
@@ -229,6 +231,65 @@ def _run(parts: list[str], tmp: Path, timeout: float, stopped: Callable[[], bool
         first = err.read_text(encoding="utf-8", errors="replace").strip().split("\n\n")[0]  # after it comes the SQL, which is ours
         raise DataError(" ".join(first.split())[:400] or f"DuckDB ended with code {run.returncode}")
     return _tables(out.read_text(encoding="utf-8"))
+
+
+class Kept:
+    """A DuckDB that stays open on a file while the person scrolls through it: each start reads the file's index again, 1 s with 5,000 columns and
+    15 million rows. `views`: SQL with the names of the columns, one statement each. What ask() takes comes in on stdin, where a line in a name
+    could end a statement and start a command, so it is SQL of numbers and of names that mentat made up."""
+    def __init__(self, files: Iterable[Path], views: list[str]):
+        install()
+        self._tmp = scratch()
+        tmp = Path(self._tmp.name)
+        settings = _settings(files, self._tmp.name, "SET parquet_metadata_cache=true;")
+        if max(len(p.encode()) for p in (settings, *views)) > LONGEST:
+            self._tmp.cleanup()
+            raise DataError("the file has too many columns")
+        command = [program(), "-no-init", "-no-agent", "-json", *(a for p in (settings, *views) for a in ("-cmd", p))]
+        try:
+            with (tmp / "err").open("wb") as e:  # it ends with its stdin, so with mentat. Not _dies_with_mentat: that means the thread, which ends first
+                self._run = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=e, env=_env(), cwd=tmp, bufsize=0)
+        except OSError as e:
+            self._tmp.cleanup()
+            raise DataError(f"DuckDB couldn't start: {e}") from None
+        self._err, self._n = tmp / "err", 0
+
+    def ask(self, sql: str, timeout: float = 60) -> list[list[dict]]:
+        """The rows of each SELECT. After an error it is closed."""
+        if not re.fullmatch(r"[ -~]+", sql):
+            raise ValueError("only plain SQL on one line")
+        self._n += 1
+        last, out, end = f'[{{"mentat done":{self._n}}}]\n'.encode(), bytearray(), time.monotonic() + timeout
+        try:
+            self._run.stdin.write(f'{sql};\nSELECT {self._n} AS "mentat done";\n'.encode())
+            while not out.endswith(last):
+                if not select.select([self._run.stdout], [], [], max(0.0, end - time.monotonic()))[0]:
+                    raise DataError(f"reading the data took over {timeout:.0f} seconds and was stopped")
+                if not (got := self._run.stdout.read(1 << 20)):
+                    break
+                out += got
+            if said := self._err.read_text(encoding="utf-8", errors="replace").strip():
+                raise DataError(" ".join(said.split("\n\n")[0].split())[:400])
+            if not out.endswith(last):
+                raise DataError("DuckDB ended by itself")
+        except OSError as e:
+            self.close()
+            raise DataError(f"DuckDB ended by itself: {e}") from None
+        except BaseException:  # what is left of its answer would be the next one's
+            self.close()
+            raise
+        return _tables(out[:-len(last)].decode())
+
+    def ended(self) -> bool:
+        return self._run.poll() is not None
+
+    def close(self) -> None:
+        self._run.kill()
+        self._run.wait()
+        for pipe in (self._run.stdin, self._run.stdout):
+            with contextlib.suppress(OSError):
+                pipe.close()
+        self._tmp.cleanup()
 
 
 def state() -> str:

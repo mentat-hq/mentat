@@ -1,16 +1,19 @@
 """Build a self-contained offline installer tarball (dist/mentat-offline.tar.gz).
 
 Contains mentat's Python wheel with its page, the wheels it needs (pinned by uv.lock), install.sh (Linux/WSL), install.ps1
-(Windows: runs install.sh inside WSL), and README-OFFLINE.txt.
+(Windows: runs install.sh inside WSL), and README-OFFLINE.txt. mentat's own Python is a file beside it (dist/mentat-python-MACHINE.tar.gz).
 Also writes dist/install.ps1 and dist/install.sh: the online installers, fixed to this build's release and wheel checksum.
 """
 
 from __future__ import annotations
 
 import hashlib
+import os
+import platform
 import re
 import subprocess
 import tarfile
+import tempfile
 import tomllib
 import urllib.request
 import zipfile
@@ -27,18 +30,31 @@ set -euo pipefail
 export PATH="$HOME/.local/bin:$PATH"  # Windows starts this without your login's PATH
 DIR="$(cd "$(dirname "$0")" && pwd)"
 WHL="$(ls "$DIR"/mentat-*.whl | head -n 1)"
-
-if command -v uv >/dev/null 2>&1; then
-  uv tool install --offline --no-index --find-links "$DIR" --force --no-cache --link-mode=copy "$WHL"
-elif command -v python3 >/dev/null 2>&1; then
-  python3 -m pip install --no-index --find-links "$DIR" --user --force-reinstall "$WHL" || {
-    echo "This Python lets pip install nothing for your user. Copy uv to this computer (one file, https://github.com/astral-sh/uv/releases), then run this again." >&2
-    exit 1
-  }
-else
-  echo "Need uv or python3 installed." >&2
+command -v uv >/dev/null || {
+  echo "mentat installs with uv. Copy it to ~/.local/bin on this computer (one file, https://github.com/astral-sh/uv/releases), then run this again." >&2
   exit 1
-fi
+}
+
+# mentat's own Python, as release.PYTHON says. Unpacked beside its place first: one that was cut off is never used
+WANT=">=3.14.5,<3.15"
+OWN="$HOME/.local/share/mentat/python"
+FILE="mentat-python-$(uname -m).tar.gz"
+for at in "$DIR/$FILE" "$DIR/../$FILE"; do
+  [ -f "$at" ] || continue
+  mkdir -p "$OWN"
+  new="$(mktemp -d "$OWN/.new-XXXXXX")"
+  trap 'rm -rf "$new"' EXIT
+  tar -xzf "$at" -C "$new" || { echo "$at is damaged. Copy it to this computer again. Nothing was installed." >&2; exit 1; }
+  for python in "$new"/cpython-*; do [ -e "$OWN/${python##*/}" ] || mv "$python" "$OWN/"; done
+  break
+done
+PYTHON="$(UV_PYTHON_INSTALL_DIR="$OWN" UV_PYTHON_PREFERENCE=only-managed uv python find --offline --system "$WANT")" || {
+  echo "mentat needs its own Python 3.14, and uv finds none here. Nothing was installed." >&2
+  echo "Put $FILE beside mentat-offline.tar.gz (both are at https://github.com/mentat-hq/mentat/releases/latest), then run this again." >&2
+  echo "Is there no such file for this kind of processor? Copy the folder $OWN from a computer that has it and the same kind of processor." >&2
+  exit 1
+}
+uv tool install --offline --no-index --find-links "$DIR" --force --no-cache --link-mode=copy --python "$PYTHON" "$WHL"
 
 MENTAT="$(command -v mentat || echo "$HOME/.local/bin/mentat")"
 "$MENTAT" setup --app-only || echo "To try that again: mentat setup --app-only" >&2
@@ -57,8 +73,11 @@ exit $LASTEXITCODE
 README_OFFLINE = """mentat's offline installer (needs no internet)
 ==============================================
 
+It needs two more files on this computer: mentat-python-x86_64.tar.gz from the same release, and uv
+(one file, https://github.com/astral-sh/uv/releases) in ~/.local/bin, inside WSL on Windows.
+
 Linux / WSL:
-  tar -xzf mentat-offline.tar.gz
+  tar -xzf mentat-offline.tar.gz      (leave mentat-python-x86_64.tar.gz beside it, as it is)
   cd mentat-offline
   ./install.sh
 
@@ -116,6 +135,28 @@ def download(wheel: dict, folder: Path) -> Path:
     return path
 
 
+def build_python() -> Path:
+    """The newest Python that .python-version allows, as uv downloads and checks it, packed for this kind of computer."""
+    DIST.mkdir(exist_ok=True)
+    out = DIST / f"mentat-python-{platform.machine()}.tar.gz"
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, "UV_PYTHON_INSTALL_DIR": tmp, "UV_PYTHON_PREFERENCE": "only-managed"}
+        subprocess.run(["uv", "python", "install", "--no-bin", (ROOT / ".python-version").read_text().strip()], env=env, check=True)
+        found = [p for p in Path(tmp).glob("cpython-*") if not p.is_symlink()]  # uv adds a link with a shorter name
+        if len(found) != 1:
+            raise FileNotFoundError(f"expected one Python, uv installed {[p.name for p in found]}")
+        for file in found[0].glob("lib/python3*/_sysconfigdata*.py"):  # not a folder that any user of the other computer can make
+            file.write_text(file.read_text().replace(str(found[0]), f"/install/{found[0].name}"))
+
+        def nobodys(info: tarfile.TarInfo) -> tarfile.TarInfo:  # as root, tar gives each file to the number that it names
+            info.uid = info.gid = 0
+            info.uname = info.gname = ""
+            return info
+        with tarfile.open(out, "w:gz") as tf:
+            tf.add(found[0], arcname=found[0].name, filter=nobodys)
+    return out
+
+
 def build_bundle() -> Path:
     DIST.mkdir(exist_ok=True)
     subprocess.run(["uv", "build", "--wheel", "--out-dir", str(DIST)], cwd=ROOT, check=True)
@@ -147,5 +188,5 @@ def build_bundle() -> Path:
 
 
 if __name__ == "__main__":
-    bundle = build_bundle()
-    print(f"Built {bundle} ({bundle.stat().st_size} bytes)")
+    for built in (build_bundle(), build_python()):
+        print(f"Built {built} ({built.stat().st_size} bytes)")
