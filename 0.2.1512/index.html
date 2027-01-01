@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What&#x27;s new in mentat 0.2.1512</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij4KICA8cmVjdCB4PSI0IiB5PSI0IiB3aWR0aD0iMTIwIiBoZWlnaHQ9IjEyMCIgcng9IjI0IiBmaWxsPSIjMTkxYTFiIiBzdHJva2U9IiMzNDM2M2EiIHN0cm9rZS13aWR0aD0iMyIvPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE2IDE2KSBzY2FsZSg0KSByb3RhdGUoLTQ1IDEyIDEyKSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZTg5MTNhIiBzdHJva2Utd2lkdGg9IjIuNiI+CiAgICA8cGF0aCBkPSJNMjIgNyBIMTAgUTcgNyA3IDEwIFYxNyIvPgogICAgPHBhdGggZD0iTTIgMTcgSDE0IFExNyAxNyAxNyAxNCBWNyIvPgogIDwvZz4KPC9zdmc+Cg==">
+<meta name="description" content="A sign-in to Snowflake in the browser now lasts, usually for 90 days · Ask in the chat whether a process is in control · See the charts of an answer beside the chat">
+<style>
+/* Copied into every page, so that a published page never changes when this file does. */
+@font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#f2ede3,#121314);--band:light-dark(#ebe5da,#191a1b);--ink:light-dark(#262220,#d6d6d6);--soft:light-dark(#57514a,#9a9a9a);--line:light-dark(#d6cdbd,#2a2b2c);--amber:light-dark(#8f4d0c,#e8913a);--mark:light-dark(#e0c9a4,#5a401f)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+section,header,footer{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+section>*,header>*,footer>*{max-width:1160px;margin-inline:auto}
+header{padding-bottom:0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:300;font-size:20px;letter-spacing:.12em}
+.brand>a{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
+.brand .logo{width:28px;stroke:var(--amber)}
+.brand .all{margin-left:auto;gap:8px;font-weight:400;font-size:15px;letter-spacing:0;color:var(--soft)}
+.brand .all:hover{color:var(--ink)}
+.i{width:16px;height:16px;flex-shrink:0;stroke:currentColor;stroke-width:1.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+h1{font-weight:300;font-size:clamp(34px,5vw,52px);line-height:1.05;margin:28px auto 8px}
+h2{font-weight:400;font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 12px;text-wrap:balance}
+h3{font-size:18px;font-weight:600;margin:0 0 10px;break-after:avoid}
+p{margin:0 0 12px;max-width:62ch}
+code{font:.92em ui-monospace,Menlo,Consolas,monospace}
+header p,footer p{max-width:1160px;margin-inline:auto}
+header p{color:var(--soft)}
+a{color:var(--amber);text-underline-offset:3px}
+a:focus-visible,video:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+ul{list-style:none;margin:0;padding:0}
+
+/* A release: its highlights, then the rest in columns */
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px clamp(20px,3vw,48px)}
+.top:has(video){align-items:center}
+.top+.top{margin-top:clamp(28px,4vw,56px)}
+.top:not(:has(video))+.top:not(:has(video)){border-top:1px solid var(--line);margin-top:28px;padding-top:28px}
+.top ul,li ul{color:var(--soft);font-size:15px}
+.top li,li li{padding:0 0 0 16px;margin:4px 0 0;border:0;position:relative;max-width:62ch}
+.top li::before,li li::before{content:"";position:absolute;left:3px;top:.7em;width:4px;height:4px;border-radius:50%;background:var(--soft)}
+.more{display:inline-block;margin-top:10px;font-size:15px}
+video{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--line);border-radius:8px;background:#121314}
+.rest{background:var(--band)}
+.cols>div+div{margin-top:28px}
+.cols>div>ul{columns:3 300px;column-gap:clamp(24px,4vw,56px)}
+.cols>div>ul>li{padding:12px 0;border-top:1px solid var(--line);break-inside:avoid}
+li b{font-weight:600}
+li .more{margin-top:4px;font-size:14px}
+footer{color:var(--soft);font-size:14px}
+
+/* All versions */
+.find{display:flex;align-items:center;justify-content:space-between;gap:16px 32px;flex-wrap:wrap;margin-bottom:20px}
+.find h1{margin:0}
+.find label{display:flex;align-items:center;gap:10px;width:min(320px,100%);height:40px;padding:0 12px;border:1px solid var(--line);border-radius:6px;color:var(--soft);background:var(--band)}
+.find label:focus-within{border-color:var(--soft)}
+.find input{flex:1;border:0;outline:0;background:none;color:var(--ink);font:inherit}
+.find input::placeholder{color:var(--soft);opacity:1}
+input::-webkit-search-cancel-button{display:none}
+mark{color:inherit;background:var(--mark);border-radius:3px}
+.month{display:grid;grid-template-columns:200px minmax(0,1fr);gap:0 clamp(20px,3vw,48px);border-top:1px solid var(--line);padding:14px 0 18px}
+.month h2{font-size:18px;line-height:40px;margin:0}
+.month time{white-space:nowrap}
+.month a{display:grid;grid-template-columns:64px 88px minmax(0,1fr) 16px;gap:16px;align-items:center;min-height:40px;padding:6px 12px;border-radius:6px;color:var(--ink);text-decoration:none;font-variant-numeric:tabular-nums}
+.month a:hover,.month a:target{background:var(--band)}
+.month a:target:not(:focus-visible){box-shadow:inset 2px 0 var(--amber)}
+.month a span,.month a .i{color:var(--soft)}
+@media(max-width:820px){
+.top,.month{grid-template-columns:minmax(0,1fr)}
+.find label{width:100%}
+.month a{grid-template-columns:58px minmax(0,1fr) 16px;gap:2px 12px;padding:6px 0}
+.month a em{grid-column:1/-1}
+.month a em:empty{display:none}
+.month a .i{grid-area:1/3}
+}
+.month a em{font-style:normal}
+</style>
+</head>
+<body>
+<header><div class="brand"><a href="../"><svg class="logo" viewBox="0 0 24 24" fill="none" stroke-width="2.6" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"/><path d="M2 17 H14 Q17 17 17 14 V7"/></g></svg>mentat</a><a class="all" href="../#v0.2.1512"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/></svg>All versions</a></div>
+<h1>What's new in 0.2.1512</h1><p>January 1, 2027 · Includes security fixes</p></header>
+<main>
+<section class="rest"><div class="cols">
+<div><h3>New</h3><ul>
+<li><b>A sign-in to Snowflake in the browser now lasts, usually for 90 days.</b> <code>mentat run</code> no longer asks for your Snowflake user name. It reads from Snowflake who signed in and stays with that person.<ul><li>Your company can set another time.</li><li>It is kept in your desktop&#x27;s password store, so scheduled jobs can use it while you are logged in. WSL, cron and most servers have no store, so there it ends with mentat.</li><li>If you give your email address with <code>--user</code>, that works too.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1740" aria-label="Details: A sign-in to Snowflake in the browser now lasts, usually for 90 days">Details</a></li>
+<li><b>Ask in the chat whether a process is in control.</b> mentat answers with a control chart: its limits, and which points fall outside.<ul><li>Ask for single readings, or for subgroups as XBar/R or XBar/S. <code>mentat chart</code> and JMP scripts give the same charts.</li><li>The limits come from the readings themselves and are kept apart from spec limits.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1713" aria-label="Details: Ask in the chat whether a process is in control">Details</a></li>
+<li><b>See the charts of an answer beside the chat.</b> Under an answer about a data file stand its charts: a click opens one in a tab, with the trend over time and the box plots.<ul><li>A group that stands out has its own color, and pointing at the chart shows its numbers. A switch adds the single readings.</li><li>A sign says so when the file has changed since the answer.</li><li>Control charts, histograms, bars and scatter plots are there too.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1723" aria-label="Details: See the charts of an answer beside the chat">Details</a></li>
+<li><b>Look at the last result of a saved analysis without running it again.</b> In your terminal <code>mentat run FILE.mentat --last</code> shows the newest run: its charts as text, when it ran and who read the database.<ul><li>Each run leaves such a record on your computer, for 90 days. It holds results, no passwords.</li><li>If the newest run failed, it says why and when the last good one was.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1734" aria-label="Details: Look at the last result of a saved analysis without running it again">Details</a></li>
+<li><b>Turn a JMP script with a menu into saved analyses, in your terminal.</b> <code>mentat convert MENU.jsl</code> makes one for each button, and <code>mentat run</code> lists them under the menu&#x27;s title.<ul><li>It asks what the script doesn&#x27;t say, such as which server is meant, and tells what it left out.</li><li>A radio or combo box that decides what runs counts as a menu too.</li><li>Running them works on Snowflake, SQL Server and data files.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1730" aria-label="Details: Turn a JMP script with a menu into saved analyses, in your terminal">Details</a></li>
+<li><b>Scheduled jobs can use a Snowflake key file that has a password.</b> Without a terminal, <code>mentat run</code> takes the password from the variable PRIVATE_KEY_PASSPHRASE.<ul><li>Snowflake&#x27;s own command line tool reads the same variable, and SnowSQL&#x27;s name for it works too.</li><li>Typed in a terminal, it stays in your desktop&#x27;s password store, for jobs that run while you are logged in. WSL and cron have no store.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1728" aria-label="Details: Scheduled jobs can use a Snowflake key file that has a password">Details</a></li>
+<li><b>One saved analysis can join Snowflake with SQL Server.</b> In your terminal <code>mentat run FILE.mentat</code> asks who signs in to each, once, and joins the rows on your computer.<ul><li>It says how many rows found no partner in the other database.</li><li>If one database is down, charts that need only the other still come.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1720" aria-label="Details: One saved analysis can join Snowflake with SQL Server">Details</a></li>
+<li><b>Run a saved analysis on Snowflake or SQL Server from your terminal.</b> <code>mentat run FILE.mentat</code> fetches the rows once and draws the file&#x27;s charts.<ul><li>It only reads, and shows how many rows have come.</li><li>The rows stay on your computer in one file, so changing a chart doesn&#x27;t ask the database again.</li><li>In WSL it reads SQL Server with your Windows sign-in, after you say yes to the server once.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1718" aria-label="Details: Run a saved analysis on Snowflake or SQL Server from your terminal">Details</a></li>
+</ul></div>
+<div><h3>Better</h3><ul>
+<li><b>Error messages say what went wrong and what to do next.</b> For example when an update fails, a model does not fit on the disk, or the sandbox does not start. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1773" aria-label="Details: Error messages say what went wrong and what to do next">Details</a></li>
+<li><b>A Snowflake key file that doesn&#x27;t open says why.</b> In your terminal <code>mentat run</code> takes a key file with --key-file, or if you type k when it asks to sign in. No page opens then.<ul><li>It now tells a wrong password of the key file from a file that holds no private key.</li><li>If other users of the computer could change the file, it says which command helps.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1726" aria-label="Details: A Snowflake key file that doesn&#x27;t open says why">Details</a></li>
+<li><b>Reading SQL Server with a database user is about 20 times faster.</b> A million rows that took 40 seconds now take 2, where the network keeps up.<ul><li>The first time, mentat fetches Microsoft&#x27;s driver for it (70 MB). That needs no administrator.</li><li>A computer without internet gets it with the folder <code>engine</code>, as it gets the model server.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1754" aria-label="Details: Reading SQL Server with a database user is about 20 times faster">Details</a></li>
+<li><b>JMP scripts that use New SQL Query convert too.</b> <code>mentat convert SCRIPT.jsl</code> takes along the SQL typed into JMP&#x27;s query window, and says so when JMP&#x27;s Query Builder put the query together instead. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1752" aria-label="Details: JMP scripts that use New SQL Query convert too">Details</a></li>
+<li><b>A chart says its p value right on the picture.</b> A photo of the chart alone now has the file, the test, the readings and the filter.<ul><li>The p value stands over the boxes that it compares, in red with a star when it is below 0.05.</li><li>Point at it to read what it means.</li><li>A chart glides to its new numbers instead of jumping.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1743" aria-label="Details: A chart says its p value right on the picture">Details</a></li>
+<li><b>Questions show when Enter answers them.</b> The Enter sign on a question&#x27;s button is lit when Enter answers it, and faint when it doesn&#x27;t.<ul><li>A question that comes while you type waits until you go to it.</li><li>Ctrl+Enter takes you to a waiting question when your message box is empty.</li><li>GitHub boxes with many labels show them in pages.</li></ul> </li>
+<li><b>Snowflake queries with very many columns get a hint how to make them faster.</b> When over 1,000 columns took Snowflake half a minute or more, <code>mentat run FILE.mentat</code> says so below the charts. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1738" aria-label="Details: Snowflake queries with very many columns get a hint how to make them faster">Details</a></li>
+<li><b>A JMP menu whose buttons run a script kept in a .jmp table converts too.</b> <code>mentat convert MENU.jsl</code> finds the table beside the menu and reads its script.<ul><li>On Windows it also looks up which server stands behind an ODBC source and offers it as the answer.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1736" aria-label="Details: A JMP menu whose buttons run a script kept in a .jmp table converts too">Details</a></li>
+<li><b>JMP menus that open scripts of their own convert in more of the ways people write them.</b> <code>mentat convert MENU.jsl</code> also takes list and check boxes, buttons that close the menu first, and a connection kept in one shared script. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1730" aria-label="Details: JMP menus that open scripts of their own convert in more of the ways people write them">Details</a></li>
+<li><b>Control charts can have phases, such as before and after a repair.</b> Name the column with <code>&quot;phase&quot;: &quot;COLUMN&quot;</code> in <code>mentat chart</code> or in a mentat file. Each phase gets control limits of its own.<ul><li>The picture shows the phases one after the other.</li><li>Phases in a JMP script come along, also with limits typed for each.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1725" aria-label="Details: Control charts can have phases, such as before and after a repair">Details</a></li>
+<li><b>Control charts can use limits that you set yourself.</b> Add <code>&quot;fixed&quot;: {&quot;low&quot;: 45, &quot;center&quot;: 50, &quot;high&quot;: 55}</code> to a control chart in <code>mentat chart</code> or in a mentat file.<ul><li>mentat still says which limits the readings themselves would give.</li><li>Control limits typed in a JMP script come along.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1722" aria-label="Details: Control charts can use limits that you set yourself">Details</a></li>
+<li><b>More JMP scripts turn into a mentat file with nothing left out.</b> Powers, a search inside a text, and the count of a column&#x27;s values in a summary come along now, and so do a box for several lots and rows left out by any of several conditions. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1715" aria-label="Details: More JMP scripts turn into a mentat file with nothing left out">Details</a></li>
+</ul></div>
+<div><h3>Fixed</h3><ul>
+<li><b>Updates, downloads and SQL Server take more companies&#x27; own certificates.</b> On Python 3.13 and newer, mentat refused some of them even when your computer trusts them. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1763" aria-label="Details: Updates, downloads and SQL Server take more companies&#x27; own certificates">Details</a></li>
+<li><b>The page works better with the keyboard and a screen reader.</b> <ul><li>After you answer a card with a key, you are back in the message box.</li><li>Tab reaches file links in answers and pasted pictures, and Enter opens them.</li><li>A screen reader names every button of a waiting message, and says when a file can&#x27;t be saved.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1757" aria-label="Details: The page works better with the keyboard and a screen reader">Details</a></li>
+<li><b><code>mentat doctor --database</code> knows you when Windows uses a company cloud account.</b> On Windows, its command for WSL keeps an address with a backslash, a blank or a $ whole. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1745" aria-label="Details: mentat doctor --database knows you when Windows uses a company cloud account">Details</a></li>
+<li><b>Charts over time also draw dates after the year 9999 and before the year 1.</b>  <a class="more" href="https://github.com/mentat-hq/mentat/pull/1744" aria-label="Details: Charts over time also draw dates after the year 9999 and before the year 1">Details</a></li>
+<li><b>A JMP script that runs a text of its own no longer leaves an outdated query behind.</b> mentat asks what such a text does where the script doesn&#x27;t show it. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1744" aria-label="Details: A JMP script that runs a text of its own no longer leaves an outdated query behind">Details</a></li>
+<li><b>Errors during install, setup and downloads say what to do next.</b>  <a class="more" href="https://github.com/mentat-hq/mentat/pull/1741" aria-label="Details: Errors during install, setup and downloads say what to do next">Details</a></li>
+<li><b>Reading SQL Server with your Windows sign-in stops cleanly and says what went wrong.</b> <ul><li>Stop now also works while Windows is still signing in.</li><li><code>mentat doctor --database</code> says no when another database answers than the one you named.</li><li>Two ODBC sources whose names differ only in spaces are no longer mixed up.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1724" aria-label="Details: Reading SQL Server with your Windows sign-in stops cleanly and says what went wrong">Details</a></li>
+<li><b>Answers about data files show their stars and lists as meant.</b> A star after a p value stays a star instead of turning the text italic, and pairs that differ stand under their own line.<ul><li>Numbers in tables no longer break in the middle.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1719" aria-label="Details: Answers about data files show their stars and lists as meant">Details</a></li>
+<li><b>Scatter plots in a terminal without colors or in a narrow window.</b> Without colors, crowded squares no longer look half empty. In a narrow window, points that share a square are added up. <a class="more" href="https://github.com/mentat-hq/mentat/pull/1712" aria-label="Details: Scatter plots in a terminal without colors or in a narrow window">Details</a></li>
+</ul></div>
+<div><h3>Good to know</h3><ul>
+<li><b>The command mentat offline is gone.</b> Its name promised to keep mentat off the internet, but it only stopped mentat&#x27;s own downloads and its check for updates.<ul><li>If you had it on, the check for updates stays off, and mentat says so once.</li><li>mentat can download its engine and its model again when one is missing.</li><li>A download that fails now names the folder to copy from another computer.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1776" aria-label="Details: The command mentat offline is gone">Details</a></li>
+<li><b>mentat no longer has qwen3:8b, qwen3-coder:30b, ornith:9b and nemotron-nano-9b-v2.</b> If one of them was your model, mentat now uses the one that fits your computer.<ul><li>Their files stay on your disk until you delete them: run <code>mentat models</code> to see them.</li></ul> <a class="more" href="https://github.com/mentat-hq/mentat/pull/1772" aria-label="Details: mentat no longer has qwen3:8b, qwen3-coder:30b, ornith:9b and nemotron-nano-9b-v2">Details</a></li>
+<li><b>mentat asks only the Snowflake databases that you signed in to.</b> A command that mentat runs uses a Snowflake database only after you signed in there yourself, in a terminal outside mentat.<ul><li>Sign in with <code>mentat run FILE.mentat</code>. Only you can choose another user, role or key file.</li><li>mentat&#x27;s own terminal counts as mentat, so run the file in your own terminal.</li><li>A query that names another database, as in DB.SCHEMA.TABLE, runs there too, unless you signed in to both the same way.</li></ul> </li>
+</ul></div>
+</div></section>
+</main>
+<footer><p><a href="https://github.com/mentat-hq/mentat/releases/tag/v0.2.1512">Every change, on GitHub</a></p></footer>
+</body>
+</html>
