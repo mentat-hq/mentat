@@ -5,6 +5,7 @@ file for that chat. Allowed commands are kept with the other approvals, in acces
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -119,9 +120,10 @@ def left_model() -> str:
         old = _read(path()).get("model") if os.environ.get("MENTAT_SETTINGS") != "off" else ""
         if not _dropped(old):
             return ""
-        save({"model": None})
-    except (OSError, ValueError):  # load() leaves it out all the same
+    except (OSError, ValueError):
         return ""
+    with contextlib.suppress(OSError, ValueError):  # a file that can't be written: load() leaves it out all the same
+        save({"model": None})
     from . import engine, hardware
     size = next((f" To delete its files ({m['bytes'] / 1e9:.1f} GB), run: mentat engine remove {old}" for m in engine.unused() if m["name"] == old), "")
     return f"mentat no longer has {old}, so your model is now {hardware.detect().model}, its pick for this computer.{size}"
@@ -169,6 +171,8 @@ def _parse(s: Setting, text: str):
         return int(text)
     if s.choices and text not in s.choices:
         raise ValueError(f"{s.key} is one of: {', '.join(s.choices)}")
+    if s.key == "model" and _dropped(text):
+        raise ValueError(f"mentat no longer has {text}")
     return text
 
 

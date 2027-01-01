@@ -184,4 +184,5 @@ def test_a_saved_model_that_mentat_dropped_gives_way_to_its_pick_and_is_said_onc
     assert "no longer has ornith:9b" in line and "gemma4:12b" in line and line.endswith("mentat engine remove ornith:9b")
     assert settings.left_model() == "" and json.loads(settings.path().read_text()) == {"theme": "light"}
     settings.save({"model": "qwen3.5:4b"})
+    assert "no longer has ornith:9b" in _config("model", "ornith:9b")
     assert settings.left_model() == "" and settings.load()["model"] == "qwen3.5:4b"

@@ -279,7 +279,7 @@ def test_files_of_a_dropped_model_can_only_be_deleted(home, monkeypatch, capsys)
     (folder / "sha256.json").write_text('{"w.gguf": "1"}')
     assert "ornith:9b" not in llm.local_models() and [m["name"] for m in engine.unused()] == ["ornith:9b"]
     monkeypatch.setattr(cli.settings, "save", lambda changes: pytest.fail("mentat can't run it"))
-    assert cli.main(["use", "ornith:9b"]) == 1 and "no Docker Hub copy" in capsys.readouterr().out
+    assert cli.main(["use", "ornith:9b"]) == 1 and "no longer has ornith:9b" in capsys.readouterr().out
     assert cli.main(["models"]) == 0 and "No longer used" in (said := capsys.readouterr().out) and "ornith:9b  0.0 GB" in said
     assert cli.main(["engine", "remove", "ornith:9b"]) == 0 and not folder.exists() and engine.unused() == []
 

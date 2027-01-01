@@ -73,7 +73,8 @@ def test_a_dropped_model_is_said_and_its_files_can_go(host, monkeypatch):  # noq
     gone = []
     monkeypatch.setattr(engine, "remove", lambda name: gone.append(name) or f"removed {name}")
     host.engine.look_after()
-    assert notices(host, "model left")[-1]["text"] == "mentat no longer has ornith:9b"
+    left = notices(host, "model left")[-1]
+    assert left["text"] == "mentat no longer has ornith:9b" and left["level"] == "warn"  # it stays until closed
     assert answer(host, "engine_models", {"type": "engine_models"})["models"][-1] == {"name": "ornith:9b", "size": "5.6 GB"}
     answer(host, "engine_models", {"type": "engine", "act": "remove", "name": "ornith:9b"})
     assert gone == ["ornith:9b"]

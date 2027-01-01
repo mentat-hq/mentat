@@ -19,7 +19,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, trace, undostore, updates, windows
+from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, sources, trace, undostore, updates, windows
 from .erg import duck
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect, detect_os
@@ -88,6 +88,9 @@ def cmd_use(args: argparse.Namespace) -> int:
     """Download a model if needed and save it as your model, for the terminal and the page."""
     r = Runner(dry_run=args.dry_run)
     model = args.model
+    if model in sources.dropped():
+        bad(f"mentat no longer has {model}. `mentat models` lists the ones it has")
+        return 1
     try:
         r.dry_run or settings.may_change()
     except ValueError as e:
@@ -143,7 +146,7 @@ def download_model(r: Runner, model: str) -> str | None:
 
 def mentat_defaults(m: Machine | None = None) -> set[str]:
     """mentat's own default for this machine: its tier's model.
-    Only it installs without asking (#437). Anything else (another tier's 30B model, a name typed
+    Only it installs without asking (#437). Anything else (another tier's bigger model, a name typed
     into Settings, a typo) asks first: a Download button on the page, `mentat use NAME` in a terminal."""
     m = m or detect()
     return {pick_tier(m.vram_gb).model}

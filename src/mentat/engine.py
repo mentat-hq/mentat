@@ -322,7 +322,9 @@ def models() -> list[dict]:
 
 def unused() -> list[dict]:
     """What is still on disk of models that mentat no longer has: {"name", "bytes"}. Only remove() knows them."""
-    return [{"name": n, "bytes": sum(f.stat().st_size for f in found.values())} for n in sources.dropped() if (found := files(n))]
+    here = [m["name"] for m in models()]  # a server started by hand can still have one
+    return [{"name": n, "bytes": sum(f.stat().st_size for f in found.values())} for n in sources.dropped()
+            if (found := files(n)) and n not in here]
 
 
 def checksums(model: str) -> dict[str, str]:

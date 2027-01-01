@@ -121,7 +121,7 @@ class Engine:
         if os.environ.get("MENTAT_LLAMACPP_API"):
             return
         if line := settings.left_model():
-            self.host.notice("model left", "info", line)
+            self.host.notice("model left", "warn", line)  # an info line goes by itself, and this is said once
         from .cli import ensure_defaults
         said: list[dict] = []
         ensure_defaults(Runner(), check_only=True, emit=said.append)
