@@ -366,7 +366,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
       <div class="ch-top"><div><h2 aria-live="polite"><Say text={title()} /></h2><p><Say text={about()} /></p></div>
         <span class={["cb-wait", { on: slow() }]} role="status" aria-label={slow() ? "Counting" : ""} />
         <button type="button" class="fv-btn cb-undo" data-tip="Undo (Ctrl+Z)" aria-label="Undo" aria-disabled={past().length ? "false" : "true"} onClick={undo}><FileIcon name="undo" /></button>
-        <FitSwitch its={answer()} set={(fit) => commit({ ...s(), fit })} />
+        <FitSwitch always its={answer()} set={(fit) => commit({ ...s(), fit })} />
         <button type="button" class="fv-btn ch-dots" data-tip={dots() ? "Single readings" : "Single readings: needs a trend"} aria-label="Single readings" aria-disabled={dots() ? "false" : "true"} aria-pressed={dots() && s().dots ? "true" : "false"} onClick={() => { if (dots()) commit({ ...s(), dots: !s().dots }); }}><FileIcon name="dots" /></button>
         <button type="button" class="fv-btn ch-pen" data-tip="Back to the chat (Esc)" aria-label="Back to the chat" aria-pressed="true" onClick={back}><FileIcon name="pen" /></button></div>
       <div class="ch-legend"><div class="cb-lead"><For each={key().names}>{([n, tone]) => <span><i class={tone} />{n}</span>}</For><Slot of="group" /></div><Slot of="split" /><em>{key().more.join(", ")}</em><sift.Chips /></div>

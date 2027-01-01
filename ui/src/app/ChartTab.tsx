@@ -12,7 +12,7 @@ import { Builder, forgetDraft, forgetDrafts, hasDraft } from "./Builder";
 import { FileIcon } from "./fileicons";
 import { ask, post } from "./host";
 import { many } from "./Many";
-import { FitSwitch } from "./FitSwitch";
+import { fitOf, FitSwitch } from "./FitSwitch";
 import { Plot } from "./Plot";
 import { chartKey } from "./Tabs";
 
@@ -22,7 +22,7 @@ export const forget = (key: string, good = false): void => { kept.delete(key); f
 export const forgetAll = (): void => { kept = new Map(); forgetDrafts(); };
 
 /** Which fit the person has switched to, as long as its tab is open. */
-const refitted = (its: Its): string | undefined => (its.split?.tiles[0] ?? its).scatter?.fit?.kind;
+const refitted = (its: Its): string | undefined => fitOf(its)?.kind;
 
 /** A chart without a kind is a new one of its file: it begins in the builder, and ends with it. */
 export function ChartTab(p: { chart: Chart; id: string; end: () => void }): JSX.Element {
