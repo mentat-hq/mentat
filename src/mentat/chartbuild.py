@@ -34,8 +34,8 @@ def start(ui, agent, conductor, msg: dict) -> None:
     threading.Thread(target=answer, args=(ui, agent, conductor, msg, *more), daemon=True).start()
 
 
-ASKS = {"chart_build": ("chart_built", lambda p, msg, home, stopped: built(p, msg, home, stopped)), "chart_filter": ("chart_counts", lambda p, msg, home, stopped: chartfilter.counted(p, msg, home, stopped)),
-        "chart_file": ("chart_columns", lambda p, msg, home, stopped: file(p, home))}
+ASKS = {"chart_build": ({"type": "chart_built"}, lambda p, msg, home, stopped: built(p, msg, home, stopped)), "chart_file": ({"type": "chart_columns"}, lambda p, msg, home, stopped: file(p, home)),
+        "chart_filter": ({"type": "chart_counts"}, lambda p, msg, home, stopped: chartfilter.counted(p, msg, home, stopped))}
 
 
 def message(ui, agent, conductor, msg: dict, mine: object) -> None:
@@ -55,7 +55,7 @@ def message(ui, agent, conductor, msg: dict, mine: object) -> None:
         said["why"] = f"This chart couldn't be drawn ({type(e).__name__})."
     if stopped():
         said = {"dropped": True}
-    ui.emit({"type": ASKS[kind][0], "id": msg.get("id"), **said})
+    ui.emit({**ASKS[kind][0], "id": msg.get("id"), **said})
 
 
 def file(path: Path, home: Path | None = None) -> dict:
