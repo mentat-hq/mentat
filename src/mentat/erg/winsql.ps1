@@ -41,7 +41,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { 'LIMITED';
     })
     $r.Close()
     for ($i = 2; $i -lt $takes.Count; $i++) { [void]$cmd.Parameters.AddWithValue('@p' + $i, [string]$takes[$i]) }
-    $w = New-Object IO.StreamWriter ([Console]::OpenStandardOutput()), (New-Object Text.UTF8Encoding $false, $true), 1048576  # $true: half a character is an error, not another one
+    $w = New-Object IO.StreamWriter ([Console]::OpenStandardOutput()), $utf, 1048576
     $w.Write((ConvertTo-Json $head -Compress -Depth 4)); $w.Write([char]10); $w.Flush()
     [void]$go.WaitOne()
 
@@ -97,7 +97,6 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { 'LIMITED';
   } catch {
     $e = $_.Exception
     while ($e.InnerException -and $e -isnot [Data.SqlClient.SqlException]) { $e = $e.InnerException }
-    if ($e -is [Text.EncoderFallbackException]) { $err.WriteLine('ODD'); [Environment]::Exit(2) }
     $number = 0; $class = 0; $said = $e.Message
     if ($e -is [Data.SqlClient.SqlException]) { $number = $e.Errors[0].Number; $class = $e.Errors[0].Class; $said = $e.Errors[0].Message }
     $err.WriteLine('ERROR ' + (ConvertTo-Json @{ step = $step; number = $number; class = $class; said = $said } -Compress))

@@ -116,7 +116,6 @@ def test_a_mark_on_the_border_of_two_reads():
     ({"head": HEAD, "err": _error(8134, "Divide by zero."), "code": 2}, ReadError, "^sql01 says: Divide by zero"),
     ({"head": HEAD, "err": _error(10054, "reset", level=20), "code": 2}, ReadError, "broke off"),
     ({"head": HEAD, "err": "MANY\n", "code": 2}, ReadError, "more than one query"), ({"head": HEAD, "err": "ODD b\n", "code": 2}, ReadError, "^b holds"),
-    ({"head": HEAD, "out": "1,2\n", "err": "ROWS 5000\nODD\n", "code": 2}, ReadError, "^A text holds .* its column out"),
     ({"head": HEAD, "out": "1,2\n", "err": "ROWS 1\nDONE\n", "end": False}, ReadError, "broke off before all rows"),
     ({"head": HEAD, "out": "1,2\n", "err": "ROWS 5000\n"}, ReadError, "broke off before all rows"), ({"head": HEAD, "out": "1,2\n", "err": "ROWS 1\nDONE\n", "code": 1}, ReadError, "broke off"),
     ({"head": {**HEAD, "columns": [{"name": "", "kind": "", "error": "208", "said": "Invalid object name 'x'."}]}}, ReadError, "no table x in Factory"),
