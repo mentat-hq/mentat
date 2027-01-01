@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2027-01-01 14:43 UTC: 1644 finished runs, 105 failed jobs, 20 flakes (a commit that failed and also passed).
+Last 7 days, updated 2027-01-01 14:58 UTC: 1641 finished runs, 105 failed jobs, 21 flakes (a commit that failed and also passed).
 
 Failed in the merge queue and passed on a second try. Each needs an issue and a repair within 48 hours (docs/merge-queue.md):
 
@@ -32,3 +32,4 @@ Failed in the merge queue and passed on a second try. Each needs an issue and a 
 | 1 | `python-and-syntax (3/3) ` | `Python tests (part 3/3) ` | test-fail | `FAILED tests/test_erg_jsl.py::test_no_script_hangs_or_crashes_it[long9] - assert (221.449935477 - 209.597253341) < 10 ` | [52909688746](https://github.com/mentat-hq/mentat/actions/runs/52909688746) |
 | 1 | `python-and-syntax (2/3) ` | `Python tests (part 2/3) ` | test-fail | `FAILED tests/test_runcommits.py::test_a_case_only_rename_goes_back_and_comes_again_on_a_case_insensitive_disk - Assertio ` | [53012564517](https://github.com/mentat-hq/mentat/actions/runs/53012564517) |
 | 1 | `uicheck (2) ` | `UI self-test (uicheck shard 2/4) ` | test-fail | `FAIL message-back-in-box (light) ` | [53065696654](https://github.com/mentat-hq/mentat/actions/runs/53065696654) |
+| 1 | `uicheck (2) ` | `UI self-test (uicheck shard 2/4) ` | test-fail | `FAIL chart-tab (light, 1440x900) ` | [53152871682](https://github.com/mentat-hq/mentat/actions/runs/53152871682) |
