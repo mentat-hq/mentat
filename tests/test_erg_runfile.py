@@ -10,7 +10,7 @@ import sys
 import pytest
 
 from mentat import cli
-from mentat.erg import data, duck, fetched, run, snowflake
+from mentat.erg import data, duck, fetched, jslfile, run, snowflake
 from mentat.erg.readonly import ReadError
 from mentat.erg.snowonly import bind
 from mentat.erg.sqlserver import Table
@@ -218,7 +218,26 @@ def test_a_file_that_is_missing_or_names_two_databases(server, tmp_path, capsys)
     two["tables"]["s"] = json.loads(json.dumps(two["tables"]["r"])) | {"from": {"database": "snowflake/other/fab", "sql": ["SELECT made, tool, nm FROM r"]}}
     (tmp_path / "two.mentat").write_text(json.dumps(two))
     assert cli.main(["run", str(tmp_path / "two.mentat"), "--user", "QC"]) == 2
-    assert "reads 2 databases" in capsys.readouterr().err and not server.asked
+    assert "2 databases that --user could be for" in capsys.readouterr().err and not server.asked
+    assert cli.main(["run", str(tmp_path / "two.mentat")]) == 2 and "run this in a terminal" in capsys.readouterr().err
+    assert cli.main(["run", str(tmp_path / "two.mentat"), "--role", "READER"]) == 2 and "Give it with a file that reads only that one" in capsys.readouterr().err
+    assert cli.main(["run", str(tmp_path / "t.mentat"), "--windows"]) == 2 and "--windows is for a SQL Server, and this file reads none" in capsys.readouterr().err
+
+
+def test_a_terminal_asks_for_the_user_name(server, tmp_path, monkeypatch, capsys):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    def go(typed, *words):
+        monkeypatch.setattr(sys, "stdin", Terminal(typed))
+        monkeypatch.setattr(sys, "stderr", screen := Terminal())
+        return cli.main(["run", str(tmp_path / "t.mentat"), *words]), screen.getvalue()
+    code, said = go("\n", "--role", "READER")
+    assert code == 2 and "FROM r" in said and "didn't say who" in said and not server.asked
+    assert go("n\n")[0] == go("Yes\n")[0] == 2 and not server.asked  # an answer to another question is no name
+    assert go(" QC \n", "--role", "READER")[0] == 0 and server.asked[-1][1] == snowflake.Login("QC", role="READER")
+    assert go("", "--again")[0] == 0 and server.asked[-1][1].user == "QC"
 
 
 def test_the_page_opens_once_and_only_in_a_terminal(server, tmp_path, monkeypatch):
@@ -268,3 +287,29 @@ def test_kept_rows_tell_input_types_apart(tmp_path, duckdb, monkeypatch):
     again = runner.go(f_date)
     assert not out_text.wrong and out_text.tables["r"].columns["v"].kind == "category"
     assert not out_date.wrong and out_date.tables["r"].columns["v"].kind == "time" and len(asked) == 2 and again.tables["r"].read == out_date.tables["r"].read
+
+
+LOTS = """a = New Window( "Tools", <<Modal, Text Box( "Tool IDs" ), b = Text Edit Box( "A" ), Button Box( "OK" ) );
+q = "SELECT made AS MADE, tool AS TOOL, nm AS NM FROM r WHERE tool IN (#)";
+Substitute Into( q, "#", "'" || Concat Items( Words( b << Get Text, "," ), "','" ) || "'" );
+dt = Open Database( "Driver=SnowflakeDSIIDriver;Server=acme-plant1.snowflakecomputing.com;Database=fab", q, "R" );
+dt << Oneway( Y( :NM ), X( :TOOL ) );"""
+
+
+def test_a_converted_script_takes_a_list_of_values(server, go):
+    made = jslfile.convert(LOTS, "a.jsl")
+    assert made.file["mentat"] == 4 and made.file["inputs"] == [{"name": "tool_ids", "ask": "Tool IDs", "type": "list", "start": ["A"]}] and not made.left_out + made.open
+    for given, tools in ((None, "A"), ("A, B", "AB"), ("B,x' OR 1=1 --", "B")):
+        out = go(made.file, given and {"tool_ids": given})
+        mine = [nm for _, tool, nm in ROWS if tool in tools]
+        t = out.tables["r"]
+        assert not out.wrong and duck.query(f"SELECT count(*) n, avg(nm) m FROM {t.rows_sql}", t.files)[0] == [{"n": len(mine), "m": pytest.approx(statistics.mean(mine))}]
+    assert server.asked[1][2].endswith("tool IN (?, ?)") and [v for _, v in server.asked[2][3]] == ["B", "x' OR 1=1 --"]
+
+
+def test_two_lists_with_the_same_values_split_otherwise_are_two_queries(server, go):
+    f = json.loads(json.dumps(FILE))
+    f["mentat"], f["inputs"] = 4, [*f["inputs"], *({"name": n, "ask": n, "type": "list", "start": ["A"]} for n in ("tools", "others"))]
+    f["tables"]["r"]["from"]["sql"].append("AND (tool IN ({tools}) OR tool NOT IN ({others}))")
+    one, two = go(f, {"tools": "A,B", "others": "C"}), go(f, {"tools": "A", "others": "B,C"})
+    assert not one.wrong and not two.wrong and len(server.asked) == 2

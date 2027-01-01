@@ -633,6 +633,21 @@ def test_links_open_in_the_usual_browser(pc, monkeypatch):
     assert pc.log("xdg-open") == [["https://x.example/?b=1#d"]]
 
 
+def test_links_with_another_site_before_at_are_refused(pc):
+    pc.fake("xdg-open", LOG)
+    for bad in ("https://github.com@evil.example/login", "https://user:pass@evil.example/", "https://@evil.example/", "https://github.com\\@evil.example/x", "https:///github.com@evil.example/login"):
+        with pytest.raises(ValueError, match="@"):
+            starter.open_link(bad)
+    assert pc.log("xdg-open") == []
+    good = ["https://github.com/@me/repo", "https://x.example/path?email=a@b.example#c@d"]
+    for n, url in enumerate(good, 1):
+        starter.open_link(url)
+        end = time.monotonic() + 10
+        while len(pc.log("xdg-open")) < n and time.monotonic() < end:
+            time.sleep(0.02)
+    assert pc.log("xdg-open") == [[u] for u in good]
+
+
 def test_windows_opens_only_web_links(pc, monkeypatch):
     monkeypatch.setattr(starter, "detect_os", lambda: "wsl")
     pc.fake("powershell.exe", POWERSHELL)

@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import re
 
+from . import readonly
+from .formula import MARK
 from .jsl import Node, Script, key
-from .jslbase import DAY, FILE, LOOK, Col, Day, Gap, In, No, Only, Reader, Tab, Text, _join, file_name, slug
+from .jslbase import DAY, FILE, LOOK, Col, Day, Gap, In, No, Only, Reader, Several, Tab, Text, _join, file_name, slug
 
 STATS = {"mean": "mean", "median": "median", "min": "min", "max": "max", "sum": "sum", "stddev": "sd"}
 OPENS = {"open", "opendatabase", "executesql", "newsqlquery", "newtable", "summary", "split", "join", "stack", "transpose", "subset", "sort", "concatenate", "tabulate",
@@ -14,13 +16,59 @@ HARMLESS = OPENS - {"concatenate", "sort"} | {"newcolumn", "newscript", "setname
                                               "label", "color", "marker", "markers", "colors", "setlabelcolumns", "columnname", "ncols", "nrows", "print", "movedselectedcolumns", "runscript"}
 JOIN_WORDS = {"with", "select", "selectwith", "bymatchingcolumns", "includenonmatches", "dropmultiples", "preservemaintableorder", "outputtable", "outputtablename",
               "mergesamenamecolumns", "copyformula", "suppressformulaevaluation", "invisible", "private", "matchflag"}
-OUTPUT = {"outputtable", "outputtablename", "linktooriginaldatatable", "linked", "invisible", "private"}  # options that change nothing in the new table
+OUTPUT = {"outputtable", "outputtablename", "datatablename", "linktooriginaldatatable", "linked", "invisible", "private"}  # options that change nothing in the new table
 FILTERS = {"datafilter", "localdatafilter", "addfilter", "match", "where"}  # messages that can choose the rows of a filter
 
 
 def _counts(node: Node) -> bool:
     """Whether it makes a column the frequency or weight of all that comes later."""
     return node.calls("preselectrole", "setpreselectrole") and any(p.key not in ("x", "y", "norole") for p in node.parts)
+
+
+def _some(node: Node) -> bool:
+    return node.kind == "text" and node.said != ""
+
+
+def _named(item: list[str]) -> tuple[str, list[str]]:
+    """The name that a part of SELECT gives its column, and what stands before it. No name if that isn't plain."""
+    word = [bool(re.match(r"[^\W\d]", w)) for w in item]
+    if len(item) > 2 and item[-2].lower() == "as":
+        return item[-1], item[:-2]
+    if word in ([True], [True, False, True]) and item[1:2] in ([], ["."]):
+        return item[-1], item
+    if word in ([True, True], [True, False, True, True]) and (len(item) == 2 or item[1] == "."):
+        return item[-1], item[:-1]
+    return "", item
+
+
+def ordered(sql: str) -> str:
+    """The one column of a query's result that its last ORDER BY names, or "" if there are more or it isn't sure."""
+    text = MARK.sub(lambda m: f"@{m[1]} ", sql).replace("{?}", "0")
+    try:
+        found = [(word, text[start:end].strip('"[]')) for start, end, word in readonly.pieces(text)]
+    except readonly.ReadError:
+        return ""
+    items, path, part, depth = [[]], [], "", 0
+    for word, said in found:
+        depth += (word == "(") - (word == ")")
+        if depth > (word == "(") or word == ")":
+            continue
+        if word in ("union", "intersect", "except", "minus", "limit", "offset", "fetch", "for", "option", "top"):
+            return ""  # other rows, or not in this order
+        if word in ("select", "from", "order"):
+            part, items = word, [[]] if word == "select" else items
+        elif part == "select" and word == ",":
+            items.append([])
+        elif part == "select" and word != "distinct":
+            items[-1].append(said)
+        elif part == "order" and word not in ("by", "asc", "desc", ";"):
+            path.append(said)
+    if not _named(path)[0] or len(path) not in (1, 3):
+        return ""
+    low, each = [w.lower() for w in path], [(name, [w.lower() for w in of]) for name, of in map(_named, items)]
+    fits = [name for name, _ in each if len(low) == 1 and name.lower() == low[0]] or [
+        name for name, of in each if name and (of == low or of[-1:] == low[-1:] and {len(of), len(low)} == {1, 3})]
+    return fits[0] if len(fits) == 1 else path[-1] if not fits and any(i[-1:] == ["*"] for i in items) else ""
 
 
 class Steps(Reader):
@@ -37,6 +85,9 @@ class Steps(Reader):
         self.joined: dict[tuple[str, str], list[str]] = {}  # a column that puts groups together, and those groups
         self.pairs: dict[tuple[str, str], tuple[str, str]] = {}  # by question and table, two columns that may be times
         self.told_of: dict[int, bool] = {}  # rows of a filter that a question is about already
+        self.sorts: dict[str, tuple[str, int]] = {}  # by table, the one column that its rows were sorted by, and how many steps came before that
+        self.new: set[tuple[int, str]] = set()  # the table and name of the columns that New Column made
+        self.twins: dict[tuple[str, str], tuple[str, str]] = {}  # by table: two columns whose names differ only in spaces, the script's own and the other
         self.gone: set[tuple[str, str]] = set()  # a table and a name that a column of it had before Set Name
         self.spoiled: set[tuple[str, str]] = set()  # a table and a column, or "": the script changed them in a way that wasn't read
 
@@ -201,14 +252,39 @@ class Steps(Reader):
                     self.leave(f"Which lines of {file or 'the file'} count? The script says: {self.script.source(q, 60)}.", ask=True)
         return tab
 
+    def _call_filesindirectory(self, node: Node, parts: list[Node]) -> object:
+        return Gap(self.script.source(node, 80))  # to look at a folder changes nothing. What uses the list can't be told
+
     def _call_pickfile(self, node: Node, parts: list[Node]) -> object:
         return FILE
 
     # ---- columns ----
+    def key(self, name: str, table: str) -> str:
+        """The name as JMP finds the column: the one that is written just so, or else the only one that is the same without spaces."""
+        k, said, pairs, left = key(name), name.strip().lower(), set(), [table]
+        while left:  # a table made from another has its columns
+            t = self.found.tables[at := left.pop()]
+            if pair := self.twins.get((at, k)):
+                pairs.add(pair)
+            left += [n for n in (t["from"].get("table"), *(s.get("with") for s in t.get("steps", []))) if n]
+        if not pairs:
+            return k
+        if len(pairs) > 1 or said not in next(iter(pairs)):
+            raise No(f"it isn't sure which column {name} means")
+        return f"{k}\0{said}"
+
+    def _twin(self, col: Col, node: Node) -> None:
+        """A formula can't take its own column, so a name in it that differs from that one only in spaces is another column."""
+        own, k = col.name.strip().lower(), key(col.name)
+        said = {n.said.strip().lower() for n in node.all() if n.kind == "column" and key(n.said) == k}
+        if len(said) == 1 and own not in said and self.key(col.name, col.tab.name) == k:
+            self.away(col.tab, rows=False)  # a table made from this one before has only the other
+            self.put(self.twins, (col.tab.name, k), (own, said.pop()))
+
     def col(self, tab: Tab | str, name: str) -> str:
         """The column's name here. A table that comes from a file or a query gets it in `expect`."""
         table = tab if isinstance(tab, str) else tab.name
-        cols, k, t = self.cols[table], key(name), self.found.tables[table]
+        cols, k, t = self.cols[table], self.key(name, table), self.found.tables[table]
         if k in cols:
             return cols[k]
         if table in self.closed:
@@ -216,8 +292,8 @@ class Steps(Reader):
         short = ""
         joins = [s for s in t.get("steps", []) if s["step"] == "join"]
         for s in joins:
-            if k in self.cols[s["with"]] and not ("table" in t["from"] and k in self.cols[t["from"]["table"]]):
-                want = self.cols[s["with"]][k]
+            if (theirs := self.key(name, s["with"])) in self.cols[s["with"]] and not ("table" in t["from"] and self.key(name, t["from"]["table"]) in self.cols[t["from"]["table"]]):
+                want = self.cols[s["with"]][theirs]
                 if want in self._taken(table):
                     raise No(f"two joined tables have a column {name}")
                 short = want
@@ -237,8 +313,8 @@ class Steps(Reader):
                 raise No(f"the column {name} gets its values in a way that wasn't read")
             short = slug(name, cols.values(), "column")
             self.put(t.setdefault("expect", {}), short, {"column": name} if short != name else {})
-            if k in self.told:
-                self.put(self.kinds, (table, short), self.told[k])
+            if key(name) in self.told:
+                self.put(self.kinds, (table, short), self.told[key(name)])
         self.put(cols, k, short)
         return short
 
@@ -266,9 +342,9 @@ class Steps(Reader):
     def made(self, tab: Tab, name: str, kind: str = "") -> str:
         """A new column of a step."""
         cols = self.cols[tab.name]
-        if key(name) in cols:
+        if self.key(name, tab.name) in cols:
             raise No(f"the script writes over the column {name}")
-        self.put(cols, key(name), short := slug(name, cols.values(), "column"))
+        self.put(cols, self.key(name, tab.name), short := slug(name, cols.values(), "column"))
         if short != name:
             self.put(self.found.tables[tab.name].setdefault("labels", {}), short, name)
         if kind:
@@ -286,11 +362,12 @@ class Steps(Reader):
     def away(self, tab: Tab, rows: bool = True) -> None:
         """Before rows or a column's name change: what already hangs on the table keeps it as it was, and the script goes on with a new one."""
         if tab.name in self.used:
-            old = tab.name
+            old, by = tab.name, self.rows_by(tab)
             self.undo.append(lambda: setattr(tab, "name", old))
             tab.name = slug(old, self.found.tables)
             self.put(self.found.tables, tab.name, {"from": {"table": old}})
             self.put(self.cols, tab.name, dict(self.cols[old]))
+            self.put(self.sorts, tab.name, (by, 0))
             self.kinds |= {(tab.name, c): kind for (t, c), kind in self.kinds.items() if t == old}
             self.spoiled |= {(tab.name, c) for t, c in self.spoiled if t == old}
             self.gone |= {(tab.name, c) for t, c in self.gone if t == old}
@@ -313,6 +390,7 @@ class Steps(Reader):
             self.whole(tab)
         self.hang(tab.name)
         new = self._table(title or f"{tab.name} {how}", {"table": tab.name})
+        self.put(self.sorts, new.name, (self.rows_by(tab), 0))  # as they are now: a later sort of the one doesn't move the other
         self.spoiled |= {(new.name, c) for t, c in self.spoiled if t == tab.name}
         return new
 
@@ -341,25 +419,31 @@ class Steps(Reader):
         name = self.plain(parts[0]) if parts else ""
         if not name:
             raise No("the new column has no name")
-        if key(name) in self.cols[tab.name]:
+        if had := self.cols[tab.name].get(self.key(name, tab.name)):
+            t = self.found.tables[tab.name]
+            if name.strip().lower() != (t.get("expect", {}).get(had, {}).get("column") or t.get("labels", {}).get(had, had)).strip().lower():
+                self.spoiled.add((tab.name, key(name)))  # which of the two a name means from here on isn't sure
             raise No(f"the script writes over the column {name}")
         made = Col(tab, name)
         if any(_counts(p) for p in parts[1:]):
             raise No("mentat can't count rows by the numbers of a column")
+        self.blank.add(key(name))
+        self.new.add((id(tab), key(name)))
         for p in parts[1:]:
             if p.calls("formula", "setformula", "seteachvalue") and p.parts:
                 self._formula(made, p.parts[0])
             elif p.calls("setvalues", "values"):
                 raise No("the script writes the values itself")
-        self.blank.add(key(name))
         for p in parts[1:]:
-            if key(name) in self.cols[tab.name]:
+            if self.key(name, tab.name) in self.cols[tab.name]:
                 self._kind(tab, name, p)
         return made
 
     def _formula(self, col: Col, node: Node) -> None:
-        if key(col.name) in self.cols[col.tab.name]:
+        if self.key(col.name, col.tab.name) in self.cols[col.tab.name]:
             raise No(f"the script writes over the column {col.name}")
+        if (id(col.tab), key(col.name)) in self.new:  # else a formula may set the values of a column that the table has already
+            self._twin(col, node)
         said = self.formula(col.tab, node)
         self.step(col.tab, {"step": "add", "column": self.made(col.tab, col.name, self._formula_kind(col.tab, node)), "as": said})
 
@@ -391,6 +475,8 @@ class Steps(Reader):
     # ---- texts and tests ----
     def _call_concatitems(self, node: Node, parts: list[Node]) -> object:
         between = self.value(parts[1]) if len(parts) == 2 else " "
+        if parts and parts[0].kind in ("name", "call") and isinstance(several := self.value(parts[0]), Several) and several.between is None and isinstance(between, str):
+            return Several(several.asked, between)
         if not parts or parts[0].kind != "list" or not isinstance(between, str):
             raise No("mentat can't work this out without running the script")
         out = []
@@ -421,6 +507,7 @@ class Steps(Reader):
         """In the mentat file's own small language."""
         said, parts, no = node.said, node.parts, No(f"a formula in mentat has nothing for {self.script.source(node, 60)}")
         go = lambda n, r=0: self.formula(tab, n, r)
+        test = lambda n, r=0: go(n, r) if not self._finds(n) else f"({go(n)} > 0)" if r > 3 else f"{go(n)} > 0"  # a place that is found counts as true
         if node.kind == "number":
             return said
         if node.kind == "text":
@@ -442,10 +529,12 @@ class Steps(Reader):
             if len(parts) == 1:
                 if said not in "-!":
                     raise no
-                return f"-{go(parts[0], 6)}" if said == "-" else f"not {go(parts[0], 6)}"
+                return f"-{go(parts[0], 6)}" if said == "-" else f"not {test(parts[0], 6)}"
             if said == "^" and parts[1].kind == "number" and parts[1].said in ("2", "3"):
                 out = " * ".join([go(parts[0], 6)] * int(parts[1].said))
                 return f"({out})" if rank > 5 else out
+            if said == "^" and not any(p.kind == "sign" and p.said == "^" for p in parts):  # which of two comes first isn't sure
+                return f"power({', '.join(map(go, parts))})"
             if said == "||":
                 return f"join({', '.join(go(p.parts[0] if p.calls('char') and len(p.parts) == 1 else p) for p in parts)})"  # join takes numbers too
             word, own = {"|": ("or", 1), "&": ("and", 2), "==": ("=", 3), "!=": ("!=", 3), "<": ("<", 3), "<=": ("<=", 3), ">": (">", 3), ">=": (">=", 3),
@@ -455,7 +544,7 @@ class Steps(Reader):
             if said == "-" and self._times(tab, parts):
                 out = f"days({go(parts[0])}, {go(parts[1])}) * {DAY}"
                 return f"({out})" if rank > 5 else out
-            out = f" {word} ".join(go(p, own + (i > 0 or own == 3)) for i, p in enumerate(parts))
+            out = f" {word} ".join((test if own < 3 else go)(p, own + (i > 0 or own == 3)) for i, p in enumerate(parts))
             return f"({out})" if own < rank else out
         if node.kind != "call":
             raise no
@@ -463,7 +552,7 @@ class Steps(Reader):
         if name == "if" and n >= 3 and n % 2:
             out = go(parts[-1])
             for i in range(n - 3, -1, -2):
-                out = f"if({go(parts[i])}, {go(parts[i + 1])}, {out})"
+                out = f"if({test(parts[i])}, {go(parts[i + 1])}, {out})"
             return out
         if name == "match" and n >= 4 and n % 2 == 0:
             return f"match({', '.join(map(go, parts))})"
@@ -476,8 +565,23 @@ class Steps(Reader):
             if parts[0].kind == "column" and self.kinds.setdefault((tab.name, self.column(tab, parts[0])), "time") != "time":
                 raise no
             return f"{name}({go(parts[0])})"
+        if name in ("substr", "substring") and n == 2 and self._after_find(parts[1]):
+            return f"part({go(parts[0])}, {go(parts[1])}, length({go(parts[0])}))"
+        if name in ("substr", "substring") and n == 3 and not (parts[1].kind == "number" and float(parts[1].said) >= 1 or self._after_find(parts[1])) or name == "left" and n == 2 and parts[1].kind != "number":
+            raise no  # what JMP does before the first letter isn't known, nor with less than no letters
+        if name in ("substr", "substring") and n == 3 and not self._never_empty(parts[2]):
+            raise no
+        if name in ("substr", "substring") and n == 3 and parts[2].kind != "number":  # a count below 0 is the rest of the text
+            text, start, count = map(go, parts)
+            return f"if({count} < 0, part({text}, {start}, length({text})), part({text}, {start}, {count}))"
         if name in ("substr", "substring") and n == 3 or name == "left" and n == 2:
             return f"part({go(parts[0])}, {go(parts[1]) if n == 3 else 1}, {go(parts[-1])})"
+        if self._finds(node):
+            return f"find({go(parts[0])}, {go(parts[-1])})"
+        if name == "power" and n == 2:
+            return f"power({go(parts[0])}, {go(parts[1])})"
+        if name == "exp" and n == 1:
+            return f"exp({go(parts[0])})"
         if name == "char" and n == 1:
             return f"join({go(parts[0])}, '')"
         if name == "concat" and n > 1:
@@ -491,6 +595,19 @@ class Steps(Reader):
         if name in ("indays", "inhours", "inminutes") and n == 1:
             return f"{go(parts[0], 5)} * {({'indays': DAY, 'inhours': 3600, 'inminutes': 60}[name])}" if rank < 6 else f"({go(parts[0], 5)} * {({'indays': DAY, 'inhours': 3600, 'inminutes': 60}[name])})"
         raise no
+
+    def _finds(self, node: Node) -> bool:
+        """Contains( text, "y" ), or Munger( text, 0, "y" ), which looks for it from the start and is 0 without it."""
+        p = node.parts
+        return node.calls("contains") and len(p) == 2 and _some(p[1]) or node.calls("munger") and len(p) == 3 and p[1].kind == "number" and p[1].said in ("0", "1") and _some(p[2])
+
+    def _never_empty(self, node: Node) -> bool:
+        """A count of letters that is worked out from numbers, searches and lengths."""
+        return node.kind == "number" or self._finds(node) or node.calls("length") and len(node.parts) == 1 or node.kind == "sign" and node.said in ("+", "-") and all(map(self._never_empty, node.parts))
+
+    def _after_find(self, node: Node) -> bool:
+        """A place that a search gives, and at least one behind it: never before the first letter."""
+        return node.kind == "sign" and node.said == "+" and len(node.parts) == 2 and self._finds(node.parts[0]) and node.parts[1].kind == "number" and float(node.parts[1].said) >= 1
 
     def _times(self, tab: Tab, parts: list[Node]) -> bool:
         """Whether these are two times. JMP counts the seconds between them, and a number doesn't say that it is one."""
@@ -512,9 +629,8 @@ class Steps(Reader):
         if node.kind == "sign" and node.said == "&":
             return [w for p in node.parts for w in self.where(tab, p)]
         if node.kind == "sign" and node.said == "|":
-            each = [self.where(tab, p) for p in node.parts]
-            if all(len(w) == 1 and w[0][1] == "=" and w[0][0] == each[0][0][0] and isinstance(w[0][2], (str, int, float)) for w in each):
-                return [[each[0][0][0], "in", [w[0][2] for w in each]]]
+            if len(ways := self._ways(tab, node)) == 1:
+                return ways[0]
         elif node.kind == "sign" and node.said in ("==", "!=", "<", "<=", ">", ">="):
             a, b, op = *node.parts, node.said
             if a.kind != "column" and b.kind == "column":
@@ -528,6 +644,15 @@ class Steps(Reader):
                     return [[self.column(tab, a), "=" if op == "==" else op, value]]
         raise No("mentat has no such condition for rows")
 
+    def _ways(self, tab: Tab, node: Node) -> list[list]:
+        """The conditions of which any one is enough, each as where() gives it."""
+        if node.kind != "sign" or node.said != "|":
+            return [self.where(tab, node)]
+        each = [w for p in node.parts for w in self._ways(tab, p)]
+        if all(len(w) == 1 and w[0][1] in ("=", "in") and w[0][0] == each[0][0][0] for w in each) and not any(MARK.search(str(w[0][2])) for w in each):
+            return [[[each[0][0][0], "in", [v for w in each for v in (w[0][2] if w[0][1] == "in" else [w[0][2]])]]]]
+        return each
+
     # ---- messages ----
     def _table_newcolumn(self, tab: Tab, message: Node, parts: list[Node]) -> object:
         return self._new_column(tab, parts)
@@ -538,15 +663,36 @@ class Steps(Reader):
 
     def _table_sort(self, tab: Tab, message: Node, parts: list[Node]) -> object:
         self.leave(f"The order of the rows: {self.script.source(message, 80)}")
-        if any(p.calls("replacetable") or p.kind == "name" and p.key == "replacetable" for p in parts):
-            return tab
-        return self.derived(tab, self._output(parts), "sorted")
+        by = [c for p in parts if p.calls("by") for c in p.parts]
+        new = tab if any(p.calls("replacetable") or p.kind == "name" and p.key == "replacetable" for p in parts) else self.derived(tab, self._output(parts), "sorted")
+        self.put(self.sorts, new.name, (self._called(by[0]) if len(by) == 1 else "", len(self.found.tables[new.name].get("steps", []))))
+        return new
 
     def _table_sortbycolumn(self, tab: Tab, message: Node, parts: list[Node]) -> None:
+        self.put(self.sorts, tab.name, ("", 0))
         self.leave(f"The order of the rows: {self.script.source(message, 80)}")
 
+    def _called(self, node: Node) -> str:
+        """The name of the column that a node means now, or ""."""
+        if node.calls("column", "ascolumn") and node.parts:
+            return self._called(node.parts[-1])
+        known = self.names.get(node.key) if node.kind == "name" else None
+        return known.name if isinstance(known, Col) else node.said if node.kind in ("column", "text") else ""
+
+    def rows_by(self, tab: Tab) -> str:
+        """The one column that the rows of a table go by, from a sort or the end of its query, or "" if that isn't sure."""
+        table = self.found.tables[tab.name]
+        by, done = self.sorts[tab.name] if tab.name in self.sorts else (ordered("\n".join(table["from"].get("sql", []))), 0)
+        if any(s["step"] in ("group", "join", "append", "stack", "split") for s in table.get("steps", [])[done:]) or (tab.name, self.key(by, tab.name)) in self.gone or (tab.name, key(by)) in self.spoiled:
+            return ""
+        return by
+
+    def order(self, tab: Tab) -> str:
+        """The same as a column that a chart can take."""
+        return self.col(tab, by) if (by := self.rows_by(tab)) else ""
+
     def _output(self, parts: list[Node]) -> str:
-        return next((self.plain(p.parts[0]) for p in parts if p.calls("outputtable", "outputtablename") and p.parts), "")
+        return next((self.plain(p.parts[0]) for p in parts if p.calls("outputtable", "outputtablename", "datatablename") and p.parts), "")
 
     def _table_summary(self, tab: Tab, message: Node, parts: list[Node]) -> object:
         by, made = [], [("N Rows", ["count"])]
@@ -558,6 +704,8 @@ class Steps(Reader):
                 for c in p.parts:
                     said = {"stddev": "Std Dev"}.get(p.key, p.key.capitalize())
                     made.append((f"{said}({c.said})", [STATS[p.key], self.column(tab, c)]))
+            elif p.calls("n") and p.parts:
+                made += [(f"N({c.said})", ["count", self.column(tab, c)]) for c in p.parts]
             elif p.calls("n", "quantiles", "range", "cv", "nmissing", "variance", "%oftotal", "stderr", "interquartilerange"):
                 self.leave(f"In the summary of {tab.name}: {self.script.source(p, 80)}")
             elif not (p.calls("freq", "weight") and [key(c.said) for c in p.parts] == ["none"] or p.calls("statisticscolumnnameformat") and p.parts and key(self.plain(p.parts[0])) in ("column", "stat(column)")):
@@ -570,12 +718,15 @@ class Steps(Reader):
         source = tab.name
         new = self.derived(tab, self._output(parts), f"by {by[0][1]}", grouped=True)
         for said, short in by:
-            self.cols[new.name][key(said)] = short
+            self.cols[new.name][self.key(said, new.name)] = short
             if kind := self.kinds.get((source, short)):
                 self.kinds[new.name, short] = kind
         columns = {}
         for said, how in made:
             inner = said[said.find("(") + 1:-1]
+            if how[0] == "count" and naming == "column" and self.key(inner, new.name) in self.cols[new.name]:
+                self.leave(f"In the summary of {tab.name}: {said}. The script gives it a name that another column has")
+                continue
             columns[self.made(new, inner if naming == "column" and len(how) == 2 else said, "number")] = how
         self.step(new, {"step": "group", "by": [short for _, short in by], "columns": columns})
         self.closed.add(new.name)
@@ -651,7 +802,7 @@ class Steps(Reader):
         tab.marked = None
         if len(parts) != 1:
             raise No("mentat has no such condition for rows")
-        tab.marked = (self.where(tab, parts[0]), False)
+        tab.marked = (self._ways(tab, parts[0]), False)
 
     def _table_clearrowselection(self, tab: Tab, message: Node, parts: list[Node]) -> None:
         self._table_clearselect(tab, message, parts)
@@ -671,9 +822,12 @@ class Steps(Reader):
     def _rows(self, tab: Tab, keep: bool, why: str) -> None:
         if not tab.marked:
             raise No("which rows are selected isn't known")
-        where, others = tab.marked
+        ways, others = tab.marked
+        if keep != others and len(ways) > 1:
+            raise No("mentat can't keep the rows that meet one of several conditions, only leave them out")
         self.away(tab)
-        self.step(tab, {"step": "keep" if keep != others else "leave_out", "where": where, "why": why})
+        for where in ways:
+            self.step(tab, {"step": "keep" if keep != others else "leave_out", "where": where, "why": why})
         tab.marked = None
 
     def _table_deleterows(self, tab: Tab, message: Node, parts: list[Node]) -> None:
@@ -687,6 +841,25 @@ class Steps(Reader):
         self._rows(tab, False, "The script excludes these rows")
         self._excluded(tab)
     _table_hideandexclude = _table_exclude
+
+    def _call_foreachrow(self, node: Node, parts: list[Node]) -> None:
+        """Only the way to exclude the selected rows one by one: If( Selected( Row State() ), Excluded( Row State() ) = 1 )."""
+        def state(n: Node, *names: str) -> bool:
+            return n.calls(*names) and len(n.parts) == 1 and n.parts[0].calls("rowstate") and not n.parts[0].parts
+
+        def one(n: Node) -> bool:
+            return n.kind == "number" and n.said == "1"
+        if len(parts) != 1 or not parts[0].calls("if") or len(parts[0].parts) != 2:
+            raise self.unknown("foreachrow")
+        test, then = parts[0].parts
+        does = then.parts if then.kind == "block" else [then]
+        if test.kind == "sign" and test.said == "==" and one(test.parts[1]):
+            test = test.parts[0]
+        if not state(test, "selected") or not all(d.kind == "sign" and d.said == "=" and state(d.parts[0], "excluded", "hidden") and one(d.parts[1]) for d in does) or not any(d.parts[0].key == "excluded" for d in does):
+            raise self.unknown("foreachrow")
+        tab = self.now()
+        self._rows(tab, False, "The script excludes these rows")
+        self._excluded(tab)
 
     def _excluded(self, tab: Tab) -> None:
         before, tab.excluded = tab.excluded, True
@@ -732,9 +905,9 @@ class Steps(Reader):
 
     def _col_setname(self, col: Col, message: Node, parts: list[Node]) -> None:
         said, short, cols = self.plain(parts[0] if parts else None), self.col(col.tab, col.name), self.cols[col.tab.name]
-        if not said or cols.get(key(said), short) != short:
+        if not said or cols.get(self.key(said, col.tab.name), short) != short:
             raise No(f"there is already a column {said}")
-        if key(said) != (old := key(col.name)):
+        if self.key(said, col.tab.name) != (old := self.key(col.name, col.tab.name)):
             self.away(col.tab, rows=False)  # a table made from this one keeps the old name
             table = col.tab.name
             cols = self.cols[table]
@@ -742,9 +915,9 @@ class Steps(Reader):
             self.undo.append(lambda: cols.__setitem__(old, short))
             self.gone.add((table, old))
             self.undo.append(lambda: self.gone.discard((table, old)))
-            if (table, old) in self.spoiled:
+            if (table, key(col.name)) in self.spoiled:
                 self.spoiled.add((table, key(said)))
-        self.put(cols, key(said), short)
+        self.put(cols, self.key(said, col.tab.name), short)
         before, col.name = col.name, said
         self.undo.append(lambda: setattr(col, "name", before))
         self.put(self.found.tables[col.tab.name].setdefault("labels", {}), short, said)

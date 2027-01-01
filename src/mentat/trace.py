@@ -242,9 +242,11 @@ def save_bench(records: list[dict], task_id: str = "", outcome: str = "", folder
         return None
     try:
         d = folder or bench_traces_dir()
-        d.mkdir(parents=True, exist_ok=True)
+        d.mkdir(mode=0o700, parents=True, exist_ok=True)
         p = d / f"{time.strftime('%Y-%m-%d')}.jsonl"
-        with p.open("a") as f:
+        with open(p, "a", opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW, 0o600)) as f:
+            with contextlib.suppress(OSError):  # an older one. The folder may be one that you share on purpose
+                os.fchmod(f.fileno(), 0o600)
             for rec in records:
                 row = dict(rec)
                 if task_id:

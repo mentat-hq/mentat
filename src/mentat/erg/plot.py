@@ -12,6 +12,7 @@ from . import chart, data, duck, spec
 FEW = 5  # with fewer readings each is drawn, for a box would claim more than they show
 GROUPS = 20  # boxes or bars; of more only the first and the last
 SPLIT = 6  # histograms, one for each group
+PANELS = 3  # control charts, one for each group
 SERIES = 5  # lines, or groups of points
 ACROSS, UP = 72, 28  # squares of a scatter plot
 DOTS = 100  # places for readings far from a box
@@ -23,7 +24,7 @@ def of(d: dict, table: data.Table, found: chart.Answer, ask: Callable, limits: d
     `limits`: low, target and high of y, drawn where they lie near the values."""
     if not found.table or d["chart"] not in KINDS:
         return None
-    if d["chart"] == "bar" or d.get("stat") in ("sum", "count"):
+    if d["chart"] in ("bar", "control") or d.get("stat") in ("sum", "count"):  # spec limits beside control limits would be taken for them
         limits = None
     elif d["chart"] == "line" and d.get("stat") in (None, "mean", "median") and any(r["n"] > 1 for r in found.rows):  # low and high are for single readings, and a mean inside them says little
         limits = {k: v for k, v in (limits or {}).items() if k == "target"}
@@ -172,4 +173,70 @@ def _scatter(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> 
             "squares": [[r["a"], r["b"], r["n"], at.get(r["g"], SERIES)] for r in rows], "beyond": ends["n"] - sum(r["n"] for r in rows)}  # column, row from below, points, the group with most of them
 
 
-KINDS = {"compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}
+def _short(place: str, first: str, last: str) -> str:
+    """A place on the axis, as short as it stays clear: of a time the day where the chart covers several, else the time of the day."""
+    if "." in place and place.replace(".", "").removeprefix("-").isdigit():
+        return chart.num(float(place))
+    if len(place) < 16 or place[4:5] + place[7:8] + place[13:14] != "--:":
+        return place
+    return place[:10] if first[:10] != last[:10] else place[11:16 if first[:16] != last[:16] else 19]
+
+
+def _control(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict | None:
+    """One panel for each group. Its phases stand in it one after the other, each with its own limits."""
+    from . import control, subgroups
+    within = d.get("within")
+    outside = lambda some: sum(r["out"] + r.get("out_within", 0) for r in some)
+    groups: dict[str, list[dict]] = {}
+    for r in found.rows:
+        groups.setdefault(r["group"], []).append(r)
+    able = sorted((g for g, some in groups.items() if any(r["low"] is not None for r in some)), key=lambda g: (-outside(groups[g]), g))
+    shown = able[:PANELS - 1 if within else PANELS]
+    if not shown:
+        return None
+    phases = [r for g in shown for r in groups[g]]
+    source = subgroups.limited(d, table, phases) if within else control.points_of(d, table)
+    rows = ask(f"SELECT * EXCLUDE x, CAST(x AS VARCHAR) place FROM {source} WHERE g IN ({', '.join(duck.text(r['g']) for r in phases)}) ORDER BY g, x")[0]
+    panels = []
+    for g in shown:
+        some = groups[g]
+        mine = [(p, r) for r in some for p in rows if p["g"] == r["g"]]
+        starts = [next(i for i, (_, one) in enumerate(mine) if one is r) for r in some]
+        if within:
+            planes = [_control_plane("means", [(i, p["v"], p["v_low"], p["m"], p["v_high"], r["judged"]) for i, (p, r) in enumerate(mine)], some, "out", "k", 7),
+                      _control_plane(subgroups.NAMES[within][0], [(i, p["w"], p["w_low"] or None, p["w_mid"], p["w_high"], r["judged_within"]) for i, (p, r) in enumerate(mine) if p["n"] > 1], some, "out_within", "pairs", 5)]
+            planes = [p for p in planes if p]
+        else:
+            planes = [_control_plane("", [(i, p["v"], r["low"], r["m"], r["high"], r["judged"]) for i, (p, r) in enumerate(mine)], some, "out", "k", 7)]
+        places = [p["place"] for p, _ in mine]
+        panels.append({"name": g, "n": len(mine), "out": outside(some), "judged": any(r["judged"] for r in some), "planes": planes,
+                       **({"phases": [{"name": r["phase"], "at": at, "limits": [r["low"], r["high"]] if r["low"] is not None and r["least"] == r["most"] or r["typed"] else None} for r, at in zip(some, starts)]} if d.get("phase") else {}),
+                       "places": [[i / 4, _short(places[round(i * (len(places) - 1) / 4)], min(places), max(places))] for i in range(5)]})
+    return {"y": d["y"], "x": d["x"], "group": d.get("group"), **({"phase": d["phase"]} if d.get("phase") else {}), "panels": panels, "left_out": len(groups) - len(panels), "left_outside": sum(outside(groups[g]) > 0 for g in able[len(shown):])}
+
+
+def _control_plane(what: str, points: list[tuple], some: list[dict], out: str, of: str, least: int) -> dict | None:
+    """Points with their limits: once for all, or by number beside each point where they differ. least: the rows of the smallest drawing."""
+    lows, highs = [p[2] for p in points if p[2] is not None], [p[4] for p in points if p[4] is not None]
+    if not highs:  # readings that are all the same, beside typed limits for the means
+        return None
+    judged = [r for r in some if r["judged_within" if out == "out_within" else "judged"]]
+    bottom, top = min(lows, default=0), max(highs)
+    low, high = reach(min(p[1] for p in points), max(p[1] for p in points), bottom, top)
+    for _ in range(12):  # settles on a free row beyond each limit
+        row = (high - low) / (least - 0.5)
+        low, high = min(low, bottom - row) if lows else 0, max(high, top + row)
+    places = 6 - math.floor(math.log10(top - bottom))
+    side = lambda p: 0 if not p[5] or p[4] is None else 1 if p[1] > p[4] else -1 if p[2] is not None and p[1] < p[2] else 0
+    kept = points
+    if len(points) > 4 * PARTS:
+        far = [p[:2] for p in points if side(p)]  # a thinned one could hide among others with wider limits
+        some_of = {i for these, parts in (([p[:2] for p in points], PARTS), (far, PARTS // 2)) for i, _ in _course(these, 0, points[-1][0], parts)}
+        kept = [p for p in points if p[0] in some_of]
+    limits = list(dict.fromkeys(p[2:5] for p in kept))  # few, since only the size of a subgroup and the phase change them
+    which = {own: i for i, own in enumerate(limits)}
+    return {"what": what, "judged": bool(judged), "out": sum(r[out] for r in judged), "of": sum(r[of] for r in judged) or sum(r[of] for r in some), "limits": limits, "ends": [low, high],
+            "beyond": sum(not low <= p[1] <= high for p in points), "points": [[p[0], round(p[1], places), side(p), *([which[p[2:5]]] if len(limits) > 1 else [])] for p in kept]}
+
+
+KINDS = {"control": _control, "compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}

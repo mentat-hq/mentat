@@ -1,0 +1,106 @@
+// Paints what plot.py worked out into any box of the page: no number is computed here, only places. It knows no tab, button or message.
+import { axis, said, when } from "./axis";
+
+export interface Box { name: string; n: number; apart: boolean; box: readonly number[] | null; ends: readonly [number, number]; far: readonly number[]; below: boolean; above: boolean }
+export interface Boxes { y: string; group: string; marks: readonly number[]; boxes: readonly Box[]; left_out: number; beyond: number }
+export interface Line { what: string; x: string; along: "time" | "number" | "words"; marks: readonly number[]; ends: readonly [number, number]; long: number; per: string; beyond: number; left_out: number;
+  lines: readonly { name: string; points: readonly (readonly [number, number])[] }[] }
+export interface Rect { x: number; y: number; w: number; h: number }
+/** What the pointer is on, and where its words go. */
+export interface Tip { x: number; y: number; head: string; rows: readonly { name: string; tone: string; says: string }[] }
+/** rects: the strip of the y axis, the strip of the x axis and the plot. at: what the pointer is on, marked in the picture. */
+export interface Painted { rects: { y: Rect; x: Rect; plot: Rect }; at(x: number, y: number): Tip | null }
+
+export const LEFT = 58, FOOT = 26;
+const TOP = 8, GAP = 14, LETTER = 6.4;
+type Of = Record<string, string | number>;
+export function add(to: Element, tag: string, of: Of, text = ""): Element {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(of)) e.setAttribute(k, String(v));
+  if (text) e.textContent = text;
+  to.append(e);
+  return e;
+}
+export const inOrder = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true });
+
+/** A color by name, the same in both halves. Of more than 4 groups only those that stand apart have one. */
+export function tones(names: readonly string[], apart: ReadonlySet<string>): Map<string, string> {
+  const all = [...names].sort(inOrder), odd = all.filter((n) => apart.has(n)), order = ["g2", "g1", "g3", "g4"];
+  return new Map(all.map((n, i) => [n, all.length <= 4 || !odd.length && all.length === 5 && i < 4 ? "g" + (i + 1) : order[odd.indexOf(n)] ?? "g0"]));
+}
+/** Names of machines mostly differ at their end. */
+export const cut = (name: string, room: number): string => { const n = Math.floor(room / LETTER); return name.length <= n ? name : n < 3 ? "" : name.slice(0, Math.ceil((n - 1) / 2)) + "\u2026" + name.slice(name.length - Math.floor((n - 1) / 2)); };
+
+export function paint(host: HTMLElement, label: string, boxes: Boxes | undefined, line: Line | undefined): Painted {
+  const w = host.clientWidth, h = host.clientHeight, svg = add(host, "svg", { width: w, height: h, role: "img", "aria-label": label });
+  host.replaceChildren(svg);
+  const all = [...(boxes?.boxes ?? [])].sort((a, b) => inOrder(a.name, b.name)), odd = new Set(all.filter((b) => b.apart).map((b) => b.name));
+  const color = tones(boxes ? all.map((b) => b.name) : line?.lines.map((l) => l.name) ?? [], odd), tone = (name: string): string => (color.get(name) ?? "g0") + (odd.has(name) ? " odd" : "");
+  const high = Math.max(0, h - TOP - FOOT), wide = !boxes ? 0 : !line ? w - LEFT : Math.min(Math.max(all.length * (w < 520 ? 34 : 52), 130), w * 0.42);
+  const left: Rect = { x: LEFT, y: TOP, w: line ? Math.max(0, w - LEFT - (boxes ? wide + GAP : 4)) : 0, h: high }, right: Rect = { x: w - wide, y: TOP, w: wide, h: high };
+  const halves = [...(line ? [left] : []), ...(boxes ? [right] : [])], foot = TOP + high;
+  const rects = { y: { x: 0, y: TOP, w: LEFT, h: high }, x: { x: LEFT, y: foot, w: w - LEFT, h: FOOT }, plot: { x: LEFT, y: TOP, w: w - LEFT, h: high } };
+  for (const r of halves.length ? halves : [rects.plot]) add(svg, "line", { x1: r.x, x2: r.x + r.w, y1: foot, y2: foot, class: "base" });
+  const marks = boxes?.marks ?? line?.marks ?? [], lo = marks[0] ?? 0, hi = marks.at(-1) ?? 1, step = (marks[1] ?? hi) - lo;
+  const y = (v: number): number => foot - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * high;
+  const every = Math.max(1, Math.ceil((marks.length * 16) / Math.max(1, high)));
+  marks.forEach((m, i) => {
+    for (const r of halves) if (i) add(svg, "line", { x1: r.x, x2: r.x + r.w, y1: y(m), y2: y(m), class: "grid" });
+    if (i % every === 0) add(svg, "text", { x: LEFT - 8, y: y(m) + 4, class: "tick", "text-anchor": "end" }, said(m, step));
+  });
+  if (halves.length) add(svg, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(12 ${TOP + high / 2}) rotate(-90)` }, boxes?.y ?? line?.what);
+
+  /** A sign at the edge for what lies beyond it. */
+  const out = (m: number, up: boolean, t: string): void => { add(svg, "path", { d: up ? `M${m - 4} ${TOP + 5}l4 -5l4 5z` : `M${m - 4} ${foot - 6}l4 5l4 -5z`, class: "dot out " + t }); };
+  const spots = new Map<number, { name: string; v: number }[]>();  // what stands at each x
+  let x = (_: number): number => 0;
+  if (line) {
+    const k = line.along === "time" ? 1000 : 1, half = line.long / 2, a = axis(line.along === "time" ? "time" : "number", line.ends[0] * k, (line.ends[1] + line.long) * k, left.w, (l) => l.length * 6 + 16);
+    x = (v) => left.x + a.at((v + half) * k);
+    const ends = a.ticks.length > 1 || k === 1 ? undefined : [line.ends[0] * k, (line.ends[1] + line.long) * k], side = ends ? 32 : k === 1 ? 6 : 14;
+    for (const t of ends?.map((v) => ({ v, label: when(v, 86400e3) })) ?? a.ticks) add(svg, "text", { x: Math.min(left.x + left.w - (ends ? 32 : 6), Math.max(left.x + side, left.x + a.at(t.v))), y: foot + 18, class: "tick", "text-anchor": "middle" }, t.label);
+    for (const one of [...line.lines].sort((p, q) => Number(tone(p.name) !== "g0") - Number(tone(q.name) !== "g0"))) {  // those in color on top
+      const inside = (p: readonly [number, number] | undefined): boolean => p !== undefined && p[1] >= lo && p[1] <= hi, pts = one.points;  // the line stops where it leaves the axis
+      const d = pts.map((p, i) => (inside(p) ? `${inside(pts[i - 1]) ? "L" : "M"}${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}` : "")).join("");
+      add(svg, "path", { d, class: "halo" });
+      add(svg, "path", { d, class: "line " + tone(one.name), "data-name": one.name });
+      pts.forEach((p, i) => {
+        if (!inside(p)) out(x(p[0]), p[1] > hi, tone(one.name));
+        else if (!inside(pts[i - 1]) && !inside(pts[i + 1])) add(svg, "circle", { cx: x(p[0]), cy: y(p[1]), r: 2.5, class: "dot " + tone(one.name) });
+      });
+      for (const [at, v] of one.points) spots.set(at, [...(spots.get(at) ?? []), { name: one.name, v }]);
+    }
+  }
+  const slot = Math.min(110, right.w / Math.max(1, all.length)), from = right.x + (right.w - slot * all.length) / 2, middle = (i: number): number => from + slot * (i + 0.5);
+  all.forEach((b, i) => {
+    const m = middle(i), half = Math.min(15, slot * 0.32), t = tone(b.name);
+    if (b.box) {
+      const [low = 0, q1 = 0, mid = 0, q3 = 0, top = 0] = b.box.map(y);
+      add(svg, "path", { d: `M${m} ${low}V${q1}M${m} ${q3}V${top}M${m - half / 2} ${low}h${half}M${m - half / 2} ${top}h${half}`, class: "box " + t });
+      add(svg, "rect", { x: m - half, y: q3, width: half * 2, height: q1 - q3, class: "box fill " + t, "data-name": b.name });
+      add(svg, "path", { d: `M${m - half} ${mid}h${half * 2}`, class: "mid " + t });
+    }
+    for (const v of b.far) add(svg, "circle", { cx: m, cy: y(v), r: 2.2, class: "dot " + t });
+    if (b.above) out(m, true, t);
+    if (b.below) out(m, false, t);
+    add(svg, "text", { x: m, y: foot + 18, class: b.apart ? "tick on" : "tick", "text-anchor": "middle" }, cut(b.name, slot - 4));
+  });
+
+  const cross = add(svg, "g", {});
+  const at = (px: number, py: number): Tip | null => {
+    cross.replaceChildren();
+    if (py < TOP || py > foot + FOOT) return null;
+    if (line && px >= left.x - 6 && px <= left.x + left.w + 6 && spots.size) {
+      const near = [...spots.keys()].reduce((p, q) => (Math.abs(x(q) - px) < Math.abs(x(p) - px) ? q : p)), its = [...(spots.get(near) ?? [])].sort((p, q) => q.v - p.v);
+      add(cross, "line", { x1: x(near), x2: x(near), y1: TOP, y2: foot, class: "cross" });
+      for (const s of its) add(cross, "circle", { cx: x(near), cy: y(s.v), r: 4, class: "at " + tone(s.name) });
+      const day = when(near * 1000, line.per === "month" || line.per === "quarter" ? 30 * 86400e3 : line.per === "week" || line.per === "day" ? 86400e3 : 60e3);
+      return { x: x(near), y: TOP + 14, head: line.along !== "time" ? `${line.x} ${near}` : [line.what.startsWith("mean") ? "Mean" : "", line.per === "week" || line.per === "quarter" ? `${line.per} from ${day}` : day].filter(Boolean).join(", "), rows: its.map((s) => ({ name: s.name || line.what, tone: tone(s.name), says: said(s.v, step / 100) })) };
+    }
+    const i = Math.floor((px - from) / slot), b = boxes && px >= from ? all[i] : undefined;
+    if (!b) return null;
+    const box = b.box, rows = box ? [["highest", b.ends[1]], ["upper quarter", box[3]], ["median", box[2]], ["lower quarter", box[1]], ["lowest", b.ends[0]]] satisfies [string, number | undefined][] : [];
+    return { x: middle(i), y: TOP + 14, head: `${b.name}, ${b.n.toLocaleString("en")} reading${b.n === 1 ? "" : "s"}`, rows: rows.map(([name, v]) => ({ name, tone: "", says: said(v ?? 0, step / 100) })) };
+  };
+  return { rects, at };
+}

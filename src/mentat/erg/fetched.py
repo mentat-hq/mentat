@@ -1,4 +1,5 @@
-"""Rows of a database for a mentat file (run.py): one query, its inputs bound, fetched into a Parquet file that DuckDB then works on. Snowflake only, so far.
+"""Rows of a database for a mentat file (run.py): one query, its inputs bound, fetched into a Parquet file that DuckDB then works on.
+From Snowflake (snowflake.py) or a SQL Server (sqlfetch.py).
 
 The file lies beside the copies of data files (data.once) and nowhere else, not in /tmp either. The same query with the same inputs, asked by the same
 person, finds it again, so changed steps or charts fetch nothing. One that reads the clock is always asked anew. `Ways.again` fetches anew, and the chart says when its rows were read."""
@@ -11,37 +12,44 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import data, duck, snowflake
-from .address import SNOWFLAKE, Address
+from . import data, duck, inputs, readonly, snowflake, snowonly, sqlfetch
+from .address import SNOWFLAKE, SQLSERVER, Address, _sqlserver as at_server
 from .analysis import Bad
 from .formula import MARK
 from .readonly import ReadError
-from .snowonly import bind, one
 
 FORMAT = 1  # of the fetched files: a higher one fetches all of them again
-_CLOCK = {"current_date", "current_time", "current_timestamp", "getdate", "localtime", "localtimestamp", "sysdate"}
+KINDS = (SNOWFLAKE, SQLSERVER)  # what a mentat file can read. It may also name postgres
+Login = snowflake.Login | sqlfetch.Login
+# Words that give something else each time
+_CLOCK = {"current_date", "current_time", "current_timestamp", "getdate", "localtime", "localtimestamp", "sysdate", "getutcdate", "sysdatetime", "sysutcdatetime", "sysdatetimeoffset", "newid", "rand"}
 VERSIONS = 2  # of a table's rows that stay, and of the table: they can be many GB
 
 
-def _nobody(address: Address) -> snowflake.Login:
+def _nobody(address: Address) -> Login:
     raise ReadError(f"mentat doesn't know who signs in to {address.name}.")
+
+
+def _refuse(address: Address, login: sqlfetch.Login, why: ReadError) -> sqlfetch.Login:
+    raise why
 
 
 @dataclass
 class Ways:
     """What a run needs from the person for a database. `page` as for snowflake.read, `progress` gets the line that shows how far it is, again and again."""
-    sign_in: Callable[[Address], snowflake.Login] = _nobody
+    sign_in: Callable[[Address], Login] = _nobody
     page: Callable[[str], None] | None = None
     progress: Callable[[str], None] = lambda text: None
     again: bool = False
-    signed: Callable[[Address, snowflake.Login], None] = lambda address, login: None  # this one could sign in
+    signed: Callable[[Address, Login], None] = lambda address, login: None  # this one could sign in
+    accept: Callable[[Address, sqlfetch.Login, ReadError], sqlfetch.Login] = _refuse  # as for sqlfetch.fetch
 
 
 class Progress:
-    """How far a query is. Nobody knows how long the server works, so that only shows the seconds. Then the rows count up to their total."""
+    """How far a query is. Nobody knows how long the server works, so that only shows the seconds. Then the rows count up, for Snowflake to their total. SQL Server never says one."""
 
-    def __init__(self, show: Callable[[str], None]):
-        self.show, self.said, self.since, self.rows, self.of, self.paged = show, "", 0.0, None, None, False
+    def __init__(self, show: Callable[[str], None], works: str = "Snowflake is working"):
+        self.works, self.show, self.said, self.since, self.rows, self.of, self.paged = works, show, "", 0.0, None, None, False
 
     def page(self) -> None:
         self.paged = True
@@ -60,19 +68,20 @@ class Progress:
     def text(self) -> str:
         if self.rows is None:
             return "Waiting for you to sign in on the page" if self.paged else "Signing in to Snowflake"
+        if self.of is None and self.rows:
+            return f"{self.rows:,} rows so far"
         if self.of is None:
             s = int(time.monotonic() - self.since)
-            return f"Snowflake is working · {f'{s // 60} min ' if s >= 60 else ''}{s % 60} s"
+            return f"{self.works} · {f'{s // 60} min ' if s >= 60 else ''}{s % 60} s"
         return f"{self.rows:,} of {self.of:,} rows" + (f" · {100 * self.rows // self.of}%" if self.of else "")
 
 
-_AFTER = {"and", ")", "group", "order", "having", "qualify", "limit", "union", "except", "intersect", "minus", ""}  # what can follow a condition that stands beside others
+_AFTER = {"and", ")", "group", "order", "having", "qualify", "limit", "union", "except", "intersect", "minus", "option", ""}  # what can follow a condition that stands beside others
 
 
-def _all(sql: str, names: set[str], at: str) -> str:
+def _all(sql: str, found: list[tuple[int, int, str]], names: set[str], at: str) -> str:
     """The query for inputs that mean all: NULL in their place, which is right only within a condition `(@tool IS NULL OR tool = @tool)` of its own that
-    has to hold beside others. Anywhere else, such as behind NOT, it would drop rows in silence."""
-    sql, found = one(sql)
+    has to hold beside others. Anywhere else, such as behind NOT, it would drop rows in silence. `found`: the pieces of the query."""
     words, open_, close, inside, out = [w for *_, w in found], [], {}, [], sql
     for i, word in enumerate(words):
         if word == "(":
@@ -101,26 +110,32 @@ def _all(sql: str, names: set[str], at: str) -> str:
 def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Table]]:
     """For run.SOURCES. The rows are fetched here already, if they aren't kept: when they were read decides whether the table made of them still holds."""
     kind, host, name = said["database"].split("/", 2)
-    if kind != SNOWFLAKE:
-        raise Bad(at, f"mentat can't read {said['database']} for a mentat file yet. Snowflake is the only database so far.")
+    if kind not in KINDS:
+        raise Bad(at, f"mentat can't read {said['database']} for a mentat file yet, only Snowflake and SQL Server.")
     text = "\n".join(said["sql"])
-    inputs = {n: plan.values.get(n) for n in MARK.findall(text)}
-    if "now" in inputs:
+    given = {n: plan.values.get(n) for n in MARK.findall(text)}
+    if "now" in given:
         raise Bad(at, "{now} can't be filled in yet. Take an input that is a date.")
-    every = {n for n, v in inputs.items() if v is None}
-    inputs = {n: v for n, v in inputs.items() if n not in every}
-    inputs = {n: datetime.date.fromisoformat(v) if plan.inputs[n][0] == "time" else v for n, v in inputs.items()}
-    sql, address, ways = MARK.sub(r"@\1", text), Address(SNOWFLAKE, host, name), run.ways
+    every = {n for n, v in given.items() if v is None}
+    given = {n: datetime.date.fromisoformat(v) if plan.inputs[n][0] == "time" else v for n, v in given.items() if n not in every}
+    sql, ways = MARK.sub(r"@\1", text), run.ways
+    address = Address(SNOWFLAKE, host, name) if kind == SNOWFLAKE else at_server(host, name)
     try:
+        asked, found = _one(kind, sql)
         if every:
-            sql = _all(sql, every, at)
-        _, bound = bind(sql, inputs)  # whether it only reads, before anybody is asked to sign in
+            sql = _all(asked, found, every, at)
+        if kind == SNOWFLAKE:  # whether it only reads, before anybody is asked to sign in
+            filled, bound = snowonly.bind(sql, given)
+        else:
+            query = inputs.bind(sql, given)
+            filled, bound = query.sql, [query.types, query.values]
         login = ways.sign_in(address)
-        version = json.dumps([FORMAT, address.name, login.user, login.role, login.schema, sql, bound])
-        anew = version not in run.fetched and (ways.again or bool(_CLOCK & {word for *_, word in one(sql)[1]}))  # once a run, also for two tables
+        who = [login.user, login.role, login.schema] if kind == SNOWFLAKE else [login.user or login.account, bool(login.user)]
+        version = json.dumps([FORMAT, address.name, *who, sql, filled, bound])  # `filled` tells how many values each list has
+        anew = version not in run.fetched and (ways.again or bool(_CLOCK & {word for *_, word in found}))  # once a run, also for two tables
         run.fetched.add(version)
-        began = time.time()
-        got = data.once(version, f"{plan.f['id']}/{at} rows", lambda tmp, to, ask: _fetch(run, address, login, sql, inputs, tmp, to, ask), run.home, run.stopped, run.say, VERSIONS, anew)
+        began, fetch = time.time(), _snowflake if kind == SNOWFLAKE else _sqlserver
+        got = data.once(version, f"{plan.f['id']}/{at} rows", lambda tmp, to, ask: fetch(run, address, login, sql, given, tmp, to, ask), run.home, run.stopped, run.say, VERSIONS, anew)
     except ReadError as e:
         if run.stopped():
             raise duck.DataError("stopped") from None
@@ -130,24 +145,48 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
     return [version, got.read], lambda: got
 
 
+def _one(kind: str, sql: str) -> tuple[str, list[tuple[int, int, str]]]:
+    """The query, if it is one SELECT, and its pieces, by the rules of its database."""
+    if kind == SNOWFLAKE:
+        return snowonly.one(sql)
+    sql = readonly.one(sql)
+    return sql, list(readonly.pieces(sql))
+
+
 def when(read: float) -> str:
     return f"{datetime.datetime.fromtimestamp(read):%Y-%m-%d %H:%M}"
 
 
-def _fetch(run, address: Address, login: snowflake.Login, sql: str, inputs: dict, tmp: Path, to: Path, ask: Callable) -> dict:
+def _snowflake(run, address: Address, login: snowflake.Login, sql: str, given: dict, tmp: Path, to: Path, ask: Callable) -> dict:
     snowflake.install(run.say)
     far, read = Progress(run.ways.progress), time.time()
-
-    def stopped() -> bool:  # asked five times a second, also while nothing comes
-        far.tick()
-        return run.stopped()
 
     def page(url: str) -> None:
         run.ways.page(url)
         far.page()
-    t = snowflake.read(address, login, sql, to, inputs=inputs, page=run.ways.page and page, timeout=data.TIMEOUT, stopped=stopped, say=far.came)
+    t = snowflake.read(address, login, sql, to, inputs=given, page=run.ways.page and page, timeout=data.TIMEOUT, stopped=_ticks(run, far), say=far.came)
     run.ways.signed(address, login)
+    return _looked(run, t, read, f"The role that read {address.name}", [], tmp, to, ask)
+
+
+def _sqlserver(run, address: Address, login: sqlfetch.Login, sql: str, given: dict, tmp: Path, to: Path, ask: Callable) -> dict:
+    run.say(f"Signing in to {address.name} as {login.user or login.account}")
+    far, read = Progress(run.ways.progress, f"Asking {address.server}"), time.time()
+    far.came(0, None)
+    t, login, notes = sqlfetch.fetch(address, login, sql, given, tmp, to, ask, run.ways.accept, timeout=data.TIMEOUT, stopped=_ticks(run, far), say=lambda rows: far.came(rows, None))
+    run.ways.signed(address, login)
+    return _looked(run, t, read, f"The sign-in that read {address.name}", notes, tmp, to, ask)
+
+
+def _ticks(run, far: Progress) -> Callable[[], bool]:
+    def stopped() -> bool:  # asked five times a second, also while nothing comes
+        far.tick()
+        return run.stopped()
+    return stopped
+
+
+def _looked(run, t, read: float, who: str, notes: list[str], tmp: Path, to: Path, ask: Callable) -> dict:
     run.ways.progress(f"Looking at {t.rows:,} rows")
     about = data._parquet(to, tmp, to, ask, known=True)
-    could = [f"The role that read {address.name} could also change data there. One that can only read is safer"] if t.writes else []
-    return about | {"direct": False, "read": read, "notes": could + about["notes"]}
+    could = [f"{who} could also change data there. One that can only read is safer"] if t.writes else []
+    return about | {"direct": False, "read": read, "notes": could + notes + about["notes"]}

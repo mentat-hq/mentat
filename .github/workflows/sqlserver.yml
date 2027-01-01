@@ -1,0 +1,40 @@
+name: SQL Server
+
+# `mentat run` on a real SQL Server in a container, as a database user (tests/sqlserver_check.py), then a file that joins it with Snowflake, whose server is
+# a stand-in (tests/two_databases_check.py). Made-up data. Not a required check: only when that code changes,
+# or by hand. The Windows sign-in is in wsl-sql.yml.
+on:
+  pull_request:
+    paths: ["src/mentat/erg/sql*.py", "src/mentat/erg/fetched.py", "src/mentat/erg/run*.py", "src/mentat/erg/keep.py", "src/mentat/erg/inputs.py", "src/mentat/erg/readonly.py", "tests/sqlserver_check.py", "tests/snowflake_check.py", "tests/two_databases_check.py", "tests/fixtures/analysis/two-databases.mentat", ".github/workflows/sqlserver.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: sqlserver-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  database-user:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/uv
+      - name: SQL Server 2022
+        run: |
+          SA_PASSWORD="Aa1-$(openssl rand -hex 12)"
+          echo "::add-mask::$SA_PASSWORD"
+          echo "SA_PASSWORD=$SA_PASSWORD" >> "$GITHUB_ENV"
+          docker run -d --name sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$SA_PASSWORD" -p 127.0.0.1:14333:1433 mcr.microsoft.com/mssql/server:2022-latest
+          for _ in $(seq 45); do
+            docker exec sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SA_PASSWORD" -Q "SELECT 1" > /dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          docker logs --tail 30 sql
+          exit 1
+      - run: PYTHONPATH=src uv run python tests/sqlserver_check.py localhost,14333
+      - run: PYTHONPATH=src uv run --with 'fakesnow[server]==0.15.1' python tests/two_databases_check.py localhost,14333

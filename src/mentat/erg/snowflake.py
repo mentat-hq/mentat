@@ -23,6 +23,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -148,7 +149,7 @@ def read(address: Address, login: Login, sql: str, to: Path, *, inputs: Mapping 
     except OSError as e:
         failed = f"The rows of {address.host} can't be read: {e.strerror}."
     except Said as e:
-        failed = _plain(e, address, login)
+        failed = _plain(e, address, login, talk.signed)
     finally:
         if part:
             part.unlink(missing_ok=True)
@@ -340,10 +341,17 @@ class _Talk:
         return True
 
 
-def _plain(e: Said, address: Address, login: Login) -> str:
+def _plain(e: Said, address: Address, login: Login, signed: bool) -> str:
     """An error of the server or the driver in words for the person."""
     said = re.sub(r"https?://\S+", "(an address)", " ".join(str(e).split()))
     name = (re.findall(r"'([^']*)'", said) or [""])[0]
+    # Not once signed in: an error of a query can repeat any words of it
+    key = "" if signed or not login.key_file else said.replace(login.key_file, "")
+    if "Insecure file permissions" in key:
+        return f"Other users of this computer could change the key file {login.key_file}, so Snowflake's driver doesn't take it. This helps: chmod 600 {shlex.quote(login.key_file)}"
+    if re.search(r"load the private key|private_key_file", key):  # it never left this computer
+        return (f"The password of the key file {login.key_file} is wrong, or the file is damaged." if re.search(r"passphrase is wrong|no passphrase", key) else
+                f"{login.key_file} holds no private key that Snowflake's driver can read. Such a file begins with a line like -----BEGIN PRIVATE KEY-----.")
     return {-errno.ENOSPC: "There is no space left on this computer for the rows.",
             -errno.EDQUOT: "There is no space left on this computer for the rows.",
             390100: f"{address.host} refuses {login.user}.",

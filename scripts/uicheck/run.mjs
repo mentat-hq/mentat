@@ -33,6 +33,7 @@
 // Recipe "widths": [300, 640] runs it at each of these widths, unless --width says otherwise.
 // Recipe "orchestrator": true runs the agent in conductor + worker mode (both roles use the fake model).
 // Recipe "files": {"path": "text"} are written into the test workspace first (e.g. .mentat/starters/x.md).
+// Recipe "tablets": true puts tablets.csv, the file of `mentat chart --demo`, there too, and DuckDB from the dev tools (else mentat fetches it).
 // Recipe "inject": ["x.css", "x.js"] (paths next to the recipe) are added to the panel once it loads: a
 // proposal mockup drawn on top of the real panel (scripts/mockups/proposals/, docs/mockups.md).
 // Mockup options: --width 300,420,640 runs each recipe at each panel width (a recipe "width" wins), tagged
@@ -365,6 +366,18 @@ const sentScript = (mute) => `(() => {
 const SETTLED = `new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() =>
   r(document.getAnimations().every((a) => a.playState !== "running" || a.effect.getComputedTiming().endTime === Infinity))))))`;
 
+const TABLETS = `
+import pathlib, sys
+from mentat.erg import demo, duck
+pathlib.Path(sys.argv[1]).write_text(demo.rows())
+try:
+    import duckdb_cli
+    duck.program().parent.mkdir(parents=True)
+    duck.program().symlink_to(pathlib.Path(duckdb_cli.__file__).parent / "duckdb")
+except ImportError:
+    pass
+`;
+
 // ---------- one recipe in one theme ----------
 async function runOne(recipe, theme, browser, { w: width, h }) {
   const panelW = width || recipe.width || 300, panelH = h || pageHeight;
@@ -407,6 +420,7 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
   const name = (recipe.model && recipe.model.model) || "fake:1b";
   fs.mkdirSync(workData, { recursive: true });
   const env = pageHome(root, home, work, { model: name, orchestrator: !!recipe.orchestrator, workerWorktrees: !!recipe.worktrees, ...recipe.settings }, modelUrl, recipe.real);
+  if (recipe.tablets) execFileSync(python(root), ["-c", TABLETS, path.join(work, "tablets.csv")], { cwd: workData, env: { ...process.env, ...env } });
   // not started in the workspace: a recipe's files must not be read as Python modules
   // recipes count on a Hands-off menu that offers the workspace alone
   fs.rmSync(path.join(home, "Downloads"), { recursive: true, force: true });

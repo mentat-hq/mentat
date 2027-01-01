@@ -1,3 +1,4 @@
+import type { Chart } from "../shared/charts";
 import { createStore, flush, untrack } from "solid-js";
 import type { Checkpoint, Ev, JobEvent, Mode, PastChat, PastJob, Preset } from "./events";
 import { saved } from "./host";
@@ -51,6 +52,7 @@ export interface ReplyItem extends Fresh {
   raw: string;           // the text its bar copies and quotes, with the ack
   settled: boolean;      // it is whole, so it gets its bar
   at: number;
+  charts?: Chart[];      // of its data, each with a button
   note?: string;         // the id of a trouble note, which can be rewritten
 }
 export type Item = Fresh & (UserItem | ReplyItem

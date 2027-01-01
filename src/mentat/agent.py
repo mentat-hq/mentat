@@ -27,7 +27,7 @@ from . import plan as plan_mod
 from . import modes as modes_mod
 from . import worktree as worktree_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
+from . import chartpage, chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
 from . import steer as steer_mod
 from .requestchat import RequestInChat, ask, by_code, no_model, saved_message
 from . import runsteps, runundo
@@ -1179,7 +1179,7 @@ class Agent:
                     entry["undone"] = True  # for the model only: the page leaves it out
                 if m.get("mid"):
                     entry["mid"] = m["mid"]  # the panel's id for the bubble, so it can be edited later
-                for k in ("re", "re_ask"):
+                for k in ("re", "re_ask", "charts"):
                     if m.get(k):
                         entry[k] = m[k]
                 visible.append(runundo.marked(entry, m))
@@ -1763,18 +1763,15 @@ class Agent:
             answer = self.ui.ask(f"Plan:\n{shown}\n\nGo ahead? (yes, or say what to change)").strip()
             if not answer and (self.cancel.is_set() or getattr(self.ui, "_reader_done", False)):   # a Stop is no yes
                 return "NOT ACCEPTED: STOPPED by the person before they answered."
-            yes = re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b[\s,.!:;-]*", answer, re.I)
-            if answer and not yes:
-                self.plan_needs = plan_mod.points(answer) or plan_mod.clauses(answer)
-                self.plan_rejects = 0
-                return f"NOT ACCEPTED: the person wants changes to the plan: {answer}\nRevise it and call submit_plan again."
-            extra = answer[yes.end():].strip() if yes else ""
-            if len(extra.split()) >= 3:
-                self.plan_needs = list(getattr(self, "plan_needs", [])) + (plan_mod.points(extra) or plan_mod.clauses(extra))
-                self.plan_rejects = 0
+            if answer and not plan_mod.plain_yes(answer):
+                yes = re.match(r"^(y|yes|ok|okay|go|sure|fine|lgtm|approve|do it)\b(?![\s,.!:;-]*(?:no|not|don.?t|wait|stop|back)\b)[\s,.!:;-]*", answer, re.I)
+                extra, self.plan_rejects = answer[yes.end():].strip() if yes else "", 0
                 # "Yes, and also add a test" was taken as a plain yes and the addition was dropped (Dec 18, #161).
-                return (f"NOT ACCEPTED YET: the person agrees and wants this added to the plan: {extra}\n"
-                        "Add it as steps and call submit_plan again.")
+                self.plan_needs = [*getattr(self, "plan_needs", []), *(plan_mod.points(extra) or plan_mod.clauses(extra) or [extra])] if extra else plan_mod.points(answer) or plan_mod.clauses(answer)
+                if len(extra.split()) >= 3:
+                    return (f"NOT ACCEPTED YET: the person agrees and wants this added to the plan: {extra}\n"
+                            "Add it as steps and call submit_plan again.")
+                return f"NOT ACCEPTED: the person wants changes to the plan: {answer}\nRevise it and call submit_plan again."
         self.work_plan = plan
         if plan.big and self.stepwise and len(plan.steps) > 1:
             self.step = 1
@@ -2281,6 +2278,7 @@ class Agent:
                 self.trace.tool(name, safe_args, entry, ran)
                 still.record(entry, name)
                 if entry:
+                    chartpage.keep(entry, self.ws.drawn)
                     self.actions.append(entry)
                     if entry.get("url"):
                         self.chat_record.pr(entry["url"])
@@ -2417,6 +2415,8 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
+                elif kind == "chart_open":  # at once too, and a big file takes a while to read
+                    threading.Thread(target=chartpage.message, args=(self, agent, orchestrator, msg), daemon=True).start()
                 elif kind in ("sites", "blocked"):  # at once, during a run too
                     blocked.message(self, agent.access, msg)
                 elif kind in modes_mod.POPOVERS:  # at once: a run must not hold up a popover

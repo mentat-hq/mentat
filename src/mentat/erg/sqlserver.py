@@ -28,6 +28,7 @@ from .sqltls import EXPIRED, OTHER_NAME, Trust, Unknown, encrypt
 
 TIMEOUT, ANSWERS = 600, 15  # seconds for all the rows, and for the sign-in
 DESCRIBE = "SELECT name, system_type_name, error_number, error_message FROM sys.dm_exec_describe_first_result_set({}, {}, 0) ORDER BY column_ordinal"
+_REFUSED = "{} refuses this user name or password."
 _CUT = {"image", "geometry", "geography", "hierarchyid", "sql_variant", "xml"}
 # A right by a role on the whole database, on a table, view or synonym, or to run a procedure, which can do anything its owner can. Then any
 # other right given to this sign-in that isn't one to read: on one column, to act as someone else, to create
@@ -48,6 +49,10 @@ class Table:
     writes: bool  # this sign-in could also change something in this database
     account: str = ""  # who read them, as the server says it. Only winsql.py and snowflake.py ask
     spent: Mapping[str, float] = field(default_factory=dict)  # where the time went, in seconds, and the most megabytes held. Only snowflake.py says
+
+
+class Refused(ReadError):
+    """This user name or password. A password that was kept is wrong now, and trying it again can lock the user."""
 
 
 class Said(Exception):
@@ -106,7 +111,7 @@ def read(address: Address, user: str, password: str, sql: str, to: Path, *, inpu
         if conn:
             conn.close()  # nothing was committed, so the server rolls back
         part.unlink(missing_ok=True)
-    raise ReadError(failed or why[0])  # out here, so that the other error, which can hold the query or the password, doesn't hang on it
+    raise (Refused if failed == _REFUSED.format(address.server) else ReadError)(failed or why[0])  # out here, so that the other error, which can hold the query or the password, doesn't hang on it
 
 
 def beside(to: Path) -> tuple[Path, int]:
@@ -179,8 +184,8 @@ def plain(e: Exception, address: Address, user: str, connected: bool = True) -> 
             return "There is no space left on this computer for the rows."
         return f"The connection to {server} broke off." if connected else (f"{server} doesn't answer. Check the VPN or the address"
                                                                                    + (", or give the port instead of the instance." if address.instance and not address.port else "."))
-    return {18456: f"{server} refuses this user name or password.",
-            18452: f"{server} refuses this user name or password.",
+    return {18456: _REFUSED.format(server),
+            18452: _REFUSED.format(server),
             18486: f"{user} is locked on {server}. Ask its owner.",
             18487: f"The password of {user} has expired. Set a new one first.",
             18488: f"{user} has to set a new password first.",

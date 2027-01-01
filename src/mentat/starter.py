@@ -795,6 +795,8 @@ def open_link(url: object) -> None:
     """A link of the page in the person's usual browser: mentat's window has none of their sign-ins."""
     if not isinstance(url, str) or len(url) >= 8000 or not re.fullmatch(r"(?i)https?://[!#-;=?-~]+", url):
         raise ValueError("that is no web address")
+    if re.match(r"[^:]+:[/\\]*[^/?#]*@", url):  # browsers take any number of slashes there
+        raise ValueError("an address with @ before the site name can hide where it leads")
     if detect_os() == "wsl":
         _powershell(LINK, url)
         return

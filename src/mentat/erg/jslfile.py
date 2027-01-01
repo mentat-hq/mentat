@@ -51,7 +51,7 @@ def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapp
     of_table = file.lower().endswith(".jmp")
     script_name, found = stored(script, file, kinds, press) if of_table else ("", read(script, told=kinds, press=press))
     made = Made(found=found)
-    f = {"mentat": analysis.FORMAT, "id": "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(10)), "version": 1,
+    f = {"mentat": analysis.format_of({"inputs": found.inputs, "tables": found.tables, "charts": found.charts}), "id": "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(10)), "version": 1,
          "name": _line(name or script_name or ("" if MARK.search(found.title) else found.title) or re.sub(r"\.\w+$", "", file) or "Analysis"), **({"menu": _line(menu)} if menu else {}),
          "came_from": {"file": file if _fits(file) else "script.jsl", "sha256": hashlib.sha256((clean(script) or "").encode()).hexdigest(), **({"script": _line(script_name)} if script_name else {})},
          **copy.deepcopy({"inputs": found.inputs, "tables": found.tables, "links": found.links, "limits": found.limits, "filters": found.filters, "charts": found.charts})}
@@ -444,7 +444,7 @@ class Kinds:
         self.likely: dict[Place, str] = {}
         self.tried: dict[Place, tuple] = {}  # by the column that a formula makes: what was known when it was tried last
         self.inputs = {i["name"]: "number" if i["type"] == "number" or i["type"] == "choice" and not any(isinstance(c, str) for c in i["choices"]) else
-                       "time" if i["type"] == "date" else "category" for i in f["inputs"]}
+                       "time" if i["type"] == "date" else "list" if i["type"] == "list" else "category" for i in f["inputs"]}
 
     def go(self) -> tuple[dict[Place, str], dict[Place, str]]:
         """What is sure, and what only fits best."""
@@ -492,9 +492,10 @@ class Kinds:
         if d.get("stat") != "count":
             self.note(cols.get(d.get("y")), "number")
         self.note(cols.get(d.get("group")), None, "category")
+        self.note(cols.get(d.get("phase")), None, "category")
         if d["chart"] == "bar":
             self.note(cols.get(d["x"]), None, "category")
-        elif d["chart"] in ("scatter", "line"):
+        elif d["chart"] in ("scatter", "line") or d["chart"] == "control" and "within" not in d:
             self.likely[cols.get(d["x"]) or ("", "")] = "number"  # or a time, which has to be asked
 
     def _table(self, t: str, table: dict) -> dict[str, Place]:

@@ -73,7 +73,7 @@ def answer(path: str | Path | data.Table, description: str | dict | None = None,
         found.plot = plot.of(d, table, found, ask, limits)
     if d.get("where") and not found.head.startswith(ASK):  # in the first sentence: an answer about a part stood below the whole file's and seemed to contradict it
         found.head = f"This covers only the rows with {spec.told(d['where'])}. {found.head}"
-    used = {d.get(f) for f in ("x", "y", "group")} | {w[0] for w in d.get("where") or []}
+    used = {d.get(f) for f in ("x", "y", "group", "phase")} | {w[0] for w in d.get("where") or []}
     found.more += [f"Note: {n}." for n in table.notes if n.split(": ")[0] in used or ": " not in n]
     if table.tall and (odd := tall.note(d, table.tall, *spec.parameters(d.get("where") or [], table.tall, table.columns))):
         found.more.append(f"Note: {odd}")
@@ -126,10 +126,15 @@ def _often(p: float) -> str:
     return f"about {'once' if n == 1 else f'{n} times'} in {of}"
 
 
+def named(column: str) -> str:
+    """The values of a column as names on one line, as SQL."""
+    return f"left(regexp_replace(coalesce(CAST({duck.name(column)} AS VARCHAR), '(empty)'), '\\s+', ' ', 'g'), 60)"
+
+
 def _rows(d: dict, table: data.Table, x: str = "{x}", y: str = "{y}", h: str = "NULL") -> str:
     """The rows to look at under names of our own, x, y, g, what holds readings together, h, and the row in the file, i: a file's own column called x or n must not get in the way."""
     of = {f: duck.name(d[f]) if d.get(f) else "NULL" for f in ("x", "y")}
-    g = f"left(regexp_replace(coalesce(CAST({duck.name(d['group'])} AS VARCHAR), '(empty)'), '\\s+', ' ', 'g'), 60)" if d.get("group") else "''"
+    g = named(d["group"]) if d.get("group") else "''"
     return f"(SELECT {x.format(**of)} AS x, {y.format(**of)} AS y, {g} AS g, {h} AS h, {duck.name(table.row)} AS i FROM (SELECT * FROM {table.rows_sql} WHERE {spec.rows(d.get('where'), table.columns)}))"
 
 
@@ -468,4 +473,9 @@ def _why(d: dict, table: data.Table, ask: Callable) -> Answer:
     return why.answer(d, table, ask)
 
 
-KINDS = {"why": _why, "compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar}
+def _control(d: dict, table: data.Table, ask: Callable) -> Answer:
+    from . import control
+    return control.answer(d, table, ask)
+
+
+KINDS = {"why": _why, "control": _control, "compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar}

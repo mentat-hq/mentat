@@ -1,7 +1,7 @@
 # The mentat file
 
 One analysis is one JSON file, `NAME.mentat`: where the data comes from, what it asks, the steps, the charts and their pages. **mentat can check,
-change and write such a file from its own code, and `mentat run FILE.mentat` runs it in the terminal** on data files or on Snowflake. `mentat run` alone, or with a folder, lists the
+change and write such a file from its own code, and `mentat run FILE.mentat` runs it in the terminal** on data files, on Snowflake or on SQL Server. `mentat run` alone, or with a folder, lists the
 analyses there, each under the title of the menu that it comes from. `mentat convert MENU.jsl` makes such files from a JMP script (jmp-files.md). Nothing in the chat or the page shows them yet.
 
 - **It never holds** data rows, a password, who signs in, or code. What mentat doesn't know is refused, never skipped.
@@ -15,10 +15,10 @@ analyses there, each under the title of the menu that it comes from. `mentat con
 
 | Part | Holds |
 |---|---|
-| `mentat`, `id`, `version`, `name`, `menu` | format number (1), ten random letters and digits that stay, count of saves, name, the menu it stands under |
+| `mentat`, `id`, `version`, `name`, `menu` | format number (1, 2 once it has had a `control` chart, 3 with `exp`, `power`, `find` or the count of a column, 4 with a `list` input, 5 with typed control limits or phases), ten random letters and digits that stay, count of saves, name, the menu it stands under |
 | `came_from` | the script it was made from: `file`, `sha256` of its cleaned text, and `script` for one inside a table |
 | `zone` | the zone that times are shown in. Needed once a column has a zone |
-| `inputs` | `name`, `ask`, `type` (date, number, text, choice with `choices`), `start`. A date can start at `today-30d` (d, w, m, y). `empty` names the choice that means all |
+| `inputs` | `name`, `ask`, `type` (date, number, text, choice with `choices`, list), `start`. A date can start at `today-30d` (d, w, m, y). `empty` names the choice that means all |
 | `tables`, by name | `from` a file, a database with `sql` (a list of lines), or another table. `expect`: every column that is used later, with `kind` (number, time, category), `column` if the source names it differently, `unit`, `min`, `max`, `zone`. `steps`. `labels` for charts |
 | `links` | which columns name the same thing in several tables, and what to `ignore`: case, spaces, zeros (in front) |
 | `limits` | per table and column: `low`, `high`, `target` |
@@ -40,20 +40,20 @@ Each has an `id` and its verb in `step`. They run in their order.
 |---|---|
 | `keep`, `leave_out` | `where`, a list of `[column, op, value]` that all have to hold. `leave_out` also needs `why` |
 | `add` | `column`, `as` (a formula) |
-| `group` | `by`, `columns`: `{"new": ["mean", "old"]}` or `["count"]`. count, sum, mean, median, min, max, sd (divided by n - 1). An empty `by` gives one row for all |
+| `group` | `by`, `columns`: `{"new": ["mean", "old"]}` or `["count"]`, all rows. count (rows that hold a value), sum, mean, median, min, max, sd (divided by n - 1). An empty `by` gives one row for all |
 | `running` | `column`, `how` (sum, mean, range), `of`, `along`, `within`, `over` (rows) |
 | `last` | `n`, `of`, `by`: the last n lots, wafers or weeks |
 | `join` | `with`, `link`, `take`, `unmatched` (keep, drop). With an empty `take` and drop it only keeps the rows that have a partner |
 | `append` | `with`, a table with the same columns |
 | `stack` | `columns`, `name`, `value`: several columns become two. Empty cells keep their rows |
-| `split` | `column`, `value`, `columns` (`{"new": "value"}`), `stat`: the opposite |
+| `split` | `column`, `value`, `columns` (`{"new": "value"}`), `stat`: the opposite. Its count is of rows |
 
 ## Inputs and formulas
 
 - `{name}` puts an input into a query, formula, condition or title. In a query it is a bound value, so it never stands in quotes, brackets or a comment.
-  In a condition it stands alone. `{now}` in a query is the start of the run (not filled in yet: a run refuses it).
-- A formula has `[columns]`, `{inputs}`, `'texts'`, numbers, `+ - * /`, `= != < <= > >=`, `and or not`, and the functions `abs`, `round`, `ln`, `sqrt`,
-  `if(test, a, b)`, `is_empty`, `part(text, start, length)`, `word(text, n, '-')`, `join(a, b)`, `upper`, `lower`, `trim`, `length`,
+  In a condition it stands alone. A `list` holds several texts, typed with commas, semicolons, tabs or new lines between them. It stands only in a query, as `IN ({lots})`, or in a title. `{now}` in a query is the start of the run (not filled in yet: a run refuses it).
+- A formula has `[columns]`, `{inputs}`, `'texts'`, numbers, `+ - * /`, `= != < <= > >=`, `and or not`, and the functions `abs`, `round`, `ln`, `exp`, `power(x, 4)`, `sqrt`,
+  `if(test, a, b)`, `is_empty`, `part(text, start, length)`, `word(text, n, '-')`, `find(text, 'y')` (where it begins, 0 if it isn't there), `join(a, b)`, `upper`, `lower`, `trim`, `length`,
   `number(text)` (empty if it isn't one), `year`, `month`, `day` and `hour` of a time on the file's own clock, `days(later, earlier)` and `match(x, a, b, ..., else)`.
 - Texts are equal only with the same capitals, and have no order: `<` is for numbers and times. `round` takes a half away from zero. `days` gives parts of a day too.
 - A comparison as a column holds 1 or 0.
@@ -93,7 +93,15 @@ A change names one part by its path. Several go in one list, which is checked at
 - **Only what changed is worked out again.** Tables lie beside the copies of data files (`data.once`), the newest 8 versions of each, so an undo costs nothing.
   `charts=` draws only some, such as one page's, with the tables that they need.
 - **An input that means all** leaves its condition out. A formula can't use it then, and says so.
-- **Not there yet:** SQL Server and postgres (`fetched.py`), `filters`, and `labels` on charts. `limits` are told under a chart, not drawn.
+- **A `control` chart** (`control.py`) takes `x`, a time or number that puts the points in order, `y`, and if needed `group` and `per`. Its limits are the mean and 3 spreads, worked out from
+  how far neighbouring points are apart, as in NIST's handbook, 6.3.2.2. Readings with the same `x` count as one point, their mean. The file's `limits` are spec limits: they
+  don't enter it and are told apart from it. With `within` (`range` or `sd`, `subgroups.py`) all readings with the same `x` or `per` are a subgroup: XBar with R or S, 6.3.2.1. `x` may be
+  a category then, such as a lot. Subgroups of different sizes have limits of their own.
+  `fixed` holds control limits that someone set earlier, `{"low": 45, "center": 50, "high": 55}`, and with `within` also those of the ranges or standard deviations under `"within"`.
+  They count for every group and size and however few the points are; the answer still says what the readings would give.
+  `phase` names a column whose values each have control limits of their own, such as before and after a repair; no gap between two phases counts. They follow each other by their first `x`, and a value that comes back later is a phase of its own (not if `x` is a category).
+  `fixed` is a list then, `[{"phase": "before", "low": 45, "high": 55}]`, and a phase that isn't in it gets its limits from the readings. Qwen isn't told of this chart (`spec.UNTOLD`) until a test shows that it still picks the others right.
+- **Not there yet:** postgres (`fetched.py`), `filters`, and `labels` on charts. `limits` are told under a chart, not drawn.
 
 ## Rows from Snowflake
 
@@ -110,6 +118,33 @@ A change names one part by its path. Several go in one list, which is checked at
   `~/.local/share/mentat/databases.json`, without a password. Before that mentat shows the server and the query and signs in nowhere.
 - **How far it is:** "Snowflake is working · 12 s", then "6,200,000 of 15,000,000 rows · 41%". Snowflake says the total once the query is done.
 - 15 million rows of 3 columns to a trend and a box plot: 13 s against the stand-in server, at most 250 MB in the reader and 620 MB in DuckDB (`tests/snowflake_check.py`).
+
+## Rows from SQL Server
+
+As from Snowflake: one checked SELECT a table, its inputs bound, rows in a Parquet file that stays, fetched once. What differs (`sqlfetch.py`):
+
+- **Two sign-ins.** In WSL your Windows one: mentat shows the server, the queries and the account, and asks once whether you know that server.
+  Anywhere `--user NAME`, a database user, whose password is asked in the terminal. It is kept only in the desktop's password store. Without one, as in WSL and
+  on most servers, it is asked whenever rows are fetched. `--windows` goes back from a kept user.
+- **Only you can say yes,** in a terminal. A command that mentat runs can't sign in to a SQL Server at all.
+- **A server that can't prove its name** is a question of its own. For a database user mentat remembers that one certificate, and another one asks again.
+  For Windows it remembers the reason, and says at each run that the server still can't.
+- **A refused password** is forgotten at once and not tried again in that run, so that it can't lock the user.
+- **How far it is:** "Asking fab-sql01 · 12 s", then "6,200,000 rows so far". SQL Server never says how many will come.
+- **Columns are what the server says they are,** never guessed. `char(n)` loses the blanks that the server fills it up with, and `said` tells so. Parts of a second keep
+  six digits, `bit` is 0 or 1. A row over 16 MB or a type that is no number, text or date stops the table.
+- **Time zones:** `datetime` and `datetime2` have none, so name one in `expect` where it is compared with Snowflake's times. A day against `datetimeoffset` begins at midnight UTC.
+- 1 million rows of 5 columns take about 23 s as a database user, with under 100 MB in the reader (`tests/sqlserver_check.py`).
+
+## Snowflake and SQL Server in one file
+
+- **Each table names its own database,** and a table made from another one joins them by a link: `tests/fixtures/analysis/two-databases.mentat` puts the etcher's runs from
+  SQL Server beside the thickness from Snowflake. DuckDB joins the two files on this computer, so neither server sees the other's rows.
+- **The keys are often written differently.** `"ignore": ["case", "spaces"]` in the link finds `l00012` and ` L00012`. Under the charts it says how many rows found no partner.
+- **Signing in:** a terminal asks for each database in turn. In WSL a no to the Windows sign-in is followed by the question for a database user. `--role`, `--warehouse`, `--schema`, `--company` and `--key-file` go to the one Snowflake database, `--windows` to the one SQL Server,
+  and `--user` is refused, since it could be for either.
+- **One database down:** the charts that need only the other still come.
+- `tests/two_databases_check.py` tries it on a real SQL Server and Snowflake's stand-in.
 
 ## Two hashes
 

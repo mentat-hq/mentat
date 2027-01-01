@@ -20,9 +20,9 @@ from . import address, formula, readonly, spec
 from .columns import Column
 from .formula import MARK, NUMBER, TEXT, TRUTH, Type, near
 
-FORMAT, MOST_BYTES = 1, 1024 * 1024
+FORMAT, MOST_BYTES = 5, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
 STATS = ("count", "sum", "mean", "median", "min", "max", "sd")
-CHARTS_A_PAGE, PAGES = 6, 6
+CHARTS_A_PAGE, PAGES, LISTED = 6, 6, 2000
 FILTERS = {"pick": ("category", "number"), "search": ("category",), "range": ("number",), "dates": ("time",)}  # and the kinds of column that each takes
 KEPT = ("now", "today")  # no input can be called that
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -159,8 +159,8 @@ def _condition(x: object, at: str) -> None:
 
 
 def _stat(x: object, at: str) -> None:
-    if not isinstance(x, list) or not x or x[0] not in STATS or len(x) != (1 if x[0] == "count" else 2) or not isinstance(x[-1], str):
-        raise Bad(at, f'["count"] or [stat, column] belongs here, and stat is one of {", ".join(STATS)}. Not {_brief(x)}.')
+    if not isinstance(x, list) or not x or x[0] not in STATS or len(x) not in ((1, 2) if x[0] == "count" else (2,)) or not isinstance(x[-1], str):
+        raise Bad(at, f'["count"] for rows or [stat, column] belongs here, and stat is one of {", ".join(STATS)}. Not {_brief(x)}.')
 
 
 def _by(field: str, shapes: dict[str, Shape], say: str) -> Callable[[dict], Shape]:
@@ -181,7 +181,12 @@ def _database(x: object, at: str) -> None:
     """Only the name that address.py gives, so that a server can't be written in two ways or in letters that look alike."""
     m = DATABASE.fullmatch(x) if isinstance(x, str) else None
     try:
-        name = x if not m or m[1] == "postgres" else (address._sqlserver(m[2], m[3]) if m[1] == "sqlserver" else address._snowflake(f"{m[2]}/{m[3]}").address).name
+        if m and m[1] == "postgres":  # its database names tell Plant from plant
+            if not address._HOST.fullmatch(m[2]):
+                raise address.AddressError(f"{address._short(m[2])} can't be the name of a Postgres server.")
+            name = f"postgres/{m[2].rstrip('.').lower()}/{address._database(m[3])}"
+        else:
+            name = m and (address._sqlserver(m[2], m[3]) if m[1] == "sqlserver" else address._snowflake(f"{m[2]}/{m[3]}").address).name
     except address.AddressError as e:
         raise Bad(at, str(e)) from None
     if not m or name != x:
@@ -223,9 +228,9 @@ def _sql_secret(sql: list[str]) -> bool:
 
 def _input(x: dict) -> Shape:
     kind = x.get("type")
-    one = {"date": _like(DATE.pattern, "A date is written like 2026-01-31, today or today-30d (d, w, m or y)."), "number": _number}.get(kind if isinstance(kind, str) else "", _scalar if kind == "choice" else _text(least=0))
+    one = {"date": _like(DATE.pattern, "A date is written like 2026-01-31, today or today-30d (d, w, m or y)."), "number": _number, "list": _list(_text(300), 0, LISTED)}.get(kind if isinstance(kind, str) else "", _scalar if kind == "choice" else _text(least=0))
     start = (lambda v, at: None if v is None else one(v, at)) if "empty" in x else one
-    return _object({"name": _name, "ask": _text(), "type": _of("date", "number", "text", "choice"), "start": start, **({"choices": _list(_scalar, 1, 500)} if kind == "choice" else {})}, {"empty": _text()})
+    return _object({"name": _name, "ask": _text(), "type": _of("date", "number", "text", "choice", "list"), "start": start, **({"choices": _list(_scalar, 1, 500)} if kind == "choice" else {})}, {} if kind == "list" else {"empty": _text()})
 
 
 _name = _like(NAME.pattern, "A name has small letters, digits and _ only, starts with a letter and has at most 40 of them. What people read goes in a title or label.")
@@ -250,7 +255,7 @@ _table = _object({"from": _source}, {"expect": _named(lambda x, at: _expect(x)(x
 _limit = _object({}, {"low": _number, "high": _number, "target": _number})
 _page = _object({"id": _name, "title": _text(), "rows": _list(_list(_name, 0, CHARTS_A_PAGE), 0, CHARTS_A_PAGE, False)})
 PARTS: dict[str, Shape] = {
-    "mentat": _of(FORMAT), "id": _like("[a-z0-9]{10}", "It is ten small letters and digits."), "version": _whole(1, 10**9), "name": _text(), "tables": _named(_table, 1), "charts": _named(_object({
+    "mentat": _whole(1, FORMAT), "id": _like("[a-z0-9]{10}", "It is ten small letters and digits."), "version": _whole(1, 10**9), "name": _text(), "tables": _named(_table, 1), "charts": _named(_object({
         "title": _text(), "table": _name, "chart": lambda x, at: None if isinstance(x, dict) else _raise(at, f"an object that describes the chart belongs here, not {_brief(x)}.")}), 0, CHARTS_A_PAGE * PAGES),
     "menu": _text(), "came_from": _object({"file": _file, "sha256": _like("[0-9a-f]{64}", "It is the SHA-256 of the script's cleaned text.")}, {"script": _text()}), "zone": _text(60),
     "inputs": _items("name", _input, 50), "links": _named(_object({"columns": _named(_columns)}, {"ignore": _list(_of("case", "spaces", "zeros"))})), "limits": _named(_named(_limit, 0, 500)),
@@ -331,7 +336,7 @@ class Walk:
         if i["type"] == "date" and i["start"] and i["start"][0].isdigit() and not _is_day(i["start"]):
             raise Bad(at, f"there is no day {i['start']}.")
         if i["type"] != "choice":
-            return {"date": ("time", "any"), "number": NUMBER, "text": TEXT}[i["type"]]
+            return {"date": ("time", "any"), "number": NUMBER, "text": TEXT, "list": ("list", "")}[i["type"]]
         kinds = {type(c) is str for c in i["choices"] if c != i.get("empty")}
         if len(kinds) != 1:
             raise Bad(at, "the choices have to be all texts or all numbers.")
@@ -457,6 +462,10 @@ class Walk:
                 raise Bad(at, f"beside {_brief(odd[0][:20])} mentat can't be sure yet that an input doesn't stand inside a text or comment. Write the query without it.")
         except readonly.ReadError as e:
             raise Bad(at, str(e)) from None
+        words = [w for *_, w in readonly.pieces(bound)]
+        for i, w in enumerate(words):
+            if self.inputs.get(w[1:] if w[:1] == "@" else "", ("",))[0] == "list" and (words[max(i - 2, 0):i] != ["in", "("] or words[i + 1:i + 2] != [")"]):
+                raise Bad(at, f"{{{w[1:]}}} is a list, and it stands in a query only as IN ({{{w[1:]}}}).")
         if found != asked:
             raise Bad(at, "an input stands in {braces} by itself, not inside quotes, brackets or a comment, and the query holds no other @name.")
 
@@ -598,6 +607,8 @@ class Walk:
                 raise Bad(at, f"{s['column']} is a {kind[0]}. As {' or '.join(a for a, kinds in FILTERS.items() if kind[0] in kinds)} it can be a filter.")
 
     def _charts(self) -> None:
+        if self.f["mentat"] < (least := format_of(self.f)):
+            raise Bad("mentat", f"with what this file holds it has to be {least}, so that an older mentat says that it needs an update.")
         for n, c in self.f["charts"].items():
             at, d = f"charts/{n}", c["chart"]
             cols = self._other(at, c, "table")
@@ -608,7 +619,7 @@ class Walk:
                 _list(_condition, 0, 50, False)(d["where"], at)
             if wrong := spec.problem(d | ({"where": self._rows(at, c["table"], cols, d["where"])} if "where" in d else {}), self._known(cols)):
                 raise Bad(at, wrong)
-            for k in ("x", "y", "group"):
+            for k in ("x", "y", "group", "phase"):
                 if k in d:
                     self._column(at, c["table"], cols, d, k)
             for box, k in ([(d["unit"], i) for i in range(len(d["unit"]))] if isinstance(d.get("unit"), list) else [(d, "unit")] if "unit" in d else []):
@@ -628,6 +639,18 @@ class Walk:
                 raise Bad(at, f"at most {CHARTS_A_PAGE} charts fit on a page.")
         if self.f.get("pages") and (missing := next((n for n in self.f["charts"] if n not in placed), None)):
             raise Bad(f"charts/{missing}", "it stands on no page.")
+
+
+def format_of(f: dict) -> int:
+    """The lowest format that has all that is in this file, so that an older mentat still opens what it can."""
+    if any({"fixed", "phase"} & c["chart"].keys() for c in f["charts"].values()):
+        return 5
+    if any(i["type"] == "list" for i in f.get("inputs", [])):
+        return 4
+    for s in (s for t in f["tables"].values() for s in t.get("steps", [])):
+        if s["step"] == "group" and any(how[0] == "count" and len(how) == 2 for how in s["columns"].values()) or s["step"] == "add" and formula.uses(s["as"], formula.NEW):
+            return 3
+    return 2 if any(c["chart"].get("chart") == "control" for c in f["charts"].values()) else 1
 
 
 def rekey(box: dict, old: str, new: str) -> None:
@@ -720,11 +743,19 @@ def _without(box: dict[str, dict], key: str) -> dict:
     return {n: {k: v for k, v in one.items() if k != key} for n, one in box.items()}
 
 
+def _said(x: object) -> object:
+    """Without the parts that are empty, which mean the same as none."""
+    if isinstance(x, list):
+        return [_said(v) for v in x]
+    return {k: v for k, one in x.items() if (v := _said(one)) not in ([], {})} if isinstance(x, dict) else x
+
+
 def meaning(f: dict) -> str:
     """The hash that trust in a file hangs on: over all that decides its numbers or that a person was shown before the yes. Its name, titles, labels, pages
-    and the order of filters aren't in it."""
-    left = {k: v for k, v in f.items() if k not in ("id", "version", "name", "menu", "pages") and v not in ([], {})}
-    return _digest(left | {"charts": _without(f["charts"], "title"), "tables": _without(f["tables"], "labels"), "filters": sorted(f.get("filters", []), key=lambda s: s["id"])})
+    and the order of filters and of what a link ignores aren't in it. For a checked file."""
+    left = {k: v for k, v in f.items() if k not in ("id", "version", "name", "menu", "pages")}
+    links = {n: one | {"ignore": sorted(one.get("ignore", []))} for n, one in f.get("links", {}).items()}
+    return _digest(_said(left | {"charts": _without(f["charts"], "title"), "tables": _without(f["tables"], "labels"), "links": links, "filters": sorted(f.get("filters", []), key=lambda s: s["id"])}))
 
 
 def table_hashes(f: dict, values: dict[str, object]) -> dict[str, str]:

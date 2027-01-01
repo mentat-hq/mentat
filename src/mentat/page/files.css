@@ -15,7 +15,9 @@ body.fv-open #fileView { display: flex; z-index: 46; }
 .fv-tab { display: flex; align-items: center; gap: 7px; box-sizing: border-box; flex: none; height: 36px; max-width: min(180px, 100%); padding: 0 6px 0 10px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
   color: var(--dim); font-size: 12.5px; white-space: nowrap; cursor: pointer; outline: none; }
 .fv-tab > span { overflow: hidden; text-overflow: ellipsis; }
-.fv-tab svg.ft { width: var(--m-icon); height: var(--m-icon); flex: none; }
+.fv-tab > .fv-ic { display: grid; flex: none; }
+.fv-tab > .fv-ic::before, .fv-tab > .fv-ic::after { content: none; }
+.fv-tab :is(svg.ft, .fv-ic svg) { width: var(--m-icon); height: var(--m-icon); flex: none; }
 .fv-tab:hover, .fv-tab[aria-selected="true"] { color: var(--vscode-foreground); }
 .fv-tab[aria-selected="true"] { background: var(--back); border-bottom-color: var(--back); }
 .fv-tab.look bdi { font-style: italic; }

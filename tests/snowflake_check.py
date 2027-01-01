@@ -2,6 +2,7 @@
 Made-up data, no account. It can't show what a real account allows, or how it takes the query. Run by .github/workflows/snowflake.yml.
 
   PYTHONPATH=src uv run --with 'fakesnow[server]==0.15.1' python tests/snowflake_check.py"""
+import contextlib
 import datetime
 import gzip
 import http.server
@@ -9,6 +10,7 @@ import io
 import json
 import logging
 import os
+import shutil
 import ssl
 import subprocess
 import sys
@@ -31,7 +33,7 @@ from mentat.erg.address import Address
 from mentat.erg.readonly import ReadError
 from mentat.erg.snowflake import Login, PageNeeded
 
-HERE, failed, logins, pieces, asked = Path(tempfile.mkdtemp()), [], [], [], []
+HERE, failed, logins, pieces, asked, pages, fake = Path(tempfile.mkdtemp()), [], [], [], [], [], {}
 PIECE, MANY = 1_000_003, 20
 BIG = f"SELECT SEQ4()::number(9,0) id, UNIFORM(0::float, 1::float, RANDOM()) y, 'L' || (SEQ4() % 997) lot, '2026-01-01'::timestamp_ntz at FROM TABLE(GENERATOR(ROWCOUNT => {PIECE}))"
 FAB, TO = Address("snowflake", "fakesnow", "FAB"), HERE / "rows.parquet"
@@ -199,7 +201,17 @@ def main():
     row = duck.query(f"SELECT COUNT(*) n, SUM(c1199)::DOUBLE last, MAX(word) word FROM read_parquet({duck.file(TO)})", [TO])[0]
     say(row == [{"n": 7, "last": 7 * 1199.0, "word": "x"}], "over 1,000 columns, whose rows are put together", f"{row} {getattr(table, 'spent', table)}")
     say("no number" in str(read(key, "SELECT PARSE_JSON('{}') v")), "a column that is no number, text or date")
-    pids = {h.p.pid for h in snowflake._helpers.values()}
+    from cryptography.hazmat.primitives import serialization as made
+    whole = made.load_pem_private_key((HERE / "user.p8").read_bytes(), None)
+    (HERE / "locked.p8").write_bytes(whole.private_bytes(made.Encoding.PEM, made.PrivateFormat.PKCS8, made.BestAvailableEncryption(b"right")))
+    (HERE / "public.pem").write_bytes(whole.public_key().public_bytes(made.Encoding.PEM, made.PublicFormat.SubjectPublicKeyInfo))
+    shutil.copy(HERE / "user.p8", HERE / "loose.p8")
+    for file, mode in (("locked.p8", 0o600), ("public.pem", 0o600), ("loose.p8", 0o664)):
+        (HERE / file).chmod(mode)
+    for file, secret, words in (("loose.p8", "", "chmod 600"), ("locked.p8", "wrong", "The password of the key file"), ("locked.p8", "", "The password of the key file"), ("public.pem", "", "holds no private key")):
+        found = str(read(Login("QC", key_file=str(HERE / file), key_password=secret), "SELECT 1 a"))
+        say(words in found, f"{file} with {'a wrong' if secret else 'no'} password", found)
+    pids = {h.p.pid for h in snowflake._helpers.values() if h.p}
     say(len(logins) == 1 and len(pids) == 1, "one sign-in for all of them", str(len(logins)))
     began = time.monotonic()
     table = read(key, BIG)
@@ -209,7 +221,7 @@ def main():
         seen = []
         read(key, BIG, say=lambda rows, of, seen=seen: seen.append(rows), stopped=lambda seen=seen: bool(seen) and seen[-1] > 2 * PIECE)
     again = read(key, BIG)
-    say(getattr(again, "rows", 0) == PIECE * MANY and again.spent["megabytes"] < 500 and {h.p.pid for h in snowflake._helpers.values()} == pids, "still under it after four that were stopped",
+    say(getattr(again, "rows", 0) == PIECE * MANY and again.spent["megabytes"] < 500 and {h.p.pid for h in snowflake._helpers.values() if h.p} == pids, "still under it after four that were stopped",
         str(getattr(again, "spent", again)))
     analysis(key)
     for login, name in ((Login("QC", role="READER"), "OAUTH_AUTHORIZATION_CODE"), (Login("QC", role="READER", company=True), "EXTERNALBROWSER")):
@@ -228,8 +240,9 @@ def main():
     say(not list(Path.home().glob(".cache/snowflake/credential*")), "nothing in the driver's own file")
 
 
-if __name__ == "__main__":
-    pages = []
+@contextlib.contextmanager
+def standing(*setup):
+    """The stand-in, with mentat's own folder and driver away from those of who runs this. `setup`: SQL of its owner."""
     certificate()
     os.environ["XDG_DATA_HOME"] = str(HERE / "own")
     keep._store = lambda *a, **k: None  # never the store of who runs this
@@ -247,10 +260,20 @@ if __name__ == "__main__":
     snowflake._Helper.start = locally
     snowflake.install(print)
     logging.disable(logging.INFO)
-    with fakesnow.server() as fake:
-        with snowflake_connector.connect(**fake) as owner:
-            for sql in ("CREATE DATABASE FAB", 'CREATE DATABASE "my db"', 'CREATE SCHEMA "my db".PILOT'):
+    with fakesnow.server() as found:
+        fake.update(found)
+        with snowflake_connector.connect(**found) as owner:
+            for sql in ("CREATE DATABASE FAB", *setup):
                 owner.cursor().execute(sql)
+        try:
+            yield
+        finally:
+            snowflake.sign_off()
+            shutil.rmtree(HERE, ignore_errors=True)  # the driver alone has 250 MB
+
+
+if __name__ == "__main__":
+    with standing('CREATE DATABASE "my db"', 'CREATE SCHEMA "my db".PILOT'):
         main()
     print(f"{len(failed)} failed" if failed else "all passed")
     sys.exit(bool(failed))

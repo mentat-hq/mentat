@@ -2,6 +2,7 @@
 import pytest
 
 from mentat.erg.jslread import read, stored
+from mentat.erg.jslsteps import ordered
 
 OPEN = 'dt = Open( "C:\\fab\\lots.csv" );\n'
 
@@ -17,7 +18,11 @@ def steps(script: str, table: str = "lots") -> list[dict]:
     ("1 <= :a <= 3", "1 <= [a] and [a] <= 3"), ('If( :a > 7, "high", :a > 3, "mid", "low" )', "if([a] > 7, 'high', if([a] > 3, 'mid', 'low'))"),
     ('Match( :t, "Q", "it\'s", "other" )', "match([t], 'Q', 'it''s', 'other')"), ('Word( 1, :lot, "-" )', "word([lot], 1, '-')"), ("Word( 2, :lot )", "word([lot], 2, ' ')"),
     ("Trim( Uppercase( :op ) )", "trim(upper([op]))"), ("Substr( :lot, Length( :part ) + 2 )", "part([lot], length([part]) + 2, length([lot]))"), ("Num( :nr ) + 1", "number([nr]) + 1"), ("Root( :a ^ 2 + 1 )", "sqrt([a] * [a] + 1)"), ("(:a + 1) ^ 2", "([a] + 1) * ([a] + 1)"),
-    ("!Is Missing( :a ) & (:b == 1 | :b == 2)", "not is_empty([a]) and ([b] = 1 or [b] = 2)"), (":a - (:b - 1)", "[a] - ([b] - 1)"), (":a / (24 * 60)", "[a] / (24 * 60)"), ("-(:a + 1)", "-([a] + 1)"), (":b / :a ^ 2", "[b] / ([a] * [a])")])
+    ("!Is Missing( :a ) & (:b == 1 | :b == 2)", "not is_empty([a]) and ([b] = 1 or [b] = 2)"), (":a - (:b - 1)", "[a] - ([b] - 1)"), (":a / (24 * 60)", "[a] / (24 * 60)"), ("-(:a + 1)", "-([a] + 1)"), (":b / :a ^ 2", "[b] / ([a] * [a])"),
+    ("(:a - 1) ^ 4 / 2", "power([a] - 1, 4) / 2"), ("Power( :a, :b )", "power([a], [b])"), ("Exp( :a * 10 )", "exp([a] * 10)"), ('Munger( :die, 0, "y" )', "find([die], 'y')"), ('Contains( :lot, "-" ) > 0', "find([lot], '-') > 0"),
+    ('If( Contains( :t, "x" ), 1, 0 )', "if(find([t], 'x') > 0, 1, 0)"), ('!Contains( :t, "x" ) & :a > 1', "not (find([t], 'x') > 0) and [a] > 1"), ('Contains( :t, "x" ) | :a > 1', "find([t], 'x') > 0 or [a] > 1"),
+    ('Substr( :die, Munger( :die, 0, "y" ) + 1 )', "part([die], find([die], 'y') + 1, length([die]))"),
+    ('Substr( :die, 2, Contains( :die, "y" ) - 2 )', "if(find([die], 'y') - 2 < 0, part([die], 2, length([die])), part([die], 2, find([die], 'y') - 2))")])
 def test_formulas(jsl, own):
     assert steps(f'dt << New Column( "New (x)", Numeric, Formula( {jsl} ) );') == [{"id": "new_x", "step": "add", "column": "new_x", "as": own}]
     assert steps(f'c = dt << New Column( "New (x)" ); c << Set Formula( {jsl} ); c << Eval Formula;')[0]["as"] == own
@@ -50,6 +55,25 @@ def test_summary():
         {"id": "group", "step": "group", "by": ["lot", "tool"], "columns": {"n_rows": ["count"], "mean_nm_x": ["mean", "nm_x"], "std_dev_nm_x": ["sd", "nm_x"]}},
         {"id": "cv", "step": "add", "column": "cv", "as": "[std_dev_nm_x] / [mean_nm_x]"}]}
     assert found.tables["lots"]["expect"]["nm_x"] == {"column": "Nm (x)"} and [u["why"] for u in found.unread] == ["the table by_lot has no column gone"]
+
+
+def test_a_summary_counts_the_values_of_a_column():
+    found = read(OPEN + 'dt << Summary( Group( :lot ), N( :nm, :tool ), Mean( :nm ), data table name( "S 2" ) );')
+    assert found.tables["s_2"]["steps"][0]["columns"] == {"n_rows": ["count"], "n_nm": ["count", "nm"], "n_tool": ["count", "tool"], "mean_nm": ["mean", "nm"]} and not found.unread + found.left_out
+    found = read(OPEN + 'dt << Summary( Group( :lot ), Mean( :nm ), N( :nm ), statistics column name format( "column" ), Output Table( "S" ) );')
+    assert list(found.tables["s"]["steps"][0]["columns"]) == ["n_rows", "nm"] and ["N(nm)" in s for s in found.left_out] == [True]
+
+
+@pytest.mark.parametrize("jsl", ['Munger( :die, 3, "y" )', "Munger( :die, 0, 4 )", 'Munger( :die, 0, "" )', 'Munger( :die, 0, "y", "" )', 'Contains( :die, "y", 2 )', 'Substr( :die, Munger( :die, 0, "y" ) )', 'Substr( :die, Munger( :die, 0, "y" ) - 1 )',
+                                 'Substr( :die, Munger( :die, 0, "y" ), 2 )', 'Substr( :die, 2, :a )', 'Left( :die, Contains( :die, "y" ) - 1 )', ":a ^ 2 ^ 3", "Power( :a )"])
+def test_a_search_whose_result_is_not_sure_is_refused(jsl):
+    found = read(OPEN + f'dt << New Column( "z", Formula( {jsl} ) );')
+    assert len(found.unread) == 1 and "steps" not in found.tables["lots"]
+
+
+def test_a_look_at_a_folder_changes_nothing_but_what_uses_the_list_is_not_read():
+    found = read('files = Files In Directory( "C:\\fab" ); Show( files ); ' + OPEN + 'dt << Oneway( Y( :nm ), X( :tool ) ); Open( files[1] );')
+    assert len(found.charts) == 1 and [u["text"] for u in found.unread] == ["Open( files[1] )"]
 
 
 def test_summary_keeps_every_group_column():
@@ -397,3 +421,131 @@ def test_lines_that_are_no_sure_limits_are_named(does, why):
     found = read('who = "fab_reader"; ' + OPEN + does)
     assert "fab_reader" not in repr(found.left_out)
     assert not found.limits and any(why in s for s in found.left_out) and found.charts and not found.unread
+
+
+SINGLE = 'dt << Control Chart( Sample Label( :lot ), Group Size( 1 ), KSigma( 3 ), Chart Col( :nm, Individual Measurement( Show Control Limits( 1 ) ) ) );'
+SORTED = "dt << Sort( By( :made ), Replace Table );"
+
+
+def test_a_control_chart_goes_by_what_the_rows_are_sorted_by():
+    for script in (SORTED + SINGLE, SORTED + "dt2 = dt << Subset( All Rows, Selected columns only( 0 ) );" + SINGLE.replace("dt", "dt2"),
+                   SORTED + "dt << Control Chart Builder( Variables( Y( :nm ) ), Show Two Shewhart Charts( 0 ), Chart( Position( 1 ), Points( Statistic( \"Individual\" ) ), Limits( Sigma( \"Moving Range\" ) ) ), Chart( Position( 2 ) ) );"):
+        found = read(OPEN + script)
+        assert not found.unread and [c["chart"] for c in found.charts.values()] == [{"chart": "control", "x": "made", "y": "nm"}], found.unread
+        assert any("go by made" in s for s in found.left_out)
+    found = read(OPEN + SORTED + SINGLE.replace("Limits( 1 )", "Limits( 0 ), Shade Zones( 1 )").replace("KSigma", "Range Span( 3 ), KSigma").replace(") ) );", ") ), By( :tool ) );"))
+    assert found.charts["nm_by_made"]["chart"]["group"] == "tool" and any("hides its control limits and shades the zones" in s for s in found.left_out)
+
+
+def test_a_table_keeps_the_order_that_it_was_made_with():
+    on = lambda script: [c["chart"]["x"] for c in read(OPEN + script).charts.values()]
+    part, two = "dt2 = dt << Subset( All Rows, Selected columns only( 0 ) );", SINGLE.replace("dt", "dt2")
+    assert on(part + SORTED + two) == [] and on(SORTED + part + SORTED.replace("made", "lot") + two) == ["made"]
+    assert on('c = Column( dt, "made" ); dt << Sort( By( c ), Replace Table ); c = Column( dt, "lot" );' + SINGLE) == ["made"]
+    assert on(SORTED + 'Column( dt, "made" ) << Set Name( "old" ); dt << New Column( "made", Numeric, Formula( :nm * 2 ) );' + SINGLE) == []
+
+
+@pytest.mark.parametrize(("script", "why"), [
+    ('Column( dt, "nm" ) << Set Property( "Control Limits", {Avg( 5 )} );' + SORTED + SINGLE, "without the kind of chart"), (SINGLE, "isn't known"), (SORTED + 'dt2 = dt << Summary( Group( :lot ), Mean( :nm ) );dt2 << Control Chart( Chart Col( :lot, Individual Measurement ) );', "isn't known"),
+    ("dt << Sort( By( :lot, :made ), Replace Table );" + SINGLE, "isn't known"), (SORTED + "dt << Sort( By( :lot, :made ), Replace Table );" + SINGLE, "isn't known"),
+    (SORTED + SINGLE.replace("KSigma( 3 )", "KSigma( 2 )"), "KSigma( 2 )"), (SORTED + SINGLE.replace("Group Size( 1 )", "Sample Size( :lot )"), "Sample Size"),
+    (SORTED + SINGLE.replace("Group Size( 1 )", "Range Span( 3 )"), "two by two"),
+    (SORTED + SINGLE.replace("Show Control Limits( 1 )", "UCL( 5 )"), "only some of the control limits"), (SORTED + SINGLE.replace("Individual Measurement", "XBar"), "XBar"),
+    (SORTED + SINGLE.replace("Individual Measurement( Show Control Limits( 1 ) )", "Run Chart"), "a run chart"), (SORTED + "dt << Control Chart( Chart Col( :nm ) );", "no such chart"),
+    (SORTED + "dt << Control Chart Builder( Variables( Subgroup( :lot ), Y( :nm ) ) );", "Subgroup"), (SORTED + "dt << Control Chart Builder( Variables( Y( :nm ) ), Class( Shewhart Attribute ) );", "Class"),
+    (SORTED + "dt << Control Chart Builder( Variables( Y( :nm ) ), Chart( Limits( Sigma( \"Range\" ) ) ) );", "Limits")])
+def test_another_control_chart_is_refused(script, why):
+    found = read(OPEN + script)
+    assert not found.charts and why in found.unread[-1]["why"], found.unread
+
+
+@pytest.mark.parametrize(("sql", "column"), [
+    ("SELECT a, t.b AS c FROM t ORDER BY t.b DESC;", "c"), ("SELECT * FROM t ORDER BY made", "made"), ("SELECT a.k, b.k2 FROM a JOIN b ON a.i = b.i ORDER BY a.k", "k"),
+    ("SELECT row_number() OVER (ORDER BY z) r, z FROM t ORDER BY z", "z"), ("SELECT a FROM t WHERE d > {since} ORDER BY a", "a"), ("SELECT [Made At] FROM t ORDER BY [Made At]", "Made At"),
+    ("SELECT a FROM t ORDER BY a, b", ""), ("WITH x AS (SELECT q FROM z ORDER BY q) SELECT a FROM x", ""), ("SELECT x + 1 AS made, made FROM t ORDER BY made", ""), ("SELECT max(a) m FROM t GROUP BY b ORDER BY max(a)", ""),
+    ("SELECT a FROM t ORDER BY 1", ""), ("SELECT a FROM t ORDER BY b", ""), ("SELECT a FROM t ORDER BY a LIMIT 5", ""), ("SELECT a FROM t UNION SELECT a FROM u ORDER BY a", ""), ("SELECT a FROM t", ""),
+    ("SELECT made - wait AS delta, nm FROM m ORDER BY made", ""), ("SELECT made::date, date FROM m ORDER BY made", ""), ("SELECT made + tool, tool FROM m ORDER BY made", ""), ("SELECT made - wait FROM m ORDER BY wait", ""),
+    ("SELECT k AS z FROM t MINUS SELECT z AS q FROM u ORDER BY z", ""), ("SELECT lower(a) AS made FROM t ORDER BY made", "made"), ("SELECT t.made day FROM t ORDER BY made", "day")])
+def test_the_column_that_a_query_ends_its_order_with(sql, column):
+    assert ordered(sql) == column
+
+
+def test_rows_that_meet_one_of_several_conditions_are_left_out_one_condition_after_the_other():
+    out = steps('dt << Select Where( (:a > 1 & :b < 2) | :c >= 3 | :tool == "T9" | 5 < :a ); dt << Exclude;')
+    assert [s["step"] for s in out] == ["leave_out"] * 4 and [s["where"] for s in out] == [[["a", ">", 1], ["b", "<", 2]], [["c", ">=", 3]], [["tool", "=", "T9"]], [["a", ">", 5]]] and len({s["id"] for s in out}) == 4
+    assert [s["step"] for s in steps("dt << Select Where( :a > 1 | :b < 2 ); dt << Invert Row Selection; dt << Subset( Output Table( \"rest\" ) );", "rest")] == ["leave_out"] * 2
+    for does in ("dt << Subset( Selected Rows( 1 ) );", "dt << Invert Row Selection; dt << Delete Rows;"):
+        found = read(OPEN + "dt << Select Where( :a > 1 | :b < 2 );" + does)
+        assert "steps" not in found.tables["lots"] and any("only leave them out" in u["why"] for u in found.unread)
+    assert read(OPEN + 'dt << Select Where( :a > 1 & (:b > 1 | :c > 1) ); dt << Delete Rows;').unread
+
+
+ROWS = "dt << Select Where( :a > 1 ); For Each Row( If( {}, {} ) );"
+
+
+@pytest.mark.parametrize(("test", "then"), [("Selected( Row State() ) == 1", "Hidden( Row State() ) = 1; Excluded( Row State() ) = 1;"), ("Selected( Row State() )", "Excluded( Row State() ) = 1")])
+def test_selected_rows_that_are_excluded_one_by_one(test, then):
+    assert steps(ROWS.format(test, then)) == steps("dt << Select Where( :a > 1 ); dt << Exclude;")
+
+
+@pytest.mark.parametrize(("test", "then"), [("Selected( Row State() ) == 0", "Excluded( Row State() ) = 1"), ("Selected( Row State() )", "Hidden( Row State() ) = 1"), ("Selected( Row State() )", "Excluded( Row State() ) = 0"),
+                                            ("Selected( Row State( 3 ) )", "Excluded( Row State() ) = 1"), ("Selected( Row State() )", "Excluded( Row State() ) = 1, :a = 2"), ("Selected( Row State() )", "Excluded( Row State() ) = 1; :a = 2"), (":a > 1", "Excluded( Row State() ) = 1")])
+def test_rows_changed_one_by_one_in_another_way_are_not_read(test, then):
+    found = read(OPEN + ROWS.format(test, then) + "dt << Distribution( Column( :nm ) );")
+    assert "steps" not in found.tables["lots"] and len(found.unread) >= 2 and not found.charts
+
+
+TWIN = 'c = dt << New Column( "Lot Type", Character ); c << Set Formula( Match( :lottype, "A", "a", "other" ) );'
+
+
+def test_two_columns_whose_names_differ_only_in_spaces():
+    found = read(OPEN + TWIN + "dt << Oneway( Y( :nm ), X( :Lot Type ) ); dt << Oneway( Y( :nm ), X( :lottype ) ); dt << Summary( Group( :Lot Type, :lottype ), Output Table( \"s\" ) );")
+    assert not found.unread and [c["chart"]["group"] for c in found.charts.values()] == ["lot_type", "lottype"] and "lottype" in found.tables["lots"]["expect"] and "lot_type" not in found.tables["lots"]["expect"]
+    assert found.tables["lots"]["steps"][0] == {"id": "lot_type", "step": "add", "column": "lot_type", "as": "match([lottype], 'A', 'a', 'other')"}
+    assert found.tables["s"]["steps"][0]["by"] == ["lot_type", "lottype"]
+    assert "isn't sure which column" in read(OPEN + TWIN + "dt << Oneway( Y( :nm ), X( :Name( \"L ot Type\" ) ) );").unread[0]["why"]
+    assert read(OPEN + TWIN.replace(":lottype", ":Name( \"lot type\" )")).unread  # capitals alone make no other column
+
+
+def test_a_twin_of_a_column_that_changed_unread_is_not_used():
+    found = read(OPEN + TWIN + ":lottype << Set Values( x ); dt << Oneway( Y( :nm ), X( :lottype ) ); dt << Oneway( Y( :nm ), X( :Lot Type ) );")
+    assert len(found.unread) == 3 and not found.charts
+
+
+def test_a_number_sign_ends_a_column_name():
+    assert steps("dt << Select Where( :Test # > 1 | :Lot# == 2 ); dt << Exclude;")[0]["where"] == [["test", ">", 1]]
+    assert read(OPEN + "dt << Distribution( Column( :Device # ) );").tables["lots"]["expect"] ["device"]["column"] == "Device #"
+    assert read(OPEN + "dt << Distribution( Column( :Lot# ) );").tables["lots"]["expect"] ["lot"]["column"] == "Lot#"
+    assert not read(OPEN + "dt << Distribution( Column( :Lot # 2 ) );").charts
+
+
+@pytest.mark.parametrize("does", [":Lot Type << Set Each Value( Uppercase( :lottype ) );", 'dt << Oneway( Y( :a ), X( :lottype ) ); dt << New Column( "Lot Type", Character, Formula( Match( :lottype, "A", "a", "b" ) ) );'])
+def test_a_column_that_may_be_the_same_one_is_not_used_afterwards(does):
+    found = read(OPEN + does + "dt << Oneway( Y( :nm ), X( :Lot Type ) );")
+    assert len(found.unread) == 2 and not any(c["chart"]["y"] == "nm" for c in found.charts.values())
+
+
+def test_twins_are_those_of_one_table_and_of_what_is_made_from_it():
+    found = read(OPEN + 'b = Open( "b.csv" ); b << New Column( "Lot Type", Formula( Uppercase( :a ) ) );' + TWIN + "b << Oneway( Y( :nm ), X( :lottype ) ); s = dt << Subset( All Rows ); s << Oneway( Y( :nm ), X( :lottype ) );")
+    assert [c["chart"]["group"] for c in found.charts.values()] == ["lot_type", "lottype"] and "lottype" not in found.tables["b"]["expect"] and not found.unread
+    closed = read(OPEN + "s = dt << Summary( Group( :lottype ), Mean( :nm ) );" + 'b = Open( "b.csv" ); d = b << New Column( "Lot Type", Formula( Uppercase( :lottype ) ) ); j = b << Join( With( s ), By Matching Columns( :a = :lottype ) ); j << Oneway( Y( :c ), X( :lottype ) );')
+    assert "lottype" not in found.tables["b"]["expect"] and len([t for t in closed.tables if "lottype" in closed.tables[t].get("expect", {})]) == 2
+
+
+def test_a_limit_never_goes_to_the_twin():
+    found = read(OPEN + 'dt << New Column( "Thick ness", Formula( :thickness * 2 ) ); dt << Graph Builder( Variables( X( :a ), Y( :thickness ), Y( :Thick ness ) ), Elements( Points( X, Y ) ), '
+                 'SendToReport( Dispatch( {}, "thickness", ScaleBox, {Add Ref Line( 5, "Solid", "Red", "USL", 1 )} ) ) );')
+    assert "thick_ness" not in found.limits.get("lots", {})
+
+
+def test_a_formula_that_is_not_read_leaves_no_twins():
+    found = read(OPEN + 'c = dt << New Column( "Lot Type" ); c << Set Formula( Fly( :lottype ) ); dt << Oneway( Y( :nm ), X( :lottype ) );')
+    assert len(found.unread) == 2 and not found.charts
+
+
+def test_a_column_of_another_table_or_of_an_earlier_copy_makes_no_twin():
+    found = read(OPEN + 'b = Open( "b.csv" ); b << New Column( "Lot Type", Formula( Uppercase( :a ) ) ); dt:Lot Type << Set Each Value( Uppercase( :lottype ) ); dt << Oneway( Y( :nm ), X( :lottype ) );')
+    assert found.unread and not found.charts
+    found = read(OPEN + 'p = dt << Subset( All Rows, Output Table( "p" ) );' + TWIN + "p << Oneway( Y( :nm ), X( :Lot Type ) );")
+    assert found.unread and not found.charts
+    assert not read(OPEN + 'c = dt << New Column( "Lot Type" ); c << Set Each Value( Uppercase( :lottype ) );').unread

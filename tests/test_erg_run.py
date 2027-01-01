@@ -4,6 +4,7 @@ import datetime
 import json
 import os
 import random
+import re
 import statistics
 import sys
 from pathlib import Path
@@ -24,7 +25,7 @@ NUM, CAT = {"kind": "number"}, {"kind": "category"}
 
 def one(expect, *steps, charts=None, **more):
     """A file with one table, a, from a.csv."""
-    return {"mentat": 1, "id": "a1b2c3d4e5", "version": 1, "name": "Test", "tables": {"a": {"from": {"file": "a.csv"}, "expect": expect, "steps": [{"id": f"s{i}", **s} for i, s in enumerate(steps, 1)]}},
+    return {"mentat": 3, "id": "a1b2c3d4e5", "version": 1, "name": "Test", "tables": {"a": {"from": {"file": "a.csv"}, "expect": expect, "steps": [{"id": f"s{i}", **s} for i, s in enumerate(steps, 1)]}},
             "charts": charts or {}, **more}
 
 
@@ -53,8 +54,8 @@ LOT = {"lot": CAT, "tool": CAT, "n": NUM, "nm": NUM}
     ([{"step": "keep", "where": [["tool", "=", "A"], ["n", "<", 5]]}], [("L1", "A", 1, 10), ("L2", "A", 3, None)]),
     ([{"step": "leave_out", "where": [["nm", ">", 15]], "why": "Too thick"}], [("L1", "A", 1, 10), ("L2", "A", 3, None)]),
     ([{"step": "keep", "where": [["lot", "=", ""]]}], [(None, "A", 5, 50)]),
-    ([{"step": "group", "by": ["lot"], "columns": {"rows": ["count"], "s": ["sum", "nm"], "m": ["mean", "nm"], "md": ["median", "n"], "lo": ["min", "nm"], "hi": ["max", "n"], "sd": ["sd", "n"]}}],
-     [("L1", 2, 30, 15, 1.5, 10, 2, 0.5 ** 0.5), ("L2", 2, 40, 40, 3.5, 40, 4, 0.5 ** 0.5), (None, 1, 50, 50, 5, 50, 5, None)]),
+    ([{"step": "group", "by": ["lot"], "columns": {"rows": ["count"], "has": ["count", "nm"], "s": ["sum", "nm"], "m": ["mean", "nm"], "md": ["median", "n"], "lo": ["min", "nm"], "hi": ["max", "n"], "sd": ["sd", "n"]}}],
+     [("L1", 2, 2, 30, 15, 1.5, 10, 2, 0.5 ** 0.5), ("L2", 2, 1, 40, 40, 3.5, 40, 4, 0.5 ** 0.5), (None, 1, 1, 50, 50, 5, 50, 5, None)]),
     ([{"step": "keep", "where": [["lot", "in", ["", "L2"]], ["tool", "=", "A"]]}], [("L2", "A", 3, None), (None, "A", 5, 50)]),
     ([{"step": "group", "by": [], "columns": {"rows": ["count"]}}], [(5,)]),
     ([{"step": "last", "n": 1, "of": ["lot"], "by": "n"}], [("L2", "A", 3, None), ("L2", "B", 4, 40)]),
@@ -109,7 +110,10 @@ SAID = [
     ("lower('ÄB ')", ["äb "] * 3), ("trim('  a b ')", ["a b"] * 3), ("length([t])", [4, 0, 3]), ("number([w]) + 1", [8, 11, 101]), ("number([t])", [None] * 3), ("number('12_5')", [None] * 3), ("number(' -1.5e1')", [-15] * 3), ("number('inf')", [None] * 3), ("year([at])", [2026, 2026, None]),
     ("hour([off])", [1, 3, None]), ("month([at]) * 100 + day([off])", [308, 308, None]), ("year({day})", [2026] * 3),
     ("days([off], [at])", [0, 0, None]), ("[at] <= {day}", [1, 1, None]), ("[at] <= if([id] > 0, {day}, {day})", [1, 1, None]), ("days([at], {day})", [1.5 / 24, 2.5 / 24, None]),  # the clocks went forward between the two
-    ("[n] * 1e60 * 1e60 * 1e60 * 1e60 * 1e60 * 1e60", [None, 0, None]), ("[n] - [none]", [None] * 3), ("-abs([n])", [-2.5, 0, -4])]
+    ("[n] * 1e60 * 1e60 * 1e60 * 1e60 * 1e60 * 1e60", [None, 0, None]), ("[n] - [none]", [None] * 3), ("-abs([n])", [-2.5, 0, -4]),
+    ("power([n], 4)", [39.0625, 0, 256]), ("power([n], 0.5)", [2.5 ** 0.5, 0, None]), ("power([n], -1)", [0.4, None, -0.25]), ("power([none], 2)", [None] * 3), ("if(power([n], 0.5) > 1, 1, 0)", [1, 0, 0]),
+    ("exp([n])", [12.182493960703473, 1, 0.01831563888873418]), ("exp([big])", [None, 7.38905609893065, 20.085536923187668]), ("exp([none])", [None] * 3),
+    ("find([t], 'c')", [4, 0, 0]), ("find([t], 'C')", [0] * 3), ("find([id], [t])", [0, None, 0]), ("if(find([t], 'y') = 0, 1, 2)", [1, 1, 2]), ("find([w], 0)", [1, 1, 2]), ("find('a.b%', '%')", [4] * 3)]
 
 
 def test_formulas_give_the_right_values(place):
@@ -214,6 +218,14 @@ def test_inputs_start_and_are_checked():
             fill(**bad)
 
 
+def test_several_values_are_typed_with_commas():
+    fill = lambda v, start=(): run.filled_in({"inputs": [{"name": "lots", "ask": "Lots", "type": "list", "start": list(start)}]}, {} if v is None else {"lots": v}, TODAY)["lots"]
+    assert fill("L1, L 2,,L1;L3\r\nL4") == ["L1", "L 2", "L3", "L4"] and fill(["a,b"]) == ["a,b"] and fill(None, ["L1"]) == ["L1"]
+    for bad in (None, "", " , ", [], 5, [5], "x" * 301, ",".join(map(str, range(2001)))):
+        with pytest.raises(Bad, match="Lots: "):
+            fill(bad)
+
+
 def test_an_input_that_means_all_leaves_its_condition_out(place):
     f = one(LOT, {"step": "keep", "where": [["tool", "=", "{tool}"], ["n", "<", 5]]}, {"step": "leave_out", "where": [["tool", "=", "{tool}"]], "why": "x"}, {"step": "last", "n": "{n}", "of": ["lot"], "by": "n"},
             inputs=INPUTS[1:], charts={"c": {"title": "Last {n}, {tool}", "table": "a", "chart": {"chart": "histogram", "y": "n", "where": [["tool", "=", "{tool}"]]}}})
@@ -259,6 +271,42 @@ def test_a_converted_jmp_script_runs(place):
     assert not (made.left_out or made.open)
     out = place(made.file, a=LOTS)
     assert not out.wrong and len(out.charts) == 1
+
+
+def test_a_converted_script_gives_the_numbers_of_a_separate_calculation(place):
+    """Skewness and kurtosis through a summary, a join and a second summary, and places on a wafer out of a die's name."""
+    made = jslfile.convert("""dt = Open( "a.csv" );
+        dt << New Column( "X", Numeric, Formula( Num( Substr( :die, 2, Munger( :die, 0, "y" ) - 2 ) ) ) );
+        dt << New Column( "Y", Numeric, Formula( Num( Substr( :die, Munger( :die, 0, "y" ) + 1 ) ) ) );
+        dt << Summary( Group( :lot ), Mean( :nm ), Std Dev( :nm ), N( :nm ), Output Table Name( "S" ) );
+        dt << Join( With( Data Table( "S" ) ), By Matching Columns( :lot = :lot ), Output Table( "J" ) );
+        Data Table( "J" ) << New Column( "k", Numeric, Formula( ((:nm - :Name( "Mean(nm)" )) / :Name( "Std Dev(nm)" )) ^ 4 ) );
+        Data Table( "J" ) << Summary( Group( :lot ), Sum( :k ), N( :nm ), Sum( :X ), Sum( :Y ), Data Table Name( "T" ) );""", "a.jsl")
+    assert made.file["mentat"] == 3 and not made.open and [s for s in made.left_out if "count as texts" not in s and "used later" not in s] == []
+    cells = {"L1": [("x3y14", 10), ("x12y7", 12.5), ("x5y5", 19), ("x1y2", None)], "L2": [("x40y1", 3), ("x7", 4), ("x9y9", 8)]}
+    out, wanted = place(made.file, a="lot,die,nm\n" + "".join(f"{lot},{die},{'' if nm is None else nm}\n" for lot, has in cells.items() for die, nm in has)), []
+    for lot, has in cells.items():
+        nm = [v for _, v in has if v is not None]
+        mean, sd = statistics.mean(nm), statistics.stdev(nm)
+        xy = [(int(m[1]), int(m[2]) if m[2] else 0) for die, _ in has if (m := re.fullmatch(r"x(\d+)(?:y(\d+))?", die))]
+        wanted.append((lot, len(has), pytest.approx(sum(((v - mean) / sd) ** 4 for v in nm)), len(nm), sum(x for x, _ in xy), sum(y for _, y in xy)))
+    assert rows(out, "t") == wanted
+
+
+def test_twin_columns_and_rows_left_out_by_any_condition_give_the_numbers_of_a_separate_calculation(place):
+    made = jslfile.convert("""dt = Open( "a.csv" );
+        c = dt << New Column( "Lot Type", Character ); c << Set Formula( Match( :lottype, "P", "PROD", "E", "ENG", "other" ) );
+        dt << Select Where( :nm > 90 | :nm < 10 | (:lottype == "P" & :site == 1) );
+        For Each Row( If( Selected( Row State() ) == 1, Hidden( Row State() ) = 1; Excluded( Row State() ) = 1; ) );
+        dt << Summary( Group( :Lot Type, :lottype ), Mean( :nm ), Output Table Name( "S" ) );""", "a.jsl")
+    assert not made.open and all("count as texts" in s for s in made.left_out)
+    r = random.Random(3)
+    rows_ = [(r.choice("PEX"), r.choice((1, 2)), r.choice((None, r.randint(0, 100)))) for _ in range(200)]
+    out, has = place(made.file, a="lottype,site,nm\n" + "".join(f"{t},{s},{'' if nm is None else nm}\n" for t, s, nm in rows_)), {}
+    for t, s, nm in rows_:
+        if not (nm is not None and (nm > 90 or nm < 10) or t == "P" and s == 1):
+            has.setdefault(({"P": "PROD", "E": "ENG"}.get(t, "other"), t), []).append(nm)
+    assert sorted(rows(out, "s")) == [(*k, len(v), pytest.approx(statistics.mean(x for x in v if x is not None))) for k, v in sorted(has.items())]
 
 
 # ---- the big example: 12 tables, 33 charts, six pages. CSV files stand in for its two databases, as a new kind of source would be added ----
@@ -333,8 +381,9 @@ def test_one_source_that_is_down_leaves_the_rest(big):
 
 
 def test_a_database_is_refused_until_it_has_a_reader(place):
-    out = place(BIG)
-    assert "can't read sqlserver/" in out.wrong["tables/wafers"]
+    big = json.loads(json.dumps(BIG).replace("sqlserver/", "postgres/"))
+    out = place(big)
+    assert "can't read postgres/" in out.wrong["tables/wafers"]
 
 
 def test_a_stop_ends_the_whole_run(place):

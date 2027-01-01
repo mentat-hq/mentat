@@ -539,3 +539,10 @@ def test_a_true_line_about_another_run_stays(tmp_path: Path):
         assert facts.unbacked("Tests pass on the PR.", facts.gather(tmp_path, [{"kind": "command", "status": "ok", "what": what}])), what
     failed = {"kind": "command", "status": "failed", "what": "pytest -q", "check": "pytest -q", "detail": "1 failed"}
     assert facts.unbacked(line, facts.gather(tmp_path, [{"kind": "command", "status": "ok", "what": "gh pr checks 3"}, failed])) == "a check failed (see Checks)"
+
+
+def test_a_charts_bullets_stand_under_its_line():
+    from mentat import facts
+
+    said = facts.data({"charts": ["Head.\n\nWhat stands out:\n- one\n- two"]})
+    assert said == "Head.\n\n- What stands out:\n  - one\n  - two"

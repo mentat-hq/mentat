@@ -141,11 +141,11 @@ def _squares(color: dict, across: int, up: int, paint: Callable, under: dict | N
     return rows
 
 
-def _plane(color: dict, room: int, marks: list[tuple[float, str]], below: list[tuple[float, str]], left: int, paint: Callable, limits: list[tuple[float, str]] = ()) -> list[str]:
+def _plane(color: dict, room: int, marks: list[tuple[float, str]], below: list[tuple[float, str]], left: int, paint: Callable, limits: list[tuple[float, str]] = (), high: int = HIGH) -> list[str]:
     """Squares between a scale for y and the line for x."""
-    words = {HIGH - 1 - min(HIGH - 1, int(share * HIGH)): said for share, said in marks}
-    under = {(x, HIGH - 1 - min(HIGH - 1, int(share * HIGH))): ("─", code) for share, code in limits for x in range(0, room, 2 if code == PLAIN else 1)}
-    return [f"{words.get(i, ''):>{left - 1}} " + paint(PLAIN, "┤" if i in words else "│") + row for i, row in enumerate(_squares(color, room, 2 * HIGH, paint, under))] + _axis(below, room, left, paint)
+    words = {high - 1 - min(high - 1, int(share * high)): said for share, said in marks}
+    under = {(x, high - 1 - min(high - 1, int(share * high))): ("─", code) for share, code in limits for x in range(0, room, 2 if code == PLAIN else 1)}
+    return [f"{words.get(i, ''):>{left - 1}} " + paint(PLAIN, "┤" if i in words else "│") + row for i, row in enumerate(_squares(color, room, 2 * high, paint, under))] + _axis(below, room, left, paint)
 
 
 def _beyond(n: int, paint: Callable) -> list[str]:
@@ -272,6 +272,107 @@ def _line(p: dict, width: int, paint: Callable) -> list[str]:
     return [title, *_plane(color, room, scale, below, left, paint, _marked(p, marks[0], marks[-1])), *(_legend(p, [one["name"] for one in lines], width, paint) if len(lines) > 1 else []), *more]
 
 
+def _close(apart: float, far: float) -> Callable[[float], str]:
+    """How to write numbers that lie this close together, so that they differ."""
+    places = max(0, 2 - math.floor(math.log10(apart)))
+    if places > 9 or far >= 1e12:
+        return lambda v: f"{v:.10g}" if far > 1e4 * apart else chart.num(v)
+    return lambda v: (s.rstrip("0").rstrip(".") if "." in (s := f"{v:,.{places}f}") else s)
+
+
+def _control(p: dict, width: int, paint: Callable) -> list[str]:
+    """The points in their order, each as far from the next. What lies outside is an x, so that it shows without colors too."""
+    out, alone = [f"control chart of {p['y']} by {p['x']}"], len(p["panels"]) == 1
+    for one in p["panels"]:
+        planes, last = one["planes"], max(1, one["n"] - 1)
+        phases = one.get("phases", [])
+        rows = [HIGH if alone else HIGH // 2] if len(planes) == 1 else [9, 6] if alone else [7, 5]
+        scales = [_control_scale(plane, high) for plane, high in zip(planes, rows)]
+        left = max(len(said) for words in scales for said in words.values()) + 1
+        room = width - left - 1
+        for k, (plane, high, words) in enumerate(zip(planes, rows, scales)):
+            tells = ("too few points to judge" if not plane["what"] else "too few to judge") if not plane["judged"] else f"{plane['out']:,} of {plane['of']:,} outside"
+            tells = f"{plane['what']}: {tells}" if plane["what"] else tells
+            if p["group"] and not k:
+                out += [""] * (one is not p["panels"][0]) + [paint(APART if one["out"] else "", cut(_plain(one["name"]), width - len(tells) - 2)) + paint(DIM, f"  {tells}")]
+            elif plane["what"] or not plane["judged"]:
+                out.append(paint(DIM, cut(tells, width)))
+            starts = [min(room - 1, int(ph["at"] / last * room)) for ph in phases]
+            if phases and not k:
+                out.append(" " * (left + 1) + "".join(_phase(p["phase"], ph, end - at, paint) for ph, at, end in zip(phases, starts, [*starts[1:], room])))
+            color, under = _control_marks(plane, high, room, last, starts[1:])
+            squares = _squares(color, room, 2 * high, paint, under)
+            out += [f"{words.get(high - 1 - i, ''):>{left - 1}} " + paint(PLAIN, "┤" if high - 1 - i in words else "│") + row for i, row in enumerate(squares)]
+        places = [(share, cut(_plain(said), 16)) for share, said in one["places"]]
+        out += _axis(places if sum(wide(said) + 3 for _, said in places) <= room else places[::2], room, left, paint)
+        out += [paint(DIM, cut(f"{plane['what']}{': ' * bool(plane['what'])}{plane['beyond']:,} at the edge {'lies' if plane['beyond'] == 1 else 'lie'} further out", width)) for plane in planes if plane["beyond"]]
+    lines = "lines: control limits and center" if not p.get("phase") else "lines: control limits and center of each phase" if width >= 46 else "lines: limits and center of each phase"
+    out.append(paint(DIM, lines))
+    if any(one["out"] for one in p["panels"]):
+        key = paint(APART, "x") + paint(DIM, " outside")
+        out = [*out[:-1], out[-1] + "  " + key] if width >= len(lines) + 11 else [*out, key]
+    if p["left_out"]:
+        out.append(paint(DIM, f"{p['left_out']:,} more group{'s aren' if p['left_out'] > 1 else ' isn'}'t drawn"))
+    if p["left_outside"]:
+        out.append(paint(DIM, f"with points outside: {p['left_outside']:,} of them"))
+    return out
+
+
+def _phase(column: str, phase: dict, room: int, paint: Callable) -> str:
+    """The name of a phase over its points, and its control limits, as far as there is room."""
+    name = _plain(phase["name"])
+    said = called if wide(called := chart.call(_plain(column), name)) < room else name if wide(name) < room else cut(name, room - 1) if room > 3 else ""
+    ends = f"  {chart.num(phase['limits'][0])} to {chart.num(phase['limits'][1])}" if phase["limits"] else ""
+    ends = ends if wide(said) + len(ends) < room else ""
+    return said + paint(DIM, ends) + " " * (room - wide(said) - len(ends))
+
+
+def _control_row(plane: dict, v: float, n: int) -> int:
+    bottom, top = plane["ends"]
+    return max(0, min(n - 1, int((v - bottom) / (top - bottom) * n)))
+
+
+def _control_scale(plane: dict, high: int) -> dict[int, str]:
+    """The numbers beside the rows: those of the limits, and others where there is room."""
+    (bottom, top), limits = plane["ends"], [v for v in plane["limits"][0] if v is not None] if len(plane["limits"]) == 1 else []
+    said = _close(max(limits) - min(limits) if limits else top - bottom, max(abs(bottom), abs(top)))
+    words = {_control_row(plane, v, high): said(v) for v in limits}
+    marks = plot.ticks(bottom, top, high // 2)
+    if not limits and sum(bottom <= v <= top for v in marks) < 2:  # one number is no scale
+        marks = plot.ticks(bottom, top, high)
+    for mark in ([0] if not bottom and plane["what"] else []) + marks:
+        if bottom <= mark <= top and not {(row := _control_row(plane, mark, high)) - 1, row, row + 1} & words.keys() or not mark and not bottom and row not in words:
+            words[row] = said(mark)
+    return words
+
+
+def _control_marks(plane: dict, high: int, room: int, last: int, starts: list[int]) -> tuple[dict, dict]:
+    """The squares of the points inside, and below them the lines and what lies outside."""
+    at = lambda i: min(room - 1, int(i / last * room))
+    points = [(at(i), v, far, *[None if limit is None else _control_row(plane, limit, high) for limit in plane["limits"][own[0] if own else 0]]) for i, v, far, *own in plane["points"]]
+    color, under, k = {}, {}, 0
+    for x in range(room):
+        while k + 1 < len(points) and points[k + 1][0] <= x:
+            k += 1
+        same = sum(at <= x for at in starts) == sum(at <= points[k][0] for at in starts)  # a phase without points has no lines
+        for y, code in zip(points[k][3:], (1, 2, 1)):
+            if same and y is not None and x % code == 0:
+                under[x, high - 1 - y] = ("─", PLAIN)
+    for x in starts:  # where a phase begins
+        under |= {(x, y): ("┊", DIM) for y in range(high)}
+    for (x, v, far, low, _, top), (_, _, _, *own) in zip(points, plane["points"]):
+        if not far:  # on its side of the limits, however coarse the rows
+            y, (least, _, most) = _control_row(plane, v, 2 * high), plane["limits"][own[0] if own else 0]
+            inside = most is not None and (least is None or least <= v) and v <= most  # too few to judge can lie outside too
+            color[x, max(0 if low is None else 2 * low + 1, min(2 * top, y)) if inside else y] = ALONE
+    for x, v, far, low, _, top in points:
+        if far:
+            y = max(_control_row(plane, v, high), top + 1) if far > 0 else min(_control_row(plane, v, high), low - 1)
+            color.pop((x, 2 * y), None), color.pop((x, 2 * y + 1), None)
+            under[x, high - 1 - y] = ("x", APART)
+    return color, under
+
+
 def _scatter(p: dict, width: int, paint: Callable) -> list[str]:
     title, several, scale = f"{p['y']} by {p['x']}", len(p["names"]) > 1, _numbers(p["marks"])
     if several and _colorless(paint):
@@ -281,17 +382,17 @@ def _scatter(p: dict, width: int, paint: Callable) -> list[str]:
     many: dict[tuple, tuple] = {}
     for x, y, n, group in p["squares"]:
         at = x * room // plot.ACROSS, y
-        many[at] = max(many.get(at, (0, 0)), (n, group))
+        many[at] = max(many.get(at, (0, 0)), (n, group)) if several else (many.get(at, (0, 0))[0] + n, group)
     steps, most = [1], max(n for n, _ in many.values())
     if several:
         color = {at: (*SERIES, PLAIN)[group] for at, (_, group) in many.items()}
         key = _legend(p, p["names"], width, paint)
         key += [paint(DIM, f"grey: {p['left_out']:,} more groups")] if p["left_out"] else []
     else:
-        if most >= 20:
+        if most >= 20 and not _colorless(paint):
             steps += [math.ceil(most ** (i / 4)) for i in range(1, 4)]
         color = {at: RAMP[sum(n >= s for s in steps) - 1] if len(steps) > 1 else ALONE for at, (n, _) in many.items()}
-        key = [paint(DIM, "points per square:"), *_folded([(RAMP[i], f"{s:,} or more" if i == 3 else f"from {s:,}") for i, s in enumerate(steps)], width, paint)] if len(steps) > 1 and not _colorless(paint) else []
+        key = [paint(DIM, "points per square:"), *_folded([(RAMP[i], f"{s:,} or more" if i == 3 else f"from {s:,}") for i, s in enumerate(steps)], width, paint)] if len(steps) > 1 else []
     below = _dates(*p["ends"]) if p["along"] == "time" else _numbers(p["across"])
     return [title, *_plane(color, room, scale, below, left, paint, _marked(p, p["marks"][0], p["marks"][-1])), *key, *_beyond(p["beyond"], paint)]
 
@@ -333,4 +434,4 @@ def _wafer(p: dict, width: int, paint: Callable) -> list[str]:
     return [title] + [r + ("   " + beside[i - first] if 0 <= i - first < len(beside) else "") for i, r in enumerate(rows)]
 
 
-PAINTERS = {"compare": _boxes, "wafer": _wafer, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}
+PAINTERS = {"control": _control, "compare": _boxes, "wafer": _wafer, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}

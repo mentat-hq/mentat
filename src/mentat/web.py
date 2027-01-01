@@ -222,11 +222,8 @@ class Door(ThreadingHTTPServer):
     def has_key(self, sent: str) -> bool:
         now = time.monotonic()
         with self._lock:
-            ok = (bool(self._key) and secrets.compare_digest(sent.encode("utf-8", "replace"), self._key.encode())
-                  and (self._tab is not None or now - self._used < KEY_LIFE))
-            if ok:
-                self._used = now
-        return ok
+            return (bool(self._key) and secrets.compare_digest(sent.encode("utf-8", "replace"), self._key.encode())
+                    and (self._tab is not None or now - self._used < KEY_LIFE))
 
     def publish(self, message: dict) -> None:
         """To the open tab. With none open it is dropped: a tab asks for the state when it opens."""
@@ -239,7 +236,7 @@ class Door(ThreadingHTTPServer):
                 return
             tab.size += len(line)
             if tab.size > MAX_WAITING:
-                self._tab, tab.lines = None, queue.SimpleQueue()  # its page is told the state when it opens again
+                self._tab, self._used, tab.lines = None, time.monotonic(), queue.SimpleQueue()  # its page is told the state when it opens again
                 line = None
             tab.lines.put(line)
 
@@ -254,6 +251,8 @@ class Door(ThreadingHTTPServer):
         """One tab at a time: a new one ends the stream of the one before."""
         with self._lock:
             old, self._tab = self._tab, None if self._closed else tab
+            if old is not None and self._tab is None:
+                self._used = time.monotonic()
             if self._closed and tab is not None:
                 tab.lines.put(None)
         if old is not None:

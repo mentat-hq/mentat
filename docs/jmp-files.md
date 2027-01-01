@@ -38,6 +38,21 @@ search, `/wafer` and `mentat chart` take one like a CSV.
   can change counts as unknown, so what hangs on it is refused or asked. A `Return()` in the middle counts as one of those, except in
   `If( N Rows( dt ) == 0, Return() )`: what comes after it is read as if the table had rows.
 - **A choice that decides what runs** (`If( choice == 1, ... )` or `Match` on a radio or combo box) is a menu too, if it tells the choices apart.
+- **Control charts** of single readings are read when it is known which one column the rows go by: a `Sort`, or the query's last `ORDER BY`. A mentat file keeps no order of rows. **XBar with R
+  or S** needs no order, but one column that tells the subgroups apart (`Sample Size( :lot )`, `Sample Label`, or `Subgroup`): a number of rows as `Sample Size` is refused. Run charts,
+  tests and other widths than 3 spreads are refused by name. **`Phase( :column )`** comes along with one column,
+  and `Phase Level( "1", LCL( 4 ), UCL( 5 ) )` as typed limits of that phase. One set of typed limits beside phases is refused. **Typed control limits** come along as `fixed`: `LCL`, `UCL` and `Avg` in `XBar( ... )`, `R`, `S` or
+  `Individual Measurement`, `Set Control Limits( {...} )` in a `Chart` with its `Position`, or the column's property `Control Limits` that the script sets before the chart. Only one of the two,
+  a `Sigma` alone, limits for another kind of chart, or a property in a new column or for a whole table: refused. A property that only the .jmp file holds isn't seen. No public script had a Control Chart Builder or an XBar chart: both are read from JMP's help.
+- **Typed lots** (`Words( lots, "," )` with `Concat Items`, or `Substitute( lots, ",", "','" )`) become an input that takes several values, where the query says
+  `IN ('...')`. Put together in any other way, they are asked about, and a box that is one value elsewhere is refused. `Munger` with a new text changes only the first comma,
+  so it isn't read as a list. mentat splits at commas, semicolons, tabs and new lines alike, and takes away spaces around a value, empty values and doubles, which JMP doesn't. Where that
+  changes what the box starts with, it is listed. An empty box is refused at the run, where JMP would ask for an empty text.
+- **Two columns whose names differ only in spaces** (`Lot Type`, made from `:lottype`) are told apart if the new column's formula is the first to name the other: the exact name
+  comes first, as a user found by trying in JMP's forum. If the other was used before, if the names differ only in capitals, or with a third spelling, it is refused.
+- **Selected rows** that meet one of several conditions (`|`) can be left out, one condition after the other, but not kept. `For Each Row` is read only where it excludes the selected rows.
+- **A search in a text** (`Munger( text, 0, "y" )`, `Contains`) is read from the start of the text only. Capitals count: JMP's people say so of `Contains`, for `Munger` it is
+  an assumption. Without a hit it is 0. A `Substr` with a count below 0 takes the rest of the text, and one that could start before the first letter is refused.
 - **Buttons** are pressed when the script is through, or at once in a window that waits (`<<Modal`). Several that each open data or draw a chart are a
   menu: they stand in `menu`, and `read(text, press=...)` reads the script with that one pressed. Two that build on each other, such as Load and Draw,
   are pressed in their order, and `left_out` says so. It also names the other buttons that could have changed the table or query of the pressed one.

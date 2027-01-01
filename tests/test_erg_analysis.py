@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat.erg import analysis, formula, spec
+from mentat.erg import analysis, change, formula, spec
 from mentat.erg.analysis import Bad, check, meaning, parse, read, table_hashes, text, write
 
 FILES = sorted((Path(__file__).parent / "fixtures" / "analysis").glob("*.mentat"))
@@ -52,7 +52,7 @@ DB = "tables/yield/from/database"
 SQL, STEPS, CHART = "tables/yield/from/sql", "tables/yield/steps", "charts/yield_by_tool/chart"
 ADD = lambda as_: [{"id": "z", "step": "add", "column": "z", "as": as_}]
 HOSTILE = [
-    ("a newer version", "mentat", 2, "newer mentat"), ("no version", "mentat", True, "no mentat file"), ("rows of data", "rows", [[1]], 'no "rows"'), ("a hash that says trust me", "hash", "0", 'no "hash"'),
+    ("a newer version", "mentat", analysis.FORMAT + 1, "newer mentat"), ("no version", "mentat", True, "no mentat file"), ("rows of data", "rows", [[1]], 'no "rows"'), ("a hash that says trust me", "hash", "0", 'no "hash"'),
     ("an id with a path", "id", "../../x", "ten small"), ("a version that isn't one", "version", 0, "whole number"), ("a missing part", "-charts", None, '"charts" is missing'),
     ("a step with code", STEPS, [{"id": "x", "step": "python", "code": "import os"}], "The steps are"), ("a step without a name", STEPS, [{"step": "add", "column": "z", "as": "1"}], '"id"'),
     ("a step of the runner's own", STEPS, [{"id": "x", "step": "matched", "with": "yield", "link": "l"}], "The steps are"), ("a field nobody knows", STEPS, [{"id": "x", "step": "add", "column": "z", "as": "1", "run": "id"}], 'no "run"'),
@@ -151,6 +151,37 @@ def test_the_hash_of_the_meaning():
     assert len({meaning(f) for f in [BIG, *other]}) == len(other) + 1
 
 
+def test_meaning_ignores_flag_order_and_empty_parts():
+    assert meaning(put(BIG, "links/wafer/ignore", ["spaces", "case"])) == meaning(BIG)
+    assert meaning(put(BIG, "links/wafer/ignore", ["zeros", "spaces", "case"])) == meaning(put(BIG, "links/wafer/ignore", ["case", "spaces", "zeros"]))
+    assert meaning(put(BIG, "links/wafer/ignore", ["case", "zeros"])) != meaning(BIG)
+    assert meaning(put(BIG, "links/wafer/ignore", [])) == meaning(put(BIG, "links/wafer/-ignore", None)) != meaning(BIG)
+    assert meaning(put(BIG, "tables/wafers/steps", [])) == meaning(BIG)
+    assert meaning(change.change(BIG, {"do": "remove", "at": "tables/hot/steps/over"})) == meaning(put(BIG, "tables/hot/-steps", None))
+    assert meaning(put(BIG, "tables/sites/steps", BIG["tables"]["sites"]["steps"][::-1])) != meaning(BIG)
+    assert meaning(put(BIG, "charts/wait/chart/where", [])) == meaning(BIG)
+    assert meaning(put(BIG, "charts/wait/chart/where", [["wait_days", ">", 0]])) != meaning(BIG)
+    assert meaning(put(BIG, "limits/hot", {})) == meaning(BIG)
+    assert meaning(put(A, "limits", {"yield": {}})) == meaning(put(A, "links", {})) == meaning(A)
+    assert meaning(put(A, "limits", {"yield": {"yield": {"low": 80}}})) != meaning(A)
+
+
+def test_postgres_address_is_checked_like_the_others():
+    oven = json.loads(next(p for p in FILES if p.stem == "oven-queue").read_text())
+    db = "tables/runs/from/database"
+    for addr in ("postgres/OVENS-DB/plant", "postgres/ovens-db./plant", "postgres/ovens-db/ plant", "postgres/ovens-db/plant "):
+        with pytest.raises(Bad, match="Write it as postgres/ovens-db/plant."):
+            check(put(oven, db, addr))
+    for bad in ("postgres/---/   ", "postgres/ovens-db/   ", "postgres/-ovens/plant", "postgres/ovens..db/plant", "postgres/ovens-db,5432/plant", "postgres/ovens-db\\lab/plant",
+                "postgres/ovens-db/-plant", "postgres/ovens-db/.plant", "postgres/ovens-db/ -plant", "postgres/ov\u0435ns-db/plant", "postgres/ovens-db/plant\n"):
+        with pytest.raises(Bad):
+            check(put(oven, db, bad))
+    for ok in ("postgres/ovens-db/plant", "postgres/ovens-db/Plant", "postgres/ovens-db/öfen", "postgres/db.corp.example/plant_1", "postgres/10.0.0.1/plant-2", "postgres/localhost/my db", "postgres/not-known/not-known"):
+        check(put(oven, db, ok))
+    for ok in ("sqlserver/sql01\\lab,1444/my db", "sqlserver/fab-sql01/öfen", "snowflake/xy12345.us-east-2.aws/plant_1", "snowflake/acme-plant1/öfen"):
+        check(put(A, DB, ok))
+
+
 def test_an_input_that_could_stand_in_a_text_of_another_database_is_refused():
     for sql in ("SELECT $$ {since} $$ a", "SELECT 'a\\' {since} \\' b' a", "SELECT 1 a // {since}", "SELECT v['] {since} ['] a", "SELECT 1 /* /* */ ' */ {since} '"):
         with pytest.raises(Bad):
@@ -218,10 +249,44 @@ def test_two_joins_over_one_link_both_count():
     assert table_hashes(f, v)["all"] != table_hashes(g, v)["all"]
 
 
-def test_format_1_takes_the_charts_of_spec():
-    """A change here changes which files are right: raise FORMAT once files are run."""
-    assert spec.NEEDS == {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": ()}
-    assert {k: set(v) for k, v in spec.MAY.items()} == {"why": {"y", "dates"}, "compare": {"x", "per", "unit"}, "scatter": {"group"}, "histogram": {"group"}, "bar": {"y", "stat", "group", "per"}, "line": {"group", "stat", "per"}}
+LISTED = {**json.loads(json.dumps(A)), "mentat": 4, "inputs": [*A["inputs"], {"name": "lots", "ask": "Lots", "type": "list", "start": ["L1"]}]}
+
+
+def with_lots(where, at=SQL, base=LISTED):
+    return put(base, at, ["SELECT tool FROM w WHERE d > {from} AND d < {to} AND " + where] if at == SQL else where)
+
+
+@pytest.mark.parametrize("where", ["lot IN ({lots})", "lot NOT IN ( {lots} )", "lot in\n({lots}) OR sub IN ({lots})"])
+def test_a_list_stands_behind_in(where):
+    assert "stands in a query only" not in refused(with_lots(where))
+
+
+@pytest.mark.parametrize("where", ["lot = {lots}", "lot IN ('x', {lots})", "lot IN ({lots}, 'x')", "({lots} IS NULL OR lot IN ({lots}))", "lot IN (UPPER({lots}))", "lot IN {lots}", "lot LIKE ({lots})"])
+def test_a_list_stands_nowhere_else_in_a_query(where):
+    assert "{lots} is a list, and it stands in a query only as IN ({lots})" in refused(with_lots(where))
+
+
+@pytest.mark.parametrize(("path", "value", "says"), [
+    (STEPS, [{"id": "x", "step": "add", "column": "z", "as": "{lots}"}], "a formula needs one value"), (STEPS, [{"id": "x", "step": "keep", "where": [["tool", "=", "{lots}"]]}], "the input {lots} a list"),
+    ("inputs/2/start", "A,B", ""), ("inputs/2/start", [1], ""), ("inputs/2/start", ["x" * 301], ""), ("inputs/2/start", ["x"] * 2001, ""), ("inputs/2/empty", "all", 'no "empty"'), ("inputs/2/choices", ["a"], 'no "choices"')])
+def test_a_list_is_checked_like_the_other_inputs(path, value, says):
+    assert (text := refused(put(with_lots("lot IN ({lots})"), path, value))) and says in text
+
+
+def refused(f):
+    try:
+        check(f)
+    except Bad as e:
+        return str(e)
+    return ""
+
+
+def test_the_formats_take_the_charts_of_spec():
+    """A change here changes which files are right, so it raises FORMAT and goes into format_of(), once a release has the format. Format 2: control, with `within`. Format 3: power, exp and find in a formula, and the count of a column. Format 4: an input that is a list. Format 5: control limits that someone typed in, and phases."""
+    assert analysis.FORMAT == 5 and analysis.format_of({"inputs": [{"type": "list"}], "tables": {}, "charts": {}}) == 4 and [analysis.format_of({"charts": {}, "tables": {"a": {"steps": [s]}}}) for s in (
+        {"step": "add", "as": "power([a], 4)"}, {"step": "group", "columns": {"n": ["count", "a"]}}, {"step": "group", "columns": {"n": ["count"]}}, {"step": "add", "as": "'power'"})] == [3, 3, 1, 1]
+    assert spec.NEEDS == {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "control": ("x", "y")}
+    assert {k: set(v) for k, v in spec.MAY.items()} == {"why": {"y", "dates"}, "compare": {"x", "per", "unit"}, "scatter": {"group"}, "histogram": {"group"}, "bar": {"y", "stat", "group", "per"}, "line": {"group", "stat", "per"}, "control": {"group", "per", "within", "fixed", "phase"}}
     assert spec.OPS == ("=", "!=", "<", "<=", ">", ">=", "in") and spec.WORDS["stat"] == ("mean", "median", "min", "max", "sum", "count") and spec.WORDS["per"] == ("hour", "day", "week", "month")
 
 
@@ -261,7 +326,8 @@ def test_a_formula_is_read(formula_, tree):
     ("[a] = 'x'", "two of a kind"), ("days([in_zone], [bare])", "[bare] has no zone"), ("days([a], [bare])", "two times"), ("days([bare] + 1, [bare])", "is a time"), ("if([a], 1, 2)", "needs a comparison"), ("if([a] > 1, 1, 'x')", "two of a kind"),
     ("match([t], 'a', 1)", "holds for the rest"), ("part([t], 1)", "how many characters"), ("if([a] > 1, {day}, if([a] > 2, [bare], [in_zone]))", "zone"), ("1e999", "too large"), ("abs", "each with ("), ("ａ", "can't hold"), ("(" * 5000 + "1", "nested too deep"),
     ("-" * 5000 + "1", "nested too deep"), ("not " * 4000 + "[a] = 1", "nested too deep"), ("1" + "+1" * 5000, "nested too deep"), ("1" * 30_000, "too long"), ("{day}[a]", "too many"), ("[A]", "no column A"),
-    ("word([t], 1)", "which word"), ("word([t], 1, [t])", "in quotes"), ("year([t])", "takes a time"), ("month([bare], 1)", "takes one time"), ("upper([bare])", "is a time"), ("length()", "can't hold ')'"), ("upper([t], 1)", "takes one value")])
+    ("word([t], 1)", "which word"), ("word([t], 1, [t])", "in quotes"), ("year([t])", "takes a time"), ("month([bare], 1)", "takes one time"), ("upper([bare])", "is a time"), ("length()", "can't hold ')'"), ("upper([t], 1)", "takes one value"),
+    ("power([a])", "its power"), ("power([t], 2)", "needs a number"), ("exp([t])", "needs a number"), ("find([t])", "what to look for"), ("find([bare], 'x')", "is a time")])
 def test_a_formula_is_refused_with_a_reason(formula_, says):
     with pytest.raises(formula.FormulaError) as e:
         formula.parse(formula_, COLS, INPUTS)
@@ -271,3 +337,10 @@ def test_a_formula_is_refused_with_a_reason(formula_, says):
 def test_a_new_name_leaves_texts_alone():
     assert formula.renamed("if([a] > {a}, '[a]', [a])", "column", "a", "long_one") == "if([long_one] > {a}, '[a]', [long_one])"
     assert formula.renamed("if([a] > {a}, '[a]', [a])", "input", "a", "n") == "if([a] > {n}, '[a]', [a])"
+
+
+def test_match_on_a_day_refuses_mixed_time_keys():
+    for expr in ("match({day}, [in_zone], 1, [bare], 2, 0)", "match({day}, [bare], 1, [in_zone], 2, 0)", "match({day}, {day}, 1, [in_zone], 2, [bare], 3, 0)"):
+        with pytest.raises(formula.FormulaError, match="has no zone"):
+            formula.parse(expr, COLS, INPUTS)
+    assert formula.parse("match({day}, [in_zone], 1, {day}, 2, 0)", COLS, INPUTS).type == formula.NUMBER

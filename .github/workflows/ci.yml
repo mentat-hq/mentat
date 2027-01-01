@@ -31,6 +31,8 @@ jobs:
           fetch-depth: 0
       - id: filter
         shell: bash
+        env:
+          BASE: refs/remotes/origin/${{ github.base_ref }}
         run: |
           regex='^(src/mentat/|ui/|scripts/uicheck/|scripts/mockups/|scripts/webcheck\.mjs|\.github/workflows/ci\.yml|\.github/actions/)'
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -62,9 +64,7 @@ jobs:
             echo "run_uicheck=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          base="origin/${{ github.base_ref }}"
-          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}" 2>/dev/null || true
-          if ! diff_files=$(git diff --name-only "$base...HEAD" 2>/dev/null); then
+          if ! diff_files=$(git diff --name-only "$BASE...HEAD" 2>/dev/null); then
             echo "run_uicheck=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -73,11 +73,17 @@ jobs:
           else
             echo "run_uicheck=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Mentat branch lock
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          CI_BASE_REF: refs/remotes/origin/${{ github.base_ref }}
+        run: python3 scripts/ci_guards.py --mentat-branch-lock
       - name: The files this run tests
         id: tree
         if: github.event_name == 'pull_request'
         run: |
           tree=$(python3 scripts/ci_pass.py tree)
+          [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || tree=""
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
       # Only in the queue: did this PR's own run pass on exactly these files (scripts/ci_pass.py)?
       - name: Already passed on the PR?
@@ -181,7 +187,9 @@ jobs:
       # Only after everything above passed. The merge queue looks for it (scripts/ci_pass.py).
       - name: Leave a pass for the merge queue
         if: github.event_name == 'pull_request' && github.run_attempt == 1 && needs.changes.outputs.tree != ''
-        run: echo "${{ needs.changes.outputs.tree }}" > "$RUNNER_TEMP/ci-pass.txt"
+        env:
+          TREE: ${{ needs.changes.outputs.tree }}
+        run: printf '%s\n' "$TREE" > "$RUNNER_TEMP/ci-pass.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: github.event_name == 'pull_request' && github.run_attempt == 1 && needs.changes.outputs.tree != ''
         continue-on-error: true  # without it the queue runs everything, no more

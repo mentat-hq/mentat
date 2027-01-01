@@ -176,6 +176,14 @@ def test_a_scatter_holds_every_point_but_wild_ones_and_says_so(drawn):
     assert plain(two)[-1].split() == ["██", "P", "██", "Q"]
 
 
+def test_a_scatter_without_color_and_in_a_narrow_window():
+    scatter = {"kind": "scatter", "where": "", "x": "a", "y": "b", "group": None, "along": "number", "ends": [0, 10], "marks": [0, 5, 10], "across": [0, 5, 10], "names": [], "left_out": 0, "beyond": 0}
+    no_color = draw.paint({**scatter, "squares": [[0, 1, 25, 5], [0, 0, 1, 5], [1, 1, 25, 5], [2, 0, 1, 5]]}, color=False).split("\n")
+    assert no_color[draw.HIGH].endswith("┤█▀▄") and "points per square:" not in no_color
+    narrow = draw.paint({**scatter, "squares": [[0, 0, 12, 5], [1, 0, 12, 5]]}, width=40).split("\n")
+    assert "points per square:" in plain(narrow) and "11 or more" in plain(narrow)[-1] and set(_colors(narrow).values()) == {draw.RAMP[3]}
+
+
 @pytest.mark.parametrize("values", [[0, 1] * 50, [1, 2, 3, 4, 5] * 20, [0.3, 0.5, 0.7] * 20, list(range(0, 201)), [7] * 10, [-3, -1, 0]])
 def test_a_histogram_loses_no_reading(drawn, values):
     text = plain(drawn("v", [(v,) for v in values], chart="histogram", y="v"))
@@ -291,3 +299,119 @@ def test_low_and_high_are_not_drawn_on_a_course_of_means(tmp_path, duckdb):
     limits = {"low": 5, "target": 12, "high": 20}
     drawn = lambda **d: chart.answer(f, {"chart": "line", "x": "made", "y": "nm", **d}, tmp_path / "home", picture=True, limits=limits).plot.get("limits")
     assert drawn(per="day") == {"target": 12} and drawn() == limits and drawn(per="day", stat="max") == limits and drawn(per="day", stat="sum") is None
+
+
+def steady(n, wild=(), size=1.0, middle=50.0):
+    r = random.Random(4)
+    return [(f"2026-{1 + i // 28:02}-{1 + i % 28:02}", dict(wild).get(i, f"{r.gauss(middle, size):.4f}")) for i in range(n)]
+
+
+CONTROL = {"chart": "control", "x": "t", "y": "v"}
+
+
+def sides(lines):
+    """Of one plane: the rows of the limits, of the points inside and of the x."""
+    rows = [(line.split("│" if "│" in line else "┤", 1) + [""])[1] for line in lines if "│" in line or "┤" in line]
+    solid = [i for i, r in enumerate(rows) if "──" in r]
+    return solid, [i for i, r in enumerate(rows) if set(r) & set("▀▄█")], [i for i, r in enumerate(rows) if "x" in r]
+
+
+@pytest.mark.parametrize("color", [True, False])
+def test_a_control_chart_marks_what_lies_outside_without_red(drawn, color):
+    lines = drawn("t,v", steady(90, {31: 55.6, 55: 45.1}), color=color, **CONTROL)
+    (top, bottom), inside, outside = sides(plain(lines))
+    assert len(outside) == 2 and outside[0] < top < bottom < outside[1] and top <= min(inside) and max(inside) <= bottom
+    assert not any("91" in code.split(";") for code, _ in CODE.findall("\n".join(lines)))  # red is for spec limits
+    assert plain(lines)[-1] == "lines: control limits and center  x outside"
+
+
+def test_each_group_has_its_own_limits_and_the_ones_outside_come_first(drawn):
+    rows = [(f"T{g}", *row) for g in range(5) for row in steady(5000 if g == 4 else 40, {7: 58} if g in (1, 2) else {}, middle=50 + g)[:40 if g < 4 else 336]]
+    lines = plain(drawn("tool,t,v", rows, group="tool", **CONTROL))
+    heads = [line.split()[0] for line in lines if line.endswith(" outside") and " of " in line]
+    assert heads[:2] == ["T1", "T2"] and len(heads) == 3 and "2 more groups aren't drawn" in lines
+    assert sum(line.count("x") for line in lines if "│" in line or "┤" in line) >= 2
+
+
+def test_every_point_outside_is_drawn_in_the_small_planes_too(drawn):
+    r = random.Random(1)
+    for spots in ({20: 57.5, 30: 46.3}, {20: 54.2}, {20: 45.8}):
+        rows = [(g, f"2026-01-{1 + i % 28:02} {i // 28:02}:00", spots.get(i, f"{r.gauss(50, 1):.3f}") if g == "A" else f"{r.gauss(50, 1):.3f}") for g in "ABC" for i in range(50)]
+        panels = {p["name"]: p for p in (drawn("tool,t,v", rows, group="tool", **CONTROL), drawn.found.plot)[1]["panels"]}
+        for p in panels.values():
+            solid, _, outside = sides(plain(draw.paint(drawn.found.plot | {"panels": [p, p]}, 80).split("\n"))[:12])
+            assert len(solid) == 2 and bool(outside) == bool(p["out"]) and not set(outside) & set(solid)
+
+
+def test_few_points_are_drawn_where_they_lie_and_not_judged(drawn):
+    lines = plain(drawn("t,v", [(f"2026-01-0{1 + i}", v) for i, v in enumerate([0, .1, 0, .1, 0, .1, 0, .1, 10])], **CONTROL))
+    (top, _), points, outside = sides(lines)
+    assert "too few points to judge" in lines and not outside and min(points) < top
+
+
+@pytest.mark.parametrize("middle, size", [(101325, .02), (775, .006), (1e-7, 1e-9), (3e8, 1e6), (0, 1)])
+def test_the_numbers_beside_the_limits_differ(drawn, middle, size):
+    r = random.Random(2)
+    lines = plain(drawn("t,v", [(f"2026-01-{1 + i}" if i > 8 else f"2026-01-0{1 + i}", repr(r.gauss(middle, size))) for i in range(28)], **CONTROL))
+    said = [line.split("┤")[0].strip() for line in lines if "┤" in line]
+    assert len(said) >= 3 and len(set(said)) == len(said)
+
+
+def test_long_names_and_far_points_keep_a_control_chart_in_its_window(drawn):
+    rows = [("T" * 55 + g, *row) for g in "ABCD" for row in steady(30, {9: 1e6})]
+    lines = plain(drawn("tool,t,v", rows, group="tool", **CONTROL))  # drawn() looks at the widths
+    assert "1 at the edge lies further out" in lines and "with points outside: 1 of them" in lines
+
+
+@pytest.mark.parametrize("first, last, said", [("2026-01-01 00:00:00", "2026-03-01 00:00:00", "2026-01-01"), ("2026-01-01 06:00:00", "2026-01-01 09:00:00", "06:00"),
+                                               ("2026-01-01 06:00:01", "2026-01-01 06:00:40", "06:00:01"), ("1.4285714285714286", "9.5", "1.429"), ("2026", "2030", "2026"), ("lot.7", "lot.9", "lot.7")])
+def test_a_place_is_as_short_as_it_stays_clear(first, last, said):
+    assert plot._short(first, first, last) == said
+
+
+def pairs(n, size=5, wild=(), spread=()):
+    r = random.Random(4)
+    return [(f"2026-{1 + i // 28:02}-{1 + i % 28:02}", f"{50 + dict(wild).get(i, 0) + r.gauss(0, dict(spread).get(i, 1)):.4f}") for i in range(n) for _ in range(size(i) if callable(size) else size)]
+
+
+@pytest.mark.parametrize("within, what", [("range", "ranges"), ("sd", "standard deviations")])
+def test_subgroups_have_their_spread_below_their_means(drawn, within, what):
+    lines = plain(drawn("t,v", pairs(48, wild={30: 3}, spread={12: 5}), **CONTROL, within=within))
+    cut_at = next(i for i, line in enumerate(lines) if line.startswith(f"{what}: "))
+    assert lines[1].startswith("means: ") and lines[1].endswith(" of 48 outside") and lines[cut_at] == f"{what}: 1 of 48 outside"
+    (top, bottom), inside, outside = sides(lines[2:cut_at])
+    assert outside and min(outside) < top and top <= min(inside) and max(inside) <= bottom
+    solid, _, outside = sides(lines[cut_at + 1:])
+    assert len(solid) == 1 and outside == [solid[0] - 1]  # no lower limit for five readings: below 0 there is nothing
+    assert sum("└" in line for line in lines) == 1 and len(lines) < 25
+
+
+def test_limits_of_subgroups_step_with_their_size(drawn):
+    lines = plain(drawn("t,v", pairs(48, size=lambda i: 3 if i < 24 else 12), **CONTROL, within="sd"))
+    solid = [line for line in lines[:12] if "──────" in line]
+    assert len(solid) == 4 and [len(line.rstrip()) > 60 for line in solid] == [False, True, True, False]
+
+
+def test_groups_of_subgroups_stay_on_one_screen(drawn):
+    rows = [(f"T{g}", *row) for g in range(4) for row in pairs(60, size=lambda i: 1 + i % 4, wild={9: 6} if g == 3 else {})]
+    lines = plain(drawn("tool,t,v", rows, group="tool", **CONTROL, within="range"))
+    assert lines[1].startswith("T3  means: ") and "2 more groups aren't drawn" in lines and len(lines) < 42
+
+
+def test_many_uneven_subgroups_stay_small(drawn):
+    r = random.Random(6)
+    rows = [(g, f"2026-01-{1 + i // 96:02} {i % 96 // 4:02}:{i % 4 * 15:02}", f"{r.gauss(50, 1):.4f}") for g in "AB" for i in range(1500) for _ in range(1 + i % 5)]
+    drawn("tool,t,v", rows, group="tool", **CONTROL, within="range")
+
+
+def test_a_subgroup_outside_its_own_limits_is_not_lost_among_many(drawn):
+    r = random.Random(8)
+    rows = [(i, f"{50 + (0.9 if i == 990 else 0) + r.gauss(0, 1):.4f}") for i in range(2000) for _ in range(25 if i == 990 else 2)]
+    lines = plain(drawn("t,v", rows, **CONTROL, within="range"))
+    assert drawn.found.rows[0]["out"] and any(i == 990 and out for i, _, out, *_ in drawn.found.plot["panels"][0]["planes"][0]["points"]) and any("x" in line for line in lines[2:11])
+
+
+def test_a_spread_below_its_limit_has_its_x_below_the_line(drawn):
+    lines = plain(drawn("t,v", pairs(40, size=12, spread={9: 0.01}), **CONTROL, within="sd"))
+    solid, _, outside = sides(lines[next(i for i, line in enumerate(lines) if line.startswith("standard")) + 1:])
+    assert len(solid) == 2 and outside == [solid[1] + 1]

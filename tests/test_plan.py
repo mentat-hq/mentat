@@ -240,3 +240,23 @@ def test_a_stop_while_the_plan_waits_is_no_yes(tmp_path: Path):
     a.cancel.clear()
     a.ui.ask = lambda question: ""   # Enter in the terminal
     assert a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"}).startswith("plan accepted")
+
+
+def test_only_a_plain_yes_accepts_a_plan(tmp_path: Path):
+    # agy, Dec 31: "ok, no" and "go back" began the work, and "yes, add tests" lost the tests.
+    (tmp_path / "a.py").write_text("def f():\n    pass\n")
+    a = _agent(tmp_path, auto=False)
+
+    def told(answer: str) -> str:
+        a.work_plan, a.plan_needs, a.plan_rejects, a.ui._answer = None, [], 0, answer
+        out = a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"})
+        assert (a.work_plan is not None) == out.startswith("plan accepted"), answer
+        return out
+    for answer in ("", "yes", "Y", "Yes, go.", "ok, thanks!", "yes please", "go ahead", "do it", "yes, looks good", "Great", "perfect!", "ok, that's fine", "go for it", "👍", "go on", "yeah", "Sure thing", "ok: go", "yes :)", "ok… proceed", "go ahead and start"):
+        assert told(answer).startswith("plan accepted"), answer
+    for answer in ("ok, no", "go back", "yes?", "yes, please?", "thanks", "yes, add tests", "ok wait", "ok 👎", "and then", "ok, no, do not touch that file", "go back to the first plan"):
+        assert told(answer).startswith("NOT ACCEPTED: the person wants changes to the plan: " + answer), answer
+    assert told("yes, but add tests").startswith("NOT ACCEPTED YET: the person agrees and wants this added to the plan: but add tests")
+    told("yes, add tests")
+    a.ui._answer = "yes"  # the same plan again: the wish is still open
+    assert "leaves out what the person asked for:\n  - add tests" in a.call("submit_plan", {"files": "a.py", "symbols": "f", "steps": "1. change f"})

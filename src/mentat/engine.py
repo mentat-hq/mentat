@@ -172,12 +172,14 @@ def start(wait: float = 20) -> str:
                 if llamacpp.running() and _listens(proc.pid, port):
                     return f"llama.cpp started on {llamacpp.api()}: {', '.join(names)}"
                 time.sleep(0.2)
-            if proc.poll() is None:
+            slow = proc.poll() is None
+            if slow:
                 proc.terminate()
             elif not fixed and not _free(port):  # another one took the port in that moment
                 continue
             tail = (DIR / "server.log").read_text(errors="replace").strip().splitlines()[-3:]
-            raise RuntimeError("llama.cpp didn't start: " + (" / ".join(tail) or f"exit code {proc.returncode}"))
+            raise RuntimeError(f"llama.cpp didn't start{f' within {wait:g} seconds' if slow else ''}: "
+                               + (" / ".join(tail) or ("it said nothing" if slow else f"exit code {proc.returncode}")))
         raise RuntimeError(f"other programs use every port from {PORTS[0]} to {PORTS[-1]}; close one of them, then try again")
 
 

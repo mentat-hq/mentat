@@ -126,3 +126,9 @@ def test_a_unit_from_jmp_makes_no_group_and_a_foreign_order_none(read):
                    fixed("size", ["b", "a", "b", "a"], 1, said=prop('Value Ordering({"b", "a"})'))))
     assert "pressure" not in layout.read(t, lambda sql: duck.query(sql, t.files)).coded and t.columns["pressure"].unit == "kPa"
     assert not t.columns["feel"].ranked and t.columns["size"].values == ["b", "a"]
+
+
+def test_a_code_named_like_a_key_keeps_the_other_missing_codes(read):
+    t = read(table(3, fixed("kind", ["Token", "N/A", "Normal"], 6, said=prop('Missing Value Codes({"Token", "N/A"})')),
+                   fixed("plain", ["N/A", "Normal", "Normal"], 6, said=prop('Missing Value Codes({"N/A"})'))))
+    assert values(t, "kind") == [None, None, "Normal"] and values(t, "plain") == [None, "Normal", "Normal"]

@@ -25,9 +25,21 @@ realpath readlink pytest py.test javac gcc g++ clang cc rustc tsc
 eslint prettier black isort flake8 mypy pyright pylint vitest jest mocha tox nox
 """.split())
 
-_SHELLS = frozenset("bash sh zsh dash fish".split())
+_SHELLS = frozenset("bash sh zsh dash fish ksh".split())
 # Their first word is the rule too, but what they do is up to the script or command they are given.
 _INTERPRETERS = _SHELLS | frozenset("python python2 python3 node deno ruby perl php java awk ssh".split())
+_VERSIONED_INTERP = re.compile(r"(python|node|ruby|perl|php)\d*(?:\.\d+)*$")
+_STDIN_PATH = re.compile(r"/dev/(?:stdin|fd/0)|/proc/self/fd/0")
+# Per interpreter: (code/stdin short flags, code long opts, value short flags, value long opts, attached-only short flags).
+_INTERP_OPTS: dict[str, tuple[str, frozenset[str], str, frozenset[str], str]] = {
+    "python": ("ci", frozenset({"--command"}), "WX", frozenset({"--check-hash-based-pycs"}), ""),
+    "node": ("epi", frozenset({"--eval", "--print", "--interactive"}), "rC",
+             frozenset({"--require", "--import", "--loader", "--conditions", "--input-type", "--title", "--env-file", "--env-file-if-exists", "--experimental-loader"}), ""),
+    "ruby": ("e", frozenset(), "IrCE", frozenset({"--encoding", "--external-encoding", "--internal-encoding"}), "iWTxKF"),
+    "perl": ("eE", frozenset(), "IMm", frozenset(), "iDxCFV"),
+    "php": ("rRBEF", frozenset({"--run", "--process-code", "--process-begin", "--process-end", "--process-file"}), "dcz", frozenset(), ""),
+    "shell": ("csC", frozenset({"--command", "--stdin", "--init-command"}), "oO", frozenset({"--rcfile", "--init-file"}), ""),
+}
 
 # What they run is another command, or a query: remembering their name would allow anything.
 _OPAQUE = frozenset("""
@@ -36,14 +48,17 @@ entr unshare systemd-run watch tmux screen aws-vault direnv psql mysql mariadb s
 sqlcmd cqlsh clickhouse-client
 """.split())
 _OPAQUE_WORDS = {("gh", "api"), ("gh", "alias"), ("gh", "extension"), ("az", "rest"), ("snow", "sql"), ("bq", "query"),
-                 ("git", "submodule", "foreach"), ("git", "bisect", "run")}
+                 ("git", "submodule", "foreach"), ("git", "bisect", "run"), ("deno", "eval"), ("deno", "repl"), ("deno", "run", "-"), ("deno",)}
+_CARRIES = frozenset("docker podman docker-compose kubectl yarn pnpm npm bun nvm".split())  # they take another command along
+_AWKS = frozenset("awk gawk mawk nawk".split())
+_AWK_STARTS = re.compile(r"\bsystem\s*\(|(?<!\|)\|(?!\|)|@")  # awk code that runs a command: @ loads a library or calls by name
 
 # They run the command after them: the rule is theirs plus that command's own. The number says how many words of their own
 # come first (`timeout 60 ...`).
 _RUNNERS = {tuple(k.split()): n for k, n in {
     "uv run": 0, "uvx": 0, "uv tool run": 0, "npx": 0, "npm exec": 0, "npm x": 0, "pnpm exec": 0, "pnpm dlx": 0, "yarn exec": 0,
     "yarn dlx": 0, "bunx": 0, "bun x": 0, "poetry run": 0, "pdm run": 0, "hatch run": 0, "pipx run": 0, "conda run": 0,
-    "mamba run": 0, "bundle exec": 0, "xvfb-run": 0, "timeout": 1, "time": 0, "nohup": 0, "nice": 0, "stdbuf": 0}.items()}
+    "mamba run": 0, "bundle exec": 0, "xvfb-run": 0, "timeout": 1, "rustup run": 1, "time": 0, "nohup": 0, "nice": 0, "stdbuf": 0}.items()}
 _RUNNER_VALUES = frozenset("""
 --group --only-group --with --extra --python -p --package --project --directory --env-file --index -n --name -k -s
 --kill-after --signal
@@ -111,6 +126,75 @@ def started(w: list[str]) -> list[str]:
     return w
 
 
+def _interp_kind(prog: str) -> str:
+    """Base interpreter family (`python3.12` -> `python`, `bash` -> `shell`), or ''."""
+    if prog in _SHELLS:
+        return "shell"
+    m = _VERSIONED_INTERP.fullmatch(prog)
+    return m.group(1) if m else ""
+
+
+def _has_code(kind: str, args: list[str]) -> bool:
+    """Whether one of the words can be an option for code, or for code from the input."""
+    code, lcode, *_ = _INTERP_OPTS[kind]
+    return any(a == "-" or a.split("=", 1)[0] in lcode or re.match(rf"-(?!-)\w*[{code}]", a) for a in args)
+
+
+def _interp_size(kind: str, args: list[str]) -> int:
+    """Words kept for a script interpreter: 1 for a script, up to the module for `python -m mod`, 0 for inline code or stdin."""
+    code, lcode, vals, lvals, attached = _INTERP_OPTS[kind]
+    if any("data:" in a for a in args):  # node --import data:text/javascript,... and php -d auto_prepend_file=data:...
+        return 0
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            return 1 if i + 1 < len(args) and args[i + 1] not in ("", "-") and not _STDIN_PATH.fullmatch(args[i + 1]) else 0
+        if a in ("", "-") or (kind == "shell" and a == "+"):
+            return 0
+        if not a.startswith("-") and not (kind == "shell" and a.startswith("+")):
+            return 0 if _STDIN_PATH.fullmatch(a) else 1
+        if kind == "node" and a == "--test" or args in (["--version"], ["-V"], ["-v"]):  # alone: `ruby -v -e x` runs x
+            return 1
+        if a.startswith("--"):
+            opt = a.split("=", 1)[0]
+            if opt in lcode:
+                return 0
+            if opt not in lvals and "=" not in a and _has_code(kind, args[i + 1:]):  # it may take the next word
+                return 0
+            i += 2 if opt in lvals and "=" not in a else 1
+            continue
+        if kind in ("perl", "ruby") and re.search(r"\s", a):   # '-F: -e': the next option is in the same word
+            return 0
+        for j, ch in enumerate(a[1:], 1):
+            if ch in code:
+                return 0
+            if kind == "perl" and (ch in "Mm" or re.match(r"dt?[:=]", a[j:])):  # -M'strict;code' and -d:'Mod;code': perl reads a name as code
+                name = re.sub(r"^(?:[Mm]|dt?[:=])", "", a[j:])
+                if ch in "Mm" and not name:   # the module as the next word
+                    i += 1
+                    name = args[i] if i < len(args) else ""
+                if not re.fullmatch(r"-?[\w:]+(?:=[\w:,]*)?", name):
+                    return 0
+                break
+            if kind == "perl" and ch == "F" and a[j + 1:j + 2] in ("/", "'", '"'):  # a quoted pattern is code too
+                return 0
+            if kind == "python" and ch == "m":
+                if j + 1 < len(a):
+                    return 0 if re.search(r"\s", a) else i + 2
+                return i + 3 if i + 1 < len(args) and args[i + 1] and not re.search(r"\s", args[i + 1]) else 0
+            if ch in vals and kind == "shell":  # -oc posix CODE: the letters go on, the value is the next word
+                i += 1
+                continue
+            if ch in vals:
+                i += j + 1 == len(a)
+                break
+            if ch in attached and not (kind == "perl" and ch == "V" and a[j + 1:j + 2] != ":"):   # -Ve is -V -e
+                break
+        i += 1
+    return 0
+
+
 def _size(w: list[str], runners: int = 3) -> int:
     """How many of the words the rule keeps, 0 for none."""
     if not w or "=" in w[0]:
@@ -122,8 +206,13 @@ def _size(w: list[str], runners: int = 3) -> int:
     if at := _own_words(w):
         rest = _size(w[at:], runners - 1) if runners else 0
         return at + rest if rest else 0
-    for i, x in enumerate(w):   # bash -c '...', also inside docker exec
-        if x.rsplit("/", 1)[-1] in _SHELLS and any(re.fullmatch(r"-\w*c", y) for y in w[i + 1:]):
+    if prog in _AWKS and any(_AWK_STARTS.search(x) for x in w[1:] if not re.fullmatch(r"(?:-F)?[^\w@]{1,3}", x)) or (  # -F '|' is no code
+            prog == "deno" and any("data:" in x for x in w)):
+        return 0
+    if kind := _interp_kind(prog):
+        return _interp_size(kind, w[1:])
+    for i, x in enumerate(w[1:], 1):   # bash -c '...', python3 -c '...' inside find -exec or docker exec
+        if (k := "node" if (name := x.rsplit("/", 1)[-1]) in ("tsx", "ts-node") else _interp_kind(name)) and (k == "shell" or prog in _CARRIES or prog == "find" and w[i - 1].startswith(("-exec", "-ok"))) and _has_code(k, w[i + 1:]) and _interp_size(k, w[i + 1:]) == 0:
             return 0
     if prog in _PLAIN or prog in _INTERPRETERS or len(w) == 1:
         return 1
@@ -153,7 +242,7 @@ def names_no_action(rule: str) -> bool:
     w = rule.split()
     while w and w[-1].startswith("-"):
         w.pop()
-    return not w or w[-1].rsplit("/", 1)[-1] in _INTERPRETERS | _OPAQUE
+    return not w or (last := w[-1].rsplit("/", 1)[-1]) in _INTERPRETERS | _OPAQUE or bool(_interp_kind(last))
 
 
 def stays_with_more_words(command: str) -> bool:

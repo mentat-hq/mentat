@@ -858,6 +858,7 @@ def test_tools_show_and_other_folders_that_variables_name_do_not(place, monkeypa
 @pytest.mark.parametrize("scratch", [False, True])
 def test_sockets_deep_in_an_opened_folder_do_not_answer(place, monkeypatch, scratch):
     home, proj = place
+    monkeypatch.setattr(approvals, "_SANDBOX_TMP", [])  # bwrap leaves an empty folder in it, and test_typedgit.py looks for those
     (proj / "c.py").write_text("import socket, sys\nfor p in sys.argv[1:]:\n    try: socket.socket(socket.AF_UNIX).connect(p); print('open', p)\n    except OSError: pass\n")
     with tempfile.TemporaryDirectory(dir="/tmp") as d, socket.socket(socket.AF_UNIX) as a, socket.socket(socket.AF_UNIX) as b:
         os.mkdir(d + "/sub"), a.bind(d + "/s.sock"), a.listen(), b.bind(d + "/sub/s.sock"), b.listen()
