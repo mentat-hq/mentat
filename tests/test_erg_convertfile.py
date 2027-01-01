@@ -191,6 +191,19 @@ def test_a_converted_file_runs_on_its_data_file(fab, duckdb, capsys, tmp_path, m
     assert "| A | 10 | 102 |" in said and "| B | 10 | 105 |" in said and json.loads((folder / "a-tools.mentat").read_text())["menu"] == "Fab analyses"
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+def test_the_data_files_tell_which_joined_table_has_a_column(fab, duckdb, capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(data, "folder", lambda: tmp_path / "own" / "data")
+    folder = fab('a = Open( "C:/fab/a.csv" ); b = Open( "C:/fab/b.csv" ); j = a << Join( With( b ), By Matching Columns( :lot = :lot ) ); j << Oneway( Y( :nm ), X( :tool ) );')
+    (folder / "a.csv").write_text("lot,N m\n" + "".join(f"L{i},{100 + i % 5 + 3 * (i % 2)}\n" for i in range(20)))
+    assert cli.main(["convert", str(folder / "menu.jsl")]) == 1
+    said = capsys.readouterr().out
+    assert "Which of the joined tables holds nm" in said and "holds tool" not in said and "Put b.csv into" in said and "Then convert again: its columns may settle" in said
+    (folder / "b.csv").write_text("lot,tool\n" + "".join(f"L{i},{'AB'[i % 2]}\n" for i in range(20)))
+    assert cli.main(["convert", str(folder / "menu.jsl"), "--replace"]) == 0 and "Which of" not in capsys.readouterr().out
+    assert cli.main(["run", str(folder / "menu.mentat")]) == 0 and "| B | 10 | 105 |" in capsys.readouterr().out
+
+
 def test_a_script_that_others_include_is_found_or_asked_for_once(fab, typed, tmp_path_factory, capsys):
     use = 'Include( "lib/conn.jsl" ); ' + BARS.replace('"DSN=FABDB;UID=fab_reader;PWD=brass-otter-52;"', "conn")
     folder = fab(menu(("A", "a.jsl"), ("B", "b.jsl")), a=use, b=use.replace("lots", "bins"))

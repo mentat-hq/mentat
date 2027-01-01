@@ -9,15 +9,16 @@ import hashlib
 import itertools
 import re
 import secrets
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
 from . import address, analysis, formula, readonly, snowonly
 from .analysis import Bad
 from .formula import MARK
 from .jsl import key as plain_key
-from .jslbase import Library, file_name, slug
+from .jslbase import Library, file_name
 from .jslread import Found, JslError, read, stored
+from .jslsteps import selected
 from .scrub import clean
 
 SENTENCES = 480  # of left_out in the file. Made has them all
@@ -41,17 +42,18 @@ class Made:
 
 
 def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None,
-            press: tuple = (), own: Mapping[str, str] | None = None, library: Library | None = None, names: Mapping[str, object] | None = None) -> Made:
+            press: tuple = (), own: Mapping[str, str] | None = None, library: Library | None = None, names: Mapping[str, object] | None = None, look: Callable[[str], Iterable[str] | None] | None = None) -> Made:
     """`script` is a .jsl file's text, or one script of the .jmp called `file`. `places` answers `needs`: a database (as address.py names it, or any
     address that it reads) or a file's name. `kinds` answers whether a column is a number, category or time. `press`: one of the analyses in `found.menu`.
     `own`: the answers about this script's tables, if `places` holds those for several scripts: another one's table of the same name is another table.
-    `library` and `names`: see jslread.read(). Raises JslError if it can't be read."""
+    `library` and `names`: see jslread.read(). `look`: the names of the columns in the data file of this name, or None. Raises JslError if it can't be read."""
     shared, tables = ({key.lower(): said for key, said in (box or {}).items()} for box in (places, places if own is None else own))
     file = file_name(file)
     if re.search("[\ud800-\udfff]", script):
         raise JslError("The script holds a character that isn't one. Save it as UTF-8 again.")
     of_table = file.lower().endswith(".jmp")
-    script_name, found = stored(script, file, kinds, press) if of_table else ("", read(script, "", kinds, press, library, names, file))
+    script_name, found = stored(script, file, kinds, press) if of_table else ("", read(script, "", kinds, press, library, names, file,
+                                                                                                 look and (lambda table, name: look(file_name(tables.get(table, name))))))
     made = Made(found=found)
     f = {"mentat": analysis.format_of({"inputs": found.inputs, "tables": found.tables, "charts": found.charts}), "id": "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(10)), "version": 1,
          "name": _line(name or script_name or ("" if MARK.search(found.title) else found.title) or re.sub(r"\.\w+$", "", file) or "Analysis"), **({"menu": _line(menu)} if menu else {}),
@@ -63,11 +65,12 @@ def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapp
 
 
 def convert_menu(start: str, scripts: Library, places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None,
-                 own: Mapping[str, tuple[dict[str, str], dict[str, str]]] | None = None) -> tuple[dict[str, Made], list[str]]:
+                 own: Mapping[str, tuple[dict[str, str], dict[str, str]]] | None = None,
+                 look: Callable[[str], Iterable[str] | None] | None = None) -> tuple[dict[str, Made], list[str]]:
     """The script `start` and all that its buttons start, each as a file of its own that stands under the menu's title. `scripts`: text by file name, and by path_key() for a .jmp file
     the list of the scripts in it.
     By the script's name, with the button's behind it where it is a part of that script. Beside them what was missing or can't be read.
-    `own`: `places` and `kinds` of one of them, by that same name. With it, `places` answers only what is `shared`."""
+    `own`: `places` and `kinds` of one of them, by that same name. With it, `places` answers only what is `shared`. `look`: see convert()."""
     texts, out, said, waiting = {f.lower(): (f, text) for f, text in scripts.items()}, {}, [], [(start, "", "", (), "", {})]
     library = {f: text for f, (_, text) in texts.items()}
     begun = {start.lower(): ("", start.lower())}  # by script, the button that started it first, and the path that this one names
@@ -100,7 +103,7 @@ def convert_menu(start: str, scripts: Library, places: Mapping[str, str] | None 
             key, n = f"{file}: {name} {n}", n + 1
         tables, columns = (own or {}).get(key, ({}, {}))
         try:
-            made = convert(text, file, name, menu, places, {**(kinds or {}), **columns}, press, None if own is None else tables, library, names)
+            made = convert(text, file, name, menu, places, {**(kinds or {}), **columns}, press, None if own is None else tables, library, names, look)
         except JslError as e:
             said.append(f"{file}: {e}")
             continue
@@ -412,37 +415,6 @@ def qualified(sql: str, schema: str) -> str | None:
     for start in reversed(at):
         sql = f"{sql[:start]}{schema}.{sql[start:]}"
     return sql
-
-
-def selected(sql: str) -> dict[str, tuple[str, bool]]:
-    """The columns that a plain SELECT gives, by a name for the file: the name there, and whether it counts or adds up. Empty if one of them isn't told."""
-    text = MARK.sub(lambda m: f"@{m[1]} ", sql)
-    try:
-        found = list(readonly.pieces(text))
-    except readonly.ReadError:
-        return {}
-    if not found or found[0][2] != "select":
-        return {}
-    items, depth = [[]], 0
-    for start, end, word in found[1:]:
-        depth += (word == "(") - (word == ")")
-        if depth == 0 and word in ("from", "union"):
-            break
-        if depth == 0 and word == ",":
-            items.append([])
-        else:
-            items[-1].append((word, text[start:end]))
-    out: dict[str, tuple[str, bool]] = {}
-    for item in items:
-        words = [w for w, _ in item]
-        while words and words[0] in ("distinct", "all"):
-            words, item = words[1:], item[1:]
-        if not words or not re.match(r"[a-z_]|\[\]", words[-1]) or len(words) > 1 and words[-2] not in ("as", ".", ")") or words[-1] == "end":
-            return {}
-        said = item[-1][1].strip('"[]')
-        if (short := slug(said, out, "column")) and said:
-            out[short] = (said, words[0] in ("count", "count_big", "sum", "avg") and words[-3:-1] == [")", "as"] and words.count("(") == 1)
-    return out
 
 
 # ---- kinds ----

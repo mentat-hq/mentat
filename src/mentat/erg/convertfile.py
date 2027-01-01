@@ -12,7 +12,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import analysis, duck, fetched, jmp, odbc
+from . import analysis, data, duck, fetched, jmp, odbc
 from .jslbase import Library, file_name, path_key
 from .jslfile import Made, _fits, convert_menu
 from .readonly import ReadError
@@ -101,6 +101,15 @@ def _held(path: Path) -> list[str] | None:
         return None
 
 
+def _columns(places: list[Path], file: str) -> list[str] | None:
+    """The names of the columns in a data file as `mentat run` finds them, which reads the same copy afterwards."""
+    path = next((p for folder in places if file and (p := folder / file).is_file()), None)
+    try:
+        return list(data.table(path, say=lambda said: print(clean(said), file=sys.stderr)).columns) if path else None
+    except (OSError, duck.DataError):
+        return None
+
+
 def _questions(out: dict[str, Made], answers: _Answers) -> list[Question]:
     found, seen, held = [], set(), {}
     for entry, made in out.items():
@@ -169,12 +178,13 @@ class _Talk:
         return said
 
 
-def _read(start: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Question]]:
+def _read(start: Path, folder: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Question]]:
     """All scripts of the menu with every answer there is, and the questions that stay open."""
     texts: Library
     texts, gone, moved, answers = {start.name: script(start)}, set(), [], _Answers()
+    look = functools.cache(functools.partial(_columns, [folder, start.parent]))
     while True:
-        out, said = convert_menu(start.name, texts, answers.shared, own=answers.own)
+        out, said = convert_menu(start.name, texts, answers.shared, own=answers.own, look=look)
         there, new, left = {name.lower() for name in texts}, False, []
         wanted = [(b["file"], b.get("path", b["file"]), f"the button {b['name']} starts") for made in out.values() for b in made.found.menu if "file" in b]
         wanted += [(file, path, f"{next((t for t in texts if t.lower() == by), by)} includes") for made in out.values() for path, (file, by) in made.found.includes.items()]
@@ -275,7 +285,7 @@ def command(args) -> int:
         if not folder.is_dir():
             raise OSError(f"There is no folder {folder}.")
         try:
-            found = _read(start, talk)
+            found = _read(start, folder, talk)
         except KeyboardInterrupt:
             print("\nStopped. Nothing was written.", file=sys.stderr)
             return 2
@@ -315,7 +325,8 @@ def _tell(out: dict[str, Made], said: list[str], left: list[Question], folder: P
         whole = whole and not made.open
         for file in dict.fromkeys(t["from"]["file"] for t in (f or {"tables": {}})["tables"].values() if "file" in t["from"]):
             if not (folder / file).exists():
-                print(f"    Put {file} into {clean(str(folder))}, where it looks for it." + (" Then convert again: a script On Open in it would count too." if file.lower().endswith(".jmp") else ""))
+                print(f"    Put {file} into {clean(str(folder))}, where it looks for it." + (" Then convert again: a script On Open in it would count too." if file.lower().endswith(".jmp") else
+                                                                                                    " Then convert again: its columns may settle the question." if any("Which of the joined tables holds" in line for line in made.open) else ""))
     for line in said:
         print(f"\n{clean(line)}")
     if names := [q for q in left if q.name]:

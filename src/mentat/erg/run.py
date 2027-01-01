@@ -20,6 +20,7 @@ from . import chart, columns, data, duck, fetched, spec
 from .analysis import DATE, LISTED, Bad, _digest, _is_day, needs, shape, table_hashes
 from .formula import MARK, near
 from .inputs import listed
+from .jsl import key as plain_key
 from .steps import STOP, ZONED, Steps, clock, view
 
 FORMAT = 1  # of the kept tables: a higher one works all of them out again, as after a change to steps.py, formula.py or spec.rows
@@ -118,6 +119,8 @@ def _expected(at: str, t: dict, name: str, got: data.Table, zone: str, ask: Call
     for c, e in t["expect"].items():
         want = e.get("column", c)
         source = want if want in got.columns else low.get(want.lower())
+        if source is None and len(same := [x for x in got.columns if plain_key(x) == plain_key(want)]) == 1:  # JMP finds N m as nm
+            source = same[0]
         if source is None:
             wrong.append(f"there is no column {want}.{near(want, got.columns)}")
             continue

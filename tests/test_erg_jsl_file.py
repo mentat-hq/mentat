@@ -106,6 +106,7 @@ def test_only_names_of_tables_get_a_schema(sql, own):
 
 @pytest.mark.parametrize(("sql", "columns"), [
     ("SELECT DISTINCT TOP 5 a.Lot, [Nm x], COUNT(*) AS n, x + 1 y1 FROM t", {}), ("SELECT a.Lot, [Nm x], COUNT(*) AS n, MAX(d) last FROM t", {"lot": ("Lot", False), "nm_x": ("Nm x", False), "n": ("n", True), "last": ("last", False)}),
+    ("SELECT x + t.a FROM t", {}), ("SELECT db..t.a, t.[b c] FROM t", {"a": ("a", False), "b_c": ("b c", False)}),
     ("SELECT * FROM t", {}), ("SELECT a, SUM(b) FROM t", {}), ("SELECT CASE WHEN a = 1 THEN 2 END FROM t", {}), ("WITH a AS (SELECT 1 b) SELECT b FROM a", {}), ("SELECT SUM(a) / b AS c FROM t", {"c": ("c", False)})])
 def test_the_columns_of_a_query_that_nothing_uses(sql, columns):
     assert selected(sql) == columns
