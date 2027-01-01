@@ -41,7 +41,7 @@ def shop(place, tmp_path):  # noqa: F811
         place.signed = (place.home / "beside").exists()
         return r.returncode, r.stdout + r.stderr
 
-    place.theirs, place.typed, place.before = theirs, typed, left()
+    place.theirs, place.typed = theirs, typed
     yield place
     place.door.close()
 
@@ -58,9 +58,8 @@ def test_the_door_is_no_secret_that_the_sandbox_covers(tmp_path, monkeypatch):
         door.close()
 
 
-def left(before=()):
-    """Besides what an earlier test's commands left there: the folder is one for all tests of a process."""
-    return [x for top in (*typedgit._OWN, approvals._sandbox_tmp()) for x in os.listdir(top) if x.startswith(("tmp", "got-")) and x not in before]
+def left():
+    return [x for top in (*typedgit._OWN, approvals._sandbox_tmp()) for x in os.listdir(top) if x.startswith(("tmp", "got-"))]
 
 
 @real
@@ -81,7 +80,7 @@ def test_fetch_and_pull_work_as_anywhere(shop):
     code, out = shop.typed("git fetch -p origin pull/7/head:pr7 && git fetch -p --tags && git pull --rebase")
     assert code == 0 and git(p, "rev-parse", "pr7") == sha and "alone" in git(p, "tag") and not git(p, "branch", "-r", "--list", "origin/two"), out
     git(p, "fsck")
-    assert not left(shop.before)
+    assert not left()
 
 
 LEAK = "touch $HOME/LEAK-"
@@ -180,7 +179,7 @@ def test_it_ends_with_the_one_who_asked(shop):
     (shop.home / ".local/bin/myssh").write_text(SSH.replace("for last", "sleep 3; touch \"$HOME/went-on\"\nfor last"))
     code, out = shop.typed("timeout -s INT 1.5 git fetch")
     time.sleep(3)
-    assert code and not (shop.home / "went-on").exists() and not left(shop.before), out
+    assert code and not (shop.home / "went-on").exists() and not left(), out
 
 
 @real
