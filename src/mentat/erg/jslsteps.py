@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 
 from . import readonly
 from .formula import MARK
@@ -72,8 +73,8 @@ def ordered(sql: str) -> str:
 
 
 class Steps(Reader):
-    def __init__(self, script: Script, file: str, told: dict[str, str] | None = None):
-        super().__init__(script)
+    def __init__(self, script: Script, file: str, told: dict[str, str] | None = None, library: Mapping[str, str] | None = None, names: Mapping[str, object] | None = None, itself: str = ""):
+        super().__init__(script, library, names, itself)
         self.told = {key(name): kind for name, kind in (told or {}).items()}  # what a person said of columns: number, category or time
         self.file = file  # the .jmp file that holds the script
         self.closed: set[str] = set()  # tables that have no other columns
@@ -171,9 +172,9 @@ class Steps(Reader):
             if p.kind != "nothing" and (p.kind not in ("name", "call", "apply") or word not in known) and not (p.kind == "text" and key(p.said) in ("invisible", "private")):
                 raise No(f"mentat doesn't know {self.script.source(p, 60)} in {what}")
 
-    def _call_include(self, node: Node, parts: list[Node]) -> object:
-        super()._call_include(node, parts)
+    def _not_read(self, file: str) -> object:
         self.lost = True
+        return super()._not_read(file)
 
     def _table(self, title: str, source: dict) -> Tab:
         self.current, self.lost = super()._table(title, source), False
@@ -228,13 +229,13 @@ class Steps(Reader):
 
     def _call_open(self, node: Node, parts: list[Node]) -> object:
         where = self.value(parts[0]) if parts and parts[0].kind != "send" else FILE
-        file = "" if where is FILE else file_name(self.plain(parts[0]))
+        file = "" if where is FILE else file_name(self.path(parts[0]))
         if re.search(r"(?i)\.(jsl|jrn|jrp|pdf|html?)$", file) or re.match(r"(?i)https?:", str(where)):
             raise No("mentat doesn't open this")
         title = next((self.plain(p.parts[0]) for p in parts if p.calls("outputtable") and p.parts), re.sub(r"\.\w+$", "", file))
         tab = self._table(title, {"file": file})
         if file:
-            self.put(self.found.paths, tab.name, self.plain(parts[0]))
+            self.put(self.found.paths, tab.name, self.path(parts[0]))
         if not file:
             self.place(tab.name, f"Which file goes into the table {tab.name}? The script asks for it.")
         for p in parts:

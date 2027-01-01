@@ -145,7 +145,7 @@ class Charts(Steps):
 
     def _of_column(self, tab: Tab, node: Node) -> dict[str, list[Node]]:
         """The control limits that the script gave this column before."""
-        said = len(re.findall(r'(?i)property\s*\(\s*"\s*(?:control\s*limits|sigma)\s*"', self.script.text))
+        said = len(re.findall(r'(?i)property\s*\(\s*"\s*(?:control\s*limits|sigma)\s*"', "\n".join(s.text for s in (self.script, *self.script.included))))
         if said != len(self.typed):  # in a new column, for a whole table, after the chart, or a sigma
             raise No("the script gives control limits of its own in a way that mentat doesn't read")
         short, names = self.column(tab, node), [self.key(name, tab.name) for _, name, _ in self.typed]

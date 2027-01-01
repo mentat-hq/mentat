@@ -40,16 +40,17 @@ class Made:
 
 
 def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None,
-            press: tuple = (), own: Mapping[str, str] | None = None) -> Made:
+            press: tuple = (), own: Mapping[str, str] | None = None, library: Mapping[str, str] | None = None, names: Mapping[str, object] | None = None) -> Made:
     """`script` is a .jsl file's text, or one script of the .jmp called `file`. `places` answers `needs`: a database (as address.py names it, or any
     address that it reads) or a file's name. `kinds` answers whether a column is a number, category or time. `press`: one of the analyses in `found.menu`.
-    `own`: the answers about this script's tables, if `places` holds those for several scripts: another one's table of the same name is another table. Raises JslError if it can't be read."""
+    `own`: the answers about this script's tables, if `places` holds those for several scripts: another one's table of the same name is another table.
+    `library` and `names`: see jslread.read(). Raises JslError if it can't be read."""
     shared, tables = ({key.lower(): said for key, said in (box or {}).items()} for box in (places, places if own is None else own))
     file = file_name(file)
     if re.search("[\ud800-\udfff]", script):
         raise JslError("The script holds a character that isn't one. Save it as UTF-8 again.")
     of_table = file.lower().endswith(".jmp")
-    script_name, found = stored(script, file, kinds, press) if of_table else ("", read(script, told=kinds, press=press))
+    script_name, found = stored(script, file, kinds, press) if of_table else ("", read(script, "", kinds, press, library, names, file))
     made = Made(found=found)
     f = {"mentat": analysis.format_of({"inputs": found.inputs, "tables": found.tables, "charts": found.charts}), "id": "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(10)), "version": 1,
          "name": _line(name or script_name or ("" if MARK.search(found.title) else found.title) or re.sub(r"\.\w+$", "", file) or "Analysis"), **({"menu": _line(menu)} if menu else {}),
@@ -65,11 +66,12 @@ def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, st
     """The script `start` and all that its buttons start, each as a file of its own that stands under the menu's title. `scripts`: text by file name.
     By the script's name, with the button's behind it where it is a part of that script. Beside them what was missing or can't be read.
     `own`: `places` and `kinds` of one of them, by that same name. With it, `places` answers only what is `shared`."""
-    texts, out, said, waiting = {f.lower(): (f, text) for f, text in scripts.items()}, {}, [], [(start, "", "", (), "")]
+    texts, out, said, waiting = {f.lower(): (f, text) for f, text in scripts.items()}, {}, [], [(start, "", "", (), "", {})]
+    library = {f: text for f, (_, text) in texts.items()}
     begun = {start.lower(): ("", start.lower())}  # by script, the button that started it first, and the path that this one names
     seen, letters = set(), 0
     while waiting:
-        file, name, menu, press, path = waiting.pop(0)
+        file, name, menu, press, path, names = waiting.pop(0)
         where = re.sub(r"[\\/]+", "/", path or file).lower().removeprefix("./")
         if (file.lower(), press) in seen:
             first, before = begun.get(file.lower(), ("", ""))
@@ -89,18 +91,26 @@ def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, st
             said.append(f"{file} isn't there" + (f", which the button {name} starts" if name else "") + ".")
             continue
         file, text = texts[file.lower()]
+        if (start_by := next((b for m in out.values() for b in m.found.menu if b.get("file", "").lower() == file.lower()), {})).get("opened") and not re.match(r"\ufeff?\s*//!", text):
+            said.append(f"The button {start_by['name']} opens {file}, which JMP only shows: it runs a script that it opens if the first line is //!. It was read as if it ran.")
         key, n = f"{file}: {name}" if press else file, 2
         while key in out:
             key, n = f"{file}: {name} {n}", n + 1
         tables, columns = (own or {}).get(key, ({}, {}))
         try:
-            made = convert(text, file, name, menu, places, {**(kinds or {}), **columns}, press, None if own is None else tables)
+            made = convert(text, file, name, menu, places, {**(kinds or {}), **columns}, press, None if own is None else tables, library, names)
         except JslError as e:
             said.append(f"{file}: {e}")
             continue
         out[key] = made
+        letters += made.found.letters
+        for path, (included, by) in made.found.includes.items():
+            where = re.sub(r"[\\/]+", "/", path).lower()
+            no = f"{texts.get(by, (by,))[0]} includes {path}, and the scripts name another folder for {included} too. Both were read as the same script."
+            if begun.setdefault(included.lower(), ("", where))[1] != where and no not in said:
+                said.append(no)
         chosen = bool(press) and isinstance(press[-1], tuple)  # not a menu of its own
-        waiting += [(b.get("file", file), b["name"], menu if chosen else name if press else made.found.title, b.get("press", ()), b.get("path", "")) for b in made.found.menu]
+        waiting += [(b.get("file", file), b["name"], menu if chosen else name if press else made.found.title, b.get("press", ()), b.get("path", ""), names if "press" in b else made.found.shared.get(b["file"].lower(), {})) for b in made.found.menu]
     return out, said
 
 
@@ -165,7 +175,7 @@ class _Maker:
         """A sentence of `left_out`, with its line in front."""
         line = line or self.found.lines.get(said, 0)
         said = MARK.sub(lambda m: self.asks.get(m[1], m[0]), said)
-        said = _line(f"Line {line}: {said}" if line else said, 900)
+        said = _line(f"L{self.found.where(line)[1:]}: {said}" if line else said, 900)
         try:
             analysis.plain(said, "left_out")
         except Bad:

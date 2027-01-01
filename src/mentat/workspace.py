@@ -35,6 +35,7 @@ from . import chartpage, private, secretscan
 from . import themecheck
 from .erg import tool as chart_tool
 from .erg.duck import DataError
+from .erg.keep import PHRASES
 from .toolfmt import CALL_TAGS
 
 if TYPE_CHECKING:
@@ -1653,7 +1654,7 @@ class Workspace:
                 env.update(worktree_mod.submodule_env(self.worktree, env))
                 if direnv:
                     for k, v in direnv.items():
-                        if k.startswith("MENTAT_") and os.environ.get(k) != v:
+                        if k.startswith("MENTAT_") and k != "MENTAT_RUNS_THIS" and os.environ.get(k) != v:
                             env[k] = v
                 for k, dirs in self.check_env.items():
                     env[k] = os.pathsep.join(x for x in (dirs, env.get(k)) if x)
@@ -2199,6 +2200,9 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
     mentat or ran with the parent's switches (e.g. MENTAT_SLIM_TOOLS=0 changing what a tested agent is told)."""
     env = {k: v for k, v in (os.environ if base is None else base).items()
            if not k.startswith("MENTAT_") and k not in _GIT_LOCAL_VARS and k not in ("OLDPWD", "CDPATH")}  # where mentat was once; another `cd etl`
+    for k in PHRASES:  # what opens the person's key file. One that the project itself sets stays
+        if k in env and env[k] == os.environ.get(k):
+            del env[k]
     env["MENTAT_RUNS_THIS"] = "1"  # settings.py: a script it runs can't change your settings either
     parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
     keep = [x for x in parts if Path(x).resolve() != _OWN_SRC]

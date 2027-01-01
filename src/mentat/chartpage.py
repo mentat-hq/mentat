@@ -10,9 +10,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import facts
-from .erg import chart, data, duck, plot, spec
+from .erg import chart, control, data, duck, plot, spec
 
-DRAWS = {"compare", "line"}  # the kinds that the page can paint (ui/src/chart)
+DRAWS = {"compare", "line", "control"}  # the kinds that the page can paint (ui/src/chart)
 WHOLE = 256_000_000  # bytes of a file that is compared by what is in it: a copy, or git, gives the same data a new time
 PER = ((3, "hour"), (62, "day"), (800, "week"))  # the first whose days hold the file's, so that a line has some 10 to 100 points
 SECONDS = {"hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30.4 * 86400, "quarter": 91.3 * 86400}
@@ -98,7 +98,11 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
     table = data.table(path, home, stopped)
     found = chart.answer(table, what, home, stopped, picture=True)
     if not found.plot or found.plot.get("failed"):
-        raise duck.DataError("This chart couldn't be drawn.")
+        raise duck.DataError(found.head if what["chart"] == "control" and not found.plot else "This chart couldn't be drawn.")
+    if what["chart"] == "control":
+        about = next((line for line in found.more if line.startswith(("Each point is ", "A subgroup is "))), f"The points follow {what['x']}.")
+        return {"title": found.head, "about": about.split(" of them. ")[0] + " of them." if " of them. " in about else about,
+                "control": _named(what, table, _third(what, table, found, stopped), stopped)}
     said: dict = {"title": found.head, "about": found.said[0].split(". ")[0].rstrip(".") + "." if found.said else ""}
     if what["chart"] == "line":
         values = [v for one in found.plot["lines"] for _, v in one["points"]]
@@ -108,6 +112,36 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
     if course := _course(what, table, found.plot, home, stopped):
         said["line"] = course
     return said
+
+
+def _third(what: dict, table: data.Table, found: chart.Answer, stopped: Callable[[], bool]) -> dict:
+    """The control charts. Of subgroups the terminal has room for two groups, the page shows one at a time and takes a third."""
+    made, outside = found.plot, lambda r: r["out"] + r.get("out_within", 0)
+    left = [r for r in found.rows if r["low"] is not None and r["g"] not in {p["name"] for p in made["panels"]}]
+    if not left or len(made["panels"]) >= plot.PANELS:
+        return made
+    most = min(left, key=lambda r: (-outside(r), r["g"]))
+    try:
+        more = plot.KINDS["control"](what, table, SimpleNamespace(rows=[r for r in found.rows if r["g"] == most["g"]]), lambda sql: duck.query(sql, table.files, stopped=stopped))
+    except Exception:  # noqa: BLE001  (then with two)
+        return made
+    if [p["name"] for p in more["panels"]] != [most["g"]]:
+        return made
+    return made | {"panels": made["panels"] + more["panels"], "left_out": made["left_out"] - 1, "left_outside": made["left_outside"] - (outside(most) > 0)}
+
+
+def _named(what: dict, table: data.Table, made: dict, stopped: Callable[[], bool]) -> dict:
+    """Also where each drawn point stands, by its number: its day or batch, which the page says under the pointer."""
+    names = ", ".join(duck.text(p["name"]) for p in made["panels"])
+    try:
+        rows = duck.query(f"SELECT g, CAST(x AS VARCHAR) place FROM {control.points_of(what, table)} WHERE g IN ({names}) ORDER BY g, x", table.files, stopped=stopped)[0]
+    except duck.DataError:
+        rows = []
+    panels = []
+    for p in made["panels"]:
+        its, drawn = [r["place"] for r in rows if r["g"] == p["name"]], sorted({one[0] for plane in p["planes"] for one in plane["points"]})
+        panels.append(p | {"at": {i: its[i].removesuffix(" 00:00:00") for i in drawn} if len(its) == p["n"] else {}})
+    return made | {"panels": panels}
 
 
 def _course(what: dict, table: data.Table, boxes: dict, home: Path | None, stopped: Callable[[], bool]) -> dict | None:

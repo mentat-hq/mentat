@@ -189,3 +189,18 @@ def test_a_converted_file_runs_on_its_data_file(fab, duckdb, capsys, tmp_path, m
     assert cli.main(["convert", str(folder / "menu.jsl")]) == 0 and cli.main(["run", str(folder / "a-tools.mentat")]) == 0
     said = capsys.readouterr().out
     assert "| A | 10 | 102 |" in said and "| B | 10 | 105 |" in said and json.loads((folder / "a-tools.mentat").read_text())["menu"] == "Fab analyses"
+
+
+def test_a_script_that_others_include_is_found_or_asked_for_once(fab, typed, tmp_path_factory, capsys):
+    use = 'Include( "lib/conn.jsl" ); ' + BARS.replace('"DSN=FABDB;UID=fab_reader;PWD=brass-otter-52;"', "conn")
+    folder = fab(menu(("A", "a.jsl"), ("B", "b.jsl")), a=use, b=use.replace("lots", "bins"))
+    conn = tmp_path_factory.mktemp("lib") / "conn.jsl"
+    conn.write_text('conn = "DSN=FABDB;UID=fab_reader;PWD=brass-otter-52;";')
+    assert cli.main(["convert", str(folder / "menu.jsl"), *PLACE]) != 0 and "--answer conn.jsl=PATH" in capsys.readouterr().out
+    screen, left = typed(str(conn))
+    assert cli.main(["convert", str(folder / "menu.jsl"), *PLACE, "--replace"]) == 0 and not left and len(files(folder)) == 2
+    assert screen.getvalue().count("Where is conn.jsl, which a.jsl includes?") == 1 and "A password stood in conn.jsl." in capsys.readouterr().out
+    (folder / "lib").mkdir()
+    conn.rename(folder / "lib/conn.jsl")
+    typed()
+    assert cli.main(["convert", str(folder / "menu.jsl"), *PLACE]) == 0

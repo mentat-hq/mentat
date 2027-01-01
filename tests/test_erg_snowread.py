@@ -30,6 +30,7 @@ def connect(open_external_browser_callback, **how):
     from . import token_cache
     note(connect=how)
     time.sleep(plan().get("hang", 0))
+    if "key" in plan(): raise Error(*plan()["key"])
     if how["authenticator"] != "SNOWFLAKE_JWT":
         kept = token_cache.kept.get_password("s", "token")
         if kept in plan().get("refused", []):
@@ -177,6 +178,27 @@ def test_one_sign_in_serves_every_query_and_place_of_a_role(ask):
     with pytest.raises(ReadError, match="QC can't open fab or the warehouse WH"):
         ask(KEY, plan={"closed": ["USE WAREHOUSE WH"]})
     assert ask(KEY).rows == 9 and ask.lines("use") == ["USE DATABASE fab", "USE WAREHOUSE WH"]
+
+
+@pytest.mark.parametrize("said, number, words", [
+    ("Failed to login: Authentication failed: Could not load the private key: The passphrase is wrong, or the key is damaged", 0, "^The password of the key file /keys/k.p8 is wrong"),
+    ("Failed to login: Authentication failed: Could not load the private key: Private key is encrypted but no passphrase was provided; set `private_key_password`", 0, "^The password of the key file /keys/k.p8 is wrong"),
+    ("Failed to login: Authentication failed: Could not load the private key: Unsupported PEM label `PUBLIC KEY` for a private key", 0, "^/keys/k.p8 holds no private key"),
+    ("Configuration error: Invalid value '/keys/k.p8' for parameter 'private_key_file' - Could not read private key file: stream did not contain valid UTF-8", 0, "^/keys/k.p8 holds no private key"),
+    ("Configuration error: Insecure file permissions on /keys/k.p8: File is writable by group or others", 0, "This helps: chmod 600 /keys/k.p8$"),
+    ("JWT token is invalid.", 390144, "^acme-plant1 refuses this key for QC")])
+def test_a_key_that_does_not_open_is_not_blamed_on_snowflake(ask, said, number, words):
+    with pytest.raises(ReadError, match=words):
+        ask(plan={"key": [said, number]})
+
+
+def test_words_of_a_query_or_a_path_do_not_make_it_the_key(ask):
+    for said in ("Object '\"private_key_file\"' does not exist or not authorized.", "Object 'Insecure file permissions' does not exist."):
+        with pytest.raises(ReadError, match="There is no table"):
+            ask(plan={"error": [said, 2003]})
+    odd = "/keys/no passphrase.p8"
+    with pytest.raises(ReadError, match="holds no private key"):
+        ask(Login("QC", key_file=odd), plan={"key": [f"Configuration error: Invalid value '{odd}' for parameter 'private_key_file' - Could not read private key file", 0]})
 
 
 def test_it_signs_off_when_mentat_ends(ask):

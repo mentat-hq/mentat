@@ -1,7 +1,7 @@
 name: Release again
 
 # One more try for a scheduled release run with a red check: only its failed jobs, and what waits for them. A run can't do
-# that itself while it runs. SECURITY: no code is checked out or run here. On trial with release.yml's schedule.
+# that itself while it runs. Not after a release was taken back. SECURITY: no code is checked out or run here.
 
 on:
   workflow_run:
@@ -18,8 +18,12 @@ jobs:
     timeout-minutes: 3
     permissions:
       actions: write
+      issues: read
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"
+        run: |
+          hold=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=hold-release&state=open" --jq '.[].html_url')
+          if [ -n "$hold" ]; then echo "held back by $hold"; exit 0; fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"

@@ -57,6 +57,40 @@ def test_the_page_gets_the_numbers_that_the_terminal_draws(place):
     assert "compare" not in alone and alone["line"]["marks"][0] <= min(values) and max(values) <= alone["line"]["marks"][-1]
 
 
+SINGLE = {"chart": "control", "x": "test_date", "y": "hardness_n", "group": "dryer", "per": "day"}
+
+
+def test_a_control_chart_has_the_terminals_numbers_and_says_where_each_point_stands(place):
+    got, same = opened(place, what=SINGLE), chart.answer(place / "tablets.csv", SINGLE, picture=True)
+    panels = got["control"]["panels"]
+    assert got["title"] == same.head and got["about"] == "Each point is the mean of all readings with the same day, 1 to 4 of them." and "why" not in got
+    assert [{k: v for k, v in p.items() if k != "at"} for p in panels] == json.loads(json.dumps(same.plot["panels"]))
+    outside = {f"{p['at'][str(i)]} {p['name']}" for p in panels for i, _, out, *_ in p["planes"][0]["points"] if out}
+    assert len(outside) == 6 and all(one in same.more[0] for one in outside)  # the days that the answer names
+    assert all(p["at"][str(i)].startswith(said) for p in panels for i, said in (*[(0, p["places"][0][1])], (p["n"] - 1, p["places"][4][1])))
+
+
+def test_subgroups_have_a_third_group_on_the_page(place):
+    rows = [f"{b},{t},{50 + (i * 7 + b * 3 + t) % 5 + (20 if (b, t) == (5, 4) else 0)}" for t in range(1, 6) for b in range(1, 21) for i in range(4)]
+    (place / "lots.csv").write_text("\n".join(["lot,tool,v", *rows]))
+    what = {"chart": "control", "x": "lot", "y": "v", "group": "tool", "within": "range", "where": [["lot", ">", 1]]}
+    got, same = opened(place, path="lots.csv", what=what)["control"], chart.answer(place / "lots.csv", what, picture=True).plot
+    assert [p["name"] for p in same["panels"]] == [p["name"] for p in got["panels"]][:2] and got["panels"][0]["name"].startswith("4")
+    assert len({p["name"] for p in got["panels"]}) == 3 and (got["left_out"], got["left_outside"]) == (2, 0) and got["where"] == same["where"]
+    assert all([q["what"] for q in p["planes"]] == ["means", "ranges"] and p["at"]["0"] == "2" and p["n"] == 19 for p in got["panels"])
+
+
+def test_groups_that_are_numbers_or_empty_have_their_control_charts(place):
+    (place / "lots.csv").write_text("\n".join(["lot,line,v", *(f"{b},{t},{50 + (i * 7 + b * 3) % 5}" for t in ("1", "2", "") for b in range(1, 21) for i in range(3))]))
+    got = opened(place, path="lots.csv", what={"chart": "control", "x": "lot", "y": "v", "group": "line", "within": "sd"})
+    assert len(got["control"]["panels"]) == 3 and got["control"]["left_out"] == 0
+
+
+def test_too_few_points_for_control_limits_are_said(place):
+    (place / "few.csv").write_text("lot,v\n1,5\n")
+    assert opened(place, path="few.csv", what={"chart": "control", "x": "lot", "y": "v"})["why"] == "There are too few points of v to tell whether one falls out: it takes 10."
+
+
 def test_an_odd_group_with_few_readings_gets_its_line(place):
     r, t = random.Random(5), datetime.datetime(2026, 9, 1)
     rows = ["at,coater,weight"]
