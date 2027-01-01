@@ -76,8 +76,8 @@ export function bars(on: Sheet, p: Bars): Painted {
   } };
 }
 
-export function scatter(on: Sheet, p: Scatter): Painted {
-  const { plot, rects } = frame(on, p.x, beside(p.marks)), y = upright(on, p.y, plot, [plot], p.marks, p.y), color = tones(p.names.slice(0, 4), new Set()), timed = p.along === "time", k = timed ? 1000 : 1, lo = (p.across[0] ?? 0) * k, hi = (p.across.at(-1) ?? 1) * k;
+export function scatter(on: Sheet, p: Scatter, whole?: readonly string[]): Painted {
+  const { plot, rects } = frame(on, p.x, beside(p.marks)), y = upright(on, p.y, plot, [plot], p.marks, p.y), color = tones(p.names.slice(0, 4), new Set(), whole), timed = p.along === "time", k = timed ? 1000 : 1, lo = (p.across[0] ?? 0) * k, hi = (p.across.at(-1) ?? 1) * k;
   const a = axis(p.along, lo, hi, plot.w, (l) => l.length * 6 + 16), x = (v: number): number => plot.x + a.at(v * k), ends = timed && a.ticks.length < 2, side = ends ? 32 : timed ? 14 : 0, tone = (g: number): string => (p.group === null ? "g1" : color.get(p.names[g] ?? "") ?? "g0");
   base(on, plot);
   on.scales.set("x:" + p.x, { at: (v) => plot.x + a.at(v), from: plot.x, to: plot.x + plot.w });

@@ -19,6 +19,7 @@ const ICON = {
   undo: UNDO, redo: REDO,
   fold: "M4.5 6.5 8 10l3.5-3.5", folded: "M6.5 4.5 10 8l-3.5 3.5",
   tick: "M4.4 8.3 6.9 10.8 11.6 5.4", some: "M4.5 8h7",
+  funnel: "M2.4 3.2h11.2L9.4 8.4v4.4l-2.8-1.6V8.4z", prev: "M9.6 4 5.6 8l4 4", next: "M6.4 4l4 4-4 4", list: "M6.5 4h7M6.5 8h7M6.5 12h7M2.8 4h.01M2.8 8h.01M2.8 12h.01",
   hide: "M4 11.5h8",
   chart: CHART_ICON, warn: "M8 2.2l6.2 11H1.8zM8 6.6v3.2M8 11.4v.2",
   dots: "M4 11h.01M7 6h.01M11 9h.01M12.5 4h.01M8.5 12.5h.01",

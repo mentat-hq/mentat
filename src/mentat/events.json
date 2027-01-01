@@ -87,7 +87,13 @@
   "chart_columns": [
    "mentat"
   ],
+  "chart_counts": [
+   "mentat"
+  ],
   "chart_file": [
+   "page"
+  ],
+  "chart_filter": [
    "page"
   ],
   "chart_open": [

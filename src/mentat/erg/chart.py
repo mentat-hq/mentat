@@ -44,9 +44,10 @@ class Answer:
 
 
 def answer(path: str | Path | data.Table, description: str | dict | None = None, home: Path | None = None, stopped: Callable[[], bool] = lambda: False,
-           say: Callable[[str], None] = lambda text: None, room: int = 0, picture: bool = False, limits: dict | None = None) -> Answer:
+           say: Callable[[str], None] = lambda text: None, room: int = 0, picture: bool = False, limits: dict | None = None, held: dict | None = None) -> Answer:
     """The text for one chart, or what is in the file if there is no description, in about `room` characters.
-    `picture`: also with what a picture of it shows, `limits` of y in it. Raises DataError with a sentence that says how to fix it."""
+    `picture`: also with what a picture of it shows, `limits` of y in it. `held`: what stays as it was before a filter (chartfilter.py): the axes, and
+    in `picks` how many choices of groups there were. Raises DataError with a sentence that says how to fix it."""
     table = path if isinstance(path, data.Table) else data.table(path, home, stopped, say)
     notes = [f"Note: {n}." for n in table.notes[:8]] + ([f"Note: {len(table.notes) - 8} more columns were changed like these."] if len(table.notes) > 8 else [])
     if not description:
@@ -64,6 +65,8 @@ def answer(path: str | Path | data.Table, description: str | dict | None = None,
     def ask(sql):
         return duck.query(sql, table.files, stopped=stopped, say=say)
     _huge(d, table, ask)
+    if held:
+        d = d | {"held": held}
     try:
         found = KINDS[d["chart"]](d, table, ask)
     except ArithmeticError:
@@ -197,6 +200,10 @@ def _compare(d: dict, table: data.Table, ask: Callable, read: str = "") -> Answe
             full, ranks = (_compare(given, table, ask, kind).test for kind in ("full", "ranks"))
             test.agree(ranks)
         test.of, means = "points" if by else "readings", means | test.means
+        if (picks := (d.get("held") or {}).get("picks", 1)) > 1 and not read:  # which groups to compare was chosen after a look at all of them
+            held.said.append(f"Which groups to compare was picked from {picks:,} choices, so p counts them all ({chance(test.p)} alone).")
+            test.times(picks)
+            found.same += f", all {picks:,} choices of groups counted"
         rows.sort(key=lambda r: (-means[r["g"]], r["g"]))
         found.head = _headline(d, test, found)
         if far and (g := odd.most(far, {r["g"]: r["n"] for r in rows})):

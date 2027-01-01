@@ -1,0 +1,101 @@
+"""Filters in the Chart Builder (src/mentat/chartfilter.py): what a filter must not move, what may not be claimed under it, and the counts on the cards."""
+import json
+import sys
+
+import pytest
+from test_chartpage import place  # noqa: F401  (a fixture)
+
+from mentat import chartbuild, chartfilter, chartpage
+from mentat.erg import duck
+
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+ALL = {"y": "hardness_n", "x": "test_date", "group": "dryer"}
+P2 = ["press", "in", ["P2"]]
+
+
+def built(root, at, *where, file="tablets.csv", **more):
+    return json.loads(json.dumps(chartbuild.built(root / file, {"at": at, "where": list(where), **more})))
+
+
+def counted(root, *cards, where=(), file="tablets.csv"):
+    return json.loads(json.dumps(chartfilter.counted(root / file, {"where": list(where), "cards": list(cards)})))
+
+
+def axes(got):
+    line = got.get("line") or {}
+    one = got.get("compare") or got.get("scatter") or got.get("histogram") or line
+    return one["marks"], one.get("across"), one.get("start"), one.get("width"), line.get("ends")
+
+
+@pytest.mark.parametrize(("at", "kind"), [(ALL, "trend"), (ALL, "line"), ({"y": "hardness_n", "x": "moisture_pct"}, "scatter"), (ALL, "scatter"), ({"y": "hardness_n"}, "histogram")])
+def test_an_axis_moves_only_under_a_filter_on_its_own_column(place, at, kind):  # noqa: F811
+    whole, one = built(place, at, kind=kind), built(place, at, ["press", "in", ["P1", "P2", "P3", "P4"]], ["batch", "in", ["B1005", "B1006", "B1007"]], kind=kind)
+    assert one["kind"] == whole["kind"] == kind and one["per"] == whole["per"] and axes(one) == axes(whole)
+    high = built(place, at, ["hardness_n", ">=", 100], P2, kind=kind)
+    assert axes(high)[0] != axes(whole)[0] and axes(high)[1:2] + axes(high)[4:] == axes(whole)[1:2] + axes(whole)[4:]  # y zooms, x stays
+    assert axes(high)[0] == axes(built(place, at, ["hardness_n", ">=", 100], kind=kind))[0]
+
+
+def test_a_filter_on_the_date_zooms_x_and_leaves_y(place):  # noqa: F811
+    whole, week = built(place, ALL), built(place, ALL, ["test_date", ">=", "2026-09-07"], ["test_date", "<=", "2026-09-13"])
+    assert week["per"] == whole["per"] == "week" and week["steps"] == whole["steps"]  # one week alone is still a week
+    assert week["compare"]["marks"] == whole["compare"]["marks"] and week["line"]["ends"][0] == week["line"]["ends"][1]
+    assert week["inside"]["filters"] == ["test_date 2026-09-07 to 2026-09-13"]
+
+
+def test_the_sentence_leaves_the_filter_to_its_chip(place):  # noqa: F811
+    got = built(place, ALL, P2)
+    assert got["title"].startswith("D3 runs 5.76 above D2") and got["rows"] == 103 and got["whole"] == ["D3", "D1", "D2"] and got["inside"]["filters"] == ["press P2"]
+    answer = chartpage.numbers(place / "tablets.csv", got["what"])  # a chart of an answer stays as itsentence in the chat
+    assert answer["title"].startswith("This covers only the rows with press = P2. ") and "whole" not in answer
+
+
+def test_groups_that_were_picked_count_all_the_choices(place):  # noqa: F811
+    (place / "near.csv").write_text("v,g,h\n" + "\n".join(f"{(i * 37 % 19) + {'a': 0, 'b': 2.2, 'c': 1}['abc'[i % 3]]},{'abc'[i % 3]},{i % 2}" for i in range(180)))
+    at, pair = {"y": "v", "group": "g"}, ["g", "in", ["a", "b"]]
+    alone = chartpage.numbers(place / "near.csv", {"chart": "compare", "y": "v", "group": "g", "where": [pair]})
+    got = built(place, at, pair, file="near.csv")
+    p = lambda said: float(said["inside"]["key"].strip("*").split()[-1])
+    assert 0.002 < p(alone) < 0.05 and p(got) == pytest.approx(3 * p(alone), abs=0.002) and "all 3 choices of groups counted" in got["title"]
+    assert "choices" not in built(place, at, ["h", "=", 1], file="near.csv")["title"]
+
+
+def test_nothing_is_claimed_where_the_filter_made_the_difference(place):  # noqa: F811
+    got = built(place, ALL, ["hardness_n", ">=", 95])
+    assert got["title"] == "Median of hardness_n: D1 99.5, D2 99.55, D3 100.3." and got["about"] == "Filtered by hardness_n itself, so nothing is compared."
+    assert not got["inside"]["key"] and not got["inside"]["sure"] and not any(b["apart"] for b in got["compare"]["boxes"])
+    got = built(place, {"y": "hardness_n", "x": "moisture_pct", "group": "dryer"}, ["hardness_n", ">=", 95])
+    assert not got["inside"]["key"] and not got["inside"]["r"] and "r =" not in got["title"] + got["about"]
+    one = built(place, ALL, ["dryer", "in", ["D2"]])
+    assert one["title"].startswith("hardness_n of D2: median 93.4, half lies between ") and one["about"] == "One group is left, so nothing is compared." and one["compare"]["boxes"]
+
+
+def test_a_card_counts_under_the_other_filters(place):  # noqa: F811
+    got = counted(place, {"column": "press"}, {"column": "dryer"}, where=[P2])
+    assert got["rows"] == 103 and got["of"] == 400 and [n for _, n in got["cards"]["press"]["values"]] == [104, 103, 99, 94] and sum(n for _, n in got["cards"]["dryer"]["values"]) == 103
+    dates, numbers = counted(place, {"column": "test_date"}, {"column": "moisture_pct"}, where=[P2])["cards"].values()
+    assert dates["units"] == ["day", "week", "month"] and dates["unit"] == "week" and (dates["starts"][0], dates["ends"][-1]) == ("2026-08-03", "2026-11-29") and sum(dates["counts"]) == 103
+    assert len(numbers["edges"]) == len(numbers["counts"]) + 1 and sum(numbers["counts"]) == 103
+    month = counted(place, {"column": "test_date", "unit": "month"})["cards"]["test_date"]
+    assert month["starts"] == ["2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01"] and month["ends"][1] == "2026-09-30" and sum(month["counts"]) == 400
+
+
+def test_a_search_finds_parts_and_a_list_finds_whole_names(place):  # noqa: F811
+    name = counted(place, {"column": "batch"})["cards"]["batch"]
+    assert name["values"] == [] and name["different"] == 399  # too many to list
+    some = counted(place, {"column": "batch", "find": "b100"})["cards"]["batch"]
+    assert some["found"] == len(some["keep"]) > 3 and all("B100" in v for v in some["keep"])
+    first, second = some["keep"][:2]
+    listed = counted(place, {"column": "batch", "find": f"{first.lower()}\n{second}, nope"})["cards"]["batch"]
+    assert listed["keep"] == [first, second] and listed["missing"] == ["nope"]
+    assert [v for v, _ in counted(place, {"column": "batch"}, where=[["batch", "in", [second]]])["cards"]["batch"]["values"]] == [second]
+    assert counted(place, {"column": "batch", "find": "1"})["cards"]["batch"]["found"] > 50
+
+
+def test_odd_columns_have_a_card_too(place):  # noqa: F811
+    (place / "odd.csv").write_text("g,n,one,far,hour\n" + "\n".join(f"{['x', '', 'its', 'x'][i % 4]},{i % 3},7,{'1e308' if i == 5 else i},2026-01-05 {i % 24:02}:00:00" for i in range(60)))
+    cards = counted(place, *({"column": c} for c in ("g", "n", "one", "far", "hour", "gone")), file="odd.csv")["cards"]
+    assert dict(cards["g"]["values"])[""] == 15 and cards["n"]["whole"] and sum(cards["one"]["counts"]) == 60 and len(cards["n"]["counts"]) == 3 and sum(cards["hour"]["counts"]) == 60
+    assert counted(place, where=[["g", "in", [""]]], file="odd.csv")["rows"] == 15
+    with pytest.raises(duck.DataError):
+        counted(place, where=[["nowhere", "in", ["x"]]])

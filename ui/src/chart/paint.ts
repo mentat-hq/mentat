@@ -42,18 +42,18 @@ export function upright(p: Sheet, key: string, r: Rect, on: readonly Rect[], mar
   return y;
 }
 
-/** A color by name, the same in both halves. Of more than 4 groups only those that stand apart have one. */
-export function tones(names: readonly string[], apart: ReadonlySet<string>): Map<string, string> {
-  const all = [...names].sort(inOrder), odd = all.filter((n) => apart.has(n)), order = ["g2", "g1", "g3", "g4"];
-  return new Map(all.map((n, i) => [n, all.length <= 4 || !odd.length && all.length === 5 && i < 4 ? "g" + (i + 1) : order[odd.indexOf(n)] ?? "g0"]));
+/** A color by name, the same in both halves. Of more than 4 groups only those that stand apart have one. `whole`: the groups before a filter, so that each keeps its color. */
+export function tones(names: readonly string[], apart: ReadonlySet<string>, whole?: readonly string[]): Map<string, string> {
+  const all = (whole && whole.length <= 4 && names.every((n) => whole.includes(n)) ? [...whole] : [...names]).sort(inOrder), odd = all.filter((n) => apart.has(n)), order = ["g2", "g1", "g3", "g4"];
+  return new Map(all.map((n, i) => [n, all.length <= 4 || !odd.length && all.length === 5 && i < 4 ? "g" + (i + 1) : order[odd.indexOf(n)] ?? "g0"] satisfies [string, string]).filter(([n]) => names.includes(n)));
 }
 /** Names of machines mostly differ at their end. */
 export const cut = (name: string, room: number): string => { const n = Math.floor(room / LETTER); return name.length <= n ? name : n < 3 ? "" : name.slice(0, Math.ceil((n - 1) / 2)) + "\u2026" + name.slice(name.length - Math.floor((n - 1) / 2)); };
 
-export function paint(p: Sheet, boxes: Boxes | undefined, line: Line | undefined, dots = false): Painted {
+export function paint(p: Sheet, boxes: Boxes | undefined, line: Line | undefined, dots = false, whole?: readonly string[]): Painted {
   const { w, h } = p, marks = boxes?.marks ?? line?.marks ?? [], start = beside(marks), head = p.y + TOP;
   const all = [...(boxes?.boxes ?? [])].sort((a, b) => inOrder(a.name, b.name)), odd = new Set(all.filter((b) => b.apart).map((b) => b.name));
-  const color = tones(boxes ? all.map((b) => b.name) : line?.lines.map((l) => l.name) ?? [], odd), tone = (name: string): string => (color.get(name) ?? "g0") + (odd.has(name) ? " odd" : "");
+  const color = tones(boxes ? all.map((b) => b.name) : line?.lines.map((l) => l.name) ?? [], odd, whole), tone = (name: string): string => (color.get(name) ?? "g0") + (odd.has(name) ? " odd" : "");
   const high = Math.max(0, h - TOP - FOOT), wide = !boxes ? 0 : !line ? w - start : Math.min(Math.max(all.length * (w < 520 ? 34 : 52), 130), w * 0.42);
   const left: Rect = { x: p.x + start, y: head, w: line ? Math.max(0, w - start - (boxes ? wide + GAP : 4)) : 0, h: high }, right: Rect = { x: p.x + w - wide, y: head, w: wide, h: high };
   const halves = [...(line ? [left] : []), ...(boxes ? [right] : [])], foot = head + high, yof = boxes?.y ?? line?.what ?? "", by = boxes?.group ?? line?.x ?? "";

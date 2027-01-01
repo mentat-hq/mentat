@@ -236,6 +236,12 @@ class Groups:
         if against and not self.clear():
             self.p = max(self.p, min(one.p for one in self.pairs.values()))
 
+    def times(self, n: int) -> None:
+        """Every p for n comparisons that could have been picked."""
+        self.p = min(1.0, self.p * n)
+        for one in self.pairs.values():
+            one.p = min(1.0, one.p * n)
+
     def letters(self) -> dict[str, str] | None:
         """Groups that share a letter can't be told apart, A for the highest. {} if the overall test isn't clear, None if 26 letters aren't enough."""
         order = sorted(self.means, key=self.means.get, reverse=True)

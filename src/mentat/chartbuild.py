@@ -6,7 +6,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from . import chartpage
+from . import chartfilter, chartpage
 from .erg import chart, data, duck, spec
 from .erg.columns import MANY, Column
 from .erg.control import FEW
@@ -18,14 +18,13 @@ NEEDS = {"trend": "needs y and group", "line": "needs a date on x", "scatter": "
 EACH = "reading"  # the step that leaves every reading a point of its own
 STEPS = (EACH, *spec.WORDS["per"])
 DRAWN = 2000  # with more points than this each step is as full as the next, and single readings of a big file take long
-_newest: list[object] = [None]
+_newest: dict[str, object] = {}  # of the questions of which only the last counts
 
 
 def newest(msg: dict) -> object:
-    """Marks a chart_build as the newest. Where the messages are read, for threads may start in another order."""
+    """Marks a question as the newest of its kind. Where the messages are read, for threads may start in another order."""
     mine = object()
-    if msg.get("type") == "chart_build":
-        _newest[0] = mine
+    _newest[str(msg.get("type"))] = mine
     return mine
 
 
@@ -35,23 +34,28 @@ def start(ui, agent, conductor, msg: dict) -> None:
     threading.Thread(target=answer, args=(ui, agent, conductor, msg, *more), daemon=True).start()
 
 
+ASKS = {"chart_build": ("chart_built", lambda p, msg, home, stopped: built(p, msg, home, stopped)), "chart_filter": ("chart_counts", lambda p, msg, home, stopped: chartfilter.counted(p, msg, home, stopped)),
+        "chart_file": ("chart_columns", lambda p, msg, home, stopped: file(p, home))}
+
+
 def message(ui, agent, conductor, msg: dict, mine: object) -> None:
-    """The page's chart_file {id, path} and chart_build {id, path, at, kind, per, where, course}. A newer chart_build ends one that still counts: that one says `dropped`."""
-    build = msg.get("type") == "chart_build"
-    stopped = lambda: build and _newest[0] is not mine
+    """The page's chart_file {id, path}, chart_build {id, path, at, kind, per, where, course} and chart_filter {id, path, where, cards}. A newer one of the last two ends one
+    that still counts: that one says `dropped`."""
+    kind = str(msg.get("type"))
+    stopped = lambda: kind != "chart_file" and _newest.get(kind) is not mine
     said: dict = {}
     try:
         p, home = chartpage._file(agent, conductor, str(msg.get("path") or "")), agent.ws._data_copies()
         with chartpage.ONE:
             if not stopped():
-                said = built(p, msg, home, stopped) if build else file(p, home)
+                said = ASKS[kind][1](p, msg, home, stopped)
     except (duck.DataError, PermissionError) as e:
         said["why"] = str(e)
     except Exception as e:  # noqa: BLE001  (the page would wait for good)
         said["why"] = f"This chart couldn't be drawn ({type(e).__name__})."
     if stopped():
         said = {"dropped": True}
-    ui.emit({"type": "chart_built", "id": msg.get("id"), **said} if build else {"type": "chart_columns", "id": msg.get("id"), **said})
+    ui.emit({"type": ASKS[kind][0], "id": msg.get("id"), **said})
 
 
 def file(path: Path, home: Path | None = None) -> dict:
@@ -124,7 +128,8 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
     if wrong := spec._where(where, table.columns):
         raise duck.DataError(wrong)
     timed = bool(x) and table.columns[x].kind == "time"
-    steps = _steps(y, x, group, where, table, ask) if timed else {}
+    one = [w for w in where if table.tall and w[0] in (table.tall.parameter, *table.tall.also)]
+    steps = _steps(y, x, group, one, table, ask) if timed else {}  # of all rows, so that no filter changes the step
     groups = table.columns[group].different if group and x else 1
     able = {"trend": [s for s, n in steps.items() if s != EACH], "line": [s for s, n in steps.items() if s != EACH or n <= DRAWN], "control": [s for s, n in steps.items() if n >= FEW and (s != EACH or n <= DRAWN)],
             "bar": [s for s, n in steps.items() if s != EACH and (n * groups <= GROUPS or n > GROUPS and not y)]}  # more bars than that are drawn as lines, and with a y that is what "line" does
@@ -167,6 +172,6 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
         if per and per != EACH and kind != "trend":  # the test between groups finds its own step: by month it has too few points and sees no difference
             d["per"] = per
     try:
-        return said | {"what": d} | chartpage.numbers(path, d, home, stopped, (per if timed else "") if kind == "trend" else None)
+        return said | {"what": d} | chartfilter.numbers(path, d, home, stopped, (per if timed else "") if kind == "trend" else None)
     except duck.DataError as e:  # the kinds and steps still hold, such as with too few points for control limits
         return said | {"why": str(e)}

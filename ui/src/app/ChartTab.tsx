@@ -28,7 +28,7 @@ export function ChartTab(p: { chart: Chart; id: string }): JSX.Element {
     setIts(now); flush();
   };
   onSettled(() => {
-    void ask<Its>({ type: "chart_open", path: chart.path, what: chart.what, was: chart.was, step: chart.step }).then((got) => {
+    void ask<Its>({ type: "chart_open", path: chart.path, what: chart.what, was: chart.was, step: chart.step, made: chart.made }).then((got) => {
       if (!open) return;  // closed meanwhile, or another project
       show(got.why ? got : { ...got, pick: untrack(its).pick, dots: untrack(its).dots });
     });
