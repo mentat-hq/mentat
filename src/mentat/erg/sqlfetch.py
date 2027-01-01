@@ -1,6 +1,6 @@
 """Rows of a SQL Server for a mentat file (fetched.py), in one Parquet file. As the Windows user (winsql.py) or as a database user (sqlserver.py).
 
-Both readers write CSV. DuckDB turns it into typed columns by what the server itself says about them, so nothing is guessed: a cell that doesn't fit, a
+The Windows one writes CSV. DuckDB turns it into typed columns by what the server itself says about them, so nothing is guessed: a cell that doesn't fit, a
 line too few or a type that isn't in _TYPES stops the fetch. The CSV lies beside the copies of the data and is gone at the end."""
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def fetch(address: Address, login: Login, sql: str, inputs: Mapping, tmp: Path, 
 
     def read(login: Login, unproven: bool = False) -> Table:
         if login.user:
-            return sqlserver.read(address, login.user, login.password, sql, rows, inputs=inputs, certificate=login.certificate, **more)
+            return sqlserver.read(address, login.user, login.password, sql, to, inputs=inputs, certificate=login.certificate, **more)
         return winsql.read(address, sql, rows, inputs=inputs, unproven=unproven, **more)
     if not login.user and (now := account()).lower() != login.account.lower():
         raise ReadError(f"You said yes to {address.server} as {login.account}, and Windows is signed in as {now}. Run this once with --windows to say it for {now}.")
@@ -60,22 +60,27 @@ def fetch(address: Address, login: Login, sql: str, inputs: Mapping, tmp: Path, 
             if accepted and isinstance(e, winsql.Unproven):
                 raise
             login, accepted = accept(address, login, e), True
-    notes = _parquet(got, to, ask)
-    rows.unlink()
-    return got, login, notes
+    if not login.user:
+        _parquet(got, to, ask)
+        rows.unlink()
+    return got, login, [f"{c}: SQL Server fills this column up with blanks ({said}), and those at the end were taken off" for c, said in got.columns.items() if _filled(said)]
 
 
-def _parquet(got: Table, to: Path, ask: Callable) -> list[str]:
-    kinds, notes, cut = {}, [], []
+def _filled(said: str) -> bool:
+    """A char or nchar. The server doesn't tell 'A' from 'A ' there."""
+    return said.partition("(")[0].lower() in ("char", "nchar")
+
+
+def _parquet(got: Table, to: Path, ask: Callable) -> None:
+    kinds, cut = {}, []
     for c, said in got.columns.items():
         kind = said.partition("(")[0].lower()
         kinds[c] = said.upper().replace("NUMERIC", "DECIMAL") if kind in ("decimal", "numeric") else _TYPES.get(kind)
         if not kinds[c]:
             raise ReadError(f"{c} is no number, text or date ({said}). Leave it out.")
-        if kind in ("char", "nchar"):  # the server fills them up with blanks, and doesn't tell 'A' from 'A ' there
+        if _filled(said):
             cut.append(f"rtrim({duck.name(c)}, ' ') AS {duck.name(c)}")
-            notes.append(f"{c}: SQL Server fills this column up with blanks ({said}), and those at the end were taken off")
-    # In a table of one column both readers write a missing value as "", as an empty text. A mentat file takes both as empty (run._as)
+    # In a table of one column that reader writes a missing value as "", as an empty text. A mentat file takes both as empty (run._as)
     how = f"auto_detect=false, header=true, delim=',', quote='\"', escape='\"', new_line='\\n', nullstr='', allow_quoted_nulls={'true' if len(kinds) == 1 else 'false'}"
     how += f", max_line_size={LONGEST}, buffer_size={2 * LONGEST}, parallel=false, columns={{{', '.join(f'{duck.text(c)}: {duck.text(kind)}' for c, kind in kinds.items())}}}"
     try:
@@ -87,4 +92,3 @@ def _parquet(got: Table, to: Path, ask: Callable) -> list[str]:
         raise
     if n != got.rows:
         raise ReadError(f"{got.rows:,} rows came, but {n:,} could be read back, so none is used.")
-    return notes
