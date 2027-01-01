@@ -18,6 +18,8 @@ jobs:
       - name: On Windows
         run: |
           ./scripts/winuser/look.ps1
+          ./scripts/winuser/record.ps1 no-domain.json "no domain, GitHub's runner"
+          "RECORD " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\no-domain.json"))
           exit 0
       - name: From WSL
         run: |
