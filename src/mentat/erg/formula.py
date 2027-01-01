@@ -14,8 +14,10 @@ from . import spec
 NUMBER, TEXT, TRUTH = ("number", ""), ("category", ""), ("truth", "")
 Type = tuple[str, str]  # number, category, time or truth; and for a time "zone", "" (it has none) or "any" (a day that somebody fills in fits both)
 CALENDAR = ("year", "month", "day", "hour")
-FUNCTIONS = ("abs", "day", "days", "exp", "find", "hour", "if", "is_empty", "join", "length", "ln", "lower", "match", "month", "number", "part", "power", "round", "sqrt", "trim", "upper", "word", "year")
-NEW = {"exp", "find", "power"}  # since format 3 of the file
+FUNCTIONS = ("abs", "day", "days", "exp", "find", "hour", "if", "is_empty", "join", "later", "length", "ln", "lower", "match", "month", "number", "part", "power", "round", "sqrt", "start", "trim", "upper", "word", "year")
+SINCE = {"exp": 3, "find": 3, "power": 3, "later": 6, "start": 6}  # the format of the file that has it first
+UNITS = ("second", "minute", "hour", "day", "week", "month", "quarter", "year")
+DAYS = UNITS[3:]  # those that a day without an hour can be moved by
 DEEP, LONG = 60, 20_000
 _TOKEN = re.compile(r"""(?a)\s*(?:(?P<number>(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)|(?P<word>[A-Za-z_]\w*)|'(?P<text>(?:[^']|'')*)'"""
                     r"""|\[(?P<column>[^\[\]]*)\]|\{(?P<input>[^{}]*)\}|(?P<mark><=|>=|!=|[-+*/()=<>,]))""")
@@ -55,12 +57,12 @@ def tokens(text: str) -> list[tuple[str, str, int, int]]:
     return out
 
 
-def uses(text: str, names: Iterable[str]) -> bool:
-    """Whether one of these functions stands in it. A text that is no formula uses none."""
+def since(text: str) -> int:
+    """The format of the file that first has all functions in it. A text that is no formula has none."""
     try:
-        return any(what == "word" and value in names for what, value, *_ in tokens(text))
+        return max((SINCE.get(value, 1) for what, value, *_ in tokens(text) if what == "word"), default=1)
     except FormulaError:
-        return False
+        return 1
 
 
 def renamed(text: str, what: str, old: str, new: str) -> str:
@@ -188,11 +190,12 @@ class _Parser:
     def call(self, name: str, parts: list[Node]) -> Type:
         """What the function gives, once its parts are right."""
         n = len(parts)
-        takes = {"round": (1, 2), "part": (3, 3), "join": (2, 100), "days": (2, 2), "if": (3, 3), "match": (4, 2000), "word": (3, 3), "power": (2, 2), "find": (2, 2)}.get(name, (1, 1))
+        takes = {"round": (1, 2), "part": (3, 3), "join": (2, 100), "days": (2, 2), "if": (3, 3), "match": (4, 2000), "word": (3, 3), "power": (2, 2), "find": (2, 2), "start": (2, 2), "later": (3, 3)}.get(name, (1, 1))
         if not takes[0] <= n <= takes[1] or name == "match" and n % 2:
             raise FormulaError({"part": "part takes a text, where to start and how many characters: part([lot], 1, 3).", "days": "days takes two times: days([later], [earlier]).",
                                 "if": "if takes a comparison and two values: if([a] > 1, 'high', 'low').", "join": "join takes two or more parts: join([tool], ' ', [step]).",
                                 "power": "power takes a number and its power: power([x], 4).", "find": "find takes a text and what to look for in it: find([die], 'Y').", "word": "word takes a text, which word and what stands between them: word([lot], 1, '-').", **{f: f"{f} takes one time: {f}([made])." for f in CALENDAR},
+                                "start": "start takes a time and a unit: start([made], 'week').", "later": "later takes a time, how many and a unit: later([made], 3, 'day').",
                                 "match": "match takes a value, pairs, and what holds for the rest: match([type], 'P', 'Production', 'Other')."}.get(name, f"{name} takes one number."
                                 if name in ("abs", "exp", "ln", "sqrt", "round") else f"{name} takes one value."))
         if name in ("abs", "exp", "ln", "power", "sqrt", "round"):
@@ -210,6 +213,18 @@ class _Parser:
                 raise FormulaError("days takes two times: days([later], [earlier]).")
             self.same("days", *parts)
             return NUMBER
+        if name in ("start", "later"):
+            time, unit = parts[0], parts[-1]
+            if time.type[0] != "time":
+                raise FormulaError(f"{name} takes a time first, and {_named(time)} is {_SAY[time.type[0]]}.")
+            if name == "later":
+                self.has("later", NUMBER, parts[1])
+            units = DAYS if time.type[1] == "any" else UNITS  # a day that somebody fills in has no hours
+            if name == "start":
+                units = (*units, "sunday")
+            if unit.what != "text" or unit.value not in units:
+                raise FormulaError(f"{name} needs its unit in quotes, one of {', '.join(units)}.")
+            return time.type
         if name == "word" and (parts[2].what != "text" or not parts[2].value):
             raise FormulaError("word needs what stands between the words as a text in quotes: word([lot], 1, '-').")
         if name in ("part", "join", "word", "find", "upper", "lower", "trim", "length", "number"):

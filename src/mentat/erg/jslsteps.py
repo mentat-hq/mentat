@@ -5,7 +5,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 
 from . import readonly
-from .formula import MARK
+from .formula import MARK, UNITS
 from .jsl import JslError, Node, Script, key
 from .jslbase import DAY, FILE, LOOK, Col, Day, Gap, In, Library, No, Only, Reader, Several, Tab, Text, _body, _join, file_name, path_key, slug
 
@@ -19,6 +19,8 @@ JOIN_WORDS = {"with", "select", "selectwith", "bymatchingcolumns", "includenonma
               "mergesamenamecolumns", "copyformula", "suppressformulaevaluation", "invisible", "private", "matchflag"}
 OUTPUT = {"outputtable", "outputtablename", "datatablename", "linktooriginaldatatable", "linked", "invisible", "private"}  # options that change nothing in the new table
 SAVES = re.compile(r"save(?!$|as$|database|script|picture|pdf|text|journal|html|interactive|presentation|window|selection|capture|excel)")  # Save Residuals and the like add columns
+WEEKS = "Weeks of Date Increment begin on a Sunday here. JMP's guide doesn't say on which day they do, so compare one with JMP"
+PERIODS = {"indays": "day", "inhours": "hour", "inminutes": "minute"}
 FILTERS = {"datafilter", "localdatafilter", "addfilter", "match", "where"}  # messages that can choose the rows of a filter
 
 
@@ -587,9 +589,11 @@ class Steps(Reader):
                 return {"number": "number", "date": "time"}.get(value.type, "category")
             return "number" if type(value) in (int, float) else "category"
         if node.kind == "sign":
-            return "category" if node.said == "||" else "number"
+            return "category" if node.said == "||" else "time" if self._moves(tab, node) else "number"
         if node.key in ("substr", "substring", "left", "char", "concat", "word", "uppercase", "lowercase", "trim", "trimwhitespace"):
             return "category"
+        if node.key == "dateincrement":
+            return "time"
         if node.key in ("if", "match"):
             branches = [*node.parts[1::2], node.parts[-1]] if node.key == "if" else [*node.parts[2:-1:2], node.parts[-1]]
             kinds = {k for p in branches if (k := self._formula_kind(tab, p))}
@@ -665,6 +669,10 @@ class Steps(Reader):
                          "+": ("+", 4), "-": ("-", 4), "*": ("*", 5), "/": ("/", 5)}.get(said, ("", 0))
             if not word:
                 raise no
+            if len(parts) > 2 and self._moves(tab, node):  # a + b + c is one sign with three parts
+                return self.formula(tab, Node("sign", "+", [Node("sign", "+", parts[:-1], node.start, node.end), parts[-1]], node.start, node.end), rank)
+            if self._moves(tab, node):
+                return f"later({go(parts[0])}, {'-' * (said == '-')}{go(parts[1].parts[0], 6)}, '{PERIODS[parts[1].key]}')"
             if said == "-" and self._times(tab, parts):
                 out = f"days({go(parts[0])}, {go(parts[1])}) * {DAY}"
                 return f"({out})" if rank > 5 else out
@@ -686,9 +694,11 @@ class Steps(Reader):
         if name == "word" and (n == 2 or n == 3 and parts[2].kind == "text" and parts[2].said):
             return f"word({go(parts[1])}, {go(parts[0])}, {go(parts[2]) if n == 3 else chr(39) + ' ' + chr(39)})"
         if name in ("year", "month", "day", "hour") and n == 1:
-            if parts[0].kind == "column" and self.kinds.setdefault((tab.name, self.column(tab, parts[0])), "time") != "time":
+            if not self._time(tab, parts[0]):
                 raise no
             return f"{name}({go(parts[0])})"
+        if name == "dateincrement" and 2 <= n <= 4:
+            return self._date_increment(tab, parts, no)
         if name in ("substr", "substring") and n == 2 and self._after_find(parts[1]):
             return f"part({go(parts[0])}, {go(parts[1])}, length({go(parts[0])}))"
         if name in ("substr", "substring") and n == 3 and not (parts[1].kind == "number" and float(parts[1].said) >= 1 or self._after_find(parts[1])) or name == "left" and n == 2 and parts[1].kind != "number":
@@ -719,6 +729,40 @@ class Steps(Reader):
         if name in ("indays", "inhours", "inminutes") and n == 1:
             return f"{go(parts[0], 5)} * {({'indays': DAY, 'inhours': 3600, 'inminutes': 60}[name])}" if rank < 6 else f"({go(parts[0], 5)} * {({'indays': DAY, 'inhours': 3600, 'inminutes': 60}[name])})"
         raise no
+
+    def _moves(self, tab: Tab, node: Node) -> bool:
+        """A time plus or minus In Days( n ) and the like."""
+        p = node.parts
+        if len(p) > 2 and node.said == "+":
+            return all(x.kind == "call" and x.key in PERIODS for x in p[1:]) and self._formula_kind(tab, p[0]) == "time"
+        return len(p) == 2 and node.said in ("+", "-") and p[1].kind == "call" and p[1].key in PERIODS and len(p[1].parts) == 1 and self._formula_kind(tab, p[0]) == "time"
+
+    def _time(self, tab: Tab, node: Node) -> bool:
+        """Whether this can be a time. A column whose kind isn't known is one from here on."""
+        if node.kind == "column" or node.kind == "name" and (node.key not in self.names or isinstance(self.names[node.key], Col)):
+            return self.kinds.setdefault((tab.name, self.column(tab, node)), "time") == "time"
+        return self._formula_kind(tab, node) in ("time", "")
+
+    def _date_increment(self, tab: Tab, parts: list[Node], no: No) -> str:
+        """Date Increment( time, "Week", <how many=1>, <"start"> ): from the start of the week on, which is a Sunday in JMP. "actual" keeps the
+        time of day. What it does to the 31st in a shorter month isn't known, nor what less than a whole unit gives."""
+        time, unit, *more = parts
+        if not self._time(tab, time) or any(p.kind != "text" for p in (unit, *more[1:])) or (unit := unit.said.strip().lower()) not in UNITS:
+            raise no
+        how = more[1].said.strip().lower() if more[1:] else "start"
+        many = more[0] if more else None
+        less = bool(many and many.kind == "sign" and many.said == "-" and len(many.parts) == 1)
+        number = many.parts[0] if less else many
+        if how not in ("start", "actual") or number and not (number.kind == "number" and float(number.said).is_integer()) or how == "actual" and unit in UNITS[-3:]:
+            raise no
+        count = int(float(number.said)) * (-1 if less else 1) if number else 1
+        out = self.formula(tab, time)
+        if how == "start":
+            if unit == "week" and WEEKS not in self.found.left_out:
+                self.add(self.found.left_out, WEEKS)
+                self.put(self.found.lines, WEEKS, self.at)
+            out = f"start({out}, '{'sunday' if unit == 'week' else unit}')"
+        return f"later({out}, {count}, '{unit}')" if count else out
 
     def _finds(self, node: Node) -> bool:
         """Contains( text, "y" ), or Munger( text, 0, "y" ), which looks for it from the start and is 0 without it."""
