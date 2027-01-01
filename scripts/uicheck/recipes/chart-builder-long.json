@@ -7,9 +7,6 @@
  "sizes": [
   "1440x900"
  ],
- "settings": {
-  "chartBuilder": true
- },
  "model": {
   "model": "fake:1b",
   "turns": [],
