@@ -12,8 +12,12 @@ from .erg import columns, data, duck, spec, tall, tool
 MORE = """
 You change the chart that the person has on the screen. They say what they want in a few words, and your reply replaces the chart:
 take the description that is on the screen and change only what they ask for, its fields and its filters stay otherwise.
+A request for another type of chart changes "chart" only: "y", "group", "split" and the filters stay where the new type can have them.
 Here a chart can also have "split": a column, for one small chart per value of it, side by side. With a date as split also "by": week, month or year.
-Each column has one place only. "x" of "compare" is a time here: for a second category use "split".
+Add "split" only for "one chart per ...", "a chart for each ..." or a second category beside the group. One on the screen stays until they ask otherwise.
+"By" or "per" a category without that, as in "by part", takes the place of the one on the screen ("group", on a bar chart "x").
+Each column has one place only. "x" of "compare" is a time here.
+Every word that is part of a column's name counts, also one that could be a verb: "open hours per shop" is "open_hours", not "total_hours". If two columns still fit, ask.
 A filter whose value is "(kept 1)" was set by hand: copy it as it is, or leave it out if it should go.
 "why" can't be drawn here. For such a request reply {"chart": "why"} and nothing else.
 With "ask" also give "columns": up to four column names that could be the answer, if it is a column.

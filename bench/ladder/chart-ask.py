@@ -8,11 +8,13 @@ Baseline: a new chart from a sentence, 40 of 40 at the first try with the same p
 Code: main at eacedd9f and this branch's chartask.py. The page, the check, the message after a mistake and the call are mentat's own: each request goes
 through chartask.told() on a real file, so what the builder refuses counts as not right.
 
-Twenty-three requests as people type them, one on an empty screen and two on a long table, seeds 42 and 43. Nothing is drawn: a checker reads the description.
+Twenty-three requests as people type them, one on an empty screen and two on a long table, seeds 42 and 43 first, 44 and 45 in the second run. Nothing is drawn: a checker reads the description.
 Fable read this plan before the run.
 - "Yes": the box stays under the chart, and goes on with the Chart Builder.
 - "No", said as soon as it is clear (5 wrong, 3 valid but wrong, or one request valid but wrong twice): the text for Qwen changes once, or it may think, and this runs once
   more with other seeds. After a second "No" the box is deleted.
+First run (Jan 1 2027, evals run 53164997019, f93fa1b4, $0.03): No, stopped at 27 of 30 right with 3 valid but wrong. Another type of chart lost its group, "by chamber"
+became a split, and "sort yield" was read as a verb. The text for Qwen changed once, and seeds 44 and 45 decide for good; requests, answers and bar stay as they were.
 How long an answer takes is said too; over 10 s on this card in the middle would be a reason to look at it before the builder is switched on.
 """
 import csv
@@ -133,7 +135,7 @@ def run(arm, task, seed, env, folder):
 
 def step(rows):
     ran = {(r["task"], r["seed"]) for r in rows}
-    todo = [(t, s) for s in (42, 43) for t in ASKS if (t, s) not in ran]
+    todo = [(t, s) for s in (44, 45) for t in ASKS if (t, s) not in ran]
     bad, silent = [r for r in rows if not r["pass"]], [r["task"] for r in rows if r["silent"]]
     no = len(bad) > 4 or len(silent) > 2 or len(set(silent)) < len(silent)
     if todo and not no:
