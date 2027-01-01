@@ -7081,15 +7081,15 @@
     base(on2, plot);
     on2.scales.set("x:" + p.x, { at: (v) => plot.x + a.at(v), from: plot.x, to: plot.x + plot.w });
     for (const t of ends2 ? [lo, hi].map((v) => ({ v, label: when(v, 864e5, tight ? v : void 0) })) : a.ticks) on2.put("along:" + p.x, "text", { x: Math.min(plot.x + plot.w + 4 - t.label.length * 3.1, Math.max(plot.x + side2, plot.x + a.at(t.v))), y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, t.label, { on: { scale: "x:" + p.x, axis: "x", v: t.v, where: (to) => ({ x: to }) } });
-    const path = (all3) => "M" + all3.map(([at6, v]) => `${x(at6)} ${y(v)}`).join("L"), color_ = (name) => p.group === null ? "g1" : color.get(name) ?? "g0";
-    for (const l of p.fit?.lines ?? []) if (l.band) on2.put(`band:${l.name}`, "path", { d: path([...l.band.map(([at6, low]) => [at6, low]), ...l.band.map(([at6, , high5]) => [at6, high5]).reverse()]) + "z", class: "band " + color_(l.name) });
+    const path = (all3) => "M" + all3.map(([at6, v]) => `${x(at6)} ${y(v)}`).join("L"), its3 = (name) => p.group === null ? "g1" : color.get(name) ?? "g0", lines3 = (p.fit?.lines ?? []).filter((l) => p.group === null || color.has(l.name));
+    for (const l of lines3) if (l.band) on2.put(`band:${l.name}`, "path", { d: path([...l.band.map(([at6, low]) => [at6, low]), ...l.band.map(([at6, , high5]) => [at6, high5]).reverse()]) + "z", class: "band " + its3(l.name) });
     const spots2 = p.dots.points.map(([at6, v, g, id], i) => ({ i, id, at: at6, v, g, x: x(at6), y: y(v) })), r = spots2.length > 1500 ? 1.8 : 2.6;
     for (const s of [...spots2].sort((m, n2) => Number(tone(m.g) !== "g0") - Number(tone(n2.g) !== "g0"))) on2.put(`row:${s.id ?? s.i}`, "circle", { cx: s.x, cy: s.y, r, class: "dot one " + tone(s.g) }, "", { from: { r: 0 }, crowd: true });
-    if (p.fit?.kind === "orthogonal" && p.fit.lines.length) {
+    if (p.fit?.equal) {
       const m = Math.max(lo, p.marks[0] ?? 0), n2 = Math.min(hi, p.marks.at(-1) ?? 1);
       if (m < n2) on2.put("equal", "path", { d: path([[m, m], [n2, n2]]), class: "equal" });
     }
-    for (const l of p.fit?.lines ?? []) for (const c of ["halo", "line fit " + color_(l.name)]) on2.put(`${c.slice(0, 4)}:${l.name}`, "path", { d: path(l.ends), class: c });
+    for (const l of lines3) for (const c of ["halo", "line fit " + its3(l.name)]) on2.put(`${c.slice(0, 4)}:${l.name}`, "path", { d: path(l.ends), class: c });
     const cross = on2.over, fine2 = Math.abs((p.marks[1] ?? 1) - (p.marks[0] ?? 0)) / 1e3, across2 = (hi - lo) / k / 1e4;
     return { rects, at: (px, py) => {
       cross.replaceChildren();
@@ -8808,7 +8808,8 @@
   // src/app/FitSwitch.tsx
   var FitSwitch_exports = {};
   __export(FitSwitch_exports, {
-    FitSwitch: () => FitSwitch
+    FitSwitch: () => FitSwitch,
+    fitOf: () => fitOf
   });
   var _tmpl$31 = /* @__PURE__ */ template(`<button type=button class="fv-btn ch-dots ch-fit"aria-label="Orthogonal fit">`);
   function fitOf(its3) {
@@ -8816,12 +8817,11 @@
     return all3.find((f) => !f.no) ?? all3[0];
   }
   function FitSwitch(p) {
-    return createComponent(Show, {
-      get when() {
-        return fitOf(p.its);
-      },
-      children: (fit2) => {
-        const on2 = () => fit2().kind === "orthogonal", no = () => on2() ? "" : fit2().no;
+    const fit2 = createMemo2(() => fitOf(p.its)), on2 = () => fit2()?.kind === "orthogonal", no = () => on2() ? "" : fit2()?.no ?? "Needs a scatter of numbers";
+    return memo(() => {
+      return memo(() => {
+        return !!(p.always || fit2());
+      })() ? (() => {
         var _el$ = _tmpl$31();
         _el$.addEventListener("click", () => {
           if (!no()) p.set(on2() ? "" : "orthogonal");
@@ -8839,7 +8839,7 @@
           a !== _p$?.a && setAttribute(_el$, "data-tip", a);
         });
         return _el$;
-      }
+      })() : void 0;
     });
   }
 
@@ -10163,6 +10163,7 @@
     _el$35.addEventListener("click", undo);
     insert(_el$35, createComponent(FileIcon, { name: "undo" }));
     insert(_el$30, createComponent(FitSwitch, {
+      always: true,
       get its() {
         return answer();
       },
@@ -10829,7 +10830,7 @@
     });
     return _el$;
   }
-  var refitted = (its3) => (its3.split?.tiles[0] ?? its3).scatter?.fit?.kind;
+  var refitted = (its3) => fitOf(its3)?.kind;
   function ChartTab(p) {
     const id = untrack(() => p.id), chart2 = untrack(() => p.chart), end2 = untrack(() => p.end), fresh3 = !chart2.what.chart, file = chart2.path.split("/").pop() ?? chart2.path;
     const [its3, setIts] = createSignal2(kept2.get(id) ?? {}), [building, setBuilding] = createSignal2(fresh3 || hasDraft(id)), side2 = many2(its3);

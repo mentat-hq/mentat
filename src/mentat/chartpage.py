@@ -16,6 +16,7 @@ DRAWS = {"compare", "line", "control", "histogram", "bar", "scatter"}  # the kin
 WHOLE = 256_000_000  # bytes of a file that is compared by what is in it: a copy, or git, gives the same data a new time
 SECONDS = {"hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30.4 * 86400, "quarter": 91.3 * 86400}
 BUILDS = {"chart", "y", "x", "group", "where", "per", "split", "by", "sort", "fit"}  # all that the Chart Builder can say of a chart. It would lose the rest, such as phases
+COLORS = 4  # groups with a color of their own in a scatter plot (ui/src/chart/plain.ts)
 ONE = threading.Lock()  # one at a time: each may take gigabytes
 
 
@@ -122,7 +123,7 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
     if what["chart"] == "scatter":
         across = found.plot["across"] if found.plot["along"] == "number" else found.plot["ends"]
         single = dots.of(what, table, across, found.plot["marks"], found.plot["names"], lambda sql: duck.query(sql, table.files, stopped=stopped), most=(held or {}).get("dots", dots.MOST))
-        its = _lines(found, across)
+        its = _lines(what, found, across, (held or {}).get("apart"))
         return (_fitted(said, found, its["fit"]) if its else said) | {"scatter": {k: v for k, v in found.plot.items() if k != "squares"} | {"across": across, "dots": single} | its}
     if "bars" in found.plot:
         return said | {"bars": found.plot}
@@ -137,14 +138,17 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
     return said
 
 
-def _lines(found: chart.Answer, across: list[float]) -> dict:
-    """The lines of a scatter plot of two numbers, which fit they are, and why there is no switch to the other one."""
-    if not any("p" in r for r in found.rows):  # along a time, or filtered by y itself
+def _lines(what: dict, found: chart.Answer, across: list[float], apart: bool | None) -> dict:
+    """The lines of a scatter plot of two numbers, which fit they are, and why there is no switch to the other one. `apart`: as all charts side by side have it."""
+    tested = any("p" in r for r in found.rows)
+    if found.plot["along"] == "time" or not tested and any("slope" in r for r in found.rows):  # weeks as numbers are a time as well
         return {}
-    kind = "orthogonal" if found.what == "orthogonal" else "least squares"
-    made = fit.lines(found.rows, found.plot["names"] if found.plot["group"] else [], across, found.plot["marks"], kind)
-    no = "No clear relation to fit" if not any(map(fit.clear, found.rows)) else "Needs both on one scale" if fit.apart(found.rows) else ""
-    return {"fit": {"kind": kind, "name": fit.NAMES[kind] if made else f"{kind}: no clear direction" if kind == "orthogonal" and not no else "", "lines": made, "no": no}}
+    kind, names = "orthogonal" if found.what == "orthogonal" else "least squares", found.plot["names"][:COLORS] if found.plot["group"] else []
+    made = fit.lines(found.rows, names, across, found.plot["marks"], kind) if tested else []
+    no = ("Not under a filter on y" if any(w[0] == what["y"] for w in what.get("where") or []) else "No clear relation to fit" if not any(map(fit.clear, found.rows))
+          else "Needs both on one scale" if (fit.apart(found.rows) if apart is None else apart) else "Not under a filter on x" if fit.cut(what) else "")
+    return {"fit": {"kind": kind, "name": fit.NAMES[kind] if made else "orthogonal: no clear direction" if kind == "orthogonal" and not no else "", "lines": made, "no": no,
+                    "equal": kind == "orthogonal" and any(one["ends"][1][1] > one["ends"][0][1] for one in made)}}
 
 
 def _fitted(said: dict, found: chart.Answer, its: dict) -> dict:
@@ -152,12 +156,12 @@ def _fitted(said: dict, found: chart.Answer, its: dict) -> dict:
     inside, name = dict(said["inside"]), its["name"]
     if its["kind"] == "orthogonal":
         inside |= {"why": "An orthogonal line takes the errors of both columns as equal."} if name else {}
-        said = said | {"about": " ".join([*found.said, *(["Dashed: equal."] if its["lines"] else [])])}
+        said = said | {"about": " ".join([*found.said, *["Dashed: equal."] * its["equal"]]) if its["lines"] else said["about"] if not found.said else ""}
     if found.plot["group"]:
         inside["test"] = name
     elif its["kind"] == "orthogonal" and name:
         inside |= {"key": name, "sure": False}
-    elif inside["key"]:
+    elif inside["key"]:  # none where no link is judged
         r = next(r["r"] for r in found.rows if "r" in r)
         inside["key"] = f"{name + ' \u00b7 ' if name else ''}r\u00b2 = {r * r:.2f}, {inside['key'].split(', ', 1)[1]}"
     return said | {"inside": inside}
