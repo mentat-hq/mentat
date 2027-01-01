@@ -591,7 +591,7 @@ def remember_options(ui, command: str) -> dict:
         from . import sites
         site = sites.on_card(ui, cmd)
         if not sites.allowed(ui.access):  # nor an "Always" for this text: that would be trust by another name
-            return {"why": f"Sends data to {site or to}. Trusting new sites is off."}
+            return {"why": f"Sends data to {site or to}. Trusting new sites is off. Turn it on in Settings under Security, or with mentat sietch trust on."}
         if site:
             return {"why": "Sends data to a site you haven't trusted:", "site": site}
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}

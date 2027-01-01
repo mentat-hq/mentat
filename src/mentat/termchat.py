@@ -372,7 +372,7 @@ class Chat:
         elif kind == "tool_end":
             self._do("thinking")
         elif kind == "secret_found":
-            self._info("Secret found, git did not run: " + ", ".join(f"{f.get('file')}:{f.get('line')}" for f in ev.get("found") or []))
+            self._info("Secret found, git did not run: " + ", ".join(f"{f.get('file')}:{f.get('line')}" for f in ev.get("found") or []) + ". Take it out of the file, and of any commit that has it, then try again")
         elif kind == "steered":
             self.screen.write(self.answer.end())
             for i in ev.get("ids") or []:

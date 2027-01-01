@@ -161,7 +161,7 @@ def typed(ui, text: str) -> str:
         if text:
             return f"trusted in this project: {sites.change(ui.access, text, True, only=True)}"
     except (ValueError, OSError) as e:
-        return f"not trusted: {e or 'it could not be saved'}"
+        return f"not trusted: {sites.typed_why(e) or 'it could not be saved'}"
     numbers, more = of(ui).last
     return lines({"sites": _rows(ui, numbers), "more": more}) or "no site was blocked"
 
@@ -172,4 +172,5 @@ def lines(shown: dict) -> str:
         n = x["id"].rpartition("-")[2]
         out.append(f"{n}. " + (f"Trusted {x['site']}" if x["trusted"] else f"Blocked {x['site']} · {x['why'] or f'/trust {n}'}"))
     return "\n".join([*out, *([f"and {shown['more']} more"] if shown["more"] else []),
-                      *(["Trust sites for 10 minutes: /trust on"] if any(x["why"] == OFF for x in shown["sites"]) else [])])
+                      *(["Trust sites for 10 minutes: /trust on"] if any(x["why"] == OFF for x in shown["sites"]) else []),
+                      *(["Once you have checked a name, trust it with /trust and the whole name"] if any(x["why"] == CHECK for x in shown["sites"]) else [])])

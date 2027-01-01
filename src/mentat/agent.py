@@ -619,7 +619,7 @@ class TerminalUI:
 
     def secret_found(self, found: list[dict], more: int, text: str) -> None:
         """A commit or push did not run because of these (#373). Never the value itself."""
-        self.info(f"Secret found, git did not run: {text}")
+        self.info(f"Secret found, git did not run: {text}. Take it out of the file, and of any commit that has it, then try again")
 
     def progress(self, state: dict) -> None:
         pass

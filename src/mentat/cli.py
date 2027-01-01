@@ -1597,7 +1597,7 @@ def cmd_sietch(args) -> int:
                 return 0
             site = sites.change(acc, args.site, args.what == "add", not args.every)
         except ValueError as e:
-            bad(f"{args.site or 'trust'}: {e}")
+            bad(f"{args.site or 'trust'}: {sites.typed_why(e)}")
             return 1
         ok(f"{site} {'added' if args.what == 'add' else 'removed'}")
         return 0
