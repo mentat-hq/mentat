@@ -625,12 +625,37 @@ review off. Results are in `~/.cache/mentat-bench/results/<run>-vast-low`.
 
 The same tasks run through OpenCode, Dec 2026: [studies/opencode-comparison](studies/opencode-comparison/README.md).
 
-## Held-out tasks (Dec 19)
+## The two scores (Jan 1 2027)
+
+One number says how good mentat is at code, one how good it is at data analysis. They decide when the README's "It isn't very good yet" changes, and they replaced the goal
+of beating Haiku (the maintainer, Jan 1 2027; rules by Fable).
+
+| | Code | Data |
+|---|---|---|
+| Made of | 30 small merged pull requests of mentat, 30 minutes each, mentat alone | 20 questions about data files in the chat, 20 JMP scripts converted and run, half of them on a SQL Server |
+| Graded by | the pull request's own tests, which mentat never sees, and the tests of the modules it is about | answers worked out by SciPy and statsmodels, to 4 significant digits. In 5 questions nothing is wrong, and naming a cause is a miss |
+| README changes at | 24 of 30, twice in a row | 36 of 40, twice in a row |
+| Run it | `bench/ladder/score-code.py`, five cards | `bench/ladder/score-data.py`, one card, and `bench/script_jobs.py SEED --server localhost,14333`, free, wherever Docker runs |
+
+- **Twice a month** on the latest release, around the 1st and the 15th, started by hand, seed 42, then 43 and so on. Never to try out an idea: for that there are the 21 `dev-pr`
+  tasks (`run.py --prs`) and data seeds below 42.
+- **Sealed:** only the count is told. The results of each task are stored encrypted, and nobody opens them. Once somebody did, the code tasks are used up and a new 30 is picked.
+  They are replaced every two months anyway. Data files are made from the run's seed, so each run has new ones.
+- **How the 30 were picked** (`bench/selfhost/sealed.py`): merged since Dec 24 2026, one or two Python files of `src/`, at most 40 added lines there, one to three tests that fail before and
+  pass after it, three times in a row, where bubblewrap can't start, as on a rented card. Then by the hash of the number, never by choice. 37 of 734 fit, 3 of them fell out (two need
+  bubblewrap, one is a single number that the request has to name), and the first 30 are the set. Six with many rules were each solved once by Sonnet from the request (for pr1018 it had seen the code of
+  pr1047, which holds a part of it). At first 80 lines were allowed: that let in security work with dozens of hidden cases.
+- **Ends:** by Jan 15 2027 the same release measured twice differs by no more than 3 (code) and 2 (data), and a mentat known to be worse scores clearly lower. A score that
+  fails this is dropped. The scripts need no model, so for data this tests the chat half. On Mar 1 2027 a score that no change has moved by more than that is run only for a new model.
+- **What they don't say:** the code score is about mentat's own Python only. The data score is checked against SciPy, not JMP.
+
+## Held-out tasks (Dec 19 to 31 2026)
 
 The 15 repo tasks are at ceiling: Sonnet and Haiku both pass 15/15 (#366). `pr_tasks.json` entries with `"heldout": true`
 are harder tasks from real merged PRs (Dec 18-19 bugs mentat hit on itself): several files, hidden fail-to-pass tests, and a
 prompt written from the problem, naming only the interface the tests call and the exact strings they assert.
-`run.py --heldout` runs just those.
+`run.py --heldout` ran just those. The last 30 of them were taken out on Jan 1 2027, never run: features of Dec 17 to 19 over 3 to 12 files, many graded by screens of the VS Code
+extension, which is gone. Now `"heldout": true` marks the sealed tasks above.
 
 Rules: never tune a prompt, rule or switch against these tasks (screen on the 15 repo tasks, confirm here). A prompt may be
 fixed only when a Claude run shows the spec was missing something the tests need, and the fix goes in the same PR as a note.
