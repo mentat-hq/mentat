@@ -218,11 +218,11 @@ def test_a_scatter_plot_and_a_trend_have_every_single_reading(place):
     rows = [r.split(",") for r in demo.rows().strip().split("\n")[1:]]
     got = opened(place, what={"chart": "scatter", "x": "moisture_pct", "y": "hardness_n", "group": "dryer"})["scatter"]
     assert "squares" not in got and got["dots"]["of"] == 400
-    assert sorted((x, y, got["names"][g]) for x, y, g in got["dots"]["points"]) == sorted((float(r[4]), float(r[5]), r[1]) for r in rows)
+    assert sorted((x, y, got["names"][g]) for x, y, g, _ in got["dots"]["points"]) == sorted((float(r[4]), float(r[5]), r[1]) for r in rows)
     trend = opened(place)
     names = [b["name"] for b in trend["compare"]["boxes"]]
     when = lambda s: datetime.datetime.strptime(s, "%Y-%m-%d %H:%M").replace(tzinfo=datetime.timezone.utc).timestamp()
-    assert sorted((x, y, names[g]) for x, y, g in trend["line"]["dots"]["points"]) == sorted((when(r[3]), float(r[5]), r[1]) for r in rows)
+    assert sorted((x, y, names[g]) for x, y, g, _ in trend["line"]["dots"]["points"]) == sorted((when(r[3]), float(r[5]), r[1]) for r in rows)
 
 
 def test_of_many_readings_some_are_drawn_always_the_same_and_every_lone_one(place):
@@ -232,11 +232,11 @@ def test_of_many_readings_some_are_drawn_always_the_same_and_every_lone_one(plac
     got, again = (opened(place, path="many.csv", what={"chart": "scatter", "x": "a", "y": "b"})["scatter"] for _ in range(2))
     points = got["dots"]["points"]
     assert got == again and got["dots"]["of"] + got["beyond"] == 30_001 and 1900 < len(points) < 4100
-    assert all(f"{x:.4f},{y:.4f}" in rows for x, y, _ in points[:50]) and len({(x, y) for x, y, _ in points}) > 0.99 * len(points)
-    middle = sum(abs(x) < 1 and abs(y) < 1 for x, y, _ in points) / len(points)
+    assert all(f"{x:.4f},{y:.4f}" in rows for x, y, *_ in points[:50]) and len({(x, y) for x, y, *_ in points}) > 0.99 * len(points)
+    middle = sum(abs(x) < 1 and abs(y) < 1 for x, y, *_ in points) / len(points)
     assert 0.25 < middle < 0.5   # dense where the readings are, 47% of them
     lone = [i for i in map(lambda s: tuple(map(float, s.split(","))), rows) if max(map(abs, i)) > 3.6 and max(map(abs, i)) < 4]
-    assert all(any(abs(x - a) < 0.3 and abs(y - b) < 0.3 for x, y, _ in points) for a, b in lone)
+    assert all(any(abs(x - a) < 0.3 and abs(y - b) < 0.3 for x, y, *_ in points) for a, b in lone)
 
 
 def test_phases_have_their_names_and_every_point_its_place(place):
@@ -265,7 +265,7 @@ def test_a_trend_of_months_has_its_last_day_and_no_dots_of_groups_without_a_box(
     got = opened(place, path="m.csv", what={"chart": "compare", "y": "v", "group": "g"})
     assert got["line"]["per"] == "month" and got["compare"]["left_out"] == 10
     points, boxes = got["line"]["dots"]["points"], got["compare"]["boxes"]
-    assert got["line"]["dots"]["of"] + got["line"]["dots"]["aside"] + got["compare"]["beyond"] == sum(b["n"] for b in boxes) == len(points) and {g for *_, g in points} == set(range(len(boxes)))
+    assert got["line"]["dots"]["of"] + got["line"]["dots"]["aside"] + got["compare"]["beyond"] == sum(b["n"] for b in boxes) == len(points) and {g for _, _, g, _ in points} == set(range(len(boxes)))
 
 
 def test_the_line_inside_the_chart_says_what_the_answer_says(place):
