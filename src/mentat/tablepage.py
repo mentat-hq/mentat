@@ -5,10 +5,10 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from . import chartpage
+from . import chartpage, tablebars
 from .erg import data, duck
 
-ROWS, COLUMNS = 1000, 200  # of one answer, at most
+ROWS, COLUMNS, BARRED = 1000, 200, 24  # of one answer, at most
 LONG = 200  # letters of a cell
 IDLE = 180  # seconds
 
@@ -22,14 +22,34 @@ class Shown:
     def __init__(self, path: Path, home: Path | None):
         self.stamp = _stamp(path)
         self.table = data.table(path, home)
-        self.path, self.names, self.cells = path, list(self.table.columns), None
+        self.path, self.names = path, list(self.table.columns)
+        self.cells: duck.Kept | None = None
+        self.counts: duck.Kept | None = None  # of its own: counting 15 million rows takes seconds, and rows never wait for that
+        self.bars: dict[int, dict | None] = {}
+        self.over = False  # another file, or another version of it, is looked at
+
+    def _kept(self, one: duck.Kept | None) -> duck.Kept:
+        if self.over:
+            raise duck.DataError("Another table was opened.")
+        if one and not one.ended():
+            return one
+        if one:
+            one.close()
+        mended = [f"raw{i}" for i in range(len(self.table.mended))]
+        return duck.Kept(self.table.files, [f"CREATE TEMP VIEW t({','.join([*(f'c{i}' for i in range(len(self.names))), 'n', *mended])}) AS SELECT * FROM {self.table.as_is};"])
+
+    def barred(self, columns: list[int]) -> dict[int, dict | None]:
+        new = {i: self.table.columns[self.names[i]] for i in columns if i not in self.bars}
+        if new:
+            one = self.counts = self._kept(self.counts)
+            if self.over:  # meanwhile
+                one.close()
+            self.bars |= tablebars.bars(one.ask, new, self.table.rows)
+        return {i: self.bars[i] for i in columns}
 
     def part(self, first: int, last: int, columns: list[int]) -> dict:
         """The rows from `first` up to `last`, from 0, each a list of cells as text. `void`: what the file has in a cell that counts as empty, such as -999, as [row, place, text]."""
-        if not self.cells or self.cells.ended():
-            self.close()
-            mended = [f"raw{i}" for i in range(len(self.table.mended))]
-            self.cells = duck.Kept(self.table.files, [f"CREATE TEMP VIEW t({','.join([*(f'c{i}' for i in range(len(self.names))), 'n', *mended])}) AS SELECT * FROM {self.table.as_is};"])
+        self.cells = self._kept(self.cells)
         raw = {self.names.index(c): i for i, c in enumerate(self.table.mended)}
         cell = lambda c: f"left({c}::VARCHAR,{LONG})"
         void = [cell(f"CASE WHEN c{i} IS NULL THEN raw{raw[i]} END") if i in raw else "NULL" for i in columns]
@@ -38,13 +58,14 @@ class Shown:
         return {"rows": [r["v"] for r in rows], "void": [[i, k, x] for i, r in enumerate(rows) for k, x in enumerate(r.get("w") or []) if x is not None]}
 
     def close(self) -> None:
-        if self.cells:
-            self.cells.close()
-            self.cells = None
+        for one in (self.cells, self.counts):
+            if one:
+                one.close()
+        self.cells = self.counts = None
 
 
 _shown: Shown | None = None
-_one = threading.Lock()
+_one, _bars = threading.Lock(), threading.Lock()
 _idle: threading.Timer | None = None
 
 
@@ -59,16 +80,17 @@ def start(ui, agent, conductor, msg: dict) -> None:
 
 
 def message(ui, agent, conductor, msg: dict) -> None:
-    """The page's table_open {id, path, was} and table_rows {id, path, was, from, to, columns}. `was`: the stamp of the version it shows. Of another one it gets no rows but `changed`."""
-    opens = msg.get("type") == "table_open"
+    """The page's table_open {id, path, was} and table_rows {id, path, was, from, to, columns}. `was`: the stamp of the version it shows. Of another one it gets no rows but `changed`.
+    And table_bars {id, path, was, columns}."""
+    kind = msg.get("type")
     said: dict = {}
     try:
-        said = _opened(agent, conductor, msg) if opens else _rows(agent, conductor, msg)
+        said = {"table_open": _opened, "table_bars": _barred}.get(kind, _rows)(agent, conductor, msg)
     except (duck.DataError, PermissionError) as e:
         said["why"] = str(e)
     except Exception as e:  # noqa: BLE001  (the page would wait for good)
         said["why"] = f"This table couldn't be read ({type(e).__name__})."
-    ui.emit({**({"type": "table_shown"} if opens else {"type": "table_part"}), "id": msg.get("id"), **said})
+    ui.emit({**({"type": "table_shown"} if kind == "table_open" else {"type": "table_counts"} if kind == "table_bars" else {"type": "table_part"}), "id": msg.get("id"), **said})
 
 
 def _look(path: Path, home: Path | None) -> Shown:
@@ -76,6 +98,7 @@ def _look(path: Path, home: Path | None) -> Shown:
     global _shown, _idle
     if not _shown or _shown.path != path or _shown.stamp != _stamp(path):
         if _shown:
+            _shown.over = True
             _shown.close()
         _shown = None
         _shown = Shown(path, home)
@@ -114,3 +137,17 @@ def _rows(agent, conductor, msg: dict) -> dict:
         if not all(type(c) is int and 0 <= c < len(now.names) for c in columns):
             raise duck.DataError("These columns aren't there.")
         return now.part(first, last, columns)
+
+
+def _barred(agent, conductor, msg: dict) -> dict:
+    path, columns = chartpage._file(agent, conductor, str(msg.get("path") or "")), msg.get("columns")
+    if msg.get("was") != _stamp(path):
+        return {"changed": True}
+    with _bars:  # one after the other, and beside the rows
+        with _one:
+            now = _look(path, agent.ws._data_copies())
+        if msg["was"] != now.stamp:
+            return {"changed": True}
+        if not isinstance(columns, list) or not 0 < len(columns) <= BARRED or not all(type(c) is int and 0 <= c < len(now.names) for c in columns):
+            raise duck.DataError("These columns aren't there.")
+        return {"bars": [[i, b] for i, b in now.barred(columns).items()]}
