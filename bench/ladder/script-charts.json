@@ -1,0 +1,154 @@
+{
+ "part174": {
+  "project": 52464191,
+  "file": "initial_notebook.ipynb",
+  "ref": "main",
+  "sha256": "44e51b4421e5d2565d6815b5d214959523161fc60896d3f3c4733fd5186a93a0",
+  "tables": {
+   "confusion": {
+    "rows": 4,
+    "columns": "  actual: category: nOK, OK\n  predicted: category: nOK, OK\n  products: whole number, 2 to 24"
+   },
+   "features": {
+    "rows": 1656,
+    "columns": "  timestamp: text, about 1,656 different\n  product_id: text, about 1,656 different\n  machine_id: category: Printer F0815\n  quality: category: nOK, OK\n  s1_pmax: number, 0.234 to 0.728\n  s1_nmax: number, -0.991 to -0.522\n  s1_range: number, 0.781 to 1.597\n  s1_mean: number, -0.120066 to -0.116203\n  s1_mode: number, -0.159 to -0.078\n  s1_std: number, 0.0893165 to 0.17099\n  s1_iqr: number, 0.119 to 0.219\n  s1_skew: number, -0.107083 to 0.0779018\n  s1_kurtosis: number, 0.0851938 to 0.545124\n  s1_q1: number, -0.229 to -0.176\n  s1_q2: number, -0.12 to -0.115\n  s1_q3: number, -0.059 to -0.007\n  s1_galton: number, -2.0678 to -1.93407\n  s2_pmax: number, 0.188 to 0.552\n  s2_nmax: number, -0.83 to -0.452\n  s2_range: number, 0.661 to 1.343\n  s2_mean: number, -0.120291 to -0.116314\n  s2_mode: number, -0.159 to -0.078\n  s2_std: number, 0.0739214 to 0.150239\n  s2_iqr: number, 0.098 to 0.193\n  s2_skew: number, -0.111973 to 0.146628\n  s2_kurtosis: number, 0.168855 to 0.664542\n  s2_q1: number, -0.215 to -0.166\n  s2_q2: number, -0.122 to -0.115\n  s2_q3: number, -0.068 to -0.022\n  s2_galton: number, -2.08511 to -1.88462"
+   }
+  }
+ },
+ "part047": {
+  "project": 75202988,
+  "file": "notebooks/air_quality.ipynb",
+  "ref": "main",
+  "sha256": "ae224f0fab664368e8be8ba5eebd57dd55003ce355eddbe498a0d033276d96df",
+  "tables": {
+   "cities": {
+    "rows": 6000,
+    "columns": "  date: time, 2023-01-01 to 2024-02-04\n  city: category: Bujumbura, Kampala, Lagos, Nairobi\n  pm2_5: number, 20.4735 to 108.226\n  trend: number, 33.8261 to 56.0021"
+   },
+   "coefficients": {
+    "rows": 15,
+    "columns": "  feature: category: date, day, hour, location, month, quarter, sat_band_4, sat_band_7, sat_band_8, sat_band_9, sat_band_11, sat_band_14, sat_band_17, sat_band_21, year\n  coefficient: number, -0.690749 to 15.963\n  size: number, 0.041839 to 15.963"
+   },
+   "feature_scores": {
+    "rows": 29,
+    "columns": "  feature: category: date, day, dayofweek, hour, location, month, quarter, sat_band_4, sat_band_5, sat_band_6, sat_band_7, sat_band_8, sat_band_9, sat_band_10, sat_band_11, sat_band_12, sat_band_13, sat_band_14, sat_band_15, sat_band_16, sat_band_17, sat_band_18, sat_band_19, sat_band_20, sat_band_21, sat_band\n  score: number, 0.0138241 to 4448.9\n  selected: category: false, true"
+   },
+   "folds": {
+    "rows": 4,
+    "columns": "  fold: whole number, 1 to 4\n  rmse: number, 8.93358 to 15.9533\n  r2: number, -2.64277 to -0.222154"
+   },
+   "predictions": {
+    "rows": 608,
+    "columns": "  actual: number, 25.9498 to 90.8114\n  predicted: number, 38.006 to 51.69\n  residual: number, -20.8741 to 41.0298"
+   }
+  }
+ },
+ "part149": {
+  "project": 9190701,
+  "file": "Results/Analysis.ipynb",
+  "ref": "master",
+  "sha256": "7d3447dac9d6a667bd2d144c847cd96eafc38b9905f0ec6a8692dcd56506fd2a",
+  "tables": {
+   "question2": {
+    "rows": 132,
+    "columns": "  osfactor: number, 0 to 1\n  system: category: 98, 98_Increased, XSEDE_One, XSEDE_Two\n  allocation: category: Greedy, Original, RR\n  r: number, 0 to 0.993394\n  total_time: number, 0.0011245 to 0.0139643\n  sumx: number, 11 to 156\n  numsamples: number, 11 to 23763.6"
+   },
+   "question3": {
+    "rows": 44,
+    "columns": "  osfactor: number, 0 to 1\n  system: category: XSEDE_One, XSEDE_Two\n  allocation: category: Greedy, RR\n  r: number, 0.556948 to 0.942437"
+   },
+   "reliability": {
+    "rows": 44,
+    "columns": "  system: category: 98, 98_Increased, XSEDE_One, XSEDE_Two\n  osfactor: number, 0 to 1\n  r: number, 0.85281 to 0.993394"
+   }
+  }
+ },
+ "part217": {
+  "project": 40970576,
+  "file": "model_70_30_split_cycle_svm_feed.ipynb",
+  "ref": "master",
+  "sha256": "cce50681086eb1856e3a5188d9440b1f89289361d3aa49d6167a37f086d8f37d",
+  "tables": {
+   "feed": {
+    "rows": 73,
+    "columns": "  umur: whole number, 32 to 104\n  pakan: number, 37 to 126\n  pakan_pred: number, 26.3787 to 105.983"
+   },
+   "metrics": {
+    "rows": 4,
+    "columns": "  metric: category: MAE, MSE, R2, RMSE\n  value: number, 0.568944 to 245.417"
+   }
+  }
+ },
+ "part088": {
+  "project": 35804231,
+  "file": "charts-to-html.ipynb",
+  "ref": "main",
+  "sha256": "c5c5c5d5d199e73e5e261c105b605e4a10fc13ca2916fca9501e03f5e96a61d5",
+  "tables": {
+   "log": {
+    "rows": 10797,
+    "columns": "  datetime: time, 2021-10-24 13:43:10 to 2021-10-25 07:43:13\n  co2: number, 466.289 to 848.745\n  temp: number, 71 to 72.3\n  humidity: number, 40.8 to 49\n  pressure: number, 1001.57 to 1008.06"
+   }
+  }
+ },
+ "part106": {
+  "project": 33059497,
+  "file": "tutorial/part_2_prepare_dataset_2.ipynb",
+  "ref": "master",
+  "sha256": "bb5b349d56018bcc6239d6e1fb0a5c338fa6fa36f9b65830e0bca64b07c85b02",
+  "tables": {
+   "rows": {
+    "rows": 6,
+    "columns": "  activity: category: FALL, JOG, JUM, STD, STR, WAL\n  rows: whole number, 3600 to 7200"
+   },
+   "windows": {
+    "rows": 12,
+    "columns": "  activity: category: FALL, JOG, JUM, STD, STR, WAL\n  set: category: test, train\n  windows: whole number, 13 to 2064"
+   }
+  }
+ },
+ "part006": {
+  "project": 27773082,
+  "file": "ARIMA_final_code.ipynb",
+  "ref": "main",
+  "sha256": "17a3b9fc5c3a76497af626e1e83b71a9ded660a182402b6dcbc582430cdd1778",
+  "tables": {
+   "ghi": {
+    "rows": 1826,
+    "columns": "  date: time, 2013-01-01 to 2015-12-31\n  ghi: number, 257.143 to 872.571\n  series: category: forecast, observed, predicted"
+   },
+   "orders": {
+    "rows": 18,
+    "columns": "  order: category: (0, 0, 0), (0, 0, 1), (0, 0, 2), (0, 1, 0), (0, 1, 1), (0, 1, 2), (1, 0, 0), (1, 0, 1), (1, 0, 2), (1, 1, 0), (1, 1, 1), (1, 1, 2), (2, 0, 0), (2, 0, 1), (2, 0, 2), (2, 1, 0), (2, 1, 1), (2, 1, 2)\n  aic: number, 65527 to 87552.4"
+   }
+  }
+ },
+ "part142": {
+  "project": 70337544,
+  "file": "LSTM Network.ipynb",
+  "ref": "main",
+  "sha256": "bbc861e571a31eee7dbd34ddd484386c6d57308e9036f80c231022966f347741",
+  "tables": {
+   "consumption": {
+    "rows": 44,
+    "columns": "  year: whole number, 1980 to 2023\n  billion_kwh: number, 7323.37 to 25538.6\n  kind: category: measured, predicted"
+   }
+  }
+ },
+ "part096": {
+  "project": 11733507,
+  "file": "kaggle.ipynb",
+  "ref": "master",
+  "sha256": "0f28f2fec8a53105a2d773c2572c0646d33aeb4c96cbf415012af9ad73bd8140",
+  "tables": {
+   "confusion": {
+    "rows": 81,
+    "columns": "  actual: category: carpet, concrete, fine_concrete, hard_tiles, hard_tiles_large_space, soft_pvc, soft_tiles, tiled, wood\n  predicted: category: carpet, concrete, fine_concrete, hard_tiles, hard_tiles_large_space, soft_pvc, soft_tiles, tiled, wood\n  rows: whole number, 0 to 150"
+   },
+   "folds": {
+    "rows": 10,
+    "columns": "  fold: whole number, 1 to 10\n  accuracy: number, 0.44 to 0.6"
+   }
+  }
+ }
+}
