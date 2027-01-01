@@ -34,7 +34,7 @@ if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib a
   echo "prepush: docs-only push, governance checks ok"; exit 0
 fi
 
-python3 -m compileall -q -f src tests scripts >/dev/null || fail "python compile"
+{ uv run --group dev python -m compileall -q -f src tests scripts && python3 -m compileall -q -f scripts; } >/dev/null || fail "python compile"
 uv run --group dev ruff check --select F,E9,B006,B011,B018,B023 src tests scripts || fail "ruff lint"
 python3 scripts/ci_guards.py || fail "ci_guards"
 node scripts/webcheck.mjs || fail "the page's scripts and controls"

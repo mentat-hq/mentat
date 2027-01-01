@@ -113,7 +113,7 @@ jobs:
         with:
           node-version: "22"
       - name: Python compile
-        run: python3 -m compileall -q src tests scripts
+        run: uv run --group dev python -m compileall -q src tests scripts && python3 -m compileall -q scripts  # those run on the system's too
       - name: Python tests (part ${{ matrix.part }})
         env:
           MENTAT_TESTS_PART: ${{ matrix.part }}

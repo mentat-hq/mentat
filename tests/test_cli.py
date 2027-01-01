@@ -11,6 +11,7 @@ import codecs
 import json
 import os
 import select
+import shutil
 import socket
 import signal
 import subprocess
@@ -28,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FAKE = ROOT / "scripts" / "uicheck" / "fake_ollama.py"
 AGENT = ["--model", "fake:1b", "--incognito", "--no-checks"]
 
-pytestmark = pytest.mark.skipif(os.name != "posix", reason="pty and fake Ollama tests run on Linux/macOS")
+pytestmark = pytest.mark.skipif(os.name != "posix", reason="pty and fake Ollama tests run on Linux")
 
 
 def _free_port() -> int:
@@ -82,19 +83,25 @@ def run(args: list[str], env: dict, cwd: Path, stdin: str | None = None, timeout
                           capture_output=True, text=True, timeout=timeout)
 
 
+def on_a_terminal(cmd: list[str], env: dict, cwd: Path) -> tuple[int, int]:
+    """A program with a terminal of its own, and that terminal. pty.fork() does the same, but Python warns of it where threads run."""
+    import pty
+
+    ours, its = pty.openpty()
+    pid = os.posix_spawn(shutil.which("env"), ["env", "-C", str(cwd), shutil.which("setsid"), "--ctty", *cmd], env,
+                         file_actions=[(os.POSIX_SPAWN_DUP2, its, n) for n in range(3)])
+    os.close(its)
+    return pid, ours
+
+
 class Term:
     """A mentat process in a pseudo terminal: type lines, wait for text."""
 
     def __init__(self, args: list[str], env: dict, cwd: Path):
-        import pty
-
         self.buf, self.shown = b"", Terminal(100, 24)
         self.shown.answer = lambda text: os.write(self.fd, text.encode())    # where the cursor is, as real terminals do
         self._decode = codecs.getincrementaldecoder("utf-8")(errors="replace").decode
-        self.pid, self.fd = pty.fork()
-        if self.pid == 0:  # child
-            os.chdir(cwd)
-            os.execvpe(sys.executable, [sys.executable, "-m", "mentat", *args], env)
+        self.pid, self.fd = on_a_terminal([sys.executable, "-m", "mentat", *args], env, cwd)
         import fcntl
         import struct
         import termios
