@@ -30,7 +30,6 @@ def fetch(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(command, int(bool(said)), "", said)
     monkeypatch.setattr(drivers.engine, "DIR", tmp_path)
     monkeypatch.setattr(drivers.release, "uv", lambda: "/bin/uv")
-    monkeypatch.setattr(drivers.offline, "is_on", lambda: False)
     monkeypatch.setattr(drivers.subprocess, "run", run)
     return calls
 
@@ -53,15 +52,13 @@ def test_what_is_missing_is_said_and_nothing_is_left(fetch, fails, words):
     fetch.fails = fails
     with pytest.raises(ReadError, match=words) as e:
         DRIVER.install()
+    assert ("Copy the folder" in str(e.value)) is ("doesn't run" not in str(e.value))
     assert "S3cret" not in str(e.value) and "T0ken" not in str(e.value) and not list(DRIVER.folder().parent.iterdir())
 
 
-def test_without_uv_or_with_downloads_off_nothing_is_tried(fetch, monkeypatch):
+def test_without_uv_nothing_is_tried(fetch, monkeypatch):
     monkeypatch.setattr(drivers.release, "uv", lambda: None)
-    with pytest.raises(ReadError, match="uv isn't on this computer"):
-        DRIVER.install()
-    monkeypatch.setattr(drivers.offline, "is_on", lambda: True)
-    with pytest.raises(ReadError, match="downloads are off. Copy"):
+    with pytest.raises(ReadError, match="uv isn't on this computer. No internet here. Copy the folder .*sqlserver/"):
         DRIVER.install()
     assert not fetch
 

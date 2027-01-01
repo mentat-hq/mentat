@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-from . import access, other_agents, sources
+from . import access, ollama, other_agents, sources
 
 ALLOW = "allowCommands"
 
@@ -43,7 +43,7 @@ TABLE = {s.key: s for s in (
     Setting("suggest", True, "suggest what comes next while you type a command in the page's terminal"),
     Setting("webPort", 0, "the page's port, 0 takes 6767 or else 7676"),
     Setting("editor", "", "the program that opens your files from the page, empty picks one"),
-    Setting("updateCheck", True, "ask GitHub every 6 hours if a new mentat is out, never in offline mode"),
+    Setting("updateCheck", True, "ask GitHub every 6 hours if a new mentat is out"),
     Setting(ALLOW, [], "commands that run without asking"),
 )}
 
@@ -97,6 +97,8 @@ def load() -> dict:
                 data = {**data, **read()}
             except (OSError, ValueError) as e:
                 print(f"mentat: {e}", file=sys.stderr)
+        if was_offline():
+            data["updateCheck"] = False
     return {k: data[k] if k in data and _valid(s, data[k]) else s.default for k, s in TABLE.items()}
 
 
@@ -113,6 +115,32 @@ def save(changes: dict) -> None:
     """Write these settings; None takes one back to its default. The rest of the files stays."""
     with _lock():
         _write(changes)
+
+
+def was_offline() -> bool:
+    """`mentat offline on`, a command that is gone, and left_offline() didn't run yet. Under Ollama a firewall rule was its
+    only sign. That one needs sudo to go, so a file says that it no longer counts."""
+    return (folder() / "offline").exists() or ollama.RULE_UNIT.exists() and not (folder() / "offline-left").exists()
+
+
+def left_offline() -> str:
+    """Once, for someone who had `mentat offline on`: save its part about updates as the setting, and the line that says so."""
+    try:
+        if os.environ.get("MENTAT_SETTINGS") == "off" or not was_offline():
+            return ""
+        save({"updateCheck": False})
+        if ollama.RULE_UNIT.exists():
+            (folder() / "offline-left").touch()
+        (folder() / "offline").unlink(missing_ok=True)
+    except (OSError, ValueError):
+        return ""  # nothing could be written: load() keeps the check off all the same
+    return ("The command mentat offline is gone, and you had it on. The check for updates stays off (Settings, App), "
+            "but mentat can download again what it needs, such as a newer engine or its model.")
+
+
+def left() -> str:
+    """What changed about someone's saved settings because mentat no longer has a thing. Each is said once."""
+    return " ".join(filter(None, (left_offline(), left_model())))
 
 
 def left_model() -> str:

@@ -41,7 +41,7 @@ export interface State { type: "state"; sections: { id: string; title: string; r
 
 export interface Pr { number: number; title: string; branch?: string; updated?: string; draft?: boolean }
 export interface Running { pr?: number; head?: string; sha?: string; title?: string; label?: string; status?: string }
-export interface PrList { error?: string; offline?: boolean; prs?: Pr[]; current?: Running; busy?: string }
+export interface PrList { error?: string; prs?: Pr[]; current?: Running; busy?: string }
 
 export type HostMsg = State
   | { type: "models"; models?: string[] }

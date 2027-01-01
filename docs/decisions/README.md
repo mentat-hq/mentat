@@ -3,6 +3,7 @@
 One file per decision (date, decision, why, links), newest first. Add `YYYY-MM-DD-slug.md`, then run
 `python3 scripts/decisions_index.py`. Generated below; don't edit by hand.
 
+- 2027-01-01 [`mentat offline` is gone, with no new switch](2027-01-01-no-offline-command.md)
 - 2027-01-01 [Only the four models that mentat picks itself are left](2027-01-01-four-models-dropped.md)
 - 2026-12-28 [Moving small JMP scripts to Python needs a page of known differences, no code](2026-12-28-jsl-to-python.md)
 - 2026-12-28 [A compiler in .mentat/checks helps Qwen with PLC code, so it gets a page and no code](2026-12-28-compiler-check-plc.md)

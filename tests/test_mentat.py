@@ -607,12 +607,11 @@ def _fresh_args(**kw):
     return argparse.Namespace(**{**base, **kw})
 
 
-def _fresh_env(monkeypatch, os_name="linux", offline_on=False, rc=0):
+def _fresh_env(monkeypatch, os_name="linux", rc=0):
     from mentat import cli
     log = []
-    monkeypatch.setattr(cli, "fresh_reset", lambda r, model: log.append(("reset", model)) or offline_on)
+    monkeypatch.setattr(cli, "fresh_reset", lambda r, model: log.append(("reset", model)))
     monkeypatch.setattr(cli, "setup_linux", lambda *a, **k: log.append("setup") or rc)
-    monkeypatch.setattr(cli.offline, "turn_on", lambda r: log.append("offline-on"))
     monkeypatch.setattr(cli, "detect", lambda: type("M", (), {"os": os_name, "vram_gb": 16, "ram_gb": 32, "gpu_name": "x"})())
     return cli, log
 
@@ -629,14 +628,11 @@ def test_fresh_needs_the_word_typed_and_yes_does_not_cover_it(monkeypatch):
     assert cli.cmd_setup(_fresh_args()) == 0 and log[0][0] == "reset" and "setup" in log
 
 
-def test_fresh_restores_offline_mode_and_reports_a_failed_setup(monkeypatch, capsys):
-    cli, log = _fresh_env(monkeypatch, offline_on=True)
+def test_fresh_reports_a_failed_setup(monkeypatch, capsys):
+    cli, _ = _fresh_env(monkeypatch, rc=1)
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
     monkeypatch.setattr("builtins.input", lambda *_: "fresh")
-    assert cli.cmd_setup(_fresh_args()) == 0 and log[-1] == "offline-on"
-    cli, log = _fresh_env(monkeypatch, offline_on=True, rc=1)
-    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
-    assert cli.cmd_setup(_fresh_args()) == 1 and "offline-on" not in log
+    assert cli.cmd_setup(_fresh_args()) == 1
     cap = capsys.readouterr()
     assert "without --fresh" in cap.out + cap.err
 

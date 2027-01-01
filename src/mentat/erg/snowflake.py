@@ -38,7 +38,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from .. import engine, offline, release, starter
+from .. import engine, enginebuild, release, starter
 from . import duck, keep, snowdriver
 from .address import SNOWFLAKE, Address, without_password
 from .readonly import ReadError
@@ -88,17 +88,18 @@ def install(say: Callable[[str], None] = lambda text: None) -> None:
     with engine._lock("snowflake.lock"):
         if folder().is_dir():
             return
-        if offline.is_on():
-            raise ReadError(f"Snowflake's driver isn't here yet and downloads are off. Copy {folder()} from a computer that has it, or allow downloads with `mentat offline off`.")
         if not (uv := release.uv()):
-            raise ReadError("Snowflake's driver needs uv to be fetched, and uv isn't on this computer.")
+            raise ReadError(f"Snowflake's driver needs uv to be fetched, and uv isn't on this computer. {enginebuild.copy_it(folder())}.")
         say("Getting Snowflake's driver, once (85 MB)")
         home = folder().parent
         home.mkdir(parents=True, exist_ok=True)
         with duck.scratch(home) as tmp:
             new = Path(tmp, "new")
             # OWN_COPY: files shared with uv's cache or a project's venv could be changed from there
-            _run("couldn't be fetched", uv, "pip", "install", "--quiet", *release.OWN_COPY, "--target", new, "--python", sys.executable, "--require-hashes", "--no-deps", "--only-binary", ":all:", "-r", _PACKAGES)
+            try:
+                _run("couldn't be fetched", uv, "pip", "install", "--quiet", *release.OWN_COPY, "--target", new, "--python", sys.executable, "--require-hashes", "--no-deps", "--only-binary", ":all:", "-r", _PACKAGES)
+            except ReadError as e:
+                raise ReadError(f"{e}{'' if str(e).endswith('.') else '.'} {enginebuild.copy_it(folder())}.") from None
             _run("doesn't run on this computer", sys.executable, "-I", "-S", "-c", _STARTS, new)
             for old in home.glob(f"[0-9]*-{sys.implementation.cache_tag}"):
                 shutil.rmtree(old, ignore_errors=True)

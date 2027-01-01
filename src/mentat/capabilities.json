@@ -347,16 +347,6 @@
    "reason": "the page has no health check (docs/capabilities.md#closing-the-gaps)"
   },
   {
-   "id": "offline",
-   "cli": [
-    "offline",
-    "offline --dry-run"
-   ],
-   "ui": [],
-   "exempt": "backlog",
-   "reason": "no UI switch (issue 415)"
-  },
-  {
    "id": "demo",
    "cli": [
     "demo",

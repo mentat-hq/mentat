@@ -4,14 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from mentat import approvals, boxsetup, cli, offline, sietch, skipped
+from mentat import approvals, boxsetup, cli, sietch, skipped
 from mentat.boxsetup import install
 
 
 @pytest.fixture
 def pc(monkeypatch, tmp_path):
     """A Linux computer without bubblewrap. `works`: whether it starts once it is there."""
-    it = types.SimpleNamespace(ran=[], has={"apt-get"}, works=True, tty=True, offline=False, stop=None, dry_run=False, root=False, gap="")
+    it = types.SimpleNamespace(ran=[], has={"apt-get"}, works=True, tty=True, stop=None, dry_run=False, root=False, gap="")
 
     def run(cmd, check=True, **said):
         it.ran.append(" ".join(cmd))
@@ -26,7 +26,6 @@ def pc(monkeypatch, tmp_path):
     monkeypatch.setattr(boxsetup.sys, "platform", "linux")
     monkeypatch.setattr(boxsetup.sys, "stdin", types.SimpleNamespace(isatty=lambda: it.tty))
     monkeypatch.setattr(boxsetup, "sudo_prefix", lambda non_interactive=False: [] if it.root else ["sudo", "-n"] if non_interactive else ["sudo"])
-    monkeypatch.setattr(offline, "is_on", lambda: it.offline)
     monkeypatch.setattr(sietch, "gap", lambda: sietch.missing() or it.gap)
     monkeypatch.setenv("HOME", str(tmp_path))
     return it
@@ -71,10 +70,7 @@ def test_a_system_that_blocks_it_is_left_as_it_is(pc):
     assert install(pc) == why and not pc.ran
 
 
-def test_offline_or_another_system_installs_nothing(pc, monkeypatch):
-    pc.offline = True
-    assert "Install the package" in install(pc) and not pc.ran
-    pc.offline = False
+def test_another_system_installs_nothing(pc, monkeypatch):
     monkeypatch.setattr(boxsetup.sys, "platform", "darwin")
     assert "Linux" in install(pc) and not pc.ran
 
@@ -132,8 +128,7 @@ def test_nobody_to_answer_changes_nothing(ubuntu):
     assert "mentat sietch on" in install(ubuntu)
     ubuntu.tty = True
     assert "mentat sietch on" in install(ubuntu, question=False)  # setup --yes
-    ubuntu.offline = True
-    assert "downloads are off" in install(ubuntu) and not ubuntu.asked and not ubuntu.ran
+    assert not ubuntu.asked and not ubuntu.ran
 
 
 def test_a_rule_that_does_not_help_goes_again(ubuntu):

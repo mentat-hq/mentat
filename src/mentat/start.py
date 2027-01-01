@@ -28,24 +28,8 @@ def main() -> int:
         return _back()
 
 
-def offline() -> bool:
-    from pathlib import Path
-    on = (Path.home() / ".config" / "mentat" / "offline").exists()  # offline.FLAG
-    with contextlib.suppress(Exception):  # that file may be broken too
-        from .offline import is_on
-        on = on or is_on()  # also by its older sign
-    return on
-
-
 def _back() -> int:
-    from pathlib import Path
-
     from . import __version__, release
-    if offline():
-        flag = Path.home() / ".config" / "mentat" / "offline"
-        print("  [fail] offline mode is on, so nothing was changed. To allow it: "
-              + (f"rm {flag}" if flag.exists() else "sudo systemctl disable mentat-offline.service"))  # the command for it may be broken too
-        return 1
     if not (found := release.before(__version__)):
         print(f"  [fail] mentat {__version__} doesn't know of a version before it to go back to. Nothing was changed.")
         return 1

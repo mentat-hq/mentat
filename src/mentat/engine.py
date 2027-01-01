@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 from pathlib import Path
 
-from . import ctxguard, dockerhub, enginebuild, hardware, llamacpp, llm, offline, sources
+from . import ctxguard, dockerhub, enginebuild, hardware, llamacpp, llm, sources
 
 DIR = llamacpp.KEY_FILE.parent
 MODELS = Path(os.environ.get("MENTAT_MODELS_DIR") or DIR.parent / "models")  # one folder per model, "gemma4:12b" -> gemma4-12b/
@@ -359,17 +359,26 @@ def _wanted(model: str) -> dict[str, tuple[str, dict]]:
     return {name: v for name, v in out.items() if name.endswith(".gguf")}
 
 
+@contextlib.contextmanager
+def _or_copied(folder: Path):
+    """A download that fails says how the files come here without one."""
+    try:
+        yield
+    except OSError as e:
+        raise RuntimeError(f"the download from Docker Hub failed ({e}). {enginebuild.copy_it(folder)}") from None
+
+
 def get(model: str) -> str:
     """Download a model's missing files from Docker Hub, each checked against the pinned manifest. A running server
     is told about them."""
     if not (sources.catalog().get(model) or {}).get("docker"):
         raise RuntimeError(f"mentat has no copy of {model} to download. `mentat models` lists those that it has")
-    if offline.is_on():
-        raise RuntimeError("downloads are off: run `mentat offline off` first")
     folder, new = _folder(model), []
     folder.mkdir(parents=True, exist_ok=True)
     with _lock("get.lock"):  # two downloads of one file would mix their bytes
-        have, want = checksums(model), _wanted(model)
+        have = checksums(model)
+        with _or_copied(folder):
+            want = _wanted(model)
         for name, (_, layer) in want.items():
             sha, f = layer["digest"].split(":", 1)[1], folder / name
             if f.exists() and f.stat().st_size == layer["size"] and have.get(name) != sha:
@@ -386,7 +395,8 @@ def get(model: str) -> str:
             print(f"  {name}")
             part = folder / f"{name}.part"  # never a half file under the real name
             try:  # a token lasts 5 minutes, less than one big file can take
-                dockerhub.download_layer(repo, layer, dockerhub.token(repo), part).replace(folder / name)
+                with _or_copied(folder):
+                    dockerhub.download_layer(repo, layer, dockerhub.token(repo), part).replace(folder / name)
             finally:
                 part.unlink(missing_ok=True)
             have[name] = layer["digest"].split(":", 1)[1]

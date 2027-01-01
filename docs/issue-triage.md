@@ -17,7 +17,7 @@ gaps on a maintainer's PC with the local model, so nobody has to.
   (docs/self-hosting-benchmark.md, Dec 24).
 - **Large issues:** for Effort L it also comments a one-line suggested split (steps in order).
 - **Why it is not a user feature:** it talks to GitHub through the maintainer's `gh` login. As a user feature it would be an
-  explicit `mentat triage` command, off in offline mode, like Try PR. Decide that after measuring accuracy.
+  explicit `mentat triage` command, like Try PR. Decide that after measuring accuracy.
 - **Timer:** `scripts/dev/install-triage-timer.sh` installs `mentat-triage.timer` (every 30 min). Each tick first runs
   `triage.py --check` (no model, one `gh` call) and only joins the GPU queue (`gpu-run.sh`, so it waits for an idle
   Ollama and 6 GB free RAM, and is stopped by the RAM watcher) when there is work. `flock -n` stops ticks piling up.

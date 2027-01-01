@@ -42,13 +42,6 @@ def test_back_from_a_mentat_whose_commands_are_broken(broken, capsys):
     assert start.main() == 0 and broken == [("0.2.9", "a" * 64, "0.2.10")]
 
 
-def test_back_asks_nobody_in_offline_mode(broken, tmp_path, capsys):
-    release.replaced("0.2.9", "0.2.10")
-    (tmp_path / ".config/mentat").mkdir(parents=True)
-    (tmp_path / ".config/mentat/offline").touch()
-    assert start.main() == 1 and not broken and "offline mode is on" in capsys.readouterr().out
-
-
 def test_an_install_that_fails_is_said_without_a_traceback(broken, monkeypatch, capsys):
     release.replaced("0.2.9", "0.2.10")
     monkeypatch.setattr(release, "put", lambda *a: (_ for _ in ()).throw(RuntimeError("no internet")))

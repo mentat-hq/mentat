@@ -22,7 +22,7 @@ async function main() {
     { when: "what is in ship", steps: [{ tool: { name: "read_file", arguments: { path: "ship.py" } } }] },
     { when: "lower it", steps: [{ tool: { name: "replace_in_file", arguments: { path: "ship.py", old: "FREE = 1", new: "FREE = 2" } } }] }], default: "Hello there." });
   const env = pageHome(ROOT, home, shop, { theme: undefined, orchestrator: false, workerWorktrees: false, autoChecks: false }, url);
-  fs.writeFileSync(path.join(home, ".config", "mentat", "offline"), "");  // so that Update says no, and doesn't install one here
+  env.HTTPS_PROXY = env.https_proxy = "http://127.0.0.1:9";  // so that Update finds no internet, and doesn't install one here
   const web = start(python(ROOT), anyPort(shop), env), b = await browser(), page = await b.open(await address(web));
   const { run, cdp } = page, { click, key, write, shows, gone, text, spot } = hands(page);
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -66,7 +66,7 @@ async function main() {
   const closeAll = async () => { await run(`document.querySelectorAll('#notices [aria-label="Close"]').forEach((x) => x.click())`); await gone("#notices .dn > *"); };
   await run(`{ window.__sent = []; const take = mentatPage.take; mentatPage.take = (m) => { if (/^(update|file_save)$/.test(m.type)) __sent.push(m.type); return take(m); }; }`);
   await update(); await shows("#notices", "cart.py can't be saved, so mentat stays as it is.");
-  ok(!(await text("#notices")).includes("offline"), "Update waits while a file can't be saved"); await shot("update-waits"); await closeAll();
+  ok(!(await text("#notices")).includes("could not reach"), "Update waits while a file can't be saved"); await shot("update-waits"); await closeAll();
   await open("ship.py", "FREE"); await open("cart.py", "mine_too");
   await until("the question again", () => spot(".fv-clash button", "Take theirs"));
   await click(".fv-clash button", "Take theirs");
@@ -79,7 +79,7 @@ async function main() {
   await until("my text on the disk", async () => read("cart.py").includes("mine_too") && !(await dot()));
   ok(!(await spot(".fv-clash")), "Keep mine saves mine");
   await typing(); await write("saved_first = 1\n"); await run("__sent = []"); await update();
-  await shows("#notices", "offline mode is on", 20000);
+  await shows("#notices", "could not reach the releases", 20000);
   ok(await run("__sent.join()") === "update,file_save,update" && read("cart.py").includes("saved_first"), "Update first saves what is typed"); await closeAll(); await click("#fileView .cm-content"); await typing();
   const mine = read("cart.py"), question = () => until("the question", () => spot(".fv-clash button", "Take theirs"));
   await write("y"); fs.writeFileSync(file("cart.py"), "theirs = 5\n"); await question();

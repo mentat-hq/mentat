@@ -16,7 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from .. import engine, offline, release
+from .. import engine, enginebuild, release
 from . import duck
 from .address import without_password
 from .readonly import ReadError
@@ -47,16 +47,17 @@ class Driver:
         with engine._lock(f"{self.name}.lock"):
             if here.is_dir():
                 return here
-            if offline.is_on():
-                raise ReadError(f"{self.called} isn't here yet and downloads are off. Copy {here} from a computer that has it, or allow downloads with `mentat offline off`.")
             if not (uv := release.uv()):
-                raise ReadError(f"{self.called} needs uv to be fetched, and uv isn't on this computer.")
+                raise ReadError(f"{self.called} needs uv to be fetched, and uv isn't on this computer. {enginebuild.copy_it(here)}.")
             say(f"Getting {self.called}, once ({self.size})")
             here.parent.mkdir(parents=True, exist_ok=True)
             with duck.scratch(here.parent) as tmp:
                 new = Path(tmp, "new")
                 # OWN_COPY: files shared with uv's cache or a project's venv could be changed from there
-                self._run("couldn't be fetched", uv, "pip", "install", "--quiet", *release.OWN_COPY, "--target", new, "--python", sys.executable, "--require-hashes", "--no-deps", "--only-binary", ":all:", "-r", self._lock())
+                try:
+                    self._run("couldn't be fetched", uv, "pip", "install", "--quiet", *release.OWN_COPY, "--target", new, "--python", sys.executable, "--require-hashes", "--no-deps", "--only-binary", ":all:", "-r", self._lock())
+                except ReadError as e:
+                    raise ReadError(f"{e}{'' if str(e).endswith('.') else '.'} {enginebuild.copy_it(here)}.") from None
                 self._run("doesn't run on this computer", sys.executable, "-I", "-S", "-c", self.starts, new)
                 for old in here.parent.glob(f"[0-9]*-{sys.implementation.cache_tag}"):
                     shutil.rmtree(old, ignore_errors=True)

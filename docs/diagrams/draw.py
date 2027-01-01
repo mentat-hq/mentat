@@ -111,7 +111,7 @@ def privacy(theme: str) -> Picture:
     p.label(660, 314, "only the ones", "set up here")
     p.arrow((24, 416), (58, 416), dashed=True, colour="out")
     p.label(68, 420, "data can leave here", anchor="start")
-    p.label(944, 420, "no account  ·  no telemetry  ·  \"mentat offline on\" stops mentat's own model and engine downloads", anchor="end")
+    p.label(944, 420, "no account  ·  no telemetry", anchor="end")
     return p
 
 

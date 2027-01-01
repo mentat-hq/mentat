@@ -1,5 +1,6 @@
 """What the command line was told or found is kept: the model picked in setup, the pinned llama.cpp, --read-dir, --context."""
 import json
+import time
 import types
 
 import pytest
@@ -112,9 +113,15 @@ def test_without_internet_the_older_llama_cpp_stays(builds, monkeypatch, capsys)
     monkeypatch.setattr(engine, "install", no_net)
     cli._models_after_update(Runner())
     assert engine.binary() == builds.old and "the older one stays: no network" in capsys.readouterr().out
-    monkeypatch.setattr(cli.offline, "is_on", lambda: True)
+    wanted = [f"llama.cpp {PINNED}"]
+    assert cli.can_wait(wanted) == (True, True)  # the page's next start leaves it: mentat works with the older one
+    now = time.time()
+    monkeypatch.setattr(cli.time, "time", lambda: now + cli.AGAIN)
+    assert cli.can_wait(wanted) == (False, True) and cli.can_wait(["llama.cpp b2"]) == (False, False)
+    assert cli.can_wait([*wanted, "gemma4:12b"]) == (False, False)  # it can't answer without that one
+    monkeypatch.setattr(engine, "install", lambda: builds.add(PINNED))
     cli._models_after_update(Runner())
-    assert engine.binary() == builds.old and capsys.readouterr().out == ""
+    assert cli.can_wait(wanted) == (False, False)  # it came, so nothing is noted any more
 
 
 def test_a_llama_server_of_the_persons_own_is_left_alone(builds, monkeypatch):

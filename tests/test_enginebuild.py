@@ -6,7 +6,7 @@ import tarfile
 
 import pytest
 
-from mentat import cli, engine, enginebuild, offline
+from mentat import cli, engine, enginebuild
 
 
 def _tar(**files) -> bytes:
@@ -23,7 +23,6 @@ def _tar(**files) -> bytes:
 def release(tmp_path, monkeypatch):
     """A two-archive CUDA release; `set(text, sha)` changes the server script in it."""
     monkeypatch.setattr(engine, "DIR", tmp_path / "engine")
-    monkeypatch.setattr(offline, "is_on", lambda: False)
     monkeypatch.setattr(enginebuild, "kind", lambda: "cuda")
     blobs = {}
 

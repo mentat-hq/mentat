@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, engine, llamacpp, release, settings, sources, tui, updates
+from . import __version__, engine, llamacpp, llm, release, settings, sources, tui, updates
 from .system import Runner
 from .webfiles import _which
 
@@ -118,11 +118,11 @@ class Engine:
     def look_after(self) -> None:
         """mentat's default model and engine install without asking. Any other model you chose, or mistyped, waits for a yes.
         Without the internet until one is missing. A server that you started yourself has its own models."""
+        if line := settings.left():
+            self.host.notice("model left", "warn", line)  # an info line goes by itself, and this is said once
         if os.environ.get("MENTAT_LLAMACPP_API"):
             return
-        if line := settings.left_model():
-            self.host.notice("model left", "warn", line)  # an info line goes by itself, and this is said once
-        from .cli import ensure_defaults
+        from .cli import can_wait, ensure_defaults
         said: list[dict] = []
         ensure_defaults(Runner(), check_only=True, emit=said.append)
         got = {"missing": [], "ask": [], **(said[0] if said else {})}
@@ -134,18 +134,27 @@ class Engine:
                 self.host.notice(f"model {name}", "warn", f"{name} is your model but isn't downloaded. To download it, run: mentat use {name}", get=name)
             else:
                 self.host.notice(f"model {name}", "warn", f"mentat doesn't know the model {name}. Pick another one in Settings.")
-        if missing:
+        later, known = can_wait(missing)
+        if missing and not later:
             names = ", ".join(missing)
-            self.start("models", f"Downloading {names}", ["models", "ensure"], lambda code, said: self.downloaded("models", names, code, said, missing))
+            self.start("models", f"Downloading {names}", ["models", "ensure"], lambda code, said: self.downloaded("models", names, code, said, missing, known))
 
     def get(self, name: str) -> None:
         at = f"model {name}"
         self.start(at, f"Downloading {name}", ["use", name], lambda code, said: self.downloaded(at, name, code, said))
 
-    def downloaded(self, at: str, name: str, code: int, said: str, again: Sequence[str] = ()) -> None:
+    def downloaded(self, at: str, name: str, code: int, said: str, again: Sequence[str] = (), known: bool = False) -> None:
         if code:
             with self.lock:  # the next agent tries once more: there may be internet by then
                 self.offered.difference_update(again)
+            if known:  # said after an earlier try, and mentat works without it
+                self.host.notice(at, "info", "", gone=True)
+                return
+            if again and set(again) <= set(llm.local_models()):  # the model came, but not its vision file, for example
+                self.host.notice(at, "warn", _last(said))
+                self.host.settings_changed()
+                self.host.start()
+                return
             self.host.notice(at, "error", f"{name} wasn't downloaded: {_last(said)}")
             return
         self.host.notice(at, "info", f"Downloaded {name}.")
@@ -327,9 +336,9 @@ def _end(proc: subprocess.Popen) -> None:
 
 
 def _last(said: str) -> str:
-    """The last line, without colours and mentat's [fail] mark."""
+    """The last line, without colours and mentat's [fail] or [warn] mark."""
     lines = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", said).replace("\r", "\n").strip().splitlines() or ["it gave no reason. Try again"]
-    return re.sub(r"^\s*\[fail\]\s*", "", lines[-1])[:300]
+    return re.sub(r"^\s*\[(fail|warn)\]\s*", "", lines[-1])[:600]  # also the folder to copy, at the end of a failed download
 
 
 def _gb(model: dict) -> str:

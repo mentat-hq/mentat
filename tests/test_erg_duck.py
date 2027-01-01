@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import cli, offline
+from mentat import cli
 from mentat.erg import duck
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
@@ -19,7 +19,6 @@ pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes fo
 def package(tmp_path, monkeypatch):
     """A made-up package; `put(script, bad_sha)` changes the program in it. Counts the downloads."""
     monkeypatch.setattr(duck.engine, "DIR", tmp_path / "engine")
-    monkeypatch.setattr(offline, "is_on", lambda: False)
     blob, asked = [b""], []
 
     def put(script, bad_sha=False):
@@ -61,12 +60,11 @@ def test_a_bad_download_installs_nothing(package, script, bad_sha, why):
     assert not duck.installed()
 
 
-def test_offline_says_what_to_copy(package, monkeypatch):
+def test_without_internet_it_says_what_to_copy(package, monkeypatch):
     package(OK)
-    monkeypatch.setattr(offline, "is_on", lambda: True)
-    with pytest.raises(duck.DataError, match=r"Copy .*/duckdb/2.*offline off"):
+    monkeypatch.setattr(duck.enginebuild.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("no network")))
+    with pytest.raises(duck.DataError, match=r"no network.*Copy the folder .*/duckdb/2"):
         duck.install()
-    assert not package.asked
 
 
 def test_doctor_names_it(capsys, monkeypatch):

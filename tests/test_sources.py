@@ -19,7 +19,6 @@ def _machine(monkeypatch, tmp_path, vram):
     from mentat.system import Machine
     monkeypatch.setattr(cli, "detect", lambda: Machine("linux", "GPU", vram, 32))
     monkeypatch.delenv("MENTAT_MODEL_ENSURE", raising=False)
-    monkeypatch.setattr(cli.offline, "is_on", lambda: False)
     monkeypatch.setattr(cli.engine, "binary", lambda: "llama-server")
     monkeypatch.setattr(cli.engine, "complete", lambda m: True)  # weights, vision file and drafter
     monkeypatch.setattr(Path, "home", lambda: tmp_path)  # the install lock
@@ -97,14 +96,11 @@ def test_fresh_machine_update_installs_the_missing_default_model(monkeypatch, tm
     assert got == ["qwen3.8:27b-q3"]
 
 
-def test_ensure_never_downloads_in_sandboxes_or_offline(monkeypatch, tmp_path):
+def test_ensure_never_downloads_in_sandboxes(monkeypatch, tmp_path):
     _machine(monkeypatch, tmp_path, 16)
     monkeypatch.setattr(cli, "download_model", lambda *a, **k: pytest.fail("no download"))
     monkeypatch.setattr(cli.llm, "local_models", lambda: [])
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
-    assert cli.ensure_defaults(Runner()) == 0
-    monkeypatch.delenv("MENTAT_MODEL_ENSURE")
-    monkeypatch.setattr(cli.offline, "is_on", lambda: True)
     assert cli.ensure_defaults(Runner()) == 0
 
 
