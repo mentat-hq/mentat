@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2027-01-01 17:53 UTC: 1574 finished runs, 103 failed jobs, 21 flakes (a commit that failed and also passed).
+Last 7 days, updated 2027-01-01 17:58 UTC: 1570 finished runs, 102 failed jobs, 20 flakes (a commit that failed and also passed).
 
 Failed in the merge queue and passed on a second try. Each needs an issue and a repair within 48 hours (docs/merge-queue.md):
 
@@ -14,7 +14,6 @@ Failed in the merge queue and passed on a second try. Each needs an issue and a 
 | Flakes | Job | Step | Kind | Last error | Last run |
 |---|---|---|---|---|---|
 | 2 | `draw 11/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-restart (dark) ` | [52005374840](https://github.com/mentat-hq/mentat/actions/runs/52005374840) |
-| 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_auto_presets.py::test_the_check_grows_evenly_with_the_command - AssertionError: 0.03 s for 1,000 piece ` | [51824606532](https://github.com/mentat-hq/mentat/actions/runs/51824606532) |
 | 1 | `draw 12/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-restart (light) ` | [51851312487](https://github.com/mentat-hq/mentat/actions/runs/51851312487) |
 | 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_uicheck_browser.py::test_ctrl_c_leaves_no_browser[during a run] - AssertionError: ` | [51921982914](https://github.com/mentat-hq/mentat/actions/runs/51921982914) |
 | 1 | `python-and-syntax ` | `Run astral-sh/setup-uv@​v7 ` | test-fail | `##[error]Failed to fetch version data: 503 Backend.max_conn reached ` | [51921982914](https://github.com/mentat-hq/mentat/actions/runs/51921982914) |
