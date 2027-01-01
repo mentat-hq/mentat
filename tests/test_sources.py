@@ -150,7 +150,7 @@ def test_gguf_layers_weights_then_projector():
         dockerhub.gguf_layers({"layers": []})
 
 
-@pytest.mark.parametrize("family", ["qwen3", "qwen3-coder", "gemma4", "qwen3.5", "nemotron-3-nano", "ornith", "qwen3.8"])
+@pytest.mark.parametrize("family", ["gemma4", "qwen3.5", "qwen3.8"])
 def test_modelfiles_ship_with_package(family):
     text = dockerhub.modelfile_text(family)
     assert ("TEMPLATE" in text) or ("RENDERER" in text and "PARSER" in text)

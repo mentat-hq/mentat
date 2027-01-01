@@ -320,6 +320,11 @@ def models() -> list[dict]:
              "files": checksums(n)} for n in here] + [{"name": n, "bytes": 0, "loaded": served[n], "files": {}} for n in extra]
 
 
+def unused() -> list[dict]:
+    """What is still on disk of models that mentat no longer has: {"name", "bytes"}. Only remove() knows them."""
+    return [{"name": n, "bytes": sum(f.stat().st_size for f in found.values())} for n in sources.dropped() if (found := files(n))]
+
+
 def checksums(model: str) -> dict[str, str]:
     """File name to sha256, written by get() once a file was checked."""
     try:
@@ -330,7 +335,7 @@ def checksums(model: str) -> dict[str, str]:
 
 def complete(model: str) -> bool:
     """True when get() finished for this model and its files are still here. Needs no network."""
-    names = checksums(model)
+    names = checksums(model) if model not in sources.dropped() else {}
     return bool(names) and all((_folder(model) / n).exists() for n in names)
 
 
@@ -436,7 +441,7 @@ def unload(model: str = "", force: bool = False) -> str:
 
 def remove(model: str) -> str:
     """Delete a model's own files (only names mentat knows, only .gguf files) and its folder when that leaves it empty."""
-    if model not in sources.catalog() or not files(model):
+    if model not in [*sources.catalog(), *sources.dropped()] or not files(model):
         raise RuntimeError(f"no model {model} in {MODELS}")
     unload(model)
     folder = files(model)["model"].parent

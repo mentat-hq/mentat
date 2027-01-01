@@ -75,6 +75,10 @@ def cmd_models(args: argparse.Namespace) -> int:
         print("\nDownloaded:")
         for name in have:
             print(f"  {name}")
+    if old := engine.unused():
+        print("\nNo longer used, still on disk (to delete one: mentat engine remove NAME):")
+        for x in old:
+            print(f"  {x['name']}  {x['bytes'] / 1e9:.1f} GB")
     return 0
 
 
@@ -646,6 +650,8 @@ def _warn_stale_daemons(*, write_stamp: bool) -> None:
 def _models_after_update(r: Runner) -> None:
     """A release can change the default models, the engine or what the sandbox needs. A failure here doesn't fail the update."""
     _sandbox(r, asked=False)
+    if sys.stdout.isatty() and not r.dry_run and (moved := settings.left_model()):  # else the next chat or the page says it
+        warn(moved)
     if ensure_defaults(r, quiet=True) == 0 and sys.stdin.isatty() and ollama_removal.offered():
         remove_ollama(r, offer=True)
 
@@ -990,6 +996,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
         if intro:
             intro.done()
         if chat:
+            if moved := settings.left_model():  # why it asks for another model than yesterday
+                warn(moved)
             bad(why)
             return 1
         waits = _waits_for()  # the page says it, beside its line about the download
@@ -1015,13 +1023,15 @@ def cmd_agent(args: argparse.Namespace) -> int:
         _start_mode(a, args)
         return agent.json_repl(a, orchestrator=_conductor(args, root, model, ui, plan, profile, sfile) if args.orchestrator else None)
     args.task = (args.task or "").strip() or None
-    boxed = _has_box(args)
+    boxed, moved = _has_box(args), settings.left_model()
     if boxed:
         from .termchat import UI
     ui = (UI if boxed else agent.TerminalUI)(allow=allow, auto_edit=args.auto_edit)
     ui.other_agents, ui.saved_allow = args.other_agents, args.allow is None
     if args.orchestrator and not boxed:
         intro.done()
+        if moved:
+            _to_stderr(moved)
         orch = _conductor(args, root, model, ui, plan, profile, sfile)
         # The mode sits on the ui, which each worker shares.
         _start_mode(SimpleNamespace(plan=orch.plan_only, ws=SimpleNamespace(ui=ui), set_plan=lambda on: setattr(orch, "plan_only", on)), args)
@@ -1050,6 +1060,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
     finally:
         intro.done()
     said: list[str] = []    # the box clears the screen first
+    if moved:
+        (said.append if boxed else _to_stderr)(moved)
     _start_mode(a, args, said.append if boxed else _to_stderr)
     if why := _cannot_resume(a, name, last, bool(args.task)):
         bad(why)
@@ -1220,7 +1232,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     if not confirm("Remove mentat from this computer: the program, its engine, its icon and its start with the computer?", args.yes):
         return 1
     share, wsl = engine.DIR.parent, detect_os() == "wsl"
-    models = [m["name"] for m in engine.models() if engine.files(m["name"])]
+    models = [m["name"] for m in engine.models() + engine.unused() if engine.files(m["name"])]
     chats = [p for name in CHATS if (p := share / name).exists()]
     if not args.yes and not r.dry_run:  # with --yes only what a flag names
         args.models = args.models or bool(models) and _yes(f"Delete the {len(models)} downloaded models too?")

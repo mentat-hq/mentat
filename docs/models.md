@@ -19,6 +19,8 @@ To use another model, set **Model** in mentat's Settings, or run `mentat use NAM
 Docker Hub only. mentat downloads the models it has a copy of there, pinned by digest and checked against Docker Hub's
 checksum. `mentat models` lists them, and `mentat use NAME` downloads one and switches to it.
 
+- `qwen3:8b`, `qwen3-coder:30b`, `ornith:9b` and `nemotron-nano-9b-v2` are no longer in the list. Someone who used one
+  gets the pick for their computer. `mentat models` shows files of them that are still on disk.
 - Other models from ollama.com or Hugging Face don't work with mentat.
 - `mentat offline on` stops all downloads, `mentat offline off` allows them again.
 - `scripts/model_sources.py` prints which models are on Docker Hub (run weekly in CI).

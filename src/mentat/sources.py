@@ -6,8 +6,17 @@ import json
 from importlib import resources
 
 
+def _list() -> dict:
+    return json.loads(resources.files("mentat").joinpath("model_sources.json").read_text())
+
+
 def catalog() -> dict[str, dict]:
-    return json.loads(resources.files("mentat").joinpath("model_sources.json").read_text())["models"]
+    return _list()["models"]
+
+
+def dropped() -> list[str]:
+    """Models that mentat once had. Their files may still be on this computer."""
+    return _list()["dropped"]
 
 
 def worker_effort(model: str) -> str:

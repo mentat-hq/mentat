@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, engine, llamacpp, release, sources, tui, updates
+from . import __version__, engine, llamacpp, release, settings, sources, tui, updates
 from .system import Runner
 from .webfiles import _which
 
@@ -95,7 +95,7 @@ class Engine:
             power(self.host, act)
         elif act == "get" and name in [n for n, entry in sources.catalog().items() if entry.get("docker")]:
             self.get(name)
-        elif act == "remove" and name in [x["name"] for x in engine.models()]:
+        elif act == "remove" and name in [x["name"] for x in engine.models() + engine.unused()]:
             try:
                 self.host.notice("engine", "info", engine.remove(name))
             except (OSError, RuntimeError, ValueError) as e:
@@ -105,7 +105,7 @@ class Engine:
     def models(self, m: dict) -> None:
         answer = {"type": "engine_models", "id": m.get("id")}
         try:
-            self.host.publish({**answer, "models": [{"name": x["name"], "size": _gb(x)} for x in engine.models()]})
+            self.host.publish({**answer, "models": [{"name": x["name"], "size": _gb(x)} for x in engine.models() + engine.unused()]})
         except (OSError, RuntimeError, ValueError) as e:
             self.host.publish({**answer, "why": f"mentat can't list the models: {e}"})
 
@@ -120,6 +120,8 @@ class Engine:
         Without the internet until one is missing. A server that you started yourself has its own models."""
         if os.environ.get("MENTAT_LLAMACPP_API"):
             return
+        if line := settings.left_model():
+            self.host.notice("model left", "info", line)
         from .cli import ensure_defaults
         said: list[dict] = []
         ensure_defaults(Runner(), check_only=True, emit=said.append)

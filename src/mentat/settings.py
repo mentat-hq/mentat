@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-from . import access, other_agents
+from . import access, other_agents, sources
 
 ALLOW = "allowCommands"
 
@@ -68,6 +68,11 @@ def _read(file: Path) -> dict:
     return data
 
 
+def _dropped(model) -> bool:
+    """A model that mentat no longer has. A server that the person started (MENTAT_LLAMACPP_API) can still have it."""
+    return bool(model) and model in sources.dropped() and not os.environ.get("MENTAT_LLAMACPP_API")
+
+
 def _valid(s: Setting, value) -> bool:
     if s.key == "otherAgents":
         return other_agents.valid(value)
@@ -75,6 +80,8 @@ def _valid(s: Setting, value) -> bool:
         return isinstance(value, list) and all(isinstance(x, str) for x in value)
     if s.key == "webPort" and type(value) is int and value and not 1024 <= value < 65536:
         return False
+    if s.key == "model" and _dropped(value):
+        return False  # mentat's own pick for this computer, then
     return type(value) is type(s.default) and (not s.choices or value in s.choices)
 
 
@@ -104,6 +111,20 @@ def save(changes: dict) -> None:
     """Write these settings; None takes one back to its default. The rest of the files stays."""
     with _lock():
         _write(changes)
+
+
+def left_model() -> str:
+    """Once, for someone whose saved model mentat no longer has: take it out of the file, and the line that says so."""
+    try:
+        old = _read(path()).get("model") if os.environ.get("MENTAT_SETTINGS") != "off" else ""
+        if not _dropped(old):
+            return ""
+        save({"model": None})
+    except (OSError, ValueError):  # load() leaves it out all the same
+        return ""
+    from . import engine, hardware
+    size = next((f" To delete its files ({m['bytes'] / 1e9:.1f} GB), run: mentat engine remove {old}" for m in engine.unused() if m["name"] == old), "")
+    return f"mentat no longer has {old}, so your model is now {hardware.detect().model}, its pick for this computer.{size}"
 
 
 def _write(changes: dict) -> None:
