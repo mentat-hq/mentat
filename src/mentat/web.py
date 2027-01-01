@@ -52,6 +52,7 @@ MOST = 32  # connections at a time
 LEFT = "MENTAT_PAGE_LEFT"  # what the version before left: the numbers of the open file with the rest, the lock and the sockets
 SLOW = 20  # seconds a request may take to arrive
 MAX_BODY = 32 * 1024 * 1024  # a message with pictures in it; the page checks before it sends
+MAX_PIECE = 4 * 1024 * 1024  # of a dropped file (webdrop.py, ui/src/app/Drop.tsx)
 MAX_WAITING = 64 * 1024 * 1024  # characters a tab that stopped reading may fall behind
 PING = 15  # seconds; a tab that is gone shows when we write to it
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
@@ -94,6 +95,7 @@ class Door(ThreadingHTTPServer):
     def __init__(self, page: Callable[[str, str], str], files: dict[str, bytes], on_message: Callable[[dict], None],
                  wsl: bool = False, ports: tuple[int, ...] = PORTS, left: dict | None = None):
         self.page, self.files, self.on_message, self.wsl = page, files, on_message, wsl
+        self.on_piece: Callable[[str, bytes], bool] = lambda word, data: False  # takes the pieces of dropped files
         self._key, self._used = "", 0.0
         self._codes: dict[str, float] = {}
         self._lock = threading.Lock()
@@ -366,9 +368,12 @@ class _Request(BaseHTTPRequestHandler):
             self._clock.cancel()
             return self.server.stream(self.wfile.write, lambda: self._answer(200, kind="application/x-ndjson"))
         length = self._one("Content-Length") or ""
-        most = MAX_BODY if self.path == "/send" else 1024
-        if self.path not in ("/key", "/send", "/proof") or not (length.isascii() and length.isdigit()) or int(length) > most:
+        most = MAX_BODY if self.path == "/send" else MAX_PIECE if self.path == "/piece" else 1024
+        if self.path not in ("/key", "/send", "/proof", "/piece") or not (length.isascii() and length.isdigit()) or int(length) > most:
             return self._refuse()
+        if self.path == "/piece":
+            data = self.rfile.read(int(length))
+            return self._answer(204 if len(data) == int(length) and self.server.on_piece(self._one("X-Mentat-Piece") or "", data) else 409)
         try:
             message = json.loads(self.rfile.read(int(length)))
         except (ValueError, RecursionError):

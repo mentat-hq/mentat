@@ -40,12 +40,13 @@ CodeMirror. Its compiled files are committed, so nobody needs Node to run mentat
 `webhost.py` starts the agent, starts it again when it ends, and passes messages both ways as lines of JSON. `_from_page` is the one gate
 between the page and the agent: it lets through only the messages it lists, each rebuilt from the fields it may have.
 
-Four parts answer the page without the agent. Each lists its messages in `KINDS`:
+Five parts answer the page without the agent. Each lists its messages in `KINDS`:
 
 | Part | Answers |
 |---|---|
 | `webprojects.py` | the list of projects, and the trust question before anything in a folder is read |
 | `webfiles.py` | the file tree, files, changes, and saving from the editor |
+| `webdrop.py` | files dropped on the page: into the open project, or a new one |
 | `websettings.py` | settings, allowed commands, starters |
 | `webengine.py` | llama.cpp, models, updates |
 

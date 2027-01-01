@@ -30,6 +30,7 @@ from pathlib import Path
 from . import __version__, chartchip, demo, devchannel, engine, ownterminal, release, settings, starter, tui, web, webnotify, webtry
 from .system import detect_os
 from .terminal import Terminal
+from .webdrop import Drops
 from .webengine import Engine
 from .webfiles import Files
 from .webprojects import ASKS, Projects
@@ -62,7 +63,8 @@ class Host:
         self.engine = Engine(self)
         self.projects = Projects(self)
         self.settings = Settings(self)
-        self.parts = [self.projects, self.settings, self.engine, Files(self)]
+        self.drops = Drops(self)
+        self.parts = [self.projects, self.settings, self.engine, self.drops, Files(self)]
         self.terminal = Terminal(self)
         self._jobs, self._turn = ThreadPoolExecutor(4, "mentat-page"), ThreadPoolExecutor(1, "mentat-in-turn")
         self.port = 0  # the page's
@@ -102,7 +104,7 @@ class Host:
         return Path((self.ready or {}).get("root") or self.folders[0])
 
     def busy(self) -> str:
-        return "Stop the run first." if self.running else self.terminal.busy()
+        return "Stop the run first." if self.running else self.terminal.busy() or self.drops.busy()
 
     def notice(self, name: str, level: str, text: str, **more) -> None:
         """A line at the edge of the page: level is info, warn or error. The same name again changes it."""
@@ -270,6 +272,7 @@ class Host:
             self.closed = True
             self._kill()
         self.terminal.end(wait=5)
+        self.drops.stop()
         self.settings.tries.close()
         self._turn.shutdown(wait=False, cancel_futures=True)
         self._jobs.shutdown(wait=False, cancel_futures=True)
@@ -370,6 +373,7 @@ class Host:
         with self.lock:
             if kind == "webview_ready":
                 release.good(__version__)
+                self._turn.submit(self.drops.stop)  # of the page before
                 if self.terminal.shell:
                     self.terminal.show()
                 if self.up and self.ready:
@@ -653,6 +657,7 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
         except web.PortsTaken as e:
             print(f"  [fail] {e}. Give mentat's page another port with: mentat config webPort 7000. The chat in the terminal works without it.")
             return 1
+        door.on_piece = host.drops.piece
         host.port, host.shown = door.server_port, lambda: door._tab is not None
         if folders and not tried:  # your own mentat would open a tried one's demo project at its next start
             host.state.opened(folders[0])
