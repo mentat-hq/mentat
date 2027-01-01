@@ -1,0 +1,11 @@
+{"name": "save-fails-aloud", "fixed": [], "about": "A file that can't be saved is said to a screen reader too.", "mute": ["file_save"], "files": {"note.txt": "hello\n"}, "model": {"model": "fake:1b", "turns": [], "default": "OK."}, "steps": [
+  {"js": "{ const p = Event.prototype.preventDefault; Event.prototype.preventDefault = function () { if (this.type !== 'beforeunload') p.call(this); }; }; 1", "allowShift": true},
+  {"host": {"type": "open_path", "path": "note.txt"}, "allowShift": true},
+  {"wait": "!!document.querySelector(\"#fileView .cm-content\")?.textContent.includes('hello')", "timeout": 10000, "allowShift": true},
+  {"js": "document.querySelector(\"#fileView .cm-content\").focus(); 1", "allowShift": true},
+  {"key": "Enter", "allowShift": true},
+  {"wait": "window.__sent.some((m) => m.type === 'file_save' && m.path === 'note.txt')", "timeout": 8000, "allowShift": true},
+  {"js": "{ const r = window.__sent.findLast((m) => m.type === 'file_save'); window.postMessage({ type: 'file_save', id: r.id, path: r.path, why: 'Permission denied.' }, '*'); }; 1", "allowShift": true},
+  {"wait": "document.querySelector(\"#fileView .fv-foot:not(.fv-clash)\")?.textContent.includes('Permission denied.')", "timeout": 8000, "allowShift": true},
+  {"assert": "document.querySelector(\"#fileView .fv-foot:not(.fv-clash)\").getAttribute('role') === 'alert'", "msg": "the line says it aloud", "allowShift": true}
+]}

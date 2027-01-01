@@ -249,10 +249,14 @@ export function stopRun(): void {
 
 const NEXT: Record<Mode, Mode> = { ask: "edit", edit: "auto", auto: "ask", "hands-off": "ask" };
 export const nextMode = (): void => setMode(NEXT[s.curMode]);
+const AGAIN = 600;  // ms
+let handed = -Infinity;
+/** The keyboard comes here from something that goes away. The Enter that ended that, held or pressed twice, sends no draft. */
+export function takeKeys(): void { handed = performance.now(); input.focus({ preventScroll: true }); }
 function onKey(e: KeyboardEvent): void {
   if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); nextMode(); return; }
   if (isChord(e) && !s.drafting) return;  // nothing to send: it is for a card (acceptKey)
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTask(); }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat && performance.now() - handed > AGAIN) sendTask(); }
   if (e.key === "Escape") {
     if (s.splitJob && document.body.matches(".side-open:not(.fv-open)")) closeSplit(); else stopRun();
   }

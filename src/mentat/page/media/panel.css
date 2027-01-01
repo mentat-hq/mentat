@@ -266,7 +266,7 @@
   .file-link:hover { text-decoration: underline; }
   .web-link { color: var(--vscode-textLink-foreground); text-decoration: none; overflow-wrap: anywhere; unicode-bidi: isolate; direction: ltr; }
   .web-link:hover { text-decoration: underline; }
-  .web-link:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; border-radius: 2px; }
+  :is(.web-link, .file-link):focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; border-radius: 2px; }
   .link-site { color: var(--vscode-descriptionForeground); font-size: 0.85em; unicode-bidi: isolate; direction: ltr; }
   code .file-link { font-size: inherit; }
   .msg.assistant code {
@@ -471,6 +471,7 @@
     background: var(--vscode-sideBar-background);
   }
   .img-chip img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
+  .img-chip img:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -2px; border-radius: 6px; }
   .img-chip button {
     position: absolute; top: 2px; right: 2px; width: var(--m-btn-xs); height: var(--m-btn-xs); min-width: var(--m-btn-xs); padding: 0;
     border-radius: 50%; border: none; font-size: var(--m-text-s); line-height: 16px; text-align: center;

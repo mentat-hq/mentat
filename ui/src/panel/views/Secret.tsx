@@ -19,7 +19,7 @@ const Row = (p: { at: Secret }) => {
   const cut = () => p.at.file.lastIndexOf("/") + 1;
   return (
     <div class="secret-row">
-      <a class="file-link" data-path={p.at.file} data-line={p.at.line} data-tip={p.at.commit ? "commit " + p.at.commit : undefined}>
+      <a class="file-link" role="link" tabindex="0" data-path={p.at.file} data-line={p.at.line} data-tip={p.at.commit ? "commit " + p.at.commit : undefined}>
         <Show when={cut()}><span class="secret-dir">{p.at.file.slice(0, cut())}</span></Show><span class="secret-name">{p.at.file.slice(cut())}</span><span class="secret-line">{":" + p.at.line}</span></a>
       <span class="secret-rule" data-tip={p.at.rule}>{p.at.rule.replace(/-/g, " ")}</span>
     </div>

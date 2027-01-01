@@ -109,7 +109,8 @@ export async function addPendingImage(b64: string): Promise<void> {
 }
 function dropImage(at: number): void { put((x) => { x.pendingImages.splice(at, 1); }); syncSendState(); }
 const Images = () => <For each={s.pendingImages} keyed={false}>{(b, i) => <span class="img-chip">
-  <img src={imgSrc(b())} alt="pasted image" onClick={() => openLightbox(imgSrc(b()))} /><button data-tip="Remove image" onClick={() => dropImage(i)}>×</button>
+  <img src={imgSrc(b())} alt="pasted image" role="button" tabindex="0" onClick={() => openLightbox(imgSrc(b()))}
+    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openLightbox(imgSrc(b())); } }} /><button data-tip="Remove image" aria-label="Remove image" onClick={() => dropImage(i)}>×</button>
 </span>}</For>;
 
 // ---- the + menu ----

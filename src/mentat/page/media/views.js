@@ -4759,10 +4759,10 @@
     if (value === null || typeof value !== "object") return value;
     if (Array.isArray(value)) return value.map(readShallow);
     if (value[$PROXY] !== value) return value;
-    const keys = Reflect.ownKeys(value);
+    const keys2 = Reflect.ownKeys(value);
     const out = {};
-    for (let i = 0; i < keys.length; i++) {
-      const k = keys[i];
+    for (let i = 0; i < keys2.length; i++) {
+      const k = keys2[i];
       if (typeof k === "string") out[k] = value[k];
     }
     return out;
@@ -4845,9 +4845,9 @@
       classList = result;
     }
     if (classList && typeof classList === "object") {
-      const result = {}, keys = Object.keys(classList);
-      for (let i = 0, len = keys.length; i < len; i++) {
-        const key = keys[i];
+      const result = {}, keys2 = Object.keys(classList);
+      for (let i = 0, len = keys2.length; i < len; i++) {
+        const key = keys2[i];
         if (!classList[key]) continue;
         const classNames = key.trim().split(/\s+/);
         for (let j = 0, nameLen = classNames.length; j < nameLen; j++) classNames[j] && (result[classNames[j]] = true);
@@ -5450,6 +5450,7 @@
           const d = document.createElement("button");
           d.className = "turn-dot" + (per > 1 ? " range" : "");
           d.dataset.tip = turnLabel(ts[a]) + (b > a ? "  (+" + (b - a) + " more)" : "");
+          d.setAttribute("aria-label", d.dataset.tip);
           d.onclick = () => {
             const t = turns2()[a];
             pinned = a;
@@ -5628,6 +5629,34 @@
     icon.style.setProperty("--from-t", now3.transform);
   }
 
+  // src/shared/typing.ts
+  var typed = 0;
+  var words = false;
+  var keys = false;
+  var ended = -Infinity;
+  var enter = { words: false, rest: Infinity };
+  var types = (e) => (e.key.length === 1 ? !e.ctrlKey && !e.metaKey || e.getModifierState("AltGraph") : ["Backspace", "Delete", "Process", "Dead", "Unidentified"].includes(e.key)) && !(e.key === " " && e.target instanceof Element && e.target.closest("button, [role=button]"));
+  window.addEventListener("keydown", (e) => {
+    keys = true;
+    if (types(e)) {
+      typed = e.timeStamp;
+      words = true;
+    } else if (e.key === "Enter" && !e.repeat && !e.shiftKey && !e.isComposing) {
+      enter = { words, rest: e.timeStamp - ended };
+      if (words) ended = e.timeStamp;
+      words = false;
+    }
+  }, true);
+  window.addEventListener("pointerdown", () => {
+    words = keys = false;
+  }, true);
+  var typedAt = () => typed;
+  var byKeys = () => keys;
+  function inSight(b) {
+    const r = b.getBoundingClientRect();
+    return r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }
+
   // src/shared/textclick.ts
   function textClick(e, post2) {
     const link2 = closest(e, ".file-link");
@@ -5650,6 +5679,14 @@
       }, 1200);
     });
   }
+  window.addEventListener("focusin", (e) => {
+    if (!byKeys() && e.target instanceof HTMLElement && e.target.matches(".file-link, .img-chip img")) e.target.blur();
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.repeat || e.defaultPrevented || !(e.target instanceof HTMLElement) || !e.target.matches(".file-link")) return;
+    e.preventDefault();
+    e.target.click();
+  });
 
   // src/worker/model.ts
   var emptyLog = () => ({ items: [], seq: 0, last: 0, lastGroup: 0, cur: null, held: [], lastEnd: 0 });
@@ -6962,31 +6999,6 @@
     })()];
   };
 
-  // src/shared/typing.ts
-  var typed = 0;
-  var words = false;
-  var ended = -Infinity;
-  var enter = { words: false, rest: Infinity };
-  var types = (e) => (e.key.length === 1 ? !e.ctrlKey && !e.metaKey || e.getModifierState("AltGraph") : ["Backspace", "Delete", "Process", "Dead", "Unidentified"].includes(e.key)) && !(e.key === " " && e.target instanceof Element && e.target.closest("button, [role=button]"));
-  window.addEventListener("keydown", (e) => {
-    if (types(e)) {
-      typed = e.timeStamp;
-      words = true;
-    } else if (e.key === "Enter" && !e.repeat && !e.shiftKey && !e.isComposing) {
-      enter = { words, rest: e.timeStamp - ended };
-      if (words) ended = e.timeStamp;
-      words = false;
-    }
-  }, true);
-  window.addEventListener("pointerdown", () => {
-    words = false;
-  }, true);
-  var typedAt = () => typed;
-  function inSight(b) {
-    const r = b.getBoundingClientRect();
-    return r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-  }
-
   // src/panel/edit.ts
   var editBox = () => s.editing && itemEl.get(s.editing.id)?.querySelector(".msg-edit-input") || null;
   function dropConfirm() {
@@ -8206,7 +8218,7 @@
   };
   var keyCounts = () => ovPending().length === 1 && !s.drafting;
   var IconButton = (p) => {
-    const keys = () => p.enter ? p.off ? "" : "Enter" : p.accept && keyCounts() ? CHORD : "";
+    const keys2 = () => p.enter ? p.off ? "" : "Enter" : p.accept && keyCounts() ? CHORD : "";
     var _el$7 = _tmpl$76();
     var _el$8 = _el$7.firstChild;
     var _el$9 = _el$8.nextSibling;
@@ -8227,7 +8239,7 @@
           insert(_el$10, createComponent(Keycap, { get keys() {
             return p.enter ? "Enter" : CHORD;
           } }));
-          effect2(() => !keys(), (_v$, _$p) => {
+          effect2(() => !keys2(), (_v$, _$p) => {
             _v$ !== _$p && _el$10.classList.toggle("off", _v$);
           });
           return _el$10;
@@ -8245,8 +8257,8 @@
           }
         ]),
         t: p.name,
-        a: (p.tip ?? p.name) + (keys() ? ` (${keys().replace(" ", "+")})` : ""),
-        o: keys() === CHORD ? CHORD_NAME : keys() || void 0
+        a: (p.tip ?? p.name) + (keys2() ? ` (${keys2().replace(" ", "+")})` : ""),
+        o: keys2() === CHORD ? CHORD_NAME : keys2() || void 0
       };
     }, ({ e, t, a, o }, _p$) => {
       className(_el$7, e, _p$?.e);
@@ -8303,7 +8315,11 @@
       };
     });
   }
+  function handOn(id) {
+    if (byKeys() && itemEl.get(id)?.contains(document.activeElement)) takeKeys();
+  }
   function answerEdit(id, req, approved) {
+    handOn(id);
     chat.still(() => {
       putItem(id, "card", (c) => {
         c.state = approved ? "accepted" : "rejected";
@@ -8663,6 +8679,7 @@
     return _el$25;
   };
   function answered2(id, m2) {
+    handOn(id);
     drop(id);
     personAnswered();
     post({
@@ -8967,7 +8984,7 @@
         e: readShallow(p.class),
         t: p.secret ? "password" : "text",
         a: p.secret ? "false" : void 0,
-        o: p.secret,
+        o: p.secret ?? "Your reply",
         i: p.secret ? void 0 : "Your reply"
       };
     }, ({ e, t, a, o, i }, _p$) => {
@@ -8987,6 +9004,7 @@
         ans?.focus();
         return;
       }
+      handOn(p.item.id);
       putItem(p.item.id, "card", (c) => {
         c.state = "replied";
         c.answer = text2;
@@ -9262,6 +9280,7 @@
   } });
   var EditConfirm = (p) => {
     const choose2 = (code) => {
+      handOn(p.item.id);
       drop(p.item.id);
       submitEdit(code);
     };
@@ -9313,7 +9332,10 @@
             kind: "outline",
             name: "Cancel",
             icon: "close",
-            onPress: () => cancelEdit()
+            onPress: () => {
+              handOn(p.item.id);
+              cancelEdit();
+            }
           })
         ] : createComponent(Cancelled, {});
       };
@@ -9634,6 +9656,7 @@
   var _tmpl$125 = /* @__PURE__ */ template(`<div class=mp-strip><span class=mp-sep></span><!>`);
   var pop2 = byId("modePop");
   var asked = "";
+  var opener = null;
   var home = "";
   var [m, setM] = createStore2({
     kind: "",
@@ -9651,8 +9674,14 @@
     flush();
   }
   function close() {
+    if (byKeys() && pop2.contains(document.activeElement)) modeBtn[asked || "auto"].focus();
     pop2.classList.remove("open", "hands-off", "auto");
     asked = "";
+    opener = null;
+  }
+  function enter2() {
+    if (opener && opener === document.activeElement) (pop2.querySelector(".cur") ?? pop2.querySelector(".mp-row, .mp-add"))?.focus();
+    opener = null;
   }
   function toggleModePop(kind) {
     if (asked === kind && pop2.classList.contains("open")) {
@@ -9660,6 +9689,7 @@
       return;
     }
     asked = kind;
+    opener = byKeys() ? modeBtn[kind] : null;
     post({ type: kind === "hands-off" ? "hands_off_menu" : "auto_menu" });
   }
   function place(btn) {
@@ -9694,6 +9724,7 @@
     });
     pop2.className = "mode-pop hands-off open";
     place(modeBtn["hands-off"]);
+    enter2();
   }
   function onHandsOffAdded(ev) {
     if (asked !== "hands-off") return;
@@ -9716,6 +9747,7 @@
     });
     pop2.className = "mode-pop auto strip open";
     place(modeBtn.auto);
+    enter2();
   }
   var FOLDER = '<path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H7.5L6 3.5H2.5a1 1 0 0 0-1 1z"/>';
   var ICONS = {
@@ -9783,7 +9815,7 @@
     _el$4.addEventListener("keydown", (e) => {
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault();
-        flip(p.it.path);
+        if (!e.repeat) flip(p.it.path);
       }
     });
     _el$4.addEventListener("click", () => flip(p.it.path));
@@ -9991,6 +10023,13 @@
       })];
     } }), pop2);
     pop2.addEventListener("click", (e) => e.stopPropagation());
+    for (const el of [
+      pop2,
+      modeBtn.auto,
+      modeBtn["hands-off"]
+    ]) el.addEventListener("keydown", (e) => {
+      if (e.repeat && e.key === "Enter") e.preventDefault();
+    });
     document.addEventListener("click", () => {
       if (asked) close();
     });
@@ -10004,7 +10043,7 @@
 
   // src/panel/views/Attach.tsx
   var _tmpl$51 = /* @__PURE__ */ template(`<button class=starter><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round></svg><span class=s-label>`);
-  var _tmpl$216 = /* @__PURE__ */ template(`<span class=img-chip><img alt="pasted image"><button data-tip="Remove image">×`);
+  var _tmpl$216 = /* @__PURE__ */ template(`<span class=img-chip><img alt="pasted image"role=button tabindex=0><button data-tip="Remove image"aria-label="Remove image">×`);
   var SPARK = `<path d="${BURST}"/>`;
   var ICONS2 = {
     folder: '<path d="M2 3.5h4.5l1.5 1.5H14v7.5H2z"/>',
@@ -10221,6 +10260,12 @@
       var _el$4 = _tmpl$216();
       var _el$5 = _el$4.firstChild;
       var _el$6 = _el$5.nextSibling;
+      _el$5.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openLightbox(imgSrc(b()));
+        }
+      });
       _el$5.addEventListener("click", () => openLightbox(imgSrc(b())));
       _el$6.addEventListener("click", () => dropImage(i));
       effect2(() => imgSrc(b()), (_v$, _$p) => {
@@ -10846,7 +10891,7 @@
   })();
 
   // src/panel/views/Secret.tsx
-  var _tmpl$69 = /* @__PURE__ */ template(`<div class=secret-row><a class=file-link><span class=secret-name></span><span class=secret-line></span></a><span class=secret-rule>`);
+  var _tmpl$69 = /* @__PURE__ */ template(`<div class=secret-row><a class=file-link role=link tabindex=0><span class=secret-name></span><span class=secret-line></span></a><span class=secret-rule>`);
   var _tmpl$220 = /* @__PURE__ */ template(`<span class=secret-dir>`);
   var _tmpl$313 = /* @__PURE__ */ template(`<div class="card secret-card"><div class=secret-title><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><circle cx=5 cy=11 r=2.8></circle><path d="M7 9 13.2 2.8M9.4 6.6l1.8 1.8M11.6 4.4l1.6 1.6"></path></svg></div><!><!>`);
   var _tmpl$412 = /* @__PURE__ */ template(`<div class=secret-rule>`);
@@ -16164,7 +16209,7 @@
   var _tmpl$520 = /* @__PURE__ */ template(`<span class=q-spacer>`);
   var _tmpl$618 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Send next"aria-label="Send next">`);
   var _tmpl$717 = /* @__PURE__ */ template(`<button class=q-ctl data-tip=Resume aria-label=Resume>`);
-  var _tmpl$816 = /* @__PURE__ */ template(`<div class=queue-item><button class=q-mode></button><div class=q-text></div><span class=q-acts><button data-tip="Edit in the input"></button><button data-tip="Remove from queue">`);
+  var _tmpl$816 = /* @__PURE__ */ template(`<div class=queue-item><button class=q-mode></button><div class=q-text></div><span class=q-acts><button data-tip="Edit in the input"aria-label="Edit in the input"></button><button data-tip="Remove from queue"aria-label="Remove from queue">`);
   var _tmpl$915 = /* @__PURE__ */ template(`<span class=q-img>`);
   var change = (id, to) => put2((x) => {
     for (const t of x.queuedTasks) if (t.id === id) Object.assign(t, to);
@@ -16644,6 +16689,12 @@
     "hands-off": "ask"
   };
   var nextMode = () => setMode(NEXT[s.curMode]);
+  var AGAIN = 600;
+  var handed = -Infinity;
+  function takeKeys() {
+    handed = performance.now();
+    input.focus({ preventScroll: true });
+  }
   function onKey2(e) {
     if (e.key === "Tab" && e.shiftKey) {
       e.preventDefault();
@@ -16653,7 +16704,7 @@
     if (isChord(e) && !s.drafting) return;
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      sendTask();
+      if (!e.repeat && performance.now() - handed > AGAIN) sendTask();
     }
     if (e.key === "Escape") {
       if (s.splitJob && document.body.matches(".side-open:not(.fv-open)")) closeSplit();

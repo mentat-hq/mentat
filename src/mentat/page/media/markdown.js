@@ -12,7 +12,7 @@
   // A picture in the project: one path, no web address, no other computer's (\\host\share), no pattern such as *.png.
   // A click opens it (extension.js, _openFile).
   const PICTURE = /^(?![a-z][\w+.-]*:\/\/|[\\/]{2})[^\s"'<>&*?|=\x00]+\.(?:png|jpe?g|gif|webp|bmp)$/i;
-  const pictureLink = (file, name) => '<a class="file-link" data-path="' + file + '">' + name + "</a>";
+  const pictureLink = (file, name) => '<a class="file-link" role="link" tabindex="0" data-path="' + file + '">' + name + "</a>";
 
   // A file with a line: a.py:42, a.py:42-50, a.py:42:7. In backticks a path with a folder needs no line, nor does the
   // name of a file that mentat worked with.
@@ -34,7 +34,7 @@
   function setFiles(all) { paths = []; byName.clear(); all.forEach(addFile); }
   const fileLink = (file, line, name) => {
     const known = byName.get(file) || file;
-    return '<a class="file-link" data-path="' + attr(known) + '"' + (line ? ' data-line="' + line + '"' : "")
+    return '<a class="file-link" role="link" tabindex="0" data-path="' + attr(known) + '"' + (line ? ' data-line="' + line + '"' : "")
       + (known !== file ? ' data-tip="' + attr(known) + '"' : "") + ">" + name + "</a>";
   };
   function oneFile(text, name) {

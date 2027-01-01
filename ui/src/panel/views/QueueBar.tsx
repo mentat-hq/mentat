@@ -83,8 +83,8 @@ const Row = (p: { t: Queued }) => <div class="queue-item">
   <div class="q-text" data-tip={p.t.text}>{p.t.text || "Image"}</div>
   <Show when={p.t.images.length}><span class="q-img">{p.t.images.length === 1 ? "+1 image" : "+" + p.t.images.length + " images"}</span></Show>
   <span class="q-acts">
-    <button data-tip="Edit in the input" onClick={() => edit(p.t)}><EditIcon /></button>
-    <button data-tip="Remove from queue" onClick={() => takeOut(p.t.id)}><RemoveIcon /></button>
+    <button data-tip="Edit in the input" aria-label="Edit in the input" onClick={() => edit(p.t)}><EditIcon /></button>
+    <button data-tip="Remove from queue" aria-label="Remove from queue" onClick={() => takeOut(p.t.id)}><RemoveIcon /></button>
   </span>
 </div>;
 

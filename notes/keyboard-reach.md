@@ -1,5 +1,6 @@
 kind: fixed
 
-The keyboard reaches the usage popup, the + menu and "Undo to here"
-Escape closes each and brings you back to where you were.
-- A screen reader names the buttons of the message box and says when a card waits, a run fails or stalls.
+The page works better with the keyboard and a screen reader
+- After you answer a card with a key, you are back in the message box.
+- Tab reaches file links in answers and pasted pictures, and Enter opens them.
+- A screen reader names every button of a waiting message, and says when a file can't be saved.

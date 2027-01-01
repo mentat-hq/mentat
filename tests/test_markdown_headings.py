@@ -31,7 +31,7 @@ def test_no_empty_line_comes_back_under_a_heading():
     assert "<h2>Plan</h2>Text" in html("## Plan\n\nText")
 
 
-LINK = '<a class="file-link" data-path="%s">%s</a>'
+LINK = '<a class="file-link" role="link" tabindex="0" data-path="%s">%s</a>'
 
 
 @pytest.mark.parametrize("text, want", [
@@ -53,7 +53,7 @@ def test_what_is_no_single_picture_stays_text(text):
 
 
 def file(path, line=0, shown=""):
-    return f'<a class="file-link" data-path="{path}"' + (f' data-line="{line}"' if line else "") + f">{shown or path}</a>"
+    return f'<a class="file-link" role="link" tabindex="0" data-path="{path}"' + (f' data-line="{line}"' if line else "") + f">{shown or path}</a>"
 
 
 def web(url, shown="", site=""):
@@ -128,7 +128,7 @@ def known(paths, text):
 
 
 def test_a_name_alone_leads_to_the_one_file_of_this_chat_that_has_it():
-    link = '<a class="file-link" data-path="src/a.py"%s data-tip="src/a.py">%s</a>'
+    link = '<a class="file-link" role="link" tabindex="0" data-path="src/a.py"%s data-tip="src/a.py">%s</a>'
     assert known(["src/a.py"], "`a.py`") == "<code>" + link % ("", "a.py") + "</code>"
     assert known(["src/a.py"], "a.py:4") == link % (' data-line="4"', "a.py:4")
     assert known(["a.py"], "`a.py`") == "<code>" + file("a.py") + "</code>"

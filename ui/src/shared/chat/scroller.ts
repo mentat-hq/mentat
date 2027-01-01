@@ -74,6 +74,7 @@ export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: st
         d.className = "turn-dot" + (per > 1 ? " range" : "");
         // The tooltip is what the person asked in that turn (one line, ~60 chars), not a bare turn number.
         d.dataset.tip = turnLabel(ts[a]) + (b > a ? "  (+" + (b - a) + " more)" : "");
+        d.setAttribute("aria-label", d.dataset.tip);
         d.onclick = () => {
           const t = turns()[a];
           // The clicked turn stays selected until the person scrolls by hand. Without this, a short turn

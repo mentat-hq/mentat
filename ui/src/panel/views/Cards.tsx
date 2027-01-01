@@ -7,7 +7,7 @@ import type { DiffRow } from "../../shared/filediff";
 import type { Bit } from "../../shared/linediff";
 import { Struck } from "../../shared/Struck";
 import { CHORD, CHORD_NAME, isChord, Keycap } from "../../shared/Keycap";
-import { inSight, typedAt } from "../../shared/typing";
+import { byKeys, inSight, typedAt } from "../../shared/typing";
 import { cancelEdit, submitEdit, type EditCode } from "../edit";
 import type { Ev } from "../events";
 import { post } from "../host";
@@ -15,7 +15,7 @@ import { finishWork, resetAssistant } from "../run";
 import { say } from "../say";
 import type { CardEvent, Item, Waits } from "../store";
 import { add, drop, itemEl, ovPending, putItem, s } from "../store";
-import { READ_MS } from "./Composer";
+import { READ_MS, takeKeys } from "./Composer";
 import { personAnswered, waitingOnPerson } from "./LiveLine";
 import { chat, scroll } from "./Log";
 import { clearWelcome } from "./Welcome";
@@ -130,8 +130,12 @@ function diffLines(diff: string): { text: string; cls: string }[] {
   });
 }
 
+/** Before the buttons of a card go away: the keyboard that is on one of them goes to the message box, not to nowhere. */
+function handOn(id: number): void { if (byKeys() && itemEl.get(id)?.contains(document.activeElement)) takeKeys(); }
+
 /** The person's yes or no to an edit. */
 function answerEdit(id: number, req: string, approved: boolean): void {
+  handOn(id);
   chat.still(() => { putItem(id, "card", (c) => { c.state = approved ? "accepted" : "rejected"; }); flush(); });
   personAnswered();
   post({ type: "approval", id: req, approved });
@@ -218,6 +222,7 @@ const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
 
 /** The answer to a card that goes away with it. */
 function answered(id: number, m: { id: string; approved: boolean; [field: string]: unknown }): void {
+  handOn(id);
   drop(id);
   personAnswered();
   post({ type: "approval", ...m });
@@ -318,7 +323,7 @@ const Field = (p: { item: Card; class?: string; secret?: string; lit: (on: boole
     const on = document.activeElement, free = on?.id === "input" || !on?.closest("input, textarea, [contenteditable], #term, #dialogs");
     if (free && !s.drafting && performance.now() - typedAt() > READ_MS) { el?.focus(); p.lit(document.activeElement === el); }
   });
-  return <input ref={(e) => { el = e; p.box(e); }} class={p.class} type={p.secret ? "password" : "text"} autocomplete="off" spellcheck={p.secret ? "false" : undefined} aria-label={p.secret} placeholder={p.secret ? undefined : "Your reply"}
+  return <input ref={(e) => { el = e; p.box(e); }} class={p.class} type={p.secret ? "password" : "text"} autocomplete="off" spellcheck={p.secret ? "false" : undefined} aria-label={p.secret ?? "Your reply"} placeholder={p.secret ? undefined : "Your reply"}
     onFocus={() => p.lit(!early())} onBlur={() => p.lit(false)} onKeyDown={key}
     onInput={(e) => { if (!e.currentTarget.value) began = spent = 0; else began ||= performance.now(); p.lit(!early()); }} />;
 };
@@ -329,6 +334,7 @@ const AskCard = (p: { item: Card; ev: Ev<"ask"> }) => {
   const submit = () => {
     const text = ans?.value.trim() ?? "";
     if (!text) { ans?.focus(); return; }
+    handOn(p.item.id);
     putItem(p.item.id, "card", (c) => { c.state = "replied"; c.answer = text; });
     resetAssistant();
     personAnswered();
@@ -399,7 +405,7 @@ export const ApprovalCard = (p: { item: Card }) => (
 
 /** Files changed outside mentat since the message being edited: what should happen to them? */
 export const EditConfirm = (p: { item: Extract<Item, { k: "confirm" }> }) => {
-  const choose = (code: EditCode) => { drop(p.item.id); submitEdit(code); };
+  const choose = (code: EditCode) => { handOn(p.item.id); drop(p.item.id); submitEdit(code); };
   return (
     <div class="card edit-card" ref={(e) => { itemEl.set(p.item.id, e); }}>
       <div class="card-head">{p.item.ev.keep_only ? "Files can't be rolled back" : "Roll back files too?"}</div>
@@ -408,7 +414,7 @@ export const EditConfirm = (p: { item: Extract<Item, { k: "confirm" }> }) => {
         <Show when={!p.item.cancelled} fallback={<Cancelled />}>
           <Show when={!p.item.ev.keep_only}><button class="primary" data-tip="Saved first, can be undone" onClick={() => choose("rollback")}>Roll back</button></Show>
           <button class="outline" data-tip="Rewind the chat only" onClick={() => choose("keep")}>Keep files</button>
-          <IconButton kind="outline" name="Cancel" icon="close" onPress={() => cancelEdit()} />
+          <IconButton kind="outline" name="Cancel" icon="close" onPress={() => { handOn(p.item.id); cancelEdit(); }} />
         </Show>
       </div>
     </div>
