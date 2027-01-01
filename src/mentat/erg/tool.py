@@ -14,7 +14,7 @@ LIKE = '{"chart": "why", "y": "yield_pct"}'
 SCHEMA = {"type": "function", "function": {
     "name": "chart",
     "description": "Answer a question about a data file (csv, tsv, parquet or jmp) with tested statistics: why a measurement goes bad and which machine, step or "
-                   "other column is behind it, what is related to it, whether groups differ, how it moves over time. It answers with sentences and a table, "
+                   "other column is behind it, what is related to it, whether groups differ, how it moves over time, whether a process is in control (SPC). It answers with sentences and a table, "
                    "not a picture. Use it instead of pandas, awk or a script of your own. Call it with only the path first: it lists the columns and says how to ask.",
     "parameters": {"type": "object", "properties": {
         "path": {"type": "string", "description": "the data file"},
@@ -76,7 +76,8 @@ def entry(args: dict, result: str) -> dict | None:
         return None
     asked = json.dumps(args).replace("\\", "")
     return {"kind": "chart", "what": str(args.get("path", "")), "status": "ok", "detail": said.split("\n")[0][:200], "lines": said,
-            "why": '"why"' in asked and '"where"' not in asked}  # the search over the whole file
+            "why": '"why"' in asked and '"where"' not in asked,  # the search over the whole file
+            "control": bool(re.search(r'"chart":\s*"control"', asked))}
 
 
 def described(what: str | dict | None) -> dict | None:

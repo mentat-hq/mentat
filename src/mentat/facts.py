@@ -30,7 +30,7 @@ from .cmdrules import GIT
 from .replytext import sentences, split_keep
 
 FILES_SHOWN = 8
-CHARTS_SHOWN = 2  # answers about data: the search's newest one and the newest other, those before them were steps on the way
+CHARTS_SHOWN = 2  # answers about data: the newest search and the newest control chart, else the newest other: those before them were steps on the way
 OWN_P = "only the p values of the chart tool count"
 SHORT = 3  # words of a reply that is the answer itself ("press P2"), so it stands above the data behind it
 _CHANCE = r"\**\s*(?:0?[.,]\d+|[01](?:[.,]0+)?)\b(?![.,]\d)\**(?!\s*(?:%|°|[µnmc]?m\b|[kM]?Pa\b|m?bar\b|psi\b|k?N\b))"  # from 0 to 1 and no pressure
@@ -261,11 +261,11 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
 
 def answers(actions: list[dict]) -> tuple[list[str], bool]:
     """The chart tool's answers that the person gets to read, and whether the search over the whole file is one."""
-    said = {a["lines"]: a.get("why") for a in reversed(actions) if a.get("kind") == "chart" and a.get("lines")}   # the newest first
-    charts = sorted(said, key=lambda x: not said[x])   # the search's answer before a look at one group
-    if any(said.values()):
-        charts = charts[:1] + [x for x in charts if not said[x]]
-    return charts[:CHARTS_SHOWN], any(said.values())
+    said = {a["lines"]: a for a in reversed(actions) if a.get("kind") == "chart" and a.get("lines")}   # the newest first
+    first = [next((x for x in said if said[x].get(kind)), None) for kind in ("control", "why")]   # both are made because of the question; a look at one group comes after them
+    asked = sorted((x for x in first if x), key=lambda x: actions.index(said[x]))
+    rest = sorted((x for x in said if not said[x].get("why") and x not in asked), key=lambda x: not said[x].get("control"))   # an earlier control chart, then the newest
+    return [*asked, *rest][:CHARTS_SHOWN], bool(first[1])
 
 
 def _backed(kind: str, git: dict) -> bool:

@@ -465,3 +465,28 @@ def test_no_retry_worker_when_the_deadline_is_near(tmp_path, monkeypatch):
     orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_Dirty, chat_fn=_dispatch_chat)
     out = orch.run("change x to 2")
     assert len(briefs) == 1 and "kept giving the same result" in out
+
+
+def test_only_a_chat_about_data_gets_other_words_for_the_notes(tmp_path):
+    from mentat import orchestrator as o
+    sent = []
+
+    def chat(model, messages, tools, **_):
+        sent.append((messages, tools))
+        return {"message": {"content": "Hello."}}
+
+    def asked(*texts):
+        orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=chat)
+        rules = orch.messages[0]["content"]
+        for text in texts:
+            orch.submit(text)
+        messages, tools = sent[-1]
+        notes = next(t for t in tools if t["function"]["name"] == "dispatch_worker")["function"]["parameters"]["properties"]["notes"]["description"]
+        return messages[0]["content"] == rules and tools is o.ORCHESTRATOR_TOOLS, "word for word. Add" in messages[0]["content"] and notes == o.DATA_WORDS[1][1]
+    usual, data = (True, False), (False, True)
+    assert asked("hello") == asked("what does the chart tab do?") == usual  # byte for byte as before
+    assert asked("is this in control? see lots.csv") == asked("what is in lots.csv?", "and the xbar r?") == data
+    (tmp_path / "lots.csv").write_text("a,b\n1,2\n")
+    assert asked("hello") == usual and asked("xbar r by tool?") == asked("xbar r by tool?", "and by shift?") == data
+    assert not o.about_data([{"role": "user", "content": "faster\n\n(Live worker status, added by mentat: reads lots.csv)"}], tmp_path)
+    assert all(old in o.ORCHESTRATOR_SYSTEM + str(o.ORCHESTRATOR_TOOLS) for old, _ in o.DATA_WORDS)

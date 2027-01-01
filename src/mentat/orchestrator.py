@@ -30,6 +30,7 @@ from . import prtext as pr_mod
 from . import worktree as worktree_mod
 from . import badcalls, churn, ctxguard, guards, llm, rewind, sietch, skipped, sources, typedanswer
 from .checks import deadline_low
+from .erg import tool as chart_tool
 from .toolfmt import CALL_TAGS, _bad_tool_call
 from .workspace import diff_from_undo
 
@@ -398,6 +399,31 @@ ORCHESTRATOR_TOOLS = [
         },
     },
 ]
+
+
+# Where the chat is about data, the conductor's notes don't explain the request: Qwen passed "xbar r by tool" on as "mean of column r". Other chats keep the
+# words above, since these were tried only on data (bench/ladder/control-charts.py, Jan 1 2027).
+DATA_WORDS = (
+    ("Pass short notes (target files, constraints) and a 3-6 word title",
+     'Its notes hold only what the request doesn\'t say and you know from the chat (target files, constraints, what "it" refers to), else "". Never put the request in other words or '
+     "explain its terms: the worker reads it word for word. Add a 3-6 word title"),
+    ("Optional brief notes: target files, constraints, or plan", 'Target files or constraints that the request doesn\'t state; "" if none'))
+_CHARTS = re.compile(r"\b(?:charts?|x-?bar|i-?mr|spc|control limits?)\b", re.I)
+
+
+def about_data(messages: list[dict], root: Path) -> bool:
+    """The person names a data file in this chat, or asks for a chart in a folder that has one. mentat's own status below a message doesn't count."""
+    said = [str(m.get("content") or "").split("\n\n(Live worker status, added by mentat:")[0] for m in messages if m.get("role") == "user"]
+    return any(map(chart_tool.NAMED.search, said)) or any(map(_CHARTS.search, said)) and chart_tool.wanted(root, "")
+
+
+def for_data(messages: list[dict]) -> tuple[list[dict], list[dict]]:
+    """The conductor's rules and tools for a chat about data."""
+    (rule, new_rule), (notes, new_notes) = DATA_WORDS
+    tools = copy.deepcopy(ORCHESTRATOR_TOOLS)
+    about = next(t for t in tools if t["function"]["name"] == "dispatch_worker")["function"]["parameters"]["properties"]["notes"]
+    about["description"] = about["description"].replace(notes, new_notes)
+    return [{**messages[0], "content": messages[0]["content"].replace(rule, new_rule, 1)}, *messages[1:]], tools
 
 
 class Orchestrator:
@@ -957,9 +983,11 @@ class Orchestrator:
         more = {"stopped": gone.is_set, "beside": self.active_worker is not None, "think_off": think_off,
                 "piece": piece} if self._chat_fn is _default_chat else {}
 
+        told, tools = for_data(messages) if about_data(messages, self.root) else (messages, ORCHESTRATOR_TOOLS)
+
         def call() -> None:
             try:
-                box["resp"] = self._chat_fn(self.front_model, messages, ORCHESTRATOR_TOOLS, **more)
+                box["resp"] = self._chat_fn(self.front_model, told, tools, **more)
             except Exception as e:  # noqa: BLE001 - re-raised on the caller's thread
                 box["err"] = e
 

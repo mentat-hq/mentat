@@ -78,12 +78,12 @@ def test_times_and_too_many_points(ask, monkeypatch):
         ask("t,v", rows)
 
 
-def test_what_fits_and_that_a_model_does_not_read_of_it():
+def test_what_fits_and_that_a_model_reads_of_it():
     cols = {k: Column(kind, True, 5, 0, "", "", None) for k, kind in (("lot", "category"), ("n", "number"), ("at", "time"), ("nm", "number"))}
     d = {"chart": "control", "x": "at", "y": "nm"}
     assert not spec.problem(d, cols) and not spec.problem(d | {"x": "n"}, cols) and not spec.problem(d | {"per": "day", "group": "lot"}, cols)
     assert "puts the points in order" in spec.problem(d | {"x": "lot"}, cols) and 'needs "x"' in spec.problem({"chart": "control", "y": "nm"}, cols)
-    assert "control" not in spec.PAGE and "control" not in spec.problem({"chart": "pie"}, cols)
+    assert "control" in spec.PAGE and "control" in spec.problem({"chart": "pie"}, cols)
 
 
 FILE = {"mentat": 2, "id": "abcdefghij", "version": 1, "name": "Steady", "tables": {"w": {"from": {"file": "w.csv"}, "expect": {"t": {"kind": "number"}, "v": {"kind": "number"}}}},
