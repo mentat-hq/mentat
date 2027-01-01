@@ -1,4 +1,4 @@
-// The recipe step {"mouse": "#a", "times": 2} or {"mouse": "#a", "to": "#b"}, for both runners: a real mouse, from the
+// The recipe step {"mouse": "#a", "times": 2} or {"mouse": "#a", "to": "#b"}: a real mouse, from the
 // middle of one box to the middle of another. With "hold": true the button stays down there; {"mouse": "#c", "held": true} goes on from it. Selecting text needs it: element.click() selects nothing.
 // Don't start a drag on text that is already selected: that moves the text, and a headless VS Code crashes on it.
 export async function mouseStep(cdp, from, to, { times = 1, hold = false, held = false } = {}) {

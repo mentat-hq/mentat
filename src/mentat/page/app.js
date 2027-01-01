@@ -4188,6 +4188,7 @@
     };
     const end2 = (drop3) => {
       const all2 = c;
+      if (all2 && pressed && o.root.hasPointerCapture(pressed.id)) o.root.releasePointerCapture(pressed.id);
       pressed = null;
       c = null;
       if (!all2) return;
@@ -4227,7 +4228,9 @@
       o.over(e.clientX, e.clientY);
     };
     const up = (e) => {
-      if (e.pointerId === pressed?.id) end2(true);
+      if (e.pointerId !== pressed?.id) return;
+      if (c) o.over(e.clientX, e.clientY);
+      end2(true);
     };
     const lost = (e) => {
       if (e.pointerId === pressed?.id) end2(false);
@@ -13590,7 +13593,7 @@
       up: 0
     });
     const [carried, setCarried] = createSignal2(null), [onto, setOnto] = createSignal2(null), [trial, setTrial] = createSignal2(null);
-    let root5, stage, turn5 = 0, lineTimer = 0, slowTimer = 0, leaving = false, trying = null, tryTimer = 0, asking2 = null, drag;
+    let root5, stage, turn5 = 0, lineTimer = 0, slowTimer = 0, leaving = false, counting = false, owed2 = false, trying = null, tryTimer = 0, asking2 = null, drag;
     const flights = /* @__PURE__ */ new Map();
     const all2 = createMemo2(() => file()?.columns ?? []), look2 = createMemo2(() => trial()?.s ?? s()), answer = createMemo2(() => trial()?.its ?? now4()), bare = createMemo2(() => empty(look2()));
     const kinds = createMemo2(() => bare() ? file()?.kinds : answer().kinds), kind = createMemo2(() => bare() ? null : answer().kind ?? (answer().kinds ? null : look2().kind));
@@ -13687,10 +13690,15 @@
       for (const old2 of [...kept3.seen.keys()].slice(0, -20)) kept3.seen.delete(old2);
       return next2;
     }
-    async function numbers3(begin2 = false) {
-      const mine = ++turn5, want2 = untrack(s), had = kept3.seen.get(asked4(want2));
+    const seenThrough = (want2) => {
+      setTrial((t) => t?.s === want2 ? null : t);
+    };
+    async function numbers3() {
+      const mine = ++turn5, want2 = untrack(s), had = kept3.seen.get(asked4(want2)), begin2 = same(want2, start2) && !untrack(now4).kinds;
+      counting = owed2 = false;
       if (empty(want2) || had) {
         wait2(false);
+        seenThrough(want2);
         if (had) {
           setNow3(had);
           kept3.of = asked4(want2);
@@ -13700,10 +13708,13 @@
         return;
       }
       wait2(true);
+      counting = true;
       const got2 = await request(want2);
       if (mine !== turn5 || got2.dropped) return;
-      wait2(false);
-      setNow3(keep3(want2, begin2 && same(want2, start2) && !got2.why && untrack(now4).title ? {
+      counting = owed2 = false;
+      if (!trying) wait2(false);
+      seenThrough(want2);
+      setNow3(keep3(want2, begin2 && !got2.why && untrack(now4).title ? {
         ...got2,
         ...untrack(now4)
       } : got2));
@@ -13792,10 +13803,14 @@
         setNow3(had);
         kept3.of = asked4(next2);
       }
+      leaving = false;
       setS(next2);
       setAimed(null);
       setMenu(false);
-      setTrial(null);
+      setTrial((t) => by && t && !had ? {
+        s: next2,
+        its: t.its
+      } : null);
       setCarried(null);
       tell3("");
       flush();
@@ -13831,6 +13846,7 @@
     }
     function begin(name2) {
       for (const end2 of [...flights.values()]) end2();
+      leaving = false;
       setAimed(null);
       setMenu(false);
       setOver(null);
@@ -13852,7 +13868,7 @@
       const want2 = q && !c.no[q] && st.at[q] !== c.name ? put(st, untrack(all2), c.name, q) : null;
       clearTimeout(tryTimer);
       trying = want2;
-      wait2(false);
+      if (!counting) wait2(false);
       setOnto(q);
       flush();
       tryTimer = window.setTimeout(() => void preview(want2), want2 ? LOOK : GONE);
@@ -13867,8 +13883,11 @@
           s: want2,
           its: had
         } : null);
+        if (owed2 && !want2) void numbers3();
         return;
       }
+      owed2 ||= counting;
+      counting = false;
       wait2(true);
       tryTimer = window.setTimeout(() => show5(null), SLOW);
       const got2 = await request(want2);
@@ -13886,7 +13905,7 @@
       const q = untrack(onto), st = untrack(s), no = q ? untrack(carried)?.no[q] : void 0;
       clearTimeout(tryTimer);
       trying = null;
-      wait2(false);
+      if (!counting) wait2(false);
       setOnto(null);
       if (drop3 && q && !no && st.at[q] !== c.name) {
         commit(put(st, untrack(all2), c.name, q), false, c);
@@ -13904,7 +13923,7 @@
         tell3(`${c.name}: ${no}`);
         flush();
       }
-      if (kept3.of !== asked4(st)) void numbers3();
+      if (owed2) void numbers3();
     }
     const undo = () => {
       const last2 = untrack(past2).at(-1);
@@ -14070,7 +14089,7 @@
         store();
         flush();
       });
-      if (!untrack(now4).kinds || kept3.of !== asked4(untrack(s))) void numbers3(true);
+      if (!untrack(now4).kinds || kept3.of !== asked4(untrack(s))) void numbers3();
       aside = () => {
         store();
         leave3();

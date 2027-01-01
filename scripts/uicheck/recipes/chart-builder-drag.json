@@ -294,7 +294,10 @@
    "hold": true
   },
   {
-   "assert": "__hot() === 'y' && __say('group') === 'group needs text' && !document.querySelector('.cb-start').checkVisibility()",
+   "wait": "getComputedStyle(document.querySelector('.cb-start')).visibility === 'hidden'"
+  },
+  {
+   "assert": "__hot() === 'y' && __say('group') === 'group needs text' && !document.querySelector('.cb-start').checkVisibility({ visibilityProperty: true, opacityProperty: true })",
    "msg": "the plot of an empty chart sends a number to y"
   },
   {

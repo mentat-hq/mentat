@@ -23,6 +23,7 @@ export function carrier(o: { root: HTMLElement; source: (on: Element) => Source 
   const step = (): void => { follow(); if (c && performance.now() - began < LEAVE) requestAnimationFrame(step); };
   const end = (drop: boolean): void => {
     const all = c;
+    if (all && pressed && o.root.hasPointerCapture(pressed.id)) o.root.releasePointerCapture(pressed.id);
     pressed = null; c = null;
     if (!all) return;
     document.body.classList.remove("cb-carry");
@@ -50,7 +51,7 @@ export function carrier(o: { root: HTMLElement; source: (on: Element) => Source 
     follow();
     o.over(e.clientX, e.clientY);
   };
-  const up = (e: PointerEvent): void => { if (e.pointerId === pressed?.id) end(true); };
+  const up = (e: PointerEvent): void => { if (e.pointerId !== pressed?.id) return; if (c) o.over(e.clientX, e.clientY); end(true); };
   const lost = (e: PointerEvent): void => { if (e.pointerId === pressed?.id) end(false); };
   const cancel = (): void => end(false);
   const click = (e: MouseEvent): void => { if (!was) return; was = false; e.preventDefault(); e.stopImmediatePropagation(); };

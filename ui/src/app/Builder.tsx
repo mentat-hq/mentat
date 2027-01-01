@@ -46,7 +46,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   const [over, setOver] = createSignal<Kind | null>(null), [row, setRow] = createSignal(""), [flying, setFlying] = createSignal<readonly string[]>([]), [spot, setSpot] = createSignal({ x: 0, y: 0 }), [size, setSize] = createSignal({ w: 0, h: 0, up: 0 });
   // While a column is carried: which, the place it is over, and the chart that it would make there. That one is only looked at, `s` and `now` stay.
   const [carried, setCarried] = createSignal<Column | null>(null), [onto, setOnto] = createSignal<Place | null>(null), [trial, setTrial] = createSignal<{ s: State; its: Built } | null>(null);
-  let root: HTMLDivElement | undefined, stage: HTMLDivElement | undefined, turn = 0, lineTimer = 0, slowTimer = 0, leaving = false, trying: State | null = null, tryTimer = 0, asking: { key: string; got: Promise<Built> } | null = null, drag: ReturnType<typeof carrier> | undefined;
+  let root: HTMLDivElement | undefined, stage: HTMLDivElement | undefined, turn = 0, lineTimer = 0, slowTimer = 0, leaving = false, counting = false, owed = false, trying: State | null = null, tryTimer = 0, asking: { key: string; got: Promise<Built> } | null = null, drag: ReturnType<typeof carrier> | undefined;
   const flights = new Map<string, () => void>();
 
   const all = createMemo(() => file()?.columns ?? []), look = createMemo(() => trial()?.s ?? s()), answer = createMemo(() => trial()?.its ?? now()), bare = createMemo(() => empty(look()));
@@ -84,15 +84,20 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     kept.seen.set(asked(want), next); for (const old of [...kept.seen.keys()].slice(0, -20)) kept.seen.delete(old);
     return next;
   }
-  async function numbers(begin = false): Promise<void> {
-    const mine = ++turn, want = untrack(s), had = kept.seen.get(asked(want));
-    if (empty(want) || had) { wait(false); if (had) { setNow(had); kept.of = asked(want); } store(); flush(); return; }
-    wait(true);
+  /** What was let go before its numbers came leaves the look before it standing until now. */
+  const seenThrough = (want: State): void => { setTrial((t) => (t?.s === want ? null : t)); };
+  /** counting: its question is on its way. owed: the one for a look pushed it aside, so it is asked again after that. */
+  async function numbers(): Promise<void> {
+    const mine = ++turn, want = untrack(s), had = kept.seen.get(asked(want)), begin = same(want, start) && !untrack(now).kinds;
+    counting = owed = false;
+    if (empty(want) || had) { wait(false); seenThrough(want); if (had) { setNow(had); kept.of = asked(want); } store(); flush(); return; }
+    wait(true); counting = true;
     const got = await request(want);
     if (mine !== turn || got.dropped) return;
-    wait(false);
+    counting = owed = false; if (!trying) wait(false);
+    seenThrough(want);
     // At first the chart that is on the screen stays as it is: only what else would fit is new.
-    setNow(keep(want, begin && same(want, start) && !got.why && untrack(now).title ? { ...got, ...untrack(now) } : got));
+    setNow(keep(want, begin && !got.why && untrack(now).title ? { ...got, ...untrack(now) } : got));
     kept.of = asked(want); store(); flush();
     if (leaving) back();
   }
@@ -140,7 +145,8 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     if (!back) setPast((x) => [...x, was]);
     const had = kept.seen.get(asked(next));  // in the same step, so that the picture never turns back on its way
     if (had) { setNow(had); kept.of = asked(next); }
-    setS(next); setAimed(null); setMenu(false); setTrial(null); setCarried(null); tell(""); flush();
+    leaving = false;
+    setS(next); setAimed(null); setMenu(false); setTrial((t) => (by && t && !had ? { s: next, its: t.its } : null)); setCarried(null); tell(""); flush();
     if (calm()) by?.e.remove();
     else {
       const turned = (q?: Place): number => (q === "y" ? -90 : 0);
@@ -165,6 +171,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   }
   function begin(name: string): void {
     for (const end of [...flights.values()]) end();
+    leaving = false;  // who takes up a column wants to stay
     setAimed(null); setMenu(false); setOver(null); tell(""); setCarried(untrack(all).find((c) => c.name === name) ?? null); flush();
   }
   const under = (x: number, y: number): Place | undefined => (["y", "x", "group"] as const).find((q) => { const r = root?.querySelector(`.cb-zone.${q}`)?.getBoundingClientRect(); return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
@@ -172,13 +179,13 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     const c = untrack(carried), st = untrack(s), at = under(x, y), q = c && at ? route(st, c, at) : null;
     if (!c || q === untrack(onto)) return;
     const want = q && !c.no[q] && st.at[q] !== c.name ? put(st, untrack(all), c.name, q) : null;
-    clearTimeout(tryTimer); trying = want; wait(false); setOnto(q); flush();
+    clearTimeout(tryTimer); trying = want; if (!counting) wait(false); setOnto(q); flush();
     tryTimer = window.setTimeout(() => void preview(want), want ? LOOK : GONE);
   }
   async function preview(want: State | null): Promise<void> {
     const show = (to: ReturnType<typeof trial>): void => { setTrial(to); flush(); }, had = want && kept.seen.get(asked(want));
-    if (!want || had) { show(want && had ? { s: want, its: had } : null); return; }
-    wait(true);
+    if (!want || had) { show(want && had ? { s: want, its: had } : null); if (owed && !want) void numbers(); return; }
+    owed ||= counting; counting = false; wait(true);
     tryTimer = window.setTimeout(() => show(null), SLOW);  // the look at the place before this one is over by then
     const got = await request(want);
     if (got.dropped) return;
@@ -188,13 +195,13 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   }
   function letGo(c: Carried, drop: boolean): void {
     const q = untrack(onto), st = untrack(s), no = q ? untrack(carried)?.no[q] : undefined;
-    clearTimeout(tryTimer); trying = null; wait(false); setOnto(null);
+    clearTimeout(tryTimer); trying = null; if (!counting) wait(false); setOnto(null);
     if (drop && q && !no && st.at[q] !== c.name) { commit(put(st, untrack(all), c.name, q), false, c); appear(); return; }
     setTrial(null); setCarried(null); flush();
     if (calm()) c.e.remove(); else fly(c.name, c.at, c.home, c.tilt, c.turn, !c.chip, c.e);
     flush(); appear();
     if (drop && no) { tell(`${c.name}: ${no}`); flush(); }
-    if (kept.of !== asked(st)) void numbers();  // a look may have pushed them aside
+    if (owed) void numbers();
   }
 
   const undo = (): void => { const last = untrack(past).at(-1); if (!last) return; setPast((x) => x.slice(0, -1)); commit(last, true); };
@@ -261,7 +268,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     if (stage) fit.observe(stage);
     root?.focus({ preventScroll: true });
     if (!untrack(file)) void ask<Columns>({ type: "chart_file", path: chart.path }).then((got) => { if (got.why) tell(got.why); else setFile(got); store(); flush(); });
-    if (!untrack(now).kinds || kept.of !== asked(untrack(s))) void numbers(true);
+    if (!untrack(now).kinds || kept.of !== asked(untrack(s))) void numbers();
     aside = () => { store(); leave(); };
     return () => {
       aside = () => undefined;
