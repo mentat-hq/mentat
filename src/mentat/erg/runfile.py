@@ -3,8 +3,8 @@ Without a file, or with a folder, it lists the analyses there. `--last` shows th
 
 Who signs in stands in databases.json beside the copies of the data, one entry for each database, once it worked: the user, the role and so on, where
 the key file is, and what the person accepted about a SQL Server. Never a password, and never in the mentat file. Until then nobody is signed in to a server
-just because a file names it. For a SQL Server only the person can say yes, in a terminal, and no command that mentat runs signs in to one: Windows signs in to
-whatever address it is given."""
+just because a file names it. Only the person can say yes, in a terminal. A command that mentat runs never signs in to a SQL Server, as Windows signs in to
+whatever address it is given, and to Snowflake only as the person already does, for that database alone."""
 from __future__ import annotations
 
 import contextlib
@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import asdict, fields, replace
 from pathlib import Path
 
-from . import analysis, data, duck, fetched, keep, record, run, snowflake, sqlfetch, sqlserver, sqltls, winsql
+from . import analysis, data, duck, fetched, keep, record, run, snowdriver, snowflake, sqlfetch, sqlserver, sqltls, winsql
 from .address import SNOWFLAKE, SQLSERVER, Address
 from .readonly import ReadError
 from .winsql import clean
@@ -32,8 +32,10 @@ class Unknown(Exception):
 
 
 ASKED = ("user", "role", "warehouse", "schema", "company", "key_file")  # of a Login, and the options of the command
+WHO = ("user", "role", "company", "key_file")  # of those, what says who signs in
 OPTIONS = (*ASKED, "windows")
 KEPT = {SNOWFLAKE: ASKED, SQLSERVER: ("user", "account", "unproven", "certificate")}  # in databases.json
+_YOURSELF = "Run this yourself, in a terminal outside mentat."
 
 
 def _kept() -> dict[str, dict]:
@@ -99,6 +101,7 @@ class SignIns:
         self.typed: dict[str, tuple[str, str]] = {}  # for a key file: its password, and the name for it in the store
         self.asks: dict[str, list[str]] = {}
         self.read: dict[str, dict] = {}  # for the record: who signs in to each database, and how
+        self.commanded = bool(os.environ.get("MENTAT_RUNS_THIS"))  # by mentat, not typed by the person
         self.now = self.paged = ""  # the database that is asked, and the one whose page was opened
         for n, t in f["tables"].items():
             if "database" in t["from"]:
@@ -133,6 +136,11 @@ class SignIns:
 
     def _snowflake(self, address: Address) -> snowflake.Login:
         kept, given = self.kept, {k: v for k, v in self.given.items() if k in ASKED and (v or k != "user")}  # an empty --user is none
+        if self.commanded:
+            if address.name not in kept:
+                raise ReadError(f"A command that mentat runs can use {address.name} only after you signed in there yourself, and only outside the sandbox. {_YOURSELF}")
+            if any((given.get(k) or "") != (kept[address.name].get(k) or "") for k in WHO if k in given):
+                raise ReadError(f"Only you can change who signs in to {address.name}. {_YOURSELF}")
         if address.name not in kept and "user" not in given:
             if self.may_ask and ("key_file" in given or "company" in given):
                 given["user"] = self._name(address)
@@ -154,6 +162,16 @@ class SignIns:
             login = self._opened(login)
         return login
 
+    def asking(self, address: Address, named: set[str]) -> None:
+        """`named`: the databases in the query's own words. The person's yes was for this one, and for others of the account that the same sign-in is kept for."""
+        if not self.commanded or not (me := self.kept.get(address.name)):
+            return
+        account, who = address.name.rpartition("/")[0], [me.get(k) for k in WHO]
+        known = {snowdriver.spelled(name.rpartition("/")[2]) for name, login in self.kept.items() if name.rpartition("/")[0] == account and [login.get(k) for k in WHO] == who}
+        if others := sorted(named - known - {snowdriver.spelled(address.database)}):
+            raise ReadError(f"The query names {clean(others[0])}, which could be another database. A command that mentat runs reads only databases where you signed in yourself, as the same user and role. "
+                            f"{_YOURSELF} If it is a schema, write a table as SCHEMA.TABLE and a column with the table's short name.")
+
     def _opened(self, login: snowflake.Login) -> snowflake.Login:
         """With the password of its key file, if that has one: from a variable, else from the password store, else typed."""
         try:
@@ -165,8 +183,8 @@ class SignIns:
         if self.phrases:
             (name, phrase), *_ = self.phrases
             self.say(f"Taking the password of {login.key_file} from {name}")
-        elif os.environ.get("MENTAT_RUNS_THIS"):
-            raise ReadError(f"The key file {login.key_file} has a password. Run this yourself, in a terminal outside mentat. No command that mentat runs can open it.")
+        elif self.commanded:
+            raise ReadError(f"The key file {login.key_file} has a password. {_YOURSELF} No command that mentat runs can open it.")
         elif phrase := keep.find(_key_secret(key)) or "":
             self.say(f"Taking the password of {login.key_file} from the password store")
         elif self.may_ask:
@@ -177,8 +195,8 @@ class SignIns:
         return replace(login, key_password=phrase)
 
     def _sqlserver(self, address: Address) -> sqlfetch.Login:
-        if os.environ.get("MENTAT_RUNS_THIS"):
-            raise ReadError(f"Run this yourself, in a terminal outside mentat. No command that mentat runs can sign in to {address.server}.")
+        if self.commanded:
+            raise ReadError(f"{_YOURSELF} No command that mentat runs can sign in to {address.server}.")
         before, windows = self.kept.get(address.name, {}), self.given.get("windows")
         if user := self.given.get("user") or not windows and before.get("user"):
             return sqlfetch.Login(user, certificate=before.get("certificate", ""), password=keep.find(_secret(address, user)) or "")
@@ -238,8 +256,10 @@ class SignIns:
         self.read[address.name] = _told(address, login) | {"connected": True}
 
     def signed(self, address: Address, login: fetched.Login) -> None:
-        """It worked, so it is kept."""
+        """It worked, so it is kept, unless a command that mentat ran said something else this time."""
         self.read[address.name] = _told(address, login) | {"connected": True}
+        if self.commanded:
+            return
         _keep(address.name, login)
         if isinstance(login, snowflake.Login):
             phrase, name = self.typed.pop(login.key_file, ("", ""))
@@ -266,7 +286,7 @@ class SignIns:
         """Nothing for the page in the browser, else the user and the key file that were typed."""
         said = self._typed(f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\nIf you trust {address.server}, sign in there in the browser? [y/N]\n"
                            + _quiet("Or type k for a user name and a key file, without single sign-on.")).lower()
-        if said in ("k", "key") and not os.environ.get("MENTAT_RUNS_THIS"):  # only the person names a key file
+        if said in ("k", "key"):
             return {"user": self._name(address), "key_file": self._key_file(address)}
         if said not in ("y", "yes"):
             self.no[address.name] = ReadError(f"Nobody signed in to {address.name}, because you didn't say yes.")
@@ -439,7 +459,7 @@ def command(args) -> int:
             print("--last shows the newest run as it was, so it goes with no other option.", file=sys.stderr)
             return 2
         return last(folder)
-    line, asks = Line(sys.stderr), sys.stdin.isatty() and sys.stderr.isatty()
+    line, asks = Line(sys.stderr), sys.stdin.isatty() and sys.stderr.isatty() and not os.environ.get("MENTAT_RUNS_THIS")  # a command can bring a terminal of its own
     given = {k: v for k in OPTIONS if (v := getattr(args, k)) is not None}
     if given.get("key_file"):
         given["key_file"] = _full(given["key_file"])
@@ -460,7 +480,7 @@ def command(args) -> int:
         print(e, file=sys.stderr)
         return 2
     out, why, ran = None, "", True
-    ways = fetched.Ways(who.sign_in, page if asks else None, line.show, args.again, who.signed, who.accept, who.connected)
+    ways = fetched.Ways(who.sign_in, page if asks else None, line.show, args.again, who.signed, who.accept, who.connected, who.asking)
     try:
         out = run.Run(path.absolute().parent, say=line.say, ways=ways).go(f, inputs, args.chart or None, picture=sys.stdout.isatty())
     except (Unknown, analysis.Bad, duck.DataError, ReadError, OSError) as e:

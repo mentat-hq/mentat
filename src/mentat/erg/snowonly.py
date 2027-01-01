@@ -149,6 +149,19 @@ def one(sql: str) -> tuple[str, list[tuple[int, int, str]]]:
     return sql, found
 
 
+def databases(sql: str, found: list[tuple[int, int, str]]) -> set[str]:
+    """Every name that could be a database: the first of three, as in FAB.PUBLIC.LOTS, or of two with .. between. It can also be the schema of a column, as in
+    PUBLIC.LOTS.NM. `sql` and `found` come from one(). Without quotes a name is in capitals, as Snowflake reads it."""
+    named, words = set(), [word for *_, word in found]
+    for i, word in enumerate(words):
+        if words[i:i + 3] == ["table", "(", "'"]:  # a table's name as a text
+            named.add(sql[slice(*found[i + 2][:2])])
+        elif re.match(r'[a-z_$"]', word) and words[i + 1:i + 2] == ["."] and (not i or words[i - 1] not in (".", ":")) and "." in words[i + 2:i + 4]:
+            name = sql[slice(*found[i][:2])]
+            named.add(name[1:-1].replace('""', '"') if name[0] == '"' else name.upper())
+    return named
+
+
 def bind(sql: str, inputs: Mapping | None = None) -> tuple[str, list[tuple[str, str]]]:
     """The query with a ? for each value, and the values in their order, each with its type and as text. The rules for inputs are those of SQL Server."""
     (sql, found), out, values, at = one(sql), [], [], 0

@@ -241,6 +241,11 @@ def named(name: str) -> str:
     return name if re.fullmatch(r'[A-Za-z_][\w$]*|"(?:[^"]|"")*"', name, re.ASCII) else quoted(name)
 
 
+def spelled(name: str) -> str:
+    """The database that named() opens, as Snowflake spells it: in capitals, unless it goes there in quotes."""
+    return name.upper() if named(name) == name else name
+
+
 def parts(name: str) -> list[str]:
     """FAB."My.Schema".LOTS as three names, without their quotes."""
     return [p[1:-1].replace('""', '"') if p[0] == '"' else p for p in re.findall(r'"(?:[^"]|"")*"|[^.]+', name)]
