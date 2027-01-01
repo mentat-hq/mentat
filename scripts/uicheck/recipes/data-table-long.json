@@ -16,7 +16,8 @@
   "1440x900"
  ],
  "files": {
-  "long.csv": "a\n1\n"
+  "long.csv": "a\n1\n",
+  "note.txt": "x\n"
  },
  "steps": [
   {
@@ -101,6 +102,34 @@
    "timeout": 20000
   },
   {
+   "js": "window.__at = __first(); window.__x = __in().scrollLeft; __in().scrollTop += 5; mentatApp.Files.openFile('note.txt')"
+  },
+  {
+   "wait": "!!(!document.querySelector('.dt') && document.querySelector('#fileView .ed'))",
+   "timeout": 20000
+  },
+  {
+   "js": "mentatApp.Files.openFile('long.csv')"
+  },
+  {
+   "wait": "!!(__in() && __right())",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "Math.abs(__first() - __at) <= 1 && Math.abs(__in().scrollLeft - __x) < 2",
+   "msg": "another tab and back: the same place"
+  },
+  {
+   "js": "{ window.__drag = false; const b = document.querySelector('.dt-bar.down'), r = b.getBoundingClientRect(), t = b.querySelector('i').getBoundingClientRect(), e = (type, y) => b.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: r.x + 5, clientY: y })); b.setPointerCapture = () => {}; e('pointerdown', t.y + 5); let n = 0; const go = setInterval(() => { e('pointermove', t.y + 5 + ++n * 3 % 300); if (n > 90) { clearInterval(go); e('pointerup', 0); __drag = true; } }, 45); } 1"
+  },
+  {
+   "wait": "!!(__drag && __right())",
+   "timeout": 20000
+  },
+  {
    "js": "__press('Home', { ctrlKey: true })"
   },
   {
@@ -108,7 +137,7 @@
    "timeout": 20000
   },
   {
-   "assert": "__asked.length < 40 && __asked.every((m) => m.to - m.from <= 500 && m.columns.length <= 24)",
+   "assert": "__asked.length < 200 && __asked.every((m) => m.to - m.from <= 500 && m.columns.length <= 24)",
    "msg": "small questions, and few"
   }
  ]

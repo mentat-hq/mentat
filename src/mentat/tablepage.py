@@ -105,6 +105,8 @@ def _rows(agent, conductor, msg: dict) -> dict:
     first, last, columns = msg.get("from"), msg.get("to"), msg.get("columns")
     if type(first) is not int or type(last) is not int or not 0 <= first < last <= first + ROWS or not isinstance(columns, list) or not 0 < len(columns) <= COLUMNS:
         raise duck.DataError("These rows can't be read.")
+    if msg.get("was") != _stamp(path):
+        return {"changed": True}
     with _one:
         now = _look(path, agent.ws._data_copies())
         if msg.get("was") != now.stamp:

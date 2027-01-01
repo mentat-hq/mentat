@@ -33,7 +33,7 @@ export function DataTable(p: { path: string; name: string; fails: (why: string) 
   const [file, setFile] = createSignal(mine.file), [y, setY] = createSignal(mine.y), [x, setX] = createSignal(mine.x), [box, setBox] = createSignal({ w: 0, h: 0 });
   const [seat, setSeat] = createSignal(0), [news, setNews] = createSignal(0), [open, setOpen] = createSignal(false);  // seat: how far the box has gone, which is y unless the table is longer than a box can be. news: counts what was read
   const rows = (): number => file()?.rows ?? 0, heads = (): readonly Head[] => file()?.columns ?? [];
-  const spots = createMemo(() => lay(heads(), rows())), high = createMemo(() => heightOf(rows())), room = (): number => Math.max(0, box().h - spots().head - EDGE);
+  const spots = createMemo(() => lay(heads(), rows(), box().w)), high = createMemo(() => heightOf(rows())), room = (): number => Math.max(0, box().h - spots().head - EDGE);
   const first = createMemo(() => Math.max(0, Math.floor(y() / ROW) - NEAR)), last = createMemo(() => Math.min(rows(), Math.ceil((y() + room()) / ROW) + NEAR));
   const seen = createMemo(() => edges(spots(), x(), box().w)), from = (): number => seen()[0], to = (): number => seen()[1];
   const lines = createMemo(() => Array.from({ length: Math.max(0, last() - first()) }, (_, i) => first() + i)), across = createMemo(() => Array.from({ length: Math.max(0, to() - from()) }, (_, i) => from() + i));
@@ -49,14 +49,14 @@ export function DataTable(p: { path: string; name: string; fails: (why: string) 
     setSeat(top = area.scrollTop); setY(at); setX(area.scrollLeft); flush(); after();
   }
   function moved(): void {
-    if (!area) return;
+    if (gone || !area?.isConnected) return;  // a last one can come when it is off the page, where all is 0
     const next = scrolled(untrack(y), area.scrollTop - top, end(), untrack(rows) * ROW === untrack(high) ? area.scrollTop : undefined);
     setSeat(top = area.scrollTop); setY(next); setX(area.scrollLeft); flush(); after();
+    clearTimeout(still);
+    if (untrack(rows) * ROW > MOST) still = window.setTimeout(() => { if (!drag) go(untrack(y)); }, 150);  // leaves room to scroll on, both ways
   }
   function after(): void {
     mine.y = untrack(y); mine.x = untrack(x);
-    clearTimeout(still);
-    if (untrack(rows) * ROW > MOST) still = window.setTimeout(() => { if (area && !drag) go(untrack(y)); }, 150);  // leaves room to scroll on, both ways
     void read();
   }
 
@@ -85,7 +85,7 @@ export function DataTable(p: { path: string; name: string; fails: (why: string) 
       for (const [i, look] of looks(block, now.columns)) if (!mine.looks.has(i)) mine.looks.set(i, look);  // from the first rows that were seen, so that no number changes its form later
       mine.blocks.delete(want.key); mine.blocks.set(want.key, block);
       for (const old of [...mine.blocks.keys()].slice(0, -KEPT)) mine.blocks.delete(old);
-      setNews((n) => n + 1); flush();
+      setNews((n) => n + 1); flush(); tries = 0;
     }
     busy = false;
   }

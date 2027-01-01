@@ -300,7 +300,7 @@ function PathRow(p: { at: At }): JSX.Element {
   return <div class="fv-path"><span class="fv-title"><Show when={folders()}><span><bdi>{folders()} /</bdi></span></Show><b>{nameOf(p.at.path)}</b></span>
     <Show when={change(p.at)}>{(c) => <Stats added={c().added} removed={c().removed} />}</Show>
     <Show when={tabled() === p.at.path && sizeOf(short(p.at.path))}>{(size) => <span class="fv-many">{size()}</span>}</Show>
-    <Show when={body()?.chart && body()?.file && body()?.key === "file " + p.at.path}><span class="fv-turn" role="group" aria-label="How to show it">
+    <Show when={body()?.chart && (body()?.file || texts().has(p.at.path)) && body()?.key === "file " + p.at.path}><span class="fv-turn" role="group" aria-label="How to show it">
       <Button icon="table" tip="Table" on={tabled() !== ""} press={() => turnText(p.at.path, false)} />
       <Button icon="text" tip="Text" on={tabled() === ""} press={() => turnText(p.at.path, true)} /></span></Show>
     <Show when={body()?.chart && body()?.key === "file " + p.at.path}><Button icon="chart" tip="Chart this file" press={() => post({ type: "chart_show", chart: { path: short(p.at.path), what: {}, head: "New chart" } })} /></Show>

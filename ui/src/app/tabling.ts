@@ -13,10 +13,11 @@ export const gaps = (c: Pick<Head, "empty">, rows: number): string => { const p 
 
 /** wides: px of each column. at: where each begins behind the first, which stays in sight. */
 export interface Spots { wides: readonly number[]; at: readonly number[]; wide: number; stay: number; head: number }
-export function lay(heads: readonly Head[], rows: number): Spots {
-  const wides = heads.map((c) => {
+/** across: px of the view, of which the first column takes no more than a third. */
+export function lay(heads: readonly Head[], rows: number, across: number): Spots {
+  const wides = heads.map((c, i) => {
     const cell = Math.max(c.low.length, c.high.length, c.kind === "time" ? 10 : NARROW * Number(c.kind === "words" && !c.listed)), under = inside(c).length + (gaps(c, rows) ? gaps(c, rows).length + 2 : 0);
-    return Math.round(Math.min(WIDEST, Math.max(LEAST, PAD + SIGN + c.name.length * LETTER, PAD + cell * LETTER, PAD + under * SMALL)));
+    return Math.round(Math.min(i || !across ? WIDEST : Math.min(WIDEST, Math.max(LEAST, across / 3)), Math.max(LEAST, PAD + SIGN + c.name.length * LETTER, PAD + cell * LETTER, PAD + under * SMALL)));
   });
   const number = Math.max(52, 20 + rows.toLocaleString("en").length * LETTER), at = [0, 0];
   wides.slice(1).forEach((w, i) => at.push((at[i + 1] ?? 0) + w));
@@ -64,8 +65,12 @@ export const fetched = (want: Want, rows: readonly (readonly (string | null)[])[
 /** How a column's cells are written: the places behind the point, or the letters of a time. */
 export type Look = number;
 const places = (v: string): number => { const t = plain(v); return /e/i.test(t) ? 0 : t.split(".")[1]?.length ?? 0; };
-/** Without what a float can't hold: 0.30000000000000004 is 0.3. Whole numbers stay as they are, however long. */
-const plain = (v: string): string => (/^-?\d+$/.test(v) ? v : String(Number(Number(v).toPrecision(12))));
+/** Without what a float can't hold: 0.30000000000000004 is 0.3. What has more digits than one, and whole numbers, stay as they are. */
+const plain = (v: string): string => {
+  if (/^-?\d+$/.test(v) || v.replace(/e.*|^[-0.]+|\D/gi, "").length > 17) return v;
+  const all = String(Number(v)), short = String(Number(Number(v).toPrecision(15)));
+  return short.length < all.length - 3 ? short : all;
+};
 export function looks(b: Block, heads: readonly Head[]): [number, Look][] {
   return (b.rows[0] ?? []).flatMap((_, k): [number, Look][] => {
     const col = b.col + k, kind = heads[col]?.kind, some = b.rows.flatMap((r) => r[k] ?? []);

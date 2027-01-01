@@ -9444,10 +9444,10 @@
     const p = rows2 ? 100 * c.empty / rows2 : 0;
     return !p || c.empty === rows2 ? "" : `${p < 1 ? "<1" : p > 99 ? ">99" : Math.round(p)}% empty`;
   };
-  function lay(heads, rows2) {
-    const wides = heads.map((c) => {
+  function lay(heads, rows2, across2) {
+    const wides = heads.map((c, i) => {
       const cell = Math.max(c.low.length, c.high.length, c.kind === "time" ? 10 : NARROW * Number(c.kind === "words" && !c.listed)), under2 = inside(c).length + (gaps(c, rows2) ? gaps(c, rows2).length + 2 : 0);
-      return Math.round(Math.min(WIDEST, Math.max(LEAST2, PAD2 + SIGN + c.name.length * LETTER2, PAD2 + cell * LETTER2, PAD2 + under2 * SMALL)));
+      return Math.round(Math.min(i || !across2 ? WIDEST : Math.min(WIDEST, Math.max(LEAST2, across2 / 3)), Math.max(LEAST2, PAD2 + SIGN + c.name.length * LETTER2, PAD2 + cell * LETTER2, PAD2 + under2 * SMALL)));
     });
     const number = Math.max(52, 20 + rows2.toLocaleString("en").length * LETTER2), at5 = [0, 0];
     wides.slice(1).forEach((w, i) => at5.push((at5[i + 1] ?? 0) + w));
@@ -9485,7 +9485,11 @@
     const t = plain(v);
     return /e/i.test(t) ? 0 : t.split(".")[1]?.length ?? 0;
   };
-  var plain = (v) => /^-?\d+$/.test(v) ? v : String(Number(Number(v).toPrecision(12)));
+  var plain = (v) => {
+    if (/^-?\d+$/.test(v) || v.replace(/e.*|^[-0.]+|\D/gi, "").length > 17) return v;
+    const all2 = String(Number(v)), short3 = String(Number(Number(v).toPrecision(15)));
+    return short3.length < all2.length - 3 ? short3 : all2;
+  };
   function looks(b, heads) {
     return (b.rows[0] ?? []).flatMap((_, k) => {
       const col = b.col + k, kind = heads[col]?.kind, some2 = b.rows.flatMap((r) => r[k] ?? []);
@@ -9550,7 +9554,7 @@
     });
     const [seat, setSeat] = createSignal2(0), [news3, setNews] = createSignal2(0), [open4, setOpen] = createSignal2(false);
     const rows2 = () => file()?.rows ?? 0, heads = () => file()?.columns ?? [];
-    const spots2 = createMemo2(() => lay(heads(), rows2())), high5 = createMemo2(() => heightOf(rows2())), room3 = () => Math.max(0, box6().h - spots2().head - EDGE);
+    const spots2 = createMemo2(() => lay(heads(), rows2(), box6().w)), high5 = createMemo2(() => heightOf(rows2())), room3 = () => Math.max(0, box6().h - spots2().head - EDGE);
     const first5 = createMemo2(() => Math.max(0, Math.floor(y() / ROW3) - NEAR2)), last2 = createMemo2(() => Math.min(rows2(), Math.ceil((y() + room3()) / ROW3) + NEAR2));
     const seen4 = createMemo2(() => edges(spots2(), x(), box6().w)), from4 = () => seen4()[0], to = () => seen4()[1];
     const lines3 = createMemo2(() => Array.from({ length: Math.max(0, last2() - first5()) }, (_, i) => first5() + i)), across2 = createMemo2(() => Array.from({ length: Math.max(0, to() - from4()) }, (_, i) => from4() + i));
@@ -9568,21 +9572,21 @@
       after();
     }
     function moved6() {
-      if (!area2) return;
+      if (gone2 || !area2?.isConnected) return;
       const next2 = scrolled(untrack(y), area2.scrollTop - top3, end2(), untrack(rows2) * ROW3 === untrack(high5) ? area2.scrollTop : void 0);
       setSeat(top3 = area2.scrollTop);
       setY(next2);
       setX(area2.scrollLeft);
       flush();
       after();
+      clearTimeout(still2);
+      if (untrack(rows2) * ROW3 > MOST6) still2 = window.setTimeout(() => {
+        if (!drag) go2(untrack(y));
+      }, 150);
     }
     function after() {
       mine.y = untrack(y);
       mine.x = untrack(x);
-      clearTimeout(still2);
-      if (untrack(rows2) * ROW3 > MOST6) still2 = window.setTimeout(() => {
-        if (area2 && !drag) go2(untrack(y));
-      }, 150);
       void read2();
     }
     async function begin() {
@@ -9647,6 +9651,7 @@
         for (const old2 of [...mine.blocks.keys()].slice(0, -KEPT)) mine.blocks.delete(old2);
         setNews((n2) => n2 + 1);
         flush();
+        tries = 0;
       }
       busy2 = false;
     }
@@ -12098,7 +12103,7 @@
     }), _el$15);
     insert(_el$11, (() => {
       var _c$5 = memo(() => {
-        return !!(body()?.chart && body()?.file && body()?.key === "file " + p.at.path);
+        return !!(body()?.chart && (body()?.file || texts().has(p.at.path)) && body()?.key === "file " + p.at.path);
       });
       return () => {
         return _c$5() ? (() => {

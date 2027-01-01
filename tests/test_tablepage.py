@@ -59,9 +59,10 @@ def test_a_cell_that_counts_as_empty_says_what_the_file_has(ask):
 
 @pytest.mark.parametrize("name", ['a "b"', "x\n.shell touch hit\n", "x';\n.shell touch hit\n--", "\x03\n.shell touch hit", "file_row_number", "mentat row", "c1", "n", "raw0", "[a]*?"])
 def test_any_name_of_a_column_is_only_a_name(ask, name):
-    (ask.root / "odd.csv").write_text('"' + name.replace('"', '""') + '",b\n' + "".join(f"{i + 5},t{i}\n" for i in range(40)), newline="")
+    (ask.root / "odd.csv").write_text('"' + name.replace('"', '""') + '",b\n' + "".join(f"{-999 if i in (3, 9, 40) else 100 + i * 37 % 80 / 10},t{i}\n" for i in range(90)), newline="")
     shown = ask("table_open", "odd.csv")
-    assert rows(ask, "odd.csv", 7, 9, 0, 1)["rows"] == [["12", "t7"], ["13", "t8"]] and len(shown["columns"]) == 2
+    assert rows(ask, "odd.csv", 7, 9, 0, 1)["rows"] == [["101.9", "t7"], ["105.6", "t8"]] and len(shown["columns"]) == 2
+    assert rows(ask, "odd.csv", 3, 4, 1, 0)["void"] == ([] if "number" in name else [[0, 1, "-999.0"]])  # so its name was in the question too, a number of a thing has no placeholders
     assert not list(ask.root.rglob("hit")) and not os.path.exists("hit")
 
 

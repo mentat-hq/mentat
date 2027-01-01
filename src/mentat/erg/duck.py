@@ -272,9 +272,12 @@ class Kept:
                 raise DataError(" ".join(said.split("\n\n")[0].split())[:400])
             if not out.endswith(last):
                 raise DataError("DuckDB ended by itself")
-        except (OSError, DataError) as e:
+        except OSError as e:
             self.close()
-            raise e if isinstance(e, DataError) else DataError(f"DuckDB ended by itself: {e}") from None
+            raise DataError(f"DuckDB ended by itself: {e}") from None
+        except BaseException:  # what is left of its answer would be the next one's
+            self.close()
+            raise
         return _tables(out[:-len(last)].decode())
 
     def ended(self) -> bool:
