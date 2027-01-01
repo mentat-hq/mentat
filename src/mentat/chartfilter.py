@@ -21,6 +21,9 @@ _whole: dict[str, dict] = {}  # the last charts without filters, for their axes
 
 def numbers(path: Path, what: dict, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, per: str | None = None) -> dict:
     """The numbers of a chart that was made in the builder."""
+    if isinstance(what, dict) and what.get("split"):
+        from . import chartsplit
+        return chartsplit.numbers(path, what, home, stopped, per)
     if not isinstance(what, dict) or not what.get("where"):
         return chartpage.numbers(path, what, home, stopped, per)
     table = data.table(path, home, stopped)
@@ -38,13 +41,13 @@ def numbers(path: Path, what: dict, home: Path | None = None, stopped: Callable[
     return said | {"whole": held["names"]} if held.get("names") else said
 
 
-def _axes(path: Path, what: dict, table: data.Table, home: Path | None, stopped: Callable[[], bool], per: str | None) -> dict:
-    """The axes of this chart without the filters on other columns."""
+def _axes(path: Path, what: dict, table: data.Table, home: Path | None, stopped: Callable[[], bool], per: str | None, every: bool = False) -> dict:
+    """The axes of this chart without the filters on other columns. `every`: also where no filter is on another one."""
     tall, held = {table.tall.parameter, *table.tall.also} if table.tall else set(), {}
     for axis in ("x", "y"):
         its = chartpage.along(what, table) if axis == "x" and what["chart"] == "compare" else what.get(axis)
         own = [w for w in what["where"] if w[0] in tall or its and w[0] == its]
-        if own == what["where"]:  # no filter on another column: this axis is the chart's own
+        if own == what["where"] and not every:  # no filter on another column: this axis is the chart's own
             continue
         key = json.dumps([str(path), chartpage.stamp(path), {**what, "where": own}, per], default=str)
         if key not in _whole:
@@ -57,7 +60,7 @@ def _axes(path: Path, what: dict, table: data.Table, home: Path | None, stopped:
         _whole[key] = _whole.pop(key)  # the one used last goes last
         for old in list(_whole)[:-12]:
             del _whole[old]
-        held |= {k: v for k, v in _whole[key].items() if k in ("names", *(("ends", "across") if axis == "x" else ("marks", "bins")))}
+        held |= {k: v for k, v in _whole[key].items() if k in ("names", "lines", *(("ends", "across") if axis == "x" else ("marks", "bins")))}
     return held
 
 
@@ -71,7 +74,7 @@ def _drawn(said: dict) -> dict:
         got = {"marks": s["marks"], "across": s["across"], "names": s["names"] + ["more"] * s["left_out"]} | ({"ends": s["ends"]} if s["along"] == "time" else {})
     elif h := said.get("histogram"):
         got = {"bins": [h["start"], h["width"], len(h["groups"][0]["counts"]), h["marks"]]} if h["groups"] else {}
-    return got | ({"ends": line["ends"]} if line and line["along"] != "words" else {})
+    return got | ({"lines": True} if line and not said.get("compare") else {}) | ({"ends": line["ends"]} if line and line["along"] != "words" else {})
 
 
 def _picks(what: dict, table: data.Table) -> dict:

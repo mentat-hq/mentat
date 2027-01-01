@@ -20,6 +20,14 @@
 .ch-legend .fv-turn small { font-size: 11px; opacity: 0.75; }
 .ch :is(.ch-legend, .ch-tip) i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; background: var(--c); }
 .ch-plot { position: relative; flex: 1; min-height: 0; }
+.ch-plot.opens { cursor: zoom-in; }
+.ch-legend > .ch-many { display: flex; align-items: center; gap: 2px; }
+.ch output { min-width: 76px; text-align: center; font-size: var(--m-text-s); font-variant-numeric: tabular-nums; }
+#fileView .ch-nav { display: grid; place-items: center; flex: none; width: var(--m-btn-s); height: var(--m-btn-s); padding: 0; border: 0; border-radius: var(--m-r-s); background: none; color: var(--dim); cursor: pointer; }
+#fileView .ch-nav:hover { background: color-mix(in srgb, var(--vscode-foreground) 16%, transparent); color: var(--vscode-foreground); }
+#fileView .ch-nav[aria-disabled="true"] { opacity: 0.3; background: none; cursor: default; }
+#fileView .ch-nav[aria-pressed="true"] { background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent); color: var(--vscode-foreground); }
+.ch-nav svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); }
 .ch-box { position: absolute; inset: 0; overflow: hidden; }
 .ch-box svg { position: absolute; inset: 0; }
 .ch .g0 { --c: var(--m-g0); } .ch .g1 { --c: var(--m-g1); } .ch .g2 { --c: var(--m-g2); } .ch .g3 { --c: var(--m-g3); } .ch .g4 { --c: var(--m-g4); }

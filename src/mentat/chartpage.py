@@ -17,7 +17,7 @@ DRAWS = {"compare", "line", "control", "histogram", "bar", "scatter"}  # the kin
 WHOLE = 256_000_000  # bytes of a file that is compared by what is in it: a copy, or git, gives the same data a new time
 PER = ((3, "hour"), (62, "day"), (800, "week"))  # the first whose days hold the file's, so that a line has some 10 to 100 points
 SECONDS = {"hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30.4 * 86400, "quarter": 91.3 * 86400}
-BUILDS = {"chart", "y", "x", "group", "where", "per"}  # all that the Chart Builder can say of a chart. It would lose the rest, such as phases
+BUILDS = {"chart", "y", "x", "group", "where", "per", "split", "by", "sort"}  # all that the Chart Builder can say of a chart. It would lose the rest, such as phases
 ONE = threading.Lock()  # one at a time: each may take gigabytes
 
 
@@ -120,7 +120,7 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
         return said | {"histogram": found.plot | {"whole": table.columns[what["y"]].whole, "groups": groups}}
     if what["chart"] == "scatter":
         across = found.plot["across"] if found.plot["along"] == "number" else found.plot["ends"]
-        single = dots.of(what, table, across, found.plot["marks"], found.plot["names"], lambda sql: duck.query(sql, table.files, stopped=stopped))
+        single = dots.of(what, table, across, found.plot["marks"], found.plot["names"], lambda sql: duck.query(sql, table.files, stopped=stopped), most=(held or {}).get("dots", dots.MOST))
         return said | {"scatter": {k: v for k, v in found.plot.items() if k != "squares"} | {"across": across, "dots": single}}
     if "bars" in found.plot:
         return said | {"bars": found.plot}
@@ -131,7 +131,7 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
     ends = {r["g"]: (r["least"], r["most"]) for r in found.rows}
     said["compare"] = found.plot | {"boxes": [b | {"ends": ends[b["name"]]} for b in found.plot["boxes"]]}  # the whiskers stop before the readings far out
     if per != "" and (course := _course(what, table, found.plot, home, stopped, per or what.get("per"), held)):
-        said["line"] = course | _single(what, table, found.plot, course, stopped)
+        said["line"] = course | _single(what, table, found.plot, course, stopped, (held or {}).get("dots", dots.MOST))
     return said
 
 
@@ -167,12 +167,12 @@ def _inside(path: Path, what: dict, found: chart.Answer) -> dict:
     return said | {"of": f"{n:,} {'row' if found.what == 'rows' else 'reading'}{'s' * (n != 1)}{points}"}
 
 
-def _single(what: dict, table: data.Table, boxes: dict, course: dict, stopped: Callable[[], bool]) -> dict:
+def _single(what: dict, table: data.Table, boxes: dict, course: dict, stopped: Callable[[], bool], most: int) -> dict:
     """The readings behind the trend, for its switch. Their groups are numbered as the boxes are."""
     d = {"x": course["x"], "y": what["y"], "group": what["group"], "where": what.get("where") or []}
     ends = [course["ends"][0], course["ends"][1] + 1.05 * course["long"]]  # a month can be longer than `long` says
     try:
-        return {"dots": dots.of(d, table, ends, boxes["marks"], [b["name"] for b in boxes["boxes"]], lambda sql: duck.query(sql, table.files, stopped=stopped), only=True)}
+        return {"dots": dots.of(d, table, ends, boxes["marks"], [b["name"] for b in boxes["boxes"]], lambda sql: duck.query(sql, table.files, stopped=stopped), only=True, most=most)}
     except duck.DataError:
         return {}  # then without the switch
 

@@ -4,18 +4,18 @@ import { when } from "../chart/axis";
 import type { Its } from "../chart/view";
 import type { Chart } from "../shared/charts";
 
-/** The places of a chart, in the order in which they are written. A fourth goes here. */
-export const PLACES = ["y", "x", "group"] as const;
+/** The places of a chart, in the order in which they are written. */
+export const PLACES = ["y", "x", "group", "split"] as const;
 export type Place = (typeof PLACES)[number];
-export const TAKES: Record<Place, string> = { y: "a number", x: "a date, a number or text", group: "text, such as a machine" };
+export const TAKES: Record<Place, string> = { y: "a number", x: "a date, a number or text", group: "text, such as a machine", split: "one chart per value" };
 export const KINDS = { trend: "Trend and boxes", line: "Line", scatter: "Scatter", histogram: "Histogram", bar: "Bars", control: "Control chart" } as const;
 export type Kind = keyof typeof KINDS;
 export const ORDER: readonly Kind[] = ["trend", "line", "scatter", "histogram", "bar", "control"];
 
 export interface Column { name: string; kind: "number" | "time" | "words"; low: string; high: string; different: number; no: Partial<Record<Place, string>>; first: readonly Place[] }
 export interface Columns { rows: number; columns: readonly Column[]; kinds: Partial<Record<Kind, string>> }
-/** All that the person chose, so undo puts all of it back. kind and per are empty until they choose: then what fits best is drawn. */
-export interface State { at: Partial<Record<Place, string>>; kind: string; per: string; dots: boolean; where: readonly unknown[];
+/** All that the person chose, so undo puts all of it back. kind, per and by (the step of a date that splits) are empty until they choose: then what fits best is drawn. sort: "own" for the column's order. */
+export interface State { at: Partial<Record<Place, string>>; kind: string; per: string; by: string; sort: string; dots: boolean; where: readonly unknown[];
   /** The chart came without its date on x: that draws the course alone, until the person puts something else on x. */
   course: boolean }
 /** What mentat answers to a state. */
@@ -26,9 +26,9 @@ const text = (x: unknown): string => (typeof x === "string" ? x : "");
 export function stateOf(c: Chart, its: Its): State {
   const w = c.what, kind = w.chart === "compare" ? "trend" : text(w.chart), at: State["at"] = {};
   const x = text(w.x) || (kind === "trend" ? its.line?.x ?? "" : "");
-  for (const [p, name] of [["y", text(w.y)], ["x", x], ["group", text(w.group)]] as const) if (name) at[p] = name;
+  for (const [p, name] of [["y", text(w.y)], ["x", x], ["group", text(w.group)], ["split", text(w.split)]] as const) if (name) at[p] = name;
   const per = c.step ?? (text(w.per) || (kind === "trend" && its.line ? its.line.per || "reading" : kind === "line" || kind === "control" ? "reading" : ""));
-  return { at, kind, per, dots: its.dots ?? false, where: Array.isArray(w.where) ? w.where : [], course: kind === "trend" && !w.x && Boolean(x) };
+  return { at, kind, per, by: text(w.by), sort: text(w.sort), dots: its.dots ?? false, where: Array.isArray(w.where) ? w.where : [], course: kind === "trend" && !w.x && Boolean(x) };
 }
 export const same = (a: State, b: State): boolean => JSON.stringify(a) === JSON.stringify(b);
 export const empty = (s: State): boolean => !PLACES.some((p) => s.at[p]);
@@ -42,17 +42,17 @@ export function put(s: State, all: readonly Column[], name: string, p: Place): S
   if (from && from !== p) { if (was && !all.find((c) => c.name === was)?.no[from]) at[from] = was; else delete at[from]; }
   return inPlaces({ ...s, at }, s);
 }
-/** Where a column let go over p goes. The plot belongs to group: what group can't take goes to the free place that can. */
+/** Where a column let go over p goes. The plot belongs to group: what group can't take goes to the free axis that can. */
 export function route(s: State, c: Column, p: Place): Place {
-  const to = p === "group" && c.no.group && !held(s, c.name) ? first(s, c) : undefined;
-  return to && !s.at[to] ? to : p;
+  const to = p === "group" && c.no.group && !held(s, c.name) ? c.first.find((q) => !s.at[q]) : undefined;
+  return to ?? p;
 }
 /** What would happen on that place, or why nothing can. */
 export function says(s: State, all: readonly Column[], c: Column, p: Place): { no: boolean; what: string; more: string } {
   const no = c.no[p], was = s.at[p], from = held(s, c.name);
   if (no) return { no: true, what: no, more: "" };
   if (was === c.name) return { no: false, what: `${was} stays`, more: "" };
-  const what = { y: `${c.name} as y`, x: `${c.name} along x`, group: `group by ${c.name}` }[p], swaps = from && was && !all.find((o) => o.name === was)?.no[from];
+  const what = { y: `${c.name} as y`, x: `${c.name} along x`, group: `group by ${c.name}`, split: `one chart per ${c.name}` }[p], swaps = from && was && !all.find((o) => o.name === was)?.no[from];
   return { no: false, what, more: was ? `${swaps ? "swaps with" : "in place of"} ${was}` : "" };
 }
 export function off(s: State, p: Place): State { const at = { ...s.at }; delete at[p]; return inPlaces({ ...s, at }, s); }

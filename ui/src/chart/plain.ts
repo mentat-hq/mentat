@@ -4,8 +4,10 @@ import { add, beside, cut, LEFT, TOP, tones, upright } from "./paint";
 import type { Dots, Painted, Rect, Tip } from "./paint";
 import type { Sheet } from "./glide";
 
-export interface Histogram { y: string; group: string | null; start: number; width: number; whole: boolean; marks: readonly number[]; beyond: number; left_out: number; groups: readonly { name: string; n: number; counts: readonly number[]; share: readonly number[] }[] }
-export interface Bars { what: string; x: string; bars: readonly { name: string; v: number }[]; left_out: number }
+/** most: the highest column of the charts side by side. */
+export interface Histogram { most?: number; y: string; group: string | null; start: number; width: number; whole: boolean; marks: readonly number[]; beyond: number; left_out: number; groups: readonly { name: string; n: number; counts: readonly number[]; share: readonly number[] }[] }
+/** names, ends: every bar of the charts side by side, so that each has its place in all of them. */
+export interface Bars { names?: readonly string[]; ends?: readonly [number, number]; what: string; x: string; bars: readonly { name: string; v: number }[]; left_out: number }
 export interface Scatter { x: string; y: string; group: string | null; along: "time" | "number"; marks: readonly number[]; across: readonly number[]; names: readonly string[]; left_out: number; beyond: number; dots: Dots }
 
 const FOOT = 44, HEAD = 20, NEAR = 24;  // under the plot: the marks and the name of x
@@ -25,7 +27,7 @@ const count = (n: number, one: string): string => `${n.toLocaleString("en")} ${o
 /** One group: how many readings. Several: a row for each, and the share of its readings, since the groups may differ in size. */
 export function histogram(on: Sheet, p: Histogram): Painted {
   const { plot, rects } = frame(on, p.y), bins = p.groups[0]?.counts.length ?? 1, end = p.start + p.width * bins, each = plot.h / Math.max(1, p.groups.length), many = p.group !== null, step = p.marks.length > 1 ? (p.marks[1] ?? 1) - (p.marks[0] ?? 0) : p.width;
-  const x = (v: number): number => plot.x + ((v - p.start) / (end - p.start)) * plot.w, tall = (g: Histogram["groups"][number]): readonly number[] => (many ? g.share : g.counts), top = Math.max(...p.groups.flatMap(tall), many ? 0.1 : 1);
+  const x = (v: number): number => plot.x + ((v - p.start) / (end - p.start)) * plot.w, tall = (g: Histogram["groups"][number]): readonly number[] => (many ? g.share : g.counts), top = p.most ?? Math.max(...p.groups.flatMap(tall), many ? 0.1 : 1);
   on.scales.set("x:" + p.y, { at: x, from: plot.x, to: plot.x + plot.w });
   const rows = p.groups.map((g, i) => {
     const r: Rect = { x: plot.x, y: plot.y + i * each + (many ? HEAD : 0), w: plot.w, h: Math.max(1, each - (many ? HEAD + 4 : 0)) }, y = upright(on, `readings:${g.name}`, r, [r], round(0, top, r.h, !many), many ? "" : "readings", [0, top * 1.04], many ? "%" : "");
@@ -59,29 +61,29 @@ function brief(names: readonly string[], slot: number): string[] {
 }
 
 export function bars(on: Sheet, p: Bars): Painted {
-  const { plot, rects } = frame(on, p.x), values = p.bars.map((b) => b.v), whole = values.every(Number.isInteger), low = Math.min(0, ...values), high = Math.max(0, ...values), room = (high - low || 1) * 0.1, lo = low < 0 ? low - room : 0, hi = high > 0 || !low ? high + room : 0;
-  const marks = round(lo, hi, plot.h, whole), step = (marks[1] ?? hi) - (marks[0] ?? lo), y = upright(on, p.what, plot, [plot], marks, p.what, [lo, hi]), slot = plot.w / Math.max(1, p.bars.length), half = Math.min(32, slot * 0.3), zero = y(0), middle = (i: number): number => plot.x + slot * (i + 0.5);
+  const { plot, rects } = frame(on, p.x), values = p.bars.map((b) => b.v), whole = values.every(Number.isInteger), [low, high] = p.ends ?? [Math.min(0, ...values), Math.max(0, ...values)], order = p.names ?? p.bars.map((b) => b.name), room = (high - low || 1) * 0.1, lo = low < 0 ? low - room : 0, hi = high > 0 || !low ? high + room : 0;
+  const marks = round(lo, hi, plot.h, whole), step = (marks[1] ?? hi) - (marks[0] ?? lo), y = upright(on, p.what, plot, [plot], marks, p.what, [lo, hi]), slot = plot.w / Math.max(1, order.length), half = Math.min(32, slot * 0.3), zero = y(0), middle = (i: number): number => plot.x + slot * (i + 0.5);
   const says = (v: number): string => (whole ? v.toLocaleString("en").replace("-", "\u2212") : said(v, step / 100)), fits = Math.max(...values.map((v) => says(v).length)) * 6.6 + 4 <= slot;
-  const names = brief(p.bars.map((b) => b.name), slot);
+  const names = brief(order, slot);
   base(on, plot, zero);
-  p.bars.forEach((b, i) => {
-    const m = middle(i), to = y(b.v), up = b.v >= 0, round = Math.min(3, Math.abs(zero - to), half), turn = up ? round : -round;
+  p.bars.forEach((b) => {
+    const m = middle(order.indexOf(b.name)), to = y(b.v), up = b.v >= 0, round = Math.min(3, Math.abs(zero - to), half), turn = up ? round : -round;
     on.put(`bar:${p.x}:${b.name}`, "path", { d: `M${m - half} ${zero}V${to + turn}q0 ${-turn} ${round} ${-turn}h${2 * (half - round)}q${round} 0 ${round} ${turn}V${zero}z`, class: "bar", "data-name": b.name }, "", { from: { d: `M${m - half} ${zero}V${zero}q0 0 0 0h${2 * half}q0 0 0 0V${zero}z` } });
     if (fits) on.put(`value:${p.x}:${b.name}`, "text", { x: m, y: up ? to - 7 : to + 15, class: "tick on", "text-anchor": "middle" }, says(b.v));
-    if (names[i]) on.put(`under:${p.x}:${b.name}`, "text", { x: m, y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, names[i]);
   });
+  names.forEach((name, i) => { if (name) on.put(`under:${p.x}:${order[i] ?? ""}`, "text", { x: middle(i), y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, name); });
   return { rects, at: (px, py) => {
-    const i = Math.floor((px - plot.x) / slot), b = py < plot.y ? undefined : p.bars[i];
+    const i = Math.floor((px - plot.x) / slot), b = py < plot.y ? undefined : p.bars.find((one) => one.name === order[i]);
     return b ? { x: middle(i), y: plot.y + 6, head: b.name, rows: [{ name: p.what, tone: "", says: says(b.v) }] } : null;
   } };
 }
 
 export function scatter(on: Sheet, p: Scatter, whole?: readonly string[]): Painted {
   const { plot, rects } = frame(on, p.x, beside(p.marks)), y = upright(on, p.y, plot, [plot], p.marks, p.y), color = tones(p.names.slice(0, 4), new Set(), whole), timed = p.along === "time", k = timed ? 1000 : 1, lo = (p.across[0] ?? 0) * k, hi = (p.across.at(-1) ?? 1) * k;
-  const a = axis(p.along, lo, hi, plot.w, (l) => l.length * 6 + 16), x = (v: number): number => plot.x + a.at(v * k), ends = timed && a.ticks.length < 2, side = ends ? 32 : timed ? 14 : 0, tone = (g: number): string => (p.group === null ? "g1" : color.get(p.names[g] ?? "") ?? "g0");
+  const a = axis(p.along, lo, hi, plot.w, (l) => l.length * 6 + 16), x = (v: number): number => plot.x + a.at(v * k), ends = timed && a.ticks.length < 2, tight = plot.w < 140, side = ends ? (tight ? 18 : 32) : timed ? 14 : 0, tone = (g: number): string => (p.group === null ? "g1" : color.get(p.names[g] ?? "") ?? "g0");
   base(on, plot);
   on.scales.set("x:" + p.x, { at: (v) => plot.x + a.at(v), from: plot.x, to: plot.x + plot.w });
-  for (const t of ends ? [lo, hi].map((v) => ({ v, label: when(v, 86400e3) })) : a.ticks) on.put("along:" + p.x, "text", { x: Math.min(plot.x + plot.w + 4 - t.label.length * 3.1, Math.max(plot.x + side, plot.x + a.at(t.v))), y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, t.label, { on: { scale: "x:" + p.x, axis: "x", v: t.v, where: (to) => ({ x: to }) } });
+  for (const t of ends ? [lo, hi].map((v) => ({ v, label: when(v, 86400e3, tight ? v : undefined) })) : a.ticks) on.put("along:" + p.x, "text", { x: Math.min(plot.x + plot.w + 4 - t.label.length * 3.1, Math.max(plot.x + side, plot.x + a.at(t.v))), y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, t.label, { on: { scale: "x:" + p.x, axis: "x", v: t.v, where: (to) => ({ x: to }) } });
   const spots = p.dots.points.map(([at, v, g, id], i) => ({ i, id, at, v, g, x: x(at), y: y(v) })), r = spots.length > 1500 ? 1.8 : 2.6;
   for (const s of [...spots].sort((m, n) => Number(tone(m.g) !== "g0") - Number(tone(n.g) !== "g0"))) on.put(`row:${s.id ?? s.i}`, "circle", { cx: s.x, cy: s.y, r, class: "dot one " + tone(s.g) }, "", { from: { r: 0 }, crowd: true });
   const cross = on.over, fine = Math.abs((p.marks[1] ?? 1) - (p.marks[0] ?? 0)) / 1000, across = (hi - lo) / k / 10000;

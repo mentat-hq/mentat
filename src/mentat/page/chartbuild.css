@@ -130,7 +130,17 @@ body:not(.cb-carry) .cb-col:is(:hover, :focus-visible) .cb-keys { opacity: 1; po
 .cb-slot { display: inline-grid; align-items: center; flex: none; }
 .cb-slot > .cb-chip { grid-area: 1 / 1; }
 .cb-slot:is(.x, .y) { position: absolute; justify-items: center; }
-.cb-slot.group { justify-items: start; }
+.cb-slot:is(.group, .split) { justify-items: start; }
+.cb-slot:is(.group, .split) > .free.gone { position: absolute; }  /* so that the room is the one that stands there */
+/* The colors and group share a fixed room: split stands at one place, whatever group holds. */
+.cb-lead { display: flex; align-items: center; gap: 14px; flex: 0 1 clamp(278px, 34%, 460px); min-width: 0; }
+.cb-lead > span:not(.cb-slot) { min-width: 16px; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.cb-lead .cb-chip > span { max-width: 150px; }
+.cb-slot.split .cb-chip > span { max-width: 120px; }
+#fileView .cb-slot.split .cb-chip { gap: 4px; }
+#fileView .cb-slot.split .cb-chip > svg { margin-right: 4px; }
+#fileView .cb-slot.split .cb-chip.free { gap: 8px; min-width: 200px; }
+.cb-slot.split .cb-pop { top: calc(100% + 6px); bottom: auto; }
 .cb-slot.x { bottom: 0; margin-left: 24px; transform: translateX(-50%); }
 .cb-slot.y { left: 12px; transform: translate(-50%, -50%) rotate(-90deg); }
 #fileView .cb-chip { display: inline-flex; align-items: center; gap: 8px; height: 28px; box-sizing: border-box; padding: 0 4px 0 9px; border-radius: var(--m-r); background: color-mix(in srgb, var(--ink) 9%, var(--back)); color: var(--ink); font-size: var(--m-text); white-space: nowrap;
@@ -168,7 +178,7 @@ body:not(.cb-carry) .cb-col:is(:hover, :focus-visible) .cb-keys { opacity: 1; po
 .cb-word :is(b, span) { flex: none; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
 :is(.cb-say, .cb-word) b { font-weight: 600; color: var(--ink); transition: color 0.12s; }
 .cb.empty :is(.cb-say, .cb-word) b { font-size: 16px; }
-.cb.empty .cb-zone.y .cb-say { flex-direction: column; }
+.cb.empty .cb-zone.y .cb-say, .cb-zone.split .cb-say { flex-direction: column; }
 #fileView .cb-zone:not(.group):is(:hover, .aim) { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 #fileView .cb-zone.aim { border-style: solid; }
 #fileView .cb-zone.group { border: 0; background: none; pointer-events: none; }
@@ -177,7 +187,7 @@ body:not(.cb-carry) .cb-col:is(:hover, :focus-visible) .cb-keys { opacity: 1; po
 .cb.empty .cb-zone.group path { pointer-events: auto; }
 .cb-zone.group:is(:hover, .aim) path { fill: color-mix(in srgb, var(--ink) 4%, transparent); stroke: var(--ink); }
 .cb-zone.group.aim path { stroke-dasharray: none; }
-.cb-start { position: absolute; top: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.14s, visibility 0.14s; }
+.cb-start { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.14s, visibility 0.14s; }
 .cb.empty .cb-start { opacity: 1; visibility: visible; }
 .cb-start p { margin: 0; font-size: 15px; }
 .cb-start > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 0 16px; }

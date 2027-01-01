@@ -5,15 +5,19 @@ import type { Sheet, Stop } from "./glide";
 export interface Box { name: string; n: number; apart: boolean; box: readonly number[] | null; ends: readonly [number, number]; far: readonly number[]; below: boolean; above: boolean }
 /** Single readings: x, y, the number of its group and its row in the file, which is its name on every chart. Of very many only some are here. */
 export interface Dots { points: readonly (readonly [x: number, y: number, group: number, row?: number])[]; of: number; aside: number }
-export interface Boxes { y: string; group: string; marks: readonly number[]; boxes: readonly Box[]; left_out: number; beyond: number }
+/** names: all groups of the charts side by side, so that each has its place in every one of them. */
+export interface Boxes { names?: readonly string[]; y: string; group: string; marks: readonly number[]; boxes: readonly Box[]; left_out: number; beyond: number }
 export interface Line { what: string; x: string; along: "time" | "number" | "words"; marks: readonly number[]; ends: readonly [number, number]; long: number; per: string; beyond: number; left_out: number; dots?: Dots;
   lines: readonly { name: string; points: readonly (readonly [number, number])[] }[] }
 export interface Rect { x: number; y: number; w: number; h: number }
+/** One chart among several, with its heading, and which of them are on this page. */
+export interface Cell extends Rect { name: string }
+export interface Page { at: number; of: number; room: number; cells: readonly Cell[] }
 /** What the pointer is on, and where its words go. */
 export interface Tip { x: number; y: number; head: string; rows: readonly { name: string; tone: string; says: string }[] }
 /** rects: the strip of the y axis, the strip of the x axis and the plot. at: what the pointer is on, marked in the picture. */
 /** places: where each box stands. mid: the middle of the axis that x is on, if that is only a part of the plot. */
-export interface Painted { mid?: number; places?: ReadonlyMap<string, number>; rects: { y: Rect; x: Rect; plot: Rect }; at(x: number, y: number): Tip | null }
+export interface Painted { page?: Page; mid?: number; places?: ReadonlyMap<string, number>; rects: { y: Rect; x: Rect; plot: Rect }; at(x: number, y: number): Tip | null }
 
 export const LEFT = 58, FOOT = 26;
 export const TOP = 8;
@@ -50,11 +54,12 @@ export function tones(names: readonly string[], apart: ReadonlySet<string>, whol
 /** Names of machines mostly differ at their end. */
 export const cut = (name: string, room: number): string => { const n = Math.floor(room / LETTER); return name.length <= n ? name : n < 3 ? "" : name.slice(0, Math.ceil((n - 1) / 2)) + "\u2026" + name.slice(name.length - Math.floor((n - 1) / 2)); };
 
-export function paint(p: Sheet, boxes: Boxes | undefined, line: Line | undefined, dots = false, whole?: readonly string[]): Painted {
+export function paint(p: Sheet, boxes: Boxes | undefined, line: Line | undefined, dots = false, whole?: readonly string[], its?: ReadonlyMap<string, string>): Painted {
   const { w, h } = p, marks = boxes?.marks ?? line?.marks ?? [], start = beside(marks), head = p.y + TOP;
-  const all = [...(boxes?.boxes ?? [])].sort((a, b) => inOrder(a.name, b.name)), odd = new Set(all.filter((b) => b.apart).map((b) => b.name));
-  const color = tones(boxes ? all.map((b) => b.name) : line?.lines.map((l) => l.name) ?? [], odd, whole), tone = (name: string): string => (color.get(name) ?? "g0") + (odd.has(name) ? " odd" : "");
-  const high = Math.max(0, h - TOP - FOOT), wide = !boxes ? 0 : !line ? w - start : Math.min(Math.max(all.length * (w < 520 ? 34 : 52), 130), w * 0.42);
+  const gone = (boxes?.names ?? []).filter((n) => !boxes?.boxes.some((b) => b.name === n)).map((name): Box => ({ name, n: 0, apart: false, box: null, ends: [0, 0], far: [], below: false, above: false }));
+  const all = [...(boxes?.boxes ?? []), ...gone].sort((a, b) => inOrder(a.name, b.name)), odd = new Set(all.filter((b) => b.apart).map((b) => b.name));
+  const color = its ?? tones(boxes ? all.map((b) => b.name) : line?.lines.map((l) => l.name) ?? [], odd, whole), tone = (name: string): string => (color.get(name) ?? "g0") + (odd.has(name) ? " odd" : "");
+  const high = Math.max(0, h - TOP - FOOT), wide = !boxes ? 0 : !line ? w - start : Math.min(Math.max(all.length * (w < 520 ? 34 : 52), w < 360 ? 0 : 130), w * 0.42);
   const left: Rect = { x: p.x + start, y: head, w: line ? Math.max(0, w - start - (boxes ? wide + GAP : 4)) : 0, h: high }, right: Rect = { x: p.x + w - wide, y: head, w: wide, h: high };
   const halves = [...(line ? [left] : []), ...(boxes ? [right] : [])], foot = head + high, yof = boxes?.y ?? line?.what ?? "", by = boxes?.group ?? line?.x ?? "";
   const rects = { y: { x: p.x, y: head, w: start, h: high }, x: { x: p.x + start, y: foot, w: w - start, h: FOOT }, plot: { x: p.x + start, y: head, w: w - start, h: high } };
@@ -71,8 +76,8 @@ export function paint(p: Sheet, boxes: Boxes | undefined, line: Line | undefined
     x = (v) => left.x + a.at((v + half) * k);
     const scale = "x:" + line.x;
     p.scales.set(scale, { at: (v) => left.x + a.at(v), from: left.x, to: left.x + left.w });
-    const ends = a.ticks.length > 1 || k === 1 ? undefined : [line.ends[0] * k, last * k], side = ends ? 32 : k === 1 ? 6 : 14;
-    for (const t of ends?.map((v) => ({ v, label: when(v, 86400e3) })) ?? a.ticks) p.put("along:" + line.x, "text", { x: Math.min(left.x + left.w - (ends ? 32 : 6), Math.max(left.x + side, left.x + a.at(t.v))), y: foot + 18, class: "tick", "text-anchor": "middle" }, t.label, { on: { scale, axis: "x", v: t.v, where: (at) => ({ x: at }) } });
+    const ends = a.ticks.length > 1 || k === 1 ? undefined : [line.ends[0] * k, last * k], tight = left.w < 140, side = ends ? (tight ? 18 : 32) : k === 1 ? 6 : 14;
+    for (const t of ends?.slice(0, left.w < 80 ? 1 : 2).map((v) => ({ v, label: when(v, 86400e3, tight ? v : undefined) })) ?? a.ticks) p.put("along:" + line.x, "text", { x: Math.min(left.x + left.w - (ends ? side : 6), Math.max(left.x + side, left.x + a.at(t.v))), y: foot + 18, class: "tick", "text-anchor": "middle" }, t.label, { on: { scale, axis: "x", v: t.v, where: (at) => ({ x: at }) } });
     if (dots) line.dots?.points.forEach(([at, v, g, id], i) => p.put(`row:${id ?? i}`, "circle", { cx: left.x + a.at(at * k), cy: y(v), r: 1.8, class: "dot one " + (color.get(boxes?.boxes[g]?.name ?? "") ?? "g0") }, "", { from: { r: 0 }, crowd: true }));
     for (const one of [...line.lines].sort((m, n) => Number(tone(m.name) !== "g0") - Number(tone(n.name) !== "g0"))) {  // those in color on top
       const inside = (q: readonly [number, number] | undefined): boolean => q !== undefined && q[1] >= lo && q[1] <= hi, pts = one.points;  // the line stops where it leaves the axis

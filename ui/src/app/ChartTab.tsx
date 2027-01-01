@@ -4,13 +4,14 @@ import { createMemo, createSignal, flush, For, onSettled, Show, untrack } from "
 import type { JSX } from "@solidjs/web";
 import { outside } from "../chart/control";
 import { cut } from "../chart/paint";
-import { first, left, legend, picked, turned } from "../chart/view";
+import { first, large, left, legend, picked, turned } from "../chart/view";
 import type { Its } from "../chart/view";
 import type { Chart } from "../shared/charts";
 import { nameOf } from "../shared/charts";
 import { Builder, forgetDraft, forgetDrafts, hasDraft } from "./Builder";
 import { FileIcon } from "./fileicons";
 import { ask, post } from "./host";
+import { many } from "./Many";
 import { Plot } from "./Plot";
 import { chartKey } from "./Tabs";
 
@@ -21,7 +22,7 @@ export const forgetAll = (): void => { kept = new Map(); forgetDrafts(); };
 
 export function ChartTab(p: { chart: Chart; id: string }): JSX.Element {
   const id = untrack(() => p.id), chart = untrack(() => p.chart), file = chart.path.split("/").pop() ?? chart.path;
-  const [its, setIts] = createSignal<Its>(kept.get(id) ?? {}), [building, setBuilding] = createSignal(hasDraft(id)), key = createMemo(() => legend(its()));
+  const [its, setIts] = createSignal<Its>(kept.get(id) ?? {}), [building, setBuilding] = createSignal(hasDraft(id)), key = createMemo(() => legend(its())), side = many(its), face = createMemo<Its>(() => large(side.its()) ?? its());
   let open = true;
   const show = (now: Its): void => {
     if (now.why) kept.delete(id); else kept.set(id, now);
@@ -38,12 +39,12 @@ export function ChartTab(p: { chart: Chart; id: string }): JSX.Element {
     setBuilding(false); flush();
     if (made) { kept.set(chartKey(made.chart), { ...made.its, builder: true }); post({ type: "chart_show", chart: made.chart }); } else document.querySelector<HTMLElement>(".ch-pen")?.focus();
   }} />}><Show when={!its().why} fallback={<div class="fv-why"><p>{its().why}</p></div>}><section class="ch" aria-label={nameOf(chart)}>
-    <div class="ch-top"><div><h2>{its().title ?? chart.head}</h2><p>{its().title === undefined ? `Reading ${file}` : first(its()) + (its().about ?? "")}</p></div>
+    <div class="ch-top"><div><h2>{face().title ?? chart.head}</h2><p>{its().title === undefined ? `Reading ${file}` : first(face()) + (face().about ?? "")}</p></div>
       <Show when={its().changed}><span class="ch-new" role="img" tabindex="0" aria-label={`${file} changed since the answer`} data-tip={`${file} changed since the answer`}><FileIcon name="warn" /></span></Show>
-      <Show when={chart.what.chart === "compare"}><button type="button" class="fv-btn ch-dots" aria-pressed={its().dots ? "true" : "false"} data-tip="Single readings" aria-label="Single readings" disabled={!its().line?.dots} onClick={() => show({ ...its(), dots: !its().dots })}><FileIcon name="dots" /></button></Show>
+      <Show when={chart.what.chart === "compare"}><button type="button" class="fv-btn ch-dots" aria-pressed={its().dots ? "true" : "false"} data-tip="Single readings" aria-label="Single readings" disabled={!(its().split?.tiles[0] ?? its()).line?.dots} onClick={() => show({ ...its(), dots: !its().dots })}><FileIcon name="dots" /></button></Show>
       <Show when={its().builder}><button type="button" class="fv-btn ch-pen" data-tip="Change this chart" aria-label="Change this chart" onClick={() => { setBuilding(true); flush(); }}><FileIcon name="pen" /></button></Show></div>
-    <div class="ch-legend"><Show when={turned(its())}>{(c) => <><span class="fv-turn" role="group" aria-label={c().group ?? ""}><For each={c().panels}>{(q, i) =>
+    <div class="ch-legend"><Show when={its().split}>{(s) => <span class="ch-many" role="group" aria-label={`One chart per ${s().of}`}><side.Bar /></span>}</Show><Show when={turned(its())}>{(c) => <><span class="fv-turn" role="group" aria-label={c().group ?? ""}><For each={c().panels}>{(q, i) =>
       <button type="button" class="fv-btn" aria-pressed={picked(its()) === i() ? "true" : "false"} data-tip={cut(q.name, 64) === q.name ? undefined : q.name} aria-label={`${q.name}, ${q.planes.some((l) => l.judged) ? `${outside(q)} outside` : "too few to judge"}`} onClick={() => show({ ...its(), pick: q.name })}>{cut(q.name, 64)}<small>{q.planes.some((l) => l.judged) ? outside(q) : ""}</small></button>}</For></span><Show when={c().left_out}><em role="img" tabindex="0" aria-label={left(c())} data-tip={left(c())}>+{c().left_out.toLocaleString("en")}</em></Show></>}</Show><For each={key().names}>{([name, tone]) => <span><i class={tone} />{name}</span>}</For><For each={key().more}>{(text) => <em>{text}</em>}</For></div>
-    <Plot its={its()} label={chart.head} />
+    <Plot its={side.its()} label={chart.head} drawn={side.drawn} pick={side.pick} />
   </section></Show></Show>;
 }
