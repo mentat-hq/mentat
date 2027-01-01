@@ -2,7 +2,8 @@
 
 Plain code decides, never the model: a model takes seconds to answer, and the run goes on meanwhile. Each Stop raises a
 counter (`stops`, on the orchestrator or, without one, on the agent). A message carries the count from when it was sent,
-so one that a later Stop overtook in the queue starts nothing."""
+so one that a later Stop overtook in the queue starts nothing. From its turn on a message counts as running, also in the
+moment before its run begins (`starting`): a Stop then ends that run before it asks the model."""
 from __future__ import annotations
 
 import re
@@ -30,26 +31,53 @@ def _target(agent, orchestrator):
     return orchestrator if orchestrator is not None else agent
 
 
+def _live(agent, orchestrator) -> bool:
+    return orchestrator.live if orchestrator is not None else getattr(agent, "busy", False) or getattr(agent, "starting", False)
+
+
 def press(agent, orchestrator) -> bool:
     """The person's Stop. False when nothing was running."""
     if orchestrator is not None:
         return orchestrator.stop_pressed()
-    agent.stops = getattr(agent, "stops", 0) + 1
-    if live := agent.busy:
-        agent.cancel.set()
+    with agent.steer_lock:
+        agent.stops += 1
+        if live := _live(agent, None):
+            agent.cancel.set()
     return live
+
+
+def begins(agent) -> None:
+    """Agent.run starts. A Stop since its message's turn came holds; an older one is over."""
+    with agent.steer_lock:
+        if agent.owns_cancel and not agent.starting:
+            agent.cancel.clear()
+        agent.busy, agent.starting = True, False
+        if agent.claims_pending:
+            agent.runs_pending = max(0, agent.runs_pending - 1)
+            agent.claims_pending = False
+
+
+def failed(agent) -> None:
+    """An error ended a message's turn. Before its run began, nothing else takes back that it was about to."""
+    with agent.steer_lock:
+        if not agent.starting:
+            return
+        agent.cancel.clear()
+        agent.starting = False
+        if agent.claims_pending:
+            agent.runs_pending = max(0, agent.runs_pending - 1)
+            agent.claims_pending = False
 
 
 def leave(agent, orchestrator, session: threading.Thread | None, within: float = 5) -> None:
     """The chat closes: a run under way is stopped, and gets a moment to end its command and save. Its threads would end
     with the program, and the command go on without it."""
-    runs = lambda: orchestrator.live if orchestrator is not None else getattr(agent, "busy", False)  # noqa: E731
-    if session is None or not runs():
+    if session is None or not _live(agent, orchestrator):
         return
     print("Stopping the run…", flush=True)
     press(agent, orchestrator)
     end = time.monotonic() + within
-    while runs() and time.monotonic() < end:
+    while _live(agent, orchestrator) and time.monotonic() < end:
         time.sleep(0.02)
     for t in (getattr(orchestrator, "bg_thread", None), session):   # the last words are saved after the run's end
         if t is not None:
@@ -61,7 +89,7 @@ def typed(msg: dict, ui, agent, orchestrator) -> bool:
     msg["_stops"] = getattr(_target(agent, orchestrator), "stops", 0)
     if msg.get("images") or not WORDS.match(str(msg.get("text") or "")):
         return False
-    if not (agent.busy if orchestrator is None else orchestrator.live):
+    if not _live(agent, orchestrator):
         return False
     if msg.get("type") == "steer":
         ui.steered([msg.get("id")])  # before the run's end: the panel takes it for the start of a run after that
@@ -87,14 +115,21 @@ def unanswered(msg: dict, entry: dict, agent) -> None:
 
 def overtaken(msg: dict, agent, orchestrator) -> bool:
     """A message whose turn has come. True: the person pressed Stop after sending it, so it starts nothing."""
-    if orchestrator is not None and not msg.get("_stopped"):
-        orchestrator.wind_down(msg.get("_stops"))
-    if msg.get("_stopped") or msg.get("_stops") is None \
-            or msg["_stops"] == getattr(_target(agent, orchestrator), "stops", 0):
+    if msg.get("_stopped"):
+        return False
+    if orchestrator is None:
+        with agent.steer_lock:  # with the count compared and `starting` set in one step, no Stop falls in between
+            if msg.get("_stops") in (None, agent.stops):
+                agent.cancel.clear()
+                agent.starting = True
+                return False
+        msg["_stopped"] = True
+        return True
+    orchestrator.wind_down(msg.get("_stops"))
+    if msg.get("_stops") in (None, getattr(orchestrator, "stops", 0)):
         return False
     msg["_stopped"] = True
-    if orchestrator is not None:
-        orchestrator.remember(str(msg.get("text") or ""), msg.get("images"))
+    orchestrator.remember(str(msg.get("text") or ""), msg.get("images"))
     return True
 
 

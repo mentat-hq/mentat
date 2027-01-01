@@ -321,7 +321,8 @@ def test_leaving_never_waits_long_for_a_run_that_hangs():
     stuck = threading.Event()
     session = threading.Thread(target=stuck.wait, daemon=True)
     session.start()
-    main, began = SimpleNamespace(busy=True, cancel=threading.Event()), time.monotonic()
+    main = SimpleNamespace(busy=True, starting=False, stops=0, cancel=threading.Event(), steer_lock=threading.Lock())
+    began = time.monotonic()
     stopping.leave(main, None, session, within=0.2)
     assert main.cancel.is_set() and time.monotonic() - began < 2
     main.busy = False
