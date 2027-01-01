@@ -11,6 +11,7 @@ import threading
 
 GROUP_BYTES, GROUP_ROWS = 48 << 20, 122_880  # the rows that go into the file together: DuckDB's own number, or fewer if they are wide
 LONGEST = 16_000_000  # bytes of one text
+looked = threading.Event()  # mentat has looked at the columns
 
 
 def tell(said: str, /, **more) -> None:
@@ -58,9 +59,7 @@ def answer(q: dict, file) -> None:
     tell("in", database=database, writes=bool(writes))
     found = [list(row) for row in ask(connection.cursor(), q["describe"], *q["values"][:2]).fetchall()]
     tell("columns", columns=found)
-    if not sys.stdin.readline():
-        return
-    threading.Thread(target=alone, daemon=True).start()
+    looked.wait()
     kinds = {name: made(said) for name, said, *_ in found}
     schema = pa.schema([(name, kind) for name, (kind, _) in kinds.items()])
     cursor = ask(connection.cursor(), q["query"], *q["values"])
@@ -86,16 +85,17 @@ def answer(q: dict, file) -> None:
     tell("done", rows=rows, more=bool(cursor.nextset()))
 
 
-def alone() -> None:
-    """mentat never closes its end while it waits. If it was ended itself, nobody else would stop this query."""
+def listen() -> None:
+    """mentat never closes its end while it waits. If it was ended itself, nobody else would stop this program, at the sign-in or in the query."""
     while sys.stdin.readline():
-        pass
+        looked.set()
     os._exit(1)
 
 
 def main() -> None:
     q = json.loads(sys.stdin.readline())
     sys.path.insert(0, q["driver"])
+    threading.Thread(target=listen, daemon=True).start()
     with os.fdopen(int(sys.argv[1]), "wb") as file:
         try:
             answer(q, file)

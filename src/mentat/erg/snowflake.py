@@ -48,6 +48,7 @@ from .sqlserver import TIMEOUT, Said, Table, beside, checked, too_long
 _PACKAGES = Path(__file__).with_name("snowflake.lock")
 _HELPER = Path(__file__).with_name("snowdriver.py")
 ANSWERS, SIGN_IN, STOPS = 40, 180, 5  # seconds for Snowflake to answer, with a slow password store, for the person to sign in on the page, and for a query to stop
+ARRIVES = 60 + ANSWERS  # seconds from the page to a session: snowdriver.py asks for the tokens twice, 30 s each
 DOWNLOADS, MEMORY, PIECE = 8, 96, 48  # pieces fetched at once, up to 10 (on a real account 8 beat 4 and 10), and megabytes: of those together, and of one unpacked (Snowflake's least)
 # On a real account: at most 375 MB for 20 million rows. Snowflake sends 5,000 columns 3 to 29 rows at a time, and 40,000 of those rows took about 590 MB:
 # Parquet keeps a list of every piece of every column until the file ends, 4 MB for each 48 MB of rows
@@ -248,6 +249,7 @@ class _Helper:
         def watch() -> None:
             while not done.wait(0.2):
                 most, late = (timeout, too_long(timeout)) if talk.database else (SIGN_IN, f"Nobody signed in to {talk.address.host} within {SIGN_IN // 60} minutes.") if talk.opened else (
+                    ARRIVES, f"You signed in, but {talk.address.host} doesn't answer. Try again, or check the VPN.") if talk.came else (
                     ANSWERS, f"{talk.address.host} doesn't answer. Check the VPN or the address.")
                 if (now := stopped()) or time.monotonic() - talk.since > most:
                     why.append("stopped" if now else late)
@@ -309,7 +311,7 @@ class _Talk:
         self.begins()
 
     def begins(self) -> None:
-        self.refused, self.opened, self.over, self.signed = None, False, False, False
+        self.refused, self.opened, self.came, self.over, self.signed = None, False, False, False, False
         self.since, self.database, self.account, self.columns, self.rows, self.writes, self.spent = time.monotonic(), "", "", {}, None, True, {}
 
     def hear(self, said: dict):
@@ -323,10 +325,10 @@ class _Talk:
                 self._is(said["account"])
                 self.say(0, None)
             case "who":
-                self.since, self.opened = time.monotonic(), False
+                self.since, self.opened, self.came = time.monotonic(), False, False
                 self._is(said["account"])
             case "came":  # the person has signed in on the page
-                self.since = time.monotonic()
+                self.since, self.came, self.opened = time.monotonic(), True, False
             case "rows":
                 self.say(said["rows"], said["of"])
             case "done":

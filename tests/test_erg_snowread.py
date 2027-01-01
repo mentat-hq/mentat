@@ -343,6 +343,12 @@ def test_an_email_address_is_taken_for_the_user_that_it_signs_in(ask):
     assert ask(me, plan=ann, page=pages.append).account == "ANN" and len(pages) == 1
     again()
     assert ask(me, plan=ann).rows == 9 and ask.lines("connect")[-1]["user"] == "ANN"
+    again()
+    assert ask(Login("Ann@Corp.Example"), plan=ann).rows == 9  # no page
+    for name in [name for name in keep._known if name.endswith(" is")]:  # as an older mentat kept it
+        keep._known[name.replace("ann@corp.example", "Ann@Corp.Example")] = keep._known.pop(name)
+    again()
+    assert ask(Login("Ann@Corp.Example"), plan=ann).rows == 9
 
 
 def test_a_user_whose_name_is_an_email_address(ask):
@@ -458,6 +464,13 @@ def test_a_person_who_does_not_sign_in_and_a_server_that_does_not_answer(ask, mo
         ask(plan={"hang": 20})
     monkeypatch.setattr(snowflake, "ANSWERS", 40)
     assert ask().rows == 9
+
+
+def test_a_server_that_hangs_after_the_page_is_not_blamed_on_the_person(ask, monkeypatch):
+    monkeypatch.setattr(snowflake, "ARRIVES", 0.5)
+    with pytest.raises(ReadError, match="^You signed in, but acme-plant1 doesn't answer"):
+        ask(ME, page=lambda url: None, plan={"hang": 3})
+    assert ask(ME, page=lambda url: None).rows == 9
 
 
 def soon(seconds=1.0):
