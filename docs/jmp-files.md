@@ -89,6 +89,8 @@ buttons start other scripts or analyses of their own, one file per button. Plain
   shows a table with a step missing.
 - **Kinds of columns** (number, text, time) come from what the script does with them. One that is only grouped, matched or joined by counts as a text, and
   `left_out` says so. For any other the question goes into `open`, and `kinds` answers it.
+- **Joined tables:** a script rarely says which of two joined tables has a column. mentat looks at what the script did to them, in the header of the data files (beside the
+  new file, else beside the script) and in the query's SELECT list. It asks only where that doesn't settle it: both have the column, or a file isn't there or a query says `SELECT *`.
 - **Two times:** JMP's difference is in seconds. Say with `kinds` that both columns are times, and the formula becomes `days(...) * 86400`.
 - **An input inside a text,** `LIKE '%lot%'`, becomes `CONCAT('%', {lot}, '%')`, so it is still bound and never a part of the query's text.
   Only a text or a plain day: a number can get other digits in the database, so that is asked.

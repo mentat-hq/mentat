@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 
 from . import readonly
 from .formula import MARK
@@ -18,6 +18,7 @@ HARMLESS = OPENS - {"concatenate", "sort"} | {"newcolumn", "newscript", "setname
 JOIN_WORDS = {"with", "select", "selectwith", "bymatchingcolumns", "includenonmatches", "dropmultiples", "preservemaintableorder", "outputtable", "outputtablename",
               "mergesamenamecolumns", "copyformula", "suppressformulaevaluation", "invisible", "private", "matchflag"}
 OUTPUT = {"outputtable", "outputtablename", "datatablename", "linktooriginaldatatable", "linked", "invisible", "private"}  # options that change nothing in the new table
+SAVES = re.compile(r"save(?!$|as$|database|script|picture|pdf|text|journal|html|interactive|presentation|window|selection|capture|excel)")  # Save Residuals and the like add columns
 FILTERS = {"datafilter", "localdatafilter", "addfilter", "match", "where"}  # messages that can choose the rows of a filter
 
 
@@ -72,17 +73,54 @@ def ordered(sql: str) -> str:
     return fits[0] if len(fits) == 1 else path[-1] if not fits and any(i[-1:] == ["*"] for i in items) else ""
 
 
+def selected(sql: str) -> dict[str, tuple[str, bool]]:
+    """The columns that a plain SELECT gives, by a name for the file: the name there, and whether it counts or adds up. Empty if one of them isn't told."""
+    text = MARK.sub(lambda m: f"@{m[1]} ", sql)
+    try:
+        found = list(readonly.pieces(text))
+    except readonly.ReadError:
+        return {}
+    if not found or found[0][2] != "select":
+        return {}
+    items, depth = [[]], 0
+    for start, end, word in found[1:]:
+        depth += (word == "(") - (word == ")")
+        if depth == 0 and word in ("from", "union"):
+            break
+        if depth == 0 and word == ",":
+            items.append([])
+        else:
+            items[-1].append((word, text[start:end]))
+    out: dict[str, tuple[str, bool]] = {}
+    for item in items:
+        words = [w for w, _ in item]
+        while words and words[0] in ("distinct", "all"):
+            words, item = words[1:], item[1:]
+        if not words or not re.match(r"[a-z_]|\[\]", words[-1]) or len(words) > 1 and words[-2] not in ("as", ".", ")") or words[-1] == "end" or (
+                words[-2:-1] == ["."] and not re.fullmatch(r"((\[\]|[^\W\d][\w@#$]*)?\.)+(\[\]|[^\W\d][\w@#$]*)", "".join(words))):  # x + t.a has no name
+            return {}
+        said = item[-1][1].strip('"[]')
+        if (short := slug(said, out, "column")) and said:
+            out[short] = (said, words[0] in ("count", "count_big", "sum", "avg") and words[-3:-1] == [")", "as"] and words.count("(") == 1)
+    return out
+
+
 class Steps(Reader):
-    def __init__(self, script: Script, file: str, told: dict[str, str] | None = None, library: Library | None = None, names: Mapping[str, object] | None = None, itself: str = ""):
+    def __init__(self, script: Script, file: str, told: dict[str, str] | None = None, library: Library | None = None, names: Mapping[str, object] | None = None, itself: str = "",
+                 look: Callable[[str, str], Iterable[str] | None] | None = None):
         super().__init__(script, library, names, itself)
         self.told = {key(name): kind for name, kind in (told or {}).items()}  # what a person said of columns: number, category or time
         self.file = file  # the .jmp file that holds the script
         self.opened: dict[str, Tab] = {}  # by path, the .jmp tables that are open: JMP opens none twice
+        self.look = look or (lambda table, file: None)  # the names of the columns in a table's file, None if it can't be read
         self.closed: set[str] = set()  # tables that have no other columns
+        self.narrow: dict[str, bool] = {}  # joined tables that take only the named columns of the second one
         self.kinds: dict[tuple[str, str], str] = {}
         self.current: Tab | None = None
         self.lost = False  # which table is open can't be told any more
         self.blank: set[str] = set()  # columns that the script makes and whose values aren't known: no source has them
+        self.somewhere: set[str] = set()  # those of them that some table has, and it isn't known which
+        self.more = False  # the script may have added or renamed columns whose names aren't known
 
         self.joined: dict[tuple[str, str], list[str]] = {}  # a column that puts groups together, and those groups
         self.pairs: dict[tuple[str, str], tuple[str, str]] = {}  # by question and table, two columns that may be times
@@ -100,6 +138,7 @@ class Steps(Reader):
 
     def run(self, node: Node) -> None:
         before = self.current
+        self.more = self.more or any(SAVES.match(n.key) for n in node.all())
         super().run(node)
         if self.current and self.current.name not in self.found.tables:  # it came with a statement that couldn't be read
             self.current = before
@@ -112,6 +151,8 @@ class Steps(Reader):
                 self.put(self.told_of, one, True)
         if any(n.key.startswith("close") for n in node.all()):
             self.opened = {}
+        self.more = self.more or any(n.kind == "unread" or n.calls("setname", "newcolumns", "addmultiplecolumns", "eval", "parse", "include") or n.calls("newcolumn") and not (n.parts and n.parts[0].kind == "text")
+                                     for n in node.all())
         if any(_counts(n) for n in node.all()):  # from here on it holds for every chart and summary
             self.spoiled |= {(name, "") for name in self.found.tables}
         for one in node.all():
@@ -129,6 +170,7 @@ class Steps(Reader):
                 self.lost = True
             if one.calls("newcolumn") and one.parts and one.parts[0].kind == "text":
                 self.blank.add(key(one.parts[0].said))
+                self.somewhere.add(key(one.parts[0].said))
             if one.kind == "send" and len(one.parts) == 2:
                 self._spoil(one.parts[0], one.parts[1].key)
             elif one.kind == "sign" and one.said[-1] == "=" and one.said not in ("==", "!=", "<=", ">=", "=>") and one.parts:
@@ -306,12 +348,13 @@ class Steps(Reader):
     # ---- columns ----
     def key(self, name: str, table: str) -> str:
         """The name as JMP finds the column: the one that is written just so, or else the only one that is the same without spaces."""
-        k, said, pairs, left = key(name), name.strip().lower(), set(), [table]
+        k, said, pairs, left, seen = key(name), name.strip().lower(), set(), [table], {table}
         while left:  # a table made from another has its columns
             t = self.found.tables[at := left.pop()]
             if pair := self.twins.get((at, k)):
                 pairs.add(pair)
-            left += [n for n in (t["from"].get("table"), *(s.get("with") for s in t.get("steps", []))) if n]
+            left += [n for n in (t["from"].get("table"), *(s.get("with") for s in t.get("steps", []))) if n and n not in seen]
+            seen |= {*left}
         if not pairs:
             return k
         if len(pairs) > 1 or said not in next(iter(pairs)):
@@ -336,21 +379,30 @@ class Steps(Reader):
             raise No(f"the table {table} has no column {name}")
         short = ""
         joins = [s for s in t.get("steps", []) if s["step"] == "join"]
+        ask = ""
         for s in joins:
-            if (theirs := self.key(name, s["with"])) in self.cols[s["with"]] and not ("table" in t["from"] and self.key(name, t["from"]["table"]) in self.cols[t["from"]["table"]]):
-                want = self.cols[s["with"]][theirs]
+            source, other = t["from"]["table"], s["with"]
+            used = [self.key(name, one) in self.cols[one] for one in (source, other)]  # the script itself says that it is there
+            seen: dict[str, bool | None] = {}
+            mine, theirs = self._has(source, name, seen), table not in self.narrow and self._has(other, name, seen)
+            if mine is False and theirs is False:
+                raise No(f"the joined table {table} has no column {name}")
+            if mine is not False and theirs is not False and not (mine is None and used[1] and other in self.closed):  # a summary's Mean(nm) is the script's own name
+                ask = f"Which of the joined tables holds {name}: {source} or {other}?"
+            if theirs and not mine and used[1] or mine is False:
+                want = self.col(other, name)
                 if want in self._taken(table):
                     raise No(f"two joined tables have a column {name}")
                 short = want
                 self.add(s["take"], short)
-                if kind := self.kinds.get((s["with"], short)):
+                if kind := self.kinds.get((other, short)):
                     self.kinds.setdefault((table, short), kind)
+        if ask:
+            self.leave(ask, ask=True)
         if not short and (table, k) in self.gone:
             raise No(f"the script gave the column {name} another name before this")
         if not short and "table" in t["from"]:
             short = self.col(t["from"]["table"], name)
-            if joins and joins[0]["with"] not in self.closed:
-                self.leave(f"Which of the joined tables holds {name}: {t['from']['table']} or {joins[0]['with']}?", ask=True)
             if kind := self.kinds.get((t["from"]["table"], short)):
                 self.kinds.setdefault((table, short), kind)
         elif not short:
@@ -362,6 +414,31 @@ class Steps(Reader):
                 self.put(self.kinds, (table, short), self.told[key(name)])
         self.put(cols, k, short)
         return short
+
+    def _has(self, table: str, name: str, seen: dict[str, bool | None]) -> bool | None:
+        """Whether the table has this column, as the script, its file or the SELECT of its query says. None if none of them tells."""
+        if table not in seen:
+            seen[table] = self._looked(table, name, seen)
+        return seen[table]
+
+    def _looked(self, table: str, name: str, seen: dict[str, bool | None]) -> bool | None:
+        k, t = self.key(name, table), self.found.tables[table]
+        if k in self.cols[table]:
+            return True
+        if table in self.closed or (table, k) in self.gone:
+            return False
+        source = t["from"].get("table", "")
+        if source:
+            has = [self._has(source, name, seen)]
+        else:
+            names = selected("\n".join(t["from"]["sql"])).values() if "sql" in t["from"] else [(c, False) for c in self.look(table, t["from"]["file"]) or ()]
+            has = [None if not names else key(name) in {key(c) for c, _ in names} or (None if self.more or key(name) in self.somewhere else False)]
+        for s in t.get("steps", []):
+            if s["step"] == "stack" and self.cols[source].get(k) in s["columns"]:
+                return False
+            if s["step"] in ("join", "append"):
+                has.append(None if s["step"] == "append" else table not in self.narrow and self._has(s["with"], name, seen))
+        return True if any(has) else None if None in has else False
 
     def _taken(self, table: str) -> set[str]:
         """The column slugs that this table already brings along from its source."""
@@ -482,6 +559,8 @@ class Steps(Reader):
         for p in parts[1:]:
             if self.key(name, tab.name) in self.cols[tab.name]:
                 self._kind(tab, name, p)
+        if self.key(name, tab.name) not in self.cols[tab.name]:
+            self.somewhere.add(key(name))
         return made
 
     def _formula(self, col: Col, node: Node) -> None:
@@ -801,6 +880,8 @@ class Steps(Reader):
         source, new = tab.name, self.derived(tab, self._output(parts), f"with {other.name}")
         link = slug(f"{source} {other.name}", self.found.links)
         self.put(self.found.links, link, {"columns": {new.name: mine, other.name: theirs}})  # the joined table starts as the first of the two
+        if chosen:
+            self.put(self.narrow, new.name, True)
         for c in mine:
             self.cols[new.name][next(k for k, v in self.cols[source].items() if v == c)] = c
         for c in take:

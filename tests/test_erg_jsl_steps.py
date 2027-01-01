@@ -90,6 +90,72 @@ def test_join():
     assert read(OPEN + 'b = Open( "t.csv" ); dt << Join( With( b ), By Matching Columns( :a = :a ), Include Nonmatches( 1, 1 ) );').unread
 
 
+BOTH = 'a = Open( "a.csv" ); b = Open( "b.csv" ); DO j = a << Join( With( b ), By Matching Columns( :lot = :lot ), Output Table( "J" ) ); j << Oneway( Y( :nm ), X( :tool ) );'
+QUERIES = ('a = Open Database( "DSN=F;", "SELECT {} FROM x", "A" ); b = Open Database( "DSN=F;", "SELECT {} FROM y", "B" ); '
+           'j = a << Join( With( b ), By Matching Columns( :lot = :lot ), Output Table( "J" ) ); j << Oneway( Y( :nm ), X( :tool ) );')
+
+
+def joined(script, **files):
+    """The columns that the join takes from the second table, and what is asked."""
+    found = read(script, look=lambda table, file: files.get(file[:-4]))
+    assert not found.unread, found.unread
+    return found.tables["j"]["steps"][0]["take"], [q for q in found.open if "joined" in q]
+
+
+@pytest.mark.parametrize(("a", "b", "take", "asked"), [
+    (["lot", "nm"], ["lot", "tool"], ["tool"], ""), (["lot", "tool"], ["Lot", "N m"], ["nm"], ""), (["lot", "nm", "tool"], ["lot", "x"], [], ""),
+    (["lot", "x"], ["lot", "nm", "tool"], ["nm", "tool"], ""), (["lot", "x"], None, ["nm", "tool"], ""), (None, ["lot", "x"], [], ""),  # it has to be in one of them
+    (["lot", "nm", "tool"], ["lot", "tool"], [], "tool"), (["lot", "nm", "tool"], None, [], "nm tool"), (None, ["lot", "nm", "tool"], [], "nm tool"), (None, None, [], "nm tool")])
+def test_a_joined_column_is_looked_for_in_both_files(a, b, take, asked):
+    got, questions = joined(BOTH.replace("DO", ""), a=a, b=b)
+    assert sorted(got) == take and sorted(q.split(" holds ")[1].split(":")[0] for q in questions) == asked.split()
+
+
+def test_a_joined_column_is_looked_for_in_the_select_of_both_queries():
+    assert joined(QUERIES.format("lot, x.nm", "lot, UPPER( t ) AS tool")) == (["tool"], [])
+    assert joined(QUERIES.format("lot, AVG( x ) AS nm", "*"))[1] and joined(QUERIES.format("*", "lot, tool"))[1]
+    assert joined(QUERIES.format("lot, AVG( x ) AS nm", "*"))[0] == ["tool"]  # not in the first, so it can only be in the second
+
+
+def test_what_the_script_did_to_a_table_counts_before_its_file():
+    a, b = ["lot", "nm", "was"], ["lot", "was"]
+    assert joined(BOTH.replace("DO", 'Column( b, "was" ) << Set Name( "tool" );'), a=a, b=b) == (["was"], [])
+    assert joined(BOTH.replace("DO", 'b << New Column( "tool", Formula( Uppercase( :was ) ) );'), a=a, b=b) == (["tool"], [])
+    assert joined(BOTH.replace("DO", 'a << New Column( "tool", Formula( Uppercase( :was ) ) );'), a=a, b=[*b, "tool"])[1]  # both have one
+    stacked = 'b = b << Stack( Columns( :p, :q ), Source Label Column( "tool" ), Stacked Data Column( "v" ) );'
+    assert joined(BOTH.replace("DO", stacked), a=a, b=["lot", "p", "q"]) == (["tool"], [])
+    found = read(BOTH.replace("DO", stacked).replace("X( :tool )", "X( :p )"), look=lambda table, file: a if file == "a.csv" else ["lot", "p", "q"])
+    assert [u["why"] for u in found.unread] == ["the joined table j has no column p"]
+
+
+@pytest.mark.parametrize("does", ['For( i = 1, i <= 2, i++, a << New Column( "t" || Char( i ), Formula( :nm * i ) ) );', 'Column( a, "x" ) << Set Name( pre || "ol" );',
+                                  'a << Bivariate( Y( :nm ), X( :x ), Fit Line( {Save Residuals} ) );', 'Eval( more );',
+                                  'a << New Column( "tool", Character );', 'a << New Column( "tool", Formula( Fly( :x ) ) );'])
+def test_a_file_does_not_settle_it_after_columns_that_cannot_be_told(does):
+    found = read(BOTH.replace("DO", does), look=lambda table, file: ["lot", "nm", "x"] if file == "a.csv" else ["lot", "tool"])
+    assert not found.charts or [q for q in found.open if "holds tool" in q]
+
+
+def test_a_column_that_was_used_in_the_second_table_is_still_asked_for():
+    assert len(joined(BOTH.replace("DO", "b << Oneway( Y( :nm ), X( :tool ) );"))[1]) == 2
+
+
+def test_many_joins_of_one_table_do_not_take_forever():
+    many = 't2 = a << Sort( By( :lot ) ); a = a << Join( With( t2 ), By Matching Columns( :lot = :lot ) ); ' * 60
+    found = read('a = Open( "a.csv" ); ' + many + 'a << Oneway( Y( :nm ), X( :tool ) );', look=lambda table, file: ["lot", "nm", "tool"])
+    assert found.open
+
+
+def test_a_column_that_select_with_leaves_out_is_in_the_first_table():
+    assert joined(BOTH.replace("DO", "").replace("By Matching", "Select With( :nm ), By Matching")) == (["nm"], [])
+
+
+def test_a_table_joined_twice_is_followed_to_the_right_file():
+    twice = BOTH.replace("DO", 'c = Open( "c.csv" ); a = a << Join( With( c ), By Matching Columns( :lot = :lot ), Output Table( "AC" ) );')
+    found = read(twice, look=lambda table, file: {"a.csv": ["lot", "x"], "b.csv": ["lot", "tool"], "c.csv": ["lot", "nm"]}[file])
+    assert not found.open and [found.tables[t]["steps"][0]["take"] for t in ("ac", "j")] == [["nm"], ["tool"]]
+
+
 def test_set_name_drops_the_old_name_and_updates_the_handle():
     found = read('dt = Open( "lots.csv", Columns( lot = Character, temp = Numeric ) ); c = Column( dt, "temp" ); c << Set Name( "room_temp" ) << Modeling Type( "Nominal" ); '
                  'c << Set Name( "ambient" ); dt << New Column( "temp", Formula( :nm + 1 ) ); dt << Oneway( Y( :temp ), X( :ambient ) );')
