@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from . import chartfilter, chartpage, chartsplit, longtable
+from . import chartchip, chartfilter, chartpage, chartsplit, longtable
 from .erg import chart, data, duck, spec
 from .erg.columns import MANY, Column
 from .erg.control import FEW
@@ -30,7 +30,10 @@ def newest(msg: dict) -> object:
 
 
 def start(ui, agent, conductor, msg: dict) -> None:
-    """What the page asks about charts, each in a thread of its own."""
+    """What the page asks about charts, each in a thread of its own. One that was made only goes into the chat."""
+    if msg.get("type") == "chart_made":
+        chartchip.made(ui, agent, msg)
+        return
     answer, more = (chartpage.message, ()) if msg.get("type") == "chart_open" else (message, (newest(msg),))
     threading.Thread(target=answer, args=(ui, agent, conductor, msg, *more), daemon=True).start()
 

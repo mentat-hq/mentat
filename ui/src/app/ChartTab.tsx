@@ -20,15 +20,17 @@ let kept = new Map<string, Its>();  // of the open tabs, so that going back to o
 export const forget = (key: string, good = false): void => { kept.delete(key); forgetDraft(key, good); };
 export const forgetAll = (): void => { kept = new Map(); forgetDrafts(); };
 
-export function ChartTab(p: { chart: Chart; id: string }): JSX.Element {
-  const id = untrack(() => p.id), chart = untrack(() => p.chart), file = chart.path.split("/").pop() ?? chart.path;
-  const [its, setIts] = createSignal<Its>(kept.get(id) ?? {}), [building, setBuilding] = createSignal(hasDraft(id)), key = createMemo(() => legend(its())), side = many(its), face = createMemo<Its>(() => large(side.its()) ?? its());
+/** A chart without a kind is a new one of its file: it begins in the builder, and ends with it. */
+export function ChartTab(p: { chart: Chart; id: string; end: () => void }): JSX.Element {
+  const id = untrack(() => p.id), chart = untrack(() => p.chart), end = untrack(() => p.end), fresh = !chart.what.chart, file = chart.path.split("/").pop() ?? chart.path;
+  const [its, setIts] = createSignal<Its>(kept.get(id) ?? {}), [building, setBuilding] = createSignal(fresh || hasDraft(id)), key = createMemo(() => legend(its())), side = many(its), face = createMemo<Its>(() => large(side.its()) ?? its());
   let open = true;
   const show = (now: Its): void => {
     if (now.why) kept.delete(id); else kept.set(id, now);
     setIts(now); flush();
   };
   onSettled(() => {
+    if (fresh) return undefined;
     void ask<Its>({ type: "chart_open", path: chart.path, what: chart.what, was: chart.was, step: chart.step, made: chart.made }).then((got) => {
       if (!open) return;  // closed meanwhile, or another project
       show(got.why ? got : { ...got, pick: untrack(its).pick, dots: untrack(its).dots });
@@ -36,8 +38,9 @@ export function ChartTab(p: { chart: Chart; id: string }): JSX.Element {
     return () => { open = false; };
   });
   return <Show when={!building()} fallback={<Builder id={id} chart={chart} its={untrack(its)} leave={(made) => {
-    setBuilding(false); flush();
-    if (made) { kept.set(chartKey(made.chart), { ...made.its, builder: true }); post({ type: "chart_show", chart: made.chart }); } else document.querySelector<HTMLElement>(".ch-pen")?.focus();
+    if (!fresh) { setBuilding(false); flush(); }
+    if (made) { kept.set(chartKey(made.chart), { ...made.its, builder: true }); post({ type: "chart_show", chart: made.chart }); post({ type: "chart_made", chart: made.chart }); }
+    if (fresh) end(); else if (!made) document.querySelector<HTMLElement>(".ch-pen")?.focus();
   }} />}><Show when={!its().why} fallback={<div class="fv-why"><p>{its().why}</p></div>}><section class="ch" aria-label={nameOf(chart)}>
     <div class="ch-top"><div><h2>{face().title ?? chart.head}</h2><p>{its().title === undefined ? `Reading ${file}` : first(face()) + (face().about ?? "")}</p></div>
       <Show when={its().changed}><span class="ch-new" role="img" tabindex="0" aria-label={`${file} changed since the answer`} data-tip={`${file} changed since the answer`}><FileIcon name="warn" /></span></Show>

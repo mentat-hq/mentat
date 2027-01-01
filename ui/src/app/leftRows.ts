@@ -1,6 +1,9 @@
+import { createSignal } from "solid-js";
 import type { ChatRow, ChatRows } from "../shared/chats";
 import type { Msg } from "./host";
 
+/** A card in the chat waits for the person. */
+export const [waiting, setWaiting] = createSignal(false);
 /** The panel's "chats" message (panel/views/Side.ts), checked field by field: it comes in untyped. */
 export function asRows(m: Msg): ChatRows {
   const rows: ChatRow[] = [];

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import time
 
-from . import runsteps
+from . import chartchip, runsteps
 from . import worktree as worktree_mod
 
 SUMMARY = "Summary of earlier work"
@@ -158,6 +158,7 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
     # A message sent during a run stands before the report on it. That stays with its request, or the conductor would do it again.
     # So does the note on a run that the person undid (runundo.py), unless the worktree went back to before that.
     asked = {m["mid"] for m in agent.messages[:i] if m.get("mid")}
+    chartchip.cut(agent, agent.messages[i:])
     agent.messages = agent.messages[:i] + [m for m in agent.messages[i:] if m.get("of") in asked and not (restored and m.get("undone"))]
     if hasattr(agent, "checkpoints"):
         agent.checkpoints = [c for c in agent.checkpoints if c[0] < i]

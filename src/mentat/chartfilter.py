@@ -243,9 +243,27 @@ def _pieces(low: date, high: date, unit: str) -> int:
     return {"day": (last - first).days, "week": (last - first).days // 7, "month": (last.year - first.year) * 12 + last.month - first.month, "year": last.year - first.year}[unit] + 1
 
 
+def _clock(name: str, table: data.Table, others: str, low: datetime, high: datetime) -> tuple[str, Callable] | None:
+    """Of times that all lie on one day: its hours, or the minutes of one hour."""
+    if low.date() != high.date() or low.replace(second=0, microsecond=0) == high.replace(second=0, microsecond=0):
+        return None
+    unit = "hour" if low.hour != high.hour else "minute"
+    first, last = (getattr(t, unit) for t in (low, high))
+    starts = [low.replace(second=0, microsecond=0, **({"hour": i, "minute": 0} if unit == "hour" else {"minute": i})) for i in range(first, last + 1)]
+    step = timedelta(hours=1) if unit == "hour" else timedelta(minutes=1)
+
+    def read(rows: list[dict]) -> dict:
+        n = {r["b"]: r["n"] for r in rows}
+        return {"low": str(low), "high": str(high), "units": [unit], "unit": unit, "starts": [f"{t:%Y-%m-%d %H:%M}" for t in starts],
+                "ends": [f"{t + step - timedelta(microseconds=1):%Y-%m-%d %H:%M:%S.%f}" for t in starts], "counts": [n.get(i, 0) for i in range(first, last + 1)]}
+    return f"SELECT date_part('{unit}', {duck.name(name)}::TIMESTAMP)::INT b, count(*) n FROM {table.rows_sql} WHERE {duck.name(name)} IS NOT NULL AND {others} GROUP BY 1", read
+
+
 def _time(name: str, table: data.Table, others: str, card: dict, mine: list) -> tuple[str | None, Callable]:
     c = table.columns[name]
     try:
+        if short := _clock(name, table, others, *(datetime.fromisoformat(x) for x in (c.low, c.high))):
+            return short
         low, high = (datetime.fromisoformat(x).date() for x in (c.low, c.high))
         able = {u: n for u in UNITS if 1 <= (n := _pieces(low, high, u)) <= PIECES}
         able = {u: n for u, n in able.items() if n > 1} or able
