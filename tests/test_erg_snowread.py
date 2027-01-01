@@ -17,7 +17,7 @@ KEY = Login("QC", role="READER", warehouse="WH", key_file="/keys/k.p8", key_pass
 ME = Login("QC")
 # It reads what to do from `plan`, and writes what it was asked into `asked`
 DRIVER = '''
-import json, pathlib, time
+import hashlib, json, pathlib, time
 here = pathlib.Path(__file__).parents[2]
 def plan(): return json.loads((here / "plan").read_text())
 def note(**what):
@@ -31,15 +31,18 @@ def connect(open_external_browser_callback, **how):
     note(connect=how)
     time.sleep(plan().get("hang", 0))
     if "key" in plan(): raise Error(*plan()["key"])
-    if how["authenticator"] != "SNOWFLAKE_JWT":
-        kept = token_cache.kept.get_password("s", "token")
+    if how["authenticator"] not in ("SNOWFLAKE_JWT", "OAUTH"):
+        short, lasts = (f"v2.{kind}.{hashlib.sha256(how['user'].encode()).hexdigest()}" for kind in ("OauthAccessToken", "OauthRefreshToken"))
+        kept = token_cache.kept.get_password("s", short)
         if kept in plan().get("refused", []):
-            token_cache.kept.delete_password("s", "token")
+            token_cache.kept.delete_password("s", short)
             kept = None
         if not kept:
             for _ in range(plan().get("pages", 1)): open_external_browser_callback("https://acme.example/sign-in")
             time.sleep(plan().get("person", 0))
-            token_cache.kept.set_password("s", "token", "T0ken")
+            token_cache.kept.set_password("s", short, "T0ken")
+            token_cache.kept.set_password("s", lasts, "L0ng")
+        if how["authenticator"] == "OAUTH_AUTHORIZATION_CODE" and how["user"] != plan().get("user", ["QC"])[0]: raise Error("differs", 390309)
     return Connection()
 stopped = False
 class Connection:
@@ -55,7 +58,7 @@ class Cursor:
             note(use=sql)
             if sql in plan().get("closed", []): raise Error("Object does not exist, or operation cannot be performed.", 2043)
             return
-        self.rows = [["QC", "READER", "OWN"]] if "CURRENT_USER" in sql else [["FAB"]] if "DATABASE" in sql else [[plan().get("secondary", '{"roles":"","value":""}')]]
+        self.rows = [[plan().get("user", ["QC"])[0], "READER", "OWN"]] if "CURRENT_USER" in sql else [["NAME", "x"], ["LOGIN_NAME", plan().get("user", ["QC"])[-1]]] if "DESC USER" in sql else [["FAB"]] if "DATABASE" in sql else [[plan().get("secondary", '{"roles":"","value":""}')]]
         if "ended" in plan() and "DATABASE()" in sql and not (here / "again").exists():
             (here / "again").touch()
             raise Error("Authentication token has expired.", plan()["ended"])
@@ -223,6 +226,49 @@ def test_one_page_and_then_it_is_remembered(ask, company, name):
     assert len(pages) == 2
 
 
+def again():
+    """As after a restart of mentat: only what it kept is left."""
+    snowflake.sign_off()
+    snowflake._helpers.clear()
+
+
+def test_whoever_signs_in_on_the_page_is_the_user_and_stays_it(ask):
+    ann, pages, names = {"user": ["ANN", "ann@corp.example"]}, [], []
+    with pytest.raises(PageNeeded, match="wants you to sign in"):
+        ask(Login(""), plan=ann)
+    got = ask(Login("", role="READER"), plan=ann, page=pages.append, hello=names.append)
+    first, second = ask.lines("connect")[-2:]
+    assert got.account == "ANN" and names == ["ANN"] and len(pages) == 1
+    assert first["user"] == "mentat-first-sign-in" and first["oauth_scope"] == "refresh_token session:role:READER"
+    assert second["authenticator"] == "OAUTH" and second["token"] == "T0ken" and second["secondary_roles"] == "NONE" and second["role"] == "READER" and "user" not in second
+    assert {k.split(" ", 2)[2]: v for k, v in keep._known.items()} == {"ANN READER v2.OauthAccessToken": "T0ken", "ANN READER v2.OauthRefreshToken": "L0ng"}
+    assert ask(Login("ANN", role="READER"), plan=ann).rows == 9 and not ask.lines("connect")  # the same helper
+    again()
+    assert ask(Login("ANN", role="READER"), plan=ann).account == "ANN" and ask.lines("connect")[-1]["user"] == "ANN"
+    again()
+    with pytest.raises(PageNeeded):  # one role's sign-in is no other's
+        ask(Login("ANN", role="OTHER"), plan=ann)
+
+
+def test_an_email_address_is_taken_for_the_user_that_it_signs_in(ask):
+    ann, me, pages = {"user": ["ANN", "ANN@CORP.EXAMPLE"]}, Login("ann@corp.example"), []
+    assert ask(me, plan=ann, page=pages.append).account == "ANN" and len(pages) == 1
+    again()
+    assert ask(me, plan=ann).rows == 9 and ask.lines("connect")[-1]["user"] == "ANN"
+
+
+@pytest.mark.parametrize("asked", ["BOB", "bob@corp.example", "ann"])
+def test_another_person_on_the_page_is_refused_and_nothing_is_kept(ask, asked):
+    with pytest.raises(ReadError, match=f"^ANNE signed in on the page, not {asked}, so mentat stopped there"):
+        ask(Login(asked), plan={"user": ["ANNE", "ann"]}, page=lambda url: None)
+    assert not keep._known and not ask.lines("run")
+
+
+@pytest.mark.parametrize("role, scope", [("", ""), ("reader", " session:role:READER"), ('"my ""r"""', " session:role-encoded:my%20%22r%22"), ("QC/READ", " session:role-encoded:QC%2FREAD")])
+def test_the_sign_in_is_for_one_role_and_lasts(role, scope):
+    assert snowflake._scope(role) == "refresh_token" + scope
+
+
 def test_a_sign_in_that_ended_gets_one_page_only_if_the_person_asked(ask, tmp_path):
     pages = []
     ask(ME, page=pages.append)
@@ -250,8 +296,9 @@ def test_the_address_is_shown_where_no_browser_opens(ask, monkeypatch):
         raise ValueError("no desktop is open on the computer that mentat runs on")
     with pytest.raises(ReadError, match="can't be opened: no desktop is open"):
         ask(ME, page=none)
-    with pytest.raises(ReadError, match="Which user name"):
-        ask(Login(""), page=none)
+    for company in (Login("", company=True), Login("", key_file="/k")):
+        with pytest.raises(ReadError, match="Which user name"):
+            ask(company, page=none)
     monkeypatch.setattr(snowflake.starter, "open_link", none)
     shown = []
     assert ask(ME, page=snowflake.opens(shown.append)).rows == 9 and shown == ["https://acme.example/sign-in"]

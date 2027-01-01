@@ -133,15 +133,18 @@ class SignIns:
 
     def _snowflake(self, address: Address) -> snowflake.Login:
         kept, given = self.kept, {k: v for k, v in self.given.items() if k in ASKED}
-        if address.name not in kept and "user" not in given and self.may_ask:
-            given["user"] = self._name(address)
-        if not given and address.name not in kept:
-            raise Unknown(f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\nIf you trust that server, {self.how}. "
-                          "It is asked only once. --role, --warehouse, --company and --key-file say more, see `mentat run -h`.")
+        if address.name not in kept and "user" not in given:
+            if self.may_ask and ("key_file" in given or "company" in given):
+                given["user"] = self._name(address)
+            elif self.may_ask:
+                self._trusted(address)
+            else:
+                raise Unknown(f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\nIf you trust that server, run this in a terminal, which opens the page to sign in"
+                              f"{', or add --user with your name there and --key-file' if len(self.asks) == 1 else ''}. It is asked only once. --role, --warehouse, --company and --key-file say more, see `mentat run -h`.")
         before = kept.get(address.name, {})
         login = replace(snowflake.Login(""), **(before if given.get("user", before.get("user")) == before.get("user") else {}) | given)
         if address.name not in kept:
-            self.say(f"Signing in to {address.name} as {login.user}")
+            self.say(f"Signing in to {address.name}" + (f" as {login.user}" if login.user else ""))
         self.read[address.name] = _told(address, login)  # also if its key file can't be opened
         if login.key_file:
             login = self._opened(login)
@@ -217,8 +220,13 @@ class SignIns:
         self.used[address.name] = login
         return login
 
-    def connected(self, address: Address, login: snowflake.Login) -> None:
-        """Before the query, which may fail: the sign-in on the page counts all the same."""
+    def connected(self, address: Address, login: snowflake.Login, account: str) -> None:
+        """Before the query, which may fail: the sign-in on the page counts all the same, and so does who it was."""
+        if not login.user:
+            login = self.used[address.name] = replace(login, user=account)
+            self.say(f"Signed in to {address.name} as {account}")
+            with contextlib.suppress(OSError):
+                _keep(address.name, replace(login, warehouse="", schema=""))  # those two can still be wrong
         if self.paged == address.name:
             self.paged = ""
             with contextlib.suppress(OSError):
@@ -249,6 +257,11 @@ class SignIns:
             return name
         self.no[address.name] = ReadError(f"Nobody signed in to {address.name}, because you didn't say who.")
         raise self.no[address.name]
+
+    def _trusted(self, address: Address) -> None:
+        if not self._yes(f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\nIf you trust {address.server}, sign in there in the browser?"):
+            self.no[address.name] = ReadError(f"Nobody signed in to {address.name}, because you didn't say yes.")
+            raise self.no[address.name]
 
     def _yes(self, question: str) -> bool:
         return self._typed(f"{question} [y/N]").lower() in ("y", "yes")

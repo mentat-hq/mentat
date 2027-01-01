@@ -22,11 +22,18 @@ KINDS = {0: "NUMBER", 1: "FLOAT", 2: "VARCHAR", 3: "DATE", 6: "TIMESTAMP_LTZ", 7
 HARMLESS = {"SELECT", "USAGE", "REFERENCES", "MONITOR", "READ"}
 GROUP_BYTES, GROUP_ROWS = 48 << 20, 122_880  # the rows that go into the file together: DuckDB's own number, or fewer if they are wide
 IDLE = 4 * 3600  # seconds without a question, after which Snowflake has ended the sign-in anyway
+NOBODY = "mentat-first-sign-in"  # for the driver, which keeps a sign-in only with a user name. Snowflake refuses it, and then says who signed in
+DIFFERS, OTHER = 390309, 1  # Snowflake's number for a sign-in that is another user's, and mentat's own once it is known whose
 questions, answers, one_line, one_ask = queue.Queue(), queue.Queue(), threading.Lock(), threading.Lock()
 
 
 class Stopped(Exception):
     pass
+
+
+class Other(Exception):
+    """Somebody else signed in on the page than the one who was asked for."""
+    errno = OTHER
 
 
 class Now:
@@ -88,20 +95,29 @@ def leave() -> None:
 
 
 class Kept:
-    """Where the driver keeps a sign-in: with mentat, not in its own file."""
+    """Where the driver keeps a sign-in: with mentat, not in its own file. Under the user and the role instead of the driver's hash of both, as the user can turn out later."""
+    who, new = "", None  # new: what came of a page, until it is known who signed in there
+
+    def name(self, name: str) -> str:
+        return f"{Kept.who} {re.sub(r'[^0-9A-Za-z]?[0-9a-f]{64}$', '', name)}"
+
     def get_password(self, service, name):
-        return ask("find", name=name) or None
+        return ask("find", name=self.name(name)) or None
 
     def set_password(self, service, name, secret):
-        ask("put", name=name, secret=secret)
+        if Kept.new is None:
+            ask("put", name=self.name(name), secret=secret)
+        else:
+            Kept.new[name] = secret
 
     def delete_password(self, service, name):
-        ask("drop", name=name)
+        ask("drop", name=self.name(name))
 
 
 def page(url: str) -> None:
     if not ask("page", url=url):
         raise RuntimeError("no page")
+    Kept.new = {}
 
 
 def quoted(name: str) -> str:
@@ -205,13 +221,37 @@ def most_memory(again: bool = False) -> int:
 
 
 def sign_in(connect: dict) -> dict:
-    """Where the session stands: its role, and the warehouse that it has by itself."""
+    """Where the session stands: who it is, its role, and the warehouse that it has by itself."""
     import snowflake.connector as driver
     from snowflake.connector.token_cache import set_token_cache_backend
-    set_token_cache_backend(Kept())
-    Now.connection = driver.connect(**connect, open_external_browser_callback=page, paramstyle="qmark", autocommit=False, arrow_number_to_decimal=True, server_session_keep_alive=False)
+    asked, role, token = connect["user"], connect.get("role", ""), ""
+    own = connect["authenticator"] == "OAUTH_AUTHORIZATION_CODE"  # Snowflake's own page, which takes the user's name and not the login name, often an email address
+    name = own and "@" in asked and ask("find", name=f"{asked} is") or asked or NOBODY
+    Kept.who, kept, how = f"{name} {role}", Kept(), {"open_external_browser_callback": page, "paramstyle": "qmark", "autocommit": False, "arrow_number_to_decimal": True, "server_session_keep_alive": False}
+    set_token_cache_backend(kept)
+    try:
+        Now.connection = driver.connect(**connect | {"user": name}, **how)
+    except Exception as e:
+        token = next((secret for name, secret in (Kept.new or {}).items() if "AccessToken" in name), "")
+        if not own or getattr(e, "errno", None) != DIFFERS or not token:
+            raise
+        Now.connection = driver.connect(**{k: v for k, v in connect.items() if k not in ("user", "oauth_scope")} | {"authenticator": "OAUTH", "token": token, "client_store_temporary_credential": False}, **how)
     user, role, warehouse = Now.connection.cursor().execute("SELECT CURRENT_USER(), CURRENT_ROLE(), CURRENT_WAREHOUSE()").fetchone()
+    if token and asked:
+        if "@" not in asked or login_name(Now.connection.cursor(), user).casefold() != asked.casefold():
+            raise Other(user)
+        ask("put", name=f"{asked} is", secret=user)
+    if token:
+        Kept.who = f"{user} {connect.get('role', '')}"
+    new, Kept.new = Kept.new or {}, None
+    for name, secret in new.items():
+        kept.set_password("", name, secret)
     return {"user": user, "role": role, "own": quoted(warehouse) if warehouse else "", "at": None}
+
+
+def login_name(cursor, user: str) -> str:
+    """Everyone may see their own."""
+    return next((str(value) for what, value, *_ in cursor.execute(f"DESC USER {quoted(user)}").fetchall() if str(what).upper() == "LOGIN_NAME"), "")
 
 
 def use(cursor, where: dict, q: dict) -> str:

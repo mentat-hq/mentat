@@ -32,13 +32,16 @@ ROWS = [(datetime.datetime(2026, 1, 28, 12) + datetime.timedelta(hours=7 * i), "
 def server(tmp_path, duckdb, monkeypatch):
     """What was asked, in `asked`; `fails` and `writes` say how it answers."""
     class Server:
-        asked, fails, writes, extra = [], None, False, ""
+        asked, fails, fails_later, writes, extra = [], None, None, False, ""
 
-    def read(address, login, sql, to, *, inputs, page, timeout, stopped, say):
+    def read(address, login, sql, to, *, inputs, page, timeout, stopped, say, hello=lambda account: None):
         query, values = bind(sql, inputs)
         Server.asked.append((address.name, login, query, values))
         if Server.fails:
             raise ReadError(Server.fails)
+        hello(login.user or "ANN")
+        if Server.fails_later:
+            raise ReadError(Server.fails_later)
         say(0, None)
         say(0, 60)
         for _, text in values:
@@ -48,7 +51,7 @@ def server(tmp_path, duckdb, monkeypatch):
         n = duck.query(f"SELECT count(*) n FROM read_parquet({duck.file(to)})", [to])[0][0]["n"]
         say(n, 60)
         assert not stopped()
-        return Table(to, {}, n, "FAB", Server.writes)
+        return Table(to, {}, n, "FAB", Server.writes, login.user or "ANN")
     monkeypatch.setattr(snowflake, "read", read)
     monkeypatch.setattr(snowflake, "install", lambda say: None)
     Server.asked = []
@@ -225,7 +228,7 @@ def test_a_file_that_is_missing_or_names_two_databases(server, tmp_path, capsys)
     assert cli.main(["run", str(tmp_path / "t.mentat"), "--windows"]) == 2 and "--windows is for a SQL Server, and this file reads none" in capsys.readouterr().err
 
 
-def test_a_terminal_asks_for_the_user_name(server, tmp_path, monkeypatch, capsys):
+def test_a_terminal_asks_first_and_then_it_is_whoever_signs_in(server, tmp_path, monkeypatch, capsys):
     class Terminal(io.StringIO):
         def isatty(self):
             return True
@@ -235,10 +238,21 @@ def test_a_terminal_asks_for_the_user_name(server, tmp_path, monkeypatch, capsys
         monkeypatch.setattr(sys, "stderr", screen := Terminal())
         return cli.main(["run", str(tmp_path / "t.mentat"), *words]), screen.getvalue()
     code, said = go("\n", "--role", "READER")
-    assert code == 2 and "FROM r" in said and "didn't say who" in said and not server.asked
-    assert go("n\n")[0] == go("Yes\n")[0] == 2 and not server.asked  # an answer to another question is no name
-    assert go(" QC \n", "--role", "READER")[0] == 0 and server.asked[-1][1] == snowflake.Login("QC", role="READER")
-    assert go("", "--again")[0] == 0 and server.asked[-1][1].user == "QC"
+    assert code == 2 and "FROM r" in said and "didn't say yes" in said and "user name" not in said and not server.asked
+    assert go("n\n")[0] == go("QC\n")[0] == 2 and not server.asked
+    code, said = go("\n", "--company")  # this page needs a name
+    assert code == 2 and "type your user name" in said and go("Yes\n", "--company")[0] == 2 and not server.asked
+    server.fails_later = "There is no warehouse TYPO"
+    code, said = go("y\n", "--role", "READER", "--warehouse", "TYPO")
+    assert code == 2 and server.asked[-1][1] == snowflake.Login("", role="READER", warehouse="TYPO") and f"Signed in to {NAME} as ANN" in said
+    assert json.loads((tmp_path / "own/databases.json").read_text()) == {NAME: {"user": "ANN", "role": "READER"}}  # the sign-in counts, the typo doesn't
+    server.fails_later = None
+    assert go("")[0] == 0 and server.asked[-1][1] == snowflake.Login("ANN", role="READER")
+    (tmp_path / "own/databases.json").unlink()
+    asked = len(server.asked)
+    assert go("y\n")[0] == 0 and server.asked[-1][1].user == "" and len(server.asked) == asked + 1  # whose rows are kept isn't known before
+    assert json.loads((tmp_path / "own/databases.json").read_text()) == {NAME: {"user": "ANN"}}
+    assert go("", "--again")[0] == 0 and server.asked[-1][1].user == "ANN"
 
 
 def test_a_job_without_a_terminal_has_the_password_of_the_key_in_a_variable(server, tmp_path, monkeypatch, capsys):
@@ -334,7 +348,7 @@ def test_the_page_opens_once_and_only_in_a_terminal(server, tmp_path, monkeypatc
 def test_kept_rows_tell_input_types_apart(tmp_path, duckdb, monkeypatch):
     asked = []
 
-    def read(address, login, sql, to, *, inputs, page, timeout, stopped, say):
+    def read(address, login, sql, to, *, inputs, page, timeout, stopped, say, hello=lambda account: None):
         query, values = bind(sql, inputs)
         asked.append((query, values))
         say(0, None), say(0, 1)
