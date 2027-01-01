@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from mentat import agent, banner, cli, offline, release, settings, updates, windows
+from mentat import agent, banner, cli, release, settings, updates, windows
 
 
 @pytest.fixture
@@ -19,7 +19,6 @@ def asked(monkeypatch, tmp_path):
     monkeypatch.delenv("MENTAT_SETTINGS", raising=False)
     monkeypatch.setattr(updates, "__version__", "1.0")
     monkeypatch.setattr(windows, "own_source", lambda: f"{release.RELEASES}/download/v1.0/mentat-1.0-py3-none-any.whl")
-    monkeypatch.setattr(offline, "is_on", lambda: False)
     monkeypatch.setattr(release, "_get", lambda url, most: urls.append(url) or f"{'a' * 64}  mentat-1.1-py3-none-any.whl\n".encode())
     return urls
 
@@ -52,13 +51,11 @@ def test_a_try_that_failed_counts_and_keeps_the_last_answer(asked, monkeypatch):
     assert len(asked) == 2 and updates.out() == "1.1"
 
 
-@pytest.mark.parametrize("off", ["offline", "setting", "checkout", "main"])
+@pytest.mark.parametrize("off", ["setting", "checkout", "main"])
 def test_it_never_asks_and_says_nothing_when(asked, monkeypatch, off):
     updates._note("1.1")
     assert updates.out() == "1.1"
-    if off == "offline":
-        monkeypatch.setattr(offline, "is_on", lambda: True)
-    elif off == "setting":
+    if off == "setting":
         settings.save({"updateCheck": False})
     else:
         monkeypatch.setattr(windows, "own_source", lambda: None if off == "checkout" else "git+https://github.com/mentat-hq/mentat@abc")
@@ -68,18 +65,14 @@ def test_it_never_asks_and_says_nothing_when(asked, monkeypatch, off):
     assert asked == [] and not updates._file().exists()
 
 
-def test_only_a_release_has_notes_and_not_offline(asked, monkeypatch):
+def test_only_a_release_has_notes(asked, monkeypatch):
     assert updates.notes() == f"{release.NOTES}/1.0/"
-    monkeypatch.setattr(offline, "is_on", lambda: True)
-    assert updates.notes() == ""
-    monkeypatch.setattr(offline, "is_on", lambda: False)
     monkeypatch.setattr(windows, "own_source", lambda: None)
     assert updates.notes() == ""
 
 
 def test_what_is_new_in_this_one_comes_with_it_and_works_offline(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(updates, "__file__", str(tmp_path / "updates.py"))
-    monkeypatch.setattr(offline, "is_on", lambda: True)
     file, note = tmp_path / "news.json", {"topic": "a", "kind": "new", "title": "Tabs", "text": "Several files.", "points": ["Alt+1 is the first."]}
     for raw in (None, "", "[1]", "7", '{"notes": []}', '{"notes": [1]}', "{}"):  # no release, or a build that went wrong
         if raw is not None:
@@ -95,7 +88,6 @@ def test_what_is_new_in_this_one_comes_with_it_and_works_offline(tmp_path, monke
 
 def test_older_versions_and_all_that_is_new_since_the_one_before(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(updates, "__file__", str(tmp_path / "updates.py"))
-    monkeypatch.setattr(offline, "is_on", lambda: True)
     note = lambda topic, title, kind="new", text="": {"topic": topic, "kind": kind, "title": title, "text": text, "points": []}  # noqa: E731
     old = lambda v, *notes, about="", safer=False: {"version": v, "date": f"2026-12-{v[-2:]}", "security": safer, "notes": list(notes), "about": about}  # noqa: E731
     older = [old("0.2.20", note("a", "Tabs, first words"), note("b", "Find", text="Also in `git log`"), about="Tabs · Find"), old("0.2.19", about="Fixes only", safer=True), old("0.2.18", note("c", "Files"), about="Files"), old("0.2.11")]
@@ -162,8 +154,8 @@ def test_without_the_internet_or_a_yes_one_sentence_says_so(asked, monkeypatch, 
     monkeypatch.setattr(release, "_get", fails)
     assert cli.main(["update", "--notes", "1.2"]) == 1 and "can't reach GitHub now" in capsys.readouterr().out
     urls = _published(monkeypatch, {})
-    monkeypatch.setattr(offline, "is_on", lambda: True)
-    with pytest.raises(RuntimeError, match="offline mode is on"):
+    settings.save({"updateCheck": False})
+    with pytest.raises(RuntimeError, match="check for updates is off"):
         updates.coming("1.2")
     assert not urls
 

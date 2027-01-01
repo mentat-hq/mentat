@@ -22,7 +22,7 @@ import zipfile
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from .. import engine, enginebuild, offline, system
+from .. import engine, enginebuild, system
 
 VERSION = "2.0.1"
 URL = "https://files.pythonhosted.org/packages/"
@@ -56,7 +56,7 @@ def installed() -> bool:
 
 def possible() -> bool:
     """Whether it is here or can be fetched. After a failed try not for a while, or a model without internet is sent to it again and again."""
-    return installed() or f"{sys.platform}-{platform.machine()}" in BUILDS and not offline.is_on() and time.monotonic() >= _again
+    return installed() or f"{sys.platform}-{platform.machine()}" in BUILDS and time.monotonic() >= _again
 
 
 def _answers(file: Path) -> str:
@@ -81,9 +81,6 @@ def install(say: Callable[[str], None] = lambda text: None) -> None:
     with engine._lock("duckdb.lock"):
         if installed():
             return
-        if offline.is_on():
-            raise DataError(f"DuckDB, which reads data files, isn't here yet and downloads are off. Copy {program().parent} from a "
-                            "computer that has it, or allow downloads with `mentat offline off`")
         link, sha, size = BUILDS[where]
         say(f"Getting DuckDB, once ({size / 1e6:.0f} MB)")
         _again = time.monotonic() + PAUSE  # it is here before that matters, or it failed
@@ -97,7 +94,7 @@ def install(say: Callable[[str], None] = lambda text: None) -> None:
                 with zipfile.ZipFile(Path(tmp, "package")) as z, z.open("duckdb_cli/duckdb") as src, open(new / "duckdb", "wb") as out:
                     shutil.copyfileobj(src, out)
             except (OSError, RuntimeError) as e:
-                raise DataError(f"DuckDB, which reads data files, couldn't be fetched: {e}") from None
+                raise DataError(f"DuckDB, which reads data files, couldn't be fetched: {e}. {enginebuild.copy_it(program().parent)}") from None
             (new / "duckdb").chmod(0o755)
             if why := _answers(new / "duckdb"):
                 raise DataError(f"DuckDB doesn't run on this computer: {why}")

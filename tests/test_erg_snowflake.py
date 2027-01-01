@@ -29,7 +29,6 @@ def fetch(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(command, int(bool(said)), "", said)
     monkeypatch.setattr(snowflake.engine, "DIR", tmp_path)
     monkeypatch.setattr(snowflake.release, "uv", lambda: "/bin/uv")
-    monkeypatch.setattr(snowflake.offline, "is_on", lambda: False)
     monkeypatch.setattr(snowflake.subprocess, "run", run)
     return calls
 
@@ -68,14 +67,11 @@ def test_what_is_missing_is_said_and_nothing_is_left(fetch, monkeypatch):
         snowflake.install()
     assert there() == []
     fetch.fails = {"slow": ""}
-    with pytest.raises(ReadError, match="it took too long"):
+    with pytest.raises(ReadError, match="it took too long. No internet here. Copy the folder .*snowflake/"):
         snowflake.install()
     fetch.clear()
     monkeypatch.setattr(snowflake.release, "uv", lambda: None)
     with pytest.raises(ReadError, match="uv isn't on this computer"):
-        snowflake.install()
-    monkeypatch.setattr(snowflake.offline, "is_on", lambda: True)
-    with pytest.raises(ReadError, match="downloads are off"):
         snowflake.install()
     assert not fetch
 

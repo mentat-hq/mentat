@@ -1,7 +1,7 @@
 """Whether a newer release is out. mentat only tells it: an update is always the person's own step.
 
 It asks GitHub for the newest release's SHA256SUMS, as `mentat update` does, at most every 6 hours for all windows of this
-computer, and a try that failed counts too. Never in offline mode, with `updateCheck` off, or in a mentat that didn't come
+computer, and a try that failed counts too. Never with `updateCheck` off, or in a mentat that didn't come
 from a release. Nothing about the person is sent. What's new in that release is downloaded only when the person opens it (`coming`).
 """
 
@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, offline, release, settings
+from . import __version__, release, settings
 
 EVERY = 6 * 3600  # seconds
 
@@ -42,7 +42,7 @@ def _note(version: str) -> None:
 
 
 def _may() -> bool:
-    return settings.load()["updateCheck"] and release.installed() and not offline.is_on()
+    return settings.load()["updateCheck"] and release.installed()
 
 
 def out() -> str:
@@ -76,7 +76,7 @@ def coming(version: str) -> dict:
     """As `news`, of a newer release that isn't installed. older: only those that are newer than this mentat too. It asks GitHub, so
     only when the person wants to see it. RuntimeError says in one sentence why not."""
     if not _may():
-        raise RuntimeError("mentat may not ask GitHub now: offline mode is on, or the check for updates is off.")
+        raise RuntimeError("The check for updates is off, so mentat doesn't ask GitHub. To turn it on: Settings, App.")
     try:
         got = json.loads(release.words(version))
         return {**_words({**got, "version": version}), "older": [_words(r) for r in got["older"] if release.newer(r["version"], __version__)]}
@@ -127,8 +127,8 @@ def told() -> None:
 
 
 def notes() -> str:
-    """The same as a web page, for sharing, or "" if it has none or mentat is offline."""
-    return release.notes(__version__) if release.installed() and not offline.is_on() else ""
+    """The same as a web page, for sharing, or "" if it has none."""
+    return release.notes(__version__) if release.installed() else ""
 
 
 def look() -> None:

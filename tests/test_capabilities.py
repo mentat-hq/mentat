@@ -21,7 +21,7 @@ ROWS = json.loads((ROOT / "src" / "mentat" / "capabilities.json").read_text())["
 PLUMBING = {"queue", "webview_ready", "seen", "draft", "project_leave", "hosts", "here", "open_link"}
 KEYS = {"key:Ctrl-C", "key:y/N prompt"}  # terminal keys: named, not discoverable
 # Known gaps (issue 415). Closing one removes its row's `exempt`; nothing may be added here.
-BACKLOG = {"chat-context-window", "chat-sampling", "chat-hardware", "doctor", "offline",
+BACKLOG = {"chat-context-window", "chat-sampling", "chat-hardware", "doctor",
            "demo", "loops", "rules", "history-manage", "steer-retry-edit", "workers", "attach", "hosts", "starters",
            "context-page"}
 EMPTY_SIDE = {"cli-only": "ui", "ui-only": "cli"}

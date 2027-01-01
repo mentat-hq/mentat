@@ -91,7 +91,6 @@ def pc(monkeypatch, tmp_path):
     monkeypatch.setenv("MENTAT_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setattr(release, "OLDEST", "0.2.8")
     monkeypatch.setattr(lost, "__version__", "0.2.10")
-    monkeypatch.setattr(lost, "offline", lambda: False)
     monkeypatch.setattr(release, "published", lambda version, sha256: "a" * 64)
     monkeypatch.setattr(release, "settle", lambda was, asks: did.append("settle"))
     monkeypatch.setattr(lost.Window, "told", lambda self: None)
@@ -124,8 +123,6 @@ def test_back_with_one_click(pc):
 def test_the_way_back_is_offered_only_until_it_started_well_once(pc, monkeypatch):
     release.good("0.2.9")
     assert lost.show("x", False) == 1 and pc.said.pop()[2:] == ("back", "again")
-    monkeypatch.setattr(lost, "offline", lambda: True)
-    assert lost.show("x", False) == 1 and "goes online once" in pc.said.pop()[1]
     assert lost.show("another program uses its port, 6767.", True) == 1
     assert pc.said.pop() == ("mentat didn’t start", "Another program uses its port, 6767. You can try again.", "again")
     release.good("0.2.10")

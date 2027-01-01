@@ -22,5 +22,5 @@ checksum. `mentat models` lists them, and `mentat use NAME` downloads one and sw
 - `qwen3:8b`, `qwen3-coder:30b`, `ornith:9b` and `nemotron-nano-9b-v2` are no longer in the list. Someone who used one
   gets the pick for their computer. `mentat models` shows files of them that are still on disk.
 - Other models from ollama.com or Hugging Face don't work with mentat.
-- `mentat offline on` stops all downloads, `mentat offline off` allows them again.
+- Without internet, copy the models from another computer: see [Offline install](offline.md).
 - `scripts/model_sources.py` prints which models are on Docker Hub (run weekly in CI).

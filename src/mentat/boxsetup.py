@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import approvals, offline, sietch
+from . import approvals, sietch
 from .system import Runner, sudo_prefix
 
 ON = "Sandbox on: commands you haven't approved run in a closed box"
@@ -35,10 +35,9 @@ def install(r: Runner, asked: bool = True, question: bool = True) -> str:
     if why and sys.platform.startswith("linux") and not shutil.which("bwrap"):
         password = sudo_prefix()[:1] == ["sudo"]
         quiet = password and not sys.stdin.isatty()
-        commands = [] if offline.is_on() else _commands(quiet)
+        commands = _commands(quiet)
         if not commands:
-            return "Install the package bubblewrap to turn it on. mentat can't do it here: " + (
-                "downloads are off (mentat offline off)" if offline.is_on() else "it only knows apt-get and dnf")
+            return "Install the package bubblewrap to turn it on. mentat can't do it here: it only knows apt-get and dnf"
         if not asked and password and not quiet and mark.exists():
             return why
         try:
@@ -72,8 +71,6 @@ def _allow(r: Runner, question: bool) -> str:
     package has rules for some twenty other programs too. Taken back if the sandbox doesn't start with it."""
     if not (shutil.which("apt-get") and shutil.which("apparmor_parser")):
         return "This system's AppArmor blocks bubblewrap. Give bubblewrap a profile that allows user namespaces, then run: mentat sietch on"
-    if offline.is_on():
-        return "Ubuntu blocks bubblewrap here. Allowing it needs a download, and downloads are off (mentat offline off)"
     if not question or not sys.stdin.isatty():
         return ""  # nobody to answer: the reason names the command
     su, rule = sudo_prefix(), sietch.PROFILE

@@ -87,13 +87,12 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 
 - **The model** runs on your computer. mentat refuses to send model requests to any other address.
 - **mentat itself** uses the internet for setup, downloads, updates and pull requests. It asks GitHub whether a newer version is out,
-  gets what's new in it when you open that, and installs none by itself.
+  gets what's new in it when you open that, and installs none by itself. Settings, App turns that question off.
 - **Commands it runs**, such as `git push` or `pip install`, can use the internet like any command you type.
 - **Other AI agents** you have installed, such as Claude Code, send what they read to their own service. Hands-off starts none unless
   you allow it in Settings.
 - **Only you get in:** its window refuses other computers, other accounts on this one and websites you have open.
-- **No internet?** `mentat offline on` stops its model downloads and that question. [Offline install](docs/offline.md) sets up a
-  computer that has none.
+- **No internet?** mentat works without it once its model is there. [Offline install](docs/offline.md) sets up a computer that has none.
 
 ## You stay in control
 
@@ -146,7 +145,6 @@ mentat demo            open the practice project
 mentat doctor          check that everything works
 mentat models          what fits your machine, what's downloaded
 mentat update          install the newest release; --back returns to the one before
-mentat offline on|off  download no models and no engine
 mentat uninstall       remove mentat; asks about your chats, models and settings
 ```
 

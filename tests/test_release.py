@@ -38,7 +38,6 @@ def github(tmp_path, monkeypatch):
         return ""
     at = []
     monkeypatch.setattr(release, "_run", run)
-    monkeypatch.setattr(cli.offline, "is_on", lambda: False)
     monkeypatch.setattr(cli.windows, "own_source", lambda: f"{release.RELEASES}/download/v{cli.__version__}/mentat-{cli.__version__}-py3-none-any.whl")
 
     def new_half(cmd, env, **kw):  # what the new version notes about the one that it replaced
@@ -250,15 +249,6 @@ def test_a_release_that_changed_since_is_not_gone_back_to(github, capsys):
     assert update(back=True) == 1 and ran == [] and "is not the one you had" in "".join(capsys.readouterr())
     publish(page, "0.2.10", WHEEL)
     assert update(back=True) == 0 and ran[0][1:] == (NAME, WHEEL)
-
-
-def test_offline_mode_asks_nobody(github, monkeypatch, capsys):
-    monkeypatch.setattr(cli.offline, "is_on", lambda: True)
-    monkeypatch.setattr(release, "_get", lambda *a: pytest.fail("a request left"))
-    release.replaced("0.2.9", "0.2.10")
-    for back in (False, True):
-        assert update(back) == 1 and github[1] == []
-        assert "mentat offline off" in "".join(capsys.readouterr())
 
 
 @pytest.mark.parametrize("said, stamp, want", [

@@ -6,13 +6,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import cli, devchannel, hardware, offline, system, web, webhost
+from mentat import cli, devchannel, hardware, system, web, webhost
 
 
 @pytest.fixture(autouse=True)
 def _online_with_tmp_dev_dir(tmp_path_factory, monkeypatch):
     home = tmp_path_factory.mktemp("home")
-    monkeypatch.setattr(offline, "is_on", lambda: False)
     monkeypatch.setattr(devchannel, "dev_dir", lambda: home / "dev")
     # never the real machine: with an NVIDIA GPU, detect() runs nvidia-smi through the subprocess.run the tests fake
     monkeypatch.setattr(cli, "detect", lambda: system.Machine("linux", None, None, 32.0))
@@ -64,31 +63,6 @@ def test_a_pull_request_from_another_repository_is_not_tried(monkeypatch):
             devchannel.resolve("7")
     monkeypatch.setattr(devchannel, "_api", _fake_api([], {**PULL, "state": "open", "user": {"login": "ann"}, "head": {**PULL["head"], "repo": {"full_name": "mentat-hq/mentat"}}}))
     assert devchannel.resolve("7")["by"] == "ann"
-
-
-@pytest.mark.parametrize("enabled, on", [(0, True), (1, False)])
-def test_offline_is_seen_without_root(tmp_path, monkeypatch, enabled, on):
-    monkeypatch.undo()  # the real is_on, not the fixture's
-    monkeypatch.setattr(offline, "FLAG", tmp_path / "offline")
-    monkeypatch.setattr(offline.subprocess, "run", lambda cmd, **k: SimpleNamespace(  # sudo wants a password
-        returncode=enabled if cmd[0] == "systemctl" else 1, stderr="", stdout=""))
-    assert offline.is_on() is on
-
-
-def test_offline_mode_makes_no_call(monkeypatch, capsys):
-    def boom(*a, **k):
-        raise AssertionError("network or process call while offline")
-    monkeypatch.setattr(offline, "is_on", lambda: True)
-    monkeypatch.setattr(devchannel, "_api", boom)
-    monkeypatch.setattr(devchannel.subprocess, "run", boom)
-    monkeypatch.setattr(devchannel.subprocess, "Popen", boom)
-    monkeypatch.setattr(devchannel.urllib.request, "urlopen", boom)
-    for argv in (["try", "--list", "--json"], ["try", "7", "--json"], ["try", "main"]):
-        assert cli.main(argv) == 1
-        said = "offline mode is on; run 'mentat offline off' first"
-        out = capsys.readouterr().out
-        assert json.loads(out) == {"error": said, "offline": True} if "--json" in argv else said in out
-    assert cli.main(["try", "--status", "--json"]) == 0
 
 
 def _fake_api(pulls, single=None, ci="pass"):

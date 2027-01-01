@@ -21,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import offline, system, trust
+from . import system, trust
 from .system import Runner, sudo_prefix
 
 BUILD = "b13638"
@@ -71,6 +71,11 @@ def fetch(url: str, sha: str, size: int, dest: Path, progress: Callable[[int, in
         raise RuntimeError(f"checksum mismatch for {url.rsplit('/', 1)[1]}; nothing was installed")
 
 
+def copy_it(folder: Path, more: str = "") -> str:
+    """What a download that failed says last, for a computer without internet (docs/offline.md)."""
+    return f"No internet here? Copy the folder {folder} from a computer that has it{more}"
+
+
 def missing_libraries() -> str:
     """What to do about system libraries that the build needs and this computer lacks (a bare Linux, a new WSL), or ''."""
     def there(name: str) -> bool:
@@ -116,8 +121,6 @@ def install(root: Path, what: str = "") -> str:
     what, dest = what or kind(), root / BUILD
     if (dest / "llama-server").exists() and not _runs(dest / "llama-server", what):
         return f"llama.cpp {BUILD} is already installed"
-    if offline.is_on():
-        raise RuntimeError("downloads are off (`mentat offline off` turns them on)")
     if why := missing_libraries():  # before the download, which would only fail at its first start
         raise RuntimeError(why)
     root.mkdir(parents=True, exist_ok=True)
@@ -130,7 +133,10 @@ def install(root: Path, what: str = "") -> str:
         for name, sha, size in ARCHIVES[what]:
             print(f"  {name}")
             archive = Path(tmp, "archive.tar.gz")
-            fetch(URL + name, sha, size, archive, _bar)
+            try:
+                fetch(URL + name, sha, size, archive, _bar)
+            except RuntimeError as e:
+                raise RuntimeError(f"{e}. {copy_it(dest, ' and the same kind of graphics card')}") from None
             with tarfile.open(archive) as tar:
                 # Nothing outside the folder. Python before 3.11.4 has no filter; the checksum already vouches for the file
                 tar.extractall(Path(tmp, "out"), **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))

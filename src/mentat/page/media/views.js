@@ -13452,7 +13452,6 @@
     total: 0,
     shown: 0,
     error: "",
-    offline: false,
     spin: false,
     busy: "",
     clock: "0:00",
@@ -13500,12 +13499,11 @@
     follow(m2);
     if (m2.error) {
       last = null;
-      const { error, offline } = m2;
+      const { error } = m2;
       set4((d) => {
         d.spin = false;
         d.view = "error";
         d.error = String(error);
-        d.offline = Boolean(offline);
       });
       flush();
       return;
@@ -13988,25 +13986,18 @@
         return g.view === "error";
       });
       return () => {
-        return _c$6() ? memo(() => {
-          return memo(() => {
-            return !g.offline;
-          })() ? [createComponent(Note2, {
-            text: "Couldn't list PRs",
-            get tip() {
-              return lastLine(g.error);
-            },
-            danger: true
-          }), (() => {
-            var _el$32 = _tmpl$194();
-            _el$32.addEventListener("click", () => load());
-            insert(_el$32, createComponent(Icon2, { name: "reset" }));
-            return _el$32;
-          })()] : createComponent(Note2, {
-            text: "Unavailable: offline mode is on",
-            tip: "Run mentat offline off first"
-          });
-        }) : void 0;
+        return _c$6() ? [createComponent(Note2, {
+          text: "Couldn't list PRs",
+          get tip() {
+            return lastLine(g.error);
+          },
+          danger: true
+        }), (() => {
+          var _el$32 = _tmpl$194();
+          _el$32.addEventListener("click", () => load());
+          insert(_el$32, createComponent(Icon2, { name: "reset" }));
+          return _el$32;
+        })()] : void 0;
       };
     })(), _el$30);
     insert(_el$28, (() => {

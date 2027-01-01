@@ -86,7 +86,7 @@
   {"wait": "!__box() && __tab() === \"Back to What's new\"", "timeout": 2000, "msg": "Escape closes it, and the keyboard is where it was"},
   {"js": "__news.page = ''; document.activeElement.click()"},
   {"wait": "__box()", "timeout": 2000},
-  {"assert": "!__box().querySelector('[aria-label=\"Web page, for sharing\"]')", "msg": "offline there is no arrow"},
+  {"assert": "!__box().querySelector('[aria-label=\"Web page, for sharing\"]')", "msg": "without a web page there is no arrow"},
   {"key": "Escape"},
   {"js": "[...document.querySelectorAll('#notices .dl-ib')].at(-1).click()"},
   {"assert": "__up.at(-1) === 'update_seen' && !document.querySelector('#notices .dn-line')", "msg": "the notice stays until it is closed"}

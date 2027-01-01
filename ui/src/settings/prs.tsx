@@ -14,12 +14,12 @@ interface Item {
 }
 const [g, set] = createStore<{
   runs: boolean;                   // the tried one, also when the list is unknown
-  view: "" | "loading" | "error" | "list"; items: Item[]; total: number; shown: number; error: string; offline: boolean; spin: boolean;
+  view: "" | "loading" | "error" | "list"; items: Item[]; total: number; shown: number; error: string; spin: boolean;
   waiting?: boolean;               // aria-busy; not there before the first load
   busy: string; clock: string;     // the PR being installed, and for how long
   hot: string;                     // its lane, which stays lit after a failure until the list loads again
   failed: Record<string, string>;  // why an install failed, by PR
-}>({ runs: false, view: "", items: [], total: 0, shown: 0, error: "", offline: false, spin: false, busy: "", clock: "0:00", hot: "", failed: {} });
+}>({ runs: false, view: "", items: [], total: 0, shown: 0, error: "", spin: false, busy: "", clock: "0:00", hot: "", failed: {} });
 
 let last: PrList | null = null, loadedAt = 0, timer: number | undefined;
 
@@ -55,8 +55,8 @@ export function fill(m: PrList): void {
   follow(m);
   if (m.error) {
     last = null;
-    const { error, offline } = m;
-    set((d) => { d.spin = false; d.view = "error"; d.error = String(error); d.offline = Boolean(offline); });
+    const { error } = m;
+    set((d) => { d.spin = false; d.view = "error"; d.error = String(error); });
     flush();
     return;
   }
@@ -178,10 +178,8 @@ export const Prs = (p: { spec: Spec }) => <><p class="pr-about">{p.spec.descript
     style={{ "padding-left": g.view === "list" ? X0 + lane(g.items.length) * (g.items.length - 1) + 18 + "px" : undefined }} onKeyDown={onKey}>
     <Show when={g.view === "loading"}><Note text="Loading PRs" /></Show>
     <Show when={g.view === "error"}>
-      <Show when={!g.offline} fallback={<Note text="Unavailable: offline mode is on" tip="Run mentat offline off first" />}>
-        <Note text="Couldn't list PRs" tip={lastLine(g.error)} danger />
-        <button class="pr-retry" aria-label="Try again" data-tip="Try again" onClick={() => load()}><Icon name="reset" /></button>
-      </Show>
+      <Note text="Couldn't list PRs" tip={lastLine(g.error)} danger />
+      <button class="pr-retry" aria-label="Try again" data-tip="Try again" onClick={() => load()}><Icon name="reset" /></button>
     </Show>
     <Show when={g.view === "list"}>
       <For each={g.items} keyed={(it) => it.ref}>{(it) => <Opt it={it()} />}</For>

@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import engine, gpuqueue, offline, ollama
+from . import engine, gpuqueue, ollama, settings
 from .system import Runner, sudo_prefix
 
 PROGRAM = Path("/usr/local/bin/ollama")
@@ -113,7 +113,6 @@ def remove(r: Runner) -> list[str]:
     su = sudo_prefix()
     if su == ["sudo"] and r.run(["sudo", "-v"], check=False).returncode:
         raise RuntimeError("sudo didn't let mentat in, so nothing was changed. Run this again and type your password, in an account that may use sudo")
-    was_offline = offline.is_on()
     if UNIT.exists():
         r.run([*su, "systemctl", "disable", "--now", UNIT.name], check=False)
     if not r.dry_run and _still_runs():
@@ -123,11 +122,11 @@ def remove(r: Runner) -> list[str]:
                            "then try again.")
     if _there(OWN[1:]):
         r.run(["systemctl", "--user", "disable", "--now", GATE.name], check=False)
-    if _there([offline.RULES_PATH, offline.UNIT_PATH]):
-        offline.remove_rule(r)
-        r.run([*su, "rm", "-f", "--", str(offline.UNIT_PATH)])
-    if was_offline:
-        r.write(offline.FLAG, "on\n")  # offline mode itself stays on
+    if _there([ollama.RULE, ollama.RULE_UNIT]):
+        if not r.dry_run and (line := settings.left_offline()):  # the rule is its only sign
+            print(f"  {line}")
+        ollama.remove_rule(r)
+        r.run([*su, "rm", "-f", "--", str(ollama.RULE_UNIT)])
     for p in _there(SYSTEM):
         r.run([*su, "rm", "-rf", "--one-file-system", "--", str(p)])
     r.run([*su, "systemctl", "daemon-reload"], check=False)

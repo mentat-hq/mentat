@@ -53,8 +53,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 **Repair or start over.** Running the install command again is the repair: it only fills in what is
 missing and leaves a working network setup, your models and your Linux user alone. To start over, run
 `$env:MENTAT_FRESH=1; irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1 | iex` in
-PowerShell, or `mentat setup --fresh` inside Ubuntu. It removes the offline rule and the model setup is
-about to download (and downloads it again), then turns offline mode back on if it was on. You have to type
+PowerShell, or `mentat setup --fresh` inside Ubuntu. It removes the model setup is
+about to download (and downloads it again). You have to type
 `fresh` first, and `--yes` does not skip that. It never deletes WSL, your Linux distro, your projects or
 other models.
 
@@ -63,13 +63,12 @@ Setup also installs the `mentat` command (with `uv tool install`), so afterwards
 bash (with the `bash-completion` package, which Ubuntu has), zsh and fish. For zsh, with its completion turned on (`compinit`), setup adds one line
 at the end of your `.zshrc`. If mentat was set up before this, run `mentat setup --app-only` once. `mentat uninstall` takes it away again. `mentat update` installs the
 newest release, after checking it against its published SHA256. `mentat update --back` goes back to the release you had
-before, with your chats and settings as they are, and so does the arrow beside Version in Settings, App. In offline mode neither looks for a release. If mentat doesn't know
+before, with your chats and settings as they are, and so does the arrow beside Version in Settings, App. If mentat doesn't know
 the release before, or doesn't start at all, put it in place yourself, here 0.2.1184:
 `uv tool install --force --no-cache --link-mode=copy https://github.com/mentat-hq/mentat/releases/download/v0.2.1184/mentat-0.2.1184-py3-none-any.whl`.
 A new mentat is told in the terminal chat's first lines and by a notice on the page. After the
 update the page says once which mentat it is now, with sparkles that open what's new. The same sparkles are always beside Settings. For that mentat asks GitHub for the newest version, at most every
-6 hours, and for what's new in it when you open that. It sends nothing of yours along, and installs nothing by itself. `mentat config updateCheck off` stops it, and so does
-offline mode. Newer code that isn't released yet:
+6 hours, and for what's new in it when you open that. It sends nothing of yours along, and installs nothing by itself. `mentat config updateCheck off` stops it. Newer code that isn't released yet:
 `uv tool install --force --no-cache --link-mode=copy git+https://github.com/mentat-hq/mentat`.
 
 > **Always install from this repo's URL.** The name `mentat` on PyPI belongs to a different,

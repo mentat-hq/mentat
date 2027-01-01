@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from mentat import cli, engine, offline, ollama_removal as rem
+from mentat import cli, engine, ollama_removal as rem
 from mentat.system import Runner
 
 
@@ -35,9 +35,8 @@ def pc(monkeypatch, tmp_path):
     monkeypatch.setattr(engine, "complete", lambda m: True)
     monkeypatch.setattr(rem, "_still_runs", lambda: False)
     monkeypatch.setattr(rem, "_has", lambda *a: False)
-    for name in ("RULES_PATH", "UNIT_PATH", "FLAG"):
-        monkeypatch.setattr(offline, name, tmp_path / name)
-    monkeypatch.setattr(offline, "was_enabled", lambda: False)
+    for name in ("RULE", "RULE_UNIT"):
+        monkeypatch.setattr(rem.ollama, name, tmp_path / name)
     monkeypatch.setattr(engine, "binary", lambda: mine)
     monkeypatch.setattr(engine, "start", lambda: "up")
     monkeypatch.setattr(engine, "check", lambda m: {"tok_s": 9, "tools": True})

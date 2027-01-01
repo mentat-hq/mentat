@@ -29,7 +29,7 @@ from pathlib import Path
 
 from . import __version__, release
 from .basics import BROWSERS, QUIET, SNAP, owner
-from .start import TOLD, offline
+from .start import TOLD
 from .system import detect_os
 
 PATIENCE = 20  # seconds for a browser to fetch the page
@@ -260,8 +260,6 @@ def _go_back(window: Window, found: tuple[str, str], half: bool) -> tuple[tuple[
 def _failed(window: Window, why: str, other: bool, found: tuple[str, str] | None) -> None:
     if other or not found:
         window.say("mentat didn’t start" if other else f"mentat {__version__} didn’t start", f"{_reason(why)} You can try again.", "again")
-    elif offline():
-        window.say(f"mentat {__version__} didn’t start", f"The arrow takes you back to {found[0]} and goes online once for it,\nalthough offline mode is on.", "back", "again")
     else:
         window.say(f"mentat {__version__} didn’t start", f"The arrow takes you back to {found[0]}. Your chats stay as they are.", "back", "again")
 

@@ -293,7 +293,7 @@ def test_during_a_run_the_offer_stays(host, mentat, out):  # noqa: F811
     assert notices(host, "update")[-1]["text"] == "Stop the run first." and not notices(host, "newer")[-1].get("gone") and mentat.calls() == []
 
 
-@pytest.mark.parametrize("says, code, text", [("  [ok] mentat 0.9 is installed\n", 0, "mentat 0.9 is back."), ("  [fail] offline mode is on\n", 1, "mentat didn't go back to 0.9: offline mode is on")])
+@pytest.mark.parametrize("says, code, text", [("  [ok] mentat 0.9 is installed\n", 0, "mentat 0.9 is back."), ("  [fail] no internet\n", 1, "mentat didn't go back to 0.9: no internet")])
 def test_the_way_back(host, mentat, monkeypatch, says, code, text):  # noqa: F811
     mentat(says, code)
     monkeypatch.setattr(release, "before", lambda version: None)
@@ -316,6 +316,23 @@ def test_a_missing_default_comes_by_itself_and_another_model_waits_for_a_yes(hos
     until(lambda: host.up)
     answer(host, "engine_models", {"type": "engine_models"})
     assert [c[0][3:] for c in mentat.calls()] == [["models", "ensure"]]  # once, though the agent started again
+
+
+def test_what_mentat_can_do_without_is_tried_and_reported_once(host, mentat, monkeypatch):  # noqa: F811
+    mentat("  [warn] the newer llama.cpp couldn't be installed: no network\n", 1)
+    monkeypatch.delenv("MENTAT_LLAMACPP_API")
+    monkeypatch.setattr(cli, "ensure_defaults", lambda r, check_only, emit: emit({"missing": ["llama.cpp b2"], "ask": []}) or 0)
+    wait = [(False, False)]
+    monkeypatch.setattr(cli, "can_wait", lambda missing: wait[0])
+    host.engine.look_after()
+    assert ended(host, "models")["text"] == "llama.cpp b2 wasn't downloaded: the newer llama.cpp couldn't be installed: no network"
+    until(lambda: not host.engine.work)
+    wait[0] = (False, True)  # a day later
+    host.engine.look_after()
+    until(lambda: notices(host, "models")[-1].get("gone") and not host.engine.work)
+    wait[0], tries = (True, True), len(mentat.calls())
+    host.engine.look_after()
+    assert not host.engine.work and len(mentat.calls()) == tries == 2
 
 
 def test_the_statistics_get_what_only_this_side_knows(host, monkeypatch, tmp_path):  # noqa: F811

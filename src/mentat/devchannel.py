@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import offline, release, trust
+from . import release, trust
 
 REPO = "mentat-hq/mentat"
 GIT_URL = f"https://github.com/{REPO}"
@@ -54,16 +54,6 @@ def load_state() -> dict:
 
 # ---------- GitHub (gh if present, else the public REST API) ----------
 
-class Offline(RuntimeError):
-    pass
-
-
-def require_online() -> None:
-    """Listing and installing contact GitHub: each checks once, before its first call."""
-    if offline.is_on():
-        raise Offline("offline mode is on; run 'mentat offline off' first")
-
-
 def _api(path: str):
     if shutil.which("gh"):
         out = subprocess.run(["gh", "api", path], capture_output=True, text=True, timeout=30)
@@ -89,7 +79,6 @@ def ci_state(sha: str) -> str:
 def list_prs(with_ci: bool = True) -> list[dict]:
     """Open PRs, newest first, with branch, commit count, last update and CI (asked for in parallel:
     one call per PR in a row made the Settings list hang on "Loading PRs")."""
-    require_online()
     pulls = _api(f"repos/{REPO}/pulls?state=open&per_page=50") or []
 
     def one(p: dict) -> dict:
@@ -178,7 +167,6 @@ def prune(keep: str) -> None:
 
 def install(ref: str, log=print) -> dict:
     """Install `ref` ('main' or a PR number) into the dev channel. Returns the new state."""
-    require_online()
     target = resolve(ref)
     if target["pr"]:
         log(f"PR {target['pr']} by {target['by']}: {target['title']} (checks: {ci_state(target['sha'])})")

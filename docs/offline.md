@@ -15,9 +15,12 @@ one of them with the same mentat, kind of processor and version of Python.
 The closed box around commands needs the system's `bubblewrap` package: install it the way you install other packages there.
 `mentat sietch` says whether the box is on.
 
-## Offline mode
+## What mentat downloads by itself
 
-`mentat offline on|off|status` stops mentat's own downloads of models and the engine, and
-its question to GitHub whether a new mentat is out. llama.cpp's server runs as your
-user, listens on localhost and has no update check, so there is nothing else to block. Turning it off
-also removes the firewall rule that an older mentat made for Ollama (needs sudo).
+- **When its page starts:** mentat's own model engine and default model, if one is missing or a new mentat needs a newer one.
+  If that fails while the ones you have work, mentat says so once, tries again after a day at the earliest and keeps using them.
+- **When you first need it:** DuckDB for data files, and the drivers of SQL Server and Snowflake.
+- **Every 6 hours at most:** the question to GitHub whether a new mentat is out. `mentat config updateCheck off` stops it.
+
+A download that fails names the folder to copy from another computer. There is no switch that stops the downloads. Sietch doesn't
+either: it covers the commands that mentat runs, not mentat itself. To block them, use your firewall or your company's network.

@@ -103,7 +103,7 @@ which commands only look and run there without a card. More: [ssh.md](ssh.md).
 | Sharing the graphics card with other jobs | `gputurn.py`, `gpuqueue.py` ([queue](gpu-queue.md)) |
 | Settings, saved folders closed to other accounts | `settings.py`, `ownfolders.py` |
 | Updates, trying a pull request beside your mentat | `release.py`, `updates.py`, `daemons.py`, `devchannel.py` |
-| Windows, offline mode, removing Ollama | `windows.py`, `offline.py`, `ollama_removal.py` |
+| Windows, removing Ollama | `windows.py`, `ollama_removal.py` |
 
 ## Data
 

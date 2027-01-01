@@ -186,7 +186,6 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
         enginebuild,
         gpuqueue,
         llamacpp,
-        offline,
         ollama,
         ownfolders,
         presets,
@@ -209,7 +208,8 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(engine, "MODELS", none / "models")
     monkeypatch.setattr(llamacpp, "KEY_FILE", none / "key")
     monkeypatch.setattr(llamacpp, "CONFIG", none / "choice")
-    monkeypatch.setattr(offline, "FLAG", none / "offline")
+    monkeypatch.setattr(ollama, "RULE", none / "offline.nft")
+    monkeypatch.setattr(ollama, "RULE_UNIT", none / "offline.service")
     monkeypatch.setattr(demo, "DEFAULT_PATH", none / "mentat-demo")
     monkeypatch.setattr(demo, "_prefill_file", lambda: none / "prefill.json")  # the message typed into the person's panel
     monkeypatch.setattr(presets, "path", lambda: none / "auto-presets.json")  # not the person's own presets

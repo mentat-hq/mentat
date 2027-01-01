@@ -13,7 +13,7 @@ import sys
 
 import pytest
 
-from mentat import cli, dockerhub, engine, gpuqueue, hardware, llamacpp, llm, offline, sources, undostore
+from mentat import cli, dockerhub, engine, gpuqueue, hardware, llamacpp, llm, sources, undostore
 from fake_llama import Handler, serve
 
 STUB = f"""#!{sys.executable}
@@ -44,7 +44,6 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(engine, "MODELS", tmp_path / "models")
     monkeypatch.setattr(llamacpp, "KEY_FILE", d / "key")
     monkeypatch.setattr(llamacpp, "CONFIG", tmp_path / "choice")
-    monkeypatch.setattr(offline, "FLAG", tmp_path / "offline")
     monkeypatch.setenv("MENTAT_LLAMACPP_API", f"http://127.0.0.1:{port}")
     server = d / "llama.cpp" / "b1" / "llama-server"
     server.parent.mkdir(parents=True)
@@ -323,7 +322,6 @@ def test_get_downloads_only_what_is_missing(home, monkeypatch, capsys):
     monkeypatch.setattr(dockerhub, "token", lambda repo: "t")
     monkeypatch.setattr(dockerhub, "manifest", lambda repo, r, tok: ({"layers": images[r]}, r))
     monkeypatch.setattr(dockerhub, "_get", lambda url, *a, **k: io.BytesIO(data))
-    monkeypatch.setattr(offline, "is_on", lambda: False)
     assert cli.main(["engine", "get", "gemma4:12b"]) == 0
     assert "downloaded mmproj-F16.gguf" in capsys.readouterr().out
     vision = folder / "mmproj-F16.gguf"
@@ -336,11 +334,15 @@ def test_get_downloads_only_what_is_missing(home, monkeypatch, capsys):
     vision.unlink()
     monkeypatch.setattr(dockerhub, "_get", lambda url, *a, **k: io.BytesIO(b"tamper"))
     assert cli.main(["engine", "get", "gemma4:12b"]) == 1 and "checksum" in capsys.readouterr().out.lower()
+    for name in ("_get", "token"):  # a blocked download, then no internet at all
+        with monkeypatch.context() as m:
+            m.setattr(dockerhub, name, lambda *a, **k: (_ for _ in ()).throw(OSError("no answer")))
+            assert cli.main(["engine", "get", "gemma4:12b"]) == 1
+        assert f"failed (no answer). No internet here? Copy the folder {folder} from" in capsys.readouterr().out
     assert not vision.exists() and not list(home.parent.rglob("*.part"))
     monkeypatch.setattr(dockerhub, "manifest", lambda repo, r, tok: ({"layers": images[r]}, "sha256:other"))
     with pytest.raises(RuntimeError, match="not the copy"):
         engine.get("gemma4:12b")
-    monkeypatch.setattr(offline, "is_on", lambda: True)
     for name in ("gemma4:12b", "no-such:1b", "../x"):
         with pytest.raises(RuntimeError):
             engine.get(name)
@@ -349,15 +351,14 @@ def test_get_downloads_only_what_is_missing(home, monkeypatch, capsys):
 def test_use_and_ensure_get_models_for_llamacpp(home, monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
     monkeypatch.delenv("MENTAT_MODEL_ENSURE")
-    monkeypatch.setattr(offline, "is_on", lambda: False)
     monkeypatch.setattr(cli.Path, "home", lambda: tmp_path)
     monkeypatch.setattr(cli, "models_in_use", lambda *a: ["gemma4:12b", "qwen3.5:9b"])
     monkeypatch.setattr(cli, "mentat_defaults", lambda *a: {"gemma4:12b", "qwen3.5:9b"})
     monkeypatch.delenv("MENTAT_SETTINGS")
-    got = []
+    got, folder = [], home.parent / "models" / "gemma4-12b"
     monkeypatch.setattr(engine, "get", lambda m: got.append(m) or f"{m}: downloaded")
-    assert cli.main(["models", "ensure"]) == 0 and got == ["gemma4:12b", "qwen3.5:9b"]  # gemma was never checked
-    folder = home.parent / "models" / "gemma4-12b"
+    assert cli.main(["models", "ensure"]) == 1 and got == ["gemma4:12b", "qwen3.5:9b"]  # gemma still isn't checked
+    assert cli.can_wait(["gemma4:12b"]) == (True, True)  # and mentat works with it
     (folder / "sha256.json").write_text(json.dumps({f.name: "x" for f in folder.glob("*.gguf")}))
     got.clear()
     assert cli.main(["models", "ensure"]) == 0 and got == ["qwen3.5:9b"]  # gemma is on disk, though no server runs
@@ -380,7 +381,6 @@ def test_a_failed_check_keeps_a_model_that_works(home, monkeypatch, capsys):
     def no_internet(*a):
         raise OSError("no internet")
     monkeypatch.setattr(engine, "_wanted", no_internet)
-    monkeypatch.setattr(offline, "is_on", lambda: False)
     run = cli.Runner(dry_run=False)
     assert cli.download_model(run, "gemma4:12b") == "gemma4:12b" and "no internet" in capsys.readouterr().out
     assert cli.download_model(run, "qwen3.5:9b") is None
@@ -446,21 +446,13 @@ def test_callers_find_models_and_restart_a_dead_server(home, monkeypatch):
         llm.running()
 
 
-def test_offline_uninstall_and_fresh_without_ollama(home, monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(offline, "RULES_PATH", tmp_path / "none.nft")
-    monkeypatch.setattr(offline, "was_enabled", lambda: True)
+def test_uninstall_and_fresh_without_ollama(home, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli.ollama, "installed", lambda: False)
     monkeypatch.setattr(cli, "detect", lambda: cli.Machine("linux", None, None, 16))
-    assert offline.is_on()  # Ollama's rule was on: it still counts
-    with pytest.raises(RuntimeError, match="offline"):
-        engine.get("gemma4:12b")
-    monkeypatch.setattr(offline, "was_enabled", lambda: False)
-    monkeypatch.setattr(offline, "remove_rule", lambda r: pytest.fail("no old rule, so nothing needs sudo"))
-    assert cli.main(["offline", "on"]) == 0 and offline.is_on()
-    assert cli.main(["offline", "off"]) == 0 and not offline.is_on()
-    assert cli.main(["offline", "on"]) == 0 and offline.is_on() and "downloads no models" in capsys.readouterr().out
+    monkeypatch.setattr(cli.ollama, "sudo_prefix", lambda: pytest.fail("no old firewall rule, so nothing needs sudo"))
     run = cli.Runner(dry_run=False)
-    assert cli.fresh_reset(run, "qwen3.5:4b") is True and llm.local_models() == ["gemma4:12b"]
+    cli.fresh_reset(run, "qwen3.5:4b")
+    assert llm.local_models() == ["gemma4:12b"]
     engine.start()
     assert cli.main(["uninstall", "--yes"]) == 0 and not llamacpp.running()
     assert not home.exists() and not llamacpp.CONFIG.exists()
@@ -469,7 +461,6 @@ def test_offline_uninstall_and_fresh_without_ollama(home, monkeypatch, tmp_path,
 
 def test_uninstall_takes_the_program_and_asks_before_what_is_yours(home, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli.ollama, "installed", lambda: False)
-    monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
     share, tool, asked = home.parent, tmp_path / "tools" / "mentat", []
     (share / "sessions").mkdir(parents=True, exist_ok=True)
     (share / "sessions" / "a.json").write_text("{}")
@@ -492,49 +483,22 @@ def test_uninstall_takes_the_program_and_asks_before_what_is_yours(home, monkeyp
     assert not (share / "sessions").exists() and not (tmp_path / "models" / "gemma4-12b").exists()
 
 
-@pytest.mark.parametrize("on, words, after", [("flag", [], True), ("rule", [], True), ("", [], False), ("flag", ["--settings"], False), ("rule", ["--settings"], False)])
-def test_uninstall_keeps_offline_mode_with_the_settings(home, monkeypatch, tmp_path, on, words, after):
+@pytest.mark.parametrize("words", [[], ["--settings"]])
+def test_uninstall_takes_the_old_firewall_rule_along(home, monkeypatch, tmp_path, capsys, words):
+    """Under Ollama the rule was the only sign of `mentat offline on`: with the settings its part about updates stays."""
+    monkeypatch.delenv("MENTAT_SETTINGS")
     monkeypatch.setattr(cli.ollama, "installed", lambda: False)
-    monkeypatch.setattr(cli, "detect", lambda: cli.Machine("linux", None, None, 16))
+    monkeypatch.setattr(cli.ollama, "sudo_prefix", lambda: [])
     monkeypatch.setattr(cli.settings, "folder", lambda: tmp_path / "settings")
-    rule = [on == "rule"]  # Ollama's old firewall rule goes in every case
-    monkeypatch.setattr(offline, "RULES_PATH", tmp_path / "none.nft")
-    monkeypatch.setattr(offline, "was_enabled", lambda: rule[0])
-    monkeypatch.setattr(offline, "remove_rule", lambda r: rule.__setitem__(0, False))
-    if on == "flag":
-        assert cli.main(["offline", "on"]) == 0
-    assert cli.main(["uninstall", "--yes", "--dry-run", *words]) == 0 and offline.FLAG.exists() is (on == "flag")
-    rule[0] = on == "rule"
-    assert cli.main(["uninstall", "--yes", *words]) == 0
-    assert offline.is_on() is after and rule == [False]
-
-
-def test_offline_mode_from_ollama_survives_the_move(monkeypatch, tmp_path):
-    monkeypatch.setattr(offline, "FLAG", tmp_path / "offline")  # an older mentat set the firewall rule, not the flag
-    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
-    monkeypatch.setattr(offline, "was_enabled", lambda: True)
-    assert offline.is_on()
-    monkeypatch.setattr(offline, "was_enabled", lambda: False)
-    assert not offline.is_on()
-
-
-@pytest.mark.parametrize("sudo_works", [True, False])
-def test_offline_off_takes_the_old_ollama_rule_away(monkeypatch, tmp_path, capsys, sudo_works):
-    rule, unit = tmp_path / "offline.nft", tmp_path / "mentat-offline.service"
-    rule.write_text("")
-    unit.write_text("")
-    monkeypatch.setattr(offline, "RULES_PATH", rule)
-    monkeypatch.setattr(offline, "UNIT_PATH", unit)
-    monkeypatch.setattr(offline, "was_enabled", unit.exists)
-    monkeypatch.setattr(cli, "detect", lambda: cli.Machine("linux", None, None, 16))
-
-    def run(self, cmd, **kw):
-        if sudo_works and "rm" in cmd:
-            for path in cmd[cmd.index("-f") + 1:]:
-                os.unlink(path)
-    monkeypatch.setattr(cli.Runner, "run", run)
-    assert cli.main(["offline", "off"]) == (0 if sudo_works else 1)
-    assert offline.is_on() is not sudo_works and ("still on" in capsys.readouterr().out) is not sudo_works
+    for name in ("RULE", "RULE_UNIT"):
+        monkeypatch.setattr(cli.ollama, name, tmp_path / name)
+        (tmp_path / name).write_text("")
+    real = cli.Runner.run
+    monkeypatch.setattr(cli.Runner, "run", lambda self, cmd, **kw: real(self, cmd, **kw) if cmd[0] == "rm" else None)
+    assert cli.main(["uninstall", "--yes", "--dry-run", *words]) == 0 and cli.ollama.RULE_UNIT.exists() and not (tmp_path / "settings").exists()
+    assert cli.main(["uninstall", "--yes", *words]) == 0 and not cli.ollama.RULE.exists() and not cli.ollama.RULE_UNIT.exists()
+    assert ("The check for updates stays off" in capsys.readouterr().out) is cli.settings.path().exists() is not bool(words)
+    assert cli.settings.load()["updateCheck"] is bool(words)
 
 
 def test_uninstall_takes_mentats_ollama_settings_along(home, monkeypatch, tmp_path, capsys):
@@ -543,7 +507,6 @@ def test_uninstall_takes_mentats_ollama_settings_along(home, monkeypatch, tmp_pa
     monkeypatch.setattr(cli.ollama, "DROPIN", dropin)
     monkeypatch.setattr(cli.ollama, "installed", lambda: True)
     monkeypatch.setattr(cli.ollama, "remove_config", lambda r: gone.append(1))
-    monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
     assert cli.main(["uninstall", "--yes"]) == 0 and gone == [1]
     assert "run `mentat uninstall --ollama` first" in capsys.readouterr().out
 
@@ -558,7 +521,6 @@ def test_uninstall_goes_on_after_a_part_that_fails(home, monkeypatch, tmp_path, 
     monkeypatch.setattr(cli.ollama, "installed", lambda: False)
     monkeypatch.setattr(cli.ollama, "sudo_prefix", lambda: ["false"])
     monkeypatch.setattr(cli.settings, "folder", lambda: mine)
-    monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
     monkeypatch.setattr(llamacpp, "busy", lambda name: True)
     engine.start()
     assert cli.main(["uninstall", "--yes", "--models", "--chats", "--settings"]) == 1
@@ -576,7 +538,6 @@ def test_uninstall_goes_on_after_a_part_that_fails(home, monkeypatch, tmp_path, 
 
 def test_uninstall_keeps_a_model_that_a_server_of_theirs_answers_with(home, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli.ollama, "installed", lambda: False)
-    monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
     monkeypatch.setattr(engine, "ours", lambda: True)
     monkeypatch.setattr(llamacpp, "models", lambda *a, **k: [{"name": n, "loaded": True} for n in ("gemma4:12b", "their-own")])
     monkeypatch.setattr(llamacpp, "busy", lambda name: True)
@@ -589,7 +550,6 @@ def test_uninstall_keeps_a_model_that_a_server_of_theirs_answers_with(home, monk
 @pytest.mark.parametrize("uv", ["/bin/false", "/gone/uv"])
 def test_uninstall_says_when_the_command_itself_stays(home, monkeypatch, tmp_path, capsys, uv):
     monkeypatch.setattr(cli.ollama, "installed", lambda: False)
-    monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
     monkeypatch.setattr(cli.release, "uv", lambda: uv)
     tool = tmp_path / "tools" / "mentat"
     tool.mkdir(parents=True)
@@ -601,7 +561,6 @@ def test_uninstall_says_when_the_command_itself_stays(home, monkeypatch, tmp_pat
 
 def test_uninstall_takes_undo_copies_with_the_chats(home, monkeypatch, capsys):
     monkeypatch.setattr(cli.ollama, "installed", lambda: False)
-    monkeypatch.setattr(offline, "turn_off", lambda r, keep: None)
     undo = home.parent / undostore.folder().name
     undo.mkdir()
     (undo / "a.db").write_text("")

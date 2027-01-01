@@ -14,12 +14,13 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 import warnings
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, sources, trace, undostore, updates, windows
+from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, sources, trace, undostore, updates, windows
 from .erg import duck
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect, detect_os
@@ -97,9 +98,6 @@ def cmd_use(args: argparse.Namespace) -> int:
         bad(str(e))
         return 1
     if r.dry_run or not engine.complete(model):
-        if not r.dry_run and offline.is_on() and model not in llm.local_models():
-            bad("offline mode is on; run 'mentat offline off' to download, then turn it back on")
-            return 1
         print(f"Downloading {model}")
         model = download_model(r, model)
         if model is None:
@@ -172,6 +170,33 @@ def _missing(defaults: list[str]) -> list[str]:
     return [x for x in defaults if x not in have and f"{x}:latest" not in have]
 
 
+AGAIN = 24 * 3600  # seconds until a download that failed is tried once more without anybody asking
+
+
+def _failures() -> Path:
+    """What ensure_defaults couldn't download, and when: {name: time}."""
+    return Path.home() / ".cache" / "mentat" / "not-downloaded.json"
+
+
+def _note_failures(names: list[str]) -> None:
+    with contextlib.suppress(OSError):
+        _failures().write_text(json.dumps(dict.fromkeys(names, time.time())))
+
+
+def can_wait(missing: list[str]) -> tuple[bool, bool]:
+    """For a start of the page, on a computer that may have no internet: (leave these for now, a failure was said before).
+    Both False when mentat can't answer without one of them: then each start tries and says what to do."""
+    have = llm.local_models() if engine.binary() else []
+    if any(x not in have and not x.startswith("llama.cpp ") for x in missing):
+        return False, False
+    try:
+        tried = {str(k): float(v) for k, v in json.loads(_failures().read_text()).items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        tried = {}
+    known = all(x in tried for x in missing)
+    return known and all(0 <= time.time() - tried[x] < AGAIN for x in missing), known
+
+
 def _waits_for() -> str:
     """What llama.cpp can't start without on a new computer, for someone in the page. '' if it isn't that."""
     if os.environ.get("MENTAT_LLAMACPP_API") or engine.binary() and engine.models():
@@ -205,8 +230,8 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
     def say(obj: dict) -> None:
         if emit:
             emit(obj)
-    if os.environ.get("MENTAT_MODEL_ENSURE", "").lower() == "off" or offline.is_on():
-        say({"missing": [], "skipped": True})  # sandboxes, tests, or no internet
+    if os.environ.get("MENTAT_MODEL_ENSURE", "").lower() == "off":
+        say({"missing": [], "skipped": True})  # sandboxes, tests
         return 0
     m = detect()
     in_use = models_in_use(m, model)
@@ -241,12 +266,15 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
                 ok(f"would install {behind[0]}" if r.dry_run else f"{engine.install()}. It's used from the engine's next start.")
             except (OSError, RuntimeError, ValueError) as e:
                 warn(f"the newer llama.cpp couldn't be installed, so the older one stays: {e}")
-                failed.append("llama.cpp")
+                failed.append(behind[0])
         todo = _missing(defaults)
         for i, x in enumerate(todo, 1):
             print(f"Default model {i} of {len(todo)}: {x}", flush=True)
             if download_model(r, x) is None:
                 failed.append(x)
+        if not r.dry_run:
+            failed += [x for x in _missing(defaults) if x not in failed and x in llm.local_models()]  # it works, but without its vision file, for example
+            _note_failures(failed)
     return 1 if failed else 0
 
 
@@ -481,7 +509,6 @@ def cmd_setup(args: argparse.Namespace) -> int:
     elif not args.from_windows and not confirm("\nContinue?", args.yes or args.dry_run):
         return 1
 
-    was_offline = False
     try:
         if m.os == "windows":
             forward = ["--tier", tier.name, "--yes"]
@@ -489,21 +516,16 @@ def cmd_setup(args: argparse.Namespace) -> int:
                 forward += ["--model", tier.model]
             forward += (["--fresh"] if args.fresh else [])
             return windows.setup(r, args.source, forward, assume_yes=args.yes)
-        was_offline = fresh_reset(r, tier.model) if fresh_here else False
+        if fresh_here:
+            fresh_reset(r, tier.model)
         rc = setup_linux(r, tier, m, args)
-        if was_offline and rc == 0:
-            offline.turn_on(r)  # fresh start must not leave the privacy rule off
-        elif fresh_here and rc != 0:
-            warn(f"setup stopped after removing {tier.model}"
-                 + ("; offline mode is off, turn it back on with 'mentat offline on'" if was_offline else "")
-                 + ". Run the same command again without --fresh to finish.")
+        if fresh_here and rc != 0:
+            warn(f"setup stopped after removing {tier.model}. Run the same command again without --fresh to finish.")
         return rc
     except Exception as e:  # show a plain message instead of a traceback
         plain = isinstance(e, (RuntimeError, OSError)) and str(e)  # mentat's own words or the system's; others need their name
         bad(f"Setup stopped: {plain or f'{type(e).__name__}: {e}'}\n  Run setup again{' without --fresh' if args.fresh else ''}. "
             "If it stops again, report it: https://github.com/mentat-hq/mentat/issues")
-        if was_offline:
-            warn("offline mode is off now, turn it back on with 'mentat offline on'")
         return 1
 
 
@@ -635,7 +657,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     problems += _doctor_app(m.os == "wsl", args.fix)
 
-    print(f"  [info] offline mode: {'on' if offline.is_on() else 'off'}")
     print(f"  [info] DuckDB, for data files: {duck.state()}")
     print("\nAll good." if problems == 0 else f"\n{problems} problem(s) found.")
     return 0 if problems == 0 else 1
@@ -657,7 +678,7 @@ def _warn_stale_daemons(*, write_stamp: bool) -> None:
 def _models_after_update(r: Runner) -> None:
     """A release can change the default models, the engine or what the sandbox needs. A failure here doesn't fail the update."""
     _sandbox(r, asked=False)
-    if sys.stdout.isatty() and not r.dry_run and (moved := settings.left_model()):  # else the next chat or the page says it
+    if sys.stdout.isatty() and not r.dry_run and (moved := settings.left()):  # else the next chat or the page says it
         warn(moved)
     if ensure_defaults(r, quiet=True) == 0 and sys.stdin.isatty() and ollama_removal.offered():
         remove_ollama(r, offer=True)
@@ -776,9 +797,6 @@ def cmd_update(args: argparse.Namespace) -> int:
         return 1
     newest = False
     if not args.ext_only:
-        if offline.is_on():
-            bad("offline mode is on, so mentat doesn't look for a release. Nothing was changed. To allow it: mentat offline off")
-            return 1
         found = release.before(__version__) if args.back else ("NEWEST", "")
         if not found:
             bad(f"mentat {__version__} doesn't know of a version before it to go back to. Nothing was changed.")
@@ -851,7 +869,7 @@ def cmd_try(args: argparse.Namespace) -> int:
     except Exception as e:  # noqa: BLE001 - reported to the panel as one line
         detail = getattr(e, "stderr", None) or str(e)
         if emit:
-            emit({"error": str(detail).strip()[-400:], **({"offline": True} if isinstance(e, devchannel.Offline) else {})})
+            emit({"error": str(detail).strip()[-400:]})
         else:
             bad(str(detail).strip()[-400:])
         return 1
@@ -1006,7 +1024,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
         if intro:
             intro.done()
         if chat:
-            if moved := settings.left_model():  # why it asks for another model than yesterday
+            if moved := settings.left():  # why it asks for another model than yesterday
                 warn(moved)
             bad(why)
             return 1
@@ -1033,7 +1051,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
         _start_mode(a, args)
         return agent.json_repl(a, orchestrator=_conductor(args, root, model, ui, plan, profile, sfile) if args.orchestrator else None)
     args.task = (args.task or "").strip() or None
-    boxed, moved = _has_box(args), settings.left_model()
+    boxed, moved = _has_box(args), settings.left()
     if boxed:
         from .termchat import UI
     ui = (UI if boxed else agent.TerminalUI)(allow=allow, auto_edit=args.auto_edit)
@@ -1159,27 +1177,7 @@ def _start_mode(a, args: argparse.Namespace, say=_to_stderr) -> str | None:
     return m
 
 
-# ---------- offline / uninstall ----------
-
-def cmd_offline(args: argparse.Namespace) -> int:
-    if detect().os not in ("linux", "wsl"):
-        bad("offline mode runs inside Linux/WSL")
-        return 1
-    r = Runner(dry_run=args.dry_run)
-    if args.state == "status":
-        print("offline mode is", "on" if offline.is_on() else "off")
-        return 0
-    if args.state == "on":
-        offline.turn_on(r)
-        print("Offline mode on: mentat downloads no models. 'mentat offline off' to download again.")
-    else:
-        offline.turn_off(r)
-        if not r.dry_run and offline.is_on():
-            bad("offline mode is still on: the old firewall rule needs sudo to go. Run this again and give your password.")
-            return 1
-        print("Offline mode off.")
-    return 0
-
+# ---------- uninstall ----------
 
 def remove_ollama(r: Runner, yes: bool = False, offer: bool = False) -> int:
     """Show what would go, ask, remove it. `offer`: `mentat update` asks, once; a no is remembered."""
@@ -1268,8 +1266,10 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         with part("Tab for mentat's commands", "delete mentat's line at the end of ~/.zshrc"):
             for gone in shelltab.remove():
                 print(f"  removed {gone}")
-    with part("Offline mode", f"delete {offline.FLAG}, {offline.RULES_PATH} and {offline.UNIT_PATH}, those that are there"):
-        offline.turn_off(r, keep=not args.settings)
+    with part("The firewall rule that an older mentat gave Ollama", f"delete {ollama.RULE} and {ollama.RULE_UNIT}, those that are there"):
+        if ollama.RULE_UNIT.exists() and not r.dry_run and not args.settings and (line := settings.left_offline()):
+            print(f"  {line}")
+        ollama.remove_rule(r)
     if not r.dry_run:
         with part("The engine", f"delete {engine.DIR}"):  # stopped before the models go: one that is answering would stay
             engine.stop()
@@ -1326,9 +1326,9 @@ def _remove_program(r: Runner) -> bool:
 def confirm_fresh(model: str, dry_run: bool) -> bool:
     """--fresh deletes the downloaded model, so it needs the word typed in a terminal. --yes does not cover it."""
     if dry_run:
-        print(f"\n(dry run) Fresh start would turn offline mode off, remove the downloaded model {model}, then set up again.")
+        print(f"\n(dry run) Fresh start would remove the downloaded model {model}, then set up again.")
         return True
-    print(f"\nFresh start: offline mode is turned off, the downloaded model {model} is removed, then setup runs again.")
+    print(f"\nFresh start: the downloaded model {model} is removed, then setup runs again.")
     print(f"{llm.engine_name()}, WSL, your projects, your Linux user and every other model stay as they are.")
     if not sys.stdin.isatty():
         print("  Not a terminal: --fresh needs you to type the word, so run it in a terminal window.")
@@ -1336,16 +1336,12 @@ def confirm_fresh(model: str, dry_run: bool) -> bool:
     return input("Type 'fresh' to go ahead: ").strip().lower() == "fresh"
 
 
-def fresh_reset(r: Runner, model: str) -> bool:
-    """Remove the offline rule and this run's model so setup downloads it again. True if offline mode was on."""
-    was_on = offline.is_on()
-    if was_on:
-        offline.turn_off(r)  # downloads need the network
+def fresh_reset(r: Runner, model: str) -> None:
+    """Remove this run's model so setup downloads it again."""
     if r.dry_run or model not in llm.local_models():
         print(f"  would remove {model}" if r.dry_run else f"  no downloaded {model} to remove")
     else:
         print("  " + engine.remove(model))
-    return was_on
 
 
 # ---------- entry ----------
@@ -1570,11 +1566,6 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for mentat's page)")
     ag.add_argument("--saved", action="store_true", help="with --json: start with your saved settings, as the terminal chat does")
     ag.set_defaults(func=cmd_agent)
-
-    o = sub.add_parser("offline", help="download no models or engine (on/off/status)")
-    o.add_argument("state", choices=["on", "off", "status"])
-    o.add_argument("--dry-run", action="store_true")
-    o.set_defaults(func=cmd_offline)
 
     u = sub.add_parser("uninstall", help="remove mentat; it asks before it deletes chats, models or settings. --ollama removes only Ollama")
     u.add_argument("--models", action="store_true", help="also delete the downloaded models")

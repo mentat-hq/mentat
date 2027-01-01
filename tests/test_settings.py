@@ -186,3 +186,21 @@ def test_a_saved_model_that_mentat_dropped_gives_way_to_its_pick_and_is_said_onc
     settings.save({"model": "qwen3.5:4b"})
     assert "no longer has ornith:9b" in _config("model", "ornith:9b")
     assert settings.left_model() == "" and settings.load()["model"] == "qwen3.5:4b"
+
+
+@pytest.mark.parametrize("sign, saved, off", [("flag", {"updateCheck": True}, True), ("rule", {"theme": "light"}, True), ("rule", {"updateCheck": True}, False), ("", {}, False)])
+def test_offline_mode_leaves_the_check_for_updates_off_and_is_said_once(home, monkeypatch, sign, saved, off):
+    """`mentat offline on` is gone. An older mentat on Ollama had only a firewall rule, which takes sudo to delete."""
+    settings.save(saved)
+    flag, unit = settings.folder() / "offline", home / "offline.service"
+    monkeypatch.setattr(settings.ollama, "RULE_UNIT", unit)
+    if sign:
+        (flag if sign == "flag" else unit).write_text("on")
+    assert settings.load()["updateCheck"] is not off  # before anything was said or saved
+    with monkeypatch.context() as m:
+        m.setenv("MENTAT_RUNS_THIS", "1")
+        assert settings.left_offline() == "" and flag.exists() is (sign == "flag")
+    assert ("mentat offline is gone" in settings.left()) is off and not flag.exists()
+    assert settings.left() == "" and settings.load()["updateCheck"] is not off
+    settings.save({"updateCheck": True})
+    assert settings.left() == "" and settings.load()["updateCheck"]
