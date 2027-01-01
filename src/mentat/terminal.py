@@ -205,7 +205,7 @@ class Program:
             inner = [os.path.realpath(sys.executable), "-ISc", _INNER, str(theirs.fileno()), _size(*self._size).hex(), self.first, *self.words]
             argv = approvals.sandbox_argv("exec " + shlex.join(inner), self.folders, self.folders[0], env=env, scratch=True)
             if not argv or sietch.ROOM.proc is None or sietch.ROOM.proc.poll() is not None:  # never without its own list of programs
-                raise OSError("The sandbox didn't start")
+                raise OSError("The sandbox didn't start. Try a new shell. If it stays, run mentat doctor in a terminal of your own")
             if self._stopped:
                 return
             sietch.tell(self.folders, had)
@@ -215,7 +215,7 @@ class Program:
             ours.settimeout(20)
             _, more, *_ = ours.recvmsg(1, socket.CMSG_LEN(4), socket.MSG_CMSG_CLOEXEC)
             if not more:
-                raise OSError((self.proc.stderr.read(300) if self.proc.stderr else b"").decode(errors="replace").strip() or "The shell didn't start")
+                raise OSError((self.proc.stderr.read(300) if self.proc.stderr else b"").decode(errors="replace").strip() or "The shell didn't start and gave no reason. Try a new shell. If it stays, run mentat doctor in a terminal of your own")
             self.fd = array.array("i", more[0][2])[0]
 
     def _watch(self) -> None:
@@ -377,7 +377,7 @@ class Terminal:
                     self._entered = m["text"][-1:] in ("\r", "\n") or self._entered and m["text"].startswith("\x1b")  # xterm's own answers
                     self._keys += not m["text"].startswith("\x1b")
                     if not now.type(m["text"]):
-                        self.host.notice("term", "warn", "The terminal doesn't read what you type right now.")
+                        self.host.notice("term", "warn", "What runs in the terminal doesn't read what you type right now, so that was lost. Wait a moment, or open a new shell.")
             elif kind == "term_size" and (rows := _number(m, "rows", 2, 500)) and (cols := _number(m, "cols", 2, 500)):
                 now.resize(rows, cols)
             elif kind == "term_seen" and (n := _number(m, "n", 1, 1 << 53)):

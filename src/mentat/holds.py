@@ -36,7 +36,7 @@ class _Holds:
             try:
                 self._hold(words, {settings[i + 2] for i in range(0, len(settings), 3)}, later)
             except (OSError, RuntimeError, ValueError, AttributeError):
-                self.blind = "mentat couldn't look at this project's files"
+                self.blind = "mentat couldn't watch this project's git settings and hooks for changes"
 
     def _hold(self, words: list[str], git: set[str], later: set[str]) -> None:
         self.look()
@@ -78,9 +78,9 @@ class _Holds:
             return
         wd = self.libc.inotify_add_watch(self.fd, folder, _CHANGES) if self.fd >= 0 else -1
         if wd < 0:
-            self.blind = "mentat can't watch more files here (fs.inotify.max_user_watches or max_user_instances)"
+            self.blind = "This system lets mentat watch no more files (its limits are fs.inotify.max_user_watches and max_user_instances)"
         elif self.libc.statfs(folder, kind) or struct.unpack_from("l", kind)[0] & 0xFFFFFFFF in _SILENT:
-            self.blind = "The disk of this project doesn't tell when a file changes"
+            self.blind = "The disk of this project, such as a Windows or network drive, doesn't tell when a file changes"
         if wd >= 0:
             self.names.setdefault(wd, (p.parent, set()))[1].add(p.name)
 

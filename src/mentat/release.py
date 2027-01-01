@@ -107,6 +107,7 @@ def wheel(version: str, sha256: str, running: str = "") -> Path:
 # ---------- the install ----------
 
 INSTALL = "https://github.com/mentat-hq/mentat#try-it"
+SECURITY = "https://github.com/mentat-hq/mentat/security"
 ISSUES = "https://github.com/mentat-hq/mentat/issues"
 UV_PAGE = "https://docs.astral.sh/uv/getting-started/installation/"
 OWN_COPY = ("--no-cache", "--link-mode=copy")  # a whole copy of its own
