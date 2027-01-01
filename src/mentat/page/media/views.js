@@ -5723,8 +5723,8 @@
     log2.cur = null;
   }
   function sameAnswer(draft2, report) {
-    const words = (t) => t.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
-    const a = words(draft2), b = words(report.split("\n").filter((ln) => !/^\W*(Changed|Checks|Git|PR|Undone by mentat):/.test(ln)).join("\n"));
+    const words2 = (t) => t.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
+    const a = words2(draft2), b = words2(report.split("\n").filter((ln) => !/^\W*(Changed|Checks|Git|PR|Undone by mentat):/.test(ln)).join("\n"));
     const share = (x, y) => {
       const has2 = new Set(y);
       return x.filter((w2) => has2.has(w2)).length / (x.length || 1);
@@ -6737,10 +6737,10 @@
   ];
   function names(e) {
     if (e.code === "Backquote") return [e.key, "`"];
-    const typed = e.key.toLowerCase().replace(/^arrow/, ""), n = e.keyCode;
+    const typed2 = e.key.toLowerCase().replace(/^arrow/, ""), n = e.keyCode;
     const known = n === 188 ? "," : n === 190 ? "." : n >= 65 && n <= 90 || n >= 48 && n <= 57 ? String.fromCharCode(n).toLowerCase() : "";
-    if (known || /^[ -~]$/.test(typed)) return [typed, known];
-    return [typed, e.code.toLowerCase().replace(/^(key|digit)/, "").replace("period", ".").replace("comma", ",")];
+    if (known || /^[ -~]$/.test(typed2)) return [typed2, known];
+    return [typed2, e.code.toLowerCase().replace(/^(key|digit)/, "").replace("period", ".").replace("comma", ",")];
   }
   var isKey = (e, letter) => names(e).includes(letter);
 
@@ -6961,6 +6961,31 @@
       return _el$;
     })()];
   };
+
+  // src/shared/typing.ts
+  var typed = 0;
+  var words = false;
+  var ended = -Infinity;
+  var enter = { words: false, rest: Infinity };
+  var types = (e) => (e.key.length === 1 ? !e.ctrlKey && !e.metaKey || e.getModifierState("AltGraph") : ["Backspace", "Delete", "Process", "Dead", "Unidentified"].includes(e.key)) && !(e.key === " " && e.target instanceof Element && e.target.closest("button, [role=button]"));
+  window.addEventListener("keydown", (e) => {
+    if (types(e)) {
+      typed = e.timeStamp;
+      words = true;
+    } else if (e.key === "Enter" && !e.repeat && !e.shiftKey && !e.isComposing) {
+      enter = { words, rest: e.timeStamp - ended };
+      if (words) ended = e.timeStamp;
+      words = false;
+    }
+  }, true);
+  window.addEventListener("pointerdown", () => {
+    words = false;
+  }, true);
+  var typedAt = () => typed;
+  function inSight(b) {
+    const r = b.getBoundingClientRect();
+    return r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }
 
   // src/panel/edit.ts
   var editBox = () => s.editing && itemEl.get(s.editing.id)?.querySelector(".msg-edit-input") || null;
@@ -8055,12 +8080,12 @@
   var _tmpl$31 = /* @__PURE__ */ template(`<div class=cmd-site>`);
   var _tmpl$322 = /* @__PURE__ */ template(`<div class=card><div class=cmd-label></div><div>`);
   var _tmpl$332 = /* @__PURE__ */ template(`<button>`);
-  var _tmpl$342 = /* @__PURE__ */ template(`<input class=ask-input placeholder="Your reply">`);
+  var _tmpl$342 = /* @__PURE__ */ template(`<input autocomplete=off>`);
   var _tmpl$352 = /* @__PURE__ */ template(`<div class="card ask-card"><div class=ask-label>Question</div><div class=ask-q>`);
   var _tmpl$362 = /* @__PURE__ */ template(`<div class="card ssh-card"><div class="cmd-label host-label"><!><!></div><div class=ssh-q></div><!><!><!>`);
   var _tmpl$372 = /* @__PURE__ */ template(`<pre class="wrap ssh-fp">`);
   var _tmpl$382 = /* @__PURE__ */ template(`<span class=ssh-kt>`);
-  var _tmpl$39 = /* @__PURE__ */ template(`<div class=ssh-pw><input type=password autocomplete=off spellcheck=false><button class="icon-btn ssh-go"data-tip="Send once, never saved (Enter)"aria-label="Send password">`);
+  var _tmpl$39 = /* @__PURE__ */ template(`<div class=ssh-pw><button class="icon-btn ssh-go go"aria-label="Send password">`);
   var _tmpl$40 = /* @__PURE__ */ template(`<div class="card edit-card"><div class=card-head></div><ul class=edit-risks></ul><div class=card-actions>`);
   var _tmpl$41 = /* @__PURE__ */ template(`<li>`);
   var _tmpl$422 = /* @__PURE__ */ template(`<button class=primary data-tip="Saved first, can be undone">Roll back`);
@@ -8181,7 +8206,7 @@
   };
   var keyCounts = () => ovPending().length === 1 && !s.drafting;
   var IconButton = (p) => {
-    const keys = () => p.enter ? "Enter" : p.accept && keyCounts() ? CHORD : "";
+    const keys = () => p.enter ? p.off ? "" : "Enter" : p.accept && keyCounts() ? CHORD : "";
     var _el$7 = _tmpl$76();
     var _el$8 = _el$7.firstChild;
     var _el$9 = _el$8.nextSibling;
@@ -8214,7 +8239,10 @@
         e: readShallow([
           p.kind,
           "ic",
-          { accept: p.accept === true }
+          {
+            accept: p.accept === true,
+            go: p.enter === true
+          }
         ]),
         t: p.name,
         a: (p.tip ?? p.name) + (keys() ? ` (${keys().replace(" ", "+")})` : ""),
@@ -8246,12 +8274,17 @@
     if (!isChord(e) || e.defaultPrevented || !keyCounts()) return;
     const on2 = document.activeElement;
     if (on2?.id !== "input" && on2?.closest("button, a, input, textarea, select, [contenteditable]")) return;
-    const card2 = ovPending()[0], yes = card2 && itemEl.get(card2.id)?.querySelector("button.accept");
-    if (!card2 || !yes || yes.closest("[inert]")) return;
+    const card2 = ovPending()[0], field = card2 && itemEl.get(card2.id)?.querySelector("input");
+    const yes = card2 && itemEl.get(card2.id)?.querySelector("button.accept");
+    const to = field ?? yes;
+    if (!card2 || !to || to.closest("[inert]")) return;
     e.preventDefault();
     if (e.repeat || rest2 < PAUSE) return;
-    const r = yes.getBoundingClientRect();
-    if (!yes.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) {
+    if (field || !yes) {
+      to.focus();
+      return;
+    }
+    if (!inSight(yes)) {
       yes.scrollIntoView({ block: "nearest" });
       brought = {
         id: card2.id,
@@ -8886,6 +8919,66 @@
     }), null);
     return _el$51;
   };
+  var Field = (p) => {
+    let el, began2 = 0, spent2 = 0;
+    const came = performance.now(), early = () => !spent2 && began2 > 0 && began2 < came + READ_MS;
+    const key = (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      if (early()) {
+        spent2 = e.timeStamp;
+        p.lit(true);
+        say2("Not sent yet. Press Enter again to send it.");
+        return;
+      }
+      if (spent2 && e.timeStamp - spent2 < PAUSE) return;
+      const go = el?.closest(".card")?.querySelector("button.go");
+      if (go && !inSight(go)) {
+        go.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      p.send();
+    };
+    onSettled(() => {
+      const on2 = document.activeElement, free2 = on2?.id === "input" || !on2?.closest("input, textarea, [contenteditable], #term, #dialogs");
+      if (free2 && !s.drafting && performance.now() - typedAt() > READ_MS) {
+        el?.focus();
+        p.lit(document.activeElement === el);
+      }
+    });
+    var _el$55 = _tmpl$342();
+    _el$55.addEventListener("input", (e) => {
+      if (!e.currentTarget.value) began2 = spent2 = 0;
+      else began2 ||= performance.now();
+      p.lit(!early());
+    });
+    _el$55.addEventListener("keydown", key);
+    _el$55.addEventListener("blur", () => p.lit(false));
+    _el$55.addEventListener("focus", () => p.lit(!early()));
+    ref(() => {
+      return (e) => {
+        el = e;
+        p.box(e);
+      };
+    }, _el$55);
+    effect2(() => {
+      return {
+        e: readShallow(p.class),
+        t: p.secret ? "password" : "text",
+        a: p.secret ? "false" : void 0,
+        o: p.secret,
+        i: p.secret ? void 0 : "Your reply"
+      };
+    }, ({ e, t, a, o, i }, _p$) => {
+      className(_el$55, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$55, "type", t);
+      a !== _p$?.a && setAttribute(_el$55, "spellcheck", a);
+      o !== _p$?.o && setAttribute(_el$55, "aria-label", o);
+      i !== _p$?.i && setAttribute(_el$55, "placeholder", i);
+    });
+    return _el$55;
+  };
   var AskCard = (p) => {
     let ans;
     const submit = () => {
@@ -8906,49 +8999,46 @@
         text: text2
       });
     };
-    onSettled(() => {
-      ans?.focus();
-    });
-    var _el$55 = _tmpl$352();
-    var _el$56 = _el$55.firstChild;
-    var _el$57 = _el$56.nextSibling;
+    const [lit, setLit] = createSignal2(false);
+    var _el$56 = _tmpl$352();
+    var _el$57 = _el$56.firstChild;
+    var _el$58 = _el$57.nextSibling;
     ref(() => {
       return (e) => {
         itemEl.set(p.item.id, e);
       };
-    }, _el$55);
-    insert(_el$57, () => {
+    }, _el$56);
+    insert(_el$58, () => {
       return nodes(renderMarkdown(p.ev.question || "", false));
     });
-    insert(_el$55, createComponent(Buttons, {
+    insert(_el$56, createComponent(Buttons, {
       get item() {
         return p.item;
       },
       get children() {
-        return [(() => {
-          var _el$58 = _tmpl$342();
-          _el$58.addEventListener("keydown", (e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              submit();
-            }
-          });
-          ref(() => {
-            return (e) => {
-              ans = e;
-            };
-          }, _el$58);
-          return _el$58;
-        })(), createComponent(IconButton, {
+        return [createComponent(Field, {
+          get item() {
+            return p.item;
+          },
+          class: "ask-input",
+          lit: setLit,
+          send: submit,
+          box: (e) => {
+            ans = e;
+          }
+        }), createComponent(IconButton, {
           kind: "primary",
           name: "Reply",
           icon: "tick",
           enter: true,
+          get off() {
+            return !lit();
+          },
           onPress: submit
         })];
       }
     }), null);
-    return _el$55;
+    return _el$56;
   };
   var SshCard = (p) => {
     let pw;
@@ -8972,9 +9062,7 @@
     const send2 = () => {
       if (pw?.value) resolve2(true);
     };
-    onSettled(() => {
-      setTimeout(() => pw?.focus(), 0);
-    });
+    const [lit, setLit] = createSignal2(false);
     var _el$59 = _tmpl$362();
     var _el$60 = _el$59.firstChild;
     var _el$61 = _el$60.firstChild;
@@ -9036,25 +9124,32 @@
         return _c$14() ? (() => {
           var _el$69 = _tmpl$39();
           var _el$70 = _el$69.firstChild;
-          var _el$71 = _el$70.nextSibling;
-          _el$70.addEventListener("keydown", (e) => {
-            if (e.key === "Enter" && pw?.value) {
-              e.preventDefault();
-              send2();
-            }
-          });
-          ref(() => {
-            return (e) => {
+          insert(_el$69, createComponent(Field, {
+            get item() {
+              return p.item;
+            },
+            get secret() {
+              return sshTitle(p.ev);
+            },
+            lit: setLit,
+            send: send2,
+            box: (e) => {
               pw = e;
-            };
-          }, _el$70);
-          _el$71.addEventListener("click", send2);
-          insert(_el$71, createComponent(LineIcon, {
+            }
+          }), _el$70);
+          _el$70.addEventListener("click", send2);
+          insert(_el$70, createComponent(LineIcon, {
             d: ENTER,
             w: 1.4
           }));
-          effect2(() => sshTitle(p.ev), (_v$, _$p) => {
-            _v$ !== _$p && setAttribute(_el$70, "aria-label", _v$);
+          effect2(() => {
+            return {
+              e: !lit(),
+              t: "Send once, never saved" + (lit() ? " (Enter)" : "")
+            };
+          }, ({ e, t }, _p$) => {
+            e !== _p$?.e && _el$70.classList.toggle("off", e);
+            t !== _p$?.t && setAttribute(_el$70, "data-tip", t);
           });
           return _el$69;
         })() : void 0;
@@ -9170,30 +9265,30 @@
       drop(p.item.id);
       submitEdit(code);
     };
-    var _el$72 = _tmpl$40();
-    var _el$73 = _el$72.firstChild;
+    var _el$71 = _tmpl$40();
+    var _el$72 = _el$71.firstChild;
+    var _el$73 = _el$72.nextSibling;
     var _el$74 = _el$73.nextSibling;
-    var _el$75 = _el$74.nextSibling;
     ref(() => {
       return (e) => {
         itemEl.set(p.item.id, e);
       };
-    }, _el$72);
-    insert(_el$73, () => {
+    }, _el$71);
+    insert(_el$72, () => {
       return p.item.ev.keep_only ? "Files can't be rolled back" : "Roll back files too?";
     });
-    insert(_el$74, createComponent(For, {
+    insert(_el$73, createComponent(For, {
       get each() {
         return p.item.ev.risks ?? [];
       },
       keyed: false,
       children: (r) => (() => {
-        var _el$76 = _tmpl$41();
-        insert(_el$76, r);
-        return _el$76;
+        var _el$75 = _tmpl$41();
+        insert(_el$75, r);
+        return _el$75;
       })()
     }));
-    insert(_el$75, (() => {
+    insert(_el$74, (() => {
       var _c$15 = memo(() => {
         return !p.item.cancelled;
       });
@@ -9204,15 +9299,15 @@
               return !p.item.ev.keep_only;
             },
             get children() {
-              var _el$77 = _tmpl$422();
-              _el$77.addEventListener("click", () => choose2("rollback"));
-              return _el$77;
+              var _el$76 = _tmpl$422();
+              _el$76.addEventListener("click", () => choose2("rollback"));
+              return _el$76;
             }
           }),
           (() => {
-            var _el$78 = _tmpl$432();
-            _el$78.addEventListener("click", () => choose2("keep"));
-            return _el$78;
+            var _el$77 = _tmpl$432();
+            _el$77.addEventListener("click", () => choose2("keep"));
+            return _el$77;
           })(),
           createComponent(IconButton, {
             kind: "outline",
@@ -9223,7 +9318,7 @@
         ] : createComponent(Cancelled, {});
       };
     })());
-    return _el$72;
+    return _el$71;
   };
 
   // src/panel/views/JobLine.tsx
@@ -9251,7 +9346,7 @@
     const steps = j.steps.length ? jobSteps(j) : [];
     return (steps.length ? stepsDone(steps) + "/" + steps.length + " · " : "") + since2(j.start);
   };
-  var ended = (j) => [HOW[j.status], j.steps.length && j.status !== "done" ? Math.min(j.done, j.steps.length) + "/" + j.steps.length : ""].filter(Boolean).join(" · ");
+  var ended2 = (j) => [HOW[j.status], j.steps.length && j.status !== "done" ? Math.min(j.done, j.steps.length) + "/" + j.steps.length : ""].filter(Boolean).join(" · ");
   var JobLine = (p) => {
     const mark2 = (e) => {
       e.stopPropagation();
@@ -9296,14 +9391,14 @@
           var _el$10 = _el$9.nextSibling;
           var _el$11 = _el$10.nextSibling;
           insert(_el$8, () => {
-            return ended(p.job);
+            return ended2(p.job);
           }, _el$9);
           insert(_el$8, createComponent(ActsParts, {
             get acts() {
               return p.job.acts;
             },
             get lead() {
-              return !!ended(p.job);
+              return !!ended2(p.job);
             }
           }), _el$10);
           insert(_el$8, (() => {
@@ -9996,14 +10091,14 @@
     return [...st.custom, ...DEFAULTS].sort((a, b) => rank(a) - rank(b)).filter((c) => !seen3.has(c.id) && seen3.add(c.id));
   }
   var findStarter = (id) => allStarters().find((c) => c.id === id);
-  function runStarter(c, extra, typed = false) {
+  function runStarter(c, extra, typed2 = false) {
     if (c.prompt === "/init") {
       setInput("/init");
       sendTask();
       return;
     }
     setInput(c.prompt + (extra ? "\n\n" + extra : ""));
-    sendTask(c.ctx || "", typed);
+    sendTask(c.ctx || "", typed2);
   }
   function onStarters(ev) {
     setSt((x) => {
@@ -10033,9 +10128,9 @@
     flush();
   }
   function pick2(c) {
-    const typed = isFirst() ? "" : input.value;
-    runStarter(c, typed.trim());
-    if (c.prompt === "/init" && typed) setInput(typed);
+    const typed2 = isFirst() ? "" : input.value;
+    runStarter(c, typed2.trim());
+    if (c.prompt === "/init" && typed2) setInput(typed2);
   }
   var StarterBtn = (p) => {
     const hint = () => p.c.hint || (p.c.id !== "review" || p.c.source ? "" : st.dirty ? st.dirty + " uncommitted file" + (st.dirty === 1 ? "" : "s") : "Check the git diff");
@@ -14631,16 +14726,16 @@
     const all2 = () => sitesOf(p.spec);
     const [where, setWhere] = createSignal2("project");
     const [error, setError2] = createSignal2("");
-    let asked2 = 0, typed;
+    let asked2 = 0, typed2;
     createEffect2(all2, (now3) => {
-      if (typed === void 0 || now3?.id !== String(asked2)) return;
+      if (typed2 === void 0 || now3?.id !== String(asked2)) return;
       const [first2, ...more2] = now3.refused;
       setError2(first2 ? `${first2.site}: ${first2.why}${more2.length ? `, and ${more2.length} more` : ""}` : "");
-      if (typed && input2?.value === typed) input2.value = now3.refused.map((x) => x.site).join(", ");
-      typed = void 0;
+      if (typed2 && input2?.value === typed2) input2.value = now3.refused.map((x) => x.site).join(", ");
+      typed2 = void 0;
     });
     const change2 = (act2, names3) => {
-      typed = act2 === "add" ? input2?.value || "" : "";
+      typed2 = act2 === "add" ? input2?.value || "" : "";
       send({
         type: "sites",
         act: act2,
@@ -16751,8 +16846,8 @@
         owed = m2.changed && !reported.has(m2.mid) ? m2.mid ?? "" : "";
         ask = userItem(content, m2.images ?? [], m2.mid ?? "", 0, m2.reaction);
         log2.push(ask);
-        const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
-        if (!(m2.images && typed === "Inspect this image.")) remember(typed);
+        const typed2 = content.replace(/^\(From the person, typed while you work:\) /, "");
+        if (!(m2.images && typed2 === "Inspect this image.")) remember(typed2);
       } else if (m2.note) {
         log2.push({ ...replyItem(renderMarkdown5(content, false), content, 0), note: m2.note });
       } else if (m2.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
@@ -16954,8 +17049,8 @@
 
   // src/panel/notify.ts
   var shown5 = null;
-  function notify(title, body3, ended2) {
-    if (ended2 && (s.busy || s.queuedTasks.some((t) => t.sent))) return;
+  function notify(title, body3, ended3) {
+    if (ended3 && (s.busy || s.queuedTasks.some((t) => t.sent))) return;
     seen2();
     try {
       if (Notification.permission !== "granted") return;
@@ -17488,7 +17583,7 @@
   }
   function takeBack(text2) {
     const at2 = s.log.findIndex((i) => i.id === v.runAsk), tail = at2 < 0 ? [] : s.log.slice(at2), back2 = tail.filter((i) => i.k === "user");
-    const images = back2.flatMap((i) => i.images), words = back2.map((i) => i.text).join("\n") || (back2.length ? "" : text2);
+    const images = back2.flatMap((i) => i.images), words2 = back2.map((i) => i.text).join("\n") || (back2.length ? "" : text2);
     for (const i of tail) drop(i.id);
     resetAssistant();
     setBusy(false);
@@ -17501,7 +17596,7 @@
     if (!s.log.length) showWelcome(false);
     chat.sync();
     listChats();
-    if (words) setInput(words, true);
+    if (words2) setInput(words2, true);
     toInput();
   }
   var toInput = () => {

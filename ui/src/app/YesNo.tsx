@@ -2,15 +2,14 @@
 import { Show } from "solid-js";
 import { Icon } from "./dialogIcons";
 import { CHORD, CHORD_NAME, isChord, Keycap } from "../shared/Keycap";
+import { inSight, thisKey, typedAt } from "../shared/typing";
 
 const WAIT = 600, SLIP = 300;  // ms with the question on screen and nothing typed; ms after which a click is meant
-const MOVES = new Set(["Enter", "Escape", "Tab", "ArrowLeft", "ArrowRight", "Shift", "Control", "Alt", "Meta"]);
-let typed = 0;  // the last key of a text that is being typed
-window.addEventListener("keydown", (e) => { if (!MOVES.has(e.key)) typed = e.timeStamp; }, true);
 
 /** Is this key a yes to the question in `box`, which came at `since` (performance.now())? Enter is; where something is lost
     (a red yes) it takes Ctrl+Enter. A key that was meant for what stood there before (held down, or too early) is none:
-    an early Enter only marks a yes that isn't red. On the no button, Enter is a no. Nothing behind the question gets it. */
+    an early Enter, or the first one after words that were typed for something else, only marks a yes that isn't red. Nor does a
+    key press a yes that can't be seen. On the no button, Enter is a no. Nothing behind the question gets it. */
 export function keySays(e: KeyboardEvent, box: HTMLElement | undefined, since: number): boolean {
   const yes = box?.querySelector<HTMLElement>(".yn.yes"), on = document.activeElement;
   if (!yes || yes.matches(":disabled") || e.isComposing || (e.key !== "Enter" && !(e.key === " " && on === yes))) return false;
@@ -18,7 +17,10 @@ export function keySays(e: KeyboardEvent, box: HTMLElement | undefined, since: n
   e.preventDefault();
   const red = yes.matches(".danger"), chord = isChord(e);
   if (e.repeat || e.shiftKey || e.altKey || ((e.ctrlKey || e.metaKey) && !(red && chord))) return false;
-  if (e.timeStamp - since > WAIT && e.timeStamp - typed > WAIT && (!red || chord || on === yes)) return true;
+  if (!inSight(yes)) return false;
+  // Words that no Enter ended yet were for the message box behind the question, or went on into it: this one ends them.
+  const typed = typedAt(), { words, rest } = thisKey(e);
+  if (!words && rest > WAIT && e.timeStamp - since > WAIT && e.timeStamp - typed > WAIT && (!red || chord || on === yes)) return true;
   if (!red) yes.focus();
   return false;
 }
