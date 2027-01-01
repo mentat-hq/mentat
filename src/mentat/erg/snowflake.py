@@ -153,7 +153,7 @@ def read(address: Address, login: Login, sql: str, to: Path, *, inputs: Mapping 
     except OSError as e:
         failed = f"The rows of {address.host} can't be read: {e.strerror}."
     except Said as e:
-        failed = _plain(e, address, login, talk.signed)
+        failed = _plain(e, address, replace(login, user=login.user or talk.account), talk.signed)
     finally:
         if part:
             part.unlink(missing_ok=True)
@@ -313,14 +313,17 @@ class _Talk:
 
     def hear(self, said: dict):
         """An answer for the helper, or None if it waits for none."""
-        self.over, self.signed = said["is"] in ("done", "error"), self.signed or said["is"] == "in" or said.get("signed", False)
+        self.over, self.signed = said["is"] in ("done", "error"), self.signed or said["is"] in ("who", "in") or said.get("signed", False)
         match said["is"]:
             case "ask":
                 return self._ask(said)
             case "in":
-                self.since, self.database, self.account = time.monotonic(), said["database"], said["account"]
-                self.hello(self.account)
+                self.since, self.database = time.monotonic(), said["database"]
+                self._is(said["account"])
                 self.say(0, None)
+            case "who":
+                self.since, self.opened = time.monotonic(), False
+                self._is(said["account"])
             case "came":  # the person has signed in on the page
                 self.since = time.monotonic()
             case "rows":
@@ -330,6 +333,11 @@ class _Talk:
             case "error":
                 raise self.refused or Said(said["said"], said["number"])
         return None
+
+    def _is(self, account: str) -> None:
+        if not self.account:
+            self.account = account
+            self.hello(account)
 
     def _ask(self, said: dict):
         name = f"snowflake {self.address.host.lower()} {said.get('name', '')}"

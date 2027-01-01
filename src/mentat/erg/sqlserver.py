@@ -212,7 +212,7 @@ def plain(e: Exception, address: Address, user: str, connected: bool = True) -> 
     number, said, server = getattr(e, "number", 0), str(e.args[0] if e.args else e), address.server
     name = (re.findall(r"'([^']*)'", said) or [""])[0]
     if isinstance(e, ssl.SSLError):
-        return f"{server} and this computer can't agree on an encrypted connection ({e.reason or 'no reason given'})."
+        return f"{server} and this computer can't agree on an encrypted connection ({getattr(e, 'reason', None) or e.strerror or 'no reason given'})."
     if isinstance(e, OSError):
         if e.errno in (errno.ENOSPC, errno.EDQUOT):
             return _FULL

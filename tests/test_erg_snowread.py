@@ -328,6 +328,16 @@ def test_whoever_signs_in_on_the_page_is_the_user_and_stays_it(ask):
     assert ask(Login("ann", role="reader"), plan=ann | {"refused": ["T0ken"]}).rows == 9  # the lasting one alone is enough
 
 
+@pytest.mark.parametrize("login, closed, words", [
+    (Login("", warehouse="TYPO"), "WAREHOUSE TYPO", "^ANN can't open fab or the warehouse TYPO: "), (Login("", schema="TYPO"), "SCHEMA TYPO", "^ANN can't open fab, its schema TYPO: "), (Login(""), "DATABASE fab", "^ANN can't open fab: ")])
+def test_a_wrong_name_at_the_first_sign_in_still_says_who_it_was(ask, login, closed, words):
+    ann, pages, names = {"user": ["ANN", "ann@corp.example"]}, [], []
+    with pytest.raises(ReadError, match=words):
+        ask(login, plan=ann | {"closed": [f"USE {closed}"]}, page=pages.append, hello=names.append)
+    assert names == ["ANN"] and len(pages) == 1
+    assert ask(Login("ANN"), plan=ann).rows == 9 and not ask.lines("connect")  # still signed in
+
+
 def test_an_email_address_is_taken_for_the_user_that_it_signs_in(ask):
     ann, me, pages = {"user": ["ANN", "ANN@CORP.EXAMPLE"]}, Login("ann@corp.example"), []
     assert ask(me, plan=ann, page=pages.append).account == "ANN" and len(pages) == 1
