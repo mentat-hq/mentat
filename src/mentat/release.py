@@ -26,8 +26,9 @@ FROM = "MENTAT_UPDATED_FROM"  # how an update tells the new mentat what it repla
 
 
 def _get(url: str, most: int, wait: float = 60) -> bytes:
+    from . import trust  # here: the way back from a saved wheel works without it
     try:
-        with urllib.request.urlopen(url, timeout=wait) as resp:
+        with urllib.request.urlopen(url, timeout=wait, context=trust.web()) as resp:
             data = resp.read(most + 1)
     except (OSError, http.client.HTTPException) as e:
         raise RuntimeError(f"could not reach the releases on GitHub ({e})") from None

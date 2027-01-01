@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import offline, release
+from . import offline, release, trust
 
 REPO = "mentat-hq/mentat"
 GIT_URL = f"https://github.com/{REPO}"
@@ -71,7 +71,7 @@ def _api(path: str):
             return json.loads(out.stdout)
     req = urllib.request.Request(f"https://api.github.com/{path}",
                                  headers={"Accept": "application/vnd.github+json", "User-Agent": "mentat-cli"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with urllib.request.urlopen(req, timeout=30, context=trust.web()) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
