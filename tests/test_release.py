@@ -60,7 +60,7 @@ def update(back=False, dry_run=False):
 def test_update_installs_the_newest_release(github):
     _, ran = github
     assert update() == 0
-    assert ran == [(["/bin/uv", "tool", "install", "--offline", "--force", "--link-mode=copy"], NAME, WHEEL), ["/bin/mentat", "update", "--ext-only"]]
+    assert ran == [(["/bin/uv", "tool", "install", "--offline", "--force", "--link-mode=copy", *release.PYTHON], NAME, WHEEL), ["/bin/mentat", "update", "--ext-only"]]
 
 
 def test_an_update_in_a_terminal_without_uvs_folder_on_its_path(github, monkeypatch, tmp_path, capsys):
@@ -116,7 +116,7 @@ def test_a_real_step_that_fails_twice_says_how_to_finish_it(github, monkeypatch,
     monkeypatch.setattr(release, "_run", breaks)
     assert update() == 1 and len(tries) == 2
     said = "".join(capsys.readouterr())
-    assert f"uv tool install --force --link-mode=copy {release.folder() / NAME} && mentat update --ext-only" in said and "stays" not in said
+    assert f"uv tool install --force --link-mode=copy --python '>=3.14.5,<3.15' {release.folder() / NAME} && mentat update --ext-only" in said and "stays" not in said
     assert release.before("0.2.10") is None and not list(release.folder().glob("try-*"))
 
 
@@ -198,7 +198,7 @@ def test_back_installs_the_release_that_was_here_before(github, monkeypatch, cap
     (entry := starter._file(starter.X11)).parent.mkdir(parents=True)
     entry.write_text(starter.MARK)
     assert update(back=True) == 0 and not entry.exists()  # an older mentat doesn't know this one
-    assert ran == [(["/bin/uv", "tool", "install", "--offline", "--force", "--link-mode=copy"], "mentat-0.2.9-py3-none-any.whl", b"PK the one before"),
+    assert ran == [(["/bin/uv", "tool", "install", "--offline", "--force", "--link-mode=copy", "--python", os.path.realpath(sys.executable)], "mentat-0.2.9-py3-none-any.whl", b"PK the one before"),
                    ["/bin/mentat", "update", "--ext-only"]]
     assert json.loads((release.folder() / "before.json").read_text()) == {"left": "0.2.10"}  # so nothing offers it again
     del ran[:]
@@ -364,3 +364,20 @@ def test_uv_is_never_a_projects_own(monkeypatch, tmp_path):
     monkeypatch.chdir("/")  # no project, though everything lies in it
     monkeypatch.setenv("PATH", os.pathsep.join(str(tmp_path / p) for p in ("elsewhere/venv/bin", "tools")))
     assert release.uv() == str(tmp_path / "tools/uv")
+
+
+def test_uninstall_takes_mentats_python_along(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    own, other = Path(release.own_python()["UV_PYTHON_INSTALL_DIR"]), tmp_path / ".local/share/uv/python"
+    tool = tmp_path / "tools/mentat"
+    for d in (own / "cpython-3.14", other, tool):
+        d.mkdir(parents=True)
+    (tool / "uv-receipt.toml").write_text("")
+    monkeypatch.setattr(cli.sys, "prefix", str(tool))
+    answer = argparse.Namespace(returncode=1, stderr="busy")
+    monkeypatch.setattr(cli.subprocess, "run", lambda *a, **k: answer)
+    with pytest.raises(RuntimeError):
+        cli._remove_program(cli.Runner())
+    assert own.is_dir()  # mentat is still there and needs it
+    answer.returncode = 0
+    assert cli._remove_program(cli.Runner()) and not own.exists() and other.is_dir()

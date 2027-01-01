@@ -312,7 +312,8 @@ jobs:
         shell: bash  # with pipefail
         run: |  # install.sh checks the wheel, and mentat setup then installs from the wheel's address: the whole of it is windows-setup's
           curl -fsSL --retry 5 --retry-all-errors "$AT/install.sh" | sh -s -- --app-only --yes
-          uv tool install "$AT/mentat-${TAG#v}-py3-none-any.whl"
+          ls -d ~/.local/share/mentat/python/cpython-3.14.*  # mentat's own, not the runner's
+          uv tool install --python 3.14 "$AT/mentat-${TAG#v}-py3-none-any.whl"
           [ "$(mentat --version)" = "${TAG#v}" ]
           mentat update --ext-only
 

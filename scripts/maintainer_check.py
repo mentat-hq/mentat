@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import ci_guards  # noqa: E402  (which commit emails a push accepts)
 from mentat import enginebuild  # noqa: E402  (the libraries llama.cpp's server needs)
 
-PYTHON, NODE = (3, 10), 22  # the hooks run on the system's python3; uv brings the 3.11 or newer that mentat itself needs
+PYTHON, NODE = (3, 10), 22  # the hooks run on the system's python3; uv brings mentat's own (.python-version)
 # The same places that scripts/uicheck/run.mjs looks in
 CHROME = ("/snap/bin/chromium", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome")
 Row = "tuple[bool, str, str]"  # ready?, what, fix

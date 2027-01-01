@@ -63,7 +63,7 @@ _OPEN = frozenset("""
 .cargo .rustup .config/go .goenv .gvm .sdkman .jenv .m2 .gradle .ivy2/cache .ivy2/local .sbt/boot .lein/self-installs .clojure .konan .rbenv .rvm .gem .gemrc .bundle .local/share/gem .phpenv .composer .config/composer .dotnet .nuget
 .ghcup .cabal .stack .opam .mix .hex .elan .elm .julia .juliaup .nimble .luarocks .perl5 .perlbrew .cpan .cpanm .swiftpm .pub-cache .cmake .platformio .arduino15 .espressif .android .wasmtime .wasmer .foundry/bin
 .asdf .proto .local/share/mise .local/state/mise .config/mise .linuxbrew .nix-profile .nix-defexpr .local/state/nix .config/nix .tfenv .krew .terraform.d .pulumi/bin .pulumi/plugins .config/helm .local/share/helm .ansible/collections .ansible/roles
-.ollama/models .lmstudio/models .local/share/mentat/models .duckdb .sqliterc .psqlrc .pg_service.conf .my.cnf
+.ollama/models .lmstudio/models .local/share/mentat/models .local/share/mentat/python .duckdb .sqliterc .psqlrc .pg_service.conf .my.cnf
 """.split())
 _OPEN_LIKE = (".prettierrc*", ".eslintrc*", ".stylelintrc*", ".markdownlint*", ".texlive*", ".venv*")
 _REPOSITORYS = (".git", ".github", ".gitmodules", ".pre-commit-config.yaml", ".dockerignore")  # these belong to a project, also when that is the home folder
@@ -85,8 +85,9 @@ _PRIVATE_PREFIX = tuple(x + "/" for x in _PRIVATE)
 _OWN_TOOLS = ("bin", "gpu-run.sh", "gpu-wait.sh", "gpu_queue.py", "gpu.lock")
 # What they share between runs: one full test run at a time.
 _OWN_SHARED = ("prepush-*",)
-# Private folders' parts that a command may read: a local eval loads a model.
-_READABLE = (".local/share/mentat/models",)
+# Private folders' parts that a command may read: a local eval loads a model, and mentat's own programs
+# there run on its Python.
+_READABLE = (".local/share/mentat/models", ".local/share/mentat/python")
 # What git, gh and ssh sign in with. The rest of these folders stays: a tool reads its settings there.
 _SIGNINS = (".config/gh/hosts.yml", ".git-credentials", ".config/git/credentials", ".netrc", ".cache/git/credential", ".git-credential-cache")
 NEW_KEY = "a new key"  # stands for each one that the person can still make in a folder

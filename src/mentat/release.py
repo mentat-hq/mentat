@@ -13,6 +13,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import urllib.request
 from collections.abc import Iterator
@@ -107,7 +108,16 @@ def wheel(version: str, sha256: str, running: str = "") -> Path:
 # ---------- the install ----------
 
 UV_PAGE = "https://docs.astral.sh/uv/getting-started/installation/"
+NO_PYTHON = "Check your internet connection. An old uv doesn't know this Python: `uv self update` gets a new one."
 OWN_COPY = ("--no-cache", "--link-mode=copy")  # a whole copy of its own
+# The Python that the tests run on (.python-version). uv alone takes any that it finds, another one after the next install.
+# The ones before 3.14.5 need more memory, and an old uv knows only a beta. install.sh and install.ps1 say the same.
+PYTHON = ("--python", ">=3.14.5,<3.15")
+
+
+def own_python() -> dict[str, str]:
+    """For uv's commands: that Python comes from mentat's own folder, so a change to the person's own ones can't reach it."""
+    return {"UV_PYTHON_INSTALL_DIR": str(Path.home() / ".local/share/mentat/python"), "UV_PYTHON_PREFERENCE": "only-managed"}
 
 
 def is_uvx(path: str | Path) -> bool:
@@ -161,7 +171,8 @@ def _run(cmd: list[str], env: dict[str, str], **kw) -> str:
     except OSError as e:
         raise RuntimeError(str(e)) from None
     if done.returncode:
-        raise RuntimeError(done.stdout.strip() or f"exit code {done.returncode}")
+        said = done.stdout.strip() or f"exit code {done.returncode}"
+        raise RuntimeError(said + (f"\nmentat runs on a Python 3.14 that uv downloads (33 MB, once). {NO_PYTHON}" if "No interpreter found" in said else ""))
     return done.stdout
 
 
@@ -224,8 +235,10 @@ def put(version: str, sha256: str, running: str, was: str = "") -> None:
         for left_over in folder().glob("try-*"):
             shutil.rmtree(left_over, ignore_errors=True)
         with tempfile.TemporaryDirectory(prefix="try-", dir=folder(), ignore_cleanup_errors=True) as scratch:
-            cache = {"UV_CACHE_DIR": f"{scratch}/cache"}  # its own, as with --no-cache, but both steps use it
-            install = [tool, "tool", "install", "--force", OWN_COPY[1], str(at)]
+            # A step back stays on the Python that runs now: it has to work without internet
+            python, env = (PYTHON, own_python()) if was else (("--python", os.path.realpath(sys.executable)), {})
+            cache = {"UV_CACHE_DIR": f"{scratch}/cache", **env}  # its own, as with --no-cache, but both steps use it
+            install = [tool, "tool", "install", "--force", OWN_COPY[1], *python, str(at)]
             _run(install, {**cache, "UV_TOOL_DIR": f"{scratch}/tools", "UV_TOOL_BIN_DIR": f"{scratch}/bin"})
             if _version(shutil.which("mentat", path=f"{scratch}/bin")) != version:
                 raise RuntimeError(f"the downloaded mentat doesn't start as {version}")
@@ -238,7 +251,7 @@ def put(version: str, sha256: str, running: str, was: str = "") -> None:
                         if last and _version(command()) == running:
                             raise  # the old one is still whole
                         if last:
-                            raise HalfWay(f"{e}\nTo finish it, run: uv tool install --force {OWN_COPY[1]} {shlex.quote(str(at))} && mentat update --ext-only") from None
+                            raise HalfWay(f"{e}\nTo finish it, run: uv tool install --force {OWN_COPY[1]} {shlex.join(PYTHON)} {shlex.quote(str(at))} && mentat update --ext-only") from None
                 if was:
                     with contextlib.suppress(OSError):
                         replaced(was, version)  # the new one notes it as well, but may break before that and then needs the way back

@@ -58,9 +58,20 @@ The line above says why. Check your internet connection, and HTTPS_PROXY if you 
   downloaded:       $got
 Run this again. If it stops again, report it: https://github.com/mentat-hq/mentat/issues"
         echo "The download matches the published SHA256."
+        # mentat's own Python, as release.PYTHON says: the version that it is tested on, whatever this computer has
+        want=">=3.14.5,<3.15"
+        own="$HOME/.local/share/mentat/python"
+        find_python() { UV_PYTHON_INSTALL_DIR="$own" UV_PYTHON_PREFERENCE=only-managed uv python find --system "$want" 2>/dev/null; }  # not a venv's
+        python=$(find_python) || {
+            echo "Downloading Python 3.14 for mentat (33 MB, once)..."
+            said=$(UV_PYTHON_INSTALL_DIR="$own" UV_PYTHON_PREFERENCE=only-managed uv python install --no-bin "$want" 2>&1) &&
+                python=$(find_python) || stop "$said
+mentat runs on a Python 3.14 that uv downloads, and that failed. Nothing was installed. The lines above say why.
+Check your internet connection, and HTTPS_PROXY if you need a proxy. An old uv doesn't know this Python: run \`uv self update\`, then this again."
+        }
         # --source: the lasting `mentat` command is installed from the release's URL (over HTTPS, without this check),
         # because mentat recognises a release build by that URL
-        set -- uv tool run --no-cache --from "$dir/$file" mentat setup --source "$wheel" "$@"
+        set -- uv tool run --no-cache --python "$python" --from "$dir/$file" mentat setup --source "$wheel" "$@"
     fi
 
     # Under `curl | sh` stdin is this script, so setup's questions read from the terminal itself.

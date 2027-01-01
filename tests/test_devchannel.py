@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import cli, devchannel, hardware, offline, system, web, webhost
+from mentat import cli, devchannel, hardware, offline, release, system, web, webhost
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +31,7 @@ def test_a_tried_one_is_installed_beside_yours_and_opens_its_page(tmp_path, monk
     monkeypatch.setattr(devchannel.subprocess, "run", lambda cmd, **k: ran.append(cmd) or SimpleNamespace(returncode=0))
     monkeypatch.setattr(devchannel.subprocess, "Popen", lambda cmd: ran.append(cmd) or contextlib.nullcontext(SimpleNamespace(wait=lambda: 0)))
     assert cli.main(["try", "7", "--json"]) == 0
-    assert ran[0] == ["uv", "venv", "-q", str(venv)] and ran[1][-1].endswith("mentat-hq/mentat@" + "abc" * 13 + "a") and len(ran) == 2
+    assert ran[0] == ["uv", "venv", "-q", *release.PYTHON, str(venv)] and ran[1][-1].endswith("mentat-hq/mentat@" + "abc" * 13 + "a") and len(ran) == 2
     assert devchannel.load_state()["label"] == "PR 7" and not old.exists()
     assert cli.main(["try", "7", "--dir", str(tmp_path)]) == 0  # not a word of --json: its page runs here
     assert ran[-1] == [str(venv / "bin" / "mentat"), "web", "--dir", str(tmp_path)] and len(ran) == 3  # installed once

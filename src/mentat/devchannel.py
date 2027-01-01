@@ -158,7 +158,7 @@ def install_cli(sha: str, log=print) -> Path:
     if not whole.exists():
         shutil.rmtree(venv, ignore_errors=True)
         log(f"Installing mentat {sha[:7]} into {venv}")
-        subprocess.run(["uv", "venv", "-q", str(venv)], check=True, stderr=subprocess.PIPE, text=True)
+        subprocess.run(["uv", "venv", "-q", *release.PYTHON, str(venv)], env={**os.environ, **release.own_python()}, check=True, stderr=subprocess.PIPE, text=True)
         subprocess.run(["uv", "pip", "install", "-q", "--python", str(_venv_bin(venv, "python")),
                         "--no-cache", "--link-mode=copy", f"mentat @ git+{GIT_URL}@{sha}"], check=True, stderr=subprocess.PIPE, text=True)
         whole.touch()
