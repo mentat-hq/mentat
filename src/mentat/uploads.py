@@ -40,13 +40,13 @@ _WGET_ELSEWHERE = ("--input", "--exec", "--conf")
 _WGET_TAKES = "OoaPUetTwQDARIXliB"
 _WGET_LONG = {"--" + x for x in (
     "accept accept-regex append-output backups base bind-address ca-certificate ca-directory certificate certificate-type ciphers compression connect-timeout crl-file cut-dirs default-page "
-    "directory-prefix dns-timeout domains exclude-directories exclude-domains follow-tags ftp-password ftp-user header http-password http-user ignore-tags include-directories level limit-rate "
+    "directory-prefix dns-timeout domains exclude-directories exclude-domains follow-tags hsts-file ftp-password ftp-user header http-password http-user ignore-tags include-directories level limit-rate "
     "load-cookies local-encoding max-redirect method output-document output-file password pinnedpubkey prefer-family private-key private-key-type progress proxy-password proxy-user quota random-file "
     "read-timeout referer regex-type reject reject-regex rejected-log remote-encoding report-speed restrict-file-names retry-on-http-error save-cookies secure-protocol start-pos timeout tries "
     "use-askpass user user-agent wait waitretry warc-dedup warc-file warc-header warc-max-size warc-tempdir").split()}
 _WGET_SENDS = ("--post-data", "--post-file", "--body-data", "--body-file")
 _HTTPIE_TAKES = {"-a", "--auth", "-A", "--auth-type", "-o", "--output", "--proxy", "-p", "--print", "-s", "--style", "--session", "--session-read-only", "--max-headers", "--bearer", "--cert-key-pass", "--http-version", "--resolve", "--interface", "--history-print", "-P", "--timeout", "--verify", "--cert", "--cert-key", "--ssl", "--ciphers", "--max-redirects", "--pretty", "--format-options", "--raw", "--boundary", "--response-charset", "--response-mime", "--default-scheme"}
-_ITEM = re.compile(r"[\w-]+[:=@][^/?]*")  # to=ann@corp.example after the address
+_ITEM = re.compile(r"[\w-]+(?:=|:=|@|:(?!\d*(?:[/?#]|$))).*", re.S)  # to=ann@corp.example after the address
 _HTTPIE_ITEM = re.compile(r"[^=:@/]*(?::=|=@|=(?!=)|@)")
 
 
@@ -181,7 +181,7 @@ def _options(words, takes, long, sends, short_sends="", short_elsewhere="", else
                 if name in _PROXIES:
                     places.append(value if eq else "".join(words[i:i + 1]))
                 alone = name.startswith(("--proxy", "--socks", "--next")) and name not in _PROXIES and name not in long  # --proxy-insecure
-                i += not eq and not alone and i < len(words) and not words[i].startswith("-")
+                i += not eq and not alone and i < len(words)
             elif name.startswith(sends):
                 if name == "--expand-url":
                     places.append(value if eq else "".join(words[i:i + 1]))

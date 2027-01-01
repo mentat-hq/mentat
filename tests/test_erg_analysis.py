@@ -211,7 +211,7 @@ def test_a_password_in_a_query_is_refused(tmp_path):
     assert not (tmp_path / "bad.mentat").exists()
 
 
-@pytest.mark.parametrize("note", ["-- password: hunter2", "/* password: value */", "-- pwd: hunter2 for fab", "-- SECRET_KEY = 'x'", "-- AWS_SECRET_KEY=abc", "-- api_key := abc123", '-- {"token": "abc def"}', "-- access_token: a1b2c3", "/* user: me\n password : hunter */"])
+@pytest.mark.parametrize("note", ["-- password: hunter2", "/* password: value */", "-- pwd: hunter2 for fab", "-- password: $ummer2026", "-- password: <hunter2>", "-- password: int2026", "-- password: varchar(hunter2)", "-- SECRET_KEY = 'x'", "-- AWS_SECRET_KEY=abc", "-- api_key := abc123", '-- {"token": "abc def"}', "-- access_token: a1b2c3", "/* user: me\n password : hunter */"])
 def test_a_password_in_a_comment_is_found(note):
     for sql in ([note, "SELECT a FROM b"], ["SELECT a", note, "FROM b"]):
         assert analysis._sql_secret(sql), sql

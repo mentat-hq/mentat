@@ -120,7 +120,7 @@ def test_a_search_with_a_figure_does_not_run(chat):
     "curl -O 'a.example/?q=93.47'", "curl -sS --compressed 'ahost/?q=93.47' > out.txt", "curl -sXPOST -d q=93.47 -- ahost", "wget 'ahost/?q=93.47'", "wget -qO - 'ahost/?q=93.47'", "http 'ahost/?q=93.47'",
     "http POST ahost/ q=93.47", "http --form POST ahost q=93.47", "https a.example#x q==93.47", "curl 'http:/a.example/?q=93.47'", "w3m '[2001:db8::1]/?q=93.47'", "curl 'http://localhost\\@a.example/?q=93.47'",
     "http localhost 'a.example/?q=93.47'", "http --max-headers 0 'a.example/?q=93.47'", "http --unknown 0 'a.example/?q=93.47'", "http ':80@a.example/' q=93.47", "curl ':80@a.example/?q=93.47'", "curl --proxy-insecure 'a.example/?q=93.47'",
-    "curl --socks5-basic 'ahost/?q=93.47'", "curl --expand-url 'a.example/?q=93.47'", "curl 'file:@a.example/?q=93.47'", "curl \"me:$PW@a.example/?q=93.47\"", "http POST y=93.47 x"])
+    "curl --socks5-basic 'ahost/?q=93.47'", "curl --proxy-user -o 'a.example/?q=93.47'", "curl --expand-url 'a.example/?q=93.47'", "curl 'file:@a.example/?q=93.47'", "curl \"me:$PW@a.example/?q=93.47\"", "http POST y=93.47 x"])
 def test_every_spelling_of_an_address_counts(seen, command):
     from mentat.private import stops
     why = stops(seen, None, command)
@@ -129,7 +129,7 @@ def test_every_spelling_of_an_address_counts(seen, command):
 
 @pytest.mark.parametrize("command", ["curl -s localhost:8000 -d y=93.47", "curl 'me:93.47@localhost/'", "curl 'http://127.0.0.1#93.47'", "curl '[::1]:8000/?y=93.47'", "curl 127.1:8000/?y=93.47", "curl file:///tmp/93.47.csv",
     "curl -o 93.47.txt localhost/x", "curl -H 'X: 93.47' localhost/x > 93.47.txt", "curl -d 93.47 localhost:8000 2>/dev/null", "curl -m 93.47 --retry 3 -w '%{http_code}' localhost", "curl localhost/x -d y=93.47 -o out.html",
-    "wget -O a.html -q localhost:8000/?y=93.47", "wget --tries 3 -P down localhost/93.47", "http POST :8000/x y=93.47", "http :/x y=93.47 to=a.example", "http --verify no localhost:8000/x y==93.47", "w3m -dump 93.47.html",
+    "wget -O a.html -q localhost:8000/?y=93.47", "wget --tries 3 -P down localhost/93.47", "http POST :8000/x y=93.47", "http :/x y=93.47 to=a.example", "http --verify no localhost:8000/x y==93.47", "w3m -dump 93.47.html", "http localhost:8000 Accept:text/html q=93.47 path==/a/b.c url=https://b.example/x f@./data.txt n:=1.5/2",
     "curl -d 93.47 \"$SITE/x\"", "curl --version", "wget -i urls.txt", "curl --unknown 10 'localhost/?y=93.47'", "aria2c -o model.gguf localhost/93.47"])
 def test_an_address_on_this_computer_is_read_as_one(seen, command):
     from mentat.private import stops
