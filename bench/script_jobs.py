@@ -4,7 +4,7 @@ Each script goes through `mentat convert` and `mentat run`, as a person would ty
 stands in what `mentat run` prints, to 4 significant digits. The scripts were written before mentat was tried on them, and a script that fails stays as it is.
 Made-up data, from a seed. No model takes part.
 
-    PYTHONPATH=src SA_PASSWORD=... uv run --with scipy==1.16.3 --with pandas==2.3.3 --with statsmodels==0.14.6 python bench/script_jobs.py SEED [--server localhost,14333] [--show]
+    PYTHONPATH=src SA_PASSWORD=... uv run --with scipy==1.16.3 --with pandas==2.3.3 --with statsmodels==0.14.6 --with python-tds==1.17.1 python bench/script_jobs.py SEED [--server localhost,14333] [--show]
 """
 import argparse
 import os
@@ -47,13 +47,13 @@ def means(d, by="tool", y="thickness_nm"):
 
 
 def imr(y):
-    s = 3 * y.diff().abs().mean() / 1.128
+    s = 3 * y.diff().abs().mean() / 1.12838
     return [y.mean() - s, y.mean() + s]
 
 
 def xbar(d, y="cd_nm"):
     g = d.groupby("lot")[y]
-    s = 3 * (g.max() - g.min()).mean() / 2.326 / 5 ** 0.5
+    s = 3 * (g.max() - g.min()).mean() / 2.32593 / 5 ** 0.5
     return [g.mean().mean() - s, g.mean().mean() + s]
 
 
