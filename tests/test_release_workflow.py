@@ -23,7 +23,7 @@ def test_every_action_is_fixed_to_a_commit():
 
 
 def test_what_tests_or_builds_can_not_write():
-    assert set(JOBS) == {"due", "tests", "film", "build", "notes", "windows-page", "windows-setup", "sandbox", "publish", "try", "latest", "update", "back", "page", "tell"}
+    assert set(JOBS) == {"due", "tests", "film", "build", "notes", "windows-page", "windows-setup", "sandbox", "publish", "try", "latest", "update", "back", "page", "tell", "next"}
     assert [job for job, text in JOBS.items() if "contents: write" in text] == ["notes", "publish", "latest", "back", "page"]
     assert re.search(r"^permissions:\n  contents: read\n\n", TEXT, re.M)
     assert "permissions:" not in JOBS["tests"] + JOBS["build"] + JOBS["film"]
@@ -44,7 +44,7 @@ def test_only_main_publishes_and_only_after_every_check():
         assert f"needs: [build, {after}]\n    runs-on" in JOBS[job]  # no `if`: only when those passed
     assert "needs: [build, update]\n    permissions" in JOBS["page"]
     assert f"if: always() && {main}" in JOBS["tell"]
-    assert set(re.search(r"needs: \[(.*)\]", JOBS["tell"])[1].split(", ")) == set(JOBS) - {"tell", "film"}
+    assert set(re.search(r"needs: \[(.*)\]", JOBS["tell"])[1].split(", ")) == set(JOBS) - {"tell", "next", "film"}
     assert TEXT.count("continue-on-error") == 2 and "\n    continue-on-error: true\n" in JOBS["film"] and "# v4\n        continue-on-error: true\n        timeout-minutes: 2\n        with:\n          pattern: films" in JOBS["build"]  # the films may fail, nothing else
     assert [job for job, text in JOBS.items() if "gh release create" in text] == ["publish"] and "--prerelease --latest=false" in JOBS["publish"]
 
@@ -106,70 +106,121 @@ if "-X" in args:
     log.write_text(log.read_text() + path.split("/actions/")[1] + " " + " ".join(args[4:]) + "\\n")
 elif "issues?labels=hold-release&state=open" in path:
     print(os.environ["HOLD"])
-elif "branch=main&created=%%3E%%3D" + os.environ["TURN"] + "&" in path:
-    if os.environ["RAN"] == "no answer":
+elif path.endswith("/runs/7/jobs?per_page=100"):
+    print(os.environ["OUT"])
+elif path.endswith("/commits/main"):
+    print("new")
+elif "release.yml/runs?branch=main&" in path:
+    answers = Path(os.environ["RUNS"])
+    first, *rest = answers.read_text().split("\\n")
+    started = "dispatches" in log.read_text()
+    if rest and (not started or first == "no answer"):
+        answers.write_text("\\n".join(rest))
+    if first == "no answer":
         sys.exit(1)
-    print("9 null 1 x" if "dispatches" in log.read_text() and os.environ["LISTED"] else os.environ["RAN"])
+    print("99 queued null 1 x new" if started and os.environ["LISTED"] else first)
 else:
-    sys.exit(f"asked for another turn: {path}")
+    sys.exit(f"asked for something else: {path}")
 """ % sys.executable
 
 
-def start(tmp_path: Path, now: str, turn: str, ran: str = "", hold: str = "", listed: str = "yes") -> tuple[int, list[str]]:
-    """release-start.yml's script at that time: how it ended and what it asked GitHub to start."""
+def start(tmp_path: Path, *runs: str, after: str = "", hold: str = "", listed: str = "yes", out: str = "") -> tuple[int, list[str]]:
+    """release-start.yml's script when main is at the commit `new`, and GitHub names these newest runs one after the other:
+    how it ended and what it asked GitHub to start."""
     tools, log = tmp_path / "bin", tmp_path / "log"
     tools.mkdir(exist_ok=True)
     log.write_text("")
-    for name, text in (("gh", STARTER_GH), ("sleep", "#!/bin/sh\n"), ("date", f'#!/bin/sh\n[ $# != 2 ] || exec /usr/bin/env PATH=/usr/bin:/bin date -u -d {now} "$2"\nexec /usr/bin/env PATH=/usr/bin:/bin date "$@"\n')):
+    (tmp_path / "runs").write_text("\n".join(runs))
+    for name, text in (("gh", STARTER_GH), ("sleep", "#!/bin/sh\n")):
         (tools / name).write_text(text)
         (tools / name).chmod(0o755)
     done = subprocess.run(["bash", "-e", "-c", textwrap.dedent(START.split("        run: |\n")[1].split("\n      - if:")[0])], capture_output=True, text=True, timeout=60, env={
         "PATH": f"{tools}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "o/m", "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
-        "LOG": str(log), "TURN": turn, "RAN": ran, "HOLD": hold, "LISTED": listed})
+        "LOG": str(log), "RUNS": str(tmp_path / "runs"), "AFTER": after, "HOLD": hold, "LISTED": listed, "OUT": out})
     assert not done.stderr, done.stderr
     return done.returncode, log.read_text().splitlines()
 
 
 STARTED = ["workflows/release.yml/dispatches -f ref=main -F inputs[publish]=true"]
+AGAIN = ["runs/7/rerun-failed-jobs "]
+NOW = "2999-01-01T00:00:00Z"
 
 
-@pytest.mark.parametrize("now, turn", [
-    ("2027-01-01T14:00:00Z", "2027-01-01T14:00:00Z"),  # a Friday
-    ("2027-01-01T13:59:59Z", "2026-12-30T14:00:00Z"),
-    ("2027-01-03T23:00:00Z", "2027-01-01T14:00:00Z"),
-    ("2027-01-04T13:00:00Z", "2027-01-01T14:00:00Z"),
-    ("2027-01-04T15:00:00Z", "2027-01-04T14:00:00Z"),
-    ("2027-01-05T02:00:00Z", "2027-01-04T14:00:00Z"),
+@pytest.mark.parametrize("run, starts", [
+    ("", STARTED),
+    (f"7 completed success 1 {NOW} old", STARTED),
+    (f"7 completed failure 1 {NOW} old", STARTED),  # the newest main is its second try
+    (f"7 completed cancelled 1 {NOW} old", STARTED),
+    (f"7 in_progress null 1 {NOW} old", []),
+    (f"7 queued null 1 {NOW} old", []),
+    (f"7 completed success 1 {NOW} new", []),
+    (f"7 completed cancelled 1 {NOW} new", []),
 ])
-def test_whatever_comes_first_after_the_hour_starts_the_release(tmp_path, now, turn):
-    assert start(tmp_path, now, turn) == (0, STARTED)
+def test_a_merge_starts_a_release_unless_one_is_under_way_or_had_it(tmp_path, run, starts):
+    assert start(tmp_path, run) == (0, starts)
+    assert start(tmp_path, run, hold="an issue") == (0, [])
 
 
-def test_a_turn_that_is_taken_starts_no_second_release(tmp_path):
-    at = ("2027-01-01T15:00:00Z", "2027-01-01T14:00:00Z")
-    for ran in ("7 null 1 2027-01-01T14:50:00Z", "7 success 1 2027-01-01T14:50:00Z", "7 cancelled 1 2027-01-01T14:50:00Z", "7 failure 2 2027-01-01T14:50:00Z"):
-        assert start(tmp_path, *at, ran=ran) == (0, [])
-    failed = "7 failure 1 2027-01-01T14:50:00Z"
-    assert start(tmp_path, *at, ran=failed) == (0, ["runs/7/rerun-failed-jobs "])
-    assert start(tmp_path, "2027-01-03T15:00:00Z", at[1], ran=failed) == (0, [])  # its time is over
-    for ran in ("", failed):  # not after a release was taken back
-        assert start(tmp_path, *at, ran=ran, hold="an issue") == (0, [])
-    assert start(tmp_path, *at, listed="") == (1, STARTED)
-    assert start(tmp_path, *at, ran="no answer") == (1, [])
+@pytest.mark.parametrize("end, does", [
+    (f"success 1 {NOW} old", STARTED),  # merges came while it ran
+    (f"failure 1 {NOW} old", STARTED),
+    (f"failure 2 {NOW} old", STARTED),
+    (f"success 1 {NOW} new", []),  # else runs with nothing due would start each other forever
+    (f"failure 1 {NOW} new", AGAIN),
+    (f"failure 2 {NOW} new", []),
+    ("failure 1 2026-12-30T15:00:00Z new", []),  # its time is over
+    (f"cancelled 1 {NOW} old", STARTED),  # a job's time limit ends it so too
+    (f"cancelled 1 {NOW} new", []),
+])
+def test_when_a_release_ends_the_newest_main_goes_next(tmp_path, end, does):
+    ending = f"7 in_progress null 1 {NOW} old"
+    assert start(tmp_path, ending, ending, f"7 completed {end}", after="7") == (0, does)
+    assert start(tmp_path, ending, f"7 completed {end}", after="7", hold="an issue") == (0, [])  # not after a release was taken back
+
+
+def test_a_release_that_a_merge_started_meanwhile_is_left_alone(tmp_path):
+    assert start(tmp_path, f"8 queued null 1 {NOW} new", after="7") == (0, [])
+    assert start(tmp_path, f"7 completed failure 1 {NOW} new", after="6") == (0, AGAIN)  # it has failed already
+
+
+def test_a_release_whose_files_are_out_is_finished_before_the_next(tmp_path):
+    """Its web page, or its step from prerelease to latest, would stay undone."""
+    assert start(tmp_path, f"7 completed failure 1 {NOW} old", after="7", out="5") == (0, AGAIN)
+    assert start(tmp_path, f"7 completed failure 2 {NOW} old", after="7", out="5") == (0, STARTED)
+    assert start(tmp_path, f"7 completed failure 1 {NOW} old", after="7", out="5", hold="an issue") == (0, [])
+
+
+def test_an_answer_that_github_owes_once_changes_nothing(tmp_path):
+    old = f"7 completed success 1 {NOW} old"
+    assert start(tmp_path, f"7 in_progress null 1 {NOW} old", "no answer", old, after="7") == (0, STARTED)
+    assert start(tmp_path, old, "no answer", old) == (0, STARTED)
+
+
+def test_a_start_that_goes_wrong_is_red(tmp_path):
+    assert start(tmp_path, f"7 completed success 1 {NOW} old", listed="") == (1, STARTED)
+    assert start(tmp_path, "", listed="") == (1, STARTED)
+    assert start(tmp_path, "no answer") == (1, [])
+    assert start(tmp_path, f"7 in_progress null 1 {NOW} old", after="7") == (1, [])
 
 
 @pytest.mark.skipif(not shutil.which("jq"), reason="no jq here")
-def test_only_a_run_that_may_publish_takes_the_turn():
+def test_only_a_run_that_may_publish_counts():
     pick = re.search(r"--jq '(\[\.workflow_runs.*)'", START)[1]
-    runs = [{"id": i, "display_title": title, "conclusion": None, "run_attempt": 1, "updated_at": "then"} for i, title in ((9, "Release, tests only"), (8, "Release"), (7, "Release"))]
+    runs = [{"id": i, "display_title": title, "status": "queued", "conclusion": None, "run_attempt": 1, "updated_at": "then", "head_sha": "abc"}
+            for i, title in ((9, "Release, tests only"), (8, "Release"), (7, "Release"))]
     said = lambda runs: subprocess.run(["jq", "-r", pick], input=json.dumps({"workflow_runs": runs}), capture_output=True, text=True, check=True).stdout
-    assert said(runs) == "8 null 1 then\n" and said(runs[:1]) == ""
+    assert said(runs) == "8 queued null 1 then abc\n" and said(runs[:1]) == ""
 
 
-def test_the_starter_looks_after_every_merge_and_runs_no_code():
-    assert re.findall(r"^  (\w+):", START.split("\non:\n", 1)[1].split("\npermissions:", 1)[0], re.M) == ["push", "schedule", "workflow_run"]
-    assert f'workflows: ["{re.match(r"name: (.+)", TEXT)[1]}"]' in START and "branches: [main]" in START
-    assert "uses:" not in START and "github.event." not in START and "      - if: failure()" in START and "  group: release-start\n  cancel-in-progress: false" in START
+def test_the_starter_looks_after_every_merge_and_every_release_and_runs_no_code():
+    assert re.findall(r"^  (\w+):", START.split("\non:\n", 1)[1].split("\npermissions:", 1)[0], re.M) == ["push", "workflow_dispatch"]
+    assert "branches: [main]" in START and "  group: release-start-${{ inputs.after || 'merge' }}\n  cancel-in-progress: false" in START
+    assert "uses:" not in START and "github.event." not in START and "      - if: failure()" in START
+    assert START.count("${{ inputs.after") == 2 and "          AFTER: ${{ inputs.after }}\n" in START  # never inside a script
+    # GitHub may send no `workflow_run` after a run that a workflow's token started, so the release itself calls the starter, however it ended
+    assert "needs: [tell]\n    if: always() && github.ref == 'refs/heads/main' && inputs.publish\n" in JOBS["next"]
+    assert 'release-start.yml/dispatches" -f ref=main -f "inputs[after]=$GITHUB_RUN_ID"' in JOBS["next"]
+    assert re.findall(r"[\w-]+: write", JOBS["next"]) == ["actions: write"]
     # a run that publishes has exactly the name that the starter looks for
     assert TEXT.startswith("name: Release\nrun-name: Release${{ !inputs.publish && ', tests only' || '' }}  #") and '.display_title == "Release")' in START
 

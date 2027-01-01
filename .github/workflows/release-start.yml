@@ -1,62 +1,77 @@
 name: Release start
 
-# Starts the release of Monday, Wednesday and Friday, 14:00 UTC, and gives one with a red check one more try: only its
-# failed jobs, and what waits for them. GitHub's timer alone runs hours late and drops most of an hourly schedule, so every merge looks too:
-# whatever comes first after 14:00 starts it, and a release run since then means that the day's turn is taken.
-# Not while an issue has the label hold-release. A run that somebody cancelled stays cancelled.
+# Starts a release after every merge to main, one at a time: while one runs nothing starts, and when it ends release.yml calls
+# this again, which takes the newest main if that has moved on. One with a red check gets one more try of its failed jobs, if main
+# is still the same or its files are out already. release.yml ends early when there is no new release note.
+# Not while an issue has the label hold-release: that is how to stop releases, since after a cancelled run the newest main goes next.
+# After closing the issue, run this by hand or wait for the next merge.
 # SECURITY: no code is checked out or run here. What may be published is decided in release.yml, by every check there.
 
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: "23 * * * *"
-  workflow_run:  # for the second try
-    workflows: ["Release"]
-    types: [completed]
+  workflow_dispatch:  # from release.yml's `next`: GitHub may send no `workflow_run` after a run that a workflow's token started
+    inputs:
+      after:
+        description: "The release run that is ending. By hand: leave it empty"
+        type: string
 
 permissions:
   contents: read
 
-concurrency:  # one after the other, so that two merges can't start two
-  group: release-start
+concurrency:  # one merge after the other, and none pushes out the look after a release. Should both start one, release.yml runs them in turn and the second has nothing to do
+  group: release-start-${{ inputs.after || 'merge' }}
   cancel-in-progress: false
 
 jobs:
   start:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: write
       issues: write
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
+          AFTER: ${{ inputs.after }}
         run: |
           say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
-          now=$(date -u +%FT%TZ)
-          for back in 0 1 2 3; do  # the newest turn that has come. Friday to Monday is the longest way
-            turn=$(date -u -d "$now - $back days" +%FT14:00:00Z)
-            case $(date -u -d "$turn" +%u) in 1 | 3 | 5) [[ $turn > $now ]] || break ;; esac
-          done
-          hold=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=hold-release&state=open" --jq '.[].html_url')
-          if [ -n "$hold" ]; then say "Held back by $hold"; exit 0; fi
-          # The newest run since then that may publish: release.yml gives the others a longer name
+          # The newest run that may publish: release.yml gives the others a longer name
           look() {
-            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&created=%3E%3D$turn&per_page=100" \
-              --jq '[.workflow_runs[] | select(.display_title == "Release")][0] // empty | "\(.id) \(.conclusion) \(.run_attempt) \(.updated_at)"'
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&per_page=100" \
+              --jq '[.workflow_runs[] | select(.display_title == "Release")][0] // empty | "\(.id) \(.status) \(.conclusion) \(.run_attempt) \(.updated_at) \(.head_sha)"'
           }
           run=$(look)
-          read -r id ended try at <<<"$run" || true
-          if [ -z "$run" ]; then
-            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" -f ref=main -F "inputs[publish]=true"
-            for wait in 5 10 20 40 60; do sleep "$wait"; [ -z "$(look)" ] || { say "Started the release of $turn"; exit 0; }; done
-            echo "::error::the release of $turn was started, but GitHub doesn't list it"; exit 1
-          elif [ "$ended $try" = "failure 1" ] && [[ $at > $(date -u -d "$now - 2 hours" +%FT%TZ) ]]; then  # an old one could be one that was taken back
+          for wait in 5 10 20 40 60 60; do  # the run that called this has to end first
+            case $run in "$AFTER completed "*) break ;; "$AFTER "*) sleep "$wait"; now=$(look) && run=$now ;; *) break ;; esac
+          done
+          read -r id status ended try at sha <<<"$run" || true
+          hold=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=hold-release&state=open" --jq '.[].html_url')
+          # main is read after the run: a merge in between finds that run ended, and starts the next one itself
+          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          again=  # an old one could be one that was taken back
+          if [ "$status $ended $try" = "completed failure 1" ] && [[ $at > $(date -u -d "2 hours ago" +%FT%TZ) ]]; then
+            [ "$sha" != "$main" ] || again=1
+            # It is out as a prerelease, or for everybody without its web page: that has to be finished
+            [ -n "$again" ] || again=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | select(.name == "publish" and .conclusion == "success") | .id')
+          fi
+          if [ -n "$hold" ]; then say "Held back by $hold"
+          elif [ -n "$run" ] && [ "$status" != completed ]; then
+            [ "$id" != "$AFTER" ] || { echo "::error::run $id called this, but doesn't end"; exit 1; }
+            say "Run $id is under way, and looks at main again when it ends"
+          elif [ -n "$again" ]; then
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun-failed-jobs"
             say "One more try for run $id"
+          elif [ "$sha" != "$main" ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" -f ref=main -F "inputs[publish]=true"
+            for wait in 5 10 20 40 60; do
+              sleep "$wait"
+              new=$(look) || continue
+              [ "${new%% *}" = "$id" ] || { say "Started a release of $main"; exit 0; }
+            done
+            echo "::error::a release of $main was started, but GitHub doesn't list it"; exit 1
           else
-            say "The turn of $turn is taken by run $id"
+            say "Run $id had this commit already"
           fi
       - if: failure()  # else a release that can't start would be seen by nobody. release.yml closes the issue when it is green
         env:
