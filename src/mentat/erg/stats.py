@@ -165,6 +165,8 @@ class Groups:
     of: str = "readings"  # what the counts count
     errors: dict[str, tuple[float, float]] = field(default_factory=dict)  # of each mean, and its degrees of freedom
     adjust: str = "Tukey"  # how the pairs allow for each other
+    picks: int = 1  # choices of groups that p counts, see times()
+    alone: float = 1.0  # p of this one choice
 
     def pair(self, a: str, b: str) -> Pair:
         if (a, b) in self.pairs:
@@ -235,6 +237,12 @@ class Groups:
                 one.p = max(one.p, its.p) if one.gap * its.gap > 0 else 1.0
         if against and not self.clear():
             self.p = max(self.p, min(one.p for one in self.pairs.values()))
+
+    def times(self, n: int) -> None:
+        """Every p for n comparisons that could have been picked."""
+        self.alone, self.picks, self.p = self.p, n, min(1.0, self.p * n)
+        for one in self.pairs.values():
+            one.p = min(1.0, one.p * n)
 
     def letters(self) -> dict[str, str] | None:
         """Groups that share a letter can't be told apart, A for the highest. {} if the overall test isn't clear, None if 26 letters aren't enough."""

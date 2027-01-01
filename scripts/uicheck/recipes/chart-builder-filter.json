@@ -1,0 +1,660 @@
+{
+ "name": "chart-builder-filter",
+ "about": "Filters in the Chart Builder: a card for words, dates and numbers, arrows, search, knobs with a real mouse, chips, undo and clear. The axes stay where they were.",
+ "page": true,
+ "tablets": true,
+ "motion": true,
+ "fixed": [],
+ "sizes": [
+  "1440x900"
+ ],
+ "settings": {
+  "chartBuilder": true
+ },
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__built = 0; addEventListener(\"message\", (e) => { if (e.data?.type === \"chart_built\" && !e.data.dropped) __built++; });\n const asked = () => __sent.filter((m) => m.type === \"chart_build\").length, rest = (ms) => new Promise((done) => setTimeout(done, ms));\n // every answer is here, nothing flies or glides any more\n window.__calm = async () => { for (let n = 0; n < 150; n++) { const was = __sig(), a = asked(); await rest(110); if (a === asked() && !q(\".cb-wait.on\") && !q(\".cb-ghost\") && was === __sig() && __got >= a) { await rest(260); if (asked() === a && __sig() === was) return; } } throw new Error(\"never calm\"); };\n Object.defineProperty(window, \"__got\", { get: () => window.__answers }); window.__answers = 0; addEventListener(\"message\", (e) => { if (e.data?.type === \"chart_built\") __answers++; });\n window.__sig = () => all(\".ch-box svg *\").map((e) => e.tagName + [\"x\", \"y\", \"width\", \"height\", \"x1\", \"y1\", \"x2\", \"y2\", \"cx\", \"cy\", \"d\", \"class\"].map((k) => e.getAttribute(k) ?? \"\").join() + (e.children.length ? \"\" : e.textContent)).join(\"|\") + (q(\".cb h2\")?.textContent ?? \"\");\n window.__col = (c) => q(`.cb-col[data-col=\"${c}\"]`);\n window.__on = () => [\"y\", \"x\", \"group\"].map((p) => { const e = q(`.cb-slot.${p} .held`); return e && getComputedStyle(e).visibility === \"visible\" ? e.querySelector(\"span\").textContent : \"\"; }).join();\n window.__kind = () => q('.cb-kinds [aria-pressed=\"true\"]')?.dataset.kind ?? \"\";\n // what must never move while the chart changes\n const places = () => [\".cb-side\", \".cb-kname\", \".cb-kinds\", \".cb-find\", \".cb-list\", \".cb h2\", \".cb .ch-legend\", \".cb-stage\", \".cb .ch-plot\", \".cb-undo\", \".cb .ch-dots\", \".cb .ch-pen\", \"#fileView .fv-head\"].map((s) => { const r = q(s)?.getBoundingClientRect(); return r ? [r.x, r.y].join() : s + \"?\"; }).join(\" \");\n window.__watch = () => { const f = window.__f = { on: true, places: new Set() }; const look = () => { if (!f.on) return; f.places.add(places()); requestAnimationFrame(look); }; look(); };\n window.__still = () => { __f.on = false; return __f.places.size === 1; };\n // nothing that can't be seen takes the keyboard\n window.__stops = () => all(\"button, input, [tabindex]\").filter((e) => !e.matches(\".cb-zone.group\") && e.tabIndex >= 0 && !e.disabled && !e.closest(\"[inert]\") && getComputedStyle(e).visibility === \"visible\" && e.checkVisibility()).filter((e) => { const r = e.getBoundingClientRect(), a = [r.x + r.width / 2, r.y + r.height / 2], top = document.elementFromPoint(...a); return !(Number(getComputedStyle(e).opacity) > 0.2) || !top || !(e.contains(top) || top.contains(e)); }).map((e) => e.className || e.id);\n window.__words = () => { const t = all(\".ch-box svg text\").filter((e) => e.checkVisibility()).map((e) => [e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width); for (let i = 0; i < t.length; i++) for (let k = i + 1; k < t.length; k++) { const a = t[i][1], b = t[k][1]; if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 4 && b.top < a.bottom - 4) return t[i][0] + \" / \" + t[k][0]; } return \"\"; };\n})()"
+  },
+  {
+   "wait": "document.getElementById('modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "host": {
+    "type": "restored",
+    "messages": [
+     {
+      "role": "user",
+      "content": "show me the tablets"
+     },
+     {
+      "role": "assistant",
+      "content": "Here they are.",
+      "charts": [
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "compare",
+         "y": "hardness_n",
+         "group": "dryer"
+        },
+        "was": [],
+        "head": "A chart."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "wait": "document.querySelectorAll('.ch-chip').length === 1"
+  },
+  {
+   "click": ".ch-chip"
+  },
+  {
+   "wait": "document.querySelector('.ch-pen') && document.querySelector('.ch-box text.tick')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "window.__chat = JSON.stringify(document.getElementById('log').getBoundingClientRect())"
+  },
+  {
+   "js": "window.__before = document.querySelector('.ch h2').textContent",
+   "timeout": 40000
+  },
+  {
+   "click": ".ch-pen"
+  },
+  {
+   "wait": "document.querySelectorAll('.cb-col').length === 6 && document.querySelector('.cb-kinds [aria-disabled=true]')",
+   "timeout": 20000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "(() => { const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__say = (p) => q(p === \"group\" ? \".cb-word\" : `.cb-zone.${p} .cb-say`).textContent;\n window.__hot = () => all(\".cb-zone.hot\").map((e) => e.classList[1]).join();\n window.__now = () => `${__on()} ${__kind()} ${q(\".cb h2\").textContent}`;\n window.__first = __sig(); window.__begin = __now();\n // where a chip that flies ends, and where the one that it becomes stands then; and how the chart and its places change on the way\n window.__trace = () => { const t = window.__t = { on: true, land: [], jump: 0, sigs: [], gaps: [] }, last = new Map(); let x, was = 0;\n  const look = (now) => { if (!t.on) return; if (was) t.gaps.push(now - was); was = now;\n   for (const e of all(\".cb-ghost\")) { const r = e.getBoundingClientRect(); last.set(e, [r.x + r.width / 2, r.y + r.height / 2, e.textContent]); }\n   for (const [e, a] of last) if (!e.isConnected) { last.delete(e); const h = all(\".cb-chip.held:not(.gone)\").find((c) => c.dataset.col === a[2]); if (h) { const r = h.getBoundingClientRect(); t.land.push(Math.round(Math.hypot(r.x + r.width / 2 - a[0], r.y + r.height / 2 - a[1]))); } }\n   const r = q(\".cb-slot.x\").getBoundingClientRect(), mid = r.x + r.width / 2; if (x !== undefined) t.jump = Math.max(t.jump, Math.abs(mid - x)); x = mid;\n   const s = all(\".ch-box svg text\").map((e) => e.textContent).sort().join(); if (t.sigs.at(-1) !== s) t.sigs.push(s);\n   requestAnimationFrame(look); }; requestAnimationFrame(look); };\n window.__end = () => { __t.on = false; return __t; };\n})()",
+   "timeout": 40000
+  },
+  {
+   "js": "(() => { const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n const calm = __calm, sent = () => __sent.filter((m) => m.type === \"chart_filter\").length; window.__counted = 0; const first = sent();\n addEventListener(\"message\", (e) => { if (e.data?.type === \"chart_counts\") __counted++; });\n window.__calm = async () => { await new Promise((r) => setTimeout(r, 260)); for (let n = 0; n < 200 && __counted < sent() - first; n++) await new Promise((r) => setTimeout(r, 50)); await calm(); };\n window.__card = (c) => q(`.cb-card[data-card=\"${c}\"]`); window.__val = (c, v, what = \"only\") => [...__card(c).querySelectorAll(\".cb-val\")].find((e) => e.dataset.val === v).querySelector(\".cb-\" + what);\n window.__vals = (c) => [...__card(c).querySelectorAll(\".cb-val\")].map((e) => (e.classList.contains(\"on\") ? \"*\" : \"\") + e.textContent).join();\n window.__chips = () => all(\".cb-fchip .cb-open span\").map((e) => e.textContent).join(\" | \"); window.__left = () => q(\".cb-filters > header span\").textContent;\n window.__axis = () => all(\".ch-box svg text.tick\").filter((e) => e.getAttribute(\"text-anchor\") === \"end\").map((e) => e.textContent + \"@\" + Math.round(Number(e.getAttribute(\"y\")))).join();\n window.__legend = () => all(\".cb .ch-legend > span > i\").map((e) => e.className + e.parentElement.textContent).join();\n window.__title = () => q(\".cb h2\").textContent; window.__undo = () => q(\".cb-undo\").click(); window.__foot = (c) => __card(c).querySelector(\".cb-foot\").textContent; window.__was = __sig(); window.__axes = __axis(); window.__names = __legend(); window.__t0 = __title(); })()",
+   "timeout": 40000
+  },
+  {
+   "js": "__watch()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === '' && __left() === '' && !document.querySelector('.cb-card')",
+   "msg": "no filter at first"
+  },
+  {
+   "click": ".cb-fplace"
+  },
+  {
+   "assert": "document.querySelector('.cb-line').textContent === 'Now choose a column to filter by'",
+   "msg": "the place asks for a column"
+  },
+  {
+   "js": "__col('press').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__vals('press') === 'P1104,P2103,P399,P494' && __sig() === __was && __title() === __t0",
+   "msg": "a card with the counts, and nothing is filtered yet"
+  },
+  {
+   "js": "__val('press', 'P2').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "shot": "words"
+  },
+  {
+   "assert": "__left() === '103 of 400 rows' && __chips() === 'press P2' && __vals('press') === 'P1104,*P2103,P399,P494' && __col('press').classList.contains('kept')",
+   "msg": "a name keeps only that one, and the counts of the others stay"
+  },
+  {
+   "assert": "__axis() === __axes && __legend() === __names && __title().startsWith('D2 runs 4.96')",
+   "msg": "the axis and the colors stay, the numbers are new"
+  },
+  {
+   "assert": "__still()",
+   "msg": "nothing around the chart moved"
+  },
+  {
+   "js": "__val('press', 'P4', 'box').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === 'press P2, P4' && __left() === '197 of 400 rows'",
+   "msg": "a box adds one"
+  },
+  {
+   "js": "__card('press').querySelector('[aria-label=\"One further\"]').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__card('press').querySelector('[aria-label=\"One back\"]').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === 'press P1'",
+   "msg": "further ends at the last one, back steps from the first"
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === '' && __sig() === __was",
+   "msg": "undo takes them back one by one"
+  },
+  {
+   "js": "__col('dryer').focus()",
+   "timeout": 40000
+  },
+  {
+   "key": "f"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "__val('dryer', 'D1', 'box').click(); __val('dryer', 'D3', 'box').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "shot": "groups"
+  },
+  {
+   "assert": "__chips() === 'dryer D1, D3' && __legend() === 'g1D1,g3D3' && __title().includes('all 3 choices of groups counted')",
+   "msg": "two of three groups keep their colors, and p counts the choices"
+  },
+  {
+   "js": "__val('dryer', 'D2').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "shot": "one"
+  },
+  {
+   "assert": "__title().startsWith('hardness_n of D2: median 93.4') && document.querySelector('.cb .ch-top p').textContent === 'One group is left, so nothing is compared.'",
+   "msg": "one group is said, not compared"
+  },
+  {
+   "js": "__card('dryer').querySelector('[aria-label^=\"Remove\"]').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === '' && !__card('dryer')",
+   "msg": "the cross takes card and filter away"
+  },
+  {
+   "js": "__trace()",
+   "timeout": 40000
+  },
+  {
+   "mouse": ".cb-col[data-col=\"test_date\"] > span",
+   "to": ".cb-fplace",
+   "hold": true
+  },
+  {
+   "assert": "document.querySelector('.cb-fplace').classList.contains('hot') && document.querySelector('.cb-fplace').textContent === 'filterby test_date'",
+   "msg": "a column is carried there as well"
+  },
+  {
+   "shot": "carried"
+  },
+  {
+   "mouse": ".cb-fplace",
+   "held": true
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__card('test_date').querySelectorAll('.cb-bars button').length === 17 && __foot('test_date') === 'Aug 3 to Nov 27' && __sig() === __was",
+   "msg": "weeks as bars"
+  },
+  {
+   "js": "__end()",
+   "timeout": 40000
+  },
+  {
+   "js": "window.__x = __card('test_date').querySelector('[data-end=\"1\"]')",
+   "timeout": 40000
+  },
+  {
+   "mouse": ".cb-card[data-card=\"test_date\"] [data-end=\"1\"]",
+   "to": ".cb-card[data-card=\"test_date\"] .cb-bars button:nth-child(9)",
+   "hold": true
+  },
+  {
+   "wait": "__title() !== __t0",
+   "timeout": 20000
+  },
+  {
+   "assert": "__foot('test_date') === 'Aug 3 to Sep 27' || __foot('test_date') === 'Aug 3 to Oct 4'",
+   "msg": "the chart follows the knob"
+  },
+  {
+   "assert": "document.querySelector('.cb-undo').getAttribute('aria-disabled') === 'false'",
+   "msg": "steps stand from before"
+  },
+  {
+   "shot": "knob"
+  },
+  {
+   "mouse": ".cb-card[data-card=\"test_date\"] .cb-bars button:nth-child(5)",
+   "held": true
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__foot('test_date') === 'Aug 3 to Aug 30' || __foot('test_date') === 'Aug 3 to Sep 6'",
+   "msg": "let go further left"
+  },
+  {
+   "js": "window.__knob = __chips()",
+   "timeout": 40000
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === '' && __sig() === __was",
+   "msg": "one drag is one step"
+  },
+  {
+   "mouse": ".cb-card[data-card=\"test_date\"] [data-end=\"1\"]",
+   "to": ".cb-card[data-card=\"test_date\"] .cb-bars button:nth-child(9)",
+   "hold": true
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "window.__look = __sig() + __title()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__title() !== __t0",
+   "msg": "the chart has caught up"
+  },
+  {
+   "mouse": ".cb-card[data-card=\"test_date\"] .cb-bars button:nth-child(9)",
+   "held": true
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__sig() + __title() === __look && __chips() !== ''",
+   "msg": "let go after that, it stays"
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === '' && __sig() === __was",
+   "msg": "and is one step"
+  },
+  {
+   "mouse": ".cb-card[data-card=\"test_date\"] [data-end=\"1\"]",
+   "to": ".cb-card[data-card=\"test_date\"] .cb-bars button:nth-child(9)",
+   "hold": true
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "key": "Escape"
+  },
+  {
+   "mouse": ".cb-card[data-card=\"test_date\"] .cb-bars button:nth-child(9)",
+   "held": true
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "!!document.querySelector('.cb') && __chips() === '' && __sig() === __was",
+   "msg": "Esc gives the knob back, and the builder stays"
+  },
+  {
+   "js": "__card('test_date').querySelectorAll('.cb-bars button')[5].click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "shot": "week"
+  },
+  {
+   "assert": "__chips() === 'test_date Sep 7 to Sep 13' && __left() === '23 of 400 rows' && document.querySelectorAll('.ch-box circle.dot').length >= 3 && __axis() === __axes",
+   "msg": "one week is a point for each group, on the same axis"
+  },
+  {
+   "js": "__card('test_date').querySelector('[aria-label=\"One further\"]').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === 'test_date Sep 14 to Sep 20'",
+   "msg": "the next week"
+  },
+  {
+   "js": "__card('test_date').querySelector('[aria-label=\"By month\"]').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__card('test_date').querySelectorAll('.cb-bars button').length === 4 && __chips() === 'test_date Sep 14 to Sep 20'",
+   "msg": "by month, the filter stays"
+  },
+  {
+   "js": "__card('test_date').querySelector('[data-end=\"0\"]').focus()",
+   "timeout": 40000
+  },
+  {
+   "key": "ArrowLeft"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === 'test_date Sep 1 to Sep 20'",
+   "msg": "a knob by the keyboard"
+  },
+  {
+   "js": "document.querySelector('.cb-filters > header button').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === '' && !document.querySelector('.cb-card') && __sig() === __was",
+   "msg": "clear takes all"
+  },
+  {
+   "js": "__col('hardness_n').focus()",
+   "timeout": 40000
+  },
+  {
+   "key": "f"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "(() => { const e = __card('hardness_n').querySelector('.cb-foot input'); e.focus(); e.value = '95'; e.blur(); })()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "shot": "number"
+  },
+  {
+   "assert": "__chips() === 'hardness_n from 95' && __title().startsWith('Median of hardness_n') && __axis() !== __axes && !document.querySelector('.ch-box .sure')",
+   "msg": "a filter on y itself zooms, and claims nothing"
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "__col('batch').focus()",
+   "timeout": 40000
+  },
+  {
+   "key": "f"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "window.__type = (c, v) => { const e = __card(c).querySelector('.cb-term input'); e.focus(); e.value = v; e.dispatchEvent(new InputEvent('input', { bubbles: true })); }; __type('batch', document.querySelector('.cb-list') && '1')",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "__type('batch', '11')",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "shot": "search"
+  },
+  {
+   "assert": "__card('batch').querySelector('.cb-miss').textContent.endsWith(' found') && __chips().startsWith('batch: ')",
+   "msg": "a search keeps what it finds"
+  },
+  {
+   "js": "__type('batch', '11zz')",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === '' && __card('batch').querySelector('.cb-miss').textContent === '0 found'",
+   "msg": "nothing found is no filter"
+  },
+  {
+   "js": "__type('batch', '11')",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips().startsWith('batch: ')",
+   "msg": "and found again"
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === '' && __card('batch').querySelector('input').value === ''",
+   "msg": "typing is one step, and undo ends it"
+  },
+  {
+   "js": "__type('batch', '')",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "window.__two = [...__card('batch').querySelectorAll('.cb-val')].length",
+   "timeout": 40000
+  },
+  {
+   "js": "(() => { const e = __card('batch').querySelector('.cb-term input'), t = new DataTransfer(); t.setData('text', 'B1011\\nb1012\\nnope'); e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: t, bubbles: true, cancelable: true })); })()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "shot": "paste"
+  },
+  {
+   "js": "document.querySelector('.cb-filters > header button').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "for (const c of ['press', 'dryer', 'test_date', 'moisture_pct']) { __col(c).focus(); __col(c).dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true })); }",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "document.querySelectorAll('.cb-card').length === 4 && document.querySelector('.cb-card:last-child:not(.shut)')",
+   "msg": "when not all find room the last one stays open"
+  },
+  {
+   "js": "__card('press').classList.contains('shut') && __card('press').querySelector('.cb-name').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "__val('press', 'P1').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "__card('moisture_pct').classList.contains('shut') && __card('moisture_pct').querySelector('.cb-name').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "(() => { const e = __card('moisture_pct').querySelectorAll('.cb-foot input')[1]; e.focus(); e.value = '2.6'; e.blur(); })()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "shot": "many"
+  },
+  {
+   "assert": "(__chips() === 'press P1 | moisture_pct up to 2.6' || __chips() === '2 filters') && __words() === '' && __still()",
+   "msg": "two at once"
+  },
+  {
+   "assert": "__stops().join() === ''",
+   "msg": "no hidden tab stop is left"
+  },
+  {
+   "click": ".cb .ch-pen"
+  },
+  {
+   "wait": "!document.querySelector('.cb') && document.querySelector('.ch h2')",
+   "timeout": 20000
+  },
+  {
+   "assert": "__sent.filter((m) => m.type === 'chart_show').at(-1).chart.made === true",
+   "msg": "it stays as a chart of its own, made by hand"
+  }
+ ]
+}

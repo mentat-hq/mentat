@@ -90,6 +90,21 @@
    "msg": "it covers the left side too, and all of it is on the screen"
   },
   {
+   "js": "(async () => { for (const c of ['press']) { __col(c).focus(); __col(c).dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true })); await __calm(); await new Promise((r) => setTimeout(r, 900)); } document.querySelector('.cb-card[data-card=\"press\"] .cb-only').click(); await new Promise((r) => setTimeout(r, 900)); await __calm(); })()",
+   "timeout": 40000
+  },
+  {
+   "assert": "document.querySelector('.cb-fchip') && __stops().join() === '' && __words() === '' && ['.cb-fplace', '.cb-card[data-card=\"press\"]', '.cb-fchip', '.cb-filters > header'].every((s) => { const r = document.querySelector(s).getBoundingClientRect(), b = document.querySelector('.cb-side').getBoundingClientRect(); return r.width && r.left >= 0 && r.right <= innerWidth && (s === '.cb-fchip' || r.bottom <= b.bottom + 1); })",
+   "msg": "a filter and its chip find room"
+  },
+  {
+   "shot": "filter"
+  },
+  {
+   "js": "document.querySelector('.cb-filters > header button').click(); __calm()",
+   "timeout": 40000
+  },
+  {
    "shot": "open"
   },
   {

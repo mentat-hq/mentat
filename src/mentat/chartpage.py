@@ -66,13 +66,15 @@ def shown(actions: list[dict]) -> list[dict]:
 
 
 def message(ui, agent, conductor, msg: dict) -> None:
-    """The page's chart_open {id, path, what, was, step}. Runs beside a task, so that a chart opens while mentat works."""
+    """The page's chart_open {id, path, what, was, step, made}. Runs beside a task, so that a chart opens while mentat works."""
+    from . import chartfilter
     said: dict = {}
     try:
         p = _file(agent, conductor, str(msg.get("path") or ""))
         with ONE:
             what, step = msg.get("what"), msg.get("step")
-            said = numbers(p, what, agent.ws._data_copies(), per=step if isinstance(step, str) else None) | {"changed": _changed(p, msg.get("was"))}
+            made = chartfilter.numbers if msg.get("made") is True else numbers  # by hand, in the builder
+            said = made(p, what, agent.ws._data_copies(), per=step if isinstance(step, str) else None) | {"changed": _changed(p, msg.get("was"))}
         if settings.load()["chartBuilder"] and not set(what) - BUILDS:
             said["builder"] = True
     except (duck.DataError, PermissionError) as e:
@@ -96,13 +98,16 @@ def _file(agent, conductor, name: str) -> Path:
     raise duck.DataError(f"{Path(name).name} isn't there any more.")
 
 
-def numbers(path: Path, what: object, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, per: str | None = None) -> dict:
+def numbers(path: Path, what: object, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, per: str | None = None,
+            held: dict | None = None, says: Callable[[chart.Answer], None] = lambda found: None) -> dict:
     """What the page paints: the answer's sentence and its plots as plot.py makes them. A comparison also gets its course over time, on the same axis.
-    `per`: the step of that course if it isn't the test's, "reading" for a point each, "" for no course."""
+    `per`: the step of that course if it isn't the test's, "reading" for a point each, "" for no course.
+    `held`, `says`: under a filter by hand the axes that stay, and what the answer may say (chartfilter.py)."""
     if not isinstance(what, dict) or what.get("chart") not in DRAWS:
         raise duck.DataError("mentat's page can't draw this kind of chart yet.")
     table = data.table(path, home, stopped)
-    found = chart.answer(table, what, home, stopped, picture=True)
+    found = chart.answer(table, what, home, stopped, picture=True, held=held)
+    says(found)
     if not found.plot or found.plot.get("failed"):
         raise duck.DataError(found.head if not found.plot else "This chart couldn't be drawn.")
     if what["chart"] == "control":
@@ -121,10 +126,11 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
         return said | {"bars": found.plot}
     if "lines" in found.plot:  # also bars, if there are many along a time or a number
         values = [v for one in found.plot["lines"] for _, v in one["points"]]
-        return said | {"line": _over(found.plot, plot.ticks(min(values), max(values)), what.get("per") or table.columns[what["x"]].per)}
+        marks = (held or {}).get("marks") or plot.ticks(min(values), max(values))  # a mean of fewer readings can lie beyond those of all
+        return said | {"line": _over(found.plot, marks if marks[0] <= min(values) and max(values) <= marks[-1] else plot.ticks(min(*values, marks[0]), max(*values, marks[-1])), what.get("per") or table.columns[what["x"]].per)}
     ends = {r["g"]: (r["least"], r["most"]) for r in found.rows}
     said["compare"] = found.plot | {"boxes": [b | {"ends": ends[b["name"]]} for b in found.plot["boxes"]]}  # the whiskers stop before the readings far out
-    if per != "" and (course := _course(what, table, found.plot, home, stopped, per or what.get("per"))):
+    if per != "" and (course := _course(what, table, found.plot, home, stopped, per or what.get("per"), held)):
         said["line"] = course | _single(what, table, found.plot, course, stopped)
     return said
 
@@ -144,7 +150,7 @@ def _inside(path: Path, what: dict, found: chart.Answer) -> dict:
         points = f", {sum(r['k'] for r in used):,} points" if test.of == "points" else ""
         held = any("wild ones held in" in name for name in found.table[0])
         # over all the boxes that the p is about: the one pair that is clear has a p of its own
-        said |= {"key": chart.chance(test.p) + star(test.p), "sure": test.p < stats.LIMIT, "why": " ".join(found.said[:1 + held]), "test": test.test + ", wild ones held in" * held, "pair": list(test.means)}
+        said |= {"key": chart.chance(test.p) + star(test.p), "sure": test.p < stats.LIMIT, "why": " ".join(found.said[:1 + held]), "test": test.test + ", wild ones held in" * held + f", p \u00d7 {test.picks:,}" * (test.picks > 1), "pair": list(test.means)}
     elif kind == "scatter":
         known = [r for r in rows if "slope" in r]  # the others are too few for a line
         r_of = lambda r: f"r = {r['r'] + 0:.2f}".replace("-0.00", "0.00")
@@ -210,17 +216,22 @@ def _named(what: dict, table: data.Table, found: chart.Answer, made: dict, stopp
     return made | {"panels": panels}
 
 
-def _course(what: dict, table: data.Table, boxes: dict, home: Path | None, stopped: Callable[[], bool], per: str | None = None) -> dict | None:
-    """The groups' means over time, None if the file has no time, or several and the description names none."""
+def along(what: dict, table: data.Table) -> str | None:
+    """The date of a comparison's course: the description's, or else the file's only one."""
     times = [n for n, c in table.columns.items() if c.kind == "time"]
-    x = what.get("x") if what.get("x") in times else times[0] if len(times) == 1 else None
+    return what["x"] if what.get("x") in times else times[0] if len(times) == 1 else None
+
+
+def _course(what: dict, table: data.Table, boxes: dict, home: Path | None, stopped: Callable[[], bool], per: str | None = None, held: dict | None = None) -> dict | None:
+    """The groups' means over time, None if the file has no time, or several and the description names none."""
+    x = along(what, table)
     if x is None:
         return None
     d = {"chart": "line", "x": x, "y": what["y"], "group": what["group"], "where": what.get("where") or []}
     if (per := per or _per(table.columns[x])) and per != "reading":
         d["per"] = per
     try:
-        line = chart.answer(table, d, home, stopped, picture=True).plot
+        line = chart.answer(table, d, home, stopped, picture=True, held=held).plot
     except duck.DataError:
         return None
     try:
@@ -228,7 +239,7 @@ def _course(what: dict, table: data.Table, boxes: dict, home: Path | None, stopp
         if odd := [b["name"] for b in boxes["boxes"] if b["apart"] and b["name"] not in drawn]:  # it draws the groups with the most points, and the odd one often has few
             few = [*odd, *(one["name"] for one in (line or {}).get("lines", []))][:plot.SERIES]
             values = [float(g) if table.columns[what["group"]].kind == "number" else g for g in few]
-            again = chart.answer(table, d | {"where": [*d["where"], [what["group"], "in", values]]}, home, stopped, picture=True).plot
+            again = chart.answer(table, d | {"where": [*d["where"], [what["group"], "in", values]]}, home, stopped, picture=True, held=held).plot
             if again and again.get("lines"):
                 line = again | {"where": boxes["where"], "left_out": len(drawn) + (line or {}).get("left_out", 0) - len(again["lines"])}
     except duck.DataError:

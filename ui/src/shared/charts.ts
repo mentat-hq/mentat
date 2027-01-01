@@ -1,7 +1,9 @@
 // A chart of an answer, as mentat keeps it with the chat (src/mentat/chartpage.py): what it shows, never its numbers.
 export interface Chart { path: string; what: Readonly<Record<string, unknown>>; was?: unknown; head: string;
   /** The step of a comparison's trend, if someone chose one: the description only has the test's. "" draws the boxes alone. */
-  step?: string }
+  step?: string;
+  /** Made by hand in the Chart Builder: its filters keep the axes, and its p counts what was filtered out (src/mentat/chartfilter.py). */
+  made?: boolean }
 
 const CHART = "M2 2v12h12M5 6h3v5H5zM6.5 3.5V6M6.5 11v1.5M12 3v2M12 10v2M10.5 5h3v5h-3z";
 export const CHART_ICON = CHART;
@@ -18,5 +20,5 @@ const obj = (x: unknown): Readonly<Record<string, unknown>> | undefined => (type
 /** From a message or from before a reload. */
 export function chartOf(x: unknown): Chart | undefined {
   const c = obj(x), what = obj(c?.what);
-  return c && what && typeof c.path === "string" && c.path ? { path: c.path, what, was: c.was, head: typeof c.head === "string" ? c.head : "", ...(typeof c.step === "string" ? { step: c.step } : {}) } : undefined;
+  return c && what && typeof c.path === "string" && c.path ? { path: c.path, what, was: c.was, head: typeof c.head === "string" ? c.head : "", ...(typeof c.step === "string" ? { step: c.step } : {}), ...(c.made === true ? { made: true } : {}) } : undefined;
 }

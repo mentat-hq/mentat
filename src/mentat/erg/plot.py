@@ -63,6 +63,11 @@ def with_limits(low: float, high: float, limits: dict | None) -> tuple[float, fl
     return min([low, *near]), max([high, *near])
 
 
+def _held(d: dict, what: str):
+    """A part of an axis that a filter on another column leaves as it was."""
+    return (d.get("held") or {}).get(what)
+
+
 def _ends(c: str) -> str:
     return f"list_concat([min({c}), max({c})], quantile_cont({c}, [0.01, 0.99]))"
 
@@ -78,7 +83,7 @@ def _boxes(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> di
     fence = {r["g"]: (r["low"] - 1.5 * (r["high"] - r["low"]), r["high"] + 1.5 * (r["high"] - r["low"])) if r["n"] >= FEW else (1, 0) for r in rows}  # (1, 0): none is near
     ends = [(max(r["least"], fence[r["g"]][0]), min(r["most"], fence[r["g"]][1])) if r["n"] >= FEW else (r["least"], r["most"]) for r in rows]
     low, high = reach(min(r["least"] for r in rows), max(r["most"] for r in rows), min(e[0] for e in ends), max(e[1] for e in ends))
-    marks = ticks(*with_limits(low, high, d.get("limits")))
+    marks = _held(d, "marks") or ticks(*with_limits(low, high, d.get("limits")))
     dot = (marks[-1] - marks[0]) / DOTS
     known = ", ".join(f"({duck.text(g)}, {a!r}::DOUBLE, {b!r}::DOUBLE)" for g, (a, b) in fence.items())
     got = ask(f"""SELECT g, CASE WHEN y BETWEEN a AND b THEN NULL ELSE least({DOTS}, greatest(-1, floor((y - {marks[0]!r}) / {dot!r}))) END::INT dot, count(*) n, min(y)::DOUBLE low, max(y)::DOUBLE high
@@ -112,6 +117,8 @@ def _histogram(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -
         bins = math.ceil(high) - math.floor(low) + 1
     elif whole:
         bins += 1
+    if kept := _held(d, "bins"):
+        start, width, bins, marks = kept
     end = start + bins * width
     rows = ask(f"""SELECT g, CASE WHEN y BETWEEN {start!r} AND {end!r} THEN least({bins - 1}, floor((y - {start!r}) / {width!r} + 1e-9)) END::INT b, count(*) n FROM {source} GROUP BY 1, 2""")[0]
     count = {(r["g"], r["b"]): r["n"] for r in rows}
@@ -163,7 +170,7 @@ def _line(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dic
     values = [v for g in names[:SERIES] for _, v in lines[g]]
     places = 5 - math.floor(math.log10((max(values) - min(values)) or abs(values[0]) or 1))  # six digits of what the lines span, not of the numbers
     kept = lambda points: points if len(points) <= 4 * parts else _course(points, low, high, parts)
-    return {"what": found.what, "x": d["x"], "group": d.get("group"), "along": kind, "ends": [low, high], "words": words[:PARTS],
+    return {"what": found.what, "x": d["x"], "group": d.get("group"), "along": kind, "ends": kind != "words" and _held(d, "ends") or [low, high], "words": words[:PARTS],
             "lines": [{"name": g, "points": [[x, round(float(v), places)] for x, v in kept(lines[g])]} for g in names[:SERIES]], "left_out": max(0, len(names) - SERIES)}
 
 
@@ -181,8 +188,8 @@ def _scatter(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> 
     ends = {k: v for one in ask([f"SELECT {_ends('x')} x, count(*) n FROM {source};", f"SELECT {_ends('y')} y FROM {source};"]) for k, v in one[0].items()}  # one after the other: each holds all its values
     if not ends["n"]:
         return None
-    low, high = reach(*ends["x"])
-    marks, across = ticks(*with_limits(*reach(*ends["y"]), d.get("limits")), 5), ([low, high] if high > low else [low - 1, high + 1]) if time else ticks(low, high)
+    low, high = _held(d, "ends") or reach(*ends["x"])
+    marks, across = _held(d, "marks") or ticks(*with_limits(*reach(*ends["y"]), d.get("limits")), 5), _held(d, "across") or (([low, high] if high > low else [low - 1, high + 1]) if time else ticks(low, high))
     names = [r[0] for r in found.table[1:]] if d.get("group") else []
     cell = lambda c, m, n: f"least({n} - 1, floor(({c} - {m[0]!r}) * {n / (m[-1] - m[0])!r}))::INT"
     rows = ask(f"""SELECT a, b, sum(n)::BIGINT n, arg_max(g, n) g FROM (SELECT g, {cell('x', across, ACROSS)} a, {cell('y', marks, UP)} b, count(*) n FROM {source}

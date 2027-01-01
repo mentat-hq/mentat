@@ -44,9 +44,10 @@ class Answer:
 
 
 def answer(path: str | Path | data.Table, description: str | dict | None = None, home: Path | None = None, stopped: Callable[[], bool] = lambda: False,
-           say: Callable[[str], None] = lambda text: None, room: int = 0, picture: bool = False, limits: dict | None = None) -> Answer:
+           say: Callable[[str], None] = lambda text: None, room: int = 0, picture: bool = False, limits: dict | None = None, held: dict | None = None) -> Answer:
     """The text for one chart, or what is in the file if there is no description, in about `room` characters.
-    `picture`: also with what a picture of it shows, `limits` of y in it. Raises DataError with a sentence that says how to fix it."""
+    `picture`: also with what a picture of it shows, `limits` of y in it. `held`: what stays as it was before a filter (chartfilter.py): the axes, and
+    in `picks` how many choices of groups there were. Raises DataError with a sentence that says how to fix it."""
     table = path if isinstance(path, data.Table) else data.table(path, home, stopped, say)
     notes = [f"Note: {n}." for n in table.notes[:8]] + ([f"Note: {len(table.notes) - 8} more columns were changed like these."] if len(table.notes) > 8 else [])
     if not description:
@@ -64,6 +65,8 @@ def answer(path: str | Path | data.Table, description: str | dict | None = None,
     def ask(sql):
         return duck.query(sql, table.files, stopped=stopped, say=say)
     _huge(d, table, ask)
+    if held:
+        d = d | {"held": held}
     try:
         found = KINDS[d["chart"]](d, table, ask)
     except ArithmeticError:
@@ -197,6 +200,9 @@ def _compare(d: dict, table: data.Table, ask: Callable, read: str = "") -> Answe
             full, ranks = (_compare(given, table, ask, kind).test for kind in ("full", "ranks"))
             test.agree(ranks)
         test.of, means = "points" if by else "readings", means | test.means
+        if (picks := (d.get("held") or {}).get("picks", 1)) > 1 and not read:  # which groups to compare was chosen after a look at all of them
+            test.times(picks)
+            found.same += f", all {picks:,} choices of groups counted"
         rows.sort(key=lambda r: (-means[r["g"]], r["g"]))
         found.head = _headline(d, test, found)
         if far and (g := odd.most(far, {r["g"]: r["n"] for r in rows})):
@@ -361,6 +367,10 @@ def _headline(d: dict, test: stats.Groups, found: Answer) -> str:
 
 
 def verdict(group: str, test: stats.Groups) -> str:
+    if test.picks > 1:
+        sure = test.p < stats.LIMIT
+        return (f"{test.test}: {chance(test.alone)} alone, times {test.picks:,} choices of groups {chance(test.p)}, which is {'below' if sure else 'above'} 0.05, so this is {'significant*' if sure else 'not significant'}. "
+                "Which groups to compare was picked after a look at all of them, so p counts every choice.")
     if test.p >= stats.LIMIT:
         least = test.least()
         return (f"{test.test}: {chance(test.p)} is above 0.05, so this is not significant. If all groups had the same mean, a difference this big would turn up "
@@ -395,7 +405,8 @@ def _scatter(d: dict, table: data.Table, ask: Callable) -> Answer:
       FROM {_rows(d, table, "(epoch({x}) / 86400)::DOUBLE" if day else "{x}::DOUBLE", "{y}::DOUBLE")} WHERE x IS NOT NULL AND y IS NOT NULL GROUP BY 1 ORDER BY n DESC, 1""")[0]
     lines = [(r, stats.line(r["n"], r["sx"], r["sy"], r["r"]) if r["n"] > 2 and r["r"] is not None else None) for r in rows]
     step, many = " per day" if day else f" per 1 {d['x']}", len(lines)
-    ps = [None if one is None or time else min(1.0, one.p * many) for _, one in lines]  # a p for each group has to allow for all of them
+    every = max(many, (d.get("held") or {}).get("groups", 0))  # also those that a filter took out after a look
+    ps = [None if one is None or time else min(1.0, one.p * every) for _, one in lines]  # a p for each group has to allow for all of them
     found = Answer("", [[d.get("group") or "all", "points", "r", f"{d['y']}{step}", *([] if time else ["95% range", "p"])]] + [
         [r["g"] or "all", f"{r['n']:,}", *((f"{one.r + 0:.2f}".replace("-0.00", "0.00"), num(one.slope), *([] if time else [f"{num(one.low)} to {num(one.high)}", chance(p) + "*" * (p < stats.LIMIT)])) if one
           else ("", "", *([] if time else ["", "too few or all the same"])))] for (r, one), p in zip(lines, ps)])
@@ -415,7 +426,7 @@ def _scatter(d: dict, table: data.Table, ask: Callable) -> Answer:
     else:
         found.head = f"{d['y']} moves with {d['x']}: " if many > 1 else ""
         found.head += "; ".join(f"{r['g'] + ' ' if r['g'] else d['y'] + ' '}{'rises' if one.r > 0 else 'falls'} by {num(abs(one.slope))}{step} (r = {one.r:.2f}, {chance(p)}*)" for r, one, p in clear[:6]) + "."
-        found.more.append(f"{chance(max(c[2] for c in clear))} is below 0.05, so this is significant*{f'. It allows for all {many} groups' if many > 1 else ''}. That doesn't show that {d['x']} causes it.")
+        found.more.append(f"{chance(max(c[2] for c in clear))} is below 0.05, so this is significant*{f'. It allows for all {every} groups' if every > 1 else ''}. That doesn't show that {d['x']} causes it.")
     return found
 
 

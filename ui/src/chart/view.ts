@@ -9,7 +9,7 @@ import type { Sheet } from "./glide";
 import { NOTE, note } from "./note";
 import type { Inside } from "./note";
 
-export interface Its { title?: string; about?: string; inside?: Inside; compare?: Boxes; line?: Line; control?: Control; histogram?: Histogram; bars?: Bars; scatter?: Scatter; pick?: string; dots?: boolean; changed?: boolean; builder?: boolean; why?: string }
+export interface Its { title?: string; about?: string; inside?: Inside; compare?: Boxes; line?: Line; control?: Control; histogram?: Histogram; bars?: Bars; scatter?: Scatter; whole?: readonly string[]; pick?: string; dots?: boolean; changed?: boolean; builder?: boolean; why?: string }
 
 const some = (n: number, one: string): string => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
 /** Of subgroups one group is shown at a time: its place among them. */
@@ -40,11 +40,11 @@ export function legend(its: Its): { names: [string, string][]; more: string[] } 
   if (its.control) return { names: [], more: picked(its) < 0 ? about(its.control) : [] };
   const plain = its.histogram ?? its.bars ?? its.scatter;
   if (plain) {
-    const out = "beyond" in plain ? plain.beyond : 0, g = its.scatter, names = g?.group ? g.names : [], color = [...tones(names.slice(0, 4), new Set())], grey = [...names.slice(4), ...(g?.left_out ? [some(g.left_out, "more group")] : [])];
+    const out = "beyond" in plain ? plain.beyond : 0, g = its.scatter, names = g?.group ? g.names : [], color = [...tones(names.slice(0, 4), new Set(), its.whole)], grey = [...names.slice(4), ...(g?.left_out ? [some(g.left_out, "more group")] : [])];
     return { names: [...color, ...(grey.length ? [[grey.join(", "), "g0"] satisfies [string, string]] : [])],
       more: [...(plain.left_out && !g ? [its.bars ? `${some(plain.left_out, "bar")} in the middle not drawn` : `${some(plain.left_out, "more group")} not drawn`] : []), ...(out ? [`${some(out, "reading")} beyond the axis`] : []), ...thin(g?.dots)] };
   }
-  const { compare, line } = its, all = compare?.boxes ?? line?.lines ?? [], color = tones(all.map((x) => x.name), new Set((compare?.boxes ?? []).filter((b) => b.apart).map((b) => b.name)));
+  const { compare, line } = its, all = compare?.boxes ?? line?.lines ?? [], color = tones(all.map((x) => x.name), new Set((compare?.boxes ?? []).filter((b) => b.apart).map((b) => b.name)), its.whole);
   const names = all.length > 1 ? [...color].filter(([, t]) => t !== "g0").sort(([a], [b]) => inOrder(a, b)) : [], rest = all.length - names.length, without = compare && line ? line.left_out : 0;
   const beyond = [...(compare?.beyond ? [some(compare.beyond, "reading")] : []), ...(line?.beyond ? [some(line.beyond, "point")] : [])], out = compare?.left_out ?? line?.left_out ?? 0;
   if (all.length > 1 && rest) names.push([(!names.length ? some(rest, "group") : rest > 1 ? "the others" : [...color].find(([, t]) => t === "g0")?.[0] ?? "") + (without ? `, ${without} without a line` : ""), "g0"]);
@@ -53,7 +53,7 @@ export function legend(its: Its): { names: [string, string][]; more: string[] } 
 /** Nothing to draw yet: an empty picture, so that what stood there fades. */
 const nothing = (on: Sheet): Painted => { const r = { x: on.x, y: on.y, w: on.w, h: on.h }; return { rects: { x: r, y: r, plot: r }, at: () => null }; };
 export function draw(all: Sheet, now: Its): Painted {
-  const on: Sheet = { ...all, y: NOTE, h: Math.max(0, all.h - NOTE) }, its = now.histogram ? histogram(on, now.histogram) : now.bars ? bars(on, now.bars) : now.scatter ? scatter(on, now.scatter) : now.control ? controls(on, now.control, picked(now)) : now.compare ?? now.line ? paint(on, now.compare, now.line, now.dots) : nothing(on);
+  const on: Sheet = { ...all, y: NOTE, h: Math.max(0, all.h - NOTE) }, its = now.histogram ? histogram(on, now.histogram) : now.bars ? bars(on, now.bars) : now.scatter ? scatter(on, now.scatter, now.whole) : now.control ? controls(on, now.control, picked(now)) : now.compare ?? now.line ? paint(on, now.compare, now.line, now.dots, now.whole) : nothing(on);
   if (!now.inside) return its;
   const out = now.control && outOf(now.control, picked(now)), over = note(all, out === undefined ? now.inside : { ...now.inside, key: out, ...(out.startsWith("too") ? { test: "" } : {}) }, now.compare ? [] : legend(now).names.filter(([, tone]) => tone !== "g0"), its);
   return { ...its, at: (x, y) => { its.at(-1, -1); return over(x, y) ?? its.at(x, y); } };
