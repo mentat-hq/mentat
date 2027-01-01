@@ -1,9 +1,9 @@
 # The Chart Builder on mentat's page
 
-Built, behind setting `chartBuilder` (off): places by click, key, dragging, filters, split, long tables, in and out.
+Built and on for everyone: places by click, key, dragging, filters, split, long tables, in and out.
 Design: the project's files, mentat-ui/chart-builder/ (README.md, filter/README.md).
 
-Left: on for everyone, in a pull request that waits for the person's yes. Dropped: asking Qwen under the chart.
+Left: nothing. Dropped: asking Qwen under the chart.
 
 How it is built:
 - `ui/src/app/building.ts` the state and its steps, `Builder.tsx` the screen, `src/mentat/page/chartbuild.css`.

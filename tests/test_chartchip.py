@@ -5,7 +5,7 @@ import pytest
 from test_agent import FakeUI
 from test_webhost import host, passed  # noqa: F401  (host: a fixture)
 
-from mentat import agent, badcalls, chartbuild, chartchip, llamacpp, rewind, settings, webfiles
+from mentat import agent, badcalls, chartbuild, chartchip, llamacpp, rewind, webfiles
 
 CHART = {"path": "t.csv", "what": {"chart": "bar", "x": "press"}, "head": "Rows by press.", "made": True}
 
@@ -104,13 +104,11 @@ def test_only_what_a_chart_has_comes_from_the_page(host):  # noqa: F811
         assert passed(host, {"type": "chart_made", "chart": wrong}) == []
 
 
-def test_a_data_file_says_that_it_can_be_charted(tmp_path, monkeypatch):
+def test_a_data_file_says_that_it_can_be_charted():
     got: list[dict] = []
-    monkeypatch.setattr(settings, "load", lambda: {"chartBuilder": on})
     files = webfiles.Files.__new__(webfiles.Files)
     files.host = type("Host", (), {"publish": staticmethod(got.append)})
     files._file = lambda path: {"text": ""}
-    for on in (True, False):
-        for name in ("a.csv", "B.PARQUET", "a.txt"):
-            files.handle({"type": "file", "path": name})
-    assert [m.get("chart", False) for m in got] == [True, True, False, False, False, False]
+    for name in ("a.csv", "B.PARQUET", "a.txt"):
+        files.handle({"type": "file", "path": name})
+    assert [m.get("chart", False) for m in got] == [True, True, False]

@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import access, filesave, lineends, links, settings, sietch
+from . import access, filesave, lineends, links, sietch
 from .system import detect_os
 
 if TYPE_CHECKING:
@@ -357,7 +357,7 @@ class Files:
             elif kind == "repo_hints":
                 self.host.publish({"type": "repo_hints", "id": m.get("id"), "dirtyCount": sum(len(r.changed()) for _, r in self._repos(self._projects()))})
             elif kind in ("folders", "files", "file", "changes", "change"):
-                if kind == "file" and Path(path).suffix.lower() in CHARTED and settings.load()["chartBuilder"]:
+                if kind == "file" and Path(path).suffix.lower() in CHARTED:
                     same["chart"] = True  # also of one that holds no text, such as Parquet
                 got = {"folders": self._folders, "file": self._file, "change": self._change}[kind](path) if "path" in same else getattr(self, f"_{kind}")()
                 self.host.publish({"type": kind, **same, **got})

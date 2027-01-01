@@ -66,7 +66,6 @@ SECTIONS = (
         {"card": "mentat", "key": "editor", "label": "My editor", "control": "segmented", "description": "Opens your files"},
         {"card": "mentat", "key": "boot", "label": "Start with the computer", "control": "toggle", "description": "Loads no model until you write"},
         {"card": "mentat", "key": "suggest", "label": "Terminal suggestions", "control": "toggle", "description": "What comes next while you type a command"},
-        {"card": "mentat", "key": "chartBuilder", "label": "Chart Builder", "control": "toggle", "description": "Change a chart yourself, still being built"},
         {"card": "mentat", "key": "webPort", "label": "Port", "control": "text", "placeholder": "6767", "description": "From the next start"},
         {"card": "mentat", "key": "updateCheck", "label": "Check for updates", "control": "toggle", "description": "Asks GitHub every 6 hours"},
         {"card": "mentat", "info": "version", "label": "Version"},

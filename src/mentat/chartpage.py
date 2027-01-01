@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import facts, settings
+from . import facts
 from .erg import chart, control, data, dots, duck, plot, spec, stats
 
 DRAWS = {"compare", "line", "control", "histogram", "bar", "scatter"}  # the kinds that the page can paint (ui/src/chart)
@@ -75,7 +75,7 @@ def message(ui, agent, conductor, msg: dict) -> None:
             what, step = msg.get("what"), msg.get("step")
             made = chartfilter.numbers if msg.get("made") is True else numbers  # by hand, in the builder
             said = made(p, what, agent.ws._data_copies(), per=step if isinstance(step, str) else None) | {"changed": _changed(p, msg.get("was"))}
-        if settings.load()["chartBuilder"] and not set(what) - BUILDS:
+        if not set(what) - BUILDS:
             table = data.table(p, agent.ws._data_copies())
             name = longtable.taken(table, what)[2]
             said |= {"builder": True} | longtable.says(table, what, name) if longtable.opens(table, what, name) else {}

@@ -8,9 +8,6 @@
   "1100x700",
   "640x800"
  ],
- "settings": {
-  "chartBuilder": true
- },
  "model": {
   "model": "fake:1b",
   "turns": [],
