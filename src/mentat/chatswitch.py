@@ -16,6 +16,8 @@ from . import worktree as worktree_mod
 
 STAYS = f"{rewind.RUNS[0].upper()}{rewind.RUNS[1:]}."
 
+LOST = "That chat can't be opened: its file is missing or can't be read. Pick another one, or start a new chat."
+
 
 def forget(agent, orchestrator=None) -> None:
     """Drop what the chat being left allowed and, with a conductor, what it remembers."""
@@ -197,7 +199,7 @@ def set_ghost(agent, orchestrator, on: bool) -> None:
 
 def open_chat(agent, orchestrator, sid: str) -> None:
     if agent.filed_chat(sid) is None:   # first: a ghost chat would be dropped for nothing
-        agent.ui.emit({"type": "error", "text": "Could not load selected session."})
+        agent.ui.emit({"type": "error", "text": LOST})
         return
     if _stays(agent, orchestrator):
         return
@@ -208,7 +210,7 @@ def open_chat(agent, orchestrator, sid: str) -> None:
     if visible is None:
         if orchestrator is not None and getattr(orchestrator, "worktrees", False):
             orchestrator._save_worktree()  # as it was before _stays noted it for filing
-        agent.ui.emit({"type": "error", "text": "Could not load selected session."})
+        agent.ui.emit({"type": "error", "text": LOST})
         return
     info = agent.chat_record.data["worktree"]  # forget() clears it
     forget(agent, orchestrator)

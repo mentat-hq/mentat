@@ -74,15 +74,15 @@ def start(folders: list[Path]) -> None:
         raise ValueError("the project's folder leads to another one now")
     if detect_os() == "wsl":
         if not re.fullmatch(r"/[\w./+@~-]*", str(folder), re.ASCII):
-            raise ValueError("the folder's name has a sign in it that Windows can't take")
+            raise ValueError(f"{folder} has a space or another sign in it that mentat can't hand to Windows. Open WSL yourself and go to that folder")
         starter._powershell(WINDOWS, f"-d {starter._distro()} --cd {folder}", clean(dict(os.environ), folders))
         return
     if not starter.has_screen(env := starter.screen()) or not (words := command(folder, env)):
-        raise ValueError("no terminal was found on the computer that mentat runs on")
+        raise ValueError("no desktop or no terminal program was found on the computer that mentat runs on. mentat's own terminal needs neither")
     env = clean(env, folders)
     if _by_the_session(words, folder, env):
         return
     try:
         subprocess.Popen(words, cwd=folder, env=env, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as e:
-        raise ValueError(f"{Path(words[0]).name} doesn't start ({e.strerror})") from None
+        raise ValueError(f"{Path(words[0]).name} doesn't start ({e.strerror}). Open it yourself and go to {folder}") from None

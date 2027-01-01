@@ -40,7 +40,7 @@ ARCHIVES = {
 def kind() -> str:
     """Which build fits this machine. Vulkan covers AMD and Intel cards, and needs the system's own Vulkan loader."""
     if sys.platform != "linux" or platform.machine() not in ("x86_64", "AMD64"):
-        raise RuntimeError("mentat has a llama.cpp build for Linux and WSL on x86-64 only, for now")
+        raise RuntimeError("mentat can download llama.cpp only for Linux and WSL on x86-64, for now")
     if system.detect_gpu()[0]:
         return "cuda"
     cards = [p.read_text().strip() for p in Path("/sys/class/drm").glob("card*/device/vendor")]
@@ -108,7 +108,7 @@ def _runs(server: Path, what: str) -> str:
     if out.returncode:
         return ((out.stderr or out.stdout).strip().splitlines() or [f"exit code {out.returncode}"])[-1]
     name = {"cuda": "CUDA0:", "vulkan": "Vulkan0:"}.get(what, "")  # the log on stderr names CUDA with no GPU too
-    return "" if name in out.stdout else f"it doesn't see the GPU ({name[:-2]}); is the graphics driver up to date?"
+    return "" if name in out.stdout else f"it doesn't see the GPU ({name[:-2]})"
 
 
 def install(root: Path, what: str = "") -> str:
@@ -122,8 +122,8 @@ def install(root: Path, what: str = "") -> str:
         raise RuntimeError(why)
     root.mkdir(parents=True, exist_ok=True)
     need = 4 * sum(size for *_, size in ARCHIVES[what])  # the archive, and what comes out of it
-    if shutil.disk_usage(root).free < need:
-        raise RuntimeError(f"not enough disk space: the llama.cpp build needs {need / 1e9:.1f} GB while it installs")
+    if (free := shutil.disk_usage(root).free) < need:
+        raise RuntimeError(f"not enough disk space: the llama.cpp build needs {need / 1e9:.1f} GB in {root} while it installs, and {free / 1e9:.1f} GB are free. Make room, then try again")
     with tempfile.TemporaryDirectory(dir=root.parent, prefix=".new-") as tmp:
         build = Path(tmp, "build")
         build.mkdir()
@@ -140,10 +140,12 @@ def install(root: Path, what: str = "") -> str:
             shutil.rmtree(Path(tmp, "out"))
         why = _runs(build / "llama-server", what)
         if why and what == "vulkan":  # no working Vulkan driver for the card: slower beats nothing
-            print(f"  {why} Using the CPU build.")
+            print(f"  {why}. Using the CPU build.")
             return install(root, "cpu")
         if why:
-            raise RuntimeError(why if why == CANT else f"the llama.cpp build doesn't run here: {why}")
+            raise RuntimeError(f"{why}: it lacks something that the downloaded llama.cpp uses" if why == CANT else
+                               f"the downloaded llama.cpp doesn't run here, so it wasn't installed: {why.rstrip('.')}. Update this computer's system"
+                               f"{'' if what == 'cpu' else ' and its graphics driver'}, then try again")
         if dest.exists():
             dest.rename(Path(tmp, "old"))
         build.rename(dest)

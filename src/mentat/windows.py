@@ -174,8 +174,9 @@ for u in https://github.com https://registry-1.docker.io/v2/; do
   err=$(curl -sS -o /dev/null --max-time 15 "$u" 2>&1) || { echo "$u: $(echo "$err" | tail -n1)" >&2; exit 1; }
 done
 """
+NO_PROBE = "could not run the check"
 NET_HINTS = (
-    "  Still no internet inside WSL. Things to try:\n"
+    "  If WSL has no internet, try:\n"
     "  - Behind a proxy: set HTTPS_PROXY (and HTTP_PROXY) inside WSL, e.g. in ~/.bashrc.\n"
     "  - Company network that inspects traffic: install its root certificate inside WSL\n"
     "    (Ubuntu: copy to /usr/local/share/ca-certificates/, then sudo update-ca-certificates;\n"
@@ -235,7 +236,7 @@ def wsl_probe() -> str:
         res = subprocess.run(["wsl.exe", "-d", DISTRO, "--", "sh", "-s"], input=NET_PROBE.encode(),
                              capture_output=True, timeout=120, env={**os.environ, "WSL_UTF8": "1"})
     except (OSError, subprocess.TimeoutExpired) as e:
-        return f"could not run the check: {e}"
+        return f"{NO_PROBE} : {e}"
     if res.returncode == 0:
         return ""
     lines = (res.stderr or res.stdout).decode("utf-8", "replace").strip().splitlines()
@@ -689,7 +690,7 @@ def ensure_wsl(r: Runner, assume_yes: bool = False) -> bool:
         return False
     if not has_user(whoami(first)):
         if not create_user(r):
-            print(f"\n  Could not set up the Linux user. To try again, {paste_again()}")
+            print(f"\n  Could not set up the Linux user: {DISTRO} has no account with a password that mentat can use yet. The lines above may say why.\n  To try again, {paste_again()}")
             return False
         print(f"  {DISTRO} is ready.")
     return True

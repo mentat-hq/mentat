@@ -18,7 +18,7 @@ def _safely(agent, fn: Callable, *args, **kwargs) -> None:
     except KeyboardInterrupt:
         agent.ui.info("\n(stopped)")
     except (OSError, RuntimeError) as e:
-        agent.ui.info(f"error talking to {llm.engine_name()}: {e}. Is it running? (mentat doctor)")
+        agent.ui.info(llm.trouble(e))
 
 
 def _next(agent, switch) -> str | None:

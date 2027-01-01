@@ -107,7 +107,7 @@ class Engine:
         try:
             self.host.publish({**answer, "models": [{"name": x["name"], "size": _gb(x)} for x in engine.models() + engine.unused()]})
         except (OSError, RuntimeError, ValueError) as e:
-            self.host.publish({**answer, "why": f"mentat can't list the models: {e}"})
+            self.host.publish({**answer, "why": f"mentat can't list the models: {e}. It looks for them in {engine.MODELS}"})
 
     def stats(self, event: dict) -> None:
         loaded = [{"name": x["name"], "size": _gb(x), "until": ""} for x in engine.models() if x["loaded"]]
@@ -295,7 +295,7 @@ class Engine:
                         self.work.pop(at, None)  # it may hang: nothing waits for it any longer
                     continue
                 _end(proc)
-                return "it said nothing for half an hour"
+                return "it got no further for half an hour, so mentat stopped it. Check your internet connection, then try again"
             if not (new := os.read(out.fileno(), 65536)):
                 return said
             said = (said + new.decode("utf-8", "replace"))[-4000:]
@@ -328,7 +328,7 @@ def _end(proc: subprocess.Popen) -> None:
 
 def _last(said: str) -> str:
     """The last line, without colours and mentat's [fail] mark."""
-    lines = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", said).replace("\r", "\n").strip().splitlines() or ["it gave no reason"]
+    lines = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", said).replace("\r", "\n").strip().splitlines() or ["it gave no reason. Try again"]
     return re.sub(r"^\s*\[fail\]\s*", "", lines[-1])[:300]
 
 

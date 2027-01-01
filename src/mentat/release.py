@@ -33,7 +33,7 @@ def _get(url: str, most: int, wait: float = 60) -> bytes:
     except (OSError, http.client.HTTPException) as e:
         raise RuntimeError(f"could not reach the releases on GitHub ({e})") from None
     if len(data) > most:
-        raise RuntimeError(f"{url.rsplit('/', 1)[1]} is larger than a release's")
+        raise RuntimeError(f"{url.rsplit('/', 1)[1]} from GitHub is too large to be a release's")
     return data
 
 
@@ -55,7 +55,7 @@ def newest(at: str = "latest/download") -> tuple[str, str]:
     sums = _get(f"{RELEASES}/{at}/SHA256SUMS", 100_000).decode(errors="replace")
     found = re.findall(r"(?m)^([0-9a-f]{64}) [ *]mentat-(\d+(?:\.\d+)*)-py3-none-any\.whl$", sums)
     if len(found) != 1:
-        raise RuntimeError("the release doesn't name one mentat to install")
+        raise RuntimeError("the release on GitHub doesn't name exactly one mentat to install")
     return found[0][1], found[0][0]
 
 
@@ -106,6 +106,8 @@ def wheel(version: str, sha256: str, running: str = "") -> Path:
 
 # ---------- the install ----------
 
+INSTALL = "https://github.com/mentat-hq/mentat#try-it"
+ISSUES = "https://github.com/mentat-hq/mentat/issues"
 UV_PAGE = "https://docs.astral.sh/uv/getting-started/installation/"
 OWN_COPY = ("--no-cache", "--link-mode=copy")  # a whole copy of its own
 
@@ -214,7 +216,7 @@ def put(version: str, sha256: str, running: str, was: str = "") -> None:
     the real step needs no internet and takes a moment. RuntimeError says why not. The caller loads nothing more of mentat's
     afterwards: the files are the other version's."""
     if not (tool := uv()):
-        raise RuntimeError(f"uv not found. mentat updates itself with uv, so install it first: {UV_PAGE}")
+        raise RuntimeError(f"uv not found. Install uv first, since mentat updates itself with it ({UV_PAGE})")
     starter = None
     if not was:
         with contextlib.suppress(Exception):  # a mentat whose page is broken goes back too

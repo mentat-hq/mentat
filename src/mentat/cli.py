@@ -611,6 +611,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             why = windows.wsl_probe()
             problems += bool(why)
             (bad if why else ok)("WSL internet access (github.com, model registry)" + (f": {why}" if why else ""))
+            if why.startswith(windows.NO_PROBE):
+                print(f"  Does Linux open with this? wsl -d {windows.DISTRO}")
+            elif why:
+                print(windows.NET_HINTS)
         options = "".join(f" --{name}" for name in ("speed", "fix") if getattr(args, name))
         if args.database is not None:
             options += " --database" + (f" {shlex.quote(args.database)}" if args.database else "")
@@ -679,7 +683,8 @@ def _install_release(r: Runner, version: str, sha256: str, back: bool) -> int:
         bad(f"mentat {version} was not installed completely: {e}")
         return 1
     except (RuntimeError, OSError) as e:
-        bad(f"Stopped: {e}\n  mentat {__version__} stays. Run this again; if it stops again, report it: https://github.com/mentat-hq/mentat/issues")
+        # In one line: an error on the page shows only the last one
+        bad(f"Stopped: {str(e).rstrip('.')}. mentat {__version__} stays. Try again; if it stops again, report it: {release.ISSUES}")
         return 1
     try:
         done = release.settle(was or __version__)
@@ -783,7 +788,9 @@ def cmd_update(args: argparse.Namespace) -> int:
             try:
                 version, sha256 = (version, release.published(version, sha256)) if args.back else release.newest()
             except RuntimeError as e:
-                bad(f"{e}. Nothing was changed; try again later.")
+                then = ("Check your internet connection, and HTTPS_PROXY if you need a proxy, then try again" if str(e).startswith("could not reach")
+                        else f"Try again later. If it stays, report it: {release.ISSUES}")
+                bad(f"{e}. Nothing was changed. {then}")
                 return 1
             newest = not args.back and not release.newer(version, __version__)
         if newest:
@@ -873,7 +880,7 @@ def _open_page(folders: list[Path]) -> bool:
     from . import start, starter, web, webprojects
     wsl = detect_os() == "wsl"
     if not wsl and not starter.has_screen(starter.screen()):
-        bad("There is no screen for a window here")
+        bad("There is no screen for a window here. `mentat web --no-open` prints the page's address instead, and `mentat` chats in this terminal")
         return False
     if not starter.start():
         bad("mentat's page doesn't start. This says why: mentat web")

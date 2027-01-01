@@ -81,8 +81,8 @@ def blocked(needed: list[str]) -> str:
         return "Ollama isn't installed here"
     if os.environ.get("SUDO_USER"):
         return "run this without sudo: it asks for your password itself"
-    if any(p.is_symlink() for p in SYSTEM[:3]):
-        return "one of Ollama's folders is a link to another place. Remove it by hand."
+    if link := next((p for p in SYSTEM[:3] if p.is_symlink()), None):
+        return f"{link} is a link to another place, so mentat doesn't delete Ollama. Look where it leads (ls -l {link}), remove the link yourself, then run this again."
     if (_get("/api/ps") or {}).get("models"):
         return "Ollama has a model loaded, so something is using it. Try again when it is idle."
     missing = [m for m in needed if not engine.complete(m)]
@@ -100,7 +100,7 @@ def answers(model: str) -> str:
         engine.check(model)
         return ""
     except (OSError, RuntimeError, ValueError, KeyError) as e:
-        return f"llama.cpp has to answer first, and it didn't: {e}"
+        return f"Ollama stays, since llama.cpp has to answer first, and it didn't: {e}\n  To see what is wrong, run: mentat doctor --speed"
 
 
 def offered() -> bool:
@@ -112,7 +112,7 @@ def remove(r: Runner) -> list[str]:
     """Delete it. Returns what is left, for the message."""
     su = sudo_prefix()
     if su == ["sudo"] and r.run(["sudo", "-v"], check=False).returncode:
-        raise RuntimeError("no sudo, so nothing was changed")
+        raise RuntimeError("sudo didn't let mentat in, so nothing was changed. Run this again and type your password, in an account that may use sudo")
     was_offline = offline.is_on()
     if UNIT.exists():
         r.run([*su, "systemctl", "disable", "--now", UNIT.name], check=False)

@@ -58,14 +58,15 @@ def path() -> Path:
 
 def _read(file: Path) -> dict:
     """{} when it isn't there. ValueError when it can't be read: writing would then lose what is in it."""
+    step = "Repair the file or move it away. Until then mentat uses its defaults and saves no settings" if file == path() else "Repair the file"
     try:
         data = json.loads(file.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as e:
-        raise ValueError(f"can't read {file}: {e}") from None
+        raise ValueError(f"can't read {file}: {e}. {step}") from None
     if not isinstance(data, dict):
-        raise ValueError(f"can't read {file}: it must be {{...}}")
+        raise ValueError(f"can't read {file}: all of it must be one {{...}}. {step}")
     return data
 
 
