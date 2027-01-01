@@ -6,8 +6,10 @@ import { calm } from "../chart/glide";
 import { legend } from "../chart/view";
 import type { Its } from "../chart/view";
 import type { Chart } from "../shared/charts";
-import { empty, first, found, held, ideas, inside, KINDS, off, ORDER, PLACES, put, same, stateOf, TAKES } from "./building";
+import { empty, first, found, held, ideas, inside, KINDS, off, ORDER, PLACES, put, route, same, says as wouldSay, stateOf, TAKES } from "./building";
 import type { Built, Column, Columns, Kind, Place, State } from "./building";
+import { carrier, middle, moved } from "./carry";
+import type { Carried, Spot } from "./carry";
 import { FileIcon } from "./fileicons";
 import { ask, hear } from "./host";
 import { Plot } from "./Plot";
@@ -24,8 +26,7 @@ export const hasDraft = (key: string): boolean => drafts.has(key);
 let aside = (): void => undefined;  // the chat is another one now: what is open lets it be seen
 for (const type of ["restored", "cleared"]) hear(type, () => aside());
 
-const ROWS = 200, SLOW = 300, FLY = 220, EASE = "cubic-bezier(.2,.7,.2,1)";
-const middle = (r: DOMRect): [number, number] => [r.left + r.width / 2, r.top + r.height / 2];
+const ROWS = 200, SLOW = 300, FLY = 220, LOOK = 150, GONE = 90, EDGE = 10, EASE = "cubic-bezier(.2,.7,.2,1)";
 /** What its numbers depend on. Single readings come with them. */
 const asked = (s: State): string => JSON.stringify([s.at, s.kind, s.per, s.where, s.course]);
 
@@ -43,22 +44,25 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   const [s, setS] = createSignal(kept.s), [now, setNow] = createSignal<Built>(kept.now), [file, setFile] = createSignal<Columns | undefined>(kept.file), [past, setPast] = createSignal(kept.past);
   const [aimed, setAimed] = createSignal<Place | null>(null), [sought, setSought] = createSignal(""), [line, setLine] = createSignal(""), [slow, setSlow] = createSignal(false), [menu, setMenu] = createSignal(false);
   const [over, setOver] = createSignal<Kind | null>(null), [row, setRow] = createSignal(""), [flying, setFlying] = createSignal<readonly string[]>([]), [spot, setSpot] = createSignal({ x: 0, y: 0 }), [size, setSize] = createSignal({ w: 0, h: 0, up: 0 });
-  let root: HTMLDivElement | undefined, stage: HTMLDivElement | undefined, turn = 0, lineTimer = 0, slowTimer = 0, leaving = false;
+  // While a column is carried: which, the place it is over, and the chart that it would make there. That one is only looked at, `s` and `now` stay.
+  const [carried, setCarried] = createSignal<Column | null>(null), [onto, setOnto] = createSignal<Place | null>(null), [trial, setTrial] = createSignal<{ s: State; its: Built } | null>(null);
+  let root: HTMLDivElement | undefined, stage: HTMLDivElement | undefined, turn = 0, lineTimer = 0, slowTimer = 0, leaving = false, counting = false, owed = false, trying: State | null = null, tryTimer = 0, asking: { key: string; got: Promise<Built> } | null = null, drag: ReturnType<typeof carrier> | undefined;
   const flights = new Map<string, () => void>();
 
-  const all = createMemo(() => file()?.columns ?? []), bare = createMemo(() => empty(s()));
-  const kinds = createMemo(() => (bare() ? file()?.kinds : now().kinds)), kind = createMemo(() => (bare() ? null : now().kind ?? (now().kinds ? null : s().kind)));
-  const nameOf = (k: Kind): string => (k === "trend" && all().find((c) => c.name === s().at.x)?.kind !== "time" ? "Boxes" : KINDS[k]);
+  const all = createMemo(() => file()?.columns ?? []), look = createMemo(() => trial()?.s ?? s()), answer = createMemo(() => trial()?.its ?? now()), bare = createMemo(() => empty(look()));
+  const kinds = createMemo(() => (bare() ? file()?.kinds : answer().kinds)), kind = createMemo(() => (bare() ? null : answer().kind ?? (answer().kinds ? null : look().kind)));
+  const nameOf = (k: Kind): string => (k === "trend" && all().find((c) => c.name === look().at.x)?.kind !== "time" ? "Boxes" : KINDS[k]);
   const says = (k: Kind): string => { const no = kinds()?.[k]; return no ? `${k === "trend" ? "Trend" : KINDS[k]}: ${no}` : nameOf(k); };
   const called = createMemo(() => { const o = over(), k = kind(); const mine = ORDER.find((one) => one === k); return o ? says(o) : mine ? nameOf(mine) : "Chart type"; });
-  const shown = createMemo<Its>(() => (bare() || now().why ? {} : { ...now(), dots: s().dots }));
+  const shown = createMemo<Its>(() => (bare() || answer().why ? {} : { ...answer(), dots: s().dots }));
   const key = createMemo(() => legend(shown()));
   const steps = createMemo(() => now().steps ?? []);
   const hits = createMemo(() => all().flatMap((c) => { const on = found(c.name, sought()); return on ? [{ c, on }] : []; }));
   const tab = createMemo(() => { const some = hits().slice(0, ROWS); return (some.find((h) => h.c.name === row()) ?? some[0])?.c.name; });  // the one row that Tab stops at
-  const dots = createMemo(() => now().kind === "trend" && Boolean(now().line?.dots));
-  const title = createMemo(() => (bare() ? "New chart" : now().why ?? now().title ?? (now().kind === null ? "No chart fits these columns" : `Reading ${name}`)));
-  const about = createMemo(() => (bare() || now().why || !now().title ? (file() ? `${name}, ${(file()?.rows ?? 0).toLocaleString("en")} rows and ${all().length.toLocaleString("en")} columns` : "") : now().about ?? ""));
+  const dots = createMemo(() => answer().kind === "trend" && Boolean(answer().line?.dots));
+  const title = createMemo(() => (bare() ? "New chart" : answer().why ?? answer().title ?? (answer().kind === null ? "No chart fits these columns" : `Reading ${name}`)));
+  const about = createMemo(() => (bare() || answer().why || !answer().title ? (file() ? `${name}, ${(file()?.rows ?? 0).toLocaleString("en")} rows and ${all().length.toLocaleString("en")} columns` : "") : answer().about ?? ""));
+  const words = (q: Place): { no: boolean; what: string; more: string } => { const c = carried(); return c ? wouldSay(s(), all(), c, q) : { no: false, what: q, more: TAKES[q] }; };
 
   /** A short word on what was refused, or what comes next. Its room is always there. */
   const tell = (text: string): void => { clearTimeout(lineTimer); setLine(text); if (text) lineTimer = window.setTimeout(() => { setLine(""); flush(); }, 5000); };
@@ -66,33 +70,54 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
 
   // ---- Its numbers
   const wait = (on: boolean): void => { clearTimeout(slowTimer); if (on) slowTimer = window.setTimeout(() => { setSlow(true); flush(); }, SLOW); else setSlow(false); };
-  async function numbers(begin = false): Promise<void> {
-    const mine = ++turn, want = untrack(s), had = kept.seen.get(asked(want));
-    if (empty(want) || had) { wait(false); if (had) { setNow(had); kept.of = asked(want); } store(); flush(); return; }
-    wait(true);
-    const got = await ask<Built>({ type: "chart_build", path: chart.path, at: want.at, ...(want.kind && { kind: want.kind }), ...(want.per && { per: want.per }), where: want.where, course: want.course });
+  /** mentat drops the older of two questions, so one that is on its way is never asked again. */
+  function request(want: State): Promise<Built> {
+    const key = asked(want);
+    if (asking?.key === key) return asking.got;
+    const got = ask<Built>({ type: "chart_build", path: chart.path, at: want.at, ...(want.kind && { kind: want.kind }), ...(want.per && { per: want.per }), where: want.where, course: want.course });
+    const mine = { key, got };
+    asking = mine; void got.finally(() => { if (asking === mine) asking = null; });
+    return got;
+  }
+  function keep(want: State, next: Built): Built {
+    if (next.why) return { ...next, kinds: next.kinds ?? untrack(now).kinds };
+    kept.seen.set(asked(want), next); for (const old of [...kept.seen.keys()].slice(0, -20)) kept.seen.delete(old);
+    return next;
+  }
+  /** What was let go before its numbers came leaves the look before it standing until now. */
+  const seenThrough = (want: State): void => { setTrial((t) => (t?.s === want ? null : t)); };
+  /** counting: its question is on its way. owed: the one for a look pushed it aside, so it is asked again after that. */
+  async function numbers(): Promise<void> {
+    const mine = ++turn, want = untrack(s), had = kept.seen.get(asked(want)), begin = same(want, start) && !untrack(now).kinds;
+    counting = owed = false;
+    if (empty(want) || had) { wait(false); seenThrough(want); if (had) { setNow(had); kept.of = asked(want); } store(); flush(); return; }
+    wait(true); counting = true;
+    const got = await request(want);
     if (mine !== turn || got.dropped) return;
-    wait(false);
+    counting = owed = false; if (!trying) wait(false);
+    seenThrough(want);
     // At first the chart that is on the screen stays as it is: only what else would fit is new.
-    const next: Built = begin && same(want, start) && !got.why && untrack(now).title ? { ...got, ...untrack(now) } : got;
-    if (!next.why) { kept.seen.set(asked(want), next); for (const old of [...kept.seen.keys()].slice(0, -20)) kept.seen.delete(old); }
-    setNow(next.why ? { ...next, kinds: next.kinds ?? untrack(now).kinds } : next);
+    setNow(keep(want, begin && !got.why && untrack(now).title ? { ...got, ...untrack(now) } : got));
     kept.of = asked(want); store(); flush();
     if (leaving) back();
   }
 
   // ---- One step, and a chip that is seen on its way
-  function fly(c: string, from: [number, number], to: [number, number], turnFrom: number, turnTo: number, fade = false): void {
+  function ghost(c: string): HTMLElement {
+    const e = document.createElement("div"), sign = (rowOf(c)?.parentElement ?? PLACES.map(chip).find((x) => x?.dataset.col === c))?.querySelector("svg")?.cloneNode(true);
+    e.className = "cb-ghost"; e.append(...(sign ? [sign] : []), c); document.body.append(e);
+    return e;
+  }
+  function fly(c: string, from: Spot, to: Spot, turnFrom: number, turnTo: number, fade = false, e = ghost(c)): void {
     flights.get(c)?.();
-    const e = document.createElement("div"), at = ([x, y]: [number, number], deg: number): string => `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${deg}deg)`;
-    e.className = "cb-ghost"; e.textContent = c; document.body.append(e);
-    const a = e.animate([{ transform: at(from, turnFrom), opacity: 1 }, { transform: at(to, turnTo), opacity: fade ? 0 : 1 }], { duration: FLY, easing: EASE, fill: "both" });
+    e.classList.add("flying");
+    const a = e.animate([{ transform: moved(from, turnFrom), opacity: 1 }, { transform: moved(to, turnTo), opacity: fade ? 0 : 1 }], { duration: FLY, easing: EASE, fill: "both" });
     const end = (): void => { if (flights.get(c) !== end) return; flights.delete(c); a.cancel(); e.remove(); setFlying((x) => x.filter((n) => n !== c)); flush(); };
     flights.set(c, end); a.onfinish = end;
     if (!fade) setFlying((x) => [...x, c]);
   }
   /** Chips whose place has moved, such as x under a chart without boxes, glide there as the marks do. */
-  const rest = new Map<Place, [number, number]>();
+  const rest = new Map<Place, Spot>();
   function slide(smooth: boolean): void {
     for (const q of PLACES) {
       const e = root?.querySelector<HTMLElement>(`.cb-slot.${q}`);
@@ -109,19 +134,26 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   }
   const chip = (q: Place): HTMLElement | null => root?.querySelector<HTMLElement>(`.cb-slot.${q} .held`) ?? null;
   const rowOf = (c: string): HTMLElement | null => [...root?.querySelectorAll<HTMLElement>(".cb-col") ?? []].find((e) => e.dataset.col === c)?.querySelector("span") ?? null;
-  /** From what stands there to `next`. Undo is the same step without being one. */
-  function commit(next: State, back = false): void {
+  /** After a drag the chips that stayed where they were come back. */
+  const appear = (): void => { if (!calm()) for (const q of PLACES) if (!untrack(flying).includes(untrack(s).at[q] ?? "")) chip(q)?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" }); };
+  /** From what stands there to `next`. Undo is the same step without being one. `by`: the chip that was let go there. */
+  function commit(next: State, back = false, by?: Carried): void {
     const was = untrack(s);
     if (same(next, was)) return;
     for (const end of [...flights.values()]) end();
     const spots = new Map(PLACES.flatMap((q) => { const c = was.at[q], e = chip(q); return c && e ? [[c, { q, r: e.getBoundingClientRect() }] as const] : []; }));
     if (!back) setPast((x) => [...x, was]);
-    setS(next); setAimed(null); setMenu(false); tell(""); flush();
-    if (!calm()) {
+    const had = kept.seen.get(asked(next));  // in the same step, so that the picture never turns back on its way
+    if (had) { setNow(had); kept.of = asked(next); }
+    leaving = false;
+    setS(next); setAimed(null); setMenu(false); setTrial((t) => (by && t && !had ? { s: next, its: t.its } : null)); setCarried(null); tell(""); flush();
+    if (calm()) by?.e.remove();
+    else {
       const turned = (q?: Place): number => (q === "y" ? -90 : 0);
       for (const q of PLACES) {
         const c = next.at[q], old = c === undefined ? undefined : spots.get(c), to = chip(q)?.getBoundingClientRect(), from = old?.r ?? (c === undefined ? undefined : rowOf(c)?.getBoundingClientRect());
-        if (c !== undefined && old?.q !== q && to && from) fly(c, middle(from), middle(to), turned(old?.q), turned(q));
+        if (by && c === by.name) { if (to) fly(c, by.at, middle(to), by.tilt, turned(q), false, by.e); else by.e.remove(); }
+        else if (c !== undefined && old?.q !== q && to && from) fly(c, middle(from), middle(to), turned(old?.q), turned(q));
       }
       for (const [c, { q, r }] of spots) { const to = held(next, c) ? undefined : rowOf(c)?.getBoundingClientRect(); if (to) fly(c, middle(r), middle(to), turned(q), 0, true); }
       flush();
@@ -129,6 +161,49 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     store();
     if (asked(next) !== asked(was)) void numbers();
   }
+
+  // ---- Dragging. The places say at once what would happen; the chart that it makes comes after a moment, as soon as it is counted.
+  function source(on: Element): { name: string; from: HTMLElement; chip: boolean; turn: number } | undefined {
+    if (on.closest(".cb-off, .cb-per, kbd")) return undefined;
+    const e = on.closest<HTMLElement>(".cb-col, .cb-chip.held"), name = e?.dataset.col, isChip = e?.matches(".held") ?? false;
+    if (!e || !name || !untrack(all).some((c) => c.name === name)) return undefined;
+    return { name, from: isChip ? e : rowOf(name) ?? e, chip: isChip, turn: isChip && e.closest(".cb-slot.y") ? -90 : 0 };
+  }
+  function begin(name: string): void {
+    for (const end of [...flights.values()]) end();
+    leaving = false;  // who takes up a column wants to stay
+    setAimed(null); setMenu(false); setOver(null); tell(""); setCarried(untrack(all).find((c) => c.name === name) ?? null); flush();
+  }
+  const under = (x: number, y: number): Place | undefined => (["y", "x", "group"] as const).find((q) => { const r = root?.querySelector(`.cb-zone.${q}`)?.getBoundingClientRect(); return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+  function hover(x: number, y: number): void {
+    const c = untrack(carried), st = untrack(s), at = under(x, y), q = c && at ? route(st, c, at) : null;
+    if (!c || q === untrack(onto)) return;
+    const want = q && !c.no[q] && st.at[q] !== c.name ? put(st, untrack(all), c.name, q) : null;
+    clearTimeout(tryTimer); trying = want; if (!counting) wait(false); setOnto(q); flush();
+    tryTimer = window.setTimeout(() => void preview(want), want ? LOOK : GONE);
+  }
+  async function preview(want: State | null): Promise<void> {
+    const show = (to: ReturnType<typeof trial>): void => { setTrial(to); flush(); }, had = want && kept.seen.get(asked(want));
+    if (!want || had) { show(want && had ? { s: want, its: had } : null); if (owed && !want) void numbers(); return; }
+    owed ||= counting; counting = false; wait(true);
+    tryTimer = window.setTimeout(() => show(null), SLOW);  // the look at the place before this one is over by then
+    const got = await request(want);
+    if (got.dropped) return;
+    const its = keep(want, got);
+    if (trying !== want) return;
+    clearTimeout(tryTimer); wait(false); show({ s: want, its });
+  }
+  function letGo(c: Carried, drop: boolean): void {
+    const q = untrack(onto), st = untrack(s), no = q ? untrack(carried)?.no[q] : undefined;
+    clearTimeout(tryTimer); trying = null; if (!counting) wait(false); setOnto(null);
+    if (drop && q && !no && st.at[q] !== c.name) { commit(put(st, untrack(all), c.name, q), false, c); appear(); return; }
+    setTrial(null); setCarried(null); flush();
+    if (calm()) c.e.remove(); else fly(c.name, c.at, c.home, c.tilt, c.turn, !c.chip, c.e);
+    flush(); appear();
+    if (drop && no) { tell(`${c.name}: ${no}`); flush(); }
+    if (owed) void numbers();
+  }
+
   const undo = (): void => { const last = untrack(past).at(-1); if (!last) return; setPast((x) => x.slice(0, -1)); commit(last, true); };
   const takeOff = (q: Place): void => { const c = untrack(s).at[q]; commit(off(untrack(s), q)); setRow(c ?? ""); flush(); (rowOf(c ?? "")?.closest("button") ?? root)?.focus(); };
   function place(c: Column, to?: Place): void {
@@ -160,6 +235,11 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   function keys(e: KeyboardEvent): void {
     const at = e.target instanceof HTMLElement ? e.target : document.body, mine = root?.contains(at) ?? false;
     if (!root || e.isComposing || inTerminal() || document.body.classList.contains("set-open") || !(mine || at === document.body || at.closest("#fileView") && e.key === "Escape")) return;
+    if (drag?.on()) {  // the keys wait until it is let go
+      if (e.key === "Escape" || (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") drag.cancel();
+      else if (e.ctrlKey || e.metaKey || e.altKey || /^F\d/.test(e.key)) return;
+      e.preventDefault(); e.stopImmediatePropagation(); return;
+    }
     const typed = at instanceof HTMLInputElement ? at.value : "";
     if (e.key === "Escape") { if (untrack(menu)) closeMenu(); else if (untrack(aimed)) { setAimed(null); tell(""); } else if (typed) setSought(""); else back(); }
     else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && !typed) undo();
@@ -183,14 +263,16 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   onSettled(() => {
     document.body.classList.add("cb-on");
     window.addEventListener("keydown", keys, true);
+    if (root) drag = carrier({ root, source, ghost, begin, over: hover, end: letGo });
     const fit = new ResizeObserver(() => { if (stage) { setSize({ w: stage.clientWidth, h: stage.clientHeight, up: stage.offsetTop - (root?.querySelector<HTMLElement>(".ch-legend")?.offsetTop ?? 0) }); flush(); slide(false); } });
     if (stage) fit.observe(stage);
     root?.focus({ preventScroll: true });
     if (!untrack(file)) void ask<Columns>({ type: "chart_file", path: chart.path }).then((got) => { if (got.why) tell(got.why); else setFile(got); store(); flush(); });
-    if (!untrack(now).kinds || kept.of !== asked(untrack(s))) void numbers(true);
+    if (!untrack(now).kinds || kept.of !== asked(untrack(s))) void numbers();
     aside = () => { store(); leave(); };
     return () => {
       aside = () => undefined;
+      drag?.stop(); trying = null; clearTimeout(tryTimer);
       turn++; clearTimeout(lineTimer); clearTimeout(slowTimer); fit.disconnect();
       for (const end of [...flights.values()]) end();
       window.removeEventListener("keydown", keys, true); document.body.classList.remove("cb-on");
@@ -199,31 +281,33 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
 
   // ---- The empty screen's places: large, where the chart's own are. The plot and the row above it are group's.
   const areas = createMemo(() => {
-    const { w, h, up } = size(), yw = Math.min(240, w * 0.2), xh = Math.min(120, h * 0.2), gap = 8, R = 12, right = w, foot = h - xh - gap + up, a = up - 4, b = yw + gap;
-    return { yw, xh, gap, up, high: foot, d: `M${R} 1H${right - R - 1}a${R} ${R} 0 0 1 ${R} ${R}V${foot - R - 1}a${R} ${R} 0 0 1 -${R} ${R}H${b + R}a${R} ${R} 0 0 1 -${R} -${R}V${a + R}a${R} ${R} 0 0 0 -${R} -${R}H${R}a${R} ${R} 0 0 1 -${R - 1} -${R}V${R + 1}a${R} ${R} 0 0 1 ${R - 1} -${R}z` };
+    const { w: inner, h, up } = size(), w = inner + 2 * EDGE, yw = Math.min(240, w * 0.2), xh = Math.min(120, h * 0.2), gap = 8, R = 12, right = w, foot = h - xh - gap + up, a = up - 4, b = yw + gap;
+    return { w, yw, xh, gap, up, high: foot, d: `M${R} 1H${right - R - 1}a${R} ${R} 0 0 1 ${R} ${R}V${foot - R - 1}a${R} ${R} 0 0 1 -${R} ${R}H${b + R}a${R} ${R} 0 0 1 -${R} -${R}V${a + R}a${R} ${R} 0 0 0 -${R} -${R}H${R}a${R} ${R} 0 0 1 -${R - 1} -${R}V${R + 1}a${R} ${R} 0 0 1 ${R - 1} -${R}z` };
   });
-  const box = (q: Place): JSX.CSSProperties => { const a = areas(); return q === "y" ? { left: 0, top: 0, width: a.yw + "px", height: a.high - a.up + "px" } : q === "x" ? { left: 0, bottom: 0, width: "100%", height: a.xh + "px" } : { left: 0, top: -a.up + "px", width: "100%", height: a.high + "px" }; };
+  const box = (q: Place): JSX.CSSProperties => { const a = areas(); return q === "y" ? { left: -EDGE + "px", top: 0, width: a.yw + "px", height: a.high - a.up + "px" } : q === "x" ? { left: -EDGE + "px", bottom: 0, width: a.w + "px", height: a.xh + "px" } : { left: -EDGE + "px", top: -a.up + "px", width: a.w + "px", height: a.high + "px" }; };
+  const Words = (q: { of: Place }): JSX.Element => <><Show when={words(q.of).no}><FileIcon name="no" /></Show><b>{words(q.of).what}</b><Show when={words(q.of).more}><span>{words(q.of).more}</span></Show></>;
   const Slot = (q: { of: Place }): JSX.Element => {
     const at = untrack(() => q.of), last = createMemo<string>((was) => s().at[at] ?? was ?? ""), col = createMemo(() => all().find((c) => c.name === last()));
     return <span class={["cb-slot", at]} style={at === "x" ? { left: spot().x + "px" } : at === "y" ? { top: spot().y + "px" } : {}}>
       <button type="button" class={["cb-chip", "free", { gone: Boolean(s().at[at]) || bare(), aim: aimed() === at }]} aria-label={`Choose a column for ${at}`} onClick={() => aim(at)}><b>{at}</b><span>{TAKES[at]}</span></button>
-      <span class={["cb-chip", "held", { gone: !s().at[at], coming: flying().includes(last()) }]}><FileIcon name={col()?.kind ?? "words"} /><span>{last()}</span>
+      <span data-col={last()} class={["cb-chip", "held", { gone: !s().at[at], coming: flying().includes(last()) }]}><FileIcon name={col()?.kind ?? "words"} /><span>{last()}</span>
         <Show when={at === "x" && steps().length > 1}><button type="button" class="cb-per" aria-haspopup="menu" aria-expanded={menu() ? "true" : "false"} aria-label={`One point per ${now().per ?? ""}`} onClick={openMenu}>{now().per}</button></Show>
         <button type="button" class="cb-off" data-tip="Take off" aria-label={`Take ${last()} off ${at}`} onClick={() => takeOff(at)}><FileIcon name="close" /></button></span>
       <Show when={at === "x" && menu()}><span class="cb-pop" role="menu" aria-label="One point per"><For each={steps()}>{(one) =>
         <button type="button" role="menuitemradio" aria-checked={one === now().per ? "true" : "false"} onClick={() => { closeMenu(); commit({ ...untrack(s), per: one }); }}
-          onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowDown") step(e, ".cb-pop button", 1); else if (e.key === "ArrowLeft" || e.key === "ArrowUp") step(e, ".cb-pop button", -1); }}>{one}</button>}</For></span></Show></span>;
+          onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowDown") step(e, ".cb-pop button", 1); else if (e.key === "ArrowLeft" || e.key === "ArrowUp") step(e, ".cb-pop button", -1); }}>{one}</button>}</For></span></Show>
+      <Show when={at === "group"}><span class={["cb-word", { no: words(at).no, hot: onto() === at }]}><Words of={at} /></span></Show></span>;
   };
 
-  return <div class={["cb", { empty: bare() }]} tabindex="-1" role="region" aria-label="Chart Builder" ref={(el) => { root = el; }} onPointerDown={(e) => { if (menu() && e.target instanceof Element && !e.target.closest(".cb-pop, .cb-per")) { setMenu(false); flush(); } }}>
+  return <div class={["cb", { empty: bare() && !carried(), dragging: Boolean(carried()), back: Boolean(carried()) && !trial() }]} tabindex="-1" role="region" aria-label="Chart Builder" ref={(el) => { root = el; }} onPointerDown={(e) => { if (menu() && e.target instanceof Element && !e.target.closest(".cb-pop, .cb-per")) { setMenu(false); flush(); } }}>
     <aside class="cb-side">
       <p class={["cb-kname", { other: over() !== null && over() !== kind() }]} role="status">{called()}</p>
       <span class="fv-turn cb-kinds" role="group" aria-label="Chart type" onPointerLeave={() => { setOver(null); flush(); }} onFocusOut={() => { setOver(null); flush(); }}><For each={ORDER}>{(k) =>
         <button type="button" class="fv-btn" data-kind={k} aria-pressed={kind() === k ? "true" : "false"} aria-disabled={kinds()?.[k] ? "true" : "false"} aria-label={says(k)} onPointerEnter={() => { setOver(k); flush(); }} onFocus={() => { setOver(k); flush(); }} onClick={() => pickKind(k)}><FileIcon name={k} /></button>}</For></span>
       <label class="cb-find"><FileIcon name="find" /><input type="text" spellcheck="false" autocomplete="off" aria-label="Find a column" placeholder={file() ? `Find in ${all().length.toLocaleString("en")} columns` : ""} value={sought()} onInput={(e) => { setSought(e.currentTarget.value); flush(); }} onKeyDown={findKey} /></label>
       <div class="cb-list" role="group" aria-label="Columns"><For each={hits().slice(0, ROWS)} keyed={(h) => h.c.name}>{(h) => {
-        const c = untrack(() => h().c), at = createMemo(() => held(s(), c.name));
-        return <button type="button" class={["cb-col", { used: Boolean(at()), cant: Boolean(aimed() && c.no[aimed()!]) }]} data-col={c.name} tabindex={tab() === c.name ? 0 : -1} aria-label={`${c.name}, ${at() ? `on ${at()}` : inside(c)}`} onFocus={() => { setRow(c.name); flush(); }} onKeyDown={(e) => rowKey(e, c)}
+        const c = untrack(() => h().c), at = createMemo(() => held(look(), c.name));
+        return <button type="button" class={["cb-col", { used: Boolean(at()), on: carried()?.name === c.name, cant: Boolean(aimed() && c.no[aimed()!]) }]} data-col={c.name} tabindex={tab() === c.name ? 0 : -1} aria-label={`${c.name}, ${at() ? `on ${at()}` : inside(c)}`} onFocus={() => { setRow(c.name); flush(); }} onKeyDown={(e) => rowKey(e, c)}
           onClick={(e) => { const q = e.target instanceof Element ? e.target.closest<HTMLElement>("kbd")?.dataset.place : undefined, to = PLACES.find((x) => x === q); if (to && at() === to) takeOff(to); else place(c, to); }}>
           <FileIcon name={c.kind} /><span><For each={[...c.name]}>{(letter, i) => <Show when={h().on.has(i())} fallback={letter}><b>{letter}</b></Show>}</For></span><em>{at() ? (at() === "group" ? "group" : `${at()} axis`) : inside(c)}</em>
           <i class="cb-keys" aria-hidden="true"><For each={PLACES.filter((q) => !c.no[q])}>{(q) => <kbd data-place={q} class={{ at: at() === q }}>{q}</kbd>}</For></i></button>;
@@ -240,9 +324,9 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
       <div class="ch-legend"><For each={key().names}>{([n, tone]) => <span><i class={tone} />{n}</span>}</For><Slot of="group" /><em>{key().more.join(", ")}</em></div>
       <div class="cb-stage" ref={(el) => { stage = el; }}>
         <Plot its={shown()} label={chart.head} drawn={(q) => { const mid = q.mid ?? q.rects.plot.x + q.rects.plot.w / 2, y = q.rects.plot.y + q.rects.plot.h / 2, old = untrack(spot); if (mid !== old.x || y !== old.y) { setSpot({ x: mid, y }); flush(); } slide(true); }} />
-        <div class="cb-zones"><For each={["group", "y", "x"] as const}>{(q) => <button type="button" class={["cb-zone", q, { aim: aimed() === q }]} style={box(q)} aria-label={`Choose a column for ${q}`} onClick={() => aim(q)}>
-          <Show when={q === "group"}><svg aria-hidden="true"><path d={areas().d} /></svg></Show><span><b>{q}</b> {TAKES[q]}</span></button>}</For>
-          <div class="cb-start" style={{ left: areas().yw + areas().gap + "px", height: areas().high - areas().up + "px" }}><p>Click a column, or start with one of these</p><div><For each={ideas(all())}>{(one) =>
+        <div class="cb-zones"><For each={["group", "y", "x"] as const}>{(q) => <button type="button" class={["cb-zone", q, { aim: aimed() === q, hot: onto() === q, no: words(q).no }]} style={box(q)} aria-label={`Choose a column for ${q}`} onClick={() => aim(q)}>
+          <Show when={q === "group"} fallback={<span class="cb-say"><Words of={q} /></span>}><svg aria-hidden="true"><path d={areas().d} /></svg></Show></button>}</For>
+          <div class="cb-start" style={{ left: areas().yw + areas().gap - EDGE + "px", height: areas().high - areas().up + "px" }}><p>Click a column, or drag it onto a place</p><div><For each={ideas(all())}>{(one) =>
             <button type="button" class="cb-idea" onClick={() => { commit({ ...s(), at: one.at, kind: one.kind, per: "", course: false }); root?.focus(); }}><FileIcon name={one.kind} /><span>{one.says}</span></button>}</For></div></div></div>
         <Slot of="y" /><Slot of="x" />
       </div>

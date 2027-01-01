@@ -42,6 +42,19 @@ export function put(s: State, all: readonly Column[], name: string, p: Place): S
   if (from && from !== p) { if (was && !all.find((c) => c.name === was)?.no[from]) at[from] = was; else delete at[from]; }
   return inPlaces({ ...s, at }, s);
 }
+/** Where a column let go over p goes. The plot belongs to group: what group can't take goes to the free place that can. */
+export function route(s: State, c: Column, p: Place): Place {
+  const to = p === "group" && c.no.group && !held(s, c.name) ? first(s, c) : undefined;
+  return to && !s.at[to] ? to : p;
+}
+/** What would happen on that place, or why nothing can. */
+export function says(s: State, all: readonly Column[], c: Column, p: Place): { no: boolean; what: string; more: string } {
+  const no = c.no[p], was = s.at[p], from = held(s, c.name);
+  if (no) return { no: true, what: no, more: "" };
+  if (was === c.name) return { no: false, what: `${was} stays`, more: "" };
+  const what = { y: `${c.name} as y`, x: `${c.name} along x`, group: `group by ${c.name}` }[p], swaps = from && was && !all.find((o) => o.name === was)?.no[from];
+  return { no: false, what, more: was ? `${swaps ? "swaps with" : "in place of"} ${was}` : "" };
+}
 export function off(s: State, p: Place): State { const at = { ...s.at }; delete at[p]; return inPlaces({ ...s, at }, s); }
 /** In one order, so that the same places are the same state. */
 const inPlaces = (s: State, was: State): State => ({ ...s, course: s.course && Boolean(s.at.x) && s.at.x === was.at.x, at: Object.fromEntries(PLACES.flatMap((p) => (s.at[p] ? [[p, s.at[p]]] : []))) });

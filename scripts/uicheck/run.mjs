@@ -27,7 +27,7 @@
 //   {"reload": true}            reload the page and wait for it to reconnect
 //   {"host": {...}}             deliver a message to the page as if mentat sent it
 //   {"key": "ArrowUp"}          a real key press on the focused element (ArrowUp, ArrowDown, Enter; "shift" or "ctrl": true holds it, "code": the key's place)
-//   {"mouse": "#sel"}           a real mouse click; "times": 2 double-clicks, "to": "#b" drags there
+//   {"mouse": "#sel"}           a real mouse click; "times": 2 double-clicks, "to": "#b" drags there, "hold" and "held" do it in parts (mouse.mjs)
 //   {"type": ["#sel", "text"]}  set an input's value (then use click/press to submit)
 // Recipe "width": 900 makes the panel that wide (a maximized sidebar); the default is a 300 px sidebar.
 // Recipe "widths": [300, 640] runs it at each of these widths, unless --width says otherwise.
@@ -488,7 +488,7 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
       else if ("click" in step) await evaluate(`${QS}(${JSON.stringify(step.click)}).click(); window.__mTip && window.__mTip.hide()`);
       else if ("mouse" in step) {
         const [from, to] = await evaluate(`${JSON.stringify([step.mouse, step.to || step.mouse])}.map((q) => { const r = ${QS}(q)?.getBoundingClientRect(); return r && { left: r.left, top: r.top, width: r.width, height: r.height }; })`);
-        if (!from || !to) failures.push(`${label}: nothing matches`); else await mouseStep(cdp, from, step.to ? to : from, step.times);
+        if (!from || !to) failures.push(`${label}: nothing matches`); else await mouseStep(cdp, from, step.to ? to : from, step);
       }
       else if ("hover" in step) {
         // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.

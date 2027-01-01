@@ -22,17 +22,17 @@ body.cb-on .fv-big { display: none !important; }
 .cb-find input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: var(--m-text) var(--vscode-font-family); }
 .cb-find input::placeholder { color: var(--dim); opacity: 1; }
 .cb-list { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden auto; }
-#fileView .cb-col { position: relative; display: flex; align-items: center; gap: 10px; flex: none; height: var(--m-row); padding: 0 8px; border-radius: var(--m-r); background: none; color: var(--ink); font-size: var(--m-text); text-align: left; transition: background 0.12s, opacity 0.16s; }
-#fileView .cb-col:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+#fileView .cb-col { position: relative; display: flex; align-items: center; gap: 10px; flex: none; height: var(--m-row); padding: 0 8px; border-radius: var(--m-r); background: none; color: var(--ink); font-size: var(--m-text); text-align: left; cursor: grab; touch-action: pan-y; transition: background 0.12s, opacity 0.16s; }
+#fileView .cb-col:is(:hover, :focus-visible, .on) { background: color-mix(in srgb, var(--ink) 10%, transparent); }
 #fileView .cb-col.cant { opacity: 0.35; }
 #fileView .cb-col:focus-visible { outline-offset: -1px; }
 .cb-col svg { color: var(--dim); }
 .cb-col > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cb-col em { flex: 0 1 auto; margin: 0 0 0 auto; font-style: normal; font-size: var(--m-text-s); text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 0.12s; }
 .cb-col.used em { font-weight: 600; color: var(--ink); }
-.cb-col:is(:hover, :focus-visible) em { opacity: 0; }
+body:not(.cb-carry) .cb-col:is(:hover, :focus-visible) em { opacity: 0; }
 .cb-keys { position: absolute; right: 6px; display: flex; gap: 2px; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
-.cb-col:is(:hover, :focus-visible) .cb-keys { opacity: 1; pointer-events: auto; }
+body:not(.cb-carry) .cb-col:is(:hover, :focus-visible) .cb-keys { opacity: 1; pointer-events: auto; }
 .cb-keys kbd { box-sizing: border-box; min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--m-r-s); background: color-mix(in srgb, var(--ink) 14%, var(--back)); font: var(--m-text-s)/22px var(--vscode-font-family); text-align: center; transition: background 0.12s; }
 .cb-keys kbd:hover { background: color-mix(in srgb, var(--ink) 26%, var(--back)); }
 .cb-keys kbd.at { background: var(--ink); color: var(--back); }
@@ -56,6 +56,7 @@ body.cb-on .fv-big { display: none !important; }
 .cb-slot.y { left: 12px; transform: translate(-50%, -50%) rotate(-90deg); }
 #fileView .cb-chip { display: inline-flex; align-items: center; gap: 8px; height: 28px; box-sizing: border-box; padding: 0 4px 0 9px; border-radius: var(--m-r); background: color-mix(in srgb, var(--ink) 9%, var(--back)); color: var(--ink); font-size: var(--m-text); white-space: nowrap;
   transition: opacity 0.16s, visibility 0.16s, background 0.12s, border-color 0.12s; }
+#fileView .cb-chip.held { cursor: grab; touch-action: none; user-select: none; }
 #fileView .cb-chip.held:not(.gone) { transition: background 0.12s; }
 .cb-chip > svg { flex: none; width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); color: var(--dim); }
 .cb-chip > span { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
@@ -75,23 +76,30 @@ body.cb-on .fv-big { display: none !important; }
 #fileView .cb-pop button[aria-checked="true"] { background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); }
 .cb-line { flex: none; height: 20px; margin: 8px 0 0; font-size: var(--m-text-s); line-height: 20px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* No column yet: the same places, large. */
+/* No column yet, or one is carried: the same places, large. */
 .cb-zones { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.14s, visibility 0.14s; }
-.cb.empty .cb-zones { opacity: 1; visibility: visible; }
+.cb:is(.empty, .dragging) .cb-zones { opacity: 1; visibility: visible; }
 .cb.empty .ch-plot { opacity: 0; }
 #fileView .cb-zone { position: absolute; display: grid; place-items: center; box-sizing: border-box; padding: 8px; border: 1px dashed var(--dash); border-radius: 12px; /* odd: an area, no button's size */ background: color-mix(in srgb, var(--ink) 3%, transparent); color: var(--dim); font-size: var(--m-text); transition: background 0.12s, border-color 0.12s; }
-.cb-zone b { font-size: 16px; font-weight: 600; color: var(--ink); }
-#fileView .cb-zone.y b { display: block; }
+.cb-say { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 8px; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.cb-word { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; width: 0; height: 28px; color: var(--dim); font-size: var(--m-text); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.14s, visibility 0.14s; }
+.cb:is(.empty, .dragging) .cb-word { opacity: 1; visibility: visible; }
+:is(.cb-say, .cb-word) svg { flex: none; width: var(--m-icon); height: var(--m-icon); }
+.cb-say :is(b, span) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.cb-word :is(b, span) { flex: none; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+:is(.cb-say, .cb-word) b { font-weight: 600; color: var(--ink); transition: color 0.12s; }
+.cb.empty :is(.cb-say, .cb-word) b { font-size: 16px; }
+.cb.empty .cb-zone.y .cb-say { flex-direction: column; }
 #fileView .cb-zone:not(.group):is(:hover, .aim) { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 #fileView .cb-zone.aim { border-style: solid; }
-#fileView .cb-zone.group { place-items: start; padding: 5px 12px; border: 0; background: none; pointer-events: none; }
+#fileView .cb-zone.group { border: 0; background: none; pointer-events: none; }
 #fileView .cb-zone.group svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.cb-zone.group > span { position: relative; pointer-events: none; }
 .cb-zone.group path { fill: transparent; stroke: var(--dash); stroke-width: 1; stroke-dasharray: 3 3; transition: fill 0.12s, stroke 0.12s; }
 .cb.empty .cb-zone.group path { pointer-events: auto; }
 .cb-zone.group:is(:hover, .aim) path { fill: color-mix(in srgb, var(--ink) 4%, transparent); stroke: var(--ink); }
 .cb-zone.group.aim path { stroke-dasharray: none; }
-.cb-start { position: absolute; top: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; pointer-events: none; }
+.cb-start { position: absolute; top: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.14s, visibility 0.14s; }
+.cb.empty .cb-start { opacity: 1; visibility: visible; }
 .cb-start p { margin: 0; font-size: 15px; }
 .cb-start > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 0 16px; }
 #fileView .cb-idea { display: inline-flex; align-items: center; gap: 8px; height: var(--m-row); padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--m-r); background: color-mix(in srgb, var(--ink) 6%, var(--back)); color: var(--ink); font-size: var(--m-text); transition: background 0.12s; }
@@ -99,8 +107,29 @@ body.cb-on .fv-big { display: none !important; }
 #fileView .cb-idea:hover { background: color-mix(in srgb, var(--ink) 13%, var(--back)); }
 .cb-idea svg { width: var(--m-icon); height: var(--m-icon); }
 
-/* A column on its way to its place. */
-.cb-ghost { position: fixed; left: 0; top: 0; z-index: 99; box-sizing: border-box; height: 28px; padding: 0 12px; border-radius: var(--m-r); background: var(--vscode-editorWidget-background); color: var(--vscode-foreground); font: var(--m-text)/28px var(--vscode-font-family); white-space: nowrap; pointer-events: none; }
+/* One is carried: what a place would do, over the chart that it would make. */
+#fileView .cb.dragging .cb-slot > .cb-chip { opacity: 0; visibility: hidden; transition: opacity 0.14s, visibility 0.14s; }
+.cb.back .ch-plot { opacity: 0.22; }
+.cb.dragging .ch-legend em { opacity: 0; }
+.cb.dragging .cb-zone .cb-say { padding: 6px 12px; border-radius: var(--m-r); background: color-mix(in srgb, var(--back) 88%, transparent); }
+#fileView .cb.dragging .cb-zone { background: none; }
+#fileView .cb.dragging .cb-zone.x { align-items: end; padding: 3px; }
+#fileView .cb.dragging .cb-zone.hot:not(.group) { border: 1px solid var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: inset 0 0 0 1px var(--ink); }
+#fileView .cb.dragging .cb-zone.no:not(.group) { border-color: color-mix(in srgb, var(--ink) 14%, transparent); }
+#fileView .cb.dragging .cb-zone.no.hot:not(.group) { border: 1px dashed var(--m-warn); background: none; box-shadow: none; }
+.cb.dragging .cb-zone.group path { fill: transparent; }
+.cb.dragging .cb-zone.group.hot path { fill: color-mix(in srgb, var(--ink) 8%, transparent); stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
+.cb.dragging .cb-zone.group.no path { stroke: color-mix(in srgb, var(--ink) 14%, transparent); }
+.cb.dragging .cb-zone.group.no.hot path { fill: transparent; stroke: var(--m-warn); stroke-width: 1; stroke-dasharray: 3 3; }
+:is(.cb-zone, .cb-word).no b { font-weight: 400; color: var(--dim); }
+:is(.cb-zone, .cb-word).no.hot b { color: var(--ink); }
+.cb-word.no.hot svg, .cb-zone.no.hot .cb-say svg { color: var(--m-warn); }
+body.cb-carry, body.cb-carry * { cursor: grabbing !important; user-select: none; }
+
+/* A column on its way to its place, or under the pointer. */
+.cb-ghost { position: fixed; left: 0; top: 0; z-index: 99; display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; height: 28px; padding: 0 12px 0 9px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 40%, transparent); border-radius: var(--m-r); box-shadow: 0 8px 24px var(--m-shadow); background: var(--vscode-editorWidget-background); color: var(--vscode-foreground); font: var(--m-text)/26px var(--vscode-font-family); white-space: nowrap; pointer-events: none; }
+.cb-ghost svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); color: var(--dim); }
+.cb-ghost.flying { border-color: transparent; box-shadow: none; transition: border-color 0.2s, box-shadow 0.2s; }
 
 @media (max-width: 1279px) { body.cb-on { --col-x: 0px !important; } body.cb-on > #leftRoot { visibility: hidden; } .cb-side { width: 232px; padding: 12px 8px; } }
 @media (max-width: 719px) {
