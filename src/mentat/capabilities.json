@@ -377,7 +377,9 @@
     "chart --demo"
    ],
    "ui": [
-    "event:chart_open"
+    "event:chart_open",
+    "event:chart_file",
+    "event:chart_build"
    ]
   },
   {

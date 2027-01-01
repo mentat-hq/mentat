@@ -12,7 +12,7 @@ MOST = 2000
 
 
 def of(d: dict, table: data.Table, across: list[float], marks: list[float], names: list[str], ask: Callable, only: bool = False) -> dict:
-    """Those between the ends of both axes: [x, y, the number of its group in `names`], how many there are, and how many lie left or right of them.
+    """Those between the ends of both axes: [x, y, the number of its group in `names`, its row in the file], how many there are, and how many lie left or right of them.
     A time counts in seconds. Without a group in d all belong to the first. A group that isn't in `names` is left out with `only`, else it counts as one more."""
     x = "epoch(CAST({x} AS TIMESTAMP))" if table.columns[d["x"]].kind == "time" else "{x}"
     (left, right), (low, high) = (across[0], across[-1]), (marks[0], marks[-1])
@@ -21,7 +21,7 @@ def of(d: dict, table: data.Table, across: list[float], marks: list[float], name
     inside = f"(SELECT * FROM {source} WHERE x BETWEEN {left!r} AND {right!r})"
     many, aside = ask(f"SELECT count(*) FILTER (x BETWEEN {left!r} AND {right!r}) n, count(*) FILTER (x NOT BETWEEN {left!r} AND {right!r}) aside FROM {source}")[0][0].values()
     if many <= MOST:
-        rows = ask(f"SELECT g, x, y FROM {inside} ORDER BY hash(i), i")[0]
+        rows = ask(f"SELECT i, g, x, y FROM {inside} ORDER BY hash(i), i")[0]
     else:
         square = lambda c, a, b, n: f"least({n - 1}, floor(({c} - {a!r}) * {n / ((b - a) or 1)!r}))"
         rows = ask(f"""SELECT DISTINCT ON (i) i, g, x, y FROM (SELECT i, g, x, y FROM {inside} WHERE hash(i) % {many} < {MOST} UNION ALL
@@ -29,4 +29,4 @@ def of(d: dict, table: data.Table, across: list[float], marks: list[float], name
     at = {g: i for i, g in enumerate(names)} if d.get("group") else {"": 0}
     places = lambda a, b: max(0, 7 - math.floor(math.log10((b - a) or 1)))  # finer than a screen shows, since the page also says the numbers
     px, py = places(left, right), places(low, high)
-    return {"points": [[round(r["x"], px), round(r["y"], py), at.get(r["g"], len(names))] for r in rows], "of": many, "aside": aside}
+    return {"points": [[round(r["x"], px), round(r["y"], py), at.get(r["g"], len(names)), r["i"]] for r in rows], "of": many, "aside": aside}
