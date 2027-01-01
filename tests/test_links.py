@@ -6,10 +6,11 @@ import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from mentat import agent, approvals, checks, facts, links, modes, projects, secretscan
+from mentat import access, agent, approvals, checks, facts, links, modes, projects, secretscan, sietch
 from test_projects import _agent, _git, _repo
 
 
@@ -189,3 +190,22 @@ def test_hands_off_refuses_the_folder_of_links_and_names_the_projects(linked: Pa
     assert mode == "edit" and not zones and "etl, frontend" in refused[0]
     modes.Switch(a).command("/mode hands-off etl frontend")
     assert a.ws.ui.hands_off == [tmp_path / "work" / "etl", tmp_path / "play" / "frontend"]
+
+
+def test_links_in_a_circle_lead_nowhere_on_every_python(tmp_path: Path):
+    """Python 3.13 and later resolve them to a path. Checks that go by where a path leads would take it for a place."""
+    proj, home = tmp_path / "proj", tmp_path / "home"
+    proj.mkdir(), home.mkdir()
+    (proj / "loop").symlink_to("loop"), (proj / "a").symlink_to("b"), (proj / "b").symlink_to("a"), (proj / "gone").symlink_to("nowhere")
+    (home / "L").symlink_to(proj / "back"), (proj / "back").symlink_to(home / "L")
+    for name in ("loop", "a", "loop/x"):
+        with pytest.raises(RuntimeError):
+            links.real(proj / name)
+    assert links.real(proj / "gone") == proj / "nowhere"  # not there yet is no circle
+    acc = access.Access(proj, home=home)
+    ui = SimpleNamespace(access=acc, hands_off=[proj], edit_held=False)
+    assert approvals.in_hands_off(ui, "new.txt") and not approvals.in_hands_off(ui, "loop/x")
+    assert acc._path_ok("./new.txt") and not acc._path_ok("./loop/x")
+    assert approvals._names_other_folder(acc, "cat ../proj/loop") and not approvals._names_other_folder(acc, "cat ../proj/new.txt")
+    assert sietch._plainly(str(home / "L"), proj) == [] and sietch._plainly(str(home / "x"), proj) == [home / "x"]
+    assert list(approvals._folders_after_cd(ui, "cd loop && ls", proj)[("ls",)]) == [proj]

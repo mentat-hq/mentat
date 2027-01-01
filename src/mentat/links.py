@@ -5,10 +5,23 @@ and frontend -> /work/frontend. File tools name files through the links (etl/mai
 folder holds. What the system enforces (the write sandbox, git) goes by the real folders."""
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 from collections import Counter
 from pathlib import Path
+
+
+def real(p: Path) -> Path:
+    """p.resolve(), and RuntimeError for links in a circle. Since Python 3.13 resolve() itself returns a path for them, which
+    a check would take for a place."""
+    out = p.resolve()
+    try:
+        out.stat()
+    except OSError as e:
+        if e.errno == errno.ELOOP:
+            raise RuntimeError(f"links in a circle: {p}") from None
+    return out
 
 
 def home() -> Path:

@@ -412,8 +412,8 @@ class Access:
         try:
             if not val or not ("/" in val or val.startswith(("~", ".")) or (self.root / val).exists()):
                 return True
-            p = (self.root / Path(val).expanduser()).resolve()
-        except (OSError, RuntimeError, ValueError):
+            p = links.real(self.root / Path(val).expanduser())
+        except (OSError, RuntimeError, ValueError):  # links in a circle
             return False
         if self.is_secret(p) or is_env_file(p):
             return False

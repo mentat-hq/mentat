@@ -635,8 +635,8 @@ def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
     acc = getattr(ui, "access", None)
     root = acc.root if acc is not None else Path.cwd()
     try:
-        p = (root / Path(str(path)).expanduser()).resolve()
-    except (OSError, RuntimeError, ValueError):  # ValueError: a NUL in it
+        p = links.real(root / Path(str(path)).expanduser())
+    except (OSError, RuntimeError, ValueError):  # links in a circle. ValueError: a NUL in it
         return False
     from . import sietch
     home = acc.home if acc is not None else Path.home().resolve()
@@ -933,7 +933,7 @@ def _folders_after_cd(ui, command: str, here: Path) -> dict[tuple, dict[Path, No
             elif plain[:1] == ["cd"] and len(plain) == 2:
                 try:
                     to = _fill_text(ui, plain[1])
-                    here = start if re.search(r"[$`*?\[]|^-", to) else (here / os.path.expanduser(to)).resolve()
+                    here = start if re.search(r"[$`*?\[]|^-", to) else links.real(here / os.path.expanduser(to))
                 except (OSError, RuntimeError, ValueError):  # links in a circle
                     here = start
             words, plain = [], []
@@ -1615,7 +1615,7 @@ def _names_other_folder(acc, part: str) -> bool:
     for w in re.findall(r"[^\s'\"(),=]+", part):
         if w.startswith(("/", "~", "..")) and w.strip("/") and w != "/dev/null":
             try:
-                p = (acc.root / Path(w).expanduser()).resolve()
+                p = links.real(acc.root / Path(w).expanduser())
             except (OSError, RuntimeError, ValueError):  # links in a circle
                 return True
             if p.exists() and not any(p.is_relative_to(f) for f in (acc.root, *acc.folders)):
