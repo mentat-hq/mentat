@@ -69,6 +69,27 @@ def test_where_the_database_is(place, source, database):
     assert bool(found.open) == (not database)  # then a person is asked
 
 
+NEW_QUERY = 'New SQL Query( Version( 130 ), Connection( "ODBC:{}" ), QueryName( "Lots" ), {} )'
+
+
+@pytest.mark.parametrize("run", [" << Run Foreground", " << Run Foreground()", " << Run", "; dt << Run Background"])
+def test_jmps_own_query_window_with_its_sql(run):
+    found = read("dt = " + NEW_QUERY.format("DRIVER=SQL Server;SERVER=FAB-SQL01;DATABASE=Fab;UID=me;PWD=brass-otter-52;", 'CustomSQL( "SELECT a FROM t" )') + run + ";")
+    assert found.tables["lots"]["from"] == {"database": "sqlserver/fab-sql01/fab", "sql": ["SELECT a FROM t"]} and not found.unread and not found.open
+    assert found.sign_in == {"lots": {"name": "me"}} and "otter" not in repr(found)
+
+
+def test_an_odbc_source_of_jmps_query_window_is_named():
+    assert read(NEW_QUERY.format("DSN=Fab;UID=me;", 'CustomSQL( "SELECT a FROM t" )') + ";").sources == {"lots": {"dsn": "Fab"}}
+
+
+@pytest.mark.parametrize(("asked", "why"), [
+    ('Select( Column( "a", "t1" ) ), From( Table( "t", Alias( "t1" ) ) )', "JMP's own parts"), ('CustomSQL( "SELECT a FROM t" ), PostQueryScript( "x" )', "an option")])
+def test_a_query_window_that_cant_be_followed_is_listed(asked, why):
+    found = read("dt = " + NEW_QUERY.format("DSN=Fab;", asked) + " << Run Foreground;")
+    assert not found.tables and why in found.unread[0]["why"]
+
+
 @pytest.mark.parametrize(("script", "query"), [
     ('q = "SELECT a FROM t WHERE d > \'{}\'"; Substitute Into( q, "{}", Format( Today() - 30*24*3600, "yyyy-mm-dd" ) );', "SELECT a FROM t WHERE d > {since}"),
     ('days = 7; q = Substitute( "SELECT a FROM t WHERE d > \'D\'", "D", Format( Today() - In Days( days ), "yyyy-mm-dd" ) );', "SELECT a FROM t WHERE d > {since}"),
