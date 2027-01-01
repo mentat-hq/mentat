@@ -5,7 +5,7 @@ description = "Local AI coding agent for the browser and the terminal, on Linux 
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
-requires-python = ">=3.11"
+requires-python = ">=3.14.5"
 dependencies = [
     "prompt-toolkit>=3.0.53",
 ]

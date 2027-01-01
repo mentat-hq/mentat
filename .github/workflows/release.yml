@@ -3,7 +3,7 @@ run-name: Release${{ !inputs.publish && ', tests only' || '' }}  # release-start
 
 # Monday, Wednesday and Friday release-start.yml starts this by itself: it publishes the newest commit on main if there are new release
 # notes, every check passes and no open issue has the label hold-release. This is the only way a release goes out. A release is the wheel, the offline
-# bundle, install.ps1, install.sh, news.json and their SHA256SUMS. mentat's page is in the wheel. Those installers install
+# bundle and the Python for it, install.ps1, install.sh, news.json and their SHA256SUMS. mentat's page is in the wheel. Those installers install
 # exactly that wheel: its URL and SHA256 are filled in here.
 # First it is a prerelease, which nobody is offered. Installed from its real address it becomes the latest one, and if
 # an update to it then fails, `back` makes the one before the latest again and holds back the next ones.
@@ -158,7 +158,7 @@ jobs:
             done
           done
           cp src/mentat/news.json dist/ || echo "{}" >dist/news.json  # for the mentats that aren't updated yet (updates.py `coming`)
-          cd dist && sha256sum mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh news.json | tee SHA256SUMS
+          cd dist && sha256sum mentat-*.whl mentat-offline.tar.gz mentat-python-x86_64.tar.gz install.ps1 install.sh news.json | tee SHA256SUMS
           echo "sums=$(sha256sum <SHA256SUMS | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - name: The offline bundle installs with an empty cache and no network
         run: scripts/check_offline_bundle.sh
@@ -168,6 +168,7 @@ jobs:
           path: |
             dist/mentat-*.whl
             dist/mentat-offline.tar.gz
+            dist/mentat-python-x86_64.tar.gz
             dist/install.ps1
             dist/install.sh
             dist/news.json
@@ -272,8 +273,8 @@ jobs:
           stop() { echo "::error::$1"; exit 1; }
           printf '%s  %s\n' "$SUMS" dist/SHA256SUMS "$NOTES" notes.md | sha256sum --strict -c
           cd dist
-          files=(mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh news.json SHA256SUMS)
-          [ "$(ls -A | wc -l)" = 6 ] && [ "${#files[@]}" = 6 ] || { ls -A; stop "expected six files"; }
+          files=(mentat-*.whl mentat-offline.tar.gz mentat-python-x86_64.tar.gz install.ps1 install.sh news.json SHA256SUMS)
+          [ "$(ls -A | wc -l)" = 7 ] && [ "${#files[@]}" = 7 ] || { ls -A; stop "expected seven files"; }
           sha256sum --strict -c SHA256SUMS
           before=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
           [ "$before" != "$TAG" ] && [ "$(printf '%s\n' "$before" "$TAG" | sort -V | tail -n 1)" = "$TAG" ] || stop "$TAG isn't newer than $before"

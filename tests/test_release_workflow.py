@@ -60,8 +60,8 @@ def test_what_is_published_is_what_was_built_and_tagged():
 def test_the_words_go_out_beside_the_wheel_and_are_checked():
     """A mentat that isn't updated yet shows them (updates.py `coming`), so no release may miss the file."""
     assert 'cp src/mentat/news.json dist/ || echo "{}" >dist/news.json' in JOBS["build"]
-    assert re.search(r"sha256sum mentat-\*\.whl .* news\.json \| tee SHA256SUMS", JOBS["build"]) and "            dist/news.json\n" in JOBS["build"]
-    assert re.search(r"files=\(.* news\.json SHA256SUMS\)\n.* = 6 \] && \[ \"\$\{#files\[@\]\}\" = 6 \]", JOBS["publish"])
+    assert re.search(r"sha256sum mentat-\*\.whl .* mentat-python-x86_64\.tar\.gz .* news\.json \| tee SHA256SUMS", JOBS["build"]) and "            dist/news.json\n" in JOBS["build"]
+    assert re.search(r"files=\(.* news\.json SHA256SUMS\)\n.* = 7 \] && \[ \"\$\{#files\[@\]\}\" = 7 \]", JOBS["publish"])
 
 
 def test_nothing_runs_when_nothing_is_due():
@@ -315,7 +315,7 @@ def test_the_way_back_never_goes_past_a_newer_release(tmp_path):
 def publish(tmp_path: Path, state: dict, **env: str) -> tuple[int, dict, str]:
     work = tmp_path / "work"
     (work / "dist").mkdir(parents=True)
-    for name in ("mentat-0.2.10-py3-none-any.whl", "mentat-offline.tar.gz", "install.ps1", "install.sh", "news.json"):
+    for name in ("mentat-0.2.10-py3-none-any.whl", "mentat-offline.tar.gz", "mentat-python-x86_64.tar.gz", "install.ps1", "install.sh", "news.json"):
         (work / "dist" / name).write_text(name)
     (work / "notes.md").write_text("notes")
     total = lambda *files, cwd: subprocess.run(["sha256sum", *files], cwd=cwd, capture_output=True, text=True, check=True).stdout

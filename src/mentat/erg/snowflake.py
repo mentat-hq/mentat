@@ -15,7 +15,7 @@ The driver is a few pinned packages, each checked against its sha256 in snowflak
 They are fetched with uv the first time somebody asks Snowflake, about 85 MB (250 MB on disk), into ~/.local/share/mentat/engine/snowflake/, apart from
 mentat's own packages. A computer without internet gets that folder copied over.
 To move to newer ones, write the lines `snowflake-connector-python` and `pyarrow` into a file and run
-`uv pip compile FILE --universal --python-version 3.11 --generate-hashes --no-header --no-annotate -o src/mentat/erg/snowflake.lock`, then the tests."""
+`uv pip compile FILE --universal --python-version 3.14 --generate-hashes --no-header --no-annotate -o src/mentat/erg/snowflake.lock`, then the tests."""
 from __future__ import annotations
 
 import atexit

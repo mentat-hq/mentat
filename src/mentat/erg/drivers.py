@@ -3,7 +3,7 @@
 They are fetched with uv the first time somebody asks that database, into ~/.local/share/mentat/engine/NAME/, apart from mentat's own packages, and only a
 program of its own loads them. A computer without internet gets that folder copied over.
 To move to newer ones, write the lines `NAME==VERSION` of the lock into a file and run
-`uv pip compile FILE --no-deps --universal --python-version 3.11 --generate-hashes --no-header --no-annotate -o src/mentat/erg/sqlserver.lock`, then the tests.
+`uv pip compile FILE --no-deps --universal --python-version 3.14 --generate-hashes --no-header --no-annotate -o src/mentat/erg/sqlserver.lock`, then the tests.
 snowflake.py still has its own copy of this, and comes here next."""
 from __future__ import annotations
 
