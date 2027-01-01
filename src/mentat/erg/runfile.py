@@ -1,5 +1,5 @@
 """`mentat run FILE.mentat` in the terminal: a mentat file's charts, with what its inputs are this time and who signs in to its database.
-Without a file, or with a folder, it lists the analyses there.
+Without a file, or with a folder, it lists the analyses there. `--last` shows the newest run again, from its record (record.py).
 
 Who signs in stands in databases.json beside the copies of the data, one entry for each database, once it worked: the user, the role and so on, where
 the key file is, and what the person accepted about a SQL Server. Never a password, and never in the mentat file. Until then nobody is signed in to a server
@@ -8,6 +8,7 @@ whatever address it is given."""
 from __future__ import annotations
 
 import contextlib
+import datetime
 import getpass
 import hashlib
 import json
@@ -21,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import asdict, fields, replace
 from pathlib import Path
 
-from . import analysis, data, duck, fetched, keep, run, snowflake, sqlfetch, sqlserver, sqltls, winsql
+from . import analysis, data, duck, fetched, keep, record, run, snowflake, sqlfetch, sqlserver, sqltls, winsql
 from .address import SNOWFLAKE, SQLSERVER, Address
 from .readonly import ReadError
 from .winsql import clean
@@ -47,15 +48,28 @@ def _file() -> Path:
     return data.folder().parent / "databases.json"
 
 
+def _since() -> dict[str, str]:
+    """When somebody last signed in on a page, for each _who(). Not in databases.json: an older mentat drops an entry there that has a key it doesn't know."""
+    try:
+        found = json.loads(_file().with_name("signins.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
 def _keep(name: str, login: fetched.Login) -> None:
-    new = _file().with_name(f".databases.{secrets.token_hex(4)}")
     every = _kept() | {name: {k: v for k, v in asdict(login).items() if k in KEPT[name.partition("/")[0]] and v}}
     if every == _kept():
         return
+    _save(_file(), every)
+
+
+def _save(to: Path, every: dict) -> None:
+    new = to.with_name(f".{to.stem}.{secrets.token_hex(4)}")
     try:
         with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
             json.dump(every, f, indent=1)
-        os.replace(new, _file())
+        os.replace(new, to)
     finally:
         new.unlink(missing_ok=True)
 
@@ -84,6 +98,8 @@ class SignIns:
         self.phrases = [(name, phrase) for name in keep.PHRASES if (phrase := os.environ.pop(name, ""))]  # no program that mentat starts gets it
         self.typed: dict[str, tuple[str, str]] = {}  # for a key file: its password, and the name for it in the store
         self.asks: dict[str, list[str]] = {}
+        self.read: dict[str, dict] = {}  # for the record: who signs in to each database, and how
+        self.now = self.paged = ""  # the database that is asked, and the one whose page was opened
         for n, t in f["tables"].items():
             if "database" in t["from"]:
                 self.asks.setdefault(t["from"]["database"], []).append("\n".join([f"  {n}:", *(f"  | {clean(line)}" for line in t["from"]["sql"])]))
@@ -103,10 +119,16 @@ class SignIns:
         return f"{clean(str(self.path))} asks {name} this:\n\n" + "\n\n".join(self.asks[name])
 
     def sign_in(self, address: Address) -> fetched.Login:
+        self.now = address.name
         if why := self.no.get(address.name):
             raise why
         if address.name not in self.used:
-            self.used[address.name] = self._snowflake(address) if address.kind == SNOWFLAKE else self._sqlserver(address)
+            try:
+                login = self.used[address.name] = self._snowflake(address) if address.kind == SNOWFLAKE else self._sqlserver(address)
+            except Unknown:
+                self.read[address.name] = {"waits": True}
+                raise
+            self.read[address.name] = _told(address, login)
         return self.used[address.name]
 
     def _snowflake(self, address: Address) -> snowflake.Login:
@@ -120,6 +142,7 @@ class SignIns:
         login = replace(snowflake.Login(""), **(before if given.get("user", before.get("user")) == before.get("user") else {}) | given)
         if address.name not in kept:
             self.say(f"Signing in to {address.name} as {login.user}")
+        self.read[address.name] = _told(address, login)  # also if its key file can't be opened
         if login.key_file:
             login = self._opened(login)
         return login
@@ -143,7 +166,7 @@ class SignIns:
             phrase = getpass.getpass(f"Password of {login.key_file}: ")
             self.typed[login.key_file] = phrase, _key_secret(key)
         else:
-            raise ReadError(f"The key file {login.key_file} has a password, and mentat has none for it. Run this in a terminal, where you can type it, or set the variable {keep.PHRASES[0]} for a job that has none.")
+            raise sqlfetch.NoPassword(f"The key file {login.key_file} has a password, and mentat has none for it. Run this in a terminal, where you can type it, or set the variable {keep.PHRASES[0]} for a job that has none.")
         return replace(login, key_password=phrase)
 
     def _sqlserver(self, address: Address) -> sqlfetch.Login:
@@ -194,8 +217,17 @@ class SignIns:
         self.used[address.name] = login
         return login
 
+    def connected(self, address: Address, login: snowflake.Login) -> None:
+        """Before the query, which may fail: the sign-in on the page counts all the same."""
+        if self.paged == address.name:
+            self.paged = ""
+            with contextlib.suppress(OSError):
+                _save(_file().with_name("signins.json"), _since() | {_who(address, login): record.now().astimezone().isoformat(timespec="seconds")})
+        self.read[address.name] = _told(address, login) | {"connected": True}
+
     def signed(self, address: Address, login: fetched.Login) -> None:
         """It worked, so it is kept."""
+        self.read[address.name] = _told(address, login) | {"connected": True}
         _keep(address.name, login)
         if isinstance(login, snowflake.Login):
             phrase, name = self.typed.pop(login.key_file, ("", ""))
@@ -227,6 +259,18 @@ class SignIns:
             import termios
             termios.tcflush(sys.stdin, termios.TCIFLUSH)
         return sys.stdin.readline().strip()
+
+
+def _who(address: Address, login: snowflake.Login) -> str:
+    return json.dumps([address.name, login.user, login.role, login.company])
+
+
+def _told(address: Address, login: fetched.Login) -> dict:
+    """Who signs in and how, for the record of a run. `since`: when the person did it on a page, which only that kind has."""
+    if address.kind != SNOWFLAKE:
+        return {"sign_in": "database user" if login.user else "Windows", "user": login.user or login.account}
+    who = {"sign_in": "key file" if login.key_file else "company page" if login.company else "page", "user": login.user, "role": login.role}
+    return who if login.key_file else who | {"since": _since().get(_who(address, login), "")}
 
 
 def _secret(address: Address, user: str) -> str:
@@ -281,13 +325,74 @@ def listed(folder: Path) -> int:
     return 0
 
 
+def _shown(title: str, text: str, under: str, picture: str = "") -> None:
+    print(f"{title}\n")
+    if picture:
+        print(f"{picture}\n")
+    print(f"{text}\n\n{under}\n")
+
+
+def _trouble(said: dict[str, list[str]], wrong: dict[str, str]) -> None:
+    """What the steps did to the rows, and what didn't come out."""
+    for n, of in said.items():
+        for s in of:
+            print(clean(f"{n}: {s}"), file=sys.stderr)
+    for why in dict.fromkeys(wrong.values()):
+        print(clean(why), file=sys.stderr)
+
+
+def _when(iso: str) -> str:
+    try:
+        return f"{datetime.datetime.fromisoformat(iso).astimezone():%Y-%m-%d %H:%M}"
+    except ValueError:
+        return "an unknown day"
+
+
+def last(path: Path) -> int:
+    """Shows the newest run of a file again, without running anything. Of several copies of one analysis, this file's own runs count first."""
+    try:
+        f, me = analysis.read(path), str(path.resolve())
+        told = next((r for r in record.runs(f["id"]) if r.get("file") == me), None) or next(record.runs(f["id"]), None)
+        good = next((r for r in record.runs(f["id"]) if r.get("file") == told.get("file") and r.get("state") == record.GOOD and not r.get("only")), None) if told and told.get("state") != record.GOOD else None
+    except (analysis.Bad, OSError, record.Newer) as e:
+        print(clean(str(e)), file=sys.stderr)
+        return 2
+    if not told:
+        print(f"{clean(path.name)} hasn't left a record of a run here yet.", file=sys.stderr)
+        return 2
+    lines = [f"Run of {_when(told.get('start', ''))} with mentat {told.get('mentat', '')}: {told.get('state', 'not known')}."]
+    if told.get("file") != me:
+        lines.append(f"It was a run of {told.get('file')}, which has the same id.")
+    if told.get("meaning") != analysis.meaning(f):
+        lines.append("The analysis has been changed since then.")
+    if told.get("only"):
+        lines.append(f"Only these charts were asked for: {', '.join(told['only'])}.")
+    for name, who in told.get("databases", {}).items():
+        since = f", signed in there on {_when(who['since'])}" if who.get("since") else ""
+        lines.append(f"{name}: " + (f"{who['user']}, by {who['sign_in']}{since}." if who.get("user") else "nobody has signed in yet."))
+    lines += [f"The last good run was on {_when(good.get('start', ''))}."] if good else []
+    print("\n".join(map(clean, lines)) + "\n")
+    for c in told.get("charts", {}).values():
+        _shown(*(c.get(k, "") for k in ("title", "text", "under")))
+    if told.get("why"):
+        print("\n".join(map(clean, told["why"].split("\n"))), file=sys.stderr)
+    _trouble({n: t.get("said", []) for n, t in told.get("tables", {}).items()}, told.get("wrong", {}))
+    return 0
+
+
 def command(args) -> int:
-    """0 if all came out, 1 if some didn't, 2 if nothing did."""
+    """0 if all came out, 1 if some didn't, 2 if nothing did. Each run leaves a record (record.py), but not a command that couldn't start one, as with a wrong input."""
+    more = args.inputs or args.chart or args.again or any(getattr(args, k) is not None for k in OPTIONS)
     if (folder := Path(args.file or ".").expanduser()).is_dir():
-        if args.inputs or args.chart or args.again or any(getattr(args, k) is not None for k in OPTIONS):
+        if more or args.last:
             print("Say which file to run. `mentat run` alone lists those of this folder.", file=sys.stderr)
             return 2
         return listed(folder)
+    if args.last:
+        if more:
+            print("--last shows the newest run as it was, so it goes with no other option.", file=sys.stderr)
+            return 2
+        return last(folder)
     line, asks = Line(sys.stderr), sys.stdin.isatty() and sys.stderr.isatty()
     given = {k: v for k in OPTIONS if (v := getattr(args, k)) is not None}
     if given.get("key_file"):
@@ -298,31 +403,43 @@ def command(args) -> int:
         if opened:
             raise ValueError("it was already open once. Run it again to try once more")
         opened.append(url)
+        who.paged = who.now
         line.say("Snowflake wants you to sign in. The page opens in your browser.")
         snowflake.opens(lambda u: line.say(f"No browser opens here. Open this address on this computer:\n{u}"))(url)
+    path, began = Path(args.file), record.now()
     try:
-        path = Path(args.file)
         f = analysis.read(path)
-        who = SignIns(path, f, given, asks, line.say)
-        ways = fetched.Ways(who.sign_in, page if asks else None, line.show, args.again, who.signed, who.accept)
-        out = run.Run(path.absolute().parent, say=line.say, ways=ways).go(f, _inputs(f, args.inputs), args.chart or None, picture=sys.stdout.isatty())
-    except (Unknown, analysis.Bad, duck.DataError, ReadError, OSError) as e:
-        line.show("")
+        inputs, who = _inputs(f, args.inputs), SignIns(path, f, given, asks, line.say)
+    except (analysis.Bad, ReadError, OSError) as e:
         print(e, file=sys.stderr)
         return 2
+    out, why, ran = None, "", True
+    ways = fetched.Ways(who.sign_in, page if asks else None, line.show, args.again, who.signed, who.accept, who.connected)
+    try:
+        out = run.Run(path.absolute().parent, say=line.say, ways=ways).go(f, inputs, args.chart or None, picture=sys.stdout.isatty())
+    except (Unknown, analysis.Bad, duck.DataError, ReadError, OSError) as e:
+        why, ran = str(e), not isinstance(e, analysis.Bad)  # what is wrong with a table comes in `out`
+        line.show("")
+        print(why, file=sys.stderr)
+        return 2
+    except BaseException as e:
+        why = "It was stopped." if isinstance(e, KeyboardInterrupt) else f"mentat broke off: {type(e).__name__}."
+        raise
     finally:
         line.show("")
+        try:
+            if ran:
+                read = {n: d | ({"waits": True} if n in ways.waits else {}) for n, d in who.read.items()}
+                record.write(path, f, began, out=out, why=why, asked=inputs, only=args.chart or (), databases=read, by="mentat" if os.environ.get("MENTAT_RUNS_THIS") else "hand")
+        except Exception as e:  # noqa: BLE001 - the result is worth more
+            print(f"This run left no record: {e}", file=sys.stderr)
     for n, found in out.charts.items():
-        print(f"{out.titles[n]}\n")
+        picture = ""
         if found.plot:
             from . import draw
-            print(draw.paint(found.plot, shutil.get_terminal_size().columns, not os.environ.get("NO_COLOR")) + "\n")
-        print(f"{found.text()}\n\n{out.under[n]}\n")
-    for n, said in out.said.items():
-        for s in said:
-            print(clean(f"{n}: {s}"), file=sys.stderr)
-    for why in dict.fromkeys(out.wrong.values()):
-        print(clean(why), file=sys.stderr)
+            picture = draw.paint(found.plot, shutil.get_terminal_size().columns, not os.environ.get("NO_COLOR"))
+        _shown(out.titles[n], found.text(), out.under[n], picture)
+    _trouble(out.said, out.wrong)
     return (1 if out.charts or out.tables else 2) if out.wrong else 0
 
 

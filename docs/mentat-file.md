@@ -8,7 +8,7 @@ analyses there, each under the title of the menu that it comes from. `mentat con
 - **It is checked without its data.** Each name is followed to what it stands for, with its kind and time zone: no mean of a text, no days between a time
   with a zone and one without. A refusal names the place and the reason in a sentence.
 - **The code:** `src/mentat/erg/analysis.py` reads, checks, writes and hashes, `formula.py` parses formulas, `change.py` changes one part, `run.py` runs a file,
-  `fetched.py` gets the rows of a database, `runfile.py` and `convertfile.py` are the commands and
+  `fetched.py` gets the rows of a database, `record.py` keeps what a run left, `runfile.py` and `convertfile.py` are the commands and
   `steps.py` turns its steps and formulas into SQL for DuckDB. Examples are in `tests/fixtures/analysis/`.
 
 ## The parts
@@ -102,6 +102,20 @@ A change names one part by its path. Several go in one list, which is checked at
   `phase` names a column whose values each have control limits of their own, such as before and after a repair; no gap between two phases counts. They follow each other by their first `x`, and a value that comes back later is a phase of its own (not if `x` is a category).
   `fixed` is a list then, `[{"phase": "before", "low": 45, "high": 55}]`, and a phase that isn't in it gets its limits from the readings. Qwen isn't told of this chart (`spec.UNTOLD`) until a test shows that it still picks the others right.
 - **Not there yet:** postgres (`fetched.py`), `filters`, and `labels` on charts. `limits` are told under a chart, not drawn.
+
+## The record of a run
+
+Each `mentat run` leaves one JSON file, `~/.local/share/mentat/runs/<id>/<run>.json` (`record.py`), also one that failed or was stopped, but not a command that couldn't start one, as with a wrong input. `mentat run FILE --last` shows the newest again without
+running anything, and says when the last good one was.
+
+- **It holds** when it ran, the file's `meaning`, mentat's version, the inputs as given (`asked`) and as used (`inputs`), what each table said, what went wrong, and for each chart its description, its text and sentences, with its numbers
+  beside them as `values` and `test`, at most 2,000 groups or points (`of` says how many there were). Never a password or token, and no rows but a chart's own small result.
+- **For each database** who signed in and how: `page`, `company page`, `key file`, `Windows` or `database user`. A sign-in on a page has `since`, when it was last done there
+  (kept in `signins.json` beside `databases.json`). `connected` says that this run signed in and didn't only use rows from before.
+- **States:** `good`, `partly`, `failed`, `waits for sign-in` (signing in, a password or a yes to the server is missing, also if some charts came out) and `skipped`, for a schedule.
+- **It is written once and never changed.** What is added about a run later lies beside it under the run's name and goes with it.
+- **It stays 90 days,** and longer if it is the newest of its analysis or the newest good one with all charts.
+- **`format`** goes up only when a key means something else. Readers pass over keys that they don't know, so a new key needs no new number.
 
 ## Rows from Snowflake
 

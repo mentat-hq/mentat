@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import asdict
 
 from . import chart, columns, data, duck, layout, search, slide, spec, stats
 
@@ -36,6 +37,7 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
         if not f.tools and f.line:
             said.table.append([f.column, "", f"{f.units:,}", "", f"r = {f.line.r:+.2f}", stars(f.p)])
     said.table = said.table[:ROWS + 1] if len(said.table) > 1 else []
+    said.rows = [{"column": f.column, "p": f.p, "tools": [asdict(t) for t in f.tools[:3]], "line": asdict(f.line) if f.line else None} for f in found.finds]
     broken = [c for c in (y, *about.numbers) if max(abs(float(table.columns[c].low or 0)), abs(float(table.columns[c].high or 0))) >= columns.HUGE]
     said.more = [line for line in (*(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), _slides(y, slide.find(rows, about, y, ask, leave=fixed, known=clear), clear, "tools and settings" if about.coded else "tools"), *_doubts(y, clear, found, one), f"Numbers too far from 0 to be real count as empty: {_list(broken)}." if broken else "", _means(clear, found, one), *_left_out([c for c in about.averaged if c != y], [s for s in about.split if s not in fixed], [n for n in about.names if table.columns[n].different < 0.9 * about.units], about, found, one, about.dates.get(y) or about.row_date)) if line]
     if not about.dates and not about.row_date:  # the order of the file is all there is

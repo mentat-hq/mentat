@@ -389,6 +389,7 @@
     "run --company",
     "run --key-file",
     "run --windows",
+    "run --last",
     "run --no-company",
     "run --role",
     "run --schema",

@@ -1408,6 +1408,7 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--with", dest="inputs", nargs="+", action="extend", default=[], metavar="NAME=VALUE", help="what it asks, such as from=2026-01-31 or from=today-30d; the others keep the file's own start")
     rn.add_argument("--chart", action="append", metavar="NAME", help="only this chart, by its name in the file; may be given again")
     rn.add_argument("--again", action="store_true", help="read the database anew. Without it, rows of the same query and inputs that are still here are used")
+    rn.add_argument("--last", action="store_true", help="show the newest run of this file again, from the record that each run leaves, without running anything")
     who = rn.add_argument_group("signing in to a database", "Once for each, then mentat remembers it. Snowflake opens a page in your browser, unless you give a key file. SQL Server takes your Windows sign-in, or a database user, whose password is asked here and kept only in the desktop's password store.")
     who.add_argument("--user", help="your user name there")
     who.add_argument("--role", help="Snowflake: best one that can only read")
