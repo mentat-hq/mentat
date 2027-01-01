@@ -131,7 +131,7 @@ let ghost = false;
 const unsaved = new Set<string>();  // charts of a ghost chat: they go with it
 function setGhost(on: boolean): void {
   ghost = on;
-  if (!on) for (const path of unsaved) { const shown = at()?.path === path, next = discard(path); forget(path); if (shown) { if (next) toTab(next); else close(); } }
+  if (!on) for (const path of unsaved) { const shown = at()?.path === path, next = discard(path); forget(path, true); if (shown) { if (next) toTab(next); else close(); } }
   if (!on) { unsaved.clear(); remember(); }
 }
 let owed: Tab | null = null;  // its card isn't here yet

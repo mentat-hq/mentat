@@ -22,6 +22,10 @@ const ICON = {
   hide: "M4 11.5h8",
   chart: CHART_ICON, warn: "M8 2.2l6.2 11H1.8zM8 6.6v3.2M8 11.4v.2",
   dots: "M4 11h.01M7 6h.01M11 9h.01M12.5 4h.01M8.5 12.5h.01",
+  pen: "M3 13l.7-3L11 2.7l2.3 2.3L6 12.3zM9.5 4.2l2.3 2.3",
+  number: "M2.2 13.2h11.6V3z", words: "M2.6 2.6h5.2l5.7 5.7-5.2 5.2-5.7-5.7zM5.6 5.6h.01", time: "M4.1 3.5h7.8a1.6 1.6 0 0 1 1.6 1.6v6.8a1.6 1.6 0 0 1-1.6 1.6H4.1a1.6 1.6 0 0 1-1.6-1.6V5.1a1.6 1.6 0 0 1 1.6-1.6zM2.5 7h11M5.5 2v2.5M10.5 2v2.5",
+  trend: "M2 2v12h12M4.5 10l2-3 2 1.5M10.5 5h3v5h-3zM12 3v2M12 10v2", line: "M2 2v12h12M4.5 10.5l2.5-4 2.5 2.5 3.5-5", scatter: "M2 2v12h12M5.5 11h.01M7.5 7.5h.01M10 9h.01M11.5 4.5h.01M8.5 4h.01",
+  histogram: "M2 14h12M3.5 14v-3h3V6h3v3h3v5M6.5 14v-3M9.5 14V9", bar: "M2 14h12M3 14V8h2v6M7 14V4h2v10M11 14v-4h2v4", control: "M2 3.5h2M7 3.5h2M12 3.5h2M2 12.5h2M7 12.5h2M12 12.5h2M2.5 9l3-2 2.5 2.5 3-3.5 2.5 2",
   close: "M4 4l8 8M12 4l-8 8",
 };
 export type FileIconName = keyof typeof ICON;

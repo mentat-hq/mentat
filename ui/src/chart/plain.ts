@@ -31,7 +31,7 @@ export function histogram(on: Sheet, p: Histogram): Painted {
     const r: Rect = { x: plot.x, y: plot.y + i * each + (many ? HEAD : 0), w: plot.w, h: Math.max(1, each - (many ? HEAD + 4 : 0)) }, y = upright(on, `readings:${g.name}`, r, [r], round(0, top, r.h, !many), many ? "" : "readings", [0, top * 1.04], many ? "%" : "");
     if (many) { const name = cut(g.name, r.w * 0.6); on.put(`head:${g.name}`, "text", { x: r.x, y: r.y - 6, class: "head" }, name); on.put(`many:${g.name}`, "text", { x: r.x + on.wide(name, "head") + 12, y: r.y - 6, class: "tick" }, count(g.n, "reading")); }
     base(on, r, r.y + r.h, i);
-    tall(g).forEach((n, k) => { if (n) { const from = x(p.start + k * p.width), wide = x(p.start + (k + 1) * p.width) - from, gap = wide > 5 ? 1 : 0; on.put(`column:${p.y}:${g.name}:${k}`, "rect", { x: from + gap, y: y(n), width: wide - 2 * gap, height: r.y + r.h - y(n), rx: gap * 1.5, class: "bar", "data-name": `${g.name} ${k}` }, "", { from: { y: r.y + r.h, height: 0 } }); } });
+    tall(g).forEach((n, k) => { if (n) { const from = x(p.start + k * p.width), wide = x(p.start + (k + 1) * p.width) - from, gap = wide > 5 ? 1 : 0; on.put(`column:${p.y}:${g.name}:${k}`, "rect", { x: from + gap, y: y(n), width: wide - 2 * gap, height: r.y + r.h - y(n), rx: gap * 1.5, class: "bar", "data-name": `${g.name} ${k}` }, "", { from: { y: r.y + r.h, height: 0 }, ...(g.name && { par: `column:${p.y}::${k}` }) }); } });
     return { g, r, y };
   });
   const wide = Math.max(...p.marks.map((m) => said(m, step).length)) * 6.4 + 10, every = Math.max(1, Math.ceil((p.marks.length * wide) / plot.w));
@@ -82,8 +82,8 @@ export function scatter(on: Sheet, p: Scatter): Painted {
   base(on, plot);
   on.scales.set("x:" + p.x, { at: (v) => plot.x + a.at(v), from: plot.x, to: plot.x + plot.w });
   for (const t of ends ? [lo, hi].map((v) => ({ v, label: when(v, 86400e3) })) : a.ticks) on.put("along:" + p.x, "text", { x: Math.min(plot.x + plot.w + 4 - t.label.length * 3.1, Math.max(plot.x + side, plot.x + a.at(t.v))), y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, t.label, { on: { scale: "x:" + p.x, axis: "x", v: t.v, where: (to) => ({ x: to }) } });
-  const spots = p.dots.points.map(([at, v, g], i) => ({ i, at, v, g, x: x(at), y: y(v) })), r = spots.length > 1500 ? 1.8 : 2.6;
-  for (const s of [...spots].sort((m, n) => Number(tone(m.g) !== "g0") - Number(tone(n.g) !== "g0"))) on.put(`row:${p.x}:${p.y}:${s.i}`, "circle", { cx: s.x, cy: s.y, r, class: "dot one " + tone(s.g) }, "", { from: { r: 0 }, crowd: true });
+  const spots = p.dots.points.map(([at, v, g, id], i) => ({ i, id, at, v, g, x: x(at), y: y(v) })), r = spots.length > 1500 ? 1.8 : 2.6;
+  for (const s of [...spots].sort((m, n) => Number(tone(m.g) !== "g0") - Number(tone(n.g) !== "g0"))) on.put(`row:${s.id ?? s.i}`, "circle", { cx: s.x, cy: s.y, r, class: "dot one " + tone(s.g) }, "", { from: { r: 0 }, crowd: true });
   const cross = on.over, fine = Math.abs((p.marks[1] ?? 1) - (p.marks[0] ?? 0)) / 1000, across = (hi - lo) / k / 10000;
   return { rects, at: (px, py): Tip | null => {
     cross.replaceChildren();

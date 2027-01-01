@@ -3,8 +3,8 @@ import { axis, said, when } from "./axis";
 import type { Sheet, Stop } from "./glide";
 
 export interface Box { name: string; n: number; apart: boolean; box: readonly number[] | null; ends: readonly [number, number]; far: readonly number[]; below: boolean; above: boolean }
-/** Single readings: x, y and the number of its group. Of very many only some are here. */
-export interface Dots { points: readonly (readonly [x: number, y: number, group: number])[]; of: number; aside: number }
+/** Single readings: x, y, the number of its group and its row in the file, which is its name on every chart. Of very many only some are here. */
+export interface Dots { points: readonly (readonly [x: number, y: number, group: number, row?: number])[]; of: number; aside: number }
 export interface Boxes { y: string; group: string; marks: readonly number[]; boxes: readonly Box[]; left_out: number; beyond: number }
 export interface Line { what: string; x: string; along: "time" | "number" | "words"; marks: readonly number[]; ends: readonly [number, number]; long: number; per: string; beyond: number; left_out: number; dots?: Dots;
   lines: readonly { name: string; points: readonly (readonly [number, number])[] }[] }
@@ -12,8 +12,8 @@ export interface Rect { x: number; y: number; w: number; h: number }
 /** What the pointer is on, and where its words go. */
 export interface Tip { x: number; y: number; head: string; rows: readonly { name: string; tone: string; says: string }[] }
 /** rects: the strip of the y axis, the strip of the x axis and the plot. at: what the pointer is on, marked in the picture. */
-/** places: where each box stands. */
-export interface Painted { places?: ReadonlyMap<string, number>; rects: { y: Rect; x: Rect; plot: Rect }; at(x: number, y: number): Tip | null }
+/** places: where each box stands. mid: the middle of the axis that x is on, if that is only a part of the plot. */
+export interface Painted { mid?: number; places?: ReadonlyMap<string, number>; rects: { y: Rect; x: Rect; plot: Rect }; at(x: number, y: number): Tip | null }
 
 export const LEFT = 58, FOOT = 26;
 export const TOP = 8;
@@ -73,12 +73,12 @@ export function paint(p: Sheet, boxes: Boxes | undefined, line: Line | undefined
     p.scales.set(scale, { at: (v) => left.x + a.at(v), from: left.x, to: left.x + left.w });
     const ends = a.ticks.length > 1 || k === 1 ? undefined : [line.ends[0] * k, last * k], side = ends ? 32 : k === 1 ? 6 : 14;
     for (const t of ends?.map((v) => ({ v, label: when(v, 86400e3) })) ?? a.ticks) p.put("along:" + line.x, "text", { x: Math.min(left.x + left.w - (ends ? 32 : 6), Math.max(left.x + side, left.x + a.at(t.v))), y: foot + 18, class: "tick", "text-anchor": "middle" }, t.label, { on: { scale, axis: "x", v: t.v, where: (at) => ({ x: at }) } });
-    if (dots) line.dots?.points.forEach(([at, v, g], i) => p.put(`row:${line.x}:${yof}:${i}`, "circle", { cx: left.x + a.at(at * k), cy: y(v), r: 1.8, class: "dot one " + (color.get(boxes?.boxes[g]?.name ?? "") ?? "g0") }, "", { from: { r: 0 }, crowd: true }));
+    if (dots) line.dots?.points.forEach(([at, v, g, id], i) => p.put(`row:${id ?? i}`, "circle", { cx: left.x + a.at(at * k), cy: y(v), r: 1.8, class: "dot one " + (color.get(boxes?.boxes[g]?.name ?? "") ?? "g0") }, "", { from: { r: 0 }, crowd: true }));
     for (const one of [...line.lines].sort((m, n) => Number(tone(m.name) !== "g0") - Number(tone(n.name) !== "g0"))) {  // those in color on top
       const inside = (q: readonly [number, number] | undefined): boolean => q !== undefined && q[1] >= lo && q[1] <= hi, pts = one.points;  // the line stops where it leaves the axis
       const stops = pts.map((q): Stop => [q[0], x(q[0]), y(q[1]), inside(q)]), its = `${line.x}:${one.name}`;
-      p.put("halo:" + its, "path", { class: "halo" }, "", { stops });
-      p.put("line:" + its, "path", { class: "line " + tone(one.name), "data-name": one.name }, "", { stops });
+      p.put("halo:" + its, "path", { class: "halo" }, "", { stops, ...(one.name && { par: `halo:${line.x}:` }) });
+      p.put("line:" + its, "path", { class: "line " + tone(one.name), "data-name": one.name }, "", { stops, ...(one.name && { par: `line:${line.x}:` }) });
       pts.forEach((q, i) => {
         if (!inside(q)) out(`${its}:${q[0]}`, x(q[0]), q[1] > hi, tone(one.name));
         else if (!inside(pts[i - 1]) && !inside(pts[i + 1])) p.put(`lone:${its}:${q[0]}`, "circle", { cx: x(q[0]), cy: y(q[1]), r: 2.5, class: "dot " + tone(one.name) });
@@ -117,5 +117,5 @@ export function paint(p: Sheet, boxes: Boxes | undefined, line: Line | undefined
     const box = b.box, rows = box ? [["highest", b.ends[1]], ["upper quarter", box[3]], ["median", box[2]], ["lower quarter", box[1]], ["lowest", b.ends[0]]] satisfies [string, number | undefined][] : [];
     return { x: middle(i), y: head + 14, head: `${b.name}, ${b.n.toLocaleString("en")} reading${b.n === 1 ? "" : "s"}`, rows: rows.map(([name, v]) => ({ name, tone: "", says: said(v ?? 0, step / 100) })) };
   };
-  return { rects, at, places: new Map(all.map((b, i) => [b.name, middle(i)])) };
+  return { rects, ...(line && boxes && { mid: left.x + left.w / 2 }), at, places: new Map(all.map((b, i) => [b.name, middle(i)])) };
 }

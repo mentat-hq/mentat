@@ -38,6 +38,7 @@ TABLE = {s.key: s for s in (
     Setting("historyKeep", "forever", "delete older chats", "history_days", ("forever", "90 days", "30 days", "7 days")),
     Setting("theme", "dark", "how the page looks, computer follows your desktop", "", ("dark", "light", "computer")),
     Setting("railStyle", "line", "the turn rail beside the chat", "", ("line", "dots", "stars", "resonance", "stitch")),
+    Setting("chartBuilder", False, "change a chart on the page yourself, still being built"),
     Setting("suggest", True, "suggest what comes next while you type a command in the page's terminal"),
     Setting("webPort", 0, "the page's port, 0 takes 6767 or else 7676"),
     Setting("editor", "", "the program that opens your files from the page, empty picks one"),

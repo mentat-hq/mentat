@@ -1,0 +1,450 @@
+{
+ "name": "chart-builder",
+ "about": "The Chart Builder by click and key: every kind and step that it offers changes the picture, undo takes all back, nothing around the chart moves, and what was built becomes a chart of its own.",
+ "page": true,
+ "tablets": true,
+ "motion": true,
+ "fixed": [],
+ "sizes": [
+  "1440x900"
+ ],
+ "settings": {
+  "chartBuilder": true
+ },
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__built = 0; addEventListener(\"message\", (e) => { if (e.data?.type === \"chart_built\" && !e.data.dropped) __built++; });\n const asked = () => __sent.filter((m) => m.type === \"chart_build\").length, rest = (ms) => new Promise((done) => setTimeout(done, ms));\n // every answer is here, nothing flies or glides any more\n window.__calm = async () => { for (let n = 0; n < 150; n++) { const was = __sig(), a = asked(); await rest(110); if (a === asked() && !q(\".cb-wait.on\") && !q(\".cb-ghost\") && was === __sig() && __got >= a) { await rest(260); if (asked() === a && __sig() === was) return; } } throw new Error(\"never calm\"); };\n Object.defineProperty(window, \"__got\", { get: () => window.__answers }); window.__answers = 0; addEventListener(\"message\", (e) => { if (e.data?.type === \"chart_built\") __answers++; });\n window.__sig = () => all(\".ch-box svg *\").map((e) => e.tagName + [\"x\", \"y\", \"width\", \"height\", \"x1\", \"y1\", \"x2\", \"y2\", \"cx\", \"cy\", \"d\", \"class\"].map((k) => e.getAttribute(k) ?? \"\").join() + (e.children.length ? \"\" : e.textContent)).join(\"|\") + (q(\".cb h2\")?.textContent ?? \"\");\n window.__col = (c) => q(`.cb-col[data-col=\"${c}\"]`);\n window.__on = () => [\"y\", \"x\", \"group\"].map((p) => { const e = q(`.cb-slot.${p} .held`); return e && getComputedStyle(e).visibility === \"visible\" ? e.querySelector(\"span\").textContent : \"\"; }).join();\n window.__kind = () => q('.cb-kinds [aria-pressed=\"true\"]')?.dataset.kind ?? \"\";\n // what must never move while the chart changes\n const places = () => [\".cb-side\", \".cb-kname\", \".cb-kinds\", \".cb-find\", \".cb-list\", \".cb h2\", \".cb .ch-legend\", \".cb-stage\", \".cb .ch-plot\", \".cb-undo\", \".cb .ch-dots\", \".cb .ch-pen\", \"#fileView .fv-head\"].map((s) => { const r = q(s)?.getBoundingClientRect(); return r ? [r.x, r.y].join() : s + \"?\"; }).join(\" \");\n window.__watch = () => { const f = window.__f = { on: true, places: new Set() }; const look = () => { if (!f.on) return; f.places.add(places()); requestAnimationFrame(look); }; look(); };\n window.__still = () => { __f.on = false; return __f.places.size === 1; };\n // nothing that can't be seen takes the keyboard\n window.__stops = () => all(\"button, input, [tabindex]\").filter((e) => !e.matches(\".cb-zone.group\") && e.tabIndex >= 0 && !e.disabled && !e.closest(\"[inert]\") && getComputedStyle(e).visibility === \"visible\" && e.checkVisibility()).filter((e) => { const r = e.getBoundingClientRect(), a = [r.x + r.width / 2, r.y + r.height / 2], top = document.elementFromPoint(...a); return !(Number(getComputedStyle(e).opacity) > 0.2) || !top || !(e.contains(top) || top.contains(e)); }).map((e) => e.className || e.id);\n window.__words = () => { const t = all(\".ch-box svg text\").filter((e) => e.checkVisibility()).map((e) => [e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width); for (let i = 0; i < t.length; i++) for (let k = i + 1; k < t.length; k++) { const a = t[i][1], b = t[k][1]; if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 4 && b.top < a.bottom - 4) return t[i][0] + \" / \" + t[k][0]; } return \"\"; };\n})()"
+  },
+  {
+   "wait": "document.getElementById('modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "host": {
+    "type": "restored",
+    "messages": [
+     {
+      "role": "user",
+      "content": "show me the tablets"
+     },
+     {
+      "role": "assistant",
+      "content": "Here they are.",
+      "charts": [
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "compare",
+         "y": "hardness_n",
+         "group": "dryer"
+        },
+        "was": [],
+        "head": "A chart."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "wait": "document.querySelectorAll('.ch-chip').length === 1"
+  },
+  {
+   "click": ".ch-chip"
+  },
+  {
+   "wait": "document.querySelector('.ch-pen') && document.querySelector('.ch-box text.tick')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "window.__chat = JSON.stringify(document.getElementById('log').getBoundingClientRect())"
+  },
+  {
+   "js": "window.__before = document.querySelector('.ch h2').textContent",
+   "timeout": 40000
+  },
+  {
+   "click": ".ch-pen"
+  },
+  {
+   "wait": "document.querySelectorAll('.cb-col').length === 6 && document.querySelector('.cb-kinds [aria-disabled=true]')",
+   "timeout": 20000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "JSON.stringify(document.getElementById('log').getBoundingClientRect()) === __chat",
+   "msg": "the builder lies over the chat and moves nothing in it"
+  },
+  {
+   "assert": "document.querySelector('.cb h2').textContent === __before && __on() === 'hardness_n,test_date,dryer' && __kind() === 'trend'",
+   "msg": "it begins with the chart that was on the screen"
+  },
+  {
+   "assert": "document.querySelector('.cb-undo').getAttribute('aria-disabled') === 'true'",
+   "msg": "nothing to undo yet"
+  },
+  {
+   "assert": "__stops().join() === ''",
+   "msg": "no hidden tab stop"
+  },
+  {
+   "assert": "__words() === ''",
+   "msg": "no words lie on others"
+  },
+  {
+   "shot": "open"
+  },
+  {
+   "js": "window.__first = __sig(); __watch()",
+   "timeout": 40000
+  },
+  {
+   "js": "(async () => { window.__seen = new Map([[\"trend\", __sig()]]); window.__bad = [];\n  for (const b of [...document.querySelectorAll(\".cb-kinds button\")].filter((b) => b.getAttribute(\"aria-disabled\") !== \"true\")) { const k = b.dataset.kind; b.click(); await __calm(); if (__kind() !== k) __bad.push(k + \" not drawn\"); const s = __sig(); for (const [n, was] of __seen) if (n !== k && was === s) __bad.push(k + \" looks like \" + n); __seen.set(k, s); if (__words()) __bad.push(k + \": \" + __words());\n   const per = document.querySelector(\".cb-per\"); if (!per) continue;\n   const steps = new Map(), titles = []; per.click(); const names = [...document.querySelectorAll(\".cb-pop button\")].map((x) => x.textContent); per.click();\n   for (const n of names) { document.querySelector(\".cb-per\").click(); [...document.querySelectorAll(\".cb-pop button\")].find((x) => x.textContent === n).click(); await __calm(); if (document.querySelector(\".cb-per\").textContent !== n) __bad.push(k + \" \" + n + \" not chosen\"); titles.push(document.querySelector(\".cb h2\").textContent); const s2 = __sig(); for (const [m, was] of steps) if (was === s2) __bad.push(`${k}: ${n} looks like ${m}`); steps.set(n, s2); if (__words()) __bad.push(`${k} ${n}: ${__words()}`); }\n   if (k === \"trend\" && new Set(titles).size > 1) __bad.push(\"the step changed the test\"); if (names.length < 2) __bad.push(k + \": a choice of one\"); } })()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__bad.length === 0 && __seen.size === 5",
+   "msg": "every kind and every step that is offered changes the picture"
+  },
+  {
+   "assert": "__still()",
+   "msg": "and nothing around the chart moves"
+  },
+  {
+   "js": "(async () => { for (let n = 0; n < 60 && document.querySelector('.cb-undo').getAttribute('aria-disabled') === 'false'; n++) document.querySelector('.cb-undo').click(); await __calm(); })()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__sig() === __first && __on() === 'hardness_n,test_date,dryer'",
+   "msg": "undo takes all of it back"
+  },
+  {
+   "js": "(async () => { const seen = [], look = () => { if (!look.on) return; const r = document.querySelector(\".cb-slot.x\").getBoundingClientRect(); seen.push(Math.round(r.left + r.width / 2)); requestAnimationFrame(look); }; look.on = true; look();\n  document.querySelector(\"[data-kind=line]\").click(); await __calm(); look.on = false; window.__way = [...new Set(seen)]; document.querySelector(\".cb-undo\").click(); await __calm(); })()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__way.length > 4 && __way.at(-1) - __way[0] > 50 && __way.every((x, i) => !i || x >= __way[i - 1])",
+   "msg": "where the chart has no boxes, x's column glides under the middle"
+  },
+  {
+   "js": "__watch(); __col('press').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'hardness_n,test_date,press' && document.querySelector('.cb h2').textContent.includes('press') && __still()",
+   "msg": "a click puts text on group, in place of what is there"
+  },
+  {
+   "shot": "press"
+  },
+  {
+   "js": "window.__was = __sig(); __col('press').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__sig() === __was && __on() === 'hardness_n,test_date,press'",
+   "msg": "a click on a column of the chart changes nothing"
+  },
+  {
+   "js": "__col('batch').click()",
+   "timeout": 40000
+  },
+  {
+   "assert": "document.querySelector('.cb-line').textContent === 'batch: 399 values, at most 53 fit' && __on() === 'hardness_n,test_date,press'",
+   "msg": "one that fits nowhere says why"
+  },
+  {
+   "js": "__col('moisture_pct').focus()",
+   "timeout": 40000
+  },
+  {
+   "key": "x"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'hardness_n,moisture_pct,press' && __kind() === 'scatter'",
+   "msg": "the x key puts it on x"
+  },
+  {
+   "key": "y"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'moisture_pct,hardness_n,press'",
+   "msg": "on a place that is taken, the two swap"
+  },
+  {
+   "key": "Delete"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === ',hardness_n,press' && document.activeElement === __col('moisture_pct')",
+   "msg": "Delete takes it off"
+  },
+  {
+   "key": "ArrowUp"
+  },
+  {
+   "assert": "document.activeElement === __col('test_date')",
+   "msg": "the arrows go along the columns"
+  },
+  {
+   "key": "z",
+   "ctrl": true
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'moisture_pct,hardness_n,press'",
+   "msg": "Ctrl+Z brings it back"
+  },
+  {
+   "js": "document.querySelector('[data-kind=control]').focus()",
+   "timeout": 40000
+  },
+  {
+   "assert": "document.querySelector('.cb-kname').textContent === 'Control chart: needs a date on x'",
+   "msg": "the line over the kinds says what one needs"
+  },
+  {
+   "assert": "(() => { const e = document.querySelector('.cb-kname'), bad = []; for (const b of document.querySelectorAll('.cb-kinds button')) { b.focus(); if (e.scrollWidth > e.clientWidth) bad.push(e.textContent); } return !bad.length; })()",
+   "msg": "and it is never cut"
+  },
+  {
+   "type": [
+    ".cb-find input",
+    "pct moi"
+   ]
+  },
+  {
+   "assert": "[...document.querySelectorAll('.cb-col')].map((e) => e.dataset.col).join() === 'moisture_pct' && document.querySelectorAll('.cb-col b').length === 6",
+   "msg": "parts of a name in any order"
+  },
+  {
+   "type": [
+    ".cb-find input",
+    "zzz"
+   ]
+  },
+  {
+   "assert": "document.querySelector('.cb-none').textContent === 'No column has that in its name'",
+   "msg": "none found"
+  },
+  {
+   "type": [
+    ".cb-find input",
+    ""
+   ]
+  },
+  {
+   "js": "(async () => { __watch(); for (const p of ['x', 'group', 'y']) document.querySelector(`.cb-slot.${p} .cb-off`).click(); await __calm(); })()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === ',,' && document.querySelector('.cb h2').textContent === 'New chart' && document.querySelectorAll('.cb-idea').length === 3 && __still()",
+   "msg": "an empty chart shows its places and three to begin with"
+  },
+  {
+   "assert": "__stops().join() === ''",
+   "msg": "no hidden tab stop there either"
+  },
+  {
+   "shot": "empty"
+  },
+  {
+   "js": "document.querySelector('.cb-zone.y').click()",
+   "timeout": 40000
+  },
+  {
+   "assert": "document.activeElement === document.querySelector('.cb-find input') && __col('dryer').classList.contains('cant') && !__col('hardness_n').classList.contains('cant')",
+   "msg": "a place first, then the columns that fit"
+  },
+  {
+   "js": "__col('hardness_n').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'hardness_n,,' && __kind() === 'histogram'",
+   "msg": "then the column"
+  },
+  {
+   "shot": "histogram"
+  },
+  {
+   "js": "document.querySelector('.cb-slot.group .free').click(); __col('dryer').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'hardness_n,,dryer' && __kind() === 'trend' && document.querySelector('.cb-kname').textContent === 'Boxes'",
+   "msg": "boxes without a time"
+  },
+  {
+   "js": "window.__made = document.querySelector('.cb h2').textContent",
+   "timeout": 40000
+  },
+  {
+   "key": "Escape"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!document.querySelector('.cb') && !document.body.classList.contains('cb-on') && document.querySelectorAll('#fileView .fv-tab').length === 2 && document.querySelector('.ch h2').textContent === __made",
+   "msg": "Esc goes back, and the new chart has a tab beside the first"
+  },
+  {
+   "js": "new Promise((done) => setTimeout(done, 900))",
+   "timeout": 40000
+  },
+  {
+   "assert": "document.querySelector('.ch h2').textContent === __made && !document.querySelector('.ch path.line')",
+   "msg": "opened again it is the same chart"
+  },
+  {
+   "shot": "made"
+  },
+  {
+   "js": "document.querySelectorAll('#fileView .fv-tab')[0].click()",
+   "timeout": 40000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "document.querySelector('.ch h2').textContent === __before",
+   "msg": "the first one is as it was"
+  },
+  {
+   "click": ".ch-pen"
+  },
+  {
+   "wait": "document.querySelector('.cb-kinds [aria-disabled=true]') && document.querySelector('.cb-col')",
+   "timeout": 20000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "__col('press').click(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))",
+   "timeout": 40000
+  },
+  {
+   "wait": "!document.querySelector('.cb')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "document.querySelectorAll('#fileView .fv-tab').length === 3 && document.querySelector('.ch h2').textContent.includes('press')",
+   "msg": "Esc right after a change keeps the change"
+  },
+  {
+   "click": ".ch-pen"
+  },
+  {
+   "wait": "document.querySelector('.cb-kinds [aria-disabled=true]') && document.querySelector('.cb-col')",
+   "timeout": 20000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "__col('dryer').click(); document.querySelectorAll('#fileView .fv-tab')[1].click()",
+   "timeout": 40000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!document.querySelector('.cb') && !document.body.classList.contains('cb-on')",
+   "msg": "another tab has the chat beside it"
+  },
+  {
+   "js": "document.querySelectorAll('#fileView .fv-tab')[2].click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'hardness_n,test_date,dryer' && document.querySelector('.cb h2').textContent.startsWith('D2')",
+   "msg": "back in the builder, the numbers are those of its places"
+  },
+  {
+   "js": "document.querySelector('.cb-slot.group .cb-off').focus(); document.activeElement.click()",
+   "timeout": 40000
+  },
+  {
+   "assert": "document.activeElement === __col('dryer')",
+   "msg": "the keyboard goes to the column that was taken off"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "host": {
+    "type": "cleared"
+   }
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!document.querySelector('.cb') && document.getElementById('log').checkVisibility()",
+   "msg": "a new chat is seen at once"
+  },
+  {
+   "click": ".ch-pen"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'hardness_n,test_date,'",
+   "msg": "and the builder still has what was chosen"
+  }
+ ]
+}
