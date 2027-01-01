@@ -155,13 +155,13 @@ def test_pythons_that_nothing_runs_on_go(tmp_path, monkeypatch):
     short = new.parents[2] / "cpython-3.14-linux-x86_64-gnu"
     short.symlink_to(new.parents[1])
     runs.unlink()
-    shutil.copy(shutil.which("sleep"), runs)
+    shutil.copy(shutil.which("sh"), runs)  # not sleep: on Ubuntu 26.04 that one runs under no other name
     tool = tmp_path / "tools/mentat/bin"
     tool.mkdir(parents=True)
     (tool / "mentat").write_text("")
-    (tool / "python").symlink_to(shutil.which("sleep"))  # the computer's own
+    (tool / "python").symlink_to(shutil.which("sh"))  # the computer's own
     monkeypatch.setattr(release, "command", lambda: tool / "mentat")
-    with subprocess.Popen([runs, "60"]) as busy:
+    with subprocess.Popen([runs, "-c", "read x"], stdin=subprocess.PIPE) as busy:
         try:
             release._drop_pythons()
             assert gone.exists()  # the new mentat isn't on one of its own: nothing is known
