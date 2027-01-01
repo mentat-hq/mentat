@@ -473,7 +473,7 @@ class Host:
         if kind == "chart_open" and all(isinstance(m.get(k), str) and m[k] for k in ("id", "path")) and isinstance(m.get("what"), dict):
             return {"type": kind, **_only(m, "id", "path", "what", "was", "step", "made")}
         if kind in ("chart_file", "chart_build", "chart_filter") and all(isinstance(m.get(k), str) and m[k] for k in ("id", "path")):
-            return {"type": kind, **_only(m, "id", "path"), **(_only(m, "at", "kind", "per", "by", "sort", "where", "course") if kind == "chart_build" else _only(m, "where", "cards", "take") if kind == "chart_filter" else {})}
+            return {"type": kind, **_only(m, "id", "path"), **(_only(m, "at", "kind", "per", "by", "sort", "fit", "where", "course") if kind == "chart_build" else _only(m, "where", "cards", "take") if kind == "chart_filter" else {})}
         if kind in ("table_open", "table_rows", "table_bars") and all(isinstance(m.get(k), str) and m[k] for k in ("id", "path")):
             return {"type": kind, **_only(m, "id", "path", "was", *(("from", "to", "columns") if kind == "table_rows" else ("columns",) if kind == "table_bars" else ()))}
         if kind == "chart_made":

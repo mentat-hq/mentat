@@ -12,6 +12,7 @@ import { Builder, forgetDraft, forgetDrafts, hasDraft } from "./Builder";
 import { FileIcon } from "./fileicons";
 import { ask, post } from "./host";
 import { many } from "./Many";
+import { FitSwitch } from "./FitSwitch";
 import { Plot } from "./Plot";
 import { chartKey } from "./Tabs";
 
@@ -20,24 +21,32 @@ let kept = new Map<string, Its>();  // of the open tabs, so that going back to o
 export const forget = (key: string, good = false): void => { kept.delete(key); forgetDraft(key, good); };
 export const forgetAll = (): void => { kept = new Map(); forgetDrafts(); };
 
+/** Which fit the person has switched to, as long as its tab is open. */
+const refitted = (its: Its): string | undefined => (its.split?.tiles[0] ?? its).scatter?.fit?.kind;
+
 /** A chart without a kind is a new one of its file: it begins in the builder, and ends with it. */
 export function ChartTab(p: { chart: Chart; id: string; end: () => void }): JSX.Element {
   const id = untrack(() => p.id), chart = untrack(() => p.chart), end = untrack(() => p.end), fresh = !chart.what.chart, file = chart.path.split("/").pop() ?? chart.path;
   const [its, setIts] = createSignal<Its>(kept.get(id) ?? {}), [building, setBuilding] = createSignal(fresh || hasDraft(id)), key = createMemo(() => legend(its())), side = many(its), face = createMemo<Its>(() => large(side.its()) ?? its());
-  let open = true;
+  const what = createMemo<Chart["what"]>(() => ({ ...chart.what, ...(refitted(its()) !== undefined && { fit: refitted(its()) }) }));
+  let open = true, asking = 0;
   const show = (now: Its): void => {
     if (now.why) kept.delete(id); else kept.set(id, now);
     setIts(now); flush();
   };
-  onSettled(() => {
-    if (fresh) return undefined;
-    void ask<Its>({ type: "chart_open", path: chart.path, what: chart.what, was: chart.was, step: chart.step, made: chart.made }).then((got) => {
-      if (!open) return;  // closed meanwhile, or another project
+  const load = (now: Chart["what"]): void => {
+    const mine = ++asking;
+    void ask<Its>({ type: "chart_open", path: chart.path, what: now, was: chart.was, step: chart.step, made: chart.made }).then((got) => {
+      if (!open || mine !== asking) return;  // closed meanwhile, or another project, or switched once more
       show(got.why ? got : { ...got, pick: untrack(its).pick, dots: untrack(its).dots });
     });
+  };
+  onSettled(() => {
+    if (fresh) return undefined;
+    load(untrack(what));
     return () => { open = false; };
   });
-  return <Show when={!building()} fallback={<Builder id={id} chart={chart} its={untrack(its)} leave={(made) => {
+  return <Show when={!building()} fallback={<Builder id={id} chart={{ ...chart, what: untrack(what) }} its={untrack(its)} leave={(made) => {
     if (!fresh) { setBuilding(false); flush(); }
     if (made) { kept.set(chartKey(made.chart), { ...made.its, builder: true }); post({ type: "chart_show", chart: made.chart }); post({ type: "chart_made", chart: made.chart }); }
     if (fresh) end(); else if (!made) document.querySelector<HTMLElement>(".ch-pen")?.focus();
@@ -45,6 +54,7 @@ export function ChartTab(p: { chart: Chart; id: string; end: () => void }): JSX.
     <div class="ch-top"><div><h2>{face().title ?? chart.head}</h2><p>{its().title === undefined ? `Reading ${file}` : first(face()) + (face().about ?? "")}</p></div>
       <Show when={its().changed}><span class="ch-new" role="img" tabindex="0" aria-label={`${file} changed since the answer`} data-tip={`${file} changed since the answer`}><FileIcon name="warn" /></span></Show>
       <Show when={chart.what.chart === "compare"}><button type="button" class="fv-btn ch-dots" aria-pressed={its().dots ? "true" : "false"} data-tip="Single readings" aria-label="Single readings" disabled={!(its().split?.tiles[0] ?? its()).line?.dots} onClick={() => show({ ...its(), dots: !its().dots })}><FileIcon name="dots" /></button></Show>
+      <FitSwitch its={its()} set={(fit) => load({ ...chart.what, fit: fit || "least squares" })} />
       <Show when={its().builder}><button type="button" class="fv-btn ch-pen" data-tip="Change this chart" aria-label="Change this chart" onClick={() => { setBuilding(true); flush(); }}><FileIcon name="pen" /></button></Show></div>
     <div class="ch-legend"><Show when={its().split}>{(s) => <span class="ch-many" role="group" aria-label={`One chart per ${s().of}`}><side.Bar /></span>}</Show><Show when={turned(its())}>{(c) => <><span class="fv-turn" role="group" aria-label={c().group ?? ""}><For each={c().panels}>{(q, i) =>
       <button type="button" class="fv-btn" aria-pressed={picked(its()) === i() ? "true" : "false"} data-tip={cut(q.name, 64) === q.name ? undefined : q.name} aria-label={`${q.name}, ${q.planes.some((l) => l.judged) ? `${outside(q)} outside` : "too few to judge"}`} onClick={() => show({ ...its(), pick: q.name })}>{cut(q.name, 64)}<small>{q.planes.some((l) => l.judged) ? outside(q) : ""}</small></button>}</For></span><Show when={c().left_out}><em role="img" tabindex="0" aria-label={left(c())} data-tip={left(c())}>+{c().left_out.toLocaleString("en")}</em></Show></>}</Show><For each={key().names}>{([name, tone]) => <span><i class={tone} />{name}</span>}</For><For each={key().more}>{(text) => <em>{text}</em>}</For></div>

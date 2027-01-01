@@ -46,7 +46,7 @@ ASKS = {"chart_build": ({"type": "chart_built"}, lambda p, msg, home, stopped: b
 
 
 def message(ui, agent, conductor, msg: dict, mine: object) -> None:
-    """The page's chart_file {id, path}, chart_build {id, path, at, kind, per, by, sort, where, course} and chart_filter {id, path, where, cards}. A newer one of the last two ends one
+    """The page's chart_file {id, path}, chart_build {id, path, at, kind, per, by, sort, fit, where, course} and chart_filter {id, path, where, cards}. A newer one of the last two ends one
     that still counts: that one says `dropped`."""
     kind = str(msg.get("type"))
     stopped = lambda: kind != "chart_file" and _newest.get(kind) is not mine
@@ -186,6 +186,8 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
     if kind == "trend" and timed and msg.get("course") is True:  # the chart came without a date: that only draws the course, and the test stays the chart's
         described[kind].pop("x")
     d, per = described[kind] | ({"where": where} if where else {}), None
+    if kind == "scatter" and msg.get("fit") == "orthogonal":
+        d["fit"] = "orthogonal"
     if split:
         d |= {"split": split} | {f: msg[f] for f in ("by", "sort") if isinstance(msg.get(f), str) and msg[f]}
     if timed and kind in ("trend", "line", "bar", "control"):

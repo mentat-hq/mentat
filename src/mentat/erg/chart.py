@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import columns, data, duck, odd, points, spec, stats, tall
+from . import columns, data, duck, fit, odd, points, spec, stats, tall
 
 SHOWN = 20  # rows of a table in the text
 ASK = "Ask the user: "  # how an answer starts that is a question
@@ -402,8 +402,9 @@ def pairs(test: stats.Groups) -> list[str]:
 def _scatter(d: dict, table: data.Table, ask: Callable) -> Answer:
     day = table.columns[d["x"]].kind == "time"
     time = day or bool(columns.period(d["x"], table.columns[d["x"]]))  # a week as a number is a time as well
-    rows = ask(f"""SELECT g, count(*) n, stddev_samp(x)::DOUBLE sx, stddev_samp(y)::DOUBLE sy, CASE WHEN min(x) < max(x) AND min(y) < max(y) THEN corr(y, x) END r
-      FROM {_rows(d, table, "(epoch({x}) / 86400)::DOUBLE" if day else "{x}::DOUBLE", "{y}::DOUBLE")} WHERE x IS NOT NULL AND y IS NOT NULL GROUP BY 1 ORDER BY n DESC, 1""")[0]
+    source = _rows(d, table, "(epoch({x}) / 86400)::DOUBLE" if day else "{x}::DOUBLE", "{y}::DOUBLE")
+    rows = ask(f"""SELECT g, count(*) n, stddev_samp(x)::DOUBLE sx, stddev_samp(y)::DOUBLE sy, CASE WHEN min(x) < max(x) AND min(y) < max(y) THEN corr(y, x) END r,
+      avg(x) mx, avg(y) my, min(x) x0, max(x) x1, min(y) y0, max(y) y1 FROM {source} WHERE x IS NOT NULL AND y IS NOT NULL GROUP BY 1 ORDER BY n DESC, 1""")[0]
     lines = [(r, stats.line(r["n"], r["sx"], r["sy"], r["r"]) if r["n"] > 2 and r["r"] is not None else None) for r in rows]
     step, many = " per day" if day else f" per 1 {d['x']}", len(lines)
     every = max(many, (d.get("held") or {}).get("groups", 0))  # also those that a filter took out after a look
@@ -428,7 +429,38 @@ def _scatter(d: dict, table: data.Table, ask: Callable) -> Answer:
         found.head = f"{d['y']} moves with {d['x']}: " if many > 1 else ""
         found.head += "; ".join(f"{r['g'] + ' ' if r['g'] else d['y'] + ' '}{'rises' if one.r > 0 else 'falls'} by {num(abs(one.slope))}{step} (r = {one.r:.2f}, {chance(p)}*)" for r, one, p in clear[:6]) + "."
         found.more.append(f"{chance(max(c[2] for c in clear))} is below 0.05, so this is significant*{f'. It allows for all {every} groups' if every > 1 else ''}. That doesn't show that {d['x']} causes it.")
+    if d.get("fit") == "orthogonal" and not time:
+        _orthogonal(d, found, source, ask)
     return found
+
+
+def _orthogonal(d: dict, found: Answer, source: str, ask: Callable) -> None:
+    """The same answer with the line for two readings of one thing (fit.py)."""
+    x, y, able = d["x"], d["y"], [r for r in found.rows if fit.clear(r)]
+    if fit.apart(found.rows):
+        found.more.append(f"An orthogonal fit needs both on one scale, and {x} and {y} share no value, so this is least squares.")
+        return
+    found.what = "orthogonal"
+    if not able:
+        return
+    its = fit.orthogonal(source, ask)
+    for r in able:
+        r["orthogonal"] = its.get(r["g"])
+    drawn = [(r, r["orthogonal"]) for r in able if r["orthogonal"]]
+    as_sure = lambda o, a, v: f"{v:,.{max(0, 1 - math.floor(math.log10(o[a + 'high'] - o[a + 'low'] or 1e-9)))}f}"  # as many digits as its range allows
+    upto = lambda o, a="": f"{as_sure(o, a, o[a + 'low'])} to {as_sure(o, a, o[a + 'high'])}"
+    if not drawn:
+        found.head, found.said = f"{y} moves with {x}, but too unsteadily for an orthogonal line.", []
+        return
+    slope = lambda o: as_sure(o, "", o["slope"])
+    found.head = f"{y} {'rises' if drawn[0][1]['slope'] > 0 else 'falls'} by {slope(drawn[0][1]).lstrip('-')} per 1 {x} (orthogonal)." if len(found.rows) == 1 else f"{y} per 1 {x} (orthogonal): " + ", ".join(f"{r['g']} {slope(o)}" for r, o in drawn[:6]) + "."
+    found.table = [[d.get("group") or "all", "points", "r", f"{y} per 1 {x}", "95% range", "offset", f"{y} reads more by", "95% range"]] + [
+        [r["g"] or "all", f"{r['n']:,}", f"{r['r']:.2f}", *((slope(o), upto(o), num(o["offset"]), as_sure(o, "more_", o["more"]), upto(o, "more_")) if (o := r.get("orthogonal")) else [""] * 5)] for r in found.rows]
+    if len(found.rows) == 1:
+        o = drawn[0][1]
+        more = as_sure(o, "more_", abs(o["more"])) + (" higher" if o["more"] > 0 else " lower")
+        found.said = [f"Slope {slope(o)} ({upto(o)}).", f"{y} reads {'as high as ' + x + ' on average' if o['more_low'] <= 0 <= o['more_high'] else more} ({upto(o, 'more_')})."]
+    found.more = [*found.said, "An orthogonal line takes the errors of both columns as equal."] + found.more[1:]
 
 
 def _histogram(d: dict, table: data.Table, ask: Callable) -> Answer:
