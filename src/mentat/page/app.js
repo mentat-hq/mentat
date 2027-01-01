@@ -7939,7 +7939,7 @@
     if (back2) openers[was]?.focus();
   }
   function openPopup(where2) {
-    const box6 = openers[where2]?.getBoundingClientRect(), under2 = innerHeight - (box6?.bottom ?? 0), over4 = box6?.top ?? 0;
+    const from4 = openers[where2]?.getBoundingClientRect(), under2 = innerHeight - (from4?.bottom ?? 0), over4 = from4?.top ?? 0;
     const rises = where2 === "line" && under2 < LEAST2 && over4 > under2;
     setUp(rises);
     setRoom(Math.max(2, Math.min(MOST3, Math.floor(((rises ? over4 : under2) - 2 * PAD) / ROW2) - 2)));

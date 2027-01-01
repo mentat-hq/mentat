@@ -179,14 +179,14 @@ async function main() {
   ok(true, "Undo last edit takes the new file away again");
   await until("rest", async () => !(await spot("#dialogs .dl-box")));
 
-  const other = async () => {
-    await click("#left .l-project .row"); await click(".l-pop button", "Open a folder");
+  const other = async (from) => {
+    await click(from); await click(".l-pop button", "Open a folder");
     if (!(await spot("#dialogs .dl-label", "development"))) await shows("#dialogs .dl-label", "development");
     await click("#dialogs .dl-label", "development"); await click("#dialogs .dl-label", "wafer-maps");
     await click("#dialogs .yn.yes", "wafer-maps");
     await shows(".l-box", "Do you trust this folder?");
   };
-  await other();
+  await other("#left .l-project .row");
   await shot("trust");
   await key("Enter"); await sleep(400);  // past the first moment, where no click counts
   ok(await spot(".l-box .yes:focus"), "an Enter that comes too early only marks the yes button");
@@ -196,7 +196,7 @@ async function main() {
   await key("Escape"); await gone(".l-box");
   const trusted = () => fs.readFileSync(path.join(home, ".config", "mentat", "access.json"), "utf8").includes("wafer-maps");
   ok(await text("#left .l-project .row") === "shop" && !trusted(), "Esc is a no: the old project stays, the folder is not trusted");
-  await other();
+  await other("#projectLine .p-name");
   await sleep(700); await key("Enter");
   await until("the other project", async () => (await text("#left .l-project .row")) === "wafer-maps");
   await until("its empty chat", async () => trusted() && !(await text("#log")).includes("ship free please") && !(await text("#left .l-n")) && !(await text("#left .l-list")).includes("A question"));

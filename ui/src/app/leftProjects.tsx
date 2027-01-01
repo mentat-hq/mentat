@@ -89,7 +89,7 @@ export function closePopup(back = false): void {
   if (back) openers[was]?.focus();
 }
 function openPopup(where: Place): void {
-  const box = openers[where]?.getBoundingClientRect(), under = innerHeight - (box?.bottom ?? 0), over = box?.top ?? 0;
+  const from = openers[where]?.getBoundingClientRect(), under = innerHeight - (from?.bottom ?? 0), over = from?.top ?? 0;
   const rises = where === "line" && under < LEAST && over > under;  // the message box stands at the bottom once a chat has begun
   setUp(rises);
   setRoom(Math.max(2, Math.min(MOST, Math.floor(((rises ? over : under) - 2 * PAD) / ROW) - 2)));  // - 2: "Open a folder", and "more"

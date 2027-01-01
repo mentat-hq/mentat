@@ -129,6 +129,8 @@ class Host:
             if self.closed or folders == self.folders and not self.empty:
                 return ""
             self._kill()
+            if self.ghost:
+                self.draft = ""  # the page still has the words; here they could be saved, in an update
             self._work_in(folders)
             self.terminal.leave()  # with the new folders in place: a shell that opened a moment ago ends too
             self.state.opened(folders[0])
@@ -379,6 +381,7 @@ class Host:
                 self._jobs.submit(self.engine.newer)
                 self._jobs.submit(self.engine.now)
                 if self.projects.wanted:  # by a terminal: in a page that just loaded nothing is typed
+                    self.draft = ""
                     self.on_message({"type": "project_leave", "say": "yes"})
                 if not self.terminal.shell:
                     self.publish({"type": "term", "on": False, "why": ""})  # a page that was cut off may still show one

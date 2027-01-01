@@ -162,5 +162,5 @@ body.vscode-high-contrast :is(#dialogs .dl-row.on) { outline: 1px solid currentC
 #serverBtn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 
 /* While mentat starts: its words stand in the model's place under the message box, so nothing moves when they go. */
-#starting { position: absolute; right: 8px; top: 0; line-height: 18px; font-size: 11px; color: var(--vscode-descriptionForeground); white-space: nowrap; }
+#starting { position: absolute; right: 8px; top: 0; max-width: calc(55% - 12px); overflow: hidden; text-overflow: ellipsis; line-height: 18px; font-size: 11px; color: var(--vscode-descriptionForeground); white-space: nowrap; }
 body.starting #serverBtn { visibility: hidden; }

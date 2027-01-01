@@ -96,6 +96,7 @@ class Projects:
                     self.said.get(timeout=PATIENCE)  # the yes is here, and they are just opening
                 return ""
         self.wanted = []
+        host.draft = ""  # left in a window that is closed: not for this project, which may bring a message of its own
         host.open(folders)
         return ""
 
@@ -119,13 +120,13 @@ class Projects:
 
 
 def near(folder: Path) -> str:
-    """Where a project lies: ~/Documents/analysis. Of a deeper folder its start and the last two names, as in
-    /mnt/c/…/alex/Documents, which is on a Windows drive seen from WSL."""
+    """Where a project lies: ~/Documents/analysis. From four folders on its start and the last two, as in
+    /mnt/c/…/Documents/lab, which is on a Windows drive seen from WSL."""
     with contextlib.suppress(ValueError):
-        folder = Path("~") / folder.relative_to(Path.home())
+        folder = Path("~") / folder.relative_to(Path.home().resolve())
     parts = folder.parts
     top = 3 if parts[1:2] == ("mnt",) else 1
-    return str(folder) if len(parts) <= top + 2 else str(Path(*parts[:top], "…", *parts[-2:]))
+    return str(folder) if len(parts) <= top + 3 else str(Path(*parts[:top], "…", *parts[-2:]))
 
 
 def why_not(path: Path) -> str:
