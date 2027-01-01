@@ -135,7 +135,7 @@ def test_doctor_on_windows_fails_when_a_check_fails(pc, monkeypatch, capsys, bro
     monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
     monkeypatch.setattr(windows, "select_distro", lambda: None)
     monkeypatch.setattr(windows, "distros", lambda: [] if broken == "distro" else ["Ubuntu"])
-    monkeypatch.setattr(windows, "wsl_probe", lambda: "timed out" if broken == "internet" else None)
+    monkeypatch.setattr(windows, "wsl_probe", lambda: "timed out" if broken == "internet" else "")
     assert cli.main(["doctor"]) == int(bool(broken))
     assert "wsl -d Ubuntu -- ~/.local/bin/mentat doctor" in capsys.readouterr().out
 
