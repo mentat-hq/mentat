@@ -450,7 +450,7 @@ def test_conflict_scan_goes_red_but_still_checks_the_other_prs(monkeypatch):
         pw.conflict_scan(api, False)
 
 
-# ---------- pr_watch: 10m PR SLA (+5m grace) ----------
+# ---------- pr_watch: auto-close after 15m, or 60m after a failed check ----------
 
 def _sla_pr(minutes_old: float, **overrides) -> tuple[dict, "pw.datetime"]:
     from datetime import datetime, timedelta, timezone
@@ -570,35 +570,36 @@ def test_sla_dry_run_does_not_post_or_patch():
 
 def test_sla_ignores_retried_check_and_fresh_failure():
     from datetime import timedelta
-    pr, now = _sla_pr(20)
+    pr, now = _sla_pr(90)
 
     def _ts(mins_ago: float) -> str:
         return (now - timedelta(minutes=mins_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    # 1. Older failed attempt (id=1, 15m ago) superseded by newer attempt (id=2) -> not closed.
+    # 1. Older failed attempt (id=1, 75m ago) superseded by newer attempt (id=2) -> not closed.
     for newer in ({"id": 2, "name": "checks", "app": {"id": 1}, "status": "in_progress", "conclusion": None},
                   {"id": 2, "name": "checks", "app": {"id": 1}, "status": "completed", "conclusion": "success", "completed_at": _ts(1)}):
         api = _fake()
         api.data[f"/repos/o/r/commits/{SHA}/check-runs"] = {
             "check_runs": [
-                {"id": 1, "name": "checks", "app": {"id": 1}, "status": "completed", "conclusion": "failure", "completed_at": _ts(15)},
+                {"id": 1, "name": "checks", "app": {"id": 1}, "status": "completed", "conclusion": "failure", "completed_at": _ts(75)},
                 newer,
             ]
         }
         assert pw.stale_sla_reason(api, pr, now=now) is None
 
-    # 2. Fresh failure (3m ago < 10m grace) does not close; stale failure (12m ago >= 10m) does close.
+    # 2. Fresh failure (55m ago < 60m grace: a repair is under way) does not close; stale failure (62m ago) does close.
     api = _fake()
     api.data[f"/repos/o/r/commits/{SHA}/check-runs"] = {
-        "check_runs": [{"id": 3, "name": "checks", "status": "completed", "conclusion": "failure", "completed_at": _ts(3)}]
+        "check_runs": [{"id": 3, "name": "checks", "status": "completed", "conclusion": "failure", "completed_at": _ts(55)}]
     }
     assert pw.stale_sla_reason(api, pr, now=now) is None
 
     api.data[f"/repos/o/r/commits/{SHA}/check-runs"] = {
-        "check_runs": [{"id": 3, "name": "checks", "status": "completed", "conclusion": "failure", "completed_at": _ts(12)}]
+        "check_runs": [{"id": 3, "name": "checks", "status": "completed", "conclusion": "failure", "completed_at": _ts(62)}]
     }
     assert pw.enforce_sla(api, pr, dry=False, now=now) is True
     assert ("PATCH", "/repos/o/r/pulls/5", {"state": "closed"}) in api.calls
+    assert "refs/pull/5/head" in next(c[2]["body"] for c in api.calls if c[0] == "POST" and c[1].endswith("/5/comments"))
 
     # 3. Workflow permission check.
     wf = (ROOT / ".github" / "workflows" / "conflict-poll.yml").read_text()

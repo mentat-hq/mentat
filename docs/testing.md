@@ -10,7 +10,7 @@ Grade runs as they finish and stop once the rest can't change the decision. It e
 3. **UI changes:** recipes of the changed area, dark and light, with `--regions --out DIR`. On red, fix and rerun only that one.
    The score against approved mockups (`scripts/mockups/fidelity.mjs`) is paused: [mockups.md](mockups.md#the-fidelity-gate).
 4. **Push:** CI runs everything once, so don't run every recipe by hand first. Start the fix at the first red
-   job, push when the others have finished (one red UI run often holds several failures), and always within 10 minutes of the
+   job, push when the others have finished (one red UI run often holds several failures), and always within 60 minutes of the
    first red, or `pr_watch.py` closes the PR.
 ### A broken machine says nothing about the idea
 A part of a test that got no result because its machines broke has no score: not a fail, not a drop. It may be started again by hand while

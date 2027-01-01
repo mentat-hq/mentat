@@ -318,7 +318,7 @@ def handle_pr(api: Api, pr: dict, run: dict, dry: bool) -> None:
 
 LABEL = "conflict"
 SLA_GRACE_MIN = 15.0  # 10m agent SLA + 5m grace
-SLA_FAIL_GRACE_MIN = 10.0  # grace after a check actually fails before auto-close
+SLA_FAIL_GRACE_MIN = 60.0  # after a check fails; a repair with all tests takes about 20, and a push starts it again
 SLA_EXEMPT_LABELS = {"needs-review"}
 OWN_BRANCHES = ("claude/", "agy/", "mentat/")  # the owner's agents: Claude threads, agy, mentat's self-fix
 CLAUDE_MARK = "<!-- claude-projects-attribution:"  # first line of every PR a Claude thread opens
@@ -386,7 +386,8 @@ def is_own_pr(pr: dict, repo: str) -> bool:
 def stale_sla_reason(api: Api, pr: dict, now: datetime | None = None,
                      grace_min: float = SLA_GRACE_MIN,
                      fail_grace_min: float = SLA_FAIL_GRACE_MIN, own: bool = True) -> str | None:
-    """Return a close reason when a non-exempt open PR violates the 10m PR SLA (+5m grace), else None.
+    """Return a close reason when a non-exempt open PR is a draft, un-armed or conflicting after 15m,
+    or has a check that failed 60m ago, else None.
     Armed non-draft PRs with active green/in-progress CI are exempted so healthy runs never thrash-close.
     Draft and not-armed only count for the owner's PRs: others cannot arm auto-merge and a draft is theirs to keep."""
     labels = {lb.get("name") for lb in pr.get("labels") or []}
@@ -482,8 +483,8 @@ def enforce_sla(api: Api, pr: dict, dry: bool, now: datetime | None = None) -> b
     branch = (pr.get("head") or {}).get("ref") or "?"
     sha = ((pr.get("head") or {}).get("sha") or "")[:7]
     note = (
-        f"Auto-closed by `pr-watch` (10m PR SLA + 5m grace): {reason}.\n"
-        f"Branch `{branch}` (`{sha}`) is preserved — fix locally, pre-verify with `scripts/prepush.sh`, and re-open when ready."
+        f"Auto-closed by `pr-watch` (docs/pr-watch.md#auto-close): {reason}.\n"
+        f"The hourly cleanup deletes branch `{branch}` (`{sha}`) unless something is pushed to it; its commits stay at `refs/pull/{n}/head`. Fix, pre-verify with `scripts/prepush.sh`, push, re-open and arm auto-merge."
     )
     if dry:
         print(f"[dry-run] close PR #{n}: {reason}")

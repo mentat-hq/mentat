@@ -40,7 +40,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Keep WIP on your pushed `<agent>/<topic>` branch — **no draft PRs** (open PRs: agy and mentat 1 each; Claude 3 that change mentat, several in agent core only when they don't overlap, plus 2 for docs and `bench/`, see CLAUDE.md; size limits in docs/decisions/2026-12-19-small-prs.md).
 - Pre-verify locally (`scripts/prepush.sh` + `python3 scripts/ci_guards.py --pr-body "$BODY"`) before opening a PR.
 - Open a ready PR with `Closes #N` (or `Refs #N` + `Left on #N: ...`) and arm `gh pr merge <n> --auto --squash` in the same step.
-- **10-minute PR SLA:** If a PR is draft, un-armed (without `needs-review`), conflicting, or red >10 min after open, fix it in one verified push or close it (`gh pr close <n>`) and record leftovers on the issue. Armed PRs with active green CI / merge-queue runs wait normally.
+- **10-minute PR SLA:** If a PR is draft, un-armed (without `needs-review`), or conflicting >10 min after open, or red >60 min, fix it in one verified push or close it (`gh pr close <n>`) and record leftovers on the issue. Armed PRs with active green CI / merge-queue runs wait normally.
 - Taking over someone's branch: `git switch <branch> && git pull`, carry on there; don't start a second branch for the same issue.
 - New work you discover goes into a new issue, not into this file's task list.
 

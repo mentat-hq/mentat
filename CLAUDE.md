@@ -38,7 +38,7 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
 - A PR the person must see before it merges: open it ready, add `needs-review`, do not arm auto-merge. Arm it after
   their yes.
 - `scripts/pr_watch.py` closes an agent's PR (a branch of this repo named `claude/*`, `agy/*` or `mentat/*`, or with the attribution line) open 15
-  minutes that is a draft, un-armed, conflicting, or has a check that failed over 10 minutes ago. `needs-review`
+  minutes that is a draft, un-armed, conflicting, or has a check that failed over 60 minutes ago (a push starts that again). `needs-review`
   exempts it, and a drop from the merge queue starts the 15 minutes again. Anyone else's PR is never closed: a conflict or failed check gets one friendly comment.
 - At most 3 open Claude PRs that change mentat itself: at most 1 for the page and 1 for CI/release (`scripts/`
   counts as CI/release). UI pieces that passed together on the maintainer's PC may stack inside the 3.
@@ -52,7 +52,7 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
   count toward the 3: at most 2 of those open at once, sharing no files with each other or with any other open PR. A PR
   that touches anything else counts in full.
 - Fail fast: start the fix at the first red job, not when the summary job ends. Push once the other jobs
-  finished, at most 10 minutes after the first red.
+  finished and the fix is tested. A red PR keeps its place in the 3.
 - 48 hours is the limit for a branch, not an open PR. Unfinished work stays on its pushed branch with no PR.
   After 7 days without a push the hourly cleanup moves it to `refs/archive/NAME` (scripts/branch_cleanup.py).
 - Done with a branch that won't merge and has no open PR (a finished test, a dropped try)? Before you end, run
