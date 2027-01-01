@@ -437,8 +437,8 @@ def _scatter(d: dict, table: data.Table, ask: Callable) -> Answer:
 def _orthogonal(d: dict, found: Answer, source: str, ask: Callable) -> None:
     """The same answer with the line for two readings of one thing (fit.py)."""
     x, y, able = d["x"], d["y"], [r for r in found.rows if fit.clear(r)]
-    if fit.apart(found.rows):
-        found.more.append(f"An orthogonal fit needs both on one scale, and {x} and {y} share no value, so this is least squares.")
+    if why := ("they lie apart, so they hardly have one scale" if (d.get("held") or {}).get("apart", fit.apart(found.rows)) else f"a filter on {x} itself would tilt it" if fit.cut(d) else ""):
+        found.more.append(f"An orthogonal line is for two readings of one thing. With {x} and {y} {why}, so this is least squares.")
         return
     found.what = "orthogonal"
     if not able:
@@ -447,10 +447,10 @@ def _orthogonal(d: dict, found: Answer, source: str, ask: Callable) -> None:
     for r in able:
         r["orthogonal"] = its.get(r["g"])
     drawn = [(r, r["orthogonal"]) for r in able if r["orthogonal"]]
-    as_sure = lambda o, a, v: f"{v:,.{max(0, 1 - math.floor(math.log10(o[a + 'high'] - o[a + 'low'] or 1e-9)))}f}"  # as many digits as its range allows
+    as_sure = lambda o, a, v: f"{v:,.{max(0, min(1 - math.floor(math.log10(o[a + 'high'] - o[a + 'low'] or 1e-9)), 3 - math.floor(math.log10(max(abs(o[a + 'low']), abs(o[a + 'high'])) or 1))))}f}"  # as many digits as its range allows, four at most
     upto = lambda o, a="": f"{as_sure(o, a, o[a + 'low'])} to {as_sure(o, a, o[a + 'high'])}"
     if not drawn:
-        found.head, found.said = f"{y} moves with {x}, but too unsteadily for an orthogonal line.", []
+        found.head = f"{y} moves with {x}, but " + (f"an orthogonal line takes {fit.LEAST} readings." if max(r["n"] for r in able) < fit.LEAST else "too unsteadily for an orthogonal line.")
         return
     slope = lambda o: as_sure(o, "", o["slope"])
     found.head = f"{y} {'rises' if drawn[0][1]['slope'] > 0 else 'falls'} by {slope(drawn[0][1]).lstrip('-')} per 1 {x} (orthogonal)." if len(found.rows) == 1 else f"{y} per 1 {x} (orthogonal): " + ", ".join(f"{r['g']} {slope(o)}" for r, o in drawn[:6]) + "."
@@ -459,7 +459,7 @@ def _orthogonal(d: dict, found: Answer, source: str, ask: Callable) -> None:
     if len(found.rows) == 1:
         o = drawn[0][1]
         more = as_sure(o, "more_", abs(o["more"])) + (" higher" if o["more"] > 0 else " lower")
-        found.said = [f"Slope {slope(o)} ({upto(o)}).", f"{y} reads {'as high as ' + x + ' on average' if o['more_low'] <= 0 <= o['more_high'] else more} ({upto(o, 'more_')})."]
+        found.said = [f"Slope {slope(o)} ({upto(o)})."] + [f"{y} reads {'as high as ' + x + ' on average' if o['more_low'] <= 0 <= o['more_high'] else more} ({upto(o, 'more_')})."] * (o["slope"] > 0)
     found.more = [*found.said, "An orthogonal line takes the errors of both columns as equal."] + found.more[1:]
 
 

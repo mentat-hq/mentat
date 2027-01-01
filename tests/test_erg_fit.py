@@ -95,7 +95,7 @@ def test_a_filter_fits_again(gauges):
     slope, offset = statistics.linear_regression(xs, ys)
     assert said["scatter"]["fit"]["lines"][0]["ends"][0] == [min(xs), pytest.approx(offset + slope * min(xs))]
     by_itself = chartbuild.built(gauges, {"at": {"x": "a", "y": "b"}, "kind": "scatter", "where": [["b", ">", 100]]})
-    assert "fit" not in by_itself["scatter"]  # no link is judged there
+    assert by_itself["scatter"]["fit"]["lines"] == [] and by_itself["scatter"]["fit"]["no"] == "Not under a filter on y"
 
 
 def test_where_there_is_no_line(gauges):
@@ -113,3 +113,41 @@ def test_one_reading_that_could_turn_it_leaves_no_orthogonal_line(tmp_path):
     found = chart.answer(p, LINE | {"fit": "orthogonal"})
     assert found.rows[0]["p"] < stats.LIMIT and "too unsteadily" in found.head
     assert chartpage.numbers(p, LINE | {"fit": "orthogonal"})["scatter"]["fit"]["lines"] == []
+
+
+def test_charts_side_by_side_show_one_fit(tmp_path):
+    """In B the second gauge has another unit. Judged alone B had least squares beside A's orthogonal line, under one name for both."""
+    p, rng = tmp_path / "two.csv", random.Random(1)
+    lines = [(s, t + rng.gauss(0, 2), (t + rng.gauss(0, 2)) * (1000 if s == "B" else 1)) for s in "AB" for t in (rng.gauss(100, 6) for _ in range(40))]
+    p.write_text("site,a,b\n" + "".join(f"{s},{a:.3f},{b:.3f}\n" for s, a, b in lines))
+    made = chartbuild.built(p, {"at": {"x": "a", "y": "b", "split": "site"}, "kind": "scatter", "fit": "orthogonal"})
+    assert {t["scatter"]["fit"]["kind"] for t in made["split"]["tiles"]} == {made["inside"]["test"].split(",")[0]}
+
+
+def test_no_slope_is_told_without_its_line(tmp_path):
+    p, rng = tmp_path / "lots.csv", random.Random(3)
+    rows = [(k, t + rng.gauss(0, 5), t + rng.gauss(0, 5)) for k in range(10) for t in (rng.gauss(100, 4) for _ in range(14))]
+    p.write_text("lot,a,b\n" + "".join(f"L{k},{a:.2f},{b:.2f}\n" for k, a, b in rows))
+    made = chartbuild.built(p, {"at": {"x": "a", "y": "b", "split": "lot"}, "kind": "scatter", "fit": "orthogonal"})
+    drawn = [bool(t["scatter"]["fit"]["lines"]) for t in made["split"]["tiles"]]
+    assert not all(drawn) and all(("Slope" in t["about"]) == one for t, one in zip(made["split"]["tiles"], drawn))
+
+
+def test_only_groups_with_a_color_have_a_line(tmp_path):
+    p, rng = tmp_path / "six.csv", random.Random(2)
+    p.write_text("g,a,b\n" + "".join(f"G{k},{t:.2f},{t + rng.gauss(0, 1):.2f}\n" for k in range(6) for t in (rng.gauss(100, 6) for _ in range(30 - k))))
+    assert [one["name"] for one in _fit(p, group="g")[1]["lines"]] == ["G0", "G1", "G2", "G3"]
+
+
+def test_the_orthogonal_answer_on_odd_data(tmp_path):
+    def told(rows, **more):
+        p = tmp_path / f"{len(list(tmp_path.iterdir()))}.csv"
+        p.write_text("a,b\n" + "".join(f"{a},{b}\n" for a, b in rows))
+        return chartpage.numbers(p, LINE | {"fit": "orthogonal"} | more)
+    exact = told([(i, i + 0.5) for i in range(30)])
+    assert exact["about"] == "Slope 1.000 (1.000 to 1.000). b reads 0.5000 higher (0.5000 to 0.5000). Dashed: equal."
+    assert "takes 10 readings" in told([(i, i + i % 2 / 9) for i in range(6)])["title"]
+    falls = told([(i, 30 - i + i % 3) for i in range(30)])
+    assert "reads" not in falls["about"] and "Dashed" not in falls["about"] and not falls["scatter"]["fit"]["equal"]
+    picked = told([(i, i + i % 3) for i in range(60)], where=[["a", ">", 20]])
+    assert picked["scatter"]["fit"]["kind"] == "least squares" and picked["scatter"]["fit"]["no"] == "Not under a filter on x"
