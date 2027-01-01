@@ -1,6 +1,9 @@
-// The project part of the left side: which folder is open, the ones before it, and the question before a new one is read.
+// The open project, named on the left side and under the message box: both open the list of the ones before it. And the question
+// before a new one is read.
 import { createSignal, For, flush, Show } from "solid-js";
-import { closest } from "../shared/dom";
+import type { JSX } from "@solidjs/web";
+import { render } from "@solidjs/web";
+import { byId, closest } from "../shared/dom";
 import { FolderIcon } from "./filetypes";
 import { LineIcon } from "../shared/chat/icons";
 import { notice, pick, pickFolder } from "./Dialogs";
@@ -8,22 +11,25 @@ import { mayLeave } from "./Editor";
 import { ask, hear, post, tell } from "./host";
 import { keySays, YesNo } from "./YesNo";
 
-interface Project { path: string; name: string; last: number }
+interface Project { path: string; name: string; at: string; last: number }  // at: the folder it lies in, as ~/Documents
 interface Trust { path: string; name: string; answer: (yes: boolean) => void }
 
 export const BUSY = "Stop the run first";  // on what would leave the open chat
 const TICK = "M3.5 8.6 6.6 11.5 12.6 5", CROSS = "M4 4l8 8M12 4l-8 8";
-const ROW = 30, PAD = 13, MOST = 8;  // a row's height, what the popup has around its rows, and its most projects
+const ROW = 30, PAD = 13, MOST = 8, LEAST = 4 * ROW + 2 * PAD;  // a row's height, what the popup has around its rows, its most projects, and the room that it needs under it
 
 const last = (path: string): string => path.split("/").filter(Boolean).at(-1) ?? path;
-const parent = (path: string): string => last(path.slice(0, path.lastIndexOf("/")) || "/");
 
 const [now, setNow] = createSignal({ path: "", name: "" });
 const [items, setItems] = createSignal<Project[]>([]);
 const [known, setKnown] = createSignal(false);  // mentat has said which project is open, or that none is
-const [room, setRoom] = createSignal(0);  // how many projects the open popup shows; 0: it is closed
+type Place = "left" | "line";  // on the left side, under the message box
+const [at, setAt] = createSignal<Place | "">("");  // where the popup is open
+const [room, setRoom] = createSignal(0);  // how many projects it shows
+const [up, setUp] = createSignal(false);
 const [trust, setTrust] = createSignal<Trust | null>(null);
-let row: HTMLButtonElement | undefined, popup: HTMLDivElement | undefined, box: HTMLDivElement | undefined, opening = false;
+const openers: Partial<Record<Place, HTMLButtonElement>> = {};
+let popup: HTMLDivElement | undefined, box: HTMLDivElement | undefined, opening = false;
 let asked = 0;  // when the question came: the second click of a double-click before it is no yes
 
 export const projectName = (): string => now().name;
@@ -60,7 +66,7 @@ async function openFolder(): Promise<void> {
   if (path) await open(path);
 }
 async function openOther(): Promise<void> {
-  const got = await pick({ title: "Open a project", items: [...items().map((p) => ({ value: p.path, icon: "project", label: p.name, about: parent(p.path), on: p.path === now().path })), { value: "", icon: "folder", label: "Open a folder" }] });
+  const got = await pick({ title: "Open a project", items: [...items().map((p) => ({ value: p.path, icon: "project", label: p.name, about: p.at, on: p.path === now().path })), { value: "", icon: "folder", label: "Open a folder" }] });
   if (got?.[0]) await open(got[0]); else if (got) await openFolder();
 }
 function question(path: string, name: string): Promise<boolean> {
@@ -74,19 +80,25 @@ function question(path: string, name: string): Promise<boolean> {
 
 // ---------- the popup ----------
 
-export const popupOpen = (): boolean => room() > 0;
+export const popupOpen = (): boolean => at() !== "";
 export function closePopup(back = false): void {
-  if (!popupOpen()) return;
-  setRoom(0);
+  const was = at();
+  if (!was) return;
+  setAt("");
   flush();
-  if (back) row?.focus();
+  if (back) openers[was]?.focus();
 }
-function openPopup(): void {
-  const top = row?.getBoundingClientRect().bottom ?? 0;
-  setRoom(Math.max(2, Math.min(MOST, Math.floor((innerHeight - top - 2 * PAD) / ROW) - 2)));  // - 2: "Open a folder", and "more"
+function openPopup(where: Place): void {
+  const box = openers[where]?.getBoundingClientRect(), under = innerHeight - (box?.bottom ?? 0), over = box?.top ?? 0;
+  const rises = where === "line" && under < LEAST && over > under;  // the message box stands at the bottom once a chat has begun
+  setUp(rises);
+  setRoom(Math.max(2, Math.min(MOST, Math.floor(((rises ? over : under) - 2 * PAD) / ROW) - 2)));  // - 2: "Open a folder", and "more"
+  setAt(where);
   flush();
   (popup?.querySelector<HTMLElement>("[aria-current]") ?? popup?.querySelector<HTMLElement>("[role=menuitem]"))?.focus();
 }
+/** For What's new: the list under the message box. */
+export const openProjects = (): void => { closePopup(); openPopup("line"); };
 /** The newest ones. The open one always shows, if need be as the last. */
 const shown = (): Project[] => {
   const all = items(), some = all.slice(0, room()), on = all.find((p) => p.path === now().path);
@@ -106,34 +118,39 @@ function press(e: Event, p: Project, busy: boolean, go: () => void): void {
   go(); void open(p.path);
 }
 
-/** open: its files hang from it, else the chats stand under it. */
-export const ProjectRow = (p: { busy: boolean; go: () => void; open: boolean }) => {
+interface Opener { busy: boolean; go: () => void }
+const Popup = (p: Opener) => {
   const off = () => (p.busy ? "true" : undefined), why = () => (p.busy ? BUSY : undefined);
-  return <div class="l-project">
-    <button ref={(e) => { row = e; }} class={["row", { open: popupOpen() }]} aria-haspopup="menu" aria-expanded={popupOpen() ? "true" : "false"} aria-label={"Project: " + now().name}
-      data-tip={popupOpen() ? undefined : now().path || undefined} onClick={() => { if (popupOpen()) closePopup(); else openPopup(); }}>
-      <FolderIcon open={p.open} /><span>{now().name || (known() ? "Open a project" : "")}</span></button>
-    <Show when={popupOpen()}><div ref={(e) => { popup = e; }} class="l-pop" role="menu" aria-label="Projects">
-      <For each={shown()} keyed={(x) => x.path}>{(x) => {
-        const on = () => x().path === now().path;
-        return <div class="row" role="menuitem" tabindex="-1" aria-current={on() ? "true" : undefined} aria-disabled={on() ? undefined : off()} data-tip={on() ? x().path : why() ?? x().path}
-          onClick={(e) => press(e, x(), p.busy, p.go)}
-          onKeyDown={(e) => {
-            if (e.target !== e.currentTarget) return;
-            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!e.repeat) press(e, x(), p.busy, p.go); }
-            else if (e.key === "Delete" && !on()) { e.preventDefault(); void forget(x().path); }
-          }}>
-          <Show when={on()} fallback={<i class="l-none" />}><LineIcon d={TICK} w={1.4} /></Show><span>{x().name}</span><small>{parent(x().path)}</small>
-          <Show when={!on()}><button class="l-x" tabindex="-1" data-tip="Forget this project" aria-label={"Forget " + x().name}><LineIcon d={CROSS} w={1.8} /></button></Show>
-        </div>;
-      }}</For>
-      <Show when={more()}><button class="row" role="menuitem" tabindex="-1" aria-disabled={off()} data-tip={why()} onClick={() => { if (!p.busy) { p.go(); void openOther(); } }}>
-        <LineIcon d="M4 8h.01M8 8h.01M12 8h.01" w={1.8} /><span>{more() + " more"}</span></button></Show>
-      <button class="row last" role="menuitem" tabindex="-1" aria-disabled={off()} data-tip={why()} onClick={() => { if (!p.busy) { p.go(); void openFolder(); } }}>
-        <FolderIcon add /><span>Open a folder</span></button>
-    </div></Show>
+  return <div ref={(e) => { popup = e; }} class={["l-pop", { up: up() }]} role="menu" aria-label="Projects">
+    <For each={shown()} keyed={(x) => x.path}>{(x) => {
+      const on = () => x().path === now().path;
+      return <div class="row" role="menuitem" tabindex="-1" aria-current={on() ? "true" : undefined} aria-disabled={on() ? undefined : off()} data-tip={on() ? x().path : why() ?? x().path}
+        onClick={(e) => press(e, x(), p.busy, p.go)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!e.repeat) press(e, x(), p.busy, p.go); }
+          else if (e.key === "Delete" && !on()) { e.preventDefault(); void forget(x().path); }
+        }}>
+        <Show when={on()} fallback={<i class="l-none" />}><LineIcon d={TICK} w={1.4} /></Show><span>{x().name}</span><small>{x().at}</small>
+        <Show when={!on()}><button class="l-x" tabindex="-1" data-tip="Forget this project" aria-label={"Forget " + x().name}><LineIcon d={CROSS} w={1.8} /></button></Show>
+      </div>;
+    }}</For>
+    <Show when={more()}><button class="row" role="menuitem" tabindex="-1" aria-disabled={off()} data-tip={why()} onClick={() => { if (!p.busy) { p.go(); void openOther(); } }}>
+      <LineIcon d="M4 8h.01M8 8h.01M12 8h.01" w={1.8} /><span>{more() + " more"}</span></button></Show>
+    <button class="row last" role="menuitem" tabindex="-1" aria-disabled={off()} data-tip={why()} onClick={() => { if (!p.busy) { p.go(); void openFolder(); } }}>
+      <FolderIcon add /><span>Open a folder</span></button>
   </div>;
 };
+/** The button that says which project is open, with the list. children: its sign. */
+const Named = (p: Opener & { where: Place; cls: string; children: JSX.Element }) => <>
+  <button ref={(e) => { openers[p.where] = e; }} class={[p.cls, { open: at() === p.where }]} aria-haspopup="menu" aria-expanded={at() === p.where ? "true" : "false"} aria-label={"Project: " + now().name}
+    data-tip={popupOpen() ? undefined : now().path || undefined} onClick={() => { const was = at(); closePopup(); if (was !== p.where) openPopup(p.where); }}>
+    {p.children}<span>{now().name || (known() ? "Open a project" : "")}</span></button>
+  <Show when={at() === p.where}><Popup busy={p.busy} go={p.go} /></Show>
+</>;
+
+/** open: its files hang from it, else the chats stand under it. */
+export const ProjectRow = (p: Opener & { open: boolean }) => <div class="l-project"><Named where="left" cls="row" busy={p.busy} go={p.go}><FolderIcon open={p.open} /></Named></div>;
 
 // ---------- the question ----------
 
@@ -169,7 +186,10 @@ export function step(where: HTMLElement | undefined, by: number): void {
   rows[(at < 0 ? (by > 0 ? 0 : -1) : at + by + rows.length) % rows.length]?.focus();
 }
 
-export function mountProjects(onNew: () => void): void {
+/** busy: a worker runs, so nothing leaves the chat. */
+export function mountProjects(onNew: () => void, busy: () => boolean): void {
+  const toBox = (): void => { closePopup(); tell({ type: "keyboard" }); };
+  window.addEventListener("DOMContentLoaded", () => { render(() => <Named where="line" cls="p-name" busy={busy()} go={toBox}><FolderIcon /></Named>, byId("projectLine")); });  // the panel's page comes after this script
   load();
   hear("project_needed", () => { void (items().length ? openOther() : openFolder()); });  // a message came while no project is open
   hear("project", (m) => {
@@ -177,6 +197,6 @@ export function mountProjects(onNew: () => void): void {
     onNew();
     load();
   });
-  window.addEventListener("pointerdown", (e) => { if (popupOpen() && !closest(e, ".l-project")) closePopup(); }, true);
+  window.addEventListener("pointerdown", (e) => { if (popupOpen() && !closest(e, ".l-project, #projectLine")) closePopup(); }, true);
   window.addEventListener("resize", () => closePopup());
 }

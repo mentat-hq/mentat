@@ -58,6 +58,7 @@ class Host:
         self._stop: threading.Timer | None = None
         self.closed = self.stale = False  # stale: the agent runs with older settings
         self.failed = False  # the agent ended before it was ready
+        self.draft = ""  # typed in the page and not sent; it stays there when another project opens
         self._work_in(folders)
         self.engine = Engine(self)
         self.projects = Projects(self)
@@ -83,7 +84,6 @@ class Host:
         self.mode: dict | None = self._mode(mode) if mode != "edit" else None  # for an agent that starts
         self.work: Path | None = None  # the chat's own copy of the project, while it has one
         self.began_at: dict[str, str] = {}  # {project: the commit that copy started from}, "" for the only one
-        self.draft = ""
         self.early: dict = {}  # a message that came before the agent was ready
         self.queue: dict = {"items": [], "paused": False}
 
