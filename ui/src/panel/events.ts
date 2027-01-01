@@ -88,7 +88,7 @@ export interface Shapes {
   plan: { steps?: string[]; done?: number };
   progress: Progress;
   rail_style: { value?: string };
-  note: { id: string; text: string };  // trouble during a run; the same id again rewrites it
+  note: { id: string; text: string; charts?: Chart[] };  // trouble during a run, the same id again rewrites it; or a chart that the person made
   reaction: { emoji?: string; mid?: string };  // mid: the message it goes on, else the last one; no emoji takes it off
   ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean; repo?: { site: string; sure: boolean } | null };
   reply: { text: string };

@@ -59,11 +59,11 @@ export function addCharts(charts: Chart[] | undefined): void {
   const last = all("reply").findLast((i) => !i.note);
   if (charts?.length && last) { putItem(last.id, "reply", (i) => { i.charts = charts; }); scroll(); }
 }
-/** A trouble note, or new text for the one with that id. */
-export function addNote(note: string, text: string): void {
+/** A trouble note, or new text for the one with that id. Or a chart that the person made. */
+export function addNote(note: string, text: string, charts?: Chart[]): void {
   const html = renderMarkdown(text, false), old = all("reply").find((i) => i.note === note);
   const id = old?.id ?? addReply(html, text);
-  putItem(id, "reply", (i) => { i.note = note; i.html = html; i.raw = text; });
+  putItem(id, "reply", (i) => { i.note = note; i.html = html; i.raw = text; i.charts = charts; });
 }
 export function addError(text: string): void { clearWelcome(); add({ k: "error", text, fresh: newLine() }); say("Error: " + text); scroll(); }
 export function addReaction(id: number, emoji: string): void { putItem(id, "user", (i) => { i.reaction = emoji; }); }
@@ -155,7 +155,7 @@ export function renderHistory(messages: OldMessage[], sent: Item[] = []): void {
       const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
       if (!(m.images && typed === "Inspect this image.")) remember(typed);  // the agent's text for a bare image
     } else if (m.note) {
-      log.push({ ...replyItem(renderMarkdown(content, false), content, 0), note: m.note });
+      log.push({ ...replyItem(renderMarkdown(content, false), content, 0), note: m.note, charts: m.charts });
     } else if (m.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
       // A saved report that answers an earlier ask (the person wrote in between) keeps its header, which leads to the
       // last message before it whose text starts like the saved ask.

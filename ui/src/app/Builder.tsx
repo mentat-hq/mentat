@@ -13,8 +13,10 @@ import type { Carried, Spot } from "./carry";
 import { FileIcon } from "./fileicons";
 import { filters } from "./Filters";
 import { ask, hear } from "./host";
+import { notice } from "./Dialogs";
 import { many } from "./Many";
 import { Plot } from "./Plot";
+import { waiting } from "./leftRows";
 import { inTerminal } from "./Terminal";
 
 /** of: the state that `now` answers. */
@@ -44,7 +46,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   const start = stateOf(chart, its), kept: Draft = drafts.get(id) ?? { s: start, past: [], start, now: its, of: asked(start), seen: new Map<string, Built>() };
   drafts.set(id, kept);
   const [s, setS] = createSignal(kept.s), [now, setNow] = createSignal<Built>(kept.now), [file, setFile] = createSignal<Columns | undefined>(kept.file), [past, setPast] = createSignal(kept.past);
-  const [aimed, setAimed] = createSignal<Place | "filter" | null>(null), [sought, setSought] = createSignal(""), [line, setLine] = createSignal(""), [slow, setSlow] = createSignal(false), [menu, setMenu] = createSignal<Place | null>(null);
+  const [aimed, setAimed] = createSignal<Place | "filter" | null>(null), [sought, setSought] = createSignal(""), [line, setLine] = createSignal(""), [lost, setLost] = createSignal(""), [slow, setSlow] = createSignal(false), [menu, setMenu] = createSignal<Place | null>(null);
   const [over, setOver] = createSignal<Kind | null>(null), [row, setRow] = createSignal(""), [flying, setFlying] = createSignal<readonly string[]>([]), [spot, setSpot] = createSignal({ x: 0, y: 0 }), [size, setSize] = createSignal({ w: 0, h: 0, up: 0 });
   // While a column is carried: which, the place it is over, and the chart that it would make there. That one is only looked at, `s` and `now` stay.
   const [carried, setCarried] = createSignal<Column | null>(null), [onto, setOnto] = createSignal<Place | null>(null), [trial, setTrial] = createSignal<{ s: State; its: Built } | null>(null), [sifting, setSifting] = createSignal(false);  // sifting: it is over the place for filters
@@ -64,7 +66,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   const tab = createMemo(() => { const some = hits().slice(0, ROWS); return (some.find((h) => h.c.name === row()) ?? some[0])?.c.name; });  // the one row that Tab stops at
   const dots = createMemo(() => answer().kind === "trend" && Boolean((answer().split?.tiles[0] ?? answer()).line?.dots));
   const title = createMemo(() => (bare() ? "New chart" : answer().why ?? face().title ?? (answer().kind === null ? "No chart fits these columns" : `Reading ${name}`)));
-  const about = createMemo(() => (bare() || answer().why || !answer().title ? (file() ? `${name}, ${(file()?.rows ?? 0).toLocaleString("en")} rows${file()?.long ? ", one per reading" : ` and ${all().length.toLocaleString("en")} columns`}` : "") : face().about ?? ""));
+  const about = createMemo(() => (bare() || answer().why || !answer().title ? (file() ? `${name}, ${(file()?.rows ?? 0).toLocaleString("en")} rows${file()?.long ? ", one per reading" : ` and ${all().length.toLocaleString("en")} columns`}` : lost()) : face().about ?? ""));
   const cant = (c: Column): boolean => { const a = aimed(); return a === "filter" ? !c.different || Boolean(c.of) : Boolean(a && c.no[a]); };
   const words = (q: Place): { no: boolean; what: string; more: string } => { const c = carried(); return c ? wouldSay(s(), all(), c, q) : { no: false, what: q, more: TAKES[q] }; };
 
@@ -294,6 +296,12 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     if (e.key === "ArrowDown") step(e, ".cb-col", 1); else if (e.key === "Enter" && only.length === 1 && only[0]) place(only[0].c);
   }
 
+  /** mentat waits for an answer in the chat, which can't be seen from here. Later, since a notice draws at once. */
+  const asks = (on: boolean): void => queueMicrotask(() => {
+    const sign = { notice: "chart-asks", text: "mentat is waiting for your answer" };
+    notice(on && root?.isConnected ? { ...sign, act: { label: "Back to the chat", icon: "back", press: back } } : { ...sign, gone: true });
+  });
+  createEffect(waiting, asks);
   onSettled(() => {
     document.body.classList.add("cb-on");
     window.addEventListener("keydown", keys, true);
@@ -301,11 +309,11 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     const fit = new ResizeObserver(() => { if (stage) { setSize({ w: stage.clientWidth, h: stage.clientHeight, up: stage.offsetTop - (root?.querySelector<HTMLElement>(".ch-legend")?.offsetTop ?? 0) }); flush(); slide(false); } });
     if (stage) fit.observe(stage);
     root?.focus({ preventScroll: true });
-    if (!untrack(file)) void ask<Columns>({ type: "chart_file", path: chart.path }).then((got) => { if (got.why) tell(got.why); else setFile(got); store(); flush(); });
-    if (!untrack(now).kinds || kept.of !== asked(untrack(s))) void numbers();
+    if (!untrack(file)) void ask<Columns>({ type: "chart_file", path: chart.path }).then((got) => { if (got.why) setLost(got.why); else setFile(got); store(); flush(); });
+    if (!empty(untrack(s)) && !untrack(now).kinds || kept.of !== asked(untrack(s))) void numbers();
     aside = () => { store(); leave(); };
     return () => {
-      aside = () => undefined;
+      aside = () => undefined; asks(false);
       drag?.stop(); trying = null; clearTimeout(tryTimer);
       turn++; clearTimeout(lineTimer); clearTimeout(slowTimer); fit.disconnect();
       for (const end of [...flights.values()]) end();

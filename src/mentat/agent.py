@@ -27,7 +27,7 @@ from . import plan as plan_mod
 from . import modes as modes_mod
 from . import worktree as worktree_mod
 from . import checks as checks_mod
-from . import chartbuild, chartpage, chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
+from . import chartbuild, chartchip, chartpage, chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, other_agents, runlog
 from . import steer as steer_mod
 from .requestchat import RequestInChat, ask, by_code, no_model, saved_message
 from . import runsteps, runundo
@@ -1167,11 +1167,10 @@ class Agent:
         return out
 
     def _visible_messages(self) -> list[dict]:
-        visible: list[dict] = []
+        visible: list[dict] = chartchip.first(self)
         for m in self.messages[1:]:
-            if m.get("role") in ("user", "assistant") and m.get("content") and not str(
-                m.get("content", "")
-            ).startswith("(Automatic note from mentat"):
+            if chartchip.seen(m):
+                visible += chartchip.lines(m.get("early"))
                 entry: dict = {"role": m["role"], "content": m["content"]}
                 if m.get("images"):
                     entry["images"] = m["images"]
@@ -1185,7 +1184,7 @@ class Agent:
                     if m.get(k):
                         entry[k] = m[k]
                 visible.append(runundo.marked(entry, m))
-                visible += [{"role": "assistant", "content": n["text"], "note": n["id"]} for n in m.get("notes") or []]
+                visible += chartchip.lines(m.get("notes"))
         return visible
 
     def _wait_for_ollama(self, err: BaseException) -> None:
@@ -1265,7 +1264,7 @@ class Agent:
         self.session_file.parent.mkdir(parents=True, exist_ok=True)
         # The main loop, a worker's end and a trouble note each save from their own thread.
         with self.save_lock, self.chat_record.lock:
-            msgs = self._dehydrate_messages(self.messages[1:])
+            msgs = self._dehydrate_messages(chartchip.settled(self))
             self.chat_record.save(msgs)
             chatrecord.put(self.session_file, msgs)
             self.chat_record.seen()
@@ -1843,6 +1842,7 @@ class Agent:
         self.checkpoints.pop()
         # 0: guards.condense took its messages, and with them the states
         note = "".join(f"; {x}" for x in (note, "" if msg_idx else runsteps.GAP) if x)
+        chartchip.cut(self, self.messages[msg_idx:] if msg_idx else [])
         self.messages = runundo.cut(self.messages, msg_idx) if msg_idx else self.messages
         self.save_session()
         if reverted:
@@ -2411,7 +2411,7 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
-                elif kind in ("chart_open", "chart_file", "chart_build", "chart_filter"):  # at once too, and a big file takes a while to read
+                elif kind in ("chart_open", "chart_file", "chart_build", "chart_filter", "chart_made"):  # at once too, and a big file takes a while to read
                     chartbuild.start(self, agent, orchestrator, msg)
                 elif kind in ("sites", "blocked"):  # at once, during a run too
                     blocked.message(self, agent.access, msg)

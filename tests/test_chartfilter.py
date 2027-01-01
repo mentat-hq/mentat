@@ -124,3 +124,14 @@ def test_dates_in_several_stretches_and_the_last_days(place):  # noqa: F811
     for wrong in (["test_date", "last", 0], ["test_date", "last", True], ["test_date", "last", "7"], ["press", "last", 7], ["test_date", "within", []], ["test_date", "within", [["2026-09-13", "2026-09-07"]]], ["test_date", "within", [["2026-09-07' OR 1", "x"]]]):
         with pytest.raises(duck.DataError):
             counted(place, where=[wrong])
+
+
+def test_times_of_one_day_have_bars_by_hour_or_minute(place):  # noqa: F811
+    (place / "day.csv").write_text("at,one,v\n" + "\n".join(f"2026-03-02 {8 + i // 20:02}:{i % 20 * 3:02}:59.5,2026-03-02 08:{i % 30:02}:10,{i}" for i in range(100)))
+    hours, minutes = counted(place, {"column": "at"}, {"column": "one"}, file="day.csv")["cards"].values()
+    assert hours["units"] == ["hour"] and hours["starts"][0] == "2026-03-02 08:00" and hours["starts"][-1] == "2026-03-02 12:00" and hours["counts"] == [20] * 5
+    assert minutes["units"] == ["minute"] and len(minutes["starts"]) == 30 and sum(minutes["counts"]) == 100
+    keep = [["at", ">=", hours["starts"][1]], ["at", "<=", hours["ends"][2]]]  # the last half second of an hour belongs to it
+    assert counted(place, where=keep, file="day.csv")["rows"] == 40 and counted(place, {"column": "at"}, where=keep, file="day.csv")["cards"]["at"]["counts"] == [20] * 5
+    got = chartbuild.built(place / "day.csv", {"at": {"y": "v", "x": "at"}, "where": keep})
+    assert got["inside"]["filters"] == ["at Mar 2 09:00 to Mar 2 10:59"] and got["rows"] == 40
