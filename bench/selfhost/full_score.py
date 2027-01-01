@@ -14,6 +14,8 @@ A run's line in the verdict (public, so only codes): TASK GROUP MINUTES, then th
   E  edits that failed (the text to replace wasn't there, say)           R  reads of lines that mentat had already shown it (its own guards)
 """
 import json
+import random
+import re
 import subprocess
 import sys
 import time
@@ -102,5 +104,37 @@ def plan(model: str, hours: float, tasks: list[str]) -> dict:
         if left and time.time() < end:
             return "today", left[0], 42
         return ", ".join([f"{sum(r['pass'] for r in rows)} of {len(rows)}", *map(line, rows), *(f"{t} ungraded" for t in ungraded), *(f"{t} not run" for t in left)])
+
+    return {"check": check, "run": run, "step": step}
+
+
+def sealed(model: str, hours: float, name: str) -> dict:
+    """One card's share of the code score (bench/ladder/score-code.py): CARD-SEED is the end of the run's name. The public log and the verdict get
+    a count and no task's name or result; those stay in the encrypted files, which nobody opens (docs/self-hosting-benchmark.md)."""
+    found = re.search(r"-([a-e])-(\d+)$", name)
+    card, seed = (found[1], int(found[2])) if found else ("", 0)
+    tasks = [t["id"] for t in json.loads(Path(__file__).with_name("pr_tasks.json").read_text()) if t["split"] == "sealed"]
+    random.Random(f"code score {seed}").shuffle(tasks)  # other cards get other tasks in the next run
+    mine = {f"t{i:02}": t for i, t in enumerate(tasks, 1) if "abcde"[i % 5] == card}
+    parts = plan(model, hours, list(mine.values()))
+
+    def check():
+        if not card:
+            raise ValueError("the run's name has to end in a card from a to e and a seed, such as code-b-42")
+        parts["check"]()
+
+    def run(arm, task, seed, env, folder):
+        row = parts["run"](arm, mine[task], seed, env, folder)
+        if row["end"] not in ("done", "timeout"):
+            return row  # void
+        told = {k: v for k, v in row.items() if k not in ("pass", "category", "group", "marks", "wall_s", "tokens")}
+        return told | {"end": "done", "solved": row["pass"]}  # the public log shows the end and the time: a timeout is a miss
+
+    def step(rows):
+        asked = parts["step"]([{**r, "task": mine[r["task"]], "pass": r["solved"], "group": "", "marks": {}, "wall_s": 0} for r in rows])
+        if isinstance(asked, tuple):
+            return "result-hidden", next(k for k, v in mine.items() if v == asked[1]), seed
+        left = asked.count(" not run"), asked.count(" ungraded")
+        return f"code, card {card}, seed {seed}: {sum(r['solved'] for r in rows)} of {len(rows)}" + (f", {left[0]} not run, {left[1]} can't be graded here" if any(left) else "")
 
     return {"check": check, "run": run, "step": step}

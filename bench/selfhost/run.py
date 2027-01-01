@@ -130,6 +130,26 @@ def rewritten_tests(base: str, hidden: str) -> list[str]:
     return [name for name, body in old.items() if new.get(name) != body]
 
 
+def related(root: Path, scope: list[str]) -> list[str]:
+    """The test files that import a changed module. For a sealed task (sealed.py) they stand in for the whole suite, which takes 10 minutes on a rented card."""
+    wanted = {"mentat." + p.removeprefix("src/mentat/").removesuffix(".py").removesuffix("/__init__").replace("/", ".") for p in scope}
+    out = []
+    for f in sorted((root / "tests").glob("test_*.py")):
+        seen = set()
+        try:
+            tree = ast.parse(f.read_text())
+        except SyntaxError:  # the agent broke it: pytest then says so
+            seen, tree = wanted, ast.Module([], [])
+        for n in ast.walk(tree):
+            if isinstance(n, ast.ImportFrom) and n.module:
+                seen |= {n.module, *(f"{n.module}.{a.name}" for a in n.names)}
+            elif isinstance(n, ast.Import):
+                seen |= {a.name for a in n.names}
+        if seen & wanted:
+            out.append(f"tests/{f.name}")
+    return out
+
+
 def check(task: dict, clone: Path, rev: str, regression: bool = True) -> tuple[bool, bool, str]:
     """(task check passed, regression passed, log).
 
@@ -163,7 +183,8 @@ def check(task: dict, clone: Path, rev: str, regression: bool = True) -> tuple[b
     # REGRESSION would fail every correct fix (pr248, pr150, pr79, pr179, pr153, pr183, pr71). The task check grades
     # the new versions (#699).
     flags = "".join(f" --deselect {shlex.quote(t)}" for t in dict.fromkeys(skip))
-    for c in task.get("regression", REGRESSION) if regression else ():
+    whole = [f"{REGRESSION[0]} {shlex.join(related(clone, task['scope']))}"] if task.get("split") == "sealed" else REGRESSION
+    for c in task.get("regression", whole) if regression else ():
         if c.startswith("uv run") and flags:
             c += flags
         code, out = sh(c, clone)
