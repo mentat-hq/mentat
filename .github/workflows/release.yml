@@ -1,21 +1,22 @@
 name: Release
 run-name: Release${{ !inputs.publish && ', tests only' || '' }}  # release-start.yml tells by it whether a run may publish
 
-# Monday, Wednesday and Friday release-start.yml starts this by itself: it publishes the newest commit on main if there are new release
+# release-start.yml starts this by itself after every merge, one run at a time: it publishes the newest commit on main if there are new release
 # notes, every check passes and no open issue has the label hold-release. This is the only way a release goes out. A release is the wheel, the offline
 # bundle, install.ps1, install.sh, news.json and their SHA256SUMS. mentat's page is in the wheel. Those installers install
 # exactly that wheel: its URL and SHA256 are filled in here.
 # First it is a prerelease, which nobody is offered. Installed from its real address it becomes the latest one, and if
 # an update to it then fails, `back` makes the one before the latest again and holds back the next ones.
 # The jobs that test and build can only read, and those that may write run no test and no build.
-# By hand it publishes nothing: the files are kept on the run. With `publish`, on main only, it is a release for something urgent.
-# A red check gets one more try (release-start.yml), and an issue says which.
+# By hand it publishes nothing: the files are kept on the run. With `publish`, on main only, it is a release like the others.
+# A red check gets one more try, or the next run if main has moved on (release-start.yml), and an issue says which.
+# If a pull request that changes .github/workflows merges meanwhile, GitHub may refuse to let a workflow publish this commit: the next run goes out.
 
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Publish it, as on a Monday. Only from main"
+        description: "Publish it, as after a merge. Only from main"
         type: boolean
 
 concurrency:  # one release after the other, so that the one before stays the one before
@@ -451,3 +452,20 @@ jobs:
             --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- \(.name): \([.steps[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | join(", "))"' >body.md
           printf '\nTry %s: %s\n' "$GITHUB_RUN_ATTEMPT" "$RUN" >>body.md
           if [ -n "$open" ]; then gh issue comment "$open" --body-file body.md; else gh issue create --title "$TITLE" --body-file body.md; fi
+
+  next:  # main may have moved on, or a red check gets its second try. GitHub may tell no other workflow when a run that a workflow started ends
+    needs: [tell]
+    if: always() && github.ref == 'refs/heads/main' && inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wait in 5 15 30 0; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/release-start.yml/dispatches" -f ref=main -f "inputs[after]=$GITHUB_RUN_ID" && exit 0
+            sleep "$wait"
+          done
+          exit 1
