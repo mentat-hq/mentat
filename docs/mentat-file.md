@@ -100,7 +100,7 @@ A change names one part by its path. Several go in one list, which is checked at
   `fixed` holds control limits that someone set earlier, `{"low": 45, "center": 50, "high": 55}`, and with `within` also those of the ranges or standard deviations under `"within"`.
   They count for every group and size and however few the points are; the answer still says what the readings would give.
   `phase` names a column whose values each have control limits of their own, such as before and after a repair; no gap between two phases counts. They follow each other by their first `x`, and a value that comes back later is a phase of its own (not if `x` is a category).
-  `fixed` is a list then, `[{"phase": "before", "low": 45, "high": 55}]`, and a phase that isn't in it gets its limits from the readings. Qwen isn't told of this chart (`spec.UNTOLD`) until a test shows that it still picks the others right.
+  `fixed` is a list then, `[{"phase": "before", "low": 45, "high": 55}]`, and a phase that isn't in it gets its limits from the readings. Qwen can ask for this chart in the chat, but isn't told of `fixed` and `phase`.
 - **Not there yet:** postgres (`fetched.py`), `filters`, and `labels` on charts. `limits` are told under a chart, not drawn.
 
 ## Rows from Snowflake

@@ -26,6 +26,8 @@ chart stays in the reply, facts.py; the page's sentence about spec limits is sho
 seeds 44 and 45, six new chats in other words and with a new file, and the chats come right after the spec questions, because they failed before. "No" is final: the page and the
 tool go back to not naming control charts, the changes to facts.py and orchestrator.py go too, and nothing switched off is left behind. A run that breaks (no card, out of time,
 runs that count as void) gives no verdict and may start again.
+Result (Jan 1 2027, evals run 53057870358, 5338545, $0.08): Yes. 30 of 30 control charts, 0 of 10 spec questions with one, nothing newly wrong ("why is thickness low on ETCH02" fails
+on both pages), 5 of 6 chats, read by Fable. The miss: for "avg and range chart" Qwen drew a picture with a script of its own and never called the chart tool.
 """
 import csv
 import datetime
