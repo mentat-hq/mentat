@@ -10,7 +10,7 @@ import sys
 import pytest
 
 from mentat import cli
-from mentat.erg import chart, data, demo, draw, plot, tool
+from mentat.erg import chart, data, demo, draw, duck, plot, tool
 from mentat.menu import wide
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
@@ -415,3 +415,27 @@ def test_a_spread_below_its_limit_has_its_x_below_the_line(drawn):
     lines = plain(drawn("t,v", pairs(40, size=12, spread={9: 0.01}), **CONTROL, within="sd"))
     solid, _, outside = sides(lines[next(i for i, line in enumerate(lines) if line.startswith("standard")) + 1:])
     assert len(solid) == 2 and outside == [solid[1] + 1]
+
+
+@pytest.mark.parametrize("day", ["10000-06-01", "12026-01-05", "1899-12-30", "0044-03-15 (BC)"])
+def test_days_that_python_has_no_date_for(tmp_path, duckdb, monkeypatch, day):
+    """A wrong century in a few rows, or a date that stands for none."""
+    monkeypatch.setattr(data, "folder", lambda: tmp_path / "copies")
+    f = tmp_path / "w.parquet"
+    duck.query(f"COPY (SELECT DATE '2026-01-01' + i::INT AS d, i * 1.0 AS v FROM range(60) t(i) UNION ALL SELECT DATE '{day}' + i::INT, 7.0 + i FROM range(30) t(i)) TO {duck.text(f)} (FORMAT parquet)", write=f)
+    for d in ({"chart": "line", "y": "v", "x": "d"}, {"chart": "bar", "y": "v", "x": "d"}, {"chart": "scatter", "y": "v", "x": "d"}):
+        found = chart.answer(f, d, picture=True)
+        picture = draw.paint(found.plot, 80, False)
+        assert "failed" not in found.plot and "couldn't" not in picture and day.split("-")[0] in picture.split("\n")[-1], picture
+
+
+@pytest.mark.parametrize(("said", "form", "shown"), [
+    ("2026-02-28 10:11:12.5", "%Y-%m-%d %H:%M:%S", "2026-02-28 10:11:12"), ("1969-12-31", "%Y-%m-%d", "1969-12-31"), ("9999-12-31", "%Y-%m-%d", "9999-12-31"), ("10000-02-29", "%Y-%m-%d", "10000-02-29"),
+    ("0001-01-01", "%Y-%m-%d", "0001-01-01"), ("0001-12-31 (BC)", "%Y-%m-%d", "0001-12-31 (BC)"), ("0044-03-15 12:30:00 (BC)", "%m-%d %H:%M", "03-15 12:30"), ("290000-01-01", "%Y", "290000")])
+def test_a_time_and_its_seconds(said, form, shown):
+    assert plot.moment(plot.seconds(said), form) == shown
+
+
+def test_seconds_go_on_over_the_years():
+    ends = ["0001-12-31 (BC)", "0001-01-01"], ["9999-12-31", "10000-01-01"], ["1969-12-31", "1970-01-01"]
+    assert [plot.seconds(b) - plot.seconds(a) for a, b in ends] == [86400] * 3 and plot.seconds("1970-01-01") == 0
