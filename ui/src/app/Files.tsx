@@ -6,6 +6,7 @@ import type { JSX } from "@solidjs/web";
 import { chartOf } from "../shared/charts";
 import type { Chart } from "../shared/charts";
 import { ChartTab, forget, forgetAll } from "./ChartTab";
+import { DataTable, focusTable, forgetTable, readAgain, sizeOf } from "./DataTable";
 import { notice } from "./Dialogs";
 import { asked, calm, drop, editing, give, gone, left, mark, savesOf, Text, typedIn } from "./Editor";
 import type { Got, Mark } from "./Editor";
@@ -30,6 +31,11 @@ interface At { view: View; path: string; line: number; near: number; card: strin
 interface Body { key: string; file?: { path: string; got: Got }; sheet?: Sheet; picture?: string; why?: string; more?: boolean; chart?: boolean }
 
 const [at, setAt] = createSignal<At | null>(null), [body, setBody] = createSignal<Body | null>(null);
+/** Data files that show their text, and not the table. */
+const [texts, setTexts] = createSignal<ReadonlySet<string>>(new Set());
+const asText = (path: string, on: boolean): void => { setTexts((was) => { const all = new Set(was); if (on) all.add(path); else all.delete(path); return all; }); flush(); };
+/** The file whose table is drawn. */
+const tabled = (): string => { const b = body(), path = b?.chart && b.key.startsWith("file ") ? b.key.slice(5) : ""; return texts().has(path) ? "" : path; };
 const [changes, setChanges] = createSignal<readonly Change[]>([]);
 const waiting = new Set<string>();  // cards without an answer yet
 const cards = new Map<string, { id: unknown; path: string; diff: string }>();  // the last changes that asked first
@@ -66,6 +72,7 @@ function go(next: Partial<At> & { view: View }, still = false): void {
   if ((at()?.card ?? "") !== (next.card ?? "")) tell({ type: "diff_shown", id: cards.get(next.card ?? "")?.id ?? "" });  // the card hides its own button
   setAt({ path: "", line: 0, near: 0, card: "", ...next });
   if (next.path) showTab(next.path, next.view, next.card ?? "", Boolean(next.chart) || typedIn(next.path), next.chart);  // with typing that waits it stays
+  if (next.view === "file" && (next.line || typedIn(next.path ?? ""))) asText(next.path ?? "", true);
   flush();
   remember();
   if (body()?.file && body()?.key === "file " + next.path && (next.line || next.near)) editing()?.show(next.line || next.near || 0, Boolean(next.line));
@@ -79,7 +86,7 @@ const focusView = (): void => {
   // What is still drawn may be the file before: its keys would go there.
   if (!now || body()?.key !== now.view + " " + now.path) root.querySelector<HTMLElement>(".fv-body")?.focus(); else focusBody();
 };
-const focusBody = (): void => { if (body()?.file) editing()?.focus(); else if (body()?.sheet) focusText(); else root.querySelector<HTMLElement>(".fv-body")?.focus(); };
+const focusBody = (): void => { if (tabled()) focusTable(); else if (body()?.file) editing()?.focus(); else if (body()?.sheet) focusText(); else root.querySelector<HTMLElement>(".fv-body")?.focus(); };
 /** The keyboard is in the file, or nowhere. Not on a tab, where the arrow keys go along. */
 const holds = (): boolean => { const el = document.activeElement; return el === document.body || (root.contains(el) && !el?.closest(".fv-tabs")); };
 /** back: false when the panel has put something else here, which has the keyboard then. */
@@ -110,7 +117,7 @@ const its = (t: Tab): string => (waiting.has(t.card) && short(cards.get(t.card)?
 export function closeTab(path = at()?.path ?? ""): void {
   if (!tabOf(path)) return;
   const shown = at()?.path === path, next = take(path);
-  forget(path);
+  forget(path); forgetTable(short(path)); asText(path, false);
   if (shown) { if (next) toTab(next); else close(); } else focusView();
   left(path);
   remember();
@@ -180,6 +187,7 @@ async function load(): Promise<void> {
   const show = (b: Omit<Body, "key">): void => {
     if (mine !== turn) return;
     const was = body(), same = was?.key === key ? was : undefined, held = holds();
+    if (same && tabled()) { setBody({ ...b, key }); flush(); readAgain(); return; }
     if (same?.file && b.file) { give(now.path, b.file.got); return; }
     if (same?.sheet && b.sheet && same.sheet.texts.join("\n") === b.sheet.texts.join("\n")) return;
     if (!same) lines = new Map();
@@ -251,6 +259,18 @@ function setSize(on: boolean): void {
   window.dispatchEvent(new Event("resize"));  // the rail beside the chat goes along
 }
 
+/** The same file as a table or as its text. */
+function turnText(path: string, on: boolean): void { asText(path, on); pressed = on ? "" : path; if (on) void load(); focusView(); }
+let pressed = "";  // the person asked for this table
+/** It can't be read as a table: its text, or why when it has none. */
+function noTable(path: string, why: string): void {
+  if (body()?.key !== "file " + path) return;
+  if (!body()?.file) setBody((b) => b && { ...b, why }); else if (pressed === path) notice({ text: why, level: "warn" });
+  pressed = "";
+  asText(path, true);
+  if (holds()) focusView();
+}
+
 const nameOf = (path: string): string => path.split(/[\\/]/).pop() || path;
 const folderOf = (path: string): string => path.split(/[\\/]/).slice(0, -1).join("/") || (path.startsWith("/") ? "/" : "");
 const Stats = (p: { added: number; removed: number }): JSX.Element =>
@@ -279,6 +299,10 @@ function PathRow(p: { at: At }): JSX.Element {
   const folders = () => folderOf(short(p.at.path)).split("/").filter(Boolean).join(" / ");
   return <div class="fv-path"><span class="fv-title"><Show when={folders()}><span><bdi>{folders()} /</bdi></span></Show><b>{nameOf(p.at.path)}</b></span>
     <Show when={change(p.at)}>{(c) => <Stats added={c().added} removed={c().removed} />}</Show>
+    <Show when={tabled() === p.at.path && sizeOf(short(p.at.path))}>{(size) => <span class="fv-many">{size()}</span>}</Show>
+    <Show when={body()?.chart && body()?.file && body()?.key === "file " + p.at.path}><span class="fv-turn" role="group" aria-label="How to show it">
+      <Button icon="table" tip="Table" on={tabled() !== ""} press={() => turnText(p.at.path, false)} />
+      <Button icon="text" tip="Text" on={tabled() === ""} press={() => turnText(p.at.path, true)} /></span></Show>
     <Show when={body()?.chart && body()?.key === "file " + p.at.path}><Button icon="chart" tip="Chart this file" press={() => post({ type: "chart_show", chart: { path: short(p.at.path), what: {}, head: "New chart" } })} /></Show>
   </div>;
 }
@@ -293,11 +317,12 @@ const Page = (): JSX.Element => <><Show when={at()}>{(now) => <>
   <Show when={!now().chart}><PathRow at={now()} /></Show>
   <div class="fv-body" tabindex="-1">
     <Show when={now().chart} keyed>{(c) => <ChartTab id={chartKey(c)} chart={c} end={() => endTab(chartKey(c))} />}</Show>
-    <Show when={body()?.file} keyed>{(file) => <Text path={file.path} got={file.got} line={now().line} near={now().near} more={body()?.more ?? false} onType={keepTab}
+    <Show when={tabled()} keyed>{(path) => <DataTable path={short(path)} name={nameOf(path)} fails={(why) => noTable(path, why)} />}</Show>
+    <Show when={!tabled() && body()?.file} keyed>{(file) => <Text path={file.path} got={file.got} line={now().line} near={now().near} more={body()?.more ?? false} onType={keepTab}
       ready={() => { mark(file.path, lines); hold(); if (holds()) focusView(); }} onMark={(line) => turnTo("change", line)} />}</Show>
     <Show when={body()?.sheet}>{(sheet) => <FileText sheet={sheet()} name={nameOf(now().path)} />}</Show>
     <Show when={body()?.picture}>{(src) => <div class="fv-picture"><img src={src()} alt={nameOf(now().path)} /></div>}</Show>
-    <Show when={body()?.why}>{(why) => <div class="fv-why"><p>{why()}</p><Show when={!body()?.sheet}><Button icon="editor" tip="Opens this file there" word="Open in my editor" cls="fv-edit" press={toEditor} /></Show></div>}</Show>
+    <Show when={!tabled() && body()?.why}>{(why) => <div class="fv-why"><p>{why()}</p><Show when={!body()?.sheet}><Button icon="editor" tip="Opens this file there" word="Open in my editor" cls="fv-edit" press={toEditor} /></Show></div>}</Show>
   </div></>}</Show><TerminalPane><Show when={!at()}><Large tip="More room" /></Show></TerminalPane><RunPage><Large tip="More room for the files" /></RunPage></>;
 
 function key(e: KeyboardEvent): void {
@@ -324,7 +349,7 @@ const hold = (): void => { const its = new Set([...waiting].map((id) => short(ca
 let soon = 0;
 const again = (): void => { clearTimeout(soon); if (at()) soon = window.setTimeout(() => void load(), 120); };
 /** Another project. */
-function leave(): void { forgetAll(); cards.clear(); worktree = ""; folder = ""; drop(); close(); drop(); setAll([]); }
+function leave(): void { forgetAll(); cards.clear(); worktree = ""; folder = ""; drop(); close(); drop(); setAll([]); setTexts(new Set<string>()); flush(); }
 async function askFolder(): Promise<void> {
   const now = str((await ask<{ now?: string }>({ type: "projects" })).now);
   if (folder && now !== folder) leave();

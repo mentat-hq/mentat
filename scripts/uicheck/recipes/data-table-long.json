@@ -1,0 +1,115 @@
+{
+ "name": "data-table-long",
+ "about": "A table of 15 million rows and 5,000 columns, played: every row can be reached, each by its own, and little is drawn or asked for.",
+ "page": true,
+ "fixed": [],
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "mute": [
+  "table_open",
+  "table_rows"
+ ],
+ "sizes": [
+  "1440x900"
+ ],
+ "files": {
+  "long.csv": "a\n1\n"
+ },
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__in = () => q(\".dt-in\");\n // the rows in view as {number: [cells]}, each row's own first column in front\n window.__rows = () => { const b = __in().getBoundingClientRect(), top = q(\".dt-head\").getBoundingClientRect().bottom, out = {}; for (const r of all(\".dt-l\")) { const a = r.getBoundingClientRect(); if (a.bottom > top + 1 && a.top < b.bottom - 1) out[r.querySelector(\".dt-no\").textContent] = [...r.querySelectorAll(\".dt-c\")].map((c) => c.textContent); } return out; };\n window.__full = () => { const r = Object.values(__rows()); return r.length > 3 && r.every((x) => x[0]); };\n // each cell stands under its column's name\n window.__under = () => { const at = Object.fromEntries(all(\".dt-h\").map((h) => [h.getAttribute(\"aria-colindex\"), h.getBoundingClientRect()])); return all(\".dt-c\").every((c) => { const a = c.getBoundingClientRect(), b = at[c.getAttribute(\"aria-colindex\")]; return b && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.width - b.width) < 0.6; }); };\n window.__press = (key, more = {}) => __in().dispatchEvent(new KeyboardEvent(\"keydown\", { key, bubbles: true, cancelable: true, ...more }));\n window.__seat = () => all(\".dt-h, .dt-foot, .fv-path > *\").filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width].map(Math.round).join(); }).join(\" \");\n})()"
+  },
+  {
+   "js": "(() => {\n // 15 million rows, 5,000 columns. Each cell says where it is from.\n const columns = Array.from({ length: 5000 }, (_, i) => ({ name: \"meas_\" + (i + 1), kind: \"words\", low: \"\", high: \"\", different: 15e6, empty: 0, listed: false }));\n window.__asked = [];\n const say = (m) => setTimeout(() => window.postMessage(m, \"*\"), 30);\n window.__play = setInterval(() => { for (const m of __sent.splice(0)) { if (m.type === \"table_open\") say({ type: \"table_shown\", id: m.id, ...(m.was ? { same: true } : { stamp: \"s\", rows: 15e6, notes: [], columns }) }); if (m.type === \"table_rows\") { __asked.push(m); say({ type: \"table_part\", id: m.id, void: [], rows: Array.from({ length: m.to - m.from }, (_, i) => m.columns.map((c) => (m.from + i + 1) + \".\" + (c + 1))) }); } } }, 10);\n // every cell in view is the one that its row number and its column say\n window.__right = () => { const r = Object.entries(__rows()), c = [...document.querySelectorAll(\".dt-l:first-child .dt-c\")].map((e) => Number(e.getAttribute(\"aria-colindex\")) - 1); return r.length > 9 && r.every(([n, cells]) => cells.every((x, i) => x === n.replaceAll(\",\", \"\") + \".\" + c[i])); };\n window.__first = () => Number(Object.keys(__rows())[0].replaceAll(\",\", \"\"));\n})()"
+  },
+  {
+   "wait": "document.querySelector('#modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "js": "mentatApp.Files.openFile('long.csv')"
+  },
+  {
+   "wait": "!!(document.querySelector('.dt-l') && __right())",
+   "timeout": 20000
+  },
+  {
+   "assert": "document.querySelectorAll('.dt-c').length < 900",
+   "msg": "only what is in view is drawn"
+  },
+  {
+   "js": "__in().scrollTop += 2500"
+  },
+  {
+   "wait": "!!(__first() === 101 && __right())",
+   "timeout": 20000
+  },
+  {
+   "js": "__press('End', { ctrlKey: true })"
+  },
+  {
+   "wait": "!!(__rows()['15,000,000'] && __right())",
+   "timeout": 20000
+  },
+  {
+   "js": "__press('End')"
+  },
+  {
+   "wait": "!!(__right() && [...document.querySelectorAll('.dt-h b')].at(-1).textContent === 'meas_5000')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "end"
+  },
+  {
+   "js": "__press('ArrowUp'); __press('ArrowUp')"
+  },
+  {
+   "wait": "!!(!__rows()['15,000,000'] && __rows()['14,999,999'] && __right())",
+   "timeout": 20000
+  },
+  {
+   "js": "{ const b = document.querySelector('.dt-bar.down'), r = b.getBoundingClientRect(); for (const t of ['pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 0, pointerId: 1, clientX: r.x + 5, clientY: r.y + r.height / 2 })); } 1"
+  },
+  {
+   "wait": "!!(Math.abs(__first() - 7.5e6) < 2e5 && __right())",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "window.__at = __first(); __in().scrollTop += 250; 1"
+  },
+  {
+   "wait": "!!(__first() === __at + 10 && __right())",
+   "timeout": 20000
+  },
+  {
+   "shot": "middle"
+  },
+  {
+   "js": "__in().scrollTop -= 500; 1"
+  },
+  {
+   "wait": "!!(__first() === __at - 10 && __right())",
+   "timeout": 20000
+  },
+  {
+   "js": "__press('Home', { ctrlKey: true })"
+  },
+  {
+   "wait": "!!(__first() === 1 && __right())",
+   "timeout": 20000
+  },
+  {
+   "assert": "__asked.length < 40 && __asked.every((m) => m.to - m.from <= 500 && m.columns.length <= 24)",
+   "msg": "small questions, and few"
+  }
+ ]
+}

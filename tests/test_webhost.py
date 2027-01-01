@@ -78,6 +78,9 @@ def test_a_message_reaches_the_agent_with_only_the_fields_it_may_have(host):
     build = {"type": "chart_build", "id": "p-2", "path": "t.csv", "at": {"y": "v"}, "kind": "trend", "per": "day", "where": [], "course": True}
     assert passed(host, {**build, "x": 1}) == [build] and passed(host, {**build, "path": 1}) == []
     assert passed(host, {**build, "type": "chart_file"}) == [{"type": "chart_file", "id": "p-2", "path": "t.csv"}]
+    cells = {"type": "table_rows", "id": "p-3", "path": "t.csv", "was": "1 2", "from": 0, "to": 500, "columns": [0]}
+    assert passed(host, {**cells, "x": 1}) == [cells] and passed(host, {**cells, "id": 1}) == []
+    assert passed(host, {**cells, "type": "table_open"}) == [{"type": "table_open", "id": "p-3", "path": "t.csv", "was": "1 2"}]
     rule = {"type": "revoke_rule", "scope": "chat", "kind": "prefix", "rule": "docker restart", "host": "loki"}
     assert passed(host, {**rule, "all": True}) == [rule]
 

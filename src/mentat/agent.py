@@ -2411,7 +2411,7 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
-                elif kind in ("chart_open", "chart_file", "chart_build", "chart_filter", "chart_made"):  # at once too, and a big file takes a while to read
+                elif kind in ("chart_open", "chart_file", "chart_build", "chart_filter", "chart_made", "table_open", "table_rows"):  # at once too, and a big file takes a while to read
                     chartbuild.start(self, agent, orchestrator, msg)
                 elif kind in ("sites", "blocked"):  # at once, during a run too
                     blocked.message(self, agent.access, msg)
