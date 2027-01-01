@@ -1054,6 +1054,8 @@ def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch
     stripped = agent.command_env({"PYTHONPATH": "/x", "A": "1"})
     stripped.pop("PYTEST_XDIST_AUTO_NUM_WORKERS", None)
     assert stripped == {"PYTHONPATH": "/x", "A": "1", "MENTAT_RUNS_THIS": "1"}
+    monkeypatch.setenv("PRIVATE_KEY_PASSPHRASE", "the person's")
+    assert "PRIVATE_KEY_PASSPHRASE" not in agent.command_env() and "PRIVATE_KEY_PASSPHRASE" not in agent.command_env({"PRIVATE_KEY_PASSPHRASE": "the person's"}) and agent.command_env({"PRIVATE_KEY_PASSPHRASE": "the project's"})["PRIVATE_KEY_PASSPHRASE"] == "the project's"
     ws_agent = agent.Agent(tmp_path, "fake:x", ui=agent.JsonUI(out=io.StringIO(), allow=["python3"]))
     monkeypatch.setattr(ws_agent.ws.ui, "approve_command", lambda c: True)  # without bwrap, inline code asks
     monkeypatch.setenv("PYTHONPATH", own)

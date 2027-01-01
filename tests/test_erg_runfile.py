@@ -10,7 +10,8 @@ import sys
 import pytest
 
 from mentat import cli
-from mentat.erg import data, duck, fetched, jslfile, run, snowflake
+from mentat.erg import data, duck, fetched, jslfile, keep, run, runfile, snowflake
+from mentat.erg.address import Address
 from mentat.erg.readonly import ReadError
 from mentat.erg.snowonly import bind
 from mentat.erg.sqlserver import Table
@@ -238,6 +239,73 @@ def test_a_terminal_asks_for_the_user_name(server, tmp_path, monkeypatch, capsys
     assert go("n\n")[0] == go("Yes\n")[0] == 2 and not server.asked  # an answer to another question is no name
     assert go(" QC \n", "--role", "READER")[0] == 0 and server.asked[-1][1] == snowflake.Login("QC", role="READER")
     assert go("", "--again")[0] == 0 and server.asked[-1][1].user == "QC"
+
+
+def test_a_job_without_a_terminal_has_the_password_of_the_key_in_a_variable(server, tmp_path, monkeypatch, capsys):
+    key, file = tmp_path / "k.p8", str(tmp_path / "t.mentat")
+    key.write_text("-----BEGIN ENCRYPTED PRIVATE KEY-----")
+    monkeypatch.setattr(keep, "_known", {})
+    monkeypatch.setattr(keep, "_store", lambda *a, **k: None)
+    for name in keep.PHRASES:
+        monkeypatch.delenv(name, raising=False)
+
+    def go(*words, **given):
+        for name, value in given.items():
+            monkeypatch.setenv(name, value)
+        code = cli.main(["run", file, "--again", *words])
+        assert not set(keep.PHRASES) & set(os.environ)  # nothing that mentat starts gets it
+        out = capsys.readouterr()
+        assert "S3cret" not in out.out + out.err
+        return code, out.err
+    first = ("--user", "QC", "--key-file", str(key))
+    for given in ({}, {"PRIVATE_KEY_PASSPHRASE": ""}):
+        code, said = go(*first, **given)
+        assert code == 2 and "has a password" in said and "PRIVATE_KEY_PASSPHRASE" in said and not server.asked
+    code, said = go(*first, PRIVATE_KEY_PASSPHRASE="S3cret one", SNOWSQL_PRIVATE_KEY_PASSPHRASE="S3cret two")
+    assert code == 0 and f"Taking the password of {key} from PRIVATE_KEY_PASSPHRASE\n" in said and server.asked[-1][1].key_password == "S3cret one"
+    code, said = go(SNOWSQL_PRIVATE_KEY_PASSPHRASE="S3cret two")  # who signs in is remembered, the password isn't
+    assert code == 0 and "from SNOWSQL_PRIVATE_KEY_PASSPHRASE" in said and server.asked[-1][1].key_password == "S3cret two"
+    asked = len(server.asked)
+    assert go()[0] == 2 and len(server.asked) == asked
+    assert not [p for p in tmp_path.rglob("*") if p.is_file() and b"S3cret" in p.read_bytes()]
+    with monkeypatch.context() as here:  # in a terminal it isn't asked for either
+        screen = io.StringIO()
+        screen.isatty = lambda: True
+        here.setattr(sys, "stdin", screen)
+        here.setattr(sys, "stderr", screen)
+        here.setattr(runfile.getpass, "getpass", lambda prompt: "typed")
+        assert go(PRIVATE_KEY_PASSPHRASE="S3cret one")[0] == 0 and server.asked[-1][1].key_password == "S3cret one"
+        assert not keep._known  # what a variable had isn't kept
+        server.fails = "wrong"
+        assert go()[0] == 2 and not keep._known
+        server.fails = None
+        assert go()[0] == 0 and server.asked[-1][1].key_password == "typed" and list(keep._known.values()) == ["typed"]
+    code, said = go()
+    assert code == 0 and "from the password store" in said and server.asked[-1][1].key_password == "typed"
+    with monkeypatch.context() as here:
+        here.setenv("MENTAT_RUNS_THIS", "1")
+        code, said = go()
+        assert code == 2 and "outside mentat" in said and "PASSPHRASE" not in said
+    key.write_text("-----BEGIN ENCRYPTED PRIVATE KEY-----another")
+    asked = len(server.asked)
+    assert go()[0] == 2 and len(server.asked) == asked
+    key.write_text("-----BEGIN PRIVATE KEY-----")
+    code, said = go(PRIVATE_KEY_PASSPHRASE="S3cret one")
+    assert code == 0 and "Taking" not in said and not server.asked[-1][1].key_password  # this one needs none
+
+
+def test_a_refused_password_is_not_kept_when_it_opens_another_key(tmp_path, monkeypatch):
+    monkeypatch.setattr(data, "folder", lambda: tmp_path / "own" / "data")
+    monkeypatch.setattr(keep, "_known", {})
+    monkeypatch.setattr(keep, "_store", lambda *a, **k: None)
+    monkeypatch.setattr(runfile.getpass, "getpass", lambda prompt: "of two")
+    (tmp_path / "own").mkdir()
+    who, logins = runfile.SignIns(tmp_path / "t.mentat", FILE, {}, True, lambda text: None), []
+    for name in ("one", "two"):
+        (tmp_path / name).write_text(f"-----BEGIN ENCRYPTED PRIVATE KEY-----{name}")
+        logins.append(who._opened(snowflake.Login("QC", key_file=str(tmp_path / name))))
+    who.signed(Address("snowflake", "acme", "fab"), logins[1])  # the first was refused
+    assert keep._known == {runfile._key_secret((tmp_path / "two").read_bytes()): "of two"}
 
 
 def test_the_page_opens_once_and_only_in_a_terminal(server, tmp_path, monkeypatch):

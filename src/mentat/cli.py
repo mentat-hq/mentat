@@ -1414,7 +1414,7 @@ def build_parser() -> argparse.ArgumentParser:
     who.add_argument("--warehouse", help="Snowflake: which one runs the query")
     who.add_argument("--schema", help="Snowflake: where tables without a schema are looked for")
     who.add_argument("--company", action=argparse.BooleanOptionalAction, default=None, help="Snowflake: sign in with your company's own login")
-    who.add_argument("--key-file", metavar="FILE", help="Snowflake: sign in with this private key, without a page")
+    who.add_argument("--key-file", metavar="FILE", help="Snowflake: sign in with this private key, without a page. Its password, if it has one, comes from PRIVATE_KEY_PASSPHRASE, else it is asked here and kept only in the desktop's password store")
     who.add_argument("--windows", action="store_true", default=None, help="SQL Server: go back to your Windows sign-in, in WSL")
     rn.set_defaults(func=cmd_run)
 

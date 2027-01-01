@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import time
 
+PHRASES = ("PRIVATE_KEY_PASSPHRASE", "SNOWSQL_PRIVATE_KEY_PASSPHRASE")  # where a job without a terminal can have the password of a Snowflake key file. The names of Snowflake's own `snow` and SnowSQL, so that one setup serves both
 _PLACES = "/usr/bin:/usr/local/bin:/run/current-system/sw/bin"  # not the PATH: the project could have put a program of that name there
 _WAIT = 25  # seconds for one of the three below. Snowflake's driver gives up after 30
 PAUSE = 600  # seconds after a store that didn't answer, so that nobody waits for it again and again
