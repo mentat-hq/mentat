@@ -15,6 +15,7 @@ import pytest
 
 from mentat import agent, approvals, edittx, sietch
 from test_agent import FakeUI
+from test_cli import on_a_terminal
 
 
 CALC = "def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return a - b\n"
@@ -214,7 +215,6 @@ def test_what_an_edit_starts_stays_in_the_project(home):
 @pytest.mark.parametrize("what", ["the check", "git"])
 def test_a_projects_program_does_not_get_mentats_terminal(tmp_path, what):
     """mentat runs in a terminal here, as the terminal chat does."""
-    import pty
     root, home = tmp_path / "p", tmp_path / "home"
     (root / ".venv/bin").mkdir(parents=True), home.mkdir()
     (root / ".venv/bin/ruff").write_text("""#!/bin/sh
@@ -236,9 +236,7 @@ else:
 open("/dev/tty").close()  # mentat itself has it
 Path({str(tmp_path / "said")!r}).write_text(said)
 """
-    pid, fd = pty.fork()
-    if not pid:
-        os.execve(sys.executable, [sys.executable, "-c", code], {**os.environ, "HOME": str(home), "PYTHONPATH": str(Path(edittx.__file__).parents[1])})
+    pid, fd = on_a_terminal([sys.executable, "-c", code], {**os.environ, "HOME": str(home), "PYTHONPATH": str(Path(edittx.__file__).parents[1])}, tmp_path)
     with contextlib.suppress(OSError):
         while os.read(fd, 1000):
             pass

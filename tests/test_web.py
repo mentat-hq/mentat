@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import struct
+import shutil
 import subprocess
 import sys
 import threading
@@ -402,8 +403,9 @@ def test_another_account_is_refused_with_the_key(door, monkeypatch):
 def test_a_real_second_account_is_refused(door):
     call = ("import http.client, sys; c = http.client.HTTPConnection('127.0.0.1', int(sys.argv[1]), timeout=10); "
             "c.request('GET', '/', headers={'Host': sys.argv[2]}); print(c.getresponse().status)")
+    py = shutil.which("python3", path="/usr/bin:/bin") or sys.executable  # uv's own lies in root's home, closed to the other account
     for uid, status in ((0, "200"), (65534, "403")):
-        out = subprocess.run([sys.executable, "-I", "-S", "-c", call, str(door.server_port), door.name], user=uid, cwd="/", env={}, capture_output=True, text=True, check=False)
+        out = subprocess.run([py, "-I", "-S", "-c", call, str(door.server_port), door.name], user=uid, cwd="/", env={}, capture_output=True, text=True, check=False)
         assert out.stdout.strip() == status, out.stderr
 
 
