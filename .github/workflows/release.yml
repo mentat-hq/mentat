@@ -1,26 +1,25 @@
 name: Release
+run-name: Release${{ !inputs.publish && ', tests only' || '' }}  # release-start.yml tells by it whether a run may publish
 
-# Monday, Wednesday and Friday GitHub publishes the newest commit on main by itself, if there are new release notes, every check
-# passes and no open issue has the label hold-release. This is the only way a release goes out. A release is the wheel, the offline
+# Monday, Wednesday and Friday release-start.yml starts this by itself: it publishes the newest commit on main if there are new release
+# notes, every check passes and no open issue has the label hold-release. This is the only way a release goes out. A release is the wheel, the offline
 # bundle, install.ps1, install.sh, news.json and their SHA256SUMS. mentat's page is in the wheel. Those installers install
 # exactly that wheel: its URL and SHA256 are filled in here.
 # First it is a prerelease, which nobody is offered. Installed from its real address it becomes the latest one, and if
 # an update to it then fails, `back` makes the one before the latest again and holds back the next ones.
 # The jobs that test and build can only read, and those that may write run no test and no build.
 # By hand it publishes nothing: the files are kept on the run. With `publish`, on main only, it is a release for something urgent.
-# A red check gets one more try (release-again.yml), and an issue says which.
+# A red check gets one more try (release-start.yml), and an issue says which.
 
 on:
-  schedule:
-    - cron: "0 14 * * 1,3,5"  # GitHub can start it hours later
   workflow_dispatch:
     inputs:
       publish:
-        description: "Publish it now, as on a Monday. Only from main"
+        description: "Publish it, as on a Monday. Only from main"
         type: boolean
 
 concurrency:  # one release after the other, so that the one before stays the one before
-  group: release-${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish) && 'out' || github.run_id }}
+  group: release-${{ github.ref == 'refs/heads/main' && inputs.publish && 'out' || github.run_id }}
   cancel-in-progress: false
 
 permissions:
@@ -34,7 +33,7 @@ jobs:
       contents: read
       issues: read
     outputs:
-      go: ${{ (github.event_name != 'schedule' && !inputs.publish) || steps.look.outputs.go }}
+      go: ${{ !inputs.publish || steps.look.outputs.go }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
@@ -244,7 +243,7 @@ jobs:
 
   publish:  # as a prerelease: nobody is offered it
     needs: [tests, build, notes, windows-page, windows-setup, sandbox]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish)
+    if: github.ref == 'refs/heads/main' && inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
@@ -426,7 +425,7 @@ jobs:
 
   tell:  # one open issue at a time, closed by the second try if that is green, or by the next green run
     needs: [due, tests, build, notes, windows-page, windows-setup, sandbox, publish, try, latest, update, back, page]
-    if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish)
+    if: always() && github.ref == 'refs/heads/main' && inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:

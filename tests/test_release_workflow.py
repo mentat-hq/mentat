@@ -35,8 +35,8 @@ def test_what_tests_or_builds_can_not_write():
 
 def test_only_main_publishes_and_only_after_every_check():
     on = TEXT.split("\non:\n", 1)[1].split("\nconcurrency:", 1)[0]
-    assert re.findall(r"^  (\w+):", on, re.M) == ["schedule", "workflow_dispatch"]  # no pushed tag: that way would skip checks
-    main = "github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish)"
+    assert re.findall(r"^  (\w+):", on, re.M) == ["workflow_dispatch"]  # no pushed tag: that way would skip checks
+    main = "github.ref == 'refs/heads/main' && inputs.publish"
     assert f"needs: [tests, build, notes, windows-page, windows-setup, sandbox]\n    if: {main}\n" in JOBS["publish"]
     assert f"group: release-${{{{ {main} && 'out' || github.run_id }}}}\n  cancel-in-progress: false" in TEXT
     for job, after in (("try", "publish"), ("latest", "publish, try"), ("update", "publish, latest")):
@@ -95,11 +95,69 @@ def test_a_called_check_takes_the_built_wheel_and_asks_for_no_more_rights():
         assert "|| github.run_id }}" in text  # a run by hand on main would else cancel the release's
 
 
-def test_a_second_try_is_only_for_a_scheduled_run_and_only_once():
-    text = (FOLDER / "workflows/release-again.yml").read_text(encoding="utf-8")
-    assert f'workflows: ["{re.match(r"name: (.+)", TEXT)[1]}"]' in text
-    assert "run.event == 'schedule'" in text and "run_attempt == 1" in text and "uses:" not in text
-    assert text.index("labels=hold-release&state=open") < text.index("rerun-failed-jobs")  # not after a release was taken back
+START = (FOLDER / "workflows/release-start.yml").read_text(encoding="utf-8")
+STARTER_GH = """#!%s
+import os, sys
+from pathlib import Path
+args, log = sys.argv[1:], Path(os.environ["LOG"])
+path = next(a for a in args if a.startswith("repos/"))
+if "-X" in args:
+    log.write_text(log.read_text() + path.split("/actions/")[1] + " " + " ".join(args[4:]) + "\\n")
+elif "issues?labels=hold-release&state=open" in path:
+    print(os.environ["HOLD"])
+elif "branch=main&created=%%3E%%3D" + os.environ["TURN"] + "&" in path:
+    print("9 None 1" if "dispatches" in log.read_text() and os.environ["LISTED"] else os.environ["RAN"])
+else:
+    sys.exit(f"asked for another turn: {path}")
+""" % sys.executable
+
+
+def start(tmp_path: Path, now: str, turn: str, ran: str = "", hold: str = "", listed: str = "yes") -> tuple[int, list[str]]:
+    """release-start.yml's script at that time: how it ended and what it asked GitHub to start."""
+    tools, log = tmp_path / "bin", tmp_path / "log"
+    tools.mkdir(exist_ok=True)
+    log.write_text("")
+    for name, text in (("gh", STARTER_GH), ("sleep", "#!/bin/sh\n"), ("date", f'#!/bin/sh\n[ $# != 2 ] || exec /usr/bin/env PATH=/usr/bin:/bin date -u -d {now} "$2"\nexec /usr/bin/env PATH=/usr/bin:/bin date "$@"\n')):
+        (tools / name).write_text(text)
+        (tools / name).chmod(0o755)
+    done = subprocess.run(["bash", "-e", "-c", textwrap.dedent(START.split("        run: |\n")[1])], capture_output=True, text=True, timeout=60, env={
+        "PATH": f"{tools}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "o/m", "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+        "LOG": str(log), "TURN": turn, "RAN": ran, "HOLD": hold, "LISTED": listed})
+    assert not done.stderr, done.stderr
+    return done.returncode, log.read_text().splitlines()
+
+
+STARTED = ["workflows/release.yml/dispatches -f ref=main -F inputs[publish]=true"]
+
+
+@pytest.mark.parametrize("now, turn", [
+    ("2027-01-01T14:00:00Z", "2027-01-01T14:00:00Z"),  # a Friday
+    ("2027-01-01T13:59:59Z", "2026-12-30T14:00:00Z"),
+    ("2027-01-03T23:00:00Z", "2027-01-01T14:00:00Z"),
+    ("2027-01-04T13:00:00Z", "2027-01-01T14:00:00Z"),
+    ("2027-01-04T15:00:00Z", "2027-01-04T14:00:00Z"),
+    ("2027-01-05T02:00:00Z", "2027-01-04T14:00:00Z"),
+])
+def test_whatever_comes_first_after_the_hour_starts_the_release(tmp_path, now, turn):
+    assert start(tmp_path, now, turn) == (0, STARTED)
+
+
+def test_a_turn_that_is_taken_starts_no_second_release(tmp_path):
+    at = ("2027-01-01T15:00:00Z", "2027-01-01T14:00:00Z")
+    for ran in ("7 null 1", "7 success 1", "7 cancelled 1", "7 failure 2"):
+        assert start(tmp_path, *at, ran=ran) == (0, [])
+    assert start(tmp_path, *at, ran="7 failure 1") == (0, ["runs/7/rerun-failed-jobs "])
+    for ran in ("", "7 failure 1"):  # not after a release was taken back
+        assert start(tmp_path, *at, ran=ran, hold="an issue") == (0, [])
+    assert start(tmp_path, *at, listed="") == (1, STARTED)
+
+
+def test_the_starter_looks_after_every_merge_and_runs_no_code():
+    assert re.findall(r"^  (\w+):", START.split("\non:\n", 1)[1].split("\npermissions:", 1)[0], re.M) == ["push", "schedule", "workflow_run"]
+    assert f'workflows: ["{re.match(r"name: (.+)", TEXT)[1]}"]' in START and "branches: [main]" in START
+    assert "uses:" not in START and "github.event." not in START and "  group: release-start\n  cancel-in-progress: false" in START
+    # a run that publishes has exactly the name that the starter looks for
+    assert TEXT.startswith("name: Release\nrun-name: Release${{ !inputs.publish && ', tests only' || '' }}  #") and '.display_title == "Release")' in START
 
 
 # ---------- the scripts that write, against a made-up GitHub ----------

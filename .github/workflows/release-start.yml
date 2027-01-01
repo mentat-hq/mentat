@@ -1,0 +1,60 @@
+name: Release start
+
+# Starts the release of Monday, Wednesday and Friday, 14:00 UTC, and gives one with a red check one more try: only its
+# failed jobs, and what waits for them. GitHub's timer alone runs hours late and drops most of an hourly schedule, so every merge looks too:
+# whatever comes first after 14:00 starts it, and a release run since then means that the day's turn is taken.
+# Not while an issue has the label hold-release. A run that somebody cancelled stays cancelled.
+# SECURITY: no code is checked out or run here. What may be published is decided in release.yml, by every check there.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_run:  # for the second try
+    workflows: ["Release"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:  # one after the other, so that two merges can't start two
+  group: release-start
+  cancel-in-progress: false
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      issues: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          now=$(date -u +%FT%TZ)
+          for back in 0 1 2 3; do  # the newest turn that has come. Friday to Monday is the longest way
+            turn=$(date -u -d "$now - $back days" +%FT14:00:00Z)
+            case $(date -u -d "$turn" +%u) in 1 | 3 | 5) [[ $turn > $now ]] || break ;; esac
+          done
+          hold=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=hold-release&state=open" --jq '.[].html_url')
+          if [ -n "$hold" ]; then say "Held back by $hold"; exit 0; fi
+          # The newest run since then that may publish: release.yml gives the others a longer name
+          look() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&created=%3E%3D$turn&per_page=100" \
+              --jq '[.workflow_runs[] | select(.display_title == "Release")][0] // empty | "\(.id) \(.conclusion) \(.run_attempt)"'
+          }
+          run=$(look)
+          read -r id ended try <<<"$run" || true
+          if [ -z "$run" ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" -f ref=main -F "inputs[publish]=true"
+            for wait in 5 10 20 40 60; do sleep "$wait"; [ -z "$(look)" ] || { say "Started the release of $turn"; exit 0; }; done
+            echo "::error::the release of $turn was started, but GitHub doesn't list it"; exit 1
+          elif [ "$ended $try" = "failure 1" ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun-failed-jobs"
+            say "One more try for run $id"
+          else
+            say "The turn of $turn is taken by run $id"
+          fi
