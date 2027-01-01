@@ -1,6 +1,7 @@
 import { render } from "@solidjs/web";
 import { createStore, flush, For, Match, Show, Switch } from "solid-js";
 import { byId } from "../../shared/dom";
+import { byKeys } from "../../shared/typing";
 import type { AutoPreset, Ev, HandsOffFolder } from "../events";
 import { post } from "../host";
 import { s } from "../store";
@@ -14,16 +15,26 @@ import { HandsOffIcon } from "./Notes";
 const pop = byId("modePop");
 type Kind = "" | "hands-off" | "auto";
 let asked: Kind = "";  // what a click opened, or is about to when its items come
+let opener: HTMLElement | null = null;  // the button a key opened it with: the keyboard goes in, and back there
 let home = "";
 const [m, setM] = createStore<{ kind: Kind; folders: HandsOffFolder[]; refused: string[]; page: number; per: number; presets: AutoPreset[]; current: string }>(
   { kind: "", folders: [], refused: [], page: 0, per: 8, presets: [], current: "" });
 type State = typeof m;
 function put(change: (x: State) => void): void { setM((x) => { change(x); }); flush(); }
 
-function close(): void { pop.classList.remove("open", "hands-off", "auto"); asked = ""; }
+function close(): void {
+  if (byKeys() && pop.contains(document.activeElement)) modeBtn[asked || "auto"].focus();
+  pop.classList.remove("open", "hands-off", "auto"); asked = ""; opener = null;
+}
+/** Opened with a key from its button: the keyboard goes to the preset in use, or to the first thing there. */
+function enter(): void {
+  if (opener && opener === document.activeElement) (pop.querySelector<HTMLElement>(".cur") ?? pop.querySelector<HTMLElement>(".mp-row, .mp-add"))?.focus();
+  opener = null;
+}
 export function toggleModePop(kind: "hands-off" | "auto"): void {
   if (asked === kind && pop.classList.contains("open")) { close(); return; }  // not open yet: ask again
   asked = kind;
+  opener = byKeys() ? modeBtn[kind] : null;
   post({ type: kind === "hands-off" ? "hands_off_menu" : "auto_menu" });
 }
 function place(btn: HTMLElement): void {
@@ -56,6 +67,7 @@ export function onHandsOffMenu(ev: Ev<"hands_off_menu">): void {
   put((x) => { x.kind = "hands-off"; x.folders = ev.items ?? []; x.refused = []; x.page = 0; x.per = Math.max(1, Math.min(8, Math.floor((room - 110) / 24))); });
   pop.className = "mode-pop hands-off open";
   place(modeBtn["hands-off"]);
+  enter();
 }
 export function onHandsOffAdded(ev: Ev<"hands_off_added">): void {
   if (asked !== "hands-off") return;
@@ -73,6 +85,7 @@ export function onAutoMenu(ev: Ev<"auto_menu">): void {
   put((x) => { x.kind = "auto"; x.presets = ev.items ?? []; x.current = ev.current || "default"; });
   pop.className = "mode-pop auto strip open";
   place(modeBtn.auto);
+  enter();
 }
 
 // Popover icons (16px line icons, codicon-style). Rows show an icon and the short name; details live in tooltips.
@@ -103,7 +116,7 @@ function parts(p: string): [string, string] {
 const flip = (path: string) => put((x) => { for (const f of x.folders) if (f.path === path) f.on = !f.on; });
 const Folder = (p: { it: HandsOffFolder }) => (
   <div class="mp-row" role="checkbox" tabindex="0" data-path={p.it.path} aria-checked={p.it.on ? "true" : "false"} data-tip={p.it.path + (p.it.why ? "\n" + p.it.why : "")}
-    onClick={() => flip(p.it.path)} onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(p.it.path); } }}>
+    onClick={() => flip(p.it.path)} onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); if (!e.repeat) flip(p.it.path); } }}>
     <Ico name="check" cls="mp-check" /><Ico name={p.it.kind || "folder"} /><span class="mp-path"><span>{parts(p.it.path)[0]}</span><b>{parts(p.it.path)[1]}</b></span>
   </div>
 );
@@ -147,6 +160,8 @@ const Presets = () => <div class="mp-strip">
 export function mountModePop(): void {
   render(() => <Switch><Match when={m.kind === "hands-off"}><Folders /></Match><Match when={m.kind === "auto"}><Presets /></Match></Switch>, pop);
   pop.addEventListener("click", (e) => e.stopPropagation());
+  // A held Enter would go round: open, pick, back to the button, open.
+  for (const el of [pop, modeBtn.auto, modeBtn["hands-off"]]) el.addEventListener("keydown", (e) => { if (e.repeat && e.key === "Enter") e.preventDefault(); });
   document.addEventListener("click", () => { if (asked) close(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && asked) { close(); input.focus(); } });
 }

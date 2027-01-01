@@ -1,0 +1,10 @@
+{"name": "button-names", "fixed": [], "about": "The buttons of a waiting message and the dots of the turn rail say what they are to a screen reader.", "model": {"model": "fake:1b", "turns": [{"steps": [{"say": "Reply one.", "ms": 2}]}, {"steps": [{"think": "Working...", "ms": 50}, {"pause": 30000}, {"say": "Done."}]}], "default": "OK."}, "steps": [
+  {"send": "first question", "allowShift": true},
+  {"wait": "!s.busy && s.messages.length >= 2", "timeout": 10000, "allowShift": true},
+  {"send": "second question", "allowShift": true},
+  {"wait": "s.busy && document.querySelectorAll('.turn-dot').length >= 2", "timeout": 10000, "allowShift": true},
+  {"assert": "[...document.querySelectorAll('.turn-dot')].every((b) => Boolean((b.getAttribute('aria-label') || '').trim()))", "msg": "every turn dot has a name", "allowShift": true},
+  {"send": "third question", "allowShift": true},
+  {"wait": "s.queue.length === 1 && document.querySelectorAll('#queueBar .q-acts button').length === 2", "timeout": 8000, "allowShift": true},
+  {"assert": "[...document.querySelectorAll('#queueBar .q-acts button')].every((b) => Boolean((b.getAttribute('aria-label') || '').trim()))", "msg": "so do the two buttons of a waiting message", "allowShift": true}
+]}

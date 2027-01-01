@@ -3107,10 +3107,10 @@
     if (value === null || typeof value !== "object") return value;
     if (Array.isArray(value)) return value.map(readShallow);
     if (value[$PROXY] !== value) return value;
-    const keys = Reflect.ownKeys(value);
+    const keys2 = Reflect.ownKeys(value);
     const out = {};
-    for (let i = 0; i < keys.length; i++) {
-      const k = keys[i];
+    for (let i = 0; i < keys2.length; i++) {
+      const k = keys2[i];
       if (typeof k === "string") out[k] = value[k];
     }
     return out;
@@ -3193,9 +3193,9 @@
       classList = result;
     }
     if (classList && typeof classList === "object") {
-      const result = {}, keys = Object.keys(classList);
-      for (let i = 0, len = keys.length; i < len; i++) {
-        const key4 = keys[i];
+      const result = {}, keys2 = Object.keys(classList);
+      for (let i = 0, len = keys2.length; i < len; i++) {
+        const key4 = keys2[i];
         if (!classList[key4]) continue;
         const classNames = key4.trim().split(/\s+/);
         for (let j = 0, nameLen = classNames.length; j < nameLen; j++) classNames[j] && (result[classNames[j]] = true);
@@ -5085,10 +5085,12 @@
   // src/shared/typing.ts
   var typed = 0;
   var words = false;
+  var keys = false;
   var ended = -Infinity;
   var enter = { words: false, rest: Infinity };
   var types = (e) => (e.key.length === 1 ? !e.ctrlKey && !e.metaKey || e.getModifierState("AltGraph") : ["Backspace", "Delete", "Process", "Dead", "Unidentified"].includes(e.key)) && !(e.key === " " && e.target instanceof Element && e.target.closest("button, [role=button]"));
   window.addEventListener("keydown", (e) => {
+    keys = true;
     if (types(e)) {
       typed = e.timeStamp;
       words = true;
@@ -5099,7 +5101,7 @@
     }
   }, true);
   window.addEventListener("pointerdown", () => {
-    words = false;
+    words = keys = false;
   }, true);
   var typedAt = () => typed;
   var thisKey = (e) => e.key === "Enter" ? enter : { words, rest: e.timeStamp - ended };
@@ -5129,7 +5131,7 @@
     return false;
   }
   var Yes = (p) => {
-    const keys = () => p.chord ? CHORD : "Enter";
+    const keys2 = () => p.chord ? CHORD : "Enter";
     var _el$ = _tmpl$10();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
@@ -5153,13 +5155,13 @@
       };
     })(), _el$3);
     insert(_el$, createComponent(Keycap, { get keys() {
-      return keys();
+      return keys2();
     } }), _el$4);
     effect2(() => {
       return {
         e: !!(p.danger === true),
         t: p.disabled,
-        a: `${p.tip} (${keys().replace(" ", "+")})`,
+        a: `${p.tip} (${keys2().replace(" ", "+")})`,
         o: p.tip,
         i: p.chord ? CHORD_NAME : "Enter"
       };
@@ -6219,6 +6221,7 @@
     typed: "",
     clash: "",
     foot: "",
+    bad: false,
     away: false
   });
   var now = null;
@@ -6229,6 +6232,7 @@
       typed: unsaved().map((x) => x.path).join("\n"),
       clash: d?.clash ? other(d, d.clash) ? "copy" : "changed" : "",
       foot: d ? d.clash ? "" : wrong(d) || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "",
+      bad: Boolean(d && !d.clash && wrong(d) && (waits(d) || !d.ed)),
       away: Boolean(d?.locked && !d.clash && !wrong(d))
     });
     flush();
@@ -6551,6 +6555,9 @@
           })() : (() => {
             var _el$9 = _tmpl$46();
             insert(_el$9, foot);
+            effect2(() => seen().bad ? "alert" : void 0, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$9, "role", _v$);
+            });
             return _el$9;
           })();
         })
@@ -13738,7 +13745,7 @@
         }
       });
     }
-    function keys(e) {
+    function keys2(e) {
       const at4 = e.target instanceof HTMLElement ? e.target : document.body, mine = root5?.contains(at4) ?? false;
       if (!root5 || e.isComposing || inTerminal() || document.body.classList.contains("set-open") || !(mine || at4 === document.body || at4.closest("#fileView") && e.key === "Escape")) return;
       const typed4 = at4 instanceof HTMLInputElement ? at4.value : "";
@@ -13783,7 +13790,7 @@
     }
     onSettled(() => {
       document.body.classList.add("cb-on");
-      window.addEventListener("keydown", keys, true);
+      window.addEventListener("keydown", keys2, true);
       const fit2 = new ResizeObserver(() => {
         if (stage) {
           setSize2({
@@ -13818,7 +13825,7 @@
         clearTimeout(slowTimer);
         fit2.disconnect();
         for (const end2 of [...flights.values()]) end2();
-        window.removeEventListener("keydown", keys, true);
+        window.removeEventListener("keydown", keys2, true);
         document.body.classList.remove("cb-on");
       };
     });

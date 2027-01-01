@@ -26,12 +26,12 @@ interface Doc {
 const PAUSE = 1000, PATIENCE = 2000, SILENCE = 5000;  // ms after the last key; ms that a message to mentat waits for a save at most; ms until a save without an answer is said
 
 const docs = new Map<string, Doc>();
-const [seen, setSeen] = createSignal({ path: "", typed: "", clash: "" as "" | "changed" | "copy", foot: "", away: false });  // away: to be changed only in the person's own editor; of the open one
+const [seen, setSeen] = createSignal({ path: "", typed: "", clash: "" as "" | "changed" | "copy", foot: "", bad: false, away: false });  // away: to be changed only in the person's own editor; of the open one. bad: it couldn't be saved or opened
 let now: Doc | null = null;
 
 function show(): void {
   const d = now;
-  setSeen({ path: d?.path ?? "", typed: unsaved().map((x) => x.path).join("\n"), clash: d?.clash ? other(d, d.clash) ? "copy" : "changed" : "", foot: d ? d.clash ? "" : wrong(d) || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "", away: Boolean(d?.locked && !d.clash && !wrong(d)) });
+  setSeen({ path: d?.path ?? "", typed: unsaved().map((x) => x.path).join("\n"), clash: d?.clash ? other(d, d.clash) ? "copy" : "changed" : "", foot: d ? d.clash ? "" : wrong(d) || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "", bad: Boolean(d && !d.clash && wrong(d) && (waits(d) || !d.ed)), away: Boolean(d?.locked && !d.clash && !wrong(d)) });
   flush();
 }
 const locks = (d: Doc): void => d.ed?.lock(Boolean(d.locked) || d.asks);
@@ -192,7 +192,7 @@ export const Text = (p: { path: string; got: Got; line: number; near: number; mo
     queueMicrotask(() => { if (d.left) left(path); show(); });  // Solid takes no writes while it clears a part away
   });
   return <><div class="ed" ref={(el) => { box = el; }} />
-    <Show when={seen().clash} fallback={<Show when={seen().foot || (p.more ? "Only the first part is shown: this file is too big." : "")}>{(foot) => <Show when={seen().away} fallback={<p class="fv-foot">{foot()}</p>}>
+    <Show when={seen().clash} fallback={<Show when={seen().foot || (p.more ? "Only the first part is shown: this file is too big." : "")}>{(foot) => <Show when={seen().away} fallback={<p class="fv-foot" role={seen().bad ? "alert" : undefined}>{foot()}</p>}>
       <div class="fv-foot fv-clash"><span>{foot()}</span><button type="button" onClick={() => post({ type: "editor_open", path: seen().path })}>Open in my editor</button></div></Show>}</Show>}>
       <div class="fv-foot fv-clash" role="alert"><span>{seen().clash === "copy" ? "You typed this in another copy of this file." : "This file changed while you typed."}</span><button type="button" onClick={() => void pick(true)}>{seen().clash === "copy" ? "Save mine here" : "Keep mine"}</button><button type="button" onClick={() => void pick(false)}>Take theirs</button></div>
     </Show></>;
