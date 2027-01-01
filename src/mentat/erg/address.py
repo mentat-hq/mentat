@@ -18,7 +18,7 @@ _DATABASE = re.compile(r"[\w$# .-]{1,128}")
 _HOSTS = ("server", "data source", "address", "addr", "network address", "host", "servername")
 _DATABASES = ("database", "initial catalog", "databasename", "db")
 # Any key that ends in one of these: Password, access_token, private_key_file_pwd
-_SECRET = r"[\w-]*(?:password|passwd|pwd|passphrase|token|secret|private_key|(?:api|access|account)[_ -]?key)"
+_SECRET = r"[\w-]*(?:password|passwd|pwd|passphrase|token|secret|private_key|(?:api|access|account|secret|shared|subscription)[_ -]?key)"
 # A value with what may stand around it: {a;b}}c} in ODBC, "a;b" or 'a;b' in .NET. One that isn't closed goes on to the end of the line.
 _WRAPPED = r"""\{(?:[^}\n]|\}\})*(?:\}|$)|"(?:[^"\n]|"")*(?:"|$)|'(?:[^'\n]|'')*(?:'|$)"""
 # Only at a line's start or behind a ; so that a query's own `WHERE token = @t` stays. A bare value can hold spaces and &.

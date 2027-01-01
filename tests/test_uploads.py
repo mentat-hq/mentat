@@ -65,3 +65,15 @@ def test_a_remembered_curl_does_not_cover_an_upload(tmp_path, monkeypatch):
     assert approvals.runs_unasked(ui, send) == "list"
     ui.hands_off, ui.chat_rules = [], [{"kind": "prefix", "rule": "curl"}]
     assert approvals.remember_options(ui, send)["project"]["kind"] == "prefix"  # Edit mode is as before
+
+
+@pytest.mark.parametrize("address, host", [("A.example#x", "a.example"), ("a.example.:80/", "a.example."), ("ftp://me:p@a.example/x@y", "a.example"), ("http:/a.example?q", "a.example"), ("://a.example", "a.example"),
+                                           ("[2001:db8::1]:80/", "[2001:db8::1]"), ("localhost:$PORT/x", "localhost"), ("http://a.example\\@localhost/", "a.example\\@localhost"), ("file:///etc/x", ""), ("file:@a.example", "a.example"), ("localhost:mentat_a_file/x", "localhost"), ("@a.example", "a.example")])
+def test_the_site_of_an_address(address, host):
+    assert uploads.host(address) == host
+
+
+@pytest.mark.parametrize("prog, words, found", [("curl", "-X -o ahost/ -o x --mail-from me@b.example -x p:1 --url=c", ["ahost/", "p:1", "c"]), ("curl", "--compressed a -sSd b --proxy q:1 --retry 3", ["a", "q:1"]),
+                                                ("wget", "-nd -P b --wait 3 a", ["a"]), ("http", "--form POST a b=c", ["a"]), ("http", "-a x:y a.b b=c", ["a.b"])])
+def test_the_addresses_of_a_command(prog, words, found):
+    assert uploads.places(prog, words.split()) == found

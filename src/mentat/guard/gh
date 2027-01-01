@@ -13,7 +13,7 @@ one='' two='' skip=''
 for a in "$@"; do  # the command's two words. An option before them takes the next word, as gh reads it, unless it has a =
   if [ -n "$skip" ]; then skip=''; continue; fi
   case $a in
-    --*=*) ;;
+    ''|--*=*) ;;
     -?|--*) skip=1 ;;
     -*) ;;
     *) if [ -z "$one" ]; then one=$a; else two=$a; break; fi ;;
@@ -23,7 +23,12 @@ case "$one $two" in
   "repo delete") stop repository ;;
   "release delete") stop release ;;
   "release create"|"release new"|"release edit"|"release upload") say="publishes or changes a release on GitHub"; stop ;;
-  "pr close") for a in "$@"; do case $a in --delete-branch|--delete-branch=[1tT]*|-d*) stop branch ;; esac; done ;;
+  "pr close")
+    skip=''
+    for a in "$@"; do  # the word after -c or -R is a text or a repository, also when it looks like an option
+      if [ -n "$skip" ]; then skip=''; continue; fi
+      case $a in --delete-branch|--delete-branch=[1tT]*|-d*) stop branch ;; -c|-R|--comment|--repo) skip=1 ;; esac
+    done ;;
 esac
 if [ "$one" = api ]; then
   delete='' gone='' prev=''

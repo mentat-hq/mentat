@@ -13,8 +13,9 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import unquote_plus
 
-from . import secretscan, sites
+from . import secretscan, sites, uploads
 from .approvals import _SHELL_PROGS, _tokenize, each_command
+from .guard import ghwords
 
 _BEFORE = r"(?<![\w.,])(?<![A-Za-z]-)(?<!\d[:/-])[-+]?[$€£¥]?"  # no version, date, time, or name with a number such as ORA-00942
 _AFTER = r"(?=[A-Za-z%µ°€$£]{0,3}(?![\w%])(?![.:/-]\d))"
@@ -40,16 +41,9 @@ _BEFORE_IT = {"env", "timeout", "nice", "time", "command", "do", "then", "else",
 _KNOWN = re.compile("|".join(map(re.escape, sorted(_FETCH | _FINDS | set(_SHELL_PROGS) | {"gh"}))) + r"|(?:python|node|ruby|perl|php)[\d.]*|uv|Rscript|deno|bun")
 _CALLS = re.compile(r"urlopen|requests\.|httpx|fetch\(|http\.client|urllib")
 _ADDRESS = re.compile(r"(?i)https?://[^\s'\"`<>|\\)]+")
-_LOCAL = re.compile(r"(?i)(?:https?://)?(?:localhost|[\w.-]+\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])(?:[:/?]|$)")
-_BARE = re.compile(r"(?i)(?!-)(?:[a-z0-9-]+\.)+[a-z]{2,24}(?::\d+)?(?:[/?].*)?|\d+\.\d+\.\d+\.\d+(?::\d+)?(?:[/?].*)?")
-_USER = re.compile(r"(?i)^(https?://)?[^/?#]+@")  # name@ or name:password@ before a site
-_ODD = re.compile(r"(?i)^(?:https?://)?[^/?#]*\\")  # programs disagree on where such an address leads, so it never counts as local
-_ITEM = re.compile(r"[\w-]+[:=][^/?]*")  # to=ann@corp.example after httpie's address
-_CLUSTER = re.compile(r"-[sSLkfivgGIN]+[udFbHAe]")  # curl -su NAME
-_HTTPIE = {"http", "https", "xh", "xhs"}
-_NO_PLACE = {"curl": {"-u", "-U", "--user", "--proxy-user", "--mail-from", "--mail-rcpt", "-d", "--data", "--data-raw", "--data-urlencode", "--data-binary", "--data-ascii", "--json", "-F", "--form",
-                      "--form-string", "--url-query", "--header", "--user-agent", "--referer", "-b", "--cookie", "--oauth2-bearer", "--output", "-T", "--upload-file", "-E", "--cert", "--key"},
-             "wget": {"--user", "--password", "--http-user", "--post-data", "--header", "-U", "--user-agent", "-P"}, **{name: {"-a", "--auth"} for name in _HTTPIE}}  # what follows is no address, though it can hold an @
+_LOOKS = re.compile(r"(?i)[a-z][a-z0-9+.-]*://\S+|(?!-)(?:[a-z0-9-]+\.)+[a-z]{2,24}\.?(?::\d+)?(?:[/?#].*)?|(?:\d+\.\d+\.\d+\.\d+|\[[\da-f:.]+\])(?::\d+)?(?:[/?#].*)?")  # like an address
+_USER = re.compile(r"(?i)^((?:https?://)?)[^/?#]*@")  # name@ or name:password@ before a site
+_LATER = re.compile(r"[$`]|\{\}|^\d{1,5}$")  # the shell or xargs puts the site there, or it is the value of an option that isn't known here
 _NAMED_FILE = re.compile(r"(?i)[^/?]+\.(?:html?|txt|json|csv|tgz|gz|zip|png|pdf|md|py|sh|log|xml|whl|out|tmp)")
 _ISSUE = re.compile(r"(?<!\w)(?:[\w.-]{1,100}/[\w.-]{1,100})?#\d{1,6}\b|https?://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull|discussions)/\d+\b")
 _PRINTS = re.compile(r"\b(?:cat|tac|nl|head|tail|sed|awk|grep|cut|sort|uniq|jq)\s([^;&|]*)")  # commands whose output is part of a file
@@ -154,12 +148,6 @@ def printed(seen: Seen, command: str, text: str) -> None:
         seen.add(_CODE.sub(r"\1\2", text), "this chat's data")
 
 
-def _values(words: list[str], short: str, *names: str) -> list[str]:
-    """What these options of a command were given: -b TEXT, --body TEXT, --body=TEXT, -bTEXT, -db TEXT."""
-    return [m[1] for w in words if short and (m := re.fullmatch(f"-[defw]*[{short}]=?(.+)", w, re.S))] + [w.partition("=")[2] if w.startswith("--") and "=" in w else after for w, after in zip(words, [*words[1:], ""])
-            if w in names or w.partition("=")[0] in names and w.startswith("--") or short and re.fullmatch(f"-[defw]*[{short}]", w)]
-
-
 def _given(command: str) -> list[str]:
     """What the command puts in its variables or prints: Q=...; curl "$SITE?q=$Q"."""
     found = re.findall(r"(?:^|[\s;&|(])[A-Za-z_]\w*=(\"[^\"]*\"|'[^']*'|[^\s;&|]+)|\bfor\s+\w+\s+in\s+([^;\n]+)|\b(?:echo|printf)\s+([^;&|\n]+)", command)
@@ -168,25 +156,25 @@ def _given(command: str) -> list[str]:
 
 def _post(access, words: list[str], command: str, root: Path) -> tuple[str, str] | None:
     """(the text that a gh command would post, the repository) when the person doesn't trust it. A gist is on nobody's list."""
-    repo = next(iter(_values(words, "R", "--repo")), "")
-    rest = [w for w, before in zip(words[1:], words) if not w.startswith("-") and before not in ("-R", "--repo")]
-    api = rest[:1] == ["api"] and (_values(words, "fF", "--field", "--raw-field") or _values(words, "", "--input"))
+    rest, options = ghwords.read(words[1:])
+    api = rest[:1] == ["api"] and ghwords.values(options, "-f", "-F", "--field", "--raw-field", "--input")
     if not api and (len(rest) < 2 or rest[1] not in _POSTS.get(rest[0], ())):
         return None
     if api:
-        repo = "/".join(m.groups()) if (m := re.search(r"repos/([\w.-]+)/([\w.-]+)", " ".join(rest))) else "the rest of GitHub"
-    repo = repo or next((w for w in rest[2:] if w.startswith("https://")), "")
-    where = [repo if "://" in repo else "https://" + (repo if repo.count("/") > 1 else "github.com/" + repo)] if repo else ["https://" + r for r in sites.remotes(access.root)]
+        named = ["/".join(m.groups()) if (m := re.search(r"repos/([\w.-]+)/([\w.-]+)", " ".join(rest))) else "the rest of GitHub"]
+    else:  # the last -R counts, and an address in the place of a number before that
+        named = (ghwords.values(options, "-R", "--repo") or [r.strip("'\"") for r in re.findall(r"\bGH_REPO=([^\s;&|]+)", command)])[-1:] + [re.sub("(?i)^http:", "https:", w) for w in rest[2:] if re.match("(?i)https?://", w)]
+    where = [r if "://" in r else "https://" + (r if r.count("/") > 1 else "github.com/" + r) for r in named] or ["https://" + r for r in sites.remotes(access.root)]
     if rest[0] == "gist":
         where = ["https://" + "gist.github.com"]
     site = next((re.sub(r"^\w+://", "", w)[:80] for w in where if " " in w or rest[0] == "gist" or not sites.trusts(access, w, git=True)), "")
     if not site:
         return None
-    text = _values(words, "tbncmdfF", "--title", "--body", "--notes", "--comment", "--message", "--desc", "--field", "--raw-field", "--subject")
+    text = ghwords.values(options, *(f"-{c}" for c in "tbncmdfF"), "--title", "--body", "--notes", "--comment", "--message", "--desc", "--field", "--raw-field", "--subject")
     text += [w for w in words[1:] if not re.fullmatch(r"\d+|https:/{2}\S+|/?repos/\S+", w)]  # not which issue it is
     piped = any(w in ("-", "/dev/stdin") or w.endswith("=@-") for w in words)
     text += [command.partition("<<")[2], *(_given(command) if "$" in "".join(text) or piped else [])]
-    files = _values(words, "F", "--field", "--body-file", "--notes-file", "--input") + re.findall(r"[\w./~-]+", " ".join(re.findall(r"\$\(([^()]*)\)", " ".join(text))))
+    files = ghwords.values(options, "-F", "--field", "--body-file", "--notes-file", "--input", *(("-a", "--add") if rest[0] == "gist" else ())) + re.findall(r"[\w./~-]+", " ".join(re.findall(r"\$\(([^()]*)\)", " ".join(text))))
     files += rest[2:] if rest[0] in ("gist", "release") else []
     if piped:
         files += re.findall(r"(?<!<)<(?![<(])\s*([^\s;&|]+)", command) + " ".join(_PRINTS.findall(command)).split()
@@ -201,6 +189,22 @@ def _post(access, words: list[str], command: str, root: Path) -> tuple[str, str]
             except (OSError, ValueError, RuntimeError):
                 pass
     return "\n".join(text), site
+
+
+def _looks(word: str) -> bool:
+    """Whether a word looks like an address, where nothing says that it is one."""
+    word = word if word.startswith("-") else _USER.sub(r"\1", word)
+    return _LOOKS.fullmatch(word) is not None and not _NAMED_FILE.fullmatch(word)
+
+
+def _unredirected(text: str, words: list[str]) -> list[str]:
+    """These last words of a command without the files that it reads from and writes to: `> out.txt`."""
+    try:
+        tokens = _tokenize(text)
+    except ValueError:
+        return words
+    files = [bool(i and tokens[i - 1][1] and set(tokens[i - 1][0]) & set("<>")) for i, (_, op) in enumerate(tokens) if not op]
+    return [w for w, file in zip(words, files[len(files) - len(words):]) if not file]
 
 
 def _away(access, command: str, depth: int = 0, root: Path | None = None) -> list[tuple[str, str, bool]]:
@@ -219,15 +223,11 @@ def _away(access, command: str, depth: int = 0, root: Path | None = None) -> lis
         prog = Path(words[0]).name if words else ""
         places = []
         if prog in _FETCH:
-            if "$" in text or "xargs" in text:
-                words = [*words, *_given(command)]
-            near = False  # an address on this computer came before
-            for i, w in enumerate(words[1:], 1):
-                before = words[i - 1]
-                value = w.startswith("-") or before in _NO_PLACE.get(prog, ()) or prog == "curl" and _CLUSTER.fullmatch(before) or prog in _HTTPIE and _ITEM.fullmatch(w) and (places or near)
-                if _ADDRESS.match(w) or _BARE.fullmatch(w if value else _USER.sub("", w)) and not (_NAMED_FILE.fullmatch(w) or before in ("-o", "-O", "-H", "-A", "-e")):
-                    places.append(w)
-                near = near or w.startswith(":") or bool(_LOCAL.match(w))
+            given = _given(command) if "$" in text or "xargs" in text else []
+            run = _unredirected(text, words)[1:]
+            named = uploads.places(prog, run) if prog in uploads.READ else []
+            places = [w for w in named if w and not _LATER.search(uploads.host(w))] + [w for w in run if _ADDRESS.match(w)] + [w for w in [*given, *([] if prog in uploads.READ else [w for before, w in zip(["", *run], run) if before not in ("-o", "-O", "-H", "-A", "-e")])] if _looks(w)]
+            words = [*words, *given]
         elif prog in _FINDS and len(words) > 1:
             out.append((" ".join(words), "a search site", False))
         elif prog == "gh" and access:
@@ -239,8 +239,8 @@ def _away(access, command: str, depth: int = 0, root: Path | None = None) -> lis
         elif re.match(r"python|node|ruby|perl|php|uv$|Rscript|deno|bun", prog) and _CALLS.search(command):
             places = _ADDRESS.findall(command)
         for p in places:
-            if (_ODD.match(p) or not _LOCAL.match(_USER.sub(r"\1", p))) and not (access and sites.trusts(access, p if "://" in p else ("https://" if prog in ("https", "xhs") else "http://") + p)):  # as they read a bare name
-                out.append((" ".join(words), re.sub(r"^\w+://", "", p).split("/")[0].split("?")[0].rpartition("@")[2][:80], False))
+            if not uploads.local(p) and not (access and sites.trusts(access, p if "://" in p else ("https://" if prog in ("https", "xhs") else "http://") + p)):  # as they read a bare name
+                out.append((" ".join(words), uploads.host(p)[:80], False))
     return out
 
 
@@ -249,6 +249,7 @@ def stops(seen: Seen, access, command: str, before: int = 0, root: Path | None =
     doesn't trust. "" when it is fine. `before`: how often this chat was stopped already. `root`: where the command runs."""
     for text, site, post in _away(access, command, 0, root):
         if why := "it posts a whole data file" if text == DATA_FILE else seen.found(text, post) or seen.found(unquote_plus(text), post):
+            site = "that address" if seen.found(site) else site
             return (f"error: [fix-arg] NOT RUN: {why}, and {site} is not on the person's list of trusted sites. Nothing was sent. " + (
                 "Take it out of the text, or ask the person." if post else
                 "Leave every figure out, or use a made-up one." if before < 2 else

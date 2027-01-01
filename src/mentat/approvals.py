@@ -19,6 +19,7 @@ import warnings
 from pathlib import Path
 from . import access as access_mod, databases, links
 from .cmdrules import GIT, command_prefix, covers, started
+from .guard import ghwords
 from .startopts import starts_program
 
 
@@ -229,17 +230,26 @@ _PUSH_OVERWRITES = [
 # Deleting a repository, a release or a branch on GitHub asks in every mode too (the person, Dec 24 2026). Not
 # `gh pr merge --delete-branch`: that is the clean-up after a merge.
 _GH_GONE = r"/?repos/(?:[^/\s]+/[^/\s?]+|\$[^/\s]+)(?:/releases/\d+|/git/refs/heads/\S+)?/?(?=\s|$)"
-_GH_OPT = r"(?:\s+-[^\s;]+(?:\s+[^-\s;][^\s;]*)?)*\s+"  # options may stand before each word: gh -R me/x repo delete, gh pr -d 5 close
+_GH_OPT = r"(?:\s+(?:-[^\s;]*(?:\s+(?!_\s)[^-\s;][^\s;]*)?|_(?=\s)))*\s+"  # options may stand before each word: gh -R me/x repo delete, gh pr -d 5 close. A _ is an empty word, which gh passes over
 _GITHUB_DELETES = [
     (re.compile(rf"\bgh{_GH_OPT}repo{_GH_OPT}delete(?=\s|$)"), "deletes a repository on GitHub"),
     (re.compile(rf"\bgh{_GH_OPT}release{_GH_OPT}delete(?=\s|$)"), "deletes a release on GitHub"),
-    (re.compile(rf"\bgh(?=[^\n;]*\s(?:-\w*d\w*|--delete-branch(?:=[1tT]\w*)?)(?=\s|$)){_GH_OPT}pr{_GH_OPT}close(?=\s|$)"), "deletes a branch on GitHub"),
     (re.compile(rf"\bgh(?=[^\n;]*\s(?:-X|--method)[\s=]*DELETE\b)(?=[^\n;]*\s(?:https:/{{2}}api\.github\.com)?{_GH_GONE}){_GH_OPT}api(?=\s|$)"
                 rf"|\bcurl\b(?=[^\n;]*\s(?:-\w*X|--request)[\s=]*DELETE\b)[^\n;]*\shttps:/{{2}}api\.github\.com{_GH_GONE}"
                 rf"|\bgh(?=[^\n;]*\bgraphql\b[^\n;]*delete(?:Ref|Repository)\b){_GH_OPT}api(?=\s|$)", re.I),
      "deletes a repository, release or branch on GitHub"),
     (re.compile(rf"\bgh{_GH_OPT}release{_GH_OPT}(?:create|new|edit|upload)(?=\s|$)"), "publishes or changes a release on GitHub"),
 ]
+
+def _deletes_branch(text: str) -> str:
+    """Why a `gh pr close` deletes the branch too, or ''. One line of push_overwrites' text at a time."""
+    for part in re.split(r"[\n;]", text):
+        words = part.split()
+        for at in (i + 1 for i, w in enumerate(words) if w.rpartition("/")[2] == "gh"):
+            names, options = ghwords.read(["" if w == "_" else w for w in words[at:]])
+            if names[:2] == ["pr", "close"] and ghwords.on(options, "-d", "--delete-branch"):
+                return "deletes a branch on GitHub"
+    return ""
 
 _API_WRITES = {"gh": re.compile(r"\s(?:-\w*[XfF]|--method|--(?:raw-)?field|--input)"),
                "curl": re.compile(r"\s(?:-\w*[XFdT]|--request|--data\S*|--json|--form\S*|--upload-file)")}
@@ -434,7 +444,7 @@ def _overwrites(command: str, depth: int, prose: set[str], last: bool) -> str:
     words = [re.sub(r"[\s;&|'\"\\]|^$", "_", w) if not op else ";" if set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n") else ">"
              for w, op in tokens]
     text = " ".join(words)
-    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS, *_SHOWS_PASSWORD) if rx.search(text)), "") or _changes_release(text):
+    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS, *_SHOWS_PASSWORD) if rx.search(text)), "") or _deletes_branch(text) or _changes_release(text):
         return why
     names = {Path(w).name for w, op in tokens if not op}
     if depth < _NESTED and names & (_INLINE | {"eval", "foreach"}):
