@@ -12,7 +12,9 @@ How it is built:
 - `src/mentat/erg/dots.py` picks the single readings: all up to 2,000, of more a part by chance and one from each square that has any.
 - `ui/src/chart/` paints what `src/mentat/erg/plot.py` made and computes only places. `paint.ts` has trend and boxes, `control.ts` control
   charts, `plain.ts` the others. Bars, columns and lines carry their name in `data-name`, for marks that move in the builder.
-- Recipes: chart-tab, chart-states, chart-control, control-states, chart-kinds, chart-kinds-states. Each compares every painted number with the message.
+- `glide.ts` draws: each painter gives it a list of marks with names, and a mark with the same name on the next chart moves there, the rest
+  fades. So a name says what the mark stands for (`box:dryer:D1`), never its place in a list. Over 1,500 changes, dots only fade, all at once.
+- Recipes: chart-glide (motion), chart-tab, chart-states, chart-control, control-states, chart-kinds, chart-kinds-states. Each compares every painted number with the message.
 
 Traps:
 - plot.py rounds the points and not the ends of an axis, so a point on the end can lie a hair beyond it. Compare with some slack.

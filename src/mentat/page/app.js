@@ -2904,17 +2904,17 @@
   var INNER_OWNED = {};
   var delegatedEvents = /* @__PURE__ */ new Set();
   var delegatedContainers = /* @__PURE__ */ new Map();
-  function render(code, element, init, options = {}) {
+  function render(code, element2, init, options = {}) {
     let disposer;
-    registerDelegatedRoot(element);
+    registerDelegatedRoot(element2);
     try {
       createRoot2((dispose2) => {
         disposer = dispose2;
         if (options.onError) getOwner()[ROOT_ERROR_HOOK] = options.onError;
         const tree2 = code();
-        if (element === document) effect2(() => flatten(tree2), () => {
+        if (element2 === document) effect2(() => flatten(tree2), () => {
         });
-        else insert(element, () => tree2, element.firstChild ? null : void 0, init, {
+        else insert(element2, () => tree2, element2.firstChild ? null : void 0, init, {
           ...options.insertOptions,
           schedule: true
         });
@@ -2924,14 +2924,14 @@
       flush();
     } catch (err) {
       if (disposer) disposer();
-      unregisterDelegatedRoot(element);
+      unregisterDelegatedRoot(element2);
       throw err;
     } finally {
     }
     return () => {
       disposer();
-      unregisterDelegatedRoot(element);
-      element.textContent = "";
+      unregisterDelegatedRoot(element2);
+      element2.textContent = "";
     };
   }
   var policy;
@@ -3118,13 +3118,13 @@
     if (isHydrating(node)) return;
     value != null ? node.style.setProperty(name, value) : node.style.removeProperty(name);
   }
-  function applyRef(r, element) {
-    Array.isArray(r) ? r.flat(Infinity).forEach((f) => f && f(element)) : r(element);
+  function applyRef(r, element2) {
+    Array.isArray(r) ? r.flat(Infinity).forEach((f) => f && f(element2)) : r(element2);
   }
-  function ref(fn, element) {
+  function ref(fn, element2) {
     const resolved = untrack(fn);
     if (resolved === void 0) return;
-    runRefCallback(() => applyRef(resolved, element));
+    runRefCallback(() => applyRef(resolved, element2));
   }
   var SCOPE_OPTIONS = {
     scope: true
@@ -3501,13 +3501,14 @@
     const step2 = (marks[1] ?? 1) - (marks[0] ?? 0);
     return Math.max(LEFT, 26 + Math.max(0, ...marks.map((m) => said(m, step2).length)) * 6.6);
   };
-  function upright(svg, r, on, marks, name, ends2 = [marks[0] ?? 0, marks.at(-1) ?? 1], unit = "") {
-    const [lo, hi] = ends2, foot = r.y + r.h, step2 = (marks[1] ?? hi) - (marks[0] ?? lo), y = (v) => foot - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * r.h, every = Math.max(1, Math.ceil(marks.length * 16 / Math.max(1, r.h)));
+  function upright(p, key4, r, on, marks, name, ends2 = [marks[0] ?? 0, marks.at(-1) ?? 1], unit = "") {
+    const [lo, hi] = ends2, foot = r.y + r.h, step2 = (marks[1] ?? hi) - (marks[0] ?? lo), y = (v) => foot - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * r.h, every = Math.max(1, Math.ceil(marks.length * 16 / Math.max(1, r.h))), scale = "y:" + key4;
+    p.scales.set(scale, { at: (v) => foot - (v - lo) / (hi - lo) * r.h, from: r.y, to: foot });
     marks.forEach((m, i) => {
-      if (y(m) < foot - 0.5) for (const one2 of on) add(svg, "line", { x1: one2.x, x2: one2.x + one2.w, y1: y(m), y2: y(m), class: "grid" });
-      if (i % every === 0) add(svg, "text", { x: r.x - 8, y: y(m) + 4, class: "tick", "text-anchor": "end" }, said(m, step2) + unit);
+      if (y(m) < foot - 0.5) on.forEach((one2, n2) => p.put(`grid:${key4}:${n2}:${m}`, "line", { x1: one2.x, x2: one2.x + one2.w, y1: y(m), y2: y(m), class: "grid" }, "", { on: { scale, axis: "y", v: m, where: (at4) => ({ y1: at4, y2: at4 }) } }));
+      if (i % every === 0) p.put("tick:" + key4, "text", { x: r.x - 8, y: y(m) + 4, class: "tick", "text-anchor": "end" }, said(m, step2) + unit, { on: { scale, axis: "y", v: m, where: (at4) => ({ y: at4 + 4 }) } });
     });
-    if (name) add(svg, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(11 ${r.y + r.h / 2}) rotate(-90)` }, name);
+    if (name) p.put("name:" + key4, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(11 ${r.y + r.h / 2}) rotate(-90)` }, name);
     return y;
   }
   function tones(names4, apart) {
@@ -3518,61 +3519,62 @@
     const n2 = Math.floor(room3 / LETTER);
     return name.length <= n2 ? name : n2 < 3 ? "" : name.slice(0, Math.ceil((n2 - 1) / 2)) + "…" + name.slice(name.length - Math.floor((n2 - 1) / 2));
   };
-  function paint(host, label2, boxes2, line, dots = false) {
-    const w = host.clientWidth, h = host.clientHeight, svg = add(host, "svg", { width: w, height: h, role: "img", "aria-label": label2 }), marks = boxes2?.marks ?? line?.marks ?? [], start2 = beside(marks);
-    host.replaceChildren(svg);
+  function paint(p, boxes2, line, dots = false) {
+    const { w, h } = p, marks = boxes2?.marks ?? line?.marks ?? [], start2 = beside(marks);
     const all2 = [...boxes2?.boxes ?? []].sort((a, b) => inOrder(a.name, b.name)), odd = new Set(all2.filter((b) => b.apart).map((b) => b.name));
     const color = tones(boxes2 ? all2.map((b) => b.name) : line?.lines.map((l) => l.name) ?? [], odd), tone = (name) => (color.get(name) ?? "g0") + (odd.has(name) ? " odd" : "");
     const high5 = Math.max(0, h - TOP - FOOT), wide3 = !boxes2 ? 0 : !line ? w - start2 : Math.min(Math.max(all2.length * (w < 520 ? 34 : 52), 130), w * 0.42);
     const left4 = { x: start2, y: TOP, w: line ? Math.max(0, w - start2 - (boxes2 ? wide3 + GAP : 4)) : 0, h: high5 }, right = { x: w - wide3, y: TOP, w: wide3, h: high5 };
-    const halves = [...line ? [left4] : [], ...boxes2 ? [right] : []], foot = TOP + high5;
+    const halves = [...line ? [left4] : [], ...boxes2 ? [right] : []], foot = TOP + high5, yof = boxes2?.y ?? line?.what ?? "", by = boxes2?.group ?? line?.x ?? "";
     const rects = { y: { x: 0, y: TOP, w: start2, h: high5 }, x: { x: start2, y: foot, w: w - start2, h: FOOT }, plot: { x: start2, y: TOP, w: w - start2, h: high5 } };
-    for (const r of halves.length ? halves : [rects.plot]) add(svg, "line", { x1: r.x, x2: r.x + r.w, y1: foot, y2: foot, class: "base" });
+    (halves.length ? halves : [rects.plot]).forEach((r, i) => p.put(`base:${i}`, "line", { x1: r.x, x2: r.x + r.w, y1: foot, y2: foot, class: "base" }));
     const lo = marks[0] ?? 0, hi = marks.at(-1) ?? 1, step2 = (marks[1] ?? hi) - lo;
-    const y = upright(svg, rects.plot, halves, marks, halves.length ? boxes2?.y ?? line?.what ?? "" : "");
-    const out = (m, up, t) => {
-      add(svg, "path", { d: up ? `M${m - 4} ${TOP + 5}l4 -5l4 5z` : `M${m - 4} ${foot - 6}l4 5l4 -5z`, class: "dot out " + t });
+    const y = upright(p, yof, rects.plot, halves, marks, yof);
+    const out = (name, m, up, t) => {
+      p.put(`out:${name}:${up ? "up" : "down"}`, "path", { d: up ? `M${m - 4} ${TOP + 5}l4 -5l4 5z` : `M${m - 4} ${foot - 6}l4 5l4 -5z`, class: "dot out " + t });
     };
     const spots = /* @__PURE__ */ new Map();
     let x = (_) => 0;
     if (line) {
-      const k = line.along === "time" ? 1e3 : 1, half = line.long / 2, last2 = Math.max(line.ends[1] + line.long, ...line.dots?.points.map((p) => p[0]) ?? []), a = axis(line.along === "time" ? "time" : "number", line.ends[0] * k, last2 * k, left4.w, (l) => l.length * 6 + 16);
+      const k = line.along === "time" ? 1e3 : 1, half = line.long / 2, last2 = Math.max(line.ends[1] + line.long, ...line.dots?.points.map((p2) => p2[0]) ?? []), a = axis(line.along === "time" ? "time" : "number", line.ends[0] * k, last2 * k, left4.w, (l) => l.length * 6 + 16);
       x = (v) => left4.x + a.at((v + half) * k);
+      const scale = "x:" + line.x;
+      p.scales.set(scale, { at: (v) => left4.x + a.at(v), from: left4.x, to: left4.x + left4.w });
       const ends2 = a.ticks.length > 1 || k === 1 ? void 0 : [line.ends[0] * k, last2 * k], side2 = ends2 ? 32 : k === 1 ? 6 : 14;
-      for (const t of ends2?.map((v) => ({ v, label: when(v, 864e5) })) ?? a.ticks) add(svg, "text", { x: Math.min(left4.x + left4.w - (ends2 ? 32 : 6), Math.max(left4.x + side2, left4.x + a.at(t.v))), y: foot + 18, class: "tick", "text-anchor": "middle" }, t.label);
-      if (dots) for (const [at5, v, g] of line.dots?.points ?? []) add(svg, "circle", { cx: (left4.x + a.at(at5 * k)).toFixed(1), cy: y(v).toFixed(1), r: 1.8, class: "dot one " + (color.get(boxes2?.boxes[g]?.name ?? "") ?? "g0") });
-      for (const one2 of [...line.lines].sort((p, q) => Number(tone(p.name) !== "g0") - Number(tone(q.name) !== "g0"))) {
-        const inside3 = (p) => p !== void 0 && p[1] >= lo && p[1] <= hi, pts = one2.points;
-        const d = pts.map((p, i) => inside3(p) ? `${inside3(pts[i - 1]) ? "L" : "M"}${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}` : "").join("");
-        add(svg, "path", { d, class: "halo" });
-        add(svg, "path", { d, class: "line " + tone(one2.name), "data-name": one2.name });
-        pts.forEach((p, i) => {
-          if (!inside3(p)) out(x(p[0]), p[1] > hi, tone(one2.name));
-          else if (!inside3(pts[i - 1]) && !inside3(pts[i + 1])) add(svg, "circle", { cx: x(p[0]), cy: y(p[1]), r: 2.5, class: "dot " + tone(one2.name) });
+      for (const t of ends2?.map((v) => ({ v, label: when(v, 864e5) })) ?? a.ticks) p.put("along:" + line.x, "text", { x: Math.min(left4.x + left4.w - (ends2 ? 32 : 6), Math.max(left4.x + side2, left4.x + a.at(t.v))), y: foot + 18, class: "tick", "text-anchor": "middle" }, t.label, { on: { scale, axis: "x", v: t.v, where: (at5) => ({ x: at5 }) } });
+      if (dots) line.dots?.points.forEach(([at5, v, g], i) => p.put(`row:${line.x}:${yof}:${i}`, "circle", { cx: left4.x + a.at(at5 * k), cy: y(v), r: 1.8, class: "dot one " + (color.get(boxes2?.boxes[g]?.name ?? "") ?? "g0") }, "", { from: { r: 0 }, crowd: true }));
+      for (const one2 of [...line.lines].sort((m, n2) => Number(tone(m.name) !== "g0") - Number(tone(n2.name) !== "g0"))) {
+        const inside3 = (q) => q !== void 0 && q[1] >= lo && q[1] <= hi, pts = one2.points;
+        const stops = pts.map((q) => [q[0], x(q[0]), y(q[1]), inside3(q)]), its3 = `${line.x}:${one2.name}`;
+        p.put("halo:" + its3, "path", { class: "halo" }, "", { stops });
+        p.put("line:" + its3, "path", { class: "line " + tone(one2.name), "data-name": one2.name }, "", { stops });
+        pts.forEach((q, i) => {
+          if (!inside3(q)) out(`${its3}:${q[0]}`, x(q[0]), q[1] > hi, tone(one2.name));
+          else if (!inside3(pts[i - 1]) && !inside3(pts[i + 1])) p.put(`lone:${its3}:${q[0]}`, "circle", { cx: x(q[0]), cy: y(q[1]), r: 2.5, class: "dot " + tone(one2.name) });
         });
         for (const [at5, v] of one2.points) spots.set(at5, [...spots.get(at5) ?? [], { name: one2.name, v }]);
       }
     }
     const slot = Math.min(110, right.w / Math.max(1, all2.length)), from4 = right.x + (right.w - slot * all2.length) / 2, middle = (i) => from4 + slot * (i + 0.5);
     all2.forEach((b, i) => {
-      const m = middle(i), half = Math.min(15, slot * 0.32), t = tone(b.name);
+      const m = middle(i), half = Math.min(15, slot * 0.32), t = tone(b.name), its3 = `${by}:${b.name}`;
       if (b.box) {
         const [low = 0, q1 = 0, mid = 0, q3 = 0, top3 = 0] = b.box.map(y);
-        add(svg, "path", { d: `M${m} ${low}V${q1}M${m} ${q3}V${top3}M${m - half / 2} ${low}h${half}M${m - half / 2} ${top3}h${half}`, class: "box " + t });
-        add(svg, "rect", { x: m - half, y: q3, width: half * 2, height: q1 - q3, class: "box fill " + t, "data-name": b.name });
-        add(svg, "path", { d: `M${m - half} ${mid}h${half * 2}`, class: "mid " + t });
+        p.put("whisker:" + its3, "path", { d: `M${m} ${low}V${q1}M${m} ${q3}V${top3}M${m - half / 2} ${low}h${half}M${m - half / 2} ${top3}h${half}`, class: "box " + t });
+        p.put("box:" + its3, "rect", { x: m - half, y: q3, width: half * 2, height: q1 - q3, class: "box fill " + t, "data-name": b.name });
+        p.put("mid:" + its3, "path", { d: `M${m - half} ${mid}h${half * 2}`, class: "mid " + t });
       }
-      for (const v of b.far) add(svg, "circle", { cx: m, cy: y(v), r: 2.2, class: "dot " + t });
-      if (b.above) out(m, true, t);
-      if (b.below) out(m, false, t);
-      add(svg, "text", { x: m, y: foot + 18, class: b.apart ? "tick on" : "tick", "text-anchor": "middle" }, cut(b.name, slot - 4));
+      for (const v of b.far) p.put(`far:${its3}:${v}`, "circle", { cx: m, cy: y(v), r: 2.2, class: "dot " + t });
+      if (b.above) out(its3, m, true, t);
+      if (b.below) out(its3, m, false, t);
+      p.put("under:" + its3, "text", { x: m, y: foot + 18, class: b.apart ? "tick on" : "tick", "text-anchor": "middle" }, cut(b.name, slot - 4));
     });
-    const cross = add(svg, "g", {});
+    const cross = p.over;
     const at4 = (px, py) => {
       cross.replaceChildren();
       if (py < TOP || py > foot + FOOT) return null;
       if (line && px >= left4.x - 6 && px <= left4.x + left4.w + 6 && spots.size) {
-        const near2 = [...spots.keys()].reduce((p, q) => Math.abs(x(q) - px) < Math.abs(x(p) - px) ? q : p), its3 = [...spots.get(near2) ?? []].sort((p, q) => q.v - p.v);
+        const near2 = [...spots.keys()].reduce((m, n2) => Math.abs(x(n2) - px) < Math.abs(x(m) - px) ? n2 : m), its3 = [...spots.get(near2) ?? []].sort((m, n2) => n2.v - m.v);
         add(cross, "line", { x1: x(near2), x2: x(near2), y1: TOP, y2: foot, class: "cross" });
         for (const s of its3) add(cross, "circle", { cx: x(near2), cy: y(s.v), r: 4, class: "at " + tone(s.name) });
         const day2 = when(near2 * 1e3, line.per === "month" || line.per === "quarter" ? 30 * 864e5 : line.per === "week" || line.per === "day" ? 864e5 : 6e4);
@@ -3596,11 +3598,12 @@
   var unjudged = (q) => q.what ? `${q.what} too few to judge` : "too few points to judge";
   var thinned = (q) => q.points.length < q.of ? `${q.points.length.toLocaleString("en")} of ${q.of.toLocaleString("en")}${q.what ? ` ${q.what}` : " points"} drawn` : "";
   var own = (q, p) => q.limits[p[3] ?? 0] ?? [null, null, null];
-  function plane(svg, r, q, name, x, parts) {
+  function plane(on, scale, its3, r, q, name, x, parts) {
     const [lo, hi] = q.ends, foot = r.y + r.h, y = (v) => foot - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * r.h;
     const slack = (hi - lo) * 1e-5, within = (v) => v !== null && v >= lo - slack && v <= hi + slack;
+    on.scales.set(scale, { at: (v) => foot - (v - lo) / (hi - lo) * r.h, from: r.y, to: foot });
     const label2 = (v, step2) => {
-      add(svg, "text", { x: r.x - 8, y: y(v) + 4, class: "tick", "text-anchor": "end" }, said(v, step2));
+      on.put("tick:" + scale, "text", { x: r.x - 8, y: y(v) + 4, class: "tick", "text-anchor": "end" }, said(v, step2), { on: { scale, axis: "y", v, where: (at4) => ({ y: at4 + 4 }) } });
     };
     if (q.limits.length === 1) {
       const step2 = 10 ** Math.floor(Math.log10((hi - lo) / 50)), [low = null, center = null, high5 = null] = q.limits[0] ?? [], ends2 = [high5, low].filter((v) => within(v));
@@ -3629,59 +3632,59 @@
         if (v !== null && (!after || line(after) !== v || part3(after) !== part3(p))) d += `H${after ? edge(p, after) : r.x + r.w}`;
         was = v;
       });
-      if (d) add(svg, "path", { d, class: k === 1 ? "center" : "limit" });
+      if (d) on.put(`limit:${its3}:${k}`, "path", { d, class: k === 1 ? "center" : "limit" });
     });
-    add(svg, "line", { x1: r.x, x2: r.x + r.w, y1: foot, y2: foot, class: "base" });
+    on.put("base:" + scale, "line", { x1: r.x, x2: r.x + r.w, y1: foot, y2: foot, class: "base" });
     const inside3 = (p) => p !== void 0 && within(p[1]);
-    add(svg, "path", { d: q.points.map((p, i) => inside3(p) ? `${inside3(q.points[i - 1]) ? "L" : "M"}${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}` : "").join(""), class: "run" });
+    on.put("run:" + its3, "path", { class: "run" }, "", { stops: q.points.map((p) => [p[0], x(p[0]), y(p[1]), inside3(p)]) });
     for (const p of [...q.points].sort((a, b) => Math.abs(a[2]) - Math.abs(b[2]))) {
-      const at4 = x(p[0]), v = y(p[1]);
-      if (!inside3(p)) add(svg, "path", { d: p[1] > hi ? `M${at4 - 4} ${v + 6}l4 -5l4 5z` : `M${at4 - 4} ${v - 6}l4 5l4 -5z`, class: p[2] ? "wrong" : "point" });
-      else if (p[2]) add(svg, "path", { d: `M${at4 - 4} ${v - 4}l8 8m0 -8l-8 8`, class: "wrong" });
-      else add(svg, "circle", { cx: at4, cy: v, r: q.points.length > 150 ? 1.6 : 2.3, class: "point" });
+      const at4 = x(p[0]), v = y(p[1]), name2 = `point:${its3}:${p[0]}`;
+      if (!inside3(p)) on.put(name2 + ":out", "path", { d: p[1] > hi ? `M${at4 - 4} ${v + 6}l4 -5l4 5z` : `M${at4 - 4} ${v - 6}l4 5l4 -5z`, class: p[2] ? "wrong" : "point" });
+      else if (p[2]) on.put(name2 + ":wrong", "path", { d: `M${at4 - 4} ${v - 4}l8 8m0 -8l-8 8`, class: "wrong" });
+      else on.put(name2, "circle", { cx: at4, cy: v, r: q.points.length > 150 ? 1.6 : 2.3, class: "point" });
     }
-    if (name) add(svg, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(11 ${r.y + r.h / 2}) rotate(-90)` }, name);
+    if (name) on.put("name:" + scale, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(11 ${r.y + r.h / 2}) rotate(-90)` }, name);
     return y;
   }
-  function places(svg, r, p, x) {
+  function places(on, r, p, x) {
     const last2 = p.n - 1, wide3 = Math.max(...p.places.map(([, t]) => t.length)) * 6.6, even = (v) => {
       const n2 = Math.floor(v + 0.5);
       return n2 - v === 0.5 && n2 % 2 ? n2 - 1 : n2;
     };
     const all2 = last2 < 1 ? p.places.slice(0, 1) : last2 < 4 || r.w < 2 * wide3 + 80 ? [p.places[0], p.places[4]] : r.w < 6 * wide3 + 40 ? [p.places[0], p.places[2], p.places[4]] : p.places;
     all2.forEach((one2, i) => {
-      if (one2) add(svg, "text", { x: x(even(one2[0] * last2)), y: r.y + r.h + 18, class: "tick", "text-anchor": last2 < 1 ? "middle" : i === 0 ? "start" : i === all2.length - 1 ? "end" : "middle" }, cut(one2[1], r.w / all2.length - 8));
+      if (one2) on.put(`place:${p.name}:${one2[0]}`, "text", { x: x(even(one2[0] * last2)), y: r.y + r.h + 18, class: "tick", "text-anchor": last2 < 1 ? "middle" : i === 0 ? "start" : i === all2.length - 1 ? "end" : "middle" }, cut(one2[1], r.w / all2.length - 8));
     });
   }
-  function phases(svg, p, r, x) {
+  function phases(on, p, r, x) {
     const all2 = p.phases ?? [], from4 = all2.map((ph) => ph.at ? (x(ph.at - 1) + x(ph.at)) / 2 : r.x);
     all2.forEach((ph, i) => {
       const at4 = from4[i] ?? r.x, room3 = (from4[i + 1] ?? r.x + r.w) - at4 - 10;
-      if (i) add(svg, "line", { x1: at4, x2: at4, y1: r.y - PHASE + 4, y2: r.y + r.h, class: "phase" });
-      const name = add(svg, "text", { x: at4 + (i ? 6 : 0), y: r.y - 6, class: "part" }, cut(ph.says, room3)), wide3 = name instanceof SVGTextElement ? name.getComputedTextLength() : 0;
-      if (ph.limits && wide3 && wide3 + 10 + ph.limits.length * 6.2 <= room3) add(svg, "text", { x: at4 + (i ? 6 : 0) + wide3 + 10, y: r.y - 6, class: "tick" }, ph.limits);
+      if (i) on.put(`phase:${p.name}:${ph.at}`, "line", { x1: at4, x2: at4, y1: r.y - PHASE + 4, y2: r.y + r.h, class: "phase" });
+      const name = cut(ph.says, room3), wide3 = on.wide(name, "part");
+      if (name) on.put(`part:${p.name}:${ph.at}`, "text", { x: at4 + (i ? 6 : 0), y: r.y - 6, class: "part" }, name);
+      if (ph.limits && wide3 && wide3 + 10 + ph.limits.length * 6.2 <= room3) on.put(`limits:${p.name}:${ph.at}`, "text", { x: at4 + (i ? 6 : 0) + wide3 + 10, y: r.y - 6, class: "tick" }, ph.limits);
     });
   }
-  function controls(host, title2, c, pick3) {
-    const w = host.clientWidth, h = host.clientHeight, svg = add(host, "svg", { width: w, height: h, role: "img", "aria-label": title2 });
-    host.replaceChildren(svg);
-    const shown6 = pick3 < 0 ? c.panels : c.panels.slice(pick3, pick3 + 1), each = h / Math.max(1, shown6.length), wide3 = Math.max(0, w - LEFT - 4), head = pick3 < 0 && c.group ? HEAD : 8, top3 = head + (shown6.some((p) => p.phases) ? PHASE : 0);
+  function controls(on, c, pick3) {
+    const { w, h } = on, shown6 = pick3 < 0 ? c.panels : c.panels.slice(pick3, pick3 + 1), each = h / Math.max(1, shown6.length), wide3 = Math.max(0, w - LEFT - 4), head = pick3 < 0 && c.group ? HEAD : 8, top3 = head + (shown6.some((p) => p.phases) ? PHASE : 0);
     const rows2 = shown6.map((p, i) => {
       const y = i * each, room3 = Math.max(0, each - top3 - FOOT - (shown6.length > 1 ? SIDE : 0)), first4 = p.planes.length > 1 ? (room3 - BETWEEN) * 0.62 : room3, x = (k) => LEFT + SIDE + (p.n > 1 ? k / (p.n - 1) : 0.5) * (wide3 - 2 * SIDE);
       if (head === HEAD) {
-        const name = add(svg, "text", { x: LEFT, y: y + 13, class: "head" }, cut(p.name, wide3 * 0.6)), q = p.planes[0];
-        if (q) add(svg, "text", { x: LEFT + (name instanceof SVGTextElement ? name.getComputedTextLength() : 0) + 12, y: y + 13, class: "tick" }, q.judged ? `${q.out.toLocaleString("en")} of ${q.of.toLocaleString("en")} outside${thinned(q) && `, ${q.points.length.toLocaleString("en")} drawn`}` : unjudged(q));
+        const name = cut(p.name, wide3 * 0.6), q = p.planes[0];
+        on.put(`head:${p.name}`, "text", { x: LEFT, y: y + 13, class: "head" }, name);
+        if (q) on.put(`many:${p.name}`, "text", { x: LEFT + on.wide(name, "head") + 12, y: y + 13, class: "tick" }, q.judged ? `${q.out.toLocaleString("en")} of ${q.of.toLocaleString("en")} outside${thinned(q) && `, ${q.points.length.toLocaleString("en")} drawn`}` : unjudged(q));
       }
       const planes = p.planes.map((q, k) => {
         const r = { x: LEFT, y: y + top3 + (k ? first4 + BETWEEN : 0), w: wide3, h: Math.max(1, k ? room3 - BETWEEN - first4 : first4) };
-        return { q, r, y: plane(svg, r, q, NAMES[q.what] ?? (shown6.length > 1 ? "" : c.y), x, p.phases?.map((ph) => ph.at) ?? []) };
+        return { q, r, y: plane(on, `y:${c.y}:${q.what}${pick3 < 0 ? ":" + p.name : ""}`, `${c.y}:${p.name}:${q.what}`, r, q, NAMES[q.what] ?? (shown6.length > 1 ? "" : c.y), x, p.phases?.map((ph) => ph.at) ?? []) };
       });
       const over4 = planes[0]?.r, under2 = planes.at(-1)?.r;
-      if (under2) places(svg, under2, p, x);
-      if (over4 && under2) phases(svg, p, { ...over4, h: under2.y + under2.h - over4.y }, x);
+      if (under2) places(on, under2, p, x);
+      if (over4 && under2) phases(on, p, { ...over4, h: under2.y + under2.h - over4.y }, x);
       return { p, x, planes, y, foot: y + top3 + room3 };
     });
-    const cross = add(svg, "g", {});
+    const cross = on.over;
     const at4 = (px, py) => {
       cross.replaceChildren();
       const row2 = rows2.find((r) => py >= r.y && py < r.y + each), all2 = row2?.planes.flatMap((l) => l.q.points.map((p) => p[0])) ?? [];
@@ -3705,14 +3708,13 @@
   var FOOT2 = 44;
   var HEAD2 = 20;
   var NEAR = 24;
-  function frame(host, label2, name, left4 = LEFT) {
-    const w = host.clientWidth, h = host.clientHeight, svg = add(host, "svg", { width: w, height: h, role: "img", "aria-label": label2 }), plot = { x: left4, y: TOP, w: Math.max(1, w - left4 - 4), h: Math.max(1, h - TOP - FOOT2) }, foot = plot.y + plot.h;
-    host.replaceChildren(svg);
-    add(svg, "text", { x: plot.x + plot.w / 2, y: foot + 36, class: "name", "text-anchor": "middle" }, cut(name, plot.w));
-    return { svg, plot, rects: { y: { x: 0, y: TOP, w: left4, h: plot.h }, x: { x: left4, y: foot, w: plot.w, h: FOOT2 }, plot } };
+  function frame(p, name, left4 = LEFT) {
+    const { w, h } = p, plot = { x: left4, y: TOP, w: Math.max(1, w - left4 - 4), h: Math.max(1, h - TOP - FOOT2) }, foot = plot.y + plot.h;
+    p.put("name:x", "text", { x: plot.x + plot.w / 2, y: foot + 36, class: "name", "text-anchor": "middle" }, cut(name, plot.w));
+    return { plot, rects: { y: { x: 0, y: TOP, w: left4, h: plot.h }, x: { x: left4, y: foot, w: plot.w, h: FOOT2 }, plot } };
   }
-  var base = (svg, r, y = r.y + r.h) => {
-    add(svg, "line", { x1: r.x, x2: r.x + r.w, y1: y, y2: y, class: "base" });
+  var base = (on, r, y = r.y + r.h, i = 0) => {
+    on.put(`base:${i}`, "line", { x1: r.x, x2: r.x + r.w, y1: y, y2: y, class: "base" });
   };
   var round = (lo, hi, px, whole) => axis("number", lo, hi, px, () => 26).ticks.map((t) => t.v).filter((v) => !whole || Math.abs(v - Math.round(v)) < 1e-9);
   var plainly = (v, step2) => {
@@ -3720,20 +3722,22 @@
     return t.includes(".") && !t.includes("e") ? t.replace(/\.?0+$/, "") : t;
   };
   var count = (n2, one2) => `${n2.toLocaleString("en")} ${one2}${n2 === 1 ? "" : "s"}`;
-  function histogram(host, title2, p) {
-    const { svg, plot, rects } = frame(host, title2, p.y), bins = p.groups[0]?.counts.length ?? 1, end2 = p.start + p.width * bins, each = plot.h / Math.max(1, p.groups.length), many = p.group !== null, step2 = p.marks.length > 1 ? (p.marks[1] ?? 1) - (p.marks[0] ?? 0) : p.width;
+  function histogram(on, p) {
+    const { plot, rects } = frame(on, p.y), bins = p.groups[0]?.counts.length ?? 1, end2 = p.start + p.width * bins, each = plot.h / Math.max(1, p.groups.length), many = p.group !== null, step2 = p.marks.length > 1 ? (p.marks[1] ?? 1) - (p.marks[0] ?? 0) : p.width;
     const x = (v) => plot.x + (v - p.start) / (end2 - p.start) * plot.w, tall = (g) => many ? g.share : g.counts, top3 = Math.max(...p.groups.flatMap(tall), many ? 0.1 : 1);
+    on.scales.set("x:" + p.y, { at: x, from: plot.x, to: plot.x + plot.w });
     const rows2 = p.groups.map((g, i) => {
-      const r = { x: plot.x, y: plot.y + i * each + (many ? HEAD2 : 0), w: plot.w, h: Math.max(1, each - (many ? HEAD2 + 4 : 0)) }, y = upright(svg, r, [r], round(0, top3, r.h, !many), many ? "" : "readings", [0, top3 * 1.04], many ? "%" : "");
+      const r = { x: plot.x, y: plot.y + i * each + (many ? HEAD2 : 0), w: plot.w, h: Math.max(1, each - (many ? HEAD2 + 4 : 0)) }, y = upright(on, `readings:${g.name}`, r, [r], round(0, top3, r.h, !many), many ? "" : "readings", [0, top3 * 1.04], many ? "%" : "");
       if (many) {
-        const name = add(svg, "text", { x: r.x, y: r.y - 6, class: "head" }, cut(g.name, r.w * 0.6));
-        add(svg, "text", { x: r.x + (name instanceof SVGTextElement ? name.getComputedTextLength() : 0) + 12, y: r.y - 6, class: "tick" }, count(g.n, "reading"));
+        const name = cut(g.name, r.w * 0.6);
+        on.put(`head:${g.name}`, "text", { x: r.x, y: r.y - 6, class: "head" }, name);
+        on.put(`many:${g.name}`, "text", { x: r.x + on.wide(name, "head") + 12, y: r.y - 6, class: "tick" }, count(g.n, "reading"));
       }
-      base(svg, r);
+      base(on, r, r.y + r.h, i);
       tall(g).forEach((n2, k) => {
         if (n2) {
           const from4 = x(p.start + k * p.width), wide4 = x(p.start + (k + 1) * p.width) - from4, gap2 = wide4 > 5 ? 1 : 0;
-          add(svg, "rect", { x: from4 + gap2, y: y(n2), width: wide4 - 2 * gap2, height: r.y + r.h - y(n2), rx: gap2 * 1.5, class: "bar", "data-name": `${g.name} ${k}` });
+          on.put(`column:${p.y}:${g.name}:${k}`, "rect", { x: from4 + gap2, y: y(n2), width: wide4 - 2 * gap2, height: r.y + r.h - y(n2), rx: gap2 * 1.5, class: "bar", "data-name": `${g.name} ${k}` }, "", { from: { y: r.y + r.h, height: 0 } });
         }
       });
       return { g, r, y };
@@ -3742,10 +3746,10 @@
     p.marks.forEach((m, i) => {
       if (i % every === 0) {
         const at4 = x(m);
-        add(svg, "text", { x: Math.min(plot.x + plot.w, at4), y: plot.y + plot.h + 18, class: "tick", "text-anchor": at4 > plot.x + plot.w - wide3 / 2 ? "end" : "middle" }, said(m, step2));
+        on.put("along:" + p.y, "text", { x: Math.min(plot.x + plot.w, at4), y: plot.y + plot.h + 18, class: "tick", "text-anchor": at4 > plot.x + plot.w - wide3 / 2 ? "end" : "middle" }, said(m, step2), { on: { scale: "x:" + p.y, axis: "x", v: m, where: (to) => ({ x: to }) } });
       }
     });
-    const cross = add(svg, "g", {});
+    const cross = on.over;
     return { rects, at: (px, py) => {
       cross.replaceChildren();
       const k = Math.floor((px - plot.x) / plot.w * bins), row2 = rows2[Math.floor((py - plot.y) / each)], n2 = row2?.g.counts[k];
@@ -3764,31 +3768,32 @@
     const some2 = names4.map((n2) => n2.slice(same)), every = Math.max(1, Math.ceil(Math.min(48, Math.max(...some2.map((n2) => n2.length)) * 6.4 + 9) / slot));
     return some2.map((n2, i) => i % every ? "" : cut(n2, slot * every - 8));
   }
-  function bars(host, title2, p) {
-    const { svg, plot, rects } = frame(host, title2, p.x), values = p.bars.map((b) => b.v), whole = values.every(Number.isInteger), low = Math.min(0, ...values), high5 = Math.max(0, ...values), room3 = (high5 - low || 1) * 0.1, lo = low < 0 ? low - room3 : 0, hi = high5 > 0 || !low ? high5 + room3 : 0;
-    const marks = round(lo, hi, plot.h, whole), step2 = (marks[1] ?? hi) - (marks[0] ?? lo), y = upright(svg, plot, [plot], marks, p.what, [lo, hi]), slot = plot.w / Math.max(1, p.bars.length), half = Math.min(32, slot * 0.3), zero = y(0), middle = (i) => plot.x + slot * (i + 0.5);
+  function bars(on, p) {
+    const { plot, rects } = frame(on, p.x), values = p.bars.map((b) => b.v), whole = values.every(Number.isInteger), low = Math.min(0, ...values), high5 = Math.max(0, ...values), room3 = (high5 - low || 1) * 0.1, lo = low < 0 ? low - room3 : 0, hi = high5 > 0 || !low ? high5 + room3 : 0;
+    const marks = round(lo, hi, plot.h, whole), step2 = (marks[1] ?? hi) - (marks[0] ?? lo), y = upright(on, p.what, plot, [plot], marks, p.what, [lo, hi]), slot = plot.w / Math.max(1, p.bars.length), half = Math.min(32, slot * 0.3), zero = y(0), middle = (i) => plot.x + slot * (i + 0.5);
     const says3 = (v) => whole ? v.toLocaleString("en").replace("-", "−") : said(v, step2 / 100), fits2 = Math.max(...values.map((v) => says3(v).length)) * 6.6 + 4 <= slot;
     const names4 = brief(p.bars.map((b) => b.name), slot);
-    base(svg, plot, zero);
+    base(on, plot, zero);
     p.bars.forEach((b, i) => {
       const m = middle(i), to = y(b.v), up = b.v >= 0, round2 = Math.min(3, Math.abs(zero - to), half), turn5 = up ? round2 : -round2;
-      add(svg, "path", { d: `M${m - half} ${zero}V${to + turn5}q0 ${-turn5} ${round2} ${-turn5}h${2 * (half - round2)}q${round2} 0 ${round2} ${turn5}V${zero}z`, class: "bar", "data-name": b.name });
-      if (fits2) add(svg, "text", { x: m, y: up ? to - 7 : to + 15, class: "tick on", "text-anchor": "middle" }, says3(b.v));
-      add(svg, "text", { x: m, y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, names4[i] ?? "");
+      on.put(`bar:${p.x}:${b.name}`, "path", { d: `M${m - half} ${zero}V${to + turn5}q0 ${-turn5} ${round2} ${-turn5}h${2 * (half - round2)}q${round2} 0 ${round2} ${turn5}V${zero}z`, class: "bar", "data-name": b.name }, "", { from: { d: `M${m - half} ${zero}V${zero}q0 0 0 0h${2 * half}q0 0 0 0V${zero}z` } });
+      if (fits2) on.put(`value:${p.x}:${b.name}`, "text", { x: m, y: up ? to - 7 : to + 15, class: "tick on", "text-anchor": "middle" }, says3(b.v));
+      if (names4[i]) on.put(`under:${p.x}:${b.name}`, "text", { x: m, y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, names4[i]);
     });
     return { rects, at: (px, py) => {
       const i = Math.floor((px - plot.x) / slot), b = py < plot.y ? void 0 : p.bars[i];
       return b ? { x: middle(i), y: plot.y + 6, head: b.name, rows: [{ name: p.what, tone: "", says: says3(b.v) }] } : null;
     } };
   }
-  function scatter(host, title2, p) {
-    const { svg, plot, rects } = frame(host, title2, p.x, beside(p.marks)), y = upright(svg, plot, [plot], p.marks, p.y), color = tones(p.names.slice(0, 4), /* @__PURE__ */ new Set()), timed = p.along === "time", k = timed ? 1e3 : 1, lo = (p.across[0] ?? 0) * k, hi = (p.across.at(-1) ?? 1) * k;
+  function scatter(on, p) {
+    const { plot, rects } = frame(on, p.x, beside(p.marks)), y = upright(on, p.y, plot, [plot], p.marks, p.y), color = tones(p.names.slice(0, 4), /* @__PURE__ */ new Set()), timed = p.along === "time", k = timed ? 1e3 : 1, lo = (p.across[0] ?? 0) * k, hi = (p.across.at(-1) ?? 1) * k;
     const a = axis(p.along, lo, hi, plot.w, (l) => l.length * 6 + 16), x = (v) => plot.x + a.at(v * k), ends2 = timed && a.ticks.length < 2, side2 = ends2 ? 32 : timed ? 14 : 0, tone = (g) => p.group === null ? "g1" : color.get(p.names[g] ?? "") ?? "g0";
-    base(svg, plot);
-    for (const t of ends2 ? [lo, hi].map((v) => ({ v, label: when(v, 864e5) })) : a.ticks) add(svg, "text", { x: Math.min(plot.x + plot.w + 4 - t.label.length * 3.1, Math.max(plot.x + side2, plot.x + a.at(t.v))), y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, t.label);
-    const spots = p.dots.points.map(([at4, v, g]) => ({ at: at4, v, g, x: x(at4), y: y(v) })), r = spots.length > 1500 ? 1.8 : 2.6;
-    for (const s of [...spots].sort((m, n2) => Number(tone(m.g) !== "g0") - Number(tone(n2.g) !== "g0"))) add(svg, "circle", { cx: s.x.toFixed(1), cy: s.y.toFixed(1), r, class: "dot one " + tone(s.g) });
-    const cross = add(svg, "g", {}), fine = Math.abs((p.marks[1] ?? 1) - (p.marks[0] ?? 0)) / 1e3, across2 = (hi - lo) / k / 1e4;
+    base(on, plot);
+    on.scales.set("x:" + p.x, { at: (v) => plot.x + a.at(v), from: plot.x, to: plot.x + plot.w });
+    for (const t of ends2 ? [lo, hi].map((v) => ({ v, label: when(v, 864e5) })) : a.ticks) on.put("along:" + p.x, "text", { x: Math.min(plot.x + plot.w + 4 - t.label.length * 3.1, Math.max(plot.x + side2, plot.x + a.at(t.v))), y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, t.label, { on: { scale: "x:" + p.x, axis: "x", v: t.v, where: (to) => ({ x: to }) } });
+    const spots = p.dots.points.map(([at4, v, g], i) => ({ i, at: at4, v, g, x: x(at4), y: y(v) })), r = spots.length > 1500 ? 1.8 : 2.6;
+    for (const s of [...spots].sort((m, n2) => Number(tone(m.g) !== "g0") - Number(tone(n2.g) !== "g0"))) on.put(`row:${p.x}:${p.y}:${s.i}`, "circle", { cx: s.x, cy: s.y, r, class: "dot one " + tone(s.g) }, "", { from: { r: 0 }, crowd: true });
+    const cross = on.over, fine = Math.abs((p.marks[1] ?? 1) - (p.marks[0] ?? 0)) / 1e3, across2 = (hi - lo) / k / 1e4;
     return { rects, at: (px, py) => {
       cross.replaceChildren();
       const far = (s) => Math.hypot(s.x - px, s.y - py), near2 = spots.reduce((m, s) => !m || far(s) < far(m) ? s : m, void 0);
@@ -3797,6 +3802,190 @@
       const name = p.group === null ? "" : p.names[near2.g] ?? "another group", place2 = timed ? when(near2.at * 1e3, 6e4) : plainly(near2.at, across2);
       return { x: near2.x, y: Math.min(near2.y, plot.y + plot.h - 60), head: name || (timed ? place2 : "Reading"), rows: [...name || !timed ? [{ name: p.x, tone: "", says: place2 }] : [], { name: p.y, tone: name ? tone(near2.g) : "", says: plainly(near2.v, fine) }] };
     } };
+  }
+
+  // src/chart/glide.ts
+  var GLIDE = 220;
+  var MOVES = 1500;
+  var NS = "http://www.w3.org/2000/svg";
+  var NUMBER = /-?\d*\.?\d+(?:e-?\d+)?/g;
+  var element = (tag) => document.createElementNS(NS, tag);
+  var calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var short = (v) => String(Math.round(v * 100) / 100);
+  var pathOf = (stops) => stops.map((p, i) => p[3] ? `${stops[i - 1]?.[3] ? "L" : "M"}${p[1].toFixed(1)} ${p[2].toFixed(1)}` : "").join("");
+  function paired(a, b) {
+    const places3 = [...new Set([...a, ...b].map((p) => p[0]))].sort((p, q) => p - q);
+    const cut3 = (all2) => {
+      let i = 0;
+      return places3.flatMap((at4) => {
+        while ((all2[i + 1]?.[0] ?? Infinity) <= at4) i++;
+        const p = all2[i], q = all2[i + 1];
+        if (!p) return [];
+        if (at4 <= p[0] || !q) return [[at4, p[1], p[2], p[3]]];
+        const t = (at4 - p[0]) / (q[0] - p[0]);
+        return [[at4, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t, p[3] && q[3]]];
+      });
+    };
+    return [cut3(a), cut3(b)];
+  }
+  function between(a, b, t) {
+    const out = {};
+    for (const [k, to] of Object.entries(b)) {
+      const from4 = a[k] ?? to;
+      if (typeof to === "number") out[k] = typeof from4 === "number" ? from4 + (to - from4) * t : to;
+      else if (k === "d" && typeof from4 === "string" && from4 !== to && from4.replace(NUMBER, "") === to.replace(NUMBER, "")) {
+        const was = from4.match(NUMBER) ?? [];
+        let i = 0;
+        out[k] = to.replace(NUMBER, (n2) => {
+          const p = Number(was[i++] ?? n2);
+          return short(p + (Number(n2) - p) * t);
+        });
+      } else out[k] = to;
+    }
+    return out;
+  }
+  var moved = (a, b) => Object.entries(b).some(([k, v]) => a[k] !== v);
+  function glider(host) {
+    const svg = element("svg"), over4 = element("g"), ruler = element("text"), live = /* @__PURE__ */ new Map();
+    let frame2 = 0, began2 = 0, scales = /* @__PURE__ */ new Map(), crowds = [];
+    svg.setAttribute("role", "img");
+    svg.append(over4);
+    host.replaceChildren(svg);
+    const fade = (e, seen4) => {
+      e.style.opacity = seen4 >= 1 ? "" : seen4.toFixed(3);
+    };
+    const write = (l) => {
+      for (const [k, v] of Object.entries(l.now)) {
+        const said2 = typeof v === "number" ? short(v) : v;
+        if (l.e.getAttribute(k) !== said2) l.e.setAttribute(k, said2);
+      }
+      if (l.m.more.stops) l.e.setAttribute("d", pathOf(l.stops));
+    };
+    const place2 = (l, t) => {
+      if (!l.still) {
+        l.now = between(l.a, l.b, t);
+        if (l.pair) {
+          const [a, b] = l.pair;
+          l.stops = b.map((q, i) => {
+            const p = a[i] ?? q;
+            return [q[0], p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t, q[3]];
+          });
+        }
+        if (t >= 1 && !l.gone) {
+          l.now = l.m.of;
+          l.stops = l.m.more.stops ?? [];
+        }
+        write(l);
+        if (t >= 1) l.still = true;
+      }
+      const on = l.m.more.on, its3 = on && scales.get(on.scale), at4 = on ? Number(l.now[on.axis] ?? l.now[on.axis + "1"]) : 0;
+      fade(l.e, its3 && (at4 < its3.from - 7 || at4 > its3.to + 7) ? 0 : l.seen);
+    };
+    const step2 = (now4) => {
+      const p = now4 < 0 ? 1 : Math.min(1, Math.max(0, (now4 - began2) / GLIDE)), t = 1 - (1 - p) ** 3;
+      for (const [name, l] of live) {
+        if (p >= 1 && l.gone) {
+          l.e.remove();
+          live.delete(name);
+          continue;
+        }
+        const late3 = l.m.tag === "text" ? 0.45 : 0.15;
+        l.seen = p >= 1 ? 1 : l.gone ? l.seen0 * Math.max(0, 1 - p / (l.m.tag === "text" ? 0.45 : 0.7)) : l.seen0 + (1 - l.seen0) * Math.min(1, Math.max(0, p - late3) / (0.9 - late3));
+        if (p >= 1 || !l.still || l.seen0 < 1) place2(l, t);
+      }
+      for (const c of crowds) {
+        c.now = c.from + (c.to - c.from) * p;
+        if (c.now) fade(c.g, c.now);
+        else if (p >= 1) c.g.remove();
+      }
+      crowds = crowds.filter((c) => c.g.parentNode);
+      frame2 = p < 1 ? requestAnimationFrame(step2) : 0;
+    };
+    return {
+      show: (label2, paint2, glide = true) => {
+        const w = host.clientWidth, h = host.clientHeight, marks = /* @__PURE__ */ new Map(), was = scales;
+        if (!w || !h) return void 0;
+        const quick = !glide || calm() || !live.size;
+        over4.replaceChildren();
+        for (const [k, v] of [["width", w], ["height", h], ["aria-label", label2]]) svg.setAttribute(k, String(v));
+        scales = /* @__PURE__ */ new Map();
+        const done = paint2({
+          w,
+          h,
+          over: over4,
+          scales,
+          put: (name, tag, of, text = "", more2 = {}) => {
+            let key4 = text ? `${name}:${text}` : name;
+            while (marks.has(key4)) key4 += "'";
+            marks.set(key4, { tag, of, text, more: more2 });
+          },
+          wide: (text, of) => {
+            ruler.setAttribute("class", of);
+            ruler.textContent = text;
+            svg.append(ruler);
+            const n2 = ruler instanceof SVGTextElement ? ruler.getComputedTextLength() : 0;
+            ruler.remove();
+            return n2;
+          }
+        });
+        const before4 = (m, on) => {
+          const its3 = m.more.on && on.get(m.more.on.scale);
+          return its3 && m.more.on ? { ...m.of, ...m.more.on.where(its3.at(m.more.on.v)) } : void 0;
+        };
+        const changes2 = [...marks].filter(([k, m]) => {
+          const l = live.get(k);
+          return !l || moved(l.now, m.of);
+        }).length + [...live.keys()].filter((k) => !marks.has(k)).length;
+        const many = !quick && changes2 > MOVES, old2 = element("g"), fresh3 = element("g"), stood = Math.max(0, ...crowds.filter((c) => c.to).map((c) => c.now));
+        for (const [name, l] of live) {
+          const m = marks.get(name);
+          if (many && l.m.more.crowd) {
+            old2.append(l.e);
+            live.delete(name);
+            continue;
+          }
+          if (m?.tag === l.m.tag) continue;
+          if (m) {
+            l.e.remove();
+            live.delete(name);
+            continue;
+          }
+          Object.assign(l, { gone: true, still: false, seen0: l.seen, a: l.now, b: before4(l.m, scales) ?? l.now, pair: null });
+        }
+        for (const [name, m] of marks) {
+          let l = live.get(name);
+          const stops = m.more.stops ?? [], crowd = many && Boolean(m.more.crowd);
+          if (l) Object.assign(l, { m, gone: false, seen0: l.seen, a: l.now, b: m.of, pair: m.more.stops ? paired(l.stops, stops) : null, still: !m.more.stops && !moved(l.now, m.of) });
+          else {
+            const a = crowd ? m.of : before4(m, was) ?? { ...m.of, ...m.more.from };
+            l = { e: element(m.tag), m, now: a, a, b: m.of, stops, pair: null, seen: crowd ? 1 : 0, seen0: crowd ? 1 : 0, gone: false, still: false };
+            if (m.text) l.e.textContent = m.text;
+            live.set(name, l);
+          }
+          if (crowd) {
+            if (!fresh3.parentNode) over4.before(fresh3);
+            fresh3.append(l.e);
+          } else over4.before(l.e);
+        }
+        for (const c of crowds) {
+          c.from = c.now;
+          if (!c.g.childNodes.length) c.g.remove();
+        }
+        if (old2.childNodes.length) {
+          svg.prepend(old2);
+          crowds.push({ g: old2, from: stood || 1, to: 0, now: stood || 1 });
+        }
+        if (fresh3.parentNode) crowds.push({ g: fresh3, from: 0, to: 1, now: 0 });
+        cancelAnimationFrame(frame2);
+        began2 = performance.now();
+        step2(quick ? -1 : began2);
+        return done;
+      },
+      end: () => {
+        cancelAnimationFrame(frame2);
+        frame2 = 0;
+      }
+    };
   }
 
   // src/shared/charts.ts
@@ -3962,9 +4151,9 @@
     kept = /* @__PURE__ */ new Map();
   };
   var some = (n2, one2) => `${n2.toLocaleString("en")} ${one2}${n2 === 1 ? "" : "s"}`;
-  var picked = (its3) => its3.control && paired(its3.control) ? Math.max(0, its3.control.panels.findIndex((q) => q.name === its3.pick)) : -1;
-  var paired = (c) => c.panels.some((q) => q.planes[0]?.what);
-  var turned = (its3) => its3.control?.group && paired(its3.control) ? its3.control : void 0;
+  var picked = (its3) => its3.control && paired2(its3.control) ? Math.max(0, its3.control.panels.findIndex((q) => q.name === its3.pick)) : -1;
+  var paired2 = (c) => c.panels.some((q) => q.planes[0]?.what);
+  var turned = (its3) => its3.control?.group && paired2(its3.control) ? its3.control : void 0;
   var left = (c) => `${c.left_out.toLocaleString("en")} not drawn${c.left_outside ? `, ${c.left_outside.toLocaleString("en")} beyond limits` : ""}`;
   var beyond = (planes) => {
     const n2 = planes.reduce((sum, q) => sum + q.beyond, 0);
@@ -4015,11 +4204,10 @@
   function ChartTab(p) {
     const id = untrack(() => p.id), chart = untrack(() => p.chart), file = chart.path.split("/").pop() ?? chart.path;
     const [its3, setIts] = createSignal2(kept.get(id) ?? {}), [tip, setTip] = createSignal2(null), key4 = createMemo2(() => legend(its3()));
-    let box6, seen4, open4 = true;
-    const draw2 = () => {
-      if (!box6?.clientWidth) return;
-      const now4 = untrack(its3), title2 = now4.title ?? chart.head;
-      seen4 = now4.histogram ? histogram(box6, title2, now4.histogram) : now4.bars ? bars(box6, title2, now4.bars) : now4.scatter ? scatter(box6, title2, now4.scatter) : now4.control ? controls(box6, title2, now4.control, picked(now4)) : paint(box6, title2, now4.compare, now4.line, now4.dots);
+    let box6, seen4, glide, open4 = true;
+    const draw2 = (smooth = true) => {
+      const now4 = untrack(its3);
+      seen4 = glide?.show(now4.title ?? chart.head, (on) => now4.histogram ? histogram(on, now4.histogram) : now4.bars ? bars(on, now4.bars) : now4.scatter ? scatter(on, now4.scatter) : now4.control ? controls(on, now4.control, picked(now4)) : paint(on, now4.compare, now4.line, now4.dots), smooth) ?? seen4;
     };
     const show5 = (now4) => {
       if (now4.why) kept.delete(id);
@@ -4033,7 +4221,7 @@
       const size2 = new ResizeObserver(() => {
         setTip(null);
         flush();
-        draw2();
+        draw2(false);
       });
       if (box6) size2.observe(box6);
       draw2();
@@ -4053,6 +4241,7 @@
       return () => {
         open4 = false;
         size2.disconnect();
+        glide?.end();
       };
     });
     const move2 = (e) => {
@@ -4226,7 +4415,9 @@
         _el$12.addEventListener("pointermove", move2);
         ref(() => {
           return (el) => {
+            glide?.end();
             box6 = el;
+            glide = glider(el);
           };
         }, _el$13);
         insert(_el$12, (() => {
@@ -5560,7 +5751,7 @@
     return _el$;
   })();
   var News = (p) => {
-    const [calm2, setCalm] = createSignal2(document.hidden);
+    const [calm3, setCalm] = createSignal2(document.hidden);
     if (document.hidden) document.addEventListener("visibilitychange", () => {
       setCalm(false);
       flush();
@@ -5580,7 +5771,7 @@
     insert(_el$4, createComponent(Icon2, { name: "news" }), _el$5);
     insert(_el$4, (() => {
       var _c$ = memo(() => {
-        return !!(!calm2() && !p.its.tried);
+        return !!(!calm3() && !p.its.tried);
       });
       return () => {
         return _c$() ? (() => {
@@ -6054,7 +6245,7 @@
   __export(Editor_exports, {
     Text: () => Text,
     asked: () => asked2,
-    calm: () => calm,
+    calm: () => calm2,
     drop: () => drop2,
     editing: () => editing,
     give: () => give,
@@ -6189,7 +6380,7 @@
   async function saveAll() {
     await Promise.all(unsaved().map(save));
   }
-  async function calm(path) {
+  async function calm2(path) {
     const d = docs.get(path), rest = async () => {
       while (d?.busy) await d.busy;
     };
@@ -6316,7 +6507,7 @@
     let off2 = false;
     onSettled(() => {
       const { saves } = d;
-      void Promise.all([packed("editor"), calm(path)]).then(async () => {
+      void Promise.all([packed("editor"), calm2(path)]).then(async () => {
         let { got: got2 } = p;
         if (saves !== d.saves) {
           const is = await ask({
@@ -7337,14 +7528,14 @@
       }
     };
     const differ = (old2, now4) => {
-      const between = out.at(-1), last2 = typeof between === "string" ? out.at(-2) : between;
-      if (typeof last2 !== "object" || typeof between === "string" && !/^\s{1,2}$/.test(between)) {
+      const between2 = out.at(-1), last2 = typeof between2 === "string" ? out.at(-2) : between2;
+      if (typeof last2 !== "object" || typeof between2 === "string" && !/^\s{1,2}$/.test(between2)) {
         out.push({ old: old2, now: now4 });
         return;
       }
-      if (typeof between === "string") {
-        last2.old += between;
-        last2.now += between;
+      if (typeof between2 === "string") {
+        last2.old += between2;
+        last2.now += between2;
         out.pop();
       }
       last2.old += old2;
@@ -7729,7 +7920,7 @@
       }
     };
   }
-  function moved(was, is, i) {
+  function moved2(was, is, i) {
     const a = was.texts, b = is.texts;
     let top3 = 0, end2 = 0;
     while (top3 < a.length && top3 < b.length && a[top3] === b[top3]) top3++;
@@ -7903,7 +8094,7 @@
   }
   function stayAt(was, is) {
     const { row: row2, past: past2 } = atTop(lie(was));
-    scrollTo(yOf(lie(is), moved(was, is, row2)) + past2);
+    scrollTo(yOf(lie(is), moved2(was, is, row2)) + past2);
     flush();
   }
   function openFind() {
@@ -8273,7 +8464,7 @@
   var box3;
   var page2;
   var before = null;
-  var moved2 = () => {
+  var moved3 = () => {
   };
   var column = () => {
   };
@@ -8342,7 +8533,7 @@
     };
   }
   function answered(m) {
-    if (m.done) moved2();
+    if (m.done) moved3();
     if (!run() || m.mid !== run() || m.brief) return;
     const is = list2(m.files).map(fileOf), asked4 = waits2(), first4 = !files();
     if (asked4.length && !m.why && asked4.every((p) => list2(m.done).includes(p))) {
@@ -8775,7 +8966,7 @@
     e.stopImmediatePropagation();
   }
   function mountRun(on) {
-    moved2 = on.moved;
+    moved3 = on.moved;
     column = on.column;
     document.addEventListener("keydown", key, true);
     local("open_run", (m) => open2(str(m.mid)));
@@ -9087,13 +9278,13 @@
   var card = (m) => m.id === void 0 ? "" : String(m.id);
   var num2 = (x) => typeof x === "number" && x > 0 ? Math.floor(x) : 0;
   var obj2 = (x) => typeof x === "object" && x ? Object.fromEntries(Object.entries(x)) : {};
-  function short(path) {
+  function short2(path) {
     const home2 = [worktree, folder].find((f) => f && path.startsWith(f + "/"));
     return home2 ? path.slice(home2.length + 1) : path;
   }
-  var changeOf = (path) => changes().find((c) => c.path === short(path));
+  var changeOf = (path) => changes().find((c) => c.path === short2(path));
   function go(next2, still2 = false) {
-    const same = openTabs().find((t) => short(t.path) === short(next2.path ?? ""));
+    const same = openTabs().find((t) => short2(t.path) === short2(next2.path ?? ""));
     if (same) next2 = {
       ...next2,
       path: same.path
@@ -9135,7 +9326,7 @@
     void load3();
     if (next2.path) tell({
       type: "file_shown",
-      path: short(next2.path)
+      path: short2(next2.path)
     });
   }
   var focusView = () => {
@@ -9181,7 +9372,7 @@
       ...t.chart ? { chart: t.chart } : {}
     }, still2);
   };
-  var its = (t) => waiting2.has(t.card) && short(cards.get(t.card)?.path ?? "") === short(t.path) ? t.card : "";
+  var its = (t) => waiting2.has(t.card) && short2(cards.get(t.card)?.path ?? "") === short2(t.path) ? t.card : "";
   function closeTab(path = at()?.path ?? "") {
     if (!tabOf(path)) return;
     const shown6 = at()?.path === path, next2 = take2(path);
@@ -9287,7 +9478,7 @@
   }
   var openPath = () => {
     const now4 = at();
-    return now4 && !now4.chart ? short(now4.path) : "";
+    return now4 && !now4.chart ? short2(now4.path) : "";
   };
   var columnUsed = () => Boolean(at());
   function turnTo(view2, line = 0) {
@@ -9329,12 +9520,12 @@
       if (held3 && !same) focusView();
     };
     if (now4.view === "file") {
-      await calm(now4.path);
+      await calm2(now4.path);
       const saves = savesOf(now4.path), wait2 = ask({
         type: "file",
         path: now4.path
       }), list5 = loadChanges(), got2 = await wait2;
-      await calm(now4.path);
+      await calm2(now4.path);
       if (mine !== turn2) return;
       if (saves !== savesOf(now4.path)) {
         void load3();
@@ -9524,7 +9715,7 @@
     return _el$8;
   };
   function PathRow(p) {
-    const folders2 = () => folderOf2(short(p.at.path)).split("/").filter(Boolean).join(" / ");
+    const folders2 = () => folderOf2(short2(p.at.path)).split("/").filter(Boolean).join(" / ");
     var _el$11 = _tmpl$510();
     var _el$12 = _el$11.firstChild;
     var _el$13 = _el$12.firstChild;
@@ -9581,7 +9772,7 @@
             return at().path;
           },
           gone: (path) => changeOf(path)?.state === "deleted",
-          tip: short,
+          tip: short2,
           go: toTab,
           close: closeTab,
           get children() {
@@ -9761,8 +9952,8 @@
     else close2(false);
   }
   var hold = () => {
-    const its3 = new Set([...waiting2].map((id) => short(cards.get(id)?.path ?? "")));
-    asked2((path) => its3.has(short(path)));
+    const its3 = new Set([...waiting2].map((id) => short2(cards.get(id)?.path ?? "")));
+    asked2((path) => its3.has(short2(path)));
   };
   var soon = 0;
   var again3 = () => {
@@ -10165,7 +10356,7 @@
     else hideTerminal();
   }
   var onCopy = (e) => e.target instanceof Element && e.target.closest(".tm-copy") !== null;
-  function moved3(e) {
+  function moved4(e) {
     if (e.pointerType === "touch") return;
     if (onCopy(e)) screen?.stay();
     else screen?.over(e.buttons ? null : e.clientY);
@@ -10360,7 +10551,7 @@
     _el$17.addEventListener("pointerleave", (e) => {
       if (e.pointerType !== "touch") screen?.over(null);
     });
-    _el$17.addEventListener("pointermove", moved3);
+    _el$17.addEventListener("pointermove", moved4);
     ref(() => {
       return (el) => {
         box4 = el;
@@ -12863,12 +13054,12 @@
     o,
     done
   }));
-  var confirm = async (text, yes, icon, calm2 = false) => await show3((done) => createComponent(ConfirmBox, {
+  var confirm = async (text, yes, icon, calm3 = false) => await show3((done) => createComponent(ConfirmBox, {
     o: {
       text,
       yes,
       icon,
-      calm: calm2
+      calm: calm3
     },
     done
   })) === true;

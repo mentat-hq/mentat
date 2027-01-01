@@ -36,7 +36,7 @@
 .ch .ring { fill: none; stroke: var(--vscode-foreground); stroke-width: 1.6; }
 .ch .halo { fill: none; stroke: var(--back); stroke-width: 4; stroke-linejoin: round; }
 .ch .line { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-linejoin: round; }
-.ch .line.g0 { stroke-width: 1.2; opacity: 0.55; }
+.ch .line.g0 { stroke-width: 1.2; stroke-opacity: 0.55; }
 .ch .line.odd { stroke-width: 2.8; }
 .ch .dot { fill: var(--c); }
 .ch .dot.one { fill-opacity: 0.55; }
