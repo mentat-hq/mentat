@@ -5,6 +5,7 @@ import dataclasses
 import datetime
 import json
 import os
+import ssl
 import sys
 import time
 from pathlib import Path
@@ -91,6 +92,14 @@ def test_an_error_while_the_rows_come_has_no_names_of_the_driver_in_it(ask):
 def test_a_refused_sign_in_is_an_error_of_its_own(ask):
     with pytest.raises(sqlserver.Refused, match="refuses this user name or password, or qc may not open Factory"):
         ask({"is": "error", "number": 18456, "said": "[Microsoft][SQL Server]Login failed for user 'qc'."})
+
+
+def test_a_server_without_encryption_is_said_in_words(ask, monkeypatch):
+    def server(at, accepted):
+        raise ssl.SSLError(0, "it offers none")  # as sqltls.py says it: without the `reason` of Python's own
+    monkeypatch.setattr(sqlserver, "server", server)
+    with pytest.raises(ReadError, match=r"can't agree on an encrypted connection \(it offers none\)"):
+        ask()
 
 
 @pytest.mark.parametrize("plan, words", [([IN, ONE], "broke off"), ([IN, ONE, {"is": "long"}], "longer than 16 MB"), ([IN, ONE, {"is": "done", "rows": 1, "more": True}], "more than one query")])

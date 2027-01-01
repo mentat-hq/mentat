@@ -1,7 +1,7 @@
 """Asks Snowflake through its Python driver, as a program of its own: snowflake.py starts it with `python -I -S`, and nothing of mentat is loaded here.
 
 It signs in once and then takes one question after the other, so that nobody signs in again for each query. One JSON object per line. In come where
-to sign in, the questions, an answer to each "ask" (a kept sign-in, or whether a page could be opened) and a "stop". For each question go out "in",
+to sign in, the questions, an answer to each "ask" (a kept sign-in, or whether a page could be opened) and a "stop". After a sign-in goes out "who", for each question "in",
 "columns", "rows", then "done" or "error". The file to write comes as an open one through a socket, because its name could lead elsewhere by now.
 When its input ends, it stops the query on the server, signs off and goes."""
 import base64
@@ -485,7 +485,9 @@ def main() -> None:
         with os.fdopen(socket.recv_fds(files, 1, 1)[1][0], "wb") as file:
             Now.asked = q["number"]
             try:
-                where = where or sign_in(first["connect"])
+                if not where:
+                    where = sign_in(first["connect"])
+                    tell("who", account=where["user"])  # before the database and the warehouse, which can be wrong
                 answer(q, where, file)
             except Exception as e:
                 tell("error", signed=bool(where), number=(getattr(e, "errno", None) or 0) * (-1 if isinstance(e, OSError) else 1), said=str(getattr(e, "raw_msg", "") or e))
