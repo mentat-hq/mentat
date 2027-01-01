@@ -20,7 +20,6 @@ import socket
 import sys
 import threading
 import time
-import urllib.parse
 
 KINDS = {0: "NUMBER", 1: "FLOAT", 2: "VARCHAR", 3: "DATE", 6: "TIMESTAMP_LTZ", 7: "TIMESTAMP_TZ", 8: "TIMESTAMP_NTZ", 11: "BINARY", 12: "TIME", 13: "BOOLEAN"}
 HARMLESS = {"SELECT", "USAGE", "REFERENCES", "MONITOR", "READ"}
@@ -146,6 +145,7 @@ def sign_in_page(connect: dict) -> tuple[str, dict]:
     import http.server  # here, as mentat itself reads the numbers above
     import ssl
     import urllib.error
+    import urllib.parse
     import urllib.request
 
     class Stay(urllib.request.HTTPRedirectHandler):
