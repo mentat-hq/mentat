@@ -14,7 +14,7 @@ export async function play(page) {
   await key("Enter");
   await sleep(1500);
   await fast(10);
-  await until("the answer", () => run('!__mentat.state().busy && __mentat.state().messages.some((m) => m.role === "assistant") && __mentat.quiet(1500)'), 900000);
+  await until("the answer", () => run('!__mentat.state().busy && __mentat.state().messages.some((m) => m.role === "assistant") && __mentat.quiet(1500)'), 300000).catch(async (e) => { console.log("STUCK AT:\n" + await run('document.body.innerText')); throw e; });
   await fast(1);
   console.log(await run('[...document.querySelectorAll(".msg.assistant")].map((e) => e.innerText).join("\\n----\\n")'));
   await sleep(4500);

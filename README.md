@@ -21,16 +21,17 @@ Needs Windows 11 or Linux. Tested on NVIDIA graphics cards with 16 GB of memory.
 
 ## Analyze your data
 
-The films show mentat itself, on a made-up file of 400 tablet batches.
+The films show mentat itself, on a made-up file of 400 tablet batches. In the first one the AI model needed a minute and a half on a 16 GB
+graphics card, and that wait plays ten times as fast.
 
 ### Ask why something goes bad
 
-<img src="docs/pictures/ask-data.webp" alt="In mentat's chat somebody asks why the hardness in tablets.csv goes bad. mentat names dryer D2, and a click opens the chart that shows it.">
+<img src="docs/pictures/ask-data.webp" alt="In mentat's chat somebody asks why the hardness in tablets.csv goes bad. mentat answers that it runs 5.91 lower with dryer D2, and a click opens a control chart of D2, which drops from about October.">
 
 1. In a terminal, go to the folder with your data file and type `mentat web`. On Windows use Ubuntu's terminal, where your `C:` drive is `/mnt/c`.
    mentat reads CSV, TSV, Parquet and JMP tables (`.jmp` from JMP 12 on, without JMP).
 2. Ask, and name the file: "Why is the hardness in `tablets.csv` going bad?"
-3. Click the chart under the answer.
+3. Click the chart under the answer. If another one would show it better, ask for that, or build it yourself as below.
 
 The AI model chooses what to look at. mentat's own code then picks the test, such as an ANOVA, works out the numbers and says what the p
 value means. If the model wrote a script of its own instead, the numbers are that script's, so check them.
