@@ -1,12 +1,15 @@
-"""The encrypted connection to a SQL Server, with Python's own TLS in the place of the one in pytds.
+"""Which certificate a SQL Server shows, before anybody signs in.
 
-pytds needs pyOpenSSL for it and checks names by itself. Here the computer's own list of certificates decides, or the fingerprint of the one
-certificate that the person accepted for this server."""
+The computer's own list of certificates decides, or the fingerprint of the one certificate that the person accepted for this server. The driver then
+gets that one certificate and takes no other."""
 from __future__ import annotations
 
 import hashlib
+import socket
 import ssl
+import struct
 
+from .address import PORT, Address
 from .readonly import ReadError
 
 _PRELOGIN = 18  # the kind of packet that carries the handshake
@@ -31,60 +34,78 @@ class Unknown(ReadError):
         self.server, self.certificate, self.fingerprint = server, certificate, hashlib.sha256(certificate).hexdigest()
 
 
-class Trust:
-    """Stands where pytds has its TLS settings. "known": a certificate that this computer trusts. "server fingerprint": just that one."""
-    def __init__(self, which: str):
-        self.known = which == "known"
-        self.server, _, self.fingerprint = which.rpartition(" ")
-        self.context = ssl.create_default_context()
-        self.context.maximum_version = ssl.TLSVersion.TLSv1_2  # inside this protocol there is no later one
-        if not self.known:
-            self.context.check_hostname, self.context.verify_mode = False, ssl.CERT_NONE
-
-    def check(self, certificate: bytes) -> None:
-        if not self.known and hashlib.sha256(certificate).hexdigest() != self.fingerprint.lower():
-            raise Unknown(self.server, certificate, bool(self.fingerprint))
+class NoAnswer(OSError):
+    """Nobody is there, or nobody who speaks as a SQL Server does."""
 
 
-def encrypt(session) -> None:
-    """The handshake, which SQL Server wants wrapped in its own packets, and then the socket behind it."""
-    trust, writer, reader = session.conn._login.tls_ctx, session._writer, session._reader
-    got, out = ssl.MemoryBIO(), ssl.MemoryBIO()
-    tls = trust.context.wrap_bio(got, out, server_hostname=session.conn._login.server_name)
-    while True:
-        try:
-            tls.do_handshake()
-            break
-        except ssl.SSLWantReadError:
-            writer.begin_packet(_PRELOGIN)
-            writer.write(out.read())
-            writer.flush()
-            reader.begin_response()
-            while not reader.stream_finished():
-                got.write(reader.recv(4096))
-    trust.check(tls.getpeercert(binary_form=True))
-    session.conn.sock = writer._transport = reader._transport = _Socket(session.conn.sock, tls, got, out)
+def server(address: Address, accepted: str = "", timeout: float = 15) -> tuple[int, bytes]:
+    """The port of the server and the certificate that it shows, which this computer trusts or the person accepted by its fingerprint. Otherwise Unknown. Nothing about the person is sent."""
+    try:
+        port = address.port or (_port(address, timeout) if address.instance else PORT)
+        context = ssl.create_default_context()
+        if not accepted:
+            try:
+                return port, _shown(address.host, port, context, timeout)
+            except ssl.SSLCertVerificationError as e:
+                why = {10: EXPIRED, 62: OTHER_NAME, 64: OTHER_NAME}.get(e.verify_code, "")  # OpenSSL's numbers
+        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+        shown = _shown(address.host, port, context, timeout)
+    except ssl.SSLError:
+        raise
+    except (OSError, ValueError, IndexError, struct.error) as e:
+        raise NoAnswer(str(e)) from None
+    if not accepted or hashlib.sha256(shown).hexdigest() != accepted.lower():
+        raise Unknown(address.server, shown, bool(accepted), "" if accepted else why)
+    return port, shown
 
 
-class _Socket:
-    def __init__(self, sock, tls: ssl.SSLObject, got: ssl.MemoryBIO, out: ssl.MemoryBIO):
-        self.sock, self.tls, self.got, self.out = sock, tls, got, out
-        self.gettimeout, self.settimeout, self.shutdown, self.close = sock.gettimeout, sock.settimeout, sock.shutdown, sock.close
+def _port(address: Address, timeout: float) -> int:
+    """The port of a named instance, from the SQL Server Browser on that computer."""
+    family, kind, _, _, where = socket.getaddrinfo(address.host, 1434, type=socket.SOCK_DGRAM)[0]
+    with socket.socket(family, kind) as s:
+        s.settimeout(timeout)
+        s.connect(where)
+        s.send(b"\x04" + address.instance.encode() + b"\0")
+        said = s.recv(65536)[3:].decode("ascii", "replace").split(";")
+    return int(said[[word.lower() for word in said].index("tcp") + 1])
 
-    def sendall(self, data, flags: int = 0) -> None:
-        self.tls.write(data)
-        self.sock.sendall(self.out.read())
 
-    def recv(self, size: int, flags: int = 0) -> bytes:
+def _shown(host: str, port: int, context: ssl.SSLContext, timeout: float) -> bytes:
+    """The certificate from a handshake that SQL Server wants wrapped in its own packets. Then this connection ends, before any sign-in."""
+    context.maximum_version = ssl.TLSVersion.TLSv1_2  # inside this protocol there is no later one
+    with socket.create_connection((host, port), timeout) as s:
+        def send(body: bytes) -> None:
+            s.sendall(struct.pack(">BBHHBB", _PRELOGIN, 1, len(body) + 8, 0, 1, 0) + body)
+
+        def get() -> bytes:
+            body, last = b"", False
+            while not last:
+                head = _exactly(s, 8)
+                body, last = body + _exactly(s, struct.unpack(">H", head[2:4])[0] - 8), bool(head[1] & 1)
+            return body
+        send(struct.pack(">BHHBHHB", 0, 11, 6, 1, 17, 1, 255) + bytes(6) + b"\1")  # two options, each with where it stands: our version, and that we want encryption
+        options = said = get()
+        while options[0] != 1:
+            if options[0] == 255:
+                raise ValueError("no word on encryption")
+            options = options[5:]
+        if said[struct.unpack(">H", options[1:3])[0]] not in (1, 3):
+            raise ssl.SSLError(0, "it offers none")
+        got, out = ssl.MemoryBIO(), ssl.MemoryBIO()
+        tls = context.wrap_bio(got, out, server_hostname=host)
         while True:
             try:
-                return self.tls.read(size)
+                tls.do_handshake()
+                return tls.getpeercert(binary_form=True)
             except ssl.SSLWantReadError:
-                if not (more := self.sock.recv(65536)):
-                    return b""
-                self.got.write(more)
+                send(out.read())
+                got.write(get())
 
-    def recv_into(self, buffer, size: int = 0, flags: int = 0) -> int:
-        data = self.recv(size or len(buffer))
-        buffer[:len(data)] = data
-        return len(data)
+
+def _exactly(s: socket.socket, size: int) -> bytes:
+    body = b""
+    while len(body) < size:
+        if not (more := s.recv(size - len(body))):
+            raise ValueError("it hung up")
+        body += more
+    return body

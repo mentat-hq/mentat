@@ -9,7 +9,8 @@ Releases up to v0.2.797 lack the Python packages and stop on a clean computer.
 To build it from the code: `python3 scripts/build_offline_bundle.py`.
 
 It doesn't hold the model server or a model. Copy both from a computer where mentat already works: the folders `engine` and
-`models` in `~/.local/share/mentat` (inside WSL on Windows).
+`models` in `~/.local/share/mentat` (inside WSL on Windows). `engine` also holds the drivers of SQL Server and Snowflake, once that computer has read
+one of them with the same mentat, kind of processor and version of Python.
 
 The closed box around commands needs the system's `bubblewrap` package: install it the way you install other packages there.
 `mentat sietch` says whether the box is on.

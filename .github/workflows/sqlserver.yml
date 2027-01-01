@@ -5,7 +5,7 @@ name: SQL Server
 # or by hand. The Windows sign-in is in wsl-sql.yml.
 on:
   pull_request:
-    paths: ["src/mentat/erg/sql*.py", "src/mentat/erg/fetched.py", "src/mentat/erg/run*.py", "src/mentat/erg/keep.py", "src/mentat/erg/inputs.py", "src/mentat/erg/readonly.py", "tests/sqlserver_check.py", "tests/snowflake_check.py", "tests/two_databases_check.py", "tests/fixtures/analysis/two-databases.mentat", ".github/workflows/sqlserver.yml"]
+    paths: ["src/mentat/erg/sql*", "src/mentat/erg/drivers.py", "src/mentat/erg/fetched.py", "src/mentat/erg/run*.py", "src/mentat/erg/keep.py", "src/mentat/erg/inputs.py", "src/mentat/erg/readonly.py", "tests/sqlserver_check.py", "tests/snowflake_check.py", "tests/two_databases_check.py", "tests/fixtures/analysis/two-databases.mentat", ".github/workflows/sqlserver.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -38,3 +38,13 @@ jobs:
           exit 1
       - run: PYTHONPATH=src uv run python tests/sqlserver_check.py localhost,14333
       - run: PYTHONPATH=src uv run --with 'fakesnow[server]==0.15.1' python tests/two_databases_check.py localhost,14333
+
+  driver-on-arm:  # there is no SQL Server for ARM, so this only shows that the pinned driver is fetched and loads there
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/uv
+      - run: PYTHONPATH=src uv run python -c "from mentat.erg.sqlserver import DRIVER; print(DRIVER.install(print))"

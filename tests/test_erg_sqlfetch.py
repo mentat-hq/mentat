@@ -51,7 +51,9 @@ def server(tmp_path, duckdb, monkeypatch):
             raise sqltls.Unknown(address.server, Server.certificate, bool(certificate))
         if password != Server.password:
             raise sqlserver.Refused("refuses this user name or password.")
-        return answer(to, say)
+        got = answer(tmp_path / "user.csv", say)
+        sqlfetch._parquet(got, to, duck.query)
+        return Table(to, got.columns, got.rows, got.database, got.writes)
     Server.asked = []
     monkeypatch.setattr(winsql, "read", windows)
     monkeypatch.setattr(sqlserver, "read", user)

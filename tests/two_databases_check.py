@@ -6,17 +6,16 @@ import contextlib
 import datetime
 import io
 import json
-import os
 import random
 import statistics
 import sys
 import time
 
-import pytds
 from snowflake_check import HERE, Path, Terminal, asked, failed, say, standing
+from sqlserver_check import admin
 
 from mentat import cli
-from mentat.erg import fetched, keep, run, runfile, snowflake, sqlfetch, sqlserver, sqltls
+from mentat.erg import fetched, keep, run, runfile, snowflake, sqlfetch, sqltls
 from mentat.erg.address import read as address
 
 FILE = Path(__file__).with_name("fixtures") / "analysis/two-databases.mentat"
@@ -36,12 +35,11 @@ def values(rows):
 
 def fill(server):
     """The tables of the SQL Server, and a user who can only read them. Gives the fingerprint of its certificate."""
-    host, _, port = server.partition(",")
     try:
-        sqlserver._connect(address(f"sqlserver://{server}/master").address, "sa", os.environ["SA_PASSWORD"], "")
+        sqltls.server(address(f"sqlserver://{server}/master").address)
     except sqltls.Unknown as e:
         proof = e.fingerprint
-    with pytds.connect(host, "master", "sa", os.environ["SA_PASSWORD"], port=int(port), cafile=f"{server} {proof}", autocommit=True) as c, c.cursor() as ask:
+    with admin(server) as c, c.cursor() as ask:
         for sql in ("DROP DATABASE IF EXISTS FabTwo", "IF SUSER_ID('two') IS NOT NULL DROP LOGIN two", "CREATE DATABASE FabTwo", "USE FabTwo", "CREATE TABLE etch_runs (lot char(12), tool varchar(10), started datetime2(0), cleaned datetime)",
                     *(f"INSERT etch_runs VALUES {some}" for some in values(RUNS)), f"CREATE LOGIN two WITH PASSWORD = '{SECRET}'", "CREATE USER two FOR LOGIN two", "ALTER ROLE db_datareader ADD MEMBER two"):
             ask.execute(sql)

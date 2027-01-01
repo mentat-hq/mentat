@@ -5,22 +5,20 @@ SQL Server itself and by plain Python. Run by .github/workflows/sqlserver.yml; t
 import contextlib
 import io
 import json
-import logging
 import os
 import re
 import resource
 import secrets
 import shutil
 import statistics
+import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-import pytds
-
 from mentat import cli
-from mentat.erg import duck, fetched, keep, run, runfile, sqlfetch, sqltls
+from mentat.erg import duck, fetched, keep, run, runfile, sqlfetch, sqlserver, sqltls
 from mentat.erg.address import read as address
 
 HERE, failed, LOTS, SECRET = Path(tempfile.mkdtemp()), [], 1_000_000, f"Aa1-{secrets.token_hex(8)}"
@@ -59,22 +57,27 @@ def mentat(*words, answers="", password="", terminal=True):
     return code, out.getvalue(), err.getvalue(), typed
 
 
+def admin(server):
+    """A connection for what mentat itself never does, with the same driver."""
+    sys.path.insert(0, str(sqlserver.DRIVER.install()))
+    os.environ["MSSQL_PYTHON_NATIVE_PROVIDER"] = "mssql-odbc"
+    import mssql_python
+    return mssql_python.connect(f"Server=tcp:{server};Database=master;UID=sa;PWD={{{os.environ['SA_PASSWORD']}}};Encrypt=yes;TrustServerCertificate=yes", autocommit=True)
+
+
 def main(server):
     where = address(f"sqlserver://{server}/Fab").address
-    owner = {"cafile": "", "autocommit": True, "timeout": 300}
     accepted = ""
     try:
-        sqlfetch.sqlserver._connect(address(f"sqlserver://{server}/master").address, "sa", os.environ["SA_PASSWORD"], "")
+        sqltls.server(where)
     except sqltls.Unknown as e:
         accepted = e.fingerprint
-    host, _, port = server.partition(",")
-    with pytds.connect(host, "master", "sa", os.environ["SA_PASSWORD"], port=int(port), **owner | {"cafile": f"{server} {accepted}"}) as c, c.cursor() as ask:
+    with admin(server) as c, c.cursor() as ask:
         for sql in (*SETUP, f"CREATE LOGIN reader WITH PASSWORD = '{SECRET}'", "CREATE USER reader FOR LOGIN reader", "ALTER ROLE db_datareader ADD MEMBER reader"):
             ask.execute(sql)
 
         def alone(sql):
-            ask.execute(sql)
-            return ask.fetchall()
+            return ask.execute(sql).fetchall()
         real(where, accepted, alone)
 
 
@@ -136,8 +139,29 @@ def real(where, accepted, alone):
     keep._known[runfile._secret(where, "reader")] = "old"
     code, _, err, typed = mentat("--again", password=SECRET)
     say(code == 2 and "refuses" in err and not typed and not keep._known, "a kept password that no longer works is forgotten at once", err[-200:])
+    killed(where, accepted, alone)
     left = [p for p in HERE.rglob("*") if p.is_file() and SECRET.encode() in p.read_bytes()]
     say(not left, "the password is in no file", str(left))
+
+
+def killed(where, accepted, alone):
+    """mentat is ended the hard way while the server works: its query must end as well."""
+    code = ("import json, sys; from pathlib import Path; from mentat.erg import sqlserver; from mentat.erg.address import read\n"
+            "where, secret, accepted, to = json.loads(sys.stdin.readline())\n"
+            "sqlserver.read(read(where).address, 'reader', secret, 'SELECT COUNT_BIG(*) n FROM lots a CROSS JOIN lots b WHERE a.nm + b.nm < 0', Path(to), certificate=accepted)")
+
+    def runs(want):
+        until = time.monotonic() + 20
+        while (there := bool(alone("SELECT 1 FROM sys.dm_exec_requests r JOIN sys.dm_exec_sessions s ON s.session_id = r.session_id WHERE s.login_name = 'reader'"))) != want and time.monotonic() < until:
+            time.sleep(0.2)
+        return there
+    p = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, text=True)
+    p.stdin.write(json.dumps([where.name.replace("/", "://", 1), SECRET, accepted, str(HERE / "killed.parquet")]) + "\n")
+    p.stdin.flush()
+    began = runs(True)
+    p.kill()
+    p.wait()
+    say(began and not runs(False), "if mentat is killed, its query ends too", f"it had begun: {began}")
 
 
 def odd(where, accepted):
@@ -161,7 +185,6 @@ def odd(where, accepted):
 
 
 if __name__ == "__main__":
-    logging.getLogger("pytds").setLevel(logging.CRITICAL)
     os.environ["XDG_DATA_HOME"] = str(HERE / "own")
     keep._store = lambda *a, **k: None  # never the store of who runs this
     try:
