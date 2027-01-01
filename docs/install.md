@@ -58,6 +58,10 @@ about to download (and downloads it again). You have to type
 `fresh` first, and `--yes` does not skip that. It never deletes WSL, your Linux distro, your projects or
 other models.
 
+mentat brings its own Python 3.14, the version that it is tested on: uv downloads it once (33 MB) into `~/.local/share/mentat/python`.
+Other Pythons on the computer stay as they are, and `mentat uninstall` takes it away again.
+If that download fails, mentat stays as it was. You can copy that folder from a computer with the same kind of processor instead. Pack it with `tar`: it holds links, which a USB stick's file system can lose.
+
 Setup also installs the `mentat` command (with `uv tool install`), so afterwards `mentat doctor`,
 `mentat demo` and the rest work in a new terminal. There Tab completes its commands, their options and your settings' names, in
 bash (with the `bash-completion` package, which Ubuntu has), zsh and fish. For zsh, with its completion turned on (`compinit`), setup adds one line
@@ -65,11 +69,11 @@ at the end of your `.zshrc`. If mentat was set up before this, run `mentat setup
 newest release, after checking it against its published SHA256. `mentat update --back` goes back to the release you had
 before, with your chats and settings as they are, and so does the arrow beside Version in Settings, App. If mentat doesn't know
 the release before, or doesn't start at all, put it in place yourself, here 0.2.1184:
-`uv tool install --force --no-cache --link-mode=copy https://github.com/mentat-hq/mentat/releases/download/v0.2.1184/mentat-0.2.1184-py3-none-any.whl`.
+`uv tool install --force --no-cache --link-mode=copy --python 3.14 https://github.com/mentat-hq/mentat/releases/download/v0.2.1184/mentat-0.2.1184-py3-none-any.whl`.
 A new mentat is told in the terminal chat's first lines and by a notice on the page. After the
 update the page says once which mentat it is now, with sparkles that open what's new. The same sparkles are always beside Settings. For that mentat asks GitHub for the newest version, at most every
 6 hours, and for what's new in it when you open that. It sends nothing of yours along, and installs nothing by itself. `mentat config updateCheck off` stops it. Newer code that isn't released yet:
-`uv tool install --force --no-cache --link-mode=copy git+https://github.com/mentat-hq/mentat`.
+`uv tool install --force --no-cache --link-mode=copy --python 3.14 git+https://github.com/mentat-hq/mentat`.
 
 > **Always install from this repo's URL.** The name `mentat` on PyPI belongs to a different,
 > unrelated AI coding assistant, so a bare `uvx mentat` or `pip install mentat` installs that one,

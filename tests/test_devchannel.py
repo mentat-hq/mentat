@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import cli, devchannel, hardware, system, web, webhost
+from mentat import cli, devchannel, hardware, release, system, web, webhost
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +29,7 @@ def test_a_tried_one_is_installed_beside_yours_and_opens_its_page(tmp_path, monk
     monkeypatch.setattr(devchannel.subprocess, "run", lambda cmd, **k: ran.append(cmd) or SimpleNamespace(returncode=0))
     monkeypatch.setattr(devchannel.subprocess, "Popen", lambda cmd: ran.append(cmd) or contextlib.nullcontext(SimpleNamespace(wait=lambda: 0)))
     assert cli.main(["try", "7", "--json"]) == 0
-    assert ran[0] == ["uv", "venv", "-q", str(venv)] and ran[1][-1].endswith("mentat-hq/mentat@" + "abc" * 13 + "a") and len(ran) == 2
+    assert ran[0] == ["uv", "venv", "-q", *release.PYTHON, str(venv)] and ran[1][-1].endswith("mentat-hq/mentat@" + "abc" * 13 + "a") and len(ran) == 2
     assert devchannel.load_state()["label"] == "PR 7" and not old.exists()
     assert cli.main(["try", "7", "--dir", str(tmp_path)]) == 0  # not a word of --json: its page runs here
     assert ran[-1] == [str(venv / "bin" / "mentat"), "web", "--dir", str(tmp_path)] and len(ran) == 3  # installed once
@@ -108,3 +108,11 @@ def test_current_pr_reports_merged_and_new_commits(monkeypatch):
     assert (cur["status"], cur["head"], cur["sha"]) == ("open", "new", "old")
     monkeypatch.setattr(devchannel, "load_state", lambda: {"label": "main"})
     assert devchannel.current_with_status([]) == {"label": "main"}
+
+
+def test_a_try_without_mentats_python_says_what_to_copy(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(devchannel.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(devchannel.subprocess, "run", lambda cmd, **k: SimpleNamespace(returncode=2, stderr="error: Failed to download"))
+    with pytest.raises(RuntimeError, match="(?s)Failed to download.*Copy the folder .*mentat/python from a computer"):
+        devchannel.install_cli("a" * 40, log=lambda m: None)

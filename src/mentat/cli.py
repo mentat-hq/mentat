@@ -394,7 +394,7 @@ def install_self(r: Runner, source: str | None = None) -> bool:
     if not uv_bin:
         warn(f"uv not found on your PATH, so the mentat command was not installed. Install uv ({release.UV_PAGE}), open a new terminal and run setup again.")
         return False
-    res = r.run(["uv", "tool", "install", "--force", "--quiet", *release.OWN_COPY, src], check=False, says="Installing the mentat command")
+    res = r.run(["uv", "tool", "install", "--force", "--quiet", *release.OWN_COPY, *release.PYTHON, src], check=False, env=release.own_python(), says="Installing the mentat command")
     bin_dir = release.bin_dir().resolve()
     stripped = os.pathsep.join(
         p for p in os.environ.get("PATH", "").split(os.pathsep)
@@ -408,18 +408,20 @@ def install_self(r: Runner, source: str | None = None) -> bool:
         return True
     rc = 0 if res is None else res.returncode
     if rc != 0:
-        warn(f"uv tool install failed (exit {rc}); run: uv tool install --force {' '.join(release.OWN_COPY)} {src}")
+        warn(f"uv tool install failed (exit {rc}); run: {release.by_hand(src)}")
+        if missing := release.no_python():
+            print(f"  {missing}")
         return False
     bin_path = release.command()
     if bin_path is None:
-        warn(f"mentat did not install cleanly; try: uv tool install --force {' '.join(release.OWN_COPY)} {src}")
+        warn(f"mentat did not install cleanly; try: {release.by_hand(src)}")
         return False
     try:
         ver = subprocess.run([str(bin_path), "--version"], capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         ver = None
     if ver is None or ver.returncode != 0:
-        warn(f"mentat did not install cleanly; try: uv tool install --force {' '.join(release.OWN_COPY)} {src}")
+        warn(f"mentat did not install cleanly; try: {release.by_hand(src)}")
         return False
     which = shutil.which("mentat")
     if which is None or release.is_uvx(which):
@@ -657,6 +659,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     problems += _doctor_app(m.os == "wsl", args.fix)
 
+    print(f"  [info] Python {sys.version.split()[0]} in {sys.base_prefix}")
     print(f"  [info] DuckDB, for data files: {duck.state()}")
     print("\nAll good." if problems == 0 else f"\n{problems} problem(s) found.")
     return 0 if problems == 0 else 1
@@ -694,7 +697,7 @@ def _where(m: Machine) -> str:
 def _install_release(r: Runner, version: str, sha256: str, back: bool) -> int:
     """Put this release in place of the running mentat. The new one then does the rest, under the name that older versions call it by."""
     if r.dry_run:
-        r.run([release.uv() or "uv", "tool", "install", "--force", *release.OWN_COPY, f"mentat-{version}-py3-none-any.whl"])
+        r.run([release.uv() or "uv", "tool", "install", "--force", *release.OWN_COPY, *release.PYTHON, f"mentat-{version}-py3-none-any.whl"])
         return 0
     was = "" if back else release.mark(__version__) if release.installed() else "-"
     print(f"  {'Going back from' if back else 'Updating'} mentat {__version__} to {version}", flush=True)
@@ -1322,6 +1325,7 @@ def _remove_program(r: Runner) -> bool:
     done = subprocess.run([uv, "tool", "uninstall", "mentat"], capture_output=True, text=True, check=False)
     if done.returncode:
         raise RuntimeError(f"uv didn't remove it: {done.stderr.strip()[-300:] or done.returncode}")
+    shutil.rmtree(release.own_python()["UV_PYTHON_INSTALL_DIR"], ignore_errors=True)  # this process has loaded what it still needs
     return True
 
 

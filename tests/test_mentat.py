@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import cli, models, system, windows, ollama
+from mentat import cli, models, release, system, windows, ollama
 from mentat.system import Runner
 
 
@@ -184,6 +184,7 @@ def test_install_self_ignores_ephemeral_uvx_and_verifies_version(monkeypatch, tm
         if len(cmd) >= 3 and cmd[1:3] == ["tool", "update-shell"]:
             update_envs.append(kw.get("env"))
         if cmd[:3] == ["uv", "tool", "install"]:
+            assert kw["env"] == release.own_python()
             bin_path = tmp_path / "mentat"
             bin_path.write_text("#!/bin/sh\n")
             bin_path.chmod(0o755)
@@ -194,7 +195,7 @@ def test_install_self_ignores_ephemeral_uvx_and_verifies_version(monkeypatch, tm
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: verified.append(cmd) or subprocess.CompletedProcess(cmd, 0, "0.1.0", ""))
 
     assert cli.install_self(r) is True
-    assert calls[0] == ["uv", "tool", "install", "--force", "--quiet", "--no-cache", "--link-mode=copy", "git+https://example.invalid/own@123"]
+    assert calls[0] == ["uv", "tool", "install", "--force", "--quiet", "--no-cache", "--link-mode=copy", *release.PYTHON, "git+https://example.invalid/own@123"]
     assert calls[1] == ["/usr/bin/uv", "tool", "update-shell"]
     assert str(tmp_path) not in (update_envs[0] or {}).get("PATH", "").split(os.pathsep)
     assert verified == [[str(tmp_path / "mentat"), "--version"]]
