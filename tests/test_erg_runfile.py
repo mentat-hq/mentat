@@ -240,6 +240,7 @@ def test_a_terminal_asks_first_and_then_it_is_whoever_signs_in(server, tmp_path,
     code, said = go("\n", "--role", "READER")
     assert code == 2 and "FROM r" in said and "didn't say yes" in said and "user name" not in said and not server.asked
     assert go("n\n")[0] == go("QC\n")[0] == 2 and not server.asked
+    assert go("", "--user", "")[0] == 2 and not server.asked  # none is no yes
     code, said = go("\n", "--company")  # this page needs a name
     assert code == 2 and "type your user name" in said and go("Yes\n", "--company")[0] == 2 and not server.asked
     server.fails_later = "There is no warehouse TYPO"
@@ -250,9 +251,14 @@ def test_a_terminal_asks_first_and_then_it_is_whoever_signs_in(server, tmp_path,
     assert go("")[0] == 0 and server.asked[-1][1] == snowflake.Login("ANN", role="READER")
     (tmp_path / "own/databases.json").unlink()
     asked = len(server.asked)
-    assert go("y\n")[0] == 0 and server.asked[-1][1].user == "" and len(server.asked) == asked + 1  # whose rows are kept isn't known before
+    assert go("y\n")[0] == 0 and [login.user for _, login, *_ in server.asked[asked:]] == ["", "ANN"] and server.asked[asked][2] == "SELECT 1 A"
+    assert go("")[0] == 0 and len(server.asked) == asked + 2  # the rows are kept under the name
     assert json.loads((tmp_path / "own/databases.json").read_text()) == {NAME: {"user": "ANN"}}
     assert go("", "--again")[0] == 0 and server.asked[-1][1].user == "ANN"
+    other = NAME.rpartition("/")[0] + "/other"
+    (tmp_path / "own/databases.json").write_text(json.dumps({"snowflake/elsewhere/fab": {"user": "EVE"}, NAME + "/x": {"user": "KEY", "key_file": "/k"}, other: {"user": "BOB", "role": "READER"}}))
+    code, said = go("y\n", "--role", "READER")  # signed in to another database of this account already, so no second page. But asked all the same
+    assert code == 0 and "FROM r" in said and server.asked[-1][1] == snowflake.Login("BOB", role="READER")
 
 
 def test_a_job_without_a_terminal_has_the_password_of_the_key_in_a_variable(server, tmp_path, monkeypatch, capsys):

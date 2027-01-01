@@ -132,12 +132,13 @@ class SignIns:
         return self.used[address.name]
 
     def _snowflake(self, address: Address) -> snowflake.Login:
-        kept, given = self.kept, {k: v for k, v in self.given.items() if k in ASKED}
+        kept, given = self.kept, {k: v for k, v in self.given.items() if k in ASKED and (v or k != "user")}  # an empty --user is none
         if address.name not in kept and "user" not in given:
             if self.may_ask and ("key_file" in given or "company" in given):
                 given["user"] = self._name(address)
             elif self.may_ask:
                 self._trusted(address)
+                given |= self._same(address, given.get("role", ""))
             else:
                 raise Unknown(f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\nIf you trust that server, run this in a terminal, which opens the page to sign in"
                               f"{', or add --user with your name there and --key-file' if len(self.asks) == 1 else ''}. It is asked only once. --role, --warehouse, --company and --key-file say more, see `mentat run -h`.")
@@ -262,6 +263,12 @@ class SignIns:
         if not self._yes(f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\nIf you trust {address.server}, sign in there in the browser?"):
             self.no[address.name] = ReadError(f"Nobody signed in to {address.name}, because you didn't say yes.")
             raise self.no[address.name]
+
+    def _same(self, address: Address, role: str) -> dict:
+        """Who signed in to another database of this account on its page, with this role: that sign-in counts here too."""
+        account = address.name.rpartition("/")[0]
+        every = self.kept | {name: asdict(login) for name, login in self.used.items() if isinstance(login, snowflake.Login)}
+        return next(({"user": k["user"]} for name, k in every.items() if name.rpartition("/")[0] == account and k.get("user") and k.get("role", "") == role and not k.get("company") and not k.get("key_file")), {})
 
     def _yes(self, question: str) -> bool:
         return self._typed(f"{question} [y/N]").lower() in ("y", "yes")

@@ -4,26 +4,35 @@ It signs in once and then takes one question after the other, so that nobody sig
 to sign in, the questions, an answer to each "ask" (a kept sign-in, or whether a page could be opened) and a "stop". For each question go out "in",
 "columns", "rows", then "done" or "error". The file to write comes as an open one through a socket, because its name could lead elsewhere by now.
 When its input ends, it stops the query on the server, signs off and goes."""
+import base64
 import collections
 import concurrent.futures
 import ctypes
 import datetime
+import hashlib
+import http.server
 import itertools
 import json
 import os
 import queue
 import re
+import secrets
 import socket
+import ssl
 import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 KINDS = {0: "NUMBER", 1: "FLOAT", 2: "VARCHAR", 3: "DATE", 6: "TIMESTAMP_LTZ", 7: "TIMESTAMP_TZ", 8: "TIMESTAMP_NTZ", 11: "BINARY", 12: "TIME", 13: "BOOLEAN"}
 HARMLESS = {"SELECT", "USAGE", "REFERENCES", "MONITOR", "READ"}
 GROUP_BYTES, GROUP_ROWS = 48 << 20, 122_880  # the rows that go into the file together: DuckDB's own number, or fewer if they are wide
 IDLE = 4 * 3600  # seconds without a question, after which Snowflake has ended the sign-in anyway
-NOBODY = "mentat-first-sign-in"  # for the driver, which keeps a sign-in only with a user name. Snowflake refuses it, and then says who signed in
-DIFFERS, OTHER = 390309, 1  # Snowflake's number for a sign-in that is another user's, and mentat's own once it is known whose
+DIFFERS = 390309  # Snowflake's number for a kept sign-in that is another user's
+OTHER, FAILED = 1_000_001, 1_000_002  # mentat's own, beside Snowflake's and the system's: somebody else signed in, and the page or what follows it failed
+CLIENT = "LOCAL_APPLICATION"  # Snowflake's built-in one for programs on a person's computer. Its secret is its name
 questions, answers, one_line, one_ask = queue.Queue(), queue.Queue(), threading.Lock(), threading.Lock()
 
 
@@ -31,15 +40,17 @@ class Stopped(Exception):
     pass
 
 
-class Other(Exception):
-    """Somebody else signed in on the page than the one who was asked for."""
-    errno = OTHER
+class Failed(Exception):
+    def __init__(self, said: str, errno: int = FAILED):
+        super().__init__(said)
+        self.errno = errno
 
 
 class Now:
     """What is going on, for the thread that listens."""
     connection = query = None
     asked = stopped = 0
+    wanted = False  # the driver wants a page, and mentat opens its own
 
 
 def tell(said: str, /, **more) -> None:
@@ -95,29 +106,118 @@ def leave() -> None:
 
 
 class Kept:
-    """Where the driver keeps a sign-in: with mentat, not in its own file. Under the user and the role instead of the driver's hash of both, as the user can turn out later."""
-    who, new = "", None  # new: what came of a page, until it is known who signed in there
+    """Where the driver keeps a sign-in: with mentat, not in its own file. One from Snowflake's own page has the user and the role in its name instead of the driver's hash of both."""
+    who = ""
+    new: dict | None = None  # what came of a page, until it is sure that the right person signed in there
 
     def name(self, name: str) -> str:
-        return f"{Kept.who} {re.sub(r'[^0-9A-Za-z]?[0-9a-f]{64}$', '', name)}"
+        return Kept.who and json.dumps([Kept.who, "lasting" if "refresh" in name.lower() else "short"]) or name
 
     def get_password(self, service, name):
-        return ask("find", name=self.name(name)) or None
+        return (ask("find", name=self.name(name)) if Kept.new is None else Kept.new.get(self.name(name))) or None
 
     def set_password(self, service, name, secret):
         if Kept.new is None:
             ask("put", name=self.name(name), secret=secret)
         else:
-            Kept.new[name] = secret
+            Kept.new[self.name(name)] = secret
 
     def delete_password(self, service, name):
-        ask("drop", name=self.name(name))
+        if Kept.new is None:
+            ask("drop", name=self.name(name))
+        else:
+            Kept.new.pop(self.name(name), None)
 
 
 def page(url: str) -> None:
     if not ask("page", url=url):
         raise RuntimeError("no page")
-    Kept.new = {}
+
+
+def no_page(url: str) -> None:
+    Now.wanted = True
+    raise RuntimeError("mentat opens the page")
+
+
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_):  # a code or a token goes to the account's own address and no other
+        return None
+
+
+def safe(word) -> str:
+    """An error's short name. Anything longer could hold a name or a secret."""
+    return str(word) if re.fullmatch(r"[a-z_]{1,40}", str(word)) else "an error"
+
+
+def sign_in_page(connect: dict) -> tuple[str, dict]:
+    """The user who signs in on Snowflake's own page, and the tokens for them, by the steps of OAuth with PKCE. Not by the driver: it doesn't say who signed in, and
+    keeps nothing unless it knows the name before."""
+    at = f"https://{connect['account'].replace('_', '-')}.snowflakecomputing.com/oauth/"
+    opener = urllib.request.build_opener(Stay, urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=connect.get("custom_root_store_path"))))
+    authorize, exchange = connect.get("oauth_authorization_url", f"{at}authorize"), connect.get("oauth_token_request_url", f"{at}token-request")  # others only in tests/snowflake_check.py
+    try:  # before the person signs in for nothing
+        opener.open(authorize, timeout=15).close()
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise Failed(f"There is no Snowflake account at {connect['account']}.") from None
+    except OSError as e:
+        raise Failed(f"{connect['account']} can't be reached: {getattr(e, 'reason', e)}. Check the VPN or the address.") from None
+    state, proof, got, came = secrets.token_urlsafe(24), secrets.token_urlsafe(48), {}, threading.Event()
+    asks = {"response_type": "code", "client_id": CLIENT, "scope": connect["oauth_scope"], "state": state, "code_challenge_method": "S256",
+            "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).decode().rstrip("=")}
+
+    class Back(http.server.BaseHTTPRequestHandler):
+        timeout = 5
+
+        def do_GET(self):
+            said = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+            ours = secrets.compare_digest(said.get("state", "").encode(), state.encode()) and ("code" in said or "error" in said)
+            if ours and said.get("error") == "invalid_scope" and asks["scope"].startswith("refresh_token"):  # an account that gives no lasting ones: the same page again, for a short one
+                asks["scope"] = asks["scope"].removeprefix("refresh_token").strip()
+                self.send_response(302)
+                self.send_header("Location", f"{authorize}?{urllib.parse.urlencode({k: v for k, v in asks.items() if v})}")
+                return self.end_headers()
+            if ours and not got:
+                got.update(said)
+            text = b"You can close this page and go back to mentat." if ours else b"mentat waits for the sign-in."
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(text)))
+            self.end_headers()
+            self.wfile.write(text)
+            if ours:
+                came.set()
+
+        def log_message(self, *_):
+            pass
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Back) as server:
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        asks["redirect_uri"] = f"http://127.0.0.1:{server.server_port}/"
+        try:
+            page(f"{authorize}?{urllib.parse.urlencode(asks)}")
+            while not came.wait(0.2):  # mentat ends this program after its own time
+                go_on()
+        finally:
+            server.shutdown()
+    if "code" not in got:
+        raise Failed(f"The sign-in on Snowflake's page ended with {safe(got.get('error'))}.")
+    body = urllib.parse.urlencode({"grant_type": "authorization_code", "code": got["code"], "redirect_uri": asks["redirect_uri"], "code_verifier": proof}).encode()
+    headers = {"Authorization": f"Basic {base64.b64encode(f'{CLIENT}:{CLIENT}'.encode()).decode()}", "Accept": "application/json"}
+    try:
+        with opener.open(urllib.request.Request(exchange, body, headers), timeout=30) as r:
+            said = json.load(r)
+        return said["username"], {"lasting": said.get("refresh_token", ""), "short": said["access_token"]}
+    except urllib.error.HTTPError as e:
+        try:
+            why = safe(json.load(e)["error"])
+        except (ValueError, KeyError, TypeError, OSError):
+            why = f"HTTP {e.code}"
+    except OSError as e:
+        why = type(getattr(e, "reason", e)).__name__
+    except (ValueError, KeyError, TypeError):
+        why = "an answer that mentat doesn't know"
+    raise Failed(f"Snowflake's page signed somebody in, but the sign-in didn't arrive here: {why}.")
 
 
 def quoted(name: str) -> str:
@@ -224,29 +324,56 @@ def sign_in(connect: dict) -> dict:
     """Where the session stands: who it is, its role, and the warehouse that it has by itself."""
     import snowflake.connector as driver
     from snowflake.connector.token_cache import set_token_cache_backend
-    asked, role, token = connect["user"], connect.get("role", ""), ""
-    own = connect["authenticator"] == "OAUTH_AUTHORIZATION_CODE"  # Snowflake's own page, which takes the user's name and not the login name, often an email address
-    name = own and "@" in asked and ask("find", name=f"{asked} is") or asked or NOBODY
-    Kept.who, kept, how = f"{name} {role}", Kept(), {"open_external_browser_callback": page, "paramstyle": "qmark", "autocommit": False, "arrow_number_to_decimal": True, "server_session_keep_alive": False}
+    own, kept = connect["authenticator"] == "OAUTH_AUTHORIZATION_CODE", Kept()
     set_token_cache_backend(kept)
-    try:
-        Now.connection = driver.connect(**connect | {"user": name}, **how)
-    except Exception as e:
-        token = next((secret for name, secret in (Kept.new or {}).items() if "AccessToken" in name), "")
-        if not own or getattr(e, "errno", None) != DIFFERS or not token:
-            raise
-        Now.connection = driver.connect(**{k: v for k, v in connect.items() if k not in ("user", "oauth_scope")} | {"authenticator": "OAUTH", "token": token, "client_store_temporary_credential": False}, **how)
+
+    def start(**who):
+        Now.connection = driver.connect(**connect | who, open_external_browser_callback=no_page if own else page, paramstyle="qmark", autocommit=False, arrow_number_to_decimal=True,
+                                        server_session_keep_alive=False)
+    if own:
+        on_page(start, connect)
+    else:
+        start()
     user, role, warehouse = Now.connection.cursor().execute("SELECT CURRENT_USER(), CURRENT_ROLE(), CURRENT_WAREHOUSE()").fetchone()
-    if token and asked:
-        if "@" not in asked or login_name(Now.connection.cursor(), user).casefold() != asked.casefold():
-            raise Other(user)
-        ask("put", name=f"{asked} is", secret=user)
-    if token:
-        Kept.who = f"{user} {connect.get('role', '')}"
-    new, Kept.new = Kept.new or {}, None
-    for name, secret in new.items():
-        kept.set_password("", name, secret)
+    if own:
+        right_one(connect["user"], user)
+    for name, secret in (Kept.new or {}).items():
+        ask("put", name=name, secret=secret)
+    Kept.new = None
     return {"user": user, "role": role, "own": quoted(warehouse) if warehouse else "", "at": None}
+
+
+def on_page(start, connect: dict) -> None:
+    """Signs in by what is kept of Snowflake's own page, else by the page. Snowflake takes the user's name here and not the login name, often an email address, so `is` keeps whose that is."""
+    asked, role = connect["user"], connect.get("role", "")
+    who = lambda user: json.dumps([user.casefold(), role.upper() if re.fullmatch(r"[A-Za-z_][\w$]*", role, re.ASCII) else role])
+    if name := ask("find", name=f"{asked} is") if "@" in asked else asked:
+        Kept.who, sorts = who(name), ("refresh", "access")
+        if any([Kept().get_password("", sort) for sort in sorts]):
+            try:
+                return start(user=name)
+            except Exception as e:
+                if getattr(e, "errno", None) == DIFFERS:  # the driver leaves these where they are
+                    for sort in sorts:
+                        Kept().delete_password("", sort)
+                elif not Now.wanted:
+                    raise
+    user, new = sign_in_page(connect)
+    if "@" not in asked:
+        right_one(asked, user)
+    Kept.who = who(user)
+    Kept.new = {json.dumps([Kept.who, sort]): secret for sort, secret in new.items() if secret}
+    start(user=user)
+
+
+def right_one(asked: str, user: str) -> None:
+    """Whether this user is the one who was asked for. An email address counts for the user whose login name it is."""
+    if "@" in asked and ask("find", name=f"{asked} is") != user:
+        if login_name(Now.connection.cursor(), user).casefold() != asked.casefold():
+            raise Failed(user, OTHER)
+        ask("put", name=f"{asked} is", secret=user)
+    elif asked and "@" not in asked and asked.casefold() != user.casefold():
+        raise Failed(user, OTHER)
 
 
 def login_name(cursor, user: str) -> str:

@@ -160,7 +160,8 @@ def read(address: Address, login: Login, sql: str, to: Path, *, inputs: Mapping 
         if talk.account and not login.user:  # it stays with this person
             helper.connect["user"] = talk.account
             with _lock:
-                _helpers.pop(_which(address, login), None)
+                if _helpers.get(_which(address, login)) is helper:
+                    del _helpers[_which(address, login)]
                 here = _helpers.setdefault(_which(address, replace(login, user=talk.account)), helper)
             if here is not helper:  # there was one already
                 helper.end()
@@ -380,7 +381,9 @@ def _plain(e: Said, address: Address, login: Login, signed: bool) -> str:
                 f"{login.key_file} holds no private key that Snowflake's driver can read. Such a file begins with a line like -----BEGIN PRIVATE KEY-----.")
     return {-errno.ENOSPC: "There is no space left on this computer for the rows.",
             -errno.EDQUOT: "There is no space left on this computer for the rows.",
-            snowdriver.OTHER: f"{said} signed in on the page, not {login.user}, so mentat stopped there. If that page signs in somebody else by itself, sign out of Snowflake in the browser first.",
+            snowdriver.OTHER: f"{said} signed in on the page, not {login.user}, so mentat stopped there. If that page signs in somebody else by itself, sign out of Snowflake in the browser first. "
+                            f"Is it the same person under a new name? Then add --user {shlex.quote(said)}.",
+            snowdriver.FAILED: said,
             390100: f"{address.host} refuses {login.user}.",
             390144: f"{address.host} refuses this key for {login.user}. Its public half has to be set for this user.",
             390189: f"{login.user} may not use the role {login.role}, or it doesn't exist.",

@@ -64,7 +64,9 @@ class Front(http.server.BaseHTTPRequestHandler):
             port = json.loads(text)["data"]["BROWSER_MODE_REDIRECT_PORT"]
             answer = {"success": True, "data": {"ssoUrl": f"https://localhost:{self.server.server_port}/sso?port={port}", "proofKey": "proof"}}
         elif self.path == "/token":
-            answer = {"access_token": "AT", "refresh_token": "RT", "token_type": "Bearer", "expires_in": 600}
+            answer = {"access_token": "AT", "refresh_token": "RT", "token_type": "Bearer", "expires_in": 600, "username": theirs[0]}
+        elif self.path == "/authorize":  # whether it is there
+            answer = {}
         else:
             if "login-request" in self.path:
                 logins.append(who := json.loads(text)["data"])
@@ -266,14 +268,15 @@ def whoever():
         say(getattr(first, "account", "") == "ANN" and len(pages) == 1, f"{asked or 'no name'}: one page says who it is", str(first))
         say("scope=refresh_token+session%3Arole%3AREADER" in pages[0].replace("%20", "+"), "the page is asked for a sign-in that lasts")
         anew()
-        for name in [name for name in keep._known if "AccessToken" in name]:  # over after 10 minutes
+        for name in [name for name in keep._known if "short" in name]:  # over after 10 minutes
             del keep._known[name]
         again = read(Login(later, role="READER"))
         say(getattr(again, "account", "") == "ANN" and len(pages) == 1 and [x["LOGIN_NAME"] for x in logins] == ["ANN"] and logins[0]["SECONDARY_ROLES"] == "NONE", "after a restart the lasting one alone is enough", f"{again} {len(logins)}")
     anew()
     keep._known.clear()
+    logins.clear()
     found = read(Login("BOB", role="READER"), page=person)
-    say("ANN signed in on the page, not BOB" in str(found) and not keep._known, "somebody else on the page is refused", str(found))
+    say("ANN signed in on the page, not BOB" in str(found) and not keep._known and not logins, "somebody else on the page is refused", str(found))
 
 
 @contextlib.contextmanager
