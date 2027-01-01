@@ -1,6 +1,7 @@
 """Filters in the Chart Builder (src/mentat/chartfilter.py): what a filter must not move, what may not be claimed under it, and the counts on the cards."""
 import json
 import sys
+from datetime import date, timedelta
 
 import pytest
 from test_chartpage import place  # noqa: F401  (a fixture)
@@ -109,3 +110,17 @@ def test_odd_columns_have_a_card_too(place):  # noqa: F811
     assert never["rows"] == 9 and never["cards"]["d"]["units"] == [] and never["cards"]["d"]["high"].startswith("9999-12-31")  # too far for bars, its ends are typed
     with pytest.raises(duck.DataError):
         counted(place, where=[["nowhere", "in", ["x"]]])
+
+
+def test_dates_in_several_stretches_and_the_last_days(place):  # noqa: F811
+    two, fixed = ["test_date", "within", [["2026-08-03", "2026-08-09"], ["2026-09-07", "2026-09-13"]]], lambda a, b: counted(place, where=[["test_date", ">=", a], ["test_date", "<=", b]])["rows"]
+    assert counted(place, where=[two])["rows"] == fixed("2026-08-03", "2026-08-09") + fixed("2026-09-07", "2026-09-13")
+    got = built(place, ALL, two)
+    assert got["inside"]["filters"] == ["test_date Aug 3 to Aug 9, Sep 7 to Sep 13"] and "test_date 2026-08-03 to 2026-08-09 or 2026-09-07 to 2026-09-13" in got["compare"]["where"]
+    newest = counted(place, {"column": "test_date"})["cards"]["test_date"]["high"][:10]
+    last = str(date.fromisoformat(newest) - timedelta(6))
+    got = built(place, ALL, ["test_date", "last", 7])
+    assert got["rows"] == fixed(last, newest) and got["inside"]["filters"] == ["test_date last 7 days"]
+    for wrong in (["test_date", "last", 0], ["test_date", "last", True], ["test_date", "last", "7"], ["press", "last", 7], ["test_date", "within", []], ["test_date", "within", [["2026-09-13", "2026-09-07"]]], ["test_date", "within", [["2026-09-07' OR 1", "x"]]]):
+        with pytest.raises(duck.DataError):
+            counted(place, where=[wrong])

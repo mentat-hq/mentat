@@ -6,7 +6,7 @@ import { calm } from "../chart/glide";
 import { tones } from "../chart/paint";
 import type { Column } from "./building";
 import { FileIcon } from "./fileicons";
-import { axisText, days, endsOf, figure, filtered, inOrder, kept, nudged, ofEnds, ofWords, put, spots, told, typed, valueAt } from "./filtering";
+import { axisText, days, endsOf, figure, filtered, inOrder, kept, lastOf, nudged, ofEnds, ofWords, put, spots, stretches, toggled, told, typed, valueAt } from "./filtering";
 import type { Counts, Ends, Numbers, Times, Where, Words } from "./filtering";
 import { ask } from "./host";
 
@@ -80,7 +80,7 @@ export function filters(o: Of): Filters {
   function stepped(name: string, by: 1 | -1): void {
     const k = untrack(counts).cards?.[name];
     if (k && "starts" in k) {
-      const ends = endsOf(untrack(o.where), name), [a, b] = spots(k, ends), n = k.starts.length, i = ends ? (by > 0 ? Math.ceil(b * n - 1e-6) - 1 : Math.floor(a * n + 1e-6)) + by : by > 0 ? 0 : n - 1, from = k.starts[i], to = k.ends[i];
+      const ends = endsOf(untrack(o.where), name, k.high), [a, b] = spots(k, ends), n = k.starts.length, i = ends ? (by > 0 ? Math.ceil(b * n - 1e-6) - 1 : Math.floor(a * n + 1e-6)) + by : by > 0 ? 0 : n - 1, from = k.starts[i], to = k.ends[i];
       if (from && to) set(name, ofEnds(name, [from, to], false));
     } else if (isWords(k)) {
       const all = k.values.map(([v]) => v), had = kept(untrack(o.where), name, all) ?? [], last = (by > 0 ? had.at(-1) : had[0]) ?? "", v = had.length ? all[all.indexOf(last) + by] : all.at(by > 0 ? 0 : -1);
@@ -113,7 +113,8 @@ export function filters(o: Of): Filters {
   }
   const letGo = (): boolean => { const was = Boolean(untrack(held)); release(false); return was; };
   const Range = (p: { name: string }): JSX.Element => {
-    const name = untrack(() => p.name), number = untrack(() => col(name)?.kind === "number"), k = createMemo(() => { const c = counts().cards?.[name]; return c && !isWords(c) ? c : undefined; }), ends = createMemo<Ends | null>(() => { const h = held(); return h?.name === name ? h.ends : endsOf(o.where(), name); });
+    const name = untrack(() => p.name), number = untrack(() => col(name)?.kind === "number"), k = createMemo(() => { const c = counts().cards?.[name]; return c && !isWords(c) ? c : undefined; }), ends = createMemo<Ends | null>(() => { const h = held(); return h?.name === name ? h.ends : endsOf(o.where(), name, k()?.high); });
+    const stands = (): Ends => endsOf(untrack(o.where), name, untrack(k)?.high) ?? ["", ""], parts = createMemo(() => { const h = held(); return h?.name === name ? [h.ends] : stretches(o.where(), name, k()?.high); }), last = (): number => (held()?.name === name ? 0 : lastOf(o.where(), name));
     const at = createMemo<[number, number]>(() => { const c = k(); return c ? spots(c, ends()) : [0, 1]; }), most = createMemo(() => Math.max(1, ...k()?.counts ?? []));
     const numbers = (): Numbers | undefined => { const c = k(); return c && "edges" in c ? c : undefined; }, times = (): Times | undefined => { const c = k(); return c && "starts" in c ? c : undefined; };
     const shownAt = (end: 0 | 1): string => { const c = numbers(), v = ends()?.[end]; return c ? (v ? figure(v) : axisText(c, end ? c.high : c.low)) : v || (end ? k()?.high : k()?.low)?.slice(0, 10) || ""; };
@@ -123,7 +124,7 @@ export function filters(o: Of): Filters {
     const take = (e: PointerEvent & { currentTarget: HTMLElement }, end: 0 | 1): void => {
       if (e.button || !untrack(k)) return;
       e.preventDefault(); e.currentTarget.focus(); e.currentTarget.setPointerCapture(e.pointerId);
-      const ends = endsOf(untrack(o.where), name) ?? ["", ""] as const;
+      const ends = stands();
       start = untrack(o.where); setHeld({ name, end, ends, before: ends }); flush();
     };
     const move = (e: PointerEvent): void => {
@@ -134,7 +135,7 @@ export function filters(o: Of): Filters {
       setHeld({ ...h, ends: now }); flush(); look(put(untrack(o.where), name, ofEnds(name, now, number)));
     };
     const key = (e: KeyboardEvent, end: 0 | 1): void => {
-      const by = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0, c = untrack(k), was = endsOf(untrack(o.where), name) ?? ["", ""];
+      const by = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0, c = untrack(k), was = stands();
       if (c && (e.key === "Home" || e.key === "End")) { e.preventDefault(); if ((e.key === "End") === Boolean(end)) { set(name, ofEnds(name, end ? [was[0], ""] : ["", was[1]], number), `knob:${name}:${end}`); flush(); } return; }
       if (!by || !c) return;
       e.preventDefault(); e.stopPropagation();
@@ -142,16 +143,26 @@ export function filters(o: Of): Filters {
       if (inOrder(now, number)) { set(name, ofEnds(name, now, number), `knob:${name}:${end}`); flush(); }
     };
     const enter = (e: HTMLInputElement, end: 0 | 1): void => {
-      const c = untrack(k), was = endsOf(untrack(o.where), name) ?? ["", ""], v = c && e.value !== untrack(() => shownAt(end)) ? typed(c, e.value, end) : was[end];
+      const c = untrack(k), was = stands(), v = c && e.value !== untrack(() => shownAt(end)) ? typed(c, e.value, end) : was[end];
       if (v !== undefined && v !== was[end]) { const now: Ends = end ? [was[0], v] : [v, was[1]]; set(name, ofEnds(name, inOrder(now, number) ? now : [v, v], number)); flush(); }
       e.value = untrack(() => shownAt(end));
     };
-    const only = (i: number): void => { const c = untrack(times), from = c?.starts[i], to = c?.ends[i], was = endsOf(untrack(o.where), name); if (!from || !to) return; set(name, was?.[0] === from && was[1] === to ? [] : ofEnds(name, [from, to], false)); flush(); };
+    const only = (i: number, add: boolean): void => {
+      const c = untrack(times), from = c?.starts[i], to = c?.ends[i], had = stretches(untrack(o.where), name, c?.high), [was] = had;
+      if (!c || !from || !to) return;
+      set(name, add ? toggled(name, had, [from, to], c.low, c.high) : had.length === 1 && was?.[0] === from && was[1] === to ? [] : ofEnds(name, [from, to], false)); flush();
+    };
+    const back = (e: HTMLInputElement): void => {
+      const n = Number(e.value.trim() || 0), was = untrack(last);
+      if (Number.isInteger(n) && n >= 0 && n <= 36525 && n !== was) { set(name, n ? [[name, "last", n]] : []); flush(); }
+      e.value = String(untrack(last) || "");
+    };
     return <><div class={["cb-range", { dated: !number, bare: k()?.counts.length === 0 }]} onPointerMove={move} onPointerUp={() => release(true)} onPointerCancel={() => release(false)}>
-        <div class="cb-bars" ref={(el) => { bars = el; }}><For each={k()?.counts ?? []} keyed={false}>{(n, i) => { const out = (): boolean => { const all = k()?.counts.length ?? 1; return (i + 1) / all <= at()[0] + 1e-6 || i / all >= at()[1] - 1e-6; }, day = (): string => { const c = times(); return c ? days([c.starts[i] ?? "", c.ends[i] ?? ""], year()) : ""; };
-          return <button type="button" tabindex="-1" class={{ out: out() }} data-tip={day() ? `Only ${day()}` : undefined} aria-label={day() || undefined} aria-hidden={number ? "true" : undefined} onClick={() => only(i)}><i style={{ height: (n() / most()) * 100 + "%" }} /></button>; }}</For></div>
+        <div class="cb-bars" ref={(el) => { bars = el; }}><For each={k()?.counts ?? []} keyed={false}>{(n, i) => { const out = (): boolean => { const d = times(); if (d) return parts().length > 0 && !parts().some(([f, t]) => (!t || (d.starts[i] ?? "") <= t) && (!f || (d.ends[i] ?? "") >= f.slice(0, 10))); const all = k()?.counts.length ?? 1; return (i + 1) / all <= at()[0] + 1e-6 || i / all >= at()[1] - 1e-6; }, day = (): string => { const c = times(); return c ? days([c.starts[i] ?? "", c.ends[i] ?? ""], year()) : ""; };
+          return <button type="button" tabindex="-1" class={{ out: out() }} data-tip={day() ? `Only ${day()}` : undefined} aria-label={day() || undefined} aria-hidden={number ? "true" : undefined} onClick={(e) => only(i, e.ctrlKey || e.metaKey)}><i style={{ height: (n() / most()) * 100 + "%" }} /></button>; }}</For></div>
         <For each={k()?.counts.length === 0 ? [] : [0, 1] as const}>{(end) => <button type="button" class="cb-knob" role="slider" data-end={end} style={{ left: at()[end] * 100 + "%" }} aria-label={`${name} ${end ? "to" : "from"}`} aria-valuetext={says(end)} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(at()[end] * 100)} onPointerDown={(e) => take(e, end)} onKeyDown={(e) => key(e, end)} />}</For></div>
-      <div class="cb-foot"><Show when={number || times()?.units.length === 0} fallback={<span>{k() ? `${says(0)} to ${says(1)}` : ""}</span>}>
+      <div class="cb-foot"><Show when={number || times()?.units.length === 0} fallback={<><span>{!k() ? "" : parts().length > 1 ? `${parts().length} date ranges` : `${says(0)} to ${says(1)}`}</span>
+          <label>last <input type="text" inputmode="numeric" autocomplete="off" aria-label={`${name}, last days`} value={last() || ""} onKeyDown={(e) => { if (e.key === "Enter") back(e.currentTarget); }} onBlur={(e) => back(e.currentTarget)} /> days</label></>}>
         <input type="text" inputmode={number ? "decimal" : "text"} autocomplete="off" aria-label={`${name} at least`} value={shownAt(0)} onKeyDown={(e) => { if (e.key === "Enter") enter(e.currentTarget, 0); }} onBlur={(e) => enter(e.currentTarget, 0)} /><span>to</span>
         <input type="text" inputmode={number ? "decimal" : "text"} autocomplete="off" aria-label={`${name} at most`} value={shownAt(1)} onKeyDown={(e) => { if (e.key === "Enter") enter(e.currentTarget, 1); }} onBlur={(e) => enter(e.currentTarget, 1)} /></Show></div></>;
   };

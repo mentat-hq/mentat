@@ -105,6 +105,9 @@ body:not(.cb-carry) .cb-col:is(:hover, :focus-visible) .cb-keys { opacity: 1; po
 .cb-foot { display: flex; align-items: center; gap: 7px; height: 26px; font-size: var(--m-text-s); color: var(--dim); }
 .cb-card.on .cb-foot > span { color: var(--ink); }
 #fileView .cb-foot input { flex: none; width: 76px; height: 24px; box-sizing: border-box; padding: 0 7px; border: 1px solid var(--edge); border-radius: var(--m-r-s); background: none; color: var(--ink); font: var(--m-text-s) var(--vscode-font-family); text-align: right; font-variant-numeric: tabular-nums; }
+.cb-foot > span:first-child { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cb-foot label { display: flex; align-items: center; gap: 6px; flex: none; }
+#fileView .cb-foot label input { width: 44px; text-align: center; }
 #fileView .cb-range.bare { display: none; }
 #fileView .bare + .cb-foot input { width: 92px; }
 #fileView .cb-foot input:focus { outline: 0; border-color: var(--vscode-focusBorder); }
