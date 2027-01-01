@@ -131,6 +131,7 @@ running anything, and says when the last good one was.
 - **Who signs in** is never in the file. In a terminal, mentat first shows the server and the query and asks whether to sign in there. After a yes, Snowflake's own page opens in your browser,
   which also leads to your company's sign-in where the account has one. Whoever signs in there is the user: mentat reads the name from Snowflake, shows it, and keeps it in
   `~/.local/share/mentat/databases.json`, without a password. `--role` and `--warehouse` say more, the first time.
+- **Without single sign-on:** type `k` at that question, then your user name and where your key file is. `--user` with `--key-file` does the same.
 - **It stays the same person.** If somebody else signs in on the page later, mentat stops and names both. `--user` names another one, by the Snowflake user name or the email address that they sign in with.
 - **The sign-in on Snowflake's page lasts** as long as the account allows, usually 90 days. Then the page opens once more, and a job says that it needs you. It stays in the desktop's password store, where a job finds it that
   runs while you are logged in. Where there is no store, as in WSL, on most servers and in cron, it is over when mentat ends, so a job there needs a key file. `--company` is the older way, straight to the company's page. It needs `--user`, and a setting of the account to be remembered.

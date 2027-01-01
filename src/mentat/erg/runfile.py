@@ -137,10 +137,10 @@ class SignIns:
             if self.may_ask and ("key_file" in given or "company" in given):
                 given["user"] = self._name(address)
             elif self.may_ask:
-                self._trusted(address)
+                given |= self._trusted(address)
                 account, role = address.name.rpartition("/")[0], given.get("role", "")
                 same = (login for name, login in self.used.items() if name.rpartition("/")[0] == account and isinstance(login, snowflake.Login))
-                if user := next((login.user for login in same if login.role == role and not login.company and not login.key_file), ""):  # a minute ago, for another database of this account
+                if "user" not in given and (user := next((login.user for login in same if login.role == role and not login.company and not login.key_file), "")):  # a minute ago, for another database of this account
                     given["user"] = user
             else:
                 raise Unknown(f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\nIf you trust that server, run this in a terminal, which opens the page to sign in"
@@ -262,10 +262,30 @@ class SignIns:
         self.no[address.name] = ReadError(f"Nobody signed in to {address.name}, because you didn't say who.")
         raise self.no[address.name]
 
-    def _trusted(self, address: Address) -> None:
-        if not self._yes(f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\nIf you trust {address.server}, sign in there in the browser?"):
+    def _trusted(self, address: Address) -> dict[str, str]:
+        """Nothing for the page in the browser, else the user and the key file that were typed."""
+        said = self._typed(f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\nIf you trust {address.server}, sign in there in the browser? [y/N]\n"
+                           + _quiet("Or type k for a user name and a key file, without single sign-on.")).lower()
+        if said in ("k", "key") and not os.environ.get("MENTAT_RUNS_THIS"):  # only the person names a key file
+            return {"user": self._name(address), "key_file": self._key_file(address)}
+        if said not in ("y", "yes"):
             self.no[address.name] = ReadError(f"Nobody signed in to {address.name}, because you didn't say yes.")
             raise self.no[address.name]
+        return {}
+
+    def _key_file(self, address: Address) -> str:
+        """Tried here, so that a typo is said once and not asked about again for the file's next table."""
+        why = f"Nobody signed in to {address.name}, because you named no key file."
+        if path := self._typed("Where is your key file?"):
+            with contextlib.suppress(ValueError):  # a terminal puts quotes around a file that is dropped on it
+                (path,) = shlex.split(path)
+            try:
+                with open(path := _full(path), "rb"):
+                    return path
+            except (OSError, ValueError) as e:
+                why = f"The key file {clean(path)} can't be read: {getattr(e, 'strerror', '') or 'that is no path'}."
+        self.no[address.name] = ReadError(why)
+        raise self.no[address.name]
 
     def _yes(self, question: str) -> bool:
         return self._typed(f"{question} [y/N]").lower() in ("y", "yes")
@@ -276,6 +296,15 @@ class SignIns:
             import termios
             termios.tcflush(sys.stdin, termios.TCIFLUSH)
         return sys.stdin.readline().strip()
+
+
+def _quiet(text: str) -> str:
+    """Grey in the terminal, for what few people need."""
+    return text if os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb" else f"\x1b[2m{text}\x1b[0m"
+
+
+def _full(path: str) -> str:
+    return os.path.abspath(os.path.expanduser(path))
 
 
 def _who(address: Address, login: snowflake.Login) -> str:
@@ -413,7 +442,7 @@ def command(args) -> int:
     line, asks = Line(sys.stderr), sys.stdin.isatty() and sys.stderr.isatty()
     given = {k: v for k in OPTIONS if (v := getattr(args, k)) is not None}
     if given.get("key_file"):
-        given["key_file"] = str(Path(given["key_file"]).expanduser().absolute())
+        given["key_file"] = _full(given["key_file"])
     opened = []
 
     def page(url: str) -> None:

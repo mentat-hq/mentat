@@ -4,6 +4,7 @@ import datetime
 import io
 import json
 import os
+import shlex
 import statistics
 import sys
 import types
@@ -239,7 +240,7 @@ def test_a_terminal_asks_first_and_then_it_is_whoever_signs_in(server, tmp_path,
         monkeypatch.setattr(sys, "stderr", screen := Terminal())
         return cli.main(["run", str(tmp_path / "t.mentat"), *words]), screen.getvalue()
     code, said = go("\n", "--role", "READER")
-    assert code == 2 and "FROM r" in said and "didn't say yes" in said and "user name" not in said and not server.asked
+    assert code == 2 and "FROM r" in said and "didn't say yes" in said and "type your user name" not in said and not server.asked
     assert go("n\n")[0] == go("QC\n")[0] == 2 and not server.asked
     assert go("", "--user", "")[0] == 2 and not server.asked  # none is no yes
     code, said = go("\n", "--company")  # this page needs a name
@@ -265,6 +266,47 @@ def test_a_terminal_asks_first_and_then_it_is_whoever_signs_in(server, tmp_path,
     asked = len(server.asked)
     code, said = go("y\ny\n")  # one page for both databases of the account, but a question for each
     assert code == 0 and said.count("has never signed in") == 2 and [(name, login.user) for name, login, *_ in server.asked[asked:]] == [(NAME, ""), (other, "ANN")]  # the rows of the first are kept
+
+
+def test_a_terminal_also_takes_a_key_file_without_single_sign_on(server, tmp_path, monkeypatch):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    def go(typed, *words):
+        monkeypatch.setattr(sys, "stdin", Terminal(typed))
+        monkeypatch.setattr(sys, "stderr", screen := Terminal())
+        return cli.main(["run", str(tmp_path / "t.mentat"), *words]), screen.getvalue()
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (key := tmp_path / "my it's.p8").write_text("-----BEGIN PRIVATE KEY-----")
+    two = json.loads(json.dumps(FILE))
+    two["tables"]["s"] = json.loads(json.dumps(two["tables"]["r"]))
+    two["charts"]["more"] = two["charts"]["box"] | {"table": "s"}
+    (tmp_path / "t.mentat").write_text(json.dumps(two))
+    code, said = go("k\n\n")
+    assert code == 2 and "in the browser? [y/N]\n\x1b[2mOr type k " in said and "didn't say who" in said
+    code, said = go("k\nQC\n\n")
+    assert code == 2 and "named no key file" in said
+    code, said = go(f"k\nQC\n~/nope\nk\nQC\n{key}\n")  # the second table doesn't ask again
+    assert code == 2 and f"{tmp_path}/nope can't be read" in said and said.count("Or type k") == 1
+    assert go("k\nQC\n''\n")[0] == go("k\nQC\na\0b\n")[0] == 2
+    with monkeypatch.context() as here:
+        here.setenv("MENTAT_RUNS_THIS", "1")
+        code, said = go(f"k\nQC\n{key}\n")
+        assert code == 2 and "didn't say yes" in said
+    assert not server.asked and not (tmp_path / "own/databases.json").exists()
+    monkeypatch.setenv("NO_COLOR", "1")
+    code, said = go(f"K\nQC\n{shlex.quote(str(key))}\n", "--role", "READER")
+    assert code == 0 and "\x1b[2m" not in said and {login for _, login, *_ in server.asked} == {snowflake.Login("QC", role="READER", key_file=str(key))}
+    code, said = go("", "--again")
+    assert code == 0 and "Or type k" not in said and server.asked[-1][1].key_file == str(key)  # kept
+    (tmp_path / "own/databases.json").unlink()
+    two["tables"]["s"]["from"]["database"] = other = NAME.rpartition("/")[0] + "/other"
+    (tmp_path / "t.mentat").write_text(json.dumps(two))
+    assert go(f"y\nk\nQC\n{key}\n", "--again")[0] == 0  # one of the account on the page, the other with a key file
+    assert json.loads((tmp_path / "own/databases.json").read_text()) == {NAME: {"user": "ANN"}, other: {"user": "QC", "key_file": str(key)}}
 
 
 def test_a_job_without_a_terminal_has_the_password_of_the_key_in_a_variable(server, tmp_path, monkeypatch, capsys):
