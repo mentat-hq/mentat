@@ -31,8 +31,8 @@ class Stopped(Exception):
 
 class Now:
     """What is going on, for the thread that listens."""
-    connection = query = None
-    asked = stopped = 0
+    connection = query = stopped = None
+    asked = 0
 
 
 def tell(said: str, /, **more) -> None:
@@ -125,6 +125,7 @@ def writes(cursor, user: str, role: str, database: str) -> bool:
         return True
     left, seen = [("ROLE", quoted(role)), ("ROLE", '"PUBLIC"'), ("USER", quoted(user))], set()
     while left:
+        go_on()
         who = left.pop()
         if who in seen:
             continue
@@ -247,6 +248,12 @@ def answer(q: dict, where: dict, file) -> None:
     began, wait = clock(), 0.05
     Now.query = cursor.execute_async(q["sql"], values, statement_parameters={"STATEMENT_TIMEOUT_IN_SECONDS": q["timeout"]})["queryId"]
     go_on()
+    try:  # beside the query, which runs on the server meanwhile, because looking takes about a second
+        could = writes(Now.connection.cursor(), where["user"], where["role"], database)
+    except Stopped:
+        raise
+    except Exception:  # not every role may see its rights
+        could = True
     while Now.connection.is_still_running(Now.connection.get_query_status_throw_if_error(Now.query)):  # the driver's own waiting looks again only after up to 5 s
         time.sleep(wait)
         wait = min(max(wait, (clock() - began) / 10), 1)  # at most a tenth late
@@ -284,10 +291,6 @@ def answer(q: dict, where: dict, file) -> None:
     Now.query = None
     # Downloads and unpacking run side by side in the driver's threads. What these computed is the unpacking
     spent |= {"waiting": waited, "unpacking": time.process_time() - time.thread_time() - others, "writing": wrote, "megabytes": most_memory()}
-    try:
-        could = writes(cursor, where["user"], where["role"], database)
-    except Exception:  # not every role may see its rights
-        could = True
     tell("done", rows=rows, writes=could, spent=spent)
 
 

@@ -60,6 +60,8 @@ class Cursor:
             (here / "again").touch()
             raise Error("Authentication token has expired.", plan()["ended"])
         if sql.startswith("SHOW"):
+            note(did="rights")
+            time.sleep(plan().get("looking", 0))
             if "grants" not in plan(): raise Error("no", 3001)
             self.description = [Column(c, 2) for c in ("privilege", "granted_on", "name")]
             if "TO USER" in sql and not plan().get("own"): self.description = [Column("role", 2)]
@@ -76,7 +78,7 @@ class Cursor:
         stopped = False
         Connection.__dict__.get("ready") and delattr(Connection, "ready")
         time.sleep(plan().get("sending", 0))
-        note(run=statement_parameters)
+        note(run=statement_parameters, did="run")
         return {"queryId": "q1"}
     def abort_query(self, query):
         global stopped
@@ -87,7 +89,7 @@ class Cursor:
 class Piece:
     def __init__(self, n): self.n, self.rowcount, self.uncompressed_size, self._arrow_stream_ptr = n, n, 60 << 20, 1
     def populate_data(self):
-        note(fetch=self.n)
+        note(fetch=self.n, did="fetch")
         time.sleep(plan().get("stalls", 0))
         return self
     def to_arrow(self, **how):
@@ -385,3 +387,22 @@ READ = [["SELECT", "TABLE", "FAB.S.LOTS"], ["USAGE", "DATABASE", "FAB"], ["INSER
     ({"grants": {}, "secondary": '{"roles":"ACCOUNTADMIN","value":"ALL"}'}, True), ({}, True)])
 def test_it_says_when_the_role_could_change_something(ask, plan, writes):
     assert ask(plan=plan).writes is writes
+
+
+def test_the_rights_are_looked_up_while_the_query_runs(ask):
+    assert ask(plan={"grants": {}}).writes is False
+    assert ask.lines("did") == ["run", "rights", "rights", "rights", "fetch", "fetch", "fetch"]
+
+
+def test_a_stop_while_the_rights_are_looked_up_gives_no_rows_and_keeps_the_sign_in(ask):
+    ask()
+    with pytest.raises(ReadError, match="stopped"):
+        ask(plan={"grants": {}, "looking": 1, "slow": 30}, stopped=soon(0.5))
+    assert ask.lines("aborted") and ask.lines("did") == ["run", "rights"]
+    assert ask().rows == 9 and not ask.lines("connect")
+
+
+def test_a_query_that_is_refused_for_its_columns_never_runs(ask, tmp_path):
+    with pytest.raises(ReadError, match="V is no number"):
+        ask(plan={"columns": [["V", 5]], "grants": {}})
+    assert not ask.lines("did") and not (tmp_path / "out/lots.parquet").exists()
