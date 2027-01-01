@@ -45,8 +45,13 @@ def made(tmp_path_factory):
         run("req", "-config", "bare", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", f"{root}.key", "-out", f"{root}.pem", "-days", "2", "-subj", f"/CN=Company {root}")
     run("req", "-newkey", "rsa:2048", "-nodes", "-keyout", "key.pem", "-out", "csr.pem", "-subj", "/CN=localhost")
     (at / "ext").write_text("subjectAltName=DNS:localhost\n")
-    for name, days in (("good", "2"), ("expired", "-1")):
-        run("x509", "-req", "-in", "csr.pem", "-CA", "root.pem", "-CAkey", "root.key", "-CAcreateserial", "-out", f"{name}.pem", "-days", days, "-extfile", "ext")
+    run("x509", "-req", "-in", "csr.pem", "-CA", "root.pem", "-CAkey", "root.key", "-CAcreateserial", "-out", "good.pem", "-days", "2", "-extfile", "ext")
+    # by `ca`: a newer openssl takes no days below 0 elsewhere
+    (at / "index").touch()
+    (at / "serial").write_text("07")
+    (at / "ca").write_text("[ca]\ndefault_ca = old\n[old]\ndatabase = index\nserial = serial\nnew_certs_dir = .\ndefault_md = sha256\npolicy = any\n[any]\ncommonName = supplied\n")
+    run("ca", "-batch", "-config", "ca", "-in", "csr.pem", "-cert", "root.pem", "-keyfile", "root.key", "-startdate", "20250101000000Z", "-enddate", "20250102000000Z",
+        "-extfile", "ext", "-out", "expired.pem", "-notext")
     return at
 
 
@@ -64,6 +69,7 @@ def company(made, monkeypatch):
 
     def serve(name="good"):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+        server.handle_error = lambda *_: None  # a refused handshake is what a test wants
         server.socket = shows(name).wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         started.append(server)
