@@ -2,6 +2,7 @@
 fit, why the others don't, and the numbers of one. What fits is spec.problem()'s word. Here are only the few that a person reads, and the steps of a time."""
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from pathlib import Path
 
@@ -26,6 +27,12 @@ def newest(msg: dict) -> object:
     if msg.get("type") == "chart_build":
         _newest[0] = mine
     return mine
+
+
+def start(ui, agent, conductor, msg: dict) -> None:
+    """What the page asks about charts, each in a thread of its own."""
+    answer, more = (chartpage.message, ()) if msg.get("type") == "chart_open" else (message, (newest(msg),))
+    threading.Thread(target=answer, args=(ui, agent, conductor, msg, *more), daemon=True).start()
 
 
 def message(ui, agent, conductor, msg: dict, mine: object) -> None:
