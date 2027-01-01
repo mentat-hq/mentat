@@ -487,5 +487,6 @@ def test_only_a_chat_about_data_gets_other_words_for_the_notes(tmp_path):
     assert asked("hello") == asked("what does the chart tab do?") == usual  # byte for byte as before
     assert asked("is this in control? see lots.csv") == asked("what is in lots.csv?", "and the xbar r?") == data
     (tmp_path / "lots.csv").write_text("a,b\n1,2\n")
-    assert asked("hello") == usual and asked("xbar r by tool?") == data
+    assert asked("hello") == usual and asked("xbar r by tool?") == asked("xbar r by tool?", "and by shift?") == data
+    assert not o.about_data([{"role": "user", "content": "faster\n\n(Live worker status, added by mentat: reads lots.csv)"}], tmp_path)
     assert all(old in o.ORCHESTRATOR_SYSTEM + str(o.ORCHESTRATOR_TOOLS) for old, _ in o.DATA_WORDS)

@@ -412,9 +412,9 @@ _CHARTS = re.compile(r"\b(?:charts?|x-?bar|i-?mr|spc|control limits?)\b", re.I)
 
 
 def about_data(messages: list[dict], root: Path) -> bool:
-    """The person names a data file in this chat, or asks for a chart in a folder that has one."""
-    said = [str(m.get("content") or "") for m in messages if m.get("role") == "user"]
-    return any(map(chart_tool.NAMED.search, said)) or bool(said and _CHARTS.search(said[-1]) and chart_tool.wanted(root, ""))
+    """The person names a data file in this chat, or asks for a chart in a folder that has one. mentat's own status below a message doesn't count."""
+    said = [str(m.get("content") or "").split("\n\n(Live worker status, added by mentat:")[0] for m in messages if m.get("role") == "user"]
+    return any(map(chart_tool.NAMED.search, said)) or any(map(_CHARTS.search, said)) and chart_tool.wanted(root, "")
 
 
 def for_data(messages: list[dict]) -> tuple[list[dict], list[dict]]:
