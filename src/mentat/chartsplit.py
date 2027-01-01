@@ -117,14 +117,14 @@ def numbers(path: Path, what: dict, table: data.Table, home: Path | None = None,
     tested = any(t["raw"] is not None for t in tiles)
     first = "most outside first" if d["chart"] == "control" else "most significant first"
     parts = [f"p in each chart{f' per {next(iter(grains))}' if len(grains) == 1 and next(iter(grains)) in spec.WORDS['per'] else ''} {test.times()}"] if tested else [f"each {one}"] if d["chart"] != "control" else []
-    rows = sum(t["rows"] for t in tiles)
-    inside = {"file": path.name, "key": "", "sure": False, "why": "", "test": "", "pair": [], "r": {}, "filters": chartfilter._told(where, table.columns), **said.pop("inside", {}),
+    rows, drawn = sum(t["rows"] for t in tiles), [f for t in tiles if (f := t.get("scatter", {}).get("fit")) and f["lines"]]
+    inside = {"file": path.name, "key": "", "sure": False, "why": "", "test": drawn[0]["name"] if drawn else "", "pair": [], "r": {}, "filters": chartfilter._told(where, table.columns), **said.pop("inside", {}),
               "parts": [*parts, *([first] if sort["on"] else [])], "star": any(t["inside"]["sure"] for t in tiles), "of": f"{rows:,} {known['unit']}{'s' * (rows != 1)}"}
     for i, t in enumerate(tiles):
         rank = f"{_nth(i + 1)} of {len(tiles)} by {'points outside' if d['chart'] == 'control' else 'p'}" if sort["on"] and (t["raw"] is not None or d["chart"] == "control" and t["at"][0] <= 0) else f"{i + 1} of {len(tiles)}"
         alone = [f"p {test.times()}, alone {_bare(t['raw'])}"] if t["raw"] is not None else []
         t["inside"] |= {"parts": [f"{'' if t['name'].startswith(one + ' ') else one + ' '}{t['name']}, {rank}", *alone], "filters": inside["filters"]}
-        for k in ("raw", "at", "grain", "rows", "medians", "key"):
+        for k in ("raw", "at", "grain", "rows", "medians", "key", "r"):
             t.pop(k, None)
     return said | {"inside": inside, "split": {"of": split, "by": by, "units": list(able) if len(able) > 1 else [], "sort": sort, "own": own, "tiles": tiles}} | ({"whole": held["names"]} if held.get("names") else {})
 
@@ -198,7 +198,7 @@ def _small(path: Path, d: dict, where: list, piece: tuple, table: data.Table, ow
         if what["where"]:  # its axis stays under a filter, as everywhere
             held = held | {k: v for k, v in chartfilter._axes(path, what, table, home, stopped, per).items() if k in ("marks", "bins")}
     y, x, into = what.get("y"), what.get("x"), "" if own else f"In {here}, "  # a parameter is named as y already
-    told: dict = {"raw": None, "say": "", "sure": False, "because": "", "rows": rows}
+    told: dict = {"raw": None, "say": "", "sure": False, "because": "", "r": "", "rows": rows}
 
     def says(found: chart.Answer) -> None:
         chartfilter._says(what, found)
@@ -232,6 +232,7 @@ def _small(path: Path, d: dict, where: list, piece: tuple, table: data.Table, ow
             box["apart"] = not own and box["name"] in apart
 
     def _linked(found: chart.Answer) -> None:
+        told["r"] = next((f"{r['r'] + 0:.2f}" for r in found.rows if "slope" in r), "")
         lines = [(stats.line(r["n"], r["sx"], r["sy"], r["r"]).p, r) for r in found.rows if "p" in r]
         for raw, r in lines:
             r["p"] = min(1.0, raw * test.n)
@@ -341,7 +342,7 @@ def _says(d: dict, tiles: list[dict], whole: object, one: str, gone: int, known:
         return {"title": f"{out:,} of {points:,} points lie outside" + (f", in {hit} of {of(n)}." if out else " their limits." if points != 1 else "."),
                 "about": (f"Filtered by {y} itself, so these limits aren't the process's." if by_itself else f"About {luck:,} would by chance." if luck else "Fewer than 1 would be expected by chance.")
                 + (f" {of(few)} {'has' if few == 1 else 'have'} too few points to judge." if few else "") + gone_, "inside": {"key": f"{out:,} of {points:,} outside"}}
-    if kind == "scatter" and (rs := [r for t in tiles for r in t["inside"]["r"].values()] or [t["inside"]["key"].split(",")[0] for t in tiles if t["inside"]["key"].startswith("r")]):
+    if kind == "scatter" and (rs := [r for t in tiles for r in t["inside"]["r"].values()] or [t["r"] for t in tiles if t.get("r")]):
         values = [float(re.search(r"-?\d\.\d+", r)[0]) for r in rs]
         tested = any(t["raw"] is not None for t in tiles)
         return {"title": f"r of {y} and {d['x']} lies between {min(values):.2f} and {max(values):.2f} in {of(sum(t['say'] != 'too few to compare' for t in tiles))}.".replace("-", "\u2212"),

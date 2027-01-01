@@ -8,7 +8,7 @@
 .ch-new svg { width: var(--m-icon); height: var(--m-icon); }
 .ch-new:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
 #fileView .ch-dots { flex: none; }
-#fileView .ch-dots svg { stroke-width: 2.2; }
+#fileView .ch-dots:not(.ch-fit) svg { stroke-width: 2.2; }
 #fileView .ch-dots:disabled { visibility: hidden; }
 #fileView .ch-dots[aria-pressed="true"] { background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent); color: var(--vscode-foreground); }
 .ch-legend { display: flex; align-items: center; gap: 16px; flex: none; height: 28px; margin: 8px 0 4px; font-size: 12px; white-space: nowrap; overflow: hidden; }
@@ -49,6 +49,9 @@
 .ch .line { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-linejoin: round; }
 .ch .line.g0 { stroke-width: 1.2; stroke-opacity: 0.55; }
 .ch .line.odd { stroke-width: 2.8; }
+.ch .line.fit { stroke-width: 2.2; stroke-opacity: 1; stroke-linecap: round; }
+.ch .band { fill: var(--c); fill-opacity: 0.16; }
+.ch .equal { fill: none; stroke: var(--dim); stroke-width: 1.2; stroke-dasharray: 4 4; }
 .ch .dot { fill: var(--c); }
 .ch .dot.one { fill-opacity: 0.55; }
 .ch .bar { fill: var(--m-g1); }

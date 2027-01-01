@@ -6645,6 +6645,7 @@
     chart: CHART_ICON,
     warn: "M8 2.2l6.2 11H1.8zM8 6.6v3.2M8 11.4v.2",
     dots: "M4 11h.01M7 6h.01M11 9h.01M12.5 4h.01M8.5 12.5h.01",
+    fit: "M2.5 13.5l11-11M4.6 4.6 8 8M3.9 3.9h.01",
     pen: "M3 13l.7-3L11 2.7l2.3 2.3L6 12.3zM9.5 4.2l2.3 2.3",
     number: "M2.2 13.2h11.6V3z",
     words: "M2.6 2.6h5.2l5.7 5.7-5.2 5.2-5.7-5.7zM5.6 5.6h.01",
@@ -7085,8 +7086,15 @@
     base(on2, plot);
     on2.scales.set("x:" + p.x, { at: (v) => plot.x + a.at(v), from: plot.x, to: plot.x + plot.w });
     for (const t of ends2 ? [lo, hi].map((v) => ({ v, label: when(v, 864e5, tight ? v : void 0) })) : a.ticks) on2.put("along:" + p.x, "text", { x: Math.min(plot.x + plot.w + 4 - t.label.length * 3.1, Math.max(plot.x + side2, plot.x + a.at(t.v))), y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, t.label, { on: { scale: "x:" + p.x, axis: "x", v: t.v, where: (to) => ({ x: to }) } });
+    const path = (all3) => "M" + all3.map(([at6, v]) => `${x(at6)} ${y(v)}`).join("L"), color_ = (name) => p.group === null ? "g1" : color.get(name) ?? "g0";
+    for (const l of p.fit?.lines ?? []) if (l.band) on2.put(`band:${l.name}`, "path", { d: path([...l.band.map(([at6, low]) => [at6, low]), ...l.band.map(([at6, , high5]) => [at6, high5]).reverse()]) + "z", class: "band " + color_(l.name) });
     const spots2 = p.dots.points.map(([at6, v, g, id], i) => ({ i, id, at: at6, v, g, x: x(at6), y: y(v) })), r = spots2.length > 1500 ? 1.8 : 2.6;
     for (const s of [...spots2].sort((m, n2) => Number(tone(m.g) !== "g0") - Number(tone(n2.g) !== "g0"))) on2.put(`row:${s.id ?? s.i}`, "circle", { cx: s.x, cy: s.y, r, class: "dot one " + tone(s.g) }, "", { from: { r: 0 }, crowd: true });
+    if (p.fit?.kind === "orthogonal" && p.fit.lines.length) {
+      const m = Math.max(lo, p.marks[0] ?? 0), n2 = Math.min(hi, p.marks.at(-1) ?? 1);
+      if (m < n2) on2.put("equal", "path", { d: path([[m, m], [n2, n2]]), class: "equal" });
+    }
+    for (const l of p.fit?.lines ?? []) for (const c of ["halo", "line fit " + color_(l.name)]) on2.put(`${c.slice(0, 4)}:${l.name}`, "path", { d: path(l.ends), class: c });
     const cross = on2.over, fine2 = Math.abs((p.marks[1] ?? 1) - (p.marks[0] ?? 0)) / 1e3, across2 = (hi - lo) / k / 1e4;
     return { rects, at: (px, py) => {
       cross.replaceChildren();
@@ -7517,7 +7525,7 @@
     const x = text(w.x) || (kind === "trend" ? line?.x ?? "" : "");
     for (const [p, name] of [["y", text(w.y)], ["x", x], ["group", text(w.group)], ["split", text(w.split)]]) if (name) at6[p] = name;
     const per = c.step ?? (text(w.per) || (kind === "trend" && line ? line.per || "reading" : kind === "line" || kind === "control" ? "reading" : ""));
-    return { at: at6, kind, per, by: text(w.by), sort: text(w.sort), dots: its3.dots ?? false, where: Array.isArray(w.where) ? w.where : [], course: kind === "trend" && !w.x && Boolean(x) };
+    return { at: at6, kind, per, by: text(w.by), sort: text(w.sort), fit: w.fit === "orthogonal" ? w.fit : "", dots: its3.dots ?? false, where: Array.isArray(w.where) ? w.where : [], course: kind === "trend" && !w.x && Boolean(x) };
   }
   var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   var empty = (s) => !PLACES.some((p) => s.at[p]);
@@ -8802,12 +8810,50 @@
     };
   }
 
+  // src/app/FitSwitch.tsx
+  var FitSwitch_exports = {};
+  __export(FitSwitch_exports, {
+    FitSwitch: () => FitSwitch
+  });
+  var _tmpl$31 = /* @__PURE__ */ template(`<button type=button class="fv-btn ch-dots ch-fit"aria-label="Orthogonal fit">`);
+  function fitOf(its3) {
+    const all3 = (its3.split?.tiles ?? [its3]).flatMap((t) => t.scatter?.fit ?? []);
+    return all3.find((f) => !f.no) ?? all3[0];
+  }
+  function FitSwitch(p) {
+    return createComponent(Show, {
+      get when() {
+        return fitOf(p.its);
+      },
+      children: (fit2) => {
+        const on2 = () => fit2().kind === "orthogonal", no = () => on2() ? "" : fit2().no;
+        var _el$ = _tmpl$31();
+        _el$.addEventListener("click", () => {
+          if (!no()) p.set(on2() ? "" : "orthogonal");
+        });
+        insert(_el$, createComponent(FileIcon, { name: "fit" }));
+        effect2(() => {
+          return {
+            e: on2() ? "true" : "false",
+            t: no() ? "true" : "false",
+            a: no() || (on2() ? "Least squares fit" : "Orthogonal fit")
+          };
+        }, ({ e, t, a }, _p$) => {
+          e !== _p$?.e && setAttribute(_el$, "aria-pressed", e);
+          t !== _p$?.t && setAttribute(_el$, "aria-disabled", t);
+          a !== _p$?.a && setAttribute(_el$, "data-tip", a);
+        });
+        return _el$;
+      }
+    });
+  }
+
   // src/app/Plot.tsx
   var Plot_exports = {};
   __export(Plot_exports, {
     Plot: () => Plot
   });
-  var _tmpl$31 = /* @__PURE__ */ template(`<div class=ch-plot><div class=ch-box>`);
+  var _tmpl$40 = /* @__PURE__ */ template(`<div class=ch-plot><div class=ch-box>`);
   var _tmpl$214 = /* @__PURE__ */ template(`<div class=ch-tip><b>`);
   var _tmpl$311 = /* @__PURE__ */ template(`<span><!><em>`);
   var _tmpl$410 = /* @__PURE__ */ template(`<i>`);
@@ -8846,7 +8892,7 @@
       setTip(seen4?.at(e.clientX - r.left, e.clientY - r.top) ?? null);
       flush();
     };
-    var _el$ = _tmpl$31();
+    var _el$ = _tmpl$40();
     var _el$2 = _el$.firstChild;
     _el$.addEventListener("pointerleave", () => {
       seen4?.at(-1, -1);
@@ -8936,7 +8982,7 @@
   }
 
   // src/app/Builder.tsx
-  var _tmpl$40 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$41 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$215 = /* @__PURE__ */ template(`<b>`);
   var _tmpl$312 = /* @__PURE__ */ template(`<span><button type=button class="cb-chip free"><b></b><span></span></button><span class="cb-chip held"><span></span><!><button type=button class=cb-off data-tip="Take off"></button></span><!><!>`);
   var _tmpl$411 = /* @__PURE__ */ template(`<button type=button class=cb-per aria-haspopup=menu>`);
@@ -8980,6 +9026,7 @@
     s.per,
     s.by,
     s.sort,
+    s.fit,
     s.where,
     s.course
   ]);
@@ -8992,7 +9039,7 @@
       });
       was = now6;
     });
-    var _el$ = _tmpl$40();
+    var _el$ = _tmpl$41();
     ref(() => {
       return (el) => {
         e = el;
@@ -9112,6 +9159,7 @@
         ...want2.per && { per: want2.per },
         ...want2.by && { by: want2.by },
         ...want2.sort && { sort: want2.sort },
+        ...want2.fit && { fit: want2.fit },
         where: want2.where,
         course: want2.course
       });
@@ -9728,7 +9776,7 @@
         return memo(() => {
           return !!words2(q.of).more;
         })() ? (() => {
-          var _el$3 = _tmpl$40();
+          var _el$3 = _tmpl$41();
           insert(_el$3, () => {
             return words2(q.of).more;
           });
@@ -10119,6 +10167,15 @@
     } }));
     _el$35.addEventListener("click", undo);
     insert(_el$35, createComponent(FileIcon, { name: "undo" }));
+    insert(_el$30, createComponent(FitSwitch, {
+      get its() {
+        return answer();
+      },
+      set: (fit2) => commit({
+        ...s(),
+        fit: fit2
+      })
+    }), _el$36);
     _el$36.addEventListener("click", () => {
       if (dots()) commit({
         ...s(),
@@ -10306,7 +10363,7 @@
     takeBack: () => takeBack,
     usedBefore: () => usedBefore
   });
-  var _tmpl$41 = /* @__PURE__ */ template(`<div class=fv-head><div class=fv-tabs role=tablist aria-label="Open files"></div><button type=button class="fv-btn fv-more"data-tip="All open files">`);
+  var _tmpl$50 = /* @__PURE__ */ template(`<div class=fv-head><div class=fv-tabs role=tablist aria-label="Open files"></div><button type=button class="fv-btn fv-more"data-tip="All open files">`);
   var _tmpl$216 = /* @__PURE__ */ template(`<div class=fv-tab role=tab><span><bdi></bdi></span><button type=button tabindex=-1><i class=ed-dot>`);
   var _tmpl$313 = /* @__PURE__ */ template(`<span class=fv-ic>`);
   var chartKey = (c) => "\0" + JSON.stringify([
@@ -10453,7 +10510,7 @@
       p.go(to);
       if (step2) row?.querySelector("[aria-selected=true]")?.focus();
     };
-    var _el$ = _tmpl$41();
+    var _el$ = _tmpl$50();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     ref(() => {
@@ -10572,7 +10629,7 @@
   };
 
   // src/app/ChartTab.tsx
-  var _tmpl$50 = /* @__PURE__ */ template(`<section class=ch><div class=ch-top><div><h2></h2><p><!><!></p></div><!><!><!></div><div class=ch-legend><!><!><!><!>`);
+  var _tmpl$51 = /* @__PURE__ */ template(`<section class=ch><div class=ch-top><div><h2></h2><p><!><!></p></div><!><!><!></div><div class=ch-legend><!><!><!><!>`);
   var _tmpl$217 = /* @__PURE__ */ template(`<button type=button class="fv-btn ch-dots"data-tip="Single readings"aria-label="Single readings">`);
   var _tmpl$314 = /* @__PURE__ */ template(`<span class=ch-many role=group>`);
   var _tmpl$412 = /* @__PURE__ */ template(`<span class=fv-turn role=group>`);
@@ -10594,7 +10651,7 @@
   };
   function Face(p) {
     const its3 = () => p.its, key4 = createMemo2(() => legend(its3())), side2 = untrack(() => p.side), face = createMemo2(() => large(side2.its()) ?? its3());
-    var _el$ = _tmpl$50();
+    var _el$ = _tmpl$51();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.firstChild;
@@ -10777,33 +10834,42 @@
     });
     return _el$;
   }
+  var refitted = (its3) => (its3.split?.tiles[0] ?? its3).scatter?.fit?.kind;
   function ChartTab(p) {
     const id = untrack(() => p.id), chart2 = untrack(() => p.chart), end2 = untrack(() => p.end), fresh3 = !chart2.what.chart, file = chart2.path.split("/").pop() ?? chart2.path;
     const [its3, setIts] = createSignal2(kept2.get(id) ?? {}), [building, setBuilding] = createSignal2(fresh3 || hasDraft(id)), side2 = many2(its3);
-    let open3 = true;
+    const what = createMemo2(() => ({
+      ...chart2.what,
+      ...refitted(its3()) !== void 0 && { fit: refitted(its3()) }
+    }));
+    let open3 = true, asking2 = 0;
     const show5 = (now6) => {
       if (now6.why) kept2.delete(id);
       else kept2.set(id, now6);
       setIts(now6);
       flush();
     };
-    onSettled(() => {
-      if (fresh3) return void 0;
+    const load5 = (now6) => {
+      const mine2 = ++asking2;
       void ask({
         type: "chart_open",
         path: chart2.path,
-        what: chart2.what,
+        what: now6,
         was: chart2.was,
         step: chart2.step,
         made: chart2.made
       }).then((got2) => {
-        if (!open3) return;
+        if (!open3 || mine2 !== asking2) return;
         show5(got2.why ? got2 : {
           ...got2,
           pick: untrack(its3).pick,
           dots: untrack(its3).dots
         });
       });
+    };
+    onSettled(() => {
+      if (fresh3) return void 0;
+      load5(untrack(what));
       return () => {
         open3 = false;
       };
@@ -10845,11 +10911,18 @@
             });
           },
           get acts() {
-            return createComponent(Show, {
-              get when() {
-                return its3().builder;
+            return [createComponent(FitSwitch, {
+              get its() {
+                return its3();
               },
-              get children() {
+              set: (fit2) => load5({
+                ...chart2.what,
+                fit: fit2 || "least squares"
+              })
+            }), memo(() => {
+              return memo(() => {
+                return !!its3().builder;
+              })() ? (() => {
                 var _el$29 = _tmpl$116();
                 _el$29.addEventListener("click", () => {
                   setBuilding(true);
@@ -10857,8 +10930,8 @@
                 });
                 insert(_el$29, createComponent(FileIcon, { name: "pen" }));
                 return _el$29;
-              }
-            });
+              })() : void 0;
+            })];
           }
         }) : (() => {
           var _el$26 = _tmpl$97();
@@ -10870,7 +10943,12 @@
         })();
       }) : createComponent(Builder, {
         id,
-        chart: chart2,
+        get chart() {
+          return {
+            ...chart2,
+            what: untrack(what)
+          };
+        },
         get its() {
           return untrack(its3);
         },
@@ -11029,7 +11107,7 @@
   var sign = (v) => v.replace("-", "−");
 
   // src/app/DataTable.tsx
-  var _tmpl$51 = /* @__PURE__ */ template(`<div><i>`);
+  var _tmpl$60 = /* @__PURE__ */ template(`<div><i>`);
   var _tmpl$218 = /* @__PURE__ */ template(`<span class=dt-no role=rowheader>`);
   var _tmpl$315 = /* @__PURE__ */ template(`<span class=dt-c role=cell>`);
   var _tmpl$413 = /* @__PURE__ */ template(`<span class=dt-bars aria-hidden=true>`);
@@ -11261,7 +11339,7 @@
         })() ? bars2().down : bars2().side;
       },
       children: (b) => (() => {
-        var _el$ = _tmpl$51();
+        var _el$ = _tmpl$60();
         var _el$2 = _el$.firstChild;
         _el$.addEventListener("pointercancel", () => {
           drag = null;
@@ -11692,12 +11770,12 @@
   });
 
   // src/shared/chat/Logo.tsx
-  var _tmpl$60 = /* @__PURE__ */ template(`<svg><g class=lg-turn><g transform="rotate(-45 12 12)"><path class=lg-a d="M22 7 H10 Q7 7 7 10 V17"></path><path class=lg-b d="M2 17 H14 Q17 17 17 14 V7"></path></g><path class=lg-slash pathLength=1 d="M14 4.5 10 19.5"></svg>`, 2);
+  var _tmpl$61 = /* @__PURE__ */ template(`<svg><g class=lg-turn><g transform="rotate(-45 12 12)"><path class=lg-a d="M22 7 H10 Q7 7 7 10 V17"></path><path class=lg-b d="M2 17 H14 Q17 17 17 14 V7"></path></g><path class=lg-slash pathLength=1 d="M14 4.5 10 19.5"></svg>`, 2);
   var _tmpl$219 = /* @__PURE__ */ template(`<svg><g class=lg-code><g transform="rotate(-45 12 12)"stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)"d="M22 7 H10 Q7 7 7 10 V17"></path><path transform="translate(2.1 2.1)"d="M2 17 H14 Q17 17 17 14 V7"></path></g><path d="M14 4.5 10 19.5"></svg>`, 2);
-  var LogoShapes = () => [_tmpl$60(), _tmpl$219()];
+  var LogoShapes = () => [_tmpl$61(), _tmpl$219()];
 
   // src/app/Copying.tsx
-  var _tmpl$61 = /* @__PURE__ */ template(`<svg class=cp-logo aria-hidden=true viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt>`);
+  var _tmpl$70 = /* @__PURE__ */ template(`<svg class=cp-logo aria-hidden=true viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt>`);
   var _tmpl$220 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b><!><!></b></span><button type=button class=fv-btn aria-label=Stop data-tip=Stop>`);
   var _tmpl$316 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><div class=cp-wait><b role=progressbar aria-label=Copied aria-valuemin=0 aria-valuemax=100>%</b><span>`);
   var [now4, setNow2] = createSignal2(null);
@@ -11712,7 +11790,7 @@
     return `${(done / by).toFixed(1)} of ${(size3 / by).toFixed(1)} ${unit} copied`;
   };
   var Turning = () => (() => {
-    var _el$ = _tmpl$61();
+    var _el$ = _tmpl$70();
     insert(_el$, createComponent(LogoShapes, {}));
     return _el$;
   })();
@@ -12210,7 +12288,7 @@
   });
 
   // src/shared/Struck.tsx
-  var _tmpl$70 = /* @__PURE__ */ template(`<del>`);
+  var _tmpl$71 = /* @__PURE__ */ template(`<del>`);
   var _tmpl$221 = /* @__PURE__ */ template(`<del class=sign>-`);
   var Struck = (p) => {
     const minus = () => /^-[\p{L}\p{N}]/u.test(p.text) ? 1 : 0;
@@ -12219,7 +12297,7 @@
         return !!minus();
       })() ? _tmpl$221() : void 0;
     }), (() => {
-      var _el$ = _tmpl$70();
+      var _el$ = _tmpl$71();
       insert(_el$, () => {
         return p.rest(minus());
       });
@@ -12292,7 +12370,7 @@
   }
 
   // src/app/FileText.tsx
-  var _tmpl$71 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$80 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$223 = /* @__PURE__ */ template(`<del class=cut role=img aria-label="spaces removed">`);
   var _tmpl$317 = /* @__PURE__ */ template(`<ins>`);
   var _tmpl$414 = /* @__PURE__ */ template(`<div><span class=fv-g><b></b><b></b><i class=fv-s></i></span><span class="fv-t edit-bits">
@@ -12383,7 +12461,7 @@
       return p.of;
     },
     children: ([text3, look2]) => look2 ? (() => {
-      var _el$ = _tmpl$71();
+      var _el$ = _tmpl$80();
       insert(_el$, text3);
       effect2(() => readShallow(look2), (_v$, _$p) => {
         className(_el$, _v$, _$p);
@@ -12480,7 +12558,7 @@
             return [0, ...p.breaks];
           },
           children: (a, n2) => (() => {
-            var _el$11 = _tmpl$71();
+            var _el$11 = _tmpl$80();
             insert(_el$11, () => {
               return text3(a, p.breaks[n2()] ?? Infinity);
             });
@@ -12705,7 +12783,7 @@
     mountRun: () => mountRun,
     runOpen: () => runOpen
   });
-  var _tmpl$80 = /* @__PURE__ */ template(`<button type=button role=checkbox>`);
+  var _tmpl$81 = /* @__PURE__ */ template(`<button type=button role=checkbox>`);
   var _tmpl$224 = /* @__PURE__ */ template(`<span class=fv-stats><!><!>`);
   var _tmpl$318 = /* @__PURE__ */ template(`<span class=stat-add>+`);
   var _tmpl$415 = /* @__PURE__ */ template(`<span class=stat-del>−`);
@@ -12848,7 +12926,7 @@
     return f.diff || !f.sizes.some(Boolean) ? "" : f.state === "new" ? size2(f.sizes[1] ?? 0) : f.state === "deleted" ? size2(f.sizes[0] ?? 0) : f.sizes.map(size2).join(" → ");
   }
   var Tick = (p) => (() => {
-    var _el$ = _tmpl$80();
+    var _el$ = _tmpl$81();
     _el$.addEventListener("click", () => p.press());
     insert(_el$, createComponent(FileIcon, { get name() {
       return p.is === "some" ? "some" : "tick";
@@ -13255,7 +13333,7 @@
   }
 
   // src/app/Files.tsx
-  var _tmpl$81 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
+  var _tmpl$90 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
   var _tmpl$225 = /* @__PURE__ */ template(`<button type=button><!><!>`);
   var _tmpl$319 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$416 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
@@ -13718,7 +13796,7 @@
   var nameOf4 = (path) => path.split(/[\\/]/).pop() || path;
   var folderOf2 = (path) => path.split(/[\\/]/).slice(0, -1).join("/") || (path.startsWith("/") ? "/" : "");
   var Stats2 = (p) => (() => {
-    var _el$ = _tmpl$81();
+    var _el$ = _tmpl$90();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     insert(_el$2, (() => {
@@ -14348,7 +14426,7 @@
   }
 
   // src/app/Terminal.tsx
-  var _tmpl$90 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$91 = /* @__PURE__ */ template(`<button type=button>`);
   var _tmpl$226 = /* @__PURE__ */ template(`<div class=tm-next role=listbox aria-label=Suggestions>`);
   var _tmpl$320 = /* @__PURE__ */ template(`<div role=option><span></span><i>`);
   var _tmpl$417 = /* @__PURE__ */ template(`<kbd>Tab`);
@@ -14603,7 +14681,7 @@
     else screen?.over(e.buttons ? null : e.clientY);
   }
   var Button2 = (p) => (() => {
-    var _el$ = _tmpl$90();
+    var _el$ = _tmpl$91();
     _el$.addEventListener("click", () => p.press());
     insert(_el$, createComponent(FileIcon, { get name() {
       return p.icon;
@@ -15053,7 +15131,7 @@
   }
 
   // src/app/Tree.tsx
-  var _tmpl$91 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
+  var _tmpl$100 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
   var _tmpl$227 = /* @__PURE__ */ template(`<div class=tree><label class=t-find><input type=text spellcheck=false autocomplete=off><!></label><div class=t-rows tabindex=-1><div role=tree><!><!></div><!><!>`);
   var _tmpl$321 = /* @__PURE__ */ template(`<small data-tip="mentat's own copy">`);
   var _tmpl$418 = /* @__PURE__ */ template(`<p>`);
@@ -15360,7 +15438,7 @@
       const f = near();
       return f && !p.roof && f.depth < DEEP && p.r.path.startsWith(f.path + "/") ? 15 + (f.depth + 1) * STEP2 : -9;
     };
-    var _el$ = _tmpl$91();
+    var _el$ = _tmpl$100();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$2.nextSibling;
@@ -15649,7 +15727,7 @@
   }
 
   // src/app/Left.tsx
-  var _tmpl$100 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
+  var _tmpl$101 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
   var _tmpl$228 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
   var _tmpl$322 = /* @__PURE__ */ template(`<b class=state><!><!>`);
   var _tmpl$419 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
@@ -15748,7 +15826,7 @@
   }
   var Act = (p) => {
     const off3 = () => Boolean(p.leaves && got().busy);
-    var _el$ = _tmpl$100();
+    var _el$ = _tmpl$101();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     _el$.addEventListener("click", () => act(p.act));
@@ -16213,7 +16291,7 @@
     split: () => split2,
     useVersions: () => useVersions
   });
-  var _tmpl$101 = /* @__PURE__ */ template(`<mark>`);
+  var _tmpl$110 = /* @__PURE__ */ template(`<mark>`);
   var _tmpl$229 = /* @__PURE__ */ template(`<div class=nw-vers id=dlRows role=listbox aria-label="All versions">`);
   var _tmpl$323 = /* @__PURE__ */ template(`<div class=dl-none>Nothing found`);
   var _tmpl$420 = /* @__PURE__ */ template(`<div class=nw-ver role=option><em></em><em></em><span>`);
@@ -16285,7 +16363,7 @@
       keyed: false,
       children: (part5, i) => memo(() => {
         return i % 2 ? (() => {
-          var _el$ = _tmpl$101();
+          var _el$ = _tmpl$110();
           insert(_el$, part5);
           return _el$;
         })() : part5();
@@ -16375,7 +16453,7 @@
   };
 
   // src/app/News.tsx
-  var _tmpl$110 = /* @__PURE__ */ template(`<code>`);
+  var _tmpl$111 = /* @__PURE__ */ template(`<code>`);
   var _tmpl$230 = /* @__PURE__ */ template(`<div class=nw-head><b></b><span class=nw-soft></span><button class="dl-ib nw-ib"data-tip=Close aria-label=Close>`);
   var _tmpl$324 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib"data-tip="Web page, for sharing"aria-label="Web page, for sharing">`);
   var _tmpl$421 = /* @__PURE__ */ template(`<button class="nw-go wide">Update`);
@@ -16434,7 +16512,7 @@
     keyed: false,
     children: (part5, i) => memo(() => {
       return i % 2 ? (() => {
-        var _el$ = _tmpl$110();
+        var _el$ = _tmpl$111();
         insert(_el$, part5);
         return _el$;
       })() : part5();
@@ -17268,7 +17346,7 @@
   }
 
   // src/app/Dialogs.tsx
-  var _tmpl$111 = /* @__PURE__ */ template(`<div class=dl-over>`);
+  var _tmpl$120 = /* @__PURE__ */ template(`<div class=dl-over>`);
   var root3 = document.createElement("div");
   var news2 = document.createElement("div");
   var [now5, setNow3] = createSignal2(null);
@@ -17346,7 +17424,7 @@
       },
       keyed: true,
       children: (d) => (() => {
-        var _el$ = _tmpl$111();
+        var _el$ = _tmpl$120();
         insert(_el$, () => {
           return d.draw();
         });
@@ -17552,7 +17630,7 @@
   __export(SignIn_exports, {
     SignIn: () => SignIn
   });
-  var _tmpl$120 = /* @__PURE__ */ template(`<span><bdi>`);
+  var _tmpl$121 = /* @__PURE__ */ template(`<span><bdi>`);
   var _tmpl$231 = /* @__PURE__ */ template(`<button type=button class=fv-btn>`);
   var _tmpl$325 = /* @__PURE__ */ template(`<input type=text spellcheck=false autocomplete=off>`);
   var _tmpl$422 = /* @__PURE__ */ template(`<section class=an-sign><div class=an-to><h2><bdi></bdi></h2><button type=button class=fv-btn aria-label="The query"data-tip="The query"></button></div><p class=an-facts><!><!><!><!></p><div class=an-query tabindex=0 role=group aria-label="The query"><!><!></div><div class=an-way></div><div class=an-way><button type=button class=yn aria-label=Cancel data-tip=Cancel></button><button type=button class="yn yes"><span class=yn-word>`);
@@ -17566,7 +17644,7 @@
   var LINE2 = 19;
   var SLIP2 = 300;
   var Fact = (p) => (() => {
-    var _el$ = _tmpl$120();
+    var _el$ = _tmpl$121();
     var _el$2 = _el$.firstChild;
     insert(_el$, createComponent(FileIcon, { get name() {
       return p.icon;
@@ -17860,7 +17938,7 @@
   }
 
   // src/app/Analysis.tsx
-  var _tmpl$121 = /* @__PURE__ */ template(`<span role=status aria-label=Running><b></b><span>`);
+  var _tmpl$129 = /* @__PURE__ */ template(`<span role=status aria-label=Running><b></b><span>`);
   var _tmpl$233 = /* @__PURE__ */ template(`<button type=button class="fv-btn an-run">`);
   var _tmpl$326 = /* @__PURE__ */ template(`<span class=an-ask><span></span><button type=button class=an-box><span>`);
   var _tmpl$423 = /* @__PURE__ */ template(`<label><span></span><input type=text spellcheck=false autocomplete=off>`);
@@ -17871,7 +17949,7 @@
   var _tmpl$915 = /* @__PURE__ */ template(`<button type=button class=ch-nav>`);
   var _tmpl$1014 = /* @__PURE__ */ template(`<div class=an><div class=an-charts><!><!><!><!><!><!><!></div><div class=an-foot><span class=an-from></span><!><!>`);
   var _tmpl$1114 = /* @__PURE__ */ template(`<div class=an-in>`);
-  var _tmpl$129 = /* @__PURE__ */ template(`<div class=an-says><h2> is missing</h2><p>It belongs in the folder of this analysis.`);
+  var _tmpl$1210 = /* @__PURE__ */ template(`<div class=an-says><h2> is missing</h2><p>It belongs in the folder of this analysis.`);
   var _tmpl$138 = /* @__PURE__ */ template(`<div class=an-says><h2> open <!>`);
   var _tmpl$147 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
   var _tmpl$156 = /* @__PURE__ */ template(`<div class=an-page>`);
@@ -17890,7 +17968,7 @@
       return () => clearInterval(each);
     });
     const big = () => p.of.now().far.big || (s() >= 10 ? `${Math.floor(s() / 60)}:${String(s() % 60).padStart(2, "0")}` : "");
-    var _el$ = _tmpl$121();
+    var _el$ = _tmpl$129();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     insert(_el$, createComponent(Turning, {}), _el$2);
@@ -18209,7 +18287,7 @@
         return holds2()?.missing;
       },
       children: (name) => (() => {
-        var _el$32 = _tmpl$129();
+        var _el$32 = _tmpl$1210();
         var _el$33 = _el$32.firstChild;
         var _el$34 = _el$33.firstChild;
         insert(_el$33, name, _el$34);
@@ -19139,7 +19217,7 @@
   ]) mount();
 
   // src/app/app.js
-  window.mentatApp = { Analysis: Analysis_exports, Builder: Builder_exports, ChartTab: ChartTab_exports, Copying: Copying_exports, DataTable: DataTable_exports, Dialogs: Dialogs_exports, Drop: Drop_exports, Editor: Editor_exports, FileText: FileText_exports, Files: Files_exports, Film: Film_exports, Filters: Filters_exports, GhBox: GhBox_exports, Left: Left_exports, Many: Many_exports, News: News_exports, Plot: Plot_exports, RunPage: RunPage_exports, SignIn: SignIn_exports, Tabs: Tabs_exports, Terminal: Terminal_exports, Tree: Tree_exports, Versions: Versions_exports, YesNo: YesNo_exports, dialogBoxes: dialogBoxes_exports, dialogIcons: dialogIcons_exports, dialogList: dialogList_exports, dialogNotices: dialogNotices_exports, fileicons: fileicons_exports, filetypes: filetypes_exports, leftProjects: leftProjects_exports, main: main_exports };
+  window.mentatApp = { Analysis: Analysis_exports, Builder: Builder_exports, ChartTab: ChartTab_exports, Copying: Copying_exports, DataTable: DataTable_exports, Dialogs: Dialogs_exports, Drop: Drop_exports, Editor: Editor_exports, FileText: FileText_exports, Files: Files_exports, Film: Film_exports, Filters: Filters_exports, FitSwitch: FitSwitch_exports, GhBox: GhBox_exports, Left: Left_exports, Many: Many_exports, News: News_exports, Plot: Plot_exports, RunPage: RunPage_exports, SignIn: SignIn_exports, Tabs: Tabs_exports, Terminal: Terminal_exports, Tree: Tree_exports, Versions: Versions_exports, YesNo: YesNo_exports, dialogBoxes: dialogBoxes_exports, dialogIcons: dialogIcons_exports, dialogList: dialogList_exports, dialogNotices: dialogNotices_exports, fileicons: fileicons_exports, filetypes: filetypes_exports, leftProjects: leftProjects_exports, main: main_exports };
 })();
 /*! The file icons come from Seti UI (https://github.com/jesseweed/seti-ui), the ones VS Code shows. MIT License.
 Copyright (c) 2014 Jesse Weed

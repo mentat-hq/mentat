@@ -10,12 +10,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import facts
-from .erg import chart, control, data, dots, duck, plot, spec, stats
+from .erg import chart, control, data, dots, duck, fit, plot, spec, stats
 
 DRAWS = {"compare", "line", "control", "histogram", "bar", "scatter"}  # the kinds that the page can paint (ui/src/chart)
 WHOLE = 256_000_000  # bytes of a file that is compared by what is in it: a copy, or git, gives the same data a new time
 SECONDS = {"hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30.4 * 86400, "quarter": 91.3 * 86400}
-BUILDS = {"chart", "y", "x", "group", "where", "per", "split", "by", "sort"}  # all that the Chart Builder can say of a chart. It would lose the rest, such as phases
+BUILDS = {"chart", "y", "x", "group", "where", "per", "split", "by", "sort", "fit"}  # all that the Chart Builder can say of a chart. It would lose the rest, such as phases
 ONE = threading.Lock()  # one at a time: each may take gigabytes
 
 
@@ -122,7 +122,8 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
     if what["chart"] == "scatter":
         across = found.plot["across"] if found.plot["along"] == "number" else found.plot["ends"]
         single = dots.of(what, table, across, found.plot["marks"], found.plot["names"], lambda sql: duck.query(sql, table.files, stopped=stopped), most=(held or {}).get("dots", dots.MOST))
-        return said | {"scatter": {k: v for k, v in found.plot.items() if k != "squares"} | {"across": across, "dots": single}}
+        its = _lines(found, across)
+        return (_fitted(said, found, its["fit"]) if its else said) | {"scatter": {k: v for k, v in found.plot.items() if k != "squares"} | {"across": across, "dots": single} | its}
     if "bars" in found.plot:
         return said | {"bars": found.plot}
     if "lines" in found.plot:  # also bars, if there are many along a time or a number
@@ -134,6 +135,32 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
     if per != "" and (course := _course(what, table, found.plot, home, stopped, per or what.get("per"), held)):
         said["line"] = course | _single(what, table, found.plot, course, stopped, (held or {}).get("dots", dots.MOST))
     return said
+
+
+def _lines(found: chart.Answer, across: list[float]) -> dict:
+    """The lines of a scatter plot of two numbers, which fit they are, and why there is no switch to the other one."""
+    if not any("p" in r for r in found.rows):  # along a time, or filtered by y itself
+        return {}
+    kind = "orthogonal" if found.what == "orthogonal" else "least squares"
+    made = fit.lines(found.rows, found.plot["names"] if found.plot["group"] else [], across, found.plot["marks"], kind)
+    no = "No clear relation to fit" if not any(map(fit.clear, found.rows)) else "Needs both on one scale" if fit.apart(found.rows) else ""
+    return {"fit": {"kind": kind, "name": fit.NAMES[kind] if made else f"{kind}: no clear direction" if kind == "orthogonal" and not no else "", "lines": made, "no": no}}
+
+
+def _fitted(said: dict, found: chart.Answer, its: dict) -> dict:
+    """The line over the plot names the fit. Of least squares alone it says r\u00b2, which is that fit's own number."""
+    inside, name = dict(said["inside"]), its["name"]
+    if its["kind"] == "orthogonal":
+        inside |= {"why": "An orthogonal line takes the errors of both columns as equal."} if name else {}
+        said = said | {"about": " ".join([*found.said, *(["Dashed: equal."] if its["lines"] else [])])}
+    if found.plot["group"]:
+        inside["test"] = name
+    elif its["kind"] == "orthogonal" and name:
+        inside |= {"key": name, "sure": False}
+    elif inside["key"]:
+        r = next(r["r"] for r in found.rows if "r" in r)
+        inside["key"] = f"{name + ' \u00b7 ' if name else ''}r\u00b2 = {r * r:.2f}, {inside['key'].split(', ', 1)[1]}"
+    return said | {"inside": inside}
 
 
 def _inside(path: Path, what: dict, found: chart.Answer) -> dict:
