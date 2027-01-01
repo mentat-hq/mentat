@@ -48,7 +48,7 @@
   {"key": "Enter", "allowShift": true},
   {"wait": "!document.querySelector(\"#modePop.open\")", "timeout": 8000, "allowShift": true},
   {"assert": "document.activeElement.id === 'handsOffModeBtn'", "msg": "the popover closes back to its button", "allowShift": true},
-  {"wait": "!!document.querySelector(\"#autoModeBtn\")", "timeout": 8000, "allowShift": true},
+  {"wait": "s.mode === 'hands-off'", "timeout": 8000, "allowShift": true},
   {"js": "document.getElementById('autoModeBtn').click(); 1", "allowShift": true},
   {"wait": "document.querySelector(\"#autoModeBtn\").classList.contains('active')", "timeout": 8000, "allowShift": true},
   {"js": "document.getElementById('autoModeBtn').focus(); 1", "allowShift": true},
