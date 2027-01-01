@@ -13,7 +13,7 @@ one='' two='' skip=''
 for a in "$@"; do  # the command's two words. An option before them takes the next word, as gh reads it, unless it has a =
   if [ -n "$skip" ]; then skip=''; continue; fi
   case $a in
-    --*=*) ;;
+    ''|--*=*) ;;
     -?|--*) skip=1 ;;
     -*) ;;
     *) if [ -z "$one" ]; then one=$a; else two=$a; break; fi ;;

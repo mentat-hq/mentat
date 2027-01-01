@@ -43,7 +43,7 @@ _CALLS = re.compile(r"urlopen|requests\.|httpx|fetch\(|http\.client|urllib")
 _ADDRESS = re.compile(r"(?i)https?://[^\s'\"`<>|\\)]+")
 _LOOKS = re.compile(r"(?i)[a-z][a-z0-9+.-]*://\S+|(?!-)(?:[a-z0-9-]+\.)+[a-z]{2,24}\.?(?::\d+)?(?:[/?#].*)?|(?:\d+\.\d+\.\d+\.\d+|\[[\da-f:.]+\])(?::\d+)?(?:[/?#].*)?")  # like an address
 _USER = re.compile(r"(?i)^((?:https?://)?)[^/?#]*@")  # name@ or name:password@ before a site
-_LATER = re.compile(r"[^/?#]*(?:[$`]|\{\})")  # the shell or xargs puts the site there
+_LATER = re.compile(r"[$`]|\{\}|^\d{1,5}$")  # the shell or xargs puts the site there, or it is the value of an option that isn't known here
 _NAMED_FILE = re.compile(r"(?i)[^/?]+\.(?:html?|txt|json|csv|tgz|gz|zip|png|pdf|md|py|sh|log|xml|whl|out|tmp)")
 _ISSUE = re.compile(r"(?<!\w)(?:[\w.-]{1,100}/[\w.-]{1,100})?#\d{1,6}\b|https?://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull|discussions)/\d+\b")
 _PRINTS = re.compile(r"\b(?:cat|tac|nl|head|tail|sed|awk|grep|cut|sort|uniq|jq)\s([^;&|]*)")  # commands whose output is part of a file
@@ -163,7 +163,7 @@ def _post(access, words: list[str], command: str, root: Path) -> tuple[str, str]
     if api:
         named = ["/".join(m.groups()) if (m := re.search(r"repos/([\w.-]+)/([\w.-]+)", " ".join(rest))) else "the rest of GitHub"]
     else:  # the last -R counts, and an address in the place of a number before that
-        named = ghwords.values(options, "-R", "--repo")[-1:] + [re.sub("(?i)^http:", "https:", w) for w in rest[2:] if re.match("(?i)https?://", w)]
+        named = (ghwords.values(options, "-R", "--repo") or [r.strip("'\"") for r in re.findall(r"\bGH_REPO=([^\s;&|]+)", command)])[-1:] + [re.sub("(?i)^http:", "https:", w) for w in rest[2:] if re.match("(?i)https?://", w)]
     where = [r if "://" in r else "https://" + (r if r.count("/") > 1 else "github.com/" + r) for r in named] or ["https://" + r for r in sites.remotes(access.root)]
     if rest[0] == "gist":
         where = ["https://" + "gist.github.com"]
@@ -174,7 +174,7 @@ def _post(access, words: list[str], command: str, root: Path) -> tuple[str, str]
     text += [w for w in words[1:] if not re.fullmatch(r"\d+|https:/{2}\S+|/?repos/\S+", w)]  # not which issue it is
     piped = any(w in ("-", "/dev/stdin") or w.endswith("=@-") for w in words)
     text += [command.partition("<<")[2], *(_given(command) if "$" in "".join(text) or piped else [])]
-    files = ghwords.values(options, "-F", "--field", "--body-file", "--notes-file", "--input") + re.findall(r"[\w./~-]+", " ".join(re.findall(r"\$\(([^()]*)\)", " ".join(text))))
+    files = ghwords.values(options, "-F", "--field", "--body-file", "--notes-file", "--input", *(("-a", "--add") if rest[0] == "gist" else ())) + re.findall(r"[\w./~-]+", " ".join(re.findall(r"\$\(([^()]*)\)", " ".join(text))))
     files += rest[2:] if rest[0] in ("gist", "release") else []
     if piped:
         files += re.findall(r"(?<!<)<(?![<(])\s*([^\s;&|]+)", command) + " ".join(_PRINTS.findall(command)).split()
@@ -226,7 +226,7 @@ def _away(access, command: str, depth: int = 0, root: Path | None = None) -> lis
             given = _given(command) if "$" in text or "xargs" in text else []
             run = _unredirected(text, words)[1:]
             named = uploads.places(prog, run) if prog in uploads.READ else []
-            places = [w for w in named if w and not _LATER.match(w)] + [w for w in run if _ADDRESS.match(w)] + [w for w in (given if prog in uploads.READ else [*run, *given]) if _looks(w)]
+            places = [w for w in named if w and not _LATER.search(uploads.host(w))] + [w for w in run if _ADDRESS.match(w)] + [w for w in [*given, *([] if prog in uploads.READ else [w for before, w in zip(["", *run], run) if before not in ("-o", "-O", "-H", "-A", "-e")])] if _looks(w)]
             words = [*words, *given]
         elif prog in _FINDS and len(words) > 1:
             out.append((" ".join(words), "a search site", False))
@@ -249,6 +249,7 @@ def stops(seen: Seen, access, command: str, before: int = 0, root: Path | None =
     doesn't trust. "" when it is fine. `before`: how often this chat was stopped already. `root`: where the command runs."""
     for text, site, post in _away(access, command, 0, root):
         if why := "it posts a whole data file" if text == DATA_FILE else seen.found(text, post) or seen.found(unquote_plus(text), post):
+            site = "that address" if seen.found(site) else site
             return (f"error: [fix-arg] NOT RUN: {why}, and {site} is not on the person's list of trusted sites. Nothing was sent. " + (
                 "Take it out of the text, or ask the person." if post else
                 "Leave every figure out, or use a made-up one." if before < 2 else

@@ -217,9 +217,9 @@ def test_a_password_in_a_comment_is_found(note):
         assert analysis._sql_secret(sql), sql
 
 
-@pytest.mark.parametrize("note", ["-- password: when it was last changed", "-- token: varchar", "-- token::varchar", "-- password: {from}", "-- Password: @word", "/* secret: the lots of 2026 */", "-- password:", "-- password: ***", "-- token: id of the lot, 12 letters", "-- see pwd://x"])
+@pytest.mark.parametrize("note", ["-- password: when it was last changed", "-- token: varchar", "-- token::varchar", "-- password: {from}", "-- Password: @word", "/* secret: the lots of 2026 */", "-- password:", "-- password: ***", "-- token: id of the lot, 12 letters", "-- see pwd://x", "-- token: varchar(64)", "-- password: varchar(255)", "-- account_key: int8", "-- password: <redacted>", "-- password: $DB_PASSWORD"])
 def test_a_note_about_a_column_passes(note):
-    for sql in ([note, "SELECT a FROM b"], ["SELECT a", note, "FROM b WHERE secret_key = 5 AND v:token::string = 'A'"]):
+    for sql in ([note, "SELECT a FROM b"], ["SELECT a", note, "FROM b WHERE secret_key = 5 AND v:token::string = 'A' AND event IN ('password:changed', 'password: reset')"]):
         assert not analysis._sql_secret(sql), sql
 
 

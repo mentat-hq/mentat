@@ -16,12 +16,14 @@ def read(words: list[str]) -> tuple[list[str], list[tuple[str, str, int, int]]]:
     command, at, left = [], [], 0
     while left < len(words) and len(command) < 2 and words[left] != "--":  # until gh knows its command, an option takes the next word unless it is --help or has a =
         w = words[left]
-        if not w.startswith("-"):
+        if not w:  # gh passes over it here
+            pass
+        elif not w.startswith("-"):
             command.append("create" if command and w == "new" else w)
             at.append(left)
             if command[0] in _ONE_WORD:
                 break
-        elif "=" not in w and (len(w) == 2 or w.startswith("--")) and w not in ("-h", "--help", "--version"):
+        elif "=" not in w and (len(w) == 2 or w.startswith("--")) and w not in ("--help", "--version"):
             left += 1
         left += 1
     name = " ".join(command)

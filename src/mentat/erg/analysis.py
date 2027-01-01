@@ -37,6 +37,7 @@ _SQL_PLACE = re.compile(rf"(?i)(?:\{{[a-z][a-z0-9_]{{0,39}}\}}|@@?[A-Za-z_][A-Za
 _SQL_PART = re.compile(r"""(?s)/\*(?P<cbody>(?:(?!\*/).)*)(?:\*/|$)|(?P<line>(?:--|//)[^\n]*(?:\n[^\S\n]*(?:--|//)[^\n]*)*)|(?P<text>(?:(?<![A-Za-z0-9_])[NnEe])?'(?P<sbody>(?:[^']|'')*)(?:'|$)|\$\$(?P<dbody>(?:(?!\$\$).)*)(?:\$\$|$))|(?P<name>"(?P<qbody>(?:[^"]|"")*)(?:"|$)|\[(?P<bbody>(?:[^\]]|\]\])*)(?:\]|$))""")
 _SQL_LOGIN = r"(?:[\w-]*(?:password|passwd|passphrase)|pwd)"  # not every _SECRET: a column such as account_key or token is often compared with a text
 _SQL_EQ = re.compile(rf"(?i)(?:(?<![\w-]){_SQL_LOGIN}[\"'\]]?\s*=\s*'x'|'x'\s*=\s*(?:[\w.\[\]\"]*\.)?[\"'\[]?{_SQL_LOGIN}(?![\w-]))")
+_SQL_TYPE = re.compile(r"(?i)(?:n?(?:var)?char2?|n?text|(?:tiny|small|big)?int\d*|integer|string|(?:var)?binary|number|numeric|decimal|date|datetime2?|timestamp\w*|bool(?:ean)?|bit|float\d*|double|uuid)(?:\([\w, ]*\)?)?|\$\{?\w+\}?|<[^<>]*>")  # or a place to fill in
 _DEVICE = r"(?i:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)"
 STEPS_IN_ALL, SAID = 300, 700
 Shape = Callable[[object, str], None]
@@ -206,11 +207,11 @@ def _source(x: object, at: str) -> None:
 
 def _sql_secret(sql: list[str]) -> bool:
     """Whether a query holds a password or key in a comment, text, quoted name or URL, before SELECT/WITH, or as password = 'text'."""
-    def said(s: str) -> bool:
+    def said(s: str, text: bool = False) -> bool:
         """NAME: VALUE, which can also be a sentence about a column: `password: when it was changed`, `token: varchar`."""
         for name, value, more in _SQL_SAYS.findall(s):
             bare, login, alone = address._bare(value), re.fullmatch(_SQL_LOGIN, name, re.I), not more.strip(" \t.*")
-            if re.search(r"[^\W_]", bare) and not _SQL_PLACE.match(value) and (bare != value or login and alone or re.search(r"\d", bare) and (login or alone)):
+            if re.search(r"[^\W_]", bare) and not _SQL_PLACE.match(value) and not _SQL_TYPE.fullmatch(value) and (bare != value or not text and (login and alone or re.search(r"\d", bare) and (login or alone))):
                 return True
         return False
 
@@ -228,7 +229,7 @@ def _sql_secret(sql: list[str]) -> bool:
         body = re.sub(r"(?m)^[^\S\n]*(?:--|//)", "", m[0]) if kind == "line" else m[kind]
         if mark := {"sbody": "'", "qbody": '"', "bbody": "]"}.get(kind):
             body = body.replace(mark * 2, mark)
-        if paired(body) or said(body):
+        if paired(body) or said(body, kind in ("sbody", "dbody")):
             return True
         code.append(("'x'" if body else "''") if m["text"] is not None else m[0] if m["name"] is not None else " ")
     text = "".join([*code, whole[pos:]])

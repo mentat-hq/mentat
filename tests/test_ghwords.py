@@ -12,10 +12,19 @@ from mentat.guard import ghwords, typed
     ("pr -d 5 close", "pr close 5", [("-d", "")]), ("-R a/b issue -t x new -b y", "issue create", [("-R", "a/b"), ("-t", "x"), ("-b", "y")]), ("-Ra/b pr view -c 3", "pr view 3", [("-R", "a/b"), ("-c", "")]),
     ("pr create -dF=b.md --title=-f --draft=false", "pr create", [("-d", ""), ("-F", "b.md"), ("--title", "-f"), ("--draft", "false")]), ("pr review 5 --comment -b x", "pr review 5", [("--comment", ""), ("-b", "x")]),
     ("issue comment 5 --comment", "issue comment 5", [("--comment", "")]), ("--silent repos/a/b api -X DELETE", "api repos/a/b", [("--silent", ""), ("-X", "DELETE")]), ("issue create -- -t x", "issue create -t x", []),
-    ("issue -b view create", "issue create", [("-b", "view")]), ("", "", [])])
+    ("issue -b view create", "issue create", [("-b", "view")]), ("", "", []), ("-h view issue create", "issue create view", [("-h", "")])])
 def test_what_gh_reads(words, names, options):
     got, found = ghwords.read(words.split())
     assert (" ".join(got), [o[:2] for o in found]) == (names, options)
+
+
+def test_gh_passes_over_an_empty_word(tmp_path):
+    (tmp_path / "gh").write_text("#!/bin/sh\nexit 0\n")
+    (tmp_path / "gh").chmod(0o755)
+    for command in ('gh pr "" close -d', 'gh repo "" delete --yes', 'gh "" release "" delete v1', 'gh pr close 5 -c "" -d'):
+        words = [w.strip('"') for w in command.split()[1:]]
+        assert approvals.push_overwrites(command), command
+        assert subprocess.run([str(approvals._GUARD / "gh"), *words], env={"PATH": f"{tmp_path}:/usr/bin:/bin"}, capture_output=True).returncode == 77, command
 
 
 @pytest.mark.parametrize("command, asks", [("gh pr close 5 -cdone", False), ("gh pr close 5 -c -d", False), ("gh pr close 5 --comment --delete-branch", False), ("gh pr close 5 --delete-branch=false", False),

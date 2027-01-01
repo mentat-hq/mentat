@@ -230,7 +230,7 @@ _PUSH_OVERWRITES = [
 # Deleting a repository, a release or a branch on GitHub asks in every mode too (the person, Dec 24 2026). Not
 # `gh pr merge --delete-branch`: that is the clean-up after a merge.
 _GH_GONE = r"/?repos/(?:[^/\s]+/[^/\s?]+|\$[^/\s]+)(?:/releases/\d+|/git/refs/heads/\S+)?/?(?=\s|$)"
-_GH_OPT = r"(?:\s+-[^\s;]*(?:\s+[^-\s;][^\s;]*)?)*\s+"  # options may stand before each word: gh -R me/x repo delete, gh pr -d 5 close
+_GH_OPT = r"(?:\s+(?:-[^\s;]*(?:\s+(?!_\s)[^-\s;][^\s;]*)?|_(?=\s)))*\s+"  # options may stand before each word: gh -R me/x repo delete, gh pr -d 5 close. A _ is an empty word, which gh passes over
 _GITHUB_DELETES = [
     (re.compile(rf"\bgh{_GH_OPT}repo{_GH_OPT}delete(?=\s|$)"), "deletes a repository on GitHub"),
     (re.compile(rf"\bgh{_GH_OPT}release{_GH_OPT}delete(?=\s|$)"), "deletes a release on GitHub"),
@@ -246,7 +246,7 @@ def _deletes_branch(text: str) -> str:
     for part in re.split(r"[\n;]", text):
         words = part.split()
         for at in (i + 1 for i, w in enumerate(words) if w.rpartition("/")[2] == "gh"):
-            names, options = ghwords.read(words[at:])
+            names, options = ghwords.read(["" if w == "_" else w for w in words[at:]])
             if names[:2] == ["pr", "close"] and ghwords.on(options, "-d", "--delete-branch"):
                 return "deletes a branch on GitHub"
     return ""

@@ -26,11 +26,13 @@ READ = {"curl", "wget", "http", "https", "xh", "xhs"}  # the programs whose word
 _CURL_TAKES = "AbcCdDeEFhHKmoPQrtTuUwxXyYz"  # short options with a value
 _CURL_LONG = {"--" + x for x in (
     "abstract-unix-socket alt-svc aws-sigv4 cacert capath cert cert-type ciphers connect-timeout continue-at cookie cookie-jar create-file-mode crlfile curves delegation dns-interface "
-    "dns-ipv4-addr dns-ipv6-addr dns-servers doh-url dump-header egd-file engine etag-compare etag-save expect100-timeout ftp-account ftp-alternative-to-user ftp-method ftp-port ftp-ssl-ccc-mode "
-    "happy-eyeballs-timeout-ms header help hostpubmd5 hostpubsha256 hsts interface ipfs-gateway keepalive-time key key-type krb libcurl limit-rate local-port login-options mail-auth mail-from "
-    "mail-rcpt max-filesize max-redirs max-time netrc-file noproxy oauth2-bearer output output-dir parallel-max pass pinnedpubkey proto proto-default proto-redir pubkey quote random-file range "
-    "rate referer request request-target retry retry-delay retry-max-time sasl-authzid service-name speed-limit speed-time stderr telnet-option tftp-blksize time-cond tls-max tls13-ciphers "
-    "tlsauthtype tlspassword tlsuser trace trace-ascii trace-config unix-socket url user user-agent write-out").split()}
+    "dns-ipv4-addr dns-ipv6-addr dns-servers doh-url dump-header ech egd-file engine etag-compare etag-save expect100-timeout ftp-account ftp-alternative-to-user ftp-method ftp-port "
+    "ftp-ssl-ccc-mode happy-eyeballs-timeout-ms haproxy-clientip header help hostpubmd5 hostpubsha256 hsts interface ip-tos ipfs-gateway keepalive-cnt keepalive-time key key-type krb libcurl "
+    "limit-rate local-port login-options mail-auth mail-from mail-rcpt max-filesize max-redirs max-time netrc-file noproxy oauth2-bearer output output-dir parallel-max pass pinnedpubkey proto "
+    "proto-default proto-redir proxy-cacert proxy-capath proxy-cert proxy-cert-type proxy-ciphers proxy-crlfile proxy-header proxy-key proxy-key-type proxy-pass proxy-pinnedpubkey "
+    "proxy-service-name proxy-tls13-ciphers proxy-tlsauthtype proxy-tlspassword proxy-tlsuser proxy-user pubkey quote random-file range rate referer request request-target retry retry-delay "
+    "retry-max-time sasl-authzid service-name sigalgs signature-algorithms socks5-gssapi-service speed-limit speed-time stderr telnet-option tftp-blksize time-cond tls-max tls13-ciphers "
+    "tlsauthtype tlspassword tlsuser trace trace-ascii trace-config unix-socket url user user-agent vlan-priority write-out").split()}
 _CURL_SENDS = ("--variable", "--expand", "--dat", "--form", "--json", "--up", "--url-q")  # curl also takes the start of a long option
 _PROXIES = {"--proxy", "--proxy1.0", "--preproxy", "--socks4", "--socks4a", "--socks5", "--socks5-hostname"}  # what follows is an address too
 _CURL_ELSEWHERE = ("--proxy", "--preproxy", "--socks", "--resolve", "--connect-to", "--conf", "--next")
@@ -39,11 +41,12 @@ _WGET_TAKES = "OoaPUetTwQDARIXliB"
 _WGET_LONG = {"--" + x for x in (
     "accept accept-regex append-output backups base bind-address ca-certificate ca-directory certificate certificate-type ciphers compression connect-timeout crl-file cut-dirs default-page "
     "directory-prefix dns-timeout domains exclude-directories exclude-domains follow-tags ftp-password ftp-user header http-password http-user ignore-tags include-directories level limit-rate "
-    "load-cookies local-encoding method output-document output-file password pinnedpubkey prefer-family private-key private-key-type progress proxy-password proxy-user quota random-file "
+    "load-cookies local-encoding max-redirect method output-document output-file password pinnedpubkey prefer-family private-key private-key-type progress proxy-password proxy-user quota random-file "
     "read-timeout referer regex-type reject reject-regex rejected-log remote-encoding report-speed restrict-file-names retry-on-http-error save-cookies secure-protocol start-pos timeout tries "
     "use-askpass user user-agent wait waitretry warc-dedup warc-file warc-header warc-max-size warc-tempdir").split()}
 _WGET_SENDS = ("--post-data", "--post-file", "--body-data", "--body-file")
-_HTTPIE_TAKES = {"-a", "--auth", "-A", "--auth-type", "-o", "--output", "--proxy", "-p", "--print", "-s", "--style", "--session", "--session-read-only", "--timeout", "--verify", "--cert", "--cert-key", "--ssl", "--ciphers", "--max-redirects", "--pretty", "--format-options", "--raw", "--boundary", "--response-charset", "--response-mime", "--default-scheme"}
+_HTTPIE_TAKES = {"-a", "--auth", "-A", "--auth-type", "-o", "--output", "--proxy", "-p", "--print", "-s", "--style", "--session", "--session-read-only", "--max-headers", "--bearer", "--cert-key-pass", "--http-version", "--resolve", "--interface", "--history-print", "-P", "--timeout", "--verify", "--cert", "--cert-key", "--ssl", "--ciphers", "--max-redirects", "--pretty", "--format-options", "--raw", "--boundary", "--response-charset", "--response-mime", "--default-scheme"}
+_ITEM = re.compile(r"[\w-]+[:=@][^/?]*")  # to=ann@corp.example after the address
 _HTTPIE_ITEM = re.compile(r"[^=:@/]*(?::=|=@|=(?!=)|@)")
 
 
@@ -113,15 +116,15 @@ def _sends(prog: str, words: list[str], proxied: bool = False) -> str:
 
 def host(address: str) -> str:
     """The name of the site in an address of any spelling, without a user, port or path. One with a backslash keeps it: programs disagree on where that leads."""
-    if address[:5].lower() == "file:":
+    if address[:6].lower() == "file:/":
         return ""
     site = re.split("[/?#]", address[m.end():] if (m := _SCHEME.match(address)) else address, maxsplit=1)[0]
-    return re.sub(r":(?:\d*|\$\{?\w+\}?)$", "", site if "\\" in site else site.rpartition("@")[2]).lower()
+    return (site if "\\" in site else re.sub(r":[^:\]]*$", "", site.rpartition("@")[2])).lower()
 
 
 def local(address: str) -> bool:
-    """Whether an address stays on this computer. httpie takes :8000/path for it."""
-    return re.match(r"file:|:(?:\d|/(?!/)|$)", address, re.I) is not None or _LOCAL.fullmatch(host(address)) is not None
+    """Whether an address stays on this computer."""
+    return address[:6].lower() == "file:/" or _LOCAL.fullmatch(host(address)) is not None
 
 
 def places(prog: str, words: list[str]) -> list[str]:
@@ -130,7 +133,8 @@ def places(prog: str, words: list[str]) -> list[str]:
         return _options(words, _CURL_TAKES, _CURL_LONG, _CURL_SENDS, "", "x", _CURL_ELSEWHERE)[2]
     if prog == "wget":
         return _options(words, _WGET_TAKES, _WGET_LONG, _WGET_SENDS, "", "", _WGET_ELSEWHERE)[2]
-    return _httpie(words)[1][:1]
+    first, *rest = _httpie(words)[1] or [""]
+    return [first, *(w for w in rest if re.search("[./]", w) and not _ITEM.fullmatch(w))]  # an option that isn't known here can have taken the first one
 
 
 def _httpie(words: list[str]) -> tuple[str, list[str]]:
@@ -140,7 +144,8 @@ def _httpie(words: list[str]) -> tuple[str, list[str]]:
         if not skip and not w.startswith("-"):
             found.append(w)
         skip = not skip and w in _HTTPIE_TAKES
-    return (found.pop(0) if found and found[0].upper() in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS") else ""), found
+    method = found.pop(0) if len(found) > 1 and re.fullmatch("[A-Za-z]+", found[0]) else ""  # any word with letters only, when another one follows
+    return method, ["localhost" + w if re.match(r":(?:\d*(?:[/?#]|$))(?!//)", w) and not w.startswith("://") else w for w in found]
 
 
 def _read(prog: str, words: list[str]) -> tuple[bool, str]:
@@ -152,8 +157,7 @@ def _read(prog: str, words: list[str]) -> tuple[bool, str]:
         return body, "another computer" if elsewhere else _other(places)
     if prog in ("http", "https", "xh", "xhs"):
         method, found = _httpie(words)
-        url = "localhost" if found and re.match(r":(\d|/|$)", found[0]) else found[0] if found else ""
-        return method.upper() in ("POST", "PUT", "PATCH") or any(map(_HTTPIE_ITEM.match, found[1:])), "another computer" if any(w.startswith("--proxy") for w in words) else _other([url])
+        return method.upper() in ("POST", "PUT", "PATCH") or any(map(_HTTPIE_ITEM.match, found[1:])), "another computer" if any(w.startswith("--proxy") for w in words) else _other(found[:1])
     if prog in ("nc", "ncat", "netcat"):
         scans = any(re.fullmatch(r"-[a-zA-Z]*[zl][a-zA-Z]*", w) for w in words)  # looks for open ports, or listens
         return not scans, _other(_options(words, "wpsqixX", (), ("--exec",))[2][:1])
@@ -176,9 +180,11 @@ def _options(words, takes, long, sends, short_sends="", short_elsewhere="", else
                 other += "K" if name.startswith("--conf") else "x"
                 if name in _PROXIES:
                     places.append(value if eq else "".join(words[i:i + 1]))
-                # --proxy=x and --proxy-insecure take no next word
-                i += not eq and name != "--next" and i < len(words) and not words[i].startswith("-")
+                alone = name.startswith(("--proxy", "--socks", "--next")) and name not in _PROXIES and name not in long  # --proxy-insecure
+                i += not eq and not alone and i < len(words) and not words[i].startswith("-")
             elif name.startswith(sends):
+                if name == "--expand-url":
+                    places.append(value if eq else "".join(words[i:i + 1]))
                 body, i = True, i + (not eq and not name.startswith("--form-e"))  # --form-escape has no value
             elif name in long and not eq:
                 value, i = words[i] if i < len(words) else "", i + 1
