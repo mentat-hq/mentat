@@ -355,7 +355,7 @@
    "click": ".ch-pen"
   },
   {
-   "wait": "document.querySelector('.cb-kinds [aria-disabled=true]')",
+   "wait": "document.querySelector('.cb-kinds [aria-disabled=true]') && document.querySelector('.cb-col')",
    "timeout": 20000
   },
   {
@@ -381,7 +381,7 @@
    "click": ".ch-pen"
   },
   {
-   "wait": "document.querySelector('.cb-kinds [aria-disabled=true]')",
+   "wait": "document.querySelector('.cb-kinds [aria-disabled=true]') && document.querySelector('.cb-col')",
    "timeout": 20000
   },
   {
