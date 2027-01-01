@@ -3864,3 +3864,4 @@
 {"attempt": 2, "event": "pull_request", "pr": [1794], "result": "pass", "run": 53216672813, "sha": "8be149ecf9f0d97b4f6d197f0da8b82c9fd5064f", "ts": "2027-01-01T23:43:38Z", "workflow": "CI"}
 {"attempt": 1, "event": "pull_request", "pr": [1795], "result": "pass", "run": 53217938071, "sha": "6e57d764d5a68f00edd2ddfa31f1c1ce6de4f2d0", "ts": "2027-01-01T23:49:40Z", "workflow": "CI"}
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 53218082369, "sha": "bf86092f2102f372855d9c3dc17ae85095bebaed", "ts": "2027-01-01T23:49:41Z", "workflow": "CI"}
+{"attempt": 1, "error": "FAIL chart-builder (dark, 1440x900)", "event": "merge_group", "job": "uicheck (3)", "kind": "test-fail", "pr": [], "result": "fail", "run": 53218757403, "sha": "aee03fd6f2fcbe4eefb0c3838b2beb1099b88ca1", "sig": "test-fail:fail chart-builder (dark, N#)", "step": "UI self-test (uicheck shard 3/4)", "ts": "2027-01-01T23:56:38Z", "workflow": "CI"}
