@@ -23,7 +23,7 @@ _START = """import ctypes, os, struct, sys
 call, num = ctypes.CDLL(None, use_errno=True), ctypes.c_long
 def must(ok):
     if not ok:
-        sys.exit("mentat: the sandbox couldn't start: " + os.strerror(ctypes.get_errno()))
+        sys.exit("mentat: the sandbox couldn't start: " + os.strerror(ctypes.get_errno()) + ". The command did not run")
 must(not call.prctl(38, num(1), num(0), num(0), num(0)))
 if sys.argv[1] == "scope":
     rules = (ctypes.c_uint64 * 3)(0, 0, 1)

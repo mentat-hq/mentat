@@ -10,7 +10,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from . import allowed, blocked, llm, modes, rewind, runundo, settings, termnews
+from . import allowed, blocked, llm, modes, rewind, runundo, settings, sources, termnews
 
 # One name each (shown by /help, completed with Tab).
 COMMANDS = [
@@ -63,6 +63,8 @@ def _model(agent, conductor, name: str) -> str:
     have = llm.local_models()
     if not name:
         return f"model {agent.model} · installed: {', '.join(have) or 'none found'}"
+    if name not in have and name in sources.dropped():
+        return f"mentat no longer has {name}"
     if name not in have:
         return f"{name} isn't installed (mentat use {name} downloads it)"
     if conductor is not None:

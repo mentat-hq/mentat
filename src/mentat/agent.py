@@ -619,7 +619,7 @@ class TerminalUI:
 
     def secret_found(self, found: list[dict], more: int, text: str) -> None:
         """A commit or push did not run because of these (#373). Never the value itself."""
-        self.info(f"Secret found, git did not run: {text}")
+        self.info(f"Secret found, git did not run: {text}. Take it out of the file, and of any commit that has it, then try again")
 
     def progress(self, state: dict) -> None:
         pass
@@ -1511,7 +1511,7 @@ class Agent:
                 raise val if isinstance(val, (OSError, RuntimeError)) else RuntimeError(str(val))
             if kind == "end":
                 if not finished:
-                    raise ConnectionResetError("the engine closed the stream before the reply finished")
+                    raise ConnectionResetError("the model engine ended the reply before it was finished")
                 break
             chunk = val
             if chunk.get("error"):
@@ -2881,7 +2881,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
                              "unfinished": unfinished_edits(actions, _edit_root(agent))})
             except (OSError, RuntimeError) as e:
                 stopping.failed(agent)
-                ui.emit({"type": "error", "text": f"error talking to {llm.engine_name()}: {e}"})
+                ui.emit({"type": "error", "text": llm.trouble(e)})
     daemons.unregister()
     return 0
 

@@ -124,7 +124,7 @@ def test_a_git_that_hangs_is_ended_and_much_output_cut(host, tmp_path, monkeypat
     assert len(ask(host, "change", path="a.py")["diff"]) == webfiles.TEXT
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
     monkeypatch.setattr(webfiles, "PATIENCE", 0.1)
-    assert "too long" in ask(host, "changes")["why"]
+    assert "stopped it" in ask(host, "changes")["why"]
 
 
 @pytest.mark.parametrize("path", ["out", "dir/id_rsa", "../.ssh/id_rsa", "/etc/passwd", "~/.ssh/id_rsa", "pipe", "gone", "", "a\0b", ".", "loop"])

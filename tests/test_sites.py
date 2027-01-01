@@ -377,3 +377,9 @@ def test_why_there_is_no_sandbox(monkeypatch):
     assert "ask first" in sietch.missing()
     monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
     assert sietch.missing() == ""
+
+
+def test_only_a_person_who_typed_a_site_hears_how_one_looks():
+    with pytest.raises(ValueError, match="^it isn't a site's name$") as e:  # the model reads this one too
+        sites.check("0x7f000001")
+    assert sites.LIKE in sites.typed_why(e.value) and sites.typed_why(ValueError("it is too long")) == "it is too long"

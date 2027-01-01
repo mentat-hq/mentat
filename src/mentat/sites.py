@@ -35,12 +35,22 @@ _USUAL = {"http": 80, "https": 443, "ssh": 22, "git+ssh": 22, "git": 9418}
 _KEYS = ("100.100.100.200", "fd00:ec2::254", "fd00:ec2::23", "fd20:ce::254")  # a cloud computer gives out its keys there, and on link-local addresses
 _V4_IN_V6 = (b"\x00" * 12, b"\x00" * 8 + b"\xff\xff\x00\x00", b"\x00\x64\xff\x9b" + b"\x00" * 8)  # IPv4-compatible, translated, NAT64
 
+NO_ADDRESS, NO_SITE = "it has characters that no address has", "it isn't a site's name"
+LIKE = "A site looks like harbor.corp:8443 or github.com/owner/repo"
+NOT_SAVED = "it couldn't be saved: check that you may change ~/.config/mentat/access.json"
+
+
+
+def typed_why(e: Exception) -> str:
+    """Why not, for the person who typed the site. Never for the model: it isn't to try other spellings."""
+    return f"{e}. {LIKE}" if str(e) in (NO_ADDRESS, NO_SITE) else str(e)
+
 
 def read(text: str) -> tuple[str, int | None, list[str]]:
     """(host, port, the names after it) of a site or an address, also git's `git@host:owner/repo`. ValueError when it is none."""
     text = text.strip()
     if any(ord(c) < 33 and c != " " for c in text) or "\\" in text:
-        raise ValueError("it has characters that no address has")
+        raise ValueError(NO_ADDRESS)
     if ip := _ip(text):
         return str(ip), None, []
     if m := re.fullmatch(r"(?:[\w.-]+@)?([\w.-]+):(?!//)(?!-?\d+(?:/|$))(.+)", text):
@@ -52,14 +62,14 @@ def read(text: str) -> tuple[str, int | None, list[str]]:
             if port == 0:
                 raise ValueError
         except ValueError:
-            raise ValueError("it isn't a site's name") from None
+            raise ValueError(NO_SITE) from None
     host = host.lower().rstrip(".")
     names = [unquote(x) for x in path.split("/") if x]
     if host == "ssh.dev.azure.com" and names[:1] == ["v3"]:
         host, names = "dev.azure.com", names[1:]
     ip = _ip(host)
     if ".." in names or "." in names or not (_HOST.fullmatch(host) or ip):
-        raise ValueError("it isn't a site's name")
+        raise ValueError(NO_SITE)
     return str(ip) if ip else host, port, names
 
 
@@ -91,7 +101,7 @@ def check(text: str) -> str:
     if plain and (plain.is_link_local or str(plain) in _KEYS) or host == "metadata.google.internal":
         raise ValueError("a cloud computer gives out its keys there")
     if not ip and re.fullmatch(r"(?:(?:\d+|0x[\da-f]*)(?:\.|$))+", host):
-        raise ValueError("it isn't a site's name")
+        raise ValueError(NO_SITE)
     if _OPEN.fullmatch(host):
         raise ValueError(f"anyone can receive data at {host}, so it asks each time")
     if n := SHARED.get(host):
@@ -121,7 +131,7 @@ def allow(access, on: bool) -> None:
     with CHANGING:
         access._save({**access._load(), "trust_until": time.time() + _ALLOWED if on else 0.0})
     if bool(allowed(access)) != on:
-        raise ValueError("it couldn't be saved")
+        raise ValueError(NOT_SAVED)
 
 
 def _repo(names: list[str]) -> list[str]:
@@ -237,10 +247,10 @@ def on_card(ui, command: str) -> str:
 def status(access, own: list[str]) -> dict:
     """What Settings shows: both lists, and whether there is a sandbox."""
     from . import sietch
-    data = access._load()
+    data, why = access._load(), sietch.missing()
     mine, taken = _lists(data, str(access.root)) if str(access.root) in _by_project(data) else ([], own)
     return {"type": "sites", "project": [{"site": x, "remote": x in own} for x in dict.fromkeys([*taken, *mine])],
-            "every": [{"site": x, "remote": False} for x in _names(data.get("sites"))], "sandbox": sietch.missing(), "open": allowed(access)}
+            "every": [{"site": x, "remote": False} for x in _names(data.get("sites"))], "sandbox": why if len(why) <= 80 else why.partition(". ")[0], "open": allowed(access)}  # one line there
 
 
 def message(ui, access, msg: dict) -> None:
@@ -260,11 +270,11 @@ def message(ui, access, msg: dict) -> None:
                 raise ValueError("it is too long")
             change(access, name, msg["act"] == "add", not msg.get("every"), only=True, own=own)
         except Exception as e:
-            refused.append({"site": str(name)[:60], "why": str(e) if isinstance(e, ValueError) else "it couldn't be saved"})
+            refused.append({"site": str(name)[:60], "why": str(e) if isinstance(e, ValueError) else NOT_SAVED})
     try:
         ui.emit({**status(access, own), "refused": refused, "id": msg.get("id")})
     except Exception:
-        ui.emit({"type": "sites", "project": [], "every": [], "sandbox": "mentat can't tell", "open": 0, "refused": refused, "id": msg.get("id")})
+        ui.emit({"type": "sites", "project": [], "every": [], "sandbox": "mentat can't tell. Run: mentat doctor", "open": 0, "refused": refused, "id": msg.get("id")})
 
 
 def record(access) -> list[str]:
@@ -309,5 +319,5 @@ def change(access, text: str, add: bool, project: bool = True, only: bool = Fals
             every[root], remotes_of = lists[True], {**remotes_of, root: taken}
         access._save({**data, "sites": lists[False], "project_sites": every, "project_remotes": remotes_of})
     if (site in named(access)) < add:
-        raise ValueError("it couldn't be saved")
+        raise ValueError(NOT_SAVED)
     return site

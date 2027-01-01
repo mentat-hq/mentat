@@ -51,7 +51,7 @@ def home(tmp_path, monkeypatch):
     server.write_text(STUB)
     server.chmod(0o755)
     for name in ("gemma4-12b/gemma-4-12b-it-Q4_K_M.gguf", "gemma4-12b/mtp-gemma.gguf", "gemma4-12b/mmproj-F16.gguf",
-                 "qwen3.5-4b/n.gguf", "ornith-9b/mmproj-only.gguf"):
+                 "qwen3.5-4b/n.gguf", "qwen3.5-9b/mmproj-only.gguf"):
         f = tmp_path / "models" / name
         f.parent.mkdir(parents=True, exist_ok=True)
         f.touch()
@@ -158,7 +158,7 @@ def test_a_start_that_takes_too_long_says_so(home):
     with pytest.raises(RuntimeError, match=r"didn't start within 0\.2 seconds: it said nothing$"):
         engine.start(wait=0.2)
     server.write_text("#!/bin/sh\necho loading the model\nexec sleep 60\n")
-    with pytest.raises(RuntimeError, match="didn't start within 1 seconds: loading the model$"):
+    with pytest.raises(RuntimeError, match="didn't start within 1 seconds .its log: .*server.log.: loading the model$"):
         engine.start(wait=1)
 
 
@@ -272,6 +272,18 @@ def test_models_are_listed_unloaded_and_removed(home, monkeypatch, capsys):
     assert (home / "llama.cpp").is_dir()
 
 
+def test_files_of_a_dropped_model_can_only_be_deleted(home, monkeypatch, capsys):
+    folder = home.parent / "models" / "ornith-9b"
+    folder.mkdir()
+    (folder / "w.gguf").write_bytes(b"x")
+    (folder / "sha256.json").write_text('{"w.gguf": "1"}')
+    assert "ornith:9b" not in llm.local_models() and [m["name"] for m in engine.unused()] == ["ornith:9b"]
+    monkeypatch.setattr(cli.settings, "save", lambda changes: pytest.fail("mentat can't run it"))
+    assert cli.main(["use", "ornith:9b"]) == 1 and "no longer has ornith:9b" in capsys.readouterr().out
+    assert cli.main(["models"]) == 0 and "No longer used" in (said := capsys.readouterr().out) and "ornith:9b  0.0 GB" in said
+    assert cli.main(["engine", "remove", "ornith:9b"]) == 0 and not folder.exists() and engine.unused() == []
+
+
 def test_a_model_that_answers_stays_on_the_gpu(home, monkeypatch, capsys):
     """Another window's reply: the server says which of its slots work."""
     asked, gone, answer = [], [], []
@@ -326,7 +338,7 @@ def test_get_downloads_only_what_is_missing(home, monkeypatch, capsys):
     assert cli.main(["engine", "get", "gemma4:12b"]) == 1 and "checksum" in capsys.readouterr().out.lower()
     assert not vision.exists() and not list(home.parent.rglob("*.part"))
     monkeypatch.setattr(dockerhub, "manifest", lambda repo, r, tok: ({"layers": images[r]}, "sha256:other"))
-    with pytest.raises(RuntimeError, match="pinned"):
+    with pytest.raises(RuntimeError, match="not the copy"):
         engine.get("gemma4:12b")
     monkeypatch.setattr(offline, "is_on", lambda: True)
     for name in ("gemma4:12b", "no-such:1b", "../x"):

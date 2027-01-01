@@ -134,7 +134,7 @@ def test_a_message_sent_before_mentat_is_ready_goes_back_into_the_box(tmp_path, 
     def says(text, back):
         if code == 75:  # it stands beside the line about the download
             return {"type": "notice", "notice": "not-ready", "level": "warn" if back else "info", "text": text}
-        return {"type": "info", "gone": True, "text": f"mentat did not start: {text}"}
+        return {"type": "info", "gone": True, "text": f"mentat did not start: {text} " + ("Send it to start mentat again." if back else "Your next message starts it again.")}
     try:
         h.on_message({"type": "webview_ready"})
         until(lambda: says("Getting ready.", False) in page)
@@ -468,7 +468,7 @@ def test_an_update_becomes_the_new_version_unless_mentat_is_stopped(tmp_path, mo
         os.close(int(left.split()[0]))  # the lock and the sockets went with their objects
 
 
-@pytest.mark.parametrize("path, why", [(str(Path.home()), "home folder"), ("/no/such/folder", "isn't there")])
+@pytest.mark.parametrize("path, why", [(str(Path.home()), "home folder"), ("/no/such/folder", "can't be found")])
 def test_a_folder_that_cannot_be_a_project_says_why(host, store, path, why):
     assert why in answer(host, "project", {"type": "project_open", "path": path})["why"]
 
@@ -529,7 +529,7 @@ def test_after_a_no_or_a_folder_that_went_nothing_opens(host, tmp_path):
     host.projects.want([other])
     other.rmdir()
     host.projects.handle({"type": "project_leave", "say": "yes"})
-    assert host.folders == [tmp_path] and any("isn't there" in m.get("text", "") for m in host.page if m["type"] == "notice")
+    assert host.folders == [tmp_path] and any("can't be found" in m.get("text", "") for m in host.page if m["type"] == "notice")
 
 
 def test_a_page_that_does_not_answer_keeps_its_project_until_one_loads(host, tmp_path, monkeypatch):

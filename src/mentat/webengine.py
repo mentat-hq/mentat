@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, engine, llamacpp, release, sources, tui, updates
+from . import __version__, engine, llamacpp, release, settings, sources, tui, updates
 from .system import Runner
 from .webfiles import _which
 
@@ -95,7 +95,7 @@ class Engine:
             power(self.host, act)
         elif act == "get" and name in [n for n, entry in sources.catalog().items() if entry.get("docker")]:
             self.get(name)
-        elif act == "remove" and name in [x["name"] for x in engine.models()]:
+        elif act == "remove" and name in [x["name"] for x in engine.models() + engine.unused()]:
             try:
                 self.host.notice("engine", "info", engine.remove(name))
             except (OSError, RuntimeError, ValueError) as e:
@@ -105,9 +105,9 @@ class Engine:
     def models(self, m: dict) -> None:
         answer = {"type": "engine_models", "id": m.get("id")}
         try:
-            self.host.publish({**answer, "models": [{"name": x["name"], "size": _gb(x)} for x in engine.models()]})
+            self.host.publish({**answer, "models": [{"name": x["name"], "size": _gb(x)} for x in engine.models() + engine.unused()]})
         except (OSError, RuntimeError, ValueError) as e:
-            self.host.publish({**answer, "why": f"mentat can't list the models: {e}"})
+            self.host.publish({**answer, "why": f"mentat can't list the models: {e}. It looks for them in {engine.MODELS}"})
 
     def stats(self, event: dict) -> None:
         loaded = [{"name": x["name"], "size": _gb(x), "until": ""} for x in engine.models() if x["loaded"]]
@@ -120,6 +120,8 @@ class Engine:
         Without the internet until one is missing. A server that you started yourself has its own models."""
         if os.environ.get("MENTAT_LLAMACPP_API"):
             return
+        if line := settings.left_model():
+            self.host.notice("model left", "warn", line)  # an info line goes by itself, and this is said once
         from .cli import ensure_defaults
         said: list[dict] = []
         ensure_defaults(Runner(), check_only=True, emit=said.append)
@@ -293,7 +295,7 @@ class Engine:
                         self.work.pop(at, None)  # it may hang: nothing waits for it any longer
                     continue
                 _end(proc)
-                return "it said nothing for half an hour"
+                return "it got no further for half an hour, so mentat stopped it. Check your internet connection, then try again"
             if not (new := os.read(out.fileno(), 65536)):
                 return said
             said = (said + new.decode("utf-8", "replace"))[-4000:]
@@ -326,7 +328,7 @@ def _end(proc: subprocess.Popen) -> None:
 
 def _last(said: str) -> str:
     """The last line, without colours and mentat's [fail] mark."""
-    lines = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", said).replace("\r", "\n").strip().splitlines() or ["it gave no reason"]
+    lines = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", said).replace("\r", "\n").strip().splitlines() or ["it gave no reason. Try again"]
     return re.sub(r"^\s*\[fail\]\s*", "", lines[-1])[:300]
 
 

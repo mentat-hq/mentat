@@ -124,7 +124,7 @@ class Repo:
                 end()
             proc.wait()
         if late.is_set():
-            raise Nope("git takes too long in this project.")
+            raise Nope(f"git took longer than {PATIENCE} seconds in this project, so mentat stopped it. Try again in a moment.")
         return out if proc.returncode == 0 or len(out) > most else b""
 
     def new(self) -> list[str]:
@@ -173,8 +173,8 @@ def _read(file: Path, most: int, picture: int = 0) -> bytes:
                 raise Nope("That file just changed. Try again.")
             head = f.read(16)
             return head + f.read((picture if picture and _picture(head) else most) + 1 - len(head))
-    except OSError:
-        raise Nope("That file can't be read.") from None
+    except OSError as e:
+        raise Nope(f"That file can't be read ({e.strerror}). Check that it is still there and that you may open it.") from None
 
 
 def _picture(data: bytes) -> str:
@@ -410,8 +410,8 @@ class Files:
             at = at.resolve(strict=True) if at.is_absolute() else Path("/nope")
             with os.scandir(at) as rows:
                 names = [r.name for r in rows if _is_folder(r)]
-        except (OSError, ValueError, RuntimeError):
-            raise Nope("That folder can't be opened.") from None
+        except (OSError, ValueError, RuntimeError) as e:
+            raise Nope(f"That folder can't be opened ({getattr(e, 'strerror', None) or e}). Pick another one.") from None
         return {"path": str(at), "up": None if at == at.parent else str(at.parent),
                 "names": sorted(names, key=lambda n: (n.startswith("."), n.casefold()))[:MOST_FOLDERS]}
 
@@ -561,7 +561,7 @@ class Files:
         wanted = settings.load()["editor"]
         pick = next((e for e in found if e[0] == wanted), found[0] if found else None)
         if not pick:
-            raise Nope("mentat found no editor on this computer.")
+            raise Nope("mentat found no editor on this computer. Install one, then pick it in Settings: My editor.")
         _, label, exe, command = pick
         if file.suffix == ".code-workspace" and command is _goto:
             raise Nope(f"{label} would open the projects that this file names, so mentat doesn't open it there.")

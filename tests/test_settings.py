@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 from test_cli import AGENT, fake, proj, run  # noqa: F401  (fixtures)
 
-from mentat import access, agent, approvals, cli, settings
+from mentat import access, agent, approvals, cli, engine, hardware, settings
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
@@ -167,3 +167,22 @@ def test_a_command_mentat_runs_leaves_them_alone(home, monkeypatch, capsys):
     monkeypatch.setattr(cli, "download_model", lambda *a: pytest.fail("it must refuse before a download"))
     assert cli.main(["use", "b:1b"]) == 1 and "do it yourself" in capsys.readouterr().out
     assert "do it yourself" in _config("autoEdit", "on") and not settings.path().exists()
+
+
+def test_a_saved_model_that_mentat_dropped_gives_way_to_its_pick_and_is_said_once(home, monkeypatch):
+    monkeypatch.setattr(engine, "MODELS", home / "models")
+    monkeypatch.setattr(hardware, "detect", lambda: SimpleNamespace(model="gemma4:12b"))
+    monkeypatch.delenv("MENTAT_LLAMACPP_API")
+    settings.save({"model": "ornith:9b", "theme": "light"})
+    assert settings.load()["model"] == ""
+    monkeypatch.setenv("MENTAT_LLAMACPP_API", "http://127.0.0.1:1")  # their own server can have it
+    assert settings.load()["model"] == "ornith:9b" and settings.left_model() == ""
+    monkeypatch.delenv("MENTAT_LLAMACPP_API")
+    (home / "models/ornith-9b").mkdir(parents=True)
+    (home / "models/ornith-9b/w.gguf").write_bytes(b"x")
+    line = settings.left_model()
+    assert "no longer has ornith:9b" in line and "gemma4:12b" in line and line.endswith("mentat engine remove ornith:9b")
+    assert settings.left_model() == "" and json.loads(settings.path().read_text()) == {"theme": "light"}
+    settings.save({"model": "qwen3.5:4b"})
+    assert "no longer has ornith:9b" in _config("model", "ornith:9b")
+    assert settings.left_model() == "" and settings.load()["model"] == "qwen3.5:4b"

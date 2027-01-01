@@ -19,7 +19,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, trace, undostore, updates, windows
+from . import __version__, agent, banner, chatdates, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, ownfolders, plain, release, settings, sources, trace, undostore, updates, windows
 from .erg import duck
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect, detect_os
@@ -75,6 +75,10 @@ def cmd_models(args: argparse.Namespace) -> int:
         print("\nDownloaded:")
         for name in have:
             print(f"  {name}")
+    if old := engine.unused():
+        print("\nNo longer used, still on disk (to delete one: mentat engine remove NAME):")
+        for x in old:
+            print(f"  {x['name']}  {x['bytes'] / 1e9:.1f} GB")
     return 0
 
 
@@ -84,6 +88,9 @@ def cmd_use(args: argparse.Namespace) -> int:
     """Download a model if needed and save it as your model, for the terminal and the page."""
     r = Runner(dry_run=args.dry_run)
     model = args.model
+    if model in sources.dropped():
+        bad(f"mentat no longer has {model}. `mentat models` lists the ones it has")
+        return 1
     try:
         r.dry_run or settings.may_change()
     except ValueError as e:
@@ -139,7 +146,7 @@ def download_model(r: Runner, model: str) -> str | None:
 
 def mentat_defaults(m: Machine | None = None) -> set[str]:
     """mentat's own default for this machine: its tier's model.
-    Only it installs without asking (#437). Anything else (another tier's 30B model, a name typed
+    Only it installs without asking (#437). Anything else (another tier's bigger model, a name typed
     into Settings, a typo) asks first: a Download button on the page, `mentat use NAME` in a terminal."""
     m = m or detect()
     return {pick_tier(m.vram_gb).model}
@@ -604,6 +611,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             why = windows.wsl_probe()
             problems += bool(why)
             (bad if why else ok)("WSL internet access (github.com, model registry)" + (f": {why}" if why else ""))
+            if why.startswith(windows.NO_PROBE):
+                print(f"  Does Linux open with this? wsl -d {windows.DISTRO}")
+            elif why:
+                print(windows.NET_HINTS)
         options = "".join(f" --{name}" for name in ("speed", "fix") if getattr(args, name))
         if args.database is not None:
             options += " --database" + (f" {shlex.quote(args.database)}" if args.database else "")
@@ -646,6 +657,8 @@ def _warn_stale_daemons(*, write_stamp: bool) -> None:
 def _models_after_update(r: Runner) -> None:
     """A release can change the default models, the engine or what the sandbox needs. A failure here doesn't fail the update."""
     _sandbox(r, asked=False)
+    if sys.stdout.isatty() and not r.dry_run and (moved := settings.left_model()):  # else the next chat or the page says it
+        warn(moved)
     if ensure_defaults(r, quiet=True) == 0 and sys.stdin.isatty() and ollama_removal.offered():
         remove_ollama(r, offer=True)
 
@@ -670,7 +683,8 @@ def _install_release(r: Runner, version: str, sha256: str, back: bool) -> int:
         bad(f"mentat {version} was not installed completely: {e}")
         return 1
     except (RuntimeError, OSError) as e:
-        bad(f"Stopped: {e}\n  mentat {__version__} stays. Run this again; if it stops again, report it: https://github.com/mentat-hq/mentat/issues")
+        # In one line: an error on the page shows only the last one
+        bad(f"Stopped: {str(e).rstrip('.')}. mentat {__version__} stays. Try again; if it stops again, report it: {release.ISSUES}")
         return 1
     try:
         done = release.settle(was or __version__)
@@ -774,7 +788,9 @@ def cmd_update(args: argparse.Namespace) -> int:
             try:
                 version, sha256 = (version, release.published(version, sha256)) if args.back else release.newest()
             except RuntimeError as e:
-                bad(f"{e}. Nothing was changed; try again later.")
+                then = ("Check your internet connection, and HTTPS_PROXY if you need a proxy, then try again" if str(e).startswith("could not reach")
+                        else f"Try again later. If it stays, report it: {release.ISSUES}")
+                bad(f"{e}. Nothing was changed. {then}")
                 return 1
             newest = not args.back and not release.newer(version, __version__)
         if newest:
@@ -864,7 +880,7 @@ def _open_page(folders: list[Path]) -> bool:
     from . import start, starter, web, webprojects
     wsl = detect_os() == "wsl"
     if not wsl and not starter.has_screen(starter.screen()):
-        bad("There is no screen for a window here")
+        bad("There is no screen for a window here. `mentat web --no-open` prints the page's address instead, and `mentat` chats in this terminal")
         return False
     if not starter.start():
         bad("mentat's page doesn't start. This says why: mentat web")
@@ -990,6 +1006,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
         if intro:
             intro.done()
         if chat:
+            if moved := settings.left_model():  # why it asks for another model than yesterday
+                warn(moved)
             bad(why)
             return 1
         waits = _waits_for()  # the page says it, beside its line about the download
@@ -1015,13 +1033,15 @@ def cmd_agent(args: argparse.Namespace) -> int:
         _start_mode(a, args)
         return agent.json_repl(a, orchestrator=_conductor(args, root, model, ui, plan, profile, sfile) if args.orchestrator else None)
     args.task = (args.task or "").strip() or None
-    boxed = _has_box(args)
+    boxed, moved = _has_box(args), settings.left_model()
     if boxed:
         from .termchat import UI
     ui = (UI if boxed else agent.TerminalUI)(allow=allow, auto_edit=args.auto_edit)
     ui.other_agents, ui.saved_allow = args.other_agents, args.allow is None
     if args.orchestrator and not boxed:
         intro.done()
+        if moved:
+            _to_stderr(moved)
         orch = _conductor(args, root, model, ui, plan, profile, sfile)
         # The mode sits on the ui, which each worker shares.
         _start_mode(SimpleNamespace(plan=orch.plan_only, ws=SimpleNamespace(ui=ui), set_plan=lambda on: setattr(orch, "plan_only", on)), args)
@@ -1050,6 +1070,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
     finally:
         intro.done()
     said: list[str] = []    # the box clears the screen first
+    if moved:
+        (said.append if boxed else _to_stderr)(moved)
     _start_mode(a, args, said.append if boxed else _to_stderr)
     if why := _cannot_resume(a, name, last, bool(args.task)):
         bad(why)
@@ -1220,7 +1242,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     if not confirm("Remove mentat from this computer: the program, its engine, its icon and its start with the computer?", args.yes):
         return 1
     share, wsl = engine.DIR.parent, detect_os() == "wsl"
-    models = [m["name"] for m in engine.models() if engine.files(m["name"])]
+    models = [m["name"] for m in engine.models() + engine.unused() if engine.files(m["name"])]
     chats = [p for name in CHATS if (p := share / name).exists()]
     if not args.yes and not r.dry_run:  # with --yes only what a flag names
         args.models = args.models or bool(models) and _yes(f"Delete the {len(models)} downloaded models too?")
@@ -1590,7 +1612,7 @@ def cmd_sietch(args) -> int:
                 return 0
             site = sites.change(acc, args.site, args.what == "add", not args.every)
         except ValueError as e:
-            bad(f"{args.site or 'trust'}: {e}")
+            bad(f"{args.site or 'trust'}: {sites.typed_why(e)}")
             return 1
         ok(f"{site} {'added' if args.what == 'add' else 'removed'}")
         return 0

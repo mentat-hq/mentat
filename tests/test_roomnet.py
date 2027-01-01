@@ -242,7 +242,7 @@ def test_once_closed_the_network_does_not_open_by_itself(chat, monkeypatch):
     sietch.ROOM.end()
     monkeypatch.setattr(sietch.ROOM, "_open", lambda: (_ for _ in ()).throw(OSError("gone")))
     try:
-        assert "declined" in run("true") and asked and sietch.missing() == "It stopped: commands ask first"
+        assert "declined" in run("true") and asked and sietch.missing().startswith("It stopped: commands ask first")
     finally:
         sietch.ROOM.failed = sietch.ROOM.closed = False
 

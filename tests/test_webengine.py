@@ -34,6 +34,7 @@ def mentat(tmp_path, monkeypatch):
     (home / "mentat").chmod(0o755)
     monkeypatch.setattr(webengine, "sys", SimpleNamespace(executable=str(home / "mentat")))
     monkeypatch.setattr(engine, "models", lambda: MODELS)
+    monkeypatch.setattr(engine, "unused", lambda: [])
 
     def says(text, code=0):
         (home / "say").write_text(json.dumps([text, code]))
@@ -63,6 +64,20 @@ def test_the_models_and_the_engine(host, monkeypatch):  # noqa: F811
         host.on_message({"type": "engine", "act": act, "name": name})
     answer(host, "engine_models", {"type": "engine_models"})
     assert asked == [("unload",), ("start",), ("remove", "qwen3.5:4b")]
+
+
+def test_a_dropped_model_is_said_and_its_files_can_go(host, monkeypatch):  # noqa: F811
+    monkeypatch.delenv("MENTAT_LLAMACPP_API", raising=False)
+    monkeypatch.setattr(engine, "unused", lambda: [{"name": "ornith:9b", "bytes": 5.6e9}])
+    monkeypatch.setattr(settings, "left_model", lambda: "mentat no longer has ornith:9b")
+    gone = []
+    monkeypatch.setattr(engine, "remove", lambda name: gone.append(name) or f"removed {name}")
+    host.engine.look_after()
+    left = notices(host, "model left")[-1]
+    assert left["text"] == "mentat no longer has ornith:9b" and left["level"] == "warn"  # it stays until closed
+    assert answer(host, "engine_models", {"type": "engine_models"})["models"][-1] == {"name": "ornith:9b", "size": "5.6 GB"}
+    answer(host, "engine_models", {"type": "engine", "act": "remove", "name": "ornith:9b"})
+    assert gone == ["ornith:9b"]
 
 
 def test_an_engine_that_refuses_says_why(host, monkeypatch):  # noqa: F811

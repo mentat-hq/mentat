@@ -178,7 +178,8 @@ def start(wait: float = 20) -> str:
             elif not fixed and not _free(port):  # another one took the port in that moment
                 continue
             tail = (DIR / "server.log").read_text(errors="replace").strip().splitlines()[-3:]
-            raise RuntimeError(f"llama.cpp didn't start{f' within {wait:g} seconds' if slow else ''}: "
+            log = f" (its log: {DIR / 'server.log'})" if tail else ""
+            raise RuntimeError(f"llama.cpp didn't start{f' within {wait:g} seconds' if slow else ''}{log}: "
                                + (" / ".join(tail) or ("it said nothing" if slow else f"exit code {proc.returncode}")))
         raise RuntimeError(f"other programs use every port from {PORTS[0]} to {PORTS[-1]}; close one of them, then try again")
 
@@ -304,7 +305,7 @@ def status() -> str:
     try:
         return "\n".join(lines + [f"  {m['name']}{'  (loaded)' if m['loaded'] else ''}" for m in llamacpp.models()])
     except (OSError, ValueError) as e:
-        return "\n".join([*lines, f"  can't list its models: {e}"])
+        return "\n".join([*lines, f"  can't list its models: {e}\n  If it stays that way, run `mentat engine stop`, then `mentat engine start`"])
 
 
 def models() -> list[dict]:
@@ -320,6 +321,13 @@ def models() -> list[dict]:
              "files": checksums(n)} for n in here] + [{"name": n, "bytes": 0, "loaded": served[n], "files": {}} for n in extra]
 
 
+def unused() -> list[dict]:
+    """What is still on disk of models that mentat no longer has: {"name", "bytes"}. Only remove() knows them."""
+    here = [m["name"] for m in models()]  # a server started by hand can still have one
+    return [{"name": n, "bytes": sum(f.stat().st_size for f in found.values())} for n in sources.dropped()
+            if (found := files(n)) and n not in here]
+
+
 def checksums(model: str) -> dict[str, str]:
     """File name to sha256, written by get() once a file was checked."""
     try:
@@ -330,7 +338,7 @@ def checksums(model: str) -> dict[str, str]:
 
 def complete(model: str) -> bool:
     """True when get() finished for this model and its files are still here. Needs no network."""
-    names = checksums(model)
+    names = checksums(model) if model not in sources.dropped() else {}
     return bool(names) and all((_folder(model) / n).exists() for n in names)
 
 
@@ -341,7 +349,7 @@ def _wanted(model: str) -> dict[str, tuple[str, dict]]:
         repo, _, pinned = dockerhub.parse_ref(ref)
         manifest, digest = dockerhub.manifest(repo, pinned, dockerhub.token(repo))
         if digest != pinned:
-            raise RuntimeError(f"{ref.split('@')[0]} is not the pinned copy")
+            raise RuntimeError(f"what Docker Hub sent for {ref.split('@')[0]} is not the copy that mentat was tested with, so nothing was downloaded. {dockerhub.LATER}")
         for layer in dockerhub.gguf_layers(manifest):
             # Only the last part of the name in the manifest: it must not choose another folder
             name = Path((layer.get("annotations") or {}).get("org.cncf.model.filepath") or "model.gguf").name
@@ -355,7 +363,7 @@ def get(model: str) -> str:
     """Download a model's missing files from Docker Hub, each checked against the pinned manifest. A running server
     is told about them."""
     if not (sources.catalog().get(model) or {}).get("docker"):
-        raise RuntimeError(f"mentat has no Docker Hub copy of {model}")
+        raise RuntimeError(f"mentat has no copy of {model} to download. `mentat models` lists those that it has")
     if offline.is_on():
         raise RuntimeError("downloads are off: run `mentat offline off` first")
     folder, new = _folder(model), []
@@ -370,8 +378,9 @@ def get(model: str) -> str:
             if not f.exists() or have.get(name) != sha:
                 new.append(name)
         need = sum(want[n][1]["size"] for n in new)
-        if shutil.disk_usage(folder).free < need + 2e9:
-            raise RuntimeError(f"not enough disk space: {model} needs {need / 1e9:.1f} GB and 2 GB to spare")
+        if (free := shutil.disk_usage(folder).free) < need + 2e9:
+            raise RuntimeError(f"not enough disk space: {model} needs {need / 1e9:.1f} GB and 2 GB to spare, and {free / 1e9:.1f} GB are free. Make room, for example with "
+                               "`mentat engine remove NAME`, or set MENTAT_MODELS_DIR to a folder on another disk")
         for name in new:
             repo, layer = want[name]
             print(f"  {name}")
@@ -436,8 +445,8 @@ def unload(model: str = "", force: bool = False) -> str:
 
 def remove(model: str) -> str:
     """Delete a model's own files (only names mentat knows, only .gguf files) and its folder when that leaves it empty."""
-    if model not in sources.catalog() or not files(model):
-        raise RuntimeError(f"no model {model} in {MODELS}")
+    if model not in [*sources.catalog(), *sources.dropped()] or not files(model):
+        raise RuntimeError(f"{model} isn't among the downloaded models in {MODELS}. `mentat engine models` lists them")
     unload(model)
     folder = files(model)["model"].parent
     size = sum(f.stat().st_size for f in folder.glob("*.gguf"))

@@ -174,7 +174,7 @@ def load_host_rules(path: Path | None = None, spell=str) -> dict[str, dict]:
                 old[k] = list(dict.fromkeys(old[k] + [" ".join(x.split()) for x in new[k] if x.strip()]))
         return out
     except (OSError, ValueError, TypeError, AttributeError, RecursionError) as e:
-        raise ValueError(f"{p} is damaged") from e
+        raise ValueError(f"{p} is damaged ({e})") from e
 
 
 def _update_host(alias: str, path: Path | None, fn, spell=str) -> None:
@@ -810,14 +810,15 @@ class SSHManager:
             if need == "hostkey_changed":
                 return (f"REFUSED: the host key of {host} has CHANGED since it was trusted. That can mean someone is "
                         f"in the middle of the connection, or the machine was reinstalled. Nothing ran. The person "
-                        f"must check and fix known_hosts themselves.")
+                        f"must ask whoever runs the host whether the new key is right. Only then they can take the old one out "
+                        f"of ~/.ssh/known_hosts or {self.known_hosts_path} themselves.")
             if need == "pubkey_denied":
                 return (f"FAILED on {host}: the key login was refused and the host offers no password login. "
                         f"Check User and IdentityFile in ~/.ssh/config.")
             if need == "hostkey":
                 lines, fps, addr = self.scan_host_key(host)
                 if not lines:
-                    return f"FAILED on {host}: unknown host key, and its key could not be read (is it up?)."
+                    return f"FAILED on {host}: unknown host key, and its key could not be read. Check that the host is up and that this computer reaches it, then try again."
                 ok = self._ask("hostkey", host, {"fingerprints": fps, "address": addr})
                 if ok is not True:
                     return f"NOT RUN: the person didn't trust the host key of {host}. Nothing ran."

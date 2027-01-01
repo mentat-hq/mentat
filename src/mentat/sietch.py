@@ -1804,20 +1804,28 @@ def gap() -> str:
     if why := missing():
         return why
     if scope.others():
-        kernel = os.uname().release
-        how = ("Switch on its Landlock protection" if tuple(map(int, re.findall(r"\d+", kernel)[:2])) >= (6, 12) else
-               "In Windows, run: wsl --update" if "microsoft" in kernel.lower() else
-               "Run: sudo apt install linux-generic-hwe-24.04" if _ubuntu_2404(kernel) else "Update its kernel or the system")
-        return f"A command could reach your screen or other programs. Sietch needs Linux 6.12 or later with Landlock for that, and this is {kernel.split('-')[0]}. {how}, then restart"
+        return f"A command could reach your screen or other programs. Sietch needs Linux 6.12 or later with Landlock for that, and this is {os.uname().release.split('-')[0]}. {_update()}"
     return failing()
+
+
+def _update() -> str:
+    """How this computer gets the Linux that Sietch needs."""
+    kernel = os.uname().release
+    how = ("Switch on Linux's Landlock protection" if tuple(map(int, re.findall(r"\d+", kernel)[:2])) >= (6, 12) else
+           "In Windows, run: wsl --update" if "microsoft" in kernel.lower() else
+           "Run: sudo apt install linux-generic-hwe-24.04" if _ubuntu_2404(kernel) else "Update its kernel or the system")
+    return f"{how}, then restart"
 
 
 def failing() -> str:
     """Why a command that was tried here got out of Sietch or didn't start. "": it held."""
     try:
-        return "" if _holds() else "Sietch doesn't hold on this computer: a test command read or changed something outside its folder"
+        if _holds():
+            return ""
+        from .release import SECURITY
+        return f"Sietch doesn't hold on this computer: a test command read or changed something outside its folder. Update mentat and the system. If it stays, report it in private: {SECURITY}"
     except (OSError, subprocess.SubprocessError):
-        return "Sietch didn't start a test command on this computer"
+        return "Sietch's test command didn't start or didn't finish on this computer. Try again. If it stays, restart the computer"
 
 
 def _ubuntu_2404(kernel: str) -> bool:
@@ -1854,7 +1862,7 @@ def stopped_working() -> bool:
 
 def stopped_why() -> str:
     """The same on the command's card."""
-    return f"the sandbox {OLD[0].lower() + OLD[1:]}" if scope.open_bus() else "mentat's sandbox stopped working"
+    return f"the sandbox {OLD[0].lower() + OLD[1:]}. {_update()}" if scope.open_bus() else "mentat's sandbox stopped working. To get it back, start mentat again"
 
 
 OLD = "Needs Linux 6.12 or later: saved passwords are in reach"
@@ -1869,13 +1877,14 @@ def missing() -> str:
     if not sys.platform.startswith("linux"):
         return "Needs Linux or WSL"
     if scope.open_bus():
-        return OLD
+        return f"{OLD}. {_update()}"
     if stopped_working():
-        return "It stopped: commands ask first"
+        return "It stopped: commands ask first. To get it back, start mentat again"
     if not shutil.which("bwrap"):
         return "To turn it on, run: mentat sietch on"
     return "Ubuntu blocks bubblewrap here. To allow it, run: mentat sietch on" if blocked() else "This system doesn't let bubblewrap start" + (
-        ", since it is a container. Use a virtual machine instead" if any(map(os.path.exists, ("/.dockerenv", "/run/.containerenv"))) else "")
+        ", since it is a container. Use a virtual machine instead" if any(map(os.path.exists, ("/.dockerenv", "/run/.containerenv"))) else
+        ". User namespaces may be off: ask whoever looks after this computer")
 
 
 def blocked() -> bool:
@@ -1997,7 +2006,7 @@ def network(ui, out: str, failed: bool) -> str:
     if failed and not lines and _NO_WAY.search(out):
         if "way" not in told:
             told.add("way")
-            ui.info("A program couldn't reach another computer: only web requests to trusted sites and package servers leave the sandbox.")
+            ui.info("A program couldn't reach another computer: only web requests to trusted sites and package servers leave the sandbox. For a host in your ~/.ssh/config, mentat has its own SSH: ask it to use that.")
         lines.append("\nnote: programs here reach other computers only through the proxy in HTTPS_PROXY, and only trusted sites and package servers. "
                      "This one doesn't use it: ssh, dig and databases on other computers don't work here. Tell the person if the task needs one.")
     return "".join(lines[:5]) if failed else ""

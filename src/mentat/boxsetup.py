@@ -37,7 +37,8 @@ def install(r: Runner, asked: bool = True, question: bool = True) -> str:
         quiet = password and not sys.stdin.isatty()
         commands = [] if offline.is_on() else _commands(quiet)
         if not commands:
-            return "Install the package bubblewrap to turn it on"
+            return "Install the package bubblewrap to turn it on. mentat can't do it here: " + (
+                "downloads are off (mentat offline off)" if offline.is_on() else "it only knows apt-get and dnf")
         if not asked and password and not quiet and mark.exists():
             return why
         try:
@@ -70,7 +71,7 @@ def _allow(r: Runner, question: bool) -> str:
     """Ask, then load Ubuntu's own AppArmor profile for bubblewrap, the one that newer releases bring. Only that file: its
     package has rules for some twenty other programs too. Taken back if the sandbox doesn't start with it."""
     if not (shutil.which("apt-get") and shutil.which("apparmor_parser")):
-        return "This system's AppArmor blocks bubblewrap"
+        return "This system's AppArmor blocks bubblewrap. Give bubblewrap a profile that allows user namespaces, then run: mentat sietch on"
     if offline.is_on():
         return "Ubuntu blocks bubblewrap here. Allowing it needs a download, and downloads are off (mentat offline off)"
     if not question or not sys.stdin.isatty():

@@ -88,7 +88,7 @@ class Chats:
             return rewind.RUNS
         ghost = "The ghost chat is over: this chat is saved.\n" if self.agent.incognito else ""
         if not self.open(hits[0]["id"]):
-            return ghost + "that chat could not be opened"
+            return ghost + chatswitch.LOST
         return f"{ghost}resumed: {hits[0]['title']} ({hits[0]['when']}){self._end()}\n"
 
     def holds(self) -> str:
