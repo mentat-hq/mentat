@@ -8,19 +8,17 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from .jsl import JslError, Script, key
-from .jslbase import MANY, QUIET, Found, mixes
+from .jslbase import MANY, QUIET, Found
 from .jslcharts import NO_CHART, Charts
 
 __all__ = ["JslError", "Found", "read", "stored"]
 
 
-def read(script: str, file: str = "", told: dict[str, str] | None = None, press: tuple = (), library: Mapping[str, str] | None = None, names: Mapping[str, object] | None = None) -> Found:
+def read(script: str, file: str = "", told: dict[str, str] | None = None, press: tuple = (), library: Mapping[str, str] | None = None, names: Mapping[str, object] | None = None, itself: str = "") -> Found:
     """`file` is the .jmp file that holds the script, whose table it then works on. `told`: what a person said of columns, number, category or time.
-    `library`: the scripts that it can include, by file name in small letters. `names`: what the variables hold that it finds. Raises JslError when the script can't be read at all."""
-    whole = Script(script)
-    if names and mixes(";\n".join('{} = "{}"'.format(name, str(value).replace('"', '\\!"')) for name, value in names.items()), whole.text):
-        names = None
-    return Charts(whole, file, told, library, names).go(press)
+    `library`: the scripts that it can include, by file name in small letters. `names`: what the variables hold that it finds. `itself`: its own file name.
+    Raises JslError when the script can't be read at all."""
+    return Charts(Script(script), file, told, library, names, itself).go(press)
 
 
 def stored(script: str, file: str, told: dict[str, str] | None = None, press: tuple = ()) -> tuple[str, Found]:

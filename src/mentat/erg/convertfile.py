@@ -154,7 +154,7 @@ def _read(start: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Qu
         out, said = convert_menu(start.name, texts, answers.shared, own=answers.own)
         there, new, left = {name.lower() for name in texts}, False, []
         wanted = [(b["file"], b.get("path", b["file"]), f"the button {b['name']} starts") for made in out.values() for b in made.found.menu if "file" in b]
-        wanted += [(file, path, f"{entry.partition(': ')[0]} includes") for entry, made in out.items() for path, file in made.found.includes.items()]
+        wanted += [(file, path, f"{next((t for t in texts if t.lower() == by), by)} includes") for made in out.values() for path, (file, by) in made.found.includes.items()]
         for file, said_path, by in wanted:
             if file.lower() in there or file.lower() in gone:
                 continue

@@ -55,8 +55,8 @@ class Found:
     hidden: bool = False  # a password was taken out of the script
     hidden_in: list[str] = field(default_factory=list)  # and out of these that it includes
     files: list[tuple[int, str]] = field(default_factory=list)  # the scripts that it includes, each with the lines before it
-    includes: dict[str, str] = field(default_factory=dict)  # by path as the script writes it, the file of each script that it includes, also if that isn't there
-    shared: dict[str, object] = field(default_factory=dict, repr=False)  # texts and numbers that a script started by a button finds in its variables. They can name who signs in, so they go nowhere else
+    includes: dict[str, tuple[str, str]] = field(default_factory=dict)  # by path as the script writes it: the file of a script that it includes, also if that isn't there, and the file that does
+    shared: dict[str, dict[str, object]] = field(default_factory=dict, repr=False)  # by file in small letters: texts and numbers that a script started by a button finds in its variables. They can name who signs in, so they go nowhere else
     letters: int = 0  # of the scripts that it includes
     understood: int = 0  # statements, of which `partly` have a line in left_out or open
     partly: int = 0
@@ -202,15 +202,19 @@ def _asks_nothing(option: Node) -> bool:
 
 def _button(box: Node) -> Node:
     """A button whose script stands in <<Set Function( Function( {this}, ... ) ) or <<Set Script( ... ), as if it stood behind its name."""
-    does = []
-    for p in box.parts:
-        held = p.parts[0] if p.kind == "send" and len(p.parts) == 1 and len(p.parts[0].parts) == 1 else p
-        if held.calls("setscript"):
-            p = held.parts[0]
-        elif held.calls("setfunction") and (f := held.parts[0]).calls("function") and len(f.parts) == 2 and f.parts[0].kind == "list" and len(f.parts[0].parts) < 2:
-            p = f.parts[1]
-        does.append(p)
-    return Node(box.kind, box.said, does, box.start, box.end, box.deep) if does != box.parts else box
+    for p in reversed(box.parts):  # the last one counts, and not what stands behind the name
+        held, does = p.parts[0] if p.kind == "send" and len(p.parts) == 1 else p, None
+        if held.calls("setscript") and len(held.parts) == 1:
+            does = held.parts[0]
+        elif held.calls("setfunction") and len(held.parts) == 1 and (f := held.parts[0]).calls("function") and len(f.parts) == 2 and f.parts[0].kind == "list" and len(f.parts[0].parts) < 2:
+            does = f.parts[1]
+        if does:
+            return Node(box.kind, box.said, [*box.parts[:1], *(o for o in box.parts[1:] if _asks_nothing(o)), does], box.start, box.end, box.deep)
+    return box
+
+
+def _here(script: Script) -> bool:
+    return any(s.calls("namesdefaulttohere") and [p.said for p in s.parts] != ["0"] for s in script.statements)
 
 
 def mixes(before: str, script: str) -> bool:
@@ -232,10 +236,13 @@ class Reader:
     charts: set[str] = set()  # names of charts and analyses
     file = ""
 
-    def __init__(self, script: Script, library: Mapping[str, str] | None = None, names: Mapping[str, object] | None = None):
-        """`library`: the scripts that this one can include, by file name in small letters. `names`: the variables that it finds."""
+    def __init__(self, script: Script, library: Mapping[str, str] | None = None, names: Mapping[str, object] | None = None, itself: str = ""):
+        """`library`: the scripts that this one can include, by file name in small letters. `names`: the variables that it finds. `itself`: its own file name."""
         self.script, self.found, self.names = script, Found(hidden=script.hidden), dict(names or {})
-        self.library, self.parts, self.within = library or {}, {}, []
+        self.library, self.parts, self.within = library or {}, {}, [itself.lower()]
+        self.given = "".join('{} = "{}";\n'.format(name, str(value).replace('"', '\\!"')) for name, value in self.names.items())
+        if mixes(self.given, script.text):
+            self.given, self.names = "", {}
         self.folder: str | Folder = Folder("./")  # what Get Default Directory() gives
         self.inner = ""  # the title of the first window in the scripts that it includes
         self.touched: set[str] = set()  # variables that a button sets
@@ -261,7 +268,7 @@ class Reader:
         self.filed = False  # a choice starts another script
         self.starting: list[str] = []  # the scripts of that choice, until something comes after them that they can change
         self.pressing = False  # one of those is being read
-        self.later: list[tuple[list[Node], bool]] = []  # by window that doesn't wait, its buttons, and whether a pressed one opened it: nobody can press one before the script is through
+        self.later: list[tuple[list[Node], bool, list[str]]] = []  # by window that doesn't wait, its buttons, whether a pressed one opened it, and the scripts around it: nobody can press one before the script is through
         self.part, self.undo = False, []
         self.on: tuple[str, str] | None = None  # what the questions are about that come up now
         self.at = 0  # the line of the statement that is read
@@ -273,15 +280,27 @@ class Reader:
         for node in self._merged(self.script.statements):
             self.run(node)
         while self.later:
-            self._press(*self.later.pop(0))
+            *window, self.within = self.later.pop(0)
+            self._press(*window)
         self._finish()
         self.found.title = self.found.title or self.inner * bool(self.found.menu)
-        here = any(s.calls("namesdefaulttohere") and [p.said for p in s.parts] != ["0"] for s in self.script.statements)
-        for name, value in self.names.items():
-            if type(value) in (str, int, float) and name.lstrip(":") not in self.touched and (name.startswith("::") or not here):
-                self.found.shared |= {name: value} if name.startswith("::") else {name: value, f"::{name}": self.names.get(f"::{name}", value)}
-        self.found.shared = {name: value for name, value in self.found.shared.items() if type(value) in (str, int, float)}
+        for file in self.found.shared:  # one that another script of the menu sets depends on what was pressed before
+            self.touched |= {key(name) for name in re.findall(r"::\s*([^\W\d][\w ]*?)\s*(?:\|\||[-+*/])?=(?!=)", self.library.get(file, ""))}
+        for file, names in self.found.shared.items():
+            self.found.shared[file] = {name: value for name, value in names.items() if name.lstrip(":") not in self.touched}
         return self.found
+
+    def _start(self, name: str, button: Node) -> None:
+        """A choice of the menu that starts another script, with the variables as they are now."""
+        started = self._started(button)
+        alone, names = started.pop("alone", ""), {}
+        for n, value in self.names.items():
+            if n.startswith("::"):
+                names[n] = value
+            elif not alone and not _here(self.script):
+                names |= {n: value, f"::{n}": self.names.get(f"::{n}", value)}
+        self.found.shared.setdefault(started["file"].lower(), {n: value for n, value in names.items() if type(value) in (str, int, float)})
+        self.add(self.found.menu, {"name": name, **started})
 
     # ---- statements ----
     def run(self, node: Node) -> None:
@@ -803,7 +822,9 @@ class Reader:
                     self.filed = True
                     if file not in self.starting:
                         self.starting.append(file)
-                self.add(self.found.menu, {"name": " / ".join([*before, choice]), **(self._started(_starter(does)) if file else {"press": (*self.press, press)})})
+                    self._start(" / ".join([*before, choice]), _starter(does))
+                else:
+                    self.add(self.found.menu, {"name": " / ".join([*before, choice]), "press": (*self.press, press)})
         self.found.picked = True
         self._forget(node)
         self._runs(node, True)
@@ -820,35 +841,47 @@ class Reader:
             return False
         self.chosen |= {t.asked.name for t in ticks}
         if at := next((p[1] for p in self.press if isinstance(p, tuple) and p[0] == node.start), 0):
+            uses, sets = self._reach(_starter(parts[2 * at - 1]))[:2]
+            others = [t.asked.choices[t.number - 1] for t, does in zip(ticks, parts[1::2], strict=True) if does is not parts[2 * at - 1] and ((reach := self._reach(_starter(does)))[2] or reach[1] & uses - sets)]
+            if others:
+                self.leave(f"Other ticks can change the tables or what this one uses, and none of them is set here: {', '.join(others)}")
             self._do(parts[2 * at - 1])
         else:
             self._offer(node, [(t.asked.choices[t.number - 1], does, (node.start, i)) for i, (t, does) in enumerate(zip(ticks, parts[1::2], strict=True), 1)])
         return True
 
-    def _asked_by(self, one: Node) -> object:
-        """What the test of If( test, does ) looks at, if a menu can hang on it."""
+    def _asked_by(self, one: Node) -> tuple[object, object] | None:
+        """What the test of If( test, does ) looks at, if a menu can hang on it, and for which choice."""
         if not one.calls("if") or len(one.parts) != 2 or self._sets(one.parts[1]) & self._named(one.parts[0]):
             return None
         test = one.parts[0]
-        if self._tick(test):
-            return Tick
+        if tick := self._tick(test):
+            return Tick, (tick.asked.name, tick.number)
         if test.kind != "sign" or test.said != "==" or not _pure(test):
             return None
-        a = self._given(test.parts[0])
-        a = a.asked if isinstance(a, Pick) else a
-        return a if isinstance(a, In) and a.type == "choice" else None
+        a, b = (self._given(p) for p in test.parts)
+        number, a = isinstance(a, Pick), a.asked if isinstance(a, Pick) else a
+        if not isinstance(a, In) or a.type != "choice" or type(b) is not (int if number else str):
+            return None
+        return a, b if number or b not in a.choices else a.choices.index(b) + 1
 
     def _merged(self, statements: list[Node]) -> Iterator[Node]:
         """The statements, but If( c == 1, a ); If( c == 2, b ) as the one If( c == 1, a, c == 2, b ), where they start something."""
         i = 0
         while i < len(statements):
-            same, i = [statements[i]], i + 1
-            if (asked := self._asked_by(same[0])) is not None:
-                while i < len(statements) and self._asked_by(statements[i]) is asked:
+            first, i = statements[i], i + 1
+            same, by = [first], {}
+            if asked := self._asked_by(first):
+                by[asked[1]] = [*first.parts]
+                while i < len(statements) and (other := self._asked_by(statements[i])) and other[0] is asked[0]:
+                    test, does = statements[i].parts
+                    if had := by.get(other[1]):  # both run
+                        had[1] = Node("block", "", [*(had[1].parts if had[1].kind == "block" else had[1:]), does], had[1].start, does.end)
+                    by.setdefault(other[1], [test, does])
                     same.append(statements[i])
                     i += 1
-            if len(same) > 1 and any(self._reach(_starter(one.parts[1]))[3] for one in same):
-                same = [Node("call", "If", [p for one in same for p in one.parts], same[0].start, same[-1].end)]
+            if len(same) > 1 and any(self._reach(_starter(does))[3] for _, does in by.values()):
+                same = [Node("call", "If", [p for parts in by.values() for p in parts], first.start, same[-1].end)]
             yield from same
 
     def _which(self, asked: In) -> int:
@@ -889,12 +922,12 @@ class Reader:
         options = {p.parts[0].key for p in parts[1:] if p.kind == "send" and p.parts}
         text = self.library.get(name) if name.endswith(".jsl") else None
         if name.endswith(".jsl"):
-            self.found.includes[path] = file
-        if text is None or name in self.within or options - {"newcontext", "namesdefaulttohere"}:
+            self.found.includes.setdefault(path, (file, self.within[-1]))
+        if text is None or name in self.within or len(self.within) > 20 or options - {"newcontext", "namesdefaulttohere"}:
             return self._not_read(file)
         if name not in self.parts:
             try:
-                if mixes("\n;\n".join(s.text for s in (self.script, *self.script.included)), clean(text) or ""):
+                if mixes(self.given + "\n;\n".join(s.text for s in (self.script, *self.script.included)), clean(text) or ""):
                     return self._not_read(file)
                 self.parts[name] = script = self.script.include(text)
             except JslError:
@@ -906,18 +939,19 @@ class Reader:
         self.followed += len(script.tokens)
         if self.followed > MOST_FOLLOWED:
             return self._not_read(file)
-        outside, alone = self.names, "newcontext" in options
-        if alone:
-            self.names = {n: v for n, v in outside.items() if n.startswith("::")}
+        outside, alone, apart = self.names, "newcontext" in options, options or _here(script) != _here(self.script)
+        if apart:  # what a plain name means on the other side isn't sure: JMP's guide doesn't tell all of it
+            self.names = {n: v if n.startswith("::") or not alone else Gap(n) for n, v in outside.items()}
+            before = dict(self.names)
         self.within.append(name)
         try:
             for one in self._merged(script.statements):
                 self.run(one)
         finally:
             self.within.pop()
-            if alone:
-                new, self.names = {n: v for n, v in self.names.items() if n.startswith("::") and outside.get(n) is not v}, outside
-                self.names |= new | {n[2:]: Gap(n[2:]) for n in new if n[2:] in outside}
+            if apart:
+                new, self.names = {n: v for n, v in self.names.items() if before.get(n) is not v}, outside
+                self.names |= {n: v if n.startswith("::") or not alone and n not in outside else Gap(n) for n, v in new.items()} | {n[2:]: Gap(n[2:]) for n in new if n[2:] in outside}
         return Gap(self.script.source(node, 80))
 
     def _not_read(self, file: str) -> object:
@@ -929,7 +963,7 @@ class Reader:
         boxes: dict[str, object] = {}
         buttons: list[Node] = []
         if parts and parts[0].kind == "text":
-            if self.within:
+            if self.within[1:]:
                 self.inner = self.inner or self._said(node)  # of a script that signs in, perhaps
             else:
                 self.found.title = self.found.title or self._said(node)
@@ -942,7 +976,7 @@ class Reader:
         if any(p.key.startswith("modal") and [q.said for q in p.parts] != ["0"] or p.calls("type") and any("modal" in key(q.said) for q in p.parts) for p in options):  # it waits for an answer
             self._press(buttons, self.pressing)
         elif buttons:
-            self.add(self.later, (buttons, self.pressing))
+            self.add(self.later, (buttons, self.pressing, [*self.within]))
         return Window(boxes)
 
     def _file_of(self, button: Node) -> str:
@@ -959,11 +993,11 @@ class Reader:
         except No:
             return {}
         file, opened = file_name(path), does[0].calls("open")
-        return {} if not file or opened and not file.lower().endswith(".jsl") else {"file": file, **({"path": path} if file != path else {}), **({"opened": "1"} if opened else {})}
+        return {} if not file or opened and not file.lower().endswith(".jsl") else {"file": file, **({"path": path} if file != path else {}), **({"opened": "1"} if opened else {}), **({"alone": "1"} if len(does[0].parts) > 1 else {})}
 
     def _pressed(self, button: Node) -> None:
         if file := self._file_of(button):
-            self.add(self.found.menu, {"name": self._said(button) or file, **self._started(button)})
+            self._start(self._said(button) or file, button)
             return
         for one in button.parts[1:]:
             if one.kind != "send" or len(one.parts) == 2 and not (one.parts[1].key in QUIET_SENT and one.parts[0].kind == "name" and one.parts[0].key not in self.names):
@@ -973,8 +1007,8 @@ class Reader:
         """The buttons of one window. Several that start an analysis are a menu, of which one is pressed. Otherwise each is, one after the other.
         `inside`: a pressed button opened the window."""
         before, self.pressing = self.pressing, inside
-        self.touched |= {name for b in buttons for p in b.parts[1:] for name in self._sets(p)}
         reach = {b.start: self._reach(b) for b in buttons if not self._file_of(b)}
+        self.touched |= {name for _, sets, *_ in reach.values() for name in sets}
         starts, named = [n for n, (*_, does) in reach.items() if does], lambda which: ", ".join(self._said(b) or f"in {self.found.where(self.script.line(b))}" for b in buttons if b.start in which)
         menu = starts and len(starts) + sum(b.start not in reach for b in buttons) > 1
         if chosen := [b for b in buttons if b.start in self.press]:
@@ -1311,7 +1345,7 @@ class Reader:
             which = self.value(parts[0]) if len(parts) == 1 else len(asked.choices) == 1 and not parts
             if name == "getselected" and not parts:
                 return Marks(asked)
-            if name == "getselected" or not which or type(which) not in (int, bool) or which > len(asked.choices):
+            if name == "getselected" or type(which) not in (int, bool) or not 0 < which <= len(asked.choices):
                 raise No("which choices have a tick is only known when the script runs")
             return Tick(asked, int(which))
         if name == "getselectedindices" and asked.box == "listbox" and asked.type == "choice":
@@ -1363,7 +1397,7 @@ def _pure(node: Node) -> bool:
     for n in node.all():
         if n.kind in ("block", "apply", "unread") or n.kind == "sign" and n.said in ("=", "||=", "+=", "-=", "*=", "/=", "++", "--"):
             return False
-        if n.kind == "send" and not (len(n.parts) == 2 and n.parts[1].key in ("gettext", "getselected", "getselectedindices", "get")) or n.kind == "call" and n.key not in PURE:
+        if n.kind == "send" and not (len(n.parts) == 2 and n.parts[1].key in ("gettext", "getselected", "getselectedindices", "get")) or n.kind == "call" and n.key not in PURE | {"get"}:
             return False
     return True
 

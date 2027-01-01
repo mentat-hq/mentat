@@ -368,7 +368,7 @@ def test_lines_of_an_included_script_are_told_with_its_name():
 
 def test_what_an_included_script_sets_is_known_only_where_jmp_shares_it():
     use = 'Include( "b.jsl"{} ); dt = Open Database( "Driver=SQL Server;Server=s;Database=d", q, "T" ); dt << Distribution( Column( :x ) );'
-    for option, own, sql in (("", "q", "SELECT x FROM b"), (", <<New Context", "q", "SELECT x FROM a"), (", <<New Context", "::q", "{?}")):
+    for option, own, sql in (("", "q", "SELECT x FROM b"), (", <<New Context", "q", "{?}"), (", <<New Context", "::q", "{?}")):
         out, _ = convert_menu("a.jsl", {"a.jsl": 'q = "SELECT x FROM a"; ' + use.format(option), "b.jsl": f'{own} = "SELECT x FROM b";'})
         assert out["a.jsl"].found.tables["t"]["from"]["sql"] == [sql], (option, own)
     out, _ = convert_menu("a.jsl", {"a.jsl": 'q = "SELECT x FROM a"; ' + use.format(", <<Parse Only"), "b.jsl": 'q = "SELECT x FROM b";'})
@@ -391,3 +391,63 @@ def test_a_password_that_shows_only_with_both_scripts_stays_out():
 def test_a_button_that_opens_a_script_and_two_folders_for_an_included_one_are_told():
     out, said = convert_menu("m.jsl", {"m.jsl": buttons('Open( "a.jsl" )', 'Open( "b.jsl" )'), "a.jsl": 'Include( "x/c.jsl" );', "b.jsl": '//!\nInclude( "y/c.jsl" );', "c.jsl": "1;"})
     assert len(said) == 2 and "opens a.jsl, which JMP only shows" in said[0] and "b.jsl includes y/c.jsl" in said[1]
+    out, said = convert_menu("m.jsl", {"m.jsl": buttons('Include( "a.jsl" ); z = 1', 'Include( "b.jsl" )', 'Include( "x/c.jsl" ); '), "a.jsl": "1;", "b.jsl": 'Include( "b2.jsl" );', "b2.jsl": 'Include( "c.jsl" );', "c.jsl": "1;"})
+    assert said == ["b2.jsl includes c.jsl, and the scripts name another folder for c.jsl too. Both were read as the same script."]
+
+
+@pytest.mark.parametrize(("a", "b"), [
+    ('Include( "b.jsl" );', "WHERE"), ('Include( "b.jsl" );', "WHERE2"), ('j = k; Include( "b.jsl" );', "WHERE3"), ('Include( "b.jsl" ); mk( k );', "mk = Function( {w}, WHERE4 );")])
+def test_a_password_of_the_menu_stays_out_of_a_script_that_a_started_one_includes(a, b):
+    use = 'dt = Open Database( "Driver=SQL Server;Server=s;Database=d;UID=me;PWD=" || {0}, "SELECT x FROM t WHERE k = \'" || {0} || "\'", "T" ); dt << Distribution( Column( :x ) )'
+    for word, name in (("WHERE4", "w"), ("WHERE3", "j"), ("WHERE2", "::k"), ("WHERE", "k")):
+        b = b.replace(word, use.format(name))
+    for before in ('k = "brass-otter-52"; ', 'Include( "k.jsl" ); '):
+        out, _ = convert_menu("m.jsl", {"m.jsl": buttons('Include( "a.jsl" )', 'Include( "c.jsl" )', before), "a.jsl": a, "b.jsl": b, "c.jsl": "1;", "k.jsl": 'k = "brass-otter-52";'})
+        assert "otter" not in repr(out)
+
+
+T = 'dt = Open Database( "Driver=SQL Server;Server=s;Database=d", "SELECT x FROM " || ::t, "T" ); dt << Distribution( Column( :x ) );'
+
+
+@pytest.mark.parametrize(("menu", "table"), [
+    ('::t = "lots"; New Window( "Fab", <<Modal, Button Box( "A", Include( "a.jsl" ) ), Button Box( "B", Include( "b.jsl" ) ) ); ::t = "bins";', "lots"),
+    ('::t = "lots"; ' + BOX.format('Radio Box( {"A", "B"} )', "Get") + 'If( c == 1, Include( "a.jsl" ), c == 2, Include( "b.jsl" ) ); ::t = "bins";', "lots"),
+    ('setup = Function( {}, ::t = "bins" ); ::t = "lots"; New Window( "Fab", Button Box( "Test", setup() ), Button Box( "A", Include( "a.jsl" ) ), Button Box( "B", Include( "b.jsl" ) ) );', "{?}"),
+    ('::t = "lots"; ' + buttons('Include( "a.jsl" )', 'Include( "sets.jsl" )'), "{?}")])
+def test_a_started_script_finds_what_the_menu_holds_at_that_moment(menu, table):
+    out, _ = convert_menu("m.jsl", {"m.jsl": menu, "a.jsl": T, "b.jsl": "1;", "sets.jsl": '::t = "bins";'})
+    assert out["a.jsl"].found.tables["t"]["from"]["sql"] == [f"SELECT x FROM {table}"]
+
+
+def test_two_ifs_for_one_choice_both_run():
+    sheet = lambda name: f'{name} = Open( "{name}.csv" ); {name} << Distribution( Column( :x ) );'
+    for box, get, a, b in (('Radio Box( {"Lots", "Bins"} )', "Get", "c == 1", "c == 2"), ('Check Box( {"Lots", "Bins"} )', "Get Selected", 'Contains( c, "Lots" )', 'Contains( c, "Bins" )')):
+        menu = BOX.format(box, get) + f'If( {a}, Include( "a.jsl" ) ); If( {b}, Include( "b.jsl" ) ); If( {a}, Include( "more.jsl" ) );'
+        out, _ = convert_menu("m.jsl", {"m.jsl": menu, "a.jsl": sheet("a"), "b.jsl": sheet("b"), "more.jsl": sheet("more")})
+        assert {m.name: list(m.file["charts"]) and list(m.file["tables"]) for m in out.values() if m.file} == {"Lots": ["a", "more"], "Bins": ["b"]}
+
+
+def test_a_script_that_starts_itself_again_is_read_once():
+    out, _ = convert_menu("m.jsl", {"m.jsl": 'd = Open( "d.csv" ); d << Distribution( Column( :x ) ); New Window( "Again", Button Box( "Refresh", Close( d, No Save ); Include( "M.jsl" ) ) );'})
+    assert list(out["m.jsl"].found.tables) == ["d"] and len(out["m.jsl"].found.charts) == 1
+    other = 'e = Open( "e.csv" ); New Window( "Again", Button Box( "Refresh", e = 1; Include( "o.jsl" ) ) );'
+    out, _ = convert_menu("m.jsl", {"m.jsl": 'Include( "o.jsl" );', "o.jsl": other})
+    assert list(out["m.jsl"].found.tables) == ["e"]
+    deep, _ = convert_menu("s0.jsl", {f"s{i}.jsl": f'Include( "s{i + 1}.jsl" );' for i in range(300)})
+    assert any("What does s2" in said for said in deep["s0.jsl"].open)
+
+
+def test_a_tick_that_changes_the_table_of_another_is_told():
+    menu = ('dt = Open( "d.csv" ); nw = New Window( "Fab", <<Modal, a = Check Box( "Drop" ), b = Check Box( "Plot" ), Button Box( "OK", x = a << Get; y = b << Get ) ); '
+            'If( x, dt << Select Where( :nm > 5 ) << Delete Rows ); If( y, dt << Oneway( Y( :nm ), X( :tool ) ) );')
+    out, _ = convert_menu("m.jsl", {"m.jsl": menu})
+    assert any("Other ticks can change the tables" in said and "Drop" in said for said in out["m.jsl: Plot"].left_out)
+
+
+def test_odd_buttons_and_ticks():
+    for odd in ("Set Script()", "<<Set Function()", "<<Set Script"):
+        convert_menu("m.jsl", {"m.jsl": f'New Window( "Fab", Button Box( "A", {odd} ) );'})
+    out, _ = convert_menu("m.jsl", {"m.jsl": buttons('Include( "old.jsl" ), <<Set Script( Include( "new.jsl" ) )', 'Include( "b.jsl" )'), "new.jsl": "1;", "b.jsl": "1;"})
+    assert list(out) == ["m.jsl", "new.jsl", "b.jsl"]
+    menu = BOX.format('Check Box( {"Lots", "Bins"} )', "Get( -1 )") + 'If( c, Include( "a.jsl" ) ); If( c == 1, Include( "b.jsl" ) );'
+    assert not convert_menu("m.jsl", {"m.jsl": menu})[0]["m.jsl"].found.menu

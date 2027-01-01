@@ -11,6 +11,5 @@
 - A table handed to a function of the script's own counts as unknown afterwards, even if the function only draws.
 - Not looked at: options of `Open` that aren't read are passed over without a word. A `.jmp` can come with rows already excluded (`jmp.py` notes marked rows): ask once per table before a converted file runs on one.
 - A user name in a connection goes to `sign_in`, never into the sources.
-- `Include` puts the other script's nodes behind this one's: `Script.include` gives them letters and lines that go on after it, so `b.start` stays one button. Say a line with `Found.where`.
 - Not read: control charts, Split, formulas with words in them, a chart's own filter. JMP itself was never run.
 - Public scripts without a license are for local tests only: nothing of them goes into the repo.

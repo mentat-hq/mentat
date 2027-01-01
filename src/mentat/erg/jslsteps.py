@@ -73,8 +73,8 @@ def ordered(sql: str) -> str:
 
 
 class Steps(Reader):
-    def __init__(self, script: Script, file: str, told: dict[str, str] | None = None, library: Mapping[str, str] | None = None, names: Mapping[str, object] | None = None):
-        super().__init__(script, library, names)
+    def __init__(self, script: Script, file: str, told: dict[str, str] | None = None, library: Mapping[str, str] | None = None, names: Mapping[str, object] | None = None, itself: str = ""):
+        super().__init__(script, library, names, itself)
         self.told = {key(name): kind for name, kind in (told or {}).items()}  # what a person said of columns: number, category or time
         self.file = file  # the .jmp file that holds the script
         self.closed: set[str] = set()  # tables that have no other columns

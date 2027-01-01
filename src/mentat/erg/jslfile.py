@@ -50,7 +50,7 @@ def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapp
     if re.search("[\ud800-\udfff]", script):
         raise JslError("The script holds a character that isn't one. Save it as UTF-8 again.")
     of_table = file.lower().endswith(".jmp")
-    script_name, found = stored(script, file, kinds, press) if of_table else ("", read(script, "", kinds, press, library, names))
+    script_name, found = stored(script, file, kinds, press) if of_table else ("", read(script, "", kinds, press, library, names, file))
     made = Made(found=found)
     f = {"mentat": analysis.format_of({"inputs": found.inputs, "tables": found.tables, "charts": found.charts}), "id": "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(10)), "version": 1,
          "name": _line(name or script_name or ("" if MARK.search(found.title) else found.title) or re.sub(r"\.\w+$", "", file) or "Analysis"), **({"menu": _line(menu)} if menu else {}),
@@ -104,12 +104,13 @@ def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, st
             continue
         out[key] = made
         letters += made.found.letters
-        for path, included in made.found.includes.items():
+        for path, (included, by) in made.found.includes.items():
             where = re.sub(r"[\\/]+", "/", path).lower()
-            if begun.setdefault(included.lower(), ("", where))[1] != where:
-                said.append(f"{file} includes {path}, and the scripts name another folder for {included} too. Both were read as the same script.")
+            no = f"{texts.get(by, (by,))[0]} includes {path}, and the scripts name another folder for {included} too. Both were read as the same script."
+            if begun.setdefault(included.lower(), ("", where))[1] != where and no not in said:
+                said.append(no)
         chosen = bool(press) and isinstance(press[-1], tuple)  # not a menu of its own
-        waiting += [(b.get("file", file), b["name"], menu if chosen else name if press else made.found.title, b.get("press", ()), b.get("path", ""), names if "press" in b else made.found.shared) for b in made.found.menu]
+        waiting += [(b.get("file", file), b["name"], menu if chosen else name if press else made.found.title, b.get("press", ()), b.get("path", ""), names if "press" in b else made.found.shared.get(b["file"].lower(), {})) for b in made.found.menu]
     return out, said
 
 
