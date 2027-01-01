@@ -2,20 +2,20 @@
 import { axis, said, when } from "./axis";
 import { add, beside, cut, LEFT, TOP, tones, upright } from "./paint";
 import type { Dots, Painted, Rect, Tip } from "./paint";
+import type { Sheet } from "./glide";
 
 export interface Histogram { y: string; group: string | null; start: number; width: number; whole: boolean; marks: readonly number[]; beyond: number; left_out: number; groups: readonly { name: string; n: number; counts: readonly number[]; share: readonly number[] }[] }
 export interface Bars { what: string; x: string; bars: readonly { name: string; v: number }[]; left_out: number }
 export interface Scatter { x: string; y: string; group: string | null; along: "time" | "number"; marks: readonly number[]; across: readonly number[]; names: readonly string[]; left_out: number; beyond: number; dots: Dots }
 
 const FOOT = 44, HEAD = 20, NEAR = 24;  // under the plot: the marks and the name of x
-interface Frame { svg: Element; plot: Rect; rects: Painted["rects"] }
-function frame(host: HTMLElement, label: string, name: string, left = LEFT): Frame {
-  const w = host.clientWidth, h = host.clientHeight, svg = add(host, "svg", { width: w, height: h, role: "img", "aria-label": label }), plot: Rect = { x: left, y: TOP, w: Math.max(1, w - left - 4), h: Math.max(1, h - TOP - FOOT) }, foot = plot.y + plot.h;
-  host.replaceChildren(svg);
-  add(svg, "text", { x: plot.x + plot.w / 2, y: foot + 36, class: "name", "text-anchor": "middle" }, cut(name, plot.w));
-  return { svg, plot, rects: { y: { x: 0, y: TOP, w: left, h: plot.h }, x: { x: left, y: foot, w: plot.w, h: FOOT }, plot } };
+interface Frame { plot: Rect; rects: Painted["rects"] }
+function frame(p: Sheet, name: string, left = LEFT): Frame {
+  const { w, h } = p, plot: Rect = { x: p.x + left, y: p.y + TOP, w: Math.max(1, w - left - 4), h: Math.max(1, h - TOP - FOOT) }, foot = plot.y + plot.h;
+  p.put("name:x", "text", { x: plot.x + plot.w / 2, y: foot + 36, class: "name", "text-anchor": "middle" }, cut(name, plot.w));
+  return { plot, rects: { y: { x: p.x, y: plot.y, w: left, h: plot.h }, x: { x: plot.x, y: foot, w: plot.w, h: FOOT }, plot } };
 }
-const base = (svg: Element, r: Rect, y = r.y + r.h): void => { add(svg, "line", { x1: r.x, x2: r.x + r.w, y1: y, y2: y, class: "base" }); };
+const base = (on: Sheet, r: Rect, y = r.y + r.h, i = 0): void => { on.put(`base:${i}`, "line", { x1: r.x, x2: r.x + r.w, y1: y, y2: y, class: "base" }); };
 /** Round numbers from `lo` to `hi`, whole ones for a count. */
 const round = (lo: number, hi: number, px: number, whole: boolean): number[] => axis("number", lo, hi, px, () => 26).ticks.map((t) => t.v).filter((v) => !whole || Math.abs(v - Math.round(v)) < 1e-9);
 /** With no zeros at its end: the reading as the file has it. */
@@ -23,19 +23,20 @@ const plainly = (v: number, step: number): string => { const t = said(v, step); 
 const count = (n: number, one: string): string => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
 
 /** One group: how many readings. Several: a row for each, and the share of its readings, since the groups may differ in size. */
-export function histogram(host: HTMLElement, title: string, p: Histogram): Painted {
-  const { svg, plot, rects } = frame(host, title, p.y), bins = p.groups[0]?.counts.length ?? 1, end = p.start + p.width * bins, each = plot.h / Math.max(1, p.groups.length), many = p.group !== null, step = p.marks.length > 1 ? (p.marks[1] ?? 1) - (p.marks[0] ?? 0) : p.width;
+export function histogram(on: Sheet, p: Histogram): Painted {
+  const { plot, rects } = frame(on, p.y), bins = p.groups[0]?.counts.length ?? 1, end = p.start + p.width * bins, each = plot.h / Math.max(1, p.groups.length), many = p.group !== null, step = p.marks.length > 1 ? (p.marks[1] ?? 1) - (p.marks[0] ?? 0) : p.width;
   const x = (v: number): number => plot.x + ((v - p.start) / (end - p.start)) * plot.w, tall = (g: Histogram["groups"][number]): readonly number[] => (many ? g.share : g.counts), top = Math.max(...p.groups.flatMap(tall), many ? 0.1 : 1);
+  on.scales.set("x:" + p.y, { at: x, from: plot.x, to: plot.x + plot.w });
   const rows = p.groups.map((g, i) => {
-    const r: Rect = { x: plot.x, y: plot.y + i * each + (many ? HEAD : 0), w: plot.w, h: Math.max(1, each - (many ? HEAD + 4 : 0)) }, y = upright(svg, r, [r], round(0, top, r.h, !many), many ? "" : "readings", [0, top * 1.04], many ? "%" : "");
-    if (many) { const name = add(svg, "text", { x: r.x, y: r.y - 6, class: "head" }, cut(g.name, r.w * 0.6)); add(svg, "text", { x: r.x + (name instanceof SVGTextElement ? name.getComputedTextLength() : 0) + 12, y: r.y - 6, class: "tick" }, count(g.n, "reading")); }
-    base(svg, r);
-    tall(g).forEach((n, k) => { if (n) { const from = x(p.start + k * p.width), wide = x(p.start + (k + 1) * p.width) - from, gap = wide > 5 ? 1 : 0; add(svg, "rect", { x: from + gap, y: y(n), width: wide - 2 * gap, height: r.y + r.h - y(n), rx: gap * 1.5, class: "bar", "data-name": `${g.name} ${k}` }); } });
+    const r: Rect = { x: plot.x, y: plot.y + i * each + (many ? HEAD : 0), w: plot.w, h: Math.max(1, each - (many ? HEAD + 4 : 0)) }, y = upright(on, `readings:${g.name}`, r, [r], round(0, top, r.h, !many), many ? "" : "readings", [0, top * 1.04], many ? "%" : "");
+    if (many) { const name = cut(g.name, r.w * 0.6); on.put(`head:${g.name}`, "text", { x: r.x, y: r.y - 6, class: "head" }, name); on.put(`many:${g.name}`, "text", { x: r.x + on.wide(name, "head") + 12, y: r.y - 6, class: "tick" }, count(g.n, "reading")); }
+    base(on, r, r.y + r.h, i);
+    tall(g).forEach((n, k) => { if (n) { const from = x(p.start + k * p.width), wide = x(p.start + (k + 1) * p.width) - from, gap = wide > 5 ? 1 : 0; on.put(`column:${p.y}:${g.name}:${k}`, "rect", { x: from + gap, y: y(n), width: wide - 2 * gap, height: r.y + r.h - y(n), rx: gap * 1.5, class: "bar", "data-name": `${g.name} ${k}` }, "", { from: { y: r.y + r.h, height: 0 } }); } });
     return { g, r, y };
   });
   const wide = Math.max(...p.marks.map((m) => said(m, step).length)) * 6.4 + 10, every = Math.max(1, Math.ceil((p.marks.length * wide) / plot.w));
-  p.marks.forEach((m, i) => { if (i % every === 0) { const at = x(m); add(svg, "text", { x: Math.min(plot.x + plot.w, at), y: plot.y + plot.h + 18, class: "tick", "text-anchor": at > plot.x + plot.w - wide / 2 ? "end" : "middle" }, said(m, step)); } });
-  const cross = add(svg, "g", {});
+  p.marks.forEach((m, i) => { if (i % every === 0) { const at = x(m); on.put("along:" + p.y, "text", { x: Math.min(plot.x + plot.w, at), y: plot.y + plot.h + 18, class: "tick", "text-anchor": at > plot.x + plot.w - wide / 2 ? "end" : "middle" }, said(m, step), { on: { scale: "x:" + p.y, axis: "x", v: m, where: (to) => ({ x: to }) } }); } });
+  const cross = on.over;
   return { rects, at: (px, py) => {
     cross.replaceChildren();
     const k = Math.floor(((px - plot.x) / plot.w) * bins), row = rows[Math.floor((py - plot.y) / each)], n = row?.g.counts[k];
@@ -57,17 +58,17 @@ function brief(names: readonly string[], slot: number): string[] {
   return some.map((n, i) => (i % every ? "" : cut(n, slot * every - 8)));
 }
 
-export function bars(host: HTMLElement, title: string, p: Bars): Painted {
-  const { svg, plot, rects } = frame(host, title, p.x), values = p.bars.map((b) => b.v), whole = values.every(Number.isInteger), low = Math.min(0, ...values), high = Math.max(0, ...values), room = (high - low || 1) * 0.1, lo = low < 0 ? low - room : 0, hi = high > 0 || !low ? high + room : 0;
-  const marks = round(lo, hi, plot.h, whole), step = (marks[1] ?? hi) - (marks[0] ?? lo), y = upright(svg, plot, [plot], marks, p.what, [lo, hi]), slot = plot.w / Math.max(1, p.bars.length), half = Math.min(32, slot * 0.3), zero = y(0), middle = (i: number): number => plot.x + slot * (i + 0.5);
+export function bars(on: Sheet, p: Bars): Painted {
+  const { plot, rects } = frame(on, p.x), values = p.bars.map((b) => b.v), whole = values.every(Number.isInteger), low = Math.min(0, ...values), high = Math.max(0, ...values), room = (high - low || 1) * 0.1, lo = low < 0 ? low - room : 0, hi = high > 0 || !low ? high + room : 0;
+  const marks = round(lo, hi, plot.h, whole), step = (marks[1] ?? hi) - (marks[0] ?? lo), y = upright(on, p.what, plot, [plot], marks, p.what, [lo, hi]), slot = plot.w / Math.max(1, p.bars.length), half = Math.min(32, slot * 0.3), zero = y(0), middle = (i: number): number => plot.x + slot * (i + 0.5);
   const says = (v: number): string => (whole ? v.toLocaleString("en").replace("-", "\u2212") : said(v, step / 100)), fits = Math.max(...values.map((v) => says(v).length)) * 6.6 + 4 <= slot;
   const names = brief(p.bars.map((b) => b.name), slot);
-  base(svg, plot, zero);
+  base(on, plot, zero);
   p.bars.forEach((b, i) => {
     const m = middle(i), to = y(b.v), up = b.v >= 0, round = Math.min(3, Math.abs(zero - to), half), turn = up ? round : -round;
-    add(svg, "path", { d: `M${m - half} ${zero}V${to + turn}q0 ${-turn} ${round} ${-turn}h${2 * (half - round)}q${round} 0 ${round} ${turn}V${zero}z`, class: "bar", "data-name": b.name });
-    if (fits) add(svg, "text", { x: m, y: up ? to - 7 : to + 15, class: "tick on", "text-anchor": "middle" }, says(b.v));
-    add(svg, "text", { x: m, y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, names[i] ?? "");
+    on.put(`bar:${p.x}:${b.name}`, "path", { d: `M${m - half} ${zero}V${to + turn}q0 ${-turn} ${round} ${-turn}h${2 * (half - round)}q${round} 0 ${round} ${turn}V${zero}z`, class: "bar", "data-name": b.name }, "", { from: { d: `M${m - half} ${zero}V${zero}q0 0 0 0h${2 * half}q0 0 0 0V${zero}z` } });
+    if (fits) on.put(`value:${p.x}:${b.name}`, "text", { x: m, y: up ? to - 7 : to + 15, class: "tick on", "text-anchor": "middle" }, says(b.v));
+    if (names[i]) on.put(`under:${p.x}:${b.name}`, "text", { x: m, y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, names[i]);
   });
   return { rects, at: (px, py) => {
     const i = Math.floor((px - plot.x) / slot), b = py < plot.y ? undefined : p.bars[i];
@@ -75,14 +76,15 @@ export function bars(host: HTMLElement, title: string, p: Bars): Painted {
   } };
 }
 
-export function scatter(host: HTMLElement, title: string, p: Scatter): Painted {
-  const { svg, plot, rects } = frame(host, title, p.x, beside(p.marks)), y = upright(svg, plot, [plot], p.marks, p.y), color = tones(p.names.slice(0, 4), new Set()), timed = p.along === "time", k = timed ? 1000 : 1, lo = (p.across[0] ?? 0) * k, hi = (p.across.at(-1) ?? 1) * k;
+export function scatter(on: Sheet, p: Scatter): Painted {
+  const { plot, rects } = frame(on, p.x, beside(p.marks)), y = upright(on, p.y, plot, [plot], p.marks, p.y), color = tones(p.names.slice(0, 4), new Set()), timed = p.along === "time", k = timed ? 1000 : 1, lo = (p.across[0] ?? 0) * k, hi = (p.across.at(-1) ?? 1) * k;
   const a = axis(p.along, lo, hi, plot.w, (l) => l.length * 6 + 16), x = (v: number): number => plot.x + a.at(v * k), ends = timed && a.ticks.length < 2, side = ends ? 32 : timed ? 14 : 0, tone = (g: number): string => (p.group === null ? "g1" : color.get(p.names[g] ?? "") ?? "g0");
-  base(svg, plot);
-  for (const t of ends ? [lo, hi].map((v) => ({ v, label: when(v, 86400e3) })) : a.ticks) add(svg, "text", { x: Math.min(plot.x + plot.w + 4 - t.label.length * 3.1, Math.max(plot.x + side, plot.x + a.at(t.v))), y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, t.label);
-  const spots = p.dots.points.map(([at, v, g]) => ({ at, v, g, x: x(at), y: y(v) })), r = spots.length > 1500 ? 1.8 : 2.6;
-  for (const s of [...spots].sort((m, n) => Number(tone(m.g) !== "g0") - Number(tone(n.g) !== "g0"))) add(svg, "circle", { cx: s.x.toFixed(1), cy: s.y.toFixed(1), r, class: "dot one " + tone(s.g) });
-  const cross = add(svg, "g", {}), fine = Math.abs((p.marks[1] ?? 1) - (p.marks[0] ?? 0)) / 1000, across = (hi - lo) / k / 10000;
+  base(on, plot);
+  on.scales.set("x:" + p.x, { at: (v) => plot.x + a.at(v), from: plot.x, to: plot.x + plot.w });
+  for (const t of ends ? [lo, hi].map((v) => ({ v, label: when(v, 86400e3) })) : a.ticks) on.put("along:" + p.x, "text", { x: Math.min(plot.x + plot.w + 4 - t.label.length * 3.1, Math.max(plot.x + side, plot.x + a.at(t.v))), y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, t.label, { on: { scale: "x:" + p.x, axis: "x", v: t.v, where: (to) => ({ x: to }) } });
+  const spots = p.dots.points.map(([at, v, g], i) => ({ i, at, v, g, x: x(at), y: y(v) })), r = spots.length > 1500 ? 1.8 : 2.6;
+  for (const s of [...spots].sort((m, n) => Number(tone(m.g) !== "g0") - Number(tone(n.g) !== "g0"))) on.put(`row:${p.x}:${p.y}:${s.i}`, "circle", { cx: s.x, cy: s.y, r, class: "dot one " + tone(s.g) }, "", { from: { r: 0 }, crowd: true });
+  const cross = on.over, fine = Math.abs((p.marks[1] ?? 1) - (p.marks[0] ?? 0)) / 1000, across = (hi - lo) / k / 10000;
   return { rects, at: (px, py): Tip | null => {
     cross.replaceChildren();
     const far = (s: { x: number; y: number }): number => Math.hypot(s.x - px, s.y - py), near = spots.reduce<(typeof spots)[number] | undefined>((m, s) => (!m || far(s) < far(m) ? s : m), undefined);

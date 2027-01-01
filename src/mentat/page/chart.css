@@ -28,6 +28,9 @@
 .ch text { font-size: 11px; fill: var(--dim); font-variant-numeric: tabular-nums; }
 .ch text.on { fill: var(--vscode-foreground); font-weight: 600; }
 .ch text.head { fill: var(--vscode-foreground); font-size: 12px; font-weight: 600; }
+.ch text.of { fill: var(--c); }
+.ch text.sure { fill: var(--m-danger); font-size: 12px; font-weight: 600; }
+.ch .span { fill: none; stroke: var(--dim); }
 .ch .run { fill: none; stroke: color-mix(in srgb, var(--vscode-foreground) 32%, transparent); stroke-width: 1.2; }
 .ch .limit { fill: none; stroke: var(--dim); stroke-width: 1.2; }
 .ch .center { fill: none; stroke: var(--dim); stroke-dasharray: 5 4; }
@@ -36,7 +39,7 @@
 .ch .ring { fill: none; stroke: var(--vscode-foreground); stroke-width: 1.6; }
 .ch .halo { fill: none; stroke: var(--back); stroke-width: 4; stroke-linejoin: round; }
 .ch .line { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-linejoin: round; }
-.ch .line.g0 { stroke-width: 1.2; opacity: 0.55; }
+.ch .line.g0 { stroke-width: 1.2; stroke-opacity: 0.55; }
 .ch .line.odd { stroke-width: 2.8; }
 .ch .dot { fill: var(--c); }
 .ch .dot.one { fill-opacity: 0.55; }
@@ -53,5 +56,6 @@
 .ch-tip { position: absolute; left: calc(var(--x) + 12px); top: var(--y); display: grid; gap: 3px; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--m-r); background: var(--vscode-editorWidget-background); font-size: 12px;
   white-space: nowrap; pointer-events: none; box-shadow: 0 4px 14px var(--m-shadow); }
 .ch-tip.left { left: auto; right: calc(100% - var(--x) + 12px); }
+.ch-tip.says { max-width: min(320px, 60%); white-space: normal; line-height: 17px; }
 .ch-tip b { font-weight: normal; color: var(--dim); }
 .ch-tip em { float: right; margin-left: 16px; font-style: normal; font-variant-numeric: tabular-nums; }
