@@ -880,9 +880,10 @@ def test_a_folder_too_big_to_look_through_says_so(place, monkeypatch):
 @real
 def test_mentats_models_and_shared_folders_are_there(place):
     home = place[0]
-    for f in (".local/share/mentat/models/m.gguf", ".local/share/mentat/key"):
+    for f in (".local/share/mentat/models/m.gguf", ".local/share/mentat/python/p", ".local/share/mentat/key"):
         (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text("m")
     assert run(place, "cat ~/.local/share/mentat/models/m.gguf") == (0, "m") and run(place, "cat ~/.local/share/mentat/key")[0]
+    assert run(place, "cat ~/.local/share/mentat/python/p") == (0, "m") and run(place, "echo x > ~/.local/share/mentat/python/p")[0]  # mentat itself runs on it
     (home / ".cache/mentat/prepush-1.lock").write_text("")
     assert run(place, "echo 2 > ~/.cache/mentat/prepush-1.lock")[0] == 0 and (home / ".cache/mentat/prepush-1.lock").read_text() == "2\n"
 

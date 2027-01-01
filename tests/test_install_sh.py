@@ -13,16 +13,24 @@ from pathlib import Path
 
 import pytest
 
-from mentat import cli
+from mentat import cli, release
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="the Linux installer")
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "mentat-0.2.9-py3-none-any.whl"
 URL = f"https://github.com/mentat-hq/mentat/releases/download/v0.2.9/{NAME}"
 UV = """#!/bin/sh
-[ -f "$5" ] || exit 9
+echo "warning: uv has something to say" >&2
+if [ "$1" = python ]; then  # mentat's own Python: `find` knows it once `install` ran
+  at="$UV_PYTHON_INSTALL_DIR/python3.14"
+  [ "$2 $UV_PYTHON_PREFERENCE $3 $4" = "find only-managed --system >=3.14.5,<3.15" ] && [ -f "$at" ] && echo "$at" && exit
+  [ "$2 $3 $4" = "install --no-bin >=3.14.5,<3.15" ] && [ -z "$NO_PYTHON" ] && mkdir -p "${at%/*}" && : >"$at" && exit
+  echo "error: No interpreter found" >&2; exit 2
+fi
+[ -f "$5" ] && [ -f "$7" ] || exit 9
+[ -z "$UV_PYTHON_INSTALL_DIR$UV_PYTHON_PREFERENCE" ] || echo "mentat and what it starts would get these"
 read -r answer || answer=
-echo "ran: $1 $2 $3 $4 ${5##*/} $6 $7 $8 $9 ${10} answer=$answer"
+echo "ran: $1 $2 $3 $4 ${5##*/} $6 ${7##*/} $8 $9 ${10} ${11} ${12} answer=$answer"
 exit "${UV_RC:-0}"
 """
 CURL = """#!/bin/sh
@@ -47,7 +55,7 @@ def box(tmp_path, request):
         (fake / name).write_text(text)
         (fake / name).chmod(0o755)
     (fake / "sh").symlink_to(shutil.which(request.param))
-    for tool in ("cat", "cp", "mktemp", "rm", "sha256sum", "sort", "tail", "uname"):  # all it may use, so no real uv
+    for tool in ("cat", "cp", "mkdir", "mktemp", "rm", "sha256sum", "sort", "tail", "uname"):  # all it may use, so no real uv
         (fake / tool).symlink_to(shutil.which(tool, path="/usr/bin:/bin"))
     bundle = runpy.run_path(str(ROOT / "scripts" / "build_offline_bundle.py"))
     env = {"HOME": str(tmp_path), "FAKE": str(fake), "TMPDIR": str(tmp_path / "tmp"), "PATH": str(fake)}
@@ -66,7 +74,7 @@ def test_it_installs_its_own_release_and_passes_options_on(box):
     assert f'wheel="{URL}"' in text and f'sha256="{hashlib.sha256(b"wheel").hexdigest()}"' in text
     rc, out = run(text, env, "--yes")
     assert rc == 0, out
-    assert f"ran: tool run --no-cache --from {NAME} mentat setup --source {URL} --yes" in out
+    assert f"ran: tool run --no-cache --python python3.14 --from {NAME} mentat setup --source {URL} --yes" in out
     assert "export PATH=" in out  # ~/.local/bin was not on this terminal's PATH
     assert not list((home / "tmp").iterdir())  # the download is cleaned up
     assert "export PATH=" not in run(text, env | {"PATH": f"{home}/.local/bin:{env['PATH']}"})[1]
@@ -81,6 +89,22 @@ def test_a_changed_or_failed_download_is_not_run(box):
     rc, out = run(text, env)
     assert rc == 1 and f"Could not download mentat from {URL}" in out and "ran:" not in out
     assert not list((home / "tmp").iterdir())
+
+
+def test_mentats_python_is_downloaded_once_and_a_failure_installs_nothing(box):
+    home, text, env = box
+    rc, out = run(text, env | {"NO_PYTHON": "1"})
+    assert rc == 1 and "No interpreter found" in out and "uv self update" in out and f"copy the folder {home}/.local/share/mentat/python from" in out and "ran:" not in out and not list((home / "tmp").iterdir())
+    assert "Downloading Python 3.14" in run(text, env)[1] and (home / ".local/share/mentat/python/python3.14").is_file()
+    rc, out = run(text, env)
+    assert rc == 0 and "Downloading Python" not in out and "would get these" not in out
+
+
+def test_everything_names_the_python_that_the_tests_run_on():
+    want = release.PYTHON[1]
+    assert (ROOT / ".python-version").read_text().strip() == want
+    assert f'want="{want}"' in (ROOT / "install.sh").read_text() and f'"--python", "{want}"' in (ROOT / "install.ps1").read_text()
+    assert str(Path.home() / ".local/share/mentat/python") == release.own_python()["UV_PYTHON_INSTALL_DIR"] and 'own="$HOME/.local/share/mentat/python"' in (ROOT / "install.sh").read_text()
 
 
 def test_a_copy_of_no_release_installs_nothing(box):

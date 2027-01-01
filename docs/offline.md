@@ -19,6 +19,7 @@ The closed box around commands needs the system's `bubblewrap` package: install 
 
 - **When its page starts:** mentat's own model engine and default model, if one is missing or a new mentat needs a newer one.
   If that fails while the ones you have work, mentat says so once, tries again after a day at the earliest and keeps using them.
+- **With an install or an update:** mentat's own Python 3.14, once. If that fails, the mentat you have stays. The offline bundle above uses the computer's Python instead.
 - **When you first need it:** DuckDB for data files, and the drivers of SQL Server and Snowflake.
 - **Every 6 hours at most:** the question to GitHub whether a new mentat is out. `mentat config updateCheck off` stops it.
 
