@@ -671,6 +671,18 @@
   "swap_sides": [
    "page"
   ],
+  "table_open": [
+   "page"
+  ],
+  "table_part": [
+   "mentat"
+  ],
+  "table_rows": [
+   "page"
+  ],
+  "table_shown": [
+   "mentat"
+  ],
   "taken": [
    "mentat"
   ],

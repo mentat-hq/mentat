@@ -5,6 +5,7 @@ import { PROMPT, REDO, UNDO } from "../shared/chat/icons";
 
 const PAGE = "M4 1.8h5.5L12 4.3v9.9H4z";
 const ICON = {
+  table: "M2.5 3h11v10h-11zM2.5 6.3h11M2.5 9.6h11M6.3 3v10", text: "M2.5 4h11M2.5 8h11M2.5 12h6.5",
   whole: PAGE + "M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2",
   change: "M8 2.6v6M5 5.6h6M5 12.6h6",
   large: "M3.6 3h8.8a1.6 1.6 0 0 1 1.6 1.6v6.8a1.6 1.6 0 0 1-1.6 1.6H3.6A1.6 1.6 0 0 1 2 11.4V4.6A1.6 1.6 0 0 1 3.6 3zM6 3v10",
