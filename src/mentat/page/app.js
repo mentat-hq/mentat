@@ -3884,19 +3884,17 @@
     const step2 = (now4) => {
       const p = now4 < 0 ? 1 : Math.min(1, Math.max(0, (now4 - began2) / GLIDE)), t = 1 - (1 - p) ** 3;
       for (const [name, l] of live) {
-        if (p >= 1 && l.gone) {
+        const late3 = l.m.tag === "text" ? 0.45 : 0.15;
+        l.seen = p >= 1 ? Number(!l.gone) : l.gone ? l.seen0 * Math.max(0, 1 - p / (l.m.tag === "text" ? 0.45 : 0.7)) : l.seen0 + (1 - l.seen0) * Math.min(1, Math.max(0, p - late3) / (0.9 - late3));
+        if (l.gone && l.seen <= 0) {
           l.e.remove();
           live.delete(name);
-          continue;
-        }
-        const late3 = l.m.tag === "text" ? 0.45 : 0.15;
-        l.seen = p >= 1 ? 1 : l.gone ? l.seen0 * Math.max(0, 1 - p / (l.m.tag === "text" ? 0.45 : 0.7)) : l.seen0 + (1 - l.seen0) * Math.min(1, Math.max(0, p - late3) / (0.9 - late3));
-        if (p >= 1 || !l.still || l.seen0 < 1) place2(l, t);
+        } else if (p >= 1 || !l.still || l.seen0 < 1) place2(l, t);
       }
       for (const c of crowds) {
         c.now = c.from + (c.to - c.from) * p;
-        if (c.now) fade(c.g, c.now);
-        else if (p >= 1) c.g.remove();
+        fade(c.g, c.now);
+        if (p >= 1 && !c.to) c.g.remove();
       }
       crowds = crowds.filter((c) => c.g.parentNode);
       frame2 = p < 1 ? requestAnimationFrame(step2) : 0;
@@ -3936,7 +3934,7 @@
           const l = live.get(k);
           return !l || moved(l.now, m.of);
         }).length + [...live.keys()].filter((k) => !marks.has(k)).length;
-        const many = !quick && changes2 > MOVES, old2 = element("g"), fresh3 = element("g"), stood = Math.max(0, ...crowds.filter((c) => c.to).map((c) => c.now));
+        const many = !quick && changes2 > MOVES, old2 = element("g"), fresh3 = element("g"), stood = crowds.find((c) => c.to)?.now ?? 1;
         for (const [name, l] of live) {
           const m = marks.get(name);
           if (many && l.m.more.crowd) {
@@ -3955,8 +3953,11 @@
         for (const [name, m] of marks) {
           let l = live.get(name);
           const stops = m.more.stops ?? [], crowd = many && Boolean(m.more.crowd);
-          if (l) Object.assign(l, { m, gone: false, seen0: l.seen, a: l.now, b: m.of, pair: m.more.stops ? paired(l.stops, stops) : null, still: !m.more.stops && !moved(l.now, m.of) });
-          else {
+          if (l) {
+            for (const k of Object.keys(l.now)) if (!(k in m.of)) l.e.removeAttribute(k);
+            const group = crowds.find((c) => c.g === l?.e.parentNode), still2 = !moved(l.now, m.of) && pathOf(l.stops) === pathOf(stops);
+            Object.assign(l, { m, gone: false, seen0: group?.now ?? l.seen, a: l.now, b: m.of, pair: stops.length && !still2 ? paired(l.stops, stops) : null, still: still2 });
+          } else {
             const a = crowd ? m.of : before4(m, was) ?? { ...m.of, ...m.more.from };
             l = { e: element(m.tag), m, now: a, a, b: m.of, stops, pair: null, seen: crowd ? 1 : 0, seen0: crowd ? 1 : 0, gone: false, still: false };
             if (m.text) l.e.textContent = m.text;
@@ -3973,7 +3974,7 @@
         }
         if (old2.childNodes.length) {
           svg.prepend(old2);
-          crowds.push({ g: old2, from: stood || 1, to: 0, now: stood || 1 });
+          crowds.push({ g: old2, from: stood, to: 0, now: stood });
         }
         if (fresh3.parentNode) crowds.push({ g: fresh3, from: 0, to: 1, now: 0 });
         cancelAnimationFrame(frame2);

@@ -26,7 +26,7 @@ const GLIDE = 220, MOVES = 1500, NS = "http://www.w3.org/2000/svg", NUMBER = /-?
 const element = (tag: string): SVGElement => document.createElementNS(NS, tag);
 const calm = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const short = (v: number): string => String(Math.round(v * 100) / 100);
-export const pathOf = (stops: readonly Stop[]): string => stops.map((p, i) => (p[3] ? `${stops[i - 1]?.[3] ? "L" : "M"}${p[1].toFixed(1)} ${p[2].toFixed(1)}` : "")).join("");
+const pathOf = (stops: readonly Stop[]): string => stops.map((p, i) => (p[3] ? `${stops[i - 1]?.[3] ? "L" : "M"}${p[1].toFixed(1)} ${p[2].toFixed(1)}` : "")).join("");
 
 /** Two lines cut at the places of both. */
 function paired(a: readonly Stop[], b: readonly Stop[]): readonly [readonly Stop[], readonly Stop[]] {
@@ -89,12 +89,11 @@ export function glider(host: HTMLElement): Glider {
   const step = (now: number): void => {
     const p = now < 0 ? 1 : Math.min(1, Math.max(0, (now - began) / GLIDE)), t = 1 - (1 - p) ** 3;
     for (const [name, l] of live) {
-      if (p >= 1 && l.gone) { l.e.remove(); live.delete(name); continue; }
       const late = l.m.tag === "text" ? 0.45 : 0.15;  // old words are gone before new ones come
-      l.seen = p >= 1 ? 1 : l.gone ? l.seen0 * Math.max(0, 1 - p / (l.m.tag === "text" ? 0.45 : 0.7)) : l.seen0 + (1 - l.seen0) * Math.min(1, Math.max(0, p - late) / (0.9 - late));
-      if (p >= 1 || !l.still || l.seen0 < 1) place(l, t);
+      l.seen = p >= 1 ? Number(!l.gone) : l.gone ? l.seen0 * Math.max(0, 1 - p / (l.m.tag === "text" ? 0.45 : 0.7)) : l.seen0 + (1 - l.seen0) * Math.min(1, Math.max(0, p - late) / (0.9 - late));
+      if (l.gone && l.seen <= 0) { l.e.remove(); live.delete(name); } else if (p >= 1 || !l.still || l.seen0 < 1) place(l, t);
     }
-    for (const c of crowds) { c.now = c.from + (c.to - c.from) * p; if (c.now) fade(c.g, c.now); else if (p >= 1) c.g.remove(); }
+    for (const c of crowds) { c.now = c.from + (c.to - c.from) * p; fade(c.g, c.now); if (p >= 1 && !c.to) c.g.remove(); }
     crowds = crowds.filter((c) => c.g.parentNode);
     frame = p < 1 ? requestAnimationFrame(step) : 0;
   };
@@ -117,7 +116,7 @@ export function glider(host: HTMLElement): Glider {
 
       const before = (m: Mark, on: Map<string, Scale>): Of | undefined => { const its = m.more.on && on.get(m.more.on.scale); return its && m.more.on ? { ...m.of, ...m.more.on.where(its.at(m.more.on.v)) } : undefined; };
       const changes = [...marks].filter(([k, m]) => { const l = live.get(k); return !l || moved(l.now, m.of); }).length + [...live.keys()].filter((k) => !marks.has(k)).length;
-      const many = !quick && changes > MOVES, old = element("g"), fresh = element("g"), stood = Math.max(0, ...crowds.filter((c) => c.to).map((c) => c.now));
+      const many = !quick && changes > MOVES, old = element("g"), fresh = element("g"), stood = crowds.find((c) => c.to)?.now ?? 1;
       for (const [name, l] of live) {
         const m = marks.get(name);
         if (many && l.m.more.crowd) { old.append(l.e); live.delete(name); continue; }
@@ -128,7 +127,11 @@ export function glider(host: HTMLElement): Glider {
       for (const [name, m] of marks) {
         let l = live.get(name);
         const stops = m.more.stops ?? [], crowd = many && Boolean(m.more.crowd);
-        if (l) Object.assign(l, { m, gone: false, seen0: l.seen, a: l.now, b: m.of, pair: m.more.stops ? paired(l.stops, stops) : null, still: !m.more.stops && !moved(l.now, m.of) });
+        if (l) {
+          for (const k of Object.keys(l.now)) if (!(k in m.of)) l.e.removeAttribute(k);
+          const group = crowds.find((c) => c.g === l?.e.parentNode), still = !moved(l.now, m.of) && pathOf(l.stops) === pathOf(stops);
+          Object.assign(l, { m, gone: false, seen0: group?.now ?? l.seen, a: l.now, b: m.of, pair: stops.length && !still ? paired(l.stops, stops) : null, still });
+        }
         else {
           const a = crowd ? m.of : before(m, was) ?? { ...m.of, ...m.more.from };
           l = { e: element(m.tag), m, now: a, a, b: m.of, stops, pair: null, seen: crowd ? 1 : 0, seen0: crowd ? 1 : 0, gone: false, still: false };
@@ -138,7 +141,7 @@ export function glider(host: HTMLElement): Glider {
         if (crowd) { if (!fresh.parentNode) over.before(fresh); fresh.append(l.e); } else over.before(l.e);
       }
       for (const c of crowds) { c.from = c.now; if (!c.g.childNodes.length) c.g.remove(); }
-      if (old.childNodes.length) { svg.prepend(old); crowds.push({ g: old, from: stood || 1, to: 0, now: stood || 1 }); }
+      if (old.childNodes.length) { svg.prepend(old); crowds.push({ g: old, from: stood, to: 0, now: stood }); }
       if (fresh.parentNode) crowds.push({ g: fresh, from: 0, to: 1, now: 0 });
       cancelAnimationFrame(frame);
       began = performance.now();
