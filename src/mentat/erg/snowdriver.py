@@ -364,7 +364,7 @@ def on_page(start, connect: dict) -> None:
     """Signs in by what is kept of Snowflake's own page, else by the page. Snowflake takes the user's name here and not the login name, often an email address, so `is` keeps whose that is."""
     asked, role = connect["user"], connect.get("role", "")
     who = lambda user: json.dumps([user.casefold(), role.upper() if re.fullmatch(r"[A-Za-z_][\w$]*", role, re.ASCII) else role])
-    if name := "@" in asked and ask("find", name=f"{asked} is") or asked:
+    if name := "@" in asked and whose(asked) or asked:
         Kept.who, sorts = who(name), ("refresh", "access")
         if any([Kept().get_password("", sort) for sort in sorts]):
             try:
@@ -389,10 +389,15 @@ def right_one(asked: str, user: str) -> None:
         return
     if "@" not in asked:
         raise Failed(user, OTHER)
-    if ask("find", name=f"{asked} is") != user:
+    if whose(asked) != user:
         if login_name(Now.connection.cursor(), user).casefold() != asked.casefold():
             raise Failed(user, OTHER)
-        ask("put", name=f"{asked} is", secret=user)
+        ask("put", name=f"{asked.casefold()} is", secret=user)
+
+
+def whose(email: str) -> str:
+    """The user that an email address signed in before, in whatever letters it was typed. An older mentat kept it as it was typed."""
+    return ask("find", name=f"{email.casefold()} is") or email != email.casefold() and ask("find", name=f"{email} is") or ""
 
 
 def login_name(cursor, user: str) -> str:

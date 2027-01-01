@@ -330,6 +330,25 @@ def test_a_terminal_also_takes_a_key_file_without_single_sign_on(server, tmp_pat
     assert json.loads((tmp_path / "own/databases.json").read_text()) == {NAME: {"user": "ANN"}, other: {"user": "QC", "key_file": str(key)}}
 
 
+def test_another_way_to_sign_in_takes_the_place_of_the_kept_one(server, tmp_path, monkeypatch, capsys):
+    def go(*words):
+        code = cli.main(["run", str(tmp_path / "t.mentat"), "--again", *words])
+        return code, capsys.readouterr().err, server.asked[-1][1] if server.asked else None
+    (key := tmp_path / "k.p8").write_text("-----BEGIN PRIVATE KEY-----")
+    by_key, by_company = snowflake.Login("QC", role="READER", key_file=str(key)), snowflake.Login("QC", role="READER", company=True)
+    assert go("--user", "QC", "--role", "READER", "--key-file", str(key))[2] == by_key
+    assert go("--user", "qc")[2] == go("--no-company")[2] == by_key  # the same person, in other letters
+    assert go("--company")[2] == go()[2] == by_company
+    assert go("--key-file", str(key))[2] == go()[2] == by_key
+    asked = len(server.asked)
+    code, said, _ = go("--company", "--key-file", str(key))
+    assert code == 2 and "Give one of them" in said and len(server.asked) == asked
+    monkeypatch.setenv("MENTAT_RUNS_THIS", "1")
+    assert go("--user", "qc")[2] == by_key and len(server.asked) == asked + 1
+    code, said, _ = go("--company")
+    assert code == 2 and "Only you can change who signs in" in said and len(server.asked) == asked + 1
+
+
 def test_a_command_that_mentat_runs_signs_in_only_where_the_person_did(server, tmp_path, monkeypatch, capsys):
     class Terminal(io.StringIO):
         def isatty(self):

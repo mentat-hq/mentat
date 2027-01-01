@@ -6,6 +6,7 @@ import datetime
 import json
 import os
 import ssl
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -116,6 +117,42 @@ def test_a_long_query_can_be_stopped(ask, monkeypatch):
         with pytest.raises(ReadError, match=words):
             ask(*plan, {"sleep": 20}, **options)
         assert time.monotonic() - start < 10
+
+
+@pytest.mark.parametrize("hangs", ["connect", "fetchall"])
+def test_the_driver_ends_with_mentat_at_any_moment(tmp_path, hangs):
+    (tmp_path / "pyarrow").mkdir()
+    for name in ("__init__", "compute", "parquet"):
+        (tmp_path / f"pyarrow/{name}.py").touch()
+    (tmp_path / "mssql_python.py").write_text(f"""import pathlib, time
+SQL_WVARCHAR = 0
+def at(name):
+    if name == {hangs!r}:
+        pathlib.Path(__file__).with_name("there").touch()
+        time.sleep(30)
+class It:
+    def cursor(self): return self
+    def setinputsizes(self, _): pass
+    def execute(self, *_): return self
+    def fetchone(self): return "Factory", 0
+    def fetchall(self): at("fetchall")
+def connect(*_, **__):
+    at("connect")
+    return It()
+""")
+    question = {"driver": str(tmp_path), "connect": "", "who": "", "describe": "", "query": "", "values": ["", ""]}
+    with open(tmp_path / "rows", "wb") as file, subprocess.Popen([sys.executable, "-I", "-S", sqlserver._HELPER, str(file.fileno())], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, pass_fds=[file.fileno()]) as p:
+        try:
+            p.stdin.write(json.dumps(question).encode() + b"\n")
+            p.stdin.flush()
+            end = time.monotonic() + 10
+            while not (tmp_path / "there").exists() and time.monotonic() < end:
+                time.sleep(0.05)
+            assert (tmp_path / "there").exists() and p.poll() is None
+            p.stdin.close()
+            assert p.wait(5) == 1
+        finally:
+            p.kill()
 
 
 def test_what_lies_in_the_way_of_the_file(ask, tmp_path):

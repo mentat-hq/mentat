@@ -108,6 +108,8 @@ class SignIns:
                 self.asks.setdefault(t["from"]["database"], []).append("\n".join([f"  {n}:", *(f"  | {clean(line)}" for line in t["from"]["sql"])]))
         self.shown: set[str] = set()
         self.how = "add --user with your name there" if len(self.asks) == 1 else "run this in a terminal, which asks for your name there"
+        if given.get("key_file") and given.get("company"):
+            raise ReadError("--company and --key-file are two ways to sign in. Give one of them.")
         for option in given:
             told, kinds = f"--{option.replace('_', '-')}", (SNOWFLAKE, SQLSERVER) if option == "user" else (SQLSERVER,) if option == "windows" else (SNOWFLAKE,)
             could = [name for name in self.asks if name.partition("/")[0] in kinds]
@@ -136,6 +138,9 @@ class SignIns:
 
     def _snowflake(self, address: Address) -> snowflake.Login:
         kept, given = self.kept, {k: v for k, v in self.given.items() if k in ASKED and (v or k != "user")}  # an empty --user is none
+        before = kept.get(address.name, {})
+        if "user" in given and given["user"].casefold() == (before.get("user") or "").casefold():
+            given["user"] = before["user"]  # the same person, and what is kept goes by these letters
         if self.commanded:
             if address.name not in kept:
                 raise ReadError(f"A command that mentat runs can use {address.name} only after you signed in there yourself, and only outside the sandbox. {_YOURSELF}")
@@ -153,7 +158,8 @@ class SignIns:
             else:
                 raise Unknown(f"mentat has never signed in to {address.name}. {self.what(address.name)}\n\nIf you trust that server, run this in a terminal, which opens the page to sign in"
                               f"{', or add --user with your name there and --key-file' if len(self.asks) == 1 else ''}. It is asked only once. --role, --warehouse, --company and --key-file say more, see `mentat run -h`.")
-        before = kept.get(address.name, {})
+        instead = "key_file" if given.get("company") else "company" if given.get("key_file") else ""  # the kept way that the one given now takes the place of
+        before = {k: v for k, v in before.items() if k != instead}
         login = replace(snowflake.Login(""), **(before if given.get("user", before.get("user")) == before.get("user") else {}) | given)
         if address.name not in kept:
             self.say(f"Signing in to {address.name}" + (f" as {login.user}" if login.user else ""))
