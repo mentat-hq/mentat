@@ -1,0 +1,575 @@
+[
+ {
+  "id": "yield_by_tool/filter less",
+  "said": "the second no longer leaves out scrapped lots",
+  "dialect": "snowflake",
+  "a": "SELECT w.tool_id, COUNT(*) AS wafers, AVG(w.yield_pct) AS avg_yield\nFROM fab.prod.wafer_yield AS w\nINNER JOIN fab.prod.lots AS l ON l.lot_id = w.lot_id\nWHERE w.test_date >= '2026-11-01' AND l.status <> 'SCRAPPED'\nGROUP BY w.tool_id\nORDER BY avg_yield DESC",
+  "b": "SELECT w.tool_id, COUNT(*) AS wafers, AVG(w.yield_pct) AS avg_yield\nFROM fab.prod.wafer_yield AS w\nINNER JOIN fab.prod.lots AS l ON l.lot_id = w.lot_id\nWHERE w.test_date >= '2026-11-01'\nGROUP BY w.tool_id\nORDER BY avg_yield DESC",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "where",
+    "only_first": [
+     "\"L\".\"STATUS\" <> 'SCRAPPED'"
+    ],
+    "only_second": []
+   }
+  ]
+ },
+ {
+  "id": "yield_by_tool/table",
+  "said": "the second reads yields from wafer_yield_raw instead of wafer_yield",
+  "dialect": "snowflake",
+  "a": "SELECT w.tool_id, COUNT(*) AS wafers, AVG(w.yield_pct) AS avg_yield\nFROM fab.prod.wafer_yield AS w\nINNER JOIN fab.prod.lots AS l ON l.lot_id = w.lot_id\nWHERE w.test_date >= '2026-11-01' AND l.status <> 'SCRAPPED'\nGROUP BY w.tool_id\nORDER BY avg_yield DESC",
+  "b": "-- my version, see mail\nSELECT\nW.TOOL_ID,   COUNT(*) \"WAFERS\"\n  ,   AVG(\"W\".\"YIELD_PCT\")\nAS\navg_yield\tFROM fab.PROD.WAFER_YIELD_RAW\n    AS W JOIN\n    fab.prod.LOTS AS  l\tON  L.lot_id\n=\n    w.lot_id\n    WHERE\nw.test_date\n>=\n    '2026-11-01'  AND  L.status !=\n'SCRAPPED' GROUP\nBY  W.tool_id\tORDER  BY  avg_yield DESC;",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "from",
+    "only_first": [
+     "\"FAB\".\"PROD\".\"WAFER_YIELD\" AS \"W\""
+    ],
+    "only_second": [
+     "\"FAB\".\"PROD\".\"WAFER_YIELD_RAW\" AS \"W\""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "last_days/filter more",
+  "said": "the second keeps only site 1",
+  "dialect": "snowflake",
+  "a": "SELECT lot_id, wafer_id, param_name, result\nFROM probe_results\nWHERE test_time >= DATEADD(day, -30, CURRENT_DATE) AND product IN ('A100', 'A200') AND result IS NOT NULL\nLIMIT 5000",
+  "b": "-- my version, see mail\nselect\n    \"LOT_ID\", \n    \"WAFER_ID\",  PARAM_NAME\n  , \nRESULT\tfrom \"PROBE_RESULTS\"\twhere test_time  >= dateadd(day,  -30,   current_date) and\nPRODUCT\tin ('A100'\n  ,  'A200')  and RESULT is\nnot  null and\nSITE\n= 1  limit  5000\n",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "where",
+    "only_first": [],
+    "only_second": [
+     "\"SITE\" = 1"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "last_days/distinct",
+  "said": "the second removes duplicate rows",
+  "dialect": "snowflake",
+  "a": "SELECT lot_id, wafer_id, param_name, result\nFROM probe_results\nWHERE test_time >= DATEADD(day, -30, CURRENT_DATE) AND product IN ('A100', 'A200') AND result IS NOT NULL\nLIMIT 5000",
+  "b": "SELECT DISTINCT lot_id, wafer_id, param_name, result\nFROM probe_results\nWHERE test_time >= DATEADD(day, -30, CURRENT_DATE) AND product IN ('A100', 'A200') AND result IS NOT NULL\nLIMIT 5000",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "only different rows",
+    "only_first": [],
+    "only_second": [
+     "DISTINCT"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "latest_measure/order",
+  "said": "the second takes the first measurement instead of the last one",
+  "dialect": "snowflake",
+  "a": "WITH latest AS (\n  SELECT lot_id, step, thickness, ROW_NUMBER() OVER (PARTITION BY lot_id, step ORDER BY measured_at DESC) AS rn\n  FROM metrology.thickness\n  WHERE measured_at > '2026-10-01'\n)\nSELECT lot_id, step, thickness FROM latest WHERE rn = 1 AND step = 'CMP2'",
+  "b": "WITH latest AS (\n  SELECT lot_id, step, thickness, ROW_NUMBER() OVER (PARTITION BY lot_id, step ORDER BY measured_at ASC) AS rn\n  FROM metrology.thickness\n  WHERE measured_at > '2026-10-01'\n)\nSELECT lot_id, step, thickness FROM latest WHERE rn = 1 AND step = 'CMP2'",
+  "difference": [
+   {
+    "where": "cte LATEST",
+    "part": "shows",
+    "only_first": [
+     "ROW_NUMBER() OVER (PARTITION BY \"LOT_ID\", \"STEP\" ORDER BY \"MEASURED_AT\" DESC) AS \"RN\""
+    ],
+    "only_second": [
+     "ROW_NUMBER() OVER (PARTITION BY \"LOT_ID\", \"STEP\" ORDER BY \"MEASURED_AT\" ASC) AS \"RN\""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "latest_measure/window",
+  "said": "the second takes one measurement per lot, not per lot and step",
+  "dialect": "snowflake",
+  "a": "WITH latest AS (\n  SELECT lot_id, step, thickness, ROW_NUMBER() OVER (PARTITION BY lot_id, step ORDER BY measured_at DESC) AS rn\n  FROM metrology.thickness\n  WHERE measured_at > '2026-10-01'\n)\nSELECT lot_id, step, thickness FROM latest WHERE rn = 1 AND step = 'CMP2'",
+  "b": "-- my version, see mail\nWITH latest AS (\tSELECT lot_id,\nSTEP,   \"THICKNESS\",\n    ROW_NUMBER() OVER (PARTITION BY \"LOT_ID\"\nORDER BY\tmeasured_at\n    DESC) AS  RN\nFROM\n    metrology.thickness WHERE MEASURED_AT\n    >  '2026-10-01' )\tSELECT\n\"LOT_ID\", STEP, \n    THICKNESS FROM LATEST WHERE\nRN\n=\n1 AND  step\n= 'CMP2'\n",
+  "difference": [
+   {
+    "where": "cte LATEST",
+    "part": "shows",
+    "only_first": [
+     "ROW_NUMBER() OVER (PARTITION BY \"LOT_ID\", \"STEP\" ORDER BY \"MEASURED_AT\" DESC) AS \"RN\""
+    ],
+    "only_second": [
+     "ROW_NUMBER() OVER (PARTITION BY \"LOT_ID\" ORDER BY \"MEASURED_AT\" DESC) AS \"RN\""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "weekly_trend/period",
+  "said": "the second groups by month instead of week",
+  "dialect": "snowflake",
+  "a": "SELECT DATE_TRUNC('week', end_time) AS wk, product, SUM(good_die) / NULLIF(SUM(total_die), 0) AS yld\nFROM analytics.yield_daily\nWHERE end_time BETWEEN '2026-01-01' AND '2026-06-30' AND fab = 'F12'\nGROUP BY DATE_TRUNC('week', end_time), product\nHAVING SUM(total_die) > 1000",
+  "b": "-- my version, see mail\nSELECT\n    DATE_TRUNC('month',  end_time)  AS \"WK\", product\n  ,  SUM(good_die)  /  NULLIF(SUM(TOTAL_DIE),  0)\nYLD FROM analytics.yield_daily\nWHERE\n    \"END_TIME\"  BETWEEN\n    '2026-01-01'\nAND\n    '2026-06-30'\n    AND fab\n    = 'F12' GROUP\tBY\nDATE_TRUNC('month'\n  , \t\"END_TIME\"),\nPRODUCT HAVING SUM(total_die)  > 1000\n",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "shows",
+    "only_first": [
+     "DATE_TRUNC('WEEK', \"END_TIME\") AS \"WK\""
+    ],
+    "only_second": [
+     "DATE_TRUNC('MONTH', \"END_TIME\") AS \"WK\""
+    ]
+   },
+   {
+    "where": "the query",
+    "part": "groups by",
+    "only_first": [
+     "DATE_TRUNC('WEEK', \"END_TIME\")"
+    ],
+    "only_second": [
+     "DATE_TRUNC('MONTH', \"END_TIME\")"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "weekly_trend/grouping",
+  "said": "the second no longer splits by product",
+  "dialect": "snowflake",
+  "a": "SELECT DATE_TRUNC('week', end_time) AS wk, product, SUM(good_die) / NULLIF(SUM(total_die), 0) AS yld\nFROM analytics.yield_daily\nWHERE end_time BETWEEN '2026-01-01' AND '2026-06-30' AND fab = 'F12'\nGROUP BY DATE_TRUNC('week', end_time), product\nHAVING SUM(total_die) > 1000",
+  "b": "SELECT DATE_TRUNC('week', end_time) AS wk, SUM(good_die) / NULLIF(SUM(total_die), 0) AS yld\nFROM analytics.yield_daily\nWHERE end_time BETWEEN '2026-01-01' AND '2026-06-30' AND fab = 'F12'\nGROUP BY DATE_TRUNC('week', end_time)\nHAVING SUM(total_die) > 1000",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "shows",
+    "only_first": [
+     "\"PRODUCT\""
+    ],
+    "only_second": []
+   },
+   {
+    "where": "the query",
+    "part": "groups by",
+    "only_first": [
+     "\"PRODUCT\""
+    ],
+    "only_second": []
+   }
+  ]
+ },
+ {
+  "id": "tool_events/join type",
+  "said": "the second drops events whose tool isn't in the tools table",
+  "dialect": "snowflake",
+  "a": "SELECT e.tool_id, e.event_code, e.start_time, t.area\nFROM equipment.events AS e\nLEFT JOIN equipment.tools AS t ON t.tool_id = e.tool_id\nWHERE e.event_code IN ('DOWN', 'PM') AND e.start_time >= '2026-12-01'\nORDER BY e.start_time",
+  "b": "SELECT e.tool_id, e.event_code, e.start_time, t.area\nFROM equipment.events AS e\nINNER JOIN equipment.tools AS t ON t.tool_id = e.tool_id\nWHERE e.event_code IN ('DOWN', 'PM') AND e.start_time >= '2026-12-01'\nORDER BY e.start_time",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "joins",
+    "only_first": [
+     "LEFT JOIN \"EQUIPMENT\".\"TOOLS\" AS \"T\" ON \"T\".\"TOOL_ID\" = \"E\".\"TOOL_ID\""
+    ],
+    "only_second": [
+     "JOIN \"EQUIPMENT\".\"TOOLS\" AS \"T\" ON \"T\".\"TOOL_ID\" = \"E\".\"TOOL_ID\""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tool_events/or",
+  "said": "the second takes events that match either condition, not both",
+  "dialect": "snowflake",
+  "a": "SELECT e.tool_id, e.event_code, e.start_time, t.area\nFROM equipment.events AS e\nLEFT JOIN equipment.tools AS t ON t.tool_id = e.tool_id\nWHERE e.event_code IN ('DOWN', 'PM') AND e.start_time >= '2026-12-01'\nORDER BY e.start_time",
+  "b": "-- my version, see mail\nSELECT /* copied from Bob */ e.TOOL_ID\n  ,   e.\"EVENT_CODE\"\n  ,  E.start_time, \"T\".AREA FROM EQUIPMENT.events\nE  LEFT\n    OUTER\n    JOIN EQUIPMENT.tools AS T\tON t.tool_id =\n    e.tool_id\n    WHERE\tE.\"EVENT_CODE\" IN  ('DOWN',  'PM')\tOR\n    e.start_time\t>=\n'2026-12-01'  ORDER  BY\te.START_TIME;",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "where",
+    "only_first": [
+     "\"E\".\"EVENT_CODE\" IN ('DOWN', 'PM')",
+     "\"E\".\"START_TIME\" >= '2026-12-01'"
+    ],
+    "only_second": [
+     "\"E\".\"EVENT_CODE\" IN ('DOWN', 'PM') OR \"E\".\"START_TIME\" >= '2026-12-01'"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "qualify_last/comparison",
+  "said": "the second also keeps lots with nothing coming out",
+  "dialect": "snowflake",
+  "a": "SELECT lot_id, operation, track_out_time, qty_out\nFROM mes.lot_history\nWHERE operation LIKE 'LITHO%' AND qty_out > 0\nQUALIFY ROW_NUMBER() OVER (PARTITION BY lot_id ORDER BY track_out_time DESC) = 1",
+  "b": "-- my version, see mail\nSELECT LOT_ID\n  ,  OPERATION,\n    TRACK_OUT_TIME,  \"QTY_OUT\"\n    FROM  \"MES\".lot_history WHERE  OPERATION  LIKE 'LITHO%' AND qty_out\n    >=\n    0 /* copied from Bob */ QUALIFY  ROW_NUMBER()\nOVER (PARTITION BY\nLOT_ID ORDER\tBY\ntrack_out_time\tDESC)\n= 1;",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "where",
+    "only_first": [
+     "\"QTY_OUT\" > 0"
+    ],
+    "only_second": [
+     "\"QTY_OUT\" >= 0"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "qualify_last/column",
+  "said": "the second shows the incoming instead of the outgoing quantity",
+  "dialect": "snowflake",
+  "a": "SELECT lot_id, operation, track_out_time, qty_out\nFROM mes.lot_history\nWHERE operation LIKE 'LITHO%' AND qty_out > 0\nQUALIFY ROW_NUMBER() OVER (PARTITION BY lot_id ORDER BY track_out_time DESC) = 1",
+  "b": "SELECT lot_id, operation, track_out_time, qty_in\nFROM mes.lot_history\nWHERE operation LIKE 'LITHO%' AND qty_out > 0\nQUALIFY ROW_NUMBER() OVER (PARTITION BY lot_id ORDER BY track_out_time DESC) = 1",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "shows",
+    "only_first": [
+     "\"QTY_OUT\""
+    ],
+    "only_second": [
+     "\"QTY_IN\""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tpch_q3/formula",
+  "said": "the second leaves the discount out of the revenue",
+  "dialect": "snowflake",
+  "a": "SELECT l_orderkey, SUM(l_extendedprice * (1 - l_discount)) AS revenue, o_orderdate, o_shippriority\nFROM customer, orders, lineitem\nWHERE c_mktsegment = 'BUILDING' AND c_custkey = o_custkey AND l_orderkey = o_orderkey\n  AND o_orderdate < '1995-03-15' AND l_shipdate > '1995-03-15'\nGROUP BY l_orderkey, o_orderdate, o_shippriority\nORDER BY revenue DESC, o_orderdate\nLIMIT 10",
+  "b": "SELECT l_orderkey, SUM(l_extendedprice) AS revenue, o_orderdate, o_shippriority\nFROM customer, orders, lineitem\nWHERE c_mktsegment = 'BUILDING' AND c_custkey = o_custkey AND l_orderkey = o_orderkey\n  AND o_orderdate < '1995-03-15' AND l_shipdate > '1995-03-15'\nGROUP BY l_orderkey, o_orderdate, o_shippriority\nORDER BY revenue DESC, o_orderdate\nLIMIT 10",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "shows",
+    "only_first": [
+     "SUM(\"L_EXTENDEDPRICE\" * (1 - \"L_DISCOUNT\")) AS \"REVENUE\""
+    ],
+    "only_second": [
+     "SUM(\"L_EXTENDEDPRICE\") AS \"REVENUE\""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tpch_q3/filter less",
+  "said": "the second no longer checks the ship date",
+  "dialect": "snowflake",
+  "a": "SELECT l_orderkey, SUM(l_extendedprice * (1 - l_discount)) AS revenue, o_orderdate, o_shippriority\nFROM customer, orders, lineitem\nWHERE c_mktsegment = 'BUILDING' AND c_custkey = o_custkey AND l_orderkey = o_orderkey\n  AND o_orderdate < '1995-03-15' AND l_shipdate > '1995-03-15'\nGROUP BY l_orderkey, o_orderdate, o_shippriority\nORDER BY revenue DESC, o_orderdate\nLIMIT 10",
+  "b": "-- my version, see mail\nSELECT\nl_orderkey\n  ,  SUM(\"L_EXTENDEDPRICE\"\t* (1 -\tl_discount))\n    REVENUE,  o_orderdate,  o_shippriority\nFROM customer,  ORDERS,   \"LINEITEM\" WHERE \"C_MKTSEGMENT\"  = 'BUILDING'\nAND c_custkey\n    = O_CUSTKEY\n    AND\tL_ORDERKEY  = O_ORDERKEY  AND\n    O_ORDERDATE < '1995-03-15'  GROUP BY\n    L_ORDERKEY\n  ,  O_ORDERDATE,  o_shippriority\n    ORDER BY\n    revenue\nDESC, \n    o_orderdate\tLIMIT 10;",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "where",
+    "only_first": [
+     "\"L_SHIPDATE\" > '1995-03-15'"
+    ],
+    "only_second": []
+   }
+  ]
+ },
+ {
+  "id": "tpch_q13/join type",
+  "said": "the second leaves out customers without orders",
+  "dialect": "snowflake",
+  "a": "SELECT c_count, COUNT(*) AS custdist\nFROM (\n  SELECT c_custkey, COUNT(o_orderkey) AS c_count\n  FROM customer\n  LEFT OUTER JOIN orders ON c_custkey = o_custkey AND o_comment NOT LIKE '%special%requests%'\n  GROUP BY c_custkey\n) AS c_orders\nGROUP BY c_count\nORDER BY custdist DESC, c_count DESC",
+  "b": "-- my version, see mail\nselect c_count,  count(*)\tas\n\"CUSTDIST\" from ( select\t\"C_CUSTKEY\", \n    count(O_ORDERKEY) as\tc_count\n    from customer inner join /* copied from Bob */ \"ORDERS\" on c_custkey\n=  O_CUSTKEY  and\no_comment not\tlike\n    '%special%requests%'\ngroup by c_custkey /* copied from Bob */ )\tc_orders\ngroup  by\n    c_count\torder\n    by  custdist desc, \n    C_COUNT\n    desc\n",
+  "difference": [
+   {
+    "where": "subquery C_ORDERS",
+    "part": "joins",
+    "only_first": [
+     "LEFT JOIN \"ORDERS\" ON \"C_CUSTKEY\" = \"O_CUSTKEY\" AND NOT \"O_COMMENT\" LIKE '%special%requests%'"
+    ],
+    "only_second": [
+     "JOIN \"ORDERS\" ON \"C_CUSTKEY\" = \"O_CUSTKEY\" AND NOT \"O_COMMENT\" LIKE '%special%requests%'"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tpch_q13/filter more",
+  "said": "the second counts only customers in the building segment",
+  "dialect": "snowflake",
+  "a": "SELECT c_count, COUNT(*) AS custdist\nFROM (\n  SELECT c_custkey, COUNT(o_orderkey) AS c_count\n  FROM customer\n  LEFT OUTER JOIN orders ON c_custkey = o_custkey AND o_comment NOT LIKE '%special%requests%'\n  GROUP BY c_custkey\n) AS c_orders\nGROUP BY c_count\nORDER BY custdist DESC, c_count DESC",
+  "b": "SELECT c_count, COUNT(*) AS custdist\nFROM (\n  SELECT c_custkey, COUNT(o_orderkey) AS c_count\n  FROM customer\n  LEFT OUTER JOIN orders ON c_custkey = o_custkey AND o_comment NOT LIKE '%special%requests%'\n  WHERE c_mktsegment = 'BUILDING'\n  GROUP BY c_custkey\n) AS c_orders\nGROUP BY c_count\nORDER BY custdist DESC, c_count DESC",
+  "difference": [
+   {
+    "where": "subquery C_ORDERS",
+    "part": "where",
+    "only_first": [],
+    "only_second": [
+     "\"C_MKTSEGMENT\" = 'BUILDING'"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "top_defects/join column",
+  "said": "the second joins on the parent lot instead of the lot",
+  "dialect": "tsql",
+  "a": "SELECT TOP 100 d.LotID, d.WaferID, d.DefectType, d.DefectCount\nFROM dbo.Defects AS d\nINNER JOIN dbo.Lots AS l ON l.LotID = d.LotID\nWHERE d.InspectDate >= '2026-11-01' AND l.Product = 'A100'\nORDER BY d.DefectCount DESC",
+  "b": "SELECT TOP 100 d.LotID, d.WaferID, d.DefectType, d.DefectCount\nFROM dbo.Defects AS d\nINNER JOIN dbo.Lots AS l ON l.ParentLotID = d.LotID\nWHERE d.InspectDate >= '2026-11-01' AND l.Product = 'A100'\nORDER BY d.DefectCount DESC",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "joins",
+    "only_first": [
+     "JOIN [dbo].[lots] AS [l] ON [l].[lotid] = [d].[lotid]"
+    ],
+    "only_second": [
+     "JOIN [dbo].[lots] AS [l] ON [l].[parentlotid] = [d].[lotid]"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "top_defects/table",
+  "said": "the second reads the archive of defects",
+  "dialect": "tsql",
+  "a": "SELECT TOP 100 d.LotID, d.WaferID, d.DefectType, d.DefectCount\nFROM dbo.Defects AS d\nINNER JOIN dbo.Lots AS l ON l.LotID = d.LotID\nWHERE d.InspectDate >= '2026-11-01' AND l.Product = 'A100'\nORDER BY d.DefectCount DESC",
+  "b": "-- my version, see mail\nselect\n    top  100 d.LotID,   d.WaferID\n  ,   [d].DefectType\n  , \n    d.DefectCount\nfrom\n[dbo].[DefectsArchive] d\ninner\n    join dbo.Lots as l on\tl.LotID = d.LotID  where  d.InspectDate  >=  '2026-11-01'\nand l.Product = 'A100'\torder by\n    d.DefectCount  desc\n",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "from",
+    "only_first": [
+     "[dbo].[defects] AS [d]"
+    ],
+    "only_second": [
+     "[dbo].[defectsarchive] AS [d]"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "spc_points/filter less",
+  "said": "the second also takes excluded samples",
+  "dialect": "tsql",
+  "a": "SELECT s.ToolID, s.SampleTime, AVG(s.Value) AS XBar, MAX(s.Value) - MIN(s.Value) AS R\nFROM SPC.dbo.Samples AS s\nWHERE s.ChartName = 'CD_POLY' AND s.SampleTime >= DATEADD(DAY, -14, GETDATE()) AND s.Excluded = 0\nGROUP BY s.ToolID, s.SampleTime",
+  "b": "-- my version, see mail\nSELECT\t[s].[ToolID],   [s].SampleTime\n  ,  AVG(s.Value) /* copied from Bob */ AS\nXBar,  MAX(s.Value)\t-\n    MIN(s.Value) R FROM\n    SPC.dbo.Samples\tAS s\n    WHERE\ts.ChartName  =\t'CD_POLY'\n    AND s.SampleTime\n    >=\tDATEADD(DAY,\n    -14, \nGETDATE())\nGROUP\tBY\ns.ToolID\n  ,  s.SampleTime\n",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "where",
+    "only_first": [
+     "[s].[excluded] = 0"
+    ],
+    "only_second": []
+   }
+  ]
+ },
+ {
+  "id": "spc_points/aggregate",
+  "said": "the second charts the standard deviation instead of the range",
+  "dialect": "tsql",
+  "a": "SELECT s.ToolID, s.SampleTime, AVG(s.Value) AS XBar, MAX(s.Value) - MIN(s.Value) AS R\nFROM SPC.dbo.Samples AS s\nWHERE s.ChartName = 'CD_POLY' AND s.SampleTime >= DATEADD(DAY, -14, GETDATE()) AND s.Excluded = 0\nGROUP BY s.ToolID, s.SampleTime",
+  "b": "SELECT s.ToolID, s.SampleTime, AVG(s.Value) AS XBar, STDEV(s.Value) AS R\nFROM SPC.dbo.Samples AS s\nWHERE s.ChartName = 'CD_POLY' AND s.SampleTime >= DATEADD(DAY, -14, GETDATE()) AND s.Excluded = 0\nGROUP BY s.ToolID, s.SampleTime",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "shows",
+    "only_first": [
+     "MAX([s].[value]) - MIN([s].[value]) AS [r]"
+    ],
+    "only_second": [
+     "STDEV([s].[value]) AS [r]"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "scrap_by_reason/aggregate",
+  "said": "the second counts scrap records instead of adding up their quantity",
+  "dialect": "tsql",
+  "a": "SELECT r.ReasonName, SUM(s.Qty) AS ScrapQty\nFROM dbo.Scrap AS s\nLEFT JOIN dbo.Reasons AS r ON r.ReasonID = s.ReasonID\nWHERE s.ScrapDate BETWEEN '2026-10-01' AND '2026-12-31'\nGROUP BY r.ReasonName\nHAVING SUM(s.Qty) > 5",
+  "b": "SELECT r.ReasonName, COUNT(s.Qty) AS ScrapQty\nFROM dbo.Scrap AS s\nLEFT JOIN dbo.Reasons AS r ON r.ReasonID = s.ReasonID\nWHERE s.ScrapDate BETWEEN '2026-10-01' AND '2026-12-31'\nGROUP BY r.ReasonName\nHAVING SUM(s.Qty) > 5",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "shows",
+    "only_first": [
+     "SUM([s].[qty]) AS [scrapqty]"
+    ],
+    "only_second": [
+     "COUNT([s].[qty]) AS [scrapqty]"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "scrap_by_reason/filter more",
+  "said": "the second leaves out engineering lots",
+  "dialect": "tsql",
+  "a": "SELECT r.ReasonName, SUM(s.Qty) AS ScrapQty\nFROM dbo.Scrap AS s\nLEFT JOIN dbo.Reasons AS r ON r.ReasonID = s.ReasonID\nWHERE s.ScrapDate BETWEEN '2026-10-01' AND '2026-12-31'\nGROUP BY r.ReasonName\nHAVING SUM(s.Qty) > 5",
+  "b": "-- my version, see mail\nSelect [r].[ReasonName]\n  ,  Sum(s.Qty) ScrapQty From  dbo.Scrap  As\ns Left\n    Outer Join [dbo].Reasons r\tOn\n    r.ReasonID\t=\ns.ReasonID\tWhere\n    s.ScrapDate\nBetween\n'2026-10-01'\tAnd\n    '2026-12-31' And\n    s.LotType\n!=\n'ENG'\n    Group\tBy\nr.ReasonName\tHaving\nSum(s.Qty)\n    > 5;",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "where",
+    "only_first": [],
+    "only_second": [
+     "[s].[lottype] <> 'ENG'"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "exists_hold/exists",
+  "said": "the second lists the lots without a hold",
+  "dialect": "tsql",
+  "a": "SELECT l.LotID, l.Product, l.CurrentStep\nFROM dbo.Lots AS l\nWHERE l.Status = 'ACTIVE'\n  AND EXISTS (SELECT 1 FROM dbo.Holds AS h WHERE h.LotID = l.LotID AND h.HoldDate >= '2026-12-01')",
+  "b": "-- my version, see mail\nSelect\nl.[LotID]\n  , \n[l].Product\n  ,  [l].CurrentStep\nFrom\n    dbo.Lots\nAs\n    l /* copied from Bob */ Where  l.Status  =\n'ACTIVE'  And\n    Not  Exists\n(Select\n    1\tFrom\n    dbo.Holds  h Where h.LotID\t=\tl.LotID\tAnd\th.HoldDate  >= '2026-12-01');",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "where",
+    "only_first": [
+     "EXISTS([<the query inside EXISTS>])"
+    ],
+    "only_second": [
+     "NOT EXISTS([<the query inside EXISTS>])"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "exists_hold/filter more",
+  "said": "the second takes only holds that aren't released yet",
+  "dialect": "tsql",
+  "a": "SELECT l.LotID, l.Product, l.CurrentStep\nFROM dbo.Lots AS l\nWHERE l.Status = 'ACTIVE'\n  AND EXISTS (SELECT 1 FROM dbo.Holds AS h WHERE h.LotID = l.LotID AND h.HoldDate >= '2026-12-01')",
+  "b": "SELECT l.LotID, l.Product, l.CurrentStep\nFROM dbo.Lots AS l\nWHERE l.Status = 'ACTIVE'\n  AND EXISTS (SELECT 1 FROM dbo.Holds AS h WHERE h.LotID = l.LotID AND h.HoldDate >= '2026-12-01' AND h.ReleasedDate IS NULL)",
+  "difference": [
+   {
+    "where": "the query inside EXISTS",
+    "part": "where",
+    "only_first": [],
+    "only_second": [
+     "[h].[releaseddate] IS NULL"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "union_tests/union",
+  "said": "the second removes rows that appear twice",
+  "dialect": "tsql",
+  "a": "SELECT LotID, TestName, Result FROM dbo.InlineTests WHERE Result > 1.5\nUNION ALL\nSELECT LotID, TestName, Result FROM dbo.FinalTests WHERE Result > 1.5",
+  "b": "SELECT LotID, TestName, Result FROM dbo.InlineTests WHERE Result > 1.5\nUNION\nSELECT LotID, TestName, Result FROM dbo.FinalTests WHERE Result > 1.5",
+  "difference": [
+   {
+    "where": "the whole",
+    "part": "puts together",
+    "only_first": [
+     "UNION ALL"
+    ],
+    "only_second": [
+     "UNION"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "union_tests/table",
+  "said": "the second takes the retests instead of the final tests",
+  "dialect": "tsql",
+  "a": "SELECT LotID, TestName, Result FROM dbo.InlineTests WHERE Result > 1.5\nUNION ALL\nSELECT LotID, TestName, Result FROM dbo.FinalTests WHERE Result > 1.5",
+  "b": "-- my version, see mail\nSELECT LotID\n  ,   TestName\n  ,  [Result] FROM\tdbo.InlineTests\nWHERE Result > 1.5 UNION\tALL SELECT [LotID]\n  , \nTestName,  Result  FROM dbo.ReTests\nWHERE Result > 1.5;",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "from",
+    "only_first": [
+     "[dbo].[finaltests]"
+    ],
+    "only_second": [
+     "[dbo].[retests]"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tpch_q6/column",
+  "said": "the second chooses by the commit date instead of the ship date",
+  "dialect": "tsql",
+  "a": "SELECT SUM(l_extendedprice * l_discount) AS revenue\nFROM lineitem\nWHERE l_shipdate >= '1994-01-01' AND l_shipdate < '1995-01-01' AND l_discount BETWEEN 0.05 AND 0.07 AND l_quantity < 24",
+  "b": "-- my version, see mail\nSELECT SUM(l_extendedprice\n    *  l_discount)  revenue FROM /* copied from Bob */ [lineitem] WHERE l_commitdate\n    >= '1994-01-01' AND\tl_commitdate < /* copied from Bob */ '1995-01-01'\nAND l_discount BETWEEN\n0.05\tAND\t0.07 AND\tl_quantity <\n    24;",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "where",
+    "only_first": [
+     "[l_shipdate] < '1995-01-01'",
+     "[l_shipdate] >= '1994-01-01'"
+    ],
+    "only_second": [
+     "[l_commitdate] < '1995-01-01'",
+     "[l_commitdate] >= '1994-01-01'"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tpch_q6/comparison",
+  "said": "the second also takes the last day, January 1, 1995",
+  "dialect": "tsql",
+  "a": "SELECT SUM(l_extendedprice * l_discount) AS revenue\nFROM lineitem\nWHERE l_shipdate >= '1994-01-01' AND l_shipdate < '1995-01-01' AND l_discount BETWEEN 0.05 AND 0.07 AND l_quantity < 24",
+  "b": "SELECT SUM(l_extendedprice * l_discount) AS revenue\nFROM lineitem\nWHERE l_shipdate >= '1994-01-01' AND l_shipdate <= '1995-01-01' AND l_discount BETWEEN 0.05 AND 0.07 AND l_quantity < 24",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "where",
+    "only_first": [
+     "[l_shipdate] < '1995-01-01'"
+    ],
+    "only_second": [
+     "[l_shipdate] <= '1995-01-01'"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tpch_q12/join type",
+  "said": "the second keeps orders without any line",
+  "dialect": "tsql",
+  "a": "SELECT l_shipmode, SUM(CASE WHEN o_orderpriority = '1-URGENT' OR o_orderpriority = '2-HIGH' THEN 1 ELSE 0 END) AS high_line_count\nFROM orders\nINNER JOIN lineitem ON o_orderkey = l_orderkey\nWHERE l_shipmode IN ('MAIL', 'SHIP') AND l_commitdate < l_receiptdate AND l_receiptdate >= '1994-01-01'\nGROUP BY l_shipmode\nORDER BY l_shipmode",
+  "b": "SELECT l_shipmode, SUM(CASE WHEN o_orderpriority = '1-URGENT' OR o_orderpriority = '2-HIGH' THEN 1 ELSE 0 END) AS high_line_count\nFROM orders\nLEFT JOIN lineitem ON o_orderkey = l_orderkey\nWHERE l_shipmode IN ('MAIL', 'SHIP') AND l_commitdate < l_receiptdate AND l_receiptdate >= '1994-01-01'\nGROUP BY l_shipmode\nORDER BY l_shipmode",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "joins",
+    "only_first": [
+     "JOIN [lineitem] ON [o_orderkey] = [l_orderkey]"
+    ],
+    "only_second": [
+     "LEFT JOIN [lineitem] ON [o_orderkey] = [l_orderkey]"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tpch_q12/column",
+  "said": "the second compares the ship date, not the commit date, with the receipt date",
+  "dialect": "tsql",
+  "a": "SELECT l_shipmode, SUM(CASE WHEN o_orderpriority = '1-URGENT' OR o_orderpriority = '2-HIGH' THEN 1 ELSE 0 END) AS high_line_count\nFROM orders\nINNER JOIN lineitem ON o_orderkey = l_orderkey\nWHERE l_shipmode IN ('MAIL', 'SHIP') AND l_commitdate < l_receiptdate AND l_receiptdate >= '1994-01-01'\nGROUP BY l_shipmode\nORDER BY l_shipmode",
+  "b": "-- my version, see mail\nselect l_shipmode,\nsum(case\n    when\to_orderpriority\n    =\n'1-URGENT'\tor o_orderpriority\t=\t'2-HIGH'\nthen 1  else\n    0 end)\thigh_line_count\n    from  orders  join\tlineitem\ton  o_orderkey  = l_orderkey\n    where\n[l_shipmode]\nin  ('MAIL'\n  , \t'SHIP')  and  [l_shipdate]\t<\nl_receiptdate  and l_receiptdate >=\n    '1994-01-01' group\nby  l_shipmode order\nby\tl_shipmode;",
+  "difference": [
+   {
+    "where": "the query",
+    "part": "where",
+    "only_first": [
+     "[l_commitdate] < [l_receiptdate]"
+    ],
+    "only_second": [
+     "[l_shipdate] < [l_receiptdate]"
+    ]
+   }
+  ]
+ }
+]
