@@ -95,7 +95,8 @@ def test_without_one_clear_release_nothing_changes(github, capsys, sums):
     if sums is not None:
         (page / "latest/download/SHA256SUMS").write_text(sums)
     assert update() == 1 and ran == []
-    assert "Nothing was changed" in "".join(capsys.readouterr())
+    out = "".join(capsys.readouterr())
+    assert "Nothing was changed" in out and ("internet connection" in out) == (sums is None) and ("report it" in out) == (sums is not None)
 
 
 def test_a_failed_install_says_so_without_a_traceback(github, monkeypatch, capsys):
@@ -164,7 +165,7 @@ def test_two_updates_at_once(github, capsys):
 
 def test_an_endless_answer_is_refused(github, monkeypatch, capsys):
     monkeypatch.setattr(release, "_MOST", len(WHEEL) - 1)
-    assert update() == 1 and github[1] == [] and "is larger than" in "".join(capsys.readouterr())
+    assert update() == 1 and github[1] == [] and "too large to be a release" in "".join(capsys.readouterr())
 
 
 def test_an_updated_mentat_names_its_release_as_its_source(monkeypatch, tmp_path):

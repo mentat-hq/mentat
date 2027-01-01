@@ -225,7 +225,7 @@ class Host:
                               "middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped."})
                 self.start()
             elif code or self.running:
-                text = (said[0] if said else f"it ended with code {code}").rstrip(".") + "."
+                text = (said[0] if said else f"it gave no reason (exit code {code})").rstrip(".") + "."
                 if back := self.running:  # your message came before it was ready, and a new start would end again
                     self.running = False
                     self._stopped()
@@ -236,7 +236,8 @@ class Host:
                     self.publish({"type": "cancelled", "gone": True, "idle": True})
                     self.notice("not-ready", "warn" if back else "info", text)
                 else:
-                    self.publish({"type": "info", "gone": True, "text": f"mentat {'stopped' if was_up else 'did not start'}: {text}"})
+                    self.publish({"type": "info", "gone": True, "text": f"mentat {'stopped' if was_up else 'did not start'}: {text} "
+                                  + ("Send it to start mentat again." if back else "Your next message starts it again.")})
 
     def _give_back(self, message: dict, **more) -> None:
         """A message that nothing works on goes from the chat back into the box."""
@@ -432,9 +433,10 @@ class Host:
         try:
             part.handle(message)
         except Exception as e:  # noqa: BLE001  (nobody waits for this thread's result: it must be seen)
-            self.notice(message["type"], "error", f"That didn't work: {e}")
+            why = f"That didn't work: {str(e).rstrip('.') or type(e).__name__}. Try again. If it stays, report it: {release.ISSUES}"
+            self.notice(message["type"], "error", why)
             if isinstance(message.get("id"), str):  # the page waits for an answer with this id
-                self.publish({"type": "failed", "id": message["id"], "why": f"That didn't work: {e}"})
+                self.publish({"type": "failed", "id": message["id"], "why": why})
 
     def _from_page(self, kind: str, m: dict) -> dict | None:
         """What the agent gets for a message of the page, or None."""

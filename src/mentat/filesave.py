@@ -19,7 +19,7 @@ from .access import Access, is_env_file
 
 MOST = 1024 * 1024   # bytes, as much as the page is given to edit
 MEANWHILE = "The file was changed by something else meanwhile."
-SECOND = "This file has a second name on the disk, so it can't be saved here."
+SECOND = "This file has a second name on the disk, and a change here could change it there too, so mentat doesn't save it."
 READ_ONLY = "The file is read-only."
 
 
@@ -68,7 +68,7 @@ def why_not(path: Path, folders: list[Path]) -> str:
     try:
         info = target(str(path), folders).stat()
     except (OSError, Refused) as e:
-        return str(e) if isinstance(e, Refused) else "The file can't be opened."
+        return str(e) if isinstance(e, Refused) else "The file can't be opened. Check that it is still a normal file that you may read and change."
     if info.st_nlink > 1:
         return SECOND
     return "" if os.access(path, os.W_OK) else READ_ONLY
@@ -97,7 +97,7 @@ def _open(name: str, folder: int, how: int = os.O_RDONLY) -> Iterator[tuple[int,
     except FileNotFoundError:
         raise Refused("That file can't be found any more.", changed=True) from None
     except OSError as e:
-        raise Refused(f"The file can't be opened: {e.strerror}.") from None
+        raise Refused(f"The file can't be opened: {e.strerror}. Check that it is still a normal file that you may read and change.") from None
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
@@ -148,7 +148,7 @@ def _save(name: str, folder: int, text: str, was: str) -> str:
         if not _replace(name, folder, new, old, info):
             _inside(name, folder, new, old)
     except OSError as e:
-        raise Refused(f"The file can't be written: {e.strerror}.") from None
+        raise Refused(f"The file can't be written: {e.strerror}. mentat tries again when you type on.") from None
     return rev(new)
 
 
@@ -192,7 +192,7 @@ def _inside(name: str, folder: int, new: bytes, old: bytes) -> None:
             try:
                 _fill(fd, old)   # half of it is written: back to what it was
             except OSError:
-                raise Refused("The disk failed while saving, and the file may be damaged.", changed=True) from None
+                raise Refused("The disk failed while saving, and the file may be damaged. Copy your text to another place before you close it here.", changed=True) from None
             raise
 
 

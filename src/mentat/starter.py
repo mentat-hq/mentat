@@ -415,7 +415,7 @@ def boot(on: bool | None = None) -> bool:
         return _ours(_unit()) and wants.is_symlink()
     if not on:
         if boot() and (done := _user("disable", UNIT)).returncode:
-            raise ValueError(f"systemd didn't turn it off: {done.stderr.strip()}")
+            raise ValueError(f"systemd didn't turn it off: {done.stderr.strip()}. To try it yourself: systemctl --user disable {UNIT}")
         if not _unit().exists() and BOOTED.is_dir() and (mentat := program()):
             _put(_unit(), _service(mentat))  # so that setup and updates know
         return False
@@ -425,7 +425,8 @@ def boot(on: bool | None = None) -> bool:
         raise ValueError("This Linux doesn't use systemd, so mentat can't start with the computer. Its icon starts it")
     mentat = program()
     if _sudo() or not mentat:
-        raise ValueError(SUDO if _sudo() else "The mentat command isn't installed")
+        from . import release
+        raise ValueError(SUDO if _sudo() else f"The mentat command isn't installed, and that is what would start. Install mentat first: {release.INSTALL}")
     before, unit = _unit().read_text(encoding="utf-8") if boot() else None, _service(mentat)
     try:
         if before is None and not _unit().exists():  # its link first: killed between the two, it would look turned off for good
@@ -434,12 +435,12 @@ def boot(on: bool | None = None) -> bool:
             wants.symlink_to(_unit())
         _put(_unit(), unit)
     except OSError as e:
-        raise ValueError(str(e)) from None
+        raise ValueError(f"The file that starts mentat can't be written: {e}. Look at {_unit()}, then try again") from None
     taken = False
     try:
         for args in (("daemon-reload",), ("enable", UNIT)):
             if (done := _user(*args)).returncode:
-                raise ValueError(f"systemd didn't take it: {done.stderr.strip()}")
+                raise ValueError(f"systemd didn't take it: {done.stderr.strip()}. To see whether it runs for you: systemctl --user status")
         taken = True
     finally:  # also after Ctrl+C
         if not taken and before is None:  # left here it would look as if the person had turned it off
@@ -601,7 +602,7 @@ def become(left: str) -> None:
         os.chdir(Path.home())
         os.execve(cmd[0], [*cmd, "web", "--serve"], {**os.environ, web.LEFT: left})
     except OSError as e:
-        print(f"  [fail] mentat's page can't go on as the new version: {e}", flush=True)
+        print(f"  [fail] mentat's page can't go on as the new version: {e}. To start it again: mentat web", flush=True)
 
 
 def _stays() -> None:
@@ -791,6 +792,9 @@ def open_window(address: str, wsl: bool) -> bool:
     return False
 
 
+COPY = "Copy the link and open it in your browser yourself"
+
+
 def open_link(url: object) -> None:
     """A link of the page in the person's usual browser: mentat's window has none of their sign-ins."""
     if not isinstance(url, str) or len(url) >= 8000 or not re.fullmatch(r"(?i)https?://[!#-;=?-~]+", url):
@@ -798,14 +802,17 @@ def open_link(url: object) -> None:
     if re.match(r"[^:]+:[/\\]*[^/?#]*@", url):  # browsers take any number of slashes there
         raise ValueError("an address with @ before the site name can hide where it leads")
     if detect_os() == "wsl":
-        _powershell(LINK, url)
+        try:
+            _powershell(LINK, url)
+        except ValueError as e:
+            raise ValueError(f"{str(e).rstrip('.')}. {COPY}") from None
         return
     if not has_screen(env := screen()):
-        raise ValueError("no desktop is open on the computer that mentat runs on")
+        raise ValueError(f"no desktop is open on the computer that mentat runs on. {COPY}")
     try:
         subprocess.Popen(["xdg-open", url], cwd="/", env=env, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as e:
-        raise ValueError(f"xdg-open doesn't start ({e.strerror})") from None
+        raise ValueError(f"xdg-open doesn't start ({e.strerror}). {COPY}") from None
 
 
 def _fetched(cmd: list[str], env: dict[str, str], once: _Once) -> bool:

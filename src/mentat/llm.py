@@ -62,6 +62,11 @@ def engine_name() -> str:
     return "llama.cpp"
 
 
+def trouble(e: BaseException) -> str:
+    """Why a run ended, for the chat of the page and the terminal."""
+    return f"error talking to {engine_name()}: {str(e).rstrip('.') or type(e).__name__}. Try again. If it stays, run `mentat doctor --speed`"
+
+
 def local_models() -> list[str]:
     """The downloaded models: files on disk, so the server may be stopped."""
     from . import engine
@@ -174,7 +179,7 @@ def chat_streamed(payload: dict, timeout: float, silent: bool = False,
                 abort(conn, socks)  # a reply given up here mustn't go on in the engine
                 raise val
             if kind == "end":
-                raise ConnectionResetError("the engine closed the stream before the reply finished")
+                raise ConnectionResetError("the model engine ended the reply before it was finished")
             last = time.monotonic()
             chunk = val
             if chunk.get("error"):

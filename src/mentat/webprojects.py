@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 RULES = (".mentat", "AGENTS.md", "CLAUDE.md", ".claude", ".github/copilot-instructions.md")
 HOME = "That is your home folder, with everything you have in it. Open a folder inside it."
+GONE = "That folder can't be found. If it was moved or renamed, open it from its new place."
 ASKS = "mentat's page asks you first: something you typed there isn't saved."
 SILENT = "mentat's page didn't answer. Your project opens once it does, or in a new window."
 PATIENCE = 4  # seconds for the page's answer: it waits 2 for a save, and the terminal 10 for ours
@@ -104,7 +105,7 @@ class Projects:
         if say in ("yes", "no"):
             self.wanted = []
         if say == "yes" and folders:
-            why = "" if all(f.is_dir() for f in folders) else "That folder isn't there any more."
+            why = "" if all(f.is_dir() for f in folders) else GONE
             if why := why or self.host.open(folders, lambda: self.host.publish({"type": "project", "path": str(folders[0]), "name": folders[0].name})):
                 self.host.notice("project_leave", "warn", why)
         said.put(say)
@@ -119,5 +120,5 @@ class Projects:
 
 def why_not(path: Path) -> str:
     if path == Path() or not path.is_dir():
-        return "That folder isn't there any more."
+        return GONE
     return HOME if Path.home().resolve().is_relative_to(path) else ""
