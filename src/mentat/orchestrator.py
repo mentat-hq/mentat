@@ -700,6 +700,13 @@ class Orchestrator:
         yes = re.search(r"\b(go ahead|go on|proceed|next)\b", text, re.I)
         return self.request if self._goes_on(text) and not self._aside and not (yes and self._asked_back() == "mentat") else None
 
+    def _notes(self, args: dict) -> str:
+        """The conductor's notes for the worker. None with a chat's first message about data: there is nothing yet that it could know beside the message. Told to
+        leave them empty then, Qwen still wrote "report Ppk, plus mean, n and sigma", and the answer carried all four (bench/ladder/data-notes.py)."""
+        if not self.recent_history() and about_data(self.messages, self.root):
+            return ""
+        return str(args.get("notes") or "").strip()
+
     def _resolve(self, user_text: str, notes: str, images: list[str] | None) -> tuple[str, str, list[str] | None]:
         """(request, notes, pictures) for the worker. "continue" stands for the request that isn't finished yet."""
         if not (req := self._open_request(user_text)):
@@ -1210,7 +1217,7 @@ class Orchestrator:
             return reply
 
         # Default tool path: dispatch_worker (fresh disposable context)
-        notes = str(args.get("notes") or "").strip()
+        notes = self._notes(args)
         request, notes, images = self._resolve(user_text, notes, images)
         brief = self.build_worker_brief(request, notes, self.recent_history(), root=self._work_root(), go_on=self._goes_on(user_text))
         self._start_job(args, user_text, content, images)
@@ -1407,7 +1414,7 @@ class Orchestrator:
                 worker.add_steer({"id": None, "text": user_text, "images": images})
             return self._passed("Passed to the running worker.", waiting)
 
-        notes = str(args.get("notes") or "").strip()
+        notes = self._notes(args)
         request, notes, images = self._resolve(user_text, notes, images)
         brief = self.build_worker_brief(request, notes, self.recent_history(), root=self._work_root(), go_on=self._goes_on(user_text))
         if self.reaction not in ("👀", "👍"):  # work that starts now can't be done or stopped yet
@@ -1514,12 +1521,12 @@ class Orchestrator:
         if self.target_branch and self.asked == "pr":
             self.asked = "push"  # that branch usually has its pull request already
         self._keep(lambda req: {**req, "asked": self.asked, "end": "", "asks": False})
-        ack = ack_line(content)
+        ack, notes = ack_line(content), self._notes(args)
         with self.lock:
             self.messages.append({"role": "assistant", "content": f"{ack} (started a worker: {title})"})
         emit = getattr(self.ui, "emit", None)
         if callable(emit):
-            emit({"type": "job_start", "job": self.jobs, "title": title, "ack": ack})
+            emit({"type": "job_start", "job": self.jobs, "title": title, "ack": ack} | ({"notes": notes} if notes else {}))  # notes: for a log
         if self.record is not None:
             self.record.job_start(self.jobs, title)
 

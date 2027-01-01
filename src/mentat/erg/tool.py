@@ -89,8 +89,9 @@ def described(what: str | dict | None) -> dict | None:
 
 
 def reply(path: Path, what: str | dict | None, home: Path | None, stopped: Callable[[], bool], say: Callable[[str], None], shown: bool,
-          picture: Callable[[str, dict], None] | None = None) -> str:
-    """The text for the model. `shown`: the person gets the lines from mentat itself. `picture` gets the first line and what a picture of it shows."""
+          picture: Callable[[str, dict], None] | None = None, shows: Callable[[dict], None] = lambda d: None) -> str:
+    """The text for the model. `shown`: the person gets the lines from mentat itself. `picture` gets the first line and what a picture of it shows,
+    `shows` the description of the chart that shows what the answer says."""
     if isinstance(what, str) and what.strip():
         if (what := described(what)) is None:
             return f'error: [fix-arg] "what" has to be one JSON object such as {LIKE}'
@@ -102,6 +103,7 @@ def reply(path: Path, what: str | dict | None, home: Path | None, stopped: Calla
         return f"{found.text()}\n\n{NEXT}{spec.PAGE}{LAST}"
     if found.head.startswith(chart.ASK):
         return found.text()
+    shows(found.shows[0] if found.shows else what)
     if picture and found.plot:
         picture(found.head, found.plot)
     return f"{found.text()}\n\n{SHOWN if shown else PASS_ON}"

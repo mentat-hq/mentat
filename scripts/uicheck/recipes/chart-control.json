@@ -30,7 +30,7 @@
     ]
    },
    {
-    "when": "d-notes",
+    "when": "is dryer hardness steady",
     "steps": [
      {
       "tool": {
@@ -44,7 +44,7 @@
     ]
    },
    {
-    "when": "d-notes",
+    "when": "is dryer hardness steady",
     "steps": [
      {
       "tool": {
@@ -58,7 +58,7 @@
     ]
    },
    {
-    "when": "d-notes",
+    "when": "is dryer hardness steady",
     "steps": [
      {
       "say": "Look at dryer D2 first."

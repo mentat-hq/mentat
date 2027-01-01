@@ -6,7 +6,6 @@ import hashlib
 import re
 import threading
 from collections.abc import Callable
-from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,7 +14,6 @@ from .erg import chart, control, data, dots, duck, plot, spec, stats
 
 DRAWS = {"compare", "line", "control", "histogram", "bar", "scatter"}  # the kinds that the page can paint (ui/src/chart)
 WHOLE = 256_000_000  # bytes of a file that is compared by what is in it: a copy, or git, gives the same data a new time
-PER = ((3, "hour"), (62, "day"), (800, "week"))  # the first whose days hold the file's, so that a line has some 10 to 100 points
 SECONDS = {"hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30.4 * 86400, "quarter": 91.3 * 86400}
 BUILDS = {"chart", "y", "x", "group", "where", "per", "split", "by", "sort"}  # all that the Chart Builder can say of a chart. It would lose the rest, such as phases
 ONE = threading.Lock()  # one at a time: each may take gigabytes
@@ -231,7 +229,7 @@ def _course(what: dict, table: data.Table, boxes: dict, home: Path | None, stopp
     if x is None:
         return None
     d = {"chart": "line", "x": x, "y": what["y"], "group": what["group"], "where": what.get("where") or []}
-    if (per := per or _per(table.columns[x])) and per != "reading":
+    if (per := per or spec.step(table.columns[x])) and per != "reading":
         d["per"] = per
     try:
         line = chart.answer(table, d, home, stopped, picture=True, held=held).plot
@@ -256,12 +254,3 @@ def _over(line: dict, marks: list[float], per: str) -> dict:
     """The line on an axis with these marks. `per` and `long`: what each point is the mean of, and its seconds, since the page draws the point in its middle."""
     return line | {"marks": marks, "per": per if per in SECONDS else "", "long": SECONDS.get(per, 0),
                    "beyond": sum(not marks[0] <= v <= marks[-1] for one in line["lines"] for _, v in one["points"])}
-
-
-def _per(c) -> str:
-    try:
-        days = (datetime.fromisoformat(c.high) - datetime.fromisoformat(c.low)).days
-    except (TypeError, ValueError):
-        return ""
-    per = next((name for most, name in PER if days < most), "month")
-    return "" if c.per and spec.WORDS["per"].index(per) <= (*spec.WORDS["per"], "quarter").index(c.per) else per

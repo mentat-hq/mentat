@@ -32,6 +32,7 @@ class Answer:
     rows: list[dict] = field(default_factory=list)  # what the table was made of: groups, or the x, g and v of bars and lines
     what: str = ""  # what v is
     plot: dict | None = None  # what its picture shows (plot.py), if asked for
+    shows: tuple[dict, Answer] | None = None  # the chart of another kind that shows what this answer says, as its description and its own answer (why.py)
     moves: bool = False  # the gaps between the groups depend on x, which matters more than their average
 
     def text(self) -> str:
@@ -73,7 +74,7 @@ def answer(path: str | Path | data.Table, description: str | dict | None = None,
         raise duck.DataError(f"The numbers of {d.get('y') or d.get('x')} are too large or too far apart to compute with. Keep the plausible ones with \"where\".") from None
     if picture and not found.head.startswith(ASK):
         from . import plot
-        found.plot = plot.of(d, table, found, ask, limits)
+        found.plot = plot.of(*(found.shows or (d, found)), table, ask, limits)
     if d.get("where") and not found.head.startswith(ASK):  # in the first sentence: an answer about a part stood below the whole file's and seemed to contradict it
         found.head = f"This covers only the rows with {spec.told(d['where'])}. {found.head}"
     used = {d.get(f) for f in ("x", "y", "group", "phase")} | {w[0] for w in d.get("where") or []}

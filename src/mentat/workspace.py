@@ -985,12 +985,12 @@ class Workspace:
     def chart(self, path: str, what: str | dict | None = None, **flat) -> str:
         """An answer about a data file (erg/tool.py). A ghost chat's copy of the file goes with the chat. flat: the question's fields beside the path."""
         p = self._data_file(self.path(path), path)
-        what, read, self.drawn = what or flat or None, chartpage.stamp(p), None
+        what, read, self.drawn, shows = what or flat or None, chartpage.stamp(p), None, []
         text = chart_tool.reply(p, what, self._data_copies(), lambda: self.cancel is not None and self.cancel.is_set(), self.ui.info, getattr(self, "in_worker", False),
-                                (lambda head, plot: self.ui.emit({"type": "chart_plot", "head": head, "plot": plot})) if getattr(self.ui, "draws", False) else None)
+                                (lambda head, plot: self.ui.emit({"type": "chart_plot", "head": head, "plot": plot})) if getattr(self.ui, "draws", False) else None, shows.append)
         private.read(self.seen, p, text)
-        if chart_tool.lines(text) and (d := chart_tool.described(what)) and d.get("chart") in chartpage.DRAWS:
-            self.drawn = {"path": self.rel(p) if p.is_relative_to(self.root) else str(p.relative_to(self.home)) if self.home and p.is_relative_to(self.home) else str(p), "what": d, "was": chartpage.mark(p, read)}
+        if chart_tool.lines(text) and shows and shows[0].get("chart") in chartpage.DRAWS:
+            self.drawn = {"path": self.rel(p) if p.is_relative_to(self.root) else str(p.relative_to(self.home)) if self.home and p.is_relative_to(self.home) else str(p), "what": shows[0], "was": chartpage.mark(p, read)}
         return text
 
     def _data_file(self, p: Path, path: str) -> Path:
