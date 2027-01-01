@@ -408,20 +408,20 @@ def install_self(r: Runner, source: str | None = None) -> bool:
         return True
     rc = 0 if res is None else res.returncode
     if rc != 0:
-        warn(f"uv tool install failed (exit {rc}); run: uv tool install --force {shlex.join([*release.OWN_COPY, *release.PYTHON])} {src}")
+        warn(f"uv tool install failed (exit {rc}); run: {release.by_hand(src)}")
         if missing := release.no_python():
             print(f"  {missing}")
         return False
     bin_path = release.command()
     if bin_path is None:
-        warn(f"mentat did not install cleanly; try: uv tool install --force {shlex.join([*release.OWN_COPY, *release.PYTHON])} {src}")
+        warn(f"mentat did not install cleanly; try: {release.by_hand(src)}")
         return False
     try:
         ver = subprocess.run([str(bin_path), "--version"], capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         ver = None
     if ver is None or ver.returncode != 0:
-        warn(f"mentat did not install cleanly; try: uv tool install --force {shlex.join([*release.OWN_COPY, *release.PYTHON])} {src}")
+        warn(f"mentat did not install cleanly; try: {release.by_hand(src)}")
         return False
     which = shutil.which("mentat")
     if which is None or release.is_uvx(which):

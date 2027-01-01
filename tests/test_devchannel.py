@@ -114,5 +114,5 @@ def test_a_try_without_mentats_python_says_what_to_copy(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(devchannel.shutil, "which", lambda name: f"/bin/{name}")
     monkeypatch.setattr(devchannel.subprocess, "run", lambda cmd, **k: SimpleNamespace(returncode=2, stderr="error: Failed to download"))
-    with pytest.raises(RuntimeError, match="Copy the folder .*mentat/python from a computer"):
+    with pytest.raises(RuntimeError, match="(?s)Failed to download.*Copy the folder .*mentat/python from a computer"):
         devchannel.install_cli("a" * 40, log=lambda m: None)

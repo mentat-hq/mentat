@@ -60,7 +60,7 @@ other models.
 
 mentat brings its own Python 3.14, the version that it is tested on: uv downloads it once (33 MB) into `~/.local/share/mentat/python`.
 Other Pythons on the computer stay as they are, and `mentat uninstall` takes it away again.
-If that download fails, mentat stays as it was. You can copy that folder from a computer with the same kind of processor instead.
+If that download fails, mentat stays as it was. You can copy that folder from a computer with the same kind of processor instead. Pack it with `tar`: it holds links, which a USB stick's file system can lose.
 
 Setup also installs the `mentat` command (with `uv tool install`), so afterwards `mentat doctor`,
 `mentat demo` and the rest work in a new terminal. There Tab completes its commands, their options and your settings' names, in

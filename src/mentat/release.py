@@ -122,6 +122,12 @@ def own_python() -> dict[str, str]:
     return {"UV_PYTHON_INSTALL_DIR": str(Path.home() / ".local/share/mentat/python"), "UV_PYTHON_PREFERENCE": "only-managed"}
 
 
+def by_hand(what: str | Path, python: tuple[str, ...] = PYTHON) -> str:
+    """The install as a command for a terminal. Without the two settings uv doesn't look in mentat's own folder."""
+    own = [f"{k}={shlex.quote(v)}" for k, v in own_python().items()] if python == PYTHON else []
+    return " ".join([*own, "uv tool install --force", shlex.join([*OWN_COPY, *python, str(what)])])
+
+
 def no_python() -> str:
     """After an install that failed: what to do if that Python is what's missing, else "". In one line: the page shows only the last one."""
     at = Path(own_python()["UV_PYTHON_INSTALL_DIR"])
@@ -264,7 +270,7 @@ def put(version: str, sha256: str, running: str, was: str = "") -> None:
                         if last and _version(command()) == running:
                             raise  # the old one is still whole
                         if last:
-                            raise HalfWay(f"{e}\nTo finish it, run: uv tool install --force {OWN_COPY[1]} {shlex.join(PYTHON)} {shlex.quote(str(at))} && mentat update --ext-only") from None
+                            raise HalfWay(f"{e}\nTo finish it, run: {by_hand(at, python)} && mentat update --ext-only") from None
                 if was:
                     with contextlib.suppress(OSError):
                         replaced(was, version)  # the new one notes it as well, but may break before that and then needs the way back

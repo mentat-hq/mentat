@@ -149,7 +149,7 @@ def install_cli(sha: str, log=print) -> Path:
         log(f"Installing mentat {sha[:7]} into {venv}")
         made = subprocess.run(["uv", "venv", "-q", *release.PYTHON, str(venv)], env={**os.environ, **release.own_python()}, stderr=subprocess.PIPE, text=True)
         if made.returncode:
-            raise RuntimeError(release.no_python() or made.stderr.strip())
+            raise RuntimeError(f"{made.stderr.strip()}\n{release.no_python()}".strip())
         subprocess.run(["uv", "pip", "install", "-q", "--python", str(_venv_bin(venv, "python")),
                         "--no-cache", "--link-mode=copy", f"mentat @ git+{GIT_URL}@{sha}"], check=True, stderr=subprocess.PIPE, text=True)
         whole.touch()

@@ -141,6 +141,7 @@ function Install-Mentat {
         # --source: the Linux side downloads the same release itself, by its URL (over HTTPS, without this check)
         $uvArgs += @("--from", $file, "mentat", "setup", "--source", $wheel.url) + $rest
         & $uvCmd @uvArgs
+        if ($LASTEXITCODE -eq 2) { Write-Host "If uv says that it finds no Python 3.14, it is an old one: run uv self update, then this again." }
     } finally { Remove-Item -Recurse -Force -LiteralPath $dir -ErrorAction SilentlyContinue }
 }
 Install-Mentat @args

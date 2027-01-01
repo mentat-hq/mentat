@@ -35,6 +35,7 @@ def github(tmp_path, monkeypatch):
         at.append(Path(cmd[-1]))
         if "--offline" in cmd:
             ran.append((cmd[:-1], at[-1].name, at[-1].read_bytes()))
+            assert {k: env.get(k) for k in release.own_python()} == (release.own_python() if release.PYTHON[1] in cmd else dict.fromkeys(release.own_python()))
         return ""
     at = []
     monkeypatch.setattr(release, "_run", run)
@@ -128,7 +129,7 @@ def test_a_real_step_that_fails_twice_says_how_to_finish_it(github, monkeypatch,
     monkeypatch.setattr(release, "_run", breaks)
     assert update() == 1 and len(tries) == 2
     said = "".join(capsys.readouterr())
-    assert f"uv tool install --force --link-mode=copy --python '>=3.14.5,<3.15' {release.folder() / NAME} && mentat update --ext-only" in said and "stays" not in said
+    assert f"UV_PYTHON_PREFERENCE=only-managed uv tool install --force --no-cache --link-mode=copy --python '>=3.14.5,<3.15' {release.folder() / NAME} && mentat update --ext-only" in said and "stays" not in said
     assert release.before("0.2.10") is None and not list(release.folder().glob("try-*"))
 
 

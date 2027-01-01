@@ -184,6 +184,7 @@ def test_install_self_ignores_ephemeral_uvx_and_verifies_version(monkeypatch, tm
         if len(cmd) >= 3 and cmd[1:3] == ["tool", "update-shell"]:
             update_envs.append(kw.get("env"))
         if cmd[:3] == ["uv", "tool", "install"]:
+            assert kw["env"] == release.own_python()
             bin_path = tmp_path / "mentat"
             bin_path.write_text("#!/bin/sh\n")
             bin_path.chmod(0o755)
