@@ -62,7 +62,7 @@ def file(path: Path, home: Path | None = None) -> dict:
         order = {"number": ("y", "x", "group"), "time": ("x",)}.get(c.kind, ("group", "x"))
         found.append({"name": name, "kind": {"number": "number", "time": "time"}.get(c.kind, "words"), "low": c.low, "high": c.high, "different": c.different, "no": no, "first": [p for p in order if p not in no]})
     of = table.tall if table.tall and table.tall.sure else None
-    return {"rows": table.rows, "columns": found, **({"tall": {"parameter": of.parameter, "value": of.value, "values": of.named, "many": of.many}} if of else {})}
+    return {"rows": table.rows, "columns": found, "kinds": NEEDS, **({"tall": {"parameter": of.parameter, "value": of.value, "values": of.named, "many": of.many}} if of else {})}
 
 
 def _no(place: str, name: str, columns: dict[str, Column]) -> str:
@@ -110,7 +110,7 @@ def _steps(y: str | None, x: str, group: str | None, where: list, table: data.Ta
 
 def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[], bool] = lambda: False) -> dict:
     """`kinds`: each with why it doesn't fit, or nothing. `kind`: the one asked for, else the first that fits. `steps`: the choices for its time, none where
-    they would change nothing. `per`: the step that is drawn. `rows`: how many of the file's `where` leaves. And the numbers, as for a chart of an answer."""
+    they would change nothing. `per`: the step that is drawn. `rows`: how many of the file's `where` leaves. `what`: the chart's description, to open it again. And the numbers, as for a chart of an answer."""
     table, at = data.table(path, home, stopped), msg.get("at") if isinstance(msg.get("at"), dict) else {}
     y, x, group = (at.get(p) or None for p in PLACES)
     for p, name in (("y", y), ("x", x), ("group", group)):
@@ -165,6 +165,6 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
         if per and per != EACH and kind != "trend":  # the test between groups finds its own step: by month it has too few points and sees no difference
             d["per"] = per
     try:
-        return said | chartpage.numbers(path, d, home, stopped, (per if timed else "") if kind == "trend" else None)
+        return said | {"what": d} | chartpage.numbers(path, d, home, stopped, (per if timed else "") if kind == "trend" else None)
     except duck.DataError as e:  # the kinds and steps still hold, such as with too few points for control limits
         return said | {"why": str(e)}

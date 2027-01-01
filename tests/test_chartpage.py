@@ -11,7 +11,7 @@ import pytest
 from test_agent import FakeUI
 from test_erg_tool import WHY, worker
 
-from mentat import agent, chartpage
+from mentat import agent, chartpage, settings
 from mentat.erg import chart, demo
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
@@ -300,3 +300,18 @@ def test_the_line_inside_the_chart_says_what_the_answer_says(place):
     one = inside({"chart": "histogram", "y": "hardness_n"})
     assert one["key"].split()[1] in one["title"]
     assert (inside({"chart": "bar", "x": "press"})["of"], inside({"chart": "line", "x": "test_date", "y": "hardness_n", "per": "week"})["test"]) == ("400 rows", "mean of hardness_n per week")
+
+
+def test_the_builders_pencil_comes_with_its_setting_and_a_chart_that_it_can_say_all_of(place, monkeypatch, tmp_path):
+    assert "builder" not in opened(place, what=BOXES)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("MENTAT_SETTINGS", raising=False)
+    settings.save({"chartBuilder": True})
+    assert opened(place, what=BOXES)["builder"] is True and opened(place, what=SINGLE)["builder"] is True
+    assert "builder" not in opened(place, what=SINGLE | {"fixed": {"low": 80, "high": 120}}) and "builder" not in opened(place, what=SINGLE | {"within": "range"})
+
+
+def test_a_comparison_opens_with_the_step_that_was_chosen_in_the_builder(place):
+    usual, month = opened(place, what=BOXES), opened(place, what=BOXES, step="month")
+    assert usual["line"]["per"] == "week" and month["line"]["per"] == "month" and month["title"] == usual["title"]
+    assert "line" not in opened(place, what=BOXES, step="") and opened(place, what=BOXES, step=3)["line"] == usual["line"]

@@ -12,6 +12,8 @@ interface More {
   on?: { scale: string; axis: "x" | "y"; v: number; where(p: number): Of };
   /** Where a new one starts, such as a dot with no size. */
   from?: Of;
+  /** The mark that this one is a part of: one line splits into its groups, and they become one again. */
+  par?: string;
   /** One of very many: above MOVES these fade all at once. */
   crowd?: boolean;
 }
@@ -24,7 +26,7 @@ interface Crowd { g: SVGElement; from: number; to: number; now: number }
 
 const GLIDE = 220, MOVES = 1500, NS = "http://www.w3.org/2000/svg", NUMBER = /-?\d*\.?\d+(?:e-?\d+)?/g;
 const element = (tag: string): SVGElement => document.createElementNS(NS, tag);
-const calm = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const calm = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const short = (v: number): string => String(Math.round(v * 100) / 100);
 const pathOf = (stops: readonly Stop[]): string => stops.map((p, i) => (p[3] ? `${stops[i - 1]?.[3] ? "L" : "M"}${p[1].toFixed(1)} ${p[2].toFixed(1)}` : "")).join("");
 
@@ -59,6 +61,7 @@ function between(a: Of, b: Of, t: number): Of {
   }
   return out;
 }
+const numbers = (of: Of): Of => Object.fromEntries(Object.entries(of).filter(([, v]) => typeof v === "number"));
 const moved = (a: Of, b: Of): boolean => Object.entries(b).some(([k, v]) => a[k] !== v);
 
 export interface Glider { show<T>(label: string, paint: (on: Sheet) => T, glide?: boolean): T | undefined; end(): void }
@@ -122,7 +125,8 @@ export function glider(host: HTMLElement): Glider {
         if (many && l.m.more.crowd) { old.append(l.e); live.delete(name); continue; }
         if (m?.tag === l.m.tag) continue;
         if (m) { l.e.remove(); live.delete(name); continue; }
-        Object.assign(l, { gone: true, still: false, seen0: l.seen, a: l.now, b: before(l.m, scales) ?? l.now, pair: null });
+        const up = l.m.more.par === undefined ? undefined : marks.get(l.m.more.par);
+        Object.assign(l, { gone: true, still: false, seen0: l.seen, a: l.now, b: up ? { ...l.now, ...numbers(up.of) } : before(l.m, scales) ?? l.now, pair: up?.more.stops ? paired(l.stops, up.more.stops) : null });
       }
       for (const [name, m] of marks) {
         let l = live.get(name);
@@ -133,8 +137,8 @@ export function glider(host: HTMLElement): Glider {
           Object.assign(l, { m, gone: false, seen0: group?.now ?? l.seen, a: l.now, b: m.of, pair: stops.length && !still ? paired(l.stops, stops) : null, still });
         }
         else {
-          const a = crowd ? m.of : before(m, was) ?? { ...m.of, ...m.more.from };
-          l = { e: element(m.tag), m, now: a, a, b: m.of, stops, pair: null, seen: crowd ? 1 : 0, seen0: crowd ? 1 : 0, gone: false, still: false };
+          const up = m.more.par === undefined ? undefined : live.get(m.more.par), a = up ? { ...m.of, ...numbers(up.now) } : crowd ? m.of : before(m, was) ?? { ...m.of, ...m.more.from };
+          l = { e: element(m.tag), m, now: a, a, b: m.of, stops, pair: up && stops.length ? paired(up.stops, stops) : null, seen: crowd ? 1 : 0, seen0: crowd ? 1 : 0, gone: false, still: false };
           if (m.text) l.e.textContent = m.text;
           live.set(name, l);
         }

@@ -465,7 +465,7 @@ class Host:
             chosen = [p for p in m["paths"] if isinstance(p, str)] if isinstance(m.get("paths"), list) else []
             return {"type": kind, **_mid(m), **({"paths": chosen, "forward": m.get("forward") is True} if kind == "run_undo" else {"brief": m.get("brief") is True})}
         if kind == "chart_open" and all(isinstance(m.get(k), str) and m[k] for k in ("id", "path")) and isinstance(m.get("what"), dict):
-            return {"type": kind, **_only(m, "id", "path", "what", "was")}
+            return {"type": kind, **_only(m, "id", "path", "what", "was", "step")}
         if kind in ("chart_file", "chart_build") and all(isinstance(m.get(k), str) and m[k] for k in ("id", "path")):
             return {"type": kind, **_only(m, "id", "path"), **(_only(m, "at", "kind", "per", "where") if kind == "chart_build" else {})}
         if kind == "auto_menu":

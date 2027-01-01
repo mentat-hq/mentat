@@ -57,6 +57,8 @@ def test_the_kinds_that_fit_all_draw_and_the_others_say_what_they_need(place, at
     for k in fits:
         one = built(place, kind=k, **at)
         assert one["kind"] == k and drawn(one) and "why" not in one
+        again = json.loads(json.dumps(chartpage.numbers(place / "tablets.csv", one["what"], per=(one["per"] or "") if k == "trend" else None)))
+        assert drawn(again) == drawn(one) and again["title"] == one["title"]  # its description opens the same chart
 
 
 def test_every_step_that_is_offered_changes_the_picture(place):  # noqa: F811

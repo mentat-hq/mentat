@@ -10,13 +10,14 @@ from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import facts
+from . import facts, settings
 from .erg import chart, control, data, dots, duck, plot, spec, stats
 
 DRAWS = {"compare", "line", "control", "histogram", "bar", "scatter"}  # the kinds that the page can paint (ui/src/chart)
 WHOLE = 256_000_000  # bytes of a file that is compared by what is in it: a copy, or git, gives the same data a new time
 PER = ((3, "hour"), (62, "day"), (800, "week"))  # the first whose days hold the file's, so that a line has some 10 to 100 points
 SECONDS = {"hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30.4 * 86400, "quarter": 91.3 * 86400}
+BUILDS = {"chart", "y", "x", "group", "where", "per"}  # all that the Chart Builder can say of a chart. It would lose the rest, such as phases
 ONE = threading.Lock()  # one at a time: each may take gigabytes
 
 
@@ -65,12 +66,15 @@ def shown(actions: list[dict]) -> list[dict]:
 
 
 def message(ui, agent, conductor, msg: dict) -> None:
-    """The page's chart_open {id, path, what, was}. Runs beside a task, so that a chart opens while mentat works."""
+    """The page's chart_open {id, path, what, was, step}. Runs beside a task, so that a chart opens while mentat works."""
     said: dict = {}
     try:
         p = _file(agent, conductor, str(msg.get("path") or ""))
         with ONE:
-            said = numbers(p, msg.get("what"), agent.ws._data_copies()) | {"changed": _changed(p, msg.get("was"))}
+            what, step = msg.get("what"), msg.get("step")
+            said = numbers(p, what, agent.ws._data_copies(), per=step if isinstance(step, str) else None) | {"changed": _changed(p, msg.get("was"))}
+        if settings.load()["chartBuilder"] and not set(what) - BUILDS:
+            said["builder"] = True
     except (duck.DataError, PermissionError) as e:
         said["why"] = str(e)
     except Exception as e:  # noqa: BLE001  (the page would wait for good)

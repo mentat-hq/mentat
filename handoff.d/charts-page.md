@@ -3,7 +3,7 @@
 Merged: every kind of chart in a tab beside the chat (1719, 1723, 1727, 1735).
 
 Next, for a fresh thread:
-1. The Chart Builder (look approved, sources and its Motion section are in the project's files), then 1676, 1696 and dashboards.
+1. The Chart Builder (chart-builder.md), then 1676, 1696 and dashboards.
 2. Small: a trend without box plots has no switch for its single readings, since its axis fits the means only.
 
 How it is built:

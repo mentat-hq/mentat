@@ -73,7 +73,7 @@ def test_a_message_reaches_the_agent_with_only_the_fields_it_may_have(host):
         {"type": "approval", "id": "c1", "approved": True, "remember": "chat"}]
     assert passed(host, {"type": "run_undo", "mid": "a1", "paths": ["a", 1, None], "forward": "yes", "x": 1}) == [{"type": "run_undo", "mid": "a1", "paths": ["a"], "forward": False}]
     assert passed(host, {"type": "run_changes", "mid": "a1", "paths": ["a"]}) == [{"type": "run_changes", "mid": "a1", "brief": False}]
-    chart = {"type": "chart_open", "id": "p-1", "path": "t.csv", "what": {"chart": "compare"}, "was": []}
+    chart = {"type": "chart_open", "id": "p-1", "path": "t.csv", "what": {"chart": "compare"}, "was": [], "step": "day"}
     assert passed(host, {**chart, "x": 1}) == [chart] and passed(host, {**chart, "what": "x"}) == []
     build = {"type": "chart_build", "id": "p-2", "path": "t.csv", "at": {"y": "v"}, "kind": "trend", "per": "day", "where": []}
     assert passed(host, {**build, "x": 1}) == [build] and passed(host, {**build, "path": 1}) == []

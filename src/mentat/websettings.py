@@ -55,6 +55,7 @@ SECTIONS = (
         {"card": "Chat", "action": "starters", "label": "Starters", "description": "Quick prompts in the + menu", "button": "Edit", "icon": "edit"},
         {"card": "Chat", "key": "historyKeep", "label": "Keep chats", "control": "segmented", "description": ""},
         {"card": "Look", "key": "railStyle", "label": "Turn rail", "control": "segmented", "preview": "rail", "description": ""},
+        {"card": "Look", "key": "chartBuilder", "label": "Chart Builder", "control": "toggle", "description": "Change a chart yourself, still being built"},
     )),
     ("models", "Models", (
         {"card": "llama.cpp", "action": "start", "label": "llama.cpp", "control": "service", "description": ""},
