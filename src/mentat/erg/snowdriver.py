@@ -152,7 +152,11 @@ def sign_in_page(connect: dict) -> tuple[str, dict]:
         def redirect_request(self, *_):  # a code or a token goes to the account's own address and no other
             return None
     at = f"https://{connect['account'].replace('_', '-')}.snowflakecomputing.com/oauth/"
-    opener = urllib.request.build_opener(Stay, urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=connect.get("custom_root_store_path"))))
+    trust = ssl.create_default_context(cafile=connect.get("custom_root_store_path"))
+    # Python 3.13 and newer also refuse a trusted root, or a certificate under it, that doesn't follow RFC 5280 to the letter, as many companies' own don't.
+    # The driver takes them, so the sign-in would be all that fails
+    trust.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    opener = urllib.request.build_opener(Stay, urllib.request.HTTPSHandler(context=trust))
     authorize, exchange = connect.get("oauth_authorization_url", f"{at}authorize"), connect.get("oauth_token_request_url", f"{at}token-request")  # others only in tests/snowflake_check.py
     try:  # before the person signs in for nothing
         opener.open(authorize, timeout=15).close()
