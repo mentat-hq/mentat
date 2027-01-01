@@ -1,0 +1,258 @@
+{
+ "name": "chart-builder-in-out",
+ "about": "Into the Chart Builder from a data file, and back: what was made stands as a button in the chat, also after a reload. A question of mentat's shows over it.",
+ "page": true,
+ "tablets": true,
+ "motion": true,
+ "fixed": [],
+ "sizes": [
+  "1440x900"
+ ],
+ "settings": {
+  "chartBuilder": true
+ },
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "files": {
+  "day.csv": "at,line,temp\n2026-03-02 08:00:10,A,50\n2026-03-02 08:03:10,B,57\n2026-03-02 08:06:10,A,51\n2026-03-02 08:09:10,B,58\n2026-03-02 08:12:10,A,52\n2026-03-02 08:15:10,B,59\n2026-03-02 08:18:10,A,53\n2026-03-02 08:21:10,B,60\n2026-03-02 08:24:10,A,54\n2026-03-02 08:27:10,B,61\n2026-03-02 08:30:10,A,55\n2026-03-02 08:33:10,B,62\n2026-03-02 08:36:10,A,56\n2026-03-02 08:39:10,B,50\n2026-03-02 08:42:10,A,57\n2026-03-02 08:45:10,B,51\n2026-03-02 08:48:10,A,58\n2026-03-02 08:51:10,B,52\n2026-03-02 08:54:10,A,59\n2026-03-02 08:57:10,B,53\n2026-03-02 09:00:10,A,60\n2026-03-02 09:03:10,B,54\n2026-03-02 09:06:10,A,61\n2026-03-02 09:09:10,B,55\n2026-03-02 09:12:10,A,62\n2026-03-02 09:15:10,B,56\n2026-03-02 09:18:10,A,50\n2026-03-02 09:21:10,B,57\n2026-03-02 09:24:10,A,51\n2026-03-02 09:27:10,B,58\n2026-03-02 09:30:10,A,52\n2026-03-02 09:33:10,B,59\n2026-03-02 09:36:10,A,53\n2026-03-02 09:39:10,B,60\n2026-03-02 09:42:10,A,54\n2026-03-02 09:45:10,B,61\n2026-03-02 09:48:10,A,55\n2026-03-02 09:51:10,B,62\n2026-03-02 09:54:10,A,56\n2026-03-02 09:57:10,B,50\n2026-03-02 10:00:10,A,57\n2026-03-02 10:03:10,B,51\n2026-03-02 10:06:10,A,58\n2026-03-02 10:09:10,B,52\n2026-03-02 10:12:10,A,59\n2026-03-02 10:15:10,B,53\n2026-03-02 10:18:10,A,60\n2026-03-02 10:21:10,B,54\n2026-03-02 10:24:10,A,61\n2026-03-02 10:27:10,B,55\n2026-03-02 10:30:10,A,62\n2026-03-02 10:33:10,B,56\n2026-03-02 10:36:10,A,50\n2026-03-02 10:39:10,B,57\n2026-03-02 10:42:10,A,51\n2026-03-02 10:45:10,B,58\n2026-03-02 10:48:10,A,52\n2026-03-02 10:51:10,B,59\n2026-03-02 10:54:10,A,53\n2026-03-02 10:57:10,B,60\n2026-03-02 11:00:10,A,54\n2026-03-02 11:03:10,B,61\n2026-03-02 11:06:10,A,55\n2026-03-02 11:09:10,B,62\n2026-03-02 11:12:10,A,56\n2026-03-02 11:15:10,B,50\n2026-03-02 11:18:10,A,57\n2026-03-02 11:21:10,B,51\n2026-03-02 11:24:10,A,58\n2026-03-02 11:27:10,B,52\n2026-03-02 11:30:10,A,59\n2026-03-02 11:33:10,B,53\n2026-03-02 11:36:10,A,60\n2026-03-02 11:39:10,B,54\n2026-03-02 11:42:10,A,61\n2026-03-02 11:45:10,B,55\n2026-03-02 11:48:10,A,62\n2026-03-02 11:51:10,B,56\n2026-03-02 11:54:10,A,50\n2026-03-02 11:57:10,B,57\n2026-03-02 12:00:10,A,51\n2026-03-02 12:03:10,B,58\n2026-03-02 12:06:10,A,52\n2026-03-02 12:09:10,B,59\n2026-03-02 12:12:10,A,53\n2026-03-02 12:15:10,B,60\n2026-03-02 12:18:10,A,54\n2026-03-02 12:21:10,B,61\n2026-03-02 12:24:10,A,55\n2026-03-02 12:27:10,B,62\n2026-03-02 12:30:10,A,56\n2026-03-02 12:33:10,B,50\n2026-03-02 12:36:10,A,57\n2026-03-02 12:39:10,B,51\n2026-03-02 12:42:10,A,58\n2026-03-02 12:45:10,B,52\n2026-03-02 12:48:10,A,59\n2026-03-02 12:51:10,B,53\n2026-03-02 12:54:10,A,60\n2026-03-02 12:57:10,B,54\n",
+  "notes.txt": "a,b\n1,2\n"
+ },
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__built = 0; addEventListener(\"message\", (e) => { if (e.data?.type === \"chart_built\" && !e.data.dropped) __built++; });\n const asked = () => __sent.filter((m) => m.type === \"chart_build\").length, rest = (ms) => new Promise((done) => setTimeout(done, ms));\n // every answer is here, nothing flies or glides any more\n window.__calm = async () => { for (let n = 0; n < 150; n++) { const was = __sig(), a = asked(); await rest(110); if (a === asked() && !q(\".cb-wait.on\") && !q(\".cb-ghost\") && was === __sig() && __got >= a) { await rest(260); if (asked() === a && __sig() === was) return; } } throw new Error(\"never calm\"); };\n Object.defineProperty(window, \"__got\", { get: () => window.__answers }); window.__answers = 0; addEventListener(\"message\", (e) => { if (e.data?.type === \"chart_built\") __answers++; });\n window.__sig = () => all(\".ch-box svg *\").map((e) => e.tagName + [\"x\", \"y\", \"width\", \"height\", \"x1\", \"y1\", \"x2\", \"y2\", \"cx\", \"cy\", \"d\", \"class\"].map((k) => e.getAttribute(k) ?? \"\").join() + (e.children.length ? \"\" : e.textContent)).join(\"|\") + (q(\".cb h2\")?.textContent ?? \"\");\n window.__col = (c) => q(`.cb-col[data-col=\"${c}\"]`);\n window.__on = () => [\"y\", \"x\", \"group\"].map((p) => { const e = q(`.cb-slot.${p} .held`); return e && getComputedStyle(e).visibility === \"visible\" ? e.querySelector(\"span\").textContent : \"\"; }).join();\n window.__kind = () => q('.cb-kinds [aria-pressed=\"true\"]')?.dataset.kind ?? \"\";\n // what must never move while the chart changes\n const places = () => [\".cb-side\", \".cb-kname\", \".cb-kinds\", \".cb-find\", \".cb-list\", \".cb h2\", \".cb .ch-legend\", \".cb-stage\", \".cb .ch-plot\", \".cb-undo\", \".cb .ch-dots\", \".cb .ch-pen\", \"#fileView .fv-head\"].map((s) => { const r = q(s)?.getBoundingClientRect(); return r ? [r.x, r.y].join() : s + \"?\"; }).join(\" \");\n window.__watch = () => { const f = window.__f = { on: true, places: new Set() }; const look = () => { if (!f.on) return; f.places.add(places()); requestAnimationFrame(look); }; look(); };\n window.__still = () => { __f.on = false; return __f.places.size === 1; };\n // nothing that can't be seen takes the keyboard\n window.__stops = () => all(\"button, input, [tabindex]\").filter((e) => !e.matches(\".cb-zone.group\") && e.tabIndex >= 0 && !e.disabled && !e.closest(\"[inert]\") && getComputedStyle(e).visibility === \"visible\" && e.checkVisibility()).filter((e) => { const r = e.getBoundingClientRect(), a = [r.x + r.width / 2, r.y + r.height / 2], top = document.elementFromPoint(...a); return !(Number(getComputedStyle(e).opacity) > 0.2) || !top || !(e.contains(top) || top.contains(e)); }).map((e) => e.className || e.id);\n window.__words = () => { const t = all(\".ch-box svg text\").filter((e) => e.checkVisibility()).map((e) => [e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width); for (let i = 0; i < t.length; i++) for (let k = i + 1; k < t.length; k++) { const a = t[i][1], b = t[k][1]; if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 4 && b.top < a.bottom - 4) return t[i][0] + \" / \" + t[k][0]; } return \"\"; };\n})()"
+  },
+  {
+   "wait": "document.getElementById('modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "send": "hello"
+  },
+  {
+   "wait": "!s.busy && document.querySelectorAll('.msg.assistant').length === 1",
+   "timeout": 40000
+  },
+  {
+   "js": "window.__in = '#fileView .fv-path [aria-label=\"Chart this file\"]'; window.__tabs = () => [...document.querySelectorAll('#fileView .fv-tab')].map((e) => e.getAttribute('aria-label')).join(); mentatApp.Files.openFile('notes.txt')",
+   "timeout": 40000
+  },
+  {
+   "wait": "document.querySelector('.fv-path b')?.textContent === 'notes.txt' && document.querySelector('#fileView .ed')",
+   "timeout": 20000
+  },
+  {
+   "assert": "!document.querySelector(__in)",
+   "msg": "a text file has no charts"
+  },
+  {
+   "js": "mentatApp.Files.openFile('tablets.csv')",
+   "timeout": 40000
+  },
+  {
+   "wait": "document.querySelector(__in)",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "file"
+  },
+  {
+   "click": "#fileView .fv-path [aria-label=\"Chart this file\"]"
+  },
+  {
+   "wait": "document.querySelectorAll('.cb-col').length === 6 && document.querySelectorAll('.cb-idea').length === 3",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "document.querySelector('.cb h2').textContent === 'New chart' && __tabs() === 'tablets.csv,New chart' && __on() === ',,'",
+   "msg": "a new chart begins empty, in a tab of its own"
+  },
+  {
+   "assert": "__stops().join() === ''",
+   "msg": "no hidden tab stop"
+  },
+  {
+   "shot": "new"
+  },
+  {
+   "key": "Escape"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!document.querySelector('.cb') && __tabs() === 'tablets.csv' && document.querySelector(__in) && !document.querySelector('.ch-chip')",
+   "msg": "Esc with nothing made goes back to the file and leaves nothing"
+  },
+  {
+   "click": "#fileView .fv-path [aria-label=\"Chart this file\"]"
+  },
+  {
+   "wait": "document.querySelectorAll('.cb-idea').length === 3",
+   "timeout": 20000
+  },
+  {
+   "js": "document.querySelector('.cb-idea').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "host": {
+    "type": "approve_command",
+    "id": "k1",
+    "command": "make test"
+   }
+  },
+  {
+   "wait": "document.querySelector('.dn-line')?.textContent.includes('mentat is waiting for your answer')",
+   "timeout": 20000,
+   "msg": "a question behind the builder is said"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "asks"
+  },
+  {
+   "js": "window.__made = document.querySelector('.cb h2').textContent; document.querySelector('.dn-line .dl-btn').click()",
+   "timeout": 40000
+  },
+  {
+   "wait": "!document.querySelector('.cb') && document.querySelectorAll('.ch-chip').length === 1",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "document.querySelector('.ch-chip').innerText === 'moisture_pct by dryer' && __tabs() === 'tablets.csv,moisture_pct by dryer' && document.querySelector('.ch h2').textContent === __made && !document.querySelector('.dn-line')",
+   "msg": "its button leads back, and the chart is in the chat and in a tab"
+  },
+  {
+   "shot": "back"
+  },
+  {
+   "host": {
+    "type": "card_answered",
+    "id": "k1"
+   }
+  },
+  {
+   "js": "document.querySelectorAll('#fileView .fv-tab button')[1].click()",
+   "timeout": 40000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__tabs() === 'tablets.csv'",
+   "msg": "its tab is closed"
+  },
+  {
+   "click": ".ch-chip"
+  },
+  {
+   "wait": "document.querySelector('.ch h2')?.textContent === __made && document.querySelector('.ch-pen')",
+   "timeout": 20000,
+   "msg": "the button in the chat opens it again"
+  },
+  {
+   "js": "window.__made && sessionStorage.setItem('made', __made)",
+   "timeout": 40000
+  },
+  {
+   "reload": true
+  },
+  {
+   "wait": "document.querySelectorAll('.ch-chip').length === 1 && document.querySelector('.ch h2')?.textContent === sessionStorage.getItem('made')",
+   "timeout": 20000,
+   "msg": "a reload keeps both"
+  },
+  {
+   "assert": "document.querySelectorAll('.msg.user').length === 1 && document.querySelector('.msg.assistant:last-of-type .ch-chip, .msg.assistant .ch-chip')",
+   "msg": "under the last message"
+  },
+  {
+   "js": "mentatApp.Files.openFile('day.csv')",
+   "timeout": 40000
+  },
+  {
+   "wait": "document.querySelector('.fv-path b')?.textContent === 'day.csv' && document.querySelector('#fileView .fv-path [aria-label=\"Chart this file\"]')",
+   "timeout": 20000
+  },
+  {
+   "click": "#fileView .fv-path [aria-label=\"Chart this file\"]"
+  },
+  {
+   "wait": "document.querySelectorAll('.cb-col').length === 3",
+   "timeout": 20000
+  },
+  {
+   "js": "document.querySelector('.cb-col[data-col=temp]').click(); document.querySelector('.cb-col[data-col=at]').focus()",
+   "timeout": 40000
+  },
+  {
+   "key": "f"
+  },
+  {
+   "wait": "document.querySelectorAll('[data-card=at] .cb-bars button').length === 5",
+   "timeout": 20000,
+   "msg": "times of one day have a bar for each hour"
+  },
+  {
+   "assert": "!document.querySelector('[data-card=at] label')",
+   "msg": "and no last days"
+  },
+  {
+   "js": "document.querySelectorAll('[data-card=at] .cb-bars button')[1].click()",
+   "timeout": 40000
+  },
+  {
+   "wait": "document.querySelector('.cb-filters header').textContent.includes('20 of 100 rows') && document.querySelector('.cb-fchip')?.textContent === 'at Mar 2 09:00 to Mar 2 09:59'",
+   "timeout": 20000,
+   "msg": "one hour"
+  },
+  {
+   "assert": "[...document.querySelectorAll('[data-card=at] .cb-bars button')].map((b) => +b.classList.contains('out')).join('') === '10111'",
+   "msg": "only its bar is lit"
+  },
+  {
+   "js": "document.querySelector('[data-card=at] .cb-knob[data-end=\"1\"]').focus()",
+   "timeout": 40000
+  },
+  {
+   "key": "ArrowRight"
+  },
+  {
+   "wait": "document.querySelector('.cb-filters header').textContent.includes('40 of 100 rows')",
+   "timeout": 20000,
+   "msg": "a knob goes on by an hour"
+  },
+  {
+   "js": "document.querySelector('[data-card=at] [aria-label=\"One further\"]').click()",
+   "timeout": 40000
+  },
+  {
+   "wait": "document.querySelector('.cb-fchip')?.textContent === 'at Mar 2 11:00 to Mar 2 11:59'",
+   "timeout": 20000,
+   "msg": "the arrow goes to the next hour"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "hours"
+  }
+ ]
+}

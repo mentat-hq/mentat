@@ -111,7 +111,7 @@ export function on(ev: Msg): void {
       if (at) addReaction(at.id, ev.emoji ?? "");
       break;
     }
-    case "note": addNote(ev.id, ev.text); break;
+    case "note": addNote(ev.id, ev.text, ev.charts); break;
     case "orch_reply":
       if (!ev.text) break;
       addReply(renderMarkdown(ev.text, false), ev.text, newLine());

@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import __version__, demo, devchannel, engine, ownterminal, release, settings, starter, tui, web, webnotify, webtry
+from . import __version__, chartchip, demo, devchannel, engine, ownterminal, release, settings, starter, tui, web, webnotify, webtry
 from .system import detect_os
 from .terminal import Terminal
 from .webengine import Engine
@@ -470,6 +470,8 @@ class Host:
             return {"type": kind, **_only(m, "id", "path", "what", "was", "step", "made")}
         if kind in ("chart_file", "chart_build", "chart_filter") and all(isinstance(m.get(k), str) and m[k] for k in ("id", "path")):
             return {"type": kind, **_only(m, "id", "path"), **(_only(m, "at", "kind", "per", "by", "sort", "where", "course") if kind == "chart_build" else _only(m, "where", "cards", "take") if kind == "chart_filter" else {})}
+        if kind == "chart_made":
+            return chartchip.asked(m)
         if kind == "auto_menu":
             return {"type": "auto_menu", "current": self.preset}
         if kind == "set_auto_preset":

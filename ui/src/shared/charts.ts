@@ -18,6 +18,7 @@ export function nameOf(c: Chart): string {
 }
 function nameOfOne(c: Chart): string {
   const { chart, x, y, group, within } = c.what, by = typeof group === "string" ? ` by ${group}` : "";
+  if (!chart) return "New chart";
   if (chart === "control") return `${String(y)}, ${within === "range" ? "XBar/R" : within === "sd" ? "XBar/S" : "control"}`;
   if (chart === "histogram") return String(y) + (by && `, histogram${by}`);
   if (chart === "scatter") return `${String(y)}, ${String(x)}${by}`;

@@ -9485,6 +9485,7 @@
   }
   function nameOfOne(c) {
     const { chart, x, y, group: group2, within } = c.what, by = typeof group2 === "string" ? ` by ${group2}` : "";
+    if (!chart) return "New chart";
     if (chart === "control") return `${String(y)}, ${within === "range" ? "XBar/R" : within === "sd" ? "XBar/S" : "control"}`;
     if (chart === "histogram") return String(y) + (by && `, histogram${by}`);
     if (chart === "scatter") return `${String(y)}, ${String(x)}${by}`;
@@ -16792,13 +16793,14 @@
       scroll();
     }
   }
-  function addNote2(note, text2) {
+  function addNote2(note, text2, charts) {
     const html = renderMarkdown5(text2, false), old = all("reply").find((i) => i.note === note);
     const id = old?.id ?? addReply(html, text2);
     putItem(id, "reply", (i) => {
       i.note = note;
       i.html = html;
       i.raw = text2;
+      i.charts = charts;
     });
   }
   function addError(text2) {
@@ -16899,7 +16901,7 @@
         const typed2 = content.replace(/^\(From the person, typed while you work:\) /, "");
         if (!(m2.images && typed2 === "Inspect this image.")) remember(typed2);
       } else if (m2.note) {
-        log2.push({ ...replyItem(renderMarkdown5(content, false), content, 0), note: m2.note });
+        log2.push({ ...replyItem(renderMarkdown5(content, false), content, 0), note: m2.note, charts: m2.charts });
       } else if (m2.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
         if (m2.re && log2.filter((i) => !(is(i, "reply") && i.note)).pop()?.k !== "user") {
           const want = norm(m2.re_ask || "");
@@ -17333,7 +17335,7 @@
         break;
       }
       case "note":
-        addNote2(ev.id, ev.text);
+        addNote2(ev.id, ev.text, ev.charts);
         break;
       case "orch_reply":
         if (!ev.text) break;

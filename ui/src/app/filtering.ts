@@ -46,6 +46,12 @@ export function endsOf(where: Where, name: string, high = ""): Ends | null {
   return mine.length ? [end(">= > = in"), end("<= < = in")] : null;
 }
 const DAY = 86400e3, at = (day: string): number => Date.parse(day.slice(0, 10)), dayOf = (t: number): string => new Date(t).toISOString().slice(0, 10);
+/** Where a day or a time of the day begins, and where the next one does. */
+const since = (v: string): number => (v.length > 10 ? Date.parse(v.slice(0, 23).replace(" ", "T") + "Z") : at(v)), until = (v: string): number => (v.length > 10 ? since(v) + 1 : at(v) + DAY);
+/** The bars are hours or minutes: all of the file is from one day. */
+export const clocked = (k: Times | undefined): boolean => (k?.starts[0]?.length ?? 0) > 10;
+/** Whether a bar of dates has a part in this stretch. */
+export const touches = (k: Times, i: number, [from, to]: Ends): boolean => (!to || since(k.starts[i] ?? "") < until(to)) && (!from || until(k.ends[i] ?? "") > since(from));
 /** Several stretches of dates, each with its last day. */
 const spansOf = (where: Where, name: string): readonly Ends[] | null => { const [one, more] = on(where, name); return one?.[1] === "within" && !more && Array.isArray(one[2]) ? one[2].filter(isEnds) : null; };
 /** The n of "last n days". */
@@ -65,7 +71,7 @@ export function toggled(name: string, had: readonly Ends[], [from, to]: Ends, lo
 }
 /** "Sep 7 to Sep 13", with the year where it isn't the newest one's. */
 export function days([from, to]: Ends, year = ""): string {
-  const one = (d: string): string => (Number.isNaN(at(d)) ? d : when(at(d), DAY, d.slice(0, 4) === year ? at(d) : undefined));
+  const one = (d: string): string => (Number.isNaN(at(d)) ? d : when(at(d), DAY, d.slice(0, 4) === year ? at(d) : undefined) + (d.length > 10 ? ` ${d.slice(11, 16)}` : ""));
   return from === to ? one(from) : !from ? `up to ${one(to)}` : !to ? `from ${one(from)}` : `${one(from)} to ${one(to)}`;
 }
 export const figure = (v: string): string => { const n = Number(v); return Number.isFinite(n) && Math.abs(n) < 1e15 ? n.toLocaleString("en", { maximumSignificantDigits: 15 }).replace("-", "\u2212") : v; };
@@ -90,10 +96,8 @@ export function spots(k: Numbers | Times, ends: Ends | null): [number, number] {
   const share = (v: string, end: 0 | 1): number => {
     if (!v) return end;
     if ("starts" in k) {
-      const n = k.starts.length, i = k.starts.findIndex((d, j) => v.slice(0, 10) >= d && v.slice(0, 10) <= (k.ends[j] ?? d));
-      if (i < 0) return v < (k.starts[0] ?? "") ? 0 : 1;
-      const from = at(k.starts[i] ?? ""), long = at(k.ends[i] ?? "") - from + DAY;
-      return (i + (at(v) - from + end * DAY) / long) / n;
+      const n = k.starts.length, t = end ? until(v) : since(v), i = k.starts.findLastIndex((d) => since(d) <= t), from = since(k.starts[i] ?? "");
+      return i < 0 ? 0 : (i + Math.min(1, (t - from) / (until(k.ends[i] ?? "") - from))) / n;
     }
     const lo = k.edges[0] ?? 0, hi = k.edges.at(-1) ?? 1;
     return Math.min(1, Math.max(0, (Number(v) + (end && k.whole ? 1 : 0) - lo) / (hi - lo)));  // a whole number ends where the next one begins

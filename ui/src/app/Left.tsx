@@ -12,7 +12,7 @@ import { Icon } from "./dialogIcons";
 import { hear, local, post, tell } from "./host";
 import { setTitle } from "./look";
 import { BUSY, closePopup, mountProjects, popupOpen, projectKey, projectName, ProjectRow, step, TrustBox } from "./leftProjects";
-import { asRows } from "./leftRows";
+import { asRows, setWaiting } from "./leftRows";
 import { terminalOn, terminalRuns, turnTerminal } from "./Terminal";
 import { changedCount, focusTree, mountTree, showTree, Tree, treeKey, treeMode } from "./Tree";
 
@@ -147,7 +147,7 @@ export function mountLeft(): void {
   hear("sessions", () => { old = false; });  // the panel hears it after this, and then sends the rows
   local("chats", (m) => {
     if (old) return;
-    setGot(asRows(m));
+    const all = asRows(m); setGot(all); setWaiting(all.waiting);
     if (dropped < 0) return;
     flush();
     const rows = list?.querySelectorAll<HTMLElement>(".row");

@@ -6,7 +6,7 @@ import { calm } from "../chart/glide";
 import { tones } from "../chart/paint";
 import type { Column } from "./building";
 import { FileIcon } from "./fileicons";
-import { axisText, days, endsOf, figure, filtered, inOrder, kept, lastOf, nudged, ofEnds, ofWords, put, spots, stretches, toggled, told, typed, valueAt } from "./filtering";
+import { axisText, clocked, days, endsOf, figure, filtered, inOrder, kept, lastOf, nudged, ofEnds, ofWords, put, spots, stretches, toggled, told, touches, typed, valueAt } from "./filtering";
 import type { Counts, Ends, Numbers, Times, Where, Words } from "./filtering";
 import { ask } from "./host";
 
@@ -150,7 +150,7 @@ export function filters(o: Of): Filters {
     const only = (i: number, add: boolean): void => {
       const c = untrack(times), from = c?.starts[i], to = c?.ends[i], had = stretches(untrack(o.where), name, c?.high), [was] = had;
       if (!c || !from || !to) return;
-      set(name, add ? toggled(name, had, [from, to], c.low, c.high) : had.length === 1 && was?.[0] === from && was[1] === to ? [] : ofEnds(name, [from, to], false)); flush();
+      set(name, add && !clocked(c) ? toggled(name, had, [from, to], c.low, c.high) : had.length === 1 && was?.[0] === from && was[1] === to ? [] : ofEnds(name, [from, to], false)); flush();
     };
     const back = (e: HTMLInputElement): void => {
       const n = Number(e.value.trim() || 0), was = untrack(last);
@@ -158,11 +158,11 @@ export function filters(o: Of): Filters {
       e.value = String(untrack(last) || "");
     };
     return <><div class={["cb-range", { dated: !number, bare: k()?.counts.length === 0 }]} onPointerMove={move} onPointerUp={() => release(true)} onPointerCancel={() => release(false)}>
-        <div class="cb-bars" ref={(el) => { bars = el; }}><For each={k()?.counts ?? []} keyed={false}>{(n, i) => { const out = (): boolean => { const d = times(); if (d) return parts().length > 0 && !parts().some(([f, t]) => (!t || (d.starts[i] ?? "") <= t) && (!f || (d.ends[i] ?? "") >= f.slice(0, 10))); const all = k()?.counts.length ?? 1; return (i + 1) / all <= at()[0] + 1e-6 || i / all >= at()[1] - 1e-6; }, day = (): string => { const c = times(); return c ? days([c.starts[i] ?? "", c.ends[i] ?? ""], year()) : ""; };
+        <div class="cb-bars" ref={(el) => { bars = el; }}><For each={k()?.counts ?? []} keyed={false}>{(n, i) => { const out = (): boolean => { const d = times(); if (d) return parts().length > 0 && !parts().some((one) => touches(d, i, one)); const all = k()?.counts.length ?? 1; return (i + 1) / all <= at()[0] + 1e-6 || i / all >= at()[1] - 1e-6; }, day = (): string => { const c = times(); return c ? days([c.starts[i] ?? "", c.ends[i] ?? ""], year()) : ""; };
           return <button type="button" tabindex="-1" class={{ out: out() }} data-tip={day() ? `Only ${day()}` : undefined} aria-label={day() || undefined} aria-hidden={number ? "true" : undefined} onClick={(e) => only(i, e.ctrlKey || e.metaKey)}><i style={{ height: (n() / most()) * 100 + "%" }} /></button>; }}</For></div>
         <For each={k()?.counts.length === 0 ? [] : [0, 1] as const}>{(end) => <button type="button" class="cb-knob" role="slider" data-end={end} style={{ left: at()[end] * 100 + "%" }} aria-label={`${name} ${end ? "to" : "from"}`} aria-valuetext={says(end)} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(at()[end] * 100)} onPointerDown={(e) => take(e, end)} onKeyDown={(e) => key(e, end)} />}</For></div>
       <div class="cb-foot"><Show when={number || times()?.units.length === 0} fallback={<><span>{!k() ? "" : parts().length > 1 ? `${parts().length} date ranges` : `${says(0)} to ${says(1)}`}</span>
-          <label>last <input type="text" inputmode="numeric" autocomplete="off" aria-label={`${name}, last days`} value={last() || ""} onKeyDown={(e) => { if (e.key === "Enter") back(e.currentTarget); }} onBlur={(e) => back(e.currentTarget)} /> days</label></>}>
+          <Show when={!clocked(times())}><label>last <input type="text" inputmode="numeric" autocomplete="off" aria-label={`${name}, last days`} value={last() || ""} onKeyDown={(e) => { if (e.key === "Enter") back(e.currentTarget); }} onBlur={(e) => back(e.currentTarget)} /> days</label></Show></>}>
         <input type="text" inputmode={number ? "decimal" : "text"} autocomplete="off" aria-label={`${name} at least`} value={shownAt(0)} onKeyDown={(e) => { if (e.key === "Enter") enter(e.currentTarget, 0); }} onBlur={(e) => enter(e.currentTarget, 0)} /><span>to</span>
         <input type="text" inputmode={number ? "decimal" : "text"} autocomplete="off" aria-label={`${name} at most`} value={shownAt(1)} onKeyDown={(e) => { if (e.key === "Enter") enter(e.currentTarget, 1); }} onBlur={(e) => enter(e.currentTarget, 1)} /></Show></div></>;
   };

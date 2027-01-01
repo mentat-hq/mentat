@@ -27,7 +27,7 @@ import type { Tab, View } from "./Tabs";
 /** line: the asked one, marked. near: only where to look. card: the approval whose change this is, still to be allowed. */
 interface At { view: View; path: string; line: number; near: number; card: string; chart?: Chart }
 /** What is drawn: it stays until the next one is here, so nothing flashes. */
-interface Body { key: string; file?: { path: string; got: Got }; sheet?: Sheet; picture?: string; why?: string; more?: boolean }
+interface Body { key: string; file?: { path: string; got: Got }; sheet?: Sheet; picture?: string; why?: string; more?: boolean; chart?: boolean }
 
 const [at, setAt] = createSignal<At | null>(null), [body, setBody] = createSignal<Body | null>(null);
 const [changes, setChanges] = createSignal<readonly Change[]>([]);
@@ -115,6 +115,13 @@ export function closeTab(path = at()?.path ?? ""): void {
   left(path);
   remember();
 }
+/** A new chart is done: nothing opens its tab again, what was made of it has one of its own. */
+function endTab(path: string): void {
+  const shown = at()?.path === path, next = discard(path);
+  forget(path, true); unsaved.delete(path);
+  if (shown) { if (next) toTab(next); else close(); }
+  remember();
+}
 export const nextTab = (step: number): void => { const now = at(); if (now) toTab(beside(now.path, step)); };
 export const tabAt = (n: number): void => { if (at()) toTab(openTabs()[n]); };
 export const tabBefore = (): void => { if (at()) toTab(usedBefore()); };
@@ -183,11 +190,11 @@ async function load(): Promise<void> {
   };
   if (now.view === "file") {
     await calm(now.path);
-    const saves = savesOf(now.path), wait = ask<{ text?: string; more?: boolean; picture?: string; rev?: string; locked?: string }>({ type: "file", path: now.path }), list = loadChanges(), got = await wait;
+    const saves = savesOf(now.path), wait = ask<{ text?: string; more?: boolean; chart?: boolean; picture?: string; rev?: string; locked?: string }>({ type: "file", path: now.path }), list = loadChanges(), got = await wait;
     await calm(now.path);  // a save that this answer already shows
     if (mine !== turn) return;
     if (saves !== savesOf(now.path)) { void load(); return; }  // from before a save
-    if (got.text !== undefined) show({ file: { path: now.path, got: { ...got, text: got.text } }, more: got.more ?? false });
+    if (got.text !== undefined) show({ file: { path: now.path, got: { ...got, text: got.text } }, more: got.more ?? false, chart: got.chart });
     else if (got.picture?.startsWith("data:image/")) show({ picture: got.picture });
     else {
       const kept = gone(now.path, got.why ?? "");
@@ -195,7 +202,7 @@ async function load(): Promise<void> {
       if (mine !== turn) return;
       if (kept && kept !== "open") show({ file: { path: now.path, got: kept } });
       else if (!kept && changeOf(now.path)?.state === "deleted") { turnTo("change"); return; }  // what it was
-      else if (!kept) show({ why: got.why || "That file can't be shown here." });
+      else if (!kept) show({ why: got.why || "That file can't be shown here.", chart: got.chart });
     }
     await list;
     await loadMarks();
@@ -272,6 +279,7 @@ function PathRow(p: { at: At }): JSX.Element {
   const folders = () => folderOf(short(p.at.path)).split("/").filter(Boolean).join(" / ");
   return <div class="fv-path"><span class="fv-title"><Show when={folders()}><span><bdi>{folders()} /</bdi></span></Show><b>{nameOf(p.at.path)}</b></span>
     <Show when={change(p.at)}>{(c) => <Stats added={c().added} removed={c().removed} />}</Show>
+    <Show when={body()?.chart && body()?.key === "file " + p.at.path}><Button icon="chart" tip="Chart this file" press={() => post({ type: "chart_show", chart: { path: short(p.at.path), what: {}, head: "New chart" } })} /></Show>
   </div>;
 }
 
@@ -284,7 +292,7 @@ const Page = (): JSX.Element => <><Show when={at()}>{(now) => <>
   </Tabs>
   <Show when={!now().chart}><PathRow at={now()} /></Show>
   <div class="fv-body" tabindex="-1">
-    <Show when={now().chart} keyed>{(c) => <ChartTab id={chartKey(c)} chart={c} />}</Show>
+    <Show when={now().chart} keyed>{(c) => <ChartTab id={chartKey(c)} chart={c} end={() => endTab(chartKey(c))} />}</Show>
     <Show when={body()?.file} keyed>{(file) => <Text path={file.path} got={file.got} line={now().line} near={now().near} more={body()?.more ?? false} onType={keepTab}
       ready={() => { mark(file.path, lines); hold(); if (holds()) focusView(); }} onMark={(line) => turnTo("change", line)} />}</Show>
     <Show when={body()?.sheet}>{(sheet) => <FileText sheet={sheet()} name={nameOf(now().path)} />}</Show>
