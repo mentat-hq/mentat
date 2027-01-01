@@ -11,9 +11,10 @@ export interface Tip { x: number; y: number; head: string; rows: readonly { name
 /** rects: the strip of the y axis, the strip of the x axis and the plot. at: what the pointer is on, marked in the picture. */
 export interface Painted { rects: { y: Rect; x: Rect; plot: Rect }; at(x: number, y: number): Tip | null }
 
-const LEFT = 58, FOOT = 26, TOP = 8, GAP = 14, LETTER = 6.4;
+export const LEFT = 58, FOOT = 26;
+const TOP = 8, GAP = 14, LETTER = 6.4;
 type Of = Record<string, string | number>;
-function add(to: Element, tag: string, of: Of, text = ""): Element {
+export function add(to: Element, tag: string, of: Of, text = ""): Element {
   const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [k, v] of Object.entries(of)) e.setAttribute(k, String(v));
   if (text) e.textContent = text;
@@ -28,7 +29,7 @@ export function tones(names: readonly string[], apart: ReadonlySet<string>): Map
   return new Map(all.map((n, i) => [n, all.length <= 4 || !odd.length && all.length === 5 && i < 4 ? "g" + (i + 1) : order[odd.indexOf(n)] ?? "g0"]));
 }
 /** Names of machines mostly differ at their end. */
-const cut = (name: string, room: number): string => { const n = Math.floor(room / LETTER); return name.length <= n ? name : n < 3 ? "" : name.slice(0, Math.ceil((n - 1) / 2)) + "\u2026" + name.slice(name.length - Math.floor((n - 1) / 2)); };
+export const cut = (name: string, room: number): string => { const n = Math.floor(room / LETTER); return name.length <= n ? name : n < 3 ? "" : name.slice(0, Math.ceil((n - 1) / 2)) + "\u2026" + name.slice(name.length - Math.floor((n - 1) / 2)); };
 
 export function paint(host: HTMLElement, label: string, boxes: Boxes | undefined, line: Line | undefined): Painted {
   const w = host.clientWidth, h = host.clientHeight, svg = add(host, "svg", { width: w, height: h, role: "img", "aria-label": label });

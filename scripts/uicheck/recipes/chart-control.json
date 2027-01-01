@@ -1,0 +1,176 @@
+{
+ "name": "chart-control",
+ "about": "An answer's control charts open in a tab: single readings of each group in rows, and means with their standard deviations one group at a time. Every point, limit and mark is the one that mentat sent, and nothing moves with another group.",
+ "page": true,
+ "orchestrator": true,
+ "tablets": true,
+ "fixed": [],
+ "sizes": [
+  "1440x900"
+ ],
+ "model": {
+  "model": "fake:1b",
+  "default": "OK.",
+  "turns": [
+   {
+    "when": "^is dryer hardness",
+    "steps": [
+     {
+      "say": "I'll look."
+     },
+     {
+      "tool": {
+       "name": "dispatch_worker",
+       "arguments": {
+        "notes": "d-notes",
+        "title": "Compare dryers"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "d-notes",
+    "steps": [
+     {
+      "tool": {
+       "name": "chart",
+       "arguments": {
+        "path": "tablets.csv",
+        "what": "{\"chart\": \"control\", \"x\": \"test_date\", \"y\": \"hardness_n\", \"group\": \"dryer\", \"per\": \"day\"}"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "d-notes",
+    "steps": [
+     {
+      "tool": {
+       "name": "chart",
+       "arguments": {
+        "path": "tablets.csv",
+        "what": "{\"chart\": \"control\", \"x\": \"test_date\", \"y\": \"hardness_n\", \"group\": \"dryer\", \"per\": \"week\", \"within\": \"sd\"}"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "d-notes",
+    "steps": [
+     {
+      "say": "Look at dryer D2 first."
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {
+   "js": "(() => { window.__got = []; addEventListener(\"message\", (e) => { if (e.data && e.data.control) __got.push(e.data); });\n window.__wrong = (pick) => {\n  const got = __got.at(-1), svg = document.querySelector(\".ch-box svg\"), out = [], rows = pick === undefined ? got.control.panels : [got.control.panels[pick]], runs = [...svg.querySelectorAll(\"path.run\")], bases = [...svg.querySelectorAll(\"line.base\")], planes = rows.flatMap((p) => p.planes.map((q) => [p, q]));\n  if (runs.length !== planes.length) out.push(runs.length + \" runs\");\n  let count = 0;\n  planes.forEach(([p, q], k) => {\n   const drawn = [...runs[k].getAttribute(\"d\").matchAll(/[ML]([\\d.]+) ([\\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]), slack = (q.ends[1] - q.ends[0]) * 1e-5, pts = q.points.filter((o) => o[1] >= q.ends[0] - slack && o[1] <= q.ends[1] + slack), foot = Number(bases[k].getAttribute(\"y1\")), a = pts.reduce((x, y, i) => (y[1] > pts[x][1] ? i : x), 0), b = pts.reduce((x, y, i) => (y[1] < pts[x][1] ? i : x), 0);\n   if (drawn.length !== pts.length) out.push(`${p.name} has ${drawn.length}`);\n   const per = (pts[a][1] - pts[b][1]) / (drawn[a][1] - drawn[b][1]), v = (y) => pts[a][1] + (y - drawn[a][1]) * per, wide = (drawn.at(-1)[0] - drawn[0][0]) / (pts.at(-1)[0] - pts[0][0]);\n   if (Math.abs(v(foot) - q.ends[0]) > Math.abs(per) * 0.3) out.push(\"the axis ends at \" + v(foot));\n   drawn.forEach(([x, y], i) => { count++; if (Math.abs(v(y) - pts[i][1]) > Math.abs(per) * 0.15) out.push(`${p.name} ${i}`); if (Math.abs(drawn[0][0] + (pts[i][0] - pts[0][0]) * wide - x) > 0.15) out.push(\"x \" + i); });\n   const its = []; for (let e = runs[k].previousElementSibling; e && e.matches(\".limit, .center, .base\"); e = e.previousElementSibling) if (!e.matches(\".base\")) its.unshift(e);\n   const sets = [0, 1, 2].filter((j) => q.limits.some((l) => l[j] !== null));\n   if (its.length !== sets.length) out.push(its.length + \" limits\");\n   its.forEach((e, n) => { const ys = [...e.getAttribute(\"d\").matchAll(/(?:M[\\d.]+ |V)([\\d.]+)/g)].map((m) => v(Number(m[1]))), all = q.points.map((o) => q.limits[o[3] ?? 0][sets[n]]).filter((x, i, l) => x !== null && (!i || x !== l[i - 1])); if (ys.length !== all.length || ys.some((y, i) => Math.abs(y - all[i]) > Math.abs(per) * 0.15)) out.push(`limit ${n} of ${p.name}: ${ys}`); });\n  });\n  const marks = planes.reduce((n, [, q]) => n + q.points.filter((o) => o[2]).length, 0);\n  if ([...svg.querySelectorAll(\"path.wrong, path.point\")].filter((e) => e.getAttribute(\"d\").endsWith(\"z\")).length !== planes.reduce((n, [, q]) => n + q.beyond, 0)) out.push(\"beyond\");\n  if (svg.querySelectorAll(\"path.wrong\").length !== marks) out.push(\"marks\");\n  return count > 20 ? out.join(\"; \") : \"only \" + count;\n };\n window.__at = () => [\".ch h2\", \".ch-legend\", \".ch-plot\", \".fv-turn\", \".ch .base\"].map((q) => { const r = document.querySelector(\"#fileView \" + q)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join() : \"\"; }).join(\" \");\n window.__apart = () => { const all = [...document.querySelectorAll(\".ch-box text\")].filter((t) => !t.getAttribute(\"transform\")).map((t) => t.getBoundingClientRect()).filter((r) => r.width); return all.every((a, i) => all.every((b, j) => i >= j || a.right <= b.x + 0.5 || b.right <= a.x + 0.5 || a.bottom <= b.y + 3 || b.bottom <= a.y + 3)); }; })()"
+  },
+  {
+   "send": "is dryer hardness steady in tablets.csv?"
+  },
+  {
+   "wait": "!s.busy && document.querySelectorAll('.ch-chip').length === 2",
+   "timeout": 40000,
+   "msg": "a button for each chart"
+  },
+  {
+   "assert": "[...document.querySelectorAll('.ch-chip')].map((b) => b.innerText).join('|') === 'hardness_n, XBar/S|hardness_n, control'"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')][1].click()"
+  },
+  {
+   "wait": "document.querySelectorAll('.ch path.run').length === 3",
+   "timeout": 20000
+  },
+  {
+   "assert": "__wrong() === ''",
+   "msg": "every painted point, limit and mark is the one that mentat sent"
+  },
+  {
+   "assert": "[...document.querySelectorAll('.ch text.head')].map((t) => t.textContent + ' ' + t.nextElementSibling.textContent).join() === 'D2 4 of 90 outside,D1 1 of 84 outside,D3 1 of 92 outside' && !document.querySelector('.ch .fv-turn')"
+  },
+  {
+   "assert": "__apart()",
+   "msg": "no label lies on another"
+  },
+  {
+   "shot": "single"
+  },
+  {
+   "js": "(() => { const b = document.querySelector('.ch-plot'), r = b.getBoundingClientRect(), m = [...document.querySelectorAll('.ch path.wrong')][1].getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: m.x + m.width / 2, clientY: m.y + 4 })); })()"
+  },
+  {
+   "assert": "/^2026-08-29, D2\\s+hardness_n, above its limit\\s*110\\.8/.test(document.querySelector('.ch-tip').innerText)",
+   "msg": "the pointer says which day it was"
+  },
+  {
+   "shot": "hover"
+  },
+  {
+   "js": "document.querySelector('.ch-plot').dispatchEvent(new PointerEvent('pointerleave'))"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = '560px'"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__wrong() === '' && __apart()",
+   "msg": "smaller, with the same numbers"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = ''"
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "document.querySelector('.ch-chip').click()"
+  },
+  {
+   "wait": "document.querySelectorAll('.ch .fv-turn button').length === 3",
+   "timeout": 20000
+  },
+  {
+   "assert": "__wrong(0) === '' && document.querySelectorAll('.ch path.run').length === 2",
+   "msg": "the means above, the standard deviations below"
+  },
+  {
+   "assert": "__apart()"
+  },
+  {
+   "shot": "pair"
+  },
+  {
+   "js": "window.__was = __at(); document.querySelectorAll('.ch .fv-turn button')[2].click()"
+  },
+  {
+   "assert": "__wrong(2) === '' && __at() === __was && document.querySelectorAll('.ch .fv-turn button')[2].getAttribute('aria-pressed') === 'true'",
+   "msg": "another group, at the same place"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')][1].click()"
+  },
+  {
+   "wait": "document.querySelectorAll('.ch path.run').length === 3"
+  },
+  {
+   "js": "document.querySelector('.ch-chip').click()"
+  },
+  {
+   "wait": "__got.length === 4"
+  },
+  {
+   "assert": "__wrong(2) === ''",
+   "msg": "the group stays chosen when its tab comes back"
+  }
+ ]
+}

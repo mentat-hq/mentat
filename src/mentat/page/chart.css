@@ -10,6 +10,10 @@
 .ch-legend { display: flex; align-items: center; gap: 16px; flex: none; height: 28px; margin: 8px 0 4px; font-size: 12px; white-space: nowrap; overflow: hidden; }
 .ch-legend > span { flex: none; }
 .ch-legend > em { min-width: 0; font-style: normal; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+#fileView .ch-legend .fv-turn { margin: 0; }
+.ch-legend .fv-turn + em { flex: none; }
+#fileView .ch-legend .fv-turn .fv-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; padding: 0 9px; font-size: var(--m-text-s); }
+.ch-legend .fv-turn small { font-size: 11px; opacity: 0.75; }
 .ch :is(.ch-legend, .ch-tip) i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; background: var(--c); }
 .ch-plot { position: relative; flex: 1; min-height: 0; }
 .ch-box { position: absolute; inset: 0; overflow: hidden; }
@@ -19,6 +23,13 @@
 .ch .base { stroke: color-mix(in srgb, var(--vscode-foreground) 28%, transparent); }
 .ch text { font-size: 11px; fill: var(--dim); font-variant-numeric: tabular-nums; }
 .ch text.on { fill: var(--vscode-foreground); font-weight: 600; }
+.ch text.head { fill: var(--vscode-foreground); font-size: 12px; font-weight: 600; }
+.ch .run { fill: none; stroke: color-mix(in srgb, var(--vscode-foreground) 32%, transparent); stroke-width: 1.2; }
+.ch .limit { fill: none; stroke: var(--dim); stroke-width: 1.2; }
+.ch .center { fill: none; stroke: var(--dim); stroke-dasharray: 5 4; }
+.ch .point { fill: var(--vscode-foreground); }
+.ch .wrong { fill: none; stroke: var(--m-warn); stroke-width: 2; }
+.ch .ring { fill: none; stroke: var(--vscode-foreground); stroke-width: 1.6; }
 .ch .halo { fill: none; stroke: var(--back); stroke-width: 4; stroke-linejoin: round; }
 .ch .line { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-linejoin: round; }
 .ch .line.g0 { stroke-width: 1.2; opacity: 0.55; }

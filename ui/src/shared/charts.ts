@@ -5,7 +5,8 @@ const CHART = "M2 2v12h12M5 6h3v5H5zM6.5 3.5V6M6.5 11v1.5M12 3v2M12 10v2M10.5 5h
 export const CHART_ICON = CHART;
 /** A few words for its button and its tab. */
 export function nameOf(c: Chart): string {
-  const { chart, y, group } = c.what, by = typeof group === "string" ? ` by ${group}` : "";
+  const { chart, y, group, within } = c.what, by = typeof group === "string" ? ` by ${group}` : "";
+  if (chart === "control") return `${String(y)}, ${within === "range" ? "XBar/R" : within === "sd" ? "XBar/S" : "control"}`;
   return `${String(y)}${chart === "line" ? " over time" : ""}${by}`;
 }
 const obj = (x: unknown): Readonly<Record<string, unknown>> | undefined => (typeof x === "object" && x && !Array.isArray(x) ? Object.fromEntries(Object.entries(x)) : undefined);
