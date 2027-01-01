@@ -79,7 +79,7 @@ def test_a_changed_or_failed_download_is_not_run(box):
     assert rc == 1 and "not the published one" in out and "ran:" not in out
     (home / "fake" / "wheel").unlink()
     rc, out = run(text, env)
-    assert rc == 1 and "Could not download" in out and "ran:" not in out
+    assert rc == 1 and f"Could not download mentat from {URL}" in out and "ran:" not in out
     assert not list((home / "tmp").iterdir())
 
 
@@ -99,6 +99,10 @@ def test_uv_is_installed_only_when_missing(box):
     (home / "fake" / "uv").rename(home / "fake" / "uv.off")
     rc, out = run(text, env)
     assert rc == 0 and "Installing uv" in out and "ran:" in out and "advice" not in out and "downloading uv" not in out
+    (home / "fake" / "uv").unlink()  # its installer ran, but uv isn't there afterwards
+    (home / "fake" / "uv.off").unlink()
+    rc, out = run(text, env)
+    assert rc == 1 and "downloading uv" in out and "uv can't be found" in out and "open a new terminal" in out and "ran:" not in out
 
 
 OURS = "echo 'usage: mentat setup [--skip-vscode]'"

@@ -70,7 +70,9 @@ function Install-Mentat {
         $env:Path += ";$HOME\.local\bin"
         if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
             Write-Host $said
-            Write-Host "uv did not install; see the messages above. Then run this again."
+            Write-Host "mentat installs with uv, and uv can't be found. The lines above are from its installer."
+            Write-Host "If they say that uv was installed, open a new terminal and run this again."
+            Write-Host "If they show an error, fix that first. For a failed download, check your internet connection, and your proxy if you need one."
             return
         }
     }
@@ -120,7 +122,12 @@ function Install-Mentat {
         $file = Join-Path $dir (($wheel.url -split '/')[-1])
         $ProgressPreference = "SilentlyContinue"  # the progress bar makes downloads very slow in Windows PowerShell 5.1
         try { Invoke-WebRequest -Uri $wheel.url -OutFile $file -UseBasicParsing }
-        catch { Write-Host "Could not download mentat ($($_.Exception.Message)). Nothing was installed. Run this again."; return }
+        catch {
+            Write-Host "Could not download mentat from $($wheel.url). Nothing was installed."
+            Write-Host "The reason: $($_.Exception.Message)"
+            Write-Host "Check your internet connection, and your proxy if you need one, then run this again."
+            return
+        }
         $got = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
         if ($got -ne $wheel.sha256) {
             Write-Host "Stopped: the downloaded mentat is not the published one, so it was not installed."

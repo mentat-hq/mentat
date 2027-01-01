@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import base64
+import contextlib
 import json
 import os
 import urllib.error
@@ -35,13 +36,27 @@ class _DropAuthOnHostChange(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_DropAuthOnHostChange)
 
 
+@contextlib.contextmanager
+def _says_busy():
+    """Docker Hub's limit in plain words. The error stays what it was."""
+    try:
+        yield
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            signed_in = os.environ.get("DOCKERHUB_USERNAME") and os.environ.get("DOCKERHUB_TOKEN")
+            e.msg = "Docker Hub limits how much can be downloaded, and that limit is reached. Try again later" + (
+                "" if signed_in else ", or set DOCKERHUB_USERNAME and DOCKERHUB_TOKEN to use a Docker account's own limit")
+        raise
+
+
 def _get(url: str, token: str | None = None, accept: str | None = None, timeout: float = 30):
     headers = {"User-Agent": "mentat"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     if accept:
         headers["Accept"] = accept
-    return _opener.open(urllib.request.Request(url, headers=headers), timeout=timeout)
+    with _says_busy():
+        return _opener.open(urllib.request.Request(url, headers=headers), timeout=timeout)
 
 
 def token(repo: str) -> str:
@@ -50,7 +65,7 @@ def token(repo: str) -> str:
     if user and secret:
         headers["Authorization"] = "Basic " + base64.b64encode(f"{user}:{secret}".encode()).decode()
     req = urllib.request.Request(AUTH.format(repo=repo), headers=headers)
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with _says_busy(), urllib.request.urlopen(req, timeout=30) as resp:
         return json.loads(resp.read())["token"]
 
 
@@ -105,7 +120,8 @@ def download_layer(repo: str, layer: dict, tok: str, dest: Path) -> Path:
     print()
     if sha.hexdigest() != want:
         dest.unlink(missing_ok=True)
-        raise RuntimeError(f"checksum mismatch for {repo} layer {digest[:19]}; download again")
+        raise RuntimeError(f"the download of {repo} doesn't match its checksum ({digest[:19]}), so mentat deleted it. Download it again. "
+                           "If that happens again, report it: https://github.com/mentat-hq/mentat/issues")
     return dest
 
 

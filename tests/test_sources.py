@@ -178,6 +178,20 @@ def test_token_uses_credentials_when_set(monkeypatch):
     assert TOKEN("ai/x") == "t" and seen["Authorization"].startswith("Basic ")
 
 
+@pytest.mark.parametrize("signed_in", [True, False])
+def test_docker_hubs_limit_is_said_in_plain_words(monkeypatch, signed_in):
+    def refuse(*a, **k):
+        raise dockerhub.urllib.error.HTTPError("https://x", 429, "Too Many Requests", {}, None)
+    for name in ("DOCKERHUB_USERNAME", "DOCKERHUB_TOKEN"):
+        monkeypatch.setenv(name, "x" if signed_in else "")
+    monkeypatch.setattr(dockerhub.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(dockerhub._opener, "open", refuse)
+    for ask in (lambda: TOKEN("ai/x"), lambda: dockerhub.manifest("ai/x", "latest", "t")):
+        with pytest.raises(dockerhub.urllib.error.HTTPError, match="429.*Try again later") as e:
+            ask()
+        assert ("DOCKERHUB_USERNAME" in str(e.value)) != signed_in
+
+
 def test_modelfiles_dir_has_no_orphans():
     used = {e["modelfile"] for e in sources.catalog().values() if e.get("modelfile")}
     shipped = {p.name.removesuffix(".Modelfile") for p in (Path(dockerhub.__file__).parent / "modelfiles").iterdir()}
