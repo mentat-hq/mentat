@@ -671,6 +671,12 @@
   "swap_sides": [
    "page"
   ],
+  "table_bars": [
+   "page"
+  ],
+  "table_counts": [
+   "mentat"
+  ],
   "table_open": [
    "page"
   ],

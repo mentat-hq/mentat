@@ -4,6 +4,8 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -116,6 +118,59 @@ def test_an_update_that_cannot_get_mentats_python_says_what_to_copy(github, monk
     (at / "cpython-3.14.11-linux-x86_64-gnu/bin").mkdir(parents=True)
     (at / "cpython-3.14.11-linux-x86_64-gnu/bin/python3.14").write_text("")
     assert update() == 1 and "Copy the folder" not in "".join(capsys.readouterr())  # something else failed
+
+
+@pytest.mark.parametrize("there, why, asked", [(True, "", True), (True, "error: no internet", True), (False, "", False)])
+def test_an_update_renews_mentats_python_and_goes_on_without(github, monkeypatch, capsys, tmp_path, there, why, asked):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    if there:
+        _python(tmp_path, "3.14.6")
+    run, renewed = release._run, []
+
+    def uv(cmd, env, **kw):
+        if cmd[1:3] != ["python", "install"]:
+            return run(cmd, env, **kw)
+        renewed.append((cmd[3:], env, kw))
+        if why:
+            raise RuntimeError(f"said before\n{why}")
+    monkeypatch.setattr(release, "_run", uv)
+    publish(github[0], "0.2.9", b"PK the one before")
+    assert update() == 0 and len(github[1]) == 2
+    assert renewed == ([(["--no-bin", "--upgrade", ">=3.14.5,<3.15"], release.own_python(), {"cwd": "/"})] if asked else [])
+    assert ("keeps the one it has: error: no internet" in "".join(capsys.readouterr())) == bool(why)
+    del renewed[:]
+    assert update(back=True) == 0 and not renewed  # a step back needs no internet
+
+
+def _python(home, version):
+    at = home / f".local/share/mentat/python/cpython-{version}-linux-x86_64-gnu/bin/python3.14"
+    at.parent.mkdir(parents=True)
+    at.write_text("")
+    return at
+
+
+def test_pythons_that_nothing_runs_on_go(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    gone, runs, new = (_python(tmp_path, v) for v in ("3.14.5", "3.14.6", "3.14.8"))
+    short = new.parents[2] / "cpython-3.14-linux-x86_64-gnu"
+    short.symlink_to(new.parents[1])
+    runs.unlink()
+    shutil.copy(shutil.which("sh"), runs)  # not sleep: on Ubuntu 26.04 that one runs under no other name
+    tool = tmp_path / "tools/mentat/bin"
+    tool.mkdir(parents=True)
+    (tool / "mentat").write_text("")
+    (tool / "python").symlink_to(shutil.which("sh"))  # the computer's own
+    monkeypatch.setattr(release, "command", lambda: tool / "mentat")
+    with subprocess.Popen([runs, "-c", "read x"], stdin=subprocess.PIPE) as busy:
+        try:
+            release._drop_pythons()
+            assert gone.exists()  # the new mentat isn't on one of its own: nothing is known
+            (tool / "python").unlink()
+            (tool / "python").symlink_to(short / "bin/python3.14")
+            release._drop_pythons()
+            assert not gone.parents[1].exists() and runs.exists() and new.exists() and short.is_symlink()
+        finally:
+            busy.kill()
 
 
 def test_a_real_step_that_fails_twice_says_how_to_finish_it(github, monkeypatch, capsys):

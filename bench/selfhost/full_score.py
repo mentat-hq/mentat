@@ -75,7 +75,7 @@ def plan(model: str, hours: float, tasks: list[str]) -> dict:
         for task in tasks:
             try:
                 p = subprocess.run([sys.executable, "bench/selfhost/run.py", "--selftest", "--prs", "--only", task],
-                                   capture_output=True, text=True, timeout=600, check=False)
+                                   capture_output=True, text=True, timeout=2400, check=False)
                 if p.returncode:
                     ungraded.append(task)
                     print(p.stdout[-2000:], p.stderr[-2000:], flush=True)

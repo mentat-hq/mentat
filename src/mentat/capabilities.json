@@ -666,6 +666,7 @@
     "event:change",
     "event:table_open",
     "event:table_rows",
+    "event:table_bars",
     "event:context_open",
     "event:editor_open",
     "setting:editor"

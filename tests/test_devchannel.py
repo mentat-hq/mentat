@@ -26,13 +26,28 @@ def test_a_tried_one_is_installed_beside_yours_and_opens_its_page(tmp_path, monk
     venv = devchannel.dev_dir() / "abcabcabcabc" / "venv"
     (venv / "bin").mkdir(parents=True)
     (venv / "bin" / "mentat").touch()  # an install that was stopped half way is done again
-    monkeypatch.setattr(devchannel.subprocess, "run", lambda cmd, **k: ran.append(cmd) or SimpleNamespace(returncode=0))
+    def run(cmd, **k):
+        ran.append(cmd)
+        assert k["cwd"] == "/"  # a project's uv.toml could name another source
+        if cmd[1] == broken:
+            raise KeyboardInterrupt
+        if cmd[1] == "venv":
+            (venv / "bin").mkdir(parents=True)
+            (venv / "bin/python").touch()
+        return SimpleNamespace(returncode=0)
+    broken = ""
+    monkeypatch.setattr(devchannel.subprocess, "run", run)
     monkeypatch.setattr(devchannel.subprocess, "Popen", lambda cmd: ran.append(cmd) or contextlib.nullcontext(SimpleNamespace(wait=lambda: 0)))
     assert cli.main(["try", "7", "--json"]) == 0
     assert ran[0] == ["uv", "venv", "-q", *release.PYTHON, str(venv)] and ran[1][-1].endswith("mentat-hq/mentat@" + "abc" * 13 + "a") and len(ran) == 2
     assert devchannel.load_state()["label"] == "PR 7" and not old.exists()
     assert cli.main(["try", "7", "--dir", str(tmp_path)]) == 0  # not a word of --json: its page runs here
     assert ran[-1] == [str(venv / "bin" / "mentat"), "web", "--dir", str(tmp_path)] and len(ran) == 3  # installed once
+    (venv / "bin/python").unlink()  # its Python went with an update
+    broken = "pip"
+    assert cli.main(["try", "7", "--json"]) == 130  # Ctrl+C
+    broken = ""
+    assert cli.main(["try", "7", "--json"]) == 0 and len(ran) == 7  # both steps again: the one that was stopped doesn't count
 
 
 def test_a_tried_one_has_a_bell_of_its_own_and_leaves_your_mentat_alone(monkeypatch, capsys):

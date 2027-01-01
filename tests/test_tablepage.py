@@ -17,8 +17,8 @@ class UI(FakeUI):
         self.sent.append(json.loads(json.dumps(m)))
 
 
-@pytest.fixture
-def ask(tmp_path, monkeypatch, duckdb):
+@pytest.fixture(name="ask")
+def _ask(tmp_path, monkeypatch, duckdb):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
     root = tmp_path / "p"
     root.mkdir()
@@ -29,7 +29,7 @@ def ask(tmp_path, monkeypatch, duckdb):
         a.ui.sent = []
         tablepage.message(a.ui, a, None, {"type": kind, "id": "p-1", "path": path, **more})
         [got] = a.ui.sent
-        assert got.pop("id") == "p-1" and got.pop("type") == {"table_open": "table_shown", "table_rows": "table_part"}[kind]
+        assert got.pop("id") == "p-1" and got.pop("type") == {"table_open": "table_shown", "table_rows": "table_part", "table_bars": "table_counts"}[kind]
         return got
     ask.root = root
     yield ask

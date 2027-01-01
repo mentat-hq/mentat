@@ -118,6 +118,14 @@ def test_an_update_ends_with_one_line(host, mentat, says, code, level, text):  #
     assert mentat.calls() == [[["-P", "-m", "mentat", "update"], os.environ["HOME"], "off"]]
 
 
+def test_an_update_without_a_newer_python_says_so(host, mentat):  # noqa: F811
+    mentat(f"  [warn] uv could not look for a newer Python 3.14, {release.KEPT}: no internet\n  [ok] mentat 9 is installed\n", 0)
+    host.on_message({"type": "update"})
+    assert "mentat is updated." in ended(host, "update")["text"]
+    got = until(lambda: notices(host, "python"))[-1]
+    assert got["level"] == "warn" and got["text"].startswith("uv could not") and got["text"].endswith("no internet")
+
+
 def test_an_update_cannot_be_cut_in_half(host, mentat):  # noqa: F811
     mentat("wait")
     host.on_message({"type": "update"})

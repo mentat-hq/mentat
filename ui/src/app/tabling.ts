@@ -1,9 +1,10 @@
 // What a data table (DataTable.tsx) works out: how wide its columns are, which are in view, which cells to read next, and how a cell is written.
+import { when } from "../chart/axis";
 import { inside } from "./building";
 
 /** empty: cells without a value. */
 export interface Head { name: string; kind: "number" | "time" | "words"; low: string; high: string; different: number; empty: number; listed: boolean; no: Record<string, never>; first: readonly never[] }
-export const ROW = 25, HEAD = 46, EDGE = 12;  // px (table.css). EDGE: behind the last row and column, for the bars
+export const ROW = 25, HEAD = 70, EDGE = 12;  // px (table.css). EDGE: behind the last row and column, for the bars
 export const ROWS = 500, COLS = 24;  // of a block, which is read at once
 /** px: browsers draw no box higher than some 16 to 33 million. A longer table goes by faster than its box: see scrolled() and drawnTop(). */
 export const MOST = 8_000_000;
@@ -86,3 +87,37 @@ export function shownAs(v: string | null, c: Pick<Head, "kind">, look: Look | un
   }
   return c.kind === "time" && look !== undefined && (v.slice(look).replace(/[ :0]/g, "") === "") ? v.slice(0, look) : v;
 }
+
+/** What the small bars over a column count (src/mentat/tablebars.py): its words, or equal steps of a number or a date with what lies beyond them. unit: seconds. */
+export interface Bars { counts: readonly number[]; values?: readonly string[]; from?: number; step?: number; below?: number; above?: number; whole?: boolean; unit?: number }
+/** left, wide and high in px: whole ones, so that equal bars look equal. */
+export interface Bar { left: number; wide: number; high: number; says: string }
+const TALL = 20, BEYOND = 3;
+export function barred(b: Bars, room: number): Bar[] {
+  const { below = 0, above = 0 } = b, gap = b.values && b.counts.length <= 12 ? 2 : 0, ends = Number(below > 0) + Number(above > 0), most = Math.max(1, ...b.counts, below, above);
+  const wide = Math.max(1, Math.min(14, Math.floor((room - ends * BEYOND) / (b.counts.length + ends)) - gap)), out: Bar[] = [];
+  let left = 0;
+  const add = (n: number, name: string): void => { out.push({ left, wide, high: n ? Math.max(2, Math.round((TALL * n) / most)) : 0, says: `${name}: ${n.toLocaleString("en")} ${n === 1 ? "row" : "rows"}` }); left += wide + gap; };
+  if (below > 0) { add(below, `${b.unit ? "before" : "below"} ${edge(b, 0)}`); left += BEYOND; }
+  b.counts.forEach((n, i) => add(n, b.values ? short(b.values[i] ?? "") : stretch(b, i)));
+  if (above > 0) { left += BEYOND; add(above, `${b.unit ? "after" : "above"} ${last(b, b.counts.length - 1)}`); }
+  return out;
+}
+const short = (v: string): string => (v.length > 32 ? v.slice(0, 31) + "\u2026" : v || "no letters");
+/** last: the end of a stretch of whole days. */
+function edge(b: Bars, i: number, last = false, before?: number): string {
+  const { from = 0, step = 0 } = b, v = from + i * step;
+  if (b.unit) return when((last ? v + step - (b.unit === 86400 ? b.unit : 0) : v) * 1000, b.unit * 1000, before);
+  if (b.whole) return sign(v.toLocaleString("en"));
+  const size = Math.max(Math.abs(v), step), digits = step >= 100 ? 0 : Math.max(1, 1 - Math.floor(Math.log10(step || 1)));
+  if (!step) return sign(String(v));
+  return sign(size >= 1e15 || digits > 8 ? String(Number(v.toPrecision(5))) : v.toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+}
+function stretch(b: Bars, i: number): string {
+  const { from = 0, step = 0 } = b, low = edge(b, i);
+  if (!step || (b.whole && step === 1) || (b.unit === 86400 && step === b.unit)) return low;
+  return `${low} to ${last(b, i, (from + i * step) * 1000)}`;
+}
+/** Where a bar ends, as it is said. */
+const last = (b: Bars, i: number, before?: number): string => (b.unit ? edge(b, i, true, before) : b.whole ? sign(((b.from ?? 0) + (i + 1) * (b.step ?? 0) - 1).toLocaleString("en")) : edge(b, i + 1));
+const sign = (v: string): string => v.replace("-", "\u2212");

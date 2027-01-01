@@ -1,4 +1,4 @@
-/* A data file as a table (ui/src/app/DataTable.tsx). Its rows are 25 px and its head 46, its bars 12: tabling.ts counts with them. */
+/* A data file as a table (ui/src/app/DataTable.tsx). Its rows are 25 px and its head 70, its bars 12: tabling.ts counts with them. */
 .dt { position: absolute; inset: 0; display: flex; flex-direction: column; font-size: 12.5px; font-variant-numeric: tabular-nums; --head: color-mix(in srgb, var(--mode-soft) 7%, var(--back)); --rule: color-mix(in srgb, var(--vscode-foreground) 9%, transparent); }
 .dt-box { position: relative; flex: 1; min-height: 0; border-top: 1px solid var(--line); }
 .dt-in { position: absolute; inset: 0; overflow: auto; outline: none; scrollbar-width: none; overflow-anchor: none; }
@@ -7,8 +7,8 @@
 .dt-all { position: relative; }
 .dt-head, .dt-l { display: flex; width: max-content; }
 .dt-head { min-width: 100%; position: sticky; top: 0; z-index: 2; background: var(--head); box-shadow: inset 0 -1px var(--line); }
-.dt-rows { position: absolute; left: 0; }
-.dt-l { height: 25px; box-shadow: inset 0 -1px var(--rule); }
+.dt-rows { position: absolute; left: 0; right: 0; }
+.dt-l { min-width: 100%; height: 25px; box-shadow: inset 0 -1px var(--rule); }
 .dt :is(.dt-head, .dt-l) > * { flex: none; }
 .dt-stay { position: sticky; left: 0; z-index: 1; display: flex; background: var(--back); box-shadow: inset 0 -1px var(--rule), inset -1px 0 var(--line); }
 .dt-head .dt-stay { background: var(--head); box-shadow: inset 0 -1px var(--line), inset -1px 0 var(--line); }
@@ -23,6 +23,13 @@
 .dt-h b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .dt-h svg { flex: none; width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); color: var(--dim); }
 .dt-h small { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; font-size: 11px; line-height: 15px; color: var(--dim); }
+/* How often each value is in the column. */
+.dt-bars { position: relative; display: block; height: 20px; margin-top: 4px; }
+.dt-bars i { position: absolute; top: 0; bottom: 0; }
+.dt-bars s { position: absolute; inset: auto 0 0; background: color-mix(in srgb, var(--vscode-foreground) 50%, var(--back)); }
+.dt-bars i:hover s { background: var(--vscode-foreground); }
+.dt-bars i.wait { left: 0; right: 0; top: auto; height: 1px; background: var(--line); }
+.dt-tip { position: absolute; z-index: 4; left: var(--x); max-width: calc(100% - 8px); box-sizing: border-box; padding: 5px 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transform: translateX(-50%); border: 1px solid var(--line); border-radius: var(--m-r); background: var(--vscode-editorWidget-background); box-shadow: 0 6px 20px var(--m-shadow); pointer-events: none; }
 /* Its own bars: wide to take, thin to see. */
 .dt-bar { position: absolute; z-index: 3; touch-action: none; }
 .dt-bar.down { right: 0; bottom: 12px; width: 12px; }

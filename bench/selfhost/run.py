@@ -187,7 +187,7 @@ def check(task: dict, clone: Path, rev: str, regression: bool = True) -> tuple[b
     for c in task.get("regression", whole) if regression else ():
         if c.startswith("uv run") and flags:
             c += flags
-        code, out = sh(c, clone)
+        code, out = sh(c, clone, timeout=1800)  # pr1687's takes 10 minutes on a fast computer
         log.append(f"$ {c}\n(exit {code})\n{out[-3000:]}")
         reg = reg and code == 0
     return ok, reg, "\n\n".join(log)

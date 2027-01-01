@@ -10,6 +10,8 @@ How it is built:
 - `src/mentat/tablepage.py` answers `table_open` (columns) and `table_rows` (a part, as text). `erg/duck.py` `Kept` is the one DuckDB that
   stays open on the file: each start reads the file's index again, 1 s at 15 million rows x 5,000 columns.
 - `ui/src/app/DataTable.tsx` draws it, `tabling.ts` works it out, `src/mentat/page/table.css`. `Files.tsx` chooses table or text (`texts`).
+- `src/mentat/tablebars.py` counts the small bars over the columns, by a second kept DuckDB, so that rows never wait for them (12 columns of
+  15 million rows: 1.7 s in a 4-core container, 500 rows 0.01 to 0.09 s). `barred` in tabling.ts draws them.
 - Recipes: data-table, data-table-long (played answers: 15 million rows, 5,000 columns).
 
 Traps:

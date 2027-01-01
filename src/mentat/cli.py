@@ -702,7 +702,8 @@ def _install_release(r: Runner, version: str, sha256: str, back: bool) -> int:
     was = "" if back else release.mark(__version__) if release.installed() else "-"
     print(f"  {'Going back from' if back else 'Updating'} mentat {__version__} to {version}", flush=True)
     try:
-        release.put(version, sha256, __version__, was)
+        if kept := release.put(version, sha256, __version__, was):
+            warn(kept)
     except release.HalfWay as e:
         bad(f"mentat {version} was not installed completely: {e}")
         return 1

@@ -1,6 +1,7 @@
 """The data score: how an answer is read, and its plan."""
 import runpy
 import sys
+from math import pi
 from pathlib import Path
 
 import pytest
@@ -40,3 +41,9 @@ def test_the_data_plan_asks_20_jobs_once(monkeypatch):
         while isinstance(ask := p["step"](rows), tuple):
             rows.append({"task": ask[1], "solved": len(rows) > 1, "job": "x"})
         assert ask == f"data, files, seed {seed}: 18 of 20{missed}" and len({r["task"] for r in rows}) == 20
+
+
+def test_the_control_limits_use_exact_constants():
+    """1.128 and 2.326, as in old tables, moved a limit by one in its fourth digit: 15 of 20 instead of 17 (Jan 1 2027)."""
+    text = (ROOT / "bench/script_jobs.py").read_text()
+    assert f"/ {2 / pi ** 0.5:.5f}\n" in text and "/ 2.32593 / 5" in text  # the mean range of 2 and of 5 normal readings
