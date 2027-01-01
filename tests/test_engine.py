@@ -158,7 +158,7 @@ def test_a_start_that_takes_too_long_says_so(home):
     with pytest.raises(RuntimeError, match=r"didn't start within 0\.2 seconds: it said nothing$"):
         engine.start(wait=0.2)
     server.write_text("#!/bin/sh\necho loading the model\nexec sleep 60\n")
-    with pytest.raises(RuntimeError, match="didn't start within 1 seconds: loading the model$"):
+    with pytest.raises(RuntimeError, match="didn't start within 1 seconds .its log: .*server.log.: loading the model$"):
         engine.start(wait=1)
 
 
@@ -326,7 +326,7 @@ def test_get_downloads_only_what_is_missing(home, monkeypatch, capsys):
     assert cli.main(["engine", "get", "gemma4:12b"]) == 1 and "checksum" in capsys.readouterr().out.lower()
     assert not vision.exists() and not list(home.parent.rglob("*.part"))
     monkeypatch.setattr(dockerhub, "manifest", lambda repo, r, tok: ({"layers": images[r]}, "sha256:other"))
-    with pytest.raises(RuntimeError, match="pinned"):
+    with pytest.raises(RuntimeError, match="not the copy"):
         engine.get("gemma4:12b")
     monkeypatch.setattr(offline, "is_on", lambda: True)
     for name in ("gemma4:12b", "no-such:1b", "../x"):

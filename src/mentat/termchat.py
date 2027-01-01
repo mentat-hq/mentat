@@ -403,9 +403,8 @@ class Chat:
             if ev.get("blocked"):
                 self._info(blocked.lines(ev["blocked"]))
             if kind != "done":
-                hint = ". Is it running? (mentat doctor)" if text.startswith("error talking to") else ""
                 if not ev.get("idle") or self.stopping and self.asked:
-                    self._info("stopped" if kind == "cancelled" else text + hint)
+                    self._info("stopped" if kind == "cancelled" else text)
             elif not conducted and not self.said and text:      # the session wrote this one itself: a run that was cut short, for one
                 self.screen.line(text)
             if kind == "done":

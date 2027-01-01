@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import trust
 
+LATER = "Try again later. If it stays, report it: https://github.com/mentat-hq/mentat/issues"
 REGISTRY = "https://registry-1.docker.io"
 AUTH = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repo}:pull"
 
@@ -96,7 +97,7 @@ def gguf_layers(manifest: dict) -> list[dict]:
         if "weight" in layer.get("mediaType", "") or path.endswith(".gguf"):
             layers.append(layer)
     if not layers:
-        raise RuntimeError("no GGUF weights in this Docker model")
+        raise RuntimeError(f"Docker Hub's package has no model file (GGUF) in it. {LATER}")
     return sorted(layers, key=lambda l: "mmproj" in (l.get("annotations") or {}).get("org.cncf.model.filepath", ""))
 
 
