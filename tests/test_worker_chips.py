@@ -52,7 +52,7 @@ def test_submit_emits_job_start_before_the_worker_runs(tmp_path: Path):
     kinds = [e["type"] for e in ui.events]
     assert kinds.index("job_start") < kinds.index("run_start")
     js = next(e for e in ui.events if e["type"] == "job_start")
-    assert js == {"type": "job_start", "job": 1, "title": "Fix the rail", "ack": "Looking at it now."}
+    assert js == {"type": "job_start", "job": 1, "title": "Fix the rail", "ack": "Looking at it now.", "notes": "n"}
 
 
 def test_checklist_tool_emits_steps_and_progress(tmp_path: Path):
