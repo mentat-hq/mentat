@@ -157,7 +157,9 @@ def _sqlserver_url(rest: str) -> Found:
 
 
 def _sqlserver(server: str, database: str) -> Address:
-    m = re.fullmatch(r"(?ia)(?:tcp:)?([^\\,:]+)(?:\\([^\\,:]+))?(?:\s*[,:]\s*(\d{1,5}))?(?:\\([^\\,:]+))?", server.strip())
+    if re.match(r"(?i)\s*(?:np:)?\\\\", server):
+        raise AddressError("This is a named pipe of a SQL Server, which mentat doesn't use. Give the server's name, such as sql01.corp.example.")
+    m = re.fullmatch(r"(?ia)(?:tcp:|np:|lpc:)?([^\\,:]+)(?:\\([^\\,:]+))?(?:\s*[,:]\s*(\d{1,5}))?(?:\\([^\\,:]+))?", server.strip())
     host, instance, port = (m[1], m[2] or m[4] or "", int(m[3] or PORT)) if m else ("", "", 0)
     if host in (".", "(local)"):
         host = "localhost"

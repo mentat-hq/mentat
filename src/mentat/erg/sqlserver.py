@@ -176,6 +176,9 @@ def plain(e: Exception, address: Address, user: str, connected: bool = True) -> 
     if number == 18456 and said != getattr(e, "text", said):  # a second message stands before it: the database, not the sign-in
         number = 4060
     if isinstance(e, UnicodeError):
+        if connected:
+            sent = isinstance(e, UnicodeEncodeError) and e.encoding.lower() != "utf-8"  # the file is UTF-8, and nothing that goes to the server is
+            return "The query holds a character that SQL Server can't take." if sent else "A text holds a character that can't be written into a file. Leave its column out."
         return "The user name or password holds a character that SQL Server can't take."
     if isinstance(e, ssl.SSLError):
         return f"{server} and this computer can't agree on an encrypted connection ({e.reason or 'no reason given'})."

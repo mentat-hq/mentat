@@ -77,6 +77,8 @@ def real(server, account):
     have = [len(got), sum(int(r[1] or 0) for r in got), sum(int(r[0]) * Decimal(r[2] or 0) for r in got), sum(datetime.date.fromisoformat(r[4]).toordinal() - first for r in got if r[4]),
             sum(len(r[7].encode("utf-16-le")) for r in got if r[7] != "?none"), sum(int(r[8] or 0) for r in got), sum(r[7] != "?none" for r in got), sum(bool(r[3]) for r in got)]
     say([Decimal(w) for w in want] == have, "1 million rows add up to the server's own numbers", f"{took} {want if [Decimal(w) for w in want] != have else ''}")
+    for sql in ("SELECT NCHAR(0xD83D) + N'x' a", "SELECT N'x' + NCHAR(0xDE00) a, id FROM lots"):
+        refused("half a character isn't turned into another one", ReadError, "A text holds a character", where, sql, unproven=True)
     wide = ", ".join(f"{('dose', 'yield', 'big', 'id')[i % 4]} c{i}" for i in range(100))
     say(len(rows(where, f"SELECT TOP 100000 {wide} FROM lots")[1]) == 100000, "100 columns, 100,000 rows", rows(where, f"SELECT TOP 100000 {wide} FROM lots")[2])
     refused("a table that isn't there", ReadError, "no table nope", where, "SELECT a FROM nope", unproven=True)

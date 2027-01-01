@@ -272,7 +272,7 @@ def _error(said: dict[str, str], told: list, address: Address, account: str, sta
     if "MANY" in said:
         return ReadError("That is more than one query. Take one at a time.")
     if "ODD" in said:
-        return ReadError(f"{_safe(said['ODD'])} holds a character that can't be written into a file. Leave the column out.")
+        return ReadError(f"{_safe(said['ODD']) or 'A text'} holds a character that can't be written into a file. Leave {'the' if said['ODD'] else 'its'} column out.")
     e = _json(said.get("ERROR", ""), "step", "number", "class", "said")
     if not e or not isinstance(e["number"], int) or not isinstance(e["class"], int) or not isinstance(e["said"], str):
         cut = started or said.get("ERROR", "").startswith("{")

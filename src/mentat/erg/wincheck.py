@@ -56,14 +56,22 @@ def _steps(where: str, may: Callable[[str], bool]) -> Iterator[str]:
                 raise
             table = winsql.read(address, _ROW, to, unproven=True)
         came = to.read_text(encoding="utf-8")
-    if table.account.lower() != me.lower():
+    if not _same(me, table.account):
         raise ReadError(f"The database knows you as {table.account}, but Windows as {me}.")
     if address.database and table.database.lower() != address.database.lower():
         raise ReadError(f"The database that answered is {table.database or 'none'}, not {address.database}.")
-    yield f"{address.server}, database {table.database}, knows you as {table.account}"
+    yield f"{address.server}, database {table.database}, knows you as {table.account}" + (f", and Windows as {me}" if table.account.lower() != me.lower() else "")
     if came != _CAME:
         raise ReadError(f"A row arrived changed: {came!r}")
     yield "A row with a date, a missing value and an empty text arrived as it was sent"
+
+
+def _same(windows: str, database: str) -> bool:
+    """Whether both can be one person. A computer that is signed in to the company's cloud account says AzureAD\\AnaSilva where the company's servers say
+    CORP\\ana, and a server without a domain has an ana of its own: SQL01\\ana."""
+    (place, me), (_, you) = (name.lower().rpartition("\\")[::2] for name in (windows, database))
+    you = you.partition("@")[0]  # a server in the cloud may say ana@corp.example
+    return me == you or place == "azuread" and you not in ("", "guest", "anonymous logon")
 
 
 def _address(text: str) -> Address | None:

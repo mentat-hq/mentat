@@ -128,6 +128,12 @@ def test_what_lies_in_the_way_of_the_file(monkeypatch, tmp_path):
         sqlserver.read(FACTORY, "qc", "x", "SELECT a FROM t", tmp_path / "gone" / "x.csv")
 
 
+def test_half_a_character_in_a_row_is_not_blamed_on_the_password(monkeypatch, tmp_path):
+    monkeypatch.setattr(sqlserver, "_connect", lambda *a: Server([("a", "nvarchar(9)")], [("x",), ("\ud800",)]))
+    with pytest.raises(ReadError, match="^A text holds .* Leave its column out"):
+        sqlserver.read(FACTORY, "qc", "x", "SELECT a FROM t", tmp_path / "x.csv")
+
+
 @pytest.mark.parametrize("password", ["\ud800S3cret-Pw", "S3cret-Pw" * 20])
 def test_a_password_that_no_server_takes(monkeypatch, tmp_path, password):
     monkeypatch.setattr(sqlserver, "_connect", lambda *a: a[2].encode("utf-16-le"))
