@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import analysis, duck, fetched, jmp, odbc
-from .jslbase import Library, file_name
+from .jslbase import Library, file_name, path_key
 from .jslfile import Made, _fits, convert_menu
 from .readonly import ReadError
 from .winsql import clean
@@ -82,10 +82,11 @@ def _beside(folder: Path, path: str) -> tuple[Path | None, bool]:
 
 
 @functools.cache
-def _behind(dsn: str, database: str) -> str:
+def _behind(dsn: str, database: str, kind: str) -> str:
     """Where Windows says that an ODBC source leads, to be offered as the answer. Nothing outside of WSL."""
     try:
-        return odbc.look_up(dsn).place(database)
+        said = odbc.look_up(dsn).place(database)
+        return said if said.startswith(kind) else ""
     except (ReadError, OSError):
         return ""
 
@@ -93,7 +94,8 @@ def _behind(dsn: str, database: str) -> str:
 def _held(path: Path) -> list[str] | None:
     """The scripts that a .jmp file keeps."""
     try:
-        return jmp.scripts(path)
+        held = jmp.scripts(path)
+        return held if sum(map(len, held)) <= MOST_BYTES else [""]
     except (OSError, duck.DataError) as e:
         print(clean(str(e)), file=sys.stderr)
         return None
@@ -176,12 +178,22 @@ def _read(start: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Qu
         there, new, left = {name.lower() for name in texts}, False, []
         wanted = [(b["file"], b.get("path", b["file"]), f"the button {b['name']} starts") for made in out.values() for b in made.found.menu if "file" in b]
         wanted += [(file, path, f"{next((t for t in texts if t.lower() == by), by)} includes") for made in out.values() for path, (file, by) in made.found.includes.items()]
-        for path, file in {path: file for made in out.values() for path, file in made.found.looks.items()}.items():
-            if file.lower() not in there and (at := _beside(start.parent, path)[0]) and (held := _held(at)) is not None:  # one that isn't there isn't asked for: only its data may matter
-                texts[file], new = held, True
-                there.add(file.lower())
+        tables = {path_key(path): (path, file.lower()) for made in out.values() for path, file in made.found.looks.items()}
+        for at, (path, name) in tables.items():
+            if at in there or at in gone:
+                continue
+            here, exact = _beside(start.parent, path)
+            if [n for _, n in tables.values()].count(name) > 1 and not (start.parent / path).is_file():
+                here = None  # two of one name from other folders: which of them lies here isn't sure
+            if here and exact and (held := _held(here)) is not None:  # one that isn't there isn't asked for: only its data may matter
+                texts[at], new = held, True
+                there.add(at)
+            elif here:
+                gone.add(at)
         for file, said_path, by in wanted:
-            if file.lower() in there or file.lower() in gone:
+            held = file.lower().endswith(".jmp")
+            at = path_key(said_path) if held else file.lower()
+            if at in there or at in gone:
                 continue
             (path, exact), q = _beside(start.parent, said_path), Question(file, f"Where is {file}, which {by}? Its path:", key=file, what="script")
             if not exact:
@@ -192,16 +204,16 @@ def _read(start: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Qu
                     print(f"There is no file {clean(answer)}.", file=sys.stderr)
                     path = None
             try:
-                text = (_held(path) if file.lower().endswith(".jmp") else script(path)) if path else ""
+                text = (_held(path) if held else script(path)) if path else ""
                 path = path if text is not None else None
             except OSError as e:
                 moved.append(str(e))
                 path = None
             if path:
-                texts[file], new = text, True
-                there.add(file.lower())
+                texts[at if held else file], new = text, True
+                there.add(at)
             else:
-                gone.add(file.lower())
+                gone.add(at)
         if new:
             continue
         for q in _questions(out, answers):
@@ -213,7 +225,7 @@ def _read(start: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Qu
             else:
                 left.append(q)
         if not new:
-            return out, moved + said, left + [Question(file, "", what="script") for file in dict.fromkeys(file for file, *_ in wanted) if file.lower() in gone]
+            return out, moved + said, left + [Question(file, "", what="script") for file in dict.fromkeys(file for file, path, _ in wanted if gone & {file.lower(), path_key(path)})]
 
 
 def _same(f: dict) -> dict:
@@ -303,7 +315,7 @@ def _tell(out: dict[str, Made], said: list[str], left: list[Question], folder: P
         whole = whole and not made.open
         for file in dict.fromkeys(t["from"]["file"] for t in (f or {"tables": {}})["tables"].values() if "file" in t["from"]):
             if not (folder / file).exists():
-                print(f"    Put {file} into {clean(str(folder))}, where it looks for it.")
+                print(f"    Put {file} into {clean(str(folder))}, where it looks for it." + (" Then convert again: a script On Open in it would count too." if file.lower().endswith(".jmp") else ""))
     for line in said:
         print(f"\n{clean(line)}")
     if names := [q for q in left if q.name]:

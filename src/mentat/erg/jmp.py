@@ -189,9 +189,10 @@ def convert(path: Path, to: Path) -> Jmp:
 
 
 def scripts(path: Path) -> list[str]:
-    """Only the table's scripts and variables, which stand in front of its columns, without passwords."""
+    """Only the table's scripts and variables, which stand in front of its columns, without passwords. An empty one stands for what couldn't be read."""
     with path.open("rb") as f:
-        return _walk(_File(f, path.name), None).scripts
+        found = _walk(_File(f, path.name), None)
+    return found.scripts + [""] * bool(found.notes)
 
 
 def _walk(src: _File, out: BinaryIO | None) -> Jmp:

@@ -231,5 +231,21 @@ def test_windows_says_where_an_odbc_source_leads_and_the_person_confirms(fab, ty
     screen, left = typed("")
     assert cli.main(["convert", str(folder / "menu.jsl")]) == 0 and "[sqlserver/fab-sql01/fab]" in screen.getvalue()
     assert next(iter(files(folder).values()))["tables"]["lots"]["from"]["database"] == "sqlserver/fab-sql01/fab"
-    assert [convertfile._behind(n, d) for n, d in (("FABDB", "Pilot"), ("snow", ""), ("Odd", ""), ("Gone", ""))] == ["sqlserver/fab-sql01/pilot", "snowflake/acme-plant1/plant", "", ""]
+    assert [convertfile._behind(*said) for said in (("FABDB", "Pilot", ""), ("snow", "", "snowflake"), ("FABDB", "", "snowflake"), ("Odd", "", ""), ("Gone", "", ""))] == ["sqlserver/fab-sql01/pilot", "snowflake/acme-plant1/plant", "", "", ""]
+    (folder / "menu.jsl").write_text(BARS.replace("DSN=FABDB", "DSN=FABDB;Server=fab-sql02"))
+    assert cli.main(["convert", str(folder / "menu.jsl"), "--replace"]) == 2 and "=ANSWER" in capsys.readouterr().out
     convertfile._behind.cache_clear()
+
+
+def test_two_jmp_tables_of_one_name_never_share_a_script(fab, capsys):
+    import test_erg_jmp as made
+    import test_erg_jmp_table as table
+    jmp = lambda *held: made.table(2, made.numbers("nm", [1, 2]), made.text("tool", ["a", "b"]), about=[table.scripts(*held)])
+    thin = "OnOpen( Current Data Table() << Select Where( :nm > 5 ); Current Data Table() << Delete Rows() )"
+    folder = fab('a = Open( "nov/lots.jmp" ); a << Oneway( Y( :nm ), X( :tool ) ); b = Open( "dec/lots.jmp" ); b << Distribution( Column( :nm ) );')
+    for month, held in (("nov", [thin]), ("dec", [])):
+        (folder / month).mkdir()
+        (folder / month / "lots.jmp").write_bytes(jmp(*held))
+    cli.main(["convert", str(folder / "menu.jsl"), "--answer", "menu.jsl/lots_2=lots_dec.jmp"])
+    tables = files(folder)["menu.mentat"]["tables"]
+    assert [(t["from"]["file"], len(t.get("steps", []))) for t in tables.values()] == [("lots.jmp", 1), ("lots_dec.jmp", 0)]

@@ -31,7 +31,7 @@ class Made:
     file: dict | None = None
     needs: dict[str, str] = field(default_factory=dict)  # what only a person can tell before there is a file, and the question. The answers go into `places`
     shared: set[str] = field(default_factory=set)  # those of `needs` that mean the same in every script: a server or an ODBC source. The others are this script's own tables
-    behind: dict[str, tuple[str, str]] = field(default_factory=dict)  # by the key of `needs`, the ODBC source and the database that the script names
+    behind: dict[str, tuple[str, str, str]] = field(default_factory=dict)  # by the key of `needs`, the ODBC source, the database and the kind of server that the script names, if it says nothing else of where that is
     unsure: dict[str, tuple[str, list[str]]] = field(default_factory=dict)  # by column, what it counts as in the question of `open`, and its tables. `kinds` answers it
     left_out: list[str] = field(default_factory=list)  # as in the file, but also there when no file is
     open: list[str] = field(default_factory=list)
@@ -64,7 +64,7 @@ def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapp
 
 def convert_menu(start: str, scripts: Library, places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None,
                  own: Mapping[str, tuple[dict[str, str], dict[str, str]]] | None = None) -> tuple[dict[str, Made], list[str]]:
-    """The script `start` and all that its buttons start, each as a file of its own that stands under the menu's title. `scripts`: text by file name, and for a .jmp file
+    """The script `start` and all that its buttons start, each as a file of its own that stands under the menu's title. `scripts`: text by file name, and by path_key() for a .jmp file
     the list of the scripts in it.
     By the script's name, with the button's behind it where it is a part of that script. Beside them what was missing or can't be read.
     `own`: `places` and `kinds` of one of them, by that same name. With it, `places` answers only what is `shared`."""
@@ -84,7 +84,7 @@ def convert_menu(start: str, scripts: Library, places: Mapping[str, str] | None 
             continue
         if not press and name:
             begun[file.lower()] = name, where
-        letters += sum(len(t) for t in texts.get(file.lower(), ("", ""))[1])
+        letters += len(texts.get(file.lower(), ("", ""))[1])
         if len(seen) >= MOST_FILES or letters > MOST_LETTERS and seen:
             said.append(f"The menu is too large. Only its first {len(seen)} parts were read, and this one was left out, with all after it: {name or file}")
             break
@@ -223,8 +223,8 @@ class _Maker:
                 except (address.AddressError, Bad) as e:
                     source["database"] = ""
                     self.made.needs[key] = f"{self.found.places.get(t, f'Which server and database holds {t}?')} The answer can't be used: {e}"
-                if not source["database"] and known.get("dsn"):
-                    self.made.behind[key] = known["dsn"], known.get("database", "")
+                if not source["database"] and known.get("dsn") and not known.get("server"):
+                    self.made.behind[key] = known["dsn"], known.get("database", ""), known.get("kind", "")
                 if not source["database"]:
                     self.waits.setdefault(key, set()).add(t)
                     self.made.needs.setdefault(key, self.found.places.get(t, f"Which server and database holds {t}?"))

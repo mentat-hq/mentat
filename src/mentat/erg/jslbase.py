@@ -81,7 +81,7 @@ class Tab:
     """A data table in a variable. Its name changes when the script takes rows out of a table that something else already uses."""
     name: str
     marked: tuple | None = None  # selected rows: the conditions, and whether they are all others
-    file: str = ""  # the .jmp file that it was opened from, which can hold scripts
+    file: str = ""  # the path of the .jmp file that it was opened from, which can hold scripts
     excluded: bool = False  # some rows are left out here that JMP keeps in the table and only passes over
 
 
@@ -226,7 +226,7 @@ def _body(script: Script, name: str) -> list[Node] | None:
         return None
     if one.key == "newscript" and one.parts[0].kind == "text":
         return one.parts[1:] if key(one.parts[0].said) == key(name) else None
-    return one.parts if one.key == key(name).replace("-", "") else None
+    return one.parts if one.key == key(name) else None
 
 
 def mixes(before: str, script: str) -> bool:
@@ -249,13 +249,14 @@ class Reader:
     file = ""
 
     def __init__(self, script: Script, library: Library | None = None, names: Mapping[str, object] | None = None, itself: str = ""):
-        """`library`: the scripts that this one can include, by file name in small letters, and for a .jmp file the list of those in it. `names`: the variables that it finds. `itself`: its own file name."""
+        """`library`: the scripts that this one can include, by file name in small letters, and by path_key() for a .jmp file the list of those in it. `names`: the variables that it finds. `itself`: its own file name."""
         self.script, self.found, self.names = script, Found(hidden=script.hidden), dict(names or {})
         self.library, self.parts, self.within = library or {}, {}, [itself.lower()]
         self.given = "".join('{} = "{}";\n'.format(name, str(value).replace('"', '\\!"')) for name, value in self.names.items())
         if mixes(self.given, script.text):
             self.given, self.names = "", {}
         self.folder: str | Folder = Folder("./")  # what Get Default Directory() gives
+        self.held: list[Script] = []  # those of `parts` that a .jmp file keeps
         self.inner = ""  # the title of the first window in the scripts that it includes
         self.touched: set[str] = set()  # variables that a button sets
         self.chosen: set[str] = set()  # questions whose answer is what the menu starts
@@ -952,6 +953,7 @@ class Reader:
                 return False
             if held:
                 script.statements = _body(script, held) or []
+                self.held.append(script)
             self.parts[name] = script
             self.found.files.append((script.above, file))
             self.found.hidden_in += [file] * (script.hidden or bool(held) and GONE in text)
@@ -1076,7 +1078,7 @@ class Reader:
             self.work += self.script.size(node)
             if self.work > MOST_WORK:
                 raise JslError("The script runs its own functions too often for mentat to follow.")
-        return names, sets, (table or bool(does & CHANGES)) and not does & STARTS, does - CHANGES
+        return names, sets, (table or bool(does & (CHANGES | {"runscript"}))) and not does & STARTS, does - CHANGES
 
     def _hang_together(self, starts: list[tuple[set, set, bool, set]]) -> bool:
         """Whether one of these buttons needs what another one makes, such as Load and Draw."""
@@ -1455,6 +1457,10 @@ def _count(sign: str, values: list) -> object:
     if not (abs(out) <= 1e15):
         raise No("the number gets too large")
     return -out if len(values) == 1 and sign == "-" else out
+
+
+def path_key(path: str) -> str:
+    return re.sub(r"[\\/]+", "/", path).lower()
 
 
 def file_name(path: str) -> str:
