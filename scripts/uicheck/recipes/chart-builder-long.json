@@ -1,0 +1,360 @@
+{
+ "name": "chart-builder-long",
+ "about": "A long table in the Chart Builder: each parameter stands in the list like a column, one at a time, or one chart for each with its own axis.",
+ "page": true,
+ "motion": true,
+ "fixed": [],
+ "sizes": [
+  "1440x900"
+ ],
+ "settings": {
+  "chartBuilder": true
+ },
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "files": {
+  "readings.csv": "batch,dryer,press,test_date,parameter,value\nB1000,D2,P2,2026-08-03 08:27,moisture_pct,2.33\nB1000,D2,P2,2026-08-03 08:27,hardness_n,99.6\nB1000,D2,P2,2026-08-03 08:27,weight_mg,249.4\nB1000,D2,P2,2026-08-03 08:27,thickness_mm,4.1\nB1000,D2,P2,2026-08-03 08:27,friability_pct,0.3\nB1004,D1,P4,2026-08-04 11:40,moisture_pct,2.60\nB1004,D1,P4,2026-08-04 11:40,hardness_n,97.5\nB1004,D1,P4,2026-08-04 11:40,weight_mg,246.0\nB1004,D1,P4,2026-08-04 11:40,thickness_mm,4.08\nB1004,D1,P4,2026-08-04 11:40,friability_pct,0.36\nB1008,D3,P4,2026-08-05 16:46,moisture_pct,2.46\nB1008,D3,P4,2026-08-05 16:46,hardness_n,92.0\nB1008,D3,P4,2026-08-05 16:46,weight_mg,250.7\nB1008,D3,P4,2026-08-05 16:46,thickness_mm,4.14\nB1008,D3,P4,2026-08-05 16:46,friability_pct,0.37\nB1012,D1,P4,2026-08-06 18:13,moisture_pct,1.72\nB1012,D1,P4,2026-08-06 18:13,hardness_n,109.5\nB1012,D1,P4,2026-08-06 18:13,weight_mg,248.9\nB1012,D1,P4,2026-08-06 18:13,thickness_mm,4.01\nB1012,D1,P4,2026-08-06 18:13,friability_pct,0.16\nB1016,D3,P4,2026-08-08 00:00,moisture_pct,2.34\nB1016,D3,P4,2026-08-08 00:00,hardness_n,103.3\nB1016,D3,P4,2026-08-08 00:00,weight_mg,249.7\nB1016,D3,P4,2026-08-08 00:00,thickness_mm,4.05\nB1016,D3,P4,2026-08-08 00:00,friability_pct,0.29\nB1020,D1,P4,2026-08-09 03:14,moisture_pct,2.56\nB1020,D1,P4,2026-08-09 03:14,hardness_n,93.7\nB1020,D1,P4,2026-08-09 03:14,weight_mg,251.5\nB1020,D1,P4,2026-08-09 03:14,thickness_mm,4.11\nB1020,D1,P4,2026-08-09 03:14,friability_pct,0.36\nB1024,D2,P2,2026-08-10 07:51,moisture_pct,2.27\nB1024,D2,P2,2026-08-10 07:51,hardness_n,93.5\nB1024,D2,P2,2026-08-10 07:51,weight_mg,245.4\nB1024,D2,P2,2026-08-10 07:51,thickness_mm,3.98\nB1024,D2,P2,2026-08-10 07:51,friability_pct,0.4\nB1028,D1,P3,2026-08-11 11:42,moisture_pct,2.29\nB1028,D1,P3,2026-08-11 11:42,hardness_n,97.5\nB1028,D1,P3,2026-08-11 11:42,weight_mg,253.0\nB1028,D1,P3,2026-08-11 11:42,thickness_mm,4.15\nB1028,D1,P3,2026-08-11 11:42,friability_pct,0.26\nB1032,D2,P4,2026-08-12 14:18,moisture_pct,2.27\nB1032,D2,P4,2026-08-12 14:18,hardness_n,99.2\nB1032,D2,P4,2026-08-12 14:18,weight_mg,246.9\nB1032,D2,P4,2026-08-12 14:18,thickness_mm,4.1\nB1032,D2,P4,2026-08-12 14:18,friability_pct,0.34\nB1036,D2,P3,2026-08-13 18:40,moisture_pct,2.64\nB1036,D2,P3,2026-08-13 18:40,hardness_n,93.6\nB1036,D2,P3,2026-08-13 18:40,weight_mg,249.7\nB1036,D2,P3,2026-08-13 18:40,thickness_mm,4.14\nB1036,D2,P3,2026-08-13 18:40,friability_pct,0.45\nB1040,D2,P4,2026-08-15 00:52,moisture_pct,2.37\nB1040,D2,P4,2026-08-15 00:52,hardness_n,105.9\nB1040,D2,P4,2026-08-15 00:52,weight_mg,248.1\nB1040,D2,P4,2026-08-15 00:52,thickness_mm,4.06\nB1040,D2,P4,2026-08-15 00:52,friability_pct,0.29\nB1044,D1,P1,2026-08-16 04:15,moisture_pct,2.84\nB1044,D1,P1,2026-08-16 04:15,hardness_n,89.8\nB1044,D1,P1,2026-08-16 04:15,weight_mg,251.8\nB1044,D1,P1,2026-08-16 04:15,thickness_mm,4.17\nB1044,D1,P1,2026-08-16 04:15,friability_pct,0.53\nB1048,D2,P2,2026-08-17 07:25,moisture_pct,2.09\nB1048,D2,P2,2026-08-17 07:25,hardness_n,96.1\nB1048,D2,P2,2026-08-17 07:25,weight_mg,247.3\nB1048,D2,P2,2026-08-17 07:25,thickness_mm,4.08\nB1048,D2,P2,2026-08-17 07:25,friability_pct,0.37\nB1052,D3,P3,2026-08-18 10:23,moisture_pct,2.38\nB1052,D3,P3,2026-08-18 10:23,hardness_n,103.3\nB1052,D3,P3,2026-08-18 10:23,weight_mg,251.3\nB1052,D3,P3,2026-08-18 10:23,thickness_mm,4.09\nB1052,D3,P3,2026-08-18 10:23,friability_pct,0.13\nB1056,D1,P2,2026-08-19 14:21,moisture_pct,2.66\nB1056,D1,P2,2026-08-19 14:21,hardness_n,101.3\nB1056,D1,P2,2026-08-19 14:21,weight_mg,249.2\nB1056,D1,P2,2026-08-19 14:21,thickness_mm,4.09\nB1056,D1,P2,2026-08-19 14:21,friability_pct,0.34\nB1060,D2,P3,2026-08-20 19:32,moisture_pct,2.13\nB1060,D2,P3,2026-08-20 19:32,hardness_n,96.3\nB1060,D2,P3,2026-08-20 19:32,weight_mg,253.7\nB1060,D2,P3,2026-08-20 19:32,thickness_mm,4.15\nB1060,D2,P3,2026-08-20 19:32,friability_pct,0.34\nB1064,D3,P2,2026-08-21 22:54,moisture_pct,2.21\nB1064,D3,P2,2026-08-21 22:54,hardness_n,101.0\nB1064,D3,P2,2026-08-21 22:54,weight_mg,250.5\nB1064,D3,P2,2026-08-21 22:54,thickness_mm,4.11\nB1064,D3,P2,2026-08-21 22:54,friability_pct,0.22\nB1068,D3,P4,2026-08-23 03:15,moisture_pct,2.70\nB1068,D3,P4,2026-08-23 03:15,hardness_n,95.4\nB1068,D3,P4,2026-08-23 03:15,weight_mg,250.0\nB1068,D3,P4,2026-08-23 03:15,thickness_mm,4.07\nB1068,D3,P4,2026-08-23 03:15,friability_pct,0.4\nB1072,D1,P1,2026-08-24 08:20,moisture_pct,2.39\nB1072,D1,P1,2026-08-24 08:20,hardness_n,99.5\nB1072,D1,P1,2026-08-24 08:20,weight_mg,251.0\nB1072,D1,P1,2026-08-24 08:20,thickness_mm,4.11\nB1072,D1,P1,2026-08-24 08:20,friability_pct,0.38\nB1076,D2,P1,2026-08-25 10:15,moisture_pct,2.39\nB1076,D2,P1,2026-08-25 10:15,hardness_n,99.0\nB1076,D2,P1,2026-08-25 10:15,weight_mg,253.4\nB1076,D2,P1,2026-08-25 10:15,thickness_mm,4.12\nB1076,D2,P1,2026-08-25 10:15,friability_pct,0.2\nB1080,D1,P3,2026-08-26 14:56,moisture_pct,2.59\nB1080,D1,P3,2026-08-26 14:56,hardness_n,97.5\nB1080,D1,P3,2026-08-26 14:56,weight_mg,251.7\nB1080,D1,P3,2026-08-26 14:56,thickness_mm,4.15\nB1080,D1,P3,2026-08-26 14:56,friability_pct,0.41\nB1084,D3,P4,2026-08-27 20:39,moisture_pct,2.19\nB1084,D3,P4,2026-08-27 20:39,hardness_n,94.4\nB1084,D3,P4,2026-08-27 20:39,weight_mg,249.5\nB1084,D3,P4,2026-08-27 20:39,thickness_mm,4.1\nB1084,D3,P4,2026-08-27 20:39,friability_pct,0.34\nB1088,D1,P1,2026-08-29 00:36,moisture_pct,2.90\nB1088,D1,P1,2026-08-29 00:36,hardness_n,98.9\nB1088,D1,P1,2026-08-29 00:36,weight_mg,246.0\nB1088,D1,P1,2026-08-29 00:36,thickness_mm,4.03\nB1088,D1,P1,2026-08-29 00:36,friability_pct,0.37\nB1092,D2,P2,2026-08-30 03:25,moisture_pct,2.69\nB1092,D2,P2,2026-08-30 03:25,hardness_n,95.7\nB1092,D2,P2,2026-08-30 03:25,weight_mg,247.8\nB1092,D2,P2,2026-08-30 03:25,thickness_mm,4.06\nB1092,D2,P2,2026-08-30 03:25,friability_pct,0.28\nB1096,D1,P4,2026-08-31 07:28,moisture_pct,2.44\nB1096,D1,P4,2026-08-31 07:28,hardness_n,89.7\nB1096,D1,P4,2026-08-31 07:28,weight_mg,244.6\nB1096,D1,P4,2026-08-31 07:28,thickness_mm,4.04\nB1096,D1,P4,2026-08-31 07:28,friability_pct,0.44\nB1100,D3,P2,2026-09-01 11:54,moisture_pct,2.48\nB1100,D3,P2,2026-09-01 11:54,hardness_n,98.1\nB1100,D3,P2,2026-09-01 11:54,weight_mg,252.2\nB1100,D3,P2,2026-09-01 11:54,thickness_mm,4.16\nB1100,D3,P2,2026-09-01 11:54,friability_pct,0.31\nB1104,D2,P1,2026-09-02 16:16,moisture_pct,2.52\nB1104,D2,P1,2026-09-02 16:16,hardness_n,94.0\nB1104,D2,P1,2026-09-02 16:16,weight_mg,251.3\nB1104,D2,P1,2026-09-02 16:16,thickness_mm,4.15\nB1104,D2,P1,2026-09-02 16:16,friability_pct,0.33\nB1108,D3,P2,2026-09-03 18:48,moisture_pct,2.51\nB1108,D3,P2,2026-09-03 18:48,hardness_n,97.3\nB1108,D3,P2,2026-09-03 18:48,weight_mg,248.0\nB1108,D3,P2,2026-09-03 18:48,thickness_mm,4.05\nB1108,D3,P2,2026-09-03 18:48,friability_pct,0.47\nB1112,D2,P4,2026-09-05 00:59,moisture_pct,2.72\nB1112,D2,P4,2026-09-05 00:59,hardness_n,98.2\nB1112,D2,P4,2026-09-05 00:59,weight_mg,245.3\nB1112,D2,P4,2026-09-05 00:59,thickness_mm,4.07\nB1112,D2,P4,2026-09-05 00:59,friability_pct,0.34\nB1116,D2,P4,2026-09-06 03:28,moisture_pct,2.43\nB1116,D2,P4,2026-09-06 03:28,hardness_n,97.9\nB1116,D2,P4,2026-09-06 03:28,weight_mg,255.1\nB1116,D2,P4,2026-09-06 03:28,thickness_mm,4.19\nB1116,D2,P4,2026-09-06 03:28,friability_pct,0.27\nB1120,D3,P3,2026-09-07 07:10,moisture_pct,2.40\nB1120,D3,P3,2026-09-07 07:10,hardness_n,99.9\nB1120,D3,P3,2026-09-07 07:10,weight_mg,251.7\nB1120,D3,P3,2026-09-07 07:10,thickness_mm,4.12\nB1120,D3,P3,2026-09-07 07:10,friability_pct,0.27\nB1124,D2,P4,2026-09-08 11:53,moisture_pct,2.81\nB1124,D2,P4,2026-09-08 11:53,hardness_n,88.6\nB1124,D2,P4,2026-09-08 11:53,weight_mg,248.5\nB1124,D2,P4,2026-09-08 11:53,thickness_mm,4.12\nB1124,D2,P4,2026-09-08 11:53,friability_pct,0.44\nB1128,D2,P3,2026-09-09 15:26,moisture_pct,2.22\nB1128,D2,P3,2026-09-09 15:26,hardness_n,101.5\nB1128,D2,P3,2026-09-09 15:26,weight_mg,252.9\nB1128,D2,P3,2026-09-09 15:26,thickness_mm,4.09\nB1128,D2,P3,2026-09-09 15:26,friability_pct,0.19\nB1132,D2,P1,2026-09-10 20:25,moisture_pct,2.28\nB1132,D2,P1,2026-09-10 20:25,hardness_n,103.3\nB1132,D2,P1,2026-09-10 20:25,weight_mg,248.2\nB1132,D2,P1,2026-09-10 20:25,thickness_mm,4.07\nB1132,D2,P1,2026-09-10 20:25,friability_pct,0.29\nB1136,D1,P1,2026-09-11 23:11,moisture_pct,2.37\nB1136,D1,P1,2026-09-11 23:11,hardness_n,102.0\nB1136,D1,P1,2026-09-11 23:11,weight_mg,249.6\nB1136,D1,P1,2026-09-11 23:11,thickness_mm,4.1\nB1136,D1,P1,2026-09-11 23:11,friability_pct,0.27\nB1140,D3,P4,2026-09-13 02:19,moisture_pct,2.62\nB1140,D3,P4,2026-09-13 02:19,hardness_n,95.6\nB1140,D3,P4,2026-09-13 02:19,weight_mg,249.2\nB1140,D3,P4,2026-09-13 02:19,thickness_mm,4.12\nB1140,D3,P4,2026-09-13 02:19,friability_pct,0.41\nB1144,D1,P3,2026-09-14 08:17,moisture_pct,2.08\nB1144,D1,P3,2026-09-14 08:17,hardness_n,99.6\nB1144,D1,P3,2026-09-14 08:17,weight_mg,252.3\nB1144,D1,P3,2026-09-14 08:17,thickness_mm,4.12\nB1144,D1,P3,2026-09-14 08:17,friability_pct,0.3\nB1148,D2,P2,2026-09-15 11:14,moisture_pct,2.33\nB1148,D2,P2,2026-09-15 11:14,hardness_n,98.2\nB1148,D2,P2,2026-09-15 11:14,weight_mg,251.4\nB1148,D2,P2,2026-09-15 11:14,thickness_mm,4.11\nB1148,D2,P2,2026-09-15 11:14,friability_pct,0.31\nB1152,D2,P4,2026-09-16 16:13,moisture_pct,2.57\nB1152,D2,P4,2026-09-16 16:13,hardness_n,105.1\nB1152,D2,P4,2026-09-16 16:13,weight_mg,245.4\nB1152,D2,P4,2026-09-16 16:13,thickness_mm,4.01\nB1152,D2,P4,2026-09-16 16:13,friability_pct,0.27\nB1156,D3,P1,2026-09-17 19:10,moisture_pct,2.56\nB1156,D3,P1,2026-09-17 19:10,hardness_n,95.8\nB1156,D3,P1,2026-09-17 19:10,weight_mg,253.6\nB1156,D3,P1,2026-09-17 19:10,thickness_mm,4.18\nB1156,D3,P1,2026-09-17 19:10,friability_pct,0.29\nB1160,D1,P4,2026-09-18 23:08,moisture_pct,2.83\nB1160,D1,P4,2026-09-18 23:08,hardness_n,96.0\nB1160,D1,P4,2026-09-18 23:08,weight_mg,249.5\nB1160,D1,P4,2026-09-18 23:08,thickness_mm,4.09\nB1160,D1,P4,2026-09-18 23:08,friability_pct,0.35\nB1164,D2,P1,2026-09-20 03:07,moisture_pct,2.72\nB1164,D2,P1,2026-09-20 03:07,hardness_n,97.1\nB1164,D2,P1,2026-09-20 03:07,weight_mg,246.4\nB1164,D2,P1,2026-09-20 03:07,thickness_mm,4.06\nB1164,D2,P1,2026-09-20 03:07,friability_pct,0.35\nB1168,D1,P1,2026-09-21 06:49,moisture_pct,2.62\nB1168,D1,P1,2026-09-21 06:49,hardness_n,93.5\nB1168,D1,P1,2026-09-21 06:49,weight_mg,251.8\nB1168,D1,P1,2026-09-21 06:49,thickness_mm,4.14\nB1168,D1,P1,2026-09-21 06:49,friability_pct,0.35\nB1172,D2,P4,2026-09-22 12:26,moisture_pct,2.56\nB1172,D2,P4,2026-09-22 12:26,hardness_n,86.0\nB1172,D2,P4,2026-09-22 12:26,weight_mg,255.6\nB1172,D2,P4,2026-09-22 12:26,thickness_mm,4.2\nB1172,D2,P4,2026-09-22 12:26,friability_pct,0.53\nB1176,D2,P1,2026-09-23 15:38,moisture_pct,2.20\nB1176,D2,P1,2026-09-23 15:38,hardness_n,95.0\nB1176,D2,P1,2026-09-23 15:38,weight_mg,251.8\nB1176,D2,P1,2026-09-23 15:38,thickness_mm,4.16\nB1176,D2,P1,2026-09-23 15:38,friability_pct,0.39\nB1180,D3,P2,2026-09-24 19:59,moisture_pct,2.39\nB1180,D3,P2,2026-09-24 19:59,hardness_n,88.4\nB1180,D3,P2,2026-09-24 19:59,weight_mg,252.8\nB1180,D3,P2,2026-09-24 19:59,thickness_mm,4.17\nB1180,D3,P2,2026-09-24 19:59,friability_pct,0.4\nB1184,D2,P3,2026-09-25 22:41,moisture_pct,2.76\nB1184,D2,P3,2026-09-25 22:41,hardness_n,94.9\nB1184,D2,P3,2026-09-25 22:41,weight_mg,255.2\nB1184,D2,P3,2026-09-25 22:41,thickness_mm,4.15\nB1184,D2,P3,2026-09-25 22:41,friability_pct,0.4\nB1188,D1,P3,2026-09-27 03:48,moisture_pct,2.21\nB1188,D1,P3,2026-09-27 03:48,hardness_n,99.2\nB1188,D1,P3,2026-09-27 03:48,weight_mg,255.5\nB1188,D1,P3,2026-09-27 03:48,thickness_mm,4.19\nB1188,D1,P3,2026-09-27 03:48,friability_pct,0.29\nB1192,D1,P3,2026-09-28 07:51,moisture_pct,2.16\nB1192,D1,P3,2026-09-28 07:51,hardness_n,102.6\nB1192,D1,P3,2026-09-28 07:51,weight_mg,248.2\nB1192,D1,P3,2026-09-28 07:51,thickness_mm,4.01\nB1192,D1,P3,2026-09-28 07:51,friability_pct,0.33\nB1196,D2,P3,2026-09-29 12:14,moisture_pct,2.32\nB1196,D2,P3,2026-09-29 12:14,hardness_n,99.5\nB1196,D2,P3,2026-09-29 12:14,weight_mg,252.9\nB1196,D2,P3,2026-09-29 12:14,thickness_mm,4.12\nB1196,D2,P3,2026-09-29 12:14,friability_pct,0.26\nB1200,D2,P4,2026-09-30 14:09,moisture_pct,2.42\nB1200,D2,P4,2026-09-30 14:09,hardness_n,83.2\nB1200,D2,P4,2026-09-30 14:09,weight_mg,250.7\nB1200,D2,P4,2026-09-30 14:09,thickness_mm,4.18\nB1200,D2,P4,2026-09-30 14:09,friability_pct,0.53\nB1204,D1,P3,2026-10-01 20:55,moisture_pct,2.90\nB1204,D1,P3,2026-10-01 20:55,hardness_n,102.5\nB1204,D1,P3,2026-10-01 20:55,weight_mg,251.2\nB1204,D1,P3,2026-10-01 20:55,thickness_mm,4.1\nB1204,D1,P3,2026-10-01 20:55,friability_pct,0.28\nB1208,D2,P2,2026-10-02 22:44,moisture_pct,2.29\nB1208,D2,P2,2026-10-02 22:44,hardness_n,88.6\nB1208,D2,P2,2026-10-02 22:44,weight_mg,251.8\nB1208,D2,P2,2026-10-02 22:44,thickness_mm,4.16\nB1208,D2,P2,2026-10-02 22:44,friability_pct,0.47\nB1212,D2,P3,2026-10-04 02:04,moisture_pct,2.10\nB1212,D2,P3,2026-10-04 02:04,hardness_n,90.2\nB1212,D2,P3,2026-10-04 02:04,weight_mg,256.3\nB1212,D2,P3,2026-10-04 02:04,thickness_mm,4.19\nB1212,D2,P3,2026-10-04 02:04,friability_pct,0.43\nB1216,D3,P1,2026-10-05 08:45,moisture_pct,2.55\nB1216,D3,P1,2026-10-05 08:45,hardness_n,97.4\nB1216,D3,P1,2026-10-05 08:45,weight_mg,252.2\nB1216,D3,P1,2026-10-05 08:45,thickness_mm,4.07\nB1216,D3,P1,2026-10-05 08:45,friability_pct,0.37\nB1220,D1,P2,2026-10-06 12:16,moisture_pct,2.66\nB1220,D1,P2,2026-10-06 12:16,hardness_n,97.8\nB1220,D1,P2,2026-10-06 12:16,weight_mg,247.1\nB1220,D1,P2,2026-10-06 12:16,thickness_mm,4.07\nB1220,D1,P2,2026-10-06 12:16,friability_pct,0.42\nB1224,D1,P3,2026-10-07 14:30,moisture_pct,2.13\nB1224,D1,P3,2026-10-07 14:30,hardness_n,90.6\nB1224,D1,P3,2026-10-07 14:30,weight_mg,252.5\nB1224,D1,P3,2026-10-07 14:30,thickness_mm,4.16\nB1224,D1,P3,2026-10-07 14:30,friability_pct,0.35\nB1228,D2,P3,2026-10-08 18:31,moisture_pct,2.43\nB1228,D2,P3,2026-10-08 18:31,hardness_n,80.4\nB1228,D2,P3,2026-10-08 18:31,weight_mg,253.8\nB1228,D2,P3,2026-10-08 18:31,thickness_mm,4.19\nB1228,D2,P3,2026-10-08 18:31,friability_pct,0.54\nB1232,D2,P2,2026-10-09 22:09,moisture_pct,2.33\nB1232,D2,P2,2026-10-09 22:09,hardness_n,85.6\nB1232,D2,P2,2026-10-09 22:09,weight_mg,247.3\nB1232,D2,P2,2026-10-09 22:09,thickness_mm,4.05\nB1232,D2,P2,2026-10-09 22:09,friability_pct,0.48\nB1236,D1,P4,2026-10-11 04:36,moisture_pct,2.75\nB1236,D1,P4,2026-10-11 04:36,hardness_n,99.2\nB1236,D1,P4,2026-10-11 04:36,weight_mg,252.0\nB1236,D1,P4,2026-10-11 04:36,thickness_mm,4.11\nB1236,D1,P4,2026-10-11 04:36,friability_pct,0.33\nB1240,D3,P1,2026-10-12 06:10,moisture_pct,2.22\nB1240,D3,P1,2026-10-12 06:10,hardness_n,101.5\nB1240,D3,P1,2026-10-12 06:10,weight_mg,247.0\nB1240,D3,P1,2026-10-12 06:10,thickness_mm,3.98\nB1240,D3,P1,2026-10-12 06:10,friability_pct,0.32\nB1244,D3,P4,2026-10-13 12:31,moisture_pct,2.39\nB1244,D3,P4,2026-10-13 12:31,hardness_n,97.5\nB1244,D3,P4,2026-10-13 12:31,weight_mg,249.1\nB1244,D3,P4,2026-10-13 12:31,thickness_mm,3.98\nB1244,D3,P4,2026-10-13 12:31,friability_pct,0.37\nB1248,D2,P3,2026-10-14 16:40,moisture_pct,2.21\nB1248,D2,P3,2026-10-14 16:40,hardness_n,98.6\nB1248,D2,P3,2026-10-14 16:40,weight_mg,251.9\nB1248,D2,P3,2026-10-14 16:40,thickness_mm,4.12\nB1248,D2,P3,2026-10-14 16:40,friability_pct,0.31\nB1252,D3,P4,2026-10-15 18:01,moisture_pct,2.04\nB1252,D3,P4,2026-10-15 18:01,hardness_n,102.0\nB1252,D3,P4,2026-10-15 18:01,weight_mg,252.6\nB1252,D3,P4,2026-10-15 18:01,thickness_mm,4.12\nB1252,D3,P4,2026-10-15 18:01,friability_pct,0.2\nB1256,D2,P2,2026-10-16 22:24,moisture_pct,2.38\nB1256,D2,P2,2026-10-16 22:24,hardness_n,85.0\nB1256,D2,P2,2026-10-16 22:24,weight_mg,250.8\nB1256,D2,P2,2026-10-16 22:24,thickness_mm,4.16\nB1256,D2,P2,2026-10-16 22:24,friability_pct,0.52\nB1260,D2,P1,2026-10-18 02:06,moisture_pct,2.40\nB1260,D2,P1,2026-10-18 02:06,hardness_n,89.3\nB1260,D2,P1,2026-10-18 02:06,weight_mg,249.2\nB1260,D2,P1,2026-10-18 02:06,thickness_mm,4.14\nB1260,D2,P1,2026-10-18 02:06,friability_pct,0.52\nB1264,D2,P1,2026-10-19 06:57,moisture_pct,2.34\nB1264,D2,P1,2026-10-19 06:57,hardness_n,81.8\nB1264,D2,P1,2026-10-19 06:57,weight_mg,248.6\nB1264,D2,P1,2026-10-19 06:57,thickness_mm,4.16\nB1264,D2,P1,2026-10-19 06:57,friability_pct,0.47\nB1268,D1,P3,2026-10-20 10:36,moisture_pct,2.41\nB1268,D1,P3,2026-10-20 10:36,hardness_n,98.2\nB1268,D1,P3,2026-10-20 10:36,weight_mg,250.8\nB1268,D1,P3,2026-10-20 10:36,thickness_mm,4.13\nB1268,D1,P3,2026-10-20 10:36,friability_pct,0.33\nB1272,D2,P2,2026-10-21 14:14,moisture_pct,2.73\nB1272,D2,P2,2026-10-21 14:14,hardness_n,87.9\nB1272,D2,P2,2026-10-21 14:14,weight_mg,255.3\nB1272,D2,P2,2026-10-21 14:14,thickness_mm,4.14\nB1272,D2,P2,2026-10-21 14:14,friability_pct,0.45\nB1276,D3,P2,2026-10-22 19:46,moisture_pct,2.55\nB1276,D3,P2,2026-10-22 19:46,hardness_n,95.9\nB1276,D3,P2,2026-10-22 19:46,weight_mg,249.9\nB1276,D3,P2,2026-10-22 19:46,thickness_mm,4.05\nB1276,D3,P2,2026-10-22 19:46,friability_pct,0.34\nB1280,D1,P2,2026-10-24 00:28,moisture_pct,2.34\nB1280,D1,P2,2026-10-24 00:28,hardness_n,106.8\nB1280,D1,P2,2026-10-24 00:28,weight_mg,252.8\nB1280,D1,P2,2026-10-24 00:28,thickness_mm,4.15\nB1280,D1,P2,2026-10-24 00:28,friability_pct,0.18\nB1284,D1,P2,2026-10-25 03:18,moisture_pct,2.54\nB1284,D1,P2,2026-10-25 03:18,hardness_n,89.1\nB1284,D1,P2,2026-10-25 03:18,weight_mg,245.6\nB1284,D1,P2,2026-10-25 03:18,thickness_mm,4.09\nB1284,D1,P2,2026-10-25 03:18,friability_pct,0.49\nB1288,D1,P3,2026-10-26 08:13,moisture_pct,2.16\nB1288,D1,P3,2026-10-26 08:13,hardness_n,96.9\nB1288,D1,P3,2026-10-26 08:13,weight_mg,253.5\nB1288,D1,P3,2026-10-26 08:13,thickness_mm,4.12\nB1288,D1,P3,2026-10-26 08:13,friability_pct,0.34\nB1292,D2,P2,2026-10-27 11:21,moisture_pct,2.40\nB1292,D2,P2,2026-10-27 11:21,hardness_n,91.2\nB1292,D2,P2,2026-10-27 11:21,weight_mg,249.9\nB1292,D2,P2,2026-10-27 11:21,thickness_mm,4.16\nB1292,D2,P2,2026-10-27 11:21,friability_pct,0.39\nB1296,D1,P3,2026-10-28 15:37,moisture_pct,2.72\nB1296,D1,P3,2026-10-28 15:37,hardness_n,99.4\nB1296,D1,P3,2026-10-28 15:37,weight_mg,252.8\nB1296,D1,P3,2026-10-28 15:37,thickness_mm,4.13\nB1296,D1,P3,2026-10-28 15:37,friability_pct,0.26\nB1300,D3,P3,2026-10-29 19:08,moisture_pct,2.25\nB1300,D3,P3,2026-10-29 19:08,hardness_n,96.3\nB1300,D3,P3,2026-10-29 19:08,weight_mg,250.6\nB1300,D3,P3,2026-10-29 19:08,thickness_mm,4.15\nB1300,D3,P3,2026-10-29 19:08,friability_pct,0.32\nB1304,D1,P2,2026-10-31 00:23,moisture_pct,2.50\nB1304,D1,P2,2026-10-31 00:23,hardness_n,96.4\nB1304,D1,P2,2026-10-31 00:23,weight_mg,246.1\nB1304,D1,P2,2026-10-31 00:23,thickness_mm,4.08\nB1304,D1,P2,2026-10-31 00:23,friability_pct,0.26\nB1308,D2,P3,2026-11-01 04:06,moisture_pct,2.45\nB1308,D2,P3,2026-11-01 04:06,hardness_n,82.1\nB1308,D2,P3,2026-11-01 04:06,weight_mg,249.8\nB1308,D2,P3,2026-11-01 04:06,thickness_mm,4.18\nB1308,D2,P3,2026-11-01 04:06,friability_pct,0.54\nB1312,D1,P3,2026-11-02 08:29,moisture_pct,2.46\nB1312,D1,P3,2026-11-02 08:29,hardness_n,96.1\nB1312,D1,P3,2026-11-02 08:29,weight_mg,257.9\nB1312,D1,P3,2026-11-02 08:29,thickness_mm,4.17\nB1312,D1,P3,2026-11-02 08:29,friability_pct,0.33\nB1316,D2,P3,2026-11-03 11:12,moisture_pct,2.44\nB1316,D2,P3,2026-11-03 11:12,hardness_n,82.3\nB1316,D2,P3,2026-11-03 11:12,weight_mg,248.0\nB1316,D2,P3,2026-11-03 11:12,thickness_mm,4.17\nB1316,D2,P3,2026-11-03 11:12,friability_pct,0.53\nB1320,D2,P2,2026-11-04 15:40,moisture_pct,2.56\nB1320,D2,P2,2026-11-04 15:40,hardness_n,79.7\nB1320,D2,P2,2026-11-04 15:40,weight_mg,253.0\nB1320,D2,P2,2026-11-04 15:40,thickness_mm,4.22\nB1320,D2,P2,2026-11-04 15:40,friability_pct,0.55\nB1324,D3,P1,2026-11-05 19:56,moisture_pct,2.52\nB1324,D3,P1,2026-11-05 19:56,hardness_n,101.3\nB1324,D3,P1,2026-11-05 19:56,weight_mg,246.9\nB1324,D3,P1,2026-11-05 19:56,thickness_mm,4.07\nB1324,D3,P1,2026-11-05 19:56,friability_pct,0.24\nB1328,D2,P3,2026-11-07 00:18,moisture_pct,2.04\nB1328,D2,P3,2026-11-07 00:18,hardness_n,89.9\nB1328,D2,P3,2026-11-07 00:18,weight_mg,250.7\nB1328,D2,P3,2026-11-07 00:18,thickness_mm,4.14\nB1328,D2,P3,2026-11-07 00:18,friability_pct,0.46\nB1332,D2,P2,2026-11-08 03:45,moisture_pct,2.30\nB1332,D2,P2,2026-11-08 03:45,hardness_n,90.7\nB1332,D2,P2,2026-11-08 03:45,weight_mg,249.2\nB1332,D2,P2,2026-11-08 03:45,thickness_mm,4.11\nB1332,D2,P2,2026-11-08 03:45,friability_pct,0.37\nB1336,D3,P2,2026-11-09 07:47,moisture_pct,2.08\nB1336,D3,P2,2026-11-09 07:47,hardness_n,95.1\nB1336,D3,P2,2026-11-09 07:47,weight_mg,244.0\nB1336,D3,P2,2026-11-09 07:47,thickness_mm,4.04\nB1336,D3,P2,2026-11-09 07:47,friability_pct,0.39\nB1340,D3,P3,2026-11-10 10:06,moisture_pct,2.52\nB1340,D3,P3,2026-11-10 10:06,hardness_n,94.6\nB1340,D3,P3,2026-11-10 10:06,weight_mg,252.3\nB1340,D3,P3,2026-11-10 10:06,thickness_mm,4.12\nB1340,D3,P3,2026-11-10 10:06,friability_pct,0.26\nB1344,D3,P2,2026-11-11 14:18,moisture_pct,2.09\nB1344,D3,P2,2026-11-11 14:18,hardness_n,101.2\nB1344,D3,P2,2026-11-11 14:18,weight_mg,247.8\nB1344,D3,P2,2026-11-11 14:18,thickness_mm,4.0\nB1344,D3,P2,2026-11-11 14:18,friability_pct,0.33\nB1348,D3,P2,2026-11-12 20:46,moisture_pct,1.93\nB1348,D3,P2,2026-11-12 20:46,hardness_n,104.3\nB1348,D3,P2,2026-11-12 20:46,weight_mg,256.0\nB1348,D3,P2,2026-11-12 20:46,thickness_mm,4.2\nB1348,D3,P2,2026-11-12 20:46,friability_pct,0.22\nB1352,D3,P1,2026-11-13 23:48,moisture_pct,2.20\nB1352,D3,P1,2026-11-13 23:48,hardness_n,102.4\nB1352,D3,P1,2026-11-13 23:48,weight_mg,250.0\nB1352,D3,P1,2026-11-13 23:48,thickness_mm,4.07\nB1352,D3,P1,2026-11-13 23:48,friability_pct,0.29\nB1356,D2,P3,2026-11-15 02:52,moisture_pct,2.48\nB1356,D2,P3,2026-11-15 02:52,hardness_n,79.0\nB1356,D2,P3,2026-11-15 02:52,weight_mg,249.9\nB1356,D2,P3,2026-11-15 02:52,thickness_mm,4.15\nB1356,D2,P3,2026-11-15 02:52,friability_pct,0.45\nB1360,D2,P1,2026-11-16 06:28,moisture_pct,2.30\nB1360,D2,P1,2026-11-16 06:28,hardness_n,90.4\nB1360,D2,P1,2026-11-16 06:28,weight_mg,250.5\nB1360,D2,P1,2026-11-16 06:28,thickness_mm,4.17\nB1360,D2,P1,2026-11-16 06:28,friability_pct,0.39\nB1364,D2,P2,2026-11-17 12:56,moisture_pct,2.51\nB1364,D2,P2,2026-11-17 12:56,hardness_n,77.3\nB1364,D2,P2,2026-11-17 12:56,weight_mg,252.9\nB1364,D2,P2,2026-11-17 12:56,thickness_mm,4.18\nB1364,D2,P2,2026-11-17 12:56,friability_pct,0.54\nB1368,D3,P3,2026-11-18 14:34,moisture_pct,2.00\nB1368,D3,P3,2026-11-18 14:34,hardness_n,102.1\nB1368,D3,P3,2026-11-18 14:34,weight_mg,251.8\nB1368,D3,P3,2026-11-18 14:34,thickness_mm,4.17\nB1368,D3,P3,2026-11-18 14:34,friability_pct,0.34\nB1372,D1,P2,2026-11-19 18:50,moisture_pct,2.37\nB1372,D1,P2,2026-11-19 18:50,hardness_n,99.4\nB1372,D1,P2,2026-11-19 18:50,weight_mg,251.0\nB1372,D1,P2,2026-11-19 18:50,thickness_mm,4.14\nB1372,D1,P2,2026-11-19 18:50,friability_pct,0.24\nB1376,D3,P2,2026-11-20 22:36,moisture_pct,2.40\nB1376,D3,P2,2026-11-20 22:36,hardness_n,99.4\nB1376,D3,P2,2026-11-20 22:36,weight_mg,254.6\nB1376,D3,P2,2026-11-20 22:36,thickness_mm,4.15\nB1376,D3,P2,2026-11-20 22:36,friability_pct,0.31\nB1380,D2,P2,2026-11-22 04:00,moisture_pct,1.92\nB1380,D2,P2,2026-11-22 04:00,hardness_n,80.1\nB1380,D2,P2,2026-11-22 04:00,weight_mg,248.4\nB1380,D2,P2,2026-11-22 04:00,thickness_mm,4.09\nB1380,D2,P2,2026-11-22 04:00,friability_pct,0.53\nB1384,D3,P4,2026-11-23 08:15,moisture_pct,2.56\nB1384,D3,P4,2026-11-23 08:15,hardness_n,97.7\nB1384,D3,P4,2026-11-23 08:15,weight_mg,250.3\nB1384,D3,P4,2026-11-23 08:15,thickness_mm,4.1\nB1384,D3,P4,2026-11-23 08:15,friability_pct,0.33\nB1388,D1,P4,2026-11-24 10:06,moisture_pct,2.36\nB1388,D1,P4,2026-11-24 10:06,hardness_n,95.1\nB1388,D1,P4,2026-11-24 10:06,weight_mg,247.5\nB1388,D1,P4,2026-11-24 10:06,thickness_mm,4.04\nB1388,D1,P4,2026-11-24 10:06,friability_pct,0.29\nB1392,D2,P1,2026-11-25 14:39,moisture_pct,2.28\nB1392,D2,P1,2026-11-25 14:39,hardness_n,84.9\nB1392,D2,P1,2026-11-25 14:39,weight_mg,250.8\nB1392,D2,P1,2026-11-25 14:39,thickness_mm,4.2\nB1392,D2,P1,2026-11-25 14:39,friability_pct,0.58\nB1396,D2,P4,2026-11-26 20:56,moisture_pct,2.52\nB1396,D2,P4,2026-11-26 20:56,hardness_n,83.6\nB1396,D2,P4,2026-11-26 20:56,weight_mg,248.8\nB1396,D2,P4,2026-11-26 20:56,thickness_mm,4.1\nB1396,D2,P4,2026-11-26 20:56,friability_pct,0.47\n"
+ },
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__built = 0; addEventListener(\"message\", (e) => { if (e.data?.type === \"chart_built\" && !e.data.dropped) __built++; });\n const asked = () => __sent.filter((m) => m.type === \"chart_build\").length, rest = (ms) => new Promise((done) => setTimeout(done, ms));\n // every answer is here, nothing flies or glides any more\n window.__calm = async () => { for (let n = 0; n < 150; n++) { const was = __sig(), a = asked(); await rest(110); if (a === asked() && !q(\".cb-wait.on\") && !q(\".cb-ghost\") && was === __sig() && __got >= a) { await rest(260); if (asked() === a && __sig() === was) return; } } throw new Error(\"never calm\"); };\n Object.defineProperty(window, \"__got\", { get: () => window.__answers }); window.__answers = 0; addEventListener(\"message\", (e) => { if (e.data?.type === \"chart_built\") __answers++; });\n window.__sig = () => all(\".ch-box svg *\").map((e) => e.tagName + [\"x\", \"y\", \"width\", \"height\", \"x1\", \"y1\", \"x2\", \"y2\", \"cx\", \"cy\", \"d\", \"class\"].map((k) => e.getAttribute(k) ?? \"\").join() + (e.children.length ? \"\" : e.textContent)).join(\"|\") + (q(\".cb h2\")?.textContent ?? \"\");\n window.__col = (c) => q(`.cb-col[data-col=\"${c}\"]`);\n window.__on = () => [\"y\", \"x\", \"group\"].map((p) => { const e = q(`.cb-slot.${p} .held`); return e && getComputedStyle(e).visibility === \"visible\" ? e.querySelector(\"span\").textContent : \"\"; }).join();\n window.__kind = () => q('.cb-kinds [aria-pressed=\"true\"]')?.dataset.kind ?? \"\";\n // what must never move while the chart changes\n const places = () => [\".cb-side\", \".cb-kname\", \".cb-kinds\", \".cb-find\", \".cb-list\", \".cb h2\", \".cb .ch-legend\", \".cb-stage\", \".cb .ch-plot\", \".cb-undo\", \".cb .ch-dots\", \".cb .ch-pen\", \"#fileView .fv-head\"].map((s) => { const r = q(s)?.getBoundingClientRect(); return r ? [r.x, r.y].join() : s + \"?\"; }).join(\" \");\n window.__watch = () => { const f = window.__f = { on: true, places: new Set() }; const look = () => { if (!f.on) return; f.places.add(places()); requestAnimationFrame(look); }; look(); };\n window.__still = () => { __f.on = false; return __f.places.size === 1; };\n // nothing that can't be seen takes the keyboard\n window.__stops = () => all(\"button, input, [tabindex]\").filter((e) => !e.matches(\".cb-zone.group\") && e.tabIndex >= 0 && !e.disabled && !e.closest(\"[inert]\") && getComputedStyle(e).visibility === \"visible\" && e.checkVisibility()).filter((e) => { const r = e.getBoundingClientRect(), a = [r.x + r.width / 2, r.y + r.height / 2], top = document.elementFromPoint(...a); return !(Number(getComputedStyle(e).opacity) > 0.2) || !top || !(e.contains(top) || top.contains(e)); }).map((e) => e.className || e.id);\n window.__words = () => { const t = all(\".ch-box svg text\").filter((e) => e.checkVisibility()).map((e) => [e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width); for (let i = 0; i < t.length; i++) for (let k = i + 1; k < t.length; k++) { const a = t[i][1], b = t[k][1]; if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 4 && b.top < a.bottom - 4) return t[i][0] + \" / \" + t[k][0]; } return \"\"; };\n})()"
+  },
+  {
+   "wait": "document.getElementById('modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "host": {
+    "type": "restored",
+    "messages": [
+     {
+      "role": "user",
+      "content": "hardness by dryer"
+     },
+     {
+      "role": "assistant",
+      "content": "Here they are.",
+      "charts": [
+       {
+        "path": "readings.csv",
+        "what": {
+         "chart": "compare",
+         "y": "value",
+         "group": "dryer",
+         "where": [
+          [
+           "parameter",
+           "=",
+           "hardness_n"
+          ]
+         ]
+        },
+        "was": [],
+        "head": "A chart."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "wait": "document.querySelectorAll('.ch-chip').length === 1"
+  },
+  {
+   "click": ".ch-chip"
+  },
+  {
+   "wait": "document.querySelector('.ch-pen') && document.querySelector('.ch-box text.tick')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "window.__chat = JSON.stringify(document.getElementById('log').getBoundingClientRect())"
+  },
+  {
+   "js": "window.__before = document.querySelector('.ch h2').textContent",
+   "timeout": 40000
+  },
+  {
+   "click": ".ch-pen"
+  },
+  {
+   "wait": "document.querySelectorAll('.cb-col').length === 10 && document.querySelector('.cb-kinds [aria-disabled=true]')",
+   "timeout": 20000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "(() => { const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__say = (p) => q(p === \"group\" ? \".cb-word\" : `.cb-zone.${p} .cb-say`).textContent;\n window.__hot = () => all(\".cb-zone.hot\").map((e) => e.classList[1]).join();\n window.__now = () => `${__on()} ${__kind()} ${q(\".cb h2\").textContent}`;\n window.__first = __sig(); window.__begin = __now();\n // where a chip that flies ends, and where the one that it becomes stands then; and how the chart and its places change on the way\n window.__trace = () => { const t = window.__t = { on: true, land: [], jump: 0, sigs: [], gaps: [] }, last = new Map(); let x, was = 0;\n  const look = (now) => { if (!t.on) return; if (was) t.gaps.push(now - was); was = now;\n   for (const e of all(\".cb-ghost\")) { const r = e.getBoundingClientRect(); last.set(e, [r.x + r.width / 2, r.y + r.height / 2, e.textContent]); }\n   for (const [e, a] of last) if (!e.isConnected) { last.delete(e); const h = all(\".cb-chip.held:not(.gone)\").find((c) => c.dataset.col === a[2]); if (h) { const r = h.getBoundingClientRect(); t.land.push(Math.round(Math.hypot(r.x + r.width / 2 - a[0], r.y + r.height / 2 - a[1]))); } }\n   const r = q(\".cb-slot.x\").getBoundingClientRect(), mid = r.x + r.width / 2; if (x !== undefined) t.jump = Math.max(t.jump, Math.abs(mid - x)); x = mid;\n   const s = all(\".ch-box svg text\").map((e) => e.textContent).sort().join(); if (t.sigs.at(-1) !== s) t.sigs.push(s);\n   requestAnimationFrame(look); }; requestAnimationFrame(look); };\n window.__end = () => { __t.on = false; return __t; };\n})()",
+   "timeout": 40000
+  },
+  {
+   "js": "(() => { const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n const calm = __calm, sent = () => __sent.filter((m) => m.type === \"chart_filter\").length; window.__counted = 0; const first = sent();\n addEventListener(\"message\", (e) => { if (e.data?.type === \"chart_counts\") __counted++; });\n window.__calm = async () => { await new Promise((r) => setTimeout(r, 260)); for (let n = 0; n < 200 && __counted < sent() - first; n++) await new Promise((r) => setTimeout(r, 50)); await calm(); };\n window.__card = (c) => q(`.cb-card[data-card=\"${c}\"]`); window.__val = (c, v, what = \"only\") => [...__card(c).querySelectorAll(\".cb-val\")].find((e) => e.dataset.val === v).querySelector(\".cb-\" + what);\n window.__vals = (c) => [...__card(c).querySelectorAll(\".cb-val\")].map((e) => (e.classList.contains(\"on\") ? \"*\" : \"\") + e.textContent).join();\n window.__chips = () => all(\".cb-fchip .cb-open span\").map((e) => e.textContent).join(\" | \"); window.__left = () => q(\".cb-filters > header span\").textContent;\n window.__axis = () => all(\".ch-box svg text.tick\").filter((e) => e.getAttribute(\"text-anchor\") === \"end\").map((e) => e.textContent + \"@\" + Math.round(Number(e.getAttribute(\"y\")))).join();\n window.__legend = () => all(\".cb-lead > span > i\").map((e) => e.className + e.parentElement.textContent).join();\n window.__title = () => q(\".cb h2\").textContent; window.__undo = () => q(\".cb-undo\").click(); window.__foot = (c) => __card(c).querySelector(\".cb-foot > span\").textContent; window.__was = __sig(); window.__axes = __axis(); window.__names = __legend(); window.__t0 = __title(); })()",
+   "timeout": 40000
+  },
+  {
+   "js": "(() => { const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n const texts = () => all(\".ch-box svg text\").filter((e) => e.checkVisibility()), at = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top / 8), r.left]; };\n const read = (c) => texts().filter((e) => c(e)).sort((a, b) => { const [p, x] = at(a), [r, y] = at(b); return p - r || x - y; }).map((e) => e.textContent).join();\n window.__split = () => { const e = q(\".cb-slot.split .held\"); return getComputedStyle(e).visibility === \"visible\" ? e.querySelector(\"span\").textContent : \"\"; };\n window.__heads = () => read((e) => e.matches(\".head\")); window.__ps = () => read((e) => /^(p [=<>]|too few)/.test(e.textContent)); window.__out = () => q(\".ch output\").textContent; window.__note = () => read((e) => /readings/.test(e.textContent) && / \\u00b7 /.test(e.textContent));\n window.__title = () => q(\".ch h2\").textContent; window.__undos = () => q(\".cb-undo\").getAttribute(\"aria-disabled\") === \"false\"; window.__nav = (s) => q(`.ch-nav${s}`).click(); window.__can = (s) => q(`.ch-nav${s}`).getAttribute(\"aria-disabled\") !== \"true\";\n window.__cell = (name) => { const e = texts().find((x) => x.matches(\".head\") && x.textContent === name).getBoundingClientRect(), b = q(\".ch-plot\"), o = { bubbles: true, clientX: e.left + 90, clientY: e.top + 90 }; b.dispatchEvent(new PointerEvent(\"pointermove\", o)); b.dispatchEvent(new MouseEvent(\"click\", o)); };\n window.__was = __sig(); window.__say = (p) => q(`.cb-zone.${p} .cb-say`).textContent; })()",
+   "timeout": 40000
+  },
+  {
+   "js": "(() => { const q = (s) => document.querySelector(s); window.__line = () => q(\".cb-line\").textContent; window.__about = () => q(\".cb .ch-top p\").textContent; window.__left = () => q(\".cb-filters > header span\").textContent;\n window.__ends = () => [...document.querySelectorAll(\".ch-box svg text.tick\")].filter((e) => e.getAttribute(\"text-anchor\") === \"end\").map((e) => e.textContent).join(); window.__undo = () => q(\".cb-undo\").click(); })()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'hardness_n,test_date,dryer' && __col('hardness_n').textContent.includes('y axis') && !__col('value') && !document.querySelector('.cb-fchip') && document.querySelector('.cb-find input').placeholder === 'Find in 9 columns'",
+   "msg": "the parameter of mentat's own chart stands on y, like a column"
+  },
+  {
+   "js": "__watch()",
+   "timeout": 40000
+  },
+  {
+   "js": "__col('thickness_mm').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'thickness_mm,test_date,dryer' && / in thickness_mm/.test(__title()) && __ends().includes('4.1')",
+   "msg": "a click on another one takes its place"
+  },
+  {
+   "js": "__col('moisture_pct').focus()",
+   "timeout": 40000
+  },
+  {
+   "key": "x"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'moisture_pct,,dryer' || __on() === ',moisture_pct,dryer'",
+   "msg": "one at a time, also on x"
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'hardness_n,test_date,dryer'",
+   "msg": "and back"
+  },
+  {
+   "js": "__col('hardness_n').focus()",
+   "timeout": 40000
+  },
+  {
+   "key": "f"
+  },
+  {
+   "js": "new Promise((r) => setTimeout(r, 200))",
+   "timeout": 40000
+  },
+  {
+   "assert": "__line() === 'hardness_n: filter by another column' && !document.querySelector('.cb-card')",
+   "msg": "no filter on a parameter yet"
+  },
+  {
+   "js": "__col('press').focus()",
+   "timeout": 40000
+  },
+  {
+   "key": "f"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "[...document.querySelectorAll('.cb-card .cb-val')].find((e) => e.dataset.val === 'P2').querySelector('.cb-only').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "new Promise((r) => setTimeout(r, 500))",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "/^\\d+ of 100 rows$/.test(__left()) && document.querySelector('.cb-fchip').textContent.includes('press P2')",
+   "msg": "filters count the readings of the one that is drawn"
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__words() === '' && __still() && __stops().length === 0",
+   "msg": "nothing around the chart moved"
+  },
+  {
+   "shot": "one"
+  },
+  {
+   "js": "window.__was = __sig()",
+   "timeout": 40000
+  },
+  {
+   "js": "__col('parameter').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__split() === 'parameter' && __on() === ',test_date,dryer' && __out() === '5 charts' && __title() === '5 parameters, each with its own y axis.' && __about().endsWith('nothing is compared across them.')",
+   "msg": "one chart for each parameter"
+  },
+  {
+   "assert": "__ps().split(',').length === 5 && /p in each chart \u00d7 5 parameters/.test(__note()) && getComputedStyle(document.querySelector('.cb-slot.y .free')).visibility === 'hidden' && __words() === '' && !document.querySelector('.ch-box text.name')",
+   "msg": "each with its p and its own axis"
+  },
+  {
+   "assert": "__ends().includes('0.4') && __ends().includes('250') && __ends().includes('4.1')",
+   "msg": "in its own numbers"
+  },
+  {
+   "shot": "each"
+  },
+  {
+   "js": "__cell(__heads().split(',')[0])",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__title().includes('all 5 parameters counted')",
+   "msg": "one of them large"
+  },
+  {
+   "key": "Escape"
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "document.querySelector('.cb-slot.x .cb-off').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__words() === '' && __heads().split(',').length === 5 && __on() === ',,dryer'",
+   "msg": "without the date, only the boxes"
+  },
+  {
+   "shot": "each-boxes"
+  },
+  {
+   "js": "document.querySelector('.cb-kinds [data-kind=histogram]').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__title() === '5 parameters, each with its own axis.' && __words() === ''",
+   "msg": "or how each is spread"
+  },
+  {
+   "shot": "each-spread"
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "document.querySelector('.cb .ch-pen').click()",
+   "timeout": 40000
+  },
+  {
+   "wait": "!document.querySelector('.cb') && document.querySelector('.ch-many') && document.querySelectorAll('.ch-box text.head').length === 5",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "document.body.textContent.includes('parameters by dryer') && __out() === '5 charts'",
+   "msg": "beside the chat it is called by what it shows"
+  },
+  {
+   "shot": "tab"
+  },
+  {
+   "click": ".ch-pen"
+  },
+  {
+   "wait": "document.querySelectorAll('.cb-col').length === 10",
+   "timeout": 20000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__split() === 'parameter' && __on() === ',test_date,dryer'",
+   "msg": "and opens again as it was"
+  },
+  {
+   "js": "__col('hardness_n').click()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__on() === 'hardness_n,test_date,dryer' && __split() === ''",
+   "msg": "a parameter takes the place of all of them"
+  }
+ ],
+ "tablets": true
+}

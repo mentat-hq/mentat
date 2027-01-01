@@ -67,7 +67,7 @@ def shown(actions: list[dict]) -> list[dict]:
 
 def message(ui, agent, conductor, msg: dict) -> None:
     """The page's chart_open {id, path, what, was, step, made}. Runs beside a task, so that a chart opens while mentat works."""
-    from . import chartfilter
+    from . import chartfilter, longtable
     said: dict = {}
     try:
         p = _file(agent, conductor, str(msg.get("path") or ""))
@@ -76,7 +76,9 @@ def message(ui, agent, conductor, msg: dict) -> None:
             made = chartfilter.numbers if msg.get("made") is True else numbers  # by hand, in the builder
             said = made(p, what, agent.ws._data_copies(), per=step if isinstance(step, str) else None) | {"changed": _changed(p, msg.get("was"))}
         if settings.load()["chartBuilder"] and not set(what) - BUILDS:
-            said["builder"] = True
+            table = data.table(p, agent.ws._data_copies())
+            name = longtable.taken(table, what)[2]
+            said |= {"builder": True} | longtable.says(table, what, name) if longtable.opens(table, what, name) else {}
     except (duck.DataError, PermissionError) as e:
         said["why"] = str(e)
     except Exception as e:  # noqa: BLE001  (the page would wait for good)
@@ -99,13 +101,14 @@ def _file(agent, conductor, name: str) -> Path:
 
 
 def numbers(path: Path, what: object, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, per: str | None = None,
-            held: dict | None = None, says: Callable[[chart.Answer], None] = lambda found: None) -> dict:
+            held: dict | None = None, says: Callable[[chart.Answer], None] = lambda found: None, table: data.Table | None = None) -> dict:
     """What the page paints: the answer's sentence and its plots as plot.py makes them. A comparison also gets its course over time, on the same axis.
     `per`: the step of that course if it isn't the test's, "reading" for a point each, "" for no course.
+    `table`: of a long one the rows of one parameter (longtable.py).
     `held`, `says`: under a filter by hand the axes that stay, and what the answer may say (chartfilter.py)."""
     if not isinstance(what, dict) or what.get("chart") not in DRAWS:
         raise duck.DataError("mentat's page can't draw this kind of chart yet.")
-    table = data.table(path, home, stopped)
+    table = table or data.table(path, home, stopped)
     found = chart.answer(table, what, home, stopped, picture=True, held=held)
     says(found)
     if not found.plot or found.plot.get("failed"):

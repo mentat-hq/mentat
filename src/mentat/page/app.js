@@ -4104,17 +4104,18 @@
   }
   function many(on2, s, page5, paint2) {
     const { tiles } = s, [first5] = tiles, { cols, rows: rows2 } = layout(s, on2.w, on2.h), room3 = cols * rows2, of = Math.max(1, Math.ceil(tiles.length / room3)), now4 = Math.max(0, Math.min(page5, of - 1)), shown6 = tiles.slice(now4 * room3, (now4 + 1) * room3);
-    const marksOf2 = (t) => t?.compare?.marks ?? t?.line?.marks ?? t?.scatter?.marks, marks = marksOf2(first5), plain2 = Boolean(first5?.histogram ?? first5?.bars ?? first5?.scatter), own2 = Boolean(first5?.control) || tiles.some((t) => String(marksOf2(t)) !== String(marks));
+    const marksOf2 = (t) => t?.compare?.marks ?? t?.line?.marks ?? t?.scatter?.marks, marks = marksOf2(first5), plain2 = Boolean(first5?.histogram ?? first5?.bars ?? first5?.scatter), apart = Boolean(s.own && (first5?.histogram || tiles.some((t) => String(t.scatter?.across) !== String(first5?.scatter?.across)))), own2 = Boolean(first5?.control || s.own) || tiles.some((t) => String(marksOf2(t)) !== String(marks));
     const leftOf = (t) => {
       const its3 = marksOf2(t);
       return its3 ? beside(its3) : LEFT;
-    }, left4 = Math.max(...shown6.map(leftOf), LEFT), foot = plain2 ? NAMED : FOOT, gap2 = own2 ? OWN : plain2 ? WORDS : GAP3, rest = plain2 || own2 || first5?.line && !first5.compare ? 4 : 0, wide3 = Math.max(1, (on2.w - left4 - rest - gap2 * (cols - 1)) / cols), high5 = (on2.h - TOP - foot) / rows2;
+    }, left4 = Math.max(...shown6.map(leftOf), LEFT), foot = plain2 ? NAMED : FOOT, deep2 = apart && rows2 > 1 ? 24 : 0, gap2 = own2 ? OWN : plain2 ? WORDS : GAP3, rest = plain2 || own2 || first5?.line && !first5.compare ? 4 : 0, wide3 = Math.max(1, (on2.w - left4 - rest - gap2 * (cols - 1)) / cols), high5 = (on2.h - TOP - foot) / rows2;
+    const isIts = (axis2) => apart ? axis2 === "x" || Boolean(first5?.scatter) : axis2 === "y";
     const names4 = { x: "", y: "" }, fits2 = (t, says4) => on2.wide(cut(t.name, wide3 * 0.5), "head") + 12 + on2.wide(says4, "tick") + (t.say ? 14 + on2.wide(t.say, t.sure ? "sure" : "tick on") : 0) <= wide3, long = shown6.every((t) => fits2(t, t.n));
     const all2 = shown6.map((t, i) => {
-      const col = i % cols, pre = called(t, i, room3), r = { x: on2.x + left4 + col * (wide3 + gap2), y: on2.y + TOP + Math.floor(i / cols) * high5 + HEAD3, w: wide3, h: Math.max(1, high5 - HEAD3 - (rows2 > 1 ? 10 : 0)) }, name = cut(t.name, wide3 * 0.5), y = r.y - 7;
-      const quiet = [...own2 || !col ? [] : ["tick"], ...i + cols < shown6.length ? ["along", "under", "place"] : []];
+      const col = i % cols, pre = called(t, i, room3), r = { x: on2.x + left4 + col * (wide3 + gap2), y: on2.y + TOP + Math.floor(i / cols) * high5 + HEAD3, w: wide3, h: Math.max(1, high5 - HEAD3 - (rows2 > 1 ? 10 + deep2 : 0)) }, name = cut(t.name, wide3 * 0.5), y = r.y - 7;
+      const quiet = [...own2 || !col ? [] : ["tick"], ...i + cols < shown6.length && !apart ? ["along", "under", "place"] : []];
       const its3 = paint2(part(on2, pre, { x: r.x - leftOf(t), y: r.y - TOP, w: r.w + leftOf(t) + rest, h: r.h + TOP + foot }, quiet.length ? new RegExp(`^(${quiet.join("|")}):`) : null, (axis2, text3) => {
-        names4[axis2] = text3;
+        if (!s.own || !isIts(axis2)) names4[axis2] = text3;
       }), t);
       on2.put(`${pre}/head`, "text", { x: r.x, y, class: "head" }, name);
       const says4 = long ? t.n : t.few && fits2(t, t.few) ? t.few : t.few || !fits2(t, t.n) ? "" : t.n, far = t.say ? on2.wide(t.say, t.sure ? "sure" : "tick on") : 0;
@@ -4230,42 +4231,52 @@
   var KINDS = { trend: "Trend and boxes", line: "Line", scatter: "Scatter", histogram: "Histogram", bar: "Bars", control: "Control chart" };
   var ORDER = ["trend", "line", "scatter", "histogram", "bar", "control"];
   var text = (x) => typeof x === "string" ? x : "";
+  function asListed(what, { name, column: column3, value }) {
+    const { where: where2, ...rest } = what, of = (x) => x === value ? name : x, all2 = Array.isArray(where2) ? where2 : [];
+    return { ...rest, y: of(rest.y), x: of(rest.x), where: name ? all2.filter((w) => !(Array.isArray(w) && w[0] === column3)).map((w) => Array.isArray(w) ? [of(w[0]), ...w.slice(1)] : w) : all2 };
+  }
   function stateOf(c, its3) {
-    const w = c.what, kind = w.chart === "compare" ? "trend" : text(w.chart), at5 = {};
-    const x = text(w.x) || (kind === "trend" ? its3.line?.x ?? "" : "");
+    const { long } = its3, w = long ? asListed(c.what, long) : c.what, kind = w.chart === "compare" ? "trend" : text(w.chart), at5 = {}, { line } = its3.split?.tiles[0] ?? its3;
+    const x = text(w.x) || (kind === "trend" ? line?.x ?? "" : "");
     for (const [p, name] of [["y", text(w.y)], ["x", x], ["group", text(w.group)], ["split", text(w.split)]]) if (name) at5[p] = name;
-    const per = c.step ?? (text(w.per) || (kind === "trend" && its3.line ? its3.line.per || "reading" : kind === "line" || kind === "control" ? "reading" : ""));
+    const per = c.step ?? (text(w.per) || (kind === "trend" && line ? line.per || "reading" : kind === "line" || kind === "control" ? "reading" : ""));
     return { at: at5, kind, per, by: text(w.by), sort: text(w.sort), dots: its3.dots ?? false, where: Array.isArray(w.where) ? w.where : [], course: kind === "trend" && !w.x && Boolean(x) };
   }
   var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   var empty = (s) => !PLACES.some((p) => s.at[p]);
   var held = (s, name) => PLACES.find((p) => s.at[p] === name);
-  var first2 = (s, c) => c.first.find((p) => !s.at[p]) ?? c.first[0];
+  var isOf = (all2, name) => Boolean(name && all2.find((c) => c.name === name)?.of);
+  var param = (s, all2) => PLACES.find((p) => isOf(all2, s.at[p]));
+  var instead = (s, c, all2) => c.of === "one" ? [param(s, all2)].find((p) => p && !c.no[p]) : void 0;
+  var first2 = (s, c, all2) => instead(s, c, all2) ?? c.first.find((p) => !s.at[p]) ?? c.first[0];
   function put(s, all2, name, p) {
     const from4 = held(s, name), was = s.at[p], at5 = { ...s.at, [p]: name };
     if (from4 && from4 !== p) {
       if (was && !all2.find((c) => c.name === was)?.no[from4]) at5[from4] = was;
       else delete at5[from4];
     }
-    return inPlaces({ ...s, at: at5 }, s);
+    if (isOf(all2, name)) {
+      for (const q of PLACES) if (q !== p && isOf(all2, at5[q])) delete at5[q];
+    }
+    return inPlaces({ ...s, at: at5 }, s, all2);
   }
-  function route(s, c, p) {
-    const to = p === "group" && c.no.group && !held(s, c.name) ? c.first.find((q) => !s.at[q]) : void 0;
+  function route(s, c, p, all2) {
+    const to = p === "group" && c.no.group && !held(s, c.name) ? instead(s, c, all2) ?? c.first.find((q) => !s.at[q]) : void 0;
     return to ?? p;
   }
   function says(s, all2, c, p) {
-    const no = c.no[p], was = s.at[p], from4 = held(s, c.name);
+    const no = c.no[p], from4 = held(s, c.name), other2 = c.of ? param(s, all2) : void 0, goes2 = other2 && other2 !== p && s.at[other2] !== c.name ? s.at[other2] : void 0, was = s.at[p] ?? goes2;
     if (no) return { no: true, what: no, more: "" };
     if (was === c.name) return { no: false, what: `${was} stays`, more: "" };
     const what = { y: `${c.name} as y`, x: `${c.name} along x`, group: `group by ${c.name}`, split: `one chart per ${c.name}` }[p], swaps = from4 && was && !all2.find((o) => o.name === was)?.no[from4];
-    return { no: false, what, more: was ? `${swaps ? "swaps with" : "in place of"} ${was}` : "" };
+    return { no: false, what, more: was ? `${swaps ? "swaps with" : "in place of"} ${was}${goes2 && goes2 !== was ? ` and ${goes2}` : ""}` : "" };
   }
-  function off(s, p) {
+  function off(s, p, all2) {
     const at5 = { ...s.at };
     delete at5[p];
-    return inPlaces({ ...s, at: at5 }, s);
+    return inPlaces({ ...s, at: at5 }, s, all2);
   }
-  var inPlaces = (s, was) => ({ ...s, course: s.course && Boolean(s.at.x) && s.at.x === was.at.x, at: Object.fromEntries(PLACES.flatMap((p) => s.at[p] ? [[p, s.at[p]]] : [])) });
+  var inPlaces = (s, was, all2) => ({ ...s, where: s.where.filter((w) => !Array.isArray(w) || !isOf(all2, String(w[0])) || PLACES.some((p) => s.at[p] === w[0])), course: s.course && Boolean(s.at.x) && s.at.x === was.at.x, at: Object.fromEntries(PLACES.flatMap((p) => s.at[p] ? [[p, s.at[p]]] : [])) });
   var num = (v) => Number(v).toLocaleString("en", { maximumSignificantDigits: 5 }).replace("-", "−");
   var day = (v, last2) => {
     const t = Date.parse(v.slice(0, 10));
@@ -4290,8 +4301,8 @@
   }
   var NUMBERED = /(^|[^a-z])(id|no|nr|num|index|row)$/i;
   function ideas(all2) {
-    const numbers3 = all2.filter((c) => c.kind === "number" && !c.no.y && c.different > 2 && !NUMBERED.test(c.name)), y = numbers3[0]?.name, other2 = numbers3[1]?.name;
-    const group = all2.find((c) => c.kind === "words" && !c.no.group && c.different > 1 && c.different <= 12)?.name, time = all2.find((c) => c.kind === "time" && !c.no.x)?.name;
+    const numbers3 = all2.filter((c) => c.kind === "number" && !c.no.y && c.different > 2 && !NUMBERED.test(c.name)), y = numbers3[0]?.name, other2 = numbers3.find((c) => c.name !== y && !(c.of && numbers3[0]?.of))?.name;
+    const group = all2.find((c) => c.kind === "words" && !c.of && !c.no.group && c.different > 1 && c.different <= 12)?.name, time = all2.find((c) => c.kind === "time" && !c.no.x)?.name;
     if (!y) return group ? [{ kind: "bar", says: `rows by ${group}`, at: { x: group } }] : [];
     return [
       ...group ? [{ kind: "trend", says: `${y} by ${group}`, at: { y, group } }] : [],
@@ -4404,7 +4415,11 @@
   var CHART = "M2 2v12h12M5 6h3v5H5zM6.5 3.5V6M6.5 11v1.5M12 3v2M12 10v2M10.5 5h3v5h-3z";
   var CHART_ICON = CHART;
   function nameOf(c) {
-    const { split: split3, by: step2 } = c.what;
+    const { split: split3, by: step2 } = c.what, { long } = c;
+    if (long) {
+      const of = (v) => v === long.value ? long.name || "parameters" : v;
+      return nameOf({ ...c, long: void 0, what: { ...c.what, y: of(c.what.y), x: of(c.what.x), ...!long.name && { split: void 0 } } });
+    }
     return typeof split3 === "string" ? `${nameOfOne(c)}, each ${typeof step2 === "string" && step2 ? step2 : split3}` : nameOfOne(c);
   }
   function nameOfOne(c) {
@@ -4417,8 +4432,8 @@
   }
   var obj = (x) => typeof x === "object" && x && !Array.isArray(x) ? Object.fromEntries(Object.entries(x)) : void 0;
   function chartOf(x) {
-    const c = obj(x), what = obj(c?.what);
-    return c && what && typeof c.path === "string" && c.path ? { path: c.path, what, was: c.was, head: typeof c.head === "string" ? c.head : "", ...typeof c.step === "string" ? { step: c.step } : {}, ...c.made === true ? { made: true } : {} } : void 0;
+    const c = obj(x), what = obj(c?.what), long = obj(c?.long);
+    return c && what && typeof c.path === "string" && c.path ? { path: c.path, what, was: c.was, head: typeof c.head === "string" ? c.head : "", ...typeof c.step === "string" ? { step: c.step } : {}, ...c.made === true ? { made: true } : {}, ...long ? { long: { name: String(long.name), column: String(long.column), value: String(long.value) } } : {} } : void 0;
   }
 
   // src/shared/chat/icons.tsx
@@ -4736,6 +4751,7 @@
     const card2 = (name) => [...box6?.querySelectorAll(".cb-card") ?? []].find((e) => e.dataset.card === name);
     const asked5 = createMemo2(() => JSON.stringify({
       where: o.where(),
+      take: o.take(),
       cards: known3().map((n2) => ({
         column: n2,
         ...units()[n2] && { unit: units()[n2] },
@@ -14812,7 +14828,7 @@
   var _tmpl$119 = /* @__PURE__ */ template(`<button type=button class=cb-col><span></span><em></em><i class=cb-keys aria-hidden=true><!><!>`);
   var _tmpl$126 = /* @__PURE__ */ template(`<kbd>`);
   var _tmpl$135 = /* @__PURE__ */ template(`<kbd data-place=filter>`);
-  var _tmpl$144 = /* @__PURE__ */ template(`<p class=cb-none>No column has that in its name`);
+  var _tmpl$144 = /* @__PURE__ */ template(`<p class=cb-none>`);
   var _tmpl$153 = /* @__PURE__ */ template(`<p class=cb-none> more, type to find them`);
   var _tmpl$163 = /* @__PURE__ */ template(`<span><i>`);
   var _tmpl$173 = /* @__PURE__ */ template(`<button type=button>`);
@@ -14927,10 +14943,10 @@
     });
     const dots = createMemo2(() => answer().kind === "trend" && Boolean((answer().split?.tiles[0] ?? answer()).line?.dots));
     const title2 = createMemo2(() => bare() ? "New chart" : answer().why ?? face().title ?? (answer().kind === null ? "No chart fits these columns" : `Reading ${name}`));
-    const about2 = createMemo2(() => bare() || answer().why || !answer().title ? file() ? `${name}, ${(file()?.rows ?? 0).toLocaleString("en")} rows and ${all2().length.toLocaleString("en")} columns` : "" : face().about ?? "");
+    const about2 = createMemo2(() => bare() || answer().why || !answer().title ? file() ? `${name}, ${(file()?.rows ?? 0).toLocaleString("en")} rows${file()?.long ? ", one per reading" : ` and ${all2().length.toLocaleString("en")} columns`}` : "" : face().about ?? "");
     const cant = (c) => {
       const a = aimed();
-      return a === "filter" ? !c.different : Boolean(a && c.no[a]);
+      return a === "filter" ? !c.different || Boolean(c.of) : Boolean(a && c.no[a]);
     };
     const words2 = (q) => {
       const c = carried();
@@ -15021,7 +15037,7 @@
       counting = owed2 = false;
       if (!trying) wait2(false);
       seenThrough(want2);
-      setNow3(keep3(want2, begin2 && !got2.why && untrack(now4).title ? {
+      setNow3(keep3(want2, begin2 && !got2.why && untrack(now4).title && !its3.long?.name ? {
         ...got2,
         ...untrack(now4)
       } : got2));
@@ -15180,6 +15196,7 @@
       where: () => look2().where,
       columns: all2,
       group: () => look2().at.group,
+      take: () => PLACES.map((q) => look2().at[q]).find((name2) => all2().some((c) => c.of === "one" && c.name === name2)),
       aimed: () => aimed() === "filter",
       hot: () => sifting() ? carried()?.name ?? null : null,
       aim: () => aim("filter"),
@@ -15249,7 +15266,7 @@
         setSifting(on2);
         flush();
       }
-      const c = untrack(carried), st = untrack(s), at5 = on2 ? void 0 : under2(x, y), q = c && at5 ? route(st, c, at5) : null;
+      const c = untrack(carried), st = untrack(s), at5 = on2 ? void 0 : under2(x, y), q = c && at5 ? route(st, c, at5, untrack(all2)) : null;
       if (!c || q === untrack(onto)) return;
       const want2 = q && !c.no[q] && st.at[q] !== c.name ? put(st, untrack(all2), c.name, q) : null;
       clearTimeout(tryTimer);
@@ -15322,7 +15339,7 @@
     };
     const takeOff = (q) => {
       const c = untrack(s).at[q];
-      commit(off(untrack(s), q));
+      commit(off(untrack(s), q, untrack(all2)));
       setRow(c ?? "");
       flush();
       (rowOf(c ?? "")?.closest("button") ?? root5)?.focus();
@@ -15331,12 +15348,12 @@
       const st = untrack(s), at5 = held(st, c.name), want2 = to ?? untrack(aimed);
       if (want2 === "filter") {
         setAimed(null);
-        tell3(c.different ? "" : `${c.name}: it is empty`);
-        if (c.different) sift.open(c.name);
+        tell3(c.of ? `${c.name}: filter by another column` : c.different ? "" : `${c.name}: it is empty`);
+        if (c.different && !c.of) sift.open(c.name);
         flush();
         return;
       }
-      const q = want2 ?? (at5 ? void 0 : first2(st, c));
+      const q = want2 ?? (at5 ? void 0 : first2(st, c, untrack(all2)));
       if (!q && at5) {
         if (!calm()) chip(at5)?.animate([
           { scale: 1 },
@@ -15397,6 +15414,7 @@
           what: made.what,
           head: made.title,
           made: true,
+          ...made.long && { long: made.long },
           ...made.what.chart === "compare" ? { step: made.per ?? "" } : {}
         },
         its: {
@@ -15713,7 +15731,7 @@
         return {
           e: readShallow(["cb-slot", at5]),
           t: readShallow(at5 === "x" ? { left: spot().x + "px" } : at5 === "y" ? { top: spot().y + "px" } : {}),
-          a: !!(Boolean(s().at[at5]) || bare()),
+          a: !!(Boolean(s().at[at5]) || bare() || at5 === "y" && answer().split?.own === true),
           o: !!(aimed() === at5),
           i: last3(),
           n: !s().at[at5],
@@ -15886,7 +15904,7 @@
         }), _el$57);
         insert(_el$56, (() => {
           var _c$6 = memo(() => {
-            return !!c.different;
+            return !!(c.different && !c.of);
           });
           return () => {
             return _c$6() ? (() => {
@@ -15923,7 +15941,18 @@
         return !!(file() && hits().length === 0);
       });
       return () => {
-        return _c$3() ? _tmpl$144() : void 0;
+        return _c$3() ? (() => {
+          var _el$62 = _tmpl$144();
+          insert(_el$62, (() => {
+            var _c$7 = memo(() => {
+              return (file()?.long ?? 0) > all2().filter((c) => c.of === "one").length;
+            });
+            return () => {
+              return _c$7() ? `Not in the list, which has the ${all2().filter((c) => c.of === "one").length.toLocaleString("en")} with the most readings` : "No column has that in its name";
+            };
+          })());
+          return _el$62;
+        })() : void 0;
       };
     })(), _el$27);
     insert(_el$25, (() => {
@@ -16085,7 +16114,7 @@
         t: !!Boolean(carried()),
         a: !!(Boolean(carried()) && !trial()),
         o: !!(over4() !== null && over4() !== kind()),
-        i: file() ? `Find in ${all2().length.toLocaleString("en")} columns` : "",
+        i: file() ? `Find in ${all2().filter((c) => c.of !== "all").length.toLocaleString("en")} columns` : "",
         n: sought2(),
         s: String(all2().length || 6),
         h: !!slow(),

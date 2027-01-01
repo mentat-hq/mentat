@@ -8,8 +8,8 @@ import type { Its } from "./view";
 
 /** n: how many readings, few: the same in less room. say: its p. because: what stands behind that. */
 export interface Tile extends Its { name: string; n: string; few: string; say: string; sure: boolean; because: string }
-/** of: the column. by: the step of a date, out of `units`. sort.on: the smallest p stands first. sort.own: the column has an order, so there is no choice. */
-export interface Split { of: string; by: string; units: readonly string[]; sort: { own: boolean; can: boolean; on: boolean; says: string }; tiles: readonly Tile[] }
+/** of: the column. by: the step of a date, out of `units`. sort.on: the smallest p stands first. sort.own: the column has an order, so there is no choice. own: each is about something else, with an axis of its own. */
+export interface Split { of: string; by: string; units: readonly string[]; sort: { own: boolean; can: boolean; on: boolean; says: string }; own?: boolean; tiles: readonly Tile[] }
 /** What is looked at: a page, and the one chart that is large. */
 export interface Look { page: number; big: string | null }
 
@@ -41,13 +41,14 @@ export function one(all: Sheet, s: Split, t: Tile, paint: (on: Sheet) => Painted
 
 export function many(on: Sheet, s: Split, page: number, paint: (on: Sheet, t: Tile) => Painted): Painted {
   const { tiles } = s, [first] = tiles, { cols, rows } = layout(s, on.w, on.h), room = cols * rows, of = Math.max(1, Math.ceil(tiles.length / room)), now = Math.max(0, Math.min(page, of - 1)), shown = tiles.slice(now * room, (now + 1) * room);
-  const marksOf = (t: Tile | undefined): readonly number[] | undefined => t?.compare?.marks ?? t?.line?.marks ?? t?.scatter?.marks, marks = marksOf(first), plain = Boolean(first?.histogram ?? first?.bars ?? first?.scatter), own = Boolean(first?.control) || tiles.some((t) => String(marksOf(t)) !== String(marks));  // a control chart has limits of its own, so each says them
-  const leftOf = (t: Tile): number => { const its = marksOf(t); return its ? beside(its) : LEFT; }, left = Math.max(...shown.map(leftOf), LEFT), foot = plain ? NAMED : FOOT, gap = own ? OWN : plain ? WORDS : GAP, rest = plain || own || first?.line && !first.compare ? 4 : 0, wide = Math.max(1, (on.w - left - rest - gap * (cols - 1)) / cols), high = (on.h - TOP - foot) / rows;
+  const marksOf = (t: Tile | undefined): readonly number[] | undefined => t?.compare?.marks ?? t?.line?.marks ?? t?.scatter?.marks, marks = marksOf(first), plain = Boolean(first?.histogram ?? first?.bars ?? first?.scatter), apart = Boolean(s.own && (first?.histogram || tiles.some((t) => String(t.scatter?.across) !== String(first?.scatter?.across)))), own = Boolean(first?.control || s.own) || tiles.some((t) => String(marksOf(t)) !== String(marks));  // a control chart has limits of its own, so each says them
+  const leftOf = (t: Tile): number => { const its = marksOf(t); return its ? beside(its) : LEFT; }, left = Math.max(...shown.map(leftOf), LEFT), foot = plain ? NAMED : FOOT, deep = apart && rows > 1 ? 24 : 0, gap = own ? OWN : plain ? WORDS : GAP, rest = plain || own || first?.line && !first.compare ? 4 : 0, wide = Math.max(1, (on.w - left - rest - gap * (cols - 1)) / cols), high = (on.h - TOP - foot) / rows;
+  const isIts = (axis: "x" | "y"): boolean => (apart ? axis === "x" || Boolean(first?.scatter) : axis === "y");  // the heading says it
   const names = { x: "", y: "" }, fits = (t: Tile, says: string): boolean => on.wide(cut(t.name, wide * 0.5), "head") + 12 + on.wide(says, "tick") + (t.say ? 14 + on.wide(t.say, t.sure ? "sure" : "tick on") : 0) <= wide, long = shown.every((t) => fits(t, t.n));
   const all = shown.map((t, i) => {
-    const col = i % cols, pre = called(t, i, room), r: Rect = { x: on.x + left + col * (wide + gap), y: on.y + TOP + Math.floor(i / cols) * high + HEAD, w: wide, h: Math.max(1, high - HEAD - (rows > 1 ? 10 : 0)) }, name = cut(t.name, wide * 0.5), y = r.y - 7;
-    const quiet = [...(own || !col ? [] : ["tick"]), ...(i + cols < shown.length ? ["along", "under", "place"] : [])];
-    const its = paint(part(on, pre, { x: r.x - leftOf(t), y: r.y - TOP, w: r.w + leftOf(t) + rest, h: r.h + TOP + foot }, quiet.length ? new RegExp(`^(${quiet.join("|")}):`) : null, (axis, text) => { names[axis] = text; }), t);
+    const col = i % cols, pre = called(t, i, room), r: Rect = { x: on.x + left + col * (wide + gap), y: on.y + TOP + Math.floor(i / cols) * high + HEAD, w: wide, h: Math.max(1, high - HEAD - (rows > 1 ? 10 + deep : 0)) }, name = cut(t.name, wide * 0.5), y = r.y - 7;
+    const quiet = [...(own || !col ? [] : ["tick"]), ...(i + cols < shown.length && !apart ? ["along", "under", "place"] : [])];
+    const its = paint(part(on, pre, { x: r.x - leftOf(t), y: r.y - TOP, w: r.w + leftOf(t) + rest, h: r.h + TOP + foot }, quiet.length ? new RegExp(`^(${quiet.join("|")}):`) : null, (axis, text) => { if (!s.own || !isIts(axis)) names[axis] = text; }), t);
     on.put(`${pre}/head`, "text", { x: r.x, y, class: "head" }, name);
     const says = long ? t.n : t.few && fits(t, t.few) ? t.few : t.few || !fits(t, t.n) ? "" : t.n, far = t.say ? on.wide(t.say, t.sure ? "sure" : "tick on") : 0;
     if (says) on.put(`${pre}/many`, "text", { x: r.x + on.wide(name, "head") + 12, y, class: "tick" }, says);

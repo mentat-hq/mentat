@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import chartpage
+from . import chartpage, longtable
 from .erg import chart, columns, data, duck, plot, spec
 
 SEEN = 200  # values that a card lists
@@ -21,16 +21,26 @@ _whole: dict[str, dict] = {}  # the last charts without filters, for their axes
 
 def numbers(path: Path, what: dict, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, per: str | None = None) -> dict:
     """The numbers of a chart that was made in the builder."""
-    if isinstance(what, dict) and what.get("split"):
+    if not isinstance(what, dict):
+        raise duck.DataError("mentat's page can't draw this kind of chart yet.")
+    full = data.table(path, home, stopped)
+    table, what, name = longtable.taken(full, what)
+    said = _numbers(path, what, table, home, stopped, per)
+    if units := longtable.units(full, name):
+        said["about"] = f"{said['about']} {units}".strip()
+    return said
+
+
+def _numbers(path: Path, what: dict, table: data.Table, home: Path | None, stopped: Callable[[], bool], per: str | None) -> dict:
+    if what.get("split"):
         from . import chartsplit
-        return chartsplit.numbers(path, what, home, stopped, per)
-    if not isinstance(what, dict) or not what.get("where"):
-        return chartpage.numbers(path, what, home, stopped, per)
-    table = data.table(path, home, stopped)
+        return chartsplit.numbers(path, what, table, home, stopped, per)
+    if not what.get("where"):
+        return chartpage.numbers(path, what, home, stopped, per, table=table)
     if wrong := spec._where(what["where"], table.columns):
         raise duck.DataError(wrong)
     held = _axes(path, what, table, home, stopped, per) | _picks(what, table)
-    said = chartpage.numbers(path, what, home, stopped, per, held, lambda found: _says(what, found))
+    said = chartpage.numbers(path, what, home, stopped, per, held, lambda found: _says(what, found), table)
     if held.get("picks", 1) > 1:  # a p that was multiplied up to 1 says nothing about how alike they are
         over = lambda text: text.replace("p = 1.00", "p > 0.99")
         said |= {"title": over(said["title"]), "about": over(said["about"]), "inside": said["inside"] | {"key": over(said["inside"]["key"]), "why": over(said["inside"]["why"])}}
@@ -49,18 +59,18 @@ def _axes(path: Path, what: dict, table: data.Table, home: Path | None, stopped:
         own = [w for w in what["where"] if w[0] in tall or its and w[0] == its]
         if own == what["where"] and not every:  # no filter on another column: this axis is the chart's own
             continue
-        key = json.dumps([str(path), chartpage.stamp(path), {**what, "where": own}, per], default=str)
-        if key not in _whole:
+        key = json.dumps([str(path), chartpage.stamp(path), {**what, "where": own}, per, table.rows_sql, table.tall is None], default=str)
+        if (found := _whole.pop(key, None)) is None:
             try:
-                _whole[key] = _drawn(chartpage.numbers(path, {k: v for k, v in what.items() if k != "where"} | ({"where": own} if own else {}), home, stopped, per))
+                found = _drawn(chartpage.numbers(path, {k: v for k, v in what.items() if k != "where"} | ({"where": own} if own else {}), home, stopped, per, table=table))
             except duck.DataError:
                 if stopped():
                     raise
-                _whole[key] = {}  # no chart without the filters, such as with numbers too large for one
-        _whole[key] = _whole.pop(key)  # the one used last goes last
-        for old in list(_whole)[:-12]:
-            del _whole[old]
-        held |= {k: v for k, v in _whole[key].items() if k in ("names", "lines", *(("ends", "across") if axis == "x" else ("marks", "bins")))}
+                found = {}  # no chart without the filters, such as with numbers too large for one
+        _whole[key] = found  # the one used last goes last
+        for old in list(_whole)[:-120]:
+            _whole.pop(old, None)  # several charts are counted at once
+        held |= {k: v for k, v in found.items() if k in ("names", "lines", *(("ends", "across") if axis == "x" else ("marks", "bins")))}
     return held
 
 
@@ -157,8 +167,10 @@ def _order(name: str) -> list:
 # ---- The cards ----
 
 def counted(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[], bool] = lambda: False) -> dict:
-    """`rows`: how many are left, `of`: how many there are. `cards`: for each column asked about {column, unit, find, list} what its card shows under the other filters."""
+    """`rows`: how many are left, `of`: how many there are. `take`: the parameter of a long table that is drawn. `cards`: for each column asked about {column, unit, find, list} what its card shows under the other filters."""
     table, where = data.table(path, home, stopped), msg.get("where") or []
+    if isinstance(take := msg.get("take"), str) and take in longtable.parameters(table):  # the chart shows this parameter, so its readings are counted
+        table = longtable.of(table, take)
     if wrong := spec._where(where, table.columns):
         raise duck.DataError(wrong)
     asks, makes = [f"SELECT count(*) n FROM {table.rows_sql} WHERE {spec.rows(where, table.columns)};"], []

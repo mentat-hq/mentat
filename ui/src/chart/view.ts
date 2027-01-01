@@ -10,9 +10,10 @@ import { NOTE, note } from "./note";
 import type { Inside } from "./note";
 import { many, one } from "./split";
 import type { Look, Split, Tile } from "./split";
+import type { Long } from "../shared/charts";
 
 /** split: a chart for each value of a column. at: which of them are looked at. tone: the colors that all of them share. */
-export interface Its { split?: Split; at?: Look; tone?: ReadonlyMap<string, string>; title?: string; about?: string; inside?: Inside; compare?: Boxes; line?: Line; control?: Control; histogram?: Histogram; bars?: Bars; scatter?: Scatter; whole?: readonly string[]; pick?: string; dots?: boolean; changed?: boolean; builder?: boolean; why?: string }
+export interface Its { split?: Split; at?: Look; tone?: ReadonlyMap<string, string>; title?: string; about?: string; inside?: Inside; compare?: Boxes; line?: Line; control?: Control; histogram?: Histogram; bars?: Bars; scatter?: Scatter; whole?: readonly string[]; pick?: string; dots?: boolean; changed?: boolean; builder?: boolean; long?: Long; why?: string }
 
 const some = (n: number, one: string): string => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
 /** Of subgroups one group is shown at a time: its place among them. */

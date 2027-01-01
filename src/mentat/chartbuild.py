@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
-from . import chartfilter, chartpage, chartsplit
+from . import chartfilter, chartpage, chartsplit, longtable
 from .erg import chart, data, duck, spec
 from .erg.columns import MANY, Column
 from .erg.control import FEW
@@ -59,14 +60,23 @@ def message(ui, agent, conductor, msg: dict, mine: object) -> None:
 
 
 def file(path: Path, home: Path | None = None) -> dict:
-    """Its columns. `no`: why one can't go on a place. `first`: the places where a click puts it, the likeliest first; split is only chosen. `tall`: the column that says what was measured, if one does."""
+    """Its columns. `no`: why one can't go on a place. `first`: the places where a click puts it, the likeliest first; split is only chosen. `of`, in a long table: "one" for a parameter, which stands
+    here like a column, and "all" for the column that names them. `long`: how many there are, if the file is such a table."""
     table, found = data.table(path, home), []
-    for name, c in table.columns.items():
-        no = {p: why for p in PLACES if (why := _no(p, name, table.columns, table.rows))}
-        order = {"number": ("y", "x", "group"), "time": ("x",)}.get(c.kind, ("group", "x"))
-        found.append({"name": name, "kind": {"number": "number", "time": "time"}.get(c.kind, "words"), "low": c.low, "high": c.high, "different": c.different, "no": no, "first": [p for p in order if p not in no]})
-    of = table.tall if table.tall and table.tall.sure else None
-    return {"rows": table.rows, "columns": found, "kinds": NEEDS, **({"tall": {"parameter": of.parameter, "value": of.value, "values": of.named, "many": of.many}} if of else {})}
+    its, long = longtable.parameters(table), table.tall
+    known = table.columns | {name: c for name, (_, c, _) in its.items()}
+    most = max((n for *_, n in its.values()), default=table.rows)
+    for name, c in known.items():
+        if its and name == long.value[0]:  # all of them mixed
+            continue
+        no = {p: why for p in PLACES if (why := _no(p, name, known, most if its and name != long.parameter else table.rows))}
+        if name in its:
+            no |= dict.fromkeys(("group", "split"), longtable.GOES)
+        elif its and name == long.parameter:
+            no |= dict.fromkeys(("y", "x", "group"), longtable.ALONE)
+        order = {"number": ("y", "x", "group"), "time": ("x",)}.get(c.kind, ("group", "x")) if "split" in no or not its or name != long.parameter else ("split",)
+        found.append({**({"of": "one"} if name in its else {"of": "all"} if its and name == long.parameter else {}), "name": name, "kind": {"number": "number", "time": "time"}.get(c.kind, "words"), "low": c.low, "high": c.high, "different": c.different, "no": no, "first": [p for p in order if p not in no]})
+    return {"rows": table.rows, "columns": found, "kinds": NEEDS, **({"long": long.many} if its else {})}
 
 
 def _no(place: str, name: str, columns: dict[str, Column], rows: int) -> str:
@@ -115,10 +125,17 @@ def _steps(y: str | None, x: str, group: str | None, where: list, table: data.Ta
 
 
 def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[], bool] = lambda: False) -> dict:
-    """`kinds`: each with why it doesn't fit, or nothing. `kind`: the one asked for, else the first that fits. `steps`: the choices for its time, none where
+    """`long`: which parameter of a long table is drawn. `kinds`: each with why it doesn't fit, or nothing. `kind`: the one asked for, else the first that fits. `steps`: the choices for its time, none where
     they would change nothing. `per`: the step that is drawn. `rows`: how many of the file's `where` leaves. `what`: the chart's description, to open it again. And the numbers, as for a chart of an answer."""
-    table, at = data.table(path, home, stopped), msg.get("at") if isinstance(msg.get("at"), dict) else {}
+    full, at = data.table(path, home, stopped), msg.get("at") if isinstance(msg.get("at"), dict) else {}
     y, x, group, split = (at.get(p) or None for p in PLACES)
+    table, its, long = full, [n for n in (y, x) if isinstance(n, str) and n not in full.columns and n in longtable.parameters(full)], full.tall
+    if len(its) > 1 or its and split == long.parameter:
+        raise duck.DataError(f"A chart takes one {long.parameter} at a time.")
+    if its:
+        table = longtable.of(full, its[0])
+    elif longtable.parameters(full) and split == long.parameter and not y:
+        y, table = long.value[0], replace(full, tall=None)  # a chart for each, so they are not mixed
     for p, name in (("y", y), ("x", x), ("group", group), ("split", split)):
         if name is not None and (not isinstance(name, str) or name not in table.columns):
             raise duck.DataError(f"There is no column {name} any more.")
@@ -157,7 +174,7 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
         kinds[kind], described[kind] = wrong, d
     asked = msg.get("kind") if isinstance(msg.get("kind"), str) else ""
     kind = asked if kinds.get(asked) == "" else next((k for k, wrong in kinds.items() if not wrong), None)
-    said = {"kind": kind, "kinds": kinds, "steps": [], "per": None, "of": table.rows, "rows": ask(f"SELECT count(*) n FROM {table.rows_sql} WHERE {spec.rows(where, table.columns)}")[0][0]["n"] if where else table.rows}
+    said = {"kind": kind, "kinds": kinds, **longtable.says(full, {"y": y, "split": split}, its[0] if its else ""), "steps": [], "per": None, "of": table.rows, "rows": ask(f"SELECT count(*) n FROM {table.rows_sql} WHERE {spec.rows(where, table.columns)}")[0][0]["n"] if where else table.rows}
     if kind is None:
         return said
     if kind == "trend" and timed and msg.get("course") is True:  # the chart came without a date: that only draws the course, and the test stays the chart's
@@ -177,6 +194,7 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
             said["steps"] = []
         if per and per != EACH and kind != "trend":  # the test between groups finds its own step: by month it has too few points and sees no difference
             d["per"] = per
+    d = longtable.written(full, d, its[0] if its else "")
     try:
         return said | {"what": d} | chartfilter.numbers(path, d, home, stopped, (per if timed else "") if kind == "trend" else None)
     except duck.DataError as e:  # the kinds and steps still hold, such as with too few points for control limits

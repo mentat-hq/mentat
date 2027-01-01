@@ -64,8 +64,8 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   const tab = createMemo(() => { const some = hits().slice(0, ROWS); return (some.find((h) => h.c.name === row()) ?? some[0])?.c.name; });  // the one row that Tab stops at
   const dots = createMemo(() => answer().kind === "trend" && Boolean((answer().split?.tiles[0] ?? answer()).line?.dots));
   const title = createMemo(() => (bare() ? "New chart" : answer().why ?? face().title ?? (answer().kind === null ? "No chart fits these columns" : `Reading ${name}`)));
-  const about = createMemo(() => (bare() || answer().why || !answer().title ? (file() ? `${name}, ${(file()?.rows ?? 0).toLocaleString("en")} rows and ${all().length.toLocaleString("en")} columns` : "") : face().about ?? ""));
-  const cant = (c: Column): boolean => { const a = aimed(); return a === "filter" ? !c.different : Boolean(a && c.no[a]); };
+  const about = createMemo(() => (bare() || answer().why || !answer().title ? (file() ? `${name}, ${(file()?.rows ?? 0).toLocaleString("en")} rows${file()?.long ? ", one per reading" : ` and ${all().length.toLocaleString("en")} columns`}` : "") : face().about ?? ""));
+  const cant = (c: Column): boolean => { const a = aimed(); return a === "filter" ? !c.different || Boolean(c.of) : Boolean(a && c.no[a]); };
   const words = (q: Place): { no: boolean; what: string; more: string } => { const c = carried(); return c ? wouldSay(s(), all(), c, q) : { no: false, what: q, more: TAKES[q] }; };
 
   /** A short word on what was refused, or what comes next. Its room is always there. */
@@ -100,8 +100,8 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     if (mine !== turn || got.dropped) return;
     counting = owed = false; if (!trying) wait(false);
     seenThrough(want);
-    // At first the chart that is on the screen stays as it is: only what else would fit is new.
-    setNow(keep(want, begin && !got.why && untrack(now).title ? { ...got, ...untrack(now) } : got));
+    // At first the chart that is on the screen stays as it is: only what else would fit is new. Of a long table the words change, which name the column of readings.
+    setNow(keep(want, begin && !got.why && untrack(now).title && !its.long?.name ? { ...got, ...untrack(now) } : got));
     kept.of = asked(want); store(); flush();
     if (leaving) back();
   }
@@ -185,7 +185,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     }
     sliding = false;
   }
-  const sift = filters({ path: chart.path, where: () => look().where, columns: all, group: () => look().at.group, aimed: () => aimed() === "filter", hot: () => (sifting() ? carried()?.name ?? null : null), aim: () => aim("filter"),
+  const sift = filters({ path: chart.path, where: () => look().where, columns: all, group: () => look().at.group, take: () => PLACES.map((q) => look().at[q]).find((name) => all().some((c) => c.of === "one" && c.name === name)), aimed: () => aimed() === "filter", hot: () => (sifting() ? carried()?.name ?? null : null), aim: () => aim("filter"),
     change: (where, part) => { heldOn = Boolean(slideTo); slideTo = null; leaving = false; if (same({ ...untrack(s), where }, untrack(s))) setTrial(null); else commit({ ...untrack(s), where }, false, undefined, part); heldOn = false; },
     look: (where) => { slideTo = where && { ...untrack(s), where }; if (slideTo) { owed ||= counting; counting = false; } if (slideTo) void follow(); else { setTrial(null); if (owed) void numbers(); } } });
 
@@ -205,7 +205,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   function hover(x: number, y: number): void {
     const r = sift.place()?.getBoundingClientRect(), on = Boolean(r && x >= r.left && x <= r.right && y >= r.top - EDGE && y <= r.bottom + EDGE);
     if (on !== untrack(sifting)) { setSifting(on); flush(); }
-    const c = untrack(carried), st = untrack(s), at = on ? undefined : under(x, y), q = c && at ? route(st, c, at) : null;
+    const c = untrack(carried), st = untrack(s), at = on ? undefined : under(x, y), q = c && at ? route(st, c, at, untrack(all)) : null;
     if (!c || q === untrack(onto)) return;
     const want = q && !c.no[q] && st.at[q] !== c.name ? put(st, untrack(all), c.name, q) : null;
     clearTimeout(tryTimer); trying = want; if (!counting) wait(false); setOnto(q); flush();
@@ -235,11 +235,11 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   }
 
   const undo = (): void => { const last = untrack(past).at(-1); if (!last) return; setPast((x) => x.slice(0, -1)); commit(last, true); };
-  const takeOff = (q: Place): void => { const c = untrack(s).at[q]; commit(off(untrack(s), q)); setRow(c ?? ""); flush(); (rowOf(c ?? "")?.closest("button") ?? root)?.focus(); };
+  const takeOff = (q: Place): void => { const c = untrack(s).at[q]; commit(off(untrack(s), q, untrack(all))); setRow(c ?? ""); flush(); (rowOf(c ?? "")?.closest("button") ?? root)?.focus(); };
   function place(c: Column, to?: Place | "filter"): void {
     const st = untrack(s), at = held(st, c.name), want = to ?? untrack(aimed);
-    if (want === "filter") { setAimed(null); tell(c.different ? "" : `${c.name}: it is empty`); if (c.different) sift.open(c.name); flush(); return; }
-    const q = want ?? (at ? undefined : first(st, c));
+    if (want === "filter") { setAimed(null); tell(c.of ? `${c.name}: filter by another column` : c.different ? "" : `${c.name}: it is empty`); if (c.different && !c.of) sift.open(c.name); flush(); return; }
+    const q = want ?? (at ? undefined : first(st, c, untrack(all)));
     if (!q && at) { if (!calm()) chip(at)?.animate([{ scale: 1 }, { scale: 1.07 }, { scale: 1 }], { duration: 240 }); return; }  // only points at it
     const no = q ? c.no[q] : c.no.x ?? c.no.group ?? c.no.y ?? "fits no place";
     if (!q || no) tell(`${c.name}: ${no}`); else if (at === q) { setAimed(null); tell(""); } else commit(put(st, untrack(all), c.name, q));
@@ -260,7 +260,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     if (!leaving && !same(st, kept.start) && !empty(st) && kept.of !== asked(st)) { leaving = true; return; }  // its numbers are on their way; asked twice it goes without them
     drafts.delete(id);
     if (same(st, kept.start) || empty(st) || kept.of !== asked(st) || !made.what || !made.title) { leave(); return; }
-    leave({ chart: { path: chart.path, what: made.what, head: made.title, made: true, ...(made.what.chart === "compare" ? { step: made.per ?? "" } : {}) }, its: { ...made, dots: st.dots } });
+    leave({ chart: { path: chart.path, what: made.what, head: made.title, made: true, ...(made.long && { long: made.long }), ...(made.what.chart === "compare" ? { step: made.per ?? "" } : {}) }, its: { ...made, dots: st.dots } });
   }
 
   // ---- Keys
@@ -324,7 +324,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     const at = untrack(() => q.of), last = createMemo<string>((was) => s().at[at] ?? was ?? ""), col = createMemo(() => all().find((c) => c.name === last()));
     const grains = createMemo<readonly string[]>(() => (at === "x" ? steps() : at === "split" ? chosen()?.units ?? [] : [])), grain = (): string => (at === "x" ? now().per : chosen()?.by) ?? "", each = at === "x" ? "One point" : "One chart";
     return <span class={["cb-slot", at]} style={at === "x" ? { left: spot().x + "px" } : at === "y" ? { top: spot().y + "px" } : {}}>
-      <button type="button" class={["cb-chip", "free", { gone: Boolean(s().at[at]) || bare(), aim: aimed() === at }]} aria-label={`Choose a column for ${at}`} onClick={() => aim(at)}><b>{at}</b><span>{TAKES[at]}</span></button>
+      <button type="button" class={["cb-chip", "free", { gone: Boolean(s().at[at]) || bare() || at === "y" && answer().split?.own === true, aim: aimed() === at }]} aria-label={`Choose a column for ${at}`} onClick={() => aim(at)}><b>{at}</b><span>{TAKES[at]}</span></button>
       <span data-col={last()} class={["cb-chip", "held", { gone: !s().at[at], coming: flying().includes(last()) }]}><FileIcon name={col()?.kind ?? "words"} /><span>{last()}</span>
         <Show when={grains().length > 1}><button type="button" class="cb-per" aria-haspopup="menu" aria-expanded={menu() === at ? "true" : "false"} aria-label={`${each} per ${grain()}`} onClick={() => openMenu(at)}>{grain()}</button></Show>
         <Show when={at === "split"}><side.Bar><Show when={chosen() && !chosen()?.sort.own}><button type="button" class="ch-nav cb-sort" data-tip={chosen()?.sort.says} aria-label={chosen()?.sort.says ?? ""} aria-disabled={chosen()?.sort.can ? "false" : "true"} aria-pressed={chosen()?.sort.on ? "true" : "false"}
@@ -341,15 +341,15 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
       <p class={["cb-kname", { other: over() !== null && over() !== kind() }]} role="status">{called()}</p>
       <span class="fv-turn cb-kinds" role="group" aria-label="Chart type" onPointerLeave={() => { setOver(null); flush(); }} onFocusOut={() => { setOver(null); flush(); }}><For each={ORDER}>{(k) =>
         <button type="button" class="fv-btn" data-kind={k} aria-pressed={kind() === k ? "true" : "false"} aria-disabled={kinds()?.[k] ? "true" : "false"} aria-label={says(k)} onPointerEnter={() => { setOver(k); flush(); }} onFocus={() => { setOver(k); flush(); }} onClick={() => pickKind(k)}><FileIcon name={k} /></button>}</For></span>
-      <label class="cb-find"><FileIcon name="find" /><input type="text" spellcheck="false" autocomplete="off" aria-label="Find a column" placeholder={file() ? `Find in ${all().length.toLocaleString("en")} columns` : ""} value={sought()} onInput={(e) => { setSought(e.currentTarget.value); flush(); }} onKeyDown={findKey} /></label>
+      <label class="cb-find"><FileIcon name="find" /><input type="text" spellcheck="false" autocomplete="off" aria-label="Find a column" placeholder={file() ? `Find in ${all().filter((c) => c.of !== "all").length.toLocaleString("en")} columns` : ""} value={sought()} onInput={(e) => { setSought(e.currentTarget.value); flush(); }} onKeyDown={findKey} /></label>
       <div class="cb-list" role="group" aria-label="Columns" style={{ "--cols": String(all().length || 6) }}><For each={hits().slice(0, ROWS)} keyed={(h) => h.c.name}>{(h) => {
         const c = untrack(() => h().c), at = createMemo(() => held(look(), c.name));
         return <button type="button" class={["cb-col", { used: Boolean(at()), on: carried()?.name === c.name, kept: sift.on(c.name), cant: cant(c) }]} data-col={c.name} tabindex={tab() === c.name ? 0 : -1} aria-label={`${c.name}, ${at() ? `on ${at()}` : inside(c)}`} onFocus={() => { setRow(c.name); flush(); }} onKeyDown={(e) => rowKey(e, c)}
           onClick={(e) => { const q = e.target instanceof Element ? e.target.closest<HTMLElement>("kbd")?.dataset.place : undefined, to = q === "filter" ? q : PLACES.find((x) => x === q); if (to && to !== "filter" && at() === to) takeOff(to); else place(c, to); }}>
           <FileIcon name={c.kind} /><span><For each={[...c.name]}>{(letter, i) => <Show when={h().on.has(i())} fallback={letter}><b>{letter}</b></Show>}</For></span><em>{at() ? (at() === "group" || at() === "split" ? at() : `${at()} axis`) : inside(c)}</em>
-          <i class="cb-keys" aria-hidden="true"><For each={PLACES.filter((q) => !c.no[q])}>{(q) => <kbd data-place={q} class={{ at: at() === q }}>{q}</kbd>}</For><Show when={c.different}><kbd data-place="filter"><FileIcon name="funnel" /></kbd></Show></i></button>;
+          <i class="cb-keys" aria-hidden="true"><For each={PLACES.filter((q) => !c.no[q])}>{(q) => <kbd data-place={q} class={{ at: at() === q }}>{q}</kbd>}</For><Show when={c.different && !c.of}><kbd data-place="filter"><FileIcon name="funnel" /></kbd></Show></i></button>;
       }}</For>
-        <Show when={file() && hits().length === 0}><p class="cb-none">No column has that in its name</p></Show>
+        <Show when={file() && hits().length === 0}><p class="cb-none">{(file()?.long ?? 0) > all().filter((c) => c.of === "one").length ? `Not in the list, which has the ${all().filter((c) => c.of === "one").length.toLocaleString("en")} with the most readings` : "No column has that in its name"}</p></Show>
         <Show when={hits().length > ROWS}><p class="cb-none">{(hits().length - ROWS).toLocaleString("en")} more, type to find them</p></Show></div>
       <sift.Side />
     </aside>

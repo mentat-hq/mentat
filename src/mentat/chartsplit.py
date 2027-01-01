@@ -5,10 +5,11 @@ from __future__ import annotations
 import copy
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
-from . import chartfilter, chartpage
+from . import chartfilter, chartpage, longtable
 from .erg import chart, columns, control, data, dots, duck, plot, spec, stats, together
 
 FIELDS = ("split", "by", "sort")  # what a description has besides the chart's own: the column, the step of a date, and "own" for the column's order
@@ -70,9 +71,9 @@ def _pieces(split: str, by: str, table: data.Table, ask: Callable) -> list[tuple
     return [(name, one, name) for name, one in said + [("(empty)", [split, "=", ""])] * bool(c.kind == "category" and c.empty)]
 
 
-def numbers(path: Path, what: dict, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, per: str | None = None) -> dict:
+def numbers(path: Path, what: dict, table: data.Table, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, per: str | None = None) -> dict:
     """What the page paints: the sentence over all charts, and `split` with one chart for each value that has rows."""
-    table, split = data.table(path, home, stopped), what["split"]
+    split, own = what["split"], longtable.apart(table, what)
     d, c = {k: v for k, v in what.items() if k not in FIELDS}, table.columns.get(split)
     where = d.get("where") or []
     if c is None:
@@ -82,17 +83,20 @@ def numbers(path: Path, what: dict, home: Path | None = None, stopped: Callable[
     timed = c.kind == "time"
     able = units(c) if timed else {}
     by = what.get("by") if what.get("by") in able else next(iter(able), "")
-    one, ask = by or split, lambda sql: duck.query(sql, table.files, stopped=stopped)
-    every = _pieces(split, by, table, ask)
-    known = _counted(d, split, by, table, ask)
+    one, ask = by or ("parameter" if own else split), lambda sql: duck.query(sql, table.files, stopped=stopped)
+    every = [p for p in _pieces(split, by, table, ask) if not own or p[1][2] != ""]  # a reading without its parameter is none
+    known = _counted(d, split, by, table, ask, own)
     pieces = [(name, keep, said, known["rows"][_key(keep)]) for name, keep, said in every if known["rows"].get(_key(keep))]
     if not pieces:
         raise duck.DataError("No row fits all of these filters.")
-    held = chartfilter._axes(path, d | {"where": where}, table, home, stopped, per, every=True) | {"dots": max(SINGLE, dots.MOST // len(pieces))}
+    held = chartfilter._axes(path, d | {"where": where}, replace(table, tall=None) if own else table, home, stopped, per, every=True)
+    if own:  # only the axis and the groups that they have in common
+        held = {k: v for k, v in held.items() if k not in ("marks", "bins", *(("across",) if d.get("x") == table.tall.value[0] else ()))}
+    held |= {"dots": max(SINGLE, dots.MOST // len(pieces))}
     test = _Test(d, table, known, chartfilter._picks(d | {"where": where}, table), _plural(one) if known["tests"] != 1 else one)
-    jobs = [lambda p=p: _small(path, d, where, p, home, stopped, per, held, test) for p in pieces]
+    jobs = [lambda p=p: _small(path, d, where, p, table, own, home, stopped, per, held, test) for p in pieces]
     whole = None
-    some = any(w[0] == split for w in where)  # these values were picked after a look, so no test speaks for all of them
+    some = own or any(w[0] == split for w in where)  # these values were picked after a look, so no test speaks for all of them
     if d["chart"] == "compare" and not some:
         over = {k: v for k, v in d.items() if k not in ("x", "per")} | {"x": split, "where": where} | ({"per": by} if timed else {})
         jobs.append(lambda: _whole(over, table, home, stopped))
@@ -103,11 +107,11 @@ def numbers(path: Path, what: dict, home: Path | None = None, stopped: Callable[
     if not tiles:
         raise got[0]
     lost = [f"{said} can't be drawn: {str(one).removeprefix(f'In {said}: ')}".rstrip(".") + "." for (_, _, said, _), one in zip(pieces, got) if not isinstance(one, dict)]
-    _share(tiles, held, table.columns.get(d.get("group")))
-    sort = _sorted(tiles, d["chart"], c, timed, what.get("sort"))
+    _share(tiles, held, table.columns.get(d.get("group")), own)
+    sort = _sorted(tiles, d["chart"], replace(c, kind="text") if own else c, timed, what.get("sort"))
     if sort["on"]:
         tiles.sort(key=lambda t: t["at"])
-    said = _says(d, tiles, whole, one, len(every) - len(pieces), known)
+    said = _each(d, table, tiles, len(every) - len(pieces)) if own else _says(d, tiles, whole, one, len(every) - len(pieces), known)
     said["about"] = " ".join(filter(None, [said["about"], *lost[:2], f"{len(lost) - 2:,} more can't be drawn." if len(lost) > 2 else ""]))
     grains = {t.get("grain") for t in tiles if t.get("grain")}
     tested = any(t["raw"] is not None for t in tiles)
@@ -122,7 +126,7 @@ def numbers(path: Path, what: dict, home: Path | None = None, stopped: Callable[
         t["inside"] |= {"parts": [f"{'' if t['name'].startswith(one + ' ') else one + ' '}{t['name']}, {rank}", *alone], "filters": inside["filters"]}
         for k in ("raw", "at", "grain", "rows", "medians", "key"):
             t.pop(k, None)
-    return said | {"inside": inside, "split": {"of": split, "by": by, "units": list(able) if len(able) > 1 else [], "sort": sort, "tiles": tiles}} | ({"whole": held["names"]} if held.get("names") else {})
+    return said | {"inside": inside, "split": {"of": split, "by": by, "units": list(able) if len(able) > 1 else [], "sort": sort, "own": own, "tiles": tiles}} | ({"whole": held["names"]} if held.get("names") else {})
 
 
 def _key(keep: list) -> str:
@@ -130,13 +134,13 @@ def _key(keep: list) -> str:
     return keep[2][0][0] if keep[1] == "within" else f"{keep[2]:.0f}" if isinstance(keep[2], float) else str(keep[2])
 
 
-def _counted(d: dict, split: str, by: str, table: data.Table, ask: Callable) -> dict:
+def _counted(d: dict, split: str, by: str, table: data.Table, ask: Callable, own: bool) -> dict:
     """`rows`: how many of each value the chart can use, `middle` their median of y. `able`: the values whose chart can be tested. `tests`: how many p there are to
     allow for, also in charts that a filter on the split column took out, for those were picked after a look."""
     y, x, key = d.get("y"), d.get("x"), duck.name(split)
     k = f"CAST(CAST(date_trunc('{by}', {key}) AS DATE) AS VARCHAR)" if by else f"CAST(CAST({key} AS HUGEINT) AS VARCHAR)" if table.columns[split].kind == "number" else f"coalesce(CAST({key} AS VARCHAR), '')"
     used = " AND ".join([f"{duck.name(f)} IS NOT NULL" for f in (y, x if d["chart"] != "compare" else None) if f] or ["true"])
-    some = f"{used} AND {key} IS NOT NULL" if by else used
+    some = f"{used} AND {key} IS NOT NULL" if by else f"{used} AND {k} <> ''" if own else used
     where, scatter = d.get("where") or [], d["chart"] == "scatter"
     g = chart.named(d["group"]) if d.get("group") else "''"
     free = [w for w in where if w[0] != split and not (scatter and w[0] == d.get("group"))]
@@ -183,24 +187,31 @@ def _nth(n: int) -> str:
     return f"{n}{'th' if 10 < n % 100 < 14 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
-def _small(path: Path, d: dict, where: list, piece: tuple, home: Path | None, stopped: Callable[[], bool], per: str | None, held: dict, test: _Test) -> dict:
+def _small(path: Path, d: dict, where: list, piece: tuple, table: data.Table, own: bool, home: Path | None, stopped: Callable[[], bool], per: str | None, held: dict, test: _Test) -> dict:
     """One value's chart. `say`: what stands over it at the right, `n` at the left. `raw`: its p before it is rounded and multiplied."""
     _, keep, here, rows = piece
     what, kind = d | {"where": [*where, keep]}, d["chart"]
+    if own:
+        full = table
+        table, what, name = longtable.taken(full, what)
+        what = {"where": []} | what
+        if what["where"]:  # its axis stays under a filter, as everywhere
+            held = held | {k: v for k, v in chartfilter._axes(path, what, table, home, stopped, per).items() if k in ("marks", "bins")}
+    y, x, into = what.get("y"), what.get("x"), "" if own else f"In {here}, "  # a parameter is named as y already
     told: dict = {"raw": None, "say": "", "sure": False, "because": "", "rows": rows}
 
     def says(found: chart.Answer) -> None:
         chartfilter._says(what, found)
-        if kind == "compare" and not any(w[0] == d["y"] for w in where):
+        if kind == "compare" and not any(w[0] == y for w in where):
             if len(found.rows) < 2:
-                found.head = f"In {here}: {found.head}"
+                found.head = f"{into.replace(chr(44), chr(58))}{found.head}"
                 return
             told["medians"] = {r["g"]: (r["n"], r["mid"]) for r in found.rows}
             _compared(found, _key(keep) in test.able)
-        elif kind == "scatter" and not any(w[0] == d["y"] for w in where):
+        elif kind == "scatter" and not any(w[0] == y for w in where):
             _linked(found)
         else:
-            found.head = f"In {here}: {found.head}"
+            found.head = f"{into.replace(chr(44), chr(58))}{found.head}"
 
     def _compared(found: chart.Answer, able: bool) -> None:
         raw, group = found.test if able else None, d["group"]
@@ -212,20 +223,20 @@ def _small(path: Path, d: dict, where: list, piece: tuple, home: Path | None, st
             test_.times(test.n * test.picks)
             lost, same = raw.p < stats.LIMIT <= test_.p, found.same
             text = chart.news(what, raw if lost else test_, same, found.moves, found.out)
-            text = text[0].lower() + text[1:] if text.startswith("The ") or text.lower().startswith(group.lower()) and not text.startswith(group) else text
-            found.head = f"In {here}, {text}, but that isn't clear once {test.counted()} are counted ({_chance(test_.p)}; alone {_bare(raw.p)})." if lost else f"In {here}, {text} ({_chance(test_.p)}{'*' * (test_.p < stats.LIMIT)}, {test.counted()} counted).".replace(", all 1 " + test.what[2:] + " counted", "")
+            text = text[0].lower() + text[1:] if into and (text.startswith("The ") or text.lower().startswith(group.lower()) and not text.startswith(group)) else text
+            found.head = f"{into}{text}, but that isn't clear once {test.counted()} are counted ({_chance(test_.p)}; alone {_bare(raw.p)})." if lost else f"{into}{text} ({_chance(test_.p)}{'*' * (test_.p < stats.LIMIT)}, {test.counted()} counted).".replace(", all 1 " + test.what[2:] + " counted", "")
             found.said = [test.why(raw.p, test_.p), *found.said[1:]]
             told.update(raw=raw.p, say=_chance(test_.p) + "*" * (test_.p < stats.LIMIT), sure=test_.p < stats.LIMIT, because=found.said[0], grain=test_.test.removeprefix("ANOVA within each ") if " within each " in test_.test else "")
         apart = {g for one in (found.test.split() if found.test else None) or [] for g in one.groups}
         for box in (found.plot or {}).get("boxes", []):
-            box["apart"] = box["name"] in apart
+            box["apart"] = not own and box["name"] in apart
 
     def _linked(found: chart.Answer) -> None:
         lines = [(stats.line(r["n"], r["sx"], r["sy"], r["r"]).p, r) for r in found.rows if "p" in r]
         for raw, r in lines:
             r["p"] = min(1.0, raw * test.n)
         if not lines:
-            found.head = f"In {here}: {found.head}"
+            found.head = f"{into.replace(chr(44), chr(58))}{found.head}"
             if not any("slope" in r for r in found.rows):
                 told["say"] = "too few to compare"
             elif len(found.rows) == 1:  # along a time, where r has no p
@@ -234,11 +245,11 @@ def _small(path: Path, d: dict, where: list, piece: tuple, home: Path | None, st
         raw, best = min(lines, key=lambda one: (one[0], -abs(one[1]["r"])))
         p, who, r = best["p"], f" most clearly for {best['g']}" if best["g"] else "", f"r = {best['r'] + 0:.2f}".replace("-0.00", "0.00").replace("-", "\u2212")
         end = f"{r}, {_chance(p)}; alone {_bare(raw)})." if raw < stats.LIMIT <= p else f"{r}, {_chance(p)}{'*' * (p < stats.LIMIT)}, {test.counted()} counted)."
-        goes = f"{d['y']} {'rises' if best['r'] > 0 else 'falls'} with {d['x']}{who}" if raw < stats.LIMIT else f"{d['y']} doesn't clearly move with {d['x']}"
-        found.head = f"In {here}, {goes}{f', but that isn{chr(39)}t clear once {test.counted()} are counted' if raw < stats.LIMIT <= p else ''} ({end}"
+        goes = f"{y} {'rises' if best['r'] > 0 else 'falls'} with {x}{who}" if raw < stats.LIMIT else f"{y} doesn't clearly move with {x}"
+        found.head = f"{into}{goes}{f', but that isn{chr(39)}t clear once {test.counted()} are counted' if raw < stats.LIMIT <= p else ''} ({end}"
         found.more = [test.why(raw, p)]
         told.update(raw=raw, sure=p < stats.LIMIT, because=found.more[0], say=f"{best['g']} {r}".strip() + "*" * (p < stats.LIMIT))
-    said = chartpage.numbers(path, what, home, stopped, per, held, says)
+    said = chartpage.numbers(path, what, home, stopped, per, held, says, table)
     said["inside"]["key"] = said["inside"]["key"].replace("p = 1.00", "p > 0.99")
     if said["inside"]["test"].endswith(f", p \u00d7 {test.n * test.picks:,}"):  # the next part of the line says it in words
         said["inside"]["test"] = said["inside"]["test"].rsplit(",", 1)[0]
@@ -249,6 +260,9 @@ def _small(path: Path, d: dict, where: list, piece: tuple, home: Path | None, st
         told["at"] = (-plane["out"], -plane["out"] / max(1, plane["of"])) if plane and plane["judged"] else (1, 0)
     else:
         told["at"] = (2 if told["raw"] is None else told["raw"],)
+    if own and (units := longtable.units(full, name)):
+        said["about"] = f"{said.get('about') or ''} {units}".strip()
+        told["mixed"] = f"{name}'s readings come{units.removeprefix('Its readings come')}"
     return said | told | {"n": n, "few": "" if kind == "control" else f"n = {rows:,}"}
 
 
@@ -259,9 +273,9 @@ def _whole(d: dict, table: data.Table, home: Path | None, stopped: Callable[[], 
     return found
 
 
-def _share(tiles: list[dict], held: dict, group: columns.Column | None) -> None:
+def _share(tiles: list[dict], held: dict, group: columns.Column | None, own: bool) -> None:
     """What all of them have in common besides the axes of the whole: the room of a line's means and of control limits, a place for each box and bar, the tallest column."""
-    if lines := [t["line"] for t in tiles if t.get("line") and "compare" not in t]:
+    if lines := [t["line"] for t in tiles if t.get("line") and "compare" not in t and not own]:
         ends = [m for one in lines for m in (one["marks"][0], one["marks"][-1])]
         marks = held.get("marks") or lines[0]["marks"]
         if not marks[0] <= min(ends) <= max(ends) <= marks[-1]:
@@ -269,7 +283,7 @@ def _share(tiles: list[dict], held: dict, group: columns.Column | None) -> None:
             marks = plot.ticks(min(values), max(values))
         for one in lines:
             one["marks"] = marks
-    if planes := [p for t in tiles if "control" in t for panel in t["control"]["panels"] for p in panel["planes"]]:
+    if planes := [p for t in tiles if "control" in t for panel in t["control"]["panels"] for p in panel["planes"] if not own]:
         ends = [min(p["ends"][0] for p in planes), max(p["ends"][1] for p in planes)]
         for p in planes:
             p["ends"], p["beyond"] = ends, sum(not ends[0] <= at[1] <= ends[1] for at in p["points"])
@@ -289,14 +303,15 @@ def _share(tiles: list[dict], held: dict, group: columns.Column | None) -> None:
     if bars := [t["bars"] for t in tiles if "bars" in t]:
         values, names = [b["v"] for one in bars for b in one["bars"]], list(dict.fromkeys(b["name"] for one in bars for b in one["bars"]))
         for one in bars:
-            one["names"], one["ends"] = names, [min(0, *values), max(0, *values)]
+            one["names"] = names
+            one |= {} if own else {"ends": [min(0, *values), max(0, *values)]}
     if group and (rows := [t["histogram"] for t in tiles if "histogram" in t]):  # the same rows in every chart, also for a group that one doesn't have
         names = list(dict.fromkeys(g["name"] for one in rows for g in one["groups"]))
         zeros = [0] * max(len(g["counts"]) for one in rows for g in one["groups"])
         for one in rows:
             its = {g["name"]: g for g in one["groups"]}
             one["groups"] = [its.get(n) or {"name": n, "n": 0, "counts": zeros, "share": zeros} for n in (columns.in_order(names)[0] if group.kind == "number" else columns.order(group, names))]
-    if groups := [(t["histogram"], [n for g in t["histogram"]["groups"] for n in g["share" if t["histogram"]["group"] else "counts"]]) for t in tiles if "histogram" in t]:
+    if groups := [(t["histogram"], [n for g in t["histogram"]["groups"] for n in g["share" if t["histogram"]["group"] else "counts"]]) for t in tiles if "histogram" in t and not own]:
         for one, _ in groups:
             one["most"] = max(n for _, its in groups for n in its)
 
@@ -335,6 +350,15 @@ def _says(d: dict, tiles: list[dict], whole: object, one: str, gone: int, known:
     what, num = f"Median of {y}" if y else "Rows", chart.num if y else "{:,}".format
     (low, where_low), (high, where_high) = values[0], values[-1]
     return {"title": f"{what}: {num(high)} ({where_high})." if n == 1 else f"{what} per {one if _word(one) else 'value of ' + one}: highest {num(high)} ({where_high}), lowest {num(low)} ({where_low}).", "about": "This describes the charts and is no test." + gone_}
+
+
+def _each(d: dict, table: data.Table, tiles: list[dict], gone: int) -> dict:
+    """One chart per parameter."""
+    its = {u for p, (_, u, *_) in table.tall.sizes.items() if u}
+    axis = "axis" if d["chart"] == "histogram" else "x axis" if d.get("x") == table.tall.value[0] else "y axis"
+    return {"title": f"{_many('parameter', len(tiles))}, each with its own {axis}.", "about": f"They {'have different units' if len(its) > 1 else 'are different things'}, so nothing is compared across them."
+            + "".join(f" {t.pop('mixed')}" for t in tiles if "mixed" in t)
+            + (f" {_many('parameter', gone)} {'has' if gone == 1 else 'have'} no rows left." if gone else "")}
 
 
 def _over(d: dict, tiles: list[dict], whole: object, one: str, gone: str) -> dict:
