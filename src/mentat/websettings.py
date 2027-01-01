@@ -55,7 +55,6 @@ SECTIONS = (
         {"card": "Chat", "action": "starters", "label": "Starters", "description": "Quick prompts in the + menu", "button": "Edit", "icon": "edit"},
         {"card": "Chat", "key": "historyKeep", "label": "Keep chats", "control": "segmented", "description": ""},
         {"card": "Look", "key": "railStyle", "label": "Turn rail", "control": "segmented", "preview": "rail", "description": ""},
-        {"card": "Look", "key": "chartBuilder", "label": "Chart Builder", "control": "toggle", "description": "Change a chart yourself, still being built"},
     )),
     ("models", "Models", (
         {"card": "llama.cpp", "action": "start", "label": "llama.cpp", "control": "service", "description": ""},
@@ -67,6 +66,7 @@ SECTIONS = (
         {"card": "mentat", "key": "editor", "label": "My editor", "control": "segmented", "description": "Opens your files"},
         {"card": "mentat", "key": "boot", "label": "Start with the computer", "control": "toggle", "description": "Loads no model until you write"},
         {"card": "mentat", "key": "suggest", "label": "Terminal suggestions", "control": "toggle", "description": "What comes next while you type a command"},
+        {"card": "mentat", "key": "chartBuilder", "label": "Chart Builder", "control": "toggle", "description": "Change a chart yourself, still being built"},
         {"card": "mentat", "key": "webPort", "label": "Port", "control": "text", "placeholder": "6767", "description": "From the next start"},
         {"card": "mentat", "key": "updateCheck", "label": "Check for updates", "control": "toggle", "description": "Asks GitHub every 6 hours"},
         {"card": "mentat", "info": "version", "label": "Version"},
