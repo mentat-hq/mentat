@@ -64,7 +64,8 @@ Run this again. If it stops again, report it: https://github.com/mentat-hq/menta
         find_python() { UV_PYTHON_INSTALL_DIR="$own" UV_PYTHON_PREFERENCE=only-managed uv python find --system "$want" 2>/dev/null; }  # not a venv's
         python=$(find_python) || {
             echo "Downloading Python 3.14 for mentat (33 MB, once)..."
-            said=$(UV_PYTHON_INSTALL_DIR="$own" UV_PYTHON_PREFERENCE=only-managed uv python install --no-bin "$want" 2>&1) &&
+            # From /: a project's uv.toml could name another source
+            said=$(cd / && UV_PYTHON_INSTALL_DIR="$own" UV_PYTHON_PREFERENCE=only-managed uv python install --no-bin "$want" 2>&1) &&
                 python=$(find_python) || stop "$said
 mentat runs on a Python 3.14 that uv downloads, and that failed. Nothing was installed. The lines above say why.
 Check your internet connection, and HTTPS_PROXY if you need a proxy. An old uv doesn't know this Python: run \`uv self update\`, then this again.

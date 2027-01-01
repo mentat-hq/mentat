@@ -171,6 +171,8 @@ class Engine:
             self.changed = True
             self.host.notice("update", "info", f"mentat {back} is back. It counts once this page starts again." if back else
                              "mentat is updated. The new version counts once this page starts again.")
+            if kept := next((line for line in said.splitlines() if release.KEPT in line), ""):
+                self.host.notice("python", "warn", _last(kept))
             self.host.settings.state()  # its way back is another one now
 
     def watch(self) -> None:

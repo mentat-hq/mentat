@@ -144,14 +144,16 @@ def install_cli(sha: str, log=print) -> Path:
         raise RuntimeError(f"uv not found on your PATH, and mentat needs it to try a pull request. Install it ({release.UV_PAGE}), then start mentat again from a new terminal")
     venv = dev_dir() / sha[:12] / "venv"
     whole = venv.with_name("installed")  # written last: an install that was stopped leaves a mentat that can't start
-    if not whole.exists():
+    # Both from /: a project's uv.toml could name another source
+    if not whole.exists() or not _venv_bin(venv, "python").exists():  # an update takes away a Python that nothing runs on
+        whole.unlink(missing_ok=True)
         shutil.rmtree(venv, ignore_errors=True)
         log(f"Installing mentat {sha[:7]} into {venv}")
-        made = subprocess.run(["uv", "venv", "-q", *release.PYTHON, str(venv)], env={**os.environ, **release.own_python()}, stderr=subprocess.PIPE, text=True)
+        made = subprocess.run(["uv", "venv", "-q", *release.PYTHON, str(venv)], cwd="/", env={**os.environ, **release.own_python()}, stderr=subprocess.PIPE, text=True)
         if made.returncode:
             raise RuntimeError(f"{made.stderr.strip()}\n{release.no_python()}".strip())
         subprocess.run(["uv", "pip", "install", "-q", "--python", str(_venv_bin(venv, "python")),
-                        "--no-cache", "--link-mode=copy", f"mentat @ git+{GIT_URL}@{sha}"], check=True, stderr=subprocess.PIPE, text=True)
+                        "--no-cache", "--link-mode=copy", f"mentat @ git+{GIT_URL}@{sha}"], cwd="/", check=True, stderr=subprocess.PIPE, text=True)
         whole.touch()
     return venv
 

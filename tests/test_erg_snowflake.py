@@ -39,7 +39,7 @@ def there():
 
 def test_it_is_fetched_once_with_its_checksums_and_an_older_one_goes(fetch):
     old = snowflake.folder().parent / f"5.3.0-abcdef12-{sys.implementation.cache_tag}"
-    other = snowflake.folder().parent / "5.3.0-abcdef12-cpython-39"  # of a mentat that runs on another Python
+    other = snowflake.folder().parent / "5.3.0-abcdef12-cpython-39"  # of an older Python
     old.mkdir(parents=True)
     other.mkdir()
     said = []
@@ -47,7 +47,7 @@ def test_it_is_fetched_once_with_its_checksums_and_an_older_one_goes(fetch):
     snowflake.install(said.append)
     assert len(said) == 1 and len(fetch) == 2 and {"--require-hashes", "--no-deps", ":all:", "--no-cache", "--link-mode=copy", str(snowflake._PACKAGES)} <= set(fetch[0])
     assert fetch[1][1:3] == ["-I", "-S"]
-    assert sorted(there()) == sorted([snowflake.folder().name, other.name]) and (snowflake.folder() / "snowflake").is_dir()
+    assert there() == [snowflake.folder().name] and (snowflake.folder() / "snowflake").is_dir()
 
 
 def test_other_pinned_packages_get_another_folder(tmp_path, monkeypatch):
