@@ -43,7 +43,7 @@ UICHECK = "node scripts/uicheck/run.mjs {} --theme dark"
 EXT_STATIC = ["node --check vscode-extension/extension.js", "node scripts/webcheck.mjs vscode-extension/extension.js"]
 PAGE_STATIC = ["node scripts/webcheck.mjs"]
 UI_CODE = ("vscode-extension/", "src/mentat/page/", "ui/")  # the extension: commits before Dec 28 2026
-NEW_SPLIT = "blind-heldout-v2"  # new tasks are unseen by tuning (handoff.d/heldout-split.md)
+NEW_SPLIT = "dev-pr"  # the working set; the tasks of the code score are picked by sealed.py
 
 
 def ext_recipe(branch: str, present: set[str]) -> str | None:
@@ -223,7 +223,7 @@ def make_task(pr: dict, ui: bool = False) -> tuple[dict | None, str]:
     }
     if ui_f2p:
         task["needs"] = ["chromium"]
-    task["split"], task["heldout"] = NEW_SPLIT, True
+    task["split"] = NEW_SPLIT
     return task, note
 
 
@@ -238,7 +238,7 @@ def ext_task(pr: dict, base: str, merge: str, scope: list[str], present: set[str
         "pr": pr["number"], "title": pr["title"], "base": base, "reference_commit": merge, "scope": scope,
         "hidden_tests": [recipe] if recipe else [], "new_names": [], "check": check,
         "fail_to_pass": [], "prompt": prompt, "prompt_source": source, "reviewed": False,
-        "split": NEW_SPLIT, "heldout": True,
+        "split": NEW_SPLIT,
     }
     if recipe:
         task["needs"] = ["chromium"]

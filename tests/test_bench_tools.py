@@ -231,9 +231,9 @@ def test_switch_flag_sets_the_default_on_slim_tools(tmp_path: Path, monkeypatch)
 def test_pr_task_splits():
     tasks = json.loads(from_prs.OUT.read_text())
     m1 = {f"pr{n}" for n in (201, 204, 206, 210, 230, 248, 250, 255, 257, 261, 264, 326, 332, 342, 410)}
-    assert {t["split"] for t in tasks} == {"dev-pr", "blind-heldout-v2"}
+    assert {t["split"] for t in tasks} == {"dev-pr", "sealed"}
     for t in tasks:
-        assert bool(t.get("heldout")) == (t["split"] == "blind-heldout-v2"), t["id"]
+        assert bool(t.get("heldout")) == (t["split"] == "sealed"), t["id"]
         if t["id"] in m1:   # tuned on: never blind again. A reviewed prompt alone may stay blind (#651).
             assert t["split"] == "dev-pr", t["id"]
 
@@ -273,7 +273,7 @@ def test_extension_pr_task(monkeypatch):
     pr = {"number": 7, "title": "t", "headRefName": "agy/fix-dots"}
     t, _ = from_prs.ext_task(pr, "b", "m", ["vscode-extension/extension.js"], present)
     assert t["check"] == ["node scripts/uicheck/run.mjs scripts/uicheck/recipes/chat-dots.json --theme dark"]
-    assert t["split"] == "blind-heldout-v2" and t["heldout"] and t["needs"] == ["chromium"]
+    assert t["split"] == "dev-pr" and "heldout" not in t and t["needs"] == ["chromium"]
     t, _ = from_prs.ext_task({**pr, "headRefName": "claude/zzz"}, "b", "m", ["vscode-extension/x.js"], present)
     assert t["check"] == from_prs.EXT_STATIC and "needs" not in t
 
@@ -359,3 +359,12 @@ def test_summary_holds_seed_and_mentat_settings(tmp_path: Path, monkeypatch):
     assert meta["env"]["MENTAT_SOME_SETTING"] == "medium"
     assert meta["env"]["MENTAT_ENGINE"] == meta["engine"]["name"]  # the run's own switches win over the shell
     assert "MENTAT_LLAMACPP_KEY_FILE" not in meta["env"]
+
+
+def test_the_sealed_tasks_are_30_small_changes_that_say_what_their_tests_need():
+    sealed = [t for t in json.loads(from_prs.OUT.read_text()) if t["split"] == "sealed"]
+    assert len(sealed) == 30 and all(t["heldout"] and t["reviewed"] for t in sealed)
+    for t in sealed:
+        assert len(t["scope"]) <= 2 and 60 <= len(t["prompt"].split()) <= 220, t["id"]
+        assert len({x.split("::")[1].split("[")[0] for x in t["fail_to_pass"]}) <= 3, t["id"]
+        assert all(n in t["prompt"] for n in t["new_names"]) and str(t["pr"]) not in t["prompt"], t["id"]
