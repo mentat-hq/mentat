@@ -225,7 +225,7 @@ def one_pair(plan, name: str):
         done = {str(r["arm"]): r for r in rows}
         left = [arm for arm in arms if arm not in done]
         return (left[0], task, int(seed)) if left else "Pair done: " + ", ".join(
-            f"{arm} {'pass' if done[arm].get('pass') is True else 'fail'}" for arm in plan.ARMS)
+            f"{arm} {'pass' if done[arm].get('pass', done[arm].get('solved')) is True else 'fail'}" for arm in plan.ARMS)
     return step
 
 
