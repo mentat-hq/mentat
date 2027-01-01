@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import getpass
+import hashlib
 import json
 import os
 import re
@@ -31,7 +32,6 @@ class Unknown(Exception):
 
 ASKED = ("user", "role", "warehouse", "schema", "company", "key_file")  # of a Login, and the options of the command
 OPTIONS = (*ASKED, "windows")
-PHRASES = ("PRIVATE_KEY_PASSPHRASE", "SNOWSQL_PRIVATE_KEY_PASSPHRASE")  # where a job without a terminal has the key file's password. The names of Snowflake's own `snow` and SnowSQL, so that one setup serves both
 KEPT = {SNOWFLAKE: ASKED, SQLSERVER: ("user", "account", "unproven", "certificate")}  # in databases.json
 
 
@@ -81,7 +81,8 @@ class SignIns:
 
     def __init__(self, path: Path, f: dict, given: dict, may_ask: bool, say: Callable[[str], None]):
         self.path, self.given, self.may_ask, self.say, self.kept, self.used, self.no = path, given, may_ask, say, _kept(), {}, {}
-        self.phrases = [(name, phrase) for name in PHRASES if (phrase := os.environ.pop(name, ""))]  # no program that mentat starts gets it
+        self.phrases = [(name, phrase) for name in keep.PHRASES if (phrase := os.environ.pop(name, ""))]  # no program that mentat starts gets it
+        self.typed: dict[str, tuple[str, str]] = {}  # for a key file: its password, and the name for it in the store
         self.asks: dict[str, list[str]] = {}
         for n, t in f["tables"].items():
             if "database" in t["from"]:
@@ -120,19 +121,30 @@ class SignIns:
         if address.name not in kept:
             self.say(f"Signing in to {address.name} as {login.user}")
         if login.key_file:
-            try:
-                locked = b"ENCRYPTED" in Path(login.key_file).read_bytes()[:4000]
-            except OSError as e:
-                raise ReadError(f"The key file {login.key_file} can't be read: {e.strerror}.") from None
-            if locked and self.phrases:
-                (name, phrase), *_ = self.phrases
-                self.say(f"Taking the password of {login.key_file} from {name}")
-                login = replace(login, key_password=phrase)
-            elif locked and not self.may_ask:
-                raise ReadError(f"The key file {login.key_file} has a password. Run this in a terminal, where you can type it, or set the variable {PHRASES[0]} for a job that has none.")
-            elif locked:
-                login = replace(login, key_password=getpass.getpass(f"Password of {login.key_file}: "))
+            login = self._opened(login)
         return login
+
+    def _opened(self, login: snowflake.Login) -> snowflake.Login:
+        """With the password of its key file, if that has one: from a variable, else from the password store, else typed."""
+        try:
+            key = Path(login.key_file).read_bytes()
+        except OSError as e:
+            raise ReadError(f"The key file {login.key_file} can't be read: {e.strerror}.") from None
+        if b"ENCRYPTED" not in key[:4000]:
+            return login
+        if self.phrases:
+            (name, phrase), *_ = self.phrases
+            self.say(f"Taking the password of {login.key_file} from {name}")
+        elif os.environ.get("MENTAT_RUNS_THIS"):
+            raise ReadError(f"The key file {login.key_file} has a password. Run this yourself, in a terminal outside mentat. No command that mentat runs can open it.")
+        elif phrase := keep.find(_key_secret(key)) or "":
+            self.say(f"Taking the password of {login.key_file} from the password store")
+        elif self.may_ask:
+            phrase = getpass.getpass(f"Password of {login.key_file}: ")
+            self.typed[login.key_file] = phrase, _key_secret(key)
+        else:
+            raise ReadError(f"The key file {login.key_file} has a password, and mentat has none for it. Run this in a terminal, where you can type it, or set the variable {keep.PHRASES[0]} for a job that has none.")
+        return replace(login, key_password=phrase)
 
     def _sqlserver(self, address: Address) -> sqlfetch.Login:
         if os.environ.get("MENTAT_RUNS_THIS"):
@@ -185,8 +197,16 @@ class SignIns:
     def signed(self, address: Address, login: fetched.Login) -> None:
         """It worked, so it is kept."""
         _keep(address.name, login)
-        if isinstance(login, sqlfetch.Login) and login.user and keep.find(name := _secret(address, login.user)) != login.password:
-            keep.put(name, login.password)
+        if isinstance(login, snowflake.Login):
+            phrase, name = self.typed.pop(login.key_file, ("", ""))
+            if phrase:
+                self._remember(name, phrase)
+        elif login.user:
+            self._remember(_secret(address, login.user), login.password)
+
+    def _remember(self, name: str, password: str) -> None:
+        if keep.find(name) != password:
+            keep.put(name, password)
             if not keep.lasts():
                 self.say("This computer has no password store that mentat can use, so it asks for the password again next time.")
 
@@ -211,6 +231,11 @@ class SignIns:
 
 def _secret(address: Address, user: str) -> str:
     return f"{address.name} {user}"
+
+
+def _key_secret(key: bytes) -> str:
+    """By what is in the key file, so that a kept password always fits: it is kept once it opened just this one."""
+    return f"key file {hashlib.sha256(key).hexdigest()}"
 
 
 def _inputs(f: dict, words: list[str]) -> dict[str, object]:

@@ -116,8 +116,9 @@ A change names one part by its path. Several go in one list, which is checked at
 - **A day against a time with a zone** (`TIMESTAMP_TZ`, `TIMESTAMP_LTZ`) begins on the clock of the Snowflake user's own `TIMEZONE`, as in Snowflake's page, not on the file's `zone`.
 - **Who signs in** is never in the file. `mentat run FILE --user NAME --role ROLE` says it once for each database. Then it stands in
   `~/.local/share/mentat/databases.json`, without a password. Before that mentat shows the server and the query and signs in nowhere.
-- **A key file with a password** (`--key-file`) is asked for it in the terminal, at each run, unless a variable has it. A scheduled job has it in `PRIVATE_KEY_PASSPHRASE`, as for Snowflake's own `snow`,
-  or `SNOWSQL_PRIVATE_KEY_PASSPHRASE`, as for SnowSQL. The first one counts if both are there. mentat keeps it nowhere and passes it to no program but Snowflake's driver, by its input.
+- **A key file with a password** (`--key-file`) is asked for it in the terminal once. Then it stays in the desktop's password store, where a job finds it that runs while you are logged in, such as a systemd user timer.
+  Without a store, as in WSL, on most servers and in cron, a terminal asks each time, and a job needs it in the variable `PRIVATE_KEY_PASSPHRASE`, as for Snowflake's own `snow`,
+  or `SNOWSQL_PRIVATE_KEY_PASSPHRASE`, as for SnowSQL. A variable counts before the store, and the first one before the second. mentat doesn't keep what comes from a variable, and starts Qwen's commands without it.
   Let the scheduler fill it in from its own secrets, or from a file that only the job's user can read. In the command itself or the crontab others could see it.
 - **How far it is:** "Snowflake is working · 12 s", then "6,200,000 of 15,000,000 rows · 41%". Snowflake says the total once the query is done.
 - 15 million rows of 3 columns to a trend and a box plot: 13 s against the stand-in server, at most 250 MB in the reader and 620 MB in DuckDB (`tests/snowflake_check.py`).
