@@ -365,7 +365,7 @@
   .card-actions button.ic { justify-content: center; width: var(--m-btn); padding: 0; }
   .card-actions button.ic:has(.keys) { width: auto; padding: 0 5px 0 8px; }
   .card-actions button.ic > svg { display: block; width: var(--m-icon); height: var(--m-icon); }
-  .key.off { opacity: 0.35; }
+  .key.off, .ssh-go.off svg { opacity: 0.35; }
   .card { container: card / inline-size; }
   @container card (max-width: 270px) { .card-actions button.accept { width: var(--m-btn); padding: 0; & > span { display: none; } } }
   .card {

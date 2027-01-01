@@ -7,6 +7,7 @@ import type { DiffRow } from "../../shared/filediff";
 import type { Bit } from "../../shared/linediff";
 import { Struck } from "../../shared/Struck";
 import { CHORD, CHORD_NAME, isChord, Keycap } from "../../shared/Keycap";
+import { inSight, typedAt } from "../../shared/typing";
 import { cancelEdit, submitEdit, type EditCode } from "../edit";
 import type { Ev } from "../events";
 import { post } from "../host";
@@ -88,9 +89,9 @@ const DRAWN = {
 /** Ctrl+Enter goes to a card: the only one that waits, and with nothing in the input box, which it would send. */
 const keyCounts = () => ovPending().length === 1 && !s.drafting;
 /** accept: `acceptKey` presses this one, and its key is drawn on it, faint while it doesn't count. enter: Enter in the field beside it does. */
-const IconButton = (p: { kind: "primary" | "outline"; name: string; icon: "tick" | "close" | "diff"; tip?: string; accept?: boolean; enter?: boolean; onPress: () => void }) => {
-  const keys = () => (p.enter ? "Enter" : p.accept && keyCounts() ? CHORD : "");
-  return <button class={[p.kind, "ic", { accept: p.accept === true }]} aria-label={p.name} data-tip={(p.tip ?? p.name) + (keys() ? ` (${keys().replace(" ", "+")})` : "")}
+const IconButton = (p: { kind: "primary" | "outline"; name: string; icon: "tick" | "close" | "diff"; tip?: string; accept?: boolean; enter?: boolean; off?: boolean; onPress: () => void }) => {
+  const keys = () => (p.enter ? (p.off ? "" : "Enter") : p.accept && keyCounts() ? CHORD : "");
+  return <button class={[p.kind, "ic", { accept: p.accept === true, go: p.enter === true }]} aria-label={p.name} data-tip={(p.tip ?? p.name) + (keys() ? ` (${keys().replace(" ", "+")})` : "")}
     aria-keyshortcuts={keys() === CHORD ? CHORD_NAME : keys() || undefined} onClick={() => p.onPress()}>
     <LineIcon d={DRAWN[p.icon]} w={1.4} /><Show when={p.accept || p.enter}><span class={["key", { off: !keys() }]}><Keycap keys={p.enter ? "Enter" : CHORD} /></span></Show></button>;
 };
@@ -105,12 +106,14 @@ export function acceptKey(e: KeyboardEvent): void {
   if (!isChord(e) || e.defaultPrevented || !keyCounts()) return;
   const on = document.activeElement;
   if (on?.id !== "input" && on?.closest("button, a, input, textarea, select, [contenteditable]")) return;
-  const card = ovPending()[0], yes = card && itemEl.get(card.id)?.querySelector<HTMLElement>("button.accept");
-  if (!card || !yes || yes.closest("[inert]")) return;
+  const card = ovPending()[0], field = card && itemEl.get(card.id)?.querySelector<HTMLElement>("input");
+  const yes = card && itemEl.get(card.id)?.querySelector<HTMLElement>("button.accept");
+  const to = field ?? yes;
+  if (!card || !to || to.closest("[inert]")) return;
   e.preventDefault();
   if (e.repeat || rest < PAUSE) return;
-  const r = yes.getBoundingClientRect();
-  if (!yes.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) {
+  if (field || !yes) { to.focus(); return; }  // a question or a password: the way there
+  if (!inSight(yes)) {
     yes.scrollIntoView({ block: "nearest" });
     brought = { id: card.id, at: e.timeStamp };
   } else if (e.timeStamp - Math.max(card.waits.shown, brought.id === card.id ? brought.at : 0) > READ_MS) yes.click();
@@ -295,6 +298,31 @@ const AccessCard = (p: { item: Card; ev: Ev<"approve_access"> }) => {
   );
 };
 
+// ---- A field on a card: the answer to a question, or a password.
+/** It takes the keyboard from an empty message box or a button, never from another field, nor within a second of a key:
+ *  somebody is typing. Enter sends while `lit` says so: the keyboard is here, and the words were begun when the card could be read. */
+const Field = (p: { item: Card; class?: string; secret?: string; lit: (on: boolean) => void; send: () => void; box: (el: HTMLInputElement) => void }) => {
+  let el: HTMLInputElement | undefined, began = 0, spent = 0;
+  const came = performance.now(), early = () => !spent && began > 0 && began < came + READ_MS;
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (early()) { spent = e.timeStamp; p.lit(true); say("Not sent yet. Press Enter again to send it."); return; }  // for something else: it only lights the key
+    if (spent && e.timeStamp - spent < PAUSE) return;
+    const go = el?.closest(".card")?.querySelector<HTMLElement>("button.go");
+    if (go && !inSight(go)) { go.scrollIntoView({ block: "nearest" }); return; }
+    p.send();
+  };
+  onSettled(() => {
+    const on = document.activeElement, free = on?.id === "input" || !on?.closest("input, textarea, [contenteditable], #term, #dialogs");
+    if (free && !s.drafting && performance.now() - typedAt() > READ_MS) { el?.focus(); p.lit(document.activeElement === el); }
+  });
+  return <input ref={(e) => { el = e; p.box(e); }} class={p.class} type={p.secret ? "password" : "text"} autocomplete="off" spellcheck={p.secret ? "false" : undefined} aria-label={p.secret} placeholder={p.secret ? undefined : "Your reply"}
+    onFocus={() => p.lit(!early())} onBlur={() => p.lit(false)} onKeyDown={key}
+    onInput={(e) => { if (!e.currentTarget.value) began = spent = 0; else began ||= performance.now(); p.lit(!early()); }} />;
+};
+
 // ---- A question.
 const AskCard = (p: { item: Card; ev: Ev<"ask"> }) => {
   let ans: HTMLInputElement | undefined;
@@ -306,14 +334,14 @@ const AskCard = (p: { item: Card; ev: Ev<"ask"> }) => {
     personAnswered();
     post({ type: "answer", id: p.ev.id, text });
   };
-  onSettled(() => { ans?.focus(); });
+  const [lit, setLit] = createSignal(false);
   return (
     <div class="card ask-card" ref={(e) => { itemEl.set(p.item.id, e); }}>
       <div class="ask-label">Question</div>
       <div class="ask-q">{nodes(renderMarkdown(p.ev.question || "", false))}</div>
       <Buttons item={p.item}>
-        <input ref={(e) => { ans = e; }} class="ask-input" placeholder="Your reply" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }} />
-        <IconButton kind="primary" name="Reply" icon="tick" enter onPress={submit} />
+        <Field item={p.item} class="ask-input" lit={setLit} send={submit} box={(e) => { ans = e; }} />
+        <IconButton kind="primary" name="Reply" icon="tick" enter off={!lit()} onPress={submit} />
       </Buttons>
     </div>
   );
@@ -332,7 +360,7 @@ const SshCard = (p: { item: Card; ev: Ev<"ssh_prompt"> }) => {
     answered(p.item.id, { id: p.ev.id, approved, ...(approved && secret !== undefined ? { secret } : {}) });
   };
   const send = () => { if (pw?.value) resolve(true); };
-  onSettled(() => { setTimeout(() => pw?.focus(), 0); });
+  const [lit, setLit] = createSignal(false);
   return (
     <div class="card ssh-card" ref={(e) => { itemEl.set(p.item.id, e); }}>
       <div class="cmd-label host-label"><HostIcon />{p.ev.host || ""}</div>
@@ -343,8 +371,8 @@ const SshCard = (p: { item: Card; ev: Ev<"ssh_prompt"> }) => {
       </Show>
       <Show when={!isKey()}>
         <div class="ssh-pw">
-          <input ref={(e) => { pw = e; }} type="password" autocomplete="off" spellcheck="false" aria-label={sshTitle(p.ev)} onKeyDown={(e) => { if (e.key === "Enter" && pw?.value) { e.preventDefault(); send(); } }} />
-          <button class="icon-btn ssh-go" data-tip="Send once, never saved (Enter)" aria-label="Send password" onClick={send}>
+          <Field item={p.item} secret={sshTitle(p.ev)} lit={setLit} send={send} box={(e) => { pw = e; }} />
+          <button class={["icon-btn ssh-go go", { off: !lit() }]} data-tip={"Send once, never saved" + (lit() ? " (Enter)" : "")} aria-label="Send password" onClick={send}>
             <LineIcon d={ENTER} w={1.4} /></button>
         </div>
       </Show>

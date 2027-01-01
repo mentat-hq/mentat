@@ -4651,9 +4651,9 @@
   function useRows(items2, slots) {
     const [find2, setFind] = createSignal2(""), [want2, setAt3] = createSignal2(0), [from4, setFrom2] = createSignal2(0);
     const found2 = createMemo2(() => {
-      const words = find2().toLowerCase().split(/\s+/).filter(Boolean);
-      if (!words.length) return items2();
-      const has = (text) => words.every((w) => text.toLowerCase().includes(w));
+      const words2 = find2().toLowerCase().split(/\s+/).filter(Boolean);
+      if (!words2.length) return items2();
+      const has = (text) => words2.every((w) => text.toLowerCase().includes(w));
       const hits = items2().filter((i) => has(`${i.label} ${i.about ?? ""} ${i.value}`));
       return [...hits.filter((i) => has(i.label)), ...hits.filter((i) => !has(i.label))];
     });
@@ -4890,27 +4890,40 @@
     YesNo: () => YesNo,
     keySays: () => keySays
   });
+
+  // src/shared/typing.ts
+  var typed = 0;
+  var words = false;
+  var ended = -Infinity;
+  var enter = { words: false, rest: Infinity };
+  var types = (e) => (e.key.length === 1 ? !e.ctrlKey && !e.metaKey || e.getModifierState("AltGraph") : ["Backspace", "Delete", "Process", "Dead", "Unidentified"].includes(e.key)) && !(e.key === " " && e.target instanceof Element && e.target.closest("button, [role=button]"));
+  window.addEventListener("keydown", (e) => {
+    if (types(e)) {
+      typed = e.timeStamp;
+      words = true;
+    } else if (e.key === "Enter" && !e.repeat && !e.shiftKey && !e.isComposing) {
+      enter = { words, rest: e.timeStamp - ended };
+      if (words) ended = e.timeStamp;
+      words = false;
+    }
+  }, true);
+  window.addEventListener("pointerdown", () => {
+    words = false;
+  }, true);
+  var typedAt = () => typed;
+  var thisKey = (e) => e.key === "Enter" ? enter : { words, rest: e.timeStamp - ended };
+  function inSight(b) {
+    const r = b.getBoundingClientRect();
+    return r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }
+
+  // src/app/YesNo.tsx
   var _tmpl$18 = /* @__PURE__ */ template(`<button class="yn yes"><!><!><!>`);
   var _tmpl$26 = /* @__PURE__ */ template(`<span class=yn-word>`);
   var _tmpl$35 = /* @__PURE__ */ template(`<button class=yn aria-keyshortcuts=Escape><!><!>`);
   var _tmpl$43 = /* @__PURE__ */ template(`<span class=yns><!><!>`);
   var WAIT = 600;
   var SLIP = 300;
-  var MOVES = /* @__PURE__ */ new Set([
-    "Enter",
-    "Escape",
-    "Tab",
-    "ArrowLeft",
-    "ArrowRight",
-    "Shift",
-    "Control",
-    "Alt",
-    "Meta"
-  ]);
-  var typed = 0;
-  window.addEventListener("keydown", (e) => {
-    if (!MOVES.has(e.key)) typed = e.timeStamp;
-  }, true);
   function keySays(e, box6, since) {
     const yes = box6?.querySelector(".yn.yes"), on = document.activeElement;
     if (!yes || yes.matches(":disabled") || e.isComposing || e.key !== "Enter" && !(e.key === " " && on === yes)) return false;
@@ -4918,7 +4931,9 @@
     e.preventDefault();
     const red = yes.matches(".danger"), chord = isChord(e);
     if (e.repeat || e.shiftKey || e.altKey || (e.ctrlKey || e.metaKey) && !(red && chord)) return false;
-    if (e.timeStamp - since > WAIT && e.timeStamp - typed > WAIT && (!red || chord || on === yes)) return true;
+    if (!inSight(yes)) return false;
+    const typed4 = typedAt(), { words: words2, rest } = thisKey(e);
+    if (!words2 && rest > WAIT && e.timeStamp - since > WAIT && e.timeStamp - typed4 > WAIT && (!red || chord || on === yes)) return true;
     if (!red) yes.focus();
     return false;
   }
@@ -6943,20 +6958,19 @@
   var _tmpl$310 = /* @__PURE__ */ template(`<div class=gh-of>“<!>”`);
   var _tmpl$48 = /* @__PURE__ */ template(`<div class=gh-facts><span><!><!>`);
   var _tmpl$56 = /* @__PURE__ */ template(`<span><!><!>`);
-  var _tmpl$66 = /* @__PURE__ */ template(`<div class=gh-out><!><!><!><!>`);
+  var _tmpl$66 = /* @__PURE__ */ template(`<div class=gh-out><!><!><!>`);
   var _tmpl$76 = /* @__PURE__ */ template(`<div><!><!>`);
   var _tmpl$85 = /* @__PURE__ */ template(`<del>`);
-  var _tmpl$95 = /* @__PURE__ */ template(`<div class=gh-text><div><div>`);
+  var _tmpl$95 = /* @__PURE__ */ template(`<div class=gh-text><div><div><!><!>`);
   var _tmpl$103 = /* @__PURE__ */ template(`<div class=gh-chips>`);
   var _tmpl$113 = /* @__PURE__ */ template(`<span><!><!><!>`);
   var _tmpl$123 = /* @__PURE__ */ template(`<button class=dl-ib data-tip="Page up"aria-label="Page up">`);
   var _tmpl$132 = /* @__PURE__ */ template(`<button class=dl-ib data-tip="Page down"aria-label="Page down">`);
   var _tmpl$142 = /* @__PURE__ */ template(`<span role=status> of <!>`);
-  var LINE = 18;
   var MOST4 = 18;
   var isGhCard = (m) => "id" in m && typeof m.id === "string" && "say" in m && Array.isArray(m.say);
   function GhBox(p) {
-    const o = p.o, sign = {
+    const o = p.o, LINE2 = o.chips?.length ? 22 : 18, sign = {
       good: "tick",
       bad: "close",
       open: "history"
@@ -6978,9 +6992,16 @@
     const fit2 = () => {
       if (box6 && text && all2) {
         text.style.height = all2.style.height = "";
-        const rows2 = Math.ceil(text.scrollHeight / LINE), room3 = Math.floor((window.innerHeight - box6.offsetTop - 8 - (box6.offsetHeight - text.offsetHeight)) / LINE), each = Math.max(3, Math.min(MOST4, room3));
-        text.style.height = `${Math.min(rows2, each) * LINE}px`;
-        all2.style.height = `${Math.ceil(rows2 / each) * Math.min(rows2, each) * LINE}px`;
+        const labels = [...all2.querySelectorAll(".gh-chips > span")];
+        for (const l of labels) l.style.marginTop = "";
+        const room3 = Math.floor((window.innerHeight - box6.offsetTop - 8 - (box6.offsetHeight - text.offsetHeight)) / LINE2), each = Math.max(3, Math.min(MOST4, room3)), tall = each * LINE2;
+        for (const l of labels) {
+          const top3 = l.getBoundingClientRect().top - all2.getBoundingClientRect().top, edge = Math.ceil((top3 + 1) / tall) * tall;
+          if (top3 + l.offsetHeight > edge + 1 && l.offsetHeight <= tall) l.style.marginTop = `${edge - top3}px`;
+        }
+        const rows2 = Math.ceil(text.scrollHeight / LINE2);
+        text.style.height = `${Math.min(rows2, each) * LINE2}px`;
+        all2.style.height = `${Math.ceil(rows2 / each) * Math.min(rows2, each) * LINE2}px`;
         last2 = Math.ceil(rows2 / each) - 1;
         setPages(last2 + 1);
         flush();
@@ -6990,7 +7011,7 @@
       go2(high5 === was ? page5() : 0);
     };
     onSettled(() => {
-      fit2();
+      queueMicrotask(fit2);
       window.addEventListener("resize", fit2);
       return () => window.removeEventListener("resize", fit2);
     });
@@ -7091,7 +7112,6 @@
           var _el$20 = _el$19.firstChild;
           var _el$21 = _el$20.nextSibling;
           var _el$22 = _el$21.nextSibling;
-          var _el$23 = _el$22.nextSibling;
           insert(_el$19, createComponent(Icon2, { name: "send" }), _el$20);
           insert(_el$19, (() => {
             var _c$6 = memo(() => {
@@ -7099,107 +7119,115 @@
             });
             return () => {
               return _c$6() ? (() => {
-                var _el$24 = _tmpl$76();
-                var _el$25 = _el$24.firstChild;
-                var _el$26 = _el$25.nextSibling;
-                insert(_el$24, (() => {
-                  var _c$9 = memo(() => {
+                var _el$23 = _tmpl$76();
+                var _el$24 = _el$23.firstChild;
+                var _el$25 = _el$24.nextSibling;
+                insert(_el$23, (() => {
+                  var _c$8 = memo(() => {
                     return !!o.old;
                   });
                   return () => {
-                    return _c$9() ? [(() => {
-                      var _el$27 = _tmpl$85();
-                      insert(_el$27, () => {
+                    return _c$8() ? [(() => {
+                      var _el$26 = _tmpl$85();
+                      insert(_el$26, () => {
                         return o.old;
                       });
-                      return _el$27;
+                      return _el$26;
                     })(), "\n"] : void 0;
                   };
-                })(), _el$25);
-                insert(_el$24, () => {
+                })(), _el$24);
+                insert(_el$23, () => {
                   return o.title;
-                }, _el$26);
-                return _el$24;
+                }, _el$25);
+                return _el$23;
               })() : void 0;
             };
           })(), _el$21);
           insert(_el$19, (() => {
             var _c$7 = memo(() => {
-              return !!o.body;
+              return !!(o.body || o.chips?.length);
             });
             return () => {
               return _c$7() ? (() => {
-                var _el$28 = _tmpl$95();
+                var _el$27 = _tmpl$95();
+                var _el$28 = _el$27.firstChild;
                 var _el$29 = _el$28.firstChild;
                 var _el$30 = _el$29.firstChild;
+                var _el$31 = _el$30.nextSibling;
                 ref(() => {
                   return (el) => {
                     text = el;
                   };
-                }, _el$29);
+                }, _el$28);
                 ref(() => {
                   return (el) => {
                     all2 = el;
                   };
-                }, _el$30);
-                insert(_el$30, () => {
+                }, _el$29);
+                insert(_el$29, () => {
                   return o.body;
+                }, _el$30);
+                insert(_el$29, (() => {
+                  var _c$9 = memo(() => {
+                    return !!o.chips?.length;
+                  });
+                  return () => {
+                    return _c$9() ? (() => {
+                      var _el$32 = _tmpl$103();
+                      insert(_el$32, createComponent(For, {
+                        get each() {
+                          return o.chips;
+                        },
+                        children: (c) => (() => {
+                          var _el$33 = _tmpl$113();
+                          var _el$34 = _el$33.firstChild;
+                          var _el$35 = _el$34.nextSibling;
+                          var _el$36 = _el$35.nextSibling;
+                          insert(_el$33, (() => {
+                            var _c$10 = memo(() => {
+                              return !!c.sign;
+                            });
+                            return () => {
+                              return _c$10() ? createComponent(Icon2, { get name() {
+                                return c.sign;
+                              } }) : void 0;
+                            };
+                          })(), _el$34);
+                          insert(_el$33, (() => {
+                            var _c$11 = memo(() => {
+                              return !!(!c.sign || c.kind !== "label");
+                            });
+                            return () => {
+                              return _c$11() ? createComponent(Icon2, { get name() {
+                                return memo(() => {
+                                  return c.kind === "label";
+                                })() ? "label" : c.kind === "reviewer" ? "eye" : "person";
+                              } }) : void 0;
+                            };
+                          })(), _el$35);
+                          insert(_el$33, () => {
+                            return c.text;
+                          }, _el$36);
+                          effect2(() => `${c.sign} ${c.kind} ${c.text}`, (_v$, _$p) => {
+                            _v$ !== _$p && setAttribute(_el$33, "aria-label", _v$);
+                          });
+                          return _el$33;
+                        })()
+                      }));
+                      effect2(() => !!o.body, (_v$, _$p) => {
+                        _v$ !== _$p && _el$32.classList.toggle("under", _v$);
+                      });
+                      return _el$32;
+                    })() : void 0;
+                  };
+                })(), _el$31);
+                effect2(() => !!o.chips?.length, (_v$, _$p) => {
+                  _v$ !== _$p && _el$27.classList.toggle("chips", _v$);
                 });
-                return _el$28;
+                return _el$27;
               })() : void 0;
             };
           })(), _el$22);
-          insert(_el$19, (() => {
-            var _c$8 = memo(() => {
-              return !!o.chips?.length;
-            });
-            return () => {
-              return _c$8() ? (() => {
-                var _el$31 = _tmpl$103();
-                insert(_el$31, createComponent(For, {
-                  get each() {
-                    return o.chips;
-                  },
-                  children: (c) => (() => {
-                    var _el$32 = _tmpl$113();
-                    var _el$33 = _el$32.firstChild;
-                    var _el$34 = _el$33.nextSibling;
-                    var _el$35 = _el$34.nextSibling;
-                    insert(_el$32, (() => {
-                      var _c$10 = memo(() => {
-                        return !!c.sign;
-                      });
-                      return () => {
-                        return _c$10() ? createComponent(Icon2, { get name() {
-                          return c.sign;
-                        } }) : void 0;
-                      };
-                    })(), _el$33);
-                    insert(_el$32, (() => {
-                      var _c$11 = memo(() => {
-                        return !!(!c.sign || c.kind !== "label");
-                      });
-                      return () => {
-                        return _c$11() ? createComponent(Icon2, { get name() {
-                          return memo(() => {
-                            return c.kind === "label";
-                          })() ? "label" : c.kind === "reviewer" ? "eye" : "person";
-                        } }) : void 0;
-                      };
-                    })(), _el$34);
-                    insert(_el$32, () => {
-                      return c.text;
-                    }, _el$35);
-                    effect2(() => `${c.sign} ${c.kind} ${c.text}`, (_v$, _$p) => {
-                      _v$ !== _$p && setAttribute(_el$32, "aria-label", _v$);
-                    });
-                    return _el$32;
-                  })()
-                }));
-                return _el$31;
-              })() : void 0;
-            };
-          })(), _el$23);
           return _el$19;
         })() : void 0;
       };
@@ -7211,32 +7239,32 @@
       return () => {
         return _c$4() ? [
           (() => {
-            var _el$36 = _tmpl$123();
-            _el$36.addEventListener("click", () => go2(page5() - 1));
-            insert(_el$36, createComponent(Icon2, { name: "up" }));
+            var _el$37 = _tmpl$123();
+            _el$37.addEventListener("click", () => go2(page5() - 1));
+            insert(_el$37, createComponent(Icon2, { name: "up" }));
             effect2(() => !page5(), (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$36, "disabled", _v$);
-            });
-            return _el$36;
-          })(),
-          (() => {
-            var _el$37 = _tmpl$132();
-            _el$37.addEventListener("click", () => go2(page5() + 1));
-            insert(_el$37, createComponent(Icon2, { name: "down" }));
-            effect2(() => page5() === pages() - 1, (_v$, _$p) => {
               _v$ !== _$p && setAttribute(_el$37, "disabled", _v$);
             });
             return _el$37;
           })(),
           (() => {
-            var _el$38 = _tmpl$142();
-            var _el$39 = _el$38.firstChild;
-            var _el$40 = _el$39.nextSibling;
-            insert(_el$38, () => {
-              return page5() + 1;
-            }, _el$39);
-            insert(_el$38, pages, _el$40);
+            var _el$38 = _tmpl$132();
+            _el$38.addEventListener("click", () => go2(page5() + 1));
+            insert(_el$38, createComponent(Icon2, { name: "down" }));
+            effect2(() => page5() === pages() - 1, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$38, "disabled", _v$);
+            });
             return _el$38;
+          })(),
+          (() => {
+            var _el$39 = _tmpl$142();
+            var _el$40 = _el$39.firstChild;
+            var _el$41 = _el$40.nextSibling;
+            insert(_el$39, () => {
+              return page5() + 1;
+            }, _el$40);
+            insert(_el$39, pages, _el$41);
+            return _el$39;
           })()
         ] : void 0;
       };
@@ -7499,9 +7527,9 @@
   var SQ = String.raw`'[^'\\]*(?:\\.[^'\\]*)*'?`;
   var WORD = String.raw`[A-Za-z_$][\w$]*`;
   var set = (s) => new Set(s.split(" "));
-  function lang(p, words = "", anyCase = false) {
-    const groups = Object.entries({ c: p.c, o: p.o, k: p.k, s: p.s, w: words && WORD }).filter(([, r]) => r).map(([n2, r]) => `(?<${n2}>${r})`);
-    return { token: new RegExp(groups.join("|"), "g"), words: set(words), anyCase };
+  function lang(p, words2 = "", anyCase = false) {
+    const groups = Object.entries({ c: p.c, o: p.o, k: p.k, s: p.s, w: words2 && WORD }).filter(([, r]) => r).map(([n2, r]) => `(?<${n2}>${r})`);
+    return { token: new RegExp(groups.join("|"), "g"), words: set(words2), anyCase };
   }
   var ENDS2 = {
     "/*": { end: /\*\//g, look: "c" },
@@ -8233,7 +8261,7 @@
   var _tmpl$114 = /* @__PURE__ */ template(`<div class="pc-file stays"><span class=pc-says>Some changes by commands weren't kept`);
   var FEW = 10;
   var PIECE2 = 60;
-  var LINE2 = 19;
+  var LINE = 19;
   var [run, setRun] = createSignal2("");
   var [again2, setAgain] = createSignal2(false);
   var [files, setFiles] = createSignal2(null);
@@ -8479,7 +8507,7 @@
             }) : void 0;
           };
         })());
-        effect2(() => (to() - from4) * LINE2 + "px", (_v$) => {
+        effect2(() => (to() - from4) * LINE + "px", (_v$) => {
           setStyleProperty(_el$10, "height", _v$);
         });
         return _el$10;
@@ -10112,7 +10140,7 @@
       });
     }, true);
   }
-  function ended(said2) {
+  function ended2(said2) {
     const why3 = said2.replace(/[^.!?]$/, "$&.");
     early = "";
     if (!why3 && !runs2()) return;
@@ -10443,7 +10471,7 @@
   function mountTerminal() {
     hear("term", (m) => {
       if (m.on !== true) {
-        ended(typeof m.why === "string" ? m.why : "");
+        ended2(typeof m.why === "string" ? m.why : "");
         return;
       }
       say({
@@ -10576,10 +10604,10 @@
     return rows2;
   }
   function matching(paths, typed4) {
-    const words = typed4.toLowerCase().split(/\s+/).filter(Boolean);
-    return words.length ? paths.filter((p) => {
+    const words2 = typed4.toLowerCase().split(/\s+/).filter(Boolean);
+    return words2.length ? paths.filter((p) => {
       const low = p.toLowerCase();
-      return words.every((w) => low.includes(w));
+      return words2.every((w) => low.includes(w));
     }) : paths;
   }
   function above(paths) {
@@ -11773,9 +11801,9 @@
     })), slots);
     const of = (version) => all2.find((r) => r.version === version);
     const line = (r, exact = false) => {
-      const words = wordsOf(rows2.find()), lines3 = [exact && words.length ? "" : r.about ?? "", ...said2.get(r.version) ?? []].map((text) => ({
+      const words2 = wordsOf(rows2.find()), lines3 = [exact && words2.length ? "" : r.about ?? "", ...said2.get(r.version) ?? []].map((text) => ({
         text,
-        has: words.filter((w) => text.toLowerCase().includes(w)).length
+        has: words2.filter((w) => text.toLowerCase().includes(w)).length
       }));
       return lines3.reduce((best, l) => l.has > best.has ? l : best).text;
     };
@@ -11799,9 +11827,9 @@
   }
   var Marked = (p) => {
     const parts = () => {
-      const words = wordsOf(p.find).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-      if (!words.length) return [p.text];
-      const any = new RegExp(`(${words.join("|")})`, "i"), at4 = p.text.search(any);
+      const words2 = wordsOf(p.find).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      if (!words2.length) return [p.text];
+      const any = new RegExp(`(${words2.join("|")})`, "i"), at4 = p.text.search(any);
       const start2 = at4 > (innerWidth > 700 ? 60 : 16) ? p.text.lastIndexOf(" ", at4 - 12) + 1 : 0;
       return ((start2 ? "… " : "") + p.text.slice(start2)).split(any);
     };
@@ -12054,7 +12082,7 @@
       if (n2) return [...n2.text ? [{
         words: n2.text,
         lead: true
-      }] : [], ...n2.points.map((words) => ({ words }))];
+      }] : [], ...n2.points.map((words2) => ({ words: words2 }))];
       return [...group(chosen2()).map((of) => ({
         words: of.title,
         of
