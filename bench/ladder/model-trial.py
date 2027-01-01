@@ -55,10 +55,15 @@ MODELS = {
                      "sampling": {"temperature": 1, "top_k": 20, "top_p": 0.95, "min_p": 0, "repeat_penalty": 1}},
     "gpt-oss-20b": {"repo": "ggml-org/gpt-oss-20b-GGUF", "file": "gpt-oss-20b-MXFP4.gguf", "against": QWEN,
                     "sampling": {"temperature": 1, "top_k": 0, "top_p": 1, "min_p": 0, "repeat_penalty": 1}},
+    "bonsai-2-5-q2": {"repo": "prism-ml/Ternary-Bonsai-2.5-27B-gguf", "file": "Ternary-Bonsai-2.5-27B-Q2_0.gguf", "against": "gemma4:12b",
+                      "effort": "medium", "tags": True,
+                      "sampling": {"temperature": 1, "top_k": 20, "top_p": 0.95, "min_p": 0, "presence_penalty": 0, "repeat_penalty": 1}},
 }
 EASY = ("pr204", "pr201", "pr206", "pr261", "pr264", "pr326")
 # Failed in the full score of Dec 25 (evals runs 51718947138, 51718949611, 51718952029), and no saved run on llama.cpp has solved them
-HARD = {QWEN: ("2026-12-25", ("pr146", "pr210", "pr248", "pr332", "pr410", "pr150"))}
+HARD = {QWEN: ("2026-12-25", ("pr146", "pr210", "pr248", "pr332", "pr410", "pr150")),
+        # Dec 22-23, two seeds on Ollama: qwen3.8:27b-q3 solved them both times, gemma4:12b (to be checked per task before a hard run) never
+        "gemma4:12b": ("2026-12-23", ("pr107", "pr201", "pr204", "pr257", "pr261", "pr264"))}
 FRESH_DAYS, NEED, TOO_MANY, CLOSE, PAIRS, SLOWER = 14, 2, 3, 0.1, 3, 1.5
 
 MODEL = "none"  # the box's setup downloads no model, check() both
