@@ -35,7 +35,8 @@ It isn't very good yet. We're working on making it better.
 | Explaining code | Changes across several files: not properly tested yet |
 | Small fixes in one file. It gets these wrong often, so read every change | macOS: setup stops with a message |
 | Running with no internet once setup has downloaded the models | Graphics cards under 16 GB, or none: setup picks a smaller model, not properly tested yet |
-| Reading and editing files in its own window | Charts and statistics from your data |
+| Reading and editing files in its own window | Charts in its own window: it answers there in words, and draws only in the terminal |
+| Statistics and charts from your data files (CSV, TSV, Parquet, JMP tables), tested mostly on made-up data | |
 
 It is slower and less capable than cloud assistants.
 
