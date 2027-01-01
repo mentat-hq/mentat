@@ -12,6 +12,7 @@ export interface Counts { rows?: number; of?: number; cards?: Readonly<Record<st
 /** From and to, both belong to it. Empty: it is open there. */
 export type Ends = readonly [from: string, to: string];
 
+const isEnds = (r: unknown): r is Ends => Array.isArray(r) && r.length === 2 && r.every((d) => typeof d === "string");
 const isOne = (w: unknown): w is One => Array.isArray(w) && w.length === 3 && typeof w[0] === "string" && typeof w[1] === "string";
 const on = (where: Where, name: string): One[] => where.filter(isOne).filter((w) => w[0] === name);
 const text = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v));
@@ -36,22 +37,46 @@ export function kept(where: Where, name: string, values: readonly string[]): str
   }
   return values.filter((v) => mine.every(([, op, x]) => { const xs = Array.isArray(x) ? x.map(text) : [text(x)], one = xs[0] ?? ""; return op === "!=" ? v !== one : op === "<" ? v < one : op === "<=" ? v <= one : op === ">" ? v > one : op === ">=" ? v >= one : xs.includes(v); }));
 }
-export function endsOf(where: Where, name: string): Ends | null {
-  const mine = on(where, name), at = (ops: string): string => { const w = mine.find(([, op]) => ops.split(" ").includes(op)); return w ? text(Array.isArray(w[2]) ? w[2][0] : w[2]) : ""; };
-  return mine.length ? [at(">= > = in"), at("<= < = in")] : null;
+/** From and to over all of it. `high`: the column's newest date, from which "last n days" counts back. */
+export function endsOf(where: Where, name: string, high = ""): Ends | null {
+  const mine = on(where, name), several = spansOf(where, name), last = lastOf(where, name);
+  if (several) return [several[0]?.[0] ?? "", several.at(-1)?.[1] ?? ""];
+  if (last) return [Number.isNaN(at(high)) ? "" : dayOf(at(high) - (last - 1) * DAY), ""];
+  const end = (ops: string): string => { const w = mine.find(([, op]) => ops.split(" ").includes(op)); return w ? text(Array.isArray(w[2]) ? w[2][0] : w[2]) : ""; };
+  return mine.length ? [end(">= > = in"), end("<= < = in")] : null;
 }
-
-const DAY = 86400e3, at = (day: string): number => Date.parse(day.slice(0, 10));
+const DAY = 86400e3, at = (day: string): number => Date.parse(day.slice(0, 10)), dayOf = (t: number): string => new Date(t).toISOString().slice(0, 10);
+/** Several stretches of dates, each with its last day. */
+const spansOf = (where: Where, name: string): readonly Ends[] | null => { const [one, more] = on(where, name); return one?.[1] === "within" && !more && Array.isArray(one[2]) ? one[2].filter(isEnds) : null; };
+/** The n of "last n days". */
+export const lastOf = (where: Where, name: string): number => { const [one, more] = on(where, name); return one?.[1] === "last" && !more ? Number(one[2]) : 0; };
+export const stretches = (where: Where, name: string, high = ""): readonly Ends[] => { const ends = endsOf(where, name, high); return spansOf(where, name) ?? (ends ? [ends] : []); };
+/** A bar more, or out again if it's in. Stretches that touch become one; one from the file's first day to its last is no filter. */
+export function toggled(name: string, had: readonly Ends[], [from, to]: Ends, low: string, high: string): One[] {
+  const first = at(low), newest = at(high), a = at(from), b = at(to), bar: [number, number] = [a, b], all = had.map(([f, t]): [number, number] => [f ? at(f) : first, t ? at(t) : newest]);
+  const cut = all.some(([f, t]) => f <= Math.max(a, first) && t >= Math.min(b, newest)), now: [number, number][] = [];
+  for (const [f, t] of cut ? all.flatMap(([f, t]): [number, number][] => [[f, Math.min(t, a - DAY)], [Math.max(f, b + DAY), t]]) : [...all, bar].sort((m, n) => m[0] - n[0])) {
+    const on = now.at(-1);
+    if (f > t) continue;
+    if (on && f <= on[1] + DAY) on[1] = Math.max(on[1], t); else now.push([f, t]);
+  }
+  const [one] = now;
+  return !one ? [] : now.length > 1 ? [[name, "within", now.map(([f, t]) => [dayOf(f), dayOf(t)])]] : ofEnds(name, [one[0] <= first ? "" : dayOf(one[0]), one[1] >= newest ? "" : dayOf(one[1])], false);
+}
 /** "Sep 7 to Sep 13", with the year where it isn't the newest one's. */
 export function days([from, to]: Ends, year = ""): string {
   const one = (d: string): string => (Number.isNaN(at(d)) ? d : when(at(d), DAY, d.slice(0, 4) === year ? at(d) : undefined));
   return from === to ? one(from) : !from ? `up to ${one(to)}` : !to ? `from ${one(from)}` : `${one(from)} to ${one(to)}`;
 }
 export const figure = (v: string): string => { const n = Number(v); return Number.isFinite(n) && Math.abs(n) < 1e15 ? n.toLocaleString("en", { maximumSignificantDigits: 15 }).replace("-", "\u2212") : v; };
+const lastSaid = (n: number): string => `last ${n.toLocaleString("en")} day${n === 1 ? "" : "s"}`;
 /** The filter on a column in words, as its chip says it. */
 export function told(where: Where, c: Column | undefined, name: string): string {
   const mine = on(where, name), ends = endsOf(where, name);
   if (!ends) return name;
+  const several = spansOf(where, name), last = lastOf(where, name), year = c?.high.slice(0, 4);
+  if (last) return `${name} ${lastSaid(last)}`;
+  if (several) return several.length > 2 ? `${name}: ${several.length} date ranges` : `${name} ${several.map((one) => days(one, year)).join(", ")}`;
   const plain = mine.every(([, op]) => op === ">=" || op === "<="), names = mine.every(([, op]) => op === "in" || op === "=") ? kept(where, name, []) ?? [] : null;
   if (names) return names.length > 3 ? `${name}: ${names.length.toLocaleString("en")} values` : `${name} ${names.map((v) => v || "(empty)").join(", ")}`;
   if (!plain) return mine.map(([, op, v]) => `${name} ${op} ${Array.isArray(v) ? v.map(text).join(", ") : text(v)}`).join(", ");

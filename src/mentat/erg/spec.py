@@ -39,6 +39,7 @@ NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), 
 MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "control": ("group", "per", "within", "fixed", "phase")}
 WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "dates": ("step", "measurement", "neither"), "within": ("range", "sd")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
+HAND = ("within", "last")  # of dates, and only by hand in the Chart Builder: in one of several [from, to], and the last n days of the file
 LISTED = 150
 KEPT = 6  # values of a filter in a sentence
 Columns = dict[str, Column]
@@ -171,6 +172,10 @@ def _where(where: object, columns: Columns) -> str:
     for col, op, v in where:
         if not isinstance(col, str) or col not in columns:
             return f'"where": there is no column {json.dumps(col)}.{_near(col, list(columns))}'
+        if op in HAND and columns[col].kind == "time":
+            if not _by_hand(op, v, columns[col]):
+                return f'"where": {json.dumps([col, op, v])} doesn\'t work.'
+            continue
         values = v if isinstance(v, list) else [v]
         if op not in OPS or (op == "in") != isinstance(v, list) or not values or any(x is None or isinstance(x, (list, dict)) for x in values):
             return f'"where": {json.dumps([col, op, v])} doesn\'t work. op is one of {", ".join(OPS)}; "in" takes a list, the others one value.'
@@ -189,6 +194,13 @@ def _where(where: object, columns: Columns) -> str:
         if c.values is not None and not _left(where, col, columns) and not _empties(where, col, c):
             return f'"where": no row is left, every filter has to hold at once. For several values of {col} use "in".'
     return ""
+
+
+def _by_hand(op: str, v: object, c: Column) -> bool:
+    day = lambda x: isinstance(x, str) and len(x) == 10 and _time(x) is not None
+    if op == "last":
+        return type(v) is int and 1 <= v <= 36_525 and day(str(c.high)[:10])
+    return isinstance(v, list) and 1 <= len(v) <= 500 and all(isinstance(r, list) and len(r) == 2 and all(map(day, r)) and r[0] <= r[1] for r in v)
 
 
 def _number(x: object) -> Decimal | None:
@@ -243,7 +255,8 @@ def told(where: list) -> str:
     """The rows to keep, in words for a person. One line, however long a name or a list is."""
     short = lambda x: " ".join(_text(x).split())[:60] or "empty"
     value = lambda v: " or ".join(map(short, v[:KEPT])) + (f" or {len(v) - KEPT:,} more" if len(v) > KEPT else "")
-    return " and ".join(f"{short(c)} {'=' if op == 'in' else op} {value(v if op == 'in' else [v])}" for c, op, v in where)
+    spans = lambda op, v: f"last {v:,} day{'s' * (v != 1)}" if op == "last" else f"{len(v):,} date ranges" if len(v) > KEPT else " or ".join(f"{a} to {b}" if a != b else a for a, b in v)
+    return " and ".join(f"{short(c)} {spans(op, v)}" if op in HAND else f"{short(c)} {'=' if op == 'in' else op} {value(v if op == 'in' else [v])}" for c, op, v in where)
 
 
 def rows(where: list | None, columns: Columns) -> str:
@@ -252,6 +265,13 @@ def rows(where: list | None, columns: Columns) -> str:
     for col, op, v in where or []:
         c, values = columns[col], v if op == "in" else [v]
         name = duck.name(col)
+        if op in HAND:
+            if c.kind != "time" or not _by_hand(op, v, c):
+                raise duck.DataError("the filter hasn't been checked")
+            day = f"CAST({name} AS DATE)"
+            spans = " OR ".join(f"{day} BETWEEN DATE '{a}' AND DATE '{b}'" for a, b in v) if op == "within" else ""
+            said.append(f"({spans})" if spans else f"{day} > DATE '{str(c.high)[:10]}' - {v}")
+            continue
         if c.kind == "number":
             if any(_number(x) is None for x in values):
                 raise duck.DataError("the filter hasn't been checked")

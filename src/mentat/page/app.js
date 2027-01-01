@@ -4390,6 +4390,7 @@
   });
 
   // src/app/filtering.ts
+  var isEnds = (r) => Array.isArray(r) && r.length === 2 && r.every((d) => typeof d === "string");
   var isOne = (w) => Array.isArray(w) && w.length === 3 && typeof w[0] === "string" && typeof w[1] === "string";
   var on = (where2, name) => where2.filter(isOne).filter((w) => w[0] === name);
   var text2 = (v) => typeof v === "string" ? v : JSON.stringify(v);
@@ -4415,15 +4416,43 @@
       return op === "!=" ? v !== one2 : op === "<" ? v < one2 : op === "<=" ? v <= one2 : op === ">" ? v > one2 : op === ">=" ? v >= one2 : xs.includes(v);
     }));
   }
-  function endsOf(where2, name) {
-    const mine = on(where2, name), at5 = (ops) => {
+  function endsOf(where2, name, high5 = "") {
+    const mine = on(where2, name), several = spansOf(where2, name), last2 = lastOf(where2, name);
+    if (several) return [several[0]?.[0] ?? "", several.at(-1)?.[1] ?? ""];
+    if (last2) return [Number.isNaN(at(high5)) ? "" : dayOf(at(high5) - (last2 - 1) * DAY2), ""];
+    const end2 = (ops) => {
       const w = mine.find(([, op]) => ops.split(" ").includes(op));
       return w ? text2(Array.isArray(w[2]) ? w[2][0] : w[2]) : "";
     };
-    return mine.length ? [at5(">= > = in"), at5("<= < = in")] : null;
+    return mine.length ? [end2(">= > = in"), end2("<= < = in")] : null;
   }
   var DAY2 = 864e5;
   var at = (day3) => Date.parse(day3.slice(0, 10));
+  var dayOf = (t) => new Date(t).toISOString().slice(0, 10);
+  var spansOf = (where2, name) => {
+    const [one2, more2] = on(where2, name);
+    return one2?.[1] === "within" && !more2 && Array.isArray(one2[2]) ? one2[2].filter(isEnds) : null;
+  };
+  var lastOf = (where2, name) => {
+    const [one2, more2] = on(where2, name);
+    return one2?.[1] === "last" && !more2 ? Number(one2[2]) : 0;
+  };
+  var stretches = (where2, name, high5 = "") => {
+    const ends2 = endsOf(where2, name, high5);
+    return spansOf(where2, name) ?? (ends2 ? [ends2] : []);
+  };
+  function toggled(name, had, [from4, to], low, high5) {
+    const first5 = at(low), newest = at(high5), a = at(from4), b = at(to), bar = [a, b], all2 = had.map(([f, t]) => [f ? at(f) : first5, t ? at(t) : newest]);
+    const cut3 = all2.some(([f, t]) => f <= Math.max(a, first5) && t >= Math.min(b, newest)), now4 = [];
+    for (const [f, t] of cut3 ? all2.flatMap(([f2, t2]) => [[f2, Math.min(t2, a - DAY2)], [Math.max(f2, b + DAY2), t2]]) : [...all2, bar].sort((m, n2) => m[0] - n2[0])) {
+      const on2 = now4.at(-1);
+      if (f > t) continue;
+      if (on2 && f <= on2[1] + DAY2) on2[1] = Math.max(on2[1], t);
+      else now4.push([f, t]);
+    }
+    const [one2] = now4;
+    return !one2 ? [] : now4.length > 1 ? [[name, "within", now4.map(([f, t]) => [dayOf(f), dayOf(t)])]] : ofEnds(name, [one2[0] <= first5 ? "" : dayOf(one2[0]), one2[1] >= newest ? "" : dayOf(one2[1])], false);
+  }
   function days([from4, to], year = "") {
     const one2 = (d) => Number.isNaN(at(d)) ? d : when(at(d), DAY2, d.slice(0, 4) === year ? at(d) : void 0);
     return from4 === to ? one2(from4) : !from4 ? `up to ${one2(to)}` : !to ? `from ${one2(from4)}` : `${one2(from4)} to ${one2(to)}`;
@@ -4432,9 +4461,13 @@
     const n2 = Number(v);
     return Number.isFinite(n2) && Math.abs(n2) < 1e15 ? n2.toLocaleString("en", { maximumSignificantDigits: 15 }).replace("-", "−") : v;
   };
+  var lastSaid = (n2) => `last ${n2.toLocaleString("en")} day${n2 === 1 ? "" : "s"}`;
   function told(where2, c, name) {
     const mine = on(where2, name), ends2 = endsOf(where2, name);
     if (!ends2) return name;
+    const several = spansOf(where2, name), last2 = lastOf(where2, name), year = c?.high.slice(0, 4);
+    if (last2) return `${name} ${lastSaid(last2)}`;
+    if (several) return several.length > 2 ? `${name}: ${several.length} date ranges` : `${name} ${several.map((one2) => days(one2, year)).join(", ")}`;
     const plain2 = mine.every(([, op]) => op === ">=" || op === "<="), names4 = mine.every(([, op]) => op === "in" || op === "=") ? kept(where2, name, []) ?? [] : null;
     if (names4) return names4.length > 3 ? `${name}: ${names4.length.toLocaleString("en")} values` : `${name} ${names4.map((v) => v || "(empty)").join(", ")}`;
     if (!plain2) return mine.map(([, op, v]) => `${name} ${op} ${Array.isArray(v) ? v.map(text2).join(", ") : text2(v)}`).join(", ");
@@ -4553,15 +4586,16 @@
   var _tmpl$10 = /* @__PURE__ */ template(`<input type=text autocomplete=off>`);
   var _tmpl$11 = /* @__PURE__ */ template(`<span>to`);
   var _tmpl$12 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$13 = /* @__PURE__ */ template(`<div class=cb-card><header><button type=button class=cb-name><b></b><em></em></button><button type=button class=cb-mini data-tip="Remove filter"></button></header><div class=cb-body>`);
-  var _tmpl$14 = /* @__PURE__ */ template(`<button type=button class=cb-mini>`);
-  var _tmpl$15 = /* @__PURE__ */ template(`<span class=cb-units role=group aria-label="Bars by">`);
-  var _tmpl$16 = /* @__PURE__ */ template(`<button type=button class=cb-mini data-tip="One back"aria-label="One back">`);
-  var _tmpl$17 = /* @__PURE__ */ template(`<button type=button class=cb-mini data-tip="One further"aria-label="One further">`);
-  var _tmpl$18 = /* @__PURE__ */ template(`<button type=button>`);
-  var _tmpl$19 = /* @__PURE__ */ template(`<section class=cb-filters aria-label=Filters><header><b>Filters</b><span role=status></span><button type=button class=cb-mini data-tip="Clear all filters"aria-label="Clear all filters"></button></header><button type=button class=cb-fplace><b>filter</b><span></span></button><div class=cb-cards>`);
-  var _tmpl$20 = /* @__PURE__ */ template(`<span class="cb-chip cb-fchip"><button type=button class=cb-open data-tip="Show filter"><span></span></button><button type=button class=cb-off data-tip="Remove filter">`);
-  var _tmpl$21 = /* @__PURE__ */ template(`<div class=cb-fchips>`);
+  var _tmpl$13 = /* @__PURE__ */ template(`<label>last <input type=text inputmode=numeric autocomplete=off> days`);
+  var _tmpl$14 = /* @__PURE__ */ template(`<div class=cb-card><header><button type=button class=cb-name><b></b><em></em></button><button type=button class=cb-mini data-tip="Remove filter"></button></header><div class=cb-body>`);
+  var _tmpl$15 = /* @__PURE__ */ template(`<button type=button class=cb-mini>`);
+  var _tmpl$16 = /* @__PURE__ */ template(`<span class=cb-units role=group aria-label="Bars by">`);
+  var _tmpl$17 = /* @__PURE__ */ template(`<button type=button class=cb-mini data-tip="One back"aria-label="One back">`);
+  var _tmpl$18 = /* @__PURE__ */ template(`<button type=button class=cb-mini data-tip="One further"aria-label="One further">`);
+  var _tmpl$19 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$20 = /* @__PURE__ */ template(`<section class=cb-filters aria-label=Filters><header><b>Filters</b><span role=status></span><button type=button class=cb-mini data-tip="Clear all filters"aria-label="Clear all filters"></button></header><button type=button class=cb-fplace><b>filter</b><span></span></button><div class=cb-cards>`);
+  var _tmpl$21 = /* @__PURE__ */ template(`<span class="cb-chip cb-fchip"><button type=button class=cb-open data-tip="Show filter"><span></span></button><button type=button class=cb-off data-tip="Remove filter">`);
+  var _tmpl$222 = /* @__PURE__ */ template(`<div class=cb-fchips>`);
   var TYPED = 180;
   var UNIT = {
     day: "D",
@@ -4728,7 +4762,7 @@
     function stepped(name, by) {
       const k = untrack(counts).cards?.[name];
       if (k && "starts" in k) {
-        const ends2 = endsOf(untrack(o.where), name), [a, b] = spots(k, ends2), n2 = k.starts.length, i = ends2 ? (by > 0 ? Math.ceil(b * n2 - 1e-6) - 1 : Math.floor(a * n2 + 1e-6)) + by : by > 0 ? 0 : n2 - 1, from4 = k.starts[i], to = k.ends[i];
+        const ends2 = endsOf(untrack(o.where), name, k.high), [a, b] = spots(k, ends2), n2 = k.starts.length, i = ends2 ? (by > 0 ? Math.ceil(b * n2 - 1e-6) - 1 : Math.floor(a * n2 + 1e-6)) + by : by > 0 ? 0 : n2 - 1, from4 = k.starts[i], to = k.ends[i];
         if (from4 && to) set2(name, ofEnds(name, [from4, to], false));
       } else if (isWords(k)) {
         const all2 = k.values.map(([v2]) => v2), had = kept(untrack(o.where), name, all2) ?? [], last2 = (by > 0 ? had.at(-1) : had[0]) ?? "", v = had.length ? all2[all2.indexOf(last2) + by] : all2.at(by > 0 ? 0 : -1);
@@ -4865,8 +4899,12 @@
         return c && !isWords(c) ? c : void 0;
       }), ends2 = createMemo2(() => {
         const h = held4();
-        return h?.name === name ? h.ends : endsOf(o.where(), name);
+        return h?.name === name ? h.ends : endsOf(o.where(), name, k()?.high);
       });
+      const stands = () => endsOf(untrack(o.where), name, untrack(k)?.high) ?? ["", ""], parts = createMemo2(() => {
+        const h = held4();
+        return h?.name === name ? [h.ends] : stretches(o.where(), name, k()?.high);
+      }), last2 = () => held4()?.name === name ? 0 : lastOf(o.where(), name);
       const at5 = createMemo2(() => {
         const c = k();
         return c ? spots(c, ends2()) : [0, 1];
@@ -4893,7 +4931,7 @@
         e.preventDefault();
         e.currentTarget.focus();
         e.currentTarget.setPointerCapture(e.pointerId);
-        const ends3 = endsOf(untrack(o.where), name) ?? ["", ""];
+        const ends3 = stands();
         start2 = untrack(o.where);
         setHeld({
           name,
@@ -4916,7 +4954,7 @@
         look2(put2(untrack(o.where), name, ofEnds(name, now4, number)));
       };
       const key4 = (e, end2) => {
-        const by = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0, c = untrack(k), was = endsOf(untrack(o.where), name) ?? ["", ""];
+        const by = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0, c = untrack(k), was = stands();
         if (c && (e.key === "Home" || e.key === "End")) {
           e.preventDefault();
           if (e.key === "End" === Boolean(end2)) {
@@ -4935,7 +4973,7 @@
         }
       };
       const enter2 = (e, end2) => {
-        const c = untrack(k), was = endsOf(untrack(o.where), name) ?? ["", ""], v = c && e.value !== untrack(() => shownAt(end2)) ? typed(c, e.value, end2) : was[end2];
+        const c = untrack(k), was = stands(), v = c && e.value !== untrack(() => shownAt(end2)) ? typed(c, e.value, end2) : was[end2];
         if (v !== void 0 && v !== was[end2]) {
           const now4 = end2 ? [was[0], v] : [v, was[1]];
           set2(name, ofEnds(name, inOrder2(now4, number) ? now4 : [v, v], number));
@@ -4943,11 +4981,23 @@
         }
         e.value = untrack(() => shownAt(end2));
       };
-      const only = (i) => {
-        const c = untrack(times2), from4 = c?.starts[i], to = c?.ends[i], was = endsOf(untrack(o.where), name);
-        if (!from4 || !to) return;
-        set2(name, was?.[0] === from4 && was[1] === to ? [] : ofEnds(name, [from4, to], false));
+      const only = (i, add2) => {
+        const c = untrack(times2), from4 = c?.starts[i], to = c?.ends[i], had = stretches(untrack(o.where), name, c?.high), [was] = had;
+        if (!c || !from4 || !to) return;
+        set2(name, add2 ? toggled(name, had, [from4, to], c.low, c.high) : had.length === 1 && was?.[0] === from4 && was[1] === to ? [] : ofEnds(name, [from4, to], false));
         flush();
+      };
+      const back2 = (e) => {
+        const n2 = Number(e.value.trim() || 0), was = untrack(last2);
+        if (Number.isInteger(n2) && n2 >= 0 && n2 <= 36525 && n2 !== was) {
+          set2(name, n2 ? [[
+            name,
+            "last",
+            n2
+          ]] : []);
+          flush();
+        }
+        e.value = String(untrack(last2) || "");
       };
       return [(() => {
         var _el$11 = _tmpl$6();
@@ -4968,6 +5018,8 @@
           keyed: false,
           children: (n2, i) => {
             const out = () => {
+              const d = times2();
+              if (d) return parts().length > 0 && !parts().some(([f, t]) => (!t || (d.starts[i] ?? "") <= t) && (!f || (d.ends[i] ?? "") >= f.slice(0, 10)));
               const all2 = k()?.counts.length ?? 1;
               return (i + 1) / all2 <= at5()[0] + 1e-6 || i / all2 >= at5()[1] - 1e-6;
             }, day3 = () => {
@@ -4976,7 +5028,7 @@
             };
             var _el$14 = _tmpl$8();
             var _el$15 = _el$14.firstChild;
-            _el$14.addEventListener("click", () => only(i));
+            _el$14.addEventListener("click", (e) => only(i, e.ctrlKey || e.metaKey));
             setAttribute(_el$14, "aria-hidden", number ? "true" : void 0);
             effect2(() => {
               return {
@@ -5057,18 +5109,33 @@
                 });
                 return _el$19;
               })()
-            ] : (() => {
+            ] : [(() => {
               var _el$20 = _tmpl$12();
               insert(_el$20, (() => {
                 var _c$3 = memo(() => {
-                  return !!k();
+                  return !k();
                 });
                 return () => {
-                  return _c$3() ? `${says4(0)} to ${says4(1)}` : "";
+                  return _c$3() ? "" : memo(() => {
+                    return parts().length > 1;
+                  })() ? `${parts().length} date ranges` : `${says4(0)} to ${says4(1)}`;
                 };
               })());
               return _el$20;
-            })();
+            })(), (() => {
+              var _el$21 = _tmpl$13();
+              var _el$22 = _el$21.firstChild;
+              var _el$23 = _el$22.nextSibling;
+              _el$23.addEventListener("blur", (e) => back2(e.currentTarget));
+              _el$23.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") back2(e.currentTarget);
+              });
+              setAttribute(_el$23, "aria-label", `${name}, last days`);
+              effect2(() => last2() || "", (_v$) => {
+                _el$23.value = _v$ ?? "";
+              });
+              return _el$21;
+            })()];
           };
         })());
         return _el$13;
@@ -5079,24 +5146,24 @@
         const c = counts().cards?.[name];
         return c && "starts" in c ? c : void 0;
       };
-      var _el$21 = _tmpl$13();
-      var _el$22 = _el$21.firstChild;
-      var _el$23 = _el$22.firstChild;
-      var _el$24 = _el$23.firstChild;
-      var _el$25 = _el$24.nextSibling;
-      var _el$26 = _el$23.nextSibling;
-      var _el$27 = _el$22.nextSibling;
-      setAttribute(_el$21, "data-card", name);
-      _el$23.addEventListener("click", () => {
+      var _el$24 = _tmpl$14();
+      var _el$25 = _el$24.firstChild;
+      var _el$26 = _el$25.firstChild;
+      var _el$27 = _el$26.firstChild;
+      var _el$28 = _el$27.nextSibling;
+      var _el$29 = _el$26.nextSibling;
+      var _el$30 = _el$25.nextSibling;
+      setAttribute(_el$24, "data-card", name);
+      _el$26.addEventListener("click", () => {
         if (untrack(() => shut2(name))) {
           setFolded((x) => x.filter((n2) => n2 !== name));
           setNewest(name);
         } else setFolded((x) => [...x, name]);
         flush();
       });
-      insert(_el$23, createComponent(FileIcon, { name: kind }), _el$24);
-      insert(_el$24, name);
-      insert(_el$25, (() => {
+      insert(_el$26, createComponent(FileIcon, { name: kind }), _el$27);
+      insert(_el$27, name);
+      insert(_el$28, (() => {
         var _c$4 = memo(() => {
           return !!shut2(name);
         });
@@ -5106,7 +5173,7 @@
           })() ? told(o.where(), col(name), name).slice(name.length).replace(/^[: ]+/, "") : "all" : "";
         };
       })());
-      insert(_el$22, (() => {
+      insert(_el$25, (() => {
         var _c$5 = memo(() => {
           return !shut2(name);
         });
@@ -5117,15 +5184,15 @@
                 return kind === "words" && !many(name);
               },
               get children() {
-                var _el$28 = _tmpl$14();
-                _el$28.addEventListener("click", () => {
+                var _el$31 = _tmpl$15();
+                _el$31.addEventListener("click", () => {
                   const was = untrack(seeking).includes(name);
                   forget3(name);
                   setSeeking((x) => was ? x.filter((n2) => n2 !== name) : [...x, name]);
                   flush();
                   if (!was) card2(name)?.querySelector("input")?.focus();
                 });
-                insert(_el$28, createComponent(FileIcon, { get name() {
+                insert(_el$31, createComponent(FileIcon, { get name() {
                   return seeking().includes(name) ? "list" : "find";
                 } }));
                 effect2(() => {
@@ -5134,10 +5201,10 @@
                     t: seeking().includes(name) ? "Pick instead" : "Search instead"
                   };
                 }, ({ e, t }, _p$) => {
-                  e !== _p$?.e && setAttribute(_el$28, "data-tip", e);
-                  t !== _p$?.t && setAttribute(_el$28, "aria-label", t);
+                  e !== _p$?.e && setAttribute(_el$31, "data-tip", e);
+                  t !== _p$?.t && setAttribute(_el$31, "aria-label", t);
                 });
-                return _el$28;
+                return _el$31;
               }
             }),
             createComponent(Show, {
@@ -5145,32 +5212,32 @@
                 return (times2()?.units.length ?? 0) > 1;
               },
               get children() {
-                var _el$29 = _tmpl$15();
-                insert(_el$29, createComponent(For, {
+                var _el$32 = _tmpl$16();
+                insert(_el$32, createComponent(For, {
                   get each() {
                     return times2()?.units ?? [];
                   },
                   children: (u) => (() => {
-                    var _el$32 = _tmpl$18();
-                    _el$32.addEventListener("click", () => {
+                    var _el$35 = _tmpl$19();
+                    _el$35.addEventListener("click", () => {
                       setUnits((x) => ({
                         ...x,
                         [name]: u
                       }));
                       flush();
                     });
-                    setAttribute(_el$32, "data-tip", `By ${u}`);
-                    setAttribute(_el$32, "aria-label", `By ${u}`);
-                    insert(_el$32, () => {
+                    setAttribute(_el$35, "data-tip", `By ${u}`);
+                    setAttribute(_el$35, "aria-label", `By ${u}`);
+                    insert(_el$35, () => {
                       return UNIT[u];
                     });
                     effect2(() => times2()?.unit === u ? "true" : "false", (_v$, _$p) => {
-                      _v$ !== _$p && setAttribute(_el$32, "aria-pressed", _v$);
+                      _v$ !== _$p && setAttribute(_el$35, "aria-pressed", _v$);
                     });
-                    return _el$32;
+                    return _el$35;
                   })()
                 }));
-                return _el$29;
+                return _el$32;
               }
             }),
             createComponent(Show, {
@@ -5179,25 +5246,25 @@
               },
               get children() {
                 return [(() => {
-                  var _el$30 = _tmpl$16();
-                  _el$30.addEventListener("click", () => stepped(name, -1));
-                  insert(_el$30, createComponent(FileIcon, { name: "prev" }));
-                  return _el$30;
+                  var _el$33 = _tmpl$17();
+                  _el$33.addEventListener("click", () => stepped(name, -1));
+                  insert(_el$33, createComponent(FileIcon, { name: "prev" }));
+                  return _el$33;
                 })(), (() => {
-                  var _el$31 = _tmpl$17();
-                  _el$31.addEventListener("click", () => stepped(name, 1));
-                  insert(_el$31, createComponent(FileIcon, { name: "next" }));
-                  return _el$31;
+                  var _el$34 = _tmpl$18();
+                  _el$34.addEventListener("click", () => stepped(name, 1));
+                  insert(_el$34, createComponent(FileIcon, { name: "next" }));
+                  return _el$34;
                 })()];
               }
             })
           ] : void 0;
         };
-      })(), _el$26);
-      _el$26.addEventListener("click", () => drop3(name));
-      setAttribute(_el$26, "aria-label", `Remove the filter on ${name}`);
-      insert(_el$26, createComponent(FileIcon, { name: "close" }));
-      insert(_el$27, kind === "words" ? createComponent(Choice, { name }) : createComponent(Range, { name }));
+      })(), _el$29);
+      _el$29.addEventListener("click", () => drop3(name));
+      setAttribute(_el$29, "aria-label", `Remove the filter on ${name}`);
+      insert(_el$29, createComponent(FileIcon, { name: "close" }));
+      insert(_el$30, kind === "words" ? createComponent(Choice, { name }) : createComponent(Range, { name }));
       effect2(() => {
         return {
           e: !!on2(name),
@@ -5205,11 +5272,11 @@
           a: shut2(name) ? "false" : "true"
         };
       }, ({ e, t, a }, _p$) => {
-        e !== _p$?.e && _el$21.classList.toggle("on", e);
-        t !== _p$?.t && _el$21.classList.toggle("shut", t);
-        a !== _p$?.a && setAttribute(_el$23, "aria-expanded", a);
+        e !== _p$?.e && _el$24.classList.toggle("on", e);
+        t !== _p$?.t && _el$24.classList.toggle("shut", t);
+        a !== _p$?.a && setAttribute(_el$26, "aria-expanded", a);
       });
-      return _el$21;
+      return _el$24;
     };
     const Side = () => {
       onSettled(() => {
@@ -5221,17 +5288,17 @@
           watch2.disconnect();
         };
       });
-      var _el$33 = _tmpl$19();
-      var _el$34 = _el$33.firstChild;
-      var _el$35 = _el$34.firstChild;
-      var _el$36 = _el$35.nextSibling;
-      var _el$37 = _el$36.nextSibling;
-      var _el$38 = _el$34.nextSibling;
-      var _el$39 = _el$38.firstChild;
+      var _el$36 = _tmpl$20();
+      var _el$37 = _el$36.firstChild;
+      var _el$38 = _el$37.firstChild;
+      var _el$39 = _el$38.nextSibling;
       var _el$40 = _el$39.nextSibling;
-      var _el$41 = _el$38.nextSibling;
-      insert(_el$34, createComponent(FileIcon, { name: "funnel" }), _el$35);
-      insert(_el$36, (() => {
+      var _el$41 = _el$37.nextSibling;
+      var _el$42 = _el$41.firstChild;
+      var _el$43 = _el$42.nextSibling;
+      var _el$44 = _el$41.nextSibling;
+      insert(_el$37, createComponent(FileIcon, { name: "funnel" }), _el$38);
+      insert(_el$39, (() => {
         var _c$6 = memo(() => {
           return !!(filtered(o.where()).length && counts().of !== void 0);
         });
@@ -5239,15 +5306,15 @@
           return _c$6() ? `${(counts().rows ?? 0).toLocaleString("en")} of ${(counts().of ?? 0).toLocaleString("en")} rows` : "";
         };
       })());
-      _el$37.addEventListener("click", clear);
-      insert(_el$37, createComponent(FileIcon, { name: "close" }));
-      addEvent(_el$38, "click", o.aim);
+      _el$40.addEventListener("click", clear);
+      insert(_el$40, createComponent(FileIcon, { name: "close" }));
+      addEvent(_el$41, "click", o.aim);
       ref(() => {
         return (el) => {
           spot = el;
         };
-      }, _el$38);
-      insert(_el$40, (() => {
+      }, _el$41);
+      insert(_el$43, (() => {
         var _c$7 = memo(() => {
           return !!o.hot();
         });
@@ -5259,8 +5326,8 @@
         return (el) => {
           box6 = el;
         };
-      }, _el$41);
-      insert(_el$41, createComponent(For, {
+      }, _el$44);
+      insert(_el$44, createComponent(For, {
         get each() {
           return known3();
         },
@@ -5273,11 +5340,11 @@
           a: !!Boolean(o.hot())
         };
       }, ({ e, t, a }, _p$) => {
-        e !== _p$?.e && _el$37.classList.toggle("gone", e);
-        t !== _p$?.t && _el$38.classList.toggle("aim", t);
-        a !== _p$?.a && _el$38.classList.toggle("hot", a);
+        e !== _p$?.e && _el$40.classList.toggle("gone", e);
+        t !== _p$?.t && _el$41.classList.toggle("aim", t);
+        a !== _p$?.a && _el$41.classList.toggle("hot", a);
       });
-      return _el$33;
+      return _el$36;
     };
     const Chips = () => {
       const [few, setFew] = createSignal2(false), all2 = createMemo2(() => filtered(o.where()));
@@ -5297,35 +5364,35 @@
         return () => watch2.disconnect();
       });
       const Chip = (c) => (() => {
-        var _el$42 = _tmpl$20();
-        var _el$43 = _el$42.firstChild;
-        var _el$44 = _el$43.firstChild;
-        var _el$45 = _el$43.nextSibling;
-        addEvent(_el$43, "click", c.open);
-        insert(_el$43, createComponent(FileIcon, { name: "funnel" }), _el$44);
-        insert(_el$44, () => {
+        var _el$45 = _tmpl$21();
+        var _el$46 = _el$45.firstChild;
+        var _el$47 = _el$46.firstChild;
+        var _el$48 = _el$46.nextSibling;
+        addEvent(_el$46, "click", c.open);
+        insert(_el$46, createComponent(FileIcon, { name: "funnel" }), _el$47);
+        insert(_el$47, () => {
           return c.says;
         });
-        addEvent(_el$45, "click", c.off);
-        insert(_el$45, createComponent(FileIcon, { name: "close" }));
+        addEvent(_el$48, "click", c.off);
+        insert(_el$48, createComponent(FileIcon, { name: "close" }));
         effect2(() => {
           return {
             e: `Show filter ${c.says}`,
             t: `Remove filter ${c.says}`
           };
         }, ({ e, t }, _p$) => {
-          e !== _p$?.e && setAttribute(_el$43, "aria-label", e);
-          t !== _p$?.t && setAttribute(_el$45, "aria-label", t);
+          e !== _p$?.e && setAttribute(_el$46, "aria-label", e);
+          t !== _p$?.t && setAttribute(_el$48, "aria-label", t);
         });
-        return _el$42;
+        return _el$45;
       })();
-      var _el$46 = _tmpl$21();
+      var _el$49 = _tmpl$222();
       ref(() => {
         return (el) => {
           row2 = el;
         };
-      }, _el$46);
-      insert(_el$46, (() => {
+      }, _el$49);
+      insert(_el$49, (() => {
         var _c$8 = memo(() => {
           return !few();
         });
@@ -5350,7 +5417,7 @@
           });
         };
       })());
-      return _el$46;
+      return _el$49;
     };
     return {
       open: open4,
@@ -9658,7 +9725,7 @@
     runOpen: () => runOpen
   });
   var _tmpl$60 = /* @__PURE__ */ template(`<button type=button role=checkbox>`);
-  var _tmpl$222 = /* @__PURE__ */ template(`<span class=fv-stats><!><!>`);
+  var _tmpl$223 = /* @__PURE__ */ template(`<span class=fv-stats><!><!>`);
   var _tmpl$316 = /* @__PURE__ */ template(`<span class=stat-add>+`);
   var _tmpl$412 = /* @__PURE__ */ template(`<span class=stat-del>−`);
   var _tmpl$510 = /* @__PURE__ */ template(`<div class=pc-rows>`);
@@ -9825,7 +9892,7 @@
     return _el$;
   })();
   var Stats = (p) => (() => {
-    var _el$2 = _tmpl$222();
+    var _el$2 = _tmpl$223();
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.nextSibling;
     insert(_el$2, (() => {
@@ -10208,7 +10275,7 @@
 
   // src/app/Files.tsx
   var _tmpl$61 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
-  var _tmpl$223 = /* @__PURE__ */ template(`<button type=button><!><!>`);
+  var _tmpl$224 = /* @__PURE__ */ template(`<button type=button><!><!>`);
   var _tmpl$317 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$413 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
   var _tmpl$511 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b>`);
@@ -10586,7 +10653,7 @@
     return _el$;
   })();
   var Button = (p) => (() => {
-    var _el$4 = _tmpl$223();
+    var _el$4 = _tmpl$224();
     var _el$5 = _el$4.firstChild;
     var _el$6 = _el$5.nextSibling;
     _el$4.addEventListener("click", () => p.press());
@@ -11113,7 +11180,7 @@
 
   // src/app/Tree.tsx
   var _tmpl$70 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
-  var _tmpl$224 = /* @__PURE__ */ template(`<div class=tree><label class=t-find><input type=text spellcheck=false autocomplete=off><!></label><div class=t-rows tabindex=-1><div role=tree><!><!></div><!><!>`);
+  var _tmpl$225 = /* @__PURE__ */ template(`<div class=tree><label class=t-find><input type=text spellcheck=false autocomplete=off><!></label><div class=t-rows tabindex=-1><div role=tree><!><!></div><!><!>`);
   var _tmpl$318 = /* @__PURE__ */ template(`<small data-tip="mentat's own copy">`);
   var _tmpl$414 = /* @__PURE__ */ template(`<p>`);
   var _tmpl$512 = /* @__PURE__ */ template(`<p>First 5,000 files only`);
@@ -11530,7 +11597,7 @@
       size2.observe(el);
       return () => size2.disconnect();
     });
-    var _el$5 = _tmpl$224();
+    var _el$5 = _tmpl$225();
     var _el$6 = _el$5.firstChild;
     var _el$7 = _el$6.firstChild;
     var _el$8 = _el$7.nextSibling;
@@ -11705,7 +11772,7 @@
 
   // src/app/Left.tsx
   var _tmpl$71 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
-  var _tmpl$225 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
+  var _tmpl$226 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
   var _tmpl$319 = /* @__PURE__ */ template(`<b class=state><!><!>`);
   var _tmpl$415 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
   var _tmpl$513 = /* @__PURE__ */ template(`<svg class=work role=img aria-label=Working viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6">`);
@@ -11832,7 +11899,7 @@
   };
   var Chat = (p) => {
     const off3 = () => got().busy && !p.c.on;
-    var _el$4 = _tmpl$225();
+    var _el$4 = _tmpl$226();
     var _el$5 = _el$4.firstChild;
     var _el$6 = _el$5.nextSibling;
     var _el$7 = _el$6.nextSibling;
@@ -12260,7 +12327,7 @@
     useVersions: () => useVersions
   });
   var _tmpl$80 = /* @__PURE__ */ template(`<mark>`);
-  var _tmpl$226 = /* @__PURE__ */ template(`<div class=nw-vers id=dlRows role=listbox aria-label="All versions">`);
+  var _tmpl$227 = /* @__PURE__ */ template(`<div class=nw-vers id=dlRows role=listbox aria-label="All versions">`);
   var _tmpl$320 = /* @__PURE__ */ template(`<div class=dl-none>Nothing found`);
   var _tmpl$416 = /* @__PURE__ */ template(`<div class=nw-ver role=option><em></em><em></em><span>`);
   var CODE = /(?<![^\s(])`([^`]+)`/;
@@ -12347,7 +12414,7 @@
         name: "Search all versions"
       }),
       (() => {
-        var _el$2 = _tmpl$226();
+        var _el$2 = _tmpl$227();
         insert(_el$2, createComponent(For, {
           get each() {
             return rows2.shown();
@@ -12422,7 +12489,7 @@
 
   // src/app/News.tsx
   var _tmpl$81 = /* @__PURE__ */ template(`<code>`);
-  var _tmpl$227 = /* @__PURE__ */ template(`<div class=nw-head><b></b><span class=nw-soft></span><button class="dl-ib nw-ib"data-tip=Close aria-label=Close>`);
+  var _tmpl$228 = /* @__PURE__ */ template(`<div class=nw-head><b></b><span class=nw-soft></span><button class="dl-ib nw-ib"data-tip=Close aria-label=Close>`);
   var _tmpl$321 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib"data-tip="Web page, for sharing"aria-label="Web page, for sharing">`);
   var _tmpl$417 = /* @__PURE__ */ template(`<button class="nw-go wide">Update`);
   var _tmpl$514 = /* @__PURE__ */ template(`<span class=nw-day> yet`);
@@ -12442,7 +12509,7 @@
   var _tmpl$192 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib">`);
   var _tmpl$202 = /* @__PURE__ */ template(`<div class=nw-text><h3></h3><!><!><div id=nwWords>`);
   var _tmpl$2110 = /* @__PURE__ */ template(`<button class=nw-go aria-describedby=nwWords>Open <!><!>`);
-  var _tmpl$228 = /* @__PURE__ */ template(`<button class="nw-go plain"aria-describedby=nwWords><code>`);
+  var _tmpl$229 = /* @__PURE__ */ template(`<button class="nw-go plain"aria-describedby=nwWords><code>`);
   var _tmpl$232 = /* @__PURE__ */ template(`<p>`);
   var _tmpl$242 = /* @__PURE__ */ template(`<div class=nw-box role=dialog aria-modal=true aria-label="What's new"tabindex=-1 autofocus><div class=nw-list></div><div class=nw-main><div class=nw-text><h3>mentat </h3><div id=nwWords role=status>`);
   var _tmpl$252 = /* @__PURE__ */ template(`<i class="nw-ib nw-ph">`);
@@ -12519,7 +12586,7 @@
     };
   }
   var Head = (p) => (() => {
-    var _el$2 = _tmpl$227();
+    var _el$2 = _tmpl$228();
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.nextSibling;
     var _el$5 = _el$4.nextSibling;
@@ -13099,7 +13166,7 @@
             })() ? "" : commandOf(n2());
           },
           children: (line) => (() => {
-            var _el$57 = _tmpl$228();
+            var _el$57 = _tmpl$229();
             var _el$58 = _el$57.firstChild;
             _el$57.addEventListener("click", press3);
             insert(_el$58, line);
@@ -13482,7 +13549,7 @@
     isGhCard: () => isGhCard
   });
   var _tmpl$91 = /* @__PURE__ */ template(`<div class="dl-box dl-ask dl-gh"role=alertdialog aria-modal=true aria-label=GitHub aria-describedby=dlText tabindex=-1 autofocus><p id=dlText></p><!><!><div class=dl-foot><div class=gh-page>`);
-  var _tmpl$229 = /* @__PURE__ */ template(`<code>`);
+  var _tmpl$230 = /* @__PURE__ */ template(`<code>`);
   var _tmpl$322 = /* @__PURE__ */ template(`<div class=gh-of>“<!>”`);
   var _tmpl$418 = /* @__PURE__ */ template(`<div class=gh-facts><span><!><!>`);
   var _tmpl$515 = /* @__PURE__ */ template(`<span><!><!>`);
@@ -13567,7 +13634,7 @@
         return o.say;
       },
       children: (s) => typeof s === "string" ? s : (() => {
-        var _el$7 = _tmpl$229();
+        var _el$7 = _tmpl$230();
         insert(_el$7, () => {
           return s[0];
         });
@@ -13812,7 +13879,7 @@
 
   // src/app/Terminal.tsx
   var _tmpl$100 = /* @__PURE__ */ template(`<button type=button>`);
-  var _tmpl$230 = /* @__PURE__ */ template(`<div class=tm-next role=listbox aria-label=Suggestions>`);
+  var _tmpl$231 = /* @__PURE__ */ template(`<div class=tm-next role=listbox aria-label=Suggestions>`);
   var _tmpl$323 = /* @__PURE__ */ template(`<div role=option><span></span><i>`);
   var _tmpl$419 = /* @__PURE__ */ template(`<kbd>Tab`);
   var _tmpl$516 = /* @__PURE__ */ template(`<b>`);
@@ -14086,7 +14153,7 @@
   })();
   var isRow = (r) => Array.isArray(r) && r.length === 3 && r.every((x) => typeof x === "string");
   var Next = (p) => (() => {
-    var _el$2 = _tmpl$230();
+    var _el$2 = _tmpl$231();
     _el$2.addEventListener("pointerdown", (e) => e.preventDefault());
     insert(_el$2, createComponent(For, {
       get each() {
@@ -14453,7 +14520,7 @@
 
   // src/app/Builder.tsx
   var _tmpl$101 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$231 = /* @__PURE__ */ template(`<b>`);
+  var _tmpl$233 = /* @__PURE__ */ template(`<b>`);
   var _tmpl$324 = /* @__PURE__ */ template(`<span><button type=button class="cb-chip free"><b></b><span></span></button><span class="cb-chip held"><span></span><button type=button class=cb-off data-tip="Take off"></button></span><!><!>`);
   var _tmpl$420 = /* @__PURE__ */ template(`<button type=button class=cb-per aria-haspopup=menu>`);
   var _tmpl$517 = /* @__PURE__ */ template(`<span class=cb-pop role=menu aria-label="One point per">`);
@@ -15184,7 +15251,7 @@
         })() ? createComponent(FileIcon, { name: "no" }) : void 0;
       }),
       (() => {
-        var _el$2 = _tmpl$231();
+        var _el$2 = _tmpl$233();
         insert(_el$2, () => {
           return words2(q.of).what;
         });
@@ -15441,7 +15508,7 @@
             return memo(() => {
               return !!h().on.has(i());
             })() ? (() => {
-              var _el$55 = _tmpl$231();
+              var _el$55 = _tmpl$233();
               insert(_el$55, letter);
               return _el$55;
             })() : letter;
