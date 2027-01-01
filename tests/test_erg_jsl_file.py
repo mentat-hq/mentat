@@ -451,3 +451,31 @@ def test_odd_buttons_and_ticks():
     assert list(out) == ["m.jsl", "new.jsl", "b.jsl"]
     menu = BOX.format('Check Box( {"Lots", "Bins"} )', "Get( -1 )") + 'If( c, Include( "a.jsl" ) ); If( c == 1, Include( "b.jsl" ) );'
     assert not convert_menu("m.jsl", {"m.jsl": menu})[0]["m.jsl"].found.menu
+
+
+# ---- scripts kept in a .jmp file ----
+YIELDS = ["Site: Fab", "Yield( Oneway( Y( :nm ), X( :tool ) ) )", 'New Script( "Thin ones", dt = Current Data Table(); dt << Select Where( :nm > 5 ); dt << Delete Rows(); dt << Distribution( Column( :nm ) ) )',
+          'Newest( Open Database( "Driver={SQL Server};Server=fab-sql01;Database=fab;UID=me;PWD=[removed]", "SELECT nm, tool FROM lots", "New" ) << Oneway( Y( :nm ), X( :tool ) ) )']
+
+
+@pytest.mark.parametrize("menu", [
+    buttons('dt = Open( "lots.jmp" ); dt << Run Script( "Yield" )', 'Open( "lots.jmp" ) << Run Script( "Thin Ones" )'),
+    buttons('dt << Run Script( "Yield" )', 'dt << Run Script( "Thin ones" )', 'dt = Open( "lots.jmp" ); ')])
+def test_a_button_runs_a_script_that_the_table_holds(menu):
+    out, said = convert_menu("m.jsl", {"m.jsl": menu, "Lots.jmp": YIELDS})
+    lots, bins = [m.file for m in out.values() if m.file]
+    assert not said and (lots["name"], bins["name"]) == ("Lots", "Bins") and lots["tables"] == {"lots": {**lots["tables"]["lots"], "from": {"file": "lots.jmp"}}}
+    assert [c["chart"]["chart"] for c in lots["charts"].values()] == ["compare"] and [s["step"] for s in bins["tables"]["lots"]["steps"]] == ["leave_out"] and "left_out" not in lots
+
+
+def test_a_script_of_a_table_that_loads_from_a_database_or_runs_when_it_is_opened():
+    out, _ = convert_menu("m.jsl", {"m.jsl": 'Open( "lots.jmp" ) << Run Script( "Newest" );', "lots.jmp": YIELDS})
+    assert out["m.jsl"].file["tables"]["new"]["from"] == {"database": "sqlserver/fab-sql01/fab", "sql": ["SELECT nm, tool FROM lots"]} and out["m.jsl"].found.hidden_in == ["Newest in lots.jmp"]
+    out, _ = convert_menu("m.jsl", {"m.jsl": 'Open( "lots.jmp" );', "lots.jmp": ["OnOpen( Oneway( Y( :nm ), X( :tool ) ) )"]})
+    assert len(out["m.jsl"].file["charts"]) == 1 and "JMP asks before it runs it" in out["m.jsl"].left_out[0]
+
+
+@pytest.mark.parametrize("run", ['dt << Run Script( "Gone" )', "dt << Run Script( 2 )", 'x = dt << Summary( Group( :tool ), Mean( :nm ) ); x << Run Script( "Yield" )', 'dt << Run Script( "Site" )'])
+def test_a_script_that_is_not_there_makes_the_table_unsure(run):
+    out, _ = convert_menu("m.jsl", {"m.jsl": f'dt = Open( "lots.jmp" ); {run}; Current Data Table() << Oneway( Y( :nm ), X( :tool ) );', "lots.jmp": YIELDS})
+    assert not out["m.jsl"].found.charts and len(out["m.jsl"].found.unread) == 2

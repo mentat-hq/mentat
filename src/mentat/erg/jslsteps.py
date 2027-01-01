@@ -1,20 +1,21 @@
 """The part of jslread.py that follows a JMP script through its tables: files, columns, formulas, and steps such as Summary and Join."""
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Mapping
 
 from . import readonly
 from .formula import MARK
-from .jsl import Node, Script, key
-from .jslbase import DAY, FILE, LOOK, Col, Day, Gap, In, No, Only, Reader, Several, Tab, Text, _join, file_name, slug
+from .jsl import JslError, Node, Script, key
+from .jslbase import DAY, FILE, LOOK, Col, Day, Gap, In, Library, No, Only, Reader, Several, Tab, Text, _body, _join, file_name, slug
 
 STATS = {"mean": "mean", "median": "median", "min": "min", "max": "max", "sum": "sum", "stddev": "sd"}
 OPENS = {"open", "opendatabase", "executesql", "newsqlquery", "newtable", "summary", "split", "join", "stack", "transpose", "subset", "sort", "concatenate", "tabulate",
          "makeintodatatable", "currentdatatable", "include", "eval", "parse"}  # the table that is open may be another one afterwards
 # Messages that leave a table's rows and values as they are, also where mentat can't read them. Every other one makes the table unknown
 HARMLESS = OPENS - {"concatenate", "sort"} | {"newcolumn", "newscript", "setname", "setproperty", "addproperties", "datafilter", "save", "saveas", "savedatabase", "fit", "report",
-                                              "label", "color", "marker", "markers", "colors", "setlabelcolumns", "columnname", "ncols", "nrows", "print", "movedselectedcolumns", "runscript"}
+                                              "label", "color", "marker", "markers", "colors", "setlabelcolumns", "columnname", "ncols", "nrows", "print", "movedselectedcolumns"}
 JOIN_WORDS = {"with", "select", "selectwith", "bymatchingcolumns", "includenonmatches", "dropmultiples", "preservemaintableorder", "outputtable", "outputtablename",
               "mergesamenamecolumns", "copyformula", "suppressformulaevaluation", "invisible", "private", "matchflag"}
 OUTPUT = {"outputtable", "outputtablename", "datatablename", "linktooriginaldatatable", "linked", "invisible", "private"}  # options that change nothing in the new table
@@ -73,7 +74,7 @@ def ordered(sql: str) -> str:
 
 
 class Steps(Reader):
-    def __init__(self, script: Script, file: str, told: dict[str, str] | None = None, library: Mapping[str, str] | None = None, names: Mapping[str, object] | None = None, itself: str = ""):
+    def __init__(self, script: Script, file: str, told: dict[str, str] | None = None, library: Library | None = None, names: Mapping[str, object] | None = None, itself: str = ""):
         super().__init__(script, library, names, itself)
         self.told = {key(name): kind for name, kind in (told or {}).items()}  # what a person said of columns: number, category or time
         self.file = file  # the .jmp file that holds the script
@@ -251,7 +252,33 @@ class Steps(Reader):
                 usual = {"datastarts": "2", "columnnamesstart": "1", "labels": "1"}.get(q.key)
                 if usual and [c.said for c in q.parts] != [usual] or q.calls("linestoread") and q.parts and q.parts[0].kind == "number":
                     self.leave(f"Which lines of {file or 'the file'} count? The script says: {self.script.source(q, 60)}.", ask=True)
+        if file.lower().endswith(".jmp"):
+            self.found.looks[self.path(parts[0])] = tab.file = file
+            if self._run_held(tab, file, "On Open"):
+                self.leave(f"{file} holds a script On Open. JMP asks before it runs it, and here it ran")
         return tab
+
+    def _run_held(self, tab: Tab, file: str, name: str) -> bool:
+        """Runs a script that the .jmp file keeps beside its table."""
+        held = self.library.get(file.lower())
+        for text in held if isinstance(held, list) else ():
+            with contextlib.suppress(JslError):
+                if _body(Script(text), name):
+                    before, self.current, self.lost = (self.current, self.lost), tab, False
+                    if self._read_in(f"{file.lower()}: {key(name)}", f"{name} in {file}", text, held=name):
+                        return True
+                    self.current, self.lost = before
+        return False
+
+    def _table_runscript(self, tab: Tab, message: Node, parts: list[Node]) -> object:
+        name, file = self.plain(parts[0]) if len(parts) == 1 and parts[0].kind != "number" else "", tab.file
+        if not name or not file:
+            raise No("what this script does isn't known")
+        for path in [p for p, f in self.found.looks.items() if f == file] or [file]:
+            self.found.includes.setdefault(path, (file, self.within[-1]))
+        if not self._run_held(tab, file, name):
+            raise No(f"what it does isn't known: no script of that name was read from {file}")
+        return LOOK
 
     def _call_filesindirectory(self, node: Node, parts: list[Node]) -> object:
         return Gap(self.script.source(node, 80))  # to look at a folder changes nothing. What uses the list can't be told

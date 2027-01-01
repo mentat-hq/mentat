@@ -4,6 +4,7 @@ What only a person knows is asked, once for a server that several scripts name, 
 and whatever a file lacks of its script is told. A mentat file that is already there stays, unless --replace says otherwise."""
 from __future__ import annotations
 
+import functools
 import re
 import shlex
 import shutil
@@ -11,9 +12,10 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import analysis, fetched
-from .jslbase import file_name
+from . import analysis, duck, fetched, jmp, odbc
+from .jslbase import Library, file_name
 from .jslfile import Made, _fits, convert_menu
+from .readonly import ReadError
 from .winsql import clean
 
 MOST_BYTES = 4_000_000  # of a script
@@ -79,6 +81,24 @@ def _beside(folder: Path, path: str) -> tuple[Path | None, bool]:
     return None, True
 
 
+@functools.cache
+def _behind(dsn: str, database: str) -> str:
+    """Where Windows says that an ODBC source leads, to be offered as the answer. Nothing outside of WSL."""
+    try:
+        return odbc.look_up(dsn).place(database)
+    except (ReadError, OSError):
+        return ""
+
+
+def _held(path: Path) -> list[str] | None:
+    """The scripts that a .jmp file keeps."""
+    try:
+        return jmp.scripts(path)
+    except (OSError, duck.DataError) as e:
+        print(clean(str(e)), file=sys.stderr)
+        return None
+
+
 def _questions(out: dict[str, Made], answers: _Answers) -> list[Question]:
     found, seen, held = [], set(), {}
     for entry, made in out.items():
@@ -89,7 +109,7 @@ def _questions(out: dict[str, Made], answers: _Answers) -> list[Question]:
                 found.append(Question(f"{entry}/{key}", said + about, entry, key, "database" if key in made.found.sources else "file"))
             elif key not in seen:
                 seen.add(key)
-                found.append(Question(key, said, key=key))
+                found.append(Question(key, said, key=key, start=_behind(*made.behind[key]) if key in made.behind and key not in answers.shared else ""))
         for column, (kind, ts) in made.unsure.items():
             if column not in columns:
                 found.append(Question(f"{entry}/column {column}", f"What does the column {column} of {', '.join(ts)} hold: number, text or time?{about}", entry, column, "column", _SAID[kind]))
@@ -149,12 +169,17 @@ class _Talk:
 
 def _read(start: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Question]]:
     """All scripts of the menu with every answer there is, and the questions that stay open."""
+    texts: Library
     texts, gone, moved, answers = {start.name: script(start)}, set(), [], _Answers()
     while True:
         out, said = convert_menu(start.name, texts, answers.shared, own=answers.own)
         there, new, left = {name.lower() for name in texts}, False, []
         wanted = [(b["file"], b.get("path", b["file"]), f"the button {b['name']} starts") for made in out.values() for b in made.found.menu if "file" in b]
         wanted += [(file, path, f"{next((t for t in texts if t.lower() == by), by)} includes") for made in out.values() for path, (file, by) in made.found.includes.items()]
+        for path, file in {path: file for made in out.values() for path, file in made.found.looks.items()}.items():
+            if file.lower() not in there and (at := _beside(start.parent, path)[0]) and (held := _held(at)) is not None:  # one that isn't there isn't asked for: only its data may matter
+                texts[file], new = held, True
+                there.add(file.lower())
         for file, said_path, by in wanted:
             if file.lower() in there or file.lower() in gone:
                 continue
@@ -167,7 +192,8 @@ def _read(start: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Qu
                     print(f"There is no file {clean(answer)}.", file=sys.stderr)
                     path = None
             try:
-                text = script(path) if path else ""
+                text = (_held(path) if file.lower().endswith(".jmp") else script(path)) if path else ""
+                path = path if text is not None else None
             except OSError as e:
                 moved.append(str(e))
                 path = None
@@ -283,7 +309,7 @@ def _tell(out: dict[str, Made], said: list[str], left: list[Question], folder: P
     if names := [q for q in left if q.name]:
         print("\nTo answer what is open, run the same command again with:")
         for name, q in {q.name: q for q in names}.items():
-            print(f"  --answer {shlex.quote(name + '=' + ('PATH' if q.what == 'script' else 'number|text|time' if q.what == 'column' else 'ANSWER'))}" + (f"   {clean(q.ask)}" if q.ask else ""))
+            print(f"  --answer {shlex.quote(name + '=' + (q.start if q.what == 'database' and q.start else 'PATH' if q.what == 'script' else 'number|text|time' if q.what == 'column' else 'ANSWER'))}" + (f"   {clean(q.ask)}" if q.ask else ""))
     if odd := [word for i, word in enumerate(talk.given) if i not in talk.used]:
         whole = False
         print(f"\nNothing asked for {', '.join(clean(word.partition('=')[0]) for word in odd)}.")

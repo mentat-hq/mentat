@@ -188,7 +188,13 @@ def convert(path: Path, to: Path) -> Jmp:
             raise
 
 
-def _walk(src: _File, out: BinaryIO) -> Jmp:
+def scripts(path: Path) -> list[str]:
+    """Only the table's scripts and variables, which stand in front of its columns, without passwords."""
+    with path.open("rb") as f:
+        return _walk(_File(f, path.name), None).scripts
+
+
+def _walk(src: _File, out: BinaryIO | None) -> Jmp:
     sign, version = src.take(4), src.one("I")
     if sign != b"\xff\xff\0\0" or version not in (3, 7, 8):
         old = sign == b"\0\0\xff\xff"
@@ -197,17 +203,18 @@ def _walk(src: _File, out: BinaryIO) -> Jmp:
     # In front stands a small table that warns an older JMP, and before the newest format a second one
     for newest in (3, 7):
         if more:
-            _table(src, newest, rows, wide, None)
+            _table(src, newest, rows, wide, None, True)
             version, rows, wide, more = src.one("I"), src.one("Q"), src.one("I"), src.one("H")
     if version not in (7, 8) or more:
         raise src.stop("it comes from JMP 11 or older" if version == 3 else f"its format {version} isn't known")
     found = _table(src, version, rows, wide, out)
-    if src.left:
+    if out and src.left:
         raise src.stop("something unknown stands at its end")
     return found
 
 
-def _table(src: _File, version: int, rows: int, wide: int, out: BinaryIO | None) -> Jmp:
+def _table(src: _File, version: int, rows: int, wide: int, out: BinaryIO | None, warns: bool = False) -> Jmp:
+    """`out`: where its columns go. Without it only what stands in front of them is read, but for a table that only warns."""
     new, found, letters, marks = version >= 7, Jmp(rows), "utf-8", b""
     if count := src.one("H"):
         src.one("I")
@@ -240,6 +247,8 @@ def _table(src: _File, version: int, rows: int, wide: int, out: BinaryIO | None)
         starts = array("Q", src.take(8 * src.one("I")))
     else:
         starts = struct.unpack(f"<{wide}I", data[:4 * wide]) if len(data := src.take(src.one("H"))) >= 4 * wide else ()
+    if not out and not warns:
+        return found
     if len(starts) != wide and out or wide > src.left:
         raise src.stop("its list of columns is damaged")
     parquet = _Parquet(out, rows, wide, src) if out else None
