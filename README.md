@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2027-01-01 02:53 UTC: 1899 finished runs, 109 failed jobs, 21 flakes (a commit that failed and also passed).
+Last 7 days, updated 2027-01-01 03:36 UTC: 1877 finished runs, 106 failed jobs, 20 flakes (a commit that failed and also passed).
 
 Failed in the merge queue and passed on a second try. Each needs an issue and a repair within 48 hours (docs/merge-queue.md):
 
@@ -14,7 +14,6 @@ Failed in the merge queue and passed on a second try. Each needs an issue and a 
 | Flakes | Job | Step | Kind | Last error | Last run |
 |---|---|---|---|---|---|
 | 2 | `draw 11/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-restart (dark) ` | [52005374840](https://github.com/mentat-hq/mentat/actions/runs/52005374840) |
-| 1 | `overwrite 4 ` | `Run [ "1" != 1 ] ` | test-fail | `step 'Run [ "1" != 1 ]' failed ` | [51712719577](https://github.com/mentat-hq/mentat/actions/runs/51712719577) |
 | 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_auto_presets.py::test_the_check_grows_evenly_with_the_command - AssertionError: 0.03 s for 1,000 piece ` | [51824606532](https://github.com/mentat-hq/mentat/actions/runs/51824606532) |
 | 1 | `draw 12/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-restart (light) ` | [51851312487](https://github.com/mentat-hq/mentat/actions/runs/51851312487) |
 | 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_uicheck_browser.py::test_ctrl_c_leaves_no_browser[during a run] - AssertionError: ` | [51921982914](https://github.com/mentat-hq/mentat/actions/runs/51921982914) |
