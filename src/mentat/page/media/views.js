@@ -9476,7 +9476,11 @@
   var CHART = "M2 2v12h12M5 6h3v5H5zM6.5 3.5V6M6.5 11v1.5M12 3v2M12 10v2M10.5 5h3v5h-3z";
   var CHART_ICON = CHART;
   function nameOf(c) {
-    const { split: split2, by: step } = c.what;
+    const { split: split2, by: step } = c.what, { long } = c;
+    if (long) {
+      const of = (v3) => v3 === long.value ? long.name || "parameters" : v3;
+      return nameOf({ ...c, long: void 0, what: { ...c.what, y: of(c.what.y), x: of(c.what.x), ...!long.name && { split: void 0 } } });
+    }
     return typeof split2 === "string" ? `${nameOfOne(c)}, each ${typeof step === "string" && step ? step : split2}` : nameOfOne(c);
   }
   function nameOfOne(c) {

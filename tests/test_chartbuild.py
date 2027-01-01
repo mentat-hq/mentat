@@ -162,8 +162,8 @@ def test_weeks_and_months_that_cut_otherwise_both_stay(place):  # noqa: F811
 
 def test_a_table_with_a_row_for_each_measurement_says_so(place):  # noqa: F811
     (place / "tall.csv").write_text("batch,parameter,value\n" + "\n".join(f"B{i},{p},{v + i % 7}" for i in range(60) for p, v in (("hardness", 90), ("weight", 250))))
-    got = sent(place, type="chart_file", path="tall.csv")["tall"]
-    assert got["parameter"] == "parameter" and set(got["values"]) == {"hardness", "weight"} and got["value"] == ["value"]
+    got = sent(place, type="chart_file", path="tall.csv")
+    assert got["long"] == 2 and [c["name"] for c in got["columns"]] == ["batch", "parameter", "hardness", "weight"]
     assert built(place, "tall.csv", y="value")["kinds"]["histogram"] == "needs one parameter"
     assert built(place, "tall.csv", y="value", where=[["parameter", "=", "weight"]])["kind"] == "histogram"
 

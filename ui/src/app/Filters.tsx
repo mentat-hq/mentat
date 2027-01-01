@@ -10,8 +10,8 @@ import { axisText, days, endsOf, figure, filtered, inOrder, kept, lastOf, nudged
 import type { Counts, Ends, Numbers, Times, Where, Words } from "./filtering";
 import { ask } from "./host";
 
-/** change: one step for undo, or with `same` a part of the last one. look: while a knob is held, null when it is let go without a change. */
-interface Of { path: string; where: () => Where; columns: () => readonly Column[]; group: () => string | undefined; aimed: () => boolean; hot: () => string | null; aim: () => void;
+/** take: the parameter of a long table that is drawn. change: one step for undo, or with `same` a part of the last one. look: while a knob is held, null when it is let go without a change. */
+interface Of { path: string; where: () => Where; columns: () => readonly Column[]; group: () => string | undefined; take: () => string | undefined; aimed: () => boolean; hot: () => string | null; aim: () => void;
   change: (where: Where, same?: string) => void; look: (where: Where | null) => void }
 export interface Filters { open: (name: string) => void; on: (name: string) => boolean; letGo: () => boolean; Side: () => JSX.Element; Chips: () => JSX.Element; place: () => HTMLElement | undefined }
 
@@ -31,7 +31,7 @@ export function filters(o: Of): Filters {
   const card = (name: string): HTMLElement | undefined => [...box?.querySelectorAll<HTMLElement>(".cb-card") ?? []].find((e) => e.dataset.card === name);
 
   // ---- Counts: one question at a time, and after it only the newest one
-  const asked = createMemo(() => JSON.stringify({ where: o.where(), cards: known().map((n) => ({ column: n, ...(units()[n] && { unit: units()[n] }), ...(finds()[n] && { find: finds()[n] }) })) }));
+  const asked = createMemo(() => JSON.stringify({ where: o.where(), take: o.take(), cards: known().map((n) => ({ column: n, ...(units()[n] && { unit: units()[n] }), ...(finds()[n] && { find: finds()[n] }) })) }));
   async function count(): Promise<void> {
     if (busy || gone) return;
     busy = true;

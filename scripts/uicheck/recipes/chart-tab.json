@@ -97,7 +97,7 @@
    "msg": "every painted number is the one that mentat sent"
   },
   {
-   "assert": "__seen.size === 1",
+   "assert": "__seen.size === 1 || (() => { throw new Error([...__seen].join(' | ')); })()",
    "msg": "nothing moves while it loads"
   },
   {
