@@ -37,6 +37,9 @@ search, `/wafer` and `mentat chart` take one like a CSV.
   mean nothing outside. Called in any other way, or one that can't be followed (it calls itself, or has start values), every variable, table and column that it
   can change counts as unknown, so what hangs on it is refused or asked. A `Return()` in the middle counts as one of those, except in
   `If( N Rows( dt ) == 0, Return() )`: what comes after it is read as if the table had rows.
+- **`dt << Run Script( "Yield" )`** on a table that the script opened from a `.jmp` reads the script of that name in the file, on that table. So does a script called On Open when the file is opened, and `left_out` says so,
+  because JMP asks first. By its number, on a table made from that one, with two scripts of one name,
+  or in a script that gives the table a `New Script`, it isn't read, and the table counts as changed. A `.jmp` that is open already isn't opened again.
 - **A choice that decides what runs** (`If( choice == 1, ... )` or `Match` on a radio, combo or list box) is a menu too, if it tells the choices apart. One `If` for each choice, right after each other, counts as one
   `If`. So do the ticks of a check box, or of several: each that starts something is one of the menu.
 - **`Include( "x.jsl" )`** is read as if its statements stood there, if the caller has that script (`library`). Its lines are told as `Line 3 of x.jsl`. With `<<New Context` only `::names` go in and out. A script that isn't there,
@@ -69,11 +72,11 @@ search, `/wafer` and `mentat chart` take one like a CSV.
 buttons start other scripts or analyses of their own, one file per button. Plain code, no model. `mentat convert MENU.jsl` calls it (`src/mentat/erg/convertfile.py`). Nothing in the chat or the page does yet.
 
 - **The command** writes `NAME.mentat` files beside the script, or into `--to FOLDER`. The scripts that the buttons start are looked for in the
-  menu's folder and below it, and asked for if they aren't there. So are the scripts that these include.
+  menu's folder and below it, and asked for if they aren't there. So are the scripts that these include, and a `.jmp` whose script runs.
 - **A button counts as one that starts a script** if it does nothing else but close its window or show a note. `Get Default Directory()` in front of the name means the menu's folder. `Open( "x.jsl" )` counts too, and it is
   told when that script lacks the first line `//!`, without which JMP only shows it.
 - **Texts and numbers in the menu's variables** reach the scripts that it starts, such as a connection: all of them, or only `::names` after `Names Default To Here( 1 )`. One that any button sets doesn't, and neither do functions.
-- **It asks in the terminal** what the script doesn't say. A server or ODBC source is asked once for all scripts, a table's file and a column's kind for each
+- **It asks in the terminal** what the script doesn't say. A server or ODBC source is asked once for all scripts, and in WSL the place where Windows says that the source leads is offered as the answer (`odbc.py`), unless the script names a server beside it, a table's file and a column's kind for each
   script by itself. Without a terminal it prints each question with the `--answer NAME=ANSWER` that settles it, and writes no file while one is open.
 - **It tells** what each file lacks of its script, two scripts that read files of one name from different folders, a password that stood in a script, and a database that `mentat run` can't read yet.
 - **A file that is there stays.** One from the same script and button is replaced only with `--replace`, which keeps its `id` and the older file as `NAME.mentat.old`. A stranger's file of that name isn't touched: the new one gets a number.

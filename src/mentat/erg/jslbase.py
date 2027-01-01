@@ -3,14 +3,15 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Set
 from dataclasses import dataclass, field
 
 from . import address
 from .inputs import listed
 from .jsl import JslError, Node, Script, key
-from .scrub import _is_key, _plain, clean
+from .scrub import GONE, _is_key, _plain, clean
 
+Library = Mapping[str, str | list[str]]
 DAY = 86400
 LONGEST = 200_000  # letters of a text that a script puts together
 MOST_FOLLOWED = 200_000  # words and signs of its own functions that are read where they are called
@@ -26,7 +27,7 @@ ASKING = {"texteditbox": "text", "numbereditbox": "number", "combobox": "choice"
 MANY = {"for", "while", "if", "foreach", "foreachrow", "function", "expr", "try", "eval", "parse", "newwindow", "stop", "throw"}
 PURE = {"concat", "concatenate", "concatitems", "evalinsert", "substitute", "char", "trim", "trimwhitespace", "num", "today", "format", "indays", "inhours", "inminutes", "if", "contains", "getdefaultdirectory"}
 STARTS = {"open", "opendatabase", "executesql", "newsqlquery", "include"}  # a button with one of these, or with a chart, is an analysis of its own
-MAKES = {"summary", "tabulate", "join", "split", "stack", "transpose", "subset"}  # and with one of these it has a table of its own
+MAKES = {"summary", "tabulate", "join", "split", "stack", "transpose", "subset", "runscript"}  # and with one of these it has a table of its own
 CHANGES = {"deleterows", "exclude", "hideandexclude", "newcolumn", "newcolumns", "deletecolumns", "concatenate", "update", "setvalues", "setformula", "formula", "seteachvalue", "setname",
            "addrows", "recode", "datafilter", "foreachrow", "invertrowselection", "selectwhere", "clearselect"}  # what it does to a table that other buttons may use
 DAY_FORMATS = {"yyyy-mm-dd", "yyyymmdd", "m/d/y", "d/m/y", "y/m/d", "mm/dd/yyyy", "dd/mm/yyyy", "yyyy/mm/dd", "ddmonyyyy", "date short"}
@@ -56,6 +57,7 @@ class Found:
     hidden_in: list[str] = field(default_factory=list)  # and out of these that it includes
     files: list[tuple[int, str]] = field(default_factory=list)  # the scripts that it includes, each with the lines before it
     includes: dict[str, tuple[str, str]] = field(default_factory=dict)  # by path as the script writes it: the file of a script that it includes, also if that isn't there, and the file that does
+    looks: dict[str, str] = field(default_factory=dict)  # by path, each .jmp file that it opens, which can hold a script that then runs by itself
     shared: dict[str, dict[str, object]] = field(default_factory=dict, repr=False)  # by file in small letters: texts and numbers that a script started by a button finds in its variables. They can name who signs in, so they go nowhere else
     letters: int = 0  # of the scripts that it includes
     understood: int = 0  # statements, of which `partly` have a line in left_out or open
@@ -79,6 +81,7 @@ class Tab:
     """A data table in a variable. Its name changes when the script takes rows out of a table that something else already uses."""
     name: str
     marked: tuple | None = None  # selected rows: the conditions, and whether they are all others
+    file: str = ""  # the path of the .jmp file that it was opened from, which can hold scripts
     excluded: bool = False  # some rows are left out here that JMP keeps in the table and only passes over
 
 
@@ -217,6 +220,15 @@ def _here(script: Script) -> bool:
     return any(s.calls("namesdefaulttohere") and [p.said for p in s.parts] != ["0"] for s in script.statements)
 
 
+def _body(script: Script, name: str) -> list[Node] | None:
+    """The statements of a script that a .jmp file keeps as Its Name( ... ) or New Script( "Its name", ... ), if that is its name."""
+    if len(script.statements) != 1 or (one := script.statements[0]).kind != "call" or not one.parts:
+        return None
+    if one.key == "newscript" and one.parts[0].kind == "text":
+        return one.parts[1:] if key(one.parts[0].said) == key(name) else None
+    return one.parts if one.key == key(name) else None
+
+
 def mixes(before: str, script: str) -> bool:
     """Whether the two together hold a password that can't be seen in one of them alone. Both are cleaned already."""
     return clean(both := f"{before}\n;\n{script}") != both
@@ -236,14 +248,15 @@ class Reader:
     charts: set[str] = set()  # names of charts and analyses
     file = ""
 
-    def __init__(self, script: Script, library: Mapping[str, str] | None = None, names: Mapping[str, object] | None = None, itself: str = ""):
-        """`library`: the scripts that this one can include, by file name in small letters. `names`: the variables that it finds. `itself`: its own file name."""
+    def __init__(self, script: Script, library: Library | None = None, names: Mapping[str, object] | None = None, itself: str = ""):
+        """`library`: the scripts that this one can include, by file name in small letters, and by path_key() for a .jmp file the list of those in it. `names`: the variables that it finds. `itself`: its own file name."""
         self.script, self.found, self.names = script, Found(hidden=script.hidden), dict(names or {})
         self.library, self.parts, self.within = library or {}, {}, [itself.lower()]
         self.given = "".join('{} = "{}";\n'.format(name, str(value).replace('"', '\\!"')) for name, value in self.names.items())
         if mixes(self.given, script.text):
             self.given, self.names = "", {}
         self.folder: str | Folder = Folder("./")  # what Get Default Directory() gives
+        self.held: list[Script] = []  # those of `parts` that a .jmp file keeps
         self.inner = ""  # the title of the first window in the scripts that it includes
         self.touched: set[str] = set()  # variables that a button sets
         self.chosen: set[str] = set()  # questions whose answer is what the menu starts
@@ -285,7 +298,7 @@ class Reader:
         self._finish()
         self.found.title = self.found.title or self.inner * bool(self.found.menu)
         for file in self.found.shared:  # one that another script of the menu sets depends on what was pressed before
-            self.touched |= {key(name) for name in re.findall(r"::\s*([^\W\d][\w ]*?)\s*(?:\|\||[-+*/])?=(?!=)", self.library.get(file, ""))}
+            self.touched |= {key(name) for name in re.findall(r"::\s*([^\W\d][\w ]*?)\s*(?:\|\||[-+*/])?=(?!=)", str(self.library.get(file, "")))}
         for file, names in self.found.shared.items():
             self.found.shared[file] = {name: value for name, value in names.items() if name.lstrip(":") not in self.touched}
         return self.found
@@ -923,22 +936,32 @@ class Reader:
         text = self.library.get(name) if name.endswith(".jsl") else None
         if name.endswith(".jsl"):
             self.found.includes.setdefault(path, (file, self.within[-1]))
-        if text is None or name in self.within or len(self.within) > 20 or options - {"newcontext", "namesdefaulttohere"}:
+        if not isinstance(text, str) or options - {"newcontext", "namesdefaulttohere"} or not self._read_in(name, file, text, options):
             return self._not_read(file)
+        return Gap(self.script.source(node, 80))
+
+    def _read_in(self, name: str, file: str, text: str, options: Set[str] = frozenset(), held: str = "") -> bool:
+        """Reads another script as if its statements stood here. `held`: its name in a .jmp file, where it is kept as Name( script )."""
+        if name in self.within or len(self.within) > 20:
+            return False
         if name not in self.parts:
             try:
                 if mixes(self.given + "\n;\n".join(s.text for s in (self.script, *self.script.included)), clean(text) or ""):
-                    return self._not_read(file)
-                self.parts[name] = script = self.script.include(text)
+                    return False
+                script = self.script.include(text)
             except JslError:
-                return self._not_read(file)
+                return False
+            if held:
+                script.statements = _body(script, held) or []
+                self.held.append(script)
+            self.parts[name] = script
             self.found.files.append((script.above, file))
-            self.found.hidden_in += [file] * script.hidden
+            self.found.hidden_in += [file] * (script.hidden or bool(held) and GONE in text)
             self.found.letters += len(text)
         script = self.parts[name]
         self.followed += len(script.tokens)
         if self.followed > MOST_FOLLOWED:
-            return self._not_read(file)
+            return False
         outside, alone, apart = self.names, "newcontext" in options, options or _here(script) != _here(self.script)
         if apart:  # what a plain name means on the other side isn't sure: JMP's guide doesn't tell all of it
             self.names = {n: v if n.startswith("::") or not alone else Gap(n) for n, v in outside.items()}
@@ -952,7 +975,7 @@ class Reader:
             if apart:
                 new, self.names = {n: v for n, v in self.names.items() if before.get(n) is not v}, outside
                 self.names |= {n: v if n.startswith("::") or not alone and n not in outside else Gap(n) for n, v in new.items()} | {n[2:]: Gap(n[2:]) for n in new if n[2:] in outside}
-        return Gap(self.script.source(node, 80))
+        return True
 
     def _not_read(self, file: str) -> object:
         self.leave(f"What does {file} do? The script runs it first, and it can change what comes after.", ask=True)
@@ -1055,7 +1078,7 @@ class Reader:
             self.work += self.script.size(node)
             if self.work > MOST_WORK:
                 raise JslError("The script runs its own functions too often for mentat to follow.")
-        return names, sets, (table or bool(does & CHANGES)) and not does & STARTS, does - CHANGES
+        return names, sets, (table or bool(does & (CHANGES | {"runscript"}))) and not does & STARTS, does - CHANGES
 
     def _hang_together(self, starts: list[tuple[set, set, bool, set]]) -> bool:
         """Whether one of these buttons needs what another one makes, such as Load and Draw."""
@@ -1434,6 +1457,10 @@ def _count(sign: str, values: list) -> object:
     if not (abs(out) <= 1e15):
         raise No("the number gets too large")
     return -out if len(values) == 1 and sign == "-" else out
+
+
+def path_key(path: str) -> str:
+    return re.sub(r"[\\/]+", "/", path).lower()
 
 
 def file_name(path: str) -> str:

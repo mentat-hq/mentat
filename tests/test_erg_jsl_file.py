@@ -451,3 +451,53 @@ def test_odd_buttons_and_ticks():
     assert list(out) == ["m.jsl", "new.jsl", "b.jsl"]
     menu = BOX.format('Check Box( {"Lots", "Bins"} )', "Get( -1 )") + 'If( c, Include( "a.jsl" ) ); If( c == 1, Include( "b.jsl" ) );'
     assert not convert_menu("m.jsl", {"m.jsl": menu})[0]["m.jsl"].found.menu
+
+
+# ---- scripts kept in a .jmp file ----
+YIELDS = ["Site: Fab", "Yield( Oneway( Y( :nm ), X( :tool ) ) )", 'New Script( "Thin ones", dt = Current Data Table(); dt << Select Where( :nm > 5 ); dt << Delete Rows(); dt << Distribution( Column( :nm ) ) )',
+          'Newest( Open Database( "Driver={SQL Server};Server=fab-sql01;Database=fab;UID=me;PWD=[removed]", "SELECT nm, tool FROM lots", "New" ) << Oneway( Y( :nm ), X( :tool ) ) )']
+
+
+@pytest.mark.parametrize("menu", [
+    buttons('dt = Open( "lots.jmp" ); dt << Run Script( "Yield" )', 'Open( "lots.jmp" ) << Run Script( "Thin Ones" )'),
+    buttons('dt << Run Script( "Yield" )', 'dt << Run Script( "Thin ones" )', 'dt = Open( "lots.jmp" ); ')])
+def test_a_button_runs_a_script_that_the_table_holds(menu):
+    out, said = convert_menu("m.jsl", {"m.jsl": menu, "lots.jmp": YIELDS})
+    lots, bins = [m.file for m in out.values() if m.file]
+    assert not said and (lots["name"], bins["name"]) == ("Lots", "Bins") and lots["tables"] == {"lots": {**lots["tables"]["lots"], "from": {"file": "lots.jmp"}}}
+    assert [c["chart"]["chart"] for c in lots["charts"].values()] == ["compare"] and [s["step"] for s in bins["tables"]["lots"]["steps"]] == ["leave_out"]
+    assert ["Other buttons" in said for said in lots.get("left_out", [])] == [True] * menu.startswith("dt = ")
+
+
+def test_a_script_of_a_table_that_loads_from_a_database_or_runs_when_it_is_opened():
+    out, _ = convert_menu("m.jsl", {"m.jsl": 'Open( "lots.jmp" ) << Run Script( "Newest" );', "lots.jmp": YIELDS})
+    assert out["m.jsl"].file["tables"]["new"]["from"] == {"database": "sqlserver/fab-sql01/fab", "sql": ["SELECT nm, tool FROM lots"]} and out["m.jsl"].found.hidden_in == ["Newest in lots.jmp"]
+    out, _ = convert_menu("m.jsl", {"m.jsl": 'Open( "lots.jmp" );', "lots.jmp": ["OnOpen( Oneway( Y( :nm ), X( :tool ) ) )"]})
+    assert len(out["m.jsl"].file["charts"]) == 1 and "JMP asks before it runs it" in out["m.jsl"].left_out[0]
+
+
+@pytest.mark.parametrize("run", ['dt << Run Script( "Gone" )', "dt << Run Script( 2 )", 'x = dt << Summary( Group( :tool ), Mean( :nm ) ); x << Run Script( "Yield" )', 'dt << Run Script( "Site" )'])
+def test_a_script_that_is_not_there_makes_the_table_unsure(run):
+    out, _ = convert_menu("m.jsl", {"m.jsl": f'dt = Open( "lots.jmp" ); {run}; Current Data Table() << Oneway( Y( :nm ), X( :tool ) );', "lots.jmp": YIELDS})
+    assert not out["m.jsl"].found.charts and len(out["m.jsl"].found.unread) == 2
+
+
+def test_a_table_is_opened_once_and_its_script_on_open_runs_once():
+    held = ["OnOpen( Oneway( Y( :nm ), X( :tool ) ) )", "Thin( Current Data Table() << Select Where( :nm > 5 ); Current Data Table() << Delete Rows() )"]
+    out, _ = convert_menu("m.jsl", {"m.jsl": 'a = Open( "lots.jmp" ); a << Run Script( "Thin" ); b = Open( "lots.jmp" ); b << Distribution( Column( :nm ) );', "lots.jmp": held})
+    tables = out["m.jsl"].found.tables
+    assert len(out["m.jsl"].found.charts) == 2 and not [t for t in tables.values() if "file" in t["from"]][1:] and [s["step"] for t in tables.values() for s in t.get("steps", [])] == ["leave_out"]
+
+
+@pytest.mark.parametrize("held", [["OnOpen( x = 1 )", ""], ["On Open( x = 1 )", "OnOpen( y = 1 )"], ["OnOpen( " + "x = 1; " * 60_000 + ")"]])
+def test_a_script_on_open_that_cannot_be_read_for_sure_is_asked_about(held):
+    out, _ = convert_menu("m.jsl", {"m.jsl": 'a = Open( "lots.jmp" ); a << Oneway( Y( :nm ), X( :tool ) );', "lots.jmp": held})
+    assert not out["m.jsl"].found.charts and "What does the script On Open in lots.jmp do?" in out["m.jsl"].found.open[0]
+
+
+def test_what_a_held_script_leaves_unsure():
+    after = lambda script, **more: convert_menu("m.jsl", {"m.jsl": script, "lots.jmp": YIELDS, **more})[0]["m.jsl"].found
+    assert len(after('a = Open( "lots.jmp" ); b = Open( "other.csv" ); a << Run Script( "Yield" ); Distribution( Column( :nm ) );').charts) == 1
+    assert not after('a = Open( "lots.jmp" ); a << New Script( "Yield", Distribution( Column( :nm ) ) ); a << Run Script( "Yield" );').charts
+    assert not after('a = Open( "lots.jmp" ); a << Run Script( "Yie-ld" );').charts
+    assert not after('a = Open( "x/lots.jmp" ); a << Run Script( "Yield" );').charts

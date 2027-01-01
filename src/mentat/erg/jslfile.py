@@ -16,7 +16,7 @@ from . import address, analysis, formula, readonly, snowonly
 from .analysis import Bad
 from .formula import MARK
 from .jsl import key as plain_key
-from .jslbase import file_name, slug
+from .jslbase import Library, file_name, slug
 from .jslread import Found, JslError, read, stored
 from .scrub import clean
 
@@ -31,6 +31,7 @@ class Made:
     file: dict | None = None
     needs: dict[str, str] = field(default_factory=dict)  # what only a person can tell before there is a file, and the question. The answers go into `places`
     shared: set[str] = field(default_factory=set)  # those of `needs` that mean the same in every script: a server or an ODBC source. The others are this script's own tables
+    behind: dict[str, tuple[str, str, str]] = field(default_factory=dict)  # by the key of `needs`, the ODBC source, the database and the kind of server that the script names, if it says nothing else of where that is
     unsure: dict[str, tuple[str, list[str]]] = field(default_factory=dict)  # by column, what it counts as in the question of `open`, and its tables. `kinds` answers it
     left_out: list[str] = field(default_factory=list)  # as in the file, but also there when no file is
     open: list[str] = field(default_factory=list)
@@ -40,7 +41,7 @@ class Made:
 
 
 def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None,
-            press: tuple = (), own: Mapping[str, str] | None = None, library: Mapping[str, str] | None = None, names: Mapping[str, object] | None = None) -> Made:
+            press: tuple = (), own: Mapping[str, str] | None = None, library: Library | None = None, names: Mapping[str, object] | None = None) -> Made:
     """`script` is a .jsl file's text, or one script of the .jmp called `file`. `places` answers `needs`: a database (as address.py names it, or any
     address that it reads) or a file's name. `kinds` answers whether a column is a number, category or time. `press`: one of the analyses in `found.menu`.
     `own`: the answers about this script's tables, if `places` holds those for several scripts: another one's table of the same name is another table.
@@ -61,9 +62,10 @@ def convert(script: str, file: str, name: str = "", menu: str = "", places: Mapp
     return made
 
 
-def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None,
+def convert_menu(start: str, scripts: Library, places: Mapping[str, str] | None = None, kinds: dict[str, str] | None = None,
                  own: Mapping[str, tuple[dict[str, str], dict[str, str]]] | None = None) -> tuple[dict[str, Made], list[str]]:
-    """The script `start` and all that its buttons start, each as a file of its own that stands under the menu's title. `scripts`: text by file name.
+    """The script `start` and all that its buttons start, each as a file of its own that stands under the menu's title. `scripts`: text by file name, and by path_key() for a .jmp file
+    the list of the scripts in it.
     By the script's name, with the button's behind it where it is a part of that script. Beside them what was missing or can't be read.
     `own`: `places` and `kinds` of one of them, by that same name. With it, `places` answers only what is `shared`."""
     texts, out, said, waiting = {f.lower(): (f, text) for f, text in scripts.items()}, {}, [], [(start, "", "", (), "", {})]
@@ -87,7 +89,7 @@ def convert_menu(start: str, scripts: Mapping[str, str], places: Mapping[str, st
             said.append(f"The menu is too large. Only its first {len(seen)} parts were read, and this one was left out, with all after it: {name or file}")
             break
         seen.add((file.lower(), press))
-        if file.lower() not in texts:
+        if not isinstance(texts.get(file.lower(), (file, None))[1], str):
             said.append(f"{file} isn't there" + (f", which the button {name} starts" if name else "") + ".")
             continue
         file, text = texts[file.lower()]
@@ -221,6 +223,8 @@ class _Maker:
                 except (address.AddressError, Bad) as e:
                     source["database"] = ""
                     self.made.needs[key] = f"{self.found.places.get(t, f'Which server and database holds {t}?')} The answer can't be used: {e}"
+                if not source["database"] and known.get("dsn") and not known.get("server"):
+                    self.made.behind[key] = known["dsn"], known.get("database", ""), known.get("kind", "")
                 if not source["database"]:
                     self.waits.setdefault(key, set()).add(t)
                     self.made.needs.setdefault(key, self.found.places.get(t, f"Which server and database holds {t}?"))

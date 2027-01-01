@@ -6,7 +6,7 @@ import sys
 import pytest
 
 from mentat import cli
-from mentat.erg import analysis, convertfile, data
+from mentat.erg import analysis, convertfile, data, odbc
 
 BASE = 'dt = Open Database( "DSN=FABDB;UID=fab_reader;PWD=brass-otter-52;", "SELECT {} FROM lots", "Lots" ); dt << {};'
 BARS = BASE.format("tool, nm", "Oneway( Y( :nm ), X( :tool ) )")
@@ -204,3 +204,48 @@ def test_a_script_that_others_include_is_found_or_asked_for_once(fab, typed, tmp
     conn.rename(folder / "lib/conn.jsl")
     typed()
     assert cli.main(["convert", str(folder / "menu.jsl"), *PLACE]) == 0
+
+
+def test_a_menu_whose_buttons_open_a_jmp_table_and_run_its_script(fab, typed, tmp_path_factory, capsys):
+    import test_erg_jmp as made
+    import test_erg_jmp_table as table
+    jmp = made.table(2, made.numbers("nm", [1, 2]), made.text("tool", ["a", "b"]), about=[table.scripts("Yield( Oneway( Y( :nm ), X( :tool ) ) )")])
+    folder = fab('New Window( "Fab", Button Box( "A", Open( "lots.jmp" ) << Run Script( "Yield" ) ), Button Box( "B", Open( "more.jmp" ) << Run Script( "Yield" ) ) );')
+    (folder / "lots.jmp").write_bytes(jmp)
+    away = tmp_path_factory.mktemp("away") / "more.jmp"
+    away.write_bytes(jmp)
+    screen, left = typed(str(away))
+    assert cli.main(["convert", str(folder / "menu.jsl")]) == 0 and not left and list(files(folder)) == ["a.mentat", "b.mentat"]
+    assert "Where is more.jmp, which menu.jsl includes?" in screen.getvalue() and f"Put more.jmp into {folder}" in capsys.readouterr().out
+    (folder / "lots.jmp").write_bytes(b"no table")
+    typed("")
+    assert cli.main(["convert", str(folder / "menu.jsl"), "--replace"]) != 0
+
+
+def test_windows_says_where_an_odbc_source_leads_and_the_person_confirms(fab, typed, monkeypatch, capsys):
+    known = [odbc.Source("FABDB", "ODBC Driver 18 for SQL Server", "fab-sql01", "fab"), odbc.Source("Snow", "SnowflakeDSIIDriver", "acme-plant1.snowflakecomputing.com", "PLANT"), odbc.Source("Odd", "Oracle", "x", "y")]
+    monkeypatch.setattr(odbc, "_sources", lambda: known)
+    convertfile._behind.cache_clear()
+    folder = fab(BARS)
+    assert cli.main(["convert", str(folder / "menu.jsl")]) == 2 and "--answer fabdb=sqlserver/fab-sql01/fab" in capsys.readouterr().out
+    screen, left = typed("")
+    assert cli.main(["convert", str(folder / "menu.jsl")]) == 0 and "[sqlserver/fab-sql01/fab]" in screen.getvalue()
+    assert next(iter(files(folder).values()))["tables"]["lots"]["from"]["database"] == "sqlserver/fab-sql01/fab"
+    assert [convertfile._behind(*said) for said in (("FABDB", "Pilot", ""), ("snow", "", "snowflake"), ("FABDB", "", "snowflake"), ("Odd", "", ""), ("Gone", "", ""))] == ["sqlserver/fab-sql01/pilot", "snowflake/acme-plant1/plant", "", "", ""]
+    (folder / "menu.jsl").write_text(BARS.replace("DSN=FABDB", "DSN=FABDB;Server=fab-sql02"))
+    assert cli.main(["convert", str(folder / "menu.jsl"), "--replace"]) == 2 and "=ANSWER" in capsys.readouterr().out
+    convertfile._behind.cache_clear()
+
+
+def test_two_jmp_tables_of_one_name_never_share_a_script(fab, capsys):
+    import test_erg_jmp as made
+    import test_erg_jmp_table as table
+    jmp = lambda *held: made.table(2, made.numbers("nm", [1, 2]), made.text("tool", ["a", "b"]), about=[table.scripts(*held)])
+    thin = "OnOpen( Current Data Table() << Select Where( :nm > 5 ); Current Data Table() << Delete Rows() )"
+    folder = fab('a = Open( "nov/lots.jmp" ); a << Oneway( Y( :nm ), X( :tool ) ); b = Open( "dec/lots.jmp" ); b << Distribution( Column( :nm ) );')
+    for month, held in (("nov", [thin]), ("dec", [])):
+        (folder / month).mkdir()
+        (folder / month / "lots.jmp").write_bytes(jmp(*held))
+    cli.main(["convert", str(folder / "menu.jsl"), "--answer", "menu.jsl/lots_2=lots_dec.jmp"])
+    tables = files(folder)["menu.mentat"]["tables"]
+    assert [(t["from"]["file"], len(t.get("steps", []))) for t in tables.values()] == [("lots.jmp", 1), ("lots_dec.jmp", 0)]

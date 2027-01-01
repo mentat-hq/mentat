@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import winsql
+from . import address, winsql
 from .address import Address, AddressError
 from .address import read as read_address
 from .readonly import ReadError
@@ -24,6 +24,17 @@ class Source:
     server: str = ""
     database: str = ""
     windows: bool = False  # it signs in with the Windows account
+
+    def place(self, database: str = "") -> str:
+        """Where it leads, as a mentat file names it, or "". Who signs in doesn't matter here."""
+        kind = address.SQLSERVER if _SQLSERVER.fullmatch(self.driver.strip()) else address.SNOWFLAKE if "snowflake" in self.driver.lower() else ""
+        server, database = self.server.strip(), (database or self.database).strip()
+        try:
+            if kind == address.SQLSERVER:
+                return address._sqlserver(server, database).name if server and database else ""
+            return read_address(f"snowflake://{server}/{database}").address.name if kind and server and database else ""
+        except AddressError:
+            return ""
 
     def address(self, database: str = "") -> Address:
         """Where it leads. `database` is the one that a script names beside the source, which counts more."""

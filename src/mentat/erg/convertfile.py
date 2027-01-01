@@ -4,6 +4,7 @@ What only a person knows is asked, once for a server that several scripts name, 
 and whatever a file lacks of its script is told. A mentat file that is already there stays, unless --replace says otherwise."""
 from __future__ import annotations
 
+import functools
 import re
 import shlex
 import shutil
@@ -11,9 +12,10 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import analysis, fetched
-from .jslbase import file_name
+from . import analysis, duck, fetched, jmp, odbc
+from .jslbase import Library, file_name, path_key
 from .jslfile import Made, _fits, convert_menu
+from .readonly import ReadError
 from .winsql import clean
 
 MOST_BYTES = 4_000_000  # of a script
@@ -79,6 +81,26 @@ def _beside(folder: Path, path: str) -> tuple[Path | None, bool]:
     return None, True
 
 
+@functools.cache
+def _behind(dsn: str, database: str, kind: str) -> str:
+    """Where Windows says that an ODBC source leads, to be offered as the answer. Nothing outside of WSL."""
+    try:
+        said = odbc.look_up(dsn).place(database)
+        return said if said.startswith(kind) else ""
+    except (ReadError, OSError):
+        return ""
+
+
+def _held(path: Path) -> list[str] | None:
+    """The scripts that a .jmp file keeps."""
+    try:
+        held = jmp.scripts(path)
+        return held if sum(map(len, held)) <= MOST_BYTES else [""]
+    except (OSError, duck.DataError) as e:
+        print(clean(str(e)), file=sys.stderr)
+        return None
+
+
 def _questions(out: dict[str, Made], answers: _Answers) -> list[Question]:
     found, seen, held = [], set(), {}
     for entry, made in out.items():
@@ -89,7 +111,7 @@ def _questions(out: dict[str, Made], answers: _Answers) -> list[Question]:
                 found.append(Question(f"{entry}/{key}", said + about, entry, key, "database" if key in made.found.sources else "file"))
             elif key not in seen:
                 seen.add(key)
-                found.append(Question(key, said, key=key))
+                found.append(Question(key, said, key=key, start=_behind(*made.behind[key]) if key in made.behind and key not in answers.shared else ""))
         for column, (kind, ts) in made.unsure.items():
             if column not in columns:
                 found.append(Question(f"{entry}/column {column}", f"What does the column {column} of {', '.join(ts)} hold: number, text or time?{about}", entry, column, "column", _SAID[kind]))
@@ -149,14 +171,29 @@ class _Talk:
 
 def _read(start: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Question]]:
     """All scripts of the menu with every answer there is, and the questions that stay open."""
+    texts: Library
     texts, gone, moved, answers = {start.name: script(start)}, set(), [], _Answers()
     while True:
         out, said = convert_menu(start.name, texts, answers.shared, own=answers.own)
         there, new, left = {name.lower() for name in texts}, False, []
         wanted = [(b["file"], b.get("path", b["file"]), f"the button {b['name']} starts") for made in out.values() for b in made.found.menu if "file" in b]
         wanted += [(file, path, f"{next((t for t in texts if t.lower() == by), by)} includes") for made in out.values() for path, (file, by) in made.found.includes.items()]
+        tables = {path_key(path): (path, file.lower()) for made in out.values() for path, file in made.found.looks.items()}
+        for at, (path, name) in tables.items():
+            if at in there or at in gone:
+                continue
+            here, exact = _beside(start.parent, path)
+            if [n for _, n in tables.values()].count(name) > 1 and not (start.parent / path).is_file():
+                here = None  # two of one name from other folders: which of them lies here isn't sure
+            if here and exact and (held := _held(here)) is not None:  # one that isn't there isn't asked for: only its data may matter
+                texts[at], new = held, True
+                there.add(at)
+            elif here:
+                gone.add(at)
         for file, said_path, by in wanted:
-            if file.lower() in there or file.lower() in gone:
+            held = file.lower().endswith(".jmp")
+            at = path_key(said_path) if held else file.lower()
+            if at in there or at in gone:
                 continue
             (path, exact), q = _beside(start.parent, said_path), Question(file, f"Where is {file}, which {by}? Its path:", key=file, what="script")
             if not exact:
@@ -167,15 +204,16 @@ def _read(start: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Qu
                     print(f"There is no file {clean(answer)}.", file=sys.stderr)
                     path = None
             try:
-                text = script(path) if path else ""
+                text = (_held(path) if held else script(path)) if path else ""
+                path = path if text is not None else None
             except OSError as e:
                 moved.append(str(e))
                 path = None
             if path:
-                texts[file], new = text, True
-                there.add(file.lower())
+                texts[at if held else file], new = text, True
+                there.add(at)
             else:
-                gone.add(file.lower())
+                gone.add(at)
         if new:
             continue
         for q in _questions(out, answers):
@@ -187,7 +225,7 @@ def _read(start: Path, talk: _Talk) -> tuple[dict[str, Made], list[str], list[Qu
             else:
                 left.append(q)
         if not new:
-            return out, moved + said, left + [Question(file, "", what="script") for file in dict.fromkeys(file for file, *_ in wanted) if file.lower() in gone]
+            return out, moved + said, left + [Question(file, "", what="script") for file in dict.fromkeys(file for file, path, _ in wanted if gone & {file.lower(), path_key(path)})]
 
 
 def _same(f: dict) -> dict:
@@ -277,13 +315,13 @@ def _tell(out: dict[str, Made], said: list[str], left: list[Question], folder: P
         whole = whole and not made.open
         for file in dict.fromkeys(t["from"]["file"] for t in (f or {"tables": {}})["tables"].values() if "file" in t["from"]):
             if not (folder / file).exists():
-                print(f"    Put {file} into {clean(str(folder))}, where it looks for it.")
+                print(f"    Put {file} into {clean(str(folder))}, where it looks for it." + (" Then convert again: a script On Open in it would count too." if file.lower().endswith(".jmp") else ""))
     for line in said:
         print(f"\n{clean(line)}")
     if names := [q for q in left if q.name]:
         print("\nTo answer what is open, run the same command again with:")
         for name, q in {q.name: q for q in names}.items():
-            print(f"  --answer {shlex.quote(name + '=' + ('PATH' if q.what == 'script' else 'number|text|time' if q.what == 'column' else 'ANSWER'))}" + (f"   {clean(q.ask)}" if q.ask else ""))
+            print(f"  --answer {shlex.quote(name + '=' + (q.start if q.what == 'database' and q.start else 'PATH' if q.what == 'script' else 'number|text|time' if q.what == 'column' else 'ANSWER'))}" + (f"   {clean(q.ask)}" if q.ask else ""))
     if odd := [word for i, word in enumerate(talk.given) if i not in talk.used]:
         whole = False
         print(f"\nNothing asked for {', '.join(clean(word.partition('=')[0]) for word in odd)}.")
