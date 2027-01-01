@@ -335,6 +335,25 @@ def test_an_email_address_is_taken_for_the_user_that_it_signs_in(ask):
     assert ask(me, plan=ann).rows == 9 and ask.lines("connect")[-1]["user"] == "ANN"
 
 
+def test_a_user_whose_name_is_an_email_address(ask):
+    al = {"user": ["AL@CORP.EXAMPLE", "al.b@corp.example"]}
+    assert ask(Login(""), plan=al, page=lambda url: None).account == "AL@CORP.EXAMPLE"
+    again()
+    assert ask(Login("AL@CORP.EXAMPLE"), plan=al).rows == 9  # no page
+    again()
+    keep._known.clear()
+    assert ask(Login("al@corp.example"), plan=al, page=lambda url: None).rows == 9
+
+
+def test_a_lasting_sign_in_survives_a_network_that_answers_in_snowflakes_place(ask):
+    ask(ME, page=lambda url: None)
+    again()
+    with pytest.raises(PageNeeded):
+        ask(ME, plan={"refused": ["T0ken", "L0ng"]})
+    again()
+    assert list(keep._known.values()) == ["L0ng"] and ask(ME).rows == 9
+
+
 @pytest.mark.parametrize("asked", ["BOB", "bob@corp.example", "ann"])
 def test_another_person_on_the_page_is_refused_and_nothing_is_kept(ask, asked):
     with pytest.raises(ReadError, match=f"^ANNE signed in on the page, not {asked}, so mentat stopped there"):
@@ -364,7 +383,7 @@ def test_what_snowflake_says_after_the_sign_in_counts(ask, monkeypatch):
 
 
 @pytest.mark.parametrize("plan, words", [({"ends": "access_denied"}, "ended with access_denied"), ({"ends": "QC was here"}, "ended with an error"), ({"refuses": "invalid_client"}, "didn't arrive here: invalid_client"),
-                                         ({"elsewhere": "http://127.0.0.1:1/"}, "didn't arrive here: HTTP 307"), ({"there": 404}, "There is no Snowflake account at acme-plant1")])
+                                         ({"elsewhere": "http://127.0.0.1:1/"}, "didn't arrive here: HTTP 307"), ({"there": 404}, "There is no Snowflake account at acme-plant1"), ({"there": 403}, "acme-plant1 can't be reached: .* HTTP 403")])
 def test_a_page_that_ends_otherwise_says_why_and_keeps_nothing(ask, plan, words):
     pages = []
     with pytest.raises(ReadError, match=words):
@@ -393,8 +412,7 @@ def test_a_sign_in_that_ended_gets_one_page_only_if_the_person_asked(ask, tmp_pa
             assert ask(ME, plan={"ended": 390114, "refused": ["T0ken", "L0ng"], "gives": "2"}, page=page).rows == 9
         except PageNeeded:
             assert not page
-            ask(ME, page=pages.append)
-            pages.pop()
+            ask(ME, page=pages.append)  # the lasting one is good after all
         assert len(pages) == more
 
 
@@ -402,7 +420,7 @@ def test_a_sign_in_that_ended_gets_one_page_only_if_the_person_asked(ask, tmp_pa
 def test_another_window_that_signed_in_meanwhile_saves_the_page(ask, monkeypatch, company):
     kept = dict.fromkeys(("short", "lasting") if not company else ("",), "old")
     monkeypatch.setattr(keep, "find", lambda name: kept[next(k for k in kept if k in name)])
-    monkeypatch.setattr(keep, "drop", lambda name, refused: kept.update(dict.fromkeys(kept, "new") if "short" not in name else {"short": None}) if refused == "old" else pytest.fail(refused))
+    monkeypatch.setattr(keep, "drop", lambda name, refused: kept.update({next(k for k in kept if k in name): "new"}) if refused == "old" else pytest.fail(refused))
     assert ask(Login("QC", company=company), plan={"refused": ["old"]}).rows == 9 and len(ask.lines("connect")) == 2
 
 

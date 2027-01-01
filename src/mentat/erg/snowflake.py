@@ -321,6 +321,8 @@ class _Talk:
                 self.since, self.database, self.account = time.monotonic(), said["database"], said["account"]
                 self.hello(self.account)
                 self.say(0, None)
+            case "came":  # the person has signed in on the page
+                self.since = time.monotonic()
             case "rows":
                 self.say(said["rows"], said["of"])
             case "done":

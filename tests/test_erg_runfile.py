@@ -256,9 +256,14 @@ def test_a_terminal_asks_first_and_then_it_is_whoever_signs_in(server, tmp_path,
     assert json.loads((tmp_path / "own/databases.json").read_text()) == {NAME: {"user": "ANN"}}
     assert go("", "--again")[0] == 0 and server.asked[-1][1].user == "ANN"
     other = NAME.rpartition("/")[0] + "/other"
-    (tmp_path / "own/databases.json").write_text(json.dumps({"snowflake/elsewhere/fab": {"user": "EVE"}, NAME + "/x": {"user": "KEY", "key_file": "/k"}, other: {"user": "BOB", "role": "READER"}}))
-    code, said = go("y\n", "--role", "READER")  # signed in to another database of this account already, so no second page. But asked all the same
-    assert code == 0 and "FROM r" in said and server.asked[-1][1] == snowflake.Login("BOB", role="READER")
+    (tmp_path / "own/databases.json").unlink()
+    two = json.loads(json.dumps(FILE))
+    two["tables"]["s"] = json.loads(json.dumps(two["tables"]["r"])) | {"from": {"database": other, "sql": ["SELECT made, tool, nm FROM r"]}}
+    two["charts"]["more"] = two["charts"]["box"] | {"table": "s"}
+    (tmp_path / "t.mentat").write_text(json.dumps(two))
+    asked = len(server.asked)
+    code, said = go("y\ny\n")  # one page for both databases of the account, but a question for each
+    assert code == 0 and said.count("has never signed in") == 2 and [(name, login.user) for name, login, *_ in server.asked[asked:]] == [(NAME, ""), (other, "ANN")]  # the rows of the first are kept
 
 
 def test_a_job_without_a_terminal_has_the_password_of_the_key_in_a_variable(server, tmp_path, monkeypatch, capsys):
