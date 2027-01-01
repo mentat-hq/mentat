@@ -21,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import offline, system
+from . import offline, system, trust
 from .system import Runner, sudo_prefix
 
 BUILD = "b13638"
@@ -56,7 +56,7 @@ def fetch(url: str, sha: str, size: int, dest: Path, progress: Callable[[int, in
     """One file of a known size and checksum, or a RuntimeError that says why not."""
     host, got, done = urlsplit(url).netloc, hashlib.sha256(), 0
     try:
-        with urllib.request.urlopen(url, timeout=120) as resp, open(dest, "wb") as out:
+        with urllib.request.urlopen(url, timeout=120, context=trust.web()) as resp, open(dest, "wb") as out:
             while done <= size and (chunk := resp.read(4 << 20)):
                 out.write(chunk)
                 got.update(chunk)

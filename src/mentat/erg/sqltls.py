@@ -9,6 +9,7 @@ import socket
 import ssl
 import struct
 
+from .. import trust
 from .address import PORT, Address
 from .readonly import ReadError
 
@@ -42,7 +43,7 @@ def server(address: Address, accepted: str = "", timeout: float = 15) -> tuple[i
     """The port of the server and the certificate that it shows, which this computer trusts or the person accepted by its fingerprint. Otherwise Unknown. Nothing about the person is sent."""
     try:
         port = address.port or (_port(address, timeout) if address.instance else PORT)
-        context = ssl.create_default_context()
+        context = trust.context()
         if not accepted:
             try:
                 return port, _shown(address.host, port, context, timeout)

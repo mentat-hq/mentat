@@ -19,12 +19,14 @@ import urllib.request
 from importlib import resources
 from pathlib import Path
 
+from . import trust
+
 REGISTRY = "https://registry-1.docker.io"
 AUTH = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repo}:pull"
 
 
 class _DropAuthOnHostChange(urllib.request.HTTPRedirectHandler):
-    """Blob downloads redirect to a CDN: don't send the registry token there."""
+    """Blob downloads redirect to a CDN: don't send the registry token there, nor the account's to another host."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
@@ -33,7 +35,7 @@ class _DropAuthOnHostChange(urllib.request.HTTPRedirectHandler):
         return new
 
 
-_opener = urllib.request.build_opener(_DropAuthOnHostChange)
+_opener = urllib.request.build_opener(_DropAuthOnHostChange, urllib.request.HTTPSHandler(context=trust.web()))
 
 
 @contextlib.contextmanager
@@ -65,7 +67,7 @@ def token(repo: str) -> str:
     if user and secret:
         headers["Authorization"] = "Basic " + base64.b64encode(f"{user}:{secret}".encode()).decode()
     req = urllib.request.Request(AUTH.format(repo=repo), headers=headers)
-    with _says_busy(), urllib.request.urlopen(req, timeout=30) as resp:
+    with _says_busy(), _opener.open(req, timeout=30) as resp:
         return json.loads(resp.read())["token"]
 
 

@@ -32,7 +32,7 @@ def release(tmp_path, monkeypatch):
         monkeypatch.setitem(enginebuild.ARCHIVES, "cuda", [
             (n, "0" * 64 if bad_sha else hashlib.sha256(b).hexdigest(), len(b)) for n, b in blobs.items()])
     monkeypatch.setattr(enginebuild.urllib.request, "urlopen",
-                        lambda url, timeout: io.BytesIO(blobs[url.rsplit("/", 1)[1]]))
+                        lambda url, timeout, context: io.BytesIO(blobs[url.rsplit("/", 1)[1]]))
     return put
 
 

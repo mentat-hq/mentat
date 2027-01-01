@@ -30,7 +30,7 @@ def package(tmp_path, monkeypatch):
         sha = "0" * 64 if bad_sha else hashlib.sha256(blob[0]).hexdigest()
         monkeypatch.setattr(duck, "BUILDS", {k: ("a/duckdb.whl", sha, len(blob[0])) for k in duck.BUILDS})
 
-    def urlopen(url, timeout):
+    def urlopen(url, timeout, context):
         asked.append(url)
         return io.BytesIO(blob[0])
     monkeypatch.setattr(duck.enginebuild.urllib.request, "urlopen", urlopen)
