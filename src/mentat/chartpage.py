@@ -216,10 +216,15 @@ def _named(what: dict, table: data.Table, found: chart.Answer, made: dict, stopp
     return made | {"panels": panels}
 
 
+def along(what: dict, table: data.Table) -> str | None:
+    """The date of a comparison's course: the description's, or else the file's only one."""
+    times = [n for n, c in table.columns.items() if c.kind == "time"]
+    return what["x"] if what.get("x") in times else times[0] if len(times) == 1 else None
+
+
 def _course(what: dict, table: data.Table, boxes: dict, home: Path | None, stopped: Callable[[], bool], per: str | None = None, held: dict | None = None) -> dict | None:
     """The groups' means over time, None if the file has no time, or several and the description names none."""
-    times = [n for n, c in table.columns.items() if c.kind == "time"]
-    x = what.get("x") if what.get("x") in times else times[0] if len(times) == 1 else None
+    x = along(what, table)
     if x is None:
         return None
     d = {"chart": "line", "x": x, "y": what["y"], "group": what["group"], "where": what.get("where") or []}

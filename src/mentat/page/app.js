@@ -4550,7 +4550,7 @@
   var _tmpl$7 = /* @__PURE__ */ template(`<div class=cb-foot>`);
   var _tmpl$8 = /* @__PURE__ */ template(`<button type=button tabindex=-1><i>`);
   var _tmpl$9 = /* @__PURE__ */ template(`<button type=button class=cb-knob role=slider aria-valuemin=0 aria-valuemax=100>`);
-  var _tmpl$10 = /* @__PURE__ */ template(`<input type=text inputmode=decimal autocomplete=off>`);
+  var _tmpl$10 = /* @__PURE__ */ template(`<input type=text autocomplete=off>`);
   var _tmpl$11 = /* @__PURE__ */ template(`<span>to`);
   var _tmpl$12 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$13 = /* @__PURE__ */ template(`<div class=cb-card><header><button type=button class=cb-name><b></b><em></em></button><button type=button class=cb-mini data-tip="Remove filter"></button></header><div class=cb-body>`);
@@ -4995,7 +4995,9 @@
           }
         }));
         insert(_el$11, createComponent(For, {
-          each: [0, 1],
+          get each() {
+            return k()?.counts.length === 0 ? [] : [0, 1];
+          },
           children: (end2) => (() => {
             var _el$16 = _tmpl$9();
             _el$16.addEventListener("keydown", (e) => key4(e, end2));
@@ -5016,6 +5018,9 @@
             return _el$16;
           })()
         }), null);
+        effect2(() => !!(k()?.counts.length === 0), (_v$, _$p) => {
+          _v$ !== _$p && _el$11.classList.toggle("bare", _v$);
+        });
         return _el$11;
       })(), (() => {
         var _el$13 = _tmpl$7();
@@ -5031,6 +5036,7 @@
                 _el$17.addEventListener("keydown", (e) => {
                   if (e.key === "Enter") enter2(e.currentTarget, 0);
                 });
+                setAttribute(_el$17, "inputmode", number ? "decimal" : "text");
                 setAttribute(_el$17, "aria-label", `${name} at least`);
                 effect2(() => shownAt(0), (_v$) => {
                   _el$17.value = _v$ ?? "";
@@ -5044,6 +5050,7 @@
                 _el$19.addEventListener("keydown", (e) => {
                   if (e.key === "Enter") enter2(e.currentTarget, 1);
                 });
+                setAttribute(_el$19, "inputmode", number ? "decimal" : "text");
                 setAttribute(_el$19, "aria-label", `${name} at most`);
                 effect2(() => shownAt(1), (_v$) => {
                   _el$19.value = _v$ ?? "";

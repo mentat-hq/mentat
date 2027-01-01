@@ -40,6 +40,7 @@ def test_a_filter_on_the_date_zooms_x_and_leaves_y(place):  # noqa: F811
     whole, week = built(place, ALL), built(place, ALL, ["test_date", ">=", "2026-09-07"], ["test_date", "<=", "2026-09-13"])
     assert week["per"] == whole["per"] == "week" and week["steps"] == whole["steps"]  # one week alone is still a week
     assert week["compare"]["marks"] == whole["compare"]["marks"] and week["line"]["ends"][0] == week["line"]["ends"][1]
+    assert built(place, ALL, ["test_date", ">=", "2026-09-07"], ["test_date", "<=", "2026-09-13"], course=True)["line"]["ends"] == week["line"]["ends"]  # a chart of an answer names no date
     assert week["inside"]["filters"] == ["test_date Sep 7 to Sep 13"]
 
 
@@ -103,5 +104,8 @@ def test_odd_columns_have_a_card_too(place):  # noqa: F811
     (place / "comma.csv").write_text('who,v\n"Acme, Inc.",1\n"Acme, Ltd.",2\nBolt,3\n')
     found = lambda q: counted(place, {"column": "who", "find": q}, file="comma.csv")["cards"]["who"]
     assert found("acme, inc.")["keep"] == ["Acme, Inc."] and found("bolt, nut")["keep"] == ["Bolt"] and found("bolt, nut")["missing"] == ["nut"]
+    (place / "open.csv").write_text("d,v\n" + "\n".join(f"{'9999-12-31' if i == 3 else f'2026-03-{i + 1:02}'},{i}" for i in range(20)))
+    never = counted(place, {"column": "d"}, where=[["d", "<=", "2026-03-10"]], file="open.csv")
+    assert never["rows"] == 9 and never["cards"]["d"]["units"] == [] and never["cards"]["d"]["high"].startswith("9999-12-31")  # too far for bars, its ends are typed
     with pytest.raises(duck.DataError):
         counted(place, where=[["nowhere", "in", ["x"]]])

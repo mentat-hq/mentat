@@ -42,7 +42,8 @@ def _axes(path: Path, what: dict, table: data.Table, home: Path | None, stopped:
     """The axes of this chart without the filters on other columns."""
     tall, held = {table.tall.parameter, *table.tall.also} if table.tall else set(), {}
     for axis in ("x", "y"):
-        own = [w for w in what["where"] if w[0] in tall or what.get(axis) and w[0] == what[axis]]
+        its = chartpage.along(what, table) if axis == "x" and what["chart"] == "compare" else what.get(axis)
+        own = [w for w in what["where"] if w[0] in tall or its and w[0] == its]
         if own == what["where"]:  # no filter on another column: this axis is the chart's own
             continue
         key = json.dumps([str(path), chartpage.stamp(path), {**what, "where": own}, per], default=str)
