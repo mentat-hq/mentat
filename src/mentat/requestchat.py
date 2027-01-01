@@ -82,6 +82,8 @@ def by_code(agent, task: str, code) -> str:
     agent.checkpoints.append((len(agent.messages), len(agent.ws.undo)))
     mid, agent.next_mid, agent.actions = agent.next_mid, None, []
     agent.messages.append({"role": "user", "content": task, **({"mid": mid} if mid else {})})
+    if agent.cancel.is_set():  # stopped as it began: what a command does can't be taken back
+        raise Cancelled()
     out = code(agent.cancel.is_set)
     if agent.cancel.is_set():
         raise Cancelled()
