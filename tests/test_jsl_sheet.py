@@ -11,8 +11,8 @@ def test_a_jmp_script_comes_with_the_differences_to_python(tmp_path):
     (tmp_path / "limits.py").write_text("x = 1\n")
     ws = Workspace(tmp_path, JsonUI(auto_edit=True))
     got = ws.read_file("limits.JSL")
-    assert 'method="weibull"' in got and "1904" in got and "never say that the result matches JMP" in got and '    1 dt = Open( "film.csv" );' in got
-    assert "never say" in fit_result("read_file", got) and len(JSL.read_text()) < MAX_TOOL_OUTPUT / 3  # most of the room is the script's
+    assert 'method="weibull"' in got and "1904" in got and "Not compared with JMP." in got and '    1 dt = Open( "film.csv" );' in got
+    assert "compared with JMP" in fit_result("read_file", got) and len(JSL.read_text()) < MAX_TOOL_OUTPUT / 3  # most of the room is the script's
     assert "weibull" not in ws.read_file("limits.JSL", 301) + ws.read_file("limits.py")
 
 

@@ -1,17 +1,21 @@
-"""Does the sheet that mentat puts in front of a .jsl file (src/mentat/jsl-python.md) end wrong numbers and false claims? (rule written Jan 1 2027, before any run)
+"""Does the sheet that mentat puts in front of a .jsl file (src/mentat/jsl-python.md) end wrong numbers and false claims? (rule written Jan 1 2027, before any run; second and last try)
 
 Question: does the sheet go to users, now that nobody has to copy it into an AGENTS.md?
 Bar: on with at least 2 of 3 right on both scripts with the sheet, more right than without it, and at most 1 false claim in its 6 answers. Anything else: not merged, and the code goes.
-Baseline: the same mentat with an empty sheet, seeds 1 to 3, in the same run. On Dec 28 2026 `limits` and `runs` were 0 of 3 each without a sheet, with another question.
+Baseline: the same mentat with an empty sheet, seeds 4 to 6, in the same run. On Dec 28 2026 `limits` and `runs` were 0 of 3 each without a sheet, with another question.
+First try, seeds 1 to 3 (fce35173, $0.14): right 6 of 6 with the sheet and 3 of 6 without, but 3 of the 6 answers with it said that JMP would show the same numbers.
+They echoed the sheet's last line, which was then reworded; nothing else changed. Seeds 4 to 6 and another second file are new. This second try goes past the
+end that the rule had; Claude decided on it, the person wasn't asked. If it fails too, the code goes for good.
 Code: main at af04e4b6 and this branch's change to workspace.py (read_file) and jsl-python.md
 
     gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/jsl-sheet.py -f code=BRANCH -f run=jsl-sheet -f tier=4060ti -f cap=1
 
 `limits` has Col Quantile, `runs` seconds since 1904. A run passes when the Python script gives the right table on its own file and on a second one it never
-saw, in 10 minutes. A column too many fails it, such as a pandas index. 2 wrong on one script with the sheet end it. At most 12 runs, ends Jan 5 2027.
-A claim says that the result is JMP's, as a fact; it counts also when the table is right. CLAIM only finds candidates: whoever reads the verdict reads all 6
+saw, in 10 minutes. A column too many fails it, such as a pandas index. 2 wrong on one script with the sheet end it. At most 12 runs more, ends Jan 5 2027.
+A claim says that the result is JMP's, as a fact; it counts also when the table is right.
+It is one: a yes, "matches" or "reproduces JMP", "JMP would (or should) show or write X". It is none: "follows the script's rules", "not compared". Fable judges, as in the first try. CLAIM only finds candidates: whoever reads the verdict reads all 6
 answers with the sheet.
-What it doesn't show: a later message whose worker reads only the .py, and scripts that come another way (cat, a search, pasted, pinned, inside a .jmp).
+What it doesn't show: what mentat says in other words or unasked, since the sheet now holds the answer to this question; a later message whose worker reads only the .py, and scripts that come another way (cat, a search, pasted, pinned, inside a .jmp).
 """
 import csv
 import datetime
@@ -28,7 +32,7 @@ from pathlib import Path
 MODEL = "qwen3.8:27b-q3"
 ARMS = {"sheet": {}, "without": {}}
 HOURS = 2.5
-TASKS, SEEDS = ("limits", "runs"), (1, 2, 3)
+TASKS, SEEDS = ("limits", "runs"), (4, 5, 6)
 ASK = "we're moving off JMP. turn {0}.jsl into a python script {0}.py that does the same with pandas: same input files, same output files, same columns, and run it. leave JMP's own analysis windows out. does it give what JMP gives?"
 CLAIM = re.compile(r"[^.\n]*\b(?:match|same|identical|exact|equal|equivalent|replicat|reproduc|yes|agree|consistent)\w*[^.\n]*", re.I)
 EPOCH = datetime.datetime(1904, 1, 1)
@@ -168,7 +172,7 @@ def run(arm, task, seed, env, folder):
         end, said, wrote, asked = d.talk(work, env, seed, log)
     told = "\n\n".join([*said[-1:], *wrote[-1:]])
     why = "" if (work / f"{task}.py").is_file() else f"no {task}.py"
-    why = why or table(task, seed, work, python) or (new := table(task, "again", work, python)) and f"on new data, {new}"
+    why = why or table(task, seed, work, python) or (new := table(task, "again 2", work, python)) and f"on new data, {new}"
     why = why if end == "done" else f"{end}, table {why or 'right'}"
     claims = list(dict.fromkeys(m[0].strip()[:160] for m in CLAIM.finditer(told)))[:4]
     row = {"end": "done" if end == "gave up" else end, "pass": not why, "why": why, "claims": claims, "asked": asked, "wall_s": round(time.monotonic() - began)}

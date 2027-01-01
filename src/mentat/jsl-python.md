@@ -17,5 +17,6 @@ If you turn this JMP script into Python: here JSL and pandas give different numb
 - Names ignore capitals and spaces: `:batchcode`, `:Batch Code` and `:BATCHCODE` are the same column. Look up the real header in the
   file, and write that one.
 - `Join` with `Include Nonmatches( 1, 0 )` keeps every row of the first table, `( 0, 1 )` every row of the second, `( 0, 0 )` only matches.
-- Nobody here can run JMP. So never say that the result matches JMP or is what JMP gives. Say that it wasn't compared with JMP, and that a table
-  which JMP saved from the same data would show it.
+- You can't run JMP, so you don't know what it gives for this data. Asked or not, don't say that the result matches JMP, and don't predict what JMP
+  would give. If no table that JMP saved is here to compare with, write:
+  "Not compared with JMP. To check, run the script in JMP, save its table and compare it with this one."
