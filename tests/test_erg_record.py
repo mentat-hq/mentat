@@ -133,6 +133,7 @@ def test_since_when_a_sign_in_on_the_page_is_remembered(go, server, tmp_path, mo
                 raise snowflake.PageNeeded("Snowflake wants QC to sign in in the browser.")
             page("https://acme.example/?token=S3cret")
             remembered.append(1)
+            more["hello"]("QC")
             more["say"](0, None)
             raise ReadError("There is no column x.")
         return answers(address, login, sql, to, page=page, **more)

@@ -46,7 +46,7 @@ class Ways:
     again: bool = False
     signed: Callable[[Address, Login], None] = lambda address, login: None  # this one could sign in
     accept: Callable[[Address, sqlfetch.Login, ReadError], sqlfetch.Login] = _refuse  # as for sqlfetch.fetch
-    connected: Callable[[Address, Login], None] = lambda address, login: None  # it is signed in to Snowflake, and the query begins
+    connected: Callable[[Address, Login, str], None] = lambda address, login, account: None  # it is signed in to Snowflake as this user, and the query begins
     waits: set[str] = field(default_factory=set)  # databases that gave nothing because somebody has to sign in first
 
 
@@ -135,6 +135,10 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
             query = inputs.bind(sql, given)
             filled, bound = query.sql, [query.types, query.values]
         login = ways.sign_in(address)
+        if kind == SNOWFLAKE and not login.user:  # first who it is, as the rows are kept for that person
+            with duck.scratch(run.home) as tmp:
+                _ask(run, address, login, "SELECT 1 A", {}, Path(tmp, "who"))
+            login = ways.sign_in(address)
         who = [login.user, login.role, login.schema] if kind == SNOWFLAKE else [login.user or login.account, bool(login.user)]
         version = json.dumps([FORMAT, address.name, *who, sql, filled, bound])  # `filled` tells how many values each list has
         anew = version not in run.fetched and (ways.again or bool(_CLOCK & {word for *_, word in found}))  # once a run, also for two tables
@@ -165,20 +169,22 @@ def when(read: float) -> str:
 
 
 def _snowflake(run, address: Address, login: snowflake.Login, sql: str, given: dict, tmp: Path, to: Path, ask: Callable) -> dict:
+    read, t = time.time(), _ask(run, address, login, sql, given, to)
+    run.ways.signed(address, login)
+    return _looked(run, t, read, f"The role that read {address.name}", _wide(t), tmp, to, ask)
+
+
+def _ask(run, address: Address, login: snowflake.Login, sql: str, given: dict, to: Path) -> snowflake.Table:
     snowflake.install(run.say)
-    far, read = Progress(run.ways.progress), time.time()
+    far = Progress(run.ways.progress)
 
     def page(url: str) -> None:
         run.ways.page(url)
         far.page()
 
-    def came(rows: int, of: int | None) -> None:
-        if of is None:
-            run.ways.connected(address, login)
-        far.came(rows, of)
-    t = snowflake.read(address, login, sql, to, inputs=given, page=run.ways.page and page, timeout=data.TIMEOUT, stopped=_ticks(run, far), say=came)
-    run.ways.signed(address, login)
-    return _looked(run, t, read, f"The role that read {address.name}", _wide(t), tmp, to, ask)
+    def hello(account: str) -> None:
+        run.ways.connected(address, login, account)
+    return snowflake.read(address, login, sql, to, inputs=given, page=run.ways.page and page, timeout=data.TIMEOUT, stopped=_ticks(run, far), say=far.came, hello=hello)
 
 
 def _wide(t: sqlserver.Table) -> list[str]:

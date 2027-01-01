@@ -34,6 +34,7 @@ from mentat.erg.readonly import ReadError
 from mentat.erg.snowflake import Login, PageNeeded
 
 HERE, failed, logins, pieces, asked, pages, fake = Path(tempfile.mkdtemp()), [], [], [], [], [], {}
+theirs = ["QC", "QC"]  # the user who signs in on the page: the name, and the login name
 PIECE, MANY = 1_000_003, 20
 BIG = f"SELECT SEQ4()::number(9,0) id, UNIFORM(0::float, 1::float, RANDOM()) y, 'L' || (SEQ4() % 997) lot, '2026-01-01'::timestamp_ntz at FROM TABLE(GENERATOR(ROWCOUNT => {PIECE}))"
 FAB, TO = Address("snowflake", "fakesnow", "FAB"), HERE / "rows.parquet"
@@ -63,10 +64,19 @@ class Front(http.server.BaseHTTPRequestHandler):
             port = json.loads(text)["data"]["BROWSER_MODE_REDIRECT_PORT"]
             answer = {"success": True, "data": {"ssoUrl": f"https://localhost:{self.server.server_port}/sso?port={port}", "proofKey": "proof"}}
         elif self.path == "/token":
-            answer = {"access_token": "AT", "refresh_token": "RT", "token_type": "Bearer", "expires_in": 600}
+            answer = {"access_token": "AT", "refresh_token": "RT", "token_type": "Bearer", "expires_in": 600, "username": theirs[0]}
+        elif self.path == "/authorize":  # whether it is there
+            answer = {}
         else:
             if "login-request" in self.path:
-                logins.append(json.loads(text)["data"])
+                logins.append(who := json.loads(text)["data"])
+                if who.get("AUTHENTICATOR") == "OAUTH" and who.get("LOGIN_NAME", "").upper() not in ("", theirs[0]):  # as the real one on December 31
+                    return self.say({"success": False, "code": "390309", "message": "The user you were trying to authenticate as differs from the user tied to the access token.", "data": {}})
+            if "query-request" in self.path:
+                sql = json.loads(text)
+                sql["sqlText"] = f"SELECT 'LOGIN_NAME' a, '{theirs[1]}' b" if sql["sqlText"].startswith("DESC USER") else sql["sqlText"].replace("CURRENT_USER()", f"'{theirs[0]}'")
+                text = json.dumps(sql).encode()
+                body = gzip.compress(text) if body[:2] == b"\x1f\x8b" else text
             if b"CURRENT_WAREHOUSE()" in text:  # it knows no warehouse
                 body = gzip.compress(text.replace(b"CURRENT_WAREHOUSE()", b"'OWN'")) if text != body else text.replace(b"CURRENT_WAREHOUSE()", b"'OWN'")
             if "query-request" in self.path:
@@ -82,13 +92,15 @@ class Front(http.server.BaseHTTPRequestHandler):
                 answer["data"]["idToken"] = "ID"
             if (answer.get("data") or {}).get("total") == PIECE:
                 self.many(answer["data"])
+        return self.say(answer)
+
+    def say(self, answer):
         out = json.dumps(answer).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(out)))
         self.end_headers()
         self.wfile.write(out)
-        return None
 
     def many(self, data):
         """A large result as Snowflake gives it: links to pieces, each fetched by itself. Here MANY times the same one."""
@@ -237,7 +249,34 @@ def main():
         again = read(login)
         say(getattr(again, "rows", 0) == 1 and len(pages) == 1, f"{name}: remembered in mentat's store", f"{again} as {[x.get('AUTHENTICATOR') for x in logins]}")
         say(all(x.get("SECONDARY_ROLES", x.get("SESSION_PARAMETERS", {}).get("SECONDARY_ROLES")) == "NONE" for x in logins) and bool(logins), f"{name}: only the one role", str([{k: v for k, v in x.items() if "ROLE" in k} for x in logins]))
+    whoever()
     say(not list(Path.home().glob(".cache/snowflake/credential*")), "nothing in the driver's own file")
+
+
+def whoever():
+    """Nobody types a user name for Snowflake's own page."""
+    def anew():
+        snowflake.sign_off()
+        snowflake._helpers.clear()
+        logins.clear()
+    theirs[:] = ["ANN", "ANN@CORP.EXAMPLE"]
+    for asked, later in (("", "ANN"), ("ann@corp.example", "ann@corp.example")):
+        anew()
+        keep._known.clear()
+        pages.clear()
+        first = read(Login(asked, role="READER"), page=person)
+        say(getattr(first, "account", "") == "ANN" and len(pages) == 1, f"{asked or 'no name'}: one page says who it is", str(first))
+        say("scope=refresh_token+session%3Arole%3AREADER" in pages[0].replace("%20", "+"), "the page is asked for a sign-in that lasts")
+        anew()
+        for name in [name for name in keep._known if "short" in name]:  # over after 10 minutes
+            del keep._known[name]
+        again = read(Login(later, role="READER"))
+        say(getattr(again, "account", "") == "ANN" and len(pages) == 1 and [x["LOGIN_NAME"] for x in logins] == ["ANN"] and logins[0]["SECONDARY_ROLES"] == "NONE", "after a restart the lasting one alone is enough", f"{again} {len(logins)}")
+    anew()
+    keep._known.clear()
+    logins.clear()
+    found = read(Login("BOB", role="READER"), page=person)
+    say("ANN signed in on the page, not BOB" in str(found) and not keep._known and not logins, "somebody else on the page is refused", str(found))
 
 
 @contextlib.contextmanager
