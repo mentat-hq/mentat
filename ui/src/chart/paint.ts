@@ -2,8 +2,10 @@
 import { axis, said, when } from "./axis";
 
 export interface Box { name: string; n: number; apart: boolean; box: readonly number[] | null; ends: readonly [number, number]; far: readonly number[]; below: boolean; above: boolean }
+/** Single readings: x, y and the number of its group. Of very many only some are here. */
+export interface Dots { points: readonly (readonly [x: number, y: number, group: number])[]; of: number; aside: number }
 export interface Boxes { y: string; group: string; marks: readonly number[]; boxes: readonly Box[]; left_out: number; beyond: number }
-export interface Line { what: string; x: string; along: "time" | "number" | "words"; marks: readonly number[]; ends: readonly [number, number]; long: number; per: string; beyond: number; left_out: number;
+export interface Line { what: string; x: string; along: "time" | "number" | "words"; marks: readonly number[]; ends: readonly [number, number]; long: number; per: string; beyond: number; left_out: number; dots?: Dots;
   lines: readonly { name: string; points: readonly (readonly [number, number])[] }[] }
 export interface Rect { x: number; y: number; w: number; h: number }
 /** What the pointer is on, and where its words go. */
@@ -12,7 +14,8 @@ export interface Tip { x: number; y: number; head: string; rows: readonly { name
 export interface Painted { rects: { y: Rect; x: Rect; plot: Rect }; at(x: number, y: number): Tip | null }
 
 export const LEFT = 58, FOOT = 26;
-const TOP = 8, GAP = 14, LETTER = 6.4;
+export const TOP = 8;
+const GAP = 14, LETTER = 6.4;
 type Of = Record<string, string | number>;
 export function add(to: Element, tag: string, of: Of, text = ""): Element {
   const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -23,6 +26,19 @@ export function add(to: Element, tag: string, of: Of, text = ""): Element {
 }
 export const inOrder = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true });
 
+/** How much room the numbers of a y axis and its name take. */
+export const beside = (marks: readonly number[]): number => { const step = (marks[1] ?? 1) - (marks[0] ?? 0); return Math.max(LEFT, 26 + Math.max(0, ...marks.map((m) => said(m, step).length)) * 6.6); };
+/** A y axis with these round numbers, and their lines across each of `on`. Returns where a value stands. */
+export function upright(svg: Element, r: Rect, on: readonly Rect[], marks: readonly number[], name: string, ends: readonly [number, number] = [marks[0] ?? 0, marks.at(-1) ?? 1], unit = ""): (v: number) => number {
+  const [lo, hi] = ends, foot = r.y + r.h, step = (marks[1] ?? hi) - (marks[0] ?? lo), y = (v: number): number => foot - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * r.h, every = Math.max(1, Math.ceil((marks.length * 16) / Math.max(1, r.h)));
+  marks.forEach((m, i) => {
+    if (y(m) < foot - 0.5) for (const one of on) add(svg, "line", { x1: one.x, x2: one.x + one.w, y1: y(m), y2: y(m), class: "grid" });
+    if (i % every === 0) add(svg, "text", { x: r.x - 8, y: y(m) + 4, class: "tick", "text-anchor": "end" }, said(m, step) + unit);
+  });
+  if (name) add(svg, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(11 ${r.y + r.h / 2}) rotate(-90)` }, name);
+  return y;
+}
+
 /** A color by name, the same in both halves. Of more than 4 groups only those that stand apart have one. */
 export function tones(names: readonly string[], apart: ReadonlySet<string>): Map<string, string> {
   const all = [...names].sort(inOrder), odd = all.filter((n) => apart.has(n)), order = ["g2", "g1", "g3", "g4"];
@@ -31,34 +47,29 @@ export function tones(names: readonly string[], apart: ReadonlySet<string>): Map
 /** Names of machines mostly differ at their end. */
 export const cut = (name: string, room: number): string => { const n = Math.floor(room / LETTER); return name.length <= n ? name : n < 3 ? "" : name.slice(0, Math.ceil((n - 1) / 2)) + "\u2026" + name.slice(name.length - Math.floor((n - 1) / 2)); };
 
-export function paint(host: HTMLElement, label: string, boxes: Boxes | undefined, line: Line | undefined): Painted {
-  const w = host.clientWidth, h = host.clientHeight, svg = add(host, "svg", { width: w, height: h, role: "img", "aria-label": label });
+export function paint(host: HTMLElement, label: string, boxes: Boxes | undefined, line: Line | undefined, dots = false): Painted {
+  const w = host.clientWidth, h = host.clientHeight, svg = add(host, "svg", { width: w, height: h, role: "img", "aria-label": label }), marks = boxes?.marks ?? line?.marks ?? [], start = beside(marks);
   host.replaceChildren(svg);
   const all = [...(boxes?.boxes ?? [])].sort((a, b) => inOrder(a.name, b.name)), odd = new Set(all.filter((b) => b.apart).map((b) => b.name));
   const color = tones(boxes ? all.map((b) => b.name) : line?.lines.map((l) => l.name) ?? [], odd), tone = (name: string): string => (color.get(name) ?? "g0") + (odd.has(name) ? " odd" : "");
-  const high = Math.max(0, h - TOP - FOOT), wide = !boxes ? 0 : !line ? w - LEFT : Math.min(Math.max(all.length * (w < 520 ? 34 : 52), 130), w * 0.42);
-  const left: Rect = { x: LEFT, y: TOP, w: line ? Math.max(0, w - LEFT - (boxes ? wide + GAP : 4)) : 0, h: high }, right: Rect = { x: w - wide, y: TOP, w: wide, h: high };
+  const high = Math.max(0, h - TOP - FOOT), wide = !boxes ? 0 : !line ? w - start : Math.min(Math.max(all.length * (w < 520 ? 34 : 52), 130), w * 0.42);
+  const left: Rect = { x: start, y: TOP, w: line ? Math.max(0, w - start - (boxes ? wide + GAP : 4)) : 0, h: high }, right: Rect = { x: w - wide, y: TOP, w: wide, h: high };
   const halves = [...(line ? [left] : []), ...(boxes ? [right] : [])], foot = TOP + high;
-  const rects = { y: { x: 0, y: TOP, w: LEFT, h: high }, x: { x: LEFT, y: foot, w: w - LEFT, h: FOOT }, plot: { x: LEFT, y: TOP, w: w - LEFT, h: high } };
+  const rects = { y: { x: 0, y: TOP, w: start, h: high }, x: { x: start, y: foot, w: w - start, h: FOOT }, plot: { x: start, y: TOP, w: w - start, h: high } };
   for (const r of halves.length ? halves : [rects.plot]) add(svg, "line", { x1: r.x, x2: r.x + r.w, y1: foot, y2: foot, class: "base" });
-  const marks = boxes?.marks ?? line?.marks ?? [], lo = marks[0] ?? 0, hi = marks.at(-1) ?? 1, step = (marks[1] ?? hi) - lo;
-  const y = (v: number): number => foot - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * high;
-  const every = Math.max(1, Math.ceil((marks.length * 16) / Math.max(1, high)));
-  marks.forEach((m, i) => {
-    for (const r of halves) if (i) add(svg, "line", { x1: r.x, x2: r.x + r.w, y1: y(m), y2: y(m), class: "grid" });
-    if (i % every === 0) add(svg, "text", { x: LEFT - 8, y: y(m) + 4, class: "tick", "text-anchor": "end" }, said(m, step));
-  });
-  if (halves.length) add(svg, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(12 ${TOP + high / 2}) rotate(-90)` }, boxes?.y ?? line?.what);
+  const lo = marks[0] ?? 0, hi = marks.at(-1) ?? 1, step = (marks[1] ?? hi) - lo;
+  const y = upright(svg, rects.plot, halves, marks, halves.length ? boxes?.y ?? line?.what ?? "" : "");
 
   /** A sign at the edge for what lies beyond it. */
   const out = (m: number, up: boolean, t: string): void => { add(svg, "path", { d: up ? `M${m - 4} ${TOP + 5}l4 -5l4 5z` : `M${m - 4} ${foot - 6}l4 5l4 -5z`, class: "dot out " + t }); };
   const spots = new Map<number, { name: string; v: number }[]>();  // what stands at each x
   let x = (_: number): number => 0;
   if (line) {
-    const k = line.along === "time" ? 1000 : 1, half = line.long / 2, a = axis(line.along === "time" ? "time" : "number", line.ends[0] * k, (line.ends[1] + line.long) * k, left.w, (l) => l.length * 6 + 16);
+    const k = line.along === "time" ? 1000 : 1, half = line.long / 2, last = Math.max(line.ends[1] + line.long, ...(line.dots?.points.map((p) => p[0]) ?? [])), a = axis(line.along === "time" ? "time" : "number", line.ends[0] * k, last * k, left.w, (l) => l.length * 6 + 16);
     x = (v) => left.x + a.at((v + half) * k);
-    const ends = a.ticks.length > 1 || k === 1 ? undefined : [line.ends[0] * k, (line.ends[1] + line.long) * k], side = ends ? 32 : k === 1 ? 6 : 14;
+    const ends = a.ticks.length > 1 || k === 1 ? undefined : [line.ends[0] * k, last * k], side = ends ? 32 : k === 1 ? 6 : 14;
     for (const t of ends?.map((v) => ({ v, label: when(v, 86400e3) })) ?? a.ticks) add(svg, "text", { x: Math.min(left.x + left.w - (ends ? 32 : 6), Math.max(left.x + side, left.x + a.at(t.v))), y: foot + 18, class: "tick", "text-anchor": "middle" }, t.label);
+    if (dots) for (const [at, v, g] of line.dots?.points ?? []) add(svg, "circle", { cx: (left.x + a.at(at * k)).toFixed(1), cy: y(v).toFixed(1), r: 1.8, class: "dot one " + (color.get(boxes?.boxes[g]?.name ?? "") ?? "g0") });
     for (const one of [...line.lines].sort((p, q) => Number(tone(p.name) !== "g0") - Number(tone(q.name) !== "g0"))) {  // those in color on top
       const inside = (p: readonly [number, number] | undefined): boolean => p !== undefined && p[1] >= lo && p[1] <= hi, pts = one.points;  // the line stops where it leaves the axis
       const d = pts.map((p, i) => (inside(p) ? `${inside(pts[i - 1]) ? "L" : "M"}${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}` : "")).join("");

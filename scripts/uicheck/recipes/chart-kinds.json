@@ -1,0 +1,358 @@
+{
+ "name": "chart-kinds",
+ "about": "The readings behind a trend, histograms, bars, scatter plots and the names of phases in the tab beside the chat, with the numbers that mentat worked out from the file.",
+ "page": true,
+ "tablets": true,
+ "fixed": [],
+ "sizes": [
+  "1440x900"
+ ],
+ "files": {
+  "etch.csv": "tool,phase,made,nm\nETCH01,old pump,2026-11-02 06:00,48.55\nETCH01,old pump,2026-11-02 18:00,50.23\nETCH01,old pump,2026-11-03 06:00,49.72\nETCH01,old pump,2026-11-03 18:00,49.52\nETCH01,old pump,2026-11-04 06:00,50.97\nETCH01,old pump,2026-11-04 18:00,50.07\nETCH01,old pump,2026-11-05 06:00,49.73\nETCH01,old pump,2026-11-05 18:00,51.80\nETCH01,old pump,2026-11-06 06:00,49.51\nETCH01,old pump,2026-11-06 18:00,48.74\nETCH01,old pump,2026-11-07 06:00,48.63\nETCH01,old pump,2026-11-07 18:00,49.47\nETCH01,old pump,2026-11-08 06:00,50.66\nETCH01,old pump,2026-11-08 18:00,50.85\nETCH01,old pump,2026-11-09 06:00,51.14\nETCH01,old pump,2026-11-09 18:00,51.85\nETCH01,old pump,2026-11-10 06:00,51.72\nETCH01,old pump,2026-11-10 18:00,54.67\nETCH01,old pump,2026-11-11 06:00,51.36\nETCH01,old pump,2026-11-11 18:00,50.69\nETCH01,old pump,2026-11-12 06:00,49.47\nETCH01,old pump,2026-11-12 18:00,50.87\nETCH01,old pump,2026-11-13 06:00,50.11\nETCH01,old pump,2026-11-13 18:00,49.84\nETCH01,old pump,2026-11-14 06:00,52.06\nETCH01,old pump,2026-11-14 18:00,50.83\nETCH01,old pump,2026-11-15 06:00,49.56\nETCH01,old pump,2026-11-15 18:00,49.98\nETCH01,new pump,2026-11-16 06:00,53.95\nETCH01,new pump,2026-11-16 18:00,52.38\nETCH01,new pump,2026-11-17 06:00,52.98\nETCH01,new pump,2026-11-17 18:00,52.91\nETCH01,new pump,2026-11-18 06:00,52.84\nETCH01,new pump,2026-11-18 18:00,52.89\nETCH01,new pump,2026-11-19 06:00,52.24\nETCH01,new pump,2026-11-19 18:00,52.25\nETCH01,new pump,2026-11-20 06:00,52.44\nETCH01,new pump,2026-11-20 18:00,52.32\nETCH01,new pump,2026-11-21 06:00,53.02\nETCH01,new pump,2026-11-21 18:00,53.47\nETCH01,new pump,2026-11-22 06:00,51.99\nETCH01,new pump,2026-11-22 18:00,52.87\nETCH01,new pump,2026-11-23 06:00,51.94\nETCH01,new pump,2026-11-23 18:00,52.11\nETCH01,new pump,2026-11-24 06:00,52.39\nETCH01,new pump,2026-11-24 18:00,52.60\nETCH01,new pump,2026-11-25 06:00,52.27\nETCH01,new pump,2026-11-25 18:00,50.95\nETCH01,new pump,2026-11-26 06:00,53.38\nETCH01,new pump,2026-11-26 18:00,52.37\nETCH01,cleaned,2026-11-27 06:00,50.65\nETCH01,cleaned,2026-11-27 18:00,51.45\nETCH01,cleaned,2026-11-28 06:00,50.67\nETCH01,cleaned,2026-11-28 18:00,50.16\nETCH01,cleaned,2026-11-29 06:00,51.33\nETCH01,cleaned,2026-11-29 18:00,51.29\nETCH01,cleaned,2026-11-30 06:00,50.53\nETCH01,cleaned,2026-11-30 18:00,51.54\nETCH01,cleaned,2026-12-01 06:00,51.26\nETCH01,cleaned,2026-12-01 18:00,50.34\nETCH01,cleaned,2026-12-02 06:00,52.10\nETCH01,cleaned,2026-12-02 18:00,51.20\nETCH02,1,2026-11-02 06:00,48.90\nETCH02,1,2026-11-02 18:00,50.51\nETCH02,1,2026-11-03 06:00,50.18\nETCH02,1,2026-11-03 18:00,51.04\nETCH02,1,2026-11-04 06:00,48.69\nETCH02,1,2026-11-04 18:00,51.11\nETCH02,1,2026-11-05 06:00,51.01\nETCH02,1,2026-11-05 18:00,50.76\nETCH02,1,2026-11-06 06:00,50.67\nETCH02,1,2026-11-06 18:00,51.39\nETCH02,1,2026-11-07 06:00,50.78\nETCH02,1,2026-11-07 18:00,50.18\nETCH02,1,2026-11-08 06:00,49.21\nETCH02,1,2026-11-08 18:00,51.18\nETCH02,1,2026-11-09 06:00,51.05\nETCH02,1,2026-11-09 18:00,50.36\nETCH02,1,2026-11-10 06:00,50.21\nETCH02,1,2026-11-10 18:00,54.79\nETCH02,1,2026-11-11 06:00,47.50\nETCH02,1,2026-11-11 18:00,50.38\nETCH02,1,2026-11-12 06:00,47.52\nETCH02,1,2026-11-12 18:00,50.30\nETCH02,1,2026-11-13 06:00,51.12\nETCH02,1,2026-11-13 18:00,51.97\nETCH02,1,2026-11-14 06:00,49.57\nETCH02,1,2026-11-14 18:00,50.49\nETCH02,2,2026-11-15 06:00,47.49\nETCH02,2,2026-11-15 18:00,46.18\nETCH02,2,2026-11-16 06:00,47.97\nETCH02,2,2026-11-16 18:00,47.52\nETCH02,2,2026-11-17 06:00,47.57\nETCH02,2,2026-11-17 18:00,46.96\nETCH02,2,2026-11-18 06:00,47.50\nETCH02,2,2026-11-18 18:00,47.58\nETCH02,2,2026-11-19 06:00,48.31\nETCH02,2,2026-11-19 18:00,47.71\nETCH02,2,2026-11-20 06:00,49.65\nETCH02,2,2026-11-20 18:00,47.28\nETCH02,2,2026-11-21 06:00,47.37\nETCH02,2,2026-11-21 18:00,47.50\nETCH02,2,2026-11-22 06:00,47.04\nETCH02,2,2026-11-22 18:00,48.45\nETCH02,2,2026-11-23 06:00,47.92\nETCH02,2,2026-11-23 18:00,46.75\nETCH02,2,2026-11-24 06:00,47.59\nETCH02,2,2026-11-24 18:00,48.23\nETCH02,2,2026-11-25 06:00,46.67\nETCH02,2,2026-11-25 18:00,47.62\nETCH02,2,2026-11-26 06:00,47.38\nETCH02,2,2026-11-26 18:00,48.95\n"
+ },
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "steps": [
+  {
+   "js": "(() => { window.__got = []; addEventListener(\"message\", (e) => { if (e.data?.type === \"chart_shown\") __got.push(e.data); });\n const num = (s) => Number(s.replace(\"−\", \"-\")), svg = () => document.querySelector(\".ch-box svg\");\n // where a value of y stands, from two marks of the axis\n const scale = (from = 0) => { const t = [...svg().querySelectorAll(\"text.tick[text-anchor=end]\")].filter((e) => Number(e.getAttribute(\"x\")) < 58).slice(from), a = t[0], b = t[1], y = (e) => e.getAttribute(\"y\") - 4; return (v) => y(a) + (v - num(a.textContent)) * (y(b) - y(a)) / (num(b.textContent) - num(a.textContent)); };\n const far = (p, q) => Math.abs(p - q) > 0.6;\n window.__dots = (d, all) => { const y = scale(), x = d.points.map((p) => p[0]), lo = x.indexOf(Math.min(...x)), hi = x.indexOf(Math.max(...x)), at = (k) => all.filter((c) => !far(Number(c.getAttribute(\"cy\")), y(d.points[k][1]))).map((c) => Number(c.getAttribute(\"cx\")));\n  if (all.length !== d.points.length) return all.length + \" dots\";\n  const left = Math.min(...at(lo)), wide = Math.max(...at(hi)) - left, spots = new Set(all.map((c) => Math.round(c.getAttribute(\"cx\")) + \" \" + Math.round(c.getAttribute(\"cy\"))));\n  const lost = d.points.filter((p) => { const px = left + (p[0] - x[lo]) / (x[hi] - x[lo]) * wide, py = y(p[1]); return ![-1, 0, 1].some((i) => [-1, 0, 1].some((j) => spots.has(Math.round(px + i) + \" \" + Math.round(py + j)))); }).length; return lost ? lost + \" dots elsewhere\" : \"\"; };\n window.__columns = () => { const h = __got.at(-1).histogram, many = h.group !== null; let k = 0, out = \"\";\n  h.groups.forEach((g, i) => { const first = [...svg().querySelectorAll(\"text.tick[text-anchor=end]\")].filter((e) => Number(e.getAttribute(\"x\")) < 58), base = Number(svg().querySelectorAll(\"line.base\")[i].getAttribute(\"y1\")), per = first.length / h.groups.length, y = scale(i * per), rects = [...svg().querySelectorAll(\"rect.bar\")].filter((r) => r.dataset.name.startsWith(g.name + \" \") );\n   if (rects.length !== g.counts.filter(Boolean).length) out += g.name + \" has \" + rects.length;\n   rects.forEach((r) => { k++; const n = g.counts[Number(r.dataset.name.split(\" \").at(-1))], top = Number(r.getAttribute(\"y\")); if (far(top, y(many ? n / g.n * 100 : n)) || far(top + Number(r.getAttribute(\"height\")), base)) out += r.dataset.name + \"; \"; }); });\n  return k > 15 ? out : \"only \" + k; };\n window.__bars = () => { const y = scale(); return __got.at(-1).bars.bars.map((b) => { const r = svg().querySelector(`path.bar[data-name=\"${b.name}\"]`).getBBox(); return far(r.y, y(Math.max(0, b.v))) || far(r.y + r.height, y(Math.min(0, b.v))) ? b.name : \"\"; }).join(\"\"); };\n window.__at = () => [\".ch h2\", \".ch-legend\", \".ch-plot\", \".ch .base\"].map((q) => { const r = document.querySelector(\"#fileView \" + q).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }).join(\" \");\n window.__apart = () => { const all = [...document.querySelectorAll(\".ch-box text\")].map((t) => t.getBoundingClientRect()).filter((r) => r.width), box = svg().getBoundingClientRect(); return all.every((a, i) => a.right <= box.right + 1 && a.x >= box.x - 2 && all.every((b, j) => i >= j || a.right <= b.x + 0.5 || b.right <= a.x + 0.5 || a.bottom <= b.y + 3 || b.bottom <= a.y + 3 || Math.min(a.width, b.width) < 1)); };\n window.__point = (x, y) => document.querySelector(\".ch-plot\").dispatchEvent(new PointerEvent(\"pointermove\", { bubbles: true, clientX: x, clientY: y })); })()"
+  },
+  {
+   "wait": "document.getElementById('modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "host": {
+    "type": "restored",
+    "messages": [
+     {
+      "role": "user",
+      "content": "show me the tablets"
+     },
+     {
+      "role": "assistant",
+      "content": "Here they are.",
+      "charts": [
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "compare",
+         "y": "hardness_n",
+         "group": "dryer"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "histogram",
+         "y": "hardness_n"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "bar",
+         "x": "press",
+         "y": "hardness_n"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "scatter",
+         "x": "moisture_pct",
+         "y": "hardness_n"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "histogram",
+         "y": "hardness_n",
+         "group": "dryer"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "scatter",
+         "x": "test_date",
+         "y": "hardness_n",
+         "group": "dryer"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "etch.csv",
+        "what": {
+         "chart": "control",
+         "x": "made",
+         "y": "nm",
+         "phase": "phase",
+         "where": [
+          [
+           "tool",
+           "=",
+           "ETCH01"
+          ]
+         ]
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "etch.csv",
+        "what": {
+         "chart": "control",
+         "x": "made",
+         "y": "nm",
+         "phase": "phase",
+         "group": "tool"
+        },
+        "was": [],
+        "head": "A chart."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "wait": "document.querySelectorAll('.ch-chip').length === 8"
+  },
+  {
+   "assert": "[...document.querySelectorAll('.ch-chip')].map((b) => b.innerText).slice(0, 6).join('|') === 'hardness_n by dryer|hardness_n|hardness_n by press|hardness_n, moisture_pct|hardness_n, histogram by dryer|hardness_n, test_date by dryer'"
+  },
+  {
+   "js": "document.querySelectorAll('.ch-chip')[0].click()"
+  },
+  {
+   "wait": "__got.length === 1 && document.querySelector('.ch path.line')",
+   "timeout": 20000
+  },
+  {
+   "assert": "!document.querySelector('.ch circle.one') && document.querySelector('.ch-dots').getAttribute('aria-pressed') === 'false'",
+   "msg": "the readings wait for their switch"
+  },
+  {
+   "js": "window.__was = __at(); document.querySelector('.ch-dots').click()"
+  },
+  {
+   "assert": "__dots(__got.at(-1).line.dots, [...document.querySelectorAll('.ch circle.one')]) === '' && __got.at(-1).line.dots.points.length === 400 && __at() === __was",
+   "msg": "every reading at its place, and nothing else moved"
+  },
+  {
+   "shot": "dots"
+  },
+  {
+   "js": "document.querySelectorAll('.ch-chip')[1].click()"
+  },
+  {
+   "wait": "__got.length === 2 && document.querySelector('.ch rect.bar')",
+   "timeout": 20000
+  },
+  {
+   "assert": "__columns() === '' && __apart()",
+   "msg": "every column is as high as its count"
+  },
+  {
+   "js": "(() => { const r = document.querySelector('.ch rect.bar[data-name=\" 13\"]').getBoundingClientRect(); __point(r.x + r.width / 2, r.bottom - 5); })()"
+  },
+  {
+   "assert": "/^96 to 98\\s+readings\\s*59\\s+share\\s*14\\.8%/.test(document.querySelector('.ch-tip').innerText)"
+  },
+  {
+   "shot": "histogram"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = '430px'"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__apart()",
+   "msg": "no label on another in a narrow tab"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = ''"
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "document.querySelectorAll('.ch-chip')[2].click()"
+  },
+  {
+   "wait": "__got.length === 3 && document.querySelector('.ch path.bar')",
+   "timeout": 20000
+  },
+  {
+   "assert": "__bars() === '' && __apart() && [...document.querySelectorAll('.ch text.on')].map((t) => t.textContent).join() === '96.5,96.4,96.4,96.2'",
+   "msg": "every bar is as high as its value"
+  },
+  {
+   "shot": "bars"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = '430px'"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__apart()",
+   "msg": "no label on another in a narrow tab"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = ''"
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "document.querySelectorAll('.ch-chip')[3].click()"
+  },
+  {
+   "wait": "__got.length === 4 && document.querySelector('.ch circle.one')",
+   "timeout": 20000
+  },
+  {
+   "assert": "__dots(__got.at(-1).scatter.dots, [...document.querySelectorAll('.ch circle.one')]) === '' && __apart()",
+   "msg": "every reading at its place"
+  },
+  {
+   "js": "(() => { const r = [...document.querySelectorAll('.ch circle.one')].sort((p, q) => p.getAttribute('cy') - q.getAttribute('cy'))[0].getBoundingClientRect(); __point(r.x + 3, r.y + 3); })()"
+  },
+  {
+   "assert": "/^Reading\\s+moisture_pct\\s*2\\.32\\s+hardness_n\\s*113\\.9/.test(document.querySelector('.ch-tip').innerText)"
+  },
+  {
+   "shot": "scatter"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = '430px'"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__apart()",
+   "msg": "no label on another in a narrow tab"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = ''"
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "document.querySelectorAll('.ch-chip')[4].click()"
+  },
+  {
+   "wait": "__got.length === 5 && document.querySelectorAll('.ch text.head').length === 3",
+   "timeout": 20000
+  },
+  {
+   "assert": "__columns() === '' && __apart()",
+   "msg": "groups in rows, each by its share"
+  },
+  {
+   "shot": "histogram-groups"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = '430px'"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__apart()",
+   "msg": "no label on another in a narrow tab"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = ''"
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "document.querySelectorAll('.ch-chip')[5].click()"
+  },
+  {
+   "wait": "__got.length === 6 && document.querySelector('.ch circle.one')",
+   "timeout": 20000
+  },
+  {
+   "assert": "__dots(__got.at(-1).scatter.dots, [...document.querySelectorAll('.ch circle.one')]) === '' && __apart() && document.querySelector('.ch-legend').innerText.replace(/\\s+/g, ' ').trim() === 'D1 D2 D3'"
+  },
+  {
+   "shot": "scatter-groups"
+  },
+  {
+   "js": "document.querySelectorAll('.ch-chip')[6].click()"
+  },
+  {
+   "wait": "__got.length === 7 && document.querySelectorAll('.ch text.part').length === 3",
+   "timeout": 20000
+  },
+  {
+   "assert": "[...document.querySelectorAll('.ch text.part')].map((t) => t.textContent).join() === 'old pump,new pump,cleaned' && document.querySelectorAll('.ch line.phase').length === 2 && __apart() && !document.querySelector('.ch path.limit').getAttribute('d').includes('V')",
+   "msg": "the phases have their names"
+  },
+  {
+   "assert": "(() => { const all = [...document.querySelectorAll('.ch line.phase')].map((l) => Number(l.getAttribute('x1'))), steps = [...document.querySelector('.ch path.limit').getAttribute('d').matchAll(/H([\\d.]+)/g)].map((m) => Number(m[1])); return all.every((x, i) => Math.abs(x - steps[i]) < 0.1); })()",
+   "msg": "each line stands where the limits change"
+  },
+  {
+   "js": "(() => { const r = document.querySelector('.ch path.wrong').getBoundingClientRect(); __point(r.x + 4, r.y + 4); })()"
+  },
+  {
+   "assert": "document.querySelector('.ch-tip b').innerText === '2026-11-10 18:00:00, old pump'"
+  },
+  {
+   "shot": "phases"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = '430px'"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__apart()",
+   "msg": "no label on another in a narrow tab"
+  },
+  {
+   "js": "document.querySelector('#fileView').style.width = ''"
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "document.querySelectorAll('.ch-chip')[7].click()"
+  },
+  {
+   "wait": "__got.length === 8 && document.querySelectorAll('.ch text.part').length === 5",
+   "timeout": 20000
+  },
+  {
+   "assert": "[...document.querySelectorAll('.ch text.part')].map((t) => t.textContent).join().includes('phase 1,phase 2') && __apart()"
+  },
+  {
+   "shot": "phases-groups"
+  }
+ ]
+}

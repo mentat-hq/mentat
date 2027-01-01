@@ -9359,8 +9359,11 @@
   var CHART = "M2 2v12h12M5 6h3v5H5zM6.5 3.5V6M6.5 11v1.5M12 3v2M12 10v2M10.5 5h3v5h-3z";
   var CHART_ICON = CHART;
   function nameOf(c) {
-    const { chart, y, group: group2, within } = c.what, by = typeof group2 === "string" ? ` by ${group2}` : "";
+    const { chart, x, y, group: group2, within } = c.what, by = typeof group2 === "string" ? ` by ${group2}` : "";
     if (chart === "control") return `${String(y)}, ${within === "range" ? "XBar/R" : within === "sd" ? "XBar/S" : "control"}`;
+    if (chart === "histogram") return String(y) + (by && `, histogram${by}`);
+    if (chart === "scatter") return `${String(y)}, ${String(x)}${by}`;
+    if (chart === "bar") return `${typeof y === "string" && c.what.stat !== "count" ? y : "rows"} by ${String(x)}${typeof group2 === "string" ? `, ${group2}` : ""}`;
     return `${String(y)}${chart === "line" ? " over time" : ""}${by}`;
   }
 
