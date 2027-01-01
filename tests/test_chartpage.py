@@ -266,3 +266,37 @@ def test_a_trend_of_months_has_its_last_day_and_no_dots_of_groups_without_a_box(
     assert got["line"]["per"] == "month" and got["compare"]["left_out"] == 10
     points, boxes = got["line"]["dots"]["points"], got["compare"]["boxes"]
     assert got["line"]["dots"]["of"] + got["line"]["dots"]["aside"] + got["compare"]["beyond"] == sum(b["n"] for b in boxes) == len(points) and {g for *_, g in points} == set(range(len(boxes)))
+
+
+def test_the_line_inside_the_chart_says_what_the_answer_says(place):
+    inside = lambda what, path="tablets.csv": (got := opened(place, path=path, what=what))["inside"] | {"title": got["title"]}
+    boxes = {"chart": "compare", "y": "hardness_n", "group": "dryer"}
+    got = inside(boxes)
+    assert (got["file"], got["of"], got["sure"]) == ("tablets.csv", "400 readings", True) and f"({got['key']})" in got["title"] and set(got["pair"]) == {"D1", "D2", "D3"}
+    assert got["why"].startswith(f"{got['test']}: {got['key'].rstrip('*')} is below 0.05")
+    part = inside(boxes | {"where": [["dryer", "in", ["D1", "D2"]], ["press", "=", "P2"]]})
+    assert set(part["pair"]) == {"D1", "D2"} and part["filters"] == ["only dryer = D1 or D2", "only press = P2"]
+    (place / "lone.csv").write_text("g,day,v\n" + "\n".join(f"{g},{d},{50 + (d * 7) % 5}" for g, n in (("a", 12), ("b", 9)) for d in range(1, n + 1)))
+    same = inside({"chart": "compare", "y": "v", "group": "g", "x": "day"}, "lone.csv")
+    assert same["of"] == "18 readings" and not same["sure"] and same["key"].startswith("p = ")   # those the test used, not all 21
+    both = {"chart": "scatter", "x": "moisture_pct", "y": "hardness_n"}
+    assert inside(both)["key"].startswith("r = ") and ", p " in inside(both)["key"]
+    each = inside(both | {"group": "dryer"})
+    assert each["key"] == "" and set(each["r"]) == {"D1", "D2", "D3"}
+    time = inside(both | {"x": "test_date"})
+    assert time["key"].startswith("r = ") and "p" not in time["key"] and not time["sure"]
+    assert inside(SINGLE)["test"] == "limits at 3 sigma"
+    lots = [f"{'ABC'[b % 3]},L{b},{50 + (b * 7) % 5 + i / 10 + 2 * (b % 3)}" for b in range(31) for i in range(3)]
+    (place / "lots.csv").write_text("tool,lot,v\n" + "\n".join(lots))
+    assert inside({"chart": "compare", "y": "v", "group": "tool", "unit": "lot"}, "lots.csv")["of"] == "93 readings, 31 points"
+    (place / "two.csv").write_text("g,a,b\n" + "\n".join(f"A,{i},{(i * 7) % 5 + i}" for i in range(30)) + "\nB,1,2\nB,2,3\n")
+    assert set(inside({"chart": "scatter", "x": "a", "y": "b", "group": "g"}, "two.csv")["r"]) == {"A"}   # two points always lie on a line
+    wild = [f"{'AB'[i % 2]},{50 + (i * 7) % 5 + (i % 2) * 3 + (9000 if i in (7, 31) else 0)}" for i in range(120)]
+    (place / "wild.csv").write_text("g,v\n" + "\n".join(wild))
+    held = inside({"chart": "compare", "y": "v", "group": "g"}, "wild.csv")
+    assert held["test"].endswith("ANOVA, wild ones held in") and "wild readings lie far" in held["why"]
+    phases = {"chart": "control", "x": "day", "y": "v", "phase": "g", "fixed": [{"phase": "a", "low": 40, "high": 60}]}
+    assert inside(phases, "lone.csv")["test"] == "some limits typed"
+    one = inside({"chart": "histogram", "y": "hardness_n"})
+    assert one["key"].split()[1] in one["title"]
+    assert (inside({"chart": "bar", "x": "press"})["of"], inside({"chart": "line", "x": "test_date", "y": "hardness_n", "per": "week"})["test"]) == ("400 rows", "mean of hardness_n per week")

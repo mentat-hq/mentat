@@ -56,7 +56,7 @@ function plane(on: Sheet, scale: string, its: string, r: Rect, q: Plane, name: s
     else if (p[2]) on.put(name + ":wrong", "path", { d: `M${at - 4} ${v - 4}l8 8m0 -8l-8 8`, class: "wrong" });
     else on.put(name, "circle", { cx: at, cy: v, r: q.points.length > 150 ? 1.6 : 2.3, class: "point" });
   }
-  if (name) on.put("name:" + scale, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(11 ${r.y + r.h / 2}) rotate(-90)` }, name);
+  if (name) on.put("name:" + scale, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(${on.x + 11} ${r.y + r.h / 2}) rotate(-90)` }, name);
   return y;
 }
 
@@ -83,14 +83,14 @@ function phases(on: Sheet, p: Panel, r: Rect, x: (i: number) => number): void {
 export function controls(on: Sheet, c: Control, pick: number): Painted {
   const { w, h } = on, shown = pick < 0 ? c.panels : c.panels.slice(pick, pick + 1), each = h / Math.max(1, shown.length), wide = Math.max(0, w - LEFT - 4), head = pick < 0 && c.group ? HEAD : 8, top = head + (shown.some((p) => p.phases) ? PHASE : 0);
   const rows = shown.map((p, i) => {
-    const y = i * each, room = Math.max(0, each - top - FOOT - (shown.length > 1 ? SIDE : 0)), first = p.planes.length > 1 ? (room - BETWEEN) * 0.62 : room, x = (k: number): number => LEFT + SIDE + (p.n > 1 ? k / (p.n - 1) : 0.5) * (wide - 2 * SIDE);
+    const y = on.y + i * each, room = Math.max(0, each - top - FOOT - (shown.length > 1 ? SIDE : 0)), first = p.planes.length > 1 ? (room - BETWEEN) * 0.62 : room, x = (k: number): number => on.x + LEFT + SIDE + (p.n > 1 ? k / (p.n - 1) : 0.5) * (wide - 2 * SIDE);
     if (head === HEAD) {
       const name = cut(p.name, wide * 0.6), q = p.planes[0];
-      on.put(`head:${p.name}`, "text", { x: LEFT, y: y + 13, class: "head" }, name);
-      if (q) on.put(`many:${p.name}`, "text", { x: LEFT + on.wide(name, "head") + 12, y: y + 13, class: "tick" }, q.judged ? `${q.out.toLocaleString("en")} of ${q.of.toLocaleString("en")} outside${thinned(q) && `, ${q.points.length.toLocaleString("en")} drawn`}` : unjudged(q));
+      on.put(`head:${p.name}`, "text", { x: on.x + LEFT, y: y + 13, class: "head" }, name);
+      if (q) on.put(`many:${p.name}`, "text", { x: on.x + LEFT + on.wide(name, "head") + 12, y: y + 13, class: "tick" }, q.judged ? `${q.out.toLocaleString("en")} of ${q.of.toLocaleString("en")} outside${thinned(q) && `, ${q.points.length.toLocaleString("en")} drawn`}` : unjudged(q));
     }
     const planes = p.planes.map((q, k) => {
-      const r: Rect = { x: LEFT, y: y + top + (k ? first + BETWEEN : 0), w: wide, h: Math.max(1, k ? room - BETWEEN - first : first) };
+      const r: Rect = { x: on.x + LEFT, y: y + top + (k ? first + BETWEEN : 0), w: wide, h: Math.max(1, k ? room - BETWEEN - first : first) };
       return { q, r, y: plane(on, `y:${c.y}:${q.what}${pick < 0 ? ":" + p.name : ""}`, `${c.y}:${p.name}:${q.what}`, r, q, NAMES[q.what] ?? (shown.length > 1 ? "" : c.y), x, p.phases?.map((ph) => ph.at) ?? []) };
     });
     const over = planes[0]?.r, under = planes.at(-1)?.r;
@@ -103,7 +103,7 @@ export function controls(on: Sheet, c: Control, pick: number): Painted {
   const at = (px: number, py: number): Tip | null => {
     cross.replaceChildren();
     const row = rows.find((r) => py >= r.y && py < r.y + each), all = row?.planes.flatMap((l) => l.q.points.map((p) => p[0])) ?? [];
-    if (!row || !all.length || px < LEFT - SIDE || px > w) return null;
+    if (!row || !all.length || px < on.x + LEFT - SIDE || px > on.x + w) return null;
     const near = all.reduce((a, b) => (Math.abs(row.x(b) - px) < Math.abs(row.x(a) - px) ? b : a)), x = row.x(near);
     add(cross, "line", { x1: x, x2: x, y1: row.y + top, y2: row.foot, class: "cross" });
     const says = row.planes.flatMap(({ q, y }) => {
@@ -114,7 +114,7 @@ export function controls(on: Sheet, c: Control, pick: number): Painted {
       return [...line("upper limit", high), { name: (NAMES[q.what] ?? c.y) + (p[2] > 0 ? ", above its limit" : p[2] < 0 ? ", below its limit" : ""), tone: "", says: said(p[1], step) }, ...line("lower limit", low)];
     });
     const part = row.p.phases?.findLast((ph) => ph.at <= near)?.says;
-    return { x, y: Math.min(row.y + top + 6, Math.max(0, h - 34 - says.length * 20)), head: `${row.p.at[near] ?? `Point ${(near + 1).toLocaleString("en")}`}${pick < 0 && row.p.name ? `, ${row.p.name}` : ""}${part ? `, ${part}` : ""}`, rows: says };
+    return { x, y: Math.min(row.y + top + 6, Math.max(on.y, on.y + h - 34 - says.length * 20)), head: `${row.p.at[near] ?? `Point ${(near + 1).toLocaleString("en")}`}${pick < 0 && row.p.name ? `, ${row.p.name}` : ""}${part ? `, ${part}` : ""}`, rows: says };
   };
-  return { rects: { y: { x: 0, y: top, w: LEFT, h: Math.max(0, h - top - FOOT) }, x: { x: LEFT, y: h - FOOT, w: wide, h: FOOT }, plot: { x: LEFT, y: top, w: wide, h: Math.max(0, h - top - FOOT) } }, at };
+  return { rects: { y: { x: on.x, y: on.y + top, w: LEFT, h: Math.max(0, h - top - FOOT) }, x: { x: on.x + LEFT, y: on.y + h - FOOT, w: wide, h: FOOT }, plot: { x: on.x + LEFT, y: on.y + top, w: wide, h: Math.max(0, h - top - FOOT) } }, at };
 }

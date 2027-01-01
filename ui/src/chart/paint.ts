@@ -12,7 +12,8 @@ export interface Rect { x: number; y: number; w: number; h: number }
 /** What the pointer is on, and where its words go. */
 export interface Tip { x: number; y: number; head: string; rows: readonly { name: string; tone: string; says: string }[] }
 /** rects: the strip of the y axis, the strip of the x axis and the plot. at: what the pointer is on, marked in the picture. */
-export interface Painted { rects: { y: Rect; x: Rect; plot: Rect }; at(x: number, y: number): Tip | null }
+/** places: where each box stands. */
+export interface Painted { places?: ReadonlyMap<string, number>; rects: { y: Rect; x: Rect; plot: Rect }; at(x: number, y: number): Tip | null }
 
 export const LEFT = 58, FOOT = 26;
 export const TOP = 8;
@@ -37,7 +38,7 @@ export function upright(p: Sheet, key: string, r: Rect, on: readonly Rect[], mar
     if (y(m) < foot - 0.5) on.forEach((one, n) => p.put(`grid:${key}:${n}:${m}`, "line", { x1: one.x, x2: one.x + one.w, y1: y(m), y2: y(m), class: "grid" }, "", { on: { scale, axis: "y", v: m, where: (at) => ({ y1: at, y2: at }) } }));
     if (i % every === 0) p.put("tick:" + key, "text", { x: r.x - 8, y: y(m) + 4, class: "tick", "text-anchor": "end" }, said(m, step) + unit, { on: { scale, axis: "y", v: m, where: (at) => ({ y: at + 4 }) } });
   });
-  if (name) p.put("name:" + key, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(11 ${r.y + r.h / 2}) rotate(-90)` }, name);
+  if (name) p.put("name:" + key, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(${p.x + 11} ${r.y + r.h / 2}) rotate(-90)` }, name);
   return y;
 }
 
@@ -50,19 +51,19 @@ export function tones(names: readonly string[], apart: ReadonlySet<string>): Map
 export const cut = (name: string, room: number): string => { const n = Math.floor(room / LETTER); return name.length <= n ? name : n < 3 ? "" : name.slice(0, Math.ceil((n - 1) / 2)) + "\u2026" + name.slice(name.length - Math.floor((n - 1) / 2)); };
 
 export function paint(p: Sheet, boxes: Boxes | undefined, line: Line | undefined, dots = false): Painted {
-  const { w, h } = p, marks = boxes?.marks ?? line?.marks ?? [], start = beside(marks);
+  const { w, h } = p, marks = boxes?.marks ?? line?.marks ?? [], start = beside(marks), head = p.y + TOP;
   const all = [...(boxes?.boxes ?? [])].sort((a, b) => inOrder(a.name, b.name)), odd = new Set(all.filter((b) => b.apart).map((b) => b.name));
   const color = tones(boxes ? all.map((b) => b.name) : line?.lines.map((l) => l.name) ?? [], odd), tone = (name: string): string => (color.get(name) ?? "g0") + (odd.has(name) ? " odd" : "");
   const high = Math.max(0, h - TOP - FOOT), wide = !boxes ? 0 : !line ? w - start : Math.min(Math.max(all.length * (w < 520 ? 34 : 52), 130), w * 0.42);
-  const left: Rect = { x: start, y: TOP, w: line ? Math.max(0, w - start - (boxes ? wide + GAP : 4)) : 0, h: high }, right: Rect = { x: w - wide, y: TOP, w: wide, h: high };
-  const halves = [...(line ? [left] : []), ...(boxes ? [right] : [])], foot = TOP + high, yof = boxes?.y ?? line?.what ?? "", by = boxes?.group ?? line?.x ?? "";
-  const rects = { y: { x: 0, y: TOP, w: start, h: high }, x: { x: start, y: foot, w: w - start, h: FOOT }, plot: { x: start, y: TOP, w: w - start, h: high } };
+  const left: Rect = { x: p.x + start, y: head, w: line ? Math.max(0, w - start - (boxes ? wide + GAP : 4)) : 0, h: high }, right: Rect = { x: p.x + w - wide, y: head, w: wide, h: high };
+  const halves = [...(line ? [left] : []), ...(boxes ? [right] : [])], foot = head + high, yof = boxes?.y ?? line?.what ?? "", by = boxes?.group ?? line?.x ?? "";
+  const rects = { y: { x: p.x, y: head, w: start, h: high }, x: { x: p.x + start, y: foot, w: w - start, h: FOOT }, plot: { x: p.x + start, y: head, w: w - start, h: high } };
   (halves.length ? halves : [rects.plot]).forEach((r, i) => p.put(`base:${i}`, "line", { x1: r.x, x2: r.x + r.w, y1: foot, y2: foot, class: "base" }));
   const lo = marks[0] ?? 0, hi = marks.at(-1) ?? 1, step = (marks[1] ?? hi) - lo;
   const y = upright(p, yof, rects.plot, halves, marks, yof);
 
   /** A sign at the edge for what lies beyond it. */
-  const out = (name: string, m: number, up: boolean, t: string): void => { p.put(`out:${name}:${up ? "up" : "down"}`, "path", { d: up ? `M${m - 4} ${TOP + 5}l4 -5l4 5z` : `M${m - 4} ${foot - 6}l4 5l4 -5z`, class: "dot out " + t }); };
+  const out = (name: string, m: number, up: boolean, t: string): void => { p.put(`out:${name}:${up ? "up" : "down"}`, "path", { d: up ? `M${m - 4} ${head + 5}l4 -5l4 5z` : `M${m - 4} ${foot - 6}l4 5l4 -5z`, class: "dot out " + t }); };
   const spots = new Map<number, { name: string; v: number }[]>();  // what stands at each x
   let x = (_: number): number => 0;
   if (line) {
@@ -103,18 +104,18 @@ export function paint(p: Sheet, boxes: Boxes | undefined, line: Line | undefined
   const cross = p.over;
   const at = (px: number, py: number): Tip | null => {
     cross.replaceChildren();
-    if (py < TOP || py > foot + FOOT) return null;
+    if (py < head || py > foot + FOOT) return null;
     if (line && px >= left.x - 6 && px <= left.x + left.w + 6 && spots.size) {
       const near = [...spots.keys()].reduce((m, n) => (Math.abs(x(n) - px) < Math.abs(x(m) - px) ? n : m)), its = [...(spots.get(near) ?? [])].sort((m, n) => n.v - m.v);
-      add(cross, "line", { x1: x(near), x2: x(near), y1: TOP, y2: foot, class: "cross" });
+      add(cross, "line", { x1: x(near), x2: x(near), y1: head, y2: foot, class: "cross" });
       for (const s of its) add(cross, "circle", { cx: x(near), cy: y(s.v), r: 4, class: "at " + tone(s.name) });
       const day = when(near * 1000, line.per === "month" || line.per === "quarter" ? 30 * 86400e3 : line.per === "week" || line.per === "day" ? 86400e3 : 60e3);
-      return { x: x(near), y: TOP + 14, head: line.along !== "time" ? `${line.x} ${near}` : [line.what.startsWith("mean") ? "Mean" : "", line.per === "week" || line.per === "quarter" ? `${line.per} from ${day}` : day].filter(Boolean).join(", "), rows: its.map((s) => ({ name: s.name || line.what, tone: tone(s.name), says: said(s.v, step / 100) })) };
+      return { x: x(near), y: head + 14, head: line.along !== "time" ? `${line.x} ${near}` : [line.what.startsWith("mean") ? "Mean" : "", line.per === "week" || line.per === "quarter" ? `${line.per} from ${day}` : day].filter(Boolean).join(", "), rows: its.map((s) => ({ name: s.name || line.what, tone: tone(s.name), says: said(s.v, step / 100) })) };
     }
     const i = Math.floor((px - from) / slot), b = boxes && px >= from ? all[i] : undefined;
     if (!b) return null;
     const box = b.box, rows = box ? [["highest", b.ends[1]], ["upper quarter", box[3]], ["median", box[2]], ["lower quarter", box[1]], ["lowest", b.ends[0]]] satisfies [string, number | undefined][] : [];
-    return { x: middle(i), y: TOP + 14, head: `${b.name}, ${b.n.toLocaleString("en")} reading${b.n === 1 ? "" : "s"}`, rows: rows.map(([name, v]) => ({ name, tone: "", says: said(v ?? 0, step / 100) })) };
+    return { x: middle(i), y: head + 14, head: `${b.name}, ${b.n.toLocaleString("en")} reading${b.n === 1 ? "" : "s"}`, rows: rows.map(([name, v]) => ({ name, tone: "", says: said(v ?? 0, step / 100) })) };
   };
-  return { rects, at };
+  return { rects, at, places: new Map(all.map((b, i) => [b.name, middle(i)])) };
 }

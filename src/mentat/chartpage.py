@@ -3,6 +3,7 @@ was. The numbers are computed when the person opens one, so neither the chat's f
 from __future__ import annotations
 
 import hashlib
+import re
 import threading
 from collections.abc import Callable
 from datetime import datetime
@@ -10,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import facts
-from .erg import chart, control, data, dots, duck, plot, spec
+from .erg import chart, control, data, dots, duck, plot, spec, stats
 
 DRAWS = {"compare", "line", "control", "histogram", "bar", "scatter"}  # the kinds that the page can paint (ui/src/chart)
 WHOLE = 256_000_000  # bytes of a file that is compared by what is in it: a copy, or git, gives the same data a new time
@@ -101,9 +102,9 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
         raise duck.DataError(found.head if not found.plot else "This chart couldn't be drawn.")
     if what["chart"] == "control":
         about = next((line for line in found.more if line.startswith(("Each point is ", "A subgroup is "))), f"The points follow {what['x']}.")
-        return {"title": found.head, "about": about.split(" of them. ")[0] + " of them." if " of them. " in about else about,
+        return {"title": found.head, "inside": _inside(path, what, found), "about": about.split(" of them. ")[0] + " of them." if " of them. " in about else about,
                 "control": _named(what, table, found, _third(what, table, found, stopped), stopped)}
-    said: dict = {"title": found.head, "about": found.said[0].split(". ")[0].rstrip(".") + "." if found.said else ""}
+    said: dict = {"title": found.head, "inside": _inside(path, what, found), "about": found.said[0].split(". ")[0].rstrip(".") + "." if found.said else ""}
     if what["chart"] == "histogram":
         groups = [g | {"share": [round(100 * n / g["n"], 3) if g["n"] else 0 for n in g["counts"]]} for g in found.plot["groups"]]  # in %
         return said | {"histogram": found.plot | {"whole": table.columns[what["y"]].whole, "groups": groups}}
@@ -121,6 +122,38 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
     if course := _course(what, table, found.plot, home, stopped):
         said["line"] = course | _single(what, table, found.plot, course, stopped)
     return said
+
+
+def _inside(path: Path, what: dict, found: chart.Answer) -> dict:
+    """What the line inside the chart says (ui/src/chart/note.ts), for a photo of the chart alone. `of` counts what the test used."""
+    kind, rows, test = what["chart"], found.rows, found.test
+    said = {"file": path.name, "key": "", "sure": False, "why": "", "test": "", "of": "", "filters": [f"only {spec.told([one])}" for one in what.get("where") or []], "pair": [], "r": {}}
+    star = lambda p: "*" * (p < stats.LIMIT)
+    if kind == "control":
+        given = [r["typed"] and (not what.get("within") or "within" in r["typed"]) for r in rows]
+        return said | {"test": "typed limits" if all(given) else "some limits typed" if any(r["typed"] for r in rows) else "limits at 3 sigma"}
+    n, points = sum(r["n"] for r in rows), ""
+    if kind == "compare" and test:
+        part, used = re.search(r"([\d,]+) compared", found.count), [r for r in rows if r["g"] in test.means]  # of those with a day or batch that all groups have
+        n = int(part[1].replace(",", "")) if part else sum(r["n"] for r in used)
+        points = f", {sum(r['k'] for r in used):,} points" if test.of == "points" else ""
+        held = any("wild ones held in" in name for name in found.table[0])
+        # over all the boxes that the p is about: the one pair that is clear has a p of its own
+        said |= {"key": chart.chance(test.p) + star(test.p), "sure": test.p < stats.LIMIT, "why": " ".join(found.said[:1 + held]), "test": test.test + ", wild ones held in" * held, "pair": list(test.means)}
+    elif kind == "scatter":
+        known = [r for r in rows if "slope" in r]  # the others are too few for a line
+        r_of = lambda r: f"r = {r['r'] + 0:.2f}".replace("-0.00", "0.00")
+        p = [r["p"] for r in known if "p" in r]  # none along a time
+        said |= {"sure": any(one < stats.LIMIT for one in p), "why": found.more[0] if p else ""}
+        if what.get("group"):
+            said["r"] = {r["g"]: r_of(r) + star(r.get("p", 1)) for r in known}
+        elif known:
+            said["key"] = r_of(known[0]) + (f", {chart.chance(p[0])}{star(p[0])}" if p else "")
+    elif kind == "histogram" and not what.get("group"):
+        said["key"] = f"median {chart.num(rows[0]['q'][3])}"
+    elif kind in ("bar", "line"):
+        said["test"] = f"{found.what} per {what['per']}" if what.get("per") else found.what if found.what != "rows" else ""
+    return said | {"of": f"{n:,} {'row' if found.what == 'rows' else 'reading'}{'s' * (n != 1)}{points}"}
 
 
 def _single(what: dict, table: data.Table, boxes: dict, course: dict, stopped: Callable[[], bool]) -> dict:

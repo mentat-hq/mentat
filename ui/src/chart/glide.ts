@@ -16,8 +16,8 @@ interface More {
   crowd?: boolean;
 }
 interface Mark { tag: string; of: Of; text: string; more: More }
-/** What a chart is painted on. `over` is on top, for what the pointer is on. */
-export interface Sheet { w: number; h: number; over: SVGElement; scales: Map<string, Scale>; put(name: string, tag: string, of: Of, text?: string, more?: More): void; wide(text: string, of: string): number }
+/** What a chart is painted on: a part of the picture, from x, y on. `over` is on top, for what the pointer is on. */
+export interface Sheet { x: number; y: number; w: number; h: number; over: SVGElement; scales: Map<string, Scale>; put(name: string, tag: string, of: Of, text?: string, more?: More): void; wide(text: string, of: string): number }
 interface Live { e: SVGElement; m: Mark; now: Of; a: Of; b: Of; stops: readonly Stop[]; pair: readonly [readonly Stop[], readonly Stop[]] | null; seen: number; seen0: number; gone: boolean; still: boolean }
 
 interface Crowd { g: SVGElement; from: number; to: number; now: number }
@@ -106,7 +106,7 @@ export function glider(host: HTMLElement): Glider {
       over.replaceChildren();
       for (const [k, v] of [["width", w], ["height", h], ["aria-label", label]] satisfies [string, string | number][]) svg.setAttribute(k, String(v));
       scales = new Map();
-      const done = paint({ w, h, over, scales,
+      const done = paint({ x: 0, y: 0, w, h, over, scales,
         put: (name, tag, of, text = "", more = {}) => {
           let key = text ? `${name}:${text}` : name;
           while (marks.has(key)) key += "'";

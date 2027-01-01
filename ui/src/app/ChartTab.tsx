@@ -8,14 +8,16 @@ import { controls, outside, thinned, unjudged } from "../chart/control";
 import type { Control, Plane } from "../chart/control";
 import { bars, histogram, scatter } from "../chart/plain";
 import { glider } from "../chart/glide";
-import type { Glider } from "../chart/glide";
+import type { Glider, Sheet } from "../chart/glide";
+import { NOTE, note } from "../chart/note";
+import type { Inside } from "../chart/note";
 import type { Bars, Histogram, Scatter } from "../chart/plain";
 import type { Chart } from "../shared/charts";
 import { nameOf } from "../shared/charts";
 import { FileIcon } from "./fileicons";
 import { ask } from "./host";
 
-interface Its { title?: string; about?: string; compare?: Boxes; line?: Line; control?: Control; histogram?: Histogram; bars?: Bars; scatter?: Scatter; pick?: string; dots?: boolean; changed?: boolean; why?: string }
+interface Its { title?: string; about?: string; inside?: Inside; compare?: Boxes; line?: Line; control?: Control; histogram?: Histogram; bars?: Bars; scatter?: Scatter; pick?: string; dots?: boolean; changed?: boolean; why?: string }
 let kept = new Map<string, Its>();  // of the open tabs, so that going back to one shows it at once
 export const forget = (key: string): void => { kept.delete(key); };
 export const forgetAll = (): void => { kept = new Map(); };
@@ -38,6 +40,12 @@ function first(its: Its): string {
 }
 /** Of very many readings only some are drawn. */
 const thin = (d: Dots | undefined): string[] => (d && d.points.length < d.of ? [`${d.points.length.toLocaleString("en")} of ${d.of.toLocaleString("en")} readings drawn`] : []);
+/** How many points of the shown charts lie outside. Those with too few to judge say so over their own chart. */
+const outOf = (c: Control, pick: number): string => {
+  const planes = (pick < 0 ? c.panels : c.panels.slice(pick, pick + 1)).flatMap((q) => q.planes).filter((q) => q.judged), sum = (some: readonly Plane[], of: (q: Plane) => number): string => some.reduce((n, q) => n + of(q), 0).toLocaleString("en");
+  const each = [...new Set(planes.map((q) => q.what))].map((what) => { const some = planes.filter((q) => q.what === what); return `${sum(some, (q) => q.out)} of ${sum(some, (q) => q.of)}${what && ` ${what}`}`; });  // a mean and a range are no two points
+  return each.length ? `${each.join(", ")} outside` : "too few points to judge";
+};
 /** What the colors mean, and what isn't drawn. */
 function legend(its: Its): { names: [string, string][]; more: string[] } {
   if (its.control) return { names: [], more: picked(its) < 0 ? about(its.control) : [] };
@@ -60,7 +68,12 @@ export function ChartTab(p: { chart: Chart; id: string }): JSX.Element {
   let box: HTMLDivElement | undefined, seen: Painted | undefined, glide: Glider | undefined, open = true;
   const draw = (smooth = true): void => {
     const now = untrack(its);
-    seen = glide?.show(now.title ?? chart.head, (on) => (now.histogram ? histogram(on, now.histogram) : now.bars ? bars(on, now.bars) : now.scatter ? scatter(on, now.scatter) : now.control ? controls(on, now.control, picked(now)) : paint(on, now.compare, now.line, now.dots)), smooth) ?? seen;
+    seen = glide?.show(now.title ?? chart.head, (all) => {
+      const on: Sheet = { ...all, y: NOTE, h: Math.max(0, all.h - NOTE) }, its = now.histogram ? histogram(on, now.histogram) : now.bars ? bars(on, now.bars) : now.scatter ? scatter(on, now.scatter) : now.control ? controls(on, now.control, picked(now)) : paint(on, now.compare, now.line, now.dots);
+      if (!now.inside) return its;
+      const out = now.control && outOf(now.control, picked(now)), over = note(all, out === undefined ? now.inside : { ...now.inside, key: out, ...(out.startsWith("too") ? { test: "" } : {}) }, now.compare ? [] : legend(now).names.filter(([, tone]) => tone !== "g0"), its);
+      return { ...its, at: (x, y) => { its.at(-1, -1); return over(x, y) ?? its.at(x, y); } };
+    }, smooth) ?? seen;
   };
   const show = (now: Its): void => {
     if (now.why) kept.delete(id); else kept.set(id, now);
@@ -87,7 +100,7 @@ export function ChartTab(p: { chart: Chart; id: string }): JSX.Element {
     <div class="ch-legend"><Show when={turned(its())}>{(c) => <><span class="fv-turn" role="group" aria-label={c().group ?? ""}><For each={c().panels}>{(q, i) =>
       <button type="button" class="fv-btn" aria-pressed={picked(its()) === i() ? "true" : "false"} data-tip={cut(q.name, 64) === q.name ? undefined : q.name} aria-label={`${q.name}, ${q.planes.some((l) => l.judged) ? `${outside(q)} outside` : "too few to judge"}`} onClick={() => show({ ...its(), pick: q.name })}>{cut(q.name, 64)}<small>{q.planes.some((l) => l.judged) ? outside(q) : ""}</small></button>}</For></span><Show when={c().left_out}><em role="img" tabindex="0" aria-label={left(c())} data-tip={left(c())}>+{c().left_out.toLocaleString("en")}</em></Show></>}</Show><For each={key().names}>{([name, tone]) => <span><i class={tone} />{name}</span>}</For><For each={key().more}>{(text) => <em>{text}</em>}</For></div>
     <div class="ch-plot" onPointerMove={move} onPointerLeave={() => { seen?.at(-1, -1); setTip(null); flush(); }}><div class="ch-box" ref={(el) => { glide?.end(); box = el; glide = glider(el); }} />
-      <Show when={tip()}>{(t) => <div class={["ch-tip", { left: t().x > (box?.clientWidth ?? 0) / 2 }]} style={{ "--x": t().x + "px", "--y": t().y + "px" }}><b>{t().head}</b>
+      <Show when={tip()}>{(t) => <div class={["ch-tip", { says: !t().rows.length, left: t().x > (box?.clientWidth ?? 0) / 2 }]} style={{ "--x": t().x + "px", "--y": t().y + "px" }}><b>{t().head}</b>
         <For each={t().rows}>{(r) => <span><Show when={r.tone}><i class={r.tone} /></Show>{r.name}<em>{r.says}</em></span>}</For></div>}</Show></div>
   </section></Show>;
 }

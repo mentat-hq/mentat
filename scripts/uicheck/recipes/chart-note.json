@@ -1,0 +1,409 @@
+{
+ "name": "chart-note",
+ "about": "The line inside a chart says what a photo of it needs: the p value over the boxes it compares, the test, the readings and the filter.",
+ "page": true,
+ "tablets": true,
+ "fixed": [],
+ "sizes": [
+  "1440x900"
+ ],
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "steps": [
+  {
+   "js": "(() => { window.__got = []; addEventListener(\"message\", (e) => { if (e.data?.type === \"chart_shown\") __got.push(e.data); });\n // the words over the plot: each on that line, inside the picture, none on another\n window.__line = () => { const svg = document.querySelector(\".ch-box svg\"), all = [...svg.querySelectorAll(\"text\")].filter((t) => t.getAttribute(\"y\") === \"14\"), box = svg.getBoundingClientRect(), r = all.map((t) => t.getBoundingClientRect());\n  return all.length && all.every((t, i) => t.textContent && r[i].left >= box.left && r[i].right <= box.right + 1 && r.every((q, k) => k <= i || q.left >= r[i].right + 4 || q.right + 4 <= r[i].left)) && ![...svg.querySelectorAll(\"text:not([transform])\")].some((t) => t.getAttribute(\"y\") !== \"14\" && t.getBoundingClientRect().top < box.top + 24) ? all.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((t) => t.textContent).join(\" | \") : \"wrong: \" + all.map((t) => t.textContent).join(\" | \"); };\n window.__open = (i) => document.querySelectorAll(\".ch-chip\")[i].click();\n window.__wide = (px) => { document.querySelector(\"#fileView\").style.width = px; };\n window.__ticks = () => { const n = (e, k) => Number(e.getAttribute(k)), x = [...document.querySelectorAll(\".ch .span\")].filter((e) => n(e, \"x1\") === n(e, \"x2\")).map((e) => n(e, \"x1\")), m = [...document.querySelectorAll(\".ch rect.box\")].map((b) => n(b, \"x\") + n(b, \"width\") / 2); return x.length + (x.every((p) => m.some((q) => Math.abs(p - q) < 0.1)) ? \" at boxes\" : \" elsewhere\"); };\n})()"
+  },
+  {
+   "wait": "document.getElementById('modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "host": {
+    "type": "restored",
+    "messages": [
+     {
+      "role": "user",
+      "content": "show me the tablets"
+     },
+     {
+      "role": "assistant",
+      "content": "Here they are.",
+      "charts": [
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "compare",
+         "y": "hardness_n",
+         "group": "dryer"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "compare",
+         "y": "hardness_n",
+         "group": "dryer",
+         "where": [
+          [
+           "press",
+           "=",
+           "P2"
+          ]
+         ]
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "compare",
+         "y": "moisture_pct",
+         "group": "press"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "scatter",
+         "x": "moisture_pct",
+         "y": "hardness_n"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "scatter",
+         "x": "moisture_pct",
+         "y": "hardness_n",
+         "group": "dryer"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "line",
+         "x": "test_date",
+         "y": "hardness_n",
+         "group": "dryer",
+         "per": "week"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "histogram",
+         "y": "hardness_n"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "bar",
+         "x": "press"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "control",
+         "x": "test_date",
+         "y": "hardness_n",
+         "per": "day",
+         "group": "dryer"
+        },
+        "was": [],
+        "head": "A chart."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "wait": "document.querySelectorAll('.ch-chip').length === 9"
+  },
+  {
+   "js": "__open(0)"
+  },
+  {
+   "wait": "__got.length === 1 && document.querySelector('.ch-box text.tick')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "(__said = __line()) === \"tablets.csv \\u00b7 Welch's ANOVA \\u00b7 400 readings \\u00b7 * below 0.05 | p < 0.001*\"",
+   "msg": "what the line says"
+  },
+  {
+   "assert": "__ticks() === '3 at boxes' && __got.at(-1).title.includes('(' + __got.at(-1).inside.key + ')') && getComputedStyle(document.querySelector('.ch text.sure')).fill !== getComputedStyle(document.querySelector('.ch text.tick')).fill",
+   "msg": "the p of the title, in red, over the boxes it compares"
+  },
+  {
+   "js": "(() => { const r = document.querySelector('.ch text.sure').getBoundingClientRect(); document.querySelector('.ch-plot').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.x + 5, clientY: r.y + 5 })); })()"
+  },
+  {
+   "assert": "/is below 0.05, so this is significant/.test(document.querySelector('.ch-tip.says').innerText) && document.querySelector('.ch-tip').getBoundingClientRect().right < document.querySelector('.ch-plot').getBoundingClientRect().right + 1",
+   "msg": "the p explains itself"
+  },
+  {
+   "shot": "why"
+  },
+  {
+   "js": "document.querySelector('.ch-plot').dispatchEvent(new PointerEvent('pointerleave'))"
+  },
+  {
+   "shot": "k0"
+  },
+  {
+   "js": "__open(1)"
+  },
+  {
+   "wait": "__got.length === 2 && document.querySelector('.ch-box text.tick')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "(__said = __line()) === \"tablets.csv \\u00b7 Welch's ANOVA \\u00b7 103 readings \\u00b7 only press = P2 \\u00b7 * below 0.05 | p < 0.001*\"",
+   "msg": "what the line says"
+  },
+  {
+   "shot": "k1"
+  },
+  {
+   "js": "__wide('620px')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!(__said = __line()).startsWith('wrong')",
+   "msg": "nothing on another in a narrow tab"
+  },
+  {
+   "shot": "k1-620"
+  },
+  {
+   "js": "__wide('430px')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!(__said = __line()).startsWith('wrong')",
+   "msg": "nothing on another in a narrow tab"
+  },
+  {
+   "shot": "k1-430"
+  },
+  {
+   "js": "__wide('')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "__open(2)"
+  },
+  {
+   "wait": "__got.length === 3 && document.querySelector('.ch-box text.tick')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "(__said = __line()) === \"tablets.csv \\u00b7 Welch's ANOVA \\u00b7 400 readings | p = 0.46\"",
+   "msg": "what the line says"
+  },
+  {
+   "shot": "k2"
+  },
+  {
+   "js": "__open(3)"
+  },
+  {
+   "wait": "__got.length === 4 && document.querySelector('.ch-box text.tick')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "(__said = __line()) === \"tablets.csv \\u00b7 400 readings \\u00b7 * below 0.05 | r = -0.30, p < 0.001*\"",
+   "msg": "what the line says"
+  },
+  {
+   "shot": "k3"
+  },
+  {
+   "js": "__open(4)"
+  },
+  {
+   "wait": "__got.length === 5 && document.querySelector('.ch-box text.tick')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "(__said = __line()) === \"D1 r = -0.44* | D2 r = -0.20 | D3 r = -0.32* | tablets.csv \\u00b7 400 readings \\u00b7 * below 0.05\"",
+   "msg": "what the line says"
+  },
+  {
+   "shot": "k4"
+  },
+  {
+   "js": "__wide('620px')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!(__said = __line()).startsWith('wrong')",
+   "msg": "nothing on another in a narrow tab"
+  },
+  {
+   "shot": "k4-620"
+  },
+  {
+   "js": "__wide('430px')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!(__said = __line()).startsWith('wrong')",
+   "msg": "nothing on another in a narrow tab"
+  },
+  {
+   "shot": "k4-430"
+  },
+  {
+   "js": "__wide('')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "__open(5)"
+  },
+  {
+   "wait": "__got.length === 6 && document.querySelector('.ch-box text.tick')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "(__said = __line()) === \"D1 | D2 | D3 | tablets.csv \\u00b7 mean of hardness_n per week \\u00b7 400 readings\"",
+   "msg": "what the line says"
+  },
+  {
+   "shot": "k5"
+  },
+  {
+   "js": "__open(6)"
+  },
+  {
+   "wait": "__got.length === 7 && document.querySelector('.ch-box text.tick')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "(__said = __line()) === \"tablets.csv \\u00b7 400 readings | median 97.4\"",
+   "msg": "what the line says"
+  },
+  {
+   "shot": "k6"
+  },
+  {
+   "js": "__open(7)"
+  },
+  {
+   "wait": "__got.length === 8 && document.querySelector('.ch-box text.tick')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "(__said = __line()) === \"tablets.csv \\u00b7 400 rows\"",
+   "msg": "what the line says"
+  },
+  {
+   "shot": "k7"
+  },
+  {
+   "js": "__open(8)"
+  },
+  {
+   "wait": "__got.length === 9 && document.querySelector('.ch-box text.tick')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "(__said = __line()) === \"tablets.csv \\u00b7 limits at 3 sigma | 6 of 266 outside\"",
+   "msg": "what the line says"
+  },
+  {
+   "shot": "k8"
+  },
+  {
+   "js": "__wide('620px')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!(__said = __line()).startsWith('wrong')",
+   "msg": "nothing on another in a narrow tab"
+  },
+  {
+   "shot": "k8-620"
+  },
+  {
+   "js": "__wide('430px')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!(__said = __line()).startsWith('wrong')",
+   "msg": "nothing on another in a narrow tab"
+  },
+  {
+   "shot": "k8-430"
+  },
+  {
+   "js": "__wide('')"
+  },
+  {
+   "settle": true
+  }
+ ]
+}

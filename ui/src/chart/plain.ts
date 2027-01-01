@@ -11,9 +11,9 @@ export interface Scatter { x: string; y: string; group: string | null; along: "t
 const FOOT = 44, HEAD = 20, NEAR = 24;  // under the plot: the marks and the name of x
 interface Frame { plot: Rect; rects: Painted["rects"] }
 function frame(p: Sheet, name: string, left = LEFT): Frame {
-  const { w, h } = p, plot: Rect = { x: left, y: TOP, w: Math.max(1, w - left - 4), h: Math.max(1, h - TOP - FOOT) }, foot = plot.y + plot.h;
+  const { w, h } = p, plot: Rect = { x: p.x + left, y: p.y + TOP, w: Math.max(1, w - left - 4), h: Math.max(1, h - TOP - FOOT) }, foot = plot.y + plot.h;
   p.put("name:x", "text", { x: plot.x + plot.w / 2, y: foot + 36, class: "name", "text-anchor": "middle" }, cut(name, plot.w));
-  return { plot, rects: { y: { x: 0, y: TOP, w: left, h: plot.h }, x: { x: left, y: foot, w: plot.w, h: FOOT }, plot } };
+  return { plot, rects: { y: { x: p.x, y: plot.y, w: left, h: plot.h }, x: { x: plot.x, y: foot, w: plot.w, h: FOOT }, plot } };
 }
 const base = (on: Sheet, r: Rect, y = r.y + r.h, i = 0): void => { on.put(`base:${i}`, "line", { x1: r.x, x2: r.x + r.w, y1: y, y2: y, class: "base" }); };
 /** Round numbers from `lo` to `hi`, whole ones for a count. */

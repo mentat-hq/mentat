@@ -3508,7 +3508,7 @@
       if (y(m) < foot - 0.5) on.forEach((one2, n2) => p.put(`grid:${key4}:${n2}:${m}`, "line", { x1: one2.x, x2: one2.x + one2.w, y1: y(m), y2: y(m), class: "grid" }, "", { on: { scale, axis: "y", v: m, where: (at4) => ({ y1: at4, y2: at4 }) } }));
       if (i % every === 0) p.put("tick:" + key4, "text", { x: r.x - 8, y: y(m) + 4, class: "tick", "text-anchor": "end" }, said(m, step2) + unit, { on: { scale, axis: "y", v: m, where: (at4) => ({ y: at4 + 4 }) } });
     });
-    if (name) p.put("name:" + key4, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(11 ${r.y + r.h / 2}) rotate(-90)` }, name);
+    if (name) p.put("name:" + key4, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(${p.x + 11} ${r.y + r.h / 2}) rotate(-90)` }, name);
     return y;
   }
   function tones(names4, apart) {
@@ -3520,18 +3520,18 @@
     return name.length <= n2 ? name : n2 < 3 ? "" : name.slice(0, Math.ceil((n2 - 1) / 2)) + "…" + name.slice(name.length - Math.floor((n2 - 1) / 2));
   };
   function paint(p, boxes2, line, dots = false) {
-    const { w, h } = p, marks = boxes2?.marks ?? line?.marks ?? [], start2 = beside(marks);
+    const { w, h } = p, marks = boxes2?.marks ?? line?.marks ?? [], start2 = beside(marks), head = p.y + TOP;
     const all2 = [...boxes2?.boxes ?? []].sort((a, b) => inOrder(a.name, b.name)), odd = new Set(all2.filter((b) => b.apart).map((b) => b.name));
     const color = tones(boxes2 ? all2.map((b) => b.name) : line?.lines.map((l) => l.name) ?? [], odd), tone = (name) => (color.get(name) ?? "g0") + (odd.has(name) ? " odd" : "");
     const high5 = Math.max(0, h - TOP - FOOT), wide3 = !boxes2 ? 0 : !line ? w - start2 : Math.min(Math.max(all2.length * (w < 520 ? 34 : 52), 130), w * 0.42);
-    const left4 = { x: start2, y: TOP, w: line ? Math.max(0, w - start2 - (boxes2 ? wide3 + GAP : 4)) : 0, h: high5 }, right = { x: w - wide3, y: TOP, w: wide3, h: high5 };
-    const halves = [...line ? [left4] : [], ...boxes2 ? [right] : []], foot = TOP + high5, yof = boxes2?.y ?? line?.what ?? "", by = boxes2?.group ?? line?.x ?? "";
-    const rects = { y: { x: 0, y: TOP, w: start2, h: high5 }, x: { x: start2, y: foot, w: w - start2, h: FOOT }, plot: { x: start2, y: TOP, w: w - start2, h: high5 } };
+    const left4 = { x: p.x + start2, y: head, w: line ? Math.max(0, w - start2 - (boxes2 ? wide3 + GAP : 4)) : 0, h: high5 }, right = { x: p.x + w - wide3, y: head, w: wide3, h: high5 };
+    const halves = [...line ? [left4] : [], ...boxes2 ? [right] : []], foot = head + high5, yof = boxes2?.y ?? line?.what ?? "", by = boxes2?.group ?? line?.x ?? "";
+    const rects = { y: { x: p.x, y: head, w: start2, h: high5 }, x: { x: p.x + start2, y: foot, w: w - start2, h: FOOT }, plot: { x: p.x + start2, y: head, w: w - start2, h: high5 } };
     (halves.length ? halves : [rects.plot]).forEach((r, i) => p.put(`base:${i}`, "line", { x1: r.x, x2: r.x + r.w, y1: foot, y2: foot, class: "base" }));
     const lo = marks[0] ?? 0, hi = marks.at(-1) ?? 1, step2 = (marks[1] ?? hi) - lo;
     const y = upright(p, yof, rects.plot, halves, marks, yof);
     const out = (name, m, up, t) => {
-      p.put(`out:${name}:${up ? "up" : "down"}`, "path", { d: up ? `M${m - 4} ${TOP + 5}l4 -5l4 5z` : `M${m - 4} ${foot - 6}l4 5l4 -5z`, class: "dot out " + t });
+      p.put(`out:${name}:${up ? "up" : "down"}`, "path", { d: up ? `M${m - 4} ${head + 5}l4 -5l4 5z` : `M${m - 4} ${foot - 6}l4 5l4 -5z`, class: "dot out " + t });
     };
     const spots = /* @__PURE__ */ new Map();
     let x = (_) => 0;
@@ -3572,20 +3572,20 @@
     const cross = p.over;
     const at4 = (px, py) => {
       cross.replaceChildren();
-      if (py < TOP || py > foot + FOOT) return null;
+      if (py < head || py > foot + FOOT) return null;
       if (line && px >= left4.x - 6 && px <= left4.x + left4.w + 6 && spots.size) {
         const near2 = [...spots.keys()].reduce((m, n2) => Math.abs(x(n2) - px) < Math.abs(x(m) - px) ? n2 : m), its3 = [...spots.get(near2) ?? []].sort((m, n2) => n2.v - m.v);
-        add(cross, "line", { x1: x(near2), x2: x(near2), y1: TOP, y2: foot, class: "cross" });
+        add(cross, "line", { x1: x(near2), x2: x(near2), y1: head, y2: foot, class: "cross" });
         for (const s of its3) add(cross, "circle", { cx: x(near2), cy: y(s.v), r: 4, class: "at " + tone(s.name) });
         const day2 = when(near2 * 1e3, line.per === "month" || line.per === "quarter" ? 30 * 864e5 : line.per === "week" || line.per === "day" ? 864e5 : 6e4);
-        return { x: x(near2), y: TOP + 14, head: line.along !== "time" ? `${line.x} ${near2}` : [line.what.startsWith("mean") ? "Mean" : "", line.per === "week" || line.per === "quarter" ? `${line.per} from ${day2}` : day2].filter(Boolean).join(", "), rows: its3.map((s) => ({ name: s.name || line.what, tone: tone(s.name), says: said(s.v, step2 / 100) })) };
+        return { x: x(near2), y: head + 14, head: line.along !== "time" ? `${line.x} ${near2}` : [line.what.startsWith("mean") ? "Mean" : "", line.per === "week" || line.per === "quarter" ? `${line.per} from ${day2}` : day2].filter(Boolean).join(", "), rows: its3.map((s) => ({ name: s.name || line.what, tone: tone(s.name), says: said(s.v, step2 / 100) })) };
       }
       const i = Math.floor((px - from4) / slot), b = boxes2 && px >= from4 ? all2[i] : void 0;
       if (!b) return null;
       const box6 = b.box, rows2 = box6 ? [["highest", b.ends[1]], ["upper quarter", box6[3]], ["median", box6[2]], ["lower quarter", box6[1]], ["lowest", b.ends[0]]] : [];
-      return { x: middle(i), y: TOP + 14, head: `${b.name}, ${b.n.toLocaleString("en")} reading${b.n === 1 ? "" : "s"}`, rows: rows2.map(([name, v]) => ({ name, tone: "", says: said(v ?? 0, step2 / 100) })) };
+      return { x: middle(i), y: head + 14, head: `${b.name}, ${b.n.toLocaleString("en")} reading${b.n === 1 ? "" : "s"}`, rows: rows2.map(([name, v]) => ({ name, tone: "", says: said(v ?? 0, step2 / 100) })) };
     };
-    return { rects, at: at4 };
+    return { rects, at: at4, places: new Map(all2.map((b, i) => [b.name, middle(i)])) };
   }
 
   // src/chart/control.ts
@@ -3643,7 +3643,7 @@
       else if (p[2]) on.put(name2 + ":wrong", "path", { d: `M${at4 - 4} ${v - 4}l8 8m0 -8l-8 8`, class: "wrong" });
       else on.put(name2, "circle", { cx: at4, cy: v, r: q.points.length > 150 ? 1.6 : 2.3, class: "point" });
     }
-    if (name) on.put("name:" + scale, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(11 ${r.y + r.h / 2}) rotate(-90)` }, name);
+    if (name) on.put("name:" + scale, "text", { x: 0, y: 0, class: "name", "text-anchor": "middle", transform: `translate(${on.x + 11} ${r.y + r.h / 2}) rotate(-90)` }, name);
     return y;
   }
   function places(on, r, p, x) {
@@ -3669,14 +3669,14 @@
   function controls(on, c, pick3) {
     const { w, h } = on, shown6 = pick3 < 0 ? c.panels : c.panels.slice(pick3, pick3 + 1), each = h / Math.max(1, shown6.length), wide3 = Math.max(0, w - LEFT - 4), head = pick3 < 0 && c.group ? HEAD : 8, top3 = head + (shown6.some((p) => p.phases) ? PHASE : 0);
     const rows2 = shown6.map((p, i) => {
-      const y = i * each, room3 = Math.max(0, each - top3 - FOOT - (shown6.length > 1 ? SIDE : 0)), first4 = p.planes.length > 1 ? (room3 - BETWEEN) * 0.62 : room3, x = (k) => LEFT + SIDE + (p.n > 1 ? k / (p.n - 1) : 0.5) * (wide3 - 2 * SIDE);
+      const y = on.y + i * each, room3 = Math.max(0, each - top3 - FOOT - (shown6.length > 1 ? SIDE : 0)), first4 = p.planes.length > 1 ? (room3 - BETWEEN) * 0.62 : room3, x = (k) => on.x + LEFT + SIDE + (p.n > 1 ? k / (p.n - 1) : 0.5) * (wide3 - 2 * SIDE);
       if (head === HEAD) {
         const name = cut(p.name, wide3 * 0.6), q = p.planes[0];
-        on.put(`head:${p.name}`, "text", { x: LEFT, y: y + 13, class: "head" }, name);
-        if (q) on.put(`many:${p.name}`, "text", { x: LEFT + on.wide(name, "head") + 12, y: y + 13, class: "tick" }, q.judged ? `${q.out.toLocaleString("en")} of ${q.of.toLocaleString("en")} outside${thinned(q) && `, ${q.points.length.toLocaleString("en")} drawn`}` : unjudged(q));
+        on.put(`head:${p.name}`, "text", { x: on.x + LEFT, y: y + 13, class: "head" }, name);
+        if (q) on.put(`many:${p.name}`, "text", { x: on.x + LEFT + on.wide(name, "head") + 12, y: y + 13, class: "tick" }, q.judged ? `${q.out.toLocaleString("en")} of ${q.of.toLocaleString("en")} outside${thinned(q) && `, ${q.points.length.toLocaleString("en")} drawn`}` : unjudged(q));
       }
       const planes = p.planes.map((q, k) => {
-        const r = { x: LEFT, y: y + top3 + (k ? first4 + BETWEEN : 0), w: wide3, h: Math.max(1, k ? room3 - BETWEEN - first4 : first4) };
+        const r = { x: on.x + LEFT, y: y + top3 + (k ? first4 + BETWEEN : 0), w: wide3, h: Math.max(1, k ? room3 - BETWEEN - first4 : first4) };
         return { q, r, y: plane(on, `y:${c.y}:${q.what}${pick3 < 0 ? ":" + p.name : ""}`, `${c.y}:${p.name}:${q.what}`, r, q, NAMES[q.what] ?? (shown6.length > 1 ? "" : c.y), x, p.phases?.map((ph) => ph.at) ?? []) };
       });
       const over4 = planes[0]?.r, under2 = planes.at(-1)?.r;
@@ -3688,7 +3688,7 @@
     const at4 = (px, py) => {
       cross.replaceChildren();
       const row2 = rows2.find((r) => py >= r.y && py < r.y + each), all2 = row2?.planes.flatMap((l) => l.q.points.map((p) => p[0])) ?? [];
-      if (!row2 || !all2.length || px < LEFT - SIDE || px > w) return null;
+      if (!row2 || !all2.length || px < on.x + LEFT - SIDE || px > on.x + w) return null;
       const near2 = all2.reduce((a, b) => Math.abs(row2.x(b) - px) < Math.abs(row2.x(a) - px) ? b : a), x = row2.x(near2);
       add(cross, "line", { x1: x, x2: x, y1: row2.y + top3, y2: row2.foot, class: "cross" });
       const says3 = row2.planes.flatMap(({ q, y }) => {
@@ -3699,9 +3699,9 @@
         return [...line("upper limit", high5), { name: (NAMES[q.what] ?? c.y) + (p[2] > 0 ? ", above its limit" : p[2] < 0 ? ", below its limit" : ""), tone: "", says: said(p[1], step2) }, ...line("lower limit", low)];
       });
       const part3 = row2.p.phases?.findLast((ph) => ph.at <= near2)?.says;
-      return { x, y: Math.min(row2.y + top3 + 6, Math.max(0, h - 34 - says3.length * 20)), head: `${row2.p.at[near2] ?? `Point ${(near2 + 1).toLocaleString("en")}`}${pick3 < 0 && row2.p.name ? `, ${row2.p.name}` : ""}${part3 ? `, ${part3}` : ""}`, rows: says3 };
+      return { x, y: Math.min(row2.y + top3 + 6, Math.max(on.y, on.y + h - 34 - says3.length * 20)), head: `${row2.p.at[near2] ?? `Point ${(near2 + 1).toLocaleString("en")}`}${pick3 < 0 && row2.p.name ? `, ${row2.p.name}` : ""}${part3 ? `, ${part3}` : ""}`, rows: says3 };
     };
-    return { rects: { y: { x: 0, y: top3, w: LEFT, h: Math.max(0, h - top3 - FOOT) }, x: { x: LEFT, y: h - FOOT, w: wide3, h: FOOT }, plot: { x: LEFT, y: top3, w: wide3, h: Math.max(0, h - top3 - FOOT) } }, at: at4 };
+    return { rects: { y: { x: on.x, y: on.y + top3, w: LEFT, h: Math.max(0, h - top3 - FOOT) }, x: { x: on.x + LEFT, y: on.y + h - FOOT, w: wide3, h: FOOT }, plot: { x: on.x + LEFT, y: on.y + top3, w: wide3, h: Math.max(0, h - top3 - FOOT) } }, at: at4 };
   }
 
   // src/chart/plain.ts
@@ -3709,9 +3709,9 @@
   var HEAD2 = 20;
   var NEAR = 24;
   function frame(p, name, left4 = LEFT) {
-    const { w, h } = p, plot = { x: left4, y: TOP, w: Math.max(1, w - left4 - 4), h: Math.max(1, h - TOP - FOOT2) }, foot = plot.y + plot.h;
+    const { w, h } = p, plot = { x: p.x + left4, y: p.y + TOP, w: Math.max(1, w - left4 - 4), h: Math.max(1, h - TOP - FOOT2) }, foot = plot.y + plot.h;
     p.put("name:x", "text", { x: plot.x + plot.w / 2, y: foot + 36, class: "name", "text-anchor": "middle" }, cut(name, plot.w));
-    return { plot, rects: { y: { x: 0, y: TOP, w: left4, h: plot.h }, x: { x: left4, y: foot, w: plot.w, h: FOOT2 }, plot } };
+    return { plot, rects: { y: { x: p.x, y: plot.y, w: left4, h: plot.h }, x: { x: plot.x, y: foot, w: plot.w, h: FOOT2 }, plot } };
   }
   var base = (on, r, y = r.y + r.h, i = 0) => {
     on.put(`base:${i}`, "line", { x1: r.x, x2: r.x + r.w, y1: y, y2: y, class: "base" });
@@ -3908,6 +3908,8 @@
         for (const [k, v] of [["width", w], ["height", h], ["aria-label", label2]]) svg.setAttribute(k, String(v));
         scales = /* @__PURE__ */ new Map();
         const done = paint2({
+          x: 0,
+          y: 0,
           w,
           h,
           over: over4,
@@ -3986,6 +3988,48 @@
         cancelAnimationFrame(frame2);
         frame2 = 0;
       }
+    };
+  }
+
+  // src/chart/note.ts
+  var NOTE = 26;
+  var BASE = 14;
+  var GAP2 = 14;
+  var DOT = " · ";
+  function note(on, its3, names4, below) {
+    const y = on.y + BASE, { x: from4 } = below.rects.plot, edge = on.x + on.w;
+    let left4 = from4, right = edge, zone = null;
+    for (const [name, tone] of names4) {
+      const says3 = [cut(name, 110), its3.r[name]].filter(Boolean).join(" "), wide4 = on.wide(says3, "head");
+      if (left4 + wide4 > from4 + (edge - from4) * 0.85) break;
+      if (its3.why) zone = { x: from4 - GAP2, y: on.y, w: left4 + wide4 + 2 * GAP2 - from4, h: NOTE };
+      on.put(`note:${name}`, "text", { x: left4, y, class: `head of ${tone}` }, says3);
+      left4 += wide4 + 12;
+    }
+    const star = its3.sure ? ["* below 0.05"] : [], words2 = [its3.test, its3.of, ...its3.filters].filter(Boolean), wide3 = (all2) => on.wide(all2.join(DOT), "tick");
+    if (its3.key) {
+      const long = on.wide(its3.key, its3.sure ? "sure" : "tick on"), xs = its3.pair.flatMap((name) => below.places?.get(name) ?? []).sort((a2, b2) => a2 - b2), [a] = xs, b = xs.at(-1);
+      let middle = edge - long / 2;
+      if (a !== void 0 && b !== void 0 && a < b) {
+        const over4 = (a + b) / 2;
+        middle = Math.min(edge - long / 2, left4 + wide3([its3.file, ...words2, ...star]) + GAP2 <= over4 - long / 2 ? over4 : Math.max(over4, b));
+        on.put("span", "line", { x1: a, x2: b, y1: on.y + 21, y2: on.y + 21, class: "span" });
+        for (const name of its3.pair) {
+          const x = below.places?.get(name);
+          if (x !== void 0) on.put(`span:${name}`, "line", { x1: x, x2: x, y1: on.y + 21, y2: on.y + 26, class: "span" });
+        }
+      }
+      on.put("key", "text", { x: middle, y, class: its3.sure ? "sure" : "tick on", "text-anchor": "middle" }, its3.key);
+      right = middle - long / 2 - GAP2;
+      zone = { x: right, y: on.y, w: long + 2 * GAP2, h: NOTE };
+    }
+    const room3 = right - left4, few = [its3.test, its3.of, ...its3.filters.length > 1 ? [`${its3.filters.length} filters`] : its3.filters].filter(Boolean);
+    const line = [[its3.file, ...words2, ...star], [its3.file, ...words2], words2, few, few.slice(its3.test ? 1 : 0), few.slice(words2.length - its3.filters.length)].find((all2) => wide3(all2) <= room3)?.join(DOT);
+    if (line) on.put("note", "text", { x: left4, y, class: "tick" }, line);
+    return (px, py) => {
+      if (!zone || !its3.why || px < zone.x || px > zone.x + zone.w || py < zone.y || py >= zone.y + zone.h) return null;
+      add(on.over, "path", { d: `M${zone.x + GAP2} ${y + 3}h${zone.w - 2 * GAP2}`, class: "cross" });
+      return { x: zone.x + GAP2, y: on.y + NOTE + 4, head: its3.why, rows: [] };
     };
   }
 
@@ -4172,6 +4216,14 @@
     ].filter(Boolean).map((x) => x.charAt(0).toUpperCase() + x.slice(1) + ". ").join("");
   }
   var thin = (d) => d && d.points.length < d.of ? [`${d.points.length.toLocaleString("en")} of ${d.of.toLocaleString("en")} readings drawn`] : [];
+  var outOf = (c, pick3) => {
+    const planes = (pick3 < 0 ? c.panels : c.panels.slice(pick3, pick3 + 1)).flatMap((q) => q.planes).filter((q) => q.judged), sum = (some2, of) => some2.reduce((n2, q) => n2 + of(q), 0).toLocaleString("en");
+    const each = [...new Set(planes.map((q) => q.what))].map((what) => {
+      const some2 = planes.filter((q) => q.what === what);
+      return `${sum(some2, (q) => q.out)} of ${sum(some2, (q) => q.of)}${what && ` ${what}`}`;
+    });
+    return each.length ? `${each.join(", ")} outside` : "too few points to judge";
+  };
   function legend(its3) {
     if (its3.control) return {
       names: [],
@@ -4208,7 +4260,26 @@
     let box6, seen4, glide, open4 = true;
     const draw2 = (smooth = true) => {
       const now4 = untrack(its3);
-      seen4 = glide?.show(now4.title ?? chart.head, (on) => now4.histogram ? histogram(on, now4.histogram) : now4.bars ? bars(on, now4.bars) : now4.scatter ? scatter(on, now4.scatter) : now4.control ? controls(on, now4.control, picked(now4)) : paint(on, now4.compare, now4.line, now4.dots), smooth) ?? seen4;
+      seen4 = glide?.show(now4.title ?? chart.head, (all2) => {
+        const on = {
+          ...all2,
+          y: NOTE,
+          h: Math.max(0, all2.h - NOTE)
+        }, its4 = now4.histogram ? histogram(on, now4.histogram) : now4.bars ? bars(on, now4.bars) : now4.scatter ? scatter(on, now4.scatter) : now4.control ? controls(on, now4.control, picked(now4)) : paint(on, now4.compare, now4.line, now4.dots);
+        if (!now4.inside) return its4;
+        const out = now4.control && outOf(now4.control, picked(now4)), over4 = note(all2, out === void 0 ? now4.inside : {
+          ...now4.inside,
+          key: out,
+          ...out.startsWith("too") ? { test: "" } : {}
+        }, now4.compare ? [] : legend(now4).names.filter(([, tone]) => tone !== "g0"), its4);
+        return {
+          ...its4,
+          at: (x, y) => {
+            its4.at(-1, -1);
+            return over4(x, y) ?? its4.at(x, y);
+          }
+        };
+      }, smooth) ?? seen4;
     };
     const show5 = (now4) => {
       if (now4.why) kept.delete(id);
@@ -4465,14 +4536,16 @@
               }), null);
               effect2(() => {
                 return {
-                  e: !!(tip().x > (box6?.clientWidth ?? 0) / 2),
-                  t: tip().x + "px",
-                  a: tip().y + "px"
+                  e: !tip().rows.length,
+                  t: !!(tip().x > (box6?.clientWidth ?? 0) / 2),
+                  a: tip().x + "px",
+                  o: tip().y + "px"
                 };
-              }, ({ e, t, a }, _p$) => {
-                e !== _p$?.e && _el$26.classList.toggle("left", e);
-                t !== _p$?.t && setStyleProperty(_el$26, "--x", t);
-                a !== _p$?.a && setStyleProperty(_el$26, "--y", a);
+              }, ({ e, t, a, o }, _p$) => {
+                e !== _p$?.e && _el$26.classList.toggle("says", e);
+                t !== _p$?.t && _el$26.classList.toggle("left", t);
+                a !== _p$?.a && setStyleProperty(_el$26, "--x", a);
+                o !== _p$?.o && setStyleProperty(_el$26, "--y", o);
               });
               return _el$26;
             })() : void 0;
@@ -6077,7 +6150,7 @@
   var _tmpl$21 = /* @__PURE__ */ template(`<button class=nw-film hidden aria-keyshortcuts=Space><video muted playsinline preload=auto tabindex=-1 aria-hidden=true>`);
   var _tmpl$29 = /* @__PURE__ */ template(`<span class=nw-play><svg viewBox="0 0 16 16"aria-hidden=true><path d="M5.6 3.6v8.8L12.4 8z"></path></svg>0:`);
   var LEAST = 110;
-  var GAP2 = 16;
+  var GAP3 = 16;
   function fitFilm(main, room3) {
     const film = main.querySelector(".nw-film");
     if (!film) return;
@@ -6085,7 +6158,7 @@
     if (!room3) return;
     const last2 = [...main.children].filter((el) => el !== film && !el.matches(".nw-said")).at(-1), pad = getComputedStyle(main);
     const wide3 = main.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
-    const high5 = Math.min(main.getBoundingClientRect().bottom - parseFloat(pad.paddingBottom) - (last2?.getBoundingClientRect().bottom ?? 0) - GAP2, wide3 * 9 / 16);
+    const high5 = Math.min(main.getBoundingClientRect().bottom - parseFloat(pad.paddingBottom) - (last2?.getBoundingClientRect().bottom ?? 0) - GAP3, wide3 * 9 / 16);
     film.style.width = Math.floor(high5 * 16 / 9) + "px";
     film.hidden = high5 < LEAST;
   }
@@ -8041,7 +8114,7 @@
   var HITS = 5e3;
   var KEEP = 3e3;
   var NONE = [];
-  var GAP3 = 26;
+  var GAP4 = 26;
   var [top2, setTop] = createSignal2(0);
   var [left3, setLeft] = createSignal2(0);
   var [box2, setBox] = createSignal2({
@@ -8056,7 +8129,7 @@
   var focusText = () => area?.focus({ preventScroll: true });
   var known2;
   function lie(sheet) {
-    const { w, ch } = box2(), fit2 = Math.max(0, Math.floor((w - GAP3 - 14) / ch) - 2 * sheet.digits);
+    const { w, ch } = box2(), fit2 = Math.max(0, Math.floor((w - GAP4 - 14) / ch) - 2 * sheet.digits);
     if (known2?.sheet !== sheet || known2.fit !== fit2) known2 = {
       sheet,
       fit: fit2,
@@ -8386,9 +8459,9 @@
         return {
           e: p.name,
           t: p.sheet.digits + "ch",
-          a: Math.max(0, box2().w - GAP3 - 14) + "px",
+          a: Math.max(0, box2().w - GAP4 - 14) + "px",
           o: yOf(lies(), Infinity) + "px",
-          i: `calc(${2 * p.sheet.digits + lies().wide}ch + ${GAP3 * 2 + 20}px)`,
+          i: `calc(${2 * p.sheet.digits + lies().wide}ch + ${GAP4 * 2 + 20}px)`,
           n: yOf(lies(), rows2()[0] ?? 0) + "px"
         };
       }, ({ e, t, a, o, i, n: n2 }, _p$) => {
@@ -10649,9 +10722,9 @@
       get when() {
         return says2().note;
       },
-      children: (note) => (() => {
+      children: (note2) => (() => {
         var _el$31 = _tmpl$115();
-        insert(_el$31, note);
+        insert(_el$31, note2);
         return _el$31;
       })()
     }), _el$23);
@@ -12263,14 +12336,14 @@
     const its3 = untrack(() => p.its), past2 = useVersions(its3.versions ?? []), all2 = () => chosen2() === ALL2;
     const news3 = createMemo2(() => nowOf(its3)), fresh3 = createMemo2(() => freshOf(news3())), rows2 = createMemo2(() => rowsOf2(its3)), group = (id) => groupOf(news3(), id);
     const later = () => news3().later === true;
-    const note = () => fresh3().find((n2) => n2.topic === chosen2());
+    const note2 = () => fresh3().find((n2) => n2.topic === chosen2());
     const heading = () => later() && !all2() ? GROUPS[chosen2()]?.name ?? `mentat ${news3().version}` : "";
     const page5 = () => all2() || viewed() ? its3.page.replace(/[^/]+\/$/, all2() ? "" : viewed() + "/") : its3.page;
     const [listed2, setListed] = createSignal2(false), [copied2, setCopied2] = createSignal2("");
     const [room3, setRoom2] = createSignal2(untrack(fresh3).length), [first4, setFirst] = createSignal2(0), [fits2, setFits] = createSignal2(1);
     const from4 = () => Math.floor(Math.max(0, fresh3().findIndex((n2) => n2.topic === chosen2())) / room3()) * room3();
     const lines3 = createMemo2(() => {
-      const n2 = note();
+      const n2 = note2();
       if (n2) return [...n2.text ? [{
         words: n2.text,
         lead: true
@@ -12356,7 +12429,7 @@
       });
     };
     function press3() {
-      const n2 = note(), place2 = placeOf(n2);
+      const n2 = note2(), place2 = placeOf(n2);
       if (all2()) find2();
       else if (later()) box6?.querySelector(".nw-go")?.focus();
       else if (n2 && place2) open4(n2, place2);
@@ -12395,7 +12468,7 @@
       e.stopPropagation();
     }
     byKey = (what) => {
-      if (!later() && placeOf(note())?.act === what) press3();
+      if (!later() && placeOf(note2())?.act === what) press3();
     };
     onSettled(() => {
       queueMicrotask(() => {
@@ -12686,7 +12759,7 @@
     })(), _el$27);
     insert(_el$26, createComponent(Show, {
       get when() {
-        return note();
+        return note2();
       },
       get fallback() {
         return [createComponent(Show, {
@@ -12863,14 +12936,14 @@
     insert(_el$26, createComponent(Show, {
       get when() {
         return memo(() => {
-          return !!note()?.film;
-        })() ? note()?.topic : void 0;
+          return !!note2()?.film;
+        })() ? note2()?.topic : void 0;
       },
       keyed: true,
       children: (topic) => createComponent(Film, {
         topic,
         get seconds() {
-          return note()?.film ?? 0;
+          return note2()?.film ?? 0;
         },
         ready: fit2
       })
