@@ -201,6 +201,76 @@ def test_a_typed_stop_and_waiting_messages_without_an_orchestrator(tmp_path: Pat
     loop.join(5)
 
 
+def _alone(root: Path, in_the_gap):
+    """json_repl without an orchestrator. `in_the_gap` runs once, when a message's turn has come and its run hasn't begun."""
+    inp, feed = _pipe()
+    out, asked = io.StringIO(), []
+    a = agent.Agent(root, "m", agent.JsonUI(inp=inp, out=out))
+    mark, left = a.mark_inflight, [in_the_gap]
+
+    def marked(*args, **kw):
+        mark(*args, **kw)
+        if left:
+            left.pop()(a, feed)
+
+    def chat():
+        asked.append(a.messages[-1]["content"])
+        return {"role": "assistant", "content": "Hello."}
+
+    a.mark_inflight, a.chat = marked, chat  # type: ignore[method-assign]
+    loop = threading.Thread(target=agent.json_repl, args=(a,), kwargs={"inp": inp}, daemon=True)
+    loop.start()
+    return a, feed, out, asked, loop
+
+
+@pytest.mark.parametrize("first", ["long job", "/help"])
+@pytest.mark.parametrize("stop", [{"type": "cancel"}, {"type": "edit_message", "index": 0, "text": "other job"},
+                                  {"type": "task", "text": "stop"}, {"type": "steer", "id": "s1", "text": "stop"}])
+def test_a_stop_just_before_the_run_begins_stops_it(tmp_path: Path, monkeypatch, stop, first):
+    """#1710: it found no run yet and cancelled nothing, so an edit waited behind a run that nobody had stopped."""
+    ran = []
+    monkeypatch.setattr(agent, "no_model", lambda a, text, *_: {"code": lambda _: ran.append(text) or "Help."} if text == "/help" else {})
+
+    def gap(a, feed):
+        _send(feed, stop)
+        assert _wait_for(lambda: getattr(a, "stops", 0) == 1)
+        if stop["type"] == "cancel":  # pressed twice
+            _send(feed, stop)
+            assert _wait_for(lambda: a.stops == 2)
+
+    a, feed, out, asked, loop = _alone(tmp_path, gap)
+    _send(feed, {"type": "task", "text": first})
+    ends = lambda: [e for e in _events(out) if e["type"] in ("cancelled", "done", "error")]  # noqa: E731
+    assert _wait_for(ends)
+    assert [(e["type"], e.get("idle")) for e in ends()] == [("cancelled", None)] and not asked and not ran
+    if stop["type"] == "edit_message":
+        assert _wait_for(lambda: any(e["type"] == "rewound" for e in _events(out)))
+    _send(feed, {"type": "task", "text": "hi"})  # the Stop is over
+    assert _wait_for(lambda: len(ends()) == 2)
+    assert ends()[1]["type"] == "done" and len(asked) == 1 and not a.runs_pending and not a.starting
+    assert [m["content"] for m in a.messages if m["role"] == "user"] == {
+        "cancel": [first, "hi"], "edit_message": ["hi"]}.get(stop["type"], [first, "stop", "hi"])
+    _send(feed, {"type": "quit"})
+    loop.join(5)
+    assert not loop.is_alive()
+
+
+def test_a_message_that_fails_before_its_run_leaves_nothing_to_stop(tmp_path: Path):
+    def gap(a, feed):
+        _send(feed, {"type": "cancel"})
+        assert _wait_for(a.cancel.is_set)
+        raise OSError("disk full")
+
+    a, feed, out, asked, loop = _alone(tmp_path, gap)
+    _send(feed, {"type": "task", "text": "long job"})
+    assert _wait_for(lambda: any(e["type"] == "error" for e in _events(out)))
+    assert not a.cancel.is_set() and not a.runs_pending and not a.claims_pending
+    _send(feed, {"type": "cancel"})
+    assert _wait_for(lambda: any(e["type"] == "cancelled" and e.get("idle") for e in _events(out))) and not asked
+    _send(feed, {"type": "quit"})
+    loop.join(5)
+
+
 def _stop_after(call, seconds=0.5):
     """Run `call(event)` with a Stop after `seconds`: what it gave or raised, and how long after the Stop."""
     stop = threading.Event()

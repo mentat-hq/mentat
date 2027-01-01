@@ -941,6 +941,8 @@ class Agent:
         self.ws.cancel = self.cancel
         self.ws.retry = self.retry
         self.busy = False
+        self.starting = False            # a message's turn has come, its run begins in a moment (stopping.py)
+        self.stops = 0                   # how often the person pressed Stop, without an orchestrator
         self.quiet = self.condensing = False  # compact(): summary not shown (mid-run); read as text, not calls (#696)
         self.owns_cancel = True          # False when an orchestrator shares its Stop event and clears it itself
         self.was_cancelled = False
@@ -1957,16 +1959,10 @@ class Agent:
         return msg
 
     def run(self, task: str, images: list[str] | None = None, code=None) -> str:  # code: answers in place of the model (commands.on_page)
-        if self.owns_cancel:
-            self.cancel.clear()
         self.retry.clear()
         skipped.starts(self)
         self.was_cancelled = False
-        with self.steer_lock:
-            self.busy = True
-            if self.claims_pending:
-                self.runs_pending = max(0, self.runs_pending - 1)
-                self.claims_pending = False
+        stopping.begins(self)
         end = "error"
         try:
             out = by_code(self, task, code) if code else self._run(task, images)
@@ -1981,9 +1977,9 @@ class Agent:
                 self.ws.steps.save = self.save_session     # not before: a chat in the middle of a run isn't whole
                 self.ws.steps.finish()
                 self.ws.steps = None
-            if self.owns_cancel:
-                self.cancel.clear()
-            with self.steer_lock:
+            with self.steer_lock:  # a Stop now finds the run or finds none: it leaves nothing set
+                if self.owns_cancel:
+                    self.cancel.clear()
                 self.busy = False
                 left, self.steer = self.steer, []
             for it in left:
@@ -2884,6 +2880,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
                     ui.emit({"type": "done", "text": out, "actions": actions,
                              "unfinished": unfinished_edits(actions, _edit_root(agent))})
             except (OSError, RuntimeError) as e:
+                stopping.failed(agent)
                 ui.emit({"type": "error", "text": f"error talking to {llm.engine_name()}: {e}"})
     daemons.unregister()
     return 0
