@@ -8,10 +8,10 @@ import { browser, end, temp } from "./page_browser.mjs";
 const FPS = 12.5, cast = process.argv[2], { cols, rows, cast: said } = JSON.parse(fs.readFileSync(cast, "utf8")), lib = process.env.XTERM;
 const page = path.join(temp, "term.html"), read = (f) => fs.readFileSync(path.join(lib, f), "utf8");
 fs.writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>${read("css/xterm.css")}
-  body { margin: 0; background: #1b1d1e; height: 675px; display: grid; grid-template-rows: 34px 1fr; overflow: hidden }
+  body { margin: 0; background: #1b1d1e; height: 675px; display: grid; grid-template-rows: 30px 1fr; overflow: hidden }
   header { background: #232627; color: #a5a7a8; font: 500 13px/34px Inter, sans-serif; text-align: center } #t { padding: 10px 0 0 18px } .xterm-viewport { overflow: hidden !important }</style>
   <header>Terminal</header><div id="t"></div><script>${read("lib/xterm.js")}</script><script>
-  const t = window.t = new Terminal({ cols: ${cols}, rows: ${rows}, fontFamily: "JetBrains Mono", fontSize: 14, lineHeight: 1, scrollback: 0, cursorBlink: false,
+  const t = window.t = new Terminal({ cols: ${cols}, rows: ${rows}, fontFamily: "JetBrains Mono", fontSize: 15, lineHeight: 1, scrollback: 0, cursorBlink: false,
     theme: { background: "#1b1d1e", foreground: "#dcdcdc", green: "#4fb286", brightGreen: "#4fb286", blue: "#5b9cf5", brightBlue: "#5b9cf5", yellow: "#e08a2c", brightBlack: "#8b8f92" } });
   t.open(document.getElementById("t")); t.focus();</script>`);
 
@@ -19,8 +19,8 @@ let failed = 0;
 try {
   const { cdp, run } = await (await browser()).open("file://" + page), frames = path.join(temp, "frames");
   fs.mkdirSync(frames);
-  await cdp("Emulation.setDeviceMetricsOverride", { width: 1200, height: 675, deviceScaleFactor: 2, mobile: false });
-  await run("document.fonts.load('14px \"JetBrains Mono\"')");
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 960, height: 675, deviceScaleFactor: 2, mobile: false });
+  await run("document.fonts.load('15px \"JetBrains Mono\"')");
   let next = 0, shown = "";
   const count = Math.ceil((said.at(-1)[0] + 5) * FPS);
   for (let k = 0; k < count; k++) {
