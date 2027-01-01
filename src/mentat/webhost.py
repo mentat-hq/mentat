@@ -466,8 +466,8 @@ class Host:
             return {"type": kind, **_mid(m), **({"paths": chosen, "forward": m.get("forward") is True} if kind == "run_undo" else {"brief": m.get("brief") is True})}
         if kind == "chart_open" and all(isinstance(m.get(k), str) and m[k] for k in ("id", "path")) and isinstance(m.get("what"), dict):
             return {"type": kind, **_only(m, "id", "path", "what", "was", "step", "made")}
-        if kind in ("chart_file", "chart_build", "chart_filter", "chart_ask") and all(isinstance(m.get(k), str) and m[k] for k in ("id", "path")):
-            return {"type": kind, **_only(m, "id", "path"), **(_only(m, "at", "kind", "per", "by", "sort", "where", "course") if kind == "chart_build" else _only(m, "where", "cards", "take") if kind == "chart_filter" else _only(m, "now", "talk") if kind == "chart_ask" else {})}
+        if kind in ("chart_file", "chart_build", "chart_filter") and all(isinstance(m.get(k), str) and m[k] for k in ("id", "path")):
+            return {"type": kind, **_only(m, "id", "path"), **(_only(m, "at", "kind", "per", "by", "sort", "where", "course") if kind == "chart_build" else _only(m, "where", "cards", "take") if kind == "chart_filter" else {})}
         if kind == "auto_menu":
             return {"type": "auto_menu", "current": self.preset}
         if kind == "set_auto_preset":

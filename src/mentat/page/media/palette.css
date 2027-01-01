@@ -34,16 +34,16 @@ body { --m-icon: 16px; --m-icon-s: 12px; --m-line: 1.4; --m-line-s: 1.8; --m-btn
 @property --mode-accent { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --mode-soft { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --mode-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
-:is(.mode-seg, .composer-card, .cb-ask) { transition: --mode-accent 0.15s ease; }
-@media (prefers-reduced-motion: reduce) { :is(.mode-seg, .composer-card, .cb-ask) { transition: none; } }
+:is(.mode-seg, .composer-card) { transition: --mode-accent 0.15s ease; }
+@media (prefers-reduced-motion: reduce) { :is(.mode-seg, .composer-card) { transition: none; } }
 body { --m-ink: #3d2810; --mode-accent: var(--m-spice); --mode-soft: var(--vscode-descriptionForeground); --mode-ink: var(--mode-accent); }
 body.vscode-light { --mode-ink: color-mix(in srgb, var(--mode-accent) 65%, var(--m-ink)); }
 /* MODE COLOURS: only here, only on the switch and the input box. The worker's own tab has no mode, so its input box is neutral. */
 body.worker-page .composer-card { --mode-accent: var(--vscode-descriptionForeground); }
-body.m-ask :is(.mode-seg, .composer-card, .cb-ask) { --mode-accent: var(--m-bene); }
-body.m-edit :is(.mode-seg, .composer-card, .cb-ask) { --mode-accent: var(--m-oasis); }
-body.m-auto :is(.mode-seg, .composer-card, .cb-ask) { --mode-accent: var(--m-sand); }
-body.m-hands-off :is(.mode-seg, .composer-card, .cb-ask) { --mode-accent: var(--m-ibad); }
-:is(.mode-seg, .composer-card, .cb-ask) { --mode-soft: color-mix(in srgb, var(--mode-accent) 70%, var(--vscode-foreground)); --mode-ink: var(--mode-accent); }
-body.vscode-light :is(.mode-seg, .composer-card, .cb-ask) { --mode-ink: color-mix(in srgb, var(--mode-accent) 65%, var(--m-ink)); }
-body.m-hands-off:not(.vscode-light) :is(.mode-seg, .composer-card, .cb-ask) { --mode-ink: color-mix(in srgb, var(--mode-accent) 70%, #fff); }
+body.m-ask :is(.mode-seg, .composer-card) { --mode-accent: var(--m-bene); }
+body.m-edit :is(.mode-seg, .composer-card) { --mode-accent: var(--m-oasis); }
+body.m-auto :is(.mode-seg, .composer-card) { --mode-accent: var(--m-sand); }
+body.m-hands-off :is(.mode-seg, .composer-card) { --mode-accent: var(--m-ibad); }
+:is(.mode-seg, .composer-card) { --mode-soft: color-mix(in srgb, var(--mode-accent) 70%, var(--vscode-foreground)); --mode-ink: var(--mode-accent); }
+body.vscode-light :is(.mode-seg, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 65%, var(--m-ink)); }
+body.m-hands-off:not(.vscode-light) :is(.mode-seg, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 70%, #fff); }

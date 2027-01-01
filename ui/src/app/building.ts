@@ -37,13 +37,6 @@ export function stateOf(c: Chart, its: Its): State {
   const per = c.step ?? (text(w.per) || (kind === "trend" && line ? line.per || "reading" : kind === "line" || kind === "control" ? "reading" : ""));
   return { at, kind, per, by: text(w.by), sort: text(w.sort), dots: its.dots ?? false, where: Array.isArray(w.where) ? w.where : [], course: kind === "trend" && !w.x && Boolean(x) };
 }
-/** The chart that mentat made of a sentence, after `s`, whose kind is the one that is drawn: what it says nothing about stays as the person had it, such as the step of a date that is still on x. */
-export function told(s: State, what: Chart["what"], long?: Long): State {
-  const next = stateOf({ path: "", what, head: "" }, { ...(long && { long }) }), course = s.course && next.kind === "trend" && Boolean(s.at.x) && (!next.at.x || next.at.x === s.at.x) && ![next.at.y, next.at.group, next.at.split].includes(s.at.x);
-  if (course) next.at.x = s.at.x;
-  const x = next.at.x === s.at.x && next.kind === s.kind, split = next.at.split === s.at.split;
-  return { ...next, at: Object.fromEntries(PLACES.flatMap((p) => (next.at[p] ? [[p, next.at[p]]] : []))), course, dots: s.dots, per: text(what.per) || (x ? s.per : ""), by: text(what.by) || (split ? s.by : ""), sort: text(what.sort) || (split ? s.sort : "") };
-}
 export const same = (a: State, b: State): boolean => JSON.stringify(a) === JSON.stringify(b);
 export const empty = (s: State): boolean => !PLACES.some((p) => s.at[p]);
 export const held = (s: State, name: string): Place | undefined => PLACES.find((p) => s.at[p] === name);

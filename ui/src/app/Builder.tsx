@@ -6,9 +6,8 @@ import { calm } from "../chart/glide";
 import { large, legend } from "../chart/view";
 import type { Its } from "../chart/view";
 import type { Chart } from "../shared/charts";
-import { empty, first, found, held, ideas, inside, KINDS, off, ORDER, PLACES, put, route, same, says as wouldSay, stateOf, TAKES, told } from "./building";
+import { empty, first, found, held, ideas, inside, KINDS, off, ORDER, PLACES, put, route, same, says as wouldSay, stateOf, TAKES } from "./building";
 import type { Built, Column, Columns, Kind, Place, State } from "./building";
-import { askBox } from "./Ask";
 import { carrier, middle, moved } from "./carry";
 import type { Carried, Spot } from "./carry";
 import { FileIcon } from "./fileicons";
@@ -30,7 +29,6 @@ let aside = (): void => undefined;  // the chat is another one now: what is open
 for (const type of ["restored", "cleared"]) hear(type, () => aside());
 
 const ROWS = 200, SLOW = 300, FLY = 220, LOOK = 150, GONE = 90, EDGE = 10, EASE = "cubic-bezier(.2,.7,.2,1)";
-const column = (w: unknown): string => (Array.isArray(w) ? String(w[0]) : "");
 /** What its numbers depend on. Single readings come with them. */
 const asked = (s: State): string => JSON.stringify([s.at, s.kind, s.per, s.by, s.sort, s.where, s.course]);
 
@@ -51,7 +49,6 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   // While a column is carried: which, the place it is over, and the chart that it would make there. That one is only looked at, `s` and `now` stay.
   const [carried, setCarried] = createSignal<Column | null>(null), [onto, setOnto] = createSignal<Place | null>(null), [trial, setTrial] = createSignal<{ s: State; its: Built } | null>(null), [sifting, setSifting] = createSignal(false);  // sifting: it is over the place for filters
   let root: HTMLDivElement | undefined, stage: HTMLDivElement | undefined, turn = 0, lineTimer = 0, slowTimer = 0, leaving = false, counting = false, owed = false, trying: State | null = null, tryTimer = 0, asking: { key: string; got: Promise<Built> } | null = null, drag: ReturnType<typeof carrier> | undefined, last = "", sliding = false, slideTo: State | null = null, heldOn = false;
-  let wanted: State | null = null;  // what a sentence asked for, until its numbers are here
   const flights = new Map<string, () => void>();
 
   const all = createMemo(() => file()?.columns ?? []), look = createMemo(() => trial()?.s ?? s()), answer = createMemo(() => trial()?.its ?? now()), bare = createMemo(() => empty(look()));
@@ -105,7 +102,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     seenThrough(want);
     // At first the chart that is on the screen stays as it is: only what else would fit is new. Of a long table the words change, which name the column of readings.
     setNow(keep(want, begin && !got.why && untrack(now).title && !its.long?.name ? { ...got, ...untrack(now) } : got));
-    kept.of = asked(want); store(); flush(); fits(); flush();
+    kept.of = asked(want); store(); flush();
     if (leaving) back();
   }
 
@@ -147,7 +144,6 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   function commit(next: State, back = false, by?: Carried, part = ""): void {
     const was = untrack(s);
     if (same(next, was)) return;
-    asks.end();
     for (const end of [...flights.values()]) end();
     const spots = new Map(PLACES.flatMap((q) => { const c = was.at[q], e = chip(q); return c && e ? [[c, { q, r: e.getBoundingClientRect() }] as const] : []; }));
     const on = untrack(past).at(-1), goes = !back && part && part === last && on;
@@ -192,26 +188,6 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   const sift = filters({ path: chart.path, where: () => look().where, columns: all, group: () => look().at.group, take: () => PLACES.map((q) => look().at[q]).find((name) => all().some((c) => c.of === "one" && c.name === name)), aimed: () => aimed() === "filter", hot: () => (sifting() ? carried()?.name ?? null : null), aim: () => aim("filter"),
     change: (where, part) => { heldOn = Boolean(slideTo); slideTo = null; leaving = false; if (same({ ...untrack(s), where }, untrack(s))) setTrial(null); else commit({ ...untrack(s), where }, false, undefined, part); heldOn = false; },
     look: (where) => { slideTo = where && { ...untrack(s), where }; if (slideTo) { owed ||= counting; counting = false; } if (slideTo) void follow(); else { setTrial(null); if (owed) void numbers(); } } });
-
-  // ---- A sentence to mentat. Its chart is one step like any other, so undo takes it back.
-  const asks = askBox({ path: chart.path, columns: all, say: (text) => { tell(text); },
-    now: () => { const st = untrack(s), its = untrack(now); return empty(st) ? null : same(st, start) ? chart.what : kept.of === asked(st) && its.what ? its.what : { ...st.at, ...(st.where.length && { where: st.where }) }; },
-    take: (what, long) => {
-      const st = untrack(s), next = told({ ...st, kind: untrack(now).kind ?? st.kind }, what, long), on = new Set(next.where.map(column)), gone = [...new Set(st.where.map(column))].filter((c) => !on.has(c));
-      if (same({ ...next, kind: "" }, { ...st, kind: "" }) && next.kind === (untrack(now).kind ?? st.kind)) { tell("The chart shows that already"); return false; }
-      commit(next); wanted = next;
-      if (gone.length) tell(`Without the filter on ${gone.join(" and ")}`);
-      fits();
-      return true;
-    } });
-  /** mentat asked for a chart, and another one fits better: that is said. */
-  function fits(): void {
-    const want = wanted, its = untrack(now), k = ORDER.find((one) => one === want?.kind);
-    if (!want || !k || kept.of !== asked(want)) return;
-    wanted = null;
-    if (!same(want, untrack(s)) || !its.kinds || (want.at.group && [want.kind, its.kind].every((one) => one === "trend" || one === "boxes"))) return;  // a comparison with and without its course
-    if (its.kind !== k) { if (its.kinds[k]) tell(`${KINDS[k]}: ${its.kinds[k]}`); } else if (want.per && its.per && its.per !== want.per) tell(`Per ${want.per} doesn't fit these dates, so it's per ${its.per}`);
-  }
 
   // ---- Dragging. The places say at once what would happen; the chart that it makes comes after a moment, as soon as it is counted.
   function source(on: Element): { name: string; from: HTMLElement; chip: boolean; turn: number } | undefined {
@@ -296,9 +272,9 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
       else if (e.ctrlKey || e.metaKey || e.altKey || /^F\d/.test(e.key)) return;
       e.preventDefault(); e.stopImmediatePropagation(); return;
     }
-    if (e.key === "Escape" && ((asks.waits() || at.closest(".cb-ask, .cb-line")) && asks.end() || sift.letGo())) { flush(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.key === "Escape" && sift.letGo()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     const typed = at instanceof HTMLInputElement ? at.value : "", sifted = at.closest(".cb-filters, .cb-fchips");
-    if (e.key === "Escape") { if (untrack(menu)) closeMenu(); else if (untrack(aimed)) { setAimed(null); tell(""); } else if ((sifted || at.closest(".cb-ask")) && at instanceof HTMLInputElement) root.focus({ preventScroll: true }); else if (typed && !sifted) setSought(""); else if (!side.all()) back(); }
+    if (e.key === "Escape") { if (untrack(menu)) closeMenu(); else if (untrack(aimed)) { setAimed(null); tell(""); } else if (sifted && at instanceof HTMLInputElement) root.focus({ preventScroll: true }); else if (typed && !sifted) setSought(""); else if (!side.all()) back(); }
     else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && !typed) undo();
     else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.ctrlKey && !e.metaKey && !e.altKey && !at.closest("input, .cb-filters, .cb-pop, [role=slider]") && side.go(e.key === "ArrowRight" ? 1 : -1)) { /* the next page, or the next large one */ }
     else return;
@@ -392,7 +368,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
             <button type="button" class="cb-idea" onClick={() => { commit({ ...s(), at: one.at, kind: one.kind, per: "", course: false }); root?.focus(); }}><FileIcon name={one.kind} /><span>{one.says}</span></button>}</For></div></div></div>
         <Slot of="y" /><Slot of="x" />
       </div>
-      <asks.Line text={line()} /><asks.Box />
+      <p class="cb-line" role="status">{line()}</p>
     </section>
   </div>;
 }

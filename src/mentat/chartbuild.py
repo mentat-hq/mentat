@@ -31,12 +31,7 @@ def newest(msg: dict) -> object:
 
 def start(ui, agent, conductor, msg: dict) -> None:
     """What the page asks about charts, each in a thread of its own."""
-    if msg.get("type") == "chart_ask":
-        from . import chartask
-        mine = newest(msg)
-        answer, more = chartask.message, (lambda: _newest.get("chart_ask") is not mine,)
-    else:
-        answer, more = (chartpage.message, ()) if msg.get("type") == "chart_open" else (message, (newest(msg),))
+    answer, more = (chartpage.message, ()) if msg.get("type") == "chart_open" else (message, (newest(msg),))
     threading.Thread(target=answer, args=(ui, agent, conductor, msg, *more), daemon=True).start()
 
 
