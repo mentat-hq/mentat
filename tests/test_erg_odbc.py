@@ -2,6 +2,8 @@
 PowerShell. The real one: tests/winsql_check.py."""
 import json
 import re
+import shlex
+from types import SimpleNamespace
 
 import pytest
 
@@ -109,6 +111,38 @@ def test_a_server_that_knows_the_person(windows, server, where, name):
     got = list(wincheck.check(where, lambda question: not questions.append(question)))
     assert [yes for yes, _ in got] == [True] * 4 and asked == [(f"sqlserver/{name}", False), (f"sqlserver/{name}", True)]
     assert f"database Factory{' (from the ODBC source' if where == 'Fab' else ', as ' + ME}" in questions[0] and "can't prove" in questions[1]
+
+
+@pytest.mark.parametrize("windows_name, database_name, yes", [
+    ("AzureAD\\AnaSilva", "CORP\\ana", True), ("LAPTOP\\ana", "SQL01\\Ana", True), ("CORP\\ana", "CORP\\bo", False), ("LAPTOP\\ana", "SQL01\\Guest", False),
+    ("CORP\\ana", "ana@corp.example", True), ("AzureAD\\AnaSilva", "", False), ("AzureAD\\AnaSilva", "NT AUTHORITY\\ANONYMOUS LOGON", False)])
+def test_a_person_with_two_names(windows, server, windows_name, database_name, yes):
+    windows(out=windows_name)
+    server(account=database_name)
+    got = list(wincheck.check("sql01/Factory", lambda question: True))
+    assert got[2][0] is yes and database_name in got[2][1] and windows_name in got[2][1]
+
+
+def test_a_named_pipe_is_called_one(windows):
+    windows(FAB)
+    got = list(wincheck.check("Server=np:\\\\.\\pipe\\sql\\query;Database=F", lambda question: pytest.fail("asked")))
+    assert got[2] == (False, "This is a named pipe of a SQL Server, which mentat doesn't use. Give the server's name, such as sql01.corp.example.")
+
+
+@pytest.mark.parametrize("where, inside", [
+    ("sql01.corp.example/Factory", False), ("", False), ("SQL01\\FAB/Factory", True), ("sql01/Lab$1", True), ("Fab Demo", True), ("Server=a;Database=\"b\"", True), ("it's", True), ("a`b", True), ("a/b && calc", True)])
+def test_the_command_for_wsl_keeps_the_address(monkeypatch, capsys, where, inside):
+    """PowerShell, cmd and the shell in WSL each read some signs in their own way, so an address with one is typed in WSL."""
+    monkeypatch.setattr(cli, "detect_os", lambda: "windows")
+    monkeypatch.setattr(cli, "detect", lambda: SimpleNamespace(os="windows"))
+    monkeypatch.setattr(cli, "describe", lambda m: "Windows")
+    monkeypatch.setattr(cli.windows, "select_distro", lambda: None)
+    monkeypatch.setattr(cli.windows, "distros", lambda: [])
+    cli.main(["doctor", "--database", *([where] if where else [])])
+    lines = capsys.readouterr().out.strip().split("\n")
+    assert lines[-1].startswith("Then run there:") is inside and ("-- ~" in lines[-1]) is not inside
+    words = shlex.split(lines[-1].partition("~/.local/bin/mentat ")[2])
+    assert words == ["doctor", "--database", *([where] if where else [])]
 
 
 @pytest.mark.parametrize("where, how, says, answers, words", [

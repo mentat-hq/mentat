@@ -8,6 +8,7 @@ import functools
 import http.client
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -605,8 +606,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             (bad if why else ok)("WSL internet access (github.com, model registry)" + (f": {why}" if why else ""))
         options = "".join(f" --{name}" for name in ("speed", "fix") if getattr(args, name))
         if args.database is not None:
-            options += " --database" + (f' "{args.database}"' if args.database else "")
-        print(f"\nRun inside WSL for the rest:  wsl -d {windows.DISTRO} -- ~/.local/bin/mentat doctor{options}")
+            options += " --database" + (f" {shlex.quote(args.database)}" if args.database else "")
+        doctor = f"~/.local/bin/mentat doctor{options}"
+        if re.search(r"[^\w ./:=-]", options):  # PowerShell, cmd and the shell in WSL would each read \, $ or a quote in their own way
+            print(f"\nFor the rest, open WSL first:  wsl -d {windows.DISTRO}\nThen run there:  {doctor}")
+        else:
+            print(f"\nRun inside WSL for the rest:  wsl -d {windows.DISTRO} -- {doctor}")
         return int(problems > 0)
 
     problems += _doctor_engine(args)

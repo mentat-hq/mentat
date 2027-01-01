@@ -133,3 +133,8 @@ def test_a_long_line_takes_no_time():
         with pytest.raises(AddressError):
             read(text)
     assert time.monotonic() - start < 5
+
+
+def test_a_server_by_the_way_that_it_is_reached():
+    for way in ("tcp:", "np:", "lpc:", ""):
+        assert read(f"Server={way}SQL01\\FAB;Database=F").address.name == "sqlserver/sql01\\fab/f"
