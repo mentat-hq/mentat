@@ -225,6 +225,37 @@ def test_a_function_or_expr_that_can_change_a_query_is_not_passed_over(define, u
         assert found.tables["readings"]["from"]["sql"] == ["{?}"] and found.open
 
 
+@pytest.mark.parametrize("use", [
+    'Eval( Parse( "sql = 5" ) );', 'Eval( Parse( "sq" || "l = 5" ) );', 'Eval( Parse( Eval Insert( "sql = ^n^" ) ) );', 'Eval( Parse( "sql = " || Char( n ) ) );', 'y = Eval( Parse( "sql = 5" ) );',
+    'If( n > 1, Eval( Parse( "sql = 5" ) ) );', 'Eval( Parse( "Substitute Into( sql, \\!"a\\!", \\!"b\\!" )" ) );', 'f = Function( {}, Eval( Parse( "sql = 5" ) ) ); f();',
+    'f = Function( {}, sql = 5 ); Eval( Parse( "f()" ) );', 'Eval( Parse( Eval Insert( "sql = ^a^; ^b^" ) ) );', 't = "sql = 5"; Eval( Parse( t ) );', 'Eval( Substitute( Expr( aa = 5 ), Expr( aa ), Expr( sql ) ) );'])
+def test_a_text_that_runs_can_change_a_query(use):
+    found = read(SIGN + 'sql = "SELECT lot FROM readings";' + use + 'dt = Open Database( conn, sql, "Readings" );')
+    assert found.tables["readings"]["from"]["sql"] == ["{?}"] and found.open
+
+
+def test_a_text_that_is_kept_and_runs_later():
+    for kept in ('f = Parse( "sql = 5" );', 'f = Function( {}, Eval( Parse( "sql = 5" ) ) );'):
+        found = read(SIGN + kept + 'sql = "SELECT lot FROM readings"; Eval( f() ); dt = Open Database( conn, sql, "Readings" );')
+        assert found.tables["readings"]["from"]["sql"] == ["{?}"] and found.open
+
+
+@pytest.mark.parametrize(("use", "asks"), [
+    ("Eval( Parse( c ) );", 1), ('Eval( Parse( Load Text File( "x.jsl" ) ) );', 1), ('Eval( Parse( Eval Insert( "^c^" ) ) );', 1), ('Eval( Parse( Eval Insert( "^c^ = 5" ) ) );', 1), ('Eval( Parse( "a = 1; " || c ) );', 1),
+    ('Eval( Parse( "s" || c || "( 1 )" ) );', 1), ('Eval( Parse( "Eval( Parse( c ) )" ) );', 1), ('Eval( Parse( "f = Function( {}, a = 5 )" ) );', 1), ('Eval( Parse( "a = (" ) );', 1), ("Eval( Parse( c ) + * 5 );", 1),
+    ('Eval( Parse( "x = 5" ) );', 0), ('Eval( Parse( Eval Insert( "dt << Distribution( Y( :^c^ ) )" ) ) );', 0), ('Eval( Parse( "dt << Distribution( Y( :" || c || " ) )" ) );', 0), ("Eval( 5 );", 0),
+    ('Eval( Parse( Eval Insert( "If( go, ^c^ )" ) ) );', 1), ('Eval( Parse( Eval Insert( "For( i = 1, i <= 3, i++, ^c^ )" ) ) );', 1), ('Eval( Parse( "Try( " || c || " )" ) );', 1), ('Eval( Parse( Eval Insert( "Match( a, 1, ^c^ )" ) ) );', 1),
+    ('s = Eval Insert( "dt << Distribution( Y( :^c^ ) )" ); Eval( Parse( s ) );', 0), ('t = "x = 5"; For( i = 1, i < 3, i++, Eval( Parse( t ) ); t = c );', 1), ('t = "x = 5"; f = Function( {}, Eval( Parse( t ) ); 1 ); t = c; y = 1 + f();', 1)])
+def test_what_a_text_runs_is_asked_only_where_it_does_not_show(use, asks):
+    found = read(SIGN + 'sql = "SELECT lot FROM readings";' + use + 'dt = Open Database( conn, sql, "Readings" );')
+    assert [q.startswith("What does the script run here: ") for q in found.open] == [True] * asks and found.tables["readings"]["from"]["sql"] == ["SELECT lot FROM readings"]
+
+
+def test_a_number_out_of_a_text_is_no_function_of_the_script():
+    found = read(SIGN + 'g = Function( {n}, Open Database( conn, "SELECT lot FROM readings WHERE k < " || Char( n ), "Readings" ) ); lim = Num( Parse( "5" ) ); dt = g( lim );')
+    assert found.tables["readings"]["from"]["sql"] == ["SELECT lot FROM readings WHERE k < {?}"] and found.open
+
+
 LONGER = 'sql = sql || " WHERE nm > 5"'
 
 

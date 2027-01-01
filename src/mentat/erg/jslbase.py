@@ -30,6 +30,8 @@ STARTS = {"open", "opendatabase", "executesql", "newsqlquery", "include"}  # a b
 MAKES = {"summary", "tabulate", "join", "split", "stack", "transpose", "subset", "runscript"}  # and with one of these it has a table of its own
 CHANGES = {"deleterows", "exclude", "hideandexclude", "newcolumn", "newcolumns", "deletecolumns", "concatenate", "update", "setvalues", "setformula", "formula", "seteachvalue", "setname",
            "addrows", "recode", "datafilter", "foreachrow", "invertrowselection", "selectwhere", "clearselect"}  # what it does to a table that other buttons may use
+GAP = "mentatgap"  # a name that no script has
+CONTROL = ("if", "for", "while", "try", "match", "choose", "local", "foreach", "foreachrow", "eval", "evallist")  # each part can be a statement
 DAY_FORMATS = {"yyyy-mm-dd", "yyyymmdd", "m/d/y", "d/m/y", "y/m/d", "mm/dd/yyyy", "dd/mm/yyyy", "yyyy/mm/dd", "ddmonyyyy", "date short"}
 DATABASES = (("snowflake", "snowflake"), ("postgres", "postgres"), ("mysql", "mysql"), ("mariadb", "mysql"), ("oracle", "oracle"),
              ("sql server|native client|sqlncli|msodbcsql", address.SQLSERVER))
@@ -282,6 +284,7 @@ class Reader:
         self.starting: list[str] = []  # the scripts of that choice, until something comes after them that they can change
         self.pressing = False  # one of those is being read
         self.later: list[tuple[list[Node], bool, list[str]]] = []  # by window that doesn't wait, its buttons, whether a pressed one opened it, and the scripts around it: nobody can press one before the script is through
+        self.told: dict[int, tuple[list[Node], bool]] = {}  # by where a Parse( ... ) stands, what _told says
         self.part, self.undo = False, []
         self.on: tuple[str, str] | None = None  # what the questions are about that come up now
         self.at = 0  # the line of the statement that is read
@@ -352,16 +355,42 @@ class Reader:
         self.nested -= 1
 
     def skip(self, node: Node, why: str) -> None:
+        parses = [n for n in node.all() if n.calls("parse")]
+        now = bool(parses) and not any(n.calls("function", "expr", "buttonbox") for n in node.all()) and not self._named(node) & self.own.keys()
+        known = {k: v for k, v in self.names.items() if k.lstrip(":") not in self._sets(node)} if now else {}
+        for n in parses:  # what the variables hold now counts only for now
+            self.told.pop(n.start, None)
+            self._told(n, known)
         self._forget(node)
         self._runs(node, True)
+        for n in parses:
+            self.told.pop(n.start, None)
         self.found.unread.append({"line": self.script.line(node), "text": self.script.source(node), "why": why, "statements": _size(node)})
 
     def _forget(self, node: Node) -> None:
+        if hidden := next((n for n in node.all() if n.calls("parse") and not self._told(n)[1] or n.kind == "unread" and "parse" in self.script.loose(n)[0]), None):
+            self.leave(f"What does the script run here: {self.script.source(hidden, 80)}? It is made while it runs, and it can change what comes after.", ask=True)
         gap = Gap(self.script.source(node, 80))
         for name in self._sets(node):
             for same in (name, f"::{name}"):  # with and without :: it can be one variable
                 if same == name or same in self.names:
                     self.names[same] = gap
+
+    def _told(self, node: Node, names: Mapping[str, object] | None = None) -> tuple[list[Node], bool]:
+        """The statements in the text of Parse( "..." ), and whether they show all that it does. A piece that isn't known stands in them as GAP, which may be a value or a column.
+        `names`: the variables, where it surely runs with those."""
+        if node.start not in self.told:
+            pieces = [_written(p, names or {}) for p in node.parts]
+            try:
+                told = Script(pieces[0]).statements if len(pieces) == 1 and pieces[0] is not None else None
+            except JslError:
+                told = None
+            inside = [n for one in told or () for n in one.all()]
+            runs = told is not None and not any(
+                n.kind == "unread" or n.calls("parse", "function", "expr", "include") or GAP in n.key and n.kind == "call" or any(GAP in q.key for p in _set_in(n) for q in p.all())
+                or (n.kind == "block" or n.calls(*CONTROL)) and any(p.kind == "name" and GAP in p.key for p in n.parts) for n in inside) and not any(GAP in n.key for n in told)
+            self.told[node.start] = [one for one in told or () if not any(n.kind == "unread" or n.calls("parse") for n in one.all())], runs
+        return self.told[node.start]
 
     def _sets(self, node: Node) -> set[str]:
         """The variables that get a value in it, without ::."""
@@ -371,6 +400,10 @@ class Reader:
                 out |= {n.key.lstrip(":") for n in one.parts[0].all() if n.kind == "name" or n.kind == "column" and n.parts and not isinstance(self.names.get(n.parts[0].key), Tab)}
             elif one.calls("substituteinto", "insertinto", "concatto", "removefrom") and one.parts:
                 out.add(one.parts[0].key.lstrip(":"))
+            elif one.calls("substitute") and any(self._sets(one.parts[0]) & self._named(old) for old in one.parts[1::2]):  # Substitute( Expr( a = 5 ), Expr( a ), Expr( sql ) )
+                out |= {name for new in one.parts[2::2] for name in self._named(new)}
+            elif one.calls("parse"):
+                out |= {name for told in self._told(one)[0] for name in self._sets(told)}
             elif one.kind == "unread":
                 out |= set(self.script.loose(one)[1])
         return out
@@ -385,6 +418,8 @@ class Reader:
                 out |= {key(w) for piece in one.said.split("^")[1::2] for w in re.findall(r"[^\W\d][\w ]*+", piece)}
             elif one.kind == "unread":
                 out |= self.script.loose(one)[0]
+            if one.calls("parse"):
+                out |= {name for told in self._told(one)[0] for name in self._named(told)}
         return out
 
     def _learn(self, node: Node) -> None:
@@ -392,11 +427,11 @@ class Reader:
         for one in node.all():
             if one.kind == "unread":
                 words, sets = self.script.loose(one)
-                if sets and words & {"function", "expr"}:
+                if sets and words & {"function", "expr", "parse"}:
                     self.own.setdefault(sets[0], {})[id(one)] = one
                     self.kept_count += 1
             elif one.kind == "sign" and one.said == "=" and len(one.parts) == 2 and any(
-                    n.calls("function", "expr") or n.kind in ("name", "column") and n.key.lstrip(":") in self.own for n in one.parts[1].all()):
+                    n.calls("function", "expr") or n.kind in ("name", "column") and n.key.lstrip(":") in self.own for n in one.parts[1].all()) or one.kind == "sign" and one.said == "=" and len(one.parts) == 2 and _keeps(one.parts[1]):
                 for n in one.parts[0].all():
                     if n.kind == "name" or n.kind == "column" and n.parts:
                         self.own.setdefault(n.key.lstrip(":"), {})[id(one)] = one.parts[1]
@@ -1405,6 +1440,31 @@ class Reader:
                 if a.empty:
                     one["empty"] = a.empty
             self.found.inputs.append(one)
+
+
+def _set_in(node: Node) -> list[Node]:
+    """What gets a value by this sign or command itself."""
+    sets = node.kind == "sign" and node.said in ("=", "||=", "+=", "-=", "*=", "/=", "++", "--") or node.calls("substituteinto", "insertinto", "concatto", "removefrom")
+    return node.parts[:1] if sets else []
+
+
+def _keeps(node: Node) -> bool:
+    """Whether it is a Parse( ... ) that a variable keeps and that can run later. Num( Parse( "5" ) ) is a number."""
+    return node.calls("parse") or (node.kind == "list" or node.calls("nameexpr", "evalexpr")) and any(map(_keeps, node.parts))
+
+
+def _written(node: Node, names: Mapping[str, object]) -> str | None:
+    """A text that the script writes down, with GAP for the pieces that are only known when it runs. None if nothing of it is written there."""
+    if node.kind == "text":
+        return node.said
+    if node.kind == "name" and isinstance(value := names.get(node.key), (str, Text)):
+        return "".join(p if isinstance(p, str) else GAP for p in value)
+    if node.calls("evalinsert") and len(node.parts) == 1 and node.parts[0].kind == "text":
+        return "".join(GAP if i % 2 else piece for i, piece in enumerate(node.parts[0].said.split("^")))
+    if node.kind == "sign" and node.said == "||" or node.calls("concat", "concatenate"):
+        pieces = [_written(p, names) for p in node.parts]
+        return None if all(p is None for p in pieces) else "".join(GAP if p is None else p for p in pieces)
+    return None
 
 
 def _pruned(node: Node) -> Iterator[Node]:

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime
 import math
+import re
 from collections.abc import Callable
 
 from . import chart, data, duck, spec
@@ -118,6 +119,24 @@ def _histogram(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -
             "groups": [{"name": g, "n": sum(n for (of, _), n in count.items() if of == g), "counts": [count.get((g, b), 0) for b in range(bins)]} for g in names[:SPLIT]]}
 
 
+_START, _CYCLE = datetime.datetime(1970, 1, 1), 146_097 * 86_400  # the calendar repeats after 400 years, which have so many seconds
+
+
+def seconds(said: str) -> float:
+    """A date or time as DuckDB writes it, in seconds since 1970. Python's own dates end with the year 9999 and begin with 1, a file's don't."""
+    year, rest, bc = re.fullmatch(r"(\d+)(-\d\d-\d\d.*?)( \(BC\))?", said).groups()
+    cycles, year = divmod((1 - int(year) if bc else int(year)) - 2000, 400)
+    return (datetime.datetime.fromisoformat(f"{2000 + year}{rest}") - _START).total_seconds() + cycles * _CYCLE
+
+
+def moment(t: float, form: str) -> str:
+    """Such seconds as `form` says."""
+    cycles, t = divmod(t, _CYCLE)
+    at = _START + datetime.timedelta(seconds=t)
+    year = at.year + 400 * int(cycles)
+    return f"{at:{form.replace('%Y', f'{year if year > 0 else 1 - year:04}')}}" + (" (BC)" if year < 1 and "%Y" in form else "")
+
+
 def _bars(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
     if table.columns[d["x"]].kind in ("time", "number") and len({r["x"] for r in found.rows}) > GROUPS:
         return _line(d, table, found, ask)
@@ -128,7 +147,7 @@ def _bars(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dic
 def _line(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
     kind, words = table.columns[d["x"]].kind, []
     if kind == "time":
-        place = lambda x: datetime.datetime.fromisoformat(x).replace(tzinfo=datetime.timezone.utc).timestamp()
+        place = seconds
     elif kind == "number":
         place = float
     else:

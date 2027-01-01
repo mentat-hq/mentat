@@ -4,7 +4,6 @@ Tried in GNOME Terminal, VS Code, tmux, tmux over SSH and Windows Terminal: thes
 """
 from __future__ import annotations
 
-import datetime
 import math
 from collections.abc import Callable
 
@@ -80,8 +79,7 @@ def _numbers(marks: list[float], start: float | None = None, end: float | None =
 def _dates(low: float, high: float) -> list[tuple[float, str]]:
     """Five times from low to high, in seconds."""
     form = "%H:%M:%S" if high - low < 3600 else "%m-%d %H:%M" if high - low < 4 * 86400 else "%Y-%m-%d"
-    said = lambda t, form: f"{datetime.datetime.fromtimestamp(t, datetime.timezone.utc):{form}}"
-    return [(i / 4, said(low + (high - low) * i / 4, form)) for i in range(5)] if high > low else [(0.5, said(low, "%Y-%m-%d %H:%M"))]
+    return [(i / 4, plot.moment(low + (high - low) * i / 4, form)) for i in range(5)] if high > low else [(0.5, plot.moment(low, "%Y-%m-%d %H:%M"))]
 
 
 def _axis(marks: list[tuple[float, str]], room: int, left: int, paint: Callable) -> list[str]:
