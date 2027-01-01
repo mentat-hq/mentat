@@ -13,7 +13,7 @@ import { ask } from "./host";
 /** change: one step for undo, or with `same` a part of the last one. look: while a knob is held, null when it is let go without a change. */
 interface Of { path: string; where: () => Where; columns: () => readonly Column[]; group: () => string | undefined; aimed: () => boolean; hot: () => string | null; aim: () => void;
   change: (where: Where, same?: string) => void; look: (where: Where | null) => void }
-export interface Filters { open: (name: string) => void; on: (name: string) => boolean; clear: () => void; Side: () => JSX.Element; Chips: () => JSX.Element; place: () => HTMLElement | undefined }
+export interface Filters { open: (name: string) => void; on: (name: string) => boolean; letGo: () => boolean; Side: () => JSX.Element; Chips: () => JSX.Element; place: () => HTMLElement | undefined }
 
 const TYPED = 180;
 const UNIT: Record<string, string> = { day: "D", week: "W", month: "M", year: "Y" };
@@ -22,8 +22,9 @@ const isWords = (k: Words | Numbers | Times | undefined): k is Words => Boolean(
 export function filters(o: Of): Filters {
   const [opened, setOpened] = createSignal<readonly string[]>([]), [folded, setFolded] = createSignal<readonly string[]>([]), [newest, setNewest] = createSignal(""), [tight, setTight] = createSignal(false);
   const [counts, setCounts] = createSignal<Counts>({}), [units, setUnits] = createSignal<Readonly<Record<string, string>>>({}), [finds, setFinds] = createSignal<Readonly<Record<string, string>>>({}), [seeking, setSeeking] = createSignal<readonly string[]>([]), [full, setFull] = createSignal<readonly string[]>([]);
-  const [held, setHeld] = createSignal<{ name: string; end: 0 | 1; ends: Ends } | null>(null);
-  let box: HTMLDivElement | undefined, spot: HTMLButtonElement | undefined, row: HTMLDivElement | undefined, next = "", busy = false, gone = false, wait = 0, pending = "";
+  const [held, setHeld] = createSignal<{ name: string; end: 0 | 1; ends: Ends; before: Ends } | null>(null);
+  let box: HTMLDivElement | undefined, spot: HTMLButtonElement | undefined, row: HTMLDivElement | undefined, next = "", busy = false, gone = false, mine = "";
+  const pending = new Set<string>(), waits = new Map<string, number>();  // searches that become the filter as soon as they are found, and emptied ones
   const known = createMemo(() => { const now = filtered(o.where()); return [...opened(), ...now.filter((n) => !opened().includes(n))].filter((n) => o.columns().some((c) => c.name === n)); });
   const col = (name: string): Column | undefined => o.columns().find((c) => c.name === name), many = (name: string): boolean => col(name)?.kind === "words" && (col(name)?.different ?? 0) > 53;
   const on = (name: string): boolean => filtered(o.where()).includes(name), shut = (name: string): boolean => folded().includes(name) || tight() && name !== (known().includes(newest()) ? newest() : known().at(-1));
@@ -38,27 +39,29 @@ export function filters(o: Of): Filters {
       const q: Record<string, unknown> = JSON.parse(now), got = await ask<Counts>({ type: "chart_filter", path: o.path, ...q });
       if (gone || got.dropped || got.why) continue;
       setCounts((was) => ({ ...got, cards: { ...was.cards, ...got.cards } })); flush();
-      const k = pending ? got.cards?.[pending] : undefined, name = pending;
-      if (isWords(k) && now === next) {  // what was typed is found: that is the filter now
-        pending = "";
-        if (k.keep?.length) o.change(put(untrack(o.where), name, ofWords(name, k.keep)), "find:" + name);
+      if (now === next) for (const name of [...pending]) {  // what was typed is found: that is the filter now. Nothing found, or too much, is none
+        const k = got.cards?.[name];
+        if (isWords(k) && pending.delete(name)) { change(put(untrack(o.where), name, ofWords(name, k.keep ?? [])), "find:" + name); flush(); }
       }
     }
     busy = false;
   }
+  const change = (where: Where, same?: string): void => { mine = JSON.stringify(where); o.change(where, same); }, look = (where: Where | null, back: Where = []): void => { mine = JSON.stringify(where ?? back); o.look(where); };
+  // Undo: what was typed for another filter is over.
+  createEffect(() => JSON.stringify(o.where()), (now) => { if (now !== mine) { mine = now; for (const t of waits.values()) clearTimeout(t); pending.clear(); setFinds({}); setFull([]); } });
   createEffect(() => (known().length ? asked() : ""), (now) => { next = now; if (now) void count(); });
   /** When not every card finds room only the one in use stays open, all at once. Their order never changes. */
   const fit = (): void => { if (!box) return; setTight(false); flush(); if (box.scrollHeight > box.clientHeight + 1) { setTight(true); flush(); } };
   createEffect(() => [known().join("\n"), newest(), folded().length, known().filter((n) => counts().cards?.[n]).length, seeking().length], () => queueMicrotask(() => { if (!gone) fit(); }));
 
-  const set = (name: string, next: ReturnType<typeof ofWords>, same?: string): void => { setFull((x) => x.filter((n) => n !== name)); o.change(put(untrack(o.where), name, next), same); };
-  const forget = (name: string): void => { setFinds(({ [name]: _, ...rest }) => rest); if (pending === name) pending = ""; };
+  const set = (name: string, next: ReturnType<typeof ofWords>, same?: string): void => { setFull((x) => x.filter((n) => n !== name)); change(put(untrack(o.where), name, next), same); };
+  const forget = (name: string): void => { setFinds(({ [name]: _, ...rest }) => rest); pending.delete(name); clearTimeout(waits.get(name)); };
   function open(name: string): void {
     setOpened((x) => (x.includes(name) ? x : [...untrack(known), name].filter((n, i, all) => all.indexOf(n) === i))); setFolded((x) => x.filter((n) => n !== name)); setNewest(name); flush();
     queueMicrotask(() => { const e = card(name); e?.scrollIntoView({ block: "nearest" }); if (!calm()) e?.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 220, easing: "ease-out" }); });
   }
-  function drop(name: string): void { forget(name); setOpened((x) => x.filter((n) => n !== name)); setSeeking((x) => x.filter((n) => n !== name)); if (untrack(() => on(name))) set(name, []); flush(); }
-  function clear(): void { pending = ""; setFinds({}); setOpened([]); setFolded([]); setSeeking([]); setFull([]); if (untrack(o.where).length) o.change([]); flush(); }
+  function drop(name: string): void { forget(name); setOpened((x) => x.filter((n) => n !== name)); setSeeking((x) => x.filter((n) => n !== name)); if (untrack(() => on(name))) set(name, []); flush(); spot?.focus({ preventScroll: true }); }
+  function clear(): void { pending.clear(); for (const t of waits.values()) clearTimeout(t); setFinds({}); setOpened([]); setFolded([]); setSeeking([]); setFull([]); if (untrack(o.where).length) change([]); flush(); }
 
   // ---- Words
   const wordsOf = (name: string): Words | undefined => { const k = counts().cards?.[name]; return isWords(k) ? k : undefined; };
@@ -70,8 +73,8 @@ export function filters(o: Of): Filters {
     flush();
   }
   function type(name: string, v: string, at = TYPED): void {
-    clearTimeout(wait); setFinds((x) => ({ ...x, [name]: v })); pending = v.trim() ? name : "";  // asked at once; the filter follows when it is found
-    if (!v.trim()) wait = window.setTimeout(() => { forget(name); set(name, [], "find:" + name); flush(); }, at);
+    clearTimeout(waits.get(name)); setFinds((x) => ({ ...x, [name]: v })); if (v.trim()) pending.add(name); else pending.delete(name);  // asked at once; the filter follows when it is found
+    if (!v.trim()) waits.set(name, window.setTimeout(() => { forget(name); set(name, [], "find:" + name); flush(); }, at));
     flush();
   }
   function stepped(name: string, by: 1 | -1): void {
@@ -95,56 +98,60 @@ export function filters(o: Of): Filters {
       <div class="cb-vals" role="group" aria-label={name} style={{ "--n": String(search() ? 0 : col(name)?.different ?? 0) }}><For each={some()} keyed={([v]) => v}>{(one) => { const v = untrack(() => one()[0]), ticked = (): boolean => all() || (stay()?.includes(v) ?? false);
         return <div class={["cb-val", { on: ticked(), none: !one()[1], out: Boolean(stay()) && !ticked() }]} data-val={v}>
           <button type="button" class="cb-box" role="checkbox" aria-checked={ticked() ? "true" : "false"} aria-label={v || "(empty)"} onClick={() => pick(name, v, true)}><FileIcon name="tick" /></button>
-          <button type="button" class="cb-only" data-tip={`Only ${v || "(empty)"}`} onClick={(e) => pick(name, v, e.ctrlKey || e.metaKey)} onKeyDown={(e) => { const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0; if (!by) return; e.preventDefault(); e.stopPropagation(); stepped(name, by); const now = kept(untrack(o.where), name, []) ?? []; [...card(name)?.querySelectorAll<HTMLElement>(".cb-val") ?? []].find((x) => x.dataset.val === now[0])?.querySelector<HTMLElement>(".cb-only")?.focus(); }}>
+          <button type="button" class="cb-only" aria-label={`Only ${v || "(empty)"}, ${one()[1]} rows`} data-tip={`Only ${v || "(empty)"}`} onClick={(e) => pick(name, v, e.ctrlKey || e.metaKey)} onKeyDown={(e) => { const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0; if (!by) return; e.preventDefault(); e.stopPropagation(); stepped(name, by); const now = kept(untrack(o.where), name, []) ?? []; [...card(name)?.querySelectorAll<HTMLElement>(".cb-val") ?? []].find((x) => x.dataset.val === now[0])?.querySelector<HTMLElement>(".cb-only")?.focus(); }}>
             <Show when={color().get(v)}><i class={color().get(v)} /></Show><span>{v || "(empty)"}</span><em>{one()[1].toLocaleString("en")}</em></button></div>; }}</For></div></>;
   };
 
   // ---- Dates and numbers
+  let start: Where = [];  // before the knob was taken: meanwhile `where` is what the chart is trying
+  function release(drop: boolean): void {
+    const h = untrack(held);
+    if (!h) return;
+    setHeld(null);
+    if (drop && h.before.join("\n") !== h.ends.join("\n")) { setFull((x) => x.filter((n) => n !== h.name)); change(put(start, h.name, ofEnds(h.name, h.ends, untrack(() => col(h.name)?.kind === "number")))); } else look(null, start);
+    flush();
+  }
+  const letGo = (): boolean => { const was = Boolean(untrack(held)); release(false); return was; };
   const Range = (p: { name: string }): JSX.Element => {
     const name = untrack(() => p.name), number = untrack(() => col(name)?.kind === "number"), k = createMemo(() => { const c = counts().cards?.[name]; return c && !isWords(c) ? c : undefined; }), ends = createMemo<Ends | null>(() => { const h = held(); return h?.name === name ? h.ends : endsOf(o.where(), name); });
     const at = createMemo<[number, number]>(() => { const c = k(); return c ? spots(c, ends()) : [0, 1]; }), most = createMemo(() => Math.max(1, ...k()?.counts ?? []));
     const numbers = (): Numbers | undefined => { const c = k(); return c && "edges" in c ? c : undefined; }, times = (): Times | undefined => { const c = k(); return c && "starts" in c ? c : undefined; };
-    const shownAt = (end: 0 | 1): string => { const c = numbers(), v = ends()?.[end]; return c ? (v ? figure(v) : axisText(c, end ? c.high : c.low)) : ""; };
+    const shownAt = (end: 0 | 1): string => { const c = numbers(), v = ends()?.[end]; return c ? (v ? figure(v) : axisText(c, end ? c.high : c.low)) : v || (end ? k()?.high : k()?.low)?.slice(0, 10) || ""; };
     const says = (end: 0 | 1): string => { const c = k(), v = ends()?.[end] || (end ? c?.high : c?.low) || ""; return number ? shownAt(end) : days([v, v], year()); };
     const year = (): string => times()?.high.slice(0, 4) ?? "";
     let bars: HTMLDivElement | undefined;
     const take = (e: PointerEvent & { currentTarget: HTMLElement }, end: 0 | 1): void => {
       if (e.button || !untrack(k)) return;
       e.preventDefault(); e.currentTarget.focus(); e.currentTarget.setPointerCapture(e.pointerId);
-      setHeld({ name, end, ends: endsOf(untrack(o.where), name) ?? ["", ""] }); flush();
+      const ends = endsOf(untrack(o.where), name) ?? ["", ""] as const;
+      start = untrack(o.where); setHeld({ name, end, ends, before: ends }); flush();
     };
     const move = (e: PointerEvent): void => {
       const h = untrack(held), c = untrack(k), r = bars?.getBoundingClientRect();
       if (!h || h.name !== name || !c || !r) return;
       const v = valueAt(c, Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), h.end), now: Ends = h.end ? [h.ends[0], v] : [v, h.ends[1]];
       if (v === h.ends[h.end] || !inOrder(now, number)) return;
-      setHeld({ ...h, ends: now }); flush(); o.look(put(untrack(o.where), name, ofEnds(name, now, number)));
-    };
-    const let_ = (drop: boolean): void => {
-      const h = untrack(held);
-      if (!h || h.name !== name) return;
-      const before = endsOf(untrack(o.where), name) ?? ["", ""], changed = before.join("\n") !== h.ends.join("\n");
-      if (drop && changed) set(name, ofEnds(name, h.ends, number)); else o.look(null);
-      setHeld(null); flush();
+      setHeld({ ...h, ends: now }); flush(); look(put(untrack(o.where), name, ofEnds(name, now, number)));
     };
     const key = (e: KeyboardEvent, end: 0 | 1): void => {
       const by = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0, c = untrack(k), was = endsOf(untrack(o.where), name) ?? ["", ""];
+      if (c && (e.key === "Home" || e.key === "End")) { e.preventDefault(); if ((e.key === "End") === Boolean(end)) { set(name, ofEnds(name, end ? [was[0], ""] : ["", was[1]], number), `knob:${name}:${end}`); flush(); } return; }
       if (!by || !c) return;
       e.preventDefault(); e.stopPropagation();
       const v = nudged(c, was, end, by), now: Ends = end ? [was[0], v] : [v, was[1]];
       if (inOrder(now, number)) { set(name, ofEnds(name, now, number), `knob:${name}:${end}`); flush(); }
     };
     const enter = (e: HTMLInputElement, end: 0 | 1): void => {
-      const c = numbers(), was = endsOf(untrack(o.where), name) ?? ["", ""], v = c && e.value !== untrack(() => shownAt(end)) ? typed(c, e.value, end) : was[end];
-      if (v !== undefined && v !== was[end]) { const now: Ends = end ? [was[0], v] : [v, was[1]]; set(name, ofEnds(name, inOrder(now, true) ? now : [v, v], true)); flush(); }
+      const c = untrack(k), was = endsOf(untrack(o.where), name) ?? ["", ""], v = c && e.value !== untrack(() => shownAt(end)) ? typed(c, e.value, end) : was[end];
+      if (v !== undefined && v !== was[end]) { const now: Ends = end ? [was[0], v] : [v, was[1]]; set(name, ofEnds(name, inOrder(now, number) ? now : [v, v], number)); flush(); }
       e.value = untrack(() => shownAt(end));
     };
     const only = (i: number): void => { const c = untrack(times), from = c?.starts[i], to = c?.ends[i], was = endsOf(untrack(o.where), name); if (!from || !to) return; set(name, was?.[0] === from && was[1] === to ? [] : ofEnds(name, [from, to], false)); flush(); };
-    return <><div class={["cb-range", { dated: !number }]} onPointerMove={move} onPointerUp={() => let_(true)} onPointerCancel={() => let_(false)}>
+    return <><div class={["cb-range", { dated: !number }]} onPointerMove={move} onPointerUp={() => release(true)} onPointerCancel={() => release(false)}>
         <div class="cb-bars" ref={(el) => { bars = el; }}><For each={k()?.counts ?? []} keyed={false}>{(n, i) => { const out = (): boolean => { const all = k()?.counts.length ?? 1; return (i + 1) / all <= at()[0] + 1e-6 || i / all >= at()[1] - 1e-6; }, day = (): string => { const c = times(); return c ? days([c.starts[i] ?? "", c.ends[i] ?? ""], year()) : ""; };
           return <button type="button" tabindex="-1" class={{ out: out() }} data-tip={day() ? `Only ${day()}` : undefined} aria-label={day() || undefined} aria-hidden={number ? "true" : undefined} onClick={() => only(i)}><i style={{ height: (n() / most()) * 100 + "%" }} /></button>; }}</For></div>
         <For each={[0, 1] as const}>{(end) => <button type="button" class="cb-knob" role="slider" data-end={end} style={{ left: at()[end] * 100 + "%" }} aria-label={`${name} ${end ? "to" : "from"}`} aria-valuetext={says(end)} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(at()[end] * 100)} onPointerDown={(e) => take(e, end)} onKeyDown={(e) => key(e, end)} />}</For></div>
-      <div class="cb-foot"><Show when={number} fallback={<span>{k() ? `${says(0)} to ${says(1)}` : ""}</span>}>
+      <div class="cb-foot"><Show when={number || times()?.units.length === 0} fallback={<span>{k() ? `${says(0)} to ${says(1)}` : ""}</span>}>
         <input type="text" inputmode="decimal" autocomplete="off" aria-label={`${name} at least`} value={shownAt(0)} onKeyDown={(e) => { if (e.key === "Enter") enter(e.currentTarget, 0); }} onBlur={(e) => enter(e.currentTarget, 0)} /><span>to</span>
         <input type="text" inputmode="decimal" autocomplete="off" aria-label={`${name} at most`} value={shownAt(1)} onKeyDown={(e) => { if (e.key === "Enter") enter(e.currentTarget, 1); }} onBlur={(e) => enter(e.currentTarget, 1)} /></Show></div></>;
   };
@@ -163,7 +170,7 @@ export function filters(o: Of): Filters {
   };
 
   const Side = (): JSX.Element => {
-    onSettled(() => { const watch = new ResizeObserver(() => fit()); if (box) watch.observe(box); return () => { gone = true; clearTimeout(wait); watch.disconnect(); }; });
+    onSettled(() => { const watch = new ResizeObserver(() => fit()); if (box) watch.observe(box); return () => { gone = true; for (const t of waits.values()) clearTimeout(t); watch.disconnect(); }; });
     return <section class="cb-filters" aria-label="Filters"><header><FileIcon name="funnel" /><b>Filters</b><span role="status">{filtered(o.where()).length && counts().of !== undefined ? `${(counts().rows ?? 0).toLocaleString("en")} of ${(counts().of ?? 0).toLocaleString("en")} rows` : ""}</span>
         <button type="button" class={["cb-mini", { gone: !known().length }]} data-tip="Clear all filters" aria-label="Clear all filters" onClick={clear}><FileIcon name="close" /></button></header>
       <button type="button" class={["cb-fplace", { aim: o.aimed(), hot: Boolean(o.hot()) }]} ref={(el) => { spot = el; }} onClick={o.aim}><b>filter</b><span>{o.hot() ? `by ${o.hot()}` : "any column"}</span></button>
@@ -180,5 +187,5 @@ export function filters(o: Of): Filters {
     return <div class="cb-fchips" ref={(el) => { row = el; }}><Show when={!few()} fallback={<Chip says={`${all().length} ${all().length === 1 ? "filter" : "filters"}`} open={() => open(all().at(-1) ?? "")} off={clear} />}>
       <For each={all()}>{(n) => <Chip says={told(o.where(), col(n), n)} open={() => open(n)} off={() => drop(n)} />}</For></Show></div>;
   };
-  return { open, on, clear, Side, Chips, place: () => spot };
+  return { open, on, letGo, Side, Chips, place: () => spot };
 }

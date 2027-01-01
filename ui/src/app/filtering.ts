@@ -93,7 +93,8 @@ export function nudged(k: Numbers | Times, ends: Ends, end: 0 | 1, by: number): 
 /** Whether the two ends are in order. An open one always is. */
 export const inOrder = ([from, to]: Ends, number: boolean): boolean => !from || !to || (number ? Number(from) <= Number(to) : from <= to);
 /** As typed: an end at or beyond the file's own, or nothing, is none. undefined: no number. */
-export function typed(k: Numbers, v: string, end: 0 | 1): string | undefined {
+export function typed(k: Numbers | Times, v: string, end: 0 | 1): string | undefined {
+  if ("starts" in k) return !v.trim() ? "" : /^\d{4}-\d\d-\d\d$/.test(v.trim()) && !Number.isNaN(at(v.trim())) ? v.trim() : undefined;
   const s = v.trim().replace(/\u2212/g, "-").replace(/,(?=\d{3}(\D|$))/g, "").replace(",", ".");
   if (!s) return "";
   const n = Number(s);

@@ -165,6 +165,8 @@ class Groups:
     of: str = "readings"  # what the counts count
     errors: dict[str, tuple[float, float]] = field(default_factory=dict)  # of each mean, and its degrees of freedom
     adjust: str = "Tukey"  # how the pairs allow for each other
+    picks: int = 1  # choices of groups that p counts, see times()
+    alone: float = 1.0  # p of this one choice
 
     def pair(self, a: str, b: str) -> Pair:
         if (a, b) in self.pairs:
@@ -238,7 +240,7 @@ class Groups:
 
     def times(self, n: int) -> None:
         """Every p for n comparisons that could have been picked."""
-        self.p = min(1.0, self.p * n)
+        self.alone, self.picks, self.p = self.p, n, min(1.0, self.p * n)
         for one in self.pairs.values():
             one.p = min(1.0, one.p * n)
 

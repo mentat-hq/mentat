@@ -150,7 +150,7 @@ def _inside(path: Path, what: dict, found: chart.Answer) -> dict:
         points = f", {sum(r['k'] for r in used):,} points" if test.of == "points" else ""
         held = any("wild ones held in" in name for name in found.table[0])
         # over all the boxes that the p is about: the one pair that is clear has a p of its own
-        said |= {"key": chart.chance(test.p) + star(test.p), "sure": test.p < stats.LIMIT, "why": " ".join(found.said[:1 + held]), "test": test.test + ", wild ones held in" * held, "pair": list(test.means)}
+        said |= {"key": chart.chance(test.p) + star(test.p), "sure": test.p < stats.LIMIT, "why": " ".join(found.said[:1 + held]), "test": test.test + ", wild ones held in" * held + f", p \u00d7 {test.picks:,}" * (test.picks > 1), "pair": list(test.means)}
     elif kind == "scatter":
         known = [r for r in rows if "slope" in r]  # the others are too few for a line
         r_of = lambda r: f"r = {r['r'] + 0:.2f}".replace("-0.00", "0.00")

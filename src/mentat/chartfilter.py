@@ -26,8 +26,13 @@ def numbers(path: Path, what: dict, home: Path | None = None, stopped: Callable[
     table = data.table(path, home, stopped)
     if wrong := spec._where(what["where"], table.columns):
         raise duck.DataError(wrong)
-    held = _axes(path, what, table, home, stopped, per) | {"picks": _picks(what, table)}
+    held = _axes(path, what, table, home, stopped, per) | _picks(what, table)
     said = chartpage.numbers(path, what, home, stopped, per, held, lambda found: _says(what, found))
+    if held.get("picks", 1) > 1:  # a p that was multiplied up to 1 says nothing about how alike they are
+        over = lambda text: text.replace("p = 1.00", "p > 0.99")
+        said |= {"title": over(said["title"]), "about": over(said["about"]), "inside": said["inside"] | {"key": over(said["inside"]["key"]), "why": over(said["inside"]["why"])}}
+    if said.get("inside", {}).get("sure") and (one := _one_of(what, table)):
+        said["about"], said["inside"]["why"] = f"{said['about']} {one}", f"{said['inside']['why']} {one}"
     if said.get("inside"):
         said["inside"]["filters"] = _told(what["where"], table.columns)
     return said | {"whole": held["names"]} if held.get("names") else said
@@ -38,6 +43,8 @@ def _axes(path: Path, what: dict, table: data.Table, home: Path | None, stopped:
     tall, held = {table.tall.parameter, *table.tall.also} if table.tall else set(), {}
     for axis in ("x", "y"):
         own = [w for w in what["where"] if w[0] in tall or what.get(axis) and w[0] == what[axis]]
+        if own == what["where"]:  # no filter on another column: this axis is the chart's own
+            continue
         key = json.dumps([str(path), chartpage.stamp(path), {**what, "where": own}, per], default=str)
         if key not in _whole:
             try:
@@ -46,9 +53,10 @@ def _axes(path: Path, what: dict, table: data.Table, home: Path | None, stopped:
                 if stopped():
                     raise
                 _whole[key] = {}  # no chart without the filters, such as with numbers too large for one
-            for old in list(_whole)[:-12]:
-                del _whole[old]
-        held |= {k: v for k, v in _whole[key].items() if k in (("ends", "across") if axis == "x" else ("marks", "bins", "names"))}
+        _whole[key] = _whole.pop(key)  # the one used last goes last
+        for old in list(_whole)[:-12]:
+            del _whole[old]
+        held |= {k: v for k, v in _whole[key].items() if k in ("names", *(("ends", "across") if axis == "x" else ("marks", "bins")))}
     return held
 
 
@@ -65,19 +73,29 @@ def _drawn(said: dict) -> dict:
     return got | ({"ends": line["ends"]} if line and line["along"] != "words" else {})
 
 
-def _picks(what: dict, table: data.Table) -> int:
-    """How many choices of as many groups there were, if a filter on the groups themselves left some out."""
+def _picks(what: dict, table: data.Table) -> dict:
+    """If a filter on the groups themselves left some out: how many groups there were, and how many choices of them p has to count. Never more than all pairs, since those cover any choice."""
     g = what.get("group")
-    if what.get("chart") != "compare" or not any(w[0] == g for w in what["where"]):
-        return 1
-    return math.comb(max(1, table.columns[g].different), max(1, spec._left(what["where"], g, table.columns)))
+    if not g or not any(w[0] == g for w in what["where"]):
+        return {}
+    every, left = max(1, table.columns[g].different), max(1, spec._left(what["where"], g, table.columns))
+    return {"groups": every, "picks": max(1, min(math.comb(every, left), math.comb(every, 2)))}
+
+
+def _one_of(what: dict, table: data.Table) -> str:
+    """Who steps through the values of a column looks at many charts."""
+    for name in dict.fromkeys(w[0] for w in what["where"]):
+        c = table.columns[name]
+        if name != what.get("group") and c.kind == "category" and c.different > 1 and spec._left(what["where"], name, table.columns) == 1:
+            return f"This is 1 of {c.different:,} values of {name}: even when nothing differs, about 1 in 20 such charts looks significant."
+    return ""
 
 
 def _told(where: list, known: spec.Columns) -> list[str]:
     """Each column's filter in the words of its chip (ui/src/app/filtering.ts, told), for the line inside the chart."""
     said = []
     for name in dict.fromkeys(w[0] for w in where):
-        mine, short = [w for w in where if w[0] == name], lambda x, c=known[name]: str(x)[:16] if c.kind == "time" else chart.num(float(x)) if c.kind == "number" else spec._text(x) or "(empty)"
+        mine, short = [w for w in where if w[0] == name], lambda x, c=known[name]: _day(str(x), c.high) if c.kind == "time" else chart.num(float(x)) if c.kind == "number" else spec._text(x) or "(empty)"
         ends = {op: short(v) for _, op, v in mine if op in (">=", "<=")}
         if len(ends) == len(mine):
             low, high = ends.get(">="), ends.get("<=")
@@ -88,6 +106,14 @@ def _told(where: list, known: spec.Columns) -> list[str]:
         else:
             said.append(spec.told(mine))
     return said
+
+
+def _day(at: str, newest: str) -> str:
+    try:
+        day = date.fromisoformat(at[:10])
+    except ValueError:
+        return at[:16]
+    return f"{day:%b} {day.day}" + f" {day.year}" * (at[:4] != newest[:4]) + f" {at[11:16]}".rstrip()
 
 
 def _says(what: dict, found: chart.Answer) -> None:
@@ -106,6 +132,9 @@ def _says(what: dict, found: chart.Answer) -> None:
     elif kind == "scatter" and by_itself:
         found.head = f"{y} against {what['x']}, {sum(r['n'] for r in found.rows):,} readings."
         found.said, found.rows = [f"Filtered by {y} itself, so no link is judged."], [{"g": r["g"], "n": r["n"]} for r in found.rows]
+    elif kind == "control" and by_itself:
+        found.head = f"Filtered by {y} itself, so these limits aren't the process's."
+        return
     else:
         return
     found.test = None
@@ -145,7 +174,7 @@ def _words(name: str, table: data.Table, others: str, card: dict, mine: list) ->
     terms = list(dict.fromkeys(t for t in (one.strip().lower() for one in re.split(r"[\r\n\t,;]+", found)) if t))[:2 * MOST]
     whole, chosen = len(terms) > 1 or card.get("list") is True, [spec._text(x) for _, op, x1 in mine if op in ("=", "in") for x in (x1 if op == "in" else [x1])]
     if terms:
-        some = f"lower({v}) IN ({', '.join(map(duck.text, terms))})" if whole else f"contains(lower({v}), {duck.text(terms[0])})"
+        some = f"contains(lower({v}), {duck.text(found.strip().lower())})" + (f" OR lower({v}) IN ({', '.join(map(duck.text, terms))})" if whole else "")  # a name can have a comma of its own
     elif c.values is None:  # too many to list: those that are kept
         some = f"{v} IN ({', '.join(map(duck.text, chosen))})" if chosen else ""
     else:
@@ -160,7 +189,7 @@ def _words(name: str, table: data.Table, others: str, card: dict, mine: list) ->
         if terms:
             have = {x.lower() for x in names}
             fits = len(names) <= MOST and sum(map(len, names)) <= LONG
-            said |= {"keep": names if fits else None, "missing": [t for t in terms if t not in have] if whole else [] if names else terms}
+            said |= {"keep": names if fits else None, "missing": [t for t in terms if t not in have] if whole and not any(found.strip().lower() in x for x in have) else [] if whole else [] if names else terms}
         return said
     return f"SELECT {v} v, count(*) FILTER ({others}) n FROM {table.rows_sql} WHERE {some} GROUP BY 1 ORDER BY 1 LIMIT {MOST + 1}", read
 

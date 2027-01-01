@@ -37,7 +37,7 @@
     hasDraft: () => hasDraft
   });
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/core/error.js
+  // node_modules/@solidjs/signals/dist/prod/core/error.js
   var NotReadyError = class extends Error {
     constructor(r) {
       const o = Error;
@@ -64,7 +64,7 @@
     return r instanceof StatusError ? r.cause : r;
   }
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/core/constants.js
+  // node_modules/@solidjs/signals/dist/prod/core/constants.js
   var REACTIVE_NONE = 0;
   var REACTIVE_CHECK = 1 << 0;
   var REACTIVE_DIRTY = 1 << 1;
@@ -134,7 +134,7 @@
   var $REFRESH = /* @__PURE__ */ Symbol("refresh");
   var NewSet = Set;
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/core/owner.js
+  // node_modules/@solidjs/signals/dist/prod/core/owner.js
   function markDisposal(e) {
     let n2 = e.pe;
     while (n2) {
@@ -290,7 +290,7 @@
     return runWithOwner(r, e, disposeRootSelf.bind(r, true));
   }
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/core/scheduler.js
+  // node_modules/@solidjs/signals/dist/prod/core/scheduler.js
   var laneReadHook = null;
   var laneStageHook = null;
   var laneOutcomeHook = null;
@@ -812,7 +812,7 @@
     typeof e === "function" ? e(o) : GlobalQueue.q(e, o);
   }
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/core/heap.js
+  // node_modules/@solidjs/signals/dist/prod/core/heap.js
   function enqueueSub(e) {
     if (dirtyQueue.Fe > e.he) dirtyQueue.Fe = e.he;
     insertIntoHeap(e, dirtyQueue);
@@ -918,7 +918,7 @@
     }
   }
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/core/graph.js
+  // node_modules/@solidjs/signals/dist/prod/core/graph.js
   var slotUnobservedHook;
   function unlinkSubs(e) {
     const n2 = e.S;
@@ -1001,7 +1001,7 @@
     bumpNotifyEpoch();
   }
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/core/async.js
+  // node_modules/@solidjs/signals/dist/prod/core/async.js
   function addPendingSource(e, n2) {
     if (e.T?.se?.has(n2)) return false;
     (ext(e).se ??= new NewSet()).add(n2);
@@ -1397,7 +1397,7 @@
     });
   }
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/core/core.js
+  // node_modules/@solidjs/signals/dist/prod/core/core.js
   GlobalQueue._e = (e) => {
     let t;
     if (e.i === EFFECT_TRACKED) {
@@ -2159,10 +2159,10 @@
     }
   }
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/core/identities.js
+  // node_modules/@solidjs/signals/dist/prod/core/identities.js
   var signalHook = null;
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/core/effect.js
+  // node_modules/@solidjs/signals/dist/prod/core/effect.js
   function effect(e, t, E, f) {
     const u = !!f?.user;
     const o = createEffectNode(e, t, E, u ? EFFECT_USER : EFFECT_RENDER, f);
@@ -2291,12 +2291,12 @@
   }
   setEffectStatusNotify(notifyEffectStatus);
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/store/types.js
+  // node_modules/@solidjs/signals/dist/prod/store/types.js
   var $TRACK = /* @__PURE__ */ Symbol(0);
   var $PROXY = /* @__PURE__ */ Symbol(0);
   var OBJECT_PROTO = Object.prototype;
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/signals.js
+  // node_modules/@solidjs/signals/dist/prod/signals.js
   function onCleanup(e) {
     return cleanup(e);
   }
@@ -2335,7 +2335,7 @@
     });
   }
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/map.js
+  // node_modules/@solidjs/signals/dist/prod/map.js
   function mapArray(t, e, i) {
     const s = typeof i?.keyed === "function" ? i.keyed : void 0;
     const n2 = e.length > 1;
@@ -2694,7 +2694,7 @@
     return t ? t(e) === t(i) : true;
   }
 
-  // ../../mentat/ui/node_modules/@solidjs/signals/dist/prod/flatten.js
+  // node_modules/@solidjs/signals/dist/prod/flatten.js
   function flatten(r, t) {
     if (typeof r === "function" && !r.length) {
       if (t?.doNotUnwrap) return r;
@@ -2748,7 +2748,7 @@
     return f;
   }
 
-  // ../../mentat/ui/node_modules/solid-js/dist/solid.js
+  // node_modules/solid-js/dist/solid.js
   var IS_DEV = false;
   var sharedConfig = {
     hydrating: false,
@@ -2803,11 +2803,11 @@
     });
   }
 
-  // ../../mentat/ui/node_modules/solid-js/dist/internal.js
+  // node_modules/solid-js/dist/internal.js
   var heldRead2 = heldRead;
   var sharedConfig2 = sharedConfig;
 
-  // ../../mentat/ui/node_modules/@solidjs/web/dist/web.js
+  // node_modules/@solidjs/web/dist/web.js
   var $$SLOT = /* @__PURE__ */ Symbol("slot");
   var $$INDEX = /* @__PURE__ */ Symbol("index");
   var transparentOptions = {
@@ -4474,6 +4474,7 @@
   }
   var inOrder2 = ([from4, to], number) => !from4 || !to || (number ? Number(from4) <= Number(to) : from4 <= to);
   function typed(k, v, end2) {
+    if ("starts" in k) return !v.trim() ? "" : /^\d{4}-\d\d-\d\d$/.test(v.trim()) && !Number.isNaN(at(v.trim())) ? v.trim() : void 0;
     const s = v.trim().replace(/\u2212/g, "-").replace(/,(?=\d{3}(\D|$))/g, "").replace(",", ".");
     if (!s) return "";
     const n2 = Number(s);
@@ -4573,7 +4574,8 @@
     const [opened2, setOpened2] = createSignal2([]), [folded, setFolded] = createSignal2([]), [newest, setNewest] = createSignal2(""), [tight, setTight] = createSignal2(false);
     const [counts, setCounts] = createSignal2({}), [units, setUnits] = createSignal2({}), [finds, setFinds] = createSignal2({}), [seeking, setSeeking] = createSignal2([]), [full, setFull] = createSignal2([]);
     const [held4, setHeld] = createSignal2(null);
-    let box6, spot, row2, next2 = "", busy2 = false, gone2 = false, wait2 = 0, pending = "";
+    let box6, spot, row2, next2 = "", busy2 = false, gone2 = false, mine = "";
+    const pending = /* @__PURE__ */ new Set(), waits4 = /* @__PURE__ */ new Map();
     const known3 = createMemo2(() => {
       const now4 = filtered(o.where());
       return [...opened2(), ...now4.filter((n2) => !opened2().includes(n2))].filter((n2) => o.columns().some((c) => c.name === n2));
@@ -4607,14 +4609,32 @@
           }
         }));
         flush();
-        const k = pending ? got2.cards?.[pending] : void 0, name = pending;
-        if (isWords(k) && now4 === next2) {
-          pending = "";
-          if (k.keep?.length) o.change(put2(untrack(o.where), name, ofWords(name, k.keep)), "find:" + name);
+        if (now4 === next2) for (const name of [...pending]) {
+          const k = got2.cards?.[name];
+          if (isWords(k) && pending.delete(name)) {
+            change2(put2(untrack(o.where), name, ofWords(name, k.keep ?? [])), "find:" + name);
+            flush();
+          }
         }
       }
       busy2 = false;
     }
+    const change2 = (where2, same2) => {
+      mine = JSON.stringify(where2);
+      o.change(where2, same2);
+    }, look2 = (where2, back2 = []) => {
+      mine = JSON.stringify(where2 ?? back2);
+      o.look(where2);
+    };
+    createEffect2(() => JSON.stringify(o.where()), (now4) => {
+      if (now4 !== mine) {
+        mine = now4;
+        for (const t of waits4.values()) clearTimeout(t);
+        pending.clear();
+        setFinds({});
+        setFull([]);
+      }
+    });
     createEffect2(() => known3().length ? asked5() : "", (now4) => {
       next2 = now4;
       if (now4) void count3();
@@ -4639,11 +4659,12 @@
     }));
     const set2 = (name, next3, same2) => {
       setFull((x) => x.filter((n2) => n2 !== name));
-      o.change(put2(untrack(o.where), name, next3), same2);
+      change2(put2(untrack(o.where), name, next3), same2);
     };
     const forget3 = (name) => {
       setFinds(({ [name]: _, ...rest }) => rest);
-      if (pending === name) pending = "";
+      pending.delete(name);
+      clearTimeout(waits4.get(name));
     };
     function open4(name) {
       setOpened2((x) => x.includes(name) ? x : [...untrack(known3), name].filter((n2, i, all2) => all2.indexOf(n2) === i));
@@ -4665,15 +4686,17 @@
       setSeeking((x) => x.filter((n2) => n2 !== name));
       if (untrack(() => on2(name))) set2(name, []);
       flush();
+      spot?.focus({ preventScroll: true });
     }
     function clear() {
-      pending = "";
+      pending.clear();
+      for (const t of waits4.values()) clearTimeout(t);
       setFinds({});
       setOpened2([]);
       setFolded([]);
       setSeeking([]);
       setFull([]);
-      if (untrack(o.where).length) o.change([]);
+      if (untrack(o.where).length) change2([]);
       flush();
     }
     const wordsOf2 = (name) => {
@@ -4688,17 +4711,18 @@
       flush();
     }
     function type3(name, v, at5 = TYPED) {
-      clearTimeout(wait2);
+      clearTimeout(waits4.get(name));
       setFinds((x) => ({
         ...x,
         [name]: v
       }));
-      pending = v.trim() ? name : "";
-      if (!v.trim()) wait2 = window.setTimeout(() => {
+      if (v.trim()) pending.add(name);
+      else pending.delete(name);
+      if (!v.trim()) waits4.set(name, window.setTimeout(() => {
         forget3(name);
         set2(name, [], "find:" + name);
         flush();
-      }, at5);
+      }, at5));
       flush();
     }
     function stepped(name, by) {
@@ -4800,13 +4824,15 @@
                 e: !!ticked2(),
                 t: !one2()[1],
                 a: !!(Boolean(stay()) && !ticked2()),
-                o: ticked2() ? "true" : "false"
+                o: ticked2() ? "true" : "false",
+                i: `Only ${v || "(empty)"}, ${one2()[1]} rows`
               };
-            }, ({ e, t, a, o: o2 }, _p$) => {
+            }, ({ e, t, a, o: o2, i }, _p$) => {
               e !== _p$?.e && _el$5.classList.toggle("on", e);
               t !== _p$?.t && _el$5.classList.toggle("none", t);
               a !== _p$?.a && _el$5.classList.toggle("out", a);
               o2 !== _p$?.o && setAttribute(_el$6, "aria-checked", o2);
+              i !== _p$?.i && setAttribute(_el$7, "aria-label", i);
             });
             return _el$5;
           }
@@ -4816,6 +4842,22 @@
         });
         return _el$;
       })()];
+    };
+    let start2 = [];
+    function release(drop4) {
+      const h = untrack(held4);
+      if (!h) return;
+      setHeld(null);
+      if (drop4 && h.before.join("\n") !== h.ends.join("\n")) {
+        setFull((x) => x.filter((n2) => n2 !== h.name));
+        change2(put2(start2, h.name, ofEnds(h.name, h.ends, untrack(() => col(h.name)?.kind === "number"))));
+      } else look2(null, start2);
+      flush();
+    }
+    const letGo = () => {
+      const was = Boolean(untrack(held4));
+      release(false);
+      return was;
     };
     const Range = (p) => {
       const name = untrack(() => p.name), number = untrack(() => col(name)?.kind === "number"), k = createMemo2(() => {
@@ -4838,7 +4880,7 @@
       };
       const shownAt = (end2) => {
         const c = numbers3(), v = ends2()?.[end2];
-        return c ? v ? figure(v) : axisText(c, end2 ? c.high : c.low) : "";
+        return c ? v ? figure(v) : axisText(c, end2 ? c.high : c.low) : v || (end2 ? k()?.high : k()?.low)?.slice(0, 10) || "";
       };
       const says4 = (end2) => {
         const c = k(), v = ends2()?.[end2] || (end2 ? c?.high : c?.low) || "";
@@ -4851,10 +4893,13 @@
         e.preventDefault();
         e.currentTarget.focus();
         e.currentTarget.setPointerCapture(e.pointerId);
+        const ends3 = endsOf(untrack(o.where), name) ?? ["", ""];
+        start2 = untrack(o.where);
         setHeld({
           name,
           end: end2,
-          ends: endsOf(untrack(o.where), name) ?? ["", ""]
+          ends: ends3,
+          before: ends3
         });
         flush();
       };
@@ -4868,19 +4913,18 @@
           ends: now4
         });
         flush();
-        o.look(put2(untrack(o.where), name, ofEnds(name, now4, number)));
-      };
-      const let_ = (drop4) => {
-        const h = untrack(held4);
-        if (!h || h.name !== name) return;
-        const before4 = endsOf(untrack(o.where), name) ?? ["", ""], changed = before4.join("\n") !== h.ends.join("\n");
-        if (drop4 && changed) set2(name, ofEnds(name, h.ends, number));
-        else o.look(null);
-        setHeld(null);
-        flush();
+        look2(put2(untrack(o.where), name, ofEnds(name, now4, number)));
       };
       const key4 = (e, end2) => {
         const by = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0, c = untrack(k), was = endsOf(untrack(o.where), name) ?? ["", ""];
+        if (c && (e.key === "Home" || e.key === "End")) {
+          e.preventDefault();
+          if (e.key === "End" === Boolean(end2)) {
+            set2(name, ofEnds(name, end2 ? [was[0], ""] : ["", was[1]], number), `knob:${name}:${end2}`);
+            flush();
+          }
+          return;
+        }
         if (!by || !c) return;
         e.preventDefault();
         e.stopPropagation();
@@ -4891,10 +4935,10 @@
         }
       };
       const enter2 = (e, end2) => {
-        const c = numbers3(), was = endsOf(untrack(o.where), name) ?? ["", ""], v = c && e.value !== untrack(() => shownAt(end2)) ? typed(c, e.value, end2) : was[end2];
+        const c = untrack(k), was = endsOf(untrack(o.where), name) ?? ["", ""], v = c && e.value !== untrack(() => shownAt(end2)) ? typed(c, e.value, end2) : was[end2];
         if (v !== void 0 && v !== was[end2]) {
           const now4 = end2 ? [was[0], v] : [v, was[1]];
-          set2(name, ofEnds(name, inOrder2(now4, true) ? now4 : [v, v], true));
+          set2(name, ofEnds(name, inOrder2(now4, number) ? now4 : [v, v], number));
           flush();
         }
         e.value = untrack(() => shownAt(end2));
@@ -4908,8 +4952,8 @@
       return [(() => {
         var _el$11 = _tmpl$6();
         var _el$12 = _el$11.firstChild;
-        _el$11.addEventListener("pointercancel", () => let_(false));
-        _el$11.addEventListener("pointerup", () => let_(true));
+        _el$11.addEventListener("pointercancel", () => release(false));
+        _el$11.addEventListener("pointerup", () => release(true));
         _el$11.addEventListener("pointermove", move2);
         _el$11.classList.toggle("dated", !!!number);
         ref(() => {
@@ -4975,43 +5019,50 @@
         return _el$11;
       })(), (() => {
         var _el$13 = _tmpl$7();
-        insert(_el$13, number ? [
-          (() => {
-            var _el$17 = _tmpl$10();
-            _el$17.addEventListener("blur", (e) => enter2(e.currentTarget, 0));
-            _el$17.addEventListener("keydown", (e) => {
-              if (e.key === "Enter") enter2(e.currentTarget, 0);
-            });
-            setAttribute(_el$17, "aria-label", `${name} at least`);
-            effect2(() => shownAt(0), (_v$) => {
-              _el$17.value = _v$ ?? "";
-            });
-            return _el$17;
-          })(),
-          _tmpl$11(),
-          (() => {
-            var _el$19 = _tmpl$10();
-            _el$19.addEventListener("blur", (e) => enter2(e.currentTarget, 1));
-            _el$19.addEventListener("keydown", (e) => {
-              if (e.key === "Enter") enter2(e.currentTarget, 1);
-            });
-            setAttribute(_el$19, "aria-label", `${name} at most`);
-            effect2(() => shownAt(1), (_v$) => {
-              _el$19.value = _v$ ?? "";
-            });
-            return _el$19;
-          })()
-        ] : (() => {
-          var _el$20 = _tmpl$12();
-          insert(_el$20, (() => {
-            var _c$2 = memo(() => {
-              return !!k();
-            });
-            return () => {
-              return _c$2() ? `${says4(0)} to ${says4(1)}` : "";
-            };
-          })());
-          return _el$20;
+        insert(_el$13, (() => {
+          var _c$2 = memo(() => {
+            return !!(number || times2()?.units.length === 0);
+          });
+          return () => {
+            return _c$2() ? [
+              (() => {
+                var _el$17 = _tmpl$10();
+                _el$17.addEventListener("blur", (e) => enter2(e.currentTarget, 0));
+                _el$17.addEventListener("keydown", (e) => {
+                  if (e.key === "Enter") enter2(e.currentTarget, 0);
+                });
+                setAttribute(_el$17, "aria-label", `${name} at least`);
+                effect2(() => shownAt(0), (_v$) => {
+                  _el$17.value = _v$ ?? "";
+                });
+                return _el$17;
+              })(),
+              _tmpl$11(),
+              (() => {
+                var _el$19 = _tmpl$10();
+                _el$19.addEventListener("blur", (e) => enter2(e.currentTarget, 1));
+                _el$19.addEventListener("keydown", (e) => {
+                  if (e.key === "Enter") enter2(e.currentTarget, 1);
+                });
+                setAttribute(_el$19, "aria-label", `${name} at most`);
+                effect2(() => shownAt(1), (_v$) => {
+                  _el$19.value = _v$ ?? "";
+                });
+                return _el$19;
+              })()
+            ] : (() => {
+              var _el$20 = _tmpl$12();
+              insert(_el$20, (() => {
+                var _c$3 = memo(() => {
+                  return !!k();
+                });
+                return () => {
+                  return _c$3() ? `${says4(0)} to ${says4(1)}` : "";
+                };
+              })());
+              return _el$20;
+            })();
+          };
         })());
         return _el$13;
       })()];
@@ -5039,21 +5090,21 @@
       insert(_el$23, createComponent(FileIcon, { name: kind }), _el$24);
       insert(_el$24, name);
       insert(_el$25, (() => {
-        var _c$3 = memo(() => {
+        var _c$4 = memo(() => {
           return !!shut2(name);
         });
         return () => {
-          return _c$3() ? memo(() => {
+          return _c$4() ? memo(() => {
             return !!on2(name);
           })() ? told(o.where(), col(name), name).slice(name.length).replace(/^[: ]+/, "") : "all" : "";
         };
       })());
       insert(_el$22, (() => {
-        var _c$4 = memo(() => {
+        var _c$5 = memo(() => {
           return !shut2(name);
         });
         return () => {
-          return _c$4() ? [
+          return _c$5() ? [
             createComponent(Show, {
               get when() {
                 return kind === "words" && !many(name);
@@ -5159,7 +5210,7 @@
         if (box6) watch2.observe(box6);
         return () => {
           gone2 = true;
-          clearTimeout(wait2);
+          for (const t of waits4.values()) clearTimeout(t);
           watch2.disconnect();
         };
       });
@@ -5174,11 +5225,11 @@
       var _el$41 = _el$38.nextSibling;
       insert(_el$34, createComponent(FileIcon, { name: "funnel" }), _el$35);
       insert(_el$36, (() => {
-        var _c$5 = memo(() => {
+        var _c$6 = memo(() => {
           return !!(filtered(o.where()).length && counts().of !== void 0);
         });
         return () => {
-          return _c$5() ? `${(counts().rows ?? 0).toLocaleString("en")} of ${(counts().of ?? 0).toLocaleString("en")} rows` : "";
+          return _c$6() ? `${(counts().rows ?? 0).toLocaleString("en")} of ${(counts().of ?? 0).toLocaleString("en")} rows` : "";
         };
       })());
       _el$37.addEventListener("click", clear);
@@ -5190,11 +5241,11 @@
         };
       }, _el$38);
       insert(_el$40, (() => {
-        var _c$6 = memo(() => {
+        var _c$7 = memo(() => {
           return !!o.hot();
         });
         return () => {
-          return _c$6() ? `by ${o.hot()}` : "any column";
+          return _c$7() ? `by ${o.hot()}` : "any column";
         };
       })());
       ref(() => {
@@ -5268,11 +5319,11 @@
         };
       }, _el$46);
       insert(_el$46, (() => {
-        var _c$7 = memo(() => {
+        var _c$8 = memo(() => {
           return !few();
         });
         return () => {
-          return _c$7() ? createComponent(For, {
+          return _c$8() ? createComponent(For, {
             get each() {
               return all2();
             },
@@ -5297,7 +5348,7 @@
     return {
       open: open4,
       on: on2,
-      clear,
+      letGo,
       Side,
       Chips,
       place: () => spot
@@ -8135,7 +8186,8 @@
   var chartKey = (c) => "\0" + JSON.stringify([
     c.path,
     c.what,
-    c.step
+    c.step,
+    c.made
   ]);
   var MOST4 = 10;
   var [tabs, setTabs] = createSignal2([]);
@@ -14692,7 +14744,11 @@
           r: e.getBoundingClientRect()
         }]] : [];
       }));
-      if (!back3 && !(part3 && part3 === last2 && untrack(past2).length)) setPast2((x) => [...x, was]);
+      const on2 = untrack(past2).at(-1), goes2 = !back3 && part3 && part3 === last2 && on2;
+      if (goes2 && same(on2, next2)) {
+        setPast2((x) => x.slice(0, -1));
+        part3 = "";
+      } else if (!back3 && !goes2) setPast2((x) => [...x, was]);
       last2 = part3;
       const had = kept4.seen.get(asked4(next2));
       if (had) {
@@ -14733,8 +14789,10 @@
       if (sliding) return;
       sliding = true;
       for (let want2 = slideTo; want2; want2 = slideTo === want2 ? null : slideTo) {
-        const its4 = kept4.seen.get(asked4(want2)) ?? keep3(want2, await request(want2));
-        if (slideTo && !its4.dropped) {
+        const had = kept4.seen.get(asked4(want2)), got2 = had ?? await request(want2);
+        if (got2.dropped) continue;
+        const its4 = had ?? keep3(want2, got2);
+        if (slideTo) {
           setTrial({
             s: want2,
             its: its4
@@ -14771,6 +14829,10 @@
           ...untrack(s),
           where: where2
         };
+        if (slideTo) {
+          owed2 ||= counting;
+          counting = false;
+        }
         if (slideTo) void follow();
         else {
           setTrial(null);
@@ -14871,7 +14933,7 @@
       else fly(c.name, c.at, c.home, c.tilt, c.turn, !c.chip, c.e);
       flush();
       appear();
-      if (filter) sift.open(c.name);
+      if (filter) place2(untrack(all2).find((x) => x.name === c.name), "filter");
       if (drop3 && no) {
         tell3(`${c.name}: ${no}`);
         flush();
@@ -14974,6 +15036,11 @@
       if (drag?.on()) {
         if (e.key === "Escape" || (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") drag.cancel();
         else if (e.ctrlKey || e.metaKey || e.altKey || /^F\d/.test(e.key)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (e.key === "Escape" && sift.letGo()) {
         e.preventDefault();
         e.stopImmediatePropagation();
         return;

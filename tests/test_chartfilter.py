@@ -40,12 +40,13 @@ def test_a_filter_on_the_date_zooms_x_and_leaves_y(place):  # noqa: F811
     whole, week = built(place, ALL), built(place, ALL, ["test_date", ">=", "2026-09-07"], ["test_date", "<=", "2026-09-13"])
     assert week["per"] == whole["per"] == "week" and week["steps"] == whole["steps"]  # one week alone is still a week
     assert week["compare"]["marks"] == whole["compare"]["marks"] and week["line"]["ends"][0] == week["line"]["ends"][1]
-    assert week["inside"]["filters"] == ["test_date 2026-09-07 to 2026-09-13"]
+    assert week["inside"]["filters"] == ["test_date Sep 7 to Sep 13"]
 
 
 def test_the_sentence_leaves_the_filter_to_its_chip(place):  # noqa: F811
     got = built(place, ALL, P2)
     assert got["title"].startswith("D3 runs 5.76 above D2") and got["rows"] == 103 and got["whole"] == ["D3", "D1", "D2"] and got["inside"]["filters"] == ["press P2"]
+    assert got["about"].endswith("This is 1 of 4 values of press: even when nothing differs, about 1 in 20 such charts looks significant.")
     answer = chartpage.numbers(place / "tablets.csv", got["what"])  # a chart of an answer stays as itsentence in the chat
     assert answer["title"].startswith("This covers only the rows with press = P2. ") and "whole" not in answer
 
@@ -57,6 +58,7 @@ def test_groups_that_were_picked_count_all_the_choices(place):  # noqa: F811
     got = built(place, at, pair, file="near.csv")
     p = lambda said: float(said["inside"]["key"].strip("*").split()[-1])
     assert 0.002 < p(alone) < 0.05 and p(got) == pytest.approx(3 * p(alone), abs=0.002) and "all 3 choices of groups counted" in got["title"]
+    assert "alone, times 3 choices" in got["inside"]["why"] and got["inside"]["test"].endswith("p \u00d7 3")
     assert "choices" not in built(place, at, ["h", "=", 1], file="near.csv")["title"]
 
 
@@ -64,6 +66,7 @@ def test_nothing_is_claimed_where_the_filter_made_the_difference(place):  # noqa
     got = built(place, ALL, ["hardness_n", ">=", 95])
     assert got["title"] == "Median of hardness_n: D1 99.5, D2 99.55, D3 100.3." and got["about"] == "Filtered by hardness_n itself, so nothing is compared."
     assert not got["inside"]["key"] and not got["inside"]["sure"] and not any(b["apart"] for b in got["compare"]["boxes"])
+    assert built(place, ALL, ["hardness_n", ">=", 95], kind="control")["title"] == "Filtered by hardness_n itself, so these limits aren't the process's."
     got = built(place, {"y": "hardness_n", "x": "moisture_pct", "group": "dryer"}, ["hardness_n", ">=", 95])
     assert not got["inside"]["key"] and not got["inside"]["r"] and "r =" not in got["title"] + got["about"]
     one = built(place, ALL, ["dryer", "in", ["D2"]])
@@ -97,5 +100,8 @@ def test_odd_columns_have_a_card_too(place):  # noqa: F811
     cards = counted(place, *({"column": c} for c in ("g", "n", "one", "far", "hour", "gone")), file="odd.csv")["cards"]
     assert dict(cards["g"]["values"])[""] == 15 and cards["n"]["whole"] and sum(cards["one"]["counts"]) == 60 and len(cards["n"]["counts"]) == 3 and sum(cards["hour"]["counts"]) == 60
     assert counted(place, where=[["g", "in", [""]]], file="odd.csv")["rows"] == 15
+    (place / "comma.csv").write_text('who,v\n"Acme, Inc.",1\n"Acme, Ltd.",2\nBolt,3\n')
+    found = lambda q: counted(place, {"column": "who", "find": q}, file="comma.csv")["cards"]["who"]
+    assert found("acme, inc.")["keep"] == ["Acme, Inc."] and found("bolt, nut")["keep"] == ["Bolt"] and found("bolt, nut")["missing"] == ["nut"]
     with pytest.raises(duck.DataError):
         counted(place, where=[["nowhere", "in", ["x"]]])

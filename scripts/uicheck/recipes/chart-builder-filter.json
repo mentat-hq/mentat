@@ -325,6 +325,71 @@
    "msg": "one drag is one step"
   },
   {
+   "mouse": ".cb-card[data-card=\"test_date\"] [data-end=\"1\"]",
+   "to": ".cb-card[data-card=\"test_date\"] .cb-bars button:nth-child(9)",
+   "hold": true
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "js": "window.__look = __sig() + __title()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__title() !== __t0",
+   "msg": "the chart has caught up"
+  },
+  {
+   "mouse": ".cb-card[data-card=\"test_date\"] .cb-bars button:nth-child(9)",
+   "held": true
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__sig() + __title() === __look && __chips() !== ''",
+   "msg": "let go after that, it stays"
+  },
+  {
+   "js": "__undo()",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === '' && __sig() === __was",
+   "msg": "and is one step"
+  },
+  {
+   "mouse": ".cb-card[data-card=\"test_date\"] [data-end=\"1\"]",
+   "to": ".cb-card[data-card=\"test_date\"] .cb-bars button:nth-child(9)",
+   "hold": true
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "key": "Escape"
+  },
+  {
+   "mouse": ".cb-card[data-card=\"test_date\"] .cb-bars button:nth-child(9)",
+   "held": true
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "!!document.querySelector('.cb') && __chips() === '' && __sig() === __was",
+   "msg": "Esc gives the knob back, and the builder stays"
+  },
+  {
    "js": "__card('test_date').querySelectorAll('.cb-bars button')[5].click()",
    "timeout": 40000
   },
@@ -459,6 +524,30 @@
    "msg": "a search keeps what it finds"
   },
   {
+   "js": "__type('batch', '11zz')",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips() === '' && __card('batch').querySelector('.cb-miss').textContent === '0 found'",
+   "msg": "nothing found is no filter"
+  },
+  {
+   "js": "__type('batch', '11')",
+   "timeout": 40000
+  },
+  {
+   "js": "__calm()",
+   "timeout": 40000
+  },
+  {
+   "assert": "__chips().startsWith('batch: ')",
+   "msg": "and found again"
+  },
+  {
    "js": "__undo()",
    "timeout": 40000
   },
@@ -467,8 +556,8 @@
    "timeout": 40000
   },
   {
-   "assert": "__chips() === ''",
-   "msg": "typing is one step"
+   "assert": "__chips() === '' && __card('batch').querySelector('input').value === ''",
+   "msg": "typing is one step, and undo ends it"
   },
   {
    "js": "__type('batch', '')",

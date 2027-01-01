@@ -144,7 +144,8 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     if (same(next, was)) return;
     for (const end of [...flights.values()]) end();
     const spots = new Map(PLACES.flatMap((q) => { const c = was.at[q], e = chip(q); return c && e ? [[c, { q, r: e.getBoundingClientRect() }] as const] : []; }));
-    if (!back && !(part && part === last && untrack(past).length)) setPast((x) => [...x, was]);
+    const on = untrack(past).at(-1), goes = !back && part && part === last && on;
+    if (goes && same(on, next)) { setPast((x) => x.slice(0, -1)); part = ""; } else if (!back && !goes) setPast((x) => [...x, was]);  // typed and wiped out again is no step
     last = part;
     const had = kept.seen.get(asked(next));  // in the same step, so that the picture never turns back on its way
     if (had) { setNow(had); kept.of = asked(next); }
@@ -170,14 +171,16 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     if (sliding) return;
     sliding = true;
     for (let want = slideTo; want; want = slideTo === want ? null : slideTo) {
-      const its = kept.seen.get(asked(want)) ?? keep(want, await request(want));
-      if (slideTo && !its.dropped) { setTrial({ s: want, its }); flush(); }
+      const had = kept.seen.get(asked(want)), got = had ?? await request(want);
+      if (got.dropped) continue;
+      const its = had ?? keep(want, got);
+      if (slideTo) { setTrial({ s: want, its }); flush(); }
     }
     sliding = false;
   }
   const sift = filters({ path: chart.path, where: () => look().where, columns: all, group: () => look().at.group, aimed: () => aimed() === "filter", hot: () => (sifting() ? carried()?.name ?? null : null), aim: () => aim("filter"),
     change: (where, part) => { heldOn = Boolean(slideTo); slideTo = null; leaving = false; if (same({ ...untrack(s), where }, untrack(s))) setTrial(null); else commit({ ...untrack(s), where }, false, undefined, part); heldOn = false; },
-    look: (where) => { slideTo = where && { ...untrack(s), where }; if (slideTo) void follow(); else { setTrial(null); if (owed) void numbers(); } } });
+    look: (where) => { slideTo = where && { ...untrack(s), where }; if (slideTo) { owed ||= counting; counting = false; } if (slideTo) void follow(); else { setTrial(null); if (owed) void numbers(); } } });
 
   // ---- Dragging. The places say at once what would happen; the chart that it makes comes after a moment, as soon as it is counted.
   function source(on: Element): { name: string; from: HTMLElement; chip: boolean; turn: number } | undefined {
@@ -219,7 +222,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     setTrial(null); setCarried(null); flush();
     if (calm()) c.e.remove(); else if (filter && at) fly(c.name, c.at, middle(at), c.tilt, 0, true, c.e); else fly(c.name, c.at, c.home, c.tilt, c.turn, !c.chip, c.e);
     flush(); appear();
-    if (filter) sift.open(c.name);
+    if (filter) place(untrack(all).find((x) => x.name === c.name)!, "filter");
     if (drop && no) { tell(`${c.name}: ${no}`); flush(); }
     if (owed) void numbers();
   }
@@ -262,6 +265,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
       else if (e.ctrlKey || e.metaKey || e.altKey || /^F\d/.test(e.key)) return;
       e.preventDefault(); e.stopImmediatePropagation(); return;
     }
+    if (e.key === "Escape" && sift.letGo()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     const typed = at instanceof HTMLInputElement ? at.value : "", sifted = at.closest(".cb-filters, .cb-fchips");
     if (e.key === "Escape") { if (untrack(menu)) closeMenu(); else if (untrack(aimed)) { setAimed(null); tell(""); } else if (sifted && at instanceof HTMLInputElement) root.focus({ preventScroll: true }); else if (typed && !sifted) setSought(""); else back(); }
     else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && !typed) undo();
