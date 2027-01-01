@@ -713,7 +713,7 @@ def setup_command(src: str, forward: list[str]) -> str:
     own = 'UV_PYTHON_INSTALL_DIR="$HOME/.local/share/mentat/python" UV_PYTHON_PREFERENCE=only-managed uv python'
     want = shlex.quote(release.PYTHON[1])
     old = "An old uv doesn't know this Python: run 'uv self update' in Linux, then this again."
-    fetch = f"{{ {own} install --quiet --no-bin {want} || {{ echo \"{old}\" >&2; false; }}; }} && python=$({own} find --system {want}) && uvx --quiet --no-cache --python \"$python\" --from {shlex.quote(src)} mentat setup --from-windows{args} --source {shlex.quote(src)}"
+    fetch = f"{{ (cd / && {own} install --quiet --no-bin {want}) || {{ echo \"{old}\" >&2; false; }}; }} && python=$({own} find --system {want}) && uvx --quiet --no-cache --python \"$python\" --from {shlex.quote(src)} mentat setup --from-windows{args} --source {shlex.quote(src)}"
     wheel = re.search(r"/mentat-([0-9.]+)-py3-none-any\.whl$", src) if src.startswith(RELEASES) else None
     if not wheel:
         return fetch

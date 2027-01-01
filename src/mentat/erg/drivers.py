@@ -59,7 +59,7 @@ class Driver:
                 except ReadError as e:
                     raise ReadError(f"{e}{'' if str(e).endswith('.') else '.'} {enginebuild.copy_it(here)}.") from None
                 self._run("doesn't run on this computer", sys.executable, "-I", "-S", "-c", self.starts, new)
-                for old in here.parent.glob(f"[0-9]*-{sys.implementation.cache_tag}"):
+                for old in here.parent.glob("[0-9]*-*"):  # also of an older Python
                     shutil.rmtree(old, ignore_errors=True)
                 new.rename(here)
         return here

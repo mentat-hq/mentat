@@ -102,7 +102,7 @@ def install(say: Callable[[str], None] = lambda text: None) -> None:
             except ReadError as e:
                 raise ReadError(f"{e}{'' if str(e).endswith('.') else '.'} {enginebuild.copy_it(folder())}.") from None
             _run("doesn't run on this computer", sys.executable, "-I", "-S", "-c", _STARTS, new)
-            for old in home.glob(f"[0-9]*-{sys.implementation.cache_tag}"):
+            for old in home.glob("[0-9]*-*"):  # also of an older Python, 250 MB
                 shutil.rmtree(old, ignore_errors=True)
             new.rename(folder())
 

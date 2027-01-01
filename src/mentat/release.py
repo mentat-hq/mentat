@@ -235,10 +235,39 @@ def _unhurried() -> Iterator[None]:
             signal.signal(sig, was)
 
 
-def put(version: str, sha256: str, running: str, was: str = "") -> None:
+KEPT = "so mentat keeps the one it has"
+
+
+def _renew_python(tool: str) -> str:
+    """Python's security fixes: nothing else of this computer brings them to mentat's own. "" or, in one sentence, why not: that stops no update."""
+    if no_python():
+        return ""  # the install fetches the newest
+    try:
+        _run([tool, "python", "install", "--no-bin", "--upgrade", PYTHON[1]], own_python(), cwd="/")  # a project's uv.toml could name another source
+        return ""
+    except RuntimeError as e:
+        return f"uv could not look for a newer Python 3.14, {KEPT}: {str(e).splitlines()[-1].strip()}"
+
+
+def _drop_pythons() -> None:
+    """The own ones that nothing runs on any more, 100 MB each. What runs now, this process too, stays until a later update."""
+    at, mentat = Path(own_python()["UV_PYTHON_INSTALL_DIR"]).resolve(), command()
+    new = (mentat.resolve().parent / "python").resolve() if mentat else Path()
+    if not new.is_relative_to(at):
+        return
+    used = {str(new)}
+    for exe in Path("/proc").glob("[0-9]*/exe"):
+        with contextlib.suppress(OSError):  # it ended, or is another account's
+            used.add(os.readlink(exe))
+    for one in at.glob("cpython-3.*"):
+        if not one.is_symlink() and not any(x.startswith(f"{one}/") for x in used):
+            shutil.rmtree(one, ignore_errors=True)
+
+
+def put(version: str, sha256: str, running: str, was: str = "") -> str:
     """This release in place of the `running` one. `was`: that one's `mark` (or "-"), noted for the way back; "" for a step back.
     uv takes the old one away before it writes the new one, so everything that can fail is done in a scratch folder first: then
-    the real step needs no internet and takes a moment. RuntimeError says why not. The caller loads nothing more of mentat's
+    the real step needs no internet and takes a moment. RuntimeError says why not. It returns what the person should know, or "". The caller loads nothing more of mentat's
     afterwards: the files are the other version's."""
     if not (tool := uv()):
         raise RuntimeError(f"uv not found. Install uv first, since mentat updates itself with it ({UV_PAGE})")
@@ -252,6 +281,7 @@ def put(version: str, sha256: str, running: str, was: str = "") -> None:
             shutil.rmtree(left_over, ignore_errors=True)
         with tempfile.TemporaryDirectory(prefix="try-", dir=folder(), ignore_cleanup_errors=True) as scratch:
             # A step back stays on the Python that runs now: it has to work without internet
+            kept = _renew_python(tool) if was else ""
             python, env = (PYTHON, own_python()) if was else (("--python", os.path.realpath(sys.executable)), {})
             cache = {"UV_CACHE_DIR": f"{scratch}/cache", **env}  # its own, as with --no-cache, but both steps use it
             install = [tool, "tool", "install", "--force", OWN_COPY[1], *python, str(at)]
@@ -274,11 +304,14 @@ def put(version: str, sha256: str, running: str, was: str = "") -> None:
                 if was:
                     with contextlib.suppress(OSError):
                         replaced(was, version)  # the new one notes it as well, but may break before that and then needs the way back
+                    with contextlib.suppress(OSError):
+                        _drop_pythons()
                 else:
                     with contextlib.suppress(OSError):
                         left(running)
                     with contextlib.suppress(Exception):  # as above
                         starter and starter.forget()  # the older one makes its own app entries, maybe under other names
+    return kept
 
 
 def settle(was: str, asks: bool = True) -> int:

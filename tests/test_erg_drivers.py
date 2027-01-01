@@ -36,12 +36,12 @@ def fetch(tmp_path, monkeypatch):
 
 def test_it_is_fetched_once_with_its_checksums_and_an_older_one_goes(fetch):
     home = DRIVER.folder().parent
-    old, other = home / f"1.19.0-abcdef12-{sys.implementation.cache_tag}", home / "1.19.0-abcdef12-cpython-39"  # of a mentat that runs on another Python
+    old, other = home / f"1.19.0-abcdef12-{sys.implementation.cache_tag}", home / "1.19.0-abcdef12-cpython-39"  # of an older Python
     old.mkdir(parents=True)
     other.mkdir()
     said = []
     assert DRIVER.install(said.append) == DRIVER.install(said.append) == DRIVER.folder()
-    assert said == ["Getting SQL Server's driver, once (70 MB)"] and {d.name for d in home.iterdir()} == {DRIVER.folder().name, other.name}
+    assert said == ["Getting SQL Server's driver, once (70 MB)"] and {d.name for d in home.iterdir()} == {DRIVER.folder().name}
     assert len(fetch) == 2 and {"--require-hashes", "--no-deps", ":all:", "--no-cache", "--link-mode=copy"} <= set(fetch[0]) and fetch[0][-1].endswith("sqlserver.lock") and fetch[1][1:3] == ["-I", "-S"]
 
 
