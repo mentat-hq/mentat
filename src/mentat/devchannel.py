@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import offline
+from . import offline, release
 
 REPO = "mentat-hq/mentat"
 GIT_URL = f"https://github.com/{REPO}"
@@ -131,7 +131,10 @@ def resolve(ref: str) -> dict:
     if ref in ("main", "back"):
         sha = _api(f"repos/{REPO}/commits/main")["sha"]
         return {"ref": "main", "pr": None, "title": "main", "sha": sha}
-    n = int(str(ref).lstrip("#"))
+    try:
+        n = int(str(ref).lstrip("#"))
+    except ValueError:
+        raise ValueError(f"{str(ref)[:60]!r} is not a pull request's number. Use main or a number from mentat try --list") from None
     p = _api(f"repos/{REPO}/pulls/{n}")
     if p.get("state") != "open":
         raise RuntimeError(f"PR {n} is {'merged' if p.get('merged_at') else 'closed'}, refresh the list")
@@ -149,7 +152,7 @@ def _venv_bin(venv: Path, name: str) -> Path:
 def install_cli(sha: str, log=print) -> Path:
     """uv venv + install mentat at this commit into DEV_DIR/<sha12>/venv. Returns the venv."""
     if not shutil.which("uv"):
-        raise RuntimeError("uv not found")
+        raise RuntimeError(f"uv not found on your PATH, and mentat needs it to try a pull request. Install it ({release.UV_PAGE}), then start mentat again from a new terminal")
     venv = dev_dir() / sha[:12] / "venv"
     whole = venv.with_name("installed")  # written last: an install that was stopped leaves a mentat that can't start
     if not whole.exists():

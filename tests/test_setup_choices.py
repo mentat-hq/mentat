@@ -54,6 +54,16 @@ def test_from_windows_only_a_pick_is_kept(pc, words, model):
     assert settings.load()["model"] == model
 
 
+@pytest.mark.parametrize("error, said", [(RuntimeError("no room"), "Setup stopped: no room\n"), (KeyError("x"), "Setup stopped: KeyError: 'x'\n")])
+def test_setup_that_breaks_says_what_to_do_next(pc, monkeypatch, capsys, error, said):
+    def breaks(*a):
+        raise error
+    monkeypatch.setattr(cli, "setup_linux", breaks)
+    assert cli.main(["setup", "--yes"]) == 1
+    out = capsys.readouterr().out
+    assert said in out and "Run setup again." in out
+
+
 def test_setup_names_the_context_the_card_gives_the_picked_model(pc, capsys):
     assert setup("--tier", "small") == 0  # 16k is what that model gets on the small cards
     out = capsys.readouterr().out

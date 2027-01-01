@@ -121,6 +121,12 @@ def test_merged_or_closed_pr_is_refused_at_install(monkeypatch):
         devchannel.resolve("7")
 
 
+def test_a_word_that_is_no_number_is_answered_with_what_to_type(capsys):
+    assert cli.main(["try", "my-branch"]) == 1
+    said = capsys.readouterr().out
+    assert "'my-branch' is not a pull request's number" in said and "mentat try --list" in said and "int()" not in said
+
+
 def test_current_pr_reports_merged_and_new_commits(monkeypatch):
     monkeypatch.setattr(devchannel, "load_state", lambda: {"label": "PR 7", "pr": 7, "sha": "old"})
     monkeypatch.setattr(devchannel, "_api", _fake_api([], {**PULL, "state": "closed", "merged_at": "x"}))

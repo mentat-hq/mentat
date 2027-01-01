@@ -23,7 +23,9 @@ install_mentat() {
         echo "Installing uv..."
         said=$({ curl -LsSf https://astral.sh/uv/install.sh | sh; } 2>&1) || :
         command -v uv >/dev/null || stop "$said
-uv did not install; see the messages above. Then run this again."
+mentat installs with uv, and uv can't be found. The lines above are from its installer.
+If they say that uv was installed, open a new terminal and run this again.
+If they show an error, fix that first. For a failed download, check your internet connection, and HTTPS_PROXY if you need a proxy."
     fi
 
     # A mentat installed from main can be newer than the release: that one is kept and runs setup.
@@ -48,7 +50,8 @@ uv did not install; see the messages above. Then run this again."
         dir=$(mktemp -d)
         trap 'rm -rf "$dir" || :' EXIT
         trap 'exit 130' HUP INT TERM
-        curl -fsSL -o "$dir/$file" "$wheel" || stop "Could not download mentat. Nothing was installed. Run this again."
+        curl -fsSL -o "$dir/$file" "$wheel" || stop "Could not download mentat from $wheel. Nothing was installed.
+The line above says why. Check your internet connection, and HTTPS_PROXY if you need a proxy, then run this again."
         got=$(sha256sum "$dir/$file"); got=${got%% *}
         [ "$got" = "$sha256" ] || stop "Stopped: the downloaded mentat is not the published one, so it was not installed.
   published SHA256: $sha256

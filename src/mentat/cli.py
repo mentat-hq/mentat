@@ -356,7 +356,7 @@ def install_self(r: Runner, source: str | None = None) -> bool:
     src = source or windows.own_source() or demo.SOURCE
     uv_bin = shutil.which("uv")
     if not uv_bin:
-        warn("uv not found; cannot install mentat.")
+        warn(f"uv not found on your PATH, so the mentat command was not installed. Install uv ({release.UV_PAGE}), open a new terminal and run setup again.")
         return False
     res = r.run(["uv", "tool", "install", "--force", "--quiet", *release.OWN_COPY, src], check=False, says="Installing the mentat command")
     bin_dir = release.bin_dir().resolve()
@@ -491,7 +491,9 @@ def cmd_setup(args: argparse.Namespace) -> int:
                  + ". Run the same command again without --fresh to finish.")
         return rc
     except Exception as e:  # show a plain message instead of a traceback
-        bad(f"{type(e).__name__}: {e}")
+        plain = isinstance(e, (RuntimeError, OSError)) and str(e)  # mentat's own words or the system's; others need their name
+        bad(f"Setup stopped: {plain or f'{type(e).__name__}: {e}'}\n  Run setup again{' without --fresh' if args.fresh else ''}. "
+            "If it stops again, report it: https://github.com/mentat-hq/mentat/issues")
         if was_offline:
             warn("offline mode is off now, turn it back on with 'mentat offline on'")
         return 1

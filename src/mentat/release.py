@@ -105,6 +105,7 @@ def wheel(version: str, sha256: str, running: str = "") -> Path:
 
 # ---------- the install ----------
 
+UV_PAGE = "https://docs.astral.sh/uv/getting-started/installation/"
 OWN_COPY = ("--no-cache", "--link-mode=copy")  # a whole copy of its own
 
 
@@ -212,7 +213,7 @@ def put(version: str, sha256: str, running: str, was: str = "") -> None:
     the real step needs no internet and takes a moment. RuntimeError says why not. The caller loads nothing more of mentat's
     afterwards: the files are the other version's."""
     if not (tool := uv()):
-        raise RuntimeError("uv not found; install uv first")
+        raise RuntimeError(f"uv not found. mentat updates itself with uv, so install it first: {UV_PAGE}")
     starter = None
     if not was:
         with contextlib.suppress(Exception):  # a mentat whose page is broken goes back too
