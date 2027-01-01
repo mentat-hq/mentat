@@ -75,6 +75,8 @@ def _words(r: dict) -> dict:
 def coming(version: str) -> dict:
     """As `news`, of a newer release that isn't installed. older: only those that are newer than this mentat too. It asks GitHub, so
     only when the person wants to see it. RuntimeError says in one sentence why not."""
+    if not release.installed():
+        raise RuntimeError("Only a mentat that came from a release can show what's new in a newer one.")
     if not _may():
         raise RuntimeError("The check for updates is off, so mentat doesn't ask GitHub. To turn it on: Settings, App.")
     try:

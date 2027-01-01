@@ -1269,6 +1269,8 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     with part("The firewall rule that an older mentat gave Ollama", f"delete {ollama.RULE} and {ollama.RULE_UNIT}, those that are there"):
         if ollama.RULE_UNIT.exists() and not r.dry_run and not args.settings and (line := settings.left_offline()):
             print(f"  {line}")
+        if settings.was_offline() and ollama.RULE_UNIT.exists() and not r.dry_run and not args.settings:
+            raise RuntimeError("it is the only sign that mentat offline was on, and your settings can't be saved")
         ollama.remove_rule(r)
     if not r.dry_run:
         with part("The engine", f"delete {engine.DIR}"):  # stopped before the models go: one that is answering would stay

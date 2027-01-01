@@ -335,6 +335,20 @@ def test_what_mentat_can_do_without_is_tried_and_reported_once(host, mentat, mon
     assert not host.engine.work and len(mentat.calls()) == tries == 2
 
 
+def test_a_model_without_its_vision_file_starts_and_a_long_reason_keeps_the_folder(host, mentat, monkeypatch):  # noqa: F811
+    monkeypatch.delenv("MENTAT_LLAMACPP_API")
+    monkeypatch.setattr(cli, "ensure_defaults", lambda r, check_only, emit: emit({"missing": ["gemma4:12b"], "ask": []}) or 0)
+    monkeypatch.setattr(cli, "can_wait", lambda missing: (False, False))
+    began = []
+    monkeypatch.setattr(host, "start", lambda: began.append(1))
+    monkeypatch.setattr(webengine.llm, "local_models", lambda: ["gemma4:12b"])
+    mentat("  [warn] gemma4:12b works, but " + "x" * 300 + " Copy the folder /a/b from a computer that has it\n", 1)
+    host.engine.look_after()
+    got = ended(host, "models")
+    assert got["level"] == "warn" and got["text"].startswith("gemma4:12b works") and got["text"].endswith("/a/b from a computer that has it")
+    until(lambda: began)
+
+
 def test_the_statistics_get_what_only_this_side_knows(host, monkeypatch, tmp_path):  # noqa: F811
     smi = tmp_path / "home" / "nvidia-smi"
     smi.write_text("#!/bin/sh\necho 'RTX 4080, 9000, 16376, 37'\necho 'Other, 1, 2, 3'\n")

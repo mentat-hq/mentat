@@ -125,8 +125,9 @@ def remove(r: Runner) -> list[str]:
     if _there([ollama.RULE, ollama.RULE_UNIT]):
         if not r.dry_run and (line := settings.left_offline()):  # the rule is its only sign
             print(f"  {line}")
-        ollama.remove_rule(r)
-        r.run([*su, "rm", "-f", "--", str(ollama.RULE_UNIT)])
+        if r.dry_run or not settings.was_offline():  # else the settings can't be saved, and the rule has to stay as the sign
+            ollama.remove_rule(r)
+            r.run([*su, "rm", "-f", "--", str(ollama.RULE_UNIT)])
     for p in _there(SYSTEM):
         r.run([*su, "rm", "-rf", "--one-file-system", "--", str(p)])
     r.run([*su, "systemctl", "daemon-reload"], check=False)

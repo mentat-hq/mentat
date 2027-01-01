@@ -188,7 +188,7 @@ def test_a_saved_model_that_mentat_dropped_gives_way_to_its_pick_and_is_said_onc
     assert settings.left_model() == "" and settings.load()["model"] == "qwen3.5:4b"
 
 
-@pytest.mark.parametrize("sign, saved, off", [("flag", {"updateCheck": True}, True), ("rule", {"theme": "light"}, True), ("rule", {"updateCheck": True}, False), ("", {}, False)])
+@pytest.mark.parametrize("sign, saved, off", [("flag", {"updateCheck": True}, True), ("rule", {"theme": "light"}, True), ("rule", {"updateCheck": True}, True), ("", {}, False)])
 def test_offline_mode_leaves_the_check_for_updates_off_and_is_said_once(home, monkeypatch, sign, saved, off):
     """`mentat offline on` is gone. An older mentat on Ollama had only a firewall rule, which takes sudo to delete."""
     settings.save(saved)

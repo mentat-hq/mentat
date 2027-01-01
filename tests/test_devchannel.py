@@ -1,7 +1,6 @@
 """Dev channel (`mentat try`): the list of pull requests, and one of them in a page of its own."""
 
 import contextlib
-import json
 from types import SimpleNamespace
 
 import pytest

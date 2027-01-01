@@ -501,6 +501,17 @@ def test_uninstall_takes_the_old_firewall_rule_along(home, monkeypatch, tmp_path
     assert cli.settings.load()["updateCheck"] is bool(words)
 
 
+def test_the_old_rule_stays_while_the_settings_cannot_be_saved(home, monkeypatch, tmp_path, capsys):
+    monkeypatch.delenv("MENTAT_SETTINGS")
+    monkeypatch.setattr(cli.ollama, "installed", lambda: False)
+    monkeypatch.setattr(cli.ollama, "remove_rule", lambda r: pytest.fail("the only sign of it"))
+    monkeypatch.setattr(cli.settings, "folder", lambda: tmp_path / "settings")
+    monkeypatch.setattr(cli.ollama, "RULE_UNIT", tmp_path / "unit")
+    (tmp_path / "unit").write_text("")
+    monkeypatch.setattr(cli.settings, "save", lambda changes: (_ for _ in ()).throw(OSError("read-only")))
+    assert cli.main(["uninstall", "--yes"]) == 1 and "can't be saved" in capsys.readouterr().out
+
+
 def test_uninstall_takes_mentats_ollama_settings_along(home, monkeypatch, tmp_path, capsys):
     dropin, gone = tmp_path / "mentat.conf", []
     dropin.write_text("")
