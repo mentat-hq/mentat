@@ -381,8 +381,39 @@ class Formula:
 
     def _calendar(self, part: str, n: Node) -> str:
         """On the file's own clock."""
-        x = self.go(n)
+        x = self.go(n, n.type == ZONED)
         return f"CAST({part}({clock(x, self.zone) if n.type == ZONED else x}) AS DOUBLE)"
+
+    def _start(self, parts: tuple[Node, ...], zoned: bool) -> str:
+        """The first moment of the hour, day, week ... that a time lies in, on the file's own clock."""
+        n, unit = parts[0], parts[1].value
+        x = self.go(n, n.type == ZONED)
+        here = clock(x, self.zone) if n.type == ZONED else x
+        if unit in formula.UNITS[:3]:  # taking off what is past the hour keeps the two hours apart that a clock shows twice
+            return f"TRY({x} - ({here} - date_trunc('{unit}', {here})))" if n.type == ZONED else f"date_trunc('{unit}', {x})"
+        first = f"date_trunc('week', {here} + INTERVAL 1 DAY) - INTERVAL 1 DAY" if unit == "sunday" else f"date_trunc('{unit}', {here})"
+        return self._back(f"TRY(CAST({first} AS TIMESTAMP))", n, zoned)
+
+    def _later(self, parts: tuple[Node, ...], zoned: bool) -> str:
+        """Hours count as they pass. Days and longer go by the calendar and keep the time of day, and a month that is too short gives its last day."""
+        n, many, unit = parts[0], self.go(parts[1]), parts[2].value
+        x = self.go(n, n.type == ZONED)
+        if unit in formula.UNITS[:3]:
+            return f"TRY({x} + to_microseconds(CAST(round({many} * {3_600_000_000 // {'hour': 1, 'minute': 60, 'second': 3600}[unit]}) AS BIGINT)))"
+        here = clock(x, self.zone) if n.type == ZONED else x
+        if unit in ("day", "week") and n.type[1] != "any":
+            by = f"to_microseconds(CAST(round({many} * {86_400_000_000 * (7 if unit == 'week' else 1)}) AS BIGINT))"
+        elif unit in ("day", "week"):
+            by = f"to_days(CAST(trunc({many}) * {7 if unit == 'week' else 1} AS INTEGER))"
+        else:
+            by = f"to_months(CAST(trunc({many}) * {dict(month=1, quarter=3, year=12)[unit]} AS INTEGER))"
+        return self._back(f"TRY(CAST({here} + {by} AS TIMESTAMP))", n, zoned)
+
+    def _back(self, x: str, n: Node, zoned: bool) -> str:
+        """A time of the file's own clock as the kind that it was."""
+        if n.type[1] == "any" and not zoned:
+            return f"CAST({x} AS DATE)"
+        return clock(x, self.zone) if zoned or n.type == ZONED else x
 
     def _if(self, parts: tuple[Node, ...], zoned: bool) -> str:
         test, a, b = parts

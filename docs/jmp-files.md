@@ -92,6 +92,9 @@ buttons start other scripts or analyses of their own, one file per button. Plain
 - **Joined tables:** a script rarely says which of two joined tables has a column. mentat looks at what the script did to them, in the header of the data files (beside the
   new file, else beside the script) and in the query's SELECT list. It asks only where that doesn't settle it: both have the column, or a file isn't there or a query says `SELECT *`.
 - **Two times:** JMP's difference is in seconds. Say with `kinds` that both columns are times, and the formula becomes `days(...) * 86400`.
+- **`Date Increment`** becomes `start` and `later`, with weeks from Sunday: JMP's guide says so for `Day Of Week`, and its forum's examples fit it. `left_out` tells it. Not translated: `"fractional"`, a count
+  that isn't a whole number in the script, and `"actual"` by months, quarters or years, because what JMP makes of January 31 isn't known.
+  `:made + In Days( 1 )` becomes `later` once the script shows that the column is a time, or `kinds` says so. Hours count as they pass, also where the clocks change.
 - **An input inside a text,** `LIKE '%lot%'`, becomes `CONCAT('%', {lot}, '%')`, so it is still bound and never a part of the query's text.
   Only a text or a plain day: a number can get other digits in the database, so that is asked.
 - **Snowflake:** the schema of the connection goes in front of each table's name in the query, because a mentat file has no place for it. Where that

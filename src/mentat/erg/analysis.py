@@ -20,7 +20,7 @@ from . import address, formula, readonly, spec
 from .columns import Column
 from .formula import MARK, NUMBER, TEXT, TRUTH, Type, near
 
-FORMAT, MOST_BYTES = 5, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
+FORMAT, MOST_BYTES = 6, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
 STATS = ("count", "sum", "mean", "median", "min", "max", "sd")
 CHARTS_A_PAGE, PAGES, LISTED = 6, 6, 2000
 FILTERS = {"pick": ("category", "number"), "search": ("category",), "range": ("number",), "dates": ("time",)}  # and the kinds of column that each takes
@@ -654,13 +654,16 @@ class Walk:
 
 def format_of(f: dict) -> int:
     """The lowest format that has all that is in this file, so that an older mentat still opens what it can."""
+    steps = [s for t in f["tables"].values() for s in t.get("steps", [])]
+    words = max((formula.since(s["as"]) for s in steps if s["step"] == "add"), default=1)
+    if words > 5:
+        return words
     if any({"fixed", "phase"} & c["chart"].keys() for c in f["charts"].values()):
         return 5
     if any(i["type"] == "list" for i in f.get("inputs", [])):
         return 4
-    for s in (s for t in f["tables"].values() for s in t.get("steps", [])):
-        if s["step"] == "group" and any(how[0] == "count" and len(how) == 2 for how in s["columns"].values()) or s["step"] == "add" and formula.uses(s["as"], formula.NEW):
-            return 3
+    if words > 2 or any(how[0] == "count" and len(how) == 2 for s in steps if s["step"] == "group" for how in s["columns"].values()):
+        return 3
     return 2 if any(c["chart"].get("chart") == "control" for c in f["charts"].values()) else 1
 
 

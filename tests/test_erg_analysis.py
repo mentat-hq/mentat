@@ -294,9 +294,9 @@ def refused(f):
 
 
 def test_the_formats_take_the_charts_of_spec():
-    """A change here changes which files are right, so it raises FORMAT and goes into format_of(), once a release has the format. Format 2: control, with `within`. Format 3: power, exp and find in a formula, and the count of a column. Format 4: an input that is a list. Format 5: control limits that someone typed in, and phases."""
-    assert analysis.FORMAT == 5 and analysis.format_of({"inputs": [{"type": "list"}], "tables": {}, "charts": {}}) == 4 and [analysis.format_of({"charts": {}, "tables": {"a": {"steps": [s]}}}) for s in (
-        {"step": "add", "as": "power([a], 4)"}, {"step": "group", "columns": {"n": ["count", "a"]}}, {"step": "group", "columns": {"n": ["count"]}}, {"step": "add", "as": "'power'"})] == [3, 3, 1, 1]
+    """A change here changes which files are right, so it raises FORMAT and goes into format_of(), once a release has the format. Format 2: control, with `within`. Format 3: power, exp and find in a formula, and the count of a column. Format 4: an input that is a list. Format 5: control limits that someone typed in, and phases. Format 6: start and later in a formula."""
+    assert analysis.FORMAT == 6 and analysis.format_of({"inputs": [{"type": "list"}], "tables": {}, "charts": {}}) == 4 and [analysis.format_of({"charts": {}, "tables": {"a": {"steps": [s]}}}) for s in (
+        {"step": "add", "as": "power([a], 4)"}, {"step": "group", "columns": {"n": ["count", "a"]}}, {"step": "group", "columns": {"n": ["count"]}}, {"step": "add", "as": "'power'"}, {"step": "add", "as": "power(year(start([t], 'week')), 2)"}, {"step": "add", "as": "later([t], 1, 'day')"})] == [3, 3, 1, 1, 6, 6]
     assert spec.NEEDS == {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "control": ("x", "y")}
     assert {k: set(v) for k, v in spec.MAY.items()} == {"why": {"y", "dates"}, "compare": {"x", "per", "unit"}, "scatter": {"group"}, "histogram": {"group"}, "bar": {"y", "stat", "group", "per"}, "line": {"group", "stat", "per"}, "control": {"group", "per", "within", "fixed", "phase"}}
     assert spec.OPS == ("=", "!=", "<", "<=", ">", ">=", "in") and spec.WORDS["stat"] == ("mean", "median", "min", "max", "sum", "count") and spec.WORDS["per"] == ("hour", "day", "week", "month")
@@ -339,7 +339,9 @@ def test_a_formula_is_read(formula_, tree):
     ("match([t], 'a', 1)", "holds for the rest"), ("part([t], 1)", "how many characters"), ("if([a] > 1, {day}, if([a] > 2, [bare], [in_zone]))", "zone"), ("1e999", "too large"), ("abs", "each with ("), ("ａ", "can't hold"), ("(" * 5000 + "1", "nested too deep"),
     ("-" * 5000 + "1", "nested too deep"), ("not " * 4000 + "[a] = 1", "nested too deep"), ("1" + "+1" * 5000, "nested too deep"), ("1" * 30_000, "too long"), ("{day}[a]", "too many"), ("[A]", "no column A"),
     ("word([t], 1)", "which word"), ("word([t], 1, [t])", "in quotes"), ("year([t])", "takes a time"), ("month([bare], 1)", "takes one time"), ("upper([bare])", "is a time"), ("length()", "can't hold ')'"), ("upper([t], 1)", "takes one value"),
-    ("power([a])", "its power"), ("power([t], 2)", "needs a number"), ("exp([t])", "needs a number"), ("find([t])", "what to look for"), ("find([bare], 'x')", "is a time")])
+    ("power([a])", "its power"), ("power([t], 2)", "needs a number"), ("exp([t])", "needs a number"), ("find([t])", "what to look for"), ("find([bare], 'x')", "is a time"),
+    ("start([bare])", "a time and a unit"), ("start([t], 'week')", "takes a time first"), ("start([bare], 'weeks')", "one of second, minute, hour, day, week, month, quarter, year, sunday"), ("start([bare], [t])", "in quotes"),
+    ("start({day}, 'hour')", "one of day, week"), ("later([bare], 1, 'sunday')", "one of second"), ("later([bare], 'a', 'day')", "needs a number"), ("later([bare], 1)", "how many and a unit"), ("start([bare], 'day') + 1", "is a time")])
 def test_a_formula_is_refused_with_a_reason(formula_, says):
     with pytest.raises(formula.FormulaError) as e:
         formula.parse(formula_, COLS, INPUTS)

@@ -25,7 +25,7 @@ NUM, CAT = {"kind": "number"}, {"kind": "category"}
 
 def one(expect, *steps, charts=None, **more):
     """A file with one table, a, from a.csv."""
-    return {"mentat": 3, "id": "a1b2c3d4e5", "version": 1, "name": "Test", "tables": {"a": {"from": {"file": "a.csv"}, "expect": expect, "steps": [{"id": f"s{i}", **s} for i, s in enumerate(steps, 1)]}},
+    return {"mentat": 6, "id": "a1b2c3d4e5", "version": 1, "name": "Test", "tables": {"a": {"from": {"file": "a.csv"}, "expect": expect, "steps": [{"id": f"s{i}", **s} for i, s in enumerate(steps, 1)]}},
             "charts": charts or {}, **more}
 
 
@@ -113,7 +113,23 @@ SAID = [
     ("[n] * 1e60 * 1e60 * 1e60 * 1e60 * 1e60 * 1e60", [None, 0, None]), ("[n] - [none]", [None] * 3), ("-abs([n])", [-2.5, 0, -4]),
     ("power([n], 4)", [39.0625, 0, 256]), ("power([n], 0.5)", [2.5 ** 0.5, 0, None]), ("power([n], -1)", [0.4, None, -0.25]), ("power([none], 2)", [None] * 3), ("if(power([n], 0.5) > 1, 1, 0)", [1, 0, 0]),
     ("exp([n])", [12.182493960703473, 1, 0.01831563888873418]), ("exp([big])", [None, 7.38905609893065, 20.085536923187668]), ("exp([none])", [None] * 3),
-    ("find([t], 'c')", [4, 0, 0]), ("find([t], 'C')", [0] * 3), ("find([id], [t])", [0, None, 0]), ("if(find([t], 'y') = 0, 1, 2)", [1, 1, 2]), ("find([w], 0)", [1, 1, 2]), ("find('a.b%', '%')", [4] * 3)]
+    ("find([t], 'c')", [4, 0, 0]), ("find([t], 'C')", [0] * 3), ("find([id], [t])", [0, None, 0]), ("if(find([t], 'y') = 0, 1, 2)", [1, 1, 2]), ("find([w], 0)", [1, 1, 2]), ("find('a.b%', '%')", [4] * 3),
+    # March 8 is a Sunday, and its clock goes from 2 to 3: 1:30 is half an hour before that and 3:30 half an hour after
+    ("days([at], start([at], 'sunday'))", [1.5 / 24, 2.5 / 24, None]), ("days([at], start([at], 'week'))", [6 + 1.5 / 24, 6 + 2.5 / 24, None]), ("days([off], start([off], 'day'))", [1.5 / 24, 2.5 / 24, None]),
+    ("days([off], start([off], 'hour')) * 24", [0.5, 0.5, None]), ("month(start([at], 'quarter')) * 100 + day(start([at], 'quarter'))", [101, 101, None]), ("days(start([at], 'year'), start({day}, 'year'))", [0, 0, None]),
+    ("days(later([at], 1, 'hour'), [at]) * 24", [1, 1, None]), ("hour(later([at], 1, 'hour'))", [3, 4, None]), ("hour(later([at], -1, 'day'))", [1, 3, None]), ("days(later([at], 0.5, 'day'), [at]) * 24", [11, 12, None]),
+    ("day(later([at], -1, 'week'))", [1, 1, None]), ("day(later({day}, 23, 'day')) * 100 + day(later(later({day}, 23, 'day'), -1, 'month'))", [3128] * 3), ("month(later([at], 1, 'quarter'))", [6, 6, None]),
+    ("hour(if([id] > 1, {day}, [at]))", [1, 0, 0]), ("days(start(if([id] > 1, {day}, [at]), 'day'), {day})", [0, 0, 0]), ("days(later(if([id] > 1, {day}, [at]), 1, 'hour'), {day}) * 24", [2.5, 1, 1]),
+    ("year(later([at], [big], 'year'))", [None, 2028, None]), ("day(later([at], [none], 'day'))", [None] * 3), ("[at] >= start({day}, 'sunday')", [1, 1, None]), ("later([at], 1, 'day') < later({day}, 1, 'day')", [0, 0, None])]
+
+
+def test_an_hour_that_the_clock_shows_twice_has_two_starts(place):
+    """November 1 in New York: 1:30 comes at 5:30 and at 6:30 in UTC."""
+    f = one({"at": {"kind": "time", "zone": "offset"}}, {"step": "add", "column": "h", "as": "start([at], 'hour')"}, {"step": "group", "by": ["h"], "columns": {"n": ["count"]}}, zone="America/New_York")
+    out = place(f, a="at\n2026-11-01T05:30:00Z\n2026-11-01T06:30:00Z\n2026-11-01T06:45:00Z\n")
+    assert not out.wrong
+    t = out.tables["a"]
+    assert sorted(r["n"] for r in duck.query(f"SELECT * FROM {t.rows_sql}", t.files)[0]) == [1, 2]
 
 
 def test_formulas_give_the_right_values(place):
