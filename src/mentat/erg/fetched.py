@@ -171,7 +171,7 @@ def when(read: float) -> str:
 def _snowflake(run, address: Address, login: snowflake.Login, sql: str, given: dict, tmp: Path, to: Path, ask: Callable) -> dict:
     read, t = time.time(), _ask(run, address, login, sql, given, to)
     run.ways.signed(address, login)
-    return _looked(run, t, read, f"The role that read {address.name}", [], tmp, to, ask)
+    return _looked(run, t, read, f"The role that read {address.name}", _wide(t), tmp, to, ask)
 
 
 def _ask(run, address: Address, login: snowflake.Login, sql: str, given: dict, to: Path) -> snowflake.Table:
@@ -185,6 +185,13 @@ def _ask(run, address: Address, login: snowflake.Login, sql: str, given: dict, t
     def hello(account: str) -> None:
         run.ways.connected(address, login, account)
     return snowflake.read(address, login, sql, to, inputs=given, page=run.ways.page and page, timeout=data.TIMEOUT, stopped=_ticks(run, far), say=far.came, hello=hello)
+
+
+def _wide(t: sqlserver.Table) -> list[str]:
+    """Snowflake plans a query for longer the more columns it has: 1,000 took 4 s, 5,000 about 85 s. 10,000 units of 5,000 parameters came in 155 s as columns, in 51 s as long rows."""
+    if len(t.columns) <= 1000 or t.spent["snowflake"] < 30:
+        return []
+    return [f"{len(t.columns):,} columns took {t.spent['snowflake']:.0f} s in Snowflake. In mentat's test, long rows with a `split` step took a third of the time"]
 
 
 def _sqlserver(run, address: Address, login: sqlfetch.Login, sql: str, given: dict, tmp: Path, to: Path, ask: Callable) -> dict:

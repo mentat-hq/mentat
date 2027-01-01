@@ -139,6 +139,9 @@ running anything, and says when the last good one was.
   or `SNOWSQL_PRIVATE_KEY_PASSPHRASE`, as for SnowSQL. A variable counts before the store, and the first one before the second. mentat doesn't keep what comes from a variable, and starts Qwen's commands without it.
   Let the scheduler fill it in from its own secrets, or from a file that only the job's user can read. In the command itself or the crontab others could see it.
 - **How far it is:** "Snowflake is working · 12 s", then "6,200,000 of 15,000,000 rows · 41%". Snowflake says the total once the query is done.
+- **Keep a long table long.** With one row per unit and parameter, fetch those rows and turn only the parameters that a chart needs into columns, with a `split` step (at most 500).
+  Snowflake plans a query for longer the more columns it has: 1,000 took 4 s, 2,000 12 s, 5,000 about 85 s, before the first row was worked out. 10,000 units with 5,000 parameters took 155 s as
+  5,000 columns and 51 s as 49 million long rows, and DuckDB then made 100 columns of them in 0.3 s (one run each, Dec 31 2026). After a query of over 1,000 columns that took Snowflake 30 s or more, `mentat run` says so.
 - 15 million rows of 3 columns to a trend and a box plot: 13 s against the stand-in server, at most 250 MB in the reader and 620 MB in DuckDB (`tests/snowflake_check.py`).
 
 ## Rows from SQL Server

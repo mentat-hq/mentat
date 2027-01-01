@@ -6,6 +6,7 @@ import json
 import os
 import statistics
 import sys
+import types
 
 import pytest
 
@@ -406,3 +407,14 @@ def test_two_lists_with_the_same_values_split_otherwise_are_two_queries(server, 
     f["tables"]["r"]["from"]["sql"].append("AND (tool IN ({tools}) OR tool NOT IN ({others}))")
     one, two = go(f, {"tools": "A,B", "others": "C"}), go(f, {"tools": "A", "others": "B,C"})
     assert not one.wrong and not two.wrong and len(server.asked) == 2
+
+
+@pytest.mark.parametrize("columns, seconds, said", [(1001, 30, True), (5000, 111.8, True), (1000, 300, False), (5000, 29.9, False)])
+def test_a_slow_query_of_very_many_columns_gets_a_hint(monkeypatch, tmp_path, columns, seconds, said):
+    table = Table(tmp_path / "t", {f"P{i}": "FLOAT" for i in range(columns)}, 5, "FAB", False, "QC", {"snowflake": seconds})
+    monkeypatch.setattr(snowflake, "install", lambda say: None)
+    monkeypatch.setattr(snowflake, "read", lambda *a, **k: table)
+    monkeypatch.setattr(data, "_parquet", lambda *a, **k: {"notes": ["last"]})
+    run = types.SimpleNamespace(say=print, ways=fetched.Ways(), stopped=lambda: False)
+    *notes, last = fetched._snowflake(run, Address("snowflake", "acme", "fab"), snowflake.Login("QC"), "", {}, tmp_path, tmp_path / "t", None)["notes"]
+    assert last == "last" and notes == [f"{columns:,} columns took {seconds:.0f} s in Snowflake. In mentat's test, long rows with a `split` step took a third of the time"] * said
