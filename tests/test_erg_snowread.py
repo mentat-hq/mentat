@@ -159,7 +159,7 @@ def test_rows_arrive_with_their_types_and_the_inputs_go_beside_the_query(ask):
                 plan={"columns": [["LOT", 2], ["N", 0, 9, 0], ["BIG", 0, 38, 0], ["Y", 0, 6, 2], ["AT", 7]], "grants": {}})
     assert table.columns == {"LOT": "VARCHAR", "N": "NUMBER(9,0)", "BIG": "NUMBER(38,0)", "Y": "NUMBER(6,2)", "AT": "TIMESTAMP_TZ"}
     assert (table.rows, table.database, table.account, table.writes, seen) == (9, "FAB", "QC", False, [(0, None), (0, 9), (6, 9), (9, 9)])
-    assert set(table.spent) == {"snowflake", "waiting", "unpacking", "writing", "megabytes"} and all(v >= 0 for v in table.spent.values())
+    assert set(table.spent) == {"snowflake", "rights", "waiting", "unpacking", "writing", "megabytes"} and all(v >= 0 for v in table.spent.values())
     head, *rows = table.file.read_text().splitlines()
     assert rows == ["6", "3"] and json.loads(head) == [[["LOT", ["string"]], ["N", ["int64"]], ["BIG", ["decimal128", 38, 0]], ["Y", ["decimal128", 6, 2]], ["AT", ["timestamp", "us", "UTC"]]], "zstd"]
     assert ask.lines("describe") == ["SELECT * FROM lots WHERE lot IN (?, ?) AND y > ? AND made > ?"] and ask.lines("values") == [["L1", "L2", ["FIXED", "0.5"], ["DATE", "2026-02-01"]]]
@@ -398,7 +398,7 @@ def test_a_stop_while_the_rights_are_looked_up_gives_no_rows_and_keeps_the_sign_
     ask()
     with pytest.raises(ReadError, match="stopped"):
         ask(plan={"grants": {}, "looking": 1, "slow": 30}, stopped=soon(0.5))
-    assert ask.lines("aborted") and ask.lines("did") == ["run", "rights"]
+    assert ask.lines("aborted") and ask.lines("did") in (["run", "rights"], ["run", "rights", "rights"])
     assert ask().rows == 9 and not ask.lines("connect")
 
 

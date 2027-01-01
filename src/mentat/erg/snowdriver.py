@@ -254,6 +254,8 @@ def answer(q: dict, where: dict, file) -> None:
         raise
     except Exception:  # not every role may see its rights
         could = True
+    spent["rights"] = clock() - began
+    go_on()
     while Now.connection.is_still_running(Now.connection.get_query_status_throw_if_error(Now.query)):  # the driver's own waiting looks again only after up to 5 s
         time.sleep(wait)
         wait = min(max(wait, (clock() - began) / 10), 1)  # at most a tenth late
