@@ -1261,10 +1261,26 @@ class Reader:
         return tab
     _call_executesql = _call_opendatabase
 
+    def _call_newsqlquery(self, node: Node, parts: list[Node]) -> object:
+        """JMP's own query window. Only with its SQL as a text: one that is put together from Select( ) and From( ) has none to read."""
+        given = {p.key: p.parts for p in parts if p.kind == "call" and len(p.parts) == 1}
+        if "customsql" not in given or "connection" not in given:
+            raise No("its query is made of JMP's own parts, not of SQL")
+        if len(given) != len(parts) or not given.keys() <= {"connection", "customsql", "queryname", "version", "preservesqlformatting"}:
+            raise No("it has an option that mentat doesn't know")
+        return self._call_opendatabase(node, [*given["connection"], *given["customsql"], *given.get("queryname", [])])
+
+    def _table_runforeground(self, tab: Tab, node: Node, parts: list[Node]) -> None:
+        """<< Run Foreground on a New SQL Query, which counts as its table from the start."""
+        if parts:
+            raise self.unknown("runforeground")
+    _table_run = _table_runbackground = _table_runforeground
+
     def _place(self, tab: Tab, place: object, title: str) -> None:
         """Which database it is. Who signs in is told apart from that."""
         parts = place if isinstance(place, Text) else [place]
         said = "".join(p.replace("\0", "") if isinstance(p, str) else f"\0{i}\0" for i, p in enumerate(parts))
+        said = re.sub(r"(?i)^\s*odbc:", "", said)  # so New SQL Query writes it
         pairs = {k: v for k, v in address._pairs(said).items() if v and "[removed]" not in v}
         first = lambda *names: next((pairs[n] for n in names if n in pairs), "")
         plain = lambda v: re.sub(r"\0(\d+)\0", lambda m: f"({getattr(parts[int(m[1])], 'ask', 'not known')})", v)
