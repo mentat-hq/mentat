@@ -10,7 +10,8 @@
  },
  "mute": [
   "table_open",
-  "table_rows"
+  "table_rows",
+  "table_bars"
  ],
  "sizes": [
   "1440x900"
@@ -21,10 +22,10 @@
  },
  "steps": [
   {
-   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__in = () => q(\".dt-in\");\n // the rows in view as {number: [cells]}, each row's own first column in front\n window.__rows = () => { const b = __in().getBoundingClientRect(), top = q(\".dt-head\").getBoundingClientRect().bottom, out = {}; for (const r of all(\".dt-l\")) { const a = r.getBoundingClientRect(); if (a.bottom > top + 1 && a.top < b.bottom - 1) out[r.querySelector(\".dt-no\").textContent] = [...r.querySelectorAll(\".dt-c\")].map((c) => c.textContent); } return out; };\n window.__full = () => { const r = Object.values(__rows()); return r.length > 3 && r.every((x) => x[0]); };\n // each cell stands under its column's name\n window.__under = () => { const at = Object.fromEntries(all(\".dt-h\").map((h) => [h.getAttribute(\"aria-colindex\"), h.getBoundingClientRect()])); return all(\".dt-c\").every((c) => { const a = c.getBoundingClientRect(), b = at[c.getAttribute(\"aria-colindex\")]; return b && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.width - b.width) < 0.6; }); };\n window.__press = (key, more = {}) => __in().dispatchEvent(new KeyboardEvent(\"keydown\", { key, bubbles: true, cancelable: true, ...more }));\n window.__seat = () => all(\".dt-h, .dt-foot, .fv-path > *\").filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width].map(Math.round).join(); }).join(\" \");\n})()"
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__in = () => q(\".dt-in\");\n // the rows in view as {number: [cells]}, each row's own first column in front\n window.__rows = () => { const b = __in().getBoundingClientRect(), top = q(\".dt-head\").getBoundingClientRect().bottom, out = {}; for (const r of all(\".dt-l\")) { const a = r.getBoundingClientRect(); if (a.bottom > top + 1 && a.top < b.bottom - 1) out[r.querySelector(\".dt-no\").textContent] = [...r.querySelectorAll(\".dt-c\")].map((c) => c.textContent); } return out; };\n window.__full = () => { const r = Object.values(__rows()); return r.length > 3 && r.every((x) => x[0]); };\n // each cell stands under its column's name\n window.__under = () => { const at = Object.fromEntries(all(\".dt-h\").map((h) => [h.getAttribute(\"aria-colindex\"), h.getBoundingClientRect()])); return all(\".dt-c\").every((c) => { const a = c.getBoundingClientRect(), b = at[c.getAttribute(\"aria-colindex\")]; return b && Math.abs(a.left - b.left) < 0.6 && Math.abs(a.width - b.width) < 0.6; }); };\n window.__press = (key, more = {}) => __in().dispatchEvent(new KeyboardEvent(\"keydown\", { key, bubbles: true, cancelable: true, ...more }));\n // the bars of every column in view are counted\n window.__bars = () => all(\".dt-h\").length > 1 && !q(\".dt-bars .wait\");\n window.__seat = () => all(\".dt-h, .dt-foot, .fv-path > *\").filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width].map(Math.round).join(); }).join(\" \");\n})()"
   },
   {
-   "js": "(() => {\n // 15 million rows, 5,000 columns. Each cell says where it is from.\n const columns = Array.from({ length: 5000 }, (_, i) => ({ name: \"meas_\" + (i + 1), kind: \"words\", low: \"\", high: \"\", different: 15e6, empty: 0, listed: false }));\n window.__asked = [];\n const say = (m) => setTimeout(() => window.postMessage(m, \"*\"), 30);\n window.__play = setInterval(() => { for (const m of __sent.splice(0)) { if (m.type === \"table_open\") say({ type: \"table_shown\", id: m.id, ...(m.was ? { same: true } : { stamp: \"s\", rows: 15e6, notes: [], columns }) }); if (m.type === \"table_rows\") { __asked.push(m); say({ type: \"table_part\", id: m.id, void: [], rows: Array.from({ length: m.to - m.from }, (_, i) => m.columns.map((c) => (m.from + i + 1) + \".\" + (c + 1))) }); } } }, 10);\n // every cell in view is the one that its row number and its column say\n window.__right = () => { const r = Object.entries(__rows()), c = [...document.querySelectorAll(\".dt-l:first-child .dt-c\")].map((e) => Number(e.getAttribute(\"aria-colindex\")) - 1); return r.length > 9 && r.every(([n, cells]) => cells.every((x, i) => x === n.replaceAll(\",\", \"\") + \".\" + c[i])); };\n window.__first = () => Number(Object.keys(__rows())[0].replaceAll(\",\", \"\"));\n})()"
+   "js": "(() => {\n // 15 million rows, 5,000 columns. Each cell says where it is from.\n const columns = Array.from({ length: 5000 }, (_, i) => ({ name: \"meas_\" + (i + 1), kind: \"words\", low: \"\", high: \"\", different: 15e6, empty: 0, listed: false }));\n window.__asked = [];\n const say = (m) => setTimeout(() => window.postMessage(m, \"*\"), 30);\n window.__play = setInterval(() => { for (const m of __sent.splice(0)) { if (m.type === \"table_open\") say({ type: \"table_shown\", id: m.id, ...(m.was ? { same: true } : { stamp: \"s\", rows: 15e6, notes: [], columns }) }); if (m.type === \"table_bars\") say({ type: \"table_counts\", id: m.id, bars: m.columns.map((c) => [c, { counts: [3, c, 1], values: [\"a\", \"b\", \"c\"] }]) }); if (m.type === \"table_rows\") { __asked.push(m); say({ type: \"table_part\", id: m.id, void: [], rows: Array.from({ length: m.to - m.from }, (_, i) => m.columns.map((c) => (m.from + i + 1) + \".\" + (c + 1))) }); } } }, 10);\n // every cell in view is the one that its row number and its column say\n window.__right = () => { const r = Object.entries(__rows()), c = [...document.querySelectorAll(\".dt-l:first-child .dt-c\")].map((e) => Number(e.getAttribute(\"aria-colindex\")) - 1); return r.length > 9 && r.every(([n, cells]) => cells.every((x, i) => x === n.replaceAll(\",\", \"\") + \".\" + c[i])); };\n window.__first = () => Number(Object.keys(__rows())[0].replaceAll(\",\", \"\"));\n})()"
   },
   {
    "wait": "document.querySelector('#modelBadge')?.textContent.includes('fake:1b')"
@@ -133,7 +134,7 @@
    "js": "__press('Home', { ctrlKey: true })"
   },
   {
-   "wait": "!!(__first() === 1 && __right())",
+   "wait": "!!(__bars() && __first() === 1 && __right())",
    "timeout": 20000
   },
   {

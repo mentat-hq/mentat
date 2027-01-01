@@ -81,6 +81,7 @@ def test_a_message_reaches_the_agent_with_only_the_fields_it_may_have(host):
     cells = {"type": "table_rows", "id": "p-3", "path": "t.csv", "was": "1 2", "from": 0, "to": 500, "columns": [0]}
     assert passed(host, {**cells, "x": 1}) == [cells] and passed(host, {**cells, "id": 1}) == []
     assert passed(host, {**cells, "type": "table_open"}) == [{"type": "table_open", "id": "p-3", "path": "t.csv", "was": "1 2"}]
+    assert passed(host, {**cells, "type": "table_bars"}) == [{"type": "table_bars", "id": "p-3", "path": "t.csv", "was": "1 2", "columns": [0]}]
     rule = {"type": "revoke_rule", "scope": "chat", "kind": "prefix", "rule": "docker restart", "host": "loki"}
     assert passed(host, {**rule, "all": True}) == [rule]
 
