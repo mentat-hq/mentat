@@ -4088,7 +4088,7 @@
     if (its3.control) return { names: [], more: picked(its3) < 0 ? about(its3.control) : [] };
     const plain2 = its3.histogram ?? its3.bars ?? its3.scatter;
     if (plain2) {
-      const out2 = "beyond" in plain2 ? plain2.beyond : 0, g = its3.scatter, names5 = g?.group ? g.names : [], tone = tones(names5.slice(0, 4), /* @__PURE__ */ new Set(), its3.whole), color2 = names5.slice(0, 4).map((n2) => [n2, tone.get(n2) ?? "g0"]), grey = [...names5.slice(4), ...g?.left_out ? [some(g.left_out, "more group")] : []];
+      const out2 = "beyond" in plain2 ? plain2.beyond : 0, g = its3.scatter, names5 = g?.group ? g.names : [], color2 = [...tones(names5.slice(0, 4), /* @__PURE__ */ new Set(), its3.whole)], grey = [...names5.slice(4), ...g?.left_out ? [some(g.left_out, "more group")] : []];
       return {
         names: [...color2, ...grey.length ? [[grey.join(", "), "g0"]] : []],
         more: [...plain2.left_out && !g ? [its3.bars ? `${some(plain2.left_out, "bar")} in the middle not drawn` : `${some(plain2.left_out, "more group")} not drawn`] : [], ...out2 ? [`${some(out2, "reading")} beyond the axis`] : [], ...thin(g?.dots)]

@@ -40,7 +40,7 @@ export function legend(its: Its): { names: [string, string][]; more: string[] } 
   if (its.control) return { names: [], more: picked(its) < 0 ? about(its.control) : [] };
   const plain = its.histogram ?? its.bars ?? its.scatter;
   if (plain) {
-    const out = "beyond" in plain ? plain.beyond : 0, g = its.scatter, names = g?.group ? g.names : [], tone = tones(names.slice(0, 4), new Set(), its.whole), color = names.slice(0, 4).map((n): [string, string] => [n, tone.get(n) ?? "g0"]), grey = [...names.slice(4), ...(g?.left_out ? [some(g.left_out, "more group")] : [])];
+    const out = "beyond" in plain ? plain.beyond : 0, g = its.scatter, names = g?.group ? g.names : [], color = [...tones(names.slice(0, 4), new Set(), its.whole)], grey = [...names.slice(4), ...(g?.left_out ? [some(g.left_out, "more group")] : [])];
     return { names: [...color, ...(grey.length ? [[grey.join(", "), "g0"] satisfies [string, string]] : [])],
       more: [...(plain.left_out && !g ? [its.bars ? `${some(plain.left_out, "bar")} in the middle not drawn` : `${some(plain.left_out, "more group")} not drawn`] : []), ...(out ? [`${some(out, "reading")} beyond the axis`] : []), ...thin(g?.dots)] };
   }
