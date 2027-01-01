@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -106,7 +107,9 @@ if "-X" in args:
 elif "issues?labels=hold-release&state=open" in path:
     print(os.environ["HOLD"])
 elif "branch=main&created=%%3E%%3D" + os.environ["TURN"] + "&" in path:
-    print("9 None 1" if "dispatches" in log.read_text() and os.environ["LISTED"] else os.environ["RAN"])
+    if os.environ["RAN"] == "no answer":
+        sys.exit(1)
+    print("9 null 1 x" if "dispatches" in log.read_text() and os.environ["LISTED"] else os.environ["RAN"])
 else:
     sys.exit(f"asked for another turn: {path}")
 """ % sys.executable
@@ -120,7 +123,7 @@ def start(tmp_path: Path, now: str, turn: str, ran: str = "", hold: str = "", li
     for name, text in (("gh", STARTER_GH), ("sleep", "#!/bin/sh\n"), ("date", f'#!/bin/sh\n[ $# != 2 ] || exec /usr/bin/env PATH=/usr/bin:/bin date -u -d {now} "$2"\nexec /usr/bin/env PATH=/usr/bin:/bin date "$@"\n')):
         (tools / name).write_text(text)
         (tools / name).chmod(0o755)
-    done = subprocess.run(["bash", "-e", "-c", textwrap.dedent(START.split("        run: |\n")[1])], capture_output=True, text=True, timeout=60, env={
+    done = subprocess.run(["bash", "-e", "-c", textwrap.dedent(START.split("        run: |\n")[1].split("\n      - if:")[0])], capture_output=True, text=True, timeout=60, env={
         "PATH": f"{tools}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "o/m", "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
         "LOG": str(log), "TURN": turn, "RAN": ran, "HOLD": hold, "LISTED": listed})
     assert not done.stderr, done.stderr
@@ -144,18 +147,29 @@ def test_whatever_comes_first_after_the_hour_starts_the_release(tmp_path, now, t
 
 def test_a_turn_that_is_taken_starts_no_second_release(tmp_path):
     at = ("2027-01-01T15:00:00Z", "2027-01-01T14:00:00Z")
-    for ran in ("7 null 1", "7 success 1", "7 cancelled 1", "7 failure 2"):
+    for ran in ("7 null 1 2027-01-01T14:50:00Z", "7 success 1 2027-01-01T14:50:00Z", "7 cancelled 1 2027-01-01T14:50:00Z", "7 failure 2 2027-01-01T14:50:00Z"):
         assert start(tmp_path, *at, ran=ran) == (0, [])
-    assert start(tmp_path, *at, ran="7 failure 1") == (0, ["runs/7/rerun-failed-jobs "])
-    for ran in ("", "7 failure 1"):  # not after a release was taken back
+    failed = "7 failure 1 2027-01-01T14:50:00Z"
+    assert start(tmp_path, *at, ran=failed) == (0, ["runs/7/rerun-failed-jobs "])
+    assert start(tmp_path, "2027-01-03T15:00:00Z", at[1], ran=failed) == (0, [])  # its time is over
+    for ran in ("", failed):  # not after a release was taken back
         assert start(tmp_path, *at, ran=ran, hold="an issue") == (0, [])
     assert start(tmp_path, *at, listed="") == (1, STARTED)
+    assert start(tmp_path, *at, ran="no answer") == (1, [])
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="no jq here")
+def test_only_a_run_that_may_publish_takes_the_turn():
+    pick = re.search(r"--jq '(\[\.workflow_runs.*)'", START)[1]
+    runs = [{"id": i, "display_title": title, "conclusion": None, "run_attempt": 1, "updated_at": "then"} for i, title in ((9, "Release, tests only"), (8, "Release"), (7, "Release"))]
+    said = lambda runs: subprocess.run(["jq", "-r", pick], input=json.dumps({"workflow_runs": runs}), capture_output=True, text=True, check=True).stdout
+    assert said(runs) == "8 null 1 then\n" and said(runs[:1]) == ""
 
 
 def test_the_starter_looks_after_every_merge_and_runs_no_code():
     assert re.findall(r"^  (\w+):", START.split("\non:\n", 1)[1].split("\npermissions:", 1)[0], re.M) == ["push", "schedule", "workflow_run"]
     assert f'workflows: ["{re.match(r"name: (.+)", TEXT)[1]}"]' in START and "branches: [main]" in START
-    assert "uses:" not in START and "github.event." not in START and "  group: release-start\n  cancel-in-progress: false" in START
+    assert "uses:" not in START and "github.event." not in START and "      - if: failure()" in START and "  group: release-start\n  cancel-in-progress: false" in START
     # a run that publishes has exactly the name that the starter looks for
     assert TEXT.startswith("name: Release\nrun-name: Release${{ !inputs.publish && ', tests only' || '' }}  #") and '.display_title == "Release")' in START
 

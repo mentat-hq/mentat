@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
-      issues: read
+      issues: write
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
@@ -44,17 +44,26 @@ jobs:
           # The newest run since then that may publish: release.yml gives the others a longer name
           look() {
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&created=%3E%3D$turn&per_page=100" \
-              --jq '[.workflow_runs[] | select(.display_title == "Release")][0] // empty | "\(.id) \(.conclusion) \(.run_attempt)"'
+              --jq '[.workflow_runs[] | select(.display_title == "Release")][0] // empty | "\(.id) \(.conclusion) \(.run_attempt) \(.updated_at)"'
           }
           run=$(look)
-          read -r id ended try <<<"$run" || true
+          read -r id ended try at <<<"$run" || true
           if [ -z "$run" ]; then
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" -f ref=main -F "inputs[publish]=true"
             for wait in 5 10 20 40 60; do sleep "$wait"; [ -z "$(look)" ] || { say "Started the release of $turn"; exit 0; }; done
             echo "::error::the release of $turn was started, but GitHub doesn't list it"; exit 1
-          elif [ "$ended $try" = "failure 1" ]; then
+          elif [ "$ended $try" = "failure 1" ] && [[ $at > $(date -u -d "$now - 2 hours" +%FT%TZ) ]]; then  # an old one could be one that was taken back
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun-failed-jobs"
             say "One more try for run $id"
           else
             say "The turn of $turn is taken by run $id"
           fi
+      - if: failure()  # else a release that can't start would be seen by nobody. release.yml closes the issue when it is green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: The last release run failed
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --state open --app github-actions --search "in:title \"$TITLE\"" --json title --jq ".[] | select(.title == \"$TITLE\") | .title")
+          [ -n "$open" ] || gh issue create --title "$TITLE" --body "No release could be started, or tried again: $RUN"
