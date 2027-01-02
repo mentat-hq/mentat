@@ -16,7 +16,7 @@ import pytest
 from mentat.erg import duck, sqlserver
 from mentat.erg.address import Address
 from mentat.erg.address import read as address
-from mentat.erg.readonly import ReadError
+from mentat.erg.readonly import Answered, ReadError
 from mentat.erg.sqltls import NoAnswer, Unknown
 
 REAL = os.environ.get("MENTAT_TEST_SQLSERVER")  # read here, since each test starts without mentat's variables
@@ -82,7 +82,7 @@ def test_columns_are_checked_before_the_query_runs(ask, columns, words):
 def test_errors_in_words_for_the_person(ask, number, said, words):
     with pytest.raises(ReadError, match=words) as e:
         ask(IN, ONE, {"is": "error", "number": number, "said": f"[Microsoft][SQL Server]{said}"})
-    assert type(e.value) is ReadError and "S3cret" not in str(e.value) and e.value.__context__ is None and e.value.__cause__ is None and ask.file.read_text() == "the rows from before"
+    assert type(e.value) in (ReadError, Answered) and "S3cret" not in str(e.value) and e.value.__context__ is None and e.value.__cause__ is None and ask.file.read_text() == "the rows from before"
 
 
 def test_an_error_while_the_rows_come_has_no_names_of_the_driver_in_it(ask):

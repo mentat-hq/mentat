@@ -136,12 +136,41 @@ def real(where, accepted, alone):
     except KeyboardInterrupt:
         broke = True
     say(broke and before == sorted(p.name for p in (HERE / "own/mentat/data").iterdir()), "Ctrl+C leaves nothing behind, and the rows from before stay")
+    picked(f, accepted, alone)
     keep._known[runfile._secret(where, "reader")] = "old"
     code, _, err, typed = mentat("--again", password=SECRET)
     say(code == 2 and "refuses" in err and not typed and not keep._known, "a kept password that no longer works is forgotten at once", err[-200:])
     killed(where, accepted, alone)
     left = [p for p in HERE.rglob("*") if p.is_file() and SECRET.encode() in p.read_bytes()]
     say(not left, "the password is in no file", str(left))
+
+
+def picked(f, accepted, alone):
+    """Filters before the query: the rows are those that SQL Server itself finds, and only they travel."""
+    f = json.loads(json.dumps(f))
+    ways = fetched.Ways(lambda _: sqlfetch.Login("reader", certificate=accepted, password=SECRET))
+
+    def rows(picks):
+        got = run.Run(HERE, ways=ways).go(f, charts=["box"], picks={"r": picks})
+        notes = [n for of in got.said.values() for n in of]
+        return got.tables["r"].rows if "r" in got.tables else str(got.wrong), notes
+    plain, since = f["tables"]["r"]["from"]["sql"], "FROM lots WHERE made >= '20260102'"
+    for picks, where in (([["lot", "in", ["L500000", "l500001", "L7", "L0"]]], "lot IN ('L500000', 'L500001', 'L7')"),
+                         ([["lot", "not in", ["L500000", "l500001"]], ["tool", "in", ["etch01"]]], "lot NOT IN ('L500000', 'L500001') AND tool = 'ETCH01'"),
+                         ([["note", "in", [""]]], "(note IS NULL OR note = '')"), ([["note", "not in", [""]]], "note <> ''"),
+                         ([["nm", "<=", "104.25"], ["nm", ">=", "104"]], "nm BETWEEN 104 AND 104.25"), ([["nm", "not in", ["104.25"]]], "(nm IS NULL OR nm <> 104.25)"),
+                         ([["made", ">=", "2026-01-10"], ["made", "<=", "2026-01-11"]], "made >= '20260110' AND made < '20260112'")):
+        want, (n, notes) = alone(f"SELECT COUNT(*) {since} AND {where}")[0][0], rows(picks)
+        say(n == want and not any("filtered here" in x for x in notes), f"filter {picks}", f"{n} {want} {notes}")
+    f["tables"]["r"]["from"]["sql"] = ["WITH a AS (SELECT * FROM lots) SELECT lot, made, tool, nm, note FROM a WHERE made >= {since} AND ({tool} IS NULL OR tool = {tool})"]
+    n, notes = rows([["lot", "in", ["L500000", "L500001"]]])
+    say(n == alone(f"SELECT COUNT(*) {since} AND lot IN ('L500000', 'L500001')")[0][0] and any("WITH" in x for x in notes), "a query with WITH is read whole and filtered here", f"{n} {notes}")
+    f["tables"]["r"]["from"]["sql"] = ["SELECT lot, made, tool, CAST(IIF(id % 2 = 0, 'x', CAST(id AS varchar(9))) AS int) AS nm, note", "FROM lots WHERE id % 2 = 1 AND made >= {since} AND ({tool} IS NULL OR tool = {tool})"]
+    n, notes = rows([["nm", "<=", "1500"]])
+    say(isinstance(n, int) and n == alone(f"SELECT COUNT(*) {since} AND id % 2 = 1 AND id <= 1500")[0][0], "a query that may fail with a filter around it", f"{n} {notes}")
+    f["tables"]["r"]["from"]["sql"] = plain
+    code, out, err, _ = mentat("--only", "lot=L500000,L500001", "nm<=200", password=SECRET, terminal=True)
+    say(code == 0 and "Only lot = L500000 or L500001 and nm <= 200. 2 rows." in out + err, "mentat run --only", (out + err)[-400:])
 
 
 def killed(where, accepted, alone):

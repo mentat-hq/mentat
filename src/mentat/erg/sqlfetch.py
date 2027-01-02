@@ -60,7 +60,7 @@ def fetch(address: Address, login: Login, sql: str, inputs: Mapping, tmp: Path, 
             if accepted and isinstance(e, winsql.Unproven):
                 raise
             login, accepted = accept(address, login, e), True
-    if not login.user:
+    if not login.user and not more.get("look"):
         _parquet(got, to, ask)
         rows.unlink()
     return got, login, [f"{c}: SQL Server fills this column up with blanks ({said}), and those at the end were taken off" for c, said in got.columns.items() if _filled(said)]

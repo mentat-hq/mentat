@@ -40,13 +40,13 @@ def now() -> datetime.datetime:
 
 
 # ---- writing ----
-def write(path: Path, f: dict, began: datetime.datetime, *, out: run.Result | None = None, state: str = "", why: str = "", asked: dict | None = None, only: Iterable[str] = (),
+def write(path: Path, f: dict, began: datetime.datetime, *, out: run.Result | None = None, state: str = "", why: str = "", asked: dict | None = None, picks: dict | None = None, only: Iterable[str] = (),
           databases: dict[str, dict] | None = None, by: str = "hand", slot: str = "") -> Path:
     """The record of a run that is over. `out`: what came out, if it got that far, else `why` says what stopped it.
-    `asked`: the inputs that somebody gave, as typed. `only`: the charts that were asked for, if not all. `databases`: as SignIns.read tells them. `slot`: for which time of a schedule."""
+    `asked`: the inputs that somebody gave, as typed. `picks`: the rows that they wanted of each table. `only`: the charts that were asked for, if not all. `databases`: as SignIns.read tells them. `slot`: for which time of a schedule."""
     databases = databases or {}
     told = {"format": FORMAT, "file": str(path.resolve()), "id": f["id"], "name": f["name"], "version": f["version"], "meaning": analysis.meaning(f), "mentat": __version__, "by": by, "slot": slot,
-            "start": _iso(began), "end": _iso(now()), "state": state or state_of(out, databases), "why": why, "only": list(only), "asked": _plain(asked or {}, None), "inputs": _plain(out.values if out else {}, None), "databases": databases,
+            "start": _iso(began), "end": _iso(now()), "state": state or state_of(out, databases), "why": why, "only": list(only), "asked": _plain(asked or {}, None), "picks": _plain(picks or {}, None), "inputs": _plain(out.values if out else {}, None), "databases": databases,
             "tables": {n: {"from": f["tables"][n]["from"].get("database", ""), "read": _iso(datetime.datetime.fromtimestamp(t.read, datetime.UTC)) if t.read else "", "rows": t.rows, "said": t.said} for n, t in out.tables.items()} if out else {},
             "charts": {n: {"title": out.titles[n], "under": out.under[n], "chart": f["charts"][n]["chart"], "from": f["charts"][n]["table"], **_chart(found)} for n, found in out.charts.items()} if out else {},
             "wrong": out.wrong if out else {}, "scripts": out.scripts if out else {}}

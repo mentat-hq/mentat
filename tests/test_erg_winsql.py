@@ -9,7 +9,7 @@ import pytest
 
 from mentat.erg import winsql
 from mentat.erg.address import Address
-from mentat.erg.readonly import ReadError
+from mentat.erg.readonly import Answered, ReadError
 
 FACTORY = Address("sqlserver", "sql01", "Factory")
 HEAD = {"account": "CORP\\ana", "database": "Factory", "writes": False, "columns": [{"name": "a", "kind": "int", "error": "", "said": ""}, {"name": 'b"', "kind": "nvarchar(9)", "error": "", "said": ""}]}
@@ -128,7 +128,7 @@ def test_a_mark_on_the_border_of_two_reads():
 def test_what_went_wrong(monkeypatch, tmp_path, answer, kind, words):
     with pytest.raises(kind, match=words) as e:
         _read(monkeypatch, tmp_path, **answer)
-    assert type(e.value) is kind and str(e.value).encode() and not (tmp_path / "out" / "lots.csv").exists()
+    assert type(e.value) in ((ReadError, Answered) if kind is ReadError else (kind,)) and str(e.value).encode() and not (tmp_path / "out" / "lots.csv").exists()
 
 
 def test_when_the_file_can_not_be_written(monkeypatch, tmp_path):

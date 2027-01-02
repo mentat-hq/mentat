@@ -54,6 +54,10 @@ class ReadError(RuntimeError):
     """What went wrong, in words for the person."""
 
 
+class Answered(ReadError):
+    """The server took the query and then gave an error for it."""
+
+
 def pieces(sql: str) -> Iterator[tuple[int, int, str]]:
     """The query's words and marks, without comments, and where each begins and ends. A sign stays for each text and number, and [] for each name in brackets or quotes."""
     i = 0

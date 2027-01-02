@@ -126,7 +126,7 @@ def analysis(where, account):
     def go(answers, **options):
         out, err, sys.stdin = io.StringIO(), Terminal(), Terminal(answers)
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = runfile.command(argparse.Namespace(**{k: None for k in runfile.OPTIONS} | {"file": str(folder / "t.mentat"), "inputs": [], "chart": None, "again": False, "last": False} | options))
+            code = runfile.command(argparse.Namespace(**{k: None for k in runfile.OPTIONS} | {"file": str(folder / "t.mentat"), "inputs": [], "only": [], "chart": None, "again": False, "last": False} | options))
         return code, out.getvalue(), err.getvalue()
     kept = folder / "own/mentat/databases.json"
     code, _, err = go("n\n")

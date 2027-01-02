@@ -16,11 +16,10 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
-from . import chart, columns, data, duck, fetched, script, spec
+from . import chart, columns, data, duck, fetched, pick, script, spec
 from .analysis import DATE, LISTED, Bad, _digest, _is_day, needs, shape, table_hashes
 from .formula import MARK, near
 from .inputs import listed
-from .jsl import key as plain_key
 from .readonly import pieces
 from .steps import STOP, ZONED, Steps, clock, view
 
@@ -55,8 +54,13 @@ def filled_in(f: dict, given: Mapping[str, object] | None = None, today: datetim
     given, asked = dict(given or {}), {i["name"]: i for i in f.get("inputs", [])}
     if odd := next((n for n in given if n not in asked), None):
         raise Bad("inputs", f"there is no input {odd}.{near(odd, asked)}")
-    today = today or datetime.datetime.now(zoneinfo.ZoneInfo(f["zone"]) if "zone" in f else None).date()
-    return {n: _value(i, given.get(n, i["start"]), today) for n, i in asked.items()}
+    day = today or this_day(f)
+    return {n: _value(i, given.get(n, i["start"]), day) for n, i in asked.items()}
+
+
+def this_day(f: dict) -> datetime.date:
+    """Today, where the file's clocks are."""
+    return datetime.datetime.now(zoneinfo.ZoneInfo(f["zone"]) if "zone" in f else None).date()
 
 
 def _value(i: dict, v: object, today: datetime.date) -> object:
@@ -163,15 +167,12 @@ def _read(run: Run, path: Path, size: int) -> data.Table:
 SOURCES: dict[str, Callable[[Run, dict, Steps, str], Source]] = {"file": _file, "database": fetched.source, "script": script.source}
 
 
-def _expected(at: str, t: dict, name: str, got: data.Table, zone: str, ask: Callable) -> tuple[str, dict[str, str], list[str]]:
+def _expected(at: str, t: dict, name: str, got: data.Table, zone: str, ask: Callable, picks: Iterable[pick.Pick] = ()) -> tuple[str, dict[str, str], list[str]]:
     """The source's columns under the file's names and as what the file says they are, or Bad with all that doesn't fit; which column of the source each is, and notes."""
-    wrong, picked, sql, ends, clocks, low = [], {}, {}, {}, {}, {c.lower(): c for c in got.columns}
+    wrong, picked, sql, ends, clocks = [], {}, {}, {}, {}
     for c, e in t["expect"].items():
         want = e.get("column", c)
-        source = want if want in got.columns else low.get(want.lower())
-        if source is None and len(same := [x for x in got.columns if plain_key(x) == plain_key(want)]) == 1:  # JMP finds N m as nm
-            source = same[0]
-        if source is None:
+        if (source := pick.source(want, got.columns)) is None:
             wrong.append(f"there is no column {want}.{near(want, got.columns)}")
             continue
         picked[c], about = source, got.columns[source]
@@ -196,10 +197,24 @@ def _expected(at: str, t: dict, name: str, got: data.Table, zone: str, ask: Call
     if wrong:
         raise Bad(at, f"{name} isn't what this file expects: " + " ".join(wrong[:5]) + (f" And {len(wrong) - 5} more." if len(wrong) > 5 else ""))
     back = {source: c for c, source in picked.items()}
+
+    def cell(name: str) -> tuple[str, str]:  # as the file says, or as it is there
+        c = name if name in sql else back.get(name)
+        if c:
+            e, x = t["expect"][c], sql[c]
+        elif (source := pick.source(name, got.columns)) is None:
+            raise Bad(at, f"there is no column {name}.{near(name, got.columns)}")
+        else:
+            about = got.columns[source]
+            e = {"kind": "category" if about.kind == "text" else about.kind} | ({"zone": "offset"} if about.zone else {})
+            x = _as(e, about, duck.name(source), got.rows, zone)
+        return e["kind"], clock(x, zone) if "zone" in e else x
+    for p in picks:
+        pick.check(at, [p], {p[0]: cell(p[0])[0]})
     notes = [n for n in got.notes if ": " not in n] + [f"{back[n.split(': ')[0]]}: {n.split(': ', 1)[1]}" for n in got.notes if n.split(": ")[0] in back]
     odd = ask(f"SELECT {', '.join(clocks.values())} FROM {got.rows_sql}", got.files)[0][0] if clocks else {}
     notes += [f"{c}: {n:,} of its times fall in the hour that the clocks skip or show twice, so they can be an hour off" for c, n in odd.items() if n]
-    return f"SELECT {', '.join(f'{x} AS {duck.name(c)}' for c, x in sql.items())} FROM {got.rows_sql}", picked, notes
+    return f"SELECT {', '.join(f'{x} AS {duck.name(c)}' for c, x in sql.items())} FROM {pick.here(list(picks), got.rows_sql, cell)}", picked, notes
 
 
 def _as(e: dict, about: columns.Column, x: str, rows: int, zone: str) -> str:
@@ -250,12 +265,19 @@ class Run:
         self.fetched: set[str] = set()  # queries that this run has asked already
         self.scripts: dict[str, dict[str, data.Table | str]] = {}  # what each script that ran gave, or why it gave nothing
 
-    def go(self, f: dict, given: Mapping[str, object] | None = None, charts: Iterable[str] | None = None, picture: bool = False, today: datetime.date | None = None) -> Result:
-        """`given`: inputs that the person filled in. `charts`: only these, such as one page's, with the tables they need; else all. Bad if nothing can run."""
+    def go(self, f: dict, given: Mapping[str, object] | None = None, charts: Iterable[str] | None = None, picture: bool = False, today: datetime.date | None = None,
+           picks: Mapping[str, list[pick.Pick]] | None = None) -> Result:
+        """`given`: inputs that the person filled in. `charts`: only these, such as one page's, with the tables they need; else all. `picks`: for a table with a source, which
+        of that source's rows it starts from (pick.py). Bad if nothing can run."""
         shape(f)
         self.fetched.clear()
         self.scripts.clear()
         self.hashes: dict[str, str] = {}
+        self.picks = {n: [[pick.mine(f["tables"].get(n, {}).get("expect", {}), c), *p] for c, *p in of] for n, of in (picks or {}).items() if of}
+        for n, of in self.picks.items():
+            if "expect" not in f["tables"].get(n, {}):
+                raise Bad(f"tables/{n}", "only a table that comes from a file, a database or a script can be filtered as it is read.")
+            pick.check(f"tables/{n}", of, {c: e["kind"] for c, e in f["tables"][n]["expect"].items()})
         self.ready: dict[str, tuple[str, Path]] = {}  # the tables so far, with their keys, for a script
         if f.get("open"):
             raise Bad("open", f"these questions have to be answered first: {' '.join(f['open'])}")
@@ -287,7 +309,7 @@ class Run:
                 out.wrong[at] = str(Bad(at, str(e)))
         out.scripts = self.hashes
         for i in f.get("inputs", []):
-            if i["type"] == "list" and (none := _without_rows(f, i["name"], out, self.stopped)) is not None:
+            if i["type"] == "list" and not self.picks and (none := _without_rows(f, i["name"], out, self.stopped)) is not None:
                 out.empty[i["name"]] = none
         return out
 
@@ -301,14 +323,14 @@ class Run:
             raise Bad(at, work.unfit)
         kind = next((k for k in SOURCES if k in t["from"]), "")
         state, read = SOURCES[kind](self, t["from"], plan, at) if kind else (None, None)
-        keys[n] = _digest([FORMAT, duck.VERSION, hashes[n], state, {x: keys[x] for x in others}])
+        keys[n] = _digest([FORMAT, duck.VERSION, hashes[n], state, {x: keys[x] for x in others}, *([picks] if (picks := self.picks.get(n)) else [])])
 
         def make(tmp: Path, to: Path, ask: Callable) -> dict:
             out.made.append(n)
             files, before, said, when = [o.files[0] for o in others.values()], {}, [], 0
             if read:
                 got = read()
-                rows, picked, said = _expected(at, t, t["from"].get("writes") or t["from"][kind], got, plan.zone, ask)
+                rows, picked, said = _expected(at, t, t["from"].get("writes") or t["from"][kind], got, plan.zone, ask, got.left if kind == "database" else picks or ())
                 files += got.files
                 when = got.read
                 before = {(n, "", c): got.columns[source] for c, source in picked.items()}
@@ -334,7 +356,7 @@ class Run:
         name, d, table = c["table"], dict(c["chart"]), out.tables[c["table"]]
         shown = {i["name"]: i["empty"] if out.values[i["name"]] is None else ", ".join(v) if isinstance(v := out.values[i["name"]], list) else str(v) for i in f.get("inputs", [])}
         out.titles[n] = MARK.sub(lambda m: shown[m[1]], c["title"])
-        out.under[n] = _under(f, n, plan, out.tables, shown)
+        out.under[n] = _under(f, n, plan, out.tables, shown, self.picks)
         if "where" in d:
             d["where"] = [[k, op, v] for k, op, of in d["where"] if (v := plan.filled(of)) is not None]
         out.what[n], limits = d, f.get("limits", {}).get(name, {})
@@ -383,7 +405,7 @@ def _about(f: dict, n: str, plan: Steps, file: Path, before: dict, ask: Callable
     return about | {"direct": False}
 
 
-def _under(f: dict, n: str, plan: Steps, tables: dict[str, data.Table], shown: dict[str, str]) -> str:
+def _under(f: dict, n: str, plan: Steps, tables: dict[str, data.Table], shown: dict[str, str], picks: Mapping[str, list[pick.Pick]]) -> str:
     """mentat's own line under a chart."""
     table = tables[f["charts"][n]["table"]]
     lineage = [x for x in plan.order if x in _from(f, f["charts"][n]["table"])]
@@ -392,4 +414,5 @@ def _under(f: dict, n: str, plan: Steps, tables: dict[str, data.Table], shown: d
     used = {which for at, (what, which), _ in plan.refs if what == "input" and any(at == p or at.startswith(f"{p}/") for p in places)}
     steps = sum(len(f["tables"][x].get("steps", [])) for x in lineage)
     return " ".join([f"From {' and '.join(filter(None, [', '.join(names[:-1]), names[-1]]))}.", *(f"{i['ask'].rstrip(' ?:.')}: {shown[i['name']]}." for i in f.get("inputs", []) if i["name"] in used),
+                     *(f"Only {pick.told(picks[x])}." for x in lineage if x in picks),
                      f"{table.rows:,} row{'s' * (table.rows != 1)}{f' after {steps} step{chr(115) * (steps != 1)}' if steps else ''}."])

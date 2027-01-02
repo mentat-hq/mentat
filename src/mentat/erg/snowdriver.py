@@ -434,6 +434,8 @@ def answer(q: dict, where: dict, file) -> None:
     found = [(c.name, KINDS.get(c.type_code) if c.type_code or c.scale is not None else None, c.precision, c.scale) for c in cursor.describe(q["sql"], values) or []]
     if not ask("columns", columns=[(name, f"NUMBER({p},{s})" if kind == "NUMBER" else kind) for name, kind, p, s in found]):
         raise Stopped
+    if q.get("look"):
+        return tell("done", rows=0, writes=True, spent={})
     kinds = {"FLOAT": pa.float64(), "VARCHAR": pa.string(), "DATE": pa.date32(), "TIMESTAMP_LTZ": pa.timestamp("us", "UTC"), "TIMESTAMP_TZ": pa.timestamp("us", "UTC"),
              "TIMESTAMP_NTZ": pa.timestamp("us"), "BINARY": pa.binary(), "TIME": pa.time64("us"), "BOOLEAN": pa.bool_()}
     schema = pa.schema([(name, kinds.get(kind) or (pa.int64() if not s and p <= 18 else pa.decimal128(p, s))) for name, kind, p, s in found])  # not by batch, whose numbers have the smallest type that fits

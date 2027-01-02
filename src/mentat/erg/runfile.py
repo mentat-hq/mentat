@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import asdict, fields, replace
 from pathlib import Path
 
-from . import analysis, data, duck, fetched, keep, record, run, script, snowdriver, snowflake, sqlfetch, sqlserver, sqltls, winsql
+from . import analysis, data, duck, fetched, keep, pick, record, run, script, snowdriver, snowflake, sqlfetch, sqlserver, sqltls, winsql
 from .address import SNOWFLAKE, SQLSERVER, Address
 from .readonly import ReadError
 from .winsql import clean
@@ -504,7 +504,7 @@ def last(path: Path) -> int:
 
 def command(args) -> int:
     """0 if all came out, 1 if some didn't, 2 if nothing did. Each run leaves a record (record.py), but not a command that couldn't start one, as with a wrong input."""
-    more = args.inputs or args.chart or args.again or any(getattr(args, k) is not None for k in OPTIONS)
+    more = args.inputs or args.only or args.chart or args.again or any(getattr(args, k) is not None for k in OPTIONS)
     if (folder := Path(args.file or ".").expanduser()).is_dir():
         if more or args.last:
             print("Say which file to run. `mentat run` alone lists those of this folder.", file=sys.stderr)
@@ -532,13 +532,14 @@ def command(args) -> int:
     try:
         f = analysis.read(path)
         inputs, who = _inputs(f, args.inputs), SignIns(path, f, given, asks, line.say)
+        picks = pick.typed(f, args.only, lambda said: run._ago(said, run.this_day(f), ""))
     except (analysis.Bad, ReadError, OSError) as e:
         print(e, file=sys.stderr)
         return 2
     out, why, ran = None, "", True
     ways = fetched.Ways(who.sign_in, page if asks else None, line.show, args.again, who.signed, who.accept, who.connected, who.asking, who.script)
     try:
-        out = run.Run(path.absolute().parent, say=line.say, ways=ways).go(f, inputs, args.chart or None, picture=sys.stdout.isatty())
+        out = run.Run(path.absolute().parent, say=line.say, ways=ways).go(f, inputs, args.chart or None, picture=sys.stdout.isatty(), picks=picks)
     except (Unknown, analysis.Bad, duck.DataError, ReadError, OSError) as e:
         why, ran = str(e), not isinstance(e, analysis.Bad)  # what is wrong with a table comes in `out`
         line.show("")
@@ -552,7 +553,7 @@ def command(args) -> int:
         try:
             if ran:
                 read = {n: d | ({"waits": True} if n in ways.waits else {}) for n, d in who.read.items()}
-                record.write(path, f, began, out=out, why=why, asked=inputs, only=args.chart or (), databases=read, by="mentat" if os.environ.get("MENTAT_RUNS_THIS") else "hand")
+                record.write(path, f, began, out=out, why=why, asked=inputs, picks=picks, only=args.chart or (), databases=read, by="mentat" if os.environ.get("MENTAT_RUNS_THIS") else "hand")
         except Exception as e:  # noqa: BLE001 - the result is worth more
             print(f"This run left no record: {e}", file=sys.stderr)
     for n, found in out.charts.items():
