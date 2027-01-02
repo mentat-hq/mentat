@@ -6,12 +6,12 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, flush, For, onSettled, Show, untrack } from "solid-js";
 import { capOf } from "../shared/keys";
 import { Keycap, MAC } from "../shared/Keycap";
-import { notice, show } from "./Dialogs";
+import { aside, notice, show } from "./Dialogs";
 import { newsRead, newsUsed } from "./dialogNotices";
 import { Icon } from "./dialogIcons";
 import { Film, fitFilm } from "./Film";
 import { ask, local, post } from "./host";
-import { EXACT, goHome, home, NOWHERE, type Place, PLACES, visit } from "./places";
+import { EXACT, goHome, home, look, mark, NOWHERE, type Place, PLACES } from "./places";
 import { day, type Note, plain, type Release, split, useVersions, Versions } from "./Versions";
 
 /** since: the version before, if releases were skipped: notes then has theirs too. versions: every one, this one first. */
@@ -24,13 +24,15 @@ const GROUPS: Record<string, { name: string; icon: string; kinds: string[] }> = 
 };
 // Kept when a feature was opened from the box: it opens again where you were. viewed: one of All versions, else ""
 const [chosen, choose] = createSignal(""), [viewed, view] = createSignal(""), [opened, setOpened] = createSignal<string[]>([]);
+const [lost, setLost] = createSignal<string[]>([]);  // notes whose thing didn't show here: they have no button any more
+const said = Object.assign(document.createElement("div"), { id: "nwSaid", role: "status" });  // for a screen reader, while the box is aside
 
 let byKey: ((what: string) => void) | null = null;
 /** A shortcut while the box is open (keys.ts): the one that its button shows presses it. false: the box isn't open. */
 export const newsKey = (what: string): boolean => { const press = byKey; press?.(what); return press !== null; };
 
 /** With an exact thing to show there, else no button: an area that lights up says nothing. */
-const placeOf = (n: Note | undefined): Place | undefined => { const at = n && Object.hasOwn(PLACES, n.where) ? PLACES[n.where] : undefined; return at?.spot || (n && Object.hasOwn(EXACT, n.topic)) ? at : undefined; };
+const placeOf = (n: Note | undefined): Place | undefined => { const at = n && !lost().includes(n.topic) && Object.hasOwn(PLACES, n.where) ? PLACES[n.where] : undefined; if (at?.hidden?.()) return undefined; return at?.spot || (n && Object.hasOwn(EXACT, n.topic)) ? at : undefined; };
 /** `mentat chart FILE ...`, where the note names one and the feature has no place. */
 const commandOf = (n: Note): string => (placeOf(n) ? "" : /(?<![^\s(])`(mentat [^`]+)`/.exec([n.text, ...n.points].join(" "))?.[1] ?? "");
 const Words = (p: { of: string }): JSX.Element => <For each={split(p.of)} keyed={false}>{(part, i) => <>{i % 2 ? <code>{part()}</code> : part()}</>}</For>;
@@ -39,21 +41,6 @@ const freshOf = (news: Release): Note[] => news.notes.filter((n) => n.kind === "
 const groupOf = (news: Release, id: string): Note[] => news.notes.filter((n) => GROUPS[id]?.kinds.includes(n.kind));
 const nowOf = (its: News): Release => its.versions?.find((v) => v.version === viewed()) ?? its;
 const rowsOf = (its: News, news = nowOf(its)): string[] => [...freshOf(news).map((n) => n.topic), ...Object.keys(GROUPS).filter((id) => groupOf(news, id).length || (id === FIXES && news.security)), ...((its.versions?.length ?? 0) > 1 ? [ALL] : [])];
-
-/** The box shrinks into what brings it back (places.ts home). Call what comes back once the box is gone. */
-function shrink(box: HTMLElement): () => void {
-  const from = box.getBoundingClientRect(), copy = box.cloneNode(true);
-  return () => {
-    const to = document.querySelector(home())?.getBoundingClientRect();
-    if (!to?.width || matchMedia("(prefers-reduced-motion: reduce)").matches || !(copy instanceof HTMLElement)) return;
-    for (const el of copy.querySelectorAll("[id]")) el.removeAttribute("id");
-    copy.inert = true;
-    copy.classList.add("leaves");
-    Object.assign(copy.style, { left: from.left + "px", top: from.top + "px", width: from.width + "px", height: from.height + "px" });
-    document.getElementById("notices")?.append(copy);
-    copy.animate({ transform: ["none", `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width}, ${to.height / from.height})`], opacity: [1, 0.2] }, { duration: 180, easing: "ease-in" }).finished.finally(() => copy.remove());
-  };
-}
 
 type Done = (go: (() => void) | null) => void;
 const Head = (p: { name: string; small: JSX.Element; page: string; done: Done; lead?: JSX.Element }): JSX.Element =>
@@ -108,11 +95,30 @@ const Box = (p: { its: News; done: Done }): JSX.Element => {
     const at = n ? lines().findIndex((l) => l.of === n) : 0;
     if (at >= fits()) { setFirst(Math.floor(at / fits()) * fits()); flush(); fit(); }
   }
+  let away: (() => void) | null = null;
+  /** The box steps aside, shows the thing, and is back. Who goes on there has What's new's sign as the way back. */
   const open = (n: Note, place: Place): void => {
-    if (!opened().includes(n.topic)) setOpened((all) => [...all, n.topic]);
-    post({ type: "news", used: n.topic });
-    const leave = box && shrink(box);
-    p.done(() => { newsUsed(); visit(place, EXACT[n.topic]); leave?.(); });
+    const had = document.activeElement;
+    if (!opened().includes(n.topic)) { setOpened((all) => [...all, n.topic]); post({ type: "news", used: n.topic }); }
+    aside(true);
+    said.textContent = `Showing ${place.name}. What's new comes back.`;
+    away = look(place, EXACT[n.topic], (how) => {
+      away = null;
+      said.textContent = "";
+      if (how === "stays") {
+        const at = document.activeElement;
+        p.done(() => {
+          post({ type: "news", used: n.topic, stays: true });
+          newsUsed();
+          if (at instanceof HTMLElement && at !== document.body) at.focus();
+          mark(home());
+        });
+        return;
+      }
+      aside(false);
+      if (how === "lost") { setLost((all) => [...all, n.topic]); flush(); fit(); land(); }
+      else if (had instanceof HTMLElement) had.focus({ preventScroll: true });
+    });
   };
   const copy = (text: string): void => { void navigator.clipboard?.writeText(text).then(() => { setCopied(text); flush(); }, () => {}); };
   function press(): void {
@@ -142,7 +148,7 @@ const Box = (p: { its: News; done: Done }): JSX.Element => {
     queueMicrotask(() => { fit(); land(); });  // after the box layer took the keyboard
     const size = new ResizeObserver(() => fit());
     if (box) size.observe(box);
-    return () => { size.disconnect(); byKey = null; };
+    return () => { size.disconnect(); byKey = null; away?.(); said.textContent = ""; };
   });
   const Row = (r: { id: string; icon: string; name: string; end?: JSX.Element }): JSX.Element =>
     <button class={["nw-row", { on: chosen() === r.id }]} data-topic={r.id.startsWith("/") ? undefined : r.id} aria-current={chosen() === r.id ? "true" : undefined} tabindex={chosen() === r.id ? "0" : "-1"}
@@ -211,7 +217,7 @@ export async function openNews(out = ""): Promise<void> {
   newsRead();
   boxes++;
   if (!got.notes?.length && !got.versions?.length) { notice({ notice: "news", level: "warn", text: "Only a released mentat says what's new in it." }); return; }
-  setOpened(got.opened);
+  setOpened(got.opened); setLost([]);  // what was too slow once has its button again
   if (!rowsOf(got).includes(chosen())) choose(rowsOf(got)[0] ?? "");
   flush();
   const go = await show<() => void>((done) => <Box its={got} done={done} />);
@@ -219,5 +225,6 @@ export async function openNews(out = ""): Promise<void> {
   if (go) go(); else if (viewed() || chosen() === ALL) { view(""); choose(""); }  // the next time it says what's new again
 }
 export function mountNews(): void {
+  document.getElementById("notices")?.append(said);
   local("open_news", () => void openNews());  // its button on the left (Left.tsx)
 }

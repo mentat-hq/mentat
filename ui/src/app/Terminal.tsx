@@ -48,9 +48,10 @@ export function turnTerminal(away = false): void {
   if (shown() && (away || inTerminal())) { hideTerminal(); return; }
   openTerminal();
 }
-export function openTerminal(): void {
+/** keys: the keyboard goes there too. */
+export function openTerminal(keys = true): void {
   if (!shown()) turn(true);
-  void open().then(focusTerminal);
+  void open().then(() => { if (keys) focusTerminal(); });
 }
 
 async function open(): Promise<void> {

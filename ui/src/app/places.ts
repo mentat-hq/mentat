@@ -1,22 +1,50 @@
-// Where the features of What's new are (News.tsx): how the page opens each one, and what glows there. Opening only
+// Where the features of What's new are (News.tsx): how the page opens each one, what glows there, and the way back. Opening only
 // opens: it hides nothing, changes no setting, starts no run and sends nothing.
 import { tell } from "./host";
 import { showFiles } from "./Left";
-import { openProjects } from "./leftProjects";
-import { openTerminal } from "./Terminal";
+import { closePopup, openProjects, popupOpen } from "./leftProjects";
+import { runOpen } from "./RunPage";
+import { hideTerminal, openTerminal, terminalOn } from "./Terminal";
 
-export interface Place { name: string; icon: string; open: () => void; spot?: string; act?: string; verb?: string }  // spot: the control that glows. None: the place is a whole area, and only a note with an EXACT control gets a button. act: its key, in shared/keys.ts. verb: for "Open"
+export interface Place {
+  name: string; icon: string; open: () => void;
+  spot?: string;               // the control that glows. None: the place is a whole area, and only a note with an EXACT control gets a button
+  area?: string;               // who is in here uses the feature. Else the control itself
+  rest?: string;               // the look waits while the mouse is in here. Else the area
+  on?: () => boolean; shut?: () => void;  // it was open already, and how it closes again
+  calm?: () => void;           // after each look, also when the person went on there
+  hidden?: () => boolean;      // no button now: to open it would close something of the person's
+  act?: string; verb?: string;  // its key, in shared/keys.ts, and a word for "Open"
+}
 
-const setting = (key: string): Place => ({ name: "Settings", icon: "settings", open: () => tell({ type: "open_settings", key }), spot: `[id="set-${key}"]` });
+const inSettings = (): boolean => document.body.classList.contains("set-open"), leaveSettings = (): void => tell({ type: "close_settings" });
+let nod = 0;
+/** Gilb may be under its heap of sand: it comes up as if pointed at, nods once and stays up. Not while mentat works: a nod means done. */
+function gilb(up: boolean): void {
+  const at = document.getElementById("gilb"), strip = at?.querySelector(".gilb-done");
+  at?.querySelector("i")?.dispatchEvent(new PointerEvent(up ? "pointerenter" : "pointerleave"));
+  clearTimeout(nod);
+  if (!at || !strip) return;
+  if (!up) { if (at.dataset.look) { at.dataset.mood = at.dataset.mood === "done" ? at.dataset.look : at.dataset.mood; strip.getAnimations()[0]?.finish(); delete at.dataset.look; } return; }
+  if (at.dataset.mood !== "rest" && at.dataset.mood !== "done") return;
+  at.dataset.look = at.dataset.mood;
+  at.dataset.mood = "done";
+  const [move] = strip.getAnimations();
+  if (!move) return;  // less motion
+  move.currentTime = 0;
+  move.play();
+  nod = window.setTimeout(() => { move.pause(); move.currentTime = 700; }, 1250);
+}
+const setting = (key: string): Place => ({ name: "Settings", icon: "settings", open: () => tell({ type: "open_settings", key }), spot: `[id="set-${key}"]`, area: "#settingsPage .wrap", rest: `[id="set-${key}"]`, on: inSettings, shut: leaveSettings });
 const files: Place = { name: "Files", icon: "file", open: showFiles, act: "files" };
 /** For the `where` of a note: an id of src/mentat/capabilities.json. */
 export const PLACES: Record<string, Place> = {
-  "terminal": { name: "Terminal", icon: "prompt", open: openTerminal, act: "terminal" },
-  "chat": { name: "message box", verb: "Show", icon: "gilb", open: () => {} },
+  "terminal": { name: "Terminal", icon: "prompt", open: () => openTerminal(false), area: "#term", on: terminalOn, shut: hideTerminal, hidden: () => runOpen() && !terminalOn(), act: "terminal" },
+  "chat": { name: "message box", verb: "Show", icon: "gilb", open: () => gilb(true), calm: () => gilb(false), area: ".composer-card, #gilb", rest: "#gilb" },
   "project-files": files,
-  "projects": { name: "Projects", icon: "project", open: openProjects, spot: "#projectLine" },
+  "projects": { name: "Projects", icon: "project", open: openProjects, spot: "#projectLine", on: popupOpen, shut: () => closePopup() },
   "approved-from-cards": setting("action:rules"),
-  "other-agents": { ...setting("otherAgents"), spot: '[id^="set-otherAgents."]' },  // the first one that is on this computer
+  "other-agents": { ...setting("otherAgents"), spot: '[id^="set-otherAgents."]', rest: '[id^="set-otherAgents."]' },  // the first one that is on this computer
   "run-file": files,
   "sietch": setting("info:sandbox"),
   "terminal-suggestions": setting("suggest"),
@@ -33,16 +61,20 @@ export const EXACT: Record<string, string> = {
   "terminal-push": '#term .tm-head [aria-label="Push commits"]',
 };
 
-const WAIT = 1000, STAY = 2700, FADE = 400;  // for the control to be drawn, then with the glow, and for that to go
+const WAIT = 2000, STAY = 2500, FADE = 400, AGAIN = 800, TWICE = 400;  // ms: for the control to be drawn, then with the glow, for that to go, once more after the mouse was there, and a double click
 const MOST = 320 * 120;  // px: round anything larger a glow marks nothing
 let stop = (): void => {}, held = false;  // held: the key that opened the place is still down, and must not press what has the keyboard there
+let looks: ((e: Event) => void) | null = null;  // while What's new is aside, every press goes through this
+let dead = false;  // the press that ended a look: its click, which could reach the box that is back, does nothing. One of a key or a screen reader has no detail
+window.addEventListener("click", (e) => { if (dead && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); } dead = false; }, true);
 // Here since the page loaded, so before the listener of keys.ts, which keeps its own keys from all others.
-window.addEventListener("pointerdown", () => stop(), true);
+window.addEventListener("pointerdown", (e) => { dead = false; if (looks) looks(e); else stop(); }, true);
 window.addEventListener("keyup", () => { held = false; }, true);
 window.addEventListener("keydown", (e) => {
+  dead = false;
   if (e.repeat && held) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   held = false;
-  stop();
+  if (looks) looks(e); else stop();
 }, true);
 const seen = (sel: string): DOMRect | null => {
   const el = document.querySelector(sel);
@@ -50,27 +82,30 @@ const seen = (sel: string): DOMRect | null => {
   const box = el.getBoundingClientRect();
   return box.width && box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth ? box : null;
 };
-/** A soft glow round the control `sel`, until the next click or key. */
-export function mark(sel: string): void {
-  stop();
-  const start = performance.now(), glow = document.createElement("div");
-  glow.className = "nw-glow";
-  let shown = 0, frame = 0;
-  stop = () => { cancelAnimationFrame(frame); glow.remove(); };
-  const draw = (now: number): void => {
-    const box = seen(sel), el = document.querySelector(sel);
+/** A soft glow round the control `sel`. It waits while `hold` says so. done: it went by itself, or the control never showed. Gives back what ends it. */
+function glow(sel: string, hold: () => boolean, done: (shown: boolean) => void): () => void {
+  const ring = document.createElement("div"), began = performance.now();
+  ring.className = "nw-glow";
+  let left = STAY + FADE, last = 0, frame = 0;
+  const end = (): void => { cancelAnimationFrame(frame); ring.remove(); };
+  const draw = (): void => {
+    const now = performance.now(), box = seen(sel), el = document.querySelector(sel);
     if (box && el && box.width * box.height <= MOST) {
-      if (!shown) { shown = now; glow.style.borderRadius = Math.max(4, parseFloat(getComputedStyle(el).borderRadius) || 0) + 2 + "px"; document.body.append(glow); }
+      if (!last) { last = now; ring.style.borderRadius = Math.max(4, parseFloat(getComputedStyle(el).borderRadius) || 0) + 2 + "px"; document.body.append(ring); }
+      else ring.classList.toggle("on", left > FADE);
       document.querySelector("#settingsPage .flash")?.classList.remove("flash");  // Settings' own mark for the same row
-      const left = Math.max(box.left - 2, 1), top = Math.max(box.top - 2, 1);
-      Object.assign(glow.style, { left: left + "px", top: top + "px", width: Math.min(box.right + 2, innerWidth - 1) - left + "px", height: Math.min(box.bottom + 2, innerHeight - 1) - top + "px" });
-    }
-    if (shown && !box) { stop(); return; }  // its place was closed
-    if (shown) glow.classList.toggle("on", now > shown && now - shown < STAY);
-    if (shown ? now - shown > STAY + FADE : now - start > WAIT + STAY) stop(); else frame = requestAnimationFrame(draw);
+      const x = Math.max(box.left - 2, 1), y = Math.max(box.top - 2, 1);
+      Object.assign(ring.style, { left: x + "px", top: y + "px", width: Math.min(box.right + 2, innerWidth - 1) - x + "px", height: Math.min(box.bottom + 2, innerHeight - 1) - y + "px" });
+      left = hold() ? Math.max(left, AGAIN + FADE) : left - (now - last);
+      last = now;
+    } else if (last || now - began > WAIT) left = 0;  // its place was closed, or it never came
+    if (left > 0) frame = requestAnimationFrame(draw); else { end(); done(last > 0); }
   };
   frame = requestAnimationFrame(draw);
+  return end;
 }
+/** Marks the control `sel` until the next click or key. */
+export function mark(sel: string): void { stop(); stop = glow(sel, () => false, () => {}); }
 // What's new's sign is beside Settings. In a narrow window, while it is lit, beside the button that opens the left side, or in the head of what covers that.
 const SIGNS = ["#left .l-news", ".l-sign", "#term.on .tm-sign", ".pc .tm-sign", ".fv-head .tm-sign"];
 /** Where What's new can be opened now. */
@@ -81,12 +116,37 @@ export function goHome(): void {
     if (seen(sel)) { document.querySelector<HTMLElement>(sel)?.focus(); return; }
   }
 }
-/** Opens the place and marks what is new there. */
-export function visit(place: Place, exact?: string): void {
+/** back: the look is over. stays: the person went on there. lost: there was nothing to see. */
+export type Look = "back" | "stays" | "lost";
+/** Opens the place and shows what is new there for a moment. Then it closes again what it opened, unless that is used. Gives back what breaks it off. */
+export function look(place: Place, exact: string | undefined, back: (how: Look) => void): () => void {
+  const sel = exact ?? place.spot ?? "", area = place.area ?? sel, rest = place.rest ?? area, began = performance.now(), was = place.on?.() === true;
+  const within = (at: EventTarget | null, of = area): boolean => at instanceof Element && at.closest(of) !== null;
+  let inside = false, tabbed = false;  // inside: the mouse is. tabbed: a place that takes the keyboard by itself isn't used yet
+  const typing = (): boolean => tabbed && within(document.activeElement);
+  const over = (e: PointerEvent): void => { inside = within(e.target, rest); }, out = (e: PointerEvent): void => { if (!e.relatedTarget) inside = false; };
+  const quit = (): void => { looks = null; unglow(); place.calm?.(); window.removeEventListener("pointermove", over, true); window.removeEventListener("pointerout", out, true); };
+  const end = (how: Look): void => { quit(); try { if (how !== "stays" && !was) place.shut?.(); } finally { back(how); } };
   stop();
   held = true;
-  if (place.name !== "Settings" && document.body.classList.contains("set-open")) tell({ type: "close_settings" });
+  if (place.name !== "Settings" && inSettings()) leaveSettings();
   place.open();
-  const spot = exact ?? place.spot;
-  if (spot) mark(spot);
+  const unglow = glow(sel, () => inside || typing(), (shown) => end(shown ? "back" : "lost"));
+  window.addEventListener("pointermove", over, true);
+  window.addEventListener("pointerout", out, true);
+  looks = (e) => {
+    const key = e instanceof KeyboardEvent ? e.key : "";
+    if (/^(Shift|Control|Alt|Meta|AltGraph)$/.test(key)) return;
+    if (key === "Tab" && typing()) return;
+    const early = !key && performance.now() - began < TWICE;
+    if (!early && (key ? typing() && key !== "Escape" : within(e.target))) { end("stays"); return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    dead = !key;
+    if (early) return;
+    if (key !== "Tab") { end("back"); return; }
+    tabbed = true;
+    const el = document.querySelector<HTMLElement>(sel);
+    (el?.matches("button, a, input") ? el : el?.querySelector<HTMLElement>("button, a, input"))?.focus();
+  };
+  return quit;
 }

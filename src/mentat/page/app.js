@@ -1042,14 +1042,14 @@
   }
   function walkDependents(e, n2) {
     const t = new NewSet();
-    const visit2 = (e2) => {
+    const visit = (e2) => {
       const r = t.has(e2);
       if (n2(e2, r) !== false && !r) {
         t.add(e2);
-        forEachDependent(e2, visit2);
+        forEachDependent(e2, visit);
       }
     };
-    forEachDependent(e, visit2);
+    forEachDependent(e, visit);
   }
   function releaseIfSettledUnobserved(e) {
     if (e.X && e.l & CONFIG_AUTO_DISPOSE && !e.o && !(e.R & REACTIVE_ZOMBIE) && !(e.m & STATUS_PENDING)) e.R & REACTIVE_IN_HEAP ? e.R |= REACTIVE_RELEASE_AFTER : unobserved(e);
@@ -3441,6 +3441,7 @@
   // src/app/Dialogs.tsx
   var Dialogs_exports = {};
   __export(Dialogs_exports, {
+    aside: () => aside2,
     askText: () => askText,
     confirm: () => confirm,
     mountDialogs: () => mountDialogs,
@@ -7862,8 +7863,8 @@
     };
     const write = (l) => {
       for (const [k, v] of Object.entries(l.now)) {
-        const said2 = typeof v === "number" ? short(v) : v;
-        if (l.e.getAttribute(k) !== said2) l.e.setAttribute(k, said2);
+        const said3 = typeof v === "number" ? short(v) : v;
+        if (l.e.getAttribute(k) !== said3) l.e.setAttribute(k, said3);
       }
       if (l.m.more.stops) l.e.setAttribute("d", pathOf(l.stops));
     };
@@ -8148,7 +8149,7 @@
       if (c) o.over(e.clientX, e.clientY);
       end2(true);
     };
-    const lost = (e) => {
+    const lost2 = (e) => {
       if (e.pointerId === pressed2?.id) end2(false);
     };
     const cancel = () => end2(false);
@@ -8161,7 +8162,7 @@
     o.root.addEventListener("pointerdown", down);
     window.addEventListener("pointermove", move2);
     window.addEventListener("pointerup", up2);
-    window.addEventListener("pointercancel", lost);
+    window.addEventListener("pointercancel", lost2);
     window.addEventListener("blur", cancel);
     window.addEventListener("click", click, true);
     return { on: () => c !== null, cancel, stop: () => {
@@ -8172,7 +8173,7 @@
       o.root.removeEventListener("pointerdown", down);
       window.removeEventListener("pointermove", move2);
       window.removeEventListener("pointerup", up2);
-      window.removeEventListener("pointercancel", lost);
+      window.removeEventListener("pointercancel", lost2);
       window.removeEventListener("blur", cancel);
       window.removeEventListener("click", click, true);
     } };
@@ -8405,7 +8406,7 @@
     const change2 = (where2, same2) => {
       mine2 = JSON.stringify(where2);
       o.change(where2, same2);
-    }, look2 = (where2, back3 = []) => {
+    }, look3 = (where2, back3 = []) => {
       mine2 = JSON.stringify(where2 ?? back3);
       o.look(where2);
     };
@@ -8633,7 +8634,7 @@
       if (drop5 && h.before.join("\n") !== h.ends.join("\n")) {
         setFull((x) => x.filter((n2) => n2 !== h.name));
         change2(put2(start2, h.name, ofEnds(h.name, h.ends, untrack(() => col(h.name)?.kind === "number"))));
-      } else look2(null, start2);
+      } else look3(null, start2);
       flush();
     }
     const letGo = () => {
@@ -8699,7 +8700,7 @@
           ends: now6
         });
         flush();
-        look2(put2(untrack(o.where), name, ofEnds(name, now6, number)));
+        look3(put2(untrack(o.where), name, ofEnds(name, now6, number)));
       };
       const key4 = (e, end2) => {
         const by = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0, c = untrack(k), was = stands();
@@ -9190,12 +9191,12 @@
   var _tmpl$215 = /* @__PURE__ */ template(`<output>`);
   var _tmpl$310 = /* @__PURE__ */ template(`<button type=button class="ch-nav ch-big">`);
   function many2(of) {
-    const [look2, setLook] = createSignal2({
+    const [look3, setLook] = createSignal2({
       of: "",
       page: 0,
       big: null
     }), [page5, setPage] = createSignal2(null);
-    const split3 = createMemo2(() => of().split), key4 = () => JSON.stringify([split3()?.of, split3()?.by]), at6 = createMemo2(() => look2().of === key4() ? look2() : {
+    const split3 = createMemo2(() => of().split), key4 = () => JSON.stringify([split3()?.of, split3()?.by]), at6 = createMemo2(() => look3().of === key4() ? look3() : {
       page: 0,
       big: null
     });
@@ -9586,7 +9587,7 @@
     };
     drafts.set(id, kept5);
     const [s, setS] = createSignal2(kept5.s), [now6, setNow4] = createSignal2(kept5.now), [file, setFile] = createSignal2(kept5.file), [past2, setPast2] = createSignal2(kept5.past);
-    const [aimed, setAimed] = createSignal2(null), [sought2, setSought2] = createSignal2(""), [line, setLine] = createSignal2(""), [lost, setLost] = createSignal2(""), [slow, setSlow] = createSignal2(false), [menu, setMenu] = createSignal2(null);
+    const [aimed, setAimed] = createSignal2(null), [sought2, setSought2] = createSignal2(""), [line, setLine] = createSignal2(""), [lost2, setLost2] = createSignal2(""), [slow, setSlow] = createSignal2(false), [menu, setMenu] = createSignal2(null);
     const [over6, setOver2] = createSignal2(null), [row, setRow] = createSignal2(""), [flying, setFlying] = createSignal2([]), [spot, setSpot] = createSignal2({
       x: 0,
       y: 0
@@ -9598,9 +9599,9 @@
     const [carried, setCarried] = createSignal2(null), [onto2, setOnto] = createSignal2(null), [trial, setTrial] = createSignal2(null), [sifting, setSifting] = createSignal2(false);
     let root5, stage, turn5 = 0, lineTimer = 0, slowTimer = 0, leaving = false, counting = false, owed2 = false, trying = null, tryTimer = 0, asking2 = null, drag, last3 = "", sliding = false, slideTo = null, heldOn = false;
     const flights = /* @__PURE__ */ new Map();
-    const all3 = createMemo2(() => file()?.columns ?? []), look2 = createMemo2(() => trial()?.s ?? s()), answer = createMemo2(() => trial()?.its ?? now6()), bare = createMemo2(() => empty(look2()));
-    const kinds = createMemo2(() => bare() ? file()?.kinds : answer().kinds), kind = createMemo2(() => bare() ? null : answer().kind ?? (answer().kinds ? null : look2().kind));
-    const nameOf6 = (k) => k === "trend" && all3().find((c) => c.name === look2().at.x)?.kind !== "time" ? "Boxes" : KINDS[k];
+    const all3 = createMemo2(() => file()?.columns ?? []), look3 = createMemo2(() => trial()?.s ?? s()), answer = createMemo2(() => trial()?.its ?? now6()), bare = createMemo2(() => empty(look3()));
+    const kinds = createMemo2(() => bare() ? file()?.kinds : answer().kinds), kind = createMemo2(() => bare() ? null : answer().kind ?? (answer().kinds ? null : look3().kind));
+    const nameOf6 = (k) => k === "trend" && all3().find((c) => c.name === look3().at.x)?.kind !== "time" ? "Boxes" : KINDS[k];
     const says4 = (k) => {
       const no = kinds()?.[k];
       return no ? `${k === "trend" ? "Trend" : KINDS[k]}: ${no}` : nameOf6(k);
@@ -9631,7 +9632,7 @@
     });
     const dots = createMemo2(() => answer().kind === "trend" && Boolean((answer().split?.tiles[0] ?? answer()).line?.dots));
     const title2 = createMemo2(() => bare() ? "New chart" : answer().why ?? face().title ?? (answer().kind === null ? "No chart fits these columns" : `Reading ${name}`));
-    const about2 = createMemo2(() => bare() || answer().why || !answer().title ? file() ? `${name}, ${(file()?.rows ?? 0).toLocaleString("en")} rows${file()?.long ? ", one per reading" : ` and ${all3().length.toLocaleString("en")} columns`}` : lost() : face().about ?? "");
+    const about2 = createMemo2(() => bare() || answer().why || !answer().title ? file() ? `${name}, ${(file()?.rows ?? 0).toLocaleString("en")} rows${file()?.long ? ", one per reading" : ` and ${all3().length.toLocaleString("en")} columns`}` : lost2() : face().about ?? "");
     const cant = (c) => {
       const a = aimed();
       return a === "filter" ? !c.different || Boolean(c.of) : Boolean(a && c.no[a]);
@@ -9884,10 +9885,10 @@
     }
     const sift = filters({
       path: chart2.path,
-      where: () => look2().where,
+      where: () => look3().where,
       columns: all3,
-      group: () => look2().at.group,
-      take: () => PLACES.map((q) => look2().at[q]).find((name2) => all3().some((c) => c.of === "one" && c.name === name2)),
+      group: () => look3().at.group,
+      take: () => PLACES.map((q) => look3().at[q]).find((name2) => all3().some((c) => c.of === "one" && c.name === name2)),
       aimed: () => aimed() === "filter",
       hot: () => sifting() ? carried()?.name ?? null : null,
       aim: () => aim("filter"),
@@ -10219,7 +10220,7 @@
         type: "chart_file",
         path: chart2.path
       }).then((got2) => {
-        if (got2.why) setLost(got2.why);
+        if (got2.why) setLost2(got2.why);
         else setFile(got2);
         store();
         flush();
@@ -10585,7 +10586,7 @@
       },
       keyed: (h) => h.c.name,
       children: (h) => {
-        const c = untrack(() => h().c), at6 = createMemo2(() => held2(look2(), c.name));
+        const c = untrack(() => h().c), at6 = createMemo2(() => held2(look3(), c.name));
         var _el$60 = _tmpl$144();
         var _el$61 = _el$60.firstChild;
         var _el$62 = _el$61.nextSibling;
@@ -11635,7 +11636,7 @@
     }
     return null;
   }
-  var fetched = (want2, rows2, lost) => ({ from: want2.from, col: want2.columns[0] ?? 0, rows: rows2, void: new Map(lost.map(([i, k, text3]) => [`${i},${k}`, text3])) });
+  var fetched = (want2, rows2, lost2) => ({ from: want2.from, col: want2.columns[0] ?? 0, rows: rows2, void: new Map(lost2.map(([i, k, text3]) => [`${i},${k}`, text3])) });
   var places2 = (v) => {
     const t = plain(v);
     return /e/i.test(t) ? 0 : t.split(".")[1]?.length ?? 0;
@@ -11652,13 +11653,13 @@
       return [[col, kind === "number" ? Math.min(6, Math.max(...some2.map(places2))) : some2.every((v) => v.length <= 10 || v.endsWith(" 00:00:00")) ? 10 : some2.every((v) => v.length <= 16 || v.slice(16) === ":00") ? 16 : 19]];
     });
   }
-  function shownAs(v, c, look2) {
+  function shownAs(v, c, look3) {
     if (v === null) return "";
     if (c.kind === "number") {
       const t = plain(v), has = places2(v);
-      return (t === "NaN" ? v : look2 !== void 0 && look2 > has && !/e/i.test(t) ? t + (has ? "" : ".") + "0".repeat(look2 - has) : t).replace("-", "−");
+      return (t === "NaN" ? v : look3 !== void 0 && look3 > has && !/e/i.test(t) ? t + (has ? "" : ".") + "0".repeat(look3 - has) : t).replace("-", "−");
     }
-    return c.kind === "time" && look2 !== void 0 && v.slice(look2).replace(/[ :0]/g, "") === "" ? v.slice(0, look2) : v;
+    return c.kind === "time" && look3 !== void 0 && v.slice(look3).replace(/[ :0]/g, "") === "" ? v.slice(0, look3) : v;
   }
   var TALL = 20;
   var BEYOND = 3;
@@ -11849,7 +11850,7 @@
           break;
         }
         const block = fetched(want2, got2.rows, got2.void ?? []);
-        for (const [i, look2] of looks(block, now6.columns)) if (!mine2.looks.has(i)) mine2.looks.set(i, look2);
+        for (const [i, look3] of looks(block, now6.columns)) if (!mine2.looks.has(i)) mine2.looks.set(i, look3);
         mine2.blocks.delete(want2.key);
         mine2.blocks.set(want2.key, block);
         for (const old2 of [...mine2.blocks.keys()].slice(0, -KEPT)) mine2.blocks.delete(old2);
@@ -11891,12 +11892,12 @@
     }
     const cell = (row, col) => {
       news3();
-      const block = mine2.blocks.get(blockOf(row, col)), head = heads()[col], i = row % ROWS2, k = col % COLS, lost = block?.void.get(`${i},${k}`);
+      const block = mine2.blocks.get(blockOf(row, col)), head = heads()[col], i = row % ROWS2, k = col % COLS, lost2 = block?.void.get(`${i},${k}`);
       return !block || !head ? {
         text: "",
         void: false
-      } : lost !== void 0 ? {
-        text: shownAs(lost, head, void 0),
+      } : lost2 !== void 0 ? {
+        text: shownAs(lost2, head, void 0),
         void: true
       } : {
         text: shownAs(block.rows[i]?.[k] ?? null, head, mine2.looks.get(col)),
@@ -12696,11 +12697,11 @@
   var LONG3 = 3e3;
   function colour(line, open3, by) {
     const pieces = [];
-    const put3 = (t, look2) => {
+    const put3 = (t, look3) => {
       const last3 = pieces.at(-1);
       if (!t) return;
-      if (last3 && last3[1] === look2) last3[0] += t;
-      else pieces.push([t, look2]);
+      if (last3 && last3[1] === look3) last3[0] += t;
+      else pieces.push([t, look3]);
     };
     let at6 = 0;
     const through = (opener, from4) => {
@@ -12732,18 +12733,18 @@
   function colours(lines3, by, fresh3 = /* @__PURE__ */ new Set()) {
     if (!by) return (i) => [[lines3[i] ?? "", ""]];
     const open3 = [""];
-    const look2 = (i) => {
+    const look3 = (i) => {
       const line = lines3[i] ?? "", before4 = fresh3.has(i) ? "" : open3[i] ?? "";
       const got2 = line.length > LONG3 ? { pieces: [[line, ""]], open: before4 } : colour(line, before4, by);
       open3[i + 1] = got2.open;
       return got2.pieces;
     };
     return (i) => {
-      for (let k = open3.length - 1; k < i; k++) look2(k);
-      return look2(i);
+      for (let k = open3.length - 1; k < i; k++) look3(k);
+      return look3(i);
     };
   }
-  function over2(pieces, spans2, look2) {
+  function over2(pieces, spans2, look3) {
     if (!spans2.length) return pieces;
     const out = [];
     let at6 = 0, k = 0;
@@ -12751,7 +12752,7 @@
       for (let from4 = 0; from4 < text3.length; ) {
         while (k < spans2.length && (spans2[k]?.[1] ?? 0) <= at6 + from4) k++;
         const [a, b] = spans2[k] ?? [Infinity, Infinity], inside4 = a <= at6 + from4, to = Math.min(text3.length, (inside4 ? b : a) - at6);
-        out.push([text3.slice(from4, to), inside4 ? (was + " " + look2).trim() : was]);
+        out.push([text3.slice(from4, to), inside4 ? (was + " " + look3).trim() : was]);
         from4 = to;
       }
       at6 += text3.length;
@@ -12761,9 +12762,9 @@
   function part3(pieces, from4, to) {
     const out = [];
     let at6 = 0;
-    for (const [text3, look2] of pieces) {
+    for (const [text3, look3] of pieces) {
       const its3 = text3.slice(Math.max(0, from4 - at6), Math.max(0, to - at6));
-      if (its3) out.push([its3, look2]);
+      if (its3) out.push([its3, look3]);
       at6 += text3.length;
     }
     return out;
@@ -12802,8 +12803,8 @@
         at6.set(r, its3.length);
         its3.push(r.kind === "edit" ? sideOf(r.bits, not === "add" ? "now" : "old").text : r.text);
       }
-      const look2 = colours(its3, langOf(path), fresh3);
-      return (r) => look2(at6.get(r) ?? 0);
+      const look3 = colours(its3, langOf(path), fresh3);
+      return (r) => look3(at6.get(r) ?? 0);
     };
     const old2 = side2("add"), now6 = side2("del"), last3 = all3.at(-1);
     const pieces = (r) => {
@@ -13052,10 +13053,10 @@
     get each() {
       return p.of;
     },
-    children: ([text3, look2]) => look2 ? (() => {
+    children: ([text3, look3]) => look3 ? (() => {
       var _el$ = _tmpl$80();
       insert(_el$, text3);
-      effect2(() => readShallow(look2), (_v$, _$p) => {
+      effect2(() => readShallow(look3), (_v$, _$p) => {
         className(_el$, _v$, _$p);
       });
       return _el$;
@@ -15097,16 +15098,18 @@
   function hideTerminal() {
     if (shown4()) turn3(false);
   }
-  function turnTerminal(away3 = false) {
-    if (shown4() && (away3 || inTerminal())) {
+  function turnTerminal(away4 = false) {
+    if (shown4() && (away4 || inTerminal())) {
       hideTerminal();
       return;
     }
     openTerminal();
   }
-  function openTerminal() {
+  function openTerminal(keys2 = true) {
     if (!shown4()) turn3(true);
-    void open2().then(focusTerminal);
+    void open2().then(() => {
+      if (keys2) focusTerminal();
+    });
   }
   async function open2() {
     if (!screen) {
@@ -15255,8 +15258,8 @@
       });
     }, true);
   }
-  function ended2(said2) {
-    const why3 = said2.replace(/[^.!?]$/, "$&.");
+  function ended2(said3) {
+    const why3 = said3.replace(/[^.!?]$/, "$&.");
     early = "";
     if (!why3 && !runs2()) return;
     setRuns(false);
@@ -16809,16 +16812,43 @@
   }
 
   // src/app/places.ts
-  var setting = (key4) => ({ name: "Settings", icon: "settings", open: () => tell({ type: "open_settings", key: key4 }), spot: `[id="set-${key4}"]` });
+  var inSettings = () => document.body.classList.contains("set-open");
+  var leaveSettings = () => tell({ type: "close_settings" });
+  var nod = 0;
+  function gilb(up2) {
+    const at6 = document.getElementById("gilb"), strip = at6?.querySelector(".gilb-done");
+    at6?.querySelector("i")?.dispatchEvent(new PointerEvent(up2 ? "pointerenter" : "pointerleave"));
+    clearTimeout(nod);
+    if (!at6 || !strip) return;
+    if (!up2) {
+      if (at6.dataset.look) {
+        at6.dataset.mood = at6.dataset.mood === "done" ? at6.dataset.look : at6.dataset.mood;
+        strip.getAnimations()[0]?.finish();
+        delete at6.dataset.look;
+      }
+      return;
+    }
+    if (at6.dataset.mood !== "rest" && at6.dataset.mood !== "done") return;
+    at6.dataset.look = at6.dataset.mood;
+    at6.dataset.mood = "done";
+    const [move2] = strip.getAnimations();
+    if (!move2) return;
+    move2.currentTime = 0;
+    move2.play();
+    nod = window.setTimeout(() => {
+      move2.pause();
+      move2.currentTime = 700;
+    }, 1250);
+  }
+  var setting = (key4) => ({ name: "Settings", icon: "settings", open: () => tell({ type: "open_settings", key: key4 }), spot: `[id="set-${key4}"]`, area: "#settingsPage .wrap", rest: `[id="set-${key4}"]`, on: inSettings, shut: leaveSettings });
   var files2 = { name: "Files", icon: "file", open: showFiles, act: "files" };
   var PLACES3 = {
-    "terminal": { name: "Terminal", icon: "prompt", open: openTerminal, act: "terminal" },
-    "chat": { name: "message box", verb: "Show", icon: "gilb", open: () => {
-    } },
+    "terminal": { name: "Terminal", icon: "prompt", open: () => openTerminal(false), area: "#term", on: terminalOn, shut: hideTerminal, hidden: () => runOpen() && !terminalOn(), act: "terminal" },
+    "chat": { name: "message box", verb: "Show", icon: "gilb", open: () => gilb(true), calm: () => gilb(false), area: ".composer-card, #gilb", rest: "#gilb" },
     "project-files": files2,
-    "projects": { name: "Projects", icon: "project", open: openProjects, spot: "#projectLine" },
+    "projects": { name: "Projects", icon: "project", open: openProjects, spot: "#projectLine", on: popupOpen, shut: () => closePopup() },
     "approved-from-cards": setting("action:rules"),
-    "other-agents": { ...setting("otherAgents"), spot: '[id^="set-otherAgents."]' },
+    "other-agents": { ...setting("otherAgents"), spot: '[id^="set-otherAgents."]', rest: '[id^="set-otherAgents."]' },
     // the first one that is on this computer
     "run-file": files2,
     "sietch": setting("info:sandbox"),
@@ -16833,25 +16863,42 @@
     "terminal-find": '#term .tm-head [aria-label^="Find"]',
     "terminal-push": '#term .tm-head [aria-label="Push commits"]'
   };
-  var WAIT2 = 1e3;
-  var STAY2 = 2700;
+  var WAIT2 = 2e3;
+  var STAY2 = 2500;
   var FADE = 400;
+  var AGAIN = 800;
+  var TWICE = 400;
   var MOST8 = 320 * 120;
   var stop2 = () => {
   };
   var held3 = false;
-  window.addEventListener("pointerdown", () => stop2(), true);
+  var looks2 = null;
+  var dead = false;
+  window.addEventListener("click", (e) => {
+    if (dead && e.detail) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    dead = false;
+  }, true);
+  window.addEventListener("pointerdown", (e) => {
+    dead = false;
+    if (looks2) looks2(e);
+    else stop2();
+  }, true);
   window.addEventListener("keyup", () => {
     held3 = false;
   }, true);
   window.addEventListener("keydown", (e) => {
+    dead = false;
     if (e.repeat && held3) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return;
     }
     held3 = false;
-    stop2();
+    if (looks2) looks2(e);
+    else stop2();
   }, true);
   var seen3 = (sel) => {
     const el = document.querySelector(sel);
@@ -16859,36 +16906,41 @@
     const box6 = el.getBoundingClientRect();
     return box6.width && box6.bottom > 0 && box6.right > 0 && box6.top < innerHeight && box6.left < innerWidth ? box6 : null;
   };
-  function mark3(sel) {
-    stop2();
-    const start2 = performance.now(), glow = document.createElement("div");
-    glow.className = "nw-glow";
-    let shown6 = 0, frame2 = 0;
-    stop2 = () => {
+  function glow(sel, hold3, done) {
+    const ring = document.createElement("div"), began2 = performance.now();
+    ring.className = "nw-glow";
+    let left4 = STAY2 + FADE, last3 = 0, frame2 = 0;
+    const end2 = () => {
       cancelAnimationFrame(frame2);
-      glow.remove();
+      ring.remove();
     };
-    const draw3 = (now6) => {
-      const box6 = seen3(sel), el = document.querySelector(sel);
+    const draw3 = () => {
+      const now6 = performance.now(), box6 = seen3(sel), el = document.querySelector(sel);
       if (box6 && el && box6.width * box6.height <= MOST8) {
-        if (!shown6) {
-          shown6 = now6;
-          glow.style.borderRadius = Math.max(4, parseFloat(getComputedStyle(el).borderRadius) || 0) + 2 + "px";
-          document.body.append(glow);
-        }
+        if (!last3) {
+          last3 = now6;
+          ring.style.borderRadius = Math.max(4, parseFloat(getComputedStyle(el).borderRadius) || 0) + 2 + "px";
+          document.body.append(ring);
+        } else ring.classList.toggle("on", left4 > FADE);
         document.querySelector("#settingsPage .flash")?.classList.remove("flash");
-        const left4 = Math.max(box6.left - 2, 1), top3 = Math.max(box6.top - 2, 1);
-        Object.assign(glow.style, { left: left4 + "px", top: top3 + "px", width: Math.min(box6.right + 2, innerWidth - 1) - left4 + "px", height: Math.min(box6.bottom + 2, innerHeight - 1) - top3 + "px" });
+        const x = Math.max(box6.left - 2, 1), y = Math.max(box6.top - 2, 1);
+        Object.assign(ring.style, { left: x + "px", top: y + "px", width: Math.min(box6.right + 2, innerWidth - 1) - x + "px", height: Math.min(box6.bottom + 2, innerHeight - 1) - y + "px" });
+        left4 = hold3() ? Math.max(left4, AGAIN + FADE) : left4 - (now6 - last3);
+        last3 = now6;
+      } else if (last3 || now6 - began2 > WAIT2) left4 = 0;
+      if (left4 > 0) frame2 = requestAnimationFrame(draw3);
+      else {
+        end2();
+        done(last3 > 0);
       }
-      if (shown6 && !box6) {
-        stop2();
-        return;
-      }
-      if (shown6) glow.classList.toggle("on", now6 > shown6 && now6 - shown6 < STAY2);
-      if (shown6 ? now6 - shown6 > STAY2 + FADE : now6 - start2 > WAIT2 + STAY2) stop2();
-      else frame2 = requestAnimationFrame(draw3);
     };
     frame2 = requestAnimationFrame(draw3);
+    return end2;
+  }
+  function mark3(sel) {
+    stop2();
+    stop2 = glow(sel, () => false, () => {
+    });
   }
   var SIGNS = ["#left .l-news", ".l-sign", "#term.on .tm-sign", ".pc .tm-sign", ".fv-head .tm-sign"];
   var home = () => SIGNS.find((sel) => seen3(sel)) ?? "#showChats";
@@ -16900,13 +16952,60 @@
       }
     }
   }
-  function visit(place2, exact2) {
+  function look2(place2, exact2, back3) {
+    const sel = exact2 ?? place2.spot ?? "", area2 = place2.area ?? sel, rest = place2.rest ?? area2, began2 = performance.now(), was = place2.on?.() === true;
+    const within = (at6, of = area2) => at6 instanceof Element && at6.closest(of) !== null;
+    let inside4 = false, tabbed = false;
+    const typing = () => tabbed && within(document.activeElement);
+    const over6 = (e) => {
+      inside4 = within(e.target, rest);
+    }, out = (e) => {
+      if (!e.relatedTarget) inside4 = false;
+    };
+    const quit = () => {
+      looks2 = null;
+      unglow();
+      place2.calm?.();
+      window.removeEventListener("pointermove", over6, true);
+      window.removeEventListener("pointerout", out, true);
+    };
+    const end2 = (how) => {
+      quit();
+      try {
+        if (how !== "stays" && !was) place2.shut?.();
+      } finally {
+        back3(how);
+      }
+    };
     stop2();
     held3 = true;
-    if (place2.name !== "Settings" && document.body.classList.contains("set-open")) tell({ type: "close_settings" });
+    if (place2.name !== "Settings" && inSettings()) leaveSettings();
     place2.open();
-    const spot = exact2 ?? place2.spot;
-    if (spot) mark3(spot);
+    const unglow = glow(sel, () => inside4 || typing(), (shown6) => end2(shown6 ? "back" : "lost"));
+    window.addEventListener("pointermove", over6, true);
+    window.addEventListener("pointerout", out, true);
+    looks2 = (e) => {
+      const key4 = e instanceof KeyboardEvent ? e.key : "";
+      if (/^(Shift|Control|Alt|Meta|AltGraph)$/.test(key4)) return;
+      if (key4 === "Tab" && typing()) return;
+      const early2 = !key4 && performance.now() - began2 < TWICE;
+      if (!early2 && (key4 ? typing() && key4 !== "Escape" : within(e.target))) {
+        end2("stays");
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      dead = !key4;
+      if (early2) return;
+      if (key4 !== "Tab") {
+        end2("back");
+        return;
+      }
+      tabbed = true;
+      const el = document.querySelector(sel);
+      (el?.matches("button, a, input") ? el : el?.querySelector("button, a, input"))?.focus();
+    };
+    return quit;
   }
 
   // src/app/Versions.tsx
@@ -16937,7 +17036,7 @@
   var wordsOf = (find2) => find2.toLowerCase().split(/\s+/).filter(Boolean);
   var told2 = (r) => r.notes.length > 0 || r.security;
   function useVersions(all3) {
-    const said2 = new Map(all3.map((r) => [r.version, [...r.notes.map((n2) => n2.title), ...r.notes.flatMap((n2) => [n2.text, ...n2.points]).filter(Boolean)].map(plain2)]));
+    const said3 = new Map(all3.map((r) => [r.version, [...r.notes.map((n2) => n2.title), ...r.notes.flatMap((n2) => [n2.text, ...n2.points]).filter(Boolean)].map(plain2)]));
     const [high5, setHigh5] = createSignal2(ROW7);
     let own3;
     const slots = () => Math.max(1, Math.floor(high5() / ROW7) - ((own3?.found().length ?? 0) * ROW7 > high5() ? 1 : 0));
@@ -16946,12 +17045,12 @@
       label: [
         day2(r.date, "long"),
         day2(r.date, "short"),
-        ...said2.get(r.version) ?? []
+        ...said3.get(r.version) ?? []
       ].join("\n")
     })), slots);
     const of = (version) => all3.find((r) => r.version === version);
     const line = (r, exact2 = false) => {
-      const words2 = wordsOf(rows2.find()), lines3 = [exact2 && words2.length ? "" : r.about ?? "", ...said2.get(r.version) ?? []].map((text3) => ({
+      const words2 = wordsOf(rows2.find()), lines3 = [exact2 && words2.length ? "" : r.about ?? "", ...said3.get(r.version) ?? []].map((text3) => ({
         text: text3,
         has: words2.filter((w) => text3.toLowerCase().includes(w)).length
       }));
@@ -17124,6 +17223,11 @@
   var [chosen2, choose] = createSignal2("");
   var [viewed, view] = createSignal2("");
   var [opened, setOpened] = createSignal2([]);
+  var [lost, setLost] = createSignal2([]);
+  var said2 = Object.assign(document.createElement("div"), {
+    id: "nwSaid",
+    role: "status"
+  });
   var byKey = null;
   var newsKey = (what) => {
     const press3 = byKey;
@@ -17131,7 +17235,8 @@
     return press3 !== null;
   };
   var placeOf = (n2) => {
-    const at6 = n2 && Object.hasOwn(PLACES3, n2.where) ? PLACES3[n2.where] : void 0;
+    const at6 = n2 && !lost().includes(n2.topic) && Object.hasOwn(PLACES3, n2.where) ? PLACES3[n2.where] : void 0;
+    if (at6?.hidden?.()) return void 0;
     return at6?.spot || n2 && Object.hasOwn(EXACT, n2.topic) ? at6 : void 0;
   };
   var commandOf = (n2) => placeOf(n2) ? "" : /(?<![^\s(])`(mentat [^`]+)`/.exec([n2.text, ...n2.points].join(" "))?.[1] ?? "";
@@ -17156,30 +17261,6 @@
     ...Object.keys(GROUPS).filter((id) => groupOf(news3, id).length || id === FIXES && news3.security),
     ...(its3.versions?.length ?? 0) > 1 ? [ALL2] : []
   ];
-  function shrink(box6) {
-    const from4 = box6.getBoundingClientRect(), copy2 = box6.cloneNode(true);
-    return () => {
-      const to = document.querySelector(home())?.getBoundingClientRect();
-      if (!to?.width || matchMedia("(prefers-reduced-motion: reduce)").matches || !(copy2 instanceof HTMLElement)) return;
-      for (const el of copy2.querySelectorAll("[id]")) el.removeAttribute("id");
-      copy2.inert = true;
-      copy2.classList.add("leaves");
-      Object.assign(copy2.style, {
-        left: from4.left + "px",
-        top: from4.top + "px",
-        width: from4.width + "px",
-        height: from4.height + "px"
-      });
-      document.getElementById("notices")?.append(copy2);
-      copy2.animate({
-        transform: ["none", `translate(${to.left - from4.left}px, ${to.top - from4.top}px) scale(${to.width / from4.width}, ${to.height / from4.height})`],
-        opacity: [1, 0.2]
-      }, {
-        duration: 180,
-        easing: "ease-in"
-      }).finished.finally(() => copy2.remove());
-    };
-  }
   var Head = (p) => (() => {
     var _el$2 = _tmpl$235();
     var _el$3 = _el$2.firstChild;
@@ -17295,17 +17376,42 @@
         fit2();
       }
     }
+    let away4 = null;
     const open3 = (n2, place2) => {
-      if (!opened().includes(n2.topic)) setOpened((all4) => [...all4, n2.topic]);
-      post({
-        type: "news",
-        used: n2.topic
-      });
-      const leave3 = box6 && shrink(box6);
-      p.done(() => {
-        newsUsed();
-        visit(place2, EXACT[n2.topic]);
-        leave3?.();
+      const had = document.activeElement;
+      if (!opened().includes(n2.topic)) {
+        setOpened((all4) => [...all4, n2.topic]);
+        post({
+          type: "news",
+          used: n2.topic
+        });
+      }
+      aside2(true);
+      said2.textContent = `Showing ${place2.name}. What's new comes back.`;
+      away4 = look2(place2, EXACT[n2.topic], (how) => {
+        away4 = null;
+        said2.textContent = "";
+        if (how === "stays") {
+          const at6 = document.activeElement;
+          p.done(() => {
+            post({
+              type: "news",
+              used: n2.topic,
+              stays: true
+            });
+            newsUsed();
+            if (at6 instanceof HTMLElement && at6 !== document.body) at6.focus();
+            mark3(home());
+          });
+          return;
+        }
+        aside2(false);
+        if (how === "lost") {
+          setLost((all4) => [...all4, n2.topic]);
+          flush();
+          fit2();
+          land3();
+        } else if (had instanceof HTMLElement) had.focus({ preventScroll: true });
       });
     };
     const copy2 = (text3) => {
@@ -17367,6 +17473,8 @@
       return () => {
         size3.disconnect();
         byKey = null;
+        away4?.();
+        said2.textContent = "";
       };
     });
     const Row3 = (r) => (() => {
@@ -17959,6 +18067,7 @@
       return;
     }
     setOpened(got2.opened);
+    setLost([]);
     if (!rowsOf2(got2).includes(chosen2())) choose(rowsOf2(got2)[0] ?? "");
     flush();
     const go2 = await show3((done) => createComponent(Box, {
@@ -17973,6 +18082,7 @@
     }
   }
   function mountNews() {
+    document.getElementById("notices")?.append(said2);
     local("open_news", () => void openNews());
   }
 
@@ -17982,10 +18092,16 @@
   var news2 = document.createElement("div");
   var [now5, setNow3] = createSignal2(null);
   var from3 = null;
+  var away2 = false;
+  function aside2(on2) {
+    away2 = on2;
+    root3.classList.toggle("aside", on2);
+    behind();
+  }
   function behind() {
     const settings = document.body.classList.contains("set-open");
-    for (const el of document.body.children) if (el instanceof HTMLElement && el !== root3 && el.id !== "mTip") el.inert = now5() !== null || settings && el.id !== "settingsPage" && el !== news2;
-    root3.inert = false;
+    for (const el of document.body.children) if (el instanceof HTMLElement && el !== root3 && el.id !== "mTip") el.inert = now5() !== null && !away2 || settings && el.id !== "settingsPage" && el !== news2;
+    root3.inert = away2;
   }
   function back2() {
     if (from3 instanceof HTMLElement && from3.isConnected && from3.checkVisibility()) from3.focus();
@@ -18002,7 +18118,7 @@
         if (now5() !== me) return;
         setNow3(null);
         flush();
-        behind();
+        aside2(false);
         back2();
         ok(v);
       };
@@ -18066,7 +18182,7 @@
     watchChat();
     window.addEventListener("keydown", (e) => {
       const open3 = now5();
-      if (!open3) return;
+      if (!open3 || away2) return;
       if (e.key === "Escape" && !e.isComposing) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -18091,7 +18207,7 @@
     });
     for (const type3 of ["click", "keydown"]) for (const el of [root3, news2]) el.addEventListener(type3, (e) => e.stopPropagation());
     new MutationObserver(() => {
-      if (news2.inert && !now5()) news2.inert = false;
+      if (news2.inert && (away2 || !now5())) news2.inert = false;
     }).observe(news2, {
       attributes: true,
       attributeFilter: ["inert"]
@@ -19240,7 +19356,7 @@
     }, { equals: (x, y) => JSON.stringify(x) === JSON.stringify(y) });
     const at6 = createMemo2(() => Math.max(0, pages().findIndex((s) => s.rows.flat().includes(now6().first)))), page5 = createMemo2(() => pages()[at6()]), shown6 = createMemo2(() => page5()?.rows.flat() ?? []);
     const old2 = () => now6().late || others(now6()).length > 0, empty2 = () => !now6().ran;
-    const look2 = () => {
+    const look3 = () => {
       void run2(a, untrack(shown6), false);
     };
     const open3 = () => {
@@ -19250,7 +19366,7 @@
       const s = now6();
       return Boolean(holds2() && !s.busy && !s.waits && !s.why && lacking(s, shown6()).length);
     }, (need) => {
-      if (need) queueMicrotask(look2);
+      if (need) queueMicrotask(look3);
     });
     createEffect2(() => now6().busy, (busy2) => {
       if (!busy2) queueMicrotask(open3);
@@ -19277,15 +19393,15 @@
       });
     };
     const lists = () => {
-      const out = holds2()?.left_out ?? [], said2 = now6().ran?.said ?? [];
+      const out = holds2()?.left_out ?? [], said3 = now6().ran?.said ?? [];
       return [{
         id: "out",
         says: `${out.length} left out`,
         lines: out
       }, {
         id: "said",
-        says: `${said2.length} ${said2.length === 1 ? "note" : "notes"}`,
-        lines: said2
+        says: `${said3.length} ${said3.length === 1 ? "note" : "notes"}`,
+        lines: said3
       }].filter((l) => l.lines.length);
     };
     const Turn2 = (t) => (() => {
@@ -19333,7 +19449,7 @@
             children: (i) => isList(i) ? createComponent(ListBox, {
               input: i,
               of: a,
-              look: look2,
+              look: look3,
               run: () => {
                 p.keep();
                 void run2(a, [], true);
@@ -19341,7 +19457,7 @@
             }) : createComponent(Box2, {
               input: i,
               of: a,
-              look: look2,
+              look: look3,
               keep: () => p.keep()
             })
           }));
@@ -19580,10 +19696,10 @@
   var GONE2 = 700;
   var [hangs, setHangs] = createSignal2(false);
   var [over5, setOver] = createSignal2("");
-  var away2 = 0;
+  var away3 = 0;
   var own2 = false;
   var hide2 = () => {
-    clearTimeout(away2);
+    clearTimeout(away3);
     setHangs(false);
     setOver("");
     flush();
@@ -19596,8 +19712,8 @@
   var mine = (e) => !own2 && Boolean(e.dataTransfer?.types.includes("Files")) && !document.querySelector("#dialogs .dl-over, .l-trust") && !document.body.inert;
   function dragover(e) {
     if (!mine(e) || !e.dataTransfer) return;
-    clearTimeout(away2);
-    away2 = window.setTimeout(hide2, GONE2);
+    clearTimeout(away3);
+    away3 = window.setTimeout(hide2, GONE2);
     setHangs(true);
     setOver(placeAt(e));
     flush();

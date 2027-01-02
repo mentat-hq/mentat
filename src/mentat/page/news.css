@@ -1,5 +1,5 @@
 /* What's new (ui/src/app/News.tsx): a box like Settings', in the pages' own dialog layer (dialogs.css). Nothing in it scrolls. */
-:is(#dialogs, #notices) .nw-box { position: absolute; left: 50%; top: 50%; translate: -50% -50%; box-sizing: border-box; width: min(1000px, 100vw - 16px); height: min(620px, 100vh - 16px);
+#dialogs .nw-box { position: absolute; left: 50%; top: 50%; translate: -50% -50%; box-sizing: border-box; width: min(1000px, 100vw - 16px); height: min(620px, 100vh - 16px);
   display: grid; grid-template: 44px minmax(0, 1fr) / 290px minmax(0, 1fr); overflow: clip; border-radius: 12px; background: var(--vscode-sideBar-background);
   border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border, transparent)); box-shadow: 0 8px 32px var(--m-shadow);
   &:focus { outline: none; }
@@ -87,11 +87,14 @@
     &.listed .nw-main { display: none; }
   }
 }
-/* On its way into its sign (News.tsx shrink) */
-#notices .nw-box.leaves { position: fixed; z-index: 160; translate: none; transform-origin: 0 0; pointer-events: none; }
+/* Aside for a look at what it is about (Dialogs.tsx). Not #dialogs itself: that would lift the left side over it while it fades. */
+#dialogs.aside { pointer-events: none; }
+#dialogs .dl-over { transition: opacity .15s ease-in-out; }
+#dialogs.aside .dl-over { opacity: 0; }
+#nwSaid { position: absolute; opacity: 0; pointer-events: none; }
 @keyframes nw-wait { from { visibility: hidden; } }
 /* Round what What's new opened (places.ts). It lies over the page and moves nothing. */
 .nw-glow { --glow: var(--m-shine); position: fixed; z-index: 190; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--glow) 60%, transparent); box-shadow: 0 0 8px color-mix(in srgb, var(--glow) 18%, transparent); opacity: 0; transition: opacity .4s ease-out; pointer-events: none; }
 .nw-glow.on { opacity: 1; transition: opacity .2s ease-in; }
 body.vscode-light .nw-glow { --glow: var(--m-shine-lit); border-color: color-mix(in srgb, var(--glow) 75%, transparent); }
-@media (prefers-reduced-motion: reduce) { .nw-glow.nw-glow { box-shadow: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { #dialogs .dl-over { transition: none; } .nw-glow.nw-glow { box-shadow: none; transition: none; } }
