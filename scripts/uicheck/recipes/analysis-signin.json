@@ -124,7 +124,7 @@
    "msg": "the click says yes to this query"
   },
   {
-   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{ sign: {\"database\": \"snowflake/acme-plant1/shop\", \"mark\": \"m1\", \"server\": \"acme-plant1.snowflakecomputing.com\", \"holds\": \"shop\", \"file\": \"hardness.mentat\", \"sql\": [{\"name\": \"\", \"lines\": [\"SELECT batch, dryer, test_date, hardness_n\", \"FROM tablets\", \"WHERE test_date >= {tested_since}\"]}], \"commands\": true, \"signs\": true, \"user\": \"MARIA\", \"key_file\": \"/home/maria/keys/maria.p8\", \"why\": \"acme-plant1 refuses this key for MARIA. Its public half has to be set for this user.\"} } }, '*'); })()"
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{ sign: {\"database\": \"snowflake/acme-plant1/shop\", \"mark\": \"m1\", \"server\": \"acme-plant1.snowflakecomputing.com\", \"holds\": \"shop\", \"file\": \"hardness.mentat\", \"sql\": [{\"name\": \"\", \"lines\": [\"SELECT batch, dryer, test_date, hardness_n\", \"FROM tablets\", \"WHERE test_date >= {tested_since}\"]}], \"commands\": true, \"signs\": true, \"user\": \"MARIA\", \"key_file\": \"/home/maria/keys/maria.p8\", \"why\": \"acme-plant1 refuses this key for MARIA. Check the user name. If it is right, the public half of this key has to be set for it.\"} } }, '*'); })()"
   },
   {
    "wait": "!!__q('.an-bad')"

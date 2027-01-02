@@ -1,0 +1,128 @@
+{
+ "name": "analysis-changed",
+ "about": "A file of the analysis changed after it was opened: the page reads it again right after Run, and the question that Run brought stays. Answers are played.",
+ "page": true,
+ "fixed": [],
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "tablets": true,
+ "mute": [
+  "analysis_open",
+  "analysis_run",
+  "analysis_stop"
+ ],
+ "sizes": [
+  "1440x900"
+ ],
+ "files": {
+  "vibration.mentat": "{\n \"mentat\": 7,\n \"id\": \"v1br4t10n1\",\n \"version\": 1,\n \"name\": \"Vibration by pump\",\n \"tables\": {\n  \"rms\": {\n   \"from\": {\n    \"script\": \"rms.py\",\n    \"reads\": [\n     \"tablets.csv\"\n    ],\n    \"writes\": \"rms.csv\"\n   },\n   \"expect\": {\n    \"pump\": {\n     \"kind\": \"category\"\n    },\n    \"rms\": {\n     \"kind\": \"number\"\n    }\n   }\n  }\n },\n \"charts\": {\n  \"rms\": {\n   \"title\": \"Vibration by pump\",\n   \"table\": \"rms\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"rms\",\n    \"group\": \"pump\"\n   }\n  }\n }\n}",
+  "rms.py": "import numpy as np\nimport pandas as pd\n\ndf = pd.read_csv(\"tablets.csv\")\nrms = df.groupby([\"pump\", \"run\"]).accel.agg(lambda a: np.sqrt((a**2).mean()))\nrms.reset_index().to_csv(\"rms.csv\", index=False)\n"
+ },
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__q = q; window.__all = all;\n window.__open = (name) => mentatApp.Files.openFile(name);\n window.__tab = () => q('.fv-tab[aria-selected=true] bdi')?.textContent;\n window.__foot = () => q('.an-from')?.textContent;\n window.__drawn = (n) => all('.an-page .ch').length === n && all('.an-page .ch').every((c) => c.querySelectorAll('.ch-box svg *').length > 10) && !q('.an-page.old');\n window.__inside = () => { const a = q('.an-charts').getBoundingClientRect(); return all('.an-page .ch').every((c) => { const r = c.getBoundingClientRect(); return r.left >= a.left - 1 && r.right <= a.right + 1 && r.top >= a.top - 1 && r.bottom <= a.bottom + 1 && r.width > 200 && r.height > 200; }); };\n window.__places = () => JSON.stringify(['.fv-turn:not(.none)', '.an-run', '.an-in', '.an-charts', '.an-foot'].map((s) => { const r = q('#fileView ' + s)?.getBoundingClientRect(); return r && [r.left, r.top, r.width, r.height].map(Math.round); }));\n window.__type = (sel, v) => { const i = q(sel); i.focus(); i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true })); };\n})(); window.__runs = () => __sent.filter((m) => m.type === 'analysis_run')"
+  },
+  {
+   "wait": "document.querySelector('#modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "js": "__open('vibration.mentat')"
+  },
+  {
+   "wait": "__sent.filter((m) => m.type === 'analysis_open').length === 1",
+   "timeout": 20000
+  },
+  {
+   "js": "(() => { const m = __sent.filter((m) => m.type === 'analysis_open').at(-1); window.postMessage({ type: 'analysis_opened', id: m.id, ...{\"name\": \"Vibration by pump\", \"pages\": [{\"title\": \"1\", \"rows\": [[\"rms\"]]}], \"charts\": {\"rms\": \"Vibration by pump\"}, \"left_out\": [], \"open\": [], \"missing\": \"\", \"stamp\": \"first\", \"inputs\": []} }, '*'); })()"
+  },
+  {
+   "wait": "__runs().length === 1"
+  },
+  {
+   "js": "(() => { const m = __sent.filter((m) => m.type === 'analysis_run').at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"waits\": true} }, '*'); })()"
+  },
+  {
+   "wait": "__foot() === 'Not run yet'"
+  },
+  {
+   "js": "window.__r = 1"
+  },
+  {
+   "js": "window.__o = __sent.filter((m) => m.type === 'analysis_open').length"
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "wait": "__runs().at(-1).asked && __q('.an-run').ariaLabel && __runs().length === window.__r + 1"
+  },
+  {
+   "js": "(() => { const m = __sent.filter((m) => m.type === 'analysis_run').at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"script\": {\"name\": \"rms.py\", \"reads\": [], \"mark\": \"k1\", \"code\": [{\"name\": \"\", \"lines\": [\"import pandas as pd\", \"x = 1\"]}]}} }, '*'); })()"
+  },
+  {
+   "wait": "!!__q('.an-script') && __sent.filter((m) => m.type === 'analysis_open').length > window.__o"
+  },
+  {
+   "js": "(() => { const m = __sent.filter((m) => m.type === 'analysis_open').at(-1); window.postMessage({ type: 'analysis_opened', id: m.id, ...{\"name\": \"Vibration by pump\", \"pages\": [{\"title\": \"1\", \"rows\": [[\"rms\"]]}], \"charts\": {\"rms\": \"Vibration by pump\"}, \"left_out\": [], \"open\": [], \"missing\": \"\", \"stamp\": \"changed for script\", \"inputs\": []} }, '*'); })()"
+  },
+  {
+   "settle": true
+  },
+  {
+   "wait": "__foot() === 'Not run yet'"
+  },
+  {
+   "assert": "!!__q('.an-script') && __runs().length === window.__r + 1",
+   "msg": "the question about a script stays when its file changed since it was opened"
+  },
+  {
+   "js": "window.__r = __runs().length"
+  },
+  {
+   "click": ".an-script .yn:not(.yes)"
+  },
+  {
+   "wait": "!__q('.an-script')"
+  },
+  {
+   "js": "window.__o = __sent.filter((m) => m.type === 'analysis_open').length"
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "wait": "__runs().at(-1).asked && __q('.an-run').ariaLabel && __runs().length === window.__r + 1"
+  },
+  {
+   "js": "(() => { const m = __sent.filter((m) => m.type === 'analysis_run').at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"sign\": {\"database\": \"snowflake/a/b\", \"mark\": \"m1\", \"server\": \"a.snowflakecomputing.com\", \"holds\": \"b\", \"file\": \"vibration.mentat\", \"sql\": [{\"name\": \"\", \"lines\": [\"SELECT 1\"]}], \"commands\": false, \"signs\": false, \"user\": \"MARIA\", \"key_file\": \"\", \"why\": \"\"}} }, '*'); })()"
+  },
+  {
+   "wait": "!!__q('.an-sign') && __sent.filter((m) => m.type === 'analysis_open').length > window.__o"
+  },
+  {
+   "js": "(() => { const m = __sent.filter((m) => m.type === 'analysis_open').at(-1); window.postMessage({ type: 'analysis_opened', id: m.id, ...{\"name\": \"Vibration by pump\", \"pages\": [{\"title\": \"1\", \"rows\": [[\"rms\"]]}], \"charts\": {\"rms\": \"Vibration by pump\"}, \"left_out\": [], \"open\": [], \"missing\": \"\", \"stamp\": \"changed for sign\", \"inputs\": []} }, '*'); })()"
+  },
+  {
+   "settle": true
+  },
+  {
+   "wait": "__foot() === 'Not run yet'"
+  },
+  {
+   "assert": "!!__q('.an-sign') && __runs().length === window.__r + 1",
+   "msg": "the question about a query stays when its file changed since it was opened"
+  },
+  {
+   "js": "window.__r = __runs().length"
+  },
+  {
+   "click": ".an-sign .yn:not(.yes)"
+  },
+  {
+   "wait": "!__q('.an-sign')"
+  }
+ ]
+}

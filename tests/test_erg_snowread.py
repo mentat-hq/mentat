@@ -265,7 +265,7 @@ def test_one_sign_in_serves_every_query_and_place_of_a_role(ask):
     ("Failed to login: Authentication failed: Could not load the private key: Unsupported PEM label `PUBLIC KEY` for a private key", 0, "^/keys/k.p8 holds no private key"),
     ("Configuration error: Invalid value '/keys/k.p8' for parameter 'private_key_file' - Could not read private key file: stream did not contain valid UTF-8", 0, "^/keys/k.p8 holds no private key"),
     ("Configuration error: Insecure file permissions on /keys/k.p8: File is writable by group or others", 0, "This helps: chmod 600 /keys/k.p8$"),
-    ("JWT token is invalid.", 390144, "^acme-plant1 refuses this key for QC")])
+    ("JWT token is invalid.", 390144, "^acme-plant1 refuses this key for QC. Check the user name.")])
 def test_a_key_that_does_not_open_is_not_blamed_on_snowflake(ask, said, number, words):
     with pytest.raises(ReadError, match=words):
         ask(plan={"key": [said, number]})

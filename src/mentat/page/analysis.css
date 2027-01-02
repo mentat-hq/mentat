@@ -72,3 +72,7 @@
 .an-way .yn-word { line-height: 20px; }
 .an .an-bad { align-items: flex-start; margin-top: 12px; color: var(--vscode-foreground); }
 .an-bad svg { margin-top: 3px; color: var(--m-warn); }
+/* A script, each cell of a notebook with numbers of its own. A long line goes on below, a little further in. */
+.an-script b { counter-set: line; }
+.an-script pre { min-height: 19px; padding-left: calc(30px + 2ch); text-indent: -2ch; }
+.an-script pre::before { text-indent: 0; }

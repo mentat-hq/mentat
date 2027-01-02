@@ -35,6 +35,8 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
   approved mockup (scripts/mockups/approved.json), and under 90 fails. Paused since the page left VS Code. The current design
   of every screen: https://claude.ai/artifact/BiizciY6yCt3ktBbS8KGKC (how it is made: docs/mockups.md).
 - mentat web as a person has it (door, key, policy, reload): `node scripts/uicheck/page.mjs`. CI runs it.
+- The Snowflake sign-in on the page with a real account, by hand: `node scripts/uicheck/page_snowflake.mjs`
+  ([what it needs](../handoff.d/snowflake-page-check.md)).
 - The model server's log: `~/.local/share/mentat/engine/server.log`.
 
 - Windows Terminal with WSL (picture paste): CI job `WSL terminal` presses the real keys on a GitHub Windows machine, about 2
