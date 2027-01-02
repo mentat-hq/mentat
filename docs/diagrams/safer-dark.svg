@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 590" width="1080" height="590" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif">
+<title id="t">Safer AI on your company&#x27;s own data</title>
+<desc id="d">The AI model, mentat and the data are on the employee&#x27;s computer. Sietch, the protection layer, runs unapproved commands in a closed box, waits for a person&#x27;s yes before risky steps, stops likely keys and passwords, and in Hands-off keeps exact private values out of searches. A network limit is built but off, so commands can still use the network.</desc>
+<rect width="1080" height="590" rx="16" fill="#1f1e1c"/>
+<text x="20" y="30" font-size="17" font-weight="600" fill="#e6e1d8" text-anchor="start">Safer AI on your company's own data</text>
+<rect x="16" y="50" width="812" height="440" rx="14" fill="none" stroke="#57524a" stroke-width="1.3" stroke-linecap="round"/>
+<rect x="304" y="76" width="500" height="394" rx="16" fill="#e8913a" fill-opacity=".10" stroke="#e8913a" stroke-width="3"/>
+<path d="M140 226L140 188" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M140 191L137 196.5L143 196.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M140 223L143 217.5L137 217.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M140 318L140 356" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M140 353L143 347.5L137 347.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M140 321L137 326.5L143 326.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M240 272L304 272" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M301 272L295.5 269L295.5 275Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M804 272L908 272" fill="none" stroke="#e8b85a" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
+<path d="M905 272L899.5 269L899.5 275Z" fill="#e8b85a" stroke="#e8b85a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M856 176V262" stroke="#e8b85a" stroke-width="2" stroke-dasharray="6 6" fill="none"/>
+<path d="M40 522L74 522" fill="none" stroke="#e8b85a" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
+<path d="M71 522L65.5 519L65.5 525Z" fill="#e8b85a" stroke="#e8b85a" stroke-width="4" stroke-linejoin="round"/>
+<text x="40" y="78" font-size="15" font-weight="600" fill="#e6e1d8" text-anchor="start">the employee's computer</text>
+<text x="272" y="260" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">acts</text>
+<path transform="translate(316.75 92.75) scale(2.185)" d="M1.8 13.3H5.8C5.8 10.8 6.6 9.2 8 9.2S10.2 10.8 10.2 13.3H14.2L12.4 4.2Q12.1 2.7 10.8 2.7H9Q7.9 2.7 7.4 3.7L6.9 4.9Q6.5 5.8 5.7 6.1L4.4 6.6Q3.4 7 3.1 8.1z" fill="none" stroke="#e8913a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="358" y="117" font-size="20" font-weight="700" fill="#e6e1d8" text-anchor="start">Sietch, the protection layer</text>
+<text x="84" y="527" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="start">Commands can still use the network. An approved command runs outside the closed box.</text>
+<text x="40" y="557" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="start">Needs Linux, or Windows with WSL. A safety net, not a guarantee.</text>
+<rect x="40" y="96" width="200" height="92" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="140" y="138" font-size="16" font-weight="600" fill="#e6e1d8" text-anchor="middle">your data</text>
+<text x="140" y="158" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">files, query results, code</text>
+<rect x="40" y="226" width="200" height="92" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="140" y="268" font-size="16" font-weight="600" fill="#e6e1d8" text-anchor="middle">mentat</text>
+<text x="140" y="288" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">analyses and writes code</text>
+<rect x="40" y="356" width="200" height="104" rx="10" fill="#2b2926" stroke="#4ec9b0" stroke-width="2"/>
+<text x="140" y="395" font-size="16" font-weight="600" fill="#e6e1d8" text-anchor="middle">AI model</text>
+<text x="140" y="415" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">its requests never</text>
+<text x="140" y="433" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">leave this computer</text>
+<rect x="324" y="146" width="222" height="146" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="435" y="197" font-size="16" font-weight="600" fill="#e6e1d8" text-anchor="middle">closed box</text>
+<text x="435" y="217" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">unapproved commands</text>
+<text x="435" y="235" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">can't see other projects</text>
+<text x="435" y="253" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">or saved sign-ins</text>
+<rect x="562" y="146" width="222" height="146" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="673" y="197" font-size="16" font-weight="600" fill="#e6e1d8" text-anchor="middle">a person decides</text>
+<text x="673" y="217" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">risky steps wait</text>
+<text x="673" y="235" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">for a yes</text>
+<rect x="324" y="306" width="222" height="146" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="435" y="357" font-size="16" font-weight="600" fill="#e6e1d8" text-anchor="middle">keys and passwords</text>
+<text x="435" y="377" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">likely ones stopped</text>
+<text x="435" y="395" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">at commit and push</text>
+<rect x="562" y="306" width="222" height="146" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="673" y="357" font-size="16" font-weight="600" fill="#e6e1d8" text-anchor="middle">private values</text>
+<text x="673" y="377" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">exact figures, emails and</text>
+<text x="673" y="395" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">cards kept out of web</text>
+<text x="673" y="413" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">searches, in hands-off mode</text>
+<rect x="908" y="206" width="156" height="132" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="986" y="259" font-size="16" font-weight="600" fill="#e6e1d8" text-anchor="middle">outside</text>
+<text x="986" y="279" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">web, GitHub,</text>
+<text x="986" y="297" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">company servers</text>
+<rect x="842" y="76" width="222" height="100" rx="10" fill="none" stroke="#e8b85a" stroke-width="2" stroke-dasharray="6 6"/>
+<text x="953" y="113" font-size="16" font-weight="600" fill="#e6e1d8" text-anchor="middle">network limit</text>
+<text x="953" y="133" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">built but off,</text>
+<text x="953" y="151" font-size="13.5" font-weight="400" fill="#b3aca0" text-anchor="middle">yes or no by January 9</text>
+</svg>

@@ -158,6 +158,11 @@ not what a command did.
 
 ## Sietch, the protection layer
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/safer-dark.svg">
+  <img src="docs/diagrams/safer-light.svg" alt="Your data, mentat and the AI model are on your computer. Sietch runs unapproved commands in a closed box, waits for a yes before risky steps, stops likely keys and passwords at commit and push, and in hands-off mode keeps private values out of web searches. A network limit is built but off, so commands can still use the network.">
+</picture>
+
 A model can be wrong, and text it reads can try to trick it. Sietch, named after the hidden rock shelters in *Dune*, decides what a
 command may do and see. Its checks are ordinary code, not another model, so they can't be persuaded.
 
@@ -175,6 +180,11 @@ command may do and see. Its checks are ordinary code, not another model, so they
 
 It is a safety net, not a guarantee. For data that must never leave, use a computer without internet.
 [Security](docs/security.md) has every rule with the code and the test behind it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/goal-dark.svg">
+  <img src="docs/diagrams/goal-light.svg" alt="On today: the AI on the computer, a closed box, a person's yes, likely keys stopped, private values in hands-off mode. Deciding now: a network limit by January 9, and no network after reading outside text by January 10. Next: private values by column, your own word list, private values in commits, a log of what was stopped. Then a public test against Bedrock. The goal is to protect company data better than Bedrock and prove it, which is not a claim today.">
+</picture>
 
 ---
 
