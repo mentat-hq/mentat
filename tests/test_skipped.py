@@ -176,15 +176,15 @@ def test_a_card_stays_while_the_person_is_there(run, monkeypatch):
     ui = run([_say("hi")])[1].ui
     now = [100.0]
     monkeypatch.setattr(skipped.time, "monotonic", lambda: now[0])
-    assert not skipped.over(ui, 86.0, skipped.WAIT_S, "answer") and skipped.over(ui, 84.0, skipped.WAIT_S, "answer")
+    assert not skipped.over(ui, 86.0, skipped.WAIT_S) and skipped.over(ui, 84.0, skipped.WAIT_S)
     skipped.of(ui).keys["push"] = {"again": 0}
     assert skipped.heard(ui, {"type": "here"}) and skipped.of(ui).keys  # a mouse move is no yes to ask again
     now[0] = 114.0
-    assert not skipped.over(ui, 84.0, skipped.WAIT_S, "answer") and skipped.over(ui, 84.0, 30, "diagnostics") is False
+    assert not skipped.over(ui, 84.0, skipped.WAIT_S)
     now[0] = 116.0
-    assert skipped.over(ui, 84.0, skipped.WAIT_S, "answer") and skipped.over(ui, 84.0, 30, "diagnostics")
+    assert skipped.over(ui, 84.0, skipped.WAIT_S)
     ui.hands_off = []       # left while the card waits: it waits for the answer now
-    assert not skipped.over(ui, 84.0, skipped.WAIT_S, "answer")
+    assert not skipped.over(ui, 84.0, skipped.WAIT_S)
 
 
 def test_another_ai_agent_is_rejected_at_once(run):

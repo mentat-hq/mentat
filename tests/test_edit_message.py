@@ -38,11 +38,6 @@ def _dispatch(*a, **k):
                         "tool_calls": [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
 
 
-class UI(agent.JsonUI):
-    def check_diagnostics(self, path):
-        return []
-
-
 class Harness:
     """json_repl on a pipe with an orchestrator whose workers each write the file named in the request."""
 
@@ -50,7 +45,7 @@ class Harness:
         rfd, wfd = os.pipe()
         self.inp, self.feed = os.fdopen(rfd, "r"), os.fdopen(wfd, "w")
         self.out = io.StringIO()
-        ui = UI(inp=self.inp, out=self.out, auto_edit=True)
+        ui = agent.JsonUI(inp=self.inp, out=self.out, auto_edit=True)
         self.main = agent.Agent(repo, "m", ui)
         self.main.session_file = tmp_path / "s.json"
         self.briefs, self.release = [], threading.Event()

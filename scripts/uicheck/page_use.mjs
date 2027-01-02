@@ -224,11 +224,14 @@ async function main() {
   await until("the keyboard in the message box", async () => (await focus()) === "input");
   const typed = () => run(`document.querySelector("#input").value`);
   ok(await typed() === "typed words", "what was typed comes along to the other project");
-  await until("the new chat", () => run(`!!document.querySelector("#log > .welcome")`));
+  await shows("#log", "ship free please");  // its last chat comes back a moment after the empty one
   await page.reload();
   await until("the typed words after a reload", async () => (await typed()) === "typed words");
   ok(true, "and is there after a reload");
   await until("the names", async () => (await named()) === "shop" && (await text("#modelBadge")) !== "");
+  await shows("#log", "ship free please");
+  await click("#left button", "New chat");
+  await until("the new chat", () => run(`!!document.querySelector("#log > .welcome")`)); await sleep(700);  // the message box moves up
   await click("#projectLine .p-name"); await spot("#projectLine .l-pop .row", "wafer-maps");
   await shot("line-down");
   ok(await run(`document.querySelector("#projectLine .l-pop").getBoundingClientRect().top >= document.querySelector("#projectLine .p-name").getBoundingClientRect().bottom`), "on a new chat it opens downwards");

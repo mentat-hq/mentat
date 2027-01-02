@@ -94,13 +94,10 @@ def heard(ui, msg: dict) -> bool:
     return kind == "here"
 
 
-def over(ui, start: float, seconds: float | None, kind: str) -> bool:
+def over(ui, start: float, seconds: float | None) -> bool:
     """A wait that began at `start` is over. Somebody who reads the card or types an answer gets the time again, and
     one who left Hands-off meanwhile all the time they want."""
-    if kind != "diagnostics" and limit(ui) is None:
-        return False
-    since = start if kind == "diagnostics" else max(start, of(ui).seen)
-    return seconds is not None and time.monotonic() - since > seconds
+    return limit(ui) is not None and seconds is not None and time.monotonic() - max(start, of(ui).seen) > seconds
 
 
 def _step(card: dict) -> tuple[tuple, dict]:

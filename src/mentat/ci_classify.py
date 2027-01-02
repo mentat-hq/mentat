@@ -49,7 +49,6 @@ INFRA_PATTERNS = [
     r"Unable to download artifact|Failed to (?:download|upload) artifact|Artifact download failed",
     r"fatal: unable to access 'https://",
     r"Failed to fetch https?://[^\s]*(?:archive|security)\.ubuntu\.com",
-    r"No VS Code \.deb \(download failed",
     r"Error: getaddrinfo",
 ]
 INFRA_RE = re.compile("|".join(f"(?:{p})" for p in INFRA_PATTERNS), re.I)

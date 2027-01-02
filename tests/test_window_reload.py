@@ -1,4 +1,4 @@
-"""VS Code's window reloads while mentat works: both pipes to the agent close. The message must come back."""
+"""What runs the agent goes away while mentat works: both pipes to the agent close. The message must come back."""
 import json
 import subprocess
 import sys
@@ -28,7 +28,7 @@ sys.exit(cli.main(sys.argv[2:]))
 """
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="VS Code runs mentat inside WSL there")
+@pytest.mark.skipif(sys.platform == "win32", reason="mentat runs inside WSL there")
 @pytest.mark.parametrize("stage, mode", [("reply", ["--orchestrator"]), ("worker", ["--orchestrator"]), ("alone", [])])
 def test_a_message_still_being_answered_survives(tmp_path, monkeypatch, stage, mode):
     monkeypatch.setenv("HOME", str(tmp_path))   # chats are saved under it, never in the person's own folder
