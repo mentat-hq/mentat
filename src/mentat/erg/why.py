@@ -52,17 +52,23 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
 
 def _with_y(rows: str, y: str, about: layout.Layout, d: dict, table: data.Table, ask: Callable) -> tuple[str, layout.Layout, dict[str, columns.Column]]:
     """Wafers that stand once in the file, and the few with `y` at four sites: in the whole file no wafer repeats, so the four would pass for independent.
-    Where the rows with `y` alone have a unit, only they are searched, by it. Else all stays as it is: a batch may have its tools on other rows than its `y`."""
+    Where the rows with `y` alone have a unit, only they are searched, by it. Else all stays as it is: a batch may have its tools on other rows than its `y`.
+    So it does where the file's unit repeats on the rows with `y`, or brings others to them. A run number that stands on one reading each does neither, and the wafer counts."""
     where, same = d.get("where") or [], (rows, about, table.columns)
-    if about.unit or not where and not table.columns[y].empty:
+    if not where and not table.columns[y].empty:
         return same
-    mine = f"(SELECT * FROM {rows} WHERE {search.sane(y)} IS NOT NULL)"
+    has = search.sane(y)
+    mine = f"(SELECT * FROM {rows} WHERE {has} IS NOT NULL)"
     n = ask(f"SELECT count(*) n FROM {mine}")[0][0]["n"]
     if not n or n == table.rows:
         return same
+    if unit := about.unit and duck.name(about.unit):
+        its = ask(f"SELECT count(*) units, sum(y)::BIGINT n, count(*) FILTER (y < n) mixed FROM (SELECT count({has}) y, count(*) n FROM {rows} WHERE {unit} IS NOT NULL GROUP BY {unit} HAVING y > 0)")[0][0]
+        if its["mixed"] > its["units"] / 100 or (its["n"] or 0) >= layout.UNIT * its["units"]:
+            return same
     held = columns.held(table.columns, mine, n, ask)
     its = layout.read(replace(table, rows_sql=mine, rows=n, columns=held), ask, d.get("dates") or "")
-    if not its.unit or held[its.unit].kind == "number" and not columns.names(its.unit):  # a pressure stays the same too while the recipe does
+    if its.unit in (None, about.unit) or held[its.unit].kind == "number" and not columns.names(its.unit):  # a pressure stays the same too while the recipe does
         return same
     if any(c != (table.tall and table.tall.parameter) for c, *_ in where) and table.rows >= layout.UNIT * table.columns[its.unit].different:
         return same  # a lot with several chambers is no unit, and keeping the wafers of one chamber doesn't make it one
