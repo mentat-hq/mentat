@@ -108,19 +108,29 @@ def plan(model: str, hours: float, tasks: list[str]) -> dict:
     return {"check": check, "run": run, "step": step}
 
 
-def sealed(model: str, hours: float, name: str) -> dict:
-    """One card's share of the code score (bench/ladder/score-code.py): CARD-SEED is the end of the run's name. The public log and the verdict get
-    a count and no task's name or result; those stay in the encrypted files, which nobody opens (docs/self-hosting-benchmark.md)."""
-    found = re.search(r"-([a-e])-(\d+)$", name)
-    card, seed = (found[1], int(found[2])) if found else ("", 0)
+def share(name: str) -> tuple[dict[str, str], int]:
+    """The sealed tasks of one card, slot -> task, and the seed, from its run's name: code-d-42 is a fifth of the 30, code-t09-t14-42 only
+    those slots (what lost cards left). Two or more, as the count of a single one would be its result. Any other name: nothing."""
+    found = re.fullmatch(r"(?:gh-)?code-([a-e]|t\d\d(?:-t\d\d){1,5})-(\d+)", name)
+    if not found:
+        return {}, 0
+    seed, asked = int(found[2]), found[1].split("-")
     tasks = [t["id"] for t in json.loads(Path(__file__).with_name("pr_tasks.json").read_text()) if t["split"] == "sealed"]
     random.Random(f"code score {seed}").shuffle(tasks)  # other cards get other tasks in the next run
-    mine = {f"t{i:02}": t for i, t in enumerate(tasks, 1) if "abcde"[i % 5] == card}
+    mine = {f"t{i:02}": t for i, t in enumerate(tasks, 1) if "abcde"[i % 5] == found[1] or f"t{i:02}" in asked}
+    return (mine, seed) if found[1] in "abcde" or len(mine) == len(asked) else ({}, 0)  # a slot twice, or one that isn't there
+
+
+def sealed(model: str, hours: float, name: str) -> dict:
+    """One card's share of the code score (bench/ladder/score-code.py), by the run's name. The public log and the verdict get
+    a count and no task's name or result; those stay in the encrypted files, which nobody opens (docs/self-hosting-benchmark.md)."""
+    mine, seed = share(name)
+    which = name.removeprefix("gh-").removeprefix("code-").removesuffix(f"-{seed}")
     parts = plan(model, hours, list(mine.values()))
 
     def check():
-        if not card:
-            raise ValueError("the run's name has to end in a card from a to e and a seed, such as code-b-42")
+        if not mine:
+            raise ValueError("the run's name has to end in a card from a to e and a seed, such as code-b-42, or in two to six slots and a seed: code-t09-t14-42")
         parts["check"]()
 
     def run(arm, task, seed, env, folder):
@@ -135,6 +145,6 @@ def sealed(model: str, hours: float, name: str) -> dict:
         if isinstance(asked, tuple):
             return "result-hidden", next(k for k, v in mine.items() if v == asked[1]), seed
         left = asked.count(" not run"), asked.count(" ungraded")
-        return f"code, card {card}, seed {seed}: {sum(r['solved'] for r in rows)} of {len(rows)}" + (f", {left[0]} not run, {left[1]} can't be graded here" if any(left) else "")
+        return f"code, card {which}, seed {seed}: " + (f"{sum(r['solved'] for r in rows)} of {len(rows)}" if len(rows) > 1 else "no count, one task's would be its result") + (f", {left[0]} not run, {left[1]} can't be graded here" if any(left) else "")
 
     return {"check": check, "run": run, "step": step}

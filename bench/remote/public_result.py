@@ -15,6 +15,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "selfhost"))
+from full_score import share
+
 
 def read(path: Path) -> str:
     if not path.is_file():  # nor a pipe, which would never end
@@ -81,6 +84,19 @@ def follow(folder: Path) -> None:
             time.sleep(5)
 
 
+def sealed(folder: Path, got: list[dict], decided: bool) -> list[str]:
+    """A card of the code score: how many its finished tasks solved, where no verdict says it, and which slots a new card has to run."""
+    mine, seed = share(re.sub(r"-vast-\w+$", "", folder.name))
+    done = {str(r["task"]): r["solved"] for r in got if type(r.get("solved")) is bool and not r.get("void") and str(r.get("task")) in mine}
+    if not decided and len(mine) - len(done) == 1:
+        done.popitem()  # the last one runs again too: a single missing task's own count would be its result
+    if len(done) < 2:
+        done = {}  # so would this one's
+    left = [slot for slot in mine if slot not in done]
+    return ([f"Count: {sum(done.values())} of {len(done)} finished"] if done and not decided else []) + (
+        [f"Missing: {' '.join(left)}" + (f", on a new card: run=code-{'-'.join(left)}-{seed}" if len(left) > 1 else "")] if left else [])
+
+
 NO_ANSWER = "no answer to the rent request"
 
 
@@ -119,6 +135,7 @@ def public(folder: Path) -> str:
         got = rows(folder)
     except (TypeError, ValueError):
         return "\n".join([*lines, "The rows can't be read."])
+    lines += sealed(folder, got, verdict.get("decided") is True)
     lines += map(told, got[:200])
     return "\n".join(lines)
 
