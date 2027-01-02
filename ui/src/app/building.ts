@@ -8,9 +8,9 @@ import type { Chart, Long } from "../shared/charts";
 export const PLACES = ["y", "x", "group", "split"] as const;
 export type Place = (typeof PLACES)[number];
 export const TAKES: Record<Place, string> = { y: "a number", x: "a date, a number or text", group: "text, such as a machine", split: "one chart per value" };
-export const KINDS = { trend: "Trend and boxes", line: "Line", scatter: "Scatter", histogram: "Histogram", bar: "Bars", control: "Control chart" } as const;
+export const KINDS = { trend: "Trend and boxes", line: "Line", scatter: "Scatter", histogram: "Histogram", bar: "Bars", control: "Control chart", heatmap: "Heatmap" } as const;
 export type Kind = keyof typeof KINDS;
-export const ORDER: readonly Kind[] = ["trend", "line", "scatter", "histogram", "bar", "control"];
+export const ORDER: readonly Kind[] = ["trend", "line", "scatter", "histogram", "bar", "heatmap", "control"];
 
 export interface Column { name: string; kind: "number" | "time" | "words"; low: string; high: string; different: number;
   /** In a long table: a parameter, which stands here like a column, or the column that names all of them. A chart takes one parameter, or one chart is drawn for each. */

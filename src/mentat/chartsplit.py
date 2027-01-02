@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 
 from . import chartfilter, chartpage, longtable
-from .erg import chart, columns, control, data, dots, duck, fit, plot, spec, stats, together
+from .erg import chart, columns, control, data, dots, duck, fit, heat, plot, spec, stats, together
 
 FIELDS = ("split", "by", "sort")  # what a description has besides the chart's own: the column, the step of a date, and "own" for the column's order
 UNITS = ("week", "month", "year")
@@ -91,12 +91,15 @@ def numbers(path: Path, what: dict, table: data.Table, home: Path | None = None,
         raise duck.DataError("No row fits all of these filters.")
     held = chartfilter._axes(path, d | {"where": where}, replace(table, tall=None) if own else table, home, stopped, per, every=True)
     if own:  # only the axis and the groups that they have in common
-        held = {k: v for k, v in held.items() if k not in ("marks", "bins", *(("across",) if d.get("x") == table.tall.value[0] else ()))}
+        held = {k: v for k, v in held.items() if k not in ("marks", "bins", *(("across", "step") if d.get("x") == table.tall.value[0] else ()))}
     held |= {"dots": max(SINGLE, dots.MOST // len(pieces))}
     if d["chart"] == "scatter" and table.columns[d["x"]].kind == "number":  # one answer for all of them, so that they show the same fit
         x, y = duck.name(d["x"]), duck.name(d["y"])
         ends = ask(f"SELECT min({x}) x0, max({x}) x1, min({y}) y0, max({y}) y1 FROM {table.rows_sql} WHERE {spec.rows(where, table.columns)} AND {x} IS NOT NULL AND {y} IS NOT NULL")[0]
         held["apart"] = fit.apart(ends)
+    if d["chart"] == "heatmap" and not own:  # and the same colors around the same middle, with every chart's cells counted
+        whole_ = chartpage.numbers(path, d | {"where": where}, home, stopped, per, table=table)["heat"]["scale"]
+        held |= {"times": len(pieces)} | ({"scale": whole_} if "mid" in whole_ else {})
     test = _Test(d, table, known, chartfilter._picks(d | {"where": where}, table), _plural(one) if known["tests"] != 1 else one)
     jobs = [lambda p=p: _small(path, d, where, p, table, own, home, stopped, per, held, test) for p in pieces]
     whole = None
@@ -115,6 +118,8 @@ def numbers(path: Path, what: dict, table: data.Table, home: Path | None = None,
     sort = _sorted(tiles, d["chart"], replace(c, kind="text") if own else c, timed, what.get("sort"))
     if sort["on"]:
         tiles.sort(key=lambda t: t["at"])
+    if maps := [t["heat"] for t in tiles if "heat" in t]:
+        known["colors"] = chartpage.colored(maps[0]["key"]) if not own else ""
     said = _each(d, table, tiles, len(every) - len(pieces)) if own else _says(d, tiles, whole, one, len(every) - len(pieces), known)
     said["about"] = " ".join(filter(None, [said["about"], *lost[:2], f"{len(lost) - 2:,} more can't be drawn." if len(lost) > 2 else ""]))
     grains = {t.get("grain") for t in tiles if t.get("grain")}
@@ -122,7 +127,7 @@ def numbers(path: Path, what: dict, table: data.Table, home: Path | None = None,
     first = "most outside first" if d["chart"] == "control" else "most significant first"
     parts = [f"p in each chart{f' per {next(iter(grains))}' if len(grains) == 1 and next(iter(grains)) in spec.WORDS['per'] else ''} {test.times()}"] if tested else [f"each {one}"] if d["chart"] != "control" else []
     rows, drawn = sum(t["rows"] for t in tiles), [f for t in tiles if (f := t.get("scatter", {}).get("fit")) and f["lines"]]
-    inside = {"file": path.name, "key": "", "sure": False, "why": "", "test": drawn[0]["name"] if drawn else "", "pair": [], "r": {}, "filters": chartfilter._told(where, table.columns), **said.pop("inside", {}),
+    inside = {"file": path.name, "key": "", "sure": False, "why": "", "test": drawn[0]["name"] if drawn else known.get("colors", ""), "pair": [], "r": {}, "filters": chartfilter._told(where, table.columns), **said.pop("inside", {}),
               "parts": [*parts, *([first] if sort["on"] else [])], "star": any(t["inside"]["sure"] for t in tiles), "of": f"{rows:,} {known['unit']}{'s' * (rows != 1)}"}
     for i, t in enumerate(tiles):
         rank = f"{_nth(i + 1)} of {len(tiles)} by {'points outside' if d['chart'] == 'control' else 'p'}" if sort["on"] and (t["raw"] is not None or d["chart"] == "control" and t["at"][0] <= 0) else f"{i + 1} of {len(tiles)}"
@@ -143,7 +148,7 @@ def _counted(d: dict, split: str, by: str, table: data.Table, ask: Callable, own
     allow for, also in charts that a filter on the split column took out, for those were picked after a look."""
     y, x, key = d.get("y"), d.get("x"), duck.name(split)
     k = f"CAST(CAST(date_trunc('{by}', {key}) AS DATE) AS VARCHAR)" if by else f"CAST(CAST({key} AS HUGEINT) AS VARCHAR)" if table.columns[split].kind == "number" else f"coalesce(CAST({key} AS VARCHAR), '')"
-    used = " AND ".join([f"{duck.name(f)} IS NOT NULL" for f in (y, x if d["chart"] != "compare" else None) if f] or ["true"])
+    used = " AND ".join([f"{duck.name(f)} IS NOT NULL" for f in (y, None if d["chart"] == "compare" or d["chart"] == "heatmap" and table.columns[x].kind != "time" else x) if f] or ["true"])
     some = f"{used} AND {key} IS NOT NULL" if by else f"{used} AND {k} <> ''" if own else used
     where, scatter = d.get("where") or [], d["chart"] == "scatter"
     g = chart.named(d["group"]) if d.get("group") else "''"
@@ -301,6 +306,10 @@ def _share(tiles: list[dict], held: dict, group: columns.Column | None, own: boo
             at = {i: names.index(n) for i, n in enumerate(one["names"])}
             one["dots"]["points"] = [[p[0], p[1], at.get(p[2], len(names)), *p[3:]] for p in one["dots"]["points"]]
             one["names"] = names
+    if (maps := [t["heat"] for t in tiles if "heat" in t]) and not own:
+        heat.alike(maps)
+        for t in tiles:
+            t["inside"]["test"] = chartpage.colored(t["heat"]["key"])
     if boxes := [t["compare"] for t in tiles if "compare" in t]:
         names = list(dict.fromkeys(b["name"] for one in boxes for b in one["boxes"]))
         for one in boxes:

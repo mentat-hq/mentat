@@ -129,12 +129,15 @@ body:not(.cb-carry) .cb-col:is(:hover, :focus-visible) .cb-keys { opacity: 1; po
 .cb .ch text.name { display: none; }
 .cb-slot { display: inline-grid; align-items: center; flex: none; }
 .cb-slot > .cb-chip { grid-area: 1 / 1; }
-.cb-slot:is(.x, .y) { position: absolute; justify-items: center; }
-.cb-slot:is(.group, .split) { justify-items: start; }
-.cb-slot:is(.group, .split) > .free.gone { position: absolute; }  /* so that the room is the one that stands there */
+.cb-slot:is(.x, .left) { position: absolute; justify-items: center; }
+.cb-slot:not(.x, .left) { justify-items: start; }
+.cb-slot:not(.x, .left) > .free.gone { position: absolute; }  /* so that the room is the one that stands there */
 /* The colors and group share a fixed room: split stands at one place, whatever group holds. */
 .cb-lead { display: flex; align-items: center; gap: 14px; flex: 0 1 clamp(278px, 34%, 460px); min-width: 0; }
-.cb-lead > span:not(.cb-slot) { min-width: 16px; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.cb-lead > span:not(.cb-slot, .ch-ramp) { min-width: 16px; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.cb.over .cb-lead { flex: none; }
+#fileView .cb.over .cb-lead .cb-chip.free { min-width: 160px; }
+.cb-chip small { font-size: var(--m-text-s); color: var(--dim); }
 .cb-lead .cb-chip > span { max-width: 150px; }
 .cb-slot.split .cb-chip > span { max-width: 120px; }
 #fileView .cb-slot.split .cb-chip { gap: 4px; }
@@ -142,7 +145,7 @@ body:not(.cb-carry) .cb-col:is(:hover, :focus-visible) .cb-keys { opacity: 1; po
 #fileView .cb-slot.split .cb-chip.free { gap: 8px; min-width: 200px; }
 .cb-slot.split .cb-pop { top: calc(100% + 6px); bottom: auto; }
 .cb-slot.x { bottom: 0; margin-left: 24px; transform: translateX(-50%); }
-.cb-slot.y { left: 12px; transform: translate(-50%, -50%) rotate(-90deg); }
+.cb-slot.left { left: 12px; transform: translate(-50%, -50%) rotate(-90deg); }
 #fileView .cb-chip { display: inline-flex; align-items: center; gap: 8px; height: 28px; box-sizing: border-box; padding: 0 4px 0 9px; border-radius: var(--m-r); background: color-mix(in srgb, var(--ink) 9%, var(--back)); color: var(--ink); font-size: var(--m-text); white-space: nowrap;
   transition: opacity 0.16s, visibility 0.16s, background 0.12s, border-color 0.12s; }
 #fileView .cb-chip.held { cursor: grab; touch-action: none; user-select: none; }
@@ -150,7 +153,7 @@ body:not(.cb-carry) .cb-col:is(:hover, :focus-visible) .cb-keys { opacity: 1; po
 .cb-chip > svg { flex: none; width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); color: var(--dim); }
 .cb-chip > span { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 #fileView .cb-chip.free { justify-content: center; min-width: 260px; padding: 0 14px; border: 1px dashed var(--dash); background: var(--back); color: var(--dim); }
-#fileView .cb-slot.y .cb-chip.free { min-width: 200px; }
+#fileView .cb-slot.left .cb-chip.free { min-width: 200px; }
 .cb-chip.free b { font-weight: 600; color: var(--ink); }
 #fileView .cb-chip.free:is(:hover, .aim) { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, var(--back)); }
 #fileView .cb-chip.free.aim { border-style: solid; }
@@ -179,14 +182,14 @@ body:not(.cb-carry) .cb-col:is(:hover, :focus-visible) .cb-keys { opacity: 1; po
 :is(.cb-say, .cb-word) b { font-weight: 600; color: var(--ink); transition: color 0.12s; }
 .cb.empty :is(.cb-say, .cb-word) b { font-size: 16px; }
 .cb.empty .cb-zone.y .cb-say, .cb-zone.split .cb-say { flex-direction: column; }
-#fileView .cb-zone:not(.group):is(:hover, .aim) { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+#fileView .cb-zone:not(.wide):is(:hover, .aim) { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 #fileView .cb-zone.aim { border-style: solid; }
-#fileView .cb-zone.group { border: 0; background: none; pointer-events: none; }
-#fileView .cb-zone.group svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.cb-zone.group path { fill: transparent; stroke: var(--dash); stroke-width: 1; stroke-dasharray: 3 3; transition: fill 0.12s, stroke 0.12s; }
-.cb.empty .cb-zone.group path { pointer-events: auto; }
-.cb-zone.group:is(:hover, .aim) path { fill: color-mix(in srgb, var(--ink) 4%, transparent); stroke: var(--ink); }
-.cb-zone.group.aim path { stroke-dasharray: none; }
+#fileView .cb-zone.wide { border: 0; background: none; pointer-events: none; }
+#fileView .cb-zone.wide svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.cb-zone.wide path { fill: transparent; stroke: var(--dash); stroke-width: 1; stroke-dasharray: 3 3; transition: fill 0.12s, stroke 0.12s; }
+.cb.empty .cb-zone.wide path { pointer-events: auto; }
+.cb-zone.wide:is(:hover, .aim) path { fill: color-mix(in srgb, var(--ink) 4%, transparent); stroke: var(--ink); }
+.cb-zone.wide.aim path { stroke-dasharray: none; }
 .cb-start { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.14s, visibility 0.14s; }
 .cb.empty .cb-start { opacity: 1; visibility: visible; }
 .cb-start p { margin: 0; font-size: 15px; }
@@ -203,13 +206,13 @@ body:not(.cb-carry) .cb-col:is(:hover, :focus-visible) .cb-keys { opacity: 1; po
 .cb.dragging .cb-zone .cb-say { padding: 6px 12px; border-radius: var(--m-r); background: color-mix(in srgb, var(--back) 88%, transparent); }
 #fileView .cb.dragging .cb-zone { background: none; }
 #fileView .cb.dragging .cb-zone.x { align-items: end; padding: 3px; }
-#fileView .cb.dragging .cb-zone.hot:not(.group) { border: 1px solid var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: inset 0 0 0 1px var(--ink); }
-#fileView .cb.dragging .cb-zone.no:not(.group) { border-color: color-mix(in srgb, var(--ink) 14%, transparent); }
-#fileView .cb.dragging .cb-zone.no.hot:not(.group) { border: 1px dashed var(--m-warn); background: none; box-shadow: none; }
-.cb.dragging .cb-zone.group path { fill: transparent; }
-.cb.dragging .cb-zone.group.hot path { fill: color-mix(in srgb, var(--ink) 8%, transparent); stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
-.cb.dragging .cb-zone.group.no path { stroke: color-mix(in srgb, var(--ink) 14%, transparent); }
-.cb.dragging .cb-zone.group.no.hot path { fill: transparent; stroke: var(--m-warn); stroke-width: 1; stroke-dasharray: 3 3; }
+#fileView .cb.dragging .cb-zone.hot:not(.wide) { border: 1px solid var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: inset 0 0 0 1px var(--ink); }
+#fileView .cb.dragging .cb-zone.no:not(.wide) { border-color: color-mix(in srgb, var(--ink) 14%, transparent); }
+#fileView .cb.dragging .cb-zone.no.hot:not(.wide) { border: 1px dashed var(--m-warn); background: none; box-shadow: none; }
+.cb.dragging .cb-zone.wide path { fill: transparent; }
+.cb.dragging .cb-zone.wide.hot path { fill: color-mix(in srgb, var(--ink) 8%, transparent); stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
+.cb.dragging .cb-zone.wide.no path { stroke: color-mix(in srgb, var(--ink) 14%, transparent); }
+.cb.dragging .cb-zone.wide.no.hot path { fill: transparent; stroke: var(--m-warn); stroke-width: 1; stroke-dasharray: 3 3; }
 :is(.cb-zone, .cb-word).no b { font-weight: 400; color: var(--dim); }
 :is(.cb-zone, .cb-word).no.hot b { color: var(--ink); }
 .cb-word.no.hot svg, .cb-zone.no.hot .cb-say svg { color: var(--m-warn); }

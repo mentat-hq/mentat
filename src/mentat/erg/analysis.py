@@ -20,7 +20,7 @@ from . import address, formula, readonly, spec
 from .columns import Column
 from .formula import MARK, NUMBER, TEXT, TRUTH, Type, near
 
-FORMAT, MOST_BYTES = 8, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
+FORMAT, MOST_BYTES = 9, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
 STATS = ("count", "sum", "mean", "median", "min", "max", "sd")
 CHARTS_A_PAGE, PAGES, LISTED = 6, 6, 2000
 FILTERS = {"pick": ("category", "number"), "search": ("category",), "range": ("number",), "dates": ("time",)}  # and the kinds of column that each takes
@@ -658,6 +658,8 @@ class Walk:
 
 def format_of(f: dict) -> int:
     """The lowest format that has all that is in this file, so that an older mentat still opens what it can."""
+    if any(c["chart"].get("chart") == "heatmap" for c in f["charts"].values()):
+        return 9
     if any("fit" in c["chart"] for c in f["charts"].values()):
         return 8
     if any("script" in t.get("from", {}) for t in f["tables"].values()):

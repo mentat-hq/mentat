@@ -8,7 +8,7 @@ import { first, large, left, legend, picked, turned } from "../chart/view";
 import type { Its } from "../chart/view";
 import type { Chart } from "../shared/charts";
 import { nameOf } from "../shared/charts";
-import { Builder, forgetDraft, forgetDrafts, hasDraft } from "./Builder";
+import { Builder, forgetDraft, forgetDrafts, hasDraft, Ramp } from "./Builder";
 import { FileIcon } from "./fileicons";
 import { ask, post } from "./host";
 import { many } from "./Many";
@@ -31,7 +31,7 @@ export function Face(p: { its: Its; side: Many; name: string; head: string; wait
       <Show when={p.dots}><button type="button" class="fv-btn ch-dots" aria-pressed={its().dots ? "true" : "false"} data-tip="Single readings" aria-label="Single readings" disabled={!(its().split?.tiles[0] ?? its()).line?.dots} onClick={() => p.show({ ...its(), dots: !its().dots })}><FileIcon name="dots" /></button></Show>
       {p.acts}</div>
     <div class="ch-legend"><Show when={its().split}>{(s) => <span class="ch-many" role="group" aria-label={`One chart per ${s().of}`}><side.Bar /></span>}</Show><Show when={turned(its())}>{(c) => <><span class="fv-turn" role="group" aria-label={c().group ?? ""}><For each={c().panels}>{(q, i) =>
-      <button type="button" class="fv-btn" aria-pressed={picked(its()) === i() ? "true" : "false"} data-tip={cut(q.name, 64) === q.name ? undefined : q.name} aria-label={`${q.name}, ${q.planes.some((l) => l.judged) ? `${outside(q)} outside` : "too few to judge"}`} onClick={() => p.show({ ...its(), pick: q.name })}>{cut(q.name, 64)}<small>{q.planes.some((l) => l.judged) ? outside(q) : ""}</small></button>}</For></span><Show when={c().left_out}><em role="img" tabindex="0" aria-label={left(c())} data-tip={left(c())}>+{c().left_out.toLocaleString("en")}</em></Show></>}</Show><For each={key().names}>{([name, tone]) => <span><i class={tone} />{name}</span>}</For><For each={key().more}>{(text) => <em>{text}</em>}</For></div>
+      <button type="button" class="fv-btn" aria-pressed={picked(its()) === i() ? "true" : "false"} data-tip={cut(q.name, 64) === q.name ? undefined : q.name} aria-label={`${q.name}, ${q.planes.some((l) => l.judged) ? `${outside(q)} outside` : "too few to judge"}`} onClick={() => p.show({ ...its(), pick: q.name })}>{cut(q.name, 64)}<small>{q.planes.some((l) => l.judged) ? outside(q) : ""}</small></button>}</For></span><Show when={c().left_out}><em role="img" tabindex="0" aria-label={left(c())} data-tip={left(c())}>+{c().left_out.toLocaleString("en")}</em></Show></>}</Show><Ramp of={key().key} /><For each={key().names}>{([name, tone]) => <span><i class={tone} />{name}</span>}</For><For each={key().more}>{(text) => <em>{text}</em>}</For></div>
     <Plot its={side.its()} label={p.head} drawn={side.drawn} pick={side.pick} />
   </section>;
 }

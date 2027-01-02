@@ -30,7 +30,7 @@ def built(root, file="tablets.csv", kind=None, per=None, where=None, **at):
 
 def drawn(got):
     """What is painted, without the sentences."""
-    return {k: v for k, v in got.items() if k in ("compare", "line", "control", "histogram", "bars", "scatter")}
+    return {k: v for k, v in got.items() if k in ("compare", "line", "control", "histogram", "bars", "scatter", "heat")}
 
 
 def test_the_columns_say_where_they_can_go(place):  # noqa: F811
@@ -46,9 +46,9 @@ def test_the_columns_say_where_they_can_go(place):  # noqa: F811
 
 
 @pytest.mark.parametrize(("at", "kinds"), [
-    (ALL, "trend line scatter control"), ({"y": "hardness_n", "group": "dryer"}, "trend histogram bar"), ({"y": "hardness_n", "x": "dryer"}, "trend bar"),
+    (ALL, "trend line scatter control heatmap"), ({"y": "hardness_n", "group": "dryer"}, "trend histogram bar"), ({"y": "hardness_n", "x": "dryer"}, "trend bar"),
     ({"y": "hardness_n"}, "histogram"), ({"x": "hardness_n", "group": "press"}, "histogram"), ({"y": "hardness_n", "x": "moisture_pct"}, "scatter"),
-    ({"x": "press"}, "bar"), ({"group": "press"}, "bar"), ({"x": "test_date"}, "bar"), ({"y": "hardness_n", "x": "press", "group": "dryer"}, "bar")])
+    ({"x": "press"}, "bar"), ({"group": "press"}, "bar"), ({"x": "test_date"}, "bar"), ({"y": "hardness_n", "x": "press", "group": "dryer"}, "bar heatmap")])
 def test_the_kinds_that_fit_all_draw_and_the_others_say_what_they_need(place, at, kinds):  # noqa: F811
     got = built(place, **at)
     fits = [k for k, why in got["kinds"].items() if not why]

@@ -1,0 +1,256 @@
+{
+ "name": "chart-heatmap",
+ "about": "A heatmap of two columns: a confusion matrix, means over weeks where chance stays plain, and the Chart Builder, where the rows' column stands at the left and y is the color.",
+ "page": true,
+ "tablets": true,
+ "fixed": [],
+ "sizes": [
+  "1440x900"
+ ],
+ "files": {
+  "predictions.csv": "image,line,actual,predicted\nI0001,B,center,center\nI0002,A,center,center\nI0003,B,center,center\nI0004,A,center,center\nI0005,B,center,center\nI0006,A,center,center\nI0007,B,center,center\nI0008,A,center,center\nI0009,B,center,center\nI0010,A,center,center\nI0011,B,center,local\nI0012,A,center,center\nI0013,B,center,center\nI0014,A,center,center\nI0015,B,center,center\nI0016,A,center,center\nI0017,B,center,center\nI0018,A,center,local\nI0019,B,center,center\nI0020,A,center,center\nI0021,B,center,center\nI0022,A,center,center\nI0023,B,center,center\nI0024,A,center,center\nI0025,B,center,center\nI0026,A,center,center\nI0027,B,center,center\nI0028,A,center,center\nI0029,B,center,center\nI0030,A,center,center\nI0031,B,center,local\nI0032,A,center,center\nI0033,B,center,center\nI0034,A,center,edge ring\nI0035,B,center,center\nI0036,A,center,center\nI0037,B,center,center\nI0038,A,center,center\nI0039,B,center,local\nI0040,A,center,center\nI0041,B,center,center\nI0042,A,center,center\nI0043,B,center,center\nI0044,A,center,center\nI0045,B,center,center\nI0046,A,center,center\nI0047,B,center,center\nI0048,A,center,center\nI0049,B,center,edge ring\nI0050,A,center,center\nI0051,B,center,none\nI0052,A,center,center\nI0053,B,center,center\nI0054,A,center,center\nI0055,B,center,center\nI0056,A,center,center\nI0057,B,center,center\nI0058,A,center,center\nI0059,B,center,center\nI0060,A,center,local\nI0061,B,edge ring,edge ring\nI0062,A,edge ring,edge ring\nI0063,B,edge ring,edge ring\nI0064,A,edge ring,center\nI0065,B,edge ring,edge ring\nI0066,A,edge ring,edge ring\nI0067,B,edge ring,center\nI0068,A,edge ring,edge ring\nI0069,B,edge ring,edge ring\nI0070,A,edge ring,center\nI0071,B,edge ring,edge ring\nI0072,A,edge ring,edge ring\nI0073,B,edge ring,edge ring\nI0074,A,edge ring,edge ring\nI0075,B,edge ring,edge ring\nI0076,A,edge ring,local\nI0077,B,edge ring,edge ring\nI0078,A,edge ring,local\nI0079,B,edge ring,edge ring\nI0080,A,edge ring,edge ring\nI0081,B,edge ring,edge ring\nI0082,A,edge ring,local\nI0083,B,edge ring,edge ring\nI0084,A,edge ring,edge ring\nI0085,B,edge ring,edge ring\nI0086,A,edge ring,local\nI0087,B,edge ring,edge ring\nI0088,A,edge ring,local\nI0089,B,edge ring,edge ring\nI0090,A,edge ring,local\nI0091,B,edge ring,edge ring\nI0092,A,edge ring,edge ring\nI0093,B,edge ring,edge ring\nI0094,A,edge ring,edge ring\nI0095,B,edge ring,none\nI0096,A,edge ring,edge ring\nI0097,B,edge ring,edge ring\nI0098,A,edge ring,edge ring\nI0099,B,edge ring,local\nI0100,A,edge ring,none\nI0101,B,edge ring,edge ring\nI0102,A,edge ring,edge ring\nI0103,B,edge ring,edge ring\nI0104,A,edge ring,local\nI0105,B,edge ring,edge ring\nI0106,A,edge ring,edge ring\nI0107,B,edge ring,edge ring\nI0108,A,edge ring,edge ring\nI0109,B,edge ring,edge ring\nI0110,A,edge ring,edge ring\nI0111,B,edge ring,edge ring\nI0112,A,edge ring,edge ring\nI0113,B,edge ring,edge ring\nI0114,A,edge ring,edge ring\nI0115,B,edge ring,edge ring\nI0116,A,edge ring,edge ring\nI0117,B,edge ring,edge ring\nI0118,A,edge ring,local\nI0119,B,edge ring,edge ring\nI0120,A,edge ring,edge ring\nI0121,B,edge ring,edge ring\nI0122,A,edge ring,edge ring\nI0123,B,edge ring,edge ring\nI0124,A,edge ring,edge ring\nI0125,B,edge ring,edge ring\nI0126,A,edge ring,edge ring\nI0127,B,edge ring,edge ring\nI0128,A,edge ring,edge ring\nI0129,B,edge ring,edge ring\nI0130,A,edge ring,none\nI0131,B,edge ring,edge ring\nI0132,A,edge ring,edge ring\nI0133,B,edge ring,edge ring\nI0134,A,edge ring,edge ring\nI0135,B,edge ring,edge ring\nI0136,A,local,local\nI0137,B,local,local\nI0138,A,local,center\nI0139,B,local,local\nI0140,A,local,none\nI0141,B,local,edge ring\nI0142,A,local,center\nI0143,B,local,local\nI0144,A,local,center\nI0145,B,local,edge ring\nI0146,A,local,local\nI0147,B,local,center\nI0148,A,local,local\nI0149,B,local,local\nI0150,A,local,none\nI0151,B,local,local\nI0152,A,local,local\nI0153,B,local,none\nI0154,A,local,local\nI0155,B,local,local\nI0156,A,local,local\nI0157,B,local,local\nI0158,A,local,local\nI0159,B,local,edge ring\nI0160,A,local,local\nI0161,B,local,local\nI0162,A,local,local\nI0163,B,local,local\nI0164,A,local,center\nI0165,B,local,local\nI0166,A,local,local\nI0167,B,local,none\nI0168,A,local,edge ring\nI0169,B,local,local\nI0170,A,local,none\nI0171,B,local,local\nI0172,A,local,none\nI0173,B,local,edge ring\nI0174,A,local,local\nI0175,B,local,center\nI0176,A,local,edge ring\nI0177,B,local,local\nI0178,A,local,local\nI0179,B,local,local\nI0180,A,local,none\nI0181,B,local,edge ring\nI0182,A,local,local\nI0183,B,local,local\nI0184,A,local,center\nI0185,B,local,local\nI0186,A,local,local\nI0187,B,local,local\nI0188,A,local,local\nI0189,B,local,local\nI0190,A,local,center\nI0191,B,none,none\nI0192,A,none,none\nI0193,B,none,none\nI0194,A,none,none\nI0195,B,none,none\nI0196,A,none,none\nI0197,B,none,none\nI0198,A,none,none\nI0199,B,none,none\nI0200,A,none,none\nI0201,B,none,none\nI0202,A,none,none\nI0203,B,none,none\nI0204,A,none,none\nI0205,B,none,none\nI0206,A,none,none\nI0207,B,none,none\nI0208,A,none,none\nI0209,B,none,none\nI0210,A,none,none\nI0211,B,none,none\nI0212,A,none,none\nI0213,B,none,none\nI0214,A,none,none\nI0215,B,none,none\nI0216,A,none,none\nI0217,B,none,none\nI0218,A,none,none\nI0219,B,none,none\nI0220,A,none,local\nI0221,B,none,none\nI0222,A,none,none\nI0223,B,none,none\nI0224,A,none,none\nI0225,B,none,none\nI0226,A,none,none\nI0227,B,none,none\nI0228,A,none,none\nI0229,B,none,none\nI0230,A,none,none\nI0231,B,none,none\nI0232,A,none,none\nI0233,B,none,none\nI0234,A,none,none\nI0235,B,none,none\nI0236,A,none,none\nI0237,B,none,none\nI0238,A,none,none\nI0239,B,none,none\nI0240,A,none,none\nI0241,B,none,none\nI0242,A,none,none\nI0243,B,none,none\nI0244,A,none,none\nI0245,B,none,none\nI0246,A,none,none\nI0247,B,none,none\nI0248,A,none,none\nI0249,B,none,none\nI0250,A,none,none\nI0251,B,none,none\nI0252,A,none,none\nI0253,B,none,none\nI0254,A,none,none\nI0255,B,none,none\nI0256,A,none,none\nI0257,B,none,none\nI0258,A,none,none\nI0259,B,none,none\nI0260,A,none,none\nI0261,B,none,none\nI0262,A,none,none\nI0263,B,none,none\nI0264,A,none,none\nI0265,B,none,none\nI0266,A,none,none\nI0267,B,none,none\nI0268,A,none,none\nI0269,B,none,none\nI0270,A,none,none\nI0271,B,none,none\nI0272,A,none,none\nI0273,B,none,none\nI0274,A,none,none\nI0275,B,none,none\nI0276,A,none,none\nI0277,B,none,none\nI0278,A,none,none\nI0279,B,none,none\nI0280,A,none,none\nI0281,B,none,none\nI0282,A,none,none\nI0283,B,none,none\nI0284,A,none,none\nI0285,B,none,none\nI0286,A,none,none\nI0287,B,none,local\nI0288,A,none,none\nI0289,B,none,none\nI0290,A,none,local\nI0291,B,none,none\nI0292,A,none,none\nI0293,B,none,none\nI0294,A,none,none\nI0295,B,none,none\nI0296,A,none,none\nI0297,B,none,none\nI0298,A,none,none\nI0299,B,none,none\nI0300,A,none,none\nI0301,B,none,none\nI0302,A,none,none\nI0303,B,none,none\nI0304,A,none,none\nI0305,B,none,none\nI0306,A,none,none\nI0307,B,none,none\nI0308,A,none,none\nI0309,B,none,none\nI0310,A,none,none\nI0311,B,none,none\nI0312,A,none,edge ring\nI0313,B,none,none\nI0314,A,none,edge ring\nI0315,B,none,none\nI0316,A,none,none\nI0317,B,none,none\nI0318,A,none,none\nI0319,B,none,none\nI0320,A,none,none\nI0321,B,none,none\nI0322,A,none,none\nI0323,B,none,none\nI0324,A,none,none\nI0325,B,none,none\nI0326,A,none,none\nI0327,B,none,none\nI0328,A,none,none\nI0329,B,none,none\nI0330,A,none,none\nI0331,B,none,none\nI0332,A,none,none\nI0333,B,none,none\nI0334,A,none,none\nI0335,B,none,none\nI0336,A,none,edge ring\nI0337,B,none,none\nI0338,A,none,none\nI0339,B,none,none\nI0340,A,none,none\nI0341,B,scratch,edge ring\nI0342,A,scratch,scratch\nI0343,B,scratch,scratch\nI0344,A,scratch,edge ring\nI0345,B,scratch,scratch\nI0346,A,scratch,scratch\nI0347,B,scratch,scratch\nI0348,A,scratch,edge ring\nI0349,B,scratch,scratch\nI0350,A,scratch,edge ring\nI0351,B,scratch,scratch\nI0352,A,scratch,center\nI0353,B,scratch,scratch\nI0354,A,scratch,none\nI0355,B,scratch,center\nI0356,A,scratch,scratch\nI0357,B,scratch,scratch\nI0358,A,scratch,scratch\nI0359,B,scratch,center\nI0360,A,scratch,local\nI0361,B,scratch,scratch\nI0362,A,scratch,scratch\nI0363,B,scratch,scratch\nI0364,A,scratch,scratch\nI0365,B,scratch,center\nI0366,A,scratch,local\nI0367,B,scratch,scratch\nI0368,A,scratch,scratch\nI0369,B,scratch,scratch\nI0370,A,scratch,scratch\nI0371,B,scratch,center\nI0372,A,scratch,scratch\nI0373,B,scratch,local\nI0374,A,scratch,scratch\nI0375,B,scratch,scratch\nI0376,A,scratch,local\nI0377,B,scratch,scratch\nI0378,A,scratch,scratch\nI0379,B,scratch,scratch\nI0380,A,scratch,scratch\n"
+ },
+ "model": {
+  "model": "fake:1b",
+  "default": "OK.",
+  "turns": []
+ },
+ "steps": [
+  {
+   "js": "(() => { const box = () => document.querySelector('.ch-box svg');\n window.__n = (c) => box().querySelectorAll(c).length; window.__t = (c) => [...box().querySelectorAll(c)].map((t) => t.textContent);\n window.__cell = (name) => box().querySelector('.cell[data-name=\"' + name + '\"]'); window.__far = (name) => Number(getComputedStyle(__cell(name)).getPropertyValue('--t'));\n window.__still = () => JSON.stringify([...document.querySelectorAll('.ch-top, .ch-box, .ch-pen')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));\n window.__over = (name) => { const r = __cell(name).getBoundingClientRect(); document.querySelector('.ch-plot').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 })); };\n window.__tip = () => document.querySelector('.ch-tip')?.innerText.replace(/\\s+/g, ' ') ?? ''; })()"
+  },
+  {
+   "wait": "document.getElementById('modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "host": {
+    "type": "restored",
+    "messages": [
+     {
+      "role": "user",
+      "content": "look at the files"
+     },
+     {
+      "role": "assistant",
+      "content": "Done.",
+      "charts": [
+       {
+        "path": "predictions.csv",
+        "what": {
+         "chart": "heatmap",
+         "x": "predicted",
+         "group": "actual"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "heatmap",
+         "x": "test_date",
+         "group": "press",
+         "y": "hardness_n",
+         "per": "week"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "heatmap",
+         "x": "dryer",
+         "group": "press",
+         "y": "hardness_n",
+         "stat": "max"
+        },
+        "was": [],
+        "head": "A chart."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "wait": "document.querySelectorAll('.ch-chip').length === 3"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')].find((c) => c.innerText.trim() === \"rows by predicted and actual\").click()"
+  },
+  {
+   "wait": "__n('.cell') > 10",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "document.querySelector('.ch h2').innerText === 'Rows by predicted and actual' && /^380 rows, 8\\d% have the same value in both\\.$/.test(document.querySelector('.ch-top p').innerText)"
+  },
+  {
+   "assert": "__far('none|none') === 1 && __far('local|center') < 0.2 && __n('.cell.high') === 0 && __n('.cell') < 25",
+   "msg": "the color is the share of its row, and no row has no cell"
+  },
+  {
+   "assert": "__t('text.tick').join().includes('150') && document.querySelector('.ch-ramp').innerText.startsWith('0%')",
+   "msg": "how many each row has, and what the colors mean"
+  },
+  {
+   "js": "__over('none|none')"
+  },
+  {
+   "assert": "/^none, none rows 1\\d\\d of its row 9\\d\\.\\d%$/.test(__tip())"
+  },
+  {
+   "shot": "counts"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')].find((c) => c.innerText.trim() === \"hardness_n by test_date and press\").click()"
+  },
+  {
+   "wait": "__n('.cell') > 30",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__t('text.on').filter((t) => t === 'All').length === 2 && document.querySelector('.ch-legend').innerText.includes('could be chance')"
+  },
+  {
+   "assert": "[...document.querySelectorAll('.ch-box .cell')].filter((c) => getComputedStyle(c).getPropertyValue('--t') !== '0.000').length < 16",
+   "msg": "what could be chance has no color"
+  },
+  {
+   "shot": "means"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')].find((c) => c.innerText.trim() === \"hardness_n by dryer and press\").click()"
+  },
+  {
+   "wait": "__n('.cell') === 12",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "max"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')].find((c) => c.innerText.trim() === \"rows by predicted and actual\").click()"
+  },
+  {
+   "wait": "__n('.cell') > 12 && __t('text').includes('scratch')",
+   "timeout": 20000
+  },
+  {
+   "js": "document.querySelector('.ch-pen').click()"
+  },
+  {
+   "wait": "document.querySelector('.cb-col[data-col=line]') && __n('.cell') > 10",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "document.querySelector('.cb-slot.left .held').dataset.col === 'actual' && document.querySelector('.cb-lead .cb-slot.y') && document.querySelector('.cb-kinds [data-kind=heatmap]').getAttribute('aria-pressed') === 'true'",
+   "msg": "the rows' column stands at the left, and y is the color"
+  },
+  {
+   "shot": "builder"
+  },
+  {
+   "js": "document.querySelector('.cb-col[data-col=\"line\"] kbd[data-place=split]').click()"
+  },
+  {
+   "wait": "__n('text.head') === 2",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "split"
+  },
+  {
+   "js": "document.querySelector('.cb-slot.split .cb-off').click()"
+  },
+  {
+   "wait": "__n('text.head') === 0",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "document.querySelector('.cb-col[data-col=\"line\"] kbd[data-place=x]').click()"
+  },
+  {
+   "wait": "document.querySelector('.cb-slot.x .held').dataset.col === 'line' && __t('text').includes('A')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__n('.cell') === 10"
+  },
+  {
+   "js": "window.__was = __still(); document.querySelector('.cb-kinds [data-kind=bar]').click()"
+  },
+  {
+   "wait": "document.querySelector('.cb-slot.left.y')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "document.querySelector('.cb-lead .cb-slot.group .held').dataset.col === 'actual' && __still() === __was",
+   "msg": "as bars y is at the left again, and nothing else moves"
+  },
+  {
+   "js": "document.querySelector('.cb-kinds [data-kind=heatmap]').click()"
+  },
+  {
+   "wait": "document.querySelector('.cb-slot.left.group')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "(() => { const o = (e, t, x, y) => e.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, button: 0, buttons: 1, clientX: x, clientY: y })); const e = document.querySelector('.cb-col[data-col=predicted]'), r = e.getBoundingClientRect(), z = document.querySelector('.cb-zone.group').getBoundingClientRect(); o(e, 'pointerdown', r.x + 30, r.y + 10); o(window, 'pointermove', r.x + 60, r.y + 30); window.__to = [z.x + 40, z.y + z.height / 2]; o(window, 'pointermove', ...__to); window.__o = o; })()"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "document.querySelector('.cb-zone.group').classList.contains('hot') && document.querySelector('.cb-zone.y').classList.contains('wide')",
+   "msg": "the left is the place of the rows while a column is carried"
+  },
+  {
+   "shot": "carried"
+  },
+  {
+   "js": "__o(window, 'pointerup', ...__to)"
+  },
+  {
+   "wait": "document.querySelector('.cb-slot.left.group .held')?.dataset.col === 'predicted'",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__n('.cell') > 6"
+  },
+  {
+   "shot": "dropped"
+  }
+ ]
+}

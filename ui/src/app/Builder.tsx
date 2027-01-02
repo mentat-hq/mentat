@@ -16,9 +16,13 @@ import { ask, hear } from "./host";
 import { notice } from "./Dialogs";
 import { many } from "./Many";
 import { FitSwitch } from "./FitSwitch";
+import type { Key } from "../chart/heat";
 import { Plot } from "./Plot";
 import { waiting } from "./leftRows";
 import { inTerminal } from "./Terminal";
+
+/** What the colors of a heatmap mean, over it. */
+export const Ramp = (p: { of: Key | undefined }): JSX.Element => <Show when={p.of}>{(k) => <span class="ch-ramp">{k().low}<i class={k().two ? "two" : ""} />{k().high}</span>}</Show>;
 
 /** of: the state that `now` answers. */
 interface Draft { s: State; past: readonly State[]; start: State; now: Built; of: string; file?: Columns; seen: Map<string, Built> }
@@ -61,6 +65,8 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   const called = createMemo(() => { const o = over(), k = kind(); const mine = ORDER.find((one) => one === k); return o ? says(o) : mine ? nameOf(mine) : "Chart type"; });
   const shown = createMemo<Its>(() => (bare() || answer().why ? {} : { ...answer(), dots: s().dots }));
   const side = many(shown), face = createMemo<Built>(() => (bare() ? undefined : large(side.its())) ?? answer()), chosen = createMemo(() => now().split);
+  // The rows of a heatmap are its groups, so these stand at the left and y, its color, in the line over the chart.
+  const turnedOver = createMemo(() => !empty(s()) && (now().kind ?? ((now().split?.tiles[0] ?? now()).heat ? "heatmap" : "")) === "heatmap"), leftOne = (): "y" | "group" => (turnedOver() ? "group" : "y"), wideOne = (): "y" | "group" => (turnedOver() ? "y" : "group");
   const key = createMemo(() => legend(shown()));
   const steps = createMemo(() => now().steps ?? []);
   const hits = createMemo(() => all().flatMap((c) => { const on = found(c.name, sought()); return on ? [{ c, on }] : []; }));
@@ -131,7 +137,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
       if (!e) continue;
       const old = rest.get(q), from = middle(e.getBoundingClientRect());
       for (const a of e.getAnimations()) a.cancel();
-      const to = middle(e.getBoundingClientRect()), edge = q === "group" || q === "split" ? e.offsetWidth / 2 : 0;  // these begin at their left end
+      const to = middle(e.getBoundingClientRect()), edge = !e.matches(".x, .left") ? e.offsetWidth / 2 : 0;  // these begin at their left end
       rest.set(q, [to[0] - edge, to[1]]);
       const x = (e.dataset.runs ? from[0] - edge : old?.[0] ?? to[0]) - to[0] + edge, y = (old?.[1] ?? to[1]) - to[1];
       if (!smooth || !old || calm() || Math.abs(x) + Math.abs(y) < 1) continue;
@@ -139,6 +145,8 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
       e.animate([{ translate: `${x}px ${y}px` }, { translate: "0 0" }], { duration: FLY, easing: EASE }).onfinish = () => { delete e.dataset.runs; };
     }
   }
+  /** What stands at the left of the chart reads upwards. */
+  const lies = (e: Element | null): number => (e?.closest(".cb-slot.left") ? -90 : 0);
   const chip = (q: Place): HTMLElement | null => root?.querySelector<HTMLElement>(`.cb-slot.${q} .held`) ?? null;
   const rowOf = (c: string): HTMLElement | null => [...root?.querySelectorAll<HTMLElement>(".cb-col") ?? []].find((e) => e.dataset.col === c)?.querySelector("span") ?? null;
   /** After a drag the chips that stayed where they were come back. */
@@ -148,7 +156,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     const was = untrack(s);
     if (same(next, was)) return;
     for (const end of [...flights.values()]) end();
-    const spots = new Map(PLACES.flatMap((q) => { const c = was.at[q], e = chip(q); return c && e ? [[c, { q, r: e.getBoundingClientRect() }] as const] : []; }));
+    const spots = new Map(PLACES.flatMap((q) => { const c = was.at[q], e = chip(q); return c && e ? [[c, { q, r: e.getBoundingClientRect(), t: lies(e) }] as const] : []; }));
     const on = untrack(past).at(-1), goes = !back && part && part === last && on;
     if (goes && same(on, next)) { setPast((x) => x.slice(0, -1)); part = ""; } else if (!back && !goes) setPast((x) => [...x, was]);  // typed and wiped out again is no step
     last = part;
@@ -158,13 +166,13 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     setS(next); setAimed(null); setMenu(null); setTrial((t) => ((by || heldOn) && t && !had ? { s: next, its: t.its } : null)); setCarried(null); tell(""); flush();
     if (calm()) by?.e.remove();
     else {
-      const turned = (q?: Place): number => (q === "y" ? -90 : 0);
+      const turned = (q: Place): number => lies(chip(q));
       for (const q of PLACES) {
         const c = next.at[q], old = c === undefined ? undefined : spots.get(c), to = chip(q)?.getBoundingClientRect(), from = old?.r ?? (c === undefined ? undefined : rowOf(c)?.getBoundingClientRect());
         if (by && c === by.name) { if (to) fly(c, by.at, middle(to), by.tilt, turned(q), false, by.e); else by.e.remove(); }
-        else if (c !== undefined && old?.q !== q && to && from) fly(c, middle(from), middle(to), turned(old?.q), turned(q));
+        else if (c !== undefined && old?.q !== q && to && from) fly(c, middle(from), middle(to), old?.t ?? 0, turned(q));
       }
-      for (const [c, { q, r }] of spots) { const to = held(next, c) ? undefined : rowOf(c)?.getBoundingClientRect(); if (to) fly(c, middle(r), middle(to), turned(q), 0, true); }
+      for (const [c, { r, t }] of spots) { const to = held(next, c) ? undefined : rowOf(c)?.getBoundingClientRect(); if (to) fly(c, middle(r), middle(to), t, 0, true); }
       flush();
     }
     store();
@@ -197,14 +205,14 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     if (on.closest(".cb-off, .cb-per, kbd")) return undefined;
     const e = on.closest<HTMLElement>(".cb-col, .cb-chip.held"), name = e?.dataset.col, isChip = e?.matches(".held") ?? false;
     if (!e || !name || !untrack(all).some((c) => c.name === name)) return undefined;
-    return { name, from: isChip ? e : rowOf(name) ?? e, chip: isChip, turn: isChip && e.closest(".cb-slot.y") ? -90 : 0 };
+    return { name, from: isChip ? e : rowOf(name) ?? e, chip: isChip, turn: isChip ? lies(e) : 0 };
   }
   function begin(name: string): void {
     for (const end of [...flights.values()]) end();
     leaving = false;  // who takes up a column wants to stay
     setAimed(null); setMenu(null); setOver(null); tell(""); setCarried(untrack(all).find((c) => c.name === name) ?? null); flush();
   }
-  const under = (x: number, y: number): Place | undefined => (["y", "x", "split", "group"] as const).find((q) => { const r = root?.querySelector(`.cb-zone.${q}`)?.getBoundingClientRect(); return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+  const under = (x: number, y: number): Place | undefined => ([untrack(leftOne), "x", "split", untrack(wideOne)] as const).find((q) => { const r = root?.querySelector(`.cb-zone.${q}`)?.getBoundingClientRect(); return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
   function hover(x: number, y: number): void {
     const r = sift.place()?.getBoundingClientRect(), on = Boolean(r && x >= r.left && x <= r.right && y >= r.top - EDGE && y <= r.bottom + EDGE);
     if (on !== untrack(sifting)) { setSifting(on); flush(); }
@@ -327,14 +335,14 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
     const { w: inner, h, up } = size(), w = inner + 2 * EDGE, yw = Math.min(240, w * 0.2), xh = Math.min(120, h * 0.2), gap = 8, sw = Math.min(190, inner * 0.18), R = 12, right = w - sw - gap, foot = h - xh - gap + up, a = up - 4, b = yw + gap;
     return { w, yw, xh, sw, gap, up, high: foot, d: `M${R} 1H${right - R - 1}a${R} ${R} 0 0 1 ${R} ${R}V${foot - R - 1}a${R} ${R} 0 0 1 -${R} ${R}H${b + R}a${R} ${R} 0 0 1 -${R} -${R}V${a + R}a${R} ${R} 0 0 0 -${R} -${R}H${R}a${R} ${R} 0 0 1 -${R - 1} -${R}V${R + 1}a${R} ${R} 0 0 1 ${R - 1} -${R}z` };
   });
-  const box = (q: Place): JSX.CSSProperties => { const a = areas(); return q === "split" ? { right: -EDGE + "px", top: -a.up + "px", width: a.sw + "px", height: a.high + "px" } : q === "y" ? { left: -EDGE + "px", top: 0, width: a.yw + "px", height: a.high - a.up + "px" } : q === "x" ? { left: -EDGE + "px", bottom: 0, width: a.w + "px", height: a.xh + "px" } : { left: -EDGE + "px", top: -a.up + "px", width: a.w - a.sw - a.gap + "px", height: a.high + "px" }; };
+  const box = (q: Place): JSX.CSSProperties => { const a = areas(); return q === "split" ? { right: -EDGE + "px", top: -a.up + "px", width: a.sw + "px", height: a.high + "px" } : q === leftOne() ? { left: -EDGE + "px", top: 0, width: a.yw + "px", height: a.high - a.up + "px" } : q === "x" ? { left: -EDGE + "px", bottom: 0, width: a.w + "px", height: a.xh + "px" } : { left: -EDGE + "px", top: -a.up + "px", width: a.w - a.sw - a.gap + "px", height: a.high + "px" }; };
   const Words = (q: { of: Place }): JSX.Element => <><Show when={words(q.of).no}><FileIcon name="no" /></Show><b>{words(q.of).what}</b><Show when={words(q.of).more}><span>{words(q.of).more}</span></Show></>;
-  const Slot = (q: { of: Place }): JSX.Element => {
+  const Slot = (q: { of: Place; left?: boolean }): JSX.Element => {
     const at = untrack(() => q.of), last = createMemo<string>((was) => s().at[at] ?? was ?? ""), col = createMemo(() => all().find((c) => c.name === last()));
     const grains = createMemo<readonly string[]>(() => (at === "x" ? steps() : at === "split" ? chosen()?.units ?? [] : [])), grain = (): string => (at === "x" ? now().per : chosen()?.by) ?? "", each = at === "x" ? "One point" : "One chart";
-    return <span class={["cb-slot", at]} style={at === "x" ? { left: spot().x + "px" } : at === "y" ? { top: spot().y + "px" } : {}}>
-      <button type="button" class={["cb-chip", "free", { gone: Boolean(s().at[at]) || bare() || at === "y" && answer().split?.own === true, aim: aimed() === at }]} aria-label={`Choose a column for ${at}`} onClick={() => aim(at)}><b>{at}</b><span>{TAKES[at]}</span></button>
-      <span data-col={last()} class={["cb-chip", "held", { gone: !s().at[at], coming: flying().includes(last()) }]}><FileIcon name={col()?.kind ?? "words"} /><span>{last()}</span>
+    return <span class={["cb-slot", at, { left: q.left }]} style={at === "x" ? { left: spot().x + "px" } : q.left ? { top: spot().y + "px" } : {}}>
+      <button type="button" class={["cb-chip", "free", { gone: Boolean(s().at[at]) || bare() || at === "y" && answer().split?.own === true, aim: aimed() === at }]} aria-label={`Choose a column for ${at}`} onClick={() => aim(at)}><b>{at === "y" && !q.left ? "color" : at}</b><span>{TAKES[at]}</span></button>
+      <span data-col={last()} class={["cb-chip", "held", { gone: !s().at[at], coming: flying().includes(last()) }]}><FileIcon name={col()?.kind ?? "words"} /><Show when={at === "y" && !q.left}><small>color</small></Show><span>{last()}</span><Show when={at === "y" && !q.left}><small>mean</small></Show>
         <Show when={grains().length > 1}><button type="button" class="cb-per" aria-haspopup="menu" aria-expanded={menu() === at ? "true" : "false"} aria-label={`${each} per ${grain()}`} onClick={() => openMenu(at)}>{grain()}</button></Show>
         <Show when={at === "split"}><side.Bar><Show when={chosen() && !chosen()?.sort.own}><button type="button" class="ch-nav cb-sort" data-tip={chosen()?.sort.says} aria-label={chosen()?.sort.says ?? ""} aria-disabled={chosen()?.sort.can ? "false" : "true"} aria-pressed={chosen()?.sort.on ? "true" : "false"}
           onClick={() => { const sort = chosen()?.sort; if (sort?.can) { commit({ ...untrack(s), sort: sort.on ? "own" : "" }); side.first(); } }}><FileIcon name="sort" /></button></Show></side.Bar></Show>
@@ -342,10 +350,10 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
       <Show when={menu() === at}><span class="cb-pop" role="menu" aria-label={`${each} per`}><For each={grains()}>{(one) =>
         <button type="button" role="menuitemradio" aria-checked={one === grain() ? "true" : "false"} onClick={() => { closeMenu(); commit({ ...untrack(s), [at === "x" ? "per" : "by"]: one }); }}
           onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowDown") step(e, ".cb-pop button", 1); else if (e.key === "ArrowLeft" || e.key === "ArrowUp") step(e, ".cb-pop button", -1); }}>{one}</button>}</For></span></Show>
-      <Show when={at === "group"}><span class={["cb-word", { no: words(at).no, hot: onto() === at }]}><Words of={at} /></span></Show></span>;
+      <Show when={at === wideOne()}><span class={["cb-word", { no: words(at).no, hot: onto() === at }]}><Words of={at} /></span></Show></span>;
   };
 
-  return <div class={["cb", { empty: bare() && !carried(), dragging: Boolean(carried()), back: Boolean(carried()) && !trial() }]} tabindex="-1" role="region" aria-label="Chart Builder" ref={(el) => { root = el; }} onPointerDown={(e) => { if (menu() && e.target instanceof Element && !e.target.closest(".cb-pop, .cb-per")) { setMenu(null); flush(); } }}>
+  return <div class={["cb", { empty: bare() && !carried(), over: turnedOver(), dragging: Boolean(carried()), back: Boolean(carried()) && !trial() }]} tabindex="-1" role="region" aria-label="Chart Builder" ref={(el) => { root = el; }} onPointerDown={(e) => { if (menu() && e.target instanceof Element && !e.target.closest(".cb-pop, .cb-per")) { setMenu(null); flush(); } }}>
     <aside class="cb-side">
       <p class={["cb-kname", { other: over() !== null && over() !== kind() }]} role="status">{called()}</p>
       <span class="fv-turn cb-kinds" role="group" aria-label="Chart type" onPointerLeave={() => { setOver(null); flush(); }} onFocusOut={() => { setOver(null); flush(); }}><For each={ORDER}>{(k) =>
@@ -355,7 +363,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
         const c = untrack(() => h().c), at = createMemo(() => held(look(), c.name));
         return <button type="button" class={["cb-col", { used: Boolean(at()), on: carried()?.name === c.name, kept: sift.on(c.name), cant: cant(c) }]} data-col={c.name} tabindex={tab() === c.name ? 0 : -1} aria-label={`${c.name}, ${at() ? `on ${at()}` : inside(c)}`} onFocus={() => { setRow(c.name); flush(); }} onKeyDown={(e) => rowKey(e, c)}
           onClick={(e) => { const q = e.target instanceof Element ? e.target.closest<HTMLElement>("kbd")?.dataset.place : undefined, to = q === "filter" ? q : PLACES.find((x) => x === q); if (to && to !== "filter" && at() === to) takeOff(to); else place(c, to); }}>
-          <FileIcon name={c.kind} /><span><For each={[...c.name]}>{(letter, i) => <Show when={h().on.has(i())} fallback={letter}><b>{letter}</b></Show>}</For></span><em>{at() ? (at() === "group" || at() === "split" ? at() : `${at()} axis`) : inside(c)}</em>
+          <FileIcon name={c.kind} /><span><For each={[...c.name]}>{(letter, i) => <Show when={h().on.has(i())} fallback={letter}><b>{letter}</b></Show>}</For></span><em>{at() ? (at() === "group" || at() === "split" ? at() : turnedOver() && at() === "y" ? "color" : `${at()} axis`) : inside(c)}</em>
           <i class="cb-keys" aria-hidden="true"><For each={PLACES.filter((q) => !c.no[q])}>{(q) => <kbd data-place={q} class={{ at: at() === q }}>{q}</kbd>}</For><Show when={c.different && !c.of}><kbd data-place="filter"><FileIcon name="funnel" /></kbd></Show></i></button>;
       }}</For>
         <Show when={file() && hits().length === 0}><p class="cb-none">{(file()?.long ?? 0) > all().filter((c) => c.of === "one").length ? `Not in the list, which has the ${all().filter((c) => c.of === "one").length.toLocaleString("en")} with the most readings` : "No column has that in its name"}</p></Show>
@@ -369,14 +377,14 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
         <FitSwitch always its={answer()} set={(fit) => commit({ ...s(), fit })} />
         <button type="button" class="fv-btn ch-dots" data-tip={dots() ? "Single readings" : "Single readings: needs a trend"} aria-label="Single readings" aria-disabled={dots() ? "false" : "true"} aria-pressed={dots() && s().dots ? "true" : "false"} onClick={() => { if (dots()) commit({ ...s(), dots: !s().dots }); }}><FileIcon name="dots" /></button>
         <button type="button" class="fv-btn ch-pen" data-tip="Back to the chat (Esc)" aria-label="Back to the chat" aria-pressed="true" onClick={back}><FileIcon name="pen" /></button></div>
-      <div class="ch-legend"><div class="cb-lead"><For each={key().names}>{([n, tone]) => <span><i class={tone} />{n}</span>}</For><Slot of="group" /></div><Slot of="split" /><em>{key().more.join(", ")}</em><sift.Chips /></div>
+      <div class="ch-legend"><div class="cb-lead"><For each={key().names}>{([n, tone]) => <span><i class={tone} />{n}</span>}</For><Show when={turnedOver()} fallback={<Slot of="group" />}><Slot of="y" /><Ramp of={key().key} /></Show></div><Slot of="split" /><em>{key().more.join(", ")}</em><sift.Chips /></div>
       <div class="cb-stage" ref={(el) => { stage = el; }}>
         <Plot its={side.its()} label={chart.head} pick={side.pick} drawn={(q) => { side.drawn(q); const mid = q.mid ?? q.rects.plot.x + q.rects.plot.w / 2, y = q.rects.plot.y + q.rects.plot.h / 2, old = untrack(spot); if (mid !== old.x || y !== old.y) { setSpot({ x: mid, y }); flush(); } slide(true); }} />
-        <div class="cb-zones"><For each={["group", "split", "y", "x"] as const}>{(q) => <button type="button" class={["cb-zone", q, { aim: aimed() === q, hot: onto() === q, no: words(q).no }]} style={box(q)} aria-label={`Choose a column for ${q}`} onClick={() => aim(q)}>
-          <Show when={q === "group"} fallback={<span class="cb-say"><Words of={q} /></span>}><svg aria-hidden="true"><path d={areas().d} /></svg></Show></button>}</For>
+        <div class="cb-zones"><For each={["group", "split", "y", "x"] as const}>{(q) => <button type="button" class={["cb-zone", q, { wide: q === wideOne(), aim: aimed() === q, hot: onto() === q, no: words(q).no }]} style={box(q)} aria-label={`Choose a column for ${q}`} onClick={() => aim(q)}>
+          <Show when={q === wideOne()} fallback={<span class="cb-say"><Words of={q} /></span>}><svg aria-hidden="true"><path d={areas().d} /></svg></Show></button>}</For>
           <div class="cb-start" style={{ left: areas().yw + areas().gap - EDGE + "px", right: areas().sw + areas().gap - EDGE + "px", height: areas().high - areas().up + "px" }}><p>Click a column, or drag it onto a place</p><div><For each={ideas(all())}>{(one) =>
             <button type="button" class="cb-idea" onClick={() => { commit({ ...s(), at: one.at, kind: one.kind, per: "", course: false }); root?.focus(); }}><FileIcon name={one.kind} /><span>{one.says}</span></button>}</For></div></div></div>
-        <Slot of="y" /><Slot of="x" />
+        <Show when={turnedOver()} fallback={<Slot of="y" left />}><Slot of="group" left /></Show><Slot of="x" />
       </div>
       <p class="cb-line" role="status">{line()}</p>
     </section>

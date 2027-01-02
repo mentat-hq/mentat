@@ -54,7 +54,7 @@ def _numbers(path: Path, what: dict, table: data.Table, home: Path | None, stopp
 def _axes(path: Path, what: dict, table: data.Table, home: Path | None, stopped: Callable[[], bool], per: str | None, every: bool = False) -> dict:
     """The axes of this chart without the filters on other columns. `every`: also where no filter is on another one."""
     tall, held = {table.tall.parameter, *table.tall.also} if table.tall else set(), {}
-    for axis in ("x", "y"):
+    for axis in ("x", "y", *["group"] * (what["chart"] == "heatmap")):
         its = chartpage.along(what, table) if axis == "x" and what["chart"] == "compare" else what.get(axis)
         own = [w for w in what["where"] if w[0] in tall or its and w[0] == its]
         if own == what["where"] and not every:  # no filter on another column: this axis is the chart's own
@@ -70,7 +70,7 @@ def _axes(path: Path, what: dict, table: data.Table, home: Path | None, stopped:
         _whole[key] = found  # the one used last goes last
         for old in list(_whole)[:-120]:
             _whole.pop(old, None)  # several charts are counted at once
-        held |= {k: v for k, v in found.items() if k in ("names", "lines", *(("ends", "across") if axis == "x" else ("marks", "bins")))}
+        held |= {k: v for k, v in found.items() if k in ("names", "lines", *{"x": ("ends", "across", "step"), "y": ("marks", "bins"), "group": ("down",)}[axis])}
     return held
 
 
@@ -84,6 +84,8 @@ def _drawn(said: dict) -> dict:
         got = {"marks": s["marks"], "across": s["across"], "names": s["names"] + ["more"] * s["left_out"]} | ({"ends": s["ends"]} if s["along"] == "time" else {})
     elif h := said.get("histogram"):
         got = {"bins": [h["start"], h["width"], len(h["groups"][0]["counts"]), h["marks"]]} if h["groups"] else {}
+    elif h := said.get("heat"):
+        got = {"across": h["across"], "down": h["down"], "step": h["per"]}
     return got | ({"lines": True} if line and not said.get("compare") else {}) | ({"ends": line["ends"]} if line and line["along"] != "words" else {})
 
 

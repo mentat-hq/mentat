@@ -432,4 +432,27 @@ def _wafer(p: dict, width: int, paint: Callable) -> list[str]:
     return [title] + [r + ("   " + beside[i - first] if 0 <= i - first < len(beside) else "") for i, r in enumerate(rows)]
 
 
-PAINTERS = {"control": _control, "compare": _boxes, "wafer": _wafer, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}
+def _heat(p: dict, width: int, paint: Callable) -> list[str]:
+    """The numbers of the cells, in the color of those that are high or low. What doesn't fit side by side stands in the table."""
+    say = lambda cell: f"{cell[-3]:,}" if cell[-2] is None else f"{cell[-2]:,.{p['digits']}f}"
+    code = lambda t: PLAIN if t is None or abs(t) < 1 / 3 else ("1;" if abs(t) > 2 / 3 else "") + (RAMP[0] if t < 0 or not p["key"]["two"] else RAMP[3])
+    cells, side = {(j, i): more for i, j, *more in p["cells"]}, {j: more for j, *more in p["side"]}
+    heads = list(map(_plain, p["heads"]))
+    name = min(20, max(wide(_plain(g)) for g in p["down"]))
+    short = next((n for n in (7, 12, 20) if len({cut(h, n) for h in heads}) == len(heads)), 30)  # no two alike
+    wides = [max(min(short, wide(h)), *(len(say(cells[j, i])) for j in range(len(p["down"])) if (j, i) in cells), 1) for i, h in enumerate(heads)]
+    most, last, used = len(heads), max(3, *(len(say(c)) for c in side.values())), 0
+    for i, w in enumerate(wides):
+        used += w + 2
+        if name + used + last + 2 > width:
+            most = i
+            break
+    rows = [" " * name + "".join("  " + " " * (w - wide(h := cut(one, w))) + paint(DIM, h) for one, w in zip(heads[:most], wides)) + "  " + paint(DIM, "All".rjust(last))]
+    for j, g in enumerate(p["down"]):
+        rows.append(_short(g, name) + "".join("  " + (paint(code(cells[j, i][-1]), say(cells[j, i]).rjust(w)) if (j, i) in cells else " " * w) for i, w in enumerate(wides[:most])) + "  " + (paint(PLAIN, say(side[j]).rjust(last)) if j in side else ""))
+    key = [(RAMP[0], p["key"]["low"]), (RAMP[3], p["key"]["high"])] if p["key"]["two"] else [(RAMP[0], f"up to {p['key']['high']}")]
+    gone = [paint(DIM, f"{len(heads) - most:,} more columns don't fit here")] if most < len(heads) else []
+    return [p["title"], *rows, *gone, *([] if _colorless(paint) else _folded(key, width, paint))]
+
+
+PAINTERS = {"heatmap": _heat, "control": _control, "compare": _boxes, "wafer": _wafer, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}
