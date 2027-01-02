@@ -1,0 +1,249 @@
+{
+ "name": "analysis",
+ "about": "A saved analysis (.mentat) opens with its charts, its inputs, its pages and what it was made from; its text is one click away.",
+ "page": true,
+ "fixed": [],
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "tablets": true,
+ "sizes": [
+  "1440x900",
+  "1000x700"
+ ],
+ "files": {
+  "hardness.mentat": "{\n \"mentat\": 1,\n \"id\": \"h4rdn3ss01\",\n \"version\": 1,\n \"name\": \"Hardness by dryer\",\n \"tables\": {\n  \"tablets\": {\n   \"from\": {\n    \"file\": \"tablets.csv\"\n   },\n   \"expect\": {\n    \"dryer\": {\n     \"kind\": \"category\"\n    },\n    \"press\": {\n     \"kind\": \"category\"\n    },\n    \"hardness_n\": {\n     \"kind\": \"number\"\n    },\n    \"moisture_pct\": {\n     \"kind\": \"number\"\n    },\n    \"test_date\": {\n     \"kind\": \"time\"\n    }\n   }\n  }\n },\n \"left_out\": [\n  \"Line 9: Smooth line\"\n ],\n \"charts\": {\n  \"hardness\": {\n   \"title\": \"Hardness by dryer\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"hardness_n\",\n    \"group\": \"dryer\"\n   }\n  }\n }\n}",
+  "many.mentat": "{\n \"mentat\": 1,\n \"id\": \"m4nych4r01\",\n \"version\": 1,\n \"name\": \"<img src=x onerror=window.__evil=1>\",\n \"inputs\": [\n  {\n   \"name\": \"press\",\n   \"ask\": \"Press\",\n   \"type\": \"choice\",\n   \"choices\": [\n    \"P1\",\n    \"P2\"\n   ],\n   \"empty\": \"All presses\",\n   \"start\": null\n  },\n  {\n   \"name\": \"least\",\n   \"ask\": \"Driest\",\n   \"type\": \"number\",\n   \"start\": 1\n  }\n ],\n \"tables\": {\n  \"tablets\": {\n   \"from\": {\n    \"file\": \"tablets.csv\"\n   },\n   \"expect\": {\n    \"dryer\": {\n     \"kind\": \"category\"\n    },\n    \"press\": {\n     \"kind\": \"category\"\n    },\n    \"hardness_n\": {\n     \"kind\": \"number\"\n    },\n    \"moisture_pct\": {\n     \"kind\": \"number\"\n    },\n    \"test_date\": {\n     \"kind\": \"time\"\n    }\n   },\n   \"steps\": [\n    {\n     \"id\": \"one\",\n     \"step\": \"keep\",\n     \"where\": [\n      [\n       \"press\",\n       \"=\",\n       \"{press}\"\n      ],\n      [\n       \"moisture_pct\",\n       \">=\",\n       \"{least}\"\n      ]\n     ]\n    }\n   ]\n  }\n },\n \"charts\": {\n  \"a\": {\n   \"title\": \"<img src=x onerror=window.__evil=1>\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"hardness_n\",\n    \"group\": \"dryer\"\n   }\n  },\n  \"b\": {\n   \"title\": \"Moisture\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"moisture_pct\",\n    \"group\": \"dryer\"\n   }\n  },\n  \"c\": {\n   \"title\": \"Spread\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"histogram\",\n    \"y\": \"hardness_n\"\n   }\n  }\n },\n \"pages\": [\n  {\n   \"id\": \"p1\",\n   \"title\": \"Dryers\",\n   \"rows\": [\n    [\n     \"a\",\n     \"b\"\n    ]\n   ]\n  },\n  {\n   \"id\": \"p2\",\n   \"title\": \"All\",\n   \"rows\": [\n    [\n     \"c\"\n    ]\n   ]\n  }\n ]\n}",
+  "lost.mentat": "{\n \"mentat\": 1,\n \"id\": \"l0stf1le01\",\n \"version\": 1,\n \"name\": \"Lost\",\n \"tables\": {\n  \"tablets\": {\n   \"from\": {\n    \"file\": \"nothing.csv\"\n   },\n   \"expect\": {\n    \"dryer\": {\n     \"kind\": \"category\"\n    },\n    \"press\": {\n     \"kind\": \"category\"\n    },\n    \"hardness_n\": {\n     \"kind\": \"number\"\n    },\n    \"moisture_pct\": {\n     \"kind\": \"number\"\n    },\n    \"test_date\": {\n     \"kind\": \"time\"\n    }\n   }\n  }\n },\n \"charts\": {\n  \"hardness\": {\n   \"title\": \"Hardness by dryer\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"hardness_n\",\n    \"group\": \"dryer\"\n   }\n  }\n }\n}",
+  "asks.mentat": "{\n \"mentat\": 1,\n \"id\": \"0p3nqu3s01\",\n \"version\": 1,\n \"name\": \"Unfinished\",\n \"open\": [\n  \"Is test_date a day or a number?\"\n ],\n \"tables\": {\n  \"tablets\": {\n   \"from\": {\n    \"file\": \"tablets.csv\"\n   },\n   \"expect\": {\n    \"dryer\": {\n     \"kind\": \"category\"\n    },\n    \"press\": {\n     \"kind\": \"category\"\n    },\n    \"hardness_n\": {\n     \"kind\": \"number\"\n    },\n    \"moisture_pct\": {\n     \"kind\": \"number\"\n    },\n    \"test_date\": {\n     \"kind\": \"time\"\n    }\n   }\n  }\n },\n \"charts\": {\n  \"hardness\": {\n   \"title\": \"Hardness by dryer\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"hardness_n\",\n    \"group\": \"dryer\"\n   }\n  }\n }\n}",
+  "bad.mentat": "{\n"
+ },
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__q = q; window.__all = all;\n window.__open = (name) => mentatApp.Files.openFile(name);\n window.__tab = () => q('.fv-tab[aria-selected=true] bdi')?.textContent;\n window.__foot = () => q('.an-from')?.textContent;\n window.__drawn = (n) => all('.an-page .ch').length === n && all('.an-page .ch').every((c) => c.querySelectorAll('.ch-box svg *').length > 10) && !q('.an-page.old');\n window.__inside = () => { const a = q('.an-charts').getBoundingClientRect(); return all('.an-page .ch').every((c) => { const r = c.getBoundingClientRect(); return r.left >= a.left - 1 && r.right <= a.right + 1 && r.top >= a.top - 1 && r.bottom <= a.bottom + 1 && r.width > 200 && r.height > 200; }); };\n window.__places = () => JSON.stringify(['.fv-turn:not(.none)', '.an-run', '.an-in', '.an-charts', '.an-foot'].map((s) => { const r = q('#fileView ' + s)?.getBoundingClientRect(); return r && [r.left, r.top, r.width, r.height].map(Math.round); }));\n window.__type = (sel, v) => { const i = q(sel); i.focus(); i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true })); };\n})()"
+  },
+  {
+   "wait": "document.querySelector('#modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "js": "__open('hardness.mentat')"
+  },
+  {
+   "wait": "__drawn(1)",
+   "timeout": 40000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "one"
+  },
+  {
+   "assert": "__tab() === 'Hardness by dryer' && __q('.fv-title b').textContent === 'Hardness by dryer'",
+   "msg": "the tab and the row carry its name"
+  },
+  {
+   "assert": "/^From tablets.csv, 400 rows, read at \\d+:\\d\\d [AP]M$/.test(__foot())",
+   "msg": "it says what it was made from"
+  },
+  {
+   "assert": "/^D2 runs .* below every other dryer/.test(__q('.ch h2').textContent) && __inside()",
+   "msg": "the chart says what it found"
+  },
+  {
+   "press": "1 left out"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__q('.an-list').textContent === 'Line 9: Smooth line'",
+   "msg": "what was left out unfolds"
+  },
+  {
+   "shot": "left-out"
+  },
+  {
+   "press": "1 left out"
+  },
+  {
+   "js": "window.__was = __places()"
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "wait": "__drawn(1) && __q('.an-run').ariaLabel === 'Run'",
+   "timeout": 40000
+  },
+  {
+   "assert": "__places() === __was",
+   "msg": "a run moves nothing around the chart"
+  },
+  {
+   "click": "#fileView .fv-path .fv-turn button:last-child"
+  },
+  {
+   "wait": "!!__q('.cm-content')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "text"
+  },
+  {
+   "assert": "!__q('.an') && __q('.fv-title b').textContent === 'hardness.mentat'",
+   "msg": "its text is one click away"
+  },
+  {
+   "click": "#fileView .fv-path .fv-turn button:first-child"
+  },
+  {
+   "wait": "__drawn(1)",
+   "timeout": 20000
+  },
+  {
+   "js": "__open('many.mentat')"
+  },
+  {
+   "wait": "!!__q('.an-in') && __drawn(__all('.an-page .ch').length) && __all('.an-page .ch').length > 0",
+   "timeout": 40000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "many"
+  },
+  {
+   "assert": "__tab() === '<img src=x onerror=window.__evil=1>' && !window.__evil && !__q('.an img')",
+   "msg": "names from a file are only text"
+  },
+  {
+   "assert": "__inside()",
+   "msg": "its charts fit their place"
+  },
+  {
+   "assert": "/^(Dryers, )?1 of \\d$/.test(__q('.an output').textContent)",
+   "msg": "it has pages"
+  },
+  {
+   "js": "window.__head = __q('.ch h2').textContent"
+  },
+  {
+   "click": ".an-box"
+  },
+  {
+   "wait": "__all('.dl-over [role=option]').length === 3"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "choices"
+  },
+  {
+   "js": "__all('.dl-over [role=option]').find((r) => r.textContent.includes('P2')).click()"
+  },
+  {
+   "wait": "__q('.an-box').textContent === 'P2' && !__q('.an-page.old') && __q('.ch h2').textContent !== __head",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "chosen"
+  },
+  {
+   "js": "__type('.an-in input', 'heavy')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!!__q('.an-page.old') && __foot().startsWith('Driest 1, read at ')",
+   "msg": "charts of other inputs are dimmed and say so"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": "__q('#notices').textContent.includes('Driest: a number belongs here.')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "wrong"
+  },
+  {
+   "js": "__type('.an-in input', '1.5')"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": "!__q('.an-page.old') && __q('.an-in input').value === '1.5' && !__q('#notices').textContent.includes('Driest') && __foot().startsWith('From ')",
+   "timeout": 20000
+  },
+  {
+   "js": "for (let i = 0; i < 4; i++) __q('.an-pages button:last-child').click()"
+  },
+  {
+   "wait": "__q('.an output').textContent.startsWith('All, ') && __drawn(1)",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "last-page"
+  },
+  {
+   "js": "__open('lost.mentat')"
+  },
+  {
+   "wait": "__q('.an-says h2')?.textContent === 'nothing.csv is missing'"
+  },
+  {
+   "assert": "__q('.an-run').disabled",
+   "msg": "it can't run without its data"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "missing"
+  },
+  {
+   "js": "__open('asks.mentat')"
+  },
+  {
+   "wait": "__q('.an-says h2')?.textContent === '1 open question'"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "asks"
+  },
+  {
+   "js": "__open('bad.mentat')"
+  },
+  {
+   "wait": "!!__q('.cm-content') && !__q('.an') && __tab() === 'bad.mentat'",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "bad"
+  }
+ ]
+}

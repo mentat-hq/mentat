@@ -43,6 +43,7 @@ class Result:
     wrong: dict[str, str] = field(default_factory=dict)  # by path, tables/wafers or charts/yield
     made: list[str] = field(default_factory=list)  # tables that were worked out now
     drawn: list[str] = field(default_factory=list)  # and charts
+    what: dict[str, dict] = field(default_factory=dict)  # each chart's description with the inputs filled in
 
 
 # ---- inputs ----
@@ -102,12 +103,18 @@ Source = tuple[object, Callable[[], data.Table]]
 
 
 def _file(run: Run, source: dict, plan: Steps, at: str) -> Source:
-    path = run.folder / source["file"]
     try:
+        path = run.find(source["file"])
         was = path.stat()
     except OSError:
         raise Bad(at, f"there is no file {source['file']} beside the mentat file.") from None
-    return [data.FORMAT, str(path.resolve()), was.st_size, was.st_mtime_ns], lambda: data.table(path, run.home, run.stopped, run.say)
+    return [data.FORMAT, str(path.resolve()), was.st_size, was.st_mtime_ns], lambda: _read(run, path, was.st_size)
+
+
+def _read(run: Run, path: Path, size: int) -> data.Table:
+    if run.most is not None and size > run.most and not data.kept_file(path, run.home):
+        raise data.Wait
+    return data.table(path, run.home, run.stopped, run.say)
 
 
 SOURCES: dict[str, Callable[[Run, dict, Steps, str], Source]] = {"file": _file, "database": fetched.source}
@@ -188,11 +195,14 @@ def _unit(said: str) -> str:
 
 # ---- the run ----
 class Run:
-    """Runs one mentat file as often as it changes. `folder` is where it lies, with its data files; `home` keeps the tables, as for data.table. `ways`: who signs in to a database."""
+    """Runs one mentat file as often as it changes. `folder` is where it lies, with its data files; `home` keeps the tables, as for data.table. `ways`: who signs in to a database.
+    `find`: where a data file of this name is, if the files may be read only after a check. `most`: nobody asked for this run, so it reads only files up to so many bytes and no database, and raises
+    data.Wait if that isn't enough. What earlier runs kept counts as read."""
 
     def __init__(self, folder: Path, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, say: Callable[[str], None] = lambda text: None,
-                 ways: fetched.Ways | None = None):
+                 ways: fetched.Ways | None = None, find: Callable[[str], Path] | None = None, most: int | None = None):
         self.folder, self.home, self.stopped, self.say, self.ways = Path(folder), home, stopped, say, ways or fetched.Ways()
+        self.find, self.most = find or (lambda name: self.folder / name), most
         self.kept: dict[str, chart.Answer] = {}
         self.fetched: set[str] = set()  # queries that this run has asked already
 
@@ -275,7 +285,7 @@ class Run:
         out.under[n] = _under(f, n, plan, out.tables, shown)
         if "where" in d:
             d["where"] = [[k, op, v] for k, op, of in d["where"] if (v := plan.filled(of)) is not None]
-        limits = f.get("limits", {}).get(name, {})
+        out.what[n], limits = d, f.get("limits", {}).get(name, {})
         if not table.rows:
             raise duck.DataError(f"no row is left in {name}.")
         key = _digest([keys[name], d, limits if d.get("chart") == "why" and not d.get("y") else limits.get(d.get("y"), {}), picture])

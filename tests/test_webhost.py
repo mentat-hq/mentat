@@ -632,6 +632,14 @@ def test_a_mode_comes_back_with_its_project_but_hands_off_never(tmp_path):
     assert webhost.Host([tmp_path], lambda m: None, ["true"], state).mode == {"type": "set_mode", "mode": "auto", "preset": "careful"}
 
 
+def test_what_the_page_says_of_an_analysis_reaches_mentat(tmp_path):
+    h = webhost.Host([tmp_path], lambda m: None, ["true"], State(tmp_path / "state"))
+    for kind, m in (("analysis_open", {"id": "1", "path": "h.mentat"}), ("analysis_run", {"id": "1", "path": "h.mentat", "given": {"press": "P1"}, "charts": ["a"], "asked": True}), ("analysis_stop", {"path": "h.mentat"})):
+        assert h._from_page(kind, {"type": kind, **m}) == {"type": kind, **m}
+    assert h._from_page("analysis_run", {"path": "h.mentat"}) is None
+    h.close()
+
+
 def test_without_a_project_a_message_waits_in_the_box(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     page = []

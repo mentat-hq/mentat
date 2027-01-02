@@ -8,14 +8,16 @@ import { openTerminal } from "./Terminal";
 export interface Place { name: string; icon: string; open: () => void; ring: string; act?: string; verb?: string }  // act: its key, in shared/keys.ts. verb: for "Open"
 
 const setting = (key: string): Place => ({ name: "Settings", icon: "settings", open: () => tell({ type: "open_settings", key }), ring: `[id="set-${key}"]` });
+const files: Place = { name: "Files", icon: "file", open: showFiles, ring: "#left .tree", act: "files" };
 /** For the `where` of a note: an id of src/mentat/capabilities.json. */
 export const PLACES: Record<string, Place> = {
   "terminal": { name: "Terminal", icon: "prompt", open: openTerminal, ring: "#term", act: "terminal" },
   "chat": { name: "message box", verb: "Show", icon: "gilb", open: () => {}, ring: "#composerCard" },
-  "project-files": { name: "Files", icon: "file", open: showFiles, ring: "#left .tree", act: "files" },
+  "project-files": files,
   "projects": { name: "Projects", icon: "project", open: openProjects, ring: "#projectLine" },
   "approved-from-cards": setting("action:rules"),
   "other-agents": { ...setting("otherAgents"), ring: '[id^="set-otherAgents."]' },  // the first one that is on this computer
+  "run-file": files,
   "sietch": setting("info:sandbox"),
   "terminal-suggestions": setting("suggest"),
   "try-pr": setting("action:try_pr"),

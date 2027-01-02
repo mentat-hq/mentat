@@ -647,6 +647,12 @@ of beating Haiku (the maintainer, Jan 1 2027; rules by Fable).
   pr1047, which holds a part of it). At first 80 lines were allowed: that let in security work with dozens of hidden cases.
 - **Ends:** by Jan 15 2027 the same release measured twice differs by no more than 3 (code) and 2 (data), and a mentat known to be worse scores clearly lower. A score that
   fails this is dropped. The scripts need no model, so for data this tests the chat half. On Mar 1 2027 a score that no change has moved by more than that is run only for a new model.
+- **First runs** (Jan 1 2027, mentat 0.2.1512, about $5 with the practice runs): no score yet.
+  - Code, seed 42: 6 of the 18 tasks counted, so 24 was out of reach. Two cards went offline without telling their count, so it is no score.
+  - Data: the chat half got 18 of 20 on seed 42 and 15 on 43, the scripts 15 on both, 17 with the checker repaired (#1791). The seeds differ by 3 and the rule allows 2, so this version
+    ends. By chance alone two such runs differ by 3 or more in 26 to 32% of pairs. The maintainer picked a version 2 with 30 questions on 5 data sets each, mark 90 of 100.
+  - Practice: 12 of the 21 `dev-pr` tasks (14 on Dec 25). 8 of the 9 misses ran out of time.
+- **Working out which pull request a slot (t01 to t30) is** counts as opening a result: the public log's times show which slots ran out of time.
 - **What they don't say:** the code score is about mentat's own Python only. The data score is checked against SciPy, not JMP.
 
 ## Held-out tasks (Dec 19 to 31 2026)

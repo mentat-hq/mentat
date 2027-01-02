@@ -389,9 +389,11 @@
     "run --warehouse",
     "run --with"
    ],
-   "ui": [],
-   "exempt": "cli-only",
-   "reason": "running a saved analysis on mentat's page needs its screens first (issue 1676)"
+   "ui": [
+    "event:analysis_open",
+    "event:analysis_run",
+    "event:analysis_stop"
+   ]
   },
   {
    "id": "convert-jmp",
