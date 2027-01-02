@@ -173,7 +173,7 @@ def unasked(run, f: dict) -> Script | None:
         if t["from"].get("script"):
             try:
                 s = _read(run, t["from"])
-            except ReadError:
+            except (ReadError, duck.DataError):
                 continue
             if not allowed(s):
                 return s

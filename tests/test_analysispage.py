@@ -242,6 +242,16 @@ def test_a_file_behind_a_link_out_of_the_project_is_refused_and_not_missing(plac
     assert asked(place, "open")["missing"] == "tablets.csv"
 
 
+def test_a_script_behind_a_link_out_of_the_project_stops_only_its_own_charts(place, tmp_path_factory):  # noqa: F811
+    away = tmp_path_factory.mktemp("away") / "make.py"
+    away.write_text("code")
+    (place / "make.py").symlink_to(away)
+    made = {**FILE["tables"]["tablets"], "from": {"script": "make.py", "writes": "out.csv"}}
+    f = {**FILE, "mentat": 7, "tables": {**FILE["tables"], "made": made}, "charts": {**FILE["charts"], "made": {**FILE["charts"]["spread"], "table": "made"}}}
+    got = asked(place, "run", f, asked=True)
+    assert [*got["charts"]] == ["hardness", "spread"] and "may not read make.py" in got["wrong"]["made"]
+
+
 def test_a_list_that_starts_empty_waits_for_the_person(place, monkeypatch):  # noqa: F811
     runfile._save(_folder(runfile._file()), {MINE: {"user": "MARIA"}})
     monkeypatch.setattr(fetched, "_snowflake", lambda run_, address, login, sql, given, tmp, to, ask: data._text(place / "tablets.csv", tmp, to, ask) | {"direct": False, "read": 1_798_000_000})

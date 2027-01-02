@@ -229,11 +229,11 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
     none = {i["name"]: i["empty"] for i in f.get("inputs", []) if "empty" in i}
     given = {k: none[k] if k in none and not str(v).strip() else v for k, v in given.items()}
     given = runfile._inputs(f, [f"{k}={v}" for k, v in given.items() if isinstance(v, str)])
+    charts = [n for n in msg.get("charts") or [] if n in f["charts"]]
+    who = _signs(file, f, lambda text: far("", text), msg.get("sign") if asked else None)
     if not asked and any(n not in given for n in _untyped(f)):
         raise data.Wait
     run.filled_in(f, given)  # what is typed wrong is said before anybody signs in
-    charts = [n for n in msg.get("charts") or [] if n in f["charts"]]
-    who = _signs(file, f, lambda text: far("", text), msg.get("sign") if asked else None)
     if asked and (name := next((n for n in who.asks if not n.startswith(f"{SNOWFLAKE}/") and n not in who.kept), "")):
         return {"why": _terminal(name, file)}
     marks = [one.get("mark") for one in msg["sign"] if isinstance(one, dict)] if isinstance(msg.get("sign"), list) else []
