@@ -7,7 +7,7 @@ What they are, their rules and the first runs: docs/self-hosting-benchmark.md, "
 **Code:** seed 42 is used. The next full round waits for the first fixes and its own yes. By Jan 15 2027: the same release twice within 3, gemma4:12b lower by 4, or the score is dropped.
 
 **Fixes for code, by Fable from the open practice tasks** (each in its own pull request, with its deciding test in plan/two-scores/code-review.md):
-1. Keep the engine's prompt cache when old output is masked (`engine.py`).
+1. Dropped Jan 2: no engine setting keeps the prompt cache when old output is masked (docs/switch-graveyard.md).
 2. Don't throw away an edit that the big-file gate refuses (`agent.py`).
 3. Size parallel tests by the container's limit, not the machine's (`workspace.py`).
 4. Say at once that a test failed before the task began (`focused.py`).
