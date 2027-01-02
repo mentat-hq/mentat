@@ -56,13 +56,13 @@ def person(name: str) -> bool:
     return "operator" in words(name)
 
 
-def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str], str], ask: Callable) -> Points:
-    """`rows` gives the chart's x, y and g beside h, an SQL expression for the holder."""
+def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str], str], ask: Callable, out: int = 0) -> Points:
+    """`rows` gives the chart's x, y and g beside h, an SQL expression for the holder. `out`: how many of the table's rows aren't among them, if that is known."""
     if unit := d.get("unit"):
         return Points() if unit == "reading" else Points([unit] if isinstance(unit, str) else list(unit))
     used = {d.get(f) for f in ("x", "y", "group")}
     # The counts are the whole table's, and each row that this chart leaves out may have brought one value more: 64 readings of 16 wafers must not pass for independent ones
-    left_out = sum(columns[d[f]].empty for f in ("x", "y", "group") if d.get(f) in columns)
+    left_out = out or sum(columns[d[f]].empty for f in ("x", "y", "group") if d.get(f) in columns)
     most = (readings + (REPEATS - 1) * left_out) / REPEATS if not d.get("where") else math.inf
     named = [c for c, about in columns.items() if c not in used and words(c) & HOLDERS and about.kind != "time" and about.different <= most * 1.1 and (about.kind != "number" or about.whole or holds(c))]
     sure = readings / REPEATS * 1.1  # what repeats in the whole table comes first where there are too many to ask about

@@ -8,7 +8,7 @@ import json
 import math
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -36,6 +36,7 @@ class Answer:
     plot: dict | None = None  # what its picture shows (plot.py), if asked for
     shows: tuple[dict, Answer] | None = None  # the chart of another kind that shows what this answer says, as its description and its own answer (why.py)
     moves: bool = False  # the gaps between the groups depend on x, which matters more than their average
+    used: tuple[int, str] | None = None  # how many readings were compared within x, and the SQL that picks them out of rows called r
 
     def text(self) -> str:
         rows = self.table[:SHOWN + 1] if len(self.table) <= SHOWN + 1 else [*self.table[:SHOWN // 2 + 1], *self.table[-SHOWN // 2:]]
@@ -146,12 +147,10 @@ def _rows(d: dict, table: data.Table, x: str = "{x}", y: str = "{y}", h: str = "
 
 # ---- groups ----
 
-def _compare(d: dict, table: data.Table, ask: Callable, read: str = "") -> Answer:
-    """`read`: "full" takes wild readings as they are, "ranks" takes each reading's place in the order of all. Else both are done beside it if there are wild ones."""
-    group, held, shared = d["group"], points.find(d, table.columns, table.rows, lambda h: _rows(d, table, h=h), ask), None
-    if d.get("x") and not held.by and not d.get("unit") and table.columns[d["x"]].empty:  # compared within x, the rows without it drop out, and wafers that stand once there hide those that repeat
-        shared = points.find(d, table.columns, table.rows, lambda h: f"(SELECT * FROM {_rows(d, table, h=h)} WHERE x IS NOT NULL)", ask)
-        held = shared if shared.by and not shared.alone else held
+def _compare(d: dict, table: data.Table, ask: Callable, read: str = "", again: points.Points | None = None) -> Answer:
+    """`read`: "full" takes wild readings as they are, "ranks" takes each reading's place in the order of all. Else both are done beside it if there are wild ones.
+    `again`: what counts as one point, where it is known from the rows that are compared."""
+    group, held = d["group"], again or points.find(d, table.columns, table.rows, lambda h: _rows(d, table, h=h), ask)
     if held.within:
         found = _compare(d | {"x": held.within, "unit": held.by or "reading"}, table, ask, read)
         if not found.same:
@@ -186,10 +185,16 @@ def _compare(d: dict, table: data.Table, ask: Callable, read: str = "") -> Answe
     else:
         test, how, found.same = _over(d, table, ask, kept, bool(by), groups, found) if d.get("x") else (None, "", "")
         if found.same is None:  # the lots, or the operators, go on over several x
-            found = _compare({f: v for f, v in d.items() if f not in ("x", "per")} | ({"unit": asked or held.by} if asked or held is shared else {}), table, ask, read)
+            found = _compare({f: v for f, v in d.items() if f not in ("x", "per")} | ({"unit": asked or held.by} if asked or again else {}), table, ask, read)
             found.said.insert(1, how)
             found.more.append(how)
             return found
+        if d.get("x") and not (again or held.by or asked or read):  # the rows that drop out of a comparison within x must not hide those that repeat: wafers that stand once do
+            n, where = found.used or (table.rows - table.columns[d["x"]].empty, "x IS NOT NULL")
+            if n < (readings if test else table.rows):
+                again = points.find(d, table.columns, table.rows, lambda h: f"(WITH r AS {_rows(d, table, h=h)} SELECT * FROM r WHERE {where})", ask, table.rows - n if test else 0)
+                if again.by and not again.alone:
+                    return _compare(given, table, ask, read, again)
         if not test and d.get("x") and points.holds(d["x"]) and not asked:  # every lot ran on one tool only
             found = _compare({f: v for f, v in d.items() if f not in ("x", "unit")} | ({} if points.person(d["x"]) else {"unit": d["x"]}), table, ask, read)
             found.said.insert(1, line := f"No {d['x']} is shared by the groups, so they can't be compared within one.")
@@ -203,7 +208,7 @@ def _compare(d: dict, table: data.Table, ask: Callable, read: str = "") -> Answe
         if found.test.of == "means":  # one per day and group, whatever the readings of a day belong to
             by, held.said, found.count = "", [], found.count.replace(f", {counted:,} points", "")
         if far:  # a gap has to be clear in the order of the readings too: many wild ones on one tool move even a mean that holds them in
-            full, ranks = (_compare(given, table, ask, kind).test for kind in ("full", "ranks"))
+            full, ranks = (_compare(given, table, ask, kind, replace(held)).test for kind in ("full", "ranks"))
             test.agree(ranks)
         test.of, means = "points" if by else "readings", means | test.means
         if (picks := (d.get("held") or {}).get("picks", 1)) > 1 and not read:  # which groups to compare was chosen after a look at all of them
@@ -289,6 +294,8 @@ def _over(d: dict, table: data.Table, ask: Callable, source: str, held: bool, gr
     used = f"{shared[grain]['n']:,} of {every:,} readings" if shared[grain]["n"] < every else f"all {every:,} readings"
     if shared[grain]["n"] < every:
         found.count += f", {shared[grain]['n']:,} compared"
+    mine_too = mine.removeprefix(f"{source} WHERE ")
+    found.used = shared[grain]["n"], f"{mine_too} AND {cut[grain]} IN (SELECT {cut[grain]} FROM r WHERE {mine_too} GROUP BY 1 HAVING count(DISTINCT g) = {len(names)})"
     how = f"The groups were compared within each of the {len(places):,} {word} they share, with {used}."
     each = stats.changes(by) if len(cells) <= 20_000 else None
     # A person works much the same on every tool, so the lots each one ran are compared, unless the gaps seem to change from one to the next
