@@ -248,7 +248,7 @@ class _Helper:
 
         def watch() -> None:
             while not done.wait(0.2):
-                most, late = (timeout, too_long(timeout)) if talk.database else (SIGN_IN, f"Nobody signed in to {talk.address.host} within {SIGN_IN // 60} minutes.") if talk.opened else (
+                most, late = (timeout, too_long(timeout)) if talk.database else (SIGN_IN, f"Nobody signed in to {talk.address.host} within {SIGN_IN // 60} minutes." + f" {snowdriver.OFF}" * (not talk.login.company)) if talk.opened else (
                     ARRIVES, f"You signed in, but {talk.address.host} doesn't answer. Try again, or check the VPN.") if talk.came else (
                     ANSWERS, f"{talk.address.host} doesn't answer. Check the VPN or the address.")
                 if (now := stopped()) or time.monotonic() - talk.since > most:
