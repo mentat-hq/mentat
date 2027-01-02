@@ -12,11 +12,12 @@ import time
 from pathlib import Path
 
 from . import chartfilter, chartpage, starter
-from .erg import analysis, data, duck, fetched, record, run, runfile, snowflake, sqlfetch
+from .erg import analysis, data, duck, fetched, record, run, runfile, script, snowflake, sqlfetch
 from .erg.address import SNOWFLAKE, Address
 
 SMALL = 50_000_000  # bytes of a data file that is read without a click
 A_PAGE = 6  # charts, where the file names no pages
+LINES, LETTERS = 5_000, 200_000  # of a script that the page can show
 OFTEN = 0.2  # seconds between two words on how far a run is
 LOOK = 20  # seconds that a look without a click may take: then it waits for Run
 _runs: dict[str, tuple[threading.Event, bool]] = {}  # the newest run of each file, and whether the person asked for it. The event set, it ends
@@ -48,7 +49,8 @@ def start(ui, agent, conductor, msg: dict) -> None:
 
 
 def message(ui, agent, conductor, msg: dict, over: threading.Event) -> None:
-    """analysis_open {id, path}, and analysis_run {id, path, given, charts, asked, sign}. `given`: the inputs that the person changed, as text. `charts`: those to draw. `sign`: a list of SignIns.yes."""
+    """analysis_open {id, path}, and analysis_run {id, path, given, charts, asked, sign}. `given`: the inputs that the person changed, as text. `charts`: those to draw. `sign`: a list of SignIns.yes,
+    and for a script its `mark`, the key of the text that was shown."""
     kind, said = msg.get("type"), {}
     try:
         if kind == "analysis_open":
@@ -163,6 +165,16 @@ def _form(who: runfile.SignIns, file: Path, name: str, why: str = "", over: bool
                      "user": yes.get("user") or kept.get("user") or kept.get("account") or "", "key_file": yes.get("key_file") or kept.get("key_file") or "", "why": why}}
 
 
+def _script(s: script.Script, file: Path) -> dict:
+    """What the person sees before a script runs for the first time: all of the text that would run. Signs that hide or turn a part of it stand there by their number."""
+    plain = lambda line: "".join(c if c == "\t" or c.isprintable() and c not in _BLANK else f"<U+{ord(c):04X}>" for c in line)
+    cells = s.cells()
+    if sum(len(code) for _, code in cells) > LETTERS or sum(code.count("\n") for _, code in cells) > LINES:
+        return {"why": f"{plain(s.name)} is too long to show here. Look at it in an editor, then run `mentat run {file.name}` in a terminal once. Then it runs here too."}
+    return {"script": {"name": plain(s.name), "reads": [*map(plain, s.reads), *(f"table {n}" for n in s.tables)], "mark": s.key,
+                       "code": [{"name": name.capitalize() if s.name.endswith(".ipynb") else "", "lines": [*map(plain, code.removesuffix("\n").split("\n"))]} for name, code in cells]}}
+
+
 def _unseen(who: runfile.SignIns) -> str:
     """The first database that needs the person before anything is asked."""
     return next((n for n in who.asks if (snow := n.startswith(f"{SNOWFLAKE}/")) and n not in who.kept and not who.yes.get(n, {}).get("way") or (snow or n in who.kept) and not who.agreed(n)), "")
@@ -213,6 +225,12 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
     who = _signs(file, f, lambda text: far("", text), msg.get("sign") if asked else None)
     if asked and (name := next((n for n in who.asks if not n.startswith(f"{SNOWFLAKE}/") and n not in who.kept), "")):
         return {"why": _terminal(name, file)}
+    marks = [one.get("mark") for one in msg["sign"] if isinstance(one, dict)] if isinstance(msg.get("sign"), list) else []
+    beside = run.Run(file.parent, home, find=_finder(agent, conductor, path))
+    while asked and (first := script.unasked(beside, f)):
+        if first.key not in marks:
+            return _script(first, file)
+        script.allow(first, runfile._save)
     if asked and (name := _unseen(who)):
         return _form(who, file, name)
     who.agree()

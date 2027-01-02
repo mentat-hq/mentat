@@ -341,7 +341,7 @@ def test_a_yes_to_a_query_alone_changes_nobody(place, monkeypatch):  # noqa: F81
     assert runfile._kept() == {MINE: {"user": "MARIA", "role": "READER"}}
 
 
-def test_a_script_runs_after_the_yes_that_a_terminal_took(place, monkeypatch):  # noqa: F811
+def test_a_script_runs_after_a_yes_to_the_text_that_was_shown(place, monkeypatch):  # noqa: F811
     from mentat import approvals
     from mentat.erg import script
     (place / "logs").mkdir()
@@ -357,11 +357,19 @@ def test_a_script_runs_after_the_yes_that_a_terminal_took(place, monkeypatch):  
     monkeypatch.setattr(script, "_run", runs)
     monkeypatch.setattr(approvals, "_read_only_works", lambda: True)
     assert not asked(place, "open", f)["missing"] and asked(place, "run", f)["waits"]
-    why = asked(place, "run", f, asked=True)["wrong"]["hardness"]
-    assert "haven't said yes to make.py" in why and "`mentat run h.mentat` in a terminal" in why and not ran
-    script.allow(script.Script("make.py", b"code", ("tablets.csv", "logs")), lambda p, x: runfile._save(_folder(p), x))
-    got = asked(place, "run", f, asked=True)
+    first = asked(place, "run", f, asked=True)["script"]
+    assert first == {"name": "make.py", "reads": ["logs", "tablets.csv"], "mark": first["mark"], "code": [{"name": "", "lines": ["code"]}]}
+    (place / "make.py").write_text("co\u202ede # only\rhidden\r\n")  # after it was shown: a yes to the old text is none to this one
+    then = asked(place, "run", f, asked=True, sign=[{"mark": first["mark"]}])["script"]
+    assert then["mark"] != first["mark"] and then["code"][0]["lines"] == ["co<U+202E>de # only", "hidden"] and not ran and not [*record.runs(f["id"])]
+    assert asked(place, "run", f, sign=[{"mark": then["mark"]}])["waits"] and asked(place, "run", f, asked=True)["script"] and not ran  # a look says no yes
+    got = asked(place, "run", f, asked=True, sign=[{"mark": then["mark"]}])
     assert got["charts"]["hardness"]["compare"]["boxes"] and got["from"] == "make.py" and ran == [("logs", "tablets.csv")]
     assert asked(place, "run", f)["charts"] and len(ran) == 1
     (place / "make.py").write_text("code 2")
     assert asked(place, "run", f)["waits"]  # old numbers are never shown as this script's
+    for text, says in (("x = 1\n" * 40_000, "too long to show here"), ("\n" * 6_000, "too long to show here")):
+        (place / "make.py").write_text(text)
+        assert says in asked(place, "run", f, asked=True)["why"]
+    (place / "make.py").write_bytes(b"\xff\xfe")
+    assert "make.py is no text that mentat can read" in asked(place, "run", f, asked=True)["wrong"]["hardness"]

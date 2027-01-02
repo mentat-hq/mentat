@@ -214,6 +214,7 @@ class Run:
         self.fetched.clear()
         self.scripts.clear()
         self.hashes: dict[str, str] = {}
+        self.ready: dict[str, tuple[str, Path]] = {}  # the tables so far, with their keys, for a script
         if f.get("open"):
             raise Bad("open", f"these questions have to be answered first: {' '.join(f['open'])}")
         values = filled_in(f, given, today)
@@ -281,6 +282,7 @@ class Run:
             return _about(f, n, plan, to, before, ask) | {"said": said, "read": when}
         out.tables[n] = data.once(keys[n], f"{f['id']}/{n}", make, self.home, self.stopped, self.say, fetched.VERSIONS if any("database" in f["tables"][x]["from"] for x in _from(f, n)) else VERSIONS)
         out.said[n] = out.tables[n].said
+        self.ready[n] = keys[n], out.tables[n].files[0]
 
     def _chart(self, f: dict, n: str, plan: Steps, keys: dict[str, str], out: Result, picture: bool) -> None:
         c = f["charts"][n]

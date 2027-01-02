@@ -1,9 +1,9 @@
 # A Python script inside a saved analysis (Jan 2 2027)
 
-`"from": {"script", "reads", "writes"}` in a `.mentat`: `src/mentat/erg/script.py`, docs/mentat-file.md. Pull request 2 of the five in `/mnt/project-files/mentat-ui/python-step/all-to-mentat.md`.
+`"from": {"script", "reads", "writes", "tables"}` in a `.mentat`: `src/mentat/erg/script.py`, docs/mentat-file.md. Pull request 2 of the five in `/mnt/project-files/mentat-ui/python-step/all-to-mentat.md`.
 
 Left for later:
-- The yes in the window by a click. Until then the window names `mentat run`.
+- Packing the script inside the `.mentat`: no (Fable, Jan 2), it stays beside it. If sharing needs one file, a zip made by a command.
 - Packages beyond the fixed set (tensorflow), and modules of the person's own beside the script.
 - The model writes the `.mentat` for a script (pull request 4), "Make a mentat" on a dropped script (5).
 
