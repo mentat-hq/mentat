@@ -3,6 +3,8 @@ import { inOrder, paint, tones } from "./paint";
 import type { Boxes, Dots, Line, Painted } from "./paint";
 import { controls, outside, thinned, unjudged } from "./control";
 import type { Control, Plane } from "./control";
+import { heat } from "./heat";
+import type { Heat, Key } from "./heat";
 import { bars, histogram, scatter } from "./plain";
 import type { Bars, Histogram, Scatter } from "./plain";
 import type { Sheet } from "./glide";
@@ -13,7 +15,7 @@ import type { Look, Split, Tile } from "./split";
 import type { Long } from "../shared/charts";
 
 /** split: a chart for each value of a column. at: which of them are looked at. tone: the colors that all of them share. */
-export interface Its { split?: Split; at?: Look; tone?: ReadonlyMap<string, string>; title?: string; about?: string; inside?: Inside; compare?: Boxes; line?: Line; control?: Control; histogram?: Histogram; bars?: Bars; scatter?: Scatter; whole?: readonly string[]; pick?: string; dots?: boolean; changed?: boolean; builder?: boolean; long?: Long; why?: string }
+export interface Its { split?: Split; at?: Look; tone?: ReadonlyMap<string, string>; title?: string; about?: string; inside?: Inside; compare?: Boxes; line?: Line; control?: Control; histogram?: Histogram; bars?: Bars; scatter?: Scatter; heat?: Heat; whole?: readonly string[]; pick?: string; dots?: boolean; changed?: boolean; builder?: boolean; long?: Long; why?: string }
 
 const some = (n: number, one: string): string => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
 /** Of subgroups one group is shown at a time: its place among them. */
@@ -41,8 +43,9 @@ const outOf = (c: Control, pick: number): string => {
 };
 const colors = (compare: Boxes | undefined, line: Line | undefined, whole: readonly string[] | undefined): Map<string, string> => tones((compare?.boxes ?? line?.lines ?? []).map((x) => x.name), new Set((compare?.boxes ?? []).filter((b) => b.apart).map((b) => b.name)), whole);
 /** What the colors mean, and what isn't drawn. */
-export function legend(its: Its): { names: [string, string][]; more: string[] } {
+export function legend(its: Its): { names: [string, string][]; more: string[]; key?: Key } {
   if (its.split) return legend(together(its));
+  if (its.heat) return { names: [], more: its.heat.key.plain ? [`Plain: ${its.heat.key.plain}`] : [], key: its.heat.key };
   if (its.control) return { names: [], more: picked(its) < 0 ? about(its.control) : [] };
   const plain = its.histogram ?? its.bars ?? its.scatter;
   if (plain) {
@@ -57,7 +60,7 @@ export function legend(its: Its): { names: [string, string][]; more: string[] } 
   return { names, more: [...(out ? [`${some(out, "more group")} not drawn`] : []), ...(beyond.length ? [`${beyond.join(", ")} beyond the axis`] : []), ...(its.dots ? [...thin(line?.dots), ...(line?.dots?.aside ? [`${some(line.dots.aside, "reading")} before or after the lines`] : [])] : [])] };
 }
 /** Nothing to draw yet: an empty picture, so that what stood there fades. */
-const chart = (on: Sheet, now: Its): Painted => (now.histogram ? histogram(on, now.histogram) : now.bars ? bars(on, now.bars) : now.scatter ? scatter(on, now.scatter, now.whole) : now.control ? controls(on, now.control, picked(now)) : now.compare ?? now.line ? paint(on, now.compare, now.line, now.dots, now.whole, now.tone) : nothing(on));
+const chart = (on: Sheet, now: Its): Painted => (now.histogram ? histogram(on, now.histogram) : now.bars ? bars(on, now.bars) : now.scatter ? scatter(on, now.scatter, now.whole) : now.heat ? heat(on, now.heat) : now.control ? controls(on, now.control, picked(now)) : now.compare ?? now.line ? paint(on, now.compare, now.line, now.dots, now.whole, now.tone) : nothing(on));
 const nothing = (on: Sheet): Painted => { const r = { x: on.x, y: on.y, w: on.w, h: on.h }; return { rects: { x: r, y: r, plot: r }, at: () => null }; };
 /** The chart that is large, if one of many is. */
 export const large = (its: Its): Tile | undefined => its.split?.tiles.find((t) => t.name === its.at?.big);
@@ -66,7 +69,7 @@ export function together(its: Its): Its {
   const tiles = its.split?.tiles ?? [], [first] = tiles, unique = <T extends { name: string }>(all: readonly T[]): T[] => [...new Map(all.map((x) => [x.name, x])).values()], sum = (of: (t: Tile) => number | undefined): number => tiles.reduce((n, t) => n + (of(t) ?? 0), 0);
   if (!first) return its;
   const boxes = tiles.flatMap((t) => t.compare?.boxes ?? []), apart = new Set(boxes.filter((b) => b.apart).map((b) => b.name));
-  return { whole: its.whole, dots: its.dots, ...(first.control && { control: { ...first.control, panels: tiles.flatMap((t) => t.control?.panels ?? []) } }), ...(first.compare && { compare: { ...first.compare, boxes: unique(boxes).map((b) => ({ ...b, apart: apart.has(b.name) })), beyond: sum((t) => t.compare?.beyond) } }),
+  return { whole: its.whole, dots: its.dots, ...(first.heat && !its.split?.own && { heat: first.heat }), ...(first.control && { control: { ...first.control, panels: tiles.flatMap((t) => t.control?.panels ?? []) } }), ...(first.compare && { compare: { ...first.compare, boxes: unique(boxes).map((b) => ({ ...b, apart: apart.has(b.name) })), beyond: sum((t) => t.compare?.beyond) } }),
     ...(first.line && { line: { ...first.line, lines: unique(tiles.flatMap((t) => t.line?.lines ?? [])), beyond: sum((t) => t.line?.beyond), ...(first.line.dots && { dots: { points: tiles.flatMap((t) => t.line?.dots?.points ?? []), of: sum((t) => t.line?.dots?.of), aside: sum((t) => t.line?.dots?.aside) } }) } }),
     ...(first.scatter && { scatter: { ...first.scatter, beyond: sum((t) => t.scatter?.beyond), dots: { points: tiles.flatMap((t) => t.scatter?.dots.points ?? []), of: sum((t) => t.scatter?.dots.of), aside: 0 } } }) };
 }

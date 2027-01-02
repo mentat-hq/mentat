@@ -8,7 +8,7 @@ import math
 import re
 from collections.abc import Callable
 
-from . import chart, data, duck, spec
+from . import chart, data, duck, heat, spec
 
 FEW = 5  # with fewer readings each is drawn, for a box would claim more than they show
 GROUPS = 20  # boxes or bars; of more only the first and the last
@@ -25,7 +25,7 @@ def of(d: dict, found: chart.Answer, table: data.Table, ask: Callable, limits: d
     `limits`: low, target and high of y, drawn where they lie near the values."""
     if not found.table or d["chart"] not in KINDS:
         return None
-    if d["chart"] in ("bar", "control") or d.get("stat") in ("sum", "count"):  # spec limits beside control limits would be taken for them
+    if d["chart"] in ("bar", "control", "heatmap") or d.get("stat") in ("sum", "count"):  # spec limits beside control limits would be taken for them
         limits = None
     elif d["chart"] == "line" and d.get("stat") in (None, "mean", "median") and any(r["n"] > 1 for r in found.rows):  # low and high are for single readings, and a mean inside them says little
         limits = {k: v for k, v in (limits or {}).items() if k == "target"}
@@ -103,9 +103,11 @@ def _boxes(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> di
 
 
 def _histogram(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
-    names = [r[0] for r in found.table[1:]] if d.get("group") else [""]
-    source = f"(SELECT g, y::DOUBLE y FROM {chart._rows(d, table)} WHERE y IS NOT NULL{' AND g IN (' + ', '.join(map(duck.text, names[:SPLIT])) + ')' if d.get('group') else ''})"
-    low, high = reach(*ask(f"SELECT {_ends('y')} e FROM {source}")[0][0]["e"])
+    its = [r[0] for r in found.table[1:]] if d.get("group") else [""]
+    names = _held(d, "every") or its  # charts side by side draw the same groups, the largest in all of them together, also one that this chart has no reading of
+    only = lambda some: f"(SELECT g, y::DOUBLE y FROM {chart._rows(d, table)} WHERE y IS NOT NULL{' AND g IN (' + ', '.join(map(duck.text, some)) + ')' if d.get('group') else ''})"
+    source = only(names[:SPLIT])
+    low, high = reach(*ask(f"SELECT {_ends('y')} e FROM {only([g for g in names[:SPLIT] if g in its] or its)}")[0][0]["e"])
     marks, whole = ticks(*with_limits(low, high, d.get("limits"))), table.columns[d["y"]].whole
     step = marks[1] - marks[0]
     fits = lambda k: (len(marks) - 1) * k <= ACROSS // 2 and (not whole or step / k >= 1 and abs(step / k - round(step / k)) < 1e-9)
@@ -265,4 +267,4 @@ def _control_plane(what: str, points: list[tuple], some: list[dict], out: str, o
             "beyond": sum(not low <= p[1] <= high for p in points), "points": [[p[0], round(p[1], places), side(p), *([which[p[2:5]]] if len(limits) > 1 else [])] for p in kept]}
 
 
-KINDS = {"control": _control, "compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}
+KINDS = {"heatmap": heat.plot, "control": _control, "compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}

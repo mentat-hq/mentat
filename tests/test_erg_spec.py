@@ -30,7 +30,7 @@ BOX = {"chart": "compare", "y": "nm", "group": "tool"}
 
 @pytest.mark.parametrize("d, says", [
     ([], "one JSON object"), ({"chart": "pie"}, 'can\'t be "pie". It is one of: compare, scatter'), ({"chart": ["bar"]}, "It is one of"),
-    ({"chart": "compare", "y": "nm"}, '"compare" needs "group", a column name'), ({"chart": "wafer", "y": "nm"}, "It is one of: compare, scatter, histogram, bar, line, why, control."),
+    ({"chart": "compare", "y": "nm"}, '"compare" needs "group", a column name'), ({"chart": "wafer", "y": "nm"}, "It is one of: compare, scatter, histogram, bar, heatmap, line, why, control."),
     (BOX | {"y": "NMM"}, "Did you mean nm?"), (BOX | {"y": "humidity"}, "There are: lot, started, tool"), (BOX | {"stat": "mean"}, 'has no "stat". It takes: y, group, x, per, unit, where'),
     (BOX | {"group": ["tool", "ok"]}, "takes one name"), (BOX | {"y": "tool"}, '"y" has to be a number, tool is text'),
     ({"chart": "bar", "x": "tool", "stat": "mean"}, 'mean needs "y"'), ({"chart": "bar", "x": "lot"}, "at most 53 fit"), (BOX | {"x": "temp_c"}, "at most 53 fit"),

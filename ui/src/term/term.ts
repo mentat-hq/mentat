@@ -69,6 +69,7 @@ export class Screen {
   private readonly typing: Typing;
   private sought = "";
   private finding = false;  // the find line is open
+  private any = false;  // it found something
   private last = false;  // the last line was in view before a change of size
 
   constructor(box: HTMLElement, opts: Opts) {
@@ -82,6 +83,7 @@ export class Screen {
     this.term.loadAddon(this.finder);
     this.found = opts.onFound;
     this.finder.onDidChangeResults(({ resultIndex: i, resultCount: n }) => {
+      this.any = n > 0; this.fade();
       const all = n >= FOUND ? `${n}+` : String(n);
       opts.onFound(!this.sought ? "" : !n ? "none" : i < 0 ? all : `${i + 1} of ${all}`);
     });
@@ -96,6 +98,7 @@ export class Screen {
     // What xterm answers to a program by itself comes this way too: not to the questions in old output that is only drawn again.
     this.term.onData((text) => { if (this.mute) return; if (this.runs.chosen) this.runs.drop(); this.typing.sent(text); opts.onKeys(text); });
     this.term.onResize(({ rows, cols }) => opts.onSize(rows, cols));
+    this.term.onRender(() => { if (this.finding) this.fade(); });
     this.term.onRender(() => { if (this.last) requestAnimationFrame(() => { if (this.last) this.toEnd(); }); });
     this.term.open(box);
     new ResizeObserver(() => this.fit()).observe(box);
@@ -135,16 +138,29 @@ export class Screen {
     this.sought = text; this.finding = true;
     this.runs.drop();
     if (!by) this.finder.clearDecorations();
-    if (!text) { this.found(""); return; }
+    if (!text) { this.found(""); this.fade(); return; }
     if (!by) this.term.clearSelection();
     const own = "var(--vscode-foreground)", back = hexOf(`color-mix(in srgb, ${own} 22%, var(--vscode-sideBar-background))`), edge = hexOf("var(--mode-accent)");
     const decorations = { matchBackground: back, activeMatchBackground: back, activeMatchBorder: edge, matchOverviewRuler: back, activeMatchColorOverviewRuler: edge };
     if (by > 0) this.finder.findNext(text, { decorations }); else this.finder.findPrevious(text, { decorations });
-    const at = this.term.getSelectionPosition()?.start.y;
-    if (at !== undefined && at - this.term.buffer.active.viewportY < 3) this.term.scrollLines(-3);  // the find line lies over these rows
+  }
+  /** The lines in view without the text go faint. Each render does it, before the browser paints, so new output never shows bright first. */
+  private fade(): void {
+    const buf = this.term.buffer.active, text = buf === this.term.buffer.normal && this.any ? this.sought.toLowerCase() : "";
+    const has = (row: number): boolean => {  // a wrapped line is one line
+      while (row > 0 && buf.getLine(row)?.isWrapped) row--;
+      let line = buf.getLine(row)?.translateToString() ?? "";
+      while (buf.getLine(++row)?.isWrapped) line += buf.getLine(row)?.translateToString() ?? "";
+      return line.toLowerCase().includes(text);
+    };
+    let faint = false;
+    for (const [y, el] of [...this.box.querySelectorAll(".xterm-rows > div")].entries()) {
+      if (!y || !buf.getLine(buf.viewportY + y)?.isWrapped) faint = Boolean(text) && !has(buf.viewportY + y);
+      el.classList.toggle("tm-faint", faint);
+    }
   }
 
-  stopFind(): void { this.sought = ""; this.finding = false; this.finder.clearDecorations(); }
+  stopFind(): void { this.sought = ""; this.finding = false; this.finder.clearDecorations(); this.fade(); }
 
   // ---- commands ----
   over(y: number | null, atOnce = false): void { this.runs.over(y, atOnce); }

@@ -55,6 +55,15 @@
 .ch .dot { fill: var(--c); }
 .ch .dot.one { fill-opacity: 0.55; }
 .ch .bar { fill: var(--m-g1); }
+/* A heatmap: plain, then the palette's blue below and orange above, pale enough that the numbers can be read. */
+.ch { --hm-cap: 40%; --hm-plain: color-mix(in srgb, var(--vscode-foreground) 5%, var(--back)); }
+body.vscode-light .ch { --hm-cap: 50%; }
+.ch .cell { fill: color-mix(in srgb, var(--hue) calc(var(--t) * var(--hm-cap)), var(--hm-plain)); }
+.ch .cell.low { --hue: var(--m-g1); } .ch .cell.high { --hue: var(--m-g2); }
+.ch text.in { fill: var(--vscode-foreground); font-size: 12px; }
+.ch .ch-ramp { display: inline-flex; align-items: center; gap: 8px; flex: none; color: var(--dim); }
+.ch .ch-ramp i { width: 120px; margin: 0; background: linear-gradient(90deg, var(--hm-plain), color-mix(in srgb, var(--m-g1) var(--hm-cap), var(--hm-plain))); }
+.ch .ch-ramp i.two { background: linear-gradient(90deg, color-mix(in srgb, var(--m-g1) var(--hm-cap), var(--hm-plain)), var(--hm-plain), color-mix(in srgb, var(--m-g2) var(--hm-cap), var(--hm-plain))); }
 .ch .phase { stroke: var(--dim); stroke-dasharray: 2 3; }
 .ch text.part { fill: var(--vscode-foreground); }
 .ch .box { fill: none; stroke: var(--c); stroke-width: 1.4; }

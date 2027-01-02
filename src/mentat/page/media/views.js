@@ -9418,7 +9418,7 @@
     if (chart === "control") return `${String(y)}, ${within === "range" ? "XBar/R" : within === "sd" ? "XBar/S" : "control"}`;
     if (chart === "histogram") return String(y) + (by && `, histogram${by}`);
     if (chart === "scatter") return `${String(y)}, ${String(x)}${by}`;
-    if (chart === "bar") return `${typeof y === "string" && c.what.stat !== "count" ? y : "rows"} by ${String(x)}${typeof group2 === "string" ? `, ${group2}` : ""}`;
+    if (chart === "bar" || chart === "heatmap") return `${typeof y === "string" && c.what.stat !== "count" ? y : "rows"} by ${String(x)}${typeof group2 === "string" ? `${chart === "bar" ? "," : " and"} ${group2}` : ""}`;
     return `${String(y)}${chart === "line" ? " over time" : ""}${by}`;
   }
 

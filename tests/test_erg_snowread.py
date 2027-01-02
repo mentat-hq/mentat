@@ -418,7 +418,7 @@ def test_what_snowflake_says_after_the_sign_in_counts(ask, monkeypatch):
     assert not keep._known
 
 
-@pytest.mark.parametrize("plan, words", [({"ends": "access_denied"}, "ended with access_denied"), ({"ends": "QC was here"}, "ended with an error"), ({"refuses": "invalid_client"}, "didn't arrive here: invalid_client"),
+@pytest.mark.parametrize("plan, words", [({"ends": "access_denied"}, "ended with access_denied.*--company --user NAME"), ({"ends": "QC was here"}, "ended with an error"), ({"refuses": "invalid_client"}, "didn't arrive here: invalid_client"),
                                          ({"elsewhere": "http://127.0.0.1:1/"}, "didn't arrive here: HTTP 307"), ({"there": 404}, "There is no Snowflake account at acme-plant1"), ({"there": 403}, "acme-plant1 can't be reached: .* HTTP 403")])
 def test_a_page_that_ends_otherwise_says_why_and_keeps_nothing(ask, plan, words):
     pages = []
@@ -477,7 +477,7 @@ def test_the_address_is_shown_where_no_browser_opens(ask, monkeypatch):
 
 def test_a_person_who_does_not_sign_in_and_a_server_that_does_not_answer(ask, monkeypatch):
     monkeypatch.setattr(snowflake, "SIGN_IN", 0.5)
-    with pytest.raises(ReadError, match="Nobody signed in to acme-plant1"):
+    with pytest.raises(ReadError, match="Nobody signed in to acme-plant1 .*--company --user NAME"):
         ask(ME, page=lambda url: None, plan={"person": 20})
     monkeypatch.setattr(snowflake, "ANSWERS", 0)
     with pytest.raises(ReadError, match="acme-plant1 doesn't answer"):
