@@ -124,7 +124,7 @@ class Charts(Steps):
                         self.kinds.setdefault((tab.name, d[f]), want)
             told = " by ".join(self._label(tab, d[f]) for f in ("y", "x", "group") if f in d and (f != "group" or "x" not in d))
             name = slug(title if title and len(made) == 1 else told, self.found.charts, "chart")
-            self.put(self.found.lines, ("chart", name), self.at)
+            self.mark(("chart", name))
             self.put(self.found.charts, name, {"title": title if title and len(made) == 1 else told, "table": tab.name, "chart": {**d, **({"where": rows} if rows else {})}})
         self.hang(tab.name)
         if before < len(self.found.charts) and any(p.calls("sendtoreport") for p in parts):
@@ -345,7 +345,7 @@ class Charts(Steps):
             elif not column:
                 self.leave(f"{said}: which column's axis it stands on isn't known, or that axis shows no single values")
             else:
-                self.add(self.drawn, {"table": tab.name, "column": column, "which": which, "value": value, "where": rows, "said": said, "line": self.script.line(n)})
+                self.add(self.drawn, {"table": tab.name, "column": column, "which": which, "value": value, "where": rows, "said": said, "line": self.script.line(n), "start": self.begin})
 
     def _limit(self, label: str, value: float, column: str) -> str:
         """Which limit a label means: "LSL", "nm USL = 5 mm". Not "80% of USL", "Target max" or "USL" at a value that isn't its own."""
@@ -387,7 +387,7 @@ class Charts(Steps):
                 self.found.limits.setdefault(table, {})[column] = limits
                 continue
             for d in lines:
-                self.at = d["line"]
+                self.at, self.begin = d["line"], d["start"]
                 self.leave(f"{d['said']}: {why}")
 
     def both(self, tab: Tab, columns: list[str]) -> str:

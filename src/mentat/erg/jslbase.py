@@ -55,6 +55,7 @@ class Found:
     paths: dict[str, str] = field(default_factory=dict)  # by table, its file as the script writes it, with the folder. It can hold a person's name
     about: dict[str, list[tuple[str, str]]] = field(default_factory=dict)  # by question in `open`, every ("table", name) or ("input", name) it is asked for
     lines: dict[object, int] = field(default_factory=dict)  # where a sentence of left_out or open, a ("table", name), ("step", table, id) or ("chart", name) comes from
+    starts: dict[object, int] = field(default_factory=dict)  # the same, as where its statement starts: a line can hold several
     hidden: bool = False  # a password was taken out of the script
     hidden_in: list[str] = field(default_factory=list)  # and out of these that it includes
     files: list[tuple[int, str]] = field(default_factory=list)  # the scripts that it includes, each with the lines before it
@@ -64,6 +65,10 @@ class Found:
     letters: int = 0  # of the scripts that it includes
     understood: int = 0  # statements, of which `partly` have a line in left_out or open
     partly: int = 0
+    script: Script | None = field(default=None, repr=False)
+    ran: list[Node] = field(default_factory=list, repr=False)  # the statements that were understood, for jslcount.py
+    skipped: list[Node] = field(default_factory=list, repr=False)  # and those that weren't
+    uncounted: bool = False  # it runs something that isn't there to be read, so nobody knows how much there is
 
     @property
     def statements(self) -> int:
@@ -288,11 +293,12 @@ class Reader:
         self.part, self.undo = False, []
         self.on: tuple[str, str] | None = None  # what the questions are about that come up now
         self.at = 0  # the line of the statement that is read
+        self.begin = 0  # and where it starts
         self.hint = ""  # the variable that gets the value: a name for a table without a title
 
     def go(self, press: tuple = ()) -> Found:
         """`press`: which buttons of a menu are pressed, as `menu` names them. Without it the analyses that a menu starts stand only there."""
-        self.press = press
+        self.press, self.found.script = press, self.script
         for node in self._merged(self.script.statements):
             self.run(node)
         while self.later:
@@ -326,7 +332,7 @@ class Reader:
             return
         if node.kind == "nothing":
             return
-        line, self.at = self.at, self.script.line(node)
+        line, begin, self.at, self.begin = self.at, self.begin, self.script.line(node), node.start
         self.nested += 1
         self._learn(node)
         call = self._follows(node)
@@ -345,13 +351,14 @@ class Reader:
                 raise No("which way it goes is only known when the script runs")
             self.found.understood += 1
             self.found.partly += self.part
+            self.found.ran.append(node)
             self.turn += 1
         except No as e:
             for back in reversed(self.undo):
                 back()
             self.turn += bool(self.undo)
             self.skip(node, str(e))
-        self.part, self.undo, self.at = outside, before, line
+        self.part, self.undo, self.at, self.begin = outside, before, line, begin
         self.nested -= 1
 
     def skip(self, node: Node, why: str) -> None:
@@ -365,10 +372,12 @@ class Reader:
         self._runs(node, True)
         for n in parses:
             self.told.pop(n.start, None)
+        self.found.skipped.append(node)
         self.found.unread.append({"line": self.script.line(node), "text": self.script.source(node), "why": why, "statements": _size(node)})
 
     def _forget(self, node: Node) -> None:
         if hidden := next((n for n in node.all() if n.calls("parse") and not self._told(n)[1] or n.kind == "unread" and "parse" in self.script.loose(n)[0]), None):
+            self.found.uncounted = True
             self.leave(f"What does the script run here: {self.script.source(hidden, 80)}? It is made while it runs, and it can change what comes after.", ask=True)
         gap = Gap(self.script.source(node, 80))
         for name in self._sets(node):
@@ -562,6 +571,11 @@ class Reader:
                 raise JslError("The script runs its own functions too often for mentat to follow.")
 
     # Every change goes through these three, so that a statement that turns out not to be readable leaves nothing behind
+    def mark(self, name: object) -> None:
+        """This comes from the statement that is read."""
+        self.put(self.found.lines, name, self.at)
+        self.put(self.found.starts, name, self.begin)
+
     def put(self, box: dict, name: object, value: object) -> None:
         had, old = name in box, box.get(name)
         box[name] = value
@@ -581,7 +595,7 @@ class Reader:
         self.part = True
         if said not in (where := self.found.open if ask else self.found.left_out):
             self.add(where, said)
-            self.put(self.found.lines, said, self.at)
+            self.mark(said)
         if about := about or self.on:
             self.put(self.found.about, said, [*self.found.about.get(said, []), about])
 
@@ -1013,6 +1027,7 @@ class Reader:
         return True
 
     def _not_read(self, file: str) -> object:
+        self.found.uncounted = True
         self.leave(f"What does {file} do? The script runs it first, and it can change what comes after.", ask=True)
         return Gap(file)
 
@@ -1231,7 +1246,7 @@ class Reader:
             raise No("the script makes more tables than mentat follows")
         name = slug(title or "table", self.found.tables)
         self.put(self.found.tables, name, {"from": source})
-        self.put(self.found.lines, ("table", name), self.at)
+        self.mark(("table", name))
         self.put(self.cols, name, {})
         tab = Tab(name)
         if title:
