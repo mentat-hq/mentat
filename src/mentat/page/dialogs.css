@@ -150,7 +150,6 @@
 @keyframes dn-lap { 0% { opacity: 0; stroke-dashoffset: 100; } 3%, 28% { opacity: 1; } 31%, 100% { opacity: 0; stroke-dashoffset: 0; } }
 @keyframes dn-swell { 0%, 26%, 48%, 100% { opacity: 0; scale: 1; } 34% { opacity: 1; scale: 1.16; } }
 @media (max-width: 899px) { #notices .dn.high { top: 38px; } #notices .dn.high:has(> .gilb) { top: 54px; } }  /* under the strip with the buttons (left.css) */
-@media (prefers-reduced-motion: reduce) { .dn-sign > .dn-shine.dn-shine { display: none !important; } .dn-sign:has(.dn-shine) > svg:first-child { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #notices .dn-bar.unknown i { animation: none; width: 100% !important; opacity: .5; } }
 
 /* The model's name is the way to mentat's menu here. */

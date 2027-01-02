@@ -89,7 +89,7 @@
   {"assert": "[...__box().querySelectorAll('.nw-row')].every((r) => r.checkVisibility()) && !__box().querySelector('.nw-list .nw-more') && __box().querySelectorAll('.nw-row').length === 7 && __whole()", "msg": "the whole list, also in a narrow window"},
   {"shot": "list"},
   {"key": "Escape"},
-  {"wait": "!__box() && __box() !== undefined && (innerWidth < 900 || document.activeElement.matches('.l-news'))", "timeout": 2000, "msg": "Escape closes it, and the keyboard is where it was"},
+  {"wait": "!__box() && __box() !== undefined && document.activeElement !== document.body && document.activeElement.checkVisibility({ visibilityProperty: true })", "timeout": 2000, "msg": "Escape closes it, and the keyboard is where it was"},
   {"assert": "!document.querySelector('.nw-sign.lit') && document.querySelector('.l-news').ariaLabel === \"What's new\"", "msg": "the sign is out"},
   {"js": "__news.page = ''; document.querySelector('.l-news').click()"},
   {"wait": "__box()", "timeout": 2000},

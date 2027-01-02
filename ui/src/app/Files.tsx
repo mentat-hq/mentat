@@ -330,9 +330,9 @@ function PathRow(p: { at: At }): JSX.Element {
 const Large = (p: { tip: string }): JSX.Element => <Button icon="large" tip={p.tip} on={large()} cls="fv-big" press={() => setSize(!large())} />;
 const Page = (): JSX.Element => <><Show when={at()}>{(now) => <>
   <Tabs on={now().path} gone={(path) => changeOf(path)?.state === "deleted"} tip={(path) => (path.startsWith(COPY) ? nameOf(path) : short(path))} go={toTab} close={closeTab}>
+    <NewsSign cls="fv-btn tm-sign" lit />
     <Turn at={now()} />
     <Large tip="More room for the file" />
-    <NewsSign cls="fv-btn tm-sign" lit />
     <Button icon="close" tip={now().view === "file" ? "Close" : "Close (Esc)"} press={close} />
   </Tabs>
   <Show when={now().view !== "copy"} fallback={<CopyPage />}><Show when={!now().chart}><PathRow at={now()} /></Show>

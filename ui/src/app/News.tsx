@@ -11,7 +11,7 @@ import { newsRead, newsUsed } from "./dialogNotices";
 import { Icon } from "./dialogIcons";
 import { Film, fitFilm } from "./Film";
 import { ask, local, post } from "./host";
-import { EXACT, home, NOWHERE, type Place, PLACES, visit } from "./places";
+import { EXACT, goHome, home, NOWHERE, type Place, PLACES, visit } from "./places";
 import { day, type Note, plain, type Release, split, useVersions, Versions } from "./Versions";
 
 /** since: the version before, if releases were skipped: notes then has theirs too. versions: every one, this one first. */
@@ -215,7 +215,7 @@ export async function openNews(out = ""): Promise<void> {
   if (!rowsOf(got).includes(chosen())) choose(rowsOf(got)[0] ?? "");
   flush();
   const go = await show<() => void>((done) => <Box its={got} done={done} />);
-  if (!go && document.activeElement === document.body) document.querySelector<HTMLElement>(home())?.focus();  // the sign that had the keyboard was only there while it was lit
+  if (!go && document.activeElement === document.body) goHome();  // the sign that had the keyboard was only there while it was lit
   if (go) go(); else if (viewed() || chosen() === ALL) { view(""); choose(""); }  // the next time it says what's new again
 }
 export function mountNews(): void {

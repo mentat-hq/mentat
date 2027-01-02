@@ -207,8 +207,7 @@ def test_what_is_new_opens_on_the_page_and_its_sign_is_lit_as_the_way_back(host,
     for topic in ("b", "nowhere", 7, "d"):
         host.on_message({"type": "news", "used": topic})
     until(lambda: sorted(host.state.names(webengine.OPENED)) == ["b", "d"])  # each message has a thread of its own
-    until(lambda: notices(host, "now")[-1].get("tried"))  # a feature was opened
-    until(lambda: not host._jobs._work_queue.qsize())
+    until(lambda: sum(n.get("tried") is True for n in notices(host, "now")) == 2)  # a feature was opened, twice
     assert sorted(answer(host, "news", {"type": "news", "id": "p2"})["opened"]) == ["b", "d"]
     until(lambda: notices(host, "now")[-1].get("gone"))
     monkeypatch.setattr(updates, "news", lambda: None)

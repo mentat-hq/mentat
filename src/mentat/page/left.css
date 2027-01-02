@@ -107,7 +107,7 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
   body.swapped.side-open #showChats { left: calc(var(--chat-x) + 28px); }
 }
 @media (max-width: 599px) { body.side-open :is(#showChats, .l-sign) { display: none; } }  /* the column covers the chat, and has its own way back */
-@media (min-width: 600px) { #fileView .tm-sign { display: none; } }
+@media (min-width: 600px) { #fileView .fv-btn.tm-sign { display: none; } }
 
 /* ---------- "Do you trust this folder?" ---------- */
 .l-trust { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 8px; background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent); backdrop-filter: blur(2px); }

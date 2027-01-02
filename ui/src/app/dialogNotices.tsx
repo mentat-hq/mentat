@@ -22,17 +22,19 @@ function drop(id: string): void {
 }
 // What's new has one sign, the sparkles on the left (NewsSign). It is lit while this version's news are unread, and after
 // a feature was opened from the box, as the way back. mentat keeps which (webengine.py): a line with `tried` is only that.
-const [back, setBack] = createSignal(false), [calm, setCalm] = createSignal(true);  // back: here already, before mentat says it. calm: its light has run
-const lit = (): boolean => back() || lines().some((n) => n.news);
+const [used, setUsed] = createSignal(false), [calm, setCalm] = createSignal(true);  // used: here already, before mentat says it. calm: its light has run
+const back = (): boolean => used() || lines().some((n) => n.news?.tried && !n.text);
+const lit = (): boolean => used() || lines().some((n) => n.news);
 const worded = (): boolean => lines().some((n) => n.news && !n.news.tried);
 function light(): void {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setCalm(true); return; }
   setCalm(document.hidden);
   if (document.hidden) document.addEventListener("visibilitychange", () => { setCalm(false); flush(); }, { once: true });
 }
 /** A feature was opened from What's new. */
-export function newsUsed(): void { if (!lit()) light(); setBack(true); flush(); }
+export function newsUsed(): void { if (!lit()) light(); setUsed(true); flush(); }
 /** What's new is open: nothing is left to say. */
-export function newsRead(): void { setBack(false); setLines((all) => all.filter((n) => !n.news)); flush(); }
+export function newsRead(): void { setUsed(false); setLines((all) => all.filter((n) => !n.news)); flush(); }
 function close(n: Line): void {
   const its = n.news;
   if (its) { setLines((all) => all.map((x) => (x === n ? { ...n, news: { ...its, tried: true } } : x))); flush(); } else drop(n.notice);
@@ -58,7 +60,7 @@ function place(): void {
 }
 export function notice(n: Notice): void {
   const id = n.notice || "n" + ++ids;
-  if (n.gone) { drop(id); return; }
+  if (n.gone) { if (id === "now") setUsed(false); drop(id); return; }
   const line: Line = { ...n, notice: id };
   if (n.news && !lit()) light();
   setLines((all) => (all.some((x) => x.notice === id) ? all.map((x) => (x.notice === id ? line : x)) : [...all, line]));
@@ -77,7 +79,7 @@ const stop = (): void => { setCalm(true); flush(); };
 const News = (p: { text: string; its: NonNullable<Notice["news"]> }) => <button class="dn-news" data-tip="What's new" aria-label={"What's new: " + p.text} onPointerEnter={stop} onFocus={stop} onClick={() => p.its.press()}><Sparkles run /><span class="dn-text">{p.text}</span></button>;
 /** The sign. Beside Settings it always is, elsewhere (`lit`) only while it is lit: left.css shows one of them, where the left side is hidden. */
 export const NewsSign = (p: { cls: string; lit?: boolean; go?: () => void }) => <Show when={!p.lit || lit()}>
-  <button type="button" class={["nw-sign", p.cls, { lit: lit() }]} data-tip={back() ? "Back to What's new" : "What's new"} aria-label={back() ? "Back to What's new" : "What's new"} onPointerEnter={stop} onFocus={stop} onClick={() => { p.go?.(); post({ type: "open_news" }); }}><Sparkles run={lit() && !worded()} /></button></Show>;
+  <button type="button" class={["nw-sign", p.cls, { lit: lit() }]} data-tip={back() ? "Back to What's new" : "What's new"} aria-label={back() ? "Back to What's new" : lit() ? "What's new, not read yet" : "What's new"} onPointerEnter={stop} onFocus={stop} onClick={() => { p.go?.(); post({ type: "open_news" }); }}><Sparkles run={lit() && !worded()} /></button></Show>;
 /** Gilb looks over the notice's edge, comes up a bit more and stays. A click is one on the notice. */
 const Peek = (p: { press: () => void }) => <div class="gilb fits" data-mood="peek" aria-hidden="true"><i data-tip="Gilb has news" onClick={() => p.press()}><b><Strip mood="peek" /></b></i></div>;
 /** The newest, and always What's new, if it has words. */

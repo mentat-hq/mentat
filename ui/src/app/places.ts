@@ -75,6 +75,12 @@ export function mark(sel: string): void {
 const SIGNS = ["#left .l-news", ".l-sign", "#term.on .tm-sign", ".pc .tm-sign", ".fv-head .tm-sign"];
 /** Where What's new can be opened now. */
 export const home = (): string => SIGNS.find((sel) => seen(sel)) ?? "#showChats";
+/** The keyboard goes there, or into the head of what covers a narrow window. */
+export function goHome(): void {
+  for (const sel of [home(), "#term.on .tm-head button", ".pc .fv-head button", ".fv-head button"]) {
+    if (seen(sel)) { document.querySelector<HTMLElement>(sel)?.focus(); return; }
+  }
+}
 /** Opens the place and marks what is new there. */
 export function visit(place: Place, exact?: string): void {
   stop();

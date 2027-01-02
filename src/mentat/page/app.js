@@ -5081,11 +5081,16 @@
     setLines((all3) => all3.filter((n2) => n2.notice !== id));
     flush();
   }
-  var [back, setBack] = createSignal2(false);
+  var [used, setUsed] = createSignal2(false);
   var [calm, setCalm] = createSignal2(true);
-  var lit = () => back() || lines().some((n2) => n2.news);
+  var back = () => used() || lines().some((n2) => n2.news?.tried && !n2.text);
+  var lit = () => used() || lines().some((n2) => n2.news);
   var worded = () => lines().some((n2) => n2.news && !n2.news.tried);
   function light() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setCalm(true);
+      return;
+    }
     setCalm(document.hidden);
     if (document.hidden) document.addEventListener("visibilitychange", () => {
       setCalm(false);
@@ -5094,11 +5099,11 @@
   }
   function newsUsed() {
     if (!lit()) light();
-    setBack(true);
+    setUsed(true);
     flush();
   }
   function newsRead() {
-    setBack(false);
+    setUsed(false);
     setLines((all3) => all3.filter((n2) => !n2.news));
     flush();
   }
@@ -5144,6 +5149,7 @@
   function notice(n2) {
     const id = n2.notice || "n" + ++ids2;
     if (n2.gone) {
+      if (id === "now") setUsed(false);
       drop(id);
       return;
     }
@@ -5250,7 +5256,7 @@
             { lit: lit() }
           ]),
           t: back() ? "Back to What's new" : "What's new",
-          a: back() ? "Back to What's new" : "What's new"
+          a: back() ? "Back to What's new" : lit() ? "What's new, not read yet" : "What's new"
         };
       }, ({ e, t, a }, _p$) => {
         className(_el$11, e, _p$?.e);
@@ -10942,7 +10948,7 @@
   var MOST5 = 10;
   var [tabs, setTabs] = createSignal2([]);
   var openTabs = tabs;
-  var used = [];
+  var used2 = [];
   var shut = [];
   var tabOf = (path) => tabs().find((t) => t.path === path);
   function show2(path, view2, card2, stays2 = false, chart2) {
@@ -10963,15 +10969,15 @@
         chart: chart2
       }, looked = stays2 ? void 0 : tabs().find((t) => !t.keep);
       if (looked) {
-        used = used.filter((p) => p !== looked.path);
+        used2 = used2.filter((p) => p !== looked.path);
         setTabs((all3) => all3.map((t) => t === looked ? next2 : t));
       } else {
-        const old2 = tabs().length < MOST5 ? void 0 : used.find((p) => !typedIn(p));
+        const old2 = tabs().length < MOST5 ? void 0 : used2.find((p) => !typedIn(p));
         if (old2) take2(old2);
         setTabs((all3) => [...all3, next2]);
       }
     }
-    used = [...used.filter((p) => p !== path), path];
+    used2 = [...used2.filter((p) => p !== path), path];
     flush();
   }
   function keep(path) {
@@ -10985,18 +10991,18 @@
   function take2(path) {
     const t = tabOf(path);
     if (t) shut = [...shut.filter((s) => s.path !== path), t].slice(-MOST5);
-    used = used.filter((p) => p !== path);
+    used2 = used2.filter((p) => p !== path);
     setTabs((all3) => all3.filter((x) => x !== t));
     flush();
-    return tabOf(used.at(-1) ?? "");
+    return tabOf(used2.at(-1) ?? "");
   }
   function discard(path) {
     const next2 = take2(path);
     shut = shut.filter((s) => s.path !== path);
     return next2;
   }
-  var lastUsed = () => tabOf(used.at(-1) ?? "");
-  var usedBefore = () => tabOf(used.at(-2) ?? "");
+  var lastUsed = () => tabOf(used2.at(-1) ?? "");
+  var usedBefore = () => tabOf(used2.at(-2) ?? "");
   function takeBack() {
     const t = shut.at(-1);
     shut = shut.slice(0, -1);
@@ -11008,7 +11014,7 @@
     return all3[(i + step2 + all3.length) % all3.length];
   }
   function setAll(all3) {
-    used = all3.map((t) => t.path);
+    used2 = all3.map((t) => t.path);
     shut = [];
     setTabs(all3);
     flush();
@@ -14621,14 +14627,14 @@
         close: closeTab,
         get children() {
           return [
-            createComponent(Turn, { get at() {
-              return at3();
-            } }),
-            createComponent(Large, { tip: "More room for the file" }),
             createComponent(NewsSign, {
               cls: "fv-btn tm-sign",
               lit: true
             }),
+            createComponent(Turn, { get at() {
+              return at3();
+            } }),
+            createComponent(Large, { tip: "More room for the file" }),
             createComponent(Button, {
               icon: "close",
               get tip() {
@@ -14822,18 +14828,18 @@
   function key2(e) {
     const now6 = at3(), mine2 = e.target instanceof Node && root2.contains(e.target);
     if (!now6 || e.defaultPrevented || inTerminal() || runOpen() || page3.contains("set-open") || !(mine2 || e.target === document.body)) return;
-    let used2 = true;
+    let used3 = true;
     if (e.key === "Escape") {
-      if (now6.view === "file") used2 = editing()?.escape() || mine2;
+      if (now6.view === "file") used3 = editing()?.escape() || mine2;
       else if (closeFind()) {
       } else close2();
-    } else if (!mine2) used2 = false;
+    } else if (!mine2) used3 = false;
     else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && isKey(e, "f")) {
       if (body()?.sheet) openFind();
       else if (editing()) editing()?.find();
-      else used2 = false;
-    } else used2 = false;
-    if (used2) {
+      else used3 = false;
+    } else used3 = false;
+    if (used3) {
       e.preventDefault();
       e.stopImmediatePropagation();
     }
@@ -16871,6 +16877,14 @@
   }
   var SIGNS = ["#left .l-news", ".l-sign", "#term.on .tm-sign", ".pc .tm-sign", ".fv-head .tm-sign"];
   var home = () => SIGNS.find((sel) => seen3(sel)) ?? "#showChats";
+  function goHome() {
+    for (const sel of [home(), "#term.on .tm-head button", ".pc .fv-head button", ".fv-head button"]) {
+      if (seen3(sel)) {
+        document.querySelector(sel)?.focus();
+        return;
+      }
+    }
+  }
   function visit(place2, exact) {
     stop2();
     held3 = true;
@@ -17936,7 +17950,7 @@
       its: got2,
       done
     }));
-    if (!go2 && document.activeElement === document.body) document.querySelector(home())?.focus();
+    if (!go2 && document.activeElement === document.body) goHome();
     if (go2) go2();
     else if (viewed() || chosen2() === ALL2) {
       view("");

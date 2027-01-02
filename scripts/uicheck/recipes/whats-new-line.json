@@ -58,11 +58,11 @@
   {"wait": "!__lights().length && !document.querySelector('.dn-shine')", "timeout": 2000, "msg": "the keyboard or the mouse on it ends the light"},
   {"js": "__line().querySelector('.dl-ib').click()"},
   {"wait": "__gone() && __up.join() === 'update_seen' && __signs().length === 1 && __ringed(__signs()[0])", "timeout": 2000, "msg": "x takes the line away unread: the sign stays lit, and a glow shows where it is"},
-  {"assert": "__signs()[0].ariaLabel === \"What's new\" && !__lights().length", "msg": "its light has run already"},
+  {"assert": "__signs()[0].ariaLabel === \"What's new, not read yet\" && !__lights().length", "msg": "its light has run already"},
   {"shot": "home"},
   {"host": {"type": "notice", "notice": "now", "level": "info", "text": "", "news": true, "tried": true}},
   {"sleep": 200},
-  {"assert": "__gone() && __signs().length === 1", "msg": "after a reload it is still only the sign"},
+  {"assert": "__gone() && __signs().length === 1 && __signs()[0].ariaLabel === \"Back to What's new\"", "msg": "after a reload it is still only the sign"},
   {"host": {"type": "notice", "notice": "now", "level": "info", "text": "", "gone": true}},
   {"wait": "!document.querySelector('.nw-sign.lit')", "timeout": 2000, "msg": "until mentat says that it was read"}
  ]
