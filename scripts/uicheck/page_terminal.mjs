@@ -117,7 +117,8 @@ async function main() {
   await key("f", CTRL + 8); await at("#term .fv-find"); await write("n11"); await count("11 of 11"); await shot("find");
   const faint = () => run(`(() => { const rows = [...document.querySelectorAll("#term .xterm-rows > div")].filter((r) => r.textContent.trim()); return rows.every((r) => r.classList.contains("tm-faint") !== r.textContent.includes("n11")); })()`);
   await until("the lines without it to go faint", faint);
-  ok(await run(`(() => { const f = document.querySelector("#term .fv-find").getBoundingClientRect(), b = document.querySelector("#term .tm-body").getBoundingClientRect(); return f.bottom <= b.top && Number(getComputedStyle(document.querySelector("#left")).opacity) < 1; })()`), "the find line covers no output, and the rest of mentat is faint");
+  await until("the rest of mentat to go faint", () => run(`getComputedStyle(document.querySelector("#left")).opacity === "0.55"`));
+  ok(await run(`document.querySelector("#term .fv-find").getBoundingClientRect().bottom <= document.querySelector("#term .tm-body").getBoundingClientRect().top`), "the find line covers no output, and the rest of mentat is faint");
   await key("Enter"); await count("10 of 11"); await key("Enter", 8); await count("11 of 11"); ok(true, "the find line starts at the newest place, Enter goes to older ones");
   for (let i = 0; i < 10; i++) await key("Enter"); await count("1 of 11"); await has("n11"); ok(true, "a place out of view comes into view");
   await run(`document.querySelector("#term .fv-find input").select()`); await paste("n12"); await sleep(200); ok(!(await lines()).some((l) => /\$ n12/.test(l)), "what is pasted there doesn't go to the shell");
