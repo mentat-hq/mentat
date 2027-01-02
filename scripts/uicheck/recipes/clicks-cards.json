@@ -1,7 +1,6 @@
 {
  "mute": ["hosts", "host_rule", "host_disconnect", "host_stop"],
  "name": "clicks-cards",
- "realSkip": "reads what the panel sent from uicheck's stand-in host (window.__sent)",
  "fixed": [],
  "about": "Every button in the chat's cards, the Overview's hosts, a worker's step list and the message editor sends the host the right message, exactly once, and the keyboard does the same.",
  "files": {"README.md": "line one\nline two\n"},

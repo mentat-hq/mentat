@@ -53,7 +53,7 @@ SAFE = (*(f"src/mentat/{m}.py" for m in (
     "access", "approvals", "blocked", "boxsetup", "cmdrules", "databases", "envrc", "filesave", "ghcard", "holds", "main_guard", "modes",
     "netgate", "other_agents", "outside", "ownfolders", "ownterminal", "plaincurl", "presets", "private", "pushing", "roomnet", "scope", "secretscan",
     "sietch", "signin", "sites", "skipped", "suggest", "terminal", "typedanswer", "typedgh", "typedgit", "uploads", "webdrop")),
-    "src/mentat/guard/*", "src/mentat/packagehosts.json", "ui/src/panel/views/Allowed.tsx", "ui/src/panel/views/Cards.tsx",
+    "src/mentat/guard/*", "src/mentat/packagehosts.json", "ui/src/panel/views/Cards.tsx",
     "ui/src/panel/views/Secret.tsx", "ui/src/app/GhBox.tsx", "ui/src/term/*", "scripts/secret-scan.sh", ".gitleaks.toml")
 IMPORT = re.compile(r"""from\s+[\w.]+\s+import\s+[\w., ()*]+(\#.*)?|import\s+[\w., ]+(\#.*)?   # Python
     |import\s+[\w{}$*, ]+\s+from\s+["'][^"']+["'];?                                          # JavaScript""", re.X)

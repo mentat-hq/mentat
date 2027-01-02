@@ -4,7 +4,7 @@ import { lessMotion } from "../../shared/dom";
 
 // The logo that plays: on the start screen and on an empty Overview. It starts as </> and makes a half turn into itself
 // (panel.css), then rests. On hover it plays again, and again after LOGO_REST while the pointer stays. Reduced motion (the
-// system's, or VS Code's own setting) gets a fade instead, and no repeat.
+// system's setting) gets a fade instead, and no repeat.
 const LOGO_REST = 3000;
 
 export interface Sigil { view: () => JSX.Element; play: (hover: boolean) => void; run: (name: string) => void; name: () => string | undefined; plays: () => number }

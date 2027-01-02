@@ -30,10 +30,6 @@
   {"click": "#secNav [data-sec=sec-build]"},
   {"settle": true},
   {"shot": "build"},
-  {"js": "window.postMessage({type: 'open_allow'}, '*')"},
-  {"wait": "document.querySelector('.allow-pop.open') && !document.body.classList.contains('set-open')", "timeout": 3000, "msg": "the popover for allowed commands is in the chat"},
-  {"click": "#allowAll"},
-  {"wait": "document.activeElement.closest('#set-allowCommands') && !document.querySelector('.allow-pop.open')", "timeout": 3000, "msg": "All settings opens Settings at that row"},
   {"click": "#setBack"},
   {"assert": "!document.body.classList.contains('set-open') && getComputedStyle(document.getElementById('input')).visibility === 'visible'", "msg": "Back to the chat"}
  ]

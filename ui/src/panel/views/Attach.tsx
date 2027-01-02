@@ -13,9 +13,8 @@ import { fitPop } from "./ModePop";
 
 // ---- starters ----
 // Defaults are this list (label 2 words max, hint = tooltip). Custom starters are markdown files in .mentat/starters/
-// (repo) and ~/.mentat/starters/ (user), sent by the extension host. Order: pinned, repo, user, defaults; at most 8;
-// never reordered by use. Right-click hides one. Each starter also runs as /id in chat. ctx asks the host to add
-// context: "file" (active file), "problems" (VS Code diagnostics).
+// (repo) and ~/.mentat/starters/ (user), sent by mentat. Order: pinned, repo, user, defaults; at most 8;
+// never reordered by use. Right-click hides one. Each starter also runs as /id in chat.
 const SPARK = `<path d="${BURST}"/>`;
 const ICONS: Record<string, string> = {
   folder: '<path d="M2 3.5h4.5l1.5 1.5H14v7.5H2z"/>',
@@ -32,10 +31,7 @@ const ICONS: Record<string, string> = {
 };
 const DEFAULTS: Starter[] = Object.entries<Omit<Starter, "id">>({
   explain: { label: "Explain project", hint: "Map the codebase", icon: "folder", prompt: "Summarize this project's structure and how the main pieces fit together." },
-  "explain-file": { label: "Explain file", hint: "The file open in the editor", icon: "file", ctx: "file", prompt: "Explain what the active file does, its main parts, and how it fits into the project." },
-  "fix-problems": { label: "Fix problems", hint: "Errors and warnings from VS Code", icon: "wrench", ctx: "problems", prompt: "Fix these problems reported by VS Code. Change as little as possible." },
   "fix-tests": { label: "Fix tests", hint: "Run the tests, fix failures", icon: "flask", prompt: "Run the tests and fix any failures." },
-  "write-tests": { label: "Write tests", hint: "Tests for the open file", icon: "check", ctx: "file", prompt: "Write focused tests for the active file, using the project's existing test style, and run them." },
   review: { label: "Review changes", icon: "branch", prompt: "Review my uncommitted changes (git diff) for bugs and risks." },  // its hint counts the files
   "commit-message": { label: "Draft commit", hint: "Commit message only; doesn't commit", icon: "commit", prompt: "Write a commit message for my uncommitted changes (git diff): a short summary line, then a few bullet points. Don't commit." },
   rules: { label: "Project rules", hint: "Write .mentat/rules.md", icon: "doc", prompt: "/init" },
@@ -55,7 +51,7 @@ export const findStarter = (id: string): Starter | undefined => allStarters().fi
 export function runStarter(c: Starter, extra: string, typed = false): void {
   if (c.prompt === "/init") { setInput("/init"); sendTask(); return; }
   setInput(c.prompt + (extra ? "\n\n" + extra : ""));
-  sendTask(c.ctx || "", typed);
+  sendTask(typed);
 }
 export function onStarters(ev: Ev<"starters">): void { setSt((x) => { x.custom = ev.items ?? []; x.hidden = ev.hidden ?? []; x.pinned = ev.pinned ?? []; }); flush(); }
 export function onStartersMenuRequest(): void {
@@ -137,8 +133,6 @@ export function mountAttach(): void {
   };
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(e); });
   document.addEventListener("click", closeMenu);  // a click on one of its rows too
-  byId("addFileBtn").onclick = () => post({ type: "attach_context", selectionOnly: false });
-  byId("addSelBtn").onclick = () => post({ type: "attach_context", selectionOnly: true });
   byId("pickFileBtn").onclick = () => post({ type: "pick_file" });
   byId("addDiffBtn").onclick = () => post({ type: "attach_diff" });
   byId("pickImgBtn").onclick = () => post({ type: "pick_image" });

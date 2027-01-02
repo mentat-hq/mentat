@@ -17659,7 +17659,6 @@
       { value: "starters", icon: "starts", label: "Starters…", about: "add, pin, hide" },
       { value: "rollback", icon: "reset", label: "Rollback", about: "last turn" },
       { value: "undo", icon: "undo", label: "Undo last edit", about: "files as before" },
-      // a button on VS Code's title row
       { value: "stats", icon: "stats", label: "Stats for nerds", about: "speed, VRAM" },
       { value: "log", icon: "log", label: "Worker log", about: "last run" },
       { value: "engine", icon: "engine", label: ENGINE + "…", about: "GPU, models" }
@@ -17754,9 +17753,7 @@
     editing2 = true;
     post({ type: "editor_open", path });
   };
-  var EDITOR = ["explain-file", "write-tests", "fix-problems"];
-  async function startersMenu(given) {
-    const all2 = given.filter((c) => !EDITOR.includes(str3(c.id)) || (str3(c.source) || "default") !== "default");
+  async function startersMenu(all2) {
     const files3 = new Map(all2.map((c) => [str3(c.id), str3(c.file)]));
     const items2 = () => [{ value: "", icon: "add", label: "Add starter", about: "new prompt file" }, ...all2.map((c) => {
       const id = str3(c.id), file = str3(c.file), pin2 = c.pin === true || pinned().includes(id), off3 = hidden().includes(id);
@@ -17923,8 +17920,6 @@
       if (!m.queued) runs();
       return false;
     });
-    local("show_chat", () => {
-    });
     window.addEventListener("DOMContentLoaded", menuButton);
     hear("ready", (m) => {
       root4 = str3(m.root) || root4;
@@ -17995,9 +17990,6 @@
     local("host_terminal", (m) => {
       if (HOST.test(str3(m.alias))) void copy("ssh " + str3(m.alias));
     });
-    for (const type3 of ["attach_context", "chats", "show_chats", "swap_sides", "follow", "panel_big", "panel_focus", "details", "details_act", "details_show", "worker_event", "open_worker"])
-      local(type3, () => {
-      });
   }
 
   // src/app/starting.ts

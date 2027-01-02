@@ -44,7 +44,7 @@ function state() {
         ack: itemEl.get(j.home)?.querySelector(".ack")?.textContent ?? "" };
     }),
     pop: s.pop ? flat(popEl()) : "",
-    split: s.splitJob, editorJob: s.editorJob,
+    split: s.splitJob,
     context: pageRows("cx-open", "cxBody", ".cx-row:not(.cx-new)"),
     overview: pageRows("ov-open", "ovBody", ".ov-row"),
     ovBadge: byId("ovBtnN").textContent,
@@ -72,7 +72,7 @@ export function mountTestHook(): void {
   window.__mentat = {
     /** Always show the first quote and count as looked at, so a screenshot is the same every run (scripts/mockups). */
     pin() { v.quotePin = 0; save({ quotePin: 0 }); pinWelcome(); pinLook(true); return true; },
-    /** Is the person looking at the chat? null: VS Code says it. */
+    /** Is the person looking at the chat? null: the browser says it (app/look.ts). */
     look(on: boolean | null) { pinLook(on); return true; },
     /** True once the panel has been still for ms, the logo is at rest and the Overview badge matches the cards. */
     quiet(ms = 400) { ovBadge(); return !logoPlaying() && !restPlaying() && Date.now() - lastChange >= ms; },

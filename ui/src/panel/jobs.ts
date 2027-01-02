@@ -1,4 +1,3 @@
-import { inTab } from "./place";
 import { mountWorker } from "../worker";
 import type { JobEvent } from "./events";
 import { firstLine, shortTitle } from "../shared/format";
@@ -162,13 +161,11 @@ export function jobEvent(id: number, event: JobEvent): void {
   if (events.length > MAX_JOB_EVENTS) events.splice(0, events.length - MAX_JOB_EVENTS);
   put((x) => { x.now = Date.now(); const j = x.jobs.find((y) => y.id === id); if (j) apply(j, ev, at); });
   if (s.splitJob === id) workerView.event(id, jobMeta(job), ev);
-  if (s.editorJob === id) post({ type: "worker_event", job: id, meta: jobMeta(job), ev });
 }
 export function jobChanged(id: number): void {
   const job = jobOf(id);
   if (!job) return;
   if (s.splitJob === id) workerView.event(id, jobMeta(job), null);
-  if (s.editorJob === id) post({ type: "worker_event", job: id, meta: jobMeta(job), ev: null });
 }
 /** The open card holds the job on "needs". */
 export function stepWaiting(on: boolean): void {
@@ -178,9 +175,8 @@ export function stepWaiting(on: boolean): void {
 }
 
 // The worker's transcript opens inside this view (#workerView): over the chat with a back button when the view is
-// narrow, as a second column beside the chat when it is 600px or wider (panel.css). "Open in editor" in its header
-// still offers an editor tab. Mounted in a child: .wk (worker.css, display:flex) on #workerView itself overrode its
-// display:none, so the empty transcript covered the chat on every load.
+// narrow, as a second column beside the chat when it is 600px or wider (panel.css). Mounted in a child: .wk
+// (worker.css, display:flex) on #workerView itself overrode its display:none, so the empty transcript covered the chat.
 export const workerViewEl = document.getElementById("workerView") ?? document.body;
 export const workerView = mountWorker(workerViewEl.appendChild(document.createElement("div")), {
   post: (m) => post(m.type === "worker_reply" ? { type: "worker_steer", job: m.job, text: m.text } : m),
@@ -193,19 +189,11 @@ export const workerView = mountWorker(workerViewEl.appendChild(document.createEl
     card.scrollIntoView({ block: "center" });
     card.querySelector<HTMLElement>(".card-actions button, .card-actions input")?.focus({ preventScroll: true });
   },
-  onPopOut: (id) => { if (jobOf(id)) { closeSplit(); popOut(id); } },
 });
-function popOut(id: number): void {
-  const j = jobOf(id);
-  if (!j) return;
-  put((x) => { x.editorJob = id; });
-  post({ type: "open_worker", job: { meta: jobMeta(j), events: jobEvents.get(id) } });
-}
 export function openSplit(id: number): void {
   const job = jobOf(id);
   if (!job) return;
   hidePop();
-  if (inTab) { popOut(id); return; }  // beside the chat, in the editor: the chat keeps its size
   ovClose(); cxClose();
   v.ovFrom = false;
   showRight("wv-open");  // shown first: a hidden list of steps can't scroll to the current one

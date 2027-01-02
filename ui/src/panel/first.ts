@@ -23,7 +23,7 @@ export function focusFirst(): void {
 export function mountFirst(): void {
   first = input.value;
   syncSendState();
-  // A hidden box can't take the focus, and VS Code hides the page while it loads: again once it is drawn or focused.
+  // A hidden box can't take the focus, and the page is hidden while it loads: again once it is drawn or focused.
   // Someone typing in the editor keeps the focus.
   requestAnimationFrame(() => { if (document.hasFocus()) focusFirst(); });
   window.addEventListener("focus", focusFirst);
