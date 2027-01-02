@@ -171,7 +171,7 @@ NEWS = {"date": "2026-12-29", "security": False, "about": "A · B", "notes": [{"
         "older": [{"version": "0.8", "date": "2026-12-01", "security": False, "about": "D", "notes": [{"topic": "d", "kind": "new"}]}]}
 
 
-def test_after_an_update_the_page_says_so_until_that_was_closed(host, monkeypatch):  # noqa: F811
+def test_after_an_update_the_page_says_so_until_that_was_closed_and_its_sign_stays_lit(host, monkeypatch):  # noqa: F811
     monkeypatch.setattr(updates, "news", lambda: NEWS)
     host.engine.now()
     assert not notices(host, "now")  # not after a first install or a step back
@@ -185,15 +185,15 @@ def test_after_an_update_the_page_says_so_until_that_was_closed(host, monkeypatc
     assert notices(host, "now")[-1]["text"] == f"2 new in mentat {webengine.__version__}" and notices(host, "now")[-1]["news"] is True
     assert notices(host, "now")[-1]["tried"] is False
     host.on_message({"type": "update_seen"})
-    until(lambda: notices(host, "now")[-1].get("gone"))
+    until(lambda: notices(host, "now")[-1].get("tried"))  # unread, so the sign is lit
     host.engine.now()
-    assert notices(host, "now")[-1].get("gone")
+    assert notices(host, "now")[-1]["tried"] is True
     monkeypatch.setattr(webengine, "__version__", "99.9")  # the next update
     host.engine.now()
     assert notices(host, "now")[-1]["text"] == "2 new in mentat 99.9"
 
 
-def test_what_is_new_opens_on_the_page_and_the_notice_stays_as_the_way_back(host, monkeypatch):  # noqa: F811
+def test_what_is_new_opens_on_the_page_and_its_sign_is_lit_as_the_way_back(host, monkeypatch):  # noqa: F811
     monkeypatch.setattr(updates, "news", lambda: NEWS)
     monkeypatch.setattr(updates, "notes", lambda: "https://x/v1")
     monkeypatch.setattr(release, "before", lambda version: ("0.9", ""))
@@ -202,13 +202,14 @@ def test_what_is_new_opens_on_the_page_and_the_notice_stays_as_the_way_back(host
     own = {k: v for k, v in NEWS.items() if k != "older"} | {"version": webengine.__version__}
     assert got == {"type": "news", "id": "p1", **own, "since": "", "versions": [own, *NEWS["older"]], "page": "https://x/v1", "opened": []}
     host.engine.now()
-    assert not notices(host, "now")[-1].get("gone") and notices(host, "now")[-1]["tried"] is True
+    assert notices(host, "now")[-1].get("gone")  # it was read
+    host.on_message({"type": "news", "used": "nowhere"})
     for topic in ("b", "nowhere", 7, "d"):
         host.on_message({"type": "news", "used": topic})
     until(lambda: sorted(host.state.names(webengine.OPENED)) == ["b", "d"])  # each message has a thread of its own
+    until(lambda: sum(n.get("tried") is True for n in notices(host, "now")) == 2)  # a feature was opened, twice
     assert sorted(answer(host, "news", {"type": "news", "id": "p2"})["opened"]) == ["b", "d"]
-    host.on_message({"type": "update_seen"})
-    until(lambda: notices(host, "now") and notices(host, "now")[-1].get("gone"))
+    until(lambda: notices(host, "now")[-1].get("gone"))
     monkeypatch.setattr(updates, "news", lambda: None)
     assert answer(host, "news", {"type": "news", "id": "p3"})["notes"] == []
 

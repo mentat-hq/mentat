@@ -91,4 +91,7 @@
 #notices .nw-box.leaves { position: fixed; z-index: 160; translate: none; transform-origin: 0 0; pointer-events: none; }
 @keyframes nw-wait { from { visibility: hidden; } }
 /* Round what What's new opened (places.ts). It lies over the page and moves nothing. */
-.nw-ring { position: fixed; z-index: 190; box-sizing: border-box; border: 2px solid var(--mode-accent); border-radius: 8px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--mode-accent) 22%, transparent); pointer-events: none; }
+.nw-glow { --glow: var(--m-shine); position: fixed; z-index: 190; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--glow) 60%, transparent); box-shadow: 0 0 8px color-mix(in srgb, var(--glow) 18%, transparent); opacity: 0; transition: opacity .4s ease-out; pointer-events: none; }
+.nw-glow.on { opacity: 1; transition: opacity .2s ease-in; }
+body.vscode-light .nw-glow { --glow: var(--m-shine-lit); border-color: color-mix(in srgb, var(--glow) 75%, transparent); }
+@media (prefers-reduced-motion: reduce) { .nw-glow.nw-glow { box-shadow: none; transition: none; } }

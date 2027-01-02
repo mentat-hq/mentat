@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 FAILED = {"start": "llama.cpp didn't start", "stop": "llama.cpp didn't stop", "unload": "The GPU isn't free"}
 LATER = "closedReleases"  # those whose notice was closed (webstate.py)
 SEEN = "seenReleases"  # those whose notice after the update was closed, or whose news were opened
+READ = "readReleases"  # those whose news were opened: until then the sign on the page is lit
 OPENED = "openedNews"  # new features that were opened from What's new
 PATIENCE = 1800  # seconds in which a download or an update has to say something new
 
@@ -55,7 +56,7 @@ class Engine:
         self.stopped: set[str] = set()  # those that the person stopped
         self.offered: set[str] = set()  # models that were looked after: one failed or stopped download isn't tried again and again
         self.agent: subprocess.Popen | None = None
-        self.reading = False  # What's new was opened from the notice, which stays as the way back until it is closed
+        self.reading = False  # a feature was opened from What's new: the page's sign is lit as the way back until that is opened again
         self.newest = ""  # the release that the page's notice is about
         self.ahead: dict = {}  # its words, once they were asked for
         self.asks = threading.Lock()  # one question to GitHub at a time: the page has only a few threads for all its messages
@@ -84,7 +85,6 @@ class Engine:
                 self.host.state.mark(LATER, self.newest, True)
             self.newer()
         elif kind == "update_seen":
-            self.reading = False
             self.host.state.mark(SEEN, __version__, True)
             self.now()
         elif kind == "news":
@@ -207,10 +207,14 @@ class Engine:
         if used := m.get("used"):
             if used in [n["topic"] for r in (news, *news["older"]) for n in r["notes"]]:
                 self.host.state.mark(OPENED, used, True)
+                self.reading = True
+                self.now()
             return
-        if not m.get("out") and __version__ not in self.host.state.names(SEEN):
-            self.reading = True
-            self.host.state.mark(SEEN, __version__, True)
+        if not m.get("out"):
+            self.reading = False
+            for what in (SEEN, READ):
+                self.host.state.mark(what, __version__, True)
+            self.now()
         from . import websettings
         gone = "" if websettings.has_agents() else "other-agents"  # no row to open
         fits = lambda r: {**r, "notes": [{**n, "where": ""} if gone and n.get("where") == gone else n for n in r["notes"]]}  # noqa: E731
@@ -240,14 +244,16 @@ class Engine:
         return {**later[0], **updates.since(got, __version__), "versions": [*later, *versions], "page": page}
 
     def now(self) -> None:
-        """After an update, until it is closed, or mentat starts again after What's new was opened: which mentat this is."""
+        """After an update, until What's new was opened: which mentat this is. tried: no words (they were closed), only the page's sign is lit."""
         with self.lock:  # as in `newer`
-            seen = __version__ in self.host.state.names(SEEN) and not self.reading
-            if not seen and release.before(__version__) and (news := updates.news()) and ((all_new := updates.since(news))["notes"] or all_new["security"]):
-                new = sum(n["kind"] == "new" for n in all_new["notes"])
-                self.host.notice("now", "info", f"{new} new in mentat {__version__}" if new else f"mentat is now {__version__}", news=True, tried=self.reading)
-            elif seen:
+            unread = __version__ not in self.host.state.names(READ)
+            if self.reading:
+                self.host.notice("now", "info", "", news=True, tried=True)
+            elif not unread:
                 self.host.notice("now", "info", "", gone=True)
+            elif release.before(__version__) and (news := updates.news()) and ((all_new := updates.since(news))["notes"] or all_new["security"]):
+                new = sum(n["kind"] == "new" for n in all_new["notes"])
+                self.host.notice("now", "info", f"{new} new in mentat {__version__}" if new else f"mentat is now {__version__}", news=True, tried=__version__ in self.host.state.names(SEEN))
 
     def start(self, at: str, title: str, words: list[str], done, stop: bool = True) -> None:
         with self.lock:
