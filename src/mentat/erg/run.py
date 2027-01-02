@@ -112,7 +112,7 @@ def _file(run: Run, source: dict, plan: Steps, at: str) -> Source:
 
 
 def _read(run: Run, path: Path, size: int) -> data.Table:
-    if run.most is not None and size > run.most:
+    if run.most is not None and size > run.most and not data.kept_file(path, run.home):
         raise data.Wait
     return data.table(path, run.home, run.stopped, run.say)
 

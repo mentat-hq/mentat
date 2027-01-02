@@ -15942,13 +15942,14 @@
 
   // src/app/places.ts
   var setting = (key4) => ({ name: "Settings", icon: "settings", open: () => tell({ type: "open_settings", key: key4 }), ring: `[id="set-${key4}"]` });
+  var files2 = { name: "Files", icon: "file", open: showFiles, ring: "#left .tree", act: "files" };
   var PLACES3 = {
     "terminal": { name: "Terminal", icon: "prompt", open: openTerminal, ring: "#term", act: "terminal" },
-    "project-files": { name: "Files", icon: "file", open: showFiles, ring: "#left .tree", act: "files" },
+    "project-files": files2,
     "approved-from-cards": setting("action:rules"),
     "other-agents": { ...setting("otherAgents"), ring: '[id^="set-otherAgents."]' },
     // the first one that is on this computer
-    "run-file": { name: "Files", icon: "file", open: showFiles, ring: "#left .tree", act: "files" },
+    "run-file": files2,
     "sietch": setting("info:sandbox"),
     "terminal-suggestions": setting("suggest"),
     "try-pr": setting("action:try_pr"),
@@ -17286,7 +17287,7 @@
       return [i.name, old2 && old2.type === i.type && had !== void 0 && had !== old2.value ? had : i.value];
     }));
     setNames((m) => new Map([...m, [tab3, name]]));
-    a.set({ holds: { name, meaning: got2.meaning ?? "", pages: got2.pages, charts: got2.charts ?? {}, left_out: got2.left_out ?? [], open: got2.open ?? [], missing: got2.missing ?? "", inputs, stamp: got2.stamp ?? "" }, typed: typed5, ran: void 0, waits: false, why: "" });
+    a.set({ holds: { name, pages: got2.pages, charts: got2.charts ?? {}, left_out: got2.left_out ?? [], open: got2.open ?? [], missing: got2.missing ?? "", inputs, stamp: got2.stamp ?? "" }, typed: typed5, ran: void 0, waits: false, why: "" });
   }
   var say2 = (text3) => notice({ notice: "analysis", text: text3, level: "warn", gone: !text3 });
   var given = (s) => Object.fromEntries((s.holds?.inputs ?? []).filter((i) => s.typed[i.name] !== i.value).map((i) => [i.name, s.typed[i.name] ?? ""]));
@@ -17319,7 +17320,7 @@
     a.set({
       ...over4,
       waits: false,
-      ran: { charts: { ...same2?.charts, ...drawn3 }, wrong: { ...same2?.wrong, ...wrong2 }, values, said: got2.said ?? [], from: got2.from ?? "", rows: same2 && same2.rows !== got2.rows ? null : got2.rows ?? null, read: got2.read ?? 0 },
+      ran: { charts: { ...same2?.charts, ...drawn3 }, wrong: { ...same2?.wrong, ...wrong2 }, titles: { ...same2?.titles, ...got2.titles }, values, said: got2.said ?? [], from: got2.from ?? "", rows: same2 && same2.rows !== got2.rows ? null : got2.rows ?? null, read: got2.read ?? 0 },
       typed: Object.fromEntries(Object.entries(now5.typed).map(([k, v]) => [k, v === typed5[k] ? values[k] ?? v : v]))
     });
   }
@@ -17511,7 +17512,7 @@
     });
   }
   function One(p) {
-    const title2 = () => p.of.now().holds?.charts[p.name] ?? p.name, its3 = () => p.of.now().ran?.charts[p.name] ?? {}, wrong2 = () => p.of.now().ran?.wrong[p.name] ?? "";
+    const title2 = () => p.of.now().ran?.titles[p.name] ?? p.of.now().holds?.charts[p.name] ?? p.name, its3 = () => p.of.now().ran?.charts[p.name] ?? {}, wrong2 = () => p.of.now().ran?.wrong[p.name] ?? "";
     const show5 = (next2) => {
       const { ran } = untrack(p.of.now);
       if (ran) p.of.set({ ran: {
@@ -17609,6 +17610,9 @@
     }, (need) => {
       if (need) queueMicrotask(look2);
     });
+    createEffect2(() => now5().busy, (busy2) => {
+      if (!busy2) queueMicrotask(open4);
+    });
     onSettled(() => {
       const size3 = new ResizeObserver(() => {
         if (area2?.clientWidth) {
@@ -17621,7 +17625,6 @@
       });
       if (area2) size3.observe(area2);
       untrack(() => p.at(open4));
-      open4();
       return () => size3.disconnect();
     });
     const go2 = (by) => {
@@ -18111,7 +18114,7 @@
   var EDITOR = ["explain-file", "write-tests", "fix-problems"];
   async function startersMenu(given2) {
     const all3 = given2.filter((c) => !EDITOR.includes(str3(c.id)) || (str3(c.source) || "default") !== "default");
-    const files3 = new Map(all3.map((c) => [str3(c.id), str3(c.file)]));
+    const files4 = new Map(all3.map((c) => [str3(c.id), str3(c.file)]));
     const items2 = () => [{ value: "", icon: "add", label: "Add starter", about: "new prompt file" }, ...all3.map((c) => {
       const id = str3(c.id), file = str3(c.file), pin2 = c.pin === true || pinned().includes(id), off3 = hidden().includes(id);
       const set2 = (what, on2) => async () => {
@@ -18132,7 +18135,7 @@
     const got2 = await pick2({ title: "Starters", hint: "Pin, hide or edit · 8 show, pinned first", items: items2 });
     if (got2?.[0] === "") void addStarter();
     else if (got2) {
-      const file = files3.get(got2[0] ?? "");
+      const file = files4.get(got2[0] ?? "");
       if (file) editFile(file);
     }
   }
@@ -18147,7 +18150,7 @@
     editing2 = true;
     post({ type: "starter_add", where: where2, name });
   }
-  async function files2() {
+  async function files3() {
     const got2 = await ask({ type: "files" });
     if (got2.why) {
       notice({ level: "error", text: got2.why });
@@ -18158,13 +18161,13 @@
   }
   var first4 = (more2) => more2 ? " · the first 5,000" : "";
   async function pickFile() {
-    const got2 = await files2();
+    const got2 = await files3();
     if (!got2) return;
     const path = await one2({ title: "Attach a file", hint: "Find a file" + first4(got2.more), items: got2.items, empty: "No files in this project yet." });
     if (path) tell({ type: "insert_input", text: `In ${path}: ` });
   }
   async function viewFile() {
-    const got2 = await files2();
+    const got2 = await files3();
     if (!got2) return;
     const changed = new Set(recs((await ask({ type: "changes" })).files).map((c) => str3(c.path)));
     const items2 = [...got2.items.filter((i) => changed.has(i.value)), ...got2.items.filter((i) => !changed.has(i.value))];
@@ -18201,7 +18204,7 @@
     if (path) go2(path);
   }
   async function pin() {
-    const got2 = await files2(), send = (path2) => post({ type: "context", op: "pin", path: path2 });
+    const got2 = await files3(), send = (path2) => post({ type: "context", op: "pin", path: path2 });
     if (!got2) return;
     const path = (await pick2({ title: "Pin for mentat", hint: "Find a file" + first4(got2.more), items: [{ value: "", icon: "folder", label: "Choose a folder…", about: "one of this project" }, ...got2.items] }))?.[0];
     if (path) send(path);

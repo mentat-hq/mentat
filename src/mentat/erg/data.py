@@ -69,7 +69,11 @@ def table(path: str | Path, home: Path | None = None, stopped: Callable[[], bool
         if (now.st_size, now.st_mtime_ns) != (was.st_size, was.st_mtime_ns):
             raise duck.DataError(f"{path.name} changed while it was read. Try again")
         return about
-    return once(f"{path}\n{was.st_size}\n{was.st_mtime_ns}", str(path), make, home, stopped, say)
+    return once(_version(path, was), str(path), make, home, stopped, say)
+
+
+def _version(path: Path, was: os.stat_result) -> str:
+    return f"{path}\n{was.st_size}\n{was.st_mtime_ns}"
 
 
 class Wait(Exception):
@@ -83,6 +87,12 @@ def _place(version: str, home: Path) -> Path:
 def kept(version: str, home: Path | None = None) -> bool:
     """Whether once() would only look it up."""
     return _saved(_place(version, home or folder())) is not None
+
+
+def kept_file(path: Path, home: Path | None = None) -> bool:
+    """Whether table() would only look this file up."""
+    path = path.resolve()
+    return kept(_version(path, path.stat()), home)
 
 
 def once(version: str, source: str, make: Callable[[Path, Path, Callable], dict], home: Path | None = None, stopped: Callable[[], bool] = lambda: False,

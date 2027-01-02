@@ -41,7 +41,7 @@ function Box(p: { input: Input; of: Analysis; look: () => void; keep: () => void
 
 /** title: the file's name for it, where there are several. */
 function One(p: { of: Analysis; name: string; several: boolean }): JSX.Element {
-  const title = (): string => p.of.now().holds?.charts[p.name] ?? p.name, its = (): Drawn => p.of.now().ran?.charts[p.name] ?? {}, wrong = (): string => p.of.now().ran?.wrong[p.name] ?? "";
+  const title = (): string => p.of.now().ran?.titles[p.name] ?? p.of.now().holds?.charts[p.name] ?? p.name, its = (): Drawn => p.of.now().ran?.charts[p.name] ?? {}, wrong = (): string => p.of.now().ran?.wrong[p.name] ?? "";
   const show = (next: Drawn): void => { const { ran } = untrack(p.of.now); if (ran) p.of.set({ ran: { ...ran, charts: { ...ran.charts, [p.name]: next } } }); };
   return <Show when={!wrong() && its().text === undefined} fallback={<section class="ch an-text" aria-label={title()}><h2>{its().title ?? title()}</h2><Show when={wrong()} fallback={<pre tabindex="0">{its().text}</pre>}><p>{wrong()}</p></Show></section>}>
     <Face its={its()} side={many(its)} show={show} name={title()} head={title()} waits="" dots={Boolean(its().compare ?? its().split?.tiles[0]?.compare)}><Show when={p.several && its().title !== undefined}><b>{title()}</b></Show></Face></Show>;
@@ -58,10 +58,11 @@ export function AnalysisView(p: { tab: string; path: string; fails: (why: string
   const open = (): void => { void openIt(untrack(() => p.tab), a, (why) => p.fails(why)); };
   // what is small or kept is there without a click, a page at a time
   createEffect(() => { const s = now(); return Boolean(holds() && !s.busy && !s.waits && !s.why && lacking(s, shown()).length); }, (need) => { if (need) queueMicrotask(look); });
+  createEffect(() => now().busy, (busy) => { if (!busy) queueMicrotask(open); });  // also after a run: a file may have changed meanwhile
   onSettled(() => {
     const size = new ResizeObserver(() => { if (area?.clientWidth) { setBox({ w: area.clientWidth, h: area.clientHeight }); flush(); } });
     if (area) size.observe(area);
-    untrack(() => p.at(open)); open();
+    untrack(() => p.at(open));
     return () => size.disconnect();
   });
   const go = (by: number): void => { const name = untrack(pages)[untrack(at) + by]?.rows.flat()[0]; if (name) a.set({ first: name, waits: untrack(now).waits && !untrack(now).ran }); };

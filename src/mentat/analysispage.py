@@ -16,7 +16,8 @@ from .erg.address import SNOWFLAKE, Address
 SMALL = 50_000_000  # bytes of a data file that is read without a click
 A_PAGE = 6  # charts, where the file names no pages
 OFTEN = 0.2  # seconds between two words on how far a run is
-_runs: dict[str, threading.Event] = {}  # the newest run of each file: set, it ends
+LOOK = 20  # seconds that a look without a click may take: then it waits for Run
+_runs: dict[str, tuple[threading.Event, bool]] = {}  # the newest run of each file, and whether the person asked for it. The event set, it ends
 _turns: dict[str, threading.Lock] = {}  # one run of a file at a time
 _phrases: list = []  # passwords of key files from mentat's variables: the first SignIns takes them out of there
 
@@ -26,11 +27,20 @@ def start(ui, agent, conductor, msg: dict) -> None:
     kind, path = msg.get("type"), str(msg.get("path") or "")
     over = threading.Event()
     if kind in ("analysis_run", "analysis_stop"):
-        if old := _runs.pop(path, None):
-            old.set()
+        asked, old = msg.get("asked") is True, _runs.get(path)
+        if kind == "analysis_run" and old and old[1] and not asked:  # a look from another window, or after a reload, ends no run
+            ui.emit({"type": "analysis_ran", "id": msg.get("id"), "waits": True})
+            return
+        if old:
+            old[0].set()
+            del _runs[path]
         if kind == "analysis_stop":
             return
-        _runs[path] = over
+        _runs[path] = over, asked
+        if not asked:
+            ends = threading.Timer(LOOK, over.set)
+            ends.daemon = True
+            ends.start()
     threading.Thread(target=message, args=(ui, agent, conductor, msg, over), daemon=True).start()
 
 
@@ -42,7 +52,7 @@ def message(ui, agent, conductor, msg: dict, over: threading.Event) -> None:
             said = opened(agent, conductor, str(msg["path"]))
         else:
             with _turns.setdefault(str(msg["path"]), threading.Lock()):
-                said = ran(ui, agent, conductor, msg, over)
+                said = {} if over.is_set() else ran(ui, agent, conductor, msg, over)
     except data.Wait:
         said = {"waits": True}
     except analysis.Bad as e:  # a box of the page has its question for a name, not its place in the file
@@ -53,6 +63,8 @@ def message(ui, agent, conductor, msg: dict, over: threading.Event) -> None:
         said = {"why": f"This analysis couldn't run ({type(e).__name__})."}
     if over.is_set():
         said = {"stopped": True}
+    if (now := _runs.get(str(msg.get("path") or ""))) and now[0] is over:
+        del _runs[str(msg["path"])]
     ui.emit({"type": "analysis_opened" if kind == "analysis_open" else "analysis_ran", "id": msg.get("id"), **said})
 
 
@@ -77,7 +89,7 @@ def opened(agent, conductor, path: str) -> dict:
             missing = missing or name
     values, names = run.filled_in(f), list(f["charts"])
     pages = [{"title": p["title"], "rows": p["rows"]} for p in f.get("pages", [])] or [{"title": str(i // A_PAGE + 1), "rows": [names[k:k + 2] for k in range(i, min(i + A_PAGE, len(names)), 2)]} for i in range(0, len(names), A_PAGE)]
-    return {"name": f["name"], "meaning": analysis.meaning(f), "pages": pages, "charts": {n: c["title"] for n, c in f["charts"].items()}, "left_out": f.get("left_out", []), "open": f.get("open", []), "missing": missing,
+    return {"name": f["name"], "pages": pages, "charts": {n: c["title"] for n, c in f["charts"].items()}, "left_out": f.get("left_out", []), "open": f.get("open", []), "missing": missing,
             "stamp": " ".join(f"{s.st_mtime_ns} {s.st_size} {s.st_ino}" for s in (x.stat() for x in files)),
             "inputs": [{"name": i["name"], "ask": i["ask"], "type": i["type"], "value": _typed(i, values[i["name"]]), "choices": [*([i["empty"]] if "empty" in i else []), *map(str, i.get("choices", []))]} for i in f.get("inputs", [])]}
 
@@ -100,6 +112,7 @@ def _signs(path: Path, f: dict, say) -> runfile.SignIns:
     who = runfile.SignIns(path, f, {}, False, say)
     _phrases.extend(who.phrases)
     who.phrases = list(_phrases)
+    who.window = True
     return who
 
 
@@ -118,6 +131,8 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
         some = lambda x: f"{x / by:,.1f}".removesuffix(".0") if unit else f"{x:,}"
         far(f"{min(99, 100 * n // of)}%" if of else f"{some(n)} {unit}".strip(), f"{some(n)} of {some(of)} {unit}rows" if of else "rows so far")
     given = msg.get("given") if isinstance(msg.get("given"), dict) else {}
+    none = {i["name"]: i["empty"] for i in f.get("inputs", []) if "empty" in i}
+    given = {k: none[k] if k in none and not str(v).strip() else v for k, v in given.items()}
     given = runfile._inputs(f, [f"{k}={v}" for k, v in given.items() if isinstance(v, str)])
     charts = [n for n in msg.get("charts") or [] if n in f["charts"]]
     who = _signs(file, f, lambda text: far("", text))
@@ -126,7 +141,7 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
     try:
         out = run.Run(file.parent, home, over.is_set, lambda text: far("", text), ways, _finder(agent, conductor, path), None if asked else SMALL).go(f, given, None if asked else charts)
     except runfile.Unknown:
-        why = f"mentat has never signed in to {who.now}. Run `mentat run {file.name}` in a terminal once, then it runs here too."
+        why = f"mentat has never signed in to {who.now}. If you trust that server, run `mentat run {file.name}` in a terminal once. Then it runs here too."
     except (duck.DataError, runfile.ReadError, OSError) as e:
         why = str(e)
     except analysis.Bad:  # nothing could start, as with a wrong input
@@ -138,17 +153,17 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
             _recorded(file, f, began, out, "It was stopped." if over.is_set() else why, given, waits)
     if out is None:
         return {"why": why}
+    sources = _sources(f, out)
     drawn, wrong = {}, {n: out.wrong[f"charts/{n}"] for n in charts if f"charts/{n}" in out.wrong}
     for n in charts:
         if n in out.charts and not over.is_set():
             try:
                 with chartpage.ONE:
-                    drawn[n] = _painted(f, n, out, home, over)
+                    drawn[n] = _painted(f, n, out, home, over, " and ".join(sources))
             except duck.DataError as e:
                 wrong[n] = str(e)
-    sources = _sources(f, out)
     used = [out.tables[t] for t in dict.fromkeys(f["charts"][n]["table"] for n in drawn)]
-    return {"charts": drawn, "wrong": wrong, "values": {i["name"]: _typed(i, out.values[i["name"]]) for i in f.get("inputs", [])}, "said": [f"{n}: {s}" for n, some in out.said.items() for s in some],
+    return {"charts": drawn, "wrong": wrong, "titles": out.titles, "values": {i["name"]: _typed(i, out.values[i["name"]]) for i in f.get("inputs", [])}, "said": [f"{n}: {s}" for n, some in out.said.items() for s in some],
             "from": " and ".join(sources), "rows": used[0].rows if len(used) == 1 else None, "read": min([t for t in sources.values() if t], default=time.time())}
 
 
@@ -169,7 +184,7 @@ def _database(name: str) -> str:
     return f"{which} on {'Snowflake' if kind == SNOWFLAKE else host}"
 
 
-def _painted(f: dict, n: str, out: run.Result, home: Path | None, over: threading.Event) -> dict:
+def _painted(f: dict, n: str, out: run.Result, home: Path | None, over: threading.Event, source: str) -> dict:
     """The numbers of one chart, as for a chart of an answer. What the page can't draw comes as the terminal's text."""
     what, table, found = out.what[n], out.tables[f["charts"][n]["table"]], out.charts[n]
     limits = [s for s in found.more if s.startswith(("Limits of ", "Spec limits of "))]
@@ -178,5 +193,5 @@ def _painted(f: dict, n: str, out: run.Result, home: Path | None, over: threadin
     said = (chartfilter._numbers if what.get("split") else lambda p, w, t, h, s, per: chartpage.numbers(p, w, h, s, per, table=t))(table.files[0], what, table, home, over.is_set, None)
     said["about"] = " ".join([said.get("about", ""), *limits]).strip()
     if said.get("inside"):
-        said["inside"]["file"] = " and ".join(_sources(f, out))
+        said["inside"]["file"] = source
     return json.loads(json.dumps(said, default=str))

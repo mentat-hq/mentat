@@ -9,10 +9,11 @@ import { ask, hear, post } from "./host";
 export interface Input { name: string; ask: string; type: string; value: string; choices: readonly string[] }
 export interface Page { title: string; rows: readonly (readonly string[])[] }
 /** open: questions without an answer, so it can't run. missing: a data file that isn't there. stamp: another one means that a file changed. */
-export interface Holds { name: string; meaning: string; pages: readonly Page[]; charts: Readonly<Record<string, string>>; left_out: readonly string[]; open: readonly string[]; missing: string; inputs: readonly Input[]; stamp: string }
+export interface Holds { name: string; pages: readonly Page[]; charts: Readonly<Record<string, string>>; left_out: readonly string[]; open: readonly string[]; missing: string; inputs: readonly Input[]; stamp: string }
 /** text: a kind that only the terminal draws. */
 export type Drawn = Its & { text?: string };
-interface Ran { charts: Readonly<Record<string, Drawn>>; wrong: Readonly<Record<string, string>>; values: Readonly<Record<string, string>>; said: readonly string[]; from: string; rows: number | null; read: number }
+/** titles: of the charts, with the inputs filled in. */
+interface Ran { charts: Readonly<Record<string, Drawn>>; wrong: Readonly<Record<string, string>>; titles: Readonly<Record<string, string>>; values: Readonly<Record<string, string>>; said: readonly string[]; from: string; rows: number | null; read: number }
 /** far: how far the run is. since: when it began. late: it takes long enough to show. asked: the person pressed Run. waits: its data is only read on Run. */
 export interface State { holds?: Holds; typed: Readonly<Record<string, string>>; ran?: Ran; busy: boolean; asked: boolean; late: boolean; since: number; far: { big: string; line: string }; waits: boolean; why: string; first: string }
 export interface Analysis { path: string; now: () => State; set: (part: Partial<State>) => void; turn: number }
@@ -47,7 +48,7 @@ export async function openIt(tab: string, a: Analysis, fails: (why: string) => v
   // what the person typed stays, where the file still asks for it
   const typed = Object.fromEntries(inputs.map((i) => { const old = was.holds?.inputs.find((x) => x.name === i.name), had = was.typed[i.name]; return [i.name, old && old.type === i.type && had !== undefined && had !== old.value ? had : i.value]; }));
   setNames((m) => new Map([...m, [tab, name]]));
-  a.set({ holds: { name, meaning: got.meaning ?? "", pages: got.pages, charts: got.charts ?? {}, left_out: got.left_out ?? [], open: got.open ?? [], missing: got.missing ?? "", inputs, stamp: got.stamp ?? "" }, typed, ran: undefined, waits: false, why: "" });
+  a.set({ holds: { name, pages: got.pages, charts: got.charts ?? {}, left_out: got.left_out ?? [], open: got.open ?? [], missing: got.missing ?? "", inputs, stamp: got.stamp ?? "" }, typed, ran: undefined, waits: false, why: "" });
 }
 
 /** Only the last one about a run stays. */
@@ -79,7 +80,7 @@ export async function run(a: Analysis, charts: readonly string[], asked: boolean
   }
   const drawn = got.charts, wrong = { ...Object.fromEntries((asked ? [] : charts).filter((n) => !(n in drawn)).map((n) => [n, "This chart wasn't drawn."])), ...got.wrong };  // else it would be asked for without end
   const values = got.values ?? {}, same = !asked && now.ran && Object.entries(values).every(([k, v]) => now.ran?.values[k] === v) ? now.ran : undefined;  // another page of the same run
-  a.set({ ...over, waits: false, ran: { charts: { ...same?.charts, ...drawn }, wrong: { ...same?.wrong, ...wrong }, values, said: got.said ?? [], from: got.from ?? "", rows: same && same.rows !== got.rows ? null : got.rows ?? null, read: got.read ?? 0 },
+  a.set({ ...over, waits: false, ran: { charts: { ...same?.charts, ...drawn }, wrong: { ...same?.wrong, ...wrong }, titles: { ...same?.titles, ...got.titles }, values, said: got.said ?? [], from: got.from ?? "", rows: same && same.rows !== got.rows ? null : got.rows ?? null, read: got.read ?? 0 },
     typed: Object.fromEntries(Object.entries(now.typed).map(([k, v]) => [k, v === typed[k] ? values[k] ?? v : v])) });  // as mentat read them
 }
 /** The charts that were there stay. */
