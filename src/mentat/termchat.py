@@ -386,8 +386,6 @@ class Chat:
             self.handed = False
             self.local = False      # sent at the very end of a run, it began the next one
             self._do("thinking")
-        elif kind == "check_diagnostics":       # only an editor has them
-            self.send(type="diagnostics", id=ev.get("id"), errors=[])
         elif kind in CARDS:
             self._ask(Ask(ev, self.screen.color))
         elif kind == "skipped":                 # Hands-off waited long enough

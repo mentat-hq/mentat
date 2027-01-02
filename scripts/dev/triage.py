@@ -21,7 +21,7 @@ Pick one value for each:
 Type: Bug (something is broken or wrong), Feature (new capability or UX), Task (chore, docs, cleanup, benchmark, maintenance).
 Priority: P1 (do first: breaks the main flow, data loss, blocks other work, or the person asked for it soon), P2 (soon: real annoyance or planned feature), P3 (whenever: polish, ideas, research).
 Effort: S (under an hour, one small change), M (half a day, a few files plus tests), L (multi-day or needs design).
-Agent: claude (any code change, small fixes included: UI, extension, agent, scripts), agy (research, benchmarks, GPU runs, docs, long investigations).
+Agent: claude (any code change, small fixes included: UI, agent, scripts), agy (research, benchmarks, GPU runs, docs, long investigations).
 For Effort L also give `split`: the ordered steps to break it into, in one line. Answer with JSON only."""
 SCHEMA = {"type": "object", "required": ["Type", "Priority", "Effort", "Agent", "why", "split"], "properties": {
     "Type": {"enum": ["Bug", "Feature", "Task"]}, "Priority": {"enum": ["P1", "P2", "P3"]},

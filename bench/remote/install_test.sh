@@ -4,7 +4,7 @@
 # Makes a user with an empty home and pipes install.sh into sh as the README does, with WHEEL in place of the release
 # (a local server stands in for GitHub), then runs doctor and the demo test. Writes OUTDIR/<step>.log and
 # OUTDIR/summary.md. Exit code 0 = every step passed.
-# It adds a user with passwordless sudo and installs VS Code: never run it on a computer someone uses.
+# It adds a user with passwordless sudo: never run it on a computer someone uses.
 set -uo pipefail
 wheel=$(realpath "$1"); mkdir -p "$2"; out=$(realpath "$2"); user=mentat-fresh; bad=0
 if id "$user" >/dev/null 2>&1; then echo "user $user already exists: this machine is not fresh" >&2; exit 2; fi

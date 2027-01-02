@@ -25,7 +25,6 @@ def chat(tmp_path):
     inp, feed = _pipe()
     out, go, workers, front = io.StringIO(), threading.Semaphore(0), [], [_dispatch]
     main = agent.Agent(tmp_path, "m", agent.JsonUI(inp=inp, out=out, auto_edit=True))
-    main.ui.check_diagnostics = lambda path: []   # no editor answers here
 
     def factory(root, model, **kw):
         w = agent.Agent(root, model, kw["ui"], plan=kw["plan"])

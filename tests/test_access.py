@@ -580,7 +580,6 @@ def test_the_check_of_a_caddyfile_runs_in_the_sandbox(tmp_path, monkeypatch):
     caddy.chmod(0o755), monkeypatch.setenv("PATH", f"{caddy.parent}:{os.environ['PATH']}")
     ws = Workspace(proj, ui := JsonUI(auto_edit=True))
     ws.access = ui.access = access.Access(proj)
-    monkeypatch.setattr(ui, "check_diagnostics", lambda *a: [])
     out = ws.write_file("Caddyfile", "respnd")
     assert "Error: Caddyfile:1: respnd" in ws.write_file("Caddyfile", "Error: Caddyfile:1: respnd")
     assert ws.write_file("Caddyfile", "Error: more/site:3: made-up word").endswith("error: in more/site:3, which it imports")

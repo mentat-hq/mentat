@@ -1,7 +1,7 @@
 name: WSL setup
 
-# The whole `mentat setup` on a Windows machine without WSL or VS Code: Ubuntu, the Linux user, VS Code, llama.cpp, the
-# smallest model and the extension, then `mentat doctor` on both sides. Not a required check: the servers it downloads
+# The whole `mentat setup` on a Windows machine without WSL: Ubuntu, the Linux user, llama.cpp and the
+# smallest model, then `mentat doctor` on both sides. Not a required check: the servers it downloads
 # from can be down. Only when setup's code changes, or by hand:
 # about 4 minutes. scripts/pr_watch.py counts it like any failed check. install.ps1 has its own check (windows.yml).
 on:
