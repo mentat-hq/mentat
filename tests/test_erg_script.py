@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from mentat import approvals, cli
-from mentat.erg import analysis, data, duck, fetched, record, run, script
+from mentat.erg import analysis, change, data, duck, fetched, record, run, script
 from mentat.erg.readonly import ReadError
 
 pytestmark = pytest.mark.skipif(not approvals._read_only_works(), reason="needs bubblewrap")
@@ -61,6 +61,42 @@ def place(tmp_path, duckdb, monkeypatch):
 def numbers(out, table):
     t = out.tables[table]
     return [r["nm"] for r in duck.query(f"SELECT nm FROM {t.rows_sql} ORDER BY nm", t.files)[0]]
+
+
+def test_a_script_gets_other_tables_of_the_file_as_mentat_read_them(place):
+    """Such as a query's rows: the script has no network and no sign-in."""
+    f = analysed("double.csv")
+    f["tables"]["few"] = {"from": {"file": "lots.csv"}, "expect": {"lot": {"kind": "category"}, "thick": {"kind": "number", "column": "nm"}}, "steps": [{"id": "one", "step": "keep", "where": [["thick", ">", 10]]}]}
+    f["mentat"], f["tables"]["double"]["from"] = 10, {"script": "rms.py", "writes": "double.csv", "tables": ["few"]}
+    code = "import os\nopen('double.csv', 'w').write('lot,nm\\n' + ' '.join(sorted(n for n in os.listdir('.') if n[0] != '.')) + f',{os.path.getsize(\"few.parquet\")}\\n')"
+    asked = []
+    out = place(code, f, asked.append)
+    assert not out.wrong and len(numbers(out, "double")) == 1 and asked[0].tables == ("few",) and analysis.format_of(f) == 10
+    assert asked[0].key != script.Script("rms.py", code.encode(), ()).key and asked[0].key != script.Script("rms.py", code.encode(), ("few",)).key
+    place(f=f)
+    assert len(place.ran) == 1
+    (place.here / "lots.csv").write_text("lot,nm\nL1,10\nL2,20\nL3,30\n")  # another table, so the script runs again
+    assert not place(f=f).wrong and len(place.ran) == 2
+    (place.here / "lots.csv").unlink()
+    assert "no file lots.csv" in place(f=f).wrong["tables/double"] and len(place.ran) == 2
+
+
+@pytest.mark.parametrize("source, says", [({"tables": ["fewer"]}, "no table fewer"), ({"tables": ["double"]}, "wait for each other"), ({"tables": ["few"], "reads": ["few.parquet"]}, "few.parquet is there twice"), ({"tables": ["../few"]}, "small letters")])
+def test_a_table_for_a_script_is_one_of_the_file(source, says):
+    f = analysed("double.csv") | {"mentat": 10}
+    f["tables"]["few"] = {"from": {"file": "lots.csv"}, "expect": {"lot": {"kind": "category"}}}
+    f["tables"]["double"]["from"] = {"script": "rms.py", "writes": "double.csv"} | source
+    with pytest.raises(analysis.Bad, match=says):
+        analysis.check(f)
+
+
+def test_a_table_for_a_script_keeps_its_name():
+    """The script opens few.parquet, which a new name would take away."""
+    f = analysed("double.csv") | {"mentat": 10}
+    f["tables"]["few"] = {"from": {"file": "lots.csv"}, "expect": {"lot": {"kind": "category"}}}
+    f["tables"]["double"]["from"]["tables"] = ["few"]
+    with pytest.raises(analysis.Bad, match="no table few"):
+        change.change(f, [{"do": "rename", "at": "tables/few", "to": "some"}])
 
 
 def test_both_tables_come_from_one_run_which_stays_until_something_changes(place):

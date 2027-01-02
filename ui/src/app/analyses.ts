@@ -16,10 +16,12 @@ export type Drawn = Its & { text?: string };
 interface Ran { charts: Readonly<Record<string, Drawn>>; wrong: Readonly<Record<string, string>>; titles: Readonly<Record<string, string>>; values: Readonly<Record<string, string>>; said: readonly string[]; from: string; rows: number | null; read: number }
 /** What goes to a database once the person says yes. mark: of this query. holds: the database's own name. signs: nobody is signed in there yet, or not any more. commands: those of mentat use the sign-in too. */
 export interface Sign { database: string; mark: string; server: string; holds: string; file: string; sql: readonly { name: string; lines: readonly string[] }[]; commands: boolean; signs: boolean; user: string; key_file: string; why: string }
+/** A script that the person never said yes to. code: as it would run, a notebook by its cells. mark: of this text. */
+export interface Script { name: string; reads: readonly string[]; mark: string; code: Sign["sql"] }
 /** mark: of the form that was clicked. way: to sign in, person (in the browser) or key. */
 export interface Yes { database: string; mark: string; way?: "person" | "key"; user?: string; key_file?: string }
-/** far: how far the run is. since: when it began. late: it takes long enough to show. asked: the person pressed Run. waits: its data is only read on Run. sign: it needs a yes first (SignIn.tsx). yes: those given so far, for a file that reads several databases. */
-export interface State { holds?: Holds; typed: Readonly<Record<string, string>>; ran?: Ran; busy: boolean; asked: boolean; late: boolean; since: number; far: { big: string; line: string }; waits: boolean; why: string; first: string; sign?: Sign | undefined; yes?: readonly Yes[] }
+/** far: how far the run is. since: when it began. late: it takes long enough to show. asked: the person pressed Run. waits: its data is only read on Run. sign, script: it needs a yes first (SignIn.tsx). yes: those given so far, for a file that reads several databases. */
+export interface State { holds?: Holds; typed: Readonly<Record<string, string>>; ran?: Ran; busy: boolean; asked: boolean; late: boolean; since: number; far: { big: string; line: string }; waits: boolean; why: string; first: string; sign?: Sign | undefined; script?: Script | undefined; yes?: readonly Yes[] }
 export interface Analysis { path: string; now: () => State; set: (part: Partial<State>) => void; turn: number }
 
 const all = new Map<string, Analysis>();  // by the path of its tab
@@ -52,7 +54,7 @@ export async function openIt(tab: string, a: Analysis, fails: (why: string) => v
   // what the person typed stays, where the file still asks for it
   const typed = Object.fromEntries(inputs.map((i) => { const old = was.holds?.inputs.find((x) => x.name === i.name), had = was.typed[i.name]; return [i.name, old && old.type === i.type && had !== undefined && had !== old.value ? had : i.value]; }));
   setNames((m) => new Map([...m, [tab, name]]));
-  a.set({ holds: { name, pages: got.pages, charts: got.charts ?? {}, left_out: got.left_out ?? [], open: got.open ?? [], missing: got.missing ?? "", inputs, stamp: got.stamp ?? "" }, typed, ran: undefined, sign: undefined, waits: false, why: "" });
+  a.set({ holds: { name, pages: got.pages, charts: got.charts ?? {}, left_out: got.left_out ?? [], open: got.open ?? [], missing: got.missing ?? "", inputs, stamp: got.stamp ?? "" }, typed, ran: undefined, waits: Boolean(was.sign || was.script), why: "" });  // a question from Run stays: mentat asks anew if its text isn't the one that runs
 }
 
 /** Only the last one about a run stays. */
@@ -71,13 +73,13 @@ export async function run(a: Analysis, charts: readonly string[], asked: boolean
   const mine = ++a.turn, typed = from.typed;
   const given_ = yes ? [...(from.yes ?? []).filter((y) => y.database !== yes.database), yes] : [];
   say("");
-  a.set({ busy: true, sign: asked ? undefined : from.sign, asked, late: false, since: Date.now(), far: { big: "", line: "" }, why: "" });
+  a.set({ busy: true, sign: asked ? undefined : from.sign, script: asked ? undefined : from.script, asked, late: false, since: Date.now(), far: { big: "", line: "" }, why: "" });
   setTimeout(() => { if (mine === a.turn && untrack(a.now).busy) a.set({ late: true }); }, 300);  // a quick one changes nothing but the charts
-  const got = await ask<Partial<Ran> & { waits?: boolean; stopped?: boolean; sign?: Sign }>({ type: "analysis_run", path: a.path, given: given(from), charts: asked ? Object.keys(holds.charts) : charts, asked, ...(yes ? { sign: given_ } : {}) });
+  const got = await ask<Partial<Ran> & { waits?: boolean; stopped?: boolean; sign?: Sign; script?: Script }>({ type: "analysis_run", path: a.path, given: given(from), charts: asked ? Object.keys(holds.charts) : charts, asked, ...(yes ? { sign: given_ } : {}) });
   if (mine !== a.turn) return;
   const over = { busy: false, late: false }, now = untrack(a.now);
   if (got.stopped || got.waits) { a.set({ ...over, waits: true }); return; }
-  if (got.sign) { a.set({ ...over, waits: true, sign: got.sign, yes: given_ }); return; }
+  if (got.sign || got.script) { a.set({ ...over, waits: true, sign: got.sign, script: got.script, yes: given_ }); return; }
   if (got.why || !got.charts) {
     const why = got.why ?? "This analysis couldn't run.";
     if (now.ran) say(why);

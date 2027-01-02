@@ -1,6 +1,7 @@
 """A table of a mentat file that a Python script beside it makes: `"from": {"script": "rms.py", "reads": ["lots.csv"], "writes": "rms.csv"}`.
+`"tables": ["runs"]` gives it other tables of the same file, also from a database, which mentat reads itself: they lie beside the script as runs.parquet.
 
-Anybody can have written that script, so it runs only in a sandbox of its own, and only after the person said yes to this very text with these `reads`. It sees those files, a fixed
+Anybody can have written that script, so it runs only in a sandbox of its own, and only after the person said yes to this very text with these `reads` and `tables`. It sees those files, a fixed
 set of packages (scripts.lock) and the system's programs. It has no network, and what it writes goes into a folder that is thrown away: mentat takes the files in `writes` out of it.
 They are kept like the rows of a database, so the script runs again only when it, what it reads or the packages changed, or when the person asks for it."""
 from __future__ import annotations
@@ -61,24 +62,30 @@ except Exception as e:
 """
 
 
+def _lines(text: str) -> str:
+    """With the ends of lines that everybody sees as such: for Python a lone carriage return is one too."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 @dataclass(frozen=True)
 class Script:
     """What the person says yes to."""
     name: str
     code: bytes
     reads: tuple[str, ...]
+    tables: tuple[str, ...] = ()
 
     @property
     def key(self) -> str:
-        return hashlib.sha256(json.dumps([hashlib.sha256(self.code).hexdigest(), sorted(self.reads)]).encode()).hexdigest()
+        return hashlib.sha256(json.dumps([hashlib.sha256(self.code).hexdigest(), sorted(self.reads), *([sorted(self.tables)] if self.tables else [])]).encode()).hexdigest()
 
     def cells(self) -> list[tuple[str, str]]:
         """Its text, or for a notebook each cell of code, without the lines that only a notebook understands."""
         if not self.name.endswith(".ipynb"):
-            return [(self.name, self.code.decode("utf-8-sig"))]
+            return [(self.name, _lines(self.code.decode("utf-8-sig")))]
         out = []
         for n, cell in enumerate(json.loads(self.code)["cells"], 1):
-            code = "".join(cell["source"])
+            code = _lines("".join(cell["source"]))
             if cell["cell_type"] == "code" and (not code.startswith("%%") or code.startswith(("%%time", "%%capture"))):
                 out.append((f"cell {n}", "\n".join("" if line.startswith(("%", "!")) else line for line in code.split("\n"))))
         return out
@@ -101,23 +108,21 @@ def allow(s: Script, save: Callable[[Path, dict], None]) -> None:
         every = json.loads(_yes().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         every = {}
+    _yes().parent.mkdir(parents=True, exist_ok=True)
     save(_yes(), (every if isinstance(every, dict) else {}) | {s.key: s.name})
 
 
 # ---- a run ----
 def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Table]]:
     """For run.SOURCES. Tables of one script with the same `reads` come from one run of it, so that they always fit together."""
-    name, reads = said["script"], sorted(said.get("reads", []))
+    name, reads, given = said["script"], sorted(said.get("reads", [])), sorted(said.get("tables", []))
     try:
-        code = _found(run, name).read_bytes()
-        if len(code) > LONGEST:
-            raise ReadError(f"{name} is too large for a script.")
-        script, before = Script(name, code, tuple(reads)), _states(run, reads)
-    except (OSError, ReadError) as e:
-        raise Bad(at, str(e) if isinstance(e, ReadError) else f"{name} can't be read: {e.strerror}.") from None
-    run.hashes[name] = hashlib.sha256(code).hexdigest()
-    group = json.dumps([FORMAT, name, script.key, PACKAGES.folder().name, before])
-    version = {t["from"]["writes"]: f"{group}\n{t['from']['writes']}" for t in plan.f["tables"].values() if t["from"].get("script") == name and sorted(t["from"].get("reads", [])) == reads}
+        script, before = _read(run, said), _states(run, reads)
+    except ReadError as e:
+        raise Bad(at, str(e)) from None
+    run.hashes[name] = hashlib.sha256(script.code).hexdigest()
+    group = json.dumps([FORMAT, name, script.key, PACKAGES.folder().name, before, *([run.ready[n][0] for n in given])])
+    version = {t["from"]["writes"]: f"{group}\n{t['from']['writes']}" for t in plan.f["tables"].values() if t["from"].get("script") == name and sorted(t["from"].get("reads", [])) == reads and sorted(t["from"].get("tables", [])) == given}
     mine, came = said["writes"], run.scripts.setdefault(group, {})
 
     def kept(file: str, make: Callable | None = None) -> data.Table:
@@ -144,6 +149,35 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
     if isinstance(got, str):
         raise Bad(at, got)
     return [version[mine], got.read], lambda: got
+
+
+def _read(run, said: dict) -> Script:
+    name = said["script"]
+    try:
+        code = _found(run, name).read_bytes()
+    except OSError as e:
+        raise ReadError(f"{name} can't be read: {e.strerror}.") from None
+    if len(code) > LONGEST:
+        raise ReadError(f"{name} is too large for a script.")
+    s = Script(name, code, *(tuple(sorted(said.get(k, []))) for k in ("reads", "tables")))
+    try:
+        s.cells()
+    except (ValueError, KeyError, TypeError):
+        raise ReadError(f"{name} is no {'notebook' if name.endswith('.ipynb') else 'text'} that mentat can read.") from None
+    return s
+
+
+def unasked(run, f: dict) -> Script | None:
+    """The first script of the file that has no yes yet. One that can't be read says so in the run."""
+    for t in f["tables"].values():
+        if t["from"].get("script"):
+            try:
+                s = _read(run, t["from"])
+            except ReadError:
+                continue
+            if not allowed(s):
+                return s
+    return None
 
 
 def _found(run, name: str) -> Path:
@@ -204,6 +238,7 @@ def _argv(run, s: Script, top: Path) -> list[str]:
         if hidden is None:
             raise ReadError(f"{name} is too big to look through for passwords, so {s.name} can't have it.")
         binds += ["--ro-bind", str(path), f"/work/{name}", *(w for p in hidden for w in ("--ro-bind", "/dev/null", str(Path("/work", name, p.relative_to(path)))))]
+    binds += [w for n in s.tables for w in ("--ro-bind", str(run.ready[n][1].resolve()), f"/work/{n}.parquet")]
     memory = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") * 3 // 4
     command = shlex.join([str(python), "-P", "-s", "-S", "/in/runner.py", str(memory), str(MOST), s.name])
     return approvals._read_only_argv(f"HOME=/work/.home TMPDIR=/work/.home MPLBACKEND=Agg PYTHONPATH=/packages PYTHONHASHSEED=0 exec {command}", [], Path("/work"), binds)
@@ -215,11 +250,7 @@ def _run(run, s: Script, top: Path) -> None:
     for name in ("in", "work", "work/.home"):
         (top / name).mkdir()
     (top / "in/runner.py").write_text(_RUNNER, encoding="utf-8")
-    try:
-        cells = s.cells()
-    except (ValueError, KeyError, TypeError):
-        raise ReadError(f"{s.name} is no {'notebook' if s.name.endswith('.ipynb') else 'text'} that mentat can read.") from None
-    (top / "in/code.json").write_text(json.dumps(cells), encoding="utf-8")
+    (top / "in/code.json").write_text(json.dumps(s.cells()), encoding="utf-8")
     argv, why, over, far, ends = _argv(run, s, top), "", False, Progress(run.ways.progress, f"{s.name} is running"), time.monotonic() + data.TIMEOUT
     far.came(0, None)
     with open(top / "said", "w+b") as said:
@@ -243,7 +274,7 @@ def _run(run, s: Script, top: Path) -> None:
         said.seek(max(0, said.seek(0, 2) - 4000))
         last = clean((said.read().decode(errors="replace").strip().splitlines() or [""])[-1])[:400]
     if why or ran.returncode:
-        more = f" mentat runs scripts with {NAMED}." if "ModuleNotFoundError" in last else ' A script sees only the files that stand under "reads".' if "FileNotFoundError" in last else ""
+        more = f" mentat runs scripts with {NAMED}." if "ModuleNotFoundError" in last else ' A script sees only the files that stand under "reads", and tables under "tables".' if "FileNotFoundError" in last else ""
         raise ReadError(f"{s.name} stopped. {why or last and f'It says: {last}' or 'It ended without a word, as when the memory is used up'}".rstrip(".") + "." + more)
 
 
