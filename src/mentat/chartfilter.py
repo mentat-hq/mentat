@@ -84,7 +84,7 @@ def _drawn(said: dict) -> dict:
     elif s := said.get("scatter"):
         got = {"marks": s["marks"], "across": s["across"], "names": s["names"] + ["more"] * s["left_out"]} | ({"ends": s["ends"]} if s["along"] == "time" else {})
     elif h := said.get("histogram"):
-        got = {"bins": [h["start"], h["width"], len(h["groups"][0]["counts"]), h["marks"]]} if h["groups"] else {}
+        got = {"bins": [h["start"], h["width"], len(h["groups"][0]["counts"]), h["marks"], h["wanted"], h["step"]]} if h["groups"] else {}
     elif h := said.get("heat"):
         got = {"across": h["across"], "down": h["down"], "step": h["per"]}
     return got | ({"lines": True} if line and not said.get("compare") else {}) | ({"ends": line["ends"]} if line and line["along"] != "words" else {})

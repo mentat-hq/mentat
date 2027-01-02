@@ -93,7 +93,7 @@ def numbers(path: Path, what: dict, table: data.Table, home: Path | None = None,
     held = chartfilter._axes(path, d | {"where": where}, replace(table, tall=None) if own else table, home, stopped, per, every=True)
     if own:  # only the axis and the groups that they have in common
         held = {k: v for k, v in held.items() if k not in ("marks", "bins", *(("across", "step") if d.get("x") == table.tall.value[0] else ()))}
-    held |= {"dots": max(SINGLE, dots.MOST // len(pieces))} | ({"every": known["groups"]} if known["groups"] else {})
+    held |= {"dots": max(SINGLE, dots.MOST // len(pieces)), "parts": 1 if own else len(pieces)} | ({"every": known["groups"]} if known["groups"] else {})
     if d["chart"] == "scatter" and table.columns[d["x"]].kind == "number":  # one answer for all of them, so that they show the same fit
         x, y = duck.name(d["x"]), duck.name(d["y"])
         ends = ask(f"SELECT min({x}) x0, max({x}) x1, min({y}) y0, max({y}) y1 FROM {table.rows_sql} WHERE {spec.rows(where, table.columns)} AND {x} IS NOT NULL AND {y} IS NOT NULL")[0]
