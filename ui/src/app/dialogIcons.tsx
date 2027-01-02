@@ -27,6 +27,7 @@ const P: Record<string, string> = {
   redo: `<path d="${REDO}"/>`,
   undo: `<path d="${UNDO}"/>`,
   spark: `<path d="${BURST}"/>`,
+  gilb: '<path d="M1.8 13.5h12.4M5 13.5V6a3 3 0 0 1 6 0v7.5M5 8.2h6M5 10.8h6"/><path d="M7.2 5.4h1.6"/>',
   rocket: `<path d="${ROCKET[0]}"/><path d="${ROCKET[1]}"/><circle cx="10.2" cy="5.8" r=".8" fill="currentColor" stroke="none"/>`,
   tick: '<path d="M4.4 8.3 6.9 10.8 11.6 5.4"/>',
   pin: PIN,

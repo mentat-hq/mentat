@@ -489,6 +489,49 @@
   }
   .lightbox.open { display: flex; }
   .lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,0.5); }
+  /* Gilb (Gilb.tsx) stands on the top edge of what comes after it, here the message box: no height of its own, so it moves nothing.
+     One strip of frames for each mood, one shown; --n frames slide by in steps. */
+  .gilb { position: relative; height: 0; pointer-events: none; }
+  .gilb > i { display: none; position: absolute; bottom: 0; right: var(--seat, 108px); width: 16px; height: 20px; overflow: hidden; contain: strict; pointer-events: auto; cursor: pointer; }
+  .gilb.fits > i, .gilb b { display: block; }
+  .gilb svg { display: none; }
+  .gilb[data-mood="rest"] .gilb-rest, .gilb[data-mood="work"] .gilb-work, .gilb[data-mood="needs"] .gilb-needs,
+  .gilb[data-mood="done"] .gilb-done, .gilb[data-mood="failed"] .gilb-failed { display: block; }
+  .gilb-work { --n: 16; animation: gilb-go 3.2s steps(16) infinite; }
+  .gilb-needs { --n: 4; animation: gilb-once 0.5s steps(4, jump-none) both; }
+  .gilb-done { --n: 8; animation: gilb-once 1.6s steps(8, jump-none) both; }
+  .gilb-failed { --n: 5; animation: gilb-once 0.8s steps(5, jump-none) both; }
+  .gilb[data-dive="down"] b { animation: gilb-down 0.3s steps(10) both; }
+  .gilb[data-dive="go"] b { transform: translateY(20px); }
+  .gilb[data-dive="up"] b { animation: gilb-up 0.3s steps(10) both; }
+  /* The way of a dive: sand raised along the edge, behind the heap that Gilb pushes up. */
+  .gilb u { display: none; position: absolute; bottom: 0; right: var(--from); width: var(--way); height: 4px; }
+  .gilb.fits:is([data-dive="go"], [data-dive="up"], [data-path]) u { display: block; }
+  .gilb u::before { content: ""; position: absolute; inset: 2px 0 0; background: linear-gradient(var(--m-gilb-sand) 0 0) 0 100% / 100% 1px no-repeat, linear-gradient(90deg, var(--m-gilb-sand) 5px, transparent 0) 2px 0 / 9px 1px repeat-x; }
+  .gilb u::after { content: ""; position: absolute; bottom: 0; right: -5px; width: 9px; height: 4px; opacity: 0; --c: linear-gradient(var(--m-gilb-ring) 0 0); background: var(--c) 50% 100% / 9px 2px no-repeat, var(--c) 50% 100% / 7px 3px no-repeat, var(--c) 50% 100% / 3px 4px no-repeat; }
+  .gilb[data-to="right"] u::after { right: auto; left: -5px; }
+  .gilb[data-dive="go"] u::before { animation: gilb-way var(--go) var(--bits) both; }
+  .gilb[data-dive="go"] u::after { opacity: 1; animation: gilb-heap var(--go) var(--bits) both; }
+  .gilb[data-to="left"] u { --cut: 100%; --cut-r: 0; --end: calc(-1 * var(--way)); }
+  .gilb[data-to="right"] u { --cut: 0; --cut-r: 100%; --end: var(--way); }
+  .gilb[data-path] u { animation: gilb-fade 1.6s ease-in both; }
+  @keyframes gilb-way { from { clip-path: inset(0 var(--cut-r) 0 var(--cut)); } to { clip-path: inset(0); } }
+  @keyframes gilb-heap { to { transform: translateX(var(--end)); } }
+  @keyframes gilb-fade { to { opacity: 0; } }
+  @keyframes gilb-down { to { transform: translateY(20px); } }
+  @keyframes gilb-up { from { transform: translateY(20px); } }
+  @keyframes gilb-go { to { transform: translateX(calc(var(--n) * -16px)); } }
+  @keyframes gilb-once { to { transform: translateX(calc((var(--n) - 1) * -16px)); } }
+  /* Reduced motion: one still frame, the second of the chewing (mouth open) or the last. */
+  @media (prefers-reduced-motion: reduce) {
+    .gilb :is(b, u, svg), .gilb u::before, .gilb u::after { animation: none !important; }
+    .gilb svg { transform: translateX(calc((var(--n, 1) - 1) * -16px)); }
+    .gilb .gilb-work { transform: translateX(-16px); }
+  }
+  .gk-l { fill: var(--m-gilb-lit); } .gk-b { fill: var(--m-gilb); } .gk-d { fill: var(--m-gilb-side); } .gk-r { fill: var(--m-gilb-ring); }
+  .gk-m { fill: var(--m-gilb-mouth); } .gk-s { fill: var(--m-gilb-sand); } .gk-x { fill: var(--m-danger); } .gk-n { fill: var(--m-gilb-needs); }
+  /* Beside Gilb the small logo stands still, except while a model loads. */
+  .gilb-on #liveStatus .work-icon.active:not([data-play]) { animation: none; }
   .composer-card {
     border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; overflow: hidden;
     background: var(--vscode-editor-background); display: flex; flex-direction: column;

@@ -4340,6 +4340,7 @@
     live: { action: "Thinking", label: "", detail: false, time: "", needs: false, play: "" },
     curAction: "Thinking",
     stall: "",
+    gilb: false,
     queuedTasks: [],
     queuePaused: false,
     shownDiff: "",
@@ -4544,6 +4545,7 @@
   }
   var EVENT_KEY = "_$$";
   var $$EVENT_OWNER = "_$SOLID_EVENT_OWNER";
+  var $$EVENT_TUPLE = /* @__PURE__ */ Symbol();
   var hasOwn2 = Object.prototype.hasOwnProperty;
   var INNER_OWNED = {};
   var delegatedEvents = /* @__PURE__ */ new Set();
@@ -4713,6 +4715,27 @@
       node.classList.add(key);
     }
     node._$classes = value;
+  }
+  function addEvent(node, name2, handler, delegate) {
+    if (delegate) {
+      const key = EVENT_KEY + name2;
+      let data2;
+      if (Array.isArray(handler)) {
+        data2 = handler[1];
+        node[key] = handler[0];
+      } else node[key] = handler;
+      node[`${key}Data`] = data2;
+      return;
+    }
+    if (Array.isArray(handler)) {
+      const handlerFn = handler[0];
+      const listener = (e) => handlerFn.call(node, handler[1], e);
+      listener[$$EVENT_TUPLE] = handler;
+      node.addEventListener(name2, listener);
+      return listener;
+    }
+    node.addEventListener(name2, handler, typeof handler !== "function" && handler);
+    return handler;
   }
   function style(node, value, prev) {
     if (isHydrating(node)) return;
@@ -5480,8 +5503,8 @@
     }
     function step(by) {
       const ts = turns2(), here2 = ts[active];
-      const over = pinned === null && here2 !== void 0 && here2.getBoundingClientRect().bottom < log2.getBoundingClientRect().top;
-      const to = by < 0 && over ? active : Math.max(0, Math.min(ts.length - 1, active + by));
+      const over2 = pinned === null && here2 !== void 0 && here2.getBoundingClientRect().bottom < log2.getBoundingClientRect().top;
+      const to = by < 0 && over2 ? active : Math.max(0, Math.min(ts.length - 1, active + by));
       if (!ts[to]) return;
       pinned = active = to;
       ts[to].scrollIntoView({ behavior: "smooth", block: "start" });
@@ -7322,8 +7345,9 @@
   }
   var turns = { last: 0 };
   function workTurn(rest2) {
-    const due = turnDue(turns, v.runStart, !rest2 && !play);
-    if (rest2 && play === "work") setPlay("");
+    const still = rest2 || s.gilb && !(s.splitJob && innerWidth < 600);
+    const due = turnDue(turns, v.runStart, !still && !play);
+    if (still && play === "work") setPlay("");
     if (!due) return;
     setPlay("work");
     playTimer = window.setTimeout(() => setPlay(""), WORK_TURN);
@@ -15885,12 +15909,12 @@
     const stem = part4("mn-stem", name2.slice(0, cut2));
     badge.replaceChildren(stem, part4("mn-tag", name2.slice(cut2)));
     const text2 = document.createRange();
-    const over = () => {
+    const over2 = () => {
       text2.selectNodeContents(stem);
       return text2.getBoundingClientRect().width > stem.getBoundingClientRect().width + 0.05;
     };
-    if (over()) stem.textContent = name2.slice(name2.lastIndexOf("/", cut2) + 1, cut2);
-    for (let t = stem.textContent; t.length > 1 && over(); ) {
+    if (over2()) stem.textContent = name2.slice(name2.lastIndexOf("/", cut2) + 1, cut2);
+    for (let t = stem.textContent; t.length > 1 && over2(); ) {
       t = t.slice(0, -1);
       stem.textContent = t + "…";
     }
@@ -17417,6 +17441,371 @@
     };
   }
 
+  // src/panel/views/Gilb.tsx
+  var _tmpl$131 = /* @__PURE__ */ template(`<svg height=20 shape-rendering=crispEdges>`);
+  var _tmpl$237 = /* @__PURE__ */ template(`<svg><path></svg>`, 2);
+  var _tmpl$327 = /* @__PURE__ */ template(`<u>`);
+  var _tmpl$426 = /* @__PURE__ */ template(`<i><b>`);
+  var W2 = 16;
+  var H3 = 20;
+  var LEFT3 = 5;
+  var INK = [
+    "l",
+    "b",
+    "d",
+    "r",
+    "m",
+    "s",
+    "x",
+    "n"
+  ];
+  var MOUTH = {
+    open: [
+      "",
+      ".mmmm.",
+      ".mmmm.",
+      "..mm.."
+    ],
+    half: [
+      "",
+      "",
+      ".mmmm."
+    ],
+    shut: [
+      "",
+      "",
+      "..mm.."
+    ],
+    flat: [
+      "",
+      "",
+      "",
+      ".mmmm."
+    ],
+    smile: [
+      "",
+      "",
+      ".m..m.",
+      "..mm.."
+    ],
+    nod: [
+      "",
+      "",
+      "",
+      ".m..m.",
+      "..mm.."
+    ],
+    frown: [
+      "",
+      "",
+      "..mm..",
+      ".m..m."
+    ],
+    call: [
+      "",
+      ".nnnn.",
+      ".nnnn.",
+      "..nn.."
+    ]
+  };
+  function pose(up, mouth, bend = () => 0, more2 = []) {
+    const g2 = Array.from({ length: H3 }, () => Array.from({ length: W2 }, () => "."));
+    const lay = (left3, y, row2) => [...row2].forEach((c, i) => {
+      const to = g2[y];
+      if (to && c !== ".") to[left3 + i] = c;
+    });
+    for (let r = 0; r < up; r++) {
+      lay(LEFT3 + bend(r), H3 - up + r, r === 0 ? ".lbbb." : r > 4 && r % 2 ? "rrrrrr" : "bbbbbd");
+      lay(LEFT3 + bend(r), H3 - up + r, MOUTH[mouth][r] ?? "");
+    }
+    lay(4, H3 - 2, "s");
+    lay(2, H3 - 1, "sss");
+    lay(11, H3 - 1, "s.s");
+    for (const [x, y, row2] of more2) lay(x, y, row2);
+    return g2;
+  }
+  var SPARK2 = [
+    [
+      7,
+      0,
+      "nn"
+    ],
+    [
+      6,
+      1,
+      "nnnn"
+    ],
+    [
+      4,
+      2,
+      "n..nn..n"
+    ]
+  ];
+  var CROSS = [
+    [
+      1,
+      5,
+      "x.x"
+    ],
+    [
+      2,
+      6,
+      "x"
+    ],
+    [
+      1,
+      7,
+      "x.x"
+    ]
+  ];
+  var over = (n) => (row2) => Math.max(0, n - Math.floor(row2 / 2));
+  var REST = pose(5, "shut");
+  var STILL = pose(11, "shut");
+  var SMILE = pose(11, "smile");
+  var NOD = pose(10, "nod");
+  var CHEW = [
+    pose(11, "half"),
+    pose(12, "open", (row2) => row2 < 4 ? 1 : 0, [[
+      3,
+      13,
+      "s"
+    ], [
+      12,
+      11,
+      "s"
+    ]]),
+    pose(12, "open", void 0, [
+      [
+        2,
+        15,
+        "s"
+      ],
+      [
+        13,
+        14,
+        "s"
+      ],
+      [
+        12,
+        9,
+        "s"
+      ]
+    ])
+  ];
+  var FRAMES = {
+    rest: [REST],
+    work: [
+      ...CHEW,
+      ...CHEW,
+      pose(11, "half"),
+      ...Array.from({ length: 9 }, () => STILL)
+    ],
+    needs: [
+      pose(10, "open"),
+      pose(14, "call"),
+      pose(16, "call", void 0, SPARK2),
+      pose(15, "call", void 0, SPARK2)
+    ],
+    done: [
+      SMILE,
+      NOD,
+      pose(12, "smile"),
+      NOD,
+      SMILE,
+      pose(9, "smile"),
+      pose(7, "shut"),
+      REST
+    ],
+    failed: [
+      pose(11, "flat"),
+      pose(11, "frown", over(1)),
+      pose(10, "frown", over(2)),
+      pose(9, "frown", over(3)),
+      pose(9, "frown", over(3), CROSS)
+    ]
+  };
+  function paths(frames) {
+    const d = /* @__PURE__ */ new Map();
+    frames.forEach((g2, f) => g2.forEach((row2, y) => {
+      for (let x = 0, e = 0; x < W2; x = e) {
+        const c = row2[x] ?? ".";
+        for (e = x + 1; row2[e] === c; ) e++;
+        if (c !== ".") d.set(c, (d.get(c) ?? "") + `M${f * W2 + x} ${y}h${e - x}v1h${x - e}z`);
+      }
+    }));
+    return INK.flatMap((ink) => {
+      const at2 = d.get(ink);
+      return at2 ? [{
+        ink,
+        d: at2
+      }] : [];
+    });
+  }
+  var MOODS = [
+    "rest",
+    "work",
+    "needs",
+    "done",
+    "failed"
+  ];
+  var Strip2 = (p) => (() => {
+    var _el$ = _tmpl$131();
+    insert(_el$, createComponent(For, {
+      get each() {
+        return paths(FRAMES[p.mood]);
+      },
+      children: (x) => (() => {
+        var _el$2 = _tmpl$237();
+        effect2(() => {
+          return {
+            e: "gk-" + x.ink,
+            t: x.d
+          };
+        }, ({ e, t }, _p$) => {
+          className(_el$2, e, _p$?.e);
+          t !== _p$?.t && setAttribute(_el$2, "d", t);
+        });
+        return _el$2;
+      })()
+    }));
+    effect2(() => {
+      return {
+        e: "gilb-" + p.mood,
+        t: FRAMES[p.mood].length * W2,
+        a: `0 0 ${FRAMES[p.mood].length * W2} ${H3}`
+      };
+    }, ({ e, t, a }, _p$) => {
+      className(_el$, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$, "width", t);
+      a !== _p$?.a && setAttribute(_el$, "viewBox", a);
+    });
+    return _el$;
+  })();
+  function mood() {
+    if (s.busy && s.stopping) return "rest";
+    if (ovPending().length || s.busy && s.live.needs) return "needs";
+    if (s.busy) return s.live.play ? "rest" : "work";
+    const last2 = s.log.findLast((i) => i.k === "error" || i.k === "foot" || i.k === "user");
+    if (last2?.k === "error" || last2?.k === "foot" && last2.cls === "unfinished") return "failed";
+    return last2?.k === "foot" && !last2.cls ? "done" : "rest";
+  }
+  var SAYS = {
+    rest: "Gilb is resting",
+    work: "Gilb is working",
+    needs: "Gilb needs you",
+    done: "Gilb is done",
+    failed: "Gilb hit a problem"
+  };
+  var GAP = 10;
+  var AWAY = 60;
+  function gilbOn(at2, { mood: mood2, seat: wish = GAP, left: left3, right, fits }) {
+    let body3, path;
+    render(() => [(() => {
+      var _el$3 = _tmpl$327();
+      ref(() => {
+        return (e) => {
+          path = e;
+        };
+      }, _el$3);
+      return _el$3;
+    })(), (() => {
+      var _el$4 = _tmpl$426();
+      var _el$5 = _el$4.firstChild;
+      addEvent(_el$4, "click", dive);
+      _el$4.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+      });
+      ref(() => {
+        return (e) => {
+          body3 = e;
+        };
+      }, _el$5);
+      insert(_el$5, createComponent(For, {
+        each: MOODS,
+        children: (m2) => createComponent(Strip2, { mood: m2 })
+      }));
+      effect2(() => SAYS[mood2()], (_v$, _$p) => {
+        _v$ !== _$p && setAttribute(_el$4, "data-tip", _v$);
+      });
+      return _el$4;
+    })()], at2);
+    watch(mood2, (m2) => {
+      at2.dataset.mood = m2;
+    });
+    let first2 = wish, last2 = wish, seat = wish;
+    const sit = () => {
+      const edge = at2.getBoundingClientRect();
+      if (!edge.width) return;
+      const moved = seat !== first2;
+      first2 = Math.max(first2, right ? Math.ceil(edge.right - right.getBoundingClientRect().left) + GAP : 0);
+      last2 = Math.floor(edge.right - (left3?.getBoundingClientRect().right ?? edge.left)) - GAP - W2;
+      seat = moved ? Math.max(first2, Math.min(seat, last2)) : first2;
+      at2.style.setProperty("--seat", seat + "px");
+      at2.classList.toggle("fits", last2 >= first2);
+      fits?.(last2 >= first2);
+    };
+    const sizes2 = new ResizeObserver(sit);
+    for (const e of [
+      at2,
+      right,
+      left3
+    ]) if (e) sizes2.observe(e);
+    const elsewhere = () => {
+      const near = Math.max(0, seat - AWAY - first2), far = Math.max(0, last2 - AWAY - seat), to = Math.random() * (near + far);
+      if (!near && !far) return last2 - seat > seat - first2 ? last2 : first2;
+      return Math.round(to < near ? first2 + to : seat + AWAY + to - near);
+    };
+    const sink = () => body3.getAnimations()[0], dig = () => path.getAnimations({ subtree: true })[0];
+    const after = (a, next) => {
+      if (a) a.finished.then(next, next);
+      else next();
+    };
+    function dive() {
+      if (at2.dataset.dive) return;
+      const was = seat;
+      delete at2.dataset.path;
+      at2.dataset.dive = "down";
+      after(sink(), () => {
+        seat = elsewhere();
+        sit();
+        const way = Math.abs(seat - was);
+        at2.dataset.to = seat > was ? "left" : "right";
+        for (const [name2, value] of [
+          ["from", Math.min(seat, was) + W2 / 2 + "px"],
+          ["way", way + "px"],
+          ["go", 200 + 2 * way + "ms"],
+          ["bits", `steps(${Math.max(1, Math.round(way / 3))})`]
+        ]) path.style.setProperty("--" + name2, value ?? "");
+        at2.dataset.dive = "go";
+        after(dig(), () => {
+          at2.dataset.dive = "up";
+          after(sink(), () => {
+            delete at2.dataset.dive;
+            at2.dataset.path = "fades";
+            after(dig(), () => {
+              if (!at2.dataset.dive) delete at2.dataset.path;
+            });
+          });
+        });
+      });
+    }
+  }
+  function mountGilb() {
+    const right = document.querySelector(".status-cluster"), left3 = document.querySelector(".mode-seg");
+    if (right && left3) gilbOn(byId("gilb"), {
+      mood,
+      seat: 108,
+      left: left3,
+      right,
+      fits: (room) => {
+        document.body.classList.toggle("gilb-on", room);
+        if (s.gilb !== room) put2((x) => {
+          x.gilb = room;
+        });
+      }
+    });
+  }
+
   // src/panel/main.tsx
   for (const mount2 of [
     mountLog,
@@ -17425,6 +17814,7 @@
     mountModeStrip,
     mountQueueBar,
     mountLiveLine,
+    mountGilb,
     mountUsage,
     mountHosts,
     mountModelMenu,
@@ -17450,12 +17840,12 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$131 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$139 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
     const box2 = document.createElement("div"), shown6 = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$131();
+      var _el$ = _tmpl$139();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {

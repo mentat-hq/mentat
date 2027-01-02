@@ -1,0 +1,15 @@
+{
+  "name": "gilb-still",
+  "about": "Gilb, the sandworm on the message box, where the system asks for reduced motion: it stands still while mentat works, and a click only changes its place, with no dive and no trail.",
+  "width": 800,
+  "model": {"model": "fake:1b", "turns": [{"when": "count the trips", "steps": [{"hold": "never"}, {"say": "never"}]}], "default": "OK."},
+  "steps": [
+    {"js": "window.__gilb = document.getElementById('gilb'); window.__at = () => document.querySelector('#gilb > i').getBoundingClientRect().left; window.__moves = () => window.__gilb.getAnimations({ subtree: true }).length"},
+    {"send": "count the trips"},
+    {"wait": "window.__gilb.dataset.mood === 'work'"},
+    {"assert": "matchMedia('(prefers-reduced-motion: reduce)').matches && window.__moves() === 0", "msg": "it stands still"},
+    {"js": "window.__from = window.__at(); document.querySelector('#gilb > i').click()"},
+    {"assert": "Math.abs(window.__at() - window.__from) >= 60 && window.__moves() === 0 && !window.__gilb.dataset.dive && !window.__gilb.dataset.path && !document.querySelector('#gilb > u').checkVisibility()", "msg": "a click only changes its place"},
+    {"stop": true}
+  ]
+}
