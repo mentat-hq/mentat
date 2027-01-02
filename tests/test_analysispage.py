@@ -149,7 +149,7 @@ def test_it_reads_no_other_database_than_the_ones_signed_in_to(place, monkeypatc
         assert "names HR" in got["wrong"]["hardness"] and "`mentat run h.mentat`" in got["wrong"]["hardness"]
 
 
-def _started(place, monkeypatch, *all_):
+def _started(place, monkeypatch, *all_):  # noqa: F811
     """Messages as the page sends them, while the first run hangs until it is ended."""
     began, ends, seen = threading.Event(), threading.Event(), []
 
