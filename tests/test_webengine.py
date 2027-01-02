@@ -203,12 +203,15 @@ def test_what_is_new_opens_on_the_page_and_its_sign_is_lit_as_the_way_back(host,
     assert got == {"type": "news", "id": "p1", **own, "since": "", "versions": [own, *NEWS["older"]], "page": "https://x/v1", "opened": []}
     host.engine.now()
     assert notices(host, "now")[-1].get("gone")  # it was read
-    host.on_message({"type": "news", "used": "nowhere"})
+    shown = len(notices(host, "now"))
+    host.on_message({"type": "news", "used": "a"})  # shown, and What's new came back by itself
+    until(lambda: host.state.names(webengine.OPENED) == ["a"])
+    assert len(notices(host, "now")) == shown
     for topic in ("b", "nowhere", 7, "d"):
-        host.on_message({"type": "news", "used": topic})
-    until(lambda: sorted(host.state.names(webengine.OPENED)) == ["b", "d"])  # each message has a thread of its own
-    until(lambda: sum(n.get("tried") is True for n in notices(host, "now")) == 2)  # a feature was opened, twice
-    assert sorted(answer(host, "news", {"type": "news", "id": "p2"})["opened"]) == ["b", "d"]
+        host.on_message({"type": "news", "used": topic, "stays": True})
+    until(lambda: sorted(host.state.names(webengine.OPENED)) == ["a", "b", "d"])  # each message has a thread of its own
+    until(lambda: sum(n.get("tried") is True for n in notices(host, "now")) == 2)  # the person went on with a feature, twice
+    assert sorted(answer(host, "news", {"type": "news", "id": "p2"})["opened"]) == ["a", "b", "d"]
     until(lambda: notices(host, "now")[-1].get("gone"))
     monkeypatch.setattr(updates, "news", lambda: None)
     assert answer(host, "news", {"type": "news", "id": "p3"})["notes"] == []

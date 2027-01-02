@@ -29,12 +29,15 @@ const root = document.createElement("div"), news = document.createElement("div")
 interface Open { draw: () => JSX.Element; end: () => void }
 const [now, setNow] = createSignal<Open | null>(null);
 let from: Element | null = null;  // had the keyboard before
+let away = false;
+/** The open box steps aside, so that the page behind it can be seen and used, and comes back as it was. */
+export function aside(on: boolean): void { away = on; root.classList.toggle("aside", on); behind(); }
 
 /** Behind a dialog nothing takes a click or the keyboard, nor behind Settings (panel/views/Settings.tsx has the same rule). */
 function behind(): void {
   const settings = document.body.classList.contains("set-open");
-  for (const el of document.body.children) if (el instanceof HTMLElement && el !== root && el.id !== "mTip") el.inert = now() !== null || (settings && el.id !== "settingsPage" && el !== news);
-  root.inert = false;
+  for (const el of document.body.children) if (el instanceof HTMLElement && el !== root && el.id !== "mTip") el.inert = (now() !== null && !away) || (settings && el.id !== "settingsPage" && el !== news);
+  root.inert = away;
 }
 function back(): void {
   if (from instanceof HTMLElement && from.isConnected && from.checkVisibility()) from.focus();
@@ -49,7 +52,7 @@ export function show<T>(box: (done: (v: T | null) => void) => JSX.Element): Prom
     const done = (v: T | null) => {
       if (now() !== me) return;
       setNow(null); flush();
-      behind(); back();
+      aside(false); back();
       ok(v);
     };
     const me: Open = { draw: () => box(done), end: () => done(null) };
@@ -84,7 +87,7 @@ export function mountDialogs(): void {
   // First of all listeners, so no key reaches the chat or a popover behind the box.
   window.addEventListener("keydown", (e) => {
     const open = now();
-    if (!open) return;
+    if (!open || away) return;
     if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); open.end(); }
     else if (e.key === "Tab") { e.stopImmediatePropagation(); tab(e); }
     else if (!(e.target instanceof Node && root.contains(e.target))) { e.stopImmediatePropagation(); land(); }
@@ -95,7 +98,7 @@ export function mountDialogs(): void {
   root.addEventListener("click", (e) => { if (e.target === down && e.target instanceof Element && e.target.matches(".dl-over")) now()?.end(); });
   for (const type of ["click", "keydown"]) for (const el of [root, news]) el.addEventListener(type, (e) => e.stopPropagation());  // a popover of the chat that asked stays open
   // Settings makes everything beside it inert when it opens. A notice can be closed there too.
-  new MutationObserver(() => { if (news.inert && !now()) news.inert = false; }).observe(news, { attributes: true, attributeFilter: ["inert"] });
+  new MutationObserver(() => { if (news.inert && (away || !now())) news.inert = false; }).observe(news, { attributes: true, attributeFilter: ["inert"] });
   hear("notice", (m) => {
     if (typeof m.notice !== "string") return;
     const out = typeof m.out === "string" ? m.out : "";  // the newer version that it offers
