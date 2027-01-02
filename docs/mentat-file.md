@@ -69,7 +69,7 @@ can see. `writes` is a CSV, TSV or Parquet file that it writes into its own fold
 ## Inputs and formulas
 
 - `{name}` puts an input into a query, formula, condition or title. In a query it is a bound value, so it never stands in quotes, brackets or a comment.
-  In a condition it stands alone. A `list` holds several texts, typed with commas, semicolons, tabs or new lines between them. It stands only in a query, as `IN ({lots})`, or in a title. `{now}` in a query is the start of the run (not filled in yet: a run refuses it).
+  In a condition it stands alone. A `list` holds several texts, typed with commas, semicolons, tabs or new lines between them. It stands only in a query, as `IN ({lots})`, or in a title. In a terminal a column of a file goes in with `--with lots="$(cat lots.txt)"`. A run says which values gave no rows, where the query compares a text column of its result with the list. `{now}` in a query is the start of the run (not filled in yet: a run refuses it).
 - A formula has `[columns]`, `{inputs}`, `'texts'`, numbers, `+ - * /`, `= != < <= > >=`, `and or not`, and the functions `abs`, `round`, `ln`, `exp`, `power(x, 4)`, `sqrt`,
   `if(test, a, b)`, `is_empty`, `part(text, start, length)`, `word(text, n, '-')`, `find(text, 'y')` (where it begins, 0 if it isn't there), `join(a, b)`, `upper`, `lower`, `trim`, `length`,
   `number(text)` (empty if it isn't one), `year`, `month`, `day` and `hour` of a time on the file's own clock, `days(later, earlier)`, `start(time, 'week')`, `later(time, 2, 'day')` and `match(x, a, b, ..., else)`.

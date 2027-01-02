@@ -319,3 +319,9 @@ def test_a_comparison_opens_with_the_step_that_was_chosen_in_the_builder(place):
     usual, month = opened(place, what=BOXES), opened(place, what=BOXES, step="month")
     assert usual["line"]["per"] == "week" and month["line"]["per"] == "month" and month["title"] == usual["title"]
     assert "line" not in opened(place, what=BOXES, step="") and opened(place, what=BOXES, step=3)["line"] == usual["line"]
+
+
+def test_a_comparison_with_a_date_gets_the_pencil_and_one_with_a_category_does_not(place):
+    assert opened(place, what=BOXES | {"x": "test_date"})["builder"] is True
+    for what in (BOXES | {"x": "press"}, BOXES | {"x": "moisture_pct"}, {"chart": "control", "x": "moisture_pct", "y": "hardness_n"}):
+        assert "builder" not in opened(place, what=what)

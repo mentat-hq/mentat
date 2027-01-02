@@ -1,0 +1,9 @@
+// what the calibration did to each sensor
+dt = Open( "sensors.csv" );
+
+dt << New Column( "setting", Character, "Nominal", Formula( If( :offset_after != :offset_before, "changed", "same" ) ) );
+dt << New Column( "noise", Character, "Nominal", Formula( If( :noise_mv > 4, "high", "ok" ) ) );
+dt << Run Formulas;
+
+out = dt << Subset( All Rows, Columns( :sensor, :setting, :noise ), Output Table( "calibration" ) );
+out << Save( "calibration.csv" );

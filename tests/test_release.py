@@ -440,3 +440,22 @@ def test_uninstall_takes_mentats_python_along(tmp_path, monkeypatch):
     assert own.is_dir()  # mentat is still there and needs it
     answer.returncode = 0
     assert cli._remove_program(cli.Runner()) and not own.exists() and other.is_dir()
+
+
+def test_an_update_ends_well_on_windows_own_python(tmp_path):
+    """It has no fcntl, which the app entry and the page need. The new version does this part of each update, after it is in place."""
+    script = """if True:
+        import sys
+        for name in ("fcntl", "termios", "pty", "tty", "resource", "pwd", "grp"):
+            sys.modules[name] = None
+        from mentat import cli, daemons, release
+        cli.detect = lambda: cli.Machine(os="windows", gpu_name=None, vram_gb=0, ram_gb=16)
+        cli.__version__ = daemons.__version__ = "0.2.1200"
+        sys.platform = "win32"
+        done = cli.cmd_update(cli.build_parser().parse_args(["update", "--ext-only"]))
+        sys.platform = "linux"
+        assert not done and daemons.read_installed_stamp()["version"] == "0.2.1200" and release.before("0.2.1200")[0] == "0.2.1199"
+    """
+    env = {**os.environ, "HOME": str(tmp_path), "MENTAT_CACHE_DIR": str(tmp_path / "cache"), release.FROM: "0.2.1199"}
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env)
+    assert done.returncode == 0 and "0.2.1200 is installed." in done.stdout and "Sandbox" not in done.stdout, done.stdout + done.stderr

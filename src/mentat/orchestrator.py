@@ -28,9 +28,9 @@ from . import private
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import badcalls, churn, ctxguard, guards, llm, rewind, sietch, skipped, sources, typedanswer
+from . import badcalls, churn, ctxguard, guards, llm, rewind, sietch, skipped, sources, switches, typedanswer
 from .checks import deadline_low
-from .erg import tool as chart_tool
+from .erg import jslpy, tool as chart_tool
 from .toolfmt import CALL_TAGS, _bad_tool_call
 from .workspace import diff_from_undo
 
@@ -236,7 +236,7 @@ def _needs_dispatch(user_text: str, content: str) -> bool:
             continue
         if s.endswith("?") and not _CAN_YOU.match(s):
             continue
-        if ACTION_ASK.match(s):
+        if ACTION_ASK.match(s) or switches.on("JSLPY") and jslpy.wanted(s, user_text):
             return True
     return False
 _CLAIM_CHECKS = [
@@ -478,6 +478,7 @@ class Orchestrator:
         self._request: dict | None = None   # the unfinished request where the chat has no record
         self._aside = False   # the latest job was a "go ahead" to a question of mentat's own, not the open request
         self._request_images: tuple[str, list[str]] = "", []   # its text, and the pictures that came with it
+        self.jsl: jslpy.Look | None = None   # the JMP script that this request wants in Python
         self.asked = ""   # how far this request asks to take the work: "commit", "push" or "pr" (facts.asked)
         self.jobs: int = 0  # dispatched requests; each is one worker line in the panel, however many runs it takes
         self.was_cancelled: bool = False
@@ -1117,6 +1118,10 @@ class Orchestrator:
                 brief = f"{brief}\n\nLocated code & tests (verified on disk before Turn 1):\n{loc}"
         return brief
 
+    def _brief_of(self, request: str, notes: str, user_text: str) -> str:
+        self.jsl = jslpy.look(request, self._work_root()) if switches.on("JSLPY") else None
+        return self.build_worker_brief(request, notes, self.recent_history(), root=self._work_root(), go_on=self._goes_on(user_text))
+
     def recent_history(self, turns: int = 4, chars: int = 700) -> str:
         """The last few user/assistant messages before the current one, trimmed."""
         prior = [m for m in self.messages[1:-1] if m.get("role") in ("user", "assistant") and m.get("content")]
@@ -1219,7 +1224,7 @@ class Orchestrator:
         # Default tool path: dispatch_worker (fresh disposable context)
         notes = self._notes(args)
         request, notes, images = self._resolve(user_text, notes, images)
-        brief = self.build_worker_brief(request, notes, self.recent_history(), root=self._work_root(), go_on=self._goes_on(user_text))
+        brief = self._brief_of(request, notes, user_text)
         self._start_job(args, user_text, content, images)
         started = time.time()
         summary, plan = self._run_worker(brief, images=images, take_early=True, title=user_text)
@@ -1416,7 +1421,7 @@ class Orchestrator:
 
         notes = self._notes(args)
         request, notes, images = self._resolve(user_text, notes, images)
-        brief = self.build_worker_brief(request, notes, self.recent_history(), root=self._work_root(), go_on=self._goes_on(user_text))
+        brief = self._brief_of(request, notes, user_text)
         if self.reaction not in ("👀", "👍"):  # work that starts now can't be done or stopped yet
             self.reaction = "👍"
         self.on_note = on_note
@@ -1725,6 +1730,8 @@ class Orchestrator:
         summary, used_plan, worker_ok = "", None, False
         if known := facts_mod.heads(self.actions):   # an earlier worker's summary has no numbers in it
             brief += "\n\nAlready found in the data, the person sees it:\n" + "\n".join(f"- {h}" for h in known[-4:])
+        if self.jsl:   # each worker of this request: one that starts over, or does one step of a plan
+            brief += f"\n\n{jslpy.brief(self.jsl)}"
         try:
             summary = worker.run(brief, images=images)
             worker_ok = True
@@ -1839,7 +1846,7 @@ class Orchestrator:
         if self.was_cancelled or str(summary).startswith("error:"):
             return summary
         try:
-            f = facts_mod.gather(self._work_root(), self.actions, self._undo_all, self._edit_reverts, self.asked) | {"plan": self.plan_only, "since": self.run_started}
+            f = facts_mod.gather(self._work_root(), self.actions, self._undo_all, self._edit_reverts, self.asked) | {"plan": self.plan_only, "since": self.run_started, "jsl": self.jsl}
         except Exception:  # noqa: BLE001 - a report is never lost to a fact-gathering bug
             unbacked = check_claims(str(summary), self.actions, self._unpushed())
             return f"{summary}\n\n(mentat check: {unbacked}.)" if unbacked else summary

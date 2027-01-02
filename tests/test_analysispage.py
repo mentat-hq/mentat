@@ -117,6 +117,18 @@ def test_a_database_with_a_kept_sign_in_runs_on_a_click_and_shows_again(place, m
     assert times == ["MARIA"] * 2  # Run reads it anew
 
 
+def test_a_list_says_which_of_its_values_gave_no_rows(place, monkeypatch):  # noqa: F811
+    runfile._save(_folder(runfile._file()), {MINE: {"user": "MARIA"}})
+    monkeypatch.setattr(fetched, "_snowflake", lambda run_, address, login, sql, given, tmp, to, ask: data._text(place / "tablets.csv", tmp, to, ask) | {"direct": False, "read": 1_798_000_000})
+    f = json.loads(json.dumps(DATABASE).replace("FROM tablets", "FROM tablets WHERE press IN ({presses})"))
+    f |= {"mentat": 4, "inputs": [{"name": "presses", "ask": "Presses", "type": "list", "start": ["P1"]}]}
+    f["tables"]["tablets"]["steps"] = []
+    yes = lambda: {"database": MINE, "mark": asked(place, "run", f, asked=True)["sign"]["mark"]}
+    got = asked(place, "run", f, asked=True, given={"presses": "P9\nP1, p2, P3; P4"}, sign=[yes()])
+    assert got["values"] == {"presses": "P9, P1, p2, P3, P4"} and got["empty"] == {"presses": ["P9"]}
+    assert asked(place, "run", f, asked=True, given={"presses": "P1, P9"})["empty"] == {}  # the result has others too: it isn't the column that the server compared
+
+
 def _folder(p):
     p.parent.mkdir(parents=True, exist_ok=True)
     return p
@@ -205,6 +217,65 @@ def test_an_emptied_box_means_all_and_titles_say_the_input(place):  # noqa: F811
     f["charts"]["hardness"]["title"] = "Hardness on {press}"
     got = asked(place, "run", f, given={"press": ""})
     assert got["values"] == {"press": "All presses"} and got["titles"]["hardness"] == "Hardness on All presses"
+
+
+def test_each_chart_names_its_own_files(place):  # noqa: F811
+    (place / "one.csv").write_text("dryer,extra\nD1,7\nD2,8\n")
+    kinds = {"dryer": {"kind": "category"}, "extra": {"kind": "number"}}
+    of = lambda table: {"title": table, "table": table, "chart": {"chart": "histogram", "y": "extra"}}
+    f = {**FILE, "links": {"by_dryer": {"columns": {"both": ["dryer"], "notes": ["dryer"]}}},
+         "tables": {**FILE["tables"], "notes": {"from": {"file": "one.csv"}, "expect": kinds},
+                    "both": {"from": {"table": "tablets"}, "steps": [{"id": "j", "step": "join", "with": "notes", "link": "by_dryer", "take": ["extra"], "unmatched": "drop"}]}},
+         "charts": {"hardness": FILE["charts"]["hardness"], "notes": of("notes"), "both": of("both")}}
+    got = asked(place, "run", f, asked=True)
+    assert {n: c["inside"]["file"] for n, c in got["charts"].items()} == {"hardness": "tablets.csv", "notes": "one.csv", "both": "tablets.csv and one.csv"}
+    assert got["from"] == "tablets.csv and one.csv"
+    assert asked(place, "run", f, charts=["notes"])["from"] == "one.csv"
+
+
+def test_of_two_reads_from_one_database_the_older_is_told(place, monkeypatch):  # noqa: F811
+    runfile._save(_folder(runfile._file()), {MINE: {"user": "MARIA"}})
+    monkeypatch.setattr(fetched, "_snowflake", lambda run_, address, login, sql, given, tmp, to, ask: data._text(place / "tablets.csv", tmp, to, ask) | {"direct": False, "read": 2000 if "1 = 1" in sql else 1000})
+    table = lambda more: {"from": {"database": MINE, "sql": ["SELECT hardness_n FROM tablets" + more]}, "expect": {"hardness_n": {"kind": "number"}}}
+    of = lambda name: {"title": name, "table": name, "chart": {"chart": "histogram", "y": "hardness_n"}}
+    f = {"mentat": 1, "id": "db0rd3r001", "version": 1, "name": "Two reads", "tables": {"old": table(""), "new": table(" WHERE 1 = 1")}, "charts": {"old": of("old"), "new": of("new")}}
+    run.Run(place, agent.Agent(place, "m", UI()).ws._data_copies(), ways=fetched.Ways(lambda _: snowflake.Login(user="MARIA"))).go(f)  # both are kept now
+    assert asked(place, "run", f)["read"] == 1000
+    assert asked(place, "run", f, charts=["new"])["read"] == 2000
+
+
+def test_a_file_behind_a_link_out_of_the_project_is_refused_and_not_missing(place, tmp_path_factory):  # noqa: F811
+    away = tmp_path_factory.mktemp("away") / "tablets.csv"
+    (place / "tablets.csv").rename(away)
+    (place / "tablets.csv").symlink_to(away)
+    assert asked(place, "open")["missing"] == ""
+    assert "may not read tablets.csv" in str(asked(place, "run"))
+    away.unlink()
+    assert asked(place, "open")["missing"] == "tablets.csv"
+
+
+def test_a_script_behind_a_link_out_of_the_project_stops_only_its_own_charts(place, tmp_path_factory):  # noqa: F811
+    away = tmp_path_factory.mktemp("away") / "make.py"
+    away.write_text("code")
+    (place / "make.py").symlink_to(away)
+    made = {**FILE["tables"]["tablets"], "from": {"script": "make.py", "writes": "out.csv"}}
+    f = {**FILE, "mentat": 7, "tables": {**FILE["tables"], "made": made}, "charts": {**FILE["charts"], "made": {**FILE["charts"]["spread"], "table": "made"}}}
+    got = asked(place, "run", f, asked=True)
+    assert [*got["charts"]] == ["hardness", "spread"] and "may not read make.py" in got["wrong"]["made"]
+
+
+def test_a_list_that_starts_empty_waits_for_the_person(place, monkeypatch):  # noqa: F811
+    runfile._save(_folder(runfile._file()), {MINE: {"user": "MARIA"}})
+    monkeypatch.setattr(fetched, "_snowflake", lambda run_, address, login, sql, given, tmp, to, ask: data._text(place / "tablets.csv", tmp, to, ask) | {"direct": False, "read": 1_798_000_000})
+    f = {"mentat": 4, "id": "l1ststart0", "version": 1, "name": "Lots", "inputs": [{"name": "lots", "ask": "Lots", "type": "list", "start": []}],
+         "tables": {"t": {"from": {"database": MINE, "sql": ["SELECT hardness_n FROM tablets WHERE press IN ({lots})"]}, "expect": {"hardness_n": {"kind": "number"}}}},
+         "charts": {"c": {"title": "Lots {lots}", "table": "t", "chart": {"chart": "histogram", "y": "hardness_n"}}}}
+    assert asked(place, "open", f)["inputs"][0]["value"] == ""
+    assert asked(place, "run", f) == {"type": "analysis_ran", "id": "p-1", "waits": True}
+    for typed in ({}, {"lots": " , "}):
+        assert asked(place, "run", f, given=typed, asked=True)["why"] == "Lots: give at least one, or several with commas between them."
+    yes = {"database": MINE, "mark": asked(place, "run", f, given={"lots": "P1"}, asked=True)["sign"]["mark"]}
+    assert asked(place, "run", f, given={"lots": "P1; P2"}, asked=True, sign=[yes])["titles"] == {"c": "Lots P1, P2"}
 
 
 def _signs_in(place, monkeypatch, who="MARIA"):  # noqa: F811

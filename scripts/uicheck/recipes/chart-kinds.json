@@ -171,7 +171,7 @@
    "js": "(() => { const r = document.querySelector('.ch rect.bar[data-name=\" 13\"]').getBoundingClientRect(); __point(r.x + r.width / 2, r.bottom - 5); })()"
   },
   {
-   "assert": "/^96 to 98\\s+readings\\s*59\\s+share\\s*14\\.8%/.test(document.querySelector('.ch-tip').innerText)"
+   "assert": "/^96\\.0 to 97\\.9\\s+readings\\s*59\\s+share\\s*14\\.8%/.test(document.querySelector('.ch-tip').innerText)"
   },
   {
    "shot": "histogram"

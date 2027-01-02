@@ -42,8 +42,8 @@ def test_a_value_that_no_server_takes(value):
 @pytest.mark.parametrize("sql, inputs, words", [
     ("SELECT @a a", {}, "asks for @a"), ("SELECT @a a", {"b": 1}, "asks for @a"), ("SELECT 1 a", {"b": 1}, "doesn't use the input b"), ("SELECT '@b' a", {"b": 1}, "without quotes"),
     ("SELECT 1 a FROM t WHERE b = @b", {"b": ["x"]}, r"Write IN \(@b\)"), ("SELECT 1 a FROM t WHERE b IN (@b, 'y')", {"b": ["x"]}, r"Write IN \(@b\)"),
-    ("SELECT 1 a FROM t WHERE b IN (@b)", {"b": []}, "is empty"), ("SELECT 1 a FROM t WHERE b IN (@b)", {"b": ["x"] * 2001}, "2,001 values"),
-    ("SELECT 1 a FROM t WHERE b IN (@b) OR c IN (@c)", {"b": ["x"] * 1500, "c": ["x"] * 501}, "2,001 values together"),
+    ("SELECT 1 a FROM t WHERE b IN (@b)", {"b": []}, "is empty"), ("SELECT 1 a FROM t WHERE b IN (@b)", {"b": ["x"] * 2091}, "2,091 values"),
+    ("SELECT 1 a FROM t WHERE b IN (@b) OR c IN (@c)", {"b": ["x"] * 1500, "c": ["x"] * 591}, "2,091 values together"),
     ("SELECT 1 a", {"b, @c": 1}, "can't be called"), ("SELECT 1 a", {1: 1}, "can't be called"), ("SELECT 1 a", {"b#1": 1}, "can't be called"), ("SELECT @b a", {"b": 1, "B": 2}, "each name once"),
     ("DELETE lots WHERE a = @a", {"a": 1}, "only reads")])
 def test_what_does_not_fit_is_said(sql, inputs, words):

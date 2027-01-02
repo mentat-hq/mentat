@@ -4,8 +4,8 @@ import { add, beside, cut, LEFT, TOP, tones, upright } from "./paint";
 import type { Dots, Painted, Rect, Tip } from "./paint";
 import type { Sheet } from "./glide";
 
-/** most: the highest column of the charts side by side. */
-export interface Histogram { most?: number; y: string; group: string | null; start: number; width: number; whole: boolean; marks: readonly number[]; beyond: number; left_out: number; groups: readonly { name: string; n: number; counts: readonly number[]; share: readonly number[] }[] }
+/** most: the highest column of the charts side by side. step: of the gauge, whose values lie half a step inside the bars' edges; 0: none. */
+export interface Histogram { most?: number; y: string; group: string | null; start: number; width: number; step: number; whole: boolean; marks: readonly number[]; beyond: number; left_out: number; groups: readonly { name: string; n: number; counts: readonly number[]; share: readonly number[] }[] }
 /** names, ends: every bar of the charts side by side, so that each has its place in all of them. */
 export interface Bars { names?: readonly string[]; ends?: readonly [number, number]; what: string; x: string; bars: readonly { name: string; v: number }[]; left_out: number }
 export interface Scatter { x: string; y: string; group: string | null; along: "time" | "number"; marks: readonly number[]; across: readonly number[]; names: readonly string[]; left_out: number; beyond: number; dots: Dots; fit?: Fit }
@@ -24,6 +24,12 @@ const base = (on: Sheet, r: Rect, y = r.y + r.h, i = 0): void => { on.put(`base:
 const round = (lo: number, hi: number, px: number, whole: boolean): number[] => axis("number", lo, hi, px, () => 26).ticks.map((t) => t.v).filter((v) => !whole || Math.abs(v - Math.round(v)) < 1e-9);
 /** With no zeros at its end: the reading as the file has it. */
 const plainly = (v: number, step: number): string => { const t = said(v, step); return t.includes(".") && !t.includes("e") ? t.replace(/\.?0+$/, "") : t; };
+/** A value of a gauge with all its digits, and no more. */
+const exact = (v: number, step: number): string => {
+  let fine = 10 ** Math.floor(Math.log10(step) + 1e-9);
+  for (let i = 0; i < 4 && Math.abs(v / fine - Math.round(v / fine)) > 1e-3; i++) fine /= 10;
+  return said(v, fine);
+};
 const count = (n: number, one: string): string => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
 
 /** One group: how many readings. Several: a row for each, and the share of its readings, since the groups may differ in size. */
@@ -45,7 +51,7 @@ export function histogram(on: Sheet, p: Histogram): Painted {
     cross.replaceChildren();
     const k = Math.floor(((px - plot.x) / plot.w) * bins), row = rows[Math.floor((py - plot.y) / each)], n = row?.g.counts[k];
     if (!row || n === undefined) return null;
-    const from = p.start + k * p.width, fine = Math.min(step, p.width), middle = x(from + p.width / 2), says = p.whole && p.width <= 1 ? said(from + p.width / 2, 1) : `${said(from, fine)} to ${said(p.whole ? from + p.width - 1 : from + p.width, fine)}`;
+    const from = p.start + k * p.width, to = from + p.width, fine = Math.min(step, p.width), middle = x(from + p.width / 2), first = exact(from + p.step / 2, p.step || 1), last = exact(to - p.step / 2, p.step || 1), says = !p.step ? `${said(from, fine)} to ${said(to, fine)}` : first === last ? first : `${first} to ${last}`;
     add(cross, "line", { x1: middle, x2: middle, y1: row.r.y, y2: row.r.y + row.r.h, class: "cross" });
     return { x: middle, y: row.r.y + 8, head: [says, row.g.name].filter(Boolean).join(", "), rows: [{ name: "readings", tone: "", says: n.toLocaleString("en") }, { name: "share", tone: "", says: `${(row.g.share[k] ?? 0).toFixed(1)}%` }] };
   } };

@@ -9,6 +9,7 @@ import { FileIcon } from "./fileicons";
 import { axisText, clocked, days, endsOf, figure, filtered, inOrder, kept, lastOf, nudged, ofEnds, ofWords, put, spots, stretches, toggled, told, touches, typed, valueAt } from "./filtering";
 import type { Counts, Ends, Numbers, Times, Where, Words } from "./filtering";
 import { ask } from "./host";
+import { pasted } from "./listed";
 
 /** take: the parameter of a long table that is drawn. change: one step for undo, or with `same` a part of the last one. look: while a knob is held, null when it is let go without a change. */
 interface Of { path: string; where: () => Where; columns: () => readonly Column[]; group: () => string | undefined; take: () => string | undefined; aimed: () => boolean; hot: () => string | null; aim: () => void;
@@ -94,7 +95,7 @@ export function filters(o: Of): Filters {
     const says = createMemo(() => { const w = k(), q = finds()[name]?.trim(); if (!w) return ""; const no = w.missing ?? [];
       return [!q ? `${w.different.toLocaleString("en")} values` : w.keep === null ? "More than 500, type more" : `${w.found.toLocaleString("en")} found`, ...(q && no.length && w.found ? [`not ${no.slice(0, 2).join(", ")}${no.length > 2 ? ` and ${no.length - 2} more` : ""}`] : [])].join(", "); });
     return <><Show when={search()}><label class="cb-term"><FileIcon name="find" /><input type="text" spellcheck="false" autocomplete="off" aria-label={`Find in ${name}`} placeholder="Find, or paste a list" value={finds()[name] ?? ""} onInput={(e) => type(name, e.currentTarget.value)}
-        onPaste={(e) => { const list = (e.clipboardData?.getData("text") ?? "").split(/[\r\n\t,;]+/).map((x) => x.trim()).filter(Boolean); if (list.length > 1) { e.preventDefault(); e.currentTarget.value = list.join(", "); type(name, list.join(", ")); } }} /></label><p class="cb-miss" role="status">{says()}</p></Show>
+        onPaste={(e) => { const list = pasted(e); if (list.length) { e.currentTarget.value = list.join(", "); type(name, list.join(", ")); } }} /></label><p class="cb-miss" role="status">{says()}</p></Show>
       <div class="cb-vals" role="group" aria-label={name} style={{ "--n": String(search() ? 0 : col(name)?.different ?? 0) }}><For each={some()} keyed={([v]) => v}>{(one) => { const v = untrack(() => one()[0]), ticked = (): boolean => all() || (stay()?.includes(v) ?? false);
         return <div class={["cb-val", { on: ticked(), none: !one()[1], out: Boolean(stay()) && !ticked() }]} data-val={v}>
           <button type="button" class="cb-box" role="checkbox" aria-checked={ticked() ? "true" : "false"} aria-label={v || "(empty)"} onClick={() => pick(name, v, true)}><FileIcon name="tick" /></button>

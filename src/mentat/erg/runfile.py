@@ -561,6 +561,9 @@ def command(args) -> int:
             from . import draw
             picture = draw.paint(found.plot, shutil.get_terminal_size().columns, not os.environ.get("NO_COLOR"))
         _shown(out.titles[n], found.text(), out.under[n], picture)
+    for i in f.get("inputs", []):
+        if none := out.empty.get(i["name"]):
+            print(clean(f"{i['ask']}: {len(none):,} of {len(out.values[i['name']]):,} gave no rows: {', '.join(none[:10])}{f' and {len(none) - 10:,} more' if len(none) > 10 else ''}"), file=sys.stderr)
     _trouble(out.said, out.wrong)
     return (1 if out.charts or out.tables else 2) if out.wrong else 0
 

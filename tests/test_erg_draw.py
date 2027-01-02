@@ -240,7 +240,7 @@ def test_whole_numbers_have_whole_marks(drawn, values):
 
 
 def test_an_even_histogram_stays_even_in_a_narrow_window(drawn):
-    lines = plain(drawn("tool,v", [(t, v) for t in "AB" for v in range(36)], width=40, chart="histogram", y="v", group="tool"))
+    lines = plain(drawn("tool,v", [(t, v) for t in "AB" for v in range(36)] * 600, width=40, chart="histogram", y="v", group="tool"))
     assert "highest: 6% of its group" in lines  # two numbers in each column
 
 

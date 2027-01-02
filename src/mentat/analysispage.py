@@ -85,18 +85,26 @@ def _finder(agent, conductor, path: str):
 
 def opened(agent, conductor, path: str) -> dict:
     """What the file is, without its data. `missing`: a data file that isn't there."""
-    file, missing, find = chartpage._file(agent, conductor, path), "", _finder(agent, conductor, path)
+    file, missing = chartpage._file(agent, conductor, path), ""
     f, files = analysis.read(file), [file]
     for name in dict.fromkeys(n for t in f["tables"].values() for n in (t["from"].get("file"), t["from"].get("script"), *t["from"].get("reads", [])) if n):
         try:
-            files.append(find(name))
+            files.append(chartpage._file(agent, conductor, str(Path(path).parent / name), folders=True))
+        except PermissionError:
+            pass  # it is there: a run says why mentat doesn't read it
         except duck.DataError:
             missing = missing or name
-    values, names = run.filled_in(f), list(f["charts"])
+    empty = {n: [] for n in _untyped(f)}
+    values, names = run.filled_in({**f, "inputs": [i for i in f.get("inputs", []) if i["name"] not in empty]}) | empty, list(f["charts"])
     pages = [{"title": p["title"], "rows": p["rows"]} for p in f.get("pages", [])] or [{"title": str(i // A_PAGE + 1), "rows": [names[k:k + 2] for k in range(i, min(i + A_PAGE, len(names)), 2)]} for i in range(0, len(names), A_PAGE)]
     return {"name": f["name"], "pages": pages, "charts": {n: c["title"] for n, c in f["charts"].items()}, "left_out": f.get("left_out", []), "open": f.get("open", []), "missing": missing,
             "stamp": " ".join(f"{s.st_mtime_ns} {s.st_size} {s.st_ino}" for s in (x.stat() for x in files)),
             "inputs": [{"name": i["name"], "ask": i["ask"], "type": i["type"], "value": _typed(i, values[i["name"]]), "choices": [*([i["empty"]] if "empty" in i else []), *map(str, i["choices"])] if "choices" in i else []} for i in f.get("inputs", [])]}
+
+
+def _untyped(f: dict) -> list[str]:
+    """The lists that the file leaves for the person to fill in."""
+    return [i["name"] for i in f.get("inputs", []) if i["type"] == "list" and not i["start"]]
 
 
 def _typed(i: dict, v: object) -> str:
@@ -223,6 +231,9 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
     given = runfile._inputs(f, [f"{k}={v}" for k, v in given.items() if isinstance(v, str)])
     charts = [n for n in msg.get("charts") or [] if n in f["charts"]]
     who = _signs(file, f, lambda text: far("", text), msg.get("sign") if asked else None)
+    if not asked and any(n not in given for n in _untyped(f)):
+        raise data.Wait
+    run.filled_in(f, given)  # what is typed wrong is said before anybody signs in
     if asked and (name := next((n for n in who.asks if not n.startswith(f"{SNOWFLAKE}/") and n not in who.kept), "")):
         return {"why": _terminal(name, file)}
     marks = [one.get("mark") for one in msg["sign"] if isinstance(one, dict)] if isinstance(msg.get("sign"), list) else []
@@ -256,23 +267,29 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
         return form
     if out is None:
         return {"why": why}
-    sources = _sources(f, out)
     drawn, wrong = {}, {n: out.wrong[f"charts/{n}"] for n in charts if f"charts/{n}" in out.wrong}
     for n in charts:
         if n in out.charts and not over.is_set():
             try:
                 with chartpage.ONE:
-                    drawn[n] = _painted(f, n, out, home, over, " and ".join(sources))
+                    drawn[n] = _painted(f, n, out, home, over, " and ".join(_sources(f, out, [n])))
             except duck.DataError as e:
                 wrong[n] = str(e)
+    sources = _sources(f, out, [*drawn] or charts)
     used = [out.tables[t] for t in dict.fromkeys(f["charts"][n]["table"] for n in drawn)]
-    return {"charts": drawn, "wrong": wrong, "titles": out.titles, "values": {i["name"]: _typed(i, out.values[i["name"]]) for i in f.get("inputs", [])}, "said": [*new.values()] + [f"{n}: {s}" for n, some in out.said.items() for s in some],
+    return {"charts": drawn, "wrong": wrong, "titles": out.titles, "values": {i["name"]: _typed(i, out.values[i["name"]]) for i in f.get("inputs", [])}, "empty": out.empty, "said": [*new.values()] + [f"{n}: {s}" for n, some in out.said.items() for s in some],
             "from": " and ".join(sources), "rows": used[0].rows if len(used) == 1 else None, "read": min([t for t in sources.values() if t], default=time.time())}
 
 
-def _sources(f: dict, out: run.Result) -> dict:
-    """The files and databases that were read, and when."""
-    return {t["from"].get("file") or t["from"].get("script") or _database(t["from"]["database"]): out.tables[n].read for n, t in f["tables"].items() if "table" not in t["from"] and n in out.tables}
+def _sources(f: dict, out: run.Result, charts: list[str]) -> dict[str, float]:
+    """The files and databases that these charts come from, and when each was read: of several reads the oldest."""
+    found: dict[str, float] = {}
+    under = {t for n in charts for t in run._from(f, f["charts"][n]["table"])}
+    for n, t in f["tables"].items():
+        if n in under and "table" not in t["from"] and n in out.tables:
+            name, read = t["from"].get("file") or t["from"].get("script") or _database(t["from"]["database"]), out.tables[n].read
+            found[name] = min(found.get(name) or read, read or found.get(name, 0))
+    return found
 
 
 def _recorded(file: Path, f: dict, began, out, why: str, given: dict, databases: dict) -> None:

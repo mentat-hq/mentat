@@ -66,7 +66,7 @@ def shown(actions: list[dict]) -> list[dict]:
 
 def message(ui, agent, conductor, msg: dict) -> None:
     """The page's chart_open {id, path, what, was, step, made}. Runs beside a task, so that a chart opens while mentat works."""
-    from . import chartfilter, longtable
+    from . import chartbuild, chartfilter, longtable
     said: dict = {}
     try:
         p = _file(agent, conductor, str(msg.get("path") or ""))
@@ -76,8 +76,8 @@ def message(ui, agent, conductor, msg: dict) -> None:
             said = made(p, what, agent.ws._data_copies(), per=step if isinstance(step, str) else None) | {"changed": _changed(p, msg.get("was"))}
         if not set(what) - BUILDS:
             table = data.table(p, agent.ws._data_copies())
-            name = longtable.taken(table, what)[2]
-            said |= {"builder": True} | longtable.says(table, what, name) if longtable.opens(table, what, name) else {}
+            one, d, name = longtable.taken(table, what)
+            said |= {"builder": True} | longtable.says(table, what, name) if longtable.opens(table, what, name) and chartbuild.holds(one, d) else {}
     except (duck.DataError, PermissionError) as e:
         said["why"] = str(e)
     except Exception as e:  # noqa: BLE001  (the page would wait for good)
@@ -287,7 +287,7 @@ def _course(what: dict, table: data.Table, boxes: dict, home: Path | None, stopp
         pass  # then without the odd one's
     if not line or not line.get("lines"):
         return None
-    return _over(line, boxes["marks"], per or table.columns[x].per)
+    return _over(line, boxes["marks"], (per if per != "reading" else "") or table.columns[x].per)
 
 
 def _over(line: dict, marks: list[float], per: str) -> dict:

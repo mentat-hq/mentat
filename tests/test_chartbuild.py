@@ -183,3 +183,19 @@ def test_a_date_that_only_draws_the_course_stays_out_of_the_test(place):  # noqa
     weeks, months, put = (sent(place, at=ALL, kind="trend", per=per, course=course) for per, course in (("week", True), ("month", True), ("month", False)))
     assert weeks["title"] == months["title"] == came["title"] != put["title"] and drawn(weeks) == json.loads(json.dumps(drawn(came)))
     assert months["line"]["per"] == "month" and "x" not in months["what"] and put["what"]["x"] == "test_date"
+
+
+def test_quarters_draw_bars_up_to_twenty_and_refuse_more(place):  # noqa: F811
+    many = [f"{y}-Q{q},{y + q}" for y in range(2020, 2026) for q in (1, 2, 3, 4)]
+    (place / "many_q.csv").write_text("qtr,v\n" + "\n".join(many) + "\n")
+    over = built(place, "many_q.csv", kind="bar", x="qtr", y="v")
+    assert over["kinds"]["bar"] == "more than 20 bars" and over["kind"] == "line"
+    counts = built(place, "many_q.csv", kind="bar", x="qtr")
+    assert counts["kind"] == "bar" and len(counts["line"]["lines"][0]["points"]) == 24
+    (place / "odd_q.csv").write_text("qtr,g,v\n2025-q1,a,10\n2025 Q2,A,10\n2025q3,a,\n2025-Q4,A,10\n")
+    odd = built(place, "odd_q.csv", kind="bar", x="qtr", y="v")
+    assert odd["kinds"]["bar"] == "" and odd["kind"] == "bar" and len(odd["bars"]["bars"]) == 3
+    (place / "one_q.csv").write_text("qtr,v\n2025-Q1,5\n")
+    assert built(place, "one_q.csv", kind="bar", x="qtr", y="v")["kind"] == "bar"
+    (place / "hour.csv").write_text("at,v\n" + "".join(f"2026-03-02 09:{m:02},{m}\n" for m in range(30)))
+    assert built(place, "hour.csv", kind="bar", x="at")["kinds"]["bar"] == "more than 20 bars"  # a bar for each reading

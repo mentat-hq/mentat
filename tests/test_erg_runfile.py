@@ -213,6 +213,17 @@ def test_the_first_time_it_shows_the_server_and_the_query_then_it_remembers_who_
     assert cli.main(["run", file, "--user", "BOB"]) == 0 and server.asked[-1][1] == snowflake.Login("BOB")  # not with the role and key of the one before
 
 
+def test_a_list_says_which_of_its_values_gave_no_rows(server, tmp_path, capsys):
+    f = json.loads(json.dumps(FILE).replace("nm < {most}", "tool IN ({tools})")) | {"mentat": 4}
+    f["inputs"] = [f["inputs"][0], {"name": "tools", "ask": "Tools", "type": "list", "start": ["A"]}]
+    f["tables"]["r"]["steps"] = []
+    (tmp_path / "l.mentat").write_text(json.dumps(f))
+    assert cli.main(["run", str(tmp_path / "l.mentat"), "--user", "QC", "--with", "tools=A\nCVD-9\nB"]) == 0
+    assert "Tools: 1 of 3 gave no rows: CVD-9\n" in capsys.readouterr().err
+    cli.main(["run", str(tmp_path / "l.mentat"), "--with", "tools=X,Y"])  # no row at all
+    assert "Tools: 2 of 2 gave no rows: X, Y\n" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("words, said", [(["--with", "nope"], "NAME=VALUE"), (["--with", "x=1"], "there is no input x"), (["--with", "most=many"], "a number belongs here"), (["--chart", "nope"], "no chart nope"), (["--key-file", "/nowhere"], "can't be read")])
 def test_what_is_typed_wrong_is_said(server, tmp_path, capsys, words, said):
     assert cli.main(["run", str(tmp_path / "t.mentat"), "--user", "QC", *words]) == 2

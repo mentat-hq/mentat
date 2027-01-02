@@ -680,6 +680,8 @@ def _warn_stale_daemons(*, write_stamp: bool) -> None:
 
 def _models_after_update(r: Runner) -> None:
     """A release can change the default models, the engine or what the sandbox needs. A failure here doesn't fail the update."""
+    if sys.platform == "win32":
+        return  # all three are inside WSL, where mentat runs
     _sandbox(r, asked=False)
     if sys.stdout.isatty() and not r.dry_run and (moved := settings.left()):  # else the next chat or the page says it
         warn(moved)
@@ -688,8 +690,10 @@ def _models_after_update(r: Runner) -> None:
 
 
 def _where(m: Machine) -> str:
+    if m.os not in ("linux", "wsl"):
+        return ""  # before the import: Windows' own Python has no fcntl
     from . import starter
-    if m.os not in ("linux", "wsl") or not starter.installed(m.os == "wsl"):
+    if not starter.installed(m.os == "wsl"):
         return ""
     return f' To open it, search for "mentat" in {"the Windows Start menu" if m.os == "wsl" else "your apps"}.'
 
