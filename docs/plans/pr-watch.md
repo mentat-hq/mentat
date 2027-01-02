@@ -12,7 +12,7 @@ The person agreed on Dec 24 2026: the watch is useful, no second small model, no
 1. Done (#357): `mentat pr watch N`.
 2. S, agent core: a pull request opened by a worker is watched by itself, as a `ci` loop. One line in the chat when its state changes, once per
    commit and state. Polls never count as worker activity, or they would hide a hung worker. A ghost chat keeps it in memory only.
-3. M, extension UI, picture first: rows in the Overview with a state and a coloured dot. A click opens the pull request. A quiet notice when it passes,
+3. M, page UI, picture first: rows in the Overview with a state and a coloured dot. A click opens the pull request. A quiet notice when it passes,
    merges or needs the person. Merged rows leave after a set time, 10 minutes by default.
 4. M, agent core, security review: mentat's main model repairs a red one, under the limits below.
 

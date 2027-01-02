@@ -562,7 +562,6 @@ def test_a_check_of_an_undone_edit_does_not_count_for_the_next_edit(tmp_path, mo
     ui = agent.JsonUI(out=io.StringIO(), allow=["gh"])
     ui.approve_command = lambda c: True
     ui.approve_edit = lambda *a, **k: True
-    ui.check_diagnostics = lambda *a, **k: None
     ws = agent.Agent(root, "gemma4:12b", ui=ui).ws
     ws.use_worktree = False
     ws.ensure_branch = lambda: (True, "")
@@ -595,7 +594,6 @@ def gate(tmp_path, monkeypatch):
     ui = agent.JsonUI(out=io.StringIO(), allow=["gh"])
     ui.approve_command = lambda c: True
     ui.approve_edit = lambda *a, **k: True
-    ui.check_diagnostics = lambda *a, **k: None
     ws = agent.Agent(root, "gemma4:12b", ui=ui).ws
     ws.use_worktree = False
     ws.ensure_branch = lambda: (True, "")
