@@ -17,6 +17,7 @@ MOST, LONG = 500, 12_000  # values that a search may keep, and their letters: a 
 BARS, PIECES = 20, 130  # bars of a number, and of dates at most
 UNITS = ("day", "week", "month", "year")
 _whole: dict[str, dict] = {}  # the last charts without filters, for their axes
+_ends: dict[str, dict[str, tuple[str, str]]] = {}  # exact low and high of decimal columns, where Column.low is rounded
 
 
 def numbers(path: Path, what: dict, home: Path | None = None, stopped: Callable[[], bool] = lambda: False, per: str | None = None) -> dict:
@@ -175,13 +176,15 @@ def counted(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[
         table = longtable.of(table, take)
     if wrong := spec._where(where, table.columns):
         raise duck.DataError(wrong)
+    cards = msg.get("cards") if isinstance(msg.get("cards"), list) else []
+    ends = _ranges(cards, table, stopped)
     asks, makes = [f"SELECT count(*) n FROM {table.rows_sql} WHERE {spec.rows(where, table.columns)};"], []
-    for card in msg.get("cards") if isinstance(msg.get("cards"), list) else []:
+    for card in cards:
         name = card.get("column") if isinstance(card, dict) else None
         if name not in table.columns:
             continue
         others = spec.rows([w for w in where if w[0] != name], table.columns)
-        make = {"number": _number, "time": _time}.get(table.columns[name].kind, _words)
+        make = {"number": lambda n, t, o, c, m: _number(n, t, o, c, m, ends.get(n)), "time": _time}.get(table.columns[name].kind, _words)
         sql, read = make(name, table, others, card, [w for w in where if w[0] == name])
         makes.append((name, read, sql is not None))
         asks += [sql + ";"] if sql else []
@@ -216,15 +219,43 @@ def _words(name: str, table: data.Table, others: str, card: dict, mine: list) ->
     return f"SELECT {v} v, count(*) FILTER ({others}) n FROM {table.rows_sql} WHERE {some} GROUP BY 1 ORDER BY 1 LIMIT {MOST + 1}", read
 
 
-def _number(name: str, table: data.Table, others: str, card: dict, mine: list) -> tuple[str | None, Callable]:
+def _clean(v: str | None) -> str:
+    if not v:
+        return ""
+    s = re.sub(r"(\.\d*?)0+$", r"\1", v).removesuffix(".") if "e" not in v.lower() else v
+    return "0" if s == "-0" else s
+
+
+def _ranges(cards: list, table: data.Table, stopped: Callable[[], bool]) -> dict[str, tuple[str, str]]:
+    """The file's own ends for decimal columns: Column.low and Column.high are rounded for reading."""
+    cols = list(dict.fromkeys(n for c in cards if isinstance(c, dict) and (n := c.get("column")) in table.columns
+                              and table.columns[n].kind == "number" and not table.columns[n].whole and table.columns[n].different))
+    if not cols:
+        return {}
+    key = json.dumps([[[str(f), *chartpage.stamp(f)] for f in table.files], table.rows_sql])
+    known = _ends.setdefault(key, {})
+    if missing := [n for n in cols if n not in known]:
+        sql = [f"SELECT {part} FROM {table.rows_sql};" for part in columns.parts(f"[min({duck.name(n)})::VARCHAR, max({duck.name(n)})::VARCHAR] AS {duck.name(n)}" for n in missing)]
+        for rows in duck.query(sql, table.files, stopped=stopped):
+            known |= {n: (_clean(pair[0]), _clean(pair[1])) for n, pair in rows[0].items()}
+    for old in list(_ends)[:-8]:
+        _ends.pop(old, None)
+    return known
+
+
+def _number(name: str, table: data.Table, others: str, card: dict, mine: list, ends: tuple[str, str] | None = None) -> tuple[str | None, Callable]:
     c = table.columns[name]
-    low, high = (float(x) if x else 0.0 for x in (c.low, c.high))
-    said = {"low": c.low, "high": c.high, "whole": c.whole}
+    low_s, high_s = ends or (c.low, c.high)
+    said = {"low": low_s, "high": high_s, "whole": c.whole}
+    if not low_s or not high_s:
+        return None, lambda rows: said | {"edges": [], "counts": []}
+    low, high = float(low_s), float(high_s)
     if not abs(low) < columns.HUGE or not abs(high) < columns.HUGE:
         return None, lambda rows: said | {"edges": [], "counts": []}
-    edges = plot.ticks(low, high, BARS) if not c.whole or high - low >= BARS else [low + i for i in range(int(high - low) + 2)]  # a bar for each
+    edges = [low + i for i in range(int(high - low) + 2)] if c.whole and high - low < BARS and max(abs(low), abs(high)) < 9e15 else plot.ticks(low, high, BARS)  # a bar for each
     step, bars = edges[1] - edges[0], len(edges) - 1
-    at = f"least({bars - 1}, greatest(0, floor(({duck.name(name)}::DOUBLE - {edges[0]!r}) / {step!r} + 1e-9)))::INT"
+    near = max(1e-9, 4 * math.ulp(max(abs(low), abs(high))) / step)  # a value on an edge starts its bar, also where the values differ only in their last digits
+    at = f"least({bars - 1}, greatest(0, floor(({duck.name(name)}::DOUBLE - {edges[0]!r}) / {step!r} + {near!r})))::INT"
 
     def read(rows: list[dict]) -> dict:
         n = {r["b"]: r["n"] for r in rows}

@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import time
 
+from . import chartpage
+from .erg import duck
+
 LONGEST = 64_000  # letters of one chart's description
 FIELDS = {"path": str, "what": dict, "head": str, "step": str, "made": bool, "long": dict}
 
@@ -61,11 +64,18 @@ def cut(agent, gone: list[dict]) -> None:
         _waiting(agent).extend((agent.chat_record.data["id"], True, n) for n in early)
 
 
-def made(ui, agent, msg: dict) -> None:
+def made(ui, agent, msg: dict, conductor=None) -> None:
     """The page's chart_made {chart}. Also while a task runs."""
     chart = msg["chart"]
-    if any(chart in (m.get("charts") or []) for m in agent._visible_messages()):  # the same one again
-        return
+    try:
+        file = chartpage._file(agent, conductor, chart["path"])
+    except (duck.DataError, OSError, ValueError):
+        file = None
+    for old in (c for m in agent._visible_messages() for c in m.get("charts") or []):
+        if {**old, "was": 0} == {**chart, "was": 0} and not (file and chartpage._changed(file, old.get("was"))):  # the same one again
+            return
+    if file:
+        chart = chart | {"was": chartpage.mark(file)}  # so that it can say later that the file has changed
     note = {"id": f"chart{time.time_ns()}", "text": "", "charts": [chart]}
     with agent.save_lock, agent.chat_record.lock:
         _waiting(agent).append((agent.chat_record.data["id"], not any(map(seen, agent.messages[1:])), note))

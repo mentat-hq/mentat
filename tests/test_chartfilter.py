@@ -135,3 +135,20 @@ def test_times_of_one_day_have_bars_by_hour_or_minute(place):  # noqa: F811
     assert counted(place, where=keep, file="day.csv")["rows"] == 40 and counted(place, {"column": "at"}, where=keep, file="day.csv")["cards"]["at"]["counts"] == [20] * 5
     got = chartbuild.built(place / "day.csv", {"at": {"y": "v", "x": "at"}, "where": keep})
     assert got["inside"]["filters"] == ["at Mar 2 09:00 to Mar 2 10:59"] and got["rows"] == 40
+
+
+def test_wide_and_narrow_number_filters_keep_exact_ends_on_odd_inputs(place):  # noqa: F811
+    wide = counted(place, {"column": "hardness_n"})["cards"]["hardness_n"]
+    assert (wide["low"], wide["high"]) == ("71.5", "113.9") and counted(place, where=[["hardness_n", "<=", float(wide["high"])]])["rows"] == 400
+    rows = [f"{37.77491 + (i % 4) * 0.00001:.5f}" for i in range(20)] + [""]
+    (place / "narrow.csv").write_text("lat\n" + "\n".join(rows) + "\n")
+    card = counted(place, {"column": "lat"}, file="narrow.csv")["cards"]["lat"]
+    assert (card["low"], card["high"]) == ("37.77491", "37.77494")
+    for at in (37.77492, 37.77493):  # a value on an edge stands in the bar that starts there
+        assert sum(n for n, edge in zip(card["counts"], card["edges"]) if edge > at - 1e-9) == counted(place, where=[["lat", ">=", at]], file="narrow.csv")["rows"]
+    assert counted(place, where=[["lat", "<=", float(card["high"])]], file="narrow.csv")["rows"] == 20
+    assert counted(place, where=[["lat", "<=", 37.77493]], file="narrow.csv")["rows"] == 15
+    (place / "tie.csv").write_text("lat,serial,code\n37.77491,123456789012345678,007\n,123456789012345679,008\n")
+    odd = counted(place, {"column": "lat"}, {"column": "serial"}, {"column": "code"}, file="tie.csv")["cards"]
+    assert (odd["lat"]["low"], odd["lat"]["high"]) == ("37.77491", "37.77491") and counted(place, where=[["lat", "<=", float(odd["lat"]["high"])]], file="tie.csv")["rows"] == 1
+    assert odd["serial"]["high"] == "123456789012345679" and sum(odd["serial"]["counts"]) == 2 and len(odd["code"]["values"]) == 2
