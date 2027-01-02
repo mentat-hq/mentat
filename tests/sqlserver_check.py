@@ -186,7 +186,7 @@ def odd(where, accepted):
 
 if __name__ == "__main__":
     os.environ["XDG_DATA_HOME"] = str(HERE / "own")
-    keep._store = lambda *a, **k: None  # never the store of who runs this
+    keep._with = lambda do: None  # never the store of who runs this
     try:
         main(sys.argv[1])
     finally:

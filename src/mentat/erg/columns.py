@@ -99,6 +99,7 @@ class Column:
     per: str = ""  # week, month or quarter, if its dates only name one: each stands for its first day
     ranked: bool = False  # its words have a known order, which `values` follow
     jmp: str = ""  # what JMP calls it: numbers that are ordinal or nominal there are groups. "continuous" says little, since every number starts as that
+    elsewhere = ()  # no field: see Part
 
     @property
     def use(self) -> str:
@@ -115,6 +116,12 @@ class Column:
         if self.kind == "category":
             return f"category: {', '.join(self.values or []) or 'always empty'}{gaps}"
         return f"{'whole number' if self.whole else self.kind}{f' by {self.per}' if self.per else ''}, {self.low} to {self.high}{f' {self.zone or self.unit}' if self.zone or self.unit else ''}{gaps}"
+
+
+@dataclass
+class Part(Column):
+    """A column as some of a file's rows hold it, such as those of one parameter."""
+    elsewhere: tuple[str, ...] = ()  # the values that only the other rows have, for a filter may name them too
 
 
 def calendar(name: str) -> str | None:

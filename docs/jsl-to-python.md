@@ -1,7 +1,8 @@
-# Moving JMP scripts (JSL) to Python
+# JMP scripts (JSL) and Python: where the numbers differ
 
-mentat can turn small JSL scripts into Python with pandas, but some lines give other numbers in Python than in JMP, and mentat doesn't notice.
-Its answer then still says that the result matches JMP. Quantiles and dates went wrong in the test, and the sheet below fixed both.
+mentat turns a JMP script into a [saved analysis](jmp-files.md), not into Python. If you need Python and ask for it in the chat, know that some
+lines give other numbers there than in JMP, and that mentat's answer can still say that the result matches. Quantiles and dates went wrong
+in the test, and the sheet below fixed both.
 
 **It doesn't work by itself.** mentat never opens this page when you ask it to move a script. It only knows these differences after you copy the
 sheet into your own folder.

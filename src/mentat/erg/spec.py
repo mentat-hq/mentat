@@ -200,13 +200,13 @@ def _where(where: object, columns: Columns) -> str:
                 return f'"where": write {json.dumps(x)} without a zone. The times of {col} are {c.zone or "as the file shows them, without a zone"}.'
             if c.kind == "number" and _number(x) is None or c.kind == "time" and _time(x) is None:
                 return f'"where": {col} is {_a(c)}, {json.dumps(x)} isn\'t. Write it like {"2026-01-31" if c.kind == "time" else "12.5"}.'
-            if c.values is not None and c.kind == "category" and op in ("=", "!=", "in") and _text(x) not in c.values and not (_text(x) == "" and (c.empty or op in ("!=", "in"))):
+            if c.values is not None and c.kind == "category" and op in ("=", "!=", "in") and _text(x) not in (*c.values, *c.elsewhere) and not (_text(x) == "" and (c.empty or op in ("!=", "in"))):
                 return f'"where": {col} never is {json.dumps(x)}.{_near(x, c.values)}'
         if c.kind == "time" and len({len(str(x)) == 10 for x in values}) > 1:
             return f'"where": {json.dumps(values)} mixes days and times. Give only days, such as 2026-01-31, or only times.'
     for col, _, _ in where:  # once every filter is known to be right
         c = columns[col]
-        if c.values is not None and not _left(where, col, columns) and not _empties(where, col, c):
+        if c.values is not None and not _left(where, col, columns) and not _empties(where, col, c) and not (c.elsewhere and (c.kind == "time" or any(_passes(where, col, x, c) for x in c.elsewhere))):
             return f'"where": no row is left, every filter has to hold at once. For several values of {col} use "in".'
     return ""
 
