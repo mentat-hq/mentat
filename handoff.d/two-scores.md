@@ -12,7 +12,7 @@ What they are, their rules and the first runs: docs/self-hosting-benchmark.md, "
 3. Built Jan 2: parallel tests go by the limit of the container (`system.cpus`). Too many at once made 6 tests fail on time limits (two runs of two); no gain in speed.
 4. Say at once that a test failed before the task began (`focused.py`).
 
-**Before the next round:** a card that is lost tells its count from the synced `rows.jsonl` (`bench/remote/public_result.py`), and only missing tasks go to a new card, two or more together.
+**Lost cards:** done Jan 2. A lost card's log ends with its count and the run name for its missing tasks (docs, "A lost card").
 
 **Traps:** start rounds on a commit with #1791 and #1793 in it, or slow cards call pr1687 ungradable. `script_jobs.py` needs `--with python-tds`.
 pr1478's selftest in a cloud container needs a `bwrap` that only does `exit 1`, first in PATH.

@@ -10,7 +10,9 @@ Baseline: none, never measured.
 Code: ffa0cdf4
 qwen3.8:27b-q3, 30 minutes a task. 3 void runs over the five cards, or a task that wasn't run or can't be graded, is no score: those go on one more card.
 The tasks: merged pull requests of mentat itself, picked by bench/selfhost/sealed.py. In the public log each says "fail", whatever came out: the arm is
-called result-hidden for that. Nobody opens the encrypted results. Once somebody did, the 30 are used up: they join the working set (dev-pr) and a new 30 is picked.
+called result-hidden for that. A card that was lost says "Count: 3 of 5 finished" and which slots are missing: those
+go on a new card, two to six together, lost cards' mixed (-f run=code-t09-t14-42), and the counts add up; never a slot that a count already holds. Only one
+left in the whole round (it couldn't be graded): run its card once more, and the new count replaces the old one. Nobody opens the encrypted results. Once somebody did, the 30 are used up: they join the working set (dev-pr) and a new 30 is picked.
 """
 import sys
 from pathlib import Path

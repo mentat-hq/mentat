@@ -652,6 +652,10 @@ of beating Haiku (the maintainer, Jan 1 2027; rules by Fable).
   - Data: the chat half got 18 of 20 on seed 42 and 15 on 43, the scripts 15 on both, 17 with the checker repaired (#1791). The seeds differ by 3 and the rule allows 2, so this version
     ends. By chance alone two such runs differ by 3 or more in 26 to 32% of pairs. The maintainer picked a version 2 with 30 questions on 5 data sets each, mark 90 of 100.
   - Practice: 12 of the 21 `dev-pr` tasks (14 on Dec 25). 8 of the 9 misses ran out of time.
+- **A lost card** costs no round (since Jan 2 2027). Another card takes over by itself, at most twice. If that fails too, the run's log ends with the count of the finished tasks and
+  the run name for the missing ones, such as `code-t19-t24-t29-42`. Slots of several cards may share one run, two to six together, because the count of a single task would be its
+  result. For the same reason a card that misses only one holds back its last finished task, which then runs again. A slot that a count already holds is never named again. Is one left
+  in the whole round because its card couldn't grade it, that card runs once more and the new count replaces the old one.
 - **Working out which pull request a slot (t01 to t30) is** counts as opening a result: the public log's times show which slots ran out of time.
 - **What they don't say:** the code score is about mentat's own Python only. The data score is checked against SciPy, not JMP.
 
