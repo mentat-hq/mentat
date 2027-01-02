@@ -6,6 +6,7 @@ leaves the others standing. A new kind of source is one more function in SOURCES
 from __future__ import annotations
 
 import calendar
+import contextlib
 import datetime
 import json
 import re
@@ -262,6 +263,7 @@ class Run:
         self.folder, self.home, self.stopped, self.say, self.ways = Path(folder), home, stopped, say, ways or fetched.Ways()
         self.find, self.most = find or (lambda name: self.folder / name), most
         self.kept: dict[str, chart.Answer] = {}
+        self.looks = False  # only for the columns of the queries: look()
         self.fetched: set[str] = set()  # queries that this run has asked already
         self.scripts: dict[str, dict[str, data.Table | str]] = {}  # what each script that ran gave, or why it gave nothing
 
@@ -312,6 +314,15 @@ class Run:
             if i["type"] == "list" and not self.picks and (none := _without_rows(f, i["name"], out, self.stopped)) is not None:
                 out.empty[i["name"]] = none
         return out
+
+    def look(self, f: dict, given: Mapping[str, object] | None = None) -> None:
+        """Asks each database which columns its queries have, and for no row. fetched.known then tells them. Bad says why one couldn't."""
+        shape(f)
+        self.picks, self.looks = {}, True
+        plan = Steps(f, filled_in(f, given))
+        for n in (n for n in plan.order if "database" in f["tables"][n]["from"]):
+            with contextlib.suppress(fetched.Looked):
+                fetched.source(self, f["tables"][n]["from"], plan, f"tables/{n}")
 
     def _go_on(self) -> None:
         if self.stopped():

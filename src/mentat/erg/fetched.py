@@ -5,8 +5,11 @@ The file lies beside the copies of data files (data.once) and nowhere else, not 
 person, finds it again, so changed steps or charts fetch nothing. One that reads the clock is always asked anew. `Ways.again` fetches anew, and the chart says when its rows were read."""
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
+import os
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -15,7 +18,7 @@ from pathlib import Path
 
 from . import data, duck, inputs, pick, readonly, snowflake, snowonly, sqlfetch, sqlserver, sqltls, winsql
 from .address import SNOWFLAKE, SQLSERVER, Address, _sqlserver as at_server
-from .analysis import Bad
+from .analysis import Bad, _digest
 from .formula import MARK, near
 from .readonly import ReadError
 
@@ -151,6 +154,12 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
                 _ask(run, address, login, "SELECT 1 A", {}, Path(tmp, "who"))
             login = ways.sign_in(address)
         who = [login.user, login.role, login.schema] if kind == SNOWFLAKE else [login.user or login.account, bool(login.user)]
+        if run.looks:
+            with duck.scratch(run.home) as tmp:
+                columns, login = _columns(run, address, login, sql, given, Path(tmp))
+            ways.signed(address, login)
+            remember(run.home, address.name, text, {c: pick.kind_of(said) for c, said in columns.items()})
+            raise Looked
         version = json.dumps([FORMAT, address.name, *who, sql, filled, bound, *([[[*p, *_meant(at, plan, p[0])] for p in picks]] if picks else [])])  # `filled` tells how many values each list has
         anew = version not in run.fetched and (ways.again or bool(_CLOCK & {word for *_, word in found}))  # once a run, also for two tables
         run.fetched.add(version)
@@ -183,9 +192,53 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
         if isinstance(e, NEEDED):
             ways.waits.add(address.name)
         raise Bad(at, str(e)) from None
+    remember(run.home, address.name, text, {n: "category" if c.kind == "text" else c.kind for n, c in got.columns.items()},
+             None if picks else {n: [got.read, c.values] for n, c in got.columns.items() if c.kind == "category" and c.values})  # of some rows they would look like all there are
     if got.read < began and not anew:
         run.say(f"Using the rows of {address.name} that were read {when(got.read)}")
     return [version, got.read], lambda: got
+
+
+class Looked(Exception):
+    """Only the columns were asked for, and they are remembered now."""
+
+
+def _seen(home: Path | None) -> Path:
+    return (home or data.folder()) / "queries.json"  # data.once takes names that begin as a hex number for its own
+
+
+def known(home: Path | None, database: str, sql: str) -> dict:
+    """What earlier runs saw of a query: `columns`, each with what it is, and for some of them `values`, when they were read and all that there were then."""
+    return _all_seen(home).get(_digest([database, sql]), {})
+
+
+def whole(database: str, sql: str) -> str:
+    """The word that makes mentat read this query whole and filter it here. For a query that can't run at all, none."""
+    try:
+        return pick.whole([w for *_, w in _one(database.partition("/")[0], MARK.sub(r"@\1", sql))[1]])
+    except ReadError:
+        return ""
+
+
+def _all_seen(home: Path | None) -> dict:
+    try:
+        return all_ if isinstance(all_ := json.loads(_seen(home).read_text(encoding="utf-8")), dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def remember(home: Path | None, database: str, sql: str, columns: dict[str, str], values: dict[str, list] | None = None) -> None:
+    every, key = _all_seen(home), _digest([database, sql])
+    now = {"columns": columns, "values": {c: v for c, v in (every.get(key, {}).get("values", {}) if values is None else values).items() if c in columns}}
+    if every.get(key) == now:
+        return
+    every.pop(key, None)
+    with contextlib.suppress(OSError):  # the page then asks for them again
+        _seen(home).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        part = _seen(home).with_name(f"queries.{os.getpid()}-{threading.get_ident()}.part")
+        with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            json.dump(dict([*every.items(), (key, now)][-100:]), f)
+        part.replace(_seen(home))
 
 
 FORGETS = "This computer has no password store that mentat can use, so Snowflake asks you to sign in again after mentat ends"

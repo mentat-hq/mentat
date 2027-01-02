@@ -8,7 +8,7 @@ import pytest
 from test_chartpage import UI, place  # noqa: F401  (a fixture)
 
 from mentat import agent, analysispage
-from mentat.erg import data, fetched, record, run, runfile, snowflake
+from mentat.erg import data, fetched, record, run, runfile, snowflake, sqlserver
 
 FILE = {"mentat": 1, "id": "h4rdn3ss01", "version": 1, "name": "Hardness by dryer",
         "inputs": [{"name": "press", "ask": "Press", "type": "choice", "choices": ["P1", "P2"], "empty": "All presses", "start": None}],
@@ -278,11 +278,15 @@ def test_a_list_that_starts_empty_waits_for_the_person(place, monkeypatch):  # n
     assert asked(place, "run", f, given={"lots": "P1; P2"}, asked=True, sign=[yes])["titles"] == {"c": "Lots P1, P2"}
 
 
+sent = []  # the queries
+
+
 def _signs_in(place, monkeypatch, who="MARIA"):  # noqa: F811
     """Snowflake, played: without a kept sign-in it opens the page, where `who` signs in."""
     opened = []
+    sent.clear()
 
-    def ask(run_, address, login, sql, given, to):
+    def ask(run_, address, login, sql, given, to, look=False):
         if address.name not in opened and not login.key_file and address.name not in runfile._kept():
             if not run_.ways.page:
                 raise snowflake.PageNeeded("no page")
@@ -290,6 +294,8 @@ def _signs_in(place, monkeypatch, who="MARIA"):  # noqa: F811
         if not who:
             raise runfile.ReadError("The sign-in on Snowflake's page ended with access_denied.")
         run_.ways.connected(address, login, login.user or who)
+        sent.append(sql)
+        return sqlserver.Table(to, {"DRYER": "varchar", "press": "varchar", "hardness_n": "number(9,2)", "test_date": "date"}, 0, "FAB", False, "")
 
     def rows(run_, address, login, sql, given, tmp, to, ask_):
         ask(run_, address, login, sql, given, to)
@@ -306,7 +312,7 @@ def test_the_first_sign_in_shows_the_query_and_opens_the_page_only_on_the_click(
     opened = _signs_in(place, monkeypatch)
     form = asked(place, "run", DATABASE, asked=True)["sign"]
     assert form == {**form, "server": "acme-plant1.snowflakecomputing.com", "holds": "fab", "file": "h.mentat", "signs": True, "commands": True, "user": "", "why": ""}
-    assert form["sql"] == [{"name": "", "lines": ["SELECT dryer, press, hardness_n FROM tablets"]}] and not opened
+    assert form["sql"] == [{"name": "", "lines": ["SELECT dryer, press, hardness_n FROM tablets"], "table": "tablets", "whole": "", "columns": []}] and not opened
     assert asked(place, "run", DATABASE, sign=[{"database": MINE, "mark": form["mark"], "way": "person"}])["waits"] and not opened  # a look takes no yes
     form = asked(place, "run", DATABASE, asked=True, sign=[{"database": MINE, "mark": "0" * 32, "way": "person"}])["sign"]
     assert not opened
@@ -314,6 +320,40 @@ def test_the_first_sign_in_shows_the_query_and_opens_the_page_only_on_the_click(
     assert got["said"][0] == "Signed in to fab on Snowflake as MARIA"
     assert got["charts"] and len(opened) == 1 and runfile._kept()[MINE]["user"] == "MARIA"
     assert asked(place, "run", DATABASE, asked=True)["charts"] and len(opened) == 1  # from then on one click on Run
+
+
+def test_a_sign_in_reads_the_columns_and_then_a_filter_goes_around_the_query(place, monkeypatch):  # noqa: F811
+    opened = _signs_in(place, monkeypatch)
+    f = json.loads(json.dumps(DATABASE).replace('"dryer": {"kind": "category"}', '"dryer": {"kind": "category", "column": "DRYER"}'))
+    [form] = asked(place, "open", f)["forms"]
+    assert form["signs"] and form["sql"][0]["columns"] == [] and not opened
+    [form] = asked(place, "run", f, asked=True, look=True, sign=[{"mark": form["mark"], "way": "person"}])["looked"]
+    assert len(opened) == 1 and not form["signs"] and not [*record.runs(FILE["id"])]
+    assert form["sql"][0]["columns"][0] == {"name": "DRYER", "kind": "category", "as": "dryer", "needed": True, "values": None} and form["sql"][0]["columns"][3]["needed"] is False
+    sent.clear()
+    again = asked(place, "run", f, asked=True)["sign"]
+    assert again["mark"] != form["mark"] and not sent  # the click for the columns was no yes to the rows
+    for bad in (["test_date", ">=", "12/31/2026"], ["hardness_n", "<=", "abc"]):
+        assert "Write it like" in asked(place, "run", f, asked=True, sign=[{"mark": again["mark"]}], picks={"tablets": [bad]})["why"] and not sent
+    got = asked(place, "run", f, asked=True, sign=[{"mark": again["mark"]}], picks={"tablets": [["dryer", "in", ["D1"]], ["test_date", ">=", "today-3000d"]]})
+    assert got["charts"] and not got.get("sign") and sent[-1].startswith("SELECT q.* FROM (") and 'q."DRYER" IN (@pick0)) AND q."test_date" >= @pick1' in sent[-1]
+    [told] = record.runs(FILE["id"])
+    assert told["picks"]["tablets"][0] == ["dryer", "in", ["D1"]] and told["picks"]["tablets"][1][2].startswith("20")
+    [form] = asked(place, "open", f)["forms"]
+    columns = {c["name"]: c for c in form["sql"][0]["columns"]}
+    assert columns["press"]["values"] is None and columns["dryer"]["values"] is None  # of some rows they aren't all there are
+    assert asked(place, "run", f, picks={"tablets": [["dryer", "in", ["D1"]], ["test_date", ">=", "today-3000d"]]})["charts"] and asked(place, "run", f)["waits"]  # kept for these filters
+    assert asked(place, "run", f, asked=True)["charts"]
+    assert {c["name"]: c for c in asked(place, "open", f)["forms"][0]["sql"][0]["columns"]}["press"]["values"][1] == ["P1", "P2", "P3", "P4"]
+    for odd in ({"tablets": [["dryer", "like", "x"]]}, {"other": []}, {"tablets": [["dryer", "in", [1]]]}, [1]):
+        assert odd == [1] or "can't be read" in asked(place, "run", f, asked=True, picks=odd)["why"]
+
+
+def test_a_sign_in_for_the_columns_that_fails_says_why(place, monkeypatch):  # noqa: F811
+    _signs_in(place, monkeypatch, who="")
+    [form] = asked(place, "open", DATABASE)["forms"]
+    got = asked(place, "run", DATABASE, asked=True, look=True, sign=[{"mark": form["mark"], "way": "person"}])
+    assert got["sign"]["why"] == "The sign-in on Snowflake's page ended with access_denied."
 
 
 def test_another_query_is_shown_before_a_kept_sign_in_sends_it(place, monkeypatch):  # noqa: F811

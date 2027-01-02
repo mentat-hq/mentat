@@ -149,7 +149,10 @@ running anything, and says when the last good one was.
   - **The database says which texts are the same:** a SQL Server often takes l0005 for L0005 and ignores blanks at the end, Snowflake doesn't. mentat doesn't compare them again, since a case-blind server shows any one of the spellings after DISTINCT or GROUP BY.
   - **Numbers and times** are asked for a little wider and then looked at again here, with the file's time zone.
   - **Some queries are read whole and filtered here,** and the run says so: those that start with WITH or have UNION, TOP, LIMIT, ORDER BY or the like outside brackets, and one that the database can't work out with a filter around it. L1 and l1 are two texts then.
-  - Data files and scripts are filtered here as well. In the window this comes next.
+  - Data files and scripts are filtered here as well, so far only with `--only`.
+  - **In mentat's window** the query stands on the page before it runs (`QueryPage.tsx`, `analysispage._form`), with what the file asks for as chips in it. Signing in reads only the names and kinds of its columns, no rows, and is no yes to the query: Run is, with the query in sight.
+    Then each column can be filtered: values to tick or a list to paste, is or is not, from and to, or the last days. mentat's own lines around the query are marked with +. Run fetches the rows and draws the charts.
+  - **Values to tick** are all that an earlier run without any filter brought, where that were at most 200, and the page says of which day. mentat never asks the database for all values of a column.
 - **They are fetched once** for the same query, filters, inputs, user and role. Changed steps, charts or `expect` fetch nothing. A query that
   reads the clock (`CURRENT_DATE`) is always asked anew. `mentat run --again` reads them anew, and the
   line under a chart says when they were read. A fetch that fails or is stopped leaves nothing behind, and the older rows stay.

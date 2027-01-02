@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from . import chartfilter, chartpage, starter
-from .erg import analysis, data, duck, fetched, record, run, runfile, script, snowflake, sqlfetch
+from .erg import analysis, data, duck, fetched, pick, record, run, runfile, script, snowflake, sqlfetch
 from .erg.address import SNOWFLAKE, Address
 
 SMALL = 50_000_000  # bytes of a data file that is read without a click
@@ -49,8 +49,8 @@ def start(ui, agent, conductor, msg: dict) -> None:
 
 
 def message(ui, agent, conductor, msg: dict, over: threading.Event) -> None:
-    """analysis_open {id, path}, and analysis_run {id, path, given, charts, asked, sign}. `given`: the inputs that the person changed, as text. `charts`: those to draw. `sign`: a list of SignIns.yes,
-    and for a script its `mark`, the key of the text that was shown."""
+    """analysis_open {id, path}, and analysis_run {id, path, given, picks, charts, asked, look, sign}. `given`: the inputs that the person changed, as text. `picks`: the rows they want of each query
+    (erg/pick.py). `charts`: those to draw. `look`: only which columns the queries have. `sign`: a list of SignIns.yes, and for a script its `mark`, the key of the text that was shown."""
     kind, said = msg.get("type"), {}
     try:
         if kind == "analysis_open":
@@ -97,7 +97,8 @@ def opened(agent, conductor, path: str) -> dict:
     empty = {n: [] for n in _untyped(f)}
     values, names = run.filled_in({**f, "inputs": [i for i in f.get("inputs", []) if i["name"] not in empty]}) | empty, list(f["charts"])
     pages = [{"title": p["title"], "rows": p["rows"]} for p in f.get("pages", [])] or [{"title": str(i // A_PAGE + 1), "rows": [names[k:k + 2] for k in range(i, min(i + A_PAGE, len(names)), 2)]} for i in range(0, len(names), A_PAGE)]
-    return {"name": f["name"], "pages": pages, "charts": {n: c["title"] for n, c in f["charts"].items()}, "left_out": f.get("left_out", []), "open": f.get("open", []), "missing": missing,
+    who = _signs(file, f, lambda text: None, None)
+    return {"name": f["name"], "pages": pages, "forms": [_form(who, f, file, n, agent.ws._data_copies(), _terminal(n, file) if n not in who.kept and not n.startswith(f"{SNOWFLAKE}/") else "")["sign"] for n in who.asks], "charts": {n: c["title"] for n, c in f["charts"].items()}, "left_out": f.get("left_out", []), "open": f.get("open", []), "missing": missing,
             "stamp": " ".join(f"{s.st_mtime_ns} {s.st_size} {s.st_ino}" for s in (x.stat() for x in files)),
             "inputs": [{"name": i["name"], "ask": i["ask"], "type": i["type"], "value": _typed(i, values[i["name"]]), "choices": [*([i["empty"]] if "empty" in i else []), *map(str, i["choices"])] if "choices" in i else []} for i in f.get("inputs", [])]}
 
@@ -159,7 +160,18 @@ def _plain(line: str) -> str:
     return words and " " * min(len(said) - len(said.lstrip()), 24) + words
 
 
-def _form(who: runfile.SignIns, file: Path, name: str, why: str = "", over: bool = False) -> dict:
+def _query(f: dict, n: str, home: Path | None) -> dict:
+    """What is known of one query before it goes out. `whole`: the word that keeps a filter from going around it. `columns`: none before somebody signed in. Each has its name there, what it is,
+    the name that a filter takes for it, whether the file needs it, and the values that a run saw which didn't filter it, with when that was."""
+    t = f["tables"][n]
+    text, expect = "\n".join(t["from"]["sql"]), t["expect"]
+    seen = fetched.known(home, t["from"]["database"], text)
+    mine = {pick.source(e.get("column", c), seen.get("columns", {})): (c, e["kind"]) for c, e in expect.items()}
+    return {"table": n, "whole": fetched.whole(t["from"]["database"], text),
+            "columns": [{"name": c, "kind": mine.get(c, ("", kind))[1], "as": mine.get(c, (c,))[0], "needed": c in mine, "values": seen["values"].get(c)} for c, kind in seen.get("columns", {}).items()]}
+
+
+def _form(who: runfile.SignIns, f: dict, file: Path, name: str, home: Path | None, why: str = "", over: bool = False) -> dict:
     """What the person sees before a query goes to a database. `over`: nobody is signed in there, or not any more. Its `mark` counts for one run."""
     kind, server, database = name.split("/", 2)
     sql = {n: [line for raw in text.splitlines() if (line := _plain(raw))] for n, text in who.sql[name].items()}
@@ -169,7 +181,7 @@ def _form(who: runfile.SignIns, file: Path, name: str, why: str = "", over: bool
     for old in [*_shown][:-100]:
         _shown.pop(old, None)
     return {"sign": {"database": name, "mark": mark, "server": f"{server}.snowflakecomputing.com" if kind == SNOWFLAKE else server, "holds": database, "file": file.name,
-                     "sql": [{"name": n if len(sql) > 1 else "", "lines": lines} for n, lines in sql.items()], "commands": kind == SNOWFLAKE, "signs": signs,
+                     "sql": [{"name": n if len(sql) > 1 else "", "lines": lines, **_query(f, n, home)} for n, lines in sql.items()], "commands": kind == SNOWFLAKE, "signs": signs,
                      "user": yes.get("user") or kept.get("user") or kept.get("account") or "", "key_file": yes.get("key_file") or kept.get("key_file") or "", "why": why}}
 
 
@@ -188,13 +200,13 @@ def _unseen(who: runfile.SignIns) -> str:
     return next((n for n in who.asks if (snow := n.startswith(f"{SNOWFLAKE}/")) and n not in who.kept and not who.yes.get(n, {}).get("way") or (snow or n in who.kept) and not who.agreed(n)), "")
 
 
-def _lacks(who: runfile.SignIns, ways: fetched.Ways, file: Path, why: str, out: run.Result | None) -> dict:
+def _lacks(who: runfile.SignIns, ways: fetched.Ways, f: dict, file: Path, home: Path | None, why: str, out: run.Result | None) -> dict:
     """The form again, if a sign-in to Snowflake is what the run lacked."""
     for name in (n for n, yes in who.yes.items() if yes.get("way") and n in who.read and not who.read[n].get("connected")):
         tables = [f"tables/{n}" for n in who.sql[name]]
         if said := next((out.wrong[t].removeprefix(f"{t}: ") for t in tables if out and t in out.wrong), why):
-            return _form(who, file, name, said, True)
-    return next((_form(who, file, n, "", True) for n in sorted(ways.waits) if n.startswith(f"{SNOWFLAKE}/") and who.read.get(n, {}).get("sign_in") != "key file"), {})
+            return _form(who, f, file, name, home, said, True)
+    return next((_form(who, f, file, n, home, "", True) for n in sorted(ways.waits) if n.startswith(f"{SNOWFLAKE}/") and who.read.get(n, {}).get("sign_in") != "key file"), {})
 
 
 def _new(ui, who: runfile.SignIns, told: dict[str, str]):
@@ -213,6 +225,7 @@ def _terminal(name: str, file: Path) -> str:
 
 def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
     path, asked, home, began = str(msg["path"]), msg.get("asked") is True, agent.ws._data_copies(), record.now()
+    looks = asked and msg.get("look") is True
     file, last = chartpage._file(agent, conductor, path), [0.0]
     f = analysis.read(file)
 
@@ -233,6 +246,9 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
     who = _signs(file, f, lambda text: far("", text), msg.get("sign") if asked else None)
     if not asked and any(n not in given for n in _untyped(f)):
         raise data.Wait
+    if looks:  # which columns a query has doesn't depend on a list that is still empty
+        given = {n: "-" for n in _untyped(f)} | given
+    picks = _picks(f, msg.get("picks"), home)
     run.filled_in(f, given)  # what is typed wrong is said before anybody signs in
     if asked and (name := next((n for n in who.asks if not n.startswith(f"{SNOWFLAKE}/") and n not in who.kept), "")):
         return {"why": _terminal(name, file)}
@@ -243,27 +259,35 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
             return _script(first, file)
         script.allow(first, runfile._save)
     if asked and (name := _unseen(who)):
-        return _form(who, file, name)
-    who.agree()
+        return _form(who, f, file, name, home)
+    if not looks:  # a click for the columns is no yes to the rows
+        who.agree()
     for mark in [m for m, (at, name, *_) in list(_shown.items()) if at == str(file) and name in who.yes]:
         _shown.pop(mark, None)
     new: dict[str, str] = {}
     ways = fetched.Ways(who.sign_in, _page(who), lambda text: far("", text) if "rows" not in text else None, asked, who.signed, who.accept, _new(ui, who, new), who.asking, who.script, far=rows) if asked else fetched.Ways(_kept_login)
     out, why, started = None, "", True
     try:
-        out = run.Run(file.parent, home, over.is_set, lambda text: far("", text), ways, _finder(agent, conductor, path), None if asked else SMALL).go(f, given, None if asked else charts)
+        its = run.Run(file.parent, home, over.is_set, lambda text: far("", text), ways, _finder(agent, conductor, path), None if asked else SMALL)
+        if looks:
+            its.look(f, given)
+            who = _signs(file, f, lambda text: None, None)  # now it knows who signed in
+            return {"looked": [_form(who, f, file, n, home)["sign"] for n in who.asks]}
+        out = its.go(f, given, None if asked else charts, picks=picks)
     except runfile.Unknown:
         why = _terminal(who.now, file)
     except (duck.DataError, runfile.ReadError, OSError) as e:
         why = str(e)
-    except analysis.Bad:  # nothing could start, as with a wrong input
+    except analysis.Bad as e:  # nothing could start, as with a wrong input
         started = False
-        raise
+        if not looks:
+            raise
+        why = str(e).removeprefix(f"{e.at}: ")
     finally:
-        if started and asked and not agent.ws.ghost:
+        if started and asked and not looks and not agent.ws.ghost:
             waits = {n: d | ({"waits": True} if n in ways.waits else {}) for n, d in who.read.items()}
-            _recorded(file, f, began, out, "It was stopped." if over.is_set() else why, given, waits)
-    if form := _lacks(who, ways, file, why, out):
+            _recorded(file, f, began, out, "It was stopped." if over.is_set() else why, given, picks, waits)
+    if form := _lacks(who, ways, f, file, home, why, out):
         return form
     if out is None:
         return {"why": why}
@@ -281,6 +305,20 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
             "from": " and ".join(sources), "rows": used[0].rows if len(used) == 1 else None, "read": min([t for t in sources.values() if t], default=time.time())}
 
 
+def _picks(f: dict, said: object, home: Path | None) -> dict[str, list]:
+    """The page's filters, if they have the form of some and fit what is known of their columns: nothing goes out for one that can't work."""
+    texts = lambda v: isinstance(v, str) or isinstance(v, list) and all(isinstance(x, str) for x in v)
+    if not isinstance(said, dict) or not said:
+        return {}
+    if not all(n in f["tables"] and isinstance(of, list) and all(isinstance(p, list) and len(p) == 3 and isinstance(p[0], str) and p[1] in pick.OPS and texts(p[2]) for p in of) for n, of in said.items()):
+        raise analysis.Bad("", "These filters can't be read.")
+    picks = pick.dated(f, said, lambda v: run._ago(v, run.this_day(f), ""))
+    for n, of in picks.items():
+        t = f["tables"][n]
+        pick.check(n, of, {c: e["kind"] for c, e in t.get("expect", {}).items()} | ({c["as"]: c["kind"] for c in _query(f, n, home)["columns"]} if "database" in t["from"] else {}))
+    return picks
+
+
 def _sources(f: dict, out: run.Result, charts: list[str]) -> dict[str, float]:
     """The files and databases that these charts come from, and when each was read: of several reads the oldest."""
     found: dict[str, float] = {}
@@ -292,9 +330,9 @@ def _sources(f: dict, out: run.Result, charts: list[str]) -> dict[str, float]:
     return found
 
 
-def _recorded(file: Path, f: dict, began, out, why: str, given: dict, databases: dict) -> None:
+def _recorded(file: Path, f: dict, began, out, why: str, given: dict, picks: dict, databases: dict) -> None:
     try:
-        record.write(file, f, began, out=out, why=why, asked=given, databases=databases)
+        record.write(file, f, began, out=out, why=why, asked=given, picks=picks, databases=databases)
     except OSError:
         pass  # the result is worth more
 

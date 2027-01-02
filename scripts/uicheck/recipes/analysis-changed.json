@@ -97,7 +97,7 @@
    "wait": "__runs().at(-1).asked && __q('.an-run').ariaLabel && __runs().length === window.__r + 1"
   },
   {
-   "js": "(() => { const m = __sent.filter((m) => m.type === 'analysis_run').at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"sign\": {\"database\": \"snowflake/a/b\", \"mark\": \"m1\", \"server\": \"a.snowflakecomputing.com\", \"holds\": \"b\", \"file\": \"vibration.mentat\", \"sql\": [{\"name\": \"\", \"lines\": [\"SELECT 1\"]}], \"commands\": false, \"signs\": false, \"user\": \"MARIA\", \"key_file\": \"\", \"why\": \"\"}} }, '*'); })()"
+   "js": "(() => { const m = __sent.filter((m) => m.type === 'analysis_run').at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"sign\": {\"database\": \"snowflake/a/b\", \"mark\": \"m1\", \"server\": \"a.snowflakecomputing.com\", \"holds\": \"b\", \"file\": \"vibration.mentat\", \"sql\": [{\"name\": \"\", \"lines\": [\"SELECT 1\"], \"table\": \"tablets\", \"whole\": \"\", \"columns\": []}], \"commands\": false, \"signs\": false, \"user\": \"MARIA\", \"key_file\": \"\", \"why\": \"\"}} }, '*'); })()"
   },
   {
    "wait": "!!__q('.an-sign') && __sent.filter((m) => m.type === 'analysis_open').length > window.__o"
@@ -114,15 +114,6 @@
   {
    "assert": "!!__q('.an-sign') && __runs().length === window.__r + 1",
    "msg": "the question about a query stays when its file changed since it was opened"
-  },
-  {
-   "js": "window.__r = __runs().length"
-  },
-  {
-   "click": ".an-sign .yn:not(.yes)"
-  },
-  {
-   "wait": "!__q('.an-sign')"
   }
  ]
 }
