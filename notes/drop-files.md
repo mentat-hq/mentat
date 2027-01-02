@@ -1,5 +1,6 @@
 kind: new
 where: project-files
+spot: drop-area
 
 Drop data files and scripts on mentat's window
 They go into the open project, or into a new one, depending on where you let go.

@@ -1,5 +1,6 @@
 kind: new
 where: terminal
+spot: terminal-push
 
 A push button in the terminal
 It sends the commits of the branch you are on, with your own sign-in, while the shell itself still has none.

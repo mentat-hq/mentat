@@ -26,7 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 KINDS = {"new": "New", "better": "Better", "fixed": "Fixed", "know": "Good to know", "security": "Security"}
 TOPIC = r"[a-z0-9]+(?:-[a-z0-9]+)*"  # also the file's name
-FIELDS = {"kind", "where", "top", "ready", "covers"}
+FIELDS = {"kind", "where", "spot", "top", "ready", "covers"}
 SHIPPED = ("src/mentat/", "ui/src/", "install.sh", "install.ps1")  # what reaches a user's computer
 TITLE, TEXT, POINTS, TOP = 90, 220, 3, 3  # most characters of the title and of any other line, bullets, highlights
 ROWS = 8  # most lines under one heading in the terminal
@@ -44,6 +44,7 @@ class Note:
     text: str = ""
     points: tuple[str, ...] = ()
     where: str = ""  # an id in src/mentat/capabilities.json
+    spot: str = ""  # an id in SPOTS of ui/src/app/places.ts: the exact control there
     top: bool = False
     ready: bool = True
     covers: frozenset[int] = frozenset()  # pull requests from before, which had no note
@@ -55,8 +56,25 @@ def places() -> dict[str, dict]:
     return {row["id"]: row for row in json.loads((ROOT / "src/mentat/capabilities.json").read_text(encoding="utf-8"))["capabilities"]}
 
 
+def controls() -> tuple[set[str], set[str]]:
+    """What a button of What's new can show: the ids of PLACES (for `where`) and of SPOTS (for `spot`) in the page's own table."""
+    raw = (ROOT / "ui/src/app/places.ts").read_text(encoding="utf-8")
+    places, spots = (set(re.findall(r'^  "([a-z0-9-]+)":', raw.split(f"export const {name}:")[1].split("\n};")[0], re.M)) for name in ("PLACES", "SPOTS"))
+    return places, spots
+
+
+def doubles(notes: list[Note]) -> dict[str, list[str]]:
+    """Notes of one release whose buttons would show the same control: the person clicks the second one for nothing."""
+    places = controls()[0]
+    at: dict[str, list[str]] = {}
+    for n in notes:
+        if n.ready and (n.spot or n.where in places):
+            at.setdefault(f"spot: {n.spot}" if n.spot else f"where: {n.where}", []).append(n.topic)
+    return {control: sorted(topics) for control, topics in at.items() if len(topics) > 1}
+
+
 def parse(raw: str, released: bool = False) -> Note:
-    """ValueError says what is wrong with it. In a released one, `where` may be an id that has another name by now."""
+    """ValueError says what is wrong with it. In a released one, `where` and `spot` may be ids that have another name by now."""
     head, _, body = raw.strip().partition("\n\n")
     fields: dict[str, str] = {}
     for line in head.splitlines():
@@ -74,6 +92,8 @@ def parse(raw: str, released: bool = False) -> Note:
         raise ValueError("covers is numbers of pull requests with a space between")
     if not released and fields.get("where") and fields["where"] not in places():
         raise ValueError(f"where: {fields['where']} is no id in src/mentat/capabilities.json")
+    if not released and fields.get("spot") and fields["spot"] not in controls()[1]:
+        raise ValueError(f"spot: {fields['spot']} is no id in SPOTS of ui/src/app/places.ts")
     lines = [line.strip() for line in body.splitlines() if line.strip()]
     if kind == "security":
         if lines or fields.keys() - {"kind", "ready", "covers"}:
@@ -93,7 +113,7 @@ def parse(raw: str, released: bool = False) -> Note:
         raise ValueError("a sign that can't be seen: a terminal would obey it")
     if re.search(r"<|\]\(|//|(?<!\w)@\w", body):
         raise ValueError("no HTML, links, web addresses or @names")
-    return Note(kind, words[0], words[1] if words[1:] else "", points, fields.get("where", ""), fields.get("top") == "yes", fields.get("ready") != "no", _numbers(fields))
+    return Note(kind, words[0], words[1] if words[1:] else "", points, fields.get("where", ""), fields.get("spot", ""), fields.get("top") == "yes", fields.get("ready") != "no", _numbers(fields))
 
 
 def _numbers(fields: dict[str, str]) -> frozenset[int]:
@@ -133,9 +153,22 @@ def since(tag: str, root: Path = ROOT, to: str = "HEAD") -> tuple[list[Note], di
         if path in old and _said(raw) == _said(_git("show", f"{tag}:{path}", cwd=root)):
             continue
         note = parse(raw, released=to != "HEAD")
+        if to != "HEAD" and (root / path).is_file():  # today's page opens it, so today's ids count
+            today = parse((root / path).read_text(encoding="utf-8"), released=True)
+            note = dataclasses.replace(note, where=today.where, spot=today.spot)
         notes.append(dataclasses.replace(note, topic=Path(path).stem, pull=pull))
     hidden = {n for note in notes if note.kind == "security" for n in (note.pull, *note.covers)}  # no details link leads to these
     return [dataclasses.replace(n, pull=min(n.covers - hidden, default=0 if n.covers or n.pull in hidden else n.pull)) for n in notes], pulls
+
+
+def fresh(tag: str, root: Path = ROOT) -> list[Note]:
+    """The notes that the next release brings. Unlike `since` it needs no history, only the two commits."""
+    notes = []
+    for path in _git("diff", "--no-renames", "--name-only", "--diff-filter=AM", tag, "HEAD", "--", "notes/", cwd=root).splitlines():
+        raw = _git("show", f"HEAD:{path}", cwd=root)
+        if is_note(path) and (not _git("ls-tree", tag, path, cwd=root) or _said(raw) != _said(_git("show", f"{tag}:{path}", cwd=root))):
+            notes.append(dataclasses.replace(parse(raw), topic=Path(path).stem))
+    return notes
 
 
 def _said(raw: str) -> tuple[str, bool]:
@@ -187,7 +220,7 @@ def row(version: str, date: str, notes: list[Note]) -> dict:
     ready = [n for n in notes if n.ready]
     top = [n for n in ready if n.top][:TOP]
     return {"version": version, "date": date, "security": any(n.kind == "security" for n in ready),
-            "notes": [{"topic": n.topic, "kind": n.kind, "top": any(n is t for t in top), "title": n.title, "text": n.text, "points": list(n.points), "where": n.where, "pull": n.pull}
+            "notes": [{"topic": n.topic, "kind": n.kind, "top": any(n is t for t in top), "title": n.title, "text": n.text, "points": list(n.points), "where": n.where, "spot": n.spot, "pull": n.pull}
                       for n in ready if n.kind != "security"]}
 
 
@@ -285,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("need")
     p.add_argument("base")
     p.add_argument("--labels", default="")
+    p.add_argument("--since", default="", help="tag of the last release: no two notes after it show the same control")
     p = sub.add_parser("text")
     p.add_argument("tag")
     p.add_argument("list", type=Path)
@@ -305,8 +339,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"release_notes: {e}", file=sys.stderr)
             return 1
     elif a.do == "need":
-        if needs(_git("diff", "--no-renames", "--name-only", a.base, "HEAD", cwd=ROOT).splitlines(), set(a.labels.split(","))):
+        files = _git("diff", "--no-renames", "--name-only", a.base, "HEAD", cwd=ROOT).splitlines()
+        if needs(files, set(a.labels.split(","))):
             print(f"::error::{NEED}")
+            return 1
+        wrong = False
+        for control, topics in (doubles(fresh(a.since)) if a.since else {}).items():
+            mine = any(f"notes/{t}.md" in files for t in topics)  # else another pull request brought both
+            print(f"::{'error' if mine else 'warning'}::{' and '.join(topics)} are in one release, and their buttons show the same thing ({control}). Give one a `spot:` of its own, or take its `where:` or `spot:` out (notes/README.md).")
+            wrong = wrong or mine
+        if wrong:
             return 1
         print("release notes: ok")
     elif a.do == "pack":

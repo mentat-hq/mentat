@@ -23,8 +23,16 @@ jobs:
         with:
           fetch-depth: 2  # the merge commit, and main as its first parent
           persist-credentials: false
+      - name: The notes of the last release
+        id: last
+        env:
+          GH_TOKEN: ${{ github.token }}  # not in the next step, which runs the pull request's own code
+        run: |
+          if tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name) && git fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY" "refs/tags/$tag:refs/tags/$tag"
+          then echo "tag=$tag" >>"$GITHUB_OUTPUT"; else echo "::warning::not checked: two notes that show the same thing"; fi
       - name: A note, or the no-note label
         env:
+          LAST: ${{ steps.last.outputs.tag }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         continue-on-error: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
-        run: python3 scripts/release_notes.py need HEAD^1 --labels "$LABELS"
+        run: python3 scripts/release_notes.py need HEAD^1 --labels "$LABELS" --since "$LAST"

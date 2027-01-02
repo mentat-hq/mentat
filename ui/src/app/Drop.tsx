@@ -14,24 +14,31 @@ import { BUSY, openProject, projectName } from "./leftProjects";
 import { showTree, treeMode } from "./Tree";
 
 const PIECE = 4 * 1024 * 1024;  // MAX_PIECE in web.py
-const SOON = 400, GONE = 700;  // ms that a copy may take before it shows, and without a word from files that hang over the page
+const SOON = 400, GONE = 700, FADE = 150;  // ms that a copy may take before it shows, without a word from files that hang over the page, and for a look to go
 type Place = "here" | "new" | "";
-const [hangs, setHangs] = createSignal(false), [over, setOver] = createSignal<Place>("");
+const [hangs, setHangs] = createSignal(false), [over, setOver] = createSignal<Place>(""), [look, setLook] = createSignal<"" | "look" | "leave">("");
 let away = 0, own = false;  // own: something of the page itself is dragged
 
-const hide = (): void => { clearTimeout(away); setHangs(false); setOver(""); flush(); };
+const hide = (): void => { clearTimeout(away); setHangs(false); setOver(""); setLook(""); flush(); };
+/** What's new shows the places for a moment, with nothing in hand (places.ts). */
+export function showPlaces(on: boolean): void {
+  if (!on && look() !== "look") return;  // real files hang over the page by now
+  clearTimeout(away);
+  if (on) setHangs(true); else away = window.setTimeout(hide, FADE);
+  setOver(""); setLook(on ? "look" : "leave"); flush();
+}
 const placeAt = (e: DragEvent): Place => {
   if (!projectName()) return "new";
   const at = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-place]")?.dataset.place : undefined;
   return at === "new" ? (leftBusy() ? "" : "new") : at === "here" ? "here" : "";
 };
-/** Files, and nothing that waits for an answer lies over the page. */
-const mine = (e: DragEvent): boolean => !own && Boolean(e.dataTransfer?.types.includes("Files")) && !document.querySelector("#dialogs .dl-over, .l-trust") && !document.body.inert;
+/** Files, and nothing that waits for an answer lies over the page. What's new that stepped aside doesn't. */
+const mine = (e: DragEvent): boolean => !own && Boolean(e.dataTransfer?.types.includes("Files")) && !document.querySelector("#dialogs:not(.aside) .dl-over, .l-trust") && !document.body.inert;
 
 function dragover(e: DragEvent): void {
   if (!mine(e) || !e.dataTransfer) return;
   clearTimeout(away); away = window.setTimeout(hide, GONE);
-  setHangs(true); setOver(placeAt(e)); flush();
+  setHangs(true); setLook(""); setOver(placeAt(e)); flush();
   e.dataTransfer.dropEffect = over() ? "copy" : "none";
 }
 function drop(e: DragEvent): void {
@@ -95,7 +102,7 @@ async function add(files: readonly File[], fresh: boolean): Promise<void> {
 
 const Spot = (p: { place: Place; icon: FileIconName; head: string; say?: string }): JSX.Element =>
   <div class={{ on: over() === p.place }} data-place={p.place}><p><FileIcon name={p.icon} /><b>{p.head}</b><span>{p.say}</span></p></div>;
-const Places = (): JSX.Element => <Show when={hangs()}><div class={["drop-all", { two: Boolean(projectName()) }]}>
+const Places = (): JSX.Element => <Show when={hangs()}><div class={["drop-all", look(), { two: Boolean(projectName()) }]}>
   <Show when={projectName()} fallback={<Spot place="new" icon="fresh" head="Drop data files or scripts" say="They become a new project" />}>
     <Spot place="here" icon="into" head={"Add to " + projectName()} /><Spot place="new" icon="fresh" head="New project" say={leftBusy() ? BUSY : ""} /></Show></div></Show>;
 

@@ -14,7 +14,7 @@ import { setTitle } from "./look";
 import { BUSY, closePopup, mountProjects, popupOpen, projectKey, projectName, ProjectRow, step, TrustBox } from "./leftProjects";
 import { asRows, setWaiting } from "./leftRows";
 import { terminalOn, terminalRuns, turnTerminal } from "./Terminal";
-import { changedCount, focusTree, mountTree, showTree, Tree, treeKey, treeMode } from "./Tree";
+import { changedCount, mountTree, showTree, Tree, treeKey, treeMode } from "./Tree";
 
 const ROW = 30;  // a chat's height, and a day label's (left.css)
 const SWAP = "mentat-swapped";
@@ -66,12 +66,6 @@ export function act(what: string, id = ""): void {
   if (what === "settings") tell({ type: "open_settings" });
   else tell({ type: "chats_act", act: what, id });
 }
-/** Files, with the keyboard in it. */
-export function showFiles(): void {
-  if (treeMode() !== "files") showTree("files");
-  tell({ type: "left_open" });
-  focusTree();
-}
 /** The keyboard to the left side: where it is lit, or its first row. */
 export const focusLeft = (): void => (side?.querySelector<HTMLElement>(".chat.on") ?? side?.querySelector<HTMLElement>(".row"))?.focus();
 function remove(id: string): void {
@@ -86,7 +80,7 @@ function key(e: KeyboardEvent & { currentTarget: HTMLElement }, id: string): voi
 
 const Act = (p: { act: string; name: string; tip?: string; leaves?: boolean; on?: boolean; children: JSX.Element; end?: JSX.Element }) => {
   const off = () => Boolean(p.leaves && got().busy);
-  return <button class={["row", { on: p.on }]} aria-pressed={p.on === undefined ? undefined : p.on ? "true" : "false"} aria-disabled={off() ? "true" : undefined} data-tip={off() ? BUSY : p.tip} onClick={() => act(p.act)}>{p.children}<span>{p.name}</span>{p.end}</button>;
+  return <button class={["row", { on: p.on }]} data-act={p.act} aria-pressed={p.on === undefined ? undefined : p.on ? "true" : "false"} aria-disabled={off() ? "true" : undefined} data-tip={off() ? BUSY : p.tip} onClick={() => act(p.act)}>{p.children}<span>{p.name}</span>{p.end}</button>;
 };
 const Chat = (p: { c: ChatRow }) => {
   const off = () => got().busy && !p.c.on;

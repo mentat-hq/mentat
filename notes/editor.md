@@ -1,5 +1,6 @@
 kind: new
 where: project-files
+spot: files
 top: yes
 covers: 1414
 

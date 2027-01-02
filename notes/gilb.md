@@ -1,5 +1,6 @@
 kind: new
 where: chat
+spot: gilb
 top: yes
 
 Meet Gilb, the small sandworm on your message box
