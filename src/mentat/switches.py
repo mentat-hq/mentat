@@ -16,7 +16,6 @@ import re
 ENDS: dict[str, str] = {
     "NETGATE": "2027-01-09",
     "OUTSIDE": "2027-01-10",
-    "JSLPY": "2027-01-09",
 }
 NAMES = list(ENDS)
 DEFAULT_ON = ["SLIM_TOOLS", "SWA_TRIM", "EDITTX_RUFF", "ERROR_REWIND"]  # graduated: MENTAT_<NAME>=0 (run.py --switch NO_<NAME>) turns one off for an A/B

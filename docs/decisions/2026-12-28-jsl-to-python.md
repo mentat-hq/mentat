@@ -26,6 +26,9 @@ of `limits` and the 1900 one still said that the result is what JMP gives. JMP's
 **What it doesn't show:** That the numbers equal JMP's: nobody here can run it, so the right answers follow JMP's public pages, and those don't
 say plainly which columns Stack keeps. Long scripts, and scripts that people really use, weren't tried.
 
+**Tried again on Jan 2 2027:** mentat's own code gave the matching rows by itself and removed claims of a match. The rows passed their mark, the
+removing missed 3 of 16, and all of it was deleted: the row `JSLPY` in the [switch graveyard](../switch-graveyard.md).
+
 **What would reopen it:** real scripts together with the tables that JMP saved from them.
 
 **Links:** [the run](https://github.com/mentat-hq/mentat/actions/runs/52214503090), 16 tries, $0.10. The plan is `bench/ladder/jsl-python.py`

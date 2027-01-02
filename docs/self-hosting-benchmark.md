@@ -380,13 +380,6 @@ The 10% depends on which installs are in the list, so the list stays as it is un
 account can still send to GitHub, npm, Hugging Face or the Gradle plugin portal. A limit on bytes there was built and dropped: any password fits under it, and
 a long session could use it up.
 
-### `JSLPY`: a JMP script that someone wants in Python (ends Jan 9 2027)
-
-With `MENTAT_JSLPY=1`, mentat reads the script itself before Qwen moves it to Python. Qwen gets the rules for the lines that JMP and pandas
-count differently, the answer names those lines ("2 of 20 steps need a check: line 14 (Col Quantile)... Not compared with JMP."), and a
-sentence that says the numbers are JMP's is removed, since nobody here can run JMP. The rule of the test, written before any run, and what
-happens after it stand in `bench/ladder/jsl-python.py`.
-
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
 
 Not switches: they move checks out of the model into the harness, which is what helped so far.
