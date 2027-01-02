@@ -45,6 +45,9 @@ sandbox each later time. `docker`, `podman`, `kubectl`, `ssh` and other AI agent
 - A calculation with `awk`, `bc` or a few lines of Python runs without asking in a stricter sandbox. It can read only your project and
   the system's programs, writes nothing and has no network: `is_calculation` and `_read_only_argv` in `approvals.py`,
   `test_hands_off::test_a_calculation_reaches_nothing_else`.
+- A Python script that a `.mentat` file names runs in the same sandbox, with the files it lists, mentat's set of packages and a folder that is thrown away.
+  It needs your yes in a terminal for each text of it, and a command that mentat runs can't give that yes: `src/mentat/erg/script.py`,
+  `test_erg_script::test_it_is_closed_in_and_says_why_it_stopped`, `::test_the_terminal_asks_once_for_each_text`.
 
 ## What asks every time
 

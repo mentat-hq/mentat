@@ -339,3 +339,29 @@ def test_a_yes_to_a_query_alone_changes_nobody(place, monkeypatch):  # noqa: F81
     form = asked(place, "run", DATABASE, asked=True)["sign"]
     assert asked(place, "run", DATABASE, asked=True, sign=[{"mark": form["mark"], "way": "key", "user": "JOHN", "key_file": "/k.p8"}])["charts"]
     assert runfile._kept() == {MINE: {"user": "MARIA", "role": "READER"}}
+
+
+def test_a_script_runs_after_the_yes_that_a_terminal_took(place, monkeypatch):  # noqa: F811
+    from mentat import approvals
+    from mentat.erg import script
+    (place / "logs").mkdir()
+    f = {**FILE, "mentat": 7, "tables": {"tablets": {**FILE["tables"]["tablets"], "from": {"script": "make.py", "reads": ["tablets.csv", "logs"], "writes": "out.csv"}}}}
+    assert asked(place, "open", f)["missing"] == "make.py"
+    (place / "make.py").write_text("code")
+    ran = []
+
+    def runs(run_, s, top):
+        ran.append(s.reads)
+        (top / "work").mkdir()
+        (top / "work/out.csv").write_text((place / "tablets.csv").read_text())
+    monkeypatch.setattr(script, "_run", runs)
+    monkeypatch.setattr(approvals, "_read_only_works", lambda: True)
+    assert not asked(place, "open", f)["missing"] and asked(place, "run", f)["waits"]
+    why = asked(place, "run", f, asked=True)["wrong"]["hardness"]
+    assert "haven't said yes to make.py" in why and "`mentat run h.mentat` in a terminal" in why and not ran
+    script.allow(script.Script("make.py", b"code", ("tablets.csv", "logs")), lambda p, x: runfile._save(_folder(p), x))
+    got = asked(place, "run", f, asked=True)
+    assert got["charts"]["hardness"]["compare"]["boxes"] and got["from"] == "make.py" and ran == [("logs", "tablets.csv")]
+    assert asked(place, "run", f)["charts"] and len(ran) == 1
+    (place / "make.py").write_text("code 2")
+    assert asked(place, "run", f)["waits"]  # old numbers are never shown as this script's

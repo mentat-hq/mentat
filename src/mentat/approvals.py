@@ -1580,9 +1580,10 @@ class ReadOnly(list):
 _CALC_PATH = "/usr/bin:/bin"
 _CALC_SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc/alternatives", "/etc/ld.so.cache", "/etc/localtime")
 
-def _read_only_argv(command: str, folders: list[Path], cwd: Path) -> list[str]:
+def _read_only_argv(command: str, folders: list[Path], cwd: Path, more: list[str] = ()) -> list[str]:
     """A calculation sees the system's programs and `folders`, nothing else: no network, no other files (home,
-    /run and its sockets), no .env and no key file, no environment, and every write fails. Never None, so it can't run outside."""
+    /run and its sockets), no .env and no key file, no environment, and every write fails. Never None, so it can't run outside.
+    `more`: bwrap's options that open something else, over what lies there (erg/script.py)."""
     from . import scope, sietch
     argv = ["/usr/bin/env", "-i", f"PATH={_CALC_PATH}", "LC_ALL=C.UTF-8", *scope.words(apart=True), shutil.which("bwrap") or "bwrap",
             "--unshare-all", "--cap-drop", "ALL", "--die-with-parent", "--dev", "/dev", *sietch.procs(),
@@ -1594,6 +1595,7 @@ def _read_only_argv(command: str, folders: list[Path], cwd: Path) -> list[str]:
         secrets = sietch.secrets_in(Path(d))
         argv += ["--tmpfs", d, "--dir", str(cwd)] if secrets is None else [w for f in sorted(secrets) for w in ("--ro-bind", "/dev/null", str(f))]
     # As root /proc/sys would be writable; /dev and /tmp are memory, where a write would seem to work.
+    argv += more
     for d in ("/proc", "/dev", "/tmp", "/"):
         argv += ["--remount-ro", d]
     return argv + ["--chdir", str(cwd), "--", "/bin/sh", "-c", command]
