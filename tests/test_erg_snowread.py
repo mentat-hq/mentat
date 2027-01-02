@@ -195,7 +195,7 @@ def ask(tmp_path, monkeypatch):
     monkeypatch.setattr(snowflake, "folder", lambda: tmp_path / "driver")
     monkeypatch.setattr(snowflake, "_helpers", {})
     monkeypatch.setattr(keep, "_known", {})
-    monkeypatch.setattr(keep, "_store", lambda *a, **k: None)
+    monkeypatch.setattr(keep, "_with", lambda do: None)
     (tmp_path / "out").mkdir()
     asked = tmp_path / "driver/asked"
     account = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Account)
@@ -307,6 +307,13 @@ def again():
     """As after a restart of mentat: only what it kept is left."""
     snowflake.sign_off()
     snowflake._helpers.clear()
+
+
+@pytest.mark.parametrize("stays", [True, False])
+def test_a_sign_in_that_ends_with_mentat_is_said_once(ask, stays, monkeypatch):
+    monkeypatch.setattr(keep, "_with", lambda do: "kept" if stays else None)
+    assert ask(Login("QC"), page=lambda url: None).forgets is not stays
+    assert not ask(Login("QC")).forgets
 
 
 def test_whoever_signs_in_on_the_page_is_the_user_and_stays_it(ask):

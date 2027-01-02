@@ -285,7 +285,7 @@ def standing(*setup):
     """The stand-in, with mentat's own folder and driver away from those of who runs this. `setup`: SQL of its owner."""
     certificate()
     os.environ["XDG_DATA_HOME"] = str(HERE / "own")
-    keep._store = lambda *a, **k: None  # never the store of who runs this
+    keep._with = lambda do: None  # never the store of who runs this
     snowflake.engine.DIR = duck.engine.DIR = Path(os.environ.get("CHECK_ENGINE") or HERE / "engine")
     front = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Front)
     front.socket = (tls := ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)).load_cert_chain(HERE / "cert.pem", HERE / "key.pem") or tls.wrap_socket(front.socket, server_side=True)

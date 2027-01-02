@@ -170,6 +170,9 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
     return [version, got.read], lambda: got
 
 
+FORGETS = "This computer has no password store that mentat can use, so Snowflake asks you to sign in again after mentat ends"
+
+
 def _one(kind: str, sql: str) -> tuple[str, list[tuple[int, int, str]]]:
     """The query, if it is one SELECT, and its pieces, by the rules of its database."""
     if kind == SNOWFLAKE:
@@ -185,7 +188,7 @@ def when(read: float) -> str:
 def _snowflake(run, address: Address, login: snowflake.Login, sql: str, given: dict, tmp: Path, to: Path, ask: Callable) -> dict:
     read, t = time.time(), _ask(run, address, login, sql, given, to)
     run.ways.signed(address, login)
-    return _looked(run, t, read, f"The role that read {address.name}", _wide(t), tmp, to, ask)
+    return _looked(run, t, read, f"The role that read {address.name}", _wide(t) + [FORGETS] * t.forgets, tmp, to, ask)
 
 
 def _ask(run, address: Address, login: snowflake.Login, sql: str, given: dict, to: Path) -> snowflake.Table:
