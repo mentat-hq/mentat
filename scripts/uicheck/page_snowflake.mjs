@@ -49,7 +49,7 @@ function direct(...asks) {
 }
 const began = new Date(Date.now() - 60000).toISOString();
 /** The queries with this word that reached Snowflake, as [type, role, how it went]. */
-const reached = (mark) => direct(`SELECT QUERY_TYPE, ROLE_NAME, EXECUTION_STATUS FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER(END_TIME_RANGE_START => '${began}'::TIMESTAMP_LTZ, RESULT_LIMIT => 10000)) WHERE CONTAINS(QUERY_TEXT, '${mark}') AND NOT CONTAINS(QUERY_TEXT, 'QUERY_HISTORY')`)[0];
+const reached = (mark) => direct(`SELECT QUERY_TYPE, ROLE_NAME, EXECUTION_STATUS FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER(END_TIME_RANGE_START => '${began}'::TIMESTAMP_LTZ, RESULT_LIMIT => 10000)) WHERE CONTAINS(QUERY_TEXT, '${mark}') AND QUERY_TYPE <> 'DESCRIBE' AND NOT CONTAINS(QUERY_TEXT, 'QUERY_HISTORY')`)[0];
 const truth = (lot) => Object.fromEntries(direct(`SELECT ETCH_TOOL, COUNT(*), COUNT(YIELD_PCT), MIN(YIELD_PCT), PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY YIELD_PCT), MEDIAN(YIELD_PCT), PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY YIELD_PCT), MAX(YIELD_PCT)
   FROM FAB.WAFERS WHERE LOT_ID < '${lot}' AND STARTED_AT >= '${SINCE}' GROUP BY 1`)[0].map(([tool, rows, ...n]) => [tool, { rows: Number(rows), n: n.map(Number) }]));
 /** mentat's program that talks to Snowflake: nothing else of it can. */
@@ -80,12 +80,13 @@ async function main() {
   };
   last = async () => { await shot("failed"); console.error((await text("#fileView")).slice(0, 1500)); };
   const form = () => until("the form", () => run(`!!document.querySelector(".an-sign") && document.querySelector(".an-run").ariaLabel === "Run"`), 30000);
-  const shown = () => run(`[...document.querySelectorAll(".an-query pre")].map((l) => l.textContent.trim())`), lines = (lot, mark) => str(sql(lot, mark).map((l) => l.trim()));
+  const shown = () => run(`[...document.querySelectorAll(".an-query pre:not(.gap, .lit)")].map((l) => l.textContent.trim())`), lines = (lot, mark) => str(sql(lot, mark).map((l) => l.trim().replace("{since}", `Since: ${SINCE}`)));
   const clickYes = async () => { await sleep(400); await click(".an-sign .yn.yes"); };  // the button takes no click in its first 300 ms
   const fill = async (n, words) => { await run(`document.querySelectorAll(".an-way input")[${n}].select()`); await run(`document.querySelectorAll(".an-way input")[${n}].focus()`); await write(words); };
   const signIn = async (who, key) => { await fill(0, who); await fill(1, key); await clickYes(); };
   const kept = () => (fs.existsSync(path.join(data, "databases.json")) ? JSON.parse(fs.readFileSync(path.join(data, "databases.json"), "utf8")) : {});
   /** A run that the person asked for, until its charts are there: what came to the page. */
+  const clickRun = async () => { await sleep(400); await click(".an-run"); };  // with the query in sight it is the yes to it
   const charts = async () => {
     const got = await until("the charts", () => run(`window.__ran.findLast((m) => m.charts || m.why || m.sign) && !document.querySelector(".an-page.old") && document.querySelector(".an-run").ariaLabel === "Run" && window.__ran.at(-1)`), 60000);
     if (!got.charts) throw new Error("no charts came: " + str(got));
@@ -132,9 +133,13 @@ async function main() {
 
   await again();
   await signIn(user, KEY);
+  await until("the columns", () => run(`!!document.querySelector(".qp-ok:not(.off)")`), 60000);
+  ok((await text(".qp-list")).includes("4 columns") && !reached(first).length, "after the sign-in its 4 columns are there, and the query hasn't run");
+  await shot("4-columns");
+  await clickRun();
   const got = await charts();
   await same(LOTS[0], got);
-  await shot("4-charts");
+  await shot("5-charts");
   ok(helpers(), "mentat's program for Snowflake is there now, so its absence before meant something");
   const went = reached(first);
   ok(went.length === 1 && went[0][0] === "SELECT" && went[0][2] === "SUCCESS", `Snowflake's own list has it once, as the role ${went[0]?.[1]}`);
@@ -151,13 +156,28 @@ async function main() {
   await again();
   await click(".an-run");
   await form();
-  ok(str(await shown()) === lines(LOTS[1], second) && !(await run(`!!document.querySelector(".an-sign .fv-turn")`)) && (await text(".an-sign .yn.yes")) === "Run", "a changed query is shown again, without a new sign-in");
-  await shot("5-changed");
+  ok(str(await shown()) === lines(LOTS[1], second) && !(await run(`!!document.querySelector(".an-sign .fv-turn")`)) && (await text(".an-sign .yn.yes")) === "Read columns", "a changed query is shown again, without a new sign-in");
+  await shot("6-changed");
   ok(!reached(second).length, "and hasn't reached Snowflake");
   await again();
-  await clickYes();
-  await same(LOTS[1], await charts());
+  await clickRun();
+  const all = await charts();
+  await same(LOTS[1], all);
   ok(reached(second).length === 1, "after the click it has");
+
+  const tools = all.charts.box.compare.boxes.slice(0, 2).map((x) => x.name);
+  await again();
+  await click(".an-query-open");
+  await until("the query", () => run(`!!document.querySelector(".qp-list")`));
+  await run(`[...document.querySelectorAll(".qp-list .qp-row")].find((r) => r.querySelector("span").textContent === "ETCH_TOOL").click()`);
+  await until("the tools that the run saw", async () => (await text(".qp-side")).includes(tools[0]));
+  for (const t of tools) await run(`[...document.querySelectorAll(".qp-side .qp-row")].find((r) => r.textContent === ${str(t)}).click()`);
+  await until("the filter in the query", async () => (await text(".an-query")).includes(`ETCH_TOOL: ${tools.join(", ")}`));
+  await shot("7-filter");
+  await clickRun();
+  const some = await charts(), own = truth(LOTS[1]), rows = tools.reduce((n, t) => n + own[t].rows, 0);
+  ok(str(some.charts.box?.compare?.boxes.map((x) => x.name)) === str(tools) && some.rows === rows && rows < all.rows, `with two tools chosen only their ${rows.toLocaleString("en")} wafers come`);
+  ok(reached(second).length === 2, "and that is a query of its own");
   ok(!b.errors.length, "the page had no error");
 }
 

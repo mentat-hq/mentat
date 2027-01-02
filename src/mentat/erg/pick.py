@@ -165,9 +165,16 @@ def typed(f: dict, words: list[str], day: Callable[[str], str]) -> dict[str, lis
         if op in (">=", "<=") and len(values) > 1:
             raise Bad("", f"{word}: one value belongs behind {op}.")
         for n in uses:
-            own = [day(v) if DATE.fullmatch(v) and v[:1] == "t" and sources[n].get(mine(sources[n], column), {"kind": "time"})["kind"] == "time" else v for v in values]
-            out.setdefault(n, []).append([column, op, own[0]] if op in (">=", "<=") else [column, "in" if op == "=" else "not in", own])
-    return out
+            out.setdefault(n, []).append([column, op, values[0]] if op in (">=", "<=") else [column, "in" if op == "=" else "not in", values])
+    return dated(f, out, day)
+
+
+def dated(f: dict, picks: dict[str, list[Pick]], day: Callable[[str], str]) -> dict[str, list[Pick]]:
+    """With the day that a word like today-30d stands for, except where the column is known to hold none."""
+    def one(n: str, column: str, v: str) -> str:
+        expect = f["tables"].get(n, {}).get("expect", {})
+        return day(v) if DATE.fullmatch(v) and v[:1] == "t" and expect.get(mine(expect, column), {"kind": "time"})["kind"] == "time" else v
+    return {n: [[c, op, [one(n, c, x) for x in v] if isinstance(v, list) else one(n, c, v)] for c, op, v in of] for n, of in picks.items()}
 
 
 def told(picks: list[Pick]) -> str:

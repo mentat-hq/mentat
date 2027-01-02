@@ -3,16 +3,17 @@
 import { createMemo, createSignal, flush, For, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { brief, MOST } from "./analyses";
+import type { Filter } from "./asking";
 import type { Analysis, Input } from "./analyses";
 import { FileIcon } from "./fileicons";
 import { pasted, valuesOf } from "./listed";
 
 const ROW = 26, AROUND = 72;  // px: of a row, and of all else in the open list with some room below it
 
-/** look: shows what is there already for these values. run: Enter in the empty box. */
-export function ListBox(p: { input: Input; of: Analysis; look: () => void; run: () => void }): JSX.Element {
+/** look: shows what is there already for these values. run: Enter in the empty box. filter: it holds this one's values, not an input's. */
+export function ListBox(p: { input: Input; of: Analysis; look: () => void; run: () => void; filter?: { its: () => Filter | undefined; put: (values: readonly string[]) => void } }): JSX.Element {
   const { input, of } = untrack(() => ({ input: p.input, of: p.of })), { name } = input;
-  const text = (): string => of.now().typed[name] ?? "", all = createMemo(() => valuesOf(text()));
+  const text = (): string => (p.filter ? p.filter.its()?.values.join(", ") : of.now().typed[name]) ?? "", all = createMemo(() => valuesOf(text()));
   const [open, setOpen] = createSignal(false), [find, setFind] = createSignal(""), [room, setRoom] = createSignal(8);
   let root: HTMLSpanElement | undefined, field: HTMLInputElement | undefined, back: string | null = null, was = "";
   const none = createMemo(() => { const no = new Set(of.now().ran?.empty?.[name]); return all().filter((v) => no.has(v)); }), ran = (): boolean => Boolean(of.now().ran?.empty?.[name]) && of.now().ran?.values[name] === text();
@@ -22,7 +23,7 @@ export function ListBox(p: { input: Input; of: Analysis; look: () => void; run: 
   const tooMany = (): string => `${n(all().length)} given, ${n(MOST)} fit`;
   const head = (): string => (over() ? tooMany() : find().trim() ? `${n(found().length)} of ${values(all().length)}` : ran() && none().length ? `${n(all().length - none().length)} of ${n(all().length)} found` : values(all().length));
   const shown = createMemo(() => { const most = Math.max(1, room() - (fresh().length ? 1 : 0)); return found().slice(0, most); });
-  const put = (next: readonly string[]): void => { back = untrack(text); of.set({ typed: { ...untrack(of.now).typed, [name]: next.join(", ") } }); };
+  const put = (next: readonly string[]): void => { back = untrack(text); if (p.filter) p.filter.put(next); else of.set({ typed: { ...untrack(of.now).typed, [name]: next.join(", ") } }); };
   const add = (more: readonly string[]): void => { setFind(""); put([...new Set([...untrack(all), ...more])]); flush(); };
   const fit = (): void => { const end = root?.closest(".an")?.getBoundingClientRect().bottom, from = field?.getBoundingClientRect().bottom; if (end && from) setRoom(Math.max(1, Math.floor((end - from - AROUND) / ROW))); flush(); };
   const show = (): void => { if (untrack(open)) return; was = untrack(text); setOpen(true); fit(); window.addEventListener("resize", fit); window.addEventListener("keydown", leave, true); };

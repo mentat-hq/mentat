@@ -1,0 +1,282 @@
+{
+ "name": "analysis-filters",
+ "about": "Before a query of a saved analysis goes out: sign in, choose rows by any column, and run. Answers are played.",
+ "page": true,
+ "fixed": [],
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "mute": [
+  "analysis_open",
+  "analysis_run",
+  "analysis_stop"
+ ],
+ "sizes": [
+  "1440x900",
+  "1000x700",
+  "1440x560"
+ ],
+ "files": {
+  "yield.mentat": "{\n \"mentat\": 4,\n \"id\": \"y13ldbyet1\",\n \"version\": 1,\n \"name\": \"Yield by etcher\",\n \"inputs\": [\n  {\n   \"name\": \"lots\",\n   \"ask\": \"Lots\",\n   \"type\": \"list\",\n   \"start\": [\n    \"L0102\",\n    \"L0103\",\n    \"L0107\",\n    \"L0108\"\n   ]\n  }\n ],\n \"tables\": {\n  \"wafers\": {\n   \"from\": {\n    \"database\": \"snowflake/acme-plant1/mentat_test\",\n    \"sql\": [\n     \"SELECT l.lot, s.tool, s.chamber, s.time_in, w.*,\",\n     \"       100 - 100.0 * w.fails / w.dies AS yield_pct\",\n     \"FROM WAFER w\",\n     \"JOIN LOT l ON l.lot_id = w.lot_id\",\n     \"JOIN WAFER_STEP s ON s.wafer_id = w.wafer_id\",\n     \"WHERE s.step = 'GATE_ETCH'\",\n     \"  AND l.lot IN ({lots})\"\n    ]\n   },\n   \"expect\": {\n    \"tool\": {\n     \"kind\": \"category\",\n     \"column\": \"TOOL\"\n    },\n    \"yield_pct\": {\n     \"kind\": \"number\",\n     \"column\": \"YIELD_PCT\"\n    }\n   }\n  }\n },\n \"charts\": {\n  \"yield\": {\n   \"title\": \"Yield by etcher\",\n   \"table\": \"wafers\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"yield_pct\",\n    \"group\": \"tool\"\n   }\n  }\n }\n}"
+ },
+ "steps": [
+  {
+   "js": "window.__forms = [{\"database\": \"snowflake/acme-plant1/mentat_test\", \"mark\": \"m1\", \"server\": \"acme-plant1.snowflakecomputing.com\", \"holds\": \"mentat_test\", \"file\": \"yield.mentat\", \"commands\": true, \"signs\": true, \"user\": \"MARIA\", \"key_file\": \"\", \"why\": \"\", \"sql\": [{\"name\": \"\", \"lines\": [\"SELECT l.lot, s.tool, s.chamber, s.time_in, w.*,\", \"       100 - 100.0 * w.fails / w.dies AS yield_pct\", \"FROM WAFER w\", \"JOIN LOT l ON l.lot_id = w.lot_id\", \"JOIN WAFER_STEP s ON s.wafer_id = w.wafer_id\", \"WHERE s.step = 'GATE_ETCH'\", \"  AND l.lot IN ({lots})\"], \"table\": \"wafers\", \"whole\": \"\", \"columns\": []}]}]; { const push = __sent.push; __sent.push = function (m) { const n = push.call(this, m); if (m.type === 'analysis_open') window.postMessage({ type: 'analysis_opened', id: m.id, ...{\"name\": \"Yield by etcher\", \"pages\": [{\"title\": \"\", \"rows\": [[\"yield\"]]}], \"charts\": {\"yield\": \"Yield by etcher\"}, \"left_out\": [], \"open\": [], \"missing\": \"\", \"stamp\": \"s1\", \"inputs\": [{\"name\": \"lots\", \"ask\": \"Lots\", \"type\": \"list\", \"value\": \"L0102, L0103, L0107, L0108\", \"choices\": []}]}, forms: __forms }, '*'); return n; }; }"
+  },
+  {
+   "js": "window.__q = (s) => document.querySelector(s); window.__all = (s) => [...document.querySelectorAll(s)]; window.__runs = () => __sent.filter((m) => m.type === 'analysis_run'); window.__row = (n) => __all('.qp-list .qp-row').find((r) => r.querySelector('span').textContent === n); window.__put = (sel, v) => { const i = __q(sel); i.focus(); i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true })); }; window.__column = (n) => { __put('.qp-list .qp-in input', n); __row(n).click(); __put('.qp-list .qp-in input', ''); }; window.__tick = (v) => { __put('.qp-side input', v); __all('.qp-side .qp-row').find((r) => r.textContent === v).click(); __put('.qp-side input', ''); }; window.__places = () => JSON.stringify(['.qp h2', '.an-facts', '.an-query', '.qp-panel', '.qp-list', '.qp-side', '.an-foot'].map((s) => { const r = __q('#fileView ' + s).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }))"
+  },
+  {
+   "wait": "document.querySelector('#modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "js": "mentatApp.Files.openFile('yield.mentat')"
+  },
+  {
+   "wait": "__runs().length === 1",
+   "timeout": 20000
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"waits\": true} }, '*'); })()"
+  },
+  {
+   "wait": "!!__q('.qp')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "first"
+  },
+  {
+   "assert": "__q('.qp h2').textContent === 'acme-plant1.snowflakecomputing.com' && __q('.an-query').textContent.includes('FROM WAFER w') && __q('.qp-chip').textContent === 'Lots: L0102 and 3 more' && !__q('.an-run.ready')",
+   "msg": "the server and the whole query, with what it asks for in its place"
+  },
+  {
+   "assert": "__q('.qp-list').textContent.includes('All columns show after you sign in') && __all('.qp-side .qp-row').length",
+   "msg": "its own question can be answered before the sign-in"
+  },
+  {
+   "js": "new Promise((r) => setTimeout(r, 350))"
+  },
+  {
+   "js": "__q('.qp .yn.yes').click()"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__runs().length === 1",
+   "msg": "a click that a script makes is no yes"
+  },
+  {
+   "js": "window.__was = __places()"
+  },
+  {
+   "mouse": ".qp .yn.yes"
+  },
+  {
+   "wait": "__runs().length === 2"
+  },
+  {
+   "assert": "__runs()[1].look === true && __runs()[1].asked === true && __runs()[1].sign[0].way === 'person' && __runs()[1].sign[0].mark === 'm1'",
+   "msg": "Sign in asks only for the columns"
+  },
+  {
+   "js": "window.__forms = [{\"database\": \"snowflake/acme-plant1/mentat_test\", \"mark\": \"m2\", \"server\": \"acme-plant1.snowflakecomputing.com\", \"holds\": \"mentat_test\", \"file\": \"yield.mentat\", \"commands\": true, \"signs\": false, \"user\": \"MARIA\", \"key_file\": \"\", \"why\": \"\", \"sql\": [{\"name\": \"\", \"lines\": [\"SELECT l.lot, s.tool, s.chamber, s.time_in, w.*,\", \"       100 - 100.0 * w.fails / w.dies AS yield_pct\", \"FROM WAFER w\", \"JOIN LOT l ON l.lot_id = w.lot_id\", \"JOIN WAFER_STEP s ON s.wafer_id = w.wafer_id\", \"WHERE s.step = 'GATE_ETCH'\", \"  AND l.lot IN ({lots})\"], \"table\": \"wafers\", \"whole\": \"\", \"columns\": [{\"name\": \"LOT\", \"kind\": \"category\", \"as\": \"LOT\", \"needed\": false, \"values\": null}, {\"name\": \"TOOL\", \"kind\": \"category\", \"as\": \"tool\", \"needed\": true, \"values\": [1798600000, [\"ETCH-01\", \"ETCH-02\", \"ETCH-03\", \"ETCH-04\"]]}, {\"name\": \"CHAMBER\", \"kind\": \"category\", \"as\": \"CHAMBER\", \"needed\": false, \"values\": null}, {\"name\": \"TIME_IN\", \"kind\": \"time\", \"as\": \"TIME_IN\", \"needed\": false, \"values\": null}, {\"name\": \"YIELD_PCT\", \"kind\": \"number\", \"as\": \"yield_pct\", \"needed\": true, \"values\": null}, {\"name\": \"LABEL\", \"kind\": \"category\", \"as\": \"LABEL\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_00\", \"kind\": \"number\", \"as\": \"PARAM_00\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_01\", \"kind\": \"number\", \"as\": \"PARAM_01\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_02\", \"kind\": \"number\", \"as\": \"PARAM_02\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_03\", \"kind\": \"number\", \"as\": \"PARAM_03\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_04\", \"kind\": \"number\", \"as\": \"PARAM_04\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_05\", \"kind\": \"number\", \"as\": \"PARAM_05\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_06\", \"kind\": \"number\", \"as\": \"PARAM_06\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_07\", \"kind\": \"number\", \"as\": \"PARAM_07\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_08\", \"kind\": \"number\", \"as\": \"PARAM_08\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_09\", \"kind\": \"number\", \"as\": \"PARAM_09\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_10\", \"kind\": \"number\", \"as\": \"PARAM_10\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_11\", \"kind\": \"number\", \"as\": \"PARAM_11\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_12\", \"kind\": \"number\", \"as\": \"PARAM_12\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_13\", \"kind\": \"number\", \"as\": \"PARAM_13\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_14\", \"kind\": \"number\", \"as\": \"PARAM_14\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_15\", \"kind\": \"number\", \"as\": \"PARAM_15\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_16\", \"kind\": \"number\", \"as\": \"PARAM_16\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_17\", \"kind\": \"number\", \"as\": \"PARAM_17\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_18\", \"kind\": \"number\", \"as\": \"PARAM_18\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_19\", \"kind\": \"number\", \"as\": \"PARAM_19\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_20\", \"kind\": \"number\", \"as\": \"PARAM_20\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_21\", \"kind\": \"number\", \"as\": \"PARAM_21\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_22\", \"kind\": \"number\", \"as\": \"PARAM_22\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_23\", \"kind\": \"number\", \"as\": \"PARAM_23\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_24\", \"kind\": \"number\", \"as\": \"PARAM_24\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_25\", \"kind\": \"number\", \"as\": \"PARAM_25\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_26\", \"kind\": \"number\", \"as\": \"PARAM_26\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_27\", \"kind\": \"number\", \"as\": \"PARAM_27\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_28\", \"kind\": \"number\", \"as\": \"PARAM_28\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_29\", \"kind\": \"number\", \"as\": \"PARAM_29\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_30\", \"kind\": \"number\", \"as\": \"PARAM_30\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_31\", \"kind\": \"number\", \"as\": \"PARAM_31\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_32\", \"kind\": \"number\", \"as\": \"PARAM_32\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_33\", \"kind\": \"number\", \"as\": \"PARAM_33\", \"needed\": false, \"values\": null}, {\"name\": \"PARAM_34\", \"kind\": \"number\", \"as\": \"PARAM_34\", \"needed\": false, \"values\": null}]}]}]; (() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, looked: __forms }, '*'); })()"
+  },
+  {
+   "wait": "!!__q('.qp-ok:not(.off)')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "columns"
+  },
+  {
+   "assert": "document.activeElement === __q('.qp-list .qp-in input')",
+   "msg": "after the sign-in the keyboard is at the columns"
+  },
+  {
+   "assert": "__places() === __was",
+   "msg": "nothing moved"
+  },
+  {
+   "assert": "__all('.qp-list h3').at(-1).textContent === '41 columns' && __q('.an-run.ready') && getComputedStyle(__q('.qp .yn.yes')).visibility === 'hidden'",
+   "msg": "all columns are there, and Run is lit"
+  },
+  {
+   "js": "__column('TOOL')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "document.activeElement === __q('.qp-side input')",
+   "msg": "the keyboard is where its values go"
+  },
+  {
+   "js": "['ETCH-03', 'ETCH-04'].forEach(__tick)"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "ticked"
+  },
+  {
+   "assert": "__all('.an-query pre.lit').map((l) => l.textContent).join('|') === 'SELECT * FROM (|) q WHERE q.TOOL IN (TOOL: ETCH-03, ETCH-04)' && __places() === __was",
+   "msg": "mentat's own lines show in the query, and nothing moved"
+  },
+  {
+   "js": "__column('TIME_IN')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "__put('.qp-end input', '2026-12-01')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "date"
+  },
+  {
+   "js": "__put('.qp-end .small', 'a07.5')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__q('.qp-end .small').value === '75' && __all('.an-query pre.lit').at(-1).textContent.endsWith('last 75 days')",
+   "msg": "the days take digits only"
+  },
+  {
+   "js": "__put('.qp-end input', '2026-12-01')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__all('.an-query pre.lit').at(-1).textContent === '  AND q.TIME_IN >= TIME_IN: from Dec 1 2026'",
+   "msg": "a date from a day on"
+  },
+  {
+   "js": "__column('LABEL')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "js": "__put('.qp-side input', 'ring, scratch')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__q('.qp-add').textContent === 'Add 2 values'",
+   "msg": "a typed list is offered as its values"
+  },
+  {
+   "js": "__q('.qp-side input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))"
+  },
+  {
+   "js": "__all('.qp-not button')[1].click()"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "typed"
+  },
+  {
+   "assert": "__q('.an-query').scrollHeight > __q('.an-query').clientHeight + 10 ? /^\\d+ more lines?$/.test(__q('.qp-more').textContent) : __q('.qp-more').textContent === ''",
+   "msg": "how much of the query is out of sight is said"
+  },
+  {
+   "assert": "__all('.an-query pre.lit').at(-1).textContent === '  AND q.LABEL NOT IN (LABEL: not ring, scratch)' && __places() === __was",
+   "msg": "is not"
+  },
+  {
+   "js": "__put('.qp-list .qp-in input', 'param_3')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__row('PARAM_30') && !__row('PARAM_29')",
+   "msg": "a column is found by a part of its name"
+  },
+  {
+   "js": "__put('.qp-list .qp-in input', '')"
+  },
+  {
+   "js": "__all('.qp-chip').find((c) => c.textContent.startsWith('TOOL')).click()"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__q('.qp-side b').textContent === 'TOOL' && __row('TOOL').ariaPressed === 'true'",
+   "msg": "a chip in the query opens its column"
+  },
+  {
+   "js": "new Promise((r) => setTimeout(r, 350))"
+  },
+  {
+   "mouse": ".an-run"
+  },
+  {
+   "wait": "__runs().length === 3"
+  },
+  {
+   "assert": "JSON.stringify(__runs()[2].picks) === JSON.stringify({ wafers: [['tool', 'in', ['ETCH-03', 'ETCH-04']], ['TIME_IN', '>=', '2026-12-01'], ['LABEL', 'not in', ['ring', 'scratch']]] }) && __runs()[2].sign[0].mark === 'm2' && !__runs()[2].look",
+   "msg": "Run sends the filters, with the yes to the query in sight"
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"charts\": {\"yield\": {\"title\": \"No difference\", \"text\": \"ETCH-03  93\\nETCH-04  92\"}}, \"wrong\": {}, \"titles\": {\"yield\": \"Yield by etcher\"}, \"values\": {\"lots\": \"L0102, L0103, L0107, L0108\"}, \"empty\": {}, \"said\": [], \"from\": \"mentat_test on Snowflake\", \"rows\": 2960, \"read\": 1798900000} }, '*'); })()"
+  },
+  {
+   "wait": "!!__q('.an-page .ch') && !__q('.qp')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "after"
+  },
+  {
+   "assert": "__q('.an-query-open') && __q('.an-in').textContent.includes('Lots')",
+   "msg": "after the run the charts are there, with the way back to the query"
+  },
+  {
+   "assert": "(() => { const a = __q('.an-in').getBoundingClientRect(); return __all('.an-in > *').every((e) => e.getBoundingClientRect().right <= a.right && e.getBoundingClientRect().bottom <= a.top + 48); })()",
+   "msg": "the boxes stay in one row"
+  },
+  {
+   "click": ".an-query-open"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!!__q('.qp') && __all('.an-query pre.lit').length === 4",
+   "msg": "the filters are still there"
+  },
+  {
+   "click": ".qp [aria-label='Back to the charts']"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!__q('.qp') && !!__q('.an-page .ch')",
+   "msg": "and the cross leads back to the charts"
+  }
+ ]
+}

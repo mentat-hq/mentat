@@ -66,7 +66,7 @@
 .an-run { order: 1; }
 #fileView .an-run:disabled { opacity: 0.35; background: none; }
 
-/* Before a query goes to a database (ui/src/app/SignIn.tsx). A long query scrolls in its box, so the button stays in sight. */
+/* Before a script runs (ui/src/app/RunScript.tsx) or a query goes to a database (QueryPage.tsx). A long query scrolls in its box, so the button stays in sight. */
 .an-sign { position: absolute; inset: 0; display: flex; flex-direction: column; box-sizing: border-box; padding: 16px; overflow: hidden; }
 .an-sign > * { flex: none; }
 .an-to { display: flex; align-items: center; gap: 6px; }
@@ -97,3 +97,57 @@
 .an-script b { counter-set: line; }
 .an-script pre { min-height: 19px; padding-left: calc(30px + 2ch); text-indent: -2ch; }
 .an-script pre::before { text-indent: 0; }
+
+/* The query and its filters (ui/src/app/QueryPage.tsx). Every part has its place and height, whatever is chosen or typed. */
+#fileView .an-run.ready { color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode-accent) 55%, transparent); }
+.qp > .an-to { flex-wrap: wrap; min-height: var(--m-btn); }
+.qp > .an-to h2 { flex: 1 1 auto; }
+.qp > .an-to .fv-turn { margin: 0; }
+.an-sign.qp > .an-query { flex: 0 99 232px; min-height: 84px; }
+#fileView .an-query pre.lit { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent); }
+.an-query pre.lit::before { counter-increment: none; content: "+"; color: var(--vscode-foreground); }
+.an-query pre.gap { height: 19px; }
+.an-query pre.gap::before { counter-increment: none; content: ""; }
+#fileView .qp-chip { height: 17px; max-width: 100%; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 30%, transparent); border-radius: var(--m-r-s); background: var(--vscode-input-background); color: var(--vscode-foreground); font: var(--m-text-s)/15px var(--vscode-font-family); vertical-align: top; white-space: nowrap; cursor: pointer; unicode-bidi: isolate; }
+#fileView .qp-chip:is(.at, :hover) { border-color: var(--vscode-focusBorder); background: color-mix(in srgb, var(--vscode-foreground) 22%, var(--back)); }
+.an .qp-more { height: 18px; padding-left: 30px; font-size: var(--m-text-s); }
+.qp-slot { display: grid; flex: none; margin-left: auto; align-items: center; justify-items: end; }
+.qp-slot > span { display: inline-flex; grid-area: 1 / 1; align-items: center; gap: 6px; }
+.qp-slot > .off { visibility: hidden; }
+.qp-ok { font-size: var(--m-text-s); }
+.qp-ok svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); }
+.qp > .qp-panel { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 218px; min-height: 120px; border: 1px solid var(--line); border-radius: var(--m-r); overflow: hidden; }
+.qp-panel > div { min-width: 0; min-height: 0; box-sizing: border-box; padding: 8px; overflow: hidden; }
+.qp-side { border-left: 1px solid var(--line); }
+.qp-panel svg { flex: none; width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); color: var(--dim); }
+.qp-panel h3 { display: flex; align-items: center; gap: 8px; height: 24px; margin: 0; padding: 0 8px; font-size: var(--m-text-s); font-weight: 400; color: var(--dim); }
+.qp-panel h3.line { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
+#fileView .qp-panel h3 button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--vscode-foreground); font: inherit; cursor: pointer; }
+.qp-panel .qp-in { display: flex; align-items: center; gap: 8px; height: 30px; box-sizing: border-box; margin-bottom: 4px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); border-radius: var(--m-r); background: var(--vscode-input-background); }
+.qp-in:focus-within { border-color: var(--vscode-focusBorder); }
+#fileView .qp-in input { text-overflow: ellipsis; flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--vscode-input-foreground); font: var(--m-text) var(--vscode-font-family); }
+#fileView .qp-row { display: flex; align-items: center; gap: 9px; width: 100%; height: 28px; box-sizing: border-box; padding: 0 8px; border: 0; border-radius: var(--m-r); background: none; color: var(--vscode-foreground); font: var(--m-text) var(--vscode-font-family); text-align: left; cursor: pointer; }
+#fileView .qp-row:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
+#fileView .qp-row[aria-pressed="true"] { background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent); }
+.qp-row span { flex: 0 1 auto; min-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qp-row em { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-style: normal; font-size: var(--m-text-s); }
+.qp-side .qp-row span { flex: 1; }
+.qp-row i { display: grid; }
+.qp-row i svg { box-sizing: border-box; padding: 1px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 45%, transparent); border-radius: var(--m-r-s); color: transparent; stroke-width: 2.2; }
+.qp-row.on i svg { border-color: var(--vscode-foreground); background: var(--vscode-foreground); color: var(--back); }
+#fileView .qp-add { color: var(--dim); }
+.qp-side header { display: flex; align-items: center; height: 30px; padding-left: 8px; }
+.qp-side header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.an .qp-panel p { padding: 5px 8px 0; font-size: var(--m-text-s); }
+.an .qp-panel .qp-about { height: 24px; box-sizing: border-box; padding-top: 0; }
+.qp-body { height: calc(100% - 54px); }
+.qp-not { display: flex; padding: 2px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 18%, transparent); border-radius: var(--m-r); }
+#fileView .qp-not button { height: 20px; padding: 0 8px; border: 0; border-radius: var(--m-r-s); background: none; color: var(--dim); font: var(--m-text-s) var(--vscode-font-family); cursor: pointer; }
+#fileView .qp-not button[aria-pressed="true"] { background: color-mix(in srgb, var(--vscode-foreground) 16%, transparent); color: var(--vscode-foreground); }
+.qp-end { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.qp-end span { flex: none; min-width: 46px; padding-left: 8px; font-size: var(--m-text-s); color: var(--dim); }
+#fileView .qp-end input { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); border-radius: var(--m-r); background: var(--vscode-input-background); color: var(--vscode-input-foreground); font: var(--m-text) var(--vscode-font-family); }
+#fileView .qp-end input.small { flex: none; width: 52px; }
+#fileView .qp-end input:focus { border-color: var(--vscode-focusBorder); }
+#fileView .an-in.many :is(.lb, .an-filter) { width: 170px; }
+#fileView .an-box.an-query-open { width: auto; margin-left: auto; padding: 0 8px; }
