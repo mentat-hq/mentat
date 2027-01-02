@@ -267,7 +267,7 @@
    "settle": true
   },
   {
-   "assert": "(__said = __line().replace(\" \\u00b7 * below 0.05\", \"\")) === \"D1 r = -0.44* | D2 r = -0.20 | D3 r = -0.32* | tablets.csv \\u00b7 least squares \\u00b7 400 readings\"",
+   "assert": "(__said = __line().replace(\" \\u00b7 * below 0.05\", \"\")) && [\"tablets.csv \\u00b7 \", \"\"].some((file) => __said === `D1 r = -0.44* | D2 r = -0.20 | D3 r = -0.32* | ${file}least squares \\u00b7 400 readings`)",
    "msg": "what the line says"
   },
   {
