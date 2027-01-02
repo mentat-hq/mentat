@@ -9,7 +9,7 @@
 - [What mentat knows: pins, notes, saved items](context.md)
 - [Your own check command, with PLC code as the example](checks.md)
 - [Working on other machines over SSH](ssh.md)
-- [Moving JMP scripts (JSL) to Python](jsl-to-python.md)
+- [JMP scripts (JSL) and Python: where the numbers differ](jsl-to-python.md)
 - [Security: what mentat may do, with the code and tests behind it](security.md)
 
 ## Working on mentat
