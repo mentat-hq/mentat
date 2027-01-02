@@ -21,8 +21,15 @@ _HOLD = HOLDERS | {"if", "for", "while", "foreach", "function", "expr", "try", "
 NAMED = 5  # lines in the sentence. The list below it has all
 
 
+def _filters(node: Node) -> bool:
+    """A filter that starts with some rows chosen. The file has the filter and asks a person which rows count, so it is never more than a part."""
+    return any(n.calls("addfilter") and any(p.calls("where") for p in n.all()) for n in node.all())
+
+
 def _acts(node: Node) -> bool:
     if node.kind == "send":
+        if node.parts[-1].calls("datafilter", "addfilter"):
+            return _filters(node)
         return node.parts[-1].kind in ("call", "name") and node.parts[-1].key in WORDS
     if node.kind == "sign" and node.said in ("=", "||=", "+=", "-=", "*=", "/="):  # :x[3] = 5
         to = node.parts[0].parts[0] if node.parts[0].kind == "index" else node.parts[0]
@@ -76,22 +83,25 @@ def count(found: Found, file: dict) -> Count | None:
     line = found.script.line
     lost = {at: one for node in found.skipped for at, one in (steps(node) or {node.start: node}).items()}
     there: dict[int, Node] = {}
+    by: dict[int, Node] = {}  # the statement that was run for each
     for node in found.ran:
         if not any(node.start <= one.start and one.end <= node.end and one is not node for one in found.ran):  # around others: those count
-            there |= steps(node, now=True)
-    made: dict[int, list[bool]] = {}  # by line, whether each table, step and chart that it made is still in the file
-    for key, at in found.lines.items():
+            there |= (new := steps(node, now=True))
+            by |= dict.fromkeys(new, node)
+    made: dict[int, list[bool]] = {}  # by where its statement starts, whether each table, step and chart that it made is still in the file
+    for key, at in found.starts.items():
         if isinstance(key, tuple):
             kind, name, *step = key
             made.setdefault(at, []).append(name in file["charts"] if kind == "chart" else name in file["tables"] and (not step or step[0] in [s["id"] for s in file["tables"][name].get("steps", [])]))
     gone = found.tables.keys() - file["tables"].keys()
-    short = {found.lines.get(said) for said in found.left_out}
+    short = {found.starts.get(said) for said in found.left_out}
     part = {}
     for at, node in there.items():
-        kept = made.get(line(node), [not gone])  # one that made nothing of its own, such as a limit: of which table isn't known here
+        own = by[at].start if line(by[at]) == line(node) else None
+        kept = made.get(own, [not gone])  # one that made nothing of its own, such as a limit: of which table isn't known here
         if not any(kept):
             lost[at] = node
-        elif not all(kept) or line(node) in short:
+        elif not all(kept) or own is not None and own in short or _filters(node):
             part[at] = node
     part = {at: node for at, node in part.items() if at not in lost}
     total = there.keys() | lost.keys()

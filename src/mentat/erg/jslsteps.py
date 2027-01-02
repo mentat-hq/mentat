@@ -481,7 +481,7 @@ class Steps(Reader):
             self.put(self.found.tables[tab.name], "steps", [])
         steps = self.found.tables[tab.name]["steps"]
         self.add(steps, {"id": slug(step.get("column") or step["step"], {s["id"] for s in steps}), **step})
-        self.put(self.found.lines, ("step", tab.name, steps[-1]["id"]), self.at)
+        self.mark(("step", tab.name, steps[-1]["id"]))
 
     def away(self, tab: Tab, rows: bool = True) -> None:
         """Before rows or a column's name change: what already hangs on the table keeps it as it was, and the script goes on with a new one."""
@@ -760,7 +760,7 @@ class Steps(Reader):
         if how == "start":
             if unit == "week" and WEEKS not in self.found.left_out:
                 self.add(self.found.left_out, WEEKS)
-                self.put(self.found.lines, WEEKS, self.at)
+                self.mark(WEEKS)
             out = f"start({out}, '{'sunday' if unit == 'week' else unit}')"
         return f"later({out}, {count}, '{unit}')" if count else out
 

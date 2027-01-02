@@ -55,6 +55,7 @@ class Found:
     paths: dict[str, str] = field(default_factory=dict)  # by table, its file as the script writes it, with the folder. It can hold a person's name
     about: dict[str, list[tuple[str, str]]] = field(default_factory=dict)  # by question in `open`, every ("table", name) or ("input", name) it is asked for
     lines: dict[object, int] = field(default_factory=dict)  # where a sentence of left_out or open, a ("table", name), ("step", table, id) or ("chart", name) comes from
+    starts: dict[object, int] = field(default_factory=dict)  # the same, as where its statement starts: a line can hold several
     hidden: bool = False  # a password was taken out of the script
     hidden_in: list[str] = field(default_factory=list)  # and out of these that it includes
     files: list[tuple[int, str]] = field(default_factory=list)  # the scripts that it includes, each with the lines before it
@@ -292,6 +293,7 @@ class Reader:
         self.part, self.undo = False, []
         self.on: tuple[str, str] | None = None  # what the questions are about that come up now
         self.at = 0  # the line of the statement that is read
+        self.begin = 0  # and where it starts
         self.hint = ""  # the variable that gets the value: a name for a table without a title
 
     def go(self, press: tuple = ()) -> Found:
@@ -330,7 +332,7 @@ class Reader:
             return
         if node.kind == "nothing":
             return
-        line, self.at = self.at, self.script.line(node)
+        line, begin, self.at, self.begin = self.at, self.begin, self.script.line(node), node.start
         self.nested += 1
         self._learn(node)
         call = self._follows(node)
@@ -356,7 +358,7 @@ class Reader:
                 back()
             self.turn += bool(self.undo)
             self.skip(node, str(e))
-        self.part, self.undo, self.at = outside, before, line
+        self.part, self.undo, self.at, self.begin = outside, before, line, begin
         self.nested -= 1
 
     def skip(self, node: Node, why: str) -> None:
@@ -569,6 +571,11 @@ class Reader:
                 raise JslError("The script runs its own functions too often for mentat to follow.")
 
     # Every change goes through these three, so that a statement that turns out not to be readable leaves nothing behind
+    def mark(self, name: object) -> None:
+        """This comes from the statement that is read."""
+        self.put(self.found.lines, name, self.at)
+        self.put(self.found.starts, name, self.begin)
+
     def put(self, box: dict, name: object, value: object) -> None:
         had, old = name in box, box.get(name)
         box[name] = value
@@ -588,7 +595,7 @@ class Reader:
         self.part = True
         if said not in (where := self.found.open if ask else self.found.left_out):
             self.add(where, said)
-            self.put(self.found.lines, said, self.at)
+            self.mark(said)
         if about := about or self.on:
             self.put(self.found.about, said, [*self.found.about.get(said, []), about])
 
@@ -1239,7 +1246,7 @@ class Reader:
             raise No("the script makes more tables than mentat follows")
         name = slug(title or "table", self.found.tables)
         self.put(self.found.tables, name, {"from": source})
-        self.put(self.found.lines, ("table", name), self.at)
+        self.mark(("table", name))
         self.put(self.cols, name, {})
         tab = Tab(name)
         if title:

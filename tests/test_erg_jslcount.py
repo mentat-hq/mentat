@@ -37,6 +37,17 @@ def test_what_goes_with_its_table_is_left_out_too():
     assert str(jslcount.count(made.found, made.file)) == "2 of 5 steps converted (40%). Left out: lines 3, 4, 5."
 
 
+@pytest.mark.parametrize("script, want", [
+    # the file has the filter, and asks which rows count: never 100%
+    ("dt << Data Filter( Mode( Include( 1 ) ), Add Filter( Columns( :nm ), Where( :nm >= 3 ) ) );\nDistribution( Column( :nm ) );", "3 of 3 steps converted, 1 of them only in part: line 2."),
+    ("dt << Data Filter( Add Filter( Columns( :nm ) ) );\nDistribution( Column( :nm ) );", "2 of 2 steps converted (100%)."),
+    # several statements on one line: only the table that is gone is left out
+    ('a = Open( "a.csv" ); b = Open( "b.csv" ); Fly( a );\nb << Distribution( Column( :x ) );\ndt << Distribution( Column( :nm ) );', "4 of 6 steps converted (66%). Left out: line 2."),
+])
+def test_a_filter_with_rows_chosen_and_statements_on_one_line(script, want):
+    assert said(OPEN + script) == want
+
+
 def test_a_function_counts_once_and_only_where_it_runs():
     script = OPEN + "draw = Function( {t},\n t << Distribution( Column( :nm ) );\n);\nnever = Function( {t}, t << Delete Rows );\ndraw( dt );\ndraw( dt );"
     assert said(script) == "2 of 2 steps converted (100%)."
