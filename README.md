@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2027-01-02 07:38 UTC: 1297 finished runs, 92 failed jobs, 20 flakes (a commit that failed and also passed).
+Last 7 days, updated 2027-01-02 07:55 UTC: 1296 finished runs, 92 failed jobs, 21 flakes (a commit that failed and also passed).
 
 Failed in the merge queue and passed on a second try. Each needs an issue and a repair within 48 hours (docs/merge-queue.md):
 
@@ -32,3 +32,4 @@ Failed in the merge queue and passed on a second try. Each needs an issue and a 
 | 1 | `uicheck (2) ` | `UI self-test (uicheck shard 2/4) ` | test-fail | `FAIL message-back-in-box (light) ` | [53065696654](https://github.com/mentat-hq/mentat/actions/runs/53065696654) |
 | 1 | `uicheck (2) ` | `UI self-test (uicheck shard 2/4) ` | test-fail | `FAIL chart-tab (light, 1440x900) ` | [53152871682](https://github.com/mentat-hq/mentat/actions/runs/53152871682) |
 | 1 | `uicheck (4) ` | `UI self-test (uicheck shard 4/4) ` | test-fail | `FAIL chart-builder-drag (light, 1440x900) ` | [53216672813](https://github.com/mentat-hq/mentat/actions/runs/53216672813) |
+| 1 | `python-and-syntax (2/3) ` | `Python tests (part 2/3) ` | test-fail | `FAILED tests/test_erg_duck.py::test_a_killed_mentat_leaves_nothing_running - ProcessLookupError: [Errno 3] No such proce ` | [53266602277](https://github.com/mentat-hq/mentat/actions/runs/53266602277) |
